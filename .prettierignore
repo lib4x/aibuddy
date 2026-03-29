@@ -1,0 +1,47 @@
+# Dependencies
+node_modules
+
+# Build outputs
+.next
+out
+dist
+build
+
+# Generated files
+next-env.d.ts
+*.d.ts.map
+
+# Lock files
+pnpm-lock.yaml
+package-lock.json
+yarn.lock
+
+# Environment variables
+.env
+.env.local
+.env*.local
+
+# Logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# Testing
+coverage
+.nyc_output
+
+# Cache directories
+.cache
+.turbo
+.vercel
+.eslintcache
+
+# IDE
+.vscode
+.idea
+.cursor
+
+# OS files
+.DS_Store
+Thumbs.db

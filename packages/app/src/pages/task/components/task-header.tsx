@@ -1,0 +1,211 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import { AlertTriangle, EllipsisVertical, SquarePen, Trash2 } from "lucide-react";
+import { useTranslation } from "react-i18next";
+
+import type { AggregatedUsage, Model } from "@zapvol/common";
+
+import {
+  Context,
+  ContextCacheUsage,
+  ContextContent,
+  ContextContentBody,
+  ContextContentFooter,
+  ContextInputUsage,
+  ContextOutputUsage,
+  ContextReasoningUsage,
+  ContextTrigger,
+} from "@/components/ai-elements/context";
+import { NavPanelHeader } from "@/components/layout/nav-panel-header";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { Input } from "@/components/ui/input";
+import { useRouter } from "@/context/router-context";
+import { useModelList } from "@/hooks/queries/use-model";
+import { useRemoveTask, useUpdateTask } from "@/hooks/queries/use-task";
+import { useSelectedModelId } from "@/stores/task-ui-store";
+
+export interface TaskHeaderProps {
+  taskId?: string;
+  title?: string;
+  isActive?: boolean;
+  isStreaming?: boolean;
+  usage?: AggregatedUsage;
+}
+
+function capitalizeProvider(provider: string): string {
+  if (!provider) return provider;
+  return provider.charAt(0).toUpperCase() + provider.slice(1);
+}
+
+export function TaskHeader({ taskId, title, isActive, isStreaming, usage }: TaskHeaderProps) {
+  const { t } = useTranslation("task");
+  const { navigate } = useRouter();
+  const updateTask = useUpdateTask();
+  const removeTask = useRemoveTask();
+
+  const [renameOpen, setRenameOpen] = useState(false);
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const [newTitle, setNewTitle] = useState(title ?? "");
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  // Resolve selected model from store + model list
+  const selectedModelId = useSelectedModelId();
+  const { data: models = [] } = useModelList();
+  const selectedModel: Model | null = useMemo(
+    () => models.find((m) => m.id === selectedModelId) ?? null,
+    [models, selectedModelId],
+  );
+
+  useEffect(() => {
+    if (renameOpen) {
+      setNewTitle(title ?? "");
+      setTimeout(() => inputRef.current?.select(), 50);
+    }
+  }, [renameOpen, title]);
+
+  const handleRename = () => {
+    if (taskId && newTitle.trim() && newTitle.trim() !== title) {
+      updateTask.mutate({ id: taskId, data: { title: newTitle.trim() } });
+    }
+    setRenameOpen(false);
+  };
+
+  const handleDelete = () => {
+    if (taskId) {
+      removeTask.mutate(taskId);
+      navigate("/tasks");
+    }
+    setDeleteOpen(false);
+  };
+
+  const left = (
+    <div className="flex min-w-0 flex-1 flex-col">
+      <h1 className="truncate text-sm font-semibold">{title || t("untitled")}</h1>
+      {selectedModel && (
+        <p className="text-muted-foreground truncate text-xs">
+          {selectedModel.name} · {capitalizeProvider(selectedModel.provider)}
+        </p>
+      )}
+    </div>
+  );
+
+  const right = (
+    <>
+      {isStreaming && (
+        <span className="bg-primary/10 text-primary inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium">
+          <span className="bg-primary mr-1.5 inline-block size-1.5 animate-pulse rounded-full" />
+          {t("running")}
+        </span>
+      )}
+
+      <Context
+        maxTokens={selectedModel?.contextWindow || 128_000}
+        modelId={selectedModel?.id}
+        usage={usage}
+        usedTokens={usage?.totalTokens ?? 0}
+      >
+        <ContextTrigger />
+        <ContextContent>
+          <ContextContentBody>
+            <ContextInputUsage />
+            <ContextOutputUsage />
+            <ContextReasoningUsage />
+            <ContextCacheUsage />
+          </ContextContentBody>
+          <ContextContentFooter />
+        </ContextContent>
+      </Context>
+
+      {taskId && (
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button variant="ghost" size="icon-sm" className="text-muted-foreground shrink-0">
+              <EllipsisVertical className="size-4" />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            <DropdownMenuItem onSelect={() => setRenameOpen(true)}>
+              <SquarePen className="size-4" />
+              <span>{t("rename")}</span>
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem onSelect={() => setDeleteOpen(true)} className="text-destructive focus:text-destructive">
+              <Trash2 className="size-4" />
+              <span>{t("delete")}</span>
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      )}
+    </>
+  );
+
+  return (
+    <>
+      <NavPanelHeader left={left} right={right} />
+
+      {/* Rename dialog */}
+      <Dialog open={renameOpen} onOpenChange={setRenameOpen}>
+        <DialogContent className="sm:max-w-sm">
+          <DialogHeader>
+            <DialogTitle>{t("renameTitle")}</DialogTitle>
+          </DialogHeader>
+          <Input
+            ref={inputRef}
+            value={newTitle}
+            onChange={(e) => setNewTitle(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") handleRename();
+            }}
+          />
+          <DialogFooter>
+            <Button variant="outline" size="sm" onClick={() => setRenameOpen(false)}>
+              {t("cancel")}
+            </Button>
+            <Button size="sm" onClick={handleRename} disabled={!newTitle.trim()}>
+              {t("confirm")}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Delete dialog */}
+      <Dialog open={deleteOpen} onOpenChange={setDeleteOpen}>
+        <DialogContent className="sm:max-w-sm">
+          <div className="flex flex-col items-center gap-4 py-2 text-center">
+            <div className="bg-destructive/10 flex size-12 items-center justify-center rounded-full">
+              <AlertTriangle className="text-destructive size-6" />
+            </div>
+            <div className="flex flex-col gap-1">
+              <p className="text-base font-semibold">{t("deleteTitle")}</p>
+              <p className="text-muted-foreground text-sm">
+                {t("deleteConfirm", { title })}
+                <br />
+                {t("deleteWarning")}
+              </p>
+            </div>
+          </div>
+          <DialogFooter className="mt-2">
+            <Button variant="outline" size="sm" className="flex-1" onClick={() => setDeleteOpen(false)}>
+              {t("cancel")}
+            </Button>
+            <Button
+              size="sm"
+              className="flex-1 bg-red-600 text-white opacity-80 hover:bg-red-700 hover:opacity-100"
+              onClick={handleDelete}
+            >
+              <Trash2 className="size-4" />
+              {t("delete")}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </>
+  );
+}

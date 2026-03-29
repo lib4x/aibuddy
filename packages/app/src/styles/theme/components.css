@@ -1,0 +1,146 @@
+/**
+ * 组件样式系统
+ * 字体、卡片皮肤、布局、特殊效果
+ */
+
+/* ========================================
+ * 字体样式
+ * ======================================== */
+:root {
+  --font-family-base: var(--font-geist-sans, system-ui, -apple-system, sans-serif);
+  --font-family-mono: var(--font-libertinus-mono, "Courier New", monospace);
+}
+
+html[data-font-family="geist"] {
+  --font-family-base: var(--font-geist-sans), system-ui, -apple-system, sans-serif;
+}
+
+html[data-font-family="exo"] {
+  --font-family-base: var(--font-exo), system-ui, -apple-system, sans-serif;
+}
+
+body {
+  font-family: var(--font-family-base);
+}
+
+code,
+pre,
+kbd,
+samp {
+  font-family: var(--font-family-mono);
+}
+
+/* ========================================
+ * 卡片皮肤样式
+ * ======================================== */
+:root {
+  --card-border-width: 1px;
+  --card-border-color: var(--border);
+  --card-shadow: none;
+}
+
+html[data-card-skin="bordered"] {
+  --card-border-width: 1px;
+  --card-border-color: var(--border);
+  --card-shadow: none;
+}
+
+html.dark[data-card-skin="bordered"] {
+  --card-border-color: var(--token-dark-600);
+}
+
+html[data-card-skin="shadow"] {
+  --card-border-width: 0;
+  --card-border-color: transparent;
+  --card-shadow: 0 1px 3px 0 rgb(0 0 0 / 0.1), 0 1px 2px -1px rgb(0 0 0 / 0.1);
+}
+
+html.dark[data-card-skin="shadow"] {
+  --card-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.5), 0 2px 4px -2px rgb(0 0 0 / 0.4), 0 0 0 1px rgb(255 255 255 / 0.1);
+}
+
+html[data-card-skin="shadow"] [data-slot="card"] [data-slot="card-header"].border-b {
+  border-bottom-color: rgb(0 0 0 / 0.06);
+}
+
+html.dark[data-card-skin="shadow"] [data-slot="card"] [data-slot="card-header"].border-b {
+  border-bottom-color: rgb(255 255 255 / 0.06);
+}
+
+@layer components {
+  .card {
+    background-color: var(--card);
+    color: var(--card-foreground);
+    border-style: solid;
+    border-width: var(--card-border-width);
+    border-color: var(--card-border-color);
+    box-shadow: var(--card-shadow);
+  }
+}
+
+/* ========================================
+ * 布局样式
+ * ======================================== */
+:root {
+  --layout-sidebar-width: 0;
+  --layout-header-height: 64px;
+  --layout-content-max-width: 1280px;
+  --layout-gutter: 1rem;
+}
+
+body[data-layout="main-layout"] {
+  --layout-sidebar-width: 0;
+  --layout-header-height: 64px;
+  --layout-content-max-width: 1280px;
+}
+
+body[data-layout="sidebar-layout"] {
+  --layout-sidebar-width: 280px;
+  --layout-header-height: 64px;
+  --layout-content-max-width: 100%;
+}
+
+@media (max-width: 768px) {
+  body[data-layout="sidebar-layout"] {
+    --layout-sidebar-width: 0;
+  }
+}
+
+@media (min-width: 769px) and (max-width: 1024px) {
+  body[data-layout="sidebar-layout"] {
+    --layout-sidebar-width: 240px;
+  }
+}
+
+/* ========================================
+ * 特殊效果
+ * ======================================== */
+body.is-monochrome {
+  filter: grayscale(100%);
+}
+
+body.is-monochrome * {
+  --primary: var(--foreground);
+}
+
+@media (prefers-contrast: high) {
+  :root {
+    --border: oklch(0.5 0 0);
+    --ring: oklch(0.3 0 0);
+  }
+
+  .dark {
+    --border: oklch(0.6 0 0);
+    --ring: oklch(0.8 0 0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

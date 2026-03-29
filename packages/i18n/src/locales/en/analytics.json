@@ -1,0 +1,61 @@
+{
+  "sidebar": {
+    "title": "Analytics",
+    "dashboard": "Dashboard",
+    "reports": "Reports",
+    "realtime": "Real-time"
+  },
+  "dashboard": {
+    "title": "Analytics Dashboard",
+    "subtitle": "Track your business metrics and performance",
+    "last30Days": "Last 30 days"
+  },
+  "overview": {
+    "salesOverview": "Sales Overview",
+    "lastMonth": "Last Month",
+    "lastYear": "Last Year",
+    "thisMonth": "this month",
+    "downloadReport": "Download Report"
+  },
+  "projects": {
+    "projectsStatus": "Projects Status"
+  },
+  "satisfaction": {
+    "customerSatisfaction": "Customer Satisfaction",
+    "performanceScore": "Performance score",
+    "tableCaption": "Customer satisfaction ratings breakdown",
+    "rating": "Rating",
+    "count": "Count",
+    "percentage": "Percentage"
+  },
+  "bandwidth": {
+    "bandwidthReport": "Bandwidth Report",
+    "monthlyTarget": "Monthly target",
+    "performance": "Performance",
+    "downloadReport": "Download Report"
+  },
+  "topSellers": {
+    "title": "Top Sellers",
+    "description": "The top sellers is calculated based on the sales of a product and undergoes hourly updations.",
+    "salesGrowth": "Sales Growth",
+    "employee": "Employee",
+    "sells": "Sells",
+    "target": "Target",
+    "clients": "Clients",
+    "calls": "Calls",
+    "chat": "Chat",
+    "emails": "Emails",
+    "unreadMessages": "{{count}} unread messages",
+    "unreadMails": "{{count}} unread mails"
+  },
+  "activity": {
+    "usersActivity": "Users Activity",
+    "viewAll": "View All"
+  },
+  "actionMenu": {
+    "action": "Action",
+    "anotherAction": "Another action",
+    "otherAction": "Other action",
+    "separatedAction": "Separated action"
+  }
+}

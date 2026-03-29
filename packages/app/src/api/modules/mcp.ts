@@ -1,0 +1,56 @@
+import type { McpDiscoveredTool, McpServer, McpTransportConfig } from "@zapvol/common";
+
+import type { McpServerListData } from "../../contracts/mcp.contract";
+import type { RequestFn } from "../request";
+
+export function createMcpModule(request: RequestFn) {
+  return {
+    listServers: () => request<McpServerListData>("/api/mcp-servers"),
+
+    getServer: (id: string) => request<McpServer>(`/api/mcp-servers/${id}`),
+
+    addServer: (input: { name: string; displayName: string; transport: McpTransportConfig }) =>
+      request<McpServer>("/api/mcp-servers", {
+        method: "POST",
+        body: JSON.stringify(input),
+      }),
+
+    updateServer: (id: string, updates: { displayName?: string; transport?: McpTransportConfig }) =>
+      request<McpServer>(`/api/mcp-servers/${id}`, {
+        method: "PATCH",
+        body: JSON.stringify(updates),
+      }),
+
+    removeServer: (id: string) => request<void>(`/api/mcp-servers/${id}`, { method: "DELETE" }),
+
+    installServer: (input: { mcpServerId: string; credentials?: Record<string, string> }) =>
+      request<{ tools: string[] }>("/api/mcp-servers/install", {
+        method: "POST",
+        body: JSON.stringify(input),
+      }),
+
+    discoverTools: async (serverId: string) => {
+      const res = await request<{ tools: McpDiscoveredTool[] }>(`/api/mcp-servers/${serverId}/tools`, {
+        method: "POST",
+      });
+      return res.tools ?? [];
+    },
+
+    discoverTransport: (transport: McpTransportConfig) =>
+      request<{ tools: string[] }>("/api/mcp-servers/discover", {
+        method: "POST",
+        body: JSON.stringify({ transport }),
+      }),
+
+    saveCredential: (input: { mcpServerId: string; credentials: Record<string, string> }) =>
+      request<{ saved: boolean }>("/api/mcp-servers/credentials", {
+        method: "PUT",
+        body: JSON.stringify(input),
+      }),
+
+    deleteCredential: (mcpServerId: string) =>
+      request<void>(`/api/mcp-servers/credentials?mcpServerId=${mcpServerId}`, {
+        method: "DELETE",
+      }),
+  };
+}

@@ -1,0 +1,264 @@
+import { useCallback, useEffect, useMemo, useRef } from "react";
+import { useChat } from "@ai-sdk/react";
+import { DefaultChatTransport } from "ai";
+import { Loader2 } from "lucide-react";
+import { useTranslation } from "react-i18next";
+
+import type { MessageData, ToolComponentProps, ZapvolMessage } from "@zapvol/common";
+import { buildReconnectToStreamRequest, buildSendMessagesRequest } from "@zapvol/common/ai/transport";
+import { shouldSendAutomatically } from "@zapvol/common/ai/utils";
+
+import { Island } from "@/components/layout/island";
+import { useAbortTask, useTask, useTaskMessages } from "@/hooks/queries/use-task";
+import { useTaskUIActions } from "@/stores/task-ui-store";
+
+import { TaskConversation } from "./components/task-conversation";
+import { TaskHeader } from "./components/task-header";
+import { TaskInput } from "./components/task-input";
+import { TaskToolModal } from "./components/task-tool-modal";
+import { TaskToolWorkspace } from "./components/task-tool-workspace";
+import { useTaskEvents } from "./hooks/use-task-events";
+import { useTaskMessageParts } from "./hooks/use-task-messages";
+
+export interface TaskDetailPageProps {
+  id: string;
+}
+
+/**
+ * Outer shell: fetches task metadata, shows loading/error states,
+ * then delegates to TaskDetailContent with key={id} to reset useChat on task switch.
+ */
+export function TaskDetailPage({ id }: TaskDetailPageProps) {
+  const { t } = useTranslation("task");
+  const { data: task, isLoading: isTaskLoading } = useTask(id);
+  const { data: historicMessages, isLoading: isMessagesLoading } = useTaskMessages(id);
+  const { setCurrentTaskId } = useTaskUIActions();
+
+  useEffect(() => {
+    setCurrentTaskId(id);
+    return () => setCurrentTaskId(null);
+  }, [id, setCurrentTaskId]);
+
+  if (isTaskLoading || isMessagesLoading) {
+    return (
+      <Island className="flex flex-1 items-center justify-center">
+        <Loader2 className="text-muted-foreground size-6 animate-spin" />
+      </Island>
+    );
+  }
+
+  if (!task) {
+    return (
+      <Island className="flex flex-1 items-center justify-center">
+        <p className="text-muted-foreground text-sm">{t("error")}</p>
+      </Island>
+    );
+  }
+
+  return (
+    <TaskDetailContent
+      key={id}
+      id={id}
+      title={task.title}
+      isActive={task.isActive}
+      historicMessages={historicMessages ?? []}
+    />
+  );
+}
+
+// ============================================================================
+// Pending protection — prevents duplicate sends on page refresh
+// ============================================================================
+
+const PENDING_TTL_MS = 3000;
+
+function getPendingKey(taskId: string) {
+  return `zapvol:task_pending_${taskId}`;
+}
+
+function markPending(taskId: string) {
+  sessionStorage.setItem(getPendingKey(taskId), Date.now().toString());
+}
+
+function clearPending(taskId: string) {
+  sessionStorage.removeItem(getPendingKey(taskId));
+}
+
+function isPendingRecent(taskId: string): boolean {
+  const ts = sessionStorage.getItem(getPendingKey(taskId));
+  if (!ts) return false;
+  const elapsed = Date.now() - parseInt(ts, 10);
+  if (elapsed < PENDING_TTL_MS) return true;
+  clearPending(taskId);
+  return false;
+}
+
+// ============================================================================
+// Inner content — owns useChat instance, re-created on task switch via key={}
+// ============================================================================
+
+interface TaskDetailContentProps {
+  id: string;
+  title: string;
+  isActive: boolean;
+  historicMessages: MessageData[];
+}
+
+function TaskDetailContent({ id, title, isActive, historicMessages }: TaskDetailContentProps) {
+  const abortTask = useAbortTask();
+  const { handleFinish, handleError } = useTaskEvents(id);
+  const { setTaskAgentStatus } = useTaskUIActions();
+  const didAutoSendRef = useRef(false);
+
+  const initialMessages = useMemo(() => toZapvolMessages(historicMessages), [historicMessages]);
+
+  // Transport: send messages + reconnect to stream — mirrors myna exactly
+  const transport = useMemo(
+    () =>
+      new DefaultChatTransport({
+        api: `/api/tasks/${id}/messages`,
+        credentials: "include",
+        prepareSendMessagesRequest: (options) => {
+          return buildSendMessagesRequest(options);
+        },
+        prepareReconnectToStreamRequest: (options) => {
+          return buildReconnectToStreamRequest(options);
+        },
+      }),
+    [id],
+  );
+
+  // useChat: messages from initialMessages, sendAutomaticallyWhen for auto-send
+  const {
+    messages: rawMessages,
+    status,
+    sendMessage,
+    stop,
+    addToolOutput,
+  } = useChat({
+    id,
+    transport,
+    messages: initialMessages,
+    sendAutomaticallyWhen: ({ messages: chatMessages }) => {
+      if (!shouldSendAutomatically(chatMessages)) return false;
+
+      // Tool results: always allow auto-send
+      const lastMsg = chatMessages[chatMessages.length - 1];
+      if (lastMsg?.role === "assistant") return true;
+
+      // User messages: check pending guard (prevent duplicate on refresh)
+      return !isPendingRecent(id);
+    },
+    generateId: () => crypto.randomUUID(),
+    onFinish: () => {
+      clearPending(id);
+      setTaskAgentStatus(id, null);
+      handleFinish();
+    },
+    onError: (error) => {
+      clearPending(id);
+      setTaskAgentStatus(id, null);
+      handleError();
+      console.error("Task stream error:", error);
+    },
+  });
+
+  // UIMessage → ZapvolMessage (metadata 已按 role 区分)
+  const messages = rawMessages as ZapvolMessage[];
+
+  // Wrap sendMessage: mark pending before send, pass metadata through
+  const handleSendMessage = useCallback(
+    (message?: unknown) => {
+      markPending(id);
+      const msg = message as { text?: string; files?: unknown[]; metadata?: Record<string, unknown> } | undefined;
+      if (msg?.metadata) {
+        sendMessage({
+          parts: [{ type: "text" as const, text: msg.text || "" }],
+          metadata: msg.metadata,
+        } as Parameters<typeof sendMessage>[0]);
+      } else {
+        sendMessage(msg as Parameters<typeof sendMessage>[0]);
+      }
+    },
+    [id, sendMessage],
+  );
+
+  const { panelToolParts, panelIndexById, modalToolParts, modalIndexById, hitlToolPart } =
+    useTaskMessageParts(messages);
+  const isStreaming = status === "submitted" || status === "streaming";
+
+  // Initial auto-send: sendAutomaticallyWhen doesn't trigger on Chat init.
+  // For new tasks (last msg is user, no active stream), manually trigger first send.
+  useEffect(() => {
+    if (didAutoSendRef.current) return;
+    if (shouldSendAutomatically(initialMessages) && !isPendingRecent(id)) {
+      const lastMsg = initialMessages[initialMessages.length - 1];
+      if (lastMsg?.role === "user") {
+        didAutoSendRef.current = true;
+        markPending(id);
+        sendMessage();
+      }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Clear pending when stream starts (server has taken over)
+  useEffect(() => {
+    if (status === "streaming") {
+      clearPending(id);
+    }
+  }, [status, id]);
+
+  const handleStop = useCallback(() => {
+    void stop();
+    void abortTask.mutateAsync(id);
+  }, [stop, abortTask, id]);
+
+  return (
+    <Island className="flex min-w-0 flex-1 flex-row overflow-hidden">
+      {/* 左侧：对话区 */}
+      <div className="flex min-w-0 flex-1 flex-col">
+        <TaskHeader taskId={id} title={title} isActive={isActive} isStreaming={isStreaming} />
+        <TaskConversation
+          messages={messages}
+          status={status}
+          addToolOutput={addToolOutput as ToolComponentProps["addToolOutput"]}
+        />
+        <div className="min-h-0 shrink pt-2">
+          <div className="mx-auto w-full max-w-3xl">
+            <TaskInput
+              taskId={id}
+              onSend={handleSendMessage}
+              status={status}
+              onStop={handleStop}
+              hitlToolPart={hitlToolPart}
+              addToolOutput={addToolOutput as (params: unknown) => Promise<void>}
+            />
+          </div>
+        </div>
+        <TaskToolModal toolParts={modalToolParts} toolIndexById={modalIndexById} messages={messages} />
+      </div>
+      {/* 右侧：Workspace（内部分栏） */}
+      <TaskToolWorkspace toolParts={panelToolParts} toolIndexById={panelIndexById} messages={messages} />
+    </Island>
+  );
+}
+
+// ============================================================================
+// Helpers
+// ============================================================================
+
+/**
+ * Convert server MessageData[] to ZapvolMessage[] for useChat initialMessages.
+ *
+ * Mirrors myna: parts are passed through as-is — DB stores AI SDK format directly,
+ * no conversion needed. useChat + MessagePart handle rendering.
+ */
+function toZapvolMessages(messages: MessageData[]): ZapvolMessage[] {
+  return messages.map((msg) => ({
+    id: msg.id,
+    role: msg.role,
+    parts: msg.parts,
+    metadata: msg.metadata,
+  })) as ZapvolMessage[];
+}

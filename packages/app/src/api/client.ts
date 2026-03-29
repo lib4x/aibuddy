@@ -1,0 +1,30 @@
+import { createAdminModule } from "./modules/admin";
+import { createApiKeyModule } from "./modules/api-key";
+import { createChatModule } from "./modules/chat";
+import { createCreditModule } from "./modules/credit";
+import { createMcpModule } from "./modules/mcp";
+import { createModelModule } from "./modules/model";
+import { createProjectModule } from "./modules/project";
+import { createSkillModule } from "./modules/skill";
+import { createTaskModule } from "./modules/task";
+import { createUserModule } from "./modules/user";
+import { createRequest } from "./request";
+
+export function createApiClient(baseURL = "") {
+  const request = createRequest(baseURL);
+
+  return {
+    admin: createAdminModule(request),
+    apiKey: createApiKeyModule(request),
+    chat: createChatModule(request),
+    credit: createCreditModule(request),
+    mcp: createMcpModule(request),
+    model: createModelModule(request),
+    project: createProjectModule(request),
+    skill: createSkillModule(request),
+    task: createTaskModule(request),
+    user: createUserModule(request),
+  };
+}
+
+export type ApiClient = ReturnType<typeof createApiClient>;

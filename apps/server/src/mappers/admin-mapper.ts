@@ -1,0 +1,117 @@
+import type {
+  invitationCode,
+  invitationCodeUsage,
+  model,
+  role,
+  tierConfig,
+  user,
+  userRole,
+  userSubscription,
+} from "@/db/schema";
+
+type UserRow = typeof user.$inferSelect;
+type RoleRow = typeof role.$inferSelect;
+type UserRoleRow = typeof userRole.$inferSelect;
+type SubscriptionRow = typeof userSubscription.$inferSelect;
+type ModelRow = typeof model.$inferSelect;
+type TierConfigRow = typeof tierConfig.$inferSelect;
+type InvitationCodeRow = typeof invitationCode.$inferSelect;
+type InvitationCodeUsageRow = typeof invitationCodeUsage.$inferSelect;
+
+// ============================================================================
+// Users
+// ============================================================================
+
+interface UserWithRelations extends UserRow {
+  roleMappings?: (UserRoleRow & { role: RoleRow })[];
+  subscription?: SubscriptionRow | null;
+}
+
+export function toAdminUser(row: UserWithRelations) {
+  return {
+    id: row.id,
+    email: row.email,
+    username: row.username,
+    name: row.name,
+    avatar: row.image,
+    isVerified: row.emailVerified,
+    roles: row.roleMappings?.map((m) => m.role.name) ?? [],
+    tier: row.subscription?.tier ?? "free",
+    createdAt: row.createdAt.toISOString(),
+    lastLoginAt: row.lastLoginAt?.toISOString() ?? null,
+  };
+}
+
+// ============================================================================
+// Models
+// ============================================================================
+
+export function toAdminModel(row: ModelRow) {
+  return {
+    id: row.id,
+    slug: row.slug,
+    name: row.name,
+    description: row.description,
+    provider: row.provider,
+    gatewayModelId: row.gatewayModelId,
+    providers: row.providers,
+    contextWindow: row.contextWindow,
+    maxOutput: row.maxOutput,
+    inputPrice: row.inputPrice,
+    outputPrice: row.outputPrice,
+    threshold: row.threshold,
+    minTier: row.minTier,
+    capabilities: row.capabilities,
+    enabled: row.enabled,
+    sortOrder: row.sortOrder,
+  };
+}
+
+export function toAdminModelSummary(row: ModelRow) {
+  return {
+    id: row.id,
+    slug: row.slug,
+    name: row.name,
+  };
+}
+
+// ============================================================================
+// Tier Configs
+// ============================================================================
+
+export function toAdminTierConfig(row: TierConfigRow) {
+  return { ...row };
+}
+
+// ============================================================================
+// Invitation Codes
+// ============================================================================
+
+interface InvitationCodeWithUsages extends InvitationCodeRow {
+  usages?: InvitationCodeUsageRow[];
+}
+
+export function toAdminInvitationCode(row: InvitationCodeWithUsages) {
+  return {
+    id: row.id,
+    code: row.code,
+    type: row.type,
+    maxUses: row.maxUses,
+    currentUses: row.currentUses,
+    expiresAt: row.expiresAt?.toISOString() ?? null,
+    isActive: row.isActive,
+    note: row.note,
+    createdAt: row.createdAt.toISOString(),
+    usageCount: row.usages?.length ?? 0,
+  };
+}
+
+export function toAdminInvitationCodeSummary(row: InvitationCodeRow) {
+  return {
+    id: row.id,
+    code: row.code,
+    type: row.type,
+    maxUses: row.maxUses,
+    isActive: row.isActive,
+  };
+}

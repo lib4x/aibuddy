@@ -1,0 +1,20 @@
+{
+  "loading": "加载中...",
+  "error": "出了点问题",
+  "save": "保存",
+  "cancel": "取消",
+  "delete": "删除",
+  "confirm": "确认",
+  "search": "搜索",
+  "settings": "设置",
+  "language": "语言",
+  "notifications": "通知",
+  "userMenu": {
+    "upgrade": "升级到 Pro",
+    "account": "账户",
+    "billing": "账单",
+    "notifications": "通知",
+    "logout": "退出登录",
+    "loggingOut": "正在退出..."
+  }
+}

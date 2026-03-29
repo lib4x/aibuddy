@@ -1,0 +1,188 @@
+/**
+ * MCP Client lifecycle management.
+ *
+ * Manages MCP client connections, bound to task lifecycle.
+ * Uses @ai-sdk/mcp's createMCPClient.
+ */
+
+import { createMCPClient } from "@ai-sdk/mcp";
+import type { ToolSet } from "ai";
+
+import type { McpDiscoveredTool, McpTransportConfig, ResolvedMcpServer } from "@zapvol/common";
+
+import { createLogger } from "./logger";
+
+const log = createLogger("mcp-client");
+
+type MCPClient = Awaited<ReturnType<typeof createMCPClient>>;
+type SdkTransport = Parameters<typeof createMCPClient>[0]["transport"];
+
+interface ConnectedClient {
+  client: MCPClient;
+  server: ResolvedMcpServer;
+}
+
+const CONNECT_TIMEOUT_MS = 30_000;
+
+async function toSdkTransport(server: ResolvedMcpServer): Promise<SdkTransport> {
+  const config = server.transport;
+
+  // Merge OAuth token into headers if present
+  const oauthHeaders = server.oauthTokens?.access_token
+    ? { Authorization: `Bearer ${server.oauthTokens.access_token}` }
+    : undefined;
+
+  switch (config.type) {
+    case "sse":
+      return { type: "sse" as const, url: config.url, headers: { ...config.headers, ...oauthHeaders } };
+    case "http":
+      return { type: "http" as const, url: config.url, headers: { ...config.headers, ...oauthHeaders } };
+    case "stdio": {
+      const { Experimental_StdioMCPTransport } = await import("@ai-sdk/mcp/mcp-stdio");
+      return new Experimental_StdioMCPTransport({
+        command: config.command,
+        args: config.args,
+        env: config.env,
+      });
+    }
+  }
+}
+
+function createMcpClientManager() {
+  const clients = new Map<string, ConnectedClient>();
+
+  return {
+    /** Connect all MCP servers for a task */
+    async connectForTask(taskId: string, servers: ResolvedMcpServer[]): Promise<Map<string, ConnectedClient>> {
+      const connected = new Map<string, ConnectedClient>();
+
+      await Promise.allSettled(
+        servers.map(async (server) => {
+          const key = `${taskId}:${server.id}`;
+          try {
+            const transport = await toSdkTransport(server);
+            const client = await Promise.race([
+              createMCPClient({ transport }),
+              new Promise<never>((_, reject) =>
+                setTimeout(() => reject(new Error(`MCP connect timeout: ${server.name}`)), CONNECT_TIMEOUT_MS),
+              ),
+            ]);
+
+            const entry: ConnectedClient = { client, server };
+            clients.set(key, entry);
+            connected.set(server.name, entry);
+            log.info("mcp.connected", { taskId, server: server.name });
+          } catch (error) {
+            log.warn("mcp.connect_failed", { taskId, server: server.name, error });
+          }
+        }),
+      );
+
+      return connected;
+    },
+
+    /** Get all tools from connected MCP servers for a task */
+    async getToolsForTask(taskId: string): Promise<ToolSet> {
+      const tools: ToolSet = {};
+      for (const [key, { client, server }] of clients) {
+        if (!key.startsWith(`${taskId}:`)) continue;
+        try {
+          const mcpTools = await client.tools();
+          for (const [name, tool] of Object.entries(mcpTools)) {
+            tools[`mcp_${server.name}_${name}`] = tool as ToolSet[string];
+          }
+        } catch (error) {
+          log.warn("mcp.tools_failed", { taskId, server: server.name, error });
+        }
+      }
+      return tools;
+    },
+
+    /** Disconnect all MCP connections for a task */
+    async disconnectTask(taskId: string): Promise<void> {
+      const prefix = `${taskId}:`;
+      const keysToRemove: string[] = [];
+      for (const [key, { client, server }] of clients) {
+        if (!key.startsWith(prefix)) continue;
+        keysToRemove.push(key);
+        try {
+          await client.close();
+          log.info("mcp.disconnected", { taskId, server: server.name });
+        } catch {
+          // ignore close errors
+        }
+      }
+      for (const key of keysToRemove) {
+        clients.delete(key);
+      }
+    },
+
+    /** Connect to a server and discover its tools (one-shot, for toolkit detail page) */
+    async discoverTools(server: ResolvedMcpServer): Promise<{ tools: McpDiscoveredTool[] }> {
+      let client: MCPClient | null = null;
+      try {
+        log.info("mcp.discover_start", { server: server.name, transportType: server.transport.type });
+        const sdkTransport = await toSdkTransport(server);
+        client = await Promise.race([
+          createMCPClient({ transport: sdkTransport }),
+          new Promise<never>((_, reject) =>
+            setTimeout(() => reject(new Error("Connection timeout")), CONNECT_TIMEOUT_MS),
+          ),
+        ]);
+
+        const mcpTools = await client.tools();
+        const tools: McpDiscoveredTool[] = Object.entries(mcpTools).map(([name, tool]) => {
+          const t = tool as ToolSet[string] & { inputSchema?: unknown };
+          return {
+            name,
+            description: (t as { description?: string }).description ?? "",
+            inputSchema:
+              t.inputSchema && typeof t.inputSchema === "object" ? (t.inputSchema as Record<string, unknown>) : null,
+          };
+        });
+
+        log.info("mcp.discover_success", { server: server.name, toolCount: tools.length });
+        return { tools };
+      } catch (error) {
+        log.error("mcp.discover_failed", {
+          server: server.name,
+          error: error instanceof Error ? error.message : error,
+        });
+        throw error;
+      } finally {
+        if (client) {
+          await client.close().catch(() => {});
+        }
+      }
+    },
+
+    /** Test connection to a transport config (for "Test" button) */
+    async testConnection(transport: McpTransportConfig): Promise<{ tools: string[] }> {
+      let client: MCPClient | null = null;
+      try {
+        const sdkTransport = await toSdkTransport({
+          id: "",
+          source: "user",
+          name: "test",
+          displayName: "test",
+          transport,
+        });
+        client = await Promise.race([
+          createMCPClient({ transport: sdkTransport }),
+          new Promise<never>((_, reject) =>
+            setTimeout(() => reject(new Error("Connection timeout")), CONNECT_TIMEOUT_MS),
+          ),
+        ]);
+
+        const tools = await client.tools();
+        return { tools: Object.keys(tools) };
+      } finally {
+        if (client) {
+          await client.close().catch(() => {});
+        }
+      }
+    },
+  };
+}
+
+export const mcpClientManager = createMcpClientManager();

@@ -1,0 +1,153 @@
+import { z } from "zod";
+
+// ============================================================================
+// Users
+// ============================================================================
+
+export const adminUsersQuerySchema = z.object({
+  page: z.coerce.number().int().min(1).default(1),
+  pageSize: z.coerce.number().int().min(1).max(100).default(20),
+  search: z.string().optional(),
+  sortBy: z.enum(["createdAt", "email", "name", "lastLoginAt"]).default("createdAt"),
+  sortOrder: z.enum(["asc", "desc"]).default("desc"),
+});
+
+export const adminUpdateUserSchema = z.object({
+  name: z.string().trim().min(1).optional(),
+  isVerified: z.boolean().optional(),
+  roles: z.array(z.string()).optional(),
+  tier: z.string().optional(),
+});
+
+// ============================================================================
+// Models
+// ============================================================================
+
+export const adminCreateModelSchema = z.object({
+  slug: z.string().trim().min(1, "Slug is required"),
+  name: z.string().trim().min(1, "Name is required"),
+  provider: z.string().trim().min(1, "Provider is required"),
+  description: z.string().optional(),
+  gatewayModelId: z.string().optional(),
+  providers: z.array(z.string()).optional(),
+  contextWindow: z.number().int().optional(),
+  maxOutput: z.number().int().optional(),
+  inputPrice: z.number().optional(),
+  outputPrice: z.number().optional(),
+  threshold: z.number().optional(),
+  minTier: z.string().optional(),
+  capabilities: z.record(z.string(), z.boolean()).optional(),
+  enabled: z.boolean().optional(),
+  sortOrder: z.number().int().optional(),
+});
+
+export const adminModelLookupQuerySchema = z.object({
+  id: z.string().min(1, "OpenRouter model ID is required"),
+});
+
+export const adminUpdateModelSchema = z.object({
+  slug: z.string().trim().min(1).optional(),
+  name: z.string().trim().min(1).optional(),
+  description: z.string().optional(),
+  provider: z.string().optional(),
+  gatewayModelId: z.string().optional(),
+  providers: z.array(z.string()).optional(),
+  contextWindow: z.number().int().optional(),
+  maxOutput: z.number().int().optional(),
+  inputPrice: z.number().optional(),
+  outputPrice: z.number().optional(),
+  threshold: z.number().optional(),
+  minTier: z.string().optional(),
+  capabilities: z.record(z.string(), z.boolean()).optional(),
+  enabled: z.boolean().optional(),
+  sortOrder: z.number().int().optional(),
+});
+
+// ============================================================================
+// Tier Configs
+// ============================================================================
+
+export const adminUpdateTierConfigSchema = z.object({
+  displayName: z.string().optional(),
+  description: z.string().optional(),
+  defaultModelId: z.string().uuid().optional(),
+  compactionModelId: z.string().uuid().optional(),
+  allowedTools: z.array(z.string()).optional(),
+  maxSteps: z.number().int().optional(),
+  monthlyCredits: z.number().int().optional(),
+  creditRate: z.number().optional(),
+  overageStrategy: z.enum(["block", "overage_limit", "allow"]).optional(),
+  overageLimit: z.number().int().optional(),
+  isDefault: z.boolean().optional(),
+  sortOrder: z.number().int().optional(),
+});
+
+// ============================================================================
+// Invitation Codes
+// ============================================================================
+
+export const adminCreateInvitationCodesSchema = z.object({
+  count: z.number().int().min(1).max(1000).default(1),
+  type: z.string().optional(),
+  maxUses: z.number().int().min(1).optional(),
+  expiresAt: z.string().optional(),
+  note: z.string().optional(),
+});
+
+export const adminUpdateInvitationCodeSchema = z.object({
+  isActive: z.boolean().optional(),
+  note: z.string().optional(),
+});
+
+// ============================================================================
+// Credits
+// ============================================================================
+
+export const adminAdjustCreditsSchema = z.object({
+  userId: z.string().uuid("Valid userId is required"),
+  amount: z.number().int("Amount must be an integer"),
+  description: z.string().trim().min(1, "Description is required"),
+});
+
+// ============================================================================
+// Subscriptions
+// ============================================================================
+
+export const adminSetSubscriptionSchema = z.object({
+  userId: z.string().uuid("Valid userId is required"),
+  tier: z.string().trim().min(1, "Tier is required"),
+  source: z.string().optional(),
+  expiresAt: z.string().optional(),
+});
+
+// ============================================================================
+// MCP Servers (Admin)
+// ============================================================================
+
+export const adminCreateMcpServerSchema = z.object({
+  name: z.string().trim().min(1),
+  displayName: z.string().optional(),
+  description: z.string().optional(),
+  icon: z.string().optional(),
+  author: z.string().optional(),
+  transport: z.record(z.string(), z.unknown()),
+  minTier: z.string().optional(),
+  authType: z.string().optional(),
+  authSchema: z.unknown().optional(),
+  enabled: z.boolean().optional(),
+  sortOrder: z.number().int().optional(),
+});
+
+export const adminUpdateMcpServerSchema = z.object({
+  name: z.string().trim().min(1).optional(),
+  displayName: z.string().optional(),
+  description: z.string().optional(),
+  icon: z.string().optional(),
+  author: z.string().optional(),
+  transport: z.record(z.string(), z.unknown()).optional(),
+  minTier: z.string().optional(),
+  authType: z.string().optional(),
+  authSchema: z.unknown().optional(),
+  enabled: z.boolean().optional(),
+  sortOrder: z.number().int().optional(),
+});

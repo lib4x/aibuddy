@@ -1,0 +1,45 @@
+import type { ChatConversation, ChatMessageItem } from "@zapvol/common";
+
+import type { chatConversation, chatMember, chatMessage } from "@/db/schema";
+
+type ConversationRow = typeof chatConversation.$inferSelect;
+type MemberRow = typeof chatMember.$inferSelect;
+type MessageRow = typeof chatMessage.$inferSelect;
+
+// ---- DB -> API ----
+
+export function toConversation(conv: ConversationRow, member: MemberRow): ChatConversation {
+  return {
+    id: conv.id,
+    type: conv.type as ChatConversation["type"],
+    name: conv.name,
+    avatar: conv.avatar,
+    lastMessageContent: conv.lastMessageContent,
+    lastMessageAt: conv.lastMessageAt?.toISOString() ?? null,
+    lastMessageSenderType: conv.lastMessageSenderType as ChatConversation["lastMessageSenderType"],
+    lastMessageSenderId: conv.lastMessageSenderId,
+    createdAt: conv.createdAt.toISOString(),
+    isMuted: member.isMuted,
+    isPinned: member.isPinned,
+    isArchived: member.isArchived,
+    unreadCount: member.unreadCount,
+  };
+}
+
+export function toConversationFromMembership(member: MemberRow & { conversation: ConversationRow }): ChatConversation {
+  return toConversation(member.conversation, member);
+}
+
+export function toChatMessage(row: MessageRow): ChatMessageItem {
+  return {
+    id: row.id,
+    conversationId: row.conversationId,
+    senderType: row.senderType as ChatMessageItem["senderType"],
+    senderId: row.senderId,
+    parts: row.parts as unknown[],
+    metadata: row.metadata as Record<string, unknown> | null,
+    status: row.status as ChatMessageItem["status"],
+    isDeleted: row.isDeleted,
+    createdAt: row.createdAt.toISOString(),
+  };
+}

@@ -1,0 +1,97 @@
+{
+  "sidebar": {
+    "title": "Kanban Board",
+    "boards": "Boards",
+    "newBoard": "New Board"
+  },
+  "header": {
+    "searchPlaceholder": "Search in Boards...",
+    "editBoard": "Edit Board",
+    "deleteBoard": "Delete Board"
+  },
+  "board": {
+    "addNewColumn": "Add New Column",
+    "noTasks": "No tasks",
+    "addTasksHint": "Add tasks here to get started",
+    "editColumn": "Edit Column",
+    "deleteColumn": "Delete Column"
+  },
+  "addBoard": {
+    "title": "New Board",
+    "boardName": "Board Name",
+    "boardNamePlaceholder": "Enter Board Name",
+    "columnName": "Column Name",
+    "columnNamePlaceholder": "Enter Column Name",
+    "addColumn": "Add Column",
+    "privateBoard": "Private Board",
+    "cancel": "Cancel",
+    "createBoard": "Create Board"
+  },
+  "editBoard": {
+    "title": "Edit Board",
+    "boardName": "Board Name",
+    "boardNamePlaceholder": "Enter Board Name",
+    "columnName": "Column Name",
+    "columnNamePlaceholder": "Enter Column Name",
+    "addColumn": "Add Column",
+    "privateBoard": "Private Board",
+    "cancel": "Cancel",
+    "updateBoard": "Update Board"
+  },
+  "addColumn": {
+    "title": "Add Column",
+    "columnName": "Column Name",
+    "columnNamePlaceholder": "Enter Column Name",
+    "cancel": "Cancel",
+    "addColumn": "Add Column"
+  },
+  "editColumn": {
+    "title": "Edit Column",
+    "columnName": "Column Name",
+    "columnNamePlaceholder": "Enter Column Name",
+    "cancel": "Cancel",
+    "updateColumn": "Update Column"
+  },
+  "deleteBoard": {
+    "title": "Delete Board",
+    "description": "Are you sure you want to delete this board? Once deleted, it cannot be restored.",
+    "cancel": "Cancel",
+    "delete": "Delete"
+  },
+  "deleteColumn": {
+    "title": "Delete Column",
+    "description": "Are you sure you want to delete this column? Once deleted, it cannot be restored.",
+    "cancel": "Cancel",
+    "delete": "Delete"
+  },
+  "task": {
+    "addNewTask": "Add New Task",
+    "taskTitlePlaceholder": "Enter the title of new task",
+    "addTask": "Add Task",
+    "taskTitle": "Task Title",
+    "inList": "in list",
+    "labels": "Labels",
+    "noLabelsSelected": "No labels selected",
+    "selectLabels": "Select Labels",
+    "searchLabels": "Search labels...",
+    "nothingFound": "Nothing found",
+    "members": "Members",
+    "unassigned": "Unassigned",
+    "selectMembers": "Select Members",
+    "searchMembers": "Search members...",
+    "taskColor": "Task Color",
+    "color": "Color",
+    "cover": "Cover",
+    "description": "Description",
+    "descriptionPlaceholder": "Task Description",
+    "delete": "Delete",
+    "cancel": "Cancel",
+    "updateTask": "Update Task",
+    "editTaskTitle": "Edit \"{{title}}\""
+  },
+  "noBoards": {
+    "title": "Build Your Board",
+    "description": "Create a new board to get started. You can always add new columns later. You can create as many boards as you want.",
+    "createNewBoard": "Create New Board"
+  }
+}

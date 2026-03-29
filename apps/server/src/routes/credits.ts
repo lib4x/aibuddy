@@ -1,0 +1,37 @@
+import { Hono } from "hono";
+
+import { creditHistoryQuerySchema } from "@zapvol/common";
+
+import { h } from "@/lib/h";
+import type { AppEnv } from "@/lib/types";
+import { db } from "@/db";
+import { createCreditService } from "@/services/credit-service";
+
+const app = new Hono<AppEnv>();
+const creditService = createCreditService(db);
+
+// GET /api/credits/balance
+app.get(
+  "/balance",
+  h({ auth: true }, async ({ user }) => {
+    return creditService.getBalance(user.id);
+  }),
+);
+
+// GET /api/credits/history
+app.get(
+  "/history",
+  h({ auth: true, query: creditHistoryQuerySchema }, async ({ user, validQuery }) => {
+    return creditService.getHistory(user.id, validQuery.limit);
+  }),
+);
+
+// GET /api/credits/subscription
+app.get(
+  "/subscription",
+  h({ auth: true }, async ({ user }) => {
+    return creditService.getSubscription(user.id);
+  }),
+);
+
+export default app;

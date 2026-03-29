@@ -1,0 +1,21 @@
+import type { Model } from "@zapvol/common";
+
+import type { CreateUserModelInput } from "../../contracts/model.contract";
+import type { RequestFn } from "../request";
+
+export function createModelModule(request: RequestFn) {
+  return {
+    list: () => request<Model[]>("/api/models"),
+    get: (slug: string) => request<Model>(`/api/models/${slug}`),
+
+    listUserModels: () => request<Model[]>("/api/models/user"),
+
+    addUserModel: (input: CreateUserModelInput) =>
+      request<Model>("/api/models/user", {
+        method: "POST",
+        body: JSON.stringify(input),
+      }),
+
+    removeUserModel: (id: string) => request<void>(`/api/models/user/${id}`, { method: "DELETE" }),
+  };
+}

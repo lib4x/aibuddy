@@ -1,0 +1,55 @@
+{
+  "newChat": "New Chat",
+  "send": "Send",
+  "placeholder": "Type a message...",
+  "history": "Chat History",
+  "empty": "No messages yet",
+  "sidebar": {
+    "title": "Agents",
+    "allChats": "All chats",
+    "contacts": "Contacts",
+    "muted": "Muted",
+    "archived": "Archived",
+    "searchChats": "Search chats...",
+    "searchContacts": "Search contacts...",
+    "noChats": "No chats yet",
+    "noContacts": "No contacts found",
+    "noMuted": "No muted chats",
+    "noArchived": "No archived chats"
+  },
+  "landing": {
+    "agentsLabel": "Agents",
+    "heroTitle": "Who can I help you with today?",
+    "heroSubtitle": "Pick a specialized agent to start a conversation, or select an existing chat from the sidebar.",
+    "start": "Start",
+    "orContinue": "or continue a conversation",
+    "browseContacts": "Browse all contacts",
+    "codeAssistant": "Code Assistant",
+    "codeTagline": "Debug, review, and generate code across any language or framework.",
+    "writingCoach": "Writing Coach",
+    "writeTagline": "Draft emails, reports, and creative content with clear, polished prose.",
+    "dataAnalyst": "Data Analyst",
+    "dataTagline": "Interpret data, build summaries, and surface actionable insights.",
+    "generalAssistant": "General Assistant",
+    "generalTagline": "Answer questions, brainstorm ideas, and help with everyday tasks."
+  },
+  "header": {
+    "lastSeenRecently": "Last seen recently",
+    "toggleProfile": "Toggle profile info",
+    "unmute": "Unmute",
+    "chatSettings": "Chat Settings",
+    "blockUser": "Block User",
+    "deleteChat": "Delete Chat"
+  },
+  "input": {
+    "writeMessage": "Write a message...",
+    "enterMessage": "Please enter the message"
+  },
+  "detail": {
+    "chatInfo": "Chat Info",
+    "frontendDeveloper": "Frontend Developer",
+    "images": "Images",
+    "files": "Files",
+    "notification": "Notification"
+  }
+}

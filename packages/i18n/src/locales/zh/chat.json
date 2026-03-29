@@ -1,0 +1,55 @@
+{
+  "newChat": "新对话",
+  "send": "发送",
+  "placeholder": "输入消息...",
+  "history": "聊天记录",
+  "empty": "暂无消息",
+  "sidebar": {
+    "title": "智能体",
+    "allChats": "所有聊天",
+    "contacts": "联系人",
+    "muted": "已静音",
+    "archived": "已归档",
+    "searchChats": "搜索聊天...",
+    "searchContacts": "搜索联系人...",
+    "noChats": "暂无聊天",
+    "noContacts": "未找到联系人",
+    "noMuted": "暂无静音聊天",
+    "noArchived": "暂无归档聊天"
+  },
+  "landing": {
+    "agentsLabel": "智能体",
+    "heroTitle": "今天我能帮你做些什么？",
+    "heroSubtitle": "选择一个专业智能体开始对话，或从侧边栏选择已有聊天。",
+    "start": "开始",
+    "orContinue": "或继续已有对话",
+    "browseContacts": "浏览所有联系人",
+    "codeAssistant": "代码助手",
+    "codeTagline": "调试、审查和生成任何语言或框架的代码。",
+    "writingCoach": "写作教练",
+    "writeTagline": "撰写邮件、报告和创意内容，文笔清晰流畅。",
+    "dataAnalyst": "数据分析师",
+    "dataTagline": "解读数据、生成摘要并提炼可操作的洞见。",
+    "generalAssistant": "通用助手",
+    "generalTagline": "回答问题、头脑风暴和协助日常事务。"
+  },
+  "header": {
+    "lastSeenRecently": "最近在线",
+    "toggleProfile": "切换个人资料",
+    "unmute": "取消静音",
+    "chatSettings": "聊天设置",
+    "blockUser": "屏蔽用户",
+    "deleteChat": "删除聊天"
+  },
+  "input": {
+    "writeMessage": "输入消息...",
+    "enterMessage": "请输入消息"
+  },
+  "detail": {
+    "chatInfo": "聊天信息",
+    "frontendDeveloper": "前端开发者",
+    "images": "图片",
+    "files": "文件",
+    "notification": "通知"
+  }
+}

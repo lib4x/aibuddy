@@ -1,0 +1,16 @@
+{
+  "name": "@zapvol/i18n",
+  "version": "0.0.1",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "peerDependencies": {
+    "react": "^19.0.0"
+  },
+  "dependencies": {
+    "i18next": "^24.2.3",
+    "react-i18next": "^15.7.4"
+  },
+  "devDependencies": {
+    "@types/react": "^19.2.14"
+  }
+}

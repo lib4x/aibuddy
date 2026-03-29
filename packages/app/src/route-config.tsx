@@ -1,0 +1,258 @@
+import type { ReactNode } from "react";
+import type { LucideIcon } from "lucide-react";
+import {
+  BarChart3,
+  Bell,
+  Boxes,
+  Cloud,
+  CreditCard,
+  Palette,
+  Settings,
+  ShieldCheck,
+  SlidersHorizontal,
+  Sparkles,
+  SquareKanban,
+  Users,
+} from "lucide-react";
+import { useParams } from "react-router-dom";
+
+import type { Platform } from "@zapvol/common";
+
+import { NavPanelHeader } from "@/components/layout/nav-panel-header";
+import { McpAdminPage } from "@/pages/admin/mcp-admin-page";
+import { ModelsPage } from "@/pages/admin/models-page";
+import { ProjectsPage } from "@/pages/admin/projects-page";
+import { TableCoursesPage } from "@/pages/admin/table-courses-page";
+import { TableUsersPage } from "@/pages/admin/table-users-page";
+import { TiersPage } from "@/pages/admin/tiers-page";
+import { UsersPage } from "@/pages/admin/users-page";
+import { AnalyticsDashboard } from "@/pages/analytics/analytics-dashboard";
+import { ChatDetailPage } from "@/pages/chat/chat-detail-page";
+import { ChatLandingPage } from "@/pages/chat/chat-landing-page";
+import { KanbanPage } from "@/pages/kanban/kanban-page";
+import { AppearancePage } from "@/pages/settings/appearance-page";
+import { BillingPage } from "@/pages/settings/billing-page";
+import { GeneralPage } from "@/pages/settings/general-page";
+import { NotificationsPage } from "@/pages/settings/notifications-page";
+import { SessionsPage } from "@/pages/settings/sessions-page";
+import { StoragePage } from "@/pages/storage/storage-page";
+import { TaskDetailPage } from "@/pages/task/task-detail-page";
+import { TaskNewPage } from "@/pages/task/task-new-page";
+import { ApiKeysPage } from "@/pages/toolkit/api-keys-page";
+import { McpPage } from "@/pages/toolkit/mcp-page";
+import { SkillsPage } from "@/pages/toolkit/skills-page";
+
+// ============================================================================
+// Types
+// ============================================================================
+
+export type NavModule = "ai" | "toolkit" | "chats" | "kanban" | "analytics" | "storage" | "admin" | "settings";
+
+export interface RouteEntry {
+  path: string;
+  element: ReactNode;
+  /** 支持的平台，默认 "both" */
+  platform?: Platform;
+  /** Sidebar metadata (if this route should appear in a sidebar menu) */
+  sidebar?: {
+    id: string;
+    icon: LucideIcon;
+    i18nKey: string;
+  };
+}
+
+export interface ModuleConfig {
+  id: NavModule;
+  label: string;
+  icon: LucideIcon;
+  /** 导航默认跳转路径 */
+  href: string;
+  /** 路径前缀，用于判断当前模块是否激活 */
+  pathPrefixes: string[];
+  position: "top" | "bottom";
+  /** 支持的平台，默认 "both" */
+  platform?: Platform;
+  /** 该模块下所有路由 */
+  routes: RouteEntry[];
+}
+
+// ============================================================================
+// Route wrappers
+// ============================================================================
+
+function Placeholder({ name }: { name: string }) {
+  return (
+    <div className="flex h-full flex-col">
+      <NavPanelHeader left={<h1 className="text-sm font-semibold">{name}</h1>} />
+      <div className="text-muted-foreground flex flex-1 items-center justify-center text-sm">{name} (coming soon)</div>
+    </div>
+  );
+}
+
+function TaskDetailRoute() {
+  const { id } = useParams<{ id: string }>();
+  if (!id) return null;
+  return <TaskDetailPage id={id} />;
+}
+
+function ChatDetailRoute() {
+  const { id } = useParams<{ id: string }>();
+  if (!id) return null;
+  return <ChatDetailPage id={id} />;
+}
+
+// ============================================================================
+// 模块配置 — 单一数据源
+// ============================================================================
+
+export const MODULE_CONFIG: ModuleConfig[] = [
+  {
+    id: "ai",
+    label: "AI",
+    icon: Sparkles,
+    href: "/tasks",
+    pathPrefixes: ["/tasks", "/projects", "/artifacts"],
+    position: "top",
+    routes: [
+      { path: "/tasks", element: <TaskNewPage /> },
+      { path: "/tasks/:id", element: <TaskDetailRoute /> },
+      { path: "/projects", element: <Placeholder name="Projects" /> },
+      { path: "/artifacts", element: <Placeholder name="Artifacts" /> },
+    ],
+  },
+  {
+    id: "chats",
+    label: "Agents",
+    icon: Users,
+    href: "/chats",
+    pathPrefixes: ["/chats"],
+    position: "top",
+    routes: [
+      { path: "/chats", element: <ChatLandingPage /> },
+      { path: "/chats/:id", element: <ChatDetailRoute /> },
+    ],
+  },
+  {
+    id: "kanban",
+    label: "Kanban",
+    icon: SquareKanban,
+    href: "/kanban",
+    pathPrefixes: ["/kanban"],
+    position: "top",
+    routes: [{ path: "/kanban", element: <KanbanPage /> }],
+  },
+  {
+    id: "toolkit",
+    label: "Toolkit",
+    icon: Boxes,
+    href: "/toolkit/skills",
+    pathPrefixes: ["/toolkit"],
+    position: "top",
+    routes: [
+      { path: "/toolkit/skills", element: <SkillsPage /> },
+      { path: "/toolkit/api-keys", element: <ApiKeysPage /> },
+      { path: "/toolkit/mcp", element: <McpPage /> },
+    ],
+  },
+  {
+    id: "storage",
+    label: "Storage",
+    icon: Cloud,
+    href: "/storage",
+    pathPrefixes: ["/storage"],
+    position: "top",
+    routes: [{ path: "/storage", element: <StoragePage /> }],
+  },
+  {
+    id: "analytics",
+    label: "Analytics",
+    icon: BarChart3,
+    href: "/analytics",
+    pathPrefixes: ["/analytics"],
+    position: "top",
+    platform: "web",
+    routes: [{ path: "/analytics", element: <AnalyticsDashboard /> }],
+  },
+  {
+    id: "admin",
+    label: "Admin",
+    icon: ShieldCheck,
+    href: "/admin/users",
+    pathPrefixes: ["/admin"],
+    position: "bottom",
+    platform: "web",
+    routes: [
+      { path: "/admin/users", element: <UsersPage /> },
+      { path: "/admin/models", element: <ModelsPage /> },
+      { path: "/admin/mcp", element: <McpAdminPage /> },
+      { path: "/admin/tiers", element: <TiersPage /> },
+      { path: "/admin/projects", element: <ProjectsPage /> },
+      { path: "/admin/table-users", element: <TableUsersPage /> },
+      { path: "/admin/table-courses", element: <TableCoursesPage /> },
+    ],
+  },
+  {
+    id: "settings",
+    label: "Settings",
+    icon: SlidersHorizontal,
+    href: "/settings",
+    pathPrefixes: ["/settings"],
+    position: "bottom",
+    routes: [
+      {
+        path: "/settings",
+        element: <GeneralPage />,
+        sidebar: { id: "general", icon: Settings, i18nKey: "sidebar.general" },
+      },
+      {
+        path: "/settings/appearance",
+        element: <AppearancePage />,
+        sidebar: { id: "appearance", icon: Palette, i18nKey: "sidebar.appearance" },
+      },
+      {
+        path: "/settings/sessions",
+        element: <SessionsPage />,
+        sidebar: { id: "sessions", icon: ShieldCheck, i18nKey: "sidebar.sessions" },
+      },
+      {
+        path: "/settings/notifications",
+        element: <NotificationsPage />,
+        sidebar: { id: "notifications", icon: Bell, i18nKey: "sidebar.notifications" },
+      },
+      {
+        path: "/settings/billing",
+        element: <BillingPage />,
+        sidebar: { id: "billing", icon: CreditCard, i18nKey: "sidebar.billing" },
+      },
+    ],
+  },
+];
+
+// ============================================================================
+// 工具函数
+// ============================================================================
+
+/** 判断模块或路由在当前平台是否可见 */
+export function isPlatformVisible(platform: Platform | undefined, current: "web" | "desktop"): boolean {
+  if (!platform || platform === "both") return true;
+  return platform === current;
+}
+
+/** 根据路径查找当前激活的模块 */
+export function getModuleByPathname(pathname: string): ModuleConfig | null {
+  return MODULE_CONFIG.find((m) => m.pathPrefixes.some((p) => pathname.startsWith(p))) ?? null;
+}
+
+/** 获取指定平台可见的模块列表 */
+export function getVisibleModules(platform: "web" | "desktop"): ModuleConfig[] {
+  return MODULE_CONFIG.filter((m) => isPlatformVisible(m.platform, platform));
+}
+
+/** 获取模块中带 sidebar 元数据的可见路由 */
+export function getModuleSidebarItems(moduleId: NavModule, platform: "web" | "desktop") {
+  const module = MODULE_CONFIG.find((m) => m.id === moduleId);
+  if (!module) return [];
+  return module.routes
+    .filter((r) => r.sidebar && isPlatformVisible(r.platform, platform))
+    .map((r) => ({ ...r.sidebar!, href: r.path }));
+}

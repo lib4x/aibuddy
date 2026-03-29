@@ -1,0 +1,13 @@
+{
+  "extends": "../../tsconfig.json",
+  "compilerOptions": {
+    "baseUrl": ".",
+    "paths": {
+      "@/*": ["./src/*"],
+      "@zapvol/common": ["../common/src/index.ts"],
+      "@zapvol/common/*": ["../common/src/*"],
+      "@zapvol/i18n": ["../i18n/src/index.ts"]
+    }
+  },
+  "include": ["src"]
+}

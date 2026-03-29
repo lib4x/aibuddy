@@ -1,0 +1,18 @@
+{
+  "extends": "../../tsconfig.json",
+  "compilerOptions": {
+    "erasableSyntaxOnly": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "baseUrl": ".",
+    "paths": {
+      "@/*": ["src/*"],
+      "@zapvol/common": ["../../packages/common/src/index.ts"],
+      "@zapvol/common/*": ["../../packages/common/src/*"],
+      "@zapvol/agent-core": ["../../packages/agent-core/src/index.ts"],
+      "@zapvol/agent-core/*": ["../../packages/agent-core/src/*"]
+    }
+  },
+  "include": ["src/**/*.ts"],
+  "exclude": ["node_modules", "dist", "drizzle"]
+}

@@ -1,0 +1,342 @@
+/**
+ * 主题变体系统
+ * 浅色灰度、暗色主题、主色方案
+ */
+
+/* ========================================
+ * 浅色灰度变体 - Slate（默认）
+ * ======================================== */
+:root {
+  --background: var(--color-slate-50);
+  --foreground: var(--color-slate-900);
+
+  --card: var(--color-slate-50);
+  --card-foreground: var(--color-slate-900);
+
+  --popover: var(--color-slate-50);
+  --popover-foreground: var(--color-slate-900);
+
+  --drawer: var(--color-slate-100);
+  --drawer-foreground: var(--color-slate-900);
+
+  --secondary: var(--color-slate-200);
+  --secondary-foreground: var(--color-slate-900);
+
+  --muted: var(--color-slate-200);
+  --muted-foreground: var(--color-slate-500);
+
+  --accent: var(--color-slate-200);
+  --accent-foreground: var(--color-slate-900);
+
+  --border: var(--color-slate-300);
+  --input: var(--color-slate-300);
+  --ring: var(--color-slate-400);
+
+  --table-header: var(--color-slate-200);
+
+  --destructive: var(--token-error);
+  --success: var(--token-success);
+  --warning: var(--token-warning);
+
+  --sidebar: var(--color-slate-100);
+  --sidebar-foreground: var(--color-slate-900);
+  --sidebar-primary: var(--primary);
+  --sidebar-primary-foreground: var(--color-slate-50);
+  --sidebar-accent: var(--color-slate-200);
+  --sidebar-accent-foreground: var(--color-slate-900);
+  --sidebar-border: var(--color-slate-200);
+  --sidebar-ring: var(--color-slate-400);
+  --sidebar-nav: color-mix(in oklch, var(--color-slate-200) 92%, var(--primary) 8%);
+  --sidebar-nav-foreground: var(--color-slate-700);
+  --sidebar-nav-muted: var(--color-slate-600);
+  --sidebar-nav-active: var(--color-slate-900);
+}
+
+/* ========================================
+ * 浅色灰度变体 - Gray
+ * ======================================== */
+html[data-theme-gray="gray"]:not(.dark) {
+  --background: var(--color-gray-50);
+  --foreground: var(--color-gray-900);
+  --card: var(--color-gray-50);
+  --card-foreground: var(--color-gray-900);
+  --popover: var(--color-gray-50);
+  --popover-foreground: var(--color-gray-900);
+  --drawer: var(--color-gray-100);
+  --drawer-foreground: var(--color-gray-900);
+  --secondary: var(--color-gray-200);
+  --secondary-foreground: var(--color-gray-900);
+  --muted: var(--color-gray-200);
+  --muted-foreground: var(--color-gray-500);
+  --accent: var(--color-gray-200);
+  --accent-foreground: var(--color-gray-900);
+  --border: var(--color-gray-300);
+  --input: var(--color-gray-300);
+  --ring: var(--color-gray-400);
+  --table-header: var(--color-gray-200);
+  --sidebar: var(--color-gray-100);
+  --sidebar-foreground: var(--color-gray-900);
+  --sidebar-primary: var(--primary);
+  --sidebar-primary-foreground: var(--color-gray-50);
+  --sidebar-accent: var(--color-gray-200);
+  --sidebar-accent-foreground: var(--color-gray-900);
+  --sidebar-border: var(--color-gray-200);
+  --sidebar-ring: var(--color-gray-400);
+  --sidebar-nav: color-mix(in oklch, var(--color-gray-200) 92%, var(--primary) 8%);
+  --sidebar-nav-foreground: var(--color-gray-700);
+  --sidebar-nav-muted: var(--color-gray-600);
+  --sidebar-nav-active: var(--color-gray-900);
+}
+
+/* ========================================
+ * 浅色灰度变体 - Neutral
+ * ======================================== */
+html[data-theme-gray="neutral"]:not(.dark) {
+  --background: var(--color-neutral-50);
+  --foreground: var(--color-neutral-900);
+  --card: var(--color-neutral-50);
+  --card-foreground: var(--color-neutral-900);
+  --popover: var(--color-neutral-50);
+  --popover-foreground: var(--color-neutral-900);
+  --drawer: var(--color-neutral-100);
+  --drawer-foreground: var(--color-neutral-900);
+  --secondary: var(--color-neutral-200);
+  --secondary-foreground: var(--color-neutral-900);
+  --muted: var(--color-neutral-200);
+  --muted-foreground: var(--color-neutral-500);
+  --accent: var(--color-neutral-200);
+  --accent-foreground: var(--color-neutral-900);
+  --border: var(--color-neutral-300);
+  --input: var(--color-neutral-300);
+  --ring: var(--color-neutral-400);
+  --table-header: var(--color-neutral-200);
+  --sidebar: var(--color-neutral-100);
+  --sidebar-foreground: var(--color-neutral-900);
+  --sidebar-primary: var(--primary);
+  --sidebar-primary-foreground: var(--color-neutral-50);
+  --sidebar-accent: var(--color-neutral-200);
+  --sidebar-accent-foreground: var(--color-neutral-900);
+  --sidebar-border: var(--color-neutral-200);
+  --sidebar-ring: var(--color-neutral-400);
+  --sidebar-nav: color-mix(in oklch, var(--color-neutral-200) 92%, var(--primary) 8%);
+  --sidebar-nav-foreground: var(--color-neutral-700);
+  --sidebar-nav-muted: var(--color-neutral-600);
+  --sidebar-nav-active: var(--color-neutral-900);
+}
+
+/* ========================================
+ * 暗色主题变体 - Zinc（默认）
+ * ======================================== */
+.dark {
+  --token-dark-50: var(--color-zinc-50);
+  --token-dark-100: var(--color-zinc-100);
+  --token-dark-200: var(--color-zinc-200);
+  --token-dark-300: var(--color-zinc-300);
+  --token-dark-400: var(--color-zinc-400);
+  --token-dark-500: var(--color-zinc-500);
+  --token-dark-600: var(--color-zinc-600);
+  --token-dark-700: var(--color-zinc-700);
+  --token-dark-750: var(--color-zinc-750);
+  --token-dark-800: var(--color-zinc-800);
+  --token-dark-850: var(--color-zinc-850);
+  --token-dark-900: var(--color-zinc-900);
+  --token-dark-950: var(--color-zinc-950);
+  --token-dark-975: var(--color-zinc-975);
+
+  --background: var(--token-dark-900);
+  --foreground: var(--token-dark-100);
+  --card: var(--token-dark-900);
+  --card-foreground: var(--token-dark-100);
+  --popover: var(--token-dark-900);
+  --popover-foreground: var(--token-dark-100);
+  --drawer: var(--token-dark-700);
+  --drawer-foreground: var(--token-dark-100);
+  --secondary: var(--token-dark-850);
+  --secondary-foreground: var(--token-dark-100);
+  --muted: var(--token-dark-850);
+  --muted-foreground: var(--token-dark-400);
+  --accent: var(--token-dark-850);
+  --accent-foreground: var(--token-dark-100);
+  --destructive: var(--token-error);
+  --success: var(--token-success-light);
+  --warning: var(--token-warning-light);
+  --border: var(--token-dark-750);
+  --input: var(--token-dark-750);
+  --ring: var(--token-dark-400);
+  --table-header: var(--token-dark-850);
+  --sidebar: var(--token-dark-800);
+  --sidebar-foreground: var(--token-dark-100);
+  --sidebar-primary: var(--primary);
+  --sidebar-primary-foreground: var(--token-dark-50);
+  --sidebar-accent: var(--token-dark-750);
+  --sidebar-accent-foreground: var(--token-dark-100);
+  --sidebar-border: var(--token-dark-750);
+  --sidebar-ring: var(--token-dark-400);
+  --sidebar-nav: color-mix(in oklch, var(--token-dark-950) 92%, var(--primary) 8%);
+  --sidebar-nav-foreground: var(--token-dark-300);
+  --sidebar-nav-muted: var(--token-dark-400);
+  --sidebar-nav-active: var(--token-dark-50);
+}
+
+/* 暗色 - Zinc（显式） */
+html.dark[data-theme-dark="zinc"] {
+  --token-dark-50: var(--color-zinc-50);
+  --token-dark-100: var(--color-zinc-100);
+  --token-dark-200: var(--color-zinc-200);
+  --token-dark-300: var(--color-zinc-300);
+  --token-dark-400: var(--color-zinc-400);
+  --token-dark-500: var(--color-zinc-500);
+  --token-dark-600: var(--color-zinc-600);
+  --token-dark-700: var(--color-zinc-700);
+  --token-dark-750: var(--color-zinc-750);
+  --token-dark-800: var(--color-zinc-800);
+  --token-dark-850: var(--color-zinc-850);
+  --token-dark-900: var(--color-zinc-900);
+  --token-dark-950: var(--color-zinc-950);
+  --token-dark-975: var(--color-zinc-975);
+}
+
+/* 暗色 - Slate */
+html.dark[data-theme-dark="slate"] {
+  --token-dark-50: var(--color-slate-50);
+  --token-dark-100: var(--color-slate-100);
+  --token-dark-200: var(--color-slate-200);
+  --token-dark-300: var(--color-slate-300);
+  --token-dark-400: var(--color-slate-400);
+  --token-dark-500: var(--color-slate-500);
+  --token-dark-600: var(--color-slate-600);
+  --token-dark-700: var(--color-slate-700);
+  --token-dark-750: oklch(0.33 0.007 240);
+  --token-dark-800: var(--color-slate-800);
+  --token-dark-850: oklch(0.24 0.006 240);
+  --token-dark-900: var(--color-slate-900);
+  --token-dark-950: var(--color-slate-950);
+  --token-dark-975: oklch(0.065 0.004 240);
+}
+
+/* 暗色 - Neutral */
+html.dark[data-theme-dark="neutral"] {
+  --token-dark-50: var(--color-neutral-50);
+  --token-dark-100: var(--color-neutral-100);
+  --token-dark-200: var(--color-neutral-200);
+  --token-dark-300: var(--color-neutral-300);
+  --token-dark-400: var(--color-neutral-400);
+  --token-dark-500: var(--color-neutral-500);
+  --token-dark-600: var(--color-neutral-600);
+  --token-dark-700: var(--color-neutral-700);
+  --token-dark-750: oklch(0.25 0 0);
+  --token-dark-800: var(--color-neutral-800);
+  --token-dark-850: oklch(0.175 0 0);
+  --token-dark-900: var(--color-neutral-900);
+  --token-dark-950: var(--color-neutral-950);
+  --token-dark-975: oklch(0.065 0 0);
+}
+
+/* 暗色 - Stone */
+html.dark[data-theme-dark="stone"] {
+  --token-dark-50: var(--color-stone-50);
+  --token-dark-100: var(--color-stone-100);
+  --token-dark-200: var(--color-stone-200);
+  --token-dark-300: var(--color-stone-300);
+  --token-dark-400: var(--color-stone-400);
+  --token-dark-500: var(--color-stone-500);
+  --token-dark-600: var(--color-stone-600);
+  --token-dark-700: var(--color-stone-700);
+  --token-dark-750: var(--color-stone-750);
+  --token-dark-800: var(--color-stone-800);
+  --token-dark-850: var(--color-stone-850);
+  --token-dark-900: var(--color-stone-900);
+  --token-dark-950: var(--color-stone-950);
+  --token-dark-975: var(--color-stone-975);
+}
+
+/* 暗色 - Gray */
+html.dark[data-theme-dark="gray"] {
+  --token-dark-50: var(--color-gray-50);
+  --token-dark-100: var(--color-gray-100);
+  --token-dark-200: var(--color-gray-200);
+  --token-dark-300: var(--color-gray-300);
+  --token-dark-400: var(--color-gray-400);
+  --token-dark-500: var(--color-gray-500);
+  --token-dark-600: var(--color-gray-600);
+  --token-dark-700: var(--color-gray-700);
+  --token-dark-750: oklch(0.305 0 0);
+  --token-dark-800: var(--color-gray-800);
+  --token-dark-850: oklch(0.225 0 0);
+  --token-dark-900: var(--color-gray-900);
+  --token-dark-950: var(--color-gray-950);
+  --token-dark-975: oklch(0.065 0 0);
+}
+
+/* ========================================
+ * 主色方案 - Blue（默认）
+ * ======================================== */
+:root {
+  --primary: var(--color-blue-600);
+  --primary-foreground: var(--color-blue-50);
+}
+
+.dark {
+  --primary: var(--color-blue-500);
+  --primary-foreground: var(--color-blue-50);
+}
+
+/* 主色 - Indigo */
+html[data-theme-primary="indigo"] {
+  --primary: var(--color-indigo-600);
+  --primary-foreground: var(--color-indigo-50);
+}
+html.dark[data-theme-primary="indigo"] {
+  --primary: var(--color-indigo-500);
+  --primary-foreground: var(--color-indigo-50);
+}
+
+/* 主色 - Blue（显式） */
+html[data-theme-primary="blue"] {
+  --primary: var(--color-blue-600);
+  --primary-foreground: var(--color-blue-50);
+}
+html.dark[data-theme-primary="blue"] {
+  --primary: var(--color-blue-500);
+  --primary-foreground: var(--color-blue-50);
+}
+
+/* 主色 - Green */
+html[data-theme-primary="green"] {
+  --primary: var(--color-green-600);
+  --primary-foreground: var(--color-green-50);
+}
+html.dark[data-theme-primary="green"] {
+  --primary: var(--color-green-500);
+  --primary-foreground: var(--color-green-50);
+}
+
+/* 主色 - Amber */
+html[data-theme-primary="amber"] {
+  --primary: var(--color-amber-600);
+  --primary-foreground: var(--color-amber-50);
+}
+html.dark[data-theme-primary="amber"] {
+  --primary: var(--color-amber-500);
+  --primary-foreground: var(--color-amber-50);
+}
+
+/* 主色 - Purple */
+html[data-theme-primary="purple"] {
+  --primary: var(--color-purple-600);
+  --primary-foreground: var(--color-purple-50);
+}
+html.dark[data-theme-primary="purple"] {
+  --primary: var(--color-purple-500);
+  --primary-foreground: var(--color-purple-50);
+}
+
+/* 主色 - Rose */
+html[data-theme-primary="rose"] {
+  --primary: var(--color-rose-600);
+  --primary-foreground: var(--color-rose-50);
+}
+html.dark[data-theme-primary="rose"] {
+  --primary: var(--color-rose-500);
+  --primary-foreground: var(--color-rose-50);
+}

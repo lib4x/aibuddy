@@ -1,0 +1,44 @@
+import type { CreateTaskData, CreateTaskInput, MessageData, Task, TaskDetail, UpdateTaskInput } from "@zapvol/common";
+
+import type { RequestFn } from "../request";
+
+export function createTaskModule(request: RequestFn) {
+  return {
+    list: (projectId?: string) => {
+      const query = projectId ? `?projectId=${projectId}` : "";
+      return request<Task[]>(`/api/tasks${query}`);
+    },
+
+    get: (id: string) => request<TaskDetail>(`/api/tasks/${id}`),
+
+    create: (data: CreateTaskInput) =>
+      request<CreateTaskData>("/api/tasks", {
+        method: "POST",
+        body: JSON.stringify(data),
+      }),
+
+    update: (id: string, data: UpdateTaskInput) =>
+      request<TaskDetail>(`/api/tasks/${id}`, {
+        method: "PATCH",
+        body: JSON.stringify(data),
+      }),
+
+    remove: (id: string) => request<void>(`/api/tasks/${id}`, { method: "DELETE" }),
+
+    getMessages: (id: string, options?: { limit?: number; afterSequence?: number }) => {
+      const params = new URLSearchParams();
+      if (options?.limit) params.set("limit", String(options.limit));
+      if (options?.afterSequence) params.set("afterSequence", String(options.afterSequence));
+      const query = params.toString() ? `?${params}` : "";
+      return request<MessageData[]>(`/api/tasks/${id}/messages${query}`);
+    },
+
+    abort: (id: string) => request<void>(`/api/tasks/${id}/abort`, { method: "POST" }),
+
+    stream: (id: string, content: string) =>
+      request<{ status: string; sequenceNumber: number }>(`/api/tasks/${id}/stream`, {
+        method: "POST",
+        body: JSON.stringify({ content }),
+      }),
+  };
+}

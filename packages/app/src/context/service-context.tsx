@@ -1,0 +1,55 @@
+import { createContext, useContext } from "react";
+
+import type { AdminService } from "@/contracts/admin.contract";
+import type { ApiKeyService } from "@/contracts/api-key.contract";
+import type { AuthService } from "@/contracts/auth.contract";
+import type { ChatService } from "@/contracts/chat.contract";
+import type { CreditService } from "@/contracts/credit.contract";
+import type { McpService } from "@/contracts/mcp.contract";
+import type { ModelService } from "@/contracts/model.contract";
+import type { ProjectService } from "@/contracts/project.contract";
+import type { SkillService } from "@/contracts/skill.contract";
+import type { TaskService } from "@/contracts/task.contract";
+import type { UserService } from "@/contracts/user.contract";
+
+interface Services {
+  auth: AuthService;
+  chat: ChatService;
+  user: UserService;
+  apiKey: ApiKeyService;
+  project: ProjectService;
+  task: TaskService;
+  model: ModelService;
+  mcp: McpService;
+  skill: SkillService;
+  credit: CreditService;
+  admin?: AdminService; // web-only, optional for desktop
+}
+
+const ServiceContext = createContext<Services | null>(null);
+
+export function ServiceProvider({ services, children }: { services: Services; children: React.ReactNode }) {
+  return <ServiceContext.Provider value={services}>{children}</ServiceContext.Provider>;
+}
+
+function useServices() {
+  const ctx = useContext(ServiceContext);
+  if (!ctx) throw new Error("ServiceProvider not found");
+  return ctx;
+}
+
+export const useAuthService = () => useServices().auth;
+export const useChatService = () => useServices().chat;
+export const useUserService = () => useServices().user;
+export const useApiKeyService = () => useServices().apiKey;
+export const useProjectService = () => useServices().project;
+export const useTaskService = () => useServices().task;
+export const useModelService = () => useServices().model;
+export const useMcpService = () => useServices().mcp;
+export const useSkillService = () => useServices().skill;
+export const useCreditService = () => useServices().credit;
+export function useAdminService() {
+  const services = useServices();
+  if (!services.admin) throw new Error("AdminService is only available on web platform");
+  return services.admin;
+}

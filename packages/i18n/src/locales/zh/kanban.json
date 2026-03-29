@@ -1,0 +1,97 @@
+{
+  "sidebar": {
+    "title": "看板",
+    "boards": "面板",
+    "newBoard": "新建面板"
+  },
+  "header": {
+    "searchPlaceholder": "在面板中搜索...",
+    "editBoard": "编辑面板",
+    "deleteBoard": "删除面板"
+  },
+  "board": {
+    "addNewColumn": "添加新列",
+    "noTasks": "暂无任务",
+    "addTasksHint": "在此添加任务以开始",
+    "editColumn": "编辑列",
+    "deleteColumn": "删除列"
+  },
+  "addBoard": {
+    "title": "新建面板",
+    "boardName": "面板名称",
+    "boardNamePlaceholder": "输入面板名称",
+    "columnName": "列名称",
+    "columnNamePlaceholder": "输入列名称",
+    "addColumn": "添加列",
+    "privateBoard": "私有面板",
+    "cancel": "取消",
+    "createBoard": "创建面板"
+  },
+  "editBoard": {
+    "title": "编辑面板",
+    "boardName": "面板名称",
+    "boardNamePlaceholder": "输入面板名称",
+    "columnName": "列名称",
+    "columnNamePlaceholder": "输入列名称",
+    "addColumn": "添加列",
+    "privateBoard": "私有面板",
+    "cancel": "取消",
+    "updateBoard": "更新面板"
+  },
+  "addColumn": {
+    "title": "添加列",
+    "columnName": "列名称",
+    "columnNamePlaceholder": "输入列名称",
+    "cancel": "取消",
+    "addColumn": "添加列"
+  },
+  "editColumn": {
+    "title": "编辑列",
+    "columnName": "列名称",
+    "columnNamePlaceholder": "输入列名称",
+    "cancel": "取消",
+    "updateColumn": "更新列"
+  },
+  "deleteBoard": {
+    "title": "删除面板",
+    "description": "确定要删除此面板吗？删除后将无法恢复。",
+    "cancel": "取消",
+    "delete": "删除"
+  },
+  "deleteColumn": {
+    "title": "删除列",
+    "description": "确定要删除此列吗？删除后将无法恢复。",
+    "cancel": "取消",
+    "delete": "删除"
+  },
+  "task": {
+    "addNewTask": "添加新任务",
+    "taskTitlePlaceholder": "输入新任务标题",
+    "addTask": "添加任务",
+    "taskTitle": "任务标题",
+    "inList": "在列表",
+    "labels": "标签",
+    "noLabelsSelected": "未选择标签",
+    "selectLabels": "选择标签",
+    "searchLabels": "搜索标签...",
+    "nothingFound": "未找到结果",
+    "members": "成员",
+    "unassigned": "未分配",
+    "selectMembers": "选择成员",
+    "searchMembers": "搜索成员...",
+    "taskColor": "任务颜色",
+    "color": "颜色",
+    "cover": "封面",
+    "description": "描述",
+    "descriptionPlaceholder": "任务描述",
+    "delete": "删除",
+    "cancel": "取消",
+    "updateTask": "更新任务",
+    "editTaskTitle": "编辑「{{title}}」"
+  },
+  "noBoards": {
+    "title": "构建你的面板",
+    "description": "创建一个新面板以开始使用。你可以随时添加新列，也可以创建任意数量的面板。",
+    "createNewBoard": "创建新面板"
+  }
+}

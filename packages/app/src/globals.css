@@ -1,0 +1,5 @@
+/**
+ * 共享全局样式 - 被 Web 和 Desktop 导入
+ * 不要直接导入 tailwindcss，由平台层负责
+ */
+@import "./styles/tailwind-theme.css";

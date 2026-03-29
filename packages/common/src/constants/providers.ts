@@ -1,0 +1,69 @@
+/**
+ * AI Provider metadata (shared by client + server)
+ *
+ * Users can only add API keys for providers in this list.
+ * Server registers matching SDK factories via provider-registry.ts.
+ */
+
+export interface ProviderMeta {
+  /** Provider identifier (matches model.provider / userApiKey.provider) */
+  id: string;
+  /** Display name */
+  name: string;
+  /** Iconify icon name */
+  icon: string;
+  /** Default base URL (needed for OpenAI-compatible providers) */
+  defaultBaseUrl?: string;
+  /** Compatibility mode */
+  compatMode: "native" | "openai-compatible" | "gateway";
+}
+
+export const SUPPORTED_PROVIDERS: ProviderMeta[] = [
+  {
+    id: "ai-gateway",
+    name: "AI Gateway",
+    icon: "carbon:gateway-api",
+    compatMode: "gateway",
+  },
+  {
+    id: "anthropic",
+    name: "Anthropic",
+    icon: "simple-icons:anthropic",
+    compatMode: "native",
+  },
+  {
+    id: "openai",
+    name: "OpenAI",
+    icon: "simple-icons:openai",
+    compatMode: "native",
+  },
+  {
+    id: "xai",
+    name: "xAI",
+    icon: "simple-icons:x",
+    compatMode: "native",
+  },
+  {
+    id: "minimax",
+    name: "MiniMax",
+    icon: "carbon:machine-learning-model",
+    defaultBaseUrl: "https://api.minimax.chat/v1",
+    compatMode: "openai-compatible",
+  },
+];
+
+/** Provider id set (for Zod enum validation) */
+export const SUPPORTED_PROVIDER_IDS = SUPPORTED_PROVIDERS.map((p) => p.id);
+
+/** Quick lookup by id */
+export const providerMetaMap = Object.fromEntries(SUPPORTED_PROVIDERS.map((p) => [p.id, p])) as Record<
+  string,
+  ProviderMeta
+>;
+
+/** Format provider slug to display name (e.g. "openai" → "OpenAI") */
+export function formatProviderName(slug: string): string {
+  const meta = providerMetaMap[slug];
+  if (meta) return meta.name;
+  return slug.charAt(0).toUpperCase() + slug.slice(1);
+}

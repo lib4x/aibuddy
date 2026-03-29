@@ -1,0 +1,61 @@
+{
+  "sidebar": {
+    "title": "分析",
+    "dashboard": "仪表盘",
+    "reports": "报告",
+    "realtime": "实时"
+  },
+  "dashboard": {
+    "title": "分析仪表盘",
+    "subtitle": "追踪你的业务指标和绩效",
+    "last30Days": "最近 30 天"
+  },
+  "overview": {
+    "salesOverview": "销售概览",
+    "lastMonth": "上月",
+    "lastYear": "去年",
+    "thisMonth": "本月",
+    "downloadReport": "下载报告"
+  },
+  "projects": {
+    "projectsStatus": "项目状态"
+  },
+  "satisfaction": {
+    "customerSatisfaction": "客户满意度",
+    "performanceScore": "绩效评分",
+    "tableCaption": "客户满意度评分明细",
+    "rating": "评分",
+    "count": "数量",
+    "percentage": "百分比"
+  },
+  "bandwidth": {
+    "bandwidthReport": "带宽报告",
+    "monthlyTarget": "月度目标",
+    "performance": "绩效",
+    "downloadReport": "下载报告"
+  },
+  "topSellers": {
+    "title": "顶级销售",
+    "description": "顶级销售基于产品销量计算，每小时更新一次。",
+    "salesGrowth": "销售增长",
+    "employee": "员工",
+    "sells": "销量",
+    "target": "目标",
+    "clients": "客户",
+    "calls": "通话",
+    "chat": "聊天",
+    "emails": "邮件",
+    "unreadMessages": "{{count}} 条未读消息",
+    "unreadMails": "{{count}} 封未读邮件"
+  },
+  "activity": {
+    "usersActivity": "用户活动",
+    "viewAll": "查看全部"
+  },
+  "actionMenu": {
+    "action": "操作",
+    "anotherAction": "其他操作",
+    "otherAction": "另一个操作",
+    "separatedAction": "分隔操作"
+  }
+}

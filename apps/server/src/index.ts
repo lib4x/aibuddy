@@ -1,0 +1,71 @@
+import "dotenv/config";
+
+import { serve } from "@hono/node-server";
+import { createNodeWebSocket } from "@hono/node-ws";
+import { Hono } from "hono";
+import { cors } from "hono/cors";
+
+import { registerCoreTools } from "@zapvol/agent-core";
+
+import { globalErrorHandler } from "@/lib/error-handler";
+import { logger } from "@/lib/logger";
+import type { AppEnv } from "@/lib/types";
+import { pinoLogger } from "@/middleware/pino-logger";
+import { requestContext } from "@/middleware/request-context";
+import adminRoute from "@/routes/admin";
+import apiKeyRoute from "@/routes/api-keys";
+import authRoute from "@/routes/auth";
+import chatRoute from "@/routes/chats";
+import creditRoute from "@/routes/credits";
+import mcpOAuthRoute from "@/routes/mcp-oauth";
+import mcpServerRoute from "@/routes/mcp-servers";
+import modelRoute from "@/routes/models";
+import projectRoute from "@/routes/projects";
+import skillRoute from "@/routes/skills";
+import taskRoute from "@/routes/tasks";
+import uploadRoute from "@/routes/upload";
+import userRoute from "@/routes/users";
+
+// Register core tools at startup (before any request handling)
+registerCoreTools();
+
+const app = new Hono<AppEnv>();
+const { injectWebSocket, upgradeWebSocket } = createNodeWebSocket({ app });
+
+// Global middleware — order matters: context → logger → cors
+app.use("*", requestContext);
+app.use("*", pinoLogger());
+app.use(
+  "*",
+  cors({
+    origin: ["http://localhost:8000"],
+    credentials: true,
+  }),
+);
+
+// Global error handler — converts AppError to err() response
+app.onError(globalErrorHandler);
+
+// Routes — auth handled per-route via h() declarations
+app.route("/api/auth", authRoute);
+app.route("/api/tasks", taskRoute);
+app.route("/api/chats", chatRoute);
+app.route("/api/users", userRoute);
+app.route("/api/api-keys", apiKeyRoute);
+app.route("/api/models", modelRoute);
+app.route("/api/projects", projectRoute);
+app.route("/api/mcp-servers", mcpServerRoute);
+app.route("/api/mcp-oauth", mcpOAuthRoute);
+app.route("/api/skills", skillRoute);
+app.route("/api/credits", creditRoute);
+app.route("/api/upload", uploadRoute);
+app.route("/api/admin", adminRoute);
+
+const server = serve({ fetch: app.fetch, port: 8001 }, () => {
+  logger.info("server.started", { port: 8001 }, "Server running on http://localhost:8001");
+});
+
+injectWebSocket(server);
+
+export { upgradeWebSocket };
+export default app;

@@ -1,0 +1,138 @@
+/**
+ * 步骤内压缩编排（Step Compactor）
+ *
+ * 作为 agent loop 每步 prepareStep 的回调，编排三级压缩：
+ *
+ * 机制零 — 轮次降级（compactRounds）
+ *   从最旧的 raw round 开始，用预构建的 RoundSummary 逐个替换
+ *   零 LLM 调用，降到预算以下即停，Rn-1 最后才动
+ *
+ * 机制一 — 工具截断（truncateTools）
+ *   保留最近 N 个 tool parts 完整，更早的逐个截断
+ *   通过 ServerToolConfig.compact 钩子或 fallback 压缩
+ *
+ * 机制二 — LLM 对话摘要（summarize）
+ *   仅在前两级不够时触发，调用压缩 LLM 生成续写摘要
+ */
+
+import { convertToModelMessages, type ModelMessage, type StepResult, type ToolSet } from "ai";
+
+import { BUDGET_RATIO } from "./config";
+import { toUIMessages } from "./model-to-ui";
+import { summarize } from "./step-summarizer";
+import { truncateTools } from "./tool-truncation";
+import type { RoundFallback, StepCompactorOptions } from "./types";
+import { estimateTokens } from "./utils";
+
+// ============================================================================
+// 公开 API
+// ============================================================================
+
+/**
+ * 步骤内压缩入口。
+ *
+ * 三级递进：轮次降级 → 工具截断 → LLM 摘要。
+ * 每级处理后检查 tokensAfter ≤ budget，够了就停。
+ */
+export async function compact(
+  allMessages: ModelMessage[],
+  steps: StepResult<ToolSet>[],
+  options: StepCompactorOptions,
+): Promise<ModelMessage[]> {
+  const { deps, roundFallbacks } = options;
+  const budget = Math.floor(deps.contextWindow * BUDGET_RATIO);
+
+  // 快速前置检查：上下文未超预算 → 不需要任何压缩
+  const lastUsage = steps.length > 0 ? steps[steps.length - 1].usage : null;
+  let currentTokens = lastUsage ? (lastUsage.inputTokens ?? 0) : estimateTokens(allMessages);
+
+  if (currentTokens < budget) {
+    return allMessages;
+  }
+
+  let messages = allMessages;
+
+  // ── 机制零：轮次降级（raw round → RoundSummary）────────────────
+  if (roundFallbacks.length > 0 && currentTokens > budget) {
+    const compacted = compactRounds(messages, roundFallbacks, currentTokens, budget);
+    messages = compacted.result;
+    currentTokens = compacted.tokensAfter;
+    if (currentTokens <= budget) return messages;
+  }
+
+  // ── 机制一：工具截断 ───────────────────────────────────────────
+  const { initialCount } = options;
+  const pending = messages.slice(initialCount);
+  if (pending.length === 0) return messages;
+
+  const pendingUI = toUIMessages(pending);
+  const toolResult = await truncateTools(pendingUI, deps, options.truncationState, currentTokens, budget);
+  currentTokens = toolResult.tokensAfter;
+
+  if (currentTokens <= budget) {
+    const model = await convertToModelMessages(toolResult.result, { ignoreIncompleteToolCalls: true });
+    return [...messages.slice(0, initialCount), ...model];
+  }
+
+  // ── 机制二：LLM 对话摘要（截断不够时触发）──────────────────────
+  const compacted = await summarize(toolResult.result, pendingUI, pending, options, currentTokens, budget);
+
+  const compactedModel = await convertToModelMessages(compacted, {
+    ignoreIncompleteToolCalls: true,
+  });
+
+  return [...messages.slice(0, initialCount), ...compactedModel];
+}
+
+// ============================================================================
+// 机制零：轮次降级
+// ============================================================================
+
+/**
+ * 逐个降级最旧的 raw round，直到低于预算或只剩 Rn-1。
+ *
+ * Rn-1 排在 fallbacks 最后。当 fallbacks.length === 1 时停止，保护 Rn-1。
+ * 如果降完所有非 Rn-1 的 round 还不够，最后降级 Rn-1。
+ *
+ * @param messages      当前 ModelMessage 数组
+ * @param fallbacks     从旧到新排列的 RoundFallback（会被 shift 消费）
+ * @param currentTokens 当前预估的 inputTokens
+ * @param budget        预算（contextWindow × 0.8）
+ * @returns result — 降级后的消息，tokensAfter — 降级后的 token 数
+ */
+function compactRounds(
+  messages: ModelMessage[],
+  fallbacks: RoundFallback[],
+  currentTokens: number,
+  budget: number,
+): { result: ModelMessage[]; tokensAfter: number } {
+  let result = messages;
+  let tokens = currentTokens;
+
+  // 保留最后一个 fallback（Rn-1），只消费到倒数第二个
+  while (fallbacks.length > 1 && tokens > budget) {
+    tokens -= fallbacks[0].tokenReduction;
+    result = applyFallback(result, fallbacks);
+  }
+
+  // 所有非 Rn-1 都降完了还超 → 最后降级 Rn-1
+  if (fallbacks.length === 1 && tokens > budget) {
+    tokens -= fallbacks[0].tokenReduction;
+    result = applyFallback(result, fallbacks);
+  }
+
+  return { result, tokensAfter: tokens };
+}
+
+/** 消费 fallbacks 的第一个：替换对应区间 → 调整后续位置 */
+function applyFallback(messages: ModelMessage[], fallbacks: RoundFallback[]): ModelMessage[] {
+  const fb = fallbacks.shift()!;
+  const result = [...messages.slice(0, fb.start), fb.summaryMessage, ...messages.slice(fb.start + fb.length)];
+
+  const delta = fb.length - 1;
+  for (const remaining of fallbacks) {
+    if (remaining.start > fb.start) remaining.start -= delta;
+  }
+
+  return result;
+}

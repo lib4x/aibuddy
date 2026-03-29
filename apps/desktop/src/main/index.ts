@@ -1,0 +1,79 @@
+import { existsSync, readFileSync } from "fs";
+import { join } from "path";
+import { is } from "@electron-toolkit/utils";
+import { app, BrowserWindow, ipcMain, Menu } from "electron";
+
+import { initDatabase } from "./db";
+import { registerAllHandlers } from "./handlers";
+
+// Load .env file from app root into process.env (dev only)
+if (is.dev) {
+  const envPath = join(__dirname, "../../.env");
+  if (existsSync(envPath)) {
+    for (const line of readFileSync(envPath, "utf-8").split("\n")) {
+      const trimmed = line.trim();
+      if (!trimmed || trimmed.startsWith("#")) continue;
+      const eq = trimmed.indexOf("=");
+      if (eq === -1) continue;
+      const key = trimmed.slice(0, eq).trim();
+      const val = trimmed
+        .slice(eq + 1)
+        .trim()
+        .replace(/^["']|["']$/g, "");
+      if (key && !(key in process.env)) process.env[key] = val;
+    }
+  }
+}
+
+let mainWindow: BrowserWindow | null = null;
+
+function createWindow() {
+  mainWindow = new BrowserWindow({
+    width: 1200,
+    height: 800,
+    frame: false,
+    icon: join(__dirname, "../../resources/icon.ico"),
+    webPreferences: {
+      preload: join(__dirname, "../preload/index.js"),
+      sandbox: false,
+    },
+  });
+
+  mainWindow.on("closed", () => {
+    mainWindow = null;
+  });
+
+  if (is.dev && process.env.ELECTRON_RENDERER_URL) {
+    mainWindow.loadURL(process.env.ELECTRON_RENDERER_URL);
+  } else {
+    mainWindow.loadFile(join(__dirname, "../renderer/index.html"));
+  }
+}
+
+// Window control IPC handlers
+ipcMain.handle("window:minimize", () => mainWindow?.minimize());
+ipcMain.handle("window:maximize", () => {
+  if (mainWindow?.isMaximized()) {
+    mainWindow.unmaximize();
+  } else {
+    mainWindow?.maximize();
+  }
+});
+ipcMain.handle("window:close", () => mainWindow?.close());
+ipcMain.handle("window:isMaximized", () => mainWindow?.isMaximized() ?? false);
+
+Menu.setApplicationMenu(null);
+
+app.whenReady().then(() => {
+  const db = initDatabase();
+  registerAllHandlers(db, () => mainWindow);
+  createWindow();
+});
+
+app.on("window-all-closed", () => {
+  if (process.platform !== "darwin") app.quit();
+});
+
+app.on("activate", () => {
+  if (BrowserWindow.getAllWindows().length === 0) createWindow();
+});

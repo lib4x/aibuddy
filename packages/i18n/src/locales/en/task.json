@@ -1,0 +1,81 @@
+{
+  "newTask": "New Task",
+  "welcome": "What can I help you with?",
+  "welcomeDescription": "Start a new task by typing a message below.",
+  "send": "Send",
+  "stop": "Stop",
+  "placeholder": "Describe your task...",
+  "noMessages": "No messages yet",
+  "untitled": "Untitled Task",
+  "pinned": "Pinned",
+  "recent": "Recent",
+  "noTasks": "No tasks yet",
+  "loading": "Loading...",
+  "active": "Active",
+  "running": "Running",
+  "toolCall": "Tool call",
+  "error": "Something went wrong",
+  "retry": "Retry",
+  "pin": "Pin task",
+  "unpin": "Unpin task",
+  "rename": "Rename",
+  "renameTitle": "Rename Task",
+  "delete": "Delete task",
+  "deleteTitle": "Delete Task",
+  "deleteConfirm": "Are you sure you want to delete \"{{title}}\"?",
+  "deleteWarning": "This action cannot be undone.",
+  "cancel": "Cancel",
+  "confirm": "Confirm",
+  "moreActions": "More actions",
+  "suggestions": {
+    "title": "Try asking",
+    "code": "Write a function that...",
+    "debug": "Help me debug this issue...",
+    "explain": "Explain how this works..."
+  },
+  "guidance": {
+    "explain": "Explain",
+    "explainLabel": "Quantum Physics",
+    "explainPrompt": "Can you explain quantum entanglement in simple terms? I'm curious about its relationship to computing.",
+    "code": "Debug",
+    "codeLabel": "React Component",
+    "codePrompt": "I have a React component that isn't re-rendering when props change. Can you help me debug it?",
+    "draft": "Draft",
+    "draftLabel": "Professional Email",
+    "draftPrompt": "Draft a professional email to a client explaining a project delay due to unexpected technical challenges.",
+    "brainstorm": "Brainstorm",
+    "brainstormLabel": "Tech Ideas",
+    "brainstormPrompt": "Brainstorm 5 innovative startup ideas that combine artificial intelligence with renewable energy solutions."
+  },
+  "toolViewPlaceholder": "Tool view coming soon",
+  "model": {
+    "select": "Select model",
+    "search": "Search models...",
+    "empty": "No models found."
+  },
+  "sidebar": {
+    "tasks": "Tasks",
+    "projects": "Projects",
+    "artifacts": "Artifacts",
+    "comingSoon": "Coming soon..."
+  },
+  "workspace": {
+    "title": "Workspace",
+    "processing": "Processing",
+    "first": "First",
+    "previous": "Previous",
+    "next": "Next",
+    "last": "Last",
+    "live": "Live",
+    "jumpToLatest": "Jump to latest",
+    "noActiveTool": "No active tool selected"
+  },
+  "input": {
+    "filesAttached": "Files attached",
+    "filesAttachedDesc": "{{count}} file(s) attached to message",
+    "tierRequired": "Selected model requires a higher tier",
+    "toolAwaiting": "Tool awaiting input...",
+    "thinking": "Thinking..."
+  },
+  "export": "Export as Markdown"
+}

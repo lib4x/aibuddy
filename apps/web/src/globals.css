@@ -1,0 +1,64 @@
+/**
+ * Global Styles - Web App
+ */
+
+@import "tailwindcss";
+
+/* 共享主题系统 */
+@import "../../../packages/app/src/styles/tailwind-theme.css";
+
+/* 扫描外部包中的 Tailwind class */
+@source "../../../packages/app/src/**/*.tsx";
+
+/* ── 字体变量桥接（替代 next/font 注入） ── */
+:root {
+  --font-geist-sans: "Geist", ui-sans-serif, system-ui, sans-serif;
+  --font-quintessential: "Quintessential", serif;
+}
+
+/* ── Web 专用字体覆盖 ── */
+@theme inline {
+  --font-exo: "Exo 2", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: var(--font-exo);
+  --font-heading: var(--font-exo);
+  --font-mono: var(--font-libertinus-mono, "Courier New", monospace);
+  --font-logo: var(--font-quintessential), serif;
+}
+
+/* ── Web 专用工具类 ── */
+@layer utilities {
+  .scrollbar-thin {
+    scrollbar-width: thin;
+    scrollbar-color: var(--border) transparent;
+  }
+
+  .scrollbar-thin::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+
+  .scrollbar-thin::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  .scrollbar-thin::-webkit-scrollbar-thumb {
+    background-color: var(--border);
+    border-radius: 9999px;
+  }
+
+  .scrollbar-thin::-webkit-scrollbar-thumb:hover {
+    background-color: var(--muted-foreground);
+  }
+
+  .glass {
+    @apply bg-background/60 border-border/50 border backdrop-blur-lg;
+  }
+
+  .text-glow {
+    text-shadow: 0 0 20px rgba(79, 70, 229, 0.5);
+  }
+
+  .neon-border {
+    box-shadow: 0 0 10px rgba(79, 70, 229, 0.3);
+  }
+}

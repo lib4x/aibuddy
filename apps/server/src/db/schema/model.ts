@@ -1,0 +1,128 @@
+import { relations } from "drizzle-orm";
+import {
+  boolean,
+  index,
+  integer,
+  jsonb,
+  pgTable,
+  real,
+  text,
+  timestamp,
+  uniqueIndex,
+  uuid,
+  varchar,
+} from "drizzle-orm/pg-core";
+
+import { user } from "./user";
+
+// ============================================================================
+// Model
+// ============================================================================
+
+export const model = pgTable(
+  "model",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    slug: varchar("slug", { length: 100 }).notNull().unique(),
+    name: varchar("name", { length: 200 }).notNull(),
+    description: text("description"),
+    provider: varchar("provider", { length: 50 }).notNull(),
+    gatewayModelId: varchar("gateway_model_id", { length: 200 }),
+    providers: jsonb("providers").default([]).notNull(),
+    contextWindow: integer("context_window").default(128000).notNull(),
+    maxOutput: integer("max_output").default(4096).notNull(),
+    inputPrice: real("input_price").default(0).notNull(),
+    outputPrice: real("output_price").default(0).notNull(),
+    threshold: real("threshold").default(0.8).notNull(),
+    minTier: varchar("min_tier", { length: 20 }).default("pro").notNull(),
+    capabilities: jsonb("capabilities").default({}).notNull(),
+    enabled: boolean("enabled").default(true).notNull(),
+    sortOrder: integer("sort_order").default(0).notNull(),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+    updatedAt: timestamp("updated_at").defaultNow().notNull(),
+  },
+  (t) => [
+    index("model_slug_idx").on(t.slug),
+    index("model_provider_idx").on(t.provider),
+    index("model_enabled_idx").on(t.enabled),
+    index("model_min_tier_idx").on(t.minTier),
+    index("model_sort_order_idx").on(t.sortOrder),
+  ],
+);
+
+// ============================================================================
+// Tier Config
+// ============================================================================
+
+export const tierConfig = pgTable(
+  "tier_config",
+  {
+    tier: varchar("tier", { length: 20 }).primaryKey(),
+    displayName: varchar("display_name", { length: 50 }),
+    description: text("description"),
+    defaultModelId: uuid("default_model_id").references(() => model.id),
+    compactionModelId: uuid("compaction_model_id").references(() => model.id),
+    allowedTools: jsonb("allowed_tools").default([]).notNull(),
+    maxSteps: integer("max_steps").default(30).notNull(),
+    monthlyCredits: integer("monthly_credits").default(0).notNull(),
+    creditRate: real("credit_rate").default(1000).notNull(),
+    overageStrategy: varchar("overage_strategy", { length: 20 }).default("block").notNull(),
+    overageLimit: integer("overage_limit").default(0).notNull(),
+    isDefault: boolean("is_default").default(false).notNull(),
+    sortOrder: integer("sort_order").default(0).notNull(),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+    updatedAt: timestamp("updated_at").defaultNow().notNull(),
+  },
+  (t) => [index("tier_config_is_default_idx").on(t.isDefault)],
+);
+
+// ============================================================================
+// User API Key
+// ============================================================================
+
+export const userApiKey = pgTable(
+  "user_api_key",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    provider: varchar("provider", { length: 50 }).notNull(),
+    apiKey: text("api_key").notNull(),
+    baseUrl: varchar("base_url", { length: 500 }),
+    enabled: boolean("enabled").default(true).notNull(),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+    updatedAt: timestamp("updated_at").defaultNow().notNull(),
+  },
+  (t) => [
+    index("api_key_user_id_idx").on(t.userId),
+    index("api_key_provider_idx").on(t.provider),
+    uniqueIndex("api_key_user_provider_idx").on(t.userId, t.provider),
+  ],
+);
+
+// ============================================================================
+// Relations
+// ============================================================================
+
+export const modelRelations = relations(model, ({ many }) => ({
+  tierConfigsAsDefault: many(tierConfig, { relationName: "defaultModel" }),
+  tierConfigsAsCompaction: many(tierConfig, { relationName: "compactionModel" }),
+}));
+
+export const tierConfigRelations = relations(tierConfig, ({ one }) => ({
+  defaultModel: one(model, {
+    fields: [tierConfig.defaultModelId],
+    references: [model.id],
+    relationName: "defaultModel",
+  }),
+  compactionModel: one(model, {
+    fields: [tierConfig.compactionModelId],
+    references: [model.id],
+    relationName: "compactionModel",
+  }),
+}));
+
+export const userApiKeyRelations = relations(userApiKey, ({ one }) => ({
+  user: one(user, { fields: [userApiKey.userId], references: [user.id] }),
+}));

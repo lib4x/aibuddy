@@ -1,0 +1,132 @@
+import { useTranslation } from "react-i18next";
+
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Separator } from "@/components/ui/separator";
+import { useRouter } from "@/context/router-context";
+import { useAuthService } from "@/context/service-context";
+import { useLogin } from "@/hooks/use-auth";
+
+export function LoginPage() {
+  const { t } = useTranslation("auth");
+  const { navigate, Link } = useRouter();
+  const login = useLogin();
+  const auth = useAuthService();
+
+  const handleSubmit = async (formData: FormData) => {
+    const email = formData.get("email") as string;
+    const password = formData.get("password") as string;
+    try {
+      await login.mutateAsync({ email, password });
+      navigate("/tasks");
+    } catch {
+      // error available via login.error
+    }
+  };
+
+  const handleOAuth = async (provider: "google" | "github") => {
+    if (auth.loginWithOAuth) {
+      try {
+        await auth.loginWithOAuth(provider);
+      } catch {
+        // handled by service
+      }
+    }
+  };
+
+  return (
+    <div className="flex min-h-svh items-center justify-center p-6">
+      <div className="w-full max-w-sm space-y-6">
+        <div className="space-y-2 text-center">
+          <h1 className="text-2xl font-semibold tracking-tight">{t("loginHeadline", "Log in to Zapvol")}</h1>
+          <p className="text-muted-foreground text-sm">{t("loginDescription", "Enter your credentials to continue")}</p>
+        </div>
+
+        {/* OAuth */}
+        {auth.loginWithOAuth && (
+          <>
+            <div className="grid grid-cols-2 gap-2">
+              <Button
+                variant="outline"
+                type="button"
+                onClick={() => handleOAuth("google")}
+                disabled={login.isPending}
+                className="h-10"
+              >
+                Google
+              </Button>
+              <Button
+                variant="outline"
+                type="button"
+                onClick={() => handleOAuth("github")}
+                disabled={login.isPending}
+                className="h-10"
+              >
+                GitHub
+              </Button>
+            </div>
+
+            <div className="flex items-center gap-3">
+              <Separator className="flex-1" />
+              <span className="text-muted-foreground text-xs">{t("orContinueWith", "or")}</span>
+              <Separator className="flex-1" />
+            </div>
+          </>
+        )}
+
+        {login.error && (
+          <div className="bg-destructive/10 text-destructive rounded-md px-3 py-2 text-center text-sm">
+            {t("invalidCredentials")}
+          </div>
+        )}
+
+        <form action={handleSubmit} className="space-y-4">
+          <div className="space-y-2">
+            <Label htmlFor="email">{t("email")}</Label>
+            <Input
+              id="email"
+              name="email"
+              type="email"
+              placeholder="name@example.com"
+              required
+              disabled={login.isPending}
+              autoComplete="email"
+            />
+          </div>
+
+          <div className="space-y-2">
+            <div className="flex items-center justify-between">
+              <Label htmlFor="password">{t("password")}</Label>
+              <Link
+                to="/forgot-password"
+                className="text-muted-foreground hover:text-foreground text-xs transition-colors"
+              >
+                {t("forgotPassword")}
+              </Link>
+            </div>
+            <Input
+              id="password"
+              name="password"
+              type="password"
+              required
+              disabled={login.isPending}
+              autoComplete="current-password"
+            />
+          </div>
+
+          <Button type="submit" disabled={login.isPending} className="h-10 w-full">
+            {login.isPending ? t("loggingIn") : t("login")}
+          </Button>
+        </form>
+
+        <p className="text-muted-foreground text-center text-sm">
+          {t("noAccount", "Don't have an account?")}{" "}
+          <Link to="/signup" className="text-foreground font-medium hover:underline">
+            {t("signup")}
+          </Link>
+        </p>
+      </div>
+    </div>
+  );
+}

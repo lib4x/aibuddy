@@ -1,0 +1,81 @@
+{
+  "newTask": "新任务",
+  "welcome": "有什么可以帮助你的？",
+  "welcomeDescription": "在下方输入消息来创建新任务。",
+  "send": "发送",
+  "stop": "停止",
+  "placeholder": "描述你的任务...",
+  "noMessages": "暂无消息",
+  "untitled": "无标题任务",
+  "pinned": "已置顶",
+  "recent": "最近",
+  "noTasks": "暂无任务",
+  "loading": "加载中...",
+  "active": "进行中",
+  "running": "运行中",
+  "toolCall": "工具调用",
+  "error": "出了点问题",
+  "retry": "重试",
+  "pin": "固定任务",
+  "unpin": "取消固定",
+  "rename": "重命名",
+  "renameTitle": "重命名任务",
+  "delete": "删除任务",
+  "deleteTitle": "删除任务",
+  "deleteConfirm": "确定要删除「{{title}}」吗？",
+  "deleteWarning": "此操作无法撤销。",
+  "cancel": "取消",
+  "confirm": "确认",
+  "moreActions": "更多操作",
+  "suggestions": {
+    "title": "试试这些",
+    "code": "写一个函数...",
+    "debug": "帮我调试这个问题...",
+    "explain": "解释一下这是怎么工作的..."
+  },
+  "guidance": {
+    "explain": "解释",
+    "explainLabel": "量子物理",
+    "explainPrompt": "你能用简单的术语解释量子纠缠吗？我很好奇它与计算的关系。",
+    "code": "调试",
+    "codeLabel": "React 组件",
+    "codePrompt": "我有一个 React 组件在 props 变化时没有重新渲染，你能帮我调试吗？",
+    "draft": "起草",
+    "draftLabel": "专业邮件",
+    "draftPrompt": "起草一封专业邮件给客户，解释由于意外的技术挑战导致项目延期。",
+    "brainstorm": "头脑风暴",
+    "brainstormLabel": "科技创意",
+    "brainstormPrompt": "头脑风暴 5 个将人工智能与可再生能源解决方案相结合的创新创业想法。"
+  },
+  "toolViewPlaceholder": "工具视图即将上线",
+  "model": {
+    "select": "选择模型",
+    "search": "搜索模型...",
+    "empty": "未找到模型"
+  },
+  "sidebar": {
+    "tasks": "任务",
+    "projects": "项目",
+    "artifacts": "产物",
+    "comingSoon": "即将上线..."
+  },
+  "workspace": {
+    "title": "工作区",
+    "processing": "处理中",
+    "first": "第一个",
+    "previous": "上一个",
+    "next": "下一个",
+    "last": "最后一个",
+    "live": "实时",
+    "jumpToLatest": "跳转到最新",
+    "noActiveTool": "暂无活跃工具"
+  },
+  "input": {
+    "filesAttached": "文件已附加",
+    "filesAttachedDesc": "已附加 {{count}} 个文件",
+    "tierRequired": "所选模型需要更高级别",
+    "toolAwaiting": "工具等待输入...",
+    "thinking": "思考中..."
+  },
+  "export": "导出为 Markdown"
+}
