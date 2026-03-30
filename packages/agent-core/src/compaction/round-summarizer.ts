@@ -6,17 +6,17 @@
  * formatRoundSummary    — 将 RoundSummary 格式化为文本
  */
 
-import { convertToModelMessages, generateText, Output, type ModelMessage } from "ai";
+import { convertToModelMessages, generateText, getToolName, isToolUIPart, Output, type ModelMessage } from "ai";
 import { z } from "zod";
 
-import type { CompactHint } from "@zapvol/common";
+import type { CompactHint, ZapvolMessage } from "@zapvol/common";
 
 import { ROUND_COMPACTION_PROMPT } from "../prompts/round-compaction-prompt";
 import { getToolCompactors, type ToolCompactor } from "../tools";
 import { ROUND_TOOL_OUTPUT_CHARS } from "./config";
 import { offloadToSandbox } from "./offload";
 import type { CompactionDeps, ConversationRound, GlobalSummary, MessageCompaction, RoundSummary } from "./types";
-import { sanitizeFileParts, stringifyValue } from "./utils";
+import { sanitizeFileParts } from "./utils";
 
 // ============================================================================
 // 公开 API
@@ -28,6 +28,8 @@ import { sanitizeFileParts, stringifyValue } from "./utils";
  * 每次 onFinish 调用，结果存入 assistant message 的 DB compaction 列。
  * originalTokens / summaryTokens 从压缩 LLM 的 usage 精确获取。
  *
+ * 流程：先在 UIMessage parts 层压缩工具数据 → 转 ModelMessage → 落盘 + 送 LLM
+ *
  * @param deps  压缩依赖
  * @param round 完整的一轮对话（user + assistant）
  * @returns MessageCompaction 数据，LLM 调用失败时返回 null
@@ -36,13 +38,13 @@ export async function generateRoundSummary(
   deps: CompactionDeps,
   round: ConversationRound,
 ): Promise<MessageCompaction | null> {
-  const { userModel, assistantModel } = await convertRound(round);
+  const compacted = compactToolParts(round.assistant);
 
-  // 落盘原始 assistant 消息（供模型 read_file 回溯）
-  const offloadPath = await offloadToSandbox(deps.storage, deps.taskId, round.assistant.id, assistantModel);
+  const [offloadPath, result] = await Promise.all([
+    offloadRound(deps, round),
+    summarizeRound(deps, round.user, compacted),
+  ]);
 
-  // 截断工具数据后发给压缩 LLM
-  const result = await callCompactionLLM(deps, [userModel, ...truncateForLLM(assistantModel)]);
   if (!result) return null;
 
   return {
@@ -87,13 +89,14 @@ export async function generateGlobalSummary(
     );
   }
 
-  // 逐轮转换 + 截断
+  // 逐轮压缩 + 转换
   for (const round of rounds) {
-    const { userModel, assistantModel } = await convertRound(round);
-    llmMessages.push(userModel, ...truncateForLLM(assistantModel));
+    const compacted = compactToolParts(round.assistant);
+    const model = await toModelMessages(round.user, compacted);
+    llmMessages.push(...model);
   }
 
-  const result = await callCompactionLLM(deps, llmMessages);
+  const result = await extractSummary(deps, llmMessages);
   if (!result) return existing;
 
   const lastRound = rounds[rounds.length - 1];
@@ -129,16 +132,95 @@ export function formatRoundSummary(summary: RoundSummary, offloadPath?: string):
 }
 
 // ============================================================================
+// 工具压缩（UIMessage parts 层）
+// ============================================================================
+
+/**
+ * 在 UIMessage parts 层压缩 assistant 消息中的工具数据。
+ *
+ * 直接操作 ZapvolMessage.parts，compactor 拿到的是原始 input/output，
+ * 无需处理 ToolResultOutput wrapper，避免格式问题。
+ *
+ * - 使用 CompactHint.level = "summary"（摘要场景，可更激进地压缩）
+ * - 最后一个工具调用保留完整（通常承载最终结论）
+ * - 没有定义 compact 的工具保持原样
+ */
+function compactToolParts(assistant: ZapvolMessage): ZapvolMessage {
+  if (assistant.role !== "assistant" || !Array.isArray(assistant.parts)) return assistant;
+
+  const compactors = getToolCompactors();
+  const hint: CompactHint = { budget: ROUND_TOOL_OUTPUT_CHARS, level: "summary" };
+
+  // 收集所有有输出的工具 part 索引
+  const toolIndices: number[] = [];
+  for (let i = 0; i < assistant.parts.length; i++) {
+    const part = assistant.parts[i];
+    if (isToolUIPart(part) && part.state === "output-available") {
+      toolIndices.push(i);
+    }
+  }
+
+  if (toolIndices.length === 0) return assistant;
+
+  // 最后一个工具 part 保留完整
+  const lastToolIdx = toolIndices[toolIndices.length - 1];
+  const candidates = toolIndices.slice(0, -1);
+
+  let changed = false;
+  const newParts = assistant.parts.map((part, idx) => {
+    if (idx === lastToolIdx) return part;
+    if (!candidates.includes(idx)) return part;
+    if (!isToolUIPart(part) || part.state !== "output-available") return part;
+
+    const toolName = getToolName(part);
+    const compactor: ToolCompactor | undefined = compactors[toolName];
+    if (!compactor) return part;
+
+    const input = (part.input ?? {}) as Record<string, unknown>;
+    const output = (part.output ?? {}) as Record<string, unknown>;
+    const compactResult = compactor(input, output, hint);
+    if (!compactResult) return part;
+
+    changed = true;
+
+    return {
+      ...part,
+      ...(compactResult.input && { input: compactResult.input }),
+      ...(compactResult.output && { output: compactResult.output }),
+    };
+  });
+
+  return changed ? ({ ...assistant, parts: newParts } as ZapvolMessage) : assistant;
+}
+
+// ============================================================================
+// 组合操作
+// ============================================================================
+
+/** 将原始 assistant 转为 ModelMessage 并落盘（供模型 read_file 回溯） */
+async function offloadRound(deps: CompactionDeps, round: ConversationRound): Promise<string | null> {
+  const model = await convertToModelMessages([round.assistant], { ignoreIncompleteToolCalls: true });
+  return offloadToSandbox(deps.storage, deps.taskId, round.assistant.id, model);
+}
+
+/** 将 user + 压缩后的 assistant 转为 ModelMessage 并调用压缩 LLM 提取摘要 */
+async function summarizeRound(
+  deps: CompactionDeps,
+  user: ZapvolMessage,
+  compactedAssistant: ZapvolMessage,
+): Promise<SummaryResult | null> {
+  return extractSummary(deps, await toModelMessages(user, compactedAssistant));
+}
+
+// ============================================================================
 // 消息转换
 // ============================================================================
 
-/** 将一轮对话转为 ModelMessage（共享逻辑，generateRoundSummary 和 generateGlobalSummary 复用） */
-async function convertRound(
-  round: ConversationRound,
-): Promise<{ userModel: ModelMessage; assistantModel: ModelMessage[] }> {
-  const userMessages = await convertToModelMessages([sanitizeFileParts(round.user)]);
-  const assistantMessages = await convertToModelMessages([round.assistant], { ignoreIncompleteToolCalls: true });
-  return { userModel: userMessages[0], assistantModel: assistantMessages };
+/** 将一轮对话的 user + assistant ZapvolMessage 转为 ModelMessage[] */
+async function toModelMessages(user: ZapvolMessage, assistant: ZapvolMessage): Promise<ModelMessage[]> {
+  const userModel = await convertToModelMessages([sanitizeFileParts(user)]);
+  const assistantModel = await convertToModelMessages([assistant], { ignoreIncompleteToolCalls: true });
+  return [...userModel, ...assistantModel];
 }
 
 // ============================================================================
@@ -158,14 +240,14 @@ const roundSummarySchema = z.object({
 }) satisfies z.ZodType<RoundSummary>;
 
 /** 压缩 LLM 返回的结果 */
-interface CompactionLLMResult {
+interface SummaryResult {
   summary: RoundSummary;
   inputTokens: number;
   outputTokens: number;
 }
 
-/** 调用压缩 LLM，主模型失败时降级到 fallback。两个都失败返回 null。 */
-async function callCompactionLLM(deps: CompactionDeps, messages: ModelMessage[]): Promise<CompactionLLMResult | null> {
+/** 调用压缩 LLM 从消息中提取结构化摘要。主模型失败时降级到 fallback，两个都失败返回 null。 */
+async function extractSummary(deps: CompactionDeps, messages: ModelMessage[]): Promise<SummaryResult | null> {
   const models = [deps.compactionModelId, deps.compactionFallbackModelId].filter(Boolean) as string[];
 
   for (const modelId of models) {
@@ -185,116 +267,6 @@ async function callCompactionLLM(deps: CompactionDeps, messages: ModelMessage[])
       }
     } catch {
       // 当前模型失败，尝试下一个
-    }
-  }
-  return null;
-}
-
-// ============================================================================
-// 预处理（发送给压缩 LLM 前的截断）
-// ============================================================================
-
-/**
- * 通过工具的 compact 钩子压缩工具数据，减少发给压缩 LLM 的输入量。
- *
- * 使用 CompactHint.level = "summary"（摘要场景，可更激进地压缩）。
- * 最后一个 tool-result 保留完整（通常承载最终结论）。
- * 没有定义 compact 的工具保持原样。
- */
-function truncateForLLM(messages: ModelMessage[]): ModelMessage[] {
-  const compactors = getToolCompactors();
-  const hint: CompactHint = { budget: ROUND_TOOL_OUTPUT_CHARS, level: "summary" };
-
-  // 建立 toolCallId → toolName 映射（tool-call 有 toolName，tool-result 没有）
-  const toolCallNames = new Map<string, string>();
-  for (const message of messages) {
-    if (!Array.isArray(message.content)) continue;
-    for (const part of message.content as Array<Record<string, unknown>>) {
-      if (part.type === "tool-call" && typeof part.toolCallId === "string" && typeof part.toolName === "string") {
-        toolCallNames.set(part.toolCallId, part.toolName);
-      }
-    }
-  }
-
-  // 建立 toolCallId → input 映射（compact 需要 input 参数）
-  const toolCallInputs = new Map<string, Record<string, unknown>>();
-  for (const message of messages) {
-    if (!Array.isArray(message.content)) continue;
-    for (const part of message.content as Array<Record<string, unknown>>) {
-      if (part.type === "tool-call" && typeof part.toolCallId === "string" && part.input) {
-        toolCallInputs.set(part.toolCallId, part.input as Record<string, unknown>);
-      }
-    }
-  }
-
-  const lastToolResult = findLastToolResultPos(messages);
-
-  return messages.map((message, msgIdx) => {
-    if (!Array.isArray(message.content)) return message;
-
-    let changed = false;
-    const parts = message.content as Array<Record<string, unknown>>;
-    const newContent = parts.map((part, partIdx) => {
-      if (part.type !== "tool-result" || typeof part.toolCallId !== "string") return part;
-
-      // 最后一个 tool-result 保留完整
-      const isLast = lastToolResult && msgIdx === lastToolResult[0] && partIdx === lastToolResult[1];
-      if (isLast) return part;
-
-      const toolName = toolCallNames.get(part.toolCallId);
-      if (!toolName) return part;
-
-      const compactor: ToolCompactor | undefined = compactors[toolName];
-      if (!compactor) return part;
-
-      const input = toolCallInputs.get(part.toolCallId) ?? {};
-      const output = (
-        part.output != null ? (typeof part.output === "object" ? part.output : { _raw: part.output }) : {}
-      ) as Record<string, unknown>;
-      const compactResult = compactor(input, output, hint);
-      if (!compactResult) return part;
-
-      changed = true;
-
-      // compact 返回的 input 应用到对应的 tool-call（通过后续遍历处理）
-      // compact 返回的 output 直接替换 tool-result.output
-      if (compactResult.output) {
-        return { ...part, output: stringifyValue(compactResult.output) };
-      }
-      return part;
-    });
-
-    // 应用 compact 返回的 input 到 tool-call parts
-    const finalContent = newContent.map((part) => {
-      if (part.type !== "tool-call" || typeof part.toolCallId !== "string") return part;
-
-      const toolName = toolCallNames.get(part.toolCallId);
-      if (!toolName) return part;
-
-      const compactor: ToolCompactor | undefined = compactors[toolName];
-      if (!compactor) return part;
-
-      const input = (part.input ?? {}) as Record<string, unknown>;
-      const output = {}; // tool-call 没有 output，传空
-      const compactResult = compactor(input, output, hint);
-      if (!compactResult?.input) return part;
-
-      changed = true;
-      return { ...part, input: compactResult.input };
-    });
-
-    return changed ? ({ ...message, content: finalContent } as ModelMessage) : message;
-  });
-}
-
-/** 找到最后一个 tool-result 的 [messageIndex, partIndex] */
-function findLastToolResultPos(messages: ModelMessage[]): [number, number] | null {
-  for (let i = messages.length - 1; i >= 0; i--) {
-    const content = messages[i].content;
-    if (!Array.isArray(content)) continue;
-    const parts = content as Array<{ type: string }>;
-    for (let j = parts.length - 1; j >= 0; j--) {
-      if (parts[j].type === "tool-result") return [i, j];
     }
   }
   return null;
