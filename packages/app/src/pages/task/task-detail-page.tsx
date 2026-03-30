@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import { useChat } from "@ai-sdk/react";
+import { useQueryClient } from "@tanstack/react-query";
 import { DefaultChatTransport } from "ai";
 import { Loader2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import { toast } from "sonner";
 
-import type { MessageData, ToolComponentProps, ZapvolMessage } from "@zapvol/common";
+import type { MessageData, TaskStreamStatus, ToolComponentProps, ZapvolMessage } from "@zapvol/common";
 import { buildReconnectToStreamRequest, buildSendMessagesRequest } from "@zapvol/common/ai/transport";
 import { shouldSendAutomatically } from "@zapvol/common/ai/utils";
 
@@ -31,7 +33,7 @@ export interface TaskDetailPageProps {
 export function TaskDetailPage({ id }: TaskDetailPageProps) {
   const { t } = useTranslation("task");
   const { data: task, isLoading: isTaskLoading } = useTask(id);
-  const { data: historicMessages, isLoading: isMessagesLoading } = useTaskMessages(id);
+  const { data: messagesResult, isLoading: isMessagesLoading } = useTaskMessages(id);
   const { setCurrentTaskId } = useTaskUIActions();
 
   useEffect(() => {
@@ -61,7 +63,8 @@ export function TaskDetailPage({ id }: TaskDetailPageProps) {
       id={id}
       title={task.title}
       isActive={task.isActive}
-      historicMessages={historicMessages ?? []}
+      historicMessages={messagesResult?.messages ?? []}
+      streamStatus={messagesResult?.streamStatus ?? "not_found"}
     />
   );
 }
@@ -102,11 +105,13 @@ interface TaskDetailContentProps {
   title: string;
   isActive: boolean;
   historicMessages: MessageData[];
+  streamStatus: TaskStreamStatus;
 }
 
-function TaskDetailContent({ id, title, isActive, historicMessages }: TaskDetailContentProps) {
+function TaskDetailContent({ id, title, isActive, historicMessages, streamStatus }: TaskDetailContentProps) {
   const abortTask = useAbortTask();
-  const { handleFinish, handleError } = useTaskEvents(id);
+  const queryClient = useQueryClient();
+  const { handleDataEvent } = useTaskEvents(id);
   const { setTaskAgentStatus } = useTaskUIActions();
   const didAutoSendRef = useRef(false);
 
@@ -128,7 +133,7 @@ function TaskDetailContent({ id, title, isActive, historicMessages }: TaskDetail
     [id],
   );
 
-  // useChat: messages from initialMessages, sendAutomaticallyWhen for auto-send
+  // useChat: messages from initialMessages, resume by streamStatus, sendAutomaticallyWhen for auto-send
   const {
     messages: rawMessages,
     status,
@@ -139,6 +144,7 @@ function TaskDetailContent({ id, title, isActive, historicMessages }: TaskDetail
     id,
     transport,
     messages: initialMessages,
+    resume: streamStatus === "active",
     sendAutomaticallyWhen: ({ messages: chatMessages }) => {
       if (!shouldSendAutomatically(chatMessages)) return false;
 
@@ -150,16 +156,18 @@ function TaskDetailContent({ id, title, isActive, historicMessages }: TaskDetail
       return !isPendingRecent(id);
     },
     generateId: () => crypto.randomUUID(),
-    onFinish: () => {
+    onData: handleDataEvent,
+    onFinish: async () => {
       clearPending(id);
       setTaskAgentStatus(id, null);
-      handleFinish();
+      void queryClient.invalidateQueries({ queryKey: ["task", "detail", id] });
+      void queryClient.invalidateQueries({ queryKey: ["task", "messages", id] });
+      void queryClient.invalidateQueries({ queryKey: ["task", "list"] });
     },
     onError: (error) => {
+      toast.error(error.message);
       clearPending(id);
       setTaskAgentStatus(id, null);
-      handleError();
-      console.error("Task stream error:", error);
     },
   });
 
@@ -191,6 +199,7 @@ function TaskDetailContent({ id, title, isActive, historicMessages }: TaskDetail
   // For new tasks (last msg is user, no active stream), manually trigger first send.
   useEffect(() => {
     if (didAutoSendRef.current) return;
+    if (streamStatus === "active") return; // Active stream → handled by resume
     if (shouldSendAutomatically(initialMessages) && !isPendingRecent(id)) {
       const lastMsg = initialMessages[initialMessages.length - 1];
       if (lastMsg?.role === "user") {

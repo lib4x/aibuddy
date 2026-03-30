@@ -45,8 +45,6 @@ import {
   type PromptInputMessage,
 } from "@/components/ai-elements/prompt-input";
 import { ToolViewProvider } from "@/components/ai-elements/tool-view";
-import AskUserQuestionComponent from "@/components/tools/ask-user-question";
-import { ConfirmComponent } from "@/components/tools/confirm";
 import { useModelList } from "@/hooks/queries/use-model";
 import {
   useAgentStatus,
@@ -57,6 +55,7 @@ import {
   useTaskUIStore,
 } from "@/stores/task-ui-store";
 
+import { clientToolConfigs } from "../client-tool-configs";
 import { McpSelector } from "./mcp-selector";
 
 // ─────────────────────────────────────────────
@@ -201,6 +200,33 @@ function TaskInputAgentStatus({ taskId }: { taskId?: string }) {
 }
 
 // ─────────────────────────────────────────────
+// HITL panel (config-driven)
+// ─────────────────────────────────────────────
+
+function TaskInputHITLPanel({
+  part,
+  addToolOutput,
+  addToolApprovalResponse,
+}: {
+  part: unknown;
+  addToolOutput?: (params: unknown) => Promise<void>;
+  addToolApprovalResponse?: (...args: unknown[]) => void;
+}) {
+  const typedPart = part as { type: string };
+  const toolName = extractToolName(typedPart.type);
+  const toolConfig = clientToolConfigs[toolName];
+  const Component = toolConfig?.component;
+
+  if (!Component) return null;
+
+  return (
+    <ToolViewProvider displayMode="hitl">
+      <Component part={part as any} addToolOutput={addToolOutput} addToolApprovalResponse={addToolApprovalResponse} />
+    </ToolViewProvider>
+  );
+}
+
+// ─────────────────────────────────────────────
 // Header slot (agent status / HITL panel)
 // ─────────────────────────────────────────────
 
@@ -212,31 +238,20 @@ interface TaskInputHeaderSlotProps {
   addToolApprovalResponse?: (...args: unknown[]) => void;
 }
 
-/** HITL tool component registry */
-const HITL_COMPONENTS: Record<string, React.ComponentType<{ part: unknown; addToolOutput?: unknown }>> = {
-  ask_user_question: AskUserQuestionComponent as React.ComponentType<{ part: unknown; addToolOutput?: unknown }>,
-  confirm: ConfirmComponent as React.ComponentType<{ part: unknown; addToolOutput?: unknown }>,
-};
-
-function TaskInputHeaderSlot({ taskId, status, hitlToolPart, addToolOutput }: TaskInputHeaderSlotProps) {
+function TaskInputHeaderSlot({
+  taskId,
+  status,
+  hitlToolPart,
+  addToolOutput,
+  addToolApprovalResponse,
+}: TaskInputHeaderSlotProps) {
   if (hitlToolPart) {
-    const part = hitlToolPart as { type?: string };
-    const toolName = part.type ? extractToolName(part.type) : "";
-    const Component = HITL_COMPONENTS[toolName];
-
-    if (Component) {
-      return (
-        <ToolViewProvider displayMode="hitl">
-          <Component part={hitlToolPart} addToolOutput={addToolOutput} />
-        </ToolViewProvider>
-      );
-    }
-
-    // Fallback: unknown HITL tool
     return (
-      <ToolViewProvider displayMode="hitl">
-        <div className="text-muted-foreground px-4 py-2 text-sm">Tool: {toolName || "unknown"} — awaiting input</div>
-      </ToolViewProvider>
+      <TaskInputHITLPanel
+        part={hitlToolPart}
+        addToolOutput={addToolOutput}
+        addToolApprovalResponse={addToolApprovalResponse}
+      />
     );
   }
 
