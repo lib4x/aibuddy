@@ -44,7 +44,9 @@ export async function compact(
 
   // 快速前置检查：上下文未超预算 → 不需要任何压缩
   const lastUsage = steps.length > 0 ? steps[steps.length - 1].usage : null;
-  let currentTokens = lastUsage ? (lastUsage.inputTokens ?? 0) : estimateTokens(allMessages);
+  let currentTokens = lastUsage
+    ? (lastUsage.totalTokens ?? 0)
+    : (options.lastContextTokens ?? estimateTokens(allMessages));
 
   if (currentTokens < budget) {
     return allMessages;
@@ -65,8 +67,8 @@ export async function compact(
   const pending = messages.slice(initialCount);
   if (pending.length === 0) return messages;
 
-  const pendingUI = toUIMessages(pending);
-  const toolResult = await truncateTools(pendingUI, deps, options.truncationState, currentTokens, budget);
+  const uiMessages = toUIMessages(pending);
+  const toolResult = await truncateTools(uiMessages, deps, options.truncationState, currentTokens, budget);
   currentTokens = toolResult.tokensAfter;
 
   if (currentTokens <= budget) {
@@ -75,7 +77,7 @@ export async function compact(
   }
 
   // ── 机制二：LLM 对话摘要（截断不够时触发）──────────────────────
-  const compacted = await summarize(toolResult.result, pendingUI, pending, options, currentTokens, budget);
+  const compacted = await summarize(toolResult.result, uiMessages, pending, options, currentTokens, budget);
 
   const compactedModel = await convertToModelMessages(compacted, {
     ignoreIncompleteToolCalls: true,

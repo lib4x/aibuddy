@@ -9,7 +9,6 @@ import { DataPartEvent } from "@zapvol/common";
 import type { ServerToolConfig } from "@zapvol/common";
 import { runCodeBaseConfig, runCodeInputSchema, type RunCodeOutput } from "@zapvol/common/tools/run-code.tool";
 
-import { truncateString } from "../compaction/utils";
 import type { ZapvolContext } from "../context";
 
 const RUN_CODE_PROMPT = `### Run Code Tool \`run_code\`
@@ -29,14 +28,19 @@ export const runCodeServerConfig: ServerToolConfig<typeof runCodeInputSchema, Ru
   requiredCapabilities: ["runCode"],
   prompt: async () => RUN_CODE_PROMPT,
 
-  compact: (_toolName, _input, output, { budget, level }) => {
+  compact: (_toolName, input, output) => {
     const text = output.output as string | undefined;
-    if (!text || text.length <= budget) return undefined;
-    const compacted =
-      level === "summary"
-        ? text.slice(0, budget) + `...[truncated ${text.length - budget} chars]`
-        : truncateString(text, budget >> 1, budget >> 1);
-    return { output: { ...output, output: compacted } };
+    const artifacts = output.artifacts as unknown[] | undefined;
+    return {
+      output: {
+        language: input.language ?? "python",
+        exitCode: output.exitCode,
+        hasError: output.hasError,
+        totalLines: text?.split("\n").length ?? 0,
+        totalChars: text?.length ?? 0,
+        artifactCount: artifacts?.length ?? 0,
+      },
+    };
   },
 
   createTools: async () => ({

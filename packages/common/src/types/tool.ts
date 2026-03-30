@@ -66,6 +66,18 @@ export interface BaseToolConfig<TInput extends z.ZodTypeAny> {
   inputSchema: TInput;
 }
 
+export interface CompactHint {
+  budget: number;
+  level: "summary" | "truncate";
+}
+
+export interface CompactResult {
+  input?: Record<string, unknown>;
+  output?: Record<string, unknown>;
+  /** 压缩节省的 token 数（可选）。若提供则直接使用，否则按压缩前后字符差 / 4 估算。 */
+  tokenReduction?: number;
+}
+
 export interface ServerToolConfig<TInput extends z.ZodTypeAny = z.ZodTypeAny, TOutput = unknown> {
   name: string;
   inputSchema?: TInput;
@@ -73,17 +85,7 @@ export interface ServerToolConfig<TInput extends z.ZodTypeAny = z.ZodTypeAny, TO
   prompt: (context: any) => Promise<string>;
   createTools: (context: any) => Promise<Record<string, unknown>>;
   toClientOutput?: (output: TOutput) => unknown;
-  compact?: (
-    toolName: string,
-    input: z.infer<TInput>,
-    output: TOutput,
-    hint: CompressHint,
-  ) => { input?: Record<string, unknown>; output?: Record<string, unknown> } | undefined;
-}
-
-export interface CompressHint {
-  budget: number;
-  level: "summary" | "truncate";
+  compact?: (toolName: string, input: z.infer<TInput>, output: TOutput, hint: CompactHint) => CompactResult | undefined;
 }
 
 export interface ToolEntry {

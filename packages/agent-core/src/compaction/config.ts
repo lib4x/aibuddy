@@ -9,24 +9,33 @@
 // 预算
 // ============================================================================
 
-/** 预算比例：budget = contextWindow × 此值。超过 budget 触发压缩。 */
-export const BUDGET_RATIO = 0.8;
+/**
+ * 预算比例：budget = contextWindow × 此值。超过 budget 触发压缩。
+ * 默认 0.8
+ */
+export const BUDGET_RATIO = 0.4;
 
 // ============================================================================
 // 工具截断（truncateTools — step compactor 机制一）
 // ============================================================================
 
-/** 工具 input/output 超过此字符数时截断（落盘 + 摘要替换） */
-export const TOOL_TRUNCATE_CHARS = 2000;
+/**
+ * 工具 input/output 超过此字符数时截断（落盘 + 摘要替换）
+ */
+export const TOOL_TRUNCATE_CHARS = 1000;
 
-/** 保留最近 N 个 tool parts 不截断（最近的工具数据对当前工作最有价值） */
+/**
+ * 保留最近 N 个 tool parts 不截断（最近的工具数据对当前工作最有价值）
+ */
 export const TOOL_KEEP_RECENT = 6;
 
 // ============================================================================
 // LLM 摘要（summarize — step compactor 机制二）
 // ============================================================================
 
-/** 摘要时保留最近 N 个 tool parts 的消息不摘要（cutoff 边界） */
+/**
+ * 摘要时保留最近 N 个 tool parts 的消息不摘要（cutoff 边界）
+ */
 export const SUMMARY_KEEP_RECENT = 10;
 
 /** 摘要冷却比例：上次摘要后 token 增长须达 budget × 此值才允许再次摘要 */
@@ -36,8 +45,10 @@ export const SUMMARY_COOLDOWN_RATIO = 0.1;
 // 轮次摘要预处理（round-summarizer — 发给压缩 LLM 前的截断）
 // ============================================================================
 
-/** 工具输出截断保留字符数（发给压缩 LLM 时，非最后一个 tool-result 截断到此长度） */
-export const ROUND_TOOL_OUTPUT_CHARS = 800;
+/**
+ * 工具输出截断保留字符数（发给压缩 LLM 时，非最后一个 tool-result 截断到此长度）
+ */
+export const ROUND_TOOL_OUTPUT_CHARS = 2000;
 
 /** 工具参数截断保留字符数（发给压缩 LLM 时，tool-call input 的字符串值截断到此长度） */
 export const ROUND_TOOL_ARG_CHARS = 100;

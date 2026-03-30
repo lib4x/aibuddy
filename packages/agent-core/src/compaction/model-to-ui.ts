@@ -1,19 +1,30 @@
-import { generateId, type ModelMessage, type UIMessage } from "ai";
+/**
+ * ModelMessage[] → UIMessage[] 反向转换
+ *
+ * AI SDK 提供 convertToModelMessages（UIMessage → ModelMessage），
+ * 本模块实现其反向操作：将 ModelMessage[] 还原为 UIMessage[]。
+ *
+ * 用于 compaction 流程中需要在 UI 层面操作消息（如工具截断）后再转回 ModelMessage 的场景。
+ */
 
-type UIMessagePart = UIMessage["parts"][number];
+import {
+  generateId,
+  type AssistantContent,
+  type ModelMessage,
+  type ToolCallPart,
+  type ToolResultPart,
+  type UIMessage,
+  type UserContent,
+} from "ai";
 
-// 从 AI SDK ModelMessage 联合类型推导各 role 的 content 类型
-type AssistantContent = Exclude<Extract<ModelMessage, { role: "assistant" }>["content"], undefined>;
-type UserContent = Exclude<Extract<ModelMessage, { role: "user" }>["content"], undefined>;
-type AssistantPart = Exclude<AssistantContent, string>[number];
+/** 从 UIMessage 推导通用 part 类型（UIMessagePart 需要显式泛型参数） */
+type MessagePart = UIMessage["parts"][number];
 
-// 从 tool ModelMessage 推导 tool-result 的 output 类型（AI SDK 未导出 ToolResultOutput）
-type ToolContentPart = Extract<ModelMessage, { role: "tool" }>["content"][number];
-type ToolResultPart = Extract<ToolContentPart, { type: "tool-result" }>;
+// AI SDK 未导出 ToolResultOutput，从 ToolResultPart 推导
 type ToolResultOutput = ToolResultPart["output"];
 
 // ============================================================================
-// ModelMessage → UIMessage
+// 内部类型
 // ============================================================================
 
 /** tool-result 解析后的数据 */
@@ -24,6 +35,67 @@ type ToolResultData =
 
 /** tool-approval-response 解析后的数据 */
 type ApprovalData = { id: string; approved: boolean; reason?: string };
+
+// ============================================================================
+// 公开 API
+// ============================================================================
+
+/**
+ * 将 AI SDK ModelMessage[] 转换为 UIMessage[]。
+ *
+ * 这是 convertToModelMessages 的反向操作。
+ */
+export function toUIMessages(messages: ModelMessage[]): UIMessage[] {
+  const { resultIndex, approvalIndex } = buildToolIndexes(messages);
+  const uiMessages: UIMessage[] = [];
+
+  let i = 0;
+  while (i < messages.length) {
+    const msg = messages[i];
+
+    switch (msg.role) {
+      case "user":
+        uiMessages.push({
+          id: generateId(),
+          role: "user",
+          parts: toUserParts(msg.content),
+        });
+        i++;
+        break;
+
+      case "assistant": {
+        const allParts: MessagePart[] = [];
+        const id = generateId();
+
+        while (i < messages.length && (messages[i].role === "assistant" || messages[i].role === "tool")) {
+          const current = messages[i];
+          if (current.role === "assistant") {
+            if (allParts.length > 0) {
+              allParts.push({ type: "step-start" } as MessagePart);
+            }
+            allParts.push(...toAssistantParts(current.content, resultIndex, approvalIndex));
+          }
+          i++;
+        }
+
+        uiMessages.push({ id, role: "assistant", parts: allParts });
+        break;
+      }
+
+      case "tool":
+      case "system":
+      default:
+        i++;
+        break;
+    }
+  }
+
+  return uiMessages;
+}
+
+// ============================================================================
+// 索引构建
+// ============================================================================
 
 /**
  * 一次遍历构建 tool-result 索引和 approval 索引。
@@ -37,7 +109,7 @@ type ApprovalData = { id: string; approved: boolean; reason?: string };
  *   2. tool content 中的 tool-approval-response：{ approvalId, approved, reason }
  *   通过 approvalId 关联两者，最终按 toolCallId 索引。
  */
-function buildIndexes(messages: ModelMessage[]): {
+function buildToolIndexes(messages: ModelMessage[]): {
   resultIndex: Map<string, ToolResultData>;
   approvalIndex: Map<string, ApprovalData>;
 } {
@@ -93,20 +165,24 @@ function indexToolResult(index: Map<string, ToolResultData>, toolCallId: string,
   }
 }
 
+// ============================================================================
+// Parts 转换
+// ============================================================================
+
 /**
  * 将 assistant ModelMessage 的 content parts 转为 UIMessage parts。
  * 处理 text、reasoning、file、tool-call 四种 part 类型。
  */
-function convertAssistantParts(
+function toAssistantParts(
   content: AssistantContent,
   resultIndex: Map<string, ToolResultData>,
   approvalIndex: Map<string, ApprovalData>,
-): UIMessagePart[] {
+): MessagePart[] {
   if (typeof content === "string") {
     return content ? [{ type: "text", text: content }] : [];
   }
 
-  const parts: UIMessagePart[] = [];
+  const parts: MessagePart[] = [];
 
   for (const part of content) {
     switch (part.type) {
@@ -124,14 +200,13 @@ function convertAssistantParts(
           mediaType: part.mediaType,
           url: typeof part.data === "string" ? part.data : "",
           filename: part.filename,
-        } as UIMessagePart);
+        } as MessagePart);
         break;
 
       case "tool-call": {
         const result = resultIndex.get(part.toolCallId);
         const approval = approvalIndex.get(part.toolCallId);
-        const toolPart = buildToolUIPart(part, result, approval);
-        parts.push(toolPart);
+        parts.push(toToolCallPart(part, result, approval));
         break;
       }
 
@@ -144,68 +219,13 @@ function convertAssistantParts(
   return parts;
 }
 
-/** 根据 tool-call part、result 数据和 approval 数据构建 ToolUIPart */
-function buildToolUIPart(
-  toolCall: Extract<AssistantPart, { type: "tool-call" }>,
-  result: ToolResultData | undefined,
-  approval: ApprovalData | undefined,
-): UIMessagePart {
-  const base = {
-    type: `tool-${toolCall.toolName}`,
-    toolCallId: toolCall.toolCallId,
-    toolName: toolCall.toolName,
-    providerExecuted: toolCall.providerExecuted,
-  };
-
-  if (!result) {
-    if (approval && !approval.approved) {
-      return { ...base, state: "output-denied", input: toolCall.input, approval } as UIMessagePart;
-    }
-    return {
-      ...base,
-      state: "input-available",
-      input: toolCall.input,
-      ...(approval ? { approval } : {}),
-    } as UIMessagePart;
-  }
-
-  switch (result.state) {
-    case "output-available":
-      return {
-        ...base,
-        state: "output-available",
-        input: toolCall.input,
-        output: result.output,
-        ...(approval ? { approval } : {}),
-      } as UIMessagePart;
-    case "output-error":
-      if (approval && !approval.approved) {
-        return { ...base, state: "output-denied", input: toolCall.input, approval } as UIMessagePart;
-      }
-      return {
-        ...base,
-        state: "output-error",
-        input: toolCall.input,
-        errorText: result.errorText,
-        ...(approval ? { approval } : {}),
-      } as UIMessagePart;
-    case "output-denied":
-      return {
-        ...base,
-        state: "output-denied",
-        input: toolCall.input,
-        approval: approval ?? { id: toolCall.toolCallId, approved: false, reason: result.reason },
-      } as UIMessagePart;
-  }
-}
-
 /** 将 user ModelMessage 的 content 转为 UIMessage parts */
-function convertUserParts(content: UserContent): UIMessagePart[] {
+function toUserParts(content: UserContent): MessagePart[] {
   if (typeof content === "string") {
     return content ? [{ type: "text", text: content }] : [];
   }
 
-  const parts: UIMessagePart[] = [];
+  const parts: MessagePart[] = [];
   for (const part of content) {
     switch (part.type) {
       case "text":
@@ -217,68 +237,64 @@ function convertUserParts(content: UserContent): UIMessagePart[] {
           mediaType: part.mediaType,
           url: typeof part.data === "string" ? part.data : "",
           filename: part.filename,
-        } as UIMessagePart);
+        } as MessagePart);
         break;
     }
   }
   return parts;
 }
 
-/**
- * 将 AI SDK ModelMessage[] 转换为 UIMessage[]。
- *
- * 这是 convertToModelMessages 的反向操作。
- */
-export function toUIMessages(messages: ModelMessage[]): UIMessage[] {
-  const { resultIndex, approvalIndex } = buildIndexes(messages);
-  const uiMessages: UIMessage[] = [];
+/** 根据 tool-call part、result 数据和 approval 数据构建 ToolUIPart */
+function toToolCallPart(
+  toolCall: ToolCallPart,
+  result: ToolResultData | undefined,
+  approval: ApprovalData | undefined,
+): MessagePart {
+  const base = {
+    type: `tool-${toolCall.toolName}`,
+    toolCallId: toolCall.toolCallId,
+    toolName: toolCall.toolName,
+    providerExecuted: toolCall.providerExecuted,
+  };
 
-  let i = 0;
-  while (i < messages.length) {
-    const msg = messages[i];
-
-    switch (msg.role) {
-      case "user":
-        uiMessages.push({
-          id: generateId(),
-          role: "user",
-          parts: convertUserParts(msg.content),
-        });
-        i++;
-        break;
-
-      case "assistant": {
-        const allParts: UIMessagePart[] = [];
-        const id = generateId();
-
-        while (i < messages.length && (messages[i].role === "assistant" || messages[i].role === "tool")) {
-          const current = messages[i];
-          if (current.role === "assistant") {
-            if (allParts.length > 0) {
-              allParts.push({ type: "step-start" } as UIMessagePart);
-            }
-            allParts.push(...convertAssistantParts(current.content, resultIndex, approvalIndex));
-          }
-          i++;
-        }
-
-        uiMessages.push({ id, role: "assistant", parts: allParts });
-        break;
-      }
-
-      case "tool":
-        i++;
-        break;
-
-      case "system":
-        i++;
-        break;
-
-      default:
-        i++;
-        break;
+  if (!result) {
+    if (approval && !approval.approved) {
+      return { ...base, state: "output-denied", input: toolCall.input, approval } as MessagePart;
     }
+    return {
+      ...base,
+      state: "input-available",
+      input: toolCall.input,
+      ...(approval ? { approval } : {}),
+    } as MessagePart;
   }
 
-  return uiMessages;
+  switch (result.state) {
+    case "output-available":
+      return {
+        ...base,
+        state: "output-available",
+        input: toolCall.input,
+        output: result.output,
+        ...(approval ? { approval } : {}),
+      } as MessagePart;
+    case "output-error":
+      if (approval && !approval.approved) {
+        return { ...base, state: "output-denied", input: toolCall.input, approval } as MessagePart;
+      }
+      return {
+        ...base,
+        state: "output-error",
+        input: toolCall.input,
+        errorText: result.errorText,
+        ...(approval ? { approval } : {}),
+      } as MessagePart;
+    case "output-denied":
+      return {
+        ...base,
+        state: "output-denied",
+        input: toolCall.input,
+        approval: approval ?? { id: toolCall.toolCallId, approved: false, reason: result.reason },
+      } as MessagePart;
+  }
 }

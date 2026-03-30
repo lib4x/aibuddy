@@ -1,7 +1,9 @@
+import { isToolUIPart } from "ai";
 import { describe, expect, it } from "vitest";
-import type { UIMessage } from "ai";
 
-import { truncateTools, isToolPart } from "../tool-truncation";
+import type { ZapvolMessage } from "@zapvol/common";
+
+import { truncateTools } from "../tool-truncation";
 import type { CompactionDeps, TruncationState } from "../types";
 
 // ============================================================================
@@ -12,7 +14,9 @@ function createDeps(): CompactionDeps {
   return {
     taskId: "test-task",
     storage: { read: async () => null, write: async () => {} },
-    createModel: () => { throw new Error("should not be called"); },
+    createModel: () => {
+      throw new Error("should not be called");
+    },
     contextWindow: 100_000,
     compactionModelId: "test-model",
   };
@@ -22,9 +26,9 @@ function createState(): TruncationState {
   return { tools: new Set(), totalReduction: 0 };
 }
 
-/** 创建一条带 tool parts 的 assistant UIMessage */
-function assistantWithTools(toolCount: number, dataSize = 100): UIMessage {
-  const parts: UIMessage["parts"] = [];
+/** 创建一条带 tool parts 的 assistant ZapvolMessage */
+function assistantWithTools(toolCount: number, dataSize = 100): ZapvolMessage {
+  const parts: ZapvolMessage["parts"] = [];
   for (let i = 0; i < toolCount; i++) {
     parts.push({
       type: `tool-test_tool`,
@@ -33,39 +37,50 @@ function assistantWithTools(toolCount: number, dataSize = 100): UIMessage {
       state: "output-available",
       input: { data: "x".repeat(dataSize) },
       output: "y".repeat(dataSize),
-    } as unknown as UIMessage["parts"][number]);
+    } as unknown as ZapvolMessage["parts"][number]);
   }
-  return { id: `asst_${Date.now()}`, role: "assistant", parts } as UIMessage;
+  return { id: `asst_${Date.now()}`, role: "assistant", parts } as ZapvolMessage;
 }
 
-/** 创建一条 user UIMessage */
-function userMsg(text = "hello"): UIMessage {
-  return { id: `user_${Date.now()}`, role: "user", parts: [{ type: "text", text }] } as UIMessage;
+/** 创建一条 user ZapvolMessage */
+function userMsg(text = "hello"): ZapvolMessage {
+  return { id: `user_${Date.now()}`, role: "user", parts: [{ type: "text", text }] } as ZapvolMessage;
 }
 
 // ============================================================================
-// isToolPart
+// isToolUIPart (AI SDK)
 // ============================================================================
 
-describe("isToolPart", () => {
+describe("isToolUIPart", () => {
   it("tool part 返回 true", () => {
-    const part = { type: "tool-read_file", toolCallId: "tc1" } as unknown as UIMessage["parts"][number];
-    expect(isToolPart(part)).toBe(true);
+    const part = {
+      type: "tool-read_file",
+      toolCallId: "tc1",
+      state: "input-available",
+      input: {},
+    } as unknown as ZapvolMessage["parts"][number];
+    expect(isToolUIPart(part)).toBe(true);
+  });
+
+  it("dynamic-tool part 返回 true", () => {
+    const part = {
+      type: "dynamic-tool",
+      toolCallId: "tc1",
+      toolName: "some_tool",
+      state: "input-available",
+      input: {},
+    } as unknown as ZapvolMessage["parts"][number];
+    expect(isToolUIPart(part)).toBe(true);
   });
 
   it("text part 返回 false", () => {
-    const part = { type: "text", text: "hello" } as UIMessage["parts"][number];
-    expect(isToolPart(part)).toBe(false);
+    const part = { type: "text", text: "hello" } as ZapvolMessage["parts"][number];
+    expect(isToolUIPart(part)).toBe(false);
   });
 
   it("step-start 返回 false", () => {
-    const part = { type: "step-start" } as UIMessage["parts"][number];
-    expect(isToolPart(part)).toBe(false);
-  });
-
-  it("无 toolCallId 的 tool-* 返回 false", () => {
-    const part = { type: "tool-something" } as unknown as UIMessage["parts"][number];
-    expect(isToolPart(part)).toBe(false);
+    const part = { type: "step-start" } as ZapvolMessage["parts"][number];
+    expect(isToolUIPart(part)).toBe(false);
   });
 });
 
@@ -116,8 +131,8 @@ describe("truncateTools", () => {
 
     // 预先标记所有 toolCallId 为已处理
     for (const part of messages[0].parts) {
-      if (isToolPart(part)) {
-        state.tools.add((part as { toolCallId: string }).toolCallId);
+      if (isToolUIPart(part)) {
+        state.tools.add(part.toolCallId);
       }
     }
 
@@ -127,38 +142,19 @@ describe("truncateTools", () => {
     expect(tokensAfter).toBe(50000);
   });
 
-  it("截断后 tokensAfter ≤ budget 时提前停止", async () => {
-    // 10 个 tools，每个 5000 chars → 远超阈值
+  it("无 compact 定义的工具不压缩，保持原样", async () => {
+    // test_tool 没有注册 compactor，即使数据超大也不应截断
     const messages = [assistantWithTools(10, 5000)];
     const state = createState();
     const deps = createDeps();
 
-    const { tokensAfter } = await truncateTools(messages, deps, state, 50000, 45000);
+    const { result, tokensAfter } = await truncateTools(messages, deps, state, 100000, 10000);
 
-    // 只需截断少量工具就能低于 budget
-    // state.tools 不会包含所有 10 个（提前停止了）
-    expect(state.tools.size).toBeLessThan(10);
-  });
-
-  it("截断后 state.tools 记录已处理的 toolCallId", async () => {
-    const messages = [assistantWithTools(10, 5000)];
-    const state = createState();
-    const deps = createDeps();
-
-    await truncateTools(messages, deps, state, 100000, 10000); // 远超，全部截断
-
-    // 至少处理了一些工具
-    expect(state.tools.size).toBeGreaterThan(0);
-  });
-
-  it("state.totalReduction 累计节省量", async () => {
-    const messages = [assistantWithTools(10, 5000)];
-    const state = createState();
-    const deps = createDeps();
-
-    await truncateTools(messages, deps, state, 100000, 10000);
-
-    expect(state.totalReduction).toBeGreaterThan(0);
+    // 无压缩发生，返回原消息
+    expect(result).toBe(messages);
+    expect(tokensAfter).toBe(100000);
+    expect(state.tools.size).toBe(0);
+    expect(state.totalReduction).toBe(0);
   });
 
   it("跨消息收集 tool parts", async () => {

@@ -42,7 +42,12 @@ export async function buildAgentStream(params: AgentStreamParams): Promise<{
   );
 
   // 2. 创建 step compactor（运行时动态压缩，roundFallbacks 供滑动降级）
-  const compactStep = createStepCompactor(compactionDeps, initialMessageCount, roundFallbacks);
+  const compactStep = createStepCompactor(
+    compactionDeps,
+    initialMessageCount,
+    roundFallbacks,
+    params.lastContextTokens,
+  );
 
   // 3. 构建 agent
   const agent = await agentFactory.create({

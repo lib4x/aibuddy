@@ -27,7 +27,6 @@ import {
   fsWriteFileInputSchema,
 } from "@zapvol/common/tools/filesystem.tool";
 
-import { truncateHead, truncateString } from "../compaction/utils";
 import type { ZapvolContext } from "../context";
 
 const FILESYSTEM_PROMPT = `### Filesystem Tools \`ls\`, \`read_file\`, \`write_file\`, \`edit_file\`, \`glob\`, \`grep\`
@@ -56,62 +55,93 @@ export const filesystemServerConfig: ServerToolConfig<
   requiredCapabilities: ["fileOps"],
   prompt: async () => FILESYSTEM_PROMPT,
 
-  compact: (toolName, input, output, { budget, level }) => {
-    let compactedInput: Record<string, unknown> | undefined;
-    let compactedOutput: Record<string, unknown> | undefined;
-
-    // Compress output
+  compact: (toolName, input, output) => {
     switch (toolName) {
+      // read_file: output 大（文件内容），input 小（路径）
       case TOOL_NAME_READ_FILE: {
-        const content = output.content as string | undefined;
-        if (content && content.length > budget) {
-          compactedOutput =
-            level === "summary"
-              ? { ...output, content: truncateHead(content, budget, `, file at ${output.path}`) }
-              : { ...output, content: truncateString(content, budget >> 1, budget >> 1) };
-        }
-        break;
+        return {
+          output: {
+            path: output.path,
+            totalLines: output.totalLines,
+            linesRead: output.linesRead,
+            offset: output.offset,
+            size: output.size,
+          },
+        };
       }
-      case TOOL_NAME_GREP: {
-        const matches = output.matches as unknown[] | undefined;
-        const keepCount = level === "summary" ? 3 : Math.max(5, Math.floor(budget / 200));
-        if (matches && matches.length > keepCount) {
-          compactedOutput = {
-            ...output,
-            matches: matches.slice(0, keepCount),
-            _note: `${matches.length - keepCount} more omitted`,
-          };
-        }
-        break;
-      }
-    }
 
-    // Compress input
-    switch (toolName) {
+      // write_file: input 大（写入内容），output 小（状态）
       case TOOL_NAME_WRITE_FILE: {
         const content = input.content as string | undefined;
-        if (content && content.length > budget) {
-          compactedInput = { ...input, content: truncateHead(content, budget, `, wrote to ${input.path}`) };
-        }
-        break;
+        return {
+          input: { ...input, content: `[${content?.length ?? 0} chars written]` },
+        };
       }
-      case TOOL_NAME_EDIT_FILE: {
-        const updates: Record<string, string> = {};
-        for (const key of ["old_string", "new_string"] as const) {
-          const val = input[key] as string | undefined;
-          if (val && val.length > budget) {
-            updates[key] = truncateHead(val, budget, `, edit in ${input.path}`);
-          }
-        }
-        if (Object.keys(updates).length > 0) {
-          compactedInput = { ...input, ...updates };
-        }
-        break;
-      }
-    }
 
-    if (!compactedInput && !compactedOutput) return undefined;
-    return { input: compactedInput, output: compactedOutput };
+      // edit_file: input 大（old_string/new_string），output 含 diff
+      case TOOL_NAME_EDIT_FILE: {
+        const oldStr = input.old_string as string | undefined;
+        const newStr = input.new_string as string | undefined;
+        return {
+          input: {
+            ...input,
+            old_string: `[${oldStr?.length ?? 0} chars]`,
+            new_string: `[${newStr?.length ?? 0} chars]`,
+          },
+          output: {
+            path: output.path,
+            operationsApplied: output.operationsApplied,
+            linesChanged: output.linesChanged,
+          },
+        };
+      }
+
+      // grep: output 大（匹配结果列表）
+      case TOOL_NAME_GREP: {
+        const matches = output.matches as unknown[] | undefined;
+        const files = output.files as string[] | undefined;
+        return {
+          output: {
+            pattern: output.pattern,
+            searchPath: output.searchPath,
+            outputMode: output.outputMode,
+            totalMatches: output.totalMatches,
+            filesSearched: output.filesSearched,
+            ...(files && { files: files.slice(0, 10), _filesOmitted: Math.max(0, files.length - 10) }),
+            ...(matches && { matches: matches.slice(0, 5), _matchesOmitted: Math.max(0, matches.length - 5) }),
+          },
+        };
+      }
+
+      // glob: output 大（匹配文件列表）
+      case TOOL_NAME_GLOB: {
+        const matches = output.matches as unknown[] | undefined;
+        return {
+          output: {
+            pattern: output.pattern,
+            totalMatches: output.totalMatches,
+            matches: matches?.slice(0, 10),
+            _matchesOmitted: Math.max(0, (matches?.length ?? 0) - 10),
+          },
+        };
+      }
+
+      // ls: output 大（目录条目列表）
+      case TOOL_NAME_LS: {
+        const entries = output.entries as unknown[] | undefined;
+        return {
+          output: {
+            path: output.path,
+            totalCount: output.totalCount,
+            entries: entries?.slice(0, 10),
+            _entriesOmitted: Math.max(0, (entries?.length ?? 0) - 10),
+          },
+        };
+      }
+
+      default:
+        return undefined;
+    }
   },
 
   createTools: async () => ({

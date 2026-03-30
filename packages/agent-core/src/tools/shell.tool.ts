@@ -9,7 +9,6 @@ import { DataPartEvent } from "@zapvol/common";
 import type { ServerToolConfig } from "@zapvol/common";
 import { shellBaseConfig, shellInputSchema, type ShellOutput } from "@zapvol/common/tools/shell.tool";
 
-import { truncateString } from "../compaction/utils";
 import type { ZapvolContext } from "../context";
 
 const SHELL_PROMPT = `### Execute Tool \`execute\`
@@ -28,14 +27,18 @@ export const shellServerConfig: ServerToolConfig<typeof shellInputSchema, ShellO
   requiredCapabilities: ["shell"],
   prompt: async () => SHELL_PROMPT,
 
-  compact: (_toolName, _input, output, { budget, level }) => {
+  compact: (_toolName, input, output) => {
     const result = output.result as string | undefined;
-    if (!result || result.length <= budget) return undefined;
-    const compactedResult =
-      level === "summary"
-        ? result.slice(0, budget) + `...[truncated ${result.length - budget} chars]`
-        : truncateString(result, budget >> 1, budget >> 1);
-    return { output: { ...output, result: compactedResult } };
+    const lines = result?.split("\n") ?? [];
+    return {
+      output: {
+        command: input.command,
+        exitCode: output.exitCode,
+        totalLines: lines.length,
+        totalChars: result?.length ?? 0,
+        executionTime: output.executionTime,
+      },
+    };
   },
 
   createTools: async () => ({

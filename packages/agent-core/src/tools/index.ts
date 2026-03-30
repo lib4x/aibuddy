@@ -7,7 +7,7 @@
 
 import type { ToolSet } from "ai";
 
-import type { CompressHint, ServerToolConfig } from "@zapvol/common";
+import type { CompactHint, CompactResult, ServerToolConfig } from "@zapvol/common";
 
 import type { ZapvolContext } from "../context";
 
@@ -177,8 +177,8 @@ export function getToolOutputReducers(): Record<string, ToolOutputReducer> {
 export type ToolCompactor = (
   input: Record<string, unknown>,
   output: Record<string, unknown>,
-  hint: CompressHint,
-) => { input?: Record<string, unknown>; output?: Record<string, unknown> } | undefined;
+  hint: CompactHint,
+) => CompactResult | undefined;
 
 /**
  * Get tool compactors for context compression.
@@ -214,7 +214,7 @@ export function getToolCompactors(): Record<string, ToolCompactor> {
     get(target, prop: string) {
       if (prop in target) return target[prop];
       if (prop.startsWith("mcp_")) {
-        return (input: Record<string, unknown>, output: Record<string, unknown>, hint: CompressHint) =>
+        return (input: Record<string, unknown>, output: Record<string, unknown>, hint: CompactHint) =>
           mcpCompact(prop, input, output, hint);
       }
       return undefined;

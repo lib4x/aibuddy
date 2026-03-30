@@ -1,7 +1,8 @@
 import { createAnthropic } from "@ai-sdk/anthropic";
+import { devToolsMiddleware } from "@ai-sdk/devtools";
 import { createOpenAI } from "@ai-sdk/openai";
 import type { LanguageModel, ModelMessage, SystemModelMessage } from "ai";
-import { gateway } from "ai";
+import { gateway, wrapLanguageModel } from "ai";
 
 /**
  * Default gateway model ID.
@@ -60,7 +61,6 @@ export function createModel(modelId?: string, providerKeys?: ProviderKeyMap): La
     // 1. Native provider key
     const specific = providerKeys[prefix];
     if (specific) {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const cast = (m: unknown) => m as any as LanguageModel;
       switch (prefix) {
         case "anthropic":
@@ -68,7 +68,6 @@ export function createModel(modelId?: string, providerKeys?: ProviderKeyMap): La
         case "openai":
           return cast(createOpenAI({ apiKey: specific.apiKey, baseURL: specific.baseUrl })(slug));
         default:
-          // OpenAI-compatible (xai, minimax, etc.)
           return cast(createOpenAI({ apiKey: specific.apiKey, baseURL: specific.baseUrl })(slug));
       }
     }
@@ -77,12 +76,21 @@ export function createModel(modelId?: string, providerKeys?: ProviderKeyMap): La
     const gw = providerKeys["ai-gateway"];
     if (gw) {
       process.env.AI_GATEWAY_API_KEY = gw.apiKey;
-      return gateway(fullId);
+      return wrapDevTools(gateway(fullId));
     }
   }
 
   // 3. Fallback: env-based gateway (server / dev with .env)
-  return gateway(fullId);
+  return wrapDevTools(gateway(fullId));
+}
+
+/**
+ * Wrap a gateway model with devtools middleware in development only.
+ */
+function wrapDevTools(model: LanguageModel): LanguageModel {
+  if (process.env.NODE_ENV !== "development") return model;
+  // gateway() always returns an object, safe to narrow from LanguageModel
+  return wrapLanguageModel({ model: model as any, middleware: devToolsMiddleware() });
 }
 
 // ============================================================================

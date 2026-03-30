@@ -103,6 +103,7 @@ export function createStepCompactor(
   deps: CompactionDeps,
   initialMessageCount: number,
   roundFallbacks: RoundFallback[],
+  lastContextTokens?: number,
 ) {
   const options: StepCompactorOptions = {
     initialCount: initialMessageCount,
@@ -110,6 +111,7 @@ export function createStepCompactor(
     deps,
     roundFallbacks: [...roundFallbacks],
     truncationState: { tools: new Set(), totalReduction: 0 },
+    lastContextTokens,
   };
 
   return async (messages: ModelMessage[], steps: StepResult<ToolSet>[]): Promise<ModelMessage[]> => {

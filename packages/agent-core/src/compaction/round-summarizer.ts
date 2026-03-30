@@ -9,11 +9,14 @@
 import { convertToModelMessages, generateText, Output, type ModelMessage } from "ai";
 import { z } from "zod";
 
+import type { CompactHint } from "@zapvol/common";
+
 import { ROUND_COMPACTION_PROMPT } from "../prompts/round-compaction-prompt";
-import { ROUND_TOOL_ARG_CHARS, ROUND_TOOL_OUTPUT_CHARS } from "./config";
+import { getToolCompactors, type ToolCompactor } from "../tools";
+import { ROUND_TOOL_OUTPUT_CHARS } from "./config";
 import { offloadToSandbox } from "./offload";
 import type { CompactionDeps, ConversationRound, GlobalSummary, MessageCompaction, RoundSummary } from "./types";
-import { sanitizeFileParts, truncateString } from "./utils";
+import { sanitizeFileParts, stringifyValue } from "./utils";
 
 // ============================================================================
 // 公开 API
@@ -192,10 +195,38 @@ async function callCompactionLLM(deps: CompactionDeps, messages: ModelMessage[])
 // ============================================================================
 
 /**
- * 截断过长的工具输出和参数，减少发给压缩 LLM 的输入量。
+ * 通过工具的 compact 钩子压缩工具数据，减少发给压缩 LLM 的输入量。
+ *
+ * 使用 CompactHint.level = "summary"（摘要场景，可更激进地压缩）。
  * 最后一个 tool-result 保留完整（通常承载最终结论）。
+ * 没有定义 compact 的工具保持原样。
  */
 function truncateForLLM(messages: ModelMessage[]): ModelMessage[] {
+  const compactors = getToolCompactors();
+  const hint: CompactHint = { budget: ROUND_TOOL_OUTPUT_CHARS, level: "summary" };
+
+  // 建立 toolCallId → toolName 映射（tool-call 有 toolName，tool-result 没有）
+  const toolCallNames = new Map<string, string>();
+  for (const message of messages) {
+    if (!Array.isArray(message.content)) continue;
+    for (const part of message.content as Array<Record<string, unknown>>) {
+      if (part.type === "tool-call" && typeof part.toolCallId === "string" && typeof part.toolName === "string") {
+        toolCallNames.set(part.toolCallId, part.toolName);
+      }
+    }
+  }
+
+  // 建立 toolCallId → input 映射（compact 需要 input 参数）
+  const toolCallInputs = new Map<string, Record<string, unknown>>();
+  for (const message of messages) {
+    if (!Array.isArray(message.content)) continue;
+    for (const part of message.content as Array<Record<string, unknown>>) {
+      if (part.type === "tool-call" && typeof part.toolCallId === "string" && part.input) {
+        toolCallInputs.set(part.toolCallId, part.input as Record<string, unknown>);
+      }
+    }
+  }
+
   const lastToolResult = findLastToolResultPos(messages);
 
   return messages.map((message, msgIdx) => {
@@ -204,29 +235,55 @@ function truncateForLLM(messages: ModelMessage[]): ModelMessage[] {
     let changed = false;
     const parts = message.content as Array<Record<string, unknown>>;
     const newContent = parts.map((part, partIdx) => {
-      // tool-result: 截断输出（最后一个保留完整）
-      if (
-        part.type === "tool-result" &&
-        typeof part.output === "string" &&
-        part.output.length > ROUND_TOOL_OUTPUT_CHARS
-      ) {
-        const isLast = lastToolResult && msgIdx === lastToolResult[0] && partIdx === lastToolResult[1];
-        if (isLast) return part;
-        changed = true;
-        return { ...part, output: truncateString(part.output as string, ROUND_TOOL_OUTPUT_CHARS, 200) };
-      }
-      // tool-call: 截断参数中的长字符串值
-      if (part.type === "tool-call" && part.input && typeof part.input === "object") {
-        const truncated = truncateObjectValues(part.input as Record<string, unknown>, ROUND_TOOL_ARG_CHARS);
-        if (truncated !== part.input) {
-          changed = true;
-          return { ...part, input: truncated };
-        }
+      if (part.type !== "tool-result" || typeof part.toolCallId !== "string") return part;
+
+      // 最后一个 tool-result 保留完整
+      const isLast = lastToolResult && msgIdx === lastToolResult[0] && partIdx === lastToolResult[1];
+      if (isLast) return part;
+
+      const toolName = toolCallNames.get(part.toolCallId);
+      if (!toolName) return part;
+
+      const compactor: ToolCompactor | undefined = compactors[toolName];
+      if (!compactor) return part;
+
+      const input = toolCallInputs.get(part.toolCallId) ?? {};
+      const output = (
+        part.output != null ? (typeof part.output === "object" ? part.output : { _raw: part.output }) : {}
+      ) as Record<string, unknown>;
+      const compactResult = compactor(input, output, hint);
+      if (!compactResult) return part;
+
+      changed = true;
+
+      // compact 返回的 input 应用到对应的 tool-call（通过后续遍历处理）
+      // compact 返回的 output 直接替换 tool-result.output
+      if (compactResult.output) {
+        return { ...part, output: stringifyValue(compactResult.output) };
       }
       return part;
     });
 
-    return changed ? ({ ...message, content: newContent } as ModelMessage) : message;
+    // 应用 compact 返回的 input 到 tool-call parts
+    const finalContent = newContent.map((part) => {
+      if (part.type !== "tool-call" || typeof part.toolCallId !== "string") return part;
+
+      const toolName = toolCallNames.get(part.toolCallId);
+      if (!toolName) return part;
+
+      const compactor: ToolCompactor | undefined = compactors[toolName];
+      if (!compactor) return part;
+
+      const input = (part.input ?? {}) as Record<string, unknown>;
+      const output = {}; // tool-call 没有 output，传空
+      const compactResult = compactor(input, output, hint);
+      if (!compactResult?.input) return part;
+
+      changed = true;
+      return { ...part, input: compactResult.input };
+    });
+
+    return changed ? ({ ...message, content: finalContent } as ModelMessage) : message;
   });
 }
 
@@ -241,19 +298,4 @@ function findLastToolResultPos(messages: ModelMessage[]): [number, number] | nul
     }
   }
   return null;
-}
-
-/** 截断对象中超过 maxLen 的字符串值 */
-function truncateObjectValues(obj: Record<string, unknown>, maxLen: number): Record<string, unknown> {
-  let changed = false;
-  const result: Record<string, unknown> = {};
-  for (const [key, value] of Object.entries(obj)) {
-    if (typeof value === "string" && value.length > maxLen) {
-      result[key] = value.slice(0, maxLen) + `...[${value.length - maxLen} chars truncated]`;
-      changed = true;
-    } else {
-      result[key] = value;
-    }
-  }
-  return changed ? result : obj;
 }

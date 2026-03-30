@@ -2,10 +2,13 @@
  * 对话历史落盘工具
  *
  * 历史落盘：追加写入单文件 {OFFLOAD_DIR}/{taskId}.md，供模型 read_file 回溯完整历史。
- * 工具输出落盘：超长工具输出写入独立文件，供模型按需 read_file 检索。
+ * 工具数据落盘：完整工具数据写入独立文件，供模型按需 read_file 检索。
+ * Compact 缓存：压缩结果写入 .compact.json，避免重复压缩。
  */
 
 import { type ModelMessage } from "ai";
+
+import type { CompactResult } from "@zapvol/common";
 
 import { OFFLOAD_DIR, TOOL_DATA_OFFLOAD_DIR } from "./config";
 import type { CompactionStorage } from "./types";
@@ -44,21 +47,67 @@ export async function offloadToSandbox(
 }
 
 /**
- * 将单个工具输出写入文件，供模型通过 read_file 按需检索。
+ * 将单个工具调用的完整数据（input + output）写入文件，供模型通过 read_file 按需检索。
  *
  * @returns 写入成功时返回绝对路径，失败返回 null
  */
-export async function offloadToolOutput(
+export async function offloadToolData(
   storage: CompactionStorage,
   taskId: string,
   toolCallId: string,
-  output: string,
+  data: string,
 ): Promise<string | null> {
   try {
     const absolutePath = `${TOOL_DATA_OFFLOAD_DIR}/${taskId}/${toolCallId}.json`;
-    await storage.write(absolutePath, output);
+    await storage.write(absolutePath, data);
     return absolutePath;
   } catch {
     return null;
+  }
+}
+
+// ============================================================================
+// Compact 缓存
+// ============================================================================
+
+function compactCachePath(taskId: string, toolCallId: string): string {
+  return `${TOOL_DATA_OFFLOAD_DIR}/${taskId}/${toolCallId}.compact.json`;
+}
+
+/** 缓存中存储的 CompactResult，附带落盘路径 */
+export type CachedCompactResult = CompactResult & { _offloadPath?: string };
+
+/**
+ * 读取工具压缩缓存。
+ *
+ * @returns 缓存的 CompactResult（含 _offloadPath），未命中或读取失败返回 null
+ */
+export async function readCompactCache(
+  storage: CompactionStorage,
+  taskId: string,
+  toolCallId: string,
+): Promise<CachedCompactResult | null> {
+  try {
+    const raw = await storage.read(compactCachePath(taskId, toolCallId));
+    if (!raw) return null;
+    return JSON.parse(raw) as CachedCompactResult;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * 写入工具压缩缓存。
+ */
+export async function writeCompactCache(
+  storage: CompactionStorage,
+  taskId: string,
+  toolCallId: string,
+  result: CachedCompactResult,
+): Promise<void> {
+  try {
+    await storage.write(compactCachePath(taskId, toolCallId), JSON.stringify(result));
+  } catch {
+    // 缓存写入失败不影响主流程
   }
 }

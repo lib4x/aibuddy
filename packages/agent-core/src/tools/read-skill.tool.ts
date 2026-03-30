@@ -73,6 +73,18 @@ Skills provide specialized capabilities and domain knowledge. Each skill has a *
 export const readSkillServerConfig: ServerToolConfig<typeof readSkillBaseConfig.inputSchema, ReadSkillOutput> = {
   ...readSkillBaseConfig,
 
+  compact: (_toolName, _input, output) => {
+    const content = output.content as string | undefined;
+    return {
+      output: {
+        skillName: output.skillName,
+        path: output.path,
+        totalChars: content?.length ?? 0,
+        totalLines: content?.split("\n").length ?? 0,
+      },
+    };
+  },
+
   toClientOutput: (output) => {
     const o = output as ReadSkillOutput;
     return { skillName: o.skillName, path: o.path, content: "Skill activated." };

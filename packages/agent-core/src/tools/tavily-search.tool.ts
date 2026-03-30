@@ -39,6 +39,17 @@ const TAVILY_SEARCH_CONFIG = {
 
 export const tavilySearchServerConfig: ServerToolConfig<typeof tavilySearchInputSchema, TavilySearchOutput> = {
   ...tavilySearchBaseConfig,
+  compact: (_toolName, input, output) => {
+    // 保留 answer 摘要 + 每条结果的标题和链接，丢弃 content 正文
+    return {
+      output: {
+        query: input.query,
+        answer: output.answer,
+        resultCount: output.results?.length ?? 0,
+        results: output.results?.map((r) => ({ title: r.title, url: r.url })),
+      },
+    };
+  },
   prompt: async () => "",
   createTools: async () => ({
     [tavilySearchBaseConfig.name]: tool({

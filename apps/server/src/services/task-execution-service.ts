@@ -226,7 +226,10 @@ export function createTaskExecutionService(db: Database) {
                   void generateRoundSummary(compactionDeps, { user: userMessage, assistant: assistantMessage })
                     .then(async (compaction) => {
                       if (compaction) {
-                        await db.update(message).set({ compression: compaction }).where(eq(message.id, assistantMessage.id));
+                        await db
+                          .update(message)
+                          .set({ compression: compaction })
+                          .where(eq(message.id, assistantMessage.id));
                       }
                     })
                     .catch((err) => log.error("compaction.round_summary_failed", { taskId, error: err }));
@@ -348,30 +351,34 @@ export function createTaskExecutionService(db: Database) {
       const now = new Date();
 
       // Upsert assistant message
-      await db
-        .insert(message)
-        .values({
+      // Check if this is a resume (message already exists) or first save.
+      const existingAssistant = await db.query.message.findFirst({
+        where: eq(message.id, assistantMessage.id),
+      });
+      const isNewMessage = !existingAssistant;
+
+      const taskRow = await db.query.task.findFirst({ where: eq(task.id, taskId) });
+      const currentCount = taskRow?.messageCount ?? 0;
+      const nextSeq = currentCount + 1;
+
+      if (isNewMessage) {
+        await db.insert(message).values({
           id: assistantMessage.id,
           taskId,
           role: "assistant",
           parts,
           metadata,
-          sequenceNumber: 0, // onConflictDoUpdate 时不更新 sequenceNumber
-        })
-        .onConflictDoUpdate({
-          target: message.id,
-          set: { parts, metadata },
+          sequenceNumber: nextSeq,
         });
+      } else {
+        await db.update(message).set({ parts, metadata }).where(eq(message.id, assistantMessage.id));
+      }
 
       // 更新 task（消息计数 + contextUsage 合并在一次 update 中）
-      const msgCount = await db.query.message
-        .findMany({ where: eq(message.taskId, taskId) })
-        .then((rows) => rows.length);
+      const msgCount = isNewMessage ? nextSeq : currentCount;
 
       // 保留已有的 task.metadata（如 globalSummary），合并 contextUsage
-      const existingMeta = await db.query.task
-        .findFirst({ where: eq(task.id, taskId) })
-        .then((t) => (t?.metadata ?? {}) as Record<string, unknown>);
+      const existingMeta = (taskRow?.metadata ?? {}) as Record<string, unknown>;
       const updatedMeta = contextUsage ? { ...existingMeta, contextUsage } : existingMeta;
 
       await db

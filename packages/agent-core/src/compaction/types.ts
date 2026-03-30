@@ -98,4 +98,6 @@ export interface StepCompactorOptions {
   roundFallbacks: RoundFallback[];
   /** 工具截断状态 */
   truncationState: TruncationState;
+  /** 上一轮末尾的上下文 token 总量（精确值），steps 为 0 时作为初始 token 数 */
+  lastContextTokens?: number;
 }

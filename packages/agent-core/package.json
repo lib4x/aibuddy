@@ -11,6 +11,7 @@
   },
   "dependencies": {
     "@ai-sdk/anthropic": "^1.2.12",
+    "@ai-sdk/devtools": "^0.0.15",
     "@ai-sdk/mcp": "^1.0.30",
     "@ai-sdk/openai": "^1.3.24",
     "@tavily/core": "^0.7.1",

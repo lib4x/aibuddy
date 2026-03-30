@@ -6,13 +6,20 @@
  * 冷却机制防止频繁调用。
  */
 
-import { convertToModelMessages, generateId, generateText, Output, type ModelMessage, type UIMessage } from "ai";
+import {
+  convertToModelMessages,
+  generateId,
+  generateText,
+  isToolUIPart,
+  Output,
+  type ModelMessage,
+  type UIMessage,
+} from "ai";
 import { z } from "zod";
 
 import { STEP_COMPACTION_PROMPT } from "../prompts/step-compaction-prompt";
 import { SUMMARY_COOLDOWN_RATIO, SUMMARY_KEEP_RECENT } from "./config";
 import { offloadToSandbox } from "./offload";
-import { isToolPart } from "./tool-truncation";
 import type { CompactionDeps, StepCompactorOptions } from "./types";
 
 // ============================================================================
@@ -149,7 +156,7 @@ function calcCutoffIndex(messages: UIMessage[]): number {
   let cutoff = 0;
   for (let i = messages.length - 1; i >= 0; i--) {
     if (messages[i].role === "assistant") {
-      toolPartsFromEnd += messages[i].parts.filter((p) => isToolPart(p)).length;
+      toolPartsFromEnd += messages[i].parts.filter((p) => isToolUIPart(p)).length;
     }
     if (toolPartsFromEnd >= SUMMARY_KEEP_RECENT) {
       cutoff = i;
