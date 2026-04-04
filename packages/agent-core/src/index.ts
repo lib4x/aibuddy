@@ -1,5 +1,5 @@
 // Context
-export { zapvolContextSchema, type ZapvolContext } from "./context";
+export { zapvolContextSchema, type ZapvolContext, type StreamWriter } from "./context";
 
 // Logger
 export { noopLogger, type Logger } from "./logger";
@@ -54,4 +54,11 @@ export type { ISandbox, SandboxType, SandboxSummary } from "@zapvol/sandbox";
 export { skillRegistry, type SkillMetadata, type SkillFull } from "./skill-registry";
 
 // Types
-export type { AgentBaseParams, AgentBuildParams, AgentStreamParams, StepUsageData } from "./types";
+export type {
+  AgentBaseParams,
+  AgentBuildParams,
+  AgentStreamParams,
+  StepUsageData,
+  SubagentDefinition,
+  SubagentExecution,
+} from "./types";

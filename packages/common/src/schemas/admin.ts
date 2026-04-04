@@ -70,8 +70,8 @@ export const adminUpdateModelSchema = z.object({
 export const adminUpdateTierConfigSchema = z.object({
   displayName: z.string().optional(),
   description: z.string().optional(),
-  defaultModelId: z.string().uuid().optional(),
-  compactionModelId: z.string().uuid().optional(),
+  defaultModelId: z.uuid().optional(),
+  compactionModelId: z.uuid().optional(),
   allowedTools: z.array(z.string()).optional(),
   maxSteps: z.number().int().optional(),
   monthlyCredits: z.number().int().optional(),
@@ -104,7 +104,7 @@ export const adminUpdateInvitationCodeSchema = z.object({
 // ============================================================================
 
 export const adminAdjustCreditsSchema = z.object({
-  userId: z.string().uuid("Valid userId is required"),
+  userId: z.uuid("Valid userId is required"),
   amount: z.number().int("Amount must be an integer"),
   description: z.string().trim().min(1, "Description is required"),
 });
@@ -114,7 +114,7 @@ export const adminAdjustCreditsSchema = z.object({
 // ============================================================================
 
 export const adminSetSubscriptionSchema = z.object({
-  userId: z.string().uuid("Valid userId is required"),
+  userId: z.uuid("Valid userId is required"),
   tier: z.string().trim().min(1, "Tier is required"),
   source: z.string().optional(),
   expiresAt: z.string().optional(),

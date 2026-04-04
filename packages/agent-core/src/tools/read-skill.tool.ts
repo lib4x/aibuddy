@@ -91,27 +91,28 @@ export const readSkillServerConfig: ServerToolConfig<typeof readSkillBaseConfig.
   },
 
   prompt: async (context: ZapvolContext) => {
-    const { tier, sandbox } = context;
-    if (!sandbox?.skillsDir) return "";
+    const skillsDir = context.sandbox.skillsDir;
+    if (!skillsDir) return "";
 
-    const formatted = await skillRegistry.formatForPrompt(tier, sandbox);
+    const formatted = await skillRegistry.formatForPrompt(skillsDir);
     if (!formatted) return "";
 
-    return interpolatePrompt(SKILLS_PARTIAL_PROMPT, { SKILL_LIST: formatted, SKILLS_DIR: sandbox.skillsDir });
+    return interpolatePrompt(SKILLS_PARTIAL_PROMPT, { SKILL_LIST: formatted, SKILLS_DIR: skillsDir });
   },
 
   createTools: async (context: ZapvolContext) => {
-    const { tier, sandbox } = context;
-    if (!sandbox?.skillsDir) return {};
+    const { sandbox } = context;
+    const skillsDir = sandbox.skillsDir;
+    if (!skillsDir) return {};
 
-    const skills = await skillRegistry.getSummaries(tier, sandbox);
+    const skills = await skillRegistry.getSummaries(skillsDir);
     if (skills.length === 0) return {};
 
     const names = skills.map((s) => s.name);
     const formatted = skills.map((s) => `- **${s.name}**: ${s.description}`).join("\n");
     const description = interpolatePrompt(SKILLS_TOOL_DESCRIPTION, {
       SKILL_LIST: formatted,
-      SKILLS_DIR: sandbox.skillsDir,
+      SKILLS_DIR: skillsDir,
     });
 
     const dynamicInputSchema = z.object({
@@ -138,7 +139,7 @@ export const readSkillServerConfig: ServerToolConfig<typeof readSkillBaseConfig.
         await skillRegistry.ensureDependenciesInstalled(skill_name, sandbox);
         const result = await skillRegistry.loadFile(skill_name, filePath, sandbox);
         if (!result) {
-          const available = (await skillRegistry.getNames(tier, sandbox)).join(", ");
+          const available = (await skillRegistry.getNames(skillsDir)).join(", ");
           throw new Error(
             `Skill "${skill_name}" not found or file "${filePath}" does not exist. Available skills: ${available}`,
           );

@@ -45,7 +45,7 @@ export function isTierAccessible(userTier: ModelTier, requiredTier: string): boo
  * Rules:
  * 1. Last message is user → auto-send (trigger AI response)
  * 2. Last message is assistant with pending tool invocations → auto-send
- * 3. Otherwise → don't auto-send
+ * 3. Otherwise, don't auto-send
  */
 export function shouldSendAutomatically(messages: UIMessage[]): boolean {
   if (messages.length === 0) return false;

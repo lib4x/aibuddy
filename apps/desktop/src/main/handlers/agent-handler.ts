@@ -4,6 +4,7 @@ import { eq } from "drizzle-orm";
 import { ipcMain, type BrowserWindow } from "electron";
 
 import { ALL_TOOL_KEYS, buildAgentStream, registerCoreTools, zapvolContextSchema } from "@zapvol/agent-core";
+import { NodeSandbox } from "@zapvol/sandbox";
 
 import type { DesktopDatabase } from "../db";
 import { message, task } from "../db/schema";
@@ -73,10 +74,14 @@ export function registerAgentHandlers(db: DesktopDatabase, getWindow: () => Brow
     activeRuns.set(taskId, abortController);
 
     try {
-      // Build context
+      // Build context with sandbox
+      const sandbox = new NodeSandbox(taskId);
+      await sandbox.ensureReady();
+
       const context = zapvolContextSchema.parse({
         taskId,
         userId: "local-user",
+        sandbox,
       });
 
       // Convert UI messages to model messages

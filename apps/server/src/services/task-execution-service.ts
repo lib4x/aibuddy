@@ -15,8 +15,15 @@ import type { LanguageModelUsage } from "ai";
 import { createUIMessageStream, createUIMessageStreamResponse } from "ai";
 import { and, eq } from "drizzle-orm";
 
-import type { AssistantMetadata, TaskMetadata, UserMetadata, ZapvolMessage } from "@zapvol/common";
-import { AgentStateKey, DataPartEvent } from "@zapvol/common";
+import {
+  AgentStateKey,
+  AssistantMetadata,
+  DataPartEvent,
+  extractContentForTitle,
+  TaskMetadata,
+  UserMetadata,
+  ZapvolMessage,
+} from "@zapvol/common";
 import {
   buildAgentStream,
   createModel,
@@ -43,9 +50,10 @@ import type { AuthUser } from "@/lib/types";
 import type { Database } from "@/db";
 import { message, task, taskTokenUsage } from "@/db/schema";
 import { toMessage } from "@/mappers/task-mapper";
+import { createAgentConfigService } from "@/services/agent-config-service";
+import { createAgentService } from "@/services/agent-service";
 import { createCreditService } from "@/services/credit-service";
 import { createTitleService } from "@/services/title-service";
-import { createToolService } from "@/services/tool-service";
 
 const log = createLogger("task-execution");
 
@@ -96,7 +104,8 @@ function mergeAdjacentUserMessages(
 export function createTaskExecutionService(db: Database) {
   const titleService = createTitleService(db);
   const creditService = createCreditService(db);
-  const toolService = createToolService(db);
+  const agentConfigService = createAgentConfigService(db);
+  const agentService = createAgentService(db);
 
   return {
     /**
@@ -121,6 +130,9 @@ export function createTaskExecutionService(db: Database) {
         // 2. Persist inbound message
         await this._persistInboundMessage(taskId, user, body, taskRow.messageCount);
 
+        // Pre-stream credit check
+        await creditService.checkQuota(user.id);
+
         // 3. Load task data (messages + compactionMap)
         const taskMeta = taskRow.metadata as TaskMetadata | undefined;
         const { uiMessages, compactionMap, assistantMessageId, oldAssistantMessage } = await this._loadTaskData(taskId);
@@ -128,42 +140,35 @@ export function createTaskExecutionService(db: Database) {
 
         log.info("stream.starting", { taskId, msgCount: uiMessages.length, compactionEntries: compactionMap.size });
 
-        // 3b. Resolve agent runtime config (tier + model + tools)
-        const userTier = await creditService.getUserTier(user.id);
-        const lastUserMsg = uiMessages.filter((m) => m.role === "user").pop();
-        const explicitModelSlug = (lastUserMsg?.metadata as UserMetadata | undefined)?.modelId;
-
-        const agentConfig = await toolService.resolveAgentConfig(user.id, userTier, explicitModelSlug);
-
-        // Pre-stream credit check
-        await creditService.checkQuota(user.id);
-
-        // 4. Create abort controller
+        // Shared mutable refs — written inside execute, read in onFinish
+        const sandbox = new NodeSandbox(taskId);
         const abortController = abortManager.create(taskId);
-
-        let sandbox: NodeSandbox;
         let stepUsagesRef: StepUsageData[] = [];
         let compactionDeps: CompactionDeps | undefined;
 
-        // 5. createUIMessageStream
+        // Extract explicit model slug from last user message (needed for resolveAgentConfig)
+        const lastUserMsg = uiMessages.filter((m) => m.role === "user").pop();
+        const explicitModelSlug = (lastUserMsg?.metadata as UserMetadata | undefined)?.modelId;
+
+        // 4. createUIMessageStream
         const uiStream = createUIMessageStream<ZapvolMessage>({
           originalMessages: uiMessages as ZapvolMessage[],
           generateId: () => assistantMessageId,
           execute: async ({ writer }) => {
-            // 5a. Create context early — writer available immediately, sandbox injected later
+            // Context — sandbox instance exists (sync constructor), ensureReady called below
             const context = zapvolContextSchema.parse({
               taskId,
               userId: user.id,
+              sandbox,
               writer,
             });
+            context.write(DataPartEvent.AGENT_INIT, {});
             context.addReminder("Never use emojis or special symbols in the output.");
 
-            context.write(DataPartEvent.AGENT_INIT, {});
-
-            // 5b. Title generation (async, non-blocking — only depends on taskId + first message text)
+            // Title generation (fire-and-forget — only depends on taskId + first message text)
             const isNewTask = uiMessages.length <= 1;
             if (isNewTask) {
-              const firstText = extractText(uiMessages[0]?.parts ?? []);
+              const firstText = extractContentForTitle(uiMessages[0]?.parts ?? []);
               void titleService.generateTitle(taskId, firstText).then((title) => {
                 if (title) {
                   context.writeTransient(DataPartEvent.TITLE_UPDATED, { taskId, title });
@@ -171,20 +176,25 @@ export function createTaskExecutionService(db: Database) {
               });
             }
 
-            // 5c. Init sandbox
+            // Parallel: resolve configs + sandbox ready
             context.writeTransient(DataPartEvent.AGENT_STATE, {
-              text: AgentStateKey.SANDBOX_STARTING,
+              text: AgentStateKey.BUILDING_AGENT,
               type: "general",
             });
-            sandbox = new NodeSandbox(taskId);
-            await sandbox.ensureReady();
-            context.writeTransient(DataPartEvent.AGENT_STATE, { text: AgentStateKey.SANDBOX_READY, type: "general" });
+            const userTier = await creditService.getUserTier(user.id);
 
-            // Inject sandbox + workspace into context
-            context.sandbox = sandbox;
+            const [agentConfig, subagentDefs] = await Promise.all([
+              agentConfigService.resolveAgentConfig(user.id, userTier, explicitModelSlug),
+              agentService
+                .listDetails()
+                .then((agents) => agentConfigService.resolveSubagentDefs(user.id, userTier, agents)),
+              sandbox.ensureReady(),
+            ]);
+
             context.workspace = process.env.SANDBOX_WORKDIR?.trim() || sandbox.workspace;
+            context.subagentDefs = subagentDefs;
 
-            // 5d. Build compaction deps (shared by buildAgentStream + onFinish)
+            // Build compaction deps (shared by buildAgentStream + onFinish)
             context.writeTransient(DataPartEvent.AGENT_STATE, {
               text: AgentStateKey.BUILDING_CONTEXT,
               type: "general",
@@ -209,27 +219,32 @@ export function createTaskExecutionService(db: Database) {
               logger: log,
             };
 
-            // 5e. Connect MCP servers
+            // Connect MCP servers
             context.writeTransient(DataPartEvent.AGENT_STATE, {
               text: AgentStateKey.CONNECTING_MCP,
               type: "general",
             });
-            const mcpTools = await toolService.connectMcpTools(user.id, taskId);
+            const mcpTools = await agentConfigService.connectMcpTools(user.id, taskId);
 
-            // 5f. Build agent stream and merge into writer
+            // Build agent stream and merge into writer
             const { stream: agentStream, stepUsages } = await buildAgentStream({
+              // Core
               context,
+              // Model config
+              modelId: agentConfig.modelId,
+              maxSteps: agentConfig.maxSteps,
+              toolKeys: agentConfig.toolKeys,
+              stopConditions: agentConfig.stopConditions,
+              mcpTools,
+              // Messages
               messages: uiMessages as ZapvolMessage[],
+              assistantMessageId,
+              // Compaction
               compactionMap,
               compactionDeps,
               lastContextTokens,
-              assistantMessageId,
-              modelId: agentConfig.modelId,
-              tier: agentConfig.tier,
-              maxSteps: agentConfig.maxSteps,
-              toolKeys: agentConfig.toolKeys,
+              // Execution
               abortSignal: abortController.signal,
-              mcpTools,
             });
             stepUsagesRef = stepUsages;
             writer.merge(agentStream!);
@@ -581,15 +596,4 @@ async function saveTokenUsage(db: Database, taskId: string, messageId: string, s
   } catch (error) {
     createLogger("token-usage").error("save_failed", { taskId, error });
   }
-}
-
-// ============================================================================
-// Helpers
-// ============================================================================
-
-function extractText(parts: unknown[]): string {
-  return (parts as { type: string; text?: string }[])
-    .filter((p) => p.type === "text" && p.text)
-    .map((p) => p.text!)
-    .join("\n");
 }

@@ -3,21 +3,22 @@
  *
  * Follows agentskills.io specification: https://agentskills.io/specification
  *
- * Each skill lives in skills/<name>/SKILL.md with:
+ * Each skill lives in {skillsDir}/{name}/SKILL.md with:
  *   - frontmatter (YAML between --- delimiters): metadata (name, description, etc.)
  *   - body (markdown after frontmatter): full skill instructions
  *
  * Two-phase loading:
- *   Phase 1 (startup): scan SKILL.md files, parse frontmatter only → metadata
- *   Phase 2 (runtime): agent calls read_skill → load full content on demand
+ *   Phase 1 (init): scan skillsDir via Node FS, parse frontmatter → metadata cache
+ *   Phase 2 (runtime): agent calls read_skill → load full content via sandbox on demand
  *
- * All file access goes through sandbox (ISandbox).
+ * Supports multiple directories (system skills, user skills) with per-directory caching.
  */
 
-import path from "path";
+import fsp from "node:fs/promises";
+import nodePath from "node:path";
 import matter from "gray-matter";
 
-import { isTierAccessible, type ModelTier } from "@zapvol/common";
+import type { ModelTier, SkillTreeNode } from "@zapvol/common";
 import type { ISandbox } from "@zapvol/sandbox";
 
 import { noopLogger, type Logger } from "./logger";
@@ -82,13 +83,53 @@ function parseDependencies(
   return { ...(python?.length && { python }), ...(node?.length && { node }) };
 }
 
+function parseSkillFromRaw(dirName: string, raw: string): SkillMetadata | null {
+  const { data } = matter(raw);
+
+  if (!data.name || !data.description) return null;
+  if (!isValidSkillName(String(data.name))) return null;
+  if (data.name !== dirName) return null;
+  if (String(data.description).length > 1024) return null;
+
+  const allowedTools =
+    typeof data["allowed-tools"] === "string" ? data["allowed-tools"].split(/\s+/).filter(Boolean) : undefined;
+  const rawMetadata =
+    data.metadata && typeof data.metadata === "object" ? (data.metadata as Record<string, unknown>) : undefined;
+  const zapvolMeta =
+    rawMetadata?.zapvol && typeof rawMetadata.zapvol === "object"
+      ? (rawMetadata.zapvol as Record<string, unknown>)
+      : rawMetadata?.myna && typeof rawMetadata.myna === "object"
+        ? (rawMetadata.myna as Record<string, unknown>)
+        : undefined;
+  const rawDeps =
+    zapvolMeta?.dependencies && typeof zapvolMeta.dependencies === "object"
+      ? (zapvolMeta.dependencies as Record<string, unknown>)
+      : undefined;
+  const dependencies = parseDependencies(rawDeps);
+  const metadata = extractStringMetadata(rawMetadata);
+
+  const minTier: ModelTier | undefined =
+    data.min_tier === "ultra" ? "ultra" : data.min_tier === "lite" ? "lite" : undefined;
+
+  return {
+    name: data.name,
+    description: data.description,
+    descriptionZh: data.description_zh || undefined,
+    compatibility: data.compatibility || undefined,
+    allowedTools,
+    metadata,
+    minTier,
+    dependencies,
+  };
+}
+
 // ============================================================================
-// Path Utils
+// Path Utils (for runtime sandbox access)
 // ============================================================================
 
 function sanitizeRelativePath(relativePath: string): string {
-  const normalized = path.normalize(relativePath).replace(/\\/g, "/");
-  if (normalized.includes("..") || path.isAbsolute(normalized)) {
+  const normalized = nodePath.normalize(relativePath).replace(/\\/g, "/");
+  if (normalized.includes("..") || nodePath.isAbsolute(normalized)) {
     throw new Error(`Invalid path: "${relativePath}" must stay within skill directory`);
   }
   return normalized;
@@ -97,9 +138,9 @@ function sanitizeRelativePath(relativePath: string): string {
 function toSandboxSkillPath(sandbox: ISandbox, skillName: string, sanitizedPath: string): string {
   const parts = [sandbox.skillsDir!, skillName, sanitizedPath];
   if (sandbox.type === "e2b" || sandbox.type === "daytona") {
-    return path.posix.join(...parts.map((p) => p.replace(/\\/g, "/")));
+    return nodePath.posix.join(...parts.map((p) => p.replace(/\\/g, "/")));
   }
-  return path.join(...parts);
+  return nodePath.join(...parts);
 }
 
 // ============================================================================
@@ -107,117 +148,118 @@ function toSandboxSkillPath(sandbox: ISandbox, skillName: string, sanitizedPath:
 // ============================================================================
 
 function createSkillRegistry() {
-  const skillMap = new Map<string, SkillMetadata>();
-  let loaded = false;
-  let initializedSkillsDir: string | null = null;
+  /** Per-directory cache: skillsDir → Map<skillName, SkillMetadata> */
+  const dirCache = new Map<string, Map<string, SkillMetadata>>();
   let logger: Logger = noopLogger;
 
   function setLogger(parent: Logger) {
     logger = parent.child({ module: "skill-registry" });
   }
 
-  function registerSkill(dirName: string, raw: string): void {
-    const { data } = matter(raw);
-
-    if (!data.name || !data.description) return;
-    if (!isValidSkillName(String(data.name))) return;
-    if (data.name !== dirName) return;
-    if (String(data.description).length > 1024) return;
-
-    const allowedTools =
-      typeof data["allowed-tools"] === "string" ? data["allowed-tools"].split(/\s+/).filter(Boolean) : undefined;
-    const rawMetadata =
-      data.metadata && typeof data.metadata === "object" ? (data.metadata as Record<string, unknown>) : undefined;
-    const zapvolMeta =
-      rawMetadata?.zapvol && typeof rawMetadata.zapvol === "object"
-        ? (rawMetadata.zapvol as Record<string, unknown>)
-        : rawMetadata?.myna && typeof rawMetadata.myna === "object"
-          ? (rawMetadata.myna as Record<string, unknown>)
-          : undefined;
-    const rawDeps =
-      zapvolMeta?.dependencies && typeof zapvolMeta.dependencies === "object"
-        ? (zapvolMeta.dependencies as Record<string, unknown>)
-        : undefined;
-    const dependencies = parseDependencies(rawDeps);
-    const metadata = extractStringMetadata(rawMetadata);
-
-    const minTier: ModelTier | undefined =
-      data.min_tier === "ultra" ? "ultra" : data.min_tier === "lite" ? "lite" : undefined;
-
-    skillMap.set(data.name, {
-      name: data.name,
-      description: data.description,
-      descriptionZh: data.description_zh || undefined,
-      compatibility: data.compatibility || undefined,
-      allowedTools,
-      metadata,
-      minTier,
-      dependencies,
-    });
-  }
-
-  async function scanSkills(sandbox: ISandbox): Promise<void> {
-    skillMap.clear();
-    const skillsDir = sandbox.skillsDir!;
-    const result = await sandbox.ls({ path: skillsDir });
-    const dirs = result.entries.filter((e) => e.type === "directory");
-
-    await Promise.all(
-      dirs.map(async (dir) => {
-        const skillPath = toSandboxSkillPath(sandbox, dir.name, "SKILL.md");
-        try {
-          const file = await sandbox.readFile({ path: skillPath });
-          registerSkill(dir.name, file.content);
-        } catch (error) {
-          logger.warn("skill.read_failed", { skillName: dir.name, path: skillPath, error });
-        }
-      }),
-    );
-
-    logger.info("skill.scan_complete", { skillsDir, count: skillMap.size });
-    loaded = true;
-  }
-
-  async function init(sandbox?: ISandbox): Promise<void> {
-    if (loaded && sandbox?.skillsDir === initializedSkillsDir) return;
-
-    if (!sandbox?.skillsDir) {
-      loaded = true;
-      return;
-    }
+  /** Scan a directory and cache its skills. Returns the cached map. */
+  async function scanAndCache(skillsDir: string): Promise<Map<string, SkillMetadata>> {
+    const skillMap = new Map<string, SkillMetadata>();
 
     try {
-      await scanSkills(sandbox);
-      initializedSkillsDir = sandbox.skillsDir;
+      const entries = await fsp.readdir(skillsDir, { withFileTypes: true });
+      const dirs = entries.filter((e) => e.isDirectory());
+
+      await Promise.all(
+        dirs.map(async (d) => {
+          try {
+            const raw = await fsp.readFile(nodePath.join(skillsDir, d.name, "SKILL.md"), "utf8");
+            const meta = parseSkillFromRaw(d.name, raw);
+            if (meta) skillMap.set(meta.name, meta);
+          } catch {
+            // Skip directories without valid SKILL.md
+          }
+        }),
+      );
+
+      logger.info("skill.scan_complete", { skillsDir, count: skillMap.size });
     } catch (error) {
-      logger.error("skill.init_failed", { skillsDir: sandbox.skillsDir, error });
-      loaded = true;
+      logger.warn("skill.scan_failed", { skillsDir, error });
+    }
+
+    dirCache.set(skillsDir, skillMap);
+    return skillMap;
+  }
+
+  /** Recursively read directory tree for UI display. */
+  async function readTreeRecursive(dir: string, relativePath: string = ""): Promise<SkillTreeNode[]> {
+    try {
+      const entries = await fsp.readdir(dir, { withFileTypes: true });
+      const nodes: SkillTreeNode[] = [];
+
+      for (const entry of entries.sort((a, b) => {
+        if (a.name === "SKILL.md") return -1;
+        if (b.name === "SKILL.md") return 1;
+        if (a.isDirectory() !== b.isDirectory()) return a.isDirectory() ? -1 : 1;
+        return a.name.localeCompare(b.name);
+      })) {
+        const entryPath = relativePath ? `${relativePath}/${entry.name}` : entry.name;
+        if (entry.isDirectory()) {
+          const children = await readTreeRecursive(nodePath.join(dir, entry.name), entryPath);
+          nodes.push({ name: entry.name, type: "directory", path: entryPath, children });
+        } else {
+          nodes.push({ name: entry.name, type: "file", path: entryPath });
+        }
+      }
+
+      return nodes;
+    } catch {
+      return [];
     }
   }
 
-  function filterSkills(tier?: ModelTier): SkillMetadata[] {
-    const all = [...skillMap.values()];
-    if (!tier) return all;
-    return all.filter((m) => isTierAccessible(tier, m.minTier ?? "pro"));
+  /** Get or create the skill map for a directory */
+  async function getSkillMap(skillsDir: string): Promise<Map<string, SkillMetadata>> {
+    const cached = dirCache.get(skillsDir);
+    if (cached) return cached;
+    return scanAndCache(skillsDir);
   }
 
   return {
     setLogger,
 
-    async getSummaries(tier?: ModelTier, sandbox?: ISandbox): Promise<SkillMetadata[]> {
-      await init(sandbox);
-      return filterSkills(tier);
+    /** Initialize a skills directory (pre-warm cache). */
+    async init(skillsDir?: string): Promise<void> {
+      if (!skillsDir) return;
+      await getSkillMap(skillsDir);
     },
 
-    async getNames(tier?: ModelTier, sandbox?: ISandbox): Promise<string[]> {
-      await init(sandbox);
-      return filterSkills(tier).map((m) => m.name);
+    /** Get skill metadata by name from a specific directory. */
+    getSkill(name: string, skillsDir: string): SkillMetadata | undefined {
+      return dirCache.get(skillsDir)?.get(name);
     },
 
-    async ensureDependenciesInstalled(skillName: string, sandbox?: ISandbox): Promise<void> {
-      await init(sandbox);
-      const meta = skillMap.get(skillName);
-      if (!meta?.dependencies || !sandbox?.capabilities?.shell) return;
+    /** Find skill metadata by name across all cached directories. */
+    findSkill(name: string): SkillMetadata | undefined {
+      for (const map of dirCache.values()) {
+        const meta = map.get(name);
+        if (meta) return meta;
+      }
+      return undefined;
+    },
+
+    /** Get all skill summaries from a directory (scans on first access). */
+    async getSummaries(skillsDir?: string): Promise<SkillMetadata[]> {
+      if (!skillsDir) return [];
+      const map = await getSkillMap(skillsDir);
+      return [...map.values()];
+    },
+
+    /** Get all skill names from a directory. */
+    async getNames(skillsDir?: string): Promise<string[]> {
+      if (!skillsDir) return [];
+      const map = await getSkillMap(skillsDir);
+      return [...map.keys()];
+    },
+
+    /** Install skill dependencies via sandbox shell. */
+    async ensureDependenciesInstalled(skillName: string, sandbox: ISandbox): Promise<void> {
+      const meta = sandbox.skillsDir ? this.getSkill(skillName, sandbox.skillsDir) : this.findSkill(skillName);
+      if (!meta?.dependencies || !sandbox.capabilities.shell) return;
 
       const { python, node } = meta.dependencies;
       if (python?.length) {
@@ -240,25 +282,26 @@ function createSkillRegistry() {
       }
     },
 
-    async loadSkill(name: string, sandbox?: ISandbox): Promise<SkillFull | null> {
+    /** Load full skill content (metadata + body) via sandbox. */
+    async loadSkill(name: string, sandbox: ISandbox): Promise<SkillFull | null> {
       const result = await this.loadFile(name, "SKILL.md", sandbox);
       if (!result) return null;
 
-      const meta = skillMap.get(name);
+      const meta = sandbox.skillsDir ? this.getSkill(name, sandbox.skillsDir) : null;
       if (!meta) return null;
 
       return { ...meta, content: result.content };
     },
 
+    /** Load a file from a skill directory via sandbox. */
     async loadFile(
       skillName: string,
       relativePath: string,
-      sandbox?: ISandbox,
+      sandbox: ISandbox,
     ): Promise<{ content: string; path: string } | null> {
-      await init(sandbox);
-
-      const meta = skillMap.get(skillName);
-      if (!meta || !sandbox?.skillsDir) return null;
+      if (!sandbox.skillsDir) return null;
+      const meta = this.getSkill(skillName, sandbox.skillsDir);
+      if (!meta) return null;
 
       const sanitized = sanitizeRelativePath(relativePath);
 
@@ -275,12 +318,58 @@ function createSkillRegistry() {
       }
     },
 
-    async formatForPrompt(tier?: ModelTier, sandbox?: ISandbox): Promise<string> {
-      const summaries = await this.getSummaries(tier, sandbox);
+    /** Format skill summaries for system prompt injection. */
+    async formatForPrompt(skillsDir?: string): Promise<string> {
+      const summaries = await this.getSummaries(skillsDir);
       if (summaries.length === 0) return "";
 
       const lines = summaries.map((s) => `- **${s.name}**: ${s.description}`);
       return lines.join("\n");
+    },
+
+    // ========================================================================
+    // Filesystem operations (shared by server + desktop skill management)
+    // ========================================================================
+
+    /** Check if a skill directory exists. */
+    async skillExists(skillsDir: string, name: string): Promise<boolean> {
+      try {
+        const stat = await fsp.stat(nodePath.join(skillsDir, name));
+        return stat.isDirectory();
+      } catch {
+        return false;
+      }
+    },
+
+    /** Read directory tree for a skill (UI detail view). */
+    async readTree(skillsDir: string, name: string): Promise<SkillTreeNode[]> {
+      const skillDir = nodePath.join(skillsDir, name);
+      return readTreeRecursive(skillDir);
+    },
+
+    /** Read SKILL.md body content (without frontmatter). */
+    async readSkillContent(skillsDir: string, name: string): Promise<string | null> {
+      try {
+        const raw = await fsp.readFile(nodePath.join(skillsDir, name, "SKILL.md"), "utf8");
+        const { content } = matter(raw);
+        return content.trim();
+      } catch {
+        return null;
+      }
+    },
+
+    /** Read an arbitrary file within a skill directory. Path-traversal safe. */
+    async readSkillFile(skillsDir: string, name: string, filePath: string): Promise<string | null> {
+      const skillDir = nodePath.normalize(nodePath.join(skillsDir, name));
+      const normalized = nodePath.normalize(nodePath.join(skillDir, filePath));
+
+      if (!normalized.startsWith(skillDir)) return null;
+
+      try {
+        return await fsp.readFile(normalized, "utf8");
+      } catch {
+        return null;
+      }
     },
   };
 }

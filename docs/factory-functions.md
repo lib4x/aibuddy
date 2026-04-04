@@ -2,15 +2,20 @@
 
 ## 什么是工厂函数
 
-工厂函数是一个**普通函数**，调用后返回一个对象。对象上挂载了方法和属性，等价于 class 实例的能力，但不用 `new`、不用 `class`。
+工厂函数是一个**普通函数**，调用后返回一个对象。对象上挂载了方法和属性，等价于 class 实例的能力，但不用 `new`、不用
+`class`。
 
 ```ts
 // 工厂函数
 function createCounter(initial: number) {
   let count = initial;
   return {
-    increment() { count++; },
-    get() { return count; },
+    increment() {
+      count++;
+    },
+    get() {
+      return count;
+    },
   };
 }
 
@@ -24,9 +29,15 @@ counter.get(); // 1
 ```ts
 class Counter {
   private count: number;
-  constructor(initial: number) { this.count = initial; }
-  increment() { this.count++; }
-  get() { return this.count; }
+  constructor(initial: number) {
+    this.count = initial;
+  }
+  increment() {
+    this.count++;
+  }
+  get() {
+    return this.count;
+  }
 }
 
 const counter = new Counter(0);
@@ -46,12 +57,12 @@ const counter = new Counter(0);
 
 以 `createUploadService(db, r2)` 为例，调用时按顺序发生 4 件事：
 
-| 阶段 | 发生时机 | 做什么 | 类比 class |
-|------|---------|--------|-----------|
-| **1. 参数接收** | 调用瞬间 | `db`、`r2` 进入函数作用域 | `constructor(db, r2)` 的参数 |
-| **2. 闭包初始化** | return 之前 | 逐行执行：`createLogger()` → 常量计算 → `mkdirSync()` 等 | 字段初始化器 + constructor 体 |
-| **3. 返回对象** | return 语句 | 创建方法对象，每个方法"记住"闭包中的变量 | 实例创建完成 |
-| **4. 方法调用** | 使用方调用时 | `service.upload()` 才真正执行方法体 | `instance.method()` |
+| 阶段              | 发生时机     | 做什么                                                   | 类比 class                    |
+| ----------------- | ------------ | -------------------------------------------------------- | ----------------------------- |
+| **1. 参数接收**   | 调用瞬间     | `db`、`r2` 进入函数作用域                                | `constructor(db, r2)` 的参数  |
+| **2. 闭包初始化** | return 之前  | 逐行执行：`createLogger()` → 常量计算 → `mkdirSync()` 等 | 字段初始化器 + constructor 体 |
+| **3. 返回对象**   | return 语句  | 创建方法对象，每个方法"记住"闭包中的变量                 | 实例创建完成                  |
+| **4. 方法调用**   | 使用方调用时 | `service.upload()` 才真正执行方法体                      | `instance.method()`           |
 
 **阶段 2 细节 — 执行顺序：**
 
@@ -70,8 +81,12 @@ function createUploadService(db: Database, r2: R2Client) {
 
   // ④ 最后执行 — 闭包变量全部就绪后才构造返回对象
   return {
-    async upload(userId, file) { /* 可以访问 db, r2, log, UPLOAD_DIR */ },
-    async getById(id) { /* 可以访问 db */ },
+    async upload(userId, file) {
+      /* 可以访问 db, r2, log, UPLOAD_DIR */
+    },
+    async getById(id) {
+      /* 可以访问 db */
+    },
   };
 }
 ```
@@ -97,7 +112,8 @@ uploadService.log       ✗    UPLOAD_DIR  ← 内部创建
 - **闭包变量**（参数 + 内部 const/let）— 完全私有，外部无法访问、无法篡改
 - **方法之间共享同一个闭包** — `upload()` 和 `getById()` 引用的 `db` 是同一个实例
 
-这比 class 的 `private` 更安全：TypeScript 的 `private` 在编译后消失，运行时仍可通过 `(instance as any).db` 访问。闭包变量是语言层面的真正私有，没有任何方式可以从外部触及。
+这比 class 的 `private` 更安全：TypeScript 的 `private` 在编译后消失，运行时仍可通过 `(instance as any).db`
+访问。闭包变量是语言层面的真正私有，没有任何方式可以从外部触及。
 
 ### 返回对象中的方法：为什么没有初始化顺序？
 
@@ -165,11 +181,11 @@ app.get("/:id", handler(() => uploadService.getById(...)));
 
 **总结：**
 
-| 模式 | 写法 | 实例数 | 本项目何时使用 |
-|------|------|--------|--------------|
-| 多实例 | 每次需要时调用 `createXxx()` | N | `createLogger(module)` — 每个文件各自创建 |
-| 单例 | 模块顶层调用一次 `const x = createXxx()` | 1 | `createTaskService(db)` — 路由文件顶层一次 |
-| 组合 | 工厂内部调用其他工厂 | 跟随外层 | `createApiClient()` 内部调用多个 `createXxxModule()` |
+| 模式   | 写法                                     | 实例数   | 本项目何时使用                                       |
+| ------ | ---------------------------------------- | -------- | ---------------------------------------------------- |
+| 多实例 | 每次需要时调用 `createXxx()`             | N        | `createLogger(module)` — 每个文件各自创建            |
+| 单例   | 模块顶层调用一次 `const x = createXxx()` | 1        | `createTaskService(db)` — 路由文件顶层一次           |
+| 组合   | 工厂内部调用其他工厂                     | 跟随外层 | `createApiClient()` 内部调用多个 `createXxxModule()` |
 
 **常见误区：**
 
@@ -274,13 +290,15 @@ app.post("/", async (c) => {
 });
 ```
 
-工厂函数里可能有昂贵的初始化（创建客户端连接、读取配置、创建目录）。除非你明确需要多实例（如 `createLogger`），否则应该在模块顶层调用一次。
+工厂函数里可能有昂贵的初始化（创建客户端连接、读取配置、创建目录）。除非你明确需要多实例（如
+`createLogger`），否则应该在模块顶层调用一次。
 
 ### 3. 闭包与 GC：意外持有大对象
 
 #### GC 基础：什么时候回收
 
-JavaScript 的垃圾回收基于**可达性（reachability）** — 从根对象（全局变量、调用栈）出发，沿引用链能到达的对象都不会被回收。闭包的特殊之处在于：**返回的方法持有对闭包作用域的引用，只要方法还活着，它引用的变量就活着。**
+JavaScript 的垃圾回收基于**可达性（reachability）**
+— 从根对象（全局变量、调用栈）出发，沿引用链能到达的对象都不会被回收。闭包的特殊之处在于：**返回的方法持有对闭包作用域的引用，只要方法还活着，它引用的变量就活着。**
 
 ```
 全局/模块作用域
@@ -289,7 +307,8 @@ JavaScript 的垃圾回收基于**可达性（reachability）** — 从根对象
        └─ getById() ──引用──→ db            ← 同上
 ```
 
-只要 `uploadService` 变量存在（模块级变量 = 进程生命周期），闭包中被引用的 `db`、`r2`、`log` 就永远不会被回收。这对 service 单例来说完全正常 — 它们本来就该活到进程退出。
+只要 `uploadService` 变量存在（模块级变量 = 进程生命周期），闭包中被引用的 `db`、`r2`、`log`
+就永远不会被回收。这对 service 单例来说完全正常 — 它们本来就该活到进程退出。
 
 **问题出现在：闭包无意中持有了不该长期存活的大对象。**
 
@@ -307,6 +326,7 @@ export function createProcessor(rawData: Buffer) {
 ```
 
 这里 `query()` 只引用了 `parsed`，没有引用 `rawData`。V8 分析后：
+
 - `parsed` → 放入闭包环境 → 被 `query()` 持有 → **不会被 GC**（预期行为）
 - `rawData` → 未被任何返回方法引用 → **不放入闭包** → `createProcessor` 执行完毕后即可被 GC
 
@@ -326,7 +346,8 @@ export function createProcessor(rawData: Buffer) {
 }
 ```
 
-加了一行 `console.log(rawData.length)` 后，`query()` 引用了 `rawData`，V8 必须将其放入闭包。结果：**500MB 的 rawData 和 parsed 同时被永久持有**，内存翻倍。
+加了一行 `console.log(rawData.length)` 后，`query()` 引用了
+`rawData`，V8 必须将其放入闭包。结果：**500MB 的 rawData 和 parsed 同时被永久持有**，内存翻倍。
 
 ```
 修复前:  parsed (10MB)                  ← 闭包只持有 parsed
@@ -360,17 +381,22 @@ export function createAnalyzer(rawData: Buffer) {
 
   return {
     // getSummary 只需要 summary（很小）
-    getSummary() { return summary; },
+    getSummary() {
+      return summary;
+    },
 
     // debug 引用了 rawData（很大）
-    debug() { console.log(rawData.slice(0, 100)); },
+    debug() {
+      console.log(rawData.slice(0, 100));
+    },
   };
 }
 ```
 
 你可能以为：我只调用 `getSummary()`，从不调用 `debug()`，`rawData` 应该没事吧？
 
-**错。** `getSummary` 和 `debug` 共享同一个闭包环境。只要 `debug` 引用了 `rawData`，V8 就必须在闭包中保留 `rawData` — 即使你从未调用 `debug()`。因为 V8 无法在运行时预测你将来会不会调用它。
+**错。** `getSummary` 和 `debug` 共享同一个闭包环境。只要 `debug` 引用了 `rawData`，V8 就必须在闭包中保留 `rawData`
+— 即使你从未调用 `debug()`。因为 V8 无法在运行时预测你将来会不会调用它。
 
 ```
 闭包环境（所有方法共享）:
@@ -393,8 +419,12 @@ export function createAnalyzer(rawData: Buffer) {
   // rawData 不再被任何方法引用
 
   return {
-    getSummary() { return summary; },
-    debug() { console.log(debugPreview); },  // 引用的是 100 字节，不是整个 Buffer
+    getSummary() {
+      return summary;
+    },
+    debug() {
+      console.log(debugPreview);
+    }, // 引用的是 100 字节，不是整个 Buffer
   };
 }
 ```
@@ -408,7 +438,7 @@ export function createProcessor(rawData: Buffer, config: Config) {
   const parsed = parse(rawData);
   return {
     query(expr: string) {
-      return eval(expr);  // ← V8: 不知道 expr 会访问什么，全保留
+      return eval(expr); // ← V8: 不知道 expr 会访问什么，全保留
     },
   };
 }
@@ -469,13 +499,13 @@ return self;
 
 ## 为什么不用 class
 
-| 问题 | 说明 |
-|------|------|
-| `this` 指向不确定 | 回调、解构赋值、`setTimeout` 中 `this` 丢失是经典 bug |
+| 问题                      | 说明                                                                            |
+| ------------------------- | ------------------------------------------------------------------------------- |
+| `this` 指向不确定         | 回调、解构赋值、`setTimeout` 中 `this` 丢失是经典 bug                           |
 | `implements` 是运行时幻觉 | TypeScript 的 `class Foo implements Bar` 在编译后完全消失，不提供任何运行时保证 |
-| 继承层级难维护 | 深层 `extends` 链在重构时牵一发动全身 |
-| 不利于 tree-shaking | class 方法挂在 prototype 上，打包工具难以剔除未使用的方法 |
-| 与 React 生态格格不入 | React 是函数式范式（hooks、函数组件），class 组件已被官方淘汰 |
+| 继承层级难维护            | 深层 `extends` 链在重构时牵一发动全身                                           |
+| 不利于 tree-shaking       | class 方法挂在 prototype 上，打包工具难以剔除未使用的方法                       |
+| 与 React 生态格格不入     | React 是函数式范式（hooks、函数组件），class 组件已被官方淘汰                   |
 
 工厂函数天然规避了这些问题：没有 `this`、没有 `prototype`、没有继承链。
 
@@ -516,6 +546,7 @@ export function createUploadService() {
 ```
 
 显式依赖的好处：
+
 - 一眼看出这个模块需要什么
 - 测试时可以传入 mock
 - 不依赖模块加载顺序
@@ -526,8 +557,8 @@ export function createUploadService() {
 
 ```ts
 // routes/upload.ts — 在这里把依赖"接线"
-import { db } from "@/db";
 import { createR2Client } from "@/lib/r2";
+import { db } from "@/db";
 import { createUploadService } from "@/services/upload-service";
 
 const uploadService = createUploadService(db, createR2Client());
@@ -640,10 +671,16 @@ export function createDesktopChatService(): ChatService {
 
    ```ts
    export class AppError extends Error {
-     constructor(public code: string, public status: number, message: string) {
+     constructor(
+       public code: string,
+       public status: number,
+       message: string,
+     ) {
        super(message);
      }
-     static notFound(msg = "Not found") { return new AppError("NOT_FOUND", 404, msg); }
+     static notFound(msg = "Not found") {
+       return new AppError("NOT_FOUND", 404, msg);
+     }
    }
    ```
 
@@ -655,11 +692,11 @@ export function createDesktopChatService(): ChatService {
 
 ## 速查对照表
 
-| 你想要…… | class 写法 | 工厂函数写法 |
-|----------|-----------|-------------|
-| 创建实例 | `new TaskService(db)` | `createTaskService(db)` |
-| 定义方法 | `class { method() {} }` | `return { method() {} }` |
-| 私有状态 | `private count = 0` | 闭包变量 `let count = 0` |
+| 你想要…… | class 写法                       | 工厂函数写法                                              |
+| -------- | -------------------------------- | --------------------------------------------------------- |
+| 创建实例 | `new TaskService(db)`            | `createTaskService(db)`                                   |
+| 定义方法 | `class { method() {} }`          | `return { method() {} }`                                  |
+| 私有状态 | `private count = 0`              | 闭包变量 `let count = 0`                                  |
 | 类型导出 | `class TaskService` 本身就是类型 | `type TaskService = ReturnType<typeof createTaskService>` |
-| 接口实现 | `class Foo implements Bar` | 函数返回值满足 `Bar` 类型即可（结构化类型） |
-| 组合能力 | 继承 `extends Base` | 在工厂内部调用其他工厂 |
+| 接口实现 | `class Foo implements Bar`       | 函数返回值满足 `Bar` 类型即可（结构化类型）               |
+| 组合能力 | 继承 `extends Base`              | 在工厂内部调用其他工厂                                    |

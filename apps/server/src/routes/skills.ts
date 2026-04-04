@@ -6,10 +6,11 @@ import type { SkillSource } from "@zapvol/common";
 import { h } from "@/lib/h";
 import type { AppEnv } from "@/lib/types";
 import { db } from "@/db";
+import { createCreditService } from "@/services/credit-service";
 import { createSkillService } from "@/services/skill-service";
 
 const app = new Hono<AppEnv>();
-const skillService = createSkillService(db);
+const skillService = createSkillService(db, createCreditService(db));
 
 // GET /api/skills — list all skills (system + user)
 app.get(

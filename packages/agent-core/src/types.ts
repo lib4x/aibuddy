@@ -1,6 +1,6 @@
-import type { LanguageModelUsage, PrepareStepFunction, ToolSet } from "ai";
+import type { LanguageModelUsage, PrepareStepFunction, StopCondition, ToolSet } from "ai";
 
-import type { ModelTier, ZapvolMessage } from "@zapvol/common";
+import type { ZapvolMessage } from "@zapvol/common";
 
 import type { CompactionDeps, MessageCompaction } from "./compaction";
 import type { ZapvolContext } from "./context";
@@ -9,30 +9,38 @@ import type { ProviderKeyMap } from "./model";
 
 /**
  * Shared parameters for agent construction and streaming.
+ *
+ * All strategy decisions (model, tools, stop conditions) are made by the
+ * business layer and passed in — agent-core provides mechanism only.
  */
 export interface AgentBaseParams {
+  // Core identity
   /** Runtime context */
   context: ZapvolContext;
-  /** Model slug override */
-  modelId?: string;
-  /** Model tier — controls model access and tool availability */
-  tier?: ModelTier;
+
+  // Model configuration (resolved by business layer from tier + agent config)
+  /** Model ID */
+  modelId: string;
   /** Max agent steps before forced stop */
-  maxSteps?: number;
-  /** Tool config key list — when omitted, agentFactory uses tier defaults */
-  toolKeys?: readonly string[];
+  maxSteps: number;
+  /** Tool config key list */
+  toolKeys: readonly string[];
+  /** Stop conditions for the agent loop */
+  stopConditions: StopCondition<ToolSet>[];
+
+  // Optional extensions
   /** BYOK provider keys — when provided, bypasses env-based gateway */
   providerKeys?: ProviderKeyMap;
   /** Additional tools from MCP servers (merged with built-in tools) */
   mcpTools?: ToolSet;
   /** Per-agent custom instructions — injected into system prompt after core prompt */
   agentInstructions?: string;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  providerOptions?: Record<string, any>;
 }
 
 /**
  * Parameters for building a ToolLoopAgent via agentFactory.
- *
- * logger is required here because agentFactory has no compactionDeps to derive it from.
  */
 export interface AgentBuildParams extends AgentBaseParams {
   /** Agent type (e.g., "zapvol", "coding") */
@@ -47,24 +55,64 @@ export interface AgentBuildParams extends AgentBaseParams {
 
 /**
  * Parameters for building an agent stream.
- *
- * logger is derived from compactionDeps.logger — no need to pass separately.
  */
 export interface AgentStreamParams extends AgentBaseParams {
-  /** Original UI messages — for toUIMessageStream + prepareInitialMessages 输入 */
+  // Message input
+  /** Original UI messages */
   messages: ZapvolMessage[];
-  /** assistant message ID → MessageCompaction（从 DB compaction 列构建） */
-  compactionMap: Map<string, MessageCompaction>;
-  /** 压缩依赖（由应用层构建，logger 从这里取） */
-  compactionDeps: CompactionDeps;
-  /** 上一轮末尾的上下文 token 总量（精确值，首轮为 undefined） */
-  lastContextTokens?: number;
   /** Pre-generated assistant message ID */
   assistantMessageId: string;
+
+  // Compaction (context compression)
+  /** assistant message ID → MessageCompaction */
+  compactionMap: Map<string, MessageCompaction>;
+  /** Compaction dependencies (business layer constructs) */
+  compactionDeps: CompactionDeps;
+  /** Previous round's context token count (undefined for first round) */
+  lastContextTokens?: number;
+
+  // Execution control
   /** Abort signal for cancellation */
   abortSignal?: AbortSignal;
+  /** Timeout configuration */
+  timeout?: { chunkMs?: number; stepMs?: number };
+
+  // Output mode
   /** When true, skip toUIMessageStream() — caller consumes agentResult directly (e.g. WS chat) */
   skipUIStream?: boolean;
+}
+
+// ============================================================================
+// Subagent types — used by task tool to spawn subagents
+// ============================================================================
+
+/**
+ * Fully resolved subagent definition — everything agentFactory.create() needs.
+ * Business layer resolves from DB agent records + tier config, then injects into context.
+ */
+export interface SubagentDefinition {
+  /** Agent slug (e.g., "general", "coding", "research") — used as enum value in tool schema */
+  type: string;
+  /** Human-readable description — LLM uses this to choose which subagent to spawn */
+  description: string;
+  /** Resolved model ID (from tier + agent config) */
+  modelId: string;
+  /** Max steps for this subagent */
+  maxSteps: number;
+  /** Stop conditions (resolved by business layer) */
+  stopConditions: StopCondition<ToolSet>[];
+  /** Tool config keys available to this subagent */
+  toolKeys: string[];
+  /** Agent-specific instructions (from DB agent record) */
+  instructions?: string;
+}
+
+/** Usage record for a single subagent execution. */
+export interface SubagentExecution {
+  def: SubagentDefinition;
+  toolCallId: string;
+  steps: number;
+  usage: LanguageModelUsage;
 }
 
 /**

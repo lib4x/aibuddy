@@ -21,6 +21,15 @@ export function createAgentService(db: Database) {
       return rows.map(toAgent);
     },
 
+    /** List all active agents with full detail (for subagent spawning) */
+    async listDetails(): Promise<AgentDetail[]> {
+      const rows = await db.query.agent.findMany({
+        where: eq(agent.isActive, true),
+        orderBy: (a, { asc }) => asc(a.name),
+      });
+      return rows.map(toAgentDetail);
+    },
+
     /** List all agents including inactive (admin) */
     async listAll(): Promise<Agent[]> {
       const rows = await db.query.agent.findMany({

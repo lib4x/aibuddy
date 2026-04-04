@@ -107,20 +107,17 @@ export const writeTodosServerConfig: ServerToolConfig<typeof writeTodosInputSche
       description: WRITE_TODOS_TOOL_DESCRIPTION,
       inputSchema: zodSchema(writeTodosInputSchema),
       execute: async ({ todos }, { experimental_context }): Promise<WriteTodosOutput> => {
-        const context = experimental_context as ZapvolContext | undefined;
+        const context = experimental_context as ZapvolContext;
 
         if (!todos || !Array.isArray(todos)) {
           throw new Error("Invalid input: todos must be an array.");
         }
 
         // Merge with previous state to prevent data loss from partial model updates
-        const previous = (context as Record<string, unknown> | undefined)?.todos as TodoItem[] | undefined;
-        const { merged, corrections } = mergeTodos(previous, todos);
+        const { merged, corrections } = mergeTodos(context.todos, todos);
 
         // Update context with merged (authoritative) todos
-        if (context) {
-          (context as { todos?: unknown }).todos = merged;
-        }
+        context.todos = merged;
 
         const total = merged.length;
         const completed = merged.filter((t) => t.status === "done").length;
@@ -142,7 +139,7 @@ export const writeTodosServerConfig: ServerToolConfig<typeof writeTodosInputSche
 
         if (corrections.length > 0) {
           const details = corrections.map((c) => `- "${c.content}" (${c.type.replaceAll("_", " ")})`).join("\n");
-          reminder += `\n⚠ Auto-corrections applied:\n${details}\nAlways include ALL todos in future calls.`;
+          reminder += `\nAuto-corrections applied:\n${details}\nAlways include ALL todos in future calls.`;
         }
 
         return {

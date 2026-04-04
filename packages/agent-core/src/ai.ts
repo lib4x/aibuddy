@@ -43,7 +43,9 @@ export interface AIStructuredResult<T> {
 // ---------------------------------------------------------------------------
 
 function resolveModel(params: AIBaseParams): LanguageModel {
-  return params.model ?? createModel(params.modelId, params.providerKeys);
+  if (params.model) return params.model;
+  if (!params.modelId) throw new Error("Either model or modelId must be provided");
+  return createModel(params.modelId, params.providerKeys);
 }
 
 // ---------------------------------------------------------------------------

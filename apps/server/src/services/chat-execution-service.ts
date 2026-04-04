@@ -14,14 +14,15 @@
 import type { ZapvolMessage } from "@zapvol/common";
 import { AgentStateKey } from "@zapvol/common";
 import { buildAgentStream, createModel, zapvolContextSchema, type CompactionDeps } from "@zapvol/agent-core";
+import { NodeSandbox } from "@zapvol/sandbox";
 
 import { AppError } from "@/lib/app-error";
 import { createLogger } from "@/lib/logger";
 import { wsRoom } from "@/lib/ws-room";
 import type { Database } from "@/db";
+import { createAgentConfigService } from "@/services/agent-config-service";
 import { createChatService } from "@/services/chat-service";
 import { createCreditService } from "@/services/credit-service";
-import { createToolService } from "@/services/tool-service";
 
 const log = createLogger("chat-execution");
 
@@ -31,7 +32,7 @@ const activeStreams = new Map<string, AbortController>();
 export function createChatExecutionService(db: Database) {
   const chatService = createChatService(db);
   const creditService = createCreditService(db);
-  const toolService = createToolService(db);
+  const agentConfigService = createAgentConfigService(db);
 
   return {
     /**
@@ -117,7 +118,11 @@ export function createChatExecutionService(db: Database) {
 
         // 8. Resolve agent config (use agent's own model if configured)
         const userTier = await creditService.getUserTier(userId);
-        const agentConfig = await toolService.resolveAgentConfig(userId, userTier, targetAgent.modelId ?? undefined);
+        const agentConfig = await agentConfigService.resolveAgentConfig(
+          userId,
+          userTier,
+          targetAgent.modelId ?? undefined,
+        );
 
         // Narrow tools to agent's configured subset (intersect with tier-allowed tools)
         let toolKeys = agentConfig.toolKeys;
@@ -130,9 +135,13 @@ export function createChatExecutionService(db: Database) {
         await creditService.checkQuota(userId);
 
         // 9. Build agent stream (skipUIStream: consume textStream directly via WS)
+        const sandbox = new NodeSandbox(conversationId);
+        await sandbox.ensureReady();
+
         const context = zapvolContextSchema.parse({
           taskId: conversationId, // reuse taskId field for conversationId
           userId,
+          sandbox,
         });
         context.addReminder("Never use emojis or special symbols in the output.");
 
@@ -153,17 +162,23 @@ export function createChatExecutionService(db: Database) {
         };
 
         const { stepUsages, agentResult } = await buildAgentStream({
+          // Core
           context,
-          messages: agentMessages,
-          compactionMap: new Map(),
-          compactionDeps,
-          assistantMessageId: agentMessageId,
+          // Model config
           modelId: agentConfig.modelId,
-          tier: agentConfig.tier,
           maxSteps: agentConfig.maxSteps,
           toolKeys,
+          stopConditions: agentConfig.stopConditions,
           agentInstructions: targetAgent.instructions ?? undefined,
+          // Messages
+          messages: agentMessages,
+          assistantMessageId: agentMessageId,
+          // Compaction
+          compactionMap: new Map(),
+          compactionDeps,
+          // Execution
           abortSignal: abortController.signal,
+          // Output
           skipUIStream: true,
         });
 

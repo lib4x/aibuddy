@@ -8,10 +8,9 @@ import type { ZapvolContext } from "./context";
 import { applyCacheControl } from "./model";
 import type { AgentStreamParams, StepUsageData } from "./types";
 
-/** Chunk-level timeout: max time between chunks before aborting */
-const AGENT_CHUNK_TIMEOUT_MS = 120_000;
-/** Step-level timeout: max time for a single agent step */
-const AGENT_STEP_TIMEOUT_MS = 300_000;
+/** Default timeout values — used when business layer doesn't specify */
+const DEFAULT_CHUNK_TIMEOUT_MS = 120_000;
+const DEFAULT_STEP_TIMEOUT_MS = 300_000;
 
 /**
  * Build and execute an agent stream.
@@ -85,13 +84,12 @@ export async function buildAgentStream(params: AgentStreamParams): Promise<{
       }
 
       // Force tool usage when write_todos has pending items (prevents premature text-only exit)
-      const todos = (ctx as unknown as Record<string, unknown>).todos as Array<{ status: string }> | undefined;
-      const hasPendingTodos = todos?.some((t) => t.status !== "done") ?? false;
+      const hasPendingTodos = ctx.todos?.some((t) => t.status !== "done") ?? false;
 
       // Apply Anthropic cache control breakpoints
       return {
         messages: applyCacheControl(preparedMessages, model as LanguageModel),
-        ...(hasPendingTodos && { toolChoice: "required" as const }),
+        ...(hasPendingTodos && { toolChoice: "required" }),
       };
     },
   });
@@ -124,8 +122,8 @@ export async function buildAgentStream(params: AgentStreamParams): Promise<{
       stepCounter++;
     },
     timeout: {
-      chunkMs: AGENT_CHUNK_TIMEOUT_MS,
-      stepMs: AGENT_STEP_TIMEOUT_MS,
+      chunkMs: params.timeout?.chunkMs ?? DEFAULT_CHUNK_TIMEOUT_MS,
+      stepMs: params.timeout?.stepMs ?? DEFAULT_STEP_TIMEOUT_MS,
     },
   });
 

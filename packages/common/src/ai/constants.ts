@@ -82,6 +82,18 @@ export const CORE_TOOL_NAMES = [
 
 export type CoreToolName = (typeof CORE_TOOL_NAMES)[number];
 
+/**
+ * Subagent 排除的工具 — subagent 接收明确任务，不需要用户交互或递归 spawn。
+ * - task: 防止递归 subagent 嵌套
+ * - ask_user_question: subagent 不做澄清
+ * - confirm: subagent 不需要确认
+ */
+export const SUBAGENT_EXCLUDED_TOOLS: ReadonlySet<string> = new Set([
+  TOOL_NAME_TASK,
+  TOOL_NAME_ASK_USER_QUESTION,
+  TOOL_NAME_CONFIRM,
+]);
+
 // ============================================================
 // 工具 Config Key 元数据（用于 Tier 配置 UI）
 // ============================================================

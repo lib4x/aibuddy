@@ -5,15 +5,6 @@ import type { LanguageModel, ModelMessage, SystemModelMessage } from "ai";
 import { gateway, wrapLanguageModel } from "ai";
 
 /**
- * Default gateway model ID.
- * Format: "provider/model" (e.g., "anthropic/claude-sonnet-4.6")
- *
- * The AI SDK gateway routes to the correct provider automatically.
- * Requires AI_GATEWAY_API_KEY environment variable.
- */
-const DEFAULT_GATEWAY_MODEL_ID = "anthropic/claude-sonnet-4.6";
-
-/**
  * Per-provider API keys for BYOK (desktop / self-hosted).
  * Keys: provider id (e.g. "anthropic", "openai", "ai-gateway").
  */
@@ -52,8 +43,8 @@ function parseModelId(id: string): { prefix: string; slug: string } {
  * When `providerKeys` is omitted (server):
  *   Uses gateway() which reads AI_GATEWAY_API_KEY from process.env.
  */
-export function createModel(modelId?: string, providerKeys?: ProviderKeyMap): LanguageModel {
-  const id = modelId || DEFAULT_GATEWAY_MODEL_ID;
+export function createModel(modelId: string, providerKeys?: ProviderKeyMap): LanguageModel {
+  const id = modelId;
   const { prefix, slug } = parseModelId(id);
   const fullId = id.includes("/") ? id : `${prefix}/${slug}`;
 

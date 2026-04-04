@@ -1,6 +1,8 @@
 /**
  * Task tool — subagent spawning.
- * Ported from myna's task.tool.ts.
+ *
+ * Reads SubagentDefinition[] from context (resolved by business layer),
+ * then calls agentFactory.create() directly to construct subagents.
  */
 
 import { tool, zodSchema } from "ai";
@@ -11,8 +13,7 @@ import type { ServerToolConfig } from "@zapvol/common";
 import { taskBaseConfig, type TaskOutput } from "@zapvol/common/tools/task.tool";
 
 import { agentFactory } from "../agent-factory";
-import { getActiveAgentConfigs, getAgentConfigByType } from "../agents";
-import type { ZapvolContext } from "../context";
+import { zapvolContextSchema, type ZapvolContext } from "../context";
 import { noopLogger } from "../logger";
 
 const TASK_TOOL_PROMPT = `Launch an ephemeral subagent to handle complex, multistep independent tasks with isolated context windows.
@@ -47,39 +48,13 @@ const TASK_TOOL_PROMPT = `Launch an ephemeral subagent to handle complex, multis
 4. The agent's outputs should generally be trusted
 5. Clearly tell the agent what type of work to do (content creation, analysis, research)
 
-## Example Usage
-
-**Example 1:** Parallel Research
-
-\`\`\`
-User: "Research the accomplishments of Lebron James, Michael Jordan, and Kobe Bryant"
-Assistant: *Launches 3 tasks in parallel to research each player*
-Assistant: *Synthesizes the results and responds to user*
-\`\`\`
-
-**Example 2:** Complex Analysis
-
-\`\`\`
-User: "Analyze this large code repository for security vulnerabilities"
-Assistant: *Launches a single task to analyze the repository*
-Assistant: *Receives report and integrates results into summary*
-\`\`\`
-
-**Example 3:** Independent Subtasks
-
-\`\`\`
-User: "Schedule two meetings and prepare agendas for each"
-Assistant: *Launches 2 tasks in parallel to prepare agendas*
-Assistant: *Returns final schedules and agendas*
-\`\`\`
-
 ## Input Format
 
 \`\`\`json
 {
-  "subagent_type": "general-purpose",
-  "description": "Research the environmental impact of solar energy and provide a comprehensive summary",
-  "instructions": "Focus on recent studies from 2020-2024. Include both benefits and drawbacks."
+  "subagent_type": "general",
+  "description": "Research the environmental impact of solar energy",
+  "instructions": "Focus on recent studies from 2020-2024."
 }
 \`\`\`
 
@@ -88,11 +63,7 @@ Assistant: *Returns final schedules and agendas*
 The available agent types and their descriptions are dynamically provided based on your configuration.
 Use the subagent_type parameter to select which agent type to use.`;
 
-const TASK_TOOL_PROMPT_ULTRA_PREFIX = `IMPORTANT: Always launch multiple tasks in parallel when subtasks are independent — this is the primary performance lever for complex work.
-
-`;
-
-// Use a placeholder schema for the base config type; actual schema is dynamic
+// Placeholder schema for base config type; actual schema is dynamic per-context
 const taskInputSchema = z.object({
   subagent_type: z.string(),
   description: z.string(),
@@ -101,23 +72,21 @@ const taskInputSchema = z.object({
 
 export const taskServerConfig: ServerToolConfig<typeof taskInputSchema, TaskOutput> = {
   ...taskBaseConfig,
-  prompt: async (context) => {
-    const agents = getActiveAgentConfigs();
-    const agentDescriptions = agents.map((agent) => `- "${agent.agentType}": ${agent.description}`).join("\n");
-    const base = `${TASK_TOOL_PROMPT}\n\nAvailable agent types:\n${agentDescriptions}`;
 
-    if (context.tier === "ultra") return TASK_TOOL_PROMPT_ULTRA_PREFIX + base;
-    return base;
+  prompt: async (context: ZapvolContext) => {
+    const definitions = context.subagentDefs;
+    if (definitions.length === 0) return "";
+
+    const agentDescriptions = definitions.map((d) => `- "${d.type}": ${d.description}`).join("\n");
+    return `${TASK_TOOL_PROMPT}\n\nAvailable agent types:\n${agentDescriptions}`;
   },
-  createTools: async () => {
-    const agents = getActiveAgentConfigs();
-    const agentTypes = agents.map((agent) => agent.agentType);
 
-    if (agentTypes.length === 0) {
-      throw new Error("No active agents available for task tool registration");
-    }
+  createTools: async (context: ZapvolContext) => {
+    const definitions = context.subagentDefs;
+    if (definitions.length === 0) return {};
 
-    const descriptions = agents.map((agent) => `- "${agent.agentType}": ${agent.description}`).join("\n");
+    const agentTypes = definitions.map((d) => d.type);
+    const descriptions = definitions.map((d) => `- "${d.type}": ${d.description}`).join("\n");
 
     const dynamicTaskInputSchema = z.object({
       subagent_type: z
@@ -138,28 +107,32 @@ export const taskServerConfig: ServerToolConfig<typeof taskInputSchema, TaskOutp
         }: { subagent_type: string; description: string; instructions?: string },
         { abortSignal, experimental_context, toolCallId },
       ) => {
-        const context = experimental_context as ZapvolContext | undefined;
+        const ctx = experimental_context as ZapvolContext;
 
-        if (!context) {
-          throw new Error("TaskTool requires ZapvolContext in experimental_context");
+        const def = ctx.getSubagentDef(subagent_type);
+        if (!def) {
+          const available = ctx.subagentDefs.map((d) => d.type).join(", ");
+          throw new Error(`Unknown subagent type "${subagent_type}". Available: ${available}`);
         }
 
-        if (!context.writer) {
-          throw new Error("TaskTool requires a writer in ZapvolContext");
-        }
+        // Create isolated context — inherits environment, not runtime state
+        const subContext = zapvolContextSchema.parse({
+          taskId: ctx.taskId,
+          userId: ctx.userId,
+          sandbox: ctx.sandbox,
+          workspace: ctx.workspace,
+          timezone: ctx.timezone,
+        });
 
-        const agentConfig = getAgentConfigByType(subagent_type);
-        if (!agentConfig) {
-          const availableTypes = getActiveAgentConfigs()
-            .map((a) => a.agentType)
-            .join(", ");
-          throw new Error(`Agent type "${subagent_type}" not found. Available types: ${availableTypes}`);
-        }
-
+        // Build subagent via agentFactory
         const subagent = await agentFactory.create({
-          type: agentConfig.agentType,
-          tier: context.tier,
-          context,
+          type: def.type,
+          modelId: def.modelId,
+          maxSteps: def.maxSteps,
+          stopConditions: def.stopConditions,
+          toolKeys: [...def.toolKeys],
+          agentInstructions: [def.instructions, instructions].filter(Boolean).join("\n\n") || undefined,
+          context: subContext,
           logger: noopLogger,
         });
 
@@ -167,21 +140,35 @@ export const taskServerConfig: ServerToolConfig<typeof taskInputSchema, TaskOutp
 
         const stream = await subagent.stream({
           messages: [{ role: "user", content: taskMessage }],
-          abortSignal: abortSignal,
+          abortSignal,
         });
 
-        // Forward each UIMessageChunk to the client so the UI can render live progress.
+        // Forward each UIMessageChunk to the client so the UI can render live progress
         const uiStream = stream.toUIMessageStream();
         for await (const part of uiStream) {
-          context.writeTransient(DataPartEvent.TOOL_STREAM, {
+          ctx.writeTransient(DataPartEvent.TOOL_STREAM, {
             toolCallId,
             chunk: { kind: "agent", type: "step", data: part },
           });
         }
 
-        return {};
+        // Collect results + usage after stream completes
+        const text = await stream.text;
+        const totalUsage = await stream.totalUsage;
+        const steps = await stream.steps;
+
+        // Record usage in context for business layer persistence (token tracking, billing)
+        ctx.subagentExecutions.push({
+          def,
+          toolCallId,
+          steps: steps.length,
+          usage: totalUsage,
+        });
+
+        return { result: text };
       },
     });
+
     return { [taskBaseConfig.name]: t };
   },
 };

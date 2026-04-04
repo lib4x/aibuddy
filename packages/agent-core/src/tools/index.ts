@@ -7,7 +7,7 @@
 
 import type { ToolSet } from "ai";
 
-import type { CompactHint, CompactResult, ServerToolConfig } from "@zapvol/common";
+import type { CompactHint, CompactResult, SandboxCapabilities, ServerToolConfig } from "@zapvol/common";
 
 import type { ZapvolContext } from "../context";
 
@@ -34,7 +34,6 @@ const toolNameToConfigKey: Record<string, string> = {};
 /**
  * Register a server tool config.
  */
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
 export function registerToolConfig(config: ServerToolConfig<any, any>, aliases?: Record<string, string>) {
   serverToolConfigs[config.name] = config as ServerToolConfig;
   if (aliases) {
@@ -53,12 +52,10 @@ export function registerToolNameMappings(mappings: Record<string, string>) {
 // Capability filtering
 // ============================================================================
 
-type SandboxCapabilities = Record<string, boolean>;
-
 function toolSatisfiesCapabilities(config: ServerToolConfig, capabilities: SandboxCapabilities): boolean {
   const required = config.requiredCapabilities;
   if (!required?.length) return true;
-  return required.every((key) => !!capabilities[key]);
+  return required.every((key) => capabilities[key]);
 }
 
 /**
@@ -104,19 +101,21 @@ export function getServerToolConfigByName(name: string): ServerToolConfig | unde
  *
  * For each key, calls config.createTools() and merges results.
  *
- * @param capabilities - sandbox capabilities for filtering (optional)
+ * @param toolKeys
+ * @param context
+ * @param capabilities - sandbox capabilities for filtering
  */
 export async function getServerTools(
   toolKeys: readonly string[],
   context: ZapvolContext,
-  capabilities?: SandboxCapabilities,
+  capabilities: SandboxCapabilities,
 ): Promise<ToolSet> {
   const tools: ToolSet = {};
 
   for (const key of toolKeys) {
     const config = serverToolConfigs[key];
     if (!config) continue;
-    if (capabilities && !toolSatisfiesCapabilities(config, capabilities)) continue;
+    if (!toolSatisfiesCapabilities(config, capabilities)) continue;
     const result = await config.createTools(context);
     Object.assign(tools, result);
   }

@@ -1,7 +1,5 @@
 import type { LanguageModel, SystemModelMessage } from "ai";
 
-import type { ModelTier } from "@zapvol/common";
-
 import type { ZapvolContext } from "./context";
 import { createCachedInstructions } from "./model";
 import { interpolatePrompt } from "./prompts/interpolate";
@@ -23,22 +21,17 @@ function buildEnvironmentSection(context: ZapvolContext): string {
 
   const lines = ["## Execution Environment", "", `- **Current Date:** ${date}`, `- **Timezone:** ${timezone}`];
 
-  // Phase C: sandbox summary injection
-  if (context.sandbox) {
-    const { summary, workspace } = context.sandbox;
-    if (summary?.runtime) lines.push(`- **Runtime:** ${summary.runtime}`);
-    if (workspace) lines.push(`- **Workspace Root:** ${workspace} (always use absolute paths, never relative)`);
-    if (summary?.platform) lines.push(`- **Platform:** ${summary.platform}`);
-  } else if (context.workspace) {
-    lines.push(`- **Workspace Root:** ${context.workspace}`);
-  }
+  // Sandbox summary injection
+  const { summary, workspace } = context.sandbox;
+  if (summary?.runtime) lines.push(`- **Runtime:** ${summary.runtime}`);
+  if (workspace) lines.push(`- **Workspace Root:** ${workspace} (always use absolute paths, never relative)`);
+  if (summary?.platform) lines.push(`- **Platform:** ${summary.platform}`);
 
   return lines.join("\n");
 }
 
 export interface PromptResolveParams {
   context: ZapvolContext;
-  tier: ModelTier;
   /** Tool config keys to build instructions for */
   toolKeys: readonly string[];
   /** User memory content (from Memory service) */

@@ -55,11 +55,9 @@ export type MessageMetadata = UserMetadata | AssistantMetadata;
 // ============================================================================
 
 export const AgentStateKey = {
-  SANDBOX_STARTING: "sandbox_starting",
-  SANDBOX_READY: "sandbox_ready",
+  BUILDING_AGENT: "building_agent",
   BUILDING_CONTEXT: "building_context",
   CONNECTING_MCP: "connecting_mcp",
-  BUILDING_AGENT: "building_agent",
   AGENT_RUNNING: "agent_running",
   GENERATING: "generating",
   EXECUTING: "executing",

@@ -11,13 +11,13 @@ export const messageSchema = z.object({
 
 export const createTaskSchema = z.object({
   message: messageSchema,
-  projectId: z.string().uuid().nullable().optional(),
+  projectId: z.uuid().nullable().optional(),
 });
 
 export const updateTaskSchema = z.object({
   title: z.string().trim().min(1).optional(),
   isPinned: z.boolean().optional(),
-  projectId: z.string().uuid().nullable().optional(),
+  projectId: z.uuid().nullable().optional(),
 });
 
 export const streamTaskSchema = z.object({
@@ -30,7 +30,7 @@ export const taskMessagesQuerySchema = z.object({
 });
 
 export const taskListQuerySchema = z.object({
-  projectId: z.string().uuid().optional(),
+  projectId: z.uuid().optional(),
 });
 
 // Inferred types for use in contracts / services

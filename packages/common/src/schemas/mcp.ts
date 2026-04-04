@@ -18,17 +18,17 @@ export const updateMcpServerSchema = z.object({
 });
 
 export const installMcpServerSchema = z.object({
-  mcpServerId: z.string().uuid(),
+  mcpServerId: z.uuid(),
   credentials: z.record(z.string(), z.string()).optional(),
 });
 
 export const saveMcpCredentialSchema = z.object({
-  mcpServerId: z.string().uuid(),
+  mcpServerId: z.uuid(),
   credentials: z.record(z.string(), z.string()),
 });
 
 export const deleteMcpCredentialSchema = z.object({
-  mcpServerId: z.string().uuid(),
+  mcpServerId: z.uuid(),
 });
 
 export const updateToolSettingSchema = z.object({

@@ -78,11 +78,9 @@
     "thinking": "Thinking..."
   },
   "agentState": {
-    "sandbox_starting": "Starting sandbox...",
-    "sandbox_ready": "Sandbox ready",
+    "building_agent": "Preparing agent...",
     "building_context": "Building context...",
     "connecting_mcp": "Connecting MCP services...",
-    "building_agent": "Building agent...",
     "agent_running": "Agent running...",
     "generating": "Generating...",
     "executing": "Executing...",
