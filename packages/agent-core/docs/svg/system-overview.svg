@@ -1,0 +1,105 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 520" font-family="system-ui, -apple-system, sans-serif">
+  <defs>
+    <marker id="arrow" markerWidth="8" markerHeight="6" refX="8" refY="3" orient="auto">
+      <path d="M0,0 L8,3 L0,6" fill="#475569"/>
+    </marker>
+    <marker id="arrow-blue" markerWidth="8" markerHeight="6" refX="8" refY="3" orient="auto">
+      <path d="M0,0 L8,3 L0,6" fill="#3b82f6"/>
+    </marker>
+    <linearGradient id="bgGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" style="stop-color:#f8fafc"/>
+      <stop offset="100%" style="stop-color:#f1f5f9"/>
+    </linearGradient>
+  </defs>
+
+  <rect width="900" height="520" rx="12" fill="url(#bgGrad)" stroke="#e2e8f0" stroke-width="1"/>
+
+  <!-- Title -->
+  <text x="450" y="38" text-anchor="middle" font-size="18" font-weight="700" fill="#0f172a">Agent 上下文压缩系统概览</text>
+
+  <!-- Phase A: Initialization -->
+  <rect x="30" y="65" width="400" height="200" rx="10" fill="#eff6ff" stroke="#93c5fd" stroke-width="1.5"/>
+  <text x="230" y="90" text-anchor="middle" font-size="14" font-weight="600" fill="#1e40af">Phase A: 初始化压缩</text>
+  <text x="230" y="108" text-anchor="middle" font-size="11" fill="#64748b">prepareInitialMessages()</text>
+
+  <rect x="55" y="125" width="155" height="50" rx="6" fill="#dbeafe" stroke="#93c5fd"/>
+  <text x="132" y="147" text-anchor="middle" font-size="11" font-weight="500" fill="#1e40af">GlobalSummary</text>
+  <text x="132" y="163" text-anchor="middle" font-size="10" fill="#3b82f6">覆盖最旧轮次</text>
+
+  <rect x="230" y="125" width="175" height="50" rx="6" fill="#dbeafe" stroke="#93c5fd"/>
+  <text x="317" y="147" text-anchor="middle" font-size="11" font-weight="500" fill="#1e40af">RoundSummary 替换</text>
+  <text x="317" y="163" text-anchor="middle" font-size="10" fill="#3b82f6">从旧到新逐轮</text>
+
+  <rect x="55" y="195" width="350" height="45" rx="6" fill="#fff" stroke="#93c5fd" stroke-dasharray="4,3"/>
+  <text x="230" y="215" text-anchor="middle" font-size="11" fill="#475569">输出: [GlobalSummary?] + [Summary...] + [Raw...] + [Tail]</text>
+  <text x="230" y="230" text-anchor="middle" font-size="10" fill="#94a3b8">+ roundFallbacks (供 Phase B 消费)</text>
+
+  <!-- Phase B: Runtime -->
+  <rect x="470" y="65" width="400" height="420" rx="10" fill="#f0fdf4" stroke="#86efac" stroke-width="1.5"/>
+  <text x="670" y="90" text-anchor="middle" font-size="14" font-weight="600" fill="#166534">Phase B: 运行时三级压缩</text>
+  <text x="670" y="108" text-anchor="middle" font-size="11" fill="#64748b">stepCompactor — 每步 LLM 调用前</text>
+
+  <!-- Level 0 -->
+  <rect x="495" y="125" width="350" height="70" rx="8" fill="#bbf7d0" stroke="#4ade80" stroke-width="1.5"/>
+  <text x="510" y="148" font-size="12" font-weight="700" fill="#166534">Level 0</text>
+  <text x="580" y="148" font-size="12" font-weight="500" fill="#166534">轮次滑动降级</text>
+  <text x="510" y="167" font-size="10" fill="#15803d">零 LLM 调用 | 预构建 fallback 逐个替换最旧 raw round</text>
+  <text x="510" y="181" font-size="10" fill="#15803d">保护 Rn-1 到最后才动</text>
+
+  <!-- Level 1 -->
+  <rect x="495" y="215" width="350" height="70" rx="8" fill="#fef3c7" stroke="#fbbf24" stroke-width="1.5"/>
+  <text x="510" y="238" font-size="12" font-weight="700" fill="#92400e">Level 1</text>
+  <text x="580" y="238" font-size="12" font-weight="500" fill="#92400e">工具梯度截断</text>
+  <text x="510" y="257" font-size="10" fill="#a16207">机械压缩 | 保留最近 6 个 tool parts 完整</text>
+  <text x="510" y="271" font-size="10" fill="#a16207">工具自定义 compact() 钩子 + 落盘 + 缓存</text>
+
+  <!-- Level 2 -->
+  <rect x="495" y="305" width="350" height="70" rx="8" fill="#fee2e2" stroke="#f87171" stroke-width="1.5"/>
+  <text x="510" y="328" font-size="12" font-weight="700" fill="#991b1b">Level 2</text>
+  <text x="580" y="328" font-size="12" font-weight="500" fill="#991b1b">LLM 对话摘要</text>
+  <text x="510" y="347" font-size="10" fill="#b91c1c">最后手段 | 调用压缩 LLM 生成结构化续写摘要</text>
+  <text x="510" y="361" font-size="10" fill="#b91c1c">冷却机制: 需 token 增长 10% 才允许再次触发</text>
+
+  <!-- Check marks -->
+  <text x="855" y="165" font-size="11" fill="#16a34a">够了→返回</text>
+  <text x="855" y="255" font-size="11" fill="#ca8a04">够了→返回</text>
+  <text x="855" y="345" font-size="11" fill="#dc2626">返回</text>
+
+  <!-- Arrow from Level 0 to Level 1 -->
+  <line x1="670" y1="195" x2="670" y2="215" stroke="#475569" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <text x="685" y="210" font-size="9" fill="#64748b">不够</text>
+
+  <!-- Arrow from Level 1 to Level 2 -->
+  <line x1="670" y1="285" x2="670" y2="305" stroke="#475569" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <text x="685" y="300" font-size="9" fill="#64748b">不够</text>
+
+  <!-- Arrow from Phase A to Phase B -->
+  <path d="M430,165 L470,165" stroke="#3b82f6" stroke-width="2" marker-end="url(#arrow-blue)" stroke-dasharray="6,3"/>
+  <text x="450" y="157" text-anchor="middle" font-size="9" fill="#3b82f6">fallbacks</text>
+
+  <!-- Bottom: Offload -->
+  <rect x="30" y="290" width="400" height="170" rx="10" fill="#fdf4ff" stroke="#d8b4fe" stroke-width="1.5"/>
+  <text x="230" y="315" text-anchor="middle" font-size="14" font-weight="600" fill="#7e22ce">Offload 落盘与恢复</text>
+
+  <rect x="55" y="335" width="160" height="40" rx="6" fill="#f3e8ff" stroke="#d8b4fe"/>
+  <text x="135" y="352" text-anchor="middle" font-size="10" font-weight="500" fill="#7e22ce">对话历史</text>
+  <text x="135" y="366" text-anchor="middle" font-size="9" fill="#a855f7">{taskId}.md</text>
+
+  <rect x="230" y="335" width="175" height="40" rx="6" fill="#f3e8ff" stroke="#d8b4fe"/>
+  <text x="317" y="352" text-anchor="middle" font-size="10" font-weight="500" fill="#7e22ce">工具数据</text>
+  <text x="317" y="366" text-anchor="middle" font-size="9" fill="#a855f7">{toolCallId}.json</text>
+
+  <rect x="55" y="390" width="350" height="50" rx="6" fill="#fff" stroke="#d8b4fe" stroke-dasharray="4,3"/>
+  <text x="230" y="410" text-anchor="middle" font-size="10" fill="#6b21a8">模型可通过 read_file 按需恢复被压缩的完整数据</text>
+  <text x="230" y="427" text-anchor="middle" font-size="10" fill="#6b21a8">压缩结果缓存在 .compact.json 避免重复处理</text>
+
+  <!-- Precompute -->
+  <rect x="495" y="395" width="350" height="75" rx="8" fill="#f0f9ff" stroke="#7dd3fc" stroke-width="1.5"/>
+  <text x="670" y="418" text-anchor="middle" font-size="13" font-weight="600" fill="#0369a1">异步预计算</text>
+  <text x="670" y="438" text-anchor="middle" font-size="10" fill="#0284c7">每轮 onFinish → generateRoundSummary()</text>
+  <text x="670" y="455" text-anchor="middle" font-size="10" fill="#0284c7">精确 token 计数 → 存入 DB compaction 列</text>
+
+  <!-- Connect arrows -->
+  <path d="M670,470 C670,495 230,495 230,460" stroke="#7dd3fc" stroke-width="1.5" fill="none" marker-end="url(#arrow)" stroke-dasharray="5,3"/>
+  <text x="450" y="505" text-anchor="middle" font-size="9" fill="#0284c7">落盘原始消息</text>
+</svg>

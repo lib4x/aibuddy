@@ -13,6 +13,8 @@ const api = createApiClient();
 const transport = createWebAgentTransport();
 const services = {
   auth: createWebAuthService(),
+  agent: api.agent,
+  agentPrompt: api.agentPrompt,
   chat: api.chat,
   user: api.user,
   apiKey: api.apiKey,

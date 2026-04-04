@@ -1,10 +1,88 @@
 ---
 import Layout from '../layouts/Layout.astro'
+
+const appUrl = import.meta.env.PUBLIC_APP_URL || 'http://localhost:8000'
+
+const plans = [
+  {
+    name: "Free",
+    price: "$0",
+    description: "For individuals getting started",
+    features: ["1 AI agent", "Community support", "Web access", "Basic tools"],
+    cta: "Get Started",
+    highlighted: false,
+  },
+  {
+    name: "Pro",
+    price: "$19",
+    period: "/mo",
+    description: "For power users and small teams",
+    features: ["Unlimited agents", "Priority support", "Web & Desktop", "Custom tools & MCP", "Advanced compaction"],
+    cta: "Start Free Trial",
+    highlighted: true,
+  },
+  {
+    name: "Enterprise",
+    price: "Custom",
+    description: "For organizations at scale",
+    features: ["Everything in Pro", "SSO & SAML", "Dedicated support", "SLA guarantee", "Self-hosted option"],
+    cta: "Contact Sales",
+    highlighted: false,
+  },
+]
 ---
 
-<Layout title="Pricing - xcorvus">
-  <main class="max-w-4xl mx-auto px-6 py-24">
-    <h1 class="text-4xl font-bold text-center">Pricing</h1>
-    <p class="mt-4 text-center text-gray-600">Choose the plan that works for you.</p>
-  </main>
+<Layout title="Pricing - Zapvol">
+  <section class="mx-auto max-w-6xl px-6 py-32">
+    <div class="text-center">
+      <h1 class="text-4xl font-bold tracking-tight sm:text-5xl">
+        Simple, transparent pricing
+      </h1>
+      <p class="mt-4 text-lg text-text-secondary">
+        Start free. Scale when you're ready.
+      </p>
+    </div>
+
+    <div class="mt-20 grid grid-cols-1 gap-6 md:grid-cols-3">
+      {plans.map((plan) => (
+        <div class:list={[
+          "glass-card flex flex-col p-8",
+          plan.highlighted && "border-accent/30 shadow-[0_0_60px_rgba(139,92,246,0.1)]"
+        ]}>
+          {plan.highlighted && (
+            <span class="mb-4 inline-block w-fit rounded-full bg-accent/10 px-3 py-1 text-xs font-medium text-accent">
+              Most Popular
+            </span>
+          )}
+          <h3 class="text-lg font-semibold">{plan.name}</h3>
+          <div class="mt-4 flex items-baseline gap-1">
+            <span class="text-4xl font-bold">{plan.price}</span>
+            {plan.period && <span class="text-text-tertiary">{plan.period}</span>}
+          </div>
+          <p class="mt-2 text-sm text-text-tertiary">{plan.description}</p>
+          <ul class="mt-8 flex-1 space-y-3">
+            {plan.features.map((feature) => (
+              <li class="flex items-center gap-3 text-sm text-text-secondary">
+                <svg class="h-4 w-4 shrink-0 text-accent" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M20 6 9 17l-5-5" />
+                </svg>
+                {feature}
+              </li>
+            ))}
+          </ul>
+          <a
+            href={appUrl}
+            class:list={[
+              "mt-8 block rounded-xl py-3 text-center text-sm font-medium transition-all",
+              plan.highlighted
+                ? "bg-accent text-white hover:bg-accent-hover"
+                : "border border-border-subtle text-text-secondary hover:border-border-hover hover:text-text-primary"
+            ]}
+          >
+            {plan.cta}
+          </a>
+        </div>
+      ))}
+    </div>
+  </section>
 </Layout>

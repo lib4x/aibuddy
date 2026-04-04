@@ -15,14 +15,14 @@
  *   仅在前两级不够时触发，调用压缩 LLM 生成续写摘要
  */
 
-import { convertToModelMessages, type ModelMessage, type StepResult, type ToolSet } from "ai";
+import { type ModelMessage, type StepResult, type ToolSet } from "ai";
 
 import { BUDGET_RATIO } from "./config";
 import { toUIMessages } from "./model-to-ui";
 import { summarize } from "./step-summarizer";
 import { truncateTools } from "./tool-truncation";
 import type { RoundFallback, StepCompactorOptions } from "./types";
-import { estimateTokens } from "./utils";
+import { estimateTokens, toModelMessages } from "./utils";
 
 // ============================================================================
 // 公开 API
@@ -40,6 +40,7 @@ export async function compact(
   options: StepCompactorOptions,
 ): Promise<ModelMessage[]> {
   const { deps, roundFallbacks } = options;
+  const log = deps.logger.child({ module: "step-compactor" });
   const budget = Math.floor(deps.contextWindow * BUDGET_RATIO);
 
   // 快速前置检查：上下文未超预算 → 不需要任何压缩
@@ -52,13 +53,29 @@ export async function compact(
     return allMessages;
   }
 
+  log.info("compaction.step_triggered", {
+    taskId: deps.taskId,
+    step: steps.length,
+    currentTokens,
+    budget,
+    overBudget: currentTokens - budget,
+  });
+
   let messages = allMessages;
 
   // ── 机制零：轮次降级（raw round → RoundSummary）────────────────
   if (roundFallbacks.length > 0 && currentTokens > budget) {
+    const tokensBefore = currentTokens;
     const compacted = compactRounds(messages, roundFallbacks, currentTokens, budget);
     messages = compacted.result;
     currentTokens = compacted.tokensAfter;
+    log.info("compaction.round_degraded", {
+      taskId: deps.taskId,
+      tokensBefore,
+      tokensAfter: currentTokens,
+      reduction: tokensBefore - currentTokens,
+      remainingFallbacks: roundFallbacks.length,
+    });
     if (currentTokens <= budget) return messages;
   }
 
@@ -68,20 +85,35 @@ export async function compact(
   if (pending.length === 0) return messages;
 
   const uiMessages = toUIMessages(pending);
+  const tokensBefore = currentTokens;
   const toolResult = await truncateTools(uiMessages, deps, options.truncationState, currentTokens, budget);
   currentTokens = toolResult.tokensAfter;
 
+  if (tokensBefore !== currentTokens) {
+    log.info("compaction.tools_truncated", {
+      taskId: deps.taskId,
+      tokensBefore,
+      tokensAfter: currentTokens,
+      reduction: tokensBefore - currentTokens,
+      totalTruncated: options.truncationState.tools.size,
+    });
+  }
+
   if (currentTokens <= budget) {
-    const model = await convertToModelMessages(toolResult.result, { ignoreIncompleteToolCalls: true });
+    const model = await toModelMessages(toolResult.result);
     return [...messages.slice(0, initialCount), ...model];
   }
 
   // ── 机制二：LLM 对话摘要（截断不够时触发）──────────────────────
+  log.info("compaction.llm_summarize_triggered", {
+    taskId: deps.taskId,
+    currentTokens,
+    budget,
+    overBudget: currentTokens - budget,
+  });
   const compacted = await summarize(toolResult.result, uiMessages, pending, options, currentTokens, budget);
 
-  const compactedModel = await convertToModelMessages(compacted, {
-    ignoreIncompleteToolCalls: true,
-  });
+  const compactedModel = await toModelMessages(compacted);
 
   return [...messages.slice(0, initialCount), ...compactedModel];
 }

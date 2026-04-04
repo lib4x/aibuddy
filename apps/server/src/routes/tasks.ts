@@ -1,3 +1,4 @@
+import { UI_MESSAGE_STREAM_HEADERS } from "ai";
 import { Hono } from "hono";
 
 import { createTaskSchema, err, taskListQuerySchema, taskMessagesQuerySchema, updateTaskSchema } from "@zapvol/common";
@@ -54,11 +55,15 @@ app.delete(
   }),
 );
 
-// GET /api/tasks/:id/messages
+// GET /api/tasks/:id/messages — returns messages + streamStatus for resume decision
 app.get(
   "/:id/messages",
   h({ auth: true, query: taskMessagesQuerySchema }, async ({ user, params, validQuery }) => {
-    return taskService.getMessages(user.id, params.id, validQuery);
+    const [messages, streamStatus] = await Promise.all([
+      taskService.getMessages(user.id, params.id, validQuery),
+      taskExecutionService.getStreamStatus(params.id),
+    ]);
+    return { messages, streamStatus };
   }),
 );
 
@@ -70,10 +75,28 @@ app.post(
   }),
 );
 
-// GET /api/tasks/:id/stream — resume interrupted stream (Phase C: Redis buffered stream)
+// GET /api/tasks/:id/stream — resume interrupted stream via Redis-buffered recovery
 app.get("/:id/stream", async (c) => {
-  // No active stream buffering yet — return 204 No Content
-  return c.body(null, 204);
+  try {
+    const session = await auth.api.getSession({ headers: c.req.raw.headers });
+    if (!session) {
+      return c.json(err("UNAUTHORIZED", "Authentication required"), 401);
+    }
+
+    const taskId = c.req.param("id");
+    const stream = await taskExecutionService.resumeStream(taskId);
+
+    // Stream not found or already done → 204, AI SDK resume protocol
+    if (stream == null) {
+      return c.body(null, 204);
+    }
+
+    // Active stream → return with UI_MESSAGE_STREAM_HEADERS
+    return new Response(stream, { headers: UI_MESSAGE_STREAM_HEADERS });
+  } catch (error) {
+    console.error("[stream-resume] ERROR:", error);
+    return c.json(err("INTERNAL", error instanceof Error ? error.message : "Stream resume failed"), 500);
+  }
 });
 
 // POST /api/tasks/:id/messages — streaming agent execution (bypasses h() for SSE response)
@@ -89,8 +112,8 @@ app.post("/:id/messages", async (c) => {
     RequestContext.set({ userId: user.id });
 
     const body = await c.req.json();
-    const response = await taskExecutionService.execute(taskId, user, body);
-    return response;
+
+    return await taskExecutionService.execute(taskId, user, body);
   } catch (error) {
     console.error("[stream] ERROR:", error);
     return c.json(err("INTERNAL", error instanceof Error ? error.message : "Stream failed"), 500);

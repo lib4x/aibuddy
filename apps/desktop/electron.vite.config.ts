@@ -15,6 +15,7 @@ export default defineConfig({
     },
   },
   renderer: {
+    envPrefix: "ZAPVOL_",
     plugins: [react(), tailwindcss()],
     resolve: {
       alias: {

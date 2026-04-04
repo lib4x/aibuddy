@@ -52,9 +52,9 @@ export function StoragePage() {
   };
 
   return (
-    <>
+    <Island className="flex min-w-0 flex-1 flex-row overflow-hidden">
       {/* Main column: header + content */}
-      <Island className="flex min-w-0 flex-1 flex-col">
+      <div className="flex min-w-0 flex-1 flex-col">
         <NavPanelHeader
           left={
             <Breadcrumb>
@@ -114,10 +114,16 @@ export function StoragePage() {
             {/* Toolbar: category tabs + search */}
             <div className="flex flex-wrap items-center justify-between gap-3">
               <Tabs value={activeCategory} onValueChange={(v) => setActiveCategory(v as FileCategory | "all")}>
-                <TabsList>
-                  <TabsTrigger value="all">{t("page.all")}</TabsTrigger>
-                  <TabsTrigger value="input">{t("page.inputs")}</TabsTrigger>
-                  <TabsTrigger value="output">{t("page.outputs")}</TabsTrigger>
+                <TabsList className="gap-1 px-1">
+                  <TabsTrigger value="all" className="px-4">
+                    {t("page.all")}
+                  </TabsTrigger>
+                  <TabsTrigger value="input" className="px-4">
+                    {t("page.inputs")}
+                  </TabsTrigger>
+                  <TabsTrigger value="output" className="px-4">
+                    {t("page.outputs")}
+                  </TabsTrigger>
                 </TabsList>
               </Tabs>
 
@@ -150,10 +156,10 @@ export function StoragePage() {
             )}
           </div>
         </ScrollArea>
-      </Island>
+      </div>
 
-      {/* Preview panel -- sibling island */}
+      {/* Preview panel -- internal, like chat detail */}
       {selectedFile && <FilePreviewPanel file={selectedFile} onClose={() => setSelectedFile(null)} />}
-    </>
+    </Island>
   );
 }

@@ -4,6 +4,8 @@
  * 无副作用的通用工具函数，供 compaction 模块内部和外部（如 tool compact 钩子）使用。
  */
 
+import { convertToModelMessages, type ModelMessage, type UIMessage } from "ai";
+
 import type { ZapvolMessage } from "@zapvol/common";
 
 /** 简易 token 估算：1 token ≈ 4 字符 */
@@ -44,7 +46,57 @@ export function truncateHead(s: string, keepChars: number, suffix: string): stri
   return `${s.slice(0, keepChars)}...[truncated${suffix}]`;
 }
 
+/** 将 UIMessage 转为 ModelMessage，跳过未完成的工具调用 */
+export function toModelMessages<T extends UIMessage>(messages: T[]): Promise<ModelMessage[]> {
+  return convertToModelMessages(messages, { ignoreIncompleteToolCalls: true });
+}
+
 /** 将 unknown 值序列化为字符串（已经是 string 则直接返回） */
 export function stringifyValue(value: unknown): string {
   return typeof value === "string" ? value : JSON.stringify(value);
+}
+
+// ---------------------------------------------------------------------------
+// Section formatting
+// ---------------------------------------------------------------------------
+
+interface SummarySection {
+  title: string;
+  /** Bullet list items */
+  items?: string[];
+  /** Single text block (alternative to items) */
+  text?: string;
+  /** Bullet prefix, defaults to "- " */
+  bullet?: string;
+}
+
+/**
+ * Format a header + multiple optional sections into structured text for LLM consumption.
+ *
+ * Layout per section:
+ * ```
+ * ## Title
+ *
+ * - item 1
+ * - item 2
+ * ```
+ *
+ * Empty sections are silently skipped.
+ */
+export function formatSections(header: string, sections: SummarySection[], footer?: string): string {
+  const blocks: string[] = [header];
+
+  for (const section of sections) {
+    if (section.text) {
+      blocks.push(`## ${section.title}\n\n${section.text}`);
+    } else if (section.items && section.items.length > 0) {
+      const bullet = section.bullet ?? "- ";
+      const list = section.items.map((item) => `${bullet}${item}`).join("\n");
+      blocks.push(`## ${section.title}\n\n${list}`);
+    }
+  }
+
+  if (footer) blocks.push(footer);
+
+  return blocks.join("\n\n");
 }

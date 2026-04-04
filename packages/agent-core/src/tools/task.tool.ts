@@ -13,6 +13,7 @@ import { taskBaseConfig, type TaskOutput } from "@zapvol/common/tools/task.tool"
 import { agentFactory } from "../agent-factory";
 import { getActiveAgentConfigs, getAgentConfigByType } from "../agents";
 import type { ZapvolContext } from "../context";
+import { noopLogger } from "../logger";
 
 const TASK_TOOL_PROMPT = `Launch an ephemeral subagent to handle complex, multistep independent tasks with isolated context windows.
 
@@ -159,6 +160,7 @@ export const taskServerConfig: ServerToolConfig<typeof taskInputSchema, TaskOutp
           type: agentConfig.agentType,
           tier: context.tier,
           context,
+          logger: noopLogger,
         });
 
         const taskMessage = instructions ? `${description}\n\nAdditional Instructions:\n${instructions}` : description;
@@ -173,7 +175,7 @@ export const taskServerConfig: ServerToolConfig<typeof taskInputSchema, TaskOutp
         for await (const part of uiStream) {
           context.writeTransient(DataPartEvent.TOOL_STREAM, {
             toolCallId,
-            chunk: { kind: "agent", part },
+            chunk: { kind: "agent", type: "step", data: part },
           });
         }
 

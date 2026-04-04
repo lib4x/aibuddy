@@ -35,12 +35,12 @@ export function TaskItem({ task }: TaskItemProps) {
 
   const [renameOpen, setRenameOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
-  const [newTitle, setNewTitle] = useState(task.title);
+  const [newTitle, setNewTitle] = useState(task.title ?? "");
   const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (renameOpen) {
-      setNewTitle(task.title);
+      setNewTitle(task.title ?? "");
       setTimeout(() => inputRef.current?.select(), 50);
     }
   }, [renameOpen, task.title]);
@@ -67,7 +67,7 @@ export function TaskItem({ task }: TaskItemProps) {
       <SidebarMenuItem>
         <SidebarMenuButton
           isActive={isActive}
-          tooltip={task.title}
+          tooltip={task.title || t("untitled")}
           size="sm"
           onClick={() => navigate(`/tasks/${task.id}`)}
           className={cn("cursor-default", task.isRunning && "text-primary hover:text-primary/90")}
@@ -79,7 +79,9 @@ export function TaskItem({ task }: TaskItemProps) {
           ) : (
             <Clock className="size-4 shrink-0" />
           )}
-          <span className="truncate">{task.title}</span>
+          <span className={cn("truncate", !task.title && "text-muted-foreground italic")}>
+            {task.title || t("untitled")}
+          </span>
         </SidebarMenuButton>
 
         <DropdownMenu>
@@ -142,7 +144,7 @@ export function TaskItem({ task }: TaskItemProps) {
             <div className="flex flex-col gap-1">
               <p className="text-base font-semibold">{t("deleteTitle")}</p>
               <p className="text-muted-foreground text-sm">
-                {t("deleteConfirm", { title: task.title })}
+                {t("deleteConfirm", { title: task.title || t("untitled") })}
                 <br />
                 {t("deleteWarning")}
               </p>

@@ -37,16 +37,12 @@ export function createTaskService(db: Database) {
     },
 
     async create(userId: string, data: CreateTaskInput): Promise<CreateTaskData> {
-      const textContent = extractText(data.message.parts);
-      const title = textContent.slice(0, 100) || "Untitled";
-
       return db.transaction(async (tx) => {
         const [newTask] = await tx
           .insert(task)
           .values({
             userId,
             projectId: data.projectId ?? null,
-            title,
             messageCount: 1,
             lastMessageAt: new Date(),
           })
@@ -143,12 +139,3 @@ export function createTaskService(db: Database) {
 }
 
 export type TaskService = ReturnType<typeof createTaskService>;
-
-/** Extract text content from message parts for title generation */
-function extractText(parts: unknown[]): string {
-  return parts
-    .filter((p): p is { type: "text"; text: string } => (p as { type: string }).type === "text")
-    .map((p) => p.text)
-    .join(" ")
-    .trim();
-}

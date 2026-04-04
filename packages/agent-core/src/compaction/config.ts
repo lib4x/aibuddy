@@ -11,9 +11,8 @@
 
 /**
  * 预算比例：budget = contextWindow × 此值。超过 budget 触发压缩。
- * 默认 0.8
  */
-export const BUDGET_RATIO = 0.4;
+export const BUDGET_RATIO = 0.2;
 
 // ============================================================================
 // 工具截断（truncateTools — step compactor 机制一）

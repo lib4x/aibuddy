@@ -45,7 +45,7 @@ function replaceTemplateValues(
 ): Record<string, string> {
   const result: Record<string, string> = {};
   for (const [key, value] of Object.entries(record)) {
-    result[key] = value.replace(/\{\{(\w+)\}\}/g, (_, varName: string) => {
+    result[key] = value.replace(/\{\{(\w+)}}/g, (_, varName: string) => {
       return credentials[varName] ?? `{{${varName}}}`;
     });
   }

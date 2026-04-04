@@ -267,13 +267,8 @@ export function McpSelector() {
       }}
     >
       <PopoverTrigger asChild>
-        <PromptInputButton className="relative">
-          <Icon icon="mdi:puzzle-outline" className="size-4" />
-          {enabledCount > 0 && (
-            <span className="bg-primary text-primary-foreground absolute -top-0.5 -right-0.5 flex size-3.5 items-center justify-center rounded-full text-[9px] leading-none font-bold">
-              {enabledCount}
-            </span>
-          )}
+        <PromptInputButton>
+          <Icon icon="mdi:puzzle-outline" className={cn("size-4", enabledCount > 0 && "text-primary")} />
         </PromptInputButton>
       </PopoverTrigger>
 

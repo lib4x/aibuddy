@@ -173,10 +173,11 @@ function TaskGroup({
   onSelect,
 }: {
   label: string;
-  tasks: Array<{ id: string; title: string }>;
+  tasks: Array<{ id: string; title: string | null }>;
   currentTaskId?: string;
   onSelect: (id: string) => void;
 }) {
+  const { t } = useTranslation("task");
   return (
     <SidebarGroup className="py-1">
       <div className="text-muted-foreground px-4 pb-1 text-[10px] font-medium tracking-wider uppercase">{label}</div>
@@ -186,7 +187,7 @@ function TaskGroup({
             <SidebarMenuItem key={task.id}>
               <SidebarMenuButton size="sm" isActive={task.id === currentTaskId} onClick={() => onSelect(task.id)}>
                 <MessageSquareText className="size-3.5 shrink-0 opacity-50" />
-                <span className="truncate">{task.title}</span>
+                <span className="truncate">{task.title || t("untitled")}</span>
               </SidebarMenuButton>
             </SidebarMenuItem>
           ))}

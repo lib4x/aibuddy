@@ -1,0 +1,80 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 850 580" font-family="system-ui, -apple-system, sans-serif">
+  <defs>
+    <marker id="a1" markerWidth="8" markerHeight="6" refX="8" refY="3" orient="auto">
+      <path d="M0,0 L8,3 L0,6" fill="#475569"/>
+    </marker>
+    <marker id="a1-y" markerWidth="8" markerHeight="6" refX="8" refY="3" orient="auto">
+      <path d="M0,0 L8,3 L0,6" fill="#16a34a"/>
+    </marker>
+    <marker id="a1-n" markerWidth="8" markerHeight="6" refX="8" refY="3" orient="auto">
+      <path d="M0,0 L8,3 L0,6" fill="#dc2626"/>
+    </marker>
+  </defs>
+
+  <rect width="850" height="580" rx="12" fill="#fafafa" stroke="#e2e8f0"/>
+  <text x="425" y="32" text-anchor="middle" font-size="16" font-weight="700" fill="#0f172a">初始化压缩流程 (prepareInitialMessages)</text>
+
+  <!-- Step 1: Split -->
+  <rect x="300" y="55" width="250" height="50" rx="8" fill="#dbeafe" stroke="#93c5fd" stroke-width="1.5"/>
+  <text x="425" y="77" text-anchor="middle" font-size="12" font-weight="600" fill="#1e40af">1. splitRoundsAndTail()</text>
+  <text x="425" y="94" text-anchor="middle" font-size="10" fill="#3b82f6">[U₁,A₁, U₂,A₂, ..., Uₙ] → rounds[] + tail</text>
+
+  <!-- Step 2: Estimate -->
+  <rect x="300" y="125" width="250" height="45" rx="8" fill="#dbeafe" stroke="#93c5fd" stroke-width="1.5"/>
+  <text x="425" y="147" text-anchor="middle" font-size="12" font-weight="600" fill="#1e40af">2. 预估总 tokens</text>
+  <text x="425" y="162" text-anchor="middle" font-size="10" fill="#3b82f6">lastContextTokens + estimateTokens(tail)</text>
+  <line x1="425" y1="105" x2="425" y2="125" stroke="#475569" stroke-width="1.5" marker-end="url(#a1)"/>
+
+  <!-- Decision diamond -->
+  <polygon points="425,195 530,235 425,275 320,235" fill="#fef3c7" stroke="#fbbf24" stroke-width="1.5"/>
+  <text x="425" y="232" text-anchor="middle" font-size="11" font-weight="600" fill="#92400e">tokens</text>
+  <text x="425" y="246" text-anchor="middle" font-size="11" font-weight="600" fill="#92400e">&lt; budget?</text>
+  <line x1="425" y1="170" x2="425" y2="195" stroke="#475569" stroke-width="1.5" marker-end="url(#a1)"/>
+
+  <!-- YES path -->
+  <line x1="530" y1="235" x2="680" y2="235" stroke="#16a34a" stroke-width="1.5" marker-end="url(#a1-y)"/>
+  <text x="600" y="228" font-size="11" font-weight="600" fill="#16a34a">YES</text>
+  <rect x="680" y="215" width="140" height="40" rx="6" fill="#dcfce7" stroke="#86efac"/>
+  <text x="750" y="237" text-anchor="middle" font-size="11" fill="#166534">全部 raw</text>
+  <text x="750" y="250" text-anchor="middle" font-size="9" fill="#16a34a">无需压缩</text>
+
+  <!-- NO path -->
+  <line x1="425" y1="275" x2="425" y2="305" stroke="#dc2626" stroke-width="1.5" marker-end="url(#a1-n)"/>
+  <text x="440" y="295" font-size="11" font-weight="600" fill="#dc2626">NO</text>
+
+  <!-- Phase 1 -->
+  <rect x="200" y="305" width="450" height="95" rx="8" fill="#eff6ff" stroke="#93c5fd" stroke-width="1.5"/>
+  <text x="425" y="328" text-anchor="middle" font-size="13" font-weight="600" fill="#1e40af">Phase 1: GlobalSummary 覆盖</text>
+
+  <text x="220" y="352" font-size="10" fill="#475569">1. 找到 checkpointMessageId 对应的轮次索引</text>
+  <text x="220" y="369" font-size="10" fill="#475569">2. checkpoint 及之前的轮次 → 标记为 "covered"</text>
+  <text x="220" y="386" font-size="10" fill="#475569">3. remaining -= (coveredTokens - globalSummaryTokens)</text>
+
+  <!-- Phase 2 -->
+  <rect x="200" y="420" width="450" height="95" rx="8" fill="#fef3c7" stroke="#fbbf24" stroke-width="1.5"/>
+  <text x="425" y="443" text-anchor="middle" font-size="13" font-weight="600" fill="#92400e">Phase 2: RoundSummary 逐轮替换</text>
+
+  <text x="220" y="467" font-size="10" fill="#475569">for i = (checkpointIdx+1) .. rounds.length:</text>
+  <text x="235" y="484" font-size="10" fill="#475569">if remaining &lt;= 0: break</text>
+  <text x="235" y="501" font-size="10" fill="#475569">status[i] = "summary", remaining -= (original - summary)Tokens</text>
+
+  <line x1="425" y1="400" x2="425" y2="420" stroke="#475569" stroke-width="1.5" marker-end="url(#a1)"/>
+
+  <!-- Build result -->
+  <rect x="200" y="535" width="450" height="35" rx="6" fill="#f0fdf4" stroke="#86efac" stroke-width="1.5"/>
+  <text x="425" y="557" text-anchor="middle" font-size="11" font-weight="600" fill="#166534">buildResult() → initialModelMessages + roundFallbacks</text>
+  <line x1="425" y1="515" x2="425" y2="535" stroke="#475569" stroke-width="1.5" marker-end="url(#a1)"/>
+
+  <!-- Side note: status array -->
+  <rect x="30" y="310" width="150" height="195" rx="6" fill="#fff" stroke="#e2e8f0" stroke-dasharray="4,3"/>
+  <text x="105" y="332" text-anchor="middle" font-size="11" font-weight="600" fill="#475569">status[] 示例</text>
+  <text x="45" y="355" font-size="10" fill="#7e22ce">R₁: covered</text>
+  <text x="45" y="373" font-size="10" fill="#7e22ce">R₂: covered</text>
+  <text x="45" y="391" font-size="10" fill="#3b82f6">R₃: summary</text>
+  <text x="45" y="409" font-size="10" fill="#3b82f6">R₄: summary</text>
+  <text x="45" y="427" font-size="10" fill="#16a34a">R₅: raw</text>
+  <text x="45" y="445" font-size="10" fill="#16a34a">R₆: raw</text>
+  <text x="45" y="470" font-size="9" fill="#94a3b8">R₅, R₆ 生成</text>
+  <text x="45" y="484" font-size="9" fill="#94a3b8">roundFallback</text>
+  <text x="45" y="498" font-size="9" fill="#94a3b8">供运行时消费</text>
+</svg>

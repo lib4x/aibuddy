@@ -1,11 +1,12 @@
 import { useMemo } from "react";
 import type { ComponentType } from "react";
-import { CheckCircle } from "lucide-react";
+import { AlertTriangle, CheckCircle } from "lucide-react";
 import z from "zod";
 
 import type { ToolComponentProps, ZapvolMessagePart } from "@zapvol/common";
 import {
   getDisplayTodo,
+  type TodoCorrection,
   type todoItemSchema,
   type WriteTodosInput,
   type WriteTodosOutput,
@@ -39,7 +40,14 @@ export const WriteTodosComponent = (
   const input = part.input as WriteTodosInputWithSubparts;
   const data = part.output as WriteTodosOutput | undefined;
 
+  // Use server-merged todos (authoritative) — already set by useAgentMessage via buildMergedPart
   const displayTodo = useMemo(() => getDisplayTodo(input.todos), [input.todos]);
+
+  // Check if this todo was auto-corrected
+  const correction = useMemo((): TodoCorrection | undefined => {
+    if (!data?.corrections || !displayTodo) return undefined;
+    return data.corrections.find((c) => c.todoId === displayTodo.id);
+  }, [data?.corrections, displayTodo]);
 
   if (!data || (!input.todos?.length && input.statusOverride !== "done")) {
     return null;
@@ -47,6 +55,7 @@ export const WriteTodosComponent = (
 
   const hasSubparts = !!input.subparts?.length;
   const isDone = input.statusOverride === "done";
+  const hasCorrection = !!correction;
 
   return (
     <QueueSection showLine={input.hasNext} defaultOpen={!isDone}>
@@ -61,7 +70,9 @@ export const WriteTodosComponent = (
         <QueueSectionLabel
           hideArrow={!hasSubparts}
           icon={
-            isDone ? (
+            hasCorrection ? (
+              <AlertTriangle className="text-warning size-4" />
+            ) : isDone ? (
               <CheckCircle className="text-muted-foreground size-4" />
             ) : (
               <span className="flex size-4 items-center justify-center">
@@ -72,6 +83,9 @@ export const WriteTodosComponent = (
           label={
             <QueueItemContent className={isDone && !hasSubparts ? "text-muted-foreground" : "text-foreground"}>
               {displayTodo?.content || "所有待办已完成"}
+              {hasCorrection && (
+                <span className="text-warning ml-1.5 text-xs font-normal">({correctionLabel(correction)})</span>
+              )}
             </QueueItemContent>
           }
         />
@@ -89,3 +103,14 @@ export const WriteTodosComponent = (
     </QueueSection>
   );
 };
+
+function correctionLabel(correction: TodoCorrection): string {
+  switch (correction.type) {
+    case "restored_done":
+      return "auto-restored";
+    case "restored_in_progress":
+      return "auto-restored, was skipped";
+    case "status_rollback_blocked":
+      return "rollback blocked";
+  }
+}

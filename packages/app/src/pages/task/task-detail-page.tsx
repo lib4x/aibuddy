@@ -102,7 +102,7 @@ function isPendingRecent(taskId: string): boolean {
 
 interface TaskDetailContentProps {
   id: string;
-  title: string;
+  title: string | null;
   isActive: boolean;
   historicMessages: MessageData[];
   streamStatus: TaskStreamStatus;

@@ -1,4 +1,6 @@
 import { useRef, useState } from "react";
+import { Icon } from "@iconify/react";
+import { useQueryClient } from "@tanstack/react-query";
 import { Camera, Loader2, Mail, User as UserIcon } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
@@ -11,13 +13,21 @@ import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/in
 import { Label } from "@/components/ui/label";
 import { ScrollAreaShadow } from "@/components/ui/scroll-area-shadow";
 import { Separator } from "@/components/ui/separator";
+import { useUserService } from "@/context/service-context";
 import { useSession } from "@/hooks/use-auth";
 
-const LINKED_ACCOUNTS = ["Google", "Github", "Instagram", "Discord"];
+const LINKED_ACCOUNTS = [
+  { name: "Google", icon: "simple-icons:google", color: "#4285F4" },
+  { name: "Github", icon: "simple-icons:github", color: "#181717" },
+  { name: "Instagram", icon: "simple-icons:instagram", color: "#E4405F" },
+  { name: "Discord", icon: "simple-icons:discord", color: "#5865F2" },
+];
 
 export function GeneralPage() {
   const { t } = useTranslation("settings");
   const { data: user } = useSession();
+  const userService = useUserService();
+  const queryClient = useQueryClient();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [isUploading, setIsUploading] = useState(false);
   const [username, setUsername] = useState(user?.username || "");
@@ -31,7 +41,8 @@ export function GeneralPage() {
 
     setIsUploading(true);
     try {
-      // TODO: call avatar upload API
+      await userService.uploadAvatar(file);
+      void queryClient.invalidateQueries({ queryKey: ["auth", "session"] });
     } finally {
       setIsUploading(false);
       if (fileInputRef.current) fileInputRef.current.value = "";
@@ -159,11 +170,13 @@ export function GeneralPage() {
                   {t("general.linkedAccountsDesc", "Manage your linked accounts and their permissions.")}
                 </p>
                 <div className="mt-4 space-y-3">
-                  {LINKED_ACCOUNTS.map((acctName) => (
-                    <div key={acctName} className="flex items-center justify-between gap-3">
+                  {LINKED_ACCOUNTS.map((acct) => (
+                    <div key={acct.name} className="flex items-center justify-between gap-3">
                       <div className="flex min-w-0 items-center gap-4">
-                        <div className="bg-muted size-10 rounded-lg" />
-                        <p className="truncate font-medium">Sign in with {acctName}</p>
+                        <div className="bg-muted flex size-10 items-center justify-center rounded-lg">
+                          <Icon icon={acct.icon} style={{ color: acct.color }} className="size-5" />
+                        </div>
+                        <p className="truncate font-medium">Sign in with {acct.name}</p>
                       </div>
                       <Button type="button" variant="outline" size="sm" className="shrink-0 rounded-full">
                         {t("general.connect", "Connect")}

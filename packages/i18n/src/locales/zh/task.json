@@ -77,5 +77,18 @@
     "toolAwaiting": "工具等待输入...",
     "thinking": "思考中..."
   },
+  "agentState": {
+    "sandbox_starting": "启动沙箱中...",
+    "sandbox_ready": "沙箱启动完成",
+    "building_context": "构建上下文...",
+    "connecting_mcp": "连接 MCP 服务...",
+    "building_agent": "构建智能体...",
+    "agent_running": "智能体运行中...",
+    "generating": "生成中...",
+    "executing": "执行中...",
+    "completed": "完成",
+    "error": "出错",
+    "aborted": "已中断"
+  },
   "export": "导出为 Markdown"
 }

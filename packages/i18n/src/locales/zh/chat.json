@@ -7,13 +7,13 @@
   "sidebar": {
     "title": "智能体",
     "allChats": "所有聊天",
-    "contacts": "联系人",
+    "agents": "智能体",
     "muted": "已静音",
     "archived": "已归档",
     "searchChats": "搜索聊天...",
-    "searchContacts": "搜索联系人...",
+    "searchAgents": "搜索智能体...",
     "noChats": "暂无聊天",
-    "noContacts": "未找到联系人",
+    "noAgents": "未找到智能体",
     "noMuted": "暂无静音聊天",
     "noArchived": "暂无归档聊天"
   },
@@ -23,7 +23,7 @@
     "heroSubtitle": "选择一个专业智能体开始对话，或从侧边栏选择已有聊天。",
     "start": "开始",
     "orContinue": "或继续已有对话",
-    "browseContacts": "浏览所有联系人",
+    "browseAgents": "浏览所有智能体",
     "codeAssistant": "代码助手",
     "codeTagline": "调试、审查和生成任何语言或框架的代码。",
     "writingCoach": "写作教练",
@@ -34,22 +34,32 @@
     "generalTagline": "回答问题、头脑风暴和协助日常事务。"
   },
   "header": {
+    "online": "在线",
+    "offline": "离线",
     "lastSeenRecently": "最近在线",
-    "toggleProfile": "切换个人资料",
+    "toggleProfile": "查看智能体信息",
     "unmute": "取消静音",
     "chatSettings": "聊天设置",
-    "blockUser": "屏蔽用户",
     "deleteChat": "删除聊天"
   },
   "input": {
     "writeMessage": "输入消息...",
+    "agentThinking": "智能体正在思考...",
     "enterMessage": "请输入消息"
   },
   "detail": {
-    "chatInfo": "聊天信息",
-    "frontendDeveloper": "前端开发者",
-    "images": "图片",
-    "files": "文件",
-    "notification": "通知"
+    "agentInfo": "智能体信息",
+    "prompt": "提示词",
+    "tools": "工具",
+    "skills": "技能",
+    "promptHint": "点击编辑引导智能体行为的系统提示词。",
+    "noPrompt": "暂未设置指令。点击添加系统提示词。",
+    "noTools": "此智能体未配置工具。",
+    "save": "保存",
+    "saving": "保存中...",
+    "cancel": "取消",
+    "enabled": "启用",
+    "disabled": "关闭",
+    "model": "模型"
   }
 }

@@ -1,8 +1,10 @@
-import type { McpAuthType, McpServer } from "@zapvol/common";
+import type { McpAuthType, McpServer, McpServerTool, McpToolSetting } from "@zapvol/common";
 
-import type { mcpServer } from "@/db/schema";
+import type { mcpServer, mcpServerTool, userMcpTool } from "@/db/schema";
 
 type McpServerRow = typeof mcpServer.$inferSelect;
+type McpServerToolRow = typeof mcpServerTool.$inferSelect;
+type UserMcpToolRow = typeof userMcpTool.$inferSelect;
 
 // ---- DB -> API ----
 
@@ -38,5 +40,27 @@ export function toMcpServer(
     enabled: row.enabled,
     sortOrder: row.sortOrder,
     createdAt: row.createdAt.getTime(),
+  };
+}
+
+// ---- McpServerTool: DB -> API ----
+
+export function toMcpServerTool(row: McpServerToolRow): McpServerTool {
+  return {
+    id: row.id,
+    name: row.name,
+    description: row.description,
+    inputSchema: row.inputSchema as McpServerTool["inputSchema"],
+    category: row.category as McpServerTool["category"],
+    discoveredAt: row.discoveredAt.getTime(),
+  };
+}
+
+// ---- UserMcpToolSetting: DB -> API ----
+
+export function toMcpToolSetting(row: UserMcpToolRow): McpToolSetting {
+  return {
+    toolName: row.toolName,
+    permission: row.permission as McpToolSetting["permission"],
   };
 }

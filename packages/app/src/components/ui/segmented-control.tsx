@@ -1,0 +1,55 @@
+import type { ReactNode } from "react";
+
+import { cn } from "@/lib/utils";
+
+export interface SegmentedControlOption<T extends string> {
+  value: T;
+  label?: string;
+  icon?: ReactNode;
+}
+
+interface SegmentedControlProps<T extends string> {
+  value: T;
+  onChange: (value: T) => void;
+  options: SegmentedControlOption<T>[];
+  size?: "sm" | "default";
+  className?: string;
+}
+
+export function SegmentedControl<T extends string>({
+  value,
+  onChange,
+  options,
+  size = "default",
+  className,
+}: SegmentedControlProps<T>) {
+  return (
+    <div className={cn("bg-muted flex rounded-md", size === "sm" ? "gap-0.5 p-0.5 text-xs" : "p-1 text-xs", className)}>
+      {options.map((opt) => (
+        <button
+          key={opt.value}
+          type="button"
+          onClick={() => onChange(opt.value)}
+          className={cn(
+            "shrink-0 cursor-pointer rounded-sm whitespace-nowrap transition-colors",
+            size === "sm" ? "px-2 py-0.5" : "px-2.5 py-1",
+            opt.icon && !opt.label && (size === "sm" ? "p-1" : "p-1.5"),
+            "font-medium",
+            value === opt.value
+              ? "bg-background text-foreground shadow-sm"
+              : "text-muted-foreground hover:text-foreground",
+          )}
+        >
+          {opt.icon && opt.label ? (
+            <span className="flex items-center gap-1.5">
+              {opt.icon}
+              {opt.label}
+            </span>
+          ) : (
+            (opt.icon ?? opt.label)
+          )}
+        </button>
+      ))}
+    </div>
+  );
+}

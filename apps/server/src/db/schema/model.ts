@@ -62,7 +62,7 @@ export const tierConfig = pgTable(
     description: text("description"),
     defaultModelId: uuid("default_model_id").references(() => model.id),
     compactionModelId: uuid("compaction_model_id").references(() => model.id),
-    allowedTools: jsonb("allowed_tools").default([]).notNull(),
+    allowedTools: jsonb("allowed_tools").$type<string[]>().default([]).notNull(),
     maxSteps: integer("max_steps").default(30).notNull(),
     monthlyCredits: integer("monthly_credits").default(0).notNull(),
     creditRate: real("credit_rate").default(1000).notNull(),

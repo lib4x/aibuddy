@@ -1,5 +1,14 @@
-import type { CreateTaskData, CreateTaskInput, MessageData, Task, TaskDetail, UpdateTaskInput } from "@zapvol/common";
+import type {
+  CreateTaskData,
+  CreateTaskInput,
+  MessageData,
+  Task,
+  TaskDetail,
+  TaskStreamStatus,
+  UpdateTaskInput,
+} from "@zapvol/common";
 
+import type { TaskMessagesResult } from "../../contracts/task.contract";
 import type { RequestFn } from "../request";
 
 export function createTaskModule(request: RequestFn) {
@@ -30,7 +39,7 @@ export function createTaskModule(request: RequestFn) {
       if (options?.limit) params.set("limit", String(options.limit));
       if (options?.afterSequence) params.set("afterSequence", String(options.afterSequence));
       const query = params.toString() ? `?${params}` : "";
-      return request<MessageData[]>(`/api/tasks/${id}/messages${query}`);
+      return request<TaskMessagesResult>(`/api/tasks/${id}/messages${query}`);
     },
 
     abort: (id: string) => request<void>(`/api/tasks/${id}/abort`, { method: "POST" }),

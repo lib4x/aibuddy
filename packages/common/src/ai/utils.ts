@@ -6,8 +6,21 @@
 import { isToolUIPart } from "ai";
 import type { UIMessage } from "ai";
 
-import type { ModelTier } from "../types/ai";
+import type { DataPartEventType, ModelTier } from "../types/ai";
 import { STOP_TOOL_NAMES, type ToolName } from "./constants";
+
+// ============================================================================
+// Data part utilities
+// ============================================================================
+
+/**
+ * Extract the real DataPartEvent type from a stream data part.
+ * Vercel AI SDK's useChat prefixes custom events with "data-".
+ * This function safely strips that prefix to return the standard DataPartEventType.
+ */
+export function extractDataPartEvent(part: { type: string }): DataPartEventType | string {
+  return part.type.replace(/^data-/, "") as DataPartEventType;
+}
 
 // ============================================================================
 // Tier utilities
@@ -73,10 +86,17 @@ export function shouldSendAutomatically(messages: UIMessage[]): boolean {
 
 /**
  * Extract the tool name from a tool UI part type string.
- * "tool-read_file" → "read_file"
+ *
+ * part.type 格式：
+ * - "tool-{toolName}" - 标准工具
+ * - "dynamic-tool-{toolName}" - 动态工具
+ *
+ * @example
+ * extractToolName("tool-confirm") // "confirm"
+ * extractToolName("dynamic-tool-tavily_search") // "tavily_search"
  */
 export function extractToolName(type: string): string {
-  return type.replace(/^tool-/, "");
+  return type.replace(/^(tool-|dynamic-tool-)/, "");
 }
 
 function getToolName(part: unknown): string | undefined {

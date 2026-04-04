@@ -1,4 +1,6 @@
 import { createAdminModule } from "./modules/admin";
+import { createAgentModule } from "./modules/agent";
+import { createAgentPromptModule } from "./modules/agent-prompt";
 import { createApiKeyModule } from "./modules/api-key";
 import { createChatModule } from "./modules/chat";
 import { createCreditModule } from "./modules/credit";
@@ -15,6 +17,8 @@ export function createApiClient(baseURL = "") {
 
   return {
     admin: createAdminModule(request),
+    agent: createAgentModule(request),
+    agentPrompt: createAgentPromptModule(request),
     apiKey: createApiKeyModule(request),
     chat: createChatModule(request),
     credit: createCreditModule(request),

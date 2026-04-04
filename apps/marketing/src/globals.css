@@ -1,1 +1,199 @@
 @import "tailwindcss";
+@plugin "@tailwindcss/typography";
+
+@theme {
+  --font-sans: "Merienda", cursive, ui-sans-serif, system-ui, sans-serif;
+  --font-docs: "Nunito", ui-sans-serif, system-ui, sans-serif;
+  --color-surface: var(--t-surface);
+  --color-surface-raised: var(--t-surface-raised);
+  --color-surface-overlay: var(--t-surface-overlay);
+  --color-border-subtle: var(--t-border-subtle);
+  --color-border-hover: var(--t-border-hover);
+  --color-text-primary: var(--t-text-primary);
+  --color-text-secondary: var(--t-text-secondary);
+  --color-text-tertiary: var(--t-text-tertiary);
+  --color-accent: #8b5cf6;
+  --color-accent-hover: #a78bfa;
+}
+
+/* ── Dark theme (default) ── */
+:root,
+[data-theme="dark"] {
+  --t-surface: #0a0a0a;
+  --t-surface-raised: #141414;
+  --t-surface-overlay: rgba(255, 255, 255, 0.05);
+  --t-border-subtle: rgba(255, 255, 255, 0.08);
+  --t-border-hover: rgba(255, 255, 255, 0.15);
+  --t-text-primary: #f5f5f5;
+  --t-text-secondary: #a1a1aa;
+  --t-text-tertiary: #71717a;
+}
+
+/* ── Light theme ── */
+[data-theme="light"] {
+  --t-surface: #ffffff;
+  --t-surface-raised: #f4f4f5;
+  --t-surface-overlay: rgba(0, 0, 0, 0.03);
+  --t-border-subtle: rgba(0, 0, 0, 0.1);
+  --t-border-hover: rgba(0, 0, 0, 0.2);
+  --t-text-primary: #18181b;
+  --t-text-secondary: #52525b;
+  --t-text-tertiary: #a1a1aa;
+}
+
+/* Grid background pattern */
+.bg-grid {
+  background-image:
+    linear-gradient(rgba(255, 255, 255, 0.03) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.03) 1px, transparent 1px);
+  background-size: 64px 64px;
+}
+
+/* Gradient glow orb */
+.glow-orb {
+  position: absolute;
+  width: 600px;
+  height: 600px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(139, 92, 246, 0.15) 0%, transparent 70%);
+  filter: blur(80px);
+  pointer-events: none;
+}
+
+/* Gradient text */
+.text-gradient {
+  background: linear-gradient(135deg, #f5f5f5 0%, #8b5cf6 50%, #06b6d4 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+}
+
+/* Glass card */
+.glass-card {
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 16px;
+  backdrop-filter: blur(12px);
+  transition: all 0.3s ease;
+}
+
+.glass-card:hover {
+  background: rgba(255, 255, 255, 0.06);
+  border-color: rgba(139, 92, 246, 0.3);
+  box-shadow: 0 0 40px rgba(139, 92, 246, 0.08);
+}
+
+/* Shimmer animation for badge */
+@keyframes shimmer {
+  0% {
+    background-position: -200% center;
+  }
+  100% {
+    background-position: 200% center;
+  }
+}
+
+.badge-shimmer {
+  background: linear-gradient(
+    90deg,
+    rgba(139, 92, 246, 0.2) 0%,
+    rgba(139, 92, 246, 0.4) 50%,
+    rgba(139, 92, 246, 0.2) 100%
+  );
+  background-size: 200% auto;
+  animation: shimmer 3s linear infinite;
+}
+
+/* Gradient border button */
+.btn-gradient {
+  position: relative;
+  background: linear-gradient(135deg, #8b5cf6, #06b6d4);
+  border-radius: 12px;
+  padding: 1px;
+}
+
+.btn-gradient > span {
+  display: block;
+  background: var(--color-surface);
+  border-radius: 11px;
+  padding: 10px 24px;
+  font-weight: 500;
+  color: var(--color-text-primary);
+  transition: background 0.2s ease;
+}
+
+.btn-gradient:hover > span {
+  background: transparent;
+}
+
+/* Fade in animation */
+@keyframes fade-in-up {
+  from {
+    opacity: 0;
+    transform: translateY(20px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-fade-in-up {
+  animation: fade-in-up 0.8s ease-out forwards;
+}
+
+.animate-delay-100 {
+  animation-delay: 0.1s;
+  opacity: 0;
+}
+.animate-delay-200 {
+  animation-delay: 0.2s;
+  opacity: 0;
+}
+.animate-delay-300 {
+  animation-delay: 0.3s;
+  opacity: 0;
+}
+.animate-delay-400 {
+  animation-delay: 0.4s;
+  opacity: 0;
+}
+
+/* ── Shiki dual theme ── */
+[data-theme="dark"] .astro-code,
+[data-theme="dark"] .astro-code span {
+  color: var(--shiki-dark) !important;
+  background-color: transparent !important;
+}
+
+[data-theme="dark"] pre.astro-code {
+  background-color: var(--shiki-dark-bg) !important;
+}
+
+[data-theme="light"] .astro-code,
+[data-theme="light"] .astro-code span {
+  color: var(--shiki-light) !important;
+  background-color: transparent !important;
+}
+
+[data-theme="light"] pre.astro-code {
+  background-color: var(--shiki-light-bg, #fff) !important;
+}
+
+/* ── Inline code only (not inside pre) ── */
+.prose :where(:not(pre) > code) {
+  border-radius: 0.25rem;
+  border: 1px solid var(--t-border-subtle);
+  background: var(--t-surface-raised);
+  padding: 0.15em 0.4em;
+  font-size: 0.875em;
+}
+
+/* ── Code inside pre: reset ── */
+.prose :where(pre > code) {
+  border: none;
+  background: transparent;
+  padding: 0;
+  font-size: inherit;
+  border-radius: 0;
+}

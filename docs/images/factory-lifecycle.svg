@@ -1,0 +1,113 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 740" font-family="system-ui, -apple-system, sans-serif">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto">
+      <path d="M 0 1 L 8 5 L 0 9 z" fill="#6366f1"/>
+    </marker>
+    <marker id="arrow-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto">
+      <path d="M 0 1 L 8 5 L 0 9 z" fill="#94a3b8"/>
+    </marker>
+  </defs>
+
+  <rect width="860" height="740" rx="12" fill="#f8fafc" stroke="#e2e8f0"/>
+
+  <!-- Title -->
+  <text x="430" y="34" text-anchor="middle" font-size="18" font-weight="700" fill="#0f172a">工厂函数初始化生命周期</text>
+  <text x="430" y="54" text-anchor="middle" font-size="12" fill="#64748b">const uploadService = createUploadService(db, r2)</text>
+
+  <!-- ===== Timeline ===== -->
+  <line x1="60" y1="80" x2="60" y2="700" stroke="#cbd5e1" stroke-width="2" stroke-dasharray="6,4"/>
+
+  <!-- ===== Phase 1 ===== -->
+  <circle cx="60" cy="100" r="16" fill="#6366f1"/>
+  <text x="60" y="105" text-anchor="middle" font-size="13" font-weight="700" fill="white">1</text>
+
+  <rect x="96" y="80" width="730" height="56" rx="8" fill="white" stroke="#c7d2fe" stroke-width="1.5"/>
+  <text x="116" y="103" font-size="13" font-weight="600" fill="#3730a3">调用 createUploadService(db, r2)</text>
+  <text x="116" y="124" font-size="12" fill="#64748b">参数 db、r2 进入函数作用域，成为闭包可捕获的变量</text>
+
+  <!-- Arrow 1→2 -->
+  <line x1="60" y1="150" x2="60" y2="178" stroke="#6366f1" stroke-width="2" marker-end="url(#arrow)"/>
+
+  <!-- ===== Phase 2 ===== -->
+  <circle cx="60" cy="200" r="16" fill="#6366f1"/>
+  <text x="60" y="205" text-anchor="middle" font-size="13" font-weight="700" fill="white">2</text>
+
+  <rect x="96" y="170" width="730" height="178" rx="8" fill="#faf5ff" stroke="#c084fc" stroke-width="1.5" stroke-dasharray="6,3"/>
+  <text x="116" y="194" font-size="11" font-weight="600" fill="#7c3aed">闭包作用域（Closure Scope）— 外部不可直接访问</text>
+
+  <!-- 3 variable boxes, evenly spaced -->
+  <rect x="116" y="208" width="218" height="44" rx="6" fill="white" stroke="#e9d5ff"/>
+  <text x="132" y="228" font-size="12" font-weight="500" fill="#6d28d9">const log = createLogger(…)</text>
+  <text x="132" y="244" font-size="10" fill="#94a3b8">先初始化 — 后续代码可能依赖它</text>
+
+  <rect x="354" y="208" width="218" height="44" rx="6" fill="white" stroke="#e9d5ff"/>
+  <text x="370" y="228" font-size="12" font-weight="500" fill="#6d28d9">const UPLOAD_DIR = join(…)</text>
+  <text x="370" y="244" font-size="10" fill="#94a3b8">常量计算 — 只执行一次</text>
+
+  <rect x="592" y="208" width="218" height="44" rx="6" fill="white" stroke="#e9d5ff"/>
+  <text x="608" y="228" font-size="12" font-weight="500" fill="#6d28d9">mkdirSync(UPLOAD_DIR)</text>
+  <text x="608" y="244" font-size="10" fill="#94a3b8">副作用 — 立即执行的逻辑</text>
+
+  <!-- Horizontal arrows between boxes: box1 right edge → box2 left edge -->
+  <line x1="338" y1="230" x2="350" y2="230" stroke="#94a3b8" stroke-width="1.2" marker-end="url(#arrow-g)"/>
+  <line x1="576" y1="230" x2="588" y2="230" stroke="#94a3b8" stroke-width="1.2" marker-end="url(#arrow-g)"/>
+
+  <text x="116" y="278" font-size="12" fill="#64748b">
+    <tspan font-weight="600" fill="#7c3aed">执行顺序：</tspan>
+    <tspan fill="#475569">从上到下逐行执行，所有闭包变量在 return 之前完成初始化。</tspan>
+  </text>
+
+  <rect x="116" y="292" width="694" height="40" rx="6" fill="#fef3c7" stroke="#fbbf24"/>
+  <text x="132" y="310" font-size="12" fill="#92400e">
+    <tspan font-weight="600">关键点：</tspan> 参数(db, r2) + 闭包变量(log, UPLOAD_DIR) 共同构成"私有状态"，
+  </text>
+  <text x="132" y="326" font-size="12" fill="#92400e">等价于 class 的 private 属性，但通过词法作用域实现，外部完全无法访问。</text>
+
+  <!-- Arrow 2→3 -->
+  <line x1="60" y1="360" x2="60" y2="388" stroke="#6366f1" stroke-width="2" marker-end="url(#arrow)"/>
+
+  <!-- ===== Phase 3 ===== -->
+  <circle cx="60" cy="410" r="16" fill="#6366f1"/>
+  <text x="60" y="415" text-anchor="middle" font-size="13" font-weight="700" fill="white">3</text>
+
+  <rect x="96" y="380" width="730" height="142" rx="8" fill="white" stroke="#86efac" stroke-width="1.5"/>
+  <text x="116" y="403" font-size="11" font-weight="600" fill="#15803d">return { … } — 返回公开 API 对象</text>
+
+  <rect x="116" y="414" width="280" height="44" rx="6" fill="#f0fdf4" stroke="#86efac"/>
+  <text x="132" y="434" font-size="12" font-weight="600" fill="#166534">async upload(userId, file)</text>
+  <text x="132" y="450" font-size="10" fill="#64748b">内部可访问 db, r2, log, UPLOAD_DIR</text>
+
+  <rect x="416" y="414" width="280" height="44" rx="6" fill="#f0fdf4" stroke="#86efac"/>
+  <text x="432" y="434" font-size="12" font-weight="600" fill="#166534">async getById(id)</text>
+  <text x="432" y="450" font-size="10" fill="#64748b">内部可访问 db</text>
+
+  <rect x="116" y="474" width="694" height="36" rx="6" fill="#ecfdf5" stroke="#86efac"/>
+  <text x="132" y="492" font-size="12" fill="#065f46">
+    <tspan font-weight="600">方法此时只是定义，并未执行。</tspan>
+    <tspan fill="#047857">每个方法平级，无初始化顺序 — 都独立引用闭包。</tspan>
+  </text>
+
+  <!-- Arrow 3→4 -->
+  <line x1="60" y1="536" x2="60" y2="564" stroke="#6366f1" stroke-width="2" marker-end="url(#arrow)"/>
+
+  <!-- ===== Phase 4 ===== -->
+  <circle cx="60" cy="586" r="16" fill="#6366f1"/>
+  <text x="60" y="591" text-anchor="middle" font-size="13" font-weight="700" fill="white">4</text>
+
+  <rect x="96" y="560" width="730" height="112" rx="8" fill="white" stroke="#93c5fd" stroke-width="1.5"/>
+  <text x="116" y="583" font-size="11" font-weight="600" fill="#1d4ed8">调用时（惰性执行）— uploadService.upload(userId, file)</text>
+
+  <text x="116" y="610" font-size="12" fill="#475569">方法体内的代码<tspan font-weight="600" fill="#1e40af">此刻</tspan>才真正执行：</text>
+  <text x="136" y="630" font-size="12" fill="#475569">- 通过闭包访问 db → 执行数据库查询</text>
+  <text x="136" y="648" font-size="12" fill="#475569">- 通过闭包访问 r2 → 上传文件到 R2</text>
+  <text x="136" y="666" font-size="12" fill="#475569">- 通过闭包访问 log → 记录日志</text>
+
+  <rect x="530" y="598" width="280" height="60" rx="6" fill="#fef2f2" stroke="#fca5a5"/>
+  <text x="546" y="618" font-size="12" font-weight="600" fill="#dc2626">没有 this！</text>
+  <text x="546" y="636" font-size="12" fill="#475569">闭包引用是词法绑定的，不管方法</text>
+  <text x="546" y="652" font-size="12" fill="#475569">怎么传递、解构、回调，引用永远正确。</text>
+
+  <!-- Bottom summary -->
+  <rect x="40" y="700" width="780" height="26" rx="6" fill="#f1f5f9"/>
+  <text x="430" y="718" text-anchor="middle" font-size="11" fill="#64748b">创建时初始化状态（阶段 1-3）→ 调用时执行行为（阶段 4）→ 闭包是连接两者的桥梁</text>
+</svg>

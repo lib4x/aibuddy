@@ -25,7 +25,12 @@ Configuration:
 - Uses advanced search depth for comprehensive results
 - Excludes raw content and images for efficiency`;
 
-const tvly = tavily();
+let tvly: ReturnType<typeof tavily> | null = null;
+
+function getTavily() {
+  if (!tvly) tvly = tavily();
+  return tvly;
+}
 
 const TAVILY_SEARCH_CONFIG = {
   includeAnswer: true,
@@ -56,7 +61,7 @@ export const tavilySearchServerConfig: ServerToolConfig<typeof tavilySearchInput
       description: TAVILY_SEARCH_DESCRIPTION,
       inputSchema: zodSchema(tavilySearchInputSchema),
       execute: async ({ query, searchDepth, topic, maxResults }): Promise<TavilySearchOutput> => {
-        const results = await tvly.search(query, {
+        const results = await getTavily().search(query, {
           ...TAVILY_SEARCH_CONFIG,
           searchDepth,
           topic,

@@ -1,0 +1,144 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 570" font-family="system-ui, -apple-system, sans-serif">
+  <defs>
+    <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M 0 1 L 8 5 L 0 9 z" fill="#7c3aed"/>
+    </marker>
+    <marker id="arr-teal" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M 0 1 L 8 5 L 0 9 z" fill="#0d9488"/>
+    </marker>
+  </defs>
+
+  <rect width="860" height="570" rx="12" fill="#fafafa" stroke="#e2e8f0"/>
+
+  <text x="430" y="34" text-anchor="middle" font-size="18" font-weight="700" fill="#0f172a">闭包作用域：谁能访问什么</text>
+
+  <!-- ===== Left column: Code ===== -->
+  <text x="40" y="66" font-size="13" font-weight="600" fill="#6366f1">代码视角</text>
+
+  <rect x="30" y="78" width="370" height="440" rx="8" fill="#1e1e2e" stroke="#313244" stroke-width="1.5"/>
+
+  <text font-size="12" font-family="'JetBrains Mono','Fira Code',monospace">
+    <tspan x="46" y="104" fill="#6c7086"> 1 </tspan><tspan fill="#cba6f7">function</tspan><tspan fill="#89b4fa"> createUploadService</tspan><tspan fill="#a6adc8">(</tspan>
+    <tspan x="46" y="126" fill="#6c7086"> 2 </tspan><tspan fill="#a6adc8">  </tspan><tspan fill="#fab387">db</tspan><tspan fill="#a6adc8">: Database,</tspan>
+    <tspan x="46" y="148" fill="#6c7086"> 3 </tspan><tspan fill="#a6adc8">  </tspan><tspan fill="#fab387">r2</tspan><tspan fill="#a6adc8">: R2Client</tspan>
+    <tspan x="46" y="170" fill="#6c7086"> 4 </tspan><tspan fill="#a6adc8">) {</tspan>
+    <tspan x="46" y="198" fill="#6c7086"> 5 </tspan><tspan fill="#a6adc8">  </tspan><tspan fill="#cba6f7">const</tspan><tspan fill="#f9e2af"> log</tspan><tspan fill="#a6adc8"> = createLogger(…)</tspan>
+    <tspan x="46" y="220" fill="#6c7086"> 6 </tspan><tspan fill="#a6adc8">  </tspan><tspan fill="#cba6f7">const</tspan><tspan fill="#f9e2af"> UPLOAD_DIR</tspan><tspan fill="#a6adc8"> = join(…)</tspan>
+    <tspan x="46" y="248" fill="#6c7086"> 7 </tspan><tspan fill="#a6adc8">  </tspan><tspan fill="#cba6f7">if</tspan><tspan fill="#a6adc8"> (!r2.enabled)</tspan>
+    <tspan x="46" y="270" fill="#6c7086"> 8 </tspan><tspan fill="#a6adc8">    mkdirSync(UPLOAD_DIR)</tspan>
+    <tspan x="46" y="302" fill="#6c7086"> 9 </tspan><tspan fill="#a6adc8">  </tspan><tspan fill="#cba6f7">return</tspan><tspan fill="#a6adc8"> {</tspan>
+    <tspan x="46" y="330" fill="#6c7086">10 </tspan><tspan fill="#a6adc8">    </tspan><tspan fill="#89b4fa">async upload</tspan><tspan fill="#a6adc8">(userId, file) {</tspan>
+    <tspan x="46" y="352" fill="#6c7086">11 </tspan><tspan fill="#a6adc8">      … </tspan><tspan fill="#fab387">db</tspan><tspan fill="#a6adc8">.insert(…)</tspan>
+    <tspan x="46" y="374" fill="#6c7086">12 </tspan><tspan fill="#a6adc8">      … </tspan><tspan fill="#fab387">r2</tspan><tspan fill="#a6adc8">.upload(…)</tspan>
+    <tspan x="46" y="396" fill="#6c7086">13 </tspan><tspan fill="#a6adc8">      </tspan><tspan fill="#f9e2af">log</tspan><tspan fill="#a6adc8">.info(…)</tspan>
+    <tspan x="46" y="418" fill="#6c7086">14 </tspan><tspan fill="#a6adc8">    },</tspan>
+    <tspan x="46" y="446" fill="#6c7086">15 </tspan><tspan fill="#a6adc8">    </tspan><tspan fill="#89b4fa">async getById</tspan><tspan fill="#a6adc8">(id) {</tspan>
+    <tspan x="46" y="468" fill="#6c7086">16 </tspan><tspan fill="#a6adc8">      … </tspan><tspan fill="#fab387">db</tspan><tspan fill="#a6adc8">.query(…)</tspan>
+    <tspan x="46" y="490" fill="#6c7086">17 </tspan><tspan fill="#a6adc8">    },</tspan>
+    <tspan x="46" y="498" fill="transparent">.</tspan>
+  </text>
+
+  <!-- Closure scope bracket -->
+  <path d="M 402 88 Q 414 88, 414 98 L 414 498 Q 414 508, 402 508" fill="none" stroke="#c084fc" stroke-width="2"/>
+  <text x="420" y="302" font-size="10" font-weight="600" fill="#7c3aed" writing-mode="tb">闭包作用域</text>
+
+  <!-- ===== Right column: Memory diagram ===== -->
+  <text x="468" y="66" font-size="13" font-weight="600" fill="#6366f1">内存视角 — 调用后的状态</text>
+
+  <!-- Closure environment box: x=458 y=78 w=372 h=220 → bottom at y=298 -->
+  <rect x="458" y="78" width="372" height="220" rx="10" fill="#faf5ff" stroke="#c084fc" stroke-width="2" stroke-dasharray="8,4"/>
+  <text x="500" y="100" font-size="12" font-weight="700" fill="#7c3aed">闭包环境（Closure Environment）</text>
+  <text x="500" y="116" font-size="10" fill="#a78bfa">创建时固定，外部不可访问</text>
+
+  <!--
+    Variable boxes inside closure.
+    Left label box: x=500, w=100  (left edge at 500, right edge at 600)
+    Right type box:  x=640, w=170  (left edge at 640, right edge at 810)
+    Connector line:  600 → 640
+    Vertical centers: y=145, y=185, y=225, y=265
+  -->
+
+  <!-- Row 1: db — center y=145 -->
+  <rect x="500" y="130" width="100" height="30" rx="5" fill="#f5f3ff" stroke="#c4b5fd"/>
+  <text x="516" y="150" font-size="12" font-weight="500" fill="#5b21b6">db</text>
+  <line x1="600" y1="145" x2="640" y2="145" stroke="#c4b5fd" stroke-width="1"/>
+  <rect x="640" y="130" width="170" height="30" rx="5" fill="#dbeafe" stroke="#93c5fd"/>
+  <text x="656" y="150" font-size="11" fill="#1e40af">Database 实例</text>
+
+  <!-- Row 2: r2 — center y=185 -->
+  <rect x="500" y="170" width="100" height="30" rx="5" fill="#f5f3ff" stroke="#c4b5fd"/>
+  <text x="516" y="190" font-size="12" font-weight="500" fill="#5b21b6">r2</text>
+  <line x1="600" y1="185" x2="640" y2="185" stroke="#c4b5fd" stroke-width="1"/>
+  <rect x="640" y="170" width="170" height="30" rx="5" fill="#dbeafe" stroke="#93c5fd"/>
+  <text x="656" y="190" font-size="11" fill="#1e40af">R2Client 实例</text>
+
+  <!-- Row 3: log — center y=225 -->
+  <rect x="500" y="210" width="100" height="30" rx="5" fill="#f5f3ff" stroke="#c4b5fd"/>
+  <text x="516" y="230" font-size="12" font-weight="500" fill="#5b21b6">log</text>
+  <line x1="600" y1="225" x2="640" y2="225" stroke="#c4b5fd" stroke-width="1"/>
+  <rect x="640" y="210" width="170" height="30" rx="5" fill="#dbeafe" stroke="#93c5fd"/>
+  <text x="656" y="230" font-size="11" fill="#1e40af">Logger 实例</text>
+
+  <!-- Row 4: UPLOAD_DIR — center y=265 -->
+  <rect x="500" y="250" width="100" height="30" rx="5" fill="#f5f3ff" stroke="#c4b5fd"/>
+  <text x="516" y="270" font-size="12" font-weight="500" fill="#5b21b6">UPLOAD_DIR</text>
+  <line x1="600" y1="265" x2="640" y2="265" stroke="#c4b5fd" stroke-width="1"/>
+  <rect x="640" y="250" width="170" height="30" rx="5" fill="#dbeafe" stroke="#93c5fd"/>
+  <text x="656" y="270" font-size="11" fill="#1e40af">string 常量</text>
+
+  <!-- Returned object box: x=458 y=330 w=372 h=188 → bottom at y=518 -->
+  <rect x="458" y="330" width="372" height="188" rx="10" fill="#f0fdf4" stroke="#86efac" stroke-width="2"/>
+  <text x="500" y="354" font-size="12" font-weight="700" fill="#15803d">返回对象（Public API）</text>
+  <text x="500" y="370" font-size="10" fill="#4ade80">调用方唯一能接触到的部分</text>
+
+  <!-- Method 1: upload — x=500, y=384, h=42, center y=405 -->
+  <rect x="500" y="384" width="310" height="42" rx="6" fill="white" stroke="#86efac"/>
+  <text x="516" y="404" font-size="12" font-weight="600" fill="#166534">upload(userId, file)</text>
+  <text x="516" y="420" font-size="10" fill="#64748b">引用闭包: db, r2, log, UPLOAD_DIR</text>
+
+  <!-- Method 2: getById — x=500, y=440, h=42, center y=461 -->
+  <rect x="500" y="440" width="310" height="42" rx="6" fill="white" stroke="#86efac"/>
+  <text x="516" y="460" font-size="12" font-weight="600" fill="#166534">getById(id)</text>
+  <text x="516" y="476" font-size="10" fill="#64748b">引用闭包: db</text>
+
+  <!--
+    Right-angle arrows using "bus" pattern:
+    - Vertical trunk in the gutter between box border (x=458) and variable boxes (x=500)
+    - Horizontal taps from trunk to each variable's left edge (x=500)
+
+    upload trunk at x=484 (16px from variable boxes)
+    getById trunk at x=472 (28px from variable boxes)
+  -->
+
+  <!-- ══════ upload → all 4 vars (purple) ══════ -->
+  <!-- Trunk: exit upload left edge (500,405) → left to (484,405) → up to (484,145) -->
+  <polyline
+    points="500,405 484,405 484,145"
+    fill="none" stroke="#7c3aed" stroke-width="1.5"
+  />
+  <!-- Tap → db: (484,145) → (500,145) -->
+  <line x1="484" y1="145" x2="496" y2="145" stroke="#7c3aed" stroke-width="1.5" marker-end="url(#arr)"/>
+  <!-- Tap → r2: (484,185) → (500,185) -->
+  <line x1="484" y1="185" x2="496" y2="185" stroke="#7c3aed" stroke-width="1.5" marker-end="url(#arr)"/>
+  <!-- Tap → log: (484,225) → (500,225) -->
+  <line x1="484" y1="225" x2="496" y2="225" stroke="#7c3aed" stroke-width="1.5" marker-end="url(#arr)"/>
+  <!-- Tap → UPLOAD_DIR: (484,265) → (500,265) -->
+  <line x1="484" y1="265" x2="496" y2="265" stroke="#7c3aed" stroke-width="1.5" marker-end="url(#arr)"/>
+
+  <!-- ══════ getById → db only (teal) ══════ -->
+  <!-- Trunk: exit getById left edge (500,461) → left to (472,461) → up to (472,145) → right to (500,145) -->
+  <polyline
+    points="500,461 472,461 472,145 496,145"
+    fill="none" stroke="#0d9488" stroke-width="1.5" marker-end="url(#arr-teal)"
+  />
+
+  <!-- Legend -->
+  <line x1="500" y1="500" x2="520" y2="500" stroke="#7c3aed" stroke-width="1.5"/>
+  <text x="526" y="504" font-size="10" fill="#7c3aed">upload 引用 (db, r2, log, DIR)</text>
+  <line x1="660" y1="500" x2="680" y2="500" stroke="#0d9488" stroke-width="1.5"/>
+  <text x="686" y="504" font-size="10" fill="#0d9488">getById 引用 (db)</text>
+
+  <!-- External access denied -->
+  <rect x="458" y="530" width="372" height="26" rx="5" fill="#fef2f2" stroke="#fca5a5"/>
+  <text x="644" y="548" text-anchor="middle" font-size="11" fill="#dc2626">uploadService.db → undefined（外部无法访问闭包变量）</text>
+</svg>

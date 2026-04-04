@@ -1,16 +1,18 @@
-import dayjs from "dayjs";
+import type { ZapvolMessagePart } from "@zapvol/common";
 
 import { cn } from "@/lib/utils";
+import { MessagePart } from "@/components/message/message-part";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { useSession } from "@/hooks/use-auth";
 
-import { getInitials, profile } from "../data";
-import { MessageType } from "./message-list";
+import type { MessageProps } from "./message-list";
 
-export function MyMessage(props: MessageType) {
+export function MyMessage(props: MessageProps) {
   const { message, i, isLastMessageOfGroup, isFirstMessageOfGroup } = props;
+  const { data: user } = useSession();
   const isLast = isLastMessageOfGroup(message, i);
   const isFirst = isFirstMessageOfGroup(message, i);
-  const formattedTime = dayjs(message.createdAt).fromNow();
+  const parts = (message.parts ?? []) as ZapvolMessagePart[];
 
   return (
     <div data-my-message className={cn("flex items-start justify-end gap-2.5", isLast ? "mb-4" : "mb-1.5")}>
@@ -22,14 +24,19 @@ export function MyMessage(props: MessageType) {
           !isFirst && !isLast && "ltr:rounded-r-sm rtl:rounded-l-sm",
         )}
       >
-        {message.content}
-        <p className="text-muted-foreground mt-1 -mb-2 text-end text-xs ltr:ml-auto rtl:mr-auto">{formattedTime}</p>
+        <div className="flex flex-col gap-1.5 text-sm">
+          {parts.map((part, idx) => (
+            <MessagePart key={idx} part={part} role="user" />
+          ))}
+        </div>
       </div>
       <div className="size-10 max-sm:hidden">
         {isFirst && (
-          <Avatar size="lg">
-            <AvatarImage src={profile.avatar} alt={profile.name} />
-            <AvatarFallback>{getInitials(profile.name)}</AvatarFallback>
+          <Avatar size="lg" className="rounded-md">
+            <AvatarImage src={user?.avatar ?? undefined} alt={user?.name ?? "User"} />
+            <AvatarFallback className="bg-primary/15 text-primary rounded-md font-medium">
+              {user?.name?.charAt(0)?.toUpperCase() ?? "U"}
+            </AvatarFallback>
           </Avatar>
         )}
       </div>

@@ -93,8 +93,12 @@ export interface ToolConfigMeta {
   key: string;
   /** 显示名称 */
   label: string;
+  /** 简要描述 */
+  description: string;
   /** 分组 */
   group: ToolGroup;
+  /** Iconify icon ID（用于 UI 展示） */
+  icon: string;
 }
 
 /**
@@ -104,17 +108,83 @@ export interface ToolConfigMeta {
  * 用于 Settings > Tier Config 的工具选择 UI。
  */
 export const TOOL_CONFIG_METAS: readonly ToolConfigMeta[] = [
-  { key: TOOL_NAME_ASK_USER_QUESTION, label: "Ask User Question", group: "core" },
-  { key: TOOL_NAME_WRITE_TODOS, label: "Write Todos", group: "core" },
-  { key: TOOL_NAME_COMPLETE, label: "Complete", group: "core" },
-  { key: TOOL_NAME_CONFIRM, label: "Confirm", group: "core" },
-  { key: TOOL_NAME_REFLECT, label: "Reflect", group: "core" },
-  { key: TOOL_NAME_TAVILY_SEARCH, label: "Web Search", group: "core" },
-  { key: TOOL_NAME_FILESYSTEM, label: "Filesystem (ls, read, write, edit, grep, glob)", group: "system" },
-  { key: TOOL_NAME_EXECUTE, label: "Shell Execute", group: "system" },
-  { key: TOOL_NAME_RUN_CODE, label: "Run Code (Jupyter)", group: "system" },
-  { key: TOOL_NAME_TASK, label: "Task (Sub-Agent)", group: "advanced" },
-  { key: TOOL_NAME_READ_SKILL, label: "Read Skill", group: "advanced" },
+  {
+    key: TOOL_NAME_ASK_USER_QUESTION,
+    label: "Ask User",
+    description: "Ask the user a question",
+    group: "core",
+    icon: "mdi:chat-question-outline",
+  },
+  {
+    key: TOOL_NAME_WRITE_TODOS,
+    label: "Write Todos",
+    description: "Create structured todo lists",
+    group: "core",
+    icon: "mdi:format-list-checks",
+  },
+  {
+    key: TOOL_NAME_COMPLETE,
+    label: "Complete",
+    description: "Signal task completion",
+    group: "core",
+    icon: "mdi:check-circle-outline",
+  },
+  {
+    key: TOOL_NAME_CONFIRM,
+    label: "Confirm",
+    description: "Ask user for confirmation",
+    group: "core",
+    icon: "mdi:help-circle-outline",
+  },
+  {
+    key: TOOL_NAME_REFLECT,
+    label: "Reflect",
+    description: "Self-reflect on approach",
+    group: "core",
+    icon: "mdi:head-lightbulb-outline",
+  },
+  {
+    key: TOOL_NAME_TAVILY_SEARCH,
+    label: "Web Search",
+    description: "Search the web for information",
+    group: "core",
+    icon: "mdi:web",
+  },
+  {
+    key: TOOL_NAME_FILESYSTEM,
+    label: "Filesystem",
+    description: "Read, write, list, and delete files",
+    group: "system",
+    icon: "mdi:folder-outline",
+  },
+  {
+    key: TOOL_NAME_EXECUTE,
+    label: "Shell Execute",
+    description: "Run shell commands",
+    group: "system",
+    icon: "mdi:console",
+  },
+  {
+    key: TOOL_NAME_RUN_CODE,
+    label: "Run Code",
+    description: "Execute Python/Node code in sandbox",
+    group: "system",
+    icon: "mdi:code-braces",
+  },
+  {
+    key: TOOL_NAME_TASK,
+    label: "Sub-Agent",
+    description: "Spawn sub-agents for complex tasks",
+    group: "advanced",
+    icon: "mdi:account-network-outline",
+  },
+  {
+    key: TOOL_NAME_READ_SKILL,
+    label: "Read Skill",
+    description: "Load skill documentation",
+    group: "advanced",
+    icon: "mdi:book-open-variant",
+  },
 ] as const;
 
 export const TOOL_GROUPS: readonly ToolGroup[] = ["core", "system", "advanced"] as const;

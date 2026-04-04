@@ -18,8 +18,9 @@ import path from "path";
 import matter from "gray-matter";
 
 import { isTierAccessible, type ModelTier } from "@zapvol/common";
+import type { ISandbox } from "@zapvol/sandbox";
 
-import type { ISandbox } from "./sandbox";
+import { noopLogger, type Logger } from "./logger";
 
 // ============================================================================
 // Types
@@ -109,6 +110,11 @@ function createSkillRegistry() {
   const skillMap = new Map<string, SkillMetadata>();
   let loaded = false;
   let initializedSkillsDir: string | null = null;
+  let logger: Logger = noopLogger;
+
+  function setLogger(parent: Logger) {
+    logger = parent.child({ module: "skill-registry" });
+  }
 
   function registerSkill(dirName: string, raw: string): void {
     const { data } = matter(raw);
@@ -162,12 +168,13 @@ function createSkillRegistry() {
         try {
           const file = await sandbox.readFile({ path: skillPath });
           registerSkill(dir.name, file.content);
-        } catch {
-          // Skip skills with unreadable SKILL.md
+        } catch (error) {
+          logger.warn("skill.read_failed", { skillName: dir.name, path: skillPath, error });
         }
       }),
     );
 
+    logger.info("skill.scan_complete", { skillsDir, count: skillMap.size });
     loaded = true;
   }
 
@@ -182,7 +189,8 @@ function createSkillRegistry() {
     try {
       await scanSkills(sandbox);
       initializedSkillsDir = sandbox.skillsDir;
-    } catch {
+    } catch (error) {
+      logger.error("skill.init_failed", { skillsDir: sandbox.skillsDir, error });
       loaded = true;
     }
   }
@@ -194,6 +202,8 @@ function createSkillRegistry() {
   }
 
   return {
+    setLogger,
+
     async getSummaries(tier?: ModelTier, sandbox?: ISandbox): Promise<SkillMetadata[]> {
       await init(sandbox);
       return filterSkills(tier);
@@ -214,16 +224,18 @@ function createSkillRegistry() {
         const packages = python.join(" ");
         try {
           await sandbox.execute({ command: `pip install ${packages}`, timeout: 120_000 });
-        } catch {
-          // Non-fatal: log handled by sandbox
+          logger.info("skill.deps_installed", { skillName, type: "python", packages: python });
+        } catch (error) {
+          logger.warn("skill.deps_install_failed", { skillName, type: "python", packages: python, error });
         }
       }
       if (node?.length) {
         const packages = node.join(" ");
         try {
           await sandbox.execute({ command: `npm install -g ${packages}`, timeout: 120_000 });
-        } catch {
-          // Non-fatal
+          logger.info("skill.deps_installed", { skillName, type: "node", packages: node });
+        } catch (error) {
+          logger.warn("skill.deps_install_failed", { skillName, type: "node", packages: node, error });
         }
       }
     },

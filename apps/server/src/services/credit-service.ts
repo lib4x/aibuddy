@@ -1,11 +1,18 @@
 import { eq, sql } from "drizzle-orm";
 
+import { MODEL_TIERS, type ModelTier } from "@zapvol/common";
+
 import { createLogger } from "@/lib/logger";
 import type { Database } from "@/db";
 import { creditBalance, creditLedger, userSubscription } from "@/db/schema";
 import { toBalance, toLedgerEntry, toSubscription } from "@/mappers/credit-mapper";
 
 const log = createLogger("credit-service");
+
+function asValidTier(value: string): ModelTier {
+  if (MODEL_TIERS.includes(value as ModelTier)) return value as ModelTier;
+  return "pro";
+}
 
 export function createCreditService(db: Database) {
   return {
@@ -43,14 +50,48 @@ export function createCreditService(db: Database) {
       if (!row) {
         return {
           id: "",
-          tier: "free",
-          source: "default",
+          tier: "pro" as const,
+          source: "default" as const,
           startedAt: new Date().toISOString(),
           expiresAt: null,
         };
       }
 
       return toSubscription(row);
+    },
+
+    /**
+     * Get user's effective tier (mirrors myna's subscriptionService.getUserTier).
+     *
+     * Priority:
+     * 1. Active (non-expired) subscription → return its tier
+     * 2. Expired subscription → downgrade to default tier, update DB
+     * 3. No subscription → auto-create with default tier
+     */
+    async getUserTier(userId: string, defaultTier: ModelTier = "pro"): Promise<ModelTier> {
+      const row = await db.query.userSubscription.findFirst({
+        where: eq(userSubscription.userId, userId),
+      });
+
+      if (!row) {
+        // Auto-create default subscription (race-safe)
+        await db
+          .insert(userSubscription)
+          .values({ userId, tier: defaultTier, source: "default" })
+          .onConflictDoNothing({ target: userSubscription.userId });
+        return defaultTier;
+      }
+
+      // Check expiration
+      if (row.expiresAt && row.expiresAt < new Date()) {
+        await db
+          .update(userSubscription)
+          .set({ tier: defaultTier, source: "default", expiresAt: null, updatedAt: new Date() })
+          .where(eq(userSubscription.userId, userId));
+        return defaultTier;
+      }
+
+      return asValidTier(row.tier);
     },
 
     /**

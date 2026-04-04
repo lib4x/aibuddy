@@ -7,13 +7,13 @@
   "sidebar": {
     "title": "Agents",
     "allChats": "All chats",
-    "contacts": "Contacts",
+    "agents": "Agents",
     "muted": "Muted",
     "archived": "Archived",
     "searchChats": "Search chats...",
-    "searchContacts": "Search contacts...",
+    "searchAgents": "Search agents...",
     "noChats": "No chats yet",
-    "noContacts": "No contacts found",
+    "noAgents": "No agents found",
     "noMuted": "No muted chats",
     "noArchived": "No archived chats"
   },
@@ -23,7 +23,7 @@
     "heroSubtitle": "Pick a specialized agent to start a conversation, or select an existing chat from the sidebar.",
     "start": "Start",
     "orContinue": "or continue a conversation",
-    "browseContacts": "Browse all contacts",
+    "browseAgents": "Browse all agents",
     "codeAssistant": "Code Assistant",
     "codeTagline": "Debug, review, and generate code across any language or framework.",
     "writingCoach": "Writing Coach",
@@ -34,22 +34,32 @@
     "generalTagline": "Answer questions, brainstorm ideas, and help with everyday tasks."
   },
   "header": {
+    "online": "Online",
+    "offline": "Offline",
     "lastSeenRecently": "Last seen recently",
-    "toggleProfile": "Toggle profile info",
+    "toggleProfile": "Toggle agent info",
     "unmute": "Unmute",
     "chatSettings": "Chat Settings",
-    "blockUser": "Block User",
     "deleteChat": "Delete Chat"
   },
   "input": {
     "writeMessage": "Write a message...",
+    "agentThinking": "Agent is thinking...",
     "enterMessage": "Please enter the message"
   },
   "detail": {
-    "chatInfo": "Chat Info",
-    "frontendDeveloper": "Frontend Developer",
-    "images": "Images",
-    "files": "Files",
-    "notification": "Notification"
+    "agentInfo": "Agent Info",
+    "prompt": "Prompt",
+    "tools": "Tools",
+    "skills": "Skills",
+    "promptHint": "Click to edit the system prompt that guides the agent's behavior.",
+    "noPrompt": "No instructions set. Click to add a system prompt.",
+    "noTools": "No tools configured for this agent.",
+    "save": "Save",
+    "saving": "Saving...",
+    "cancel": "Cancel",
+    "enabled": "On",
+    "disabled": "Off",
+    "model": "Model"
   }
 }

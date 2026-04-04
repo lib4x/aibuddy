@@ -12,4 +12,7 @@ export interface UserService {
 
   /** 更新头像 */
   updateAvatar(avatar: string): Promise<{ avatar: string }>;
+
+  /** 上传并更新头像 */
+  uploadAvatar(file: File): Promise<{ avatar: string }>;
 }

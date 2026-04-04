@@ -2,8 +2,8 @@ import { Icon } from "@iconify/react";
 import { Trash2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
+import { AgentAvatar } from "@/components/agent-avatar";
 import { NavPanelHeader } from "@/components/layout/nav-panel-header";
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -13,46 +13,38 @@ import {
 } from "@/components/ui/dropdown-menu";
 
 import { useChatContext } from "../chat-context";
-import { getInitials } from "../data";
 
 export function MessageHeader() {
   const { t } = useTranslation("chat");
-  const { currentChat, showProfile, setShowProfile } = useChatContext();
+  const { setShowProfile, wsStatus, agentMembers, conversationName } = useChatContext();
 
-  if (!currentChat) return null;
+  const primaryAgent = agentMembers[0];
+  const displayName = conversationName ?? primaryAgent?.name ?? "Agent";
 
   const left = (
     <button
       onClick={() => setShowProfile(true)}
       className="flex min-w-0 cursor-pointer items-center gap-3 text-start outline-none"
     >
-      <Avatar size="sm">
-        <AvatarImage src={currentChat.profile.avatar} alt={currentChat.profile.name} />
-        <AvatarFallback>{getInitials(currentChat.profile.name)}</AvatarFallback>
-      </Avatar>
+      <AgentAvatar size="sm" name={displayName} avatar={primaryAgent?.avatar} emoji={primaryAgent?.emoji} />
       <div className="min-w-0">
-        <p className="text-foreground truncate text-sm font-semibold">{currentChat.profile.name}</p>
-        <p className="text-muted-foreground text-xs">{t("header.lastSeenRecently")}</p>
+        <p className="text-foreground truncate text-sm font-semibold">{displayName}</p>
+        <div className="flex items-center gap-1.5">
+          <span
+            className={`size-1.5 rounded-full ${wsStatus === "connected" ? "bg-emerald-500" : "bg-muted-foreground/40"}`}
+          />
+          <p className="text-muted-foreground text-xs">
+            {wsStatus === "connected" ? t("header.online") : t("header.offline")}
+          </p>
+        </div>
       </div>
     </button>
   );
 
   const right = (
     <>
-      <Button variant="ghost" size="icon" className="text-muted-foreground h-8 w-8 max-sm:hidden">
-        <Icon icon="mdi:phone-outline" className="size-4" />
-      </Button>
       <Button variant="ghost" size="icon" className="text-muted-foreground h-8 w-8">
         <Icon icon="mdi:magnify" className="size-4" />
-      </Button>
-      <Button
-        variant={showProfile ? "secondary" : "ghost"}
-        size="icon"
-        onClick={() => setShowProfile((val) => !val)}
-        className="text-muted-foreground h-8 w-8 max-sm:hidden"
-        title={t("header.toggleProfile")}
-      >
-        <Icon icon="mdi:account-circle-outline" className="size-4" />
       </Button>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
@@ -62,16 +54,8 @@ export function MessageHeader() {
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="min-w-[10rem]">
           <DropdownMenuItem>
-            <Icon icon="mdi:volume-off" className="size-4" />
-            <span>{t("header.unmute")}</span>
-          </DropdownMenuItem>
-          <DropdownMenuItem>
             <Icon icon="mdi:cog-outline" className="size-4" />
             <span>{t("header.chatSettings")}</span>
-          </DropdownMenuItem>
-          <DropdownMenuItem>
-            <Icon icon="mdi:cancel" className="size-4" />
-            <span>{t("header.blockUser")}</span>
           </DropdownMenuItem>
           <DropdownMenuItem className="text-destructive focus:text-destructive">
             <Trash2 className="size-4" />

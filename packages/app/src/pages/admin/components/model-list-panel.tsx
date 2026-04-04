@@ -131,15 +131,26 @@ function ModelFormFields({
         <div className="grid grid-cols-3 gap-3">
           <div className="space-y-1.5">
             <Label className="text-xs">{t("models.modelSlug")}</Label>
-            <Input placeholder="e.g. gpt-5-turbo" value={form.slug} onChange={(e) => set("slug", e.target.value)} />
+            <Input
+              aria-label={t("models.modelSlug")}
+              placeholder="e.g. gpt-5-turbo"
+              value={form.slug}
+              onChange={(e) => set("slug", e.target.value)}
+            />
           </div>
           <div className="space-y-1.5">
             <Label className="text-xs">{t("models.displayName")}</Label>
-            <Input placeholder="GPT-5 Turbo" value={form.name} onChange={(e) => set("name", e.target.value)} />
+            <Input
+              aria-label={t("models.displayName")}
+              placeholder="GPT-5 Turbo"
+              value={form.name}
+              onChange={(e) => set("name", e.target.value)}
+            />
           </div>
           <div className="space-y-1.5">
             <Label className="text-xs">{t("models.gatewayModelId")}</Label>
             <Input
+              aria-label={t("models.gatewayModelId")}
               placeholder="openai/gpt-5-turbo"
               value={form.gatewayModelId}
               onChange={(e) => handleGatewayModelIdChange(e.target.value)}
@@ -152,6 +163,7 @@ function ModelFormFields({
       <div className="space-y-1.5">
         <Label className="text-xs">{t("models.descriptionLabel")}</Label>
         <Textarea
+          aria-label={t("models.descriptionLabel")}
           placeholder={t("models.descriptionPlaceholder")}
           rows={2}
           value={form.description}
@@ -165,7 +177,12 @@ function ModelFormFields({
         <div className="grid grid-cols-3 gap-3">
           <div className="space-y-1.5">
             <Label className="text-xs">{t("models.providerSlug")}</Label>
-            <Input placeholder="openai" value={form.provider} onChange={(e) => set("provider", e.target.value)} />
+            <Input
+              aria-label={t("models.providerSlug")}
+              placeholder="openai"
+              value={form.provider}
+              onChange={(e) => set("provider", e.target.value)}
+            />
           </div>
           <div className="space-y-1.5">
             <Label className="text-xs">{t("models.minTier")}</Label>
@@ -192,6 +209,7 @@ function ModelFormFields({
           <div className="space-y-1.5">
             <Label className="text-xs">{t("models.contextWindow")}</Label>
             <Input
+              aria-label={t("models.contextWindow")}
               type="number"
               value={form.contextWindow}
               onChange={(e) => set("contextWindow", Number(e.target.value))}
@@ -199,11 +217,17 @@ function ModelFormFields({
           </div>
           <div className="space-y-1.5">
             <Label className="text-xs">{t("models.maxOutput")}</Label>
-            <Input type="number" value={form.maxOutput} onChange={(e) => set("maxOutput", Number(e.target.value))} />
+            <Input
+              aria-label={t("models.maxOutput")}
+              type="number"
+              value={form.maxOutput}
+              onChange={(e) => set("maxOutput", Number(e.target.value))}
+            />
           </div>
           <div className="space-y-1.5">
             <Label className="text-xs">{t("models.threshold")}</Label>
             <Input
+              aria-label={t("models.threshold")}
               type="number"
               step="0.05"
               min={0}
@@ -215,6 +239,7 @@ function ModelFormFields({
           <div className="space-y-1.5">
             <Label className="text-xs">{t("models.inputPrice")}</Label>
             <Input
+              aria-label={t("models.inputPrice")}
               type="number"
               step="0.01"
               value={form.inputPrice}
@@ -224,6 +249,7 @@ function ModelFormFields({
           <div className="space-y-1.5">
             <Label className="text-xs">{t("models.outputPrice")}</Label>
             <Input
+              aria-label={t("models.outputPrice")}
               type="number"
               step="0.01"
               value={form.outputPrice}
@@ -296,6 +322,7 @@ export function AddModelDialog({ open, onOpenChange }: { open: boolean; onOpenCh
         {/* Lookup bar */}
         <div className="flex items-center gap-2">
           <Input
+            aria-label={t("models.lookupPlaceholder")}
             placeholder={t("models.lookupPlaceholder")}
             value={lookupId}
             onChange={(e) => setLookupId(e.target.value)}
@@ -388,6 +415,7 @@ function EditModelDialog({
         {/* Sync bar */}
         <div className="flex items-center gap-2">
           <Input
+            aria-label={t("models.lookupPlaceholder")}
             placeholder={t("models.lookupPlaceholder")}
             value={syncId}
             onChange={(e) => setSyncId(e.target.value)}

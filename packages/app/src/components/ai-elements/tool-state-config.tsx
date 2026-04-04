@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { CheckCheck, CheckCircle, ChevronRight, Clock, RefreshCcw, ShieldAlert, XCircle } from "lucide-react";
+import { CheckCheck, CheckCircle, ChevronRight, Clock, ShieldAlert, XCircle } from "lucide-react";
 
 import type { ZapvolToolPart } from "@zapvol/common";
 
@@ -122,7 +122,7 @@ export const TOOL_STATE_INLINE_INDICATORS: Record<
   ZapvolToolPart["state"],
   (props: { isSelected?: boolean }) => ReactNode
 > = {
-  "input-streaming": () => <RefreshCcw className="text-muted-foreground size-3 shrink-0 animate-spin" />,
+  "input-streaming": DefaultIndicator,
   "input-available": DefaultIndicator,
   "approval-requested": () => (
     <div className="bg-warning/10 text-warning flex size-4 shrink-0 items-center justify-center rounded-full">

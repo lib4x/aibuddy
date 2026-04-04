@@ -45,7 +45,7 @@ export function McpAdminPage() {
           }
         />
         <ScrollArea className="flex-1">
-          <div className="p-6">
+          <div className="px-5 py-2">
             <div className="mx-auto w-full max-w-5xl">
               <McpAddServerForm
                 editingServer={editingServer}
@@ -92,7 +92,7 @@ export function McpAdminPage() {
         }
       />
       <ScrollAreaShadow className="flex-1">
-        <div className="p-6">
+        <div className="px-5 py-2">
           <div className="mx-auto w-full max-w-5xl">
             <p className="text-muted-foreground text-sm">{t("mcp.description")}</p>
 

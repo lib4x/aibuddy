@@ -3,6 +3,8 @@
 import { File, FileArchive, FileCode, FileImage, FileText, FileVideo } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 
+import { assetUrl } from "@/lib/utils";
+
 // -- File types --------------------------------------------------------------
 
 export type FileCategory = "input" | "output";
@@ -115,7 +117,7 @@ export const mockFiles: StorageFile[] = [
     taskId: "task-1",
     taskName: "\u91CD\u6784\u767B\u5F55\u6A21\u5757",
     category: "input",
-    thumbnailUrl: "/images/avatar/avatar-5.jpg",
+    thumbnailUrl: assetUrl("images/objects/object-1.jpg"),
   },
   {
     id: "f3",
@@ -173,7 +175,7 @@ export const mockFiles: StorageFile[] = [
     taskId: "task-2",
     taskName: "\u5206\u6790\u7528\u6237\u7559\u5B58\u6570\u636E",
     category: "output",
-    thumbnailUrl: "/images/avatar/avatar-8.jpg",
+    thumbnailUrl: assetUrl("images/objects/object-2.jpg"),
   },
   {
     id: "f8",
@@ -185,7 +187,7 @@ export const mockFiles: StorageFile[] = [
     taskId: "task-2",
     taskName: "\u5206\u6790\u7528\u6237\u7559\u5B58\u6570\u636E",
     category: "output",
-    thumbnailUrl: "/images/avatar/avatar-9.jpg",
+    thumbnailUrl: assetUrl("images/objects/object-3.jpg"),
   },
   {
     id: "f9",
@@ -232,7 +234,7 @@ export const mockFiles: StorageFile[] = [
     taskId: "task-3",
     taskName: "\u751F\u6210 API \u6587\u6863",
     category: "output",
-    thumbnailUrl: "/images/avatar/avatar-12.jpg",
+    thumbnailUrl: assetUrl("images/objects/object-4.jpg"),
   },
 
   // Task 4
@@ -246,7 +248,7 @@ export const mockFiles: StorageFile[] = [
     taskId: "task-4",
     taskName: "\u8BBE\u8BA1\u9996\u9875\u539F\u578B",
     category: "input",
-    thumbnailUrl: "/images/avatar/avatar-3.jpg",
+    thumbnailUrl: assetUrl("images/objects/object-5.jpg"),
   },
   {
     id: "f14",

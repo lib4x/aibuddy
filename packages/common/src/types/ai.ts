@@ -51,6 +51,26 @@ export type AssistantMetadata = z.infer<typeof assistantMetadataSchema>;
 export type MessageMetadata = UserMetadata | AssistantMetadata;
 
 // ============================================================================
+// Agent State Keys（状态标识符，前端通过 i18n 翻译显示）
+// ============================================================================
+
+export const AgentStateKey = {
+  SANDBOX_STARTING: "sandbox_starting",
+  SANDBOX_READY: "sandbox_ready",
+  BUILDING_CONTEXT: "building_context",
+  CONNECTING_MCP: "connecting_mcp",
+  BUILDING_AGENT: "building_agent",
+  AGENT_RUNNING: "agent_running",
+  GENERATING: "generating",
+  EXECUTING: "executing",
+  COMPLETED: "completed",
+  ERROR: "error",
+  ABORTED: "aborted",
+} as const;
+
+export type AgentStateKeyType = (typeof AgentStateKey)[keyof typeof AgentStateKey];
+
+// ============================================================================
 // Data Parts（自定义流事件）
 // ============================================================================
 

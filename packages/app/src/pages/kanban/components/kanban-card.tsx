@@ -4,7 +4,7 @@ import { CSS } from "@dnd-kit/utilities";
 import { cn } from "@/lib/utils";
 
 import { useKanbanUIStore } from "../store/kanban-store";
-import type { Column, Task } from "../types";
+import { colorClasses, type Column, type Task } from "../types";
 import { CardPrimitive } from "./kanban-card-primitive";
 
 interface KanbanCardProps {
@@ -34,7 +34,12 @@ export function KanbanCard({ data, columnData }: KanbanCardProps) {
       data-task-id={data.id}
       onClick={() => !isDragging && setEditingTaskId(data.id)}
       role="button"
-      className={cn("cursor-pointer rounded-lg border shadow-xs", "bg-card border-border", isDragging && "opacity-50")}
+      className={cn(
+        "bg-card border-border cursor-pointer rounded-lg border shadow-xs transition-shadow hover:shadow-md",
+        data.color !== "muted" && "border-l-[3px]",
+        data.color !== "muted" && colorClasses[data.color].border,
+        isDragging && "opacity-50",
+      )}
     >
       <CardPrimitive data={data} />
     </div>

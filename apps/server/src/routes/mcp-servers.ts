@@ -2,6 +2,7 @@ import { Hono } from "hono";
 
 import type { McpTransportConfig } from "@zapvol/common";
 import {
+  batchUpdateToolSettingsSchema,
   createMcpServerSchema,
   deleteMcpCredentialSchema,
   installMcpServerSchema,
@@ -9,6 +10,7 @@ import {
   updateMcpServerSchema,
 } from "@zapvol/common";
 
+import { AppError } from "@/lib/app-error";
 import { h } from "@/lib/h";
 import { mcpClientManager } from "@/lib/mcp-client-manager";
 import type { AppEnv } from "@/lib/types";
@@ -40,7 +42,14 @@ app.post(
 app.post(
   "/install",
   h({ auth: true, body: installMcpServerSchema }, async ({ user, body }) => {
-    return mcpServerService.installServer(user.id, body.mcpServerId, body.credentials);
+    const server = await mcpServerService.installServer(user.id, body.mcpServerId, body.credentials);
+    // Async tool sync — non-blocking, don't fail the install if discovery fails
+    void mcpServerService
+      .resolveServer(user.id, body.mcpServerId)
+      .then((resolved) => mcpClientManager.discoverTools(resolved))
+      .then(({ tools }) => mcpServerService.syncTools(body.mcpServerId, tools))
+      .catch(() => {});
+    return server;
   }),
 );
 
@@ -101,12 +110,43 @@ app.delete(
   }),
 );
 
-// POST /api/mcp-servers/:id/tools — discover tools from a specific server
-app.post(
+// GET /api/mcp-servers/:id/tools — list tools from DB
+app.get(
   "/:id/tools",
   h({ auth: true }, async ({ user, params }) => {
+    const tools = await mcpServerService.listTools(params.id);
+    const settings = await mcpServerService.getToolSettings(user.id, params.id);
+    return { tools, settings };
+  }),
+);
+
+// POST /api/mcp-servers/:id/tools/refresh — discover + sync tools from live server
+app.post(
+  "/:id/tools/refresh",
+  h({ auth: true }, async ({ user, params }) => {
     const resolved = await mcpServerService.resolveServer(user.id, params.id);
-    return mcpClientManager.discoverTools(resolved);
+    let discovered;
+    try {
+      ({ tools: discovered } = await mcpClientManager.discoverTools(resolved));
+    } catch (error) {
+      const msg = error instanceof Error ? error.message : "Failed to connect to MCP server";
+      // Detect auth failures → tell frontend to re-authorize
+      if (msg.includes("401") || msg.includes("invalid_token") || msg.includes("unauthorized")) {
+        throw new AppError("MCP_AUTH_EXPIRED", "Authorization expired. Please re-authorize.", 401);
+      }
+      throw new AppError("MCP_DISCOVER_FAILED", `Tool discovery failed: ${msg}`, 502);
+    }
+    const tools = await mcpServerService.syncTools(params.id, discovered);
+    const settings = await mcpServerService.getToolSettings(user.id, params.id);
+    return { tools, settings };
+  }),
+);
+
+// PUT /api/mcp-servers/:id/tools/settings — update per-user tool permissions
+app.put(
+  "/:id/tools/settings",
+  h({ auth: true, body: batchUpdateToolSettingsSchema }, async ({ user, params, body }) => {
+    return mcpServerService.updateToolSettings(user.id, params.id, body.settings);
   }),
 );
 

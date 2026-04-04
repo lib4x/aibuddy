@@ -6,21 +6,17 @@
  * 冷却机制防止频繁调用。
  */
 
-import {
-  convertToModelMessages,
-  generateId,
-  generateText,
-  isToolUIPart,
-  Output,
-  type ModelMessage,
-  type UIMessage,
-} from "ai";
+import { generateId, isToolUIPart, type ModelMessage, type UIMessage } from "ai";
 import { z } from "zod";
 
+import { TOOL_NAME_WRITE_TODOS } from "@zapvol/common";
+
+import { aiGenerateStructured } from "../ai";
 import { STEP_COMPACTION_PROMPT } from "../prompts/step-compaction-prompt";
 import { SUMMARY_COOLDOWN_RATIO, SUMMARY_KEEP_RECENT } from "./config";
 import { offloadToSandbox } from "./offload";
 import type { CompactionDeps, StepCompactorOptions } from "./types";
+import { formatSections, toModelMessages } from "./utils";
 
 // ============================================================================
 // 公开 API
@@ -46,11 +42,19 @@ export async function summarize(
   budget: number,
 ): Promise<UIMessage[]> {
   const { summarizationCooldown, deps } = options;
+  const log = deps.logger.child({ module: "step-summarizer" });
 
   // 冷却检查：上次摘要后 token 增长不足（< budget × 10%）则跳过
   if (summarizationCooldown.lastSummaryTokens > 0) {
     const growth = currentTokens - summarizationCooldown.lastSummaryTokens;
-    if (growth < budget * SUMMARY_COOLDOWN_RATIO) return truncated;
+    if (growth < budget * SUMMARY_COOLDOWN_RATIO) {
+      log.debug("compaction.summarize_cooldown", {
+        taskId: deps.taskId,
+        growth,
+        threshold: budget * SUMMARY_COOLDOWN_RATIO,
+      });
+      return truncated;
+    }
   }
 
   // 计算摘要边界
@@ -62,7 +66,7 @@ export async function summarize(
 
   // 用截断前的完整数据给 LLM（提高摘要质量），过滤掉已有的摘要消息
   const toSummarize = filterExistingSummaries(original.slice(0, cutoff));
-  const modelInput = await convertToModelMessages(toSummarize, { ignoreIncompleteToolCalls: true });
+  const modelInput = await toModelMessages(toSummarize);
   const summaryMsg = await createSummaryMessage(deps, modelInput);
   if (!summaryMsg) return truncated;
 
@@ -90,23 +94,31 @@ type StepSummaryOutput = z.infer<typeof stepSummarySchema>;
 
 /** 调用压缩 LLM 生成摘要，主模型失败时降级到 fallback */
 async function createSummaryMessage(deps: CompactionDeps, messages: ModelMessage[]): Promise<UIMessage | null> {
+  const log = deps.logger.child({ module: "step-summarizer" });
   const models = [deps.compactionModelId, deps.compactionFallbackModelId].filter(Boolean) as string[];
 
   for (const modelId of models) {
     try {
-      const result = await generateText({
+      const { output, usage } = await aiGenerateStructured({
         model: deps.createModel(modelId),
         system: STEP_COMPACTION_PROMPT,
-        messages,
-        output: Output.object({ schema: stepSummarySchema }),
+        prompt: messages,
+        schema: stepSummarySchema,
+      });
+      if (!output) continue;
+      log.info("compaction.step_summary_generated", {
+        taskId: deps.taskId,
+        modelId,
+        inputTokens: usage.inputTokens,
+        outputTokens: usage.outputTokens,
       });
       return {
         id: generateId(),
         role: "user",
-        parts: [{ type: "text", text: formatStepSummary(result.output) }],
+        parts: [{ type: "text", text: formatStepSummary(output) }],
       };
-    } catch {
-      // 当前模型失败，尝试下一个
+    } catch (error) {
+      log.warn("compaction.step_summary_model_failed", { taskId: deps.taskId, modelId, error });
     }
   }
   return null;
@@ -114,24 +126,25 @@ async function createSummaryMessage(deps: CompactionDeps, messages: ModelMessage
 
 /** 将结构化摘要序列化为文本 */
 function formatStepSummary(s: StepSummaryOutput): string {
-  const lines: string[] = ["[Context summary of previous completed conversation rounds]", ""];
-  lines.push("## Task Overview", s.taskOverview, "");
-  if (s.currentState.length > 0) lines.push("## Current State", ...s.currentState.map((l) => `- ${l}`), "");
-  if (s.keyDecisions.length > 0)
-    lines.push("## Key Decisions & Discoveries", ...s.keyDecisions.map((l) => `- ${l}`), "");
-  if (s.fileChanges.length > 0)
-    lines.push("## File Changes", ...s.fileChanges.map((f) => `- \`${f.path}\`: ${f.description}`), "");
-  if (s.nextSteps.length > 0) lines.push("## Next Steps", ...s.nextSteps.map((l) => `- [ ] ${l}`), "");
-  if (s.preserve) lines.push("## Preserve", s.preserve, "");
-  lines.push("[End of summary — earlier details have been compacted to save context space]");
-  return lines.join("\n");
+  return formatSections(
+    "[Context summary of previous completed conversation rounds]",
+    [
+      { title: "Task Overview", text: s.taskOverview },
+      { title: "Current State", items: s.currentState },
+      { title: "Key Decisions & Discoveries", items: s.keyDecisions },
+      { title: "File Changes", items: s.fileChanges.map((f) => `\`${f.path}\`: ${f.description}`) },
+      { title: "Next Steps", items: s.nextSteps, bullet: "- [ ] " },
+      { title: "Preserve", text: s.preserve },
+    ],
+    "[End of summary — earlier details have been compacted to save context space]",
+  );
 }
 
 // ============================================================================
 // Cutoff 计算（摘要边界）
 // ============================================================================
 
-const PLAN_ANCHOR_TOOL = "write_todos";
+const PLAN_ANCHOR_TOOL = TOOL_NAME_WRITE_TODOS;
 
 /**
  * 计算摘要边界：从尾部往前数，保留至少 SUMMARY_KEEP_RECENT 个 tool parts。

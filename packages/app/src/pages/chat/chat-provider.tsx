@@ -1,16 +1,42 @@
-import { Dispatch, ReactNode, SetStateAction, useState } from "react";
+import { useMemo, useState, type Dispatch, type ReactNode, type SetStateAction } from "react";
+
+import type { ChatMessageItem, ChatSender } from "@zapvol/common";
+
+import { useChat, useChatMessages } from "@/hooks/queries/use-chat";
+import { useChatStream } from "@/hooks/use-chat-stream";
+import type { WsStatus } from "@/hooks/use-websocket";
 
 import { ChatContextProvider } from "./chat-context";
-import { Chat, fakeChats } from "./data";
+
+// ============================================================================
+// Context value
+// ============================================================================
 
 export interface ChatContextValue {
-  chats: Chat[];
-  currentChat: Chat | undefined;
-  newMessage: (chatId: string, data: { content: string }) => void;
-  setActiveChatId: Dispatch<SetStateAction<string>>;
+  /** Conversation ID */
+  conversationId: string;
+  /** Conversation name */
+  conversationName: string | null;
+  /** Agent members in this conversation */
+  agentMembers: ChatSender[];
+  /** Merged message list: history + live + streaming */
+  messages: ChatMessageItem[];
+  /** Send a message via WS */
+  sendMessage: (content: string) => void;
+  /** Whether an agent is currently streaming */
+  isStreaming: boolean;
+  /** Abort current agent stream */
+  abort: () => void;
+  /** WS connection status */
+  wsStatus: WsStatus;
+  /** Toggle profile panel */
   showProfile: boolean;
   setShowProfile: Dispatch<SetStateAction<boolean>>;
 }
+
+// ============================================================================
+// Provider
+// ============================================================================
 
 interface ChatProviderProps {
   chatId: string;
@@ -18,47 +44,53 @@ interface ChatProviderProps {
 }
 
 export function ChatProvider({ chatId, children }: ChatProviderProps) {
-  const [chats, setChats] = useState<Chat[]>(fakeChats);
-  const [activeChatId, setActiveChatId] = useState<string>(chatId);
-  const [showProfile, setShowProfile] = useState<boolean>(false);
+  const [showProfile, setShowProfile] = useState(false);
 
-  const currentChat = chats.find((chat) => chat.id === activeChatId);
+  // 0. Load conversation detail (includes agent members)
+  const { data: conversation } = useChat(chatId);
 
-  const newMessage = (chatId: string, data: { content: string }): void => {
-    const now = new Date();
-    const chatIndex = chats.findIndex((chat) => chat.id === chatId);
+  // 1. Load history via React Query
+  const { data: historyMessages = [] } = useChatMessages(chatId);
 
-    if (chatIndex === -1) return;
+  // 2. Real-time messages via WS
+  const { liveMessages, streamingMessage, isStreaming, sendMessage, abort, wsStatus } = useChatStream(chatId);
 
-    const chat = { ...chats[chatIndex] };
+  // 3. Merge: history + live + streaming (deduplicate by ID)
+  const messages = useMemo(() => {
+    const seen = new Set<string>();
+    const merged: ChatMessageItem[] = [];
 
-    chat.messages = [
-      ...chat.messages,
-      {
-        id: crypto.randomUUID(),
-        content: data.content,
-        createdAt: now,
-        isMe: true,
-      },
-    ];
+    for (const msg of historyMessages) {
+      if (!seen.has(msg.id)) {
+        seen.add(msg.id);
+        merged.push(msg);
+      }
+    }
 
-    chat.lastMessage = {
-      content: data.content,
-      createdAt: now,
-    };
+    for (const msg of liveMessages) {
+      if (!seen.has(msg.id)) {
+        seen.add(msg.id);
+        merged.push(msg);
+      }
+    }
 
-    chat.unreadCount = 0;
+    if (streamingMessage && !seen.has(streamingMessage.id)) {
+      merged.push(streamingMessage);
+    }
 
-    const updatedChats = [chat, ...chats.slice(0, chatIndex), ...chats.slice(chatIndex + 1)];
-    setChats(updatedChats);
-  };
+    return merged;
+  }, [historyMessages, liveMessages, streamingMessage]);
 
   const value: ChatContextValue = {
-    chats,
-    currentChat,
-    newMessage,
-    setActiveChatId,
-    showProfile: showProfile && !!activeChatId,
+    conversationId: chatId,
+    conversationName: conversation?.name ?? null,
+    agentMembers: conversation?.members ?? [],
+    messages,
+    sendMessage,
+    isStreaming,
+    abort,
+    wsStatus,
+    showProfile: showProfile && !!chatId,
     setShowProfile,
   };
 

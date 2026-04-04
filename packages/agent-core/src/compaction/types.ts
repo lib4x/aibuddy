@@ -6,8 +6,10 @@ import type { LanguageModel, ModelMessage } from "ai";
 
 import type { ZapvolMessage } from "@zapvol/common";
 
+import type { Logger } from "../logger";
+
 // 从 @zapvol/common 重导出
-export type { RoundSummary, MessageCompaction, GlobalSummary, TaskMetadata } from "@zapvol/common";
+export type { RoundSummary, MessageCompaction, TaskMetadata } from "@zapvol/common";
 
 // ============================================================================
 // 依赖注入
@@ -33,6 +35,8 @@ export interface CompactionDeps {
   compactionModelId: string;
   /** 压缩 LLM 的 fallback 模型 ID */
   compactionFallbackModelId?: string;
+  /** Logger instance (injected by host, use noopLogger as default) */
+  logger: Logger;
 }
 
 // ============================================================================

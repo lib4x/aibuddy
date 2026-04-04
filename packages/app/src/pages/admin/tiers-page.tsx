@@ -31,7 +31,7 @@ export function TiersPage() {
         }
       />
       <ScrollAreaShadow className="flex-1">
-        <div className="p-6">
+        <div className="px-5 py-2">
           <div className="mx-auto w-full max-w-5xl">
             <p className="text-muted-foreground text-sm">{t("tiers.description")}</p>
 

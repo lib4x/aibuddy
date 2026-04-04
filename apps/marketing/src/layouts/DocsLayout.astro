@@ -1,0 +1,218 @@
+---
+import '../globals.css'
+
+interface SidebarItem {
+  title: string
+  slug: string
+}
+
+interface SidebarGroup {
+  label: string
+  items: SidebarItem[]
+}
+
+interface PaginationLink {
+  title: string
+  slug: string
+}
+
+interface Props {
+  title: string
+  description?: string
+  lang: string
+  sidebar: SidebarGroup[]
+  currentSlug: string
+  prev?: PaginationLink | null
+  next?: PaginationLink | null
+}
+
+const { title, description, lang, sidebar, currentSlug, prev, next } = Astro.props
+const otherLang = lang === 'en' ? 'zh-cn' : 'en'
+const otherLangLabel = lang === 'en' ? '中文' : 'English'
+const slugWithoutLang = currentSlug.replace(/^(en|zh-cn)\//, '')
+const otherLangHref = `/docs/${otherLang}/${slugWithoutLang}`
+---
+
+<!doctype html>
+<html lang={lang === 'zh-cn' ? 'zh-CN' : 'en'}>
+  <head>
+    <meta charset="utf-8" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <meta name="viewport" content="width=device-width" />
+    <meta name="generator" content={Astro.generator} />
+    {description && <meta name="description" content={description} />}
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Merienda:wght@300..900&family=Nunito:wght@300..900&display=swap" rel="stylesheet" />
+    <title>{title} - Zapvol Docs</title>
+    <script is:inline>
+      (function() {
+        var theme = localStorage.getItem('docs-theme') ||
+          (window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
+        document.documentElement.setAttribute('data-theme', theme);
+        // prose-invert is toggled after DOM ready via main script
+      })();
+    </script>
+  </head>
+  <body class="min-h-screen bg-surface font-docs text-text-primary antialiased">
+    <!-- Nav -->
+    <nav class="fixed top-0 z-50 w-full border-b border-border-subtle bg-surface/80 backdrop-blur-xl">
+      <div class="mx-auto flex h-14 items-center justify-between px-6">
+        <div class="flex items-center gap-6">
+          <a href="/" class="font-sans text-lg font-semibold tracking-tight text-text-primary">
+            zapvol
+          </a>
+          <span class="text-border-hover">/</span>
+          <a href={`/docs/${lang}/getting-started/introduction`} class="text-sm text-text-secondary hover:text-text-primary transition-colors">
+            Docs
+          </a>
+        </div>
+        <div class="flex items-center gap-3">
+          <a
+            href={otherLangHref}
+            class="rounded-lg border border-border-subtle px-3 py-1.5 text-xs font-medium text-text-secondary transition-all hover:border-border-hover hover:text-text-primary"
+          >
+            {otherLangLabel}
+          </a>
+          <button
+            id="theme-toggle"
+            aria-label="Toggle theme"
+            class="flex h-8 w-8 items-center justify-center rounded-lg border border-border-subtle text-text-secondary transition-all hover:border-border-hover hover:text-text-primary"
+          >
+            <svg class="icon-sun hidden" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="4"></circle>
+              <path d="M12 2v2"></path><path d="M12 20v2"></path>
+              <path d="m4.93 4.93 1.41 1.41"></path><path d="m17.66 17.66 1.41 1.41"></path>
+              <path d="M2 12h2"></path><path d="M20 12h2"></path>
+              <path d="m6.34 17.66-1.41 1.41"></path><path d="m19.07 4.93-1.41 1.41"></path>
+            </svg>
+            <svg class="icon-moon hidden" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"></path>
+            </svg>
+          </button>
+        </div>
+      </div>
+    </nav>
+
+    <!-- Main -->
+    <div class="flex pt-14">
+      <!-- Sidebar -->
+      <aside class="fixed top-14 left-0 hidden h-[calc(100vh-3.5rem)] w-64 overflow-y-auto border-r border-border-subtle p-6 md:block">
+        <nav class="space-y-6">
+          {sidebar.map((group) => (
+            <div>
+              <h4 class="mb-2 text-xs font-semibold uppercase tracking-wider text-text-tertiary">
+                {group.label}
+              </h4>
+              <ul class="space-y-1">
+                {group.items.map((item) => {
+                  const href = `/docs/${item.slug}`
+                  const isActive = item.slug === currentSlug
+                  return (
+                    <li>
+                      <a
+                        href={href}
+                        class:list={[
+                          "block rounded-lg px-3 py-2 text-sm transition-all",
+                          isActive
+                            ? "bg-accent/10 font-medium text-accent-hover"
+                            : "text-text-secondary hover:bg-surface-overlay hover:text-text-primary"
+                        ]}
+                      >
+                        {item.title}
+                      </a>
+                    </li>
+                  )
+                })}
+              </ul>
+            </div>
+          ))}
+        </nav>
+      </aside>
+
+      <!-- Content -->
+      <main class="min-h-[calc(100vh-3.5rem)] flex-1 md:ml-64">
+        <article class="mx-auto max-w-3xl px-8 py-12">
+          <header class="mb-10">
+            <h1 class="text-3xl font-bold tracking-tight">{title}</h1>
+            {description && (
+              <p class="mt-3 text-lg text-text-secondary">{description}</p>
+            )}
+          </header>
+          <div id="docs-content" class="prose max-w-none
+            prose-headings:font-bold prose-headings:tracking-tight
+            prose-h2:mt-10 prose-h2:border-b prose-h2:border-border-subtle prose-h2:pb-3
+            prose-h3:mt-8
+            prose-p:leading-relaxed
+            prose-a:no-underline hover:prose-a:underline
+            prose-code:before:content-none prose-code:after:content-none
+            prose-pre:rounded-xl prose-pre:border prose-pre:border-border-subtle prose-pre:p-4
+            prose-th:text-left prose-th:font-semibold
+            prose-table:w-full
+            prose-thead:bg-surface-raised prose-thead:rounded-t-lg
+            prose-th:px-4 prose-th:py-2.5
+            prose-td:px-4 prose-td:py-2.5 prose-td:border-t prose-td:border-border-subtle
+          ">
+            <slot />
+          </div>
+
+          <!-- Pagination -->
+          {(prev || next) && (
+            <nav class="mt-16 flex items-stretch gap-4 border-t border-border-subtle pt-8">
+              {prev ? (
+                <a
+                  href={`/docs/${prev.slug}`}
+                  class="group flex flex-1 flex-col rounded-xl border border-border-subtle px-5 py-4 transition-all hover:border-accent/30 hover:bg-surface-overlay"
+                >
+                  <span class="text-xs text-text-tertiary">
+                    {lang === 'zh-cn' ? '上一篇' : 'Previous'}
+                  </span>
+                  <span class="mt-1 text-sm font-medium text-text-secondary transition-colors group-hover:text-text-primary">
+                    &larr; {prev.title}
+                  </span>
+                </a>
+              ) : <div class="flex-1" />}
+              {next ? (
+                <a
+                  href={`/docs/${next.slug}`}
+                  class="group flex flex-1 flex-col items-end rounded-xl border border-border-subtle px-5 py-4 text-right transition-all hover:border-accent/30 hover:bg-surface-overlay"
+                >
+                  <span class="text-xs text-text-tertiary">
+                    {lang === 'zh-cn' ? '下一篇' : 'Next'}
+                  </span>
+                  <span class="mt-1 text-sm font-medium text-text-secondary transition-colors group-hover:text-text-primary">
+                    {next.title} &rarr;
+                  </span>
+                </a>
+              ) : <div class="flex-1" />}
+            </nav>
+          )}
+        </article>
+      </main>
+    </div>
+    <script>
+      const btn = document.getElementById('theme-toggle')!;
+      const sunIcon = btn.querySelector('.icon-sun')!;
+      const moonIcon = btn.querySelector('.icon-moon')!;
+      const proseEl = document.getElementById('docs-content')!;
+
+      function applyTheme(theme: string) {
+        document.documentElement.setAttribute('data-theme', theme);
+        // Toggle prose-invert directly — no CSS cascade issues
+        proseEl.classList.toggle('prose-invert', theme === 'dark');
+        sunIcon.classList.toggle('hidden', theme !== 'dark');
+        moonIcon.classList.toggle('hidden', theme !== 'light');
+      }
+
+      // Apply on load
+      applyTheme(document.documentElement.getAttribute('data-theme') || 'dark');
+
+      btn.addEventListener('click', () => {
+        const current = document.documentElement.getAttribute('data-theme') || 'dark';
+        const next = current === 'dark' ? 'light' : 'dark';
+        localStorage.setItem('docs-theme', next);
+        applyTheme(next);
+      });
+    </script>
+  </body>
+</html>

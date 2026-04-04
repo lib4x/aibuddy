@@ -11,7 +11,7 @@ import { type ModelMessage } from "ai";
 import type { CompactResult } from "@zapvol/common";
 
 import { OFFLOAD_DIR, TOOL_DATA_OFFLOAD_DIR } from "./config";
-import type { CompactionStorage } from "./types";
+import type { CompactionDeps, CompactionStorage } from "./types";
 
 /**
  * 将消息列表追加写入单个任务级文件 {OFFLOAD_DIR}/{taskId}.md。
@@ -51,17 +51,13 @@ export async function offloadToSandbox(
  *
  * @returns 写入成功时返回绝对路径，失败返回 null
  */
-export async function offloadToolData(
-  storage: CompactionStorage,
-  taskId: string,
-  toolCallId: string,
-  data: string,
-): Promise<string | null> {
+export async function offloadToolData(deps: CompactionDeps, toolCallId: string, data: string): Promise<string | null> {
   try {
-    const absolutePath = `${TOOL_DATA_OFFLOAD_DIR}/${taskId}/${toolCallId}.json`;
-    await storage.write(absolutePath, data);
+    const absolutePath = `${TOOL_DATA_OFFLOAD_DIR}/${deps.taskId}/${toolCallId}.json`;
+    await deps.storage.write(absolutePath, data);
     return absolutePath;
-  } catch {
+  } catch (error) {
+    deps.logger.warn("offload.tool_data_failed", { taskId: deps.taskId, toolCallId, error });
     return null;
   }
 }
@@ -82,16 +78,13 @@ export type CachedCompactResult = CompactResult & { _offloadPath?: string };
  *
  * @returns 缓存的 CompactResult（含 _offloadPath），未命中或读取失败返回 null
  */
-export async function readCompactCache(
-  storage: CompactionStorage,
-  taskId: string,
-  toolCallId: string,
-): Promise<CachedCompactResult | null> {
+export async function readCompactCache(deps: CompactionDeps, toolCallId: string): Promise<CachedCompactResult | null> {
   try {
-    const raw = await storage.read(compactCachePath(taskId, toolCallId));
+    const raw = await deps.storage.read(compactCachePath(deps.taskId, toolCallId));
     if (!raw) return null;
     return JSON.parse(raw) as CachedCompactResult;
-  } catch {
+  } catch (error) {
+    deps.logger.warn("offload.cache_read_failed", { taskId: deps.taskId, toolCallId, error });
     return null;
   }
 }
@@ -100,14 +93,13 @@ export async function readCompactCache(
  * 写入工具压缩缓存。
  */
 export async function writeCompactCache(
-  storage: CompactionStorage,
-  taskId: string,
+  deps: CompactionDeps,
   toolCallId: string,
   result: CachedCompactResult,
 ): Promise<void> {
   try {
-    await storage.write(compactCachePath(taskId, toolCallId), JSON.stringify(result));
-  } catch {
-    // 缓存写入失败不影响主流程
+    await deps.storage.write(compactCachePath(deps.taskId, toolCallId), JSON.stringify(result));
+  } catch (error) {
+    deps.logger.debug("offload.cache_write_failed", { taskId: deps.taskId, toolCallId, error });
   }
 }

@@ -11,6 +11,8 @@ export interface ChatSender {
   id: string;
   name: string | null;
   avatar: string | null;
+  /** Iconify icon name, e.g. "twemoji:technologist" */
+  emoji?: string | null;
   username?: string | null;
   slug?: string;
 }

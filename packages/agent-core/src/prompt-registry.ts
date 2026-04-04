@@ -43,6 +43,8 @@ export interface PromptResolveParams {
   toolKeys: readonly string[];
   /** User memory content (from Memory service) */
   memory?: string;
+  /** Per-agent custom instructions (injected between core prompt and memory) */
+  agentInstructions?: string;
 }
 
 /**
@@ -71,6 +73,11 @@ export const promptRegistry = {
 
     // [1] System Core
     sections.push(MAIN_PROMPT);
+
+    // [1.5] Agent Instructions (optional — per-agent custom instructions from DB)
+    if (params.agentInstructions?.trim()) {
+      sections.push(`## Agent Instructions\n\n${params.agentInstructions.trim()}`);
+    }
 
     // [2] Memory (optional)
     if (memory?.trim()) {

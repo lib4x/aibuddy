@@ -100,7 +100,7 @@ export function registerAgentHandlers(db: DesktopDatabase, getWindow: () => Brow
       });
 
       // Pipe stream chunks to renderer via IPC (fire-and-forget)
-      void pipeStreamToRenderer(stream, win, taskId);
+      void pipeStreamToRenderer(stream!, win, taskId);
 
       // Persist assistant message after stream completes
       void agentResult.text.then(async (text) => {

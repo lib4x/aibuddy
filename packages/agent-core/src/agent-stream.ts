@@ -1,6 +1,6 @@
-import type { LanguageModel, TextStreamPart, ToolSet } from "ai";
+import type { LanguageModel, TextStreamPart, ToolLoopAgent, ToolSet } from "ai";
 
-import { DataPartEvent, type AssistantMetadata } from "@zapvol/common";
+import { AgentStateKey, DataPartEvent, type AssistantMetadata } from "@zapvol/common";
 
 import { agentFactory } from "./agent-factory";
 import { createStepCompactor, prepareInitialMessages } from "./compaction";
@@ -23,14 +23,15 @@ const AGENT_STEP_TIMEOUT_MS = 300_000;
  * 4. toUIMessageStream — 转为前端流格式
  */
 export async function buildAgentStream(params: AgentStreamParams): Promise<{
-  stream: ReadableStream;
+  stream: ReadableStream | undefined;
   stepUsages: StepUsageData[];
-  agentResult: Awaited<ReturnType<import("ai").ToolLoopAgent["stream"]>>;
+  agentResult: Awaited<ReturnType<ToolLoopAgent["stream"]>>;
 }> {
   const { context, messages, compactionMap, compactionDeps, assistantMessageId, abortSignal } = params;
+  const log = compactionDeps.logger.child({ module: "agent-stream" });
   const modelId = params.modelId ?? "";
 
-  context.writeTransient(DataPartEvent.AGENT_STATE, { text: "构建智能体...", type: "progress" });
+  context.writeTransient(DataPartEvent.AGENT_STATE, { text: AgentStateKey.BUILDING_AGENT, type: "progress" });
 
   // 1. 初始消息压缩：ZapvolMessage[] → 递进压缩 → ModelMessage[] + roundFallbacks
   const { initialModelMessages, initialMessageCount, roundFallbacks } = await prepareInitialMessages(
@@ -38,11 +39,19 @@ export async function buildAgentStream(params: AgentStreamParams): Promise<{
     compactionMap,
     compactionDeps,
     params.lastContextTokens,
-    params.globalSummary,
   );
 
+  log.info("stream.messages_prepared", {
+    taskId: context.taskId,
+    inputMessages: messages.length,
+    modelMessages: initialModelMessages.length,
+    summaryCount: initialMessageCount,
+    roundFallbacks: roundFallbacks.length,
+    lastContextTokens: params.lastContextTokens,
+  });
+
   // 2. 创建 step compactor（运行时动态压缩，roundFallbacks 供滑动降级）
-  const compactStep = createStepCompactor(
+  const stepCompactor = createStepCompactor(
     compactionDeps,
     initialMessageCount,
     roundFallbacks,
@@ -51,18 +60,14 @@ export async function buildAgentStream(params: AgentStreamParams): Promise<{
 
   // 3. 构建 agent
   const agent = await agentFactory.create({
+    ...params,
     type: "zapvol",
-    tier: params.tier ?? "pro",
-    context,
-    modelId: params.modelId,
-    toolKeys: params.toolKeys,
-    providerKeys: params.providerKeys,
-    mcpTools: params.mcpTools as Record<string, unknown> as import("ai").ToolSet | undefined,
+    logger: compactionDeps.logger,
     prepareStep: async ({ messages: stepMessages, steps, model, experimental_context }) => {
       const ctx = experimental_context as ZapvolContext;
 
       // Step compaction: tool data truncation + LLM summarization
-      let preparedMessages = await compactStep(stepMessages, steps);
+      let preparedMessages = await stepCompactor(stepMessages, steps);
 
       // Inject reminders into the last user message
       if (ctx.reminders.length > 0) {
@@ -79,14 +84,19 @@ export async function buildAgentStream(params: AgentStreamParams): Promise<{
         }
       }
 
+      // Force tool usage when write_todos has pending items (prevents premature text-only exit)
+      const todos = (ctx as unknown as Record<string, unknown>).todos as Array<{ status: string }> | undefined;
+      const hasPendingTodos = todos?.some((t) => t.status !== "done") ?? false;
+
       // Apply Anthropic cache control breakpoints
       return {
         messages: applyCacheControl(preparedMessages, model as LanguageModel),
+        ...(hasPendingTodos && { toolChoice: "required" as const }),
       };
     },
   });
 
-  context.writeTransient(DataPartEvent.AGENT_STATE, { text: "智能体运行中...", type: "progress" });
+  context.writeTransient(DataPartEvent.AGENT_STATE, { text: AgentStateKey.AGENT_RUNNING, type: "progress" });
 
   const stepUsages: StepUsageData[] = [];
   let stepCounter = 0;
@@ -102,6 +112,14 @@ export async function buildAgentStream(params: AgentStreamParams): Promise<{
           usage: step.usage,
           finishReason: step.finishReason || "unknown",
         });
+        log.debug("stream.step_finished", {
+          taskId: context.taskId,
+          step: stepCounter,
+          finishReason: step.finishReason,
+          inputTokens: step.usage.inputTokens,
+          outputTokens: step.usage.outputTokens,
+          totalTokens: step.usage.totalTokens,
+        });
       }
       stepCounter++;
     },
@@ -113,7 +131,12 @@ export async function buildAgentStream(params: AgentStreamParams): Promise<{
 
   const createdAt = Date.now();
 
-  // 5. 转为前端流
+  // 5. Optionally skip UI message stream (for WS-based chat that consumes textStream directly)
+  if (params.skipUIStream) {
+    return { stream: undefined, stepUsages, agentResult };
+  }
+
+  // 6. 转为前端流
   const stream = agentResult.toUIMessageStream({
     originalMessages: params.messages,
     generateMessageId: () => assistantMessageId,
@@ -121,13 +144,13 @@ export async function buildAgentStream(params: AgentStreamParams): Promise<{
     messageMetadata: ({ part }: { part: TextStreamPart<ToolSet> }): AssistantMetadata | undefined => {
       switch (part.type) {
         case "start":
-          context.writeTransient(DataPartEvent.AGENT_STATE, { text: "生成中...", type: "progress" });
+          context.writeTransient(DataPartEvent.AGENT_STATE, { text: AgentStateKey.GENERATING, type: "progress" });
           return { modelId, createdAt };
         case "start-step":
-          context.writeTransient(DataPartEvent.AGENT_STATE, { text: "执行中...", type: "progress" });
+          context.writeTransient(DataPartEvent.AGENT_STATE, { text: AgentStateKey.EXECUTING, type: "progress" });
           return undefined;
         case "finish":
-          context.writeTransient(DataPartEvent.AGENT_STATE, { text: "完成", type: "general" });
+          context.writeTransient(DataPartEvent.AGENT_STATE, { text: AgentStateKey.COMPLETED, type: "general" });
           return {
             modelId,
             createdAt,
@@ -136,10 +159,10 @@ export async function buildAgentStream(params: AgentStreamParams): Promise<{
             totalUsage: part.totalUsage,
           };
         case "error":
-          context.writeTransient(DataPartEvent.AGENT_STATE, { text: "出错", type: "general" });
+          context.writeTransient(DataPartEvent.AGENT_STATE, { text: AgentStateKey.ERROR, type: "general" });
           return { modelId, createdAt, completedAt: Date.now(), finishReason: "error", error: part.error };
         case "abort":
-          context.writeTransient(DataPartEvent.AGENT_STATE, { text: "已中断", type: "general" });
+          context.writeTransient(DataPartEvent.AGENT_STATE, { text: AgentStateKey.ABORTED, type: "general" });
           return {
             modelId,
             createdAt,

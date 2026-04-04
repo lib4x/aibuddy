@@ -9,10 +9,11 @@ import { RequestContext } from "@/lib/request-context";
 import type { AppEnv, AuthUser } from "@/lib/types";
 import { auth } from "@/auth";
 import { db } from "@/db";
+import { createR2Client } from "@/lib/r2";
 import { createUploadService } from "@/services/upload-service";
 
 const app = new Hono<AppEnv>();
-const uploadService = createUploadService(db);
+const uploadService = createUploadService(db, createR2Client());
 
 const UPLOAD_DIR = join(process.cwd(), "uploads");
 

@@ -104,24 +104,47 @@ export interface UpdateKanbanTaskInput {
 
 export const colorClasses: Record<
   KanbanColor,
-  { bg: string; text: string; softBg: string; dot: string; ring: string }
+  { bg: string; text: string; softBg: string; dot: string; ring: string; border: string }
 > = {
-  primary: { bg: "bg-primary", text: "text-primary", softBg: "bg-primary/10", dot: "bg-primary", ring: "ring-primary" },
+  primary: {
+    bg: "bg-primary",
+    text: "text-primary",
+    softBg: "bg-primary/10",
+    dot: "bg-primary",
+    ring: "ring-primary",
+    border: "border-l-primary",
+  },
   secondary: {
     bg: "bg-secondary",
     text: "text-secondary-foreground",
     softBg: "bg-secondary/50",
     dot: "bg-secondary-foreground",
     ring: "ring-secondary",
+    border: "border-l-secondary",
   },
-  success: { bg: "bg-success", text: "text-success", softBg: "bg-success/10", dot: "bg-success", ring: "ring-success" },
-  warning: { bg: "bg-warning", text: "text-warning", softBg: "bg-warning/10", dot: "bg-warning", ring: "ring-warning" },
+  success: {
+    bg: "bg-success",
+    text: "text-success",
+    softBg: "bg-success/10",
+    dot: "bg-success",
+    ring: "ring-success",
+    border: "border-l-success",
+  },
+  warning: {
+    bg: "bg-warning",
+    text: "text-warning",
+    softBg: "bg-warning/10",
+    dot: "bg-warning",
+    ring: "ring-warning",
+    border: "border-l-warning",
+  },
   destructive: {
     bg: "bg-destructive",
     text: "text-destructive",
     softBg: "bg-destructive/10",
     dot: "bg-destructive",
     ring: "ring-destructive",
+    border: "border-l-destructive",
   },
   muted: {
     bg: "bg-muted",
@@ -129,6 +152,7 @@ export const colorClasses: Record<
     softBg: "bg-muted/50",
     dot: "bg-muted-foreground",
     ring: "ring-muted",
+    border: "border-l-muted",
   },
 };
 

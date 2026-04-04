@@ -178,15 +178,14 @@ async function compactToolPart(
   const rawOutput = hasOutput ? part.output : undefined;
 
   // 1. 查缓存：同一 toolCallId 只压缩一次
-  const cached = await readCompactCache(deps.storage, deps.taskId, part.toolCallId);
+  const cached = await readCompactCache(deps, part.toolCallId);
   if (cached) {
     return applyCompactResult(part, cached, hasOutput, rawInput, rawOutput);
   }
 
   // 2. 落盘完整数据，供后续检索恢复
   const filePath = await offloadToolData(
-    deps.storage,
-    deps.taskId,
+    deps,
     part.toolCallId,
     JSON.stringify({ input: rawInput, output: rawOutput }, null, 2),
   );
@@ -205,7 +204,7 @@ async function compactToolPart(
 
   // 4. 写入缓存（附带落盘路径，后续从缓存恢复时也能拿到）
   const resultWithPath = { ...compactResult, _offloadPath: filePath };
-  void writeCompactCache(deps.storage, deps.taskId, part.toolCallId, resultWithPath);
+  void writeCompactCache(deps, part.toolCallId, resultWithPath);
 
   return applyCompactResult(part, resultWithPath, hasOutput, rawInput, rawOutput);
 }

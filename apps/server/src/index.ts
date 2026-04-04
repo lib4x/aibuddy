@@ -10,9 +10,11 @@ import { registerCoreTools } from "@zapvol/agent-core";
 import { globalErrorHandler } from "@/lib/error-handler";
 import { logger } from "@/lib/logger";
 import type { AppEnv } from "@/lib/types";
+import { db } from "@/db";
 import { pinoLogger } from "@/middleware/pino-logger";
 import { requestContext } from "@/middleware/request-context";
 import adminRoute from "@/routes/admin";
+import agentRoute from "@/routes/agents";
 import apiKeyRoute from "@/routes/api-keys";
 import authRoute from "@/routes/auth";
 import chatRoute from "@/routes/chats";
@@ -25,6 +27,8 @@ import skillRoute from "@/routes/skills";
 import taskRoute from "@/routes/tasks";
 import uploadRoute from "@/routes/upload";
 import userRoute from "@/routes/users";
+import { createWsHandler } from "@/routes/ws";
+import { createWsService } from "@/services/ws-service";
 
 // Register core tools at startup (before any request handling)
 registerCoreTools();
@@ -38,13 +42,18 @@ app.use("*", pinoLogger());
 app.use(
   "*",
   cors({
-    origin: ["http://localhost:8000"],
+    origin: ["http://localhost:8000", "http://localhost:8002"],
     credentials: true,
   }),
 );
 
 // Global error handler — converts AppError to err() response
 app.onError(globalErrorHandler);
+
+// WebSocket route — must be registered before other routes
+const wsService = createWsService(db);
+const wsHandler = createWsHandler(upgradeWebSocket as any, wsService);
+app.get("/ws", wsHandler as any);
 
 // Routes — auth handled per-route via h() declarations
 app.route("/api/auth", authRoute);
@@ -59,6 +68,7 @@ app.route("/api/mcp-oauth", mcpOAuthRoute);
 app.route("/api/skills", skillRoute);
 app.route("/api/credits", creditRoute);
 app.route("/api/upload", uploadRoute);
+app.route("/api/agents", agentRoute);
 app.route("/api/admin", adminRoute);
 
 const server = serve({ fetch: app.fetch, port: 8001 }, () => {

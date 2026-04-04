@@ -35,7 +35,7 @@ export function UsersDatatable() {
   if (error) {
     return (
       <div className="flex h-full flex-col items-center justify-center gap-2">
-        <p className="text-destructive text-sm">{error instanceof Error ? error.message : t("users.failedToLoad")}</p>
+        <p className="text-destructive text-sm">{error.message}</p>
         <button onClick={() => void refetch()} className="text-primary text-sm underline">
           {t("users.retry")}
         </button>

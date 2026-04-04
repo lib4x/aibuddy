@@ -15,11 +15,12 @@ import { arrayMove, horizontalListSortingStrategy, SortableContext } from "@dnd-
 import { Icon } from "@iconify/react";
 import { useTranslation } from "react-i18next";
 
+import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 
 import { useKanbanBoards, useMoveTask, useReorderColumns, useReorderTasks } from "../hooks/use-kanban";
 import { useKanbanUIStore } from "../store/kanban-store";
-import type { Task } from "../types";
+import { colorClasses, type Task } from "../types";
 import { AddColumnDialog } from "./add-column-dialog";
 import { EditTaskDialog } from "./edit-task-dialog";
 import { CardPrimitive } from "./kanban-card-primitive";
@@ -197,7 +198,13 @@ export function KanbanBoard() {
 
         <DragOverlay>
           {activeCard && (
-            <div className="bg-card w-72 rounded-lg border shadow-lg backdrop-blur-sm">
+            <div
+              className={cn(
+                "bg-card w-72 rounded-lg border shadow-lg backdrop-blur-sm",
+                activeCard.color !== "muted" && "border-l-[3px]",
+                activeCard.color !== "muted" && colorClasses[activeCard.color].border,
+              )}
+            >
               <CardPrimitive data={activeCard} />
             </div>
           )}

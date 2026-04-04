@@ -7,6 +7,7 @@ import type { McpServer, McpTransportConfig } from "@zapvol/common";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { SegmentedControl } from "@/components/ui/segmented-control";
 import { useMcpService } from "@/context/service-context";
 
 import { DynamicKvList, DynamicList, genId, type KvItem, type ListItem } from "./mcp-dynamic-fields";
@@ -102,24 +103,15 @@ function TransportFields({ form, disabled }: { form: ReturnType<typeof useTransp
   const id = useId();
   return (
     <>
-      <div className="bg-muted mb-5 flex rounded-lg p-1">
-        {(["stdio", "http"] as const).map((tab) => (
-          <Button
-            key={tab}
-            variant="ghost"
-            size="sm"
-            onClick={() => form.setTab(tab)}
-            disabled={disabled}
-            className={`h-auto flex-1 rounded-md py-2 text-sm font-medium ${
-              form.tab === tab
-                ? "bg-background text-foreground hover:bg-background shadow-sm"
-                : "text-muted-foreground hover:bg-transparent"
-            }`}
-          >
-            {tab === "stdio" ? t("mcpForm.stdioTab") : t("mcpForm.httpTab")}
-          </Button>
-        ))}
-      </div>
+      <SegmentedControl
+        className="mb-5"
+        value={form.tab}
+        onChange={(v) => form.setTab(v as "stdio" | "http")}
+        options={[
+          { value: "stdio", label: t("mcpForm.stdioTab") },
+          { value: "http", label: t("mcpForm.httpTab") },
+        ]}
+      />
 
       {form.tab === "stdio" ? (
         <div className="space-y-5">
@@ -352,23 +344,14 @@ export function McpAddServerForm({
             {readOnly ? t("mcpForm.serverDetails") : isEditing ? t("mcpForm.editServer") : t("mcpForm.connectCustom")}
           </h2>
         </div>
-        <div className="bg-muted flex rounded-lg p-1">
-          {(["form", "json"] as const).map((m) => (
-            <Button
-              key={m}
-              variant="ghost"
-              size="sm"
-              onClick={() => setInputMode(m)}
-              className={`h-auto rounded-md px-3 py-1.5 text-xs font-medium ${
-                inputMode === m
-                  ? "bg-background text-foreground hover:bg-background shadow-sm"
-                  : "text-muted-foreground hover:bg-transparent"
-              }`}
-            >
-              {m === "form" ? t("mcpForm.form") : t("mcpForm.json")}
-            </Button>
-          ))}
-        </div>
+        <SegmentedControl
+          value={inputMode}
+          onChange={setInputMode}
+          options={[
+            { value: "form", label: t("mcpForm.form") },
+            { value: "json", label: t("mcpForm.json") },
+          ]}
+        />
       </div>
 
       {inputMode === "form" ? (

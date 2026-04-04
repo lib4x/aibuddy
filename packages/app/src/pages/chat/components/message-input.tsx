@@ -16,7 +16,7 @@ const schema = z.object({
 
 export function MessageInput() {
   const { t } = useTranslation("chat");
-  const { newMessage, currentChat } = useChatContext();
+  const { conversationId, sendMessage, isStreaming, abort } = useChatContext();
 
   const {
     register,
@@ -36,16 +36,14 @@ export function MessageInput() {
   useEffect(() => {
     reset();
     setTimeout(() => setFocus("content"));
-  }, [currentChat?.id, reset, setFocus]);
-
-  if (!currentChat) return null;
+  }, [conversationId, reset, setFocus]);
 
   const onSubmit = (formData: { content: string }) => {
-    newMessage(currentChat.id, formData);
+    sendMessage(formData.content);
   };
 
   return (
-    <div className="shrink-0 px-4 pt-1 pb-4">
+    <div className="shrink-0 px-4 pt-1 pb-2">
       <form
         onSubmit={handleSubmit(onSubmit)}
         autoComplete="off"
@@ -56,16 +54,24 @@ export function MessageInput() {
         </Button>
         <Input
           {...register("content")}
+          disabled={isStreaming}
+          aria-label={t("input.writeMessage")}
           className="placeholder:text-muted-foreground h-9 w-full border-0 bg-transparent px-1 shadow-none focus-visible:ring-0"
-          placeholder={t("input.writeMessage")}
+          placeholder={isStreaming ? t("input.agentThinking") : t("input.writeMessage")}
         />
         <div className="flex shrink-0 items-center gap-0.5">
           <Button variant="ghost" size="icon" type="button" className="size-8 rounded-full">
             <Icon icon="mdi:emoticon-outline" className="size-4.5" />
           </Button>
-          <Button type="submit" size="icon" className="size-8 rounded-full">
-            <Icon icon="mdi:send-variant" className="size-4" />
-          </Button>
+          {isStreaming ? (
+            <Button type="button" size="icon" variant="destructive" className="size-8 rounded-full" onClick={abort}>
+              <Icon icon="mdi:stop" className="size-4" />
+            </Button>
+          ) : (
+            <Button type="submit" size="icon" className="size-8 rounded-full">
+              <Icon icon="mdi:send-variant" className="size-4" />
+            </Button>
+          )}
         </div>
       </form>
     </div>

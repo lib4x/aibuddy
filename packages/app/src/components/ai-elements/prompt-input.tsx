@@ -22,7 +22,7 @@ import {
   type RefObject,
 } from "react";
 import type { ChatStatus, FileUIPart, SourceDocumentUIPart } from "ai";
-import { ArrowUp, Image, PlusCircle, RefreshCcw, Square, XCircle } from "lucide-react";
+import { ArrowUp, Image, Loader2, PlusCircle, Square, XCircle } from "lucide-react";
 import { nanoid } from "nanoid";
 import { toast } from "sonner";
 
@@ -1032,7 +1032,7 @@ export const PromptInputSubmit = ({
   let SubmitIcon = <ArrowUp className="size-4" />;
 
   if (status === "submitted") {
-    SubmitIcon = <RefreshCcw className="size-4 animate-spin" />;
+    SubmitIcon = <Loader2 className="size-4 animate-spin" />;
   } else if (status === "streaming") {
     SubmitIcon = <Square className="size-4" />;
   } else if (status === "error") {

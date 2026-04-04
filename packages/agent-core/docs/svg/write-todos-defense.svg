@@ -1,0 +1,125 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 520" font-family="system-ui, -apple-system, sans-serif">
+  <defs>
+    <marker id="arr" markerWidth="8" markerHeight="6" refX="8" refY="3" orient="auto">
+      <path d="M0,0 L8,3 L0,6" fill="#475569"/>
+    </marker>
+    <marker id="arr-r" markerWidth="8" markerHeight="6" refX="8" refY="3" orient="auto">
+      <path d="M0,0 L8,3 L0,6" fill="#dc2626"/>
+    </marker>
+    <marker id="arr-g" markerWidth="8" markerHeight="6" refX="8" refY="3" orient="auto">
+      <path d="M0,0 L8,3 L0,6" fill="#16a34a"/>
+    </marker>
+  </defs>
+
+  <rect width="920" height="520" rx="12" fill="#fafafa" stroke="#e2e8f0"/>
+  <text x="460" y="32" text-anchor="middle" font-size="16" font-weight="700" fill="#0f172a">write_todos 三层防御架构</text>
+
+  <!-- Layer 1 -->
+  <rect x="40" y="55" width="260" height="160" rx="8" fill="#fef3c7" stroke="#f59e0b" stroke-width="1.5"/>
+  <text x="170" y="78" text-anchor="middle" font-size="13" font-weight="700" fill="#92400e">Layer 1: 提示词约束</text>
+  <text x="170" y="96" text-anchor="middle" font-size="10" fill="#a16207">预防 — 降低模型犯错概率</text>
+  <line x1="60" y1="108" x2="280" y2="108" stroke="#fcd34d" stroke-width="1"/>
+  <text x="60" y="126" font-size="10" fill="#78350f">Schema describe:</text>
+  <text x="70" y="142" font-size="9" fill="#92400e">"COMPLETE list of ALL todos"</text>
+  <text x="70" y="156" font-size="9" fill="#92400e">"Stable id that persists across calls"</text>
+  <text x="70" y="170" font-size="9" fill="#92400e">"forward only (pending→ip→done)"</text>
+  <text x="60" y="188" font-size="10" fill="#78350f">Tool description + prompt:</text>
+  <text x="70" y="202" font-size="9" fill="#92400e">"FULL LIST REQUIRED" + 警告说明</text>
+
+  <!-- Layer 2 -->
+  <rect x="330" y="55" width="260" height="160" rx="8" fill="#dbeafe" stroke="#3b82f6" stroke-width="1.5"/>
+  <text x="460" y="78" text-anchor="middle" font-size="13" font-weight="700" fill="#1e40af">Layer 2: 数据合并</text>
+  <text x="460" y="96" text-anchor="middle" font-size="10" fill="#3b82f6">纠正 — 自动修复 + 反馈</text>
+  <line x1="350" y1="108" x2="570" y2="108" stroke="#93c5fd" stroke-width="1"/>
+  <text x="350" y="126" font-size="10" fill="#1e3a8a">mergeTodos(previous, incoming):</text>
+  <text x="360" y="142" font-size="9" fill="#1e40af">• done 项丢失 → 自动恢复</text>
+  <text x="360" y="156" font-size="9" fill="#1e40af">• in_progress 丢失 → 自动恢复</text>
+  <text x="360" y="170" font-size="9" fill="#1e40af">• done→非done → 阻止回退</text>
+  <text x="360" y="184" font-size="9" fill="#1e40af">• pending 丢失 → 允许删除</text>
+  <text x="350" y="202" font-size="10" fill="#1e3a8a">反馈: reminder + corrections</text>
+
+  <!-- Layer 3 -->
+  <rect x="620" y="55" width="260" height="160" rx="8" fill="#dcfce7" stroke="#16a34a" stroke-width="1.5"/>
+  <text x="750" y="78" text-anchor="middle" font-size="13" font-weight="700" fill="#166534">Layer 3: 终止控制</text>
+  <text x="750" y="96" text-anchor="middle" font-size="10" fill="#16a34a">兜底 — 确保不提前终止</text>
+  <line x1="640" y1="108" x2="860" y2="108" stroke="#86efac" stroke-width="1"/>
+  <text x="640" y="126" font-size="10" fill="#14532d">prepareStep:</text>
+  <text x="650" y="142" font-size="9" fill="#166534">todos 未完成 → toolChoice: "required"</text>
+  <text x="650" y="156" font-size="9" fill="#166534">→ 模型被迫调 tool → 不会纯文本退出</text>
+  <text x="640" y="176" font-size="10" fill="#14532d">stopOnComplete:</text>
+  <text x="650" y="192" font-size="9" fill="#166534">complete 被调用时检查 todos 状态</text>
+  <text x="650" y="206" font-size="9" fill="#166534">→ 未全部 done → 拒绝终止</text>
+
+  <!-- Arrows between layers -->
+  <path d="M300,135 L330,135" stroke="#94a3b8" stroke-width="1.5" marker-end="url(#arr)"/>
+  <text x="308" y="128" font-size="8" fill="#94a3b8">失败时</text>
+  <path d="M590,135 L620,135" stroke="#94a3b8" stroke-width="1.5" marker-end="url(#arr)"/>
+  <text x="598" y="128" font-size="8" fill="#94a3b8">兜底</text>
+
+  <!-- Data flow section -->
+  <text x="460" y="248" text-anchor="middle" font-size="14" font-weight="700" fill="#0f172a">前后端数据一致性</text>
+
+  <!-- Server box -->
+  <rect x="40" y="268" width="400" height="220" rx="8" fill="#f1f5f9" stroke="#94a3b8"/>
+  <text x="240" y="290" text-anchor="middle" font-size="12" font-weight="600" fill="#334155">Server (agent-core)</text>
+
+  <!-- execute box -->
+  <rect x="60" y="302" width="160" height="44" rx="6" fill="#dbeafe" stroke="#93c5fd"/>
+  <text x="140" y="320" text-anchor="middle" font-size="10" font-weight="600" fill="#1e40af">write_todos.execute</text>
+  <text x="140" y="336" text-anchor="middle" font-size="9" fill="#3b82f6">mergeTodos()</text>
+
+  <!-- ctx.todos -->
+  <rect x="260" y="302" width="160" height="44" rx="6" fill="#dcfce7" stroke="#86efac"/>
+  <text x="340" y="320" text-anchor="middle" font-size="10" font-weight="600" fill="#166534">ctx.todos</text>
+  <text x="340" y="336" text-anchor="middle" font-size="9" fill="#16a34a">= merged (权威)</text>
+  <path d="M220,324 L260,324" stroke="#475569" stroke-width="1.5" marker-end="url(#arr)"/>
+
+  <!-- output -->
+  <rect x="60" y="366" width="160" height="56" rx="6" fill="#ede9fe" stroke="#a78bfa"/>
+  <text x="140" y="384" text-anchor="middle" font-size="10" font-weight="600" fill="#5b21b6">output (→ 前端)</text>
+  <text x="140" y="398" text-anchor="middle" font-size="9" fill="#7c3aed">todos: merged</text>
+  <text x="140" y="412" text-anchor="middle" font-size="9" fill="#7c3aed">corrections: [...]</text>
+  <path d="M140,346 L140,366" stroke="#475569" stroke-width="1.5" marker-end="url(#arr)"/>
+
+  <!-- stopOnComplete + prepareStep -->
+  <rect x="260" y="370" width="160" height="44" rx="6" fill="#fef3c7" stroke="#f59e0b"/>
+  <text x="340" y="388" text-anchor="middle" font-size="10" font-weight="600" fill="#92400e">stopOnComplete</text>
+  <text x="340" y="404" text-anchor="middle" font-size="9" fill="#a16207">prepareStep → 读 ctx.todos</text>
+  <path d="M340,346 L340,370" stroke="#475569" stroke-width="1.5" marker-end="url(#arr)"/>
+
+  <!-- reminder arrow -->
+  <rect x="60" y="440" width="360" height="30" rx="4" fill="#fff7ed" stroke="#fdba74"/>
+  <text x="240" y="460" text-anchor="middle" font-size="9" fill="#9a3412">reminder += "⚠ Auto-corrections applied: ..." → 反馈给模型下一轮</text>
+  <path d="M140,422 L140,440" stroke="#fb923c" stroke-width="1" stroke-dasharray="4,3" marker-end="url(#arr)"/>
+
+  <!-- Frontend box -->
+  <rect x="480" y="268" width="400" height="220" rx="8" fill="#f1f5f9" stroke="#94a3b8"/>
+  <text x="680" y="290" text-anchor="middle" font-size="12" font-weight="600" fill="#334155">Frontend (app)</text>
+
+  <!-- useAgentMessage -->
+  <rect x="500" y="302" width="170" height="44" rx="6" fill="#dbeafe" stroke="#93c5fd"/>
+  <text x="585" y="320" text-anchor="middle" font-size="10" font-weight="600" fill="#1e40af">useAgentMessage</text>
+  <text x="585" y="336" text-anchor="middle" font-size="9" fill="#3b82f6">getTodos(): output ?? input</text>
+
+  <!-- SSE arrow -->
+  <path d="M220,400 L500,320" stroke="#7c3aed" stroke-width="1.5" stroke-dasharray="6,3" marker-end="url(#arr)"/>
+  <text x="360" y="350" font-size="9" fill="#7c3aed" transform="rotate(-12,360,350)">SSE stream</text>
+
+  <!-- buildMergedPart -->
+  <rect x="500" y="366" width="170" height="44" rx="6" fill="#ede9fe" stroke="#a78bfa"/>
+  <text x="585" y="384" text-anchor="middle" font-size="10" font-weight="600" fill="#5b21b6">buildMergedPart</text>
+  <text x="585" y="400" text-anchor="middle" font-size="9" fill="#7c3aed">input.todos = 完整 merged</text>
+  <path d="M585,346 L585,366" stroke="#475569" stroke-width="1.5" marker-end="url(#arr)"/>
+
+  <!-- WriteTodosComponent -->
+  <rect x="700" y="302" width="160" height="108" rx="6" fill="#fef2f2" stroke="#fca5a5"/>
+  <text x="780" y="320" text-anchor="middle" font-size="10" font-weight="600" fill="#991b1b">WriteTodosComponent</text>
+  <line x1="710" y1="330" x2="850" y2="330" stroke="#fecaca" stroke-width="1"/>
+  <text x="720" y="346" font-size="9" fill="#b91c1c">正常: ◉ CheckCircle</text>
+  <text x="720" y="362" font-size="9" fill="#b91c1c">修正: ⚠ AlertTriangle</text>
+  <text x="720" y="378" font-size="9" fill="#b91c1c">  + "(auto-restored)"</text>
+  <text x="720" y="394" font-size="9" fill="#b91c1c">  + "(was skipped)"</text>
+  <text x="720" y="410" font-size="9" fill="#b91c1c">  + "(rollback blocked)"</text>
+  <path d="M585,410 L700,380" stroke="#475569" stroke-width="1.5" marker-end="url(#arr)"/>
+  <path d="M670,324 L700,324" stroke="#475569" stroke-width="1.5" marker-end="url(#arr)"/>
+</svg>

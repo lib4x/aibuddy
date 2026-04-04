@@ -1,69 +1,33 @@
+import { useState } from "react";
 import { Icon } from "@iconify/react";
 import { useTranslation } from "react-i18next";
 
 import { cn } from "@/lib/utils";
+import { AgentAvatar } from "@/components/agent-avatar";
 import { Island } from "@/components/layout/island";
 import { NavPanelHeader } from "@/components/layout/nav-panel-header";
-import { Avatar, AvatarFallback } from "@/components/ui/avatar";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { useRouter } from "@/context/router-context";
-
-interface Agent {
-  id: string;
-  name: string;
-  tagline: string;
-  tags: string[];
-  icon: string;
-  color: string;
-  bg: string;
-}
-
-const agents: Agent[] = [
-  {
-    id: "agent-code",
-    name: "landing.codeAssistant",
-    tagline: "landing.codeTagline",
-    tags: ["Coding", "Debug", "Review"],
-    icon: "mdi:code-tags",
-    color: "text-violet-500",
-    bg: "bg-violet-500/10",
-  },
-  {
-    id: "agent-write",
-    name: "landing.writingCoach",
-    tagline: "landing.writeTagline",
-    tags: ["Writing", "Editing", "Content"],
-    icon: "mdi:pencil",
-    color: "text-sky-500",
-    bg: "bg-sky-500/10",
-  },
-  {
-    id: "agent-data",
-    name: "landing.dataAnalyst",
-    tagline: "landing.dataTagline",
-    tags: ["Analysis", "Charts", "SQL"],
-    icon: "mdi:chart-bar",
-    color: "text-emerald-500",
-    bg: "bg-emerald-500/10",
-  },
-  {
-    id: "agent-general",
-    name: "landing.generalAssistant",
-    tagline: "landing.generalTagline",
-    tags: ["Q&A", "Research", "Planning"],
-    icon: "mdi:message-outline",
-    color: "text-amber-500",
-    bg: "bg-amber-500/10",
-  },
-];
+import { useAgentList } from "@/hooks/queries/use-agent";
+import { useCreateChat } from "@/hooks/queries/use-chat";
 
 export function ChatLandingPage() {
   const { t } = useTranslation("chat");
   const { navigate } = useRouter();
+  const { data: agents = [] } = useAgentList();
+  const createChat = useCreateChat();
+  const [loadingAgent, setLoadingAgent] = useState<string | null>(null);
 
-  const handleStart = (agentId: string) => {
-    navigate(`/chats/${agentId}`);
+  const handleStart = async (agentSlug: string) => {
+    if (loadingAgent) return;
+    setLoadingAgent(agentSlug);
+
+    try {
+      const conversationId = await createChat.mutateAsync({ agentId: agentSlug });
+      navigate(`/chats/${conversationId}`);
+    } catch {
+      setLoadingAgent(null);
+    }
   };
 
   return (
@@ -86,36 +50,31 @@ export function ChatLandingPage() {
             {agents.map((agent) => (
               <button
                 key={agent.id}
-                onClick={() => handleStart(agent.id)}
+                onClick={() => void handleStart(agent.slug)}
+                disabled={loadingAgent !== null}
                 className={cn(
                   "group bg-card relative flex flex-col gap-3 rounded-xl border p-4 text-left shadow-sm",
                   "hover:border-border/80 transition-all duration-150 hover:-translate-y-0.5 hover:shadow-md",
+                  loadingAgent === agent.slug && "opacity-70",
+                  loadingAgent !== null && loadingAgent !== agent.slug && "pointer-events-none opacity-50",
                 )}
               >
                 <div className="flex items-center gap-3">
-                  <Avatar className={cn("size-10 rounded-xl", agent.bg)}>
-                    <AvatarFallback className={cn("rounded-xl bg-transparent", agent.color)}>
-                      <Icon icon={agent.icon} className="size-5" />
-                    </AvatarFallback>
-                  </Avatar>
-                  <div className="min-w-0">
-                    <p className="text-foreground text-sm font-semibold">{t(agent.name)}</p>
-                    <div className="mt-0.5 flex flex-wrap gap-1">
-                      {agent.tags.map((tag) => (
-                        <Badge key={tag} variant="secondary" className="h-4 px-1.5 text-[10px] font-normal">
-                          {tag}
-                        </Badge>
-                      ))}
+                  {loadingAgent === agent.slug ? (
+                    <div className="bg-primary/15 flex size-10 shrink-0 items-center justify-center rounded-md">
+                      <Icon icon="mdi:loading" className="text-primary size-5 animate-spin" />
                     </div>
+                  ) : (
+                    <AgentAvatar size="lg" name={agent.name} avatar={agent.avatar} emoji={agent.emoji} />
+                  )}
+                  <div className="min-w-0">
+                    <p className="text-foreground text-sm font-semibold">{agent.name}</p>
+                    {agent.description && (
+                      <p className="text-muted-foreground mt-0.5 line-clamp-1 text-xs">{agent.description}</p>
+                    )}
                   </div>
                 </div>
-                <p className="text-muted-foreground text-xs leading-relaxed">{t(agent.tagline)}</p>
-                <span
-                  className={cn(
-                    "absolute top-4 right-4 text-xs font-medium opacity-0 transition-opacity group-hover:opacity-100",
-                    agent.color,
-                  )}
-                >
+                <span className="text-primary absolute top-4 right-4 text-xs font-medium opacity-0 transition-opacity group-hover:opacity-100">
                   {t("landing.start")} →
                 </span>
               </button>
@@ -132,7 +91,7 @@ export function ChatLandingPage() {
           {/* CTA */}
           <div className="flex justify-center">
             <Button variant="outline" size="sm" className="text-muted-foreground" onClick={() => {}}>
-              {t("landing.browseContacts")}
+              {t("landing.browseAgents")}
             </Button>
           </div>
         </div>

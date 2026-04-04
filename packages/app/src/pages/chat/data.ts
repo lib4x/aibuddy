@@ -1,3 +1,5 @@
+import { assetUrl } from "@/lib/utils";
+
 // ----------------------------------------------------------------------
 
 export function getInitials(name: string): string {
@@ -53,12 +55,12 @@ export const histories: User[] = [
   {
     uid: "2",
     name: "Emilia Clarke",
-    avatar: "/images/avatar/avatar-11.jpg",
+    avatar: assetUrl("/images/avatar/avatar-11.jpg"),
   },
   {
     uid: "3",
     name: "Konnor Guzman",
-    avatar: "/images/avatar/avatar-20.jpg",
+    avatar: assetUrl("/images/avatar/avatar-20.jpg"),
   },
   {
     uid: "4",
@@ -68,7 +70,7 @@ export const histories: User[] = [
   {
     uid: "5",
     name: "Alfredo Elliott",
-    avatar: "/images/avatar/avatar-4.jpg",
+    avatar: assetUrl("/images/avatar/avatar-4.jpg"),
   },
   {
     uid: "6",
@@ -78,27 +80,27 @@ export const histories: User[] = [
   {
     uid: "10",
     name: "Lance Tucker",
-    avatar: "/images/avatar/avatar-18.jpg",
+    avatar: assetUrl("/images/avatar/avatar-18.jpg"),
   },
   {
     uid: "11",
     name: "Katrina West",
-    avatar: "/images/avatar/avatar-11.jpg",
+    avatar: assetUrl("/images/avatar/avatar-11.jpg"),
   },
   {
     uid: "12",
     name: "Samantha Shelton",
-    avatar: "/images/avatar/avatar-8.jpg",
+    avatar: assetUrl("/images/avatar/avatar-8.jpg"),
   },
   {
     uid: "13",
     name: "Corey Evans",
-    avatar: "/images/avatar/avatar-1.jpg",
+    avatar: assetUrl("/images/avatar/avatar-1.jpg"),
   },
   {
     uid: "14",
     name: "Joe Perkins",
-    avatar: "/images/avatar/avatar-5.jpg",
+    avatar: assetUrl("/images/avatar/avatar-5.jpg"),
   },
   {
     uid: "15",
@@ -195,7 +197,7 @@ export const fakeChats: Chat[] = [
     profile: {
       uid: "2",
       name: "Konnor Guzman",
-      avatar: "/images/avatar/avatar-20.jpg",
+      avatar: assetUrl("/images/avatar/avatar-20.jpg"),
     },
     lastMessage: {
       content: "I will check it",
@@ -244,7 +246,7 @@ export const fakeChats: Chat[] = [
     profile: {
       uid: "3",
       name: "Travis Fuller",
-      avatar: "/images/avatar/avatar-18.jpg",
+      avatar: assetUrl("/images/avatar/avatar-18.jpg"),
     },
     lastMessage: {
       content: "The reviews seem pretty positive. We can always check some trailers online!",
@@ -287,7 +289,7 @@ export const fakeChats: Chat[] = [
     profile: {
       uid: "4",
       name: "Derrick Simmons",
-      avatar: "/images/avatar/avatar-14.jpg",
+      avatar: assetUrl("/images/avatar/avatar-14.jpg"),
     },
     lastMessage: {
       content: "Sounds like a plan. See you all soon!",
@@ -368,7 +370,7 @@ export const fakeChats: Chat[] = [
     profile: {
       uid: "5",
       name: "Grace Buckland",
-      avatar: "/images/avatar/avatar-6.jpg",
+      avatar: assetUrl("/images/avatar/avatar-6.jpg"),
     },
     lastMessage: {
       content: "Agreed! Let's keep this momentum going and prioritize these customer-focused initiatives.",
@@ -453,7 +455,7 @@ export const fakeChats: Chat[] = [
     profile: {
       uid: "6",
       name: "Katrina West",
-      avatar: "/images/avatar/avatar-11.jpg",
+      avatar: assetUrl("/images/avatar/avatar-11.jpg"),
     },
     lastMessage: {
       content: "Sounds like a plan! Let me know what you all find and we can place the order.",
@@ -534,7 +536,7 @@ export const fakeChats: Chat[] = [
     profile: {
       uid: "7",
       name: "Corey Evans",
-      avatar: "/images/avatar/avatar-13.jpg",
+      avatar: assetUrl("/images/avatar/avatar-13.jpg"),
     },
     lastMessage: {
       content: "I'm on board!  Looking forward to learning more about React and Next.js together.",
@@ -617,7 +619,7 @@ export const fakeChats: Chat[] = [
     profile: {
       uid: "8",
       name: "Anthony Jensen",
-      avatar: "/images/avatar/avatar-10.jpg",
+      avatar: assetUrl("/images/avatar/avatar-10.jpg"),
     },
     lastMessage: {
       content:
@@ -698,7 +700,7 @@ export const fakeChats: Chat[] = [
     profile: {
       uid: "9",
       name: "Joe Perkins",
-      avatar: "/images/avatar/avatar-2.jpg",
+      avatar: assetUrl("/images/avatar/avatar-2.jpg"),
     },
     lastMessage: {
       content:
@@ -786,7 +788,7 @@ export const fakeChats: Chat[] = [
     profile: {
       uid: "10",
       name: "Lance Tucker",
-      avatar: "/images/avatar/avatar-1.jpg",
+      avatar: assetUrl("/images/avatar/avatar-1.jpg"),
     },
     lastMessage: {
       content: "Agreed! By staying informed and adaptable, we can thrive in the coming years.",
@@ -870,7 +872,7 @@ export const fakeChats: Chat[] = [
     profile: {
       uid: "11",
       name: "Samantha Shelton",
-      avatar: "/images/avatar/avatar-7.jpg",
+      avatar: assetUrl("/images/avatar/avatar-7.jpg"),
     },
     lastMessage: {
       content:
@@ -956,7 +958,7 @@ export const fakeChats: Chat[] = [
     profile: {
       uid: "12",
       name: "Raul Bradley",
-      avatar: "/images/avatar/avatar-5.jpg",
+      avatar: assetUrl("/images/avatar/avatar-5.jpg"),
     },
     lastMessage: {
       content:
@@ -1042,7 +1044,7 @@ export const fakeChats: Chat[] = [
     profile: {
       uid: "13",
       name: "Henry Curtis",
-      avatar: "/images/avatar/avatar-3.jpg",
+      avatar: assetUrl("/images/avatar/avatar-3.jpg"),
     },
     lastMessage: {
       content:
@@ -1206,7 +1208,7 @@ export const fakeChats: Chat[] = [
     profile: {
       uid: "15",
       name: "Henry Cavill",
-      avatar: "/images/avatar/avatar-19.jpg",
+      avatar: assetUrl("/images/avatar/avatar-19.jpg"),
     },
     lastMessage: {
       content: "This is interesting! I might have to explore ThemeForest for my next website project.",
@@ -1289,7 +1291,7 @@ export const fakeChats: Chat[] = [
     profile: {
       uid: "16",
       name: "David Corenswet",
-      avatar: "/images/avatar/avatar-17.jpg",
+      avatar: assetUrl("/images/avatar/avatar-17.jpg"),
     },
     lastMessage: {
       content:

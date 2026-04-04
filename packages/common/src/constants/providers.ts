@@ -22,7 +22,7 @@ export const SUPPORTED_PROVIDERS: ProviderMeta[] = [
   {
     id: "ai-gateway",
     name: "AI Gateway",
-    icon: "carbon:gateway-api",
+    icon: "simple-icons:vercel",
     compatMode: "gateway",
   },
   {
@@ -46,7 +46,7 @@ export const SUPPORTED_PROVIDERS: ProviderMeta[] = [
   {
     id: "minimax",
     name: "MiniMax",
-    icon: "carbon:machine-learning-model",
+    icon: "simple-icons:minimax",
     defaultBaseUrl: "https://api.minimax.chat/v1",
     compatMode: "openai-compatible",
   },

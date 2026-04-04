@@ -7,6 +7,7 @@ import { ModuleSidebar } from "@/layouts/module-sidebar";
 
 const ADMIN_ITEMS = [
   { labelKey: "sidebar.users", icon: "mdi:account-group-outline", href: "/admin/users" },
+  { labelKey: "sidebar.agents", icon: "mdi:head-cog-outline", href: "/admin/agents" },
   { labelKey: "sidebar.models", icon: "mdi:brain", href: "/admin/models" },
   { labelKey: "sidebar.mcp", icon: "mdi:puzzle-outline", href: "/admin/mcp" },
   { labelKey: "sidebar.tiers", icon: "mdi:tune-variant", href: "/admin/tiers" },

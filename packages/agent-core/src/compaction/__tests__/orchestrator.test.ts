@@ -4,7 +4,7 @@ import type { ZapvolMessage } from "@zapvol/common";
 
 import { BUDGET_RATIO } from "../config";
 import { prepareInitialMessages } from "../orchestrator";
-import type { CompactionDeps, GlobalSummary, MessageCompaction } from "../types";
+import type { CompactionDeps, MessageCompaction } from "../types";
 
 /** 根据 contextWindow 计算 budget */
 function budgetOf(contextWindow: number) {
@@ -72,6 +72,15 @@ function createDeps(contextWindow = 100_000): CompactionDeps {
     },
     contextWindow,
     compactionModelId: "test-model",
+    logger: {
+      debug() {},
+      info() {},
+      warn() {},
+      error() {},
+      child() {
+        return this;
+      },
+    },
   };
 }
 
@@ -133,18 +142,37 @@ describe("prepareInitialMessages", () => {
       expect(result.roundFallbacks.length).toBeLessThan(5);
     });
 
-    it("所有轮次都需要替换时，全部变 summary", async () => {
+    it("所有轮次都需要替换时，全部变 summary（Phase 2 不触发）", async () => {
       const messages = createMessages(5);
-      const compactionMap = createCompactionMap(5, 5000, 200);
-      // budget 极小，远超，所有都需要替换
-      const deps = createDeps(2_000);
-      const lastContextTokens = 25000;
+      const originalTokens = 5000;
+      const summaryTokens = 200;
+      const compactionMap = createCompactionMap(5, originalTokens, summaryTokens);
+      const contextWindow = 50_000;
+      const deps = createDeps(contextWindow);
+      const budget = budgetOf(contextWindow);
+      const reductionPerRound = originalTokens - summaryTokens; // 4800
+      // Phase 1 替换全部 5 轮足够（留余量覆盖 tail 估算），不触发 Phase 2
+      const lastContextTokens = budget + reductionPerRound * 5 - summaryTokens * 5;
 
       const result = await prepareInitialMessages(messages, compactionMap, deps, lastContextTokens);
 
       // 所有轮次都被 summary 替换
       expect(result.initialMessageCount).toBe(5);
       // 没有 raw round，没有 fallback
+      expect(result.roundFallbacks.length).toBe(0);
+    });
+
+    it("极端超预算时，summary 后仍超预算 → 最旧 summary 被 dropped", async () => {
+      const messages = createMessages(5);
+      const compactionMap = createCompactionMap(5, 5000, 200);
+      // budget 极小，远超，Phase 1 替换所有 + Phase 2 丢弃部分
+      const deps = createDeps(2_000);
+      const lastContextTokens = 25000;
+
+      const result = await prepareInitialMessages(messages, compactionMap, deps, lastContextTokens);
+
+      // 部分 summary 被 dropped，initialMessageCount < 5
+      expect(result.initialMessageCount).toBeLessThan(5);
       expect(result.roundFallbacks.length).toBe(0);
     });
 
@@ -167,51 +195,41 @@ describe("prepareInitialMessages", () => {
     });
   });
 
-  describe("GlobalSummary", () => {
-    it("Phase 1: globalSummary 覆盖最旧轮次", async () => {
+  describe("Phase 2 — 丢弃最旧 summary", () => {
+    it("所有轮次 summary 后仍超预算时，从旧到新丢弃 summary 轮次", async () => {
       const messages = createMessages(5);
       const compactionMap = createCompactionMap(5, 5000, 200);
-      const contextWindow = 20_000;
-      const deps = createDeps(contextWindow);
-      const lastContextTokens = budgetOf(contextWindow) + 10000; // 超 budget
+      // budget 极小，summary 替换都不够
+      const deps = createDeps(500);
+      const lastContextTokens = 30000;
 
-      const globalSummary: GlobalSummary = {
-        content: "Global summary of R1-R2",
-        checkpointMessageId: "a2", // 覆盖到 R2
-        roundCount: 2,
-        tokens: 500,
-        updatedAt: Date.now(),
-      };
+      const result = await prepareInitialMessages(messages, compactionMap, deps, lastContextTokens);
 
-      const result = await prepareInitialMessages(messages, compactionMap, deps, lastContextTokens, globalSummary);
-
-      // globalSummary 作为第一条消息
-      expect(result.initialModelMessages[0].role).toBe("user");
-      expect(result.initialModelMessages[0].content).toContain("Global summary");
-      // initialMessageCount 包含 globalSummary
-      expect(result.initialMessageCount).toBeGreaterThanOrEqual(1);
+      // 部分或全部 summary 被 dropped，initialMessageCount < 5
+      // 被 dropped 的不输出，所以 modelMessages 更短
+      expect(result.initialMessageCount).toBeLessThan(5);
     });
 
-    it("globalSummary checkpoint 不在 rounds 中时忽略", async () => {
-      const messages = createMessages(3);
-      const compactionMap = createCompactionMap(3);
-      const deps = createDeps(100_000);
+    it("Phase 1 替换后仍超预算，Phase 2 丢弃最旧的 summary 直到低于阈值", async () => {
+      const messages = createMessages(5);
+      const originalTokens = 5000;
+      const summaryTokens = 200;
+      const compactionMap = createCompactionMap(5, originalTokens, summaryTokens);
+      const contextWindow = 20_000;
+      const deps = createDeps(contextWindow);
+      const budget = budgetOf(contextWindow);
+      const reductionPerRound = originalTokens - summaryTokens; // 4800
 
-      const globalSummary: GlobalSummary = {
-        content: "stale summary",
-        checkpointMessageId: "nonexistent",
-        roundCount: 1,
-        tokens: 100,
-        updatedAt: Date.now(),
-      };
+      // Phase 1 替换全部 5 轮: 总节省 = 5 * 4800 = 24000
+      // 但还需要再丢 2 轮 summary (2 * 200 = 400) 才够
+      const lastContextTokens = budget + reductionPerRound * 5 + summaryTokens * 2;
 
-      const result = await prepareInitialMessages(messages, compactionMap, deps, undefined, globalSummary);
+      const result = await prepareInitialMessages(messages, compactionMap, deps, lastContextTokens);
 
-      // globalSummary 被忽略，不应出现在消息中
-      const hasGlobal = result.initialModelMessages.some(
-        (m) => typeof m.content === "string" && m.content.includes("stale summary"),
-      );
-      expect(hasGlobal).toBe(false);
+      // 至少 2 轮被丢弃（dropped），剩余为 summary
+      // initialMessageCount = summary 轮次数 < 5
+      expect(result.initialMessageCount).toBeLessThan(5);
+      expect(result.initialMessageCount).toBeGreaterThan(0);
     });
   });
 
@@ -272,9 +290,12 @@ describe("prepareInitialMessages", () => {
       const result1 = await prepareInitialMessages(messages, compactionMap, deps, 1000);
       expect(result1.initialMessageCount).toBe(0);
 
-      // lastContextTokens 很大 → 触发压缩
+      // lastContextTokens 超 budget → 触发压缩（summary 或 dropped）
       const result2 = await prepareInitialMessages(messages, compactionMap, deps, 90000);
-      expect(result2.initialMessageCount).toBeGreaterThan(0);
+      // 压缩发生了：要么有 summary 消息，要么 raw 轮次变少（被 dropped）
+      const totalOutputMessages = result2.initialModelMessages.length;
+      const noCompactionResult = await prepareInitialMessages(messages, compactionMap, deps, 1000);
+      expect(totalOutputMessages).toBeLessThan(noCompactionResult.initialModelMessages.length);
     });
 
     it("无 lastContextTokens 时 fallback 为 estimateTokens(全量)", async () => {
@@ -289,37 +310,6 @@ describe("prepareInitialMessages", () => {
   });
 
   describe("混合场景", () => {
-    it("GlobalSummary + Phase 2 联合压缩", async () => {
-      const messages = createMessages(8);
-      const originalTokens = 5000;
-      const summaryTokens = 200;
-      const compactionMap = createCompactionMap(8, originalTokens, summaryTokens);
-      const contextWindow = 20_000;
-      const deps = createDeps(contextWindow);
-      const budget = budgetOf(contextWindow);
-      const reductionPerRound = originalTokens - summaryTokens; // 4800
-
-      const globalSummary: GlobalSummary = {
-        content: "Global summary of R1-R3",
-        checkpointMessageId: "a3",
-        roundCount: 3,
-        tokens: 500,
-        updatedAt: Date.now(),
-      };
-
-      // Phase 1 覆盖 R1-R3 节省: 3*5000 - 500 = 14500
-      // Phase 2 需要替换部分 R4-R8，但不能全部替换
-      // 设 lastContextTokens 使得 Phase 2 替换 3-4 轮后就够了，留至少 1 轮 raw
-      const phase1Reduction = 3 * originalTokens - globalSummary.tokens!;
-      const lastContextTokens = budget + phase1Reduction + reductionPerRound * 3; // Phase 2 替换 3 轮后 remaining < 0
-
-      const result = await prepareInitialMessages(messages, compactionMap, deps, lastContextTokens, globalSummary);
-
-      // globalSummary 覆盖 R1-R3，Phase 2 替换部分轮次，剩余 raw
-      expect(result.initialMessageCount).toBeGreaterThanOrEqual(1); // 至少有 globalSummary
-      expect(result.roundFallbacks.length).toBeGreaterThan(0); // raw rounds 有 fallback
-    });
-
     it("部分轮次无 compaction 数据时混合处理", async () => {
       const messages = createMessages(5);
       // 只有 R1 R3 R5 有 compaction，R2 R4 没有
@@ -331,13 +321,17 @@ describe("prepareInitialMessages", () => {
           summaryTokens: 200,
         });
       }
-      const deps = createDeps(15_000);
-      const lastContextTokens = 25000;
+      // budget 足够大，Phase 1 替换有 compaction 的轮次后不触发 Phase 2
+      const deps = createDeps(50_000);
+      const budget = budgetOf(50_000);
+      const lastContextTokens = budget + 10000; // 需要压缩，但替换 3 轮（14400）后足够
 
       const result = await prepareInitialMessages(messages, compactionMap, deps, lastContextTokens);
 
-      // 有 compaction 的可以被 summary 替换，没有的保持 raw
+      // 有 compaction 的被 summary 替换，没有的保持 raw
       expect(result.initialMessageCount).toBeGreaterThan(0);
+      expect(result.initialMessageCount).toBeLessThanOrEqual(3); // 最多 3 轮有 compaction
+      expect(result.roundFallbacks.length).toBe(0); // R2 R4 无 compaction，无 fallback
     });
 
     it("tokenReduction 为负（摘要比原始大）时不替换", async () => {

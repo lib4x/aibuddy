@@ -63,6 +63,24 @@ export interface McpServer {
   createdAt: number;
 }
 
+export type McpToolPermission = "always_allow" | "ask" | "never";
+
+export type McpToolCategory = "interactive" | "read_only";
+
+export interface McpServerTool {
+  id: string;
+  name: string;
+  description: string | null;
+  inputSchema: Record<string, unknown> | null;
+  category: McpToolCategory | null;
+  discoveredAt: number;
+}
+
+export interface McpToolSetting {
+  toolName: string;
+  permission: McpToolPermission;
+}
+
 export interface McpServerInput {
   name: string;
   description?: string;
@@ -105,4 +123,5 @@ export interface McpDiscoveredTool {
   name: string;
   description: string;
   inputSchema: Record<string, unknown> | null;
+  category: McpToolCategory | null;
 }

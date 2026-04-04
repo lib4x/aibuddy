@@ -9,12 +9,14 @@ import type { BaseToolConfig } from "../types/tool";
 
 export const todoItemSchema = z.object({
   content: z.string().min(1).describe("The task description or content"),
-  status: z.enum(["pending", "in_progress", "done"]).describe("Current status of the task"),
-  id: z.string().min(1).describe("Unique identifier for the task"),
+  status: z
+    .enum(["pending", "in_progress", "done"])
+    .describe("Current status: pending → in_progress → done (forward only)"),
+  id: z.string().min(1).describe("Stable identifier that persists across calls (e.g. '1', '2')"),
 });
 
 export const writeTodosInputSchema = z.object({
-  todos: z.array(todoItemSchema).describe("Array of todo items to create or update"),
+  todos: z.array(todoItemSchema).describe("COMPLETE list of ALL todos with current statuses — never omit items"),
 });
 
 export type TodoItem = z.infer<typeof todoItemSchema>;
@@ -35,10 +37,21 @@ export function getDisplayTodo(todos: TodoItem[] | undefined): TodoItem | undefi
   return todos[0];
 }
 
+/** Records an auto-correction made during todo merge */
+export type TodoCorrection = {
+  todoId: string;
+  content: string;
+  type: "restored_done" | "restored_in_progress" | "status_rollback_blocked";
+};
+
 export type WriteTodosOutput = {
   completed: number;
   total: number;
   reminder?: string;
+  /** Merged todos — authoritative source (may differ from input when model omits items) */
+  todos: TodoItem[];
+  /** Non-empty when server auto-corrected the model's input */
+  corrections?: TodoCorrection[];
 };
 
 export const writeTodosBaseConfig: BaseToolConfig<typeof writeTodosInputSchema> = {

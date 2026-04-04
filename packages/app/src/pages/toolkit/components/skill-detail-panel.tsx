@@ -18,6 +18,7 @@ import { cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { ScrollAreaShadow } from "@/components/ui/scroll-area-shadow";
+import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import { useSkillDetail, useSkillFile, useToggleSkill } from "@/hooks/queries/use-skill";
@@ -33,32 +34,15 @@ function ViewModeToggle() {
   const { t } = useTranslation("toolkit");
   const { viewMode, setViewMode } = useSkillStore();
   return (
-    <div className="bg-muted/60 flex items-center gap-0.5 rounded-md p-0.5">
-      <button
-        className={cn(
-          "rounded px-1.5 py-0.5 transition-colors",
-          viewMode === "preview"
-            ? "bg-background text-foreground shadow-sm"
-            : "text-muted-foreground hover:text-foreground",
-        )}
-        onClick={() => setViewMode("preview")}
-        title={t("skills.preview")}
-      >
-        <Eye className="size-3.5" />
-      </button>
-      <button
-        className={cn(
-          "rounded px-1.5 py-0.5 transition-colors",
-          viewMode === "source"
-            ? "bg-background text-foreground shadow-sm"
-            : "text-muted-foreground hover:text-foreground",
-        )}
-        onClick={() => setViewMode("source")}
-        title={t("skills.source")}
-      >
-        <Code className="size-3.5" />
-      </button>
-    </div>
+    <SegmentedControl
+      size="sm"
+      value={viewMode}
+      onChange={setViewMode}
+      options={[
+        { value: "preview", icon: <Eye className="size-3.5" /> },
+        { value: "source", icon: <Code className="size-3.5" /> },
+      ]}
+    />
   );
 }
 

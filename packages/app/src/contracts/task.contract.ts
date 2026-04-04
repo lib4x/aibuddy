@@ -1,4 +1,17 @@
-import type { CreateTaskData, CreateTaskInput, MessageData, Task, TaskDetail, UpdateTaskInput } from "@zapvol/common";
+import type {
+  CreateTaskData,
+  CreateTaskInput,
+  MessageData,
+  Task,
+  TaskDetail,
+  TaskStreamStatus,
+  UpdateTaskInput,
+} from "@zapvol/common";
+
+export interface TaskMessagesResult {
+  messages: MessageData[];
+  streamStatus: TaskStreamStatus;
+}
 
 export interface TaskService {
   list(projectId?: string): Promise<Task[]>;
@@ -6,7 +19,7 @@ export interface TaskService {
   create(data: CreateTaskInput): Promise<CreateTaskData>;
   update(id: string, data: UpdateTaskInput): Promise<TaskDetail>;
   remove(id: string): Promise<void>;
-  getMessages(id: string, options?: { limit?: number; afterSequence?: number }): Promise<MessageData[]>;
+  getMessages(id: string, options?: { limit?: number; afterSequence?: number }): Promise<TaskMessagesResult>;
   abort(id: string): Promise<void>;
   stream(id: string, content: string): Promise<{ status: string; sequenceNumber: number }>;
 }

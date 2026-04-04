@@ -1,26 +1,22 @@
 import { useState } from "react";
 import { Icon as IconifyIcon } from "@iconify/react";
-import {
-  AlertCircle,
-  ChevronDown,
-  ChevronRight,
-  Key,
-  Loader2,
-  Network,
-  RefreshCw,
-  Settings,
-  ShieldCheck,
-  Wrench,
-} from "lucide-react";
+import { AlertTriangle, ChevronDown, ChevronRight, Key, Loader2, Network, RefreshCw, Wrench } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
-import type { McpDiscoveredTool, McpServer } from "@zapvol/common";
+import type { McpServer, McpServerTool, McpToolPermission, McpToolSetting } from "@zapvol/common";
 
 import { cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { useDiscoverMcpTools, useMcpServerList } from "@/hooks/queries/use-mcp";
+import { SegmentedControl } from "@/components/ui/segmented-control";
+import { ApiError } from "@/api";
+import {
+  useMcpServerList,
+  useMcpServerTools,
+  useRefreshMcpServerTools,
+  useUpdateMcpToolSettings,
+} from "@/hooks/queries/use-mcp";
 
 export function McpServerDetail({ serverId }: { serverId: string }) {
   const { t } = useTranslation("toolkit");
@@ -28,9 +24,11 @@ export function McpServerDetail({ serverId }: { serverId: string }) {
   const allServers = [...(data?.system ?? []), ...(data?.user ?? [])];
   const server = allServers.find((s) => s.id === serverId);
 
-  // Only discover tools if authorized
-  const canDiscover = server?.authorized ?? false;
-  const { data: tools, isLoading, error, refetch } = useDiscoverMcpTools(canDiscover ? serverId : null);
+  const { data: toolsData, isLoading } = useMcpServerTools(serverId);
+  const refreshMutation = useRefreshMcpServerTools();
+
+  const authExpired = refreshMutation.error instanceof ApiError && refreshMutation.error.code === "MCP_AUTH_EXPIRED";
+  const needsAuth = !server?.authorized || authExpired;
 
   if (!server) {
     return (
@@ -44,12 +42,16 @@ export function McpServerDetail({ serverId }: { serverId: string }) {
     <ScrollArea className="h-full w-full">
       <div className="px-8 py-10">
         <div className="mx-auto w-full max-w-3xl">
-          <ServerHeader server={server} />
-          {canDiscover ? (
-            <ToolsSection tools={tools} isLoading={isLoading} error={error} onRetry={() => refetch()} />
-          ) : (
-            <AuthorizationRequired server={server} />
-          )}
+          <ServerHeader server={server} needsAuth={needsAuth} authExpired={authExpired} />
+          <ToolsSection
+            serverId={serverId}
+            tools={toolsData?.tools}
+            settings={toolsData?.settings}
+            isLoading={isLoading}
+            isRefreshing={refreshMutation.isPending}
+            onRefresh={() => refreshMutation.mutate(serverId)}
+            needsAuth={needsAuth}
+          />
         </div>
       </div>
     </ScrollArea>
@@ -60,53 +62,17 @@ export function McpServerDetail({ serverId }: { serverId: string }) {
 // Server Header
 // ============================================================================
 
-function ServerHeader({ server }: { server: McpServer }) {
+function ServerHeader({
+  server,
+  needsAuth,
+  authExpired,
+}: {
+  server: McpServer;
+  needsAuth: boolean;
+  authExpired: boolean;
+}) {
   const { t } = useTranslation("toolkit");
-  const isOnline = server.installed && server.enabled;
-
-  return (
-    <div className="flex items-start gap-4">
-      <div className="bg-muted flex size-12 shrink-0 items-center justify-center rounded-xl">
-        {server.icon ? (
-          <IconifyIcon icon={server.icon} className="text-muted-foreground size-6" />
-        ) : (
-          <Network className="text-muted-foreground size-6" />
-        )}
-      </div>
-      <div className="min-w-0 flex-1">
-        <div className="flex items-center gap-2">
-          <h2 className="text-lg font-semibold">{server.displayName || server.name}</h2>
-          <span className={cn("size-2 shrink-0 rounded-full", isOnline ? "bg-green-500" : "bg-muted-foreground/40")} />
-        </div>
-        {server.description && <p className="text-muted-foreground mt-1 text-sm">{server.description}</p>}
-        <div className="text-muted-foreground mt-2 flex flex-wrap items-center gap-2 text-xs">
-          <Badge variant="outline" className="text-xs font-normal">
-            {server.transportType === "stdio"
-              ? t("mcp.stdio")
-              : server.transportType === "http"
-                ? t("mcp.http")
-                : t("mcp.sse")}
-          </Badge>
-          <Badge variant="outline" className="text-xs font-normal">
-            {server.scope === "system" ? t("sidebar.system") : t("sidebar.custom")}
-          </Badge>
-          {server.author && (
-            <span>
-              {t("mcpServer.by")} {server.author}
-            </span>
-          )}
-        </div>
-      </div>
-    </div>
-  );
-}
-
-// ============================================================================
-// Authorization Required
-// ============================================================================
-
-function AuthorizationRequired({ server }: { server: McpServer }) {
-  const { t } = useTranslation("toolkit");
+  const isOnline = server.installed && server.enabled && !needsAuth;
   const isOAuth = server.authType === "oauth";
 
   const handleAuthorize = () => {
@@ -116,46 +82,53 @@ function AuthorizationRequired({ server }: { server: McpServer }) {
   };
 
   return (
-    <div className="mt-8">
-      <div className="flex flex-col items-center justify-center gap-4 rounded-xl border py-12">
-        <div className="bg-muted flex size-12 items-center justify-center rounded-full">
-          {server.installed ? (
-            <Key className="text-muted-foreground size-6" />
+    <div className="space-y-3">
+      <div className="flex items-start gap-4">
+        <div className="bg-muted flex size-12 shrink-0 items-center justify-center rounded-xl">
+          {server.icon ? (
+            <IconifyIcon icon={server.icon} className="text-muted-foreground size-6" />
           ) : (
-            <ShieldCheck className="text-muted-foreground size-6" />
+            <Network className="text-muted-foreground size-6" />
           )}
         </div>
-        <div className="text-center">
-          <p className="text-sm font-medium">
-            {server.installed
-              ? t("mcpServer.authRequired", "Authorization required")
-              : t("mcpServer.installRequired", "Installation required")}
-          </p>
-          <p className="text-muted-foreground mt-1 max-w-xs text-xs">
-            {server.installed
-              ? t("mcpServer.authRequiredDesc", "This server needs authorization to access its tools.")
-              : t("mcpServer.installRequiredDesc", "Install this server to discover and use its tools.")}
-          </p>
+        <div className="min-w-0 flex-1">
+          <div className="flex items-center gap-2">
+            <h2 className="text-lg font-semibold">{server.displayName || server.name}</h2>
+            <Badge variant={isOnline ? "default" : "secondary"} className="text-[10px] font-normal">
+              {isOnline ? t("mcpServer.connected", "Connected") : t("mcpServer.disconnected", "Disconnected")}
+            </Badge>
+          </div>
+          {server.description && <p className="text-muted-foreground mt-1 text-sm">{server.description}</p>}
         </div>
-        {isOAuth ? (
-          <Button size="sm" onClick={handleAuthorize}>
-            <Key className="mr-1.5 size-3.5" />
-            {server.installed ? t("mcpServer.reauthorize", "Re-authorize") : t("mcpServer.authorize", "Authorize")}
-          </Button>
-        ) : server.authType !== "none" ? (
-          <Button
-            size="sm"
-            onClick={() => {
-              /* credential form would go here */
-            }}
-          >
-            <Key className="mr-1.5 size-3.5" />
-            {t("mcpServer.configure", "Configure")}
-          </Button>
-        ) : (
-          <Button size="sm">{t("mcpServer.install", "Install")}</Button>
-        )}
       </div>
+
+      {needsAuth && (
+        <div className="bg-muted/50 flex items-center gap-3 rounded-lg border px-4 py-3">
+          <AlertTriangle className="text-muted-foreground size-4 shrink-0" />
+          <p className="text-muted-foreground flex-1 text-xs">
+            {authExpired
+              ? t("mcpServer.authExpiredDesc")
+              : !server.installed
+                ? t("mcpServer.installRequiredDesc")
+                : t("mcpServer.authRequiredDesc")}
+          </p>
+          {isOAuth ? (
+            <Button size="sm" variant="outline" className="shrink-0" onClick={handleAuthorize}>
+              <Key className="mr-1.5 size-3.5" />
+              {authExpired || server.installed ? t("mcpServer.reauthorize") : t("mcpServer.authorize")}
+            </Button>
+          ) : server.authType !== "none" ? (
+            <Button size="sm" variant="outline" className="shrink-0">
+              <Key className="mr-1.5 size-3.5" />
+              {t("mcpServer.configure")}
+            </Button>
+          ) : (
+            <Button size="sm" variant="outline" className="shrink-0">
+              {t("mcpServer.install")}
+            </Button>
+          )}
+        </div>
+      )}
     </div>
   );
 }
@@ -165,59 +138,104 @@ function AuthorizationRequired({ server }: { server: McpServer }) {
 // ============================================================================
 
 function ToolsSection({
+  serverId,
   tools,
+  settings,
   isLoading,
-  error,
-  onRetry,
+  isRefreshing,
+  onRefresh,
+  needsAuth,
 }: {
-  tools: McpDiscoveredTool[] | undefined;
+  serverId: string;
+  tools: McpServerTool[] | undefined;
+  settings: McpToolSetting[] | undefined;
   isLoading: boolean;
-  error: Error | null;
-  onRetry: () => void;
+  isRefreshing: boolean;
+  onRefresh: () => void;
+  needsAuth: boolean;
 }) {
   const { t } = useTranslation("toolkit");
+  const settingsMap = new Map(settings?.map((s) => [s.toolName, s.permission]) ?? []);
+  const hasTools = tools && tools.length > 0;
+  const isEmpty = tools && tools.length === 0;
+
+  const interactiveTools = tools?.filter((t) => t.category === "interactive") ?? [];
+  const readOnlyTools = tools?.filter((t) => t.category === "read_only") ?? [];
+  const uncategorizedTools = tools?.filter((t) => !t.category) ?? [];
+  const showCategories = interactiveTools.length > 0 || readOnlyTools.length > 0;
+
   return (
     <div className="mt-8">
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2">
           <Wrench className="text-muted-foreground size-4" />
-          <h3 className="text-sm font-semibold">
-            {t("mcpServer.tools")}
-            {tools && <span className="text-muted-foreground ml-1 font-normal">({tools.length})</span>}
-          </h3>
+          <h3 className="text-sm font-semibold">{t("mcpServer.toolPermissions")}</h3>
         </div>
-        <Button variant="ghost" size="sm" className="text-muted-foreground h-7 text-xs" onClick={onRetry}>
-          <RefreshCw className={cn("size-3", isLoading && "animate-spin")} />
+        <Button
+          variant="ghost"
+          size="sm"
+          className="text-muted-foreground h-7 text-xs"
+          onClick={onRefresh}
+          disabled={isRefreshing || needsAuth}
+        >
+          <RefreshCw className={cn("size-3", isRefreshing && "animate-spin")} />
           {t("mcp.refresh")}
         </Button>
       </div>
+      <p className="text-muted-foreground mt-0.5 text-xs">{t("mcpServer.toolPermissionsDesc")}</p>
 
-      <div className="mt-3">
+      <div className="mt-4">
         {isLoading ? (
-          <div className="flex h-40 items-center justify-center rounded-xl border">
-            <div className="flex items-center gap-2">
-              <Loader2 className="text-muted-foreground size-4 animate-spin" />
-              <span className="text-muted-foreground text-sm">{t("mcpServer.connectingTools")}</span>
-            </div>
+          <div className="flex h-32 items-center justify-center rounded-xl border">
+            <Loader2 className="text-muted-foreground size-4 animate-spin" />
           </div>
-        ) : error ? (
-          <div className="flex h-40 flex-col items-center justify-center gap-3 rounded-xl border">
-            <AlertCircle className="text-destructive size-6" />
-            <p className="text-destructive max-w-sm text-center text-sm">{error.message}</p>
-            <Button variant="outline" size="sm" onClick={onRetry}>
-              {t("mcpServer.retry")}
-            </Button>
+        ) : isEmpty ? (
+          <div className="flex h-32 flex-col items-center justify-center gap-3 rounded-xl border">
+            <p className="text-muted-foreground text-sm">{t("mcpServer.noToolsExposed")}</p>
+            {!needsAuth && (
+              <Button variant="outline" size="sm" onClick={onRefresh} disabled={isRefreshing}>
+                <RefreshCw className={cn("mr-1.5 size-3", isRefreshing && "animate-spin")} />
+                {t("mcpServer.discoverTools")}
+              </Button>
+            )}
           </div>
-        ) : tools && tools.length === 0 ? (
-          <div className="text-muted-foreground flex h-32 items-center justify-center rounded-xl border text-sm">
-            {t("mcpServer.noToolsExposed")}
+        ) : hasTools && showCategories ? (
+          <div className="space-y-2">
+            {interactiveTools.length > 0 && (
+              <ToolGroup
+                label={t("mcpServer.interactiveTools")}
+                tools={interactiveTools}
+                settingsMap={settingsMap}
+                serverId={serverId}
+              />
+            )}
+            {readOnlyTools.length > 0 && (
+              <ToolGroup
+                label={t("mcpServer.readOnlyTools")}
+                tools={readOnlyTools}
+                settingsMap={settingsMap}
+                serverId={serverId}
+                defaultOpen
+              />
+            )}
+            {uncategorizedTools.length > 0 && (
+              <ToolGroup
+                label={t("mcpServer.otherTools")}
+                tools={uncategorizedTools}
+                settingsMap={settingsMap}
+                serverId={serverId}
+                defaultOpen
+              />
+            )}
           </div>
-        ) : tools ? (
-          <div className="divide-border divide-y rounded-xl border">
-            {tools.map((tool) => (
-              <ToolRow key={tool.name} tool={tool} />
-            ))}
-          </div>
+        ) : hasTools ? (
+          <ToolGroup
+            label={t("mcpServer.tools", "Tools")}
+            tools={tools}
+            settingsMap={settingsMap}
+            serverId={serverId}
+            defaultOpen
+          />
         ) : null}
       </div>
     </div>
@@ -225,71 +243,113 @@ function ToolsSection({
 }
 
 // ============================================================================
-// Tool Row
+// Tool Group — collapsible section with group-level permission dropdown
 // ============================================================================
 
-function ToolRow({ tool }: { tool: McpDiscoveredTool }) {
+function ToolGroup({
+  label,
+  tools,
+  settingsMap,
+  serverId,
+  defaultOpen = false,
+}: {
+  label: string;
+  tools: McpServerTool[];
+  settingsMap: Map<string, McpToolPermission>;
+  serverId: string;
+  defaultOpen?: boolean;
+}) {
   const { t } = useTranslation("toolkit");
-  const [expanded, setExpanded] = useState(false);
-  const hasSchema = tool.inputSchema && Object.keys(tool.inputSchema).length > 0;
-  const properties = (tool.inputSchema?.properties ?? {}) as Record<string, { type?: string; description?: string }>;
-  const required = (tool.inputSchema?.required ?? []) as string[];
-  const paramEntries = Object.entries(properties);
+  const [open, setOpen] = useState(defaultOpen);
+  const updateSettings = useUpdateMcpToolSettings();
+
+  const allAllowed = tools.every((tool) => (settingsMap.get(tool.name) ?? "always_allow") !== "never");
+  const allDenied = tools.every((tool) => (settingsMap.get(tool.name) ?? "always_allow") === "never");
+  const groupValue: McpToolPermission = allAllowed ? "always_allow" : allDenied ? "never" : "always_allow";
+
+  const handleGroupChange = (value: McpToolPermission) => {
+    updateSettings.mutate({
+      serverId,
+      settings: tools.map((tool) => ({ toolName: tool.name, permission: value })),
+    });
+  };
 
   return (
-    <div className="px-4">
-      <button
-        className="flex w-full items-center gap-3 py-3.5 text-left"
-        onClick={() => hasSchema && setExpanded(!expanded)}
-      >
-        <div className="bg-primary/10 flex size-8 shrink-0 items-center justify-center rounded-lg">
-          <Settings className="text-primary size-4" />
-        </div>
-        <div className="min-w-0 flex-1">
-          <p className="truncate text-sm font-medium">{tool.name}</p>
-          {tool.description && <p className="text-muted-foreground mt-0.5 line-clamp-2 text-xs">{tool.description}</p>}
-        </div>
-        {hasSchema && paramEntries.length > 0 && (
-          <div className="flex items-center gap-1.5">
-            <span className="text-muted-foreground text-xs">
-              {t("mcpServer.params", { count: paramEntries.length })}
-            </span>
-            {expanded ? (
-              <ChevronDown className="text-muted-foreground size-3.5" />
-            ) : (
-              <ChevronRight className="text-muted-foreground size-3.5" />
-            )}
-          </div>
-        )}
-      </button>
+    <div>
+      {/* Group header */}
+      <div className="flex items-center gap-2 py-1.5">
+        <button className="flex flex-1 items-center gap-1.5 text-left" onClick={() => setOpen(!open)}>
+          {open ? (
+            <ChevronDown className="text-muted-foreground size-3.5" />
+          ) : (
+            <ChevronRight className="text-muted-foreground size-3.5" />
+          )}
+          <span className="text-sm font-medium">{label}</span>
+          <span className="text-muted-foreground text-xs">{tools.length}</span>
+        </button>
+        <SegmentedControl
+          value={groupValue}
+          onChange={handleGroupChange}
+          options={[
+            { value: "always_allow", label: t("mcpServer.alwaysAllow") },
+            { value: "never", label: t("mcpServer.neverAllow") },
+          ]}
+        />
+      </div>
 
-      {expanded && paramEntries.length > 0 && (
-        <div className="border-border mb-3 ml-11 rounded-lg border">
-          <table className="w-full text-xs">
-            <thead>
-              <tr className="border-border border-b">
-                <th className="text-muted-foreground px-3 py-2 text-left font-medium">{t("mcpServer.parameter")}</th>
-                <th className="text-muted-foreground px-3 py-2 text-left font-medium">{t("mcpServer.type")}</th>
-                <th className="text-muted-foreground px-3 py-2 text-left font-medium">
-                  {t("mcpServer.paramDescription")}
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {paramEntries.map(([name, schema]) => (
-                <tr key={name} className="border-border border-b last:border-0">
-                  <td className="px-3 py-2 font-mono">
-                    {name}
-                    {required.includes(name) && <span className="text-destructive ml-0.5">*</span>}
-                  </td>
-                  <td className="text-muted-foreground px-3 py-2">{schema.type ?? "any"}</td>
-                  <td className="text-muted-foreground max-w-48 truncate px-3 py-2">{schema.description ?? "-"}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+      {/* Tool list */}
+      {open && (
+        <div className="divide-border ml-1 divide-y border-y">
+          {tools.map((tool) => (
+            <ToolRow
+              key={tool.name}
+              tool={tool}
+              permission={settingsMap.get(tool.name) ?? "always_allow"}
+              serverId={serverId}
+            />
+          ))}
         </div>
       )}
+    </div>
+  );
+}
+
+// ============================================================================
+// Tool Row — compact: name + permission icons
+// ============================================================================
+
+function ToolRow({
+  tool,
+  permission,
+  serverId,
+}: {
+  tool: McpServerTool;
+  permission: McpToolPermission;
+  serverId: string;
+}) {
+  const { t } = useTranslation("toolkit");
+  const updateSettings = useUpdateMcpToolSettings();
+
+  return (
+    <div className="flex items-center gap-3 py-2.5 pr-2 pl-5">
+      <div className="min-w-0 flex-1">
+        <p className="truncate text-sm">{tool.name}</p>
+        {tool.description && <p className="text-muted-foreground mt-0.5 line-clamp-1 text-xs">{tool.description}</p>}
+      </div>
+      <SegmentedControl
+        value={permission}
+        onChange={(value) => {
+          updateSettings.mutate({
+            serverId,
+            settings: [{ toolName: tool.name, permission: value }],
+          });
+        }}
+        options={[
+          { value: "always_allow", label: t("mcpServer.alwaysAllow") },
+          { value: "ask", label: t("mcpServer.askFirst") },
+          { value: "never", label: t("mcpServer.neverAllow") },
+        ]}
+      />
     </div>
   );
 }

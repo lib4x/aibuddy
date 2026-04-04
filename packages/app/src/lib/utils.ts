@@ -5,6 +5,15 @@ export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
 }
 
+/**
+ * Build a full URL for a static asset hosted on CDN (R2).
+ * Falls back to local path when VITE_ASSETS_URL is not set.
+ */
+export function assetUrl(path: string): string {
+  const base = import.meta.env.ZAPVOL_ASSETS_URL || "";
+  return `${base}${path.startsWith("/") ? path : `/${path}`}`;
+}
+
 const RENDERABLE_EXTENSIONS = [
   "js",
   "jsx",

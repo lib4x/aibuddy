@@ -14,16 +14,26 @@ export type RequestFn = <T>(path: string, options?: RequestInit) => Promise<T>;
 
 export function createRequest(baseURL: string): RequestFn {
   return async <T>(path: string, options?: RequestInit): Promise<T> => {
+    const isFormData = options?.body instanceof FormData;
     const res = await fetch(`${baseURL}${path}`, {
       ...options,
       credentials: "include",
       headers: {
-        "Content-Type": "application/json",
+        ...(isFormData ? {} : { "Content-Type": "application/json" }),
         ...options?.headers,
       },
     });
 
     if (!res.ok) {
+      // Try to parse structured error from response body
+      try {
+        const result: Result<T> = await res.json();
+        if (!result.success) {
+          throw new ApiError(result.error.code, result.error.message);
+        }
+      } catch (e) {
+        if (e instanceof ApiError) throw e;
+      }
       throw new ApiError("HTTP_ERROR", `${res.status} ${res.statusText}`);
     }
 

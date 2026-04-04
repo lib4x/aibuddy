@@ -6,9 +6,10 @@
  */
 
 import { createMCPClient } from "@ai-sdk/mcp";
+import { Experimental_StdioMCPTransport } from "@ai-sdk/mcp/mcp-stdio";
 import type { ToolSet } from "ai";
 
-import type { McpDiscoveredTool, McpTransportConfig, ResolvedMcpServer } from "@zapvol/common";
+import type { McpDiscoveredTool, McpToolCategory, McpTransportConfig, ResolvedMcpServer } from "@zapvol/common";
 
 import { createLogger } from "./logger";
 
@@ -38,7 +39,6 @@ async function toSdkTransport(server: ResolvedMcpServer): Promise<SdkTransport> 
     case "http":
       return { type: "http" as const, url: config.url, headers: { ...config.headers, ...oauthHeaders } };
     case "stdio": {
-      const { Experimental_StdioMCPTransport } = await import("@ai-sdk/mcp/mcp-stdio");
       return new Experimental_StdioMCPTransport({
         command: config.command,
         args: config.args,
@@ -46,6 +46,32 @@ async function toSdkTransport(server: ResolvedMcpServer): Promise<SdkTransport> 
       });
     }
   }
+}
+
+/**
+ * Infer tool category from MCP tool annotations / _meta.
+ *
+ * MCP spec annotations: readOnlyHint, destructiveHint, openWorldHint (boolean).
+ * Also checks _meta.category for explicit categorization.
+ */
+function inferToolCategory(meta?: Record<string, unknown>): McpToolCategory | null {
+  if (!meta) return null;
+
+  // Explicit category from _meta
+  if (meta.category === "interactive" || meta.category === "read_only") {
+    return meta.category;
+  }
+
+  // MCP protocol annotations (maybe nested under annotations or at top level)
+  const annotations = (meta.annotations ?? meta) as Record<string, unknown>;
+
+  if (annotations.readOnlyHint === true) return "read_only";
+  if (annotations.destructiveHint === true) return "interactive";
+
+  // If openWorldHint is true (side effects outside known scope), treat as interactive
+  if (annotations.openWorldHint === true) return "interactive";
+
+  return null;
 }
 
 function createMcpClientManager() {
@@ -132,12 +158,16 @@ function createMcpClientManager() {
 
         const mcpTools = await client.tools();
         const tools: McpDiscoveredTool[] = Object.entries(mcpTools).map(([name, tool]) => {
-          const t = tool as ToolSet[string] & { inputSchema?: unknown };
+          const t = tool as ToolSet[string] & {
+            inputSchema?: unknown;
+            _meta?: Record<string, unknown>;
+          };
           return {
             name,
             description: (t as { description?: string }).description ?? "",
             inputSchema:
               t.inputSchema && typeof t.inputSchema === "object" ? (t.inputSchema as Record<string, unknown>) : null,
+            category: inferToolCategory(t._meta),
           };
         });
 

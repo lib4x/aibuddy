@@ -33,7 +33,7 @@ import { useSelectedModelId } from "@/stores/task-ui-store";
 
 export interface TaskHeaderProps {
   taskId?: string;
-  title?: string;
+  title?: string | null;
   isActive?: boolean;
   isStreaming?: boolean;
   usage?: AggregatedUsage;
@@ -159,6 +159,7 @@ export function TaskHeader({ taskId, title, isActive, isStreaming, usage }: Task
           <Input
             ref={inputRef}
             value={newTitle}
+            aria-label={t("renameTitle")}
             onChange={(e) => setNewTitle(e.target.value)}
             onKeyDown={(e) => {
               if (e.key === "Enter") handleRename();
@@ -185,7 +186,7 @@ export function TaskHeader({ taskId, title, isActive, isStreaming, usage }: Task
             <div className="flex flex-col gap-1">
               <p className="text-base font-semibold">{t("deleteTitle")}</p>
               <p className="text-muted-foreground text-sm">
-                {t("deleteConfirm", { title })}
+                {t("deleteConfirm", { title: title || t("untitled") })}
                 <br />
                 {t("deleteWarning")}
               </p>

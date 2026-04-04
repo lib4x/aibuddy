@@ -30,3 +30,12 @@ export const saveMcpCredentialSchema = z.object({
 export const deleteMcpCredentialSchema = z.object({
   mcpServerId: z.string().uuid(),
 });
+
+export const updateToolSettingSchema = z.object({
+  toolName: z.string().min(1),
+  permission: z.enum(["always_allow", "ask", "never"]),
+});
+
+export const batchUpdateToolSettingsSchema = z.object({
+  settings: z.array(updateToolSettingSchema).min(1),
+});

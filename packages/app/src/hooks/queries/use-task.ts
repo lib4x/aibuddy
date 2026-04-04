@@ -27,6 +27,8 @@ export function useTaskMessages(id: string, options?: { limit?: number; afterSeq
     queryKey: ["task", "messages", id, options],
     queryFn: () => task.getMessages(id, options),
     enabled: !!id,
+    // gcTime: 0 — ensure fresh streamStatus on every mount (SPA navigation / refresh)
+    gcTime: 0,
   });
 }
 

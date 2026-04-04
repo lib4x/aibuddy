@@ -31,6 +31,9 @@
     "category": "Category",
     "input": "Input",
     "output": "Output",
-    "download": "Download"
+    "download": "Download",
+    "fileInfo": "File Info",
+    "details": "Details",
+    "source": "Source"
   }
 }

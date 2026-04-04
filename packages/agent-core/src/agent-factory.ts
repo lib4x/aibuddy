@@ -2,12 +2,13 @@ import { stepCountIs, ToolLoopAgent } from "ai";
 
 import { createModel } from "./model";
 import { promptRegistry } from "./prompt-registry";
+import { skillRegistry } from "./skill-registry";
 import { filterToolsByCapabilities, getServerTools } from "./tools";
 import { stopOnComplete } from "./tools/stop-conditions";
-import type { AgentBuildConfig } from "./types";
+import type { AgentBuildParams } from "./types";
 
 /** Default max steps for agent loop */
-const DEFAULT_MAX_STEPS = 20;
+const DEFAULT_MAX_STEPS = 50;
 
 /**
  * Agent Factory — builds a ToolLoopAgent.
@@ -20,9 +21,14 @@ const DEFAULT_MAX_STEPS = 20;
  * - Injects prepareStep hook for caller-defined logic
  */
 export const agentFactory = {
-  async create(config: AgentBuildConfig): Promise<ToolLoopAgent> {
-    const { context, tier } = config;
+  async create(config: AgentBuildParams): Promise<ToolLoopAgent> {
+    const { context } = config;
+    const tier = config.tier ?? "pro";
+    const log = config.logger.child({ module: "agent-factory" });
     const maxSteps = config.maxSteps ?? DEFAULT_MAX_STEPS;
+
+    // Propagate logger to skill registry singleton
+    skillRegistry.setLogger(config.logger);
     const toolKeys = config.toolKeys ?? [];
 
     // Phase C: modelService.getTierConfig(tier) → resolve from DB
@@ -35,26 +41,36 @@ export const agentFactory = {
     // Write tier into context for downstream layers
     context.tier = tier;
 
-    // 4-layer prompt assembly: main + memory + tools + environment
+    // 4-layer prompt assembly: main + agent instructions + memory + tools + environment
     const instructions = await promptRegistry.resolve(
       {
         context,
         tier,
         toolKeys: effectiveToolKeys,
         memory: config.memory,
+        agentInstructions: config.agentInstructions,
       },
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      model as any,
+      model,
     );
 
     // Load tool instances + merge MCP tools
     const coreTools = await getServerTools(effectiveToolKeys, context, capabilities);
     const tools = config.mcpTools ? { ...coreTools, ...config.mcpTools } : coreTools;
 
+    log.info("agent.created", {
+      taskId: context.taskId,
+      tier,
+      modelId: config.modelId,
+      maxSteps,
+      toolCount: Object.keys(tools).length,
+      coreToolCount: Object.keys(coreTools).length,
+      mcpToolCount: config.mcpTools ? Object.keys(config.mcpTools).length : 0,
+      effectiveToolKeys: effectiveToolKeys.length,
+    });
+
     return new ToolLoopAgent({
       id: context.taskId,
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      model: model as any,
+      model: model,
       instructions,
       tools,
       stopWhen: [stepCountIs(maxSteps), stopOnComplete()],

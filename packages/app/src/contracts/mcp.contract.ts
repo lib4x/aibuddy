@@ -1,8 +1,20 @@
-import type { McpDiscoveredTool, McpServer, McpServerInput, McpTransportConfig } from "@zapvol/common";
+import type {
+  McpDiscoveredTool,
+  McpServer,
+  McpServerTool,
+  McpToolPermission,
+  McpToolSetting,
+  McpTransportConfig,
+} from "@zapvol/common";
 
 export interface McpServerListData {
   system: McpServer[];
   user: McpServer[];
+}
+
+export interface McpServerToolsData {
+  tools: McpServerTool[];
+  settings: McpToolSetting[];
 }
 
 export interface McpService {
@@ -16,4 +28,10 @@ export interface McpService {
   discoverTransport(transport: McpTransportConfig): Promise<{ tools: string[] }>;
   saveCredential(input: { mcpServerId: string; credentials: Record<string, string> }): Promise<{ saved: boolean }>;
   deleteCredential(mcpServerId: string): Promise<void>;
+  listServerTools(serverId: string): Promise<McpServerToolsData>;
+  refreshServerTools(serverId: string): Promise<McpServerToolsData>;
+  updateToolSettings(
+    serverId: string,
+    settings: { toolName: string; permission: McpToolPermission }[],
+  ): Promise<McpToolSetting[]>;
 }

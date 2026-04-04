@@ -9,31 +9,9 @@ import { z } from "zod";
 // Task Metadata（DB task.metadata jsonb 列）
 // ============================================================================
 
-/**
- * 全局摘要 — 覆盖最旧的 N 轮对话，由 prepareInitialMessages 触发生成。
- *
- * 增量更新：新轮次溢出时，将其合并到已有摘要中（而非从头生成）。
- */
-export const globalSummarySchema = z.object({
-  /** 摘要文本 */
-  content: z.string(),
-  /** 该摘要覆盖到哪条 assistant 消息（包含该消息及之前的所有轮次） */
-  checkpointMessageId: z.string(),
-  /** 被摘要覆盖的轮次数 */
-  roundCount: z.number(),
-  /** 摘要的 token 数（精确值，来自压缩 LLM 的 outputTokens） */
-  tokens: z.number().optional(),
-  /** 最后更新时间 */
-  updatedAt: z.number(),
-});
-
-export type GlobalSummary = z.infer<typeof globalSummarySchema>;
-
 export const taskMetadataSchema = z.object({
   /** 上一轮结束时的上下文 usage — prepareInitialMessages 用 totalTokens 判断是否需要压缩 */
   contextUsage: z.custom<LanguageModelUsage>().optional(),
-  /** 全局摘要 — 覆盖最旧的 N 轮，避免每次重新生成 */
-  globalSummary: globalSummarySchema.optional(),
 });
 
 export type TaskMetadata = z.infer<typeof taskMetadataSchema>;
@@ -63,7 +41,7 @@ export type TaskStatus = "submitted" | "streaming" | "ready" | "error";
  */
 export interface Task {
   id: string;
-  title: string;
+  title: string | null;
   createdAt: number;
   updatedAt: number;
   isRunning: boolean;
@@ -93,7 +71,7 @@ export type TaskStreamStatus = "active" | "done" | "not_found";
 export interface CreateTaskData {
   task: {
     id: string;
-    title: string;
+    title: string | null;
     createdAt: number;
     updatedAt: number;
     messageCount: number;
@@ -113,7 +91,7 @@ export interface TaskDetail {
   id: string;
   userId: string;
   projectId?: string | null;
-  title: string;
+  title: string | null;
   messageCount: number;
   isActive: boolean;
   isPinned: boolean;

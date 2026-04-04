@@ -19,6 +19,8 @@ import { useParams } from "react-router-dom";
 import type { Platform } from "@zapvol/common";
 
 import { NavPanelHeader } from "@/components/layout/nav-panel-header";
+import { AgentEditPage } from "@/pages/admin/agent-edit-page";
+import { AgentsPage } from "@/pages/admin/agents-page";
 import { McpAdminPage } from "@/pages/admin/mcp-admin-page";
 import { ModelsPage } from "@/pages/admin/models-page";
 import { ProjectsPage } from "@/pages/admin/projects-page";
@@ -99,6 +101,12 @@ function ChatDetailRoute() {
   const { id } = useParams<{ id: string }>();
   if (!id) return null;
   return <ChatDetailPage id={id} />;
+}
+
+function AgentEditRoute() {
+  const { id } = useParams<{ id: string }>();
+  if (!id) return null;
+  return <AgentEditPage id={id} />;
 }
 
 // ============================================================================
@@ -183,6 +191,8 @@ export const MODULE_CONFIG: ModuleConfig[] = [
     platform: "web",
     routes: [
       { path: "/admin/users", element: <UsersPage /> },
+      { path: "/admin/agents", element: <AgentsPage /> },
+      { path: "/admin/agents/:id", element: <AgentEditRoute /> },
       { path: "/admin/models", element: <ModelsPage /> },
       { path: "/admin/mcp", element: <McpAdminPage /> },
       { path: "/admin/tiers", element: <TiersPage /> },

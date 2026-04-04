@@ -23,5 +23,18 @@ export function createUserModule(request: RequestFn) {
         method: "PATCH",
         body: JSON.stringify({ avatar }),
       }),
+
+    uploadAvatar: async (file: File) => {
+      const form = new FormData();
+      form.append("file", file);
+      const { url } = await request<{ id: string; url: string; filename: string }>("/api/upload", {
+        method: "POST",
+        body: form,
+      });
+      return request<{ avatar: string }>("/api/users/me/avatar", {
+        method: "PATCH",
+        body: JSON.stringify({ avatar: url }),
+      });
+    },
   };
 }

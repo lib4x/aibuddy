@@ -1,3 +1,5 @@
+import { assetUrl } from "@/lib/utils";
+
 import type {
   Board,
   Column,
@@ -28,11 +30,11 @@ function toSlug(str: string) {
 }
 
 const webMembers: Member[] = [
-  { uid: "w1", name: "Alice Chen", avatar: "/images/avatar/avatar-1.jpg" },
-  { uid: "w2", name: "Bob Wang", avatar: "/images/avatar/avatar-4.jpg" },
-  { uid: "w3", name: "Charlie Li", avatar: "/images/avatar/avatar-5.jpg" },
+  { uid: "w1", name: "Alice Chen", avatar: assetUrl("images/avatar/avatar-1.jpg") },
+  { uid: "w2", name: "Bob Wang", avatar: assetUrl("images/avatar/avatar-4.jpg") },
+  { uid: "w3", name: "Charlie Li", avatar: assetUrl("images/avatar/avatar-5.jpg") },
   { uid: "w4", name: "Diana Zhang" },
-  { uid: "w5", name: "Eric Liu", avatar: "/images/avatar/avatar-11.jpg" },
+  { uid: "w5", name: "Eric Liu", avatar: assetUrl("images/avatar/avatar-11.jpg") },
 ];
 
 const webLabels: Label[] = [
@@ -62,6 +64,7 @@ let boards: Board[] = [
         title: "Product search optimization",
         slug: "product-search-optimization",
         description: "Improve search relevance using Elasticsearch",
+        cover: assetUrl("images/objects/object-3.jpg"),
         status: "backlog",
         color: "muted",
         labels: [webLabels[1]!],
@@ -88,6 +91,7 @@ let boards: Board[] = [
         title: "Shopping cart redesign",
         slug: "shopping-cart-redesign",
         description: "Redesign cart page with new UI components",
+        cover: assetUrl("images/objects/object-7.jpg"),
         status: "in-development",
         color: "primary",
         labels: [webLabels[0]!, webLabels[2]!],
@@ -114,6 +118,7 @@ let boards: Board[] = [
         title: "Order tracking page",
         slug: "order-tracking-page",
         description: "Real-time order tracking with map integration",
+        cover: assetUrl("images/objects/object-12.jpg"),
         status: "code-review",
         color: "warning",
         labels: [webLabels[0]!],
@@ -140,6 +145,7 @@ let boards: Board[] = [
         title: "User reviews system",
         slug: "user-reviews-system",
         description: "Product reviews with star ratings",
+        cover: assetUrl("images/objects/object-15.jpg"),
         status: "done",
         color: "success",
         labels: [webLabels[4]!],
@@ -179,6 +185,7 @@ let boards: Board[] = [
         title: "Summer sale banner design",
         slug: "summer-sale-banner",
         description: "Design banners for summer promotion",
+        cover: assetUrl("images/objects/object-5.jpg"),
         status: "ideas",
         color: "muted",
         labels: [webLabels[2]!],

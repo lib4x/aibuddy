@@ -1,0 +1,36 @@
+---
+const appUrl = import.meta.env.PUBLIC_APP_URL || 'http://localhost:8000'
+
+const navLinks = [
+  { label: "Features", href: "#features" },
+  { label: "Pricing", href: "/pricing" },
+  { label: "Docs", href: "/docs/en/getting-started/introduction" },
+  { label: "About", href: "/about" },
+]
+---
+
+<nav class="fixed top-0 z-50 w-full border-b border-border-subtle bg-surface/80 backdrop-blur-xl">
+  <div class="mx-auto flex h-14 max-w-6xl items-center justify-between px-6">
+    <a href="/" class="text-lg font-semibold tracking-tight text-text-primary">
+      zapvol
+    </a>
+
+    <div class="hidden items-center gap-8 md:flex">
+      {navLinks.map((link) => (
+        <a
+          href={link.href}
+          class="text-sm text-text-tertiary transition-colors hover:text-text-primary"
+        >
+          {link.label}
+        </a>
+      ))}
+    </div>
+
+    <a
+      href={appUrl}
+      class="rounded-lg bg-accent px-4 py-2 text-sm font-medium text-text-primary transition-colors hover:bg-accent-hover"
+    >
+      Get Started
+    </a>
+  </div>
+</nav>

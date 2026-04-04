@@ -67,4 +67,7 @@ export * from "./sandbox";
 export * from "./credit";
 export * from "./subscription";
 export * from "./tool";
+export * from "./agent";
+export * from "./agent-prompt";
 export * from "./kanban";
+export * from "./ws";

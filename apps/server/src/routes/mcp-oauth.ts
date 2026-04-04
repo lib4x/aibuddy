@@ -203,8 +203,8 @@ app.get("/callback", async (c) => {
 
     const tokens = (await tokenResponse.json()) as Record<string, unknown>;
 
-    // Save tokens as credentials
-    const credentials: Record<string, string> = {};
+    // Save tokens as credentials (include obtained_at for refresh logic)
+    const credentials: Record<string, string> = { obtained_at: String(Date.now()) };
     if (tokens.access_token) credentials.access_token = String(tokens.access_token);
     if (tokens.refresh_token) credentials.refresh_token = String(tokens.refresh_token);
     if (tokens.token_type) credentials.token_type = String(tokens.token_type);

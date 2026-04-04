@@ -15,10 +15,9 @@ import type { LanguageModelUsage } from "ai";
 import { createUIMessageStream, createUIMessageStreamResponse } from "ai";
 import { and, eq } from "drizzle-orm";
 
-import type { AssistantMetadata, TaskMetadata, ZapvolMessage } from "@zapvol/common";
-import { DataPartEvent } from "@zapvol/common";
+import type { AssistantMetadata, TaskMetadata, UserMetadata, ZapvolMessage } from "@zapvol/common";
+import { AgentStateKey, DataPartEvent } from "@zapvol/common";
 import {
-  ALL_TOOL_KEYS,
   buildAgentStream,
   createModel,
   generateRoundSummary,
@@ -27,20 +26,26 @@ import {
   type MessageCompaction,
   type StepUsageData,
 } from "@zapvol/agent-core";
+import { NodeSandbox } from "@zapvol/sandbox";
 
 import { abortManager } from "@/lib/abort-manager";
 import { AppError } from "@/lib/app-error";
 import { createLogger } from "@/lib/logger";
 import { mcpClientManager } from "@/lib/mcp-client-manager";
+import { getRedisClients } from "@/lib/redis";
+import {
+  createResumableStreamContext,
+  type ResumableStreamContext,
+  type ResumableStreamStatus,
+} from "@/lib/resumable-stream";
 import { acquireTaskLock, releaseTaskLock } from "@/lib/task-lock";
 import type { AuthUser } from "@/lib/types";
 import type { Database } from "@/db";
 import { message, task, taskTokenUsage } from "@/db/schema";
 import { toMessage } from "@/mappers/task-mapper";
-import { NodeSandbox } from "@/sandbox/node-sandbox";
 import { createCreditService } from "@/services/credit-service";
-import { createMcpServerService } from "@/services/mcp-server-service";
 import { createTitleService } from "@/services/title-service";
+import { createToolService } from "@/services/tool-service";
 
 const log = createLogger("task-execution");
 
@@ -55,6 +60,35 @@ function mergeUsage(prev: LanguageModelUsage, curr: LanguageModelUsage): Languag
   };
 }
 
+/**
+ * 从 endIdx 位置开始向前收集所有连续 user 消息，合并 parts 为一条。
+ * 处理 [U1, U2, A1] 场景中 U1 不被遗漏的问题。
+ */
+function mergeAdjacentUserMessages(
+  messages: readonly { role: string; parts: readonly unknown[] }[],
+  endIdx: number,
+): ZapvolMessage | undefined {
+  if (endIdx < 0 || endIdx >= messages.length) return undefined;
+  if (messages[endIdx].role !== "user") return undefined;
+
+  // 向前找到第一条连续 user 消息
+  let startIdx = endIdx;
+  while (startIdx > 0 && messages[startIdx - 1].role === "user") {
+    startIdx--;
+  }
+
+  // 单条 user 消息，直接返回
+  if (startIdx === endIdx) return messages[endIdx] as ZapvolMessage;
+
+  // 多条 user 消息，合并 parts
+  const allParts = [];
+  for (let i = startIdx; i <= endIdx; i++) {
+    allParts.push(...messages[i].parts);
+  }
+  const base = messages[startIdx] as ZapvolMessage;
+  return { ...base, parts: allParts } as ZapvolMessage;
+}
+
 // ============================================================================
 // Service
 // ============================================================================
@@ -62,7 +96,7 @@ function mergeUsage(prev: LanguageModelUsage, curr: LanguageModelUsage): Languag
 export function createTaskExecutionService(db: Database) {
   const titleService = createTitleService(db);
   const creditService = createCreditService(db);
-  const mcpServerService = createMcpServerService(db);
+  const toolService = createToolService(db);
 
   return {
     /**
@@ -91,9 +125,15 @@ export function createTaskExecutionService(db: Database) {
         const taskMeta = taskRow.metadata as TaskMetadata | undefined;
         const { uiMessages, compactionMap, assistantMessageId, oldAssistantMessage } = await this._loadTaskData(taskId);
         const lastContextTokens = taskMeta?.contextUsage?.totalTokens;
-        const globalSummary = taskMeta?.globalSummary;
 
         log.info("stream.starting", { taskId, msgCount: uiMessages.length, compactionEntries: compactionMap.size });
+
+        // 3b. Resolve agent runtime config (tier + model + tools)
+        const userTier = await creditService.getUserTier(user.id);
+        const lastUserMsg = uiMessages.filter((m) => m.role === "user").pop();
+        const explicitModelSlug = (lastUserMsg?.metadata as UserMetadata | undefined)?.modelId;
+
+        const agentConfig = await toolService.resolveAgentConfig(user.id, userTier, explicitModelSlug);
 
         // Pre-stream credit check
         await creditService.checkQuota(user.id);
@@ -110,21 +150,45 @@ export function createTaskExecutionService(db: Database) {
           originalMessages: uiMessages as ZapvolMessage[],
           generateId: () => assistantMessageId,
           execute: async ({ writer }) => {
-            // 5a. Init sandbox
-            sandbox = new NodeSandbox();
-            await sandbox.ensureReady();
-
-            // 5b. Build context
+            // 5a. Create context early — writer available immediately, sandbox injected later
             const context = zapvolContextSchema.parse({
               taskId,
               userId: user.id,
-              sandbox,
-              workspace: sandbox.workspace,
+              writer,
             });
             context.addReminder("Never use emojis or special symbols in the output.");
 
-            // 5b2. Build compaction deps (shared by buildAgentStream + onFinish)
-            // TODO: contextWindow / compactionModelId 应从 tier 配置解析
+            context.write(DataPartEvent.AGENT_INIT, {});
+
+            // 5b. Title generation (async, non-blocking — only depends on taskId + first message text)
+            const isNewTask = uiMessages.length <= 1;
+            if (isNewTask) {
+              const firstText = extractText(uiMessages[0]?.parts ?? []);
+              void titleService.generateTitle(taskId, firstText).then((title) => {
+                if (title) {
+                  context.writeTransient(DataPartEvent.TITLE_UPDATED, { taskId, title });
+                }
+              });
+            }
+
+            // 5c. Init sandbox
+            context.writeTransient(DataPartEvent.AGENT_STATE, {
+              text: AgentStateKey.SANDBOX_STARTING,
+              type: "general",
+            });
+            sandbox = new NodeSandbox(taskId);
+            await sandbox.ensureReady();
+            context.writeTransient(DataPartEvent.AGENT_STATE, { text: AgentStateKey.SANDBOX_READY, type: "general" });
+
+            // Inject sandbox + workspace into context
+            context.sandbox = sandbox;
+            context.workspace = process.env.SANDBOX_WORKDIR?.trim() || sandbox.workspace;
+
+            // 5d. Build compaction deps (shared by buildAgentStream + onFinish)
+            context.writeTransient(DataPartEvent.AGENT_STATE, {
+              text: AgentStateKey.BUILDING_CONTEXT,
+              type: "general",
+            });
             compactionDeps = {
               taskId,
               storage: {
@@ -140,61 +204,35 @@ export function createTaskExecutionService(db: Database) {
                 },
               },
               createModel: (modelId: string) => createModel(modelId),
-              contextWindow: 1_000_000,
-              compactionModelId: "anthropic/claude-haiku-4.5",
+              contextWindow: agentConfig.contextWindow,
+              compactionModelId: agentConfig.compactionModelId,
+              logger: log,
             };
 
-            // 5c. Connect MCP servers
-            let mcpTools: Record<string, unknown> | undefined;
-            try {
-              const mcpList = await mcpServerService.list(user.id);
-              const authorizedServers = [
-                ...mcpList.system.filter((s: any) => s.installed && s.authorized),
-                ...mcpList.user,
-              ];
+            // 5e. Connect MCP servers
+            context.writeTransient(DataPartEvent.AGENT_STATE, {
+              text: AgentStateKey.CONNECTING_MCP,
+              type: "general",
+            });
+            const mcpTools = await toolService.connectMcpTools(user.id, taskId);
 
-              if (authorizedServers.length > 0) {
-                const resolvedServers = await Promise.all(
-                  authorizedServers.map((s: any) => mcpServerService.resolveServer(user.id, s.id).catch(() => null)),
-                );
-                const validServers = resolvedServers.filter(Boolean) as import("@zapvol/common").ResolvedMcpServer[];
-
-                if (validServers.length > 0) {
-                  await mcpClientManager.connectForTask(taskId, validServers);
-                  mcpTools = await mcpClientManager.getToolsForTask(taskId);
-                  log.info("mcp.connected", { taskId, toolCount: Object.keys(mcpTools).length });
-                }
-              }
-            } catch (error) {
-              log.warn("mcp.connect_failed", { taskId, error });
-            }
-
-            // 5d. Title generation (async, non-blocking)
-            const isNewTask = uiMessages.length <= 1;
-            if (isNewTask) {
-              const firstText = extractText(uiMessages[0]?.parts ?? []);
-              void titleService.generateTitle(taskId, firstText).then((title) => {
-                if (title) {
-                  context.writeTransient(DataPartEvent.TITLE_UPDATED, { taskId, title });
-                }
-              });
-            }
-
-            // 5e. Build agent stream and merge into writer
+            // 5f. Build agent stream and merge into writer
             const { stream: agentStream, stepUsages } = await buildAgentStream({
               context,
               messages: uiMessages as ZapvolMessage[],
               compactionMap,
               compactionDeps,
               lastContextTokens,
-              globalSummary,
               assistantMessageId,
-              toolKeys: [...ALL_TOOL_KEYS],
+              modelId: agentConfig.modelId,
+              tier: agentConfig.tier,
+              maxSteps: agentConfig.maxSteps,
+              toolKeys: agentConfig.toolKeys,
               abortSignal: abortController.signal,
               mcpTools,
             });
             stepUsagesRef = stepUsages;
-            writer.merge(agentStream);
+            writer.merge(agentStream!);
           },
 
           // 6. onFinish — receives finalized messages with ALL parts (text + tool + reasoning)
@@ -221,8 +259,9 @@ export function createTaskExecutionService(db: Database) {
               // 6b. Generate round compaction summary (异步，不阻塞)
               // 如果用户下次提问时还没生成完，step compactor 按常规处理（工具截断 + LLM 摘要）
               if (compactionDeps) {
-                const userMessage = messages[messages.length - 2] as ZapvolMessage | undefined;
-                if (userMessage?.role === "user") {
+                // 向前收集所有连续 user 消息（可能有多条），合并 parts
+                const userMessage = mergeAdjacentUserMessages(messages, messages.length - 2);
+                if (userMessage) {
                   void generateRoundSummary(compactionDeps, { user: userMessage, assistant: assistantMessage })
                     .then(async (compaction) => {
                       if (compaction) {
@@ -269,12 +308,55 @@ export function createTaskExecutionService(db: Database) {
           },
         });
 
-        // 7. Return streaming response
-        return createUIMessageStreamResponse({ stream: uiStream });
+        // 7. Return streaming response with stream buffering for resume
+        return createUIMessageStreamResponse({
+          stream: uiStream,
+          consumeSseStream: async ({ stream: sseStream }) => {
+            try {
+              const streamContext = this._getResumableStreamContext();
+              if (streamContext) {
+                await streamContext.saveStream(taskId, () => sseStream);
+                log.info("stream.buffered", { taskId });
+              }
+            } catch (error) {
+              log.error("stream.buffer_failed", { taskId, error });
+            }
+          },
+        });
       } catch (error) {
         await releaseTaskLock(taskId);
         throw error;
       }
+    },
+
+    // ============================================================================
+    // Stream recovery
+    // ============================================================================
+
+    async resumeStream(taskId: string): Promise<ReadableStream<string> | null | undefined> {
+      const streamContext = this._getResumableStreamContext();
+      if (!streamContext) return undefined;
+
+      log.info("stream.resuming", { taskId });
+      const result = await streamContext.resumeStream(taskId);
+      log.info("stream.resume_result", { taskId, hasStream: !!result });
+      return result;
+    },
+
+    async getStreamStatus(taskId: string): Promise<ResumableStreamStatus> {
+      const streamContext = this._getResumableStreamContext();
+      if (!streamContext) return "not_found";
+
+      return streamContext.getStreamStatus(taskId);
+    },
+
+    _getResumableStreamContext(): ResumableStreamContext | null {
+      const redis = getRedisClients();
+      if (!redis) return null;
+
+      return createResumableStreamContext({
+        redis: { publisher: redis.publisher, subscriber: redis.subscriber },
+      });
     },
 
     /**
@@ -377,7 +459,7 @@ export function createTaskExecutionService(db: Database) {
       // 更新 task（消息计数 + contextUsage 合并在一次 update 中）
       const msgCount = isNewMessage ? nextSeq : currentCount;
 
-      // 保留已有的 task.metadata（如 globalSummary），合并 contextUsage
+      // 保留已有的 task.metadata，合并 contextUsage
       const existingMeta = (taskRow?.metadata ?? {}) as Record<string, unknown>;
       const updatedMeta = contextUsage ? { ...existingMeta, contextUsage } : existingMeta;
 

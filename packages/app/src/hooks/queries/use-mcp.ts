@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
-import type { McpTransportConfig } from "@zapvol/common";
+import type { McpToolPermission, McpTransportConfig } from "@zapvol/common";
 
 import { useMcpService } from "../../context/service-context";
 
@@ -74,6 +74,43 @@ export function useDiscoverMcpTools(serverId: string | null) {
     enabled: !!serverId,
     staleTime: 5 * 60 * 1000,
     retry: false,
+  });
+}
+
+export function useMcpServerTools(serverId: string | null) {
+  const mcp = useMcpService();
+  return useQuery({
+    queryKey: ["mcp", "tools", serverId],
+    queryFn: () => mcp.listServerTools(serverId!),
+    enabled: !!serverId,
+  });
+}
+
+export function useRefreshMcpServerTools() {
+  const mcp = useMcpService();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (serverId: string) => mcp.refreshServerTools(serverId),
+    onSuccess: (_data, serverId) => {
+      void queryClient.invalidateQueries({ queryKey: ["mcp", "tools", serverId] });
+    },
+  });
+}
+
+export function useUpdateMcpToolSettings() {
+  const mcp = useMcpService();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      serverId,
+      settings,
+    }: {
+      serverId: string;
+      settings: { toolName: string; permission: McpToolPermission }[];
+    }) => mcp.updateToolSettings(serverId, settings),
+    onSuccess: (_data, { serverId }) => {
+      void queryClient.invalidateQueries({ queryKey: ["mcp", "tools", serverId] });
+    },
   });
 }
 

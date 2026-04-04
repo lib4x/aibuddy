@@ -3,7 +3,7 @@ import { z } from "zod";
 export const createConversationSchema = z.object({
   type: z.enum(["direct", "group"]).default("direct").optional(),
   name: z.string().trim().max(255).optional(),
-  agentId: z.string().uuid().optional(),
+  agentId: z.string().optional(),
 });
 
 export const sendMessageSchema = z.object({

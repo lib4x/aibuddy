@@ -1,0 +1,25 @@
+---
+const appUrl = import.meta.env.PUBLIC_APP_URL || 'http://localhost:8000'
+---
+
+<section class="border-t border-border-subtle">
+  <div class="mx-auto max-w-4xl px-6 py-32 text-center">
+    <h2 class="text-3xl font-bold tracking-tight text-text-primary sm:text-4xl">
+      Ready to build?
+    </h2>
+    <p class="mt-4 text-text-secondary">
+      Get started with Zapvol in minutes. Free and open source.
+    </p>
+    <div class="mt-10 flex justify-center gap-4">
+      <a href={appUrl} class="btn-gradient">
+        <span>Start Free</span>
+      </a>
+      <a
+        href="https://github.com/zapvol/zapvol"
+        class="rounded-xl border border-border-subtle px-6 py-3 text-sm font-medium text-text-secondary transition-all hover:border-border-hover hover:text-text-primary"
+      >
+        View on GitHub
+      </a>
+    </div>
+  </div>
+</section>

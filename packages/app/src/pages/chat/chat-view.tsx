@@ -7,13 +7,13 @@ import { MessageList } from "./components/message-list";
 
 export function ChatView() {
   return (
-    <>
-      <Island className="flex min-w-0 flex-1 flex-col">
+    <Island className="flex min-w-0 flex-1 flex-row overflow-hidden">
+      <div className="flex min-w-0 flex-1 flex-col">
         <MessageHeader />
         <MessageList />
         <MessageInput />
-      </Island>
+      </div>
       <ChatDetailPanel />
-    </>
+    </Island>
   );
 }

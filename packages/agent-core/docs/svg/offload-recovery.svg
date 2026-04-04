@@ -1,0 +1,93 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 400" font-family="system-ui, -apple-system, sans-serif">
+  <defs>
+    <marker id="a7" markerWidth="8" markerHeight="6" refX="8" refY="3" orient="auto">
+      <path d="M0,0 L8,3 L0,6" fill="#475569"/>
+    </marker>
+    <marker id="a7-p" markerWidth="8" markerHeight="6" refX="8" refY="3" orient="auto">
+      <path d="M0,0 L8,3 L0,6" fill="#7e22ce"/>
+    </marker>
+  </defs>
+
+  <rect width="860" height="400" rx="12" fill="#fafafa" stroke="#e2e8f0"/>
+  <text x="430" y="30" text-anchor="middle" font-size="16" font-weight="700" fill="#0f172a">Offload 落盘与恢复机制</text>
+
+  <!-- Three storage layers -->
+  <!-- Layer 1: Conversation history -->
+  <rect x="30" y="55" width="250" height="140" rx="8" fill="#f3e8ff" stroke="#d8b4fe" stroke-width="1.5"/>
+  <text x="155" y="78" text-anchor="middle" font-size="13" font-weight="700" fill="#7e22ce">对话历史落盘</text>
+  <text x="155" y="96" text-anchor="middle" font-size="10" fill="#a855f7">offloadToSandbox()</text>
+
+  <rect x="45" y="108" width="220" height="22" rx="3" fill="#faf5ff" stroke="#e9d5ff"/>
+  <text x="155" y="123" text-anchor="middle" font-size="9" fill="#6b21a8" font-family="monospace">{OFFLOAD_DIR}/{taskId}.md</text>
+
+  <text x="50" y="148" font-size="9" fill="#475569">- 每轮追加写入 (不覆盖)</text>
+  <text x="50" y="163" font-size="9" fill="#475569">- Markdown 格式: ## Round / ### role</text>
+  <text x="50" y="178" font-size="9" fill="#475569">- 单文件包含全部历史</text>
+
+  <!-- Layer 2: Tool data -->
+  <rect x="305" y="55" width="250" height="140" rx="8" fill="#fdf4ff" stroke="#d8b4fe" stroke-width="1.5"/>
+  <text x="430" y="78" text-anchor="middle" font-size="13" font-weight="700" fill="#7e22ce">工具数据落盘</text>
+  <text x="430" y="96" text-anchor="middle" font-size="10" fill="#a855f7">offloadToolData()</text>
+
+  <rect x="320" y="108" width="220" height="22" rx="3" fill="#faf5ff" stroke="#e9d5ff"/>
+  <text x="430" y="123" text-anchor="middle" font-size="9" fill="#6b21a8" font-family="monospace">{DIR}/{taskId}/{toolCallId}.json</text>
+
+  <text x="325" y="148" font-size="9" fill="#475569">- 每个 tool call 独立文件</text>
+  <text x="325" y="163" font-size="9" fill="#475569">- 完整 input + output (JSON)</text>
+  <text x="325" y="178" font-size="9" fill="#475569">- 压缩前写入，确保数据安全</text>
+
+  <!-- Layer 3: Compact cache -->
+  <rect x="580" y="55" width="250" height="140" rx="8" fill="#eff6ff" stroke="#93c5fd" stroke-width="1.5"/>
+  <text x="705" y="78" text-anchor="middle" font-size="13" font-weight="700" fill="#1e40af">压缩缓存</text>
+  <text x="705" y="96" text-anchor="middle" font-size="10" fill="#3b82f6">read/writeCompactCache()</text>
+
+  <rect x="595" y="108" width="220" height="22" rx="3" fill="#eff6ff" stroke="#bfdbfe"/>
+  <text x="705" y="123" text-anchor="middle" font-size="9" fill="#1e40af" font-family="monospace">{DIR}/{taskId}/{id}.compact.json</text>
+
+  <text x="600" y="148" font-size="9" fill="#475569">- CompactResult + _offloadPath</text>
+  <text x="600" y="163" font-size="9" fill="#475569">- 避免重复压缩同一 tool call</text>
+  <text x="600" y="178" font-size="9" fill="#475569">- 内部使用 (模型不直接访问)</text>
+
+  <!-- Recovery flow -->
+  <rect x="30" y="220" width="800" height="155" rx="8" fill="#fff" stroke="#e2e8f0"/>
+  <text x="430" y="244" text-anchor="middle" font-size="14" font-weight="700" fill="#0f172a">恢复路径: 模型如何找回被压缩的数据</text>
+
+  <!-- Agent sees compacted output -->
+  <rect x="50" y="260" width="200" height="50" rx="6" fill="#fef3c7" stroke="#fbbf24"/>
+  <text x="150" y="280" text-anchor="middle" font-size="10" font-weight="500" fill="#92400e">Agent 看到压缩后的输出</text>
+  <text x="150" y="295" text-anchor="middle" font-size="9" fill="#a16207">{ compacted: true, ... }</text>
+
+  <!-- _compacted hint -->
+  <rect x="280" y="260" width="210" height="50" rx="6" fill="#fef3c7" stroke="#fbbf24"/>
+  <text x="385" y="280" text-anchor="middle" font-size="10" font-weight="500" fill="#92400e">_compacted 提示信息</text>
+  <text x="385" y="295" text-anchor="middle" font-size="8" fill="#a16207">"Full data saved to: {path}.</text>
+  <text x="385" y="305" text-anchor="middle" font-size="8" fill="#a16207">Use read_file to retrieve..."</text>
+  <line x1="250" y1="285" x2="280" y2="285" stroke="#475569" stroke-width="1.5" marker-end="url(#a7)"/>
+
+  <!-- Agent decides to read -->
+  <rect x="520" y="260" width="140" height="50" rx="6" fill="#dcfce7" stroke="#86efac"/>
+  <text x="590" y="280" text-anchor="middle" font-size="10" font-weight="500" fill="#166534">Agent 主动调用</text>
+  <text x="590" y="295" text-anchor="middle" font-size="10" font-weight="600" fill="#166534">read_file(path)</text>
+  <line x1="490" y1="285" x2="520" y2="285" stroke="#475569" stroke-width="1.5" marker-end="url(#a7)"/>
+
+  <!-- Gets full data -->
+  <rect x="690" y="260" width="120" height="50" rx="6" fill="#f3e8ff" stroke="#d8b4fe"/>
+  <text x="750" y="280" text-anchor="middle" font-size="10" font-weight="500" fill="#7e22ce">获取完整数据</text>
+  <text x="750" y="295" text-anchor="middle" font-size="9" fill="#a855f7">{input + output}</text>
+  <line x1="660" y1="285" x2="690" y2="285" stroke="#7e22ce" stroke-width="1.5" marker-end="url(#a7-p)"/>
+
+  <!-- Round summary path -->
+  <rect x="50" y="330" width="200" height="35" rx="6" fill="#e0e7ff" stroke="#818cf8"/>
+  <text x="150" y="348" text-anchor="middle" font-size="10" font-weight="500" fill="#4338ca">Agent 看到 RoundSummary</text>
+  <text x="150" y="360" text-anchor="middle" font-size="9" fill="#6366f1">[Compressed — full history: {path}]</text>
+
+  <line x1="250" y1="348" x2="520" y2="348" stroke="#475569" stroke-width="1.5" marker-end="url(#a7)"/>
+  <text x="385" y="340" text-anchor="middle" font-size="9" fill="#64748b">同理可 read_file 获取完整轮次历史</text>
+
+  <rect x="520" y="330" width="140" height="35" rx="6" fill="#dcfce7" stroke="#86efac"/>
+  <text x="590" y="352" text-anchor="middle" font-size="10" font-weight="600" fill="#166534">read_file(path)</text>
+
+  <rect x="690" y="330" width="120" height="35" rx="6" fill="#f3e8ff" stroke="#d8b4fe"/>
+  <text x="750" y="352" text-anchor="middle" font-size="10" fill="#7e22ce">{taskId}.md</text>
+  <line x1="660" y1="348" x2="690" y2="348" stroke="#7e22ce" stroke-width="1.5" marker-end="url(#a7-p)"/>
+</svg>

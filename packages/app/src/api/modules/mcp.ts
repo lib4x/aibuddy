@@ -1,6 +1,12 @@
-import type { McpDiscoveredTool, McpServer, McpTransportConfig } from "@zapvol/common";
+import type {
+  McpDiscoveredTool,
+  McpServer,
+  McpToolPermission,
+  McpToolSetting,
+  McpTransportConfig,
+} from "@zapvol/common";
 
-import type { McpServerListData } from "../../contracts/mcp.contract";
+import type { McpServerListData, McpServerToolsData } from "../../contracts/mcp.contract";
 import type { RequestFn } from "../request";
 
 export function createMcpModule(request: RequestFn) {
@@ -51,6 +57,19 @@ export function createMcpModule(request: RequestFn) {
     deleteCredential: (mcpServerId: string) =>
       request<void>(`/api/mcp-servers/credentials?mcpServerId=${mcpServerId}`, {
         method: "DELETE",
+      }),
+
+    listServerTools: (serverId: string) => request<McpServerToolsData>(`/api/mcp-servers/${serverId}/tools`),
+
+    refreshServerTools: (serverId: string) =>
+      request<McpServerToolsData>(`/api/mcp-servers/${serverId}/tools/refresh`, {
+        method: "POST",
+      }),
+
+    updateToolSettings: (serverId: string, settings: { toolName: string; permission: McpToolPermission }[]) =>
+      request<McpToolSetting[]>(`/api/mcp-servers/${serverId}/tools/settings`, {
+        method: "PUT",
+        body: JSON.stringify({ settings }),
       }),
   };
 }

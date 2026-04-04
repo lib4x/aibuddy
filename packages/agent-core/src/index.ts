@@ -1,12 +1,19 @@
 // Context
 export { zapvolContextSchema, type ZapvolContext } from "./context";
 
+// Logger
+export { noopLogger, type Logger } from "./logger";
+
 // Agent
 export { agentFactory } from "./agent-factory";
 export { buildAgentStream } from "./agent-stream";
 
 // Model
 export { createModel, createCachedInstructions, applyCacheControl, type ProviderKeyMap } from "./model";
+
+// AI utilities
+export { aiGenerateText, aiGenerateStructured, aiStreamStructured } from "./ai";
+export type { AITextParams, AITextResult, AIStructuredParams, AIStructuredResult } from "./ai";
 
 // Prompts
 export { promptRegistry } from "./prompt-registry";
@@ -31,7 +38,7 @@ export {
 
 // Compaction
 export { createStepCompactor, prepareInitialMessages, modelMessagesToUI } from "./compaction";
-export { generateRoundSummary, generateGlobalSummary } from "./compaction";
+export { generateRoundSummary } from "./compaction";
 export { truncateString, truncateHead, estimateTokens } from "./compaction";
 export type { CompactionDeps, CompactionStorage } from "./compaction";
 export type { MessageCompaction, ConversationRound, RoundSummary } from "./compaction";
@@ -41,10 +48,10 @@ export { registerCoreTools, CORE_TOOL_KEYS, ALL_TOOL_KEYS } from "./tools/regist
 export { stopOnComplete } from "./tools/stop-conditions";
 
 // Sandbox
-export type { ISandbox, SandboxType, SandboxSummary } from "./sandbox";
+export type { ISandbox, SandboxType, SandboxSummary } from "@zapvol/sandbox";
 
 // Skills
 export { skillRegistry, type SkillMetadata, type SkillFull } from "./skill-registry";
 
 // Types
-export type { AgentBuildConfig, AgentStreamParams, StepUsageData } from "./types";
+export type { AgentBaseParams, AgentBuildParams, AgentStreamParams, StepUsageData } from "./types";

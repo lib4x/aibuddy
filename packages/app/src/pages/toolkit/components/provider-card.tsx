@@ -1,9 +1,9 @@
-import { Icon as IconifyIcon } from "@iconify/react";
 import { Plus, Trash2, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import type { ApiKeyInfo, Model, ProviderMeta } from "@zapvol/common";
 
+import { ProviderIcon } from "@/components/provider-icon";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 
@@ -32,9 +32,7 @@ export function ProviderCard({
       {/* Provider header */}
       <div className="flex items-center justify-between p-4">
         <div className="flex items-center gap-3">
-          <div className="bg-muted flex size-9 items-center justify-center rounded-lg">
-            <IconifyIcon icon={provider.icon} className="size-5" />
-          </div>
+          <ProviderIcon provider={provider.id} />
           <div>
             <div className="flex items-center gap-2">
               <span className="text-sm font-medium">{provider.name}</span>

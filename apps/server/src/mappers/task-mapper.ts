@@ -10,7 +10,7 @@ type MessageRow = typeof message.$inferSelect;
 export function toTask(row: TaskRow): Task {
   return {
     id: row.id,
-    title: row.title ?? "Untitled",
+    title: row.title ?? null,
     messageCount: row.messageCount,
     isRunning: false,
     isPinned: row.isPinned,
@@ -24,7 +24,7 @@ export function toTaskDetail(row: TaskRow): TaskDetail {
     id: row.id,
     userId: row.userId,
     projectId: row.projectId ?? null,
-    title: row.title ?? "Untitled",
+    title: row.title ?? null,
     messageCount: row.messageCount,
     isActive: row.isActive,
     isPinned: row.isPinned,
@@ -51,7 +51,7 @@ export function toCreateTaskData(taskRow: TaskRow, messageRow: MessageRow): Crea
   return {
     task: {
       id: taskRow.id,
-      title: taskRow.title ?? "Untitled",
+      title: taskRow.title ?? null,
       createdAt: taskRow.createdAt.getTime(),
       updatedAt: taskRow.updatedAt.getTime(),
       messageCount: taskRow.messageCount,

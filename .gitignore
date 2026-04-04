@@ -32,3 +32,6 @@ logs/
 
 # Database
 drizzle/
+
+tmp/
+.devtools/

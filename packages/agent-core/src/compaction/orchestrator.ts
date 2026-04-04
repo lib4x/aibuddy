@@ -5,22 +5,15 @@
  * createStepCompactor — 运行时动态压缩
  */
 
-import { convertToModelMessages, generateId, type ModelMessage, type StepResult, type ToolSet } from "ai";
+import { generateId, type ModelMessage, type StepResult, type ToolSet } from "ai";
 
 import type { ZapvolMessage } from "@zapvol/common";
 
 import { BUDGET_RATIO } from "./config";
 import { formatRoundSummary } from "./round-summarizer";
 import { compact } from "./step-compactor";
-import type {
-  CompactionDeps,
-  GlobalSummary,
-  IndexedRound,
-  MessageCompaction,
-  RoundFallback,
-  StepCompactorOptions,
-} from "./types";
-import { estimateTokens, sanitizeFileParts } from "./utils";
+import type { CompactionDeps, IndexedRound, MessageCompaction, RoundFallback, StepCompactorOptions } from "./types";
+import { estimateTokens, sanitizeFileParts, toModelMessages } from "./utils";
 
 // ============================================================================
 // 类型
@@ -37,9 +30,9 @@ export interface InitialMessagesResult {
  * 每轮状态:
  *   raw     — 原始消息，完整保留（Un + An 所有 steps）
  *   summary — 用 RoundSummary 替换（Un + An → 一条摘要消息）
- *   covered — 被 GlobalSummary 覆盖（不输出，已合并到全局摘要中）
+ *   dropped — 直接丢弃（最旧的摘要轮次，tokens 仍不够时移除）
  */
-type RoundStatus = "raw" | "summary" | "covered";
+type RoundStatus = "raw" | "summary" | "dropped";
 
 // ============================================================================
 // 公开 API
@@ -52,17 +45,16 @@ type RoundStatus = "raw" | "summary" | "covered";
  *   1. 预估总 tokens（精确值 lastContextTokens + 新 user 消息估算）
  *   2. 未超阈值 → 全量原始
  *   3. 超出 → 递进压缩：
- *      Phase 1: 已有 globalSummary 覆盖最旧轮次
- *      Phase 2: 从旧到新用 RoundSummary 替换，直到低于阈值
+ *      Phase 1: 从旧到新用 RoundSummary 替换，直到低于阈值
+ *      Phase 2: 仍超预算 → 从旧到新丢弃最旧的 summary 轮次
  *   4. 一次遍历：构建 ModelMessage[] + 记录 roundFallbacks
  *
- * 输出结构: [globalSummary?] + [RoundSummary...] + [raw rounds...] + [Un]
+ * 输出结构: [RoundSummary...] + [raw rounds...] + [Un]
  *
  * @param messages         DB 中的完整消息列表（ZapvolMessage[]）
  * @param compactionMap    assistant message ID → MessageCompaction（含 RoundSummary + token 数）
  * @param deps             压缩依赖（taskId + storage + createModel + contextWindow + compactionModelId）
  * @param lastContextTokens 上一轮末尾的上下文 token 总量（精确值，首轮为 undefined）
- * @param globalSummary    已持久化的全局摘要（覆盖最旧 N 轮，从 task.metadata 读取）
  * @returns initialModelMessages — 发给 LLM 的初始消息
  * @returns initialMessageCount — 前缀中的摘要消息数（step compactor 跳过不处理）
  * @returns roundFallbacks — raw round 的 RoundSummary 降级方案（从旧到新），step compactor 按序消费
@@ -72,8 +64,9 @@ export async function prepareInitialMessages(
   compactionMap: Map<string, MessageCompaction>,
   deps: CompactionDeps,
   lastContextTokens?: number,
-  globalSummary?: GlobalSummary,
 ): Promise<InitialMessagesResult> {
+  const log = deps.logger.child({ module: "compaction-orchestrator" });
+
   /** 预算：contextWindow 的 80%，超过此值需要压缩 */
   const budget = Math.floor(deps.contextWindow * BUDGET_RATIO);
   /** 所有完整轮次 [R1, R2, ..., Rn-1] + 未配对尾部（通常是新 Un） */
@@ -84,10 +77,24 @@ export async function prepareInitialMessages(
     lastContextTokens != null ? lastContextTokens + estimateTokens(tail) : estimateTokens(messages);
 
   // ── Step 2: 决定每轮状态 ──────────────────────────────────────
-  const roundStatus = resolveRoundStatus(rounds, compactionMap, estimatedTotal, budget, globalSummary);
+  const roundStatus = resolveRoundStatus(rounds, compactionMap, estimatedTotal, budget);
+
+  const needsCompaction = estimatedTotal > budget;
+  log.info("compaction.initial_decision", {
+    taskId: deps.taskId,
+    rounds: rounds.length,
+    tailMessages: tail.length,
+    estimatedTotal,
+    budget,
+    contextWindow: deps.contextWindow,
+    needsCompaction,
+    droppedCount: roundStatus.filter((s) => s === "dropped").length,
+    summaryCount: roundStatus.filter((s) => s === "summary").length,
+    rawCount: roundStatus.filter((s) => s === "raw").length,
+  });
 
   // ── Step 3: 一次遍历构建 ModelMessage[] + roundFallbacks ──────
-  return await buildResult(rounds, roundStatus, compactionMap, tail, globalSummary);
+  return await buildResult(rounds, roundStatus, compactionMap, tail);
 }
 
 /**
@@ -114,10 +121,13 @@ export function createStepCompactor(
     lastContextTokens,
   };
 
+  const log = deps.logger.child({ module: "step-compactor" });
+
   return async (messages: ModelMessage[], steps: StepResult<ToolSet>[]): Promise<ModelMessage[]> => {
     try {
       return await compact(messages, steps, options);
-    } catch {
+    } catch (error) {
+      log.error("compaction.step_compact_failed", { taskId: deps.taskId, step: steps.length, error });
       return messages;
     }
   };
@@ -131,13 +141,13 @@ export function createStepCompactor(
  * 决定每轮的压缩状态。
  *
  * 未超阈值 → 全部 raw。
- * 超出 → Phase 1: globalSummary covered → Phase 2: 从旧到新 summary。
+ * 超出 → Phase 1: 从旧到新用 RoundSummary 替换。
+ *       → Phase 2: 仍超预算 → 从旧到新丢弃最旧的 summary 轮次。
  *
  * @param rounds         完整轮次列表
  * @param compactionMap  assistant ID → MessageCompaction（含 originalTokens / summaryTokens）
  * @param estimatedTotal 预估的总 token 数
  * @param budget         上下文预算（contextWindow × 0.8）
- * @param globalSummary  已持久化的全局摘要（可选）
  * @returns 每轮的状态数组，与 rounds 一一对应
  */
 function resolveRoundStatus(
@@ -145,53 +155,46 @@ function resolveRoundStatus(
   compactionMap: Map<string, MessageCompaction>,
   estimatedTotal: number,
   budget: number,
-  globalSummary?: GlobalSummary,
 ): RoundStatus[] {
   const status: RoundStatus[] = rounds.map(() => "raw");
   if (estimatedTotal <= budget) return status;
 
   /** 获取某轮的原始 token 数（优先用 compaction 精确值，fallback 为估算） */
   const getOriginalTokens = (i: number) => {
-    const c = compactionMap.get(rounds[i].assistant.id);
-    return c?.originalTokens ?? estimateTokens([rounds[i].user, rounds[i].assistant]);
+    const roundCompaction = compactionMap.get(rounds[i].assistant.id);
+    return roundCompaction?.originalTokens ?? estimateTokens([rounds[i].user, rounds[i].assistant]);
   };
 
   /** 剩余待压缩量，每次替换后递减，≤ 0 时停止 */
   let remaining = estimatedTotal - budget;
 
-  // globalSummary 覆盖到哪个轮次（-1 = 无效或不存在）
-  const checkpointIdx = globalSummary
-    ? rounds.findIndex((r) => r.assistant.id === globalSummary.checkpointMessageId)
-    : -1;
+  // ── Phase 1: 从旧到新用 RoundSummary 逐轮替换 ───────────────
+  // 无 compaction 数据的轮次跳过（保持 raw）
+  for (let i = 0; i < rounds.length; i++) {
+    if (remaining <= 0) break;
 
-  // ── Phase 1: globalSummary 覆盖最旧轮次 ──────────────────────
-  // 将 checkpoint 及之前的轮次标记为 covered
-  // 节省量 = 被覆盖轮次的原始 tokens 之和 - globalSummary 自身 tokens
-  if (checkpointIdx >= 0 && globalSummary) {
-    let coveredTokens = 0;
-    for (let i = 0; i <= checkpointIdx; i++) {
-      status[i] = "covered";
-      coveredTokens += getOriginalTokens(i);
+    const compaction = compactionMap.get(rounds[i].assistant.id);
+    if (!compaction?.summaryTokens) continue;
+
+    const reduction = getOriginalTokens(i) - compaction.summaryTokens;
+    if (reduction > 0) {
+      status[i] = "summary";
+      remaining -= reduction;
     }
-    remaining -= Math.max(0, coveredTokens - (globalSummary.tokens ?? estimateTokens(globalSummary.content)));
   }
 
-  // ── Phase 2: 从旧到新用 RoundSummary 逐轮替换 ───────────────
-  // 包括 Rn-1（保护由 step compactor 的 roundFallbacks 滑动逻辑实现）
-  // 无 compaction 数据的轮次跳过（保持 raw）
+  // ── Phase 2: 仍超预算 → 从旧到新丢弃最旧的 summary 轮次 ────
+  // 这些摘要描述的是早期操作，对当前任务决策影响微乎其微
   if (remaining > 0) {
-    for (let i = checkpointIdx + 1; i < rounds.length; i++) {
+    for (let i = 0; i < rounds.length; i++) {
       if (remaining <= 0) break;
-      if (status[i] !== "raw") continue;
+      if (status[i] !== "summary") continue;
 
       const compaction = compactionMap.get(rounds[i].assistant.id);
       if (!compaction?.summaryTokens) continue;
 
-      const reduction = getOriginalTokens(i) - compaction.summaryTokens;
-      if (reduction > 0) {
-        status[i] = "summary";
-        remaining -= reduction;
-      }
+      status[i] = "dropped";
+      remaining -= compaction.summaryTokens;
     }
   }
 
@@ -206,7 +209,7 @@ function resolveRoundStatus(
  * 根据 roundStatus 一次遍历构建 ModelMessage[] + roundFallbacks。
  *
  * 对每轮：
- *   covered → 跳过
+ *   dropped → 跳过（直接丢弃）
  *   summary → 转为 1 条 summary ModelMessage
  *   raw     → 分段转为 ModelMessage，记录位置 + 构建 fallback
  */
@@ -215,7 +218,6 @@ async function buildResult(
   roundStatus: RoundStatus[],
   compactionMap: Map<string, MessageCompaction>,
   tail: ZapvolMessage[],
-  globalSummary?: GlobalSummary,
 ): Promise<InitialMessagesResult> {
   /** 最终输出的 ModelMessage 数组，按顺序追加 */
   const modelMessages: ModelMessage[] = [];
@@ -224,36 +226,27 @@ async function buildResult(
   /** 前缀中的摘要消息数，step compactor 跳过这些不处理 */
   let summaryCount = 0;
 
-  // ── globalSummary 作为第一条消息（仅当有轮次被 covered 时）──
-  if (roundStatus.includes("covered") && globalSummary) {
-    modelMessages.push({ role: "user", content: globalSummary.content });
-    summaryCount++;
-  }
-
   // ── 遍历每轮，按状态生成对应的 ModelMessage ──────────────────
   for (let i = 0; i < rounds.length; i++) {
     const round = rounds[i];
     const compaction = compactionMap.get(round.assistant.id);
 
     switch (roundStatus[i]) {
-      // covered: 已被 globalSummary 覆盖，不输出任何消息
-      case "covered":
+      // dropped: 直接丢弃，不输出任何消息
+      case "dropped":
         break;
 
       // summary: Un+An 替换为一条摘要 user message
       case "summary": {
         if (compaction) {
           const text = formatRoundSummary(compaction.roundSummary, compaction.offloadPath);
-          const summaryModel = await convertToModelMessages(
-            [
-              sanitizeFileParts({
-                id: generateId(),
-                role: "user",
-                parts: [{ type: "text", text: `[Round summary]\n${text}` }],
-              } as ZapvolMessage),
-            ],
-            { ignoreIncompleteToolCalls: true },
-          );
+          const summaryModel = await toModelMessages([
+            sanitizeFileParts({
+              id: generateId(),
+              role: "user",
+              parts: [{ type: "text", text: `[Round summary]\n${text}` }],
+            } as ZapvolMessage),
+          ]);
           modelMessages.push(...summaryModel);
           summaryCount++;
         }
@@ -266,10 +259,7 @@ async function buildResult(
         const start = modelMessages.length;
 
         // user + assistant 一起转换，保证 tool-call / tool-result 关联正确
-        const roundModel = await convertToModelMessages(
-          [sanitizeFileParts(round.user), sanitizeFileParts(round.assistant)],
-          { ignoreIncompleteToolCalls: true },
-        );
+        const roundModel = await toModelMessages([sanitizeFileParts(round.user), sanitizeFileParts(round.assistant)]);
         modelMessages.push(...roundModel);
 
         // 有 RoundSummary 可用 → 构建 fallback（记录位置 + 替换内容 + 节省量）
@@ -291,9 +281,7 @@ async function buildResult(
 
   // ── tail: 未配对的尾部消息（通常是新 Un）────────────────────
   if (tail.length > 0) {
-    const tailModel = await convertToModelMessages(tail.map(sanitizeFileParts), {
-      ignoreIncompleteToolCalls: true,
-    });
+    const tailModel = await toModelMessages(tail.map(sanitizeFileParts));
     modelMessages.push(...tailModel);
   }
 
@@ -307,35 +295,44 @@ async function buildResult(
 /**
  * 将消息列表拆分为完整轮次 + 未配对的尾部消息。
  *
- * 输入: [U1, A1, U2, A2, U3]
- * 输出: {
- *   rounds: [{ user: U1, assistant: A1, userIdx: 0, assistantIdx: 1 },
- *            { user: U2, assistant: A2, userIdx: 2, assistantIdx: 3 }],
- *   tail: [U3]  ← 未配对（通常是新 user message）
- * }
+ * 标准场景:
+ *   输入: [U1, A1, U2, A2, U3]
+ *   输出: rounds=[{U1,A1}, {U2,A2}], tail=[U3]
+ *
+ * 连续 user 消息场景（如用户连发多条、或 HITL 追加消息）:
+ *   输入: [U1, U2, A1, U3]
+ *   输出: rounds=[{U1∪U2, A1}], tail=[U3]
+ *   连续 user 的 parts 合并为一条，保留第一条的 id/索引。
  */
 function splitRoundsAndTail(messages: ZapvolMessage[]): { rounds: IndexedRound[]; tail: ZapvolMessage[] } {
   const rounds: IndexedRound[] = [];
-  let pendingUser: { msg: ZapvolMessage; idx: number } | null = null;
+  let roundUser: { msg: ZapvolMessage; idx: number } | null = null;
 
   for (let i = 0; i < messages.length; i++) {
     const msg = messages[i];
     if (msg.role === "user") {
-      pendingUser = { msg, idx: i };
-    } else if (msg.role === "assistant" && pendingUser) {
+      if (roundUser) {
+        // 连续 user 消息：合并 parts 到一条，避免前一条丢失
+        const merged = roundUser.msg as ZapvolMessage & { role: "user" };
+        roundUser = {
+          msg: { ...merged, parts: [...merged.parts, ...msg.parts] } as ZapvolMessage,
+          idx: roundUser.idx,
+        };
+      } else {
+        roundUser = { msg, idx: i };
+      }
+    } else if (msg.role === "assistant" && roundUser) {
       rounds.push({
-        user: pendingUser.msg,
+        user: roundUser.msg,
         assistant: msg,
-        userIdx: pendingUser.idx,
+        userIdx: roundUser.idx,
         assistantIdx: i,
       });
-      pendingUser = null;
+      roundUser = null;
     }
   }
 
-  const lastPairedIdx =
-    rounds.length > 0 ? Math.max(rounds[rounds.length - 1].userIdx, rounds[rounds.length - 1].assistantIdx) : -1;
-  const tail = messages.slice(lastPairedIdx + 1);
-
+  // 循环结束后 roundUser 即为唯一未配对的尾部（已合并连续 user）
+  const tail: ZapvolMessage[] = roundUser ? [roundUser.msg] : [];
   return { rounds, tail };
 }

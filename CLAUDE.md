@@ -37,7 +37,7 @@ apps/
   web/             Web frontend (Vite + React, port 8000)
   server/          @zapvol/server     API server (Hono + Node, port 8001)
   desktop/         @zapvol/desktop    Electron app (electron-vite, port 8002)
-  marketing/       Marketing site (Astro, port 8003)
+  marketing/       Marketing site (Astro, port 8004)
 ```
 
 ## Dependency Rules (STRICT)
@@ -76,6 +76,9 @@ apps/
 - **NEVER** write `fetch()` directly in service code — use `createRequest` / API client
 - **NEVER** write business logic in server routes — all logic in services, routes only call `h()` + service
 - **NEVER** call `ok()`/`err()` manually in route handlers — handled by `h()` and `globalErrorHandler`
+- **NEVER** use `as any` or explicit `any` type — find the correct type or use `unknown` with type narrowing
+- **NEVER** call `generateText()` / `generateStream()` directly outside `@zapvol/agent-core` — use `aiGenerateText()` /
+  `aiGenerateStructured()` from agent-core
 
 ## Coding Conventions
 

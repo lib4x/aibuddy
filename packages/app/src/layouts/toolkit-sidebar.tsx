@@ -165,8 +165,8 @@ function ApiKeysSidebarContent() {
                       )}
                       onClick={() => handleSelect(p.id)}
                     >
-                      <IconifyIcon icon={p.icon} className="text-muted-foreground size-4 shrink-0" />
-                      <span className="text-muted-foreground min-w-0 flex-1 truncate">{p.name}</span>
+                      <IconifyIcon icon={p.icon} className="size-4 shrink-0" />
+                      <span className="min-w-0 flex-1 truncate">{p.name}</span>
                     </button>
                   ))}
                 </div>

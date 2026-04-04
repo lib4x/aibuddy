@@ -1,5 +1,7 @@
 ---
 import '../globals.css'
+import Nav from '../components/Nav.astro'
+import Footer from '../components/Footer.astro'
 
 interface Props {
   title: string
@@ -15,9 +17,16 @@ const { title } = Astro.props
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width" />
     <meta name="generator" content={Astro.generator} />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Merienda:wght@300..900&family=Nunito:wght@300..900&display=swap" rel="stylesheet" />
     <title>{title}</title>
   </head>
-  <body class="min-h-screen bg-white text-gray-900 antialiased">
-    <slot />
+  <body class="min-h-screen bg-surface font-sans text-text-primary antialiased">
+    <Nav />
+    <main class="pt-14">
+      <slot />
+    </main>
+    <Footer />
   </body>
 </html>

@@ -59,6 +59,15 @@ function createDeps(contextWindow = 100_000): CompactionDeps {
     },
     contextWindow,
     compactionModelId: "test-model",
+    logger: {
+      debug() {},
+      info() {},
+      warn() {},
+      error() {},
+      child() {
+        return this;
+      },
+    },
   };
 }
 

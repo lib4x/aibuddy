@@ -274,6 +274,7 @@ function EditTierConfigDialog({
             <div className="space-y-1.5">
               <Label className="text-xs">{t("tiers.maxSteps")}</Label>
               <Input
+                aria-label={t("tiers.maxSteps")}
                 type="number"
                 value={maxSteps}
                 onChange={(e) => setMaxSteps(Number(e.target.value))}

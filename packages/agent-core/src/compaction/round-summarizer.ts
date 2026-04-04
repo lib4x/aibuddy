@@ -2,21 +2,21 @@
  * 轮次摘要生成器（Round Summarizer）
  *
  * generateRoundSummary  — 为单轮 Un+An 生成 RoundSummary（每次 onFinish 调用）
- * generateGlobalSummary — 生成或增量更新 GlobalSummary（预留，由应用层决定调用时机）
  * formatRoundSummary    — 将 RoundSummary 格式化为文本
  */
 
-import { convertToModelMessages, generateText, getToolName, isToolUIPart, Output, type ModelMessage } from "ai";
+import { getToolName, isToolUIPart, type ModelMessage } from "ai";
 import { z } from "zod";
 
 import type { CompactHint, ZapvolMessage } from "@zapvol/common";
 
+import { aiGenerateStructured } from "../ai";
 import { ROUND_COMPACTION_PROMPT } from "../prompts/round-compaction-prompt";
 import { getToolCompactors, type ToolCompactor } from "../tools";
 import { ROUND_TOOL_OUTPUT_CHARS } from "./config";
 import { offloadToSandbox } from "./offload";
-import type { CompactionDeps, ConversationRound, GlobalSummary, MessageCompaction, RoundSummary } from "./types";
-import { sanitizeFileParts } from "./utils";
+import type { CompactionDeps, ConversationRound, MessageCompaction, RoundSummary } from "./types";
+import { estimateTokens, formatSections, sanitizeFileParts, toModelMessages } from "./utils";
 
 // ============================================================================
 // 公开 API
@@ -38,74 +38,34 @@ export async function generateRoundSummary(
   deps: CompactionDeps,
   round: ConversationRound,
 ): Promise<MessageCompaction | null> {
-  const compacted = compactToolParts(round.assistant);
+  const log = deps.logger.child({ module: "round-summarizer" });
+  const { message: compacted, tokenReduction } = compactToolParts(round.assistant);
 
   const [offloadPath, result] = await Promise.all([
     offloadRound(deps, round),
     summarizeRound(deps, round.user, compacted),
   ]);
 
-  if (!result) return null;
+  if (!result) {
+    log.warn("compaction.round_summary_failed", { taskId: deps.taskId, assistantId: round.assistant.id });
+    return null;
+  }
+
+  log.info("compaction.round_summary_generated", {
+    taskId: deps.taskId,
+    assistantId: round.assistant.id,
+    originalTokens: result.inputTokens + tokenReduction,
+    summaryTokens: result.outputTokens,
+    compressionRatio: ((result.outputTokens / (result.inputTokens + tokenReduction)) * 100).toFixed(1) + "%",
+    offloaded: !!offloadPath,
+    toolTokenReduction: tokenReduction,
+  });
 
   return {
     roundSummary: result.summary,
     offloadPath: offloadPath ?? undefined,
-    originalTokens: result.inputTokens,
+    originalTokens: result.inputTokens + tokenReduction,
     summaryTokens: result.outputTokens,
-  };
-}
-
-/**
- * 生成或增量更新全局摘要（GlobalSummary）。
- *
- * 预留接口 — 由应用层决定调用时机（如多个 RoundSummary 累积到需要合并时）。
- *
- * @param deps     压缩依赖
- * @param existing 已有的全局摘要（增量合并时传入）
- * @param rounds   需要合并的轮次列表
- * @returns 合并后的 GlobalSummary，LLM 调用失败时返回 existing
- */
-export async function generateGlobalSummary(
-  deps: CompactionDeps,
-  existing: GlobalSummary | null,
-  rounds: ConversationRound[],
-): Promise<GlobalSummary | null> {
-  if (rounds.length === 0) return existing;
-
-  const llmMessages: ModelMessage[] = [];
-
-  // 增量合并：将已有摘要作为上下文前缀
-  if (existing) {
-    llmMessages.push(
-      {
-        role: "user",
-        content: `[Previous context summary — incorporate and update this with the new rounds below]\n\n${existing.content}`,
-      },
-      {
-        role: "assistant",
-        content:
-          "Understood. I will merge the previous summary with the new rounds into a comprehensive updated summary.",
-      },
-    );
-  }
-
-  // 逐轮压缩 + 转换
-  for (const round of rounds) {
-    const compacted = compactToolParts(round.assistant);
-    const model = await toModelMessages(round.user, compacted);
-    llmMessages.push(...model);
-  }
-
-  const result = await extractSummary(deps, llmMessages);
-  if (!result) return existing;
-
-  const lastRound = rounds[rounds.length - 1];
-  return {
-    content: formatRoundSummary(result.summary),
-    checkpointMessageId: lastRound.assistant.id,
-    roundCount: (existing?.roundCount ?? 0) + rounds.length,
-    tokens: result.outputTokens,
-    updatedAt: Date.now(),
   };
 }
 
@@ -119,16 +79,17 @@ export function formatRoundSummary(summary: RoundSummary, offloadPath?: string):
   const header = offloadPath
     ? `[Compressed — full history: ${offloadPath}. Use read_file to retrieve if needed.]`
     : "[Compressed]";
-  const lines: string[] = [header];
 
-  if (summary.results.length > 0) lines.push("", "**Results**", ...summary.results.map((l) => `- ${l}`));
-  if (summary.fileChanges.length > 0)
-    lines.push("", "**Files**", ...summary.fileChanges.map((f) => `- \`${f.path}\`: ${f.description}`));
-  if (summary.facts.length > 0) lines.push("", "**Facts**", ...summary.facts.map((l) => `- ${l}`));
-  if (summary.keyDecisions.length > 0)
-    lines.push("", "**Key Decisions**", ...summary.keyDecisions.map((l) => `- ${l}`));
-
-  return lines.join("\n");
+  return formatSections(
+    header,
+    [
+      { title: "Results", items: summary.results },
+      { title: "Files", items: summary.fileChanges.map((f) => `\`${f.path}\`: ${f.description}`) },
+      { title: "Facts", items: summary.facts },
+      { title: "Key Decisions", items: summary.keyDecisions },
+    ],
+    "[End of compressed round]",
+  );
 }
 
 // ============================================================================
@@ -145,8 +106,16 @@ export function formatRoundSummary(summary: RoundSummary, offloadPath?: string):
  * - 最后一个工具调用保留完整（通常承载最终结论）
  * - 没有定义 compact 的工具保持原样
  */
-function compactToolParts(assistant: ZapvolMessage): ZapvolMessage {
-  if (assistant.role !== "assistant" || !Array.isArray(assistant.parts)) return assistant;
+interface CompactToolPartsResult {
+  message: ZapvolMessage;
+  /** 压缩前后的估算 token 差值（≥ 0） */
+  tokenReduction: number;
+}
+
+function compactToolParts(assistant: ZapvolMessage): CompactToolPartsResult {
+  if (assistant.role !== "assistant" || !Array.isArray(assistant.parts)) {
+    return { message: assistant, tokenReduction: 0 };
+  }
 
   const compactors = getToolCompactors();
   const hint: CompactHint = { budget: ROUND_TOOL_OUTPUT_CHARS, level: "summary" };
@@ -160,13 +129,14 @@ function compactToolParts(assistant: ZapvolMessage): ZapvolMessage {
     }
   }
 
-  if (toolIndices.length === 0) return assistant;
+  if (toolIndices.length === 0) return { message: assistant, tokenReduction: 0 };
 
   // 最后一个工具 part 保留完整
   const lastToolIdx = toolIndices[toolIndices.length - 1];
   const candidates = toolIndices.slice(0, -1);
 
   let changed = false;
+  let tokenReduction = 0;
   const newParts = assistant.parts.map((part, idx) => {
     if (idx === lastToolIdx) return part;
     if (!candidates.includes(idx)) return part;
@@ -183,6 +153,12 @@ function compactToolParts(assistant: ZapvolMessage): ZapvolMessage {
 
     changed = true;
 
+    const beforeTokens = estimateTokens({ input, output });
+    const newInput = compactResult.input ?? input;
+    const newOutput = compactResult.output ?? output;
+    const afterTokens = estimateTokens({ input: newInput, output: newOutput });
+    tokenReduction += Math.max(0, beforeTokens - afterTokens);
+
     return {
       ...part,
       ...(compactResult.input && { input: compactResult.input }),
@@ -190,16 +166,18 @@ function compactToolParts(assistant: ZapvolMessage): ZapvolMessage {
     };
   });
 
-  return changed ? ({ ...assistant, parts: newParts } as ZapvolMessage) : assistant;
+  return changed
+    ? { message: { ...assistant, parts: newParts } as ZapvolMessage, tokenReduction }
+    : { message: assistant, tokenReduction: 0 };
 }
 
 // ============================================================================
 // 组合操作
 // ============================================================================
 
-/** 将原始 assistant 转为 ModelMessage 并落盘（供模型 read_file 回溯） */
+/** 将完整 round（user + assistant）转为 ModelMessage 并落盘（供模型 read_file 回溯） */
 async function offloadRound(deps: CompactionDeps, round: ConversationRound): Promise<string | null> {
-  const model = await convertToModelMessages([round.assistant], { ignoreIncompleteToolCalls: true });
+  const model = await toModelMessages([sanitizeFileParts(round.user), round.assistant]);
   return offloadToSandbox(deps.storage, deps.taskId, round.assistant.id, model);
 }
 
@@ -209,18 +187,7 @@ async function summarizeRound(
   user: ZapvolMessage,
   compactedAssistant: ZapvolMessage,
 ): Promise<SummaryResult | null> {
-  return extractSummary(deps, await toModelMessages(user, compactedAssistant));
-}
-
-// ============================================================================
-// 消息转换
-// ============================================================================
-
-/** 将一轮对话的 user + assistant ZapvolMessage 转为 ModelMessage[] */
-async function toModelMessages(user: ZapvolMessage, assistant: ZapvolMessage): Promise<ModelMessage[]> {
-  const userModel = await convertToModelMessages([sanitizeFileParts(user)]);
-  const assistantModel = await convertToModelMessages([assistant], { ignoreIncompleteToolCalls: true });
-  return [...userModel, ...assistantModel];
+  return extractSummary(deps, await toModelMessages([sanitizeFileParts(user), compactedAssistant]));
 }
 
 // ============================================================================
@@ -248,26 +215,55 @@ interface SummaryResult {
 
 /** 调用压缩 LLM 从消息中提取结构化摘要。主模型失败时降级到 fallback，两个都失败返回 null。 */
 async function extractSummary(deps: CompactionDeps, messages: ModelMessage[]): Promise<SummaryResult | null> {
+  const log = deps.logger.child({ module: "round-summarizer" });
   const models = [deps.compactionModelId, deps.compactionFallbackModelId].filter(Boolean) as string[];
+
+  // 1. 过滤 reasoning/thinking blocks — 它们携带原模型的 signature，转发给压缩模型会校验失败
+  // 2. Output.object() 不允许 assistant 消息作为最后一条（pre-fill），追加 user 消息
+  const finalMessages: ModelMessage[] = [
+    ...stripReasoningBlocks(messages),
+    { role: "user" as const, content: "Now extract the structured summary from the round above." },
+  ];
 
   for (const modelId of models) {
     try {
-      const result = await generateText({
+      const { output, usage } = await aiGenerateStructured({
         model: deps.createModel(modelId),
         system: ROUND_COMPACTION_PROMPT,
-        messages,
-        output: Output.object({ schema: roundSummarySchema }),
+        prompt: finalMessages,
+        schema: roundSummarySchema,
       });
-      if (result.output) {
+      if (output) {
         return {
-          summary: result.output,
-          inputTokens: result.usage?.inputTokens ?? 0,
-          outputTokens: result.usage?.outputTokens ?? 0,
+          summary: output,
+          inputTokens: usage.inputTokens ?? 0,
+          outputTokens: usage.outputTokens ?? 0,
         };
       }
-    } catch {
-      // 当前模型失败，尝试下一个
+    } catch (error) {
+      log.warn("compaction.extract_summary_model_failed", { taskId: deps.taskId, modelId, error });
     }
   }
   return null;
+}
+
+/**
+ * 从 ModelMessage 数组中移除 reasoning/thinking blocks。
+ *
+ * 原模型生成的 reasoning block 携带 providerOptions.anthropic.signature，
+ * 转发给不同模型（如压缩用的 Haiku）时签名校验会失败。
+ * 同时也过滤掉空 content 的 assistant 消息（AI SDK 有时会生成）。
+ */
+function stripReasoningBlocks(messages: ModelMessage[]): ModelMessage[] {
+  return messages
+    .map((msg) => {
+      if (msg.role !== "assistant" || !Array.isArray(msg.content)) return msg;
+      const filtered = msg.content.filter(
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any -- ModelMessage content part 类型复杂，直接按 type 字段过滤
+        (part: any) => part.type !== "reasoning",
+      );
+      if (filtered.length === 0) return null;
+      return { ...msg, content: filtered };
+    })
+    .filter((msg): msg is ModelMessage => msg !== null);
 }

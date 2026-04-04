@@ -5,7 +5,9 @@
     "paths": {
       "@/*": ["./src/*"],
       "@zapvol/common": ["../common/src/index.ts"],
-      "@zapvol/common/*": ["../common/src/*"]
+      "@zapvol/common/*": ["../common/src/*"],
+      "@zapvol/sandbox": ["../sandbox/src/index.ts"],
+      "@zapvol/sandbox/*": ["../sandbox/src/*"]
     }
   },
   "include": ["src"]

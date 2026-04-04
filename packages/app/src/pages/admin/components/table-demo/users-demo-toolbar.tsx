@@ -1,9 +1,9 @@
 import type { Column, Table } from "@tanstack/react-table";
 import { LayoutGrid, LayoutList, Search } from "lucide-react";
 
-import { cn } from "@/lib/utils";
 import { TableConfig } from "@/components/table";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
+import { SegmentedControl } from "@/components/ui/segmented-control";
 
 import { ROLE_OPTIONS, type DemoUser } from "./users-demo-data";
 
@@ -13,35 +13,11 @@ function RoleFilter({ column }: { column: Column<DemoUser> }) {
   const selectedValue = (column.getFilterValue() as string) || "";
 
   return (
-    <div className="bg-muted flex rounded-md p-1 text-xs">
-      <button
-        type="button"
-        onClick={() => column.setFilterValue("")}
-        className={cn(
-          "shrink-0 rounded-sm px-2.5 py-1 font-medium whitespace-nowrap transition-colors",
-          selectedValue === ""
-            ? "bg-background text-foreground shadow-sm"
-            : "text-muted-foreground hover:text-foreground",
-        )}
-      >
-        All
-      </button>
-      {ROLE_OPTIONS.map((option) => (
-        <button
-          key={option.value}
-          type="button"
-          onClick={() => column.setFilterValue(option.value)}
-          className={cn(
-            "shrink-0 rounded-sm px-2.5 py-1 font-medium whitespace-nowrap transition-colors",
-            selectedValue === option.value
-              ? "bg-background text-foreground shadow-sm"
-              : "text-muted-foreground hover:text-foreground",
-          )}
-        >
-          {option.label}
-        </button>
-      ))}
-    </div>
+    <SegmentedControl
+      value={selectedValue || "all"}
+      onChange={(v) => column.setFilterValue(v === "all" ? "" : v)}
+      options={[{ value: "all", label: "All" }, ...ROLE_OPTIONS.map((o) => ({ value: o.value, label: o.label }))]}
+    />
   );
 }
 
@@ -70,18 +46,14 @@ export function UsersDemoToolbar({ table }: { table: Table<DemoUser> }) {
         <TableConfig table={table} excludeColumns={["select", "actions"]} />
 
         {/* View type toggle */}
-        <div className="bg-muted flex rounded-md p-1">
-          <button type="button" className="bg-background text-foreground rounded-sm p-1.5 shadow-sm" title="List View">
-            <LayoutList className="size-4" />
-          </button>
-          <button
-            type="button"
-            className="text-muted-foreground hover:text-foreground rounded-sm p-1.5 transition-colors"
-            title="Grid View"
-          >
-            <LayoutGrid className="size-4" />
-          </button>
-        </div>
+        <SegmentedControl
+          value="list"
+          onChange={() => {}}
+          options={[
+            { value: "list", icon: <LayoutList className="size-4" /> },
+            { value: "grid", icon: <LayoutGrid className="size-4" /> },
+          ]}
+        />
       </div>
     </div>
   );

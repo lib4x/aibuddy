@@ -17,10 +17,14 @@ function getInitials(name: string) {
 }
 
 export function CardPrimitive({ data }: { data: Task }) {
-  const { title, color, cover, dueDate, labels, members, attachmentsCount, commentsCount } = data;
+  const { title, description, color, cover, dueDate, labels, members, attachmentsCount, commentsCount } = data;
+  const hasColor = color !== "muted";
+  const hasLabels = labels && labels.length > 0;
+  const hasMembers = members && members.length > 0;
+  const hasMeta = hasMembers || (attachmentsCount && attachmentsCount > 0) || (commentsCount && commentsCount > 0);
 
   return (
-    <div className={cn("flex flex-col rounded-lg", color !== "muted" && colorClasses[color].softBg)}>
+    <div className="flex flex-col overflow-hidden rounded-lg">
       {cover && (
         <div className="relative h-44 w-full p-1">
           <img
@@ -30,20 +34,25 @@ export function CardPrimitive({ data }: { data: Task }) {
           />
         </div>
       )}
-      <div className="px-2.5 pt-1.5 pb-2">
-        <h3
-          className={cn(
-            "line-clamp-2 font-medium tracking-wide",
-            color === "muted" ? "text-foreground" : colorClasses[color].text,
-          )}
-        >
-          {title}
-        </h3>
+      <div className="flex flex-col gap-2 px-3 py-2.5">
+        {/* Title + description */}
+        <div>
+          <h3
+            className={cn(
+              "line-clamp-2 text-sm leading-snug font-medium",
+              hasColor ? colorClasses[color].text : "text-foreground",
+            )}
+          >
+            {title}
+          </h3>
+          {description && !cover && <p className="text-muted-foreground mt-0.5 line-clamp-1 text-xs">{description}</p>}
+        </div>
 
-        {(dueDate || (labels && labels.length > 0)) && (
-          <div className="flex flex-wrap gap-1 pt-2">
+        {/* Labels + due date */}
+        {(dueDate || hasLabels) && (
+          <div className="flex flex-wrap gap-1">
             {dueDate && (
-              <Badge variant={color === "muted" ? "secondary" : "outline"} className="gap-1">
+              <Badge variant="secondary" className="gap-1">
                 <Icon icon="mdi:calendar-outline" className="size-3" />
                 <span>{dayjs(dueDate).format("MMM D")}</span>
               </Badge>
@@ -51,7 +60,7 @@ export function CardPrimitive({ data }: { data: Task }) {
             {labels?.map((label) => (
               <Badge
                 key={label.id}
-                variant={label.color === "muted" ? "secondary" : "outline"}
+                variant="secondary"
                 className={cn(label.color !== "muted" && colorClasses[label.color].text)}
               >
                 {label.text}
@@ -60,20 +69,19 @@ export function CardPrimitive({ data }: { data: Task }) {
           </div>
         )}
 
-        {(members && members.length > 0) ||
-        (attachmentsCount && attachmentsCount > 0) ||
-        (commentsCount && commentsCount > 0) ? (
-          <div className="flex items-end justify-between gap-1 pt-4">
+        {/* Members + stats */}
+        {hasMeta && (
+          <div className="flex items-center justify-between gap-1">
             <div className="min-w-0">
-              {members && members.length === 1 ? (
-                <div className="flex min-w-0 items-center gap-2">
+              {hasMembers && members.length === 1 ? (
+                <div className="flex min-w-0 items-center gap-1.5">
                   <Avatar size="sm">
                     {members[0].avatar && <AvatarImage src={members[0].avatar} />}
                     <AvatarFallback>{getInitials(members[0].name)}</AvatarFallback>
                   </Avatar>
-                  <p className="truncate text-sm">{members[0].name}</p>
+                  <p className="text-muted-foreground truncate text-xs">{members[0].name}</p>
                 </div>
-              ) : members && members.length > 1 ? (
+              ) : hasMembers && members.length > 1 ? (
                 <div className="flex -space-x-1">
                   {members.map((member) => (
                     <Avatar
@@ -104,7 +112,7 @@ export function CardPrimitive({ data }: { data: Task }) {
               ) : null}
             </div>
           </div>
-        ) : null}
+        )}
       </div>
     </div>
   );

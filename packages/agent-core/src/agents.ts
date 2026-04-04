@@ -27,7 +27,7 @@ const BUILTIN_CODING: AgentTypeConfig = {
     "Coding agent specialized for code generation, editing, refactoring, and programming tasks. Use this agent when you need to write, modify, or analyze code. This agent is optimized for code-related work and has access to all tools.",
   tools: "*",
   instructions: "",
-  modelName: "claude-haiku-4.5",
+  modelName: "anthropic/claude-sonnet-4.6",
 };
 
 export function getActiveAgentConfigs(): AgentTypeConfig[] {
