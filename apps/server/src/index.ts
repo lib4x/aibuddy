@@ -15,6 +15,7 @@ import { pinoLogger } from "@/middleware/pino-logger";
 import { requestContext } from "@/middleware/request-context";
 import adminRoute from "@/routes/admin";
 import agentRoute from "@/routes/agents";
+import aiTextRoute from "@/routes/ai-text";
 import apiKeyRoute from "@/routes/api-keys";
 import authRoute from "@/routes/auth";
 import chatRoute from "@/routes/chats";
@@ -69,6 +70,7 @@ app.route("/api/skills", skillRoute);
 app.route("/api/credits", creditRoute);
 app.route("/api/upload", uploadRoute);
 app.route("/api/agents", agentRoute);
+app.route("/api/ai", aiTextRoute);
 app.route("/api/admin", adminRoute);
 
 const server = serve({ fetch: app.fetch, port: 8001 }, () => {

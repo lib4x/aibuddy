@@ -50,7 +50,7 @@ export type WriteTodosOutput = {
   reminder?: string;
   /** Merged todos — authoritative source (may differ from input when model omits items) */
   todos: TodoItem[];
-  /** Non-empty when server auto-corrected the model's input */
+  /** Non-empty when server autocorrected the model's input */
   corrections?: TodoCorrection[];
 };
 

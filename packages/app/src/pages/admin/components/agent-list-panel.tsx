@@ -92,7 +92,11 @@ export function useAgentColumns(onDelete: (id: string) => void): ColumnDef<Agent
       {
         accessorKey: "description",
         header: t("agents.fieldDescription"),
-        cell: ({ row }) => <span className="text-muted-foreground text-xs">{row.original.description || "—"}</span>,
+        cell: ({ row }) => (
+          <span className="text-muted-foreground block max-w-xs truncate text-xs">
+            {row.original.description || "—"}
+          </span>
+        ),
       },
       {
         accessorKey: "modelId",

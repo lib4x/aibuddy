@@ -138,8 +138,8 @@ function TaskDetailContent({ id, title, isActive, historicMessages, streamStatus
     messages: rawMessages,
     status,
     sendMessage,
-    stop,
     addToolOutput,
+    addToolApprovalResponse,
   } = useChat({
     id,
     transport,
@@ -219,20 +219,15 @@ function TaskDetailContent({ id, title, isActive, historicMessages, streamStatus
   }, [status, id]);
 
   const handleStop = useCallback(() => {
-    void stop();
     void abortTask.mutateAsync(id);
-  }, [stop, abortTask, id]);
+  }, [abortTask, id]);
 
   return (
     <Island className="flex min-w-0 flex-1 flex-row overflow-hidden">
       {/* 左侧：对话区 */}
       <div className="flex min-w-0 flex-1 flex-col">
         <TaskHeader taskId={id} title={title} isActive={isActive} isStreaming={isStreaming} />
-        <TaskConversation
-          messages={messages}
-          status={status}
-          addToolOutput={addToolOutput as ToolComponentProps["addToolOutput"]}
-        />
+        <TaskConversation messages={messages} status={status} addToolOutput={addToolOutput} />
         <div className="min-h-0 shrink pt-2">
           <div className="mx-auto w-full max-w-3xl">
             <TaskInput
@@ -241,7 +236,8 @@ function TaskDetailContent({ id, title, isActive, historicMessages, streamStatus
               status={status}
               onStop={handleStop}
               hitlToolPart={hitlToolPart}
-              addToolOutput={addToolOutput as (params: unknown) => Promise<void>}
+              addToolOutput={addToolOutput}
+              addToolApprovalResponse={addToolApprovalResponse}
             />
           </div>
         </div>

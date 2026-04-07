@@ -69,5 +69,6 @@ export * from "./subscription";
 export * from "./tool";
 export * from "./agent";
 export * from "./agent-prompt";
+export * from "./ai-text";
 export * from "./kanban";
 export * from "./ws";

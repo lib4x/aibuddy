@@ -3,6 +3,7 @@ import { createContext, useContext } from "react";
 import type { AdminService } from "@/contracts/admin.contract";
 import type { AgentPromptService } from "@/contracts/agent-prompt.contract";
 import type { AgentService } from "@/contracts/agent.contract";
+import type { AITextService } from "@/contracts/ai-text.contract";
 import type { ApiKeyService } from "@/contracts/api-key.contract";
 import type { AuthService } from "@/contracts/auth.contract";
 import type { ChatService } from "@/contracts/chat.contract";
@@ -18,6 +19,7 @@ interface Services {
   auth: AuthService;
   agent: AgentService;
   agentPrompt?: AgentPromptService;
+  aiText?: AITextService;
   chat: ChatService;
   user: UserService;
   apiKey: ApiKeyService;
@@ -44,6 +46,11 @@ function useServices() {
 
 export const useAuthService = () => useServices().auth;
 export const useAgentService = () => useServices().agent;
+export function useAITextService() {
+  const services = useServices();
+  if (!services.aiText) throw new Error("AITextService is not available on this platform");
+  return services.aiText;
+}
 export function useAgentPromptService() {
   const services = useServices();
   if (!services.agentPrompt) throw new Error("AgentPromptService is not available on this platform");

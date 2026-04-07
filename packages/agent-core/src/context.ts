@@ -90,7 +90,7 @@ export const zapvolContextSchema = z
 
       getRemindersText(): string {
         return data.reminders.length > 0
-          ? `<reminders>\n${data.reminders.map((r) => `${r}`).join("\n")}\n</reminders>`
+          ? data.reminders.map((r) => `<system-reminder>\n${r}\n</system-reminder>`).join("\n")
           : "";
       },
 

@@ -5,7 +5,7 @@
  * then calls agentFactory.create() directly to construct subagents.
  */
 
-import { tool, zodSchema } from "ai";
+import { tool, zodSchema, type LanguageModelUsage } from "ai";
 import { z } from "zod";
 
 import { DataPartEvent } from "@zapvol/common";
@@ -131,41 +131,63 @@ export const taskServerConfig: ServerToolConfig<typeof taskInputSchema, TaskOutp
           maxSteps: def.maxSteps,
           stopConditions: def.stopConditions,
           toolKeys: [...def.toolKeys],
-          agentInstructions: [def.instructions, instructions].filter(Boolean).join("\n\n") || undefined,
+          agentInstructions: def.instructions,
           context: subContext,
           logger: noopLogger,
         });
 
         const taskMessage = instructions ? `${description}\n\nAdditional Instructions:\n${instructions}` : description;
+        const startedAt = Date.now();
+        let status: "completed" | "error" | "aborted" = "completed";
 
-        const stream = await subagent.stream({
-          messages: [{ role: "user", content: taskMessage }],
-          abortSignal,
-        });
-
-        // Forward each UIMessageChunk to the client so the UI can render live progress
-        const uiStream = stream.toUIMessageStream();
-        for await (const part of uiStream) {
-          ctx.writeTransient(DataPartEvent.TOOL_STREAM, {
-            toolCallId,
-            chunk: { kind: "agent", type: "step", data: part },
+        try {
+          const stream = await subagent.stream({
+            messages: [{ role: "user", content: taskMessage }],
+            abortSignal,
           });
+
+          // Forward each UIMessageChunk to the client so the UI can render live progress
+          const uiStream = stream.toUIMessageStream();
+          for await (const part of uiStream) {
+            ctx.writeTransient(DataPartEvent.TOOL_STREAM, {
+              toolCallId,
+              chunk: { kind: "agent", type: "step", data: part },
+            });
+          }
+
+          // Collect results + usage after stream completes
+          const text = await stream.text;
+          const totalUsage = await stream.totalUsage;
+          const steps = await stream.steps;
+
+          ctx.subagentExecutions.push({
+            def,
+            toolCallId,
+            description,
+            steps: steps.length,
+            usage: totalUsage,
+            status,
+            startedAt,
+            completedAt: Date.now(),
+          });
+
+          return { result: text };
+        } catch (error) {
+          status = abortSignal?.aborted ? "aborted" : "error";
+
+          ctx.subagentExecutions.push({
+            def,
+            toolCallId,
+            description,
+            steps: 0,
+            usage: { inputTokens: 0, outputTokens: 0, totalTokens: 0 } as LanguageModelUsage,
+            status,
+            startedAt,
+            completedAt: Date.now(),
+          });
+
+          throw error;
         }
-
-        // Collect results + usage after stream completes
-        const text = await stream.text;
-        const totalUsage = await stream.totalUsage;
-        const steps = await stream.steps;
-
-        // Record usage in context for business layer persistence (token tracking, billing)
-        ctx.subagentExecutions.push({
-          def,
-          toolCallId,
-          steps: steps.length,
-          usage: totalUsage,
-        });
-
-        return { result: text };
       },
     });
 

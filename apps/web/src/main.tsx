@@ -15,6 +15,7 @@ const services = {
   auth: createWebAuthService(),
   agent: api.agent,
   agentPrompt: api.agentPrompt,
+  aiText: api.aiText,
   chat: api.chat,
   user: api.user,
   apiKey: api.apiKey,

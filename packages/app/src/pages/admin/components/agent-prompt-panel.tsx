@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import {
+  ChartNoAxesColumn,
   Check,
   ChevronDown,
   CircleDot,
@@ -18,9 +19,11 @@ import { useTranslation } from "react-i18next";
 import type { AgentPrompt } from "@zapvol/common";
 
 import { cn } from "@/lib/utils";
+import { MessageResponse } from "@/components/ai-elements/message";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { ScrollAreaShadow } from "@/components/ui/scroll-area-shadow";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Textarea } from "@/components/ui/textarea";
 import {
@@ -31,6 +34,11 @@ import {
   usePublishAgentPrompt,
   useUpdateAgentPrompt,
 } from "@/hooks/queries/use-agent-prompt";
+import { useAIText } from "@/hooks/queries/use-ai-text";
+import { useAIAssistant } from "@/hooks/use-ai-assistant";
+import { usePromptEvaluator } from "@/hooks/use-prompt-evaluator";
+
+import { PANEL_TEXTAREA_CLASS, PANEL_TEXTAREA_ROWS } from "./constants";
 
 // ---------------------------------------------------------------------------
 // Version dropdown
@@ -159,16 +167,18 @@ export interface AgentPromptPanelHandle {
 
 export function AgentPromptPanel({
   agentId,
+  agentName,
   activePromptId,
-  showAI,
-  onToggleAI,
   handleRef,
+  description,
+  onDescriptionChange,
 }: {
   agentId: string;
+  agentName: string;
   activePromptId: string | null;
-  showAI: boolean;
-  onToggleAI: () => void;
   handleRef: React.MutableRefObject<AgentPromptPanelHandle | null>;
+  description: string;
+  onDescriptionChange: (value: string) => void;
 }) {
   const { t } = useTranslation("admin");
   const { data: prompts = [], isLoading } = useAgentPromptList(agentId);
@@ -178,13 +188,34 @@ export function AgentPromptPanel({
   const publishPrompt = usePublishAgentPrompt();
   const activatePrompt = useActivateAgentPrompt();
   const deletePrompt = useDeleteAgentPrompt();
+  const aiText = useAIText();
+  const descriptionAssistant = useAIAssistant({
+    id: `agent-description-${agentId}`,
+    title: t("agents.aiImproveDescription"),
+    actions: ["improve"],
+    onResult: (r) => onDescriptionChange(r.content),
+  });
+  const promptAssistant = useAIAssistant({
+    id: `agent-prompt-${agentId}`,
+    title: t("agents.aiPromptAssistant"),
+    actions: ["generate", "optimize"],
+    onResult: (r) => {
+      if (editorLang === "en") setEditorContent(r.content);
+      else setEditorContentZh(r.content);
+      setEditorDirty(true);
+    },
+  });
+  const promptEvaluator = usePromptEvaluator({ id: `agent-prompt-${agentId}` });
 
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [editorContent, setEditorContent] = useState("");
+  const [editorContentZh, setEditorContentZh] = useState("");
   const [editorNote, setEditorNote] = useState("");
   const [isNewMode, setIsNewMode] = useState(false);
   const [editorDirty, setEditorDirty] = useState(false);
   const [viewMode, setViewMode] = useState<"edit" | "preview">("edit");
+  const [editorLang, setEditorLang] = useState<"en" | "zh">("en");
+  const [isTranslating, setTranslating] = useState(false);
 
   // Auto-select active prompt on first load
   useEffect(() => {
@@ -197,7 +228,8 @@ export function AgentPromptPanel({
   // Expose handle to parent for AI panel
   const handleAIApply = useRef<(content: string, note: string) => void>(() => {});
   handleAIApply.current = (content: string, note: string) => {
-    setEditorContent(content);
+    if (editorLang === "en") setEditorContent(content);
+    else setEditorContentZh(content);
     setEditorNote(note);
     setEditorDirty(true);
     setViewMode("edit");
@@ -208,10 +240,29 @@ export function AgentPromptPanel({
 
   useEffect(() => {
     handleRef.current = {
-      editorContent,
+      editorContent: editorLang === "en" ? editorContent : editorContentZh,
       applyAIContent: (c, n) => handleAIApply.current(c, n),
     };
-  }, [editorContent, handleRef]);
+  }, [editorContent, editorContentZh, editorLang, handleRef]);
+
+  function handleLangChange(lang: "en" | "zh") {
+    setEditorLang(lang);
+    // Auto-translate EN → ZH when switching to Chinese and contentZh is empty
+    if (lang === "zh" && !editorContentZh.trim() && editorContent.trim()) {
+      setTranslating(true);
+      aiText.mutate(
+        { action: "translate", content: editorContent },
+        {
+          onSuccess: (result) => {
+            setEditorContentZh(result.content);
+            setEditorDirty(true);
+            setTranslating(false);
+          },
+          onError: () => setTranslating(false),
+        },
+      );
+    }
+  }
 
   const selected = prompts.find((p) => p.id === selectedId) ?? null;
   const existingDraft = prompts.find((p) => p.status === "draft");
@@ -230,15 +281,17 @@ export function AgentPromptPanel({
   function selectVersion(prompt: AgentPrompt) {
     setSelectedId(prompt.id);
     setEditorContent(prompt.content);
+    setEditorContentZh(prompt.contentZh ?? "");
     setEditorNote(prompt.note ?? "");
     setIsNewMode(false);
     setEditorDirty(false);
     setViewMode(prompt.status === "published" ? "preview" : "edit");
   }
 
-  function startNewVersion(fromContent = "") {
+  function startNewVersion(fromContent = "", fromContentZh = "") {
     setSelectedId(null);
     setEditorContent(fromContent);
+    setEditorContentZh(fromContentZh);
     setEditorNote("");
     setIsNewMode(true);
     setEditorDirty(false);
@@ -246,25 +299,30 @@ export function AgentPromptPanel({
   }
 
   function handleSaveDraft() {
+    const zhData = editorContentZh.trim() ? editorContentZh : undefined;
     if (isNewMode) {
       createPrompt.mutate(
-        { agentId, data: { content: editorContent, note: editorNote || undefined } },
+        { agentId, data: { content: editorContent, contentZh: zhData, note: editorNote || undefined } },
         { onSuccess: (created) => selectVersion(created) },
       );
     } else if (selected && isDraft) {
       updatePrompt.mutate({
         agentId,
         promptId: selected.id,
-        data: { content: editorContent, note: editorNote || null },
+        data: { content: editorContent, contentZh: zhData ?? null, note: editorNote || null },
       });
       setEditorDirty(false);
     }
   }
 
   function handlePublish(activate: boolean) {
+    const zhData = editorContentZh.trim() ? editorContentZh : undefined;
     if (isNewMode) {
       createPrompt.mutate(
-        { agentId, data: { content: editorContent, note: editorNote || undefined, publish: true, activate } },
+        {
+          agentId,
+          data: { content: editorContent, contentZh: zhData, note: editorNote || undefined, publish: true, activate },
+        },
         { onSuccess: (created) => selectVersion({ ...created, status: "published" }) },
       );
     } else if (selected && isDraft) {
@@ -276,7 +334,11 @@ export function AgentPromptPanel({
       };
       if (editorDirty) {
         updatePrompt.mutate(
-          { agentId, promptId: selected.id, data: { content: editorContent, note: editorNote || null } },
+          {
+            agentId,
+            promptId: selected.id,
+            data: { content: editorContent, contentZh: zhData ?? null, note: editorNote || null },
+          },
           { onSuccess: doPublish },
         );
       } else {
@@ -300,6 +362,7 @@ export function AgentPromptPanel({
           setSelectedId(null);
           setIsNewMode(false);
           setEditorContent("");
+          setEditorContentZh("");
           setEditorNote("");
         },
       },
@@ -316,8 +379,8 @@ export function AgentPromptPanel({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      {/* ── Toolbar: version selector + status + actions ── */}
-      <div className="flex shrink-0 items-center gap-2 pb-2">
+      {/* ── Header: version selector + status + actions ── */}
+      <div className="flex h-10 shrink-0 items-center gap-2">
         <VersionDropdown
           prompts={prompts}
           selectedId={selectedId}
@@ -357,45 +420,121 @@ export function AgentPromptPanel({
         )}
 
         <div className="flex-1" />
-
-        {/* Edit / Preview toggle */}
-        {showEditor && (
-          <SegmentedControl
-            size="sm"
-            value={viewMode}
-            onChange={setViewMode}
-            options={[
-              { value: "edit", label: t("agents.promptEdit"), icon: <SquarePen className="size-3" /> },
-              { value: "preview", label: t("agents.preview"), icon: <Eye className="size-3" /> },
-            ]}
-          />
-        )}
-
-        {/* AI panel toggle */}
-        {showEditor && (
-          <Button size="sm" variant={showAI ? "default" : "outline"} className="h-6 px-2 text-xs" onClick={onToggleAI}>
-            <Sparkles className="size-3" />
-            {t("agents.aiAssistant")}
-          </Button>
-        )}
       </div>
 
-      {/* ── Editor ── */}
-      <div className="my-2 flex min-h-0 min-w-0 flex-1 flex-col">
-        {showEditor ? (
+      {/* ── Description ── */}
+      <div className="shrink-0 py-2">
+        <div className="relative">
           <Textarea
-            value={editorContent}
-            onChange={(e) => {
-              setEditorContent(e.target.value);
-              setEditorDirty(true);
-            }}
-            readOnly={viewMode === "preview" || !canEdit}
-            placeholder={t("agents.promptEditorPlaceholder")}
-            className={cn(
-              "min-h-0 flex-1 resize-none font-mono text-xs leading-relaxed",
-              (viewMode === "preview" || !canEdit) && "cursor-default opacity-70 select-text focus-visible:ring-0",
-            )}
+            value={description}
+            onChange={(e) => onDescriptionChange(e.target.value)}
+            placeholder={t("agents.descriptionPlaceholder")}
+            className={cn(PANEL_TEXTAREA_CLASS, "pr-8")}
+            rows={PANEL_TEXTAREA_ROWS}
           />
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            className="text-muted-foreground hover:text-foreground absolute top-1 right-1 hover:bg-transparent"
+            onClick={() =>
+              descriptionAssistant.open(description, {
+                extraBody: {
+                  context: { type: "description", entityName: agentName },
+                },
+              })
+            }
+          >
+            <Sparkles className="size-3" />
+          </Button>
+        </div>
+        <p className="text-muted-foreground mt-1 px-0.5 text-[10px]">{t("agents.descriptionHint")}</p>
+      </div>
+
+      {/* ── Editor toggles ── */}
+      {showEditor && (
+        <div className="flex shrink-0 items-center gap-2 pb-2">
+          <SegmentedControl
+            size="sm"
+            value={editorLang}
+            onChange={handleLangChange}
+            options={[
+              { value: "en", label: "EN" },
+              { value: "zh", label: "中文" },
+            ]}
+          />
+          {canEdit && (
+            <SegmentedControl
+              size="sm"
+              value={viewMode}
+              onChange={setViewMode}
+              options={[
+                { value: "edit", label: t("agents.promptEdit"), icon: <SquarePen className="size-3" /> },
+                { value: "preview", label: t("agents.preview"), icon: <Eye className="size-3" /> },
+              ]}
+            />
+          )}
+        </div>
+      )}
+
+      {/* ── Editor ── */}
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+        {showEditor ? (
+          isTranslating ? (
+            <div className="flex flex-1 flex-col items-center justify-center gap-2">
+              <Loader2 className="text-muted-foreground size-5 animate-spin" />
+              <p className="text-muted-foreground text-xs">{t("agents.translating")}</p>
+            </div>
+          ) : viewMode === "edit" && canEdit ? (
+            <div className="relative flex min-h-0 flex-1 flex-col">
+              <Textarea
+                value={editorLang === "en" ? editorContent : editorContentZh}
+                onChange={(e) => {
+                  if (editorLang === "en") setEditorContent(e.target.value);
+                  else setEditorContentZh(e.target.value);
+                  setEditorDirty(true);
+                }}
+                placeholder={
+                  editorLang === "en" ? t("agents.promptEditorPlaceholder") : t("agents.promptEditorPlaceholderZh")
+                }
+                className="min-h-0 flex-1 resize-none pr-8 font-mono text-xs leading-relaxed"
+              />
+              <div className="absolute top-1 right-1 flex gap-0.5">
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  className="text-muted-foreground hover:text-foreground hover:bg-transparent"
+                  title={t("agents.aiEvaluate")}
+                  onClick={() => {
+                    const content = editorLang === "en" ? editorContent : editorContentZh;
+                    promptEvaluator.open(content, { contextSummary: agentName });
+                  }}
+                >
+                  <ChartNoAxesColumn className="size-3" />
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  className="text-muted-foreground hover:text-foreground hover:bg-transparent"
+                  onClick={() => {
+                    const content = editorLang === "en" ? editorContent : editorContentZh;
+                    promptAssistant.open(content, {
+                      extraBody: {
+                        context: { type: "prompt", entityName: agentName, entityDescription: description },
+                      },
+                    });
+                  }}
+                >
+                  <Sparkles className="size-3" />
+                </Button>
+              </div>
+            </div>
+          ) : (
+            <ScrollAreaShadow className="min-h-0 flex-1" scrollBarSize={0}>
+              <MessageResponse className="p-3 text-sm">
+                {(editorLang === "en" ? editorContent : editorContentZh) || t("agents.promptEditorPlaceholder")}
+              </MessageResponse>
+            </ScrollAreaShadow>
+          )
         ) : (
           /* Empty state */
           <div className="flex flex-1 flex-col items-center justify-center gap-3">
@@ -491,7 +630,7 @@ export function AgentPromptPanel({
                   size="sm"
                   variant="outline"
                   className="h-7 text-xs"
-                  onClick={() => startNewVersion(editorContent)}
+                  onClick={() => startNewVersion(editorContent, editorContentZh)}
                   disabled={!!existingDraft}
                 >
                   <Plus className="size-3" />

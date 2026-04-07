@@ -28,10 +28,5 @@ export function createAgentPromptModule(request: RequestFn): AgentPromptService 
       request(`/api/agents/${agentId}/prompts/${promptId}`, {
         method: "DELETE",
       }),
-    aiAction: (agentId, data) =>
-      request(`/api/agents/${agentId}/prompts/ai`, {
-        method: "POST",
-        body: JSON.stringify(data),
-      }),
   };
 }

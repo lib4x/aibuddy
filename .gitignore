@@ -18,6 +18,8 @@ dist/
 
 # Electron build output
 apps/desktop/out/
+#
+apps/server/.devtools/
 
 # Claude Code local settings
 .claude/settings.local.json
@@ -34,4 +36,3 @@ logs/
 drizzle/
 
 tmp/
-.devtools/

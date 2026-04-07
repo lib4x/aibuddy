@@ -9,8 +9,8 @@ import { TOOL_STATE_ICONS } from "@/components/ai-elements/tool-state-config";
 import { ToolViewProvider } from "@/components/ai-elements/tool-view";
 import { Button } from "@/components/ui/button";
 import { useActiveToolCallId, useToolActions } from "@/stores/tool-store";
+import { clientToolConfigs } from "@/tools/client-tool-configs";
 
-import { clientToolConfigs } from "../client-tool-configs";
 import { resolveLivePart } from "../hooks/use-task-messages";
 
 interface TaskToolWorkspaceProps {
@@ -210,8 +210,6 @@ function getToolSummary(toolName: string | null, input: Record<string, unknown> 
       return str("pattern");
     case "execute":
       return truncate(str("command"), SUMMARY_MAX);
-    case "run_code":
-      return str("language") ?? truncate(str("code"), SUMMARY_MAX);
     case "tavily_search":
       return str("query");
     case "task":

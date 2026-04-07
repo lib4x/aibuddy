@@ -32,6 +32,7 @@ import {
   type CompactionDeps,
   type MessageCompaction,
   type StepUsageData,
+  type SubagentExecution,
 } from "@zapvol/agent-core";
 import { NodeSandbox } from "@zapvol/sandbox";
 
@@ -48,7 +49,7 @@ import {
 import { acquireTaskLock, releaseTaskLock } from "@/lib/task-lock";
 import type { AuthUser } from "@/lib/types";
 import type { Database } from "@/db";
-import { message, task, taskTokenUsage } from "@/db/schema";
+import { agentExecution, message, task, taskTokenUsage } from "@/db/schema";
 import { toMessage } from "@/mappers/task-mapper";
 import { createAgentConfigService } from "@/services/agent-config-service";
 import { createAgentService } from "@/services/agent-service";
@@ -145,6 +146,7 @@ export function createTaskExecutionService(db: Database) {
         const abortController = abortManager.create(taskId);
         let stepUsagesRef: StepUsageData[] = [];
         let compactionDeps: CompactionDeps | undefined;
+        let contextRef: Awaited<ReturnType<typeof zapvolContextSchema.parse>> | undefined;
 
         // Extract explicit model slug from last user message (needed for resolveAgentConfig)
         const lastUserMsg = uiMessages.filter((m) => m.role === "user").pop();
@@ -162,6 +164,7 @@ export function createTaskExecutionService(db: Database) {
               sandbox,
               writer,
             });
+            contextRef = context;
             context.write(DataPartEvent.AGENT_INIT, {});
             context.addReminder("Never use emojis or special symbols in the output.");
 
@@ -290,12 +293,20 @@ export function createTaskExecutionService(db: Database) {
                 }
               }
 
-              // 6c. Token usage persistence
-              await saveTokenUsage(db, taskId, assistantMessage.id, stepUsagesRef);
+              // 6c. Token usage + subagent execution persistence (parallel, independent)
+              const subagentExecs = contextRef?.subagentExecutions ?? [];
+              await Promise.all([
+                saveTokenUsage(db, taskId, assistantMessage.id, stepUsagesRef),
+                subagentExecs.length > 0
+                  ? saveSubagentExecutions(db, taskId, user.id, assistantMessage.id, subagentExecs)
+                  : undefined,
+              ]);
 
-              // 6c. Credit deduction
-              if (roundUsage?.totalTokens) {
-                void creditService.consume(user.id, taskId, roundUsage.totalTokens).catch((err) => {
+              // 6d. Credit deduction (main agent + subagent tokens)
+              const subagentTokens = subagentExecs.reduce((sum, e) => sum + (e.usage.totalTokens ?? 0), 0);
+              const totalTokens = (roundUsage?.totalTokens ?? 0) + subagentTokens;
+              if (totalTokens > 0) {
+                void creditService.consume(user.id, taskId, totalTokens).catch((err) => {
                   log.error("credit.consume_failed", { taskId, error: err });
                 });
               }
@@ -595,5 +606,42 @@ async function saveTokenUsage(db: Database, taskId: string, messageId: string, s
     await Promise.all(promises);
   } catch (error) {
     createLogger("token-usage").error("save_failed", { taskId, error });
+  }
+}
+
+// ============================================================================
+// Subagent execution persistence
+// ============================================================================
+
+async function saveSubagentExecutions(
+  db: Database,
+  taskId: string,
+  userId: string,
+  messageId: string,
+  executions: SubagentExecution[],
+) {
+  if (executions.length === 0) return;
+  try {
+    await db.insert(agentExecution).values(
+      executions.map((exec) => ({
+        taskId,
+        userId,
+        messageId,
+        agentType: exec.def.type,
+        modelId: exec.def.modelId,
+        toolCallId: exec.toolCallId,
+        description: exec.description,
+        instructions: exec.def.instructions ?? null,
+        steps: exec.steps,
+        inputTokens: exec.usage.inputTokens ?? 0,
+        outputTokens: exec.usage.outputTokens ?? 0,
+        totalTokens: exec.usage.totalTokens ?? 0,
+        status: exec.status,
+        startedAt: new Date(exec.startedAt),
+        completedAt: new Date(exec.completedAt),
+      })),
+    );
+  } catch (error) {
+    createLogger("agent-execution").error("save_failed", { taskId, error });
   }
 }

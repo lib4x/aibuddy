@@ -10,10 +10,9 @@ import { MessageContent, MessageResponse } from "@/components/ai-elements/messag
 import { Reasoning, ReasoningContent, ReasoningTrigger } from "@/components/ai-elements/reasoning";
 import { ToolInlineComponent, UnknownToolComponent } from "@/components/ai-elements/tool-inline";
 import { ToolViewProvider } from "@/components/ai-elements/tool-view";
-import type { MessagePartRenderer } from "@/components/tools/write-todos";
 import { useActiveToolCallId, useToolActions } from "@/stores/tool-store";
-
-import { clientToolConfigs } from "./client-tool-configs";
+import { clientToolConfigs } from "@/tools/client-tool-configs";
+import type { MessagePartRenderer } from "@/tools/components/write-todos";
 
 // ── 1. Text Part ──────────────────────────────────────────────
 

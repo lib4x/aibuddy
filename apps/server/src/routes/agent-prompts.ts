@@ -1,24 +1,14 @@
 import { Hono } from "hono";
 
-import {
-  createAgentPromptSchema,
-  promptAISchema,
-  publishAgentPromptSchema,
-  updateAgentPromptSchema,
-} from "@zapvol/common";
+import { createAgentPromptSchema, publishAgentPromptSchema, updateAgentPromptSchema } from "@zapvol/common";
 
 import { h } from "@/lib/h";
 import type { AppEnv } from "@/lib/types";
-import { auth } from "@/auth";
 import { db } from "@/db";
 import { createAgentPromptService } from "@/services/agent-prompt-service";
-import { createAgentService } from "@/services/agent-service";
-import { createPromptAIService } from "@/services/prompt-ai-service";
 
 const app = new Hono<AppEnv>();
 const promptService = createAgentPromptService(db);
-const agentService = createAgentService(db);
-const promptAI = createPromptAIService();
 
 // GET /api/agents/:agentId/prompts — list all prompt versions
 app.get(
@@ -75,55 +65,5 @@ app.delete(
     return promptService.remove(params.agentId, params.id);
   }),
 );
-
-// POST /api/agents/:agentId/prompts/ai — AI-assisted prompt operations
-app.post(
-  "/ai",
-  h({ auth: true, body: promptAISchema }, async ({ params, body }) => {
-    const agent = await agentService.get(params.agentId);
-    const ctx = {
-      agentName: agent.name,
-      agentDescription: agent.description,
-      tools: (agent.tools as string[]) ?? [],
-    };
-
-    switch (body.action) {
-      case "generate":
-        return promptAI.generate(ctx, body.userGuidance);
-      case "optimize":
-        return promptAI.optimize(body.content ?? "", ctx, {
-          evaluationContext: body.evaluationContext,
-          userGuidance: body.userGuidance,
-        });
-      case "evaluate":
-        return promptAI.evaluate(body.content ?? "", ctx);
-    }
-  }),
-);
-
-// POST /api/agents/:agentId/prompts/ai/evaluate-stream — streaming evaluation
-app.post("/ai/evaluate-stream", async (c) => {
-  const session = await auth.api.getSession({ headers: c.req.raw.headers });
-  if (!session) {
-    return c.json({ error: "Unauthorized" }, 401);
-  }
-
-  const body = await c.req.json();
-  const content = body.content as string | undefined;
-  if (!content?.trim()) {
-    return c.json({ error: "content is required" }, 422);
-  }
-
-  const agentId = c.req.param("agentId")!;
-  const agent = await agentService.get(agentId);
-  const ctx = {
-    agentName: agent.name,
-    agentDescription: agent.description,
-    tools: (agent.tools as string[]) ?? [],
-  };
-
-  const result = promptAI.evaluateStream(content, ctx);
-  return result.toTextStreamResponse();
-});
 
 export default app;

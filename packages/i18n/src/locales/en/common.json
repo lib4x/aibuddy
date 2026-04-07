@@ -9,6 +9,21 @@
   "settings": "Settings",
   "language": "Language",
   "notifications": "Notifications",
+  "aiAssistant": {
+    "title": "AI Assistant",
+    "guidancePlaceholder": "Additional instructions (optional)...",
+    "apply": "Apply",
+    "discard": "Discard",
+    "stop": "Stop",
+    "actions": {
+      "improve": "Improve",
+      "expand": "Expand",
+      "summarize": "Summarize",
+      "translate": "Translate",
+      "generate": "Generate",
+      "optimize": "Optimize"
+    }
+  },
   "userMenu": {
     "upgrade": "Upgrade to Pro",
     "account": "Account",

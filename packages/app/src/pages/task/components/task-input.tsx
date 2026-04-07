@@ -1,15 +1,15 @@
 import { useEffect, useState } from "react";
-import type { ChatStatus } from "ai";
+import { ChatAddToolApproveResponseFunction, ChatAddToolOutputFunction, ChatStatus } from "ai";
 import { useTranslation } from "react-i18next";
 
-import { extractToolName } from "@zapvol/common";
+import { extractToolName, ZapvolMessagePart, ZapvolToolPart, type ZapvolMessage } from "@zapvol/common";
 import type { UserMetadata } from "@zapvol/common";
 
 import { AgentInput } from "@/components/ai-elements/agent-input";
 import { ToolViewProvider } from "@/components/ai-elements/tool-view";
 import { useAgentStatus } from "@/stores/task-ui-store";
+import { clientToolConfigs } from "@/tools/client-tool-configs";
 
-import { clientToolConfigs } from "../client-tool-configs";
 import { McpSelector } from "./mcp-selector";
 
 // ─────────────────────────────────────────────
@@ -31,11 +31,11 @@ export interface TaskInputProps {
   /** Stop streaming callback */
   onStop?: () => void;
   /** Current HITL tool part awaiting user input */
-  hitlToolPart?: unknown | null;
+  hitlToolPart?: ZapvolMessagePart | null;
   /** Submit tool output (from useChat.addToolOutput) */
-  addToolOutput?: (params: unknown) => Promise<void>;
+  addToolOutput?: ChatAddToolOutputFunction<ZapvolMessage>;
   /** Add tool approval response (from useChat.addToolApprovalResponse) */
-  addToolApprovalResponse?: (...args: unknown[]) => void;
+  addToolApprovalResponse?: ChatAddToolApproveResponseFunction;
 }
 
 // ─────────────────────────────────────────────
@@ -75,12 +75,11 @@ function TaskInputHITLPanel({
   addToolOutput,
   addToolApprovalResponse,
 }: {
-  part: unknown;
-  addToolOutput?: (params: unknown) => Promise<void>;
-  addToolApprovalResponse?: (...args: unknown[]) => void;
+  part: ZapvolMessagePart;
+  addToolOutput?: ChatAddToolOutputFunction<ZapvolMessage>;
+  addToolApprovalResponse?: ChatAddToolApproveResponseFunction;
 }) {
-  const typedPart = part as { type: string };
-  const toolName = extractToolName(typedPart.type);
+  const toolName = extractToolName(part.type);
   const toolConfig = clientToolConfigs[toolName];
   const Component = toolConfig?.component;
 

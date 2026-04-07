@@ -91,6 +91,20 @@ export async function aiGenerateStructured<T>(params: AIStructuredParams<T>): Pr
 }
 
 /**
+ * Stream plain text using an AI model.
+ *
+ * Returns the streamText result directly — caller can consume
+ * `textStream` or convert to response via `toTextStreamResponse()`.
+ */
+export function aiStreamText(params: AITextParams) {
+  return streamText({
+    model: resolveModel(params),
+    system: params.system,
+    prompt: params.prompt,
+  });
+}
+
+/**
  * Stream structured (JSON) output using an AI model + Zod schema.
  *
  * Returns the streamText result directly — caller can consume

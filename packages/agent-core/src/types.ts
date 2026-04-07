@@ -107,12 +107,16 @@ export interface SubagentDefinition {
   instructions?: string;
 }
 
-/** Usage record for a single subagent execution. */
+/** Execution record for a single subagent run. */
 export interface SubagentExecution {
   def: SubagentDefinition;
   toolCallId: string;
+  description: string;
   steps: number;
   usage: LanguageModelUsage;
+  status: "completed" | "error" | "aborted";
+  startedAt: number;
+  completedAt: number;
 }
 
 /**

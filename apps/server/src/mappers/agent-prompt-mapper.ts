@@ -10,6 +10,7 @@ export function toAgentPrompt(row: AgentPromptRow): AgentPrompt {
     agentId: row.agentId,
     version: row.version,
     content: row.content,
+    contentZh: row.contentZh,
     score: row.score,
     status: row.status as AgentPromptStatus,
     note: row.note,

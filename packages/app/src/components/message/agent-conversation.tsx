@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 import { useDebounce } from "ahooks";
-import type { ChatStatus } from "ai";
+import { ChatAddToolOutputFunction, ChatStatus } from "ai";
 import { ArrowDown } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { useStickToBottom } from "use-stick-to-bottom";
@@ -21,15 +21,14 @@ export interface AgentConversationProps {
   /** Chat status from useChat */
   status?: ChatStatus;
   isLoading?: boolean;
-  addToolOutput?: ToolComponentProps["addToolOutput"];
+  addToolOutput?: ChatAddToolOutputFunction<ZapvolMessage>;
   addToolApprovalResponse?: ToolComponentProps["addToolApprovalResponse"];
 }
 
 /**
  * Agent 对话组件
  *
- * 对齐 myna：使用 useStickToBottom hook 手动绑定 ScrollAreaShadow 的 viewport，
- * 而非 StickToBottom 包装组件（它和自定义 ScrollArea 冲突）。
+ * 使用 useStickToBottom hook 手动绑定 ScrollAreaShadow 的 viewport，
  */
 export function AgentConversation({
   messages,
@@ -102,7 +101,7 @@ export function AgentConversation({
         <Button
           className="absolute right-4 bottom-4 z-20 size-8 rounded-full shadow-lg"
           onClick={() => scrollToBottom()}
-          size="icon"
+          size="sm"
           type="button"
           variant="outline"
         >

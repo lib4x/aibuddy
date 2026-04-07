@@ -10,7 +10,7 @@ import {
   type WriteTodosOutput,
 } from "@zapvol/common/tools/write-todos.tool";
 
-import type { WriteTodosInputWithSubparts } from "@/components/tools/write-todos";
+import type { WriteTodosInputWithSubparts } from "@/tools/components/write-todos";
 
 // ─────────────────────────────────────────────
 // 类型辅助

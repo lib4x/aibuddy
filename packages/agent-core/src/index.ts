@@ -12,7 +12,7 @@ export { buildAgentStream } from "./agent-stream";
 export { createModel, createCachedInstructions, applyCacheControl, type ProviderKeyMap } from "./model";
 
 // AI utilities
-export { aiGenerateText, aiGenerateStructured, aiStreamStructured } from "./ai";
+export { aiGenerateText, aiStreamText, aiGenerateStructured, aiStreamStructured } from "./ai";
 export type { AITextParams, AITextResult, AIStructuredParams, AIStructuredResult } from "./ai";
 
 // Prompts

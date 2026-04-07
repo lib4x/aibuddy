@@ -29,7 +29,6 @@ import { useModelList } from "@/hooks/queries/use-model";
 import { useSkillList } from "@/hooks/queries/use-skill";
 
 import { AgentPromptPanel, type AgentPromptPanelHandle } from "./components/agent-prompt-panel";
-import { PromptStudio } from "./components/prompt-studio";
 
 // ---------------------------------------------------------------------------
 // Tool metadata
@@ -42,7 +41,7 @@ const TOOL_GROUP_ENTRIES = TOOL_GROUPS.map((group) => ({
 }));
 
 /** Shared panel horizontal padding */
-const PANEL_PX = "px-3";
+const PANEL_PX = "px-2";
 
 // ---------------------------------------------------------------------------
 // Icon picker
@@ -54,28 +53,18 @@ function IconPicker({ value, onChange }: { value: string; onChange: (v: string) 
   const currentPreset = getAgentIconPreset(current);
 
   return (
-    <div className="relative shrink-0">
-      <Button
-        type="button"
-        variant="ghost"
-        onClick={() => setOpen(!open)}
-        className={cn(
-          "size-12 overflow-hidden rounded-lg",
-          currentPreset ? getIconColor(currentPreset.color).bg : "bg-muted/60 hover:bg-muted",
-        )}
-      >
+    <div className="relative">
+      <button type="button" onClick={() => setOpen(!open)} className="flex size-7 items-center justify-center">
         {currentPreset ? (
-          <currentPreset.icon className={cn("size-6", getIconColor(currentPreset.color).fg)} />
+          <currentPreset.icon className={cn("size-4", getIconColor(currentPreset.color).fg)} />
         ) : (
-          <div className="bg-primary/15 text-primary flex size-6 items-center justify-center rounded text-xs font-medium">
-            ?
-          </div>
+          <div className="text-muted-foreground flex size-4 items-center justify-center text-[10px] font-medium">?</div>
         )}
-      </Button>
+      </button>
       {open && (
         <>
           <div className="fixed inset-0 z-10" onClick={() => setOpen(false)} />
-          <div className="bg-popover absolute top-14 left-0 z-20 w-56 rounded-lg border p-2 shadow-xl">
+          <div className="bg-popover absolute top-8 left-0 z-20 w-56 rounded-lg border p-2 shadow-xl">
             <div className="grid grid-cols-6 gap-0.5">
               {AGENT_ICON_PRESETS.map((preset) => {
                 const color = getIconColor(preset.color);
@@ -299,7 +288,6 @@ export function AgentEditPage({ id }: { id: string }) {
   const updateAgent = useUpdateAgent();
 
   const [dirty, setDirty] = useState(false);
-  const [showAI, setShowAI] = useState(false);
   const promptRef = useRef<AgentPromptPanelHandle | null>(null);
   const [openSection, setOpenSection] = useState<string | null>("model");
   const toggleSection = (key: string) => setOpenSection((prev) => (prev === key ? null : key));
@@ -318,7 +306,6 @@ export function AgentEditPage({ id }: { id: string }) {
   const [mcpServerIds, setMcpServerIds] = useState<string[]>([]);
   const [enabledSkills, setEnabledSkills] = useState<string[]>([]);
   const [isActive, setIsActive] = useState(true);
-  const [showAdvanced, setShowAdvanced] = useState(false);
 
   useEffect(() => {
     if (!agent) return;
@@ -421,10 +408,10 @@ export function AgentEditPage({ id }: { id: string }) {
       {/* ── Body: three-column layout ── */}
       <div className="flex min-h-0 flex-1 gap-2 px-3 py-2">
         {/* ── Left: Configuration ── */}
-        <div className="flex w-[24%] min-w-58 shrink-0 flex-col px-3">
-          {/* Identity — pinned top */}
-          <div className="shrink-0 space-y-3 pt-2">
-            <div className="flex items-start gap-3">
+        <div className={cn("flex w-[24%] min-w-58 shrink-0 flex-col pt-2", PANEL_PX)}>
+          {/* Header — identity */}
+          <div className="flex h-10 shrink-0 items-center">
+            <div className="border-input flex h-7 w-full items-center gap-1.5 rounded-md border pr-2 pl-1.5">
               <IconPicker
                 value={agentIcon}
                 onChange={(v) => {
@@ -432,40 +419,20 @@ export function AgentEditPage({ id }: { id: string }) {
                   d();
                 }}
               />
-              <div className="min-w-0 flex-1 space-y-1">
-                <Input
-                  value={name}
-                  onChange={(e) => {
-                    setName(e.target.value);
-                    d();
-                  }}
-                  className="h-9 text-sm font-semibold"
-                  placeholder="Agent name"
-                />
-                <div className="flex items-center gap-2 px-0.5">
-                  <span className="text-muted-foreground font-mono text-[10px]">{agent.slug}</span>
-                  {agent.isBuiltin && (
-                    <Badge variant="outline" className="h-4 text-[9px]">
-                      {t("agents.builtin")}
-                    </Badge>
-                  )}
-                </div>
-              </div>
+              <input
+                value={name}
+                onChange={(e) => {
+                  setName(e.target.value);
+                  d();
+                }}
+                className="placeholder:text-muted-foreground min-w-0 flex-1 bg-transparent text-sm font-semibold outline-none"
+                placeholder="Agent name"
+              />
             </div>
-
-            <Input
-              value={description}
-              onChange={(e) => {
-                setDescription(e.target.value);
-                d();
-              }}
-              placeholder={t("agents.descriptionPlaceholder")}
-              className="text-muted-foreground h-8 text-xs"
-            />
           </div>
 
-          {/* Sections — scrollable */}
-          <div className="my-2 min-h-0 flex-1 overflow-y-auto">
+          {/* Content — scrollable sections */}
+          <div className="min-h-0 flex-1 overflow-y-auto py-2">
             {/* Model */}
             <Section
               title={t("agents.tabModel")}
@@ -497,8 +464,6 @@ export function AgentEditPage({ id }: { id: string }) {
                     ))}
                   </SelectContent>
                 </Select>
-                <p className="text-muted-foreground text-[10px]">{t("agents.modelHint")}</p>
-
                 <div className="flex items-center justify-between">
                   <Label className="text-[11px]">{t("agents.fieldMaxSteps")}</Label>
                   <Input
@@ -513,57 +478,6 @@ export function AgentEditPage({ id }: { id: string }) {
                     className="h-7 w-20 font-mono text-xs"
                   />
                 </div>
-
-                {/* Advanced toggle */}
-                <button
-                  type="button"
-                  onClick={() => setShowAdvanced(!showAdvanced)}
-                  className="text-muted-foreground hover:text-foreground flex w-full items-center gap-1 text-[10px] transition-colors"
-                >
-                  {t("agents.fieldTemperature")} / {t("agents.fieldTopP")}
-                  <ChevronDown className={cn("ml-auto size-3 transition-transform", !showAdvanced && "-rotate-90")} />
-                </button>
-
-                {showAdvanced && (
-                  <div className="space-y-3">
-                    <div className="flex items-center gap-3">
-                      <Label className="shrink-0 text-[10px]">{t("agents.fieldTemperature")}</Label>
-                      <input
-                        type="range"
-                        min={0}
-                        max={2}
-                        step={0.1}
-                        value={temperature}
-                        onChange={(e) => {
-                          setTemperature(Number(e.target.value));
-                          d();
-                        }}
-                        className="accent-primary bg-muted h-1 min-w-0 flex-1 cursor-pointer appearance-none rounded-full"
-                      />
-                      <span className="text-muted-foreground w-7 shrink-0 text-right font-mono text-[10px]">
-                        {temperature}
-                      </span>
-                    </div>
-                    <div className="flex items-center gap-3">
-                      <Label className="shrink-0 text-[10px]">{t("agents.fieldTopP")}</Label>
-                      <input
-                        type="range"
-                        min={0}
-                        max={1}
-                        step={0.05}
-                        value={topP}
-                        onChange={(e) => {
-                          setTopP(Number(e.target.value));
-                          d();
-                        }}
-                        className="accent-primary bg-muted h-1 min-w-0 flex-1 cursor-pointer appearance-none rounded-full"
-                      />
-                      <span className="text-muted-foreground w-7 shrink-0 text-right font-mono text-[10px]">
-                        {topP}
-                      </span>
-                    </div>
-                  </div>
-                )}
               </div>
             </Section>
 
@@ -594,7 +508,7 @@ export function AgentEditPage({ id }: { id: string }) {
                     <div className="flex flex-wrap gap-1">
                       {group.tools.map((tool) => {
                         const on = allToolsEnabled || tools.includes(tool.key);
-                        const locked = !allToolsEnabled && tool.key === "read_skill" && enabledSkills.length > 0;
+                        const locked = !allToolsEnabled && tool.key === "load_skill" && enabledSkills.length > 0;
                         return (
                           <ToolChip
                             key={tool.key}
@@ -668,8 +582,8 @@ export function AgentEditPage({ id }: { id: string }) {
                 selected={enabledSkills}
                 onChange={(next) => {
                   setEnabledSkills(next);
-                  if (next.length > 0 && !allToolsEnabled && !tools.includes("read_skill")) {
-                    setTools((p) => [...p, "read_skill"]);
+                  if (next.length > 0 && !allToolsEnabled && !tools.includes("load_skill")) {
+                    setTools((p) => [...p, "load_skill"]);
                   }
                   d();
                 }}
@@ -742,23 +656,16 @@ export function AgentEditPage({ id }: { id: string }) {
         <div className={cn("flex min-h-0 min-w-0 flex-1 flex-col pt-2", PANEL_PX)}>
           <AgentPromptPanel
             agentId={agent.id}
+            agentName={name}
             activePromptId={agent.activePromptId}
-            showAI={showAI}
-            onToggleAI={() => setShowAI((v) => !v)}
             handleRef={promptRef}
+            description={description}
+            onDescriptionChange={(v) => {
+              setDescription(v);
+              d();
+            }}
           />
         </div>
-
-        {/* ── Right: AI panel ── */}
-        {showAI && (
-          <div className={cn("flex w-[24%] min-w-58 shrink-0 flex-col pt-2", PANEL_PX)}>
-            <PromptStudio
-              agentId={agent.id}
-              currentContent={promptRef.current?.editorContent ?? ""}
-              onApply={(content, note) => promptRef.current?.applyAIContent(content, note)}
-            />
-          </div>
-        )}
       </div>
     </Island>
   );

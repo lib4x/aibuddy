@@ -99,9 +99,6 @@ export const dataPartsSchema = z.object({
   [DataPartEvent.TOOL_STREAM]: z.object({
     toolCallId: z.string(),
     chunk: z.union([
-      z.object({ kind: z.literal("run-code"), type: z.literal("stdout"), line: z.string() }),
-      z.object({ kind: z.literal("run-code"), type: z.literal("stderr"), line: z.string() }),
-      z.object({ kind: z.literal("run-code"), type: z.literal("artifact"), data: z.unknown() }),
       z.object({ kind: z.literal("shell"), type: z.literal("stdout"), line: z.string() }),
       z.object({ kind: z.literal("shell"), type: z.literal("stderr"), line: z.string() }),
       z.object({ kind: z.literal("agent"), type: z.literal("step"), data: z.unknown() }),
@@ -135,6 +132,5 @@ export type ZapvolMessage = BaseZapvolMessage<"user", UserMetadata> | BaseZapvol
 export type ZapvolMessageStreamWriter = UIMessageStreamWriter<ZapvolMessage>;
 
 export type ToolStreamChunk = DataParts[typeof DataPartEvent.TOOL_STREAM]["chunk"];
-export type RunCodeStreamChunk = Extract<ToolStreamChunk, { kind: "run-code" }>;
 export type ShellStreamChunk = Extract<ToolStreamChunk, { kind: "shell" }>;
 export type AgentStreamChunk = Extract<ToolStreamChunk, { kind: "agent" }>;

@@ -43,7 +43,7 @@ export function createAgentPromptService(db: Database) {
     async create(
       agentId: string,
       userId: string,
-      data: { content: string; note?: string; publish?: boolean; activate?: boolean },
+      data: { content: string; contentZh?: string; note?: string; publish?: boolean; activate?: boolean },
     ): Promise<AgentPrompt> {
       if (data.activate && !data.publish) {
         throw AppError.validation("Cannot activate a draft prompt — set publish to true");
@@ -58,6 +58,7 @@ export function createAgentPromptService(db: Database) {
           agentId,
           version,
           content: data.content,
+          contentZh: data.contentZh ?? null,
           status,
           note: data.note ?? null,
           createdBy: userId,
@@ -76,7 +77,7 @@ export function createAgentPromptService(db: Database) {
     async update(
       agentId: string,
       promptId: string,
-      data: { content?: string; score?: number | null; note?: string | null },
+      data: { content?: string; contentZh?: string | null; score?: number | null; note?: string | null },
     ): Promise<AgentPrompt> {
       const current = await this.get(agentId, promptId);
 

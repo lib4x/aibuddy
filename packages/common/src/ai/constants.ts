@@ -15,7 +15,7 @@ export const TOOL_NAME_REFLECT = "reflect" as const;
 export const TOOL_NAME_COMPLETE = "complete" as const;
 export const TOOL_NAME_TASK = "task" as const;
 export const TOOL_NAME_CONFIRM = "confirm" as const;
-export const TOOL_NAME_READ_SKILL = "read_skill" as const;
+export const TOOL_NAME_LOAD_SKILL = "load_skill" as const;
 
 // ============================================================
 // 沙箱工具（Sandbox Tools）
@@ -29,7 +29,6 @@ export const TOOL_NAME_GLOB = "glob" as const;
 export const TOOL_NAME_GREP = "grep" as const;
 export const TOOL_NAME_FILESYSTEM = "filesystem" as const;
 export const TOOL_NAME_EXECUTE = "execute" as const;
-export const TOOL_NAME_RUN_CODE = "run_code" as const;
 
 // ============================================================
 // Tavily 工具（Tavily Tools）
@@ -48,7 +47,7 @@ export type ToolName =
   | typeof TOOL_NAME_COMPLETE
   | typeof TOOL_NAME_TASK
   | typeof TOOL_NAME_CONFIRM
-  | typeof TOOL_NAME_READ_SKILL
+  | typeof TOOL_NAME_LOAD_SKILL
   | typeof TOOL_NAME_LS
   | typeof TOOL_NAME_READ_FILE
   | typeof TOOL_NAME_WRITE_FILE
@@ -57,7 +56,6 @@ export type ToolName =
   | typeof TOOL_NAME_GREP
   | typeof TOOL_NAME_FILESYSTEM
   | typeof TOOL_NAME_EXECUTE
-  | typeof TOOL_NAME_RUN_CODE
   | typeof TOOL_NAME_TAVILY_SEARCH;
 
 // ============================================================
@@ -149,20 +147,6 @@ export const TOOL_CONFIG_METAS: readonly ToolConfigMeta[] = [
     icon: "mdi:help-circle-outline",
   },
   {
-    key: TOOL_NAME_REFLECT,
-    label: "Reflect",
-    description: "Self-reflect on approach",
-    group: "core",
-    icon: "mdi:head-lightbulb-outline",
-  },
-  {
-    key: TOOL_NAME_TAVILY_SEARCH,
-    label: "Web Search",
-    description: "Search the web for information",
-    group: "core",
-    icon: "mdi:web",
-  },
-  {
     key: TOOL_NAME_FILESYSTEM,
     label: "Filesystem",
     description: "Read, write, list, and delete files",
@@ -177,11 +161,18 @@ export const TOOL_CONFIG_METAS: readonly ToolConfigMeta[] = [
     icon: "mdi:console",
   },
   {
-    key: TOOL_NAME_RUN_CODE,
-    label: "Run Code",
-    description: "Execute Python/Node code in sandbox",
+    key: TOOL_NAME_TAVILY_SEARCH,
+    label: "Web Search",
+    description: "Search the web for information",
     group: "system",
-    icon: "mdi:code-braces",
+    icon: "mdi:web",
+  },
+  {
+    key: TOOL_NAME_REFLECT,
+    label: "Reflect",
+    description: "Self-reflect on approach",
+    group: "advanced",
+    icon: "mdi:head-lightbulb-outline",
   },
   {
     key: TOOL_NAME_TASK,
@@ -191,8 +182,8 @@ export const TOOL_CONFIG_METAS: readonly ToolConfigMeta[] = [
     icon: "mdi:account-network-outline",
   },
   {
-    key: TOOL_NAME_READ_SKILL,
-    label: "Read Skill",
+    key: TOOL_NAME_LOAD_SKILL,
+    label: "Load Skill",
     description: "Load skill documentation",
     group: "advanced",
     icon: "mdi:book-open-variant",

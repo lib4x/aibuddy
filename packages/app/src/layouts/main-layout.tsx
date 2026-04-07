@@ -1,8 +1,14 @@
+import { useEffect } from "react";
 import { Outlet } from "react-router-dom";
 
+import { AIAssistantPanel } from "@/components/ai-assistant/ai-assistant-panel";
+import { PromptEvaluatorPanel } from "@/components/ai-assistant/prompt-evaluator-panel";
 import { AuthGuard } from "@/components/auth-guard";
 import { DesktopTitleBar } from "@/components/layout/desktop-title-bar";
 import { usePlatform } from "@/context/platform-context";
+import { useRouter } from "@/context/router-context";
+import { useAIAssistantStore } from "@/stores/ai-assistant-store";
+import { usePromptEvaluatorStore } from "@/stores/prompt-evaluator-store";
 
 import { NavPrimary } from "./nav-primary";
 import { NavSecondary } from "./nav-secondary";
@@ -14,6 +20,17 @@ import { NavSecondary } from "./nav-secondary";
  */
 export function MainLayout() {
   const platform = usePlatform();
+  const { pathname } = useRouter();
+  const isAIOpen = useAIAssistantStore((s) => s.isOpen);
+  const closeAI = useAIAssistantStore((s) => s.close);
+  const isEvalOpen = usePromptEvaluatorStore((s) => s.isOpen);
+  const closeEval = usePromptEvaluatorStore((s) => s.close);
+
+  // 路由变化时自动关闭 AI 助手和评估面板
+  useEffect(() => {
+    closeAI();
+    closeEval();
+  }, [pathname, closeAI, closeEval]);
 
   return (
     <AuthGuard>
@@ -24,6 +41,8 @@ export function MainLayout() {
           <div className="flex flex-1 gap-0.5 overflow-hidden py-1 pr-1">
             <NavSecondary />
             <Outlet />
+            {isEvalOpen && <PromptEvaluatorPanel />}
+            {isAIOpen && <AIAssistantPanel />}
           </div>
         </div>
       </div>

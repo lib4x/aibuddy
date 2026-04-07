@@ -96,11 +96,3 @@ export function useDeleteAgentPrompt() {
     },
   });
 }
-
-export function usePromptAI() {
-  const svc = useAgentPromptService();
-  return useMutation({
-    mutationFn: ({ agentId, data }: { agentId: string; data: Parameters<typeof svc.aiAction>[1] }) =>
-      svc.aiAction(agentId, data),
-  });
-}

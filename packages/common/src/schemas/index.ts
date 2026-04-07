@@ -1,6 +1,7 @@
 export * from "./admin";
 export * from "./agent";
 export * from "./agent-prompt";
+export * from "./ai-text";
 export * from "./api-key";
 export * from "./auth";
 export * from "./chat";

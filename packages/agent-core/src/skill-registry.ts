@@ -9,7 +9,7 @@
  *
  * Two-phase loading:
  *   Phase 1 (init): scan skillsDir via Node FS, parse frontmatter → metadata cache
- *   Phase 2 (runtime): agent calls read_skill → load full content via sandbox on demand
+ *   Phase 2 (runtime): agent calls load_skill → load full content via sandbox on demand
  *
  * Supports multiple directories (system skills, user skills) with per-directory caching.
  */
@@ -262,24 +262,32 @@ function createSkillRegistry() {
       if (!meta?.dependencies || !sandbox.capabilities.shell) return;
 
       const { python, node } = meta.dependencies;
+      const tasks: Promise<void>[] = [];
+
       if (python?.length) {
         const packages = python.join(" ");
-        try {
-          await sandbox.execute({ command: `pip install ${packages}`, timeout: 120_000 });
-          logger.info("skill.deps_installed", { skillName, type: "python", packages: python });
-        } catch (error) {
-          logger.warn("skill.deps_install_failed", { skillName, type: "python", packages: python, error });
-        }
+        tasks.push(
+          sandbox
+            .execute({ command: `pip install ${packages}`, timeout: 120_000 })
+            .then(() => logger.info("skill.deps_installed", { skillName, type: "python", packages: python }))
+            .catch((error) =>
+              logger.warn("skill.deps_install_failed", { skillName, type: "python", packages: python, error }),
+            ),
+        );
       }
       if (node?.length) {
         const packages = node.join(" ");
-        try {
-          await sandbox.execute({ command: `npm install -g ${packages}`, timeout: 120_000 });
-          logger.info("skill.deps_installed", { skillName, type: "node", packages: node });
-        } catch (error) {
-          logger.warn("skill.deps_install_failed", { skillName, type: "node", packages: node, error });
-        }
+        tasks.push(
+          sandbox
+            .execute({ command: `npm install -g ${packages}`, timeout: 120_000 })
+            .then(() => logger.info("skill.deps_installed", { skillName, type: "node", packages: node }))
+            .catch((error) =>
+              logger.warn("skill.deps_install_failed", { skillName, type: "node", packages: node, error }),
+            ),
+        );
       }
+
+      await Promise.all(tasks);
     },
 
     /** Load full skill content (metadata + body) via sandbox. */

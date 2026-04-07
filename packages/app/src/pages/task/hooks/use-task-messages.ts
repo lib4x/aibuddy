@@ -4,7 +4,7 @@ import { isToolUIPart } from "ai";
 import { extractToolName } from "@zapvol/common";
 import type { ToolEntry, ZapvolMessage, ZapvolToolPart } from "@zapvol/common";
 
-import { clientToolConfigs } from "../client-tool-configs";
+import { clientToolConfigs } from "@/tools/client-tool-configs";
 
 export type { ToolEntry };
 

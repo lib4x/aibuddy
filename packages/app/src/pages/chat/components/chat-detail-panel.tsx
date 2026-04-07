@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Icon } from "@iconify/react";
 import { useTranslation } from "react-i18next";
 
-import type { AgentToolInfo } from "@zapvol/common";
+import { TOOL_CONFIG_METAS, type AgentToolInfo } from "@zapvol/common";
 
 import { cn } from "@/lib/utils";
 import { AgentAvatar } from "@/components/agent-avatar";
@@ -18,19 +18,7 @@ import { useChatContext } from "../chat-context";
 
 type DetailTab = "prompt" | "tools";
 
-const TOOL_INFO: Record<string, { label: string; group: string; icon: string }> = {
-  filesystem: { label: "Filesystem", group: "system", icon: "mdi:folder-outline" },
-  execute: { label: "Shell Execute", group: "system", icon: "mdi:console" },
-  run_code: { label: "Run Code", group: "system", icon: "mdi:code-braces" },
-  tavily_search: { label: "Web Search", group: "core", icon: "mdi:web" },
-  ask_user_question: { label: "Ask User", group: "core", icon: "mdi:chat-question-outline" },
-  write_todos: { label: "Write Todos", group: "core", icon: "mdi:format-list-checks" },
-  complete: { label: "Complete", group: "core", icon: "mdi:check-circle-outline" },
-  confirm: { label: "Confirm", group: "core", icon: "mdi:help-circle-outline" },
-  reflect: { label: "Reflect", group: "core", icon: "mdi:brain" },
-  task: { label: "Sub-Agent", group: "advanced", icon: "mdi:account-network-outline" },
-  read_skill: { label: "Read Skill", group: "advanced", icon: "mdi:book-open-variant" },
-};
+const TOOL_INFO_MAP = Object.fromEntries(TOOL_CONFIG_METAS.map((m) => [m.key, m]));
 
 const GROUP_LABELS: Record<string, string> = {
   core: "Core",
@@ -40,10 +28,9 @@ const GROUP_LABELS: Record<string, string> = {
 
 function resolveTools(toolKeys: string[] | null): AgentToolInfo[] {
   if (!toolKeys) return [];
-  // "*" means all tools
-  const keys = toolKeys.includes("*") ? Object.keys(TOOL_INFO) : toolKeys;
+  const keys = toolKeys.includes("*") ? Object.keys(TOOL_INFO_MAP) : toolKeys;
   return keys.map((key) => {
-    const info = TOOL_INFO[key];
+    const info = TOOL_INFO_MAP[key];
     return {
       key,
       label: info?.label ?? key,
