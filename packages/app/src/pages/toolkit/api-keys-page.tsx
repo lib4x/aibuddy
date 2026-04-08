@@ -8,6 +8,7 @@ import { providerMetaMap, SUPPORTED_PROVIDERS, type ApiKeyInfo, type Model } fro
 import { Island } from "@/components/layout/island";
 import { NavPanelHeader } from "@/components/layout/nav-panel-header";
 import { PageBreadcrumb } from "@/components/layout/page-breadcrumb";
+import { ModelFormDialog, type ModelFormValues } from "@/components/model/model-form-dialog";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -19,10 +20,9 @@ import {
 } from "@/components/ui/dialog";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { useAddApiKey, useApiKeyList, useRemoveApiKey, useUpdateApiKey } from "@/hooks/queries/use-api-key";
-import { useAddUserModel, useRemoveUserModel, useUserModelList } from "@/hooks/queries/use-model";
+import { useAddUserModel, useLookupModel, useRemoveUserModel, useUserModelList } from "@/hooks/queries/use-model";
 
 import { AddApiKeyForm } from "./components/add-api-key-form";
-import { AddModelForm } from "./components/add-model-form";
 import { ProviderCard } from "./components/provider-card";
 import { useToolkitStore } from "./store/toolkit-store";
 
@@ -38,6 +38,7 @@ export function ApiKeysPage() {
   const updateApiKey = useUpdateApiKey();
   const createModel = useAddUserModel();
   const deleteModel = useRemoveUserModel();
+  const lookupModel = useLookupModel();
 
   const [showAddModel, setShowAddModel] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
@@ -104,26 +105,31 @@ export function ApiKeysPage() {
         </div>
 
         {/* Add Model Dialog */}
-        <Dialog open={!!showAddModel} onOpenChange={() => setShowAddModel(null)}>
-          <DialogContent className="sm:max-w-lg">
-            <DialogHeader>
-              <DialogTitle>
-                {t("apiKeys.addModelTitle")} — {showAddModel ? providerMetaMap[showAddModel]?.name : ""}
-              </DialogTitle>
-              <DialogDescription>{t("apiKeys.addModelDescription")}</DialogDescription>
-            </DialogHeader>
-            {showAddModel && (
-              <AddModelForm
-                provider={showAddModel}
-                onSubmit={async (input) => {
-                  await createModel.mutateAsync(input);
-                  setShowAddModel(null);
-                }}
-                isSubmitting={createModel.isPending}
-              />
-            )}
-          </DialogContent>
-        </Dialog>
+        {showAddModel && (
+          <ModelFormDialog
+            open
+            onOpenChange={() => setShowAddModel(null)}
+            mode="byok"
+            provider={showAddModel}
+            title={`${t("apiKeys.addModelTitle")} — ${providerMetaMap[showAddModel]?.name ?? showAddModel}`}
+            description={t("apiKeys.addModelDescription")}
+            onLookup={(modelId) =>
+              new Promise((resolve, reject) => lookupModel.mutate(modelId, { onSuccess: resolve, onError: reject }))
+            }
+            onSubmit={async (values: ModelFormValues) => {
+              await createModel.mutateAsync({
+                provider: values.provider,
+                modelId: values.slug,
+                displayName: values.name,
+                contextWindow: values.contextWindow,
+                maxOutput: values.maxOutput,
+                inputPrice: values.inputPrice,
+                outputPrice: values.outputPrice,
+              });
+            }}
+            isSubmitting={createModel.isPending}
+          />
+        )}
 
         {/* Delete Confirmation Dialog */}
         <Dialog open={!!confirmDelete} onOpenChange={() => setConfirmDelete(null)}>

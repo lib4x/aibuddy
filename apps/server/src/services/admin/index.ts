@@ -1,0 +1,23 @@
+import type { Database } from "@/db";
+
+import { createAdminCreditService } from "./admin-credit-service";
+import { createAdminInvitationCodeService } from "./admin-invitation-code-service";
+import { createAdminMcpServerService } from "./admin-mcp-server-service";
+import { createAdminModelService } from "./admin-model-service";
+import { createAdminSubscriptionService } from "./admin-subscription-service";
+import { createAdminTierConfigService } from "./admin-tier-config-service";
+import { createAdminUserService } from "./admin-user-service";
+
+export function createAdminService(db: Database) {
+  return {
+    ...createAdminUserService(db),
+    ...createAdminModelService(db),
+    ...createAdminTierConfigService(db),
+    ...createAdminInvitationCodeService(db),
+    ...createAdminCreditService(db),
+    ...createAdminSubscriptionService(db),
+    ...createAdminMcpServerService(db),
+  };
+}
+
+export type AdminService = ReturnType<typeof createAdminService>;

@@ -48,7 +48,6 @@
     "@tiptap/starter-kit": "^3.22.1",
     "@xyflow/react": "^12.10.1",
     "@zapvol/common": "workspace:*",
-    "@zapvol/i18n": "workspace:*",
     "ahooks": "^3.9.7",
     "ai": "^6.0.134",
     "ai-elements": "^1.9.0",

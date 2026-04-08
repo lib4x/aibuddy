@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { useModelService } from "../../context/service-context";
-import type { CreateUserModelInput } from "../../contracts/model.contract";
+import type { CreateUserModelInput, ModelLookupResult } from "../../contracts/model.contract";
 
 export function useModelList() {
   const model = useModelService();
@@ -48,6 +48,16 @@ export function useRemoveUserModel() {
     mutationFn: (id: string) => model.removeUserModel(id),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["model", "user"] });
+    },
+  });
+}
+
+export function useLookupModel() {
+  const model = useModelService();
+  return useMutation({
+    mutationFn: (modelId: string): Promise<ModelLookupResult> => {
+      if (!model.lookupModel) throw new Error("Model lookup is not available on this platform");
+      return model.lookupModel(modelId);
     },
   });
 }

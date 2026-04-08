@@ -4,7 +4,7 @@ import { createMiddleware } from "hono/factory";
 import { err } from "@zapvol/common";
 
 import { db } from "@/db";
-import { userRole } from "@/db/schema";
+import { userRole } from "@/db/schemas";
 
 /**
  * Creates a middleware that checks if the authenticated user has any of the required roles.

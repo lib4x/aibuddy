@@ -80,7 +80,7 @@ export function TaskSidebar({ tasks = [], isLoading = false, taskListRenderer }:
       </SidebarContent>
 
       <SidebarFooter className="p-0 group-data-[collapsible=icon]:hidden">
-        <div className="bg-muted/50 mx-2 mb-2 flex rounded-lg p-1">
+        <div className="bg-secondary mx-2 mb-2 flex rounded-lg p-1">
           {VIEW_TABS.map((tab) => (
             <button
               key={tab.view}
@@ -88,7 +88,7 @@ export function TaskSidebar({ tasks = [], isLoading = false, taskListRenderer }:
               className={cn(
                 "flex flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-md px-2 py-1.5 text-xs font-medium transition-all",
                 activeView === tab.view
-                  ? "bg-background text-foreground shadow-sm"
+                  ? "bg-popover text-popover-foreground shadow-sm"
                   : "text-muted-foreground hover:text-foreground",
               )}
               title={t(tab.i18nKey)}

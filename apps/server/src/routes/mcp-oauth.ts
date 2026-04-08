@@ -2,18 +2,27 @@ import crypto from "node:crypto";
 import { eq } from "drizzle-orm";
 import { Hono } from "hono";
 
+import { createMcpService } from "@zapvol/backend";
+
+import { injectCredentials } from "@/lib/inject-credentials";
 import { createLogger } from "@/lib/logger";
 import { getMcpOAuthConfig } from "@/lib/mcp-oauth-config";
 import type { AppEnv, AuthUser } from "@/lib/types";
 import { auth } from "@/auth";
 import { db } from "@/db";
-import { mcpServer } from "@/db/schema";
-import { createMcpServerService } from "@/services/mcp-server-service";
+import { mcpServer } from "@/db/schemas";
+import { createServerOAuthTokenRefresher } from "@/infra/server-oauth-refresher";
+import { createMcpRepository } from "@/repositories/mcp-repository";
 
 const log = createLogger("mcp-oauth");
-const mcpServerService = createMcpServerService(db);
 
 const app = new Hono<AppEnv>();
+const mcpService = createMcpService(
+  createMcpRepository(db),
+  createServerOAuthTokenRefresher(),
+  injectCredentials,
+  createLogger("mcp-oauth"),
+);
 
 // ============================================================================
 // HMAC state signing — prevents CSRF / state tampering
@@ -211,7 +220,7 @@ app.get("/callback", async (c) => {
     if (tokens.expires_in) credentials.expires_in = String(tokens.expires_in);
     if (tokens.scope) credentials.scope = String(tokens.scope);
 
-    await mcpServerService.saveCredential(userId, mcpServerId, credentials);
+    await mcpService.saveCredential(userId, mcpServerId, credentials);
 
     log.info("mcp-oauth.tokens_saved", { userId, provider, mcpServerId });
 

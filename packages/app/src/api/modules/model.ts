@@ -1,6 +1,6 @@
 import type { Model } from "@zapvol/common";
 
-import type { CreateUserModelInput } from "../../contracts/model.contract";
+import type { CreateUserModelInput, ModelLookupResult } from "../../contracts/model.contract";
 import type { RequestFn } from "../request";
 
 export function createModelModule(request: RequestFn) {
@@ -17,5 +17,11 @@ export function createModelModule(request: RequestFn) {
       }),
 
     removeUserModel: (id: string) => request<void>(`/api/models/user/${id}`, { method: "DELETE" }),
+
+    lookupModel: (modelId: string) =>
+      request<ModelLookupResult>(`/api/models/lookup`, {
+        method: "POST",
+        body: JSON.stringify({ modelId }),
+      }),
   };
 }

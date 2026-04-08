@@ -1,0 +1,42 @@
+{
+  "loading": "Loading...",
+  "save": "Save",
+  "cancel": "Cancel",
+  "delete": "Delete",
+  "confirm": "Confirm",
+  "search": "Search",
+  "settings": "Settings",
+  "language": "Language",
+  "notifications": "Notifications",
+  "aiAssistant": {
+    "title": "AI Assistant",
+    "guidancePlaceholder": "Additional instructions (optional)...",
+    "apply": "Apply",
+    "discard": "Discard",
+    "stop": "Stop",
+    "actions": {
+      "improve": "Improve",
+      "expand": "Expand",
+      "summarize": "Summarize",
+      "translate": "Translate",
+      "generate": "Generate",
+      "optimize": "Optimize"
+    }
+  },
+  "error": {
+    "title": "Something went wrong",
+    "unknown": "An unexpected error occurred.",
+    "reload": "Reload Application",
+    "notFound": "Not Found",
+    "notFoundDesc": "The page you're looking for doesn't exist or has been moved.",
+    "backHome": "Back to Home"
+  },
+  "userMenu": {
+    "upgrade": "Upgrade to Pro",
+    "account": "Account",
+    "billing": "Billing",
+    "notifications": "Notifications",
+    "logout": "Log out",
+    "loggingOut": "Logging out..."
+  }
+}

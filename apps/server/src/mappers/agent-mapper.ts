@@ -1,6 +1,6 @@
 import type { Agent, AgentConfig, AgentDetail } from "@zapvol/common";
 
-import type { agent } from "@/db/schema";
+import type { agent } from "@/db/schemas";
 
 type AgentRow = typeof agent.$inferSelect;
 

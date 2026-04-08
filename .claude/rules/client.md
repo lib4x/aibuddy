@@ -1,7 +1,6 @@
 ---
 paths:
-  - "packages/app/**/*.{ts,tsx}"
-  - "packages/i18n/**/*.{ts,json}"
+  - "packages/app/**/*.{ts,tsx,json}"
   - "apps/web/**/*.{ts,tsx}"
   - "apps/desktop/**/*.{ts,tsx}"
 ---
@@ -57,19 +56,31 @@ return useQuery({ queryFn: () => api.chat.listChats() });
 
 ## Platform Differences
 
-| Aspect          | Web                        | Desktop                              |
-| --------------- | -------------------------- | ------------------------------------ |
-| Router          | `BrowserRouter`            | `HashRouter`                         |
-| Auth            | better-auth client (HTTP)  | Local stub / future OAuth            |
-| Data access     | API module passed directly | IPC → SQLite + API client            |
-| Agent transport | HTTP POST → SSE            | IPC → main process → AI SDK          |
-| Service wiring  | `api.chat` passed as-is    | `createDesktopChatService()` factory |
+| Aspect          | Web                        | Desktop                                   |
+| --------------- | -------------------------- | ----------------------------------------- |
+| Router          | `BrowserRouter`            | `HashRouter`                              |
+| Auth            | better-auth client (HTTP)  | Local stub / future remote API            |
+| Data access     | API module passed directly | IPC → SQLite repository + @zapvol/backend |
+| Agent transport | HTTP POST → SSE            | IPC → main process → AI SDK               |
+| Service wiring  | `api.chat` passed as-is    | `createChatService()` from `ipc/`         |
+| Backend logic   | @zapvol/backend + PG repo  | @zapvol/backend + SQLite repo             |
 
 Platform visibility controlled by `platform` field in `route-config.tsx` (`"web"`, `"desktop"`, `"both"`).
 
+## Desktop Architecture (main process)
+
+```
+handlers/        → IPC glue only: ipcMain.handle + service call (like server routes)
+repositories/    → SQLite implementations of @zapvol/backend interfaces
+validators/      → Desktop-specific validators (API key validation via real API calls)
+db/              → SQLite schema + init
+```
+
+Services come from `@zapvol/backend`, assembled in `handlers/index.ts` with SQLite repositories.
+
 ## Client Path Aliases
 
-- `@zapvol/common`, `@zapvol/app`, `@zapvol/i18n` — workspace packages
+- `@zapvol/common`, `@zapvol/app` — workspace packages
 - `@/*` — resolves to `./src/*` within each package
 - In apps/web and apps/desktop: `@` resolves to `packages/app/src` (via Vite alias)
 

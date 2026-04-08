@@ -97,13 +97,13 @@ export function TaskToolWorkspace({
   const summary = getToolSummary(toolName, toolInput);
 
   return (
-    <div className="animate-in slide-in-from-right-10 flex w-1/2 shrink-0 flex-col py-2 pr-2 pl-1 duration-300">
-      <div className="bg-muted flex h-full flex-col gap-0 overflow-hidden rounded-lg py-0 shadow-sm">
+    <div className="animate-in slide-in-from-right-10 flex w-1/2 shrink-0 flex-col py-1.5 pr-1.5 pl-1 duration-300">
+      <div className="bg-muted flex h-full flex-col overflow-hidden rounded-lg">
         {/* Header */}
         <div className="flex h-12 shrink-0 items-center justify-between px-4">
           <div className="flex items-center gap-2">
             <Blocks className="text-muted-foreground size-4 shrink-0" />
-            <span className="text-foreground text-sm leading-none font-medium">Workspace</span>
+            <span className="text-foreground text-sm leading-none font-medium">{t("workspace.title")}</span>
             <span className="text-muted-foreground/40 leading-none select-none">/</span>
             <div className="text-muted-foreground flex items-center gap-1.5 text-xs leading-none">
               <ToolIcon className="size-3.5 shrink-0" />
@@ -126,7 +126,7 @@ export function TaskToolWorkspace({
           </Button>
         </div>
 
-        {/* Content */}
+        {/* Content — ToolRoot (panel) 自带 bg-background + border + rounded */}
         <div className="min-h-0 flex-1 px-2 pb-0">
           {toolPart && ToolComponent && toolConfig ? (
             <ToolViewProvider displayMode={toolConfig.displayMode}>
@@ -139,7 +139,7 @@ export function TaskToolWorkspace({
           ) : (
             <div className="text-muted-foreground flex h-full flex-col items-center justify-center gap-2 p-10">
               <Blocks className="size-8 opacity-20" />
-              <span>No active tool selected</span>
+              <span>{t("workspace.noActiveTool")}</span>
             </div>
           )}
         </div>

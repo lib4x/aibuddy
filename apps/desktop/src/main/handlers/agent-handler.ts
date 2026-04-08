@@ -1,21 +1,45 @@
-import type { UIMessage } from "ai";
-import { convertToModelMessages } from "ai";
-import { eq } from "drizzle-orm";
+/**
+ * Desktop agent handler — mirrors server task-orchestrator.ts
+ *
+ * Uses createUIMessageStream({ execute, onFinish }) pattern:
+ * - execute: sandbox init, build agent stream → writer.merge()
+ * - onFinish: receives finalized messages with ALL parts → persist to DB
+ *
+ * Desktop-specific: no distributed lock, no Redis resume, no credit check.
+ * Stream is piped via IPC instead of HTTP SSE.
+ *
+ * Data-part events (AGENT_STATE, TITLE_UPDATED, etc.) are written into the
+ * UIMessageStreamWriter — they travel inside the SSE stream alongside message
+ * chunks, so the renderer receives them through the same `agent:chunk` channel.
+ */
+
+import { createUIMessageStream, createUIMessageStreamResponse, type UIMessageStreamWriter } from "ai";
 import { ipcMain, type BrowserWindow } from "electron";
 
-import { ALL_TOOL_KEYS, buildAgentStream, registerCoreTools, zapvolContextSchema } from "@zapvol/agent-core";
-import { NodeSandbox } from "@zapvol/sandbox";
+import type { ZapvolMessage } from "@zapvol/common";
+import { AgentStateKey, DataPartEvent, extractContentForTitle } from "@zapvol/common";
+import {
+  buildAgentStream,
+  createModel,
+  NodeSandbox,
+  registerCoreTools,
+  zapvolContextSchema,
+  type AgentConfigServiceInstance,
+  type ApiKeyServiceInstance,
+  type CompactionDeps,
+  type Logger,
+  type StepUsageData,
+  type StreamWriter,
+  type TaskServiceInstance,
+  type TitleServiceInstance,
+} from "@zapvol/backend";
 
-import type { DesktopDatabase } from "../db";
-import { message, task } from "../db/schema";
-import { loadProviderKeys } from "./api-key-handler";
+const LOCAL_USER = "local-user";
 
 /** Map of taskId → AbortController for active agent runs */
 const activeRuns = new Map<string, AbortController>();
 
-/** Register tools once at module load */
 let toolsRegistered = false;
-
 function ensureToolsRegistered() {
   if (toolsRegistered) return;
   registerCoreTools();
@@ -23,27 +47,31 @@ function ensureToolsRegistered() {
 }
 
 /**
- * Pipe a ReadableStream<UIMessageChunk> to the renderer as SSE-formatted IPC events.
+ * Adapt UIMessageStreamWriter to StreamWriter interface.
  *
- * The stream from buildAgentStream contains UIMessageChunk objects.
- * We serialize each chunk to SSE format (`data: {...}\n\n`) matching
- * what createUIMessageStreamResponse would produce, then send via IPC.
+ * Data-part events are encoded into the SSE stream so the renderer
+ * receives them through the existing `agent:chunk` IPC channel —
+ * no extra IPC channel needed.
  */
-async function pipeStreamToRenderer(stream: ReadableStream, win: BrowserWindow, taskId: string) {
+function toStreamWriter(writer: UIMessageStreamWriter): StreamWriter {
+  return {
+    write(event) {
+      writer.write(event);
+    },
+  };
+}
+
+/** Read SSE byte stream and pipe chunks to renderer via IPC */
+async function pipeStreamToRenderer(stream: ReadableStream<Uint8Array>, win: BrowserWindow, taskId: string) {
   const reader = stream.getReader();
+  const decoder = new TextDecoder();
 
   try {
     while (true) {
       const { done, value } = await reader.read();
       if (done) break;
-
-      // Each chunk is a UIMessageChunk object — serialize to SSE format
-      const sseChunk = `data: ${JSON.stringify(value)}\n\n`;
-      win.webContents.send("agent:chunk", sseChunk);
+      win.webContents.send("agent:chunk", decoder.decode(value, { stream: true }));
     }
-
-    // Send the SSE done marker, then signal completion
-    win.webContents.send("agent:chunk", "data: [DONE]\n\n");
     win.webContents.send("agent:done", { taskId });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Agent stream failed";
@@ -54,102 +82,215 @@ async function pipeStreamToRenderer(stream: ReadableStream, win: BrowserWindow, 
   }
 }
 
-export function registerAgentHandlers(db: DesktopDatabase, getWindow: () => BrowserWindow | null) {
+export function registerAgentHandlers(
+  taskService: TaskServiceInstance,
+  titleService: TitleServiceInstance,
+  apiKeyService: ApiKeyServiceInstance,
+  agentConfigService: AgentConfigServiceInstance,
+  log: Logger,
+  getWindow: () => BrowserWindow | null,
+) {
   ensureToolsRegistered();
 
-  ipcMain.handle("agent:run", async (_event, params: { messages: UIMessage[]; chatId: string; modelId?: string }) => {
-    const win = getWindow();
-    if (!win) return;
+  ipcMain.handle(
+    "agent:run",
+    async (_event, params: { message: Record<string, unknown>; chatId: string; modelId?: string }) => {
+      const win = getWindow();
+      if (!win) return;
 
-    const { messages, chatId: taskId, modelId } = params;
+      const { message: body, chatId: taskId } = params;
 
-    // Abort any existing run for this task
-    const existing = activeRuns.get(taskId);
-    if (existing) {
-      existing.abort();
-      activeRuns.delete(taskId);
-    }
+      // Abort any existing run for this task
+      const existing = activeRuns.get(taskId);
+      if (existing) {
+        existing.abort();
+        activeRuns.delete(taskId);
+      }
 
-    const abortController = new AbortController();
-    activeRuns.set(taskId, abortController);
+      const abortController = new AbortController();
+      activeRuns.set(taskId, abortController);
 
-    try {
-      // Build context with sandbox
-      const sandbox = new NodeSandbox(taskId);
-      await sandbox.ensureReady();
+      try {
+        // 1. Persist inbound message (like server does before streaming)
+        const taskDetail = await taskService.get(LOCAL_USER, taskId);
+        await taskService.persistInboundMessage(taskId, body, taskDetail.messageCount);
 
-      const context = zapvolContextSchema.parse({
-        taskId,
-        userId: "local-user",
-        sandbox,
-      });
+        // 2. Load task data from DB (messages, compactionMap, assistantMessageId)
+        const { uiMessages, compactionMap, assistantMessageId, oldAssistantMessage } =
+          await taskService.loadTaskData(taskId);
 
-      // Convert UI messages to model messages
-      const modelMessages = await convertToModelMessages(messages);
-      const assistantMessageId = crypto.randomUUID();
+        log.info("stream.starting", { taskId, msgCount: uiMessages.length, compactionEntries: compactionMap.size });
 
-      // Load stored BYOK keys
-      const providerKeys = loadProviderKeys(db);
+        // 3. Shared mutable refs — written inside execute, read in onFinish
+        const sandbox = new NodeSandbox(taskId);
+        let stepUsagesRef: StepUsageData[] = [];
+        let compactionDeps: CompactionDeps | undefined;
+        let contextRef: Awaited<ReturnType<typeof zapvolContextSchema.parse>> | undefined;
 
-      // Build and run the agent stream
-      const { stream, agentResult } = await buildAgentStream({
-        context,
-        messages,
-        initialModelMessages: modelMessages,
-        initialMessageCount: messages.length,
-        assistantMessageId,
-        toolKeys: [...ALL_TOOL_KEYS],
-        abortSignal: abortController.signal,
-        modelId,
-        providerKeys: Object.keys(providerKeys).length > 0 ? providerKeys : undefined,
-      });
+        // 4. Resolve agent config
+        // Extract model from last user message in DB (same as server task-orchestrator)
+        const lastUserMsg = uiMessages.filter((m) => m.role === "user").pop();
+        const explicitModelSlug = (lastUserMsg?.metadata as { modelId?: string } | undefined)?.modelId;
 
-      // Pipe stream chunks to renderer via IPC (fire-and-forget)
-      void pipeStreamToRenderer(stream!, win, taskId);
+        const providerKeys = await apiKeyService.loadProviderKeys(LOCAL_USER);
+        const hasUserKeys = Object.keys(providerKeys).length > 0;
 
-      // Persist assistant message after stream completes
-      void agentResult.text.then(async (text) => {
-        try {
-          const now = Date.now();
+        const [agentConfig] = await Promise.all([
+          agentConfigService.resolveAgentConfig(LOCAL_USER, hasUserKeys ? "pro" : "lite", explicitModelSlug),
+          sandbox.ensureReady(),
+        ]);
 
-          // Get current message count
-          const row = db.select({ messageCount: task.messageCount }).from(task).where(eq(task.id, taskId)).get();
-          const currentCount = row?.messageCount ?? 0;
-          const sequenceNumber = currentCount + 1;
+        // 5. createUIMessageStream — same pattern as server
+        const uiStream = createUIMessageStream<ZapvolMessage>({
+          originalMessages: uiMessages as ZapvolMessage[],
+          generateId: () => assistantMessageId,
 
-          // Insert assistant message
-          db.insert(message)
-            .values({
-              id: assistantMessageId,
+          execute: async ({ writer }) => {
+            // Wrap UIMessageStreamWriter → StreamWriter for ZapvolContext
+            const context = zapvolContextSchema.parse({
               taskId,
-              role: "assistant",
-              parts: JSON.stringify([{ type: "text", text }]),
-              metadata: null,
-              compression: null,
-              sequenceNumber,
-              createdAt: now,
-            })
-            .run();
+              userId: LOCAL_USER,
+              sandbox,
+              writer: toStreamWriter(writer),
+            });
+            contextRef = context;
+            context.write(DataPartEvent.AGENT_INIT, {});
 
-          // Update task counts
-          db.update(task)
-            .set({
-              messageCount: sequenceNumber,
-              lastMessageAt: now,
-              updatedAt: now,
-            })
-            .where(eq(task.id, taskId))
-            .run();
-        } catch {
-          // Persistence failure should not crash the app
+            // Title generation (fire-and-forget, first message only)
+            if (uiMessages.length <= 1) {
+              const firstText = extractContentForTitle(uiMessages[0]?.parts ?? []);
+              void titleService.generateTitle(taskId, firstText).then((title) => {
+                if (title) context.writeTransient(DataPartEvent.TITLE_UPDATED, { taskId, title });
+              });
+            }
+
+            context.workspace = sandbox.workspace;
+
+            // Build compaction deps
+            compactionDeps = {
+              taskId,
+              storage: {
+                async read(path: string) {
+                  try {
+                    return (await sandbox.readFile({ path })).content;
+                  } catch {
+                    return null;
+                  }
+                },
+                async write(path: string, content: string) {
+                  await sandbox.writeFile({ path, content, createDirs: true });
+                },
+              },
+              createModel: (modelId: string) => createModel(modelId, hasUserKeys ? providerKeys : undefined),
+              contextWindow: agentConfig.contextWindow,
+              compactionModelId: agentConfig.compactionModelId,
+              logger: log,
+            };
+
+            // Build agent stream and merge into writer
+            context.writeTransient(DataPartEvent.AGENT_STATE, {
+              text: AgentStateKey.BUILDING_AGENT,
+              type: "progress",
+            });
+
+            const { stream: agentStream, stepUsages } = await buildAgentStream({
+              context,
+              modelId: agentConfig.modelId,
+              maxSteps: agentConfig.maxSteps,
+              toolKeys: agentConfig.toolKeys,
+              stopConditions: agentConfig.stopConditions,
+              providerKeys: hasUserKeys ? providerKeys : undefined,
+              // Messages
+              messages: uiMessages as ZapvolMessage[],
+              assistantMessageId,
+              // Compaction
+              compactionMap,
+              compactionDeps,
+              // Execution
+              abortSignal: abortController.signal,
+            });
+            stepUsagesRef = stepUsages;
+            if (agentStream) {
+              writer.merge(agentStream);
+            }
+          },
+
+          // onFinish — receives finalized messages with ALL parts
+          onFinish: async ({ messages, isAborted }) => {
+            try {
+              const lastMessage = messages?.[messages.length - 1];
+              if (!lastMessage || lastMessage.role !== "assistant") {
+                log.warn("assistant.no_message_on_finish", { taskId });
+                return;
+              }
+
+              const assistantMessage = lastMessage as ZapvolMessage;
+              const contextUsage = stepUsagesRef[stepUsagesRef.length - 1]?.usage;
+
+              // Persist assistant message
+              await taskService.saveAssistantMessage(
+                taskId,
+                assistantMessage,
+                abortController.signal.aborted || isAborted,
+                oldAssistantMessage,
+                contextUsage,
+              );
+
+              // Compaction summary (fire-and-forget)
+              if (compactionDeps) {
+                void taskService.generateCompactionSummary(
+                  taskId,
+                  messages as ZapvolMessage[],
+                  assistantMessage,
+                  compactionDeps,
+                );
+              }
+
+              // Save execution records (token usage + subagent)
+              const subagentExecs = contextRef?.subagentExecutions ?? [];
+              await taskService.saveExecutionRecords(
+                taskId,
+                LOCAL_USER,
+                assistantMessage.id,
+                stepUsagesRef,
+                subagentExecs,
+              );
+
+              log.info("assistant.persisted", {
+                taskId,
+                messageId: assistantMessage.id,
+                steps: stepUsagesRef.length,
+              });
+            } catch (error) {
+              log.error("assistant.persist_failed", { taskId, error });
+            } finally {
+              activeRuns.delete(taskId);
+            }
+          },
+
+          onError: (error) => {
+            log.error("stream.error", { taskId, error });
+            activeRuns.delete(taskId);
+            return error instanceof Error ? error.message : "An unexpected error occurred";
+          },
+        });
+
+        // 6. Convert protocol stream → SSE bytes, then pipe via IPC
+        const sseResponse = createUIMessageStreamResponse({ stream: uiStream });
+        if (sseResponse.body) {
+          void pipeStreamToRenderer(sseResponse.body, win, taskId);
+        } else {
+          win.webContents.send("agent:error", { error: "Empty stream response", taskId });
+          activeRuns.delete(taskId);
         }
-      });
-    } catch (error) {
-      const errorMessage = error instanceof Error ? error.message : "Failed to start agent";
-      win.webContents.send("agent:error", { error: errorMessage, taskId });
-      activeRuns.delete(taskId);
-    }
-  });
+      } catch (error) {
+        const errorMessage = error instanceof Error ? error.message : "Failed to start agent";
+        log.error("agent.run_failed", { taskId, error });
+        win.webContents.send("agent:error", { error: errorMessage, taskId });
+        activeRuns.delete(taskId);
+      }
+    },
+  );
 
   ipcMain.handle("agent:abort", async (_event, chatId: string) => {
     const controller = activeRuns.get(chatId);

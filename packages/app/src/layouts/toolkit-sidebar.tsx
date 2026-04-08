@@ -44,7 +44,7 @@ export function ToolkitSidebar() {
       {/* Bottom tab bar */}
       <SidebarFooter className="p-0">
         <div className="px-2 py-2 group-data-[collapsible=icon]:px-1">
-          <div className="bg-muted/50 flex rounded-lg p-1 group-data-[collapsible=icon]:flex-col">
+          <div className="bg-secondary flex rounded-lg p-1 group-data-[collapsible=icon]:flex-col">
             {TOOLKIT_TABS.map((tab) => (
               <button
                 key={tab.id}
@@ -53,7 +53,7 @@ export function ToolkitSidebar() {
                   "flex flex-1 items-center justify-center gap-1.5 rounded-md px-2 py-1.5 text-xs font-medium transition-all",
                   "group-data-[collapsible=icon]:py-2",
                   activeTab === tab.id
-                    ? "bg-background text-foreground shadow-sm"
+                    ? "bg-popover text-popover-foreground shadow-sm"
                     : "text-muted-foreground hover:text-foreground",
                 )}
                 title={t(tab.labelKey)}

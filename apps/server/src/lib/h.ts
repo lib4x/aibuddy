@@ -58,7 +58,7 @@ type HandlerFn<
  * Returns a Hono Handler that composes auth, validation, and the business handler.
  *
  * @example
- * app.post("/", h({ auth: true, body: schema, status: 201 }, async ({ user, body }) => {
+ * app.post("/", h({ auth: true, body: schemas, status: 201 }, async ({ user, body }) => {
  *   return taskService.create(user.id, body);
  * }));
  */

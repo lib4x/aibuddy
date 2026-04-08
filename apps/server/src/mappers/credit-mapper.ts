@@ -1,4 +1,4 @@
-import type { creditBalance, creditLedger, userSubscription } from "@/db/schema";
+import type { creditBalance, creditLedger, userSubscription } from "@/db/schemas";
 
 type CreditBalanceRow = typeof creditBalance.$inferSelect;
 type CreditLedgerRow = typeof creditLedger.$inferSelect;

@@ -11,6 +11,7 @@ import { buildReconnectToStreamRequest, buildSendMessagesRequest } from "@zapvol
 import { shouldSendAutomatically } from "@zapvol/common/ai/utils";
 
 import { Island } from "@/components/layout/island";
+import { useTransport } from "@/context/transport-context";
 import { useAbortTask, useTask, useTaskMessages } from "@/hooks/queries/use-task";
 import { useTaskUIActions } from "@/stores/task-ui-store";
 
@@ -114,15 +115,18 @@ function TaskDetailContent({ id, title, isActive, historicMessages, streamStatus
   const { handleDataEvent } = useTaskEvents(id);
   const { setTaskAgentStatus } = useTaskUIActions();
   const didAutoSendRef = useRef(false);
+  const { customFetch } = useTransport();
 
   const initialMessages = useMemo(() => toZapvolMessages(historicMessages), [historicMessages]);
 
-  // Transport: send messages + reconnect to stream — mirrors myna exactly
+  // Transport: send messages + reconnect to stream
+  // On web: default fetch (HTTP to server). On desktop: customFetch (IPC to main process).
   const transport = useMemo(
     () =>
       new DefaultChatTransport({
         api: `/api/tasks/${id}/messages`,
         credentials: "include",
+        fetch: customFetch,
         prepareSendMessagesRequest: (options) => {
           return buildSendMessagesRequest(options);
         },
@@ -130,7 +134,7 @@ function TaskDetailContent({ id, title, isActive, historicMessages, streamStatus
           return buildReconnectToStreamRequest(options);
         },
       }),
-    [id],
+    [id, customFetch],
   );
 
   // useChat: messages from initialMessages, resume by streamStatus, sendAutomaticallyWhen for auto-send
@@ -165,9 +169,13 @@ function TaskDetailContent({ id, title, isActive, historicMessages, streamStatus
       void queryClient.invalidateQueries({ queryKey: ["task", "list"] });
     },
     onError: (error) => {
-      toast.error(error.message);
+      toast.error(error.message || "An unexpected error occurred");
       clearPending(id);
       setTaskAgentStatus(id, null);
+      // Refresh task data so error state (persisted by server onError) is reflected
+      void queryClient.invalidateQueries({ queryKey: ["task", "detail", id] });
+      void queryClient.invalidateQueries({ queryKey: ["task", "messages", id] });
+      void queryClient.invalidateQueries({ queryKey: ["task", "list"] });
     },
   });
 
@@ -228,7 +236,7 @@ function TaskDetailContent({ id, title, isActive, historicMessages, streamStatus
       <div className="flex min-w-0 flex-1 flex-col">
         <TaskHeader taskId={id} title={title} isActive={isActive} isStreaming={isStreaming} />
         <TaskConversation messages={messages} status={status} addToolOutput={addToolOutput} />
-        <div className="min-h-0 shrink pt-2">
+        <div className="shrink-0 pt-2">
           <div className="mx-auto w-full max-w-3xl">
             <TaskInput
               taskId={id}

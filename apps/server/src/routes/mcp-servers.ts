@@ -9,22 +9,30 @@ import {
   saveMcpCredentialSchema,
   updateMcpServerSchema,
 } from "@zapvol/common";
+import { AppError, createMcpService } from "@zapvol/backend";
 
-import { AppError } from "@/lib/app-error";
 import { h } from "@/lib/h";
+import { injectCredentials } from "@/lib/inject-credentials";
+import { createLogger } from "@/lib/logger";
 import { mcpClientManager } from "@/lib/mcp-client-manager";
 import type { AppEnv } from "@/lib/types";
 import { db } from "@/db";
-import { createMcpServerService } from "@/services/mcp-server-service";
+import { createServerOAuthTokenRefresher } from "@/infra/server-oauth-refresher";
+import { createMcpRepository } from "@/repositories/mcp-repository";
 
 const app = new Hono<AppEnv>();
-const mcpServerService = createMcpServerService(db);
+const mcpService = createMcpService(
+  createMcpRepository(db),
+  createServerOAuthTokenRefresher(),
+  injectCredentials,
+  createLogger("mcp"),
+);
 
 // GET /api/mcp-servers
 app.get(
   "/",
   h({ auth: true }, async ({ user }) => {
-    return mcpServerService.list(user.id);
+    return mcpService.listServers(user.id);
   }),
 );
 
@@ -32,7 +40,11 @@ app.get(
 app.post(
   "/",
   h({ auth: true, body: createMcpServerSchema, status: 201 }, async ({ user, body }) => {
-    return mcpServerService.create(user.id, body);
+    return mcpService.addServer(user.id, {
+      name: body.name,
+      displayName: body.name,
+      transport: { type: "stdio", command: body.command, args: body.args ?? [], env: body.env ?? {} },
+    });
   }),
 );
 
@@ -42,19 +54,18 @@ app.post(
 app.post(
   "/install",
   h({ auth: true, body: installMcpServerSchema }, async ({ user, body }) => {
-    const server = await mcpServerService.installServer(user.id, body.mcpServerId, body.credentials);
+    const server = await mcpService.installServer(user.id, body.mcpServerId, body.credentials);
     // Async tool sync — non-blocking, don't fail the install if discovery fails
-    void mcpServerService
+    void mcpService
       .resolveServer(user.id, body.mcpServerId)
       .then((resolved) => mcpClientManager.discoverTools(resolved))
-      .then(({ tools }) => mcpServerService.syncTools(body.mcpServerId, tools))
+      .then(({ tools }) => mcpService.syncTools(body.mcpServerId, tools))
       .catch(() => {});
     return server;
   }),
 );
 
 // POST /api/mcp-servers/discover — test connection to a transport config
-// Uses raw Hono handler because h() doesn't expose body without schema
 app.post("/discover", async (c) => {
   const body = await c.req.json();
   const transport = body.transport as McpTransportConfig;
@@ -70,7 +81,7 @@ app.post("/discover", async (c) => {
 app.put(
   "/credentials",
   h({ auth: true, body: saveMcpCredentialSchema }, async ({ user, body }) => {
-    await mcpServerService.saveCredential(user.id, body.mcpServerId, body.credentials);
+    await mcpService.saveCredential(user.id, body.mcpServerId, body.credentials);
     return { saved: true };
   }),
 );
@@ -79,7 +90,7 @@ app.put(
 app.delete(
   "/credentials",
   h({ auth: true, body: deleteMcpCredentialSchema }, async ({ user, body }) => {
-    await mcpServerService.deleteCredential(user.id, body.mcpServerId);
+    await mcpService.deleteCredential(user.id, body.mcpServerId);
     return null;
   }),
 );
@@ -90,7 +101,7 @@ app.delete(
 app.get(
   "/:id",
   h({ auth: true }, async ({ user, params }) => {
-    return mcpServerService.get(user.id, params.id);
+    return mcpService.getServer(user.id, params.id);
   }),
 );
 
@@ -98,7 +109,7 @@ app.get(
 app.patch(
   "/:id",
   h({ auth: true, body: updateMcpServerSchema }, async ({ user, params, body }) => {
-    return mcpServerService.update(user.id, params.id, body);
+    return mcpService.updateServer(user.id, params.id, body);
   }),
 );
 
@@ -106,7 +117,7 @@ app.patch(
 app.delete(
   "/:id",
   h({ auth: true }, async ({ user, params }) => {
-    return mcpServerService.remove(user.id, params.id);
+    return mcpService.removeServer(user.id, params.id);
   }),
 );
 
@@ -114,9 +125,7 @@ app.delete(
 app.get(
   "/:id/tools",
   h({ auth: true }, async ({ user, params }) => {
-    const tools = await mcpServerService.listTools(params.id);
-    const settings = await mcpServerService.getToolSettings(user.id, params.id);
-    return { tools, settings };
+    return mcpService.listServerToolsWithSettings(params.id, user.id);
   }),
 );
 
@@ -124,20 +133,19 @@ app.get(
 app.post(
   "/:id/tools/refresh",
   h({ auth: true }, async ({ user, params }) => {
-    const resolved = await mcpServerService.resolveServer(user.id, params.id);
+    const resolved = await mcpService.resolveServer(user.id, params.id);
     let discovered;
     try {
       ({ tools: discovered } = await mcpClientManager.discoverTools(resolved));
     } catch (error) {
       const msg = error instanceof Error ? error.message : "Failed to connect to MCP server";
-      // Detect auth failures → tell frontend to re-authorize
       if (msg.includes("401") || msg.includes("invalid_token") || msg.includes("unauthorized")) {
         throw new AppError("MCP_AUTH_EXPIRED", "Authorization expired. Please re-authorize.", 401);
       }
       throw new AppError("MCP_DISCOVER_FAILED", `Tool discovery failed: ${msg}`, 502);
     }
-    const tools = await mcpServerService.syncTools(params.id, discovered);
-    const settings = await mcpServerService.getToolSettings(user.id, params.id);
+    const tools = await mcpService.syncTools(params.id, discovered);
+    const settings = await mcpService.getToolSettings(user.id, params.id);
     return { tools, settings };
   }),
 );
@@ -146,7 +154,7 @@ app.post(
 app.put(
   "/:id/tools/settings",
   h({ auth: true, body: batchUpdateToolSettingsSchema }, async ({ user, params, body }) => {
-    return mcpServerService.updateToolSettings(user.id, params.id, body.settings);
+    return mcpService.updateToolSettings(user.id, params.id, body.settings);
   }),
 );
 

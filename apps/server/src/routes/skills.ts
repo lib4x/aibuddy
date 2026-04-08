@@ -2,15 +2,16 @@ import { Hono } from "hono";
 
 import { installSkillSchema, skillDetailQuerySchema, skillFileQuerySchema, updateSkillSchema } from "@zapvol/common";
 import type { SkillSource } from "@zapvol/common";
+import { createSkillService } from "@zapvol/backend";
 
 import { h } from "@/lib/h";
+import { createLogger } from "@/lib/logger";
 import type { AppEnv } from "@/lib/types";
 import { db } from "@/db";
-import { createCreditService } from "@/services/credit-service";
-import { createSkillService } from "@/services/skill-service";
+import { createSkillRepository } from "@/repositories/skill-repository";
 
 const app = new Hono<AppEnv>();
-const skillService = createSkillService(db, createCreditService(db));
+const skillService = createSkillService(createSkillRepository(db), createLogger("skill"));
 
 // GET /api/skills — list all skills (system + user)
 app.get(

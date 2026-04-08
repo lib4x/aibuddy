@@ -1,4 +1,4 @@
-import type { project } from "@/db/schema";
+import type { project } from "@/db/schemas";
 
 type ProjectRow = typeof project.$inferSelect;
 

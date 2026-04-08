@@ -6,12 +6,16 @@ import { defineConfig } from "electron-vite";
 export default defineConfig({
   main: {
     build: {
-      externalizeDeps: true,
+      externalizeDeps: {
+        exclude: ["@zapvol/common", "@zapvol/backend"],
+      },
     },
   },
   preload: {
     build: {
-      externalizeDeps: true,
+      externalizeDeps: {
+        exclude: ["@zapvol/common"],
+      },
     },
   },
   renderer: {

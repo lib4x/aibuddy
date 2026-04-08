@@ -1,14 +1,21 @@
 import { Hono } from "hono";
 
 import { createApiKeySchema, updateApiKeySchema, validateApiKeySchema } from "@zapvol/common";
+import { createApiKeyService, createPlaintextKeyEncryption } from "@zapvol/backend";
 
 import { h } from "@/lib/h";
+import { createLogger } from "@/lib/logger";
 import type { AppEnv } from "@/lib/types";
 import { db } from "@/db";
-import { createApiKeyService } from "@/services/api-key-service";
+import { createApiKeyRepository } from "@/repositories/api-key-repository";
 
 const app = new Hono<AppEnv>();
-const apiKeyService = createApiKeyService(db);
+const apiKeyService = createApiKeyService(
+  createApiKeyRepository(db),
+  createPlaintextKeyEncryption(),
+  undefined,
+  createLogger("api-key"),
+);
 
 // GET /api/api-keys
 app.get(

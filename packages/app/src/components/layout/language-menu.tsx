@@ -1,8 +1,6 @@
 import { Check, Globe } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
-import { supportedLanguages, type Language } from "@zapvol/i18n";
-
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -12,10 +10,13 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import chinaFlag from "@/assets/flags/china.svg";
+import usaFlag from "@/assets/flags/usa.svg";
+import { supportedLanguages, type Language } from "@/i18n/i18n";
 
 const FLAGS: Record<string, string> = {
-  en: "/flags/usa.svg",
-  zh: "/flags/china.svg",
+  en: usaFlag,
+  zh: chinaFlag,
 };
 
 export function LanguageMenu() {

@@ -1,7 +1,7 @@
 /**
  * AI 相关类型定义
  *
- * 注意: ZapvolContext schema 的 .transform() 方法注入模式已移到 agent-core
+ * 注意: ZapvolContext schemas 的 .transform() 方法注入模式已移到 agent-core
  * 此文件只保留纯类型定义
  */
 

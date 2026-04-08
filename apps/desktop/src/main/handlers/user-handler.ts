@@ -1,42 +1,23 @@
 import { ipcMain } from "electron";
 
-export function registerUserHandlers() {
+import type { UserServiceInstance } from "@zapvol/backend";
+
+const LOCAL_USER = "local-user";
+
+export function registerUserHandlers(userService: UserServiceInstance) {
   ipcMain.handle("user:getProfile", async () => {
-    // TODO: read local user profile from SQLite
-    return {
-      id: "local-user",
-      email: "local@zapvol.desktop",
-      username: "local",
-      name: "Local User",
-      avatar: null,
-      isInvited: true,
-      isVerified: true,
-      roles: [],
-      primaryAuthMethod: "credentials",
-    };
+    return userService.getProfile(LOCAL_USER);
   });
 
-  ipcMain.handle("user:updateProfile", async (_event, _data: unknown) => {
-    // TODO: update local user profile in SQLite
-    return {
-      id: "local-user",
-      email: "local@zapvol.desktop",
-      username: "local",
-      name: "Local User",
-      avatar: null,
-      isInvited: true,
-      isVerified: true,
-      roles: [],
-      primaryAuthMethod: "credentials",
-    };
+  ipcMain.handle("user:updateProfile", async (_event, data: { name?: string; username?: string }) => {
+    return userService.updateProfile(LOCAL_USER, data);
   });
 
-  ipcMain.handle("user:updatePassword", async (_event, _data: unknown) => {
-    // TODO: update local password
+  ipcMain.handle("user:updatePassword", async () => {
+    // Desktop local user has no password — no-op
   });
 
-  ipcMain.handle("user:updateAvatar", async (_event, _avatar: string) => {
-    // TODO: store avatar locally
-    return { avatar: _avatar };
+  ipcMain.handle("user:updateAvatar", async (_event, avatar: string) => {
+    return userService.updateAvatar(LOCAL_USER, avatar);
   });
 }

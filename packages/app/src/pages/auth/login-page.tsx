@@ -1,3 +1,4 @@
+import { Icon } from "@iconify/react";
 import { useTranslation } from "react-i18next";
 
 import { Button } from "@/components/ui/button";
@@ -54,6 +55,7 @@ export function LoginPage() {
                 disabled={login.isPending}
                 className="h-10"
               >
+                <Icon icon="simple-icons:google" className="size-4" />
                 Google
               </Button>
               <Button
@@ -63,6 +65,7 @@ export function LoginPage() {
                 disabled={login.isPending}
                 className="h-10"
               >
+                <Icon icon="simple-icons:github" className="size-4" />
                 GitHub
               </Button>
             </div>

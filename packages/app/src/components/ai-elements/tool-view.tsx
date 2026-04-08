@@ -112,7 +112,7 @@ export function ToolRoot({ children, className }: ToolRootProps) {
     return (
       <div
         className={cn(
-          "bg-background relative flex h-full w-full flex-col overflow-hidden rounded-xl border shadow-sm",
+          "bg-card text-card-foreground relative flex h-full w-full flex-col overflow-hidden rounded-xl border shadow-sm",
           className,
         )}
       >

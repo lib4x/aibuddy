@@ -19,6 +19,7 @@ export interface Model {
   threshold: number;
   minTier: ModelTier;
   capabilities: Record<string, boolean>;
+  enabled: boolean;
 }
 
 export interface TierConfig {

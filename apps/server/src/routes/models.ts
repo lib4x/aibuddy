@@ -1,12 +1,15 @@
 import { Hono } from "hono";
 
+import { createModelService } from "@zapvol/backend";
+
 import { h } from "@/lib/h";
+import { createLogger } from "@/lib/logger";
 import type { AppEnv } from "@/lib/types";
 import { db } from "@/db";
-import { createModelService } from "@/services/model-service";
+import { createModelRepository } from "@/repositories/model-repository";
 
 const app = new Hono<AppEnv>();
-const modelService = createModelService(db);
+const modelService = createModelService(createModelRepository(db), createLogger("model"));
 
 // GET /api/models
 app.get(

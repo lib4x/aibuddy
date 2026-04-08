@@ -31,14 +31,14 @@ function ThemeModeToggle() {
   ];
 
   return (
-    <div className="bg-muted/50 flex rounded-lg p-1">
+    <div className="bg-secondary flex rounded-lg p-1">
       {themeModes.map((mode) => (
         <button
           key={mode.value}
           onClick={() => setThemeMode(mode.value)}
           className={`flex flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-md px-2 py-1.5 text-xs font-medium transition-all ${
             themeMode === mode.value
-              ? "bg-background text-foreground shadow-sm"
+              ? "bg-popover text-popover-foreground shadow-sm"
               : "text-muted-foreground hover:text-foreground"
           }`}
           title={mode.label}

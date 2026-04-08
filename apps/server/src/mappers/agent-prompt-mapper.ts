@@ -1,6 +1,6 @@
 import type { AgentPrompt, AgentPromptStatus } from "@zapvol/common";
 
-import type { agentPrompt } from "@/db/schema";
+import type { agentPrompt } from "@/db/schemas";
 
 type AgentPromptRow = typeof agentPrompt.$inferSelect;
 

@@ -1,9 +1,15 @@
 import { contextBridge, ipcRenderer } from "electron";
 
 const ALLOWED_INVOKE = [
-  // Agent
+  // Agent (stream)
   "agent:run",
   "agent:abort",
+  // Agent (CRUD)
+  "agent:list",
+  "agent:get",
+  "agent:create",
+  "agent:update",
+  "agent:delete",
   // Task
   "task:list",
   "task:get",
@@ -29,6 +35,10 @@ const ALLOWED_INVOKE = [
   // Model
   "model:list",
   "model:get",
+  "model:listUser",
+  "model:addUser",
+  "model:removeUser",
+  "model:lookup",
   // User
   "user:getProfile",
   "user:updateProfile",
@@ -46,6 +56,14 @@ const ALLOWED_INVOKE = [
   "mcp:addServer",
   "mcp:updateServer",
   "mcp:removeServer",
+  "mcp:installServer",
+  "mcp:discoverTools",
+  "mcp:discoverTransport",
+  "mcp:saveCredential",
+  "mcp:deleteCredential",
+  "mcp:listServerTools",
+  "mcp:refreshServerTools",
+  "mcp:updateToolSettings",
   // Skill
   "skill:list",
   "skill:detail",
@@ -67,6 +85,9 @@ const ALLOWED_INVOKE = [
 
 const ALLOWED_ON = ["agent:chunk", "agent:done", "agent:error"];
 
+// Track wrapper → original mapping so `off` can remove the correct listener
+const listenerMap = new WeakMap<(...args: unknown[]) => void, (...args: unknown[]) => void>();
+
 contextBridge.exposeInMainWorld("electron", {
   invoke: (channel: string, ...args: unknown[]) => {
     if (!ALLOWED_INVOKE.includes(channel)) throw new Error(`IPC channel not allowed: ${channel}`);
@@ -74,10 +95,16 @@ contextBridge.exposeInMainWorld("electron", {
   },
   on: (channel: string, callback: (...args: unknown[]) => void) => {
     if (!ALLOWED_ON.includes(channel)) throw new Error(`IPC channel not allowed: ${channel}`);
-    ipcRenderer.on(channel, (_event, ...args) => callback(...args));
+    const wrapper = (_event: unknown, ...args: unknown[]) => callback(...args);
+    listenerMap.set(callback, wrapper);
+    ipcRenderer.on(channel, wrapper);
   },
   off: (channel: string, callback: (...args: unknown[]) => void) => {
     if (!ALLOWED_ON.includes(channel)) throw new Error(`IPC channel not allowed: ${channel}`);
-    ipcRenderer.removeListener(channel, callback);
+    const wrapper = listenerMap.get(callback);
+    if (wrapper) {
+      ipcRenderer.removeListener(channel, wrapper);
+      listenerMap.delete(callback);
+    }
   },
 });

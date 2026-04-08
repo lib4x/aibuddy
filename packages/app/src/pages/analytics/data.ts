@@ -1,3 +1,5 @@
+import { assetUrl } from "@/lib/utils";
+
 export const statisticsData = [
   {
     label: "Income",
@@ -121,9 +123,9 @@ export const projectsData: Project[] = [
     progress: 55.23,
     createdAt: "June 08, 2021",
     teamMembers: [
-      { uid: "5", name: "Katrina West", avatar: "/images/avatar/avatar-11.jpg" },
-      { uid: "6", name: "Henry Curtis", avatar: "/images/avatar/avatar-4.jpg" },
-      { uid: "7", name: "Raul Bradley", avatar: "/images/avatar/avatar-5.jpg" },
+      { uid: "5", name: "Katrina West", avatar: assetUrl("/images/avatar/avatar-11.jpg") },
+      { uid: "6", name: "Henry Curtis", avatar: assetUrl("/images/avatar/avatar-4.jpg") },
+      { uid: "7", name: "Raul Bradley", avatar: assetUrl("/images/avatar/avatar-5.jpg") },
     ],
   },
   {
@@ -136,7 +138,7 @@ export const projectsData: Project[] = [
     createdAt: "May 01, 2021",
     teamMembers: [
       { uid: "8", name: "Samantha Shelton" },
-      { uid: "9", name: "Corey Evans", avatar: "/images/avatar/avatar-6.jpg" },
+      { uid: "9", name: "Corey Evans", avatar: assetUrl("/images/avatar/avatar-6.jpg") },
       { uid: "10", name: "Lance Tucker" },
     ],
   },
@@ -149,8 +151,8 @@ export const projectsData: Project[] = [
     progress: 87.4,
     createdAt: "September 16, 2021",
     teamMembers: [
-      { uid: "6", name: "Henry Curtis", avatar: "/images/avatar/avatar-4.jpg" },
-      { uid: "7", name: "Raul Bradley", avatar: "/images/avatar/avatar-5.jpg" },
+      { uid: "6", name: "Henry Curtis", avatar: assetUrl("/images/avatar/avatar-4.jpg") },
+      { uid: "7", name: "Raul Bradley", avatar: assetUrl("/images/avatar/avatar-5.jpg") },
       { uid: "8", name: "Samantha Shelton" },
     ],
   },
@@ -185,7 +187,7 @@ export const sellersData: Seller[] = [
   {
     uid: "1",
     name: "Travis Fuller",
-    avatar: "/images/avatar/avatar-5.jpg",
+    avatar: assetUrl("/images/avatar/avatar-5.jpg"),
     messages: 2,
     mails: 4,
     sells: 2348,
@@ -193,15 +195,15 @@ export const sellersData: Seller[] = [
     clients: 78,
     relations: { calls: 0.33, chatMessages: 0.17, emails: 0.5 },
     awards: [
-      { uid: "1", label: "Award level 1", image: "/images/awards/award-19.svg" },
-      { uid: "2", label: "Award level 2", image: "/images/awards/award-2.svg" },
-      { uid: "3", label: "Award level 3", image: "/images/awards/award-5.svg" },
+      { uid: "1", label: "Award level 1", image: assetUrl("/images/awards/award-19.svg") },
+      { uid: "2", label: "Award level 2", image: assetUrl("/images/awards/award-2.svg") },
+      { uid: "3", label: "Award level 3", image: assetUrl("/images/awards/award-5.svg") },
     ],
   },
   {
     uid: "2",
     name: "Konnor Guzman",
-    avatar: "/images/avatar/avatar-18.jpg",
+    avatar: assetUrl("/images/avatar/avatar-18.jpg"),
     messages: null,
     mails: 2,
     sells: 1451,
@@ -209,15 +211,15 @@ export const sellersData: Seller[] = [
     clients: 54,
     relations: { calls: 0.24, chatMessages: 0.56, emails: 0.2 },
     awards: [
-      { uid: "1", label: "Award level 1", image: "/images/awards/award-1.svg" },
-      { uid: "2", label: "Award level 2", image: "/images/awards/award-6.svg" },
-      { uid: "3", label: "Award level 3", image: "/images/awards/award-9.svg" },
+      { uid: "1", label: "Award level 1", image: assetUrl("/images/awards/award-1.svg") },
+      { uid: "2", label: "Award level 2", image: assetUrl("/images/awards/award-6.svg") },
+      { uid: "3", label: "Award level 3", image: assetUrl("/images/awards/award-9.svg") },
     ],
   },
   {
     uid: "3",
     name: "Alfredo Elliott",
-    avatar: "/images/avatar/avatar-6.jpg",
+    avatar: assetUrl("/images/avatar/avatar-6.jpg"),
     messages: 4,
     mails: null,
     sells: 423,
@@ -225,14 +227,14 @@ export const sellersData: Seller[] = [
     clients: 16,
     relations: { calls: 0.6, chatMessages: 0.23, emails: 0.17 },
     awards: [
-      { uid: "1", label: "Award level 1", image: "/images/awards/award-14.svg" },
-      { uid: "2", label: "Award level 2", image: "/images/awards/award-13.svg" },
+      { uid: "1", label: "Award level 1", image: assetUrl("/images/awards/award-14.svg") },
+      { uid: "2", label: "Award level 2", image: assetUrl("/images/awards/award-13.svg") },
     ],
   },
   {
     uid: "4",
     name: "Samantha Shelton",
-    avatar: "/images/avatar/avatar-11.jpg",
+    avatar: assetUrl("/images/avatar/avatar-11.jpg"),
     messages: null,
     mails: 2,
     sells: 579,
@@ -240,14 +242,14 @@ export const sellersData: Seller[] = [
     clients: 24,
     relations: { calls: 0.4, chatMessages: 0.36, emails: 0.24 },
     awards: [
-      { uid: "1", label: "Award level 1", image: "/images/awards/award-15.svg" },
-      { uid: "2", label: "Award level 2", image: "/images/awards/award-13.svg" },
+      { uid: "1", label: "Award level 1", image: assetUrl("/images/awards/award-15.svg") },
+      { uid: "2", label: "Award level 2", image: assetUrl("/images/awards/award-13.svg") },
     ],
   },
   {
     uid: "5",
     name: "Derrick Simmons",
-    avatar: "/images/avatar/avatar-19.jpg",
+    avatar: assetUrl("/images/avatar/avatar-19.jpg"),
     messages: null,
     mails: null,
     sells: 6541,
@@ -255,15 +257,15 @@ export const sellersData: Seller[] = [
     clients: 145,
     relations: { calls: 0.55, chatMessages: 0.3, emails: 0.15 },
     awards: [
-      { uid: "1", label: "Award level 1", image: "/images/awards/award-15.svg" },
-      { uid: "2", label: "Award level 2", image: "/images/awards/award-5.svg" },
-      { uid: "3", label: "Award level 3", image: "/images/awards/award-25.svg" },
+      { uid: "1", label: "Award level 1", image: assetUrl("/images/awards/award-15.svg") },
+      { uid: "2", label: "Award level 2", image: assetUrl("/images/awards/award-5.svg") },
+      { uid: "3", label: "Award level 3", image: assetUrl("/images/awards/award-25.svg") },
     ],
   },
   {
     uid: "6",
     name: "Katrina West",
-    avatar: "/images/avatar/avatar-7.jpg",
+    avatar: assetUrl("/images/avatar/avatar-7.jpg"),
     messages: null,
     mails: 1,
     sells: 3481,
@@ -271,9 +273,9 @@ export const sellersData: Seller[] = [
     clients: 96,
     relations: { calls: 0.09, chatMessages: 0.41, emails: 0.5 },
     awards: [
-      { uid: "1", label: "Award level 1", image: "/images/awards/award-1.svg" },
-      { uid: "2", label: "Award level 2", image: "/images/awards/award-24.svg" },
-      { uid: "3", label: "Award level 3", image: "/images/awards/award-30.svg" },
+      { uid: "1", label: "Award level 1", image: assetUrl("/images/awards/award-1.svg") },
+      { uid: "2", label: "Award level 2", image: assetUrl("/images/awards/award-24.svg") },
+      { uid: "3", label: "Award level 3", image: assetUrl("/images/awards/award-30.svg") },
     ],
   },
 ];

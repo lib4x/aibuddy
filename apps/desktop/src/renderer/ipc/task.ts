@@ -1,0 +1,14 @@
+import type { TaskService } from "@zapvol/app";
+
+export function createTaskService(): TaskService {
+  return {
+    list: (projectId) => window.electron.invoke("task:list", projectId),
+    get: (id) => window.electron.invoke("task:get", id),
+    create: (data) => window.electron.invoke("task:create", data),
+    update: (id, data) => window.electron.invoke("task:update", id, data),
+    remove: (id) => window.electron.invoke("task:remove", id),
+    getMessages: (id, options) => window.electron.invoke("task:getMessages", id, options),
+    abort: (id) => window.electron.invoke("task:abort", id),
+    stream: (id, content) => window.electron.invoke("task:stream", id, content),
+  };
+}

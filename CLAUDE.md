@@ -3,7 +3,8 @@
 ## Project Overview
 
 Zapvol is a multi-platform AI agent application (Web + Desktop) built as a pnpm monorepo with Turborepo. Core principle:
-**maximum code reuse across platforms** — shared UI, hooks, contracts, and API client in packages.
+**maximum code reuse across platforms** — shared UI, hooks, contracts, and API client in packages. Only storage differs
+between platforms (PostgreSQL on server, SQLite on desktop).
 
 ## Tech Stack
 
@@ -28,42 +29,87 @@ Zapvol is a multi-platform AI agent application (Web + Desktop) built as a pnpm 
 
 ```
 packages/
-  common/          @zapvol/common     — Pure types + schemas (zero behavior, shared by ALL)
-  app/             @zapvol/app        — Client-only: contracts, API client, UI, hooks, context
-  agent-core/      @zapvol/agent-core — AI agent logic (shared by server + desktop)
-  i18n/            @zapvol/i18n       — Internationalization (i18next, namespace-based)
+  common/    @zapvol/common   — Pure types + schemas (zero behavior, shared by ALL)
+  backend/   @zapvol/backend  — Shared backend: services, repositories, infra, agent, sandbox
+  app/       @zapvol/app      — Client-only: contracts, API client, UI, hooks, context, i18n
 
 apps/
-  web/             Web frontend (Vite + React, port 8000)
-  server/          @zapvol/server     API server (Hono + Node, port 8001)
-  desktop/         @zapvol/desktop    Electron app (electron-vite, port 8002)
-  marketing/       Marketing site (Astro, port 8004)
+  web/       Web frontend (Vite + React, port 8000)
+  server/    @zapvol/server   API server (Hono + Node, port 8001)
+  desktop/   @zapvol/desktop  Electron app (electron-vite, port 8002)
+  marketing/ Marketing site (Astro, port 8004)
+```
+
+### Backend Package Structure
+
+```
+packages/backend/src/
+  index.ts           — barrel export
+  app-error.ts       — business error class (shared by server + desktop)
+  logger.ts          — platform-agnostic logger interface
+  repositories/      — data access interfaces (12 files)
+  services/          — business logic (13 files)
+  infra/             — infrastructure interfaces
+    file-storage.ts       FileStorage interface
+    key-encryption.ts     KeyEncryption interface + createPlaintextKeyEncryption()
+    oauth-token-refresher.ts  OAuthTokenRefresher interface + createNoOpOAuthTokenRefresher()
+    sandbox/              sandbox implementations (Node, Daytona, E2B)
+  agent/             — AI execution engine
+    tools/                11 core tools
+    compaction/           context compression
+    prompts/              system prompts
+```
+
+### App Package Structure
+
+```
+packages/app/src/
+  contracts/     — client service interfaces (XxxService)
+  api/modules/   — HTTP implementations (method names match contracts)
+  components/    — shared React components (shadcn/ui based)
+  hooks/         — React hooks + React Query hooks
+  pages/         — shared page components
+  context/       — providers (Service, Router, Theme, Platform, Transport)
+  i18n/          — internationalization (i18next config + locale JSON files)
+  stores/        — Zustand stores
+  layouts/       — main layout, sidebars
+  route-config.tsx — single source for nav + routing
 ```
 
 ## Dependency Rules (STRICT)
 
 - `@zapvol/common` — depended on by EVERYTHING
+- `@zapvol/backend` — server and desktop only. **Web/app must NEVER depend on this.**
 - `@zapvol/app` — web and desktop ONLY. **Server must NEVER depend on this.**
-- `@zapvol/agent-core` — server and desktop only
-- `@zapvol/i18n` — app, web, desktop only
 - `apps/marketing` — completely independent
 
 ## Where Things Go
 
-| What                       | Where                          | Why                                  |
-| -------------------------- | ------------------------------ | ------------------------------------ |
-| Pure types (User, Message) | `@zapvol/common/types/`        | Shared by all                        |
-| Zod schemas                | `@zapvol/common/schemas/`      | API boundary validation              |
-| Client behavior contracts  | `@zapvol/app/contracts/`       | Client-only                          |
-| API client modules         | `@zapvol/app/api/modules/`     | Method names MUST match contracts    |
-| Shared React components    | `@zapvol/app/components/`      | Web + desktop                        |
-| Shared hooks               | `@zapvol/app/hooks/`           | Web + desktop                        |
-| Shared pages               | `@zapvol/app/pages/{module}/`  | Web + desktop                        |
-| Route + nav config         | `@zapvol/app/route-config.tsx` | Single source for nav + routing      |
-| Server routes (HTTP glue)  | `apps/server/src/routes/`      | h() declarations only                |
-| Server business logic      | `apps/server/src/services/`    | Factory pattern, all logic here      |
-| Server data transforms     | `apps/server/src/mappers/`     | DB row ↔ API type, pure functions    |
-| Server infra               | `apps/server/src/lib/`         | h(), logger, errors, request context |
+| What                          | Where                                 | Why                                        |
+| ----------------------------- | ------------------------------------- | ------------------------------------------ |
+| Pure types (User, Message)    | `@zapvol/common/types/`               | Shared by all                              |
+| Zod schemas                   | `@zapvol/common/schemas/`             | API boundary validation                    |
+| Repository interfaces         | `@zapvol/backend/repositories/`       | Data access contracts (PG/SQLite agnostic) |
+| Shared business logic         | `@zapvol/backend/services/`           | Service logic shared by server + desktop   |
+| Infra interfaces              | `@zapvol/backend/infra/`              | FileStorage, KeyEncryption, OAuth, Sandbox |
+| Agent execution logic         | `@zapvol/backend/agent/`              | AI streaming, tools, compaction, prompts   |
+| Client behavior contracts     | `@zapvol/app/contracts/`              | Client-only                                |
+| API client modules            | `@zapvol/app/api/modules/`            | Method names MUST match contracts          |
+| Shared React components       | `@zapvol/app/components/`             | Web + desktop                              |
+| Shared hooks                  | `@zapvol/app/hooks/`                  | Web + desktop                              |
+| Shared pages                  | `@zapvol/app/pages/{module}/`         | Web + desktop                              |
+| i18n config + locales         | `@zapvol/app/i18n/`                   | Internationalization (en, zh)              |
+| Route + nav config            | `@zapvol/app/route-config.tsx`        | Single source for nav + routing            |
+| Server routes (HTTP glue)     | `apps/server/src/routes/`             | h() declarations + service call            |
+| Server PG repositories        | `apps/server/src/repositories/`       | PostgreSQL implementations of interfaces   |
+| Server mappers                | `apps/server/src/mappers/`            | PG row ↔ API type (inside repositories)    |
+| Server-only services          | `apps/server/src/services/`           | Execution, title, admin (not shared)       |
+| Server infra implementations  | `apps/server/src/infra/`              | R2 storage, OAuth refresher                |
+| Server infra utilities        | `apps/server/src/lib/`                | h(), logger, request context               |
+| Desktop IPC handlers          | `apps/desktop/src/main/handlers/`     | IPC glue → shared service call             |
+| Desktop SQLite repositories   | `apps/desktop/src/main/repositories/` | SQLite implementations of interfaces       |
+| Desktop infra implementations | `apps/desktop/src/main/infra/`        | SafeStorage encryption                     |
+| Desktop IPC wrappers          | `apps/desktop/src/renderer/ipc/`      | IPC call wrappers (like web api/modules)   |
 
 ## Strict Rules (DO NOT violate)
 
@@ -71,14 +117,16 @@ apps/
 - **NEVER** use `class` with `implements` in app code — use factory functions (`createXxx()`)
 - **NEVER** use TypeScript enums, namespaces, or parameter properties (`erasableSyntaxOnly: true`)
 - **NEVER** call API client directly in hooks — go through contract via `useXxxService()` context
-- **NEVER** put behavior (interfaces with methods) in `@zapvol/common` — only pure types, schemas, helpers
+- **NEVER** put behavior in `@zapvol/common` — only pure types, schemas, helpers. Shared logic goes in `@zapvol/backend`
 - **NEVER** hardcode text in components — use `useTranslation("namespace")`
 - **NEVER** write `fetch()` directly in service code — use `createRequest` / API client
-- **NEVER** write business logic in server routes — all logic in services, routes only call `h()` + service
+- **NEVER** write business logic in routes/handlers — all logic in `@zapvol/backend` services
+- **NEVER** access DB directly in routes/handlers — go through repository → service
+- **NEVER** put infrastructure logic (encryption, file storage, OAuth) in repositories — use infra interfaces
 - **NEVER** call `ok()`/`err()` manually in route handlers — handled by `h()` and `globalErrorHandler`
 - **NEVER** use `as any` or explicit `any` type — find the correct type or use `unknown` with type narrowing
-- **NEVER** call `generateText()` / `generateStream()` directly outside `@zapvol/agent-core` — use `aiGenerateText()` /
-  `aiGenerateStructured()` from agent-core
+- **NEVER** call `generateText()` / `generateStream()` directly — use `aiGenerateText()` / `aiGenerateStructured()` from
+  `@zapvol/backend`
 
 ## Coding Conventions
 
@@ -128,21 +176,14 @@ Standard action icons — use these consistently across all pages:
 **Exceptions**: `MoreHorizontal` is only used in `breadcrumb.tsx` (shadcn standard). `PlusCircle`/`MinusCircle` are only
 used in diff/git visualizations, not for action buttons.
 
-h## Migration from Myna (IMPORTANT)
+## UI Patterns
 
-Zapvol is migrated from the Myna project (`../myna/`). When migrating or creating pages/components:
-
-- **Layout and styling must be pixel-identical to Myna** — always cross-reference the Myna source as the ground truth
-- **Page layout pattern** — all content pages use: `h-full flex-col` → `<header>` (h-14 + border-b) →
-  `flex-1 overflow-y-auto` scrollable area → centered content with `mx-auto max-w-*`
-- **CSS token layer** — Myna uses a two-tier variable system: `--color-*` (raw values) → `--token-*` (semantic aliases).
-  Components reference `var(--token-*)`. Both layers must exist in `tokens.css`
-- **Component parity** — reuse the same UI components (InputGroup, Avatar, etc.) and maintain identical DOM structure /
-  class names
+- **Page layout** — all content pages use: `h-full flex-col` → `<header>` (h-14 + border-b) → `flex-1 overflow-y-auto`
+  scrollable area → centered content with `mx-auto max-w-*`
+- **CSS token layer** — two-tier variable system: `--color-*` (raw values) → `--token-*` (semantic aliases). Components
+  reference `var(--token-*)`. Both layers must exist in `tokens.css`
 - **Sidebar** — uses `SidebarProvider asContext` + `Sidebar embedded` mode within the flex layout. Never use the default
   `SidebarProvider` wrapper (it has `w-full min-h-svh` that breaks nested flex layouts)
-- **Myna reference path** — `../myna/` (sibling directory). When in doubt, read the Myna implementation first before
-  writing new code
 
 ## Git Conventions
 

@@ -19,7 +19,7 @@ import { hashPassword } from "better-auth/crypto";
 import { eq, or } from "drizzle-orm";
 
 import { db } from "../src/db";
-import { account, agent, invitationCode, mcpServer, model, role, tierConfig, user, userRole } from "../src/db/schema";
+import { account, agent, invitationCode, mcpServer, model, role, tierConfig, user, userRole } from "../src/db/schemas";
 
 // ============================================================================
 // Helpers

@@ -43,7 +43,7 @@ async function main() {
     await db.execute(sql`GRANT ALL ON SCHEMA public TO public`);
     console.log("Tables dropped.\n");
 
-    console.log("Pushing schema...");
+    console.log("Pushing schemas...");
     execSync("pnpm db:push", { stdio: "inherit", cwd: process.cwd() });
 
     console.log("\nSeeding...");

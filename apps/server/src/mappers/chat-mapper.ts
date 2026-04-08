@@ -1,6 +1,6 @@
 import type { ChatConversation, ChatMessageItem } from "@zapvol/common";
 
-import type { chatConversation, chatMember, chatMessage } from "@/db/schema";
+import type { chatConversation, chatMember, chatMessage } from "@/db/schemas";
 
 type ConversationRow = typeof chatConversation.$inferSelect;
 type MemberRow = typeof chatMember.$inferSelect;

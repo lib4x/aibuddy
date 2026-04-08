@@ -1,18 +1,14 @@
 import pino from "pino";
+import pretty from "pino-pretty";
 
 import { RequestContext } from "./request-context";
 
 const isDev = process.env.NODE_ENV !== "production";
 
-const pinoLogger = pino({
-  level: process.env.LOG_LEVEL || (isDev ? "debug" : "info"),
-  transport: isDev
-    ? {
-        target: "pino-pretty",
-        options: { colorize: true, translateTime: "HH:MM:ss", ignore: "pid,hostname" },
-      }
-    : undefined,
-});
+const pinoLogger = pino(
+  { level: process.env.LOG_LEVEL || (isDev ? "debug" : "info") },
+  isDev ? pretty({ colorize: true, translateTime: "HH:MM:ss", ignore: "pid,hostname" }) : undefined,
+);
 
 // ============================================================================
 // Types

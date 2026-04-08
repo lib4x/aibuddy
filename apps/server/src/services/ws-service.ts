@@ -8,11 +8,10 @@
 import type { WsClientMessage } from "@zapvol/common";
 
 import { wsRoom } from "@/lib/ws-room";
-import type { Database } from "@/db";
 import { createChatExecutionService } from "@/services/chat-execution-service";
 
-export function createWsService(db: Database) {
-  const chatExecution = createChatExecutionService(db);
+export function createWsService() {
+  const chatExecution = createChatExecutionService();
 
   return {
     /**

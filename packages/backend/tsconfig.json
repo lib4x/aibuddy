@@ -1,0 +1,14 @@
+{
+  "extends": "../../tsconfig.json",
+  "compilerOptions": {
+    "erasableSyntaxOnly": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "baseUrl": ".",
+    "paths": {
+      "@zapvol/common": ["../common/src/index.ts"],
+      "@zapvol/common/*": ["../common/src/*"]
+    }
+  },
+  "include": ["src"]
+}

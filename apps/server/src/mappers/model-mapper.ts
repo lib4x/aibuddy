@@ -1,4 +1,4 @@
-import type { model } from "@/db/schema";
+import type { model } from "@/db/schemas";
 
 type ModelRow = typeof model.$inferSelect;
 
@@ -17,7 +17,8 @@ export function toModel(row: ModelRow) {
     inputPrice: row.inputPrice,
     outputPrice: row.outputPrice,
     threshold: row.threshold,
-    minTier: row.minTier,
+    minTier: row.minTier as "pro" | "lite" | "ultra",
     capabilities: row.capabilities as Record<string, boolean>,
+    enabled: row.enabled,
   };
 }

@@ -6,7 +6,7 @@
 
 import { isTierAccessible, type ModelTier, type Skill, type SkillSource } from "@zapvol/common";
 
-import type { userSkill } from "@/db/schema";
+import type { userSkill } from "@/db/schemas";
 
 // ============================================================================
 // Internal types

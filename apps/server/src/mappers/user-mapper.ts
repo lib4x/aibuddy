@@ -1,6 +1,6 @@
 import type { UserProfile, UserRole } from "@zapvol/common";
 
-import type { role, user } from "@/db/schema";
+import type { role, user } from "@/db/schemas";
 
 type UserRow = typeof user.$inferSelect;
 type RoleRow = typeof role.$inferSelect;

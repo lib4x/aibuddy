@@ -1,54 +1,69 @@
 import { ipcMain } from "electron";
 
-export function registerMcpHandlers() {
+import type { McpTransportConfig } from "@zapvol/common";
+import type { McpServiceInstance } from "@zapvol/backend";
+
+const LOCAL_USER = "local-user";
+
+export function registerMcpHandlers(mcpService: McpServiceInstance) {
   ipcMain.handle("mcp:listServers", async () => {
-    // TODO: query local SQLite
+    return mcpService.listServers(LOCAL_USER);
+  });
+
+  ipcMain.handle("mcp:getServer", async (_event, id: string) => {
+    return mcpService.getServer(LOCAL_USER, id);
+  });
+
+  ipcMain.handle(
+    "mcp:addServer",
+    async (_event, input: { name: string; displayName: string; transport: McpTransportConfig }) => {
+      return mcpService.addServer(LOCAL_USER, input);
+    },
+  );
+
+  ipcMain.handle(
+    "mcp:updateServer",
+    async (_event, id: string, updates: { displayName?: string; transport?: McpTransportConfig }) => {
+      return mcpService.updateServer(LOCAL_USER, id, updates);
+    },
+  );
+
+  ipcMain.handle("mcp:removeServer", async (_event, id: string) => {
+    return mcpService.removeServer(LOCAL_USER, id);
+  });
+
+  ipcMain.handle("mcp:installServer", async () => {
+    return { tools: [] };
+  });
+
+  ipcMain.handle("mcp:discoverTools", async () => {
     return [];
   });
 
-  ipcMain.handle("mcp:getServer", async (_event, _id: string) => {
-    // TODO: query local SQLite
-    return {
-      id: _id,
-      name: "",
-      command: "",
-      args: [],
-      env: {},
-      enabled: false,
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
-    };
+  ipcMain.handle("mcp:discoverTransport", async () => {
+    return { tools: [] };
   });
 
-  ipcMain.handle("mcp:addServer", async (_event, _input: unknown) => {
-    // TODO: insert into local SQLite
-    return {
-      id: crypto.randomUUID(),
-      name: "",
-      command: "",
-      args: [],
-      env: {},
-      enabled: true,
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
-    };
+  ipcMain.handle("mcp:saveCredential", async () => {
+    return { saved: true };
   });
 
-  ipcMain.handle("mcp:updateServer", async (_event, _id: string, _updates: unknown) => {
-    // TODO: update in local SQLite
-    return {
-      id: _id,
-      name: "",
-      command: "",
-      args: [],
-      env: {},
-      enabled: true,
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
-    };
+  ipcMain.handle("mcp:deleteCredential", async () => {
+    // no-op
   });
 
-  ipcMain.handle("mcp:removeServer", async (_event, _id: string) => {
-    // TODO: delete from local SQLite
+  ipcMain.handle("mcp:listServerTools", async (_event, serverId: string) => {
+    return mcpService.listServerToolsWithSettings(serverId, LOCAL_USER);
   });
+
+  ipcMain.handle("mcp:refreshServerTools", async (_event, serverId: string) => {
+    return mcpService.listServerToolsWithSettings(serverId, LOCAL_USER);
+  });
+
+  ipcMain.handle(
+    "mcp:updateToolSettings",
+    async (_event, serverId: string, settings: { toolName: string; permission: string }[]) => {
+      return mcpService.updateToolSettings(LOCAL_USER, serverId, settings);
+    },
+  );
 }

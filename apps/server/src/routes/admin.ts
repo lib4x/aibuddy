@@ -18,7 +18,7 @@ import {
 import { h } from "@/lib/h";
 import type { AppEnv } from "@/lib/types";
 import { db } from "@/db";
-import { createAdminService } from "@/services/admin-service";
+import { createAdminService } from "@/services/admin";
 
 const app = new Hono<AppEnv>();
 const adminService = createAdminService(db);

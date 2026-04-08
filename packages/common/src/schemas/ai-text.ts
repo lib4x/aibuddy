@@ -14,13 +14,13 @@ export const aiTextSchema = z.object({
   targetLanguage: z.string().max(10).optional(),
 });
 
-/** Request schema for evaluation streaming endpoint */
+/** Request schemas for evaluation streaming endpoint */
 export const aiTextEvaluateSchema = z.object({
   content: z.string().min(1).max(50000),
   userGuidance: z.string().max(2000).optional(),
 });
 
-/** Structured output schema for prompt evaluation — shared between server and client (useObject) */
+/** Structured output schemas for prompt evaluation — shared between server and client (useObject) */
 export const promptEvaluationSchema = z.object({
   scores: z.object({
     roleDefinition: z.number().int().min(0).max(100).describe("Role definition score"),

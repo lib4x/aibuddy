@@ -107,7 +107,7 @@ function createMcpClientManager() {
       return connected;
     },
 
-    /** Get all tools from connected MCP servers for a task */
+    /** Get all tools from connected MCP servers for a task, with error-safe execution wrappers */
     async getToolsForTask(taskId: string): Promise<ToolSet> {
       const tools: ToolSet = {};
       for (const [key, { client, server }] of clients) {
@@ -115,7 +115,30 @@ function createMcpClientManager() {
         try {
           const mcpTools = await client.tools();
           for (const [name, tool] of Object.entries(mcpTools)) {
-            tools[`mcp_${server.name}_${name}`] = tool as ToolSet[string];
+            const qualifiedName = `mcp_${server.name}_${name}`;
+            const originalTool = tool as ToolSet[string] & { execute?: (...args: unknown[]) => Promise<unknown> };
+
+            // Wrap execute to catch MCP runtime errors (auth, network, etc.)
+            // so they become tool results instead of crashing the agent stream
+            if (originalTool.execute) {
+              const originalExecute = originalTool.execute;
+              originalTool.execute = async (...args: unknown[]) => {
+                try {
+                  return await originalExecute(...args);
+                } catch (error) {
+                  const msg =
+                    error instanceof Error
+                      ? error.message
+                      : typeof error === "object" && error !== null
+                        ? JSON.stringify(error)
+                        : String(error);
+                  log.warn("mcp.tool_exec_failed", { taskId, server: server.name, tool: name, error });
+                  return `[MCP Error] Tool "${name}" from server "${server.name}" failed: ${msg}`;
+                }
+              };
+            }
+
+            tools[qualifiedName] = originalTool;
           }
         } catch (error) {
           log.warn("mcp.tools_failed", { taskId, server: server.name, error });

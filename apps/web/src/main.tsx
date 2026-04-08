@@ -4,15 +4,15 @@ import { BrowserRouter } from "react-router-dom";
 import { AppProviders, createApiClient, useReactRouterAdapter } from "@zapvol/app";
 
 import App from "./app";
-import { createWebAuthService } from "./services/web-auth-service";
-import { createWebAgentTransport } from "./transport/web-agent-transport";
+import { createAuthService } from "./services/auth-service";
+import { createAgentTransport } from "./transport/agent-transport";
 
 import "./globals.css";
 
 const api = createApiClient();
-const transport = createWebAgentTransport();
+const transport = createAgentTransport();
 const services = {
-  auth: createWebAuthService(),
+  auth: createAuthService(),
   agent: api.agent,
   agentPrompt: api.agentPrompt,
   aiText: api.aiText,

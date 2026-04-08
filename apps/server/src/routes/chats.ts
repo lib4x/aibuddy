@@ -1,14 +1,16 @@
 import { Hono } from "hono";
 
 import { chatMessagesQuerySchema, createConversationSchema, sendMessageSchema } from "@zapvol/common";
+import { createChatService } from "@zapvol/backend";
 
 import { h } from "@/lib/h";
+import { createLogger } from "@/lib/logger";
 import type { AppEnv } from "@/lib/types";
 import { db } from "@/db";
-import { createChatService } from "@/services/chat-service";
+import { createChatRepository } from "@/repositories/chat-repository";
 
 const app = new Hono<AppEnv>();
-const chatService = createChatService(db);
+const chatService = createChatService(createChatRepository(db), createLogger("chat"));
 
 // GET /api/chats
 app.get(
@@ -54,7 +56,7 @@ app.get(
 app.post(
   "/:id/messages",
   h({ auth: true, body: sendMessageSchema, status: 201 }, async ({ user, params, body }) => {
-    return chatService.sendMessage(user.id, params.id, body);
+    return chatService.sendMessage(user.id, params.id, body.content);
   }),
 );
 

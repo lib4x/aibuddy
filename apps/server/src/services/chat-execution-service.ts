@@ -13,26 +13,47 @@
 
 import type { ZapvolMessage } from "@zapvol/common";
 import { AgentStateKey } from "@zapvol/common";
-import { buildAgentStream, createModel, zapvolContextSchema, type CompactionDeps } from "@zapvol/agent-core";
-import { NodeSandbox } from "@zapvol/sandbox";
+import {
+  AppError,
+  buildAgentStream,
+  createAgentConfigService,
+  createChatService,
+  createCreditService,
+  createMcpService,
+  createModel,
+  createModelService,
+  NodeSandbox,
+  zapvolContextSchema,
+  type CompactionDeps,
+} from "@zapvol/backend";
 
-import { AppError } from "@/lib/app-error";
+import { injectCredentials } from "@/lib/inject-credentials";
 import { createLogger } from "@/lib/logger";
 import { wsRoom } from "@/lib/ws-room";
-import type { Database } from "@/db";
-import { createAgentConfigService } from "@/services/agent-config-service";
-import { createChatService } from "@/services/chat-service";
-import { createCreditService } from "@/services/credit-service";
+import { db } from "@/db";
+import { createServerMcpToolProvider } from "@/infra/server-mcp-tool-provider";
+import { createServerOAuthTokenRefresher } from "@/infra/server-oauth-refresher";
+import { createChatRepository } from "@/repositories/chat-repository";
+import { createCreditRepository } from "@/repositories/credit-repository";
+import { createMcpRepository } from "@/repositories/mcp-repository";
+import { createModelRepository } from "@/repositories/model-repository";
 
 const log = createLogger("chat-execution");
 
 /** Active agent streams per conversation (prevents concurrent execution) */
 const activeStreams = new Map<string, AbortController>();
 
-export function createChatExecutionService(db: Database) {
-  const chatService = createChatService(db);
-  const creditService = createCreditService(db);
-  const agentConfigService = createAgentConfigService(db);
+export function createChatExecutionService() {
+  const chatService = createChatService(createChatRepository(db), log);
+  const creditService = createCreditService(createCreditRepository(db), log);
+  const modelService = createModelService(createModelRepository(db), log);
+  const mcpService = createMcpService(
+    createMcpRepository(db),
+    createServerOAuthTokenRefresher(),
+    injectCredentials,
+    log,
+  );
+  const agentConfigService = createAgentConfigService(modelService, createServerMcpToolProvider(mcpService), log);
 
   return {
     /**
@@ -40,8 +61,8 @@ export function createChatExecutionService(db: Database) {
      * Broadcasts via WS room instead of returning a Response.
      */
     async execute(userId: string, conversationId: string, content: string, targetAgentId?: string): Promise<void> {
-      // 1. Verify membership
-      await chatService.assertMembership(userId, conversationId);
+      // 1. Verify access (throws NOT_FOUND if user not a member)
+      await chatService.get(userId, conversationId);
 
       // 2. Prevent concurrent execution in the same conversation
       if (activeStreams.has(conversationId)) {
@@ -56,7 +77,7 @@ export function createChatExecutionService(db: Database) {
 
       try {
         // 3. Persist user message + broadcast to room
-        const userMessage = await chatService.sendMessage(userId, conversationId, { content });
+        const userMessage = await chatService.sendMessage(userId, conversationId, content);
         wsRoom.broadcast(conversationId, {
           type: "message:new",
           conversationId,
@@ -274,7 +295,7 @@ export function createChatExecutionService(db: Database) {
      * Abort an active agent stream in a conversation.
      */
     async abort(userId: string, conversationId: string): Promise<void> {
-      await chatService.assertMembership(userId, conversationId);
+      await chatService.get(userId, conversationId);
 
       const controller = activeStreams.get(conversationId);
       if (!controller) {

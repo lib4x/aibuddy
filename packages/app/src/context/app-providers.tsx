@@ -1,8 +1,8 @@
-import { I18nProvider, type Language } from "@zapvol/i18n";
-
 import type { AuthService } from "@/contracts/auth.contract";
 import type { ChatService } from "@/contracts/chat.contract";
 import type { AgentTransport } from "@/contracts/transport.contract";
+import type { Language } from "@/i18n/i18n";
+import { I18nProvider } from "@/i18n/provider";
 import { ThemeProvider } from "@/theme/theme-provider";
 
 import { AppConfigProvider, type AppConfig } from "./app-config";

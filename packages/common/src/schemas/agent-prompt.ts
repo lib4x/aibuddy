@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-// Evaluation schema moved to ai-text.ts — re-export for backward compatibility
+// Evaluation schemas moved to ai-text.ts — re-export for backward compatibility
 export { promptEvaluationSchema } from "./ai-text";
 
 export const createAgentPromptSchema = z.object({

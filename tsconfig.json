@@ -18,10 +18,8 @@
       "@zapvol/app/*": ["packages/app/src/*"],
       "@zapvol/common": ["packages/common/src/index.ts"],
       "@zapvol/common/*": ["packages/common/src/*"],
-      "@zapvol/agent-core": ["packages/agent-core/src/index.ts"],
-      "@zapvol/sandbox": ["packages/sandbox/src/index.ts"],
-      "@zapvol/sandbox/*": ["packages/sandbox/src/*"],
-      "@zapvol/i18n": ["packages/i18n/src/index.ts"]
+      "@zapvol/backend": ["packages/backend/src/index.ts"],
+      "@zapvol/backend/*": ["packages/backend/src/*"]
     }
   },
   "exclude": ["node_modules", "dist"]

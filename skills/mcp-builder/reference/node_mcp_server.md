@@ -135,7 +135,7 @@ const server = new McpServer({
   version: "1.0.0",
 });
 
-// Zod schema for input validation
+// Zod schemas for input validation
 const UserSearchInputSchema = z
   .object({
     query: z
@@ -152,7 +152,7 @@ const UserSearchInputSchema = z
   })
   .strict();
 
-// Type definition from Zod schema
+// Type definition from Zod schemas
 type UserSearchInput = z.infer<typeof UserSearchInputSchema>;
 
 server.registerTool(
@@ -206,7 +206,7 @@ Error Handling:
   },
   async (params: UserSearchInput) => {
     try {
-      // Input validation is handled by Zod schema
+      // Input validation is handled by Zod schemas
       // Make API request using validated parameters
       const data = await makeApiRequest<any>("users/search", "GET", undefined, {
         q: params.query,
@@ -293,7 +293,7 @@ Zod provides runtime type validation:
 ```typescript
 import { z } from "zod";
 
-// Basic schema with validation
+// Basic schemas with validation
 const CreateUserSchema = z
   .object({
     name: z.string().min(1, "Name is required").max(100, "Name must not exceed 100 characters"),

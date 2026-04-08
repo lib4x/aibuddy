@@ -4,16 +4,15 @@
   "private": true,
   "main": "./out/main/index.js",
   "scripts": {
-    "dev": "electron-vite dev",
+    "dev": "chcp 65001 >nul && electron-vite dev",
     "build": "electron-vite build",
     "preview": "electron-vite preview"
   },
   "dependencies": {
     "@tanstack/react-query": "^5.95.0",
-    "@zapvol/agent-core": "workspace:*",
     "@zapvol/app": "workspace:*",
+    "@zapvol/backend": "workspace:*",
     "@zapvol/common": "workspace:*",
-    "@zapvol/i18n": "workspace:*",
     "ai": "^6.0.134",
     "better-sqlite3": "^12.8.0",
     "drizzle-orm": "^0.45.1",

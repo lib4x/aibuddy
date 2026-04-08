@@ -56,7 +56,14 @@ export function DesktopTitleBar() {
           className="text-sidebar-nav-muted hover:bg-sidebar-nav-active/10 hover:text-sidebar-nav-foreground flex h-full w-11 items-center justify-center transition-colors"
           aria-label={isMaximized ? "Restore" : "Maximize"}
         >
-          {isMaximized ? <RestoreIcon /> : <Square className="size-3" />}
+          {isMaximized ? (
+            <svg className="size-3" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.2">
+              <rect x="2" y="4" width="7" height="7" />
+              <path d="M4 4 V2 H11 V9 H9" />
+            </svg>
+          ) : (
+            <Square className="size-3" />
+          )}
         </button>
         <button
           onClick={handleClose}
@@ -67,15 +74,5 @@ export function DesktopTitleBar() {
         </button>
       </div>
     </div>
-  );
-}
-
-/** Windows restore (unmaximize) icon */
-function RestoreIcon() {
-  return (
-    <svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" strokeWidth="1">
-      <rect x="2" y="3" width="5" height="5" />
-      <polyline points="3,3 3,1 8,1 8,6 7,6" />
-    </svg>
   );
 }

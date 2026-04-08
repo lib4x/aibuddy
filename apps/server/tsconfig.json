@@ -9,10 +9,8 @@
       "@/*": ["src/*"],
       "@zapvol/common": ["../../packages/common/src/index.ts"],
       "@zapvol/common/*": ["../../packages/common/src/*"],
-      "@zapvol/agent-core": ["../../packages/agent-core/src/index.ts"],
-      "@zapvol/agent-core/*": ["../../packages/agent-core/src/*"],
-      "@zapvol/sandbox": ["../../packages/sandbox/src/index.ts"],
-      "@zapvol/sandbox/*": ["../../packages/sandbox/src/*"]
+      "@zapvol/backend": ["../../packages/backend/src/index.ts"],
+      "@zapvol/backend/*": ["../../packages/backend/src/*"]
     }
   },
   "include": ["src/**/*.ts"],

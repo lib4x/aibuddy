@@ -75,48 +75,48 @@ export function ThemeSettingsContent(props: ThemeSettingsProps) {
   const LIGHT_COLORS: { name: LightColor; label: string; bg: string; sidebar: string; nav: string }[] = [
     {
       name: "slate",
-      label: t("appearance.lightColors.slate", "Cool Slate"),
+      label: t("appearance.lightColors.slate", "Cool"),
       bg: "var(--token-slate-50)",
       sidebar: "var(--token-slate-100)",
-      nav: "var(--token-slate-200)",
+      nav: "var(--token-slate-300)",
     },
     {
       name: "gray",
-      label: t("appearance.lightColors.gray", "Classic Gray"),
+      label: t("appearance.lightColors.gray", "Neutral"),
       bg: "var(--token-gray-50)",
       sidebar: "var(--token-gray-100)",
-      nav: "var(--token-gray-200)",
+      nav: "var(--token-gray-300)",
     },
     {
       name: "neutral",
-      label: t("appearance.lightColors.neutral", "Warm Neutral"),
+      label: t("appearance.lightColors.neutral", "Warm"),
       bg: "var(--token-neutral-50)",
       sidebar: "var(--token-neutral-100)",
-      nav: "var(--token-neutral-200)",
+      nav: "var(--token-neutral-300)",
     },
   ];
 
   const DARK_COLORS: { name: DarkColor; label: string; bg: string; sidebar: string; nav: string }[] = [
     {
       name: "zinc",
-      label: t("appearance.darkColors.zinc", "Zinc (Default)"),
+      label: t("appearance.darkColors.zinc", "Cool"),
       bg: "var(--token-zinc-900)",
       sidebar: "var(--token-zinc-800)",
-      nav: "var(--token-zinc-950)",
+      nav: "var(--token-zinc-975)",
     },
     {
       name: "neutral",
       label: t("appearance.darkColors.neutral", "Neutral"),
       bg: "var(--token-neutral-900)",
       sidebar: "var(--token-neutral-800)",
-      nav: "var(--token-neutral-950)",
+      nav: "var(--token-neutral-975)",
     },
     {
       name: "stone",
-      label: t("appearance.darkColors.stone", "Warm Stone"),
+      label: t("appearance.darkColors.stone", "Warm"),
       bg: "var(--token-stone-900)",
       sidebar: "var(--token-stone-800)",
-      nav: "var(--token-stone-950)",
+      nav: "var(--token-stone-975)",
     },
   ];
 
@@ -339,26 +339,26 @@ function MiniUIPreview({ mode }: { mode: "light" | "dark" }) {
   const l = mode === "light";
   return (
     <div className="pointer-events-none flex h-full select-none">
-      {/* Nav primary */}
+      {/* Nav primary — ~3% width to match real 40px/1920px ratio */}
       <div
         className={cn(
-          "flex h-full w-[6%] shrink-0 flex-col items-center gap-1 pt-2",
-          l ? "bg-slate-200" : "bg-zinc-950",
+          "flex h-full w-[3%] shrink-0 flex-col items-center gap-0.5 pt-1.5",
+          l ? "bg-slate-300" : "bg-zinc-950",
         )}
       >
-        <div className={cn("h-1.5 w-1.5 rounded-full", l ? "bg-slate-400" : "bg-zinc-600")} />
-        <div className={cn("h-1.5 w-1.5 rounded-full", l ? "bg-slate-500" : "bg-zinc-500")} />
-        <div className={cn("h-1.5 w-1.5 rounded-full", l ? "bg-slate-400" : "bg-zinc-600")} />
+        <div className={cn("size-1 rounded-full", l ? "bg-slate-400" : "bg-zinc-600")} />
+        <div className={cn("size-1 rounded-full", l ? "bg-slate-500" : "bg-zinc-500")} />
+        <div className={cn("size-1 rounded-full", l ? "bg-slate-400" : "bg-zinc-600")} />
       </div>
       {/* Island container — islands float on the nav surface */}
-      <div className={cn("flex flex-1 gap-px p-0.5", l ? "bg-slate-200" : "bg-zinc-950")}>
+      <div className={cn("flex flex-1 gap-px p-0.5", l ? "bg-slate-300" : "bg-zinc-950")}>
         {/* Secondary sidebar island */}
-        <div className={cn("w-[25%] shrink-0 rounded-[1px] p-1.5", l ? "bg-slate-100" : "bg-zinc-800")}>
+        <div className={cn("w-[18%] shrink-0 rounded-[1px] p-1.5", l ? "bg-slate-100" : "bg-zinc-800")}>
           <div className={cn("h-1 w-full rounded-full", l ? "bg-slate-300" : "bg-zinc-700")} />
           <div className={cn("mt-1 h-1 w-3/4 rounded-full", l ? "bg-slate-200" : "bg-zinc-700")} />
         </div>
         {/* Content island */}
-        <div className={cn("flex flex-1 flex-col gap-1 rounded-[1px] p-1.5", l ? "bg-slate-50" : "bg-zinc-900")}>
+        <div className={cn("flex flex-1 flex-col gap-1 rounded-[1px] p-1.5", l ? "bg-white" : "bg-zinc-900")}>
           <div className={cn("h-1 w-3/4 rounded-full", l ? "bg-slate-200" : "bg-zinc-800")} />
           <div className={cn("h-1 w-1/2 rounded-full", l ? "bg-slate-200" : "bg-zinc-800")} />
           <div className="flex-1" />
@@ -432,25 +432,25 @@ function PreviewCard({
     >
       <div className="relative h-20 w-full overflow-hidden rounded-md shadow-sm" style={{ backgroundColor: navColor }}>
         <div className="absolute inset-0 flex">
-          {/* Nav primary strip */}
-          <div className="flex h-full w-[6%] shrink-0 flex-col items-center gap-1 pt-2">
+          {/* Nav primary strip — ~3% width to match real proportions */}
+          <div className="flex h-full w-[3%] shrink-0 flex-col items-center gap-0.5 pt-1.5">
             <div
-              className="h-1.5 w-1.5 rounded-full"
+              className="size-1 rounded-full"
               style={{ backgroundColor: isDark ? "rgba(255,255,255,0.25)" : "rgba(0,0,0,0.25)" }}
             />
             <div
-              className="h-1.5 w-1.5 rounded-full"
+              className="size-1 rounded-full"
               style={{ backgroundColor: isDark ? "rgba(255,255,255,0.4)" : "rgba(0,0,0,0.4)" }}
             />
             <div
-              className="h-1.5 w-1.5 rounded-full"
+              className="size-1 rounded-full"
               style={{ backgroundColor: isDark ? "rgba(255,255,255,0.25)" : "rgba(0,0,0,0.25)" }}
             />
           </div>
           {/* Island container */}
           <div className="flex flex-1 gap-px p-0.5">
             {/* Secondary sidebar island */}
-            <div className="w-[30%] shrink-0 rounded-[1px] p-1.5" style={{ backgroundColor: sidebarColor }}>
+            <div className="w-[20%] shrink-0 rounded-[1px] p-1.5" style={{ backgroundColor: sidebarColor }}>
               <div className={cn("h-1 w-full rounded-full", isDark ? "bg-white/8" : "bg-black/8")} />
               <div className={cn("mt-1 h-1 w-3/4 rounded-full", isDark ? "bg-white/6" : "bg-black/5")} />
             </div>

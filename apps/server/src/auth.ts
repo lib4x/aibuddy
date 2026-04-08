@@ -3,7 +3,7 @@ import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { jwt } from "better-auth/plugins";
 
 import { db } from "./db";
-import * as schema from "./db/schema";
+import * as schema from "./db/schemas";
 
 export const auth = betterAuth({
   baseURL: process.env.BASE_URL || "http://localhost:8001",

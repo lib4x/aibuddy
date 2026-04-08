@@ -5,12 +5,11 @@ import { createNodeWebSocket } from "@hono/node-ws";
 import { Hono } from "hono";
 import { cors } from "hono/cors";
 
-import { registerCoreTools } from "@zapvol/agent-core";
+import { registerCoreTools } from "@zapvol/backend";
 
 import { globalErrorHandler } from "@/lib/error-handler";
 import { logger } from "@/lib/logger";
 import type { AppEnv } from "@/lib/types";
-import { db } from "@/db";
 import { pinoLogger } from "@/middleware/pino-logger";
 import { requestContext } from "@/middleware/request-context";
 import adminRoute from "@/routes/admin";
@@ -52,7 +51,7 @@ app.use(
 app.onError(globalErrorHandler);
 
 // WebSocket route — must be registered before other routes
-const wsService = createWsService(db);
+const wsService = createWsService();
 const wsHandler = createWsHandler(upgradeWebSocket as any, wsService);
 app.get("/ws", wsHandler as any);
 

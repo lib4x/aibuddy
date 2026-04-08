@@ -1,0 +1,29 @@
+import { index, integer, sqliteTable, text } from "drizzle-orm/sqlite-core";
+
+export const task = sqliteTable("task", {
+  id: text("id").primaryKey(),
+  title: text("title"),
+  messageCount: integer("message_count").default(0).notNull(),
+  isActive: integer("is_active").default(1).notNull(),
+  isPinned: integer("is_pinned").default(0).notNull(),
+  createdAt: integer("created_at").notNull(),
+  updatedAt: integer("updated_at").notNull(),
+  lastMessageAt: integer("last_message_at"),
+  projectId: text("project_id"),
+  metadata: text("metadata"),
+});
+
+export const message = sqliteTable(
+  "message",
+  {
+    id: text("id").primaryKey(),
+    taskId: text("task_id").notNull(),
+    role: text("role").notNull(),
+    parts: text("parts"),
+    metadata: text("metadata"),
+    compression: text("compression"),
+    sequenceNumber: integer("sequence_number").notNull(),
+    createdAt: integer("created_at").notNull(),
+  },
+  (t) => [index("message_task_sequence_idx").on(t.taskId, t.sequenceNumber)],
+);

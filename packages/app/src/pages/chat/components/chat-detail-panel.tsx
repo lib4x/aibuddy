@@ -91,7 +91,7 @@ export function ChatDetailPanel() {
 
   return (
     <div className="animate-in slide-in-from-right-10 flex w-96 shrink-0 flex-col py-2 pr-2 pl-1 duration-300">
-      <div className="bg-background flex h-full flex-col overflow-hidden rounded-lg shadow-sm">
+      <div className="bg-muted flex h-full flex-col overflow-hidden rounded-lg">
         {/* Header */}
         <div className="flex h-12 shrink-0 items-center justify-between px-4">
           <h3 className="text-foreground truncate text-sm leading-none font-medium">{t("detail.agentInfo")}</h3>
@@ -121,7 +121,7 @@ export function ChatDetailPanel() {
 
           {/* Bubble tabs */}
           <div className="mt-4 px-4">
-            <div className="bg-muted/50 flex rounded-lg p-1">
+            <div className="bg-secondary flex rounded-lg p-1">
               {tabs.map((tab) => (
                 <button
                   key={tab.key}
@@ -129,7 +129,7 @@ export function ChatDetailPanel() {
                   className={cn(
                     "flex flex-1 items-center justify-center gap-1.5 rounded-md py-1.5 text-xs transition-all",
                     activeTab === tab.key
-                      ? "bg-background text-foreground shadow-sm"
+                      ? "bg-popover text-popover-foreground shadow-sm"
                       : "text-muted-foreground hover:text-foreground",
                   )}
                 >
@@ -150,7 +150,7 @@ export function ChatDetailPanel() {
                     <textarea
                       value={promptDraft}
                       onChange={(e) => setPromptDraft(e.target.value)}
-                      className="bg-muted/30 text-foreground/80 focus:ring-primary min-h-[160px] w-full resize-y rounded-lg border p-3 text-xs leading-relaxed outline-none focus:ring-1"
+                      className="bg-secondary/50 text-foreground/80 focus:ring-primary min-h-[160px] w-full resize-y rounded-lg border p-3 text-xs leading-relaxed outline-none focus:ring-1"
                       autoFocus
                     />
                     <div className="flex justify-end gap-1.5">
@@ -178,7 +178,7 @@ export function ChatDetailPanel() {
                 ) : (
                   <>
                     <div
-                      className="bg-muted/30 hover:bg-muted/50 cursor-pointer rounded-lg p-3 transition-colors"
+                      className="bg-secondary/50 hover:bg-secondary/70 cursor-pointer rounded-lg p-3 transition-colors"
                       onClick={() => setEditingPrompt(true)}
                     >
                       <p className="text-foreground/80 text-xs leading-relaxed whitespace-pre-wrap">

@@ -20,7 +20,7 @@ export function FilePreviewPanel({ file, onClose }: FilePreviewPanelProps) {
 
   return (
     <div className="animate-in slide-in-from-right-10 flex w-96 shrink-0 flex-col py-2 pr-2 pl-1 duration-300">
-      <div className="bg-background flex h-full flex-col overflow-hidden rounded-lg shadow-sm">
+      <div className="bg-muted flex h-full flex-col overflow-hidden rounded-lg">
         {/* Header */}
         <div className="flex h-12 shrink-0 items-center justify-between px-4">
           <h3 className="text-foreground truncate text-sm leading-none font-medium">{t("preview.fileInfo")}</h3>
@@ -38,7 +38,7 @@ export function FilePreviewPanel({ file, onClose }: FilePreviewPanelProps) {
         <div className="flex min-h-0 grow flex-col overflow-y-auto">
           {/* Preview area */}
           <div className="px-4">
-            <div className="bg-muted/40 flex aspect-[4/3] items-center justify-center overflow-hidden rounded-lg">
+            <div className="bg-secondary/50 flex aspect-[4/3] items-center justify-center overflow-hidden rounded-lg">
               {file.thumbnailUrl ? (
                 <img src={file.thumbnailUrl} alt={file.name} className="size-full object-cover" />
               ) : (
@@ -67,7 +67,7 @@ export function FilePreviewPanel({ file, onClose }: FilePreviewPanelProps) {
             <p className="text-muted-foreground mb-2 text-[10px] font-medium tracking-wider uppercase">
               {t("preview.details")}
             </p>
-            <div className="bg-muted/30 divide-border/60 flex flex-col divide-y rounded-lg">
+            <div className="bg-secondary/50 divide-border/60 flex flex-col divide-y rounded-lg">
               <MetaRow label={t("preview.mime")} value={file.mimeType} />
               <MetaRow label={t("preview.modified")} value={dayjs(file.updatedAt).format("DD MMM YYYY")} />
             </div>
@@ -78,7 +78,7 @@ export function FilePreviewPanel({ file, onClose }: FilePreviewPanelProps) {
             <p className="text-muted-foreground mb-2 text-[10px] font-medium tracking-wider uppercase">
               {t("preview.source")}
             </p>
-            <div className="bg-muted/30 divide-border/60 flex flex-col divide-y rounded-lg">
+            <div className="bg-secondary/50 divide-border/60 flex flex-col divide-y rounded-lg">
               <MetaRow label={t("preview.task")} value={file.taskName} />
             </div>
           </div>

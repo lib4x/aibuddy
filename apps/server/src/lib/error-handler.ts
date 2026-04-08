@@ -1,8 +1,8 @@
 import type { ErrorHandler } from "hono";
 
 import { err } from "@zapvol/common";
+import { AppError } from "@zapvol/backend";
 
-import { AppError } from "./app-error";
 import { createLogger } from "./logger";
 
 const log = createLogger("error-handler");

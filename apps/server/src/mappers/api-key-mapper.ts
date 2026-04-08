@@ -1,6 +1,6 @@
 import type { ApiKeyInfo } from "@zapvol/common";
 
-import type { userApiKey } from "@/db/schema";
+import type { userApiKey } from "@/db/schemas";
 
 type ApiKeyRow = typeof userApiKey.$inferSelect;
 

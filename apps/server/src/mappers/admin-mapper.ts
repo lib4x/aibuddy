@@ -7,7 +7,7 @@ import type {
   user,
   userRole,
   userSubscription,
-} from "@/db/schema";
+} from "@/db/schemas";
 
 type UserRow = typeof user.$inferSelect;
 type RoleRow = typeof role.$inferSelect;

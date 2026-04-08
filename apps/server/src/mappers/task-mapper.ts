@@ -1,6 +1,6 @@
 import type { CreateTaskData, MessageData, Task, TaskDetail } from "@zapvol/common";
 
-import type { message, task } from "@/db/schema";
+import type { message, task } from "@/db/schemas";
 
 type TaskRow = typeof task.$inferSelect;
 type MessageRow = typeof message.$inferSelect;

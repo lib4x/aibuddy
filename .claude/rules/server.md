@@ -5,21 +5,24 @@ paths:
 
 # Server Development Guide
 
-## Three-Layer Architecture
+## Four-Layer Architecture
 
 ```
 routes/          → HTTP glue only: h() declaration + service call
-services/        → All business logic: DB operations, validation, cross-service calls
-mappers/         → Pure functions: DB row ↔ API type transformations
+services/        → Shared business logic in @zapvol/backend (repository-based)
+                   Server-only services in apps/server/src/services/ (execution, admin, etc.)
+repositories/    → PG implementations of @zapvol/backend repository interfaces
+mappers/         → Pure functions: PG row ↔ API type (used inside repositories)
 ```
 
 **Strict layer boundaries:**
 
-| Layer       | Can                                                             | Cannot                                               |
-| ----------- | --------------------------------------------------------------- | ---------------------------------------------------- |
-| **Route**   | Declare `h()` config, call service **once**, return result      | Touch `db`, write business logic, do data transforms |
-| **Service** | Operate db, call other services, throw `AppError`, call mappers | Touch Hono context (`c`), import from routes         |
-| **Mapper**  | Transform DB row → API type (and reverse), pure functions       | Touch db, write business logic, throw errors         |
+| Layer          | Can                                                                    | Cannot                                             |
+| -------------- | ---------------------------------------------------------------------- | -------------------------------------------------- |
+| **Route**      | Declare `h()` config, create repo+service, call service, return result | Touch `db` directly, write business logic          |
+| **Service**    | Call repository methods, throw `AppError`, orchestrate business logic  | Touch DB directly, import from routes              |
+| **Repository** | Query/insert/update DB via Drizzle, call mappers, return API types     | Throw business errors, import from routes/services |
+| **Mapper**     | Transform DB row → API type (and reverse), pure functions              | Touch db, write business logic, throw errors       |
 
 ## Route Handler — `h()` wrapper
 
@@ -43,10 +46,26 @@ app.post(
 
 ## Service Pattern
 
-Factory function: `create{Domain}Service(db, ...deps)` → file: `{domain}-service.ts`
+Shared services from `@zapvol/backend`: `create{Domain}Service(repo)` — depends on repository interface, not DB
+directly.
+
+Route-local assembly (preferred for route-only services):
 
 ```typescript
-export function createTaskService(db: Database) {
+import { createProjectService } from "@zapvol/backend";
+
+import { createProjectRepository } from "@/repositories/project-repository";
+
+const projectService = createProjectService(createProjectRepository(db));
+```
+
+Cross-route shared services (used by execution services) live in `service-registry.ts`.
+
+Server-only services (execution, admin, title) still use: `create{Domain}Service(db, ...deps)` → file:
+`services/{domain}-service.ts`
+
+```typescript
+export function createTaskService(repo: TaskRepository) {
   return {
     async list(userId: string): Promise<Task[]> { ... },
   };
@@ -107,17 +126,19 @@ Zod schemas in `@zapvol/common/schemas/`. Passed via `h({ body: schema, query: s
 
 ```
 apps/server/src/
-  index.ts              → App setup, global middleware, route registration
-  auth.ts               → better-auth config
-  db/                   → Drizzle client + schema
-  lib/                  → types, h(), AppError, error-handler, logger, request-context
-  middleware/            → auth, require-roles, request-context
-  routes/{domain}.ts    → h() declarations only
-  services/{domain}-service.ts  → Business logic
-  mappers/{domain}-mapper.ts    → Data transforms
+  index.ts                          → App setup, global middleware, route registration
+  service-registry.ts               → Cross-route shared service instances
+  auth.ts                           → better-auth config
+  db/                               → Drizzle client + schema
+  lib/                              → types, h(), AppError (re-export), error-handler, logger
+  middleware/                        → auth, require-roles, request-context
+  routes/{domain}.ts                → h() declarations, create repo+service inline or import from registry
+  repositories/{domain}-repository.ts → PG implementations of @zapvol/backend interfaces
+  services/{domain}-service.ts      → Server-only services (execution, admin, title)
+  mappers/{domain}-mapper.ts        → PG row ↔ API type transforms (used by repositories)
 ```
 
 ## Path Aliases & Import Order
 
-`@/*` → `src/*`. Order: Node builtins → third-party → `@zapvol/common` → `@/lib`, `@/middleware` → `@/db`, `@/services`,
-`@/mappers`
+`@/*` → `src/*`. Order: Node builtins → third-party → `@zapvol/backend` → `@zapvol/common` → `@/lib`, `@/middleware` →
+`@/db`, `@/repositories`, `@/services`, `@/mappers`

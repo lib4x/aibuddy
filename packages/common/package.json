@@ -10,8 +10,24 @@
       "require": "./dist/index.js",
       "default": "./src/index.ts"
     },
-    "./tools/*": "./src/tools/*",
-    "./ai/*": "./src/ai/*"
+    "./tools/*": {
+      "types": "./src/tools/*",
+      "default": "./src/tools/*"
+    },
+    "./ai/*": {
+      "types": "./src/ai/*",
+      "default": "./src/ai/*"
+    }
+  },
+  "typesVersions": {
+    "*": {
+      "tools/*": [
+        "src/tools/*"
+      ],
+      "ai/*": [
+        "src/ai/*"
+      ]
+    }
   },
   "scripts": {
     "build": "tsup src/index.ts --format cjs --out-dir dist --no-splitting --external ai --external zod"

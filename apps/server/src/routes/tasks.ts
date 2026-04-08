@@ -2,18 +2,20 @@ import { UI_MESSAGE_STREAM_HEADERS } from "ai";
 import { Hono } from "hono";
 
 import { createTaskSchema, err, taskListQuerySchema, taskMessagesQuerySchema, updateTaskSchema } from "@zapvol/common";
+import { createTaskService } from "@zapvol/backend";
 
 import { h } from "@/lib/h";
+import { createLogger } from "@/lib/logger";
 import { RequestContext } from "@/lib/request-context";
 import type { AppEnv, AuthUser } from "@/lib/types";
 import { auth } from "@/auth";
 import { db } from "@/db";
-import { createTaskExecutionService } from "@/services/task-execution-service";
-import { createTaskService } from "@/services/task-service";
+import { createTaskRepository } from "@/repositories/task-repository";
+import { createTaskOrchestrator } from "@/services/task-orchestrator";
 
 const app = new Hono<AppEnv>();
-const taskService = createTaskService(db);
-const taskExecutionService = createTaskExecutionService(db);
+const taskService = createTaskService(createTaskRepository(db), createLogger("task"));
+const taskOrchestrator = createTaskOrchestrator(db);
 
 // GET /api/tasks
 app.get(
@@ -61,7 +63,7 @@ app.get(
   h({ auth: true, query: taskMessagesQuerySchema }, async ({ user, params, validQuery }) => {
     const [messages, streamStatus] = await Promise.all([
       taskService.getMessages(user.id, params.id, validQuery),
-      taskExecutionService.getStreamStatus(params.id),
+      taskOrchestrator.getStreamStatus(params.id),
     ]);
     return { messages, streamStatus };
   }),
@@ -84,7 +86,7 @@ app.get("/:id/stream", async (c) => {
     }
 
     const taskId = c.req.param("id");
-    const stream = await taskExecutionService.resumeStream(taskId);
+    const stream = await taskOrchestrator.resumeStream(taskId);
 
     // Stream not found or already done → 204, AI SDK resume protocol
     if (stream == null) {
@@ -113,7 +115,7 @@ app.post("/:id/messages", async (c) => {
 
     const body = await c.req.json();
 
-    return await taskExecutionService.execute(taskId, user, body);
+    return await taskOrchestrator.execute(taskId, user, body);
   } catch (error) {
     console.error("[stream] ERROR:", error);
     return c.json(err("INTERNAL", error instanceof Error ? error.message : "Stream failed"), 500);

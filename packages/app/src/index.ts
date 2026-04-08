@@ -1,5 +1,6 @@
 // Contracts
 export type { AdminService } from "./contracts/admin.contract";
+export type { AgentService } from "./contracts/agent.contract";
 export type { AuthService } from "./contracts/auth.contract";
 export type { ChatService } from "./contracts/chat.contract";
 export type { UserService } from "./contracts/user.contract";
