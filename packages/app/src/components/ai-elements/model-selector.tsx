@@ -1,10 +1,9 @@
-import type { ComponentProps, ReactNode } from "react";
+import type { ComponentProps } from "react";
 
 import { cn } from "@/lib/utils";
 
 import {
   Command,
-  CommandDialog,
   CommandEmpty,
   CommandGroup,
   CommandInput,
@@ -13,45 +12,41 @@ import {
   CommandSeparator,
   CommandShortcut,
 } from "../ui/command";
-import { Dialog, DialogContent, DialogTitle, DialogTrigger } from "../ui/dialog";
+import { Popover, PopoverContent, PopoverTrigger } from "../ui/popover";
 
-export type ModelSelectorProps = ComponentProps<typeof Dialog>;
+export type ModelSelectorProps = ComponentProps<typeof Popover>;
 
-export const ModelSelector = (props: ModelSelectorProps) => <Dialog {...props} />;
+export const ModelSelector = (props: ModelSelectorProps) => <Popover {...props} />;
 
-export type ModelSelectorTriggerProps = ComponentProps<typeof DialogTrigger>;
+export type ModelSelectorTriggerProps = ComponentProps<typeof PopoverTrigger>;
 
-export const ModelSelectorTrigger = (props: ModelSelectorTriggerProps) => <DialogTrigger {...props} />;
+export const ModelSelectorTrigger = (props: ModelSelectorTriggerProps) => <PopoverTrigger {...props} />;
 
-export type ModelSelectorContentProps = ComponentProps<typeof DialogContent> & {
-  title?: ReactNode;
-};
+export type ModelSelectorContentProps = ComponentProps<typeof PopoverContent>;
 
-export const ModelSelectorContent = ({
-  className,
-  children,
-  title = "Model Selector",
-  ...props
-}: ModelSelectorContentProps) => (
-  <DialogContent className={cn("outline-border! border-none! p-0 outline! outline-solid!", className)} {...props}>
-    <DialogTitle className="sr-only">{title}</DialogTitle>
+export const ModelSelectorContent = ({ className, children, ...props }: ModelSelectorContentProps) => (
+  <PopoverContent
+    className={cn("w-[420px] p-0", className)}
+    side="top"
+    align="start"
+    onOpenAutoFocus={(e) => e.preventDefault()}
+    {...props}
+  >
     <Command className="**:data-[slot=command-input-wrapper]:h-auto">{children}</Command>
-  </DialogContent>
+  </PopoverContent>
 );
-
-export type ModelSelectorDialogProps = ComponentProps<typeof CommandDialog>;
-
-export const ModelSelectorDialog = (props: ModelSelectorDialogProps) => <CommandDialog {...props} />;
 
 export type ModelSelectorInputProps = ComponentProps<typeof CommandInput>;
 
 export const ModelSelectorInput = ({ className, ...props }: ModelSelectorInputProps) => (
-  <CommandInput className={cn("h-auto py-3.5", className)} {...props} />
+  <CommandInput className={cn("h-auto py-2.5", className)} {...props} />
 );
 
 export type ModelSelectorListProps = ComponentProps<typeof CommandList>;
 
-export const ModelSelectorList = (props: ModelSelectorListProps) => <CommandList {...props} />;
+export const ModelSelectorList = ({ className, ...props }: ModelSelectorListProps) => (
+  <CommandList className={cn("max-h-80", className)} {...props} />
+);
 
 export type ModelSelectorEmptyProps = ComponentProps<typeof CommandEmpty>;
 
@@ -59,11 +54,15 @@ export const ModelSelectorEmpty = (props: ModelSelectorEmptyProps) => <CommandEm
 
 export type ModelSelectorGroupProps = ComponentProps<typeof CommandGroup>;
 
-export const ModelSelectorGroup = (props: ModelSelectorGroupProps) => <CommandGroup {...props} />;
+export const ModelSelectorGroup = ({ className, ...props }: ModelSelectorGroupProps) => (
+  <CommandGroup className={cn("px-1 py-0.5 [&_[cmdk-group-heading]]:py-1", className)} {...props} />
+);
 
 export type ModelSelectorItemProps = ComponentProps<typeof CommandItem>;
 
-export const ModelSelectorItem = (props: ModelSelectorItemProps) => <CommandItem {...props} />;
+export const ModelSelectorItem = ({ className, ...props }: ModelSelectorItemProps) => (
+  <CommandItem className={cn("py-1", className)} {...props} />
+);
 
 export type ModelSelectorShortcutProps = ComponentProps<typeof CommandShortcut>;
 

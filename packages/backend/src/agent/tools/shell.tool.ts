@@ -14,13 +14,20 @@ import type { ZapvolContext } from "../context";
 const SHELL_PROMPT = `### Execute Tool \`execute\`
 
 Run shell commands, scripts, builds, and tests. Working directory is workspace root.
+Prefer dedicated tools over shell equivalents: \`read_file\` over cat, \`glob\` over find, \`grep\` tool over grep command.`;
 
-- Prefer dedicated tools: \`read_file\` over cat, \`glob\` over find, \`grep\` tool over grep command
-- Chain commands with \`&&\` or \`;\` (no newlines)`;
+const SHELL_DESCRIPTION = `Execute a shell command in the sandbox. Returns exit code and stdout/stderr output.
 
-const SHELL_DESCRIPTION = `Execute a shell command in the sandbox.
-Returns exit code and stdout/stderr output. Timeout: 30 seconds.
-Prefer dedicated filesystem tools (read_file, glob, grep) over shell equivalents.`;
+## When to Use
+
+- Running builds, tests, linters, or package managers
+- Installing dependencies or running scripts
+- System commands that have no dedicated tool equivalent
+
+## Rules
+
+- Commands time out after 30 seconds — break long-running operations into smaller steps
+- Chain commands with \`&&\` or \`;\` (no newlines) — the shell does not persist state between calls`;
 
 export const shellServerConfig: ServerToolConfig<typeof shellInputSchema, ShellOutput> = {
   ...shellBaseConfig,

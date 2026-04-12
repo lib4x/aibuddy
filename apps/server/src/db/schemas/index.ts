@@ -10,3 +10,4 @@ export * from "./upload";
 export * from "./skill";
 export * from "./sandbox";
 export * from "./invitation";
+export * from "./resource";

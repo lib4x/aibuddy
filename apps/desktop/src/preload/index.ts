@@ -37,6 +37,7 @@ const ALLOWED_INVOKE = [
   "model:get",
   "model:listUser",
   "model:addUser",
+  "model:updateUser",
   "model:removeUser",
   "model:lookup",
   // User

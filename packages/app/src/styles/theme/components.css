@@ -6,28 +6,15 @@
 /* ========================================
  * 字体样式
  * ======================================== */
-:root {
-  --font-family-base: var(--font-geist-sans, system-ui, -apple-system, sans-serif);
-  --font-family-mono: var(--font-libertinus-mono, "Courier New", monospace);
-}
-
-html[data-font-family="geist"] {
-  --font-family-base: var(--font-geist-sans), system-ui, -apple-system, sans-serif;
-}
-
-html[data-font-family="exo"] {
-  --font-family-base: var(--font-exo), system-ui, -apple-system, sans-serif;
-}
-
 body {
-  font-family: var(--font-family-base);
+  font-family: var(--font-sans);
 }
 
 code,
 pre,
 kbd,
 samp {
-  font-family: var(--font-family-mono);
+  font-family: var(--font-mono);
 }
 
 /* ========================================

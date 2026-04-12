@@ -11,6 +11,7 @@ const ADMIN_ITEMS = [
   { labelKey: "sidebar.models", icon: "mdi:brain", href: "/admin/models" },
   { labelKey: "sidebar.mcp", icon: "mdi:puzzle-outline", href: "/admin/mcp" },
   { labelKey: "sidebar.tiers", icon: "mdi:tune-variant", href: "/admin/tiers" },
+  { labelKey: "sidebar.reports", icon: "mdi:chart-box-outline", href: "/admin/reports" },
   { labelKey: "sidebar.projects", icon: "mdi:folder-outline", href: "/admin/projects" },
   { labelKey: "sidebar.tableUsers", icon: "mdi:table-account", href: "/admin/table-users" },
   { labelKey: "sidebar.tableCourses", icon: "mdi:table-star", href: "/admin/table-courses" },

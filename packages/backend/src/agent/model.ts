@@ -30,6 +30,9 @@ function parseModelId(id: string): { prefix: string; slug: string } {
   if (id.startsWith("grok-")) {
     return { prefix: "xai", slug: id };
   }
+  if (id.startsWith("moonshot-") || id.startsWith("kimi-")) {
+    return { prefix: "moonshotai", slug: id };
+  }
   return { prefix: "anthropic", slug: id };
 }
 

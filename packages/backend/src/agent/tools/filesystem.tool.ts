@@ -155,7 +155,8 @@ export const filesystemServerConfig: ServerToolConfig<
     }),
 
     [TOOL_NAME_READ_FILE]: tool({
-      description: "Read a text file. Do NOT use for binary files (images, PDFs, archives).",
+      description:
+        "Read a text file and return its contents. Not for binary files (images, PDFs, archives) — binary content cannot be decoded as text and will return garbled output.",
       inputSchema: zodSchema(fsReadFileInputSchema),
       execute: async ({ path, offset = 0, limit = 500, encoding = "utf8" }, { experimental_context }) => {
         const sandbox = getSandbox(experimental_context, TOOL_NAME_READ_FILE);
@@ -173,7 +174,8 @@ export const filesystemServerConfig: ServerToolConfig<
     }),
 
     [TOOL_NAME_EDIT_FILE]: tool({
-      description: "Exact string replacement in files. old_string must be unique. Use read_file first.",
+      description:
+        "Exact string replacement in files. old_string must match exactly one location in the file — if it matches multiple locations, the edit is ambiguous and will fail. Read the file first to verify the exact text to replace.",
       inputSchema: zodSchema(fsEditFileInputSchema),
       execute: async ({ path, old_string, new_string, replace_all = false }, { experimental_context }) => {
         const sandbox = getSandbox(experimental_context, TOOL_NAME_EDIT_FILE);
@@ -182,7 +184,8 @@ export const filesystemServerConfig: ServerToolConfig<
     }),
 
     [TOOL_NAME_GREP]: tool({
-      description: "Search for a pattern in files.",
+      description:
+        "Search for a regex pattern in files. Returns matching file paths by default, or matching lines with content mode. Use the glob parameter to narrow the search scope.",
       inputSchema: zodSchema(fsGrepInputSchema),
       execute: async (
         { pattern, path, glob, output_mode = "files_with_matches", ignoreCase, maxMatches = 1000 },

@@ -7,6 +7,7 @@
 import type { ComponentType } from "react";
 import {
   Brain,
+  Building2,
   CheckCircle,
   CircleHelp,
   FileEdit,
@@ -20,6 +21,7 @@ import {
   Search,
   Sparkles,
   Terminal,
+  User,
 } from "lucide-react";
 
 import type { ToolComponentProps, ToolDisplayMode, ToolInlineComponentProps } from "@zapvol/common";
@@ -27,6 +29,8 @@ import type { ToolComponentProps, ToolDisplayMode, ToolInlineComponentProps } fr
 import AskUserQuestionComponent, { AskUserQuestionInlineComponent } from "@/tools/components/ask-user-question";
 import { CompleteInlineComponent } from "@/tools/components/complete";
 import { ConfirmComponent, ConfirmInlineComponent } from "@/tools/components/confirm";
+import { SearchCompaniesComponent, SearchCompaniesInline } from "@/tools/components/exa-company-search";
+import { SearchPeopleComponent, SearchPeopleInline } from "@/tools/components/exa-people-search";
 import { FsEditFileComponent } from "@/tools/components/fs-edit-file";
 import FsGlob from "@/tools/components/fs-glob";
 import FsGrep from "@/tools/components/fs-grep";
@@ -156,6 +160,23 @@ export const clientToolConfigs: Record<string, ClientToolConfig> = {
     displayMode: "panel",
     component: TavilySearchComponent,
     inlineComponent: TavilySearchInline,
+  },
+
+  exa_people_search: {
+    name: "exa_people_search",
+    displayName: "exa_people_search",
+    icon: User,
+    displayMode: "panel",
+    component: SearchPeopleComponent,
+    inlineComponent: SearchPeopleInline,
+  },
+  exa_company_search: {
+    name: "exa_company_search",
+    displayName: "exa_company_search",
+    icon: Building2,
+    displayMode: "panel",
+    component: SearchCompaniesComponent,
+    inlineComponent: SearchCompaniesInline,
   },
 
   // ── Advanced ──

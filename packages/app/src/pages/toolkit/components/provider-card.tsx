@@ -1,4 +1,4 @@
-import { Plus, Trash2, X } from "lucide-react";
+import { Plus, SquarePen, Trash2, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import type { ApiKeyInfo, Model, ProviderMeta } from "@zapvol/common";
@@ -14,6 +14,7 @@ interface ProviderCardProps {
   onToggleEnabled: (enabled: boolean) => void;
   onDelete: () => void;
   onAddModel: () => void;
+  onEditModel: (model: Model) => void;
   onDeleteModel: (id: string) => void;
 }
 
@@ -24,6 +25,7 @@ export function ProviderCard({
   onToggleEnabled,
   onDelete,
   onAddModel,
+  onEditModel,
   onDeleteModel,
 }: ProviderCardProps) {
   const { t } = useTranslation("toolkit");
@@ -70,9 +72,14 @@ export function ProviderCard({
                   </div>
                   <span className="text-muted-foreground text-[11px]">{formatTokenCount(m.contextWindow)} ctx</span>
                 </div>
-                <Button variant="ghost" size="sm" className="size-6" onClick={() => onDeleteModel(m.id)}>
-                  <X className="size-3.5" />
-                </Button>
+                <div className="flex items-center gap-0.5">
+                  <Button variant="ghost" size="sm" className="size-6" onClick={() => onEditModel(m)}>
+                    <SquarePen className="size-3.5" />
+                  </Button>
+                  <Button variant="ghost" size="sm" className="size-6" onClick={() => onDeleteModel(m.id)}>
+                    <X className="size-3.5" />
+                  </Button>
+                </div>
               </div>
             ))}
           </div>

@@ -16,6 +16,12 @@ export interface TierConfigData {
   monthlyCredits: number;
 }
 
+export interface UserModelData {
+  slug: string;
+  provider: string;
+  contextWindow: number;
+}
+
 export interface ModelRepository {
   list(): Promise<Model[]>;
   getBySlug(slug: string): Promise<Model | null>;
@@ -24,4 +30,6 @@ export interface ModelRepository {
   getDefaultTier(): Promise<ModelTier>;
   /** Check if user has an enabled API key for a given provider */
   hasUserKey(userId: string, provider: string): Promise<boolean>;
+  /** Find a user's BYOK model by slug */
+  getUserModelBySlug?(userId: string, slug: string): Promise<UserModelData | null>;
 }

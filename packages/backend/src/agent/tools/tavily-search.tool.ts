@@ -10,26 +10,29 @@ import type { ServerToolConfig } from "@zapvol/common";
 import type { TavilySearchOutput } from "@zapvol/common/tools/tavily-search.tool";
 import { tavilySearchBaseConfig, tavilySearchInputSchema } from "@zapvol/common/tools/tavily-search.tool";
 
-const TAVILY_SEARCH_DESCRIPTION = `Search the web for real-time information about any topic. Returns summarized information from search results and relevant URLs.
+const TAVILY_SEARCH_PROMPT = `### Web Search: \`tavily_search\`
 
-Use this tool when you need up-to-date information that might not be available or correct in your training data, or when you need to verify current facts.
+Construct specific, targeted queries rather than broad ones. Synthesize results — never return raw search output.`;
 
-This includes queries about:
-- Libraries, frameworks, and tools whose APIs, best practices, or usage instructions are frequently updated
-- Current events or technology news
-- Informational queries similar to what you might Google
+const TAVILY_SEARCH_DESCRIPTION = `Search the web for real-time information. Returns an AI-generated answer summary along with up to 5 source results, each with title, URL, and content snippet.
 
-Configuration:
-- Includes AI-generated answer summary
-- Returns up to 5 results
-- Uses advanced search depth for comprehensive results
-- Excludes raw content and images for efficiency`;
+## When to Use
 
-let tvly: ReturnType<typeof tavily> | null = null;
+- Up-to-date information not available in training data
+- Verification of current facts, events, or technology news
+- Libraries, frameworks, and tools with frequently updated APIs or best practices
+- Informational queries similar to what you might search online
+
+## Rules
+
+- Use specific, targeted queries — broad queries like "tell me about React" return low-signal results, while "React 19 useActionState hook API" returns actionable information
+- Multiple targeted searches are better than one broad search when covering different aspects of a topic`;
+
+let tvily: ReturnType<typeof tavily> | null = null;
 
 function getTavily() {
-  if (!tvly) tvly = tavily();
-  return tvly;
+  if (!tvily) tvily = tavily();
+  return tvily;
 }
 
 const TAVILY_SEARCH_CONFIG = {
@@ -55,7 +58,7 @@ export const tavilySearchServerConfig: ServerToolConfig<typeof tavilySearchInput
       },
     };
   },
-  prompt: async () => "",
+  prompt: async () => TAVILY_SEARCH_PROMPT,
   createTools: async () => ({
     [tavilySearchBaseConfig.name]: tool({
       description: TAVILY_SEARCH_DESCRIPTION,

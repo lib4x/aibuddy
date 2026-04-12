@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import type { ChatStatus } from "ai";
-import { CheckCheck, Lock } from "lucide-react";
+import { KeyRound, Lock } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 
@@ -44,7 +44,7 @@ import {
   type PromptInputMessage,
 } from "@/components/ai-elements/prompt-input";
 import { useSubscription } from "@/hooks/queries/use-credit";
-import { useModelList } from "@/hooks/queries/use-model";
+import { useModelList, useUserModelList } from "@/hooks/queries/use-model";
 import { useInputText, useSelectedModelId, useTaskUIActions, useTaskUIStore } from "@/stores/task-ui-store";
 
 // ─────────────────────────────────────────────
@@ -164,13 +164,18 @@ export interface AgentInputProps {
 
 export function AgentInput({ onSend, status, onStop, headerSlot, extraTools, placeholder }: AgentInputProps) {
   const { t } = useTranslation("task");
-  const [modelSelectorOpen, setModelSelectorOpen] = useState(false);
   const [hasUploading, setHasUploading] = useState(false);
 
   // State subscriptions
   const text = useInputText();
   const selectedModelId = useSelectedModelId();
-  const { data: models = [] } = useModelList();
+  const { data: systemModels = [] } = useModelList();
+  const { data: userModels = [] } = useUserModelList();
+  const models = useMemo(() => {
+    const systemSlugs = new Set(systemModels.map((m) => m.slug));
+    const deduped = userModels.filter((m) => !systemSlugs.has(m.slug));
+    return [...systemModels, ...deduped];
+  }, [systemModels, userModels]);
 
   // User tier from subscription
   const { data: subscription } = useSubscription();
@@ -206,13 +211,30 @@ export function AgentInput({ onSend, status, onStop, headerSlot, extraTools, pla
     }
   }, [userTier, selectedModelData, models, setSelectedModelId]);
 
-  // Group models by provider
-  const groupedModels = useMemo(() => {
-    return models.reduce<Map<string, Model[]>>((acc, m) => {
-      if (!acc.has(m.provider)) acc.set(m.provider, []);
-      acc.get(m.provider)!.push(m);
-      return acc;
-    }, new Map());
+  // Group models by source, then by provider — sorted for cohesive display
+  const { platformGroups, byokGroups } = useMemo(() => {
+    const platform = new Map<string, Model[]>();
+    const byok = new Map<string, Model[]>();
+    for (const m of models) {
+      const target = m.source === "byok" ? byok : platform;
+      if (!target.has(m.provider)) target.set(m.provider, []);
+      target.get(m.provider)!.push(m);
+    }
+
+    // Sort models within each group: by tier (lite→pro→ultra), then by name
+    const sortModels = (a: Model, b: Model) => {
+      const tierDiff = TIER_ORDER[a.minTier] - TIER_ORDER[b.minTier];
+      if (tierDiff !== 0) return tierDiff;
+      return a.name.localeCompare(b.name);
+    };
+    for (const group of platform.values()) group.sort(sortModels);
+    for (const group of byok.values()) group.sort(sortModels);
+
+    // Sort provider groups alphabetically
+    const sortedPlatform = new Map([...platform.entries()].sort(([a], [b]) => a.localeCompare(b)));
+    const sortedByok = new Map([...byok.entries()].sort(([a], [b]) => a.localeCompare(b)));
+
+    return { platformGroups: sortedPlatform, byokGroups: sortedByok };
   }, [models]);
 
   const handleSubmit = useCallback(
@@ -296,7 +318,7 @@ export function AgentInput({ onSend, status, onStop, headerSlot, extraTools, pla
 
               {extraTools}
 
-              <ModelSelector onOpenChange={setModelSelectorOpen} open={modelSelectorOpen}>
+              <ModelSelector>
                 <ModelSelectorTrigger asChild>
                   <PromptInputButton>
                     {selectedModelData?.provider && (
@@ -313,56 +335,80 @@ export function AgentInput({ onSend, status, onStop, headerSlot, extraTools, pla
                   <ModelSelectorInput placeholder={t("model.search")} />
                   <ModelSelectorList>
                     <ModelSelectorEmpty>{t("model.empty")}</ModelSelectorEmpty>
-                    {[...groupedModels.entries()].map(([provider, providerModels]) => (
-                      <ModelSelectorGroup heading={capitalizeProvider(provider)} key={provider}>
-                        {providerModels.map((m) => {
-                          const accessible = isModelAccessible(m, userTier);
-                          const showBadge = m.minTier !== "lite";
 
-                          return (
+                    {/* ── Platform models ── */}
+                    {platformGroups.size > 0 &&
+                      [...platformGroups.entries()].map(([provider, providerModels]) => (
+                        <ModelSelectorGroup heading={capitalizeProvider(provider)} key={`platform-${provider}`}>
+                          {providerModels.map((m) => {
+                            const accessible = isModelAccessible(m, userTier);
+                            const showBadge = m.minTier !== "lite";
+
+                            return (
+                              <ModelSelectorItem
+                                key={m.id}
+                                disabled={!accessible}
+                                onSelect={() => {
+                                  if (!accessible) return;
+                                  setSelectedModelId(m.id);
+                                }}
+                                value={`${m.name} ${m.provider} ${m.slug}`}
+                                className={cn(!accessible && "opacity-50", selectedModelId === m.id && "bg-primary/10")}
+                              >
+                                <ModelSelectorLogo provider={m.provider} />
+                                <ModelSelectorName>{m.name}</ModelSelectorName>
+
+                                {m.providers.length > 0 && (
+                                  <ModelSelectorLogoGroup>
+                                    {m.providers.map((p) => (
+                                      <ModelSelectorLogo key={p} provider={p} />
+                                    ))}
+                                  </ModelSelectorLogoGroup>
+                                )}
+
+                                {showBadge && (
+                                  <span
+                                    className={cn(
+                                      "inline-flex shrink-0 items-center gap-1 rounded px-1.5 py-0.5 text-[10px] leading-none font-medium uppercase",
+                                      TIER_BADGE_STYLES[m.minTier],
+                                    )}
+                                  >
+                                    {!accessible && <Lock className="size-2.5 text-inherit" />}
+                                    {m.minTier}
+                                  </span>
+                                )}
+                              </ModelSelectorItem>
+                            );
+                          })}
+                        </ModelSelectorGroup>
+                      ))}
+
+                    {/* ── BYOK models ── */}
+                    {byokGroups.size > 0 &&
+                      [...byokGroups.entries()].map(([provider, providerModels], idx) => (
+                        <ModelSelectorGroup
+                          heading={`${capitalizeProvider(provider)} · ${t("model.byok")}`}
+                          key={`byok-${provider}`}
+                          className={cn(idx === 0 && platformGroups.size > 0 && "border-t pt-1")}
+                        >
+                          {providerModels.map((m) => (
                             <ModelSelectorItem
                               key={m.id}
-                              disabled={!accessible}
-                              onSelect={() => {
-                                if (!accessible) return;
-                                setSelectedModelId(m.id);
-                                setModelSelectorOpen(false);
-                              }}
-                              value={m.id}
-                              className={cn(!accessible && "opacity-50")}
+                              onSelect={() => setSelectedModelId(m.id)}
+                              value={`${m.name} ${m.provider} ${m.slug}`}
+                              className={cn(selectedModelId === m.id && "bg-primary/10")}
                             >
                               <ModelSelectorLogo provider={m.provider} />
                               <ModelSelectorName>{m.name}</ModelSelectorName>
 
-                              {showBadge && (
-                                <span
-                                  className={cn(
-                                    "rounded px-1.5 py-0.5 text-[10px] leading-none font-medium uppercase",
-                                    TIER_BADGE_STYLES[m.minTier],
-                                  )}
-                                >
-                                  {m.minTier}
-                                </span>
-                              )}
-
-                              {!accessible && <Lock className="text-muted-foreground size-3.5" />}
-
-                              <ModelSelectorLogoGroup>
-                                {m.providers.map((p) => (
-                                  <ModelSelectorLogo key={p} provider={p} />
-                                ))}
-                              </ModelSelectorLogoGroup>
-
-                              {selectedModelId === m.id ? (
-                                <CheckCheck className="ml-auto size-4" />
-                              ) : (
-                                <div className="ml-auto size-4" />
-                              )}
+                              <span className="inline-flex shrink-0 items-center gap-1 rounded bg-amber-500/10 px-1.5 py-0.5 text-[10px] leading-none font-medium text-amber-600 dark:text-amber-400">
+                                <KeyRound className="size-2.5" />
+                                API
+                              </span>
                             </ModelSelectorItem>
-                          );
-                        })}
-                      </ModelSelectorGroup>
-                    ))}
+                          ))}
+                        </ModelSelectorGroup>
+                      ))}
                   </ModelSelectorList>
                 </ModelSelectorContent>
               </ModelSelector>

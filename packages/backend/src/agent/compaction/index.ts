@@ -14,8 +14,15 @@ export { createStepCompactor, prepareInitialMessages } from "./orchestrator";
 // 轮次摘要（onFinish 调用）
 export { generateRoundSummary, formatRoundSummary } from "./round-summarizer";
 
+// 工厂
+export { createCompactionDeps } from "./types";
+
+// Stage 分组
+export { extractStageGroups } from "./stage-grouping";
+
 // 类型
 export type {
+  CachedStageSummary,
   CompactionDeps,
   CompactionStorage,
   ConversationRound,
@@ -23,6 +30,10 @@ export type {
   MessageCompaction,
   RoundFallback,
   RoundSummary,
+  StageDisplayTodo,
+  StageGroup,
+  StageGroupingResult,
+  StageSummary,
   StepCompactorOptions,
   TaskMetadata,
 } from "./types";

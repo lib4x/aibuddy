@@ -1,0 +1,193 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 540" font-family="'Libertinus Mono', monospace">
+  <style>
+    .bg { fill: transparent }
+    .text-primary { fill: #1f2937 }
+    .text-secondary { fill: #6b7280 }
+    .arrow { stroke: #9ca3af }
+    .arrow-head { fill: #9ca3af }
+    .box-ai { fill: #c7d2fe }
+    .box-data { fill: #bfdbfe }
+    .box-tool { fill: #99f6e4 }
+    .box-user { fill: #bbf7d0 }
+    .box-warn { fill: #fde68a }
+    .box-neutral { fill: #f3f4f6; stroke: #e5e7eb; stroke-width: 0.5 }
+
+    @media (prefers-color-scheme: dark) {
+      .text-primary { fill: #f3f4f6 }
+      .text-secondary { fill: #9ca3af }
+      .arrow { stroke: #6b7280 }
+      .arrow-head { fill: #6b7280 }
+      .box-ai { fill: #1e1b4b }
+      .box-data { fill: #1e3a5f }
+      .box-tool { fill: #042f2e }
+      .box-user { fill: #052e16 }
+      .box-warn { fill: #451a03 }
+      .box-neutral { fill: #1f2937; stroke: #374151 }
+    }
+  </style>
+
+  <defs>
+    <marker id="arr" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 0 1 L 7 4 L 0 7 z" class="arrow-head"/>
+    </marker>
+  </defs>
+
+  <rect width="800" height="540" class="bg"/>
+
+  <!-- Title -->
+  <text x="400" y="24" text-anchor="middle" dominant-baseline="central" font-size="14" font-weight="700" class="text-primary">prepareInitialMessages</text>
+  <text x="400" y="42" text-anchor="middle" dominant-baseline="central" font-size="9" class="text-secondary">Progressive round compression — oldest first, Rn-1 protected last</text>
+
+  <!-- ═══════ Input ═══════ -->
+  <text x="40" y="72" dominant-baseline="central" font-size="11" font-weight="700" class="text-primary">Input: rounds with pre-computed RoundSummary availability</text>
+
+  <!-- R1: has sum -->
+  <rect x="40" y="90" width="100" height="52" rx="8" class="box-tool"/>
+  <text x="90" y="106" text-anchor="middle" dominant-baseline="central" font-size="9" font-weight="700" class="text-primary">R1</text>
+  <text x="90" y="122" text-anchor="middle" dominant-baseline="central" font-size="7" class="text-secondary">U₁ + A₁</text>
+  <text x="90" y="136" text-anchor="middle" dominant-baseline="central" font-size="7" font-weight="600" class="text-primary">has sum ✓</text>
+
+  <!-- R2: has sum -->
+  <rect x="148" y="90" width="100" height="52" rx="8" class="box-tool"/>
+  <text x="198" y="106" text-anchor="middle" dominant-baseline="central" font-size="9" font-weight="700" class="text-primary">R2</text>
+  <text x="198" y="122" text-anchor="middle" dominant-baseline="central" font-size="7" class="text-secondary">U₂ + A₂</text>
+  <text x="198" y="136" text-anchor="middle" dominant-baseline="central" font-size="7" font-weight="600" class="text-primary">has sum ✓</text>
+
+  <!-- R3: NO sum -->
+  <rect x="256" y="90" width="100" height="52" rx="8" class="box-warn"/>
+  <text x="306" y="106" text-anchor="middle" dominant-baseline="central" font-size="9" font-weight="700" class="text-primary">R3</text>
+  <text x="306" y="122" text-anchor="middle" dominant-baseline="central" font-size="7" class="text-secondary">U₃ + A₃</text>
+  <text x="306" y="136" text-anchor="middle" dominant-baseline="central" font-size="7" font-weight="600" class="text-primary">no sum ✗</text>
+
+  <!-- R4: has sum -->
+  <rect x="364" y="90" width="100" height="52" rx="8" class="box-tool"/>
+  <text x="414" y="106" text-anchor="middle" dominant-baseline="central" font-size="9" font-weight="700" class="text-primary">R4</text>
+  <text x="414" y="122" text-anchor="middle" dominant-baseline="central" font-size="7" class="text-secondary">U₄ + A₄</text>
+  <text x="414" y="136" text-anchor="middle" dominant-baseline="central" font-size="7" font-weight="600" class="text-primary">has sum ✓</text>
+
+  <!-- Rn-1: has sum, protected -->
+  <rect x="472" y="90" width="112" height="52" rx="8" class="box-data"/>
+  <text x="528" y="106" text-anchor="middle" dominant-baseline="central" font-size="9" font-weight="700" class="text-primary">Rn-1</text>
+  <text x="528" y="122" text-anchor="middle" dominant-baseline="central" font-size="7" class="text-secondary">U₅ + A₅</text>
+  <text x="528" y="136" text-anchor="middle" dominant-baseline="central" font-size="7" font-weight="600" class="text-primary">has sum ✓</text>
+
+  <!-- Tail -->
+  <rect x="592" y="90" width="72" height="52" rx="8" class="box-user"/>
+  <text x="628" y="110" text-anchor="middle" dominant-baseline="central" font-size="9" font-weight="700" class="text-primary">Tail</text>
+  <text x="628" y="128" text-anchor="middle" dominant-baseline="central" font-size="7" class="text-secondary">Uₙ (new)</text>
+
+  <!-- Budget indicator -->
+  <rect x="688" y="90" width="72" height="52" rx="8" class="box-warn"/>
+  <text x="724" y="110" text-anchor="middle" dominant-baseline="central" font-size="8" font-weight="600" class="text-primary">tokens</text>
+  <text x="724" y="128" text-anchor="middle" dominant-baseline="central" font-size="8" font-weight="600" class="text-primary">> budget</text>
+
+  <!-- Arrow -->
+  <line x1="400" y1="142" x2="400" y2="170" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
+  <text x="410" y="157" dominant-baseline="central" font-size="8" class="text-secondary">Phase 1: oldest → summary</text>
+
+  <!-- ═══════ Phase 1 ═══════ -->
+  <text x="40" y="188" dominant-baseline="central" font-size="11" font-weight="700" class="text-primary">Phase 1: replace rounds with RoundSummary (skip if no sum)</text>
+
+  <!-- R1 → sum -->
+  <rect x="40" y="206" width="100" height="52" rx="8" class="box-ai"/>
+  <text x="90" y="222" text-anchor="middle" dominant-baseline="central" font-size="9" font-weight="700" class="text-primary">R1 sum</text>
+  <text x="90" y="240" text-anchor="middle" dominant-baseline="central" font-size="7" class="text-secondary">~90% smaller</text>
+
+  <!-- R2 → sum -->
+  <rect x="148" y="206" width="100" height="52" rx="8" class="box-ai"/>
+  <text x="198" y="222" text-anchor="middle" dominant-baseline="central" font-size="9" font-weight="700" class="text-primary">R2 sum</text>
+  <text x="198" y="240" text-anchor="middle" dominant-baseline="central" font-size="7" class="text-secondary">~90% smaller</text>
+
+  <!-- R3 → stays raw (no sum available) -->
+  <rect x="256" y="206" width="100" height="52" rx="8" class="box-warn"/>
+  <text x="306" y="222" text-anchor="middle" dominant-baseline="central" font-size="9" font-weight="700" class="text-primary">R3 raw</text>
+  <text x="306" y="240" text-anchor="middle" dominant-baseline="central" font-size="7" class="text-secondary">skipped</text>
+
+  <!-- R4 → sum (remaining > 0, keep going) -->
+  <rect x="364" y="206" width="100" height="52" rx="8" class="box-ai"/>
+  <text x="414" y="222" text-anchor="middle" dominant-baseline="central" font-size="9" font-weight="700" class="text-primary">R4 sum</text>
+  <text x="414" y="240" text-anchor="middle" dominant-baseline="central" font-size="7" class="text-secondary">~90% smaller</text>
+
+  <!-- Rn-1 → stays raw (remaining ≤ 0, budget met) -->
+  <rect x="472" y="206" width="112" height="52" rx="8" class="box-data"/>
+  <text x="528" y="222" text-anchor="middle" dominant-baseline="central" font-size="9" font-weight="700" class="text-primary">Rn-1 raw</text>
+  <text x="528" y="240" text-anchor="middle" dominant-baseline="central" font-size="7" class="text-secondary">budget met ✓</text>
+
+  <!-- Tail -->
+  <rect x="592" y="206" width="72" height="52" rx="8" class="box-user"/>
+  <text x="628" y="232" text-anchor="middle" dominant-baseline="central" font-size="9" font-weight="700" class="text-primary">Tail</text>
+
+  <!-- Phase 1 annotation -->
+  <text x="698" y="218" dominant-baseline="central" font-size="8" class="text-secondary">remaining</text>
+  <text x="698" y="234" dominant-baseline="central" font-size="8" font-weight="600" class="text-primary">≤ 0 stop</text>
+
+  <!-- Arrow -->
+  <line x1="400" y1="258" x2="400" y2="286" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
+  <text x="410" y="273" dominant-baseline="central" font-size="8" class="text-secondary">still over? → Phase 2</text>
+
+  <!-- ═══════ Phase 2 (if needed) ═══════ -->
+  <text x="40" y="304" dominant-baseline="central" font-size="11" font-weight="700" class="text-primary">Phase 2 (if still over): drop oldest summaries</text>
+
+  <!-- R1 → dropped -->
+  <rect x="40" y="322" width="100" height="40" rx="8" class="box-neutral"/>
+  <text x="90" y="342" text-anchor="middle" dominant-baseline="central" font-size="9" font-weight="700" class="text-secondary">R1 dropped</text>
+
+  <!-- R2 sum kept -->
+  <rect x="148" y="322" width="100" height="40" rx="8" class="box-ai"/>
+  <text x="198" y="342" text-anchor="middle" dominant-baseline="central" font-size="9" font-weight="700" class="text-primary">R2 sum</text>
+
+  <!-- R3 raw (still no sum) -->
+  <rect x="256" y="322" width="100" height="40" rx="8" class="box-warn"/>
+  <text x="306" y="342" text-anchor="middle" dominant-baseline="central" font-size="9" font-weight="700" class="text-primary">R3 raw</text>
+
+  <!-- R4 sum kept -->
+  <rect x="364" y="322" width="100" height="40" rx="8" class="box-ai"/>
+  <text x="414" y="342" text-anchor="middle" dominant-baseline="central" font-size="9" font-weight="700" class="text-primary">R4 sum</text>
+
+  <!-- Rn-1 raw -->
+  <rect x="472" y="322" width="112" height="40" rx="8" class="box-data"/>
+  <text x="528" y="342" text-anchor="middle" dominant-baseline="central" font-size="9" font-weight="700" class="text-primary">Rn-1 raw</text>
+
+  <!-- Tail -->
+  <rect x="592" y="322" width="72" height="40" rx="8" class="box-user"/>
+  <text x="628" y="342" text-anchor="middle" dominant-baseline="central" font-size="9" font-weight="700" class="text-primary">Tail</text>
+
+  <!-- Arrow -->
+  <line x1="400" y1="362" x2="400" y2="390" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
+
+  <!-- ═══════ Output ═══════ -->
+  <text x="40" y="408" dominant-baseline="central" font-size="11" font-weight="700" class="text-primary">Output: ModelMessage[] + roundFallbacks for step-compactor</text>
+
+  <!-- R2 sum -->
+  <rect x="40" y="426" width="100" height="52" rx="8" class="box-ai"/>
+  <text x="90" y="442" text-anchor="middle" dominant-baseline="central" font-size="9" font-weight="700" class="text-primary">R2 sum</text>
+  <text x="90" y="458" text-anchor="middle" dominant-baseline="central" font-size="7" class="text-secondary">initialCount</text>
+
+  <!-- R3 raw, no fallback -->
+  <rect x="148" y="426" width="100" height="52" rx="8" class="box-warn"/>
+  <text x="198" y="442" text-anchor="middle" dominant-baseline="central" font-size="9" font-weight="700" class="text-primary">R3 raw</text>
+  <text x="198" y="458" text-anchor="middle" dominant-baseline="central" font-size="7" class="text-secondary">no fallback</text>
+
+  <!-- R4 sum -->
+  <rect x="256" y="426" width="100" height="52" rx="8" class="box-ai"/>
+  <text x="306" y="442" text-anchor="middle" dominant-baseline="central" font-size="9" font-weight="700" class="text-primary">R4 sum</text>
+  <text x="306" y="458" text-anchor="middle" dominant-baseline="central" font-size="7" class="text-secondary">initialCount</text>
+
+  <!-- Rn-1 raw + fallback -->
+  <rect x="364" y="426" width="120" height="52" rx="8" class="box-data"/>
+  <text x="424" y="442" text-anchor="middle" dominant-baseline="central" font-size="9" font-weight="700" class="text-primary">Rn-1 raw</text>
+  <text x="424" y="458" text-anchor="middle" dominant-baseline="central" font-size="7" font-weight="600" class="text-primary">+ fallback (last)</text>
+
+  <!-- Tail -->
+  <rect x="492" y="426" width="72" height="52" rx="8" class="box-user"/>
+  <text x="528" y="452" text-anchor="middle" dominant-baseline="central" font-size="9" font-weight="700" class="text-primary">Tail</text>
+
+  <!-- Legend -->
+  <text x="588" y="432" dominant-baseline="central" font-size="8" font-weight="600" class="text-primary">roundFallbacks:</text>
+  <text x="588" y="448" dominant-baseline="central" font-size="8" class="text-secondary">Rn-1 only (has sum + raw)</text>
+  <text x="588" y="464" dominant-baseline="central" font-size="8" class="text-secondary">step-compactor consumes</text>
+  <text x="588" y="480" dominant-baseline="central" font-size="8" class="text-secondary">oldest first, Rn-1 last</text>
+
+  <!-- Bottom note -->
+  <text x="400" y="520" text-anchor="middle" dominant-baseline="central" font-size="9" class="text-secondary">R3 has no sum (model error / too short) → stays raw, cannot be degraded at runtime</text>
+</svg>

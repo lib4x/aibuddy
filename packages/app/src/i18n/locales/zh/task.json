@@ -51,7 +51,8 @@
   "model": {
     "select": "选择模型",
     "search": "搜索模型...",
-    "empty": "未找到模型"
+    "empty": "未找到模型",
+    "byok": "自有密钥"
   },
   "sidebar": {
     "tasks": "任务",

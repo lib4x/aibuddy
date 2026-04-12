@@ -40,6 +40,10 @@ export const zapvolContextSchema = z
     taskId: z.string().describe("Task or conversation ID for logging, tracking, and persistence"),
     userId: z.string().describe("Authenticated user ID for permission checks and billing"),
     sandbox: z.custom<ISandbox>().describe("Sandbox instance providing file ops, shell, code execution"),
+    memorySandbox: z
+      .custom<ISandbox>()
+      .optional()
+      .describe("Persistent memory sandbox for cross-session memory storage"),
 
     // Environment (defaults provided)
     time: z

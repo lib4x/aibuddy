@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { ComponentType } from "react";
 import { AlertTriangle, CheckCircle } from "lucide-react";
 import z from "zod";
@@ -48,21 +48,32 @@ export const WriteTodosComponent = (
     return data.corrections.find((c) => c.todoId === displayTodo.id);
   }, [data?.corrections, displayTodo]);
 
-  if (!data || (!input.todos?.length && input.statusOverride !== "done")) {
+  const isDone = input.statusOverride === "done";
+  // 心跳仅在流式传输中且未完成时显示；流结束后停止动画，展示静态灰点
+  const showHeartbeat = !isDone && input.isStreaming !== false;
+  const isMuted = isDone || !showHeartbeat;
+
+  const [open, setOpen] = useState(!isDone);
+
+  // Auto-collapse when todo transitions to done
+  useEffect(() => {
+    if (isDone) setOpen(false);
+  }, [isDone]);
+
+  if (!data || (!input.todos?.length && !isDone)) {
     return null;
   }
 
   const hasSubparts = !!input.subparts?.length;
-  const isDone = input.statusOverride === "done";
   const hasCorrection = !!correction;
 
   return (
-    <QueueSection showLine={input.hasNext} defaultOpen={!isDone}>
+    <QueueSection showLine={input.hasNext} open={open} onOpenChange={setOpen}>
       <QueueSectionTrigger
         className={cn(
           "bg-transparent px-0 hover:bg-transparent focus:ring-0",
           hasSubparts ? "cursor-pointer" : "cursor-default",
-          isDone && !hasSubparts ? "text-muted-foreground" : "text-foreground",
+          isMuted && !hasSubparts ? "text-muted-foreground" : "text-foreground",
         )}
         disabled={!hasSubparts}
       >
@@ -73,14 +84,18 @@ export const WriteTodosComponent = (
               <AlertTriangle className="text-warning size-4" />
             ) : isDone ? (
               <CheckCircle className="text-muted-foreground size-4" />
-            ) : (
+            ) : showHeartbeat ? (
               <span className="flex size-4 items-center justify-center">
                 <span className="bg-primary size-2 animate-[var(--animate-heartbeat)] rounded-full" />
+              </span>
+            ) : (
+              <span className="flex size-4 items-center justify-center">
+                <span className="bg-muted-foreground size-2 rounded-full" />
               </span>
             )
           }
           label={
-            <QueueItemContent className={isDone && !hasSubparts ? "text-muted-foreground" : "text-foreground"}>
+            <QueueItemContent className={isMuted && !hasSubparts ? "text-muted-foreground" : "text-foreground"}>
               {displayTodo?.content || "所有待办已完成"}
               {hasCorrection && (
                 <span className="text-warning ml-1.5 text-xs font-normal">({correctionLabel(correction)})</span>
@@ -104,12 +119,18 @@ export const WriteTodosComponent = (
 };
 
 function correctionLabel(correction: TodoCorrection): string {
-  switch (correction.type) {
-    case "restored_done":
+  switch (correction.action) {
+    case "restore_done":
       return "auto-restored";
-    case "restored_in_progress":
-      return "auto-restored, was skipped";
-    case "status_rollback_blocked":
+    case "drop_in_progress":
+      return "replaced during re-planning";
+    case "block_status_rollback":
       return "rollback blocked";
+    case "demote_extra_active":
+      return "duplicate in-progress, demoted";
+    case "drop_duplicate_id":
+      return "duplicate id, dropped";
+    case "promote_next_pending":
+      return "auto-advanced";
   }
 }

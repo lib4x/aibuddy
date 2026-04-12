@@ -1,0 +1,99 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 280" font-family="'Libertinus Mono', monospace">
+  <style>
+    .bg { fill: transparent }
+    .text-primary { fill: #1f2937 }
+    .text-secondary { fill: #6b7280 }
+    .arrow { stroke: #9ca3af; fill: none }
+    .arrow-head { fill: #9ca3af }
+    .box-ai { fill: #c7d2fe }
+    .box-data { fill: #bfdbfe }
+    .box-tool { fill: #99f6e4 }
+    .box-user { fill: #bbf7d0 }
+    .box-warn { fill: #fde68a }
+    .box-neutral { fill: #f9fafb; stroke: #e5e7eb; stroke-width: 0.5 }
+
+    @media (prefers-color-scheme: dark) {
+      .text-primary { fill: #f3f4f6 }
+      .text-secondary { fill: #9ca3af }
+      .arrow { stroke: #6b7280 }
+      .arrow-head { fill: #6b7280 }
+      .box-ai { fill: #1e1b4b }
+      .box-data { fill: #1e3a5f }
+      .box-tool { fill: #042f2e }
+      .box-user { fill: #052e16 }
+      .box-warn { fill: #451a03 }
+      .box-neutral { fill: #111827; stroke: #374151 }
+    }
+  </style>
+
+  <defs>
+    <marker id="arr" viewBox="0 0 8 8" refX="7" refY="4"
+            markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 0 1 L 7 4 L 0 7 z" class="arrow-head"/>
+    </marker>
+  </defs>
+
+  <rect width="800" height="280" class="bg"/>
+
+  <!-- Title -->
+  <text x="400" y="28" text-anchor="middle" font-size="16" font-weight="700" dominant-baseline="central" class="text-primary">Pattern 5: Pipeline</text>
+  <text x="400" y="48" text-anchor="middle" font-size="11" font-weight="400" dominant-baseline="central" class="text-secondary">Enforce a multi-step workflow with gates</text>
+
+  <!-- Step labels -->
+  <text x="80" y="76" text-anchor="middle" font-size="9" font-weight="600" dominant-baseline="central" class="text-secondary">Step 1</text>
+  <text x="310" y="76" text-anchor="middle" font-size="9" font-weight="600" dominant-baseline="central" class="text-secondary">Step 2</text>
+  <text x="540" y="76" text-anchor="middle" font-size="9" font-weight="600" dominant-baseline="central" class="text-secondary">Step 3</text>
+  <text x="720" y="76" text-anchor="middle" font-size="9" font-weight="600" dominant-baseline="central" class="text-secondary">Step 4</text>
+
+  <!-- ── Step 1: search_code ── -->
+  <rect x="24" y="90" width="112" height="72" rx="8" class="box-ai"/>
+  <text x="80" y="116" text-anchor="middle" font-size="11" font-weight="700" dominant-baseline="central" class="text-primary">search_code</text>
+  <text x="80" y="138" text-anchor="middle" font-size="10" font-weight="400" dominant-baseline="central" class="text-secondary">Parse &amp; Inventory</text>
+
+  <!-- Arrow: Step 1 → Gate 1 -->
+  <line x1="140" y1="126" x2="170" y2="126" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
+
+  <!-- ── Gate 1 diamond ── -->
+  <polygon points="196,100 222,126 196,152 170,126" class="box-warn" stroke="none"/>
+  <text x="196" y="186" text-anchor="middle" font-size="9" font-weight="400" dominant-baseline="central" class="text-secondary">Gate 1</text>
+
+  <!-- Arrow: Gate 1 → Step 2 -->
+  <line x1="226" y1="126" x2="254" y2="126" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
+  <text x="240" y="114" text-anchor="middle" font-size="9" font-weight="400" dominant-baseline="central" class="text-secondary">Yes</text>
+
+  <!-- ── Step 2: edit_document ── -->
+  <rect x="258" y="90" width="104" height="72" rx="8" class="box-ai"/>
+  <text x="310" y="116" text-anchor="middle" font-size="11" font-weight="700" dominant-baseline="central" class="text-primary">edit_document</text>
+  <text x="310" y="138" text-anchor="middle" font-size="10" font-weight="400" dominant-baseline="central" class="text-secondary">Generate Docstrings</text>
+
+  <!-- Arrow: Step 2 → Gate 2 -->
+  <line x1="366" y1="126" x2="396" y2="126" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
+
+  <!-- ── Gate 2 diamond ── -->
+  <polygon points="422,100 448,126 422,152 396,126" class="box-warn" stroke="none"/>
+  <text x="422" y="186" text-anchor="middle" font-size="9" font-weight="400" dominant-baseline="central" class="text-secondary">Gate 2</text>
+
+  <!-- Arrow: Gate 2 → Step 3 -->
+  <line x1="452" y1="126" x2="480" y2="126" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
+  <text x="466" y="114" text-anchor="middle" font-size="9" font-weight="400" dominant-baseline="central" class="text-secondary">Yes</text>
+
+  <!-- ── Step 3: merge_documents ── -->
+  <rect x="484" y="90" width="112" height="72" rx="8" class="box-tool"/>
+  <text x="540" y="116" text-anchor="middle" font-size="11" font-weight="700" dominant-baseline="central" class="text-primary">merge_documents</text>
+  <text x="540" y="138" text-anchor="middle" font-size="10" font-weight="400" dominant-baseline="central" class="text-secondary">Assemble Docs</text>
+
+  <!-- Arrow: Step 3 → Step 4 -->
+  <line x1="600" y1="126" x2="660" y2="126" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
+
+  <!-- ── Step 4: verified ── -->
+  <rect x="664" y="90" width="112" height="72" rx="8" class="box-user"/>
+  <text x="720" y="116" text-anchor="middle" font-size="11" font-weight="700" dominant-baseline="central" class="text-primary">verified</text>
+  <text x="720" y="138" text-anchor="middle" font-size="10" font-weight="400" dominant-baseline="central" class="text-secondary">Quality Check</text>
+
+  <!-- Gate question labels (below diamonds, secondary line) -->
+  <text x="196" y="200" text-anchor="middle" font-size="9" font-weight="400" dominant-baseline="central" class="text-secondary">User confirms?</text>
+  <text x="422" y="200" text-anchor="middle" font-size="9" font-weight="400" dominant-baseline="central" class="text-secondary">User approves?</text>
+
+  <!-- Bottom note -->
+  <text x="400" y="256" text-anchor="middle" font-size="9" font-weight="400" dominant-baseline="central" class="text-secondary">Gate conditions prevent skipping validation</text>
+</svg>

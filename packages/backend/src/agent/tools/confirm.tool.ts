@@ -3,17 +3,10 @@ import { tool, zodSchema } from "ai";
 import type { ServerToolConfig } from "@zapvol/common";
 import { confirmBaseConfig, confirmInputSchema, type ConfirmOutput } from "@zapvol/common/tools/confirm.tool";
 
-const CONFIRM_TOOL_PROMPT = `### Safety Confirmation: \`confirm\`
+const CONFIRM_TOOL_PROMPT = `### Safety: \`confirm\`
 
-Safety first: confirm dangerous operations before execution. Never proceed with destructive or irreversible actions
-without explicit user approval.
-
-Dangerous operations include deletions, destructive database commands (DROP, TRUNCATE, DELETE without WHERE),
-destructive shell commands (rm, rm -rf, rmdir, etc.), modifying system configurations or environment variables,
-overwriting critical files (.env, package.json, config files, etc.), batch operations affecting multiple files (10+ files),
-and any irreversible actions that cannot be easily undone.
-
-If rejected, stop or propose safer alternatives.`;
+Before executing any dangerous or irreversible action, obtain explicit user approval.
+If rejected, propose safer alternatives or stop. Never bypass this step.`;
 
 const CONFIRM_TOOL_DESCRIPTION = `Request explicit user confirmation before executing dangerous or irreversible operations.
 
@@ -25,10 +18,10 @@ const CONFIRM_TOOL_DESCRIPTION = `Request explicit user confirmation before exec
 - Batch operations affecting 10+ files
 - Any irreversible operations
 
-## Key Rules
+## Rules
 
-- MUST confirm BEFORE executing the dangerous action
-- Message must describe what will happen and potential impact
+- Always confirm before executing the dangerous action — once executed, destructive operations cannot be undone
+- Message should describe what will happen and its potential impact, so the user can make an informed decision
 - If rejected, suggest safer alternatives or stop`;
 
 /**

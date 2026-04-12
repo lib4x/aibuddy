@@ -2,7 +2,6 @@
  * Task 类型定义
  */
 
-import type { LanguageModelUsage } from "ai";
 import { z } from "zod";
 
 // ============================================================================
@@ -10,8 +9,8 @@ import { z } from "zod";
 // ============================================================================
 
 export const taskMetadataSchema = z.object({
-  /** 上一轮结束时的上下文 usage — prepareInitialMessages 用 totalTokens 判断是否需要压缩 */
-  contextUsage: z.custom<LanguageModelUsage>().optional(),
+  /** 上一轮结束时的上下文总 token 数 — prepareInitialMessages 用此值判断是否需要压缩 */
+  contextTokens: z.number().optional(),
 });
 
 export type TaskMetadata = z.infer<typeof taskMetadataSchema>;

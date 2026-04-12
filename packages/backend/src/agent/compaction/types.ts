@@ -2,10 +2,12 @@
  * Compaction 模块类型定义
  */
 
-import type { LanguageModel, ModelMessage } from "ai";
+import type { LanguageModel, ModelMessage, UIMessage } from "ai";
 
 import type { ZapvolMessage } from "@zapvol/common";
+import type { TodoItem } from "@zapvol/common/tools/write-todos.tool";
 
+import type { ISandbox } from "../../infra/sandbox";
 import type { Logger } from "../../logger";
 
 // 从 @zapvol/common 重导出
@@ -37,6 +39,36 @@ export interface CompactionDeps {
   compactionFallbackModelId?: string;
   /** Logger instance (injected by host, use noopLogger as default) */
   logger: Logger;
+}
+
+/** Create CompactionDeps from sandbox + agent config */
+export function createCompactionDeps(options: {
+  taskId: string;
+  sandbox: ISandbox;
+  createModel: CompactionDeps["createModel"];
+  contextWindow: number;
+  compactionModelId: string;
+  logger: Logger;
+}): CompactionDeps {
+  return {
+    taskId: options.taskId,
+    storage: {
+      async read(path: string) {
+        try {
+          return (await options.sandbox.readFile({ path })).content;
+        } catch {
+          return null;
+        }
+      },
+      async write(path: string, content: string) {
+        await options.sandbox.writeFile({ path, content, createDirs: true });
+      },
+    },
+    createModel: options.createModel,
+    contextWindow: options.contextWindow,
+    compactionModelId: options.compactionModelId,
+    logger: options.logger,
+  };
 }
 
 // ============================================================================
@@ -84,6 +116,61 @@ export interface TruncationState {
   tools: Set<string>;
   /** 累计节省的 tokens（观测用，不参与压缩决策） */
   totalReduction: number;
+}
+
+// ============================================================================
+// Stage Grouping（机制二增强：按 write_todos 分组压缩）
+// ============================================================================
+
+type UIParts = UIMessage["parts"];
+
+/** write_todos 分组中的 displayTodo 信息 */
+export interface StageDisplayTodo {
+  id: string;
+  content: string;
+  status: string;
+}
+
+/** 一组连续 parts，共享同一个 displayTodo 边界 */
+export interface StageGroup {
+  /** 该阶段的 displayTodo */
+  displayTodo: StageDisplayTodo;
+  /** 该组最后一个 write_todos 的 toolCallId（缓存键，AI SDK 生成，全局唯一） */
+  anchorToolCallId: string;
+  /** 该组包含的所有 parts（含 write_todos、工具调用、文本等） */
+  parts: UIParts;
+  /** 该组第一个 part 在原始 parts 数组中的索引 */
+  startPartIndex: number;
+  /** 该组是否已完成（有后续组 或 全部 todos 都已 done） */
+  completed: boolean;
+  /** 该组最后一个 write_todos 的完整 todos 快照 */
+  todos: TodoItem[];
+}
+
+/** extractStageGroups 的返回结构 */
+export interface StageGroupingResult {
+  /** 所有分组（按顺序，最后一组可能是活跃未完成的） */
+  groups: StageGroup[];
+  /** 第一个 write_todos 之前的 parts（模型的开场思考等） */
+  prefixParts: UIParts;
+  /** 最后一个已完成 group 之后、活跃 group 之前的孤立 parts */
+  suffixParts: UIParts;
+  /** 是否检测到 write_todos 分组 */
+  hasStages: boolean;
+}
+
+/** 单个已完成阶段的结构化摘要 */
+export interface StageSummary {
+  stageGoal: string;
+  results: string[];
+  fileChanges: Array<{ path: string; description: string }>;
+  keyDecisions: string[];
+}
+
+/** 持久化缓存的阶段摘要（存储在 {taskId}/{toolCallId}.stage.json） */
+export interface CachedStageSummary extends StageSummary {
+  displayTodoId: string;
+  todoContent: string;
 }
 
 // ============================================================================

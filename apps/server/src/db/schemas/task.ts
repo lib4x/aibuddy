@@ -34,11 +34,11 @@ export const task = pgTable(
 );
 
 // ============================================================================
-// Message
+// Task Message
 // ============================================================================
 
-export const message = pgTable(
-  "message",
+export const taskMessage = pgTable(
+  "task_message",
   {
     id: uuid("id").primaryKey().defaultRandom(),
     taskId: uuid("task_id")
@@ -48,13 +48,14 @@ export const message = pgTable(
     parts: jsonb("parts").notNull(),
     metadata: jsonb("metadata"),
     compression: jsonb("compression"),
+    totalUsage: jsonb("total_usage"),
     sequenceNumber: integer("sequence_number").notNull(),
     createdAt: timestamp("created_at").defaultNow().notNull(),
   },
   (t) => [
-    index("message_task_id_idx").on(t.taskId),
-    index("message_created_at_idx").on(t.createdAt),
-    index("message_task_sequence_idx").on(t.taskId, t.sequenceNumber),
+    index("task_message_task_id_idx").on(t.taskId),
+    index("task_message_created_at_idx").on(t.createdAt),
+    index("task_message_task_sequence_idx").on(t.taskId, t.sequenceNumber),
   ],
 );
 
@@ -91,12 +92,12 @@ export const taskTokenUsage = pgTable(
 export const taskRelations = relations(task, ({ one, many }) => ({
   user: one(user, { fields: [task.userId], references: [user.id] }),
   project: one(project, { fields: [task.projectId], references: [project.id] }),
-  messages: many(message),
+  messages: many(taskMessage),
   tokenUsages: many(taskTokenUsage),
 }));
 
-export const messageRelations = relations(message, ({ one }) => ({
-  task: one(task, { fields: [message.taskId], references: [task.id] }),
+export const taskMessageRelations = relations(taskMessage, ({ one }) => ({
+  task: one(task, { fields: [taskMessage.taskId], references: [task.id] }),
 }));
 
 export const taskTokenUsageRelations = relations(taskTokenUsage, ({ one }) => ({

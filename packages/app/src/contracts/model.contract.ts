@@ -10,6 +10,15 @@ export interface CreateUserModelInput {
   outputPrice: number;
 }
 
+export interface UpdateUserModelInput {
+  modelId?: string;
+  displayName?: string;
+  contextWindow?: number;
+  maxOutput?: number;
+  inputPrice?: number;
+  outputPrice?: number;
+}
+
 export interface ModelLookupResult {
   slug?: string;
   name?: string;
@@ -28,6 +37,7 @@ export interface ModelService {
   get(slug: string): Promise<Model>;
   listUserModels(): Promise<Model[]>;
   addUserModel(input: CreateUserModelInput): Promise<Model>;
+  updateUserModel(id: string, input: UpdateUserModelInput): Promise<Model>;
   removeUserModel(id: string): Promise<void>;
   lookupModel?(modelId: string): Promise<ModelLookupResult>;
 }

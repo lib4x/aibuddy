@@ -34,6 +34,17 @@ export function getNodeSkillsDir(): string {
   );
 }
 
+/**
+ * Memory sandbox workspace: persistent per-user directory for cross-session memories.
+ * Path: {sandbox-base}/.memory/{sanitized-userId}/
+ */
+export function getMemoryWorkspace(userId: string): string {
+  const raw = process.env.NODE_SANDBOX_WORKSPACE?.trim();
+  const base =
+    raw && path.isAbsolute(raw) ? path.normalize(raw) : path.join(os.homedir(), raw || NODE_DEFAULT_WORKSPACE);
+  return path.join(base, ".memory", String(userId).replace(/[/\\]/g, "-"));
+}
+
 // ============================================================================
 // E2B workspace/skills resolution
 // ============================================================================

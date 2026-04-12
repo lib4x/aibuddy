@@ -8,7 +8,8 @@
     "tiers": "套餐",
     "projects": "项目",
     "tableUsers": "用户表格",
-    "tableCourses": "课程表格"
+    "tableCourses": "课程表格",
+    "reports": "报告"
   },
   "users": {
     "title": "用户",
@@ -224,6 +225,18 @@
     "noSystemMcpServers": "暂无系统 MCP 服务器",
     "cancel": "取消",
     "save": "保存"
+  },
+  "reports": {
+    "today": "今日",
+    "totalTasks": "任务总量",
+    "activeUsers": "活跃用户",
+    "totalTokens": "Token 消耗",
+    "avgTokensPerTask": "平均 Token/任务",
+    "tokenUsageTrend": "Token 消耗趋势（24h）",
+    "modelDistribution": "模型分布",
+    "dailyTrend": "每日趋势（7天）",
+    "topUsers": "用户 Token 消耗排行",
+    "agentUsage": "智能体调用"
   },
   "projects": {
     "title": "项目",

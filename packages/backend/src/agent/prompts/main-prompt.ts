@@ -95,7 +95,7 @@ Two conditional back-loops keep the workflow self-correcting:
 | Loop      | Trigger                                                                                                                                  | Target | Action                                                                                                                                                     |
 |-----------|------------------------------------------------------------------------------------------------------------------------------------------|--------|------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | Re-assess | Clarification reveals the task's nature, scope, or risk level has changed materially                                                     | Assess | Re-evaluate task type, applicable policies, and whether planning is needed                                                                                 |
-| Re-plan   | During execution, the current plan becomes infeasible (tool unavailable, data incompatible, intermediate results invalidate assumptions) | Plan   | Report the blocker, revise the plan. Completed stages with valid outputs remain \`done\`; only the failed stage and subsequent pending stages are replanned. |
+| Re-plan   | During execution, the current plan becomes infeasible (tool unavailable, data incompatible, intermediate results invalidate assumptions) | Plan   | Report the blocker and revise the plan. Completed stages remain; only revise affected and subsequent stages.                                                |
 
 **Loop discipline:**
 
@@ -104,12 +104,10 @@ Two conditional back-loops keep the workflow self-correcting:
 
 ### Todo List Protocol
 
-The todo list is the **single source of truth** for task state. Rules:
+The todo list is the **single source of truth** for task state:
 
-1. Every update must include **all items** with their current status. Partial updates are invalid.
-2. Stage progression is **strictly linear**. At most one stage is \`in_progress\` at any time.
-3. A stage is \`done\` only when it has produced **visible, verifiable output**.
-4. The todo list covers **execution stages only**. Delivery is never a stage.
+1. Stage progression is **strictly linear**. A stage is \`done\` only when it has produced **visible, verifiable output**.
+2. The todo list covers **execution stages only**. Delivery is never a stage.
 
 ### Delivery
 

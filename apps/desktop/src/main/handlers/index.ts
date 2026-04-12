@@ -14,6 +14,7 @@ import {
   createTaskService,
   createTitleService,
   createUserService,
+  skillRegistry,
 } from "@zapvol/backend";
 
 import type { DesktopDatabase } from "../db";
@@ -57,6 +58,7 @@ export function registerAllHandlers(db: DesktopDatabase, getWindow: () => Browse
 
   // Create shared services (from @zapvol/backend)
   const log = createDesktopLogger("desktop");
+  skillRegistry.setLogger(log);
   const taskService = createTaskService(taskRepo, log);
   const titleService = createTitleService(taskRepo, log);
   const agentService = createAgentService(agentRepo);

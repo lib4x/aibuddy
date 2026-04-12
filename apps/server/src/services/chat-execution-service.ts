@@ -15,14 +15,19 @@ import type { ZapvolMessage } from "@zapvol/common";
 import { AgentStateKey } from "@zapvol/common";
 import {
   AppError,
-  buildAgentStream,
   createAgentConfigService,
+  createApiKeyService,
   createChatService,
   createCreditService,
   createMcpService,
+  createMemoryService,
   createModel,
   createModelService,
+  createPlaintextKeyEncryption,
+  extractMemories,
+  getMemoryWorkspace,
   NodeSandbox,
+  runAgentStream,
   zapvolContextSchema,
   type CompactionDeps,
 } from "@zapvol/backend";
@@ -33,6 +38,7 @@ import { wsRoom } from "@/lib/ws-room";
 import { db } from "@/db";
 import { createServerMcpToolProvider } from "@/infra/server-mcp-tool-provider";
 import { createServerOAuthTokenRefresher } from "@/infra/server-oauth-refresher";
+import { createApiKeyRepository } from "@/repositories/api-key-repository";
 import { createChatRepository } from "@/repositories/chat-repository";
 import { createCreditRepository } from "@/repositories/credit-repository";
 import { createMcpRepository } from "@/repositories/mcp-repository";
@@ -53,6 +59,7 @@ export function createChatExecutionService() {
     injectCredentials,
     log,
   );
+  const apiKeyService = createApiKeyService(createApiKeyRepository(db), createPlaintextKeyEncryption());
   const agentConfigService = createAgentConfigService(modelService, createServerMcpToolProvider(mcpService), log);
 
   return {
@@ -139,6 +146,8 @@ export function createChatExecutionService() {
 
         // 8. Resolve agent config (use agent's own model if configured)
         const userTier = await creditService.getUserTier(userId);
+        const providerKeys = await apiKeyService.loadProviderKeys(userId);
+        const hasUserKeys = Object.keys(providerKeys).length > 0;
         const agentConfig = await agentConfigService.resolveAgentConfig(
           userId,
           userTier,
@@ -155,14 +164,20 @@ export function createChatExecutionService() {
         // Pre-stream credit check
         await creditService.checkQuota(userId);
 
-        // 9. Build agent stream (skipUIStream: consume textStream directly via WS)
+        // 9. Run agent stream (consume textStream directly via WS, no UI stream needed)
         const sandbox = new NodeSandbox(conversationId);
         await sandbox.ensureReady();
+
+        // Memory sandbox (persistent, cross-session)
+        const memorySandbox = new NodeSandbox(undefined, getMemoryWorkspace(userId));
+        await memorySandbox.ensureReady();
+        const memoryIndex = await createMemoryService({ sandbox: memorySandbox, log }).loadIndex();
 
         const context = zapvolContextSchema.parse({
           taskId: conversationId, // reuse taskId field for conversationId
           userId,
           sandbox,
+          memorySandbox,
         });
         context.addReminder("Never use emojis or special symbols in the output.");
 
@@ -176,13 +191,13 @@ export function createChatExecutionService() {
               /* no-op for chat */
             },
           },
-          createModel: (modelId: string) => createModel(modelId),
+          createModel: (modelId: string) => createModel(modelId, hasUserKeys ? providerKeys : undefined),
           contextWindow: agentConfig.contextWindow,
           compactionModelId: agentConfig.compactionModelId,
           logger: log,
         };
 
-        const { stepUsages, agentResult } = await buildAgentStream({
+        const { agentResult, stepUsages } = await runAgentStream({
           // Core
           context,
           // Model config
@@ -190,6 +205,8 @@ export function createChatExecutionService() {
           maxSteps: agentConfig.maxSteps,
           toolKeys,
           stopConditions: agentConfig.stopConditions,
+          providerKeys: hasUserKeys ? providerKeys : undefined,
+          memory: memoryIndex || undefined,
           agentInstructions: targetAgent.instructions ?? undefined,
           // Messages
           messages: agentMessages,
@@ -199,8 +216,6 @@ export function createChatExecutionService() {
           compactionDeps,
           // Execution
           abortSignal: abortController.signal,
-          // Output
-          skipUIStream: true,
         });
 
         // 10. Consume textStream directly and broadcast deltas via WS
@@ -241,6 +256,17 @@ export function createChatExecutionService() {
         if (totalTokens > 0) {
           void creditService.consume(userId, conversationId, totalTokens).catch((err) => {
             log.error("credit.consume_failed", { conversationId, error: err });
+          });
+        }
+
+        // Memory extraction (background)
+        if (memorySandbox) {
+          void extractMemories({
+            messages: agentMessages,
+            memorySandbox,
+            createModel: (id: string) => createModel(id, hasUserKeys ? providerKeys : undefined),
+            compactionModelId: agentConfig.compactionModelId,
+            log,
           });
         }
 

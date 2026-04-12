@@ -35,4 +35,5 @@ logs/
 # Database
 drizzle/
 
+claude-code/
 tmp/

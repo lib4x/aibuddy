@@ -95,10 +95,11 @@ function ToolSelector({ selected, onChange }: { selected: string[]; onChange: (t
         return (
           <div key={group}>
             <p className="text-muted-foreground mb-1.5 text-[10px] font-medium tracking-wide uppercase">{group}</p>
-            <div className="space-y-1.5">
+            <div className="grid grid-cols-2 gap-1.5">
               {tools.map((tool) => (
                 <label key={tool.key} className="flex items-center gap-2 text-sm">
                   <Checkbox checked={selected.includes(tool.key)} onCheckedChange={() => toggle(tool.key)} />
+                  <Icon icon={tool.icon} className="text-muted-foreground size-4 shrink-0" />
                   <span className="truncate">{tool.label}</span>
                 </label>
               ))}

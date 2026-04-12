@@ -21,6 +21,7 @@ export type { CreditRepository, CreditBalance, LedgerEntry, Subscription } from 
 export type { SkillRepository, SkillListData } from "./repositories/skill-repository";
 export type { AgentPromptRepository } from "./repositories/agent-prompt-repository";
 export type { UploadRepository, UploadInsert, UploadRecord } from "./repositories/upload-repository";
+export type { ResourceRepository } from "./repositories/resource-repository";
 export type { TaskExecutionData } from "./repositories/task-repository";
 
 // ── Infrastructure interfaces ──
@@ -44,6 +45,7 @@ export {
   resolvePath,
   getNodeWorkspace,
   getNodeSkillsDir,
+  getMemoryWorkspace,
   getE2BWorkspace,
   getE2BSkillsDir,
   getDaytonaWorkspace,
@@ -85,6 +87,8 @@ export { createSkillService, type SkillServiceInstance } from "./services/skill-
 export { createAgentPromptService, type AgentPromptServiceInstance } from "./services/agent-prompt-service";
 export { createUploadService, type UploadServiceInstance, type UploadResult } from "./services/upload-service";
 export { createTitleService, type TitleServiceInstance } from "./services/title-service";
+// Note: createMemoryService lives in agent/memory/ (not services/) because it's
+// an agent-internal module operating on ISandbox, not a business service with a repo.
 export {
   createAgentConfigService,
   type AgentConfigServiceInstance,

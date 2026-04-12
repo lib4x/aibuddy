@@ -1,0 +1,108 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 680" font-family="'Libertinus Mono', monospace">
+  <style>
+    .bg { fill: transparent }
+    .text-primary { fill: #1f2937 }
+    .text-secondary { fill: #6b7280 }
+    .arrow { stroke: #9ca3af }
+    .arrow-head { fill: #9ca3af }
+    .dash { stroke: #d1d5db; stroke-dasharray: 4,3 }
+    .box-ai { fill: #c7d2fe }
+    .box-data { fill: #bfdbfe }
+    .box-tool { fill: #99f6e4 }
+    .box-user { fill: #bbf7d0 }
+    .box-warn { fill: #fde68a }
+    .box-neutral { fill: #f3f4f6; stroke: #e5e7eb; stroke-width: 0.5 }
+
+    @media (prefers-color-scheme: dark) {
+      .text-primary { fill: #f3f4f6 }
+      .text-secondary { fill: #9ca3af }
+      .arrow { stroke: #6b7280 }
+      .arrow-head { fill: #6b7280 }
+      .dash { stroke: #4b5563 }
+      .box-ai { fill: #1e1b4b }
+      .box-data { fill: #1e3a5f }
+      .box-tool { fill: #042f2e }
+      .box-user { fill: #052e16 }
+      .box-warn { fill: #451a03 }
+      .box-neutral { fill: #1f2937; stroke: #374151 }
+    }
+  </style>
+
+  <defs>
+    <marker id="arr" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 0 1 L 7 4 L 0 7 z" class="arrow-head"/>
+    </marker>
+  </defs>
+
+  <rect width="720" height="680" class="bg"/>
+
+  <!-- Title -->
+  <text x="360" y="24" text-anchor="middle" dominant-baseline="central" font-size="16" font-weight="700" class="text-primary">Memory Lifecycle</text>
+  <text x="360" y="44" text-anchor="middle" dominant-baseline="central" font-size="10" class="text-secondary">Startup injection, agent tools, background extraction</text>
+
+  <!-- Step 1: Session Startup -->
+  <rect x="40" y="66" width="640" height="56" rx="8" class="box-data"/>
+  <text x="60" y="82" dominant-baseline="central" font-size="11" font-weight="700" class="text-primary">① Startup: Load Memory Index</text>
+  <text x="60" y="102" dominant-baseline="central" font-size="9" class="text-secondary">createMemoryService(memorySandbox).loadIndex() → MEMORY.md injected into system prompt</text>
+
+  <line x1="360" y1="122" x2="360" y2="146" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
+
+  <!-- Step 2: Recall -->
+  <rect x="40" y="148" width="640" height="56" rx="8" class="box-ai"/>
+  <text x="60" y="168" dominant-baseline="central" font-size="11" font-weight="700" class="text-primary">② Runtime: recall_memory Tool</text>
+  <text x="60" y="188" dominant-baseline="central" font-size="9" class="text-secondary">scanMemories() → keyword match name + description → read top 5 full content</text>
+
+  <line x1="360" y1="204" x2="360" y2="228" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
+
+  <!-- Step 3: Agent Processes -->
+  <rect x="40" y="230" width="640" height="40" rx="8" class="box-tool"/>
+  <text x="60" y="250" dominant-baseline="central" font-size="11" font-weight="700" class="text-primary">③ Agent Processes Turn</text>
+  <text x="540" y="250" dominant-baseline="central" font-size="9" class="text-secondary" text-anchor="end">with memories in context</text>
+
+  <line x1="360" y1="270" x2="360" y2="294" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
+
+  <!-- Step 4: Turn End — branches -->
+  <text x="360" y="306" text-anchor="middle" dominant-baseline="central" font-size="11" font-weight="700" class="text-primary">④ Turn End: Dual-Channel Write</text>
+
+  <!-- Branch left: Explicit write -->
+  <line x1="220" y1="320" x2="220" y2="344" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
+  <rect x="60" y="346" width="320" height="72" rx="8" class="box-user"/>
+  <text x="80" y="366" dominant-baseline="central" font-size="11" font-weight="700" class="text-primary">Channel A: save_memory Tool</text>
+  <text x="80" y="386" dominant-baseline="central" font-size="9" class="text-secondary">Agent explicitly calls save_memory</text>
+  <text x="80" y="402" dominant-baseline="central" font-size="9" class="text-secondary">→ writeFile() + rebuildIndex()</text>
+
+  <!-- Branch right: Auto-extraction -->
+  <line x1="500" y1="320" x2="500" y2="344" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
+  <rect x="340" y="346" width="340" height="72" rx="8" class="box-data"/>
+  <text x="360" y="366" dominant-baseline="central" font-size="11" font-weight="700" class="text-primary">Channel B: extractMemories()</text>
+  <text x="360" y="386" dominant-baseline="central" font-size="9" class="text-secondary">onFinish → haiku model analyzes</text>
+  <text x="360" y="402" dominant-baseline="central" font-size="9" class="text-secondary">aiGenerateStructured → saveMemory()</text>
+
+  <!-- Mutual exclusion note -->
+  <line x1="380" y1="382" x2="340" y2="382" class="dash" stroke-width="1"/>
+  <text x="310" y="382" text-anchor="end" dominant-baseline="central" font-size="8" font-weight="600" class="text-secondary">mutual exclusion</text>
+
+  <!-- Converge -->
+  <line x1="220" y1="418" x2="220" y2="448" class="arrow" stroke-width="1"/>
+  <line x1="500" y1="418" x2="500" y2="448" class="arrow" stroke-width="1"/>
+  <line x1="220" y1="448" x2="500" y2="448" class="arrow" stroke-width="1"/>
+  <line x1="360" y1="448" x2="360" y2="472" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
+
+  <!-- Step 5: Memory Sandbox persistence -->
+  <rect x="80" y="474" width="560" height="72" rx="8" class="box-warn"/>
+  <text x="100" y="494" dominant-baseline="central" font-size="11" font-weight="700" class="text-primary">⑤ Memory Sandbox (Persistent)</text>
+  <text x="100" y="514" dominant-baseline="central" font-size="9" class="text-secondary">~/zapvol-sandbox/.memory/{userId}/*.md — survives across sessions</text>
+  <text x="100" y="530" dominant-baseline="central" font-size="9" class="text-secondary">MEMORY.md index auto-rebuilt after every write</text>
+
+  <line x1="360" y1="546" x2="360" y2="570" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
+
+  <!-- Step 6: Next Session -->
+  <rect x="120" y="572" width="480" height="40" rx="8" class="box-neutral"/>
+  <text x="360" y="592" text-anchor="middle" dominant-baseline="central" font-size="11" font-weight="700" class="text-primary">⑥ Next Session → back to ①</text>
+
+  <!-- Loop arrow (right side → up → left to Step 1 right edge) -->
+  <line x1="600" y1="592" x2="696" y2="592" class="arrow" stroke-width="1"/>
+  <line x1="696" y1="592" x2="696" y2="86" class="arrow" stroke-width="1"/>
+  <line x1="696" y1="86" x2="680" y2="86" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
+  <text x="700" y="340" dominant-baseline="central" font-size="8" class="text-secondary" writing-mode="tb">loop</text>
+</svg>

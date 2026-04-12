@@ -1,0 +1,137 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 580" font-family="'Libertinus Mono', monospace">
+  <style>
+    .bg { fill: transparent }
+    .text-primary { fill: #1f2937 }
+    .text-secondary { fill: #6b7280 }
+    .arrow { stroke: #9ca3af }
+    .arrow-head { fill: #9ca3af }
+    .box-ai { fill: #c7d2fe }
+    .box-data { fill: #bfdbfe }
+    .box-tool { fill: #99f6e4 }
+    .box-warn { fill: #fde68a }
+    .box-neutral { fill: #f3f4f6; stroke: #e5e7eb; stroke-width: 0.5 }
+
+    @media (prefers-color-scheme: dark) {
+      .text-primary { fill: #f3f4f6 }
+      .text-secondary { fill: #9ca3af }
+      .arrow { stroke: #6b7280 }
+      .arrow-head { fill: #6b7280 }
+      .box-ai { fill: #1e1b4b }
+      .box-data { fill: #1e3a5f }
+      .box-tool { fill: #042f2e }
+      .box-warn { fill: #451a03 }
+      .box-neutral { fill: #1f2937; stroke: #374151 }
+    }
+  </style>
+
+  <defs>
+    <marker id="arr" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 0 1 L 7 4 L 0 7 z" class="arrow-head"/>
+    </marker>
+  </defs>
+
+  <rect width="800" height="580" class="bg"/>
+
+  <!-- Title -->
+  <text x="400" y="24" text-anchor="middle" dominant-baseline="central" font-size="14" font-weight="700" class="text-primary">Stage-aware Compression</text>
+  <text x="400" y="42" text-anchor="middle" dominant-baseline="central" font-size="9" class="text-secondary">Group parts by write_todos boundaries — compress completed, keep active raw</text>
+
+  <!-- ═══════ BEFORE: flat parts ═══════ -->
+  <text x="40" y="72" dominant-baseline="central" font-size="11" font-weight="700" class="text-primary">Before: assistant parts (flat)</text>
+
+  <!-- Prefix -->
+  <rect x="40" y="90" width="46" height="26" rx="4" class="box-neutral"/>
+  <text x="63" y="103" text-anchor="middle" dominant-baseline="central" font-size="7" class="text-secondary">text</text>
+
+  <!-- Stage 1 parts -->
+  <rect x="94" y="90" width="232" height="26" rx="4" class="box-data"/>
+  <text x="106" y="103" dominant-baseline="central" font-size="7" font-weight="600" class="text-primary">wt:s1=ip</text>
+  <text x="168" y="103" dominant-baseline="central" font-size="7" class="text-primary">read</text>
+  <text x="198" y="103" dominant-baseline="central" font-size="7" class="text-primary">edit</text>
+  <text x="228" y="103" dominant-baseline="central" font-size="7" class="text-primary">test</text>
+  <text x="262" y="103" dominant-baseline="central" font-size="7" font-weight="600" class="text-primary">wt:s1=✓</text>
+
+  <!-- Stage 2 parts -->
+  <rect x="334" y="90" width="218" height="26" rx="4" class="box-data"/>
+  <text x="346" y="103" dominant-baseline="central" font-size="7" font-weight="600" class="text-primary">wt:s2=ip</text>
+  <text x="408" y="103" dominant-baseline="central" font-size="7" class="text-primary">read</text>
+  <text x="438" y="103" dominant-baseline="central" font-size="7" class="text-primary">grep</text>
+  <text x="470" y="103" dominant-baseline="central" font-size="7" class="text-primary">edit</text>
+  <text x="502" y="103" dominant-baseline="central" font-size="7" font-weight="600" class="text-primary">wt:s2=✓</text>
+
+  <!-- Stage 3 parts (active) -->
+  <rect x="560" y="90" width="200" height="26" rx="4" class="box-tool"/>
+  <text x="572" y="103" dominant-baseline="central" font-size="7" font-weight="600" class="text-primary">wt:s3=ip</text>
+  <text x="636" y="103" dominant-baseline="central" font-size="7" class="text-primary">read</text>
+  <text x="670" y="103" dominant-baseline="central" font-size="7" class="text-primary">edit</text>
+  <text x="704" y="103" dominant-baseline="central" font-size="7" class="text-primary">grep</text>
+
+  <!-- Group labels -->
+  <text x="210" y="132" text-anchor="middle" dominant-baseline="central" font-size="8" font-weight="600" class="text-secondary">Stage 1 (completed)</text>
+  <text x="443" y="132" text-anchor="middle" dominant-baseline="central" font-size="8" font-weight="600" class="text-secondary">Stage 2 (completed)</text>
+  <text x="660" y="132" text-anchor="middle" dominant-baseline="central" font-size="8" font-weight="600" class="text-secondary">Stage 3 (active)</text>
+
+  <!-- Arrow: extractStageGroups -->
+  <line x1="400" y1="148" x2="400" y2="172" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
+  <text x="410" y="161" dominant-baseline="central" font-size="8" class="text-secondary">extractStageGroups()</text>
+
+  <!-- ═══════ GROUPING ═══════ -->
+  <text x="40" y="192" dominant-baseline="central" font-size="11" font-weight="700" class="text-primary">Grouping: by displayTodo boundary</text>
+
+  <!-- Group 1 -->
+  <rect x="40" y="210" width="290" height="72" rx="8" class="box-data"/>
+  <text x="56" y="228" dominant-baseline="central" font-size="9" font-weight="700" class="text-primary">Stage 1: "Create API endpoint"</text>
+  <text x="56" y="246" dominant-baseline="central" font-size="8" class="text-secondary">anchor: tc_05    completed: true</text>
+  <text x="56" y="264" dominant-baseline="central" font-size="8" class="text-secondary">4 tool calls + 2 write_todos</text>
+
+  <!-- Group 2 -->
+  <rect x="346" y="210" width="270" height="72" rx="8" class="box-data"/>
+  <text x="362" y="228" dominant-baseline="central" font-size="9" font-weight="700" class="text-primary">Stage 2: "Add authentication"</text>
+  <text x="362" y="246" dominant-baseline="central" font-size="8" class="text-secondary">anchor: tc_11    completed: true</text>
+  <text x="362" y="264" dominant-baseline="central" font-size="8" class="text-secondary">3 tool calls + 2 write_todos</text>
+
+  <!-- Group 3 (active) -->
+  <rect x="632" y="210" width="128" height="72" rx="8" class="box-tool"/>
+  <text x="648" y="228" dominant-baseline="central" font-size="9" font-weight="700" class="text-primary">Stage 3</text>
+  <text x="648" y="246" dominant-baseline="central" font-size="8" class="text-secondary">active</text>
+  <text x="648" y="264" dominant-baseline="central" font-size="8" class="text-secondary">keep raw</text>
+
+  <!-- Arrows to cache -->
+  <line x1="185" y1="282" x2="185" y2="310" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
+  <line x1="481" y1="282" x2="481" y2="310" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
+
+  <!-- ═══════ CACHE + LLM ═══════ -->
+  <text x="40" y="328" dominant-baseline="central" font-size="11" font-weight="700" class="text-primary">Cache + LLM: one call for all uncached</text>
+
+  <!-- Cache hit -->
+  <rect x="40" y="344" width="290" height="48" rx="8" class="box-warn"/>
+  <text x="56" y="362" dominant-baseline="central" font-size="9" font-weight="600" class="text-primary">① readStageCache(tc_05)</text>
+  <text x="56" y="380" dominant-baseline="central" font-size="8" class="text-secondary">hit → use cached summary</text>
+
+  <!-- Cache miss -->
+  <rect x="346" y="344" width="270" height="48" rx="8" class="box-warn"/>
+  <text x="362" y="362" dominant-baseline="central" font-size="9" font-weight="600" class="text-primary">① readStageCache(tc_11)</text>
+  <text x="362" y="380" dominant-baseline="central" font-size="8" class="text-secondary">miss → add to LLM batch</text>
+
+  <!-- LLM batch -->
+  <line x1="481" y1="392" x2="481" y2="414" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
+  <rect x="346" y="416" width="270" height="36" rx="8" class="box-ai"/>
+  <text x="362" y="434" dominant-baseline="central" font-size="9" font-weight="600" class="text-primary">② batchSummarizeStages()</text>
+
+  <!-- Write cache -->
+  <line x1="481" y1="452" x2="481" y2="468" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
+  <text x="362" y="480" dominant-baseline="central" font-size="8" class="text-secondary">③ writeStageCache → .stage.json</text>
+
+  <!-- ═══════ AFTER ═══════ -->
+  <line x1="400" y1="496" x2="400" y2="516" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
+
+  <text x="40" y="534" dominant-baseline="central" font-size="11" font-weight="700" class="text-primary">After: reconstructed messages</text>
+
+  <!-- Summary msg -->
+  <rect x="40" y="548" width="340" height="24" rx="4" class="box-ai"/>
+  <text x="56" y="560" dominant-baseline="central" font-size="8" font-weight="600" class="text-primary">user: [Stage 1 summary] + [Stage 2 summary]</text>
+
+  <!-- Rebuilt assistant -->
+  <rect x="396" y="548" width="364" height="24" rx="4" class="box-tool"/>
+  <text x="412" y="560" dominant-baseline="central" font-size="8" font-weight="600" class="text-primary">assistant: prefix + wt(latest) + active raw</text>
+</svg>

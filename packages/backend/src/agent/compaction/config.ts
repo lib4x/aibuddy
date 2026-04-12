@@ -56,8 +56,8 @@ export const ROUND_TOOL_ARG_CHARS = 100;
 // 落盘路径
 // ============================================================================
 
-/** 对话历史落盘目录 */
-export const OFFLOAD_DIR = "D:/node-sandbox/conversation_history";
+/** 对话历史落盘目录（相对路径，由 sandbox 解析为沙箱内绝对路径） */
+export const OFFLOAD_DIR = "conversation_history";
 
-/** 工具输出落盘目录 */
-export const TOOL_DATA_OFFLOAD_DIR = "D:/node-sandbox/compacted_outputs";
+/** 工具输出落盘目录（相对路径，由 sandbox 解析为沙箱内绝对路径） */
+export const TOOL_DATA_OFFLOAD_DIR = "compacted_outputs";

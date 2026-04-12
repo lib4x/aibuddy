@@ -110,6 +110,31 @@ packages/app/src/
 | Desktop SQLite repositories   | `apps/desktop/src/main/repositories/` | SQLite implementations of interfaces       |
 | Desktop infra implementations | `apps/desktop/src/main/infra/`        | SafeStorage encryption                     |
 | Desktop IPC wrappers          | `apps/desktop/src/renderer/ipc/`      | IPC call wrappers (like web api/modules)   |
+| Documentation (Markdown)      | `apps/marketing/src/content/docs/`    | Rendered on marketing site, i18n supported |
+
+### Documentation Conventions
+
+All project documentation (architecture guides, design docs, technical references) goes in
+`apps/marketing/src/content/docs/{lang}/{section}/`. **NEVER** place `.md` files in the repo root `docs/` directory.
+
+**File structure**: `{lang}/{section}/{slug}.md` — e.g., `zh-cn/architecture/factory-functions.md`
+
+**Required frontmatter**:
+
+```yaml
+---
+title: Document Title
+description: One-line summary
+lang: en # "en" or "zh-cn"
+order: 1 # Sort order within section
+---
+```
+
+**Section ordering** is defined in `apps/marketing/src/pages/docs/[...slug].astro` via `SECTION_ORDER`. Add new sections
+there when needed.
+
+**Images**: Place in `apps/marketing/public/docs/images/`, reference as `/docs/images/xxx.svg` in markdown. SVGs
+**MUST** support dark mode — see `.claude/rules/docs.md` for template and color palette.
 
 ## Strict Rules (DO NOT violate)
 

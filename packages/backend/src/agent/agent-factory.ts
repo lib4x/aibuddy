@@ -2,7 +2,6 @@ import { ToolLoopAgent } from "ai";
 
 import { createModel } from "./model";
 import { promptRegistry } from "./prompt-registry";
-import { skillRegistry } from "./skill-registry";
 import { filterToolsByCapabilities, getServerTools } from "./tools";
 import type { AgentBuildParams } from "./types";
 
@@ -23,10 +22,6 @@ export const agentFactory = {
   async create(config: AgentBuildParams): Promise<ToolLoopAgent> {
     const { context } = config;
     const log = config.logger.child({ module: "agent-factory" });
-
-    // Propagate logger to skill registry singleton
-    skillRegistry.setLogger(config.logger);
-
     const model = createModel(config.modelId, config.providerKeys);
 
     // Capability filtering — narrow toolKeys to what sandbox supports

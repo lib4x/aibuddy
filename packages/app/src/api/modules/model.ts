@@ -1,6 +1,6 @@
 import type { Model } from "@zapvol/common";
 
-import type { CreateUserModelInput, ModelLookupResult } from "../../contracts/model.contract";
+import type { CreateUserModelInput, ModelLookupResult, UpdateUserModelInput } from "../../contracts/model.contract";
 import type { RequestFn } from "../request";
 
 export function createModelModule(request: RequestFn) {
@@ -13,6 +13,12 @@ export function createModelModule(request: RequestFn) {
     addUserModel: (input: CreateUserModelInput) =>
       request<Model>("/api/models/user", {
         method: "POST",
+        body: JSON.stringify(input),
+      }),
+
+    updateUserModel: (id: string, input: UpdateUserModelInput) =>
+      request<Model>(`/api/models/user/${id}`, {
+        method: "PATCH",
         body: JSON.stringify(input),
       }),
 

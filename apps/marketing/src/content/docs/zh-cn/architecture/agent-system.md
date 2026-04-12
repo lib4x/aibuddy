@@ -1,0 +1,172 @@
+---
+title: Agent 系统
+description: ReAct 式 Agent 执行引擎概述 — 执行循环、状态机和子系统架构
+lang: zh-cn
+order: 2
+---
+
+## 概述
+
+Agent 系统实现了一个 **ReAct 式执行循环**（Reason + Act）— 这是 LLM
+Agent 架构中成熟的模式，模型在推理当前状态和通过工具调用采取行动之间交替进行。与无状态的聊天补全不同，Agent 在多轮工具调用之间维护持久上下文，随着对话增长自动压缩上下文，并将中间结果实时流式推送到客户端。
+
+所有 Agent 逻辑位于
+`@zapvol/backend/src/agent/`，在 web 服务端（通过 SSE）和桌面应用（通过 IPC）上以完全相同的方式运行。平台边界不穿越 Agent
+— 它完整地处于共享的 backend 层中。
+
+### 子系统导航
+
+Agent 引擎由多个子系统组成，每个子系统都有独立的文档页面：
+
+| 子系统      | 描述                                             | 详细文档                                               |
+| ----------- | ------------------------------------------------ | ------------------------------------------------------ |
+| 沙箱        | 多提供者执行环境（Node / Daytona / E2B）         | [沙箱 →](/docs/zh-cn/architecture/sandbox)             |
+| 提示词系统  | 四层提示词组装（策略 → 记忆 → 工具 → 环境）      | [提示词系统 →](/docs/zh-cn/architecture/prompt-system) |
+| 记忆系统    | 跨会话持久记忆 — 显式保存 + 后台自动提取         | [记忆系统 →](/docs/zh-cn/architecture/memory-system)   |
+| 工具注册表  | 自描述工具配置，含能力过滤和压缩钩子             | [工具 →](/docs/zh-cn/architecture/tools)               |
+| 上下文压缩  | 三级渐进式压缩（轮次降级 → 工具截断 → LLM 摘要） | [压缩 →](/docs/zh-cn/architecture/compaction)          |
+| 流式传输    | Data part 协议 + Redis 支持的可恢复 SSE          | [流式架构 →](/docs/zh-cn/architecture/streaming)       |
+| write_todos | 服务端不变量强制的规划工具                       | [write_todos →](/docs/zh-cn/architecture/write-todos)  |
+| task        | 子代理生成，支持并行子任务委派                   | [task →](/docs/zh-cn/architecture/task)                |
+| load_skill  | 渐进式技能加载，遵循 agentskills.io 规范         | [load_skill →](/docs/zh-cn/architecture/load-skill)    |
+
+---
+
+## 执行循环
+
+![Agent 执行流程](/docs/images/agent-execution-flow.svg)
+
+**任务编排器** 是顶层协调者。单次调用驱动完整生命周期：
+
+1. **上下文组装** — 从仓储加载任务的消息历史，解析目标 LLM 模型和基于层级的资源限制，构建
+   `ZapvolContext`（将沙箱实例、工具集和用户元数据打包为单个值对象）。
+2. **提示词组装**
+   — 构建[四层系统提示词](/docs/zh-cn/architecture/prompt-system)。这是最敏感的步骤 — 各层大小必须连同对话历史一起适入模型的上下文窗口。
+3. **`streamText()` 循环** — Vercel AI
+   SDK 逐 token 流式传输 LLM 响应。当模型发出工具调用时，编排器截获它、在沙箱中执行工具、将结果追加到对话并恢复流。这持续到模型生成最终文本响应或调用
+   `complete` 工具。
+4. **压缩检查**
+   — 每次继续（重入步骤 3）前，系统估算累计 token 数。如果超过模型上下文窗口的 80%，[三级压缩系统](/docs/zh-cn/architecture/compaction)启动。
+5. **终结** — 将所有消息持久化到数据库，根据 token 消耗扣除用户额度，并异步通过轻量摘要调用生成任务标题。
+
+### 状态机
+
+Agent 状态转换通过自定义 data part 事件广播到客户端，使 UI 能渲染精确的进度指示器：
+
+| 阶段       | 状态                                                  | 描述                        |
+| ---------- | ----------------------------------------------------- | --------------------------- |
+| 初始化     | `building_agent` → `connecting_mcp` → `agent_running` | Agent 构建与 MCP 连接       |
+| ReAct 循环 | `generating` ⇄ `executing`                            | LLM 推理 ↔ 工具执行（重复） |
+| 终止       | `completed` / `error` / `aborted`                     | 最终状态                    |
+
+`generating ⇄ executing` 循环是 ReAct 的核心 — LLM 在生成文本和调用工具之间交替，直到发出完成信号或达到步数上限。
+
+---
+
+## 四层提示词系统
+
+![四层提示词系统](/docs/images/agent-prompt-layers.svg)
+
+系统提示词由四层组装而成，每层有独立的所有者、生命周期和 token 预算：
+
+| 层                   | 内容                                                  | Token 预算            |
+| -------------------- | ----------------------------------------------------- | --------------------- |
+| **L1 — 系统策略**    | Agent 角色、策略优先级（P0–P3）、工作流规则、输出标准 | 固定 ~1,500–3,000     |
+| **L2 — 记忆/上下文** | 消息历史 + 轮次压缩摘要                               | 弹性 — 由压缩系统管理 |
+| **L3 — 工具指令**    | 各工具使用指南、技能元数据、MCP 工具 schema           | 与工具数成正比        |
+| **L4 — 环境**        | 工作区路径、沙箱能力、时区、项目元数据                | 小量固定 < 500        |
+
+L3 动态组装 — 添加新工具自动将其使用指南包含在提示词中。详见[提示词系统](/docs/zh-cn/architecture/prompt-system)了解组装管线、缓存控制策略和 token 预算细节。
+
+---
+
+## 记忆系统
+
+Agent 通过 **Memory Sandbox**（独立于 task sandbox 的持久实例）维护跨会话记忆。记忆以 `.md` 文件 + YAML
+frontmatter 存储在 `~/zapvol-sandbox/.memory/{userId}/`，通过 `ISandbox` 接口操作。
+
+**双通道写入（互斥）：**
+
+- **显式** — Agent 调用 `save_memory` 工具（用户说"记住这个"、纠正做法时）
+- **自动** — `onFinish` 回调中 fire-and-forget 调用 `extractMemories()`，用轻量模型分析最近对话
+
+**读取注入：**
+
+- **启动时** — `MEMORY.md` 索引注入 system prompt（L2 记忆层）
+- **运行时** — Agent 调用 `recall_memory` 工具按关键词搜索
+
+四种记忆类型：`user`（偏好/角色）、`feedback`（纠正/确认）、`project`（项目上下文）、`reference`（外部资源）。详见[记忆系统](/docs/zh-cn/architecture/memory-system)了解存储架构、工具参数、提取流程和安全机制。
+
+---
+
+## 工具注册表
+
+工具系统围绕 **注册表模式** 构建，使用自描述配置。每个 `ServerToolConfig`
+将工具创建、提示词生成、输出压缩和客户端流裁剪封装在单个对象中。工具在启动时通过 `registerCoreTools()` 注册。
+
+核心能力：
+
+- **工具组** — 单个配置产出多个命名工具（如 filesystem → 6 个工具）
+- **能力过滤** — 工具声明所需沙箱能力；不可用工具被静默排除
+- **动态 MCP 分发** — 运行时发现的 `mcp_*` 工具通过 Proxy 陷阱路由压缩
+
+详见[工具](/docs/zh-cn/architecture/tools)了解完整接口、工具分类、压缩钩子和新工具添加指南。
+
+---
+
+## 上下文压缩
+
+![上下文压缩](/docs/images/agent-compaction.svg)
+
+20 步的 Agent 运行很容易达到 100K+ token。压缩系统通过 **三级渐进式压缩** 管理：
+
+| 级别        | 策略                                   | 开销               |
+| ----------- | -------------------------------------- | ------------------ |
+| **第 0 级** | 用预计算的 `RoundSummary` 交换原始轮次 | O(1) — 零 LLM 开销 |
+| **第 1 级** | 通过 `compact()` 钩子进行工具语义截断  | O(n) — 按工具      |
+| **第 2 级** | LLM 生成结构化摘要 + R2 卸载           | O(n) + LLM 调用    |
+
+每级仅在前一级释放 token 不足时启动。最后一个工具输出始终完整保留。详见[上下文压缩](/docs/zh-cn/architecture/compaction)了解算法细节、工具截断策略和卸载机制。
+
+---
+
+## 流式架构
+
+Vercel AI SDK 的标准流式协议通过自定义 **data
+part 事件**（`agent-init`、`agent-state`、`notification`、`title-update`、`tool-stream`）扩展，在内容流旁边携带 Agent 元数据。
+
+对于长时间运行的 Agent 任务，**Redis 支持的可恢复 SSE**
+协议确保客户端可以重连并接收完整历史重放，无需重新执行。每个监听器维护一个序列化的 Promise 链保证严格 FIFO 交付。
+
+详见[流式架构](/docs/zh-cn/architecture/streaming)了解 data part 协议、可恢复 SSE 机制和 Promise 链排序保证。
+
+---
+
+## Skills 集成
+
+Skills 通过 **渐进式披露**
+模型扩展 Agent 的领域知识：Agent 在系统提示词中看到所有可用技能的轻量 L1 元数据（名称 + 描述，每个约 100 token），并通过
+`load_skill` 工具按需加载完整 L2 指令。这使基线提示词保持精简，同时使任意深度的知识在需要时可用。
+
+完整规范参见 [Agent Skills 概述](/docs/zh-cn/agent-skills/overview)。
+
+---
+
+## MCP 集成
+
+[Model Context Protocol](https://modelcontextprotocol.io/)
+服务器在运行时为 Agent 扩展第三方工具 — 无需代码部署。MCP 工具提供者将外部工具 schema 桥接到 Vercel AI SDK
+ToolSet 中，使其可被 LLM 像内置工具一样调用：
+
+1. **注册** — 用户通过 UI 配置 MCP 服务器（服务器名称、传输方式：stdio/SSE/HTTP、可选的加密凭证）
+2. **发现** — Agent 启动时，提供者连接到每个已注册的服务器并枚举可用工具及其 JSON schema
+3. **凭证注入** — 加密凭证（通过 `KeyEncryption` 基础设施接口存储）在连接时解密并注入传输头
+4. **工具桥接** — 发现的 MCP 工具与内置工具合并到 AI SDK ToolSet 中，使用 `mcp_` 名称前缀避免冲突
+5. **透明执行** — LLM 以与内置工具相同的方式调用 MCP 工具；提供者处理传输、序列化和错误映射
+
+两种凭证作用域控制可见性：
+
+| 作用域     | 存储                              | 可见范围         |
+| ---------- | --------------------------------- | ---------------- |
+| **平台级** | 专用凭证表，由管理员管理          | 平台上的所有用户 |
+| **用户级** | 加密内联在用户的 MCP 服务器记录中 | 仅所有者         |

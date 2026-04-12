@@ -1,6 +1,7 @@
-import type { model } from "@/db/schemas";
+import type { model, userModel } from "@/db/schemas";
 
 type ModelRow = typeof model.$inferSelect;
+type UserModelRow = typeof userModel.$inferSelect;
 
 // ---- DB → API ----
 
@@ -20,5 +21,26 @@ export function toModel(row: ModelRow) {
     minTier: row.minTier as "pro" | "lite" | "ultra",
     capabilities: row.capabilities as Record<string, boolean>,
     enabled: row.enabled,
+    source: "platform" as const,
+  };
+}
+
+export function toUserModelAsModel(row: UserModelRow) {
+  return {
+    id: row.id,
+    slug: row.slug,
+    name: row.name,
+    description: null,
+    provider: row.provider,
+    providers: [row.provider],
+    contextWindow: row.contextWindow,
+    maxOutput: row.maxOutput,
+    inputPrice: row.inputPrice,
+    outputPrice: row.outputPrice,
+    threshold: 0.8,
+    minTier: "lite" as const,
+    capabilities: { tools: true },
+    enabled: true,
+    source: "byok" as const,
   };
 }

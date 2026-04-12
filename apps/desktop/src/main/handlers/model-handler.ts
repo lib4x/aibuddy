@@ -119,6 +119,39 @@ export function registerModelHandlers(modelService: ModelServiceInstance, db?: D
     },
   );
 
+  ipcMain.handle(
+    "model:updateUser",
+    async (
+      _event,
+      id: string,
+      input: {
+        modelId?: string;
+        displayName?: string;
+        contextWindow?: number;
+        maxOutput?: number;
+        inputPrice?: number;
+        outputPrice?: number;
+      },
+    ) => {
+      if (!db) throw new Error("Database not available");
+
+      db.update(model)
+        .set({
+          ...(input.modelId !== undefined && { slug: input.modelId }),
+          ...(input.displayName !== undefined && { name: input.displayName }),
+          ...(input.contextWindow !== undefined && { contextWindow: input.contextWindow }),
+          ...(input.maxOutput !== undefined && { maxOutput: input.maxOutput }),
+          ...(input.inputPrice !== undefined && { inputPrice: input.inputPrice }),
+          ...(input.outputPrice !== undefined && { outputPrice: input.outputPrice }),
+        })
+        .where(eq(model.id, id))
+        .run();
+
+      const row = db.select().from(model).where(eq(model.id, id)).get();
+      return row;
+    },
+  );
+
   ipcMain.handle("model:removeUser", async (_event, id: string) => {
     if (!db) throw new Error("Database not available");
     db.delete(model).where(eq(model.id, id)).run();

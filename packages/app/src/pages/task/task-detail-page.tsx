@@ -115,6 +115,8 @@ function TaskDetailContent({ id, title, isActive, historicMessages, streamStatus
   const { handleDataEvent } = useTaskEvents(id);
   const { setTaskAgentStatus } = useTaskUIActions();
   const didAutoSendRef = useRef(false);
+  const streamStatusRef = useRef(streamStatus);
+  streamStatusRef.current = streamStatus;
   const { customFetch } = useTransport();
 
   const initialMessages = useMemo(() => toZapvolMessages(historicMessages), [historicMessages]);
@@ -150,6 +152,9 @@ function TaskDetailContent({ id, title, isActive, historicMessages, streamStatus
     messages: initialMessages,
     resume: streamStatus === "active",
     sendAutomaticallyWhen: ({ messages: chatMessages }) => {
+      // Active stream should be handled by resume, not auto-send
+      if (streamStatusRef.current === "active") return false;
+
       if (!shouldSendAutomatically(chatMessages)) return false;
 
       // Tool results: always allow auto-send

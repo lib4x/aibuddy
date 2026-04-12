@@ -19,6 +19,7 @@ export {
   resolvePath,
   getNodeWorkspace,
   getNodeSkillsDir,
+  getMemoryWorkspace,
   getE2BWorkspace,
   getE2BSkillsDir,
   getDaytonaWorkspace,

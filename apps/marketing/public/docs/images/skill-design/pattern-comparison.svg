@@ -1,0 +1,145 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 520" font-family="'Libertinus Mono', monospace">
+  <style>
+    .bg { fill: transparent }
+    .text-primary { fill: #1f2937 }
+    .text-secondary { fill: #6b7280 }
+    .arrow { stroke: #9ca3af; fill: none }
+    .arrow-head { fill: #9ca3af }
+    .spread { stroke: #d1d5db; fill: none }
+    .dashed { stroke: #d1d5db; stroke-dasharray: 4,3; fill: none }
+    .box-ai { fill: #c7d2fe }
+    .box-data { fill: #bfdbfe }
+    .box-tool { fill: #99f6e4 }
+    .box-user { fill: #bbf7d0 }
+    .box-warn { fill: #fde68a }
+    .box-neutral { fill: #f9fafb; stroke: #e5e7eb; stroke-width: 0.5 }
+
+    @media (prefers-color-scheme: dark) {
+      .text-primary { fill: #f3f4f6 }
+      .text-secondary { fill: #9ca3af }
+      .arrow { stroke: #6b7280 }
+      .arrow-head { fill: #6b7280 }
+      .spread { stroke: #4b5563 }
+      .dashed { stroke: #4b5563 }
+      .box-ai { fill: #1e1b4b }
+      .box-data { fill: #1e3a5f }
+      .box-tool { fill: #042f2e }
+      .box-user { fill: #052e16 }
+      .box-warn { fill: #451a03 }
+      .box-neutral { fill: #111827; stroke: #374151 }
+    }
+  </style>
+
+  <defs>
+    <marker id="arr" viewBox="0 0 8 8" refX="7" refY="4"
+            markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 0 1 L 7 4 L 0 7 z" class="arrow-head"/>
+    </marker>
+  </defs>
+
+  <rect width="800" height="520" class="bg"/>
+
+  <!-- Title -->
+  <text x="400" y="28" text-anchor="middle" font-size="16" font-weight="700" dominant-baseline="central" class="text-primary">Choosing the Right Pattern</text>
+  <text x="400" y="48" text-anchor="middle" font-size="11" font-weight="400" dominant-baseline="central" class="text-secondary">Decision guide for SKILL.md design</text>
+
+  <!-- ═══ START pill ═══ -->
+  <rect x="30" y="86" width="64" height="28" rx="14" class="box-neutral"/>
+  <text x="62" y="100" text-anchor="middle" font-size="11" font-weight="600" dominant-baseline="central" class="text-primary">Start</text>
+
+  <!-- Arrow: Start → D1 -->
+  <line x1="98" y1="100" x2="134" y2="100" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
+
+  <!-- ═══ D1: "Produces output?" (y=100) ═══ -->
+  <rect x="138" y="74" width="180" height="52" rx="8" class="box-warn"/>
+  <text x="228" y="100" text-anchor="middle" font-size="10" font-weight="600" dominant-baseline="central" class="text-primary">Produces output?</text>
+
+  <!-- D1 YES → right → D2-sub -->
+  <line x1="322" y1="100" x2="378" y2="100" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
+  <text x="350" y="88" text-anchor="middle" font-size="9" font-weight="400" dominant-baseline="central" class="text-secondary">YES</text>
+
+  <!-- D1 NO → down → D3 -->
+  <path d="M 228,130 L 228,178" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
+  <text x="240" y="156" font-size="9" font-weight="400" dominant-baseline="central" class="text-secondary">NO</text>
+
+  <!-- ═══ D2-sub: "From a template?" (y=100, x=382) ═══ -->
+  <rect x="382" y="74" width="180" height="52" rx="8" class="box-warn"/>
+  <text x="472" y="100" text-anchor="middle" font-size="10" font-weight="600" dominant-baseline="central" class="text-primary">From a template?</text>
+
+  <!-- D2-sub YES → right → Generator -->
+  <line x1="566" y1="100" x2="638" y2="100" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
+  <text x="600" y="88" text-anchor="middle" font-size="9" font-weight="400" dominant-baseline="central" class="text-secondary">YES</text>
+
+  <!-- D2-sub NO → down right-angle → Tool Wrapper #1 -->
+  <path d="M 472,130 L 472,152 L 638,152" class="arrow" stroke-width="1" stroke-linejoin="round" marker-end="url(#arr)"/>
+  <text x="484" y="142" font-size="9" font-weight="400" dominant-baseline="central" class="text-secondary">NO</text>
+
+  <!-- ═══ Result: Generator (y=80) ═══ -->
+  <rect x="642" y="74" width="130" height="52" rx="8" class="box-user"/>
+  <text x="707" y="92" text-anchor="middle" font-size="12" font-weight="700" dominant-baseline="central" class="text-primary">Generator</text>
+  <text x="707" y="110" text-anchor="middle" font-size="9" font-weight="400" dominant-baseline="central" class="text-secondary">document_create</text>
+
+  <!-- ═══ Result: Tool Wrapper #1 (y=132) ═══ -->
+  <rect x="642" y="130" width="130" height="52" rx="8" class="box-data"/>
+  <text x="707" y="148" text-anchor="middle" font-size="12" font-weight="700" dominant-baseline="central" class="text-primary">Tool Wrapper</text>
+  <text x="707" y="166" text-anchor="middle" font-size="9" font-weight="400" dominant-baseline="central" class="text-secondary">api_call</text>
+
+  <!-- ═══ D3: "Evaluates existing input?" (y=200) ═══ -->
+  <rect x="138" y="182" width="180" height="52" rx="8" class="box-warn"/>
+  <text x="228" y="200" text-anchor="middle" font-size="10" font-weight="600" dominant-baseline="central" class="text-primary">Evaluates existing</text>
+  <text x="228" y="216" text-anchor="middle" font-size="10" font-weight="600" dominant-baseline="central" class="text-primary">input?</text>
+
+  <!-- D3 YES → right → Reviewer -->
+  <path d="M 322,208 L 638,208" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
+  <text x="350" y="196" font-size="9" font-weight="400" dominant-baseline="central" class="text-secondary">YES</text>
+
+  <!-- D3 NO → down → D4 -->
+  <path d="M 228,238 L 228,286" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
+  <text x="240" y="264" font-size="9" font-weight="400" dominant-baseline="central" class="text-secondary">NO</text>
+
+  <!-- ═══ Result: Reviewer (y=186) ═══ -->
+  <rect x="642" y="182" width="130" height="52" rx="8" class="box-warn"/>
+  <text x="707" y="200" text-anchor="middle" font-size="12" font-weight="700" dominant-baseline="central" class="text-primary">Reviewer</text>
+  <text x="707" y="218" text-anchor="middle" font-size="9" font-weight="400" dominant-baseline="central" class="text-secondary">book_open</text>
+
+  <!-- ═══ D4: "Needs user input first?" (y=308) ═══ -->
+  <rect x="138" y="290" width="180" height="52" rx="8" class="box-warn"/>
+  <text x="228" y="308" text-anchor="middle" font-size="10" font-weight="600" dominant-baseline="central" class="text-primary">Needs user</text>
+  <text x="228" y="324" text-anchor="middle" font-size="10" font-weight="600" dominant-baseline="central" class="text-primary">input first?</text>
+
+  <!-- D4 YES → right → Inversion -->
+  <path d="M 322,316 L 638,316" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
+  <text x="350" y="304" font-size="9" font-weight="400" dominant-baseline="central" class="text-secondary">YES</text>
+
+  <!-- D4 NO → down → D5 -->
+  <path d="M 228,346 L 228,394" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
+  <text x="240" y="372" font-size="9" font-weight="400" dominant-baseline="central" class="text-secondary">NO</text>
+
+  <!-- ═══ Result: Inversion (y=294) ═══ -->
+  <rect x="642" y="290" width="130" height="52" rx="8" class="box-ai"/>
+  <text x="707" y="308" text-anchor="middle" font-size="12" font-weight="700" dominant-baseline="central" class="text-primary">Inversion</text>
+  <text x="707" y="326" text-anchor="middle" font-size="9" font-weight="400" dominant-baseline="central" class="text-secondary">flip_perspective</text>
+
+  <!-- ═══ D5: "Has ordered steps?" (y=416) ═══ -->
+  <rect x="138" y="398" width="180" height="52" rx="8" class="box-warn"/>
+  <text x="228" y="416" text-anchor="middle" font-size="10" font-weight="600" dominant-baseline="central" class="text-primary">Has ordered</text>
+  <text x="228" y="432" text-anchor="middle" font-size="10" font-weight="600" dominant-baseline="central" class="text-primary">steps?</text>
+
+  <!-- D5 YES → right → Pipeline -->
+  <path d="M 322,424 L 638,424" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
+  <text x="350" y="412" font-size="9" font-weight="400" dominant-baseline="central" class="text-secondary">YES</text>
+
+  <!-- D5 NO → down right-angle → Tool Wrapper #2 -->
+  <path d="M 228,454 L 228,480 L 638,480" class="arrow" stroke-width="1" stroke-linejoin="round" marker-end="url(#arr)"/>
+  <text x="240" y="468" font-size="9" font-weight="400" dominant-baseline="central" class="text-secondary">NO</text>
+
+  <!-- ═══ Result: Pipeline (y=402) ═══ -->
+  <rect x="642" y="398" width="130" height="52" rx="8" class="box-tool"/>
+  <text x="707" y="416" text-anchor="middle" font-size="12" font-weight="700" dominant-baseline="central" class="text-primary">Pipeline</text>
+  <text x="707" y="434" text-anchor="middle" font-size="9" font-weight="400" dominant-baseline="central" class="text-secondary">step_sequence</text>
+
+  <!-- ═══ Result: Tool Wrapper #2 (y=458) ═══ -->
+  <rect x="642" y="458" width="130" height="52" rx="8" class="box-data"/>
+  <text x="707" y="476" text-anchor="middle" font-size="12" font-weight="700" dominant-baseline="central" class="text-primary">Tool Wrapper</text>
+  <text x="707" y="494" text-anchor="middle" font-size="9" font-weight="400" dominant-baseline="central" class="text-secondary">api_call</text>
+</svg>

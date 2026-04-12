@@ -51,7 +51,8 @@
   "model": {
     "select": "Select model",
     "search": "Search models...",
-    "empty": "No models found."
+    "empty": "No models found.",
+    "byok": "Your API Key"
   },
   "sidebar": {
     "tasks": "Tasks",

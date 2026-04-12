@@ -1,7 +1,7 @@
 import { relations } from "drizzle-orm";
 import { index, integer, pgTable, text, timestamp, uniqueIndex, uuid, varchar } from "drizzle-orm/pg-core";
 
-import { message, task } from "./task";
+import { task, taskMessage } from "./task";
 import { user } from "./user";
 
 // ============================================================================
@@ -23,7 +23,7 @@ export const upload = pgTable(
     storageType: varchar("storage_type", { length: 32 }).default("sandbox").notNull(),
     bucket: varchar("bucket", { length: 128 }),
     taskId: uuid("task_id").references(() => task.id, { onDelete: "set null" }),
-    messageId: uuid("message_id").references(() => message.id, { onDelete: "set null" }),
+    messageId: uuid("message_id").references(() => taskMessage.id, { onDelete: "set null" }),
     createdAt: timestamp("created_at").defaultNow().notNull(),
   },
   (t) => [
@@ -42,5 +42,5 @@ export const upload = pgTable(
 export const uploadRelations = relations(upload, ({ one }) => ({
   user: one(user, { fields: [upload.userId], references: [user.id] }),
   task: one(task, { fields: [upload.taskId], references: [task.id] }),
-  message: one(message, { fields: [upload.messageId], references: [message.id] }),
+  message: one(taskMessage, { fields: [upload.messageId], references: [taskMessage.id] }),
 }));

@@ -202,6 +202,8 @@ function getKeyPlaceholder(provider?: ProviderMeta, fallback = "Enter your API k
       return "sk-...";
     case "xai":
       return "xai-...";
+    case "moonshotai":
+      return "sk-...";
     default:
       return fallback;
   }

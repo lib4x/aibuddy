@@ -1,0 +1,71 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 640" font-family="'Libertinus Mono', monospace">
+  <style>
+    .bg { fill: transparent }
+    .text-primary { fill: #1f2937 }
+    .text-secondary { fill: #6b7280 }
+    .box-ai { fill: #c7d2fe }
+    .box-tool { fill: #99f6e4 }
+
+    @media (prefers-color-scheme: dark) {
+      .text-primary { fill: #f3f4f6 }
+      .text-secondary { fill: #9ca3af }
+      .box-ai { fill: #1e1b4b }
+      .box-tool { fill: #042f2e }
+    }
+  </style>
+
+  <rect width="860" height="640" class="bg"/>
+
+  <!-- Title -->
+  <text x="430" y="36" text-anchor="middle" dominant-baseline="central" font-size="16" font-weight="700" class="text-primary">Layered Architecture</text>
+  <text x="430" y="56" text-anchor="middle" dominant-baseline="central" font-size="11" font-weight="400" class="text-secondary">Shared layers (indigo) vs Platform-specific layers (teal)</text>
+
+  <!-- Legend -->
+  <rect x="268" y="74" width="14" height="14" rx="4" class="box-ai" stroke="none"/>
+  <text x="290" y="81" dominant-baseline="central" font-size="11" font-weight="600" class="text-primary">Shared (@zapvol packages)</text>
+  <rect x="490" y="74" width="14" height="14" rx="4" class="box-tool" stroke="none"/>
+  <text x="512" y="81" dominant-baseline="central" font-size="11" font-weight="600" class="text-primary">Platform-specific (apps)</text>
+
+  <!-- Layer 1: UI — shared (AI) -->
+  <rect x="60" y="104" width="740" height="52" rx="8" class="box-ai" stroke="none"/>
+  <text x="80" y="124" dominant-baseline="central" font-size="13" font-weight="700" class="text-primary">UI Layer</text>
+  <text x="80" y="142" dominant-baseline="central" font-size="10" font-weight="400" class="text-secondary">@zapvol/app — React components, pages, layouts (components/ pages/)</text>
+
+  <!-- Layer 2: State — shared -->
+  <rect x="60" y="168" width="740" height="52" rx="8" class="box-ai" stroke="none"/>
+  <text x="80" y="188" dominant-baseline="central" font-size="13" font-weight="700" class="text-primary">State Layer</text>
+  <text x="80" y="206" dominant-baseline="central" font-size="10" font-weight="400" class="text-secondary">@zapvol/app — React Query (server state) + Zustand (client state) (hooks/ stores/)</text>
+
+  <!-- Layer 3: Contract — shared -->
+  <rect x="60" y="232" width="740" height="52" rx="8" class="box-ai" stroke="none"/>
+  <text x="80" y="252" dominant-baseline="central" font-size="13" font-weight="700" class="text-primary">Contract Layer</text>
+  <text x="80" y="270" dominant-baseline="central" font-size="10" font-weight="400" class="text-secondary">@zapvol/app — XxxService interfaces, platform-agnostic (contracts/)</text>
+
+  <!-- Layer 4: Transport — platform -->
+  <rect x="60" y="296" width="740" height="52" rx="8" class="box-tool" stroke="none"/>
+  <text x="80" y="316" dominant-baseline="central" font-size="13" font-weight="700" class="text-primary">Transport Layer</text>
+  <text x="80" y="334" dominant-baseline="central" font-size="10" font-weight="400" class="text-secondary">HTTP modules (web) / IPC wrappers (desktop) (api/modules/ ipc/)</text>
+
+  <!-- Layer 5: Route — platform -->
+  <rect x="60" y="360" width="740" height="52" rx="8" class="box-tool" stroke="none"/>
+  <text x="80" y="380" dominant-baseline="central" font-size="13" font-weight="700" class="text-primary">Route Layer</text>
+  <text x="80" y="398" dominant-baseline="central" font-size="10" font-weight="400" class="text-secondary">Hono routes (server) / IPC handlers (desktop) (routes/ handlers/)</text>
+
+  <!-- Layer 6: Service — shared -->
+  <rect x="60" y="424" width="740" height="52" rx="8" class="box-ai" stroke="none"/>
+  <text x="80" y="444" dominant-baseline="central" font-size="13" font-weight="700" class="text-primary">Service Layer</text>
+  <text x="80" y="462" dominant-baseline="central" font-size="10" font-weight="400" class="text-secondary">@zapvol/backend — Business logic, 100% shared across platforms (services/)</text>
+
+  <!-- Layer 7: Repository — platform -->
+  <rect x="60" y="488" width="740" height="52" rx="8" class="box-tool" stroke="none"/>
+  <text x="80" y="508" dominant-baseline="central" font-size="13" font-weight="700" class="text-primary">Repository Layer</text>
+  <text x="80" y="526" dominant-baseline="central" font-size="10" font-weight="400" class="text-secondary">PostgreSQL (server) / SQLite (desktop) — same interface, different backends (repositories/)</text>
+
+  <!-- Layer 8: Infra — shared -->
+  <rect x="60" y="552" width="740" height="52" rx="8" class="box-ai" stroke="none"/>
+  <text x="80" y="572" dominant-baseline="central" font-size="13" font-weight="700" class="text-primary">Infrastructure Layer</text>
+  <text x="80" y="590" dominant-baseline="central" font-size="10" font-weight="400" class="text-secondary">@zapvol/backend — FileStorage, KeyEncryption, Sandbox, OAuth interfaces (infra/)</text>
+
+  <!-- Bottom note — text only, no background rect -->
+  <text x="430" y="624" text-anchor="middle" dominant-baseline="central" font-size="9" font-weight="400" class="text-secondary">Components at the top are identical across platforms. Only transport + storage layers differ.</text>
+</svg>

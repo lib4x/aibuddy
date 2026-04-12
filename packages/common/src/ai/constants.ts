@@ -31,10 +31,12 @@ export const TOOL_NAME_FILESYSTEM = "filesystem" as const;
 export const TOOL_NAME_EXECUTE = "execute" as const;
 
 // ============================================================
-// Tavily 工具（Tavily Tools）
+// 搜索工具（Search Tools）
 // ============================================================
 
 export const TOOL_NAME_TAVILY_SEARCH = "tavily_search" as const;
+export const TOOL_NAME_EXA_PEOPLE_SEARCH = "exa_people_search" as const;
+export const TOOL_NAME_EXA_COMPANY_SEARCH = "exa_company_search" as const;
 
 // ============================================================
 // 工具名称联合类型
@@ -56,7 +58,9 @@ export type ToolName =
   | typeof TOOL_NAME_GREP
   | typeof TOOL_NAME_FILESYSTEM
   | typeof TOOL_NAME_EXECUTE
-  | typeof TOOL_NAME_TAVILY_SEARCH;
+  | typeof TOOL_NAME_TAVILY_SEARCH
+  | typeof TOOL_NAME_EXA_PEOPLE_SEARCH
+  | typeof TOOL_NAME_EXA_COMPANY_SEARCH;
 
 // ============================================================
 // 工具名称数组（用于验证和迭代）
@@ -166,6 +170,20 @@ export const TOOL_CONFIG_METAS: readonly ToolConfigMeta[] = [
     description: "Search the web for information",
     group: "system",
     icon: "mdi:web",
+  },
+  {
+    key: TOOL_NAME_EXA_PEOPLE_SEARCH,
+    label: "People Search",
+    description: "Search for people profiles",
+    group: "system",
+    icon: "mdi:account-search",
+  },
+  {
+    key: TOOL_NAME_EXA_COMPANY_SEARCH,
+    label: "Company Search",
+    description: "Search for company information",
+    group: "system",
+    icon: "mdi:domain",
   },
   {
     key: TOOL_NAME_REFLECT,

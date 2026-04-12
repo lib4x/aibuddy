@@ -73,6 +73,37 @@ export function createTaskService(repo: TaskRepository) {
 export type TaskService = ReturnType<typeof createTaskService>;
 ```
 
+### Factory function organization — three levels
+
+```typescript
+// ① Module-level private — pure helpers, no access to injected deps
+function maskKey(raw: string): string { ... }
+
+export function createApiKeyService(repo: ApiKeyRepository, encryption: KeyEncryption) {
+  // ② Closure-level private — needs injected deps, not exposed to callers
+  async function assertExists(userId: string, provider: string) {
+    const row = await repo.findByProvider(userId, provider);
+    if (!row) throw AppError.notFound("API key not found");
+    return row;
+  }
+
+  // ③ Public — returned object, visible to callers
+  return {
+    async remove(userId: string, provider: string) {
+      await assertExists(userId, provider);
+    },
+  };
+}
+```
+
+| Level                 | Placement                       | Access to deps    | When to use                                                                  |
+| --------------------- | ------------------------------- | ----------------- | ---------------------------------------------------------------------------- |
+| Module-level private  | Outside factory                 | No                | Pure transforms, mappers, utilities                                          |
+| Closure-level private | Inside factory, before `return` | Yes               | Internal logic needing deps (validation, sub-steps of complex orchestration) |
+| Public                | Inside `return { }`             | Yes (via closure) | API exposed to callers                                                       |
+
+Rule: if a helper doesn't need injected deps → module-level. If it does but shouldn't be exposed → closure-level.
+
 ## Mapper Pattern
 
 Pure functions. Naming: **`to{TargetType}()`**

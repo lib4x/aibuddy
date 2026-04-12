@@ -18,7 +18,7 @@ import { AppError } from "../app-error";
 import type { Logger } from "../logger";
 import { noopLogger } from "../logger";
 import type { TaskRepository } from "../repositories/task-repository";
-import { mergeAdjacentUserMessages, mergeUsage } from "../utils/message-utils";
+import { mergeAdjacentUserMessages, mergeUsage, splitAssistantMetadata } from "../utils/message-utils";
 
 export function createTaskService(repo: TaskRepository, log: Logger = noopLogger) {
   async function assertOwnership(userId: string, taskId: string): Promise<TaskDetail> {
@@ -129,12 +129,12 @@ export function createTaskService(repo: TaskRepository, log: Logger = noopLogger
     },
 
     /**
-     * 持久化 assistant 消息。
+     * 完成一轮 agent 执行的收尾工作。
      *
      * 由 orchestrator 的 onFinish 统一调用，覆盖 stop、length、error、abort 四种结束状态。
-     * error 场景下 metadata 中已包含 finishReason:"error" + error 信息（由 onFinish 合并 errorRef）。
+     * 职责：累加 token 用量（续传场景）、标记 abort、持久化 assistant 消息、更新 task 元数据。
      */
-    async saveAssistantMessage(
+    async finalizeRound(
       taskId: string,
       assistantMessage: ZapvolMessage,
       isAborted: boolean,
@@ -152,8 +152,11 @@ export function createTaskService(repo: TaskRepository, log: Logger = noopLogger
       // 标记 abort 状态
       if (isAborted) {
         metadata.aborted = true;
-        metadata.abortedAt = Date.now();
+        metadata.completedAt ??= Date.now();
       }
+
+      // 分离 totalUsage 独立存储，metadata 中不再包含 totalUsage
+      const { metadata: restMetadata, totalUsage } = splitAssistantMetadata(metadata);
 
       // upsert assistant 消息（新增或更新同一轮的消息）
       const taskData = await repo.getTaskById(taskId);
@@ -163,18 +166,20 @@ export function createTaskService(repo: TaskRepository, log: Logger = noopLogger
         taskId,
         assistantMessage.id,
         assistantMessage.parts ?? [],
-        metadata as Record<string, unknown>,
+        restMetadata,
+        totalUsage,
         currentCount,
       );
 
-      // 同步更新 task 级别的 metadata（contextUsage）和消息计数
+      // 同步更新 task 级别的 metadata（contextTokens）和消息计数
       const existingMeta = (taskData?.metadata ?? {}) as Record<string, unknown>;
-      const updatedMeta = contextUsage ? { ...existingMeta, contextUsage } : existingMeta;
+      const contextTokens = contextUsage?.totalTokens;
+      const updatedMeta = contextTokens ? { ...existingMeta, contextTokens } : existingMeta;
       const finalMsgCount = isNew ? messageCount : currentCount;
       await repo.updateTaskMetadata(taskId, updatedMeta, finalMsgCount);
 
       log.info("assistant.saved", { taskId, messageId: assistantMessage.id, msgCount: finalMsgCount, isNew });
-      return { roundUsage: metadata.totalUsage };
+      return { roundUsage: totalUsage };
     },
 
     async generateCompactionSummary(

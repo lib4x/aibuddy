@@ -10,8 +10,6 @@ export interface ProviderMeta {
   id: string;
   /** Display name */
   name: string;
-  /** Iconify icon name */
-  icon: string;
   /** Default base URL (needed for OpenAI-compatible providers) */
   defaultBaseUrl?: string;
   /** Compatibility mode */
@@ -22,32 +20,33 @@ export const SUPPORTED_PROVIDERS: ProviderMeta[] = [
   {
     id: "ai-gateway",
     name: "AI Gateway",
-    icon: "simple-icons:vercel",
     compatMode: "gateway",
   },
   {
     id: "anthropic",
     name: "Anthropic",
-    icon: "simple-icons:anthropic",
     compatMode: "native",
   },
   {
     id: "openai",
     name: "OpenAI",
-    icon: "simple-icons:openai",
     compatMode: "native",
   },
   {
     id: "xai",
     name: "xAI",
-    icon: "simple-icons:x",
     compatMode: "native",
   },
   {
     id: "minimax",
     name: "MiniMax",
-    icon: "simple-icons:minimax",
     defaultBaseUrl: "https://api.minimax.chat/v1",
+    compatMode: "openai-compatible",
+  },
+  {
+    id: "moonshotai",
+    name: "Moonshot AI",
+    defaultBaseUrl: "https://api.moonshot.cn/v1",
     compatMode: "openai-compatible",
   },
 ];

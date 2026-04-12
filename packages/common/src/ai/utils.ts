@@ -6,7 +6,7 @@
 import { isToolUIPart } from "ai";
 import type { UIMessage } from "ai";
 
-import type { DataPartEventType, ModelTier } from "../types/ai";
+import type { AssistantMetadata, DataPartEventType, ModelTier } from "../types/ai";
 import { STOP_TOOL_NAMES, type ToolName } from "./constants";
 
 // ============================================================================
@@ -39,13 +39,17 @@ export function isTierAccessible(userTier: ModelTier, requiredTier: string): boo
 // Message utilities
 // ============================================================================
 
+/** finishReason values that indicate the stream ended abnormally — never auto-send. */
+const TERMINAL_FINISH_REASONS = new Set(["error", "abort", "length"]);
+
 /**
  * Determine if messages should trigger an automatic send.
  *
  * Rules:
  * 1. Last message is user → auto-send (trigger AI response)
- * 2. Last message is assistant with pending tool invocations → auto-send
- * 3. Otherwise, don't auto-send
+ * 2. Last message is assistant with terminal finishReason (error/abort/length) → never auto-send
+ * 3. Last message is assistant with pending tool invocations → auto-send
+ * 4. Otherwise, don't auto-send
  */
 export function shouldSendAutomatically(messages: UIMessage[]): boolean {
   if (messages.length === 0) return false;
@@ -55,6 +59,13 @@ export function shouldSendAutomatically(messages: UIMessage[]): boolean {
   // User message → always auto-send
   if (lastMessage.role === "user") {
     return true;
+  }
+
+  // Terminal stream state → never auto-send (prevents retry loops on error, respects user abort)
+  const metadata = lastMessage.metadata as AssistantMetadata | undefined;
+  if (metadata) {
+    if (metadata.aborted) return false;
+    if (metadata.finishReason && TERMINAL_FINISH_REASONS.has(metadata.finishReason)) return false;
   }
 
   // Assistant message → check for pending tool invocations
@@ -107,13 +118,16 @@ function getToolName(part: unknown): string | undefined {
 function areToolInvocationsComplete(parts: unknown[]): boolean {
   return parts.every((part) => {
     const p = part as { state?: string };
-    return p.state === "output-available" || p.state === "output-error";
+    // output-error 不视为 complete — 避免工具输出 JSON 非法等场景触发自动重发死循环
+    return p.state === "output-available";
   });
 }
 
 function areToolApprovalsComplete(parts: unknown[]): boolean {
   return parts.every((part) => {
     const p = part as { state?: string; approval?: { result?: string } };
+    // output-error 同样阻断，与 areToolInvocationsComplete 保持一致
+    if (p.state === "output-error") return false;
     if (p.state !== "input-available") return true;
     return p.approval?.result != null;
   });

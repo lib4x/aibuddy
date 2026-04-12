@@ -5,6 +5,8 @@
 import type { ModelTier } from "./ai";
 import type { OverageStrategy } from "./credit";
 
+export type ModelSource = "platform" | "byok";
+
 export interface Model {
   id: string;
   slug: string;
@@ -20,6 +22,7 @@ export interface Model {
   minTier: ModelTier;
   capabilities: Record<string, boolean>;
   enabled: boolean;
+  source: ModelSource;
 }
 
 export interface TierConfig {

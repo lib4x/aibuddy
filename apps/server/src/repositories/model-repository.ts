@@ -4,7 +4,7 @@ import type { ModelTier } from "@zapvol/common";
 import type { ModelRepository } from "@zapvol/backend";
 
 import type { Database } from "@/db";
-import { model, tierConfig, userApiKey } from "@/db/schemas";
+import { model, tierConfig, userApiKey, userModel } from "@/db/schemas";
 import { toModel } from "@/mappers/model-mapper";
 
 export function createModelRepository(db: Database): ModelRepository {
@@ -61,6 +61,14 @@ export function createModelRepository(db: Database): ModelRepository {
         where: and(eq(userApiKey.userId, userId), eq(userApiKey.provider, provider)),
       });
       return !!key?.enabled;
+    },
+
+    async getUserModelBySlug(userId, slug) {
+      const row = await db.query.userModel.findFirst({
+        where: and(eq(userModel.userId, userId), eq(userModel.slug, slug)),
+      });
+      if (!row) return null;
+      return { slug: row.slug, provider: row.provider, contextWindow: row.contextWindow };
     },
   };
 }

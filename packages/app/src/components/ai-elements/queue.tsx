@@ -59,11 +59,7 @@ export type QueueItemContentProps = ComponentProps<"span"> & {
 
 export const QueueItemContent = ({ completed = false, className, ...props }: QueueItemContentProps) => (
   <span
-    className={cn(
-      "line-clamp-1 grow break-words",
-      completed ? "text-muted-foreground line-through" : "text-foreground",
-      className,
-    )}
+    className={cn("grow break-words", completed ? "text-muted-foreground line-through" : "text-foreground", className)}
     {...props}
   />
 );
@@ -142,7 +138,7 @@ export type QueueSectionProps = ComponentProps<typeof Collapsible> & {
 export const QueueSection = ({ className, showLine, children, defaultOpen = true, ...props }: QueueSectionProps) => (
   <Collapsible className={cn("relative", className)} defaultOpen={defaultOpen} {...props}>
     {showLine && (
-      <div className="border-muted-foreground/20 absolute top-[24px] bottom-[-8px] left-[7.5px] z-0 w-px border-l border-dashed" />
+      <div className="border-muted-foreground/20 absolute top-[24px] bottom-[-14px] left-[7.5px] z-0 w-px border-l border-dashed" />
     )}
     <div className="relative z-10">{children}</div>
   </Collapsible>
@@ -155,7 +151,7 @@ export const QueueSectionTrigger = ({ children, className, ...props }: QueueSect
   <CollapsibleTrigger asChild>
     <button
       className={cn(
-        "group bg-muted/40 text-muted-foreground hover:bg-muted flex w-full items-center justify-between rounded-md px-3 py-2 text-left text-sm font-medium transition-colors",
+        "group bg-muted/40 text-muted-foreground hover:bg-muted flex w-full items-start justify-between rounded-md px-3 py-2 text-left text-sm font-medium transition-colors",
         className,
       )}
       type="button"
@@ -173,11 +169,13 @@ export type QueueSectionLabelProps = ComponentProps<"span"> & {
 };
 
 export const QueueSectionLabel = ({ label, icon, hideArrow, className, ...props }: QueueSectionLabelProps) => (
-  <span className={cn("flex items-center gap-2", className)} {...props}>
-    {icon}
-    <span>{label}</span>
+  <span className={cn("flex items-start gap-2", className)} {...props}>
+    <span className="flex h-5 shrink-0 items-center">{icon}</span>
+    <span className="min-w-0 flex-1">{label}</span>
     {!hideArrow && (
-      <ChevronDown className="size-4 rotate-180 transition-transform group-data-[state=closed]:rotate-0" />
+      <span className="flex h-5 shrink-0 items-center">
+        <ChevronDown className="size-4 rotate-180 transition-transform group-data-[state=closed]:rotate-0" />
+      </span>
     )}
   </span>
 );

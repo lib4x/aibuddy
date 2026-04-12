@@ -9,7 +9,7 @@ import type { Logger } from "../logger";
 import { noopLogger } from "../logger";
 import type { ModelServiceInstance } from "./model-service";
 
-/** Resolved agent runtime config — everything needed to call buildAgentStream */
+/** Resolved agent runtime config — everything needed to call runAgentStream */
 export interface AgentRuntimeConfig {
   tier: ModelTier;
   modelId: string;

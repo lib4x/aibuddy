@@ -8,7 +8,8 @@
     "tiers": "Tiers",
     "projects": "Projects",
     "tableUsers": "Table Users",
-    "tableCourses": "Table Courses"
+    "tableCourses": "Table Courses",
+    "reports": "Reports"
   },
   "users": {
     "title": "Users",
@@ -224,6 +225,18 @@
     "noSystemMcpServers": "No system MCP servers",
     "cancel": "Cancel",
     "save": "Save"
+  },
+  "reports": {
+    "today": "Today",
+    "totalTasks": "Total Tasks",
+    "activeUsers": "Active Users",
+    "totalTokens": "Total Tokens",
+    "avgTokensPerTask": "Avg Tokens/Task",
+    "tokenUsageTrend": "Token Usage Trend (24h)",
+    "modelDistribution": "Model Distribution",
+    "dailyTrend": "Daily Trend (7d)",
+    "topUsers": "Top Users by Token Usage",
+    "agentUsage": "Agent Usage"
   },
   "projects": {
     "title": "Projects",

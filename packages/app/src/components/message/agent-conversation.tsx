@@ -66,7 +66,7 @@ export function AgentConversation({
   }, [scrollToBottom, status]);
 
   const debouncedShowScrollButton = useDebounce(!isAtBottom, { wait: 200 });
-  const isStreaming = status === "streaming" || status === "submitted";
+  const isChatStreaming = status === "streaming" || status === "submitted";
 
   const hasMessages = messages && messages.length > 0;
   const hasLegacyMessages = legacyMessages && legacyMessages.length > 0;
@@ -82,12 +82,12 @@ export function AgentConversation({
           {hasMessages
             ? messages.map((msg, index) => {
                 const isLast = index === messages.length - 1;
-                const isLastAssistant = isLast && msg.role === "assistant";
+                const isActiveStream = isChatStreaming && isLast && msg.role === "assistant";
                 return (
                   <AgentMessage
                     key={msg.id}
                     message={msg}
-                    isStreaming={isStreaming && isLastAssistant}
+                    isActiveStream={isActiveStream}
                     addToolOutput={addToolOutput}
                     addToolApprovalResponse={addToolApprovalResponse}
                   />

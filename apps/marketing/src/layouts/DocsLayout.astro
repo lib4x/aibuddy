@@ -16,6 +16,12 @@ interface PaginationLink {
   slug: string
 }
 
+interface Heading {
+  depth: number
+  slug: string
+  text: string
+}
+
 interface Props {
   title: string
   description?: string
@@ -24,9 +30,11 @@ interface Props {
   currentSlug: string
   prev?: PaginationLink | null
   next?: PaginationLink | null
+  headings?: Heading[]
 }
 
-const { title, description, lang, sidebar, currentSlug, prev, next } = Astro.props
+const { title, description, lang, sidebar, currentSlug, prev, next, headings = [] } = Astro.props
+const tocItems = headings.filter((h) => h.depth === 2 || h.depth === 3)
 const otherLang = lang === 'en' ? 'zh-cn' : 'en'
 const otherLangLabel = lang === 'en' ? '中文' : 'English'
 const slugWithoutLang = currentSlug.replace(/^(en|zh-cn)\//, '')
@@ -34,7 +42,7 @@ const otherLangHref = `/docs/${otherLang}/${slugWithoutLang}`
 ---
 
 <!doctype html>
-<html lang={lang === 'zh-cn' ? 'zh-CN' : 'en'}>
+<html lang={lang === 'zh-cn' ? 'zh-CN' : 'en'} class="scroll-smooth">
   <head>
     <meta charset="utf-8" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
@@ -43,13 +51,15 @@ const otherLangHref = `/docs/${otherLang}/${slugWithoutLang}`
     {description && <meta name="description" content={description} />}
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=Merienda:wght@300..900&family=Nunito:wght@300..900&display=swap" rel="stylesheet" />
+    <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Merriweather:ital,wght@0,300;0,400;0,700;0,900;1,300;1,400;1,700;1,900&family=Libertinus+Mono&family=Merienda:wght@300..900&display=swap" rel="stylesheet" />
     <title>{title} - Zapvol Docs</title>
     <script is:inline>
       (function() {
         var theme = localStorage.getItem('docs-theme') ||
           (window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
         document.documentElement.setAttribute('data-theme', theme);
+        document.documentElement.style.colorScheme = theme;
         // prose-invert is toggled after DOM ready via main script
       })();
     </script>
@@ -97,7 +107,7 @@ const otherLangHref = `/docs/${otherLang}/${slugWithoutLang}`
     <!-- Main -->
     <div class="flex pt-14">
       <!-- Sidebar -->
-      <aside class="fixed top-14 left-0 hidden h-[calc(100vh-3.5rem)] w-64 overflow-y-auto border-r border-border-subtle p-6 md:block">
+      <aside class="fixed top-14 left-0 hidden h-[calc(100vh-3.5rem)] w-64 overflow-y-auto border-r border-border-subtle p-6 md:block toc-scrollbar">
         <nav class="space-y-6">
           {sidebar.map((group) => (
             <div>
@@ -112,8 +122,9 @@ const otherLangHref = `/docs/${otherLang}/${slugWithoutLang}`
                     <li>
                       <a
                         href={href}
+                        aria-current={isActive ? "page" : undefined}
                         class:list={[
-                          "block rounded-lg px-3 py-2 text-sm transition-all",
+                          "block rounded-lg px-3 py-1.5 text-xs transition-all",
                           isActive
                             ? "bg-accent/10 font-medium text-accent-hover"
                             : "text-text-secondary hover:bg-surface-overlay hover:text-text-primary"
@@ -130,16 +141,16 @@ const otherLangHref = `/docs/${otherLang}/${slugWithoutLang}`
         </nav>
       </aside>
 
-      <!-- Content -->
-      <main class="min-h-[calc(100vh-3.5rem)] flex-1 md:ml-64">
-        <article class="mx-auto max-w-3xl px-8 py-12">
+      <!-- Content + TOC -->
+      <main class="min-h-[calc(100vh-3.5rem)] flex-1 md:ml-64 xl:mr-56">
+        <article class="mx-auto max-w-4xl px-8 py-12">
           <header class="mb-10">
-            <h1 class="text-3xl font-bold tracking-tight">{title}</h1>
+            <h1 class="text-2xl font-bold tracking-tight">{title}</h1>
             {description && (
-              <p class="mt-3 text-lg text-text-secondary">{description}</p>
+              <p class="mt-2 text-sm text-text-secondary">{description}</p>
             )}
           </header>
-          <div id="docs-content" class="prose max-w-none
+          <div id="docs-content" class="prose prose-sm max-w-none
             prose-headings:font-bold prose-headings:tracking-tight
             prose-h2:mt-10 prose-h2:border-b prose-h2:border-border-subtle prose-h2:pb-3
             prose-h3:mt-8
@@ -158,16 +169,16 @@ const otherLangHref = `/docs/${otherLang}/${slugWithoutLang}`
 
           <!-- Pagination -->
           {(prev || next) && (
-            <nav class="mt-16 flex items-stretch gap-4 border-t border-border-subtle pt-8">
+            <nav class="mt-10 flex items-stretch gap-3 border-t border-border-subtle pt-5">
               {prev ? (
                 <a
                   href={`/docs/${prev.slug}`}
-                  class="group flex flex-1 flex-col rounded-xl border border-border-subtle px-5 py-4 transition-all hover:border-accent/30 hover:bg-surface-overlay"
+                  class="group flex flex-1 flex-col rounded-lg border border-border-subtle px-4 py-3 transition-all hover:border-accent/30 hover:bg-surface-overlay"
                 >
-                  <span class="text-xs text-text-tertiary">
+                  <span class="text-[10px] text-text-tertiary">
                     {lang === 'zh-cn' ? '上一篇' : 'Previous'}
                   </span>
-                  <span class="mt-1 text-sm font-medium text-text-secondary transition-colors group-hover:text-text-primary">
+                  <span class="mt-0.5 text-xs font-medium text-text-secondary transition-colors group-hover:text-text-primary">
                     &larr; {prev.title}
                   </span>
                 </a>
@@ -175,12 +186,12 @@ const otherLangHref = `/docs/${otherLang}/${slugWithoutLang}`
               {next ? (
                 <a
                   href={`/docs/${next.slug}`}
-                  class="group flex flex-1 flex-col items-end rounded-xl border border-border-subtle px-5 py-4 text-right transition-all hover:border-accent/30 hover:bg-surface-overlay"
+                  class="group flex flex-1 flex-col items-end rounded-lg border border-border-subtle px-4 py-3 text-right transition-all hover:border-accent/30 hover:bg-surface-overlay"
                 >
-                  <span class="text-xs text-text-tertiary">
+                  <span class="text-[10px] text-text-tertiary">
                     {lang === 'zh-cn' ? '下一篇' : 'Next'}
                   </span>
-                  <span class="mt-1 text-sm font-medium text-text-secondary transition-colors group-hover:text-text-primary">
+                  <span class="mt-0.5 text-xs font-medium text-text-secondary transition-colors group-hover:text-text-primary">
                     {next.title} &rarr;
                   </span>
                 </a>
@@ -189,30 +200,143 @@ const otherLangHref = `/docs/${otherLang}/${slugWithoutLang}`
           )}
         </article>
       </main>
+
+      <!-- TOC (right side) -->
+      {tocItems.length > 0 && (
+        <aside class="fixed top-14 right-0 hidden h-[calc(100vh-3.5rem)] w-56 overflow-y-auto overscroll-contain p-6 xl:block toc-scrollbar">
+          <h4 class="mb-3 text-xs font-semibold uppercase tracking-wider text-text-tertiary">
+            {lang === 'zh-cn' ? '本页目录' : 'On this page'}
+          </h4>
+          <ul id="toc-list" class="space-y-1">
+            {tocItems.map((heading) => (
+              <li>
+                <a
+                  href={`#${heading.slug}`}
+                  data-toc-slug={heading.slug}
+                  class:list={[
+                    "block text-xs leading-relaxed transition-colors hover:text-text-primary",
+                    heading.depth === 3 ? "pl-3 text-text-tertiary" : "text-text-secondary",
+                  ]}
+                >
+                  {heading.text}
+                </a>
+              </li>
+            ))}
+          </ul>
+        </aside>
+      )}
     </div>
     <script>
-      const btn = document.getElementById('theme-toggle')!;
-      const sunIcon = btn.querySelector('.icon-sun')!;
-      const moonIcon = btn.querySelector('.icon-moon')!;
+      // ── Theme toggle ──
+      const themeBtn = document.getElementById('theme-toggle')!;
+      const sunIcon = themeBtn.querySelector('.icon-sun')!;
+      const moonIcon = themeBtn.querySelector('.icon-moon')!;
       const proseEl = document.getElementById('docs-content')!;
 
       function applyTheme(theme: string) {
         document.documentElement.setAttribute('data-theme', theme);
-        // Toggle prose-invert directly — no CSS cascade issues
+        document.documentElement.style.colorScheme = theme;
         proseEl.classList.toggle('prose-invert', theme === 'dark');
         sunIcon.classList.toggle('hidden', theme !== 'dark');
         moonIcon.classList.toggle('hidden', theme !== 'light');
       }
 
-      // Apply on load
       applyTheme(document.documentElement.getAttribute('data-theme') || 'dark');
 
-      btn.addEventListener('click', () => {
+      themeBtn.addEventListener('click', () => {
         const current = document.documentElement.getAttribute('data-theme') || 'dark';
         const next = current === 'dark' ? 'light' : 'dark';
         localStorage.setItem('docs-theme', next);
         applyTheme(next);
       });
+
+      // ── Enhance prose content ──
+      const COPY_ICON = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>';
+      const CHECK_ICON = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>';
+
+      // Table wrappers
+      document.querySelectorAll('#docs-content table').forEach((table) => {
+        const wrapper = document.createElement('div');
+        wrapper.className = 'table-wrapper';
+        table.parentNode!.insertBefore(wrapper, table);
+        wrapper.appendChild(table);
+      });
+
+      // Heading anchor links
+      document.querySelectorAll('#docs-content :is(h2, h3, h4)[id]').forEach((heading) => {
+        const anchor = document.createElement('a');
+        anchor.href = `#${heading.id}`;
+        anchor.className = 'heading-anchor';
+        anchor.textContent = '#';
+        anchor.setAttribute('aria-hidden', 'true');
+        heading.prepend(anchor);
+      });
+
+      // Code block copy buttons
+      document.querySelectorAll('#docs-content pre').forEach((pre) => {
+        const wrapper = document.createElement('div');
+        wrapper.className = 'code-block-wrapper';
+        pre.parentNode!.insertBefore(wrapper, pre);
+        wrapper.appendChild(pre);
+
+        const copyBtn = document.createElement('button');
+        copyBtn.className = 'code-copy-btn';
+        copyBtn.setAttribute('aria-label', 'Copy code');
+        copyBtn.innerHTML = COPY_ICON;
+        wrapper.appendChild(copyBtn);
+
+        copyBtn.addEventListener('click', () => {
+          const code = pre.querySelector('code')?.textContent ?? pre.textContent ?? '';
+          navigator.clipboard.writeText(code).then(() => {
+            copyBtn.classList.add('copied');
+            copyBtn.innerHTML = CHECK_ICON;
+            setTimeout(() => {
+              copyBtn.classList.remove('copied');
+              copyBtn.innerHTML = COPY_ICON;
+            }, 2000);
+          });
+        });
+      });
+
+      // ── TOC scroll-spy (IntersectionObserver) ──
+      const tocLinks = document.querySelectorAll<HTMLAnchorElement>('[data-toc-slug]');
+      if (tocLinks.length > 0) {
+        const ACTIVE_CLASSES = ['text-accent-hover', 'font-medium'];
+        const linkMap = new Map<string, HTMLAnchorElement>();
+        tocLinks.forEach((link) => linkMap.set(link.dataset.tocSlug!, link));
+
+        let currentId = tocLinks[0]?.dataset.tocSlug ?? '';
+
+        function setActive(id: string) {
+          if (id === currentId) return;
+          const prev = linkMap.get(currentId);
+          const next = linkMap.get(id);
+          if (prev) ACTIVE_CLASSES.forEach((c) => prev.classList.remove(c));
+          if (next) ACTIVE_CLASSES.forEach((c) => next.classList.add(c));
+          currentId = id;
+        }
+
+        // Activate first item on load
+        const firstLink = linkMap.get(currentId);
+        if (firstLink) ACTIVE_CLASSES.forEach((c) => firstLink.classList.add(c));
+
+        const observer = new IntersectionObserver(
+          (entries) => {
+            for (const entry of entries) {
+              if (entry.isIntersecting) {
+                setActive(entry.target.id);
+                break;
+              }
+            }
+          },
+          { rootMargin: '-80px 0px -75% 0px' }
+        );
+
+        tocLinks.forEach((link) => {
+          const target = document.getElementById(link.dataset.tocSlug!);
+          if (target) observer.observe(target);
+        });
+      }
     </script>
   </body>
 </html>

@@ -1,6 +1,6 @@
 import type { LanguageModelUsage } from "ai";
 
-import type { ZapvolMessage } from "@zapvol/common";
+import type { AssistantMetadata, ZapvolMessage } from "@zapvol/common";
 
 /** Accumulate two usage objects (HITL: agent pause/resume triggers onFinish multiple times) */
 export function mergeUsage(prev: LanguageModelUsage, curr: LanguageModelUsage): LanguageModelUsage {
@@ -11,6 +11,18 @@ export function mergeUsage(prev: LanguageModelUsage, curr: LanguageModelUsage): 
     inputTokenDetails: prev.inputTokenDetails ?? curr.inputTokenDetails,
     outputTokenDetails: prev.outputTokenDetails ?? curr.outputTokenDetails,
   };
+}
+
+/**
+ * Split assistant metadata into rest metadata and totalUsage for independent storage
+ * @param metadata
+ */
+export function splitAssistantMetadata(metadata: AssistantMetadata): {
+  metadata: Omit<AssistantMetadata, "totalUsage">;
+  totalUsage: LanguageModelUsage | null;
+} {
+  const { totalUsage, ...rest } = metadata;
+  return { metadata: rest, totalUsage: totalUsage ?? null };
 }
 
 /** Collect all adjacent user messages ending at endIdx, merge their parts into one */

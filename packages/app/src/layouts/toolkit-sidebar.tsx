@@ -136,7 +136,11 @@ function ApiKeysSidebarContent() {
                         )}
                         onClick={() => handleSelect(p.id)}
                       >
-                        <IconifyIcon icon={p.icon} className="size-4 shrink-0" />
+                        <img
+                          alt={p.name}
+                          src={`https://models.dev/logos/${p.id}.svg`}
+                          className="size-4 shrink-0 dark:invert"
+                        />
                         <span className="min-w-0 flex-1 truncate">{p.name}</span>
                         <span
                           className={cn(
@@ -165,7 +169,11 @@ function ApiKeysSidebarContent() {
                       )}
                       onClick={() => handleSelect(p.id)}
                     >
-                      <IconifyIcon icon={p.icon} className="size-4 shrink-0" />
+                      <img
+                        alt={p.name}
+                        src={`https://models.dev/logos/${p.id}.svg`}
+                        className="size-4 shrink-0 dark:invert"
+                      />
                       <span className="min-w-0 flex-1 truncate">{p.name}</span>
                     </button>
                   ))}

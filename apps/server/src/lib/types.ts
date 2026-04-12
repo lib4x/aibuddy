@@ -30,3 +30,11 @@ export type AppEnv = {
  * Type-safe Hono app instance.
  */
 export type App = Hono<AppEnv>;
+
+/**
+ * Background task tracker — ensures async work completes after the response is sent.
+ *
+ * - Node.js (long-running): no-op, event loop keeps promises alive.
+ * - Cloudflare Workers: pass `c.executionCtx.waitUntil`.
+ */
+export type DeferTask = (promise: Promise<unknown>) => void;

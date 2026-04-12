@@ -22,6 +22,7 @@ function toModel(row: typeof model.$inferSelect): Model {
     minTier: row.minTier as Model["minTier"],
     capabilities: JSON.parse(row.capabilities) as Record<string, boolean>,
     enabled: row.enabled === 1,
+    source: "byok",
   };
 }
 

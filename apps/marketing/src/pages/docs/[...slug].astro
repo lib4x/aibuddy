@@ -11,7 +11,7 @@ export async function getStaticPaths() {
 }
 
 const { entry } = Astro.props
-const { Content } = await render(entry)
+const { Content, headings } = await render(entry)
 
 // Determine lang from the slug path
 const lang = entry.id.startsWith('zh-cn/') ? 'zh-cn' : 'en'
@@ -22,8 +22,16 @@ const langDocs = allDocs
   .filter((doc) => doc.data.lang === lang)
   .sort((a, b) => a.data.order - b.data.order)
 
+// Section display order (lower = first)
+const SECTION_ORDER: Record<string, number> = {
+  'getting-started': 0,
+  'architecture': 1,
+  'patterns': 2,
+  'agent-skills': 3,
+}
+
 // Group by section (e.g., "getting-started")
-const sections = new Map<string, { label: string; items: { title: string; slug: string }[] }>()
+const sections = new Map<string, { label: string; order: number; items: { title: string; slug: string }[] }>()
 
 for (const doc of langDocs) {
   // Extract section from path: "en/getting-started/intro" → "getting-started"
@@ -35,7 +43,7 @@ for (const doc of langDocs) {
       .split('-')
       .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
       .join(' ')
-    sections.set(sectionKey, { label, items: [] })
+    sections.set(sectionKey, { label, order: SECTION_ORDER[sectionKey] ?? 99, items: [] })
   }
 
   sections.get(sectionKey)!.items.push({
@@ -44,7 +52,7 @@ for (const doc of langDocs) {
   })
 }
 
-const sidebar = [...sections.values()]
+const sidebar = [...sections.values()].sort((a, b) => a.order - b.order)
 
 // Compute prev/next from flat ordered list
 const flatItems = sidebar.flatMap((g) => g.items)
@@ -61,6 +69,7 @@ const next = currentIndex < flatItems.length - 1 ? flatItems[currentIndex + 1] :
   currentSlug={entry.id}
   prev={prev}
   next={next}
+  headings={headings}
 >
   <Content />
 </DocsLayout>

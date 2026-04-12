@@ -59,7 +59,22 @@ export function createModelService(repo: ModelRepository, log: Logger = noopLogg
       }
 
       const model = await repo.getBySlug(explicitSlug);
-      if (!model) throw AppError.notFound(`Unknown model: ${explicitSlug}`);
+
+      // User BYOK model — not in system catalog, stored in user_model table
+      if (!model) {
+        const userModel = await repo.getUserModelBySlug?.(userId, explicitSlug);
+        if (userModel) {
+          log.info("model.resolved", { slug: explicitSlug, userId, isUserKey: true, source: "user_model" });
+          return {
+            slug: explicitSlug,
+            gatewayModelId: `${userModel.provider}/${explicitSlug}`,
+            isUserKey: true,
+            contextWindow: userModel.contextWindow,
+          };
+        }
+        throw AppError.notFound(`Unknown model: ${explicitSlug}`);
+      }
+
       if (!model.enabled) {
         throw AppError.forbidden(`Model ${explicitSlug} is disabled`);
       }

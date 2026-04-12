@@ -6,7 +6,6 @@ type LightColor = "slate" | "gray" | "neutral";
 type PrimaryColor = "blue" | "indigo" | "green" | "amber" | "purple" | "rose";
 type CardSkin = "bordered" | "shadow";
 type LayoutMode = "main-layout" | "sidebar-layout";
-type FontFamily = "geist" | "exo";
 
 interface ThemeConfig {
   themeMode: ThemeMode;
@@ -15,7 +14,6 @@ interface ThemeConfig {
   primaryColor: PrimaryColor;
   cardSkin: CardSkin;
   layoutMode: LayoutMode;
-  fontFamily: FontFamily;
   isMonochrome: boolean;
 }
 
@@ -26,7 +24,6 @@ interface ThemeContextValue extends ThemeConfig {
   setPrimaryColor: (color: PrimaryColor) => void;
   setCardSkin: (skin: CardSkin) => void;
   setLayoutMode: (mode: LayoutMode) => void;
-  setFontFamily: (font: FontFamily) => void;
   setIsMonochrome: (mono: boolean) => void;
   isDark: boolean;
 }
@@ -40,7 +37,6 @@ const defaults: ThemeConfig = {
   primaryColor: "blue",
   cardSkin: "bordered",
   layoutMode: "sidebar-layout",
-  fontFamily: "geist",
   isMonochrome: false,
 };
 
@@ -71,7 +67,6 @@ const ThemeContext = createContext<ThemeContextValue>({
   setPrimaryColor: () => {},
   setCardSkin: () => {},
   setLayoutMode: () => {},
-  setFontFamily: () => {},
   setIsMonochrome: () => {},
 });
 
@@ -101,7 +96,6 @@ export function ThemeProvider({ children }: PropsWithChildren) {
       root.setAttribute("data-theme-gray", config.lightColor);
       root.setAttribute("data-theme-primary", config.primaryColor);
       root.setAttribute("data-card-skin", config.cardSkin);
-      root.setAttribute("data-font-family", config.fontFamily);
 
       // layout
       body.setAttribute("data-layout", config.layoutMode);
@@ -131,7 +125,6 @@ export function ThemeProvider({ children }: PropsWithChildren) {
         setPrimaryColor: (primaryColor) => update({ primaryColor }),
         setCardSkin: (cardSkin) => update({ cardSkin }),
         setLayoutMode: (layoutMode) => update({ layoutMode }),
-        setFontFamily: (fontFamily) => update({ fontFamily }),
         setIsMonochrome: (isMonochrome) => update({ isMonochrome }),
       }}
     >

@@ -3,7 +3,7 @@ export { zapvolContextSchema, type ZapvolContext, type StreamWriter } from "./co
 
 // Agent
 export { agentFactory } from "./agent-factory";
-export { buildAgentStream } from "./agent-stream";
+export { runAgentStream, toUIMessageStream, type AgentRunResult } from "./agent-stream";
 
 // Model
 export { createModel, createCachedInstructions, applyCacheControl, type ProviderKeyMap } from "./model";
@@ -35,7 +35,7 @@ export {
 } from "./tools";
 
 // Compaction
-export { createStepCompactor, prepareInitialMessages, modelMessagesToUI } from "./compaction";
+export { createStepCompactor, prepareInitialMessages, modelMessagesToUI, createCompactionDeps } from "./compaction";
 export { generateRoundSummary } from "./compaction";
 export { truncateString, truncateHead, estimateTokens } from "./compaction";
 export type { CompactionDeps, CompactionStorage } from "./compaction";
@@ -47,6 +47,11 @@ export { stopOnComplete } from "./tools/stop-conditions";
 
 // Sandbox
 
+// Memory
+export { createMemoryService, type MemoryServiceInstance } from "./memory";
+export { MEMORY_PARTIAL, MEMORY_TOOL_PROMPT } from "./memory";
+export { extractMemories, type MemoryExtractionParams } from "./memory";
+
 // Skills
 export { skillRegistry, type SkillMetadata, type SkillFull } from "./skill-registry";
 
@@ -54,7 +59,8 @@ export { skillRegistry, type SkillMetadata, type SkillFull } from "./skill-regis
 export type {
   AgentBaseParams,
   AgentBuildParams,
-  AgentStreamParams,
+  AgentRunParams,
+  UIStreamOptions,
   StepUsageData,
   SubagentDefinition,
   SubagentExecution,

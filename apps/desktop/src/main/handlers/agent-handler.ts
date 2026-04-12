@@ -19,10 +19,15 @@ import { ipcMain, type BrowserWindow } from "electron";
 import type { ZapvolMessage } from "@zapvol/common";
 import { AgentStateKey, DataPartEvent, extractContentForTitle } from "@zapvol/common";
 import {
-  buildAgentStream,
+  createCompactionDeps,
+  createMemoryService,
   createModel,
+  extractMemories,
+  getMemoryWorkspace,
   NodeSandbox,
   registerCoreTools,
+  runAgentStream,
+  toUIMessageStream,
   zapvolContextSchema,
   type AgentConfigServiceInstance,
   type ApiKeyServiceInstance,
@@ -122,6 +127,7 @@ export function registerAgentHandlers(
         log.info("stream.starting", { taskId, msgCount: uiMessages.length, compactionEntries: compactionMap.size });
 
         // 3. Shared mutable refs — written inside execute, read in onFinish
+        const streamStartedAt = Date.now();
         const sandbox = new NodeSandbox(taskId);
         let stepUsagesRef: StepUsageData[] = [];
         let compactionDeps: CompactionDeps | undefined;
@@ -135,10 +141,13 @@ export function registerAgentHandlers(
         const providerKeys = await apiKeyService.loadProviderKeys(LOCAL_USER);
         const hasUserKeys = Object.keys(providerKeys).length > 0;
 
+        const memorySandbox = new NodeSandbox(undefined, getMemoryWorkspace(LOCAL_USER));
         const [agentConfig] = await Promise.all([
           agentConfigService.resolveAgentConfig(LOCAL_USER, hasUserKeys ? "pro" : "lite", explicitModelSlug),
           sandbox.ensureReady(),
+          memorySandbox.ensureReady(),
         ]);
+        const memoryIndex = await createMemoryService({ sandbox: memorySandbox, log }).loadIndex();
 
         // 5. createUIMessageStream — same pattern as server
         const uiStream = createUIMessageStream<ZapvolMessage>({
@@ -151,6 +160,7 @@ export function registerAgentHandlers(
               taskId,
               userId: LOCAL_USER,
               sandbox,
+              memorySandbox,
               writer: toStreamWriter(writer),
             });
             contextRef = context;
@@ -167,25 +177,14 @@ export function registerAgentHandlers(
             context.workspace = sandbox.workspace;
 
             // Build compaction deps
-            compactionDeps = {
+            compactionDeps = createCompactionDeps({
               taskId,
-              storage: {
-                async read(path: string) {
-                  try {
-                    return (await sandbox.readFile({ path })).content;
-                  } catch {
-                    return null;
-                  }
-                },
-                async write(path: string, content: string) {
-                  await sandbox.writeFile({ path, content, createDirs: true });
-                },
-              },
+              sandbox,
               createModel: (modelId: string) => createModel(modelId, hasUserKeys ? providerKeys : undefined),
               contextWindow: agentConfig.contextWindow,
               compactionModelId: agentConfig.compactionModelId,
               logger: log,
-            };
+            });
 
             // Build agent stream and merge into writer
             context.writeTransient(DataPartEvent.AGENT_STATE, {
@@ -193,13 +192,14 @@ export function registerAgentHandlers(
               type: "progress",
             });
 
-            const { stream: agentStream, stepUsages } = await buildAgentStream({
+            const { agentResult, stepUsages } = await runAgentStream({
               context,
               modelId: agentConfig.modelId,
               maxSteps: agentConfig.maxSteps,
               toolKeys: agentConfig.toolKeys,
               stopConditions: agentConfig.stopConditions,
               providerKeys: hasUserKeys ? providerKeys : undefined,
+              memory: memoryIndex || undefined,
               // Messages
               messages: uiMessages as ZapvolMessage[],
               assistantMessageId,
@@ -210,9 +210,15 @@ export function registerAgentHandlers(
               abortSignal: abortController.signal,
             });
             stepUsagesRef = stepUsages;
-            if (agentStream) {
-              writer.merge(agentStream);
-            }
+
+            const agentStream = toUIMessageStream(agentResult, {
+              context,
+              modelId: agentConfig.modelId,
+              assistantMessageId,
+              createdAt: streamStartedAt,
+              messages: uiMessages as ZapvolMessage[],
+            });
+            writer.merge(agentStream);
           },
 
           // onFinish — receives finalized messages with ALL parts
@@ -227,8 +233,8 @@ export function registerAgentHandlers(
               const assistantMessage = lastMessage as ZapvolMessage;
               const contextUsage = stepUsagesRef[stepUsagesRef.length - 1]?.usage;
 
-              // Persist assistant message
-              await taskService.saveAssistantMessage(
+              // Finalize round: persist message, accumulate usage, update task metadata
+              await taskService.finalizeRound(
                 taskId,
                 assistantMessage,
                 abortController.signal.aborted || isAborted,
@@ -255,6 +261,17 @@ export function registerAgentHandlers(
                 stepUsagesRef,
                 subagentExecs,
               );
+
+              // Memory extraction (fire-and-forget)
+              if (contextRef?.memorySandbox && compactionDeps) {
+                void extractMemories({
+                  messages: messages as ZapvolMessage[],
+                  memorySandbox: contextRef.memorySandbox,
+                  createModel: compactionDeps.createModel,
+                  compactionModelId: compactionDeps.compactionModelId,
+                  log,
+                });
+              }
 
               log.info("assistant.persisted", {
                 taskId,

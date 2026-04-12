@@ -1,10 +1,11 @@
 import type { LanguageModel, SystemModelMessage } from "ai";
 
 import type { ZapvolContext } from "./context";
+import { MEMORY_PARTIAL } from "./memory";
 import { createCachedInstructions } from "./model";
 import { interpolatePrompt } from "./prompts/interpolate";
 import { MAIN_PROMPT } from "./prompts/main-prompt";
-import { MEMORY_PARTIAL, TOOL_INSTRUCTIONS_PARTIAL } from "./prompts/partials";
+import { TOOL_INSTRUCTIONS_PARTIAL } from "./prompts/partials";
 import { buildToolInstructionsText } from "./tools";
 
 /**

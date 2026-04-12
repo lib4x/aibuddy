@@ -10,19 +10,11 @@
 /* 扫描外部包中的 Tailwind class */
 @source "../../../packages/app/src/**/*.tsx";
 
-/* ── 字体变量桥接（替代 next/font 注入） ── */
-:root {
-  --font-geist-sans: "Geist", ui-sans-serif, system-ui, sans-serif;
-  --font-quintessential: "Quintessential", serif;
-}
-
 /* ── Web 专用字体覆盖 ── */
 @theme inline {
-  --font-exo: "Exo 2", ui-sans-serif, system-ui, sans-serif;
-  --font-sans: var(--font-exo);
-  --font-heading: var(--font-exo);
-  --font-mono: var(--font-libertinus-mono, "Courier New", monospace);
-  --font-logo: var(--font-quintessential), serif;
+  --font-sans: "Merriweather", "Microsoft YaHei", "PingFang SC", ui-serif, Georgia, serif;
+  --font-mono: "Libertinus Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --font-logo: "Quintessential", serif;
 }
 
 /* ── Web 专用工具类 ── */

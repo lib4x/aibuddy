@@ -1,5 +1,4 @@
 import { useState } from "react";
-import { Icon as IconifyIcon } from "@iconify/react";
 import { Key, Loader2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
@@ -20,7 +19,13 @@ import {
 } from "@/components/ui/dialog";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { useAddApiKey, useApiKeyList, useRemoveApiKey, useUpdateApiKey } from "@/hooks/queries/use-api-key";
-import { useAddUserModel, useLookupModel, useRemoveUserModel, useUserModelList } from "@/hooks/queries/use-model";
+import {
+  useAddUserModel,
+  useLookupModel,
+  useRemoveUserModel,
+  useUpdateUserModel,
+  useUserModelList,
+} from "@/hooks/queries/use-model";
 
 import { AddApiKeyForm } from "./components/add-api-key-form";
 import { ProviderCard } from "./components/provider-card";
@@ -37,10 +42,12 @@ export function ApiKeysPage() {
   const deleteApiKey = useRemoveApiKey();
   const updateApiKey = useUpdateApiKey();
   const createModel = useAddUserModel();
+  const updateModel = useUpdateUserModel();
   const deleteModel = useRemoveUserModel();
   const lookupModel = useLookupModel();
 
   const [showAddModel, setShowAddModel] = useState<string | null>(null);
+  const [editingModel, setEditingModel] = useState<Model | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
 
   const isLoading = keysLoading || modelsLoading;
@@ -87,6 +94,7 @@ export function ApiKeysPage() {
                   }
                   onDelete={() => setConfirmDelete(selectedProvider.id)}
                   onAddModel={() => setShowAddModel(selectedProvider.id)}
+                  onEditModel={setEditingModel}
                   onDeleteModel={(id) => deleteModel.mutate(id)}
                 />
               ) : (
@@ -97,12 +105,52 @@ export function ApiKeysPage() {
                   onToggleEnabled={(provider, enabled) => updateApiKey.mutate({ provider, data: { enabled } })}
                   onDelete={setConfirmDelete}
                   onAddModel={setShowAddModel}
+                  onEditModel={setEditingModel}
                   onDeleteModel={(id) => deleteModel.mutate(id)}
                 />
               )}
             </div>
           </div>
         </div>
+
+        {/* Edit Model Dialog */}
+        {editingModel && (
+          <ModelFormDialog
+            open
+            onOpenChange={() => setEditingModel(null)}
+            mode="byok"
+            provider={editingModel.provider}
+            title={t("apiKeys.editModelTitle")}
+            description={t("apiKeys.editModelDescription")}
+            initialValues={{
+              slug: editingModel.slug,
+              name: editingModel.name,
+              description: editingModel.description ?? "",
+              contextWindow: editingModel.contextWindow,
+              maxOutput: editingModel.maxOutput,
+              inputPrice: editingModel.inputPrice,
+              outputPrice: editingModel.outputPrice,
+            }}
+            submitLabel={t("apiKeys.save")}
+            onLookup={(modelId) =>
+              new Promise((resolve, reject) => lookupModel.mutate(modelId, { onSuccess: resolve, onError: reject }))
+            }
+            onSubmit={async (values: ModelFormValues) => {
+              await updateModel.mutateAsync({
+                id: editingModel.id,
+                input: {
+                  modelId: values.slug,
+                  displayName: values.name,
+                  contextWindow: values.contextWindow,
+                  maxOutput: values.maxOutput,
+                  inputPrice: values.inputPrice,
+                  outputPrice: values.outputPrice,
+                },
+              });
+            }}
+            isSubmitting={updateModel.isPending}
+          />
+        )}
 
         {/* Add Model Dialog */}
         {showAddModel && (
@@ -177,6 +225,7 @@ function OverviewTab({
   onToggleEnabled,
   onDelete,
   onAddModel,
+  onEditModel,
   onDeleteModel,
 }: {
   keyMap: Map<string, ApiKeyInfo>;
@@ -185,6 +234,7 @@ function OverviewTab({
   onToggleEnabled: (provider: string, enabled: boolean) => void;
   onDelete: (provider: string) => void;
   onAddModel: (provider: string) => void;
+  onEditModel: (model: Model) => void;
   onDeleteModel: (id: string) => void;
 }) {
   const { t } = useTranslation("toolkit");
@@ -205,6 +255,7 @@ function OverviewTab({
             onToggleEnabled={(enabled) => onToggleEnabled(provider.id, enabled)}
             onDelete={() => onDelete(provider.id)}
             onAddModel={() => onAddModel(provider.id)}
+            onEditModel={onEditModel}
             onDeleteModel={onDeleteModel}
           />
         );
@@ -225,7 +276,7 @@ function OverviewTab({
                 className="border-border hover:bg-muted/50 flex items-center gap-3 rounded-lg border px-4 py-3 text-left transition-colors"
               >
                 <div className="bg-muted flex size-9 items-center justify-center rounded-lg">
-                  <IconifyIcon icon={p.icon} className="size-5" />
+                  <img alt={p.name} src={`https://models.dev/logos/${p.id}.svg`} className="size-5 dark:invert" />
                 </div>
                 <div>
                   <p className="text-sm font-medium">{p.name}</p>
@@ -260,6 +311,7 @@ function ProviderTab({
   onToggleEnabled,
   onDelete,
   onAddModel,
+  onEditModel,
   onDeleteModel,
 }: {
   provider: import("@zapvol/common").ProviderMeta;
@@ -270,6 +322,7 @@ function ProviderTab({
   onToggleEnabled: (enabled: boolean) => void;
   onDelete: () => void;
   onAddModel: () => void;
+  onEditModel: (model: Model) => void;
   onDeleteModel: (id: string) => void;
 }) {
   const { t } = useTranslation("toolkit");
@@ -284,6 +337,7 @@ function ProviderTab({
           onToggleEnabled={onToggleEnabled}
           onDelete={onDelete}
           onAddModel={onAddModel}
+          onEditModel={onEditModel}
           onDeleteModel={onDeleteModel}
         />
       </div>
@@ -294,7 +348,7 @@ function ProviderTab({
     <div className="border-border rounded-xl border p-6">
       <div className="mb-5 flex items-center gap-3">
         <div className="bg-muted flex size-10 items-center justify-center rounded-lg">
-          <IconifyIcon icon={provider.icon} className="size-5" />
+          <img alt={provider.name} src={`https://models.dev/logos/${provider.id}.svg`} className="size-5 dark:invert" />
         </div>
         <div>
           <h3 className="text-sm font-semibold">{provider.name}</h3>

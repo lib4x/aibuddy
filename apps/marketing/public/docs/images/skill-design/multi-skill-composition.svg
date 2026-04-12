@@ -1,0 +1,108 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 310" font-family="'Libertinus Mono', monospace">
+  <style>
+    .bg { fill: transparent }
+    .text-primary { fill: #1f2937 }
+    .text-secondary { fill: #6b7280 }
+    .arrow { stroke: #9ca3af; fill: none }
+    .arrow-head { fill: #9ca3af }
+    .spread { stroke: #d1d5db; fill: none }
+    .dashed { stroke: #d1d5db; stroke-dasharray: 4,3; fill: none }
+    .box-ai { fill: #c7d2fe }
+    .box-data { fill: #bfdbfe }
+    .box-tool { fill: #99f6e4 }
+    .box-user { fill: #bbf7d0 }
+    .box-warn { fill: #fde68a }
+    .box-neutral { fill: #f9fafb; stroke: #e5e7eb; stroke-width: 0.5 }
+
+    @media (prefers-color-scheme: dark) {
+      .text-primary { fill: #f3f4f6 }
+      .text-secondary { fill: #9ca3af }
+      .arrow { stroke: #6b7280 }
+      .arrow-head { fill: #6b7280 }
+      .spread { stroke: #4b5563 }
+      .dashed { stroke: #4b5563 }
+      .box-ai { fill: #1e1b4b }
+      .box-data { fill: #1e3a5f }
+      .box-tool { fill: #042f2e }
+      .box-user { fill: #052e16 }
+      .box-warn { fill: #451a03 }
+      .box-neutral { fill: #111827; stroke: #374151 }
+    }
+  </style>
+
+  <defs>
+    <marker id="arr" viewBox="0 0 8 8" refX="7" refY="4"
+            markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 0 1 L 7 4 L 0 7 z" class="arrow-head"/>
+    </marker>
+  </defs>
+
+  <rect width="880" height="310" class="bg"/>
+
+  <!-- Title -->
+  <text x="440" y="34" text-anchor="middle" font-size="16" font-weight="700" dominant-baseline="central" class="text-primary">Multi-Skill Composition</text>
+  <text x="440" y="54" text-anchor="middle" font-size="11" font-weight="400" dominant-baseline="central" class="text-secondary">Agent autonomously selects and composes skills from the L1 menu</text>
+
+  <!-- ── User Query ── -->
+  <rect x="24" y="118" width="130" height="70" rx="8" class="box-user"/>
+  <text x="89" y="148" text-anchor="middle" font-size="13" font-weight="700" dominant-baseline="central" class="text-primary">User Query</text>
+  <text x="89" y="168" text-anchor="middle" font-size="10" font-weight="400" dominant-baseline="central" class="text-secondary">"Blog + SEO"</text>
+
+  <!-- Arrow: query → menu -->
+  <line x1="158" y1="153" x2="220" y2="153" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
+
+  <!-- ── L1 Menu ── -->
+  <rect x="226" y="80" width="168" height="186" rx="8" class="box-data"/>
+  <text x="310" y="104" text-anchor="middle" font-size="11" font-weight="600" dominant-baseline="central" class="text-primary">&#9776; L1 Skill Menu</text>
+
+  <!-- Selected skill: blog-writer -->
+  <rect x="240" y="116" width="140" height="28" rx="14" class="box-ai"/>
+  <text x="310" y="130" text-anchor="middle" font-size="11" font-weight="600" dominant-baseline="central" class="text-primary">blog-writer</text>
+
+  <!-- Unselected skill: code-reviewer -->
+  <rect x="240" y="150" width="140" height="28" rx="14" class="box-neutral"/>
+  <text x="310" y="164" text-anchor="middle" font-size="11" font-weight="400" dominant-baseline="central" class="text-secondary">code-reviewer</text>
+
+  <!-- Selected skill: seo-checklist -->
+  <rect x="240" y="184" width="140" height="28" rx="14" class="box-ai"/>
+  <text x="310" y="198" text-anchor="middle" font-size="11" font-weight="600" dominant-baseline="central" class="text-primary">seo-checklist</text>
+
+  <!-- Unselected skill: deploy-guide -->
+  <rect x="240" y="218" width="140" height="28" rx="14" class="box-neutral"/>
+  <text x="310" y="232" text-anchor="middle" font-size="11" font-weight="400" dominant-baseline="central" class="text-secondary">deploy-guide</text>
+
+  <!-- Arrow: menu → fork point → L2 boxes -->
+  <line x1="394" y1="153" x2="430" y2="153" class="arrow" stroke-width="1"/>
+  <line x1="430" y1="130" x2="430" y2="180" class="spread" stroke-width="0.75"/>
+  <line x1="430" y1="130" x2="502" y2="130" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
+  <line x1="430" y1="180" x2="502" y2="180" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
+
+  <!-- ── Parallel wrapper (dashed) ── -->
+  <rect x="488" y="84" width="160" height="138" rx="8" class="dashed" stroke-width="1"/>
+  <rect x="532" y="84" width="72" height="20" rx="10" class="box-ai"/>
+  <text x="568" y="94" text-anchor="middle" font-size="9" font-weight="400" dominant-baseline="central" class="text-primary">parallel load</text>
+
+  <!-- L2 blog-writer -->
+  <rect x="502" y="110" width="132" height="40" rx="8" class="box-tool"/>
+  <text x="568" y="125" text-anchor="middle" font-size="10" font-weight="600" dominant-baseline="central" class="text-primary">L2 Instructions</text>
+  <text x="568" y="141" text-anchor="middle" font-size="11" font-weight="600" dominant-baseline="central" class="text-primary">blog-writer</text>
+
+  <!-- L2 seo-checklist -->
+  <rect x="502" y="160" width="132" height="40" rx="8" class="box-tool"/>
+  <text x="568" y="175" text-anchor="middle" font-size="10" font-weight="600" dominant-baseline="central" class="text-primary">L2 Instructions</text>
+  <text x="568" y="191" text-anchor="middle" font-size="11" font-weight="600" dominant-baseline="central" class="text-primary">seo-checklist</text>
+
+  <!-- Arrow: L2 boxes → merge → output -->
+  <line x1="638" y1="130" x2="686" y2="130" class="arrow" stroke-width="1"/>
+  <line x1="638" y1="180" x2="686" y2="180" class="arrow" stroke-width="1"/>
+  <line x1="686" y1="130" x2="686" y2="180" class="spread" stroke-width="0.75"/>
+  <line x1="686" y1="153" x2="736" y2="153" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
+
+  <!-- ── Combined Output ── -->
+  <rect x="742" y="120" width="120" height="66" rx="8" class="box-user"/>
+  <text x="802" y="147" text-anchor="middle" font-size="16" dominant-baseline="central" class="text-primary">&#10003;</text>
+  <text x="802" y="169" text-anchor="middle" font-size="11" font-weight="600" dominant-baseline="central" class="text-primary">Combined Output</text>
+
+  <!-- Bottom note -->
+  <text x="440" y="296" text-anchor="middle" font-size="9" font-weight="400" dominant-baseline="central" class="text-secondary">The agent decides which skills to load — no orchestration needed</text>
+</svg>

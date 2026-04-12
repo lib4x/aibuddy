@@ -21,7 +21,7 @@ import matter from "gray-matter";
 import type { ModelTier, SkillTreeNode } from "@zapvol/common";
 
 import type { ISandbox } from "../infra/sandbox";
-import { noopLogger, type Logger } from "../logger";
+import type { Logger } from "../logger";
 
 // ============================================================================
 // Types
@@ -67,7 +67,7 @@ function extractStringMetadata(raw: Record<string, unknown> | undefined): Record
   if (!raw || Object.keys(raw).length === 0) return undefined;
   const result: Record<string, string> = {};
   for (const [k, v] of Object.entries(raw)) {
-    if (k === "zapvol" || k === "myna") continue;
+    if (k === "zapvol") continue;
     if (typeof v === "string") result[k] = v;
   }
   return Object.keys(result).length > 0 ? result : undefined;
@@ -150,10 +150,15 @@ function toSandboxSkillPath(sandbox: ISandbox, skillName: string, sanitizedPath:
 function createSkillRegistry() {
   /** Per-directory cache: skillsDir → Map<skillName, SkillMetadata> */
   const dirCache = new Map<string, Map<string, SkillMetadata>>();
-  let logger: Logger = noopLogger;
+  let log: Logger | undefined;
+
+  function getLog(): Logger {
+    if (!log) throw new Error("SkillRegistry: logger not injected. Call setLogger() before using the registry.");
+    return log;
+  }
 
   function setLogger(parent: Logger) {
-    logger = parent.child({ module: "skill-registry" });
+    log = parent.child({ module: "skill-registry" });
   }
 
   /** Scan a directory and cache its skills. Returns the cached map. */
@@ -176,9 +181,9 @@ function createSkillRegistry() {
         }),
       );
 
-      logger.info("skill.scan_complete", { skillsDir, count: skillMap.size });
+      getLog().info("skill.scan_complete", { skillsDir, count: skillMap.size });
     } catch (error) {
-      logger.warn("skill.scan_failed", { skillsDir, error });
+      getLog().warn("skill.scan_failed", { skillsDir, error });
     }
 
     dirCache.set(skillsDir, skillMap);
@@ -269,9 +274,9 @@ function createSkillRegistry() {
         tasks.push(
           sandbox
             .execute({ command: `pip install ${packages}`, timeout: 120_000 })
-            .then(() => logger.info("skill.deps_installed", { skillName, type: "python", packages: python }))
+            .then(() => getLog().info("skill.deps_installed", { skillName, type: "python", packages: python }))
             .catch((error) =>
-              logger.warn("skill.deps_install_failed", { skillName, type: "python", packages: python, error }),
+              getLog().warn("skill.deps_install_failed", { skillName, type: "python", packages: python, error }),
             ),
         );
       }
@@ -280,9 +285,9 @@ function createSkillRegistry() {
         tasks.push(
           sandbox
             .execute({ command: `npm install -g ${packages}`, timeout: 120_000 })
-            .then(() => logger.info("skill.deps_installed", { skillName, type: "node", packages: node }))
+            .then(() => getLog().info("skill.deps_installed", { skillName, type: "node", packages: node }))
             .catch((error) =>
-              logger.warn("skill.deps_install_failed", { skillName, type: "node", packages: node, error }),
+              getLog().warn("skill.deps_install_failed", { skillName, type: "node", packages: node, error }),
             ),
         );
       }

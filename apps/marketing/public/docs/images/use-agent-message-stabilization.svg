@@ -1,0 +1,96 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 820 400" font-family="'Libertinus Mono', monospace">
+  <style>
+    .bg { fill: transparent }
+    .text-primary { fill: #1f2937 }
+    .text-secondary { fill: #6b7280 }
+    .box-ai { fill: #c7d2fe }
+    .box-data { fill: #bfdbfe }
+    .box-tool { fill: #99f6e4 }
+    .box-user { fill: #bbf7d0 }
+    .box-neutral { fill: #f9fafb; stroke: #e5e7eb; stroke-width: 0.5 }
+    .arrow { stroke: #9ca3af }
+    .arrow-head { fill: #9ca3af }
+    .dash-line { stroke: #d1d5db }
+
+    @media (prefers-color-scheme: dark) {
+      .text-primary { fill: #f3f4f6 }
+      .text-secondary { fill: #9ca3af }
+      .box-ai { fill: #1e1b4b }
+      .box-data { fill: #1e3a5f }
+      .box-tool { fill: #042f2e }
+      .box-user { fill: #052e16 }
+      .box-neutral { fill: #111827; stroke: #374151 }
+      .arrow { stroke: #6b7280 }
+      .arrow-head { fill: #6b7280 }
+      .dash-line { stroke: #4b5563 }
+    }
+  </style>
+
+  <defs>
+    <marker id="arr" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 0 1 L 7 4 L 0 7 z" class="arrow-head"/>
+    </marker>
+  </defs>
+
+  <rect width="820" height="400" class="bg"/>
+
+  <text x="410" y="24" text-anchor="middle" font-size="16" font-weight="700" dominant-baseline="central" class="text-primary">reference stabilization</text>
+
+  <!-- Left: Previous parts -->
+  <text x="140" y="56" text-anchor="middle" font-size="12" font-weight="700" dominant-baseline="central" class="text-secondary">prevResult (cached)</text>
+
+  <rect x="30" y="70" width="220" height="34" rx="8" class="box-data" stroke="none"/>
+  <text x="40" y="87" font-size="9" dominant-baseline="central" class="text-primary">[0] text: "analyzing..."</text>
+  <text x="210" y="87" font-size="8" dominant-baseline="central" class="text-secondary" text-anchor="end">0xA1</text>
+
+  <rect x="30" y="112" width="220" height="34" rx="8" class="box-tool" stroke="none"/>
+  <text x="40" y="129" font-size="9" dominant-baseline="central" class="text-primary">[1] tool: read_file</text>
+  <text x="210" y="129" font-size="8" dominant-baseline="central" class="text-secondary" text-anchor="end">0xB2</text>
+
+  <rect x="30" y="154" width="220" height="34" rx="8" class="box-ai" stroke="none"/>
+  <text x="40" y="171" font-size="9" dominant-baseline="central" class="text-primary">[2] write_todos (done)</text>
+  <text x="210" y="171" font-size="8" dominant-baseline="central" class="text-secondary" text-anchor="end">0xC3</text>
+
+  <!-- Right: New parts -->
+  <text x="680" y="56" text-anchor="middle" font-size="12" font-weight="700" dominant-baseline="central" class="text-secondary">result (new compute)</text>
+
+  <rect x="570" y="70" width="220" height="34" rx="8" class="box-data" stroke="none"/>
+  <text x="580" y="87" font-size="9" dominant-baseline="central" class="text-primary">[0] text: "analyzing..."</text>
+  <text x="750" y="87" font-size="8" dominant-baseline="central" class="text-secondary" text-anchor="end">0xD4</text>
+
+  <rect x="570" y="112" width="220" height="34" rx="8" class="box-tool" stroke="none"/>
+  <text x="580" y="129" font-size="9" dominant-baseline="central" class="text-primary">[1] tool: read_file</text>
+  <text x="750" y="129" font-size="8" dominant-baseline="central" class="text-secondary" text-anchor="end">0xE5</text>
+
+  <rect x="570" y="154" width="220" height="34" rx="8" class="box-ai" stroke="none"/>
+  <text x="580" y="171" font-size="9" dominant-baseline="central" class="text-primary">[2] write_todos (done)</text>
+  <text x="750" y="171" font-size="8" dominant-baseline="central" class="text-secondary" text-anchor="end">0xF6</text>
+
+  <rect x="570" y="196" width="220" height="34" rx="8" class="box-user" stroke="none"/>
+  <text x="580" y="213" font-size="9" dominant-baseline="central" class="text-primary">[3] write_todos (new!)</text>
+  <text x="750" y="213" font-size="8" dominant-baseline="central" class="text-secondary" text-anchor="end">0xG7</text>
+
+  <!-- Comparison arrows -->
+  <line x1="250" y1="87" x2="570" y2="87" class="dash-line" stroke-width="1" stroke-dasharray="4,3"/>
+  <text x="410" y="79" text-anchor="middle" font-size="8" dominant-baseline="central" class="text-secondary">same → reuse 0xA1</text>
+
+  <line x1="250" y1="129" x2="570" y2="129" class="dash-line" stroke-width="1" stroke-dasharray="4,3"/>
+  <text x="410" y="121" text-anchor="middle" font-size="8" dominant-baseline="central" class="text-secondary">same → reuse 0xB2</text>
+
+  <line x1="250" y1="171" x2="570" y2="171" class="dash-line" stroke-width="1" stroke-dasharray="4,3"/>
+  <text x="410" y="163" text-anchor="middle" font-size="8" dominant-baseline="central" class="text-secondary">same → reuse 0xC3</text>
+
+  <!-- Stabilized output -->
+  <text x="410" y="258" text-anchor="middle" font-size="12" font-weight="700" dominant-baseline="central" class="text-secondary">stabilized output</text>
+
+  <rect x="210" y="272" width="400" height="40" rx="8" class="box-user" stroke="none"/>
+  <text x="410" y="287" text-anchor="middle" font-size="10" dominant-baseline="central" class="text-primary">[0xA1, 0xB2, 0xC3, 0xG7]</text>
+  <text x="410" y="303" text-anchor="middle" font-size="9" dominant-baseline="central" class="text-secondary">3 refs reused, only [3] new → minimal React re-render</text>
+
+  <!-- Rules legend -->
+  <rect x="110" y="332" width="600" height="56" rx="8" class="box-neutral"/>
+  <text x="130" y="350" font-size="10" font-weight="600" dominant-baseline="central" class="text-primary">comparison rules</text>
+  <text x="130" y="368" font-size="9" dominant-baseline="central" class="text-secondary">text → compare .text content</text>
+  <text x="340" y="368" font-size="9" dominant-baseline="central" class="text-secondary">tool → toolCallId + state</text>
+  <text x="540" y="368" font-size="9" dominant-baseline="central" class="text-secondary">write_todos → todos + subparts</text>
+</svg>

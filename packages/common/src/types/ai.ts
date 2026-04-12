@@ -31,16 +31,19 @@ const userMetadataSchema = baseMetadataSchema.extend({
   mcpServerIds: z.array(z.string()).optional(),
 });
 
+// Extends baseMetadataSchema (inherits modelId, createdAt)
+// Timestamp timeline: createdAt → streamCreatedAt → firstTokenAt → completedAt
 const assistantMetadataSchema = baseMetadataSchema.extend({
+  streamCreatedAt: z.number().optional(),
+  firstTokenAt: z.number().optional(),
   completedAt: z.number().optional(),
-  totalUsage: z.custom<LanguageModelUsage>().optional(),
+  // Result
   finishReason: z.string().optional(),
-  generationTime: z.number().optional(),
-  timeToFirstToken: z.number().optional(),
+  totalUsage: z.custom<LanguageModelUsage>().optional(),
   toolCallCount: z.number().optional(),
   confidenceScore: z.number().min(0).max(1).optional(),
+  // Abort / Error
   aborted: z.boolean().optional(),
-  abortedAt: z.number().optional(),
   error: z.any().optional(),
 });
 

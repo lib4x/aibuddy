@@ -32,6 +32,8 @@ export interface CompleteOutput {
   taskId: string;
   artifacts?: Artifact[];
   skipped?: SkippedPath[];
+  /** Set when delivery is blocked (e.g. todos not all done) */
+  blocked?: string;
 }
 
 export const completeBaseConfig: BaseToolConfig<typeof completeInputSchema> = {

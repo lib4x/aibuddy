@@ -1,4 +1,14 @@
-import type { CreateTaskData, CreateTaskInput, MessageData, Task, TaskDetail, UpdateTaskInput } from "@zapvol/common";
+import type { LanguageModelUsage } from "ai";
+
+import type {
+  AssistantMetadata,
+  CreateTaskData,
+  CreateTaskInput,
+  MessageData,
+  Task,
+  TaskDetail,
+  UpdateTaskInput,
+} from "@zapvol/common";
 
 import type { StepUsageData, SubagentExecution } from "../agent/types";
 
@@ -35,7 +45,8 @@ export interface TaskRepository {
     taskId: string,
     messageId: string,
     parts: unknown[],
-    metadata: Record<string, unknown>,
+    metadata: Omit<AssistantMetadata, "totalUsage">,
+    totalUsage: LanguageModelUsage | null,
     currentMessageCount: number,
   ): Promise<{ isNew: boolean; messageCount: number }>;
   updateTaskMetadata(taskId: string, metadata: Record<string, unknown>, messageCount: number): Promise<void>;

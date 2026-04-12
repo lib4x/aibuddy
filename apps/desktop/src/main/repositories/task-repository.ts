@@ -4,7 +4,7 @@ import type { CreateTaskInput, MessageData, Task, TaskDetail } from "@zapvol/com
 import type { TaskExecutionData, TaskRepository } from "@zapvol/backend";
 
 import type { DesktopDatabase } from "../db";
-import { message, task } from "../db/schemas";
+import { task, taskMessage } from "../db/schemas";
 
 function extractText(parts: unknown[]): string {
   return (parts as Array<{ type: string; text?: string }>)
@@ -45,7 +45,7 @@ function toTaskDetail(row: typeof task.$inferSelect): TaskDetail {
   };
 }
 
-function toMessage(row: typeof message.$inferSelect): MessageData {
+function toMessage(row: typeof taskMessage.$inferSelect): MessageData {
   return {
     id: row.id,
     taskId: row.taskId,
@@ -53,6 +53,7 @@ function toMessage(row: typeof message.$inferSelect): MessageData {
     parts: parseJson(row.parts) as MessageData["parts"],
     metadata: (parseJson(row.metadata) as MessageData["metadata"]) ?? undefined,
     compaction: (parseJson(row.compression) as MessageData["compaction"]) ?? null,
+    totalUsage: (parseJson(row.totalUsage) as MessageData["totalUsage"]) ?? null,
     sequenceNumber: row.sequenceNumber,
     createdAt: row.createdAt,
   };
@@ -90,7 +91,7 @@ export function createTaskRepository(db: DesktopDatabase): TaskRepository {
         })
         .run();
 
-      db.insert(message)
+      db.insert(taskMessage)
         .values({
           id: data.message.id,
           taskId,
@@ -128,21 +129,21 @@ export function createTaskRepository(db: DesktopDatabase): TaskRepository {
     },
 
     async remove(taskId) {
-      db.delete(message).where(eq(message.taskId, taskId)).run();
+      db.delete(taskMessage).where(eq(taskMessage.taskId, taskId)).run();
       db.delete(task).where(eq(task.id, taskId)).run();
     },
 
     async getMessages(taskId, options) {
-      const conditions = [eq(message.taskId, taskId)];
+      const conditions = [eq(taskMessage.taskId, taskId)];
       if (options?.afterSequence !== undefined) {
-        conditions.push(gt(message.sequenceNumber, options.afterSequence));
+        conditions.push(gt(taskMessage.sequenceNumber, options.afterSequence));
       }
 
       let query = db
         .select()
-        .from(message)
+        .from(taskMessage)
         .where(and(...conditions))
-        .orderBy(asc(message.sequenceNumber));
+        .orderBy(asc(taskMessage.sequenceNumber));
 
       if (options?.limit) {
         query = query.limit(options.limit) as typeof query;
@@ -155,7 +156,7 @@ export function createTaskRepository(db: DesktopDatabase): TaskRepository {
       const now = Date.now();
       const sequenceNumber = currentMessageCount + 1;
 
-      db.insert(message)
+      db.insert(taskMessage)
         .values({
           id: crypto.randomUUID(),
           taskId,
@@ -180,7 +181,7 @@ export function createTaskRepository(db: DesktopDatabase): TaskRepository {
       const now = Date.now();
       const sequenceNumber = currentMessageCount + 1;
 
-      db.insert(message)
+      db.insert(taskMessage)
         .values({
           id: messageId,
           taskId,
@@ -231,9 +232,9 @@ export function createTaskRepository(db: DesktopDatabase): TaskRepository {
     async loadAllMessages(taskId) {
       const rows = db
         .select()
-        .from(message)
-        .where(eq(message.taskId, taskId))
-        .orderBy(asc(message.sequenceNumber))
+        .from(taskMessage)
+        .where(eq(taskMessage.taskId, taskId))
+        .orderBy(asc(taskMessage.sequenceNumber))
         .all();
       return rows.map(toMessage);
     },
@@ -243,14 +244,14 @@ export function createTaskRepository(db: DesktopDatabase): TaskRepository {
       const nextSeq = currentMessageCount + 1;
 
       // Upsert: insert or update if message ID already exists (e.g. refresh re-send)
-      const existing = db.select().from(message).where(eq(message.id, msg.id)).get();
+      const existing = db.select().from(taskMessage).where(eq(taskMessage.id, msg.id)).get();
       if (existing) {
-        db.update(message)
+        db.update(taskMessage)
           .set({ parts: JSON.stringify(msg.parts), metadata: msg.metadata ? JSON.stringify(msg.metadata) : null })
-          .where(eq(message.id, msg.id))
+          .where(eq(taskMessage.id, msg.id))
           .run();
       } else {
-        db.insert(message)
+        db.insert(taskMessage)
           .values({
             id: msg.id,
             taskId,
@@ -272,8 +273,8 @@ export function createTaskRepository(db: DesktopDatabase): TaskRepository {
     async updateToolInvocations(taskId, messageId, toolInvocations) {
       const existing = db
         .select()
-        .from(message)
-        .where(and(eq(message.id, messageId), eq(message.taskId, taskId)))
+        .from(taskMessage)
+        .where(and(eq(taskMessage.id, messageId), eq(taskMessage.taskId, taskId)))
         .get();
       if (!existing || !existing.parts) return;
 
@@ -283,34 +284,39 @@ export function createTaskRepository(db: DesktopDatabase): TaskRepository {
         const matching = part.toolCallId ? toolMap.get(part.toolCallId) : undefined;
         return matching ? { ...part, ...(matching as object) } : part;
       });
-      db.update(message)
+      db.update(taskMessage)
         .set({ parts: JSON.stringify(updatedParts) })
-        .where(eq(message.id, messageId))
+        .where(eq(taskMessage.id, messageId))
         .run();
     },
 
-    async upsertAssistantMessage(taskId, messageId, parts, metadata, currentMessageCount) {
-      const existing = db.select().from(message).where(eq(message.id, messageId)).get();
+    async upsertAssistantMessage(taskId, messageId, parts, metadata, totalUsage, currentMessageCount) {
+      const existing = db.select().from(taskMessage).where(eq(taskMessage.id, messageId)).get();
       const isNew = !existing;
       const nextSeq = currentMessageCount + 1;
 
       if (isNew) {
-        db.insert(message)
+        db.insert(taskMessage)
           .values({
             id: messageId,
             taskId,
             role: "assistant",
             parts: JSON.stringify(parts),
             metadata: JSON.stringify(metadata),
+            totalUsage: totalUsage ? JSON.stringify(totalUsage) : null,
             compression: null,
             sequenceNumber: nextSeq,
             createdAt: Date.now(),
           })
           .run();
       } else {
-        db.update(message)
-          .set({ parts: JSON.stringify(parts), metadata: JSON.stringify(metadata) })
-          .where(eq(message.id, messageId))
+        db.update(taskMessage)
+          .set({
+            parts: JSON.stringify(parts),
+            metadata: JSON.stringify(metadata),
+            totalUsage: totalUsage ? JSON.stringify(totalUsage) : null,
+          })
+          .where(eq(taskMessage.id, messageId))
           .run();
       }
       return { isNew, messageCount: isNew ? nextSeq : currentMessageCount };
@@ -330,9 +336,9 @@ export function createTaskRepository(db: DesktopDatabase): TaskRepository {
     },
 
     async updateMessageCompaction(messageId, compaction) {
-      db.update(message)
+      db.update(taskMessage)
         .set({ compression: JSON.stringify(compaction) })
-        .where(eq(message.id, messageId))
+        .where(eq(taskMessage.id, messageId))
         .run();
     },
 

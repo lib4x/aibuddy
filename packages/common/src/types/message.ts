@@ -32,6 +32,7 @@ export interface MessageData {
   parts: any[];
   metadata?: any;
   compaction?: MessageCompaction | null;
+  totalUsage?: unknown;
   sequenceNumber: number;
   createdAt: number;
 }

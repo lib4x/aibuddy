@@ -5,7 +5,7 @@ import type { TaskRepository } from "@zapvol/backend";
 
 import { createLogger } from "@/lib/logger";
 import type { Database } from "@/db";
-import { agentExecution, message, task, taskTokenUsage } from "@/db/schemas";
+import { agentExecution, task, taskMessage, taskTokenUsage } from "@/db/schemas";
 import { toCreateTaskData, toMessage, toTask, toTaskDetail } from "@/mappers/task-mapper";
 
 const log = createLogger("task-repository");
@@ -45,7 +45,7 @@ export function createTaskRepository(db: Database): TaskRepository {
           .returning();
 
         const [newMessage] = await tx
-          .insert(message)
+          .insert(taskMessage)
           .values({
             id: data.message.id,
             taskId: newTask.id,
@@ -79,10 +79,10 @@ export function createTaskRepository(db: Database): TaskRepository {
       const limit = options?.limit ?? 50;
       const afterSequence = options?.afterSequence ?? 0;
 
-      const rows = await db.query.message.findMany({
+      const rows = await db.query.taskMessage.findMany({
         where: and(
-          eq(message.taskId, taskId),
-          afterSequence > 0 ? sql`${message.sequenceNumber} > ${afterSequence}` : undefined,
+          eq(taskMessage.taskId, taskId),
+          afterSequence > 0 ? sql`${taskMessage.sequenceNumber} > ${afterSequence}` : undefined,
         ),
         orderBy: (m, { asc }) => asc(m.sequenceNumber),
         limit,
@@ -93,7 +93,7 @@ export function createTaskRepository(db: Database): TaskRepository {
 
     async insertUserMessage(taskId, content, currentMessageCount) {
       const nextSeq = currentMessageCount + 1;
-      await db.insert(message).values({
+      await db.insert(taskMessage).values({
         taskId,
         role: "user",
         parts: [{ type: "text", text: content }],
@@ -111,7 +111,7 @@ export function createTaskRepository(db: Database): TaskRepository {
     async persistAssistantMessage(taskId, messageId, text, currentMessageCount) {
       const nextSeq = currentMessageCount + 1;
 
-      await db.insert(message).values({
+      await db.insert(taskMessage).values({
         id: messageId,
         taskId,
         role: "assistant",
@@ -156,8 +156,8 @@ export function createTaskRepository(db: Database): TaskRepository {
     },
 
     async loadAllMessages(taskId) {
-      const rows = await db.query.message.findMany({
-        where: eq(message.taskId, taskId),
+      const rows = await db.query.taskMessage.findMany({
+        where: eq(taskMessage.taskId, taskId),
         orderBy: (m, { asc }) => asc(m.sequenceNumber),
       });
       return rows.map(toMessage);
@@ -166,7 +166,7 @@ export function createTaskRepository(db: Database): TaskRepository {
     async persistInboundUserMessage(taskId, msg, currentMessageCount) {
       const nextSeq = currentMessageCount + 1;
       await db
-        .insert(message)
+        .insert(taskMessage)
         .values({
           id: msg.id,
           taskId,
@@ -175,7 +175,7 @@ export function createTaskRepository(db: Database): TaskRepository {
           metadata: msg.metadata ?? null,
           sequenceNumber: nextSeq,
         })
-        .onConflictDoUpdate({ target: message.id, set: { parts: msg.parts, metadata: msg.metadata ?? null } });
+        .onConflictDoUpdate({ target: taskMessage.id, set: { parts: msg.parts, metadata: msg.metadata ?? null } });
       await db
         .update(task)
         .set({ messageCount: nextSeq, isActive: true, lastMessageAt: new Date(), updatedAt: new Date() })
@@ -183,8 +183,8 @@ export function createTaskRepository(db: Database): TaskRepository {
     },
 
     async updateToolInvocations(taskId, messageId, toolInvocations) {
-      const existingMsg = await db.query.message.findFirst({
-        where: and(eq(message.id, messageId), eq(message.taskId, taskId)),
+      const existingMsg = await db.query.taskMessage.findFirst({
+        where: and(eq(taskMessage.id, messageId), eq(taskMessage.taskId, taskId)),
       });
       if (!existingMsg) {
         log.warn("tool_msg_not_found", { taskId, messageId });
@@ -196,19 +196,19 @@ export function createTaskRepository(db: Database): TaskRepository {
         const matching = p.toolCallId ? toolMap.get(p.toolCallId) : undefined;
         return matching ? { ...(part as object), ...(matching as object) } : part;
       });
-      await db.update(message).set({ parts: updatedParts }).where(eq(message.id, messageId));
+      await db.update(taskMessage).set({ parts: updatedParts }).where(eq(taskMessage.id, messageId));
     },
 
-    async upsertAssistantMessage(taskId, messageId, parts, metadata, currentMessageCount) {
-      const existing = await db.query.message.findFirst({ where: eq(message.id, messageId) });
+    async upsertAssistantMessage(taskId, messageId, parts, metadata, totalUsage, currentMessageCount) {
+      const existing = await db.query.taskMessage.findFirst({ where: eq(taskMessage.id, messageId) });
       const isNew = !existing;
       const nextSeq = currentMessageCount + 1;
       if (isNew) {
         await db
-          .insert(message)
-          .values({ id: messageId, taskId, role: "assistant", parts, metadata, sequenceNumber: nextSeq });
+          .insert(taskMessage)
+          .values({ id: messageId, taskId, role: "assistant", parts, metadata, totalUsage, sequenceNumber: nextSeq });
       } else {
-        await db.update(message).set({ parts, metadata }).where(eq(message.id, messageId));
+        await db.update(taskMessage).set({ parts, metadata, totalUsage }).where(eq(taskMessage.id, messageId));
       }
       return { isNew, messageCount: isNew ? nextSeq : currentMessageCount };
     },
@@ -222,7 +222,7 @@ export function createTaskRepository(db: Database): TaskRepository {
     },
 
     async updateMessageCompaction(messageId, compaction) {
-      await db.update(message).set({ compression: compaction }).where(eq(message.id, messageId));
+      await db.update(taskMessage).set({ compression: compaction }).where(eq(taskMessage.id, messageId));
     },
 
     async saveTokenUsage(taskId, messageId, stepUsages) {

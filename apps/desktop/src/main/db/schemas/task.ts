@@ -13,8 +13,8 @@ export const task = sqliteTable("task", {
   metadata: text("metadata"),
 });
 
-export const message = sqliteTable(
-  "message",
+export const taskMessage = sqliteTable(
+  "task_message",
   {
     id: text("id").primaryKey(),
     taskId: text("task_id").notNull(),
@@ -22,8 +22,9 @@ export const message = sqliteTable(
     parts: text("parts"),
     metadata: text("metadata"),
     compression: text("compression"),
+    totalUsage: text("total_usage"),
     sequenceNumber: integer("sequence_number").notNull(),
     createdAt: integer("created_at").notNull(),
   },
-  (t) => [index("message_task_sequence_idx").on(t.taskId, t.sequenceNumber)],
+  (t) => [index("task_message_task_sequence_idx").on(t.taskId, t.sequenceNumber)],
 );

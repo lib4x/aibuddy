@@ -5,7 +5,7 @@ import { createNodeWebSocket } from "@hono/node-ws";
 import { Hono } from "hono";
 import { cors } from "hono/cors";
 
-import { registerCoreTools } from "@zapvol/backend";
+import { registerCoreTools, skillRegistry } from "@zapvol/backend";
 
 import { globalErrorHandler } from "@/lib/error-handler";
 import { logger } from "@/lib/logger";
@@ -32,6 +32,7 @@ import { createWsService } from "@/services/ws-service";
 
 // Register core tools at startup (before any request handling)
 registerCoreTools();
+skillRegistry.setLogger(logger);
 
 const app = new Hono<AppEnv>();
 const { injectWebSocket, upgradeWebSocket } = createNodeWebSocket({ app });

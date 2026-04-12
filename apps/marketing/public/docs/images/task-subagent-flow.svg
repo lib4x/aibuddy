@@ -1,0 +1,107 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 820 500" font-family="'Libertinus Mono', monospace">
+  <style>
+    .bg { fill: transparent }
+    .text-primary { fill: #1f2937 }
+    .text-secondary { fill: #6b7280 }
+    .arrow { stroke: #9ca3af }
+    .arrow-head { fill: #9ca3af }
+    .spread { stroke: #d1d5db }
+    .box-ai { fill: #c7d2fe }
+    .box-user { fill: #bbf7d0 }
+    .box-neutral { fill: #f9fafb; stroke: #e5e7eb; stroke-width: 0.5 }
+
+    @media (prefers-color-scheme: dark) {
+      .text-primary { fill: #f3f4f6 }
+      .text-secondary { fill: #9ca3af }
+      .arrow { stroke: #6b7280 }
+      .arrow-head { fill: #6b7280 }
+      .spread { stroke: #4b5563 }
+      .box-ai { fill: #1e1b4b }
+      .box-user { fill: #052e16 }
+      .box-neutral { fill: #111827; stroke: #374151 }
+    }
+  </style>
+
+  <defs>
+    <marker id="arr" viewBox="0 0 8 8" refX="7" refY="4"
+            markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 0 1 L 7 4 L 0 7 z" class="arrow-head"/>
+    </marker>
+  </defs>
+
+  <rect width="820" height="500" class="bg"/>
+
+  <!-- Title -->
+  <text x="410" y="36" text-anchor="middle" dominant-baseline="central" font-size="16" font-weight="700" class="text-primary">task Tool — Subagent Delegation</text>
+  <text x="410" y="56" text-anchor="middle" dominant-baseline="central" font-size="11" class="text-secondary">Orchestrator spawns isolated subagents for parallel subtask execution</text>
+
+  <!-- Orchestrator Agent (hero — box-ai, no stroke) -->
+  <rect x="280" y="78" width="260" height="44" rx="8" class="box-ai"/>
+  <text x="410" y="94" text-anchor="middle" dominant-baseline="central" font-size="13" font-weight="700" class="text-primary">Orchestrator Agent</text>
+  <text x="410" y="112" text-anchor="middle" dominant-baseline="central" font-size="10" class="text-secondary">Main conversation thread</text>
+
+  <!-- Spread lines from orchestrator to subagents -->
+  <line x1="410" y1="122" x2="410" y2="148" class="arrow" stroke-width="1"/>
+  <line x1="140" y1="148" x2="680" y2="148" class="spread" stroke-width="0.75"/>
+  <line x1="140" y1="148" x2="140" y2="174" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
+  <line x1="410" y1="148" x2="410" y2="174" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
+  <line x1="680" y1="148" x2="680" y2="174" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
+
+  <text x="220" y="142" text-anchor="middle" dominant-baseline="central" font-size="9" class="text-secondary">task(type="research")</text>
+  <text x="540" y="142" text-anchor="middle" dominant-baseline="central" font-size="9" class="text-secondary">task(type="coding")</text>
+
+  <!-- Subagent A: Research (box-neutral) -->
+  <rect x="40" y="182" width="200" height="168" rx="8" class="box-neutral"/>
+  <text x="140" y="206" text-anchor="middle" dominant-baseline="central" font-size="13" font-weight="700" class="text-primary">Subagent A</text>
+  <text x="140" y="224" text-anchor="middle" dominant-baseline="central" font-size="10" class="text-secondary">type: "research"</text>
+
+  <text x="60" y="250" dominant-baseline="central" font-size="10" class="text-secondary">tavily_search, filesystem</text>
+  <text x="60" y="268" dominant-baseline="central" font-size="10" class="text-secondary">Runs N steps autonomously</text>
+
+  <!-- Result accent (box-user) -->
+  <rect x="56" y="286" width="168" height="36" rx="8" class="box-user"/>
+  <text x="140" y="298" text-anchor="middle" dominant-baseline="central" font-size="10" font-weight="600" class="text-primary">Returns: { result }</text>
+  <text x="140" y="314" text-anchor="middle" dominant-baseline="central" font-size="9" class="text-secondary">+ usage tracking</text>
+
+  <!-- Subagent B: General (box-neutral) -->
+  <rect x="310" y="182" width="200" height="168" rx="8" class="box-neutral"/>
+  <text x="410" y="206" text-anchor="middle" dominant-baseline="central" font-size="13" font-weight="700" class="text-primary">Subagent B</text>
+  <text x="410" y="224" text-anchor="middle" dominant-baseline="central" font-size="10" class="text-secondary">type: "general"</text>
+
+  <text x="330" y="250" dominant-baseline="central" font-size="10" class="text-secondary">All standard tools</text>
+  <text x="330" y="268" dominant-baseline="central" font-size="10" class="text-secondary">Runs N steps autonomously</text>
+
+  <!-- Result accent (box-user) -->
+  <rect x="326" y="286" width="168" height="36" rx="8" class="box-user"/>
+  <text x="410" y="298" text-anchor="middle" dominant-baseline="central" font-size="10" font-weight="600" class="text-primary">Returns: { result }</text>
+  <text x="410" y="314" text-anchor="middle" dominant-baseline="central" font-size="9" class="text-secondary">+ usage tracking</text>
+
+  <!-- Subagent C: Coding (box-neutral) -->
+  <rect x="580" y="182" width="200" height="168" rx="8" class="box-neutral"/>
+  <text x="680" y="206" text-anchor="middle" dominant-baseline="central" font-size="13" font-weight="700" class="text-primary">Subagent C</text>
+  <text x="680" y="224" text-anchor="middle" dominant-baseline="central" font-size="10" class="text-secondary">type: "coding"</text>
+
+  <text x="600" y="250" dominant-baseline="central" font-size="10" class="text-secondary">filesystem, execute, shell</text>
+  <text x="600" y="268" dominant-baseline="central" font-size="10" class="text-secondary">Runs N steps autonomously</text>
+
+  <!-- Result accent (box-user) -->
+  <rect x="596" y="286" width="168" height="36" rx="8" class="box-user"/>
+  <text x="680" y="298" text-anchor="middle" dominant-baseline="central" font-size="10" font-weight="600" class="text-primary">Returns: { result }</text>
+  <text x="680" y="314" text-anchor="middle" dominant-baseline="central" font-size="9" class="text-secondary">+ usage tracking</text>
+
+  <!-- Return arrows (neutral gray) -->
+  <line x1="140" y1="350" x2="140" y2="376" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
+  <line x1="410" y1="350" x2="410" y2="376" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
+  <line x1="680" y1="350" x2="680" y2="376" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
+
+  <!-- Spread line for fan-in -->
+  <line x1="140" y1="376" x2="680" y2="376" class="spread" stroke-width="0.75"/>
+  <line x1="410" y1="376" x2="410" y2="402" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
+
+  <!-- Reconcile (box-ai — same as orchestrator) -->
+  <rect x="280" y="410" width="260" height="36" rx="8" class="box-ai"/>
+  <text x="410" y="428" text-anchor="middle" dominant-baseline="central" font-size="11" font-weight="600" class="text-primary">Reconcile — synthesize results</text>
+
+  <!-- Bottom note (plain text) -->
+  <text x="410" y="476" text-anchor="middle" dominant-baseline="central" font-size="10" class="text-secondary">Context isolation: subagents inherit sandbox + workspace, but NOT conversation history, todos, reminders, or writer</text>
+</svg>

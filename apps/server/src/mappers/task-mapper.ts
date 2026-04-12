@@ -1,9 +1,9 @@
 import type { CreateTaskData, MessageData, Task, TaskDetail } from "@zapvol/common";
 
-import type { message, task } from "@/db/schemas";
+import type { task, taskMessage } from "@/db/schemas";
 
 type TaskRow = typeof task.$inferSelect;
-type MessageRow = typeof message.$inferSelect;
+type MessageRow = typeof taskMessage.$inferSelect;
 
 // ---- DB → API ----
 
@@ -42,6 +42,7 @@ export function toMessage(row: MessageRow): MessageData {
     parts: row.parts as MessageData["parts"],
     metadata: (row.metadata as MessageData["metadata"]) ?? undefined,
     compaction: (row.compression as MessageData["compaction"]) ?? null,
+    totalUsage: (row.totalUsage as MessageData["totalUsage"]) ?? null,
     sequenceNumber: row.sequenceNumber,
     createdAt: row.createdAt.getTime(),
   };

@@ -1,4 +1,4 @@
-import type { LanguageModel, TextStreamPart, ToolLoopAgent, ToolSet } from "ai";
+import type { LanguageModel, StreamTextResult, TextStreamPart, ToolSet } from "ai";
 
 import { AgentStateKey, DataPartEvent, type AssistantMetadata } from "@zapvol/common";
 
@@ -6,29 +6,30 @@ import { agentFactory } from "./agent-factory";
 import { createStepCompactor, prepareInitialMessages } from "./compaction";
 import type { ZapvolContext } from "./context";
 import { applyCacheControl } from "./model";
-import type { AgentStreamParams, StepUsageData } from "./types";
+import type { AgentRunParams, StepUsageData, UIStreamOptions } from "./types";
 
 /** Default timeout values — used when business layer doesn't specify */
 const DEFAULT_CHUNK_TIMEOUT_MS = 120_000;
 const DEFAULT_STEP_TIMEOUT_MS = 300_000;
+
+/** Result of runAgentStream — consumed by both task orchestrator (SSE) and chat service (WS) */
+export interface AgentRunResult {
+  agentResult: StreamTextResult<ToolSet, never>;
+  stepUsages: StepUsageData[];
+}
 
 /**
  * Build and execute an agent stream.
  *
  * Flow:
  * 1. prepareInitialMessages — 从 ZapvolMessage[] 做预算填充压缩 → ModelMessage[]
- * 2. agentFactory.create — 构建 ToolLoopAgent（model + tools + prepareStep）
- * 3. agent.stream — 运行，prepareStep 每步做工具截断 + LLM 摘要
- * 4. toUIMessageStream — 转为前端流格式
+ * 2. createStepCompactor — 构建运行时压缩器
+ * 3. agentFactory.create — 构建 ToolLoopAgent（model + tools + prepareStep）
+ * 4. agent.stream — 运行，prepareStep 每步做工具截断 + LLM 摘要
  */
-export async function buildAgentStream(params: AgentStreamParams): Promise<{
-  stream: ReadableStream | undefined;
-  stepUsages: StepUsageData[];
-  agentResult: Awaited<ReturnType<ToolLoopAgent["stream"]>>;
-}> {
-  const { context, messages, compactionMap, compactionDeps, assistantMessageId, abortSignal } = params;
+export async function runAgentStream(params: AgentRunParams): Promise<AgentRunResult> {
+  const { context, messages, compactionMap, compactionDeps, abortSignal } = params;
   const log = compactionDeps.logger.child({ module: "agent-stream" });
-  const modelId = params.modelId ?? "";
 
   context.writeTransient(DataPartEvent.AGENT_STATE, { text: AgentStateKey.BUILDING_AGENT, type: "progress" });
 
@@ -130,23 +131,39 @@ export async function buildAgentStream(params: AgentStreamParams): Promise<{
     },
   });
 
-  const createdAt = Date.now();
+  return { agentResult, stepUsages };
+}
 
-  // 5. Optionally skip UI message stream (for WS-based chat that consumes textStream directly)
-  if (params.skipUIStream) {
-    return { stream: undefined, stepUsages, agentResult };
-  }
+/**
+ * Convert an agent result to a UI-consumable ReadableStream (SSE format).
+ */
+export function toUIMessageStream(
+  agentResult: AgentRunResult["agentResult"],
+  options: UIStreamOptions,
+): ReadableStream {
+  const { context, modelId, assistantMessageId, createdAt, messages } = options;
+  const streamCreatedAt = Date.now();
+  let firstTokenAt: number | undefined;
 
-  // 6. 转为前端流
-  const stream = agentResult.toUIMessageStream({
-    originalMessages: params.messages,
+  return agentResult.toUIMessageStream({
+    originalMessages: messages,
     generateMessageId: () => assistantMessageId,
-    // 重要步骤：metadata
     messageMetadata: ({ part }: { part: TextStreamPart<ToolSet> }): AssistantMetadata | undefined => {
+      // Track first model output (text, reasoning, or tool call)
+      if (!firstTokenAt) {
+        switch (part.type) {
+          case "text-start":
+          case "reasoning-start":
+          case "tool-call":
+            firstTokenAt = Date.now();
+            break;
+        }
+      }
+
       switch (part.type) {
         case "start":
           context.writeTransient(DataPartEvent.AGENT_STATE, { text: AgentStateKey.GENERATING, type: "progress" });
-          return { modelId, createdAt };
+          return { modelId, createdAt, streamCreatedAt };
         case "start-step":
           context.writeTransient(DataPartEvent.AGENT_STATE, { text: AgentStateKey.EXECUTING, type: "progress" });
           return undefined;
@@ -155,22 +172,31 @@ export async function buildAgentStream(params: AgentStreamParams): Promise<{
           return {
             modelId,
             createdAt,
+            streamCreatedAt,
             completedAt: Date.now(),
+            firstTokenAt,
             finishReason: part.finishReason,
             totalUsage: part.totalUsage,
           };
         case "error":
           context.writeTransient(DataPartEvent.AGENT_STATE, { text: AgentStateKey.ERROR, type: "general" });
-          return { modelId, createdAt, completedAt: Date.now(), finishReason: "error", error: part.error };
+          return {
+            modelId,
+            createdAt,
+            streamCreatedAt,
+            completedAt: Date.now(),
+            finishReason: "error",
+            error: part.error,
+          };
         case "abort":
           context.writeTransient(DataPartEvent.AGENT_STATE, { text: AgentStateKey.ABORTED, type: "general" });
           return {
             modelId,
             createdAt,
+            streamCreatedAt,
             completedAt: Date.now(),
             finishReason: "abort",
             aborted: true,
-            abortedAt: Date.now(),
           };
         default:
           return undefined;
@@ -183,6 +209,4 @@ export async function buildAgentStream(params: AgentStreamParams): Promise<{
       return error instanceof Error ? error.message : "An unexpected error occurred";
     },
   });
-
-  return { stream, stepUsages, agentResult };
 }

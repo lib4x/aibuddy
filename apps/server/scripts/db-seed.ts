@@ -455,13 +455,6 @@ async function seedAgents() {
       isBuiltin: true,
       tools: ["load_skill", "tavily_search"] as string[],
     },
-    {
-      slug: "data",
-      name: "Data Analyst",
-      description: "Focused on data analysis and visualization",
-      isBuiltin: true,
-      tools: ["execute", "load_skill"] as string[],
-    },
   ];
 
   for (const a of agents) {
@@ -547,4 +540,6 @@ async function main() {
   }
 }
 
-main();
+main().then((r) => {
+  console.log("");
+});

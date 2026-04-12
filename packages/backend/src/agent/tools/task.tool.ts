@@ -16,52 +16,69 @@ import { noopLogger } from "../../logger";
 import { agentFactory } from "../agent-factory";
 import { zapvolContextSchema, type ZapvolContext } from "../context";
 
-const TASK_TOOL_PROMPT = `Launch an ephemeral subagent to handle complex, multistep independent tasks with isolated context windows.
+const TASK_TOOL_PROMPT = `### Delegation: \`task\`
+
+You have access to a \`task\` tool to launch short-lived subagents. They are ephemeral — each lives only for the duration
+of its task and returns a single result.
+
+#### Subagent isolation
+
+A subagent can only see what you write in the delegation. It has no access to the conversation history and cannot ask the
+user questions. The quality of your instructions directly determines the quality of the result.
+
+#### Subagent lifecycle
+
+1. **Spawn** — Provide role, instructions, and expected output
+2. **Run** — The subagent completes the task autonomously
+3. **Return** — The subagent provides a single structured result
+4. **Reconcile** — Incorporate or synthesize the result into the main thread
+
+#### Parallelization
+
+Whenever you have independent steps — whether tool calls or subagent tasks — run them in parallel. This saves significant
+time for the user.`;
+
+const TASK_TOOL_DESCRIPTION = `Delegate a subtask to a specialized subagent that runs autonomously and returns a single result.
 
 ## When to Use
 
-- When a task is complex and multi-step, and can be fully delegated in isolation
-- When a task is independent of other tasks and can run in parallel
-- When a task requires focused reasoning or heavy token/context usage
-- When sandboxing improves reliability (code execution, structured searches)
-- When you only care about the output, not the intermediate steps
+- The task is complex, multi-step, and can be fully described in isolation
+- The task is independent and can run in parallel with other work
+- The task requires heavy reasoning or context that would bloat the orchestrator thread
+- Sandboxing improves reliability (e.g. code execution, structured search, data formatting)
 
 ## When NOT to Use
 
-- If you need to see the intermediate reasoning or steps
-- If the task is trivial (a few tool calls or simple lookup)
-- If delegating does not reduce token usage or complexity
-- If splitting would add latency without benefit
+- The task is trivial (a few tool calls or a simple lookup)
+- Delegating does not reduce token usage, complexity, or context switching
+- Splitting would add latency without benefit
 
-## Subagent Lifecycle
+## How to Write a Good Delegation
 
-1. **Spawn** → Provide clear role and instructions for the task
-2. **Run** → The subagent completes the task autonomously
-3. **Return** → The subagent provides a single structured result
-4. **Reconcile** → Incorporate or synthesize the result into the main thread
+- **Goal**: What exactly needs to be accomplished? Be specific, not "look into X"
+- **Background**: All facts, constraints, and context the subagent needs — if it's not in your instructions, it doesn't exist for the subagent
+- **Output format**: What should the result look like? (markdown table, bullet summary, code file, structured analysis)
+- **Scope boundaries**: What to include and what to skip — prevent the subagent from going too broad or too narrow
 
-## Usage Notes
+## Examples
 
-1. Launch multiple agents concurrently whenever possible to maximize performance
-2. The result returned by the agent is not visible to the user - you must summarize it
-3. Each agent invocation is stateless - provide complete instructions
-4. The agent's outputs should generally be trusted
-5. Clearly tell the agent what type of work to do (content creation, analysis, research)
-
-## Input Format
-
+Good — clear goal, complete context, explicit output format:
 \`\`\`json
 {
   "subagent_type": "general",
-  "description": "Research the environmental impact of solar energy",
-  "instructions": "Focus on recent studies from 2020-2024."
+  "description": "Analyze the pricing pages of Notion, Coda, and Slite. For each, extract: tier names, prices, key feature differences, and free tier limitations.",
+  "instructions": "Output a markdown comparison table. Include a summary row highlighting the best value for teams of 10-50 people."
 }
 \`\`\`
 
-## Available Agent Types
-
-The available agent types and their descriptions are dynamically provided based on your configuration.
-Use the subagent_type parameter to select which agent type to use.`;
+Bad — vague goal, relies on conversation context, no output format:
+\`\`\`json
+{
+  "subagent_type": "general",
+  "description": "Help me continue the analysis we started earlier and check if those competitors are worth it"
+}
+\`\`\`
+Fails: "we started earlier" (no history), "those competitors" (undefined), "worth it" (no criteria), no output format.`;
 
 // Placeholder schemas for base config type; actual schemas is dynamic per-context
 const taskInputSchema = z.object({
@@ -97,7 +114,7 @@ export const taskServerConfig: ServerToolConfig<typeof taskInputSchema, TaskOutp
     });
 
     const t = tool({
-      description: "Delegate a subtask to a specialized agent",
+      description: TASK_TOOL_DESCRIPTION,
       inputSchema: zodSchema(dynamicTaskInputSchema),
       execute: async (
         {

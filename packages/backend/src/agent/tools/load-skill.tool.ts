@@ -22,48 +22,33 @@ import { skillRegistry } from "../skill-registry";
 // Prompt templates
 // ============================================================================
 
-const SKILLS_PARTIAL_PROMPT = `## Skills
+const SKILLS_PARTIAL_PROMPT = `### Skills: \`load_skill\`
 
 You have access to a skills library via the \`load_skill\` tool. Each skill provides specialized knowledge and structured
-workflows for a specific domain.
+workflows for a specific domain. Skills directory: \`{{SKILLS_DIR}}\`
 
-**Skills directory:** \`{{SKILLS_DIR}}\`
-
-**Available Skills:**
+#### Available Skills
 
 {{SKILL_LIST}}
 
-**Principles:**
+#### Principles
 
 - When the user's task matches a skill's domain, activate that skill before proceeding
 - Once activated, follow the skill's instructions precisely
-- Only activate one skill at a time unless the task clearly spans multiple domains
-- Never activate the same skill twice in one conversation`;
+- Only activate one skill at a time unless the task clearly spans multiple domains`;
 
-const SKILLS_TOOL_DESCRIPTION = `Loads skill content from the skills library by **skill name** and optional **path**. Use this tool (not read_file) for all skill-related files.
+const SKILLS_TOOL_DESCRIPTION = `Load skill content from the skills library. Returns the file content for the specified skill, which contains specialized knowledge and structured workflows for a specific domain. Use this tool (not read_file) for all skill-related files.
 
-## Overview
+## When to Use
 
-Skills provide specialized capabilities and domain knowledge. Each skill has a **name** (shown in the list below). You pass that name to load_skill; the tool returns the file content.
-
-{{SKILL_LIST}}
-
-## Parameters
-
-- **skill_name** (required): The skill name from the list above
-- **path** (optional, default \`"SKILL.md"\`): Relative path within the skill directory
-
-## When to Use load_skill
-
-- **Domain match**: The user's request fits a skill's description
-- **Structured workflow**: You need the step-by-step process defined in a skill
-- **Skill references**: The main SKILL.md instructs you to load a reference file
+- The user's request fits a skill's domain — check the available skills list in the system prompt
+- You need the step-by-step process or reference material defined in a skill
+- The main SKILL.md instructs you to load additional reference files
 
 ## Rules
 
-- **Use the exact skill name** from the list above
-- **Use path for references**: load_skill(skill_name="x", path="references/guide.md")
-- **Do not invent skills** — only use skill names that appear in the available skills list
+- Only use skill names that appear in the available skills list — the parameter enum shows valid names
+- Use the path parameter for reference files: load_skill(skill_name="x", path="references/guide.md")
 - After the tool returns, read and follow the skill's instructions from the returned content`;
 
 // ============================================================================
@@ -110,10 +95,6 @@ export const loadSkillServerConfig: ServerToolConfig<typeof loadSkillBaseConfig.
 
     const names = skills.map((s) => s.name);
     const formatted = skills.map((s) => `- **${s.name}**: ${s.description}`).join("\n");
-    const description = interpolatePrompt(SKILLS_TOOL_DESCRIPTION, {
-      SKILL_LIST: formatted,
-      SKILLS_DIR: skillsDir,
-    });
 
     const dynamicInputSchema = z.object({
       skill_name: z.enum(names as [string, ...string[]]).describe(`The skill to load. Available skills:\n${formatted}`),
@@ -127,7 +108,7 @@ export const loadSkillServerConfig: ServerToolConfig<typeof loadSkillBaseConfig.
     });
 
     const t = tool({
-      description,
+      description: SKILLS_TOOL_DESCRIPTION,
       inputSchema: zodSchema(dynamicInputSchema),
       execute: async ({ skill_name, path: filePath }: LoadSkillInput): Promise<LoadSkillOutput> => {
         await skillRegistry.ensureDependenciesInstalled(skill_name, sandbox);

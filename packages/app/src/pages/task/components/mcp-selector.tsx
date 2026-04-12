@@ -65,16 +65,16 @@ function CredentialForm({
         <span>Back</span>
       </button>
 
-      <div className="flex items-center gap-2.5">
-        <div className="bg-muted flex size-8 shrink-0 items-center justify-center rounded-lg">
+      <div className="flex items-center gap-2">
+        <div className="bg-muted flex size-6 shrink-0 items-center justify-center rounded-md">
           {server.icon ? (
-            <Icon icon={server.icon} className="size-4" />
+            <Icon icon={server.icon} className="size-3.5" />
           ) : (
-            <Puzzle className="text-muted-foreground size-4" />
+            <Puzzle className="text-muted-foreground size-3.5" />
           )}
         </div>
         <div>
-          <p className="text-sm font-medium">{server.displayName}</p>
+          <p className="text-[13px] font-medium">{server.displayName}</p>
           <p className="text-muted-foreground text-[11px]">Enter credentials to connect</p>
         </div>
       </div>
@@ -143,37 +143,39 @@ function McpServerItem({
   const config = STATUS_CONFIG[status];
 
   return (
-    <div className="hover:bg-accent/50 flex items-center gap-2.5 rounded-lg px-2 py-2 transition-colors">
-      <div className="bg-muted relative flex size-8 shrink-0 items-center justify-center rounded-lg">
+    <div className="hover:bg-accent/50 flex h-9 items-center gap-2 rounded-md px-2 transition-colors">
+      <div className="bg-muted relative flex size-6 shrink-0 items-center justify-center rounded-md">
         {server.icon ? (
-          <Icon icon={server.icon} className="size-4" />
+          <Icon icon={server.icon} className="size-3.5" />
         ) : (
-          <Puzzle className="text-muted-foreground size-4" />
+          <Puzzle className="text-muted-foreground size-3.5" />
         )}
         <span
-          className={cn("ring-popover absolute -right-0.5 -bottom-0.5 size-2 rounded-full ring-2", config.dotColor)}
+          className={cn(
+            "ring-popover absolute -right-0.5 -bottom-0.5 size-1.5 rounded-full ring-[1.5px]",
+            config.dotColor,
+          )}
         />
       </div>
 
-      <div className="min-w-0 flex-1">
-        <p className="truncate text-[13px] leading-tight font-medium">{server.displayName}</p>
-        <p className={cn("text-[11px] leading-tight", config.color)}>
-          {status === "ready" && enabled && "Enabled"}
-          {status === "ready" && !enabled && "Disabled"}
-          {status !== "ready" && config.label}
-        </p>
-      </div>
+      <p className="min-w-0 flex-1 truncate text-[13px] leading-none font-medium">{server.displayName}</p>
 
       {status === "ready" ? (
-        <Switch checked={enabled} onCheckedChange={onToggle} />
+        <Switch checked={enabled} onCheckedChange={onToggle} className="scale-90" />
       ) : status === "needs-auth" ? (
-        <Button variant="outline" size="sm" onClick={onAction} className="h-7 shrink-0 text-xs">
-          <Key className="size-3.5" />
+        <Button variant="outline" size="sm" onClick={onAction} className="h-6 shrink-0 px-2 text-[11px]">
+          <Key className="size-3" />
           Authorize
         </Button>
       ) : (
-        <Button variant="outline" size="sm" onClick={onAction} disabled={installing} className="h-7 shrink-0 text-xs">
-          {installing ? <Loader2 className="size-3.5 animate-spin" /> : <Plus className="size-3.5" />}
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={onAction}
+          disabled={installing}
+          className="h-6 shrink-0 px-2 text-[11px]"
+        >
+          {installing ? <Loader2 className="size-3 animate-spin" /> : <Plus className="size-3" />}
           Install
         </Button>
       )}
@@ -272,7 +274,7 @@ export function McpSelector() {
         </PromptInputButton>
       </PopoverTrigger>
 
-      <PopoverContent side="top" align="start" className="w-80 p-0" onOpenAutoFocus={(e) => e.preventDefault()}>
+      <PopoverContent side="top" align="start" className="w-96 p-0" onOpenAutoFocus={(e) => e.preventDefault()}>
         {credentialTarget ? (
           <CredentialForm
             server={credentialTarget}
@@ -283,38 +285,38 @@ export function McpSelector() {
         ) : (
           <div className="flex flex-col">
             {/* Header */}
-            <div className="flex items-center justify-between border-b px-3 py-2.5">
-              <p className="text-sm font-medium">MCP Servers</p>
+            <div className="flex items-center justify-between border-b px-3 py-2">
               <div className="flex items-center gap-2">
-                <p className="text-muted-foreground text-xs">
-                  {totalReady > 0 ? `${enabledCount} of ${totalReady} enabled` : "Connect external tools"}
-                </p>
-                {totalReady > 1 && (
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    className="text-muted-foreground h-6 px-1.5 text-xs"
-                    onClick={() => {
-                      const allEnabled = installedServers
-                        .filter((s) => s.authorized)
-                        .every((s) => enabledIds.has(s.id));
-                      for (const s of installedServers.filter((s) => s.authorized)) {
-                        setMcpServerEnabled(s.id, !allEnabled);
-                      }
-                    }}
-                  >
-                    {installedServers.filter((s) => s.authorized).every((s) => enabledIds.has(s.id))
-                      ? "Disable all"
-                      : "Enable all"}
-                  </Button>
+                <p className="text-sm font-medium">MCP Servers</p>
+                {totalReady > 0 && (
+                  <span className="text-muted-foreground text-[11px]">
+                    {enabledCount}/{totalReady}
+                  </span>
                 )}
               </div>
+              {totalReady > 1 && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="text-muted-foreground h-6 px-1.5 text-[11px]"
+                  onClick={() => {
+                    const allEnabled = installedServers.filter((s) => s.authorized).every((s) => enabledIds.has(s.id));
+                    for (const s of installedServers.filter((s) => s.authorized)) {
+                      setMcpServerEnabled(s.id, !allEnabled);
+                    }
+                  }}
+                >
+                  {installedServers.filter((s) => s.authorized).every((s) => enabledIds.has(s.id))
+                    ? "Disable all"
+                    : "Enable all"}
+                </Button>
+              )}
             </div>
 
-            <ScrollArea className={cn(allServers.length > 6 ? "h-72" : "")}>
+            <ScrollArea className={cn(allServers.length > 8 ? "h-80" : "")}>
               {/* Installed */}
               {installedServers.length > 0 && (
-                <div className="p-1.5">
+                <div className="p-1">
                   {installedServers.map((server) => (
                     <McpServerItem
                       key={server.id}
@@ -330,9 +332,9 @@ export function McpSelector() {
 
               {/* Available */}
               {availableServers.length > 0 && (
-                <div className="p-1.5">
+                <div className="p-1">
                   {installedServers.length > 0 && (
-                    <div className="px-2 pt-1 pb-1.5">
+                    <div className="px-2 pb-1">
                       <p className="text-muted-foreground text-[11px] font-medium tracking-wider uppercase">
                         Available
                       </p>
@@ -353,15 +355,15 @@ export function McpSelector() {
 
               {/* Loading */}
               {isLoading && (
-                <div className="flex items-center justify-center py-8">
-                  <Loader2 className="text-muted-foreground size-5 animate-spin" />
+                <div className="flex items-center justify-center py-6">
+                  <Loader2 className="text-muted-foreground size-4 animate-spin" />
                 </div>
               )}
 
               {/* Empty */}
               {!isLoading && allServers.length === 0 && availableServers.length === 0 && (
-                <div className="px-3 py-8 text-center">
-                  <Puzzle className="text-muted-foreground/40 mx-auto mb-2 size-8" />
+                <div className="px-3 py-6 text-center">
+                  <Puzzle className="text-muted-foreground/40 mx-auto mb-1.5 size-6" />
                   <p className="text-muted-foreground text-xs">No MCP servers configured</p>
                   <p className="text-muted-foreground/60 mt-0.5 text-[11px]">
                     Add servers in settings to extend agent capabilities
@@ -371,15 +373,15 @@ export function McpSelector() {
             </ScrollArea>
 
             {/* Footer link */}
-            <div className="border-t px-3 py-2.5">
+            <div className="border-t px-3 py-1.5">
               <button
                 onClick={() => {
                   setOpen(false);
                   navigate("/toolkit/mcp");
                 }}
-                className="text-muted-foreground hover:text-foreground flex items-center gap-2 text-xs transition-colors"
+                className="text-muted-foreground hover:text-foreground flex items-center gap-1.5 text-[11px] transition-colors"
               >
-                <Settings className="size-3.5" />
+                <Settings className="size-3" />
                 Manage MCP servers
               </button>
             </div>

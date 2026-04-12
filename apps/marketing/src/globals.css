@@ -3,7 +3,8 @@
 
 @theme {
   --font-sans: "Merienda", cursive, ui-sans-serif, system-ui, sans-serif;
-  --font-docs: "Nunito", ui-sans-serif, system-ui, sans-serif;
+  --font-docs: "Merriweather", "PingFang SC", "Microsoft YaHei", ui-serif, Georgia, serif;
+  --font-mono: "Libertinus Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   --color-surface: var(--t-surface);
   --color-surface-raised: var(--t-surface-raised);
   --color-surface-overlay: var(--t-surface-overlay);
@@ -19,6 +20,7 @@
 /* ── Dark theme (default) ── */
 :root,
 [data-theme="dark"] {
+  color-scheme: dark;
   --t-surface: #0a0a0a;
   --t-surface-raised: #141414;
   --t-surface-overlay: rgba(255, 255, 255, 0.05);
@@ -31,6 +33,7 @@
 
 /* ── Light theme ── */
 [data-theme="light"] {
+  color-scheme: light;
   --t-surface: #ffffff;
   --t-surface-raised: #f4f4f5;
   --t-surface-overlay: rgba(0, 0, 0, 0.03);
@@ -178,6 +181,121 @@
 
 [data-theme="light"] pre.astro-code {
   background-color: var(--shiki-light-bg, #fff) !important;
+}
+
+/* ── TOC scrollbar ── */
+.toc-scrollbar {
+  scrollbar-width: thin;
+  scrollbar-color: transparent transparent;
+  transition: scrollbar-color 0.3s;
+}
+
+.toc-scrollbar:hover {
+  scrollbar-color: var(--t-border-hover) transparent;
+}
+
+.toc-scrollbar::-webkit-scrollbar {
+  width: 4px;
+}
+
+.toc-scrollbar::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.toc-scrollbar::-webkit-scrollbar-thumb {
+  background-color: transparent;
+  border-radius: 9999px;
+  transition: background-color 0.3s;
+}
+
+.toc-scrollbar:hover::-webkit-scrollbar-thumb {
+  background-color: var(--t-border-hover);
+}
+
+.toc-scrollbar::-webkit-scrollbar-thumb:hover {
+  background-color: var(--t-text-tertiary);
+}
+
+/* ── Heading anchor links ── */
+.prose :where(h2, h3, h4) {
+  scroll-margin-top: 5rem;
+}
+
+.prose :where(h2, h3, h4):hover .heading-anchor {
+  opacity: 1;
+}
+
+.heading-anchor {
+  display: inline-block;
+  margin-left: -1.25em;
+  width: 1.25em;
+  opacity: 0;
+  color: var(--t-text-tertiary);
+  text-decoration: none;
+  font-weight: 400;
+  transition: opacity 0.15s;
+  vertical-align: baseline;
+}
+
+.heading-anchor:hover {
+  color: var(--color-accent);
+}
+
+/* ── Code block copy button ── */
+.code-block-wrapper {
+  position: relative;
+}
+
+.code-copy-btn {
+  position: absolute;
+  top: 0.5rem;
+  right: 0.5rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
+  border-radius: 0.375rem;
+  border: 1px solid var(--t-border-subtle);
+  background: var(--t-surface-raised);
+  color: var(--t-text-tertiary);
+  cursor: pointer;
+  opacity: 0;
+  transition:
+    opacity 0.15s,
+    color 0.15s,
+    background 0.15s;
+}
+
+.code-block-wrapper:hover .code-copy-btn {
+  opacity: 1;
+}
+
+.code-copy-btn:hover {
+  color: var(--t-text-primary);
+  background: var(--t-surface-overlay);
+}
+
+.code-copy-btn.copied {
+  color: #22c55e;
+  opacity: 1;
+}
+
+/* ── Table: full width + responsive overflow ── */
+.prose :where(table) {
+  width: 100%;
+  table-layout: auto;
+}
+
+.table-wrapper {
+  width: 100%;
+  overflow-x: auto;
+}
+
+/* ── All code elements use Geist Mono ── */
+.prose :where(code),
+.prose :where(pre) {
+  font-family: var(--font-mono);
 }
 
 /* ── Inline code only (not inside pre) ── */

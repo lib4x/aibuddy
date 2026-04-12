@@ -1,0 +1,144 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 660" font-family="'Libertinus Mono', monospace">
+  <style>
+    .bg { fill: transparent }
+    .text-primary { fill: #1f2937 }
+    .text-secondary { fill: #6b7280 }
+    .arrow { stroke: #9ca3af; stroke-width: 1 }
+    .arrow-head { fill: #9ca3af }
+    .spread { stroke: #d1d5db; stroke-width: 0.75 }
+    .dashed { stroke: #d1d5db; stroke-dasharray: 4,3 }
+    .box-ai { fill: #c7d2fe }
+    .box-data { fill: #bfdbfe }
+    .box-tool { fill: #99f6e4 }
+    .box-user { fill: #bbf7d0 }
+    .box-warn { fill: #fde68a }
+    .box-neutral { fill: #f9fafb; stroke: #e5e7eb; stroke-width: 0.5 }
+    .code-bg { fill: #1e1e2e }
+
+    @media (prefers-color-scheme: dark) {
+      .text-primary { fill: #f3f4f6 }
+      .text-secondary { fill: #9ca3af }
+      .arrow { stroke: #6b7280 }
+      .arrow-head { fill: #6b7280 }
+      .spread { stroke: #4b5563 }
+      .dashed { stroke: #4b5563 }
+      .box-ai { fill: #1e1b4b }
+      .box-data { fill: #1e3a5f }
+      .box-tool { fill: #042f2e }
+      .box-user { fill: #052e16 }
+      .box-warn { fill: #451a03 }
+      .box-neutral { fill: #111827; stroke: #374151 }
+      .code-bg { fill: #111827 }
+    }
+  </style>
+
+  <defs>
+    <marker id="arr" viewBox="0 0 8 8" refX="7" refY="4"
+            markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 0 1 L 7 4 L 0 7 z" class="arrow-head"/>
+    </marker>
+  </defs>
+
+  <rect width="860" height="660" class="bg"/>
+
+  <text x="430" y="34" text-anchor="middle" dominant-baseline="central" font-size="16" font-weight="700" class="text-primary">工厂函数的实例化：每次调用 = 新实例</text>
+
+  <!-- ===== Section A: Multiple calls ===== -->
+  <text x="40" y="68" dominant-baseline="central" font-size="13" font-weight="700" class="text-primary">场景 A：多次调用 → 多个独立实例</text>
+
+  <!-- Factory source box, centered -->
+  <rect x="300" y="84" width="260" height="40" rx="8" class="box-ai"/>
+  <text x="430" y="104" text-anchor="middle" dominant-baseline="central" font-size="13" font-weight="700" class="text-primary">createLogger(module)</text>
+
+  <!-- 3 instance boxes, evenly spaced -->
+  <!-- Instance A -->
+  <rect x="40" y="172" width="220" height="74" rx="8" class="box-tool"/>
+  <text x="56" y="194" dominant-baseline="central" font-size="11" font-weight="600" class="text-primary">闭包 A</text>
+  <text x="56" y="212" dominant-baseline="central" font-size="10" font-weight="400" class="text-primary">module = "chat-service"</text>
+  <rect x="56" y="220" width="188" height="18" rx="9" class="box-neutral"/>
+  <text x="66" y="229" dominant-baseline="central" font-size="9" font-weight="400" class="text-primary">{ info(), warn(), error() }</text>
+
+  <!-- Instance B -->
+  <rect x="320" y="172" width="220" height="74" rx="8" class="box-tool"/>
+  <text x="336" y="194" dominant-baseline="central" font-size="11" font-weight="600" class="text-primary">闭包 B</text>
+  <text x="336" y="212" dominant-baseline="central" font-size="10" font-weight="400" class="text-primary">module = "task-service"</text>
+  <rect x="336" y="220" width="188" height="18" rx="9" class="box-neutral"/>
+  <text x="346" y="229" dominant-baseline="central" font-size="9" font-weight="400" class="text-primary">{ info(), warn(), error() }</text>
+
+  <!-- Instance C -->
+  <rect x="600" y="172" width="220" height="74" rx="8" class="box-tool"/>
+  <text x="616" y="194" dominant-baseline="central" font-size="11" font-weight="600" class="text-primary">闭包 C</text>
+  <text x="616" y="212" dominant-baseline="central" font-size="10" font-weight="400" class="text-primary">module = "r2"</text>
+  <rect x="616" y="220" width="188" height="18" rx="9" class="box-neutral"/>
+  <text x="626" y="229" dominant-baseline="central" font-size="9" font-weight="400" class="text-primary">{ info(), warn(), error() }</text>
+
+  <!-- Arrows: factory → instances -->
+  <line x1="360" y1="124" x2="150" y2="168" class="arrow" marker-end="url(#arr)"/>
+  <line x1="430" y1="124" x2="430" y2="168" class="arrow" marker-end="url(#arr)"/>
+  <line x1="500" y1="124" x2="710" y2="168" class="arrow" marker-end="url(#arr)"/>
+
+  <!-- Key point box -->
+  <rect x="40" y="262" width="780" height="32" rx="8" class="box-warn"/>
+  <text x="430" y="278" text-anchor="middle" dominant-baseline="central" font-size="10" font-weight="400" class="text-primary">
+    <tspan font-weight="700">3 次调用 = 3 个独立闭包。</tspan> 每个闭包捕获的 module 值不同，互不干扰。
+  </text>
+
+  <!-- ===== Section B: Singleton ===== -->
+  <line x1="40" y1="314" x2="820" y2="314" class="spread"/>
+  <text x="40" y="344" dominant-baseline="central" font-size="13" font-weight="700" class="text-primary">场景 B：单例模式 → 模块级调用一次，到处引用同一个</text>
+
+  <!-- Code block -->
+  <rect x="40" y="360" width="400" height="120" rx="8" class="code-bg"/>
+  <text font-size="11.5" font-family="'JetBrains Mono','Fira Code',monospace">
+    <tspan x="56" y="386" fill="#6c7086">// routes/upload.ts</tspan>
+    <tspan x="56" y="410" fill="#cba6f7">const</tspan><tspan fill="#f9e2af"> uploadService</tspan><tspan fill="#a6adc8"> = createUploadService(db, r2)</tspan>
+    <tspan x="56" y="440" fill="#6c7086">// 所有路由 handler 共享这一个实例</tspan>
+    <tspan x="56" y="464" fill="#a6adc8">app.post(</tspan><tspan fill="#a6e3a1">"/"</tspan><tspan fill="#a6adc8">, … </tspan><tspan fill="#f9e2af">uploadService</tspan><tspan fill="#a6adc8">.upload(…))</tspan>
+  </text>
+
+  <!-- Singleton diagram -->
+  <!-- Factory -->
+  <rect x="510" y="360" width="240" height="36" rx="8" class="box-ai"/>
+  <text x="630" y="378" text-anchor="middle" dominant-baseline="central" font-size="11" font-weight="600" class="text-primary">createUploadService(db, r2)</text>
+
+  <!-- Arrow factory → instance -->
+  <line x1="630" y1="396" x2="630" y2="418" class="arrow" marker-end="url(#arr)"/>
+
+  <!-- Singleton instance -->
+  <rect x="540" y="422" width="180" height="44" rx="8" class="box-user"/>
+  <text x="630" y="439" text-anchor="middle" dominant-baseline="central" font-size="11" font-weight="600" class="text-primary">uploadService</text>
+  <text x="630" y="457" text-anchor="middle" dominant-baseline="central" font-size="9" font-weight="400" class="text-secondary">唯一实例（单例）</text>
+
+  <!-- Multiple reference arrows from instance to consumers -->
+  <line x1="720" y1="436" x2="760" y2="420" class="arrow" marker-end="url(#arr)"/>
+  <line x1="720" y1="444" x2="760" y2="444" class="arrow" marker-end="url(#arr)"/>
+  <line x1="720" y1="452" x2="760" y2="468" class="arrow" marker-end="url(#arr)"/>
+
+  <text x="770" y="420" dominant-baseline="central" font-size="10" font-weight="400" class="text-secondary">POST /api/upload</text>
+  <text x="770" y="444" dominant-baseline="central" font-size="10" font-weight="400" class="text-secondary">GET  /api/upload/:id</text>
+  <text x="770" y="468" dominant-baseline="central" font-size="10" font-weight="400" class="text-secondary">其他引用方…</text>
+
+  <!-- ===== Section C: Summary table ===== -->
+  <line x1="40" y1="504" x2="820" y2="504" class="spread"/>
+  <text x="40" y="534" dominant-baseline="central" font-size="13" font-weight="700" class="text-primary">决定因素：不是工厂函数本身，而是你调用了几次</text>
+
+  <!-- Table header -->
+  <rect x="40" y="548" width="780" height="28" rx="8" class="box-neutral"/>
+  <text x="170" y="562" text-anchor="middle" dominant-baseline="central" font-size="11" font-weight="600" class="text-primary">写法</text>
+  <text x="470" y="562" text-anchor="middle" dominant-baseline="central" font-size="11" font-weight="600" class="text-primary">调用次数</text>
+  <text x="700" y="562" text-anchor="middle" dominant-baseline="central" font-size="11" font-weight="600" class="text-primary">结果</text>
+
+  <line x1="40" y1="578" x2="820" y2="578" class="spread"/>
+
+  <!-- Row 1 -->
+  <text x="60" y="600" dominant-baseline="central" font-size="10" font-weight="400" font-family="'JetBrains Mono',monospace" class="text-primary">const s = createXxx()</text>
+  <text x="470" y="600" text-anchor="middle" dominant-baseline="central" font-size="10" font-weight="400" class="text-secondary">模块级 1 次</text>
+  <text x="700" y="600" text-anchor="middle" dominant-baseline="central" font-size="10" font-weight="400" class="text-primary">单例，所有引用共享</text>
+
+  <line x1="40" y1="612" x2="820" y2="612" class="spread"/>
+
+  <!-- Row 2 -->
+  <text x="60" y="636" dominant-baseline="central" font-size="10" font-weight="400" font-family="'JetBrains Mono',monospace" class="text-primary">createXxx("a") / createXxx("b")</text>
+  <text x="470" y="636" text-anchor="middle" dominant-baseline="central" font-size="10" font-weight="400" class="text-secondary">调用 N 次</text>
+  <text x="700" y="636" text-anchor="middle" dominant-baseline="central" font-size="10" font-weight="400" class="text-primary">N 个独立实例</text>
+</svg>

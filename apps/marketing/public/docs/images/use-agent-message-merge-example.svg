@@ -1,0 +1,134 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 524" font-family="'Libertinus Mono', monospace">
+  <style>
+    .bg { fill: transparent }
+    .text-primary { fill: #1f2937 }
+    .text-secondary { fill: #6b7280 }
+    .box-ai { fill: #c7d2fe }
+    .box-data { fill: #bfdbfe }
+    .box-tool { fill: #99f6e4 }
+    .box-user { fill: #bbf7d0 }
+    .box-warn { fill: #fde68a }
+    .box-neutral { fill: #f9fafb; stroke: #e5e7eb; stroke-width: 0.5 }
+    .arrow { stroke: #9ca3af }
+    .arrow-head { fill: #9ca3af }
+    .dash-line { stroke: #d1d5db }
+
+    @media (prefers-color-scheme: dark) {
+      .text-primary { fill: #f3f4f6 }
+      .text-secondary { fill: #9ca3af }
+      .box-ai { fill: #1e1b4b }
+      .box-data { fill: #1e3a5f }
+      .box-tool { fill: #042f2e }
+      .box-user { fill: #052e16 }
+      .box-warn { fill: #451a03 }
+      .box-neutral { fill: #111827; stroke: #374151 }
+      .arrow { stroke: #6b7280 }
+      .arrow-head { fill: #6b7280 }
+      .dash-line { stroke: #4b5563 }
+    }
+  </style>
+
+  <defs>
+    <marker id="arr" viewBox="0 0 8 8" refX="7" refY="4"
+            markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 0 1 L 7 4 L 0 7 z" class="arrow-head"/>
+    </marker>
+  </defs>
+
+  <rect width="900" height="524" class="bg"/>
+
+  <text x="450" y="28" text-anchor="middle" font-size="16" font-weight="700" dominant-baseline="central" class="text-primary">merge example: flat parts → grouped structure</text>
+
+  <!-- ===== LEFT: Flat parts ===== -->
+  <text x="180" y="60" text-anchor="middle" font-size="13" font-weight="700" dominant-baseline="central" class="text-secondary">original parts (flat array)</text>
+
+  <!-- Part 0: write_todos → box-data -->
+  <rect x="30" y="75" width="340" height="36" rx="8" class="box-data" stroke="none"/>
+  <text x="40" y="87" font-size="10" font-weight="600" dominant-baseline="central" class="text-primary">write_todos</text>
+  <text x="40" y="102" font-size="9" dominant-baseline="central" class="text-secondary">[1:in_progress, 2:pending, 3:pending]</text>
+
+  <!-- Part 1: text → box-neutral -->
+  <rect x="30" y="117" width="340" height="30" rx="8" class="box-neutral"/>
+  <text x="40" y="132" font-size="9" dominant-baseline="central" class="text-secondary">text: "analyzing code structure..."</text>
+
+  <!-- Part 2: tool → box-tool -->
+  <rect x="30" y="153" width="340" height="30" rx="8" class="box-tool" stroke="none"/>
+  <text x="40" y="168" font-size="9" dominant-baseline="central" class="text-primary">tool: read_file (src/index.ts)</text>
+
+  <!-- Part 3: write_todos → box-data -->
+  <rect x="30" y="189" width="340" height="36" rx="8" class="box-data" stroke="none"/>
+  <text x="40" y="201" font-size="10" font-weight="600" dominant-baseline="central" class="text-primary">write_todos</text>
+  <text x="40" y="216" font-size="9" dominant-baseline="central" class="text-secondary">[1:done, 2:in_progress, 3:pending]</text>
+
+  <!-- Part 4: text → box-neutral -->
+  <rect x="30" y="231" width="340" height="30" rx="8" class="box-neutral"/>
+  <text x="40" y="246" font-size="9" dominant-baseline="central" class="text-secondary">text: "refactoring function..."</text>
+
+  <!-- Part 5: tool → box-tool -->
+  <rect x="30" y="267" width="340" height="30" rx="8" class="box-tool" stroke="none"/>
+  <text x="40" y="282" font-size="9" dominant-baseline="central" class="text-primary">tool: edit_file (src/utils.ts)</text>
+
+  <!-- Part 6: write_todos → box-data -->
+  <rect x="30" y="303" width="340" height="36" rx="8" class="box-data" stroke="none"/>
+  <text x="40" y="315" font-size="10" font-weight="600" dominant-baseline="central" class="text-primary">write_todos</text>
+  <text x="40" y="330" font-size="9" dominant-baseline="central" class="text-secondary">[1:done, 2:done, 3:in_progress]</text>
+
+  <!-- Part 7: tool → box-tool -->
+  <rect x="30" y="345" width="340" height="30" rx="8" class="box-tool" stroke="none"/>
+  <text x="40" y="360" font-size="9" dominant-baseline="central" class="text-primary">tool: run_test</text>
+
+  <!-- Part 8: write_todos → box-data -->
+  <rect x="30" y="381" width="340" height="36" rx="8" class="box-data" stroke="none"/>
+  <text x="40" y="393" font-size="10" font-weight="600" dominant-baseline="central" class="text-primary">write_todos</text>
+  <text x="40" y="408" font-size="9" dominant-baseline="central" class="text-secondary">[1:done, 2:done, 3:done]</text>
+
+  <!-- ===== ARROW ===== -->
+  <line x1="400" y1="240" x2="460" y2="240" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
+  <text x="430" y="228" text-anchor="middle" font-size="11" font-weight="600" dominant-baseline="central" class="text-secondary">merge</text>
+
+  <!-- ===== RIGHT: Merged groups (aligned with left parts) ===== -->
+  <text x="660" y="60" text-anchor="middle" font-size="12" font-weight="700" dominant-baseline="central" class="text-secondary">merged (grouped)</text>
+
+  <!-- Group 1 — aligned with parts 0-2 (y=75) -->
+  <rect x="470" y="75" width="390" height="100" rx="8" class="box-ai" stroke="none"/>
+  <rect x="480" y="82" width="110" height="20" rx="10" class="box-data" stroke="none"/>
+  <text x="535" y="92" text-anchor="middle" font-size="10" font-weight="600" dominant-baseline="central" class="text-primary">Group 1 done</text>
+  <text x="600" y="92" font-size="9" dominant-baseline="central" class="text-secondary">displayTodo: #1</text>
+  <text x="490" y="114" font-size="9" dominant-baseline="central" class="text-secondary">todos: [1:done, 2:pending, 3:pending]</text>
+  <text x="490" y="130" font-size="9" dominant-baseline="central" class="text-secondary">hasNext: true</text>
+  <rect x="490" y="142" width="350" height="20" rx="8" class="box-neutral"/>
+  <text x="500" y="152" font-size="9" dominant-baseline="central" class="text-secondary">subparts: text + read_file</text>
+
+  <!-- Dashed connector -->
+  <line x1="665" y1="175" x2="665" y2="189" class="dash-line" stroke-width="1" stroke-dasharray="4,3"/>
+
+  <!-- Group 2 — aligned with parts 3-5 (y=189) -->
+  <rect x="470" y="189" width="390" height="100" rx="8" class="box-ai" stroke="none"/>
+  <rect x="480" y="196" width="110" height="20" rx="10" class="box-data" stroke="none"/>
+  <text x="535" y="206" text-anchor="middle" font-size="10" font-weight="600" dominant-baseline="central" class="text-primary">Group 2 done</text>
+  <text x="600" y="206" font-size="9" dominant-baseline="central" class="text-secondary">displayTodo: #2</text>
+  <text x="490" y="228" font-size="9" dominant-baseline="central" class="text-secondary">todos: [1:done, 2:done, 3:pending]</text>
+  <text x="490" y="244" font-size="9" dominant-baseline="central" class="text-secondary">hasNext: true</text>
+  <rect x="490" y="256" width="350" height="20" rx="8" class="box-neutral"/>
+  <text x="500" y="266" font-size="9" dominant-baseline="central" class="text-secondary">subparts: text + edit_file</text>
+
+  <!-- Dashed connector -->
+  <line x1="665" y1="289" x2="665" y2="303" class="dash-line" stroke-width="1" stroke-dasharray="4,3"/>
+
+  <!-- Group 3 — aligned with parts 6-8 (y=303) -->
+  <rect x="470" y="303" width="390" height="100" rx="8" class="box-ai" stroke="none"/>
+  <rect x="480" y="310" width="140" height="20" rx="10" class="box-user" stroke="none"/>
+  <text x="550" y="320" text-anchor="middle" font-size="10" font-weight="600" dominant-baseline="central" class="text-primary">Group 3 in_progress</text>
+  <text x="630" y="320" font-size="9" dominant-baseline="central" class="text-secondary">displayTodo: #3</text>
+  <text x="490" y="342" font-size="9" dominant-baseline="central" class="text-secondary">todos: [1:done, 2:done, 3:done]</text>
+  <text x="490" y="358" font-size="9" dominant-baseline="central" class="text-secondary">hasNext: false</text>
+  <rect x="490" y="370" width="350" height="20" rx="8" class="box-neutral"/>
+  <text x="500" y="380" font-size="9" dominant-baseline="central" class="text-secondary">subparts: run_test</text>
+
+  <!-- Key merge rules -->
+  <rect x="470" y="424" width="390" height="86" rx="8" class="box-warn" stroke="none"/>
+  <text x="490" y="444" font-size="11" font-weight="700" dominant-baseline="central" class="text-primary">key merge rules</text>
+  <text x="490" y="462" font-size="9" dominant-baseline="central" class="text-secondary">1. same displayTodo → same group</text>
+  <text x="490" y="478" font-size="9" dominant-baseline="central" class="text-secondary">2. text/tool between groups → subparts</text>
+  <text x="490" y="494" font-size="9" dominant-baseline="central" class="text-secondary">3. last group → in_progress, others → done</text>
+</svg>

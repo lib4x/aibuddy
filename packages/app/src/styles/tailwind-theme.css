@@ -64,8 +64,8 @@
   --radius-4xl: calc(var(--radius) + 16px);
 
   /* 字体 */
-  --font-sans: system-ui, -apple-system, sans-serif;
-  --font-mono: "Courier New", monospace;
+  --font-sans: "Merriweather", "PingFang SC", "Microsoft YaHei", ui-serif, Georgia, serif;
+  --font-mono: "Libertinus Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   --font-logo: serif;
 
   /* 布局 */

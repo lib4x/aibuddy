@@ -8,8 +8,10 @@ import { registerToolConfig, registerToolNameMappings } from ".";
 import { askUserQuestionServerConfig } from "./ask-user-question.tool";
 import { completeServerConfig } from "./complete.tool";
 import { confirmServerConfig } from "./confirm.tool";
+import { exaCompanySearchServerConfig, exaPeopleSearchServerConfig } from "./exa-search.tool";
 import { filesystemServerConfig } from "./filesystem.tool";
 import { loadSkillServerConfig } from "./load-skill.tool";
+import { memoryServerConfig } from "./memory.tool";
 import { reflectServerConfig } from "./reflect.tool";
 import { shellServerConfig } from "./shell.tool";
 import { taskServerConfig } from "./task.tool";
@@ -27,11 +29,14 @@ export function registerCoreTools() {
   registerToolConfig(filesystemServerConfig);
   registerToolConfig(shellServerConfig);
   registerToolConfig(tavilySearchServerConfig);
+  registerToolConfig(exaPeopleSearchServerConfig);
+  registerToolConfig(exaCompanySearchServerConfig);
 
   // Advanced tools — higher-level reasoning / execution
   registerToolConfig(reflectServerConfig);
   registerToolConfig(taskServerConfig);
   registerToolConfig(loadSkillServerConfig);
+  registerToolConfig(memoryServerConfig);
 
   // Tool name → config key mappings
   registerToolNameMappings({
@@ -49,10 +54,14 @@ export function registerCoreTools() {
     glob: "filesystem",
     execute: "execute",
     tavily_search: "tavily_search",
+    exa_people_search: "exa_people_search",
+    exa_company_search: "exa_company_search",
     // Advanced
     reflect: "reflect",
     task: "task",
     load_skill: "load_skill",
+    save_memory: "memory",
+    recall_memory: "memory",
   });
 }
 
@@ -65,8 +74,11 @@ export const ALL_TOOL_KEYS = [
   "filesystem",
   "execute",
   "tavily_search",
+  "exa_people_search",
+  "exa_company_search",
   "reflect",
   "load_skill",
+  "memory",
 ] as const;
 
 /**

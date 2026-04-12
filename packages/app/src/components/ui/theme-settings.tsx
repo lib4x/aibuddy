@@ -15,7 +15,6 @@ export type PrimaryColor = "blue" | "indigo" | "purple" | "rose" | "amber" | "gr
 export type LightColor = "slate" | "gray" | "neutral";
 export type DarkColor = "zinc" | "slate" | "neutral" | "stone" | "gray";
 export type CardSkin = "bordered" | "shadow";
-export type FontFamily = "geist" | "exo";
 
 // ─── Props 接口 ──────────────────────────────────────────────────────────────
 
@@ -30,9 +29,6 @@ export interface ThemeSettingsProps {
   setDarkColor: (color: DarkColor) => void;
   cardSkin: CardSkin;
   setCardSkin: (skin: CardSkin) => void;
-  fontFamily?: FontFamily;
-  setFontFamily?: (font: FontFamily) => void;
-  fontClassNames?: { geist?: string; exo?: string };
   isMonochrome?: boolean;
   setMonochrome?: (v: boolean) => void;
   isDark: boolean;
@@ -54,9 +50,6 @@ export function ThemeSettingsContent(props: ThemeSettingsProps) {
     setDarkColor,
     cardSkin,
     setCardSkin,
-    fontFamily,
-    setFontFamily,
-    fontClassNames,
     isMonochrome,
     setMonochrome,
     isDark,
@@ -225,31 +218,6 @@ export function ThemeSettingsContent(props: ThemeSettingsProps) {
           />
         </div>
       </Section>
-
-      {setFontFamily && fontClassNames && (
-        <>
-          <Separator className="bg-border/50" />
-          <Section
-            title={t("appearance.typography", "Typography")}
-            desc={t("appearance.typographyDesc", "Choose your preferred reading font")}
-          >
-            <div className="grid grid-cols-2 gap-3">
-              <FontOption
-                active={fontFamily === "geist"}
-                onClick={() => setFontFamily("geist")}
-                label="Geist"
-                fontClassName={fontClassNames.geist ?? ""}
-              />
-              <FontOption
-                active={fontFamily === "exo"}
-                onClick={() => setFontFamily("exo")}
-                label="Exo 2"
-                fontClassName={fontClassNames.exo ?? ""}
-              />
-            </div>
-          </Section>
-        </>
-      )}
 
       {setMonochrome != null && (
         <>
@@ -518,34 +486,6 @@ function CardSkinOption({
         <span className="text-xs font-medium">{label}</span>
       </div>
     </div>
-  );
-}
-
-function FontOption({
-  active,
-  onClick,
-  label,
-  fontClassName,
-}: {
-  active: boolean;
-  onClick: () => void;
-  label: string;
-  fontClassName: string;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className={cn(
-        "flex h-auto cursor-pointer flex-col items-center gap-1 rounded-lg border px-4 py-3 transition-all",
-        active
-          ? "border-primary bg-primary text-primary-foreground scale-[1.02] shadow-md"
-          : "border-input bg-background hover:bg-accent hover:text-accent-foreground",
-      )}
-    >
-      <span className={cn("text-xl leading-none", fontClassName)}>Aa</span>
-      <span className={cn("text-xs opacity-70", fontClassName)}>{label}</span>
-    </button>
   );
 }
 

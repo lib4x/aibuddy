@@ -16,7 +16,7 @@ export const todoItemSchema = z.object({
 });
 
 export const writeTodosInputSchema = z.object({
-  todos: z.array(todoItemSchema).describe("COMPLETE list of ALL todos with current statuses — never omit items"),
+  todos: z.array(todoItemSchema).describe("Full list of ALL todos with current statuses — never omit items"),
 });
 
 export type TodoItem = z.infer<typeof todoItemSchema>;
@@ -41,13 +41,19 @@ export function getDisplayTodo(todos: TodoItem[] | undefined): TodoItem | undefi
 export type TodoCorrection = {
   todoId: string;
   content: string;
-  type: "restored_done" | "restored_in_progress" | "status_rollback_blocked";
+  action:
+    | "restore_done"
+    | "drop_in_progress"
+    | "block_status_rollback"
+    | "demote_extra_active"
+    | "drop_duplicate_id"
+    | "promote_next_pending";
+  /** Actionable guidance for the model on how to fix or understand this correction */
+  message?: string;
 };
 
 export type WriteTodosOutput = {
-  completed: number;
-  total: number;
-  reminder?: string;
+  message: string;
   /** Merged todos — authoritative source (may differ from input when model omits items) */
   todos: TodoItem[];
   /** Non-empty when server autocorrected the model's input */

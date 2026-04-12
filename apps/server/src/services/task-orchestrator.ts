@@ -17,19 +17,27 @@ import {
 } from "@zapvol/common";
 import {
   AppError,
-  buildAgentStream,
   createAgentConfigService,
   createAgentService,
+  createApiKeyService,
+  createCompactionDeps,
   createCreditService,
   createMcpService,
+  createMemoryService,
   createModel,
   createModelService,
+  createPlaintextKeyEncryption,
   createTaskService,
   createTitleService,
+  extractMemories,
+  getMemoryWorkspace,
   NodeSandbox,
+  runAgentStream,
+  toUIMessageStream,
   zapvolContextSchema,
   type CompactionDeps,
   type StepUsageData,
+  type ZapvolContext,
 } from "@zapvol/backend";
 
 import { abortManager } from "@/lib/abort-manager";
@@ -43,19 +51,36 @@ import {
   type ResumableStreamStatus,
 } from "@/lib/resumable-stream";
 import { acquireTaskLock, releaseTaskLock } from "@/lib/task-lock";
-import type { AuthUser } from "@/lib/types";
+import type { AuthUser, DeferTask } from "@/lib/types";
 import type { Database } from "@/db";
 import { createServerMcpToolProvider } from "@/infra/server-mcp-tool-provider";
 import { createServerOAuthTokenRefresher } from "@/infra/server-oauth-refresher";
 import { createAgentRepository } from "@/repositories/agent-repository";
+import { createApiKeyRepository } from "@/repositories/api-key-repository";
 import { createCreditRepository } from "@/repositories/credit-repository";
 import { createMcpRepository } from "@/repositories/mcp-repository";
 import { createModelRepository } from "@/repositories/model-repository";
+import { createResourceRepository } from "@/repositories/resource-repository";
 import { createTaskRepository } from "@/repositories/task-repository";
+import { indexSearchResources } from "@/services/resource-extractor";
 
 const log = createLogger("task-execution");
 
-export function createTaskOrchestrator(db: Database) {
+const noopDeferTask: DeferTask = () => {};
+
+/** Mutable state shared across execute/onFinish/onError callbacks within a single stream. */
+interface ExecutionSession {
+  sandbox: NodeSandbox;
+  abortController: AbortController;
+  streamStartedAt: number;
+  stepUsages: StepUsageData[];
+  compactionDeps?: CompactionDeps;
+  context?: ZapvolContext;
+  resolvedModelId?: string;
+  error?: string;
+}
+
+export function createTaskOrchestrator(db: Database, defer: DeferTask = noopDeferTask) {
   const taskRepo = createTaskRepository(db);
   const taskService = createTaskService(taskRepo, log);
   const titleService = createTitleService(taskRepo, log);
@@ -68,13 +93,133 @@ export function createTaskOrchestrator(db: Database) {
     injectCredentials,
     log,
   );
+  const apiKeyService = createApiKeyService(createApiKeyRepository(db), createPlaintextKeyEncryption());
+  const resourceRepo = createResourceRepository(db);
   const agentConfigService = createAgentConfigService(modelService, createServerMcpToolProvider(mcpService), log);
+
+  // ── Private helpers ──
+
+  function getResumableStreamContext(): ResumableStreamContext | null {
+    const redis = getRedisClients();
+    if (!redis) return null;
+    return createResumableStreamContext({
+      redis: { publisher: redis.publisher, subscriber: redis.subscriber },
+    });
+  }
+
+  /** Fire-and-forget title generation for new tasks. */
+  function scheduleTitle(taskId: string, uiMessages: ZapvolMessage[], context: ZapvolContext): void {
+    if (uiMessages.length > 1) return;
+    const firstText = extractContentForTitle(uiMessages[0]?.parts ?? []);
+    void titleService.generateTitle(taskId, firstText).then((title) => {
+      if (title) context.writeTransient(DataPartEvent.TITLE_UPDATED, { taskId, title });
+    });
+  }
+
+  /** Parallel resolution: user tier, provider keys, agent config, subagent defs, sandbox readiness. */
+  async function resolveAgentSetup(userId: string, sandbox: NodeSandbox, explicitModelSlug?: string) {
+    const userTier = await creditService.getUserTier(userId);
+    const providerKeys = await apiKeyService.loadProviderKeys(userId);
+    const hasUserKeys = Object.keys(providerKeys).length > 0;
+
+    const [agentConfig, subagentDefs] = await Promise.all([
+      agentConfigService.resolveAgentConfig(userId, userTier, explicitModelSlug),
+      agentService.listDetails().then((agents) => agentConfigService.resolveSubagentDefs(userId, userTier, agents)),
+      sandbox.ensureReady(),
+    ]);
+
+    return { agentConfig, subagentDefs, providerKeys, hasUserKeys };
+  }
+
+  /** Finalize a completed stream: persist message, save records, consume credits, schedule background work. */
+  async function finalizeExecution(
+    taskId: string,
+    userId: string,
+    session: ExecutionSession,
+    messages: ZapvolMessage[],
+    isAborted: boolean,
+    oldAssistantMessage?: ZapvolMessage,
+  ): Promise<void> {
+    const lastMessage = messages[messages.length - 1];
+    if (!lastMessage || lastMessage.role !== "assistant") {
+      log.warn("assistant.no_message_on_finish", { taskId });
+      return;
+    }
+
+    const aiMessage = lastMessage as Extract<ZapvolMessage, { role: "assistant" }>;
+
+    // Merge error info into metadata if stream errored
+    if (session.error) {
+      aiMessage.metadata ??= {
+        modelId: session.resolvedModelId ?? "unknown",
+        createdAt: session.streamStartedAt,
+      };
+      aiMessage.metadata.finishReason = "error";
+      aiMessage.metadata.error = session.error;
+      aiMessage.metadata.completedAt = Date.now();
+    }
+
+    // Persist message, accumulate usage, update task metadata
+    const contextUsage = session.stepUsages[session.stepUsages.length - 1]?.usage;
+    const { roundUsage } = await taskService.finalizeRound(
+      taskId,
+      aiMessage,
+      session.abortController.signal.aborted || isAborted,
+      oldAssistantMessage,
+      contextUsage,
+    );
+
+    // Compaction summary (background)
+    if (session.compactionDeps) {
+      defer(taskService.generateCompactionSummary(taskId, messages, aiMessage, session.compactionDeps));
+    }
+
+    // Save execution records (token usage + subagent executions)
+    const subagentExecs = session.context?.subagentExecutions ?? [];
+    await taskService.saveExecutionRecords(taskId, userId, aiMessage.id, session.stepUsages, subagentExecs);
+
+    // Credit consumption (background)
+    const subagentTokens = subagentExecs.reduce((sum, e) => sum + (e.usage.totalTokens ?? 0), 0);
+    const totalTokens = (roundUsage?.totalTokens ?? 0) + subagentTokens;
+    if (totalTokens > 0) {
+      defer(
+        creditService.consume(userId, taskId, totalTokens).catch((err) => {
+          log.error("credit.consume_failed", { taskId, error: err });
+        }),
+      );
+    }
+
+    // Index search resources (background)
+    defer(indexSearchResources(messages, userId, taskId, resourceRepo, log));
+
+    // Memory extraction (background)
+    if (session.context?.memorySandbox && session.compactionDeps) {
+      defer(
+        extractMemories({
+          messages: messages as ZapvolMessage[],
+          memorySandbox: session.context.memorySandbox,
+          createModel: session.compactionDeps.createModel,
+          compactionModelId: session.compactionDeps.compactionModelId,
+          log,
+        }),
+      );
+    }
+
+    log.info("assistant.persisted", {
+      taskId,
+      messageId: aiMessage.id,
+      steps: session.stepUsages.length,
+      tokens: roundUsage?.totalTokens,
+    });
+  }
+
+  // ── Public API ──
 
   return {
     /**
      * Execute a streaming AI response for a task.
      *
-     * Uses createUIMessageStream({ execute, onFinish }) pattern from myna:
+     * Uses createUIMessageStream({ execute, onFinish }) pattern:
      * - execute: sandbox init, MCP, title, build agent stream → writer.merge()
      * - onFinish: receives finalized messages with ALL parts → persist to DB
      */
@@ -84,102 +229,83 @@ export function createTaskOrchestrator(db: Database) {
       if (!lockAcquired) throw AppError.conflict("Task is already being processed");
 
       try {
-        // 1. Verify ownership
+        // 1. Verify ownership + persist inbound message + credit check
         const taskData = await taskRepo.getTaskForExecution(user.id, taskId);
         if (!taskData) throw AppError.notFound("Task not found");
-
-        // 2. Persist inbound message (delegate to shared service)
         await taskService.persistInboundMessage(taskId, body, taskData.messageCount);
-
-        // Pre-stream credit check
         await creditService.checkQuota(user.id);
 
-        // 3. Load task data (delegate to shared service)
+        // 2. Load task data
         const taskMeta = taskData.metadata as TaskMetadata | undefined;
         const { uiMessages, compactionMap, assistantMessageId, oldAssistantMessage } =
           await taskService.loadTaskData(taskId);
-        const lastContextTokens = taskMeta?.contextUsage?.totalTokens;
+        const lastContextTokens = taskMeta?.contextTokens;
 
         log.info("stream.starting", { taskId, msgCount: uiMessages.length, compactionEntries: compactionMap.size });
 
-        // Shared mutable refs — written inside execute, read in onFinish
-        const sandbox = new NodeSandbox(taskId);
-        const abortController = abortManager.create(taskId);
-        let stepUsagesRef: StepUsageData[] = [];
-        let compactionDeps: CompactionDeps | undefined;
-        let contextRef: Awaited<ReturnType<typeof zapvolContextSchema.parse>> | undefined;
-        let errorRef: string | undefined;
+        // 3. Execution session — shared mutable state across callbacks
+        const session: ExecutionSession = {
+          sandbox: new NodeSandbox(taskId),
+          abortController: abortManager.create(taskId),
+          streamStartedAt: Date.now(),
+          stepUsages: [],
+        };
 
-        // Extract explicit model slug from last user message (needed for resolveAgentConfig)
         const lastUserMsg = uiMessages.filter((m) => m.role === "user").pop();
         const explicitModelSlug = (lastUserMsg?.metadata as UserMetadata | undefined)?.modelId;
 
-        // 4. createUIMessageStream
+        // 4. Stream
         const uiStream = createUIMessageStream<ZapvolMessage>({
           originalMessages: uiMessages as ZapvolMessage[],
           generateId: () => assistantMessageId,
+
           execute: async ({ writer }) => {
-            // Context — sandbox instance exists (sync constructor), ensureReady called below
             const context = zapvolContextSchema.parse({
               taskId,
               userId: user.id,
-              sandbox,
+              sandbox: session.sandbox,
               writer,
             });
-            contextRef = context;
+            session.context = context;
             context.write(DataPartEvent.AGENT_INIT, {});
             context.addReminder("Never use emojis or special symbols in the output.");
 
-            // Title generation (fire-and-forget)
-            if (uiMessages.length <= 1) {
-              const firstText = extractContentForTitle(uiMessages[0]?.parts ?? []);
-              void titleService.generateTitle(taskId, firstText).then((title) => {
-                if (title) context.writeTransient(DataPartEvent.TITLE_UPDATED, { taskId, title });
-              });
-            }
+            scheduleTitle(taskId, uiMessages as ZapvolMessage[], context);
 
-            // Parallel: resolve configs + sandbox ready
+            // Resolve agent setup (parallel: tier, keys, config, subagents, sandbox)
             context.writeTransient(DataPartEvent.AGENT_STATE, {
               text: AgentStateKey.BUILDING_AGENT,
               type: "general",
             });
-            const userTier = await creditService.getUserTier(user.id);
+            const { agentConfig, subagentDefs, providerKeys, hasUserKeys } = await resolveAgentSetup(
+              user.id,
+              session.sandbox,
+              explicitModelSlug,
+            );
 
-            const [agentConfig, subagentDefs] = await Promise.all([
-              agentConfigService.resolveAgentConfig(user.id, userTier, explicitModelSlug),
-              agentService
-                .listDetails()
-                .then((agents) => agentConfigService.resolveSubagentDefs(user.id, userTier, agents)),
-              sandbox.ensureReady(),
-            ]);
-
-            context.workspace = process.env.SANDBOX_WORKDIR?.trim() || sandbox.workspace;
+            session.resolvedModelId = agentConfig.modelId;
+            context.workspace = process.env.SANDBOX_WORKDIR?.trim() || session.sandbox.workspace;
             context.subagentDefs = subagentDefs;
 
-            // Build compaction deps (shared by buildAgentStream + onFinish)
+            // Build compaction deps
             context.writeTransient(DataPartEvent.AGENT_STATE, {
               text: AgentStateKey.BUILDING_CONTEXT,
               type: "general",
             });
-            compactionDeps = {
+            session.compactionDeps = createCompactionDeps({
               taskId,
-              storage: {
-                async read(path: string) {
-                  try {
-                    return (await sandbox.readFile({ path })).content;
-                  } catch {
-                    return null;
-                  }
-                },
-                async write(path: string, content: string) {
-                  await sandbox.writeFile({ path, content, createDirs: true });
-                },
-              },
-              createModel: (modelId: string) => createModel(modelId),
+              sandbox: session.sandbox,
+              createModel: (modelId: string) => createModel(modelId, hasUserKeys ? providerKeys : undefined),
               contextWindow: agentConfig.contextWindow,
               compactionModelId: agentConfig.compactionModelId,
               logger: log,
-            };
+            });
+
+            // Memory sandbox (persistent, cross-session)
+            const memorySandbox = new NodeSandbox(undefined, getMemoryWorkspace(user.id));
+            await memorySandbox.ensureReady();
+            const memoryIndex = await createMemoryService({ sandbox: memorySandbox, log }).loadIndex();
+            context.memorySandbox = memorySandbox;
 
             // Connect MCP servers
             context.writeTransient(DataPartEvent.AGENT_STATE, {
@@ -188,123 +314,72 @@ export function createTaskOrchestrator(db: Database) {
             });
             const mcpTools = await agentConfigService.connectMcpTools(user.id, taskId);
 
-            // Build agent stream and merge into writer
-            const { stream: agentStream, stepUsages } = await buildAgentStream({
-              // Core
+            // Run agent stream
+            const { agentResult, stepUsages } = await runAgentStream({
               context,
-              // Model config
               modelId: agentConfig.modelId,
               maxSteps: agentConfig.maxSteps,
               toolKeys: agentConfig.toolKeys,
               stopConditions: agentConfig.stopConditions,
+              providerKeys: hasUserKeys ? providerKeys : undefined,
               mcpTools,
-              // Messages
+              memory: memoryIndex || undefined,
               messages: uiMessages as ZapvolMessage[],
               assistantMessageId,
-              // Compaction
               compactionMap,
-              compactionDeps,
+              compactionDeps: session.compactionDeps,
               lastContextTokens,
-              // Execution
-              abortSignal: abortController.signal,
+              abortSignal: session.abortController.signal,
             });
-            stepUsagesRef = stepUsages;
-            writer.merge(agentStream!);
+            session.stepUsages = stepUsages;
+
+            writer.merge(
+              toUIMessageStream(agentResult, {
+                context,
+                modelId: agentConfig.modelId,
+                assistantMessageId,
+                createdAt: session.streamStartedAt,
+                messages: uiMessages as ZapvolMessage[],
+              }),
+            );
           },
 
-          // 6. onFinish — 接收包含所有 parts（text + tool + reasoning）的最终消息，统一持久化
           onFinish: async ({ messages, isAborted }) => {
             try {
-              // 6a. 取最后一条 assistant 消息
-              const lastMessage = messages?.[messages.length - 1];
-              if (!lastMessage || lastMessage.role !== "assistant") {
-                log.warn("assistant.no_message_on_finish", { taskId });
-                return;
-              }
-
-              const assistantMessage = lastMessage as ZapvolMessage;
-
-              // 6b. 如果 stream 出错（onError 先于 onFinish 执行），将错误信息合并到 metadata
-              if (errorRef) {
-                const meta = (assistantMessage.metadata ?? {}) as Record<string, unknown>;
-                meta.finishReason = "error";
-                meta.error = errorRef;
-                meta.completedAt = Date.now();
-                assistantMessage.metadata = meta as ZapvolMessage["metadata"];
-              }
-
-              // 6c. 持久化 assistant 消息（含 metadata、usage 累加、abort 标记）
-              const contextUsage = stepUsagesRef[stepUsagesRef.length - 1]?.usage;
-              const { roundUsage } = await taskService.saveAssistantMessage(
-                taskId,
-                assistantMessage,
-                abortController.signal.aborted || isAborted,
-                oldAssistantMessage,
-                contextUsage,
-              );
-
-              // 6d. 触发压缩摘要（fire-and-forget）
-              if (compactionDeps) {
-                void taskService.generateCompactionSummary(
-                  taskId,
-                  messages as ZapvolMessage[],
-                  assistantMessage,
-                  compactionDeps,
-                );
-              }
-
-              // 6e. 保存执行记录（token 用量 + 子 agent 执行）
-              const subagentExecs = contextRef?.subagentExecutions ?? [];
-              await taskService.saveExecutionRecords(
+              await finalizeExecution(
                 taskId,
                 user.id,
-                assistantMessage.id,
-                stepUsagesRef,
-                subagentExecs,
+                session,
+                messages as ZapvolMessage[],
+                isAborted,
+                oldAssistantMessage,
               );
-
-              // 6f. 扣减积分（主 agent + 子 agent token 总量）
-              const subagentTokens = subagentExecs.reduce((sum, e) => sum + (e.usage.totalTokens ?? 0), 0);
-              const totalTokens = (roundUsage?.totalTokens ?? 0) + subagentTokens;
-              if (totalTokens > 0) {
-                void creditService.consume(user.id, taskId, totalTokens).catch((err) => {
-                  log.error("credit.consume_failed", { taskId, error: err });
-                });
-              }
-
-              log.info("assistant.persisted", {
-                taskId,
-                messageId: assistantMessage.id,
-                steps: stepUsagesRef.length,
-                tokens: roundUsage?.totalTokens,
-              });
             } catch (error) {
               log.error("assistant.persist_failed", { taskId, error });
             } finally {
               abortManager.remove(taskId);
-              void mcpClientManager.disconnectTask(taskId);
-              void releaseTaskLock(taskId);
+              defer(mcpClientManager.disconnectTask(taskId));
+              await releaseTaskLock(taskId);
             }
           },
 
           onError: (error) => {
             const message =
               error instanceof Error ? error.message : JSON.stringify(error) || "An unexpected error occurred";
-            // AI SDK 可能多次调用 onError（merge catch + execute catch），只记录一次
-            if (!errorRef) {
+            if (!session.error) {
               log.error("stream.error", { taskId, error: message });
-              errorRef = message;
+              session.error = message;
             }
-            return errorRef;
+            return session.error;
           },
         });
 
-        // 7. Return streaming response with stream buffering for resume
+        // 5. Return streaming response with resume buffering
         return createUIMessageStreamResponse({
           stream: uiStream,
           consumeSseStream: async ({ stream: sseStream }) => {
             try {
-              const streamContext = this._getResumableStreamContext();
+              const streamContext = getResumableStreamContext();
               if (streamContext) {
                 await streamContext.saveStream(taskId, () => sseStream);
                 log.info("stream.buffered", { taskId });
@@ -320,12 +395,10 @@ export function createTaskOrchestrator(db: Database) {
       }
     },
 
-    // ============================================================================
-    // Stream recovery
-    // ============================================================================
+    // ── Stream recovery ──
 
     async resumeStream(taskId: string): Promise<ReadableStream<string> | null | undefined> {
-      const streamContext = this._getResumableStreamContext();
+      const streamContext = getResumableStreamContext();
       if (!streamContext) return undefined;
 
       log.info("stream.resuming", { taskId });
@@ -335,19 +408,9 @@ export function createTaskOrchestrator(db: Database) {
     },
 
     async getStreamStatus(taskId: string): Promise<ResumableStreamStatus> {
-      const streamContext = this._getResumableStreamContext();
+      const streamContext = getResumableStreamContext();
       if (!streamContext) return "not_found";
-
       return streamContext.getStreamStatus(taskId);
-    },
-
-    _getResumableStreamContext(): ResumableStreamContext | null {
-      const redis = getRedisClients();
-      if (!redis) return null;
-
-      return createResumableStreamContext({
-        redis: { publisher: redis.publisher, subscriber: redis.subscriber },
-      });
     },
   };
 }

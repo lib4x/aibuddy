@@ -44,9 +44,6 @@ export function AppearancePage() {
               setDarkColor={theme.setDarkColor}
               cardSkin={theme.cardSkin}
               setCardSkin={theme.setCardSkin}
-              fontFamily={theme.fontFamily}
-              setFontFamily={theme.setFontFamily}
-              fontClassNames={{ geist: "font-[Geist]", exo: "font-[Exo_2]" }}
               isMonochrome={theme.isMonochrome}
               setMonochrome={theme.setIsMonochrome}
               isDark={theme.isDark}

@@ -35,6 +35,8 @@ export interface AgentBaseParams {
   mcpTools?: ToolSet;
   /** Per-agent custom instructions — injected into system prompt after core prompt */
   agentInstructions?: string;
+  /** User memory content from Memory service — injected into system prompt */
+  memory?: string;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   providerOptions?: Record<string, any>;
 }
@@ -45,8 +47,6 @@ export interface AgentBaseParams {
 export interface AgentBuildParams extends AgentBaseParams {
   /** Agent type (e.g., "zapvol", "coding") */
   type: string;
-  /** User memory content from Memory service */
-  memory?: string;
   /** Hook executed before each LLM call (for compaction, reminders, cache) */
   prepareStep?: PrepareStepFunction<ToolSet>;
   /** Logger instance (injected by host, use noopLogger as default) */
@@ -54,9 +54,9 @@ export interface AgentBuildParams extends AgentBaseParams {
 }
 
 /**
- * Parameters for building an agent stream.
+ * Parameters for running an agent stream (no UI stream concerns).
  */
-export interface AgentStreamParams extends AgentBaseParams {
+export interface AgentRunParams extends AgentBaseParams {
   // Message input
   /** Original UI messages */
   messages: ZapvolMessage[];
@@ -76,10 +76,22 @@ export interface AgentStreamParams extends AgentBaseParams {
   abortSignal?: AbortSignal;
   /** Timeout configuration */
   timeout?: { chunkMs?: number; stepMs?: number };
+}
 
-  // Output mode
-  /** When true, skip toUIMessageStream() — caller consumes agentResult directly (e.g. WS chat) */
-  skipUIStream?: boolean;
+/**
+ * Options for converting agent result to UI-consumable stream.
+ */
+export interface UIStreamOptions {
+  /** Runtime context (for writing transient state events) */
+  context: ZapvolContext;
+  /** Model ID (written into message metadata) */
+  modelId: string;
+  /** Pre-generated assistant message ID */
+  assistantMessageId: string;
+  /** Message creation timestamp */
+  createdAt: number;
+  /** Original UI messages (passed to toUIMessageStream) */
+  messages: ZapvolMessage[];
 }
 
 // ============================================================================

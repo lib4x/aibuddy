@@ -18,8 +18,8 @@ export interface AgentMessageProps {
   message?: ZapvolMessage;
   /** Server MessageData (from React Query, fallback) */
   legacyMessage?: MessageData;
-  /** 是否是最后一条消息且正在流式传输 */
-  isStreaming?: boolean;
+  /** 该消息是否正在被活跃地流式传输（仅最后一条 assistant 消息在流式期间为 true） */
+  isActiveStream?: boolean;
   addToolOutput?: ToolComponentProps["addToolOutput"];
   addToolApprovalResponse?: ToolComponentProps["addToolApprovalResponse"];
 }
@@ -33,7 +33,7 @@ export interface AgentMessageProps {
 function AgentMessageComponent({
   message,
   legacyMessage,
-  isStreaming,
+  isActiveStream,
   addToolOutput,
   addToolApprovalResponse,
 }: AgentMessageProps) {
@@ -41,7 +41,7 @@ function AgentMessageComponent({
     return (
       <AgentMessageView
         message={message}
-        isStreaming={isStreaming}
+        isActiveStream={isActiveStream}
         addToolOutput={addToolOutput}
         addToolApprovalResponse={addToolApprovalResponse}
       />
@@ -59,16 +59,16 @@ export const AgentMessage = memo(AgentMessageComponent);
 
 function AgentMessageView({
   message,
-  isStreaming = false,
+  isActiveStream = false,
   addToolOutput,
   addToolApprovalResponse,
 }: {
   message: ZapvolMessage;
-  isStreaming?: boolean;
+  isActiveStream?: boolean;
   addToolOutput?: ToolComponentProps["addToolOutput"];
   addToolApprovalResponse?: ToolComponentProps["addToolApprovalResponse"];
 }) {
-  const parts = useAgentMessage(message);
+  const parts = useAgentMessage(message, isActiveStream);
 
   return (
     <MessageBranch defaultBranch={0} key={message.id}>
@@ -85,7 +85,7 @@ function AgentMessageView({
                 key={i}
                 part={part}
                 role={message.role as "user" | "assistant"}
-                isStreaming={isStreaming}
+                isStreaming={isActiveStream}
                 addToolOutput={addToolOutput}
                 addToolApprovalResponse={addToolApprovalResponse}
               />

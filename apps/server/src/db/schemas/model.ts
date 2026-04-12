@@ -102,6 +102,33 @@ export const userApiKey = pgTable(
 );
 
 // ============================================================================
+// User Model (BYOK)
+// ============================================================================
+
+export const userModel = pgTable(
+  "user_model",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    provider: varchar("provider", { length: 50 }).notNull(),
+    slug: varchar("slug", { length: 100 }).notNull(),
+    name: varchar("name", { length: 200 }).notNull(),
+    contextWindow: integer("context_window").default(128000).notNull(),
+    maxOutput: integer("max_output").default(4096).notNull(),
+    inputPrice: real("input_price").default(0).notNull(),
+    outputPrice: real("output_price").default(0).notNull(),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+    updatedAt: timestamp("updated_at").defaultNow().notNull(),
+  },
+  (t) => [
+    index("user_model_user_id_idx").on(t.userId),
+    uniqueIndex("user_model_user_provider_slug_idx").on(t.userId, t.provider, t.slug),
+  ],
+);
+
+// ============================================================================
 // Relations
 // ============================================================================
 
@@ -125,4 +152,8 @@ export const tierConfigRelations = relations(tierConfig, ({ one }) => ({
 
 export const userApiKeyRelations = relations(userApiKey, ({ one }) => ({
   user: one(user, { fields: [userApiKey.userId], references: [user.id] }),
+}));
+
+export const userModelRelations = relations(userModel, ({ one }) => ({
+  user: one(user, { fields: [userModel.userId], references: [user.id] }),
 }));

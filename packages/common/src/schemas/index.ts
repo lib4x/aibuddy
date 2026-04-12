@@ -7,6 +7,7 @@ export * from "./auth";
 export * from "./chat";
 export * from "./credit";
 export * from "./mcp";
+export * from "./memory";
 export * from "./project";
 export * from "./skill";
 export * from "./task";

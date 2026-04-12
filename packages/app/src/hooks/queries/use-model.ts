@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { useModelService } from "../../context/service-context";
-import type { CreateUserModelInput, ModelLookupResult } from "../../contracts/model.contract";
+import type { CreateUserModelInput, ModelLookupResult, UpdateUserModelInput } from "../../contracts/model.contract";
 
 export function useModelList() {
   const model = useModelService();
@@ -35,6 +35,17 @@ export function useAddUserModel() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (input: CreateUserModelInput) => model.addUserModel(input),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["model", "user"] });
+    },
+  });
+}
+
+export function useUpdateUserModel() {
+  const model = useModelService();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, input }: { id: string; input: UpdateUserModelInput }) => model.updateUserModel(id, input),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["model", "user"] });
     },
