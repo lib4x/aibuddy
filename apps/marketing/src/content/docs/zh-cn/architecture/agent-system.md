@@ -34,7 +34,7 @@ Agent 引擎由多个子系统组成，每个子系统都有独立的文档页�
 
 ## 执行循环
 
-![Agent 执行流程](/docs/images/agent-execution-flow.svg)
+![Agent 执行流程](/docs/images/agent-execution-flow_zh.svg)
 
 **任务编排器** 是顶层协调者。单次调用驱动完整生命周期：
 
@@ -65,7 +65,7 @@ Agent 状态转换通过自定义 data part 事件广播到客户端，使 UI �
 
 ## 四层提示词系统
 
-![四层提示词系统](/docs/images/agent-prompt-layers.svg)
+![四层提示词系统](/docs/images/agent-prompt-layers_zh.svg)
 
 系统提示词由四层组装而成，每层有独立的所有者、生命周期和 token 预算：
 
@@ -116,7 +116,7 @@ frontmatter 存储在 `~/zapvol-sandbox/.memory/{userId}/`，通过 `ISandbox` �
 
 ## 上下文压缩
 
-![上下文压缩](/docs/images/agent-compaction.svg)
+![上下文压缩](/docs/images/agent-compaction_zh.svg)
 
 20 步的 Agent 运行很容易达到 100K+ token。压缩系统通过 **三级渐进式压缩** 管理：
 

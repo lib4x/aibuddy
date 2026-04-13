@@ -69,12 +69,20 @@ export async function compact(
     const compacted = compactRounds(messages, roundFallbacks, currentTokens, budget);
     messages = compacted.result;
     currentTokens = compacted.tokensAfter;
+    // 每消费一个 fallback 就在 messages 数组中多出一条 summary 消息，
+    // 该消息语义上属于"已压缩前缀"，initialCount 同步前移避免被机制一/二重复处理
+    if (compacted.consumedCount > 0) {
+      options.initialCount += compacted.consumedCount;
+      options.runtimeCompactedCount += compacted.consumedCount;
+    }
     log.info("compaction.round_degraded", {
       taskId: deps.taskId,
       tokensBefore,
       tokensAfter: currentTokens,
       reduction: tokensBefore - currentTokens,
+      consumedCount: compacted.consumedCount,
       remainingFallbacks: roundFallbacks.length,
+      newInitialCount: options.initialCount,
     });
     if (currentTokens <= budget) return messages;
   }
@@ -131,31 +139,34 @@ export async function compact(
  * @param messages      当前 ModelMessage 数组
  * @param fallbacks     从旧到新排列的 RoundFallback（会被 shift 消费）
  * @param currentTokens 当前预估的 inputTokens
- * @param budget        预算（contextWindow × 0.8）
- * @returns result — 降级后的消息，tokensAfter — 降级后的 token 数
+ * @param budget        预算（contextWindow × BUDGET_RATIO）
+ * @returns result — 降级后的消息，tokensAfter — 降级后的 token 数，consumedCount — 本次消费的 fallback 数
  */
 function compactRounds(
   messages: ModelMessage[],
   fallbacks: RoundFallback[],
   currentTokens: number,
   budget: number,
-): { result: ModelMessage[]; tokensAfter: number } {
+): { result: ModelMessage[]; tokensAfter: number; consumedCount: number } {
   let result = messages;
   let tokens = currentTokens;
+  let consumedCount = 0;
 
   // 保留最后一个 fallback（Rn-1），只消费到倒数第二个
   while (fallbacks.length > 1 && tokens > budget) {
     tokens -= fallbacks[0].tokenReduction;
     result = applyFallback(result, fallbacks);
+    consumedCount++;
   }
 
   // 所有非 Rn-1 都降完了还超 → 最后降级 Rn-1
   if (fallbacks.length === 1 && tokens > budget) {
     tokens -= fallbacks[0].tokenReduction;
     result = applyFallback(result, fallbacks);
+    consumedCount++;
   }
 
-  return { result, tokensAfter: tokens };
+  return { result, tokensAfter: tokens, consumedCount };
 }
 
 /** 消费 fallbacks 的第一个：替换对应区间 → 调整后续位置 */

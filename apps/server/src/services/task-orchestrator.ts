@@ -78,6 +78,12 @@ interface ExecutionSession {
   context?: ZapvolContext;
   resolvedModelId?: string;
   error?: string;
+  /** 读取本轮末尾的 round 压缩边界（plan + runtime），finalizeRound 持久化用 */
+  getCompactedRoundCount?: () => number;
+  /** 读取本轮截断过的 toolCallId 列表（tool 层 index） */
+  getCompactedToolIds?: () => string[];
+  /** 读取本轮应用过 stage 摘要的 anchorToolCallId 列表（stage 层 index） */
+  getCompactedStageIds?: () => string[];
 }
 
 export function createTaskOrchestrator(db: Database, defer: DeferTask = noopDeferTask) {
@@ -161,12 +167,18 @@ export function createTaskOrchestrator(db: Database, defer: DeferTask = noopDefe
 
     // Persist message, accumulate usage, update task metadata
     const contextUsage = session.stepUsages[session.stepUsages.length - 1]?.usage;
+    const compactedRoundCount = session.getCompactedRoundCount?.();
+    const compactedToolIds = session.getCompactedToolIds?.();
+    const compactedStageIds = session.getCompactedStageIds?.();
     const { roundUsage } = await taskService.finalizeRound(
       taskId,
       aiMessage,
       session.abortController.signal.aborted || isAborted,
       oldAssistantMessage,
       contextUsage,
+      compactedRoundCount,
+      compactedToolIds,
+      compactedStageIds,
     );
 
     // Compaction summary (background)
@@ -240,6 +252,12 @@ export function createTaskOrchestrator(db: Database, defer: DeferTask = noopDefe
         const { uiMessages, compactionMap, assistantMessageId, oldAssistantMessage } =
           await taskService.loadTaskData(taskId);
         const lastContextTokens = taskMeta?.contextTokens;
+        // 与 lastContextTokens 配对的三层压缩 index：三层在 prepareInitialMessages
+        // 一次遍历内前置还原（round 层由 resolveRoundStatus，tool/stage 层在 buildResult
+        // per-round 调用 restoreRoundCompactions）
+        const priorCompactedCount = taskMeta?.compactedRoundCount;
+        const priorCompactedToolIds = taskMeta?.compactedToolIds;
+        const priorCompactedStageIds = taskMeta?.compactedStageIds;
 
         log.info("stream.starting", { taskId, msgCount: uiMessages.length, compactionEntries: compactionMap.size });
 
@@ -315,23 +333,30 @@ export function createTaskOrchestrator(db: Database, defer: DeferTask = noopDefe
             const mcpTools = await agentConfigService.connectMcpTools(user.id, taskId);
 
             // Run agent stream
-            const { agentResult, stepUsages } = await runAgentStream({
-              context,
-              modelId: agentConfig.modelId,
-              maxSteps: agentConfig.maxSteps,
-              toolKeys: agentConfig.toolKeys,
-              stopConditions: agentConfig.stopConditions,
-              providerKeys: hasUserKeys ? providerKeys : undefined,
-              mcpTools,
-              memory: memoryIndex || undefined,
-              messages: uiMessages as ZapvolMessage[],
-              assistantMessageId,
-              compactionMap,
-              compactionDeps: session.compactionDeps,
-              lastContextTokens,
-              abortSignal: session.abortController.signal,
-            });
+            const { agentResult, stepUsages, getCompactedRoundCount, getCompactedToolIds, getCompactedStageIds } =
+              await runAgentStream({
+                context,
+                modelId: agentConfig.modelId,
+                maxSteps: agentConfig.maxSteps,
+                toolKeys: agentConfig.toolKeys,
+                stopConditions: agentConfig.stopConditions,
+                providerKeys: hasUserKeys ? providerKeys : undefined,
+                mcpTools,
+                memory: memoryIndex || undefined,
+                messages: uiMessages as ZapvolMessage[],
+                assistantMessageId,
+                compactionMap,
+                compactionDeps: session.compactionDeps,
+                lastContextTokens,
+                priorCompactedCount,
+                priorCompactedToolIds,
+                priorCompactedStageIds,
+                abortSignal: session.abortController.signal,
+              });
             session.stepUsages = stepUsages;
+            session.getCompactedRoundCount = getCompactedRoundCount;
+            session.getCompactedToolIds = getCompactedToolIds;
+            session.getCompactedStageIds = getCompactedStageIds;
 
             writer.merge(
               toUIMessageStream(agentResult, {

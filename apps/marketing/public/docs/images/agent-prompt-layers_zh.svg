@@ -1,0 +1,108 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 780 560" font-family="'Libertinus Mono', monospace">
+  <style>
+    .bg { fill: transparent }
+    .text-primary { fill: #1f2937 }
+    .text-secondary { fill: #6b7280 }
+    .arrow { stroke: #9ca3af }
+    .arrow-head { fill: #9ca3af }
+    .box-warn { fill: #fde68a }
+    .box-data { fill: #bfdbfe }
+    .box-tool { fill: #99f6e4 }
+    .box-user { fill: #bbf7d0 }
+
+    @media (prefers-color-scheme: dark) {
+      .text-primary { fill: #f3f4f6 }
+      .text-secondary { fill: #9ca3af }
+      .arrow { stroke: #6b7280 }
+      .arrow-head { fill: #6b7280 }
+      .box-warn { fill: #451a03 }
+      .box-data { fill: #1e3a5f }
+      .box-tool { fill: #042f2e }
+      .box-user { fill: #052e16 }
+    }
+  </style>
+
+  <defs>
+    <marker id="arr" viewBox="0 0 8 8" refX="7" refY="4"
+            markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 0 1 L 7 4 L 0 7 z" class="arrow-head"/>
+    </marker>
+  </defs>
+
+  <rect width="780" height="560" class="bg"/>
+
+  <!-- Title -->
+  <text x="390" y="36" text-anchor="middle" dominant-baseline="central"
+        font-size="16" font-weight="700" class="text-primary">4层提示词系统</text>
+  <text x="390" y="56" text-anchor="middle" dominant-baseline="central"
+        font-size="11" font-weight="400" class="text-secondary">每层添加上下文 — 在每次 LLM 调用前自上而下组装</text>
+
+  <!-- Layer 1: System Policy (amber) -->
+  <rect x="40" y="80" width="700" height="112" rx="8" class="box-warn"/>
+  <text x="68" y="106" dominant-baseline="central"
+        font-size="13" font-weight="700" class="text-primary">L1  系统策略 (System Policy)</text>
+  <text x="68" y="126" dominant-baseline="central"
+        font-size="10" font-weight="400" class="text-secondary">Agent 角色、行为约束、工作流规则</text>
+  <text x="68" y="146" dominant-baseline="central"
+        font-size="10" font-weight="400" class="text-secondary">策略: P0 法律 > P1 安全 > P2 完整性 > P3 偏好</text>
+  <text x="68" y="164" dominant-baseline="central"
+        font-size="10" font-weight="400" class="text-secondary">工作流: 评估 → 澄清 → 计划 → 执行</text>
+  <text x="420" y="164" dominant-baseline="central"
+        font-size="10" font-weight="400" class="text-secondary">输出: Markdown，禁止编造</text>
+
+  <!-- Arrow 1-2 -->
+  <line x1="390" y1="192" x2="390" y2="210" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
+
+  <!-- Layer 2: Memory / Context (blue) -->
+  <rect x="40" y="212" width="700" height="88" rx="8" class="box-data"/>
+  <text x="68" y="236" dominant-baseline="central"
+        font-size="13" font-weight="700" class="text-primary">L2  记忆 / 上下文 (Memory / Context)</text>
+  <text x="68" y="256" dominant-baseline="central"
+        font-size="10" font-weight="400" class="text-secondary">对话历史、压缩摘要、任务元数据</text>
+  <text x="68" y="276" dominant-baseline="central"
+        font-size="10" font-weight="400" class="text-secondary">历史消息</text>
+  <text x="280" y="276" dominant-baseline="central"
+        font-size="10" font-weight="400" class="text-secondary">轮次压缩摘要</text>
+  <text x="540" y="276" dominant-baseline="central"
+        font-size="10" font-weight="400" class="text-secondary">任务 + 项目上下文</text>
+
+  <!-- Arrow 2-3 -->
+  <line x1="390" y1="300" x2="390" y2="318" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
+
+  <!-- Layer 3: Tool Instructions (teal) -->
+  <rect x="40" y="320" width="700" height="88" rx="8" class="box-tool"/>
+  <text x="68" y="344" dominant-baseline="central"
+        font-size="13" font-weight="700" class="text-primary">L3  工具指令 (Tool Instructions)</text>
+  <text x="68" y="364" dominant-baseline="central"
+        font-size="10" font-weight="400" class="text-secondary">动态构建 — 基于已启用的工具、技能和 MCP 服务</text>
+  <text x="68" y="384" dominant-baseline="central"
+        font-size="10" font-weight="400" class="text-secondary">11 个内置工具</text>
+  <text x="240" y="384" dominant-baseline="central"
+        font-size="10" font-weight="400" class="text-secondary">Skill 元数据 (Skill Metadata)</text>
+  <text x="420" y="384" dominant-baseline="central"
+        font-size="10" font-weight="400" class="text-secondary">MCP 服务工具</text>
+  <text x="590" y="384" dominant-baseline="central"
+        font-size="10" font-weight="400" class="text-secondary">使用指南</text>
+
+  <!-- Arrow 3-4 -->
+  <line x1="390" y1="408" x2="390" y2="426" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
+
+  <!-- Layer 4: Environment (green) -->
+  <rect x="40" y="428" width="700" height="88" rx="8" class="box-user"/>
+  <text x="68" y="452" dominant-baseline="central"
+        font-size="13" font-weight="700" class="text-primary">L4  运行环境 (Environment)</text>
+  <text x="68" y="472" dominant-baseline="central"
+        font-size="10" font-weight="400" class="text-secondary">执行时注入的运行时上下文</text>
+  <text x="68" y="492" dominant-baseline="central"
+        font-size="10" font-weight="400" class="text-secondary">工作区路径</text>
+  <text x="240" y="492" dominant-baseline="central"
+        font-size="10" font-weight="400" class="text-secondary">沙箱能力</text>
+  <text x="420" y="492" dominant-baseline="central"
+        font-size="10" font-weight="400" class="text-secondary">用户偏好</text>
+  <text x="590" y="492" dominant-baseline="central"
+        font-size="10" font-weight="400" class="text-secondary">当前项目</text>
+
+  <!-- Bottom note -->
+  <text x="390" y="540" text-anchor="middle" dominant-baseline="central"
+        font-size="10" font-weight="400" class="text-secondary">L1 每个 Agent 固定。L2 随对话增长。L3 按配置变化。L4 每次执行变化。</text>
+</svg>

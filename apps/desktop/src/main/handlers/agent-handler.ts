@@ -16,7 +16,7 @@
 import { createUIMessageStream, createUIMessageStreamResponse, type UIMessageStreamWriter } from "ai";
 import { ipcMain, type BrowserWindow } from "electron";
 
-import type { ZapvolMessage } from "@zapvol/common";
+import type { TaskMetadata, ZapvolMessage } from "@zapvol/common";
 import { AgentStateKey, DataPartEvent, extractContentForTitle } from "@zapvol/common";
 import {
   createCompactionDeps,
@@ -120,9 +120,14 @@ export function registerAgentHandlers(
         const taskDetail = await taskService.get(LOCAL_USER, taskId);
         await taskService.persistInboundMessage(taskId, body, taskDetail.messageCount);
 
-        // 2. Load task data from DB (messages, compactionMap, assistantMessageId)
-        const { uiMessages, compactionMap, assistantMessageId, oldAssistantMessage } =
+        // 2. Load task data from DB (messages, compactionMap, assistantMessageId, metadata)
+        const { uiMessages, compactionMap, assistantMessageId, oldAssistantMessage, taskMetadata } =
           await taskService.loadTaskData(taskId);
+        const taskMeta = taskMetadata as TaskMetadata | null;
+        const lastContextTokens = taskMeta?.contextTokens;
+        const priorCompactedCount = taskMeta?.compactedRoundCount;
+        const priorCompactedToolIds = taskMeta?.compactedToolIds;
+        const priorCompactedStageIds = taskMeta?.compactedStageIds;
 
         log.info("stream.starting", { taskId, msgCount: uiMessages.length, compactionEntries: compactionMap.size });
 
@@ -132,6 +137,9 @@ export function registerAgentHandlers(
         let stepUsagesRef: StepUsageData[] = [];
         let compactionDeps: CompactionDeps | undefined;
         let contextRef: Awaited<ReturnType<typeof zapvolContextSchema.parse>> | undefined;
+        let getCompactedRoundCountRef: (() => number) | undefined;
+        let getCompactedToolIdsRef: (() => string[]) | undefined;
+        let getCompactedStageIdsRef: (() => string[]) | undefined;
 
         // 4. Resolve agent config
         // Extract model from last user message in DB (same as server task-orchestrator)
@@ -192,24 +200,32 @@ export function registerAgentHandlers(
               type: "progress",
             });
 
-            const { agentResult, stepUsages } = await runAgentStream({
-              context,
-              modelId: agentConfig.modelId,
-              maxSteps: agentConfig.maxSteps,
-              toolKeys: agentConfig.toolKeys,
-              stopConditions: agentConfig.stopConditions,
-              providerKeys: hasUserKeys ? providerKeys : undefined,
-              memory: memoryIndex || undefined,
-              // Messages
-              messages: uiMessages as ZapvolMessage[],
-              assistantMessageId,
-              // Compaction
-              compactionMap,
-              compactionDeps,
-              // Execution
-              abortSignal: abortController.signal,
-            });
+            const { agentResult, stepUsages, getCompactedRoundCount, getCompactedToolIds, getCompactedStageIds } =
+              await runAgentStream({
+                context,
+                modelId: agentConfig.modelId,
+                maxSteps: agentConfig.maxSteps,
+                toolKeys: agentConfig.toolKeys,
+                stopConditions: agentConfig.stopConditions,
+                providerKeys: hasUserKeys ? providerKeys : undefined,
+                memory: memoryIndex || undefined,
+                // Messages
+                messages: uiMessages as ZapvolMessage[],
+                assistantMessageId,
+                // Compaction
+                compactionMap,
+                compactionDeps,
+                lastContextTokens,
+                priorCompactedCount,
+                priorCompactedToolIds,
+                priorCompactedStageIds,
+                // Execution
+                abortSignal: abortController.signal,
+              });
             stepUsagesRef = stepUsages;
+            getCompactedRoundCountRef = getCompactedRoundCount;
+            getCompactedToolIdsRef = getCompactedToolIds;
+            getCompactedStageIdsRef = getCompactedStageIds;
 
             const agentStream = toUIMessageStream(agentResult, {
               context,
@@ -240,6 +256,9 @@ export function registerAgentHandlers(
                 abortController.signal.aborted || isAborted,
                 oldAssistantMessage,
                 contextUsage,
+                getCompactedRoundCountRef?.(),
+                getCompactedToolIdsRef?.(),
+                getCompactedStageIdsRef?.(),
               );
 
               // Compaction summary (fire-and-forget)

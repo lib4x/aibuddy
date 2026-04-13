@@ -110,12 +110,29 @@ export interface RoundFallback {
 // 工具截断状态（机制一，跨步骤持久化）
 // ============================================================================
 
-/** 已截断的工具记录（跨步骤持久化） */
+/** 已截断的工具记录（跨步骤持久化 + 跨轮次持久化用作 index） */
 export interface TruncationState {
-  /** 已截断的 toolCallId 集合（避免重复扫描） */
+  /**
+   * 已截断的 toolCallId 集合（决策 index）。
+   *
+   * 双重作用：
+   *   - 步骤内：避免重复扫描已处理的 tool part
+   *   - 跨轮次：finalizeRound 持久化为 TaskMetadata.compactedToolIds，次轮前置还原时用作"应用清单"
+   */
   tools: Set<string>;
   /** 累计节省的 tokens（观测用，不参与压缩决策） */
   totalReduction: number;
+}
+
+/**
+ * Stage 压缩应用记录（跨步骤持久化 + 跨轮次持久化用作 index）。
+ *
+ * 与 TruncationState 对称：cache（.stage.json）只是潜在压缩内容，
+ * applied 集合记录"本轮实际生效的 stage"，与 lastContextTokens 配对。
+ */
+export interface StageState {
+  /** 本轮实际应用过 stage 摘要的 anchorToolCallId 集合（决策 index） */
+  applied: Set<string>;
 }
 
 // ============================================================================
@@ -179,7 +196,13 @@ export interface CachedStageSummary extends StageSummary {
 
 /** compact() 的内部参数（由 createStepCompactor 构建，跨步骤共享） */
 export interface StepCompactorOptions {
-  /** 前缀中的摘要消息数（不参与步骤内压缩） */
+  /**
+   * 前缀中的摘要消息数（不参与步骤内压缩）。
+   *
+   * 初始值来自 prepareInitialMessages 的 initialMessageCount，每次 compactRounds
+   * 消费一个 fallback（raw → summary）后递增，保证 messages.slice(initialCount)
+   * 始终只包含活跃/未压缩区。
+   */
   initialCount: number;
   /** LLM 摘要冷却状态 */
   summarizationCooldown: { lastSummaryTokens: number };
@@ -189,6 +212,15 @@ export interface StepCompactorOptions {
   roundFallbacks: RoundFallback[];
   /** 工具截断状态 */
   truncationState: TruncationState;
+  /** Stage 压缩应用状态 */
+  stageState: StageState;
   /** 上一轮末尾的上下文 token 总量（精确值），steps 为 0 时作为初始 token 数 */
   lastContextTokens?: number;
+  /**
+   * 运行时 compactRounds 已消费的 fallback 数（最旧 → 新方向）。
+   *
+   * 跨轮次持久化用：finalizeRound 读取此值 + planCompactedCount 合并后写入
+   * TaskMetadata.compactedRoundCount，次轮 prepareInitialMessages 据此对齐初始状态。
+   */
+  runtimeCompactedCount: number;
 }

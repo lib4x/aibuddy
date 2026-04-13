@@ -54,6 +54,15 @@ const otherLangHref = `/docs/${otherLang}/${slugWithoutLang}`
     <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Merriweather:ital,wght@0,300;0,400;0,700;0,900;1,300;1,400;1,700;1,900&family=Libertinus+Mono&family=Merienda:wght@300..900&display=swap" rel="stylesheet" />
     <title>{title} - Zapvol Docs</title>
+    <style is:global>
+      #toc-list a.toc-active {
+        color: var(--color-accent-hover);
+      }
+      /* Offset fixed nav (h-14) when jumping to a heading via hash. */
+      #docs-content :is(h2, h3, h4)[id] {
+        scroll-margin-top: 5rem;
+      }
+    </style>
     <script is:inline>
       (function() {
         var theme = localStorage.getItem('docs-theme') ||
@@ -214,7 +223,7 @@ const otherLangHref = `/docs/${otherLang}/${slugWithoutLang}`
                   href={`#${heading.slug}`}
                   data-toc-slug={heading.slug}
                   class:list={[
-                    "block text-xs leading-relaxed transition-colors hover:text-text-primary",
+                    "block py-1 text-xs leading-relaxed transition-colors hover:text-text-primary",
                     heading.depth === 3 ? "pl-3 text-text-tertiary" : "text-text-secondary",
                   ]}
                 >
@@ -301,7 +310,7 @@ const otherLangHref = `/docs/${otherLang}/${slugWithoutLang}`
       // ── TOC scroll-spy (IntersectionObserver) ──
       const tocLinks = document.querySelectorAll<HTMLAnchorElement>('[data-toc-slug]');
       if (tocLinks.length > 0) {
-        const ACTIVE_CLASSES = ['text-accent-hover', 'font-medium'];
+        const ACTIVE_CLASSES = ['toc-active'];
         const linkMap = new Map<string, HTMLAnchorElement>();
         tocLinks.forEach((link) => linkMap.set(link.dataset.tocSlug!, link));
 
@@ -311,14 +320,26 @@ const otherLangHref = `/docs/${otherLang}/${slugWithoutLang}`
           if (id === currentId) return;
           const prev = linkMap.get(currentId);
           const next = linkMap.get(id);
-          if (prev) ACTIVE_CLASSES.forEach((c) => prev.classList.remove(c));
-          if (next) ACTIVE_CLASSES.forEach((c) => next.classList.add(c));
+          if (prev) {
+            ACTIVE_CLASSES.forEach((c) => prev.classList.remove(c));
+            prev.removeAttribute('aria-current');
+          }
+          if (next) {
+            ACTIVE_CLASSES.forEach((c) => next.classList.add(c));
+            next.setAttribute('aria-current', 'location');
+            next.scrollIntoView({ block: 'nearest' });
+          }
           currentId = id;
         }
 
-        // Activate first item on load
+        // Honor URL hash on load, otherwise activate the first item
+        const hashId = decodeURIComponent(location.hash.slice(1));
+        if (hashId && linkMap.has(hashId)) currentId = hashId;
         const firstLink = linkMap.get(currentId);
-        if (firstLink) ACTIVE_CLASSES.forEach((c) => firstLink.classList.add(c));
+        if (firstLink) {
+          ACTIVE_CLASSES.forEach((c) => firstLink.classList.add(c));
+          firstLink.setAttribute('aria-current', 'location');
+        }
 
         const observer = new IntersectionObserver(
           (entries) => {

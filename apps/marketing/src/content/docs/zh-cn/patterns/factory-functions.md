@@ -58,7 +58,7 @@ const counter = new Counter(0);
 
 ### 四阶段生命周期
 
-![工厂函数初始化生命周期](/docs/images/factory-lifecycle.svg)
+![工厂函数初始化生命周期](/docs/images/factory-lifecycle_zh.svg)
 
 以 `createUploadService(db, r2)` 为例，调用时按顺序发生 4 件事：
 
@@ -100,7 +100,7 @@ function createUploadService(db: Database, r2: R2Client) {
 
 ### 闭包作用域：谁能访问什么
 
-![闭包作用域图](/docs/images/factory-closure-scope.svg)
+![闭包作用域图](/docs/images/factory-closure-scope_zh.svg)
 
 闭包的核心机制：
 
@@ -153,11 +153,11 @@ return {
 
 ### 工厂函数 vs Class 初始化对比
 
-![初始化对比](/docs/images/factory-vs-class-init.svg)
+![初始化对比](/docs/images/factory-vs-class-init_zh.svg)
 
 ### 多处引用时会创建几个实例？
 
-![实例化模式](/docs/images/factory-instances.svg)
+![实例化模式](/docs/images/factory-instances_zh.svg)
 
 **答案：取决于你调用了几次，而不是引用了几次。**
 

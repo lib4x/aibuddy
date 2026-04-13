@@ -8,7 +8,7 @@ order: 2
 每个 Agent 技能都遵循相同的 [SKILL.md 规范](https://agentskills.io/specification) — YAML
 frontmatter、markdown 指令和可选的资源目录。但同一格式可以服务于截然不同的目的。以下五种模式各自以不同方式组织内容：不同的指令风格、不同的资源类型、指令与支持文件之间不同的关系。
 
-![模式对比概览](/docs/images/skill-design/pattern-comparison.svg)
+![模式对比概览](/docs/images/skill-design/pattern-comparison_zh.svg)
 
 ---
 
@@ -16,7 +16,7 @@ frontmatter、markdown 指令和可选的资源目录。但同一格式可以服
 
 将库或工具的规范打包为按需加载的知识，Agent 在使用该技术时自动加载。
 
-![Tool Wrapper 模式](/docs/images/skill-design/pattern-tool-wrapper.svg)
+![Tool Wrapper 模式](/docs/images/skill-design/pattern-tool-wrapper_zh.svg)
 
 **核心特征：**
 
@@ -42,7 +42,7 @@ skill/
 
 通过填充可复用的模板来生成文档、报告或配置，每次都保持一致的结构。
 
-![Generator 模式](/docs/images/skill-design/pattern-generator.svg)
+![Generator 模式](/docs/images/skill-design/pattern-generator_zh.svg)
 
 **核心特征：**
 
@@ -70,7 +70,7 @@ skill/
 
 根据存储在 `references/` 中的检查清单评估代码或内容，生成按严重程度分类的评审结果。
 
-![Reviewer 模式](/docs/images/skill-design/pattern-reviewer.svg)
+![Reviewer 模式](/docs/images/skill-design/pattern-reviewer_zh.svg)
 
 **核心特征：**
 
@@ -96,7 +96,7 @@ skill/
 
 反转交互方向 — 技能指示 Agent 在定义的阶段中提出结构化问题，在收集足够信息后才生成输出。
 
-![Inversion 模式](/docs/images/skill-design/pattern-inversion.svg)
+![Inversion 模式](/docs/images/skill-design/pattern-inversion_zh.svg)
 
 **核心特征：**
 
@@ -122,7 +122,7 @@ skill/
 
 定义顺序执行的工作流，每个步骤必须在下一步开始前完成，通过显式门控条件防止跳步。
 
-![Pipeline 模式](/docs/images/skill-design/pattern-pipeline.svg)
+![Pipeline 模式](/docs/images/skill-design/pattern-pipeline_zh.svg)
 
 **核心特征：**
 

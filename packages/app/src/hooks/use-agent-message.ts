@@ -1,16 +1,17 @@
 import { useRef } from "react";
 import { getToolName, isFileUIPart, isReasoningUIPart, isTextUIPart, isToolUIPart } from "ai";
 
-import type { ZapvolMessage, ZapvolMessagePart, ZapvolToolPart } from "@zapvol/common";
+import type { AssistantMetadata, ZapvolMessage, ZapvolMessagePart, ZapvolToolPart } from "@zapvol/common";
 import { TOOL_NAME_WRITE_TODOS } from "@zapvol/common/ai/constants";
 import {
   getDisplayTodo,
+  type TodoCorrection,
   type TodoItem,
   type WriteTodosInput,
   type WriteTodosOutput,
 } from "@zapvol/common/tools/write-todos.tool";
 
-import type { WriteTodosInputWithSubparts } from "@/tools/components/write-todos";
+import type { WriteTodosInputWithSubparts, WriteTodosStatusOverride } from "@/tools/components/write-todos";
 
 // ─────────────────────────────────────────────
 // 类型辅助
@@ -46,23 +47,59 @@ function computeAllDone(part: ZapvolToolPart): boolean {
 /**
  * 将当前 group（一个 write_todos part）与其收集的 subparts 构建为最终展示用的合并 part。
  *
+ * statusOverride 决策树（按优先级）：
+ *  1. wasDropped     — 当前 displayTodo 在 next group 的 todos 中消失（server drop_in_progress）
+ *  2. next/allDone   — 后续还有 group 或当前列表全部完成 → done
+ *  3. finishReason   — 流已终止但 todo 还卡在 in_progress：abort/error 直接对应；其他终止原因按 done 兜底
+ *  4. fallback       — 仍在流式中或没有终态信号 → in_progress
+ *
  * @param group         当前 write_todos tool part（可能已被同 displayTodo 的后续调用更新）
  * @param subparts      该 group 期间产生的非 write_todos 内容（文本、工具调用等）
- * @param hasNextGroup  后续是否还有其他 group（用于决定 statusOverride 和虚线连接）
+ * @param next          下一个 write_todos group（用于判定 dropped 和决定虚线连接）
  * @param allDone       该 group 的任务项是否已全部完成
  * @param isStreaming   消息是否仍在流式传输中（用于控制心跳动画）
+ * @param finishReason  message.metadata.finishReason；流终止后用于兜底 in_progress 的残留态
  */
 function buildMergedPart(
   group: ZapvolToolPart,
   subparts: readonly ZapvolMessagePart[],
-  hasNextGroup: boolean,
+  next: ZapvolToolPart | null,
   allDone: boolean,
-  isStreaming?: boolean,
+  isStreaming: boolean | undefined,
+  finishReason: string | undefined,
 ): ZapvolToolPart {
   const input = (group.input ?? {}) as WriteTodosInput;
   const authoritativeTodos = getTodos(group);
-  // 有后续 group 或全部完成 → 标记为 done；否则为当前活跃项
-  const statusOverride: "done" | "in_progress" = hasNextGroup || allDone ? "done" : "in_progress";
+  const hasNextGroup = next !== null;
+
+  // 检测 dropped：当前 displayTodo 是否在 next group 的合并 todos 中消失
+  const prevDisplayId = getDisplayTodo(authoritativeTodos)?.id;
+  const nextTodos = next ? getTodos(next) : undefined;
+  const wasDropped =
+    !!prevDisplayId && !!nextTodos && !nextTodos.some((t) => t.id === prevDisplayId);
+
+  // 同步从 next.output.corrections 取出对应的解释（供 UI 显示提示文案）
+  const droppedCorrection: TodoCorrection | undefined = wasDropped
+    ? (next?.output as WriteTodosOutput | undefined)?.corrections?.find(
+        (c) => c.todoId === prevDisplayId && c.action === "drop_in_progress",
+      )
+    : undefined;
+
+  let statusOverride: WriteTodosStatusOverride;
+  if (wasDropped) {
+    statusOverride = "dropped";
+  } else if (hasNextGroup || allDone) {
+    statusOverride = "done";
+  } else if (finishReason === "abort") {
+    statusOverride = "aborted";
+  } else if (finishReason === "error") {
+    statusOverride = "error";
+  } else if (finishReason) {
+    // stop / tool-calls / length 等其他终止原因：模型未显式 done 但流已结束，按 done 兜底
+    statusOverride = "done";
+  } else {
+    statusOverride = "in_progress";
+  }
 
   return {
     ...group,
@@ -72,6 +109,7 @@ function buildMergedPart(
       subparts,
       hasNext: hasNextGroup,
       statusOverride,
+      ...(droppedCorrection && { droppedCorrection }),
       isStreaming,
     } as WriteTodosInputWithSubparts,
   };
@@ -103,6 +141,8 @@ function stabilizeToolPart(item: ZapvolToolPart, prev: ZapvolToolPart): ZapvolTo
   if (itemInput?.statusOverride !== prevInput?.statusOverride) return item;
   if (itemInput?.isStreaming !== prevInput?.isStreaming) return item;
   if (itemInput?.todos !== prevInput?.todos) return item;
+  if (itemInput?.droppedCorrection !== prevInput?.droppedCorrection) return item;
+  if (itemInput?.hasNext !== prevInput?.hasNext) return item;
 
   const itemSubs = itemInput?.subparts ?? [];
   const prevSubs = prevInput?.subparts ?? [];
@@ -160,11 +200,17 @@ function stabilizeRefs(result: ZapvolMessagePart[], prevResult: ZapvolMessagePar
  * - 模型每次调用 write_todos 时传入完整的任务项列表，通过 getDisplayTodo 确定「当前活跃任务项」
  * - 活跃任务项相同的连续 write_todos 调用归入同一 group，期间的其他 part 作为 subparts 收集
  * - 活跃任务项变化时，前一个 group 被 flush 为合并 part，开始新 group
+ * - flush 时把【新 group】作为 next 传入 buildMergedPart：用于判定 dropped 和提取对应 correction
  * - 模型可能跳过某些任务项（pending→done 无 in_progress），需要为被跳过的项插入空的占位条目
+ * - 对 dropped 且无 subparts 的 group 静默丢弃（plan 完即被替换、没产出实际工作的场景）
  *
  * 产出的结构供 WriteTodosComponent 渲染为带虚线连接的任务项列表。
  */
-function computeMergedParts(parts: ZapvolMessagePart[], isStreaming?: boolean): ZapvolMessagePart[] {
+function computeMergedParts(
+  parts: ZapvolMessagePart[],
+  isStreaming?: boolean,
+  finishReason?: string,
+): ZapvolMessagePart[] {
   const result: ZapvolMessagePart[] = [];
   let currentGroup: ZapvolToolPart | null = null;
   let currentAllDone = false;
@@ -175,10 +221,28 @@ function computeMergedParts(parts: ZapvolMessagePart[], isStreaming?: boolean): 
     currentAllDone = computeAllDone(part);
   };
 
-  /** 将当前 group 构建为合并 part 并推入 result，重置状态 */
-  const flushGroup = (hasNextGroup: boolean): void => {
+  /**
+   * 将当前 group 构建为合并 part 并推入 result，重置状态。
+   * @param next 下一个 write_todos group（null 表示这是最后一个）
+   */
+  const flushGroup = (next: ZapvolToolPart | null): void => {
     if (!currentGroup) return;
-    result.push(buildMergedPart(currentGroup, subparts, hasNextGroup, currentAllDone, isStreaming));
+
+    // dropped + 无 subparts → 静默丢弃（信息价值低，避免 UI 噪声）
+    if (next) {
+      const prevDisplayId = getDisplayTodo(getTodos(currentGroup))?.id;
+      const nextTodos = getTodos(next);
+      const wasDropped =
+        !!prevDisplayId && !!nextTodos && !nextTodos.some((t) => t.id === prevDisplayId);
+      if (wasDropped && subparts.length === 0) {
+        currentGroup = null;
+        currentAllDone = false;
+        subparts = [];
+        return;
+      }
+    }
+
+    result.push(buildMergedPart(currentGroup, subparts, next, currentAllDone, isStreaming, finishReason));
     currentGroup = null;
     currentAllDone = false;
     subparts = [];
@@ -194,7 +258,7 @@ function computeMergedParts(parts: ZapvolMessagePart[], isStreaming?: boolean): 
 
       // 当前 group 所有任务项已完成 → flush 后将该 part 作为独立项输出
       if (currentAllDone) {
-        flushGroup(false);
+        flushGroup(null);
         result.push(part);
       } else {
         // 否则作为当前活跃任务项的 subpart 收集（step-start 等无关类型会被过滤掉）
@@ -225,8 +289,8 @@ function computeMergedParts(parts: ZapvolMessagePart[], isStreaming?: boolean): 
         // 同一活跃任务项 → 更新 group（保留已收集的 subparts）
         setCurrentGroup(toolPart);
       } else {
-        // 活跃任务项变化 → flush 前一个 group
-        flushGroup(true);
+        // 活跃任务项变化 → flush 前一个 group，把新 group 作为 next 透传
+        flushGroup(toolPart);
 
         // ── 检测被跳过的任务项 ──
         // 模型可能在两次 write_todos 之间把某些任务项从 pending 直接标为 done，
@@ -249,21 +313,15 @@ function computeMergedParts(parts: ZapvolMessagePart[], isStreaming?: boolean): 
               // 之前不是 done，现在是 done → 被跳过了
               if (prevStatus !== undefined && prevStatus !== "done") {
                 const skippedTodos = [{ ...todo }];
-                result.push(
-                  buildMergedPart(
-                    {
-                      ...toolPart,
-                      toolCallId: `${toolPart.toolCallId}_skip_${todo.id}`,
-                      input: { todos: skippedTodos },
-                      // 只保留 todos，不继承原 output 的 corrections 等无关字段
-                      output: { todos: skippedTodos },
-                    } as ZapvolToolPart,
-                    [],
-                    true,
-                    true,
-                    isStreaming,
-                  ),
-                );
+                const synthetic = {
+                  ...toolPart,
+                  toolCallId: `${toolPart.toolCallId}_skip_${todo.id}`,
+                  input: { todos: skippedTodos },
+                  // 只保留 todos，不继承原 output 的 corrections 等无关字段
+                  output: { todos: skippedTodos },
+                } as ZapvolToolPart;
+                // 占位条目都是已完成态：next=synthetic 自身保证 hasNext=true，且不会触发 dropped
+                result.push(buildMergedPart(synthetic, [], synthetic, true, isStreaming, finishReason));
               }
             }
           }
@@ -276,8 +334,8 @@ function computeMergedParts(parts: ZapvolMessagePart[], isStreaming?: boolean): 
     }
   }
 
-  // 收尾：flush 最后一个 group（无后续 → hasNextGroup=false）
-  flushGroup(false);
+  // 收尾：flush 最后一个 group（无后续 → next=null，由 finishReason 决定终态）
+  flushGroup(null);
   return result;
 }
 
@@ -290,6 +348,7 @@ interface PartsMemo {
   processedParts: ZapvolMessagePart[];
   everHadWriteTodos: boolean;
   lastIsStreaming?: boolean;
+  lastFinishReason?: string;
 }
 
 /**
@@ -298,8 +357,12 @@ interface PartsMemo {
  * @param message     消息对象
  * @param isStreaming  该消息是否仍在流式传输中（控制心跳动画和停滞状态）
  *
+ * finishReason 来源：assistant message.metadata.finishReason，由后端在 stream 终止时写入。
+ * 它作为终态兜底信号——即使模型未把最后一项 write_todos 显式标 done，也能把残留的 in_progress
+ * 收尾为 done / aborted / error。
+ *
  * 性能策略：
- * - parts 引用未变且 isStreaming 未变 → 直接复用缓存，O(1)
+ * - parts 引用未变 + isStreaming + finishReason 都未变 → 直接复用缓存，O(1)
  * - 从未出现过 write_todos → 跳过处理，直接透传
  * - 其他情况 → 执行完整合并 + 引用稳定化
  */
@@ -312,8 +375,16 @@ export function useAgentMessage(message: ZapvolMessage, isStreaming?: boolean): 
 
   const memo = memoRef.current;
   const parts = message.parts as ZapvolMessagePart[];
+  const finishReason =
+    message.role === "assistant"
+      ? (message.metadata as AssistantMetadata | undefined)?.finishReason
+      : undefined;
 
-  if (parts === memo.sourceParts && isStreaming === memo.lastIsStreaming) {
+  if (
+    parts === memo.sourceParts &&
+    isStreaming === memo.lastIsStreaming &&
+    finishReason === memo.lastFinishReason
+  ) {
     return memo.processedParts;
   }
 
@@ -325,11 +396,12 @@ export function useAgentMessage(message: ZapvolMessage, isStreaming?: boolean): 
       processedParts: parts,
       everHadWriteTodos: false,
       lastIsStreaming: isStreaming,
+      lastFinishReason: finishReason,
     };
     return parts;
   }
 
-  const merged = computeMergedParts(parts, isStreaming);
+  const merged = computeMergedParts(parts, isStreaming, finishReason);
   const processed = stabilizeRefs(merged, memo.processedParts);
 
   memoRef.current = {
@@ -337,6 +409,7 @@ export function useAgentMessage(message: ZapvolMessage, isStreaming?: boolean): 
     processedParts: processed,
     everHadWriteTodos: true,
     lastIsStreaming: isStreaming,
+    lastFinishReason: finishReason,
   };
 
   return processed;

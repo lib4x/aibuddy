@@ -70,6 +70,26 @@ export interface AgentRunParams extends AgentBaseParams {
   compactionDeps: CompactionDeps;
   /** Previous round's context token count (undefined for first round) */
   lastContextTokens?: number;
+  /**
+   * Previous round's compressed round count (undefined for first round).
+   *
+   * Number of oldest rounds in summary/dropped state when lastContextTokens was measured.
+   * Paired with lastContextTokens for accurate initial budget estimation.
+   */
+  priorCompactedCount?: number;
+  /**
+   * Previous round's applied tool-truncation toolCallIds (Tier 1 index).
+   *
+   * Paired with lastContextTokens; used by prepareInitialMessages's per-round restoration
+   * (restoreRoundCompactions) to eagerly match Rn's end-state exactly.
+   */
+  priorCompactedToolIds?: string[];
+  /**
+   * Previous round's applied stage-summary anchorToolCallIds (Tier 2 stage index).
+   *
+   * Same semantics as priorCompactedToolIds but for stage-aware compaction.
+   */
+  priorCompactedStageIds?: string[];
 
   // Execution control
   /** Abort signal for cancellation */

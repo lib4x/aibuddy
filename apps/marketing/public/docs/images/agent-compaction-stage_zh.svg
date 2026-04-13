@@ -1,0 +1,137 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 620" font-family="'Libertinus Mono', monospace">
+  <style>
+    .bg { fill: transparent }
+    .text-primary { fill: #1f2937 }
+    .text-secondary { fill: #6b7280 }
+    .arrow { stroke: #9ca3af }
+    .arrow-head { fill: #9ca3af }
+    .box-ai { fill: #c7d2fe }
+    .box-data { fill: #bfdbfe }
+    .box-tool { fill: #99f6e4 }
+    .box-warn { fill: #fde68a }
+    .box-neutral { fill: #f3f4f6; stroke: #e5e7eb; stroke-width: 0.5 }
+
+    @media (prefers-color-scheme: dark) {
+      .text-primary { fill: #f3f4f6 }
+      .text-secondary { fill: #9ca3af }
+      .arrow { stroke: #6b7280 }
+      .arrow-head { fill: #6b7280 }
+      .box-ai { fill: #1e1b4b }
+      .box-data { fill: #1e3a5f }
+      .box-tool { fill: #042f2e }
+      .box-warn { fill: #451a03 }
+      .box-neutral { fill: #1f2937; stroke: #374151 }
+    }
+  </style>
+
+  <defs>
+    <marker id="arr" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 0 1 L 7 4 L 0 7 z" class="arrow-head"/>
+    </marker>
+  </defs>
+
+  <rect width="800" height="620" class="bg"/>
+
+  <!-- Title -->
+  <text x="400" y="26" text-anchor="middle" dominant-baseline="central" font-size="14" font-weight="700" class="text-primary">阶段感知压缩 (Stage-aware Compression)</text>
+  <text x="400" y="46" text-anchor="middle" dominant-baseline="central" font-size="10" class="text-secondary">按 write_todos 边界分组 — 压缩已完成阶段，保留活跃阶段原始数据</text>
+
+  <!-- ═══════ BEFORE: flat parts ═══════ -->
+  <text x="40" y="78" dominant-baseline="central" font-size="11" font-weight="700" class="text-primary">压缩前: 助手消息部分 (扁平)</text>
+
+  <!-- Prefix -->
+  <rect x="40" y="96" width="50" height="32" rx="6" class="box-neutral"/>
+  <text x="65" y="112" text-anchor="middle" dominant-baseline="central" font-size="9" class="text-secondary">text</text>
+
+  <!-- Stage 1 parts -->
+  <rect x="98" y="96" width="232" height="32" rx="6" class="box-data"/>
+  <text x="110" y="112" dominant-baseline="central" font-size="9" font-weight="600" class="text-primary">wt:s1=ip</text>
+  <text x="172" y="112" dominant-baseline="central" font-size="9" class="text-primary">read</text>
+  <text x="206" y="112" dominant-baseline="central" font-size="9" class="text-primary">edit</text>
+  <text x="238" y="112" dominant-baseline="central" font-size="9" class="text-primary">test</text>
+  <text x="270" y="112" dominant-baseline="central" font-size="9" font-weight="600" class="text-primary">wt:s1=✓</text>
+
+  <!-- Stage 2 parts -->
+  <rect x="338" y="96" width="220" height="32" rx="6" class="box-data"/>
+  <text x="350" y="112" dominant-baseline="central" font-size="9" font-weight="600" class="text-primary">wt:s2=ip</text>
+  <text x="412" y="112" dominant-baseline="central" font-size="9" class="text-primary">read</text>
+  <text x="446" y="112" dominant-baseline="central" font-size="9" class="text-primary">grep</text>
+  <text x="480" y="112" dominant-baseline="central" font-size="9" class="text-primary">edit</text>
+  <text x="512" y="112" dominant-baseline="central" font-size="9" font-weight="600" class="text-primary">wt:s2=✓</text>
+
+  <!-- Stage 3 parts (active) -->
+  <rect x="566" y="96" width="194" height="32" rx="6" class="box-tool"/>
+  <text x="578" y="112" dominant-baseline="central" font-size="9" font-weight="600" class="text-primary">wt:s3=ip</text>
+  <text x="640" y="112" dominant-baseline="central" font-size="9" class="text-primary">read</text>
+  <text x="674" y="112" dominant-baseline="central" font-size="9" class="text-primary">edit</text>
+  <text x="706" y="112" dominant-baseline="central" font-size="9" class="text-primary">grep</text>
+
+  <!-- Group labels -->
+  <text x="214" y="146" text-anchor="middle" dominant-baseline="central" font-size="10" font-weight="600" class="text-secondary">阶段 1 (已完成)</text>
+  <text x="448" y="146" text-anchor="middle" dominant-baseline="central" font-size="10" font-weight="600" class="text-secondary">阶段 2 (已完成)</text>
+  <text x="663" y="146" text-anchor="middle" dominant-baseline="central" font-size="10" font-weight="600" class="text-secondary">阶段 3 (活跃)</text>
+
+  <!-- Arrow: extractStageGroups -->
+  <line x1="400" y1="162" x2="400" y2="188" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
+  <text x="410" y="175" dominant-baseline="central" font-size="9" class="text-secondary">extractStageGroups()</text>
+
+  <!-- ═══════ GROUPING ═══════ -->
+  <text x="40" y="208" dominant-baseline="central" font-size="11" font-weight="700" class="text-primary">分组: 按 displayTodo 边界</text>
+
+  <!-- Group 1 -->
+  <rect x="40" y="226" width="290" height="80" rx="8" class="box-data"/>
+  <text x="56" y="244" dominant-baseline="central" font-size="10" font-weight="700" class="text-primary">阶段 1: "创建 API 端点"</text>
+  <text x="56" y="264" dominant-baseline="central" font-size="9" class="text-secondary">锚点: tc_05    已完成: true</text>
+  <text x="56" y="284" dominant-baseline="central" font-size="9" class="text-secondary">4 次工具调用 + 2 次 write_todos</text>
+
+  <!-- Group 2 -->
+  <rect x="346" y="226" width="270" height="80" rx="8" class="box-data"/>
+  <text x="362" y="244" dominant-baseline="central" font-size="10" font-weight="700" class="text-primary">阶段 2: "添加身份验证"</text>
+  <text x="362" y="264" dominant-baseline="central" font-size="9" class="text-secondary">锚点: tc_11    已完成: true</text>
+  <text x="362" y="284" dominant-baseline="central" font-size="9" class="text-secondary">3 次工具调用 + 2 次 write_todos</text>
+
+  <!-- Group 3 (active) -->
+  <rect x="632" y="226" width="128" height="80" rx="8" class="box-tool"/>
+  <text x="648" y="244" dominant-baseline="central" font-size="10" font-weight="700" class="text-primary">阶段 3</text>
+  <text x="648" y="264" dominant-baseline="central" font-size="9" class="text-secondary">活跃</text>
+  <text x="648" y="284" dominant-baseline="central" font-size="9" class="text-secondary">保留原始</text>
+
+  <!-- Arrows to cache -->
+  <line x1="185" y1="306" x2="185" y2="336" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
+  <line x1="481" y1="306" x2="481" y2="336" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
+
+  <!-- ═══════ CACHE + LLM ═══════ -->
+  <text x="40" y="356" dominant-baseline="central" font-size="11" font-weight="700" class="text-primary">缓存 + LLM: 对所有未缓存的进行一次调用</text>
+
+  <!-- Cache hit -->
+  <rect x="40" y="374" width="290" height="56" rx="8" class="box-warn"/>
+  <text x="56" y="392" dominant-baseline="central" font-size="10" font-weight="600" class="text-primary">① readStageCache(tc_05)</text>
+  <text x="56" y="412" dominant-baseline="central" font-size="9" class="text-secondary">命中 → 使用缓存摘要</text>
+
+  <!-- Cache miss -->
+  <rect x="346" y="374" width="270" height="56" rx="8" class="box-warn"/>
+  <text x="362" y="392" dominant-baseline="central" font-size="10" font-weight="600" class="text-primary">① readStageCache(tc_11)</text>
+  <text x="362" y="412" dominant-baseline="central" font-size="9" class="text-secondary">未命中 → 加入 LLM 批次</text>
+
+  <!-- LLM batch -->
+  <line x1="481" y1="430" x2="481" y2="454" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
+  <rect x="346" y="458" width="270" height="40" rx="8" class="box-ai"/>
+  <text x="362" y="478" dominant-baseline="central" font-size="10" font-weight="600" class="text-primary">② batchSummarizeStages()</text>
+
+  <!-- Write cache -->
+  <line x1="481" y1="498" x2="481" y2="516" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
+  <text x="362" y="528" dominant-baseline="central" font-size="9" class="text-secondary">③ writeStageCache → .stage.json</text>
+
+  <!-- ═══════ AFTER ═══════ -->
+  <line x1="400" y1="540" x2="400" y2="558" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
+
+  <text x="40" y="574" dominant-baseline="central" font-size="11" font-weight="700" class="text-primary">压缩后: 重建的消息</text>
+
+  <!-- Summary msg -->
+  <rect x="40" y="585" width="340" height="28" rx="6" class="box-ai"/>
+  <text x="56" y="599" dominant-baseline="central" font-size="9" font-weight="600" class="text-primary">user: [阶段 1 摘要] + [阶段 2 摘要]</text>
+
+  <!-- Rebuilt assistant -->
+  <rect x="396" y="585" width="364" height="28" rx="6" class="box-tool"/>
+  <text x="412" y="599" dominant-baseline="central" font-size="9" font-weight="600" class="text-primary">assistant: 前缀 + wt(最新) + 活跃阶段原始数据</text>
+</svg>

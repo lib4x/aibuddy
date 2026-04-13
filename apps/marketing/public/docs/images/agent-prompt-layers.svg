@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 780 558" font-family="'Libertinus Mono', monospace">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 780 560" font-family="'Libertinus Mono', monospace">
   <style>
     .bg { fill: transparent }
     .text-primary { fill: #1f2937 }
@@ -78,7 +78,7 @@
   <text x="68" y="384" dominant-baseline="central"
         font-size="10" font-weight="400" class="text-secondary">11 built-in tools</text>
   <text x="240" y="384" dominant-baseline="central"
-        font-size="10" font-weight="400" class="text-secondary">Skill metadata (L1)</text>
+        font-size="10" font-weight="400" class="text-secondary">Skill metadata</text>
   <text x="420" y="384" dominant-baseline="central"
         font-size="10" font-weight="400" class="text-secondary">MCP server tools</text>
   <text x="590" y="384" dominant-baseline="central"

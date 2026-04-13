@@ -1,5 +1,5 @@
 ---
-title: Architecture Overview
+title: Overview
 description:
   Monorepo topology, dependency boundaries, contract-driven platform abstraction, and layered architecture with
   compile-time DI

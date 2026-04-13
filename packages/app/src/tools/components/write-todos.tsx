@@ -1,13 +1,11 @@
 import { useEffect, useMemo, useState } from "react";
 import type { ComponentType } from "react";
-import { AlertTriangle, CheckCircle } from "lucide-react";
-import z from "zod";
+import { AlertTriangle, CheckCircle, Square, XCircle } from "lucide-react";
 
 import type { ToolComponentProps, ZapvolMessagePart } from "@zapvol/common";
 import {
   getDisplayTodo,
   type TodoCorrection,
-  type todoItemSchema,
   type WriteTodosInput,
   type WriteTodosOutput,
 } from "@zapvol/common/tools/write-todos.tool";
@@ -21,11 +19,21 @@ import {
   QueueSectionTrigger,
 } from "@/components/ai-elements/queue";
 
+/**
+ * 合并 part 的扩展状态：
+ * - done / in_progress：来自 todo 自身的正常状态机
+ * - dropped：模型 re-plan 时把 in_progress 项从列表中移除（server drop_in_progress）
+ * - aborted / error：依据 message.metadata.finishReason 兜底（流终止时把残留的 in_progress 收尾）
+ */
+export type WriteTodosStatusOverride = "done" | "in_progress" | "dropped" | "aborted" | "error";
+
 export type WriteTodosInputWithSubparts = WriteTodosInput & {
   subparts: ZapvolMessagePart[];
-  statusOverride: z.infer<typeof todoItemSchema>["status"];
+  statusOverride: WriteTodosStatusOverride;
   hasNext?: boolean;
   isStreaming?: boolean;
+  /** 当 statusOverride='dropped' 时，server 在下一次 write_todos 调用里记录的解释信息 */
+  droppedCorrection?: TodoCorrection;
 };
 
 /** 消息部分渲染器组件接口 */
@@ -42,23 +50,32 @@ export const WriteTodosComponent = (
   // Use server-merged todos (authoritative) — already set by useAgentMessage via buildMergedPart
   const displayTodo = useMemo(() => getDisplayTodo(input.todos), [input.todos]);
 
-  // Check if this todo was auto-corrected
+  // Correction lookup优先级:
+  // 1. droppedCorrection — 由 useAgentMessage 从下一次 write_todos 的 corrections 中提前取出
+  // 2. data.corrections — 当前调用自身产生的其他 correction（restore_done / block_status_rollback 等）
   const correction = useMemo((): TodoCorrection | undefined => {
+    if (input.droppedCorrection) return input.droppedCorrection;
     if (!data?.corrections || !displayTodo) return undefined;
     return data.corrections.find((c) => c.todoId === displayTodo.id);
-  }, [data?.corrections, displayTodo]);
+  }, [input.droppedCorrection, data?.corrections, displayTodo]);
 
-  const isDone = input.statusOverride === "done";
-  // 心跳仅在流式传输中且未完成时显示；流结束后停止动画，展示静态灰点
-  const showHeartbeat = !isDone && input.isStreaming !== false;
-  const isMuted = isDone || !showHeartbeat;
+  const status = input.statusOverride;
+  const isDone = status === "done";
+  const isDropped = status === "dropped";
+  const isAborted = status === "aborted";
+  const isError = status === "error";
+  const isTerminal = isDone || isDropped || isAborted || isError;
 
-  const [open, setOpen] = useState(!isDone);
+  // 心跳仅在流式传输中且未到终态时显示；终态或流结束后停止动画，展示静态灰点
+  const showHeartbeat = !isTerminal && input.isStreaming !== false;
+  const isMuted = isTerminal || !showHeartbeat;
 
-  // Auto-collapse when todo transitions to done
+  const [open, setOpen] = useState(!isTerminal);
+
+  // Auto-collapse when todo enters any terminal state
   useEffect(() => {
-    if (isDone) setOpen(false);
-  }, [isDone]);
+    if (isTerminal) setOpen(false);
+  }, [isTerminal]);
 
   if (!data || (!input.todos?.length && !isDone)) {
     return null;
@@ -80,10 +97,16 @@ export const WriteTodosComponent = (
         <QueueSectionLabel
           hideArrow={!hasSubparts}
           icon={
-            hasCorrection ? (
+            isDropped ? (
               <AlertTriangle className="text-warning size-4" />
+            ) : isError ? (
+              <XCircle className="text-destructive size-4" />
+            ) : isAborted ? (
+              <Square className="text-muted-foreground size-4" />
             ) : isDone ? (
               <CheckCircle className="text-muted-foreground size-4" />
+            ) : hasCorrection ? (
+              <AlertTriangle className="text-warning size-4" />
             ) : showHeartbeat ? (
               <span className="flex size-4 items-center justify-center">
                 <span className="bg-primary size-2 animate-[var(--animate-heartbeat)] rounded-full" />
@@ -98,7 +121,14 @@ export const WriteTodosComponent = (
             <QueueItemContent className={isMuted && !hasSubparts ? "text-muted-foreground" : "text-foreground"}>
               {displayTodo?.content || "所有待办已完成"}
               {hasCorrection && (
-                <span className="text-warning ml-1.5 text-xs font-normal">({correctionLabel(correction)})</span>
+                <span
+                  className={cn(
+                    "ml-1.5 text-xs font-normal",
+                    isError ? "text-destructive" : isAborted ? "text-muted-foreground" : "text-warning",
+                  )}
+                >
+                  ({correctionLabel(correction, status)})
+                </span>
               )}
             </QueueItemContent>
           }
@@ -118,7 +148,10 @@ export const WriteTodosComponent = (
   );
 };
 
-function correctionLabel(correction: TodoCorrection): string {
+function correctionLabel(correction: TodoCorrection, status: WriteTodosStatusOverride): string {
+  // finishReason 兜底态优先于 server correction action 的字面含义
+  if (status === "aborted") return "aborted";
+  if (status === "error") return "ended with error";
   switch (correction.action) {
     case "restore_done":
       return "auto-restored";

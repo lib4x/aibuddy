@@ -21,7 +21,7 @@ Agent 的系统提示词并非一段整体字符串，而是由 `promptRegistry`
 
 ## 层级架构
 
-![四层提示词系统](/docs/images/agent-prompt-layers.svg)
+![四层提示词系统](/docs/images/agent-prompt-layers_zh.svg)
 
 ### L1 — 系统策略（静态）
 

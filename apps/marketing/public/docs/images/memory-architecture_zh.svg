@@ -1,0 +1,75 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 520" font-family="'Libertinus Mono', monospace">
+  <style>
+    .bg { fill: transparent }
+    .text-primary { fill: #1f2937 }
+    .text-secondary { fill: #6b7280 }
+    .arrow { stroke: #9ca3af }
+    .arrow-head { fill: #9ca3af }
+    .box-ai { fill: #c7d2fe }
+    .box-data { fill: #bfdbfe }
+    .box-user { fill: #bbf7d0 }
+    .box-warn { fill: #fde68a }
+    .box-neutral { fill: #f3f4f6; stroke: #e5e7eb; stroke-width: 0.5 }
+
+    @media (prefers-color-scheme: dark) {
+      .text-primary { fill: #f3f4f6 }
+      .text-secondary { fill: #9ca3af }
+      .arrow { stroke: #6b7280 }
+      .arrow-head { fill: #6b7280 }
+      .box-ai { fill: #1e1b4b }
+      .box-data { fill: #1e3a5f }
+      .box-user { fill: #052e16 }
+      .box-warn { fill: #451a03 }
+      .box-neutral { fill: #1f2937; stroke: #374151 }
+    }
+  </style>
+
+  <defs>
+    <marker id="arr" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 0 1 L 7 4 L 0 7 z" class="arrow-head"/>
+    </marker>
+  </defs>
+
+  <rect width="720" height="520" class="bg"/>
+
+  <!-- Title -->
+  <text x="360" y="24" text-anchor="middle" dominant-baseline="central" font-size="16" font-weight="700" class="text-primary">记忆系统架构 (Memory Architecture)</text>
+  <text x="360" y="44" text-anchor="middle" dominant-baseline="central" font-size="10" class="text-secondary">沙箱 (Sandbox) 文件系统上的三层结构 — 持久化、会话、团队</text>
+
+  <!-- Layer 1: Auto-Memory -->
+  <rect x="40" y="68" width="640" height="120" rx="8" class="box-data"/>
+  <text x="60" y="90" dominant-baseline="central" font-size="13" font-weight="700" class="text-primary">第一层 — 自动记忆 (Auto-Memory)</text>
+  <text x="600" y="90" dominant-baseline="central" font-size="9" font-weight="600" class="text-secondary" text-anchor="end">跨会话 (cross-session)</text>
+  <text x="60" y="112" dominant-baseline="central" font-size="10" class="text-secondary">记忆沙箱中的 .md 文件 + YAML frontmatter（按用户隔离）</text>
+  <text x="60" y="130" dominant-baseline="central" font-size="9" class="text-secondary">路径: ~/zapvol-sandbox/.memory/{userId}/</text>
+  <text x="60" y="148" dominant-baseline="central" font-size="9" class="text-secondary">索引: MEMORY.md (200 行 / 25KB) — 注入系统提示词</text>
+  <text x="60" y="166" dominant-baseline="central" font-size="9" font-weight="600" class="text-primary">写入: save_memory 工具 + 后台 extractMemories()</text>
+
+  <!-- Arrow -->
+  <line x1="360" y1="188" x2="360" y2="212" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
+  <text x="370" y="200" dominant-baseline="central" font-size="8" class="text-secondary">压缩锚点 (compaction anchor)</text>
+
+  <!-- Layer 2: Session Memory -->
+  <rect x="80" y="214" width="560" height="104" rx="8" class="box-ai"/>
+  <text x="100" y="236" dominant-baseline="central" font-size="13" font-weight="700" class="text-primary">第二层 — 会话记忆 (Session Memory)</text>
+  <text x="560" y="236" dominant-baseline="central" font-size="9" font-weight="600" class="text-secondary" text-anchor="end">会话内 (intra-session)</text>
+  <text x="100" y="258" dominant-baseline="central" font-size="10" class="text-secondary">在上下文压缩中存活的结构化笔记</text>
+  <text x="100" y="276" dominant-baseline="central" font-size="9" class="text-secondary">路径: {task-sandbox}/session_memory.md</text>
+  <text x="100" y="294" dominant-baseline="central" font-size="9" font-weight="600" class="text-primary">压缩时 LLM 摘要的锚点（未来）</text>
+
+  <!-- Arrow -->
+  <line x1="360" y1="318" x2="360" y2="342" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
+  <text x="370" y="330" dominant-baseline="central" font-size="8" class="text-secondary">团队范围 (team scope)</text>
+
+  <!-- Layer 3: Team Memory -->
+  <rect x="120" y="344" width="480" height="104" rx="8" class="box-user"/>
+  <text x="140" y="366" dominant-baseline="central" font-size="13" font-weight="700" class="text-primary">第三层 — 团队记忆 (Team Memory)</text>
+  <text x="520" y="366" dominant-baseline="central" font-size="9" font-weight="600" class="text-secondary" text-anchor="end">跨用户 (cross-user)</text>
+  <text x="140" y="388" dominant-baseline="central" font-size="10" class="text-secondary">项目成员之间共享的记忆</text>
+  <text x="140" y="406" dominant-baseline="central" font-size="9" class="text-secondary">路径: ~/zapvol-sandbox/.memory/team/{projectId}/</text>
+  <text x="140" y="424" dominant-baseline="central" font-size="9" font-weight="600" class="text-primary">Web: 共享文件系统 — Desktop: 本地（未来同步）</text>
+
+  <!-- Bottom -->
+  <text x="360" y="478" text-anchor="middle" dominant-baseline="central" font-size="10" font-weight="700" class="text-primary">所有层使用 ISandbox 接口 — agent/memory/ 模块</text>
+  <text x="360" y="498" text-anchor="middle" dominant-baseline="central" font-size="9" class="text-secondary">类型: user | feedback | project | reference — 通过 gray-matter 解析</text>
+</svg>

@@ -14,7 +14,7 @@ Agent 系统中的核心规划工具，让模型将复杂任务拆分为有序�
 - **Agent 流式层**：根据任务完成情况控制模型行为（强制继续调用工具直到所有阶段完成）
 - **前端**：将扁平的工具调用流转换为按任务项分组的可视化结构
 
-![write_todos 全链路工作流](/docs/images/write-todos-overview.svg)
+![write_todos 全链路工作流](/docs/images/write-todos-overview_zh.svg)
 
 ---
 
@@ -183,11 +183,14 @@ return {
 function useAgentMessage(message: ZapvolMessage, isStreaming?: boolean): ZapvolMessagePart[];
 ```
 
-| 层级 | 条件                                                                 | 复杂度                      | 说明                                   |
-| ---- | -------------------------------------------------------------------- | --------------------------- | -------------------------------------- |
-| L0   | `parts === memo.sourceParts && isStreaming === memo.lastIsStreaming` | O(1)                        | 引用未变且流式状态未变，直接返回缓存   |
-| L1   | `!everHadWriteTodos`                                                 | O(n) scan                   | 从未出现过 write_todos，直接透传原数组 |
-| L2   | 有 write_todos                                                       | O(n) merge + O(n) stabilize | 完整合并 + 引用稳定化                  |
+| 层级 | 条件                                                       | 复杂度                      | 说明                                                 |
+| ---- | ---------------------------------------------------------- | --------------------------- | ---------------------------------------------------- |
+| L0   | `parts` + `isStreaming` + `finishReason` 三者全部引用未变  | O(1)                        | 直接返回缓存                                         |
+| L1   | `!everHadWriteTodos`                                       | O(n) scan                   | 从未出现过 write_todos，直接透传原数组               |
+| L2   | 有 write_todos                                             | O(n) merge + O(n) stabilize | 完整合并 + 引用稳定化                                |
+
+`finishReason` 来自 `message.metadata.finishReason`（assistant 消息），由 server 在 stream 终止时写入（`stop` /
+`tool-calls` / `length` / `abort` / `error`）。它作为终态兜底信号纳入 memo key 与决策树。
 
 ### 5.2 computeMergedParts 分组算法
 
@@ -199,56 +202,106 @@ function useAgentMessage(message: ZapvolMessage, isStreaming?: boolean): ZapvolM
   - 兜底返回第一项
 - **group**：displayTodo 相同的连续 write_todos 调用归为一组
 - **subparts**：group 期间产生的非 write_todos 内容（文本、推理、其他工具调用、文件）
+- **next group（lookahead）**：当 displayTodo 切换、当前 group 被 flush 时，**新的** write_todos 调用作为 `next`
+  传入 `buildMergedPart`，用于判定 dropped 与提取对应 correction
 
 **算法流程：**
 
-![computeMergedParts 算法流程](/docs/images/use-agent-message-algorithm.svg)
+![computeMergedParts 算法流程](/docs/images/use-agent-message-algorithm_zh.svg)
 
 **分组合并示例：**
 
-![分组合并示例](/docs/images/use-agent-message-merge-example.svg)
+![分组合并示例](/docs/images/use-agent-message-merge-example_zh.svg)
 
 合并后每个 group 被包装为 `WriteTodosInputWithSubparts`：
 
 ```typescript
+type WriteTodosStatusOverride =
+  | "done"            // 正常完成（next.todos 含此项 status=done，或 finishReason 兜底）
+  | "in_progress"     // 当前活跃，仍在流式中
+  | "dropped"         // re-plan 丢弃（next.todos 不含此项的 displayTodo）
+  | "aborted"         // finishReason="abort" 且仍卡在 in_progress
+  | "error";          // finishReason="error" 且仍卡在 in_progress
+
 type WriteTodosInputWithSubparts = WriteTodosInput & {
-  subparts: ZapvolMessagePart[]; // 该 group 期间的非 todo 内容
-  hasNext?: boolean; // 后续是否还有 group（控制连接线）
-  statusOverride: "done" | "in_progress"; // 展示状态
-  isStreaming?: boolean; // 控制心跳动画
+  subparts: ZapvolMessagePart[];        // 该 group 期间的非 todo 内容
+  hasNext?: boolean;                     // 后续是否还有 group（控制连接线）
+  statusOverride: WriteTodosStatusOverride;
+  isStreaming?: boolean;                 // 控制心跳动画
+  droppedCorrection?: TodoCorrection;    // statusOverride='dropped' 时由 next.output.corrections 提取
 };
 ```
 
 **注意**：合并时优先使用 `output.todos`（服务端合并后的权威列表），回退到
 `input.todos`（模型原始输出）。这确保了前端展示的状态与服务端维护的不变量一致。
 
-### 5.3 跳过检测
+### 5.3 终态判定决策树
+
+`buildMergedPart` 按以下优先级计算 `statusOverride`，让前端展示语义与 server 的合并语义对齐：
+
+| 优先级 | 条件                                                                         | statusOverride | UI 表现                  |
+| ------ | ---------------------------------------------------------------------------- | -------------- | ------------------------ |
+| 1      | `next.todos` 不含当前 displayTodo（server `drop_in_progress` 的语义对应）    | `dropped`      | ⚠️ 警告图标 + "replaced during re-planning" |
+| 2      | 有 next group **或** 当前列表全 done                                         | `done`         | ✓ CheckCircle             |
+| 3      | `finishReason === "abort"`（仍卡在 in_progress）                             | `aborted`      | ⏹ Square + "aborted"     |
+| 4      | `finishReason === "error"`（仍卡在 in_progress）                             | `error`        | ❌ XCircle + "ended with error" |
+| 5      | `finishReason` 为其他终止值（`stop`/`tool-calls`/`length`/...）              | `done` 兜底    | ✓ CheckCircle             |
+| 6      | 仍在流式中 (`finishReason === undefined`)                                    | `in_progress` | ● 心跳动画                |
+
+**dropped 检测的判定依据**——只看 `next.output.todos` 是否含 prev 的 `displayTodo.id`，不依赖 `corrections` 字段格式：
+
+```typescript
+const wasDropped =
+  !!prevDisplayId && !!nextTodos && !nextTodos.some((t) => t.id === prevDisplayId);
+```
+
+server 是否记录 `drop_in_progress` correction 都不影响判定本身，只影响是否能从 `next.output.corrections`
+中提取一条带 `message` 的解释挂到 `droppedCorrection` 字段（用于 UI 显示提示文案）。
+
+### 5.4 dropped + 空 subparts 静默规则
+
+当一个 group 同时满足两个条件时，`flushGroup` 会**不渲染**它：
+
+1. `wasDropped === true`（被 re-plan 丢弃）
+2. `subparts.length === 0`（plan 完即被替换、未产出任何实际工作）
+
+这避免了"模型刚 plan 一项就立即重新规划掉它"的零产出空壳进入 UI（call2→call3
+之间只有 step-start 的典型场景）。如果 dropped 的 group 期间已经产出了 subparts（例如模型先输出了一段 text 再 re-plan），则保留渲染并在标题旁加 ⚠️
+"replaced during re-planning"，避免丢失中间产出。
+
+### 5.5 跳过检测
 
 当模型在两次 `write_todos`
 之间将某些任务项从 pending/in_progress 直接标记为 done（跳过了 in_progress 阶段），hook 会为这些被跳过的项插入空的占位 group，确保 UI 上每个完成的任务项都有视觉表现。
 
-![跳过检测示例](/docs/images/use-agent-message-skip-detection.svg)
+![跳过检测示例](/docs/images/use-agent-message-skip-detection_zh.svg)
 
-### 5.4 引用稳定化（stabilizeRefs）
+### 5.6 引用稳定化（stabilizeRefs）
 
 流式消息场景下，每次接收新 chunk 都会产生新的 parts 数组。`stabilizeRefs`
 通过逐项对比，复用内容未变的旧引用，使 React 的浅比较能高效命中，避免子组件不必要的重渲染。
 
-![引用稳定化过程](/docs/images/use-agent-message-stabilization.svg)
+合并 part 的关键比对字段：`statusOverride`、`isStreaming`、`todos`、`droppedCorrection`、`hasNext`、`subparts` 元素引用。
+
+![引用稳定化过程](/docs/images/use-agent-message-stabilization_zh.svg)
 
 ---
 
 ## 6. 关键设计决策
 
-| 决策                                      | 理由                                                                |
-| ----------------------------------------- | ------------------------------------------------------------------- |
-| 服务端维护 todos 不变量而非信任模型       | LLM 会遗忘、产生幻觉、回退状态；服务端作为 guardrail 确保数据一致性 |
-| done 项完全不可变（status + content）     | 下游阶段可能依赖已完成阶段的输出，修改会破坏因果链                  |
-| 自动恢复缺失的 done 项                    | 模型可能在重新规划时意外遗漏已完成项，自动恢复避免数据丢失          |
-| 自动晋升首个 pending 为 in_progress       | 模型常忘记在标记 done 的同时推进下一项，自动晋升避免浪费 round-trip |
-| `toolChoice: "required"` 阻止提前退出     | 防止模型在任务未全部完成时跳过剩余阶段直接输出文本                  |
-| corrections 携带 message 字段             | 纠正不是静默操作——模型需要理解发生了什么以避免重复犯错              |
-| 前端优先使用 `output.todos`               | 服务端合并后的结果是权威来源，可能包含自动恢复或纠正的项            |
-| `useRef` 而非 `useMemo`                   | 需要跨渲染周期保持 `everHadWriteTodos` 标记位                       |
-| 流式 part 仅更新不触发 displayTodo 对比   | 流式阶段 input 不完整，displayTodo 计算不可靠                       |
-| 占位 group 的 toolCallId 加 `_skip_` 后缀 | 保证唯一性，避免 React key 冲突                                     |
+| 决策                                                              | 理由                                                                                                       |
+| ----------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| 服务端维护 todos 不变量而非信任模型                               | LLM 会遗忘、产生幻觉、回退状态；服务端作为 guardrail 确保数据一致性                                        |
+| done 项完全不可变（status + content）                             | 下游阶段可能依赖已完成阶段的输出，修改会破坏因果链                                                         |
+| 自动恢复缺失的 done 项                                            | 模型可能在重新规划时意外遗漏已完成项，自动恢复避免数据丢失                                                 |
+| 自动晋升首个 pending 为 in_progress                               | 模型常忘记在标记 done 的同时推进下一项，自动晋升避免浪费 round-trip                                        |
+| `toolChoice: "required"` 阻止提前退出                             | 防止模型在任务未全部完成时跳过剩余阶段直接输出文本                                                         |
+| corrections 携带 message 字段                                     | 纠正不是静默操作——模型需要理解发生了什么以避免重复犯错                                                     |
+| 前端优先使用 `output.todos`                                       | 服务端合并后的结果是权威来源，可能包含自动恢复或纠正的项                                                   |
+| `useRef` 而非 `useMemo`                                           | 需要跨渲染周期保持 `everHadWriteTodos` 标记位                                                              |
+| 流式 part 仅更新不触发 displayTodo 对比                           | 流式阶段 input 不完整，displayTodo 计算不可靠                                                              |
+| 占位 group 的 toolCallId 加 `_skip_` 后缀                         | 保证唯一性，避免 React key 冲突                                                                            |
+| dropped 检测用 `next.todos` presence，不读 corrections            | server 合约的权威信号是合并后的列表本身；presence 检查与 corrections 字段格式解耦，前后端契约更窄          |
+| `metadata.finishReason` 作为终态兜底                              | 流终止时模型未必显式 done 最后一项；finishReason 把残留的 in_progress 收尾为 done/aborted/error，避免悬挂态 |
+| dropped + 空 subparts 静默丢弃                                    | "plan 完即被替换、零产出"的空壳信息价值低；保留 subparts 时才渲染，避免 UI 噪声又不丢失中间产出            |
+| `droppedCorrection` 由 hook 从 next group 提前提取注入到 prev group | 解决 "correction 写在 next.output、但要展示在 prev group" 的归属错位问题，组件无需 lookahead              |

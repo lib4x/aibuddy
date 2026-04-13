@@ -1,0 +1,150 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 440" font-family="'Libertinus Mono', monospace">
+  <style>
+    .bg { fill: transparent }
+    .text-primary { fill: #1f2937 }
+    .text-secondary { fill: #6b7280 }
+    .arrow { stroke: #9ca3af }
+    .arrow-head { fill: #9ca3af }
+    .box-ai { fill: #c7d2fe }
+    .box-data { fill: #bfdbfe }
+    .box-tool { fill: #99f6e4 }
+    .box-user { fill: #bbf7d0 }
+    .box-warn { fill: #fde68a }
+    .box-neutral { fill: #f3f4f6; stroke: #e5e7eb; stroke-width: 0.5 }
+
+    @media (prefers-color-scheme: dark) {
+      .text-primary { fill: #f3f4f6 }
+      .text-secondary { fill: #9ca3af }
+      .arrow { stroke: #6b7280 }
+      .arrow-head { fill: #6b7280 }
+      .box-ai { fill: #1e1b4b }
+      .box-data { fill: #1e3a5f }
+      .box-tool { fill: #042f2e }
+      .box-user { fill: #052e16 }
+      .box-warn { fill: #451a03 }
+      .box-neutral { fill: #1f2937; stroke: #374151 }
+    }
+  </style>
+
+  <defs>
+    <marker id="arr" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 0 1 L 7 4 L 0 7 z" class="arrow-head"/>
+    </marker>
+  </defs>
+
+  <rect width="800" height="440" class="bg"/>
+
+  <!-- Title -->
+  <text x="400" y="26" text-anchor="middle" dominant-baseline="central" font-size="14" font-weight="700" class="text-primary">工具输出截断 (Tool Truncation)</text>
+  <text x="400" y="46" text-anchor="middle" dominant-baseline="central" font-size="10" class="text-secondary">梯度截断 — 最旧优先，最近 N 个受保护，逐工具 compact() 钩子</text>
+
+  <!-- ═══════ Before: tool parts timeline ═══════ -->
+  <text x="40" y="78" dominant-baseline="central" font-size="11" font-weight="700" class="text-primary">截断前: 工具输出部分 (最旧 → 最新)</text>
+
+  <!-- Truncation candidates (oldest) -->
+  <rect x="40" y="96" width="86" height="56" rx="8" class="box-warn"/>
+  <text x="83" y="114" text-anchor="middle" dominant-baseline="central" font-size="10" font-weight="600" class="text-primary">read_file</text>
+  <text x="83" y="132" text-anchor="middle" dominant-baseline="central" font-size="9" class="text-secondary">5K 字符</text>
+
+  <rect x="134" y="96" width="86" height="56" rx="8" class="box-warn"/>
+  <text x="177" y="114" text-anchor="middle" dominant-baseline="central" font-size="10" font-weight="600" class="text-primary">grep</text>
+  <text x="177" y="132" text-anchor="middle" dominant-baseline="central" font-size="9" class="text-secondary">500 匹配</text>
+
+  <rect x="228" y="96" width="86" height="56" rx="8" class="box-warn"/>
+  <text x="271" y="114" text-anchor="middle" dominant-baseline="central" font-size="10" font-weight="600" class="text-primary">execute</text>
+  <text x="271" y="132" text-anchor="middle" dominant-baseline="central" font-size="9" class="text-secondary">3K 标准输出</text>
+
+  <rect x="322" y="96" width="86" height="56" rx="8" class="box-warn"/>
+  <text x="365" y="114" text-anchor="middle" dominant-baseline="central" font-size="10" font-weight="600" class="text-primary">write_file</text>
+  <text x="365" y="132" text-anchor="middle" dominant-baseline="central" font-size="9" class="text-secondary">4K 内容</text>
+
+  <!-- Protected (recent N=6, showing last 4) -->
+  <rect x="432" y="96" width="86" height="56" rx="8" class="box-tool"/>
+  <text x="475" y="114" text-anchor="middle" dominant-baseline="central" font-size="10" font-weight="600" class="text-primary">edit_file</text>
+  <text x="475" y="132" text-anchor="middle" dominant-baseline="central" font-size="9" class="text-secondary">800 字符</text>
+
+  <rect x="526" y="96" width="86" height="56" rx="8" class="box-tool"/>
+  <text x="569" y="114" text-anchor="middle" dominant-baseline="central" font-size="10" font-weight="600" class="text-primary">read_file</text>
+  <text x="569" y="132" text-anchor="middle" dominant-baseline="central" font-size="9" class="text-secondary">2K 字符</text>
+
+  <rect x="620" y="96" width="86" height="56" rx="8" class="box-tool"/>
+  <text x="663" y="114" text-anchor="middle" dominant-baseline="central" font-size="10" font-weight="600" class="text-primary">grep</text>
+  <text x="663" y="132" text-anchor="middle" dominant-baseline="central" font-size="9" class="text-secondary">50 匹配</text>
+
+  <rect x="714" y="96" width="46" height="56" rx="8" class="box-tool"/>
+  <text x="737" y="124" text-anchor="middle" dominant-baseline="central" font-size="10" class="text-primary">...</text>
+
+  <!-- Zone labels -->
+  <text x="220" y="168" text-anchor="middle" dominant-baseline="central" font-size="10" font-weight="600" class="text-secondary">← 截断候选 →</text>
+  <text x="590" y="168" text-anchor="middle" dominant-baseline="central" font-size="10" font-weight="600" class="text-secondary">← 受保护 (最近 N 个) →</text>
+
+  <!-- Arrow -->
+  <line x1="400" y1="182" x2="400" y2="206" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
+  <text x="410" y="195" dominant-baseline="central" font-size="9" class="text-secondary">逐工具 compact()</text>
+
+  <!-- ═══════ Compact hooks ═══════ -->
+  <text x="40" y="226" dominant-baseline="central" font-size="11" font-weight="700" class="text-primary">逐工具 compact() 钩子</text>
+
+  <rect x="40" y="244" width="168" height="72" rx="8" class="box-ai"/>
+  <text x="56" y="262" dominant-baseline="central" font-size="10" font-weight="700" class="text-primary">read_file</text>
+  <text x="56" y="280" dominant-baseline="central" font-size="9" class="text-secondary">5K → 首/末 N 行</text>
+  <text x="56" y="298" dominant-baseline="central" font-size="9" class="text-secondary">[... 省略 120 行 ...]</text>
+
+  <rect x="220" y="244" width="168" height="72" rx="8" class="box-ai"/>
+  <text x="236" y="262" dominant-baseline="central" font-size="10" font-weight="700" class="text-primary">grep</text>
+  <text x="236" y="280" dominant-baseline="central" font-size="9" class="text-secondary">500 → 采样 10 条匹配</text>
+  <text x="236" y="298" dominant-baseline="central" font-size="9" class="text-secondary">+ "还有 490 条匹配"</text>
+
+  <rect x="400" y="244" width="168" height="72" rx="8" class="box-ai"/>
+  <text x="416" y="262" dominant-baseline="central" font-size="10" font-weight="700" class="text-primary">execute</text>
+  <text x="416" y="280" dominant-baseline="central" font-size="9" class="text-secondary">3K → 截断后的输出</text>
+  <text x="416" y="298" dominant-baseline="central" font-size="9" class="text-secondary">退出码始终保留</text>
+
+  <rect x="580" y="244" width="180" height="72" rx="8" class="box-ai"/>
+  <text x="596" y="262" dominant-baseline="central" font-size="10" font-weight="700" class="text-primary">write_file</text>
+  <text x="596" y="280" dominant-baseline="central" font-size="9" class="text-secondary">4K → [已写入 4000 字符]</text>
+  <text x="596" y="298" dominant-baseline="central" font-size="9" class="text-secondary">路径 + 元数据保留</text>
+
+  <!-- Arrow -->
+  <line x1="400" y1="316" x2="400" y2="340" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
+
+  <!-- ═══════ After ═══════ -->
+  <text x="40" y="358" dominant-baseline="central" font-size="11" font-weight="700" class="text-primary">截断后: 已截断 + 已卸载</text>
+
+  <!-- Truncated parts -->
+  <rect x="40" y="374" width="86" height="48" rx="8" class="box-data"/>
+  <text x="83" y="390" text-anchor="middle" dominant-baseline="central" font-size="10" font-weight="600" class="text-primary">read_file</text>
+  <text x="83" y="408" text-anchor="middle" dominant-baseline="central" font-size="8" class="text-secondary">压缩 + 卸载</text>
+
+  <rect x="134" y="374" width="86" height="48" rx="8" class="box-data"/>
+  <text x="177" y="390" text-anchor="middle" dominant-baseline="central" font-size="10" font-weight="600" class="text-primary">grep</text>
+  <text x="177" y="408" text-anchor="middle" dominant-baseline="central" font-size="8" class="text-secondary">压缩 + 卸载</text>
+
+  <rect x="228" y="374" width="86" height="48" rx="8" class="box-data"/>
+  <text x="271" y="390" text-anchor="middle" dominant-baseline="central" font-size="10" font-weight="600" class="text-primary">execute</text>
+  <text x="271" y="408" text-anchor="middle" dominant-baseline="central" font-size="8" class="text-secondary">压缩 + 卸载</text>
+
+  <rect x="322" y="374" width="86" height="48" rx="8" class="box-data"/>
+  <text x="365" y="390" text-anchor="middle" dominant-baseline="central" font-size="10" font-weight="600" class="text-primary">write_file</text>
+  <text x="365" y="408" text-anchor="middle" dominant-baseline="central" font-size="8" class="text-secondary">压缩 + 卸载</text>
+
+  <!-- Protected (unchanged) -->
+  <rect x="432" y="374" width="86" height="48" rx="8" class="box-tool"/>
+  <text x="475" y="390" text-anchor="middle" dominant-baseline="central" font-size="10" font-weight="600" class="text-primary">edit_file</text>
+  <text x="475" y="408" text-anchor="middle" dominant-baseline="central" font-size="8" class="text-secondary">完整保留</text>
+
+  <rect x="526" y="374" width="86" height="48" rx="8" class="box-tool"/>
+  <text x="569" y="390" text-anchor="middle" dominant-baseline="central" font-size="10" font-weight="600" class="text-primary">read_file</text>
+  <text x="569" y="408" text-anchor="middle" dominant-baseline="central" font-size="8" class="text-secondary">完整保留</text>
+
+  <rect x="620" y="374" width="86" height="48" rx="8" class="box-tool"/>
+  <text x="663" y="390" text-anchor="middle" dominant-baseline="central" font-size="10" font-weight="600" class="text-primary">grep</text>
+  <text x="663" y="408" text-anchor="middle" dominant-baseline="central" font-size="8" class="text-secondary">完整保留</text>
+
+  <rect x="714" y="374" width="46" height="48" rx="8" class="box-tool"/>
+  <text x="737" y="398" text-anchor="middle" dominant-baseline="central" font-size="10" class="text-primary">...</text>
+
+  <!-- Offload note -->
+  <text x="220" y="434" text-anchor="middle" dominant-baseline="central" font-size="9" class="text-secondary">完整数据 → .compact.json 缓存 + 卸载存储</text>
+  <text x="590" y="434" text-anchor="middle" dominant-baseline="central" font-size="9" class="text-secondary">最近 N 个完整保留用于 LLM 上下文</text>
+</svg>

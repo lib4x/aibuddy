@@ -11,6 +11,27 @@ import { z } from "zod";
 export const taskMetadataSchema = z.object({
   /** 上一轮结束时的上下文总 token 数 — prepareInitialMessages 用此值判断是否需要压缩 */
   contextTokens: z.number().optional(),
+  /**
+   * 上一轮末处于压缩态（summary/dropped）的 compactable 轮次数。
+   *
+   * 与 contextTokens 成对持久化：三个 index 字段（round / tool / stage）共同描述
+   * contextTokens 对应的压缩快照，次轮前置还原时精确匹配该快照。
+   */
+  compactedRoundCount: z.number().optional(),
+  /**
+   * 上一轮末实际应用过工具截断的 toolCallId 列表（Tier 1 的压缩决策 index）。
+   *
+   * 注意与 {toolCallId}.compact.json 缓存文件的区别：缓存是"潜在可压缩的内容"，
+   * 这个列表是"本轮实际生效的工具截断"。前置还原时只对此列表中的 id 查缓存 + 套用。
+   */
+  compactedToolIds: z.array(z.string()).optional(),
+  /**
+   * 上一轮末实际应用过 stage 摘要的 anchorToolCallId 列表（Tier 2 stage-aware 的压缩决策 index）。
+   *
+   * 与 compactedToolIds 同理：区别于 {anchorToolCallId}.stage.json 缓存，
+   * 这个列表是"本轮实际生效的 stage 摘要"。
+   */
+  compactedStageIds: z.array(z.string()).optional(),
 });
 
 export type TaskMetadata = z.infer<typeof taskMetadataSchema>;

@@ -1,0 +1,71 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 640" font-family="'Libertinus Mono', monospace">
+  <style>
+    .bg { fill: transparent }
+    .text-primary { fill: #1f2937 }
+    .text-secondary { fill: #6b7280 }
+    .box-ai { fill: #c7d2fe }
+    .box-tool { fill: #99f6e4 }
+
+    @media (prefers-color-scheme: dark) {
+      .text-primary { fill: #f3f4f6 }
+      .text-secondary { fill: #9ca3af }
+      .box-ai { fill: #1e1b4b }
+      .box-tool { fill: #042f2e }
+    }
+  </style>
+
+  <rect width="860" height="640" class="bg"/>
+
+  <!-- Title -->
+  <text x="430" y="36" text-anchor="middle" dominant-baseline="central" font-size="16" font-weight="700" class="text-primary">分层架构</text>
+  <text x="430" y="56" text-anchor="middle" dominant-baseline="central" font-size="11" font-weight="400" class="text-secondary">共享层（靛蓝色）与 平台特定层（青色）</text>
+
+  <!-- Legend -->
+  <rect x="268" y="74" width="14" height="14" rx="4" class="box-ai" stroke="none"/>
+  <text x="290" y="81" dominant-baseline="central" font-size="11" font-weight="600" class="text-primary">共享（@zapvol 包）</text>
+  <rect x="490" y="74" width="14" height="14" rx="4" class="box-tool" stroke="none"/>
+  <text x="512" y="81" dominant-baseline="central" font-size="11" font-weight="600" class="text-primary">平台特定（apps）</text>
+
+  <!-- Layer 1: UI — shared (AI) -->
+  <rect x="60" y="104" width="740" height="52" rx="8" class="box-ai" stroke="none"/>
+  <text x="80" y="124" dominant-baseline="central" font-size="13" font-weight="700" class="text-primary">界面层 (UI Layer)</text>
+  <text x="80" y="142" dominant-baseline="central" font-size="10" font-weight="400" class="text-secondary">@zapvol/app — React 组件、页面、布局 (components/ pages/)</text>
+
+  <!-- Layer 2: State — shared -->
+  <rect x="60" y="168" width="740" height="52" rx="8" class="box-ai" stroke="none"/>
+  <text x="80" y="188" dominant-baseline="central" font-size="13" font-weight="700" class="text-primary">状态层 (State Layer)</text>
+  <text x="80" y="206" dominant-baseline="central" font-size="10" font-weight="400" class="text-secondary">@zapvol/app — React Query（服务端状态）+ Zustand（客户端状态）(hooks/ stores/)</text>
+
+  <!-- Layer 3: Contract — shared -->
+  <rect x="60" y="232" width="740" height="52" rx="8" class="box-ai" stroke="none"/>
+  <text x="80" y="252" dominant-baseline="central" font-size="13" font-weight="700" class="text-primary">契约层 (Contract Layer)</text>
+  <text x="80" y="270" dominant-baseline="central" font-size="10" font-weight="400" class="text-secondary">@zapvol/app — XxxService 接口，平台无关 (contracts/)</text>
+
+  <!-- Layer 4: Transport — platform -->
+  <rect x="60" y="296" width="740" height="52" rx="8" class="box-tool" stroke="none"/>
+  <text x="80" y="316" dominant-baseline="central" font-size="13" font-weight="700" class="text-primary">传输层 (Transport Layer)</text>
+  <text x="80" y="334" dominant-baseline="central" font-size="10" font-weight="400" class="text-secondary">HTTP 模块 (web) / IPC 封装 (desktop) (api/modules/ ipc/)</text>
+
+  <!-- Layer 5: Route — platform -->
+  <rect x="60" y="360" width="740" height="52" rx="8" class="box-tool" stroke="none"/>
+  <text x="80" y="380" dominant-baseline="central" font-size="13" font-weight="700" class="text-primary">路由层 (Route Layer)</text>
+  <text x="80" y="398" dominant-baseline="central" font-size="10" font-weight="400" class="text-secondary">Hono 路由 (server) / IPC 处理器 (desktop) (routes/ handlers/)</text>
+
+  <!-- Layer 6: Service — shared -->
+  <rect x="60" y="424" width="740" height="52" rx="8" class="box-ai" stroke="none"/>
+  <text x="80" y="444" dominant-baseline="central" font-size="13" font-weight="700" class="text-primary">服务层 (Service Layer)</text>
+  <text x="80" y="462" dominant-baseline="central" font-size="10" font-weight="400" class="text-secondary">@zapvol/backend — 业务逻辑，100% 跨平台共享 (services/)</text>
+
+  <!-- Layer 7: Repository — platform -->
+  <rect x="60" y="488" width="740" height="52" rx="8" class="box-tool" stroke="none"/>
+  <text x="80" y="508" dominant-baseline="central" font-size="13" font-weight="700" class="text-primary">仓储层 (Repository Layer)</text>
+  <text x="80" y="526" dominant-baseline="central" font-size="10" font-weight="400" class="text-secondary">PostgreSQL (server) / SQLite (desktop) — 相同接口，不同后端 (repositories/)</text>
+
+  <!-- Layer 8: Infra — shared -->
+  <rect x="60" y="552" width="740" height="52" rx="8" class="box-ai" stroke="none"/>
+  <text x="80" y="572" dominant-baseline="central" font-size="13" font-weight="700" class="text-primary">基础设施层 (Infrastructure Layer)</text>
+  <text x="80" y="590" dominant-baseline="central" font-size="10" font-weight="400" class="text-secondary">@zapvol/backend — FileStorage、KeyEncryption、Sandbox、OAuth 接口 (infra/)</text>
+
+  <!-- Bottom note — text only, no background rect -->
+  <text x="430" y="624" text-anchor="middle" dominant-baseline="central" font-size="9" font-weight="400" class="text-secondary">顶部组件在各平台完全一致，仅传输层和存储层有所不同。</text>
+</svg>

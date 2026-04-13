@@ -81,7 +81,7 @@ export function createTaskService(repo: TaskRepository, log: Logger = noopLogger
     // ── Execution ──
 
     async loadTaskData(taskId: string) {
-      const messages = await repo.loadAllMessages(taskId);
+      const [messages, taskData] = await Promise.all([repo.loadAllMessages(taskId), repo.getTaskById(taskId)]);
       const uiMessages = messages.map((msg) => ({
         id: msg.id,
         role: msg.role,
@@ -103,7 +103,13 @@ export function createTaskService(repo: TaskRepository, log: Logger = noopLogger
         }
       }
 
-      return { uiMessages, compactionMap, assistantMessageId, oldAssistantMessage };
+      return {
+        uiMessages,
+        compactionMap,
+        assistantMessageId,
+        oldAssistantMessage,
+        taskMetadata: (taskData?.metadata ?? null) as Record<string, unknown> | null,
+      };
     },
 
     async persistInboundMessage(taskId: string, body: Record<string, unknown>, currentMessageCount: number) {
@@ -140,6 +146,9 @@ export function createTaskService(repo: TaskRepository, log: Logger = noopLogger
       isAborted: boolean,
       oldAssistantMessage?: ZapvolMessage,
       contextUsage?: LanguageModelUsage,
+      compactedRoundCount?: number,
+      compactedToolIds?: string[],
+      compactedStageIds?: string[],
     ) {
       const metadata = (assistantMessage.metadata ?? {}) as AssistantMetadata;
 
@@ -171,10 +180,18 @@ export function createTaskService(repo: TaskRepository, log: Logger = noopLogger
         currentCount,
       );
 
-      // 同步更新 task 级别的 metadata（contextTokens）和消息计数
+      // 同步更新 task 级别的 metadata 和消息计数。
+      // contextTokens + 三个 index（round / tool / stage）共同描述上一轮末的压缩快照，
+      // 必须成对持久化：次轮 prepareInitialMessages 的 per-round restoreRoundCompactions 据此精确还原。
       const existingMeta = (taskData?.metadata ?? {}) as Record<string, unknown>;
       const contextTokens = contextUsage?.totalTokens;
-      const updatedMeta = contextTokens ? { ...existingMeta, contextTokens } : existingMeta;
+      const updatedMeta: Record<string, unknown> = { ...existingMeta };
+      if (contextTokens) {
+        updatedMeta.contextTokens = contextTokens;
+        updatedMeta.compactedRoundCount = compactedRoundCount ?? 0;
+        updatedMeta.compactedToolIds = compactedToolIds ?? [];
+        updatedMeta.compactedStageIds = compactedStageIds ?? [];
+      }
       const finalMsgCount = isNew ? messageCount : currentCount;
       await repo.updateTaskMetadata(taskId, updatedMeta, finalMsgCount);
 

@@ -1,0 +1,96 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 280" font-family="'Libertinus Mono', monospace">
+  <style>
+    .bg { fill: transparent }
+    .text-primary { fill: #1f2937 }
+    .text-secondary { fill: #6b7280 }
+    .arrow { stroke: #9ca3af; fill: none }
+    .arrow-head { fill: #9ca3af }
+    .spread { stroke: #d1d5db; fill: none }
+    .dashed { stroke: #d1d5db; stroke-dasharray: 4,3; fill: none }
+    .box-ai { fill: #c7d2fe }
+    .box-data { fill: #bfdbfe }
+    .box-tool { fill: #99f6e4 }
+    .box-user { fill: #bbf7d0 }
+    .box-warn { fill: #fde68a }
+    .box-neutral { fill: #f9fafb; stroke: #e5e7eb; stroke-width: 0.5 }
+
+    @media (prefers-color-scheme: dark) {
+      .text-primary { fill: #f3f4f6 }
+      .text-secondary { fill: #9ca3af }
+      .arrow { stroke: #6b7280 }
+      .arrow-head { fill: #6b7280 }
+      .spread { stroke: #4b5563 }
+      .dashed { stroke: #4b5563 }
+      .box-ai { fill: #1e1b4b }
+      .box-data { fill: #1e3a5f }
+      .box-tool { fill: #042f2e }
+      .box-user { fill: #052e16 }
+      .box-warn { fill: #451a03 }
+      .box-neutral { fill: #111827; stroke: #374151 }
+    }
+  </style>
+
+  <defs>
+    <marker id="arr" viewBox="0 0 8 8" refX="7" refY="4"
+            markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 0 1 L 7 4 L 0 7 z" class="arrow-head"/>
+    </marker>
+  </defs>
+
+  <rect width="880" height="280" class="bg"/>
+
+  <!-- Title -->
+  <text x="440" y="34" text-anchor="middle" font-size="16" font-weight="700" dominant-baseline="central" class="text-primary">模式: Meta Skill</text>
+  <text x="440" y="54" text-anchor="middle" font-size="11" font-weight="400" dominant-baseline="central" class="text-secondary">一种按需生成新 SKILL.md 文件的技能</text>
+
+  <!-- ── Meta Skill ── -->
+  <rect x="24" y="82" width="148" height="100" rx="8" class="box-ai"/>
+  <text x="98" y="106" text-anchor="middle" font-size="10" font-weight="600" dominant-baseline="central" class="text-primary">&#9998; Meta Skill</text>
+  <text x="98" y="130" text-anchor="middle" font-size="13" font-weight="700" dominant-baseline="central" class="text-primary">skill-creator</text>
+  <text x="98" y="150" text-anchor="middle" font-size="10" font-weight="400" dominant-baseline="central" class="text-secondary">生成有效 SKILL.md</text>
+  <text x="98" y="164" text-anchor="middle" font-size="10" font-weight="400" dominant-baseline="central" class="text-secondary">文件的规则</text>
+
+  <!-- Arrow: meta → L3 spec (right-angle) -->
+  <path d="M 176,112 L 204,112 L 204,104 L 246,104" class="arrow" stroke-width="1" stroke-linejoin="round" marker-end="url(#arr)"/>
+
+  <!-- Arrow: meta → L3 example (right-angle) -->
+  <path d="M 176,152 L 204,152 L 204,160 L 246,160" class="arrow" stroke-width="1" stroke-linejoin="round" marker-end="url(#arr)"/>
+
+  <!-- ── L3 Spec ── -->
+  <rect x="252" y="80" width="150" height="48" rx="8" class="box-warn"/>
+  <text x="327" y="100" text-anchor="middle" font-size="10" font-weight="600" dominant-baseline="central" class="text-primary">L3 参考</text>
+  <text x="327" y="118" text-anchor="middle" font-size="11" font-weight="600" dominant-baseline="central" class="text-primary">specification.md</text>
+
+  <!-- ── L3 Example ── -->
+  <rect x="252" y="138" width="150" height="48" rx="8" class="box-warn"/>
+  <text x="327" y="158" text-anchor="middle" font-size="10" font-weight="600" dominant-baseline="central" class="text-primary">L3 参考</text>
+  <text x="327" y="176" text-anchor="middle" font-size="11" font-weight="600" dominant-baseline="central" class="text-primary">example-skill.md</text>
+
+  <!-- Arrow: L3 → new skill -->
+  <line x1="406" y1="132" x2="490" y2="132" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
+  <text x="448" y="122" text-anchor="middle" font-size="9" font-weight="400" dominant-baseline="central" class="text-secondary">生成</text>
+
+  <!-- ── New SKILL.md ── -->
+  <rect x="496" y="86" width="176" height="92" rx="8" class="box-tool"/>
+  <text x="584" y="110" text-anchor="middle" font-size="10" font-weight="600" dominant-baseline="central" class="text-primary">&#10022; 新 SKILL.md</text>
+  <text x="584" y="136" text-anchor="middle" font-size="11" font-weight="700" dominant-baseline="central" class="text-primary">python-security-review</text>
+  <text x="584" y="158" text-anchor="middle" font-size="10" font-weight="400" dominant-baseline="central" class="text-secondary">符合规范、可移植</text>
+
+  <!-- Arrow: new skill → any agent -->
+  <line x1="676" y1="132" x2="736" y2="132" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
+
+  <!-- ── Any Agent ── -->
+  <rect x="742" y="98" width="114" height="68" rx="8" class="box-user"/>
+  <text x="799" y="126" text-anchor="middle" font-size="16" dominant-baseline="central" class="text-primary">&#9881;</text>
+  <text x="799" y="148" text-anchor="middle" font-size="11" font-weight="600" dominant-baseline="central" class="text-primary">任意 Agent</text>
+
+  <!-- Self-extending loop (right-angle: down → left → up) -->
+  <path d="M 584,182 L 584,224 L 98,224 L 98,186" class="dashed" stroke-width="1" stroke-linejoin="round" marker-end="url(#arr)"/>
+
+  <!-- Self-extending pill -->
+  <rect x="296" y="214" width="90" height="22" rx="11" class="box-ai"/>
+  <text x="341" y="225" text-anchor="middle" font-size="10" font-weight="600" dominant-baseline="central" class="text-primary">自扩展</text>
+
+  <!-- Bottom note -->
+  <text x="440" y="266" text-anchor="middle" font-size="9" font-weight="400" dominant-baseline="central" class="text-secondary">生成的技能遵循相同规范 — 可在所有兼容 Agent 间移植</text>
+</svg>

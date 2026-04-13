@@ -261,28 +261,29 @@ function autoPromote(todos: TodoItem[], corrections: TodoCorrection[]): void {
   });
 }
 
-/** Build the status message returned to the model in the tool result. */
-function buildMessage(todos: TodoItem[]): string {
+/** Build the <system-reminder> payload returned to the model in the tool result. */
+function buildStageReminder(todos: TodoItem[]): string {
   const done = todos.filter((t) => t.status === "done").length;
   const total = todos.length;
   const current = todos.find((t) => t.status === "in_progress");
   const next = todos.find((t) => t.status === "pending");
 
+  let body: string;
   if (done === total) {
-    return total === 0
-      ? "No stages defined. Add at least one todo with status in_progress."
-      : "All stages complete. Deliver the final output to the user now.";
-  }
-
-  if (current) {
+    body =
+      total === 0
+        ? "No stages defined. Add at least one todo with status in_progress."
+        : "All stages complete. Deliver the final output to the user now.";
+  } else if (current) {
     const stage = done + 1;
-    if (next) {
-      return `[Stage ${stage}/${total}] Execute "${current.content}" to completion first — only after output is verified, call write_todos once to mark "${current.content}" done and "${next.content}" in_progress.`;
-    }
-    return `[Stage ${stage}/${total}] Execute "${current.content}" to completion first (final stage) — only after output is verified, mark done then deliver to user.`;
+    body = next
+      ? `[Stage ${stage}/${total}] Execute "${current.content}" to completion first — only after output is verified, call write_todos once to mark "${current.content}" done and "${next.content}" in_progress.`
+      : `[Stage ${stage}/${total}] Execute "${current.content}" to completion first (final stage) — only after output is verified, mark done then deliver to user.`;
+  } else {
+    body = `[Stage ${done + 1}/${total}] No active stage — mark the first pending item as in_progress to begin.`;
   }
 
-  return `[Stage ${done + 1}/${total}] No active stage — mark the first pending item as in_progress to begin.`;
+  return `<system-reminder>\n${body}\n</system-reminder>`;
 }
 
 export const writeTodosServerConfig: ServerToolConfig<typeof writeTodosInputSchema, WriteTodosOutput> = {
@@ -307,10 +308,8 @@ export const writeTodosServerConfig: ServerToolConfig<typeof writeTodosInputSche
 
         context.todos = merged;
 
-        const message = buildMessage(merged);
-
         return {
-          message,
+          message: buildStageReminder(merged),
           todos: merged,
           ...(corrections.length > 0 && { corrections }),
         };

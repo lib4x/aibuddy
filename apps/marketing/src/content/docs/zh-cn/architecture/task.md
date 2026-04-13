@@ -16,7 +16,7 @@ order: 10
 
 ## 架构
 
-![task 子代理委派流程](/docs/images/task-subagent-flow.svg)
+![task 子代理委派流程](/docs/images/task-subagent-flow_zh.svg)
 
 ### 委派流程
 

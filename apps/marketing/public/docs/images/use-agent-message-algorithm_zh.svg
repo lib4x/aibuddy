@@ -1,0 +1,119 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 740 660" font-family="'Libertinus Mono', monospace">
+  <style>
+    .bg { fill: transparent }
+    .text-primary { fill: #1f2937 }
+    .text-secondary { fill: #6b7280 }
+    .arrow { stroke: #9ca3af }
+    .arrow-head { fill: #9ca3af }
+    .box-warn { fill: #fde68a }
+    .box-ai { fill: #c7d2fe }
+    .box-tool { fill: #99f6e4 }
+    .box-user { fill: #bbf7d0 }
+    .box-neutral { fill: #f9fafb; stroke: #e5e7eb; stroke-width: 0.5 }
+    .loop-back { stroke: #d1d5db; stroke-dasharray: 4,3 }
+
+    @media (prefers-color-scheme: dark) {
+      .text-primary { fill: #f3f4f6 }
+      .text-secondary { fill: #9ca3af }
+      .arrow { stroke: #6b7280 }
+      .arrow-head { fill: #6b7280 }
+      .box-warn { fill: #451a03 }
+      .box-ai { fill: #1e1b4b }
+      .box-tool { fill: #042f2e }
+      .box-user { fill: #052e16 }
+      .box-neutral { fill: #111827; stroke: #374151 }
+      .loop-back { stroke: #4b5563 }
+    }
+  </style>
+
+  <defs>
+    <marker id="arr" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 0 1 L 7 4 L 0 7 z" class="arrow-head"/>
+    </marker>
+  </defs>
+
+  <rect width="740" height="660" class="bg"/>
+
+  <text x="370" y="24" text-anchor="middle" dominant-baseline="central" font-size="16" font-weight="700" class="text-primary">computeMergedParts 算法 (Algorithm)</text>
+
+  <!-- START -->
+  <rect x="320" y="46" width="100" height="26" rx="13" class="box-neutral"/>
+  <text x="370" y="59" text-anchor="middle" dominant-baseline="central" font-size="10" class="text-primary">遍历 parts</text>
+  <line x1="370" y1="72" x2="370" y2="94" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
+
+  <!-- Decision 1: isWriteTodosPart? -->
+  <polygon points="370,94 460,124 370,154 280,124" class="box-warn"/>
+  <text x="370" y="122" text-anchor="middle" dominant-baseline="central" font-size="10" font-weight="600" class="text-primary">isWriteTodosPart?</text>
+
+  <!-- NO (left) -->
+  <line x1="280" y1="124" x2="190" y2="124" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
+  <text x="238" y="116" text-anchor="middle" dominant-baseline="central" font-size="9" class="text-secondary">否</text>
+  <rect x="40" y="102" width="150" height="48" rx="8" class="box-neutral"/>
+  <text x="115" y="120" text-anchor="middle" dominant-baseline="central" font-size="10" font-weight="600" class="text-primary">非 todo 部分</text>
+  <text x="115" y="136" text-anchor="middle" dominant-baseline="central" font-size="9" class="text-secondary">push / flush / collect</text>
+
+  <!-- YES (down) -->
+  <line x1="370" y1="154" x2="370" y2="178" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
+  <text x="382" y="168" dominant-baseline="central" font-size="9" class="text-secondary">是</text>
+
+  <!-- Decision 2: isStreamingPart? -->
+  <polygon points="370,178 460,206 370,234 280,206" class="box-warn"/>
+  <text x="370" y="205" text-anchor="middle" dominant-baseline="central" font-size="10" font-weight="600" class="text-primary">isStreamingPart?</text>
+
+  <!-- YES (left) -->
+  <line x1="280" y1="206" x2="190" y2="206" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
+  <text x="238" y="198" text-anchor="middle" dominant-baseline="central" font-size="9" class="text-secondary">是</text>
+  <rect x="40" y="192" width="150" height="30" rx="8" class="box-user"/>
+  <text x="115" y="207" text-anchor="middle" dominant-baseline="central" font-size="10" class="text-primary">流式传输中 → 跳过</text>
+
+  <!-- NO (down) -->
+  <line x1="370" y1="234" x2="370" y2="258" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
+  <text x="382" y="248" dominant-baseline="central" font-size="9" class="text-secondary">否</text>
+
+  <!-- Decision 3: has currentGroup? -->
+  <polygon points="370,258 460,286 370,314 280,286" class="box-warn"/>
+  <text x="370" y="285" text-anchor="middle" dominant-baseline="central" font-size="10" font-weight="600" class="text-primary">有 currentGroup?</text>
+
+  <!-- NO (left) -->
+  <line x1="280" y1="286" x2="190" y2="286" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
+  <text x="238" y="278" text-anchor="middle" dominant-baseline="central" font-size="9" class="text-secondary">否</text>
+  <rect x="40" y="274" width="150" height="26" rx="8" class="box-tool"/>
+  <text x="115" y="287" text-anchor="middle" dominant-baseline="central" font-size="10" class="text-primary">setCurrentGroup</text>
+
+  <!-- YES (down) -->
+  <line x1="370" y1="314" x2="370" y2="338" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
+  <text x="382" y="328" dominant-baseline="central" font-size="9" class="text-secondary">是</text>
+
+  <!-- Decision 4: same displayTodo? -->
+  <polygon points="370,338 470,371 370,404 270,371" class="box-warn"/>
+  <text x="370" y="369" text-anchor="middle" dominant-baseline="central" font-size="10" font-weight="600" class="text-primary">相同 displayTodo?</text>
+  <text x="540" y="371" dominant-baseline="central" font-size="8" class="text-secondary">getDisplayTodo(group) === part</text>
+
+  <!-- YES (left) -->
+  <line x1="270" y1="371" x2="190" y2="371" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
+  <text x="233" y="363" text-anchor="middle" dominant-baseline="central" font-size="9" class="text-secondary">是</text>
+  <rect x="40" y="358" width="150" height="28" rx="8" class="box-tool"/>
+  <text x="115" y="372" text-anchor="middle" dominant-baseline="central" font-size="10" class="text-primary">更新分组 (update group)</text>
+
+  <!-- NO (down) -->
+  <line x1="370" y1="404" x2="370" y2="430" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
+  <text x="382" y="419" dominant-baseline="central" font-size="9" class="text-secondary">否</text>
+
+  <!-- HERO: displayTodo changed -->
+  <rect x="250" y="432" width="240" height="118" rx="8" class="box-ai"/>
+  <text x="370" y="452" text-anchor="middle" dominant-baseline="central" font-size="12" font-weight="700" class="text-primary">displayTodo 已变更 (changed)</text>
+  <text x="266" y="474" dominant-baseline="central" font-size="10" class="text-secondary">1. flushGroup(hasNext=true)</text>
+  <text x="266" y="492" dominant-baseline="central" font-size="10" class="text-secondary">2. 跳过检测 (skip detection):</text>
+  <text x="278" y="508" dominant-baseline="central" font-size="9" class="text-secondary">之前非 done → 现在 done?</text>
+  <text x="278" y="522" dominant-baseline="central" font-size="9" class="text-secondary">→ 插入占位符</text>
+  <text x="266" y="540" dominant-baseline="central" font-size="10" class="text-secondary">3. setCurrentGroup(new)</text>
+
+  <!-- End -->
+  <line x1="370" y1="550" x2="370" y2="578" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
+  <rect x="320" y="580" width="100" height="26" rx="13" class="box-neutral"/>
+  <text x="370" y="593" text-anchor="middle" dominant-baseline="central" font-size="10" class="text-primary">继续</text>
+
+  <!-- Loop backs -->
+  <path d="M 115 150 V 170 L 710 170 V 52 H 425" fill="none" class="loop-back" stroke-width="0.75" marker-end="url(#arr)"/>
+  <path d="M 115 222 V 242 L 715 242 V 50 H 428" fill="none" class="loop-back" stroke-width="0.75" marker-end="url(#arr)"/>
+</svg>

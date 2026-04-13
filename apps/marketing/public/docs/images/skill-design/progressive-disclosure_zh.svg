@@ -1,0 +1,117 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 780 340" font-family="'Libertinus Mono', monospace">
+  <style>
+    .bg { fill: transparent }
+    .text-primary { fill: #1f2937 }
+    .text-secondary { fill: #6b7280 }
+    .arrow { stroke: #9ca3af; fill: none }
+    .arrow-head { fill: #9ca3af }
+    .spread { stroke: #d1d5db; fill: none }
+    .dashed { stroke: #d1d5db; stroke-dasharray: 4,3; fill: none }
+    .box-ai { fill: #c7d2fe }
+    .box-data { fill: #bfdbfe }
+    .box-tool { fill: #99f6e4 }
+    .box-user { fill: #bbf7d0 }
+    .box-warn { fill: #fde68a }
+    .box-neutral { fill: #f9fafb; stroke: #e5e7eb; stroke-width: 0.5 }
+
+    @media (prefers-color-scheme: dark) {
+      .text-primary { fill: #f3f4f6 }
+      .text-secondary { fill: #9ca3af }
+      .arrow { stroke: #6b7280 }
+      .arrow-head { fill: #6b7280 }
+      .spread { stroke: #4b5563 }
+      .dashed { stroke: #4b5563 }
+      .box-ai { fill: #1e1b4b }
+      .box-data { fill: #1e3a5f }
+      .box-tool { fill: #042f2e }
+      .box-user { fill: #052e16 }
+      .box-warn { fill: #451a03 }
+      .box-neutral { fill: #111827; stroke: #374151 }
+    }
+  </style>
+
+  <defs>
+    <marker id="arr" viewBox="0 0 8 8" refX="7" refY="4"
+            markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 0 1 L 7 4 L 0 7 z" class="arrow-head"/>
+    </marker>
+  </defs>
+
+  <rect width="780" height="340" class="bg"/>
+
+  <!-- Title -->
+  <text x="390" y="28" text-anchor="middle" font-size="16" font-weight="700" dominant-baseline="central" class="text-primary">渐进式披露: L1 / L2 / L3</text>
+  <text x="390" y="48" text-anchor="middle" font-size="11" font-weight="400" dominant-baseline="central" class="text-secondary">技能按需加载知识，而非一次性全部加载</text>
+
+  <!-- ════════════ LEFT COLUMN: Without Skills ════════════ -->
+  <text x="185" y="76" text-anchor="middle" font-size="13" font-weight="700" dominant-baseline="central" class="text-primary">无技能</text>
+  <text x="185" y="92" text-anchor="middle" font-size="10" font-weight="400" dominant-baseline="central" class="text-secondary">系统提示词方案</text>
+
+  <!-- Large warn box: ALL Instructions -->
+  <rect x="60" y="108" width="250" height="80" rx="8" class="box-warn"/>
+  <text x="185" y="140" text-anchor="middle" font-size="13" font-weight="700" dominant-baseline="central" class="text-primary">全部指令</text>
+  <text x="185" y="162" text-anchor="middle" font-size="10" font-weight="400" dominant-baseline="central" class="text-secondary">每次调用加载 ~1,500 tokens</text>
+
+  <!-- Row of small pills representing skills -->
+  <rect x="60" y="200" width="44" height="20" rx="10" class="box-ai"/>
+  <rect x="110" y="200" width="44" height="20" rx="10" class="box-tool"/>
+  <rect x="160" y="200" width="44" height="20" rx="10" class="box-data"/>
+  <rect x="210" y="200" width="44" height="20" rx="10" class="box-user"/>
+  <rect x="260" y="200" width="44" height="20" rx="10" class="box-warn"/>
+  <text x="82" y="210" text-anchor="middle" font-size="8" font-weight="400" dominant-baseline="central" class="text-primary">s1</text>
+  <text x="132" y="210" text-anchor="middle" font-size="8" font-weight="400" dominant-baseline="central" class="text-primary">s2</text>
+  <text x="182" y="210" text-anchor="middle" font-size="8" font-weight="400" dominant-baseline="central" class="text-primary">s3</text>
+  <text x="232" y="210" text-anchor="middle" font-size="8" font-weight="400" dominant-baseline="central" class="text-primary">...</text>
+  <text x="282" y="210" text-anchor="middle" font-size="8" font-weight="400" dominant-baseline="central" class="text-primary">s20</text>
+
+  <!-- Bottom text -->
+  <text x="185" y="240" text-anchor="middle" font-size="10" font-weight="600" dominant-baseline="central" class="text-secondary">20 个技能 = ~20,000 tokens (全部预加载)</text>
+
+  <!-- ════════════ Vertical Divider (whitespace only) ════════════ -->
+
+  <!-- ════════════ RIGHT COLUMN: With Skills ════════════ -->
+  <text x="570" y="76" text-anchor="middle" font-size="13" font-weight="700" dominant-baseline="central" class="text-primary">有技能</text>
+  <text x="570" y="92" text-anchor="middle" font-size="10" font-weight="400" dominant-baseline="central" class="text-secondary">渐进式披露方案</text>
+
+  <!-- L1: Metadata box -->
+  <rect x="400" y="108" width="110" height="80" rx="8" class="box-data"/>
+  <text x="455" y="128" text-anchor="middle" font-size="11" font-weight="600" dominant-baseline="central" class="text-primary">L1 Metadata</text>
+  <text x="455" y="146" text-anchor="middle" font-size="9" font-weight="400" dominant-baseline="central" class="text-secondary">名称 +</text>
+  <text x="455" y="158" text-anchor="middle" font-size="9" font-weight="400" dominant-baseline="central" class="text-secondary">描述</text>
+  <text x="455" y="174" text-anchor="middle" font-size="9" font-weight="400" dominant-baseline="central" class="text-secondary">~50 tok/技能</text>
+
+  <!-- L2: Instructions box -->
+  <rect x="520" y="108" width="110" height="80" rx="8" class="box-tool"/>
+  <text x="575" y="128" text-anchor="middle" font-size="11" font-weight="600" dominant-baseline="central" class="text-primary">L2 Instructions</text>
+  <text x="575" y="146" text-anchor="middle" font-size="9" font-weight="400" dominant-baseline="central" class="text-secondary">SKILL.md 正文</text>
+  <text x="575" y="162" text-anchor="middle" font-size="9" font-weight="400" dominant-baseline="central" class="text-secondary">~1,000 tokens</text>
+
+  <!-- L3: Resources box -->
+  <rect x="640" y="108" width="110" height="80" rx="8" class="box-ai"/>
+  <text x="695" y="128" text-anchor="middle" font-size="11" font-weight="600" dominant-baseline="central" class="text-primary">L3 Resources</text>
+  <text x="695" y="146" text-anchor="middle" font-size="9" font-weight="400" dominant-baseline="central" class="text-secondary">参考文件、</text>
+  <text x="695" y="158" text-anchor="middle" font-size="9" font-weight="400" dominant-baseline="central" class="text-secondary">数据集</text>
+  <text x="695" y="174" text-anchor="middle" font-size="9" font-weight="400" dominant-baseline="central" class="text-secondary">~1,000 tokens</text>
+
+  <!-- Labels below boxes -->
+  <text x="455" y="204" text-anchor="middle" font-size="9" font-weight="600" dominant-baseline="central" class="text-primary">始终加载</text>
+
+  <text x="575" y="204" text-anchor="middle" font-size="9" font-weight="400" dominant-baseline="central" class="text-secondary">按需加载</text>
+  <text x="575" y="218" text-anchor="middle" font-size="9" font-weight="400" dominant-baseline="central" class="text-secondary">通过 load_skill</text>
+
+  <text x="695" y="204" text-anchor="middle" font-size="9" font-weight="400" dominant-baseline="central" class="text-secondary">按需加载，通过</text>
+  <text x="695" y="218" text-anchor="middle" font-size="9" font-weight="400" dominant-baseline="central" class="text-secondary">load_skill_resource</text>
+
+  <!-- Bottom text -->
+  <text x="570" y="248" text-anchor="middle" font-size="10" font-weight="600" dominant-baseline="central" class="text-secondary">20 个技能 = ~1,000 tokens (仅 L1)</text>
+
+  <!-- ════════════ Bottom Legend ════════════ -->
+  <circle cx="280" cy="310" r="5" class="box-data"/>
+  <text x="292" y="310" font-size="9" font-weight="400" dominant-baseline="central" class="text-secondary">L1 Metadata</text>
+
+  <circle cx="380" cy="310" r="5" class="box-tool"/>
+  <text x="392" y="310" font-size="9" font-weight="400" dominant-baseline="central" class="text-secondary">L2 Instructions</text>
+
+  <circle cx="500" cy="310" r="5" class="box-ai"/>
+  <text x="512" y="310" font-size="9" font-weight="400" dominant-baseline="central" class="text-secondary">L3 Resources</text>
+</svg>

@@ -10,7 +10,7 @@ order: 5
 Zapvol 的记忆系统让 AI Agent 能跨对话持久化知识 — 用户偏好、项目上下文、过去的纠正。记忆以 `.md` 文件存储在独立的 Memory
 Sandbox 中，通过 `ISandbox` 接口操作，Web 和 Desktop 共享同一套逻辑。
 
-![Memory Architecture](/docs/images/memory-architecture.svg)
+![Memory Architecture](/docs/images/memory-architecture_zh.svg)
 
 ## 架构总览
 
@@ -166,7 +166,7 @@ Agent 完全无感知。
 
 ## 写入路径：双通道互斥
 
-![Memory Lifecycle](/docs/images/memory-lifecycle.svg)
+![Memory Lifecycle](/docs/images/memory-lifecycle_zh.svg)
 
 ### 通道 A：显式写入（save_memory 工具）
 

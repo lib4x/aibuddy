@@ -1,0 +1,138 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 560" font-family="'Libertinus Mono', monospace">
+  <style>
+    .bg { fill: transparent }
+    .text-primary { fill: #1f2937 }
+    .text-secondary { fill: #6b7280 }
+    .arrow { stroke: #9ca3af }
+    .arrow-head { fill: #9ca3af }
+    .box-ai { fill: #c7d2fe }
+    .box-warn { fill: #fde68a }
+    .box-user { fill: #bbf7d0 }
+    .box-neutral { fill: #f9fafb; stroke: #e5e7eb; stroke-width: 0.5 }
+    .lifeline { stroke: #d1d5db; stroke-dasharray: 4,4 }
+    .phase-normal { fill: #f9fafb }
+    .phase-error { fill: #fef9c4 }
+    .phase-resume { fill: #ecfdf5 }
+    .x-mark { stroke: #d1d5db }
+
+    @media (prefers-color-scheme: dark) {
+      .text-primary { fill: #f3f4f6 }
+      .text-secondary { fill: #9ca3af }
+      .arrow { stroke: #6b7280 }
+      .arrow-head { fill: #6b7280 }
+      .box-ai { fill: #1e1b4b }
+      .box-warn { fill: #451a03 }
+      .box-user { fill: #052e16 }
+      .box-neutral { fill: #111827; stroke: #374151 }
+      .lifeline { stroke: #4b5563 }
+      .phase-normal { fill: #111827 }
+      .phase-error { fill: #2d1a00 }
+      .phase-resume { fill: #022c22 }
+      .x-mark { stroke: #4b5563 }
+    }
+  </style>
+
+  <defs>
+    <marker id="arr" viewBox="0 0 8 8" refX="7" refY="4"
+            markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 0 1 L 7 4 L 0 7 z" class="arrow-head"/>
+    </marker>
+  </defs>
+
+  <rect width="860" height="560" class="bg"/>
+
+  <!-- Title -->
+  <text x="430" y="32" text-anchor="middle" dominant-baseline="central" font-size="16" font-weight="700" class="text-primary">可恢复 SSE — 基于 Redis 的流恢复</text>
+  <text x="430" y="52" text-anchor="middle" dominant-baseline="central" font-size="11" class="text-secondary">每个监听器的 Promise 链保证严格 FIFO 顺序 — 零间隙，零重复</text>
+
+  <!-- Three Actor Boxes -->
+  <rect x="60" y="72" width="180" height="44" rx="8" class="box-ai"/>
+  <text x="150" y="88" text-anchor="middle" dominant-baseline="central" font-size="13" font-weight="700" class="text-primary">写入端 (Writer)</text>
+  <text x="150" y="106" text-anchor="middle" dominant-baseline="central" font-size="10" class="text-secondary">任务编排器 (Task Orchestrator)</text>
+
+  <rect x="340" y="72" width="180" height="44" rx="8" class="box-warn"/>
+  <text x="430" y="88" text-anchor="middle" dominant-baseline="central" font-size="13" font-weight="700" class="text-primary">Redis</text>
+  <text x="430" y="106" text-anchor="middle" dominant-baseline="central" font-size="10" class="text-secondary">流缓冲 + 发布/订阅</text>
+
+  <rect x="620" y="72" width="180" height="44" rx="8" class="box-user"/>
+  <text x="710" y="88" text-anchor="middle" dominant-baseline="central" font-size="13" font-weight="700" class="text-primary">客户端</text>
+  <text x="710" y="106" text-anchor="middle" dominant-baseline="central" font-size="10" class="text-secondary">浏览器 SSE 消费端</text>
+
+  <!-- Lifelines -->
+  <line x1="150" y1="116" x2="150" y2="488" class="lifeline" stroke-width="1"/>
+  <line x1="430" y1="116" x2="430" y2="488" class="lifeline" stroke-width="1"/>
+  <line x1="710" y1="116" x2="710" y2="488" class="lifeline" stroke-width="1"/>
+
+  <!-- Phase 1: Normal streaming -->
+  <rect x="40" y="132" width="780" height="20" rx="4" class="phase-normal"/>
+  <text x="430" y="142" text-anchor="middle" dominant-baseline="central" font-size="10" font-weight="600" class="text-secondary">阶段 1 — 正常流式传输 (Normal Streaming)</text>
+
+  <line x1="164" y1="166" x2="416" y2="166" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
+  <text x="290" y="160" text-anchor="middle" dominant-baseline="central" font-size="10" class="text-secondary">APPEND 数据块到流键</text>
+
+  <line x1="444" y1="166" x2="696" y2="166" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
+  <text x="570" y="160" text-anchor="middle" dominant-baseline="central" font-size="10" class="text-secondary">PUBLISH 到监听通道</text>
+
+  <line x1="164" y1="190" x2="416" y2="190" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
+  <text x="290" y="184" text-anchor="middle" dominant-baseline="central" font-size="10" class="text-secondary">APPEND 数据块2</text>
+
+  <line x1="444" y1="190" x2="696" y2="190" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
+  <text x="570" y="184" text-anchor="middle" dominant-baseline="central" font-size="10" class="text-secondary">PUBLISH 数据块2</text>
+
+  <line x1="164" y1="214" x2="416" y2="214" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
+  <text x="290" y="208" text-anchor="middle" dominant-baseline="central" font-size="10" class="text-secondary">APPEND 数据块3 ...</text>
+
+  <line x1="444" y1="214" x2="696" y2="214" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
+  <text x="570" y="208" text-anchor="middle" dominant-baseline="central" font-size="10" class="text-secondary">PUBLISH 数据块3 ...</text>
+
+  <!-- Phase 2: Disconnect -->
+  <rect x="40" y="234" width="780" height="20" rx="4" class="phase-error"/>
+  <text x="430" y="244" text-anchor="middle" dominant-baseline="central" font-size="10" font-weight="600" class="text-secondary">阶段 2 — 网络中断 (Network Interruption)</text>
+
+  <!-- X mark (subtle) -->
+  <line x1="697" y1="262" x2="723" y2="282" class="x-mark" stroke-width="2"/>
+  <line x1="723" y1="262" x2="697" y2="282" class="x-mark" stroke-width="2"/>
+
+  <line x1="164" y1="272" x2="416" y2="272" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
+  <text x="290" y="266" text-anchor="middle" dominant-baseline="central" font-size="10" class="text-secondary">APPEND 数据块4 (已缓冲)</text>
+
+  <line x1="164" y1="296" x2="416" y2="296" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
+  <text x="290" y="290" text-anchor="middle" dominant-baseline="central" font-size="10" class="text-secondary">APPEND 数据块5 (已缓冲)</text>
+
+  <text x="710" y="274" text-anchor="middle" dominant-baseline="central" font-size="10" font-weight="600" class="text-secondary">已断开</text>
+
+  <!-- Phase 3: Resume -->
+  <rect x="40" y="316" width="780" height="20" rx="4" class="phase-resume"/>
+  <text x="430" y="326" text-anchor="middle" dominant-baseline="central" font-size="10" font-weight="600" class="text-secondary">阶段 3 — 客户端携带流 ID 重连</text>
+
+  <line x1="696" y1="348" x2="444" y2="348" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
+  <text x="570" y="342" text-anchor="middle" dominant-baseline="central" font-size="10" class="text-secondary">SUBSCRIBE + resume(streamId)</text>
+
+  <line x1="416" y1="370" x2="164" y2="370" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
+  <text x="290" y="364" text-anchor="middle" dominant-baseline="central" font-size="10" class="text-secondary">转发恢复请求</text>
+
+  <line x1="164" y1="394" x2="416" y2="394" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
+  <text x="290" y="388" text-anchor="middle" dominant-baseline="central" font-size="10" class="text-secondary">GET 完整历史 (数据块1-5)</text>
+
+  <line x1="444" y1="394" x2="696" y2="394" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
+  <text x="570" y="388" text-anchor="middle" dominant-baseline="central" font-size="10" class="text-secondary">PUBLISH 历史回放</text>
+
+  <line x1="164" y1="418" x2="416" y2="418" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
+  <text x="290" y="412" text-anchor="middle" dominant-baseline="central" font-size="10" class="text-secondary">APPEND 数据块6 (实时)</text>
+
+  <line x1="444" y1="418" x2="696" y2="418" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
+  <text x="570" y="412" text-anchor="middle" dominant-baseline="central" font-size="10" class="text-secondary">PUBLISH 数据块6 (实时)</text>
+
+  <line x1="164" y1="442" x2="416" y2="442" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
+  <text x="290" y="436" text-anchor="middle" dominant-baseline="central" font-size="10" class="text-secondary">SET status = "done"</text>
+
+  <line x1="444" y1="442" x2="696" y2="442" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
+  <text x="570" y="436" text-anchor="middle" dominant-baseline="central" font-size="10" class="text-secondary">PUBLISH 完成信号</text>
+
+  <!-- Bottom Legend -->
+  <rect x="60" y="498" width="740" height="50" rx="8" class="box-neutral"/>
+  <text x="80" y="516" dominant-baseline="central" font-size="11" font-weight="600" class="text-primary">顺序保证 (Ordering Guarantee)</text>
+  <text x="80" y="534" dominant-baseline="central" font-size="10" class="text-secondary">每个监听器有序列化的 Promise 链 — 历史回放和实时数据块通过同一链路传输。</text>
+  <text x="568" y="516" dominant-baseline="central" font-size="11" font-weight="600" class="text-primary">客户端感知 (Client Perception)</text>
+  <text x="568" y="534" dominant-baseline="central" font-size="10" class="text-secondary">恢复的流 = 不间断的流。零间隙，零重复。</text>
+</svg>

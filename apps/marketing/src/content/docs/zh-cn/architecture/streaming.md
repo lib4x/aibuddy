@@ -77,7 +77,7 @@ completed，`error` → error，`abort` → aborted。每次转换都作为瞬�
 长时间运行的 Agent 任务（可能持续数分钟）期间发生网络中断，通常需要重新执行。Zapvol 通过基于 Redis 的 **可恢复流协议**
 解决了这一问题：
 
-![可恢复 SSE](/docs/images/agent-resumable-sse.svg)
+![可恢复 SSE](/docs/images/agent-resumable-sse_zh.svg)
 
 ### 三阶段协议
 

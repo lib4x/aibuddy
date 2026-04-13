@@ -1,0 +1,137 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 620" font-family="'Libertinus Mono', monospace">
+  <style>
+    .bg { fill: transparent }
+    .text-primary { fill: #1f2937 }
+    .text-secondary { fill: #6b7280 }
+    .arrow { stroke: #9ca3af }
+    .arrow-head { fill: #9ca3af }
+    .spread { stroke: #d1d5db }
+    .box-ai { fill: #c7d2fe }
+    .box-user { fill: #bbf7d0 }
+    .box-tool { fill: #99f6e4 }
+    .box-warn { fill: #fde68a }
+    .box-neutral { fill: #f9fafb; stroke: #e5e7eb; stroke-width: 0.5 }
+
+    @media (prefers-color-scheme: dark) {
+      .text-primary { fill: #f3f4f6 }
+      .text-secondary { fill: #9ca3af }
+      .arrow { stroke: #6b7280 }
+      .arrow-head { fill: #6b7280 }
+      .spread { stroke: #4b5563 }
+      .box-ai { fill: #1e1b4b }
+      .box-user { fill: #052e16 }
+      .box-tool { fill: #042f2e }
+      .box-warn { fill: #451a03 }
+      .box-neutral { fill: #111827; stroke: #374151 }
+    }
+  </style>
+
+  <defs>
+    <marker id="arr" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 0 1 L 7 4 L 0 7 z" class="arrow-head"/>
+    </marker>
+  </defs>
+
+  <rect width="760" height="620" class="bg"/>
+
+  <!-- Title -->
+  <text x="380" y="28" text-anchor="middle" dominant-baseline="central" font-size="16" font-weight="700" class="text-primary">Agent 执行流程</text>
+
+  <!-- Step 1: User Message -->
+  <rect x="280" y="50" width="200" height="34" rx="17" class="box-neutral"/>
+  <text x="380" y="67" text-anchor="middle" dominant-baseline="central" font-size="11" font-weight="600" class="text-primary">用户消息</text>
+
+  <line x1="380" y1="84" x2="380" y2="106" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
+
+  <!-- Step 2: Task Orchestrator -->
+  <rect x="110" y="108" width="540" height="88" rx="8" class="box-ai"/>
+  <text x="136" y="130" dominant-baseline="central" font-size="13" font-weight="700" class="text-primary">任务编排器 (Task Orchestrator)</text>
+  <text x="136" y="150" dominant-baseline="central" font-size="10" class="text-secondary">1. 加载任务 + 解析模型</text>
+  <text x="136" y="166" dominant-baseline="central" font-size="10" class="text-secondary">2. 构建上下文 + 4层提示词 (L1→L2→L3→L4)</text>
+  <text x="136" y="182" dominant-baseline="central" font-size="10" class="text-secondary">3. 按沙箱能力过滤工具</text>
+
+  <line x1="380" y1="196" x2="380" y2="218" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
+
+  <!-- Step 3: AI SDK streamText -->
+  <rect x="220" y="220" width="320" height="38" rx="8" class="box-ai"/>
+  <text x="380" y="239" text-anchor="middle" dominant-baseline="central" font-size="13" font-weight="700" class="text-primary">AI SDK streamText()</text>
+
+  <!-- Fan-out -->
+  <line x1="380" y1="258" x2="380" y2="278" class="arrow" stroke-width="1"/>
+  <line x1="120" y1="278" x2="640" y2="278" class="spread" stroke-width="0.75"/>
+  <line x1="120" y1="278" x2="120" y2="300" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
+  <line x1="380" y1="278" x2="380" y2="300" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
+  <line x1="640" y1="278" x2="640" y2="300" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
+
+  <!-- Left: Text Stream (user output) -->
+  <rect x="40" y="302" width="160" height="64" rx="8" class="box-user"/>
+  <text x="120" y="324" text-anchor="middle" dominant-baseline="central" font-size="11" font-weight="600" class="text-primary">文本流 (Text Stream)</text>
+  <text x="120" y="344" text-anchor="middle" dominant-baseline="central" font-size="9" class="text-secondary">SSE / IPC → 客户端 UI</text>
+
+  <!-- Center: Tool Execution (sandbox) -->
+  <rect x="280" y="302" width="200" height="64" rx="8" class="box-tool"/>
+  <text x="380" y="324" text-anchor="middle" dominant-baseline="central" font-size="11" font-weight="600" class="text-primary">工具执行 (Tool Execution)</text>
+  <text x="380" y="344" text-anchor="middle" dominant-baseline="central" font-size="9" class="text-secondary">沙箱 → 结果 → LLM 循环</text>
+
+  <!-- Right: Context Check (constraint) -->
+  <rect x="560" y="302" width="160" height="64" rx="8" class="box-warn"/>
+  <text x="640" y="324" text-anchor="middle" dominant-baseline="central" font-size="11" font-weight="600" class="text-primary">上下文检查 (Context Check)</text>
+  <text x="640" y="344" text-anchor="middle" dominant-baseline="central" font-size="9" class="text-secondary">token > 80% → 压缩</text>
+
+  <!-- Fan-in -->
+  <line x1="120" y1="366" x2="120" y2="382" class="arrow" stroke-width="1"/>
+  <line x1="380" y1="366" x2="380" y2="382" class="arrow" stroke-width="1"/>
+  <line x1="640" y1="366" x2="640" y2="382" class="arrow" stroke-width="1"/>
+  <line x1="120" y1="382" x2="640" y2="382" class="spread" stroke-width="0.75"/>
+  <line x1="380" y1="382" x2="380" y2="404" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
+
+  <!-- Step 4: Completion -->
+  <rect x="110" y="406" width="540" height="56" rx="8" class="box-user"/>
+  <text x="136" y="428" dominant-baseline="central" font-size="13" font-weight="700" class="text-primary">完成</text>
+  <text x="136" y="448" dominant-baseline="central" font-size="10" class="text-secondary">保存消息    扣减额度    生成标题</text>
+
+  <line x1="380" y1="462" x2="380" y2="484" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
+
+  <!-- State Machine -->
+  <rect x="40" y="486" width="680" height="120" rx="8" class="box-neutral"/>
+  <text x="64" y="508" dominant-baseline="central" font-size="11" font-weight="600" class="text-primary">状态机 (State Machine)</text>
+  <text x="64" y="526" dominant-baseline="central" font-size="9" class="text-secondary">通过 data part 事件广播</text>
+
+  <!-- State pills -->
+  <rect x="64" y="544" width="82" height="22" rx="11" class="box-neutral"/>
+  <text x="105" y="555" text-anchor="middle" dominant-baseline="central" font-size="8" class="text-secondary">building_agent</text>
+
+  <line x1="146" y1="555" x2="158" y2="555" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
+
+  <rect x="160" y="544" width="90" height="22" rx="11" class="box-neutral"/>
+  <text x="205" y="555" text-anchor="middle" dominant-baseline="central" font-size="8" class="text-secondary">connecting_mcp</text>
+
+  <line x1="250" y1="555" x2="262" y2="555" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
+
+  <rect x="264" y="544" width="80" height="22" rx="11" class="box-ai"/>
+  <text x="304" y="555" text-anchor="middle" dominant-baseline="central" font-size="8" class="text-primary">agent_running</text>
+
+  <line x1="344" y1="555" x2="356" y2="555" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
+
+  <rect x="358" y="544" width="68" height="22" rx="11" class="box-tool"/>
+  <text x="392" y="555" text-anchor="middle" dominant-baseline="central" font-size="8" class="text-primary">generating</text>
+
+  <line x1="426" y1="555" x2="438" y2="555" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
+
+  <rect x="440" y="544" width="64" height="22" rx="11" class="box-tool"/>
+  <text x="472" y="555" text-anchor="middle" dominant-baseline="central" font-size="8" class="text-primary">executing</text>
+
+  <!-- Loop between generating ⇄ executing -->
+  <path d="M 460 566 V 576 H 378 V 566" fill="none" class="arrow" stroke-width="0.75" stroke-dasharray="3,2"/>
+
+  <line x1="504" y1="555" x2="516" y2="555" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
+
+  <rect x="518" y="544" width="72" height="22" rx="11" class="box-user"/>
+  <text x="554" y="555" text-anchor="middle" dominant-baseline="central" font-size="8" font-weight="600" class="text-primary">completed</text>
+
+  <rect x="604" y="544" width="48" height="22" rx="11" class="box-warn"/>
+  <text x="628" y="555" text-anchor="middle" dominant-baseline="central" font-size="8" class="text-secondary">error</text>
+
+  <!-- State legend labels -->
+  <text x="64" y="586" dominant-baseline="central" font-size="8" class="text-secondary">generating ⇄ executing 是 ReAct 核心 — LLM 推理然后执行，循环直至完成</text>
+</svg>

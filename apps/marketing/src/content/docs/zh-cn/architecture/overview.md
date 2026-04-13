@@ -1,5 +1,5 @@
 ---
-title: 架构概览
+title: 概览
 description: Monorepo 拓扑、依赖边界、契约驱动的平台抽象与编译期依赖注入的分层架构
 lang: zh-cn
 order: 1
@@ -46,7 +46,7 @@ zapvol/
 
 ## 依赖关系图
 
-![依赖关系图](/docs/images/architecture-dependency-graph.svg)
+![依赖关系图](/docs/images/architecture-dependency-graph_zh.svg)
 
 `@zapvol/common` 位于依赖树的根部。它只导出类型、Zod
 schema 和纯函数工具 — 零 I/O、零状态、零副作用。此约束确保每个包和应用都能安全地依赖它，而不会引入不必要的传递依赖。
@@ -59,7 +59,7 @@ API）。违反此规则将导致服务端代码被打包进客户端。
 
 ## 分层架构
 
-![分层架构](/docs/images/architecture-layers.svg)
+![分层架构](/docs/images/architecture-layers_zh.svg)
 
 各层在运行时通过依赖注入组合。每一层仅依赖下层的
 _接口_，从不依赖具体实现。这构建了一个系统：上四层（UI、状态、契约、传输）是平台无关的，下三层（路由、仓储、基础设施）是平台特定的适配器。
@@ -167,7 +167,7 @@ type HandlerContext<TAuth, TBody, TQuery> = { params: Record<string, string> } &
 
 ## 平台抽象
 
-![平台抽象](/docs/images/architecture-platform.svg)
+![平台抽象](/docs/images/architecture-platform_zh.svg)
 
 ### 对比矩阵
 

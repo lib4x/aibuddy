@@ -41,10 +41,10 @@
 
   <rect width="860" height="570" class="bg"/>
 
-  <text x="430" y="34" text-anchor="middle" dominant-baseline="central" font-size="16" font-weight="700" class="text-primary">闭包作用域：谁能访问什么</text>
+  <text x="430" y="34" text-anchor="middle" dominant-baseline="central" font-size="16" font-weight="700" class="text-primary">Closure Scope: Who Can Access What</text>
 
   <!-- ===== Left column: Code ===== -->
-  <text x="40" y="66" dominant-baseline="central" font-size="13" font-weight="700" class="text-primary">代码视角</text>
+  <text x="40" y="66" dominant-baseline="central" font-size="13" font-weight="700" class="text-primary">Code View</text>
 
   <rect x="30" y="78" width="370" height="440" rx="8" class="code-bg"/>
 
@@ -71,58 +71,58 @@
 
   <!-- Closure scope bracket -->
   <path d="M 402 88 L 414 88 L 414 508 L 402 508" fill="none" class="dashed"/>
-  <text x="420" y="302" dominant-baseline="central" font-size="9" font-weight="400" class="text-secondary" writing-mode="tb">闭包作用域</text>
+  <text x="420" y="302" dominant-baseline="central" font-size="9" font-weight="400" class="text-secondary" writing-mode="tb">closure scope</text>
 
   <!-- ===== Right column: Memory diagram ===== -->
-  <text x="468" y="66" dominant-baseline="central" font-size="13" font-weight="700" class="text-primary">内存视角 — 调用后的状态</text>
+  <text x="468" y="66" dominant-baseline="central" font-size="13" font-weight="700" class="text-primary">Memory View — State After Call</text>
 
   <!-- Closure environment box -->
   <rect x="458" y="78" width="372" height="220" rx="8" class="box-tool"/>
-  <text x="500" y="100" dominant-baseline="central" font-size="11" font-weight="600" class="text-primary">闭包环境（Closure Environment）</text>
-  <text x="500" y="116" dominant-baseline="central" font-size="9" font-weight="400" class="text-secondary">创建时固定，外部不可访问</text>
+  <text x="500" y="100" dominant-baseline="central" font-size="11" font-weight="600" class="text-primary">Closure Environment</text>
+  <text x="500" y="116" dominant-baseline="central" font-size="9" font-weight="400" class="text-secondary">Fixed at creation, inaccessible from outside</text>
 
   <!-- Row 1: db -->
   <rect x="500" y="130" width="100" height="30" rx="8" class="box-data"/>
   <text x="516" y="145" dominant-baseline="central" font-size="10" font-weight="400" class="text-primary">db</text>
   <line x1="600" y1="145" x2="640" y2="145" class="spread"/>
   <rect x="640" y="130" width="170" height="30" rx="8" class="box-neutral"/>
-  <text x="656" y="145" dominant-baseline="central" font-size="10" font-weight="400" class="text-primary">Database 实例</text>
+  <text x="656" y="145" dominant-baseline="central" font-size="10" font-weight="400" class="text-primary">Database instance</text>
 
   <!-- Row 2: r2 -->
   <rect x="500" y="170" width="100" height="30" rx="8" class="box-data"/>
   <text x="516" y="185" dominant-baseline="central" font-size="10" font-weight="400" class="text-primary">r2</text>
   <line x1="600" y1="185" x2="640" y2="185" class="spread"/>
   <rect x="640" y="170" width="170" height="30" rx="8" class="box-neutral"/>
-  <text x="656" y="185" dominant-baseline="central" font-size="10" font-weight="400" class="text-primary">R2Client 实例</text>
+  <text x="656" y="185" dominant-baseline="central" font-size="10" font-weight="400" class="text-primary">R2Client instance</text>
 
   <!-- Row 3: log -->
   <rect x="500" y="210" width="100" height="30" rx="8" class="box-data"/>
   <text x="516" y="225" dominant-baseline="central" font-size="10" font-weight="400" class="text-primary">log</text>
   <line x1="600" y1="225" x2="640" y2="225" class="spread"/>
   <rect x="640" y="210" width="170" height="30" rx="8" class="box-neutral"/>
-  <text x="656" y="225" dominant-baseline="central" font-size="10" font-weight="400" class="text-primary">Logger 实例</text>
+  <text x="656" y="225" dominant-baseline="central" font-size="10" font-weight="400" class="text-primary">Logger instance</text>
 
   <!-- Row 4: UPLOAD_DIR -->
   <rect x="500" y="250" width="100" height="30" rx="8" class="box-data"/>
   <text x="516" y="265" dominant-baseline="central" font-size="10" font-weight="400" class="text-primary">UPLOAD_DIR</text>
   <line x1="600" y1="265" x2="640" y2="265" class="spread"/>
   <rect x="640" y="250" width="170" height="30" rx="8" class="box-neutral"/>
-  <text x="656" y="265" dominant-baseline="central" font-size="10" font-weight="400" class="text-primary">string 常量</text>
+  <text x="656" y="265" dominant-baseline="central" font-size="10" font-weight="400" class="text-primary">string constant</text>
 
   <!-- Returned object box -->
   <rect x="458" y="330" width="372" height="188" rx="8" class="box-user"/>
-  <text x="500" y="354" dominant-baseline="central" font-size="11" font-weight="600" class="text-primary">返回对象（Public API）</text>
-  <text x="500" y="370" dominant-baseline="central" font-size="9" font-weight="400" class="text-secondary">调用方唯一能接触到的部分</text>
+  <text x="500" y="354" dominant-baseline="central" font-size="11" font-weight="600" class="text-primary">Returned Object (Public API)</text>
+  <text x="500" y="370" dominant-baseline="central" font-size="9" font-weight="400" class="text-secondary">The only part the caller can access</text>
 
   <!-- Method 1: upload -->
   <rect x="500" y="384" width="310" height="42" rx="8" class="box-neutral"/>
   <text x="516" y="400" dominant-baseline="central" font-size="11" font-weight="600" class="text-primary">upload(userId, file)</text>
-  <text x="516" y="418" dominant-baseline="central" font-size="9" font-weight="400" class="text-secondary">引用闭包: db, r2, log, UPLOAD_DIR</text>
+  <text x="516" y="418" dominant-baseline="central" font-size="9" font-weight="400" class="text-secondary">Closure refs: db, r2, log, UPLOAD_DIR</text>
 
   <!-- Method 2: getById -->
   <rect x="500" y="440" width="310" height="42" rx="8" class="box-neutral"/>
   <text x="516" y="456" dominant-baseline="central" font-size="11" font-weight="600" class="text-primary">getById(id)</text>
-  <text x="516" y="474" dominant-baseline="central" font-size="9" font-weight="400" class="text-secondary">引用闭包: db</text>
+  <text x="516" y="474" dominant-baseline="central" font-size="9" font-weight="400" class="text-secondary">Closure refs: db</text>
 
   <!-- upload → all 4 vars -->
   <polyline
@@ -142,11 +142,11 @@
 
   <!-- Legend -->
   <line x1="500" y1="500" x2="520" y2="500" class="arrow"/>
-  <text x="526" y="500" dominant-baseline="central" font-size="9" font-weight="400" class="text-secondary">upload 引用 (db, r2, log, DIR)</text>
+  <text x="526" y="500" dominant-baseline="central" font-size="9" font-weight="400" class="text-secondary">upload refs (db, r2, log, DIR)</text>
   <line x1="660" y1="500" x2="680" y2="500" class="arrow"/>
-  <text x="686" y="500" dominant-baseline="central" font-size="9" font-weight="400" class="text-secondary">getById 引用 (db)</text>
+  <text x="686" y="500" dominant-baseline="central" font-size="9" font-weight="400" class="text-secondary">getById refs (db)</text>
 
   <!-- External access denied -->
   <rect x="458" y="530" width="372" height="26" rx="8" class="box-warn"/>
-  <text x="644" y="543" text-anchor="middle" dominant-baseline="central" font-size="10" font-weight="400" class="text-primary">uploadService.db → undefined（外部无法访问闭包变量）</text>
+  <text x="644" y="543" text-anchor="middle" dominant-baseline="central" font-size="10" font-weight="400" class="text-primary">uploadService.db → undefined (closure variables are inaccessible from outside)</text>
 </svg>

@@ -27,7 +27,8 @@ const SHELL_DESCRIPTION = `Execute a shell command in the sandbox. Returns exit 
 ## Rules
 
 - Commands time out after 30 seconds — break long-running operations into smaller steps
-- Chain commands with \`&&\` or \`;\` (no newlines) — the shell does not persist state between calls`;
+- Chain commands with \`&&\` or \`;\` (no newlines) — the shell does not persist state between calls
+- For multi-line or complex scripts (loops, heredocs, intricate quoting), first write the script to a file via \`write_file\`, then execute it (e.g. \`bash script.sh\`) — do NOT inline complex scripts as a single command, escaping is unreliable`;
 
 export const shellServerConfig: ServerToolConfig<typeof shellInputSchema, ShellOutput> = {
   ...shellBaseConfig,

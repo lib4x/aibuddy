@@ -16,13 +16,29 @@ const DEFAULT_STEP_TIMEOUT_MS = 300_000;
 export interface AgentRunResult {
   agentResult: StreamTextResult<ToolSet, never>;
   stepUsages: StepUsageData[];
+  /**
+   * Cross-round compression state getters (three-layer indices).
+   *
+   * Call AFTER the agent stream fully drains (e.g. in onFinish). All three indices
+   * must be persisted together with contextTokens in finalizeRound — they describe
+   * the same snapshot of Rn's final compressed state. Next round's prepareInitialMessages
+   * uses them to eagerly restore per-round so the initial state matches lastContextTokens.
+   */
+  /** Round layer index — count of compactable rounds compressed at end of Rn */
+  getCompactedRoundCount: () => number;
+  /** Tool layer index — toolCallIds truncated at end of Rn */
+  getCompactedToolIds: () => string[];
+  /** Stage layer index — anchorToolCallIds with stage summary applied at end of Rn */
+  getCompactedStageIds: () => string[];
 }
 
 /**
  * Build and execute an agent stream.
  *
  * Flow:
- * 1. prepareInitialMessages — 从 ZapvolMessage[] 做预算填充压缩 → ModelMessage[]
+ * 1. prepareInitialMessages — 三层压缩决策 + 跨轮次前置还原一次性完成
+ *    round 层按 priorCompactedCount 决策；raw round 内部调用 restoreRoundCompactions
+ *    做 tool/stage 层还原 → 输出状态 ≡ Rn 末 LLM 看到的状态
  * 2. createStepCompactor — 构建运行时压缩器
  * 3. agentFactory.create — 构建 ToolLoopAgent（model + tools + prepareStep）
  * 4. agent.stream — 运行，prepareStep 每步做工具截断 + LLM 摘要
@@ -33,13 +49,22 @@ export async function runAgentStream(params: AgentRunParams): Promise<AgentRunRe
 
   context.writeTransient(DataPartEvent.AGENT_STATE, { text: AgentStateKey.BUILDING_AGENT, type: "progress" });
 
-  // 1. 初始消息压缩：ZapvolMessage[] → 递进压缩 → ModelMessage[] + roundFallbacks
-  const { initialModelMessages, initialMessageCount, roundFallbacks } = await prepareInitialMessages(
-    messages,
-    compactionMap,
-    compactionDeps,
-    params.lastContextTokens,
-  );
+  // 1. 初始消息准备（三层前置压缩 + 还原一体化）：
+  //    - round 层：按 priorCompactedCount 决定 raw/summary/dropped
+  //    - tool / stage 层：buildResult 的 raw case 内部调用 restoreRoundCompactions
+  //                       按 priorCompactedToolIds / priorCompactedStageIds 套缓存
+  //    输出的 initialModelMessages 状态 ≡ Rn 末 LLM 看到的状态，
+  //    roundFallbacks 的 start/length 基于还原后布局，位置天然正确
+  const { initialModelMessages, initialMessageCount, roundFallbacks, planCompactedCount } =
+    await prepareInitialMessages(
+      messages,
+      compactionMap,
+      compactionDeps,
+      params.lastContextTokens,
+      params.priorCompactedCount,
+      params.priorCompactedToolIds,
+      params.priorCompactedStageIds,
+    );
 
   log.info("stream.messages_prepared", {
     taskId: context.taskId,
@@ -47,7 +72,11 @@ export async function runAgentStream(params: AgentRunParams): Promise<AgentRunRe
     modelMessages: initialModelMessages.length,
     summaryCount: initialMessageCount,
     roundFallbacks: roundFallbacks.length,
+    planCompactedCount,
     lastContextTokens: params.lastContextTokens,
+    priorCompactedCount: params.priorCompactedCount,
+    priorCompactedToolIds: params.priorCompactedToolIds?.length ?? 0,
+    priorCompactedStageIds: params.priorCompactedStageIds?.length ?? 0,
   });
 
   // 2. 创建 step compactor（运行时动态压缩，roundFallbacks 供滑动降级）
@@ -103,7 +132,7 @@ export async function runAgentStream(params: AgentRunParams): Promise<AgentRunRe
   const stepUsages: StepUsageData[] = [];
   let stepCounter = 0;
 
-  // 4. 运行 agent
+  // 4. 运行 agent（initialModelMessages 已是 Rn 末状态 ≡ 继承 + 新 tail）
   const agentResult = await agent.stream({
     messages: initialModelMessages,
     abortSignal,
@@ -131,7 +160,13 @@ export async function runAgentStream(params: AgentRunParams): Promise<AgentRunRe
     },
   });
 
-  return { agentResult, stepUsages };
+  return {
+    agentResult,
+    stepUsages,
+    getCompactedRoundCount: () => planCompactedCount + stepCompactor.getRuntimeCompactedCount(),
+    getCompactedToolIds: () => stepCompactor.getCompactedToolIds(),
+    getCompactedStageIds: () => stepCompactor.getCompactedStageIds(),
+  };
 }
 
 /**

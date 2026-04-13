@@ -21,8 +21,15 @@ import { STEP_COMPACTION_PROMPT } from "../prompts/step-compaction-prompt";
 import { SUMMARY_COOLDOWN_RATIO, SUMMARY_KEEP_RECENT } from "./config";
 import { offloadToSandbox, readStageCache, writeStageCache } from "./offload";
 import { extractStageGroups } from "./stage-grouping";
-import type { CachedStageSummary, CompactionDeps, StageGroup, StageSummary, StepCompactorOptions } from "./types";
-import { formatSections, stringifyValue, toModelMessages, truncateHead } from "./utils";
+import type {
+  CachedStageSummary,
+  CompactionDeps,
+  StageGroup,
+  StageState,
+  StageSummary,
+  StepCompactorOptions,
+} from "./types";
+import { estimateTokens, formatSections, stringifyValue, toModelMessages, truncateHead } from "./utils";
 
 // ============================================================================
 // 公开 API
@@ -63,29 +70,117 @@ export async function summarize(
     }
   }
 
-  // ── Stage-aware 路径：按 write_todos 分组压缩 ─────────────────
-  const stageResult = await tryStageCompaction(truncated, original, originalModel, deps);
-  if (stageResult) {
-    summarizationCooldown.lastSummaryTokens = Math.floor(budget * 0.5);
-    return stageResult;
-  }
-
-  // ── Linear cutoff 路径（回退）──────────────────────────────────
-  const cutoff = calcCutoffIndex(truncated);
-  if (cutoff <= 0) return truncated;
-
-  // 落盘原始消息（供模型 read_file 回溯）
+  // 落盘原始消息一次（供模型 read_file 回溯）。
+  // 跨多 round 的 stage 压缩共用同一份快照，避免重复落盘。
   await offloadToSandbox(deps.storage, deps.taskId, `${deps.taskId}-${Date.now()}`, originalModel);
 
-  // 用截断前的完整数据给 LLM（提高摘要质量），过滤掉已有的摘要消息
-  const toSummarize = filterExistingSummaries(original.slice(0, cutoff));
+  // ── Stage-aware 路径：从最旧 raw assistant 起，逐个尝试分组压缩 ─────
+  // 与 mechanism 0（compactRounds）的"oldest first"语义保持一致。
+  // 任何 raw assistant（含未被 mechanism 0 消费的历史 round + 当前 active round）
+  // 都参与处理，直到预算达成或全部尝试完毕。
+  const stageOutcome = await runStageCompactionAllRounds(
+    truncated,
+    original,
+    deps,
+    options.stageState,
+    currentTokens,
+    budget,
+  );
+  let result = stageOutcome.result;
+  let tokensAfter = stageOutcome.tokensAfter;
+  const stageApplied = stageOutcome.appliedCount > 0;
+
+  if (stageApplied) {
+    log.info("compaction.stage_compaction_summary", {
+      taskId: deps.taskId,
+      appliedRounds: stageOutcome.appliedCount,
+      tokensBefore: currentTokens,
+      tokensAfter,
+    });
+  }
+
+  if (tokensAfter <= budget) {
+    summarizationCooldown.lastSummaryTokens = Math.floor(budget * 0.5);
+    return result;
+  }
+
+  // ── Linear cutoff 回退路径 ───────────────────────────────────
+  // 适用场景：所有 raw assistant 都没有 write_todos 阶段，或阶段压缩后仍超预算。
+  // 输入源：stage 应用过则用 result（含已插入的 stage 摘要，filterExistingSummaries 会跳过它们）；
+  //        否则用 original（未截断，提供更高质量摘要输入）。
+  const cutoffSource = stageApplied ? result : truncated;
+  const inputSource = stageApplied ? result : original;
+
+  const cutoff = calcCutoffIndex(cutoffSource);
+  if (cutoff <= 0) return result;
+
+  const toSummarize = filterExistingSummaries(inputSource.slice(0, cutoff));
   const modelInput = await toModelMessages(toSummarize);
   const summaryMsg = await createSummaryMessage(deps, modelInput);
-  if (!summaryMsg) return truncated;
+  if (!summaryMsg) return result;
 
   // 更新冷却状态（摘要后 token 数粗估为 budget 的一半，下次 currentTokens 是精确值）
   summarizationCooldown.lastSummaryTokens = Math.floor(budget * 0.5);
-  return [summaryMsg, ...truncated.slice(cutoff)];
+  return [summaryMsg, ...cutoffSource.slice(cutoff)];
+}
+
+/**
+ * 从最旧到最新遍历 truncated 中的所有 assistant，逐个尝试 stage-aware 压缩。
+ *
+ * 与 mechanism 0 的 oldest-first 处理顺序一致：消费历史 raw round（若有 stages）→ active round。
+ * 处理到预算满足即停。
+ *
+ * @returns result — 累计应用 stage 压缩后的 UIMessage，tokensAfter — 估算的 token 数，
+ *          appliedCount — 成功应用 stage 压缩的 round 数
+ */
+async function runStageCompactionAllRounds(
+  truncated: UIMessage[],
+  original: UIMessage[],
+  deps: CompactionDeps,
+  stageState: StageState,
+  initialTokens: number,
+  budget: number,
+): Promise<{ result: UIMessage[]; tokensAfter: number; appliedCount: number }> {
+  let result = truncated;
+  let tokens = initialTokens;
+  let appliedCount = 0;
+
+  // 通过 assistantOrdinal 跟踪当前是 result 中第 N 个 assistant；
+  // 同一 ordinal 对应 original 中相同序号的 assistant（tool truncation 不改变消息数）
+  let assistantOrdinal = 0;
+  let i = 0;
+
+  while (i < result.length && tokens > budget) {
+    if (result[i].role !== "assistant") {
+      i++;
+      continue;
+    }
+
+    const originalAssistantIdx = findNthAssistantIndex(original, assistantOrdinal);
+    if (originalAssistantIdx < 0) {
+      // 防御：truncated 比 original 多 assistant（理论上不应发生）
+      i++;
+      assistantOrdinal++;
+      continue;
+    }
+
+    const compactedResult = await tryStageCompactionAt(result, i, original, originalAssistantIdx, deps, stageState);
+    if (compactedResult) {
+      result = compactedResult;
+      tokens = estimateTokens(result);
+      appliedCount++;
+      // 应用后 result[i] 是 summary 消息，result[i+1] 是重建后的 assistant；跳过两者
+      i += 2;
+      assistantOrdinal++;
+      continue;
+    }
+
+    // 该 assistant 无 completed stages → 跳过，尝试下一个
+    assistantOrdinal++;
+    i++;
+  }
+
+  return { result, tokensAfter: tokens, appliedCount };
 }
 
 // ============================================================================
@@ -212,7 +307,10 @@ function filterExistingSummaries(messages: UIMessage[]): UIMessage[] {
     return !m.parts.some(
       (p) =>
         p.type === "text" &&
-        (p.text.startsWith("[Context summary of previous") || p.text.startsWith("[Context summary of completed")),
+        (p.text.startsWith("[Context summary of previous") ||
+          p.text.startsWith("[Context summary of completed") ||
+          // Round summary（prepareInitialMessages 的跨轮摘要 + compactRounds 运行时降级产物）
+          p.text.startsWith("[Round summary]")),
     );
   });
 }
@@ -222,33 +320,36 @@ function filterExistingSummaries(messages: UIMessage[]): UIMessage[] {
 // ============================================================================
 
 /**
- * 尝试按 write_todos 阶段分组压缩。
+ * 在指定 assistant 上尝试按 write_todos 阶段分组压缩。
  *
- * 成功时返回重组后的 UIMessage[]，无法处理时返回 null 让调用方回退到 linear cutoff。
+ * 成功时返回重组后的 UIMessage[]，无 stages / 全部活跃 / LLM 失败 → 返回 null。
+ * 不再自带落盘，由调用方 summarize() 在循环外统一落盘一次。
  *
  * 流程：
- *   1. 在 truncated 中找到 assistant UIMessage
+ *   1. 取指定位置的 assistant UIMessage
  *   2. extractStageGroups → 分组
  *   3. 无已完成组 → null
  *   4. 读缓存 → 未命中的批量 LLM 压缩 → 写缓存
- *   5. 落盘原始消息
- *   6. 重组：[...前置消息, stageSummaryMsg(user), rebuiltAssistant, ...后置消息]
+ *   5. 重组：[...前置消息, stageSummaryMsg(user), rebuiltAssistant, ...后置消息]
+ *
+ * @param truncated              已经过 tool truncation 的 UIMessage 列表
+ * @param truncatedAssistantIdx  truncated 中目标 assistant 的位置
+ * @param original               未经 tool truncation 的 UIMessage 列表（提供 LLM 高质量输入）
+ * @param originalAssistantIdx   original 中对应 assistant 的位置（与 truncatedAssistantIdx 同序）
  */
-async function tryStageCompaction(
+async function tryStageCompactionAt(
   truncated: UIMessage[],
+  truncatedAssistantIdx: number,
   original: UIMessage[],
-  originalModel: ModelMessage[],
+  originalAssistantIdx: number,
   deps: CompactionDeps,
+  stageState: StageState,
 ): Promise<UIMessage[] | null> {
   const log = deps.logger.child({ module: "step-summarizer" });
 
-  // 1. 找到 assistant UIMessage
-  const assistantIdx = findAssistantIndex(truncated);
-  if (assistantIdx < 0) return null;
+  const assistant = truncated[truncatedAssistantIdx];
 
-  const assistant = truncated[assistantIdx];
-
-  // 2. 按 write_todos 分组
+  // 1. 按 write_todos 分组
   const { groups, prefixParts, suffixParts, hasStages } = extractStageGroups(assistant.parts);
   if (!hasStages) return null;
 
@@ -259,12 +360,13 @@ async function tryStageCompaction(
 
   log.info("compaction.stage_compaction_triggered", {
     taskId: deps.taskId,
+    assistantIdx: truncatedAssistantIdx,
     totalGroups: groups.length,
     completedGroups: completed.length,
     hasActiveGroup: !!active,
   });
 
-  // 3. 读缓存 + 收集未命中
+  // 2. 读缓存 + 收集未命中
   const cached = new Map<string, CachedStageSummary>();
   const uncached: StageGroup[] = [];
 
@@ -279,12 +381,13 @@ async function tryStageCompaction(
     }),
   );
 
-  // 4. 批量 LLM 压缩未命中的组
+  // 3. 批量 LLM 压缩未命中的组
   if (uncached.length > 0) {
-    // 从 original 中取对应 assistant 的完整 parts（未经工具截断，摘要质量更高）
-    const originalAssistantIdx = findAssistantIndex(original);
+    // 从 original 中对应 assistant 取完整 parts（未经工具截断，摘要质量更高）
     const originalPartsMap =
-      originalAssistantIdx >= 0 ? resolveOriginalGroupParts(uncached, original[originalAssistantIdx].parts) : undefined;
+      originalAssistantIdx >= 0
+        ? resolveOriginalGroupParts(uncached, original[originalAssistantIdx].parts)
+        : undefined;
 
     const summaries = await batchSummarizeStages(deps, uncached, originalPartsMap);
     if (!summaries) return null; // LLM 失败 → 回退
@@ -301,10 +404,7 @@ async function tryStageCompaction(
     }
   }
 
-  // 5. 落盘原始消息
-  await offloadToSandbox(deps.storage, deps.taskId, `${deps.taskId}-${Date.now()}`, originalModel);
-
-  // 6. 重组消息
+  // 4. 重组消息
   const summaryText = formatStageSummaries(completed.map((g) => cached.get(g.anchorToolCallId)!));
 
   const summaryMsg: UIMessage = {
@@ -320,20 +420,35 @@ async function tryStageCompaction(
     parts: [...prefixParts, ...suffixParts, ...activeParts],
   };
 
+  // 记录本轮实际应用的 stage anchors，作为跨轮次 index（finalizeRound 持久化）
+  for (const group of completed) {
+    stageState.applied.add(group.anchorToolCallId);
+  }
+
   log.info("compaction.stage_compaction_done", {
     taskId: deps.taskId,
+    assistantIdx: truncatedAssistantIdx,
     compressedStages: completed.length,
     cachedHits: completed.length - uncached.length,
     llmCalls: uncached.length > 0 ? 1 : 0,
   });
 
-  return [...truncated.slice(0, assistantIdx), summaryMsg, rebuiltAssistant, ...truncated.slice(assistantIdx + 1)];
+  return [
+    ...truncated.slice(0, truncatedAssistantIdx),
+    summaryMsg,
+    rebuiltAssistant,
+    ...truncated.slice(truncatedAssistantIdx + 1),
+  ];
 }
 
-/** 找到第一个 assistant UIMessage 的索引 */
-function findAssistantIndex(messages: UIMessage[]): number {
+/** 找到第 N 个 assistant UIMessage 的索引（从最旧起，0-based） */
+function findNthAssistantIndex(messages: UIMessage[], n: number): number {
+  let count = 0;
   for (let i = 0; i < messages.length; i++) {
-    if (messages[i].role === "assistant") return i;
+    if (messages[i].role === "assistant") {
+      if (count === n) return i;
+      count++;
+    }
   }
   return -1;
 }

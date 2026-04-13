@@ -58,7 +58,7 @@ skill-name/
 
 3. **深度引用**（L3）— Agent 按指令要求加载特定的参考文件。风格指南、检查清单、模板 — 只加载当前步骤需要的文件。
 
-![渐进式披露流程](/docs/images/skill-design/progressive-disclosure.svg)
+![渐进式披露流程](/docs/images/skill-design/progressive-disclosure_zh.svg)
 
 ---
 
@@ -119,7 +119,7 @@ A helpful checklist for content.
 
 **元技能**教会 Agent 如何生成新的 SKILL.md 文件。配备元技能的 Agent 具备自扩展能力：它可以在运行时编写新的技能定义来扩展自身能力。
 
-![Meta Skill 模式](/docs/images/skill-design/pattern-meta-skill.svg)
+![Meta Skill 模式](/docs/images/skill-design/pattern-meta-skill_zh.svg)
 
 元技能的指令（L2）定义生成有效 SKILL.md 文件的规则 — 命名约定、frontmatter 要求、指令结构。其引用（L3）包含 agentskills.io 规范本身和一个可用的示例技能。
 
@@ -156,7 +156,7 @@ Wrapper、Generator、Reviewer、Inversion、Pipeline），请参阅[设计模�
 
 当 Agent 可以访问多个技能时，它能自主决定加载哪些。L1 元数据列表充当菜单 — Agent 根据任务组合技能，无需显式编排。
 
-![多技能组合](/docs/images/skill-design/multi-skill-composition.svg)
+![多技能组合](/docs/images/skill-design/multi-skill-composition_zh.svg)
 
 例如，被要求"写一篇博客引言并确保 SEO 友好"时，Agent 可以并行加载 `blog-writer` 和 `seo-checklist`
 两个技能 — 无需被告知要加载两个。L1 描述提供了足够的上下文来判断两者都相关。

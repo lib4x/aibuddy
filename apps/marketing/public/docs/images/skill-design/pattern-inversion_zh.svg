@@ -1,0 +1,76 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 300" font-family="'Libertinus Mono', monospace">
+  <style>
+    .bg { fill: transparent }
+    .text-primary { fill: #1f2937 }
+    .text-secondary { fill: #6b7280 }
+    .arrow { stroke: #9ca3af; fill: none }
+    .arrow-head { fill: #9ca3af }
+    .box-warn { fill: #fde68a }
+    .box-data { fill: #bfdbfe }
+    .box-user { fill: #bbf7d0 }
+
+    @media (prefers-color-scheme: dark) {
+      .text-primary { fill: #f3f4f6 }
+      .text-secondary { fill: #9ca3af }
+      .arrow { stroke: #6b7280 }
+      .arrow-head { fill: #6b7280 }
+      .box-warn { fill: #451a03 }
+      .box-data { fill: #1e3a5f }
+      .box-user { fill: #052e16 }
+    }
+  </style>
+
+  <defs>
+    <marker id="arr" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 0 1 L 7 4 L 0 7 z" class="arrow-head"/>
+    </marker>
+  </defs>
+
+  <rect width="760" height="300" class="bg"/>
+
+  <!-- Title -->
+  <text x="380" y="24" text-anchor="middle" font-size="16" font-weight="700" dominant-baseline="central" class="text-primary">模式 4: Inversion</text>
+  <text x="380" y="44" text-anchor="middle" font-size="11" dominant-baseline="central" class="text-secondary">技能来采访你</text>
+
+  <!-- Phase 1 -->
+  <rect x="40" y="68" width="200" height="76" rx="8" class="box-warn"/>
+  <text x="140" y="88" text-anchor="middle" font-size="13" font-weight="700" dominant-baseline="central" class="text-primary">阶段 1: 发现</text>
+  <text x="140" y="108" text-anchor="middle" font-size="10" dominant-baseline="central" class="text-secondary">Q1: 问题？</text>
+  <text x="140" y="124" text-anchor="middle" font-size="10" dominant-baseline="central" class="text-secondary">Q2: 用户？ Q3: 规模？</text>
+
+  <!-- Arrow 1→2 -->
+  <line x1="240" y1="106" x2="278" y2="106" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
+  <text x="259" y="98" text-anchor="middle" font-size="9" dominant-baseline="central" class="text-secondary">全部回答</text>
+
+  <!-- Phase 2 -->
+  <rect x="280" y="68" width="200" height="76" rx="8" class="box-data"/>
+  <text x="380" y="88" text-anchor="middle" font-size="13" font-weight="700" dominant-baseline="central" class="text-primary">阶段 2: 约束</text>
+  <text x="380" y="108" text-anchor="middle" font-size="10" dominant-baseline="central" class="text-secondary">Q4: 平台？</text>
+  <text x="380" y="124" text-anchor="middle" font-size="10" dominant-baseline="central" class="text-secondary">Q5: 技术栈？ Q6: 需求？</text>
+
+  <!-- Arrow 2→3 -->
+  <line x1="480" y1="106" x2="518" y2="106" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
+  <text x="499" y="98" text-anchor="middle" font-size="9" dominant-baseline="central" class="text-secondary">全部回答</text>
+
+  <!-- Phase 3 -->
+  <rect x="520" y="68" width="200" height="76" rx="8" class="box-user"/>
+  <text x="620" y="88" text-anchor="middle" font-size="13" font-weight="700" dominant-baseline="central" class="text-primary">阶段 3: 综合</text>
+  <text x="620" y="108" text-anchor="middle" font-size="10" dominant-baseline="central" class="text-secondary">加载模板</text>
+  <text x="620" y="124" text-anchor="middle" font-size="10" dominant-baseline="central" class="text-secondary">填充 → 确认</text>
+
+  <!-- Flow description -->
+  <text x="380" y="180" text-anchor="middle" font-size="11" font-weight="600" dominant-baseline="central" class="text-primary">Agent 提问 → 用户回答 → 技能驱动对话</text>
+
+  <!-- Detail row -->
+  <text x="140" y="216" text-anchor="middle" font-size="10" dominant-baseline="central" class="text-secondary">通过结构化问题</text>
+  <text x="140" y="234" text-anchor="middle" font-size="10" dominant-baseline="central" class="text-secondary">收集需求</text>
+
+  <text x="380" y="216" text-anchor="middle" font-size="10" dominant-baseline="central" class="text-secondary">通过技术约束</text>
+  <text x="380" y="234" text-anchor="middle" font-size="10" dominant-baseline="central" class="text-secondary">缩小范围</text>
+
+  <text x="620" y="216" text-anchor="middle" font-size="10" dominant-baseline="central" class="text-secondary">从收集的答案中</text>
+  <text x="620" y="234" text-anchor="middle" font-size="10" dominant-baseline="central" class="text-secondary">生成输出</text>
+
+  <!-- Bottom note -->
+  <text x="380" y="278" text-anchor="middle" font-size="10" dominant-baseline="central" class="text-secondary">与其他模式不同，Inversion 模式颠倒了控制 — 技能在产生输出前先提问</text>
+</svg>

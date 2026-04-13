@@ -1,0 +1,158 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 624" font-family="'Libertinus Mono', monospace">
+  <style>
+    .bg { fill: transparent }
+    .text-primary { fill: #1f2937 }
+    .text-secondary { fill: #6b7280 }
+    .arrow { stroke: #9ca3af }
+    .arrow-head { fill: #9ca3af }
+    .spread { stroke: #d1d5db }
+    .box-ai { fill: #c7d2fe }
+    .box-data { fill: #bfdbfe }
+    .box-tool { fill: #99f6e4 }
+    .box-user { fill: #bbf7d0 }
+    .box-warn { fill: #fde68a }
+    .box-neutral { fill: #f3f4f6; stroke: #e5e7eb; stroke-width: 0.5 }
+
+    @media (prefers-color-scheme: dark) {
+      .text-primary { fill: #f3f4f6 }
+      .text-secondary { fill: #9ca3af }
+      .arrow { stroke: #6b7280 }
+      .arrow-head { fill: #6b7280 }
+      .spread { stroke: #4b5563 }
+      .box-ai { fill: #1e1b4b }
+      .box-data { fill: #1e3a5f }
+      .box-tool { fill: #042f2e }
+      .box-user { fill: #052e16 }
+      .box-warn { fill: #451a03 }
+      .box-neutral { fill: #1f2937; stroke: #374151 }
+    }
+  </style>
+
+  <defs>
+    <marker id="arr" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 0 1 L 7 4 L 0 7 z" class="arrow-head"/>
+    </marker>
+  </defs>
+
+  <rect width="800" height="624" class="bg"/>
+
+  <!-- Title -->
+  <text x="400" y="26" text-anchor="middle" dominant-baseline="central" font-size="14" font-weight="700" class="text-primary">跨轮次压缩一致性</text>
+  <text x="400" y="44" text-anchor="middle" dominant-baseline="central" font-size="9" class="text-secondary">Rn+1 继承 Rn 的压缩边界 — 零重评估</text>
+
+  <!-- ═══════ Round N — 末态 ═══════ -->
+  <text x="40" y="78" dominant-baseline="central" font-size="11" font-weight="700" class="text-primary">Round N — finalizeRound 时的最终内存态</text>
+
+  <!-- r1 summary (plan) -->
+  <rect x="40" y="96" width="120" height="56" rx="8" class="box-ai"/>
+  <text x="100" y="114" text-anchor="middle" dominant-baseline="central" font-size="11" font-weight="700" class="text-primary">r₁ summary</text>
+  <text x="100" y="132" text-anchor="middle" dominant-baseline="central" font-size="8" class="text-secondary">plan phase 1</text>
+  <text x="100" y="146" text-anchor="middle" dominant-baseline="central" font-size="8" class="text-secondary">~90% 压缩</text>
+
+  <!-- r2 summary (plan) -->
+  <rect x="170" y="96" width="120" height="56" rx="8" class="box-ai"/>
+  <text x="230" y="114" text-anchor="middle" dominant-baseline="central" font-size="11" font-weight="700" class="text-primary">r₂ summary</text>
+  <text x="230" y="132" text-anchor="middle" dominant-baseline="central" font-size="8" class="text-secondary">plan phase 1</text>
+  <text x="230" y="146" text-anchor="middle" dominant-baseline="central" font-size="8" class="text-secondary">~90% 压缩</text>
+
+  <!-- r3 summary (runtime) -->
+  <rect x="300" y="96" width="120" height="56" rx="8" class="box-ai"/>
+  <text x="360" y="114" text-anchor="middle" dominant-baseline="central" font-size="11" font-weight="700" class="text-primary">r₃ summary</text>
+  <text x="360" y="132" text-anchor="middle" dominant-baseline="central" font-size="8" class="text-secondary">运行时</text>
+  <text x="360" y="146" text-anchor="middle" dominant-baseline="central" font-size="8" class="text-secondary">compactRounds</text>
+
+  <!-- r4 raw -->
+  <rect x="430" y="96" width="120" height="56" rx="8" class="box-tool"/>
+  <text x="490" y="114" text-anchor="middle" dominant-baseline="central" font-size="11" font-weight="700" class="text-primary">r₄ raw</text>
+  <text x="490" y="132" text-anchor="middle" dominant-baseline="central" font-size="8" class="text-secondary">活跃轮次</text>
+  <text x="490" y="146" text-anchor="middle" dominant-baseline="central" font-size="8" class="text-secondary">受保护</text>
+
+  <!-- Annotation: three indices collected -->
+  <rect x="570" y="96" width="190" height="56" rx="8" class="box-neutral"/>
+  <text x="580" y="110" dominant-baseline="central" font-size="9" font-weight="700" class="text-primary">三层 index 收集:</text>
+  <text x="580" y="124" dominant-baseline="central" font-size="8" class="text-secondary">roundCount (plan+runtime)</text>
+  <text x="580" y="136" dominant-baseline="central" font-size="8" class="text-secondary">toolIds = [tc1, tc2, ...]</text>
+  <text x="580" y="148" dominant-baseline="central" font-size="8" class="text-secondary">stageIds = [anchor1, ...]</text>
+
+  <!-- Down arrow: persist -->
+  <line x1="400" y1="160" x2="400" y2="196" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
+  <text x="410" y="178" dominant-baseline="central" font-size="9" class="text-secondary">finalizeRound — 成对写入</text>
+
+  <!-- ═══════ Persistence band ═══════ -->
+  <text x="40" y="216" dominant-baseline="central" font-size="11" font-weight="700" class="text-primary">TaskMetadata (DB) — 压缩状态的成对快照</text>
+
+  <rect x="40" y="234" width="720" height="80" rx="8" class="box-data"/>
+  <text x="60" y="250" dominant-baseline="central" font-size="10" font-weight="700" class="text-primary">contextTokens</text>
+  <text x="170" y="250" dominant-baseline="central" font-size="10" class="text-secondary">= X  （末次 step 的 LLM 实测值）</text>
+
+  <text x="60" y="272" dominant-baseline="central" font-size="10" font-weight="700" class="text-primary">compactedRoundCount</text>
+  <text x="220" y="272" dominant-baseline="central" font-size="10" class="text-secondary">= 3  （round 层 index）</text>
+
+  <text x="60" y="294" dominant-baseline="central" font-size="10" font-weight="700" class="text-primary">compactedToolIds</text>
+  <text x="190" y="294" dominant-baseline="central" font-size="10" class="text-secondary">= [tc1, tc2, ...]  （tool 层 index）</text>
+
+  <text x="440" y="272" dominant-baseline="central" font-size="10" font-weight="700" class="text-primary">compactedStageIds</text>
+  <text x="580" y="272" dominant-baseline="central" font-size="10" class="text-secondary">= [anchor1, ...]</text>
+  <text x="440" y="294" dominant-baseline="central" font-size="10" class="text-secondary">（stage 层 index）</text>
+
+  <!-- Down arrow: read -->
+  <line x1="400" y1="322" x2="400" y2="358" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
+  <text x="410" y="340" dominant-baseline="central" font-size="9" class="text-secondary">Rn+1 启动 — 读 TaskMetadata → 前置还原</text>
+
+  <!-- ═══════ Round N+1 — 初始态 ═══════ -->
+  <text x="40" y="378" dominant-baseline="central" font-size="11" font-weight="700" class="text-primary">Round N+1 — prepareInitialMessages 一次遍历完成三层前置还原后的初始态</text>
+
+  <!-- r1 inherited -->
+  <rect x="40" y="396" width="100" height="56" rx="8" class="box-ai"/>
+  <text x="90" y="416" text-anchor="middle" dominant-baseline="central" font-size="11" font-weight="700" class="text-primary">r₁ summary</text>
+  <text x="90" y="434" text-anchor="middle" dominant-baseline="central" font-size="8" font-weight="600" class="text-primary">继承</text>
+
+  <!-- r2 inherited -->
+  <rect x="150" y="396" width="100" height="56" rx="8" class="box-ai"/>
+  <text x="200" y="416" text-anchor="middle" dominant-baseline="central" font-size="11" font-weight="700" class="text-primary">r₂ summary</text>
+  <text x="200" y="434" text-anchor="middle" dominant-baseline="central" font-size="8" font-weight="600" class="text-primary">继承</text>
+
+  <!-- r3 inherited -->
+  <rect x="260" y="396" width="100" height="56" rx="8" class="box-ai"/>
+  <text x="310" y="416" text-anchor="middle" dominant-baseline="central" font-size="11" font-weight="700" class="text-primary">r₃ summary</text>
+  <text x="310" y="434" text-anchor="middle" dominant-baseline="central" font-size="8" font-weight="600" class="text-primary">继承</text>
+
+  <!-- r4 raw (was active in Rn, now historical raw) -->
+  <rect x="370" y="396" width="100" height="56" rx="8" class="box-tool"/>
+  <text x="420" y="416" text-anchor="middle" dominant-baseline="central" font-size="11" font-weight="700" class="text-primary">r₄ raw</text>
+  <text x="420" y="434" text-anchor="middle" dominant-baseline="central" font-size="8" class="text-secondary">历史</text>
+
+  <!-- tail (尚未成为 round — 未配对的 user 消息) -->
+  <rect x="480" y="396" width="100" height="56" rx="8" class="box-user"/>
+  <text x="530" y="416" text-anchor="middle" dominant-baseline="central" font-size="11" font-weight="700" class="text-primary">tail</text>
+  <text x="530" y="434" text-anchor="middle" dominant-baseline="central" font-size="8" font-weight="600" class="text-primary">Uₙ₊₁ 待处理</text>
+
+  <!-- Inheritance bracket: from Rn's r1-r3 to Rn+1's r1-r3 -->
+  <line x1="40" y1="462" x2="360" y2="462" class="arrow" stroke-width="1"/>
+  <line x1="40" y1="462" x2="40" y2="468" class="arrow" stroke-width="1"/>
+  <line x1="360" y1="462" x2="360" y2="468" class="arrow" stroke-width="1"/>
+  <text x="200" y="478" text-anchor="middle" dominant-baseline="central" font-size="9" font-weight="600" class="text-primary">三层前置还原</text>
+  <text x="400" y="494" text-anchor="middle" dominant-baseline="central" font-size="9" class="text-secondary">round（按 count）+ tool（按 toolCallId）+ stage（按 anchorToolCallId）</text>
+
+  <!-- Budget annotation -->
+  <rect x="600" y="396" width="160" height="56" rx="8" class="box-neutral"/>
+  <text x="610" y="412" dominant-baseline="central" font-size="9" font-weight="600" class="text-primary">estimatedTotal</text>
+  <text x="610" y="428" dominant-baseline="central" font-size="9" class="text-secondary">= X + tail_tokens</text>
+  <text x="610" y="444" dominant-baseline="central" font-size="9" class="text-secondary">与 Rn 末对齐</text>
+
+  <!-- Down arrow: budget decision -->
+  <line x1="400" y1="502" x2="400" y2="534" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
+  <text x="410" y="518" dominant-baseline="central" font-size="9" class="text-secondary">预算判断</text>
+
+  <!-- Two outcomes -->
+  <rect x="40" y="544" width="360" height="44" rx="8" class="box-user"/>
+  <text x="60" y="559" dominant-baseline="central" font-size="10" font-weight="700" class="text-primary">≤ budget → 维持现状直接返回</text>
+  <text x="60" y="575" dominant-baseline="central" font-size="9" class="text-secondary">无需额外压缩；继承态直接发送 LLM</text>
+
+  <rect x="410" y="544" width="350" height="44" rx="8" class="box-warn"/>
+  <text x="430" y="559" dominant-baseline="central" font-size="10" font-weight="700" class="text-primary">&gt; budget → phase 1/2 增量压缩</text>
+  <text x="430" y="575" dominant-baseline="central" font-size="9" class="text-secondary">在此基础上增加压缩 — 永不解压</text>
+
+  <!-- Bottom note -->
+  <text x="400" y="609" text-anchor="middle" dominant-baseline="central" font-size="9" class="text-secondary">安全不变量：contextTokens + 三个 index 始终成对写入 — 描述同一快照</text>
+</svg>

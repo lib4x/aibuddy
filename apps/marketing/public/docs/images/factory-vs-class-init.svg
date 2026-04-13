@@ -39,14 +39,14 @@
 
   <rect width="860" height="520" class="bg"/>
 
-  <text x="430" y="34" text-anchor="middle" dominant-baseline="central" font-size="16" font-weight="700" class="text-primary">初始化顺序对比：工厂函数 vs Class</text>
+  <text x="430" y="34" text-anchor="middle" dominant-baseline="central" font-size="16" font-weight="700" class="text-primary">Initialization Order: Factory Function vs Class</text>
 
   <!-- ===== Left: Factory ===== -->
   <rect x="20" y="54" width="400" height="450" rx="8" class="box-neutral"/>
   <!-- Header -->
   <rect x="20" y="54" width="400" height="36" rx="8" class="box-ai"/>
   <rect x="20" y="74" width="400" height="16" class="box-ai"/>
-  <text x="220" y="72" text-anchor="middle" dominant-baseline="central" font-size="13" font-weight="700" class="text-primary">工厂函数 createXxx(deps)</text>
+  <text x="220" y="72" text-anchor="middle" dominant-baseline="central" font-size="13" font-weight="700" class="text-primary">Factory Function createXxx(deps)</text>
 
   <!-- Timeline -->
   <line x1="56" y1="108" x2="56" y2="348" class="dashed"/>
@@ -55,19 +55,19 @@
   <circle cx="56" cy="120" r="12" class="box-ai"/>
   <text x="56" y="120" text-anchor="middle" dominant-baseline="central" font-size="11" font-weight="700" class="text-primary">1</text>
   <rect x="78" y="106" width="326" height="28" rx="8" class="box-data"/>
-  <text x="92" y="120" dominant-baseline="central" font-size="10" font-weight="400" class="text-primary">接收参数 db, r2（依赖注入）</text>
+  <text x="92" y="120" dominant-baseline="central" font-size="10" font-weight="400" class="text-primary">Receive params db, r2 (dependency injection)</text>
 
   <!-- Step 2 -->
   <circle cx="56" cy="162" r="12" class="box-ai"/>
   <text x="56" y="162" text-anchor="middle" dominant-baseline="central" font-size="11" font-weight="700" class="text-primary">2</text>
   <rect x="78" y="148" width="326" height="28" rx="8" class="box-tool"/>
-  <text x="92" y="162" dominant-baseline="central" font-size="10" font-weight="400" class="text-primary">初始化闭包变量（log, 常量, 缓存…）</text>
+  <text x="92" y="162" dominant-baseline="central" font-size="10" font-weight="400" class="text-primary">Initialize closure variables (log, constants, cache…)</text>
 
   <!-- Step 3 -->
   <circle cx="56" cy="204" r="12" class="box-ai"/>
   <text x="56" y="204" text-anchor="middle" dominant-baseline="central" font-size="11" font-weight="700" class="text-primary">3</text>
   <rect x="78" y="190" width="326" height="28" rx="8" class="box-tool"/>
-  <text x="92" y="204" dominant-baseline="central" font-size="10" font-weight="400" class="text-primary">执行初始化副作用（mkdirSync 等）</text>
+  <text x="92" y="204" dominant-baseline="central" font-size="10" font-weight="400" class="text-primary">Execute init side effects (mkdirSync, etc.)</text>
 
   <!-- Step 4 -->
   <circle cx="56" cy="246" r="12" class="box-ai"/>
@@ -77,22 +77,22 @@
 
   <!-- Divider -->
   <line x1="36" y1="280" x2="404" y2="280" class="dashed"/>
-  <text x="220" y="298" text-anchor="middle" dominant-baseline="central" font-size="9" font-weight="400" class="text-secondary">— 创建完成，以下发生在调用时 —</text>
+  <text x="220" y="298" text-anchor="middle" dominant-baseline="central" font-size="9" font-weight="400" class="text-secondary">— creation done, below happens at call time —</text>
 
   <!-- Step 5 -->
   <circle cx="56" cy="324" r="12" class="box-ai"/>
   <text x="56" y="324" text-anchor="middle" dominant-baseline="central" font-size="11" font-weight="700" class="text-primary">5</text>
   <rect x="78" y="310" width="326" height="28" rx="8" class="box-data"/>
-  <text x="92" y="324" dominant-baseline="central" font-size="10" font-weight="400" class="text-primary">service.upload() → 执行方法体</text>
+  <text x="92" y="324" dominant-baseline="central" font-size="10" font-weight="400" class="text-primary">service.upload() → execute method body</text>
 
   <!-- Characteristics -->
   <rect x="36" y="358" width="370" height="132" rx="8" class="box-neutral"/>
-  <text x="52" y="380" dominant-baseline="central" font-size="11" font-weight="600" class="text-primary">特点</text>
-  <text x="52" y="400" dominant-baseline="central" font-size="10" font-weight="400" class="text-primary">&#x2713; 无 this — 闭包词法绑定</text>
-  <text x="52" y="420" dominant-baseline="central" font-size="10" font-weight="400" class="text-primary">&#x2713; 真正私有 — 闭包外不可访问</text>
-  <text x="52" y="440" dominant-baseline="central" font-size="10" font-weight="400" class="text-primary">&#x2713; 解构安全 — const { upload } = service</text>
-  <text x="52" y="460" dominant-baseline="central" font-size="10" font-weight="400" class="text-primary">&#x2713; 依赖显式 — 参数列表即依赖清单</text>
-  <text x="52" y="480" dominant-baseline="central" font-size="10" font-weight="400" class="text-primary">&#x2713; 初始化一目了然 — return 前全部完成</text>
+  <text x="52" y="380" dominant-baseline="central" font-size="11" font-weight="600" class="text-primary">Strengths</text>
+  <text x="52" y="400" dominant-baseline="central" font-size="10" font-weight="400" class="text-primary">&#x2713; No this — lexically bound via closure</text>
+  <text x="52" y="420" dominant-baseline="central" font-size="10" font-weight="400" class="text-primary">&#x2713; Truly private — inaccessible outside closure</text>
+  <text x="52" y="440" dominant-baseline="central" font-size="10" font-weight="400" class="text-primary">&#x2713; Destructure-safe — const { upload } = service</text>
+  <text x="52" y="460" dominant-baseline="central" font-size="10" font-weight="400" class="text-primary">&#x2713; Explicit deps — param list is the dependency list</text>
+  <text x="52" y="480" dominant-baseline="central" font-size="10" font-weight="400" class="text-primary">&#x2713; Init at a glance — all done before return</text>
 
   <!-- ===== Right: Class ===== -->
   <rect x="440" y="54" width="400" height="450" rx="8" class="box-neutral"/>
@@ -108,42 +108,42 @@
   <circle cx="476" cy="120" r="12" class="box-warn"/>
   <text x="476" y="120" text-anchor="middle" dominant-baseline="central" font-size="11" font-weight="700" class="text-primary">1</text>
   <rect x="498" y="106" width="326" height="28" rx="8" class="box-neutral"/>
-  <text x="512" y="120" dominant-baseline="central" font-size="10" font-weight="400" class="text-primary">分配对象 + 原型链 (new)</text>
+  <text x="512" y="120" dominant-baseline="central" font-size="10" font-weight="400" class="text-primary">Allocate object + prototype chain (new)</text>
 
   <!-- Step 2 -->
   <circle cx="476" cy="162" r="12" class="box-warn"/>
   <text x="476" y="162" text-anchor="middle" dominant-baseline="central" font-size="11" font-weight="700" class="text-primary">2</text>
   <rect x="498" y="148" width="326" height="28" rx="8" class="box-neutral"/>
-  <text x="512" y="162" dominant-baseline="central" font-size="10" font-weight="400" class="text-primary">字段初始化器（在 constructor 前!）</text>
+  <text x="512" y="162" dominant-baseline="central" font-size="10" font-weight="400" class="text-primary">Field initializers (before constructor!)</text>
 
   <!-- Step 3 -->
   <circle cx="476" cy="204" r="12" class="box-warn"/>
   <text x="476" y="204" text-anchor="middle" dominant-baseline="central" font-size="11" font-weight="700" class="text-primary">3</text>
   <rect x="498" y="190" width="326" height="28" rx="8" class="box-neutral"/>
-  <text x="512" y="204" dominant-baseline="central" font-size="10" font-weight="400" class="text-primary">constructor(deps) 执行</text>
+  <text x="512" y="204" dominant-baseline="central" font-size="10" font-weight="400" class="text-primary">constructor(deps) executes</text>
 
   <!-- Step 4 -->
   <circle cx="476" cy="246" r="12" class="box-warn"/>
   <text x="476" y="246" text-anchor="middle" dominant-baseline="central" font-size="11" font-weight="700" class="text-primary">4</text>
   <rect x="498" y="232" width="326" height="28" rx="8" class="box-neutral"/>
-  <text x="512" y="246" dominant-baseline="central" font-size="10" font-weight="400" class="text-primary">方法挂 prototype（共享，非实例私有）</text>
+  <text x="512" y="246" dominant-baseline="central" font-size="10" font-weight="400" class="text-primary">Methods on prototype (shared, not per-instance)</text>
 
   <!-- Divider -->
   <line x1="456" y1="280" x2="824" y2="280" class="dashed"/>
-  <text x="640" y="298" text-anchor="middle" dominant-baseline="central" font-size="9" font-weight="400" class="text-secondary">— 创建完成，以下发生在调用时 —</text>
+  <text x="640" y="298" text-anchor="middle" dominant-baseline="central" font-size="9" font-weight="400" class="text-secondary">— creation done, below happens at call time —</text>
 
   <!-- Step 5 -->
   <circle cx="476" cy="324" r="12" class="box-warn"/>
   <text x="476" y="324" text-anchor="middle" dominant-baseline="central" font-size="11" font-weight="700" class="text-primary">5</text>
   <rect x="498" y="310" width="326" height="28" rx="8" class="box-warn"/>
-  <text x="512" y="324" dominant-baseline="central" font-size="10" font-weight="400" class="text-primary">instance.upload() → this 指向 instance</text>
+  <text x="512" y="324" dominant-baseline="central" font-size="10" font-weight="400" class="text-primary">instance.upload() → this points to instance</text>
 
   <!-- Characteristics -->
   <rect x="456" y="358" width="370" height="132" rx="8" class="box-neutral"/>
-  <text x="472" y="380" dominant-baseline="central" font-size="11" font-weight="600" class="text-primary">陷阱</text>
-  <text x="472" y="400" dominant-baseline="central" font-size="10" font-weight="400" class="text-primary">&#x2717; this 丢失 — const fn = obj.method; fn()</text>
-  <text x="472" y="420" dominant-baseline="central" font-size="10" font-weight="400" class="text-primary">&#x2717; private 是语法糖 — 运行时可绕过</text>
-  <text x="472" y="440" dominant-baseline="central" font-size="10" font-weight="400" class="text-primary">&#x2717; 解构丢 this — const { upload } = service</text>
-  <text x="472" y="460" dominant-baseline="central" font-size="10" font-weight="400" class="text-primary">&#x2717; 字段 vs constructor 顺序易混淆</text>
-  <text x="472" y="480" dominant-baseline="central" font-size="10" font-weight="400" class="text-primary">&#x2717; 初始化分散在字段 + constructor + 方法</text>
+  <text x="472" y="380" dominant-baseline="central" font-size="11" font-weight="600" class="text-primary">Pitfalls</text>
+  <text x="472" y="400" dominant-baseline="central" font-size="10" font-weight="400" class="text-primary">&#x2717; this lost — const fn = obj.method; fn()</text>
+  <text x="472" y="420" dominant-baseline="central" font-size="10" font-weight="400" class="text-primary">&#x2717; private is syntactic — can be bypassed at runtime</text>
+  <text x="472" y="440" dominant-baseline="central" font-size="10" font-weight="400" class="text-primary">&#x2717; Destructure loses this — const { upload } = service</text>
+  <text x="472" y="460" dominant-baseline="central" font-size="10" font-weight="400" class="text-primary">&#x2717; Field vs constructor order is confusing</text>
+  <text x="472" y="480" dominant-baseline="central" font-size="10" font-weight="400" class="text-primary">&#x2717; Init scattered across fields + constructor + methods</text>
 </svg>
