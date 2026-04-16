@@ -8,10 +8,8 @@ import { convertToModelMessages, type ModelMessage, type UIMessage } from "ai";
 
 import type { ZapvolMessage } from "@zapvol/common";
 
-/** 简易 token 估算：1 token ≈ 4 字符 */
-export function estimateTokens(data: unknown): number {
-  return Math.ceil(JSON.stringify(data).length / 4);
-}
+// Re-export from canonical location for backward compatibility
+export { estimateTokens } from "../../utils/token-utils";
 
 /**
  * 将 user 消息中 path 型 file part 转为 text part。

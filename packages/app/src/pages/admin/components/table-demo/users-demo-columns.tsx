@@ -1,17 +1,11 @@
 import { useMemo, useState } from "react";
 import type { ColumnDef, Row } from "@tanstack/react-table";
-import { Check, Copy, EllipsisVertical, SquarePen, Trash2 } from "lucide-react";
+import { Check, Copy, SquarePen, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
 import { Switch } from "@/components/ui/switch";
 
 import { ROLE_COLORS, ROLE_OPTIONS, type DemoUser } from "./users-demo-data";
@@ -26,8 +20,8 @@ function NameCell({ row }: { row: Row<DemoUser> }) {
     <div className="flex items-center gap-3">
       <button type="button" className="shrink-0 focus:outline-none" onClick={() => row.toggleSelected(!isSelected)}>
         {isSelected ? (
-          <div className="bg-primary flex size-8 items-center justify-center rounded-full">
-            <Check className="text-primary-foreground size-4" />
+          <div className="bg-primary flex size-6 items-center justify-center rounded-full">
+            <Check className="text-primary-foreground size-3" />
           </div>
         ) : (
           <Avatar
@@ -94,24 +88,13 @@ function PhoneCell({ row }: { row: Row<DemoUser> }) {
 
 function RowActions({ row }: { row: Row<DemoUser> }) {
   return (
-    <div className="flex justify-center">
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <Button variant="ghost" size="icon-sm">
-            <EllipsisVertical className="size-4" />
-          </Button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end">
-          <DropdownMenuItem>
-            <SquarePen className="size-4" />
-            Edit
-          </DropdownMenuItem>
-          <DropdownMenuItem className="text-destructive">
-            <Trash2 className="size-4" />
-            Delete
-          </DropdownMenuItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
+    <div className="flex items-center justify-center gap-0.5">
+      <Button variant="ghost" size="icon-sm">
+        <SquarePen className="size-4" />
+      </Button>
+      <Button variant="ghost" size="icon-sm" className="text-destructive hover:text-destructive">
+        <Trash2 className="size-4" />
+      </Button>
     </div>
   );
 }

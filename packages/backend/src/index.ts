@@ -23,9 +23,12 @@ export type { AgentPromptRepository } from "./repositories/agent-prompt-reposito
 export type { UploadRepository, UploadInsert, UploadRecord } from "./repositories/upload-repository";
 export type { ResourceRepository } from "./repositories/resource-repository";
 export type { TaskExecutionData } from "./repositories/task-repository";
+export type { TeamRepository } from "./repositories/team-repository";
 
 // ── Infrastructure interfaces ──
 
+export type { JobQueue, JobEnqueueOptions } from "./infra/job-queue";
+export { createInlineJobQueue } from "./infra/job-queue";
 export type { FileStorage, FileStorageResult } from "./infra/file-storage";
 export type { KeyEncryption } from "./infra/key-encryption";
 export { createPlaintextKeyEncryption } from "./infra/key-encryption";
@@ -38,6 +41,7 @@ export type { StreamBuffer, StreamStatus } from "./infra/stream-buffer";
 export { createNoOpStreamBuffer } from "./infra/stream-buffer";
 export type { AbortRegistry } from "./infra/abort-registry";
 export { createInMemoryAbortRegistry } from "./infra/abort-registry";
+export { createInMemoryTeamRepository } from "./infra/in-memory-team-repository";
 export {
   NodeSandbox,
   DEFAULT_BASE_CONFIG,
@@ -87,6 +91,13 @@ export { createSkillService, type SkillServiceInstance } from "./services/skill-
 export { createAgentPromptService, type AgentPromptServiceInstance } from "./services/agent-prompt-service";
 export { createUploadService, type UploadServiceInstance, type UploadResult } from "./services/upload-service";
 export { createTitleService, type TitleServiceInstance } from "./services/title-service";
+export { createTeamCoordinator, type TeamCoordinatorInstance } from "./services/team-coordinator";
+export {
+  createTeamExecutionService,
+  type TeamExecutionServiceInstance,
+  type TeamExecutionCallback,
+} from "./services/team-execution";
+export { teamServicesRegistry, type TeamServices } from "./services/team-registry";
 // Note: createMemoryService lives in agent/memory/ (not services/) because it's
 // an agent-internal module operating on ISandbox, not a business service with a repo.
 export {

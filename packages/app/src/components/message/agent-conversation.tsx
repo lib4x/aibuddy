@@ -78,7 +78,7 @@ export function AgentConversation({
   return (
     <div className="relative flex min-h-0 flex-1 flex-col">
       <ScrollAreaShadow ref={scrollAreaRootRef} className="flex-1" scrollBarSize={0}>
-        <div ref={contentRef} className="mx-auto flex w-full max-w-3xl flex-col gap-8 px-6 py-4 pb-8">
+        <div ref={contentRef} className="font-prose mx-auto flex w-full max-w-3xl flex-col gap-8 px-6 py-4 pb-8">
           {hasMessages
             ? messages.map((msg, index) => {
                 const isLast = index === messages.length - 1;

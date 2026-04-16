@@ -14,6 +14,9 @@ export type {
 // Node adapter
 export { NodeSandbox } from "./node/node-sandbox";
 
+// Scoped wrapper (used by task tool for subagent isolation)
+export { createScopedSandbox } from "./scoped-sandbox";
+
 // Utils
 export {
   resolvePath,

@@ -1,7 +1,7 @@
 import { createRoot } from "react-dom/client";
 import { HashRouter } from "react-router-dom";
 
-import { AppProviders, useReactRouterAdapter } from "@zapvol/app";
+import { AppProviders, assertClientToolConfigsConsistent, useReactRouterAdapter } from "@zapvol/app";
 
 import App from "./app";
 import { createAgentService } from "./ipc/agent";
@@ -18,6 +18,8 @@ import { createUserService } from "./ipc/user";
 import { createAgentTransport } from "./transport/agent-transport";
 
 import "./globals.css";
+
+assertClientToolConfigsConsistent();
 
 const transport = createAgentTransport();
 const services = {

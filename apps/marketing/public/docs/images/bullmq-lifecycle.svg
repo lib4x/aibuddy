@@ -1,0 +1,153 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 520" font-family="'IBM Plex Mono', monospace">
+  <style>
+        @font-face {
+      font-family: 'IBM Plex Mono';
+      src: url('/fonts/ibm-plex-mono-latin.woff2') format('woff2');
+      unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;
+      font-display: block;
+    }
+    @font-face {
+      font-family: 'IBM Plex Mono';
+      src: url('/fonts/ibm-plex-mono-latin-ext.woff2') format('woff2');
+      unicode-range: U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF;
+      font-display: block;
+    }
+
+    .bg { fill: transparent }
+    .text-primary { fill: #1f2937 }
+    .text-secondary { fill: #6b7280 }
+    .arrow { stroke: #9ca3af }
+    .arrow-head { fill: #9ca3af }
+    .box-ai { fill: #c7d2fe }
+    .box-data { fill: #bfdbfe }
+    .box-tool { fill: #ccfbf1 }
+    .box-user { fill: #bbf7d0 }
+    .box-warn { fill: #fef3c7 }
+    .box-neutral { fill: #f9fafb; stroke: #d1d5db; stroke-width: 0.5 }
+    .dashed { stroke-dasharray: 4,3 }
+
+    @media (prefers-color-scheme: dark) {
+      .text-primary { fill: #f3f4f6 }
+      .text-secondary { fill: #9ca3af }
+      .arrow { stroke: #6b7280 }
+      .arrow-head { fill: #6b7280 }
+      .box-ai { fill: #1e1b4b }
+      .box-data { fill: #1e3a5f }
+      .box-tool { fill: #042f2e }
+      .box-user { fill: #052e16 }
+      .box-warn { fill: #451a03 }
+      .box-neutral { fill: #111827; stroke: #374151 }
+    }
+  </style>
+
+  <defs>
+    <marker id="arr" viewBox="0 0 8 8" refX="7" refY="4"
+            markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 0 1 L 7 4 L 0 7 z" class="arrow-head"/>
+    </marker>
+  </defs>
+
+  <rect width="760" height="520" class="bg"/>
+
+  <!-- Title -->
+  <text x="380" y="32" class="text-primary" dominant-baseline="central" text-anchor="middle" font-size="16" font-weight="700">BullMQ Job Lifecycle</text>
+  <text x="380" y="52" class="text-secondary" dominant-baseline="central" text-anchor="middle" font-size="11">Producer → Redis Streams → Worker — with retry and backoff</text>
+
+  <!-- ── Three actors row ── -->
+
+  <!-- Producer -->
+  <rect x="40" y="80" width="190" height="64" rx="8" class="box-ai"/>
+  <text x="135" y="103" class="text-primary" dominant-baseline="central" text-anchor="middle" font-size="13" font-weight="700">Producer</text>
+  <text x="135" y="123" class="text-secondary" dominant-baseline="central" text-anchor="middle" font-size="9">API Server / Orchestrator</text>
+  <text x="135" y="136" class="text-secondary" dominant-baseline="central" text-anchor="middle" font-size="9">Queue.add(name, payload)</text>
+
+  <!-- Redis -->
+  <rect x="280" y="80" width="200" height="64" rx="8" class="box-data"/>
+  <text x="380" y="103" class="text-primary" dominant-baseline="central" text-anchor="middle" font-size="13" font-weight="700">Redis</text>
+  <text x="380" y="123" class="text-secondary" dominant-baseline="central" text-anchor="middle" font-size="9">Streams + Sorted Sets</text>
+  <text x="380" y="136" class="text-secondary" dominant-baseline="central" text-anchor="middle" font-size="9">Persistent job storage</text>
+
+  <!-- Worker -->
+  <rect x="530" y="80" width="190" height="64" rx="8" class="box-tool"/>
+  <text x="625" y="103" class="text-primary" dominant-baseline="central" text-anchor="middle" font-size="13" font-weight="700">Worker</text>
+  <text x="625" y="123" class="text-secondary" dominant-baseline="central" text-anchor="middle" font-size="9">Separate process</text>
+  <text x="625" y="136" class="text-secondary" dominant-baseline="central" text-anchor="middle" font-size="9">Blocking pull (BRPOPLPUSH)</text>
+
+  <!-- Arrows between actors -->
+  <line x1="230" y1="112" x2="278" y2="112" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
+  <line x1="480" y1="112" x2="528" y2="112" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
+
+  <!-- ── Job state machine ── -->
+
+  <text x="380" y="178" class="text-primary" dominant-baseline="central" text-anchor="middle" font-size="13" font-weight="700">Job State Machine</text>
+
+  <!-- State: waiting -->
+  <rect x="40" y="200" width="130" height="36" rx="18" class="box-data"/>
+  <text x="105" y="218" class="text-primary" dominant-baseline="central" text-anchor="middle" font-size="11" font-weight="600">waiting</text>
+
+  <!-- Arrow: waiting → active -->
+  <line x1="170" y1="218" x2="230" y2="218" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
+  <text x="200" y="208" class="text-secondary" dominant-baseline="central" text-anchor="middle" font-size="8">Worker pulls</text>
+
+  <!-- State: active -->
+  <rect x="232" y="200" width="130" height="36" rx="18" class="box-tool"/>
+  <text x="297" y="218" class="text-primary" dominant-baseline="central" text-anchor="middle" font-size="11" font-weight="600">active</text>
+
+  <!-- Arrow: active → completed -->
+  <line x1="362" y1="208" x2="422" y2="208" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
+  <text x="392" y="198" class="text-secondary" dominant-baseline="central" text-anchor="middle" font-size="8">success</text>
+
+  <!-- State: completed -->
+  <rect x="424" y="194" width="130" height="36" rx="18" class="box-user"/>
+  <text x="489" y="212" class="text-primary" dominant-baseline="central" text-anchor="middle" font-size="11" font-weight="600">completed</text>
+
+  <!-- Arrow: active → failed -->
+  <line x1="362" y1="228" x2="422" y2="228" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
+  <text x="392" y="240" class="text-secondary" dominant-baseline="central" text-anchor="middle" font-size="8">error</text>
+
+  <!-- State: failed -->
+  <rect x="424" y="216" width="130" height="36" rx="18" class="box-warn"/>
+  <text x="489" y="234" class="text-primary" dominant-baseline="central" text-anchor="middle" font-size="11" font-weight="600">failed</text>
+
+  <!-- ── Retry loop ── -->
+
+  <!-- Arrow: failed → delayed (down and left) -->
+  <path d="M 489 252 L 489 290 L 297 290" class="arrow" stroke-width="1" fill="none" marker-end="url(#arr)"/>
+  <text x="400" y="282" class="text-secondary" dominant-baseline="central" text-anchor="middle" font-size="8">attempts &lt; max?</text>
+
+  <!-- State: delayed -->
+  <rect x="167" y="272" width="130" height="36" rx="18" class="box-warn"/>
+  <text x="232" y="290" class="text-primary" dominant-baseline="central" text-anchor="middle" font-size="11" font-weight="600">delayed</text>
+
+  <!-- Arrow: delayed → waiting (left and up) -->
+  <path d="M 167 290 L 105 290 L 105 236" class="arrow" stroke-width="1" fill="none" marker-end="url(#arr)"/>
+  <text x="80" y="264" class="text-secondary" dominant-baseline="central" text-anchor="middle" font-size="8">backoff</text>
+
+  <!-- Exhausted path -->
+  <line x1="554" y1="234" x2="610" y2="234" class="arrow dashed" stroke-width="1" marker-end="url(#arr)"/>
+
+  <!-- State: exhausted -->
+  <rect x="612" y="216" width="108" height="36" rx="18" class="box-neutral"/>
+  <text x="666" y="234" class="text-primary" dominant-baseline="central" text-anchor="middle" font-size="10" font-weight="600">exhausted</text>
+  <text x="666" y="262" class="text-secondary" dominant-baseline="central" text-anchor="middle" font-size="8">webhook alert</text>
+
+  <!-- ── Key properties section ── -->
+
+  <rect x="40" y="334" width="330" height="150" rx="8" class="box-neutral"/>
+  <text x="205" y="356" class="text-primary" dominant-baseline="central" text-anchor="middle" font-size="12" font-weight="700">Persistence</text>
+  <text x="60" y="378" class="text-primary" dominant-baseline="central" font-size="10">Jobs survive process restarts</text>
+  <text x="60" y="396" class="text-primary" dominant-baseline="central" font-size="10">Redis persists waiting/delayed</text>
+  <text x="60" y="414" class="text-primary" dominant-baseline="central" font-size="10">jobs to disk (AOF/RDB)</text>
+  <text x="60" y="440" class="text-secondary" dominant-baseline="central" font-size="9">vs inline: process crash = job lost</text>
+  <text x="60" y="456" class="text-secondary" dominant-baseline="central" font-size="9">vs setTimeout: no persistence</text>
+  <text x="60" y="472" class="text-secondary" dominant-baseline="central" font-size="9">vs DB polling: higher latency</text>
+
+  <rect x="390" y="334" width="330" height="150" rx="8" class="box-neutral"/>
+  <text x="555" y="356" class="text-primary" dominant-baseline="central" text-anchor="middle" font-size="12" font-weight="700">Concurrency Control</text>
+  <text x="410" y="378" class="text-primary" dominant-baseline="central" font-size="10">Each queue has a concurrency</text>
+  <text x="410" y="396" class="text-primary" dominant-baseline="central" font-size="10">limit (C). Worker pulls at most</text>
+  <text x="410" y="414" class="text-primary" dominant-baseline="central" font-size="10">C jobs in parallel per queue.</text>
+  <text x="410" y="440" class="text-secondary" dominant-baseline="central" font-size="9">critical C=10: fast drain billing</text>
+  <text x="410" y="456" class="text-secondary" dominant-baseline="central" font-size="9">llm C=2: cap provider rate-limit</text>
+  <text x="410" y="472" class="text-secondary" dominant-baseline="central" font-size="9">indexing C=5: DB throughput bound</text>
+</svg>

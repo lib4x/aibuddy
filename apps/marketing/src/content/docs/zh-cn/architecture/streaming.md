@@ -2,7 +2,7 @@
 title: 流式传输架构
 description: 数据分片协议、传输无关的 StreamWriter，以及基于 Redis 的可恢复 SSE 与 Promise 链有序性保证
 lang: zh-cn
-order: 8
+order: 10
 ---
 
 ## 概述

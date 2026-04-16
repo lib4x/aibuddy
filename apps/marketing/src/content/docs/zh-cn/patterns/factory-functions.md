@@ -617,23 +617,24 @@ export function createApiKeyService(repo: ApiKeyRepository, encryption: KeyEncry
 **闭包级私有的典型用途：**
 
 ```ts
-export function createTaskOrchestrator(db: Database, defer: DeferTask) {
+export function createTaskOrchestrator(db: Database, jobQueue: JobQueue) {
   const taskService = createTaskService(db);
   const creditService = createCreditService(db);
 
   // 子步骤提取 — 降低公有方法的复杂度，同时访问多个闭包依赖
-  function scheduleTitle(taskId: string, messages: ZapvolMessage[], context: ZapvolContext): void {
-    // 访问 titleService（闭包依赖）
+  function scheduleTitle(taskId: string, messages: ZapvolMessage[], writer: StreamWriter): void {
+    // 访问 titleService（闭包依赖）；参数只传写事件所需的窄接口，
+    // 避免长寿 Promise 闭包意外 retain 整个 ZapvolContext
   }
 
   async function finalizeExecution(taskId: string, userId: string, ...): Promise<void> {
-    // 访问 taskService、creditService、defer（闭包依赖）
+    // 访问 taskService、creditService、jobQueue（闭包依赖）
   }
 
   return {
     async execute(taskId, user, body) {
       // 公有方法保持简洁，委托给闭包级私有函数
-      scheduleTitle(taskId, messages, context);
+      scheduleTitle(taskId, messages, writer);
       await finalizeExecution(taskId, user.id, ...);
     },
   };

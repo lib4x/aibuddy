@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
 import type { ColumnDef, Row } from "@tanstack/react-table";
-import { EllipsisVertical, SquarePen, Trash2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import type { Agent } from "@zapvol/common";
@@ -16,58 +15,47 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
 import { FieldInput } from "@/components/ui/field-input";
+import { Switch } from "@/components/ui/switch";
 import { useRouter } from "@/context/router-context";
-import { useCreateAgent, useDeleteAgent } from "@/hooks/queries/use-agent";
+import { useCreateAgent, useUpdateAgent } from "@/hooks/queries/use-agent";
 
 // ---------------------------------------------------------------------------
 // Column definitions
 // ---------------------------------------------------------------------------
 
-function ActionsCell({ row, onDelete }: { row: Row<Agent>; onDelete: (id: string) => void }) {
-  const { navigate } = useRouter();
-  const { t } = useTranslation("admin");
+function StatusCell({ row }: { row: Row<Agent> }) {
   const agent = row.original;
+  const updateAgent = useUpdateAgent();
 
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <Button variant="ghost" size="icon" className="size-8">
-          <EllipsisVertical className="size-4" />
-        </Button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end">
-        <DropdownMenuItem onClick={() => navigate(`/admin/agents/${agent.id}`)}>
-          <SquarePen className="size-4" />
-          {t("editUser.edit")}
-        </DropdownMenuItem>
-        {!agent.isBuiltin && (
-          <DropdownMenuItem className="text-destructive focus:text-destructive" onClick={() => onDelete(agent.id)}>
-            <Trash2 className="size-4" />
-            {t("agents.delete")}
-          </DropdownMenuItem>
-        )}
-      </DropdownMenuContent>
-    </DropdownMenu>
+    <Switch
+      size="sm"
+      checked={agent.isActive}
+      disabled={updateAgent.isPending}
+      onCheckedChange={(checked) => updateAgent.mutate({ idOrSlug: agent.id, data: { isActive: checked } })}
+    />
   );
 }
 
-export function useAgentColumns(onDelete: (id: string) => void): ColumnDef<Agent>[] {
+export function useAgentColumns(): ColumnDef<Agent>[] {
   const { t } = useTranslation("admin");
 
   return useMemo(
     (): ColumnDef<Agent>[] => [
       {
+        id: "status",
+        accessorKey: "isActive",
+        header: t("agents.fieldActive"),
+        cell: StatusCell,
+        size: 50,
+        enableSorting: false,
+      },
+      {
         accessorKey: "name",
         header: t("agents.fieldName"),
         cell: ({ row }) => {
-          const { name, slug, isBuiltin, isActive, avatar, emoji } = row.original;
+          const { name, slug, isBuiltin, avatar, emoji } = row.original;
           return (
             <div className="flex items-center gap-2">
               <AgentAvatar size="sm" name={name} avatar={avatar} emoji={emoji} />
@@ -78,11 +66,6 @@ export function useAgentColumns(onDelete: (id: string) => void): ColumnDef<Agent
               {isBuiltin && (
                 <Badge variant="outline" className="h-4 px-1.5 text-[10px]">
                   {t("agents.builtin")}
-                </Badge>
-              )}
-              {!isActive && (
-                <Badge variant="destructive" className="h-4 px-1.5 text-[10px]">
-                  {t("agents.inactive")}
                 </Badge>
               )}
             </div>
@@ -108,52 +91,8 @@ export function useAgentColumns(onDelete: (id: string) => void): ColumnDef<Agent
             <span className="text-muted-foreground/50 text-xs">{t("agents.modelDefault")}</span>
           ),
       },
-      {
-        id: "actions",
-        header: "",
-        cell: ({ row }) => <ActionsCell row={row} onDelete={onDelete} />,
-        size: 48,
-      },
     ],
-    [t, onDelete],
-  );
-}
-
-// ---------------------------------------------------------------------------
-// Delete dialog
-// ---------------------------------------------------------------------------
-
-export function AgentDeleteDialog({ agentId, onClose }: { agentId: string | null; onClose: () => void }) {
-  const { t } = useTranslation("admin");
-  const deleteAgent = useDeleteAgent();
-
-  const handleDelete = () => {
-    if (!agentId) return;
-    deleteAgent.mutate(agentId, { onSuccess: onClose });
-  };
-
-  return (
-    <Dialog
-      open={!!agentId}
-      onOpenChange={(open: boolean) => {
-        if (!open) onClose();
-      }}
-    >
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>{t("agents.deleteTitle")}</DialogTitle>
-          <DialogDescription>{t("agents.deleteDescription")}</DialogDescription>
-        </DialogHeader>
-        <DialogFooter>
-          <Button variant="outline" onClick={onClose}>
-            {t("agents.cancel")}
-          </Button>
-          <Button variant="destructive" onClick={handleDelete}>
-            {t("agents.delete")}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+    [t],
   );
 }
 

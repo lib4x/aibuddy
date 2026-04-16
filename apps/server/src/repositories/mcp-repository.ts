@@ -317,7 +317,7 @@ export function createMcpRepository(db: Database): McpRepository {
         if (!serverIds.includes(row.mcpServerId)) continue;
         const serverName = serverNameMap.get(row.mcpServerId);
         if (!serverName) continue;
-        result.set(`mcp_${serverName}_${row.toolName}`, row.permission as McpToolPermission);
+        result.set(`${serverName}_${row.toolName}`, row.permission as McpToolPermission);
       }
       return result;
     },

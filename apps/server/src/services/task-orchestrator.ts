@@ -11,7 +11,8 @@ import {
   AgentStateKey,
   DataPartEvent,
   extractContentForTitle,
-  type TaskMetadata,
+  TOOL_KEY_TO_NAMES,
+  type ReceivedMessageInput,
   type UserMetadata,
   type ZapvolMessage,
 } from "@zapvol/common";
@@ -29,14 +30,18 @@ import {
   createPlaintextKeyEncryption,
   createTaskService,
   createTitleService,
+  createToolDiscovery,
   extractMemories,
   getMemoryWorkspace,
   NodeSandbox,
   runAgentStream,
   toUIMessageStream,
   zapvolContextSchema,
+  type CompactionCheckpoint,
   type CompactionDeps,
+  type JobQueue,
   type StepUsageData,
+  type StreamWriter,
   type ZapvolContext,
 } from "@zapvol/backend";
 
@@ -51,7 +56,7 @@ import {
   type ResumableStreamStatus,
 } from "@/lib/resumable-stream";
 import { acquireTaskLock, releaseTaskLock } from "@/lib/task-lock";
-import type { AuthUser, DeferTask } from "@/lib/types";
+import type { AuthUser } from "@/lib/types";
 import type { Database } from "@/db";
 import { createServerMcpToolProvider } from "@/infra/server-mcp-tool-provider";
 import { createServerOAuthTokenRefresher } from "@/infra/server-oauth-refresher";
@@ -63,14 +68,32 @@ import { createModelRepository } from "@/repositories/model-repository";
 import { createResourceRepository } from "@/repositories/resource-repository";
 import { createTaskRepository } from "@/repositories/task-repository";
 import { indexSearchResources } from "@/services/resource-extractor";
+import { setupTeamForLead } from "@/services/team-wiring";
 
 const log = createLogger("task-execution");
 
-const noopDeferTask: DeferTask = () => {};
+/**
+ * Module-level factory for the title Promise callback.
+ *
+ * Why: the title Promise may resolve long after the SSE stream ends. If the
+ * `.then(cb)` closure is declared inline inside `scheduleTitle` / execute, it
+ * captures the enclosing lexical scope — which includes `context`, `uiMessages`,
+ * `session`, and everything else. That pins the heavy ZapvolContext + message
+ * history until title generation resolves (1-10s for LLM).
+ *
+ * Defining the callback here at module scope means the returned closure can
+ * only reach its two parameters (`taskId`, `writer`). When stream ends and
+ * session goes out of scope, nothing is retained besides the tiny closure.
+ */
+function emitTitleWhenReady(titlePromise: Promise<string | null>, taskId: string, writer: StreamWriter): void {
+  void titlePromise.then((title) => {
+    if (!title) return;
+    writer.write({ type: `data-${DataPartEvent.TITLE_UPDATED}`, data: { taskId, title }, transient: true });
+  });
+}
 
 /** Mutable state shared across execute/onFinish/onError callbacks within a single stream. */
 interface ExecutionSession {
-  sandbox: NodeSandbox;
   abortController: AbortController;
   streamStartedAt: number;
   stepUsages: StepUsageData[];
@@ -78,30 +101,31 @@ interface ExecutionSession {
   context?: ZapvolContext;
   resolvedModelId?: string;
   error?: string;
-  /** 读取本轮末尾的 round 压缩边界（plan + runtime），finalizeRound 持久化用 */
-  getCompactedRoundCount?: () => number;
-  /** 读取本轮截断过的 toolCallId 列表（tool 层 index） */
-  getCompactedToolIds?: () => string[];
-  /** 读取本轮应用过 stage 摘要的 anchorToolCallId 列表（stage 层 index） */
-  getCompactedStageIds?: () => string[];
+  /** Holds runResult.captureCompactionCheckpoint — called once at the start of finalizeExecution, then cleared. */
+  captureCompactionCheckpoint?: () => CompactionCheckpoint;
 }
 
-export function createTaskOrchestrator(db: Database, defer: DeferTask = noopDeferTask) {
+export function createTaskOrchestrator(db: Database, jobQueue: JobQueue) {
   const taskRepo = createTaskRepository(db);
   const taskService = createTaskService(taskRepo, log);
   const titleService = createTitleService(taskRepo, log);
   const creditService = createCreditService(createCreditRepository(db), log);
   const agentService = createAgentService(createAgentRepository(db), log);
-  const modelService = createModelService(createModelRepository(db), log);
+  const apiKeyService = createApiKeyService(createApiKeyRepository(db), createPlaintextKeyEncryption());
+  const modelService = createModelService(createModelRepository(db), apiKeyService, log);
   const mcpService = createMcpService(
     createMcpRepository(db),
     createServerOAuthTokenRefresher(),
     injectCredentials,
     log,
   );
-  const apiKeyService = createApiKeyService(createApiKeyRepository(db), createPlaintextKeyEncryption());
   const resourceRepo = createResourceRepository(db);
-  const agentConfigService = createAgentConfigService(modelService, createServerMcpToolProvider(mcpService), log);
+  const agentConfigService = createAgentConfigService(
+    modelService,
+    agentService,
+    createServerMcpToolProvider(mcpService),
+    log,
+  );
 
   // ── Private helpers ──
 
@@ -117,24 +141,22 @@ export function createTaskOrchestrator(db: Database, defer: DeferTask = noopDefe
   function scheduleTitle(taskId: string, uiMessages: ZapvolMessage[], context: ZapvolContext): void {
     if (uiMessages.length > 1) return;
     const firstText = extractContentForTitle(uiMessages[0]?.parts ?? []);
-    void titleService.generateTitle(taskId, firstText).then((title) => {
-      if (title) context.writeTransient(DataPartEvent.TITLE_UPDATED, { taskId, title });
-    });
+    // Delegate to module-level emitter so the Promise callback can't capture
+    // `uiMessages` / `firstText` / the surrounding context via closure scope.
+    if (context.writer) emitTitleWhenReady(titleService.generateTitle(taskId, firstText), taskId, context.writer);
   }
 
-  /** Parallel resolution: user tier, provider keys, agent config, subagent defs, sandbox readiness. */
-  async function resolveAgentSetup(userId: string, sandbox: NodeSandbox, explicitModelSlug?: string) {
+  /** Parallel resolution: user tier, agent config (with provider key), subagent defs, sandbox readiness. */
+  async function resolveAgentSetup(userId: string, sandbox: NodeSandbox, modelSlug?: string, modelProvider?: string) {
     const userTier = await creditService.getUserTier(userId);
-    const providerKeys = await apiKeyService.loadProviderKeys(userId);
-    const hasUserKeys = Object.keys(providerKeys).length > 0;
 
     const [agentConfig, subagentDefs] = await Promise.all([
-      agentConfigService.resolveAgentConfig(userId, userTier, explicitModelSlug),
-      agentService.listDetails().then((agents) => agentConfigService.resolveSubagentDefs(userId, userTier, agents)),
+      agentConfigService.resolveAgentConfig(userId, userTier, modelSlug, modelProvider),
+      agentConfigService.resolveSubagentDefs(userId, userTier),
       sandbox.ensureReady(),
     ]);
 
-    return { agentConfig, subagentDefs, providerKeys, hasUserKeys };
+    return { agentConfig, subagentDefs };
   }
 
   /** Finalize a completed stream: persist message, save records, consume credits, schedule background work. */
@@ -154,73 +176,115 @@ export function createTaskOrchestrator(db: Database, defer: DeferTask = noopDefe
 
     const aiMessage = lastMessage as Extract<ZapvolMessage, { role: "assistant" }>;
 
+    // Snapshot end-state immediately — releases the AgentRunResult / StreamTextResult /
+    // stepCompactor reference chain. After this call, only the plain local `endState`
+    // is kept; the heavy stream objects can be GC'd.
+    let endState: CompactionCheckpoint | undefined;
+    if (session.captureCompactionCheckpoint) {
+      endState = session.captureCompactionCheckpoint();
+      session.captureCompactionCheckpoint = undefined;
+    }
+
+    // Destructure into locals so background-job closures don't transitively capture the
+    // entire ExecutionSession. Matters in inline JobQueue mode (desktop/dev) where the
+    // execute closure lives until the job resolves.
+    const { error, resolvedModelId, streamStartedAt, stepUsages, abortController, compactionDeps, context } = session;
+    const memorySandbox = context?.memorySandbox;
+    const subagentExecs = context?.subagentExecutions ?? [];
+
     // Merge error info into metadata if stream errored
-    if (session.error) {
+    if (error) {
       aiMessage.metadata ??= {
-        modelId: session.resolvedModelId ?? "unknown",
-        createdAt: session.streamStartedAt,
+        modelId: resolvedModelId ?? "unknown",
+        createdAt: streamStartedAt,
       };
       aiMessage.metadata.finishReason = "error";
-      aiMessage.metadata.error = session.error;
+      aiMessage.metadata.error = error;
       aiMessage.metadata.completedAt = Date.now();
     }
 
     // Persist message, accumulate usage, update task metadata
-    const contextUsage = session.stepUsages[session.stepUsages.length - 1]?.usage;
-    const compactedRoundCount = session.getCompactedRoundCount?.();
-    const compactedToolIds = session.getCompactedToolIds?.();
-    const compactedStageIds = session.getCompactedStageIds?.();
+    const contextUsage = stepUsages[stepUsages.length - 1]?.usage;
     const { roundUsage } = await taskService.finalizeRound(
       taskId,
       aiMessage,
-      session.abortController.signal.aborted || isAborted,
+      abortController.signal.aborted || isAborted,
       oldAssistantMessage,
       contextUsage,
-      compactedRoundCount,
-      compactedToolIds,
-      compactedStageIds,
+      endState?.compactedRounds,
+      endState?.compactedToolIds,
+      endState?.compactedStageIds,
     );
 
     // Compaction summary (background)
-    if (session.compactionDeps) {
-      defer(taskService.generateCompactionSummary(taskId, messages, aiMessage, session.compactionDeps));
+    if (compactionDeps) {
+      jobQueue.enqueue(
+        "compaction.summary",
+        {
+          taskId,
+          userId,
+          assistantMessageId: aiMessage.id,
+          modelId: resolvedModelId ?? "unknown",
+          contextWindow: compactionDeps.contextWindow,
+          compactionModelId: compactionDeps.compactionModelId,
+        },
+        () => taskService.generateCompactionSummary(taskId, messages, aiMessage, compactionDeps),
+        { jobId: `compaction:${taskId}:${aiMessage.id}` },
+      );
     }
 
     // Save execution records (token usage + subagent executions)
-    const subagentExecs = session.context?.subagentExecutions ?? [];
-    await taskService.saveExecutionRecords(taskId, userId, aiMessage.id, session.stepUsages, subagentExecs);
+    await taskService.saveExecutionRecords(taskId, userId, aiMessage.id, stepUsages, subagentExecs);
 
     // Credit consumption (background)
     const subagentTokens = subagentExecs.reduce((sum, e) => sum + (e.usage.totalTokens ?? 0), 0);
     const totalTokens = (roundUsage?.totalTokens ?? 0) + subagentTokens;
     if (totalTokens > 0) {
-      defer(
-        creditService.consume(userId, taskId, totalTokens).catch((err) => {
-          log.error("credit.consume_failed", { taskId, error: err });
-        }),
+      jobQueue.enqueue(
+        "credit.consume",
+        { userId, taskId, messageId: aiMessage.id, totalTokens },
+        async () => {
+          await creditService.consume(userId, taskId, aiMessage.id, totalTokens);
+        },
+        { jobId: `credit:${taskId}:${aiMessage.id}` },
       );
     }
 
     // Index search resources (background)
-    defer(indexSearchResources(messages, userId, taskId, resourceRepo, log));
+    jobQueue.enqueue(
+      "resource.index",
+      { taskId, userId },
+      () => indexSearchResources(messages, userId, taskId, resourceRepo, log),
+      { jobId: `resource:${taskId}:${aiMessage.id}` },
+    );
 
     // Memory extraction (background)
-    if (session.context?.memorySandbox && session.compactionDeps) {
-      defer(
-        extractMemories({
-          messages: messages as ZapvolMessage[],
-          memorySandbox: session.context.memorySandbox,
-          createModel: session.compactionDeps.createModel,
-          compactionModelId: session.compactionDeps.compactionModelId,
-          log,
-        }),
+    if (memorySandbox && compactionDeps) {
+      const { createModel: compactionCreateModel, compactionModelId } = compactionDeps;
+      jobQueue.enqueue(
+        "memory.extract",
+        {
+          taskId,
+          userId,
+          assistantMessageId: aiMessage.id,
+          compactionModelId,
+        },
+        () =>
+          extractMemories({
+            messages,
+            memorySandbox,
+            createModel: compactionCreateModel,
+            compactionModelId,
+            log,
+          }),
+        { jobId: `memory:${taskId}:${aiMessage.id}` },
       );
     }
 
     log.info("assistant.persisted", {
       taskId,
       messageId: aiMessage.id,
-      steps: session.stepUsages.length,
+      steps: stepUsages.length,
       tokens: roundUsage?.totalTokens,
     });
   }
@@ -235,7 +299,7 @@ export function createTaskOrchestrator(db: Database, defer: DeferTask = noopDefe
      * - execute: sandbox init, MCP, title, build agent stream → writer.merge()
      * - onFinish: receives finalized messages with ALL parts → persist to DB
      */
-    async execute(taskId: string, user: AuthUser, body: Record<string, unknown>): Promise<Response> {
+    async execute(taskId: string, user: AuthUser, body: ReceivedMessageInput): Promise<Response> {
       // Distributed lock — prevent concurrent execution of the same task
       const lockAcquired = await acquireTaskLock(taskId);
       if (!lockAcquired) throw AppError.conflict("Task is already being processed");
@@ -244,76 +308,68 @@ export function createTaskOrchestrator(db: Database, defer: DeferTask = noopDefe
         // 1. Verify ownership + persist inbound message + credit check
         const taskData = await taskRepo.getTaskForExecution(user.id, taskId);
         if (!taskData) throw AppError.notFound("Task not found");
-        await taskService.persistInboundMessage(taskId, body, taskData.messageCount);
+        await taskService.saveReceivedMessage(taskId, body, taskData.messageCount);
         await creditService.checkQuota(user.id);
 
-        // 2. Load task data
-        const taskMeta = taskData.metadata as TaskMetadata | undefined;
-        const { uiMessages, compactionMap, assistantMessageId, oldAssistantMessage } =
-          await taskService.loadTaskData(taskId);
-        const lastContextTokens = taskMeta?.contextTokens;
-        // 与 lastContextTokens 配对的三层压缩 index：三层在 prepareInitialMessages
-        // 一次遍历内前置还原（round 层由 resolveRoundStatus，tool/stage 层在 buildResult
-        // per-round 调用 restoreRoundCompactions）
-        const priorCompactedCount = taskMeta?.compactedRoundCount;
-        const priorCompactedToolIds = taskMeta?.compactedToolIds;
-        const priorCompactedStageIds = taskMeta?.compactedStageIds;
+        // 2. Load task data (pass already-loaded metadata to avoid redundant DB query)
+        const { uiMessages, compactionMap, assistantMessageId, oldAssistantMessage, checkpoint } =
+          await taskService.loadTaskData(taskId, taskData.metadata);
 
         log.info("stream.starting", { taskId, msgCount: uiMessages.length, compactionEntries: compactionMap.size });
 
-        // 3. Execution session — shared mutable state across callbacks
+        // 3. Execution session — shared mutable state across callbacks.
+        const sandbox = new NodeSandbox(taskId);
         const session: ExecutionSession = {
-          sandbox: new NodeSandbox(taskId),
           abortController: abortManager.create(taskId),
           streamStartedAt: Date.now(),
           stepUsages: [],
         };
 
         const lastUserMsg = uiMessages.filter((m) => m.role === "user").pop();
-        const explicitModelSlug = (lastUserMsg?.metadata as UserMetadata | undefined)?.modelId;
+        const userMeta = lastUserMsg?.metadata as UserMetadata | undefined;
+        const modelSlug = userMeta?.modelId;
+        const modelProvider = userMeta?.modelProvider;
 
         // 4. Stream
         const uiStream = createUIMessageStream<ZapvolMessage>({
-          originalMessages: uiMessages as ZapvolMessage[],
+          originalMessages: uiMessages,
           generateId: () => assistantMessageId,
-
           execute: async ({ writer }) => {
             const context = zapvolContextSchema.parse({
               taskId,
               userId: user.id,
-              sandbox: session.sandbox,
+              sandbox,
               writer,
             });
             session.context = context;
             context.write(DataPartEvent.AGENT_INIT, {});
             context.addReminder("Never use emojis or special symbols in the output.");
 
-            scheduleTitle(taskId, uiMessages as ZapvolMessage[], context);
+            scheduleTitle(taskId, uiMessages, context);
 
             // Resolve agent setup (parallel: tier, keys, config, subagents, sandbox)
             context.writeTransient(DataPartEvent.AGENT_STATE, {
-              text: AgentStateKey.BUILDING_AGENT,
+              text: AgentStateKey.AGENT_BUILDING,
               type: "general",
             });
-            const { agentConfig, subagentDefs, providerKeys, hasUserKeys } = await resolveAgentSetup(
-              user.id,
-              session.sandbox,
-              explicitModelSlug,
-            );
+            const { agentConfig, subagentDefs } = await resolveAgentSetup(user.id, sandbox, modelSlug, modelProvider);
 
             session.resolvedModelId = agentConfig.modelId;
-            context.workspace = process.env.SANDBOX_WORKDIR?.trim() || session.sandbox.workspace;
+            context.workspace = process.env.SANDBOX_WORKDIR?.trim() || sandbox.workspace;
             context.subagentDefs = subagentDefs;
+
+            // Inject Agent Team services if team tools are enabled for this tier
+            setupTeamForLead(context, agentConfig.toolKeys, db);
 
             // Build compaction deps
             context.writeTransient(DataPartEvent.AGENT_STATE, {
-              text: AgentStateKey.BUILDING_CONTEXT,
+              text: AgentStateKey.CONTEXT_BUILDING,
               type: "general",
             });
             session.compactionDeps = createCompactionDeps({
               taskId,
-              sandbox: session.sandbox,
-              createModel: (modelId: string) => createModel(modelId, hasUserKeys ? providerKeys : undefined),
+              sandbox,
+              createModel: (modelId: string) => createModel(modelId, agentConfig.providerKey),
               contextWindow: agentConfig.contextWindow,
               compactionModelId: agentConfig.compactionModelId,
               logger: log,
@@ -327,39 +383,54 @@ export function createTaskOrchestrator(db: Database, defer: DeferTask = noopDefe
 
             // Connect MCP servers
             context.writeTransient(DataPartEvent.AGENT_STATE, {
-              text: AgentStateKey.CONNECTING_MCP,
+              text: AgentStateKey.MCP_CONNECTING,
               type: "general",
             });
             const mcpTools = await agentConfigService.connectMcpTools(user.id, taskId);
 
+            // Create deferred tool pool if MCP tools exceed context window threshold
+            if (mcpTools && Object.keys(mcpTools).length > 0) {
+              const coreToolNames = agentConfig.toolKeys.flatMap((key) => TOOL_KEY_TO_NAMES[key] ?? [key]);
+              const pool = createToolDiscovery(mcpTools, coreToolNames, agentConfig.contextWindow);
+              if (pool) {
+                context.toolDiscovery = pool;
+                log.info("mcp.deferred_pool_created", {
+                  taskId,
+                  deferredCount: pool.deferred.length,
+                  coreToolCount: coreToolNames.length,
+                });
+              }
+            }
+
             // Run agent stream
-            const { agentResult, stepUsages, getCompactedRoundCount, getCompactedToolIds, getCompactedStageIds } =
-              await runAgentStream({
-                context,
-                modelId: agentConfig.modelId,
-                maxSteps: agentConfig.maxSteps,
-                toolKeys: agentConfig.toolKeys,
-                stopConditions: agentConfig.stopConditions,
-                providerKeys: hasUserKeys ? providerKeys : undefined,
-                mcpTools,
-                memory: memoryIndex || undefined,
-                messages: uiMessages as ZapvolMessage[],
-                assistantMessageId,
-                compactionMap,
-                compactionDeps: session.compactionDeps,
-                lastContextTokens,
-                priorCompactedCount,
-                priorCompactedToolIds,
-                priorCompactedStageIds,
-                abortSignal: session.abortController.signal,
-              });
-            session.stepUsages = stepUsages;
-            session.getCompactedRoundCount = getCompactedRoundCount;
-            session.getCompactedToolIds = getCompactedToolIds;
-            session.getCompactedStageIds = getCompactedStageIds;
+            const runResult = await runAgentStream({
+              context,
+              modelId: agentConfig.modelId,
+              maxSteps: agentConfig.maxSteps,
+              toolKeys: agentConfig.toolKeys,
+              stopConditions: agentConfig.stopConditions,
+              providerKey: agentConfig.providerKey,
+              mcpTools,
+              memory: memoryIndex || undefined,
+              messages: uiMessages as ZapvolMessage[],
+              assistantMessageId,
+              // Compaction config
+              contextWindow: agentConfig.contextWindow,
+              compactionModelId: agentConfig.compactionModelId,
+              logger: log,
+              // Compaction state (from prior round)
+              compactionMap,
+              checkpoint,
+              abortSignal: session.abortController.signal,
+            });
+            session.stepUsages = runResult.stepUsages;
+            // Store ONLY the snapshot accessor — not the full runResult. Once
+            // finalizeExecution calls captureCompactionCheckpoint() and clears it,
+            // the StreamTextResult and stepCompactor become unreachable and can be GC'd.
+            session.captureCompactionCheckpoint = runResult.captureCompactionCheckpoint;
 
             writer.merge(
-              toUIMessageStream(agentResult, {
+              toUIMessageStream(runResult.agentStream, {
                 context,
                 modelId: agentConfig.modelId,
                 assistantMessageId,
@@ -383,7 +454,7 @@ export function createTaskOrchestrator(db: Database, defer: DeferTask = noopDefe
               log.error("assistant.persist_failed", { taskId, error });
             } finally {
               abortManager.remove(taskId);
-              defer(mcpClientManager.disconnectTask(taskId));
+              void mcpClientManager.disconnect(taskId);
               await releaseTaskLock(taskId);
             }
           },

@@ -5,7 +5,7 @@ import { createNodeWebSocket } from "@hono/node-ws";
 import { Hono } from "hono";
 import { cors } from "hono/cors";
 
-import { registerCoreTools, skillRegistry } from "@zapvol/backend";
+import { initToolRegistry, skillRegistry } from "@zapvol/backend";
 
 import { globalErrorHandler } from "@/lib/error-handler";
 import { logger } from "@/lib/logger";
@@ -13,6 +13,7 @@ import type { AppEnv } from "@/lib/types";
 import { pinoLogger } from "@/middleware/pino-logger";
 import { requestContext } from "@/middleware/request-context";
 import adminRoute from "@/routes/admin";
+import adminQueuesRoute from "@/routes/admin-queues";
 import agentRoute from "@/routes/agents";
 import aiTextRoute from "@/routes/ai-text";
 import apiKeyRoute from "@/routes/api-keys";
@@ -31,7 +32,7 @@ import { createWsHandler } from "@/routes/ws";
 import { createWsService } from "@/services/ws-service";
 
 // Register core tools at startup (before any request handling)
-registerCoreTools();
+initToolRegistry();
 skillRegistry.setLogger(logger);
 
 const app = new Hono<AppEnv>();
@@ -72,6 +73,7 @@ app.route("/api/upload", uploadRoute);
 app.route("/api/agents", agentRoute);
 app.route("/api/ai", aiTextRoute);
 app.route("/api/admin", adminRoute);
+app.route("/admin/queues", adminQueuesRoute);
 
 const server = serve({ fetch: app.fetch, port: 8001 }, () => {
   logger.info("server.started", { port: 8001 }, "Server running on http://localhost:8001");

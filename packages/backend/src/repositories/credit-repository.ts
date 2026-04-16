@@ -32,10 +32,16 @@ export interface CreditRepository {
   getUserTier(userId: string, defaultTier: ModelTier): Promise<ModelTier>;
   /** Pre-stream quota check */
   checkQuota(userId: string): Promise<{ credits: number }>;
-  /** Post-stream credit deduction */
+  /**
+   * Post-stream credit deduction.
+   *
+   * Idempotent: uses `referenceId = {taskId}:{messageId}` as a unique ledger key.
+   * If a ledger entry with the same referenceId already exists, the call is a no-op.
+   */
   consume(
     userId: string,
     taskId: string,
+    messageId: string,
     totalTokens: number,
     creditRate?: number,
   ): Promise<{ creditsUsed: number; balanceAfter: number }>;

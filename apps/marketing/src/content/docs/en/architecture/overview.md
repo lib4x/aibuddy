@@ -284,3 +284,56 @@ type SandboxConfig = NodeSandboxConfig | DaytonaSandboxConfig | E2BSandboxConfig
 | Zod schemas in `@zapvol/common`            | Zod becomes a runtime dependency for every package                                                       | Single source of truth for validation. The server validates request bodies with the same schema the client uses for form validation — no drift between client and server validation rules                                                                                  |
 | `h()` route wrapper with conditional types | Higher-order function adds a layer of indirection; may be unfamiliar to new contributors                 | Routes become declarative one-liners. Auth, body validation, and error handling are structurally guaranteed, not opt-in. The type system prevents accessing `user` without auth or `body` without validation                                                               |
 | Structural typing (no `implements`)        | No runtime contract enforcement; contracts are compile-time-only                                         | TypeScript's structural type system catches interface mismatches at compile time. `class Foo implements Bar` adds no runtime safety — it's erased during compilation. Structural typing achieves the same guarantee with less syntax                                       |
+
+---
+
+## Agent System in Context
+
+Zapvol's agent system maps directly to the conceptual framework in the
+[Harness Engineering](/docs/en/harness-engineering/overview) section. The mapping is not coincidental — Zapvol was
+designed with these principles in mind, and making the correspondence explicit bridges the _why_ (conceptual model) and
+the _how_ (concrete implementation).
+
+### Three-Component Decomposition
+
+![Architecture Mapping](/docs/images/agent-harness-mapping.svg)
+
+Zapvol implements the three-component decomposition described in
+[Managed Agents](/docs/en/harness-engineering/managed-agents) — separating **brain** (orchestration), **hands**
+(execution), and **session** (state):
+
+| Anthropic Concept                | Zapvol Implementation  | Key File                                                                       |
+| -------------------------------- | ---------------------- | ------------------------------------------------------------------------------ |
+| **Session** (durable event log)  | Message repository     | `MessageRepository` in `@zapvol/backend/repositories/`                         |
+| **Harness** (orchestration loop) | Task orchestrator      | `execute()` in `apps/server/` → `runAgentStream()` in `@zapvol/backend/agent/` |
+| **Sandbox** (execution env)      | Multi-provider sandbox | `ISandbox` (Node / Daytona / E2B)                                              |
+
+The Harness concept maps to a two-layer implementation: the
+[Task Orchestrator](/docs/en/architecture/task-orchestration) (server-only shell handling locks, credits, persistence)
+calls the [Agent Engine](/docs/en/architecture/agent-engine)'s `runAgentStream()` (platform-agnostic ReAct loop). The
+same structural guarantees emerge: the orchestrator holds no persistent state (crash recovery), the sandbox never
+touches credentials directly (security isolation via `KeyEncryption`), and three interchangeable sandbox providers
+enable different deployment modes (deploy flexibility).
+
+### Context Strategy Mapping
+
+The [Context Engineering](/docs/en/harness-engineering/context-engineering) cascade maps directly to Zapvol's compaction
+tiers and supporting subsystems:
+
+| Harness Engineering Strategy    | Zapvol Implementation                                                                      |
+| ------------------------------- | ------------------------------------------------------------------------------------------ |
+| **Tool result clearing**        | [Tier 1 truncation](/docs/en/architecture/compaction) via per-tool `compact()` hooks       |
+| **Compaction (LLM summary)**    | [Tier 2 stage-aware / LLM summarization](/docs/en/architecture/compaction) with R2 offload |
+| **Structured note-taking**      | [Memory system](/docs/en/architecture/memory-system) + `write_todos` planning tool         |
+| **Sub-agent architecture**      | [`task` tool](/docs/en/architecture/task) with subagent spawning                           |
+| **Initializer / coder pattern** | Cross-session memory persistence at `~/zapvol-sandbox/.memory/{userId}/`                   |
+
+### Augmented LLM as the Atomic Unit
+
+The basic building block defined in [Agent Patterns](/docs/en/harness-engineering/agent-patterns) — retrieval + tools +
+memory wrapped in a reasoning loop — is exactly what a single `runAgentStream()` invocation produces:
+
+- **Retrieval**: Memory system reads + MCP resource fetches
+- **Tools**: Self-describing tools in the [Tool Registry](/docs/en/architecture/tools) + MCP-bridged tools
+- **Memory**: Cross-session persistence via the memory sandbox
+- **Reasoning loop**: ReAct loop in the [Agent Engine](/docs/en/architecture/agent-engine)

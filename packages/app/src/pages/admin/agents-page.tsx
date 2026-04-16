@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useState } from "react";
 import { AlertCircle, Loader2, Plus } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
@@ -10,17 +10,15 @@ import { Button } from "@/components/ui/button";
 import { useRouter } from "@/context/router-context";
 import { useAgentList } from "@/hooks/queries/use-agent";
 
-import { AddAgentDialog, AgentDeleteDialog, useAgentColumns } from "./components/agent-list-panel";
+import { AddAgentDialog, useAgentColumns } from "./components/agent-list-panel";
 
 export function AgentsPage() {
   const { t } = useTranslation("admin");
   const { navigate } = useRouter();
   const { data: agents, isLoading, error } = useAgentList();
   const [addOpen, setAddOpen] = useState(false);
-  const [deleteId, setDeleteId] = useState<string | null>(null);
 
-  const onDelete = useCallback((id: string) => setDeleteId(id), []);
-  const columns = useAgentColumns(onDelete);
+  const columns = useAgentColumns();
 
   return (
     <Island className="flex flex-1 flex-col">
@@ -59,7 +57,6 @@ export function AgentsPage() {
       )}
 
       <AddAgentDialog open={addOpen} onOpenChange={setAddOpen} />
-      <AgentDeleteDialog agentId={deleteId} onClose={() => setDeleteId(null)} />
     </Island>
   );
 }

@@ -1,5 +1,6 @@
 import { Row } from "@tanstack/react-table";
 import dayjs from "dayjs";
+import { Check } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -24,13 +25,25 @@ const TIER_COLORS: Record<string, string> = {
 export function UserCell({ row }: { row: Row<AdminUserItem> }) {
   const { name, email, avatar, username } = row.original;
   const displayName = name || username || email.split("@")[0];
+  const isSelected = row.getIsSelected();
 
   return (
     <div className="flex items-center gap-3">
-      <Avatar size="sm">
-        {avatar && <AvatarImage src={avatar} alt={displayName} />}
-        <AvatarFallback>{displayName.slice(0, 2).toUpperCase()}</AvatarFallback>
-      </Avatar>
+      <button type="button" className="shrink-0 focus:outline-none" onClick={() => row.toggleSelected(!isSelected)}>
+        {isSelected ? (
+          <div className="bg-primary flex size-6 items-center justify-center rounded-full">
+            <Check className="text-primary-foreground size-3" />
+          </div>
+        ) : (
+          <Avatar
+            size="sm"
+            className="border-muted-foreground/30 hover:border-foreground/50 border-2 border-dashed transition-colors"
+          >
+            {avatar && <AvatarImage src={avatar} alt={displayName} />}
+            <AvatarFallback>{displayName.slice(0, 2).toUpperCase()}</AvatarFallback>
+          </Avatar>
+        )}
+      </button>
       <div className="min-w-0">
         <p className="truncate font-medium">{displayName}</p>
         <p className="text-muted-foreground truncate text-xs">{email}</p>

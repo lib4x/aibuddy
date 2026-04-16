@@ -5,20 +5,40 @@ import type {
   CreateTaskData,
   CreateTaskInput,
   MessageData,
+  ReceivedMessageInput,
   Task,
   TaskDetail,
+  TaskMetadata,
   UpdateTaskInput,
   ZapvolMessage,
 } from "@zapvol/common";
 
 import { generateRoundSummary } from "../agent/compaction/round-summarizer";
 import type { CompactionDeps, MessageCompaction } from "../agent/compaction/types";
+import { EMPTY_COMPACTION_CHECKPOINT, type CompactionCheckpoint } from "../agent/types";
 import type { StepUsageData, SubagentExecution } from "../agent/types";
 import { AppError } from "../app-error";
 import type { Logger } from "../logger";
 import { noopLogger } from "../logger";
 import type { TaskRepository } from "../repositories/task-repository";
 import { mergeAdjacentUserMessages, mergeUsage, splitAssistantMetadata } from "../utils/message-utils";
+
+/**
+ * Reconstruct CompactionCheckpoint from persisted TaskMetadata.
+ *
+ * The 4 fields (contextTokens + 3 compaction indices) describe a single point
+ * in time and are persisted atomically by finalizeRound. `contextTokens != null`
+ * signals "a prior round exists" — `undefined` means first round.
+ */
+function loadCompactionCheckpoint(taskMeta: TaskMetadata | null | undefined): CompactionCheckpoint {
+  if (taskMeta?.contextTokens == null) return EMPTY_COMPACTION_CHECKPOINT;
+  return {
+    contextTokens: taskMeta.contextTokens,
+    compactedRounds: taskMeta.compactedRounds ?? { summarized: 0, dropped: 0 },
+    compactedToolIds: taskMeta.compactedToolIds ?? [],
+    compactedStageIds: taskMeta.compactedStageIds ?? [],
+  };
+}
 
 export function createTaskService(repo: TaskRepository, log: Logger = noopLogger) {
   async function assertOwnership(userId: string, taskId: string): Promise<TaskDetail> {
@@ -80,8 +100,24 @@ export function createTaskService(repo: TaskRepository, log: Logger = noopLogger
 
     // ── Execution ──
 
-    async loadTaskData(taskId: string) {
-      const [messages, taskData] = await Promise.all([repo.loadAllMessages(taskId), repo.getTaskById(taskId)]);
+    /**
+     * Load all data needed to start an agent round.
+     *
+     * @param taskId  Task ID
+     * @param taskMetadata  Already-loaded task metadata (from getTaskForExecution / getTaskById).
+     *                      When provided, avoids a redundant DB query for the task row.
+     *                      When omitted, falls back to querying repo.getTaskById.
+     */
+    async loadTaskData(taskId: string, taskMetadata?: Record<string, unknown> | null) {
+      // Fetch messages; only query task row if metadata wasn't pre-loaded
+      const needsMeta = taskMetadata === undefined;
+      const [messages, fetchedTaskData] = await Promise.all([
+        repo.loadAllMessages(taskId),
+        needsMeta ? repo.getTaskById(taskId) : undefined,
+      ]);
+      const resolvedMetadata = needsMeta
+        ? ((fetchedTaskData?.metadata ?? null) as Record<string, unknown> | null)
+        : taskMetadata;
       const uiMessages = messages.map((msg) => ({
         id: msg.id,
         role: msg.role,
@@ -103,31 +139,33 @@ export function createTaskService(repo: TaskRepository, log: Logger = noopLogger
         }
       }
 
+      const checkpoint = loadCompactionCheckpoint(resolvedMetadata as TaskMetadata | null | undefined);
+
       return {
         uiMessages,
         compactionMap,
         assistantMessageId,
         oldAssistantMessage,
-        taskMetadata: (taskData?.metadata ?? null) as Record<string, unknown> | null,
+        checkpoint,
       };
     },
 
-    async persistInboundMessage(taskId: string, body: Record<string, unknown>, currentMessageCount: number) {
-      if ("message" in body && body.message) {
-        const msg = body.message as { id: string; role: string; parts: unknown[]; metadata?: unknown };
-        const parts = (msg.parts as { type: string; text?: string }[])
-          .filter((p) => p.type === "text")
+    async saveReceivedMessage(taskId: string, body: ReceivedMessageInput, currentMessageCount: number) {
+      if ("message" in body) {
+        const { message } = body;
+        const parts = message.parts
+          .filter((p): p is { type: "text"; text: string } => p.type === "text")
           .map((p) => ({ type: "text" as const, text: p.text ?? "" }));
 
-        await repo.persistInboundUserMessage(
+        await repo.saveUserMessage(
           taskId,
-          { ...msg, parts: parts.length > 0 ? parts : [{ type: "text", text: "" }] },
+          { ...message, parts: parts.length > 0 ? parts : [{ type: "text", text: "" }] },
           currentMessageCount,
         );
-        log.info("inbound.user", { taskId, messageId: msg.id });
-      } else if ("toolInvocations" in body && body.toolInvocations) {
-        const { messageId, toolInvocations } = body as { messageId?: string; toolInvocations: unknown[] };
-        if (messageId && toolInvocations?.length) {
+        log.info("inbound.user", { taskId, messageId: message.id });
+      } else {
+        const { messageId, toolInvocations } = body;
+        if (messageId && toolInvocations.length) {
           await repo.updateToolInvocations(taskId, messageId, toolInvocations);
           log.info("inbound.tool_result", { taskId, messageId });
         }
@@ -146,7 +184,7 @@ export function createTaskService(repo: TaskRepository, log: Logger = noopLogger
       isAborted: boolean,
       oldAssistantMessage?: ZapvolMessage,
       contextUsage?: LanguageModelUsage,
-      compactedRoundCount?: number,
+      compactedRounds?: { summarized: number; dropped: number },
       compactedToolIds?: string[],
       compactedStageIds?: string[],
     ) {
@@ -182,13 +220,13 @@ export function createTaskService(repo: TaskRepository, log: Logger = noopLogger
 
       // 同步更新 task 级别的 metadata 和消息计数。
       // contextTokens + 三个 index（round / tool / stage）共同描述上一轮末的压缩快照，
-      // 必须成对持久化：次轮 prepareInitialMessages 的 per-round restoreRoundCompactions 据此精确还原。
+      // 必须成对持久化：次轮 restoreMessages 的 per-round restoreRoundCompactions 据此精确还原。
       const existingMeta = (taskData?.metadata ?? {}) as Record<string, unknown>;
       const contextTokens = contextUsage?.totalTokens;
       const updatedMeta: Record<string, unknown> = { ...existingMeta };
       if (contextTokens) {
         updatedMeta.contextTokens = contextTokens;
-        updatedMeta.compactedRoundCount = compactedRoundCount ?? 0;
+        updatedMeta.compactedRounds = compactedRounds ?? { summarized: 0, dropped: 0 };
         updatedMeta.compactedToolIds = compactedToolIds ?? [];
         updatedMeta.compactedStageIds = compactedStageIds ?? [];
       }

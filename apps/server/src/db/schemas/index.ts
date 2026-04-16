@@ -11,3 +11,4 @@ export * from "./skill";
 export * from "./sandbox";
 export * from "./invitation";
 export * from "./resource";
+export * from "./team";

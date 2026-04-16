@@ -3,15 +3,29 @@
  *
  * Reads SubagentDefinition[] from context (resolved by business layer),
  * then calls agentFactory.create() directly to construct subagents.
+ *
+ * Each subagent runs inside a `createScopedSandbox` chrooted to
+ * `.tasks/{toolCallId}/`. It cannot read or write outside that scope,
+ * but the parent agent retains the real sandbox and can read whatever
+ * the subagent produced.
+ *
+ * Output is sourced from the subagent's `complete` tool call (the stop
+ * tool). Artifacts collected by complete are translated from the
+ * subagent's chrooted view back to absolute paths in the parent
+ * workspace, so the parent agent can read them directly.
  */
 
+import path from "path";
 import { tool, zodSchema, type LanguageModelUsage } from "ai";
 import { z } from "zod";
 
 import { DataPartEvent } from "@zapvol/common";
 import type { ServerToolConfig } from "@zapvol/common";
+import { TOOL_NAME_COMPLETE } from "@zapvol/common/ai/constants";
+import type { Artifact, CompleteOutput, SkippedPath } from "@zapvol/common/tools/complete.tool";
 import { taskBaseConfig, type TaskOutput } from "@zapvol/common/tools/task.tool";
 
+import { createScopedSandbox } from "../../infra/sandbox";
 import { noopLogger } from "../../logger";
 import { agentFactory } from "../agent-factory";
 import { zapvolContextSchema, type ZapvolContext } from "../context";
@@ -26,19 +40,22 @@ of its task and returns a single result.
 A subagent can only see what you write in the delegation. It has no access to the conversation history and cannot ask the
 user questions. The quality of your instructions directly determines the quality of the result.
 
+A subagent runs inside its own chrooted workspace (\`.tasks/{toolCallId}/\` under your real workspace). It cannot read or
+write outside this scope. You CAN read its output directly using the \`path\` returned in each artifact.
+
 #### Subagent lifecycle
 
 1. **Spawn** — Provide role, instructions, and expected output
 2. **Run** — The subagent completes the task autonomously
-3. **Return** — The subagent provides a single structured result
-4. **Reconcile** — Incorporate or synthesize the result into the main thread
+3. **Deliver** — The subagent writes files and calls \`complete\` to deliver them
+4. **Reconcile** — Read the artifacts (or just the summary) and incorporate them into the main thread
 
 #### Parallelization
 
 Whenever you have independent steps — whether tool calls or subagent tasks — run them in parallel. This saves significant
 time for the user.`;
 
-const TASK_TOOL_DESCRIPTION = `Delegate a subtask to a specialized subagent that runs autonomously and returns a single result.
+const TASK_TOOL_DESCRIPTION = `Delegate a subtask to a specialized subagent that runs autonomously and delivers files via the \`complete\` tool.
 
 ## When to Use
 
@@ -53,39 +70,82 @@ const TASK_TOOL_DESCRIPTION = `Delegate a subtask to a specialized subagent that
 - Delegating does not reduce token usage, complexity, or context switching
 - Splitting would add latency without benefit
 
-## How to Write a Good Delegation
+## Inputs
+
+- \`subagent_type\`: which specialized subagent to spawn (see "Available agent types")
+- \`description\`: a short 3-7 word label for UI/logs (e.g. "Pricing comparison report")
+- \`prompt\`: the full self-contained delegation. Quality of the prompt determines quality of the result.
+
+## How to Write a Good Prompt
+
+The subagent has **no conversation history** and **cannot ask you questions** — your prompt must include everything it needs:
 
 - **Goal**: What exactly needs to be accomplished? Be specific, not "look into X"
-- **Background**: All facts, constraints, and context the subagent needs — if it's not in your instructions, it doesn't exist for the subagent
-- **Output format**: What should the result look like? (markdown table, bullet summary, code file, structured analysis)
-- **Scope boundaries**: What to include and what to skip — prevent the subagent from going too broad or too narrow
+- **Background**: All facts, constraints, and context the subagent needs — if it's not in the prompt, it doesn't exist for the subagent
+- **Output format**: What files should the subagent deliver? Names, formats, structure (the subagent will deliver via \`complete\` with file paths)
+- **Scope boundaries**: What to include and what to skip — prevent going too broad or too narrow
 
-## Examples
+## Output
 
-Good — clear goal, complete context, explicit output format:
-\`\`\`json
-{
-  "subagent_type": "general",
-  "description": "Analyze the pricing pages of Notion, Coda, and Slite. For each, extract: tier names, prices, key feature differences, and free tier limitations.",
-  "instructions": "Output a markdown comparison table. Include a summary row highlighting the best value for teams of 10-50 people."
-}
-\`\`\`
-
-Bad — vague goal, relies on conversation context, no output format:
-\`\`\`json
-{
-  "subagent_type": "general",
-  "description": "Help me continue the analysis we started earlier and check if those competitors are worth it"
-}
-\`\`\`
-Fails: "we started earlier" (no history), "those competitors" (undefined), "worth it" (no criteria), no output format.`;
+Returns a structured result with:
+- \`summary\`: short description of what was delivered
+- \`artifacts\`: list of files produced (each with absolute path you can \`read_file\`)
+- \`skipped\`: any files the subagent claimed but failed validation`;
 
 // Placeholder schemas for base config type; actual schemas is dynamic per-context
 const taskInputSchema = z.object({
   subagent_type: z.string(),
   description: z.string(),
-  instructions: z.string().optional(),
+  prompt: z.string(),
 });
+
+/**
+ * Translate a subagent-view path (rooted at the chroot) back to the
+ * parent workspace's absolute path. e.g. "/output/foo.md" →
+ * "/workspace/.tasks/abc/output/foo.md".
+ */
+function makePathTranslator(parentWorkspace: string, scopePrefix: string) {
+  const scopeRoot = path.normalize(path.join(parentWorkspace, scopePrefix));
+  return (subPath: string): string => {
+    if (!subPath?.trim()) return scopeRoot;
+    const stripped = path.isAbsolute(subPath) ? subPath.replace(/^[/\\]+/, "") : subPath;
+    return path.normalize(path.join(scopeRoot, stripped));
+  };
+}
+
+interface CompleteCallResult {
+  summary?: string;
+  output?: CompleteOutput;
+}
+
+/**
+ * Walk stream.steps to find the final `complete` tool invocation.
+ * Returns the input summary and the validated output produced by the
+ * complete tool. Both may be undefined if the subagent never called
+ * complete (e.g. errored or aborted before delivery).
+ */
+function extractCompleteCall(
+  steps: Array<{ toolCalls?: Array<unknown>; toolResults?: Array<unknown> }>,
+): CompleteCallResult {
+  let summary: string | undefined;
+  let output: CompleteOutput | undefined;
+
+  for (const step of steps) {
+    for (const call of (step.toolCalls ?? []) as Array<{ toolName?: string; input?: unknown }>) {
+      if (call.toolName === TOOL_NAME_COMPLETE) {
+        const input = call.input as { summary?: string } | undefined;
+        if (input?.summary) summary = input.summary;
+      }
+    }
+    for (const result of (step.toolResults ?? []) as Array<{ toolName?: string; output?: unknown }>) {
+      if (result.toolName === TOOL_NAME_COMPLETE) {
+        output = result.output as CompleteOutput;
+      }
+    }
+  }
+
+  return { summary, output };
+}
 
 export const taskServerConfig: ServerToolConfig<typeof taskInputSchema, TaskOutput> = {
   ...taskBaseConfig,
@@ -98,6 +158,18 @@ export const taskServerConfig: ServerToolConfig<typeof taskInputSchema, TaskOutp
     return `${TASK_TOOL_PROMPT}\n\nAvailable agent types:\n${agentDescriptions}`;
   },
 
+  // Task output is mostly metadata + path pointers, but the artifacts list
+  // can grow. Compaction keeps only path + role-essential fields so the
+  // parent agent can still re-read files on demand.
+  compact: (_toolName, _input, output) => ({
+    output: {
+      summary: output.summary,
+      status: output.status,
+      artifacts: output.artifacts.map((a) => ({ path: a.path, size: a.size, fsType: a.fsType })),
+      ...(output.skipped && output.skipped.length > 0 && { skipped: output.skipped }),
+    },
+  }),
+
   createTools: async (context: ZapvolContext) => {
     const definitions = context.subagentDefs;
     if (definitions.length === 0) return {};
@@ -109,21 +181,21 @@ export const taskServerConfig: ServerToolConfig<typeof taskInputSchema, TaskOutp
       subagent_type: z
         .enum(agentTypes as [string, ...string[]])
         .describe(`The type of subagent to spawn. Available types:\n${descriptions}`),
-      description: z.string().describe("A clear, unambiguous task description that can be fully delegated"),
-      instructions: z.string().optional().describe("Optional additional instructions or constraints for the subagent"),
+      description: z.string().max(80).describe("Short label (3-7 words) for UI display and logs. Not the task itself."),
+      prompt: z
+        .string()
+        .describe(
+          "Self-contained task delegation. Must include goal, all required context (subagent has no conversation history), expected output / file deliverables, and scope boundaries.",
+        ),
     });
 
     const t = tool({
       description: TASK_TOOL_DESCRIPTION,
       inputSchema: zodSchema(dynamicTaskInputSchema),
       execute: async (
-        {
-          subagent_type,
-          description,
-          instructions,
-        }: { subagent_type: string; description: string; instructions?: string },
+        { subagent_type, description, prompt }: { subagent_type: string; description: string; prompt: string },
         { abortSignal, experimental_context, toolCallId },
-      ) => {
+      ): Promise<TaskOutput> => {
         const ctx = experimental_context as ZapvolContext;
 
         const def = ctx.getSubagentDef(subagent_type);
@@ -132,18 +204,25 @@ export const taskServerConfig: ServerToolConfig<typeof taskInputSchema, TaskOutp
           throw new Error(`Unknown subagent type "${subagent_type}". Available: ${available}`);
         }
 
-        // Create isolated context — inherits environment, not runtime state
+        // Chroot the subagent into its own .tasks/{toolCallId}/ directory.
+        // The subagent sees `/` as its workspace root; all reads/writes are
+        // silently rerooted. The parent retains ctx.sandbox (real root).
+        const scopePrefix = path.posix.join(".tasks", toolCallId);
+        const scopedSandbox = createScopedSandbox(ctx.sandbox, scopePrefix);
+        const translateToReal = makePathTranslator(ctx.sandbox.workspace, scopePrefix);
+
         const subContext = zapvolContextSchema.parse({
           taskId: ctx.taskId,
           userId: ctx.userId,
-          sandbox: ctx.sandbox,
-          workspace: ctx.workspace,
+          sandbox: scopedSandbox,
+          workspace: scopedSandbox.workspace,
           timezone: ctx.timezone,
         });
 
-        // Build subagent via agentFactory
+        // Build subagent via agentFactory — kind: "subagent" selects TASK_PROMPT
         const subagent = await agentFactory.create({
           type: def.type,
+          kind: "subagent",
           modelId: def.modelId,
           maxSteps: def.maxSteps,
           stopConditions: def.stopConditions,
@@ -153,7 +232,7 @@ export const taskServerConfig: ServerToolConfig<typeof taskInputSchema, TaskOutp
           logger: noopLogger,
         });
 
-        const taskMessage = instructions ? `${description}\n\nAdditional Instructions:\n${instructions}` : description;
+        const taskMessage = prompt;
         const startedAt = Date.now();
         let status: "completed" | "error" | "aborted" = "completed";
 
@@ -173,7 +252,7 @@ export const taskServerConfig: ServerToolConfig<typeof taskInputSchema, TaskOutp
           }
 
           // Collect results + usage after stream completes
-          const text = await stream.text;
+          const fallbackText = await stream.text;
           const totalUsage = await stream.totalUsage;
           const steps = await stream.steps;
 
@@ -188,7 +267,28 @@ export const taskServerConfig: ServerToolConfig<typeof taskInputSchema, TaskOutp
             completedAt: Date.now(),
           });
 
-          return { result: text };
+          // Extract complete tool's input/output. complete is the stop tool,
+          // so under normal completion the last invocation will be there.
+          const { summary: completeSummary, output: completeOutput } = extractCompleteCall(steps);
+
+          // Translate artifact / skipped paths from subagent (chrooted) view
+          // back to parent workspace absolute paths.
+          const artifacts: Artifact[] = (completeOutput?.artifacts ?? []).map((a) => ({
+            ...a,
+            path: translateToReal(a.path),
+          }));
+          const skipped: SkippedPath[] | undefined = completeOutput?.skipped?.map((s) => ({
+            ...s,
+            path: translateToReal(s.path),
+          }));
+
+          return {
+            summary: completeSummary ?? fallbackText,
+            artifacts,
+            ...(skipped && skipped.length > 0 && { skipped }),
+            status,
+            steps: steps.length,
+          };
         } catch (error) {
           status = abortSignal?.aborted ? "aborted" : "error";
 

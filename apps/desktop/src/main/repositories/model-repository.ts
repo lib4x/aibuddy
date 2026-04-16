@@ -1,10 +1,10 @@
-import { asc, eq } from "drizzle-orm";
+import { and, asc, eq } from "drizzle-orm";
 
 import type { Model, ModelTier } from "@zapvol/common";
 import type { ModelRepository } from "@zapvol/backend";
 
 import type { DesktopDatabase } from "../db";
-import { apiKey as apiKeyTable, model } from "../db/schemas";
+import { model } from "../db/schemas";
 
 function toModel(row: typeof model.$inferSelect): Model {
   return {
@@ -32,7 +32,7 @@ export function createModelRepository(db: DesktopDatabase): ModelRepository {
       return db.select().from(model).where(eq(model.enabled, 1)).orderBy(asc(model.sortOrder)).all().map(toModel);
     },
 
-    async getBySlug(slug) {
+    async getSysModelBySlug(slug) {
       const row = db.select().from(model).where(eq(model.slug, slug)).get();
       if (!row) return null;
       return toModel(row);
@@ -77,9 +77,16 @@ export function createModelRepository(db: DesktopDatabase): ModelRepository {
       return "pro" as ModelTier;
     },
 
-    async hasUserKey(_userId, provider) {
-      const row = db.select().from(apiKeyTable).where(eq(apiKeyTable.provider, provider)).get();
-      return !!row && row.enabled === 1;
+    async getUserModelBySlug(_userId, slug, provider) {
+      const conditions = [eq(model.slug, slug)];
+      if (provider) conditions.push(eq(model.provider, provider));
+      const row = db
+        .select()
+        .from(model)
+        .where(and(...conditions))
+        .get();
+      if (!row) return null;
+      return { slug: row.slug, provider: row.provider, contextWindow: row.contextWindow };
     },
   };
 }

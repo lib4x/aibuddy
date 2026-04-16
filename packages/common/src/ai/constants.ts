@@ -37,6 +37,38 @@ export const TOOL_NAME_EXECUTE = "execute" as const;
 export const TOOL_NAME_TAVILY_SEARCH = "tavily_search" as const;
 export const TOOL_NAME_EXA_PEOPLE_SEARCH = "exa_people_search" as const;
 export const TOOL_NAME_EXA_COMPANY_SEARCH = "exa_company_search" as const;
+export const TOOL_NAME_TOOL_SEARCH = "tool_search" as const;
+
+// ============================================================
+// 记忆工具（Memory Tools）
+// ============================================================
+
+/** Config key（tier allowedTools / TOOL_CONFIG_METAS 使用）*/
+export const TOOL_NAME_MEMORY = "memory" as const;
+/** 实际工具名（模型调用时使用）*/
+export const TOOL_NAME_SAVE_MEMORY = "save_memory" as const;
+export const TOOL_NAME_RECALL_MEMORY = "recall_memory" as const;
+
+// ============================================================
+// 团队工具（Agent Team Tools）
+// ============================================================
+
+/** Config key — one key controls all team tools */
+export const TOOL_NAME_TEAM = "team" as const;
+/** Lead-only: spawn a team with members */
+export const TOOL_NAME_SPAWN_TEAM = "spawn_team" as const;
+/** Lead-only: dissolve a running team */
+export const TOOL_NAME_DISSOLVE_TEAM = "dissolve_team" as const;
+/** Lead-only: check aggregated team status */
+export const TOOL_NAME_TEAM_STATUS = "team_status" as const;
+/** Lead-only: create tasks for members */
+export const TOOL_NAME_CREATE_TEAM_TASK = "create_team_task" as const;
+/** Shared: send a message to another member or broadcast */
+export const TOOL_NAME_SEND_TEAM_MESSAGE = "send_team_message" as const;
+/** Member-only: claim a claimable task from the shared list */
+export const TOOL_NAME_CLAIM_TASK = "claim_task" as const;
+/** Member-only: complete a claimed task with deliverables */
+export const TOOL_NAME_COMPLETE_TEAM_TASK = "complete_team_task" as const;
 
 // ============================================================
 // 工具名称联合类型
@@ -60,7 +92,19 @@ export type ToolName =
   | typeof TOOL_NAME_EXECUTE
   | typeof TOOL_NAME_TAVILY_SEARCH
   | typeof TOOL_NAME_EXA_PEOPLE_SEARCH
-  | typeof TOOL_NAME_EXA_COMPANY_SEARCH;
+  | typeof TOOL_NAME_EXA_COMPANY_SEARCH
+  | typeof TOOL_NAME_TOOL_SEARCH
+  | typeof TOOL_NAME_MEMORY
+  | typeof TOOL_NAME_SAVE_MEMORY
+  | typeof TOOL_NAME_RECALL_MEMORY
+  | typeof TOOL_NAME_TEAM
+  | typeof TOOL_NAME_SPAWN_TEAM
+  | typeof TOOL_NAME_DISSOLVE_TEAM
+  | typeof TOOL_NAME_TEAM_STATUS
+  | typeof TOOL_NAME_CREATE_TEAM_TASK
+  | typeof TOOL_NAME_SEND_TEAM_MESSAGE
+  | typeof TOOL_NAME_CLAIM_TASK
+  | typeof TOOL_NAME_COMPLETE_TEAM_TASK;
 
 // ============================================================
 // 工具名称数组（用于验证和迭代）
@@ -96,11 +140,32 @@ export const SUBAGENT_EXCLUDED_TOOLS: ReadonlySet<string> = new Set([
   TOOL_NAME_CONFIRM,
 ]);
 
+/**
+ * Team member 排除的工具 — member 不能创建团队或解散团队。
+ * Lead-only 工具: spawn_team, dissolve_team, team_status, create_team_task
+ * 也排除: task (不允许在 team member 中嵌套 subagent)
+ */
+export const TEAM_MEMBER_EXCLUDED_TOOLS: ReadonlySet<string> = new Set([
+  TOOL_NAME_SPAWN_TEAM,
+  TOOL_NAME_DISSOLVE_TEAM,
+  TOOL_NAME_TEAM_STATUS,
+  TOOL_NAME_CREATE_TEAM_TASK,
+  TOOL_NAME_TASK,
+  TOOL_NAME_ASK_USER_QUESTION,
+  TOOL_NAME_CONFIRM,
+]);
+
 // ============================================================
 // 工具 Config Key 元数据（用于 Tier 配置 UI）
 // ============================================================
 
 export type ToolGroup = "core" | "system" | "advanced";
+
+/**
+ * 风险等级 — 目前仅标注高风险工具（会产生副作用、不可撤销、或成本不可控的能力）。
+ * 未标注 = 普通工具（只读查询 / 内部流程控制等，无外部副作用）。
+ */
+export type ToolRiskLevel = "high";
 
 export interface ToolConfigMeta {
   /** config key（对应 serverToolConfigs 的 key 和 tier_configs.allowed_tools 中的值） */
@@ -113,6 +178,8 @@ export interface ToolConfigMeta {
   group: ToolGroup;
   /** Iconify icon ID（用于 UI 展示） */
   icon: string;
+  /** 风险等级 — 仅标注 high，UI 上提示 admin 谨慎启用 */
+  riskLevel?: ToolRiskLevel;
 }
 
 /**
@@ -125,87 +192,183 @@ export const TOOL_CONFIG_METAS: readonly ToolConfigMeta[] = [
   {
     key: TOOL_NAME_ASK_USER_QUESTION,
     label: "Ask User",
-    description: "Ask the user a question",
+    description: "Ask the user a clarifying question during a task",
     group: "core",
     icon: "mdi:chat-question-outline",
   },
   {
     key: TOOL_NAME_WRITE_TODOS,
-    label: "Write Todos",
-    description: "Create structured todo lists",
+    label: "Todo Planning",
+    description: "Create and maintain a structured plan of todo items",
     group: "core",
     icon: "mdi:format-list-checks",
   },
   {
     key: TOOL_NAME_COMPLETE,
-    label: "Complete",
-    description: "Signal task completion",
+    label: "Task Completion",
+    description: "Signal that the current task is finished",
     group: "core",
     icon: "mdi:check-circle-outline",
   },
   {
     key: TOOL_NAME_CONFIRM,
-    label: "Confirm",
-    description: "Ask user for confirmation",
+    label: "User Confirmation",
+    description: "Ask the user to approve a proposed action before executing",
     group: "core",
-    icon: "mdi:help-circle-outline",
+    icon: "mdi:shield-check-outline",
   },
   {
     key: TOOL_NAME_FILESYSTEM,
-    label: "Filesystem",
-    description: "Read, write, list, and delete files",
+    label: "File Access",
+    description: "Read, write, list, and search files in the sandbox",
     group: "system",
     icon: "mdi:folder-outline",
+    riskLevel: "high",
   },
   {
     key: TOOL_NAME_EXECUTE,
-    label: "Shell Execute",
-    description: "Run shell commands",
+    label: "Shell Execution",
+    description: "Run shell/terminal commands in the sandbox",
     group: "system",
     icon: "mdi:console",
+    riskLevel: "high",
   },
   {
     key: TOOL_NAME_TAVILY_SEARCH,
     label: "Web Search",
-    description: "Search the web for information",
+    description: "Search the public web for up-to-date information",
     group: "system",
-    icon: "mdi:web",
+    icon: "mdi:search-web",
   },
   {
     key: TOOL_NAME_EXA_PEOPLE_SEARCH,
     label: "People Search",
-    description: "Search for people profiles",
+    description: "Look up profiles and bios of specific people",
     group: "system",
-    icon: "mdi:account-search",
+    icon: "mdi:account-search-outline",
   },
   {
     key: TOOL_NAME_EXA_COMPANY_SEARCH,
     label: "Company Search",
-    description: "Search for company information",
+    description: "Look up information about companies and organizations",
     group: "system",
-    icon: "mdi:domain",
+    icon: "mdi:briefcase-search-outline",
+  },
+  {
+    key: TOOL_NAME_TOOL_SEARCH,
+    label: "Tool Search",
+    description: "Discover and activate MCP tools on demand to save context window",
+    group: "system",
+    icon: "lucide:search-check",
   },
   {
     key: TOOL_NAME_REFLECT,
-    label: "Reflect",
-    description: "Self-reflect on approach",
+    label: "Self-Reflection",
+    description: "Pause to evaluate the current approach and adjust the plan",
     group: "advanced",
     icon: "mdi:head-lightbulb-outline",
   },
   {
     key: TOOL_NAME_TASK,
     label: "Sub-Agent",
-    description: "Spawn sub-agents for complex tasks",
+    description: "Spawn sub-agents to handle isolated sub-tasks in parallel",
     group: "advanced",
-    icon: "mdi:account-network-outline",
+    icon: "mdi:sitemap-outline",
+    riskLevel: "high",
   },
   {
     key: TOOL_NAME_LOAD_SKILL,
     label: "Load Skill",
-    description: "Load skill documentation",
+    description: "Load skill documentation on demand when a task needs it",
     group: "advanced",
     icon: "mdi:book-open-variant",
+  },
+  {
+    key: TOOL_NAME_MEMORY,
+    label: "Persistent Memory",
+    description: "Save and recall memory across sessions",
+    group: "advanced",
+    icon: "mdi:notebook-outline",
+  },
+  {
+    key: TOOL_NAME_TEAM,
+    label: "Agent Team",
+    description: "Spawn and coordinate a team of cooperating agents for complex multi-agent tasks",
+    group: "advanced",
+    icon: "mdi:account-group-outline",
+    riskLevel: "high",
   },
 ] as const;
 
 export const TOOL_GROUPS: readonly ToolGroup[] = ["core", "system", "advanced"] as const;
+
+/**
+ * 组 ID → 用户可见的组标题（admin UI 的分组 headline）。
+ * 用"能力视角"命名而不是工程师分类词。
+ */
+export const TOOL_GROUP_LABELS: Record<ToolGroup, string> = {
+  core: "Flow Control",
+  system: "Environment Access",
+  advanced: "Advanced Capabilities",
+};
+
+// ============================================================
+// Config key → tool names（单一事实源）
+// ============================================================
+
+/**
+ * Config key 与模型实际调用的 tool name 之间的关系。
+ *
+ * 一个 config key 可以对外暴露多个 tool name（tool group，例如 `filesystem`
+ * 组暴露 6 个 tool；`memory` 组暴露 `save_memory` + `recall_memory`）。
+ *
+ * 这是**唯一**的映射声明来源：
+ * - backend 的 `registerToolNameMappings` 从它派生
+ * - app 的 `clientToolConfigs` 一致性断言从它派生
+ * - 修改任一方都必须改这里，避免 drift
+ *
+ * 新增 tool 时，key 必须在 TOOL_CONFIG_METAS 中有对应条目（启动期断言会校验）。
+ */
+export const TOOL_KEY_TO_NAMES: Record<string, readonly string[]> = {
+  // Core
+  [TOOL_NAME_ASK_USER_QUESTION]: [TOOL_NAME_ASK_USER_QUESTION],
+  [TOOL_NAME_WRITE_TODOS]: [TOOL_NAME_WRITE_TODOS],
+  [TOOL_NAME_COMPLETE]: [TOOL_NAME_COMPLETE],
+  [TOOL_NAME_CONFIRM]: [TOOL_NAME_CONFIRM],
+  // System — filesystem group: 6 tools → 1 config
+  [TOOL_NAME_FILESYSTEM]: [
+    TOOL_NAME_LS,
+    TOOL_NAME_READ_FILE,
+    TOOL_NAME_WRITE_FILE,
+    TOOL_NAME_EDIT_FILE,
+    TOOL_NAME_GREP,
+    TOOL_NAME_GLOB,
+  ],
+  [TOOL_NAME_EXECUTE]: [TOOL_NAME_EXECUTE],
+  [TOOL_NAME_TAVILY_SEARCH]: [TOOL_NAME_TAVILY_SEARCH],
+  [TOOL_NAME_EXA_PEOPLE_SEARCH]: [TOOL_NAME_EXA_PEOPLE_SEARCH],
+  [TOOL_NAME_EXA_COMPANY_SEARCH]: [TOOL_NAME_EXA_COMPANY_SEARCH],
+  [TOOL_NAME_TOOL_SEARCH]: [TOOL_NAME_TOOL_SEARCH],
+  // Advanced
+  [TOOL_NAME_REFLECT]: [TOOL_NAME_REFLECT],
+  [TOOL_NAME_TASK]: [TOOL_NAME_TASK],
+  [TOOL_NAME_LOAD_SKILL]: [TOOL_NAME_LOAD_SKILL],
+  [TOOL_NAME_MEMORY]: [TOOL_NAME_SAVE_MEMORY, TOOL_NAME_RECALL_MEMORY],
+  // Agent Team — 7 tool names → 1 config key
+  [TOOL_NAME_TEAM]: [
+    TOOL_NAME_SPAWN_TEAM,
+    TOOL_NAME_DISSOLVE_TEAM,
+    TOOL_NAME_TEAM_STATUS,
+    TOOL_NAME_CREATE_TEAM_TASK,
+    TOOL_NAME_SEND_TEAM_MESSAGE,
+    TOOL_NAME_CLAIM_TASK,
+    TOOL_NAME_COMPLETE_TEAM_TASK,
+  ],
+};
+
+/**
+ * 反向映射：tool name → config key。从 TOOL_KEY_TO_NAMES 派生，不要手写。
+ */
+export const TOOL_NAME_TO_KEY: Record<string, string> = Object.fromEntries(
+  Object.entries(TOOL_KEY_TO_NAMES).flatMap(([key, names]) => names.map((name) => [name, key])),
+);

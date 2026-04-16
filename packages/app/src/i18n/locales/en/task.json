@@ -79,9 +79,9 @@
     "thinking": "Thinking..."
   },
   "agentState": {
-    "building_agent": "Preparing agent...",
-    "building_context": "Building context...",
-    "connecting_mcp": "Connecting MCP services...",
+    "agent_building": "Preparing agent...",
+    "context_building": "Building context...",
+    "mcp_connecting": "Connecting MCP services...",
     "agent_running": "Agent running...",
     "generating": "Generating...",
     "executing": "Executing...",

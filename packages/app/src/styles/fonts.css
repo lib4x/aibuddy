@@ -1,0 +1,37 @@
+/**
+ * Self-hosted fonts (via @fontsource)
+ *
+ * Replaces Google Fonts CDN links to avoid network dependency
+ * and accessibility issues in regions where Google is blocked.
+ *
+ * Stack:
+ * - Inter           — UI body / headings (Latin)
+ * - Noto Sans SC    — UI body / headings (Simplified Chinese)
+ * - Libertinus Serif — prose reading area + brand wordmark (Latin)
+ * - Noto Serif SC   — prose reading area (Simplified Chinese)
+ * - Libertinus Mono — code, inline mono
+ */
+
+/* Inter — UI body & headings (weights: 400, 500, 600, 700) */
+@import "@fontsource/inter/400.css";
+@import "@fontsource/inter/500.css";
+@import "@fontsource/inter/600.css";
+@import "@fontsource/inter/700.css";
+
+/* Noto Sans SC — Simplified Chinese (weights: 400, 500, 700) */
+@import "@fontsource/noto-sans-sc/400.css";
+@import "@fontsource/noto-sans-sc/500.css";
+@import "@fontsource/noto-sans-sc/700.css";
+
+/* Libertinus Mono — code (weight: 400 only) */
+@import "@fontsource/libertinus-mono/400.css";
+
+/* Libertinus Serif — prose reading + brand wordmark (regular, italic, bold) */
+@import "@fontsource/libertinus-serif/400.css";
+@import "@fontsource/libertinus-serif/400-italic.css";
+@import "@fontsource/libertinus-serif/700.css";
+
+/* Noto Serif SC — prose reading, Simplified Chinese (weights: 400, 500, 700) */
+@import "@fontsource/noto-serif-sc/400.css";
+@import "@fontsource/noto-serif-sc/500.css";
+@import "@fontsource/noto-serif-sc/700.css";

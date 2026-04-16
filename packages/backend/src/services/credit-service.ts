@@ -29,11 +29,12 @@ export function createCreditService(repo: CreditRepository, log: Logger = noopLo
     async consume(
       userId: string,
       taskId: string,
+      messageId: string,
       totalTokens: number,
       creditRate?: number,
     ): Promise<{ creditsUsed: number; balanceAfter: number }> {
-      const result = await repo.consume(userId, taskId, totalTokens, creditRate);
-      log.info("credit.consumed", { userId, taskId, creditsUsed: result.creditsUsed });
+      const result = await repo.consume(userId, taskId, messageId, totalTokens, creditRate);
+      log.info("credit.consumed", { userId, taskId, messageId, creditsUsed: result.creditsUsed });
       return result;
     },
   };

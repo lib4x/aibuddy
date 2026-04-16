@@ -2,9 +2,15 @@ import { describe, expect, it } from "vitest";
 
 import type { ZapvolMessage } from "@zapvol/common";
 
+import type { CompactionCheckpoint } from "../../types";
 import { BUDGET_RATIO } from "../config";
-import { prepareInitialMessages } from "../orchestrator";
+import { restoreMessages } from "../orchestrator";
 import type { CompactionDeps, MessageCompaction } from "../types";
+
+/** Build a checkpoint with only contextTokens set (common test pattern). */
+function checkpoint(contextTokens: number): CompactionCheckpoint {
+  return { compactedRounds: { summarized: 0, dropped: 0 }, compactedToolIds: [], compactedStageIds: [], contextTokens };
+}
 
 /** 根据 contextWindow 计算 budget */
 function budgetOf(contextWindow: number) {
@@ -88,14 +94,14 @@ function createDeps(contextWindow = 100_000): CompactionDeps {
 // Tests
 // ============================================================================
 
-describe("prepareInitialMessages", () => {
+describe("restoreMessages", () => {
   describe("未超阈值 — 全量原始", () => {
     it("所有轮次保持 raw，initialMessageCount = 0", async () => {
       const messages = createMessages(3); // 7 条消息，很小
       const compactionMap = createCompactionMap(3);
       const deps = createDeps(100_000); // budget 远超消息大小
 
-      const result = await prepareInitialMessages(messages, compactionMap, deps);
+      const result = await restoreMessages(messages, compactionMap, deps);
 
       expect(result.initialMessageCount).toBe(0);
       expect(result.initialModelMessages.length).toBeGreaterThan(0);
@@ -110,7 +116,7 @@ describe("prepareInitialMessages", () => {
       const compactionMap = new Map<string, MessageCompaction>();
       const deps = createDeps(100_000);
 
-      const result = await prepareInitialMessages(messages, compactionMap, deps);
+      const result = await restoreMessages(messages, compactionMap, deps);
 
       expect(result.initialMessageCount).toBe(0);
       expect(result.roundFallbacks.length).toBe(0);
@@ -132,7 +138,7 @@ describe("prepareInitialMessages", () => {
       const reductionPerRound = originalTokens - summaryTokens; // 4800
       const lastContextTokens = budget + reductionPerRound * 3; // 刚好需要替换 3 轮，留 2 轮 raw
 
-      const result = await prepareInitialMessages(messages, compactionMap, deps, lastContextTokens);
+      const result = await restoreMessages(messages, compactionMap, deps, checkpoint(lastContextTokens));
 
       // 应该有一些轮次被 summary 替换
       expect(result.initialMessageCount).toBeGreaterThan(0);
@@ -154,7 +160,7 @@ describe("prepareInitialMessages", () => {
       // Phase 1 替换全部 5 轮足够（留余量覆盖 tail 估算），不触发 Phase 2
       const lastContextTokens = budget + reductionPerRound * 5 - summaryTokens * 5;
 
-      const result = await prepareInitialMessages(messages, compactionMap, deps, lastContextTokens);
+      const result = await restoreMessages(messages, compactionMap, deps, checkpoint(lastContextTokens));
 
       // 所有轮次都被 summary 替换
       expect(result.initialMessageCount).toBe(5);
@@ -169,7 +175,7 @@ describe("prepareInitialMessages", () => {
       const deps = createDeps(2_000);
       const lastContextTokens = 25000;
 
-      const result = await prepareInitialMessages(messages, compactionMap, deps, lastContextTokens);
+      const result = await restoreMessages(messages, compactionMap, deps, checkpoint(lastContextTokens));
 
       // 部分 summary 被 dropped，initialMessageCount < 5
       expect(result.initialMessageCount).toBeLessThan(5);
@@ -188,7 +194,7 @@ describe("prepareInitialMessages", () => {
       const deps = createDeps(8_000);
       const lastContextTokens = 15000;
 
-      const result = await prepareInitialMessages(messages, compactionMap, deps, lastContextTokens);
+      const result = await restoreMessages(messages, compactionMap, deps, checkpoint(lastContextTokens));
 
       // R1 可以被 summary 替换，R2 R3 无 compaction 只能保持 raw
       expect(result.initialMessageCount).toBeLessThanOrEqual(1);
@@ -203,7 +209,7 @@ describe("prepareInitialMessages", () => {
       const deps = createDeps(500);
       const lastContextTokens = 30000;
 
-      const result = await prepareInitialMessages(messages, compactionMap, deps, lastContextTokens);
+      const result = await restoreMessages(messages, compactionMap, deps, checkpoint(lastContextTokens));
 
       // 部分或全部 summary 被 dropped，initialMessageCount < 5
       // 被 dropped 的不输出，所以 modelMessages 更短
@@ -224,7 +230,7 @@ describe("prepareInitialMessages", () => {
       // 但还需要再丢 2 轮 summary (2 * 200 = 400) 才够
       const lastContextTokens = budget + reductionPerRound * 5 + summaryTokens * 2;
 
-      const result = await prepareInitialMessages(messages, compactionMap, deps, lastContextTokens);
+      const result = await restoreMessages(messages, compactionMap, deps, checkpoint(lastContextTokens));
 
       // 至少 2 轮被丢弃（dropped），剩余为 summary
       // initialMessageCount = summary 轮次数 < 5
@@ -239,7 +245,7 @@ describe("prepareInitialMessages", () => {
       const compactionMap = createCompactionMap(4);
       const deps = createDeps(100_000);
 
-      const result = await prepareInitialMessages(messages, compactionMap, deps);
+      const result = await restoreMessages(messages, compactionMap, deps);
 
       expect(result.roundFallbacks.length).toBe(4);
       for (let i = 1; i < result.roundFallbacks.length; i++) {
@@ -252,7 +258,7 @@ describe("prepareInitialMessages", () => {
       const compactionMap = createCompactionMap(3);
       const deps = createDeps(100_000);
 
-      const result = await prepareInitialMessages(messages, compactionMap, deps);
+      const result = await restoreMessages(messages, compactionMap, deps);
       const totalLen = result.initialModelMessages.length;
 
       for (const fb of result.roundFallbacks) {
@@ -270,7 +276,7 @@ describe("prepareInitialMessages", () => {
       const deps = createDeps(contextWindow);
       const lastContextTokens = budgetOf(contextWindow) + 10000; // 超 budget
 
-      const result = await prepareInitialMessages(messages, compactionMap, deps, lastContextTokens);
+      const result = await restoreMessages(messages, compactionMap, deps, checkpoint(lastContextTokens));
 
       // 被 summary 替换的轮次 + raw 轮次的 fallback = 总轮次
       // fallback 只有 raw 轮次的
@@ -287,14 +293,14 @@ describe("prepareInitialMessages", () => {
       const deps = createDeps(100_000);
 
       // lastContextTokens 很小 → 不触发压缩
-      const result1 = await prepareInitialMessages(messages, compactionMap, deps, 1000);
+      const result1 = await restoreMessages(messages, compactionMap, deps, checkpoint(1000));
       expect(result1.initialMessageCount).toBe(0);
 
       // lastContextTokens 超 budget → 触发压缩（summary 或 dropped）
-      const result2 = await prepareInitialMessages(messages, compactionMap, deps, 90000);
+      const result2 = await restoreMessages(messages, compactionMap, deps, checkpoint(90000));
       // 压缩发生了：要么有 summary 消息，要么 raw 轮次变少（被 dropped）
       const totalOutputMessages = result2.initialModelMessages.length;
-      const noCompactionResult = await prepareInitialMessages(messages, compactionMap, deps, 1000);
+      const noCompactionResult = await restoreMessages(messages, compactionMap, deps, checkpoint(1000));
       expect(totalOutputMessages).toBeLessThan(noCompactionResult.initialModelMessages.length);
     });
 
@@ -303,7 +309,7 @@ describe("prepareInitialMessages", () => {
       const compactionMap = createCompactionMap(2);
       const deps = createDeps(100_000);
 
-      const result = await prepareInitialMessages(messages, compactionMap, deps);
+      const result = await restoreMessages(messages, compactionMap, deps);
 
       expect(result.initialMessageCount).toBe(0);
     });
@@ -326,7 +332,7 @@ describe("prepareInitialMessages", () => {
       const budget = budgetOf(50_000);
       const lastContextTokens = budget + 10000; // 需要压缩，但替换 3 轮（14400）后足够
 
-      const result = await prepareInitialMessages(messages, compactionMap, deps, lastContextTokens);
+      const result = await restoreMessages(messages, compactionMap, deps, checkpoint(lastContextTokens));
 
       // 有 compaction 的被 summary 替换，没有的保持 raw
       expect(result.initialMessageCount).toBeGreaterThan(0);
@@ -341,7 +347,7 @@ describe("prepareInitialMessages", () => {
       const deps = createDeps(1_000);
       const lastContextTokens = 2000;
 
-      const result = await prepareInitialMessages(messages, compactionMap, deps, lastContextTokens);
+      const result = await restoreMessages(messages, compactionMap, deps, checkpoint(lastContextTokens));
 
       // tokenReduction = 100 - 500 = -400 → 不应替换
       // 但由于 resolveRoundStatus 检查 reduction > 0，这些轮次保持 raw

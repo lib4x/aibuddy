@@ -2,7 +2,7 @@ import { and, eq } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
 
-import { AppError, createModelService } from "@zapvol/backend";
+import { AppError, createApiKeyService, createModelService, createPlaintextKeyEncryption } from "@zapvol/backend";
 
 import { h } from "@/lib/h";
 import { createLogger } from "@/lib/logger";
@@ -11,10 +11,12 @@ import type { AppEnv } from "@/lib/types";
 import { db } from "@/db";
 import { userModel } from "@/db/schemas";
 import { toUserModelAsModel } from "@/mappers/model-mapper";
+import { createApiKeyRepository } from "@/repositories/api-key-repository";
 import { createModelRepository } from "@/repositories/model-repository";
 
 const app = new Hono<AppEnv>();
-const modelService = createModelService(createModelRepository(db), createLogger("model"));
+const apiKeyService = createApiKeyService(createApiKeyRepository(db), createPlaintextKeyEncryption());
+const modelService = createModelService(createModelRepository(db), apiKeyService, createLogger("model"));
 
 // GET /api/models
 app.get(
@@ -127,7 +129,7 @@ app.post(
 app.get(
   "/:slug",
   h({}, async ({ params }) => {
-    return modelService.getBySlug(params.slug);
+    return modelService.getSysModelBySlug(params.slug);
   }),
 );
 

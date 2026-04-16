@@ -5,6 +5,9 @@
  * Web 和 Desktop 的 globals.css 都 @import 此文件，确保单一来源。
  */
 
+/* ── 自托管字体 ── */
+@import "./fonts.css";
+
 /* ── 主题系统 ── */
 @import "./theme/index.css";
 
@@ -63,10 +66,12 @@
   --radius-3xl: calc(var(--radius) + 12px);
   --radius-4xl: calc(var(--radius) + 16px);
 
-  /* 字体 */
-  --font-sans: "Merriweather", "PingFang SC", "Microsoft YaHei", ui-serif, Georgia, serif;
+  /* 字体 — UI 用 Inter + Noto Sans SC，阅读区用 Libertinus Serif + Noto Serif SC，代码用 Libertinus Mono */
+  --font-sans: "Inter", "Noto Sans SC", "PingFang SC", "Microsoft YaHei", ui-sans-serif, system-ui, sans-serif;
+  --font-heading: "Inter", "Noto Sans SC", "PingFang SC", "Microsoft YaHei", ui-sans-serif, system-ui, sans-serif;
+  --font-prose: "Libertinus Serif", "Noto Serif SC", "Songti SC", "SimSun", ui-serif, Georgia, serif;
   --font-mono: "Libertinus Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  --font-logo: serif;
+  --font-logo: "Libertinus Serif", ui-serif, Georgia, serif;
 
   /* 布局 */
   --spacing-sidebar: var(--layout-sidebar-width);
@@ -111,9 +116,18 @@
       opacity: 1;
     }
   }
+  @keyframes shimmer {
+    0% {
+      transform: translateX(-100%);
+    }
+    100% {
+      transform: translateX(100%);
+    }
+  }
   --animate-float: float 6s ease-in-out infinite;
   --animate-pulse-glow: pulse-glow 3s cubic-bezier(0.4, 0, 0.6, 1) infinite;
   --animate-heartbeat: heartbeat 1.5s ease-in-out infinite;
+  --animate-shimmer: shimmer 2s ease-in-out infinite;
 }
 
 /* ── 基础变量 ── */

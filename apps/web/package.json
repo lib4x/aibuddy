@@ -7,13 +7,14 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "lint": "eslint .",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "deploy:cf": "tsc -b && vite build && wrangler pages deploy dist --project-name=zapvol-web --branch=main"
   },
   "dependencies": {
     "@ai-sdk/react": "^3.0.136",
+    "@tanstack/react-query": "^5.95.0",
     "@zapvol/app": "workspace:*",
     "@zapvol/common": "workspace:*",
-    "@tanstack/react-query": "^5.95.0",
     "ai": "^6.0.134",
     "better-auth": "^1.5.6",
     "react": "^19.2.4",
@@ -34,6 +35,7 @@
     "tailwindcss": "^4.2.2",
     "typescript": "~5.9.3",
     "typescript-eslint": "^8.57.0",
-    "vite": "^8.0.0"
+    "vite": "^8.0.0",
+    "wrangler": "^4.20.0"
   }
 }

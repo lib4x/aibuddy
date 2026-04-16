@@ -71,7 +71,7 @@ export function registerModelHandlers(modelService: ModelServiceInstance, db?: D
   });
 
   ipcMain.handle("model:get", async (_event, slug: string) => {
-    return modelService.getBySlug(slug);
+    return modelService.getSysModelBySlug(slug);
   });
 
   ipcMain.handle("model:listUser", async () => {

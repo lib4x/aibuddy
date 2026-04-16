@@ -1,0 +1,66 @@
+---
+import { Icon } from "astro-icon/components";
+
+const steps = [
+  {
+    n: '01',
+    title: 'Prompt',
+    desc: 'You describe the goal in plain language. No DSL, no boilerplate.',
+    color: '#5BE49B',
+    icon: 'ph:chat-text-bold',
+  },
+  {
+    n: '02',
+    title: 'Agent Loop',
+    desc: 'The agent thinks, calls tools, observes results, and re-plans — with context compaction baked in.',
+    color: '#00A76F',
+    icon: 'ph:arrows-clockwise-bold',
+  },
+  {
+    n: '03',
+    title: 'Output',
+    desc: 'Files written, commands run, results streamed back. Every step is visible and reversible.',
+    color: '#00B8D9',
+    icon: 'ph:check-circle-bold',
+  },
+]
+---
+
+<section id="how" class="relative">
+  <div class="bg-grid absolute inset-0"></div>
+
+  <div class="relative mx-auto max-w-[1200px] px-6 py-24 sm:py-32">
+    <div class="text-center">
+      <p class="mb-3 text-[11px] font-semibold uppercase tracking-[0.2em] text-text-tertiary">
+        How it works
+      </p>
+      <h2 class="text-3xl font-extrabold tracking-tight text-text-primary sm:text-4xl">
+        Three steps, one transparent loop
+      </h2>
+      <p class="mx-auto mt-4 max-w-lg text-text-secondary">
+        No magic. The agent reads, plans, acts, and reports — and you can pause,
+        steer, or fork at any step.
+      </p>
+    </div>
+
+    <div class="relative mt-16 grid grid-cols-1 gap-8 lg:grid-cols-3">
+      <!-- Connector line (desktop only) -->
+      <div class="pointer-events-none absolute left-0 right-0 top-[42px] hidden h-px lg:block" style="background: linear-gradient(90deg, transparent 10%, var(--t-border-subtle) 30%, var(--t-border-subtle) 70%, transparent 90%);"></div>
+
+      {steps.map((step) => (
+        <div class="relative z-10 rounded-2xl bg-surface p-6 text-center lg:p-8">
+          <div
+            class="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl"
+            style={`background: ${step.color}14; color: ${step.color};`}
+          >
+            <Icon name={step.icon} class="h-6 w-6" />
+          </div>
+
+          <span class="mb-2 block font-mono text-xs text-text-tertiary">{step.n}</span>
+          <h3 class="text-lg font-bold text-text-primary">{step.title}</h3>
+          <p class="mt-2 text-sm leading-relaxed text-text-secondary">{step.desc}</p>
+        </div>
+      ))}
+    </div>
+  </div>
+</section>

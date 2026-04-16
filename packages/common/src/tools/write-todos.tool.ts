@@ -45,6 +45,7 @@ export type TodoCorrection = {
     | "restore_done"
     | "drop_in_progress"
     | "block_status_rollback"
+    | "block_content_change"
     | "demote_extra_active"
     | "drop_duplicate_id"
     | "promote_next_pending";

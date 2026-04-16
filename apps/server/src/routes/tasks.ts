@@ -1,21 +1,33 @@
 import { UI_MESSAGE_STREAM_HEADERS } from "ai";
 import { Hono } from "hono";
 
-import { createTaskSchema, err, taskListQuerySchema, taskMessagesQuerySchema, updateTaskSchema } from "@zapvol/common";
-import { createTaskService } from "@zapvol/backend";
+import {
+  createTaskSchema,
+  err,
+  receivedMessageSchema,
+  taskListQuerySchema,
+  taskMessagesQuerySchema,
+  updateTaskSchema,
+} from "@zapvol/common";
+import { createInlineJobQueue, createTaskService } from "@zapvol/backend";
 
 import { h } from "@/lib/h";
 import { createLogger } from "@/lib/logger";
+import { getQueues } from "@/lib/queues";
 import { RequestContext } from "@/lib/request-context";
 import type { AppEnv, AuthUser } from "@/lib/types";
 import { auth } from "@/auth";
 import { db } from "@/db";
+import { createBullMQJobQueue } from "@/infra/bullmq-job-queue";
 import { createTaskRepository } from "@/repositories/task-repository";
 import { createTaskOrchestrator } from "@/services/task-orchestrator";
 
+const log = createLogger("task");
 const app = new Hono<AppEnv>();
-const taskService = createTaskService(createTaskRepository(db), createLogger("task"));
-const taskOrchestrator = createTaskOrchestrator(db);
+const taskService = createTaskService(createTaskRepository(db), log);
+const queues = getQueues();
+const jobQueue = queues ? createBullMQJobQueue(queues) : createInlineJobQueue(log);
+const taskOrchestrator = createTaskOrchestrator(db, jobQueue);
 
 // GET /api/tasks
 app.get(
@@ -113,7 +125,7 @@ app.post("/:id/messages", async (c) => {
     const user = session.user as AuthUser;
     RequestContext.set({ userId: user.id });
 
-    const body = await c.req.json();
+    const body = receivedMessageSchema.parse(await c.req.json());
 
     return await taskOrchestrator.execute(taskId, user, body);
   } catch (error) {

@@ -221,6 +221,7 @@ export function DataTable<TData>({
   const tableClassName = cn("w-full text-left", hasColumnSizes && "table-fixed");
   const hasRows = table.getRowModel().rows.length > 0;
   const hasSelection = table.getIsSomeRowsSelected() || table.getIsAllRowsSelected();
+  const isDense = tableSettings.enableRowDense;
 
   const handleRowClick = onRowClick
     ? (e: React.MouseEvent, row: Row<TData>) => {
@@ -250,7 +251,7 @@ export function DataTable<TData>({
       >
         <div className="bg-card flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border">
           {/* Fixed header */}
-          <TableUI className={cn(tableClassName, "shrink-0")}>
+          <TableUI className={cn(tableClassName, "shrink-0")} data-dense={isDense || undefined}>
             <ColGroup headers={firstHeaders} hiddenSet={hiddenSet} />
             <TableHeader>
               {table.getHeaderGroups().map((headerGroup) => (
@@ -307,7 +308,7 @@ export function DataTable<TData>({
             </div>
           ) : (
             <ScrollAreaShadow className="min-h-0 flex-1" shadowSize={32} enableStartShadow={false}>
-              <TableUI className={tableClassName}>
+              <TableUI className={tableClassName} data-dense={isDense || undefined}>
                 <ColGroup headers={firstHeaders} hiddenSet={hiddenSet} />
                 <TableBody>
                   {hasRows ? (
@@ -327,6 +328,7 @@ export function DataTable<TData>({
                           return (
                             <TableCell
                               key={cell.id}
+                              data-dense={isDense || undefined}
                               className={cn(
                                 isPinned && PINNED_CELL_CLS,
                                 isPinnedLeft && "sticky left-0 z-10",

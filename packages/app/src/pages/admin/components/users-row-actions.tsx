@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Icon } from "@iconify/react";
 import { Row, Table } from "@tanstack/react-table";
-import { EllipsisVertical, SquarePen } from "lucide-react";
+import { SquarePen } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import { Button } from "@/components/ui/button";
@@ -13,12 +13,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -36,20 +30,10 @@ export function RowActions({ row, table }: { row: Row<AdminUserItem>; table: Tab
 
   return (
     <>
-      <div className="flex justify-center">
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button variant="ghost" size="icon-sm">
-              <EllipsisVertical className="size-4" />
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end">
-            <DropdownMenuItem onClick={() => setEditOpen(true)}>
-              <SquarePen className="size-4" />
-              {t("editUser.edit")}
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
+      <div className="flex items-center justify-center">
+        <Button variant="ghost" size="icon-sm" onClick={() => setEditOpen(true)}>
+          <SquarePen className="size-4" />
+        </Button>
       </div>
 
       <EditUserDialog user={row.original} open={editOpen} onOpenChange={setEditOpen} onSuccess={handleSuccess} />

@@ -4,7 +4,7 @@ description:
   Multi-provider execution environment — ISandbox interface, Node/Daytona/E2B implementations, and capability-based tool
   filtering
 lang: en
-order: 3
+order: 4
 ---
 
 ## Overview
@@ -178,3 +178,38 @@ through the system:
 - **Agent factory** — Reads `context.sandbox.capabilities` for tool filtering
 - **Prompt registry** — Reads `context.sandbox.summary` for L4 environment section
 - **Tools** — Call `context.sandbox.readFile()`, `context.sandbox.execute()`, etc. directly
+
+---
+
+## Scoped Sandbox (Subagent Chroot)
+
+`createScopedSandbox(parent, prefix)` wraps any `ISandbox` so the consumer operates as if a subdirectory were the
+workspace root. It is used by the [task tool](/docs/en/architecture/task) to give each subagent an isolated
+`.tasks/{toolCallId}/` scope while sharing the parent sandbox's underlying provider.
+
+### Behavior
+
+The scoped sandbox is a transparent wrapper:
+
+- **Input paths** (consumer → parent): joined onto `scopeRoot = path.join(parent.workspace, prefix)`. Absolute paths
+  from the consumer are stripped of their leading slash and rejoined onto `scopeRoot` (chroot semantics).
+- **Output paths** (parent → consumer): stripped of the `scopeRoot` prefix and returned as POSIX-style paths starting
+  with `/`. The consumer never sees the real disk path.
+- **`workspace` getter**: returns `/`. The consumer's prompt-injected workspace is the virtual root.
+
+This means a subagent calling `write_file("/result.md")` actually writes to `parent.workspace/.tasks/{id}/result.md`,
+but every tool result it sees (`ls`, `glob`, `readFile`, etc.) shows paths relative to its `/` view.
+
+### Path-Translation Boundary
+
+The translation is **bidirectional inside the scoped sandbox** but is **not exposed** outside it. Code that needs to
+bridge the two views (e.g. the `task` tool, when surfacing artifact paths back to the parent agent) must perform the
+translation explicitly — there is a `makePathTranslator(parentWorkspace, prefix)` helper inside `task.tool.ts` for
+exactly that case.
+
+### Why a Wrapper, Not a Prompt Convention
+
+Restricting subagent writes by prompt alone is unreliable — an LLM will eventually escape the convention. The wrapper
+makes the restriction **physically enforced**: a subagent cannot reach paths outside its scope because the underlying
+sandbox call simply never receives those paths. This is the same defense-in-depth idea as `NodeSandbox`'s existing
+`isUnderRoot` check, applied at a higher level.

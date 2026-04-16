@@ -1,10 +1,10 @@
 ---
-title: load_skill Tool
+title: Skill Loading
 description:
-  Progressive skill loading — two-phase discovery and on-demand content loading following the agentskills.io
-  specification
+  Progressive skill loading via the load_skill tool — two-phase discovery and on-demand content loading following the
+  agentskills.io specification
 lang: en
-order: 11
+order: 13
 ---
 
 ## Overview

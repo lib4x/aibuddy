@@ -1,10 +1,10 @@
 ---
-title: write_todos Tool
+title: Planning
 description:
-  Planning tool with server-side invariant enforcement — execution pipeline, agent streaming integration, and frontend
-  rendering
+  The write_todos planning tool with server-side invariant enforcement — execution pipeline, agent streaming
+  integration, and frontend rendering
 lang: en
-order: 9
+order: 12
 ---
 
 ## 1. Overview
@@ -62,6 +62,7 @@ type TodoCorrection = {
     | "restore_done" // Restored an accidentally deleted done item
     | "drop_in_progress" // Removed in_progress item (replanning)
     | "block_status_rollback" // Blocked done→non-done status rollback
+    | "block_content_change" // Blocked content modification on done item
     | "demote_extra_active" // Demoted extra in_progress to pending
     | "drop_duplicate_id" // Dropped duplicate id entry
     | "promote_next_pending"; // Promoted next pending to in_progress
@@ -86,7 +87,7 @@ input.todos
   ↓
 ④ enforceStatusOrder — Enforce single in_progress
   ↓
-⑤ buildMessage      — Generate coaching message
+⑤ buildStageReminder — Generate coaching message
   ↓
 context.todos = merged   // Update agent context
   ↓
@@ -105,7 +106,7 @@ Merges the submitted list with `context.todos` (previous call result):
 | ------------------------- | ------------------------------------------------ | ----------------------- |
 | Done item omitted         | **Auto-restore** — done items cannot be deleted  | `restore_done`          |
 | Done item status changed  | **Block** — preserve original status and content | `block_status_rollback` |
-| Done item content changed | **Block** — done items are fully immutable       | `block_status_rollback` |
+| Done item content changed | **Block** — done items are fully immutable       | `block_content_change`  |
 | in_progress → pending     | **Block** — status can only advance              | `block_status_rollback` |
 | in_progress item removed  | **Allow** — treated as replanning                | `drop_in_progress`      |
 | pending item removed      | **Allow** — treated as plan simplification       | (none)                  |
@@ -129,16 +130,16 @@ This avoids wasting a round-trip when the model forgets to advance the next stag
 Scans the list ensuring at most one `in_progress` item. If multiple are found, keeps the first and demotes the rest to
 `pending` (`demote_extra_active`).
 
-### 3.5 Message Generation
+### 3.5 Stage Reminder Generation
 
-Generates coaching messages to guide the model's next action:
+Generates coaching messages (wrapped in `<system-reminder>`) to guide the model's next action:
 
-| State             | Message template                                                                                                              |
-| ----------------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| All done          | `"All stages complete. Deliver the final output to the user now."`                                                            |
-| Active + has next | `"[Stage N/M] Execute "xxx" to completion first — only after output is verified, call write_todos to mark done and advance."` |
-| Active + no next  | `"[Stage N/M] Execute "xxx" to completion first (final stage) — mark done then deliver."`                                     |
-| No active         | `"[Stage N/M] No active stage — mark the first pending item as in_progress to begin."`                                        |
+| State             | Message template                                                                                                                                   |
+| ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| All done          | `"All stages complete. Deliver the final output to the user now."`                                                                                 |
+| Active + has next | `"[Stage N/M] Execute "xxx" to completion first — only after output is verified, call write_todos once to mark "xxx" done and "yyy" in_progress."` |
+| Active + no next  | `"[Stage N/M] Execute "xxx" to completion first (final stage) — only after output is verified, mark done then deliver to user."`                   |
+| No active         | `"[Stage N/M] No active stage — mark the first pending item as in_progress to begin."`                                                             |
 
 ---
 
@@ -172,15 +173,15 @@ The frontend transforms flat parts arrays into grouped structures via the `useAg
 
 ### 5.1 Three-Level Performance Strategy
 
-| Level | Condition                                                            | Complexity             | Description                             |
-| ----- | -------------------------------------------------------------------- | ---------------------- | --------------------------------------- |
-| L0    | `parts` + `isStreaming` + `finishReason` all unchanged               | O(1)                   | Return cache                            |
-| L1    | `!everHadWriteTodos`                                                 | O(n) scan              | No write_todos ever seen — pass through |
-| L2    | Has write_todos                                                      | O(n) merge + stabilize | Full merge + reference stabilization    |
+| Level | Condition                                              | Complexity             | Description                             |
+| ----- | ------------------------------------------------------ | ---------------------- | --------------------------------------- |
+| L0    | `parts` + `isStreaming` + `finishReason` all unchanged | O(1)                   | Return cache                            |
+| L1    | `!everHadWriteTodos`                                   | O(n) scan              | No write_todos ever seen — pass through |
+| L2    | Has write_todos                                        | O(n) merge + stabilize | Full merge + reference stabilization    |
 
 `finishReason` comes from `message.metadata.finishReason` (assistant messages), written by the server when the stream
-terminates (`stop` / `tool-calls` / `length` / `abort` / `error`). It participates in both the memo key and the
-status decision tree as a terminal-state fallback signal.
+terminates (`stop` / `tool-calls` / `length` / `abort` / `error`). It participates in both the memo key and the status
+decision tree as a terminal-state fallback signal.
 
 ### 5.2 Grouping Algorithm
 
@@ -191,8 +192,8 @@ status decision tree as a terminal-state fallback signal.
 - **displayTodo**: The "currently active" item — prefers `in_progress`, falls back to last `done`, then first item
 - **group**: Consecutive write_todos calls with the same displayTodo
 - **subparts**: Non-write_todos content (text, reasoning, other tool calls) produced during a group
-- **next group (lookahead)**: When displayTodo changes and the current group is flushed, the **new** write_todos call
-  is passed as `next` to `buildMergedPart` — used to detect dropped items and pull the matching correction
+- **next group (lookahead)**: When displayTodo changes and the current group is flushed, the **new** write_todos call is
+  passed as `next` to `buildMergedPart` — used to detect dropped items and pull the matching correction
 
 ![Grouping Merge Example](/docs/images/use-agent-message-merge-example.svg)
 
@@ -200,18 +201,18 @@ After merging, each group is wrapped as `WriteTodosInputWithSubparts`:
 
 ```typescript
 type WriteTodosStatusOverride =
-  | "done"            // Completed normally (next.todos contains it as done, or finishReason fallback)
-  | "in_progress"     // Currently active, still streaming
-  | "dropped"         // Removed by re-planning (displayTodo missing from next.todos)
-  | "aborted"         // finishReason="abort" while still in_progress
-  | "error";          // finishReason="error" while still in_progress
+  | "done" // Completed normally (next.todos contains it as done, or finishReason fallback)
+  | "in_progress" // Currently active, still streaming
+  | "dropped" // Removed by re-planning (displayTodo missing from next.todos)
+  | "aborted" // finishReason="abort" while still in_progress
+  | "error"; // finishReason="error" while still in_progress
 
 type WriteTodosInputWithSubparts = WriteTodosInput & {
-  subparts: ZapvolMessagePart[];        // Non-todo content during this group
-  hasNext?: boolean;                     // Whether more groups follow (controls connector line)
+  subparts: ZapvolMessagePart[]; // Non-todo content during this group
+  hasNext?: boolean; // Whether more groups follow (controls connector line)
   statusOverride: WriteTodosStatusOverride;
-  isStreaming?: boolean;                 // Controls heartbeat animation
-  droppedCorrection?: TodoCorrection;    // Extracted from next.output.corrections when statusOverride='dropped'
+  isStreaming?: boolean; // Controls heartbeat animation
+  droppedCorrection?: TodoCorrection; // Extracted from next.output.corrections when statusOverride='dropped'
 };
 ```
 
@@ -223,26 +224,25 @@ output). This keeps frontend display aligned with server-side invariants.
 `buildMergedPart` computes `statusOverride` by the following priority, aligning frontend display semantics with the
 server's merge semantics:
 
-| Priority | Condition                                                                 | statusOverride | UI                                          |
-| -------- | ------------------------------------------------------------------------- | -------------- | ------------------------------------------- |
-| 1        | `next.todos` does not contain current displayTodo (server `drop_in_progress`) | `dropped`      | ⚠️ AlertTriangle + "replaced during re-planning" |
-| 2        | Has next group **or** all items done                                      | `done`         | ✓ CheckCircle                               |
-| 3        | `finishReason === "abort"` (still stuck in_progress)                      | `aborted`      | ⏹ Square + "aborted"                        |
-| 4        | `finishReason === "error"` (still stuck in_progress)                      | `error`        | ❌ XCircle + "ended with error"             |
-| 5        | `finishReason` is any other terminal value (`stop`/`tool-calls`/`length`) | `done` (fallback) | ✓ CheckCircle                            |
-| 6        | Still streaming (`finishReason === undefined`)                            | `in_progress` | ● Heartbeat                                  |
+| Priority | Condition                                                                     | statusOverride    | UI                                               |
+| -------- | ----------------------------------------------------------------------------- | ----------------- | ------------------------------------------------ |
+| 1        | `next.todos` does not contain current displayTodo (server `drop_in_progress`) | `dropped`         | ⚠️ AlertTriangle + "replaced during re-planning" |
+| 2        | Has next group **or** all items done                                          | `done`            | ✓ CheckCircle                                    |
+| 3        | `finishReason === "abort"` (still stuck in_progress)                          | `aborted`         | ⏹ Square + "aborted"                             |
+| 4        | `finishReason === "error"` (still stuck in_progress)                          | `error`           | ❌ XCircle + "ended with error"                  |
+| 5        | `finishReason` is any other terminal value (`stop`/`tool-calls`/`length`)     | `done` (fallback) | ✓ CheckCircle                                    |
+| 6        | Still streaming (`finishReason === undefined`)                                | `in_progress`     | ● Heartbeat                                      |
 
 **Dropped detection** relies solely on whether `next.output.todos` contains the prev group's `displayTodo.id` — it does
 not depend on the `corrections` field format:
 
 ```typescript
-const wasDropped =
-  !!prevDisplayId && !!nextTodos && !nextTodos.some((t) => t.id === prevDisplayId);
+const wasDropped = !!prevDisplayId && !!nextTodos && !nextTodos.some((t) => t.id === prevDisplayId);
 ```
 
 Whether the server records a `drop_in_progress` correction does not affect detection — it only determines whether an
-explanatory message can be lifted from `next.output.corrections` into the prev group's `droppedCorrection` field
-(used for UI hint text).
+explanatory message can be lifted from `next.output.corrections` into the prev group's `droppedCorrection` field (used
+for UI hint text).
 
 ### 5.4 Dropped + Empty Subparts Silent Skip
 
@@ -277,17 +277,17 @@ Merged-part comparison fields: `statusOverride`, `isStreaming`, `todos`, `droppe
 
 ## 6. Key Design Decisions
 
-| Decision                                                                | Rationale                                                                                                          |
-| ----------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
-| Server maintains invariants, not model                                  | LLMs forget, hallucinate, and rollback state; server acts as guardrail                                             |
-| Done items fully immutable (status + content)                           | Downstream stages may depend on completed outputs; mutation breaks causality                                       |
-| Auto-restore missing done items                                         | Model may accidentally omit done items during replanning                                                           |
-| Auto-promote first pending to in_progress                               | Model often forgets to advance; auto-promotion saves a round-trip                                                  |
-| `toolChoice: "required"` blocks early exit                              | Prevents model from skipping remaining stages with text-only output                                                |
-| Corrections carry message field                                         | Corrections aren't silent — model needs to understand what happened                                                |
-| Frontend prefers `output.todos` over `input.todos`                      | Server-merged result is authoritative; may include auto-corrections                                                |
-| `useRef` instead of `useMemo` for flag                                  | Need cross-render persistence for `everHadWriteTodos` flag                                                         |
-| Dropped detection uses `next.todos` presence, not corrections           | Server's authoritative signal is the merged list itself; presence check decouples frontend from corrections format |
-| `metadata.finishReason` as terminal-state fallback                      | Stream may terminate without the model marking the last item done; finishReason resolves the dangling in_progress  |
-| Dropped + empty subparts silently skipped                               | "Planned then immediately replaced" empty shells have low information value; preserve only when subparts exist     |
-| `droppedCorrection` lifted from next group into prev group by the hook  | Resolves the ownership mismatch where the correction is in `next.output` but must be displayed on the prev group   |
+| Decision                                                               | Rationale                                                                                                          |
+| ---------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| Server maintains invariants, not model                                 | LLMs forget, hallucinate, and rollback state; server acts as guardrail                                             |
+| Done items fully immutable (status + content)                          | Downstream stages may depend on completed outputs; mutation breaks causality                                       |
+| Auto-restore missing done items                                        | Model may accidentally omit done items during replanning                                                           |
+| Auto-promote first pending to in_progress                              | Model often forgets to advance; auto-promotion saves a round-trip                                                  |
+| `toolChoice: "required"` blocks early exit                             | Prevents model from skipping remaining stages with text-only output                                                |
+| Corrections carry message field                                        | Corrections aren't silent — model needs to understand what happened                                                |
+| Frontend prefers `output.todos` over `input.todos`                     | Server-merged result is authoritative; may include auto-corrections                                                |
+| `useRef` instead of `useMemo` for flag                                 | Need cross-render persistence for `everHadWriteTodos` flag                                                         |
+| Dropped detection uses `next.todos` presence, not corrections          | Server's authoritative signal is the merged list itself; presence check decouples frontend from corrections format |
+| `metadata.finishReason` as terminal-state fallback                     | Stream may terminate without the model marking the last item done; finishReason resolves the dangling in_progress  |
+| Dropped + empty subparts silently skipped                              | "Planned then immediately replaced" empty shells have low information value; preserve only when subparts exist     |
+| `droppedCorrection` lifted from next group into prev group by the hook | Resolves the ownership mismatch where the correction is in `next.output` but must be displayed on the prev group   |

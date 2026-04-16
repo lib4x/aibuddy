@@ -74,6 +74,16 @@ export function createApiKeyService(
       return { valid, error: valid ? undefined : "API key format is invalid" };
     },
 
+    async loadProviderKey(userId: string, provider: string): Promise<{ apiKey: string; baseUrl?: string } | null> {
+      const row = await repo.findByProvider(userId, provider);
+      if (!row || !row.enabled) return null;
+      try {
+        return { apiKey: encryption.decrypt(row.key), baseUrl: row.baseUrl ?? undefined };
+      } catch {
+        return null;
+      }
+    },
+
     async loadProviderKeys(userId: string): Promise<Record<string, { apiKey: string; baseUrl?: string }>> {
       const rows = await repo.listEnabled(userId);
       const result: Record<string, { apiKey: string; baseUrl?: string }> = {};

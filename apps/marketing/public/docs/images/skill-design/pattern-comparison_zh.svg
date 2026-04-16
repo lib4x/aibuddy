@@ -1,5 +1,18 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 520" font-family="'Libertinus Mono', monospace">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 520" font-family="'IBM Plex Mono', monospace">
   <style>
+        @font-face {
+      font-family: 'IBM Plex Mono';
+      src: url('/fonts/ibm-plex-mono-latin.woff2') format('woff2');
+      unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;
+      font-display: block;
+    }
+    @font-face {
+      font-family: 'IBM Plex Mono';
+      src: url('/fonts/ibm-plex-mono-latin-ext.woff2') format('woff2');
+      unicode-range: U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF;
+      font-display: block;
+    }
+
     .bg { fill: transparent }
     .text-primary { fill: #1f2937 }
     .text-secondary { fill: #6b7280 }
@@ -9,10 +22,10 @@
     .dashed { stroke: #d1d5db; stroke-dasharray: 4,3; fill: none }
     .box-ai { fill: #c7d2fe }
     .box-data { fill: #bfdbfe }
-    .box-tool { fill: #99f6e4 }
+    .box-tool { fill: #ccfbf1 }
     .box-user { fill: #bbf7d0 }
-    .box-warn { fill: #fde68a }
-    .box-neutral { fill: #f9fafb; stroke: #e5e7eb; stroke-width: 0.5 }
+    .box-warn { fill: #fef3c7 }
+    .box-neutral { fill: #f9fafb; stroke: #d1d5db; stroke-width: 0.5 }
 
     @media (prefers-color-scheme: dark) {
       .text-primary { fill: #f3f4f6 }
@@ -59,87 +72,87 @@
   <text x="350" y="88" text-anchor="middle" font-size="9" font-weight="400" dominant-baseline="central" class="text-secondary">是</text>
 
   <!-- D1 NO → down → D3 -->
-  <path d="M 228,130 L 228,178" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
-  <text x="240" y="156" font-size="9" font-weight="400" dominant-baseline="central" class="text-secondary">否</text>
+  <path d="M 228,130 L 228,198" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
+  <text x="240" y="164" font-size="9" font-weight="400" dominant-baseline="central" class="text-secondary">否</text>
 
   <!-- ═══ D2-sub: "From a template?" (y=100, x=382) ═══ -->
   <rect x="382" y="74" width="180" height="52" rx="8" class="box-warn"/>
   <text x="472" y="100" text-anchor="middle" font-size="10" font-weight="600" dominant-baseline="central" class="text-primary">基于模板？</text>
 
-  <!-- D2-sub YES → right → Generator -->
+  <!-- D2-sub NO → right → Tool Wrapper #1 -->
   <line x1="566" y1="100" x2="638" y2="100" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
-  <text x="600" y="88" text-anchor="middle" font-size="9" font-weight="400" dominant-baseline="central" class="text-secondary">是</text>
+  <text x="600" y="88" text-anchor="middle" font-size="9" font-weight="400" dominant-baseline="central" class="text-secondary">否</text>
 
-  <!-- D2-sub NO → down right-angle → Tool Wrapper #1 -->
-  <path d="M 472,130 L 472,152 L 638,152" class="arrow" stroke-width="1" stroke-linejoin="round" marker-end="url(#arr)"/>
-  <text x="484" y="142" font-size="9" font-weight="400" dominant-baseline="central" class="text-secondary">否</text>
+  <!-- D2-sub YES → down right-angle → Generator -->
+  <path d="M 472,130 L 472,164 L 638,164" class="arrow" stroke-width="1" stroke-linejoin="round" marker-end="url(#arr)"/>
+  <text x="484" y="148" font-size="9" font-weight="400" dominant-baseline="central" class="text-secondary">是</text>
 
-  <!-- ═══ Result: Generator (y=80) ═══ -->
-  <rect x="642" y="74" width="130" height="52" rx="8" class="box-user"/>
-  <text x="707" y="92" text-anchor="middle" font-size="12" font-weight="700" dominant-baseline="central" class="text-primary">Generator</text>
-  <text x="707" y="110" text-anchor="middle" font-size="9" font-weight="400" dominant-baseline="central" class="text-secondary">document_create</text>
+  <!-- ═══ Result: Tool Wrapper #1 (y=74) ═══ -->
+  <rect x="642" y="74" width="130" height="52" rx="8" class="box-data"/>
+  <text x="707" y="92" text-anchor="middle" font-size="12" font-weight="700" dominant-baseline="central" class="text-primary">Tool Wrapper</text>
+  <text x="707" y="110" text-anchor="middle" font-size="9" font-weight="400" dominant-baseline="central" class="text-secondary">api_call</text>
 
-  <!-- ═══ Result: Tool Wrapper #1 (y=132) ═══ -->
-  <rect x="642" y="130" width="130" height="52" rx="8" class="box-data"/>
-  <text x="707" y="148" text-anchor="middle" font-size="12" font-weight="700" dominant-baseline="central" class="text-primary">Tool Wrapper</text>
-  <text x="707" y="166" text-anchor="middle" font-size="9" font-weight="400" dominant-baseline="central" class="text-secondary">api_call</text>
+  <!-- ═══ Result: Generator (y=138) ═══ -->
+  <rect x="642" y="138" width="130" height="52" rx="8" class="box-user"/>
+  <text x="707" y="156" text-anchor="middle" font-size="12" font-weight="700" dominant-baseline="central" class="text-primary">Generator</text>
+  <text x="707" y="174" text-anchor="middle" font-size="9" font-weight="400" dominant-baseline="central" class="text-secondary">document_create</text>
 
-  <!-- ═══ D3: "Evaluates existing input?" (y=200) ═══ -->
-  <rect x="138" y="182" width="180" height="52" rx="8" class="box-warn"/>
-  <text x="228" y="200" text-anchor="middle" font-size="10" font-weight="600" dominant-baseline="central" class="text-primary">评估现有</text>
-  <text x="228" y="216" text-anchor="middle" font-size="10" font-weight="600" dominant-baseline="central" class="text-primary">输入？</text>
+  <!-- ═══ D3: "Evaluates existing input?" (y=220) ═══ -->
+  <rect x="138" y="202" width="180" height="52" rx="8" class="box-warn"/>
+  <text x="228" y="220" text-anchor="middle" font-size="10" font-weight="600" dominant-baseline="central" class="text-primary">评估现有</text>
+  <text x="228" y="236" text-anchor="middle" font-size="10" font-weight="600" dominant-baseline="central" class="text-primary">输入？</text>
 
   <!-- D3 YES → right → Reviewer -->
-  <path d="M 322,208 L 638,208" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
-  <text x="350" y="196" font-size="9" font-weight="400" dominant-baseline="central" class="text-secondary">是</text>
+  <path d="M 322,228 L 638,228" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
+  <text x="350" y="216" font-size="9" font-weight="400" dominant-baseline="central" class="text-secondary">是</text>
 
   <!-- D3 NO → down → D4 -->
-  <path d="M 228,238 L 228,286" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
-  <text x="240" y="264" font-size="9" font-weight="400" dominant-baseline="central" class="text-secondary">否</text>
+  <path d="M 228,258 L 228,298" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
+  <text x="240" y="278" font-size="9" font-weight="400" dominant-baseline="central" class="text-secondary">否</text>
 
-  <!-- ═══ Result: Reviewer (y=186) ═══ -->
-  <rect x="642" y="182" width="130" height="52" rx="8" class="box-warn"/>
-  <text x="707" y="200" text-anchor="middle" font-size="12" font-weight="700" dominant-baseline="central" class="text-primary">Reviewer</text>
-  <text x="707" y="218" text-anchor="middle" font-size="9" font-weight="400" dominant-baseline="central" class="text-secondary">book_open</text>
+  <!-- ═══ Result: Reviewer (y=202) ═══ -->
+  <rect x="642" y="202" width="130" height="52" rx="8" class="box-warn"/>
+  <text x="707" y="220" text-anchor="middle" font-size="12" font-weight="700" dominant-baseline="central" class="text-primary">Reviewer</text>
+  <text x="707" y="238" text-anchor="middle" font-size="9" font-weight="400" dominant-baseline="central" class="text-secondary">book_open</text>
 
-  <!-- ═══ D4: "Needs user input first?" (y=308) ═══ -->
-  <rect x="138" y="290" width="180" height="52" rx="8" class="box-warn"/>
-  <text x="228" y="308" text-anchor="middle" font-size="10" font-weight="600" dominant-baseline="central" class="text-primary">需要先获取</text>
-  <text x="228" y="324" text-anchor="middle" font-size="10" font-weight="600" dominant-baseline="central" class="text-primary">用户输入？</text>
+  <!-- ═══ D4: "Needs user input first?" (y=328) ═══ -->
+  <rect x="138" y="302" width="180" height="52" rx="8" class="box-warn"/>
+  <text x="228" y="320" text-anchor="middle" font-size="10" font-weight="600" dominant-baseline="central" class="text-primary">需要先获取</text>
+  <text x="228" y="336" text-anchor="middle" font-size="10" font-weight="600" dominant-baseline="central" class="text-primary">用户输入？</text>
 
   <!-- D4 YES → right → Inversion -->
-  <path d="M 322,316 L 638,316" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
-  <text x="350" y="304" font-size="9" font-weight="400" dominant-baseline="central" class="text-secondary">是</text>
+  <path d="M 322,328 L 638,328" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
+  <text x="350" y="316" font-size="9" font-weight="400" dominant-baseline="central" class="text-secondary">是</text>
 
   <!-- D4 NO → down → D5 -->
-  <path d="M 228,346 L 228,394" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
-  <text x="240" y="372" font-size="9" font-weight="400" dominant-baseline="central" class="text-secondary">否</text>
+  <path d="M 228,358 L 228,398" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
+  <text x="240" y="378" font-size="9" font-weight="400" dominant-baseline="central" class="text-secondary">否</text>
 
-  <!-- ═══ Result: Inversion (y=294) ═══ -->
-  <rect x="642" y="290" width="130" height="52" rx="8" class="box-ai"/>
-  <text x="707" y="308" text-anchor="middle" font-size="12" font-weight="700" dominant-baseline="central" class="text-primary">Inversion</text>
-  <text x="707" y="326" text-anchor="middle" font-size="9" font-weight="400" dominant-baseline="central" class="text-secondary">flip_perspective</text>
+  <!-- ═══ Result: Inversion (y=302) ═══ -->
+  <rect x="642" y="302" width="130" height="52" rx="8" class="box-ai"/>
+  <text x="707" y="320" text-anchor="middle" font-size="12" font-weight="700" dominant-baseline="central" class="text-primary">Inversion</text>
+  <text x="707" y="338" text-anchor="middle" font-size="9" font-weight="400" dominant-baseline="central" class="text-secondary">flip_perspective</text>
 
-  <!-- ═══ D5: "Has ordered steps?" (y=416) ═══ -->
-  <rect x="138" y="398" width="180" height="52" rx="8" class="box-warn"/>
-  <text x="228" y="416" text-anchor="middle" font-size="10" font-weight="600" dominant-baseline="central" class="text-primary">有顺序</text>
-  <text x="228" y="432" text-anchor="middle" font-size="10" font-weight="600" dominant-baseline="central" class="text-primary">步骤？</text>
+  <!-- ═══ D5: "Has ordered steps?" (y=428) ═══ -->
+  <rect x="138" y="402" width="180" height="52" rx="8" class="box-warn"/>
+  <text x="228" y="420" text-anchor="middle" font-size="10" font-weight="600" dominant-baseline="central" class="text-primary">有顺序</text>
+  <text x="228" y="436" text-anchor="middle" font-size="10" font-weight="600" dominant-baseline="central" class="text-primary">步骤？</text>
 
   <!-- D5 YES → right → Pipeline -->
-  <path d="M 322,424 L 638,424" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
-  <text x="350" y="412" font-size="9" font-weight="400" dominant-baseline="central" class="text-secondary">是</text>
+  <path d="M 322,428 L 638,428" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
+  <text x="350" y="416" font-size="9" font-weight="400" dominant-baseline="central" class="text-secondary">是</text>
 
   <!-- D5 NO → down right-angle → Tool Wrapper #2 -->
-  <path d="M 228,454 L 228,480 L 638,480" class="arrow" stroke-width="1" stroke-linejoin="round" marker-end="url(#arr)"/>
-  <text x="240" y="468" font-size="9" font-weight="400" dominant-baseline="central" class="text-secondary">否</text>
+  <path d="M 228,458 L 228,492 L 638,492" class="arrow" stroke-width="1" stroke-linejoin="round" marker-end="url(#arr)"/>
+  <text x="240" y="475" font-size="9" font-weight="400" dominant-baseline="central" class="text-secondary">否</text>
 
   <!-- ═══ Result: Pipeline (y=402) ═══ -->
-  <rect x="642" y="398" width="130" height="52" rx="8" class="box-tool"/>
-  <text x="707" y="416" text-anchor="middle" font-size="12" font-weight="700" dominant-baseline="central" class="text-primary">Pipeline</text>
-  <text x="707" y="434" text-anchor="middle" font-size="9" font-weight="400" dominant-baseline="central" class="text-secondary">step_sequence</text>
+  <rect x="642" y="402" width="130" height="52" rx="8" class="box-tool"/>
+  <text x="707" y="420" text-anchor="middle" font-size="12" font-weight="700" dominant-baseline="central" class="text-primary">Pipeline</text>
+  <text x="707" y="438" text-anchor="middle" font-size="9" font-weight="400" dominant-baseline="central" class="text-secondary">step_sequence</text>
 
-  <!-- ═══ Result: Tool Wrapper #2 (y=458) ═══ -->
-  <rect x="642" y="458" width="130" height="52" rx="8" class="box-data"/>
-  <text x="707" y="476" text-anchor="middle" font-size="12" font-weight="700" dominant-baseline="central" class="text-primary">Tool Wrapper</text>
-  <text x="707" y="494" text-anchor="middle" font-size="9" font-weight="400" dominant-baseline="central" class="text-secondary">api_call</text>
+  <!-- ═══ Result: Tool Wrapper #2 (y=466) ═══ -->
+  <rect x="642" y="466" width="130" height="52" rx="8" class="box-data"/>
+  <text x="707" y="484" text-anchor="middle" font-size="12" font-weight="700" dominant-baseline="central" class="text-primary">Tool Wrapper</text>
+  <text x="707" y="502" text-anchor="middle" font-size="9" font-weight="400" dominant-baseline="central" class="text-secondary">api_call</text>
 </svg>

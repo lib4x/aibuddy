@@ -136,9 +136,9 @@ there when needed.
 **Images**: Place in `apps/marketing/public/docs/images/`, reference as `/docs/images/xxx.svg` in markdown. SVGs
 **MUST** support dark mode — see `.claude/rules/docs.md` for template and color palette.
 
-**Bilingual SVG pairs**: Every diagram has two files — `xxx.svg` (English, used by en docs) and `xxx_zh.svg` (Chinese, used
-by zh-cn docs), placed side-by-side in the same directory. en markdown references `xxx.svg`, zh-cn markdown references
-`xxx_zh.svg`. When adding/modifying a diagram, **always update both variants** to stay in sync.
+**Bilingual SVG pairs**: Every diagram has two files — `xxx.svg` (English, used by en docs) and `xxx_zh.svg` (Chinese,
+used by zh-cn docs), placed side-by-side in the same directory. en markdown references `xxx.svg`, zh-cn markdown
+references `xxx_zh.svg`. When adding/modifying a diagram, **always update both variants** to stay in sync.
 
 **Translation — DO NOT translate these to Chinese** (keep English in both text and SVG):
 
@@ -166,7 +166,8 @@ English on every mention.
 
 **Bilingual density rules** (avoid visual crowding):
 
-1. **One bilingual per term per SVG** — once `闭包 (Closure)` appears, subsequent mentions in the same SVG are just `闭包`
+1. **One bilingual per term per SVG** — once `闭包 (Closure)` appears, subsequent mentions in the same SVG are just
+   `闭包`
 2. **Don't chain bilinguals** — `闭包 (Closure) 词法绑定 (Lexical Binding)` in one label is too dense; keep at most one
    bilingual per short label
 3. **Don't repeat across parallel elements** — 3 side-by-side boxes labeled "A/B/C" only need the English annotation on

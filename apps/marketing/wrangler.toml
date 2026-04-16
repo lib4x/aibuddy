@@ -1,0 +1,9 @@
+name = "zapvol-marketing"
+compatibility_date = "2025-04-01"
+
+# Cloudflare Pages static site deployment
+# Build: pnpm --filter marketing build
+# Output: apps/marketing/dist
+
+[site]
+bucket = "./dist"

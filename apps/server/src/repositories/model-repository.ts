@@ -4,7 +4,7 @@ import type { ModelTier } from "@zapvol/common";
 import type { ModelRepository } from "@zapvol/backend";
 
 import type { Database } from "@/db";
-import { model, tierConfig, userApiKey, userModel } from "@/db/schemas";
+import { model, tierConfig, userModel } from "@/db/schemas";
 import { toModel } from "@/mappers/model-mapper";
 
 export function createModelRepository(db: Database): ModelRepository {
@@ -17,7 +17,7 @@ export function createModelRepository(db: Database): ModelRepository {
       return rows.map(toModel);
     },
 
-    async getBySlug(slug) {
+    async getSysModelBySlug(slug) {
       const row = await db.query.model.findFirst({ where: eq(model.slug, slug) });
       if (!row) return null;
       return toModel(row);
@@ -56,16 +56,11 @@ export function createModelRepository(db: Database): ModelRepository {
       return (row?.tier ?? "pro") as ModelTier;
     },
 
-    async hasUserKey(userId, provider) {
-      const key = await db.query.userApiKey.findFirst({
-        where: and(eq(userApiKey.userId, userId), eq(userApiKey.provider, provider)),
-      });
-      return !!key?.enabled;
-    },
-
-    async getUserModelBySlug(userId, slug) {
+    async getUserModelBySlug(userId, slug, provider) {
+      const conditions = [eq(userModel.userId, userId), eq(userModel.slug, slug)];
+      if (provider) conditions.push(eq(userModel.provider, provider));
       const row = await db.query.userModel.findFirst({
-        where: and(eq(userModel.userId, userId), eq(userModel.slug, slug)),
+        where: and(...conditions),
       });
       if (!row) return null;
       return { slug: row.slug, provider: row.provider, contextWindow: row.contextWindow };

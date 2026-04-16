@@ -73,7 +73,7 @@ export async function compact(
     // 该消息语义上属于"已压缩前缀"，initialCount 同步前移避免被机制一/二重复处理
     if (compacted.consumedCount > 0) {
       options.initialCount += compacted.consumedCount;
-      options.runtimeCompactedCount += compacted.consumedCount;
+      options.roundCompactedCount += compacted.consumedCount;
     }
     log.info("compaction.round_degraded", {
       taskId: deps.taskId,

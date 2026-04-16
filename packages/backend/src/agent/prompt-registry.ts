@@ -6,7 +6,9 @@ import { createCachedInstructions } from "./model";
 import { interpolatePrompt } from "./prompts/interpolate";
 import { MAIN_PROMPT } from "./prompts/main-prompt";
 import { TOOL_INSTRUCTIONS_PARTIAL } from "./prompts/partials";
-import { buildToolInstructionsText } from "./tools";
+import { TASK_PROMPT } from "./prompts/task-prompt";
+import { TEAM_MEMBER_PROMPT } from "./prompts/team-member-prompt";
+import { toolRegistry } from "./tools";
 
 /**
  * Build the dynamic environment section from context.
@@ -39,15 +41,22 @@ export interface PromptResolveParams {
   memory?: string;
   /** Per-agent custom instructions (injected between core prompt and memory) */
   agentInstructions?: string;
+  /**
+   * Selects which system core prompt to use.
+   * - "main" (default): MAIN_PROMPT — full Zapvol prompt with HITL workflow.
+   * - "subagent": TASK_PROMPT — for task-tool subagents (no clarify/confirm,
+   *   delivery via `complete` only).
+   */
+  kind?: "main" | "subagent" | "team-member";
 }
 
 /**
  * Prompt Registry — dynamically assembles agent instructions.
  *
- * Assembly order (mirrors myna's promptRegistry):
+ * Assembly order:
  *   [1] System Core       — main-prompt (role, principles, workflow — static)
- *   [2] Memory            — user memory/preferences (optional, dynamic)
- *   [3] Tool Instructions — per-tool prompt descriptions (dynamic, Phase B)
+ *   [2] Tool Instructions — per-tool prompt descriptions (dynamic, cacheable)
+ *   [3] Memory            — user memory/preferences (optional, dynamic)
  *   [4] Environment       — runtime context (time, workspace, OS — dynamic)
  *
  * Returns string or SystemModelMessage (with Anthropic cache control).
@@ -65,27 +74,19 @@ export const promptRegistry = {
       CURRENT_DATE: new Date().toISOString().split("T")[0],
     };
 
-    // [1] System Core
-    sections.push(MAIN_PROMPT);
+    // [1] System Core — select prompt by kind
+    const corePrompt =
+      params.kind === "subagent" ? TASK_PROMPT : params.kind === "team-member" ? TEAM_MEMBER_PROMPT : MAIN_PROMPT;
+    sections.push(corePrompt);
 
     // [1.5] Agent Instructions (optional — per-agent custom instructions from DB)
     if (params.agentInstructions?.trim()) {
       sections.push(`## Agent Instructions\n\n${params.agentInstructions.trim()}`);
     }
 
-    // [2] Memory (optional)
-    if (memory?.trim()) {
-      sections.push(
-        interpolatePrompt(MEMORY_PARTIAL, {
-          ...variables,
-          MEMORY_CONTENT: memory.trim(),
-        }),
-      );
-    }
-
-    // [3] Tool Instructions
+    // [2] Tool Instructions
     if (params.toolKeys.length > 0) {
-      const toolInstructionsText = await buildToolInstructionsText(params.toolKeys, context);
+      const toolInstructionsText = await toolRegistry.buildInstructionsText(params.toolKeys, context);
       if (toolInstructionsText.trim()) {
         sections.push(
           interpolatePrompt(TOOL_INSTRUCTIONS_PARTIAL, {
@@ -94,6 +95,16 @@ export const promptRegistry = {
           }),
         );
       }
+    }
+
+    // [3] Memory (optional)
+    if (memory?.trim()) {
+      sections.push(
+        interpolatePrompt(MEMORY_PARTIAL, {
+          ...variables,
+          MEMORY_CONTENT: memory.trim(),
+        }),
+      );
     }
 
     // [4] Environment

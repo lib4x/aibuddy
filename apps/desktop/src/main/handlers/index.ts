@@ -72,9 +72,9 @@ export function registerAllHandlers(db: DesktopDatabase, getWindow: () => Browse
   const projectService = createProjectService(projectRepo);
   const userService = createUserService(userRepo);
   const mcpService = createMcpService(mcpRepo);
-  const modelService = createModelService(modelRepo);
+  const modelService = createModelService(modelRepo, apiKeyService);
   const skillService = createSkillService(skillRepo);
-  const agentConfigService = createAgentConfigService(modelService, createNoOpMcpToolProvider(), log);
+  const agentConfigService = createAgentConfigService(modelService, agentService, createNoOpMcpToolProvider(), log);
 
   // Register handlers (IPC glue → shared service)
   registerTaskHandlers(taskService);

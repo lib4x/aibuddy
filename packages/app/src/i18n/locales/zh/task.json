@@ -79,9 +79,9 @@
     "thinking": "思考中..."
   },
   "agentState": {
-    "building_agent": "准备智能体...",
-    "building_context": "构建上下文...",
-    "connecting_mcp": "连接 MCP 服务...",
+    "agent_building": "准备智能体...",
+    "context_building": "构建上下文...",
+    "mcp_connecting": "连接 MCP 服务...",
     "agent_running": "智能体运行中...",
     "generating": "生成中...",
     "executing": "执行中...",

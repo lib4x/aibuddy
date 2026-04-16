@@ -173,6 +173,6 @@ pnpm format:check     # Check formatting without modifying files
 
 - [Architecture Overview](/docs/en/architecture/overview) — Understand the monorepo structure, dependency graph, and
   platform abstraction
-- [Agent System](/docs/en/architecture/agent-system) — How the AI execution loop, tool registry, and context compaction
+- [Agent Engine](/docs/en/architecture/agent-engine) — How the AI execution loop, tool registry, and context compaction
   work
 - [Agent Skills](/docs/en/agent-skills/overview) — Learn about the progressive skill loading system

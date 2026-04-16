@@ -92,9 +92,9 @@ export function extractStageGroups(parts: UIParts): StageGroupingResult {
     partIndex++;
   }
 
-  // 收尾：flush 最后一个组（未完成）
+  // 收尾：flush 最后一个组（allDone 时标记为已完成，允许被压缩）
   if (currentGroup) {
-    flushGroup(groups, currentGroup, false);
+    flushGroup(groups, currentGroup, currentAllDone);
   }
 
   return {

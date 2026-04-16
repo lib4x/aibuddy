@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 
 import { Island } from "@/components/layout/island";
 import { NavPanelHeader } from "@/components/layout/nav-panel-header";
+import { ScrollAreaShadow } from "@/components/ui/scroll-area-shadow";
 
 import { ActivityTimeline } from "./components/activity-timeline";
 import { BandwidthReport } from "./components/bandwidth-report";
@@ -31,7 +32,7 @@ export function AnalyticsDashboard() {
           </div>
         }
       />
-      <div className="flex-1 overflow-y-auto">
+      <ScrollAreaShadow orientation="vertical" scrollBarSize={6} className="flex-1">
         <div className="space-y-5 p-6 pb-8">
           <div className="grid grid-cols-12 gap-5">
             <OverviewSection />
@@ -47,7 +48,7 @@ export function AnalyticsDashboard() {
             <ActivityTimeline />
           </div>
         </div>
-      </div>
+      </ScrollAreaShadow>
     </Island>
   );
 }

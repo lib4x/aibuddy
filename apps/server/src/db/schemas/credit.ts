@@ -1,5 +1,5 @@
 import { relations } from "drizzle-orm";
-import { index, integer, pgTable, text, timestamp, uuid, varchar } from "drizzle-orm/pg-core";
+import { index, integer, pgTable, text, timestamp, uniqueIndex, uuid, varchar } from "drizzle-orm/pg-core";
 
 import { user } from "./user";
 
@@ -46,6 +46,7 @@ export const creditLedger = pgTable(
     index("credit_ledger_user_id_idx").on(t.userId),
     index("credit_ledger_type_idx").on(t.type),
     index("credit_ledger_created_at_idx").on(t.createdAt),
+    uniqueIndex("credit_ledger_reference_id_uniq").on(t.referenceId),
   ],
 );
 

@@ -16,6 +16,7 @@ import { AgentStateKey } from "@zapvol/common";
 import {
   AppError,
   createAgentConfigService,
+  createAgentService,
   createApiKeyService,
   createChatService,
   createCreditService,
@@ -29,7 +30,6 @@ import {
   NodeSandbox,
   runAgentStream,
   zapvolContextSchema,
-  type CompactionDeps,
 } from "@zapvol/backend";
 
 import { injectCredentials } from "@/lib/inject-credentials";
@@ -38,6 +38,7 @@ import { wsRoom } from "@/lib/ws-room";
 import { db } from "@/db";
 import { createServerMcpToolProvider } from "@/infra/server-mcp-tool-provider";
 import { createServerOAuthTokenRefresher } from "@/infra/server-oauth-refresher";
+import { createAgentRepository } from "@/repositories/agent-repository";
 import { createApiKeyRepository } from "@/repositories/api-key-repository";
 import { createChatRepository } from "@/repositories/chat-repository";
 import { createCreditRepository } from "@/repositories/credit-repository";
@@ -52,15 +53,21 @@ const activeStreams = new Map<string, AbortController>();
 export function createChatExecutionService() {
   const chatService = createChatService(createChatRepository(db), log);
   const creditService = createCreditService(createCreditRepository(db), log);
-  const modelService = createModelService(createModelRepository(db), log);
+  const apiKeyService = createApiKeyService(createApiKeyRepository(db), createPlaintextKeyEncryption());
+  const modelService = createModelService(createModelRepository(db), apiKeyService, log);
   const mcpService = createMcpService(
     createMcpRepository(db),
     createServerOAuthTokenRefresher(),
     injectCredentials,
     log,
   );
-  const apiKeyService = createApiKeyService(createApiKeyRepository(db), createPlaintextKeyEncryption());
-  const agentConfigService = createAgentConfigService(modelService, createServerMcpToolProvider(mcpService), log);
+  const agentService = createAgentService(createAgentRepository(db), log);
+  const agentConfigService = createAgentConfigService(
+    modelService,
+    agentService,
+    createServerMcpToolProvider(mcpService),
+    log,
+  );
 
   return {
     /**
@@ -129,7 +136,7 @@ export function createChatExecutionService() {
           type: "agent:state",
           conversationId,
           messageId: agentMessageId,
-          state: AgentStateKey.BUILDING_AGENT,
+          state: AgentStateKey.AGENT_BUILDING,
         });
 
         // 7. Load conversation history for agent
@@ -146,8 +153,6 @@ export function createChatExecutionService() {
 
         // 8. Resolve agent config (use agent's own model if configured)
         const userTier = await creditService.getUserTier(userId);
-        const providerKeys = await apiKeyService.loadProviderKeys(userId);
-        const hasUserKeys = Object.keys(providerKeys).length > 0;
         const agentConfig = await agentConfigService.resolveAgentConfig(
           userId,
           userTier,
@@ -181,40 +186,20 @@ export function createChatExecutionService() {
         });
         context.addReminder("Never use emojis or special symbols in the output.");
 
-        const compactionDeps: CompactionDeps = {
-          taskId: conversationId,
-          storage: {
-            async read() {
-              return null;
-            },
-            async write() {
-              /* no-op for chat */
-            },
-          },
-          createModel: (modelId: string) => createModel(modelId, hasUserKeys ? providerKeys : undefined),
-          contextWindow: agentConfig.contextWindow,
-          compactionModelId: agentConfig.compactionModelId,
-          logger: log,
-        };
-
-        const { agentResult, stepUsages } = await runAgentStream({
-          // Core
+        const { agentStream, stepUsages } = await runAgentStream({
           context,
-          // Model config
           modelId: agentConfig.modelId,
           maxSteps: agentConfig.maxSteps,
           toolKeys,
           stopConditions: agentConfig.stopConditions,
-          providerKeys: hasUserKeys ? providerKeys : undefined,
+          providerKey: agentConfig.providerKey,
           memory: memoryIndex || undefined,
           agentInstructions: targetAgent.instructions ?? undefined,
-          // Messages
           messages: agentMessages,
           assistantMessageId: agentMessageId,
-          // Compaction
-          compactionMap: new Map(),
-          compactionDeps,
-          // Execution
+          contextWindow: agentConfig.contextWindow,
+          compactionModelId: agentConfig.compactionModelId,
+          logger: log,
           abortSignal: abortController.signal,
         });
 
@@ -227,7 +212,7 @@ export function createChatExecutionService() {
         });
 
         let accumulatedText = "";
-        for await (const delta of agentResult.textStream) {
+        for await (const delta of agentStream.textStream) {
           accumulatedText += delta;
           wsRoom.broadcast(conversationId, {
             type: "message:chunk",
@@ -254,7 +239,7 @@ export function createChatExecutionService() {
         // 12. Deduct credits
         const totalTokens = stepUsages.reduce((sum, s) => sum + (s.usage.totalTokens ?? 0), 0);
         if (totalTokens > 0) {
-          void creditService.consume(userId, conversationId, totalTokens).catch((err) => {
+          void creditService.consume(userId, conversationId, agentMessageId, totalTokens).catch((err) => {
             log.error("credit.consume_failed", { conversationId, error: err });
           });
         }
@@ -264,7 +249,7 @@ export function createChatExecutionService() {
           void extractMemories({
             messages: agentMessages,
             memorySandbox,
-            createModel: (id: string) => createModel(id, hasUserKeys ? providerKeys : undefined),
+            createModel: (id: string) => createModel(id, agentConfig.providerKey),
             compactionModelId: agentConfig.compactionModelId,
             log,
           });

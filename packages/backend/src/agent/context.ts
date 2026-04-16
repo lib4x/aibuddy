@@ -4,6 +4,7 @@ import type { DataPartEventType, DataParts } from "@zapvol/common";
 import type { TodoItem } from "@zapvol/common/tools/write-todos.tool";
 
 import type { ISandbox } from "../infra/sandbox";
+import type { ToolDiscoveryPool } from "./tool-discovery";
 import type { SubagentDefinition, SubagentExecution } from "./types";
 
 // ============================================================================
@@ -20,6 +21,32 @@ import type { SubagentDefinition, SubagentExecution } from "./types";
  */
 export interface StreamWriter {
   write(event: { type: `data-${string}`; data: unknown; transient?: boolean }): void;
+}
+
+// ============================================================================
+// TeamContext — Agent Team identity (services live in team-registry, not here)
+// ============================================================================
+
+/**
+ * Per-call team identity carried on ZapvolContext.
+ *
+ * Existence of `ctx.team` ⇔ team feature is enabled for this agent run.
+ *   Lead context: `{}` (no memberId/teamId yet)
+ *   Member context: `{ memberId, teamId }`
+ *   After Lead invokes spawn_team: `spawnToolCallId` is set so team-execution can
+ *   route per-member status events back to the same client card.
+ *
+ * Service instances (coordinator, execution) are NOT here — they're process-wide
+ * singletons resolved via `teamServicesRegistry.get()` from the team-registry. Mixing
+ * per-call identity with singleton service references was the old design's mistake.
+ */
+export interface TeamContext {
+  /** Member ID — set for member agents, absent for Lead */
+  memberId?: string;
+  /** Team ID — set for member agents, absent for Lead */
+  teamId?: string;
+  /** spawn_team toolCallId — set when Lead invokes spawn_team, used by execution to route events */
+  spawnToolCallId?: string;
 }
 
 // ============================================================================
@@ -74,11 +101,23 @@ export const zapvolContextSchema = z
       .default([])
       .describe("Execution records from completed subagent runs for token tracking and billing"),
 
-    // Extension
-    metadata: z
-      .record(z.string(), z.unknown())
-      .default({})
-      .describe("Untyped metadata for ad-hoc data that doesn't warrant a dedicated field"),
+    // MCP tool deferral — present when MCP tool schemas exceed context window threshold
+    toolDiscovery: z
+      .custom<ToolDiscoveryPool>()
+      .optional()
+      .describe("MCP tool discovery pool — tracks which MCP tools have been discovered via tool_search"),
+
+    // Agent Team feature surface — present iff team tier is enabled.
+    // Lead context: { coordinator, execution }
+    // Member context: { coordinator, memberId, teamId }
+    // After Lead invokes spawn_team, `spawnToolCallId` is set so team-execution can
+    // route per-member status events back to the spawn_team card on the client.
+    team: z
+      .custom<TeamContext>()
+      .optional()
+      .describe(
+        "Agent Team feature — coordinator, execution callback, member identity. Absent unless team tier is enabled.",
+      ),
   })
   .transform((data) => {
     // Mutate data directly — avoids spread copy so field writes (e.g. ctx.todos = ...)

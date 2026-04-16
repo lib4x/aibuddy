@@ -4,7 +4,7 @@ description:
   Three-tier progressive compression — round degradation, per-tool semantic truncation, and stage-aware / LLM
   summarization with offloading
 lang: en
-order: 7
+order: 8
 ---
 
 ## Overview
@@ -35,8 +35,8 @@ the system prompt, tool definitions, and the LLM's output generation.
 
 ## Orchestrator: Initial Message Preparation
 
-The compaction orchestrator (`orchestrator.ts`) runs at agent startup via `prepareInitialMessages()`. It takes the full
-message history and produces a compressed initial message array.
+The compaction orchestrator (`orchestrator.ts`) runs at agent startup via `restoreMessages()`. It takes the full message
+history and produces a compressed initial message array.
 
 ![Initial Message Preparation](/docs/images/agent-compaction-orchestrator.svg)
 
@@ -69,8 +69,8 @@ Each round gets one of three statuses:
 | `summary` | Replace with pre-computed `RoundSummary`  |
 | `dropped` | Discard entirely (oldest summaries first) |
 
-**Initialization**: starting from the oldest, mark the first `priorCompactedCount` compactable rounds as `summary`
-(see [Cross-Round Compaction Consistency](#cross-round-compaction-consistency)). The rest start as `raw`.
+**Initialization**: starting from the oldest, mark the first `priorCompactedCount` compactable rounds as `summary` (see
+[Cross-Round Compaction Consistency](#cross-round-compaction-consistency)). The rest start as `raw`.
 
 **Phase 1**: if `estimatedTotal > budget`, swap remaining `raw` rounds for summary from oldest to newest until under
 budget.
@@ -94,10 +94,10 @@ solves this via **four-field paired persistence + eager restoration**.
 
 ### Problem
 
-`lastContextTokens` is a precise LLM measurement (`step.usage.totalTokens`) reflecting the token count of messages
-**in their compressed state** when sent to the LLM. The next round's `prepareInitialMessages` uses
-`estimatedTotal = lastContextTokens + tail_tokens` to decide whether compaction is needed. If the two rounds disagree
-on compression state:
+`lastContextTokens` is a precise LLM measurement (`step.usage.totalTokens`) reflecting the token count of messages **in
+their compressed state** when sent to the LLM. The next round's `restoreMessages` uses
+`estimatedTotal = lastContextTokens + tail_tokens` to decide whether compaction is needed. If the two rounds disagree on
+compression state:
 
 - End of Rn: R₁, R₂ are summary; R₃, R₄ are raw (tools truncated by Tier 1) → `lastContextTokens` reflects that state
 - Rn+1 rebuilds from DB and evaluates as all raw → `estimatedTotal` underestimates by `(raw - summary)` per previously
@@ -108,10 +108,10 @@ on compression state:
 
 The key to cross-round consistency is separating **compression content** from **compression decisions**:
 
-| Concept | Storage | Semantic | Application |
-|---------|---------|----------|-------------|
-| **Cache** (compressed content) | `.compact.json` / `.stage.json` files | "If you were to compress this, result looks like X" | Can be precomputed, reusable across any round |
-| **Index** (compression decision) | `TaskMetadata.compactedXxxIds` | "Rn **actually** applied these compressions" | Snapshot manifest paired with `contextTokens` |
+| Concept                          | Storage                               | Semantic                                            | Application                                   |
+| -------------------------------- | ------------------------------------- | --------------------------------------------------- | --------------------------------------------- |
+| **Cache** (compressed content)   | `.compact.json` / `.stage.json` files | "If you were to compress this, result looks like X" | Can be precomputed, reusable across any round |
+| **Index** (compression decision) | `TaskMetadata.compactedXxxIds`        | "Rn **actually** applied these compressions"        | Snapshot manifest paired with `contextTokens` |
 
 **Example**: a tool within the `TOOL_KEEP_RECENT` protection range wasn't truncated by Rn, but its `.compact.json` cache
 may exist from an earlier round. Restoring by cache alone would wrongly compress it; restoring by index matches Rn's
@@ -121,12 +121,12 @@ actual decision exactly.
 
 Rn persists **four fields** that together describe the same compression snapshot:
 
-| Field                 | Type       | Layer | Meaning                                                               |
-| --------------------- | ---------- | ----- | --------------------------------------------------------------------- |
-| `contextTokens`       | `number`   | —     | LLM-measured token count at end of Rn (anchor)                        |
-| `compactedRoundCount` | `number`   | round | Count of compressed (summary/dropped) compactable rounds              |
-| `compactedToolIds`    | `string[]` | tool  | `toolCallId`s actually truncated by Tier 1                            |
-| `compactedStageIds`   | `string[]` | stage | `anchorToolCallId`s with stage summary applied by Tier 2              |
+| Field                 | Type       | Layer | Meaning                                                  |
+| --------------------- | ---------- | ----- | -------------------------------------------------------- |
+| `contextTokens`       | `number`   | —     | LLM-measured token count at end of Rn (anchor)           |
+| `compactedRoundCount` | `number`   | round | Count of compressed (summary/dropped) compactable rounds |
+| `compactedToolIds`    | `string[]` | tool  | `toolCallId`s actually truncated by Tier 1               |
+| `compactedStageIds`   | `string[]` | stage | `anchorToolCallId`s with stage summary applied by Tier 2 |
 
 All four **must be written together atomically** (within `finalizeRound`) — any lag leaves Rn+1's restoration
 inconsistent with `contextTokens`.
@@ -135,7 +135,7 @@ inconsistent with `contextTokens`.
 
 **Round N execution: collect three-layer indices**
 
-1. `prepareInitialMessages` makes round-layer decision → `planCompactedCount`
+1. `restoreMessages` makes round-layer decision → `planCompactedCount`
 2. `step compactor` runs each step:
    - `compactRounds` consumes fallback → increments `runtimeCompactedCount` (+ advances `initialCount` to prevent later
      re-processing)
@@ -146,16 +146,16 @@ inconsistent with `contextTokens`.
 **`finalizeRound` persistence**
 
 ```typescript
-contextTokens       = X
-compactedRoundCount = planCompactedCount + runtimeCompactedCount
-compactedToolIds    = [...truncationState.tools]
-compactedStageIds   = [...stageState.applied]
+contextTokens = X;
+compactedRoundCount = planCompactedCount + runtimeCompactedCount;
+compactedToolIds = [...truncationState.tools];
+compactedStageIds = [...stageState.applied];
 ```
 
 **Round N+1 start: eager restoration**
 
-`prepareInitialMessages` performs all three-layer restoration in a single pass (**not a post-process step**, to avoid
-fallback position drift):
+`restoreMessages` performs all three-layer restoration in a single pass (**not a post-process step**, to avoid fallback
+position drift):
 
 ```
 Step 1: Init roundStatus from compactedRoundCount (round layer)
@@ -173,33 +173,34 @@ Step 3: Output initialModelMessages (state ≡ Rn's final) + roundFallbacks (pos
 ```
 
 **Budget check**: `estimatedTotal = lastContextTokens + tail_tokens` (semantically exact after restoration)
+
 - `≤ budget` → return as-is, ship to LLM
 - `> budget` → step compactor phase 1/2 apply **incremental** compression (only add, never undo)
 
 ### Per-Round Integration (Design Decision)
 
-All three-layer restoration is **integrated into `prepareInitialMessages`'s per-round iteration**, not a separate
-post-process step. Reasons:
+All three-layer restoration is **integrated into `restoreMessages`'s per-round iteration**, not a separate post-process
+step. Reasons:
 
 - **roundFallback position correctness**: fallback `start/length` are built during round conversion, naturally
   reflecting the restored layout (including any inserted stage summary). Later `compactRounds` splice won't corrupt
   message structure.
 - **Atomicity**: a single round's three-layer restoration completes within the same scope, avoiding cross-round partial
   state.
-- **Stage restoration atomicity**: within a round, stage restoration either **all cache hits and applies**, or
-  **fully aborts preserving raw** (partial miss would cause the rebuilt assistant to lose group parts).
+- **Stage restoration atomicity**: within a round, stage restoration either **all cache hits and applies**, or **fully
+  aborts preserving raw** (partial miss would cause the rebuilt assistant to lose group parts).
 
 ### Identity Layering
 
 Cross-round persistence never relies on AI SDK message IDs (`toUIMessages` regenerates IDs each call — unstable). Each
 layer has its own stable identity:
 
-| Layer    | Stable identity     | Persistence                                                          | Purpose                               |
-| -------- | ------------------- | -------------------------------------------------------------------- | ------------------------------------- |
-| Round    | Compactable count   | `TaskMetadata.compactedRoundCount`                                   | Aligns round compression edge         |
-| Tool     | `toolCallId`        | `TaskMetadata.compactedToolIds` + `.compact.json` cache              | Eager restore tool truncation         |
-| Stage    | `anchorToolCallId`  | `TaskMetadata.compactedStageIds` + `.stage.json` cache               | Eager restore stage summaries         |
-| Per-step | Array index         | In-memory only (`RoundFallback.start`)                               | Ephemeral, doesn't cross agent runs   |
+| Layer    | Stable identity    | Persistence                                             | Purpose                             |
+| -------- | ------------------ | ------------------------------------------------------- | ----------------------------------- |
+| Round    | Compactable count  | `TaskMetadata.compactedRoundCount`                      | Aligns round compression edge       |
+| Tool     | `toolCallId`       | `TaskMetadata.compactedToolIds` + `.compact.json` cache | Eager restore tool truncation       |
+| Stage    | `anchorToolCallId` | `TaskMetadata.compactedStageIds` + `.stage.json` cache  | Eager restore stage summaries       |
+| Per-step | Array index        | In-memory only (`RoundFallback.start`)                  | Ephemeral, doesn't cross agent runs |
 
 Every layer follows the **"Cache (content) + Index (decision)" separation** pattern.
 
@@ -431,23 +432,23 @@ Key constants in `config.ts`:
 
 Four paired compaction-related fields in `TaskMetadata` (DB `task.metadata` jsonb column):
 
-| Field                 | Type       | Purpose                                                                          |
-| --------------------- | ---------- | -------------------------------------------------------------------------------- |
-| `contextTokens`       | `number`   | LLM-measured total tokens at end of previous round (`step.usage.totalTokens`)    |
-| `compactedRoundCount` | `number`   | Round layer index: count of compressed compactable rounds                        |
-| `compactedToolIds`    | `string[]` | Tool layer index: `toolCallId`s actually truncated by Tier 1                     |
-| `compactedStageIds`   | `string[]` | Stage layer index: `anchorToolCallId`s with stage summary applied by Tier 2      |
+| Field                 | Type       | Purpose                                                                       |
+| --------------------- | ---------- | ----------------------------------------------------------------------------- |
+| `contextTokens`       | `number`   | LLM-measured total tokens at end of previous round (`step.usage.totalTokens`) |
+| `compactedRoundCount` | `number`   | Round layer index: count of compressed compactable rounds                     |
+| `compactedToolIds`    | `string[]` | Tool layer index: `toolCallId`s actually truncated by Tier 1                  |
+| `compactedStageIds`   | `string[]` | Stage layer index: `anchorToolCallId`s with stage summary applied by Tier 2   |
 
-**Four-field paired write**: must be updated together in the same `finalizeRound` call — they collectively describe
-the same compression snapshot. The next round's startup performs all three-layer restoration in a single
-`prepareInitialMessages` pass:
+**Four-field paired write**: must be updated together in the same `finalizeRound` call — they collectively describe the
+same compression snapshot. The next round's startup performs all three-layer restoration in a single `restoreMessages`
+pass:
 
 ```
-prepareInitialMessages:
+restoreMessages:
   resolveRoundStatus (by compactedRoundCount → round layer)
   buildResult per-round:
     raw → restoreRoundCompactions (by compactedToolIds / compactedStageIds → tool + stage layers)
 ```
 
-The full restoration is **eager** — it doesn't depend on runtime budget pressure, guaranteeing the initial message
-state ≡ what Rn's LLM saw at the last step.
+The full restoration is **eager** — it doesn't depend on runtime budget pressure, guaranteeing the initial message state
+≡ what Rn's LLM saw at the last step.

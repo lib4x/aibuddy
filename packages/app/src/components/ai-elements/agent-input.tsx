@@ -263,6 +263,7 @@ export function AgentInput({ onSend, status, onStop, headerSlot, extraTools, pla
       const metadata: UserMetadata = {
         createdAt: Date.now(),
         modelId: model?.slug ?? state.selectedModelId,
+        modelProvider: model?.source === "byok" ? model.provider : "platform",
         useMicrophone: false,
         attachmentCount: message.files?.length || 0,
         ...(mcpServerIds.length > 0 && { mcpServerIds }),

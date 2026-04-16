@@ -199,7 +199,7 @@ export interface StepCompactorOptions {
   /**
    * 前缀中的摘要消息数（不参与步骤内压缩）。
    *
-   * 初始值来自 prepareInitialMessages 的 initialMessageCount，每次 compactRounds
+   * 初始值来自 restoreMessages 的 initialMessageCount，每次 compactRounds
    * 消费一个 fallback（raw → summary）后递增，保证 messages.slice(initialCount)
    * 始终只包含活跃/未压缩区。
    */
@@ -217,10 +217,10 @@ export interface StepCompactorOptions {
   /** 上一轮末尾的上下文 token 总量（精确值），steps 为 0 时作为初始 token 数 */
   lastContextTokens?: number;
   /**
-   * 运行时 compactRounds 已消费的 fallback 数（最旧 → 新方向）。
+   * 运行时 compactRounds 已消费的 fallback 数（最旧 → 新方向，raw → summary 降级）。
    *
-   * 跨轮次持久化用：finalizeRound 读取此值 + planCompactedCount 合并后写入
-   * TaskMetadata.compactedRoundCount，次轮 prepareInitialMessages 据此对齐初始状态。
+   * 跨轮次持久化用：finalizeRound 读取此值 + planCompactedRounds.summarized 合并后写入
+   * TaskMetadata.compactedRounds.summarized，次轮 restoreMessages 据此对齐初始状态。
    */
-  runtimeCompactedCount: number;
+  roundCompactedCount: number;
 }

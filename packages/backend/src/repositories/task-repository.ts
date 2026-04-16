@@ -1,4 +1,4 @@
-import type { LanguageModelUsage } from "ai";
+import type { LanguageModelUsage, UITool, UIToolInvocation } from "ai";
 
 import type {
   AssistantMetadata,
@@ -8,6 +8,7 @@ import type {
   Task,
   TaskDetail,
   UpdateTaskInput,
+  ZapvolMessagePart,
 } from "@zapvol/common";
 
 import type { StepUsageData, SubagentExecution } from "../agent/types";
@@ -35,12 +36,12 @@ export interface TaskRepository {
   getTaskForExecution(userId: string, taskId: string): Promise<TaskExecutionData | null>;
   getTaskById(taskId: string): Promise<TaskExecutionData | null>;
   loadAllMessages(taskId: string): Promise<MessageData[]>;
-  persistInboundUserMessage(
+  saveUserMessage(
     taskId: string,
-    msg: { id: string; role: string; parts: unknown[]; metadata?: unknown },
+    msg: { id: string; role: string; parts: ZapvolMessagePart[]; metadata?: Record<string, unknown> },
     currentMessageCount: number,
   ): Promise<void>;
-  updateToolInvocations(taskId: string, messageId: string, toolInvocations: unknown[]): Promise<void>;
+  updateToolInvocations(taskId: string, messageId: string, toolInvocations: UIToolInvocation<UITool>[]): Promise<void>;
   upsertAssistantMessage(
     taskId: string,
     messageId: string,

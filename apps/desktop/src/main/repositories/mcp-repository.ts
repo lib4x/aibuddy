@@ -226,7 +226,7 @@ export function createMcpRepository(db: DesktopDatabase): McpRepository {
       for (const s of servers) {
         const rows = db.select().from(mcpToolSetting).where(eq(mcpToolSetting.serverId, s.id)).all();
         for (const row of rows) {
-          result.set(`mcp_${s.name}_${row.toolName}`, row.permission as McpToolPermission);
+          result.set(`${s.name}_${row.toolName}`, row.permission as McpToolPermission);
         }
       }
       return result;

@@ -3,7 +3,7 @@ import { Icon } from "@iconify/react";
 import { SquarePen } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
-import { TOOL_CONFIG_METAS, TOOL_GROUPS } from "@zapvol/common";
+import { CORE_TOOL_NAMES, TOOL_CONFIG_METAS, TOOL_GROUP_LABELS, TOOL_GROUPS } from "@zapvol/common";
 import type { ModelTier } from "@zapvol/common";
 
 import { Badge } from "@/components/ui/badge";
@@ -20,6 +20,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useAdminUpdateSystemMcpServer, useAdminUpdateTierConfig } from "@/hooks/queries/use-admin";
 
 // ============================================================================
@@ -94,15 +95,59 @@ function ToolSelector({ selected, onChange }: { selected: string[]; onChange: (t
         const tools = TOOL_CONFIG_METAS.filter((t) => t.group === group);
         return (
           <div key={group}>
-            <p className="text-muted-foreground mb-1.5 text-[10px] font-medium tracking-wide uppercase">{group}</p>
+            <p className="text-muted-foreground mb-1.5 text-[10px] font-medium tracking-wide uppercase">
+              {TOOL_GROUP_LABELS[group]}
+            </p>
             <div className="grid grid-cols-2 gap-1.5">
-              {tools.map((tool) => (
-                <label key={tool.key} className="flex items-center gap-2 text-sm">
-                  <Checkbox checked={selected.includes(tool.key)} onCheckedChange={() => toggle(tool.key)} />
-                  <Icon icon={tool.icon} className="text-muted-foreground size-4 shrink-0" />
-                  <span className="truncate">{tool.label}</span>
-                </label>
-              ))}
+              {tools.map((tool) => {
+                // Core 工具是 agent 流程必需,禁止关闭 — 即使 allowedTools 没包含,也强制显示为启用
+                const isCore = tool.group === "core";
+                const isChecked = isCore || selected.includes(tool.key);
+                const isHighRisk = tool.riskLevel === "high";
+
+                return (
+                  <Tooltip key={tool.key}>
+                    <TooltipTrigger asChild>
+                      <label
+                        className={"flex items-center gap-2 text-sm" + (isCore ? " cursor-not-allowed opacity-70" : "")}
+                      >
+                        <Checkbox
+                          checked={isChecked}
+                          disabled={isCore}
+                          onCheckedChange={isCore ? undefined : () => toggle(tool.key)}
+                        />
+                        <Icon icon={tool.icon} className="text-muted-foreground size-4 shrink-0" />
+                        <span className="truncate">{tool.label}</span>
+                        {isHighRisk && (
+                          <Icon
+                            icon="mdi:alert-outline"
+                            className="ml-auto size-3.5 shrink-0 text-amber-500 dark:text-amber-400"
+                            aria-label="High-risk capability"
+                          />
+                        )}
+                        {isCore && (
+                          <span className="text-muted-foreground ml-auto shrink-0 text-[9px] tracking-wide uppercase">
+                            Required
+                          </span>
+                        )}
+                      </label>
+                    </TooltipTrigger>
+                    <TooltipContent side="top" className="max-w-xs">
+                      <p className="text-xs">{tool.description}</p>
+                      {isCore && (
+                        <p className="text-muted-foreground mt-1 text-[10px]">
+                          Required by the agent runtime — cannot be disabled.
+                        </p>
+                      )}
+                      {isHighRisk && (
+                        <p className="mt-1 text-[10px] text-amber-600 dark:text-amber-400">
+                          High-risk capability — review before enabling on public / low-trust tiers.
+                        </p>
+                      )}
+                    </TooltipContent>
+                  </Tooltip>
+                );
+              })}
             </div>
           </div>
         );
@@ -188,7 +233,13 @@ function EditTierConfigDialog({
   const [defaultModelId, setDefaultModelId] = useState(config.defaultModelId);
   const [compactionModelId, setCompactionModelId] = useState(config.compactionModelId);
   const [maxSteps, setMaxSteps] = useState(config.maxSteps);
-  const [allowedTools, setAllowedTools] = useState(config.allowedTools);
+  // 合并 core 工具 — agent 运行时硬依赖,即便历史 DB 里缺失也强制补齐。
+  // ToolSelector 会在 UI 层锁定 core 工具不可关闭,这里是数据层兜底。
+  const [allowedTools, setAllowedTools] = useState<string[]>(() => {
+    const present = new Set(config.allowedTools);
+    for (const key of CORE_TOOL_NAMES) present.add(key);
+    return [...present];
+  });
   const [mcpTierOverrides, setMcpTierOverrides] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
 
@@ -237,8 +288,8 @@ function EditTierConfigDialog({
           <DialogDescription>{config.description}</DialogDescription>
         </DialogHeader>
 
-        <div className="grid grid-cols-2 gap-6">
-          <div className="space-y-3">
+        <div className="flex gap-6">
+          <div className="w-2/5 space-y-3">
             <p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
               {t("tiers.modelsAndLimits")}
             </p>
@@ -248,7 +299,7 @@ function EditTierConfigDialog({
                 <SelectTrigger className="w-full">
                   <SelectValue />
                 </SelectTrigger>
-                <SelectContent position="popper">
+                <SelectContent matchTriggerWidth>
                   {enabledModels.map((m) => (
                     <SelectItem key={m.id} value={m.id}>
                       {m.name}
@@ -263,7 +314,7 @@ function EditTierConfigDialog({
                 <SelectTrigger className="w-full">
                   <SelectValue />
                 </SelectTrigger>
-                <SelectContent position="popper">
+                <SelectContent matchTriggerWidth>
                   {enabledModels.map((m) => (
                     <SelectItem key={m.id} value={m.id}>
                       {m.name}
@@ -285,7 +336,7 @@ function EditTierConfigDialog({
             </div>
           </div>
 
-          <div className="border-border space-y-4 border-l pl-6">
+          <div className="border-border w-3/5 space-y-4 border-l pl-6">
             <div>
               <p className="text-muted-foreground mb-3 text-xs font-medium tracking-wide uppercase">
                 {t("tiers.allowedTools")}
@@ -350,7 +401,7 @@ function TierConfigRow({
       <div className="py-5">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-3.5">
-            <div className="bg-muted flex size-10 items-center justify-center rounded-xl">
+            <div className="bg-muted flex size-10 items-center justify-center rounded-lg">
               <Icon
                 icon={TIER_ICONS[config.tier] ?? "mdi:circle-outline"}
                 className={`size-5 ${TIER_COLORS[config.tier] ?? ""}`}
@@ -392,20 +443,30 @@ function TierConfigRow({
           </div>
         </div>
 
-        {/* Tools & MCP badges */}
+        {/* Tools */}
         <div className="mt-3 ml-[3.375rem] flex flex-wrap gap-1">
-          {config.allowedTools.map((tool) => (
-            <Badge key={tool} variant="outline" className="font-mono text-[10px]">
-              {tool}
-            </Badge>
-          ))}
-          {accessibleMcps.map((s) => (
-            <Badge key={s.id} variant="secondary" className="text-[10px]">
-              {s.icon && <Icon icon={s.icon} className="mr-1 size-3" />}
-              {s.displayName}
-            </Badge>
-          ))}
+          {config.allowedTools.map((tool) => {
+            const meta = TOOL_CONFIG_METAS.find((m) => m.key === tool);
+            return (
+              <Badge key={tool} variant="outline" className="font-mono text-[10px]">
+                {meta?.icon && <Icon icon={meta.icon} className="mr-1 size-3" />}
+                {tool}
+              </Badge>
+            );
+          })}
         </div>
+
+        {/* MCP servers */}
+        {accessibleMcps.length > 0 && (
+          <div className="mt-1.5 ml-[3.375rem] flex flex-wrap gap-1">
+            {accessibleMcps.map((s) => (
+              <Badge key={s.id} variant="secondary" className="text-[10px]">
+                {s.icon && <Icon icon={s.icon} className="mr-1 size-3" />}
+                {s.displayName}
+              </Badge>
+            ))}
+          </div>
+        )}
       </div>
 
       <EditTierConfigDialog

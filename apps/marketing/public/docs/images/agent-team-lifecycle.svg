@@ -1,0 +1,87 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 780 540" font-family="'IBM Plex Mono', monospace">
+  <style>
+        @font-face {
+      font-family: 'IBM Plex Mono';
+      src: url('/fonts/ibm-plex-mono-latin.woff2') format('woff2');
+      unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;
+      font-display: block;
+    }
+    @font-face {
+      font-family: 'IBM Plex Mono';
+      src: url('/fonts/ibm-plex-mono-latin-ext.woff2') format('woff2');
+      unicode-range: U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF;
+      font-display: block;
+    }
+
+    .bg { fill: transparent }
+    .text-primary { fill: #1f2937 }
+    .text-secondary { fill: #6b7280 }
+    .arrow { stroke: #9ca3af }
+    .arrow-head { fill: #9ca3af }
+    .box-ai { fill: #c7d2fe }
+    .box-tool { fill: #ccfbf1 }
+    .box-coord { fill: #fecdd3 }
+    .box-warn { fill: #fef3c7 }
+
+    @media (prefers-color-scheme: dark) {
+      .text-primary { fill: #f3f4f6 }
+      .text-secondary { fill: #9ca3af }
+      .arrow { stroke: #6b7280 }
+      .arrow-head { fill: #6b7280 }
+      .box-ai { fill: #1e1b4b }
+      .box-tool { fill: #042f2e }
+      .box-coord { fill: #4c0519 }
+      .box-warn { fill: #451a03 }
+    }
+  </style>
+
+  <defs>
+    <marker id="arr" viewBox="0 0 8 8" refX="7" refY="4"
+            markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 0 1 L 7 4 L 0 7 z" class="arrow-head"/>
+    </marker>
+  </defs>
+
+  <rect width="780" height="540" class="bg"/>
+
+  <!-- Title -->
+  <text x="390" y="28" text-anchor="middle" dominant-baseline="central" font-size="16" font-weight="700" class="text-primary">Agent Team — Lifecycle</text>
+  <text x="390" y="46" text-anchor="middle" dominant-baseline="central" font-size="11" class="text-secondary">Spawn → Assign → Monitor → Dissolve</text>
+
+  <!-- ═══ Phase 1: Spawn (AI — indigo) ═══ -->
+  <rect x="60" y="68" width="660" height="92" rx="8" class="box-ai"/>
+  <text x="80" y="90" dominant-baseline="central" font-size="12" font-weight="700" class="text-primary">① Spawn</text>
+  <text x="80" y="108" dominant-baseline="central" font-size="10" class="text-primary">Lead calls spawn_team → Coordinator creates team + auto-registers Lead member</text>
+  <text x="80" y="124" dominant-baseline="central" font-size="10" class="text-primary">Each member launched as concurrent stream: scoped sandbox, TEAM_MEMBER_PROMPT, prepareStep</text>
+  <text x="80" y="144" dominant-baseline="central" font-size="9" class="text-secondary">→ Client: initTeam(store) — Team Card appears in chat stream</text>
+
+  <!-- Arrow 1→2 -->
+  <line x1="390" y1="160" x2="390" y2="180" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
+
+  <!-- ═══ Phase 2: Assign + Work (Execution — teal) ═══ -->
+  <rect x="60" y="184" width="660" height="92" rx="8" class="box-tool"/>
+  <text x="80" y="206" dominant-baseline="central" font-size="12" font-weight="700" class="text-primary">② Assign + Work</text>
+  <text x="80" y="224" dominant-baseline="central" font-size="10" class="text-primary">Lead creates tasks with dependencies → auto-resolve: pending → blocked → claimable</text>
+  <text x="80" y="240" dominant-baseline="central" font-size="10" class="text-primary">Members autonomously: claim_task → execute with tools → complete_team_task</text>
+  <text x="80" y="260" dominant-baseline="central" font-size="9" class="text-secondary">→ Client: addTask / updateMember / updateTask via TOOL_STREAM kind:"team"</text>
+
+  <!-- Arrow 2→3 -->
+  <line x1="390" y1="276" x2="390" y2="296" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
+
+  <!-- ═══ Phase 3: Monitor + Synthesize (Coordination — rose) ═══ -->
+  <rect x="60" y="300" width="660" height="92" rx="8" class="box-coord"/>
+  <text x="80" y="322" dominant-baseline="central" font-size="12" font-weight="700" class="text-primary">③ Monitor + Synthesize</text>
+  <text x="80" y="340" dominant-baseline="central" font-size="10" class="text-primary">Lead calls team_status → structured progress (members, tasks, errors, pending messages)</text>
+  <text x="80" y="356" dominant-baseline="central" font-size="10" class="text-primary">send_team_message for course corrections; synthesize all results into final deliverable</text>
+  <text x="80" y="376" dominant-baseline="central" font-size="9" class="text-secondary">→ Client: updateTeam(store) — Team Card refreshes silently; inline shows "✓ Refreshed"</text>
+
+  <!-- Arrow 3→4 -->
+  <line x1="390" y1="392" x2="390" y2="412" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
+
+  <!-- ═══ Phase 4: Dissolve (Lifecycle end — amber) ═══ -->
+  <rect x="60" y="416" width="660" height="92" rx="8" class="box-warn"/>
+  <text x="80" y="438" dominant-baseline="central" font-size="12" font-weight="700" class="text-primary">④ Dissolve</text>
+  <text x="80" y="456" dominant-baseline="central" font-size="10" class="text-primary">Lead calls dissolve_team → Execution stops all members (AbortController.abort())</text>
+  <text x="80" y="472" dominant-baseline="central" font-size="10" class="text-primary">Coordinator marks all members completed, updates team status to "completed"</text>
+  <text x="80" y="492" dominant-baseline="central" font-size="9" class="text-secondary">→ Client: dissolveTeam(store) — terminal state, auto-cleanup after 5 minutes</text>
+</svg>

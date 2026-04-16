@@ -13,6 +13,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { ScrollAreaShadow } from "@/components/ui/scroll-area-shadow";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 
@@ -183,10 +184,10 @@ function ModelFormFields({ form, set, mode }: ModelFormFieldsProps) {
             <div className="space-y-1.5">
               <Label className="text-xs">{t("minTier")}</Label>
               <Select value={form.minTier} onValueChange={(v) => set("minTier", v)}>
-                <SelectTrigger>
+                <SelectTrigger className="w-24">
                   <SelectValue />
                 </SelectTrigger>
-                <SelectContent>
+                <SelectContent matchTriggerWidth>
                   <SelectItem value="lite">Lite</SelectItem>
                   <SelectItem value="pro">Pro</SelectItem>
                   <SelectItem value="ultra">Ultra</SelectItem>
@@ -369,43 +370,47 @@ export function ModelFormDialog({
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent className="sm:max-w-3xl">
+      <DialogContent className="max-h-[85vh] grid-rows-[auto_1fr_auto] sm:max-w-3xl">
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription>{description}</DialogDescription>
         </DialogHeader>
 
-        {/* Lookup bar */}
-        {onLookup && (
-          <>
-            <div className="flex items-center gap-2">
-              <Input
-                aria-label={lookupPlaceholder}
-                placeholder={lookupPlaceholder}
-                value={lookupId}
-                onChange={(e) => setLookupId(e.target.value)}
-                onKeyDown={(e) => e.key === "Enter" && void handleLookup()}
-                className="flex-1"
-              />
-              <Button
-                variant="secondary"
-                size="sm"
-                onClick={() => void handleLookup()}
-                disabled={!lookupId.trim() || lookupPending}
-              >
-                {lookupPending ? (
-                  <Icon icon="mdi:loading" className="size-4 animate-spin" />
-                ) : (
-                  <Icon icon="mdi:cloud-download-outline" className="size-4" />
-                )}
-                {t("fetch")}
-              </Button>
-            </div>
-            {lookupError && <p className="text-destructive text-xs">{lookupError}</p>}
-          </>
-        )}
+        <ScrollAreaShadow className="-mx-6 min-h-0" enableStartShadow={false}>
+          <div className="space-y-4 px-6">
+            {/* Lookup bar */}
+            {onLookup && (
+              <>
+                <div className="flex items-center gap-2">
+                  <Input
+                    aria-label={lookupPlaceholder}
+                    placeholder={lookupPlaceholder}
+                    value={lookupId}
+                    onChange={(e) => setLookupId(e.target.value)}
+                    onKeyDown={(e) => e.key === "Enter" && void handleLookup()}
+                    className="flex-1"
+                  />
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => void handleLookup()}
+                    disabled={!lookupId.trim() || lookupPending}
+                  >
+                    {lookupPending ? (
+                      <Icon icon="mdi:loading" className="size-4 animate-spin" />
+                    ) : (
+                      <Icon icon="mdi:cloud-download-outline" className="size-4" />
+                    )}
+                    {t("fetch")}
+                  </Button>
+                </div>
+                {lookupError && <p className="text-destructive text-xs">{lookupError}</p>}
+              </>
+            )}
 
-        <ModelFormFields form={form} set={set} mode={mode} />
+            <ModelFormFields form={form} set={set} mode={mode} />
+          </div>
+        </ScrollAreaShadow>
 
         <DialogFooter>
           <Button variant="outline" onClick={() => handleOpenChange(false)}>

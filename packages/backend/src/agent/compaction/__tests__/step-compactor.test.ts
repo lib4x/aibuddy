@@ -3,9 +3,15 @@ import { describe, expect, it } from "vitest";
 
 import type { ZapvolMessage } from "@zapvol/common";
 
+import type { CompactionCheckpoint } from "../../types";
 import { BUDGET_RATIO } from "../config";
-import { createStepCompactor, prepareInitialMessages } from "../orchestrator";
+import { createStepCompactor, restoreMessages } from "../orchestrator";
 import type { CompactionDeps, MessageCompaction, RoundFallback } from "../types";
+
+/** Build a checkpoint with only contextTokens set (common test pattern). */
+function checkpoint(contextTokens: number): CompactionCheckpoint {
+  return { compactedRounds: { summarized: 0, dropped: 0 }, compactedToolIds: [], compactedStageIds: [], contextTokens };
+}
 
 /** 根据 contextWindow 计算 budget */
 function budgetOf(contextWindow: number) {
@@ -83,11 +89,11 @@ function createStepResult(totalTokens: number): StepResult<ToolSet> {
 // ============================================================================
 
 describe("createStepCompactor", () => {
-  it("创建的函数接收 messages + steps 参数", async () => {
+  it("返回对象包含 prepareStep 函数", async () => {
     const deps = createDeps(100_000);
     const compact = createStepCompactor(deps, 0, []);
 
-    expect(typeof compact).toBe("function");
+    expect(typeof compact.prepareStep).toBe("function");
   });
 
   it("tokens 未超预算时返回原消息", async () => {
@@ -100,7 +106,7 @@ describe("createStepCompactor", () => {
     ];
     const steps = [createStepResult(100)]; // 100 tokens，远低于 80K budget
 
-    const result = await compact(messages, steps);
+    const result = await compact.prepareStep(messages, steps);
     expect(result).toBe(messages); // 同一引用，未修改
   });
 
@@ -112,7 +118,7 @@ describe("createStepCompactor", () => {
     const steps = [createStepResult(999)]; // 超预算
 
     // 无工具、无 fallback → 走完三级但无实际压缩，不崩溃
-    const result = await compact(messages, steps);
+    const result = await compact.prepareStep(messages, steps);
     expect(result).toBeDefined();
     expect(result.length).toBeGreaterThan(0);
   });
@@ -123,12 +129,12 @@ describe("createStepCompactor", () => {
 // ============================================================================
 
 describe("roundFallbacks 滑动降级", () => {
-  it("prepareInitialMessages 为 raw round 生成 fallback", async () => {
+  it("restoreMessages 为 raw round 生成 fallback", async () => {
     const messages = createMessages(3);
     const compactionMap = createCompactionMap(3);
     const deps = createDeps(100_000);
 
-    const result = await prepareInitialMessages(messages, compactionMap, deps);
+    const result = await restoreMessages(messages, compactionMap, deps);
 
     // 所有 3 个 round 保持 raw，都有 fallback
     expect(result.roundFallbacks.length).toBe(3);
@@ -148,7 +154,7 @@ describe("roundFallbacks 滑动降级", () => {
     const compactionMap = createCompactionMap(5);
     const deps = createDeps(100_000);
 
-    const result = await prepareInitialMessages(messages, compactionMap, deps);
+    const result = await restoreMessages(messages, compactionMap, deps);
     const totalMessages = result.initialModelMessages.length;
 
     for (const fb of result.roundFallbacks) {
@@ -162,7 +168,7 @@ describe("roundFallbacks 滑动降级", () => {
     const deps = createDeps(20_000);
     const lastContextTokens = 25000; // 超 budget=16K
 
-    const result = await prepareInitialMessages(messages, compactionMap, deps, lastContextTokens);
+    const result = await restoreMessages(messages, compactionMap, deps, checkpoint(lastContextTokens));
 
     // summary + fallback 不超过总轮数
     expect(result.initialMessageCount + result.roundFallbacks.length).toBeLessThanOrEqual(5);
@@ -182,7 +188,7 @@ describe("首步行为（无 usage 数据）", () => {
 
     const messages: ModelMessage[] = [{ role: "user", content: "hello" }];
     // steps 为空 → 用 estimateTokens(messages)，消息很短 → 不压缩
-    const result = await compact(messages, []);
+    const result = await compact.prepareStep(messages, []);
     expect(result).toBe(messages);
   });
 });
@@ -198,8 +204,8 @@ describe("TruncationState 持久化", () => {
 
     // 连续调用两次，应该不报错（共享状态）
     const messages: ModelMessage[] = [{ role: "user", content: "hello" }];
-    const result1 = await compact(messages, []);
-    const result2 = await compact(messages, [createStepResult(100)]);
+    const result1 = await compact.prepareStep(messages, []);
+    const result2 = await compact.prepareStep(messages, [createStepResult(100)]);
 
     expect(result1).toBe(messages);
     expect(result2).toBe(messages);
@@ -227,11 +233,11 @@ describe("compactRounds 滑动降级", () => {
     // 超 budget，但只需替换 2-3 轮，留至少 1 轮 raw 产生 fallback
     const lastContextTokens = budget + reductionPerRound * 2 + 1000;
 
-    const { initialModelMessages, roundFallbacks } = await prepareInitialMessages(
+    const { initialModelMessages, roundFallbacks } = await restoreMessages(
       messages,
       compactionMap,
       deps,
-      lastContextTokens,
+      checkpoint(lastContextTokens),
     );
 
     // 有一些 round 被 summary 替换了，剩余的有 fallback
@@ -250,7 +256,7 @@ describe("compactRounds 滑动降级", () => {
     // 模拟超预算
     const steps = [createStepResult(budget + 2000)]; // 超 budget
 
-    const result = await compact(initialModelMessages, steps);
+    const result = await compact.prepareStep(initialModelMessages, steps);
     // 应该降级了一些 round，结果消息更少
     expect(result.length).toBeLessThanOrEqual(initialModelMessages.length);
   });
@@ -260,7 +266,7 @@ describe("compactRounds 滑动降级", () => {
     const compactionMap = createCompactionMap(3, 5000, 200);
     const deps = createDeps(5_000); // 很小的 budget = 4K
 
-    const { initialModelMessages, roundFallbacks } = await prepareInitialMessages(messages, compactionMap, deps);
+    const { initialModelMessages, roundFallbacks } = await restoreMessages(messages, compactionMap, deps);
 
     if (roundFallbacks.length === 0) return; // 已全部 summary
 
@@ -268,7 +274,7 @@ describe("compactRounds 滑动降级", () => {
 
     // 超大 token → 需要降级所有 round 包括 Rn-1
     const steps = [createStepResult(50000)];
-    const result = await compact(initialModelMessages, steps);
+    const result = await compact.prepareStep(initialModelMessages, steps);
 
     expect(result).toBeDefined();
     expect(result.length).toBeGreaterThan(0);
@@ -279,7 +285,7 @@ describe("compactRounds 滑动降级", () => {
     const compactionMap = createCompactionMap(5, 10000, 200);
     const deps = createDeps(100_000); // budget = 80K
 
-    const { initialModelMessages, roundFallbacks } = await prepareInitialMessages(messages, compactionMap, deps);
+    const { initialModelMessages, roundFallbacks } = await restoreMessages(messages, compactionMap, deps);
 
     expect(roundFallbacks.length).toBe(5); // 全部 raw
 
@@ -287,7 +293,7 @@ describe("compactRounds 滑动降级", () => {
 
     // 刚刚超一点 budget → 只需降级 1 个 round
     const steps = [createStepResult(85000)]; // 超 80K 一点
-    const result = await compact(initialModelMessages, steps);
+    const result = await compact.prepareStep(initialModelMessages, steps);
 
     // fallbacks 应该只消费了 1-2 个（不是全部）
     // 原始 fallbacks 被 shift 消费了，无法直接检查
@@ -307,12 +313,12 @@ describe("三级级联", () => {
     const compactionMap = createCompactionMap(2);
     const deps = createDeps(100_000);
 
-    const { initialModelMessages, roundFallbacks } = await prepareInitialMessages(messages, compactionMap, deps);
+    const { initialModelMessages, roundFallbacks } = await restoreMessages(messages, compactionMap, deps);
 
     const compact = createStepCompactor(deps, 0, roundFallbacks);
 
     // 100 tokens 远低于 80K budget
-    const result = await compact(initialModelMessages, [createStepResult(100)]);
+    const result = await compact.prepareStep(initialModelMessages, [createStepResult(100)]);
     expect(result).toBe(initialModelMessages); // 同一引用
   });
 
@@ -321,13 +327,13 @@ describe("三级级联", () => {
     const compactionMap = createCompactionMap(5, 10000, 500);
     const deps = createDeps(100_000);
 
-    const { initialModelMessages, roundFallbacks } = await prepareInitialMessages(messages, compactionMap, deps);
+    const { initialModelMessages, roundFallbacks } = await restoreMessages(messages, compactionMap, deps);
 
     const compact = createStepCompactor(deps, 0, [...roundFallbacks]);
 
     // 刚超 budget → 机制零降级 1 个 round 就够了
     const steps = [createStepResult(85000)];
-    const result = await compact(initialModelMessages, steps);
+    const result = await compact.prepareStep(initialModelMessages, steps);
 
     expect(result.length).toBeLessThan(initialModelMessages.length);
     expect(result.length).toBeGreaterThan(0);
@@ -343,7 +349,7 @@ describe("边界场景", () => {
     const deps = createDeps(100_000);
     const compact = createStepCompactor(deps, 0, []);
 
-    const result = await compact([], []);
+    const result = await compact.prepareStep([], []);
     expect(result).toEqual([]);
   });
 
@@ -356,7 +362,7 @@ describe("边界场景", () => {
       { role: "user", content: "summary 1" },
       { role: "user", content: "summary 2" },
     ];
-    const result = await compact(messages, [createStepResult(999_999)]);
+    const result = await compact.prepareStep(messages, [createStepResult(999_999)]);
     // pending 为空 → 直接返回
     expect(result).toEqual(messages);
   });
@@ -367,7 +373,7 @@ describe("边界场景", () => {
 
     const messages: ModelMessage[] = [{ role: "user", content: "hello" }];
     // 应该触发压缩但不崩溃
-    const result = await compact(messages, [createStepResult(100)]);
+    const result = await compact.prepareStep(messages, [createStepResult(100)]);
     expect(result).toBeDefined();
   });
 });

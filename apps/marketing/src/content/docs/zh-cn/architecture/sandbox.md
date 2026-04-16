@@ -1,8 +1,8 @@
 ---
-title: Sandbox 沙箱
+title: 沙箱
 description: 多提供商执行环境 — ISandbox 接口、Node/Daytona/E2B 实现，以及基于能力的工具过滤
 lang: zh-cn
-order: 3
+order: 4
 ---
 
 ## 概述
@@ -171,3 +171,35 @@ Sandbox 在 Agent 启动时通过 `zapvolContextSchema.parse()` 注入到 `Zapvo
 - **Agent 工厂** — 读取 `context.sandbox.capabilities` 进行工具过滤
 - **提示词注册表** — 读取 `context.sandbox.summary` 用于 L4 环境部分
 - **工具** — 直接调用 `context.sandbox.readFile()`、`context.sandbox.execute()` 等方法
+
+---
+
+## Scoped Sandbox（子代理 chroot）
+
+`createScopedSandbox(parent, prefix)` 包装任意 `ISandbox`，让消费方感觉某个子目录就是 workspace 根。
+[task 工具](/docs/zh-cn/architecture/task) 用它给每个子代理一个隔离的 `.tasks/{toolCallId}/`
+作用域，同时复用父沙箱底层的 provider。
+
+### 行为
+
+Scoped sandbox 是一层透明包装：
+
+- **输入路径**（消费方 → 父沙箱）：拼到 `scopeRoot = path.join(parent.workspace, prefix)`
+  上。消费方传入的绝对路径会先去掉前导 `/`，再拼回 `scopeRoot`（chroot 语义）。
+- **输出路径**（父沙箱 → 消费方）：剥掉 `scopeRoot` 前缀，以 `/` 开头的 POSIX 形式返回。消费方永远看不到真实磁盘路径。
+- **`workspace` getter**：返回 `/`。注入到消费方提示词里的 workspace 就是这个虚拟根。
+
+也就是说，子代理调 `write_file("/result.md")` 实际写入 `parent.workspace/.tasks/{id}/result.md`，但它通过
+`ls`、`glob`、`readFile` 等拿到的所有路径都是相对于它自己 `/` 视角的。
+
+### 路径翻译边界
+
+翻译在 scoped sandbox **内部双向进行**，但**不对外暴露**。需要在两个视角之间桥接的代码（例如 `task`
+工具将 artifact 路径回报给父代理时）必须显式做翻译 —— 为此 `task.tool.ts` 内部有一个
+`makePathTranslator(parentWorkspace, prefix)` 辅助函数。
+
+### 为什么用包装层而不只是提示词约定
+
+仅靠提示词约束子代理写入路径是不可靠的 ——
+LLM 早晚会突破约定。包装层让限制变成**物理强制**：子代理触及不到作用域之外的路径，因为底层沙箱根本就收不到那些路径。这与
+`NodeSandbox` 已有的 `isUnderRoot` 校验是同一种纵深防御思路，只是抬到更高一层。

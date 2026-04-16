@@ -9,15 +9,23 @@ import { z } from "zod";
 // ============================================================================
 
 export const taskMetadataSchema = z.object({
-  /** 上一轮结束时的上下文总 token 数 — prepareInitialMessages 用此值判断是否需要压缩 */
+  /** 上一轮结束时的上下文总 token 数 — restoreMessages 用此值判断是否需要压缩 */
   contextTokens: z.number().optional(),
   /**
-   * 上一轮末处于压缩态（summary/dropped）的 compactable 轮次数。
+   * 上一轮末处于压缩态的 compactable 轮次分区。
+   *
+   * summarized — 被替换为 RoundSummary 的轮次数（从最旧起连续计数）
+   * dropped    — 被完全丢弃的轮次数（dropped 是 summarized 的前缀子集）
    *
    * 与 contextTokens 成对持久化：三个 index 字段（round / tool / stage）共同描述
    * contextTokens 对应的压缩快照，次轮前置还原时精确匹配该快照。
    */
-  compactedRoundCount: z.number().optional(),
+  compactedRounds: z
+    .object({
+      summarized: z.number(),
+      dropped: z.number(),
+    })
+    .optional(),
   /**
    * 上一轮末实际应用过工具截断的 toolCallId 列表（Tier 1 的压缩决策 index）。
    *

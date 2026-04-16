@@ -37,7 +37,7 @@ export function MessageList() {
       data-conversation-panel-id={conversationId}
       className="grow overflow-y-auto py-5 [&::-webkit-scrollbar]:w-2 [&::-webkit-scrollbar-thumb]:rounded"
     >
-      <div className="mx-auto max-w-5xl px-4">
+      <div className="font-prose mx-auto max-w-5xl px-4">
         {messages.map((message, i) =>
           message.senderType === "user" ? (
             <MyMessage key={message.id} {...{ isLastMessageOfGroup, isFirstMessageOfGroup, message, i }} />

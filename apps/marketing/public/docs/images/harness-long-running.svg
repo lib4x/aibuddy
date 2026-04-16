@@ -1,0 +1,112 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 290" font-family="'IBM Plex Mono', monospace">
+  <style>
+        @font-face {
+      font-family: 'IBM Plex Mono';
+      src: url('/fonts/ibm-plex-mono-latin.woff2') format('woff2');
+      unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;
+      font-display: block;
+    }
+    @font-face {
+      font-family: 'IBM Plex Mono';
+      src: url('/fonts/ibm-plex-mono-latin-ext.woff2') format('woff2');
+      unicode-range: U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF;
+      font-display: block;
+    }
+
+    .bg { fill: transparent }
+    .text-primary { fill: #1f2937 }
+    .text-secondary { fill: #6b7280 }
+    .arrow { stroke: #9ca3af }
+    .arrow-head { fill: #9ca3af }
+    .icon { stroke: #9ca3af; fill: none; stroke-width: 1.2; stroke-linecap: round; stroke-linejoin: round }
+    .box-ai { fill: #c7d2fe }
+    .box-data { fill: #bfdbfe }
+    .box-tool { fill: #ccfbf1 }
+    .box-coord { fill: #fecdd3 }
+
+    @media (prefers-color-scheme: dark) {
+      .text-primary { fill: #f3f4f6 }
+      .text-secondary { fill: #9ca3af }
+      .arrow { stroke: #6b7280 }
+      .arrow-head { fill: #6b7280 }
+      .icon { stroke: #6b7280 }
+      .box-ai { fill: #1e1b4b }
+      .box-data { fill: #1e3a5f }
+      .box-tool { fill: #042f2e }
+      .box-coord { fill: #4c0519 }
+    }
+  </style>
+
+  <defs>
+    <marker id="arr" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 0 1 L 7 4 L 0 7 z" class="arrow-head"/>
+    </marker>
+  </defs>
+
+  <rect width="680" height="290" class="bg"/>
+
+  <!-- Title -->
+  <text x="340" y="24" text-anchor="middle" dominant-baseline="central" font-size="14" font-weight="700" class="text-primary">Two-Agent Long-Running Pattern</text>
+  <text x="340" y="42" text-anchor="middle" dominant-baseline="central" font-size="9" class="text-secondary">Initializer creates artifacts → Context Bridge persists → Coder sessions consume and update</text>
+
+  <!-- Session 1: Initializer -->
+  <rect x="40" y="62" width="155" height="150" rx="8" class="box-coord"/>
+  <g transform="translate(118, 80)" class="icon">
+    <line x1="0" y1="-6" x2="0" y2="6"/>
+    <line x1="-5" y1="-3" x2="5" y2="3"/>
+    <line x1="-5" y1="3" x2="5" y2="-3"/>
+    <circle cx="0" cy="0" r="2" fill="#9ca3af" stroke="none"/>
+  </g>
+  <text x="118" y="98" text-anchor="middle" dominant-baseline="central" font-size="11" font-weight="700" class="text-primary">Initializer</text>
+  <text x="118" y="114" text-anchor="middle" dominant-baseline="central" font-size="8" class="text-secondary">Session 1</text>
+  <text x="56" y="134" dominant-baseline="central" font-size="8" class="text-primary">• Create init.sh</text>
+  <text x="56" y="150" dominant-baseline="central" font-size="8" class="text-primary">• Generate feature list</text>
+  <text x="56" y="166" dominant-baseline="central" font-size="8" class="text-primary">• Create progress.txt</text>
+  <text x="56" y="182" dominant-baseline="central" font-size="8" class="text-primary">• Initial git commit</text>
+  <text x="56" y="198" dominant-baseline="central" font-size="7" class="text-secondary">One-time setup</text>
+
+  <!-- Context Bridge -->
+  <rect x="245" y="62" width="190" height="150" rx="8" class="box-data"/>
+  <g transform="translate(340, 80)" class="icon">
+    <rect x="-7" y="-9" width="14" height="18" rx="2"/>
+    <line x1="-4" y1="-3" x2="4" y2="-3"/>
+    <line x1="-4" y1="1" x2="4" y2="1"/>
+    <line x1="-4" y1="5" x2="1" y2="5"/>
+  </g>
+  <text x="340" y="98" text-anchor="middle" dominant-baseline="central" font-size="11" font-weight="700" class="text-primary">Context Bridge</text>
+  <text x="340" y="114" text-anchor="middle" dominant-baseline="central" font-size="8" class="text-secondary">Persistent artifacts on disk</text>
+  <text x="261" y="134" dominant-baseline="central" font-size="8" class="text-primary">• init.sh</text>
+  <text x="261" y="150" dominant-baseline="central" font-size="8" class="text-primary">• feature-list.json</text>
+  <text x="261" y="166" dominant-baseline="central" font-size="8" class="text-primary">• claude-progress.txt</text>
+  <text x="261" y="182" dominant-baseline="central" font-size="8" class="text-primary">• git history</text>
+  <text x="261" y="198" dominant-baseline="central" font-size="7" class="text-secondary">Lossless · Always available</text>
+
+  <!-- Sessions 2..N: Coder -->
+  <rect x="485" y="62" width="155" height="150" rx="8" class="box-tool"/>
+  <g transform="translate(563, 80)" class="icon">
+    <rect x="-8" y="-6" width="16" height="12" rx="2"/>
+    <polyline points="-4,-2 -1.5,1 -4,4"/>
+    <line x1="0" y1="4" x2="4" y2="4"/>
+  </g>
+  <text x="563" y="98" text-anchor="middle" dominant-baseline="central" font-size="11" font-weight="700" class="text-primary">Coder</text>
+  <text x="563" y="114" text-anchor="middle" dominant-baseline="central" font-size="8" class="text-secondary">Sessions 2..N</text>
+  <text x="501" y="134" dominant-baseline="central" font-size="8" class="text-primary">• Read progress</text>
+  <text x="501" y="150" dominant-baseline="central" font-size="8" class="text-primary">• Select one feature</text>
+  <text x="501" y="166" dominant-baseline="central" font-size="8" class="text-primary">• Implement + verify</text>
+  <text x="501" y="182" dominant-baseline="central" font-size="8" class="text-primary">• Commit + update</text>
+  <text x="501" y="198" dominant-baseline="central" font-size="7" class="text-secondary">One feature at a time</text>
+
+  <!-- Arrows -->
+  <line x1="195" y1="120" x2="245" y2="120" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
+  <text x="220" y="112" text-anchor="middle" dominant-baseline="central" font-size="7" class="text-secondary">creates</text>
+
+  <line x1="435" y1="120" x2="485" y2="120" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
+  <text x="460" y="112" text-anchor="middle" dominant-baseline="central" font-size="7" class="text-secondary">reads</text>
+
+  <line x1="485" y1="180" x2="435" y2="180" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
+  <text x="460" y="188" text-anchor="middle" dominant-baseline="central" font-size="7" class="text-secondary">updates</text>
+
+  <!-- Bottom -->
+  <text x="340" y="240" text-anchor="middle" dominant-baseline="central" font-size="10" font-weight="700" class="text-primary">Each session is self-contained</text>
+  <text x="340" y="260" text-anchor="middle" dominant-baseline="central" font-size="9" class="text-secondary">Reads from durable artifacts, does incremental work, leaves clean state for the next session</text>
+</svg>

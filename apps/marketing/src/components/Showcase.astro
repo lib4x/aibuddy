@@ -1,0 +1,66 @@
+---
+import { Icon } from "astro-icon/components";
+
+// "What's in Zapvol?" — left text block + right subsystem grid
+const subsystems = [
+  { icon: "ph:lightning-bold", name: "Agent Engine", detail: "ReAct loop" },
+  { icon: "ph:stack-bold", name: "Prompt", detail: "4-layer pipeline" },
+  { icon: "ph:toolbox-bold", name: "Tool Registry", detail: "MCP dispatch" },
+  { icon: "ph:funnel-bold", name: "Compaction", detail: "3-tier progressive" },
+  { icon: "ph:brain-bold", name: "Memory", detail: "Cross-session" },
+  { icon: "ph:cube-bold", name: "Sandbox", detail: "Node / Daytona / E2B" },
+  { icon: "ph:list-checks-bold", name: "Planning", detail: "write_todos" },
+  { icon: "ph:puzzle-piece-bold", name: "Skills", detail: "agentskills.io" },
+  { icon: "ph:users-three-bold", name: "Teams", detail: "Multi-agent" },
+]
+---
+
+<section id="showcase" class="relative">
+  <div class="bg-grid absolute inset-0"></div>
+
+  <div class="relative mx-auto max-w-[1200px] px-6 py-24 sm:py-32">
+    <div class="grid grid-cols-1 items-center gap-16 lg:grid-cols-2">
+      <!-- Left: text block -->
+      <div>
+        <p class="mb-3 text-[11px] font-semibold uppercase tracking-[0.2em] text-text-tertiary">
+          Core Architecture
+        </p>
+        <h2 class="text-3xl font-extrabold tracking-tight text-text-primary sm:text-4xl">
+          What's in <span class="text-gradient">Zapvol</span>?
+        </h2>
+        <p class="mt-5 text-base leading-relaxed text-text-secondary">
+          A production-grade agent runtime — not a wrapper. Nine subsystems handle
+          everything from prompt assembly to multi-agent orchestration, with three-tier
+          context compaction that keeps 100K+ token sessions manageable.
+        </p>
+
+        <!-- Key numbers -->
+        <div class="mt-10 flex gap-10">
+          <div>
+            <div class="text-4xl font-extrabold text-accent">9</div>
+            <div class="mt-1 text-xs text-text-tertiary">Subsystems</div>
+          </div>
+          <div>
+            <div class="text-4xl font-extrabold text-accent">20+</div>
+            <div class="mt-1 text-xs text-text-tertiary">Built-in Tools</div>
+          </div>
+          <div>
+            <div class="text-4xl font-extrabold text-accent">3</div>
+            <div class="mt-1 text-xs text-text-tertiary">Compression Tiers</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Right: subsystem grid -->
+      <div class="grid grid-cols-3 gap-3">
+        {subsystems.map((item) => (
+          <div class="clean-card flex flex-col items-center px-3 py-5 text-center">
+            <Icon name={item.icon} class="h-5 w-5 text-accent" />
+            <div class="mt-2 text-xs font-bold text-text-primary">{item.name}</div>
+            <div class="mt-0.5 text-[10px] text-text-tertiary">{item.detail}</div>
+          </div>
+        ))}
+      </div>
+    </div>
+  </div>
+</section>

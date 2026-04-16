@@ -75,8 +75,7 @@ function buildMergedPart(
   // 检测 dropped：当前 displayTodo 是否在 next group 的合并 todos 中消失
   const prevDisplayId = getDisplayTodo(authoritativeTodos)?.id;
   const nextTodos = next ? getTodos(next) : undefined;
-  const wasDropped =
-    !!prevDisplayId && !!nextTodos && !nextTodos.some((t) => t.id === prevDisplayId);
+  const wasDropped = !!prevDisplayId && !!nextTodos && !nextTodos.some((t) => t.id === prevDisplayId);
 
   // 同步从 next.output.corrections 取出对应的解释（供 UI 显示提示文案）
   const droppedCorrection: TodoCorrection | undefined = wasDropped
@@ -232,8 +231,7 @@ function computeMergedParts(
     if (next) {
       const prevDisplayId = getDisplayTodo(getTodos(currentGroup))?.id;
       const nextTodos = getTodos(next);
-      const wasDropped =
-        !!prevDisplayId && !!nextTodos && !nextTodos.some((t) => t.id === prevDisplayId);
+      const wasDropped = !!prevDisplayId && !!nextTodos && !nextTodos.some((t) => t.id === prevDisplayId);
       if (wasDropped && subparts.length === 0) {
         currentGroup = null;
         currentAllDone = false;
@@ -376,15 +374,9 @@ export function useAgentMessage(message: ZapvolMessage, isStreaming?: boolean): 
   const memo = memoRef.current;
   const parts = message.parts as ZapvolMessagePart[];
   const finishReason =
-    message.role === "assistant"
-      ? (message.metadata as AssistantMetadata | undefined)?.finishReason
-      : undefined;
+    message.role === "assistant" ? (message.metadata as AssistantMetadata | undefined)?.finishReason : undefined;
 
-  if (
-    parts === memo.sourceParts &&
-    isStreaming === memo.lastIsStreaming &&
-    finishReason === memo.lastFinishReason
-  ) {
+  if (parts === memo.sourceParts && isStreaming === memo.lastIsStreaming && finishReason === memo.lastFinishReason) {
     return memo.processedParts;
   }
 

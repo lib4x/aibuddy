@@ -309,7 +309,7 @@ function filterExistingSummaries(messages: UIMessage[]): UIMessage[] {
         p.type === "text" &&
         (p.text.startsWith("[Context summary of previous") ||
           p.text.startsWith("[Context summary of completed") ||
-          // Round summary（prepareInitialMessages 的跨轮摘要 + compactRounds 运行时降级产物）
+          // Round summary（restoreMessages 的跨轮摘要 + compactRounds 运行时降级产物）
           p.text.startsWith("[Round summary]")),
     );
   });
@@ -336,6 +336,8 @@ function filterExistingSummaries(messages: UIMessage[]): UIMessage[] {
  * @param truncatedAssistantIdx  truncated 中目标 assistant 的位置
  * @param original               未经 tool truncation 的 UIMessage 列表（提供 LLM 高质量输入）
  * @param originalAssistantIdx   original 中对应 assistant 的位置（与 truncatedAssistantIdx 同序）
+ * @param deps
+ * @param stageState
  */
 async function tryStageCompactionAt(
   truncated: UIMessage[],
@@ -385,9 +387,7 @@ async function tryStageCompactionAt(
   if (uncached.length > 0) {
     // 从 original 中对应 assistant 取完整 parts（未经工具截断，摘要质量更高）
     const originalPartsMap =
-      originalAssistantIdx >= 0
-        ? resolveOriginalGroupParts(uncached, original[originalAssistantIdx].parts)
-        : undefined;
+      originalAssistantIdx >= 0 ? resolveOriginalGroupParts(uncached, original[originalAssistantIdx].parts) : undefined;
 
     const summaries = await batchSummarizeStages(deps, uncached, originalPartsMap);
     if (!summaries) return null; // LLM 失败 → 回退
@@ -476,6 +476,7 @@ const stageBatchSummarySchema = z.object({
  * 将所有未缓存的已完成组打包为一次 LLM 调用，schema 输出为 stages 数组。
  * 使用 original（未截断）的 parts 提高摘要质量。
  *
+ * @param deps
  * @param groups             待压缩的已完成阶段组
  * @param originalPartsMap   anchorToolCallId → original parts 的映射（未经工具截断，可选）
  * @returns StageSummary[] | null（LLM 失败或长度不匹配时返回 null）

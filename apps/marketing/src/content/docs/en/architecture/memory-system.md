@@ -2,7 +2,7 @@
 title: Memory System
 description: Sandbox filesystem-based cross-session persistent memory — auto-extraction, explicit save, smart recall
 lang: en
-order: 5
+order: 9
 ---
 
 ## Overview
@@ -158,12 +158,9 @@ or vector similarity.
 Both tools are registered as the `"memory"` config group (same pattern as `filesystem` containing 6 tools):
 
 ```typescript
-// register-core-tools.ts
-registerToolConfig(memoryServerConfig);
-registerToolNameMappings({
-  save_memory: "memory",
-  recall_memory: "memory",
-});
+// init-tools.ts
+toolRegistry.register(memoryServerConfig);
+// Name mappings derived from TOOL_NAME_TO_KEY in @zapvol/common
 ```
 
 Tools only activate when `context.memorySandbox` is present. When missing, `prompt()` returns an empty string and

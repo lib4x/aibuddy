@@ -22,8 +22,8 @@ export function createServerMcpToolProvider(mcpService: McpServiceInstance): Mcp
 
         if (validServers.length === 0) return undefined;
 
-        await mcpClientManager.connectForTask(taskId, validServers);
-        const allTools = await mcpClientManager.getToolsForTask(taskId);
+        await mcpClientManager.connect(taskId, validServers);
+        const allTools = await mcpClientManager.getTools(taskId);
 
         const permissions = await mcpService.loadUserToolPermissions(
           userId,
@@ -49,7 +49,7 @@ export function createServerMcpToolProvider(mcpService: McpServiceInstance): Mcp
     },
 
     async disconnect(taskId) {
-      void mcpClientManager.disconnectTask(taskId);
+      void mcpClientManager.disconnect(taskId);
     },
   };
 }

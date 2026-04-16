@@ -32,12 +32,7 @@ export function DataTablePagination<TData>({
           <SelectTrigger size="sm" className="w-20">
             <SelectValue />
           </SelectTrigger>
-          <SelectContent
-            position="popper"
-            side="top"
-            align="center"
-            className="min-w-[var(--radix-select-trigger-width)]"
-          >
+          <SelectContent matchTriggerWidth side="top" align="center">
             {pageSizeOptions.map((size) => (
               <SelectItem key={size} value={`${size}`}>
                 {size}

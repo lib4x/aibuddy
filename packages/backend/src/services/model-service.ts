@@ -1,19 +1,34 @@
 import type { Model, ModelTier } from "@zapvol/common";
 import { isTierAccessible } from "@zapvol/common";
 
+import type { ProviderKey } from "../agent/model";
 import { AppError } from "../app-error";
 import type { Logger } from "../logger";
 import { noopLogger } from "../logger";
 import type { ModelRepository } from "../repositories/model-repository";
+import type { ApiKeyServiceInstance } from "./api-key-service";
 
-export function createModelService(repo: ModelRepository, log: Logger = noopLogger) {
+export interface ResolvedModel {
+  slug: string;
+  gatewayModelId: string;
+  isUserKey: boolean;
+  contextWindow: number;
+  /** BYOK provider key — present when isUserKey is true */
+  providerKey?: ProviderKey;
+}
+
+export function createModelService(
+  repo: ModelRepository,
+  apiKeyService: ApiKeyServiceInstance,
+  log: Logger = noopLogger,
+) {
   return {
     async list(): Promise<Model[]> {
       return repo.list();
     },
 
-    async getBySlug(slug: string): Promise<Model> {
-      const row = await repo.getBySlug(slug);
+    async getSysModelBySlug(slug: string): Promise<Model> {
+      const row = await repo.getSysModelBySlug(slug);
       if (!row) throw AppError.notFound("Model not found");
       return row;
     },
@@ -33,83 +48,67 @@ export function createModelService(repo: ModelRepository, log: Logger = noopLogg
     },
 
     /**
-     * Resolve model slug with tier + BYOK validation.
+     * Resolve model slug + provider to a concrete gateway model ID.
      *
-     * Priority:
-     * 1. No explicit slug → use tier default model
-     * 2. User has own API key for provider → allow any enabled model
-     * 3. System key → check tier permission via minTier
+     * `modelProvider` determines the resolution path:
+     * - `"platform"` → system catalog, use gateway (tier-gated)
+     * - `"openai"` / `"anthropic"` / ... → BYOK provider name, use user's key
+     *
+     * When modelProvider is a provider string (not "platform"), it doubles as:
+     * 1. The provider to look up the user's API key
+     * 2. The prefix for gatewayModelId (`${modelProvider}/${slug}`)
      */
-    async resolveModelSlug(
+    async resolveModel(
       userId: string,
       tier: ModelTier,
-      explicitSlug?: string,
-    ): Promise<{ slug: string; gatewayModelId: string; isUserKey: boolean; contextWindow: number }> {
-      if (!explicitSlug) {
-        const tierCfg = await repo.getTierConfig(tier);
-        if (!tierCfg?.defaultModelSlug) {
-          throw new AppError("INTERNAL", `Default model not found for tier: ${tier}`, 500);
+      modelSlug: string,
+      modelProvider: string,
+    ): Promise<ResolvedModel> {
+      // Platform model → system catalog, gateway key, tier-gated
+      if (modelProvider === "platform") {
+        const model = await repo.getSysModelBySlug(modelSlug);
+        if (!model) throw AppError.notFound(`Unknown model: ${modelSlug}`);
+        if (!model.enabled) throw AppError.forbidden(`Model ${modelSlug} is disabled`);
+        if (!isTierAccessible(tier, model.minTier)) {
+          throw AppError.forbidden(`模型 ${model.name} 需要 ${model.minTier} 及以上套餐，或提供自己的 API Key`);
         }
+        log.info("model.resolved", { slug: modelSlug, userId, isUserKey: false, source: "platform" });
+        return { slug: modelSlug, gatewayModelId: modelSlug, isUserKey: false, contextWindow: model.contextWindow };
+      }
+
+      // BYOK — modelProvider is the provider name (e.g. "openai", "anthropic")
+      const providerKey = await apiKeyService.loadProviderKey(userId, modelProvider);
+      if (!providerKey) {
+        throw AppError.validation(`API key not found for provider "${modelProvider}". Please add your API key first.`);
+      }
+
+      // Try user_model table first (custom models like deepseek-chat)
+      const userModel = await repo.getUserModelBySlug(userId, modelSlug, modelProvider);
+      if (userModel) {
+        log.info("model.resolved", { slug: modelSlug, userId, isUserKey: true, provider: userModel.provider });
         return {
-          slug: tierCfg.defaultModelSlug,
-          gatewayModelId: tierCfg.defaultModelGatewayId ?? tierCfg.defaultModelSlug,
-          isUserKey: false,
-          contextWindow: tierCfg.defaultModelContextWindow ?? 128000,
-        };
-      }
-
-      const model = await repo.getBySlug(explicitSlug);
-
-      // User BYOK model — not in system catalog, stored in user_model table
-      if (!model) {
-        const userModel = await repo.getUserModelBySlug?.(userId, explicitSlug);
-        if (userModel) {
-          log.info("model.resolved", { slug: explicitSlug, userId, isUserKey: true, source: "user_model" });
-          return {
-            slug: explicitSlug,
-            gatewayModelId: `${userModel.provider}/${explicitSlug}`,
-            isUserKey: true,
-            contextWindow: userModel.contextWindow,
-          };
-        }
-        throw AppError.notFound(`Unknown model: ${explicitSlug}`);
-      }
-
-      if (!model.enabled) {
-        throw AppError.forbidden(`Model ${explicitSlug} is disabled`);
-      }
-
-      // Check for user's own API key (BYOK)
-      const hasKey = await repo.hasUserKey(userId, model.provider);
-      if (hasKey) {
-        return {
-          slug: explicitSlug,
-          gatewayModelId: explicitSlug,
+          slug: modelSlug,
+          gatewayModelId: `${userModel.provider}/${modelSlug}`,
           isUserKey: true,
-          contextWindow: model.contextWindow,
+          contextWindow: userModel.contextWindow,
+          providerKey,
         };
       }
 
-      // System key: check tier permission
-      if (!isTierAccessible(tier, model.minTier)) {
-        throw AppError.forbidden(`模型 ${model.name} 需要 ${model.minTier} 及以上套餐，或提供自己的 API Key`);
+      // System model used with user's own key (e.g. claude-sonnet-4.5 via user's anthropic key)
+      const sysModel = await repo.getSysModelBySlug(modelSlug);
+      if (sysModel?.enabled) {
+        log.info("model.resolved", { slug: modelSlug, userId, isUserKey: true, provider: modelProvider });
+        return {
+          slug: modelSlug,
+          gatewayModelId: `${modelProvider}/${modelSlug}`,
+          isUserKey: true,
+          contextWindow: sysModel.contextWindow,
+          providerKey,
+        };
       }
 
-      log.info("model.resolved", { slug: explicitSlug, userId, isUserKey: false });
-      return {
-        slug: explicitSlug,
-        gatewayModelId: explicitSlug,
-        isUserKey: false,
-        contextWindow: model.contextWindow,
-      };
-    },
-
-    async getCompactionModelId(tier: ModelTier): Promise<string> {
-      const tierCfg = await repo.getTierConfig(tier);
-      if (!tierCfg?.compactionModelSlug) {
-        throw new AppError("INTERNAL", `Compaction model not found for tier: ${tier}`, 500);
-      }
-      return tierCfg.compactionModelGatewayId ?? tierCfg.compactionModelSlug;
+      throw AppError.notFound(`Unknown model: ${modelSlug} (provider: ${modelProvider})`);
     },
   };
 }

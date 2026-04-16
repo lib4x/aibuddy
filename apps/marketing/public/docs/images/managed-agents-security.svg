@@ -1,0 +1,121 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 620 300" font-family="'IBM Plex Mono', monospace">
+  <style>
+        @font-face {
+      font-family: 'IBM Plex Mono';
+      src: url('/fonts/ibm-plex-mono-latin.woff2') format('woff2');
+      unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;
+      font-display: block;
+    }
+    @font-face {
+      font-family: 'IBM Plex Mono';
+      src: url('/fonts/ibm-plex-mono-latin-ext.woff2') format('woff2');
+      unicode-range: U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF;
+      font-display: block;
+    }
+
+    .bg { fill: transparent }
+    .text-primary { fill: #1f2937 }
+    .text-secondary { fill: #6b7280 }
+    .arrow { stroke: #9ca3af }
+    .arrow-head { fill: #9ca3af }
+    .dash { stroke: #9ca3af; stroke-dasharray: 4,3 }
+    .icon { stroke: #9ca3af; fill: none; stroke-width: 1.2; stroke-linecap: round; stroke-linejoin: round }
+    .box-ai { fill: #c7d2fe }
+    .box-data { fill: #bfdbfe }
+    .box-tool { fill: #ccfbf1 }
+    .box-coord { fill: #fecdd3 }
+
+    @media (prefers-color-scheme: dark) {
+      .text-primary { fill: #f3f4f6 }
+      .text-secondary { fill: #9ca3af }
+      .arrow { stroke: #6b7280 }
+      .arrow-head { fill: #6b7280 }
+      .dash { stroke: #6b7280 }
+      .icon { stroke: #6b7280 }
+      .box-ai { fill: #1e1b4b }
+      .box-data { fill: #1e3a5f }
+      .box-tool { fill: #042f2e }
+      .box-coord { fill: #4c0519 }
+    }
+  </style>
+
+  <defs>
+    <marker id="arr" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 0 1 L 7 4 L 0 7 z" class="arrow-head"/>
+    </marker>
+  </defs>
+
+  <rect width="620" height="300" class="bg"/>
+
+  <!-- Title -->
+  <text x="310" y="24" text-anchor="middle" dominant-baseline="central" font-size="14" font-weight="700" class="text-primary">Security Boundary — Credential Isolation</text>
+  <text x="310" y="42" text-anchor="middle" dominant-baseline="central" font-size="9" class="text-secondary">Tokens never enter the execution environment — structural, not policy</text>
+
+  <!-- Harness -->
+  <rect x="40" y="64" width="140" height="68" rx="8" class="box-ai"/>
+  <g transform="translate(110, 82)" class="icon">
+    <line x1="0" y1="-7" x2="0" y2="7"/>
+    <line x1="-6" y1="-3.5" x2="6" y2="3.5"/>
+    <line x1="-6" y1="3.5" x2="6" y2="-3.5"/>
+    <circle cx="0" cy="0" r="2" fill="#9ca3af" stroke="none"/>
+  </g>
+  <text x="110" y="104" text-anchor="middle" dominant-baseline="central" font-size="11" font-weight="700" class="text-primary">Harness</text>
+  <text x="110" y="118" text-anchor="middle" dominant-baseline="central" font-size="8" class="text-secondary">Brain</text>
+
+  <!-- Proxy -->
+  <rect x="240" y="64" width="140" height="68" rx="8" class="box-coord"/>
+  <g transform="translate(310, 82)" class="icon">
+    <path d="M0,-8 L7,-4.5 V0 C7,5 0,8 0,8 S-7,5 -7,0 V-4.5 Z"/>
+    <polyline points="-2.5,0 -1,2.5 3,-2"/>
+  </g>
+  <text x="310" y="104" text-anchor="middle" dominant-baseline="central" font-size="11" font-weight="700" class="text-primary">Proxy</text>
+  <text x="310" y="118" text-anchor="middle" dominant-baseline="central" font-size="8" class="text-secondary">Auth gateway</text>
+
+  <!-- Vault -->
+  <rect x="440" y="64" width="140" height="68" rx="8" class="box-data"/>
+  <g transform="translate(510, 82)" class="icon">
+    <rect x="-6" y="-1" width="12" height="9" rx="1.5"/>
+    <path d="M-3,-1 V-4.5 C-3,-7.5 3,-7.5 3,-4.5 V-1"/>
+  </g>
+  <text x="510" y="104" text-anchor="middle" dominant-baseline="central" font-size="11" font-weight="700" class="text-primary">Vault</text>
+  <text x="510" y="118" text-anchor="middle" dominant-baseline="central" font-size="8" class="text-secondary">Credential store</text>
+
+  <!-- Arrows -->
+  <line x1="180" y1="92" x2="240" y2="92" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
+  <text x="210" y="84" text-anchor="middle" dominant-baseline="central" font-size="7" class="text-secondary">① session ID</text>
+  <line x1="380" y1="92" x2="440" y2="92" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
+  <text x="410" y="84" text-anchor="middle" dominant-baseline="central" font-size="7" class="text-secondary">② credential</text>
+
+  <!-- Return flow -->
+  <text x="310" y="152" text-anchor="middle" dominant-baseline="central" font-size="9" class="text-secondary">③ Proxy calls external service with credential → returns result to Harness</text>
+
+  <!-- Isolation boundary -->
+  <line x1="40" y1="174" x2="580" y2="174" class="dash" stroke-width="1"/>
+  <text x="310" y="188" text-anchor="middle" dominant-baseline="central" font-size="9" font-weight="600" class="text-primary">Structural Isolation Boundary</text>
+
+  <!-- Sandbox (centered layout) -->
+  <rect x="40" y="204" width="140" height="58" rx="8" class="box-tool"/>
+  <g transform="translate(110, 218)" class="icon">
+    <rect x="-8" y="-6" width="16" height="12" rx="2"/>
+    <polyline points="-4,-2 -1.5,1 -4,4"/>
+    <line x1="0" y1="4" x2="4" y2="4"/>
+  </g>
+  <text x="110" y="238" text-anchor="middle" dominant-baseline="central" font-size="11" font-weight="700" class="text-primary">Sandbox</text>
+  <text x="110" y="252" text-anchor="middle" dominant-baseline="central" font-size="8" class="text-secondary">Code runs here</text>
+
+  <!-- X mark isolation -->
+  <line x1="180" y1="233" x2="440" y2="233" class="dash" stroke-width="1"/>
+  <text x="310" y="226" text-anchor="middle" dominant-baseline="central" font-size="9" font-weight="600" class="text-primary">✕ Never reachable</text>
+
+  <!-- Vault echo (centered layout) -->
+  <rect x="440" y="204" width="140" height="58" rx="8" class="box-data"/>
+  <g transform="translate(510, 218)" class="icon">
+    <rect x="-6" y="-1" width="12" height="9" rx="1.5"/>
+    <path d="M-3,-1 V-4.5 C-3,-7.5 3,-7.5 3,-4.5 V-1"/>
+  </g>
+  <text x="510" y="238" text-anchor="middle" dominant-baseline="central" font-size="11" font-weight="700" class="text-primary">Vault</text>
+  <text x="510" y="252" text-anchor="middle" dominant-baseline="central" font-size="8" class="text-secondary">Secrets live here</text>
+
+  <!-- Bottom -->
+  <text x="310" y="282" text-anchor="middle" dominant-baseline="central" font-size="9" class="text-secondary">Prompt injection with full sandbox control → zero credential exfiltration</text>
+</svg>

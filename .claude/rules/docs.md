@@ -7,6 +7,74 @@ paths:
 
 # Documentation & Marketing Site Guide
 
+## Diagram Tool Choice — Mermaid vs SVG
+
+The project uses **hand-authored SVG for all diagrams except sequence diagrams**. Mermaid is scoped to one specific
+scenario — `sequenceDiagram`:
+
+### The rule (exhaustive)
+
+| Diagram type                                                     | Tool                            |
+| ---------------------------------------------------------------- | ------------------------------- |
+| **Sequence diagram** — actors / components interacting over time | **Mermaid** (`sequenceDiagram`) |
+| Everything else                                                  | **SVG**                         |
+
+**Everything else** explicitly includes: flowcharts, state machines, gantt / timelines (including entity-lifetime
+charts), class diagrams, ER diagrams, architecture maps, dependency trees, pipelines, layer stacks, side-by-side
+comparisons, and cycle / loop diagrams.
+
+### Why only sequence diagrams
+
+Sequence diagrams are genuinely painful to hand-author — inserting a single message between two actors forces every
+subsequent message's y-coord to shift, activation bars to reposition, and crossing-line routing to recompute. Mermaid's
+`sequenceDiagram` auto-layout handles all of this from a 10-line text source.
+
+All other diagram types — including gantt / entity-lifetime charts that conceptually look similar — either have visual
+storytelling elements that matter (band widths, color layering, custom spatial metaphors) or Mermaid's default styling
+(axis ticks, section stripes, task bar colors) doesn't integrate with the flat-modern aesthetic without fragile
+multi-class CSS overrides. Hand-SVG remains the cheaper and prettier option for everything except sequence flow.
+
+### Mermaid — how to use
+
+Mermaid code blocks in markdown are transformed by a small remark plugin (`src/integrations/remark-mermaid-raw.mjs`)
+into `<div class="mermaid">...</div>` HTML. The client-side runtime in `DocsLayout.astro` lazy-loads `mermaid` on pages
+with diagrams, applies the theme variables matching the site palette, and renders in-place. Pages without sequence
+diagrams never download the Mermaid bundle.
+
+Author diagrams as fenced code blocks with the `mermaid` language tag:
+
+````md
+```mermaid
+sequenceDiagram
+  actor Client
+  participant Orch as Task Orchestrator
+  participant Engine as Agent Engine
+  Client->>Orch: POST /task/execute
+  Orch->>Engine: runAgentStream(params)
+  Engine-->>Orch: AgentRunResult
+  Orch-->>Client: SSE stream
+```
+````
+
+Use `Note over Actor1,Actor2: Phase label` to mark phase boundaries without introducing extra visual weight. Parallel /
+alternative branches use Mermaid `par / alt` blocks. For asynchronous side-effects (fire-and-forget jobs), prefer
+self-messages (`Orch->>Orch: enqueue job`) rather than pretending there's a reply.
+
+### Mermaid theme alignment
+
+The DocsLayout runtime passes `themeVariables` + `themeCSS` that mirror the SVG palette
+(`box-ai / box-data / box-tool / box-user / box-warn / box-coord`) and handles dark mode by reading `data-theme` on
+`<html>` plus a `MutationObserver` that re-renders on theme toggle.
+
+**Do not** set per-diagram themes via the `%%{init: { 'theme': ... } }%%` directive. Authors write pure Mermaid source;
+the layout enforces consistent theming.
+
+**No per-participant styling in sequence diagrams.** Mermaid `sequenceDiagram` does not support `classDef` / `class`
+syntax — those are flowchart-only features. Participant colors are controlled globally via `themeVariables` in the
+DocsLayout runtime config. Do not attempt to add `class` statements to sequence diagrams.
+
+---
+
 ## SVG Dark Mode Requirement
 
 The docs site uses `data-theme` attribute for theme switching, synced with `color-scheme` on the root element. SVGs
@@ -63,7 +131,7 @@ Linear top-to-bottom flow. Each section is a full-width band.
 Tree layout with parent → children relationships where nodes share the same role.
 
 - **Rule**: Color the 1-2 hero nodes. Children/leaves use `box-neutral` (white + thin border).
-- **Boxes**: Most nodes are white with `stroke: #e5e7eb` (0.5px). Hero node(s) get accent fill (no stroke).
+- **Boxes**: Most nodes are white with `stroke: #d1d5db` (0.5px). Hero node(s) get accent fill (no stroke).
 - **Arrow annotations**: Add small text labels near arrows to explain relationships.
 
 **Scenario B2 — Layered Hierarchy** (e.g., dependency-graph)
@@ -131,16 +199,22 @@ Central element with numbered steps flowing in a circle.
 
 ### Box Style by Context
 
-| Context            | Fill                                       | Stroke                              | When                              |
-| ------------------ | ------------------------------------------ | ----------------------------------- | --------------------------------- |
-| Hero / accent box  | Semantic pastel (e.g., `box-ai`)           | `none`                              | 1-2 key elements per diagram      |
-| Default box        | `box-neutral` (`#f3f4f6` / dark `#1f2937`) | `#e5e7eb` / dark `#374151`, `0.5px` | Most boxes in tree/comparison     |
-| Section band       | Semantic pastel                            | `none`                              | Full-width rows in pipeline/layer |
-| Marketing/isolated | `box-neutral`                              | `#d1d5db`, `0.5px`, dashed          | Isolated/optional elements        |
+| Context           | Fill                                       | Stroke                              | When                              |
+| ----------------- | ------------------------------------------ | ----------------------------------- | --------------------------------- |
+| Hero / accent box | Semantic pastel (e.g., `box-ai`)           | `none`                              | 1-2 key elements per diagram      |
+| Default box       | `box-neutral` (`#f9fafb` / dark `#111827`) | `#d1d5db` / dark `#374151`, `0.5px` | Most boxes in tree/comparison     |
+| Section band      | Semantic pastel                            | `none`                              | Full-width rows in pipeline/layer |
+| Group border      | `none` (transparent)                       | `#d1d5db`, `0.5px`, dashed          | Grouping related elements         |
 
 ### Font
 
-Use `font-family="'Libertinus Mono', monospace"` on the root `<svg>` element.
+Use `font-family="'IBM Plex Mono', monospace"` on the root `<svg>` element.
+
+**Critical**: SVGs are loaded via `<img>` from markdown (`![](xxx.svg)`), which means the browser **cannot** access
+page-loaded webfonts. To make IBM Plex Mono actually render, each SVG must include its own `@font-face` declarations
+referencing the same-origin font files at `/fonts/ibm-plex-mono-latin.woff2` and `/fonts/ibm-plex-mono-latin-ext.woff2`.
+The two `@font-face` blocks at the top of every SVG's `<style>` element handle this — see the SVG Template below.
+Without them, the SVG silently falls back to the system monospace font.
 
 ### Typography Hierarchy
 
@@ -168,7 +242,8 @@ Use `font-family="'Libertinus Mono', monospace"` on the root `<svg>` element.
 - **No `filter`** — no shadows, no blur
 - **Fill only** — soft pastel in light mode, deep shade in dark mode
 - **Border radius**: `rx="8"` for all boxes, `rx="16"` or `rx=height/2` for pills
-- **No nesting** — avoid inner boxes. If sub-items are needed, use text lines inside the parent box.
+- **One level of nesting max** — accent box may contain `box-neutral` sub-boxes for internal components (e.g., service
+  modules). Never nest accent inside accent.
 
 ### Spacing Standards
 
@@ -203,13 +278,14 @@ mobile, PDF).
 
 **Use instead:**
 
-| Need                        | Solution                          | Example                                |
-| --------------------------- | --------------------------------- | -------------------------------------- | ----- | ------ | ----------- | --- |
-| Complex flow / architecture | SVG image                         | `![Flow](/docs/images/xxx.svg)`        |
-| Simple state chain          | Inline code with `→`              | `` `pending → in_progress → done` ``   |
-| Step sequence               | Numbered list                     | `1. Spawn 2. Run 3. Return`            |
-| State grouping / comparison | Table                             | `                                      | Phase | States | Description | `   |
-| Directory tree              | Code block with ASCII-safe indent | Use spaces + `├──` only for file trees |
+| Need                                                                                  | Solution                             | Example                                                         |
+| ------------------------------------------------------------------------------------- | ------------------------------------ | --------------------------------------------------------------- |
+| Sequence diagram (actors / components over time)                                      | Mermaid `sequenceDiagram` code block | See [Diagram Tool Choice](#diagram-tool-choice--mermaid-vs-svg) |
+| Any other diagram (flowchart, state, gantt, pipeline, layer stack, architecture, ...) | SVG image                            | `![Flow](/docs/images/xxx.svg)`                                 |
+| Simple state chain                                                                    | Inline code with `→`                 | `` `pending → in_progress → done` ``                            |
+| Step sequence                                                                         | Numbered list                        | `1. Spawn 2. Run 3. Return`                                     |
+| State grouping / comparison                                                           | Table                                | Markdown table with headers                                     |
+| Directory tree                                                                        | Code block with ASCII-safe indent    | Use spaces + `├──` only for file trees                          |
 
 **File/directory trees** are the sole exception — `├──` / `└──` are acceptable in code blocks for showing file structure
 because they are always rendered in monospace context and their alignment is stable.
@@ -218,26 +294,38 @@ because they are always rendered in monospace context and their alignment is sta
 
 ## CSS Class Naming Convention
 
-| Pattern                  | Usage                             | Example                             |
-| ------------------------ | --------------------------------- | ----------------------------------- |
-| `.box-{role}`            | Fill-only rect (no stroke)        | `.box-ai`, `.box-tool`, `.box-data` |
-| `.pill-{role}`           | Fill-only pill with `rx=height/2` | `.pill-user`                        |
-| `.text-primary`          | Universal primary text            | Always `#1f2937` / dark `#f3f4f6`   |
-| `.text-secondary`        | Universal secondary text          | Always `#6b7280` / dark `#9ca3af`   |
-| `.arrow` / `.arrow-head` | Neutral arrow line/marker         | `#9ca3af` / dark `#6b7280`          |
-| `.spread`                | Fan-out/fan-in connector          | Lighter than arrow                  |
-| `.bg`                    | Always `fill: transparent`        | Canvas background                   |
-
-**Removed** (not used in flat style): `.box-inner-*`, `.text-{role}`, `.text-{role}-sub`, `.bar-{role}`,
-`.text-on-accent`, `.border`, `.note-bg`, `.arrow-{role}`, stroke-based classes.
+| Pattern                  | Usage                             | Example                                    |
+| ------------------------ | --------------------------------- | ------------------------------------------ |
+| `.box-{role}`            | Fill-only rect (no stroke)        | `.box-ai`, `.box-tool`, `.box-coord`       |
+| `.box-neutral`           | White fill + thin gray-300 stroke | Inner sub-boxes, default/non-hero elements |
+| `.pill-{role}`           | Fill-only pill with `rx=height/2` | `.pill-user`                               |
+| `.text-primary`          | Universal primary text            | Always `#1f2937` / dark `#f3f4f6`          |
+| `.text-secondary`        | Universal secondary text          | Always `#6b7280` / dark `#9ca3af`          |
+| `.arrow` / `.arrow-head` | Neutral arrow line/marker         | `#9ca3af` / dark `#6b7280`                 |
+| `.spread`                | Fan-out/fan-in connector          | Lighter than arrow                         |
+| `.group`                 | Dashed grouping border (no fill)  | `stroke: #d1d5db; stroke-dasharray: 4,3`   |
+| `.bg`                    | Always `fill: transparent`        | Canvas background                          |
 
 ---
 
 ## SVG Template
 
 ```svg
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="..." font-family="'Libertinus Mono', monospace">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="..." font-family="'IBM Plex Mono', monospace">
   <style>
+    @font-face {
+      font-family: 'IBM Plex Mono';
+      src: url('/fonts/ibm-plex-mono-latin.woff2') format('woff2');
+      unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+2074, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+      font-display: block;
+    }
+    @font-face {
+      font-family: 'IBM Plex Mono';
+      src: url('/fonts/ibm-plex-mono-latin-ext.woff2') format('woff2');
+      unicode-range: U+0100-024F, U+0259, U+1E00-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+      font-display: block;
+    }
+
     .bg { fill: transparent }
     .text-primary { fill: #1f2937 }
     .text-secondary { fill: #6b7280 }
@@ -246,10 +334,11 @@ because they are always rendered in monospace context and their alignment is sta
     .spread { stroke: #d1d5db }
     .box-ai { fill: #c7d2fe }
     .box-data { fill: #bfdbfe }
-    .box-tool { fill: #99f6e4 }
+    .box-tool { fill: #ccfbf1 }
     .box-user { fill: #bbf7d0 }
-    .box-warn { fill: #fde68a }
-    .box-neutral { fill: #f3f4f6 }
+    .box-warn { fill: #fef3c7 }
+    .box-coord { fill: #fecdd3 }
+    .box-neutral { fill: #f9fafb; stroke: #d1d5db; stroke-width: 0.5 }
 
     @media (prefers-color-scheme: dark) {
       .text-primary { fill: #f3f4f6 }
@@ -262,7 +351,8 @@ because they are always rendered in monospace context and their alignment is sta
       .box-tool { fill: #042f2e }
       .box-user { fill: #052e16 }
       .box-warn { fill: #451a03 }
-      .box-neutral { fill: #1f2937 }
+      .box-coord { fill: #4c0519 }
+      .box-neutral { fill: #111827; stroke: #374151 }
     }
   </style>
 
@@ -298,6 +388,7 @@ element **represents**.
 | **Teal** (`tool`)  | Tool / Execution / Sandbox       | Tool calls, sandbox, shell, filesystem, MCP tools                     |
 | **Green** (`user`) | User / Input / Output            | User messages, deliverables, completion, client-side, app package     |
 | **Amber** (`warn`) | Warning / Constraint / Threshold | Token limits, error states, policy rules, boundary violations         |
+| **Rose** (`coord`) | Coordination / Orchestration     | Coordinators, routers, dependency resolution, lifecycle management    |
 | **Slate-gray**     | Connectors / Neutral             | Arrows, lines, legends, notes, canvas border                          |
 
 ### Cross-Diagram Consistency Examples
@@ -307,6 +398,7 @@ element **represents**.
 - `@zapvol/app` is always **Green** (user-facing)
 - Tool Execution boxes are always **Teal**
 - Token budget warnings are always **Amber**
+- Coordinators / routers are always **Rose**
 - The `complete` / `Completion` box is always **Green** (user output)
 
 ### Color Values (light → dark)
@@ -321,23 +413,29 @@ In flat style, only **fill** is needed (no stroke, no inner, no bar). Text is al
 | Secondary text   | `#6b7280` | `#9ca3af` |
 | Arrow            | `#9ca3af` | `#6b7280` |
 | Spread line      | `#d1d5db` | `#4b5563` |
-| Neutral box fill | `#f3f4f6` | `#1f2937` |
+| Neutral box fill | `#f9fafb` | `#111827` |
 
 **Semantic box fills** (fill only — no stroke, no shadow)
 
-| Role                       | CSS class   | Light fill | Dark fill |
-| -------------------------- | ----------- | ---------- | --------- |
-| AI / Model / Core          | `.box-ai`   | `#c7d2fe`  | `#1e1b4b` |
-| Data / Context / Storage   | `.box-data` | `#bfdbfe`  | `#1e3a5f` |
-| Tool / Execution / Sandbox | `.box-tool` | `#99f6e4`  | `#042f2e` |
-| User / Input / Output      | `.box-user` | `#bbf7d0`  | `#052e16` |
-| Warning / Constraint       | `.box-warn` | `#fde68a`  | `#451a03` |
+| Role                         | CSS class    | Light fill | Dark fill | Note              |
+| ---------------------------- | ------------ | ---------- | --------- | ----------------- |
+| AI / Model / Core            | `.box-ai`    | `#c7d2fe`  | `#1e1b4b` | indigo-200        |
+| Data / Context / Storage     | `.box-data`  | `#bfdbfe`  | `#1e3a5f` | blue-200          |
+| Tool / Execution / Sandbox   | `.box-tool`  | `#ccfbf1`  | `#042f2e` | teal-100 (L≈89%)  |
+| User / Input / Output        | `.box-user`  | `#bbf7d0`  | `#052e16` | green-200         |
+| Warning / Constraint         | `.box-warn`  | `#fef3c7`  | `#451a03` | amber-100 (L≈89%) |
+| Coordination / Orchestration | `.box-coord` | `#fecdd3`  | `#4c0519` | rose-200          |
 
 **Neutral box** (used for default/non-hero elements in tree diagrams):
 
-`.box-neutral { fill: #f9fafb; stroke: #e5e7eb; stroke-width: 0.5 }` → dark `{ fill: #111827; stroke: #374151 }`
+`.box-neutral { fill: #f9fafb; stroke: #d1d5db; stroke-width: 0.5 }` → dark `{ fill: #111827; stroke: #374151 }`
 
 This is the ONLY box style that uses a thin stroke. All accent boxes are fill-only.
+
+**Perceptual weight normalization**: Tailwind -200 levels have inconsistent perceived weight across hues (amber-200
+L≈77%, indigo-200 L≈89%). To normalize, warm/saturated hues use -100 instead of -200: `box-tool` uses teal-100,
+`box-warn` uses amber-100. All fills now fall within L≈85-90%, giving uniform visual weight. The `box-neutral` border is
+`#d1d5db` (gray-300) instead of gray-200, ensuring visibility against all light fills.
 
 ---
 
@@ -354,4 +452,5 @@ Derived from analysis of professional AI architecture diagrams (Anthropic, Strip
 6. **Align corresponding elements** — In side-by-side layouts, left and right items at the same Y position.
 7. **Content must fit its box** — Never allow text to overflow. Shorten text, use smaller font, or widen box.
 8. **Progressive narrowing** — For cascade/fallback flows, each level is narrower than the previous.
-9. **Monospace font** — `Libertinus Mono` for all SVGs. Gives a technical, precise feel.
+9. **Monospace font** — `IBM Plex Mono` for all SVGs (matches `--font-mono` on the docs page). Gives a slab-serif,
+   book-like feel that reads as "printed code listing" rather than IDE chrome.

@@ -40,7 +40,7 @@ export function ReportsPage() {
         }
       />
       <ScrollAreaShadow className="flex-1">
-        <div className="mx-auto max-w-6xl space-y-5 p-6 pb-8">
+        <div className="space-y-5 p-6 pb-8">
           {/* Summary cards */}
           <ReportsSummaryCards data={mockSummary} />
 

@@ -1,25 +1,28 @@
 ---
-const appUrl = import.meta.env.PUBLIC_APP_URL || 'http://localhost:8000'
+// Final call-to-action section
 ---
 
-<section class="border-t border-border-subtle">
-  <div class="mx-auto max-w-4xl px-6 py-32 text-center">
-    <h2 class="text-3xl font-bold tracking-tight text-text-primary sm:text-4xl">
-      Ready to build?
-    </h2>
-    <p class="mt-4 text-text-secondary">
-      Get started with Zapvol in minutes. Free and open source.
-    </p>
-    <div class="mt-10 flex justify-center gap-4">
-      <a href={appUrl} class="btn-gradient">
-        <span>Start Free</span>
-      </a>
-      <a
-        href="https://github.com/zapvol/zapvol"
-        class="rounded-xl border border-border-subtle px-6 py-3 text-sm font-medium text-text-secondary transition-all hover:border-border-hover hover:text-text-primary"
-      >
-        View on GitHub
-      </a>
+<section class="relative">
+  <div class="mx-auto max-w-[1200px] px-6 py-24 sm:py-32">
+    <div class="clean-card mx-auto max-w-3xl overflow-hidden px-8 py-16 text-center sm:px-16">
+      <!-- Floating dots -->
+      <div class="float-dot h-3 w-3 bg-[#5BE49B]" style="top: 15%; left: 10%;"></div>
+      <div class="float-dot h-2 w-2 bg-[#00B8D9]" style="bottom: 20%; right: 12%;"></div>
+
+      <h2 class="text-3xl font-extrabold tracking-tight text-text-primary sm:text-4xl">
+        Ready to build?
+      </h2>
+      <p class="mt-4 text-text-secondary">
+        Get started with Zapvol in minutes. Free and open source.
+      </p>
+      <div class="mt-10 flex flex-col items-center justify-center gap-4 sm:flex-row">
+        <a href="https://github.com/zapvol/zapvol" class="btn-primary">
+          View on GitHub
+        </a>
+        <a href="/docs" class="btn-outline">
+          Read the Docs
+        </a>
+      </div>
     </div>
   </div>
 </section>

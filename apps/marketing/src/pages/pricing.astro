@@ -1,8 +1,6 @@
 ---
 import Layout from '../layouts/Layout.astro'
 
-const appUrl = import.meta.env.PUBLIC_APP_URL || 'http://localhost:8000'
-
 const plans = [
   {
     name: "Free",
@@ -33,9 +31,12 @@ const plans = [
 ---
 
 <Layout title="Pricing - Zapvol">
-  <section class="mx-auto max-w-6xl px-6 py-32">
+  <section class="mx-auto max-w-[1200px] px-6 py-24 sm:py-32">
     <div class="text-center">
-      <h1 class="text-4xl font-bold tracking-tight sm:text-5xl">
+      <p class="mb-3 text-[11px] font-semibold uppercase tracking-[0.2em] text-text-tertiary">
+        Pricing
+      </p>
+      <h1 class="text-4xl font-extrabold tracking-tight sm:text-5xl">
         Simple, transparent pricing
       </h1>
       <p class="mt-4 text-lg text-text-secondary">
@@ -43,40 +44,38 @@ const plans = [
       </p>
     </div>
 
-    <div class="mt-20 grid grid-cols-1 gap-6 md:grid-cols-3">
+    <div class="mt-16 grid grid-cols-1 gap-8 md:grid-cols-3">
       {plans.map((plan) => (
         <div class:list={[
-          "glass-card flex flex-col p-8",
-          plan.highlighted && "border-accent/30 shadow-[0_0_60px_rgba(139,92,246,0.1)]"
+          "clean-card flex flex-col p-8",
+          plan.highlighted && "ring-2 ring-accent"
         ]}>
           {plan.highlighted && (
-            <span class="mb-4 inline-block w-fit rounded-full bg-accent/10 px-3 py-1 text-xs font-medium text-accent">
+            <span class="mb-4 inline-block w-fit rounded-full bg-accent/10 px-3 py-1 text-xs font-semibold text-accent">
               Most Popular
             </span>
           )}
-          <h3 class="text-lg font-semibold">{plan.name}</h3>
+          <h3 class="text-lg font-bold text-text-primary">{plan.name}</h3>
           <div class="mt-4 flex items-baseline gap-1">
-            <span class="text-4xl font-bold">{plan.price}</span>
+            <span class="text-4xl font-extrabold text-text-primary">{plan.price}</span>
             {plan.period && <span class="text-text-tertiary">{plan.period}</span>}
           </div>
-          <p class="mt-2 text-sm text-text-tertiary">{plan.description}</p>
+          <p class="mt-2 text-sm text-text-secondary">{plan.description}</p>
           <ul class="mt-8 flex-1 space-y-3">
             {plan.features.map((feature) => (
               <li class="flex items-center gap-3 text-sm text-text-secondary">
-                <svg class="h-4 w-4 shrink-0 text-accent" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M20 6 9 17l-5-5" />
-                </svg>
+                <span class="shrink-0 text-xs text-accent">✓</span>
                 {feature}
               </li>
             ))}
           </ul>
           <a
-            href={appUrl}
+            href="#"
             class:list={[
-              "mt-8 block rounded-xl py-3 text-center text-sm font-medium transition-all",
+              "mt-8 block rounded-lg py-3 text-center text-sm font-bold transition-all",
               plan.highlighted
-                ? "bg-accent text-white hover:bg-accent-hover"
-                : "border border-border-subtle text-text-secondary hover:border-border-hover hover:text-text-primary"
+                ? "bg-[#1C252E] text-white hover:opacity-85 dark:bg-white dark:text-[#1C252E]"
+                : "border border-border-hover text-text-primary hover:border-text-primary"
             ]}
           >
             {plan.cta}

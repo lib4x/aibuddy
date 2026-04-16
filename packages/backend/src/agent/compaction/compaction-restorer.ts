@@ -2,11 +2,11 @@
  * 跨轮次前置还原（Prior Compaction Restorer）
  *
  * Rn 末的压缩快照由三个 index 字段描述：
- *   - compactedRoundCount  — round 层（prepareInitialMessages 前置处理）
+ *   - compactedRounds       — round 层（restoreMessages 前置处理）
  *   - compactedToolIds     — tool 层（本模块前置还原）
  *   - compactedStageIds    — stage 层（本模块前置还原）
  *
- * 设计要点：**以 round 为单位还原**，在 prepareInitialMessages 的 buildResult
+ * 设计要点：**以 round 为单位还原**，在 restoreMessages 的 buildResult
  * per-round 转换过程中调用。这样 roundFallbacks 的 start/length 天然反映还原后布局，
  * 不会出现 post-process 调整带来的位置失配。
  *
@@ -53,23 +53,23 @@ export async function restoreRoundCompactions(
   const hasStages = stageIds && stageIds.size > 0;
   if (!hasTools && !hasStages) return roundModelMessages;
 
-  let ui = toUIMessages(roundModelMessages);
+  let uiMessages = toUIMessages(roundModelMessages);
 
   // ── 还原 tool 截断 ─────────────────────────────────────────────
-  // 对 assistant parts 中的 tool-ui-part 按 index 查缓存、套用。
+  // 对 assistant parts 中的 tool-uiMessages-part 按 index 查缓存、套用。
   // 不改变 UIMessage 条数，只改 parts 内容。
   if (hasTools) {
-    ui = await applyToolRestoration(ui, toolIds, deps);
+    uiMessages = await applyToolRestoration(uiMessages, toolIds, deps);
   }
 
   // ── 还原 stage 摘要 ────────────────────────────────────────────
   // 对 assistant 的 stage group 按 index 查缓存、重组（会增加 1 条 user summary 消息）。
   // per-round 调用时，每个 round 最多有 1 个 assistant UIMessage。
   if (hasStages) {
-    ui = await applyStageRestorationSingleRound(ui, stageIds, deps);
+    uiMessages = await applyStageRestorationSingleRound(uiMessages, stageIds, deps);
   }
 
-  return await toModelMessages(ui);
+  return await toModelMessages(uiMessages);
 }
 
 // ============================================================================
@@ -188,12 +188,7 @@ async function tryRestoreStageAt(
     parts: [...prefixParts, ...suffixParts, ...activeParts],
   };
 
-  return [
-    ...messages.slice(0, assistantIdx),
-    summaryMsg,
-    rebuiltAssistant,
-    ...messages.slice(assistantIdx + 1),
-  ];
+  return [...messages.slice(0, assistantIdx), summaryMsg, rebuiltAssistant, ...messages.slice(assistantIdx + 1)];
 }
 
 // ============================================================================

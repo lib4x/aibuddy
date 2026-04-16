@@ -2,7 +2,7 @@
 
 import { useReducer } from "react";
 import type { UIMessageChunk } from "ai";
-import { CheckCircle, ChevronRight, ListChecks, RefreshCcw, Wrench } from "lucide-react";
+import { AlertTriangle, CheckCircle, ChevronRight, FileText, ListChecks, RefreshCcw, Wrench } from "lucide-react";
 
 import type { AgentStreamChunk, ToolComponentProps, ToolStreamChunk } from "@zapvol/common";
 import type { TaskInput, TaskOutput } from "@zapvol/common/tools/task.tool";
@@ -104,12 +104,26 @@ function AgentLiveView({ chunks }: { chunks: ToolStreamChunk[] }) {
 
 // ─── TaskComponent ─────────────────────────────────────────────────────────
 
+function basename(p: string): string {
+  const parts = p.split(/[/\\]/).filter(Boolean);
+  return parts[parts.length - 1] ?? p;
+}
+
+function formatSize(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
 export const TaskComponent = ({
   part,
   streamChunks = [],
 }: ToolComponentProps<TaskOutput> & { streamChunks?: ToolStreamChunk[] }) => {
   const input = part.input as TaskInput | undefined;
+  const output = part.output;
   const isRunning = part.state === "input-available";
+  const hasArtifacts = output?.artifacts && output.artifacts.length > 0;
+  const hasSkipped = output?.skipped && output.skipped.length > 0;
 
   return (
     <ToolView
@@ -117,7 +131,8 @@ export const TaskComponent = ({
       title={
         <span className="flex items-center gap-1.5">
           <ListChecks className="text-primary h-3.5 w-3.5" />
-          {input?.subagent_type ?? "Task"}
+          <span className="text-muted-foreground font-mono text-[10px]">{input?.subagent_type ?? "task"}</span>
+          {input?.description && <span className="truncate">{input.description}</span>}
         </span>
       }
       footer={
@@ -129,15 +144,56 @@ export const TaskComponent = ({
         ) : part.state === "output-available" ? (
           <div className="text-muted-foreground flex w-full items-center gap-2 text-xs">
             <CheckCircle className="h-3 w-3 text-emerald-500" />
-            Completed
+            {hasArtifacts ? `Delivered ${output!.artifacts.length} file(s)` : "Completed"}
           </div>
         ) : undefined
       }
     >
       <ToolContent>
         <div className="space-y-2">
-          {input?.description && <p className="text-muted-foreground text-xs">{input.description}</p>}
+          {input?.prompt && (
+            <p className="text-muted-foreground line-clamp-3 text-xs whitespace-pre-wrap">{input.prompt}</p>
+          )}
           {isRunning && <AgentLiveView chunks={streamChunks} />}
+
+          {/* Subagent's complete() summary */}
+          {!isRunning && output?.summary && (
+            <p className="text-foreground text-xs leading-relaxed whitespace-pre-wrap">{output.summary}</p>
+          )}
+
+          {/* Delivered artifacts */}
+          {hasArtifacts && (
+            <div className="space-y-1">
+              {output!.artifacts.map((a) => (
+                <div
+                  key={a.path}
+                  className="bg-muted/20 flex items-center gap-2 rounded border px-2 py-1.5 text-xs"
+                  title={a.path}
+                >
+                  <FileText className="text-muted-foreground h-3 w-3 shrink-0" />
+                  <span className="font-mono">{basename(a.path)}</span>
+                  <span className="text-muted-foreground ml-auto">{formatSize(a.size)}</span>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {/* Skipped paths — subagent claimed delivery but file missing */}
+          {hasSkipped && (
+            <div className="space-y-1">
+              {output!.skipped!.map((s) => (
+                <div
+                  key={s.path}
+                  className="bg-destructive/5 text-destructive flex items-center gap-2 rounded border px-2 py-1.5 text-xs"
+                  title={s.reason}
+                >
+                  <AlertTriangle className="h-3 w-3 shrink-0" />
+                  <span className="font-mono">{basename(s.path)}</span>
+                  <span className="ml-auto opacity-70">{s.reason}</span>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       </ToolContent>
     </ToolView>

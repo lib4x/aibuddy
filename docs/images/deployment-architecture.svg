@@ -1,0 +1,136 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 780 680" font-family="'Libertinus Mono', ui-monospace, monospace">
+  <style>
+    .bg { fill: transparent }
+    .text-primary { fill: #1f2937 }
+    .text-secondary { fill: #6b7280 }
+    .arrow { stroke: #9ca3af; fill: none }
+    .arrow-head { fill: #9ca3af }
+    .spread { stroke: #d1d5db; fill: none }
+    .box-ai { fill: #c7d2fe }
+    .box-data { fill: #bfdbfe }
+    .box-tool { fill: #ccfbf1 }
+    .box-user { fill: #bbf7d0 }
+    .box-neutral { fill: #f9fafb; stroke: #d1d5db; stroke-width: 0.5 }
+
+    @media (prefers-color-scheme: dark) {
+      .text-primary { fill: #f3f4f6 }
+      .text-secondary { fill: #9ca3af }
+      .arrow { stroke: #6b7280 }
+      .arrow-head { fill: #6b7280 }
+      .spread { stroke: #4b5563 }
+      .box-ai { fill: #1e1b4b }
+      .box-data { fill: #1e3a5f }
+      .box-tool { fill: #042f2e }
+      .box-user { fill: #052e16 }
+      .box-neutral { fill: #111827; stroke: #374151 }
+    }
+  </style>
+
+  <defs>
+    <marker id="arr" viewBox="0 0 8 8" refX="7" refY="4"
+            markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 0 1 L 7 4 L 0 7 z" class="arrow-head"/>
+    </marker>
+  </defs>
+
+  <rect width="780" height="680" class="bg"/>
+
+  <!-- Title -->
+  <text x="390" y="30" class="text-primary" dominant-baseline="central"
+        font-size="16" font-weight="700" text-anchor="middle">Deployment Architecture</text>
+
+  <!-- ① Developer trigger -->
+  <rect x="280" y="56" width="220" height="44" rx="8" class="box-user"/>
+  <text x="390" y="72" class="text-primary" dominant-baseline="central"
+        font-size="11" font-weight="600" text-anchor="middle">Developer</text>
+  <text x="390" y="88" class="text-secondary" dominant-baseline="central"
+        font-size="9" font-weight="400" text-anchor="middle">git tag v1.0.0 &amp;&amp; git push</text>
+
+  <!-- Arrow: Developer → CI -->
+  <line x1="390" y1="100" x2="390" y2="130" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
+
+  <!-- ② CI: Build Job -->
+  <rect x="140" y="130" width="500" height="120" rx="8" class="box-ai"/>
+  <text x="390" y="152" class="text-primary" dominant-baseline="central"
+        font-size="13" font-weight="700" text-anchor="middle">CI — Build &amp; Push</text>
+  <text x="390" y="168" class="text-secondary" dominant-baseline="central"
+        font-size="9" font-weight="400" text-anchor="middle">GitHub Actions</text>
+
+  <rect x="165" y="182" width="220" height="52" rx="8" class="box-neutral"/>
+  <text x="275" y="200" class="text-primary" dominant-baseline="central"
+        font-size="10" font-weight="600" text-anchor="middle">Multi-stage Docker Build</text>
+  <text x="275" y="218" class="text-secondary" dominant-baseline="central"
+        font-size="9" font-weight="400" text-anchor="middle">deps → build → prod-deps → image</text>
+
+  <rect x="410" y="182" width="205" height="52" rx="8" class="box-neutral"/>
+  <text x="512" y="200" class="text-primary" dominant-baseline="central"
+        font-size="10" font-weight="600" text-anchor="middle">Push Image</text>
+  <text x="512" y="218" class="text-secondary" dominant-baseline="central"
+        font-size="9" font-weight="400" text-anchor="middle">zapvol-server:1.0.0</text>
+
+  <!-- Arrow: CI → ghcr.io -->
+  <line x1="390" y1="250" x2="390" y2="280" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
+
+  <!-- ③ ghcr.io registry -->
+  <rect x="200" y="280" width="380" height="44" rx="8" class="box-data"/>
+  <text x="390" y="296" class="text-primary" dominant-baseline="central"
+        font-size="11" font-weight="600" text-anchor="middle">GitHub Container Registry</text>
+  <text x="390" y="312" class="text-secondary" dominant-baseline="central"
+        font-size="9" font-weight="400" text-anchor="middle">ghcr.io/zapvol/zapvol-server</text>
+
+  <!-- Arrow: ghcr.io → CD -->
+  <line x1="390" y1="324" x2="390" y2="354" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
+
+  <!-- ④ CD: Deploy Job -->
+  <rect x="180" y="354" width="420" height="56" rx="8" class="box-ai"/>
+  <text x="390" y="374" class="text-primary" dominant-baseline="central"
+        font-size="13" font-weight="700" text-anchor="middle">CD — Deploy to VPS</text>
+  <text x="390" y="394" class="text-secondary" dominant-baseline="central"
+        font-size="9" font-weight="400" text-anchor="middle">SSH → docker compose pull → up -d → prune</text>
+
+  <!-- Arrow: CD → VPS -->
+  <line x1="390" y1="410" x2="390" y2="440" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
+
+  <!-- ⑤ VPS -->
+  <rect x="80" y="440" width="400" height="200" rx="8" class="box-tool"/>
+  <text x="280" y="462" class="text-primary" dominant-baseline="central"
+        font-size="13" font-weight="700" text-anchor="middle">VPS — Docker Compose</text>
+
+  <!-- Server (API + Worker) -->
+  <rect x="105" y="484" width="350" height="50" rx="8" class="box-neutral"/>
+  <text x="280" y="502" class="text-primary" dominant-baseline="central"
+        font-size="10" font-weight="600" text-anchor="middle">zapvol-server</text>
+  <text x="280" y="520" class="text-secondary" dominant-baseline="central"
+        font-size="9" font-weight="400" text-anchor="middle">Hono API :8001 + BullMQ Worker</text>
+
+  <!-- PostgreSQL -->
+  <rect x="105" y="564" width="160" height="50" rx="8" class="box-neutral"/>
+  <text x="185" y="582" class="text-primary" dominant-baseline="central"
+        font-size="10" font-weight="600" text-anchor="middle">postgres</text>
+  <text x="185" y="600" class="text-secondary" dominant-baseline="central"
+        font-size="9" font-weight="400" text-anchor="middle">PostgreSQL 16</text>
+
+  <!-- Redis -->
+  <rect x="295" y="564" width="160" height="50" rx="8" class="box-neutral"/>
+  <text x="375" y="582" class="text-primary" dominant-baseline="central"
+        font-size="10" font-weight="600" text-anchor="middle">redis</text>
+  <text x="375" y="600" class="text-secondary" dominant-baseline="central"
+        font-size="9" font-weight="400" text-anchor="middle">Redis 8</text>
+
+  <!-- Connectors inside VPS -->
+  <line x1="185" y1="534" x2="185" y2="564" class="spread" stroke-width="0.75" stroke-dasharray="4,3"/>
+  <line x1="375" y1="534" x2="375" y2="564" class="spread" stroke-width="0.75" stroke-dasharray="4,3"/>
+
+  <!-- ⑥ Cloudflare Pages -->
+  <rect x="530" y="484" width="210" height="80" rx="8" class="box-user"/>
+  <text x="635" y="510" class="text-primary" dominant-baseline="central"
+        font-size="11" font-weight="600" text-anchor="middle">Cloudflare Pages</text>
+  <text x="635" y="528" class="text-secondary" dominant-baseline="central"
+        font-size="9" font-weight="400" text-anchor="middle">Web SPA (free CDN)</text>
+  <text x="635" y="546" class="text-secondary" dominant-baseline="central"
+        font-size="9" font-weight="400" text-anchor="middle">auto deploy on push</text>
+
+  <!-- Footer -->
+  <text x="80" y="660" class="text-secondary" dominant-baseline="central"
+        font-size="9" font-weight="400">CI/CD: GitHub Actions (free) → ghcr.io (free) → VPS ($5/mo)</text>
+</svg>

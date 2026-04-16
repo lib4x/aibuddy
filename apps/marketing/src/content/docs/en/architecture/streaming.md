@@ -4,7 +4,7 @@ description:
   Data part protocol, transport-agnostic StreamWriter, and Redis-backed resumable SSE with Promise chain ordering
   guarantees
 lang: en
-order: 8
+order: 10
 ---
 
 ## Overview

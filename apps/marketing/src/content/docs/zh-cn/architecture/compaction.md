@@ -2,7 +2,7 @@
 title: 上下文压缩
 description: 三级渐进式压缩 — 轮次降级、逐工具语义截断，以及 Stage-aware / LLM 摘要与外部存储
 lang: zh-cn
-order: 7
+order: 8
 ---
 
 ## 概述
@@ -31,7 +31,7 @@ token
 
 ## 编排器：初始消息准备
 
-压缩编排器（`orchestrator.ts`）在 Agent 启动时通过 `prepareInitialMessages()`
+压缩编排器（`orchestrator.ts`）在 Agent 启动时通过 `restoreMessages()`
 运行。它接收完整的消息历史，并生成压缩后的初始消息数组。
 
 ![初始消息准备](/docs/images/agent-compaction-orchestrator_zh.svg)
@@ -87,7 +87,7 @@ token
 ### 问题背景
 
 `lastContextTokens` 来自 LLM 实测值（`step.usage.totalTokens`），反映**压缩态下**发给 LLM 的 token 数。次轮
-`prepareInitialMessages` 用 `estimatedTotal = lastContextTokens + tail_tokens` 判断是否需要压缩。若两轮压缩决策不一致：
+`restoreMessages` 用 `estimatedTotal = lastContextTokens + tail_tokens` 判断是否需要压缩。若两轮压缩决策不一致：
 
 - Rn 末：R₁、R₂ 为 summary，R₃、R₄ 为 raw（tools 被 Tier 1 截断）→ `lastContextTokens` 反映该压缩态
 - Rn+1 若从 DB 重建后按 raw 评估 → `estimatedTotal` 低估了 `raw - summary` 的差值
@@ -97,23 +97,24 @@ token
 
 跨轮次一致性的关键是把**压缩内容**和**压缩决策**分离存储：
 
-| 概念 | 存储 | 语义 | 应用 |
-|------|------|------|------|
-| **Cache**（压缩内容） | `.compact.json` / `.stage.json` 文件 | "这个东西如果要压缩，内容长这样" | 可预生成、可跨任意轮次复用 |
-| **Index**（压缩决策） | `TaskMetadata.compactedXxxIds` | "Rn 末**实际**应用了这些压缩" | 与 `contextTokens` 一一对应的快照清单 |
+| 概念                  | 存储                                 | 语义                             | 应用                                  |
+| --------------------- | ------------------------------------ | -------------------------------- | ------------------------------------- |
+| **Cache**（压缩内容） | `.compact.json` / `.stage.json` 文件 | "这个东西如果要压缩，内容长这样" | 可预生成、可跨任意轮次复用            |
+| **Index**（压缩决策） | `TaskMetadata.compactedXxxIds`       | "Rn 末**实际**应用了这些压缩"    | 与 `contextTokens` 一一对应的快照清单 |
 
-**举例**：某个 tool 处在 `TOOL_KEEP_RECENT` 保护范围内 → Rn 没截断它，但其 `.compact.json` 缓存可能因历史轮次已存在。若仅按 cache 还原会错误地压它；按 index 还原则精准匹配 Rn 决策。
+**举例**：某个 tool 处在 `TOOL_KEEP_RECENT` 保护范围内 → Rn 没截断它，但其 `.compact.json`
+缓存可能因历史轮次已存在。若仅按 cache 还原会错误地压它；按 index 还原则精准匹配 Rn 决策。
 
 ### 四字段配对快照
 
 Rn 末持久化**四个字段**共同描述同一压缩快照：
 
-| 字段                  | 类型       | 层级  | 含义                                                                |
-| --------------------- | ---------- | ----- | ------------------------------------------------------------------- |
-| `contextTokens`       | `number`   | —     | Rn 末 LLM 实测 token 数（锚点）                                     |
-| `compactedRoundCount` | `number`   | round | 被压缩（summary/dropped）的 compactable 轮次数                      |
-| `compactedToolIds`    | `string[]` | tool  | Tier 1 实际截断的 `toolCallId` 列表                                 |
-| `compactedStageIds`   | `string[]` | stage | Tier 2 stage-aware 实际应用摘要的 `anchorToolCallId` 列表           |
+| 字段                  | 类型       | 层级  | 含义                                                      |
+| --------------------- | ---------- | ----- | --------------------------------------------------------- |
+| `contextTokens`       | `number`   | —     | Rn 末 LLM 实测 token 数（锚点）                           |
+| `compactedRoundCount` | `number`   | round | 被压缩（summary/dropped）的 compactable 轮次数            |
+| `compactedToolIds`    | `string[]` | tool  | Tier 1 实际截断的 `toolCallId` 列表                       |
+| `compactedStageIds`   | `string[]` | stage | Tier 2 stage-aware 实际应用摘要的 `anchorToolCallId` 列表 |
 
 四字段**必须成对写入**（`finalizeRound` 内原子操作）—— 任何一个落后都会让 Rn+1 的还原与 `contextTokens` 不一致。
 
@@ -121,7 +122,7 @@ Rn 末持久化**四个字段**共同描述同一压缩快照：
 
 **Round N 执行：收集三层 index**
 
-1. `prepareInitialMessages` 做 round 层决策 → `planCompactedCount`
+1. `restoreMessages` 做 round 层决策 → `planCompactedCount`
 2. `step compactor` 每步运行：
    - `compactRounds` 消费 fallback → 递增 `runtimeCompactedCount`（+ `initialCount` 同步前移，防止后续重复处理）
    - `truncateTools` 应用 → 写入 `truncationState.tools`
@@ -131,15 +132,15 @@ Rn 末持久化**四个字段**共同描述同一压缩快照：
 **`finalizeRound` 持久化**
 
 ```typescript
-contextTokens       = X
-compactedRoundCount = planCompactedCount + runtimeCompactedCount
-compactedToolIds    = [...truncationState.tools]
-compactedStageIds   = [...stageState.applied]
+contextTokens = X;
+compactedRoundCount = planCompactedCount + runtimeCompactedCount;
+compactedToolIds = [...truncationState.tools];
+compactedStageIds = [...stageState.applied];
 ```
 
 **Round N+1 启动：前置还原**
 
-`prepareInitialMessages` 一次遍历内完成三层还原（**不是 post-process**，避免 fallback 位置漂移）：
+`restoreMessages` 一次遍历内完成三层还原（**不是 post-process**，避免 fallback 位置漂移）：
 
 ```
 Step 1: 按 compactedRoundCount 初始化 roundStatus（round 层）
@@ -157,35 +158,43 @@ Step 3: 输出 initialModelMessages（状态 ≡ Rn 末）+ roundFallbacks（位
 ```
 
 **预算判断**：`estimatedTotal = lastContextTokens + tail_tokens`（因还原到位，语义完全准确）
+
 - `≤ budget` → 直接返回，下发 LLM
 - `> budget` → step compactor phase 1/2 做**增量**压缩（只增不减）
 
 ### Per-round 整合（设计决策）
 
-三层还原**整合在 `prepareInitialMessages` 的 per-round 遍历内**，而非作为独立的 post-process 步骤。原因：
+三层还原**整合在 `restoreMessages` 的 per-round 遍历内**，而非作为独立的 post-process 步骤。原因：
 
-- **roundFallback 位置正确性**：fallback 的 `start/length` 在 round 转换时构建，天然反映还原后布局（含可能插入的 stage summary），后续 `compactRounds` splice 不会损坏消息结构
+- **roundFallback 位置正确性**：fallback 的 `start/length` 在 round 转换时构建，天然反映还原后布局（含可能插入的 stage
+  summary），后续 `compactRounds` splice 不会损坏消息结构
 - **原子性**：单个 round 的三层还原在同一作用域内完成，避免跨 round 的部分状态
-- **stage 还原原子性**：单 round 内 stage 还原要么**全部 cache 命中并应用**，要么**全部放弃保留原样**（部分 miss 会导致 rebuilt assistant 丢失 group parts）
+- **stage 还原原子性**：单 round 内 stage 还原要么**全部 cache 命中并应用**，要么**全部放弃保留原样**（部分 miss 会导致 rebuilt
+  assistant 丢失 group parts）
 
 ### 身份分层
 
 跨轮次持久化不依赖 AI SDK 的消息 ID（`toUIMessages` 每次调用生成新 ID，不稳定）。每层有各自的稳定身份：
 
-| 层               | 稳定身份            | 持久化位置                                               | 用途                         |
-| ---------------- | ------------------- | -------------------------------------------------------- | ---------------------------- |
-| Round            | compactable 计数    | `TaskMetadata.compactedRoundCount`                       | 对齐轮次压缩边界             |
-| Tool             | `toolCallId`        | `TaskMetadata.compactedToolIds` + `.compact.json` 缓存   | 前置还原工具截断决策         |
-| Stage            | `anchorToolCallId`  | `TaskMetadata.compactedStageIds` + `.stage.json` 缓存    | 前置还原 stage 摘要决策      |
-| 单步骤位置层     | 数组 index          | 仅内存（`RoundFallback.start`）                          | 用完即弃，不跨 agent 执行持久 |
+| 层           | 稳定身份           | 持久化位置                                             | 用途                          |
+| ------------ | ------------------ | ------------------------------------------------------ | ----------------------------- |
+| Round        | compactable 计数   | `TaskMetadata.compactedRoundCount`                     | 对齐轮次压缩边界              |
+| Tool         | `toolCallId`       | `TaskMetadata.compactedToolIds` + `.compact.json` 缓存 | 前置还原工具截断决策          |
+| Stage        | `anchorToolCallId` | `TaskMetadata.compactedStageIds` + `.stage.json` 缓存  | 前置还原 stage 摘要决策       |
+| 单步骤位置层 | 数组 index         | 仅内存（`RoundFallback.start`）                        | 用完即弃，不跨 agent 执行持久 |
 
 每层遵循 **"Cache（内容）+ Index（决策）" 分离** 模式。
 
 ### 精度边界
 
-**dropped vs summary 不区分**：`compactedRoundCount` 不分辨这两种状态。若 Rn 末含 dropped 轮次（极紧预算下触发），Rn+1 将其标为 summary（多算 `sum_dropped` 个 token）—— 这是**有界低估**。由 phase 2 的自纠机制兜底：若预算仍紧，会再次 drop 最旧 summary。此设计避免双字段持久化复杂度。
+**dropped vs summary 不区分**：`compactedRoundCount`
+不分辨这两种状态。若 Rn 末含 dropped 轮次（极紧预算下触发），Rn+1 将其标为 summary（多算 `sum_dropped`
+个 token）—— 这是**有界低估**。由 phase
+2 的自纠机制兜底：若预算仍紧，会再次 drop 最旧 summary。此设计避免双字段持久化复杂度。
 
-**tokenReduction 过高估**：若 stage 还原缩小了 round 内容，对应 roundFallback 的 `tokenReduction` 仍按 pre-restoration originalTokens 计算 —— 实际节省量小于记录值。这会让 `compactRounds` **略微过压**（安全方向），由后续 mechanism 1/2 兜底。
+**tokenReduction 过高估**：若 stage 还原缩小了 round 内容，对应 roundFallback 的 `tokenReduction` 仍按 pre-restoration
+originalTokens 计算 —— 实际节省量小于记录值。这会让 `compactRounds` **略微过压**（安全方向），由后续 mechanism
+1/2 兜底。
 
 ---
 
@@ -282,9 +291,11 @@ UIMessage。传统的按消息级 cutoff 无法深入这条消息的 parts 内�
 step compactor 走到 mechanism 2（LLM 摘要）时，pending 区域可能含多个 raw assistant UIMessage：
 
 - 当前 active round 的 assistant（一定存在）
-- 未被 mechanism 0 消费的历史 raw round 的 assistant（少见 —— 例如某个旧 round 的异步 compaction 生成失败、无 fallback 可用，mechanism 0 跳过）
+- 未被 mechanism 0 消费的历史 raw
+  round 的 assistant（少见 —— 例如某个旧 round 的异步 compaction 生成失败、无 fallback 可用，mechanism 0 跳过）
 
-为与 mechanism 0 的 oldest-first 语义对齐，stage-aware 压缩**遍历所有 raw assistant，从最旧起逐个尝试**，预算达成即停。无 stages 的 assistant 自然跳过；全部尝试完仍超预算则回退到 linear cutoff。
+为与 mechanism 0 的 oldest-first 语义对齐，stage-aware 压缩**遍历所有 raw
+assistant，从最旧起逐个尝试**，预算达成即停。无 stages 的 assistant 自然跳过；全部尝试完仍超预算则回退到 linear cutoff。
 
 ### 分组算法
 
@@ -387,18 +398,18 @@ Tier 2 使用专用的压缩模型（通常比主 Agent 模型更小、更快）
 
 `TaskMetadata`（DB `task.metadata` jsonb 列）中与压缩相关的四个配对字段：
 
-| 字段                  | 类型       | 用途                                                                                          |
-| --------------------- | ---------- | --------------------------------------------------------------------------------------------- |
-| `contextTokens`       | `number`   | 上一轮末 LLM 实测的总 token 数（`step.usage.totalTokens`）                                    |
-| `compactedRoundCount` | `number`   | Round 层 index：被压缩的 compactable 轮次数                                                   |
-| `compactedToolIds`    | `string[]` | Tool 层 index：实际应用 Tier 1 工具截断的 `toolCallId` 列表                                   |
-| `compactedStageIds`   | `string[]` | Stage 层 index：实际应用 Tier 2 stage 摘要的 `anchorToolCallId` 列表                          |
+| 字段                  | 类型       | 用途                                                                 |
+| --------------------- | ---------- | -------------------------------------------------------------------- |
+| `contextTokens`       | `number`   | 上一轮末 LLM 实测的总 token 数（`step.usage.totalTokens`）           |
+| `compactedRoundCount` | `number`   | Round 层 index：被压缩的 compactable 轮次数                          |
+| `compactedToolIds`    | `string[]` | Tool 层 index：实际应用 Tier 1 工具截断的 `toolCallId` 列表          |
+| `compactedStageIds`   | `string[]` | Stage 层 index：实际应用 Tier 2 stage 摘要的 `anchorToolCallId` 列表 |
 
-**四字段成对写入**：必须在同一个 `finalizeRound` 调用中一起更新，共同描述同一个压缩快照。次轮启动时由 `prepareInitialMessages`
+**四字段成对写入**：必须在同一个 `finalizeRound` 调用中一起更新，共同描述同一个压缩快照。次轮启动时由 `restoreMessages`
 一次遍历完成三层前置还原：
 
 ```
-prepareInitialMessages：
+restoreMessages：
   resolveRoundStatus（按 compactedRoundCount 决定 round 层）
   buildResult per-round：
     raw → restoreRoundCompactions（按 compactedToolIds / compactedStageIds 还原 tool / stage 层）

@@ -171,5 +171,5 @@ pnpm format:check     # 检查格式化（不修改文件）
 ## 下一步
 
 - [架构概览](/docs/zh-cn/architecture/overview) — 理解 monorepo 结构、依赖图和平台抽象
-- [Agent 系统](/docs/zh-cn/architecture/agent-system) — AI 执行循环、工具注册表和上下文压缩的工作原理
+- [Agent Engine](/docs/zh-cn/architecture/agent-engine) — AI 执行循环、工具注册表和上下文压缩的工作原理
 - [Agent Skills](/docs/zh-cn/agent-skills/overview) — 了解渐进式技能加载系统

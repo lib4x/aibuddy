@@ -4,18 +4,11 @@
 
 @import "tailwindcss";
 
-/* 共享主题系统 */
+/* 共享主题系统 (Inter + Noto Sans SC + Libertinus Mono + Libertinus Serif logo) */
 @import "../../../packages/app/src/styles/tailwind-theme.css";
 
 /* 扫描外部包中的 Tailwind class */
 @source "../../../packages/app/src/**/*.tsx";
-
-/* ── Web 专用字体覆盖 ── */
-@theme inline {
-  --font-sans: "Merriweather", "Microsoft YaHei", "PingFang SC", ui-serif, Georgia, serif;
-  --font-mono: "Libertinus Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  --font-logo: "Quintessential", serif;
-}
 
 /* ── Web 专用工具类 ── */
 @layer utilities {

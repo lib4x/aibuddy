@@ -1,10 +1,10 @@
 ---
 title: Prompt System
 description:
-  4-layer prompt assembly pipeline — system policy, memory, tool instructions, and environment with cache control and
+  4-layer prompt assembly pipeline — system policy, tool instructions, memory, and environment with cache control and
   token budgeting
 lang: en
-order: 4
+order: 5
 ---
 
 ## Overview
@@ -30,6 +30,14 @@ All prompt assembly logic resides in `@zapvol/backend/src/agent/prompts/` and `p
 The foundation layer defines the agent's identity, behavioral constraints, and workflow. It is immutable per agent
 definition and typically consumes 1,500–3,000 tokens.
 
+The registry selects between two prompt files based on the `kind` parameter passed through `agentFactory.create()`:
+
+- **`kind: "main"`** (default) → `MAIN_PROMPT` from `main-prompt.ts` — full HITL workflow with `Clarify` and `Confirm`
+- **`kind: "subagent"`** → `TASK_PROMPT` from `task-prompt.ts` — used by
+  [task-tool subagents](/docs/en/architecture/task); removes the Clarify stage and the Re-assess loop (no user to ask),
+  mandates delivery via the `complete` tool, and forbids spawning further subagents. Otherwise structurally identical to
+  `MAIN_PROMPT`.
+
 Content structure (from `main-prompt.ts`):
 
 | Section                | Purpose                                                                       |
@@ -46,7 +54,30 @@ Content structure (from `main-prompt.ts`):
 Between L1 and L2, optional **Agent Instructions** are injected — per-agent custom instructions from the database that
 specialize the agent's behavior beyond the core policy.
 
-### L2 — Memory / Context (Elastic)
+### L2 — Tool Instructions (Dynamic)
+
+Built dynamically at each invocation by `toolRegistry.buildInstructionsText()`, which calls `prompt()` on every
+registered tool config:
+
+```typescript
+// Inside toolRegistry.buildInstructionsText()
+for (const key of toolKeys) {
+  const config = configs[key];
+  if (!config) continue;
+  const text = await config.prompt(context);
+  if (text.trim()) parts.push(text.trim());
+}
+return parts.join("\n\n");
+```
+
+This means adding a new tool with a `prompt()` method automatically includes its usage guidance. No manual prompt
+editing required.
+
+L2 token consumption is proportional to the number of enabled tools — a full-capability agent with built-in tools + MCP
+tools consumes more L2 budget than a minimal agent. When many MCP tools are connected, the
+[tool search](/docs/en/architecture/tools#tool-search) system defers their schemas to save context window.
+
+### L3 — Memory / Context (Elastic)
 
 The memory layer contains the full message history and any round compaction summaries from prior compressions. This is
 the only layer that grows monotonically during execution — the [compaction system](/docs/en/architecture/compaction)
@@ -54,29 +85,6 @@ manages it when token budget is exceeded.
 
 If the user has stored memory content (preferences, project context), it is injected here via the `MEMORY_PARTIAL`
 template.
-
-### L3 — Tool Instructions (Dynamic)
-
-Built dynamically at each invocation by calling `prompt()` on every registered tool config:
-
-```typescript
-export async function buildToolInstructionsText(toolKeys: readonly string[], context: ZapvolContext): Promise<string> {
-  const parts: string[] = [];
-  for (const key of toolKeys) {
-    const config = serverToolConfigs[key];
-    if (!config) continue;
-    const text = await config.prompt(context);
-    if (text.trim()) parts.push(text.trim());
-  }
-  return parts.join("\n\n");
-}
-```
-
-This means adding a new tool with a `prompt()` method automatically includes its usage guidance. No manual prompt
-editing required.
-
-L3 token consumption is proportional to the number of enabled tools — a full-capability agent with 11 built-in tools +
-MCP tools consumes more L3 budget than a minimal agent.
 
 ### L4 — Environment (Regenerated)
 
@@ -91,13 +99,13 @@ automatically adapt to different sandbox providers.
 The `promptRegistry.resolve()` method orchestrates assembly in strict order:
 
 ```
-[1] MAIN_PROMPT (L1)
+[1] MAIN_PROMPT or TASK_PROMPT (L1 — selected by `kind`)
     ↓
 [1.5] Agent Instructions (optional — per-agent custom instructions from DB)
     ↓
-[2] MEMORY_PARTIAL (L2 — user memory, optional)
+[2] TOOL_INSTRUCTIONS_PARTIAL (L2 — dynamic tool prompts)
     ↓
-[3] TOOL_INSTRUCTIONS_PARTIAL (L3 — dynamic tool prompts)
+[3] MEMORY_PARTIAL (L3 — user memory, optional)
     ↓
 [4] Environment section (L4 — runtime context)
     ↓
@@ -139,12 +147,12 @@ This three-breakpoint strategy balances cache hit rate against the overhead of m
 
 The four layers compete for the same context window. The budget strategy ensures they fit:
 
-| Layer | Strategy                                                                                                                                           |
-| ----- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
-| L1    | Fixed size — prompt is static, budget is known at design time                                                                                      |
-| L2    | Elastic — starts small, grows with conversation, compressed by [compaction](/docs/en/architecture/compaction) when exceeding 80% of context window |
-| L3    | Proportional — grows with enabled tool count but bounded by the tool set size                                                                      |
-| L4    | Negligible — always < 500 tokens                                                                                                                   |
+| Layer | Strategy                                                                                                                                                                                        |
+| ----- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| L1    | Fixed size — prompt is static, budget is known at design time                                                                                                                                   |
+| L2    | Proportional — grows with enabled tool count but bounded by the tool set size; [tool search](/docs/en/architecture/tools#tool-search) defers MCP schemas when they exceed 10% of context window |
+| L3    | Elastic — starts small, grows with conversation, compressed by [compaction](/docs/en/architecture/compaction) when exceeding 80% of context window                                              |
+| L4    | Negligible — always < 500 tokens                                                                                                                                                                |
 
-The compaction system's 80% budget threshold (`BUDGET_RATIO`) leaves 20% headroom for L1 + L3 + L4 + the LLM's output
+The compaction system's 80% budget threshold (`BUDGET_RATIO`) leaves 20% headroom for L1 + L2 + L4 + the LLM's output
 generation. This ensures the model always has room to reason and produce tool calls or text output.

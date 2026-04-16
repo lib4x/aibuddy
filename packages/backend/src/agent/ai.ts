@@ -2,7 +2,7 @@ import type { LanguageModel, LanguageModelUsage, ModelMessage } from "ai";
 import { generateText, Output, streamText } from "ai";
 import type { ZodType } from "zod";
 
-import { createModel, type ProviderKeyMap } from "./model";
+import { createModel, type ProviderKey } from "./model";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -13,12 +13,12 @@ interface AIBaseParams {
   system: string;
   /** User prompt — string or message array */
   prompt: string | ModelMessage[];
-  /** Pre-created model instance. Takes precedence over modelId/providerKeys. */
+  /** Pre-created model instance. Takes precedence over modelId/providerKey. */
   model?: LanguageModel;
   /** Model ID, e.g. "anthropic/claude-sonnet-4.6". Ignored if `model` is provided. */
   modelId?: string;
-  /** BYOK provider keys (desktop / self-hosted). Ignored if `model` is provided. */
-  providerKeys?: ProviderKeyMap;
+  /** BYOK provider key. Ignored if `model` is provided. */
+  providerKey?: ProviderKey;
 }
 
 export type AIGenerateTextParams = AIBaseParams;
@@ -45,7 +45,7 @@ export interface AIStructuredResult<T> {
 function resolveModel(params: AIBaseParams): LanguageModel {
   if (params.model) return params.model;
   if (!params.modelId) throw new Error("Either model or modelId must be provided");
-  return createModel(params.modelId, params.providerKeys);
+  return createModel(params.modelId, params.providerKey);
 }
 
 // ---------------------------------------------------------------------------

@@ -52,7 +52,8 @@ When invariants are violated, the server returns \`corrections[]\`:
 | action                  | trigger                      | what server does            | you should                          |
 |-------------------------|------------------------------|-----------------------------|-------------------------------------|
 | \`restore_done\`          | done item omitted            | restores it automatically   | never omit done items               |
-| \`block_status_rollback\` | done/in_progress regressed   | reverts to original state   | use a new id to revise              |
+| \`block_status_rollback\` | done/in_progress status regressed | reverts to original state   | use a new id to revise              |
+| \`block_content_change\`  | done item content modified        | discards content change     | use a new id to add revised stages  |
 | \`drop_in_progress\`      | in_progress item removed     | accepts as re-planning      | proceed with revised plan           |
 | \`demote_extra_active\`   | >1 item in_progress          | demotes extras to pending   | mark one done before advancing next |
 | \`promote_next_pending\`  | 0 items in_progress          | promotes first pending      | continue executing it               |
@@ -161,7 +162,7 @@ function mergeTodos(
         corrections.push({
           todoId: prev.id,
           content: prev.content,
-          action: "block_status_rollback",
+          action: statusChanged ? "block_status_rollback" : "block_content_change",
           message:
             contentChanged && statusChanged
               ? `Done items are immutable. Status "${inc.status}" and content "${inc.content}" were both discarded.`

@@ -1,0 +1,89 @@
+/**
+ * Tool registry initialization.
+ *
+ * Registers all built-in tools at app startup. Business layer may register
+ * additional tools (e.g. MCP) via `toolRegistry.register()` after initialization.
+ */
+
+import { TOOL_CONFIG_METAS, TOOL_NAME_TO_KEY } from "@zapvol/common";
+
+import { askUserQuestionServerConfig } from "./ask-user-question.tool";
+import { completeServerConfig } from "./complete.tool";
+import { confirmServerConfig } from "./confirm.tool";
+import { exaCompanySearchServerConfig, exaPeopleSearchServerConfig } from "./exa-search.tool";
+import { filesystemServerConfig } from "./filesystem.tool";
+import { loadSkillServerConfig } from "./load-skill.tool";
+import { memoryServerConfig } from "./memory.tool";
+import { reflectServerConfig } from "./reflect.tool";
+import { shellServerConfig } from "./shell.tool";
+import { taskServerConfig } from "./task.tool";
+import { tavilySearchServerConfig } from "./tavily-search.tool";
+import { teamServerConfig } from "./team.tool";
+import { toolRegistry } from "./tool-registry";
+import { toolSearchServerConfig } from "./tool-search.tool";
+import { writeTodosServerConfig } from "./write-todos.tool";
+
+/**
+ * Initialize the tool registry with all built-in tools.
+ *
+ * Call once at app startup, before any agent execution.
+ * After this, business layer can register additional tools via `toolRegistry.register()`.
+ */
+export function initToolRegistry() {
+  // Core tools — agent flow control
+  toolRegistry.register(askUserQuestionServerConfig);
+  toolRegistry.register(completeServerConfig);
+  toolRegistry.register(confirmServerConfig);
+  toolRegistry.register(writeTodosServerConfig);
+
+  // System tools — environment capabilities
+  toolRegistry.register(filesystemServerConfig);
+  toolRegistry.register(shellServerConfig);
+  toolRegistry.register(tavilySearchServerConfig);
+  toolRegistry.register(exaPeopleSearchServerConfig);
+  toolRegistry.register(exaCompanySearchServerConfig);
+  toolRegistry.register(toolSearchServerConfig);
+
+  // Advanced tools — higher-level reasoning / execution
+  toolRegistry.register(reflectServerConfig);
+  toolRegistry.register(taskServerConfig);
+  toolRegistry.register(loadSkillServerConfig);
+  toolRegistry.register(memoryServerConfig);
+  toolRegistry.register(teamServerConfig);
+
+  // Tool name → config key mappings (derived from shared TOOL_KEY_TO_NAMES
+  // in @zapvol/common — single source of truth for both backend registry and
+  // the client-side tool-config assertion).
+  toolRegistry.registerNameMappings(TOOL_NAME_TO_KEY);
+
+  // Fail-fast: any drift between the backend registry and the UI-facing
+  // TOOL_CONFIG_METAS (common) crashes startup so the gap can't silently ship.
+  // `mcp` is registered separately by server/desktop infra, not by core.
+  toolRegistry.assertConsistent(
+    TOOL_CONFIG_METAS.map((m) => m.key),
+    ["mcp"],
+  );
+}
+
+/** Core tool keys — agent flow control */
+export const CORE_TOOL_KEYS = ["ask_user_question", "complete", "confirm", "write_todos"] as const;
+
+/** All built-in tool keys (core + system + advanced, excluding experimental) */
+export const ALL_TOOL_KEYS = [
+  ...CORE_TOOL_KEYS,
+  "filesystem",
+  "execute",
+  "tavily_search",
+  "exa_people_search",
+  "exa_company_search",
+  "tool_search",
+  "reflect",
+  "load_skill",
+  "memory",
+] as const;
+
+/**
+ * Tool keys pending independent testing — not included in ALL_TOOL_KEYS yet.
+ * Import individually when testing: task (subagent spawning).
+ */
+export const EXPERIMENTAL_TOOL_KEYS = ["task", "team"] as const;

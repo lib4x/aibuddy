@@ -1,5 +1,5 @@
 ---
-title: 工具注册表
+title: 工具系统
 description: 自描述的工具配置，支持能力过滤、压缩钩子、动态 MCP 分发，以及新增工具指南
 lang: zh-cn
 order: 6
@@ -40,8 +40,8 @@ export interface ServerToolConfig {
 
 ## 注册
 
-工具在应用启动时通过 `registerCoreTools()` 进行注册，该函数对每个工具调用 `registerToolConfig()`，并通过
-`registerToolNameMappings()` 将各个工具名称映射回其配置键。此映射由 `getServerToolConfigByName()`
+工具在应用启动时通过 `initToolRegistry()` 进行注册，该函数对每个工具调用 `toolRegistry.register()`，并通过
+`toolRegistry.registerNameMappings()` 将各个工具名称映射回其配置键。此映射由 `toolRegistry.getConfigByName()`
 使用，将压缩、输出精简和提示词调用路由到正确的配置。
 
 ---
@@ -70,6 +70,7 @@ export interface ServerToolConfig {
 | `tavily_search`      | 通过 Tavily API 进行网络搜索                                                  |
 | `exa_people_search`  | 通过 Exa API 进行人物搜索                                                     |
 | `exa_company_search` | 通过 Exa API 进行企业搜索                                                     |
+| `tool_search`        | 按需发现并激活延迟加载的 MCP 工具（[详见下文](#工具搜索)）                    |
 
 ### 高级
 
@@ -106,7 +107,7 @@ export interface ServerToolConfig {
 | `execute`       | 将 stdout/stderr 截断至 token 预算，始终保留退出码           |
 | `save_memory`   | 保留 saved 标记和 message，去掉完整内容                      |
 | `recall_memory` | 保留 memoryCount 和 message，去掉完整记忆内容                |
-| `mcp_*`         | 通过 Proxy 回退进行通用 JSON 值截断（保留键，缩短值）        |
+| MCP 工具        | 通过 Proxy 回退进行通用 JSON 值截断（保留键，缩短值）        |
 
 ### 完整数据卸载
 
@@ -121,22 +122,70 @@ _compacted: "Content has been compacted. Full data saved to: /offload/tc_1.json.
 
 ## 动态 MCP 工具分发
 
-MCP 工具在运行时被发现 — 它们的名称在注册时是未知的。压缩器注册表使用 **Proxy 陷阱**来拦截对 `mcp_*`
-工具名称的查找，并将其路由到通用处理器：
+MCP 工具在运行时被发现 — 它们的名称（`${serverName}_${toolName}`）在注册时是未知的。压缩器注册表使用
+**Proxy 陷阱**将未知工具名回退到 MCP 压缩器：
 
 ```typescript
 return new Proxy(staticCompactors, {
   get(target, prop: string) {
     if (prop in target) return target[prop];
-    if (prop.startsWith("mcp_")) {
-      return (input, output, hint) => mcpCompact(prop, input, output, hint);
-    }
-    return undefined;
+    // 非核心工具 → MCP 工具（以 serverName_toolName 命名）
+    return (input, output, hint) => mcpCompact(prop, input, output, hint);
   },
 });
 ```
 
 这使压缩系统保持可扩展性，而无需 MCP 服务器注册自定义压缩器。
+
+---
+
+## 工具搜索
+
+当连接的 MCP 服务器较多时，其工具 schema 的总和可能占据上下文窗口的相当比例。`tool_search`
+系统通过延迟加载 MCP 工具 schema 来节省 token，利用 Vercel AI SDK 的 `activeTools`
+过滤机制控制每一步中模型可见的工具集。
+
+### 工作原理
+
+1. **阈值检测** — Agent 启动时估算 MCP 工具 schema 的总 token 数。若超过模型上下文窗口的 10%，则创建 `ToolDiscoveryPool`
+   并激活延迟加载。
+
+2. **activeTools 过滤** — 在 `prepareStep` 中，仅将核心工具 + `tool_search` + 已发现的工具列入 `activeTools`。AI
+   SDK 会从 API 请求中移除未列出的工具 schema，节省 token。
+
+3. **发现** — 模型在系统提示词中看到所有延迟工具的名称和简短描述。通过关键词调用 `tool_search`
+   来发现相关工具，匹配的工具被加入已发现集合。
+
+4. **激活** — 下一轮 LLM 调用时，`prepareStep` 将新发现的工具纳入 `activeTools`，模型即可正常调用。
+
+### 架构
+
+```
+Agent 构建: ToolSet = { ...coreTools, tool_search, ...allMcpTools }
+                                                      ↑ 全部存在但被过滤
+
+prepareStep（每次 LLM 调用）:
+  activeTools = [...coreToolNames, "tool_search", ...discovered]
+  → 仅这些工具的 schema 被发送到 API
+
+tool_search.execute({ query: "gmail" }):
+  → 匹配延迟工具 → pool.discover(matchedNames)
+  → 下一步 prepareStep 包含新发现的工具
+```
+
+### 核心组件
+
+| 组件                | 位置                              | 用途                                  |
+| ------------------- | --------------------------------- | ------------------------------------- |
+| `ToolDiscoveryPool` | `agent/tool-discovery.ts`         | 有状态的池，跟踪延迟和已发现的工具    |
+| `tool_search` 工具  | `agent/tools/tool-search.tool.ts` | 基于关键词的工具发现 ServerToolConfig |
+| `prepareStep`       | `agent/agent-stream.ts`           | 根据池状态返回 `activeTools`          |
+| 池创建              | `task-orchestrator.ts`            | MCP 连接后，超过阈值时创建池          |
+
+### 未激活时的行为
+
+低于 10% 阈值时，`createToolDiscovery` 返回 `null`，`tool_search` 的 `createTools()` 返回 `{}`。不进行 `activeTools`
+过滤 — 所有工具正常可见。当不需要时，该功能完全透明。
 
 ---
 
@@ -179,8 +228,7 @@ export const myToolServerConfig: ServerToolConfig = {
 };
 ```
 
-2. **注册** — 将 `registerToolConfig(myToolServerConfig)` 和 `registerToolNameMappings({ my_tool: "my_tool" })` 添加到
-   `register-core-tools.ts`。
+2. **注册** — 将 `toolRegistry.register(myToolServerConfig)` 添加到 `init-tools.ts`。
 
 3. **加入工具键列表** — 添加到 `ALL_TOOL_KEYS` 或 Agent 的工具键列表中。
 

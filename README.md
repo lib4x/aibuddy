@@ -150,27 +150,146 @@ pnpm lint
 pnpm format
 ```
 
+## Deployment
+
+### Architecture
+
+![Deployment Architecture](docs/images/deployment-architecture.svg)
+
+### Dockerfile — Multi-stage Build
+
+The `Dockerfile` produces two targets from a single build:
+
+```
+Stage 1: base          Node 22 Alpine + pnpm
+Stage 2: deps          Install all dependencies (dev + prod)
+Stage 3: build         Copy source → tsup build (common → backend → server)
+Stage 4: prod-deps     Install production dependencies only
+Stage 5a: server       prod-deps + compiled JS + drizzle migrations + skills
+Stage 5b: worker       prod-deps + compiled JS (no migrations/skills needed)
+```
+
+Output: two minimal images containing only compiled `.mjs` files + production `node_modules`.
+
+### CI/CD Pipeline (`.github/workflows/docker.yml`)
+
+**Trigger**: push a git tag matching `v*` (e.g., `v1.0.0`)
+
+**Job 1 — Build & Push (CI):**
+
+1. **Checkout** — pull the tagged commit
+2. **Setup BuildX** — enables Docker layer caching
+3. **Login** — authenticate to ghcr.io using the built-in `GITHUB_TOKEN` (no secrets to configure)
+4. **Extract version** — strips `v` prefix from tag (`v1.0.0` → `1.0.0`)
+5. **Build & push** — builds `Dockerfile` target `production`, pushes as `zapvol-server:1.0.0` + `latest`
+
+**Job 2 — Deploy (CD):**
+
+6. **SSH into VPS** — connects using `appleboy/ssh-action`
+7. **Pull new image** — `docker compose pull` fetches the just-built image
+8. **Restart containers** — `docker compose up -d` replaces old containers
+9. **Cleanup** — `docker image prune -f` removes old images to save disk
+
+Deploy job only runs when `DEPLOY_ENABLED` variable is set to `true` (disabled by default).
+
+**Required GitHub configuration:**
+
+| Type     | Name             | Value                                          |
+| -------- | ---------------- | ---------------------------------------------- |
+| Secret   | `VPS_HOST`       | VPS IP or domain                               |
+| Secret   | `VPS_USER`       | SSH username (e.g., `deploy`)                  |
+| Secret   | `VPS_SSH_KEY`    | Private SSH key (ed25519 recommended)          |
+| Variable | `DEPLOY_ENABLED` | `true` to enable auto-deploy                   |
+| Variable | `DEPLOY_PATH`    | Docker compose directory (default: `~/zapvol`) |
+
+Set these in GitHub repo → Settings → Secrets and variables → Actions.
+
+**Caching**: uses GitHub Actions cache (`type=gha`), so unchanged layers are reused across builds.
+
+**Cost**: free for public repos, 2000 min/month for private repos.
+
+### VPS First-time Setup
+
+```bash
+# 1. Install Docker (Ubuntu/Debian)
+curl -fsSL https://get.docker.com | sh
+
+# 2. Create deploy directory
+mkdir ~/zapvol && cd ~/zapvol
+
+# 3. Download docker-compose.yaml and .env.example
+curl -O https://raw.githubusercontent.com/zapvol/zapvol/main/docker-compose.yaml
+curl -O https://raw.githubusercontent.com/zapvol/zapvol/main/.env.example
+
+# 4. Configure
+cp .env.example .env
+# Edit .env — set BETTER_AUTH_SECRET, AI keys, etc.
+```
+
+### Docker Quick Start (VPS)
+
+```bash
+# 1. Configure environment
+cp .env.example .env
+# Edit .env — set BETTER_AUTH_SECRET and at least one AI key
+
+# 2. Start all services (pulls pre-built images from ghcr.io)
+docker compose up -d
+
+# 3. Initialize database (first run only)
+docker compose exec server node apps/server/dist/db-migrate.mjs
+
+# 4. Server is now running at http://localhost:8001
+```
+
+**Local build** (without pre-built images):
+
+```bash
+docker compose -f docker-compose.yaml -f docker-compose.build.yaml up -d
+```
+
+**Services:**
+
+| Service    | Description              | Port |
+| ---------- | ------------------------ | ---- |
+| `server`   | Hono API + BullMQ Worker | 8001 |
+| `postgres` | PostgreSQL 16            | —    |
+| `redis`    | Redis 8                  | —    |
+
+**Useful commands:**
+
+```bash
+docker compose logs -f server     # View server logs
+docker compose down               # Stop all services
+docker compose down -v            # Stop and delete all data
+```
+
+### Release & Update
+
+```bash
+# Release — triggers CI build + auto deploy (if DEPLOY_ENABLED=true)
+git tag v1.0.0 && git push origin v1.0.0
+
+# Manual deploy (if auto-deploy is disabled)
+ssh user@vps "cd ~/zapvol && VERSION=1.0.0 docker compose pull && VERSION=1.0.0 docker compose up -d"
+
+# Run migrations after update (if schema changed)
+ssh user@vps "cd ~/zapvol && docker compose exec server node apps/server/dist/db-migrate.mjs"
+```
+
+### Web Frontend (Cloudflare Pages)
+
+```bash
+pnpm --filter=web deploy:cf
+```
+
+Or connect the GitHub repo in [Cloudflare Dashboard](https://dash.cloudflare.com) for automatic deploys on push.
+
 ## Architecture Overview
 
 ### Agent Execution Flow
 
-```
-User Message → Task Orchestrator → Context Assembly → AI SDK Stream
-                                        ↓
-                              ┌─────────────────────┐
-                              │  4-Layer Prompt      │
-                              │  1. System Policy    │
-                              │  2. Memory/Context   │
-                              │  3. Tool Instructions │
-                              │  4. Environment      │
-                              └─────────────────────┘
-                                        ↓
-                              Tool Calls → Sandbox Execution
-                                        ↓
-                              Context Compaction (if needed)
-                                        ↓
-                              SSE Stream → Client UI
-```
+![Agent Execution Flow](docs/images/agent-execution-flow.svg)
 
 ### Built-in Agent Tools
 

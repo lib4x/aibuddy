@@ -43,9 +43,9 @@ export interface ServerToolConfig {
 
 ## Registration
 
-Tools are registered at application startup by `registerCoreTools()`, which calls `registerToolConfig()` for each tool
-and `registerToolNameMappings()` to map individual tool names back to their config key. This mapping is used by
-`getServerToolConfigByName()` to route compaction, output reduction, and prompt calls to the correct config.
+Tools are registered at application startup by `initToolRegistry()`, which calls `toolRegistry.register()` for each tool
+and `toolRegistry.registerNameMappings()` to map individual tool names back to their config key. This mapping is used by
+`toolRegistry.getConfigByName()` to route compaction, output reduction, and prompt calls to the correct config.
 
 ---
 
@@ -73,6 +73,7 @@ Environment-capability tools that interact with the sandbox:
 | `tavily_search`      | Web search via Tavily API                                                           |
 | `exa_people_search`  | People search via Exa API                                                           |
 | `exa_company_search` | Company search via Exa API                                                          |
+| `tool_search`        | Discover and activate deferred MCP tools on demand ([details below](#tool-search))  |
 
 ### Advanced
 
@@ -112,7 +113,7 @@ produces invalid output that confuses the LLM. Instead, each tool knows its own 
 | `execute`       | Truncate stdout/stderr to token budget, always preserve exit code                   |
 | `save_memory`   | Keep saved flag and message, strip full content                                     |
 | `recall_memory` | Keep memoryCount and message, strip full memory content                             |
-| `mcp_*`         | Generic JSON value truncation via Proxy fallback (keys preserved, values shortened) |
+| MCP tools       | Generic JSON value truncation via Proxy fallback (keys preserved, values shortened) |
 
 ### Full Data Offloading
 
@@ -128,22 +129,71 @@ _compacted: "Content has been compacted. Full data saved to: /offload/tc_1.json.
 
 ## Dynamic MCP Tool Dispatch
 
-MCP tools are discovered at runtime — their names are not known at registration time. The compactor registry uses a
-**Proxy trap** to intercept lookups for `mcp_*` tool names and route them to a generic handler:
+MCP tools are discovered at runtime — their names (`${serverName}_${toolName}`) are not known at registration time. The
+compactor registry uses a **Proxy trap** to fall back unknown tool names to the MCP compactor:
 
 ```typescript
 return new Proxy(staticCompactors, {
   get(target, prop: string) {
     if (prop in target) return target[prop];
-    if (prop.startsWith("mcp_")) {
-      return (input, output, hint) => mcpCompact(prop, input, output, hint);
-    }
-    return undefined;
+    // Not a core tool → MCP tool (namespaced as serverName_toolName)
+    return (input, output, hint) => mcpCompact(prop, input, output, hint);
   },
 });
 ```
 
 This keeps the compaction system extensible without requiring MCP servers to register custom compactors.
+
+---
+
+## Tool Search
+
+When many MCP servers are connected, their combined tool schemas can consume a significant portion of the context
+window. The `tool_search` system defers MCP tool schemas to save tokens, using the Vercel AI SDK's `activeTools`
+filtering to control which tools are visible to the model at each step.
+
+### How It Works
+
+1. **Threshold check** — At agent startup, the system estimates total MCP tool schema tokens. If they exceed 10% of the
+   model's context window, a `ToolDiscoveryPool` is created and deferral is activated.
+
+2. **activeTools filtering** — In `prepareStep`, only core tools + `tool_search` + previously discovered tools are
+   listed in `activeTools`. The AI SDK removes unlisted tool schemas from the API request, saving tokens.
+
+3. **Discovery** — The model sees a prompt listing all deferred tool names with one-line descriptions. It calls
+   `tool_search` with keywords to discover relevant tools. Matched tools are added to the discovered set.
+
+4. **Activation** — On the next LLM step, `prepareStep` includes newly discovered tools in `activeTools`. The model can
+   now call them normally.
+
+### Architecture
+
+```
+Agent Construction: ToolSet = { ...coreTools, tool_search, ...allMcpTools }
+                                                              ↑ all present but gated
+
+prepareStep (each LLM call):
+  activeTools = [...coreToolNames, "tool_search", ...discovered]
+  → only these schemas sent to API
+
+tool_search.execute({ query: "gmail" }):
+  → match against deferred entries → pool.discover(matchedNames)
+  → next prepareStep includes them in activeTools
+```
+
+### Key Components
+
+| Component           | Location                          | Purpose                                                 |
+| ------------------- | --------------------------------- | ------------------------------------------------------- |
+| `ToolDiscoveryPool` | `agent/tool-discovery.ts`         | Stateful pool tracking deferred and discovered tools    |
+| `tool_search` tool  | `agent/tools/tool-search.tool.ts` | ServerToolConfig for keyword-based tool discovery       |
+| `prepareStep`       | `agent/agent-stream.ts`           | Returns `activeTools` based on pool state               |
+| Pool creation       | `task-orchestrator.ts`            | Creates pool after MCP connection if threshold exceeded |
+
+### Behavior When Inactive
+
+Below the 10% threshold, `createToolDiscovery` returns `null` and `tool_search`'s `createTools()` returns `{}`. No
+`activeTools` filtering occurs — all tools are visible normally. The feature is completely transparent when not needed.
 
 ---
 
@@ -186,8 +236,7 @@ export const myToolServerConfig: ServerToolConfig = {
 };
 ```
 
-2. **Register** — Add `registerToolConfig(myToolServerConfig)` and `registerToolNameMappings({ my_tool: "my_tool" })` to
-   `register-core-tools.ts`.
+2. **Register** — Add `toolRegistry.register(myToolServerConfig)` to `init-tools.ts`.
 
 3. **Include in tool keys** — Add to `ALL_TOOL_KEYS` or the agent's tool key list.
 

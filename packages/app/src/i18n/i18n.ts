@@ -12,6 +12,7 @@ import enModel from "./locales/en/model.json";
 import enSettings from "./locales/en/settings.json";
 import enStorage from "./locales/en/storage.json";
 import enTask from "./locales/en/task.json";
+import enTeam from "./locales/en/team.json";
 import enTheme from "./locales/en/theme.json";
 import enToolkit from "./locales/en/toolkit.json";
 import zhAdmin from "./locales/zh/admin.json";
@@ -25,6 +26,7 @@ import zhModel from "./locales/zh/model.json";
 import zhSettings from "./locales/zh/settings.json";
 import zhStorage from "./locales/zh/storage.json";
 import zhTask from "./locales/zh/task.json";
+import zhTeam from "./locales/zh/team.json";
 import zhTheme from "./locales/zh/theme.json";
 import zhToolkit from "./locales/zh/toolkit.json";
 
@@ -34,6 +36,7 @@ export const namespaces = [
   "chat",
   "menu",
   "task",
+  "team",
   "theme",
   "settings",
   "toolkit",
@@ -53,6 +56,7 @@ const resources = {
     chat: enChat,
     menu: enMenu,
     task: enTask,
+    team: enTeam,
     theme: enTheme,
     settings: enSettings,
     toolkit: enToolkit,
@@ -68,6 +72,7 @@ const resources = {
     chat: zhChat,
     menu: zhMenu,
     task: zhTask,
+    team: zhTeam,
     theme: zhTheme,
     settings: zhSettings,
     toolkit: zhToolkit,

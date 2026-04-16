@@ -10,7 +10,7 @@ import { getToolName, isToolUIPart, type DynamicToolUIPart, type ToolUIPart, typ
 
 import type { CompactHint } from "@zapvol/common";
 
-import { getToolCompactors, type ToolCompactor } from "../tools";
+import { toolRegistry, type ToolCompactor } from "../tools";
 import { TOOL_KEEP_RECENT, TOOL_TRUNCATE_CHARS } from "./config";
 import { offloadToolData, readCompactCache, writeCompactCache, type CachedCompactResult } from "./offload";
 import type { CompactionDeps, TruncationState } from "./types";
@@ -59,7 +59,7 @@ export async function truncateTools(
   if (candidates.length === 0) return { result: messages, tokensAfter: currentTokens };
 
   // 从最旧开始逐个截断，够了就停
-  const compactors = getToolCompactors();
+  const compactors = toolRegistry.getCompactors();
   const replacements = new Map<string, ToolPart>();
   let tokens = currentTokens;
 
@@ -128,7 +128,7 @@ function measurePartSize(part: ToolPart): number {
  * 否则保持原样返回——JSON 结构化数据按字符截取没有意义，如何压缩完全由工具自身决定。
  *
  * @param part       — 待压缩的工具调用 part（包含 toolCallId、input、output 等）
- * @param compactors — toolName → compact 函数的映射表，来自 getToolCompactors()
+ * @param compactors — toolName → compact 函数的映射表，来自 toolRegistry.getCompactors()
  * @param deps       — 压缩依赖（storage 用于落盘、taskId 用于生成存储路径）
  * @returns 压缩后的 part，若无需压缩则返回原 part 引用
  *

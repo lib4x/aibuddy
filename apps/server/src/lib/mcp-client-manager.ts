@@ -78,13 +78,13 @@ function createMcpClientManager() {
   const clients = new Map<string, ConnectedClient>();
 
   return {
-    /** Connect all MCP servers for a task */
-    async connectForTask(taskId: string, servers: ResolvedMcpServer[]): Promise<Map<string, ConnectedClient>> {
+    /** Connect all MCP servers for a session (task, chat, team, etc.) */
+    async connect(sessionId: string, servers: ResolvedMcpServer[]): Promise<Map<string, ConnectedClient>> {
       const connected = new Map<string, ConnectedClient>();
 
       await Promise.allSettled(
         servers.map(async (server) => {
-          const key = `${taskId}:${server.id}`;
+          const key = `${sessionId}:${server.id}`;
           try {
             const transport = await toSdkTransport(server);
             const client = await Promise.race([
@@ -97,9 +97,9 @@ function createMcpClientManager() {
             const entry: ConnectedClient = { client, server };
             clients.set(key, entry);
             connected.set(server.name, entry);
-            log.info("mcp.connected", { taskId, server: server.name });
+            log.info("mcp.connected", { sessionId, server: server.name });
           } catch (error) {
-            log.warn("mcp.connect_failed", { taskId, server: server.name, error });
+            log.warn("mcp.connect_failed", { sessionId, server: server.name, error });
           }
         }),
       );
@@ -107,56 +107,50 @@ function createMcpClientManager() {
       return connected;
     },
 
-    /** Get all tools from connected MCP servers for a task, with error-safe execution wrappers */
-    async getToolsForTask(taskId: string): Promise<ToolSet> {
+    /** Get all tools from connected MCP servers for a session (namespaced by server name) */
+    async getTools(sessionId: string): Promise<ToolSet> {
       const tools: ToolSet = {};
       for (const [key, { client, server }] of clients) {
-        if (!key.startsWith(`${taskId}:`)) continue;
+        if (!key.startsWith(`${sessionId}:`)) continue;
         try {
           const mcpTools = await client.tools();
           for (const [name, tool] of Object.entries(mcpTools)) {
-            const qualifiedName = `mcp_${server.name}_${name}`;
-            const originalTool = tool as ToolSet[string] & { execute?: (...args: unknown[]) => Promise<unknown> };
+            const sdkTool = tool as ToolSet[string] & { execute?: (...args: unknown[]) => Promise<unknown> };
 
-            // Wrap execute to catch MCP runtime errors (auth, network, etc.)
+            // Wrap execute to catch MCP runtime errors (network, auth, etc.)
             // so they become tool results instead of crashing the agent stream
-            if (originalTool.execute) {
-              const originalExecute = originalTool.execute;
-              originalTool.execute = async (...args: unknown[]) => {
+            if (sdkTool.execute) {
+              const original = sdkTool.execute;
+              sdkTool.execute = async (...args: unknown[]) => {
                 try {
-                  return await originalExecute(...args);
+                  return await original(...args);
                 } catch (error) {
-                  const msg =
-                    error instanceof Error
-                      ? error.message
-                      : typeof error === "object" && error !== null
-                        ? JSON.stringify(error)
-                        : String(error);
-                  log.warn("mcp.tool_exec_failed", { taskId, server: server.name, tool: name, error });
-                  return `[MCP Error] Tool "${name}" from server "${server.name}" failed: ${msg}`;
+                  log.warn("mcp.tool_exec_failed", { sessionId, server: server.name, tool: name, error });
+                  const msg = error instanceof Error ? error.message : String(error);
+                  return `[MCP Error] Tool "${name}" from "${server.name}" failed: ${msg}`;
                 }
               };
             }
 
-            tools[qualifiedName] = originalTool;
+            tools[`${server.name}_${name}`] = sdkTool;
           }
         } catch (error) {
-          log.warn("mcp.tools_failed", { taskId, server: server.name, error });
+          log.warn("mcp.tools_failed", { sessionId, server: server.name, error });
         }
       }
       return tools;
     },
 
-    /** Disconnect all MCP connections for a task */
-    async disconnectTask(taskId: string): Promise<void> {
-      const prefix = `${taskId}:`;
+    /** Disconnect all MCP connections for a session */
+    async disconnect(sessionId: string): Promise<void> {
+      const prefix = `${sessionId}:`;
       const keysToRemove: string[] = [];
       for (const [key, { client, server }] of clients) {
         if (!key.startsWith(prefix)) continue;
         keysToRemove.push(key);
         try {
           await client.close();
-          log.info("mcp.disconnected", { taskId, server: server.name });
+          log.info("mcp.disconnected", { sessionId, server: server.name });
         } catch {
           // ignore close errors
         }

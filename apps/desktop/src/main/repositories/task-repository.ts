@@ -239,7 +239,7 @@ export function createTaskRepository(db: DesktopDatabase): TaskRepository {
       return rows.map(toMessage);
     },
 
-    async persistInboundUserMessage(taskId, msg, currentMessageCount) {
+    async saveUserMessage(taskId, msg, currentMessageCount) {
       const now = Date.now();
       const nextSeq = currentMessageCount + 1;
 
@@ -279,10 +279,10 @@ export function createTaskRepository(db: DesktopDatabase): TaskRepository {
       if (!existing || !existing.parts) return;
 
       const parts = JSON.parse(existing.parts) as Array<{ toolCallId?: string }>;
-      const toolMap = new Map(toolInvocations.map((t) => [(t as { toolCallId: string }).toolCallId, t]));
+      const toolMap = new Map(toolInvocations.map((t) => [t.toolCallId, t]));
       const updatedParts = parts.map((part) => {
         const matching = part.toolCallId ? toolMap.get(part.toolCallId) : undefined;
-        return matching ? { ...part, ...(matching as object) } : part;
+        return matching ? { ...part, ...matching } : part;
       });
       db.update(taskMessage)
         .set({ parts: JSON.stringify(updatedParts) })

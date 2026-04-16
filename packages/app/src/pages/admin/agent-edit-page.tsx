@@ -4,7 +4,7 @@ import { ArrowLeft, Check, ChevronDown, Loader2, Plus, Save, Search, Sparkles, X
 import { useTranslation } from "react-i18next";
 
 import type { AgentConfig, McpServer, Skill } from "@zapvol/common";
-import { TOOL_CONFIG_METAS, TOOL_GROUPS } from "@zapvol/common";
+import { TOOL_CONFIG_METAS, TOOL_GROUP_LABELS, TOOL_GROUPS } from "@zapvol/common";
 
 import { cn } from "@/lib/utils";
 import {
@@ -36,7 +36,7 @@ import { AgentPromptPanel, type AgentPromptPanelHandle } from "./components/agen
 
 /** Tool groups derived from @zapvol/common — single source of truth */
 const TOOL_GROUP_ENTRIES = TOOL_GROUPS.map((group) => ({
-  label: group[0].toUpperCase() + group.slice(1),
+  label: TOOL_GROUP_LABELS[group],
   tools: TOOL_CONFIG_METAS.filter((t) => t.group === group),
 }));
 
@@ -142,17 +142,20 @@ function ToolChip({
   locked,
   onToggle,
 }: {
-  tool: { key: string; label: string; description: string; icon: string };
+  tool: { key: string; label: string; description: string; icon: string; riskLevel?: "high" };
   on: boolean;
   locked: boolean;
   onToggle: () => void;
 }) {
+  const isHighRisk = tool.riskLevel === "high";
+  const title = isHighRisk ? `${tool.description} — High-risk capability` : tool.description;
+
   return (
     <button
       type="button"
       disabled={locked}
       onClick={onToggle}
-      title={tool.description}
+      title={title}
       className={cn(
         "flex items-center gap-1.5 rounded-md px-2 py-1.5 text-left transition-colors",
         on ? "bg-primary/10 text-primary" : "bg-muted/40 text-foreground/70 hover:bg-muted/70",
@@ -161,6 +164,13 @@ function ToolChip({
     >
       <Icon icon={tool.icon} className="size-3.5 shrink-0" />
       <span className={cn("text-[11px]", on && "font-medium")}>{tool.label}</span>
+      {isHighRisk && (
+        <Icon
+          icon="mdi:alert-outline"
+          className="size-3 shrink-0 text-amber-500 dark:text-amber-400"
+          aria-label="High-risk capability"
+        />
+      )}
     </button>
   );
 }
@@ -450,7 +460,7 @@ export function AgentEditPage({ id }: { id: string }) {
                   <SelectTrigger className="!w-full text-xs">
                     <SelectValue />
                   </SelectTrigger>
-                  <SelectContent position="popper">
+                  <SelectContent matchTriggerWidth>
                     <SelectItem value="__default__" className="text-xs">
                       {t("agents.modelDefault")}
                     </SelectItem>

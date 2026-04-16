@@ -1,0 +1,154 @@
+# ============================================================================
+# CI/CD Pipeline — Build Docker Image & Deploy to VPS
+#
+# Trigger: push a git tag starting with "v" (e.g., v1.0.0)
+#
+#   git tag v1.0.0 && git push origin v1.0.0
+#
+# Flow:
+#   Job 1 (build): checkout → build Docker image → push to ghcr.io
+#   Job 2 (deploy): SSH into VPS → pull image → restart containers
+#
+# Required GitHub configuration (Settings → Secrets and variables → Actions):
+#   Secrets:
+#     VPS_HOST      — VPS IP or domain
+#     VPS_USER      — SSH username
+#     VPS_SSH_KEY   — Private SSH key (ed25519 recommended)
+#   Variables:
+#     DEPLOY_ENABLED — set to "true" to enable auto-deploy (default: disabled)
+#     DEPLOY_PATH    — docker-compose directory on VPS (default: ~/zapvol)
+# ============================================================================
+
+name: Build & Deploy
+
+# ── Trigger ──
+# Only runs when a version tag is pushed. Normal commits and PRs do NOT trigger this.
+on:
+  push:
+    tags:
+      - "v*"
+
+# ── Global variables ──
+# Available to all jobs and steps via ${{ env.XXX }}
+env:
+  REGISTRY: ghcr.io
+  IMAGE: ghcr.io/${{ github.repository_owner }}/zapvol-server
+
+jobs:
+  # ════════════════════════════════════════════════════════════════════════════
+  # Job 1: Build & Push Image
+  # ════════════════════════════════════════════════════════════════════════════
+  # GitHub allocates a fresh Ubuntu VM with Docker pre-installed.
+  # All steps run sequentially on this VM. VM is destroyed after the job.
+  build:
+    name: Build & Push Image
+    runs-on: ubuntu-latest
+
+    # Token permissions — minimal required:
+    #   contents: read   — to checkout the repo code
+    #   packages: write  — to push images to ghcr.io (GitHub Container Registry)
+    permissions:
+      contents: read
+      packages: write
+
+    # Expose the version string so the deploy job can use it
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+
+    steps:
+      # ── Step 1: Checkout ──
+      # Clones the repository at the tagged commit onto the VM.
+      # After this, the VM's working directory contains all project files
+      # (Dockerfile, source code, pnpm-lock.yaml, etc.)
+      - uses: actions/checkout@v4
+
+      # ── Step 2: Setup BuildX ──
+      # Installs Docker BuildX — an extended build engine that supports:
+      #   - Layer caching across CI runs (cache-from/cache-to)
+      #   - Multi-platform builds (not used here, but available)
+      #   - Better build performance than legacy `docker build`
+      # This does NOT read the Dockerfile — it only prepares the build tool.
+      # The actual Dockerfile is read in Step 5.
+      - uses: docker/setup-buildx-action@v3
+
+      # ── Step 3: Login to Registry ──
+      # Authenticates with ghcr.io so Step 5 can push the built image.
+      # Uses GITHUB_TOKEN — automatically provided by GitHub Actions, no manual
+      # secret setup needed. The token has write access to this repo's packages.
+      - uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # ── Step 4: Extract Version ──
+      # Parses the git tag to get a clean version string.
+      #   GITHUB_REF = "refs/tags/v1.0.0"
+      #   ${GITHUB_REF#refs/tags/v} strips the prefix → "1.0.0"
+      # Saves to step output so it can be referenced as:
+      #   ${{ steps.meta.outputs.version }} → "1.0.0"
+      - name: Extract version from tag
+        id: meta
+        run: echo "version=${GITHUB_REF#refs/tags/v}" >> "$GITHUB_OUTPUT"
+
+      # ── Step 5: Build & Push ──
+      # THIS is where the Dockerfile is read and executed.
+      #
+      # Equivalent to running manually:
+      #   docker build -f Dockerfile --target production -t ghcr.io/zapvol/zapvol-server:1.0.0 .
+      #   docker push ghcr.io/zapvol/zapvol-server:1.0.0
+      #
+      # Parameters:
+      #   context: .           — Build context is the repo root (all files available to COPY)
+      #   target: production   — Build up to the "FROM ... AS production" stage in Dockerfile
+      #   push: true           — Push the image to ghcr.io after building
+      #   tags:                — Tag the image with both version and "latest"
+      #   cache-from/to:       — Cache Docker layers in GitHub Actions cache,
+      #                          so unchanged layers (node_modules, etc.) are reused
+      #                          across CI runs, making subsequent builds much faster
+      - name: Build and push
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          target: production
+          push: true
+          tags: |
+            ${{ env.IMAGE }}:${{ steps.meta.outputs.version }}
+            ${{ env.IMAGE }}:latest
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  # ════════════════════════════════════════════════════════════════════════════
+  # Job 2: Deploy to VPS
+  # ════════════════════════════════════════════════════════════════════════════
+  # Runs AFTER the build job succeeds (needs: build).
+  # Only runs if DEPLOY_ENABLED variable is set to "true" in GitHub repo settings.
+  # This allows you to disable auto-deploy without modifying the workflow file.
+  deploy:
+    name: Deploy to VPS
+    needs: build
+    runs-on: ubuntu-latest
+    if: vars.DEPLOY_ENABLED == 'true'
+
+    steps:
+      # ── Step 6: SSH Deploy ──
+      # Connects to the VPS via SSH and runs commands to:
+      #   1. cd to the docker-compose directory
+      #   2. Pull the newly built image (VERSION is set from the build job output)
+      #   3. Restart containers — migration runs automatically on start (see Dockerfile CMD)
+      #   4. Remove old unused images to free disk space
+      #
+      # Note: if the repo is PRIVATE, you must first login to ghcr.io on the VPS:
+      #   echo "YOUR_GITHUB_PAT" | docker login ghcr.io -u YOUR_USERNAME --password-stdin
+      #   (one-time setup — credentials are stored in ~/.docker/config.json)
+      - name: Deploy via SSH
+        uses: appleboy/ssh-action@v1
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          username: ${{ secrets.VPS_USER }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          script: |
+            cd ${{ vars.DEPLOY_PATH || '~/zapvol' }}
+            VERSION=${{ needs.build.outputs.version }} docker compose pull
+            VERSION=${{ needs.build.outputs.version }} docker compose up -d
+            docker image prune -f

@@ -80,10 +80,41 @@ export function createCreditRepository(db: Database): CreditRepository {
       return { credits: row?.credits ?? 0 };
     },
 
-    async consume(userId, taskId, totalTokens, creditRate = 1000) {
+    async consume(userId, taskId, messageId, totalTokens, creditRate = 1000) {
       const creditsUsed = Math.ceil(totalTokens / creditRate);
       if (creditsUsed <= 0) return { creditsUsed: 0, balanceAfter: 0 };
 
+      const referenceId = `${taskId}:${messageId}`;
+
+      // Idempotency: insert ledger FIRST with unique referenceId.
+      // If the row already exists (duplicate/retry), onConflictDoNothing returns empty
+      // and we skip the balance deduction entirely — no TOCTOU race.
+      const [inserted] = await db
+        .insert(creditLedger)
+        .values({
+          userId,
+          type: "consume",
+          amount: -creditsUsed,
+          balanceAfter: 0, // placeholder — updated below after balance deduction
+          description: `Task execution: ${totalTokens} tokens`,
+          referenceId,
+        })
+        .onConflictDoNothing()
+        .returning();
+
+      if (!inserted) {
+        // Already processed — return cached result from existing ledger entry
+        const existing = await db.query.creditLedger.findFirst({
+          where: eq(creditLedger.referenceId, referenceId),
+          columns: { amount: true, balanceAfter: true },
+        });
+        return {
+          creditsUsed: Math.abs(existing?.amount ?? 0),
+          balanceAfter: existing?.balanceAfter ?? 0,
+        };
+      }
+
+      // Deduct balance — safe because ledger insert succeeded (we won the race)
       const [updated] = await db
         .insert(creditBalance)
         .values({ userId, credits: -creditsUsed })
@@ -98,14 +129,8 @@ export function createCreditRepository(db: Database): CreditRepository {
 
       const balanceAfter = updated?.credits ?? 0;
 
-      await db.insert(creditLedger).values({
-        userId,
-        type: "consume",
-        amount: -creditsUsed,
-        balanceAfter,
-        description: `Task execution: ${totalTokens} tokens`,
-        referenceId: taskId,
-      });
+      // Backfill the accurate balanceAfter into the ledger entry
+      await db.update(creditLedger).set({ balanceAfter }).where(eq(creditLedger.id, inserted.id));
 
       return { creditsUsed, balanceAfter };
     },

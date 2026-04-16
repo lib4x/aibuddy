@@ -1,13 +1,15 @@
 import { createRoot } from "react-dom/client";
 import { BrowserRouter } from "react-router-dom";
 
-import { AppProviders, createApiClient, useReactRouterAdapter } from "@zapvol/app";
+import { AppProviders, assertClientToolConfigsConsistent, createApiClient, useReactRouterAdapter } from "@zapvol/app";
 
 import App from "./app";
 import { createAuthService } from "./services/auth-service";
 import { createAgentTransport } from "./transport/agent-transport";
 
 import "./globals.css";
+
+assertClientToolConfigsConsistent();
 
 const api = createApiClient();
 const transport = createAgentTransport();

@@ -12,7 +12,7 @@ import type { CompactHint, ZapvolMessage } from "@zapvol/common";
 
 import { aiGenerateStructured } from "../ai";
 import { ROUND_COMPACTION_PROMPT } from "../prompts/round-compaction-prompt";
-import { getToolCompactors, type ToolCompactor } from "../tools";
+import { toolRegistry, type ToolCompactor } from "../tools";
 import { ROUND_TOOL_OUTPUT_CHARS } from "./config";
 import { offloadToSandbox } from "./offload";
 import type { CompactionDeps, ConversationRound, MessageCompaction, RoundSummary } from "./types";
@@ -117,7 +117,7 @@ function compactToolParts(assistant: ZapvolMessage): CompactToolPartsResult {
     return { message: assistant, tokenReduction: 0 };
   }
 
-  const compactors = getToolCompactors();
+  const compactors = toolRegistry.getCompactors();
   const hint: CompactHint = { budget: ROUND_TOOL_OUTPUT_CHARS, level: "summary" };
 
   // 收集所有有输出的工具 part 索引

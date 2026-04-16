@@ -74,3 +74,4 @@ export * from "./ai-text";
 export * from "./kanban";
 export * from "./ws";
 export * from "./resource";
+export * from "./team";

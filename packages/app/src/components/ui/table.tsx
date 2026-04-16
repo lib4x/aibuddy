@@ -69,7 +69,7 @@ function TableCell({ className, ...props }: React.ComponentProps<"td">) {
     <td
       data-slot="table-cell"
       className={cn(
-        "border-border/60 border-b px-4 py-3 align-middle whitespace-nowrap [&:has([role=checkbox])]:w-14 [&:has([role=checkbox])]:pr-2 [&:has([role=checkbox])]:pl-4 [&>[role=checkbox]]:translate-y-[2px]",
+        "border-border/60 border-b px-4 py-3 align-middle whitespace-nowrap data-[dense]:px-3 data-[dense]:py-1.5 [&:has([role=checkbox])]:w-14 [&:has([role=checkbox])]:pr-2 [&:has([role=checkbox])]:pl-4 [&>[role=checkbox]]:translate-y-[2px]",
         className,
       )}
       {...props}

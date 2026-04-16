@@ -25,6 +25,7 @@ const baseMetadataSchema = z.object({
 });
 
 const userMetadataSchema = baseMetadataSchema.extend({
+  modelProvider: z.string().default("platform"),
   useMicrophone: z.boolean().default(false),
   inputMethod: z.enum(["keyboard", "voice", "paste"]).default("keyboard").optional(),
   attachmentCount: z.number().default(0).optional(),
@@ -58,9 +59,9 @@ export type MessageMetadata = UserMetadata | AssistantMetadata;
 // ============================================================================
 
 export const AgentStateKey = {
-  BUILDING_AGENT: "building_agent",
-  BUILDING_CONTEXT: "building_context",
-  CONNECTING_MCP: "connecting_mcp",
+  AGENT_BUILDING: "agent_building",
+  CONTEXT_BUILDING: "context_building",
+  MCP_CONNECTING: "mcp_connecting",
   AGENT_RUNNING: "agent_running",
   GENERATING: "generating",
   EXECUTING: "executing",
@@ -105,6 +106,7 @@ export const dataPartsSchema = z.object({
       z.object({ kind: z.literal("shell"), type: z.literal("stdout"), line: z.string() }),
       z.object({ kind: z.literal("shell"), type: z.literal("stderr"), line: z.string() }),
       z.object({ kind: z.literal("agent"), type: z.literal("step"), data: z.unknown() }),
+      z.object({ kind: z.literal("team"), type: z.literal("update"), data: z.unknown() }),
     ]),
   }),
 });
@@ -137,3 +139,4 @@ export type ZapvolMessageStreamWriter = UIMessageStreamWriter<ZapvolMessage>;
 export type ToolStreamChunk = DataParts[typeof DataPartEvent.TOOL_STREAM]["chunk"];
 export type ShellStreamChunk = Extract<ToolStreamChunk, { kind: "shell" }>;
 export type AgentStreamChunk = Extract<ToolStreamChunk, { kind: "agent" }>;
+export type TeamStreamChunk = Extract<ToolStreamChunk, { kind: "team" }>;

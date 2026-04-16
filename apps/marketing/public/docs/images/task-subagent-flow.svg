@@ -1,5 +1,18 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 820 500" font-family="'Libertinus Mono', monospace">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 820 520" font-family="'IBM Plex Mono', monospace">
   <style>
+        @font-face {
+      font-family: 'IBM Plex Mono';
+      src: url('/fonts/ibm-plex-mono-latin.woff2') format('woff2');
+      unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;
+      font-display: block;
+    }
+    @font-face {
+      font-family: 'IBM Plex Mono';
+      src: url('/fonts/ibm-plex-mono-latin-ext.woff2') format('woff2');
+      unicode-range: U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF;
+      font-display: block;
+    }
+
     .bg { fill: transparent }
     .text-primary { fill: #1f2937 }
     .text-secondary { fill: #6b7280 }
@@ -7,8 +20,9 @@
     .arrow-head { fill: #9ca3af }
     .spread { stroke: #d1d5db }
     .box-ai { fill: #c7d2fe }
+    .box-tool { fill: #ccfbf1 }
     .box-user { fill: #bbf7d0 }
-    .box-neutral { fill: #f9fafb; stroke: #e5e7eb; stroke-width: 0.5 }
+    .box-neutral { fill: #f9fafb; stroke: #d1d5db; stroke-width: 0.5 }
 
     @media (prefers-color-scheme: dark) {
       .text-primary { fill: #f3f4f6 }
@@ -17,6 +31,7 @@
       .arrow-head { fill: #6b7280 }
       .spread { stroke: #4b5563 }
       .box-ai { fill: #1e1b4b }
+      .box-tool { fill: #042f2e }
       .box-user { fill: #052e16 }
       .box-neutral { fill: #111827; stroke: #374151 }
     }
@@ -29,16 +44,16 @@
     </marker>
   </defs>
 
-  <rect width="820" height="500" class="bg"/>
+  <rect width="820" height="520" class="bg"/>
 
   <!-- Title -->
   <text x="410" y="36" text-anchor="middle" dominant-baseline="central" font-size="16" font-weight="700" class="text-primary">task Tool — Subagent Delegation</text>
-  <text x="410" y="56" text-anchor="middle" dominant-baseline="central" font-size="11" class="text-secondary">Orchestrator spawns isolated subagents for parallel subtask execution</text>
+  <text x="410" y="56" text-anchor="middle" dominant-baseline="central" font-size="11" class="text-secondary">Orchestrator spawns chrooted subagents that deliver file artifacts via complete()</text>
 
   <!-- Orchestrator Agent (hero — box-ai, no stroke) -->
-  <rect x="280" y="78" width="260" height="44" rx="8" class="box-ai"/>
+  <rect x="250" y="78" width="320" height="44" rx="8" class="box-ai"/>
   <text x="410" y="94" text-anchor="middle" dominant-baseline="central" font-size="13" font-weight="700" class="text-primary">Orchestrator Agent</text>
-  <text x="410" y="112" text-anchor="middle" dominant-baseline="central" font-size="10" class="text-secondary">Main conversation thread</text>
+  <text x="410" y="112" text-anchor="middle" dominant-baseline="central" font-size="10" class="text-secondary">MAIN_PROMPT · main conversation thread</text>
 
   <!-- Spread lines from orchestrator to subagents -->
   <line x1="410" y1="122" x2="410" y2="148" class="arrow" stroke-width="1"/>
@@ -47,61 +62,68 @@
   <line x1="410" y1="148" x2="410" y2="174" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
   <line x1="680" y1="148" x2="680" y2="174" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
 
-  <text x="220" y="142" text-anchor="middle" dominant-baseline="central" font-size="9" class="text-secondary">task(type="research")</text>
-  <text x="540" y="142" text-anchor="middle" dominant-baseline="central" font-size="9" class="text-secondary">task(type="coding")</text>
+  <text x="220" y="142" text-anchor="middle" dominant-baseline="central" font-size="9" class="text-secondary">task({ subagent_type, description, prompt })</text>
+  <text x="540" y="142" text-anchor="middle" dominant-baseline="central" font-size="9" class="text-secondary">parallel fan-out</text>
 
-  <!-- Subagent A: Research (box-neutral) -->
-  <rect x="40" y="182" width="200" height="168" rx="8" class="box-neutral"/>
+  <!-- Subagent A: Research (box-tool — sandbox execution) -->
+  <rect x="40" y="182" width="200" height="168" rx="8" class="box-tool"/>
   <text x="140" y="206" text-anchor="middle" dominant-baseline="central" font-size="13" font-weight="700" class="text-primary">Subagent A</text>
   <text x="140" y="224" text-anchor="middle" dominant-baseline="central" font-size="10" class="text-secondary">type: "research"</text>
 
-  <text x="60" y="250" dominant-baseline="central" font-size="10" class="text-secondary">tavily_search, filesystem</text>
-  <text x="60" y="268" dominant-baseline="central" font-size="10" class="text-secondary">Runs N steps autonomously</text>
+  <text x="60" y="248" dominant-baseline="central" font-size="10" class="text-secondary">tools: tavily_search, fs</text>
+  <text x="60" y="264" dominant-baseline="central" font-size="10" class="text-secondary">chroot: .tasks/{id}/</text>
+  <text x="60" y="280" dominant-baseline="central" font-size="10" class="text-secondary">prompt: TASK_PROMPT</text>
 
-  <!-- Result accent (box-user) -->
-  <rect x="56" y="286" width="168" height="36" rx="8" class="box-user"/>
-  <text x="140" y="298" text-anchor="middle" dominant-baseline="central" font-size="10" font-weight="600" class="text-primary">Returns: { result }</text>
-  <text x="140" y="314" text-anchor="middle" dominant-baseline="central" font-size="9" class="text-secondary">+ usage tracking</text>
+  <!-- Delivery callout (box-neutral — nesting rule: no accent-in-accent) -->
+  <rect x="56" y="294" width="168" height="44" rx="8" class="box-neutral"/>
+  <text x="140" y="308" text-anchor="middle" dominant-baseline="central" font-size="9" font-weight="600" class="text-primary">complete({ summary, paths })</text>
+  <text x="140" y="324" text-anchor="middle" dominant-baseline="central" font-size="9" class="text-secondary">→ artifacts[]</text>
 
-  <!-- Subagent B: General (box-neutral) -->
-  <rect x="310" y="182" width="200" height="168" rx="8" class="box-neutral"/>
+  <!-- Subagent B: General (box-tool — sandbox execution) -->
+  <rect x="310" y="182" width="200" height="168" rx="8" class="box-tool"/>
   <text x="410" y="206" text-anchor="middle" dominant-baseline="central" font-size="13" font-weight="700" class="text-primary">Subagent B</text>
   <text x="410" y="224" text-anchor="middle" dominant-baseline="central" font-size="10" class="text-secondary">type: "general"</text>
 
-  <text x="330" y="250" dominant-baseline="central" font-size="10" class="text-secondary">All standard tools</text>
-  <text x="330" y="268" dominant-baseline="central" font-size="10" class="text-secondary">Runs N steps autonomously</text>
+  <text x="330" y="248" dominant-baseline="central" font-size="10" class="text-secondary">tools: standard set</text>
+  <text x="330" y="264" dominant-baseline="central" font-size="10" class="text-secondary">chroot: .tasks/{id}/</text>
+  <text x="330" y="280" dominant-baseline="central" font-size="10" class="text-secondary">prompt: TASK_PROMPT</text>
 
-  <!-- Result accent (box-user) -->
-  <rect x="326" y="286" width="168" height="36" rx="8" class="box-user"/>
-  <text x="410" y="298" text-anchor="middle" dominant-baseline="central" font-size="10" font-weight="600" class="text-primary">Returns: { result }</text>
-  <text x="410" y="314" text-anchor="middle" dominant-baseline="central" font-size="9" class="text-secondary">+ usage tracking</text>
+  <!-- Delivery callout (box-neutral — nesting rule: no accent-in-accent) -->
+  <rect x="326" y="294" width="168" height="44" rx="8" class="box-neutral"/>
+  <text x="410" y="308" text-anchor="middle" dominant-baseline="central" font-size="9" font-weight="600" class="text-primary">complete({ summary, paths })</text>
+  <text x="410" y="324" text-anchor="middle" dominant-baseline="central" font-size="9" class="text-secondary">→ artifacts[]</text>
 
-  <!-- Subagent C: Coding (box-neutral) -->
-  <rect x="580" y="182" width="200" height="168" rx="8" class="box-neutral"/>
+  <!-- Subagent C: Coding (box-tool — sandbox execution) -->
+  <rect x="580" y="182" width="200" height="168" rx="8" class="box-tool"/>
   <text x="680" y="206" text-anchor="middle" dominant-baseline="central" font-size="13" font-weight="700" class="text-primary">Subagent C</text>
   <text x="680" y="224" text-anchor="middle" dominant-baseline="central" font-size="10" class="text-secondary">type: "coding"</text>
 
-  <text x="600" y="250" dominant-baseline="central" font-size="10" class="text-secondary">filesystem, execute, shell</text>
-  <text x="600" y="268" dominant-baseline="central" font-size="10" class="text-secondary">Runs N steps autonomously</text>
+  <text x="600" y="248" dominant-baseline="central" font-size="10" class="text-secondary">tools: fs, execute</text>
+  <text x="600" y="264" dominant-baseline="central" font-size="10" class="text-secondary">chroot: .tasks/{id}/</text>
+  <text x="600" y="280" dominant-baseline="central" font-size="10" class="text-secondary">prompt: TASK_PROMPT</text>
 
-  <!-- Result accent (box-user) -->
-  <rect x="596" y="286" width="168" height="36" rx="8" class="box-user"/>
-  <text x="680" y="298" text-anchor="middle" dominant-baseline="central" font-size="10" font-weight="600" class="text-primary">Returns: { result }</text>
-  <text x="680" y="314" text-anchor="middle" dominant-baseline="central" font-size="9" class="text-secondary">+ usage tracking</text>
+  <!-- Delivery callout (box-neutral — nesting rule: no accent-in-accent) -->
+  <rect x="596" y="294" width="168" height="44" rx="8" class="box-neutral"/>
+  <text x="680" y="308" text-anchor="middle" dominant-baseline="central" font-size="9" font-weight="600" class="text-primary">complete({ summary, paths })</text>
+  <text x="680" y="324" text-anchor="middle" dominant-baseline="central" font-size="9" class="text-secondary">→ artifacts[]</text>
 
   <!-- Return arrows (neutral gray) -->
-  <line x1="140" y1="350" x2="140" y2="376" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
-  <line x1="410" y1="350" x2="410" y2="376" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
-  <line x1="680" y1="350" x2="680" y2="376" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
+  <line x1="140" y1="350" x2="140" y2="384" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
+  <line x1="410" y1="350" x2="410" y2="384" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
+  <line x1="680" y1="350" x2="680" y2="384" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
+
+  <text x="290" y="368" text-anchor="middle" dominant-baseline="central" font-size="9" class="text-secondary">{ summary, artifacts[], status }</text>
 
   <!-- Spread line for fan-in -->
-  <line x1="140" y1="376" x2="680" y2="376" class="spread" stroke-width="0.75"/>
-  <line x1="410" y1="376" x2="410" y2="402" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
+  <line x1="140" y1="384" x2="680" y2="384" class="spread" stroke-width="0.75"/>
+  <line x1="410" y1="384" x2="410" y2="410" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
 
   <!-- Reconcile (box-ai — same as orchestrator) -->
-  <rect x="280" y="410" width="260" height="36" rx="8" class="box-ai"/>
-  <text x="410" y="428" text-anchor="middle" dominant-baseline="central" font-size="11" font-weight="600" class="text-primary">Reconcile — synthesize results</text>
+  <rect x="250" y="418" width="320" height="44" rx="8" class="box-ai"/>
+  <text x="410" y="434" text-anchor="middle" dominant-baseline="central" font-size="11" font-weight="600" class="text-primary">Reconcile — read_file artifacts</text>
+  <text x="410" y="450" text-anchor="middle" dominant-baseline="central" font-size="9" class="text-secondary">files persist under .tasks/ for the task lifetime</text>
 
   <!-- Bottom note (plain text) -->
-  <text x="410" y="476" text-anchor="middle" dominant-baseline="central" font-size="10" class="text-secondary">Context isolation: subagents inherit sandbox + workspace, but NOT conversation history, todos, reminders, or writer</text>
+  <text x="410" y="486" text-anchor="middle" dominant-baseline="central" font-size="10" class="text-secondary">Chroot enforced by createScopedSandbox — paths outside .tasks/{toolCallId}/ are physically unreachable from the subagent.</text>
+  <text x="410" y="502" text-anchor="middle" dominant-baseline="central" font-size="10" class="text-secondary">No nested task delegation; no ask_user_question / confirm — subagent has no user channel.</text>
 </svg>

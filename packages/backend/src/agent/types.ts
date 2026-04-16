@@ -3,9 +3,9 @@ import type { LanguageModelUsage, PrepareStepFunction, StopCondition, ToolSet } 
 import type { ZapvolMessage } from "@zapvol/common";
 
 import type { Logger } from "../logger";
-import type { CompactionDeps, MessageCompaction } from "./compaction";
+import type { CompactionStorage, MessageCompaction } from "./compaction";
 import type { ZapvolContext } from "./context";
-import type { ProviderKeyMap } from "./model";
+import type { ProviderKey } from "./model";
 
 /**
  * Shared parameters for agent construction and streaming.
@@ -29,8 +29,8 @@ export interface AgentBaseParams {
   stopConditions: StopCondition<ToolSet>[];
 
   // Optional extensions
-  /** BYOK provider keys — when provided, bypasses env-based gateway */
-  providerKeys?: ProviderKeyMap;
+  /** BYOK provider key — when provided, bypasses env-based gateway */
+  providerKey?: ProviderKey;
   /** Additional tools from MCP servers (merged with built-in tools) */
   mcpTools?: ToolSet;
   /** Per-agent custom instructions — injected into system prompt after core prompt */
@@ -47,11 +47,51 @@ export interface AgentBaseParams {
 export interface AgentBuildParams extends AgentBaseParams {
   /** Agent type (e.g., "zapvol", "coding") */
   type: string;
+  /**
+   * Selects which system prompt to assemble.
+   * - "main" (default): full Zapvol prompt with HITL workflow.
+   * - "subagent": stripped-down prompt for task-tool subagents (no clarify/confirm,
+   *   delivery via `complete` tool only). See prompts/task-prompt.ts.
+   */
+  kind?: "main" | "subagent" | "team-member";
   /** Hook executed before each LLM call (for compaction, reminders, cache) */
   prepareStep?: PrepareStepFunction<ToolSet>;
   /** Logger instance (injected by host, use noopLogger as default) */
   logger: Logger;
 }
+
+/**
+ * Three-layer compaction checkpoint — the complete compression state at a
+ * point in time.
+ *
+ * Captured after the agent stream drains (via `captureCompactionCheckpoint()`), persisted
+ * atomically into `TaskMetadata` by `finalizeRound`, and loaded at the start
+ * of the next round so `restoreMessages` can eagerly restore state.
+ *
+ * `contextTokens` is the LLM-measured total token count at the moment the
+ * checkpoint was taken. It's optional because `undefined` means "first round,
+ * no prior measurement — estimate from full message history".
+ */
+export interface CompactionCheckpoint {
+  /** Round layer — { summarized, dropped } partition at end of Rn */
+  compactedRounds: { summarized: number; dropped: number };
+  /** Tool layer — toolCallIds truncated at end of Rn */
+  compactedToolIds: string[];
+  /** Stage layer — anchorToolCallIds with stage summary applied at end of Rn */
+  compactedStageIds: string[];
+  /** LLM-measured context token count. Undefined ⇒ first round (no prior measurement). */
+  contextTokens?: number;
+}
+
+/**
+ * Default checkpoint for the first round of a conversation.
+ * All fields at zero/empty, contextTokens undefined (no prior measurement).
+ */
+export const EMPTY_COMPACTION_CHECKPOINT: CompactionCheckpoint = {
+  compactedRounds: { summarized: 0, dropped: 0 },
+  compactedToolIds: [],
+  compactedStageIds: [],
+};
 
 /**
  * Parameters for running an agent stream (no UI stream concerns).
@@ -63,33 +103,23 @@ export interface AgentRunParams extends AgentBaseParams {
   /** Pre-generated assistant message ID */
   assistantMessageId: string;
 
-  // Compaction (context compression)
-  /** assistant message ID → MessageCompaction */
-  compactionMap: Map<string, MessageCompaction>;
-  /** Compaction dependencies (business layer constructs) */
-  compactionDeps: CompactionDeps;
-  /** Previous round's context token count (undefined for first round) */
-  lastContextTokens?: number;
-  /**
-   * Previous round's compressed round count (undefined for first round).
-   *
-   * Number of oldest rounds in summary/dropped state when lastContextTokens was measured.
-   * Paired with lastContextTokens for accurate initial budget estimation.
-   */
-  priorCompactedCount?: number;
-  /**
-   * Previous round's applied tool-truncation toolCallIds (Tier 1 index).
-   *
-   * Paired with lastContextTokens; used by prepareInitialMessages's per-round restoration
-   * (restoreRoundCompactions) to eagerly match Rn's end-state exactly.
-   */
-  priorCompactedToolIds?: string[];
-  /**
-   * Previous round's applied stage-summary anchorToolCallIds (Tier 2 stage index).
-   *
-   * Same semantics as priorCompactedToolIds but for stage-aware compaction.
-   */
-  priorCompactedStageIds?: string[];
+  // Compaction config (engine needs these to decide when and how to compress)
+  /** Main model context window size (tokens) — determines compaction budget threshold */
+  contextWindow: number;
+  /** Model ID for compaction LLM (typically a lighter/cheaper model) */
+  compactionModelId: string;
+  /** Fallback model ID for compaction LLM */
+  compactionFallbackModelId?: string;
+  /** Logger instance */
+  logger: Logger;
+
+  // Compaction state (optional — defaults to first-round empty state)
+  /** assistant message ID → MessageCompaction. Defaults to empty Map (no prior compaction artifacts). */
+  compactionMap?: Map<string, MessageCompaction>;
+  /** Previous round's compaction checkpoint. Defaults to EMPTY_COMPACTION_CHECKPOINT (first round). */
+  checkpoint?: CompactionCheckpoint;
+  /** Custom compaction storage. Defaults to sandbox-based read/write via context.sandbox. */
+  compactionStorage?: CompactionStorage;
 
   // Execution control
   /** Abort signal for cancellation */

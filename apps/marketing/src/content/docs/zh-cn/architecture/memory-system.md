@@ -2,7 +2,7 @@
 title: 记忆系统
 description: 基于 Sandbox 文件系统的跨会话持久记忆 — 自动提取、显式保存、智能召回
 lang: zh-cn
-order: 5
+order: 9
 ---
 
 ## 概述
@@ -153,12 +153,9 @@ recall_memory({ query: "测试" });
 两个工具作为 `"memory"` 配置组注册（与 `filesystem` 包含 6 个工具同模式）：
 
 ```typescript
-// register-core-tools.ts
-registerToolConfig(memoryServerConfig);
-registerToolNameMappings({
-  save_memory: "memory",
-  recall_memory: "memory",
-});
+// init-tools.ts
+toolRegistry.register(memoryServerConfig);
+// 名称映射从 @zapvol/common 的 TOOL_NAME_TO_KEY 派生
 ```
 
 工具仅在 `context.memorySandbox` 存在时生效。缺失时 `prompt()` 返回空字符串，`createTools()` 返回空对象 —

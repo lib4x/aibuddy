@@ -16,22 +16,25 @@
 import { createUIMessageStream, createUIMessageStreamResponse, type UIMessageStreamWriter } from "ai";
 import { ipcMain, type BrowserWindow } from "electron";
 
-import type { TaskMetadata, ZapvolMessage } from "@zapvol/common";
-import { AgentStateKey, DataPartEvent, extractContentForTitle } from "@zapvol/common";
+import type { ReceivedMessageInput, ZapvolMessage } from "@zapvol/common";
+import { AgentStateKey, DataPartEvent, extractContentForTitle, receivedMessageSchema } from "@zapvol/common";
 import {
   createCompactionDeps,
+  createInlineJobQueue,
   createMemoryService,
   createModel,
   extractMemories,
   getMemoryWorkspace,
+  initToolRegistry,
   NodeSandbox,
-  registerCoreTools,
   runAgentStream,
   toUIMessageStream,
   zapvolContextSchema,
   type AgentConfigServiceInstance,
   type ApiKeyServiceInstance,
+  type CompactionCheckpoint,
   type CompactionDeps,
+  type JobQueue,
   type Logger,
   type StepUsageData,
   type StreamWriter,
@@ -47,7 +50,7 @@ const activeRuns = new Map<string, AbortController>();
 let toolsRegistered = false;
 function ensureToolsRegistered() {
   if (toolsRegistered) return;
-  registerCoreTools();
+  initToolRegistry();
   toolsRegistered = true;
 }
 
@@ -64,6 +67,21 @@ function toStreamWriter(writer: UIMessageStreamWriter): StreamWriter {
       writer.write(event);
     },
   };
+}
+
+/**
+ * Module-level factory for the title Promise callback.
+ *
+ * Defined at module scope so the returned closure can only reach its two
+ * parameters (`taskId`, `writer`) — it cannot pin the execute callback's
+ * locals (context, uiMessages, agent, etc.) past title resolution, which
+ * may arrive well after the agent stream has already finished.
+ */
+function emitTitleWhenReady(titlePromise: Promise<string | null>, taskId: string, writer: StreamWriter): void {
+  void titlePromise.then((title) => {
+    if (!title) return;
+    writer.write({ type: `data-${DataPartEvent.TITLE_UPDATED}`, data: { taskId, title }, transient: true });
+  });
 }
 
 /** Read SSE byte stream and pipe chunks to renderer via IPC */
@@ -95,11 +113,12 @@ export function registerAgentHandlers(
   log: Logger,
   getWindow: () => BrowserWindow | null,
 ) {
+  const jobQueue: JobQueue = createInlineJobQueue(log);
   ensureToolsRegistered();
 
   ipcMain.handle(
     "agent:run",
-    async (_event, params: { message: Record<string, unknown>; chatId: string; modelId?: string }) => {
+    async (_event, params: { message: ReceivedMessageInput; chatId: string; modelId?: string }) => {
       const win = getWindow();
       if (!win) return;
 
@@ -118,16 +137,11 @@ export function registerAgentHandlers(
       try {
         // 1. Persist inbound message (like server does before streaming)
         const taskDetail = await taskService.get(LOCAL_USER, taskId);
-        await taskService.persistInboundMessage(taskId, body, taskDetail.messageCount);
+        await taskService.saveReceivedMessage(taskId, body, taskDetail.messageCount);
 
-        // 2. Load task data from DB (messages, compactionMap, assistantMessageId, metadata)
-        const { uiMessages, compactionMap, assistantMessageId, oldAssistantMessage, taskMetadata } =
+        // 2. Load task data from DB (messages, compactionMap, checkpoint, resume detection)
+        const { uiMessages, compactionMap, assistantMessageId, oldAssistantMessage, checkpoint } =
           await taskService.loadTaskData(taskId);
-        const taskMeta = taskMetadata as TaskMetadata | null;
-        const lastContextTokens = taskMeta?.contextTokens;
-        const priorCompactedCount = taskMeta?.compactedRoundCount;
-        const priorCompactedToolIds = taskMeta?.compactedToolIds;
-        const priorCompactedStageIds = taskMeta?.compactedStageIds;
 
         log.info("stream.starting", { taskId, msgCount: uiMessages.length, compactionEntries: compactionMap.size });
 
@@ -137,24 +151,29 @@ export function registerAgentHandlers(
         let stepUsagesRef: StepUsageData[] = [];
         let compactionDeps: CompactionDeps | undefined;
         let contextRef: Awaited<ReturnType<typeof zapvolContextSchema.parse>> | undefined;
-        let getCompactedRoundCountRef: (() => number) | undefined;
-        let getCompactedToolIdsRef: (() => string[]) | undefined;
-        let getCompactedStageIdsRef: (() => string[]) | undefined;
+        // Snapshot accessor — called once in onFinish to capture compaction checkpoint,
+        // releasing the AgentRunResult / StreamTextResult / stepCompactor reference chain.
+        let captureCompactionCheckpoint: (() => CompactionCheckpoint) | undefined;
+        let endState: CompactionCheckpoint | undefined;
 
         // 4. Resolve agent config
-        // Extract model from last user message in DB (same as server task-orchestrator)
+        // Extract model + source from last user message in DB (same as server task-orchestrator)
         const lastUserMsg = uiMessages.filter((m) => m.role === "user").pop();
-        const explicitModelSlug = (lastUserMsg?.metadata as { modelId?: string } | undefined)?.modelId;
+        const userMeta = lastUserMsg?.metadata as { modelId?: string; modelProvider?: string } | undefined;
+        const modelSlug = userMeta?.modelId;
+        const modelProvider = userMeta?.modelProvider;
 
-        const providerKeys = await apiKeyService.loadProviderKeys(LOCAL_USER);
-        const hasUserKeys = Object.keys(providerKeys).length > 0;
+        // Desktop tier: "pro" if user has any API key, "lite" otherwise
+        const allKeys = await apiKeyService.loadProviderKeys(LOCAL_USER);
+        const desktopTier = Object.keys(allKeys).length > 0 ? "pro" : "lite";
 
         const memorySandbox = new NodeSandbox(undefined, getMemoryWorkspace(LOCAL_USER));
         const [agentConfig] = await Promise.all([
-          agentConfigService.resolveAgentConfig(LOCAL_USER, hasUserKeys ? "pro" : "lite", explicitModelSlug),
+          agentConfigService.resolveAgentConfig(LOCAL_USER, desktopTier, modelSlug, modelProvider),
           sandbox.ensureReady(),
           memorySandbox.ensureReady(),
         ]);
+
         const memoryIndex = await createMemoryService({ sandbox: memorySandbox, log }).loadIndex();
 
         // 5. createUIMessageStream — same pattern as server
@@ -163,23 +182,23 @@ export function registerAgentHandlers(
           generateId: () => assistantMessageId,
 
           execute: async ({ writer }) => {
-            // Wrap UIMessageStreamWriter → StreamWriter for ZapvolContext
+            // Wrap UIMessageStreamWriter → StreamWriter once; reuse for context + title emitter
+            const streamWriter = toStreamWriter(writer);
             const context = zapvolContextSchema.parse({
               taskId,
               userId: LOCAL_USER,
               sandbox,
               memorySandbox,
-              writer: toStreamWriter(writer),
+              writer: streamWriter,
             });
             contextRef = context;
             context.write(DataPartEvent.AGENT_INIT, {});
 
-            // Title generation (fire-and-forget, first message only)
+            // Title generation (fire-and-forget, first message only) — module-level
+            // emitter ensures the Promise callback can't pin context / uiMessages.
             if (uiMessages.length <= 1) {
               const firstText = extractContentForTitle(uiMessages[0]?.parts ?? []);
-              void titleService.generateTitle(taskId, firstText).then((title) => {
-                if (title) context.writeTransient(DataPartEvent.TITLE_UPDATED, { taskId, title });
-              });
+              emitTitleWhenReady(titleService.generateTitle(taskId, firstText), taskId, streamWriter);
             }
 
             context.workspace = sandbox.workspace;
@@ -188,7 +207,7 @@ export function registerAgentHandlers(
             compactionDeps = createCompactionDeps({
               taskId,
               sandbox,
-              createModel: (modelId: string) => createModel(modelId, hasUserKeys ? providerKeys : undefined),
+              createModel: (modelId: string) => createModel(modelId, agentConfig.providerKey),
               contextWindow: agentConfig.contextWindow,
               compactionModelId: agentConfig.compactionModelId,
               logger: log,
@@ -196,45 +215,45 @@ export function registerAgentHandlers(
 
             // Build agent stream and merge into writer
             context.writeTransient(DataPartEvent.AGENT_STATE, {
-              text: AgentStateKey.BUILDING_AGENT,
+              text: AgentStateKey.AGENT_BUILDING,
               type: "progress",
             });
 
-            const { agentResult, stepUsages, getCompactedRoundCount, getCompactedToolIds, getCompactedStageIds } =
-              await runAgentStream({
-                context,
-                modelId: agentConfig.modelId,
-                maxSteps: agentConfig.maxSteps,
-                toolKeys: agentConfig.toolKeys,
-                stopConditions: agentConfig.stopConditions,
-                providerKeys: hasUserKeys ? providerKeys : undefined,
-                memory: memoryIndex || undefined,
-                // Messages
-                messages: uiMessages as ZapvolMessage[],
-                assistantMessageId,
-                // Compaction
-                compactionMap,
-                compactionDeps,
-                lastContextTokens,
-                priorCompactedCount,
-                priorCompactedToolIds,
-                priorCompactedStageIds,
-                // Execution
-                abortSignal: abortController.signal,
-              });
-            stepUsagesRef = stepUsages;
-            getCompactedRoundCountRef = getCompactedRoundCount;
-            getCompactedToolIdsRef = getCompactedToolIds;
-            getCompactedStageIdsRef = getCompactedStageIds;
+            const runResult = await runAgentStream({
+              context,
+              modelId: agentConfig.modelId,
+              maxSteps: agentConfig.maxSteps,
+              toolKeys: agentConfig.toolKeys,
+              stopConditions: agentConfig.stopConditions,
+              providerKey: agentConfig.providerKey,
+              memory: memoryIndex || undefined,
+              // Messages
+              messages: uiMessages as ZapvolMessage[],
+              assistantMessageId,
+              // Compaction config
+              contextWindow: agentConfig.contextWindow,
+              compactionModelId: agentConfig.compactionModelId,
+              logger: log,
+              // Compaction state (from prior round)
+              compactionMap,
+              checkpoint,
+              // Execution
+              abortSignal: abortController.signal,
+            });
+            stepUsagesRef = runResult.stepUsages;
+            // Capture only the snapshot accessor — once finalize calls it and clears the
+            // ref, runResult / StreamTextResult / stepCompactor become unreachable and
+            // can be GC'd.
+            captureCompactionCheckpoint = runResult.captureCompactionCheckpoint;
 
-            const agentStream = toUIMessageStream(agentResult, {
+            const uiStream = toUIMessageStream(runResult.agentStream, {
               context,
               modelId: agentConfig.modelId,
               assistantMessageId,
               createdAt: streamStartedAt,
               messages: uiMessages as ZapvolMessage[],
             });
-            writer.merge(agentStream);
+            writer.merge(uiStream);
           },
 
           // onFinish — receives finalized messages with ALL parts
@@ -249,6 +268,12 @@ export function registerAgentHandlers(
               const assistantMessage = lastMessage as ZapvolMessage;
               const contextUsage = stepUsagesRef[stepUsagesRef.length - 1]?.usage;
 
+              // Snapshot compaction checkpoint once — releases the AgentRunResult / stream / compactor chain.
+              if (captureCompactionCheckpoint) {
+                endState = captureCompactionCheckpoint();
+                captureCompactionCheckpoint = undefined;
+              }
+
               // Finalize round: persist message, accumulate usage, update task metadata
               await taskService.finalizeRound(
                 taskId,
@@ -256,18 +281,23 @@ export function registerAgentHandlers(
                 abortController.signal.aborted || isAborted,
                 oldAssistantMessage,
                 contextUsage,
-                getCompactedRoundCountRef?.(),
-                getCompactedToolIdsRef?.(),
-                getCompactedStageIdsRef?.(),
+                endState?.compactedRounds,
+                endState?.compactedToolIds,
+                endState?.compactedStageIds,
               );
 
-              // Compaction summary (fire-and-forget)
+              // Compaction summary (background)
               if (compactionDeps) {
-                void taskService.generateCompactionSummary(
-                  taskId,
-                  messages as ZapvolMessage[],
-                  assistantMessage,
-                  compactionDeps,
+                jobQueue.enqueue(
+                  "compaction.summary",
+                  { taskId, userId: LOCAL_USER, assistantMessageId: assistantMessage.id },
+                  () =>
+                    taskService.generateCompactionSummary(
+                      taskId,
+                      messages as ZapvolMessage[],
+                      assistantMessage,
+                      compactionDeps!,
+                    ),
                 );
               }
 
@@ -281,15 +311,20 @@ export function registerAgentHandlers(
                 subagentExecs,
               );
 
-              // Memory extraction (fire-and-forget)
+              // Memory extraction (background)
               if (contextRef?.memorySandbox && compactionDeps) {
-                void extractMemories({
-                  messages: messages as ZapvolMessage[],
-                  memorySandbox: contextRef.memorySandbox,
-                  createModel: compactionDeps.createModel,
-                  compactionModelId: compactionDeps.compactionModelId,
-                  log,
-                });
+                jobQueue.enqueue(
+                  "memory.extract",
+                  { taskId, userId: LOCAL_USER, assistantMessageId: assistantMessage.id },
+                  () =>
+                    extractMemories({
+                      messages: messages as ZapvolMessage[],
+                      memorySandbox: contextRef!.memorySandbox!,
+                      createModel: compactionDeps!.createModel,
+                      compactionModelId: compactionDeps!.compactionModelId,
+                      log,
+                    }),
+                );
               }
 
               log.info("assistant.persisted", {

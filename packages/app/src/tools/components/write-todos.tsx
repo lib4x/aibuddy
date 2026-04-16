@@ -77,7 +77,7 @@ export const WriteTodosComponent = (
     if (isTerminal) setOpen(false);
   }, [isTerminal]);
 
-  if (!data || (!input.todos?.length && !isDone)) {
+  if (!data || (!input.todos?.length && !isTerminal)) {
     return null;
   }
 
@@ -159,6 +159,8 @@ function correctionLabel(correction: TodoCorrection, status: WriteTodosStatusOve
       return "replaced during re-planning";
     case "block_status_rollback":
       return "rollback blocked";
+    case "block_content_change":
+      return "content change blocked";
     case "demote_extra_active":
       return "duplicate in-progress, demoted";
     case "drop_duplicate_id":

@@ -4,12 +4,10 @@ import { createOpenAI } from "@ai-sdk/openai";
 import type { LanguageModel, ModelMessage, SystemModelMessage } from "ai";
 import { gateway, wrapLanguageModel } from "ai";
 
-/**
- * Per-provider API keys for BYOK (desktop / self-hosted).
- * Keys: provider id (e.g. "anthropic", "openai", "ai-gateway").
- */
-export interface ProviderKeyMap {
-  [provider: string]: { apiKey: string; baseUrl?: string };
+/** BYOK provider key — a single provider's credentials */
+export interface ProviderKey {
+  apiKey: string;
+  baseUrl?: string;
 }
 
 /** Parse "provider/model" or bare model slug into { prefix, slug }. */
@@ -39,42 +37,29 @@ function parseModelId(id: string): { prefix: string; slug: string } {
 /**
  * Create an AI SDK language model.
  *
- * When `providerKeys` is provided (BYOK / desktop):
- *   1. Try native provider client (anthropic, openai).
- *   2. Fall back to gateway with the stored ai-gateway key.
+ * When `providerKey` is provided (BYOK):
+ *   Uses the key to create a native provider client (anthropic, openai, etc.)
  *
- * When `providerKeys` is omitted (server):
+ * When `providerKey` is omitted (platform):
  *   Uses gateway() which reads AI_GATEWAY_API_KEY from process.env.
  */
-export function createModel(modelId: string, providerKeys?: ProviderKeyMap): LanguageModel {
-  const id = modelId;
-  const { prefix, slug } = parseModelId(id);
-  const fullId = id.includes("/") ? id : `${prefix}/${slug}`;
+export function createModel(modelId: string, providerKey?: ProviderKey): LanguageModel {
+  const { prefix, slug } = parseModelId(modelId);
+  const fullId = modelId.includes("/") ? modelId : `${prefix}/${slug}`;
 
-  if (providerKeys) {
-    // 1. Native provider key
-    const specific = providerKeys[prefix];
-    if (specific) {
-      const cast = (m: unknown) => m as any as LanguageModel;
-      switch (prefix) {
-        case "anthropic":
-          return cast(createAnthropic({ apiKey: specific.apiKey, baseURL: specific.baseUrl })(slug));
-        case "openai":
-          return cast(createOpenAI({ apiKey: specific.apiKey, baseURL: specific.baseUrl })(slug));
-        default:
-          return cast(createOpenAI({ apiKey: specific.apiKey, baseURL: specific.baseUrl })(slug));
-      }
-    }
-
-    // 2. AI Gateway key
-    const gw = providerKeys["ai-gateway"];
-    if (gw) {
-      process.env.AI_GATEWAY_API_KEY = gw.apiKey;
-      return wrapDevTools(gateway(fullId));
+  if (providerKey) {
+    const cast = (m: unknown) => m as any as LanguageModel;
+    switch (prefix) {
+      case "anthropic":
+        return cast(createAnthropic({ apiKey: providerKey.apiKey, baseURL: providerKey.baseUrl })(slug));
+      case "openai":
+        return cast(createOpenAI({ apiKey: providerKey.apiKey, baseURL: providerKey.baseUrl })(slug));
+      default:
+        return cast(createOpenAI({ apiKey: providerKey.apiKey, baseURL: providerKey.baseUrl })(slug));
     }
   }
 
-  // 3. Fallback: env-based gateway (server / dev with .env)
+  // Platform: env-based gateway
   return wrapDevTools(gateway(fullId));
 }
 

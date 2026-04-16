@@ -13,22 +13,21 @@ import type { ZapvolContext } from "../context";
 
 const SHELL_PROMPT = `### Execute Tool \`execute\`
 
-Run shell commands, scripts, builds, and tests. Working directory is workspace root.
-Prefer dedicated tools over shell equivalents: \`read_file\` over cat, \`glob\` over find, \`grep\` tool over grep command.`;
+Run shell commands in the sandbox workspace. Prefer dedicated tools (\`read_file\`, \`glob\`, \`grep\`) over shell equivalents.
+
+**Complexity rule**: inline only simple one-liners (≤3 chained commands, <200 chars). Anything more complex — loops, conditionals, heredocs, nested substitutions，multi-step pipelines — \`write_file\` first, then execute.`;
 
 const SHELL_DESCRIPTION = `Execute a shell command in the sandbox. Returns exit code and stdout/stderr output.
 
 ## When to Use
-
 - Running builds, tests, linters, or package managers
-- Installing dependencies or running scripts
+- Installing dependencies or invoking scripts
 - System commands that have no dedicated tool equivalent
 
-## Rules
-
-- Commands time out after 30 seconds — break long-running operations into smaller steps
-- Chain commands with \`&&\` or \`;\` (no newlines) — the shell does not persist state between calls
-- For multi-line or complex scripts (loops, heredocs, intricate quoting), first write the script to a file via \`write_file\`, then execute it (e.g. \`bash script.sh\`) — do NOT inline complex scripts as a single command, escaping is unreliable`;
+## Constraints
+- Timeout: 30 seconds per call — break long-running operations into smaller steps
+- Stateless: the shell does not persist state between calls — chain dependent commands with \`&&\` or \`;\`
+- No multiline: inline commands must be a single line (no newlines)`;
 
 export const shellServerConfig: ServerToolConfig<typeof shellInputSchema, ShellOutput> = {
   ...shellBaseConfig,

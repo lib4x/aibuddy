@@ -1,13 +1,57 @@
+import type { UITool, UIToolInvocation } from "ai";
 import { z } from "zod";
 
-export const messagePartSchema = z.any();
+import type { ZapvolMessagePart } from "../types/ai";
 
+/**
+ * 基础请求 Schema (复用 ai sdk 的 transport body 结构)
+ */
+export const messageBaseSchema = z.object({
+  id: z.string(),
+  trigger: z.string().optional(),
+  messageId: z.string().optional(),
+});
+
+/**
+ * 消息部分 Schema — 直接引用项目已定义的 ZapvolMessagePart 类型
+ */
+export const messagePartSchema = z.custom<ZapvolMessagePart>();
+
+/**
+ * 完整的消息对象 Schema (UIMessage)
+ */
 export const messageSchema = z.object({
   id: z.string(),
   role: z.enum(["user", "assistant"]),
   parts: z.array(messagePartSchema).min(1),
-  metadata: z.any().optional(),
+  metadata: z.record(z.string(), z.unknown()).optional(),
 });
+
+/**
+ * 工具调用 Schema — 直接引用 AI SDK 类型
+ */
+export const toolInvocationSchema = z.custom<UIToolInvocation<UITool>>();
+
+/**
+ * 用户消息输入 Schema
+ * 用途：POST /api/tasks/:id/messages (用户发送消息)
+ */
+export const userMessageSchema = messageBaseSchema.extend({
+  message: messageSchema,
+});
+
+/**
+ * 工具执行结果输入 Schema
+ * 用途：POST /api/tasks/:id/messages (工具结果回传)
+ */
+export const toolInvocationsSchema = messageBaseSchema.extend({
+  toolInvocations: z.array(toolInvocationSchema).min(1),
+});
+
+/**
+ * 统一的接收消息 Schema (Union)
+ */
+export const receivedMessageSchema = z.union([userMessageSchema, toolInvocationsSchema]);
 
 export const createTaskSchema = z.object({
   message: messageSchema,
@@ -37,3 +81,6 @@ export const taskListQuerySchema = z.object({
 export type CreateTaskInput = z.infer<typeof createTaskSchema>;
 export type UpdateTaskInput = z.infer<typeof updateTaskSchema>;
 export type StreamTaskInput = z.infer<typeof streamTaskSchema>;
+export type UserMessageInput = z.infer<typeof userMessageSchema>;
+export type ToolInvocationsInput = z.infer<typeof toolInvocationsSchema>;
+export type ReceivedMessageInput = z.infer<typeof receivedMessageSchema>;

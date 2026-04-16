@@ -33,6 +33,7 @@ import { UsersPage } from "@/pages/admin/users-page";
 import { AnalyticsDashboard } from "@/pages/analytics/analytics-dashboard";
 import { ChatDetailPage } from "@/pages/chat/chat-detail-page";
 import { ChatLandingPage } from "@/pages/chat/chat-landing-page";
+import { TeamDemoPage } from "@/pages/dev/team-demo-page";
 import { KanbanPage } from "@/pages/kanban/kanban-page";
 import { AppearancePage } from "@/pages/settings/appearance-page";
 import { BillingPage } from "@/pages/settings/billing-page";
@@ -202,6 +203,7 @@ export const MODULE_CONFIG: ModuleConfig[] = [
       { path: "/admin/reports", element: <ReportsPage /> },
       { path: "/admin/table-users", element: <TableUsersPage /> },
       { path: "/admin/table-courses", element: <TableCoursesPage /> },
+      { path: "/admin/team-demo", element: <TeamDemoPage /> },
     ],
   },
   {

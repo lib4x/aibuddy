@@ -1,0 +1,79 @@
+---
+import { Icon } from "astro-icon/components";
+
+// "Under the Hood" — architecture highlights
+const highlights = [
+  {
+    icon: "ph:stack-bold",
+    label: "Prompt Assembly",
+    title: "4-Layer Pipeline",
+    desc: "Policy → Tools → Memory → Environment. Ordered assembly with variable substitution, cache control, and token budget awareness.",
+  },
+  {
+    icon: "ph:toolbox-bold",
+    label: "Tool Registry",
+    title: "Self-Describing Tools",
+    desc: "Each tool encapsulates creation, prompt generation, output compression, and client stream reduction. MCP tools loaded at runtime via dynamic dispatch.",
+  },
+  {
+    icon: "ph:cube-bold",
+    label: "Sandbox",
+    title: "Multi-Provider Isolation",
+    desc: "Dependency-inverted ISandbox interface. Identical agent code runs on Node, Daytona, or E2B. Capability filtering silently excludes unavailable tools.",
+  },
+  {
+    icon: "ph:puzzle-piece-bold",
+    label: "Skill System",
+    title: "On-Demand Activation",
+    desc: "Lightweight L1 metadata for all skills, full L2 instructions loaded on demand. Follows the agentskills.io specification for progressive disclosure.",
+  },
+]
+---
+
+<section class="relative">
+  <div class="mx-auto max-w-[1200px] px-6 py-24 sm:py-32">
+    <div class="text-center">
+      <p class="mb-3 text-[11px] font-semibold uppercase tracking-[0.2em] text-text-tertiary">
+        Under the hood
+      </p>
+      <h2 class="text-3xl font-extrabold tracking-tight text-text-primary sm:text-4xl">
+        Built for <span class="text-gradient">production</span>
+      </h2>
+      <p class="mx-auto mt-4 max-w-lg text-text-secondary">
+        Nine subsystems working together. Closure isolation for memory efficiency,
+        snapshot-and-release for bounded GC, and three-layer persistent compression.
+      </p>
+    </div>
+
+    <div class="mt-16 grid grid-cols-1 gap-6 sm:grid-cols-2">
+      {highlights.map((h) => (
+        <div class="clean-card flex flex-col p-7">
+          <div class="mb-4 flex items-center gap-3">
+            <div class="flex h-9 w-9 items-center justify-center rounded-lg bg-accent/8 text-accent">
+              <Icon name={h.icon} class="h-5 w-5" />
+            </div>
+            <span class="text-[11px] font-semibold uppercase tracking-wider text-accent">{h.label}</span>
+          </div>
+          <h3 class="text-lg font-bold text-text-primary">{h.title}</h3>
+          <p class="mt-2 text-sm leading-relaxed text-text-secondary">{h.desc}</p>
+        </div>
+      ))}
+    </div>
+
+    <!-- Architecture summary bar -->
+    <div class="mt-12 grid grid-cols-2 gap-4 sm:grid-cols-4">
+      {[
+        { icon: "ph:stack-bold", value: "4", label: "Prompt layers" },
+        { icon: "ph:toolbox-bold", value: "6", label: "Tool groups" },
+        { icon: "ph:cube-bold", value: "3", label: "Sandbox providers" },
+        { icon: "ph:infinity-bold", value: "∞", label: "MCP extensions" },
+      ].map((stat) => (
+        <div class="rounded-2xl border border-border-subtle p-5 text-center">
+          <Icon name={stat.icon} class="mx-auto mb-2 h-4 w-4 text-text-tertiary" />
+          <div class="text-3xl font-extrabold text-accent">{stat.value}</div>
+          <div class="mt-1 text-xs text-text-tertiary">{stat.label}</div>
+        </div>
+      ))}
+    </div>
+  </div>
+</section>

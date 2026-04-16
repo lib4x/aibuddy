@@ -262,3 +262,52 @@ type SandboxConfig = NodeSandboxConfig | DaytonaSandboxConfig | E2BSandboxConfig
 | Zod schema 在 `@zapvol/common`  | Zod 成为每个包的运行时依赖                                 | 校验的单一事实来源。服务端用同一个 schema 校验请求体，客户端用它做表单验证 — 客户端与服务端的校验规则不会产生偏差                                                                                    |
 | `h()` 路由封装 + 条件类型       | 高阶函数增加一层间接；对新贡献者可能不熟悉                 | 路由变成声明式单行代码。认证、body 校验和错误处理是结构性保证而非可选项。类型系统阻止了未认证时访问 `user` 或未校验时消费 `body`                                                                     |
 | 结构化类型（不用 `implements`） | 无运行时契约强制                                           | TypeScript 的结构化类型系统在编译时捕获接口不匹配。`class Foo implements Bar` 不增加运行时安全性 — 它在编译时被擦除。结构化类型以更少的语法实现了相同的保证                                          |
+
+---
+
+## Agent 系统的架构映射
+
+Zapvol 的 Agent 系统直接映射到 [Harness 工程](/docs/zh-cn/harness-engineering/overview)
+章节中的概念框架。这种映射并非巧合 — Zapvol 在设计时就考虑了这些原则，显式建立对应关系有助于连接 _为什么_（概念模型）和
+_怎么做_（具体实现）。
+
+### 三组件分解
+
+![架构映射](/docs/images/agent-harness-mapping_zh.svg)
+
+Zapvol 实现了 [Managed Agents](/docs/zh-cn/harness-engineering/managed-agents) 中描述的三组件分解 — 将**大脑**（编排）、
+**手脚**（执行）和**会话**（状态）分离：
+
+| Anthropic 概念              | Zapvol 实现  | 关键文件                                                                       |
+| --------------------------- | ------------ | ------------------------------------------------------------------------------ |
+| **Session**（持久事件日志） | 消息仓储     | `@zapvol/backend/repositories/` 中的 `MessageRepository`                       |
+| **Harness**（编排循环）     | 任务编排器   | `apps/server/` 的 `execute()` → `@zapvol/backend/agent/` 的 `runAgentStream()` |
+| **Sandbox**（执行环境）     | 多提供者沙箱 | `ISandbox`（Node / Daytona / E2B）                                             |
+
+Harness 概念映射为双层实现：[Task Orchestrator](/docs/zh-cn/architecture/task-orchestration)（server-only 外壳，处理锁、额度、持久化）调用
+[Agent Engine](/docs/zh-cn/architecture/agent-engine) 的
+`runAgentStream()`（平台无关的 ReAct 循环）。同样的结构性保证自然涌现：编排器不持有持久状态（崩溃恢复），沙箱永远不直接接触凭证（通过
+`KeyEncryption` 实现安全隔离），三个可互换的沙箱提供者支持不同的部署模式（部署灵活性）。
+
+### 上下文策略映射
+
+[Context Engineering](/docs/zh-cn/harness-engineering/context-engineering)
+级联直接映射到 Zapvol 的压缩级别和支持子系统：
+
+| Harness 工程策略        | Zapvol 实现                                                                      |
+| ----------------------- | -------------------------------------------------------------------------------- |
+| **工具结果清理**        | [Tier 1 截断](/docs/zh-cn/architecture/compaction) — 通过逐工具 `compact()` 钩子 |
+| **上下文压缩（摘要）**  | [Tier 2 stage-aware / LLM 摘要](/docs/zh-cn/architecture/compaction) + R2 卸载   |
+| **结构化笔记**          | [记忆系统](/docs/zh-cn/architecture/memory-system) + `write_todos` 规划工具      |
+| **子 Agent 架构**       | [`task` 工具](/docs/zh-cn/architecture/task) 支持子代理生成                      |
+| **初始化器/编码器模式** | 跨会话记忆持久化在 `~/zapvol-sandbox/.memory/{userId}/`                          |
+
+### Augmented LLM 作为原子单元
+
+[Agent Patterns](/docs/zh-cn/harness-engineering/agent-patterns)
+中定义的基本构建块 — 检索 + 工具 + 记忆包裹在推理循环中— 正是单次 `runAgentStream()` 调用所产出的：
+
+- **检索**：记忆系统读取 + MCP 资源获取
+- **工具**：[工具注册表](/docs/zh-cn/architecture/tools)中的自描述工具 + MCP 桥接工具
+- **记忆**：通过记忆沙箱实现跨会话持久化
+- **推理循环**：[Agent Engine](/docs/zh-cn/architecture/agent-engine) 中的 ReAct 循环

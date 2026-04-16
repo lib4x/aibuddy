@@ -3,68 +3,129 @@ import type { LanguageModel, StreamTextResult, TextStreamPart, ToolSet } from "a
 import { AgentStateKey, DataPartEvent, type AssistantMetadata } from "@zapvol/common";
 
 import { agentFactory } from "./agent-factory";
-import { createStepCompactor, prepareInitialMessages } from "./compaction";
+import { createStepCompactor, restoreMessages } from "./compaction";
+import type { CompactionDeps } from "./compaction";
 import type { ZapvolContext } from "./context";
-import { applyCacheControl } from "./model";
-import type { AgentRunParams, StepUsageData, UIStreamOptions } from "./types";
+import { applyCacheControl, createModel } from "./model";
+import {
+  EMPTY_COMPACTION_CHECKPOINT,
+  type AgentRunParams,
+  type CompactionCheckpoint,
+  type StepUsageData,
+  type UIStreamOptions,
+} from "./types";
 
 /** Default timeout values — used when business layer doesn't specify */
 const DEFAULT_CHUNK_TIMEOUT_MS = 120_000;
 const DEFAULT_STEP_TIMEOUT_MS = 300_000;
 
-/** Result of runAgentStream — consumed by both task orchestrator (SSE) and chat service (WS) */
+type StepCompactor = ReturnType<typeof createStepCompactor>;
+
+/**
+ * Module-level factory that returns a `captureCompactionCheckpoint` closure
+ * capturing ONLY the two parameters passed in.
+ *
+ * Why module-level: if the closure were defined inline inside `runAgentStream`,
+ * its lexical scope would pin every local in that function — `agentStream`
+ * (heavy StreamTextResult + buffers), `messages`, `compactionMap`, `params`,
+ * `agent`, etc. — for as long as any caller holds a reference to the closure.
+ * Defining the closure at module scope guarantees the only reachable bindings
+ * are the two function parameters; the heavy stream/params objects can be GC'd
+ * the moment the orchestrator drops its `runResult` reference.
+ */
+function buildCheckpointCapture(
+  planCompactedRounds: { summarized: number; dropped: number },
+  stepCompactor: StepCompactor,
+): () => CompactionCheckpoint {
+  return () => ({
+    compactedRounds: {
+      summarized: planCompactedRounds.summarized + stepCompactor.roundCompactedCount,
+      dropped: planCompactedRounds.dropped,
+    },
+    // Defensive copies — caller's snapshot is decoupled from any further
+    // stepCompactor mutation, and mutation of the snapshot can't leak back.
+    compactedToolIds: [...stepCompactor.compactedToolIds],
+    compactedStageIds: [...stepCompactor.compactedStageIds],
+  });
+}
+
+/**
+ * Result of runAgentStream — consumed by both task orchestrator (SSE) and chat service (WS).
+ *
+ * Two distinct concerns:
+ * - `agentStream` / `stepUsages`: streaming output, consumed during the active stream
+ * - `captureCompactionCheckpoint()`: snapshot of three-layer compaction indices, called
+ *   AFTER the stream fully drains (e.g. in onFinish). Returns a plain object so callers
+ *   can release the runResult reference and let the underlying StreamTextResult +
+ *   stepCompactor be GC'd.
+ */
 export interface AgentRunResult {
-  agentResult: StreamTextResult<ToolSet, never>;
+  agentStream: StreamTextResult<ToolSet, never>;
   stepUsages: StepUsageData[];
   /**
-   * Cross-round compression state getters (three-layer indices).
+   * Snapshot the compaction state into a plain object.
    *
-   * Call AFTER the agent stream fully drains (e.g. in onFinish). All three indices
-   * must be persisted together with contextTokens in finalizeRound — they describe
-   * the same snapshot of Rn's final compressed state. Next round's prepareInitialMessages
-   * uses them to eagerly restore per-round so the initial state matches lastContextTokens.
+   * MUST be called AFTER the stream fully drains. The three indices describe Rn's
+   * final compressed state and must be persisted together with contextTokens by
+   * finalizeRound. Next round's restoreMessages uses them to eagerly restore
+   * per-round so the initial state matches lastContextTokens.
    */
-  /** Round layer index — count of compactable rounds compressed at end of Rn */
-  getCompactedRoundCount: () => number;
-  /** Tool layer index — toolCallIds truncated at end of Rn */
-  getCompactedToolIds: () => string[];
-  /** Stage layer index — anchorToolCallIds with stage summary applied at end of Rn */
-  getCompactedStageIds: () => string[];
+  captureCompactionCheckpoint(): CompactionCheckpoint;
 }
 
 /**
  * Build and execute an agent stream.
  *
  * Flow:
- * 1. prepareInitialMessages — 三层压缩决策 + 跨轮次前置还原一次性完成
- *    round 层按 priorCompactedCount 决策；raw round 内部调用 restoreRoundCompactions
+ * 1. restoreMessages — 三层压缩决策 + 跨轮次前置还原一次性完成
+ *    round 层按 priorCompactedRounds 决策；raw round 内部调用 restoreRoundCompactions
  *    做 tool/stage 层还原 → 输出状态 ≡ Rn 末 LLM 看到的状态
  * 2. createStepCompactor — 构建运行时压缩器
  * 3. agentFactory.create — 构建 ToolLoopAgent（model + tools + prepareStep）
  * 4. agent.stream — 运行，prepareStep 每步做工具截断 + LLM 摘要
  */
 export async function runAgentStream(params: AgentRunParams): Promise<AgentRunResult> {
-  const { context, messages, compactionMap, compactionDeps, abortSignal } = params;
-  const log = compactionDeps.logger.child({ module: "agent-stream" });
+  const { context, messages, abortSignal } = params;
+  const compactionMap = params.compactionMap ?? new Map();
+  const checkpoint = params.checkpoint ?? EMPTY_COMPACTION_CHECKPOINT;
+  const log = params.logger.child({ module: "agent-stream" });
 
-  context.writeTransient(DataPartEvent.AGENT_STATE, { text: AgentStateKey.BUILDING_AGENT, type: "progress" });
+  // Build internal compaction deps from flat params + context
+  const compactionDeps: CompactionDeps = {
+    taskId: context.taskId,
+    storage: params.compactionStorage ?? {
+      async read(path: string) {
+        try {
+          return (await context.sandbox.readFile({ path })).content;
+        } catch {
+          return null;
+        }
+      },
+      async write(path: string, content: string) {
+        await context.sandbox.writeFile({ path, content, createDirs: true });
+      },
+    },
+    createModel: (modelId: string) => createModel(modelId, params.providerKey),
+    contextWindow: params.contextWindow,
+    compactionModelId: params.compactionModelId,
+    compactionFallbackModelId: params.compactionFallbackModelId,
+    logger: params.logger,
+  };
 
-  // 1. 初始消息准备（三层前置压缩 + 还原一体化）：
-  //    - round 层：按 priorCompactedCount 决定 raw/summary/dropped
+  context.writeTransient(DataPartEvent.AGENT_STATE, { text: AgentStateKey.AGENT_BUILDING, type: "progress" });
+
+  // 1. 消息还原（三层前置压缩 + 还原一体化）：
+  //    - round 层：按 checkpoint.compactedRounds 决定 raw/summary/dropped
   //    - tool / stage 层：buildResult 的 raw case 内部调用 restoreRoundCompactions
-  //                       按 priorCompactedToolIds / priorCompactedStageIds 套缓存
+  //                       按 checkpoint.compactedToolIds / compactedStageIds 套缓存
   //    输出的 initialModelMessages 状态 ≡ Rn 末 LLM 看到的状态，
   //    roundFallbacks 的 start/length 基于还原后布局，位置天然正确
-  const { initialModelMessages, initialMessageCount, roundFallbacks, planCompactedCount } =
-    await prepareInitialMessages(
-      messages,
-      compactionMap,
-      compactionDeps,
-      params.lastContextTokens,
-      params.priorCompactedCount,
-      params.priorCompactedToolIds,
-      params.priorCompactedStageIds,
-    );
+  const { initialModelMessages, initialMessageCount, roundFallbacks, planCompactedRounds } = await restoreMessages(
+    messages,
+    compactionMap,
+    compactionDeps,
+    checkpoint,
+  );
 
   log.info("stream.messages_prepared", {
     taskId: context.taskId,
@@ -72,11 +133,8 @@ export async function runAgentStream(params: AgentRunParams): Promise<AgentRunRe
     modelMessages: initialModelMessages.length,
     summaryCount: initialMessageCount,
     roundFallbacks: roundFallbacks.length,
-    planCompactedCount,
-    lastContextTokens: params.lastContextTokens,
-    priorCompactedCount: params.priorCompactedCount,
-    priorCompactedToolIds: params.priorCompactedToolIds?.length ?? 0,
-    priorCompactedStageIds: params.priorCompactedStageIds?.length ?? 0,
+    planCompactedRounds,
+    checkpoint,
   });
 
   // 2. 创建 step compactor（运行时动态压缩，roundFallbacks 供滑动降级）
@@ -84,19 +142,19 @@ export async function runAgentStream(params: AgentRunParams): Promise<AgentRunRe
     compactionDeps,
     initialMessageCount,
     roundFallbacks,
-    params.lastContextTokens,
+    checkpoint.contextTokens,
   );
 
   // 3. 构建 agent
   const agent = await agentFactory.create({
     ...params,
     type: "zapvol",
-    logger: compactionDeps.logger,
+    logger: log,
     prepareStep: async ({ messages: stepMessages, steps, model, experimental_context }) => {
       const ctx = experimental_context as ZapvolContext;
 
       // Step compaction: tool data truncation + LLM summarization
-      let preparedMessages = await stepCompactor(stepMessages, steps);
+      let preparedMessages = await stepCompactor.prepareStep(stepMessages, steps);
 
       // Inject reminders into the last user message
       if (ctx.reminders.length > 0) {
@@ -119,10 +177,15 @@ export async function runAgentStream(params: AgentRunParams): Promise<AgentRunRe
       // Force tool usage when write_todos has pending items (prevents premature text-only exit)
       const hasPendingTodos = ctx.todos?.some((t) => t.status !== "done") ?? false;
 
+      // MCP tool deferral — limit visible tools via activeTools
+      const pool = ctx.toolDiscovery;
+      const activeTools = pool?.active ? pool.getActiveToolNames() : undefined;
+
       // Apply Anthropic cache control breakpoints
       return {
         messages: applyCacheControl(preparedMessages, model as LanguageModel),
         ...(hasPendingTodos && { toolChoice: "required" }),
+        ...(activeTools && { activeTools }),
       };
     },
   });
@@ -133,7 +196,7 @@ export async function runAgentStream(params: AgentRunParams): Promise<AgentRunRe
   let stepCounter = 0;
 
   // 4. 运行 agent（initialModelMessages 已是 Rn 末状态 ≡ 继承 + 新 tail）
-  const agentResult = await agent.stream({
+  const agentStream = await agent.stream({
     messages: initialModelMessages,
     abortSignal,
     onStepFinish: (step) => {
@@ -161,11 +224,10 @@ export async function runAgentStream(params: AgentRunParams): Promise<AgentRunRe
   });
 
   return {
-    agentResult,
+    agentStream,
     stepUsages,
-    getCompactedRoundCount: () => planCompactedCount + stepCompactor.getRuntimeCompactedCount(),
-    getCompactedToolIds: () => stepCompactor.getCompactedToolIds(),
-    getCompactedStageIds: () => stepCompactor.getCompactedStageIds(),
+    // Built via module-level factory so the closure can't pin runAgentStream's locals.
+    captureCompactionCheckpoint: buildCheckpointCapture(planCompactedRounds, stepCompactor),
   };
 }
 
@@ -173,14 +235,14 @@ export async function runAgentStream(params: AgentRunParams): Promise<AgentRunRe
  * Convert an agent result to a UI-consumable ReadableStream (SSE format).
  */
 export function toUIMessageStream(
-  agentResult: AgentRunResult["agentResult"],
+  agentStream: AgentRunResult["agentStream"],
   options: UIStreamOptions,
 ): ReadableStream {
   const { context, modelId, assistantMessageId, createdAt, messages } = options;
   const streamCreatedAt = Date.now();
   let firstTokenAt: number | undefined;
 
-  return agentResult.toUIMessageStream({
+  return agentStream.toUIMessageStream({
     originalMessages: messages,
     generateMessageId: () => assistantMessageId,
     messageMetadata: ({ part }: { part: TextStreamPart<ToolSet> }): AssistantMetadata | undefined => {

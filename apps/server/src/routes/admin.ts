@@ -16,6 +16,7 @@ import {
 } from "@zapvol/common";
 
 import { h } from "@/lib/h";
+import { getQueues, QUEUE_NAMES } from "@/lib/queues";
 import type { AppEnv } from "@/lib/types";
 import { db } from "@/db";
 import { createAdminService } from "@/services/admin";
@@ -184,6 +185,41 @@ app.patch(
   "/mcp-servers/:id",
   h({ auth: ["admin"], body: adminUpdateMcpServerSchema }, async ({ params, body }) => {
     return adminService.updateSystemMcpServer(params.id, body);
+  }),
+);
+
+// =========================================================================
+// Queue Metrics
+// =========================================================================
+
+// GET /api/admin/queue-metrics
+app.get(
+  "/queue-metrics",
+  h({ auth: ["admin"] }, async () => {
+    const queues = getQueues();
+    if (!queues) return { available: false, queues: [] };
+
+    const metrics = await Promise.all(
+      QUEUE_NAMES.map(async (name) => {
+        const q = queues[name];
+        const [counts, completed, failed] = await Promise.all([
+          q.getJobCounts("active", "waiting", "delayed", "failed"),
+          q.getCompletedCount(),
+          q.getFailedCount(),
+        ]);
+        return {
+          name,
+          active: counts.active ?? 0,
+          waiting: counts.waiting ?? 0,
+          delayed: counts.delayed ?? 0,
+          failed: counts.failed ?? 0,
+          completedTotal: completed,
+          failedTotal: failed,
+        };
+      }),
+    );
+
+    return { available: true, queues: metrics };
   }),
 );
 

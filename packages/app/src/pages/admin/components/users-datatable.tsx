@@ -50,8 +50,8 @@ export function UsersDatatable() {
       columns={columns}
       data={users}
       storageKey="admin-users-1"
-      initialColumnPinning={{ right: ["actions"] }}
-      enableSelection={false}
+      enableSelection={true}
+      showSelectColumn={false}
       globalFilterFn={fuzzyFilter}
       renderToolbar={(table) => <Toolbar table={table} />}
       onRefetch={() => void refetch()}

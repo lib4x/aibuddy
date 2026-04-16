@@ -18,6 +18,10 @@ export default defineConfig({
         target: "http://localhost:8001",
         changeOrigin: true,
       },
+      "/admin/queues": {
+        target: "http://localhost:8001",
+        changeOrigin: true,
+      },
     },
   },
 });

@@ -163,7 +163,7 @@ export function createTaskRepository(db: Database): TaskRepository {
       return rows.map(toMessage);
     },
 
-    async persistInboundUserMessage(taskId, msg, currentMessageCount) {
+    async saveUserMessage(taskId, msg, currentMessageCount) {
       const nextSeq = currentMessageCount + 1;
       await db
         .insert(taskMessage)
@@ -190,11 +190,10 @@ export function createTaskRepository(db: Database): TaskRepository {
         log.warn("tool_msg_not_found", { taskId, messageId });
         return;
       }
-      const toolMap = new Map(toolInvocations.map((t) => [(t as { toolCallId: string }).toolCallId, t]));
-      const updatedParts = (existingMsg.parts as unknown[]).map((part) => {
-        const p = part as { toolCallId?: string };
-        const matching = p.toolCallId ? toolMap.get(p.toolCallId) : undefined;
-        return matching ? { ...(part as object), ...(matching as object) } : part;
+      const toolMap = new Map(toolInvocations.map((t) => [t.toolCallId, t]));
+      const updatedParts = (existingMsg.parts as { toolCallId?: string }[]).map((part) => {
+        const matching = part.toolCallId ? toolMap.get(part.toolCallId) : undefined;
+        return matching ? { ...part, ...matching } : part;
       });
       await db.update(taskMessage).set({ parts: updatedParts }).where(eq(taskMessage.id, messageId));
     },

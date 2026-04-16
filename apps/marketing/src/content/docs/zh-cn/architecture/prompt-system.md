@@ -1,8 +1,8 @@
 ---
 title: 提示词系统
-description: 四层提示词组装管线 — 系统策略、记忆、工具指令与环境信息，结合 cache control 与 token 预算管理
+description: 四层提示词组装管线 — 系统策略、工具指令、记忆与环境信息，结合 cache control 与 token 预算管理
 lang: zh-cn
-order: 4
+order: 5
 ---
 
 ## 概述
@@ -27,6 +27,13 @@ Agent 的系统提示词并非一段整体字符串，而是由 `promptRegistry`
 
 基础层定义了 Agent 的身份、行为约束和工作流程。每个 Agent 定义下它是不可变的，通常消耗 1,500–3,000 个 token。
 
+注册表根据 `agentFactory.create()` 传入的 `kind` 参数在两份提示词文件之间选择：
+
+- **`kind: "main"`**（默认）→ `MAIN_PROMPT`，来自 `main-prompt.ts` —— 完整的 HITL 工作流，含 `Clarify` 与 `Confirm`
+- **`kind: "subagent"`** → `TASK_PROMPT`，来自 `task-prompt.ts` —— 用于
+  [task 工具子代理](/docs/zh-cn/architecture/task)；移除 Clarify 阶段和 Re-assess 反馈循环（无人可问），强制经由
+  `complete` 工具交付，并禁止再生成子代理。其余结构与 `MAIN_PROMPT` 一致。
+
 内容结构（来自 `main-prompt.ts`）：
 
 | 部分             | 用途                                                          |
@@ -43,33 +50,31 @@ Agent 的系统提示词并非一段整体字符串，而是由 `promptRegistry`
 在 L1 和 L2 之间，可选地注入 **Agent 指令**
 — 来自数据库的 Agent 自定义指令，用于在核心策略基础上进一步特化 Agent 的行为。
 
-### L2 — 记忆 / 上下文（弹性）
+### L2 — 工具指令（动态）
+
+每次调用时由 `toolRegistry.buildInstructionsText()` 动态构建，对每个已注册的工具配置调用 `prompt()` 方法：
+
+```typescript
+// toolRegistry.buildInstructionsText() 内部
+for (const key of toolKeys) {
+  const config = configs[key];
+  if (!config) continue;
+  const text = await config.prompt(context);
+  if (text.trim()) parts.push(text.trim());
+}
+return parts.join("\n\n");
+```
+
+这意味着只要新工具实现了 `prompt()` 方法，其使用指引就会被自动纳入提示词，无需手动编辑。
+
+L2 的 token 消耗与启用的工具数量成正比 — 一个包含内置工具和 MCP 工具的全功能 Agent 会比一个最小化 Agent 消耗更多的 L2 预算。当连接的 MCP 工具较多时，[工具搜索](/docs/zh-cn/architecture/tools#工具搜索)系统会延迟加载其 schema 以节省上下文窗口。
+
+### L3 — 记忆 / 上下文（弹性）
 
 记忆层包含完整的消息历史以及先前压缩产生的轮次摘要。这是执行过程中唯一会单调增长的层级 —
 [压缩系统](/docs/zh-cn/architecture/compaction)会在 token 预算超限时对其进行管理。
 
 如果用户存储了记忆内容（偏好、项目上下文），则通过 `MEMORY_PARTIAL` 模板注入此处。
-
-### L3 — 工具指令（动态）
-
-每次调用时动态构建，通过对每个已注册的工具配置调用 `prompt()` 方法生成：
-
-```typescript
-export async function buildToolInstructionsText(toolKeys: readonly string[], context: ZapvolContext): Promise<string> {
-  const parts: string[] = [];
-  for (const key of toolKeys) {
-    const config = serverToolConfigs[key];
-    if (!config) continue;
-    const text = await config.prompt(context);
-    if (text.trim()) parts.push(text.trim());
-  }
-  return parts.join("\n\n");
-}
-```
-
-这意味着只要新工具实现了 `prompt()` 方法，其使用指引就会被自动纳入提示词，无需手动编辑。
-
-L3 的 token 消耗与启用的工具数量成正比 — 一个包含 11 个内置工具和 MCP 工具的全功能 Agent 会比一个最小化 Agent 消耗更多的 L3 预算。
 
 ### L4 — 环境信息（每次重新生成）
 
@@ -83,13 +88,13 @@ L3 的 token 消耗与启用的工具数量成正比 — 一个包含 11 个内�
 `promptRegistry.resolve()` 方法按照严格顺序编排组装过程：
 
 ```
-[1] MAIN_PROMPT (L1)
+[1] MAIN_PROMPT 或 TASK_PROMPT（L1 — 由 `kind` 选择）
     ↓
 [1.5] Agent Instructions（可选 — 来自数据库的 Agent 自定义指令）
     ↓
-[2] MEMORY_PARTIAL（L2 — 用户记忆，可选）
+[2] TOOL_INSTRUCTIONS_PARTIAL（L2 — 动态工具提示词）
     ↓
-[3] TOOL_INSTRUCTIONS_PARTIAL（L3 — 动态工具提示词）
+[3] MEMORY_PARTIAL（L3 — 用户记忆，可选）
     ↓
 [4] Environment section（L4 — 运行时上下文）
     ↓
@@ -131,12 +136,12 @@ control。对于非 Anthropic 模型，指令按原样传递。
 
 四个层级共享同一个上下文窗口。预算策略确保它们能够共存：
 
-| 层级 | 策略                                                                                                                |
-| ---- | ------------------------------------------------------------------------------------------------------------------- |
-| L1   | 固定大小 — 提示词是静态的，预算在设计时已知                                                                         |
-| L2   | 弹性伸缩 — 初始较小，随对话增长，当超过上下文窗口的 80% 时由[压缩系统](/docs/zh-cn/architecture/compaction)进行压缩 |
-| L3   | 按比例增长 — 随启用的工具数量增长，但受限于工具集规模                                                               |
-| L4   | 可忽略 — 始终 < 500 个 token                                                                                        |
+| 层级 | 策略                                                                                                                                              |
+| ---- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| L1   | 固定大小 — 提示词是静态的，预算在设计时已知                                                                                                       |
+| L2   | 按比例增长 — 随启用的工具数量增长，但受限于工具集规模；MCP 工具超过上下文窗口 10% 时由[工具搜索](/docs/zh-cn/architecture/tools#工具搜索)延迟加载 |
+| L3   | 弹性伸缩 — 初始较小，随对话增长，当超过上下文窗口的 80% 时由[压缩系统](/docs/zh-cn/architecture/compaction)进行压缩                               |
+| L4   | 可忽略 — 始终 < 500 个 token                                                                                                                      |
 
-压缩系统的 80% 预算阈值（`BUDGET_RATIO`）为 L1 + L3 + L4 +
+压缩系统的 80% 预算阈值（`BUDGET_RATIO`）为 L1 + L2 + L4 +
 LLM 的输出生成保留了 20% 的余量。这确保模型始终有足够的空间进行推理并生成工具调用或文本输出。

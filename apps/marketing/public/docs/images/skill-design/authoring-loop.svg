@@ -1,0 +1,97 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 420" font-family="'IBM Plex Mono', monospace">
+  <style>
+    @font-face {
+      font-family: 'IBM Plex Mono';
+      src: url('/fonts/ibm-plex-mono-latin.woff2') format('woff2');
+      unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;
+      font-display: block;
+    }
+    @font-face {
+      font-family: 'IBM Plex Mono';
+      src: url('/fonts/ibm-plex-mono-latin-ext.woff2') format('woff2');
+      unicode-range: U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF;
+      font-display: block;
+    }
+
+    .bg { fill: transparent }
+    .text-primary { fill: #1f2937 }
+    .text-secondary { fill: #6b7280 }
+    .arrow { stroke: #9ca3af; fill: none }
+    .arrow-head { fill: #9ca3af }
+    .box-ai { fill: #c7d2fe }
+    .box-warn { fill: #fef3c7 }
+    .box-neutral { fill: #f9fafb; stroke: #d1d5db; stroke-width: 0.5 }
+
+    @media (prefers-color-scheme: dark) {
+      .text-primary { fill: #f3f4f6 }
+      .text-secondary { fill: #9ca3af }
+      .arrow { stroke: #6b7280 }
+      .arrow-head { fill: #6b7280 }
+      .box-ai { fill: #1e1b4b }
+      .box-warn { fill: #451a03 }
+      .box-neutral { fill: #111827; stroke: #374151 }
+    }
+  </style>
+
+  <defs>
+    <marker id="arr" viewBox="0 0 8 8" refX="7" refY="4"
+            markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 0 1 L 7 4 L 0 7 z" class="arrow-head"/>
+    </marker>
+  </defs>
+
+  <rect width="720" height="420" class="bg"/>
+
+  <!-- Title -->
+  <text x="360" y="26" text-anchor="middle" font-size="16" font-weight="700" dominant-baseline="central" class="text-primary">Authoring Loop for Skills</text>
+  <text x="360" y="46" text-anchor="middle" font-size="11" font-weight="400" dominant-baseline="central" class="text-secondary">Draft → Test → Review → Improve → Repeat</text>
+
+  <!-- Entry: Capture Intent (sits above ② Draft) -->
+  <rect x="110" y="80" width="130" height="50" rx="8" class="box-warn"/>
+  <text x="175" y="98" text-anchor="middle" font-size="11" font-weight="600" dominant-baseline="central" class="text-primary">① Capture Intent</text>
+  <text x="175" y="116" text-anchor="middle" font-size="9" font-weight="400" dominant-baseline="central" class="text-secondary">once per skill</text>
+
+  <!-- Entry arrow: ① → ② -->
+  <line x1="175" y1="130" x2="175" y2="165" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
+
+  <!-- Ring node: ② Draft (top-left) -->
+  <rect x="110" y="170" width="130" height="52" rx="8" class="box-neutral"/>
+  <text x="175" y="188" text-anchor="middle" font-size="11" font-weight="600" dominant-baseline="central" class="text-primary">② Draft</text>
+  <text x="175" y="208" text-anchor="middle" font-size="9" font-weight="400" dominant-baseline="central" class="text-secondary">pick a pattern</text>
+
+  <!-- Ring node: ③ Test (top-right) -->
+  <rect x="480" y="170" width="130" height="52" rx="8" class="box-neutral"/>
+  <text x="545" y="188" text-anchor="middle" font-size="11" font-weight="600" dominant-baseline="central" class="text-primary">③ Test</text>
+  <text x="545" y="208" text-anchor="middle" font-size="9" font-weight="400" dominant-baseline="central" class="text-secondary">with-skill runs</text>
+
+  <!-- Ring node: ④ Review (bottom-right) -->
+  <rect x="480" y="330" width="130" height="52" rx="8" class="box-neutral"/>
+  <text x="545" y="348" text-anchor="middle" font-size="11" font-weight="600" dominant-baseline="central" class="text-primary">④ Review</text>
+  <text x="545" y="368" text-anchor="middle" font-size="9" font-weight="400" dominant-baseline="central" class="text-secondary">qualitative + metrics</text>
+
+  <!-- Ring node: ⑤ Improve (bottom-left) -->
+  <rect x="110" y="330" width="130" height="52" rx="8" class="box-neutral"/>
+  <text x="175" y="348" text-anchor="middle" font-size="11" font-weight="600" dominant-baseline="central" class="text-primary">⑤ Improve</text>
+  <text x="175" y="368" text-anchor="middle" font-size="9" font-weight="400" dominant-baseline="central" class="text-secondary">generalize, don't overfit</text>
+
+  <!-- Center hero: SKILL.md -->
+  <rect x="295" y="250" width="130" height="52" rx="8" class="box-ai"/>
+  <text x="360" y="268" text-anchor="middle" font-size="13" font-weight="700" dominant-baseline="central" class="text-primary">SKILL.md</text>
+  <text x="360" y="288" text-anchor="middle" font-size="9" font-weight="400" dominant-baseline="central" class="text-secondary">the artifact you shape</text>
+
+  <!-- Cycle arrow: ② → ③ (top edge) -->
+  <line x1="240" y1="196" x2="475" y2="196" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
+  <text x="357" y="186" text-anchor="middle" font-size="9" font-weight="400" dominant-baseline="central" class="text-secondary">run</text>
+
+  <!-- Cycle arrow: ③ → ④ (right edge) -->
+  <line x1="545" y1="222" x2="545" y2="325" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
+  <text x="553" y="273" text-anchor="start" font-size="9" font-weight="400" dominant-baseline="central" class="text-secondary">grade</text>
+
+  <!-- Cycle arrow: ④ → ⑤ (bottom edge) -->
+  <line x1="480" y1="356" x2="245" y2="356" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
+  <text x="363" y="368" text-anchor="middle" font-size="9" font-weight="400" dominant-baseline="central" class="text-secondary">feedback</text>
+
+  <!-- Cycle arrow: ⑤ → ② (left edge) -->
+  <line x1="175" y1="330" x2="175" y2="227" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
+  <text x="167" y="273" text-anchor="end" font-size="9" font-weight="400" dominant-baseline="central" class="text-secondary">revise</text>
+</svg>

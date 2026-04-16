@@ -24,12 +24,10 @@ export interface UserModelData {
 
 export interface ModelRepository {
   list(): Promise<Model[]>;
-  getBySlug(slug: string): Promise<Model | null>;
+  getSysModelBySlug(slug: string): Promise<Model | null>;
   getById(id: string): Promise<Model | null>;
   getTierConfig(tier: ModelTier): Promise<TierConfigData | null>;
   getDefaultTier(): Promise<ModelTier>;
-  /** Check if user has an enabled API key for a given provider */
-  hasUserKey(userId: string, provider: string): Promise<boolean>;
-  /** Find a user's BYOK model by slug */
-  getUserModelBySlug?(userId: string, slug: string): Promise<UserModelData | null>;
+  /** Find a user's BYOK model by provider + slug */
+  getUserModelBySlug(userId: string, slug: string, provider?: string): Promise<UserModelData | null>;
 }

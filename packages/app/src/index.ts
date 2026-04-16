@@ -150,6 +150,9 @@ export {
 } from "./stores/task-ui-store";
 export { useToolStore, useActiveToolCallId, useToolStreamChunks, useToolActions } from "./stores/tool-store";
 
+// Tool registry
+export { assertClientToolConfigsConsistent } from "./tools/client-tool-configs";
+
 // Components
 export { AuthGuard } from "./components/auth-guard";
 export { GhostGuard } from "./components/ghost-guard";

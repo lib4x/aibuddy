@@ -1,0 +1,10 @@
+# Override file for local builds (no pre-built images)
+# Usage: docker compose -f docker-compose.yaml -f docker-compose.build.yaml up -d
+
+services:
+  server:
+    image: zapvol-server:local
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: production
