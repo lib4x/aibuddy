@@ -1,66 +1,901 @@
 ---
 import { Icon } from "astro-icon/components";
 
-// "What's in Zapvol?" — left text block + right subsystem grid
-const subsystems = [
-  { icon: "ph:lightning-bold", name: "Agent Engine", detail: "ReAct loop" },
-  { icon: "ph:stack-bold", name: "Prompt", detail: "4-layer pipeline" },
-  { icon: "ph:toolbox-bold", name: "Tool Registry", detail: "MCP dispatch" },
-  { icon: "ph:funnel-bold", name: "Compaction", detail: "3-tier progressive" },
-  { icon: "ph:brain-bold", name: "Memory", detail: "Cross-session" },
-  { icon: "ph:cube-bold", name: "Sandbox", detail: "Node / Daytona / E2B" },
-  { icon: "ph:list-checks-bold", name: "Planning", detail: "write_todos" },
-  { icon: "ph:puzzle-piece-bold", name: "Skills", detail: "agentskills.io" },
-  { icon: "ph:users-three-bold", name: "Teams", detail: "Multi-agent" },
+const tabs = [
+  {
+    id: "tools",
+    icon: "ph:toolbox-bold",
+    name: "Tools & Sandbox",
+    detail: "Typed tools, pluggable sandboxes",
+  },
+  {
+    id: "skills",
+    icon: "ph:books-bold",
+    name: "Skills",
+    detail: "Progressive, per-domain instruction sets",
+  },
+  {
+    id: "memory",
+    icon: "ph:brain-bold",
+    name: "Memory & Compaction",
+    detail: "100K+ token sessions, cross-session memory",
+  },
+  {
+    id: "teams",
+    icon: "ph:users-three-bold",
+    name: "Agent Teams",
+    detail: "Lead spawns sub-agents with task deps",
+  },
+]
+
+const memoryEntries = [
+  { kind: "USER", body: "Prefers functional React, strict TypeScript." },
+  { kind: "PROJECT", body: "Compaction fires at 80% token budget." },
+  { kind: "FEEDBACK", body: "Never mock the DB in integration tests." },
+]
+
+const compactionTiers = [
+  { label: "Round degrade", cost: "O(1)", width: "w-full" },
+  { label: "Tool truncate", cost: "O(n)", width: "w-4/5" },
+  { label: "LLM summarize", cost: "O(llm)", width: "w-1/2" },
+]
+
+const teamMembers = [
+  { name: "schema-sync", icon: "ph:code-bold" },
+  { name: "test-runner", icon: "ph:flask-bold" },
+  { name: "doc-writer", icon: "ph:book-bold" },
 ]
 ---
 
 <section id="showcase" class="relative">
   <div class="bg-grid absolute inset-0"></div>
 
-  <div class="relative mx-auto max-w-[1200px] px-6 py-24 sm:py-32">
-    <div class="grid grid-cols-1 items-center gap-16 lg:grid-cols-2">
-      <!-- Left: text block -->
+  <div id="showcase-root" class="relative mx-auto max-w-[1200px] px-6 py-24 sm:py-32">
+    <div class="grid grid-cols-1 gap-12 lg:grid-cols-[5fr_7fr] lg:gap-16">
+      <!-- Left: heading + tab list -->
       <div>
         <p class="mb-3 text-[11px] font-semibold uppercase tracking-[0.2em] text-text-tertiary">
-          Core Architecture
+          Core Capabilities
         </p>
         <h2 class="text-3xl font-extrabold tracking-tight text-text-primary sm:text-4xl">
-          What's in <span class="text-gradient">Zapvol</span>?
+          Four entry points,
+          <span class="text-gradient">one runtime</span>
         </h2>
         <p class="mt-5 text-base leading-relaxed text-text-secondary">
-          A production-grade agent runtime — not a wrapper. Nine subsystems handle
-          everything from prompt assembly to multi-agent orchestration, with three-tier
-          context compaction that keeps 100K+ token sessions manageable.
+          On top of a streaming, resumable ReAct runtime, Zapvol exposes a broad surface
+          of typed, documented primitives. Four worth starting with:
+          a typed tool system with pluggable sandboxes,
+          progressive skills following the agentskills.io spec,
+          persistent memory with 3-tier compaction, and multi-agent orchestration.
+          Pick one to dive in.
         </p>
 
-        <!-- Key numbers -->
-        <div class="mt-10 flex gap-10">
-          <div>
-            <div class="text-4xl font-extrabold text-accent">9</div>
-            <div class="mt-1 text-xs text-text-tertiary">Subsystems</div>
-          </div>
-          <div>
-            <div class="text-4xl font-extrabold text-accent">20+</div>
-            <div class="mt-1 text-xs text-text-tertiary">Built-in Tools</div>
-          </div>
-          <div>
-            <div class="text-4xl font-extrabold text-accent">3</div>
-            <div class="mt-1 text-xs text-text-tertiary">Compression Tiers</div>
-          </div>
+        <div class="showcase-tab-row mt-8 flex flex-row gap-2 overflow-x-auto pb-1 lg:flex-col lg:gap-2 lg:overflow-visible lg:pb-0">
+          {tabs.map((t, i) => (
+            <button
+              type="button"
+              data-tab={t.id}
+              class:list={[
+                "showcase-tab shrink-0 rounded-xl px-4 py-3 text-left transition-all lg:w-full",
+                i === 0 && "is-active",
+              ]}
+            >
+              <div class="flex items-start gap-3">
+                <Icon name={t.icon} class="mt-0.5 h-5 w-5 shrink-0 text-accent" />
+                <div class="min-w-0">
+                  <div class="text-sm font-bold text-text-primary">{t.name}</div>
+                  <div class="mt-0.5 hidden text-xs text-text-secondary lg:block">{t.detail}</div>
+                </div>
+              </div>
+            </button>
+          ))}
         </div>
       </div>
 
-      <!-- Right: subsystem grid -->
-      <div class="grid grid-cols-3 gap-3">
-        {subsystems.map((item) => (
-          <div class="clean-card flex flex-col items-center px-3 py-5 text-center">
-            <Icon name={item.icon} class="h-5 w-5 text-accent" />
-            <div class="mt-2 text-xs font-bold text-text-primary">{item.name}</div>
-            <div class="mt-0.5 text-[10px] text-text-tertiary">{item.detail}</div>
+      <!-- Right: panels (all stacked in same grid cell → uniform height) -->
+      <div class="relative grid">
+        <!-- Panel: Skills -->
+        <div data-panel="skills" class="showcase-panel">
+          <div class="panel-shell">
+            <!-- Uniform header -->
+            <div class="panel-shell-header">
+              <span class="panel-header-icon">
+                <Icon name="ph:books-bold" class="h-4 w-4" />
+              </span>
+              <div class="panel-header-title">
+                <span class="primary">load_skill</span>
+                <span class="secondary">· market-research</span>
+              </div>
+              <span class="panel-header-meta">
+                <span class="font-mono font-bold text-accent">1 / 17</span>
+                <span class="text-text-tertiary">loaded</span>
+              </span>
+            </div>
+
+            <!-- Top context (artifact: loaded skill) -->
+            <div class="px-6 pt-5 pb-5">
+              <!-- HERO: the loaded skill -->
+              <div class="rounded-xl border border-border-subtle bg-surface-overlay/40 p-5">
+                <div class="flex items-center gap-2">
+                  <span class="artifact-badge">SKILL</span>
+                  <span class="text-[10px] text-text-tertiary">· agentskills.io v1.0 · 1,284 tokens</span>
+                </div>
+                <div class="mt-3 font-mono text-[14px] font-bold text-text-primary">
+                  market-research
+                </div>
+                <div class="mt-1 text-[13px] leading-relaxed text-text-secondary">
+                  Systematic market analysis with competitive intelligence and trend synthesis.
+                </div>
+                <div class="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-text-tertiary">
+                  <span><span class="font-mono">allowed-tools:</span> tavily_search, exa_company_search, filesystem</span>
+                  <span>·</span>
+                  <span><span class="font-mono">min-tier:</span> lite</span>
+                </div>
+              </div>
+
+              <!-- Supporting: available (not yet loaded) skills -->
+              <div class="mt-4 space-y-2">
+                <div class="flex items-start gap-3">
+                  <span class="artifact-badge shrink-0 mt-0.5">AVAILABLE</span>
+                  <div class="min-w-0 text-[13px]">
+                    <span class="font-mono text-text-primary">code-review</span>
+                    <span class="text-text-secondary"> — Structured review with security + performance checks</span>
+                  </div>
+                </div>
+                <div class="flex items-start gap-3">
+                  <span class="artifact-badge shrink-0 mt-0.5">AVAILABLE</span>
+                  <div class="min-w-0 text-[13px]">
+                    <span class="font-mono text-text-primary">data-analysis</span>
+                    <span class="text-text-secondary"> — Statistical analysis and visualization workflows</span>
+                  </div>
+                </div>
+              </div>
+
+              <div class="mt-5 flex items-center gap-3 text-[11px] text-text-tertiary">
+                <span class="font-mono">17 indexed</span>
+                <span>·</span>
+                <span class="font-mono">~24 tokens / entry</span>
+                <span class="ml-auto font-mono text-accent">on-demand ↓</span>
+              </div>
+            </div>
+
+            <!-- Source section -->
+            <div class="panel-shell-source" data-source-active="load">
+              <div class="source-card-tabs">
+                <button type="button" class="source-card-tab is-active" data-source-tab="load">load</button>
+                <button type="button" class="source-card-tab" data-source-tab="discover">discover</button>
+                <button type="button" class="source-card-tab" data-source-tab="define">define</button>
+              </div>
+              <div class="source-card-body">
+                <div class="source-panel is-active" data-source-panel="load">
+                  <pre><code><span class="code-dim">// Agent invokes when task matches a skill</span>
+<span class="code-keyword">await</span> <span class="code-fn">load_skill</span>(&#123;
+  skill_name: <span class="code-string">'market-research'</span>,
+&#125;)
+
+<span class="code-dim">// Full SKILL.md returned — only activated</span>
+<span class="code-dim">// skills occupy context window space</span></code></pre>
+                </div>
+                <div class="source-panel" data-source-panel="discover">
+                  <pre><code><span class="code-dim">// L3 Tool Instructions — auto-injected at startup</span>
+### Skills: `load_skill`
+
+Available Skills:
+- <span class="code-string">market-research</span>: Systematic market analysis...
+- <span class="code-string">code-review</span>: Structured code review...
+- <span class="code-string">data-analysis</span>: Statistical analysis...
+
+<span class="code-dim">// ~24 tokens each · 50 skills &lt; 1,500 tokens</span></code></pre>
+                </div>
+                <div class="source-panel" data-source-panel="define">
+                  <pre><code><span class="code-dim"># skills/market-research/SKILL.md</span>
+<span class="code-keyword">---</span>
+name: market-research
+description: Systematic market analysis...
+compatibility: <span class="code-string">"&gt;=1.0"</span>
+allowed-tools: tavily_search exa_company_search
+min_tier: lite
+<span class="code-keyword">---</span>
+
+<span class="code-dim"># instructions loaded on demand</span></code></pre>
+                </div>
+              </div>
+            </div>
+
+            <!-- CTAs section -->
+            <div class="panel-shell-ctas">
+              <a href="/docs?to=architecture/load-skill" class="btn-primary">Start with Skills</a>
+              <a href="https://agentskills.io/specification" class="btn-outline">agentskills.io spec</a>
+            </div>
           </div>
-        ))}
+        </div>
+
+        <!-- Panel: Tools & Sandbox -->
+        <div data-panel="tools" class="showcase-panel is-active">
+          <div class="panel-shell">
+            <!-- Uniform header -->
+            <div class="panel-shell-header">
+              <span class="panel-header-icon">
+                <Icon name="ph:question-bold" class="h-4 w-4" />
+              </span>
+              <div class="panel-header-title">
+                <span class="primary">ask_user_question</span>
+                <span class="secondary">· Clarify report requirements</span>
+              </div>
+              <span class="panel-header-meta">
+                <span class="artifact-badge">HITL</span>
+                <span class="artifact-badge">✓ typed</span>
+              </span>
+            </div>
+
+            <!-- Top context (artifact: rendered question form) -->
+            <div class="px-6 pt-5 pb-5">
+              <!-- HERO: primary question (radio) -->
+              <div class="rounded-xl border border-border-subtle bg-surface-overlay/40 p-5">
+                <div class="flex items-center gap-2">
+                  <span class="artifact-badge">RADIO</span>
+                  <span class="text-[10px] text-text-tertiary">· default: pdf · 4 options</span>
+                </div>
+                <div class="mt-3 text-[14px] font-bold text-text-primary">
+                  Preferred output format?
+                </div>
+                <div class="mt-4 grid grid-cols-2 gap-2 text-[12px]">
+                  <div class="question-option is-selected">
+                    <span class="question-radio" aria-hidden="true"></span>
+                    <span>PDF document</span>
+                  </div>
+                  <div class="question-option">
+                    <span class="question-radio" aria-hidden="true"></span>
+                    <span>Excel spreadsheet</span>
+                  </div>
+                  <div class="question-option">
+                    <span class="question-radio" aria-hidden="true"></span>
+                    <span>Markdown file</span>
+                  </div>
+                  <div class="question-option">
+                    <span class="question-radio" aria-hidden="true"></span>
+                    <span>Other…</span>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Supporting: secondary question (checkbox, compact) -->
+              <div class="mt-4 flex items-start gap-3">
+                <span class="artifact-badge shrink-0 mt-0.5">CHECKBOX</span>
+                <div class="min-w-0 text-[13px] leading-relaxed">
+                  <span class="font-semibold text-text-primary">Which sections to include?</span>
+                  <span class="text-text-secondary"> — summary ✓ · tables · charts · recommendations ✓</span>
+                </div>
+              </div>
+
+              <div class="mt-5 flex items-center gap-3 text-[11px] text-text-tertiary">
+                <span class="font-mono">2 fields</span>
+                <span>·</span>
+                <span class="font-mono">Zod-validated</span>
+                <span class="ml-auto font-mono text-accent">awaiting user ↓</span>
+              </div>
+            </div>
+
+            <!-- Source section -->
+            <div class="panel-shell-source" data-source-active="ask">
+              <div class="source-card-tabs">
+                <button type="button" class="source-card-tab is-active" data-source-tab="ask">ask</button>
+                <button type="button" class="source-card-tab" data-source-tab="bash">bash</button>
+                <button type="button" class="source-card-tab" data-source-tab="mcp">mcp</button>
+              </div>
+              <div class="source-card-body">
+                <div class="source-panel is-active" data-source-panel="ask">
+                  <pre><code><span class="code-dim">// HITL tool — halts the agent, awaits structured answer</span>
+<span class="code-keyword">const</span> answer = <span class="code-keyword">await</span> <span class="code-fn">ask_user_question</span>(&#123;
+  title: <span class="code-string">'Clarify report requirements'</span>,
+  fields: [
+    &#123; id: <span class="code-string">'format'</span>,   type: <span class="code-string">'radio'</span>,    options: [...] &#125;,
+    &#123; id: <span class="code-string">'sections'</span>, type: <span class="code-string">'checkbox'</span>, options: [...] &#125;,
+  ],
+&#125;)
+
+<span class="code-dim">// answer.format / answer.sections — typed &amp; Zod-validated</span></code></pre>
+                </div>
+                <div class="source-panel" data-source-panel="bash">
+                  <pre><code><span class="code-keyword">const</span> result = <span class="code-keyword">await</span> <span class="code-fn">bash</span>(&#123;
+  cmd: <span class="code-string">'pnpm typecheck'</span>,
+  timeout: <span class="code-string">30_000</span>,
+&#125;)
+
+<span class="code-dim">// runs inside Daytona / E2B / Node — same call</span></code></pre>
+                </div>
+                <div class="source-panel" data-source-panel="mcp">
+                  <pre><code><span class="code-dim">// tools/init-tools.ts — mount at startup</span>
+<span class="code-fn">initToolRegistry</span>(&#123;
+  builtin: defaultTools,
+  mcpServers: [
+    <span class="code-fn">mcpServer</span>(<span class="code-string">'linear'</span>, &#123; apiKey &#125;),
+    <span class="code-fn">mcpServer</span>(<span class="code-string">'figma'</span>, &#123; accessToken &#125;),
+    <span class="code-fn">mcpServer</span>(<span class="code-string">'postgres'</span>, &#123; url &#125;),
+  ],
+&#125;)
+
+<span class="code-dim">// Capability-filtered per sandbox</span></code></pre>
+                </div>
+              </div>
+            </div>
+
+            <!-- CTAs -->
+            <div class="panel-shell-ctas">
+              <a href="/docs?to=architecture/tools" class="btn-primary">Browse tools</a>
+              <a href="/docs?to=architecture/mcp" class="btn-outline">Add your own via MCP</a>
+            </div>
+          </div>
+        </div>
+
+        <!-- Panel: Memory & Compaction -->
+        <div data-panel="memory" class="showcase-panel">
+          <div class="panel-shell">
+            <!-- Uniform header -->
+            <div class="panel-shell-header">
+              <span class="panel-header-icon">
+                <Icon name="ph:brain-bold" class="h-4 w-4" />
+              </span>
+              <div class="panel-header-title">
+                <span class="primary">session_4f2a</span>
+                <span class="secondary">· 3 entries · 3 tiers</span>
+              </div>
+              <span class="panel-header-meta">
+                <span class="font-mono text-text-tertiary">108K</span>
+                <span class="text-text-tertiary">→</span>
+                <span class="artifact-badge">42K</span>
+              </span>
+            </div>
+
+            <!-- Top context (artifact: memory browser) -->
+            <div class="px-6 pt-5 pb-5">
+              <!-- HERO: one featured memory -->
+              <div class="rounded-xl border border-border-subtle bg-surface-overlay/40 p-5">
+                <div class="flex items-center gap-2">
+                  <span class="artifact-badge">USER</span>
+                  <span class="text-[10px] text-text-tertiary">· pinned · 3 days ago</span>
+                </div>
+                <div class="mt-3 text-[15px] leading-relaxed text-text-primary">
+                  Prefers functional React, strict TypeScript. No class components, no <span class="font-mono text-text-secondary">any</span> types.
+                </div>
+              </div>
+
+              <!-- Supporting: 2 more memories -->
+              <div class="mt-4 space-y-2">
+                <div class="flex items-start gap-3">
+                  <span class="artifact-badge shrink-0 mt-0.5">PROJECT</span>
+                  <span class="text-[13px] text-text-secondary">Compaction fires at 80% token budget.</span>
+                </div>
+                <div class="flex items-start gap-3">
+                  <span class="artifact-badge shrink-0 mt-0.5">FEEDBACK</span>
+                  <span class="text-[13px] text-text-secondary">Never mock the DB in integration tests.</span>
+                </div>
+              </div>
+
+              <div class="mt-5 flex items-center gap-3 text-[11px] text-text-tertiary">
+                <span class="font-mono">3 pinned</span>
+                <span>·</span>
+                <span class="font-mono">recalled in 8 sessions</span>
+                <span class="ml-auto font-mono text-accent">61% saved</span>
+              </div>
+            </div>
+
+            <!-- Source section -->
+            <div class="panel-shell-source" data-source-active="save">
+              <div class="source-card-tabs">
+                <button type="button" class="source-card-tab is-active" data-source-tab="save">save</button>
+                <button type="button" class="source-card-tab" data-source-tab="recall">recall</button>
+                <button type="button" class="source-card-tab" data-source-tab="compact">compact</button>
+              </div>
+              <div class="source-card-body">
+                <div class="source-panel is-active" data-source-panel="save">
+                  <pre><code><span class="code-keyword">await</span> memory.<span class="code-fn">save</span>(&#123;
+  type: <span class="code-string">'project'</span>,
+  content: <span class="code-string">'Compaction fires at 80% token budget.'</span>,
+  pinned: <span class="code-keyword">true</span>,
+&#125;)
+
+<span class="code-dim">// Types: user · feedback · project · reference</span></code></pre>
+                </div>
+                <div class="source-panel" data-source-panel="recall">
+                  <pre><code><span class="code-keyword">const</span> memories = <span class="code-keyword">await</span> memory.<span class="code-fn">recall</span>(&#123;
+  types: [<span class="code-string">'user'</span>, <span class="code-string">'project'</span>],
+  query: <span class="code-string">'compaction settings'</span>,
+  limit: <span class="code-string">5</span>,
+&#125;)
+
+<span class="code-dim">// Semantic + type-filtered</span></code></pre>
+                </div>
+                <div class="source-panel" data-source-panel="compact">
+                  <pre><code><span class="code-dim">// Automatic — fires at ~80% token budget</span>
+<span class="code-dim">// Tier 0: round degradation       O(1)</span>
+<span class="code-dim">// Tier 1: tool-call truncation     O(n)</span>
+<span class="code-dim">// Tier 2: LLM summarization        O(llm)</span>
+
+<span class="code-dim">// No config needed · pinned memories preserved</span></code></pre>
+                </div>
+              </div>
+            </div>
+
+            <!-- CTAs -->
+            <div class="panel-shell-ctas">
+              <a href="/docs?to=architecture/memory-system" class="btn-primary">Start with Memory</a>
+              <a href="/docs?to=architecture/compaction" class="btn-outline">Compaction guide</a>
+            </div>
+          </div>
+        </div>
+
+        <!-- Panel: Agent Teams -->
+        <div data-panel="teams" class="showcase-panel">
+          <div class="panel-shell">
+            <!-- Uniform header -->
+            <div class="panel-shell-header">
+              <span class="panel-header-icon">
+                <Icon name="ph:users-three-bold" class="h-4 w-4" />
+              </span>
+              <div class="panel-header-title">
+                <span class="primary">team_build_api</span>
+                <span class="secondary">· lead + 3 subs</span>
+              </div>
+              <span class="panel-header-meta">
+                <span class="font-mono font-bold text-accent">2 / 4</span>
+                <span class="text-text-tertiary">done</span>
+              </span>
+            </div>
+
+            <!-- Top context (artifact: team dashboard) -->
+            <div class="px-6 pt-5 pb-5">
+              <!-- HERO: currently running task -->
+              <div class="rounded-xl border border-accent/25 bg-accent/5 p-5">
+                <div class="flex items-center gap-2">
+                  <span class="live-pulse"></span>
+                  <span class="text-[10px] font-semibold uppercase tracking-[0.15em] text-accent">running</span>
+                  <span class="ml-auto font-mono text-[10px] text-text-tertiary">23s elapsed</span>
+                </div>
+                <div class="mt-2 text-[15px] leading-relaxed text-text-primary">
+                  Write integration tests for <span class="font-mono text-text-secondary">/api/auth</span> endpoints
+                </div>
+                <div class="mt-2 text-[11px] text-text-tertiary">
+                  assigned to <span class="font-mono text-text-primary">test-runner</span>
+                  <span class="mx-1.5">·</span>
+                  after: <span class="font-mono">fetch-schema, generate-client</span>
+                </div>
+              </div>
+
+              <!-- Supporting: team composition -->
+              <div class="mt-5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px]">
+                <span class="font-mono font-bold text-text-primary">Lead</span>
+                <span class="text-text-tertiary">→</span>
+                <span class="font-mono text-text-secondary">schema-sync, test-runner, doc-writer</span>
+                <span class="ml-auto text-[10px] text-text-tertiary">spawned 15s ago</span>
+              </div>
+
+              <!-- Supporting: task counts -->
+              <div class="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-text-tertiary">
+                <span class="inline-flex items-center gap-1.5 font-mono">
+                  <Icon name="ph:check-bold" class="h-3 w-3 text-accent" />
+                  2 done
+                </span>
+                <span class="inline-flex items-center gap-1.5 font-mono">
+                  <span class="live-pulse"></span>
+                  1 running
+                </span>
+                <span class="inline-flex items-center gap-1.5 font-mono">
+                  <span class="inline-block h-2 w-2 rounded-full border border-border-hover"></span>
+                  1 queued
+                </span>
+                <span class="ml-auto font-mono">DAG ↗</span>
+              </div>
+            </div>
+
+            <!-- Source section -->
+            <div class="panel-shell-source" data-source-active="spawn">
+              <div class="source-card-tabs">
+                <button type="button" class="source-card-tab is-active" data-source-tab="spawn">spawn</button>
+                <button type="button" class="source-card-tab" data-source-tab="tasks">tasks</button>
+                <button type="button" class="source-card-tab" data-source-tab="message">message</button>
+              </div>
+              <div class="source-card-body">
+                <div class="source-panel is-active" data-source-panel="spawn">
+                  <pre><code><span class="code-dim">// Lead agent invokes spawn_team tool:</span>
+<span class="code-fn">spawn_team</span>(&#123;
+  name: <span class="code-string">'build_api'</span>,
+  members: [
+    &#123; name: <span class="code-string">'schema-sync'</span>, agentType: <span class="code-string">'code'</span> &#125;,
+    &#123; name: <span class="code-string">'test-runner'</span>, agentType: <span class="code-string">'test'</span> &#125;,
+    &#123; name: <span class="code-string">'doc-writer'</span>, agentType: <span class="code-string">'docs'</span> &#125;,
+  ],
+&#125;)</code></pre>
+                </div>
+                <div class="source-panel" data-source-panel="tasks">
+                  <pre><code><span class="code-dim">// Lead creates tasks with deps:</span>
+<span class="code-fn">create_team_task</span>(&#123;
+  id: <span class="code-string">'write-tests'</span>,
+  assignee: <span class="code-string">'test-runner'</span>,
+  prompt: <span class="code-string">'Write integration tests for /api/auth'</span>,
+  dependencies: [<span class="code-string">'fetch-schema'</span>, <span class="code-string">'generate-client'</span>],
+&#125;)
+
+<span class="code-dim">// DAG-scheduled — runs when deps complete</span></code></pre>
+                </div>
+                <div class="source-panel" data-source-panel="message">
+                  <pre><code><span class="code-dim">// Agents message each other via a tool:</span>
+<span class="code-fn">send_team_message</span>(&#123;
+  to: <span class="code-string">'test-runner'</span>,
+  body: <span class="code-string">'schema.json ready at /tmp/schema.json'</span>,
+&#125;)
+
+<span class="code-dim">// Delivered as system-reminder in next step</span></code></pre>
+                </div>
+              </div>
+            </div>
+
+            <!-- CTAs -->
+            <div class="panel-shell-ctas">
+              <a href="/docs?to=architecture/agent-team" class="btn-primary">Start with Teams</a>
+              <a href="/docs?to=architecture/task-orchestration" class="btn-outline">Task orchestration</a>
+            </div>
+          </div>
+        </div>
       </div>
     </div>
   </div>
 </section>
+
+<style>
+  /* Fade-right mask on mobile horizontal tab scroll */
+  @media (max-width: 1023px) {
+    .showcase-tab-row {
+      -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent 100%);
+      mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent 100%);
+      scrollbar-width: none;
+    }
+    .showcase-tab-row::-webkit-scrollbar {
+      display: none;
+    }
+  }
+  .showcase-tab {
+    border: 1px solid transparent;
+    background: transparent;
+    cursor: pointer;
+    min-height: 44px;
+  }
+  .showcase-tab:hover {
+    background: var(--t-surface-overlay);
+  }
+  .showcase-tab.is-active {
+    background: color-mix(in oklab, var(--color-accent) 10%, transparent);
+    border-color: color-mix(in oklab, var(--color-accent) 35%, transparent);
+  }
+  /* All panels share the same grid cell — cell height = tallest panel.
+     Use opacity (not visibility) so child visibility:visible can't override parent hide. */
+  .showcase-panel {
+    grid-area: 1 / 1;
+    display: flex;
+    flex-direction: column;
+    opacity: 0;
+    pointer-events: none;
+  }
+  .showcase-panel.is-active {
+    opacity: 1;
+    pointer-events: auto;
+  }
+
+  /* ── Small shared atoms ── */
+  .artifact-section-label {
+    font-size: 10px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    color: var(--t-text-tertiary);
+  }
+  .artifact-divider {
+    border-top: 1px dashed var(--t-border-subtle);
+    margin: 0;
+  }
+  .artifact-badge {
+    display: inline-flex;
+    align-items: center;
+    border-radius: 4px;
+    padding: 2px 6px;
+    font-family: var(--font-mono);
+    font-size: 10px;
+    font-weight: 700;
+    background: color-mix(in oklab, var(--color-accent) 12%, transparent);
+    color: var(--color-accent);
+  }
+  .artifact-badge.warn {
+    background: color-mix(in oklab, #ff5630 12%, transparent);
+    color: #ff5630;
+  }
+  .artifact-badge.think {
+    background: color-mix(in oklab, #ffab00 15%, transparent);
+    color: #ffab00;
+  }
+
+  /* ── Panel shell (outer wrapper unifying artifact + source + CTAs) ── */
+  .panel-shell {
+    display: flex;
+    flex-direction: column;
+    background: var(--t-card-bg);
+    border-radius: 16px;
+    box-shadow: var(--t-card-shadow);
+    overflow: hidden;
+    transition: box-shadow 0.3s ease;
+    min-height: 100%;
+  }
+  .panel-shell:hover {
+    box-shadow: var(--t-card-shadow-hover);
+  }
+  .panel-shell-header {
+    display: flex;
+    align-items: center;
+    gap: 0.625rem;
+    padding: 0.75rem 1.25rem;
+    border-bottom: 1px solid var(--t-border-subtle);
+    min-height: 48px;
+  }
+  .panel-header-icon {
+    display: inline-flex;
+    flex-shrink: 0;
+    align-items: center;
+    color: var(--color-accent);
+  }
+  .panel-header-title {
+    display: flex;
+    align-items: baseline;
+    gap: 0.375rem;
+    min-width: 0;
+    flex: 1;
+  }
+  .panel-header-title .primary {
+    font-family: var(--font-mono);
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--t-text-primary);
+    white-space: nowrap;
+  }
+  .panel-header-title .secondary {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-family: var(--font-mono);
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--t-text-secondary);
+  }
+  @media (max-width: 480px) {
+    .panel-header-title .secondary {
+      display: none;
+    }
+  }
+  .panel-header-meta {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.375rem;
+    flex-shrink: 0;
+    font-size: 11px;
+    color: var(--t-text-secondary);
+  }
+  .panel-shell-source {
+    background: #0d1117;
+    border-top: 1px solid var(--t-border-subtle);
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+  }
+  .panel-shell-ctas {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    padding: 0.5rem 1rem;
+    border-top: 1px solid var(--t-border-subtle);
+  }
+  .panel-shell-ctas .btn-primary,
+  .panel-shell-ctas .btn-outline {
+    padding: 4px 12px;
+    font-size: 12px;
+    gap: 4px;
+  }
+  @media (max-width: 767px) {
+    .panel-shell-ctas .btn-primary,
+    .panel-shell-ctas .btn-outline {
+      padding: 8px 16px;
+      font-size: 13px;
+      min-height: 40px;
+    }
+  }
+
+  /* ── Source section inner (tabs + code) ── */
+  .source-card-tabs {
+    display: flex;
+    flex-wrap: nowrap;
+    gap: 4px;
+    padding: 10px 14px 2px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .source-card-tabs::-webkit-scrollbar {
+    display: none;
+  }
+  .source-card-tab {
+    padding: 4px 11px;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-weight: 500;
+    color: #7d8590;
+    background: transparent;
+    border: none;
+    border-radius: 9999px;
+    cursor: pointer;
+    transition: all 0.15s;
+    white-space: nowrap;
+    line-height: 1.4;
+  }
+  @media (max-width: 767px) {
+    .source-card-tab {
+      padding: 7px 14px;
+      font-size: 12px;
+      min-height: 32px;
+    }
+  }
+  .source-card-tab:hover {
+    color: #c9d1d9;
+    background: rgba(255, 255, 255, 0.05);
+  }
+  .source-card-tab.is-active {
+    color: var(--color-accent);
+    background: color-mix(in oklab, var(--color-accent) 15%, transparent);
+  }
+  .source-card-body {
+    display: grid;
+    padding: 0.75rem 1.25rem 1.25rem;
+    flex: 1;
+    min-width: 0;
+  }
+  .source-panel {
+    grid-area: 1 / 1;
+    min-width: 0;
+    opacity: 0;
+    pointer-events: none;
+  }
+  .source-panel.is-active {
+    opacity: 1;
+    pointer-events: auto;
+  }
+  .panel-shell-source pre {
+    margin: 0;
+    font-family: var(--font-mono);
+    font-size: 13px;
+    line-height: 1.7;
+    color: #c9d1d9;
+    background: transparent;
+    overflow-x: auto;
+    scrollbar-width: thin;
+    scrollbar-color: #30363d transparent;
+  }
+  .panel-shell-source pre::-webkit-scrollbar {
+    height: 6px;
+  }
+  .panel-shell-source pre::-webkit-scrollbar-thumb {
+    background: #30363d;
+    border-radius: 3px;
+  }
+  .panel-shell-source .code-dim {
+    color: #6e7681;
+  }
+  .panel-shell-source .code-keyword {
+    color: #ff7b72;
+  }
+  .panel-shell-source .code-string {
+    color: #a5d6ff;
+  }
+  .panel-shell-source .code-fn {
+    color: #d2a8ff;
+  }
+  .live-pulse {
+    position: relative;
+    display: inline-flex;
+    height: 0.5rem;
+    width: 0.5rem;
+  }
+  .live-pulse::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: 9999px;
+    background: var(--color-accent);
+    opacity: 0.6;
+    animation: live-ping 1.4s cubic-bezier(0, 0, 0.2, 1) infinite;
+  }
+  .live-pulse::after {
+    content: '';
+    position: relative;
+    display: inline-flex;
+    height: 0.5rem;
+    width: 0.5rem;
+    border-radius: 9999px;
+    background: var(--color-accent);
+  }
+  @keyframes live-ping {
+    75%, 100% { transform: scale(2); opacity: 0; }
+  }
+
+  /* ── Question form (Tools panel hero) ── */
+  .question-option {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.5rem 0.75rem;
+    border-radius: 8px;
+    border: 1px solid var(--t-border-subtle);
+    background: color-mix(in oklab, var(--t-surface-overlay) 30%, transparent);
+    color: var(--t-text-secondary);
+    line-height: 1.2;
+  }
+  .question-option.is-selected {
+    border-color: color-mix(in oklab, var(--color-accent) 45%, transparent);
+    background: color-mix(in oklab, var(--color-accent) 10%, transparent);
+    color: var(--color-accent);
+    font-weight: 600;
+  }
+  .question-radio {
+    flex-shrink: 0;
+    width: 12px;
+    height: 12px;
+    border-radius: 9999px;
+    border: 1.5px solid var(--t-border-hover);
+    background: transparent;
+    position: relative;
+  }
+  .question-option.is-selected .question-radio {
+    border-color: var(--color-accent);
+  }
+  .question-option.is-selected .question-radio::after {
+    content: '';
+    position: absolute;
+    inset: 2px;
+    border-radius: 9999px;
+    background: var(--color-accent);
+  }
+</style>
+
+<script is:inline>
+  (function () {
+    const root = document.getElementById('showcase-root')
+    if (!root) return
+    const tabs = root.querySelectorAll('.showcase-tab')
+    const panels = root.querySelectorAll('.showcase-panel')
+
+    function activate(id) {
+      tabs.forEach((b) => b.classList.toggle('is-active', b.getAttribute('data-tab') === id))
+      panels.forEach((p) => p.classList.toggle('is-active', p.getAttribute('data-panel') === id))
+    }
+
+    tabs.forEach((b) => {
+      b.addEventListener('click', () => {
+        const id = b.getAttribute('data-tab')
+        if (id) activate(id)
+      })
+    })
+
+    activate('tools')
+
+    // Inner source-card tabs (one switcher per panel)
+    document.querySelectorAll('.source-card').forEach((card) => {
+      const srcTabs = card.querySelectorAll('.source-card-tab')
+      const srcPanels = card.querySelectorAll('.source-panel')
+
+      srcTabs.forEach((tab) => {
+        tab.addEventListener('click', () => {
+          const id = tab.getAttribute('data-source-tab')
+          if (!id) return
+          srcTabs.forEach((t) => t.classList.toggle('is-active', t.getAttribute('data-source-tab') === id))
+          srcPanels.forEach((p) => p.classList.toggle('is-active', p.getAttribute('data-source-panel') === id))
+        })
+      })
+    })
+  })()
+</script>

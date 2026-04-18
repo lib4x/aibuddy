@@ -13,8 +13,11 @@ architectures where the model alternates between reasoning about the current sta
 Unlike stateless chat completions, the agent maintains a persistent context across multiple tool-call rounds, applies
 automatic context compression as the conversation grows, and streams intermediate results to the client in real-time.
 
-All agent logic resides in `@zapvol/backend/src/agent/` and runs identically on both the web server (via SSE) and the
-desktop app (via IPC). The platform boundary does not cross the agent — it sits entirely in the shared backend layer.
+All agent logic resides in `@zapvol/backend/src/agent/` and runs identically on both the web server (via SSE — default —
+or WebSocket; see
+[Streaming Architecture → Task Transport](/docs/en/architecture/streaming#task-transport--sse-default-vs-websocket-opt-in))
+and the desktop app (via IPC). The platform boundary does not cross the agent — it sits entirely in the shared backend
+layer.
 
 ### Subsystem Map
 
@@ -28,7 +31,7 @@ The agent engine is composed of several subsystems, each documented in its own p
 | MCP Integration        | Model Context Protocol runtime tool bridging + credential scoping                              | [MCP Integration →](/docs/en/architecture/mcp)              |
 | Context Compaction     | Three-tier progressive compression (round degradation → tool truncation → LLM summarization)   | [Context Compaction →](/docs/en/architecture/compaction)    |
 | Memory System          | Cross-session persistent memory — explicit save + background auto-extraction                   | [Memory System →](/docs/en/architecture/memory-system)      |
-| Streaming Architecture | Data part protocol + Redis-backed resumable SSE                                                | [Streaming Architecture →](/docs/en/architecture/streaming) |
+| Streaming Architecture | Data part protocol + dual transport (SSE default / WebSocket opt-in) + Redis-backed SSE resume | [Streaming Architecture →](/docs/en/architecture/streaming) |
 | Planning               | `write_todos` planning tool with server-side invariant enforcement                             | [Planning →](/docs/en/architecture/write-todos)             |
 | Skill Loading          | `load_skill` on-demand skill loading following agentskills.io spec                             | [Skill Loading →](/docs/en/architecture/load-skill)         |
 | Subagents              | `task` tool spawning isolated subagents for parallel delegation                                | [Subagents →](/docs/en/architecture/task)                   |

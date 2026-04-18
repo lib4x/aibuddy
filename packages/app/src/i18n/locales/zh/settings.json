@@ -5,7 +5,22 @@
     "appearance": "外观",
     "notifications": "通知",
     "sessions": "会话",
-    "billing": "账单"
+    "billing": "账单",
+    "browserExtension": "浏览器扩展"
+  },
+  "browserExtension": {
+    "title": "浏览器扩展",
+    "description": "配对 Zapvol 浏览器扩展，agent 即可在你已登录的浏览器中执行操作。每次授权按域名限定、有时效。",
+    "loading": "加载中…",
+    "serverUrl": "服务器地址",
+    "serverUrlHint": "粘贴到扩展的 Options → Connection → Server URL。",
+    "pairingToken": "配对令牌",
+    "pairingTokenHint": "粘贴到扩展的 Options → Connection → Pairing token。不要分享——持有者可让 agent 进入你登录中的浏览器。",
+    "howTo": "配对步骤",
+    "step1": "在 Chrome 中安装 Zapvol 浏览器扩展。",
+    "step2": "打开扩展的 Options 页。",
+    "step3": "把上方的 Server URL 与 Pairing token 粘贴到对应字段，点 Save。",
+    "step4": "扩展 popup 应在一秒内变为 Connected 状态。"
   },
   "theme": {
     "light": "浅色",

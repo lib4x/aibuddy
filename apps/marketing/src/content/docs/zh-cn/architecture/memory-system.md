@@ -2,7 +2,7 @@
 title: 记忆系统
 description: 基于 Sandbox 文件系统的跨会话持久记忆 — 自动提取、显式保存、智能召回
 lang: zh-cn
-order: 9
+order: 10
 ---
 
 ## 概述

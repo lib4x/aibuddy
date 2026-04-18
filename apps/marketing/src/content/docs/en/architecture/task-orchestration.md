@@ -197,9 +197,36 @@ A `finally` block releases process-wide resources — all regardless of success 
 1. **Release abort slot** — `abortManager.remove(taskId)`.
 2. **Disconnect MCP** — `mcpClientManager.disconnect(taskId)`.
 3. **Release lock** — `releaseTaskLock(taskId)`.
-4. **Buffer SSE for resume** — `consumeSseStream` tees outgoing bytes into Redis Streams. Clients that drop mid-stream
-   can call `resumeStream(taskId)` to replay and continue. See
-   [Streaming Architecture → Resumable SSE](/docs/en/architecture/streaming).
+4. **Buffer SSE for resume** (SSE path only) — `consumeSseStream` tees outgoing bytes into Redis Streams. Clients that
+   drop mid-stream can call `resumeStream(taskId)` to replay and continue. See
+   [Streaming Architecture → Resumable SSE](/docs/en/architecture/streaming). The WebSocket path skips this; dropped WS
+   clients refetch DB history on reconnect.
+
+### Transport split — `buildUiStream` + two wrappers
+
+The phase-③ `createUIMessageStream` call produces a transport-neutral `ReadableStream<UIMessageChunk>`. Two thin
+wrappers around `buildUiStream` choose how to deliver frames:
+
+- **`execute(taskId, user, body)`** — default SSE path. Wraps the stream in `createUIMessageStreamResponse` and tees
+  into Redis via `consumeSseStream`. Returned as HTTP `Response` from `POST /api/tasks/:id/messages`.
+- **`executeWs(taskId, userId, body, send)`** — opt-in WS path. `getReader()` on the same stream; each chunk is sent as
+  `{ type: "task:stream:frame", taskId, frame }` via `wsRoom.send(connectionId, ...)`. No Redis buffering.
+
+All phases ①–⑤ run identically under both wrappers — lock, session, agent run, finalize, cleanup are transport-blind.
+Only the outermost framing differs. See
+[Streaming Architecture → Task Transport](/docs/en/architecture/streaming#task-transport--sse-default-vs-websocket-opt-in).
+
+### Abort — real Stop, not just a DB flag
+
+`taskOrchestrator.abort(userId, taskId)` is called by both `POST /api/tasks/:id/abort` (HTTP) and `task:stream:abort`
+(WS). It runs two steps in order:
+
+1. **`taskService.abort`** — ownership check + `isActive=false`. Throws on unauthorized access, so an attacker cannot
+   enumerate taskIds to cancel other users' runs.
+2. **`abortManager.abort(taskId)`** — fires the `AbortSignal` threaded into `runAgentStream`. The agent interrupts at
+   its next await point (mid-LLM call, mid-tool execution).
+
+Ownership check runs first on purpose: an unauthorized caller never reaches step 2.
 
 ### Node lifecycle
 

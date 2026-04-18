@@ -4,6 +4,7 @@ export * from "./agent-prompt";
 export * from "./ai-text";
 export * from "./api-key";
 export * from "./auth";
+export * from "./browser-bridge";
 export * from "./chat";
 export * from "./credit";
 export * from "./mcp";

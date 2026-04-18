@@ -17,6 +17,7 @@ import {
   FileSearch,
   FileText,
   FolderOpen,
+  Globe,
   ListChecks,
   ListTodo,
   MessageSquare,
@@ -235,6 +236,14 @@ export const clientToolConfigs: Record<string, ClientToolConfig> = {
     displayName: "recall_memory",
     icon: ArchiveRestore,
     displayMode: "panel",
+  },
+
+  // ── System — Browser Use ──
+  browser: {
+    name: "browser",
+    displayName: "browser",
+    icon: Globe,
+    displayMode: "inline",
   },
 
   // ── Advanced — Agent Team ──

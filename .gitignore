@@ -4,6 +4,8 @@ node_modules/
 # Build
 dist/
 .turbo/
+.output/
+.wxt/
 
 # Environment
 .env

@@ -4,7 +4,7 @@ description:
   Three-tier progressive compression — round degradation, per-tool semantic truncation, and stage-aware / LLM
   summarization with offloading
 lang: en
-order: 8
+order: 9
 ---
 
 ## Overview

@@ -19,6 +19,7 @@
     "@fontsource/ibm-plex-sans": "^5.2.8",
     "@fontsource/ibm-plex-serif": "^5.2.7",
     "@fontsource/inter": "5.2.8",
+    "@fontsource/noto-sans-sc": "^5.2.9",
     "@fontsource/noto-serif-sc": "^5.2.9",
     "@fontsource/quantico": "^5.2.7",
     "@iconify-json/lucide": "^1.2.102",

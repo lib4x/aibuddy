@@ -21,6 +21,7 @@ const services = {
   chat: api.chat,
   user: api.user,
   apiKey: api.apiKey,
+  browserExtension: api.browserExtension,
   project: api.project,
   task: api.task,
   model: api.model,

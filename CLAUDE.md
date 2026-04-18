@@ -34,10 +34,11 @@ packages/
   app/       @zapvol/app      — Client-only: contracts, API client, UI, hooks, context, i18n
 
 apps/
-  web/       Web frontend (Vite + React, port 8000)
-  server/    @zapvol/server   API server (Hono + Node, port 8001)
-  desktop/   @zapvol/desktop  Electron app (electron-vite, port 8002)
-  marketing/ Marketing site (Astro, port 8004)
+  web/               Web frontend (Vite + React, port 8000)
+  server/            @zapvol/server   API server (Hono + Node, port 8001)
+  desktop/           @zapvol/desktop  Electron app (electron-vite, port 8002)
+  marketing/         Marketing site (Astro, port 8004)
+  browser-extension/ Chrome MV3 extension (WXT + React) — Browser Use Agent (BUA): remote-controls the user's already-logged-in browser under per-domain, time-scoped sessions
 ```
 
 ### Backend Package Structure
@@ -82,35 +83,40 @@ packages/app/src/
 - `@zapvol/backend` — server and desktop only. **Web/app must NEVER depend on this.**
 - `@zapvol/app` — web and desktop ONLY. **Server must NEVER depend on this.**
 - `apps/marketing` — completely independent
+- `apps/browser-extension` — may depend on `@zapvol/common` ONLY. **NEVER** depend on `@zapvol/app`, `@zapvol/backend`,
+  or other apps. Runs inside the Chrome MV3 sandbox (service worker + content scripts) with no Node.js APIs
 
 ## Where Things Go
 
-| What                          | Where                                 | Why                                        |
-| ----------------------------- | ------------------------------------- | ------------------------------------------ |
-| Pure types (User, Message)    | `@zapvol/common/types/`               | Shared by all                              |
-| Zod schemas                   | `@zapvol/common/schemas/`             | API boundary validation                    |
-| Repository interfaces         | `@zapvol/backend/repositories/`       | Data access contracts (PG/SQLite agnostic) |
-| Shared business logic         | `@zapvol/backend/services/`           | Service logic shared by server + desktop   |
-| Infra interfaces              | `@zapvol/backend/infra/`              | FileStorage, KeyEncryption, OAuth, Sandbox |
-| Agent execution logic         | `@zapvol/backend/agent/`              | AI streaming, tools, compaction, prompts   |
-| Client behavior contracts     | `@zapvol/app/contracts/`              | Client-only                                |
-| API client modules            | `@zapvol/app/api/modules/`            | Method names MUST match contracts          |
-| Shared React components       | `@zapvol/app/components/`             | Web + desktop                              |
-| Shared hooks                  | `@zapvol/app/hooks/`                  | Web + desktop                              |
-| Shared pages                  | `@zapvol/app/pages/{module}/`         | Web + desktop                              |
-| i18n config + locales         | `@zapvol/app/i18n/`                   | Internationalization (en, zh)              |
-| Route + nav config            | `@zapvol/app/route-config.tsx`        | Single source for nav + routing            |
-| Server routes (HTTP glue)     | `apps/server/src/routes/`             | h() declarations + service call            |
-| Server PG repositories        | `apps/server/src/repositories/`       | PostgreSQL implementations of interfaces   |
-| Server mappers                | `apps/server/src/mappers/`            | PG row ↔ API type (inside repositories)    |
-| Server-only services          | `apps/server/src/services/`           | Execution, title, admin (not shared)       |
-| Server infra implementations  | `apps/server/src/infra/`              | R2 storage, OAuth refresher                |
-| Server infra utilities        | `apps/server/src/lib/`                | h(), logger, request context               |
-| Desktop IPC handlers          | `apps/desktop/src/main/handlers/`     | IPC glue → shared service call             |
-| Desktop SQLite repositories   | `apps/desktop/src/main/repositories/` | SQLite implementations of interfaces       |
-| Desktop infra implementations | `apps/desktop/src/main/infra/`        | SafeStorage encryption                     |
-| Desktop IPC wrappers          | `apps/desktop/src/renderer/ipc/`      | IPC call wrappers (like web api/modules)   |
-| Documentation (Markdown)      | `apps/marketing/src/content/docs/`    | Rendered on marketing site, i18n supported |
+| What                          | Where                                      | Why                                                                                             |
+| ----------------------------- | ------------------------------------------ | ----------------------------------------------------------------------------------------------- |
+| Pure types (User, Message)    | `@zapvol/common/types/`                    | Shared by all                                                                                   |
+| Zod schemas                   | `@zapvol/common/schemas/`                  | API boundary validation                                                                         |
+| Repository interfaces         | `@zapvol/backend/repositories/`            | Data access contracts (PG/SQLite agnostic)                                                      |
+| Shared business logic         | `@zapvol/backend/services/`                | Service logic shared by server + desktop                                                        |
+| Infra interfaces              | `@zapvol/backend/infra/`                   | FileStorage, KeyEncryption, OAuth, Sandbox                                                      |
+| Agent execution logic         | `@zapvol/backend/agent/`                   | AI streaming, tools, compaction, prompts                                                        |
+| Client behavior contracts     | `@zapvol/app/contracts/`                   | Client-only                                                                                     |
+| API client modules            | `@zapvol/app/api/modules/`                 | Method names MUST match contracts                                                               |
+| Shared React components       | `@zapvol/app/components/`                  | Web + desktop                                                                                   |
+| Shared hooks                  | `@zapvol/app/hooks/`                       | Web + desktop                                                                                   |
+| Shared pages                  | `@zapvol/app/pages/{module}/`              | Web + desktop                                                                                   |
+| i18n config + locales         | `@zapvol/app/i18n/`                        | Internationalization (en, zh)                                                                   |
+| Route + nav config            | `@zapvol/app/route-config.tsx`             | Single source for nav + routing                                                                 |
+| Server routes (HTTP glue)     | `apps/server/src/routes/`                  | h() declarations + service call                                                                 |
+| Server PG repositories        | `apps/server/src/repositories/`            | PostgreSQL implementations of interfaces                                                        |
+| Server mappers                | `apps/server/src/mappers/`                 | PG row ↔ API type (inside repositories)                                                         |
+| Server-only services          | `apps/server/src/services/`                | Execution, title, admin (not shared)                                                            |
+| Server infra implementations  | `apps/server/src/infra/`                   | R2 storage, OAuth refresher                                                                     |
+| Server infra utilities        | `apps/server/src/lib/`                     | h(), logger, request context                                                                    |
+| Desktop IPC handlers          | `apps/desktop/src/main/handlers/`          | IPC glue → shared service call                                                                  |
+| Desktop SQLite repositories   | `apps/desktop/src/main/repositories/`      | SQLite implementations of interfaces                                                            |
+| Desktop infra implementations | `apps/desktop/src/main/infra/`             | SafeStorage encryption                                                                          |
+| Desktop IPC wrappers          | `apps/desktop/src/renderer/ipc/`           | IPC call wrappers (like web api/modules)                                                        |
+| Extension MV3 entrypoints     | `apps/browser-extension/src/entrypoints/`  | `background/` `content/` `popup/` `options/` — WXT auto-wires the manifest via `srcDir: "src"`  |
+| Extension shared modules      | `apps/browser-extension/src/`              | Contracts, services, context, hooks, CDP + WS clients — mirrors `@zapvol/app`'s 5-layer pattern |
+| Browser-bridge protocol       | `@zapvol/common/schemas/browser-bridge.ts` | Zod schemas + types shared by extension and server/desktop                                      |
+| Documentation (Markdown)      | `apps/marketing/src/content/docs/`         | Rendered on marketing site, i18n supported                                                      |
 
 ### Documentation Conventions
 
@@ -194,6 +200,27 @@ English on every mention.
 - **NEVER** use `as any` or explicit `any` type — find the correct type or use `unknown` with type narrowing
 - **NEVER** call `generateText()` / `generateStream()` directly — use `aiGenerateText()` / `aiGenerateStructured()` from
   `@zapvol/backend`
+- **NEVER** import `@zapvol/app` or `@zapvol/backend` from `apps/browser-extension` — the MV3 runtime has no Node APIs
+  and the workspace bundle is incompatible with extension CSP/size constraints
+- **NEVER** open a WebSocket from a content script — the background service worker is the sole owner (content scripts
+  are torn down on every navigation)
+- **NEVER** rely on in-memory state in the background service worker — it is terminated after idle; persist via
+  `chrome.storage.local`
+- **NEVER** ship extension messages without a `protocolVersion` field in the handshake — the server must be able to
+  reject incompatible extension versions at connect time
+- **NEVER** render scraped page DOM via `innerHTML` / `dangerouslySetInnerHTML` — XSS risk from the host page
+- **NEVER** hand-author `manifest.icons` entries — let `@wxt-dev/auto-icons` rasterize a single source SVG so sizes stay
+  in sync
+- **NEVER** issue a BUA action without going through `BrowserBridge.request()` — the background service worker is the
+  sole enforcement point for allowlist + session TTL; side channels bypass the security model
+- **NEVER** let the agent tool fabricate a "success" when the extension returns `error.code = "scope_violation"` or
+  `"session_expired"` — surface these as terminal errors so the user sees the consent boundary held
+- **NEVER** assume "one session per domain" — session primary key is `tabId`, and the same domain can host multiple
+  concurrent sessions (user tab + BUA tab). UI filters, dispatcher tab-selection, and session lookups must key on
+  `tabId`, not `domain`. Use `endAllSessionsForDomain` only for user-intent "stop everything on this domain"
+- **NEVER** call `chrome.tabs.create({ active: true })` from agent-initiated paths — route through `buaWindow.openTab()`
+  so the tab lands in the minimized BUA window and doesn't steal the user's focus. Use `open_tab` action's `focus: true`
+  only when the user explicitly asked to see the result
 
 ## Coding Conventions
 
@@ -270,7 +297,12 @@ pnpm dev:app          # Web + Server
 pnpm dev:web          # Web only (port 8000)
 pnpm dev:server       # Server only (port 8001)
 pnpm dev:desktop      # Desktop only (port 8002)
+pnpm dev:ext          # Browser extension (WXT dev + HMR, opens a Chrome profile)
 pnpm build            # Build all
+pnpm build:ext        # Build extension → .output/chrome-mv3/
+pnpm --filter browser-extension zip  # Package extension zip for distribution
 pnpm format           # Format with Prettier
 pnpm lint             # Lint all
 ```
+
+> Full MV3 / WXT development guide: `.claude/rules/browser-extension.md`

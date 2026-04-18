@@ -50,6 +50,13 @@ export const TOOL_NAME_SAVE_MEMORY = "save_memory" as const;
 export const TOOL_NAME_RECALL_MEMORY = "recall_memory" as const;
 
 // ============================================================
+// 浏览器工具（Browser Use — single tool with action discriminated union）
+// ============================================================
+
+/** Config key and tool name — single tool, action enum carries per-call intent */
+export const TOOL_NAME_BROWSER = "browser" as const;
+
+// ============================================================
 // 团队工具（Agent Team Tools）
 // ============================================================
 
@@ -97,6 +104,7 @@ export type ToolName =
   | typeof TOOL_NAME_MEMORY
   | typeof TOOL_NAME_SAVE_MEMORY
   | typeof TOOL_NAME_RECALL_MEMORY
+  | typeof TOOL_NAME_BROWSER
   | typeof TOOL_NAME_TEAM
   | typeof TOOL_NAME_SPAWN_TEAM
   | typeof TOOL_NAME_DISSOLVE_TEAM
@@ -291,6 +299,15 @@ export const TOOL_CONFIG_METAS: readonly ToolConfigMeta[] = [
     icon: "mdi:notebook-outline",
   },
   {
+    key: TOOL_NAME_BROWSER,
+    label: "Browser Use",
+    description:
+      "Drive the user's logged-in Chrome via the Zapvol Browser Extension. Per-domain allowlist, time-scoped session, explicit consent",
+    group: "system",
+    icon: "mdi:web",
+    riskLevel: "high",
+  },
+  {
     key: TOOL_NAME_TEAM,
     label: "Agent Team",
     description: "Spawn and coordinate a team of cooperating agents for complex multi-agent tasks",
@@ -354,6 +371,7 @@ export const TOOL_KEY_TO_NAMES: Record<string, readonly string[]> = {
   [TOOL_NAME_TASK]: [TOOL_NAME_TASK],
   [TOOL_NAME_LOAD_SKILL]: [TOOL_NAME_LOAD_SKILL],
   [TOOL_NAME_MEMORY]: [TOOL_NAME_SAVE_MEMORY, TOOL_NAME_RECALL_MEMORY],
+  [TOOL_NAME_BROWSER]: [TOOL_NAME_BROWSER],
   // Agent Team — 7 tool names → 1 config key
   [TOOL_NAME_TEAM]: [
     TOOL_NAME_SPAWN_TEAM,

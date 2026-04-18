@@ -119,6 +119,40 @@ function send(msg: WsClientMessage): void {
   ws.send(JSON.stringify(msg));
 }
 
+function ensureConnected(): Promise<void> {
+  if (ws && ws.readyState === WebSocket.OPEN) return Promise.resolve();
+  reconnectAttempts = 0;
+  connect();
+  return new Promise<void>((resolve, reject) => {
+    const listener = (s: WsStatus) => {
+      if (s === "connected") {
+        statusListeners.delete(listener);
+        resolve();
+      } else if (s === "error") {
+        statusListeners.delete(listener);
+        reject(new Error("WebSocket connection failed"));
+      }
+    };
+    statusListeners.add(listener);
+  });
+}
+
+function subscribe(handler: MessageHandler): () => void {
+  handlers.add(handler);
+  return () => handlers.delete(handler);
+}
+
+/**
+ * Imperative WS primitives — usable outside React (e.g. transport adapters).
+ * Share the same singleton as the `useWebSocket` / `useWsMessage` hooks.
+ */
+export const wsClient = {
+  send,
+  subscribe,
+  ensureConnected,
+  getStatus: () => currentStatus,
+};
+
 // ============================================================================
 // React hook
 // ============================================================================

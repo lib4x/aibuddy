@@ -188,9 +188,33 @@ Agent 执行期间的 per-call 环境，由 `zapvolContextSchema.parse()` 创建
 1. **释放 abort 槽位** —— `abortManager.remove(taskId)`。
 2. **断开 MCP** —— `mcpClientManager.disconnect(taskId)`。
 3. **释放锁** —— `releaseTaskLock(taskId)`。
-4. **缓冲 SSE 以供恢复** —— `consumeSseStream` 把出站字节分流一份到 Redis Streams。中途断线的客户端可调用
+4. **缓冲 SSE 以供恢复**（仅 SSE 路径）—— `consumeSseStream` 把出站字节分流一份到 Redis Streams。中途断线的客户端可调用
    `resumeStream(taskId)` 回放并继续消费。详见
-   [Streaming Architecture → 可恢复 SSE](/docs/zh-cn/architecture/streaming)。
+   [Streaming Architecture → 可恢复 SSE](/docs/zh-cn/architecture/streaming)。WebSocket 路径跳过这一步；WS 断线重连后从 DB 历史重新加载。
+
+### 传输层拆分 —— `buildUiStream` + 两个包装
+
+阶段③ 的 `createUIMessageStream` 调用产出传输无关的 `ReadableStream<UIMessageChunk>`。围绕 `buildUiStream`
+有两个薄包装决定帧如何投递：
+
+- **`execute(taskId, user, body)`** —— 默认 SSE 路径。用 `createUIMessageStreamResponse` 包裹流，并通过
+  `consumeSseStream` 分流到 Redis。`POST /api/tasks/:id/messages` 直接返回该 HTTP `Response`。
+- **`executeWs(taskId, userId, body, send)`** —— 可选 WS 路径。对同一个流调 `getReader()`,每个 chunk 通过
+  `wsRoom.send(connectionId, ...)` 以 `{ type: "task:stream:frame", taskId, frame }` 发送。不做 Redis 缓冲。
+
+阶段 ①–⑤ 在两条路径下完全一致 —— 锁、session、agent 运行、finalize、cleanup 都对传输层无感。只有最外层的帧封装不同。详见
+[Streaming Architecture → 任务传输层](/docs/zh-cn/architecture/streaming#任务传输层--sse默认vs-websocket可选)。
+
+### Abort —— 真正的 Stop，不只是 DB 标志位
+
+`taskOrchestrator.abort(userId, taskId)` 被 `POST /api/tasks/:id/abort`（HTTP）和
+`task:stream:abort`（WS）两条路径调用。顺序执行两步：
+
+1. **`taskService.abort`** —— 校验归属 + `isActive=false`。未授权调用抛错，防止攻击者枚举 taskId 取消别人任务。
+2. **`abortManager.abort(taskId)`** —— 触发 `runAgentStream` 持有的
+   `AbortSignal`。agent 在下一个 await 点被打断（LLM 请求中、工具执行中均可）。
+
+归属校验刻意放在第一步：未授权调用永远不会到达第二步。
 
 ### 节点生命周期
 

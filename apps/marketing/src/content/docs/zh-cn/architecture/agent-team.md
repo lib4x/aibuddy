@@ -2,7 +2,7 @@
 title: Agent Teams
 description: 多代理协作 — 共享任务列表、成员间消息通信与实时 Team Card UI
 lang: zh-cn
-order: 15
+order: 16
 ---
 
 ## Agent Team 解决什么问题？

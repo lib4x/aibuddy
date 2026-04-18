@@ -2,7 +2,7 @@
 title: Skill 加载
 description: load_skill 工具实现的渐进式 Skill 加载 — 两阶段发现与按需内容加载，遵循 agentskills.io 规范
 lang: zh-cn
-order: 13
+order: 14
 ---
 
 ## 概述

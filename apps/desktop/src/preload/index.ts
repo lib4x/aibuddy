@@ -77,6 +77,8 @@ const ALLOWED_INVOKE = [
   "credit:getBalance",
   "credit:getHistory",
   "credit:getSubscription",
+  // Browser Extension
+  "browser-extension:getPairingToken",
   // Window controls
   "window:minimize",
   "window:maximize",

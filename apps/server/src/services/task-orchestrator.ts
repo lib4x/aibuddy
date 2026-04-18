@@ -1,5 +1,9 @@
 /**
- * Task execution service — server-specific SSE streaming orchestration.
+ * Task execution service — transport-agnostic streaming orchestration.
+ *
+ * `buildUiStream` produces a transport-neutral `ReadableStream<UIMessageChunk>`.
+ * `execute` wraps it for SSE (HTTP response + Redis resume buffering); `executeWs`
+ * pipes the same stream as JSON frames over a caller-provided sender.
  *
  * Delegates persistence to @zapvol/backend shared TaskOrchestrator.
  * Handles: distributed lock, Redis stream resume, MCP client lifecycle, abort management.
@@ -14,6 +18,7 @@ import {
   TOOL_KEY_TO_NAMES,
   type ReceivedMessageInput,
   type UserMetadata,
+  type WsServerMessage,
   type ZapvolMessage,
 } from "@zapvol/common";
 import {
@@ -21,6 +26,7 @@ import {
   createAgentConfigService,
   createAgentService,
   createApiKeyService,
+  createBrowserBridgeFromPool,
   createCompactionDeps,
   createCreditService,
   createMcpService,
@@ -58,6 +64,7 @@ import {
 import { acquireTaskLock, releaseTaskLock } from "@/lib/task-lock";
 import type { AuthUser } from "@/lib/types";
 import type { Database } from "@/db";
+import { browserBridgePool } from "@/infra/browser-bridge-pool";
 import { createServerMcpToolProvider } from "@/infra/server-mcp-tool-provider";
 import { createServerOAuthTokenRefresher } from "@/infra/server-oauth-refresher";
 import { createAgentRepository } from "@/repositories/agent-repository";
@@ -289,206 +296,285 @@ export function createTaskOrchestrator(db: Database, jobQueue: JobQueue) {
     });
   }
 
+  /**
+   * Build the transport-agnostic UI message stream for a task run.
+   *
+   * Identical setup (lock, task load, session, agent stream) regardless of how the
+   * caller consumes it. The caller chooses framing: SSE (`execute`) or WS (`executeWs`).
+   *
+   * Callbacks inside `createUIMessageStream` (execute/onFinish/onError) fire after the
+   * caller starts draining the returned stream, so abort/lock release happens correctly
+   * in both transports.
+   */
+  async function buildUiStream(taskId: string, userId: string, body: ReceivedMessageInput): Promise<ReadableStream> {
+    // Distributed lock — prevent concurrent execution of the same task
+    const lockAcquired = await acquireTaskLock(taskId);
+    if (!lockAcquired) throw AppError.conflict("Task is already being processed");
+
+    try {
+      // 1. Verify ownership + persist inbound message + credit check
+      const taskData = await taskRepo.getTaskForExecution(userId, taskId);
+      if (!taskData) throw AppError.notFound("Task not found");
+      await taskService.saveReceivedMessage(taskId, body, taskData.messageCount);
+      await creditService.checkQuota(userId);
+
+      // 2. Load task data (pass already-loaded metadata to avoid redundant DB query)
+      const { uiMessages, compactionMap, assistantMessageId, oldAssistantMessage, checkpoint } =
+        await taskService.loadTaskData(taskId, taskData.metadata);
+
+      log.info("stream.starting", { taskId, msgCount: uiMessages.length, compactionEntries: compactionMap.size });
+
+      // 3. Execution session — shared mutable state across callbacks.
+      const sandbox = new NodeSandbox(taskId);
+      const session: ExecutionSession = {
+        abortController: abortManager.create(taskId),
+        streamStartedAt: Date.now(),
+        stepUsages: [],
+      };
+
+      const lastUserMsg = uiMessages.filter((m) => m.role === "user").pop();
+      const userMeta = lastUserMsg?.metadata as UserMetadata | undefined;
+      const modelSlug = userMeta?.modelId;
+      const modelProvider = userMeta?.modelProvider;
+
+      // 4. Stream
+      const uiStream = createUIMessageStream<ZapvolMessage>({
+        originalMessages: uiMessages,
+        generateId: () => assistantMessageId,
+        execute: async ({ writer }) => {
+          const context = zapvolContextSchema.parse({
+            taskId,
+            userId: userId,
+            sandbox,
+            writer,
+            browserBridge: createBrowserBridgeFromPool(browserBridgePool, userId),
+          });
+          session.context = context;
+          context.write(DataPartEvent.AGENT_INIT, {});
+          context.addReminder("Never use emojis or special symbols in the output.");
+
+          // Page-triggered tasks: notify the extension's sidepanel that execution has started.
+          // Drops silently if the user isn't connected, so this is safe to emit unconditionally.
+          browserBridgePool.push(userId, { type: "task_started", taskId });
+
+          scheduleTitle(taskId, uiMessages, context);
+
+          // Resolve agent setup (parallel: tier, keys, config, subagents, sandbox)
+          context.writeTransient(DataPartEvent.AGENT_STATE, {
+            text: AgentStateKey.AGENT_BUILDING,
+            type: "general",
+          });
+          const { agentConfig, subagentDefs } = await resolveAgentSetup(userId, sandbox, modelSlug, modelProvider);
+
+          session.resolvedModelId = agentConfig.modelId;
+          context.workspace = process.env.SANDBOX_WORKDIR?.trim() || sandbox.workspace;
+          context.subagentDefs = subagentDefs;
+
+          // Inject Agent Team services if team tools are enabled for this tier
+          setupTeamForLead(context, agentConfig.toolKeys, db);
+
+          // Build compaction deps
+          context.writeTransient(DataPartEvent.AGENT_STATE, {
+            text: AgentStateKey.CONTEXT_BUILDING,
+            type: "general",
+          });
+          session.compactionDeps = createCompactionDeps({
+            taskId,
+            sandbox,
+            createModel: (modelId: string) => createModel(modelId, agentConfig.providerKey),
+            contextWindow: agentConfig.contextWindow,
+            compactionModelId: agentConfig.compactionModelId,
+            logger: log,
+          });
+
+          // Memory sandbox (persistent, cross-session)
+          const memorySandbox = new NodeSandbox(undefined, getMemoryWorkspace(userId));
+          await memorySandbox.ensureReady();
+          const memoryIndex = await createMemoryService({ sandbox: memorySandbox, log }).loadIndex();
+          context.memorySandbox = memorySandbox;
+
+          // Connect MCP servers
+          context.writeTransient(DataPartEvent.AGENT_STATE, {
+            text: AgentStateKey.MCP_CONNECTING,
+            type: "general",
+          });
+          const mcpTools = await agentConfigService.connectMcpTools(userId, taskId);
+
+          // Create deferred tool pool if MCP tools exceed context window threshold
+          if (mcpTools && Object.keys(mcpTools).length > 0) {
+            const coreToolNames = agentConfig.toolKeys.flatMap((key) => TOOL_KEY_TO_NAMES[key] ?? [key]);
+            const pool = createToolDiscovery(mcpTools, coreToolNames, agentConfig.contextWindow);
+            if (pool) {
+              context.toolDiscovery = pool;
+              log.info("mcp.deferred_pool_created", {
+                taskId,
+                deferredCount: pool.deferred.length,
+                coreToolCount: coreToolNames.length,
+              });
+            }
+          }
+
+          // Run agent stream
+          const runResult = await runAgentStream({
+            context,
+            modelId: agentConfig.modelId,
+            maxSteps: agentConfig.maxSteps,
+            toolKeys: agentConfig.toolKeys,
+            stopConditions: agentConfig.stopConditions,
+            providerKey: agentConfig.providerKey,
+            mcpTools,
+            memory: memoryIndex || undefined,
+            messages: uiMessages as ZapvolMessage[],
+            assistantMessageId,
+            // Compaction config
+            contextWindow: agentConfig.contextWindow,
+            compactionModelId: agentConfig.compactionModelId,
+            logger: log,
+            // Compaction state (from prior round)
+            compactionMap,
+            checkpoint,
+            abortSignal: session.abortController.signal,
+          });
+          session.stepUsages = runResult.stepUsages;
+          // Store ONLY the snapshot accessor — not the full runResult. Once
+          // finalizeExecution calls captureCompactionCheckpoint() and clears it,
+          // the StreamTextResult and stepCompactor become unreachable and can be GC'd.
+          session.captureCompactionCheckpoint = runResult.captureCompactionCheckpoint;
+
+          writer.merge(
+            toUIMessageStream(runResult.agentStream, {
+              context,
+              modelId: agentConfig.modelId,
+              assistantMessageId,
+              createdAt: session.streamStartedAt,
+              messages: uiMessages as ZapvolMessage[],
+            }),
+          );
+        },
+
+        onFinish: async ({ messages, isAborted }) => {
+          try {
+            await finalizeExecution(
+              taskId,
+              userId,
+              session,
+              messages as ZapvolMessage[],
+              isAborted,
+              oldAssistantMessage,
+            );
+            if (session.error) {
+              browserBridgePool.push(userId, {
+                type: "task_failed",
+                taskId,
+                error: { code: "internal_error", message: session.error },
+              });
+            } else {
+              browserBridgePool.push(userId, { type: "task_completed", taskId });
+            }
+          } catch (error) {
+            log.error("assistant.persist_failed", { taskId, error });
+            browserBridgePool.push(userId, {
+              type: "task_failed",
+              taskId,
+              error: { code: "internal_error", message: error instanceof Error ? error.message : String(error) },
+            });
+          } finally {
+            abortManager.remove(taskId);
+            void mcpClientManager.disconnect(taskId);
+            await releaseTaskLock(taskId);
+          }
+        },
+
+        onError: (error) => {
+          const message =
+            error instanceof Error ? error.message : JSON.stringify(error) || "An unexpected error occurred";
+          if (!session.error) {
+            log.error("stream.error", { taskId, error: message });
+            session.error = message;
+          }
+          return session.error;
+        },
+      });
+
+      return uiStream;
+    } catch (error) {
+      await releaseTaskLock(taskId);
+      throw error;
+    }
+  }
+
   // ── Public API ──
 
   return {
     /**
-     * Execute a streaming AI response for a task.
-     *
-     * Uses createUIMessageStream({ execute, onFinish }) pattern:
-     * - execute: sandbox init, MCP, title, build agent stream → writer.merge()
-     * - onFinish: receives finalized messages with ALL parts → persist to DB
+     * Execute a streaming AI response for a task over HTTP/SSE.
+     * Wraps `buildUiStream` with `createUIMessageStreamResponse` + Redis resume buffering.
      */
     async execute(taskId: string, user: AuthUser, body: ReceivedMessageInput): Promise<Response> {
-      // Distributed lock — prevent concurrent execution of the same task
-      const lockAcquired = await acquireTaskLock(taskId);
-      if (!lockAcquired) throw AppError.conflict("Task is already being processed");
+      const uiStream = await buildUiStream(taskId, user.id, body);
+      return createUIMessageStreamResponse({
+        stream: uiStream,
+        consumeSseStream: async ({ stream: sseStream }) => {
+          try {
+            const streamContext = getResumableStreamContext();
+            if (streamContext) {
+              await streamContext.saveStream(taskId, () => sseStream);
+              log.info("stream.buffered", { taskId });
+            }
+          } catch (error) {
+            log.error("stream.buffer_failed", { taskId, error });
+          }
+        },
+      });
+    },
 
+    /**
+     * Execute a streaming AI response for a task over WebSocket.
+     * Pipes each UIMessageChunk as a `task:stream:frame` WS message to the caller-provided sender.
+     *
+     * No Redis resume — WS clients reconnect and refetch messages on drop.
+     */
+    async executeWs(
+      taskId: string,
+      userId: string,
+      body: ReceivedMessageInput,
+      send: (msg: WsServerMessage) => void,
+    ): Promise<void> {
+      const uiStream = await buildUiStream(taskId, userId, body);
+      const reader = uiStream.getReader();
       try {
-        // 1. Verify ownership + persist inbound message + credit check
-        const taskData = await taskRepo.getTaskForExecution(user.id, taskId);
-        if (!taskData) throw AppError.notFound("Task not found");
-        await taskService.saveReceivedMessage(taskId, body, taskData.messageCount);
-        await creditService.checkQuota(user.id);
-
-        // 2. Load task data (pass already-loaded metadata to avoid redundant DB query)
-        const { uiMessages, compactionMap, assistantMessageId, oldAssistantMessage, checkpoint } =
-          await taskService.loadTaskData(taskId, taskData.metadata);
-
-        log.info("stream.starting", { taskId, msgCount: uiMessages.length, compactionEntries: compactionMap.size });
-
-        // 3. Execution session — shared mutable state across callbacks.
-        const sandbox = new NodeSandbox(taskId);
-        const session: ExecutionSession = {
-          abortController: abortManager.create(taskId),
-          streamStartedAt: Date.now(),
-          stepUsages: [],
-        };
-
-        const lastUserMsg = uiMessages.filter((m) => m.role === "user").pop();
-        const userMeta = lastUserMsg?.metadata as UserMetadata | undefined;
-        const modelSlug = userMeta?.modelId;
-        const modelProvider = userMeta?.modelProvider;
-
-        // 4. Stream
-        const uiStream = createUIMessageStream<ZapvolMessage>({
-          originalMessages: uiMessages,
-          generateId: () => assistantMessageId,
-          execute: async ({ writer }) => {
-            const context = zapvolContextSchema.parse({
-              taskId,
-              userId: user.id,
-              sandbox,
-              writer,
-            });
-            session.context = context;
-            context.write(DataPartEvent.AGENT_INIT, {});
-            context.addReminder("Never use emojis or special symbols in the output.");
-
-            scheduleTitle(taskId, uiMessages, context);
-
-            // Resolve agent setup (parallel: tier, keys, config, subagents, sandbox)
-            context.writeTransient(DataPartEvent.AGENT_STATE, {
-              text: AgentStateKey.AGENT_BUILDING,
-              type: "general",
-            });
-            const { agentConfig, subagentDefs } = await resolveAgentSetup(user.id, sandbox, modelSlug, modelProvider);
-
-            session.resolvedModelId = agentConfig.modelId;
-            context.workspace = process.env.SANDBOX_WORKDIR?.trim() || sandbox.workspace;
-            context.subagentDefs = subagentDefs;
-
-            // Inject Agent Team services if team tools are enabled for this tier
-            setupTeamForLead(context, agentConfig.toolKeys, db);
-
-            // Build compaction deps
-            context.writeTransient(DataPartEvent.AGENT_STATE, {
-              text: AgentStateKey.CONTEXT_BUILDING,
-              type: "general",
-            });
-            session.compactionDeps = createCompactionDeps({
-              taskId,
-              sandbox,
-              createModel: (modelId: string) => createModel(modelId, agentConfig.providerKey),
-              contextWindow: agentConfig.contextWindow,
-              compactionModelId: agentConfig.compactionModelId,
-              logger: log,
-            });
-
-            // Memory sandbox (persistent, cross-session)
-            const memorySandbox = new NodeSandbox(undefined, getMemoryWorkspace(user.id));
-            await memorySandbox.ensureReady();
-            const memoryIndex = await createMemoryService({ sandbox: memorySandbox, log }).loadIndex();
-            context.memorySandbox = memorySandbox;
-
-            // Connect MCP servers
-            context.writeTransient(DataPartEvent.AGENT_STATE, {
-              text: AgentStateKey.MCP_CONNECTING,
-              type: "general",
-            });
-            const mcpTools = await agentConfigService.connectMcpTools(user.id, taskId);
-
-            // Create deferred tool pool if MCP tools exceed context window threshold
-            if (mcpTools && Object.keys(mcpTools).length > 0) {
-              const coreToolNames = agentConfig.toolKeys.flatMap((key) => TOOL_KEY_TO_NAMES[key] ?? [key]);
-              const pool = createToolDiscovery(mcpTools, coreToolNames, agentConfig.contextWindow);
-              if (pool) {
-                context.toolDiscovery = pool;
-                log.info("mcp.deferred_pool_created", {
-                  taskId,
-                  deferredCount: pool.deferred.length,
-                  coreToolCount: coreToolNames.length,
-                });
-              }
-            }
-
-            // Run agent stream
-            const runResult = await runAgentStream({
-              context,
-              modelId: agentConfig.modelId,
-              maxSteps: agentConfig.maxSteps,
-              toolKeys: agentConfig.toolKeys,
-              stopConditions: agentConfig.stopConditions,
-              providerKey: agentConfig.providerKey,
-              mcpTools,
-              memory: memoryIndex || undefined,
-              messages: uiMessages as ZapvolMessage[],
-              assistantMessageId,
-              // Compaction config
-              contextWindow: agentConfig.contextWindow,
-              compactionModelId: agentConfig.compactionModelId,
-              logger: log,
-              // Compaction state (from prior round)
-              compactionMap,
-              checkpoint,
-              abortSignal: session.abortController.signal,
-            });
-            session.stepUsages = runResult.stepUsages;
-            // Store ONLY the snapshot accessor — not the full runResult. Once
-            // finalizeExecution calls captureCompactionCheckpoint() and clears it,
-            // the StreamTextResult and stepCompactor become unreachable and can be GC'd.
-            session.captureCompactionCheckpoint = runResult.captureCompactionCheckpoint;
-
-            writer.merge(
-              toUIMessageStream(runResult.agentStream, {
-                context,
-                modelId: agentConfig.modelId,
-                assistantMessageId,
-                createdAt: session.streamStartedAt,
-                messages: uiMessages as ZapvolMessage[],
-              }),
-            );
-          },
-
-          onFinish: async ({ messages, isAborted }) => {
-            try {
-              await finalizeExecution(
-                taskId,
-                user.id,
-                session,
-                messages as ZapvolMessage[],
-                isAborted,
-                oldAssistantMessage,
-              );
-            } catch (error) {
-              log.error("assistant.persist_failed", { taskId, error });
-            } finally {
-              abortManager.remove(taskId);
-              void mcpClientManager.disconnect(taskId);
-              await releaseTaskLock(taskId);
-            }
-          },
-
-          onError: (error) => {
-            const message =
-              error instanceof Error ? error.message : JSON.stringify(error) || "An unexpected error occurred";
-            if (!session.error) {
-              log.error("stream.error", { taskId, error: message });
-              session.error = message;
-            }
-            return session.error;
-          },
-        });
-
-        // 5. Return streaming response with resume buffering
-        return createUIMessageStreamResponse({
-          stream: uiStream,
-          consumeSseStream: async ({ stream: sseStream }) => {
-            try {
-              const streamContext = getResumableStreamContext();
-              if (streamContext) {
-                await streamContext.saveStream(taskId, () => sseStream);
-                log.info("stream.buffered", { taskId });
-              }
-            } catch (error) {
-              log.error("stream.buffer_failed", { taskId, error });
-            }
-          },
-        });
-      } catch (error) {
-        await releaseTaskLock(taskId);
-        throw error;
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          send({ type: "task:stream:frame", taskId, frame: value });
+        }
+        send({ type: "task:stream:end", taskId });
+      } catch (err) {
+        const message = err instanceof Error ? err.message : String(err);
+        log.error("stream.ws_read_failed", { taskId, error: message });
+        send({ type: "task:stream:error", taskId, code: "stream_error", message });
+      } finally {
+        reader.releaseLock();
       }
+    },
+
+    /**
+     * Real Stop — marks the task inactive AND aborts the in-process agent.
+     *
+     * Ordered deliberately:
+     * 1. `taskService.abort` runs ownership check + persists `isActive=false`.
+     *    Throws on unauthorized access, preventing an attacker from enumerating
+     *    taskIds to cancel other users' runs.
+     * 2. `abortManager.abort(taskId)` fires the AbortSignal wired into the active
+     *    `runAgentStream`, interrupting the LLM request at its next await point.
+     *
+     * Used by both HTTP `/abort` and WS `task:stream:abort` so Stop behaves identically
+     * across transports.
+     */
+    async abort(userId: string, taskId: string): Promise<void> {
+      await taskService.abort(userId, taskId);
+      const signalDelivered = abortManager.abort(taskId);
+      log.info("task.abort_requested", { taskId, userId, signalDelivered });
     },
 
     // ── Stream recovery ──

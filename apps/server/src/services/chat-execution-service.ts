@@ -18,6 +18,7 @@ import {
   createAgentConfigService,
   createAgentService,
   createApiKeyService,
+  createBrowserBridgeFromPool,
   createChatService,
   createCreditService,
   createMcpService,
@@ -36,6 +37,7 @@ import { injectCredentials } from "@/lib/inject-credentials";
 import { createLogger } from "@/lib/logger";
 import { wsRoom } from "@/lib/ws-room";
 import { db } from "@/db";
+import { browserBridgePool } from "@/infra/browser-bridge-pool";
 import { createServerMcpToolProvider } from "@/infra/server-mcp-tool-provider";
 import { createServerOAuthTokenRefresher } from "@/infra/server-oauth-refresher";
 import { createAgentRepository } from "@/repositories/agent-repository";
@@ -183,6 +185,7 @@ export function createChatExecutionService() {
           userId,
           sandbox,
           memorySandbox,
+          browserBridge: createBrowserBridgeFromPool(browserBridgePool, userId),
         });
         context.addReminder("Never use emojis or special symbols in the output.");
 

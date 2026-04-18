@@ -50,6 +50,10 @@
   --sidebar-nav-foreground: var(--color-slate-700);
   --sidebar-nav-muted: var(--color-slate-500);
   --sidebar-nav-active: var(--color-slate-900);
+
+  /* 品牌闪电色 - 浅色模式（暖橙底 + 亮金前景，两段色相错位形成层次） */
+  --zapvol-lightning: oklch(0.78 0.12 50);
+  --zapvol-lightning-highlight: oklch(0.88 0.13 90);
 }
 
 /* ========================================
@@ -176,6 +180,10 @@ html[data-theme-gray="neutral"]:not(.dark) {
   --sidebar-nav-foreground: var(--token-dark-300);
   --sidebar-nav-muted: var(--token-dark-400);
   --sidebar-nav-active: var(--token-dark-50);
+
+  /* 品牌闪电色 - 暗色模式（略提亮，在暗底上更透气） */
+  --zapvol-lightning: oklch(0.8 0.13 50);
+  --zapvol-lightning-highlight: oklch(0.9 0.14 90);
 }
 
 /* 暗色 - Zinc（显式） */

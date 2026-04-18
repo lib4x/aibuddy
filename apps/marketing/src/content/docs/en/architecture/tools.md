@@ -66,14 +66,14 @@ Core tools that manage the agent's execution flow:
 
 Environment-capability tools that interact with the sandbox:
 
-| Tool                 | Purpose                                                                             |
-| -------------------- | ----------------------------------------------------------------------------------- |
-| `filesystem` (group) | `ls`, `read_file`, `write_file`, `edit_file`, `glob`, `grep` — full file operations |
-| `execute`            | Shell command execution in the sandbox                                              |
-| `tavily_search`      | Web search via Tavily API                                                           |
-| `exa_people_search`  | People search via Exa API                                                           |
-| `exa_company_search` | Company search via Exa API                                                          |
-| `tool_search`        | Discover and activate deferred MCP tools on demand ([details below](#tool-search))  |
+| Tool                 | Purpose                                                                                           |
+| -------------------- | ------------------------------------------------------------------------------------------------- |
+| `filesystem` (group) | `ls`, `read_file`, `write_file`, `edit_file`, `glob`, `grep` — full file operations               |
+| `execute`            | Shell command execution in the sandbox                                                            |
+| `tavily_search`      | Web search via Tavily API                                                                         |
+| `exa_people_search`  | People search via Exa API                                                                         |
+| `exa_company_search` | Company search via Exa API                                                                        |
+| `tool_search`        | Discover and activate deferred MCP tools on demand ([details](/docs/en/architecture/tool-search)) |
 
 ### Advanced
 
@@ -143,57 +143,6 @@ return new Proxy(staticCompactors, {
 ```
 
 This keeps the compaction system extensible without requiring MCP servers to register custom compactors.
-
----
-
-## Tool Search
-
-When many MCP servers are connected, their combined tool schemas can consume a significant portion of the context
-window. The `tool_search` system defers MCP tool schemas to save tokens, using the Vercel AI SDK's `activeTools`
-filtering to control which tools are visible to the model at each step.
-
-### How It Works
-
-1. **Threshold check** — At agent startup, the system estimates total MCP tool schema tokens. If they exceed 10% of the
-   model's context window, a `ToolDiscoveryPool` is created and deferral is activated.
-
-2. **activeTools filtering** — In `prepareStep`, only core tools + `tool_search` + previously discovered tools are
-   listed in `activeTools`. The AI SDK removes unlisted tool schemas from the API request, saving tokens.
-
-3. **Discovery** — The model sees a prompt listing all deferred tool names with one-line descriptions. It calls
-   `tool_search` with keywords to discover relevant tools. Matched tools are added to the discovered set.
-
-4. **Activation** — On the next LLM step, `prepareStep` includes newly discovered tools in `activeTools`. The model can
-   now call them normally.
-
-### Architecture
-
-```
-Agent Construction: ToolSet = { ...coreTools, tool_search, ...allMcpTools }
-                                                              ↑ all present but gated
-
-prepareStep (each LLM call):
-  activeTools = [...coreToolNames, "tool_search", ...discovered]
-  → only these schemas sent to API
-
-tool_search.execute({ query: "gmail" }):
-  → match against deferred entries → pool.discover(matchedNames)
-  → next prepareStep includes them in activeTools
-```
-
-### Key Components
-
-| Component           | Location                          | Purpose                                                 |
-| ------------------- | --------------------------------- | ------------------------------------------------------- |
-| `ToolDiscoveryPool` | `agent/tool-discovery.ts`         | Stateful pool tracking deferred and discovered tools    |
-| `tool_search` tool  | `agent/tools/tool-search.tool.ts` | ServerToolConfig for keyword-based tool discovery       |
-| `prepareStep`       | `agent/agent-stream.ts`           | Returns `activeTools` based on pool state               |
-| Pool creation       | `task-orchestrator.ts`            | Creates pool after MCP connection if threshold exceeded |
-
-### Behavior When Inactive
-
-Below the 10% threshold, `createToolDiscovery` returns `null` and `tool_search`'s `createTools()` returns `{}`. No
-`activeTools` filtering occurs — all tools are visible normally. The feature is completely transparent when not needed.
 
 ---
 

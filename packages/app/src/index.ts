@@ -6,6 +6,7 @@ export type { ChatService } from "./contracts/chat.contract";
 export type { UserService } from "./contracts/user.contract";
 export type { AgentTransport } from "./contracts/transport.contract";
 export type { ApiKeyService } from "./contracts/api-key.contract";
+export type { BrowserExtensionPairing, BrowserExtensionService } from "./contracts/browser-extension.contract";
 export type { CreditService } from "./contracts/credit.contract";
 export type { MessageService } from "./contracts/message.contract";
 export type { McpService } from "./contracts/mcp.contract";

@@ -4,7 +4,7 @@ description:
   基于 BullMQ 的后台任务处理 — JobQueue 接口、三队列拓扑、Worker 架构、双路径分发（BullMQ vs 内联）、
   幂等扣费、可观测性仪表板
 lang: zh-cn
-order: 11
+order: 12
 ---
 
 ## 概述

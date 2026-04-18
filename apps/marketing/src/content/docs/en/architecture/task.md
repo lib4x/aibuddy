@@ -2,7 +2,7 @@
 title: Subagents
 description: The task tool spawns isolated child agents for parallel subtask delegation with usage tracking
 lang: en
-order: 14
+order: 15
 ---
 
 ## Overview

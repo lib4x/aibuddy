@@ -9,6 +9,16 @@ import { useRouter } from "@/context/router-context";
 import { useAuthService } from "@/context/service-context";
 import { useLogin } from "@/hooks/use-auth";
 
+/** Restrict returnUrl to relative paths on this origin to avoid open-redirect abuse. */
+function resolveReturnUrl(): string {
+  const raw = new URLSearchParams(window.location.search).get("returnUrl");
+  if (!raw) return "/tasks";
+  const decoded = decodeURIComponent(raw);
+  // Must start with `/` but not `//` (protocol-relative) to stay same-origin.
+  if (!decoded.startsWith("/") || decoded.startsWith("//")) return "/tasks";
+  return decoded;
+}
+
 export function LoginPage() {
   const { t } = useTranslation("auth");
   const { navigate, Link } = useRouter();
@@ -20,7 +30,7 @@ export function LoginPage() {
     const password = formData.get("password") as string;
     try {
       await login.mutateAsync({ email, password });
-      navigate("/tasks");
+      navigate(resolveReturnUrl());
     } catch {
       // error available via login.error
     }

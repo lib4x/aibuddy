@@ -29,6 +29,13 @@ const SECTION_ORDER: Record<string, number> = {
   'patterns': 2,
   'agent-skills': 3,
   'harness-engineering': 4,
+  'browser-extension': 5,
+}
+
+// Override auto-generated labels (title-cased from slug) for sections whose
+// natural name differs from kebab-split-capitalize (e.g. abbreviations).
+const SECTION_LABELS: Record<string, string> = {
+  'browser-extension': 'BUA',
 }
 
 // Group by section (e.g., "getting-started")
@@ -40,10 +47,12 @@ for (const doc of langDocs) {
   const sectionKey = parts.length > 2 ? parts[1] : 'general'
 
   if (!sections.has(sectionKey)) {
-    const label = sectionKey
-      .split('-')
-      .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
-      .join(' ')
+    const label =
+      SECTION_LABELS[sectionKey] ??
+      sectionKey
+        .split('-')
+        .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
+        .join(' ')
     sections.set(sectionKey, { label, order: SECTION_ORDER[sectionKey] ?? 99, items: [] })
   }
 

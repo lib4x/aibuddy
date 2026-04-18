@@ -7,6 +7,7 @@ import App from "./app";
 import { createAgentService } from "./ipc/agent";
 import { createApiKeyService } from "./ipc/api-key";
 import { createAuthService } from "./ipc/auth";
+import { createBrowserExtensionService } from "./ipc/browser-extension";
 import { createChatService } from "./ipc/chat";
 import { createCreditService } from "./ipc/credit";
 import { createMcpService } from "./ipc/mcp";
@@ -28,6 +29,7 @@ const services = {
   chat: createChatService(),
   user: createUserService(),
   apiKey: createApiKeyService(),
+  browserExtension: createBrowserExtensionService(),
   project: createProjectService(),
   task: createTaskService(),
   model: createModelService(),

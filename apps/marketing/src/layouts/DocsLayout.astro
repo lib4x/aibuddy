@@ -45,7 +45,8 @@ const otherLangHref = `/docs/${otherLang}/${slugWithoutLang}`
 <html lang={lang === 'zh-cn' ? 'zh-CN' : 'en'} class="scroll-smooth">
   <head>
     <meta charset="utf-8" />
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=2" />
+    <link rel="alternate icon" href="/favicon.ico?v=2" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="generator" content={Astro.generator} />
     {description && <meta name="description" content={description} />}
@@ -55,6 +56,13 @@ const otherLangHref = `/docs/${otherLang}/${slugWithoutLang}`
       #toc-list a.toc-active {
         color: var(--color-accent-hover);
         font-weight: 600;
+      }
+      /* Mermaid renders at its natural width with its own `style="max-width: ..."`
+         inlined on the SVG — that's by design. Mermaid sets `display: block` on the
+         SVG so text-align can't center it; use flex on the wrapper instead. */
+      div.mermaid {
+        display: flex;
+        justify-content: center;
       }
       /* Offset fixed nav (h-14) when jumping to a heading via hash. */
       #docs-content :is(h2, h3, h4)[id] {
@@ -123,9 +131,9 @@ const otherLangHref = `/docs/${otherLang}/${slugWithoutLang}`
       })();
     </script>
   </head>
-  <body class="min-h-screen bg-surface font-docs text-text-primary antialiased">
+  <body class="min-h-screen bg-surface font-sans text-text-primary antialiased">
     <!-- Nav -->
-    <nav class="font-docs fixed top-0 z-50 w-full border-b border-border-subtle bg-surface/80 backdrop-blur-xl">
+    <nav class="fixed top-0 z-50 w-full border-b border-border-subtle bg-surface/80 backdrop-blur-xl">
       <div class="mx-auto flex h-14 items-center justify-between px-4 sm:px-6">
         <div class="flex items-center gap-3 sm:gap-6">
           <button
@@ -145,7 +153,7 @@ const otherLangHref = `/docs/${otherLang}/${slugWithoutLang}`
               <line x1="6" y1="18" x2="18" y2="6"></line>
             </svg>
           </button>
-          <a href="/" class="flex items-center gap-1.5 font-sans text-lg font-semibold tracking-tight text-text-primary">
+          <a href="/" class="flex items-center gap-1.5 font-serif text-lg font-semibold tracking-tight text-text-primary">
             <svg class="logo-icon" viewBox="0 0 1024 1024" width="22" height="22" xmlns="http://www.w3.org/2000/svg">
               <path d="M697.576 58.344a21.18 21.18 0 0 0-36.528-17.68L197.14 548.272a26.252 26.252 0 0 0 19.384 43.968H380.96l-61.316 374.708a20.04 20.04 0 0 0 34.436 16.904l472.372-506.576a27.096 27.096 0 0 0-19.82-45.584H636.96l60.616-373.348z" class="logo-shadow"/>
               <path d="M661.048 40.664a21.168 21.168 0 0 1 19.736-6.488l-243.824 397.516h184.156a27.108 27.108 0 0 1 23.244 41.036L334.512 989.616a20.04 20.04 0 0 1-14.868-22.668L380.96 592.24H216.524a26.252 26.252 0 0 1-19.384-43.968L661.048 40.664z" class="logo-face"/>
@@ -192,7 +200,7 @@ const otherLangHref = `/docs/${otherLang}/${slugWithoutLang}`
         id="docs-sidebar"
         data-open="false"
         inert
-        class="font-docs z-40 overflow-y-auto px-6 py-5 toc-scrollbar"
+        class="z-40 overflow-y-auto px-6 py-5 toc-scrollbar"
       >
         <nav class="space-y-1">
           {sidebar.map((group) => {
@@ -242,13 +250,13 @@ const otherLangHref = `/docs/${otherLang}/${slugWithoutLang}`
       <main class="min-h-[calc(100vh-3.5rem)] min-w-0 flex-1">
         <article class="mx-auto max-w-3xl px-4 py-8 sm:px-6 lg:max-w-4xl lg:px-8 lg:py-12 2xl:max-w-5xl">
           <header class="mb-10">
-            <h1 class="font-docs text-2xl font-bold tracking-tight">{title}</h1>
+            <h1 class="text-2xl font-bold tracking-tight">{title}</h1>
             {description && (
               <p class="mt-2 text-sm text-text-secondary">{description}</p>
             )}
           </header>
           <div id="docs-content" class="prose prose-sm max-w-none
-            prose-headings:font-docs prose-headings:font-bold prose-headings:tracking-tight
+            prose-headings:font-bold prose-headings:tracking-tight
             prose-h2:mt-10 prose-h2:border-b prose-h2:border-border-subtle prose-h2:pb-3
             prose-h3:mt-8
             prose-p:leading-relaxed
@@ -265,7 +273,7 @@ const otherLangHref = `/docs/${otherLang}/${slugWithoutLang}`
 
           <!-- Pagination -->
           {(prev || next) && (
-            <nav class="font-docs mt-10 flex flex-col items-stretch gap-3 border-t border-border-subtle pt-5 sm:flex-row">
+            <nav class="mt-10 flex flex-col items-stretch gap-3 border-t border-border-subtle pt-5 sm:flex-row">
               {prev ? (
                 <a
                   href={`/docs/${prev.slug}`}
@@ -299,7 +307,7 @@ const otherLangHref = `/docs/${otherLang}/${slugWithoutLang}`
 
       <!-- TOC (right side) -->
       {tocItems.length > 0 && (
-        <aside class="font-docs sticky top-14 hidden h-[calc(100vh-3.5rem)] w-64 shrink-0 overflow-y-auto overscroll-contain p-6 xl:block toc-scrollbar">
+        <aside class="sticky top-14 hidden h-[calc(100vh-3.5rem)] w-64 shrink-0 overflow-y-auto overscroll-contain p-6 xl:block toc-scrollbar">
           <h4 class="mb-3 text-xs font-semibold uppercase tracking-wider text-text-tertiary">
             {lang === 'zh-cn' ? '本页目录' : 'On this page'}
           </h4>
@@ -627,6 +635,24 @@ const otherLangHref = `/docs/${otherLang}/${slugWithoutLang}`
             themeVariables: getThemeVars(),
             themeCSS: getThemeCSS(),
             securityLevel: 'loose',
+            // sequenceDiagram has its own font-size and box knobs that ignore
+            // themeVariables.fontSize. Tighten actor boxes, inter-actor spacing,
+            // Note padding, and alt/opt/loop block padding for a compact, consistent look.
+            sequence: {
+              actorFontFamily: "'IBM Plex Mono', monospace",
+              actorFontSize: 12,
+              messageFontFamily: "'IBM Plex Mono', monospace",
+              messageFontSize: 11,
+              noteFontFamily: "'IBM Plex Mono', monospace",
+              noteFontSize: 11,
+              width: 110,
+              height: 44,
+              actorMargin: 30,
+              boxMargin: 8,
+              boxTextMargin: 4,
+              noteMargin: 6,
+              messageMargin: 26,
+            },
           });
           // Reset each element to its authored source before re-running mermaid.
           sources.forEach((src, el) => {

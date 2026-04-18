@@ -4,7 +4,7 @@ description:
   Progressive skill loading via the load_skill tool — two-phase discovery and on-demand content loading following the
   agentskills.io specification
 lang: en
-order: 13
+order: 14
 ---
 
 ## Overview

@@ -3,63 +3,100 @@ import { Icon } from "astro-icon/components";
 
 const features = [
   {
-    icon: "ph:lightning-bold",
-    title: "ReAct Agent Loop",
-    description: "State machine alternates between reasoning and tool execution. Streaming output, automatic re-planning, and graceful abort at any step.",
-  },
-  {
-    icon: "ph:funnel-bold",
-    title: "3-Tier Compaction",
-    description: "Round degradation, per-tool semantic truncation, and LLM summarization. Handles 100K+ token sessions without losing critical context.",
-  },
-  {
-    icon: "ph:brain-bold",
-    title: "Persistent Memory",
-    description: "Dual-channel writes: explicit saves and automatic background extraction. Four memory types survive across sessions and inform future conversations.",
+    icon: "ph:eye-bold",
+    label: "Transparency",
+    title: "See the whole loop",
+    description: "Every stage in the ReAct cycle is yours to read, pause, or replace.",
+    bullets: [
+      "State machine + SSE streaming",
+      "Pause, steer, or fork mid-run",
+      "3-tier compaction for 100K+ sessions",
+    ],
   },
   {
     icon: "ph:users-three-bold",
-    title: "Multi-Agent Teams",
-    description: "Lead agents spawn teams with task dependency resolution, inter-member messaging, and context-isolated sandboxes. Coordinated collaboration at scale.",
+    label: "Orchestration",
+    title: "Solo agent or full squad",
+    description: "Lead agents spawn members with a typed task graph and isolated contexts.",
+    bullets: [
+      "Dependency resolution between sub-agents",
+      "Inter-member messaging with schemas",
+      "Per-member sandbox isolation",
+    ],
   },
   {
     icon: "ph:cube-bold",
-    title: "Sandbox Isolation",
-    description: "Dependency-inverted ISandbox interface. Identical agent code runs on Node, Daytona, or E2B. Capability filtering silently excludes unavailable tools.",
+    label: "Runtime",
+    title: "Same agent, swappable runtime",
+    description: "One dependency-inverted interface backs three sandbox providers.",
+    bullets: [
+      "Node, Daytona, and E2B out of the box",
+      "Capability-gated tool exposure",
+      "Drop in a new provider without touching agents",
+    ],
   },
   {
     icon: "ph:devices-bold",
-    title: "Web & Desktop",
-    description: "One shared codebase, two platforms. PostgreSQL on server, SQLite on desktop. Same UI, hooks, contracts, and API client everywhere.",
+    label: "Platform",
+    title: "Web and desktop, one codebase",
+    description: "Shared UI, hooks, and contracts across browsers, Electron, and Hono.",
+    bullets: [
+      "PostgreSQL on server, SQLite on desktop",
+      "React 19 + strict TypeScript everywhere",
+      "MCP for third-party tools at runtime",
+    ],
   },
 ]
 ---
 
 <section id="features" class="relative">
   <div class="mx-auto max-w-[1200px] px-6 py-24 sm:py-32">
-    <div class="text-center">
+    <div class="mx-auto max-w-2xl text-center">
       <p class="mb-3 text-[11px] font-semibold uppercase tracking-[0.2em] text-text-tertiary">
-        Differentiators
+        Why Zapvol
       </p>
       <h2 class="text-3xl font-extrabold tracking-tight text-text-primary sm:text-4xl">
-        What sets Zapvol apart
+        Built to be <span class="text-gradient">opened, not hidden</span>
       </h2>
-      <p class="mx-auto mt-4 max-w-lg text-text-secondary">
-        Production-grade internals. Not a wrapper — a full agent runtime with
-        context management, memory, and multi-agent orchestration.
+      <p class="mt-4 text-base leading-relaxed text-text-secondary">
+        Readable loops, composable agents, swappable sandboxes, one codebase across platforms —
+        all on typed, documented internals you can read, fork, or replace.
       </p>
     </div>
 
-    <div class="mt-16 grid grid-cols-1 gap-8 sm:grid-cols-2 lg:grid-cols-3">
+    <!-- Capability cards with proof bullets -->
+    <div class="mt-14 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4 lg:gap-6">
       {features.map((feature) => (
-        <div class="clean-card p-7">
-          <div class="mb-5 inline-flex h-12 w-12 items-center justify-center rounded-xl bg-accent/8 text-accent">
-            <Icon name={feature.icon} class="h-6 w-6" />
+        <div class="clean-card flex flex-col p-6">
+          <!-- Icon + category label -->
+          <div class="mb-4 flex items-center gap-3">
+            <div class="inline-flex h-10 w-10 items-center justify-center rounded-lg bg-accent/10 text-accent">
+              <Icon name={feature.icon} class="h-5 w-5" />
+            </div>
+            <span class="font-mono text-[10px] font-semibold uppercase tracking-[0.15em] text-text-tertiary">
+              {feature.label}
+            </span>
           </div>
+
           <h3 class="text-base font-bold text-text-primary">{feature.title}</h3>
-          <p class="mt-2 text-sm leading-relaxed text-text-secondary">{feature.description}</p>
+          <p class="mt-1.5 text-[13px] leading-relaxed text-text-secondary">
+            {feature.description}
+          </p>
+
+          <!-- Proof bullets -->
+          <ul class="mt-4 space-y-1.5 border-t border-border-subtle pt-4">
+            {feature.bullets.map((b) => (
+              <li class="flex items-start gap-2 text-[12.5px] leading-snug text-text-secondary">
+                <svg class="mt-1 h-2.5 w-2.5 shrink-0 text-accent" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M2.5 6.2 5 8.5l4.5-5" />
+                </svg>
+                <span>{b}</span>
+              </li>
+            ))}
+          </ul>
         </div>
       ))}
     </div>
+
   </div>
 </section>

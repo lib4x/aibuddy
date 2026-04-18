@@ -34,6 +34,15 @@ export type { KeyEncryption } from "./infra/key-encryption";
 export { createPlaintextKeyEncryption } from "./infra/key-encryption";
 export type { OAuthTokenRefresher, OAuthTokens, OAuthRefreshResult } from "./infra/oauth-token-refresher";
 export { createNoOpOAuthTokenRefresher } from "./infra/oauth-token-refresher";
+export type { BrowserBridge, BrowserBridgeActionResult } from "./infra/browser-bridge";
+export { createBrowserBridgeFromPool, createNoOpBrowserBridge } from "./infra/browser-bridge";
+export type {
+  BrowserBridgePool,
+  BrowserBridgePoolOptions,
+  BrowserBridgeSocket,
+  UserTaskTriggerHandler,
+} from "./infra/browser-bridge-pool";
+export { createBrowserBridgePool } from "./infra/browser-bridge-pool";
 export type { CredentialInjector } from "./services/mcp-service";
 export type { TaskLock } from "./infra/task-lock";
 export { createInMemoryTaskLock } from "./infra/task-lock";

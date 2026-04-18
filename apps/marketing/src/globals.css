@@ -16,11 +16,15 @@
 @import "@fontsource/noto-serif-sc/500.css";
 @import "@fontsource/noto-serif-sc/600.css";
 @import "@fontsource/noto-serif-sc/700.css";
+@import "@fontsource/noto-sans-sc/400.css";
+@import "@fontsource/noto-sans-sc/500.css";
+@import "@fontsource/noto-sans-sc/600.css";
+@import "@fontsource/noto-sans-sc/700.css";
 @import "@fontsource/ibm-plex-mono/400.css";
 
 @theme {
-  --font-sans: "IBM Plex Serif", "Noto Serif SC", ui-serif, Georgia, serif;
-  --font-docs: "IBM Plex Sans", "Noto Serif SC", system-ui, -apple-system, sans-serif;
+  --font-serif: "IBM Plex Serif", "Noto Serif SC", ui-serif, Georgia, serif;
+  --font-sans: "IBM Plex Sans", "Noto Sans SC", system-ui, -apple-system, sans-serif;
   --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   --color-surface: var(--t-surface);
   --color-surface-raised: var(--t-surface-raised);
@@ -141,18 +145,23 @@
   border-radius: 50%;
   pointer-events: none;
 }
+@media (max-width: 639px) {
+  .float-dot {
+    display: none;
+  }
+}
 
 /* ── Buttons (minimals-style) ── */
 .btn-primary {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  padding: 11px 22px;
+  gap: 6px;
+  padding: 9px 18px;
   border-radius: 8px;
   background: #1c252e;
   color: #ffffff;
-  font-size: 15px;
-  font-weight: 700;
+  font-size: 13px;
+  font-weight: 600;
   border: none;
   cursor: pointer;
   transition: opacity 0.2s;
@@ -171,13 +180,13 @@
 .btn-outline {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  padding: 10px 22px;
+  gap: 6px;
+  padding: 8px 18px;
   border-radius: 8px;
   background: transparent;
   color: var(--t-text-primary);
-  font-size: 15px;
-  font-weight: 700;
+  font-size: 13px;
+  font-weight: 600;
   border: 1px solid var(--t-border-hover);
   cursor: pointer;
   transition: all 0.2s;

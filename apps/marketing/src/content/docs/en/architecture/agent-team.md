@@ -2,7 +2,7 @@
 title: Agent Team
 description: Multi-agent collaboration with shared task lists, inter-member messaging, and a real-time Team Card UI
 lang: en
-order: 15
+order: 16
 ---
 
 ## What Problem Does Agent Team Solve?

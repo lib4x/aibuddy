@@ -10,27 +10,27 @@ order: 2
 Agent 系统实现了一个 **ReAct 式执行循环**（Reason + Act）— 这是 LLM
 Agent 架构中成熟的模式，模型在推理当前状态和通过工具调用采取行动之间交替进行。与无状态的聊天补全不同，Agent 在多轮工具调用之间维护持久上下文，随着对话增长自动压缩上下文，并将中间结果实时流式推送到客户端。
 
-所有 Agent 逻辑位于
-`@zapvol/backend/src/agent/`，在 web 服务端（通过 SSE）和桌面应用（通过 IPC）上以完全相同的方式运行。平台边界不穿越 Agent
+所有 Agent 逻辑位于 `@zapvol/backend/src/agent/`，在 web 服务端（通过 SSE — 默认 — 或 WebSocket，参见
+[Streaming Architecture → 任务传输层](/docs/zh-cn/architecture/streaming#任务传输层--sse默认vs-websocket可选)）和桌面应用（通过 IPC）上以完全相同的方式运行。平台边界不穿越 Agent
 — 它完整地处于共享的 backend 层中。
 
 ### 子系统导航
 
 Agent 引擎由多个子系统组成，每个子系统都有独立的文档页面：
 
-| 子系统       | 描述                                                 | 详细文档                                               |
-| ------------ | ---------------------------------------------------- | ------------------------------------------------------ |
-| 沙箱         | 多提供商执行环境 — Node / Daytona / E2B + 能力过滤   | [沙箱 →](/docs/zh-cn/architecture/sandbox)             |
-| 提示词系统   | 四层提示词组装（策略 → 记忆 → 工具 → 环境）          | [提示词系统 →](/docs/zh-cn/architecture/prompt-system) |
-| 工具系统     | 自描述工具配置，含能力过滤、压缩钩子、动态 MCP 分发  | [工具系统 →](/docs/zh-cn/architecture/tools)           |
-| MCP 集成     | Model Context Protocol 运行时工具桥接 + 凭证作用域   | [MCP 集成 →](/docs/zh-cn/architecture/mcp)             |
-| 上下文压缩   | 三级渐进式压缩（轮次降级 → 工具截断 → LLM 摘要）     | [上下文压缩 →](/docs/zh-cn/architecture/compaction)    |
-| 记忆系统     | 跨会话持久记忆 — 显式保存 + 后台自动提取             | [记忆系统 →](/docs/zh-cn/architecture/memory-system)   |
-| 流式传输架构 | Data part 协议 + Redis 支持的可恢复 SSE              | [流式传输架构 →](/docs/zh-cn/architecture/streaming)   |
-| 任务规划     | write_todos 服务端不变量强制的规划工具               | [任务规划 →](/docs/zh-cn/architecture/write-todos)     |
-| Skill 加载   | load_skill 按需 Skill 加载，遵循 agentskills.io 规范 | [Skill 加载 →](/docs/zh-cn/architecture/load-skill)    |
-| 子代理       | task 工具生成隔离子代理，支持并行子任务委派          | [子代理 →](/docs/zh-cn/architecture/task)              |
-| Agent 团队   | 多代理协作 — 共享任务列表、成员通信、Team Card UI    | [Agent 团队 →](/docs/zh-cn/architecture/agent-team)    |
+| 子系统       | 描述                                                                          | 详细文档                                               |
+| ------------ | ----------------------------------------------------------------------------- | ------------------------------------------------------ |
+| 沙箱         | 多提供商执行环境 — Node / Daytona / E2B + 能力过滤                            | [沙箱 →](/docs/zh-cn/architecture/sandbox)             |
+| 提示词系统   | 四层提示词组装（策略 → 记忆 → 工具 → 环境）                                   | [提示词系统 →](/docs/zh-cn/architecture/prompt-system) |
+| 工具系统     | 自描述工具配置，含能力过滤、压缩钩子、动态 MCP 分发                           | [工具系统 →](/docs/zh-cn/architecture/tools)           |
+| MCP 集成     | Model Context Protocol 运行时工具桥接 + 凭证作用域                            | [MCP 集成 →](/docs/zh-cn/architecture/mcp)             |
+| 上下文压缩   | 三级渐进式压缩（轮次降级 → 工具截断 → LLM 摘要）                              | [上下文压缩 →](/docs/zh-cn/architecture/compaction)    |
+| 记忆系统     | 跨会话持久记忆 — 显式保存 + 后台自动提取                                      | [记忆系统 →](/docs/zh-cn/architecture/memory-system)   |
+| 流式传输架构 | Data part 协议 + 双传输层（SSE 默认 / WebSocket 可选）+ Redis 支持的 SSE 续传 | [流式传输架构 →](/docs/zh-cn/architecture/streaming)   |
+| 任务规划     | write_todos 服务端不变量强制的规划工具                                        | [任务规划 →](/docs/zh-cn/architecture/write-todos)     |
+| Skill 加载   | load_skill 按需 Skill 加载，遵循 agentskills.io 规范                          | [Skill 加载 →](/docs/zh-cn/architecture/load-skill)    |
+| 子代理       | task 工具生成隔离子代理，支持并行子任务委派                                   | [子代理 →](/docs/zh-cn/architecture/task)              |
+| Agent 团队   | 多代理协作 — 共享任务列表、成员通信、Team Card UI                             | [Agent 团队 →](/docs/zh-cn/architecture/agent-team)    |
 
 后续章节按三组语义组织：**输入到模型的内容**（提示词、工具、MCP、Skills）、**状态管理**（记忆、压缩）、**输出**（流式架构）。
 

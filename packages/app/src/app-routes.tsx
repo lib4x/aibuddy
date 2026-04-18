@@ -1,5 +1,6 @@
 import { Navigate, Route, Routes } from "react-router-dom";
 
+import { AuthGuard } from "@/components/auth-guard";
 import { GhostGuard } from "@/components/ghost-guard";
 import { usePlatform } from "@/context/platform-context";
 import { MainLayout } from "@/layouts/main-layout";
@@ -9,6 +10,7 @@ import { ResetPasswordPage } from "@/pages/auth/reset-password-page";
 import { SignupPage } from "@/pages/auth/signup-page";
 import { ErrorPage } from "@/pages/error/error-page";
 import { NotFoundPage } from "@/pages/error/not-found-page";
+import { ExtensionPairPage } from "@/pages/extension/pair-page";
 import { getVisibleModules, isPlatformVisible } from "@/route-config";
 
 /**
@@ -56,6 +58,16 @@ export function AppRoutes() {
             <GhostGuard>
               <ResetPasswordPage />
             </GhostGuard>
+          }
+        />
+
+        {/* Extension pairing — chrome-origin handoff page, no sidebar chrome */}
+        <Route
+          path="/extension/pair"
+          element={
+            <AuthGuard>
+              <ExtensionPairPage />
+            </AuthGuard>
           }
         />
 

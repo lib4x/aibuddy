@@ -40,7 +40,29 @@ export interface WsAbort {
   conversationId: string;
 }
 
-export type WsClientMessage = WsJoinRoom | WsLeaveRoom | WsSendMessage | WsTyping | WsAbort;
+/**
+ * Task streaming — start a task agent run over WS.
+ * `body` follows `ReceivedMessageInput` (validated server-side by receivedMessageSchema).
+ */
+export interface WsTaskStreamStart {
+  type: "task:stream:start";
+  taskId: string;
+  body: unknown;
+}
+
+export interface WsTaskStreamAbort {
+  type: "task:stream:abort";
+  taskId: string;
+}
+
+export type WsClientMessage =
+  | WsJoinRoom
+  | WsLeaveRoom
+  | WsSendMessage
+  | WsTyping
+  | WsAbort
+  | WsTaskStreamStart
+  | WsTaskStreamAbort;
 
 // ============================================================================
 // Server → Client
@@ -105,6 +127,29 @@ export interface WsError {
   code: string;
   message: string;
   conversationId?: string;
+  taskId?: string;
+}
+
+/**
+ * Task streaming — one UIMessageChunk frame from `createUIMessageStream`.
+ * `frame` is passthrough JSON (AI SDK v6 UI Message Stream protocol chunk).
+ */
+export interface WsTaskStreamFrame {
+  type: "task:stream:frame";
+  taskId: string;
+  frame: unknown;
+}
+
+export interface WsTaskStreamEnd {
+  type: "task:stream:end";
+  taskId: string;
+}
+
+export interface WsTaskStreamError {
+  type: "task:stream:error";
+  taskId: string;
+  code: string;
+  message: string;
 }
 
 export type WsServerMessage =
@@ -114,4 +159,7 @@ export type WsServerMessage =
   | WsAgentState
   | WsTypingEvent
   | WsMemberPresence
-  | WsError;
+  | WsError
+  | WsTaskStreamFrame
+  | WsTaskStreamEnd
+  | WsTaskStreamError;

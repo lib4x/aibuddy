@@ -63,6 +63,12 @@ html.dark[data-card-skin="shadow"] [data-slot="card"] [data-slot="card-header"].
     border-color: var(--card-border-color);
     box-shadow: var(--card-shadow);
   }
+
+  /* 品牌闪电 Logo：底层走 currentColor + drop-shadow 使用 --zapvol-lightning；
+     前景高光路径走 --zapvol-lightning-highlight，在组件 markup 内显式设置 */
+  .zapvol-logo {
+    color: var(--zapvol-lightning);
+  }
 }
 
 /* ========================================

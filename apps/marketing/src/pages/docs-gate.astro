@@ -1,0 +1,51 @@
+---
+import Layout from '../layouts/Layout.astro'
+
+// Language detected from the `next` param so the gate feels native to where the user came from.
+const nextParam = Astro.url.searchParams.get('next') ?? '/docs/en/getting-started/introduction'
+const hasError = Astro.url.searchParams.get('error') === '1'
+const isZh = nextParam.includes('/zh-cn/')
+
+const t = isZh
+  ? {
+      title: '文档访问',
+      subtitle: '该文档目前仅对受邀者开放。请输入访问码继续。',
+      label: '访问码',
+      submit: '进入',
+      error: '访问码不正确，请重试。',
+    }
+  : {
+      title: 'Docs access',
+      subtitle: 'These docs are invite-only for now. Enter your access code to continue.',
+      label: 'Access code',
+      submit: 'Enter',
+      error: 'Incorrect access code. Please try again.',
+    }
+---
+
+<Layout title={`${t.title} - Zapvol`}>
+  <div class="flex min-h-[calc(100vh-8rem)] flex-col items-center justify-center px-6">
+    <div class="w-full max-w-sm">
+      <h1 class="text-2xl font-semibold tracking-tight text-text-primary">{t.title}</h1>
+      <p class="mt-2 text-sm text-text-secondary">{t.subtitle}</p>
+
+      <form method="POST" action="/api/docs-auth" class="mt-6 flex flex-col gap-3" autocomplete="off">
+        <input type="hidden" name="next" value={nextParam} />
+        <label class="flex flex-col gap-1.5">
+          <span class="text-xs font-medium text-text-secondary">{t.label}</span>
+          <input
+            type="password"
+            name="code"
+            required
+            autofocus
+            class="h-10 rounded-lg border border-border-subtle bg-surface-overlay px-3 text-sm text-text-primary outline-none transition-colors focus:border-accent"
+          />
+        </label>
+        {hasError && (
+          <p class="text-xs text-red-500">{t.error}</p>
+        )}
+        <button type="submit" class="btn-primary mt-2 justify-center">{t.submit}</button>
+      </form>
+    </div>
+  </div>
+</Layout>

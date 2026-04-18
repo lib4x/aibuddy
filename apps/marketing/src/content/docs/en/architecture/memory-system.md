@@ -2,7 +2,7 @@
 title: Memory System
 description: Sandbox filesystem-based cross-session persistent memory — auto-extraction, explicit save, smart recall
 lang: en
-order: 9
+order: 10
 ---
 
 ## Overview

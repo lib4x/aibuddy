@@ -1,9 +1,11 @@
-import type { BrowserWindow } from "electron";
+import { app, type BrowserWindow } from "electron";
 
+import type { ZapvolMessage } from "@zapvol/common";
 import {
   createAgentConfigService,
   createAgentService,
   createApiKeyService,
+  createBrowserBridgePool,
   createChatService,
   createCreditService,
   createMcpService,
@@ -18,6 +20,8 @@ import {
 } from "@zapvol/backend";
 
 import type { DesktopDatabase } from "../db";
+import { createBrowserBridgeServer } from "../infra/browser-bridge-server";
+import { createDesktopPairingValidator, ensureDesktopPairingToken } from "../infra/browser-pairing";
 import { createSafeStorageKeyEncryption } from "../infra/safe-storage-key-encryption";
 import { createDesktopLogger } from "../lib/logger";
 import { createAgentRepository } from "../repositories/agent-repository";
@@ -34,6 +38,7 @@ import { createDesktopApiKeyValidator } from "../validators/api-key-validator";
 import { registerAgentCrudHandlers } from "./agent-crud-handler";
 import { registerAgentHandlers } from "./agent-handler";
 import { registerApiKeyHandlers } from "./api-key-handler";
+import { registerBrowserExtensionHandlers } from "./browser-extension-handler";
 import { registerChatHandlers } from "./chat-handler";
 import { registerCreditHandlers } from "./credit-handler";
 import { registerMcpHandlers } from "./mcp-handler";
@@ -42,6 +47,8 @@ import { registerProjectHandlers } from "./project-handler";
 import { registerSkillHandlers } from "./skill-handler";
 import { registerTaskHandlers } from "./task-handler";
 import { registerUserHandlers } from "./user-handler";
+
+const LOCAL_USER_ID = "local-user";
 
 export function registerAllHandlers(db: DesktopDatabase, getWindow: () => BrowserWindow | null) {
   // Create repositories
@@ -76,10 +83,75 @@ export function registerAllHandlers(db: DesktopDatabase, getWindow: () => Browse
   const skillService = createSkillService(skillRepo);
   const agentConfigService = createAgentConfigService(modelService, agentService, createNoOpMcpToolProvider(), log);
 
+  // Browser Extension bridge — local WS server on loopback, pairing-token authenticated.
+  // Pool creation is sync; ws-server listen + pairing token read are async and run in background.
+  const browserBridgePool = createBrowserBridgePool({
+    logger: createDesktopLogger("browser-bridge-pool"),
+  });
+  void (async () => {
+    try {
+      const token = await ensureDesktopPairingToken(app.getPath("userData"), log);
+      const server = createBrowserBridgeServer({
+        pool: browserBridgePool,
+        validator: createDesktopPairingValidator({ token, localUserId: LOCAL_USER_ID }),
+        logger: createDesktopLogger("browser-bridge-server"),
+      });
+      await server.start();
+    } catch (err) {
+      log.error("browser-bridge.startup_failed", { error: err });
+    }
+  })();
+
+  // Page-triggered task entrypoint (Cmd+K from extension → backend task).
+  //
+  // Desktop MVP scope: persist the task with the composed initial message and push
+  // `task_started` to the extension. Actual agent execution still happens via the
+  // existing `agent:run` IPC flow when the user opens the task in the desktop app.
+  // A later round will wire automatic in-process execution equivalent to the server
+  // side's task-orchestrator handoff.
+  browserBridgePool.setOnUserTaskTrigger((userId, event) => {
+    void (async () => {
+      try {
+        const messageText = [
+          `[Triggered from ${event.pageDomain} — ${event.pageUrl}]`,
+          `[Page title: ${event.pageTitle || "(untitled)"}]`,
+          event.selection ? `[Selected text: ${event.selection.slice(0, 400)}]` : null,
+          "",
+          event.prompt,
+        ]
+          .filter((line): line is string => line !== null)
+          .join("\n");
+        const message: ZapvolMessage = {
+          id: crypto.randomUUID(),
+          role: "user",
+          parts: [{ type: "text", text: messageText }],
+        };
+        const created = await taskService.create(userId, { message });
+        browserBridgePool.push(userId, { type: "task_started", taskId: created.id });
+        log.info("browser-task.desktop.created", { userId, taskId: created.id });
+      } catch (err) {
+        log.error("browser-task.desktop.trigger_failed", { userId, error: err });
+        browserBridgePool.push(userId, {
+          type: "task_failed",
+          taskId: crypto.randomUUID(),
+          error: { code: "internal_error", message: err instanceof Error ? err.message : String(err) },
+        });
+      }
+    })();
+  });
+
   // Register handlers (IPC glue → shared service)
   registerTaskHandlers(taskService);
   registerAgentCrudHandlers(agentService);
-  registerAgentHandlers(taskService, titleService, apiKeyService, agentConfigService, log, getWindow);
+  registerAgentHandlers(
+    taskService,
+    titleService,
+    apiKeyService,
+    agentConfigService,
+    browserBridgePool,
+    log,
+    getWindow,
+  );
   registerApiKeyHandlers(apiKeyService);
   registerChatHandlers(chatService);
   registerCreditHandlers(creditService);
@@ -88,4 +160,5 @@ export function registerAllHandlers(db: DesktopDatabase, getWindow: () => Browse
   registerMcpHandlers(mcpService);
   registerModelHandlers(modelService, db);
   registerSkillHandlers(skillService, db);
+  registerBrowserExtensionHandlers(createDesktopLogger("browser-extension-handler"));
 }

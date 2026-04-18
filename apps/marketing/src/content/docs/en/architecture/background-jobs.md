@@ -4,7 +4,7 @@ description:
   BullMQ-based background job processing — JobQueue interface, three-queue topology, worker architecture, dual-path
   dispatch (BullMQ vs inline), idempotent credit billing, and observability dashboard
 lang: en
-order: 11
+order: 12
 ---
 
 ## Overview

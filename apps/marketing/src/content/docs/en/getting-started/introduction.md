@@ -1,54 +1,43 @@
 ---
 title: Introduction
-description: What Zapvol is, what it can do, and how the platform is structured.
+description: What Zapvol is, what makes it different from a chatbot, and how to find your way around the docs.
 lang: en
 order: 1
 ---
 
 ## What is Zapvol
 
-Zapvol is a multi-platform AI agent application that enables users to complete complex, multi-step tasks through
-conversational AI. Rather than simple question-and-answer chat, Zapvol agents can read and write files, execute shell
-commands, search the web, create subtasks, and interact with external services — all within a sandboxed execution
-environment.
+Zapvol is an AI agent application for completing complex, multi-step tasks. Where a chatbot answers a question and
+stops, a Zapvol agent **plans, acts, observes, and iterates** — reading and writing files, running shell commands,
+searching the web, spawning sub-agents, and operating real services on the user's behalf — all inside a sandboxed
+execution environment with a configurable budget.
 
-The application is available on two platforms with a shared experience:
+The application is built around one shared agent engine that runs across three surfaces:
 
-- **Web** — A full-featured browser application backed by a Hono API server and PostgreSQL
-- **Desktop** — A native Electron application with local SQLite storage, running entirely offline
+- **Web** — full-featured browser app, backed by a Hono API server and PostgreSQL
+- **Desktop** — Electron app with local SQLite storage; no backend infrastructure required
+- **Browser Extension (BUA)** — Chrome MV3 extension that lets the agent act inside the user's _already-logged-in_
+  browser, under per-domain, time-scoped consent
 
-Both platforms share the same UI components, business logic, and agent engine. Only the storage layer and transport
-mechanism differ.
+Web and Desktop are the same agent in two UIs — they share React components, business logic, and the agent engine; only
+storage and transport differ. **BUA is fundamentally different**: it is not another chat surface, but a _remote limb_
+the agent uses to reach sites it could never reach otherwise (Gmail, internal portals, banks). See
+[BUA Overview](/docs/en/browser-extension/overview) for the security model.
 
 ---
 
-## Key Capabilities
+## What the Agent Can Do
 
-### AI Agent Execution
+### A reasoning loop with tools
 
-Zapvol agents follow a ReAct-style execution loop — the LLM reasons about the task, selects from 11 built-in tools
-(filesystem operations, shell execution, web search, and more), observes the results, and iterates until the task is
-complete. Long-running tasks are managed through automatic context compression that keeps the conversation within token
-limits without losing critical information.
+Every agent runs a ReAct-style loop: the LLM reasons, picks a tool, observes the result, and decides what to do next.
+The tool set is broad and modular — file access, shell execution, web search, sub-agent spawning, persistent memory,
+browser control, multi-agent team coordination. Tools are grouped into capability tiers (`core` / `system` /
+`advanced`), and each user's plan controls which tiers are available.
 
-### Extensibility
+### Sandboxed execution
 
-- **Skills** — On-demand knowledge packs that follow the open [agentskills.io](https://agentskills.io) specification.
-  Agents load domain-specific instructions at runtime, keeping the baseline prompt small while making deep expertise
-  available when needed.
-- **MCP Servers** — [Model Context Protocol](https://modelcontextprotocol.io/) integration allows connecting third-party
-  tools at runtime without code changes. Supports stdio, SSE, and HTTP transports.
-- **Multi-Model** — Configure and switch between LLM providers (Anthropic, OpenAI, and others) with tier-based access
-  control.
-
-### Task & Project Management
-
-Organize work into color-coded projects. Each task maintains a full message history with the agent, supports pinning,
-archiving, and provides a kanban board view for visual task management.
-
-### Sandbox Environments
-
-Agent tool execution is isolated in sandbox environments. Three backends are supported:
+Tool calls that touch the filesystem or run code execute inside a sandbox. Three backends are supported:
 
 | Sandbox     | Description                      | Best for             |
 | ----------- | -------------------------------- | -------------------- |
@@ -56,23 +45,56 @@ Agent tool execution is isolated in sandbox environments. Three backends are sup
 | **Daytona** | Cloud container via Daytona API  | Production workloads |
 | **E2B**     | Cloud sandbox via E2B API        | Ephemeral execution  |
 
-### Platform Features
+### Skills and MCP — extending the agent without code changes
 
-- **Authentication** — Email/password + Google/GitHub OAuth via better-auth
-- **Billing** — Credit-based usage tracking with Lite / Pro / Ultra tiers
-- **Admin Panel** — User management, model configuration, agent creation
-- **i18n** — English and Chinese (zh-CN) localization
+- **Skills** — on-demand knowledge packs following the open [agentskills.io](https://agentskills.io) spec. The base
+  prompt stays small; deep expertise loads only when the task needs it. See
+  [Agent Skills Overview](/docs/en/agent-skills/overview).
+- **MCP servers** — agents can connect to third-party tools at runtime via
+  [Model Context Protocol](https://modelcontextprotocol.io/) (stdio, SSE, HTTP).
+
+### Persistent memory and multi-agent teams
+
+- **Memory** — agents save and recall facts across tasks (`save_memory` / `recall_memory`).
+- **Teams** — a coordinator agent can spawn a team of specialist sub-agents, distribute sub-tasks, and merge results
+  back. Useful for tasks too large for a single context window.
+
+### Long-running, resumable runs
+
+The agent loop streams over SSE on web and IPC on desktop. Long runs survive page reloads, network drops, and
+conversation compaction — the conversation is rebuilt from the persisted store and resumed. Token-budget pressure
+triggers automatic context compaction without losing critical state.
 
 ---
 
-## How the Docs Are Organized
+## What's Around the Agent
 
-| Section             | What you'll find                                                       |
-| ------------------- | ---------------------------------------------------------------------- |
-| **Getting Started** | Installation, environment setup, first run (you are here)              |
-| **Architecture**    | System design, dependency graph, platform abstraction, agent internals |
-| **Patterns**        | Coding conventions — factory functions, hook design patterns           |
-| **Agent Skills**    | Skill specification, progressive disclosure model, design patterns     |
+The application layer is purposefully thin, but it covers the basics a real product needs:
+
+- **Projects + Tasks** — color-coded projects, task pinning, archiving, kanban view
+- **Auth** — email/password + Google/GitHub OAuth via better-auth
+- **Billing** — credit-based usage tracking with Lite / Pro / Ultra tiers
+- **Admin Panel** — user management, model configuration, tier and tool assignment, agent creation
+- **i18n** — English and Simplified Chinese (`zh-CN`)
+
+---
+
+## Reading Paths
+
+The docs are organized so you can read by goal, not by table of contents.
+
+| If you want to…                                  | Start here                                                            |
+| ------------------------------------------------ | --------------------------------------------------------------------- |
+| Run Zapvol locally                               | [Quick Start](/docs/en/getting-started/quick-start)                   |
+| Understand the monorepo and platform abstraction | [Architecture Overview](/docs/en/architecture/overview)               |
+| Understand _why_ an agent is built the way it is | [Harness Engineering Overview](/docs/en/harness-engineering/overview) |
+| Dive deep into the agent execution loop          | [Agent Engine](/docs/en/architecture/agent-engine)                    |
+| Write a Skill for an agent                       | [Agent Skills Overview](/docs/en/agent-skills/overview)               |
+| Understand or extend the BUA browser extension   | [BUA Overview](/docs/en/browser-extension/overview)                   |
+
+> **Architecture vs Harness Engineering** — the **Architecture** section answers _"how is this codebase structured?"_;
+> the **Harness Engineering** section answers _"why are agents built this way at all?"_. Most contributors will
+> eventually read both.
 
 ---
 
@@ -80,5 +102,3 @@ Agent tool execution is isolated in sandbox environments. Three backends are sup
 
 Head over to the [Quick Start](/docs/en/getting-started/quick-start) guide to set up your development environment and
 run Zapvol locally.
-
-For a deeper understanding of the system design, see the [Architecture Overview](/docs/en/architecture/overview).

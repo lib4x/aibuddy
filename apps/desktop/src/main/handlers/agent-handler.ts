@@ -19,6 +19,7 @@ import { ipcMain, type BrowserWindow } from "electron";
 import type { ReceivedMessageInput, ZapvolMessage } from "@zapvol/common";
 import { AgentStateKey, DataPartEvent, extractContentForTitle, receivedMessageSchema } from "@zapvol/common";
 import {
+  createBrowserBridgeFromPool,
   createCompactionDeps,
   createInlineJobQueue,
   createMemoryService,
@@ -32,6 +33,7 @@ import {
   zapvolContextSchema,
   type AgentConfigServiceInstance,
   type ApiKeyServiceInstance,
+  type BrowserBridgePool,
   type CompactionCheckpoint,
   type CompactionDeps,
   type JobQueue,
@@ -110,6 +112,7 @@ export function registerAgentHandlers(
   titleService: TitleServiceInstance,
   apiKeyService: ApiKeyServiceInstance,
   agentConfigService: AgentConfigServiceInstance,
+  browserBridgePool: BrowserBridgePool,
   log: Logger,
   getWindow: () => BrowserWindow | null,
 ) {
@@ -190,6 +193,7 @@ export function registerAgentHandlers(
               sandbox,
               memorySandbox,
               writer: streamWriter,
+              browserBridge: createBrowserBridgeFromPool(browserBridgePool, LOCAL_USER),
             });
             contextRef = context;
             context.write(DataPartEvent.AGENT_INIT, {});

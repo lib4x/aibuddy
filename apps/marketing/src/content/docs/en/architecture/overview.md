@@ -20,12 +20,16 @@ concerns. The system is organized around three invariants:
    `createTaskService(repo)` operates identically over PostgreSQL and SQLite — the caller decides the storage backend at
    composition time.
 3. **Acyclic dependency graph** — Packages form a strict DAG: `common → backend → server|desktop`,
-   `common → app → web|desktop`. Any import that violates this graph is caught during code review. There is no runtime
-   enforcement — the architecture trusts the graph, and the graph is maintained by convention.
+   `common → app → web|desktop`, and `common → browser-extension` (BUA depends on `common` only — see Dependency Graph
+   below). Any import that violates this graph is caught during code review. There is no runtime enforcement — the
+   architecture trusts the graph, and the graph is maintained by convention.
 
-These invariants collectively ensure that **adding a new platform (e.g., mobile) requires writing only adapters** —
-repositories for the new storage engine, transport wrappers for the new IPC mechanism — while all business logic, UI
-components, and type contracts remain untouched.
+These invariants collectively ensure that **adding a new SPA-shaped surface (e.g., mobile) requires writing only
+adapters** — repositories for the new storage engine, transport wrappers for the new IPC mechanism — while all business
+logic, UI components, and type contracts remain untouched. Surfaces with fundamentally divergent runtimes — like the
+Chrome extension (BUA), whose Service Worker + content script sandbox cannot host `@zapvol/app` — sit _alongside_ the
+shared codebase rather than reusing it; they share only the `@zapvol/common` types and the cross-cutting protocol
+schemas.
 
 ---
 
@@ -38,10 +42,11 @@ zapvol/
 │   ├── backend/   @zapvol/backend  — Services, repository interfaces, agent engine, infra
 │   └── app/       @zapvol/app      — React components, hooks, pages, i18n, service contracts
 ├── apps/
-│   ├── web/       — Web frontend (Vite + React, port 8000)
-│   ├── server/    @zapvol/server   — API server (Hono + Node, port 8001)
-│   ├── desktop/   @zapvol/desktop  — Electron app (port 8002)
-│   └── marketing/ — Documentation & marketing site (Astro, port 8004)
+│   ├── web/               — Web frontend (Vite + React, port 8000)
+│   ├── server/            @zapvol/server   — API server (Hono + Node, port 8001)
+│   ├── desktop/           @zapvol/desktop  — Electron app (port 8002)
+│   ├── browser-extension/ — Chrome MV3 extension (WXT + React) — Browser Use Agent (BUA)
+│   └── marketing/         — Documentation & marketing site (Astro, port 8004)
 ```
 
 The split between `packages/` and `apps/` reflects a fundamental distinction: **packages are libraries** (imported,
@@ -62,6 +67,13 @@ without pulling in unwanted transitive dependencies.
 Any shared logic that involves I/O, databases, or external services is placed in `@zapvol/backend`. The boundary is
 deliberate: `@zapvol/app` (which ships to the browser) must never import `@zapvol/backend` (which depends on Node.js
 APIs). Violating this would bundle server-side code into the client.
+
+**`apps/browser-extension` is a deliberate exception** to the shared-codebase model. It depends on `@zapvol/common`
+**only** — never on `@zapvol/app` or `@zapvol/backend`. The Chrome MV3 runtime has no Node APIs, the workspace bundle
+exceeds CSP and size budgets, and the Service Worker + content script lifecycle differs fundamentally from the SPA
+process model. The extension therefore mirrors the same 5-layer pattern in its own physically separate codebase, sharing
+only the type contracts in `@zapvol/common` (notably the `browser-bridge` schemas that define the agent ↔ extension
+protocol).
 
 ---
 
@@ -98,7 +110,7 @@ interface Services {
   task: TaskService;
   chat: ChatService;
   agent: AgentService;
-  // ... 10+ domain contracts
+  // ... one entry per business domain
 }
 
 const ServiceContext = createContext<Services | null>(null);
@@ -152,10 +164,11 @@ export function createTaskService(): TaskService {
 Both implementations satisfy `TaskService` through TypeScript's structural type system — no explicit `implements`
 keyword, no runtime registration. If a method signature drifts, the compiler catches it at build time.
 
-### Type-Safe Route Handlers
+### Type-Safe Route Handlers (Server)
 
-On the server side, routes use a declarative `h()` wrapper that composes authentication, Zod validation, and the
-business handler into a single Hono middleware:
+The route layer is platform-specific — server uses Hono routes, desktop uses IPC handlers, both delegating to the same
+shared services from `@zapvol/backend`. On the server, routes use a declarative `h()` wrapper that composes
+authentication, Zod validation, and the business handler into a single Hono middleware:
 
 ```typescript
 // apps/server/src/routes/tasks.ts
@@ -186,17 +199,22 @@ type system makes the impossible states unrepresentable.
 
 ![Platform Abstraction](/docs/images/architecture-platform.svg)
 
+This section compares the **two surfaces that host the agent runtime** — Web (Server) and Desktop (Electron). The
+Browser Extension (BUA) is intentionally not a column here because **it does not host the agent** — the agent runs on
+Web or Desktop, and BUA is a remote-control client the agent uses through `BrowserBridge`. See
+[BUA Overview](/docs/en/browser-extension/overview) for its architectural role.
+
 ### Comparison Matrix
 
-| Concern         | Web (Server)                          | Desktop (Electron)                 |
-| --------------- | ------------------------------------- | ---------------------------------- |
-| Database        | PostgreSQL via Drizzle ORM            | SQLite via better-sqlite3          |
-| Transport       | HTTP / SSE (Hono routes)              | IPC (Electron async handlers)      |
-| Authentication  | better-auth + JWT (HTTP-only cookies) | Local stub (no remote auth)        |
-| File Storage    | Cloudflare R2 (S3-compatible API)     | Local filesystem                   |
-| Key Encryption  | AES-256 encryption at rest            | Electron SafeStorage (OS keychain) |
-| Sandbox         | Node / Daytona / E2B (configurable)   | Node (local filesystem only)       |
-| Stream Recovery | Redis-backed resumable SSE            | Direct IPC event channel           |
+| Concern         | Web (Server)                          | Desktop (Electron)                    |
+| --------------- | ------------------------------------- | ------------------------------------- |
+| Database        | PostgreSQL via Drizzle ORM            | SQLite via better-sqlite3             |
+| Transport       | HTTP / SSE (default) or WebSocket     | IPC (Electron async handlers)         |
+| Authentication  | better-auth + JWT (HTTP-only cookies) | Hard-coded `local-user`; no auth flow |
+| File Storage    | Cloudflare R2 (S3-compatible API)     | Local filesystem                      |
+| Key Encryption  | AES-256 encryption at rest            | Electron SafeStorage (OS keychain)    |
+| Sandbox         | Node / Daytona / E2B (configurable)   | Node (local filesystem only)          |
+| Stream Recovery | Redis-backed resumable SSE (SSE only) | Direct IPC event channel              |
 
 ### Desktop Composition Root
 
@@ -210,7 +228,7 @@ export function registerAllHandlers(db: DesktopDatabase, getWindow: () => Browse
   const taskService = createTaskService(taskRepo); // Identical factory as server — from @zapvol/backend
 
   registerTaskHandlers(taskService); // Thin IPC glue → shared service
-  // ... repeated for all 12 domains
+  // ... repeated for every domain
 }
 ```
 
@@ -222,8 +240,10 @@ in action.
 
 ## Infrastructure Interfaces
 
-`@zapvol/backend` defines four infrastructure interfaces that abstract platform-specific concerns. Each platform
-provides its own implementation, injected at composition time.
+`@zapvol/backend` defines a set of infrastructure interfaces (_ports_) that abstract platform-specific concerns. Each
+platform provides its own implementation, injected at composition time. Two of them — `ISandbox` and `BrowserBridge` —
+warrant a dedicated walkthrough because they shape what the agent can do; the rest are listed in the table at the end of
+this section.
 
 ### ISandbox
 
@@ -264,6 +284,20 @@ carries its platform-specific configuration:
 type SandboxConfig = NodeSandboxConfig | DaytonaSandboxConfig | E2BSandboxConfig;
 ```
 
+### BrowserBridge
+
+`BrowserBridge` is the backend-side port for BUA. The agent's `browser` tool dispatches every action through
+`BrowserBridge.request()`; the platform decides how the call reaches the user's extension:
+
+- **Server** — a Hono WebSocket endpoint pools per-user extension connections; the bridge instance for a given user
+  resolves to that user's live socket.
+- **Desktop** — Electron main runs a loopback WebSocket server (`127.0.0.1:48123`), authenticated by a per-machine
+  pairing token; the bridge resolves to the single local connection.
+
+Scope enforcement (per-domain allowlist) and session TTL live on the **extension side**, so the backend treats
+`{ ok: false, error: "scope_violation" | "session_expired" }` results as authoritative — the agent never gets a chance
+to bypass user consent.
+
 ### Other Infrastructure Ports
 
 | Interface             | Responsibility                                             | Server Adapter            | Desktop Adapter      |
@@ -271,19 +305,22 @@ type SandboxConfig = NodeSandboxConfig | DaytonaSandboxConfig | E2BSandboxConfig
 | `FileStorage`         | Persist uploaded files and compaction offload data         | Cloudflare R2 (S3 API)    | Local filesystem     |
 | `KeyEncryption`       | Encrypt sensitive data (API keys, MCP credentials) at rest | AES-256 encryption        | Electron SafeStorage |
 | `OAuthTokenRefresher` | Refresh expiring OAuth tokens for MCP server connections   | Real OAuth provider calls | No-op (local mode)   |
+| `JobQueue`            | Background-job execution (title generation, compaction)    | Persistent queue          | In-process queue     |
+| `TaskLock`            | Prevent concurrent execution of the same task              | Redis-backed              | In-memory            |
+| `StreamBuffer`        | Buffer SSE events for resumable streams                    | Redis-backed              | n/a (direct IPC)     |
 
 ---
 
 ## Key Design Decisions
 
-| Decision                                   | What we give up                                                                                          | What we gain                                                                                                                                                                                                                                                               |
-| ------------------------------------------ | -------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Factory functions over classes             | `instanceof` checks, prototype-chain inheritance, familiar OOP patterns                                  | Eliminates `this`-binding bugs in callbacks and destructuring; true closure privacy (not TypeScript's compile-time-only `private`); better tree-shaking since unused methods aren't on a shared prototype. See [Factory Functions](/docs/zh-cn/patterns/factory-functions) |
-| Repository interfaces in `@zapvol/backend` | One extra layer of indirection compared to direct DB queries                                             | The same service code runs on PostgreSQL and SQLite without modification. Adding a third storage backend (e.g., LibSQL for edge deployment) requires writing one adapter — zero service changes                                                                            |
-| Service contracts via React Context        | Requires a `ServiceProvider` wrapper at the application root; slightly more ceremony than direct imports | Components become genuinely platform-agnostic. Testing replaces one Context provider instead of mocking N module imports. Adding a new platform means writing new adapters, not touching components                                                                        |
-| Zod schemas in `@zapvol/common`            | Zod becomes a runtime dependency for every package                                                       | Single source of truth for validation. The server validates request bodies with the same schema the client uses for form validation — no drift between client and server validation rules                                                                                  |
-| `h()` route wrapper with conditional types | Higher-order function adds a layer of indirection; may be unfamiliar to new contributors                 | Routes become declarative one-liners. Auth, body validation, and error handling are structurally guaranteed, not opt-in. The type system prevents accessing `user` without auth or `body` without validation                                                               |
-| Structural typing (no `implements`)        | No runtime contract enforcement; contracts are compile-time-only                                         | TypeScript's structural type system catches interface mismatches at compile time. `class Foo implements Bar` adds no runtime safety — it's erased during compilation. Structural typing achieves the same guarantee with less syntax                                       |
+| Decision                                   | What we give up                                                                                          | What we gain                                                                                                                                                                                                                         |
+| ------------------------------------------ | -------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Factory functions over classes             | `instanceof` checks, prototype-chain inheritance, familiar OOP patterns                                  | Eliminates `this`-binding bugs in callbacks and destructuring; true closure privacy (not TypeScript's compile-time-only `private`); better tree-shaking since unused methods aren't on a shared prototype                            |
+| Repository interfaces in `@zapvol/backend` | One extra layer of indirection compared to direct DB queries                                             | The same service code runs on PostgreSQL and SQLite without modification. Adding a third storage backend (e.g., LibSQL for edge deployment) requires writing one adapter — zero service changes                                      |
+| Service contracts via React Context        | Requires a `ServiceProvider` wrapper at the application root; slightly more ceremony than direct imports | Components become genuinely platform-agnostic. Testing replaces one Context provider instead of mocking N module imports. Adding a new platform means writing new adapters, not touching components                                  |
+| Zod schemas in `@zapvol/common`            | Zod becomes a runtime dependency for every package                                                       | Single source of truth for validation. The server validates request bodies with the same schema the client uses for form validation — no drift between client and server validation rules                                            |
+| `h()` route wrapper with conditional types | Higher-order function adds a layer of indirection; may be unfamiliar to new contributors                 | Routes become declarative one-liners. Auth, body validation, and error handling are structurally guaranteed, not opt-in. The type system prevents accessing `user` without auth or `body` without validation                         |
+| Structural typing (no `implements`)        | No runtime contract enforcement; contracts are compile-time-only                                         | TypeScript's structural type system catches interface mismatches at compile time. `class Foo implements Bar` adds no runtime safety — it's erased during compilation. Structural typing achieves the same guarantee with less syntax |
 
 ---
 

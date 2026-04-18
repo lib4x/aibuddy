@@ -63,14 +63,14 @@ export interface ServerToolConfig {
 
 与沙箱交互的环境能力工具：
 
-| 工具                 | 用途                                                                          |
-| -------------------- | ----------------------------------------------------------------------------- |
-| `filesystem`（组）   | `ls`、`read_file`、`write_file`、`edit_file`、`glob`、`grep` — 完整的文件操作 |
-| `execute`            | 在沙箱中执行 Shell 命令                                                       |
-| `tavily_search`      | 通过 Tavily API 进行网络搜索                                                  |
-| `exa_people_search`  | 通过 Exa API 进行人物搜索                                                     |
-| `exa_company_search` | 通过 Exa API 进行企业搜索                                                     |
-| `tool_search`        | 按需发现并激活延迟加载的 MCP 工具（[详见下文](#工具搜索)）                    |
+| 工具                 | 用途                                                                                  |
+| -------------------- | ------------------------------------------------------------------------------------- |
+| `filesystem`（组）   | `ls`、`read_file`、`write_file`、`edit_file`、`glob`、`grep` — 完整的文件操作         |
+| `execute`            | 在沙箱中执行 Shell 命令                                                               |
+| `tavily_search`      | 通过 Tavily API 进行网络搜索                                                          |
+| `exa_people_search`  | 通过 Exa API 进行人物搜索                                                             |
+| `exa_company_search` | 通过 Exa API 进行企业搜索                                                             |
+| `tool_search`        | 按需发现并激活延迟加载的 MCP 工具（[详细文档](/docs/zh-cn/architecture/tool-search)） |
 
 ### 高级
 
@@ -136,56 +136,6 @@ return new Proxy(staticCompactors, {
 ```
 
 这使压缩系统保持可扩展性，而无需 MCP 服务器注册自定义压缩器。
-
----
-
-## 工具搜索
-
-当连接的 MCP 服务器较多时，其工具 schema 的总和可能占据上下文窗口的相当比例。`tool_search`
-系统通过延迟加载 MCP 工具 schema 来节省 token，利用 Vercel AI SDK 的 `activeTools`
-过滤机制控制每一步中模型可见的工具集。
-
-### 工作原理
-
-1. **阈值检测** — Agent 启动时估算 MCP 工具 schema 的总 token 数。若超过模型上下文窗口的 10%，则创建 `ToolDiscoveryPool`
-   并激活延迟加载。
-
-2. **activeTools 过滤** — 在 `prepareStep` 中，仅将核心工具 + `tool_search` + 已发现的工具列入 `activeTools`。AI
-   SDK 会从 API 请求中移除未列出的工具 schema，节省 token。
-
-3. **发现** — 模型在系统提示词中看到所有延迟工具的名称和简短描述。通过关键词调用 `tool_search`
-   来发现相关工具，匹配的工具被加入已发现集合。
-
-4. **激活** — 下一轮 LLM 调用时，`prepareStep` 将新发现的工具纳入 `activeTools`，模型即可正常调用。
-
-### 架构
-
-```
-Agent 构建: ToolSet = { ...coreTools, tool_search, ...allMcpTools }
-                                                      ↑ 全部存在但被过滤
-
-prepareStep（每次 LLM 调用）:
-  activeTools = [...coreToolNames, "tool_search", ...discovered]
-  → 仅这些工具的 schema 被发送到 API
-
-tool_search.execute({ query: "gmail" }):
-  → 匹配延迟工具 → pool.discover(matchedNames)
-  → 下一步 prepareStep 包含新发现的工具
-```
-
-### 核心组件
-
-| 组件                | 位置                              | 用途                                  |
-| ------------------- | --------------------------------- | ------------------------------------- |
-| `ToolDiscoveryPool` | `agent/tool-discovery.ts`         | 有状态的池，跟踪延迟和已发现的工具    |
-| `tool_search` 工具  | `agent/tools/tool-search.tool.ts` | 基于关键词的工具发现 ServerToolConfig |
-| `prepareStep`       | `agent/agent-stream.ts`           | 根据池状态返回 `activeTools`          |
-| 池创建              | `task-orchestrator.ts`            | MCP 连接后，超过阈值时创建池          |
-
-### 未激活时的行为
-
-低于 10% 阈值时，`createToolDiscovery` 返回 `null`，`tool_search` 的 `createTools()` 返回 `{}`。不进行 `activeTools`
-过滤 — 所有工具正常可见。当不需要时，该功能完全透明。
 
 ---
 

@@ -1,0 +1,133 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 840 480" font-family="'IBM Plex Mono', monospace">
+  <style>
+    @font-face {
+      font-family: 'IBM Plex Mono';
+      src: url('/fonts/ibm-plex-mono-latin.woff2') format('woff2');
+      unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+2074,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;
+      font-display: block;
+    }
+    @font-face {
+      font-family: 'IBM Plex Mono';
+      src: url('/fonts/ibm-plex-mono-latin-ext.woff2') format('woff2');
+      unicode-range: U+0100-024F,U+0259,U+1E00-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF;
+      font-display: block;
+    }
+
+    .bg { fill: transparent }
+    .text-primary { fill: #1f2937 }
+    .text-secondary { fill: #6b7280 }
+    .arrow { stroke: #9ca3af }
+    .arrow-head { fill: #9ca3af }
+    .box-ai { fill: #c7d2fe }
+    .box-tool { fill: #ccfbf1 }
+    .box-coord { fill: #fecdd3 }
+    .box-neutral { fill: #f9fafb; stroke: #d1d5db; stroke-width: 0.5 }
+    .group { stroke: #d1d5db; stroke-dasharray: 4,3; fill: none }
+
+    @media (prefers-color-scheme: dark) {
+      .text-primary { fill: #f3f4f6 }
+      .text-secondary { fill: #9ca3af }
+      .arrow { stroke: #6b7280 }
+      .arrow-head { fill: #6b7280 }
+      .box-ai { fill: #1e1b4b }
+      .box-tool { fill: #042f2e }
+      .box-coord { fill: #4c0519 }
+      .box-neutral { fill: #111827; stroke: #374151 }
+      .group { stroke: #4b5563 }
+    }
+  </style>
+
+  <defs>
+    <marker id="arr" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 0 1 L 7 4 L 0 7 z" class="arrow-head"/>
+    </marker>
+  </defs>
+
+  <rect width="840" height="480" class="bg"/>
+
+  <text x="420" y="32" class="text-primary" text-anchor="middle" dominant-baseline="central" font-size="16" font-weight="700">三种工具配置形态 (Three tool-config shapes)</text>
+  <text x="420" y="54" class="text-secondary" text-anchor="middle" dominant-baseline="central" font-size="11">一个 config key → 一个或多个 tool name → 一份或多份 input schema</text>
+
+  <!-- Column 1 -->
+  <text x="160" y="90" class="text-primary" text-anchor="middle" dominant-baseline="central" font-size="13" font-weight="700">单工具平铺</text>
+  <text x="160" y="108" class="text-secondary" text-anchor="middle" dominant-baseline="central" font-size="10">1 : 1 —— 默认形态</text>
+  <text x="160" y="126" class="text-secondary" text-anchor="middle" dominant-baseline="central" font-size="9">reflect · complete · write_todos</text>
+
+  <rect x="80" y="152" width="160" height="32" rx="8" class="box-neutral"/>
+  <text x="160" y="168" class="text-primary" text-anchor="middle" dominant-baseline="central" font-size="11" font-weight="600">reflect</text>
+  <text x="160" y="198" class="text-secondary" text-anchor="middle" dominant-baseline="central" font-size="9">config key</text>
+
+  <line x1="160" y1="216" x2="160" y2="250" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
+  <text x="172" y="232" class="text-secondary" dominant-baseline="central" font-size="9">1</text>
+
+  <rect x="80" y="260" width="160" height="32" rx="8" class="box-ai"/>
+  <text x="160" y="276" class="text-primary" text-anchor="middle" dominant-baseline="central" font-size="11" font-weight="600">reflect</text>
+  <text x="160" y="306" class="text-secondary" text-anchor="middle" dominant-baseline="central" font-size="9">tool name (AI SDK)</text>
+
+  <rect x="80" y="340" width="160" height="36" rx="8" class="box-neutral"/>
+  <text x="160" y="358" class="text-primary" text-anchor="middle" dominant-baseline="central" font-size="10">1 份扁平 schema</text>
+  <text x="160" y="398" class="text-secondary" text-anchor="middle" dominant-baseline="central" font-size="9">prompt 成本: 低</text>
+
+  <!-- Column 2 -->
+  <text x="420" y="90" class="text-primary" text-anchor="middle" dominant-baseline="central" font-size="13" font-weight="700">工具组</text>
+  <text x="420" y="108" class="text-secondary" text-anchor="middle" dominant-baseline="central" font-size="10">1 : N —— 输出异质</text>
+  <text x="420" y="126" class="text-secondary" text-anchor="middle" dominant-baseline="central" font-size="9">filesystem · memory</text>
+
+  <rect x="340" y="152" width="160" height="32" rx="8" class="box-neutral"/>
+  <text x="420" y="168" class="text-primary" text-anchor="middle" dominant-baseline="central" font-size="11" font-weight="600">filesystem</text>
+  <text x="420" y="198" class="text-secondary" text-anchor="middle" dominant-baseline="central" font-size="9">config key</text>
+
+  <line x1="420" y1="216" x2="375" y2="244" class="arrow" stroke-width="0.75" marker-end="url(#arr)"/>
+  <line x1="420" y1="216" x2="420" y2="244" class="arrow" stroke-width="0.75" marker-end="url(#arr)"/>
+  <line x1="420" y1="216" x2="465" y2="244" class="arrow" stroke-width="0.75" marker-end="url(#arr)"/>
+  <text x="485" y="224" class="text-secondary" dominant-baseline="central" font-size="9">N = 6</text>
+
+  <rect x="324" y="252" width="58" height="26" rx="6" class="box-tool"/>
+  <text x="353" y="266" class="text-primary" text-anchor="middle" dominant-baseline="central" font-size="10">ls</text>
+
+  <rect x="391" y="252" width="58" height="26" rx="6" class="box-tool"/>
+  <text x="420" y="266" class="text-primary" text-anchor="middle" dominant-baseline="central" font-size="10">read_file</text>
+
+  <rect x="458" y="252" width="58" height="26" rx="6" class="box-tool"/>
+  <text x="487" y="266" class="text-primary" text-anchor="middle" dominant-baseline="central" font-size="10">write_file</text>
+
+  <rect x="324" y="284" width="58" height="26" rx="6" class="box-tool"/>
+  <text x="353" y="298" class="text-primary" text-anchor="middle" dominant-baseline="central" font-size="10">edit_file</text>
+
+  <rect x="391" y="284" width="58" height="26" rx="6" class="box-tool"/>
+  <text x="420" y="298" class="text-primary" text-anchor="middle" dominant-baseline="central" font-size="10">grep</text>
+
+  <rect x="458" y="284" width="58" height="26" rx="6" class="box-tool"/>
+  <text x="487" y="298" class="text-primary" text-anchor="middle" dominant-baseline="central" font-size="10">glob</text>
+
+  <text x="420" y="324" class="text-secondary" text-anchor="middle" dominant-baseline="central" font-size="9">6 个 tool name (AI SDK)</text>
+
+  <rect x="340" y="340" width="160" height="36" rx="8" class="box-neutral"/>
+  <text x="420" y="358" class="text-primary" text-anchor="middle" dominant-baseline="central" font-size="10">6 份独立 schema</text>
+  <text x="420" y="398" class="text-secondary" text-anchor="middle" dominant-baseline="central" font-size="9">prompt 成本: N 份 schema</text>
+
+  <!-- Column 3 -->
+  <text x="680" y="90" class="text-primary" text-anchor="middle" dominant-baseline="central" font-size="13" font-weight="700">单工具 + actions</text>
+  <text x="680" y="108" class="text-secondary" text-anchor="middle" dominant-baseline="central" font-size="10">1 : 1 —— 判别联合 input</text>
+  <text x="680" y="126" class="text-secondary" text-anchor="middle" dominant-baseline="central" font-size="9">browser · computer-use</text>
+
+  <rect x="600" y="152" width="160" height="32" rx="8" class="box-neutral"/>
+  <text x="680" y="168" class="text-primary" text-anchor="middle" dominant-baseline="central" font-size="11" font-weight="600">browser</text>
+  <text x="680" y="198" class="text-secondary" text-anchor="middle" dominant-baseline="central" font-size="9">config key</text>
+
+  <line x1="680" y1="216" x2="680" y2="250" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
+  <text x="692" y="232" class="text-secondary" dominant-baseline="central" font-size="9">1</text>
+
+  <rect x="600" y="260" width="160" height="32" rx="8" class="box-coord"/>
+  <text x="680" y="276" class="text-primary" text-anchor="middle" dominant-baseline="central" font-size="11" font-weight="600">browser</text>
+  <text x="680" y="306" class="text-secondary" text-anchor="middle" dominant-baseline="central" font-size="9">tool name (AI SDK)</text>
+
+  <rect x="600" y="340" width="160" height="50" rx="6" class="group"/>
+  <text x="680" y="352" class="text-secondary" text-anchor="middle" dominant-baseline="central" font-size="9">oneOf 11 种 action 变体:</text>
+  <text x="680" y="367" class="text-primary" text-anchor="middle" dominant-baseline="central" font-size="9">navigate · click · type</text>
+  <text x="680" y="380" class="text-primary" text-anchor="middle" dominant-baseline="central" font-size="9">extract · screenshot · …</text>
+
+  <text x="680" y="410" class="text-secondary" text-anchor="middle" dominant-baseline="central" font-size="9">prompt 成本: 1 份 schema</text>
+
+  <text x="420" y="448" class="text-secondary" text-anchor="middle" dominant-baseline="central" font-size="10">按输出 shape 异质性选 —— 相似用"单工具 + actions"，异质用"工具组"</text>
+</svg>

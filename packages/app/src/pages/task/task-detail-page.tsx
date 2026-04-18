@@ -11,6 +11,7 @@ import { buildReconnectToStreamRequest, buildSendMessagesRequest } from "@zapvol
 import { shouldSendAutomatically } from "@zapvol/common/ai/utils";
 
 import { Island } from "@/components/layout/island";
+import { createWsFetch } from "@/api/ws-fetch-adapter";
 import { useTransport } from "@/context/transport-context";
 import { useAbortTask, useTask, useTaskMessages } from "@/hooks/queries/use-task";
 import { useTaskUIActions } from "@/stores/task-ui-store";
@@ -121,23 +122,25 @@ function TaskDetailContent({ id, title, isActive, historicMessages, streamStatus
 
   const initialMessages = useMemo(() => toZapvolMessages(historicMessages), [historicMessages]);
 
-  // Transport: send messages + reconnect to stream
-  // On web: default fetch (HTTP to server). On desktop: customFetch (IPC to main process).
-  const transport = useMemo(
-    () =>
-      new DefaultChatTransport({
-        api: `/api/tasks/${id}/messages`,
-        credentials: "include",
-        fetch: customFetch,
-        prepareSendMessagesRequest: (options) => {
-          return buildSendMessagesRequest(options);
-        },
-        prepareReconnectToStreamRequest: (options) => {
-          return buildReconnectToStreamRequest(options);
-        },
-      }),
-    [id, customFetch],
-  );
+  // Transport: send messages + reconnect to stream.
+  // Default path: HTTP POST → SSE response. Desktop uses IPC via `customFetch`.
+  // Opt-in WS path (VITE_TASK_WS_TRANSPORT=1, web only): `createWsFetch` intercepts
+  // the POST and streams frames over the shared WebSocket singleton. SSE path is
+  // unchanged; the WS path stays off unless explicitly enabled.
+  const transport = useMemo(() => {
+    const useWs = !customFetch && import.meta.env.VITE_TASK_WS_TRANSPORT === "1";
+    return new DefaultChatTransport({
+      api: `/api/tasks/${id}/messages`,
+      credentials: "include",
+      fetch: useWs ? createWsFetch() : customFetch,
+      prepareSendMessagesRequest: (options) => {
+        return buildSendMessagesRequest(options);
+      },
+      prepareReconnectToStreamRequest: (options) => {
+        return buildReconnectToStreamRequest(options);
+      },
+    });
+  }, [id, customFetch]);
 
   // useChat: messages from initialMessages, resume by streamStatus, sendAutomaticallyWhen for auto-send
   const {

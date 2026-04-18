@@ -1,9 +1,9 @@
 import { memo } from "react";
-import { Zap } from "lucide-react";
 
 import type { MessageData, ToolComponentProps, ZapvolMessage, ZapvolMessagePart } from "@zapvol/common";
 
 import { Message, MessageBranch, MessageBranchContent } from "@/components/ai-elements/message";
+import { ZapvolLogo } from "@/components/zapvol-logo";
 import { useAgentMessage } from "@/hooks/use-agent-message";
 
 import { MessageFooter } from "./message-footer";
@@ -76,7 +76,7 @@ function AgentMessageView({
         <Message from={message.role as "user" | "assistant"} key={message.id}>
           {message.role === "assistant" && (
             <div className="text-foreground/80 mb-2 flex items-center text-sm">
-              <Zap className="text-primary size-5" />
+              <ZapvolLogo animated={isActiveStream} className="size-5" />
             </div>
           )}
           <div className="flex flex-col gap-1.5 text-sm">
@@ -109,7 +109,7 @@ function LegacyMessageView({ message }: { message: MessageData }) {
     <Message from={message.role}>
       {message.role === "assistant" && (
         <div className="text-foreground/80 mb-2 flex items-center text-sm">
-          <Zap className="text-primary size-5" />
+          <ZapvolLogo className="size-5" />
         </div>
       )}
       <div className="flex flex-col gap-1.5 text-sm">

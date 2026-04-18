@@ -4,7 +4,7 @@ description:
   Data part protocol, transport-agnostic StreamWriter, and Redis-backed resumable SSE with Promise chain ordering
   guarantees
 lang: en
-order: 10
+order: 11
 ---
 
 ## Overview
@@ -13,11 +13,12 @@ The agent produces a continuous stream of output during execution — text token
 notifications, and metadata. This stream must be delivered reliably to the client across potentially unstable network
 connections, and must work identically on both web (SSE) and desktop (IPC) platforms.
 
-The streaming architecture has three layers:
+The streaming architecture has four layers:
 
 1. **StreamWriter** — Transport-agnostic event output interface
 2. **Data Part Protocol** — Custom events multiplexed alongside AI SDK content
-3. **Resumable SSE** — Redis-backed stream recovery for web clients
+3. **Task Transport** — SSE (default) or WebSocket alternative, both carrying the same frame format
+4. **Resumable SSE** — Redis-backed stream recovery, SSE path only
 
 ---
 
@@ -32,11 +33,12 @@ export interface StreamWriter {
 }
 ```
 
-| Platform      | Implementation                |
-| ------------- | ----------------------------- |
-| Web (SSE)     | Wraps `UIMessageStreamWriter` |
-| WebSocket     | Wraps `wsRoom.broadcast()`    |
-| Desktop (IPC) | Wraps Electron IPC send       |
+| Platform            | Implementation                                                                     |
+| ------------------- | ---------------------------------------------------------------------------------- |
+| Web — SSE (default) | Wraps `UIMessageStreamWriter` from `createUIMessageStream({ execute })`            |
+| Web — WebSocket     | Same `UIMessageStreamWriter`; frames are piped to `wsRoom.send(connectionId, ...)` |
+| Chat broadcast      | Room-wide fan-out via `wsRoom.broadcast()` (text-only, chat service only)          |
+| Desktop (IPC)       | Wraps Electron IPC send                                                            |
 
 Events are classified as **persistent** (stored in message history via `context.write()`) or **transient** (displayed
 but not persisted via `context.writeTransient()`). State transitions and notifications are typically transient; tool
@@ -77,6 +79,49 @@ The `messageMetadata` callback attaches timing and usage data to stream messages
 | `completedAt`     | Stream finish                  | Total execution duration      |
 | `totalUsage`      | Stream finish                  | Token counts (input + output) |
 | `finishReason`    | Stream finish                  | Why the agent stopped         |
+
+---
+
+## Task Transport — SSE (default) vs WebSocket (opt-in)
+
+![SSE vs WebSocket transport](/docs/images/task-transport-sse-vs-ws.svg)
+
+The orchestrator exposes **one stream core** (`buildUiStream`) and two transport wrappers on the same class:
+
+| Wrapper     | Entry                          | Client reaches it via                                        | Wire format                                                                   |
+| ----------- | ------------------------------ | ------------------------------------------------------------ | ----------------------------------------------------------------------------- |
+| `execute`   | `POST /api/tasks/:id/messages` | `DefaultChatTransport` with standard `fetch`                 | SSE frames `data: <UIMessageChunk JSON>\n\n`                                  |
+| `executeWs` | `task:stream:start` on `/ws`   | `DefaultChatTransport` with `createWsFetch()` synthetic body | WS text frames `{ type: "task:stream:frame", taskId, frame: UIMessageChunk }` |
+
+**Key property — format equivalence**: `toUIMessageStream()` produces the same `UIMessageChunk` JSON objects in both
+paths. SSE adds a `data:` prefix; WS wraps in an envelope. The agent engine, writer, and `useChat` consumer are
+completely transport-agnostic.
+
+### When to pick which
+
+| Factor              | SSE                                                           | WebSocket                                                                                                        |
+| ------------------- | ------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| Default             | ✅ On unless `VITE_TASK_WS_TRANSPORT=1`                       | Opt-in                                                                                                           |
+| Resume after drop   | ✅ Redis-backed `streamContext.saveStream` (see next section) | ❌ None — reconnect refetches DB history; in-flight frames lost                                                  |
+| Connection model    | One HTTP request per task run                                 | One long-lived socket shared with chat + any future features                                                     |
+| Desktop             | n/a — desktop uses IPC                                        | n/a — `customFetch` short-circuits WS                                                                            |
+| Multi-process infra | Redis Streams for resume                                      | Redis Pub/Sub already in `wsRoom` for chat broadcast; point-to-point via `wsRoom.send(connectionId)` bypasses it |
+
+SSE remains the recommended default because of resume. WebSocket is useful for eventual bidirectional features (cheaper
+abort round-trip, live cursor hints, shared socket with chat/presence) and for environments where SSE is blocked.
+
+### Abort flow (identical on both transports)
+
+The client's Stop button always goes through `POST /api/tasks/:id/abort`. That handler calls `taskOrchestrator.abort`,
+which runs two steps in order:
+
+1. `taskService.abort(userId, taskId)` — ownership check + `isActive=false`. Throws on unauthorized access.
+2. `abortManager.abort(taskId)` — fires the `AbortSignal` passed into `runAgentStream`, interrupting the LLM at its next
+   await point.
+
+The WS `task:stream:abort` message routes to the same orchestrator method, so the two transports have byte-identical
+Stop semantics. (Client-side, useChat's internal signal aborts only detach the local consumer — they do **not** fire an
+abort to the server, matching SSE's behavior when the HTTP connection drops.)
 
 ---
 

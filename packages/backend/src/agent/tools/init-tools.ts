@@ -8,6 +8,7 @@
 import { TOOL_CONFIG_METAS, TOOL_NAME_TO_KEY } from "@zapvol/common";
 
 import { askUserQuestionServerConfig } from "./ask-user-question.tool";
+import { browserServerConfig } from "./browser.tool";
 import { completeServerConfig } from "./complete.tool";
 import { confirmServerConfig } from "./confirm.tool";
 import { exaCompanySearchServerConfig, exaPeopleSearchServerConfig } from "./exa-search.tool";
@@ -43,6 +44,7 @@ export function initToolRegistry() {
   toolRegistry.register(exaPeopleSearchServerConfig);
   toolRegistry.register(exaCompanySearchServerConfig);
   toolRegistry.register(toolSearchServerConfig);
+  toolRegistry.register(browserServerConfig);
 
   // Advanced tools — higher-level reasoning / execution
   toolRegistry.register(reflectServerConfig);

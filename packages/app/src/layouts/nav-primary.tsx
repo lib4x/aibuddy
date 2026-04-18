@@ -13,6 +13,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
+import { ZapvolLogo } from "@/components/zapvol-logo";
 import { usePlatform } from "@/context/platform-context";
 import { useRouter } from "@/context/router-context";
 import { useLogout, useSession } from "@/hooks/use-auth";
@@ -42,26 +43,6 @@ function NavItem({ config, isActive }: { config: ModuleConfig; isActive: boolean
         {config.label}
       </TooltipContent>
     </Tooltip>
-  );
-}
-
-function ZapvolLogo() {
-  return (
-    <svg viewBox="0 0 1024 1024" className="size-7" aria-label="Zapvol">
-      <path d="M678.4 0L262.4 422.4l211.2 134.4L339.2 1024l422.4-512-204.8-121.6z" fill="#FBBF24" />
-      <path
-        d="M243.2 448c-12.8-6.4-19.2-12.8-19.2-25.6s0-19.2 12.8-25.6L576 57.6 512 25.6 76.8 275.2v499.2L332.8 921.6l96-345.6-185.6-128z"
-        fill="#3B82F6"
-      />
-      <path
-        d="M524.8 377.6l83.2-256-294.4 294.4L486.4 531.2c19.2 6.4 25.6 19.2 19.2 38.4l-89.6 307.2 288-358.4L537.6 422.4c-12.8-12.8-19.2-25.6-12.8-44.8z"
-        fill="#FBBF24"
-      />
-      <path
-        d="M678.4 121.6l-83.2 256 179.2 108.8c6.4 6.4 12.8 12.8 19.2 25.6 0 12.8 0 19.2-6.4 25.6L422.4 979.2 512 1024l435.2-249.6v-499.2l-268.8-153.6z"
-        fill="#3B82F6"
-      />
-    </svg>
   );
 }
 
@@ -162,7 +143,7 @@ export function NavPrimary() {
     <TooltipProvider delayDuration={300}>
       <nav className="bg-sidebar-nav flex h-full w-10 flex-col items-center">
         <div className="flex h-14 w-full shrink-0 items-center justify-center pt-1">
-          <ZapvolLogo />
+          <ZapvolLogo className="size-7" />
         </div>
 
         <div className="flex flex-1 flex-col items-center gap-1 pt-1">

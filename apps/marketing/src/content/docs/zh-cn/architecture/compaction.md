@@ -2,7 +2,7 @@
 title: 上下文压缩
 description: 三级渐进式压缩 — 轮次降级、逐工具语义截断，以及 Stage-aware / LLM 摘要与外部存储
 lang: zh-cn
-order: 8
+order: 9
 ---
 
 ## 概述

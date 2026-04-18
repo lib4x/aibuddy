@@ -4,7 +4,7 @@ description:
   The write_todos planning tool with server-side invariant enforcement — execution pipeline, agent streaming
   integration, and frontend rendering
 lang: en
-order: 12
+order: 13
 ---
 
 ## 1. Overview

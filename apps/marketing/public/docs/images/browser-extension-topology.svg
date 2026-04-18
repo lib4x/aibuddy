@@ -1,0 +1,128 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 520" font-family="'IBM Plex Mono', monospace">
+  <style>
+    @font-face {
+      font-family: 'IBM Plex Mono';
+      src: url('/fonts/ibm-plex-mono-latin.woff2') format('woff2');
+      unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+2074,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;
+      font-display: block;
+    }
+    @font-face {
+      font-family: 'IBM Plex Mono';
+      src: url('/fonts/ibm-plex-mono-latin-ext.woff2') format('woff2');
+      unicode-range: U+0100-024F,U+0259,U+1E00-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF;
+      font-display: block;
+    }
+
+    .bg { fill: transparent }
+    .text-primary { fill: #1f2937 }
+    .text-secondary { fill: #6b7280 }
+    .arrow { stroke: #9ca3af }
+    .arrow-head { fill: #9ca3af }
+    .box-ai { fill: #c7d2fe }
+    .box-coord { fill: #fecdd3 }
+    .box-user { fill: #bbf7d0 }
+    .box-neutral { fill: #f9fafb; stroke: #d1d5db; stroke-width: 0.5 }
+
+    @media (prefers-color-scheme: dark) {
+      .text-primary { fill: #f3f4f6 }
+      .text-secondary { fill: #9ca3af }
+      .arrow { stroke: #6b7280 }
+      .arrow-head { fill: #6b7280 }
+      .box-ai { fill: #1e1b4b }
+      .box-coord { fill: #4c0519 }
+      .box-user { fill: #052e16 }
+      .box-neutral { fill: #111827; stroke: #374151 }
+    }
+  </style>
+
+  <defs>
+    <marker id="arr" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 0 1 L 7 4 L 0 7 z" class="arrow-head"/>
+    </marker>
+  </defs>
+
+  <rect width="900" height="520" class="bg"/>
+
+  <text x="450" y="32" class="text-primary" text-anchor="middle" dominant-baseline="central" font-size="16" font-weight="700">Browser Use Agent — Runtime Topology</text>
+  <text x="450" y="54" class="text-secondary" text-anchor="middle" dominant-baseline="central" font-size="11">Backend ↔ Extension ↔ CDP target</text>
+
+  <!-- Zone 1: Backend -->
+  <rect x="40" y="96" width="230" height="370" rx="8" class="box-ai"/>
+  <text x="155" y="120" class="text-primary" text-anchor="middle" dominant-baseline="central" font-size="13" font-weight="700">Backend</text>
+  <text x="155" y="138" class="text-secondary" text-anchor="middle" dominant-baseline="central" font-size="10">server or desktop</text>
+
+  <rect x="58" y="168" width="194" height="40" rx="8" class="box-neutral"/>
+  <text x="155" y="184" class="text-primary" text-anchor="middle" dominant-baseline="central" font-size="11" font-weight="600">browser tool</text>
+  <text x="155" y="198" class="text-secondary" text-anchor="middle" dominant-baseline="central" font-size="9">action discriminated union</text>
+
+  <rect x="58" y="220" width="194" height="40" rx="8" class="box-neutral"/>
+  <text x="155" y="236" class="text-primary" text-anchor="middle" dominant-baseline="central" font-size="11" font-weight="600">context.browserBridge</text>
+  <text x="155" y="250" class="text-secondary" text-anchor="middle" dominant-baseline="central" font-size="9">per-user injection</text>
+
+  <rect x="58" y="272" width="194" height="40" rx="8" class="box-neutral"/>
+  <text x="155" y="288" class="text-primary" text-anchor="middle" dominant-baseline="central" font-size="11" font-weight="600">BrowserBridgePool</text>
+  <text x="155" y="302" class="text-secondary" text-anchor="middle" dominant-baseline="central" font-size="9">userId → ws</text>
+
+  <rect x="58" y="324" width="194" height="48" rx="8" class="box-neutral"/>
+  <text x="155" y="340" class="text-primary" text-anchor="middle" dominant-baseline="central" font-size="11" font-weight="600">WS endpoint</text>
+  <text x="155" y="355" class="text-secondary" text-anchor="middle" dominant-baseline="central" font-size="9">Hono /ws/browser</text>
+  <text x="155" y="367" class="text-secondary" text-anchor="middle" dominant-baseline="central" font-size="9">or ws://127.0.0.1:48123</text>
+
+  <text x="155" y="400" class="text-secondary" text-anchor="middle" dominant-baseline="central" font-size="9">pairing-token authenticated</text>
+
+  <!-- Zone 2: Extension -->
+  <rect x="350" y="96" width="240" height="370" rx="8" class="box-coord"/>
+  <text x="470" y="120" class="text-primary" text-anchor="middle" dominant-baseline="central" font-size="13" font-weight="700">Chrome Extension</text>
+  <text x="470" y="138" class="text-secondary" text-anchor="middle" dominant-baseline="central" font-size="10">background service worker</text>
+
+  <rect x="368" y="168" width="204" height="40" rx="8" class="box-neutral"/>
+  <text x="470" y="184" class="text-primary" text-anchor="middle" dominant-baseline="central" font-size="11" font-weight="600">ws-client</text>
+  <text x="470" y="198" class="text-secondary" text-anchor="middle" dominant-baseline="central" font-size="9">handshake + reconnect</text>
+
+  <rect x="368" y="220" width="204" height="40" rx="8" class="box-neutral"/>
+  <text x="470" y="236" class="text-primary" text-anchor="middle" dominant-baseline="central" font-size="11" font-weight="600">session-manager</text>
+  <text x="470" y="250" class="text-secondary" text-anchor="middle" dominant-baseline="central" font-size="9">allowlist + TTL gate</text>
+
+  <rect x="368" y="272" width="204" height="40" rx="8" class="box-neutral"/>
+  <text x="470" y="288" class="text-primary" text-anchor="middle" dominant-baseline="central" font-size="11" font-weight="600">action-dispatcher</text>
+  <text x="470" y="302" class="text-secondary" text-anchor="middle" dominant-baseline="central" font-size="9">scope check → CDP call</text>
+
+  <rect x="368" y="324" width="204" height="48" rx="8" class="box-neutral"/>
+  <text x="470" y="340" class="text-primary" text-anchor="middle" dominant-baseline="central" font-size="11" font-weight="600">debugger-controller</text>
+  <text x="470" y="355" class="text-secondary" text-anchor="middle" dominant-baseline="central" font-size="9">Input.dispatchMouseEvent</text>
+  <text x="470" y="367" class="text-secondary" text-anchor="middle" dominant-baseline="central" font-size="9">Page.captureScreenshot...</text>
+
+  <text x="470" y="400" class="text-secondary" text-anchor="middle" dominant-baseline="central" font-size="9">popup + options = thin UI</text>
+
+  <!-- Zone 3: Target Tab -->
+  <rect x="680" y="220" width="180" height="160" rx="8" class="box-user"/>
+  <text x="770" y="246" class="text-primary" text-anchor="middle" dominant-baseline="central" font-size="13" font-weight="700">Target Tab</text>
+  <text x="770" y="264" class="text-secondary" text-anchor="middle" dominant-baseline="central" font-size="10">user's logged-in page</text>
+
+  <text x="770" y="300" class="text-primary" text-anchor="middle" dominant-baseline="central" font-size="10">DOM + cookies</text>
+  <text x="770" y="318" class="text-primary" text-anchor="middle" dominant-baseline="central" font-size="10">real event.isTrusted</text>
+  <text x="770" y="346" class="text-secondary" text-anchor="middle" dominant-baseline="central" font-size="9">Gmail · intranet · SaaS</text>
+
+  <!-- WS arrows between Backend and Extension -->
+  <line x1="272" y1="180" x2="368" y2="180" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
+  <text x="320" y="173" class="text-secondary" text-anchor="middle" dominant-baseline="central" font-size="9">request</text>
+
+  <line x1="368" y1="236" x2="272" y2="236" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
+  <text x="320" y="229" class="text-secondary" text-anchor="middle" dominant-baseline="central" font-size="9">response</text>
+
+  <line x1="368" y1="292" x2="272" y2="292" class="arrow" stroke-width="1" stroke-dasharray="4,3" marker-end="url(#arr)"/>
+  <text x="320" y="285" class="text-secondary" text-anchor="middle" dominant-baseline="central" font-size="9">event</text>
+
+  <text x="320" y="348" class="text-primary" text-anchor="middle" dominant-baseline="central" font-size="11" font-weight="600">WebSocket</text>
+  <text x="320" y="364" class="text-secondary" text-anchor="middle" dominant-baseline="central" font-size="9">hello / ack / reject</text>
+
+  <!-- CDP arrow from debugger-controller to target tab -->
+  <path d="M 572 348 H 625 V 300 H 680" class="arrow" stroke-width="1" stroke-dasharray="4,3" fill="none" marker-end="url(#arr)"/>
+  <text x="625" y="290" class="text-secondary" text-anchor="middle" dominant-baseline="central" font-size="9">chrome.debugger</text>
+  <text x="625" y="272" class="text-secondary" text-anchor="middle" dominant-baseline="central" font-size="9">CDP commands</text>
+
+  <!-- Bottom legend / caption -->
+  <text x="155" y="440" class="text-secondary" text-anchor="middle" dominant-baseline="central" font-size="9">agent issues actions</text>
+  <text x="470" y="440" class="text-secondary" text-anchor="middle" dominant-baseline="central" font-size="9">extension enforces scope</text>
+  <text x="770" y="440" class="text-secondary" text-anchor="middle" dominant-baseline="central" font-size="9">CDP executes on real tab</text>
+</svg>

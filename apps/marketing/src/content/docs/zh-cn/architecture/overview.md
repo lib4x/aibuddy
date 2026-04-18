@@ -15,11 +15,14 @@ Zapvol 的架构以**跨平台最大化代码复用**为目标，同时保持严
 2. **通过工厂函数实现依赖反转** — 遵循依赖反转原则（DIP），服务接受仓储 _接口_
    作为构造参数，从不接受具体数据库驱动。同一个 `createTaskService(repo)`
    在 PostgreSQL 和 SQLite 上行为完全一致 — 调用方在组装时决定存储后端。
-3. **无环依赖图**
-   — 包之间构成严格的 DAG：`common → backend → server|desktop`，`common → app → web|desktop`。违反此图的导入在代码审查时被捕获。没有运行时强制 — 架构信任此图，此图通过约定来维护。
+3. **无环依赖图** —包之间构成严格的 DAG：`common → backend → server|desktop`、`common → app → web|desktop`，以及
+   `common → browser-extension`（BUA 仅依赖 `common`
+   —— 详见下文依赖关系图）。违反此图的导入在代码审查时被捕获。没有运行时强制 ——架构信任此图，此图通过约定来维护。
 
-这三个不变量共同确保了**添加新平台（如 mobile）只需编写适配器**
-— 为新存储引擎实现仓储、为新 IPC 机制编写传输封装 — 而所有业务逻辑、UI 组件和类型契约保持不变。
+这三个不变量共同确保了**添加新的 SPA 形态 surface（如 mobile）只需编写适配器**
+—为新存储引擎实现仓储、为新 IPC 机制编写传输封装 — 而所有业务逻辑、UI 组件和类型契约保持不变。运行时根本不同的 surface
+—— 例如 Chrome 扩展（BUA）的 Service Worker + content script 沙箱无法承载 `@zapvol/app`
+——则**与共享代码库并列存在**而非复用，仅共享 `@zapvol/common` 的类型契约和跨切协议 schema。
 
 ---
 
@@ -32,10 +35,11 @@ zapvol/
 │   ├── backend/   @zapvol/backend  — 服务、仓储接口、Agent 引擎、基础设施
 │   └── app/       @zapvol/app      — React 组件、hooks、页面、i18n、服务契约
 ├── apps/
-│   ├── web/       — Web 前端（Vite + React，端口 8000）
-│   ├── server/    @zapvol/server   — API 服务器（Hono + Node，端口 8001）
-│   ├── desktop/   @zapvol/desktop  — Electron 桌面应用（端口 8002）
-│   └── marketing/ — 文档 & 营销站点（Astro，端口 8004）
+│   ├── web/               — Web 前端（Vite + React，端口 8000）
+│   ├── server/            @zapvol/server   — API 服务器（Hono + Node，端口 8001）
+│   ├── desktop/           @zapvol/desktop  — Electron 桌面应用（端口 8002）
+│   ├── browser-extension/ — Chrome MV3 扩展（WXT + React）— Browser Use Agent (BUA)
+│   └── marketing/         — 文档 & 营销站点（Astro，端口 8004）
 ```
 
 `packages/` 与 `apps/` 的分割反映了一个根本区分：**packages 是库**（被导入，从不部署），而
@@ -54,6 +58,11 @@ schema 和纯函数工具 — 零 I/O、零状态、零副作用。此约束确�
 涉及 I/O、数据库或外部服务的共享逻辑放在 `@zapvol/backend`
 中。这条边界是刻意设置的：`@zapvol/app`（发布到浏览器）绝不能导入 `@zapvol/backend`（依赖 Node.js
 API）。违反此规则将导致服务端代码被打包进客户端。
+
+**`apps/browser-extension` 是共享代码库模型的有意例外**。它**只能**依赖 `@zapvol/common`，**不能**依赖 `@zapvol/app` 或
+`@zapvol/backend`。Chrome MV3 运行时没有 Node API，workspace 打包超过 CSP 与体积预算，且 Service Worker + content
+script 的生命周期与 SPA 进程模型有根本差异。因此扩展在自己物理隔离的代码库中**镜像**了同一套 5-layer 模式，仅共享
+`@zapvol/common` 中的类型契约（特别是定义 Agent ↔ 扩展协议的 `browser-bridge` schemas）。
 
 ---
 
@@ -87,7 +96,7 @@ interface Services {
   task: TaskService;
   chat: ChatService;
   agent: AgentService;
-  // ... 10+ 领域契约
+  // ... 每个业务领域一项
 }
 
 const ServiceContext = createContext<Services | null>(null);
@@ -138,9 +147,10 @@ export function createTaskService(): TaskService {
 两者都通过 TypeScript 的结构化类型系统满足 `TaskService` — 无需显式 `implements`
 关键字，无运行时注册。如果方法签名产生偏差，编译器在构建时捕获。
 
-### 类型安全的路由处理器
+### 类型安全的路由处理器（Server）
 
-服务端路由使用声明式 `h()` 封装，将认证、Zod 校验和业务处理组合到单个 Hono 中间件中：
+路由层是平台特定的 —— 服务端用 Hono 路由，桌面端用 IPC handlers，两者都委托给 `@zapvol/backend`
+的同一份共享服务。在服务端，路由使用声明式 `h()` 封装，将认证、Zod 校验和业务处理组合到单个 Hono 中间件中：
 
 ```typescript
 // apps/server/src/routes/tasks.ts
@@ -169,17 +179,21 @@ type HandlerContext<TAuth, TBody, TQuery> = { params: Record<string, string> } &
 
 ![平台抽象](/docs/images/architecture-platform_zh.svg)
 
+本节对比的是**承载 Agent runtime 的两个 surface** —— Web（Server）与 Desktop（Electron）。Browser Extension (BUA)
+**有意不作为单独一列** —— 因为它**不承载 Agent**：Agent 跑在 Web 或 Desktop 上，BUA 是 Agent 通过 `BrowserBridge`
+使用的远程操控客户端。BUA 的架构定位详见 [BUA 概览](/docs/zh-cn/browser-extension/overview)。
+
 ### 对比矩阵
 
 | 关注点   | Web（Server）                          | Desktop（Electron）               |
 | -------- | -------------------------------------- | --------------------------------- |
 | 数据库   | PostgreSQL via Drizzle ORM             | SQLite via better-sqlite3         |
-| 传输     | HTTP / SSE（Hono 路由）                | IPC（Electron 异步处理器）        |
-| 认证     | better-auth + JWT（HTTP-only cookies） | 本地存根（无远程认证）            |
+| 传输     | HTTP / SSE（默认）或 WebSocket         | IPC（Electron 异步处理器）        |
+| 认证     | better-auth + JWT（HTTP-only cookies） | 硬编码 `local-user`，无 auth flow |
 | 文件存储 | Cloudflare R2（S3 兼容 API）           | 本地文件系统                      |
 | 密钥加密 | AES-256 静态加密                       | Electron SafeStorage（OS 钥匙串） |
 | 沙箱     | Node / Daytona / E2B（可配置）         | Node（仅本地文件系统）            |
-| 流恢复   | Redis 支持的可恢复 SSE                 | 直接 IPC 事件通道                 |
+| 流恢复   | Redis 支持的可恢复 SSE（仅 SSE 路径）  | 直接 IPC 事件通道                 |
 
 ### Desktop 组装根
 
@@ -192,7 +206,7 @@ export function registerAllHandlers(db: DesktopDatabase, getWindow: () => Browse
   const taskService = createTaskService(taskRepo); // 和服务端完全相同的工厂 — 来自 @zapvol/backend
 
   registerTaskHandlers(taskService); // 薄 IPC 胶水 → 共享服务
-  // ... 对所有 12 个领域重复
+  // ... 对每个领域重复
 }
 ```
 
@@ -203,7 +217,9 @@ _完全相同的函数_。唯一的差异是传入的仓储：服务端是 Postg
 
 ## 基础设施接口
 
-`@zapvol/backend` 定义了四个基础设施接口，用于抽象平台特定的关注点。每个平台提供各自的实现，在组装时注入。
+`@zapvol/backend`
+定义了一组基础设施接口（_ports_），用于抽象平台特定的关注点。每个平台提供各自的实现，在组装时注入。其中 `ISandbox` 与
+`BrowserBridge` 两个接口因为直接决定了 Agent 能做什么，单独走查；其余在本节末尾以表格列出。
 
 ### ISandbox
 
@@ -242,6 +258,18 @@ export interface ISandbox {
 type SandboxConfig = NodeSandboxConfig | DaytonaSandboxConfig | E2BSandboxConfig;
 ```
 
+### BrowserBridge
+
+`BrowserBridge` 是 BUA 在后端侧的 port。Agent 的 `browser` 工具把每一个动作都通过 `BrowserBridge.request()`
+派发；平台决定调用如何抵达用户的扩展：
+
+- **Server** —— Hono WebSocket endpoint 按用户池化扩展连接；某用户的 bridge 实例解析为该用户当前活跃的 socket。
+- **Desktop** —— Electron 主进程在 loopback 启动 WebSocket 服务（`127.0.0.1:48123`），通过 per-machine pairing
+  token 鉴权；bridge 解析为本机唯一连接。
+
+scope 校验（per-domain allowlist）和会话 TTL 都在**扩展侧**执行，因此后端把
+`{ ok: false, error: "scope_violation" | "session_expired" }` 视为权威结果 —— Agent 没有任何机会绕过用户授权。
+
 ### 其他基础设施端口
 
 | 接口                  | 职责                                   | Server 适配器           | Desktop 适配器       |
@@ -249,6 +277,9 @@ type SandboxConfig = NodeSandboxConfig | DaytonaSandboxConfig | E2BSandboxConfig
 | `FileStorage`         | 持久化上传文件和压缩卸载数据           | Cloudflare R2（S3 API） | 本地文件系统         |
 | `KeyEncryption`       | 静态加密敏感数据（API 密钥、MCP 凭证） | AES-256 加密            | Electron SafeStorage |
 | `OAuthTokenRefresher` | 刷新 MCP 服务器连接的过期 OAuth 令牌   | 真实 OAuth 提供商调用   | No-op（本地模式）    |
+| `JobQueue`            | 后台任务执行（标题生成、压缩等）       | 持久化队列              | 进程内队列           |
+| `TaskLock`            | 防止同一任务并发执行                   | Redis 支持              | 内存                 |
+| `StreamBuffer`        | 缓冲 SSE 事件以支持可恢复流            | Redis 支持              | n/a（直接 IPC）      |
 
 ---
 

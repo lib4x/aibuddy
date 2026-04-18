@@ -1,0 +1,116 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 780 560" font-family="'IBM Plex Mono', monospace">
+  <style>
+    @font-face {
+      font-family: 'IBM Plex Mono';
+      src: url('/fonts/ibm-plex-mono-latin.woff2') format('woff2');
+      unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+2074,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;
+      font-display: block;
+    }
+    @font-face {
+      font-family: 'IBM Plex Mono';
+      src: url('/fonts/ibm-plex-mono-latin-ext.woff2') format('woff2');
+      unicode-range: U+0100-024F,U+0259,U+1E00-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF;
+      font-display: block;
+    }
+
+    .bg { fill: transparent }
+    .text-primary { fill: #1f2937 }
+    .text-secondary { fill: #6b7280 }
+    .arrow { stroke: #9ca3af }
+    .arrow-head { fill: #9ca3af }
+    .box-data { fill: #bfdbfe }
+    .box-tool { fill: #ccfbf1 }
+    .box-warn { fill: #fef3c7 }
+    .box-user { fill: #bbf7d0 }
+    .box-neutral { fill: #f9fafb; stroke: #d1d5db; stroke-width: 0.5 }
+    .group { stroke: #d1d5db; stroke-dasharray: 4,3; fill: none }
+
+    @media (prefers-color-scheme: dark) {
+      .text-primary { fill: #f3f4f6 }
+      .text-secondary { fill: #9ca3af }
+      .arrow { stroke: #6b7280 }
+      .arrow-head { fill: #6b7280 }
+      .box-data { fill: #1e3a5f }
+      .box-tool { fill: #042f2e }
+      .box-warn { fill: #451a03 }
+      .box-user { fill: #052e16 }
+      .box-neutral { fill: #111827; stroke: #374151 }
+      .group { stroke: #4b5563 }
+    }
+  </style>
+
+  <defs>
+    <marker id="arr" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 0 1 L 7 4 L 0 7 z" class="arrow-head"/>
+    </marker>
+  </defs>
+
+  <rect width="780" height="560" class="bg"/>
+
+  <text x="390" y="30" class="text-primary" text-anchor="middle" dominant-baseline="central" font-size="16" font-weight="700">多步骤 BUA —— 抓取候选人详情</text>
+  <text x="390" y="52" class="text-secondary" text-anchor="middle" dominant-baseline="central" font-size="11">观察 · 执行 · 同步 —— 按候选人循环</text>
+
+  <!-- Legend -->
+  <rect x="144" y="74" width="14" height="14" rx="3" class="box-data"/>
+  <text x="164" y="82" class="text-secondary" dominant-baseline="central" font-size="10">观察 (extract)</text>
+  <rect x="298" y="74" width="14" height="14" rx="3" class="box-tool"/>
+  <text x="318" y="82" class="text-secondary" dominant-baseline="central" font-size="10">执行 (click/type)</text>
+  <rect x="458" y="74" width="14" height="14" rx="3" class="box-warn"/>
+  <text x="478" y="82" class="text-secondary" dominant-baseline="central" font-size="10">同步 (wait_for)</text>
+  <rect x="582" y="74" width="14" height="14" rx="3" class="box-user"/>
+  <text x="602" y="82" class="text-secondary" dominant-baseline="central" font-size="10">最终 (模型文本)</text>
+
+  <!-- Step 1 -->
+  <rect x="200" y="110" width="380" height="34" rx="8" class="box-data"/>
+  <text x="218" y="127" class="text-primary" dominant-baseline="central" font-size="11" font-weight="700">①</text>
+  <text x="246" y="127" class="text-primary" dominant-baseline="central" font-size="11" font-weight="600">extract()</text>
+  <text x="572" y="127" class="text-secondary" text-anchor="end" dominant-baseline="central" font-size="10">勘察整页 · 一次</text>
+
+  <line x1="390" y1="148" x2="390" y2="168" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
+
+  <rect x="40" y="176" width="660" height="254" rx="8" class="group"/>
+  <text x="60" y="194" class="text-primary" dominant-baseline="central" font-size="12" font-weight="700">按候选人循环 (Per-candidate loop)</text>
+  <text x="658" y="194" class="text-secondary" text-anchor="end" dominant-baseline="central" font-size="10">× N</text>
+
+  <rect x="60" y="212" width="600" height="30" rx="6" class="box-warn"/>
+  <text x="78" y="227" class="text-primary" dominant-baseline="central" font-size="11" font-weight="700">②</text>
+  <text x="106" y="227" class="text-primary" dominant-baseline="central" font-size="11" font-weight="600">wait_for(".candidate-row", 5000)</text>
+  <text x="652" y="227" class="text-secondary" text-anchor="end" dominant-baseline="central" font-size="10">列表渲染完</text>
+
+  <rect x="60" y="246" width="600" height="30" rx="6" class="box-tool"/>
+  <text x="78" y="261" class="text-primary" dominant-baseline="central" font-size="11" font-weight="700">③</text>
+  <text x="106" y="261" class="text-primary" dominant-baseline="central" font-size="11" font-weight="600">click(".candidate-row:nth-child(i) .view-btn")</text>
+  <text x="652" y="261" class="text-secondary" text-anchor="end" dominant-baseline="central" font-size="10">打开详情</text>
+
+  <rect x="60" y="280" width="600" height="30" rx="6" class="box-warn"/>
+  <text x="78" y="295" class="text-primary" dominant-baseline="central" font-size="11" font-weight="700">④</text>
+  <text x="106" y="295" class="text-primary" dominant-baseline="central" font-size="11" font-weight="600">wait_for(".candidate-detail[aria-hidden='false']")</text>
+  <text x="652" y="295" class="text-secondary" text-anchor="end" dominant-baseline="central" font-size="10">面板可见</text>
+
+  <rect x="60" y="314" width="600" height="30" rx="6" class="box-data"/>
+  <text x="78" y="329" class="text-primary" dominant-baseline="central" font-size="11" font-weight="700">⑤</text>
+  <text x="106" y="329" class="text-primary" dominant-baseline="central" font-size="11" font-weight="600">extract(".candidate-detail")</text>
+  <text x="652" y="329" class="text-secondary" text-anchor="end" dominant-baseline="central" font-size="10">读联系方式</text>
+
+  <rect x="60" y="348" width="600" height="30" rx="6" class="box-tool"/>
+  <text x="78" y="363" class="text-primary" dominant-baseline="central" font-size="11" font-weight="700">⑥</text>
+  <text x="106" y="363" class="text-primary" dominant-baseline="central" font-size="11" font-weight="600">click(".candidate-detail .close-btn")</text>
+  <text x="652" y="363" class="text-secondary" text-anchor="end" dominant-baseline="central" font-size="10">关面板</text>
+
+  <rect x="60" y="382" width="600" height="30" rx="6" class="box-warn"/>
+  <text x="78" y="397" class="text-primary" dominant-baseline="central" font-size="11" font-weight="700">⑦</text>
+  <text x="106" y="397" class="text-primary" dominant-baseline="central" font-size="11" font-weight="600">wait_for(".candidate-detail[aria-hidden='true']")</text>
+  <text x="652" y="397" class="text-secondary" text-anchor="end" dominant-baseline="central" font-size="10">面板已关</text>
+
+  <path d="M 700 397 L 726 397 L 726 227 L 700 227" class="arrow" stroke-width="1" fill="none" marker-end="url(#arr)"/>
+  <text x="738" y="312" class="text-secondary" dominant-baseline="central" font-size="9" transform="rotate(-90, 738, 312)">每个候选人重复</text>
+
+  <line x1="390" y1="438" x2="390" y2="456" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
+
+  <rect x="200" y="464" width="380" height="34" rx="8" class="box-user"/>
+  <text x="218" y="481" class="text-primary" dominant-baseline="central" font-size="11" font-weight="700">Ⓕ</text>
+  <text x="246" y="481" class="text-primary" dominant-baseline="central" font-size="11" font-weight="600">模型输出最终文本</text>
+  <text x="572" y="481" class="text-secondary" text-anchor="end" dominant-baseline="central" font-size="10">总结 · 一次</text>
+
+  <text x="390" y="528" class="text-secondary" text-anchor="middle" dominant-baseline="central" font-size="10">3 个候选人 ≈ 17 次工具调用 —— 每次一个 WebSocket 往返</text>
+</svg>

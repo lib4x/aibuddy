@@ -6,6 +6,7 @@ import {
   Boxes,
   Cloud,
   CreditCard,
+  Globe,
   Palette,
   Settings,
   ShieldCheck,
@@ -37,6 +38,7 @@ import { TeamDemoPage } from "@/pages/dev/team-demo-page";
 import { KanbanPage } from "@/pages/kanban/kanban-page";
 import { AppearancePage } from "@/pages/settings/appearance-page";
 import { BillingPage } from "@/pages/settings/billing-page";
+import { BrowserExtensionPage } from "@/pages/settings/browser-extension-page";
 import { GeneralPage } from "@/pages/settings/general-page";
 import { NotificationsPage } from "@/pages/settings/notifications-page";
 import { SessionsPage } from "@/pages/settings/sessions-page";
@@ -238,6 +240,11 @@ export const MODULE_CONFIG: ModuleConfig[] = [
         path: "/settings/billing",
         element: <BillingPage />,
         sidebar: { id: "billing", icon: CreditCard, i18nKey: "sidebar.billing" },
+      },
+      {
+        path: "/settings/browser-extension",
+        element: <BrowserExtensionPage />,
+        sidebar: { id: "browserExtension", icon: Globe, i18nKey: "sidebar.browserExtension" },
       },
     ],
   },

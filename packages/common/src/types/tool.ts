@@ -2,7 +2,7 @@
  * 工具类型定义
  */
 
-import { ChatAddToolApproveResponseFunction, ChatAddToolOutputFunction, DynamicToolUIPart, ToolUIPart } from "ai";
+import type { ChatAddToolApproveResponseFunction, ChatAddToolOutputFunction, DynamicToolUIPart, ToolUIPart } from "ai";
 import type { z } from "zod";
 
 import type { ToolName } from "../ai/constants";

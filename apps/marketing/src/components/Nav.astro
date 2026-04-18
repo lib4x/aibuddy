@@ -1,16 +1,24 @@
 ---
+const pathname = Astro.url.pathname
+
 const navLinks = [
-  { label: "Home", href: "/", active: true },
-  { label: "Features", href: "#features" },
+  { label: "Home", href: "/" },
   { label: "Pricing", href: "/pricing" },
-  { label: "Docs", href: "/docs/zh-cn/getting-started/introduction" },
+  { label: "About us", href: "/about" },
+  { label: "Docs", href: "/docs" },
 ]
+
+function isActive(href: string): boolean {
+  if (href.startsWith("/#") || href.startsWith("#")) return false
+  if (href === "/") return pathname === "/"
+  return pathname === href || pathname.startsWith(href + "/")
+}
 ---
 
 <nav class="fixed top-0 z-50 w-full bg-surface/80 backdrop-blur-xl">
   <div class="mx-auto flex h-16 max-w-[1200px] items-center justify-between px-6">
     <!-- Logo -->
-    <a href="/" class="flex items-center gap-1.5 text-lg font-extrabold tracking-tight text-text-primary">
+    <a href="/" class="flex items-center gap-1.5 font-serif text-lg font-extrabold tracking-tight text-text-primary">
       <svg class="logo-icon" viewBox="0 0 1024 1024" width="24" height="24" xmlns="http://www.w3.org/2000/svg">
         <path d="M697.576 58.344a21.18 21.18 0 0 0-36.528-17.68L197.14 548.272a26.252 26.252 0 0 0 19.384 43.968H380.96l-61.316 374.708a20.04 20.04 0 0 0 34.436 16.904l472.372-506.576a27.096 27.096 0 0 0-19.82-45.584H636.96l60.616-373.348z" class="logo-shadow"/>
         <path d="M661.048 40.664a21.168 21.168 0 0 1 19.736-6.488l-243.824 397.516h184.156a27.108 27.108 0 0 1 23.244 41.036L334.512 989.616a20.04 20.04 0 0 1-14.868-22.668L380.96 592.24H216.524a26.252 26.252 0 0 1-19.384-43.968L661.048 40.664z" class="logo-face"/>
@@ -18,14 +26,14 @@ const navLinks = [
       zapvol
     </a>
 
-    <!-- Center links -->
+    <!-- Center links (desktop only) -->
     <div class="hidden items-center gap-1 md:flex">
       {navLinks.map((link) => (
         <a
           href={link.href}
           class:list={[
             "rounded-lg px-3 py-1.5 text-sm font-medium transition-colors",
-            link.active
+            isActive(link.href)
               ? "text-accent"
               : "text-text-secondary hover:text-text-primary"
           ]}
@@ -36,22 +44,66 @@ const navLinks = [
     </div>
 
     <!-- Right actions -->
-    <button
-      id="theme-toggle"
-      aria-label="Toggle theme"
-      class="flex h-9 w-9 cursor-pointer items-center justify-center rounded-full text-base text-text-secondary transition-colors hover:bg-surface-overlay hover:text-text-primary"
-    >
-      <span class="theme-icon-sun hidden h-5 w-5"></span>
-      <span class="theme-icon-moon hidden h-5 w-5"></span>
-    </button>
+    <div class="flex items-center gap-1">
+      <button
+        id="theme-toggle"
+        aria-label="Toggle theme"
+        class="flex h-9 w-9 cursor-pointer items-center justify-center rounded-full text-base text-text-secondary transition-colors hover:bg-surface-overlay hover:text-text-primary"
+      >
+        <span class="theme-icon-sun hidden h-5 w-5"></span>
+        <span class="theme-icon-moon hidden h-5 w-5"></span>
+      </button>
+
+      <!-- Mobile hamburger -->
+      <button
+        id="mobile-menu-toggle"
+        aria-label="Toggle navigation"
+        aria-expanded="false"
+        aria-controls="mobile-menu"
+        class="flex h-10 w-10 cursor-pointer items-center justify-center rounded-full text-text-secondary transition-colors hover:bg-surface-overlay hover:text-text-primary md:hidden"
+      >
+        <svg class="icon-menu h-5 w-5" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <line x1="4" y1="6" x2="20" y2="6"></line>
+          <line x1="4" y1="12" x2="20" y2="12"></line>
+          <line x1="4" y1="18" x2="20" y2="18"></line>
+        </svg>
+        <svg class="icon-close hidden h-5 w-5" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <line x1="6" y1="6" x2="18" y2="18"></line>
+          <line x1="6" y1="18" x2="18" y2="6"></line>
+        </svg>
+      </button>
+    </div>
+  </div>
+
+  <!-- Mobile drawer -->
+  <div
+    id="mobile-menu"
+    class="hidden border-t border-border-subtle bg-surface/95 backdrop-blur-xl md:hidden"
+  >
+    <div class="mx-auto flex max-w-[1200px] flex-col gap-1 px-6 py-4">
+      {navLinks.map((link) => (
+        <a
+          href={link.href}
+          class:list={[
+            "rounded-lg px-3 py-2.5 text-sm font-medium transition-colors",
+            isActive(link.href)
+              ? "bg-accent/10 text-accent"
+              : "text-text-secondary hover:bg-surface-overlay hover:text-text-primary"
+          ]}
+        >
+          {link.label}
+        </a>
+      ))}
+    </div>
   </div>
 </nav>
 
 <script is:inline>
   (function() {
-    var btn = document.getElementById('theme-toggle');
-    var sun = btn.querySelector('.theme-icon-sun');
-    var moon = btn.querySelector('.theme-icon-moon');
+    // Theme toggle
+    var themeBtn = document.getElementById('theme-toggle');
+    var sun = themeBtn.querySelector('.theme-icon-sun');
+    var moon = themeBtn.querySelector('.theme-icon-moon');
 
     function updateIcons() {
       var isDark = document.documentElement.getAttribute('data-theme') === 'dark';
@@ -61,13 +113,36 @@ const navLinks = [
 
     updateIcons();
 
-    btn.addEventListener('click', function() {
+    themeBtn.addEventListener('click', function() {
       var current = document.documentElement.getAttribute('data-theme');
       var next = current === 'dark' ? 'light' : 'dark';
       document.documentElement.setAttribute('data-theme', next);
       document.documentElement.style.colorScheme = next;
       localStorage.setItem('docs-theme', next);
       updateIcons();
+    });
+
+    // Mobile menu toggle
+    var menuBtn = document.getElementById('mobile-menu-toggle');
+    var menu = document.getElementById('mobile-menu');
+    var menuOpen = menuBtn.querySelector('.icon-menu');
+    var menuClose = menuBtn.querySelector('.icon-close');
+
+    function setMenu(open) {
+      menu.classList.toggle('hidden', !open);
+      menuOpen.classList.toggle('hidden', open);
+      menuClose.classList.toggle('hidden', !open);
+      menuBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+    }
+
+    menuBtn.addEventListener('click', function() {
+      var isOpen = menuBtn.getAttribute('aria-expanded') === 'true';
+      setMenu(!isOpen);
+    });
+
+    // Close on link click inside drawer
+    menu.querySelectorAll('a').forEach(function(a) {
+      a.addEventListener('click', function() { setMenu(false); });
     });
   })();
 </script>

@@ -27,7 +27,7 @@ const app = new Hono<AppEnv>();
 const taskService = createTaskService(createTaskRepository(db), log);
 const queues = getQueues();
 const jobQueue = queues ? createBullMQJobQueue(queues) : createInlineJobQueue(log);
-const taskOrchestrator = createTaskOrchestrator(db, jobQueue);
+export const taskOrchestrator = createTaskOrchestrator(db, jobQueue);
 
 // GET /api/tasks
 app.get(
@@ -85,7 +85,7 @@ app.get(
 app.post(
   "/:id/abort",
   h({ auth: true }, async ({ user, params }) => {
-    return taskService.abort(user.id, params.id);
+    return taskOrchestrator.abort(user.id, params.id);
   }),
 );
 

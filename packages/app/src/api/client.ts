@@ -3,6 +3,7 @@ import { createAgentModule } from "./modules/agent";
 import { createAgentPromptModule } from "./modules/agent-prompt";
 import { createAITextModule } from "./modules/ai-text";
 import { createApiKeyModule } from "./modules/api-key";
+import { createBrowserExtensionModule } from "./modules/browser-extension";
 import { createChatModule } from "./modules/chat";
 import { createCreditModule } from "./modules/credit";
 import { createMcpModule } from "./modules/mcp";
@@ -22,6 +23,7 @@ export function createApiClient(baseURL = "") {
     aiText: createAITextModule(request),
     agentPrompt: createAgentPromptModule(request),
     apiKey: createApiKeyModule(request),
+    browserExtension: createBrowserExtensionModule(request),
     chat: createChatModule(request),
     credit: createCreditModule(request),
     mcp: createMcpModule(request),

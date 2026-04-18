@@ -6,6 +6,7 @@ import type { AgentService } from "@/contracts/agent.contract";
 import type { AITextService } from "@/contracts/ai-text.contract";
 import type { ApiKeyService } from "@/contracts/api-key.contract";
 import type { AuthService } from "@/contracts/auth.contract";
+import type { BrowserExtensionService } from "@/contracts/browser-extension.contract";
 import type { ChatService } from "@/contracts/chat.contract";
 import type { CreditService } from "@/contracts/credit.contract";
 import type { McpService } from "@/contracts/mcp.contract";
@@ -23,6 +24,7 @@ interface Services {
   chat: ChatService;
   user: UserService;
   apiKey: ApiKeyService;
+  browserExtension?: BrowserExtensionService;
   project: ProjectService;
   task: TaskService;
   model: ModelService;
@@ -59,6 +61,11 @@ export function useAgentPromptService() {
 export const useChatService = () => useServices().chat;
 export const useUserService = () => useServices().user;
 export const useApiKeyService = () => useServices().apiKey;
+export function useBrowserExtensionService() {
+  const services = useServices();
+  if (!services.browserExtension) throw new Error("BrowserExtensionService is not available on this platform");
+  return services.browserExtension;
+}
 export const useProjectService = () => useServices().project;
 export const useTaskService = () => useServices().task;
 export const useModelService = () => useServices().model;

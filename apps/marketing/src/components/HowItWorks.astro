@@ -1,27 +1,39 @@
 ---
 import { Icon } from "astro-icon/components";
 
+// The agent's workflow protocol, as defined in main-prompt.ts:
+//   Assess → [Clarify] → [Plan] → Execute → Deliver
+// Clarify and Plan are conditional — entered only when triage rules demand.
 const steps = [
   {
-    n: '01',
-    title: 'Prompt',
-    desc: 'You describe the goal in plain language. No DSL, no boilerplate.',
-    color: '#5BE49B',
-    icon: 'ph:chat-text-bold',
+    title: 'Assess',
+    desc: 'Triage against P0-P3 policies — direct answer, confirmation required, clarification needed, or plan first.',
+    icon: 'ph:scales-bold',
+    optional: false,
   },
   {
-    n: '02',
-    title: 'Agent Loop',
-    desc: 'The agent thinks, calls tools, observes results, and re-plans — with context compaction baked in.',
-    color: '#00A76F',
-    icon: 'ph:arrows-clockwise-bold',
+    title: 'Clarify',
+    desc: 'When context, goal, or constraints materially affect the outcome, ask the user before acting.',
+    icon: 'ph:question-bold',
+    optional: true,
   },
   {
-    n: '03',
-    title: 'Output',
-    desc: 'Files written, commands run, results streamed back. Every step is visible and reversible.',
-    color: '#00B8D9',
-    icon: 'ph:check-circle-bold',
+    title: 'Plan',
+    desc: 'Emit an explicit todo list — execution stages only, each with verifiable output and a delivery spec.',
+    icon: 'ph:list-checks-bold',
+    optional: true,
+  },
+  {
+    title: 'Execute',
+    desc: 'Run stages linearly, parallelize independent tool calls when safe, recover from errors openly.',
+    icon: 'ph:play-circle-bold',
+    optional: false,
+  },
+  {
+    title: 'Deliver',
+    desc: 'Synthesize outputs, verify against the delivery spec, return a direct response or persisted files.',
+    icon: 'ph:paper-plane-tilt-bold',
+    optional: false,
   },
 ]
 ---
@@ -35,32 +47,121 @@ const steps = [
         How it works
       </p>
       <h2 class="text-3xl font-extrabold tracking-tight text-text-primary sm:text-4xl">
-        Three steps, one transparent loop
+        Autonomous by default, <span class="text-gradient">shaped by protocol</span>
       </h2>
-      <p class="mx-auto mt-4 max-w-lg text-text-secondary">
-        No magic. The agent reads, plans, acts, and reports — and you can pause,
-        steer, or fork at any step.
+      <p class="mx-auto mt-4 max-w-xl text-text-secondary">
+        The same protocol — from a one-line answer to a multi-file refactor.
+        Clarify and Plan activate only when Assess flags them as needed.
       </p>
     </div>
 
-    <div class="relative mt-16 grid grid-cols-1 gap-8 lg:grid-cols-3">
-      <!-- Connector line (desktop only) -->
-      <div class="pointer-events-none absolute left-0 right-0 top-[42px] hidden h-px lg:block" style="background: linear-gradient(90deg, transparent 10%, var(--t-border-subtle) 30%, var(--t-border-subtle) 70%, transparent 90%);"></div>
+    <!-- Timeline -->
+    <div class="timeline mt-14">
+      <div class="timeline-spine" aria-hidden="true"></div>
 
-      {steps.map((step) => (
-        <div class="relative z-10 rounded-2xl bg-surface p-6 text-center lg:p-8">
-          <div
-            class="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl"
-            style={`background: ${step.color}14; color: ${step.color};`}
-          >
-            <Icon name={step.icon} class="h-6 w-6" />
+      {steps.map((step, idx) => {
+        const side = idx % 2 === 0 ? 'right' : 'left'
+        return (
+          <div class="timeline-step" data-side={side}>
+            <div
+              class="timeline-node"
+              data-optional={step.optional ? '' : undefined}
+              aria-label={step.title}
+            >
+              <Icon name={step.icon} class="h-4 w-4" />
+            </div>
+
+            <div class="timeline-content">
+              <div class="timeline-title">
+                <h3 class="text-base font-bold text-text-primary">{step.title}</h3>
+                {step.optional && (
+                  <span class="font-mono text-[10px] text-text-tertiary">optional</span>
+                )}
+              </div>
+              <p class="mt-1 text-[13px] leading-relaxed text-text-secondary">
+                {step.desc}
+              </p>
+            </div>
           </div>
-
-          <span class="mb-2 block font-mono text-xs text-text-tertiary">{step.n}</span>
-          <h3 class="text-lg font-bold text-text-primary">{step.title}</h3>
-          <p class="mt-2 text-sm leading-relaxed text-text-secondary">{step.desc}</p>
-        </div>
-      ))}
+        )
+      })}
     </div>
   </div>
 </section>
+
+<style>
+  .timeline {
+    position: relative;
+    max-width: 44rem;
+    margin-inline: auto;
+  }
+  .timeline-spine {
+    position: absolute;
+    top: 16px;
+    bottom: 16px;
+    width: 2px;
+    left: 20px;
+    transform: translateX(-50%);
+    background: color-mix(in oklab, var(--color-accent) 35%, transparent);
+    pointer-events: none;
+  }
+  @media (min-width: 1024px) {
+    .timeline-spine {
+      left: 50%;
+    }
+  }
+
+  .timeline-step {
+    position: relative;
+    padding-left: 56px;
+    padding-bottom: 2rem;
+  }
+  .timeline-step:last-child {
+    padding-bottom: 0;
+  }
+
+  .timeline-node {
+    position: absolute;
+    left: 20px;
+    top: 0;
+    transform: translateX(-50%);
+    width: 32px;
+    height: 32px;
+    border-radius: 9999px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--color-accent);
+    color: #ffffff;
+    z-index: 1;
+  }
+  .timeline-node[data-optional] {
+    background: var(--t-surface);
+    border: 1.5px dashed color-mix(in oklab, var(--color-accent) 55%, transparent);
+    color: var(--color-accent);
+  }
+
+  .timeline-title {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 8px;
+  }
+
+  /* Desktop: zigzag layout */
+  @media (min-width: 1024px) {
+    .timeline-node {
+      left: 50%;
+    }
+
+    .timeline-step[data-side="right"] {
+      padding-left: calc(50% + 32px);
+      padding-right: 0;
+      text-align: left;
+    }
+    .timeline-step[data-side="left"] {
+      padding-left: 0;
+      padding-right: calc(50% + 32px);
+      text-align: right;
+    }
+  }
+</style>

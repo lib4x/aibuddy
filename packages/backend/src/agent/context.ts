@@ -3,6 +3,7 @@ import { z } from "zod";
 import type { DataPartEventType, DataParts } from "@zapvol/common";
 import type { TodoItem } from "@zapvol/common/tools/write-todos.tool";
 
+import type { BrowserBridge } from "../infra/browser-bridge";
 import type { ISandbox } from "../infra/sandbox";
 import type { ToolDiscoveryPool } from "./tool-discovery";
 import type { SubagentDefinition, SubagentExecution } from "./types";
@@ -71,6 +72,10 @@ export const zapvolContextSchema = z
       .custom<ISandbox>()
       .optional()
       .describe("Persistent memory sandbox for cross-session memory storage"),
+    browserBridge: z
+      .custom<BrowserBridge>()
+      .optional()
+      .describe("Per-user bridge to the Zapvol Browser Extension; presence enables the `browser` tool"),
 
     // Environment (defaults provided)
     time: z

@@ -75,7 +75,7 @@ editing required.
 
 L2 token consumption is proportional to the number of enabled tools — a full-capability agent with built-in tools + MCP
 tools consumes more L2 budget than a minimal agent. When many MCP tools are connected, the
-[tool search](/docs/en/architecture/tools#tool-search) system defers their schemas to save context window.
+[Tool Search](/docs/en/architecture/tool-search) system defers their schemas to save context window.
 
 ### L3 — Memory / Context (Elastic)
 
@@ -147,12 +147,12 @@ This three-breakpoint strategy balances cache hit rate against the overhead of m
 
 The four layers compete for the same context window. The budget strategy ensures they fit:
 
-| Layer | Strategy                                                                                                                                                                                        |
-| ----- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| L1    | Fixed size — prompt is static, budget is known at design time                                                                                                                                   |
-| L2    | Proportional — grows with enabled tool count but bounded by the tool set size; [tool search](/docs/en/architecture/tools#tool-search) defers MCP schemas when they exceed 10% of context window |
-| L3    | Elastic — starts small, grows with conversation, compressed by [compaction](/docs/en/architecture/compaction) when exceeding 80% of context window                                              |
-| L4    | Negligible — always < 500 tokens                                                                                                                                                                |
+| Layer | Strategy                                                                                                                                                                                  |
+| ----- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| L1    | Fixed size — prompt is static, budget is known at design time                                                                                                                             |
+| L2    | Proportional — grows with enabled tool count but bounded by the tool set size; [Tool Search](/docs/en/architecture/tool-search) defers MCP schemas when they exceed 10% of context window |
+| L3    | Elastic — starts small, grows with conversation, compressed by [compaction](/docs/en/architecture/compaction) when exceeding 80% of context window                                        |
+| L4    | Negligible — always < 500 tokens                                                                                                                                                          |
 
 The compaction system's 80% budget threshold (`BUDGET_RATIO`) leaves 20% headroom for L1 + L2 + L4 + the LLM's output
 generation. This ensures the model always has room to reason and produce tool calls or text output.
