@@ -51,26 +51,7 @@ The `browser` tool is registered in the normal tool registry but **stripped from
 standard `task` tool, where a built-in subagent type `"browser"` is pre-registered (see
 `packages/backend/src/agent/subagents/browser-subagent.ts`).
 
-```
-┌─────────────────────────────────────────────────────────────────────┐
-│ Main agent (accumulated conversation M tokens)                      │
-│                                                                     │
-│    task({ subagent_type: "browser", description, prompt })  ────┐   │
-│                                                                 │   │
-│                        ◄──────── { summary } ───────────┐       │   │
-└─────────────────────────────────────────────────────────┼───────┼───┘
-                                                          │       │
-                                 ┌────────────────────────┘       │
-                                 │ Browser subagent               │
-                                 │  (fresh ZapvolContext,         │
-                                 │   no parent conversation)      │
-                                 │                                │
-                                 │  toolKeys: [browser, complete] │
-                                 │                                │
-                                 │  open_tab → extract → …  (×N)  │
-                                 │  complete({ summary, paths:[] })
-                                 └───────────────────────────────►┘
-```
+![Main agent delegates BUA to the built-in subagent](/docs/images/browser-subagent-delegation.svg)
 
 **Why wrap in a subagent?** BUA's useful unit is a loop, not a single call. If the main agent ran the loop directly,
 each of the 10–20 browser actions would re-send the main dialogue (cost ≈ M × N). Wrapping it in a subagent means

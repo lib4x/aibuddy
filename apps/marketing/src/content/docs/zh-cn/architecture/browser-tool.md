@@ -47,26 +47,7 @@ BUA 被封装成一个**内建 subagent**（`subagent_type: "browser"`），私�
 `INTERNAL_ONLY_TOOLS` **从主 agent 的 loadout 里剥离**。主 agent 通过标准 `task` 工具访问 BUA——那里预注册了一个内建
 subagent 类型 `"browser"`（见 `packages/backend/src/agent/subagents/browser-subagent.ts`）。
 
-```
-┌─────────────────────────────────────────────────────────────────────┐
-│ 主 agent （已累积的对话 M tokens）                                  │
-│                                                                     │
-│    task({ subagent_type: "browser", description, prompt })  ────┐   │
-│                                                                 │   │
-│                        ◄──────── { summary } ───────────┐       │   │
-└─────────────────────────────────────────────────────────┼───────┼───┘
-                                                          │       │
-                                 ┌────────────────────────┘       │
-                                 │ 浏览器子 agent                 │
-                                 │  （全新 ZapvolContext，        │
-                                 │   不继承父对话历史）           │
-                                 │                                │
-                                 │  toolKeys: [browser, complete] │
-                                 │                                │
-                                 │  open_tab → extract → …  (×N)  │
-                                 │  complete({ summary, paths:[] })
-                                 └───────────────────────────────►┘
-```
+![主 agent 把 BUA 委派给内建子 agent](/docs/images/browser-subagent-delegation_zh.svg)
 
 **为什么要封装成子 agent**：BUA 的最小有用单元是**一个循环**，不是一次调用。如果主 agent 直接跑循环，10-20 次
 browser action 每次都要**重送**主对话（成本 ≈ M × N）。封装成子 agent 后，只有**子 agent 自己**的 prompt + 内循环上下
