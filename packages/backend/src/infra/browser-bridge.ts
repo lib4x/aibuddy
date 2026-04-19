@@ -29,8 +29,12 @@ export interface BrowserBridge {
    * Implementations should time-box the round-trip (default a few seconds for reads,
    * longer for `wait_for` / `navigate`) and return `{ error: { code: "timeout", ... } }`
    * rather than hanging.
+   *
+   * When `signal` is provided, aborting it resolves the pending request with an
+   * `internal_error` and cleans up pool state. The extension may still execute the
+   * action on its side; any late-arriving response is dropped as stray.
    */
-  request(action: BrowserAction): Promise<BrowserBridgeActionResult>;
+  request(action: BrowserAction, signal?: AbortSignal): Promise<BrowserBridgeActionResult>;
 
   /**
    * Push an event to the user's extension (e.g. `task_milestone`). Drops silently if
@@ -62,7 +66,11 @@ export function createNoOpBrowserBridge(): BrowserBridge {
 export function createBrowserBridgeFromPool(
   pool: {
     isConnected(userId: string): boolean;
-    request(userId: string, action: import("@zapvol/common").BrowserAction): Promise<BrowserBridgeActionResult>;
+    request(
+      userId: string,
+      action: import("@zapvol/common").BrowserAction,
+      signal?: AbortSignal,
+    ): Promise<BrowserBridgeActionResult>;
     push(userId: string, event: BrowserBridgeEvent): void;
   },
   userId: string,
@@ -71,8 +79,8 @@ export function createBrowserBridgeFromPool(
     isConnected() {
       return pool.isConnected(userId);
     },
-    async request(action) {
-      return await pool.request(userId, action);
+    async request(action, signal) {
+      return await pool.request(userId, action, signal);
     },
     push(event) {
       pool.push(userId, event);

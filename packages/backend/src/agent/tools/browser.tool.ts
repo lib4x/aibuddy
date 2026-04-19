@@ -106,9 +106,11 @@ export const browserServerConfig: ServerToolConfig = {
         "calls with scope_violation. Prefer extract over screenshot when you only need text.",
       ].join(" "),
       inputSchema: zodSchema(browserToolInputSchema),
-      execute: async (input) => {
+      execute: async (input, { abortSignal }) => {
         const action = (input as { action: BrowserAction }).action;
-        const result = await bridge.request(action);
+        // Forward the AI SDK's per-call abort signal so Stop now / parent-agent cancel
+        // cleanly cancels an in-flight BUA action instead of waiting out the pool timeout.
+        const result = await bridge.request(action, abortSignal);
         // Live progress for the extension's floating ball / sidepanel — one milestone
         // per action with the outcome. Errors include the extension error message so
         // "click · scope_violation" is self-explanatory.

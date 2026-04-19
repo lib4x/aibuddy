@@ -39,6 +39,8 @@ interface PendingRequest {
   resolve: (value: BrowserBridgeActionResult) => void;
   timer: ReturnType<typeof setTimeout>;
   action: BrowserAction;
+  /** Detach abort-signal listener — called on resolution (timeout / response / pool drain). */
+  abortCleanup?: () => void;
 }
 
 export type UserTaskTriggerHandler = (
@@ -48,7 +50,12 @@ export type UserTaskTriggerHandler = (
 
 export interface BrowserBridgePool {
   isConnected(userId: string): boolean;
-  request(userId: string, action: BrowserAction): Promise<BrowserBridgeActionResult>;
+  /**
+   * Dispatch an action over WS and await the response. When `signal` is provided,
+   * aborting it resolves the pending request with an `internal_error`; any
+   * late-arriving response from the extension is dropped as stray.
+   */
+  request(userId: string, action: BrowserAction, signal?: AbortSignal): Promise<BrowserBridgeActionResult>;
   attach(userId: string, ws: BrowserBridgeSocket): void;
   detach(userId: string, reason?: string): void;
   handleMessage(userId: string, raw: string): void;
@@ -82,6 +89,7 @@ export function createBrowserBridgePool(options: BrowserBridgePoolOptions = {}):
     if (!userPending) return;
     for (const [, p] of userPending) {
       clearTimeout(p.timer);
+      p.abortCleanup?.();
       p.resolve({ ok: false, error });
     }
     pending.delete(userId);
@@ -122,7 +130,12 @@ export function createBrowserBridgePool(options: BrowserBridgePoolOptions = {}):
       logger.info("browser-bridge.pool.detached", { userId, reason, total: connections.size });
     },
 
-    async request(userId, action) {
+    async request(userId, action, signal) {
+      // Fast-path: already-aborted signal — no need to even check connection / send.
+      if (signal?.aborted) {
+        return { ok: false, error: { code: "internal_error", message: "aborted before send" } };
+      }
+
       const ws = connections.get(userId);
       if (!ws) {
         return { ok: false, error: { code: "internal_error", message: "extension not connected" } };
@@ -136,6 +149,8 @@ export function createBrowserBridgePool(options: BrowserBridgePoolOptions = {}):
         pending.set(userId, userPending);
 
         const timer = setTimeout(() => {
+          const entry = userPending.get(id);
+          entry?.abortCleanup?.();
           userPending.delete(id);
           logger.warn("browser-bridge.pool.request_timeout", { userId, id, action: action.type });
           resolve({
@@ -144,12 +159,30 @@ export function createBrowserBridgePool(options: BrowserBridgePoolOptions = {}):
           });
         }, timeoutForAction(action));
 
-        userPending.set(id, { resolve, timer, action });
+        // Wire external AbortSignal: aborting resolves the pending, clears the timer,
+        // and removes the pool entry. The extension may still run the action; the
+        // late-arriving response is handled by the stray-response drop.
+        let abortCleanup: (() => void) | undefined;
+        if (signal) {
+          const onAbort = () => {
+            const entry = userPending.get(id);
+            if (!entry) return; // already resolved
+            clearTimeout(entry.timer);
+            userPending.delete(id);
+            logger.info("browser-bridge.pool.request_aborted", { userId, id, action: action.type });
+            resolve({ ok: false, error: { code: "internal_error", message: "aborted by caller" } });
+          };
+          signal.addEventListener("abort", onAbort);
+          abortCleanup = () => signal.removeEventListener("abort", onAbort);
+        }
+
+        userPending.set(id, { resolve, timer, action, abortCleanup });
 
         try {
           ws.send(JSON.stringify(msg));
         } catch (err) {
           clearTimeout(timer);
+          abortCleanup?.();
           userPending.delete(id);
           logger.error("browser-bridge.pool.send_failed", { userId, id, error: err });
           resolve({
@@ -178,6 +211,7 @@ export function createBrowserBridgePool(options: BrowserBridgePoolOptions = {}):
             return;
           }
           clearTimeout(entry.timer);
+          entry.abortCleanup?.();
           userPending?.delete(parsed.id);
           if (parsed.error) {
             entry.resolve({ ok: false, error: parsed.error });

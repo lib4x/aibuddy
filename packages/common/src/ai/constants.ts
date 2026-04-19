@@ -300,9 +300,9 @@ export const TOOL_CONFIG_METAS: readonly ToolConfigMeta[] = [
   },
   {
     key: TOOL_NAME_BROWSER,
-    label: "Browser Use",
+    label: "Browser Use (BUA)",
     description:
-      "Drive the user's logged-in Chrome via the Zapvol Browser Extension. Per-domain allowlist, time-scoped session, explicit consent",
+      "Enable BUA capability — agent can drive the user's logged-in Chrome via the built-in `browser` subagent (accessed via the `task` tool). Per-domain allowlist, time-scoped session, explicit consent required.",
     group: "system",
     icon: "mdi:web",
     riskLevel: "high",
