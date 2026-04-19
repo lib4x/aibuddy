@@ -53,7 +53,7 @@ Session 的主键是 **`tabId`**，不是
 | **Agent 拥有的 session** | 浏览器 **子 agent** 在已授权域名上调 `open_tab(url)`                  | BUA 窗口里新开的 tab（见下节） |
 
 Agent 拥有的 session 总是由**浏览器子 agent** 创建（主 agent 不直接调 `browser`——详见
-[Browser Tool](../architecture/browser-tool)）。子 agent 负责记录 `open_tab` 返回的 `tabId` 并在每次后续 action 上
+[Browser Subagent](../architecture/bua)）。子 agent 负责记录 `open_tab` 返回的 `tabId` 并在每次后续 action 上
 传递它。
 
 两者互不干扰。CDP 命令按具体 tabId 下发，一边的操作永远不会影响另一边。Popup 会把每个活跃 session 连同 tabId 一起列出来，用户可以精确停掉其中一个，不牵连同域的其它 session。

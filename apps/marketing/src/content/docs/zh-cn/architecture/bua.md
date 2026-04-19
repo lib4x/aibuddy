@@ -1,6 +1,6 @@
 ---
-title: Browser Tool (BUA)
-description: BUA 如何被打包成一个 AI SDK 工具 + action 判别联合，一次调用如何端到端走通，模型如何经它操作 DOM
+title: Browser Subagent (BUA)
+description: BUA 如何暴露给主 agent——内建 subagent 把 `browser` 工具（action 判别联合）作为私有工具箱。覆盖委派封装、工具解剖、一次调用的端到端流、以及模型如何经 CSS selector 操作 DOM。
 lang: zh-cn
 order: 17
 ---

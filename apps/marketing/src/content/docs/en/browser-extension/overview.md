@@ -81,7 +81,7 @@ grows with main-conversation length. The subagent gives BUA its own context so t
 delegation in, one summary out.
 
 The full action list, parameters, return shapes, and error codes live in [Protocol](./protocol); the subagent wrapper
-and context isolation are covered in [Browser Tool](../architecture/browser-tool).
+and context isolation are covered in [Browser Subagent](../architecture/bua).
 
 ## What the user sees
 

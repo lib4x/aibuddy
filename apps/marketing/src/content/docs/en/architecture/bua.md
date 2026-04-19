@@ -1,8 +1,9 @@
 ---
-title: Browser Tool (BUA)
+title: Browser Subagent (BUA)
 description:
-  How the Browser Use Agent (BUA) is packaged as a single AI SDK tool with an action discriminated union, how a single
-  call flows end-to-end, and how the model talks to the DOM through it
+  How BUA is exposed to the main agent — a built-in subagent whose private toolkit is the `browser` tool (action
+  discriminated union). Covers the delegation wrapping, tool anatomy, one-call end-to-end flow, and how the model
+  talks to the DOM through CSS selectors.
 lang: en
 order: 17
 ---
