@@ -1,5 +1,5 @@
 ---
-title: Browser Tool
+title: Browser Tool (BUA)
 description:
   How the Browser Use Agent (BUA) is packaged as a single AI SDK tool with an action discriminated union, how a single
   call flows end-to-end, and how the model talks to the DOM through it

@@ -1,5 +1,5 @@
 ---
-title: Overview
+title: Browser Use Agent (BUA)
 description:
   Why Zapvol ships a Chrome extension as a first-class BUA surface, what it unlocks, and how it differs from cloud
   headless-browser alternatives

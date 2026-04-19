@@ -1,5 +1,5 @@
 ---
-title: 概览
+title: Browser Use Agent (BUA)
 description: 为什么 Zapvol 需要一个 Chrome 扩展作为 BUA 的一等公民、它解锁了什么能力、和云端 headless 浏览器有什么区别
 lang: zh-cn
 order: 1
