@@ -129,10 +129,38 @@ entrypoints/{popup,options}/App.tsx    Consume hooks only — no chrome.* in com
 - When adding a new capability: extend the contract, implement on both sides, add a hook. Don't add a one-off
   `sendMessage` call in a component.
 
+## How agents reach BUA — the built-in subagent wrapper
+
+The main agent does **not** call the `browser` tool directly. Instead, `browser` is the private toolkit of a
+built-in subagent (`type: "browser"`), accessed via the standard `task` tool:
+
+- Main agent's prompt surface: `task({ subagent_type: "browser", description, prompt })`
+- Main agent's loadout: `browser` is stripped via `INTERNAL_ONLY_TOOLS` in
+  `packages/backend/src/agent/subagents/index.ts`
+- Subagent definition: `packages/backend/src/agent/subagents/browser-subagent.ts` — `toolKeys: ["browser", "complete"]`
+- Subagent runs in an isolated `ZapvolContext` (parent's conversation history NOT inherited), with `browserBridge`
+  propagated from the parent so the subagent can actually drive the extension
+
+**Why**: BUA's useful unit is a ReAct loop (extract → reason → click → extract → …, often 10-20 steps). Exposing the
+raw tool to the main agent means every one of those steps re-sends the main dialogue context — cost grows with
+main-conversation length. Wrapping in a subagent keeps the main context clean: one tool call in, one summary out.
+
+**Tier gating**: a tier's `allowedTools` still contains `"browser"` as the gate — if present, the subagent is
+registered; if absent, it's not. The main-agent filter respects the same list (strips the tool key but does not
+disable subagent registration).
+
+**Feature flag rollback**: set `ENABLE_BUILTIN_BROWSER_SUBAGENT=false` to restore pre-change behavior (main agent gets
+the `browser` tool back, subagent disappears). Emergency use only.
+
+**Prompt split**: `BROWSER_TOOL_PROMPT` in `browser.tool.ts` is role-neutral — it describes actions, selector
+authoring, and error codes mechanically. Role-specific orchestration (delivery via `complete`, terminal-error
+escalation semantics) lives in the subagent's `instructions` (`BROWSER_SUBAGENT_INSTRUCTIONS` in
+`browser-subagent.ts`).
+
 ## Action Schema (aligned with Browser Use)
 
-The server exposes a **single `browser` tool** to the agent, with a discriminated-union `action` parameter. Schemas live
-in `@zapvol/common/src/schemas/browser-bridge.ts`. Naming mirrors the
+The subagent dispatches actions via a **single `browser` tool** whose input is a discriminated-union `action`
+parameter. Schemas live in `@zapvol/common/src/schemas/browser-bridge.ts`. Naming mirrors the
 [Browser Use](https://github.com/browser-use/browser-use) project to reduce cognitive load for anyone who has used it.
 
 | Action                                   | Purpose                                                                                                                                               | Requires active session on target           |

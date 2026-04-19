@@ -28,54 +28,60 @@ const browserToolInputSchema = z.object({
   ),
 });
 
-export const BROWSER_TOOL_PROMPT = `## Browser Use Tool
+/**
+ * Tool-level reference for the `browser` tool. Role-neutral: describes actions, selectors, and
+ * error codes as mechanical facts. Role-specific orchestration (delivery format, user channel,
+ * escalation semantics) lives with the consuming agent's instructions — currently only the
+ * browser subagent sees this prompt because INTERNAL_ONLY_TOOLS strips `browser` from the main
+ * agent's toolkit.
+ */
+export const BROWSER_TOOL_PROMPT = `## Browser Tool
 
-The \`browser\` tool drives a real Chrome tab inside the user's logged-in browser via the Zapvol Browser Extension.
-Use it only when you need to reach content whose auth session you do not have — e.g. Gmail, company intranet, a
-banking dashboard, a tenant-specific SaaS page. For public web content, prefer \`tavily_search\` or \`exa_*\`.
+The \`browser\` tool drives a real Chrome tab via the Zapvol Browser Extension. One action per call.
+Every action runs against a user-approved per-domain session (default TTL 15 min); actions that
+need one fail with \`scope_violation\` / \`session_expired\` / \`session_not_found\` when the
+session is not valid.
 
-### Authorization boundary
+### Actions
 
-Every call goes through an explicit user-granted session scoped to a single domain with a time-to-live (default
-15 min). If the user has not approved the target domain, the extension returns \`error.code = "scope_violation"\`
-— treat as terminal, tell the user what you wanted to do, and ask them to approve the domain in the extension popup.
+- \`open_tab(url, focus?)\` — opens a tab on an allowlisted domain and **auto-creates a session**.
+  Returns \`{ tabId, windowId, domain, expiresAt }\`. By default lands in a hidden BUA window (does
+  not steal user focus); \`focus: true\` opens in the user's focused window — use sparingly.
+  **Pass the returned \`tabId\` on every subsequent action.**
+- \`navigate(url, tabId?)\` — load URL in the session tab; the URL's domain must match the session.
+- \`click(selector, tabId?)\`, \`type(selector, text, tabId?)\`, \`press_key(key, tabId?)\`,
+  \`scroll(direction, amount?, tabId?)\` — interact via CDP (events have \`isTrusted = true\`).
+- \`extract(selector?, tabId?)\` — read DOM as \`{ text, html }\`; full page when selector omitted.
+- \`wait_for(selector, timeoutMs?, tabId?)\` — poll until visible (default 10s, max 60s).
+- \`screenshot(fullPage?, tabId?)\` — PNG base64. Large payload; prefer \`extract\` for text.
+- \`get_tabs()\` — list allowlist-matching tabs (metadata only, no session required).
+- \`close_tab(tabId)\` — close the tab (ends its session).
 
-### Actions (one per call)
+### Authoring selectors
 
-The tool takes a single \`action\` object whose \`type\` field picks the operation:
+You have no persistent DOM handles — only the string returned by your last \`extract\`. Always
+\`extract\` before \`click\` / \`type\` so your selector is grounded in what you just observed; never
+guess. Prefer stable attributes: \`[data-id]\`, \`[aria-label]\`, \`[data-testid]\`, \`:nth-child(n)\`.
+Avoid generated class chains like \`.sc-abc123.xyz\` — they break on site redeploys.
 
-- \`{ action: { type: "navigate", url } }\` — load URL in the session tab (URL's domain must match the active session)
-- \`{ action: { type: "click", selector } }\` — real click via CDP \`Input.dispatchMouseEvent\` (event.isTrusted = true)
-- \`{ action: { type: "type", selector, text } }\` — type into the focused element via CDP
-- \`{ action: { type: "press_key", key } }\` — named key: Enter / Tab / Escape / ArrowDown / …
-- \`{ action: { type: "scroll", direction, amount? } }\` — scroll up/down (default: one viewport)
-- \`{ action: { type: "screenshot", fullPage? } }\` — capture PNG as base64 data URL
-- \`{ action: { type: "extract", selector? } }\` — read DOM text + outerHTML; omit selector for full page
-- \`{ action: { type: "wait_for", selector, timeoutMs? } }\` — poll until element is visible
-- \`{ action: { type: "get_tabs" } }\` — list tabs in the allowlist (metadata only)
-- \`{ action: { type: "open_tab", url, focus? } }\` / \`{ action: { type: "close_tab", tabId } }\` — tab lifecycle.
-  By default \`open_tab\` lands in a dedicated minimized BUA window so the user's main browser isn't disturbed — prefer
-  this. Pass \`focus: true\` only when the user explicitly asked to see the result (e.g. "show me this page"). Even when
-  the user already has the same domain open in their own tab, \`open_tab\` creates an independent session in the BUA
-  window — the two sessions coexist and don't interfere, so you never need to check "is the user on this site already".
+After \`click\`, DOM state may change asynchronously. Pair state-dependent actions with \`wait_for\`.
 
-### Rules
+### Error codes
 
-- One action per call. Plan multi-step flows by calling the tool repeatedly.
-- **Track your own tabId.** \`open_tab\` returns \`{ tabId, ... }\`; use that \`tabId\` on every subsequent action so you
-  don't accidentally route through the user's own tab (the same domain can host multiple sessions). If you omit \`tabId\`,
-  the extension prefers a BUA-owned tab (agent-created) and falls back to a single user-owned tab; when multiple
-  candidates exist without an explicit \`tabId\`, the call fails with \`session_not_found\` listing the candidates.
-- Before clicking something, \`extract\` or \`screenshot\` to confirm the selector resolves.
-- On \`element_not_found\`, re-\`extract\` the page and derive a new selector — do not retry the same selector.
-- On \`session_expired\`, ask the user to re-approve in the extension popup; do not attempt more actions.
-- On \`scope_violation\`, stop and report which domain was blocked; the user will decide whether to allow it.
-- On \`internal_error\` containing "extension not connected", stop and ask the user to pair / reconnect the extension.
-- \`screenshot\` output is large; only call when you genuinely need vision. Prefer \`extract\` for text content.
-- **Concurrency**: only one \`browser\` action should be in flight against a given (domain, tab) session at any time.
-  Within a single agent run this is automatic (the agent loop awaits each tool before the next). If the same user has
-  multiple concurrent agent runs targeting the same session, interleaving of real input events is undefined — prefer
-  distinct tabs or domains across concurrent runs.`;
+- \`scope_violation\` — domain not allowlisted. **Terminal** for this plan.
+- \`session_expired\` — session TTL lapsed. **Terminal**.
+- \`session_not_found\` — no session on the resolved tab, or ambiguous across multiple candidates
+  (pass \`tabId\` explicitly to disambiguate — the extension refuses to guess).
+- \`tab_not_found\` — the tab was closed.
+- \`element_not_found\` — selector matched nothing. Re-\`extract\` and derive a new selector; do
+  not retry the same one.
+- \`timeout\` on \`wait_for\` — page slow or selector wrong. \`extract\` to see current state; retry
+  once with larger \`timeoutMs\` if the page is still loading; otherwise adjust the approach.
+- \`debugger_attach_failed\` — DevTools open on the tab. **Terminal**.
+- \`internal_error\` — platform failure. **Terminal** (treat as such).
+
+"Terminal" means: stop pursuing this plan. How to escalate depends on your role as a caller — see
+your role-specific instructions for the correct delivery format.`;
 
 export const browserServerConfig: ServerToolConfig = {
   name: TOOL_NAME_BROWSER,

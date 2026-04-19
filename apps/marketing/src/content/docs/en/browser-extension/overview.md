@@ -66,11 +66,22 @@ bug is the correct frame: the user sees, continuously, every moment the agent ha
 
 ## The Tool Surface
 
-The agent sees **one tool** — `browser` — whose `action` parameter is a discriminated union (navigate, click, type,
-screenshot, extract, and seven more). Naming mirrors [Browser Use](https://github.com/browser-use/browser-use) so the
-LLM's prior familiarity transfers. Multi-step flows are composed by calling the tool repeatedly, not by packing steps
-into one call — this keeps retry and cancellation semantics simple. The full action list, parameters, return shapes, and
-error codes live in [Protocol](./protocol).
+The main agent does **not** see the `browser` tool directly. Instead, BUA is packaged as a **built-in subagent**: the
+main agent delegates via the standard `task` tool with `subagent_type: "browser"`, and the browser subagent runs the
+multi-step loop (extract → reason → click → …) in an isolated context, returning a single summary.
+
+The `browser` tool itself — one tool with an 11-action discriminated union (navigate, click, type, screenshot, extract,
+and seven more) — lives inside the subagent's private toolkit. Naming mirrors
+[Browser Use](https://github.com/browser-use/browser-use) so the LLM's prior familiarity transfers. Multi-step flows
+are composed by calling the tool repeatedly, keeping retry and cancellation semantics simple.
+
+**Why the wrapper**: BUA's useful unit is a loop, not a single call. A typical "extract 3 candidates" task takes 17
+browser actions. If the main agent ran that loop directly, every step would re-send the main dialogue context — cost
+grows with main-conversation length. The subagent gives BUA its own context so the main thread stays clean: one
+delegation in, one summary out.
+
+The full action list, parameters, return shapes, and error codes live in [Protocol](./protocol); the subagent wrapper
+and context isolation are covered in [Browser Tool](../architecture/browser-tool).
 
 ## What the user sees
 

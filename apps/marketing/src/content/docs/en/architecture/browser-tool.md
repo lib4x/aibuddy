@@ -9,9 +9,13 @@ order: 17
 
 ## TL;DR
 
-BUA is **one tool** named `browser` whose input schema is a Zod `discriminatedUnion` of 11 actions (`navigate`, `click`,
-`type`, …). The model sees a single tool with an `action.type` choice — the backend hands the whole input to the
-extension and the extension dispatches the action to CDP.
+BUA is packaged as a **built-in subagent** (`subagent_type: "browser"`) whose private toolkit is the `browser` tool —
+one tool with a Zod `discriminatedUnion` of 11 actions (`navigate`, `click`, `type`, …). The main agent **does not**
+see the `browser` tool directly; it delegates via the standard `task` tool. Inside the subagent's isolated context,
+the browser loop (extract → reason → click → extract → …) runs against the user's logged-in Chrome via CDP.
+
+One delegation in (from main agent), one summary out (from subagent). The N-step inner loop never touches the main
+conversation.
 
 ## Three tool-config shapes
 
@@ -39,6 +43,53 @@ The codebase uses three shapes. Pick the one whose characteristics match the ope
 
 **Decision hint:** if tracing shows the model conflating variants inside a `single + actions` schema, split. If it's
 confused picking between group siblings, merge into actions. Prompt-engineering, not API-design.
+
+## Delegation via built-in subagent
+
+The `browser` tool is registered in the normal tool registry but **stripped from the main agent's loadout** via
+`INTERNAL_ONLY_TOOLS` in `packages/backend/src/agent/subagents/index.ts`. The main agent reaches BUA through the
+standard `task` tool, where a built-in subagent type `"browser"` is pre-registered (see
+`packages/backend/src/agent/subagents/browser-subagent.ts`).
+
+```
+┌─────────────────────────────────────────────────────────────────────┐
+│ Main agent (accumulated conversation M tokens)                      │
+│                                                                     │
+│    task({ subagent_type: "browser", description, prompt })  ────┐   │
+│                                                                 │   │
+│                        ◄──────── { summary } ───────────┐       │   │
+└─────────────────────────────────────────────────────────┼───────┼───┘
+                                                          │       │
+                                 ┌────────────────────────┘       │
+                                 │ Browser subagent               │
+                                 │  (fresh ZapvolContext,         │
+                                 │   no parent conversation)      │
+                                 │                                │
+                                 │  toolKeys: [browser, complete] │
+                                 │                                │
+                                 │  open_tab → extract → …  (×N)  │
+                                 │  complete({ summary, paths:[] })
+                                 └───────────────────────────────►┘
+```
+
+**Why wrap in a subagent?** BUA's useful unit is a loop, not a single call. If the main agent ran the loop directly,
+each of the 10–20 browser actions would re-send the main dialogue (cost ≈ M × N). Wrapping it in a subagent means
+only the subagent's own prompt + inner loop context grows with N — the main thread pays just one tool_call + one
+summary return.
+
+**Isolation invariants** (enforced in `task.tool.ts`):
+
+- Fresh `ZapvolContext` — no inherited `messages`, `todos`, `reminders`, `writer`
+- `browserBridge` IS propagated (the subagent needs it to drive the extension)
+- `taskId` preserved (so `task_milestone` events route to the same popup session)
+- Scoped sandbox at `.tasks/{toolCallId}/` (irrelevant for pure-extraction BUA tasks; matters if the subagent wrote
+  files — which the browser subagent's loadout doesn't allow today)
+
+**Tier gating** stays on the familiar `allowedTools` list — if a tier's `allowedTools` contains `"browser"`, the
+subagent is registered; otherwise it isn't. The tier list gates the subagent, not direct tool access.
+
+**Rollback**: set `ENABLE_BUILTIN_BROWSER_SUBAGENT=false` to suppress the built-in subagent and restore direct
+`browser` tool access on the main agent (emergency use).
 
 ## Anatomy
 
@@ -210,8 +261,25 @@ re-extract pattern (see the multi-step example) is how we recover.
 ## Multi-step example — fetch candidate details
 
 A single action is the atom; real workflows are chains. Here is a realistic trace for the prompt _"fetch the top 3
-candidates' contact info from this hiring dashboard"_. The user has already approved the domain in the extension, so a
-session is active on the current tab.
+candidates' contact info from this hiring dashboard"_.
+
+**Main-agent view** — one tool call, one result:
+
+```
+main_agent → task({
+  subagent_type: "browser",
+  description: "Fetch 3 candidates' contact info",
+  prompt: "Open the hiring dashboard (domain is allowlisted). Extract the first 3 candidate rows …"
+})
+         ← { summary: "Extracted 3 candidates: [{name:'Jane',email:…}, …]", status: "completed", artifacts: [] }
+```
+
+**Subagent view** — 17 browser actions inside an isolated context. The subagent is the one iterating selectors,
+waiting on aria-hidden transitions, and writing the final summary. The main agent's context grows by exactly one
+`task` call + one summary return.
+
+The trace below is the subagent's internal loop. Every row is one `browser` tool call that the subagent emits; the
+agent loop blocks on each before deciding the next.
 
 The agent loop is: **observe the page → derive selectors → act → wait for the result to settle → observe again → act**.
 Every physical click or type is preceded by an `extract` or `wait_for` so the selector the model emits is grounded in
@@ -282,15 +350,21 @@ each code means a different next step.
 
 ## Adding a new action
 
-Three files. No new `ServerToolConfig`, no new tool registration, no prompt rewrite:
+Three files. No new `ServerToolConfig`, no new tool registration, no subagent touch:
 
 1. **Schema** — add a variant to `browserActionSchema` in `@zapvol/common/schemas/browser-bridge.ts`
 2. **Extension dispatcher** — add a `case` to `src/action-dispatcher.ts`'s `executeAction` switch; add a method on
    `src/debugger-controller.ts` if the action needs a new CDP command
-3. **Prompt** — one line in the action table inside `BROWSER_TOOL_PROMPT`
+3. **Prompt** — one line in the action table inside `BROWSER_TOOL_PROMPT` (role-neutral reference) OR — if the new
+   action changes the subagent's expected behavior (e.g. terminal-error semantics) — also touch
+   `BROWSER_SUBAGENT_INSTRUCTIONS` in `browser-subagent.ts`
 
 Compare: adding a new filesystem tool touches `TOOL_KEY_TO_NAMES`, `TOOL_CONFIG_METAS`, `clientToolConfigs`,
 `init-tools.ts`, the tool file itself. The tool-group shape has more plumbing per operation.
+
+> Note: the subagent's toolKeys (`["browser", "complete"]`) is not auto-expanded by adding actions — actions are
+> variants of the single `browser` tool, not new tool registrations. You only change `toolKeys` if you want to add a
+> different capability to the browser subagent (e.g. a filesystem tool for artifact delivery).
 
 ## Related
 

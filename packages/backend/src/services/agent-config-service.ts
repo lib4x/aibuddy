@@ -3,6 +3,11 @@ import { stepCountIs, type StopCondition, type ToolSet } from "ai";
 import { SUBAGENT_EXCLUDED_TOOLS, type ModelTier } from "@zapvol/common";
 
 import type { ProviderKey } from "../agent/model";
+import {
+  BUILT_IN_SUBAGENT_TYPES,
+  internalOnlyToolsForMainAgent,
+  resolveBuiltInSubagents,
+} from "../agent/subagents";
 import { stopOnComplete } from "../agent/tools/stop-conditions";
 import type { SubagentDefinition } from "../agent/types";
 import type { McpToolProvider } from "../infra/mcp-tool-provider";
@@ -49,6 +54,15 @@ export function createAgentConfigService(
       const compactionModelId =
         tierCfg.compactionModelGatewayId ?? tierCfg.compactionModelSlug ?? "anthropic/claude-haiku-4.5";
 
+      // Strip tools that are only loaded inside built-in subagents (e.g. `browser`
+      // for the BUA subagent). Their presence in the tier's `allowedTools` still
+      // acts as the tier gate for the subagent — but the main agent itself does
+      // not receive them directly.
+      const internalOnly = internalOnlyToolsForMainAgent();
+      const mainToolKeys = internalOnly.size
+        ? tierCfg.allowedTools.filter((t) => !internalOnly.has(t))
+        : tierCfg.allowedTools;
+
       log.info("agent.config_resolved", {
         tier,
         requestedModel: modelSlug,
@@ -56,7 +70,8 @@ export function createAgentConfigService(
         isUserKey: resolved.isUserKey,
         hasProviderKey: !!resolved.providerKey,
         maxSteps: tierCfg.maxSteps,
-        toolCount: tierCfg.allowedTools.length,
+        toolCount: mainToolKeys.length,
+        internalOnlyCount: tierCfg.allowedTools.length - mainToolKeys.length,
       });
 
       return {
@@ -65,7 +80,7 @@ export function createAgentConfigService(
         contextWindow: resolved.contextWindow,
         isUserKey: resolved.isUserKey,
         maxSteps: tierCfg.maxSteps,
-        toolKeys: tierCfg.allowedTools,
+        toolKeys: mainToolKeys,
         stopConditions: [stopOnComplete(), stepCountIs(tierCfg.maxSteps)],
         compactionModelId,
         providerKey: resolved.providerKey,
@@ -78,8 +93,24 @@ export function createAgentConfigService(
       const defaultSlug = tierCfg.defaultModelSlug;
       if (!defaultSlug) throw new Error(`Default model not configured for tier: ${tier}`);
 
-      return Promise.all(
-        agents.map(async (a) => {
+      // Resolve the tier default once — built-in subagents reuse this as their
+      // model. DB-defined agents may still override via their own `modelId`.
+      const resolvedDefault = await modelService.resolveModel(userId, tier, defaultSlug, "platform");
+
+      const builtIn = resolveBuiltInSubagents({
+        allowedTools: tierCfg.allowedTools,
+        defaultModelId: resolvedDefault.gatewayModelId,
+        maxSteps: tierCfg.maxSteps,
+      });
+
+      const fromDb = await Promise.all(
+        agents.map(async (a): Promise<SubagentDefinition | null> => {
+          // Built-ins take precedence over DB records on slug collision so the
+          // platform capability can't be accidentally shadowed by a user config.
+          if (BUILT_IN_SUBAGENT_TYPES.has(a.slug)) {
+            log.warn("agent.subagent.shadowed_by_builtin", { slug: a.slug });
+            return null;
+          }
           const resolved = await modelService.resolveModel(userId, tier, a.modelId ?? defaultSlug, "platform");
           const agentMaxSteps = a.config?.maxSteps ?? tierCfg.maxSteps;
 
@@ -97,6 +128,8 @@ export function createAgentConfigService(
           };
         }),
       );
+
+      return [...builtIn, ...fromDb.filter((x): x is SubagentDefinition => x !== null)];
     },
 
     async connectMcpTools(userId: string, taskId: string): Promise<ToolSet | undefined> {

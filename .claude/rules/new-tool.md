@@ -91,3 +91,52 @@ Example: adding the `memory` tool (exposing `save_memory` + `recall_memory` to t
   from `prompt()` when the capability is absent. Don't throw.
 - **Experimental tools**: if not ready for ALL_TOOL_KEYS, add to `EXPERIMENTAL_TOOL_KEYS` and import individually in
   test paths.
+
+## Built-in subagent pattern (for tools with internal ReAct loops)
+
+Some tools have a useful unit that is a *loop*, not a single action — e.g. BUA's extract → reason → click → extract
+chain often runs 10–20 steps for one task. Exposing the raw tool to the main agent forces the main context to host
+that loop, which multiplies token cost by main-conversation length.
+
+The project's solution is to wrap such tools in a **built-in subagent**: code-defined (not DB-backed) subagent types
+registered in `packages/backend/src/agent/subagents/`. The main agent reaches them via the standard `task` tool; the
+raw loop-bearing tool is filtered out of the main agent's loadout via `INTERNAL_ONLY_TOOLS`.
+
+**Reach for this pattern when**:
+
+- The tool's common workflow is ≥ 5 calls and follows an observe → decide → act → observe rhythm
+- Between steps the main agent has nothing useful to contribute (no cross-domain reasoning needed)
+- Intermediate state (selectors, element references, tab ids) is only meaningful to the tool itself
+
+**Don't use this pattern for**:
+
+- Single-action tools (`read_file`, `grep`, `memory.save`) — no loop to wrap
+- Tools where the main agent legitimately needs to reason between steps using other capabilities
+
+**Recipe** (roughly — see `browser-subagent.ts` as the reference implementation):
+
+1. Register the underlying tool in `init-tools.ts` as normal (Phase 2 above).
+2. Create `packages/backend/src/agent/subagents/{name}-subagent.ts` exporting:
+   - `SUBAGENT_TYPE` slug (e.g. `"browser"`)
+   - Resolver `resolve{Name}Subagent(deps)` that returns a `SubagentDefinition | null`. The tier's `allowedTools` list
+     is the gate — return null if the tier's gate tool is absent.
+   - `{NAME}_SUBAGENT_INSTRUCTIONS` — **role-specific** guidance only: identity, delivery contract (`complete` shape),
+     terminal-error escalation. Do NOT duplicate tool-level reference material that the tool's own `BROWSER_TOOL_PROMPT`
+     (or equivalent) already covers.
+3. Register the resolver in `subagents/index.ts`:
+   - Add to `resolveBuiltInSubagents()`
+   - Add the tool key to `INTERNAL_ONLY_TOOLS_SET` (so it's stripped from main-agent loadouts)
+   - Add the subagent type to `BUILT_IN_SUBAGENT_TYPES` (so DB `agents` rows with the same slug are skipped with a
+     warning instead of shadowing the built-in)
+4. No Phase 3 / 4 / 5 changes are needed beyond the underlying tool's own registration. The `task` tool already
+   auto-exposes any registered subagent type.
+5. Rollback: add a feature flag check inside the subagents module (e.g. `ENABLE_BUILTIN_XXX_SUBAGENT`). When off,
+   `resolveBuiltInSubagents` returns `[]` AND `INTERNAL_ONLY_TOOLS_SET` is effectively empty — main agent regains
+   direct tool access as the pre-change fallback.
+
+**Prompt split** (critical — avoids 2× bloat):
+
+- **Tool prompt** (`{TOOL}_PROMPT` in the tool file): role-neutral reference — actions, schema, error codes.
+- **Subagent instructions**: role-specific — "you are X, deliver via `complete`, escalate terminal errors by ...".
+
+Both are assembled together for the subagent, but each avoids duplicating the other.

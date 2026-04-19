@@ -60,10 +60,20 @@ agent 每一次在远程控制浏览器。
 
 ## 工具表面 (Tool Surface)
 
-Agent 眼里只有**一个工具** —— `browser`，它的 `action`
-参数是一个判别联合（navigate、click、type、screenshot、extract，以及另外七个）。命名对齐
-[Browser Use](https://github.com/browser-use/browser-use)，让 LLM 的既有熟悉度可以迁移过来。多步流程靠**反复调用同一工具**拼装，而不是把多个步骤塞进一次调用 —— 这让重试和取消语义保持简单。完整的 action 列表、参数、返回结构、错误码见
-[Protocol](./protocol)。
+主 agent **不直接**看到 `browser` 工具。BUA 被封装成一个**内建 subagent**：主 agent 通过标准 `task` 工具带
+`subagent_type: "browser"` 委派过去，浏览器子 agent 在**独立上下文**里跑多步循环（extract → 推理 → click → …），最后
+返回一份 summary。
+
+`browser` 工具本身 —— 单工具 + 11 种 action 的判别联合（navigate、click、type、screenshot、extract 以及另外七个）
+—— 住在子 agent 的私有工具箱里。命名对齐 [Browser Use](https://github.com/browser-use/browser-use)，让 LLM 的既有熟
+悉度可以迁移过来。多步流程靠**反复调用同一工具**拼装，重试和取消语义保持简单。
+
+**为什么要这层封装**：BUA 的最小有意义单元是"一个循环"，不是"一次调用"。典型的"抓 3 个候选人"任务会跑 17 次 browser
+action。如果主 agent 直接跑这个循环，每一步都要**重送**主对话上下文——成本随主对话长度线性放大。内建 subagent 给 BUA
+独立的上下文，主线程保持干净：一次委派进去，一次 summary 出来。
+
+完整的 action 列表、参数、返回、错误码见 [Protocol](./protocol)；subagent 封装和上下文隔离细节见
+[Browser Tool](../architecture/browser-tool)。
 
 ## 用户看到什么
 

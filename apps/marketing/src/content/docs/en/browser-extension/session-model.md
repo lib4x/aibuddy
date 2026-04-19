@@ -53,10 +53,14 @@ browsing the same domain.
 
 ### Two creation paths
 
-| Path                    | How                                               | Landing tab                               |
-| ----------------------- | ------------------------------------------------- | ----------------------------------------- |
-| **User-owned session**  | User clicks "Trust this tab" in the popup         | User's currently-focused tab              |
-| **Agent-owned session** | Agent calls `open_tab(url)` on allowlisted domain | New tab inside the BUA window (see below) |
+| Path                    | How                                                                 | Landing tab                               |
+| ----------------------- | ------------------------------------------------------------------- | ----------------------------------------- |
+| **User-owned session**  | User clicks "Trust this tab" in the popup                           | User's currently-focused tab              |
+| **Agent-owned session** | Browser **subagent** calls `open_tab(url)` on an allowlisted domain | New tab inside the BUA window (see below) |
+
+Agent-owned sessions are always created by the browser subagent — the main agent never calls `browser` directly (see
+[Browser Tool](../architecture/browser-tool)). The subagent tracks the returned `tabId` and passes it on every
+follow-up action.
 
 The two coexist cleanly. CDP commands target a specific tabId, so actions on one session never bleed into the other. The
 popup lists every active session with its tabId so the user can stop one without affecting siblings on the same domain.
