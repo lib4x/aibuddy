@@ -92,6 +92,20 @@ Hono 的 `WSContext` (server) 和 `ws` 包的 `WebSocket` (desktop Electron 主�
 若第 5 步失败（例如用户在会话中途移除了域名），dispatcher 返回 `{ error: { code: "scope_violation" } }` ——
 agent 视为终止错误，回报给用户。
 
+### 取消 (Cancellation)
+
+两条独立的中止路径都能干净地终止在途的 BUA action：
+
+- **扩展侧**（用户主动）：popup **Stop now** 或 Chrome 调试条 **Cancel** → 扩展 detach 调试器、发
+  `session_ended`；该 tab 上后续 action 会拿到 `session_not_found` / `scope_violation`。
+- **后端侧**（agent run 被取消）：AI SDK 给每个工具的 `execute` 传一个 `AbortSignal`。`browser` 工具把它透
+  传给 `bridge.request(action, signal)` → `BrowserBridgePool.request` 给 pending-request 挂 `abort` 监听。信
+  号触发时，pool 立刻把 pending promise resolve 成
+  `{ error: { code: "internal_error", message: "aborted by caller" } }`，清 timer、摘监听。扩展后续晚到的
+  response 在 pool 侧作为 stray 日志一下丢弃。
+
+两条路径都走同一个错误 envelope，所以子 agent 的错误处理契约统一适用——agent loop 里没有新的代码分支。
+
 ## 状态归属
 
 | 状态                                        | 归属方                       | 存储                                        |

@@ -182,6 +182,11 @@ sequenceDiagram
 模型看到**一次工具调用**；后端看到**一次 request/response**；扩展发**一次 CDP 命令**。判别联合把本来应该是 11 个 AI
 SDK 工具的东西塌缩成一个。
 
+**取消**：AI SDK 给每个 `execute(input, { abortSignal })` 传一个 AbortSignal。`browser` 工具把它透传给
+`bridge.request(action, signal)`，pool 为每个 pending request 挂 `abort` 监听——信号触发时立刻把 pending
+promise resolve 成 `internal_error "aborted by caller"`，清掉 timer。父 agent 中途取消时不需要空等 30 秒的
+pool 超时。
+
 ## 模型和 DOM 如何对话
 
 上面的图说清了一次 click

@@ -98,6 +98,22 @@ Cross-process messaging (popup ↔ background) is wrapped in two files at the pr
 If step 5 fails (e.g., user removed the domain mid-session), the dispatcher returns
 `{ error: { code: "scope_violation" } }` — the agent treats this as a terminal error and surfaces it to the user.
 
+### Cancellation
+
+Two independent abort paths reach an in-flight BUA action cleanly:
+
+- **Extension-side** (user-initiated): popup **Stop now** or Chrome's debugger-bar **Cancel** → extension detaches
+  the debugger, fires `session_ended`, and any subsequent action on that tab fails with `session_not_found` /
+  `scope_violation`.
+- **Backend-side** (agent-run cancelled): the AI SDK passes an `AbortSignal` to each tool's `execute`. The
+  `browser` tool forwards it to `bridge.request(action, signal)` → `BrowserBridgePool.request` attaches an
+  `abort` listener to its pending-request map. When the signal fires, the pool immediately resolves the pending
+  promise with `{ error: { code: "internal_error", message: "aborted by caller" } }`, clears the timeout, and
+  detaches the listener. Any response that arrives late from the extension is logged and dropped as stray.
+
+Both paths use the same error envelope, so the subagent's error-handling contract applies uniformly — no new
+code path in the agent loop.
+
 ## State Ownership
 
 | State                                                         | Owner                          | Storage                                            |

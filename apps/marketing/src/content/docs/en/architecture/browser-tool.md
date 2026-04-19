@@ -188,6 +188,11 @@ sequenceDiagram
 The model saw **one tool call**; the backend saw **one request/response**; the extension issued **one CDP command**. The
 discriminated union collapses what would be 11 AI SDK tools into one.
 
+**Cancellation**: AI SDK passes an `AbortSignal` to each `execute(input, { abortSignal })`. The `browser` tool
+forwards it to `bridge.request(action, signal)`, and the pool listens for `abort` on every pending request — on
+trigger the pending promise resolves with `internal_error "aborted by caller"` and the timer is cleared. No waiting
+for the 30s pool timeout when the parent agent is cancelled mid-tool.
+
 ## How the model and the DOM talk
 
 The diagram above shows _how_ a click flows. It doesn't answer _why the selector the model emits matches the real DOM_.

@@ -157,6 +157,11 @@ authoring, and error codes mechanically. Role-specific orchestration (delivery v
 escalation semantics) lives in the subagent's `instructions` (`BROWSER_SUBAGENT_INSTRUCTIONS` in
 `browser-subagent.ts`).
 
+**Cancellation**: `BrowserBridge.request(action, signal?)` accepts an optional `AbortSignal`. The `browser` tool's
+`execute` destructures `{ abortSignal }` from the AI SDK's second arg and forwards it; the pool resolves any
+aborted pending request with `internal_error "aborted by caller"` and removes the listener. This means agent-run
+cancellation doesn't wait out the 30-second pool timeout — in-flight BUA actions clean up within a tick.
+
 ## Action Schema (aligned with Browser Use)
 
 The subagent dispatches actions via a **single `browser` tool** whose input is a discriminated-union `action`
