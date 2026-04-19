@@ -2,7 +2,7 @@
 title: 协议
 description: WebSocket 消息信封、11 种 action 的判别联合、错误码、扩展与后端之间的 protocolVersion 握手
 lang: zh-cn
-order: 3
+order: 4
 ---
 
 ## 范围

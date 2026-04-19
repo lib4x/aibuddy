@@ -4,7 +4,7 @@ description:
   WebSocket message envelope, 11-action discriminated union, error codes, and the protocolVersion handshake between
   extension and backend
 lang: en
-order: 3
+order: 4
 ---
 
 ## Scope

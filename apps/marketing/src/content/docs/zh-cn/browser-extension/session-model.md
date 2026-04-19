@@ -2,7 +2,7 @@
 title: Session 模型
 description: 限定 agent 访问用户浏览器的三大不变量、session 状态机、Chrome 调试条的位置、agent 对作用域错误的正确处理
 lang: zh-cn
-order: 4
+order: 2
 ---
 
 ## 为什么需要 Session 模型

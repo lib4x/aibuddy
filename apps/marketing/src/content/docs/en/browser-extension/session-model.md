@@ -4,7 +4,7 @@ description:
   Three invariants that scope agent access to the user's browser, the session state machine, how Chrome's debugger bar
   fits in, and how the agent is expected to handle scope errors
 lang: en
-order: 4
+order: 2
 ---
 
 ## Why a session model

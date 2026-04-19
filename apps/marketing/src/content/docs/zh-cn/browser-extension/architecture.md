@@ -2,7 +2,7 @@
 title: 架构
 description: 运行时拓扑（后端 / 扩展 / CDP 目标 tab）、共享 pool 抽象、镜像 @zapvol/app 的扩展 5 层 UI、端到端数据流
 lang: zh-cn
-order: 2
+order: 3
 ---
 
 ## 运行时拓扑 (Runtime Topology)
