@@ -1049,6 +1049,9 @@ const canonicalUrl = new URL(Astro.url.pathname, Astro.site ?? Astro.url.origin)
             document.body.style.overflow = '';
             input!.value = '';
             resultsEl!.innerHTML = '';
+            // Reset the dedup key so the next search re-renders even if
+            // the user happens to type the same query as last session.
+            lastRenderKey = null;
             setHasResults(false);
             activeIndex = -1;
             lastFocused?.focus();
@@ -1070,6 +1073,19 @@ const canonicalUrl = new URL(Astro.url.pathname, Astro.site ?? Astro.url.origin)
           // compare against the latest before writing, so stale results
           // from earlier (slower) queries can't overwrite newer ones.
           let searchSeq = 0;
+
+          // View-dedup guard — every render path passes a stable key
+          // (e.g. 'no-results', 'unavailable', 'results:foo'). If the key
+          // matches the last write, skip innerHTML so the fade-in animation
+          // doesn't re-fire on each keystroke that lands in the same state.
+          let lastRenderKey: string | null = null;
+          function renderInto(html: string, key: string): boolean {
+            if (lastRenderKey === key) return false;
+            lastRenderKey = key;
+            resultsEl!.innerHTML = html;
+            activeIndex = -1;
+            return true;
+          }
 
           function escapeHtml(s: string): string {
             return s
@@ -1096,11 +1112,6 @@ const canonicalUrl = new URL(Astro.url.pathname, Astro.site ?? Astro.url.origin)
             `;
           }
 
-          function renderEmptyState(html: string) {
-            resultsEl!.innerHTML = html;
-            activeIndex = -1;
-          }
-
           // `lang` from Astro frontmatter is server-side only — read the
           // rendered <html lang> attribute instead. This script is a plain
           // client-side bundle so frontmatter identifiers are not in scope.
@@ -1112,7 +1123,7 @@ const canonicalUrl = new URL(Astro.url.pathname, Astro.site ?? Astro.url.origin)
             // the neutral "no results region" state, even when pagefind
             // failed to load (would otherwise pin the unavailable hint).
             if (!q) {
-              renderEmptyState('');
+              renderInto('', 'empty');
               setHasResults(false);
               return;
             }
@@ -1126,10 +1137,11 @@ const canonicalUrl = new URL(Astro.url.pathname, Astro.site ?? Astro.url.origin)
               const msg = isZh
                 ? '搜索索引不可用 — 构建站点后启用搜索。'
                 : 'Search index unavailable — build the site to enable search.';
-              renderEmptyState(
+              renderInto(
                 '<div class="px-4 py-10 text-center text-xs text-text-tertiary">' +
                   msg +
-                '</div>'
+                '</div>',
+                'unavailable'
               );
               return;
             }
@@ -1140,7 +1152,10 @@ const canonicalUrl = new URL(Astro.url.pathname, Astro.site ?? Astro.url.origin)
 
             if (data.length === 0) {
               setHasResults(true);
-              renderEmptyState(
+              // Static no-results message, doesn't include the query — same
+              // key for every empty search means consecutive empty queries
+              // skip the re-render and the fade-in animation only fires once.
+              renderInto(
                 '<div class="flex flex-col items-center gap-1 px-4 py-10 text-center">' +
                   '<div class="text-sm text-text-secondary">' +
                     (isZh ? '没有匹配结果' : 'No results') +
@@ -1148,7 +1163,8 @@ const canonicalUrl = new URL(Astro.url.pathname, Astro.site ?? Astro.url.origin)
                   '<div class="text-xs text-text-tertiary">' +
                     (isZh ? '换个关键词试试' : 'Try a different keyword') +
                   '</div>' +
-                '</div>'
+                '</div>',
+                'no-results'
               );
               return;
             }
@@ -1171,7 +1187,7 @@ const canonicalUrl = new URL(Astro.url.pathname, Astro.site ?? Astro.url.origin)
               if (!known.has(key)) orderedGroups.push({ label: key, items });
             }
 
-            resultsEl!.innerHTML = orderedGroups
+            const html = orderedGroups
               .map((g, idx) => `
                 <div class="${idx > 0 ? 'mt-2 ' : ''}sticky top-0 z-10 bg-surface/95 px-3 pb-1.5 pt-2.5 text-xs font-medium text-text-tertiary backdrop-blur-sm">
                   ${escapeHtml(g.label)}
@@ -1180,10 +1196,13 @@ const canonicalUrl = new URL(Astro.url.pathname, Astro.site ?? Astro.url.origin)
               `)
               .join('');
             setHasResults(true);
-            // Reset scroll position so each new query starts at the top,
-            // then set first item active without re-scrolling.
-            resultsEl!.scrollTop = 0;
-            setActive(0, { skipScroll: true });
+            // Key includes the query so identical queries reuse the existing
+            // DOM (no fade-in re-fire). Different queries get a fresh render
+            // + scroll reset + active-state reset.
+            if (renderInto(html, 'results:' + q)) {
+              resultsEl!.scrollTop = 0;
+              setActive(0, { skipScroll: true });
+            }
           }
 
           // Mouse hover syncs the active index — keeps keyboard and mouse
