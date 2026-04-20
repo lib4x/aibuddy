@@ -208,8 +208,12 @@ const canonicalUrl = new URL(Astro.url.pathname, Astro.site ?? Astro.url.origin)
         opacity: 0;
         transform: translateY(-8px);
       }
-      /* Animate the divider + results region growing in/out smoothly.
-         data-has-results is toggled in JS; absent state collapses height. */
+      /* Results region — grid-template-rows trick animates open/close.
+         When has-results=true, the region also claims remaining card space
+         via flex:1 + min-height:0; this gives the inner chain a definite
+         height so #search-results' overflow-y-auto can scroll. Without
+         these flex props, 1fr resolves to content-height and the scroll
+         container has no upper bound, so long results just clip. */
       #search-dialog [data-results-region] {
         display: grid;
         grid-template-rows: 0fr;
@@ -217,6 +221,8 @@ const canonicalUrl = new URL(Astro.url.pathname, Astro.site ?? Astro.url.origin)
       }
       #search-dialog[data-has-results="true"] [data-results-region] {
         grid-template-rows: 1fr;
+        flex: 1 1 0%;
+        min-height: 0;
       }
       #search-dialog [data-results-region] > * {
         overflow: hidden;
@@ -802,7 +808,7 @@ const canonicalUrl = new URL(Astro.url.pathname, Astro.site ?? Astro.url.origin)
                border above. The wrapper collapses to 0fr when empty. -->
           <div data-results-region>
             <div class="flex min-h-0 flex-col">
-              <div id="search-results" class="min-h-[3rem] flex-1 overflow-y-auto px-2 pb-2 toc-scrollbar"></div>
+              <div id="search-results" class="min-h-0 flex-1 overflow-y-auto px-2 pb-2 toc-scrollbar"></div>
               <!-- Keyboard hint footer — desktop only (mobile has no physical keyboard).
                    Soft bg tint provides visual grouping without an explicit border. -->
               <div class="hidden shrink-0 items-center gap-4 bg-surface-raised/60 px-4 py-2 text-[11px] text-text-tertiary sm:flex">
