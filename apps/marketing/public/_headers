@@ -5,6 +5,18 @@
 /_astro/*
   Cache-Control: public, max-age=31536000, immutable
 
+# Pagefind index payloads — content-hashed filenames, safe to cache forever.
+# These are the bulk of search requests (one per term).
+/pagefind/fragment/*
+  Cache-Control: public, max-age=31536000, immutable
+/pagefind/index/*
+  Cache-Control: public, max-age=31536000, immutable
+
+# Pagefind runtime + entry.json — stable filenames; short cache so a redeploy
+# becomes visible within an hour without breaking the index pointer chain.
+/pagefind/*
+  Cache-Control: public, max-age=3600
+
 # Self-hosted SVG fallback fonts in public/fonts/ — stable filenames, long cache.
 # CORS allows SVGs opened in a new tab (cross-context) to fetch them.
 /fonts/*
