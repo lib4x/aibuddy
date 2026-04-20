@@ -232,43 +232,23 @@ const canonicalUrl = new URL(Astro.url.pathname, Astro.site ?? Astro.url.origin)
       #search-dialog [data-result][data-active="true"] {
         background-color: var(--color-surface-overlay);
       }
-      /* Loading bar — 2px sweep at top of card, only appears if a search
-         takes > 200ms (set via data-loading on dialog from JS). Pure CSS
-         indeterminate animation; no spinner DOM needed. */
-      #search-dialog [data-search-card] {
-        position: relative;
+      /* Result content fade-in — every batch of rendered children
+         (section headers + result links + empty-state messages) animates
+         in over 200ms. Duration is fixed regardless of search latency,
+         so fast and slow queries look perceptually identical at the
+         moment of result appearance — no threshold flicker. */
+      @keyframes search-result-in {
+        from { opacity: 0; transform: translateY(2px); }
+        to   { opacity: 1; transform: translateY(0); }
       }
-      #search-dialog [data-search-card]::before {
-        content: '';
-        position: absolute;
-        inset: 0 0 auto 0;
-        height: 2px;
-        background: linear-gradient(
-          90deg,
-          transparent 0%,
-          var(--color-accent) 50%,
-          transparent 100%
-        );
-        background-size: 50% 100%;
-        background-repeat: no-repeat;
-        opacity: 0;
-        transition: opacity 120ms ease;
-        pointer-events: none;
-        z-index: 1;
-      }
-      #search-dialog[data-loading="true"] [data-search-card]::before {
-        opacity: 1;
-        animation: search-loading-sweep 900ms linear infinite;
-      }
-      @keyframes search-loading-sweep {
-        from { background-position: -50% 0; }
-        to   { background-position: 150% 0; }
+      #search-dialog #search-results > * {
+        animation: search-result-in 200ms ease both;
       }
       @media (prefers-reduced-motion: reduce) {
         #search-dialog,
         #search-dialog [data-search-card],
         #search-dialog [data-result] { transition: none; }
-        #search-dialog[data-loading="true"] [data-search-card]::before { animation: none; }
+        #search-dialog #search-results > * { animation: none; }
       }
       /* Mobile: full-viewport drop-down panel below the nav (Vercel-style).
          Hidden via opacity + pointer-events, animates in on data-open=true.
@@ -1070,8 +1050,6 @@ const canonicalUrl = new URL(Astro.url.pathname, Astro.site ?? Astro.url.origin)
             input!.value = '';
             resultsEl!.innerHTML = '';
             setHasResults(false);
-            window.clearTimeout(loadingTimer);
-            setLoading(false);
             activeIndex = -1;
             lastFocused?.focus();
             lastFocused = null;
@@ -1088,18 +1066,10 @@ const canonicalUrl = new URL(Astro.url.pathname, Astro.site ?? Astro.url.origin)
             });
           }
 
-          // Loading indicator — only appears if a search takes > 200ms.
-          // Tracking via a sequence number guards against stale completions
-          // from earlier searches overwriting newer results.
+          // Sequence guard — every search increments seq; await callbacks
+          // compare against the latest before writing, so stale results
+          // from earlier (slower) queries can't overwrite newer ones.
           let searchSeq = 0;
-          let loadingTimer: number | undefined;
-          function setLoading(on: boolean) {
-            if (on) {
-              dialog!.setAttribute('data-loading', 'true');
-            } else {
-              dialog!.removeAttribute('data-loading');
-            }
-          }
 
           function escapeHtml(s: string): string {
             return s
@@ -1142,27 +1112,16 @@ const canonicalUrl = new URL(Astro.url.pathname, Astro.site ?? Astro.url.origin)
             // the neutral "no results region" state, even when pagefind
             // failed to load (would otherwise pin the unavailable hint).
             if (!q) {
-              window.clearTimeout(loadingTimer);
-              setLoading(false);
               renderEmptyState('');
               setHasResults(false);
               return;
             }
 
             const seq = ++searchSeq;
-            // Show loading bar only if the work takes > 200ms — fast queries
-            // skip the indicator entirely so the UI doesn't flicker.
-            window.clearTimeout(loadingTimer);
-            loadingTimer = window.setTimeout(() => {
-              if (seq === searchSeq) setLoading(true);
-            }, 200);
-
             const pf = await loadPagefind();
             if (seq !== searchSeq) return;  // stale: a newer search has started
 
             if (!pf) {
-              window.clearTimeout(loadingTimer);
-              setLoading(false);
               setHasResults(true);
               const msg = isZh
                 ? '搜索索引不可用 — 构建站点后启用搜索。'
@@ -1178,9 +1137,6 @@ const canonicalUrl = new URL(Astro.url.pathname, Astro.site ?? Astro.url.origin)
             const { results } = await pf.search(q);
             const data = await Promise.all(results.slice(0, 12).map((r: any) => r.data()));
             if (seq !== searchSeq) return;  // stale: drop results from older query
-
-            window.clearTimeout(loadingTimer);
-            setLoading(false);
 
             if (data.length === 0) {
               setHasResults(true);
