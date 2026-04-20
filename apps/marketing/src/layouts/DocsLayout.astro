@@ -209,11 +209,16 @@ const canonicalUrl = new URL(Astro.url.pathname, Astro.site ?? Astro.url.origin)
         transform: translateY(-8px);
       }
       /* Results region — grid-template-rows trick animates open/close.
-         When has-results=true, the region also claims remaining card space
-         via flex:1 + min-height:0; this gives the inner chain a definite
-         height so #search-results' overflow-y-auto can scroll. Without
-         these flex props, 1fr resolves to content-height and the scroll
-         container has no upper bound, so long results just clip. */
+         Key sizing props when has-results=true:
+         - flex-basis defaults to `auto` so the region contributes its
+           intrinsic content height to the card's flex layout (short
+           messages show, long lists overflow before shrinking).
+         - min-height: 0 lets flex-shrink reduce the region below content
+           size when the card hits max-h, so #search-results inside can
+           scroll instead of clipping.
+         Do NOT set `flex: 1 1 0%` here: basis:0 makes the region
+         contribute 0 to the layout, collapsing short-content states
+         (like the "index unavailable" hint) down to zero height. */
       #search-dialog [data-results-region] {
         display: grid;
         grid-template-rows: 0fr;
@@ -221,7 +226,6 @@ const canonicalUrl = new URL(Astro.url.pathname, Astro.site ?? Astro.url.origin)
       }
       #search-dialog[data-has-results="true"] [data-results-region] {
         grid-template-rows: 1fr;
-        flex: 1 1 0%;
         min-height: 0;
       }
       #search-dialog [data-results-region] > * {
