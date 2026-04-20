@@ -1,5 +1,5 @@
 ---
-title: Browser Subagent (BUA)
+title: BUA
 description:
   How BUA is exposed to the main agent — a built-in subagent whose private toolkit is the `browser` tool (action
   discriminated union). Covers the delegation wrapping, tool anatomy, one-call end-to-end flow, and how the model
@@ -355,6 +355,6 @@ Compare: adding a new filesystem tool touches `TOOL_KEY_TO_NAMES`, `TOOL_CONFIG_
 
 ## Related
 
-- [Runtime topology](../browser-extension/architecture) — where the extension and backend live relative to each other
-- [Protocol](../browser-extension/protocol) — message envelope and action schema details
-- [Session model](../browser-extension/session-model) — authorization rules enforced in the extension dispatcher
+- [Runtime topology](../bua/architecture) — where the extension and backend live relative to each other
+- [Protocol](../bua/protocol) — message envelope and action schema details
+- [Session model](../bua/session-model) — authorization rules enforced in the extension dispatcher

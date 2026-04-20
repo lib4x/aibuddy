@@ -252,7 +252,7 @@ Then in Chrome:
 
 1. Open `chrome://extensions`
 2. Enable **Developer mode**
-3. Click **Load unpacked** and select `apps/browser-extension/.output/chrome-mv3/`
+3. Click **Load unpacked** and select `apps/bua/.output/chrome-mv3/`
 
 ### Pairing
 
@@ -263,7 +263,7 @@ Pairing differs by stack:
 - **Desktop stack** — Electron runs a loopback WebSocket server (`127.0.0.1:48123`) and stores a per-machine pairing
   token; copy the token from **Desktop Settings → Browser Extension** into the extension's Options page
 
-Full guide: [BUA Development](/docs/en/browser-extension/development).
+Full guide: [BUA Development](/docs/en/bua/development).
 
 ---
 
@@ -291,4 +291,4 @@ day-to-day work, prefer the stack-specific commands above — `pnpm dev` is heav
 - [Agent Engine](/docs/en/architecture/agent-engine) — internals of the AI execution loop, tool registry, context
   compaction
 - [Agent Skills](/docs/en/agent-skills/overview) — the progressive skill loading system
-- [BUA Overview](/docs/en/browser-extension/overview) — what BUA is, why it's a separate surface, and the security model
+- [BUA Overview](/docs/en/bua/overview) — what BUA is, why it's a separate surface, and the security model

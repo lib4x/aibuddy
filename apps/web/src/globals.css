@@ -4,7 +4,7 @@
 
 @import "tailwindcss";
 
-/* 共享主题系统 (Inter + Noto Sans SC + Libertinus Mono + Libertinus Serif logo) */
+/* 共享主题系统 (Recursive Variable Sans/Mono via MONO axis + Noto Sans SC CJK) */
 @import "../../../packages/app/src/styles/tailwind-theme.css";
 
 /* 扫描外部包中的 Tailwind class */

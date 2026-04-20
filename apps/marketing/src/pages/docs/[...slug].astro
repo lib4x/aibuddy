@@ -1,6 +1,12 @@
 ---
 import { getCollection, render } from 'astro:content'
 import DocsLayout from '../../layouts/DocsLayout.astro'
+import {
+  buildSidebar,
+  sectionByKey,
+  type Lang,
+} from '../../lib/docs-sections'
+import { getLastCommitDateForEntry } from '../../lib/git-log'
 
 export async function getStaticPaths() {
   const docs = await getCollection('docs')
@@ -13,62 +19,24 @@ export async function getStaticPaths() {
 const { entry } = Astro.props
 const { Content, headings } = await render(entry)
 
-// Determine lang from the slug path
-const lang = entry.id.startsWith('zh-cn/') ? 'zh-cn' : 'en'
+const lang: Lang = entry.id.startsWith('zh-cn/') ? 'zh-cn' : 'en'
 
-// Get all docs for the current language to build the sidebar
+// Current section + tab — used to scope the sidebar and highlight the top tab.
+const currentSectionKey = entry.id.split('/')[1] ?? ''
+const activeTab = sectionByKey(currentSectionKey)?.tab
+
 const allDocs = await getCollection('docs')
-const langDocs = allDocs
-  .filter((doc) => doc.data.lang === lang)
-  .sort((a, b) => a.data.order - b.data.order)
+const sidebar = buildSidebar(allDocs, lang, { activeTab })
 
-// Section display order (lower = first)
-const SECTION_ORDER: Record<string, number> = {
-  'getting-started': 0,
-  'architecture': 1,
-  'patterns': 2,
-  'agent-skills': 3,
-  'harness-engineering': 4,
-  'browser-extension': 5,
-}
-
-// Override auto-generated labels (title-cased from slug) for sections whose
-// natural name differs from kebab-split-capitalize (e.g. abbreviations).
-const SECTION_LABELS: Record<string, string> = {
-  'browser-extension': 'BUA',
-}
-
-// Group by section (e.g., "getting-started")
-const sections = new Map<string, { label: string; order: number; items: { title: string; slug: string }[] }>()
-
-for (const doc of langDocs) {
-  // Extract section from path: "en/getting-started/intro" → "getting-started"
-  const parts = doc.id.split('/')
-  const sectionKey = parts.length > 2 ? parts[1] : 'general'
-
-  if (!sections.has(sectionKey)) {
-    const label =
-      SECTION_LABELS[sectionKey] ??
-      sectionKey
-        .split('-')
-        .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
-        .join(' ')
-    sections.set(sectionKey, { label, order: SECTION_ORDER[sectionKey] ?? 99, items: [] })
-  }
-
-  sections.get(sectionKey)!.items.push({
-    title: doc.data.title,
-    slug: doc.id,
-  })
-}
-
-const sidebar = [...sections.values()].sort((a, b) => a.order - b.order)
-
-// Compute prev/next from flat ordered list
+// Prev/next within the visible (tab-scoped) sidebar.
 const flatItems = sidebar.flatMap((g) => g.items)
 const currentIndex = flatItems.findIndex((item) => item.slug === entry.id)
 const prev = currentIndex > 0 ? flatItems[currentIndex - 1] : null
 const next = currentIndex < flatItems.length - 1 ? flatItems[currentIndex + 1] : null
+
+// Page footer metadata — doc pages only. Hub pages don't pass these.
+const githubEditUrl = `https://github.com/zapvol/zapvol/edit/main/apps/marketing/src/content/docs/${entry.id}.md`
+const lastUpdatedIso = getLastCommitDateForEntry(entry.id)
 ---
 
 <DocsLayout
@@ -77,9 +45,12 @@ const next = currentIndex < flatItems.length - 1 ? flatItems[currentIndex + 1] :
   lang={lang}
   sidebar={sidebar}
   currentSlug={entry.id}
+  activeTab={activeTab}
   prev={prev}
   next={next}
   headings={headings}
+  githubEditUrl={githubEditUrl}
+  lastUpdatedIso={lastUpdatedIso}
 >
   <Content />
 </DocsLayout>

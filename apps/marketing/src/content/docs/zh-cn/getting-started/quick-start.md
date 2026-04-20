@@ -245,7 +245,7 @@ pnpm build:ext
 
 1. 打开 `chrome://extensions`
 2. 启用**开发者模式**
-3. 点击**加载已解压的扩展程序**，选择 `apps/browser-extension/.output/chrome-mv3/`
+3. 点击**加载已解压的扩展程序**，选择 `apps/bua/.output/chrome-mv3/`
 
 ### 配对
 
@@ -255,7 +255,7 @@ pnpm build:ext
 - **Desktop 栈** —— Electron 在本地启动 loopback WebSocket 服务（`127.0.0.1:48123`），并保存按机器生成的 pairing
   token；从**桌面端 设置 → Browser Extension** 复制 token 到扩展的 Options 页
 
-完整指南：[BUA 开发指南](/docs/zh-cn/browser-extension/development)。
+完整指南：[BUA 开发指南](/docs/zh-cn/bua/development)。
 
 ---
 
@@ -280,4 +280,4 @@ pnpm format:check      # 检查格式化但不修改文件
 - [Harness Engineering](/docs/zh-cn/harness-engineering/overview) — Agent **为什么**这样建；概念模型
 - [Agent Engine](/docs/zh-cn/architecture/agent-engine) — AI 执行循环、工具注册表、上下文压缩的内部机制
 - [Agent Skills](/docs/zh-cn/agent-skills/overview) — 渐进式技能加载系统
-- [BUA 概览](/docs/zh-cn/browser-extension/overview) — BUA 是什么、为什么是独立 surface、安全模型
+- [BUA 概览](/docs/zh-cn/bua/overview) — BUA 是什么、为什么是独立 surface、安全模型

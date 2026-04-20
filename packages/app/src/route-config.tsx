@@ -32,6 +32,7 @@ import { TableUsersPage } from "@/pages/admin/table-users-page";
 import { TiersPage } from "@/pages/admin/tiers-page";
 import { UsersPage } from "@/pages/admin/users-page";
 import { AnalyticsDashboard } from "@/pages/analytics/analytics-dashboard";
+import { RealtimePage } from "@/pages/analytics/realtime/realtime-page";
 import { ChatDetailPage } from "@/pages/chat/chat-detail-page";
 import { ChatLandingPage } from "@/pages/chat/chat-landing-page";
 import { TeamDemoPage } from "@/pages/dev/team-demo-page";
@@ -184,7 +185,10 @@ export const MODULE_CONFIG: ModuleConfig[] = [
     pathPrefixes: ["/analytics"],
     position: "top",
     platform: "web",
-    routes: [{ path: "/analytics", element: <AnalyticsDashboard /> }],
+    routes: [
+      { path: "/analytics", element: <AnalyticsDashboard /> },
+      { path: "/analytics/realtime", element: <RealtimePage /> },
+    ],
   },
   {
     id: "admin",

@@ -51,9 +51,10 @@
   --sidebar-nav-muted: var(--color-slate-500);
   --sidebar-nav-active: var(--color-slate-900);
 
-  /* 品牌闪电色 - 浅色模式（暖橙底 + 亮金前景，两段色相错位形成层次） */
-  --zapvol-lightning: oklch(0.78 0.12 50);
-  --zapvol-lightning-highlight: oklch(0.88 0.13 90);
+  /* 品牌闪电色 — 和 marketing 统一 (#16a34a green-600 / #4ade80 green-400)
+     单一真源：packages/common/src/assets/zapvol-logo.ts */
+  --zapvol-lightning: oklch(0.627 0.194 149.214);
+  --zapvol-lightning-highlight: oklch(0.792 0.209 151.711);
 }
 
 /* ========================================
@@ -181,9 +182,9 @@ html[data-theme-gray="neutral"]:not(.dark) {
   --sidebar-nav-muted: var(--token-dark-400);
   --sidebar-nav-active: var(--token-dark-50);
 
-  /* 品牌闪电色 - 暗色模式（略提亮，在暗底上更透气） */
-  --zapvol-lightning: oklch(0.8 0.13 50);
-  --zapvol-lightning-highlight: oklch(0.9 0.14 90);
+  /* 品牌闪电色 — logo 跨主题保持一致（品牌识别） */
+  --zapvol-lightning: oklch(0.627 0.194 149.214);
+  --zapvol-lightning-highlight: oklch(0.792 0.209 151.711);
 }
 
 /* 暗色 - Zinc（显式） */

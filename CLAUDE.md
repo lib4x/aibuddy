@@ -38,7 +38,7 @@ apps/
   server/            @zapvol/server   API server (Hono + Node, port 8001)
   desktop/           @zapvol/desktop  Electron app (electron-vite, port 8002)
   marketing/         Marketing site (Astro, port 8004)
-  browser-extension/ Chrome MV3 extension (WXT + React) — Browser Use Agent (BUA): remote-controls the user's already-logged-in browser under per-domain, time-scoped sessions
+  bua/               @zapvol/bua  Chrome MV3 extension (WXT + React) — Browser Use Agent (BUA): remote-controls the user's already-logged-in browser under per-domain, time-scoped sessions
 ```
 
 ### Backend Package Structure
@@ -82,8 +82,9 @@ packages/app/src/
 - `@zapvol/common` — depended on by EVERYTHING
 - `@zapvol/backend` — server and desktop only. **Web/app must NEVER depend on this.**
 - `@zapvol/app` — web and desktop ONLY. **Server must NEVER depend on this.**
-- `apps/marketing` — completely independent
-- `apps/browser-extension` — may depend on `@zapvol/common` ONLY. **NEVER** depend on `@zapvol/app`, `@zapvol/backend`,
+- `apps/marketing` — may depend on `@zapvol/common` ONLY (brand constants, shared schemas). **NEVER** depend on
+  `@zapvol/app`, `@zapvol/backend`, or other apps — marketing deploys separately to Cloudflare Pages
+- `apps/bua` — may depend on `@zapvol/common` ONLY. **NEVER** depend on `@zapvol/app`, `@zapvol/backend`,
   or other apps. Runs inside the Chrome MV3 sandbox (service worker + content scripts) with no Node.js APIs
 
 ## Where Things Go
@@ -113,8 +114,8 @@ packages/app/src/
 | Desktop SQLite repositories   | `apps/desktop/src/main/repositories/`      | SQLite implementations of interfaces                                                            |
 | Desktop infra implementations | `apps/desktop/src/main/infra/`             | SafeStorage encryption                                                                          |
 | Desktop IPC wrappers          | `apps/desktop/src/renderer/ipc/`           | IPC call wrappers (like web api/modules)                                                        |
-| Extension MV3 entrypoints     | `apps/browser-extension/src/entrypoints/`  | `background/` `content/` `popup/` `options/` — WXT auto-wires the manifest via `srcDir: "src"`  |
-| Extension shared modules      | `apps/browser-extension/src/`              | Contracts, services, context, hooks, CDP + WS clients — mirrors `@zapvol/app`'s 5-layer pattern |
+| Extension MV3 entrypoints     | `apps/bua/src/entrypoints/`  | `background/` `content/` `popup/` `options/` — WXT auto-wires the manifest via `srcDir: "src"`  |
+| Extension shared modules      | `apps/bua/src/`              | Contracts, services, context, hooks, CDP + WS clients — mirrors `@zapvol/app`'s 5-layer pattern |
 | Browser-bridge protocol       | `@zapvol/common/schemas/browser-bridge.ts` | Zod schemas + types shared by extension and server/desktop                                      |
 | Documentation (Markdown)      | `apps/marketing/src/content/docs/`         | Rendered on marketing site, i18n supported                                                      |
 
@@ -200,7 +201,7 @@ English on every mention.
 - **NEVER** use `as any` or explicit `any` type — find the correct type or use `unknown` with type narrowing
 - **NEVER** call `generateText()` / `generateStream()` directly — use `aiGenerateText()` / `aiGenerateStructured()` from
   `@zapvol/backend`
-- **NEVER** import `@zapvol/app` or `@zapvol/backend` from `apps/browser-extension` — the MV3 runtime has no Node APIs
+- **NEVER** import `@zapvol/app` or `@zapvol/backend` from `apps/bua` — the MV3 runtime has no Node APIs
   and the workspace bundle is incompatible with extension CSP/size constraints
 - **NEVER** open a WebSocket from a content script — the background service worker is the sole owner (content scripts
   are torn down on every navigation)
@@ -300,9 +301,9 @@ pnpm dev:desktop      # Desktop only (port 8002)
 pnpm dev:ext          # Browser extension (WXT dev + HMR, opens a Chrome profile)
 pnpm build            # Build all
 pnpm build:ext        # Build extension → .output/chrome-mv3/
-pnpm --filter browser-extension zip  # Package extension zip for distribution
+pnpm --filter @zapvol/bua zip  # Package extension zip for distribution
 pnpm format           # Format with Prettier
 pnpm lint             # Lint all
 ```
 
-> Full MV3 / WXT development guide: `.claude/rules/browser-extension.md`
+> Full MV3 / WXT development guide: `.claude/rules/bua.md`

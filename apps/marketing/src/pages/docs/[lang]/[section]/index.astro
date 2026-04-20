@@ -1,0 +1,52 @@
+---
+import { getCollection } from 'astro:content'
+import DocsLayout from '../../../../layouts/DocsLayout.astro'
+import HubGrid from '../../../../components/docs/HubGrid.astro'
+import {
+  DOCS_SECTIONS,
+  buildSidebar,
+  sectionByKey,
+  fallbackSectionLabel,
+  type Lang,
+} from '../../../../lib/docs-sections'
+
+export async function getStaticPaths() {
+  const langs: Lang[] = ['en', 'zh-cn']
+  return langs.flatMap((lang) =>
+    DOCS_SECTIONS.map((meta) => ({ params: { lang, section: meta.key } }))
+  )
+}
+
+const lang = Astro.params.lang as Lang
+const sectionKey = Astro.params.section as string
+const meta = sectionByKey(sectionKey)
+const activeTab = meta?.tab
+
+const allDocs = await getCollection('docs')
+const sidebar = buildSidebar(allDocs, lang, { activeTab })
+
+// Cards for the docs inside this section
+const sectionDocs = allDocs
+  .filter((d) => d.data.lang === lang && d.id.split('/')[1] === sectionKey)
+  .sort((a, b) => a.data.order - b.data.order)
+const hubItems = sectionDocs.map((d) => ({
+  title: d.data.title,
+  description: d.data.description,
+  href: `/docs/${d.id}`,
+}))
+
+const title = meta?.label[lang] ?? fallbackSectionLabel(sectionKey)
+const description = meta?.description[lang]
+---
+
+<DocsLayout
+  title={title}
+  description={description}
+  lang={lang}
+  sidebar={sidebar}
+  currentSlug=""
+  activeTab={activeTab}
+  headings={[]}
+>
+  <HubGrid items={hubItems} cols={2} />
+</DocsLayout>

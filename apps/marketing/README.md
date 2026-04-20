@@ -9,7 +9,7 @@ Zapvol 产品营销站点 + 技术文档，基于 [Astro](https://astro.build) �
 - **样式**: Tailwind CSS 4
 - **组件**: React 19 (岛屿架构)
 - **文档**: MDX + Mermaid (序列图)
-- **字体**: Libertinus Serif / Noto Serif SC / Libertinus Mono
+- **字体**: Recursive Variable (Sans + Mono via MONO 轴) / Noto Sans SC (CJK)
 - **部署**: Cloudflare Pages
 
 ## 本地开发
@@ -88,7 +88,7 @@ wrangler pages deploy apps/marketing/dist --project-name=zapvol-marketing
 apps/marketing/
 ├── public/
 │   ├── docs/images/       # 文档 SVG 图表 (支持 dark mode)
-│   └── fonts/             # Libertinus Mono woff2
+│   └── fonts/             # Recursive Variable woff2 (内联到 SVG + 页面字体)
 ├── src/
 │   ├── components/        # Astro + React 组件
 │   ├── content/docs/      # 文档内容 (en / zh-cn)

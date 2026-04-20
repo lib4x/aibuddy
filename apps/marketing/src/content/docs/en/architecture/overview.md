@@ -20,7 +20,7 @@ concerns. The system is organized around three invariants:
    `createTaskService(repo)` operates identically over PostgreSQL and SQLite — the caller decides the storage backend at
    composition time.
 3. **Acyclic dependency graph** — Packages form a strict DAG: `common → backend → server|desktop`,
-   `common → app → web|desktop`, and `common → browser-extension` (BUA depends on `common` only — see Dependency Graph
+   `common → app → web|desktop`, and `common → bua` (BUA depends on `common` only — see Dependency Graph
    below). Any import that violates this graph is caught during code review. There is no runtime enforcement — the
    architecture trusts the graph, and the graph is maintained by convention.
 
@@ -45,7 +45,7 @@ zapvol/
 │   ├── web/               — Web frontend (Vite + React, port 8000)
 │   ├── server/            @zapvol/server   — API server (Hono + Node, port 8001)
 │   ├── desktop/           @zapvol/desktop  — Electron app (port 8002)
-│   ├── browser-extension/ — Chrome MV3 extension (WXT + React) — Browser Use Agent (BUA)
+│   ├── bua/ — Chrome MV3 extension (WXT + React) — Browser Use Agent (BUA)
 │   └── marketing/         — Documentation & marketing site (Astro, port 8004)
 ```
 
@@ -68,7 +68,7 @@ Any shared logic that involves I/O, databases, or external services is placed in
 deliberate: `@zapvol/app` (which ships to the browser) must never import `@zapvol/backend` (which depends on Node.js
 APIs). Violating this would bundle server-side code into the client.
 
-**`apps/browser-extension` is a deliberate exception** to the shared-codebase model. It depends on `@zapvol/common`
+**`apps/bua` is a deliberate exception** to the shared-codebase model. It depends on `@zapvol/common`
 **only** — never on `@zapvol/app` or `@zapvol/backend`. The Chrome MV3 runtime has no Node APIs, the workspace bundle
 exceeds CSP and size budgets, and the Service Worker + content script lifecycle differs fundamentally from the SPA
 process model. The extension therefore mirrors the same 5-layer pattern in its own physically separate codebase, sharing
@@ -202,7 +202,7 @@ type system makes the impossible states unrepresentable.
 This section compares the **two surfaces that host the agent runtime** — Web (Server) and Desktop (Electron). The
 Browser Extension (BUA) is intentionally not a column here because **it does not host the agent** — the agent runs on
 Web or Desktop, and BUA is a remote-control client the agent uses through `BrowserBridge`. See
-[BUA Overview](/docs/en/browser-extension/overview) for its architectural role.
+[BUA Overview](/docs/en/bua/overview) for its architectural role.
 
 ### Comparison Matrix
 

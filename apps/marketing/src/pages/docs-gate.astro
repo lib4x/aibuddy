@@ -8,15 +8,15 @@ const isZh = nextParam.includes('/zh-cn/')
 
 const t = isZh
   ? {
-      title: '文档访问',
-      subtitle: '该文档目前仅对受邀者开放。请输入访问码继续。',
+      title: 'Zapvol 内部文档',
+      subtitle: '这部分是 Zapvol 内部文档，需要访问码。其他 section（Harness / Skills / BUA / Patterns）无需验证。',
       label: '访问码',
       submit: '进入',
       error: '访问码不正确，请重试。',
     }
   : {
-      title: 'Docs access',
-      subtitle: 'These docs are invite-only for now. Enter your access code to continue.',
+      title: 'Zapvol internal docs',
+      subtitle: 'This section is Zapvol internal documentation and requires an access code. Other sections (Harness / Skills / BUA / Patterns) are public.',
       label: 'Access code',
       submit: 'Enter',
       error: 'Incorrect access code. Please try again.',

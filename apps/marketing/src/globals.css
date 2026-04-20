@@ -1,31 +1,16 @@
 @import "tailwindcss";
 @plugin "@tailwindcss/typography";
 
-/* Fonts */
-@import "@fontsource/ibm-plex-serif/400.css";
-@import "@fontsource/ibm-plex-serif/400-italic.css";
-@import "@fontsource/ibm-plex-serif/500.css";
-@import "@fontsource/ibm-plex-serif/600.css";
-@import "@fontsource/ibm-plex-serif/700.css";
-@import "@fontsource/ibm-plex-sans/400.css";
-@import "@fontsource/ibm-plex-sans/400-italic.css";
-@import "@fontsource/ibm-plex-sans/500.css";
-@import "@fontsource/ibm-plex-sans/600.css";
-@import "@fontsource/ibm-plex-sans/700.css";
-@import "@fontsource/noto-serif-sc/400.css";
-@import "@fontsource/noto-serif-sc/500.css";
-@import "@fontsource/noto-serif-sc/600.css";
-@import "@fontsource/noto-serif-sc/700.css";
+/* Fonts — Recursive variable font (full axes: wght + slnt + CASL + CRSV + MONO) + Noto Sans SC for CJK */
+@import "@fontsource-variable/recursive/full.css";
 @import "@fontsource/noto-sans-sc/400.css";
 @import "@fontsource/noto-sans-sc/500.css";
 @import "@fontsource/noto-sans-sc/600.css";
 @import "@fontsource/noto-sans-sc/700.css";
-@import "@fontsource/ibm-plex-mono/400.css";
 
 @theme {
-  --font-serif: "IBM Plex Serif", "Noto Serif SC", ui-serif, Georgia, serif;
-  --font-sans: "IBM Plex Sans", "Noto Sans SC", system-ui, -apple-system, sans-serif;
-  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --font-sans: "Recursive Variable", "Noto Sans SC", system-ui, -apple-system, sans-serif;
+  --font-mono: "Recursive Variable", "Noto Sans SC", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   --color-surface: var(--t-surface);
   --color-surface-raised: var(--t-surface-raised);
   --color-surface-overlay: var(--t-surface-overlay);
@@ -34,8 +19,23 @@
   --color-text-primary: var(--t-text-primary);
   --color-text-secondary: var(--t-text-secondary);
   --color-text-tertiary: var(--t-text-tertiary);
-  --color-accent: #00a76f;
-  --color-accent-hover: #007b55;
+  --color-accent: #16a34a;
+  --color-accent-hover: #15803d;
+  --color-tab-pill: var(--t-tab-pill);
+}
+
+/* ── Recursive axis control ──
+   Same family name for Sans & Mono; switch proportional→mono via MONO axis. */
+body {
+  font-variation-settings: "MONO" 0, "CASL" 0;
+}
+code,
+pre,
+kbd,
+samp,
+.font-mono,
+.mermaid text {
+  font-variation-settings: "MONO" 1;
 }
 
 /* ── Light theme (default) ── */
@@ -50,6 +50,8 @@
   --t-text-primary: #1c252e;
   --t-text-secondary: #637381;
   --t-text-tertiary: #919eab;
+  /* Active tab pill — darker-than-surface shade so selection feels "pressed in" */
+  --t-tab-pill: rgba(17, 24, 32, 0.06);
   /* Decorative (light) */
   --t-card-bg: #ffffff;
   --t-card-shadow: 0 0 2px 0 rgba(145, 158, 171, 0.2), 0 12px 24px -4px rgba(145, 158, 171, 0.12);
@@ -70,6 +72,9 @@
   --t-text-primary: #ffffff;
   --t-text-secondary: #919eab;
   --t-text-tertiary: #637381;
+  /* Dark mode: the header bg is surface/80, so a near-black tint makes the pill
+     read as darker than the header (matching the Claude-docs-style selection). */
+  --t-tab-pill: rgba(0, 0, 0, 0.4);
   /* Decorative (dark) */
   --t-card-bg: #1c252e;
   --t-card-shadow: 0 0 2px 0 rgba(0, 0, 0, 0.2), 0 12px 24px -4px rgba(0, 0, 0, 0.12);
@@ -101,12 +106,14 @@
   mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z'/%3E%3C/svg%3E");
 }
 
-/* ── Logo dynamic colors ── */
+/* ── Inline logo colors ──
+   Same value across light/dark — logo stays constant for brand recognition.
+   Class-based so the Nav / DocsLayout inline SVGs share one source of truth. */
 .logo-shadow {
-  fill: #00a76f;
+  fill: #16a34a;
 }
 .logo-face {
-  fill: #5be49b;
+  fill: #4ade80;
 }
 
 /* ── Diamond grid background (minimals-style) ── */
@@ -121,7 +128,7 @@
 
 /* ── Gradient text (brand name highlight) ── */
 .text-gradient {
-  background: linear-gradient(135deg, #5be49b 0%, #00a76f 100%);
+  background: linear-gradient(135deg, #4ade80 0%, #16a34a 100%);
   -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;
   background-clip: text;
@@ -310,7 +317,10 @@
   color: var(--color-accent);
 }
 
-#docs-content :where(a:not(.heading-anchor)):hover {
+/* Inline-prose links (inside paragraphs / list items / table cells) get a
+   hover underline — the classic "this word is a link" affordance. Block-level
+   card links (HubGrid, etc.) that live in divs don't, so they stay clean. */
+#docs-content :where(p, li, td, th) a:not(.heading-anchor):hover {
   text-decoration: underline;
 }
 

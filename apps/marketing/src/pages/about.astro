@@ -12,7 +12,7 @@ const visualCards = [
   {
     icon: 'ph:lightning-bold',
     tag: 'ReAct runtime',
-    gradient: 'linear-gradient(135deg, #00a76f 0%, #5be49b 100%)',
+    gradient: 'linear-gradient(135deg, #16a34a 0%, #4ade80 100%)',
     translate: 'md:translate-y-4',
     aspect: 'aspect-[3/4]',
   },
@@ -65,7 +65,7 @@ const values = [
 const supportWays = [
   {
     icon: 'ph:chat-circle-text-bold',
-    accent: '#00a76f',
+    accent: '#16a34a',
     title: 'Give feedback',
     body: [
       'A sharp issue with a repro beats a silent star — it\'s how roadmap priorities actually move.',
@@ -114,7 +114,7 @@ const supportWays = [
     <!-- Floating decorative dots -->
     <div class="float-dot h-3 w-3 bg-[#FF6C40]" style="top: 20%; left: 8%;"></div>
     <div class="float-dot h-2 w-2 bg-[#00B8D9]" style="top: 14%; right: 12%;"></div>
-    <div class="float-dot h-2.5 w-2.5 bg-[#5BE49B]" style="top: 48%; right: 6%;"></div>
+    <div class="float-dot h-2.5 w-2.5 bg-[#4ade80]" style="top: 48%; right: 6%;"></div>
     <div class="float-dot h-2 w-2 bg-[#FFAB00]" style="bottom: 20%; left: 18%;"></div>
 
     <div class="relative mx-auto max-w-[1200px] px-6 pt-16 pb-10 sm:pt-20 sm:pb-12">
@@ -211,14 +211,14 @@ const supportWays = [
         {values.map((value, i) => (
           <li class="manifesto-row group relative grid grid-cols-1 items-start gap-2 py-3 md:grid-cols-[72px_minmax(0,1fr)] md:gap-5 md:py-3.5">
             <!-- Display number -->
-            <span class="manifesto-num font-serif text-[32px] font-light italic leading-none tabular-nums text-text-tertiary transition-colors md:text-[40px] md:leading-[1.1]">
+            <span class="manifesto-num font-sans text-[32px] font-light italic leading-none tabular-nums text-text-tertiary transition-colors md:text-[40px] md:leading-[1.1]">
               {String(i + 1).padStart(2, '0')}
             </span>
 
             <!-- Content (title + tags inline on row 1, description on row 2) -->
             <div class="min-w-0">
               <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
-                <h3 class="manifesto-title font-serif text-base font-semibold italic leading-tight tracking-tight text-text-primary transition-transform md:text-lg">
+                <h3 class="manifesto-title font-sans text-base font-semibold italic leading-tight tracking-tight text-text-primary transition-transform md:text-lg">
                   {value.title}
                 </h3>
                 <div class="flex flex-wrap gap-1">
@@ -254,7 +254,7 @@ const supportWays = [
     }
 
     .manifesto-row:hover .manifesto-num {
-      background: linear-gradient(135deg, #5be49b 0%, #00a76f 100%);
+      background: linear-gradient(135deg, #4ade80 0%, #16a34a 100%);
       -webkit-background-clip: text;
       -webkit-text-fill-color: transparent;
       background-clip: text;
@@ -275,7 +275,7 @@ const supportWays = [
     <!-- Floating dots to echo the hero -->
     <div class="float-dot h-2.5 w-2.5 bg-[#00B8D9]" style="top: 18%; left: 6%;"></div>
     <div class="float-dot h-2 w-2 bg-[#FFAB00]" style="top: 12%; right: 10%;"></div>
-    <div class="float-dot h-2 w-2 bg-[#5BE49B]" style="bottom: 22%; right: 8%;"></div>
+    <div class="float-dot h-2 w-2 bg-[#4ade80]" style="bottom: 22%; right: 8%;"></div>
 
     <div class="relative mx-auto max-w-300 px-6 py-12 sm:py-16">
       <div class="mx-auto max-w-2xl text-center">

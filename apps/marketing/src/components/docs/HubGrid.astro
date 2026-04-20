@@ -1,0 +1,55 @@
+---
+// Compact card grid for docs hub pages.
+// Card anatomy: optional icon + title + one-line description + href.
+
+interface Item {
+  title: string
+  description?: string
+  href: string
+  /** Inner SVG markup for 24x24 viewBox Lucide-style icon. */
+  iconInner?: string
+}
+
+interface Props {
+  items: Item[]
+  /** Grid columns at lg+; mobile is always 1 col, sm is 2. */
+  cols?: 2 | 3
+}
+
+const { items, cols = 2 } = Astro.props
+
+const gridCls = cols === 3 ? 'sm:grid-cols-2 lg:grid-cols-3' : 'sm:grid-cols-2'
+---
+
+<div class:list={['not-prose grid gap-3', gridCls]}>
+  {items.map((item) => (
+    <a
+      href={item.href}
+      class="group flex items-start gap-3 rounded-lg border border-border-subtle bg-surface p-4 no-underline transition-all duration-150 hover:border-accent/60 hover:bg-surface-raised hover:shadow-[0_4px_12px_-4px_rgba(0,0,0,0.08)]"
+    >
+      {item.iconInner && (
+        <div class="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-surface-raised text-text-secondary transition-colors group-hover:bg-accent/15 group-hover:text-accent-hover">
+          <svg
+            class="h-4 w-4"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+            set:html={item.iconInner}
+          />
+        </div>
+      )}
+      <div class="min-w-0 flex-1">
+        <div class="text-sm font-semibold text-text-primary transition-colors group-hover:text-accent-hover">{item.title}</div>
+        {item.description && (
+          <div class="mt-0.5 line-clamp-2 text-xs leading-relaxed text-text-secondary">
+            {item.description}
+          </div>
+        )}
+      </div>
+    </a>
+  ))}
+</div>

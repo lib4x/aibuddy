@@ -1,0 +1,65 @@
+---
+import { getCollection } from 'astro:content'
+import DocsLayout from '../../../layouts/DocsLayout.astro'
+import HubGrid from '../../../components/docs/HubGrid.astro'
+import {
+  DOCS_TABS,
+  buildSidebar,
+  sectionsByTab,
+  type Lang,
+} from '../../../lib/docs-sections'
+
+export async function getStaticPaths() {
+  return [{ params: { lang: 'en' } }, { params: { lang: 'zh-cn' } }]
+}
+
+const lang = Astro.params.lang as Lang
+
+const allDocs = await getCollection('docs')
+// Root hub has no active tab — sidebar shows every section across both tabs.
+const sidebar = buildSidebar(allDocs, lang)
+
+// For each tab, build cards from its sections that have at least one doc.
+const langDocs = allDocs.filter((doc) => doc.data.lang === lang)
+const tabGroups = DOCS_TABS.map((tab) => {
+  const items = sectionsByTab(tab.key)
+    .map((meta) => {
+      const hasDocs = langDocs.some((d) => d.id.split('/')[1] === meta.key)
+      if (!hasDocs) return null
+      return {
+        title: meta.label[lang],
+        description: meta.description[lang],
+        href: `/docs/${lang}/${meta.key}/`,
+        iconInner: meta.iconInner,
+      }
+    })
+    .filter((x): x is NonNullable<typeof x> => x !== null)
+  return { tab, items }
+}).filter((g) => g.items.length > 0)
+
+const pageTitle = lang === 'zh-cn' ? 'Zapvol 文档' : 'Zapvol Documentation'
+const pageDesc =
+  lang === 'zh-cn'
+    ? '左列是 Agent 工程通用知识，右列是 Zapvol 平台实现。'
+    : 'Agent engineering concepts on one side, Zapvol platform docs on the other.'
+---
+
+<DocsLayout
+  title={pageTitle}
+  description={pageDesc}
+  lang={lang}
+  sidebar={sidebar}
+  currentSlug=""
+  headings={[]}
+>
+  <div class="not-prose space-y-8">
+    {tabGroups.map((group) => (
+      <section>
+        <h2 class="mb-3 text-xs font-semibold uppercase tracking-wider text-text-tertiary">
+          {group.tab.label[lang]}
+        </h2>
+        <HubGrid items={group.items} cols={2} />
+      </section>
+    ))}
+  </div>
+</DocsLayout>

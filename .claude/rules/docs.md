@@ -208,13 +208,18 @@ Central element with numbered steps flowing in a circle.
 
 ### Font
 
-Use `font-family="'IBM Plex Mono', monospace"` on the root `<svg>` element.
+Use `font-family="'Recursive Variable', ui-monospace, monospace"` on the root `<svg>` element, and add a
+`text { font-variation-settings: "MONO" 1 }` rule inside `<style>` so every `<text>` renders on Recursive's Mono axis
+(matches `--font-mono` on the docs page).
 
-**Critical**: SVGs are loaded via `<img>` from markdown (`![](xxx.svg)`), which means the browser **cannot** access
-page-loaded webfonts. To make IBM Plex Mono actually render, each SVG must include its own `@font-face` declarations
-referencing the same-origin font files at `/fonts/ibm-plex-mono-latin.woff2` and `/fonts/ibm-plex-mono-latin-ext.woff2`.
-The two `@font-face` blocks at the top of every SVG's `<style>` element handle this — see the SVG Template below.
-Without them, the SVG silently falls back to the system monospace font.
+**How docs SVGs pick up Recursive**: `src/integrations/remark-inline-svg.mjs` runs at build time and replaces
+`![](/docs/images/xxx.svg)` with the SVG file's contents inlined directly into the rendered HTML. Inlined SVGs live
+inside the page's document, so the page-level `@font-face` (loaded via `@fontsource-variable/recursive` in
+`globals.css`) reaches the SVG's `<text>` elements automatically.
+
+The two `@font-face` blocks inside every SVG's `<style>` are redundant under inlining (the page already has them), but
+they're kept so that an SVG opened **directly** (e.g. `/docs/images/xxx.svg` in a new tab, or embedded via `<img>` from
+outside docs) still renders with Recursive. Harmless duplicates — the browser de-dupes by `font-family + src`.
 
 ### Typography Hierarchy
 
@@ -311,20 +316,24 @@ because they are always rendered in monospace context and their alignment is sta
 ## SVG Template
 
 ```svg
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="..." font-family="'IBM Plex Mono', monospace">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="..." font-family="'Recursive Variable', ui-monospace, monospace">
   <style>
     @font-face {
-      font-family: 'IBM Plex Mono';
-      src: url('/fonts/ibm-plex-mono-latin.woff2') format('woff2');
-      unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+2074, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+      font-family: 'Recursive Variable';
+      src: url('/fonts/recursive-latin-full.woff2') format('woff2-variations');
+      unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;
+      font-weight: 300 1000;
       font-display: block;
     }
     @font-face {
-      font-family: 'IBM Plex Mono';
-      src: url('/fonts/ibm-plex-mono-latin-ext.woff2') format('woff2');
-      unicode-range: U+0100-024F, U+0259, U+1E00-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+      font-family: 'Recursive Variable';
+      src: url('/fonts/recursive-latin-ext-full.woff2') format('woff2-variations');
+      unicode-range: U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF;
+      font-weight: 300 1000;
       font-display: block;
     }
+
+    text { font-variation-settings: "MONO" 1 }
 
     .bg { fill: transparent }
     .text-primary { fill: #1f2937 }
@@ -452,5 +461,5 @@ Derived from analysis of professional AI architecture diagrams (Anthropic, Strip
 6. **Align corresponding elements** — In side-by-side layouts, left and right items at the same Y position.
 7. **Content must fit its box** — Never allow text to overflow. Shorten text, use smaller font, or widen box.
 8. **Progressive narrowing** — For cascade/fallback flows, each level is narrower than the previous.
-9. **Monospace font** — `IBM Plex Mono` for all SVGs (matches `--font-mono` on the docs page). Gives a slab-serif,
-   book-like feel that reads as "printed code listing" rather than IDE chrome.
+9. **Monospace font** — `Recursive Variable` with `MONO` axis on (via `font-variation-settings: "MONO" 1`) for all SVGs.
+   Matches `--font-mono` on the docs page so in-diagram labels read the same as surrounding prose/code.

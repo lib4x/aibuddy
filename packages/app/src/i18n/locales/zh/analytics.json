@@ -57,5 +57,76 @@
     "anotherAction": "其他操作",
     "otherAction": "另一个操作",
     "separatedAction": "分隔操作"
+  },
+  "realtime": {
+    "title": "Agent 实时执行大屏",
+    "subtitle": "全集群正在进行中的 Agent 任务一览",
+    "connection": {
+      "live": "在线",
+      "reconnecting": "重连中",
+      "offline": "离线"
+    },
+    "timeWindow": {
+      "last5m": "5 分钟",
+      "last15m": "15 分钟",
+      "last1h": "1 小时"
+    },
+    "kpi": {
+      "activeTasks": "进行中任务",
+      "tasksPerMin": "任务/分钟",
+      "tokensPerMin": "Token/分钟",
+      "successRate": "近 1h 成功率",
+      "vsPrevious": "对比上一窗口"
+    },
+    "throughput": {
+      "title": "Agent 执行指标",
+      "subtitle": "近 30 分钟",
+      "tasksSection": "任务吞吐",
+      "tokensSection": "Token 消耗",
+      "perMin": "{{rate}} / 分钟",
+      "completed": "已完成",
+      "started": "已开始",
+      "failed": "失败",
+      "tokens": "Tokens"
+    },
+    "toolMix": {
+      "title": "工具调用 Top",
+      "subtitle": "近 1 小时",
+      "calls": "次"
+    },
+    "modelMix": {
+      "title": "模型 Token 占比",
+      "subtitle": "近 1 小时",
+      "tokens": "tokens"
+    },
+    "tierBar": {
+      "title": "按 Tier 分布",
+      "running": "进行中",
+      "queued": "排队",
+      "completedHour": "近 1h 完成"
+    },
+    "feed": {
+      "title": "实时活动",
+      "viewAll": "查看全部",
+      "taskStarted": "任务启动",
+      "taskCompleted": "任务完成",
+      "taskFailed": "任务失败",
+      "toolInvoked": "工具调用",
+      "sessionGranted": "浏览器会话授权"
+    },
+    "runningTasks": {
+      "title": "运行中任务",
+      "empty": "当前没有运行中的任务",
+      "col": {
+        "task": "任务",
+        "user": "用户",
+        "model": "模型",
+        "tier": "Tier",
+        "currentTool": "当前工具",
+        "elapsed": "已运行",
+        "tokens": "Tokens",
+        "startedAt": "开始时间"
+      }
+    }
   }
 }

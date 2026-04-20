@@ -16,7 +16,7 @@ Zapvol 的架构以**跨平台最大化代码复用**为目标，同时保持严
    作为构造参数，从不接受具体数据库驱动。同一个 `createTaskService(repo)`
    在 PostgreSQL 和 SQLite 上行为完全一致 — 调用方在组装时决定存储后端。
 3. **无环依赖图** —包之间构成严格的 DAG：`common → backend → server|desktop`、`common → app → web|desktop`，以及
-   `common → browser-extension`（BUA 仅依赖 `common`
+   `common → bua`（BUA 仅依赖 `common`
    —— 详见下文依赖关系图）。违反此图的导入在代码审查时被捕获。没有运行时强制 ——架构信任此图，此图通过约定来维护。
 
 这三个不变量共同确保了**添加新的 SPA 形态 surface（如 mobile）只需编写适配器**
@@ -38,7 +38,7 @@ zapvol/
 │   ├── web/               — Web 前端（Vite + React，端口 8000）
 │   ├── server/            @zapvol/server   — API 服务器（Hono + Node，端口 8001）
 │   ├── desktop/           @zapvol/desktop  — Electron 桌面应用（端口 8002）
-│   ├── browser-extension/ — Chrome MV3 扩展（WXT + React）— Browser Use Agent (BUA)
+│   ├── bua/ — Chrome MV3 扩展（WXT + React）— Browser Use Agent (BUA)
 │   └── marketing/         — 文档 & 营销站点（Astro，端口 8004）
 ```
 
@@ -59,7 +59,7 @@ schema 和纯函数工具 — 零 I/O、零状态、零副作用。此约束确�
 中。这条边界是刻意设置的：`@zapvol/app`（发布到浏览器）绝不能导入 `@zapvol/backend`（依赖 Node.js
 API）。违反此规则将导致服务端代码被打包进客户端。
 
-**`apps/browser-extension` 是共享代码库模型的有意例外**。它**只能**依赖 `@zapvol/common`，**不能**依赖 `@zapvol/app` 或
+**`apps/bua` 是共享代码库模型的有意例外**。它**只能**依赖 `@zapvol/common`，**不能**依赖 `@zapvol/app` 或
 `@zapvol/backend`。Chrome MV3 运行时没有 Node API，workspace 打包超过 CSP 与体积预算，且 Service Worker + content
 script 的生命周期与 SPA 进程模型有根本差异。因此扩展在自己物理隔离的代码库中**镜像**了同一套 5-layer 模式，仅共享
 `@zapvol/common` 中的类型契约（特别是定义 Agent ↔ 扩展协议的 `browser-bridge` schemas）。
@@ -181,7 +181,7 @@ type HandlerContext<TAuth, TBody, TQuery> = { params: Record<string, string> } &
 
 本节对比的是**承载 Agent runtime 的两个 surface** —— Web（Server）与 Desktop（Electron）。Browser Extension (BUA)
 **有意不作为单独一列** —— 因为它**不承载 Agent**：Agent 跑在 Web 或 Desktop 上，BUA 是 Agent 通过 `BrowserBridge`
-使用的远程操控客户端。BUA 的架构定位详见 [BUA 概览](/docs/zh-cn/browser-extension/overview)。
+使用的远程操控客户端。BUA 的架构定位详见 [BUA 概览](/docs/zh-cn/bua/overview)。
 
 ### 对比矩阵
 

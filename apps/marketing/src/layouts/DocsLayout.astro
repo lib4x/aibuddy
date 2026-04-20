@@ -1,5 +1,19 @@
 ---
+import {
+  ZAPVOL_BOLT_HIGHLIGHT_D,
+  ZAPVOL_BOLT_SHADOW_D,
+  ZAPVOL_LOGO_VIEWBOX,
+} from '@zapvol/common'
+
 import '../globals.css'
+import {
+  DOCS_SECTIONS,
+  DOCS_TABS,
+  firstSectionOfTab,
+  sectionByKey,
+  type Lang,
+  type TabKey,
+} from '../lib/docs-sections'
 
 interface SidebarItem {
   title: string
@@ -8,6 +22,7 @@ interface SidebarItem {
 
 interface SidebarGroup {
   label: string
+  iconInner?: string
   items: SidebarItem[]
 }
 
@@ -28,17 +43,87 @@ interface Props {
   lang: string
   sidebar: SidebarGroup[]
   currentSlug: string
+  /**
+   * Which top tab is highlighted and which sections appear in the sidebar.
+   * Omit on the root docs hub (shows both tabs' sections, no highlight).
+   */
+  activeTab?: TabKey
   prev?: PaginationLink | null
   next?: PaginationLink | null
   headings?: Heading[]
+  /** Direct GitHub edit URL — rendered in the page footer. Doc pages only. */
+  githubEditUrl?: string
+  /** ISO timestamp from git log — rendered as "Last updated …". Doc pages only. */
+  lastUpdatedIso?: string
 }
 
-const { title, description, lang, sidebar, currentSlug, prev, next, headings = [] } = Astro.props
+const {
+  title,
+  description,
+  lang,
+  sidebar,
+  currentSlug,
+  activeTab,
+  prev,
+  next,
+  headings = [],
+  githubEditUrl,
+  lastUpdatedIso,
+} = Astro.props
 const tocItems = headings.filter((h) => h.depth === 2 || h.depth === 3)
 const otherLang = lang === 'en' ? 'zh-cn' : 'en'
 const otherLangLabel = lang === 'en' ? '中文' : 'English'
 const slugWithoutLang = currentSlug.replace(/^(en|zh-cn)\//, '')
-const otherLangHref = `/docs/${otherLang}/${slugWithoutLang}`
+const otherLangHref = currentSlug
+  ? `/docs/${otherLang}/${slugWithoutLang}`
+  : `/docs/${otherLang}/`
+
+// Tab nav href: each tab links to its first section's hub page.
+const typedLang = lang as Lang
+function tabHref(tabKey: TabKey): string {
+  const first = firstSectionOfTab(tabKey)
+  return first ? `/docs/${typedLang}/${first.key}/` : `/docs/${typedLang}/`
+}
+
+// Mobile dropdown label — falls back to a neutral phrase on the root hub.
+const activeTabMeta = activeTab ? DOCS_TABS.find((t) => t.key === activeTab) : undefined
+const activeTabLabel =
+  activeTabMeta?.label[typedLang] ??
+  (typedLang === 'zh-cn' ? '浏览 Sections' : 'Browse sections')
+
+// Build-time formatted "last updated" date in the reader's locale.
+const lastUpdatedFormatted = lastUpdatedIso
+  ? new Intl.DateTimeFormat(typedLang === 'zh-cn' ? 'zh-CN' : 'en-US', {
+      year: 'numeric',
+      month: 'short',
+      day: 'numeric',
+    }).format(new Date(lastUpdatedIso))
+  : undefined
+
+const showFooter = Boolean(githubEditUrl || lastUpdatedIso)
+
+// Breadcrumb (doc pages only): section label → doc title. Parsed from
+// `currentSlug` ("en/architecture/overview" → section "architecture"). Hub
+// pages pass `currentSlug=""`, so `breadcrumb` stays undefined and no row
+// is rendered.
+const breadcrumbSectionKey = currentSlug ? currentSlug.split('/')[1] ?? '' : ''
+const breadcrumbSectionMeta = breadcrumbSectionKey ? sectionByKey(breadcrumbSectionKey) : undefined
+const breadcrumb = breadcrumbSectionMeta
+  ? {
+      sectionLabel: breadcrumbSectionMeta.label[typedLang],
+      sectionHref: `/docs/${typedLang}/${breadcrumbSectionMeta.key}/`,
+    }
+  : undefined
+
+// Ordered (section-key, label) pairs for the current language — emitted as
+// JSON and consumed by the search dialog to group results by section.
+const searchSectionsIndex = DOCS_SECTIONS.map((s) => ({
+  key: s.key,
+  label: s.label[typedLang],
+}))
+
+// Canonical URL (absolute) for SEO + OG. Astro.site is set in astro.config.
+const canonicalUrl = new URL(Astro.url.pathname, Astro.site ?? Astro.url.origin).toString()
 ---
 
 <!doctype html>
@@ -50,12 +135,41 @@ const otherLangHref = `/docs/${otherLang}/${slugWithoutLang}`
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="generator" content={Astro.generator} />
     {description && <meta name="description" content={description} />}
+    <link rel="canonical" href={canonicalUrl} />
+    <!-- Open Graph — for shares on Slack, WeChat, Twitter/X, etc. -->
+    <meta property="og:type" content="article" />
+    <meta property="og:title" content={title} />
+    {description && <meta property="og:description" content={description} />}
+    <meta property="og:site_name" content="Zapvol Docs" />
+    <meta property="og:url" content={canonicalUrl} />
+    <meta property="og:locale" content={lang === 'zh-cn' ? 'zh_CN' : 'en_US'} />
+    <!-- Twitter Card -->
+    <meta name="twitter:card" content="summary" />
+    <meta name="twitter:title" content={title} />
+    {description && <meta name="twitter:description" content={description} />}
     <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
     <title>{title} - Zapvol Docs</title>
     <style is:global>
       #toc-list a.toc-active {
         color: var(--color-accent-hover);
         font-weight: 600;
+      }
+      /* Mobile section picker: picker stays a rounded pill regardless of
+         state — only the chevron rotates. Panel is a separate floating card
+         with its own shadow, visually detached with a small gap. No backdrop:
+         clicking outside (including on nav) closes the picker naturally. */
+      #mobile-tab-picker .picker-chevron {
+        transition: transform 200ms cubic-bezier(0.2, 0, 0, 1);
+      }
+      #mobile-tab-picker[aria-expanded="true"] .picker-chevron {
+        transform: rotate(180deg);
+      }
+      #mobile-tab-panel:not([hidden]) {
+        animation: tab-dropdown-in 180ms cubic-bezier(0.2, 0, 0, 1);
+      }
+      @keyframes tab-dropdown-in {
+        from { opacity: 0; transform: translateY(-4px); }
+        to   { opacity: 1; transform: translateY(0); }
       }
       /* Mermaid renders at its natural width with its own `style="max-width: ..."`
          inlined on the SVG — that's by design. Mermaid sets `display: block` on the
@@ -134,8 +248,10 @@ const otherLangHref = `/docs/${otherLang}/${slugWithoutLang}`
   <body class="min-h-screen bg-surface font-sans text-text-primary antialiased">
     <!-- Nav -->
     <nav class="fixed top-0 z-50 w-full border-b border-border-subtle bg-surface/80 backdrop-blur-xl">
-      <div class="mx-auto flex h-14 items-center justify-between px-4 sm:px-6">
-        <div class="flex items-center gap-3 sm:gap-6">
+      <div class="mx-auto flex h-14 max-w-[1536px] items-center">
+        <!-- Left zone: matches sidebar width (w-64) on md+ so the vertical
+             sidebar/border line extends straight up through the header. -->
+        <div class="flex flex-1 items-center gap-3 px-4 md:w-64 md:flex-none md:border-r md:border-border-subtle md:px-3">
           <button
             id="sidebar-toggle"
             aria-label="Toggle navigation"
@@ -153,29 +269,86 @@ const otherLangHref = `/docs/${otherLang}/${slugWithoutLang}`
               <line x1="6" y1="18" x2="18" y2="6"></line>
             </svg>
           </button>
-          <a href="/" class="flex items-center gap-1.5 font-serif text-lg font-semibold tracking-tight text-text-primary">
-            <svg class="logo-icon" viewBox="0 0 1024 1024" width="22" height="22" xmlns="http://www.w3.org/2000/svg">
-              <path d="M697.576 58.344a21.18 21.18 0 0 0-36.528-17.68L197.14 548.272a26.252 26.252 0 0 0 19.384 43.968H380.96l-61.316 374.708a20.04 20.04 0 0 0 34.436 16.904l472.372-506.576a27.096 27.096 0 0 0-19.82-45.584H636.96l60.616-373.348z" class="logo-shadow"/>
-              <path d="M661.048 40.664a21.168 21.168 0 0 1 19.736-6.488l-243.824 397.516h184.156a27.108 27.108 0 0 1 23.244 41.036L334.512 989.616a20.04 20.04 0 0 1-14.868-22.668L380.96 592.24H216.524a26.252 26.252 0 0 1-19.384-43.968L661.048 40.664z" class="logo-face"/>
+          <a href="/" class="flex items-center gap-1.5 font-sans text-lg font-semibold tracking-tight text-text-primary">
+            <svg class="logo-icon" viewBox={ZAPVOL_LOGO_VIEWBOX} width="22" height="22" xmlns="http://www.w3.org/2000/svg">
+              <path d={ZAPVOL_BOLT_SHADOW_D} class="logo-shadow"/>
+              <path d={ZAPVOL_BOLT_HIGHLIGHT_D} class="logo-face"/>
             </svg>
             zapvol
           </a>
-          <span class="hidden text-border-hover sm:inline">/</span>
-          <a href={`/docs/${lang}/getting-started/introduction`} class="hidden text-sm text-text-secondary hover:text-text-primary transition-colors sm:inline">
-            Docs
-          </a>
         </div>
-        <div class="flex items-center gap-2 sm:gap-3">
+
+        <!-- Center zone: tab nav. Pill-style tabs (Claude docs reference):
+             h-8 capsules floating in the h-14 header, active fills with a
+             darker-than-surface tint, inactive is pure text. -->
+        <nav aria-label="Docs sections" class="hidden h-full flex-1 items-center gap-1 px-4 md:flex lg:px-6">
+          {DOCS_TABS.map((tab) => {
+            const isActive = activeTab === tab.key
+            return (
+              <a
+                href={tabHref(tab.key)}
+                aria-current={isActive ? 'page' : undefined}
+                class:list={[
+                  'inline-flex h-8 items-center rounded-full px-4 text-sm transition-colors',
+                  isActive
+                    ? 'bg-tab-pill font-semibold text-text-primary'
+                    : 'text-text-secondary hover:bg-surface-overlay hover:text-text-primary',
+                ]}
+              >
+                {tab.label[typedLang]}
+              </a>
+            )
+          })}
+        </nav>
+
+        <!-- Right zone: actions. Share the same no-border icon-button style. -->
+        <div class="flex items-center gap-1 px-4 sm:px-6">
+          <!-- Search trigger: pill on sm+, icon-only on mobile.
+               Opens the Pagefind modal. Keyboard: Cmd/Ctrl+K. -->
+          <button
+            id="search-trigger"
+            type="button"
+            aria-label={lang === 'zh-cn' ? '搜索文档' : 'Search docs'}
+            class="flex h-8 items-center gap-2 rounded-lg px-2 text-text-secondary transition-colors hover:bg-surface-overlay hover:text-text-primary"
+          >
+            <svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="11" cy="11" r="8"/>
+              <path d="m21 21-4.3-4.3"/>
+            </svg>
+            <span class="hidden text-xs font-medium sm:inline">
+              {lang === 'zh-cn' ? '搜索' : 'Search'}
+            </span>
+            <kbd class="ml-1 hidden h-5 select-none items-center rounded border border-border-subtle bg-surface px-1.5 font-mono text-[10px] font-normal text-text-tertiary sm:inline-flex">⌘K</kbd>
+          </button>
+          <a
+            href="https://github.com/zapvol/zapvol"
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label="GitHub"
+            class="hidden h-8 w-8 items-center justify-center rounded-lg text-text-secondary transition-colors hover:bg-surface-overlay hover:text-text-primary sm:flex"
+          >
+            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <path d="M12 .5C5.65.5.5 5.65.5 12a11.5 11.5 0 0 0 7.86 10.92c.57.1.78-.25.78-.56v-2.16c-3.2.7-3.88-1.38-3.88-1.38-.52-1.33-1.28-1.68-1.28-1.68-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.76 2.69 1.25 3.35.95.1-.75.4-1.26.74-1.55-2.55-.29-5.23-1.27-5.23-5.66 0-1.25.45-2.27 1.18-3.07-.12-.29-.51-1.45.11-3.02 0 0 .96-.31 3.15 1.17a10.9 10.9 0 0 1 5.73 0c2.19-1.48 3.15-1.17 3.15-1.17.62 1.57.23 2.73.11 3.02.74.8 1.18 1.82 1.18 3.07 0 4.4-2.69 5.37-5.25 5.65.41.36.78 1.07.78 2.16v3.2c0 .31.21.67.78.56A11.5 11.5 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5z"/>
+            </svg>
+          </a>
+          <span class="mx-1 hidden h-4 w-px bg-border-subtle sm:block" aria-hidden="true"></span>
           <a
             href={otherLangHref}
-            class="rounded-lg border border-border-subtle px-3 py-1.5 text-xs font-medium text-text-secondary transition-all hover:border-border-hover hover:text-text-primary"
+            aria-label={lang === 'zh-cn' ? 'Switch to English' : '切换到中文'}
+            class="flex h-8 items-center gap-1 rounded-lg px-2 text-xs font-medium text-text-secondary transition-colors hover:bg-surface-overlay hover:text-text-primary"
           >
-            {otherLangLabel}
+            <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="10"/>
+              <path d="M12 2a14.5 14.5 0 0 0 0 20"/>
+              <path d="M12 2a14.5 14.5 0 0 1 0 20"/>
+              <path d="M2 12h20"/>
+            </svg>
+            <span class="hidden sm:inline">{otherLangLabel}</span>
           </a>
           <button
             id="theme-toggle"
             aria-label="Toggle theme"
-            class="flex h-8 w-8 items-center justify-center rounded-lg border border-border-subtle text-text-secondary transition-all hover:border-border-hover hover:text-text-primary"
+            class="flex h-8 w-8 items-center justify-center rounded-lg text-text-secondary transition-colors hover:bg-surface-overlay hover:text-text-primary"
           >
             <svg class="icon-sun hidden" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <circle cx="12" cy="12" r="4"></circle>
@@ -200,18 +373,62 @@ const otherLangHref = `/docs/${otherLang}/${slugWithoutLang}`
         id="docs-sidebar"
         data-open="false"
         inert
-        class="z-40 overflow-y-auto px-6 py-5 toc-scrollbar"
+        class="relative z-40 flex flex-col"
       >
-        <nav class="space-y-1">
+        <!-- Mobile section picker. The button itself is position:relative
+             z-20 so it paints above the z-10 panel overlay. When open, the
+             CSS rule on [aria-expanded=true] flattens the button's bottom
+             corners so it merges into the panel below as a single card. -->
+        <div class="shrink-0 border-b border-border-subtle px-3 py-3 md:hidden">
+          <button
+            id="mobile-tab-picker"
+            type="button"
+            aria-expanded="false"
+            aria-haspopup="menu"
+            aria-controls="mobile-tab-panel"
+            class="flex h-10 w-full items-center justify-between rounded-lg border border-border-subtle bg-surface px-3 text-left transition-colors hover:border-border-hover"
+          >
+            <span class="text-sm font-semibold text-text-primary">{activeTabLabel}</span>
+            <svg
+              class="picker-chevron h-4 w-4 text-text-tertiary transition-all duration-200"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path d="m6 9 6 6 6-6"/>
+            </svg>
+          </button>
+        </div>
+
+
+        <!-- Nav (scrollable middle) -->
+        <nav class="flex-1 space-y-1 overflow-y-auto px-3 py-2 toc-scrollbar">
           {sidebar.map((group) => {
             return (
               <div class="sidebar-group" data-expanded="true">
                 <button
                   type="button"
-                  class="flex w-full items-center justify-between rounded-lg px-2 py-1.5 text-xs font-semibold uppercase tracking-wider text-text-tertiary transition-colors hover:text-text-secondary"
+                  class="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-xs font-semibold uppercase tracking-wider text-text-tertiary transition-colors hover:text-text-secondary"
                   aria-expanded="true"
                 >
-                  <span>{group.label}</span>
+                  {group.iconInner && (
+                    <svg
+                      class="h-3.5 w-3.5 shrink-0"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="2"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                      aria-hidden="true"
+                      set:html={group.iconInner}
+                    />
+                  )}
+                  <span class="flex-1 text-left">{group.label}</span>
                   <svg class="sidebar-chevron h-3.5 w-3.5 shrink-0 transition-transform duration-200" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                     <path d="m9 18 6-6-6-6"/>
                   </svg>
@@ -227,9 +444,9 @@ const otherLangHref = `/docs/${otherLang}/${slugWithoutLang}`
                             href={href}
                             aria-current={isActive ? "page" : undefined}
                             class:list={[
-                              "block rounded-lg px-3 py-1 text-sm leading-snug transition-all",
+                              "relative block rounded-lg py-1 pl-5 pr-3 text-sm leading-snug transition-all",
                               isActive
-                                ? "bg-accent/10 font-medium text-accent-hover"
+                                ? "bg-accent/10 font-semibold text-accent-hover before:absolute before:left-1 before:top-1/2 before:h-4 before:w-0.5 before:-translate-y-1/2 before:rounded-full before:bg-accent-hover"
                                 : "font-medium text-text-secondary hover:bg-surface-overlay hover:text-text-primary"
                             ]}
                           >
@@ -244,12 +461,75 @@ const otherLangHref = `/docs/${otherLang}/${slugWithoutLang}`
             )
           })}
         </nav>
+
+        <!-- Footer (sticky bottom) -->
+        <div class="shrink-0 border-t border-border-subtle px-3 py-2">
+          <a
+            href="/"
+            class="flex items-center gap-1.5 rounded-md px-2 py-1 text-sm text-text-secondary transition-colors hover:bg-surface-overlay hover:text-text-primary"
+          >
+            <svg class="h-3.5 w-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="m12 19-7-7 7-7"/>
+              <path d="M19 12H5"/>
+            </svg>
+            <span>{lang === 'zh-cn' ? '返回 zapvol.com' : 'Back to zapvol.com'}</span>
+          </a>
+        </div>
+
+        <!-- Mobile picker panel — a standalone floating card, not wrapped in
+             a backdrop layer. `mt-2` gives a small gap from the picker above.
+             Clicking outside closes the picker via a document-level listener
+             (click-through natural navigation, no dim of underlying nav). -->
+        <nav
+          id="mobile-tab-panel"
+          hidden
+          data-picker-card
+          role="menu"
+          aria-label="Docs sections"
+          class="absolute inset-x-0 z-10 mx-3 mt-2 max-h-[60vh] overflow-y-auto rounded-lg border border-border-subtle bg-surface py-2 shadow-[0_12px_28px_-6px_rgba(0,0,0,0.22)] md:hidden"
+        >
+          {DOCS_TABS.map((tab) => {
+            const isActive = activeTab === tab.key
+            return (
+              <a
+                href={tabHref(tab.key)}
+                role="menuitem"
+                aria-current={isActive ? 'page' : undefined}
+                class:list={[
+                  'mx-1 flex items-center justify-between rounded-md px-3 py-2.5 text-sm transition-colors',
+                  isActive
+                    ? 'font-semibold text-text-primary'
+                    : 'text-text-secondary hover:bg-surface-overlay hover:text-text-primary',
+                ]}
+              >
+                <span>{tab.label[typedLang]}</span>
+                {isActive && (
+                  <svg class="h-4 w-4 shrink-0 text-accent-hover" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M20 6 9 17l-5-5"/>
+                  </svg>
+                )}
+              </a>
+            )
+          })}
+        </nav>
       </aside>
 
       <!-- Content + TOC -->
       <main class="min-h-[calc(100vh-3.5rem)] min-w-0 flex-1">
-        <article class="mx-auto max-w-3xl px-4 py-8 sm:px-6 lg:max-w-4xl lg:px-8 lg:py-12 2xl:max-w-5xl">
+        <article
+          class="mx-auto max-w-3xl px-4 py-8 sm:px-6 lg:max-w-4xl lg:px-8 lg:py-12 2xl:max-w-5xl"
+          data-pagefind-body={currentSlug ? '' : undefined}
+        >
           <header class="mb-10">
+            {breadcrumb && (
+              <nav aria-label="Breadcrumb" class="mb-2 flex items-center gap-2 text-xs text-text-tertiary">
+                <a href={breadcrumb.sectionHref} class="transition-colors hover:text-text-primary">
+                  {breadcrumb.sectionLabel}
+                </a>
+                <span aria-hidden="true">/</span>
+                <span class="text-text-secondary">{title}</span>
+              </nav>
+            )}
             <h1 class="text-2xl font-bold tracking-tight">{title}</h1>
             {description && (
               <p class="mt-2 text-sm text-text-secondary">{description}</p>
@@ -271,9 +551,73 @@ const otherLangHref = `/docs/${otherLang}/${slugWithoutLang}`
             <slot />
           </div>
 
+          <!-- Doc-page footer: feedback + edit link + last updated.
+               Only shown when the route passes footer metadata (i.e., [...slug].astro
+               for doc pages). Hub pages render without it. -->
+          {showFooter && (
+            <div class="mt-10 flex flex-col gap-3 border-t border-border-subtle pt-5 text-sm sm:flex-row sm:items-center sm:justify-between">
+              <div id="feedback-widget" data-slug={currentSlug} class="flex items-center gap-2 text-text-secondary">
+                <span data-feedback-prompt>
+                  {lang === 'zh-cn' ? '这页有帮助吗？' : 'Was this page helpful?'}
+                </span>
+                <button
+                  type="button"
+                  data-feedback="yes"
+                  aria-label={lang === 'zh-cn' ? '有帮助' : 'Yes, helpful'}
+                  class="flex h-7 w-7 items-center justify-center rounded-md text-text-tertiary transition-colors hover:bg-surface-overlay hover:text-text-primary"
+                >
+                  <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M7 10v12"/>
+                    <path d="M15 5.88 14 10h5.83a2 2 0 0 1 1.92 2.56l-2.33 8A2 2 0 0 1 17.5 22H4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2h2.76a2 2 0 0 0 1.79-1.11L12 2h0a3.13 3.13 0 0 1 3 3.88Z"/>
+                  </svg>
+                </button>
+                <button
+                  type="button"
+                  data-feedback="no"
+                  aria-label={lang === 'zh-cn' ? '没帮助' : 'Not helpful'}
+                  class="flex h-7 w-7 items-center justify-center rounded-md text-text-tertiary transition-colors hover:bg-surface-overlay hover:text-text-primary"
+                >
+                  <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M17 14V2"/>
+                    <path d="M9 18.12 10 14H4.17a2 2 0 0 1-1.92-2.56l2.33-8A2 2 0 0 1 6.5 2H20a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-2.76a2 2 0 0 0-1.79 1.11L12 22h0a3.13 3.13 0 0 1-3-3.88Z"/>
+                  </svg>
+                </button>
+                <span data-feedback-thanks hidden class="text-text-tertiary">
+                  {lang === 'zh-cn' ? '谢谢反馈。' : 'Thanks for the feedback.'}
+                </span>
+              </div>
+              <div class="flex items-center gap-3 text-text-secondary">
+                {githubEditUrl && (
+                  <a
+                    href={githubEditUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    class="inline-flex items-center gap-1 hover:text-text-primary transition-colors"
+                  >
+                    <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/>
+                    </svg>
+                    <span>{lang === 'zh-cn' ? '在 GitHub 编辑' : 'Edit on GitHub'}</span>
+                  </a>
+                )}
+                {lastUpdatedFormatted && (
+                  <>
+                    <span class="text-border-hover" aria-hidden="true">·</span>
+                    <time datetime={lastUpdatedIso}>
+                      {lang === 'zh-cn' ? `更新于 ${lastUpdatedFormatted}` : `Updated ${lastUpdatedFormatted}`}
+                    </time>
+                  </>
+                )}
+              </div>
+            </div>
+          )}
+
           <!-- Pagination -->
           {(prev || next) && (
-            <nav class="mt-10 flex flex-col items-stretch gap-3 border-t border-border-subtle pt-5 sm:flex-row">
+            <nav class:list={[
+              'flex flex-col items-stretch gap-3 sm:flex-row',
+              showFooter ? 'mt-6' : 'mt-10 border-t border-border-subtle pt-5',
+            ]}>
               {prev ? (
                 <a
                   href={`/docs/${prev.slug}`}
@@ -330,6 +674,65 @@ const otherLangHref = `/docs/${otherLang}/${slugWithoutLang}`
           </ul>
         </aside>
       )}
+    </div>
+
+    <!-- Pagefind search dialog. Full-screen sheet on mobile, centered floating
+         card on sm+. Hidden by default; opened via header button, Cmd/Ctrl+K,
+         or clicking. data-pagefind-ignore keeps the dialog out of the index. -->
+    <div
+      id="search-dialog"
+      hidden
+      data-pagefind-ignore
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="search-input"
+      class="fixed inset-0 z-[60] bg-black/40 backdrop-blur-sm sm:px-4"
+    >
+      <div class="flex h-full w-full flex-col overflow-hidden bg-surface sm:mx-auto sm:mt-[10vh] sm:h-auto sm:max-h-[80vh] sm:max-w-xl sm:rounded-xl sm:border sm:border-border-subtle sm:shadow-2xl">
+        <div class="flex items-center gap-2 border-b border-border-subtle px-3 sm:px-4">
+          <svg class="h-4 w-4 shrink-0 text-text-tertiary" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="11" cy="11" r="8"/>
+            <path d="m21 21-4.3-4.3"/>
+          </svg>
+          <input
+            id="search-input"
+            type="search"
+            autocomplete="off"
+            spellcheck="false"
+            placeholder={lang === 'zh-cn' ? '搜索所有公开文档…' : 'Search all public docs…'}
+            class="h-12 flex-1 bg-transparent text-base text-text-primary placeholder:text-text-tertiary focus:outline-none sm:text-sm"
+          />
+          <kbd class="hidden h-5 select-none items-center rounded border border-border-subtle bg-surface-raised px-1.5 font-mono text-[10px] text-text-tertiary sm:inline-flex">ESC</kbd>
+          <button
+            id="search-close"
+            type="button"
+            aria-label={lang === 'zh-cn' ? '关闭搜索' : 'Close search'}
+            class="flex h-8 w-8 items-center justify-center rounded-md text-text-tertiary transition-colors hover:bg-surface-overlay hover:text-text-primary sm:hidden"
+          >
+            <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M18 6 6 18"/>
+              <path d="m6 6 12 12"/>
+            </svg>
+          </button>
+        </div>
+        <div id="search-results" class="min-h-[3rem] flex-1 overflow-y-auto p-2 toc-scrollbar"></div>
+        <script type="application/json" id="docs-sections-data" set:html={JSON.stringify(searchSectionsIndex)}></script>
+        <!-- Keyboard hint footer — desktop only (mobile has no physical keyboard) -->
+        <div class="hidden items-center gap-4 border-t border-border-subtle bg-surface-raised/50 px-4 py-2 text-[11px] text-text-tertiary sm:flex">
+          <span class="flex items-center gap-1">
+            <kbd class="rounded border border-border-subtle bg-surface px-1 font-mono">↑↓</kbd>
+            {lang === 'zh-cn' ? '切换' : 'navigate'}
+          </span>
+          <span class="flex items-center gap-1">
+            <kbd class="rounded border border-border-subtle bg-surface px-1 font-mono">↵</kbd>
+            {lang === 'zh-cn' ? '打开' : 'open'}
+          </span>
+          <span class="flex items-center gap-1">
+            <kbd class="rounded border border-border-subtle bg-surface px-1 font-mono">ESC</kbd>
+            {lang === 'zh-cn' ? '关闭' : 'close'}
+          </span>
+        </div>
+      </div>
     </div>
     <script>
       // ── Mobile sidebar dropdown ──
@@ -406,6 +809,335 @@ const otherLangHref = `/docs/${otherLang}/${slugWithoutLang}`
           applyState(!expanded);
         });
       });
+
+      // ── Mobile section picker (overlay + backdrop) ──
+      // Replaces the inline <details> — the picker opens as an absolute-
+      // positioned card over the sidebar's nav, with a dimmed/blurred backdrop
+      // covering everything below the picker button. Closes on backdrop-click,
+      // ESC, or selection. Focus returns to the picker button on close.
+      {
+        const picker = document.getElementById('mobile-tab-picker');
+        const panel = document.getElementById('mobile-tab-panel');
+
+        if (picker && panel) {
+          let pickerLastFocused: HTMLElement | null = null;
+
+          // Align the panel's top with the picker button's bottom edge —
+          // flush with the button (no visible gap), so picker + panel read as
+          // a single card morphing open. The picker button's offsetParent is
+          // the aside (since its container isn't positioned), so its
+          // offsetTop/offsetHeight are already in the coord space we want.
+          function syncPanelTop() {
+            if (!picker || !panel) return;
+            panel.style.top = picker.offsetTop + picker.offsetHeight + 'px';
+          }
+          syncPanelTop();
+          window.addEventListener('resize', syncPanelTop);
+
+          function openPicker() {
+            syncPanelTop();
+            pickerLastFocused = document.activeElement as HTMLElement;
+            picker!.setAttribute('aria-expanded', 'true');
+            panel!.hidden = false;
+            // Chevron rotation is now CSS-driven via [aria-expanded="true"]
+            const first = panel!.querySelector<HTMLElement>('[role="menuitem"]');
+            setTimeout(() => first?.focus(), 30);
+          }
+
+          function closePicker() {
+            picker!.setAttribute('aria-expanded', 'false');
+            panel!.hidden = true;
+            pickerLastFocused?.focus();
+            pickerLastFocused = null;
+          }
+
+          picker.addEventListener('click', (e) => {
+            e.stopPropagation();
+            const isOpen = picker.getAttribute('aria-expanded') === 'true';
+            if (isOpen) closePicker(); else openPicker();
+          });
+
+          // No backdrop: use a document-level click listener to close when the
+          // user taps anywhere outside the picker + panel. Doesn't swallow the
+          // click — underlying nav links still navigate normally, picker just
+          // closes in parallel (matches native dropdown behavior).
+          document.addEventListener('click', (e) => {
+            if (picker.getAttribute('aria-expanded') !== 'true') return;
+            const target = e.target as HTMLElement;
+            if (picker.contains(target) || panel.contains(target)) return;
+            closePicker();
+          });
+
+          // ESC closes the picker when open
+          document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape' && picker.getAttribute('aria-expanded') === 'true') {
+              e.preventDefault();
+              closePicker();
+            }
+          });
+
+          // Arrow-key nav across menuitems for keyboard users
+          panel.addEventListener('keydown', (e) => {
+            if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+            e.preventDefault();
+            const items = Array.from(panel.querySelectorAll<HTMLElement>('[role="menuitem"]'));
+            const idx = items.findIndex((el) => el === document.activeElement);
+            const delta = e.key === 'ArrowDown' ? 1 : -1;
+            const next = (idx + delta + items.length) % items.length;
+            items[next]?.focus();
+          });
+        }
+      }
+
+      // ── Pagefind search dialog ──
+      // Cmd/Ctrl+K opens. ESC or backdrop-click closes. Arrow keys navigate
+      // results; Enter opens. Pagefind is loaded lazily on first open so the
+      // ~50KB bundle doesn't hit pages that never trigger search.
+      {
+        const trigger = document.getElementById('search-trigger');
+        const dialog = document.getElementById('search-dialog');
+        const input = document.getElementById('search-input') as HTMLInputElement | null;
+        const resultsEl = document.getElementById('search-results');
+
+        if (trigger && dialog && input && resultsEl) {
+          // Ordered section metadata emitted by the layout — used to group
+          // and sort search results so users see "Architecture > Overview"
+          // style headings with sections in their canonical order.
+          const sectionsDataEl = document.getElementById('docs-sections-data');
+          const sectionsIndex: Array<{ key: string; label: string }> =
+            sectionsDataEl ? JSON.parse(sectionsDataEl.textContent ?? '[]') : [];
+
+          // Load Pagefind lazily. We evaluate the `import(...)` inside `new Function`
+          // so Vite's static analyzer doesn't try to resolve the URL at build time —
+          // Pagefind writes /pagefind/pagefind.js only AFTER `astro build` via our
+          // postbuild step, so Vite would fail to find it.
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          let pagefindPromise: Promise<any> | null = null;
+          // eslint-disable-next-line @typescript-eslint/no-implied-eval
+          const dynamicImport: (p: string) => Promise<unknown> =
+            new Function('p', 'return import(p)') as (p: string) => Promise<unknown>;
+          function loadPagefind(): Promise<any> {
+            if (!pagefindPromise) {
+              pagefindPromise = dynamicImport('/pagefind/pagefind.js').catch((err: unknown) => {
+                console.warn('[search] Pagefind failed to load — dev build?', err);
+                return null;
+              }) as Promise<any>;
+            }
+            return pagefindPromise;
+          }
+
+          // Remember the element that had focus when the dialog opened, so we
+          // can return focus on close — a11y best practice for modals.
+          let lastFocused: HTMLElement | null = null;
+
+          function openDialog() {
+            lastFocused = (document.activeElement as HTMLElement) ?? null;
+            dialog!.hidden = false;
+            document.body.style.overflow = 'hidden';
+            void loadPagefind();
+            setTimeout(() => input!.focus(), 30);
+          }
+
+          function closeDialog() {
+            dialog!.hidden = true;
+            document.body.style.overflow = '';
+            input!.value = '';
+            resultsEl!.innerHTML = '';
+            activeIndex = -1;
+            lastFocused?.focus();
+            lastFocused = null;
+          }
+
+          let activeIndex = -1;
+          function setActive(i: number) {
+            const items = resultsEl!.querySelectorAll<HTMLElement>('[data-result]');
+            if (items.length === 0) { activeIndex = -1; return; }
+            activeIndex = (i + items.length) % items.length;
+            items.forEach((el, idx) => {
+              el.dataset.active = idx === activeIndex ? 'true' : 'false';
+              if (idx === activeIndex) el.scrollIntoView({ block: 'nearest' });
+            });
+          }
+
+          function escapeHtml(s: string): string {
+            return s
+              .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+              .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+          }
+
+          function sectionKeyOfUrl(url: string): string {
+            const m = url.match(/\/docs\/(?:en|zh-cn)\/([^\/]+)/);
+            return m?.[1] ?? '';
+          }
+
+          function renderItem(d: any): string {
+            const title = d.meta?.title ?? d.url;
+            const excerpt = d.excerpt ?? '';
+            return `
+              <a href="${escapeHtml(d.url)}" data-result data-active="false"
+                class="block rounded-lg px-3 py-2 transition-colors hover:bg-surface-overlay data-[active=true]:bg-surface-overlay">
+                <div class="text-sm font-medium text-text-primary">${escapeHtml(title)}</div>
+                <div class="mt-0.5 line-clamp-2 text-xs leading-relaxed text-text-secondary [&_mark]:bg-accent/20 [&_mark]:text-text-primary [&_mark]:font-medium">
+                  ${excerpt}
+                </div>
+              </a>
+            `;
+          }
+
+          async function runSearch(q: string) {
+            const pf = await loadPagefind();
+            if (!pf) {
+              resultsEl!.innerHTML =
+                '<div class="px-4 py-8 text-center text-xs text-text-tertiary">' +
+                'Search index unavailable — build the site to enable search.' +
+                '</div>';
+              return;
+            }
+            if (!q) { resultsEl!.innerHTML = ''; activeIndex = -1; return; }
+            const { results } = await pf.search(q);
+            const data = await Promise.all(results.slice(0, 12).map((r: any) => r.data()));
+            if (data.length === 0) {
+              resultsEl!.innerHTML =
+                '<div class="px-4 py-8 text-center text-xs text-text-tertiary">No results</div>';
+              activeIndex = -1;
+              return;
+            }
+
+            // Group results by section; render groups in the canonical
+            // DOCS_SECTIONS order so the user's mental model is consistent.
+            const byKey = new Map<string, any[]>();
+            for (const d of data) {
+              const key = sectionKeyOfUrl(d.url);
+              if (!byKey.has(key)) byKey.set(key, []);
+              byKey.get(key)!.push(d);
+            }
+            const known = new Set(sectionsIndex.map((s) => s.key));
+            const orderedGroups = sectionsIndex
+              .filter((s) => byKey.has(s.key))
+              .map((s) => ({ label: s.label, items: byKey.get(s.key)! }));
+            // Append any results whose section wasn't in the metadata (unlikely
+            // but guards against forgotten mappings).
+            for (const [key, items] of byKey) {
+              if (!known.has(key)) orderedGroups.push({ label: key, items });
+            }
+
+            resultsEl!.innerHTML = orderedGroups
+              .map((g) => `
+                <div class="px-3 pb-1 pt-3 text-[10px] font-semibold uppercase tracking-wider text-text-tertiary">
+                  ${escapeHtml(g.label)}
+                </div>
+                ${g.items.map(renderItem).join('')}
+              `)
+              .join('');
+            setActive(0);
+          }
+
+          let debounceTimer: number | undefined;
+          input.addEventListener('input', () => {
+            const q = input.value.trim();
+            window.clearTimeout(debounceTimer);
+            debounceTimer = window.setTimeout(() => void runSearch(q), 140);
+          });
+
+          input.addEventListener('keydown', (e) => {
+            const items = resultsEl.querySelectorAll<HTMLElement>('[data-result]');
+            if (e.key === 'ArrowDown') {
+              e.preventDefault();
+              setActive(activeIndex + 1);
+            } else if (e.key === 'ArrowUp') {
+              e.preventDefault();
+              setActive(activeIndex - 1);
+            } else if (e.key === 'Enter') {
+              if (activeIndex >= 0 && items[activeIndex]) {
+                e.preventDefault();
+                (items[activeIndex] as HTMLAnchorElement).click();
+              }
+            }
+          });
+
+          // Focus trap — Tab / Shift+Tab cycle within the dialog's focusables.
+          dialog.addEventListener('keydown', (e) => {
+            if (e.key !== 'Tab') return;
+            const focusables = dialog.querySelectorAll<HTMLElement>(
+              'input, a[href], button'
+            );
+            if (focusables.length === 0) return;
+            const first = focusables[0];
+            const last = focusables[focusables.length - 1];
+            const active = document.activeElement;
+            if (e.shiftKey && active === first) {
+              e.preventDefault();
+              last.focus();
+            } else if (!e.shiftKey && active === last) {
+              e.preventDefault();
+              first.focus();
+            }
+          });
+
+          trigger.addEventListener('click', openDialog);
+
+          // Mobile-only close button in the input bar (no ESC key on phones)
+          document.getElementById('search-close')?.addEventListener('click', closeDialog);
+
+          // Backdrop click — but NOT clicks inside the inner card.
+          // On mobile (full-screen) there's no visible backdrop, so this only
+          // matters on sm+ where the card is centered.
+          dialog.addEventListener('click', (e) => {
+            if (e.target === dialog) closeDialog();
+          });
+
+          document.addEventListener('keydown', (e) => {
+            const isMod = e.metaKey || e.ctrlKey;
+            if (isMod && (e.key === 'k' || e.key === 'K')) {
+              e.preventDefault();
+              if (dialog.hidden) openDialog(); else closeDialog();
+            } else if (e.key === 'Escape' && !dialog.hidden) {
+              e.preventDefault();
+              closeDialog();
+            } else if (e.key === '/' && dialog.hidden) {
+              // "/" opens the global search — standard docs shortcut.
+              // Skip if the user is already typing somewhere.
+              const t = e.target as HTMLElement;
+              const tag = t?.tagName;
+              if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || t?.isContentEditable) return;
+              e.preventDefault();
+              openDialog();
+            }
+          });
+        }
+      }
+
+      // ── Feedback widget ──
+      // Purely local-storage driven — no telemetry. After clicking, collapses
+      // the prompt and shows a thank-you. Persists per-slug so users don't get
+      // re-prompted on pages they've already rated.
+      {
+        const widget = document.getElementById('feedback-widget');
+        if (widget) {
+          const slug = widget.dataset.slug ?? '';
+          const key = `docs-feedback:${slug}`;
+          const prompt = widget.querySelector<HTMLElement>('[data-feedback-prompt]');
+          const buttons = widget.querySelectorAll<HTMLButtonElement>('[data-feedback]');
+          const thanks = widget.querySelector<HTMLElement>('[data-feedback-thanks]');
+
+          function showThanks() {
+            prompt?.setAttribute('hidden', '');
+            buttons.forEach((b) => b.setAttribute('hidden', ''));
+            thanks?.removeAttribute('hidden');
+          }
+
+          if (slug && localStorage.getItem(key)) {
+            showThanks();
+          }
+
+          buttons.forEach((btn) => {
+            btn.addEventListener('click', () => {
+              if (slug) localStorage.setItem(key, btn.dataset.feedback ?? '');
+              showThanks();
+            });
+          });
+        }
+      }
 
       // ── Theme toggle ──
       const themeBtn = document.getElementById('theme-toggle')!;
@@ -569,7 +1301,7 @@ const otherLangHref = `/docs/${otherLang}/${slugWithoutLang}`
                 lineColor: '#6b7280',
                 secondaryColor: '#1f2937',
                 tertiaryColor: '#111827',
-                fontFamily: "'IBM Plex Mono', monospace",
+                fontFamily: "'Recursive Variable', ui-monospace, monospace",
                 fontSize: '13px',
                 // Sequence diagram — match SVG semantic palette
                 actorBkg: '#1e1b4b',
@@ -592,7 +1324,7 @@ const otherLangHref = `/docs/${otherLang}/${slugWithoutLang}`
                 lineColor: '#9ca3af',
                 secondaryColor: '#f3f4f6',
                 tertiaryColor: '#f9fafb',
-                fontFamily: "'IBM Plex Mono', monospace",
+                fontFamily: "'Recursive Variable', ui-monospace, monospace",
                 fontSize: '13px',
                 // Sequence diagram — match SVG semantic palette
                 actorBkg: '#c7d2fe',
@@ -639,11 +1371,11 @@ const otherLangHref = `/docs/${otherLang}/${slugWithoutLang}`
             // themeVariables.fontSize. Tighten actor boxes, inter-actor spacing,
             // Note padding, and alt/opt/loop block padding for a compact, consistent look.
             sequence: {
-              actorFontFamily: "'IBM Plex Mono', monospace",
+              actorFontFamily: "'Recursive Variable', ui-monospace, monospace",
               actorFontSize: 12,
-              messageFontFamily: "'IBM Plex Mono', monospace",
+              messageFontFamily: "'Recursive Variable', ui-monospace, monospace",
               messageFontSize: 11,
-              noteFontFamily: "'IBM Plex Mono', monospace",
+              noteFontFamily: "'Recursive Variable', ui-monospace, monospace",
               noteFontSize: 11,
               width: 110,
               height: 44,

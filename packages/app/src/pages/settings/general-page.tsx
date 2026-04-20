@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
 import { Icon } from "@iconify/react";
 import { useQueryClient } from "@tanstack/react-query";
-import { Camera, Loader2, Mail, User as UserIcon } from "lucide-react";
+import { Camera, Link2, Loader2, Mail, User as UserIcon } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import { Island } from "@/components/layout/island";
@@ -16,11 +16,11 @@ import { Separator } from "@/components/ui/separator";
 import { useUserService } from "@/context/service-context";
 import { useSession } from "@/hooks/use-auth";
 
-const LINKED_ACCOUNTS = [
-  { name: "Google", icon: "simple-icons:google", color: "#4285F4" },
-  { name: "Github", icon: "simple-icons:github", color: "#181717" },
+const LINKED_ACCOUNTS: Array<{ name: string; icon: string; color?: string }> = [
+  { name: "Google", icon: "logos:google-icon" },
+  { name: "GitHub", icon: "simple-icons:github" },
   { name: "Instagram", icon: "simple-icons:instagram", color: "#E4405F" },
-  { name: "Discord", icon: "simple-icons:discord", color: "#5865F2" },
+  { name: "Discord", icon: "logos:discord-icon" },
 ];
 
 export function GeneralPage() {
@@ -173,12 +173,17 @@ export function GeneralPage() {
                   {LINKED_ACCOUNTS.map((acct) => (
                     <div key={acct.name} className="flex items-center justify-between gap-3">
                       <div className="flex min-w-0 items-center gap-4">
-                        <div className="bg-muted flex size-10 items-center justify-center rounded-lg">
-                          <Icon icon={acct.icon} style={{ color: acct.color }} className="size-5" />
+                        <div className="bg-muted text-foreground flex size-10 items-center justify-center rounded-lg">
+                          <Icon
+                            icon={acct.icon}
+                            className="size-5"
+                            style={acct.color ? { color: acct.color } : undefined}
+                          />
                         </div>
                         <p className="truncate font-medium">Sign in with {acct.name}</p>
                       </div>
                       <Button type="button" variant="outline" size="sm" className="shrink-0 rounded-full">
+                        <Link2 className="size-3.5" />
                         {t("general.connect", "Connect")}
                       </Button>
                     </div>

@@ -1,5 +1,5 @@
 ---
-title: Browser Subagent (BUA)
+title: BUA
 description: BUA 如何暴露给主 agent——内建 subagent 把 `browser` 工具（action 判别联合）作为私有工具箱。覆盖委派封装、工具解剖、一次调用的端到端流、以及模型如何经 CSS selector 操作 DOM。
 lang: zh-cn
 order: 17
@@ -338,6 +338,6 @@ Agent 的循环是：**观察页面 → 推导 selector
 
 ## 相关
 
-- [运行时拓扑](../browser-extension/architecture)——扩展和后端各在哪
-- [协议](../browser-extension/protocol)——消息信封和 action schema 细节
-- [Session 模型](../browser-extension/session-model)——扩展 dispatcher 里强制的授权规则
+- [运行时拓扑](../bua/architecture)——扩展和后端各在哪
+- [协议](../bua/protocol)——消息信封和 action schema 细节
+- [Session 模型](../bua/session-model)——扩展 dispatcher 里强制的授权规则

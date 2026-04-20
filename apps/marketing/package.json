@@ -7,21 +7,17 @@
   },
   "scripts": {
     "dev": "astro dev --host --port 8004",
-    "build": "astro build",
+    "build": "astro build && pagefind --site dist",
     "preview": "astro preview",
-    "deploy:cf": "astro build && wrangler pages deploy dist --project-name=zapvol-marketing --branch=main",
+    "deploy:cf": "astro build && pagefind --site dist && wrangler pages deploy dist --project-name=zapvol-marketing --branch=main",
     "astro": "astro"
   },
   "dependencies": {
     "@astrojs/mdx": "^5.0.3",
     "@astrojs/react": "^5.0.1",
-    "@fontsource/ibm-plex-mono": "^5.2.7",
-    "@fontsource/ibm-plex-sans": "^5.2.8",
-    "@fontsource/ibm-plex-serif": "^5.2.7",
-    "@fontsource/inter": "5.2.8",
+    "@fontsource-variable/recursive": "^5.2.8",
     "@fontsource/noto-sans-sc": "^5.2.9",
-    "@fontsource/noto-serif-sc": "^5.2.9",
-    "@fontsource/quantico": "^5.2.7",
+    "@zapvol/common": "workspace:*",
     "@iconify-json/lucide": "^1.2.102",
     "@iconify-json/mdi": "^1.2.3",
     "@iconify-json/ph": "^1.2.2",
@@ -32,8 +28,10 @@
     "react-dom": "^19.2.4"
   },
   "devDependencies": {
+    "@astrojs/sitemap": "^3.7.2",
     "@tailwindcss/typography": "^0.5.19",
     "@tailwindcss/vite": "^4.2.2",
+    "pagefind": "^1.5.2",
     "tailwindcss": "^4.2.2"
   }
 }

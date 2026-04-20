@@ -1,6 +1,5 @@
 ---
-const defaultSlug = 'getting-started/introduction'
-const fallback = `/docs/en/${defaultSlug}`
+const fallback = `/docs/en/`
 ---
 
 <!doctype html>
@@ -11,13 +10,13 @@ const fallback = `/docs/en/${defaultSlug}`
     <meta name="robots" content="noindex" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=2" />
     <link rel="alternate icon" href="/favicon.ico?v=2" />
-    <script is:inline define:vars={{ defaultSlug }}>
+    <script is:inline>
       (function () {
         var stored = localStorage.getItem('docs-lang');
         var lang = stored || (navigator.language && navigator.language.toLowerCase().startsWith('zh') ? 'zh-cn' : 'en');
         var raw = new URLSearchParams(location.search).get('to') || '';
         // Only allow lowercase letters, digits, dash, slash. Block ../, protocol-relative, absolute.
-        var safe = /^[a-z0-9][a-z0-9\-\/]*$/i.test(raw) && raw.indexOf('..') === -1 ? raw : defaultSlug;
+        var safe = /^[a-z0-9][a-z0-9\-\/]*$/i.test(raw) && raw.indexOf('..') === -1 ? raw : '';
         location.replace('/docs/' + lang + '/' + safe);
       })();
     </script>

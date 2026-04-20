@@ -21,7 +21,7 @@ Agent 应用。聊天机器人回答一个问题就停下来；而 Zapvol 的 Ag
 Web 和 Desktop 是同一个 Agent 的两套 UI
 —— 它们共享 React 组件、业务逻辑、Agent 引擎，仅存储层和传输机制不同。**BUA 则是根本不同的存在**：它不是又一个对话界面，而是 Agent 的*远端肢体 (Remote
 Limb)*，用来访问 Agent 自己永远到不了的站点（Gmail、内部门户、银行后台）。安全模型详见
-[BUA 概览](/docs/zh-cn/browser-extension/overview)。
+[BUA 概览](/docs/zh-cn/bua/overview)。
 
 ---
 
@@ -85,7 +85,7 @@ Agent 循环在 Web 上通过 SSE 流式输出，在 Desktop 上通过 IPC。长
 | 理解 Agent **为什么**这样设计 | [Harness Engineering 概览](/docs/zh-cn/harness-engineering/overview) |
 | 深入了解 Agent 执行循环       | [Agent Engine](/docs/zh-cn/architecture/agent-engine)                |
 | 给 Agent 写一个 Skill         | [Agent Skills 概览](/docs/zh-cn/agent-skills/overview)               |
-| 理解或扩展 BUA 浏览器扩展     | [BUA 概览](/docs/zh-cn/browser-extension/overview)                   |
+| 理解或扩展 BUA 浏览器扩展     | [BUA 概览](/docs/zh-cn/bua/overview)                   |
 
 > **架构 vs Harness Engineering** — **架构**章节回答"这个代码库怎么组织？"；**Harness Engineering**
 > 章节回答"Agent为什么要这样建？"。大多数贡献者最终两章都需要读。

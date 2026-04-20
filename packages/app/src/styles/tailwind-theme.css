@@ -66,12 +66,12 @@
   --radius-3xl: calc(var(--radius) + 12px);
   --radius-4xl: calc(var(--radius) + 16px);
 
-  /* 字体 — UI 用 Inter + Noto Sans SC，阅读区用 Libertinus Serif + Noto Serif SC，代码用 Libertinus Mono */
-  --font-sans: "Inter", "Noto Sans SC", "PingFang SC", "Microsoft YaHei", ui-sans-serif, system-ui, sans-serif;
-  --font-heading: "Inter", "Noto Sans SC", "PingFang SC", "Microsoft YaHei", ui-sans-serif, system-ui, sans-serif;
-  --font-prose: "Libertinus Serif", "Noto Serif SC", "Songti SC", "SimSun", ui-serif, Georgia, serif;
-  --font-mono: "Libertinus Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  --font-logo: "Libertinus Serif", ui-serif, Georgia, serif;
+  /* 字体 — Recursive Variable 承担 Sans + Mono（通过 MONO 轴切换），CJK fallback 到 Noto Sans SC */
+  --font-sans: "Recursive Variable", "Noto Sans SC", "PingFang SC", "Microsoft YaHei", ui-sans-serif, system-ui, sans-serif;
+  --font-heading: "Recursive Variable", "Noto Sans SC", "PingFang SC", "Microsoft YaHei", ui-sans-serif, system-ui, sans-serif;
+  --font-prose: "Recursive Variable", "Noto Sans SC", "PingFang SC", "Microsoft YaHei", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "Recursive Variable", "Noto Sans SC", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --font-logo: "Recursive Variable", ui-sans-serif, system-ui, sans-serif;
 
   /* 布局 */
   --spacing-sidebar: var(--layout-sidebar-width);
@@ -173,6 +173,17 @@
 
   body {
     @apply bg-background text-foreground;
+    /* Recursive axis defaults — proportional sans for body text */
+    font-variation-settings: "MONO" 0, "CASL" 0;
+  }
+
+  /* Recursive axis switch — same family name, MONO=1 for monospaced glyphs */
+  code,
+  pre,
+  kbd,
+  samp,
+  .font-mono {
+    font-variation-settings: "MONO" 1;
   }
 
   /* Dark mode: stronger shadows for visibility */

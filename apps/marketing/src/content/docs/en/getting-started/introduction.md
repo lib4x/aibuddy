@@ -22,7 +22,7 @@ The application is built around one shared agent engine that runs across three s
 Web and Desktop are the same agent in two UIs — they share React components, business logic, and the agent engine; only
 storage and transport differ. **BUA is fundamentally different**: it is not another chat surface, but a _remote limb_
 the agent uses to reach sites it could never reach otherwise (Gmail, internal portals, banks). See
-[BUA Overview](/docs/en/browser-extension/overview) for the security model.
+[BUA Overview](/docs/en/bua/overview) for the security model.
 
 ---
 
@@ -90,7 +90,7 @@ The docs are organized so you can read by goal, not by table of contents.
 | Understand _why_ an agent is built the way it is | [Harness Engineering Overview](/docs/en/harness-engineering/overview) |
 | Dive deep into the agent execution loop          | [Agent Engine](/docs/en/architecture/agent-engine)                    |
 | Write a Skill for an agent                       | [Agent Skills Overview](/docs/en/agent-skills/overview)               |
-| Understand or extend the BUA browser extension   | [BUA Overview](/docs/en/browser-extension/overview)                   |
+| Understand or extend the BUA browser extension   | [BUA Overview](/docs/en/bua/overview)                   |
 
 > **Architecture vs Harness Engineering** — the **Architecture** section answers _"how is this codebase structured?"_;
 > the **Harness Engineering** section answers _"why are agents built this way at all?"_. Most contributors will
