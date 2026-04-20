@@ -1095,11 +1095,16 @@ const canonicalUrl = new URL(Astro.url.pathname, Astro.site ?? Astro.url.origin)
             activeIndex = -1;
           }
 
+          // `lang` from Astro frontmatter is server-side only — read the
+          // rendered <html lang> attribute instead. This script is a plain
+          // client-side bundle so frontmatter identifiers are not in scope.
+          const isZh = document.documentElement.lang === 'zh-CN';
+
           async function runSearch(q: string) {
             const pf = await loadPagefind();
             if (!pf) {
               setHasResults(true);
-              const msg = lang === 'zh-cn'
+              const msg = isZh
                 ? '搜索索引不可用 — 构建站点后启用搜索。'
                 : 'Search index unavailable — build the site to enable search.';
               renderEmptyState(
@@ -1121,10 +1126,10 @@ const canonicalUrl = new URL(Astro.url.pathname, Astro.site ?? Astro.url.origin)
               renderEmptyState(
                 '<div class="flex flex-col items-center gap-1 px-4 py-10 text-center">' +
                   '<div class="text-sm text-text-secondary">' +
-                    (lang === 'zh-cn' ? '没有匹配结果' : 'No results') +
+                    (isZh ? '没有匹配结果' : 'No results') +
                   '</div>' +
                   '<div class="text-xs text-text-tertiary">' +
-                    (lang === 'zh-cn' ? '换个关键词试试' : 'Try a different keyword') +
+                    (isZh ? '换个关键词试试' : 'Try a different keyword') +
                   '</div>' +
                 '</div>'
               );
