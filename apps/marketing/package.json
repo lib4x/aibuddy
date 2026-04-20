@@ -9,7 +9,7 @@
     "dev": "astro dev --host --port 8004",
     "build": "astro build && pagefind --site dist",
     "preview": "astro preview",
-    "deploy:cf": "astro build && pagefind --site dist && wrangler pages deploy dist --project-name=zapvol-marketing --branch=main",
+    "deploy:cf": "astro build && pagefind --site dist && wrangler pages deploy dist --project-name=zapvol-marketing --branch=main --commit-message=deploy",
     "astro": "astro"
   },
   "dependencies": {
