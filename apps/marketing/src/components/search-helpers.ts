@@ -55,11 +55,16 @@ export function groupResults(
 export function renderResultItem(d: ResultData): string {
   const title = d.meta?.title ?? d.url;
   const excerpt = d.excerpt ?? '';
+  // Matched terms in the excerpt are rendered as <mark> by pagefind. Style:
+  // accent color + semibold, transparent bg (overrides browser default
+  // yellow). Avoids stacking a 3rd background layer on top of the item's
+  // hover/active bg — emphasis through color/weight reads cleaner at the
+  // text-xs excerpt size than a chunky highlight block.
   return `
     <a href="${escapeHtml(d.url)}" data-result data-active="false"
       class="block rounded-lg px-3 py-2.5 hover:bg-surface-overlay">
       <div class="text-sm font-medium text-text-primary">${escapeHtml(title)}</div>
-      <div class="mt-1 line-clamp-2 text-xs leading-relaxed text-text-secondary [&_mark]:bg-accent/15 [&_mark]:text-text-primary [&_mark]:font-medium [&_mark]:rounded-sm [&_mark]:px-0.5">
+      <div class="mt-1 line-clamp-2 text-xs leading-relaxed text-text-secondary [&_mark]:bg-transparent [&_mark]:text-accent [&_mark]:font-semibold">
         ${excerpt}
       </div>
     </a>
