@@ -72,7 +72,6 @@ const {
 } = Astro.props
 const tocItems = headings.filter((h) => h.depth === 2 || h.depth === 3)
 const otherLang = lang === 'en' ? 'zh-cn' : 'en'
-const otherLangLabel = lang === 'en' ? '中文' : 'English'
 const slugWithoutLang = currentSlug.replace(/^(en|zh-cn)\//, '')
 const otherLangHref = currentSlug
   ? `/docs/${otherLang}/${slugWithoutLang}`
@@ -132,7 +131,7 @@ const canonicalUrl = new URL(Astro.url.pathname, Astro.site ?? Astro.url.origin)
     <meta charset="utf-8" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=2" />
     <link rel="alternate icon" href="/favicon.ico?v=2" />
-    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
     <meta name="generator" content={Astro.generator} />
     {description && <meta name="description" content={description} />}
     <link rel="canonical" href={canonicalUrl} />
@@ -181,6 +180,63 @@ const canonicalUrl = new URL(Astro.url.pathname, Astro.site ?? Astro.url.origin)
       /* Offset fixed nav (h-14) when jumping to a heading via hash. */
       #docs-content :is(h2, h3, h4)[id] {
         scroll-margin-top: 5rem;
+      }
+      /* Suppress the browser's native clear button on <input type="search">.
+         Our close-dialog button + ESC key already cover the affordance; leaving
+         the native widget on would stack a second X next to ours on mobile. */
+      #search-input::-webkit-search-cancel-button,
+      #search-input::-webkit-search-decoration {
+        -webkit-appearance: none;
+        appearance: none;
+      }
+      /* Search dialog — unified card with input + results in one rounded
+         container. Anchored to the top on mobile (header takeover) and
+         below the header on desktop. Width tracks the article column. */
+      #search-dialog {
+        transition: opacity 200ms cubic-bezier(0.2, 0, 0, 1);
+      }
+      #search-dialog[hidden] {
+        display: block;
+        opacity: 0;
+        pointer-events: none;
+      }
+      #search-dialog [data-search-card] {
+        transition: opacity 250ms cubic-bezier(0.2, 0, 0, 1),
+                    transform 250ms cubic-bezier(0.2, 0, 0, 1);
+      }
+      #search-dialog[hidden] [data-search-card] {
+        opacity: 0;
+        transform: translateY(-8px);
+      }
+      /* Animate the divider + results region growing in/out smoothly.
+         data-has-results is toggled in JS; absent state collapses height. */
+      #search-dialog [data-results-region] {
+        display: grid;
+        grid-template-rows: 0fr;
+        transition: grid-template-rows 200ms cubic-bezier(0.2, 0, 0, 1);
+      }
+      #search-dialog[data-has-results="true"] [data-results-region] {
+        grid-template-rows: 1fr;
+      }
+      #search-dialog [data-results-region] > * {
+        overflow: hidden;
+        min-height: 0;
+      }
+      /* Active result — left accent bar + tinted bg. Transparent border
+         reserves the 2px so the colored state doesn't shift layout. */
+      #search-dialog [data-result] {
+        transition: background-color 120ms ease, border-color 120ms ease;
+        border-left: 2px solid transparent;
+      }
+      #search-dialog [data-result][data-active="true"] {
+        background: var(--color-surface-overlay);
+        border-left-color: var(--color-accent);
+      }
+      @media (prefers-reduced-motion: reduce) {
+        #search-dialog,
+        #search-dialog [data-search-card],
+        #search-dialog [data-results-region],
+        #search-dialog [data-result] { transition: none; }
       }
       /* Mobile: full-viewport drop-down panel below the nav (Vercel-style).
          Hidden via opacity + pointer-events, animates in on data-open=true.
@@ -245,7 +301,7 @@ const canonicalUrl = new URL(Astro.url.pathname, Astro.site ?? Astro.url.origin)
       })();
     </script>
   </head>
-  <body class="min-h-screen bg-surface font-sans text-text-primary antialiased">
+  <body class="min-h-dvh bg-surface font-sans text-text-primary antialiased">
     <!-- Nav -->
     <nav class="fixed top-0 z-50 w-full border-b border-border-subtle bg-surface/80 backdrop-blur-xl">
       <div class="mx-auto flex h-14 max-w-[1536px] items-center">
@@ -335,15 +391,17 @@ const canonicalUrl = new URL(Astro.url.pathname, Astro.site ?? Astro.url.origin)
           <a
             href={otherLangHref}
             aria-label={lang === 'zh-cn' ? 'Switch to English' : '切换到中文'}
-            class="flex h-8 items-center gap-1 rounded-lg px-2 text-xs font-medium text-text-secondary transition-colors hover:bg-surface-overlay hover:text-text-primary"
+            title={lang === 'zh-cn' ? 'Switch to English' : '切换到中文'}
+            class="flex h-8 w-8 items-center justify-center rounded-lg text-text-secondary transition-colors hover:bg-surface-overlay hover:text-text-primary"
           >
-            <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <circle cx="12" cy="12" r="10"/>
-              <path d="M12 2a14.5 14.5 0 0 0 0 20"/>
-              <path d="M12 2a14.5 14.5 0 0 1 0 20"/>
-              <path d="M2 12h20"/>
+            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="m5 8 6 6"/>
+              <path d="m4 14 6-6 2-3"/>
+              <path d="M2 5h12"/>
+              <path d="M7 2h1"/>
+              <path d="m22 22-5-10-5 10"/>
+              <path d="M14 18h6"/>
             </svg>
-            <span class="hidden sm:inline">{otherLangLabel}</span>
           </a>
           <button
             id="theme-toggle"
@@ -406,7 +464,7 @@ const canonicalUrl = new URL(Astro.url.pathname, Astro.site ?? Astro.url.origin)
 
 
         <!-- Nav (scrollable middle) -->
-        <nav class="flex-1 space-y-1 overflow-y-auto px-3 py-2 toc-scrollbar">
+        <nav class="flex-1 space-y-1 overflow-y-auto overscroll-contain px-3 py-2 toc-scrollbar">
           {sidebar.map((group) => {
             return (
               <div class="sidebar-group" data-expanded="true">
@@ -486,7 +544,7 @@ const canonicalUrl = new URL(Astro.url.pathname, Astro.site ?? Astro.url.origin)
           data-picker-card
           role="menu"
           aria-label="Docs sections"
-          class="absolute inset-x-0 z-10 mx-3 mt-2 max-h-[60vh] overflow-y-auto rounded-lg border border-border-subtle bg-surface py-2 shadow-[0_12px_28px_-6px_rgba(0,0,0,0.22)] md:hidden"
+          class="absolute inset-x-0 z-10 mx-3 mt-2 max-h-[60dvh] overflow-y-auto overscroll-contain rounded-lg border border-border-subtle bg-surface py-2 shadow-[0_12px_28px_-6px_rgba(0,0,0,0.22)] md:hidden"
         >
           {DOCS_TABS.map((tab) => {
             const isActive = activeTab === tab.key
@@ -515,7 +573,15 @@ const canonicalUrl = new URL(Astro.url.pathname, Astro.site ?? Astro.url.origin)
       </aside>
 
       <!-- Content + TOC -->
-      <main class="min-h-[calc(100vh-3.5rem)] min-w-0 flex-1">
+      <!-- min-height uses `dvh` (not `vh`): on iOS Safari `100vh` refers to the
+           large viewport (URL bar collapsed). On a short page that means body
+           is ~50-75px taller than the visible viewport, so the user can scroll
+           a tiny bit; once they do, the URL bar collapses and viewport grows
+           to match page height — iOS then clamps scrollTop to 0, producing a
+           visible "scroll snaps back to top" jump near the bottom. `dvh` tracks
+           the current visible viewport, so short pages aren't artificially
+           scrollable in the first place. -->
+      <main class="min-h-[calc(100dvh-3.5rem)] min-w-0 flex-1">
         <article
           class="mx-auto max-w-3xl px-4 py-8 sm:px-6 lg:max-w-4xl lg:px-8 lg:py-12 2xl:max-w-5xl"
           data-pagefind-body={currentSlug ? '' : undefined}
@@ -676,61 +742,86 @@ const canonicalUrl = new URL(Astro.url.pathname, Astro.site ?? Astro.url.origin)
       )}
     </div>
 
-    <!-- Pagefind search dialog. Full-screen sheet on mobile, centered floating
-         card on sm+. Hidden by default; opened via header button, Cmd/Ctrl+K,
-         or clicking. data-pagefind-ignore keeps the dialog out of the index. -->
+    <!-- Pagefind search dialog — unified rounded card with input + results
+         in one container. Anchored to the very top on mobile (visually
+         takes over the header) and below the header on desktop (top-16).
+         Width tracks the article column (max-w-3xl/4xl/5xl) so the panel
+         feels native to the docs layout, not a generic floating modal.
+         data-pagefind-ignore keeps the dialog out of the index. -->
     <div
       id="search-dialog"
       hidden
       data-pagefind-ignore
       role="dialog"
       aria-modal="true"
-      aria-labelledby="search-input"
-      class="fixed inset-0 z-[60] bg-black/40 backdrop-blur-sm sm:px-4"
+      aria-labelledby="search-dialog-title"
+      class="fixed inset-0 z-[60] bg-black/40 backdrop-blur-sm"
     >
-      <div class="flex h-full w-full flex-col overflow-hidden bg-surface sm:mx-auto sm:mt-[10vh] sm:h-auto sm:max-h-[80vh] sm:max-w-xl sm:rounded-xl sm:border sm:border-border-subtle sm:shadow-2xl">
-        <div class="flex items-center gap-2 border-b border-border-subtle px-3 sm:px-4">
-          <svg class="h-4 w-4 shrink-0 text-text-tertiary" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <circle cx="11" cy="11" r="8"/>
-            <path d="m21 21-4.3-4.3"/>
-          </svg>
-          <input
-            id="search-input"
-            type="search"
-            autocomplete="off"
-            spellcheck="false"
-            placeholder={lang === 'zh-cn' ? '搜索所有公开文档…' : 'Search all public docs…'}
-            class="h-12 flex-1 bg-transparent text-base text-text-primary placeholder:text-text-tertiary focus:outline-none sm:text-sm"
-          />
-          <kbd class="hidden h-5 select-none items-center rounded border border-border-subtle bg-surface-raised px-1.5 font-mono text-[10px] text-text-tertiary sm:inline-flex">ESC</kbd>
-          <button
-            id="search-close"
-            type="button"
-            aria-label={lang === 'zh-cn' ? '关闭搜索' : 'Close search'}
-            class="flex h-8 w-8 items-center justify-center rounded-md text-text-tertiary transition-colors hover:bg-surface-overlay hover:text-text-primary sm:hidden"
-          >
-            <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M18 6 6 18"/>
-              <path d="m6 6 12 12"/>
-            </svg>
-          </button>
-        </div>
-        <div id="search-results" class="min-h-[3rem] flex-1 overflow-y-auto p-2 toc-scrollbar"></div>
-        <script type="application/json" id="docs-sections-data" set:html={JSON.stringify(searchSectionsIndex)}></script>
-        <!-- Keyboard hint footer — desktop only (mobile has no physical keyboard) -->
-        <div class="hidden items-center gap-4 border-t border-border-subtle bg-surface-raised/50 px-4 py-2 text-[11px] text-text-tertiary sm:flex">
-          <span class="flex items-center gap-1">
-            <kbd class="rounded border border-border-subtle bg-surface px-1 font-mono">↑↓</kbd>
-            {lang === 'zh-cn' ? '切换' : 'navigate'}
-          </span>
-          <span class="flex items-center gap-1">
-            <kbd class="rounded border border-border-subtle bg-surface px-1 font-mono">↵</kbd>
-            {lang === 'zh-cn' ? '打开' : 'open'}
-          </span>
-          <span class="flex items-center gap-1">
-            <kbd class="rounded border border-border-subtle bg-surface px-1 font-mono">ESC</kbd>
-            {lang === 'zh-cn' ? '关闭' : 'close'}
-          </span>
+      <h2 id="search-dialog-title" class="sr-only">{lang === 'zh-cn' ? '搜索文档' : 'Search docs'}</h2>
+      <!-- Wrapper handles position + horizontal padding. pointer-events-none
+           so clicks on the empty sides / bottom fall through to the dialog
+           root (backdrop) where e.target === dialog fires closeDialog. -->
+      <div class="pointer-events-none absolute inset-x-0 top-2 flex justify-center px-4 sm:px-6 lg:top-16 lg:px-8">
+        <div
+          data-search-card
+          class="pointer-events-auto flex max-h-[calc(100dvh-1rem)] w-full max-w-3xl flex-col overflow-hidden rounded-xl border border-border-subtle bg-surface shadow-2xl lg:max-h-[calc(100dvh-6rem)] lg:max-w-4xl 2xl:max-w-5xl"
+        >
+          <!-- Input row — input is a self-contained bordered control with its
+               own background, sitting inside the card's padding. No divider
+               line below; results flow naturally with vertical spacing. -->
+          <div class="shrink-0 p-3 sm:p-4">
+            <div class="flex h-11 items-center gap-2 rounded-lg border border-border-subtle bg-surface-raised px-3 transition-colors focus-within:border-accent">
+              <svg class="h-4 w-4 shrink-0 text-text-tertiary" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="11" cy="11" r="8"/>
+                <path d="m21 21-4.3-4.3"/>
+              </svg>
+              <input
+                id="search-input"
+                type="search"
+                autocomplete="off"
+                spellcheck="false"
+                placeholder={lang === 'zh-cn' ? '搜索所有公开文档…' : 'Search all public docs…'}
+                class="h-full min-w-0 flex-1 bg-transparent text-base text-text-primary placeholder:text-text-tertiary focus:outline-none sm:text-sm"
+              />
+              <kbd class="hidden h-5 select-none items-center rounded border border-border-subtle bg-surface px-1.5 font-mono text-[10px] text-text-tertiary sm:inline-flex">ESC</kbd>
+              <button
+                id="search-close"
+                type="button"
+                aria-label={lang === 'zh-cn' ? '关闭搜索' : 'Close search'}
+                class="flex h-7 w-7 items-center justify-center rounded-md text-text-tertiary transition-colors hover:bg-surface hover:text-text-primary sm:hidden"
+              >
+                <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M18 6 6 18"/>
+                  <path d="m6 6 12 12"/>
+                </svg>
+              </button>
+            </div>
+          </div>
+          <!-- Results region — height-animated open/close via grid trick.
+               No top border; visual grouping comes from the input's own
+               border above. The wrapper collapses to 0fr when empty. -->
+          <div data-results-region>
+            <div class="flex min-h-0 flex-col">
+              <div id="search-results" class="min-h-[3rem] flex-1 overflow-y-auto px-2 pb-2 toc-scrollbar"></div>
+              <!-- Keyboard hint footer — desktop only (mobile has no physical keyboard).
+                   Soft bg tint provides visual grouping without an explicit border. -->
+              <div class="hidden shrink-0 items-center gap-4 bg-surface-raised/60 px-4 py-2 text-[11px] text-text-tertiary sm:flex">
+                <span class="flex items-center gap-1">
+                  <kbd class="rounded border border-border-subtle bg-surface px-1 font-mono">↑↓</kbd>
+                  {lang === 'zh-cn' ? '切换' : 'navigate'}
+                </span>
+                <span class="flex items-center gap-1">
+                  <kbd class="rounded border border-border-subtle bg-surface px-1 font-mono">↵</kbd>
+                  {lang === 'zh-cn' ? '打开' : 'open'}
+                </span>
+                <span class="flex items-center gap-1">
+                  <kbd class="rounded border border-border-subtle bg-surface px-1 font-mono">ESC</kbd>
+                  {lang === 'zh-cn' ? '关闭' : 'close'}
+                </span>
+              </div>
+            </div>
+          </div>
+          <script type="application/json" id="docs-sections-data" set:html={JSON.stringify(searchSectionsIndex)}></script>
         </div>
       </div>
     </div>
@@ -930,6 +1021,10 @@ const canonicalUrl = new URL(Astro.url.pathname, Astro.site ?? Astro.url.origin)
           // can return focus on close — a11y best practice for modals.
           let lastFocused: HTMLElement | null = null;
 
+          function setHasResults(has: boolean) {
+            dialog!.setAttribute('data-has-results', String(has));
+          }
+
           function openDialog() {
             lastFocused = (document.activeElement as HTMLElement) ?? null;
             dialog!.hidden = false;
@@ -943,6 +1038,7 @@ const canonicalUrl = new URL(Astro.url.pathname, Astro.site ?? Astro.url.origin)
             document.body.style.overflow = '';
             input!.value = '';
             resultsEl!.innerHTML = '';
+            setHasResults(false);
             activeIndex = -1;
             lastFocused?.focus();
             lastFocused = null;
@@ -975,31 +1071,53 @@ const canonicalUrl = new URL(Astro.url.pathname, Astro.site ?? Astro.url.origin)
             const excerpt = d.excerpt ?? '';
             return `
               <a href="${escapeHtml(d.url)}" data-result data-active="false"
-                class="block rounded-lg px-3 py-2 transition-colors hover:bg-surface-overlay data-[active=true]:bg-surface-overlay">
+                class="block px-3 py-2.5 hover:bg-surface-overlay">
                 <div class="text-sm font-medium text-text-primary">${escapeHtml(title)}</div>
-                <div class="mt-0.5 line-clamp-2 text-xs leading-relaxed text-text-secondary [&_mark]:bg-accent/20 [&_mark]:text-text-primary [&_mark]:font-medium">
+                <div class="mt-1 line-clamp-2 text-xs leading-relaxed text-text-secondary [&_mark]:bg-accent/15 [&_mark]:text-accent [&_mark]:font-semibold [&_mark]:rounded-sm [&_mark]:px-0.5">
                   ${excerpt}
                 </div>
               </a>
             `;
           }
 
+          function renderEmptyState(html: string) {
+            resultsEl!.innerHTML = html;
+            activeIndex = -1;
+          }
+
           async function runSearch(q: string) {
             const pf = await loadPagefind();
             if (!pf) {
-              resultsEl!.innerHTML =
-                '<div class="px-4 py-8 text-center text-xs text-text-tertiary">' +
-                'Search index unavailable — build the site to enable search.' +
-                '</div>';
+              setHasResults(true);
+              const msg = lang === 'zh-cn'
+                ? '搜索索引不可用 — 构建站点后启用搜索。'
+                : 'Search index unavailable — build the site to enable search.';
+              renderEmptyState(
+                '<div class="px-4 py-10 text-center text-xs text-text-tertiary">' +
+                  msg +
+                '</div>'
+              );
               return;
             }
-            if (!q) { resultsEl!.innerHTML = ''; activeIndex = -1; return; }
+            if (!q) {
+              renderEmptyState('');
+              setHasResults(false);
+              return;
+            }
             const { results } = await pf.search(q);
             const data = await Promise.all(results.slice(0, 12).map((r: any) => r.data()));
             if (data.length === 0) {
-              resultsEl!.innerHTML =
-                '<div class="px-4 py-8 text-center text-xs text-text-tertiary">No results</div>';
-              activeIndex = -1;
+              setHasResults(true);
+              renderEmptyState(
+                '<div class="flex flex-col items-center gap-1 px-4 py-10 text-center">' +
+                  '<div class="text-sm text-text-secondary">' +
+                    (lang === 'zh-cn' ? '没有匹配结果' : 'No results') +
+                  '</div>' +
+                  '<div class="text-xs text-text-tertiary">' +
+                    (lang === 'zh-cn' ? '换个关键词试试' : 'Try a different keyword') +
+                  '</div>' +
+                '</div>'
+              );
               return;
             }
 
@@ -1022,13 +1140,14 @@ const canonicalUrl = new URL(Astro.url.pathname, Astro.site ?? Astro.url.origin)
             }
 
             resultsEl!.innerHTML = orderedGroups
-              .map((g) => `
-                <div class="px-3 pb-1 pt-3 text-[10px] font-semibold uppercase tracking-wider text-text-tertiary">
+              .map((g, idx) => `
+                <div class="${idx > 0 ? 'mt-1 ' : ''}sticky top-0 z-10 bg-surface/95 px-3 pb-1 pt-2 text-[11px] font-semibold uppercase tracking-wider text-text-tertiary backdrop-blur-sm">
                   ${escapeHtml(g.label)}
                 </div>
                 ${g.items.map(renderItem).join('')}
               `)
               .join('');
+            setHasResults(true);
             setActive(0);
           }
 
@@ -1056,11 +1175,15 @@ const canonicalUrl = new URL(Astro.url.pathname, Astro.site ?? Astro.url.origin)
           });
 
           // Focus trap — Tab / Shift+Tab cycle within the dialog's focusables.
+          // Filter on offsetParent so display:none elements (e.g. #search-close
+          // is sm:hidden on desktop) don't poison the first/last calculation —
+          // otherwise Tab from the input thinks it's not on `last` and lets
+          // focus escape out of the dialog into the (visually hidden) page.
           dialog.addEventListener('keydown', (e) => {
             if (e.key !== 'Tab') return;
-            const focusables = dialog.querySelectorAll<HTMLElement>(
-              'input, a[href], button'
-            );
+            const focusables = Array.from(
+              dialog.querySelectorAll<HTMLElement>('input, a[href], button')
+            ).filter((el) => el.offsetParent !== null);
             if (focusables.length === 0) return;
             const first = focusables[0];
             const last = focusables[focusables.length - 1];
@@ -1079,9 +1202,11 @@ const canonicalUrl = new URL(Astro.url.pathname, Astro.site ?? Astro.url.origin)
           // Mobile-only close button in the input bar (no ESC key on phones)
           document.getElementById('search-close')?.addEventListener('click', closeDialog);
 
-          // Backdrop click — but NOT clicks inside the inner card.
-          // On mobile (full-screen) there's no visible backdrop, so this only
-          // matters on sm+ where the card is centered.
+          // Backdrop click — only the dialog root closes. Children (input bar,
+          // results card) mismatch e.target, and the results-panel wrapper is
+          // pointer-events-none so its empty side regions also fall through
+          // here. Active on every screen size since the spotlight design keeps
+          // the backdrop visible on mobile too.
           dialog.addEventListener('click', (e) => {
             if (e.target === dialog) closeDialog();
           });
