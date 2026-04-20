@@ -208,44 +208,33 @@ const canonicalUrl = new URL(Astro.url.pathname, Astro.site ?? Astro.url.origin)
         opacity: 0;
         transform: translateY(-8px);
       }
-      /* Results region — grid-template-rows trick animates open/close.
-         Key sizing props when has-results=true:
-         - flex-basis defaults to `auto` so the region contributes its
-           intrinsic content height to the card's flex layout (short
-           messages show, long lists overflow before shrinking).
-         - min-height: 0 lets flex-shrink reduce the region below content
-           size when the card hits max-h, so #search-results inside can
-           scroll instead of clipping.
-         Do NOT set `flex: 1 1 0%` here: basis:0 makes the region
-         contribute 0 to the layout, collapsing short-content states
-         (like the "index unavailable" hint) down to zero height. */
+      /* Results region — straight flex chain (no grid trick).
+         When data-has-results=true, region becomes a flex column that
+         claims its content height in the card's flex layout. The card's
+         max-h then forces shrink down through the chain:
+         card max-h → region (shrinks via min-h:0) → #search-results
+         (shrinks via min-h:0 + overflow-y-auto) → scroll appears.
+         Hidden entirely when no results to keep the card tight. */
       #search-dialog [data-results-region] {
-        display: grid;
-        grid-template-rows: 0fr;
-        transition: grid-template-rows 200ms cubic-bezier(0.2, 0, 0, 1);
+        display: none;
       }
       #search-dialog[data-has-results="true"] [data-results-region] {
-        grid-template-rows: 1fr;
+        display: flex;
+        flex-direction: column;
         min-height: 0;
       }
-      #search-dialog [data-results-region] > * {
-        overflow: hidden;
-        min-height: 0;
-      }
-      /* Active result — left accent bar + tinted bg. Transparent border
-         reserves the 2px so the colored state doesn't shift layout. */
+      /* Result item — just two visual states: normal and hover.
+         Keyboard-active reuses the hover background (no extra accent
+         bar) so the visual language stays minimal. */
       #search-dialog [data-result] {
-        transition: background-color 120ms ease, border-color 120ms ease;
-        border-left: 2px solid transparent;
+        transition: background-color 120ms ease;
       }
       #search-dialog [data-result][data-active="true"] {
-        background: var(--color-surface-overlay);
-        border-left-color: var(--color-accent);
+        background-color: var(--color-surface-overlay);
       }
       @media (prefers-reduced-motion: reduce) {
         #search-dialog,
         #search-dialog [data-search-card],
-        #search-dialog [data-results-region],
         #search-dialog [data-result] { transition: none; }
       }
       /* Mobile: full-viewport drop-down panel below the nav (Vercel-style).
@@ -807,28 +796,27 @@ const canonicalUrl = new URL(Astro.url.pathname, Astro.site ?? Astro.url.origin)
               </button>
             </div>
           </div>
-          <!-- Results region — height-animated open/close via grid trick.
-               No top border; visual grouping comes from the input's own
-               border above. The wrapper collapses to 0fr when empty. -->
+          <!-- Results region — flex column containing the scrollable
+               results pane and the fixed footer. CSS toggles display:flex
+               via [data-has-results="true"]; min-height:0 lets shrink
+               propagate to #search-results so its overflow-y-auto kicks in. -->
           <div data-results-region>
-            <div class="flex min-h-0 flex-col">
-              <div id="search-results" class="min-h-0 flex-1 overflow-y-auto px-2 pb-2 toc-scrollbar"></div>
-              <!-- Keyboard hint footer — desktop only (mobile has no physical keyboard).
-                   Soft bg tint provides visual grouping without an explicit border. -->
-              <div class="hidden shrink-0 items-center gap-4 bg-surface-raised/60 px-4 py-2 text-[11px] text-text-tertiary sm:flex">
-                <span class="flex items-center gap-1">
-                  <kbd class="rounded border border-border-subtle bg-surface px-1 font-mono">↑↓</kbd>
-                  {lang === 'zh-cn' ? '切换' : 'navigate'}
-                </span>
-                <span class="flex items-center gap-1">
-                  <kbd class="rounded border border-border-subtle bg-surface px-1 font-mono">↵</kbd>
-                  {lang === 'zh-cn' ? '打开' : 'open'}
-                </span>
-                <span class="flex items-center gap-1">
-                  <kbd class="rounded border border-border-subtle bg-surface px-1 font-mono">ESC</kbd>
-                  {lang === 'zh-cn' ? '关闭' : 'close'}
-                </span>
-              </div>
+            <div id="search-results" class="min-h-0 flex-1 overflow-y-auto px-2 pb-2 toc-scrollbar"></div>
+            <!-- Keyboard hint footer — desktop only (mobile has no physical keyboard).
+                 Soft bg tint provides visual grouping without an explicit border. -->
+            <div class="hidden shrink-0 items-center gap-4 bg-surface-raised/60 px-4 py-2 text-[11px] text-text-tertiary sm:flex">
+              <span class="flex items-center gap-1">
+                <kbd class="rounded border border-border-subtle bg-surface px-1 font-mono">↑↓</kbd>
+                {lang === 'zh-cn' ? '切换' : 'navigate'}
+              </span>
+              <span class="flex items-center gap-1">
+                <kbd class="rounded border border-border-subtle bg-surface px-1 font-mono">↵</kbd>
+                {lang === 'zh-cn' ? '打开' : 'open'}
+              </span>
+              <span class="flex items-center gap-1">
+                <kbd class="rounded border border-border-subtle bg-surface px-1 font-mono">ESC</kbd>
+                {lang === 'zh-cn' ? '关闭' : 'close'}
+              </span>
             </div>
           </div>
           <script type="application/json" id="docs-sections-data" set:html={JSON.stringify(searchSectionsIndex)}></script>
