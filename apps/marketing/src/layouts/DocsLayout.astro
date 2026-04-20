@@ -1087,7 +1087,7 @@ const canonicalUrl = new URL(Astro.url.pathname, Astro.site ?? Astro.url.origin)
             const excerpt = d.excerpt ?? '';
             return `
               <a href="${escapeHtml(d.url)}" data-result data-active="false"
-                class="block px-3 py-2.5 hover:bg-surface-overlay">
+                class="block rounded-lg px-3 py-2.5 hover:bg-surface-overlay">
                 <div class="text-sm font-medium text-text-primary">${escapeHtml(title)}</div>
                 <div class="mt-1 line-clamp-2 text-xs leading-relaxed text-text-secondary [&_mark]:bg-accent/15 [&_mark]:text-accent [&_mark]:font-semibold [&_mark]:rounded-sm [&_mark]:px-0.5">
                   ${excerpt}
