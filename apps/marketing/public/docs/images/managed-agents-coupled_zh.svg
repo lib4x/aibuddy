@@ -35,6 +35,22 @@
       .box-warn { fill: #451a03 }
       .box-neutral { fill: #111827; stroke: #374151 }
     }
+
+    /* Site-toggled themes — override @media (prefers-color-scheme) when docs page sets data-theme. */
+    [data-theme="dark"] .text-primary { fill: #f3f4f6 }
+    [data-theme="dark"] .text-secondary { fill: #9ca3af }
+    [data-theme="dark"] .arrow { stroke: #6b7280 }
+    [data-theme="dark"] .arrow-head { fill: #6b7280 }
+    [data-theme="dark"] .icon { stroke: #9ca3af }
+    [data-theme="dark"] .box-warn { fill: #451a03 }
+    [data-theme="dark"] .box-neutral { fill: #111827; stroke: #374151 }
+    [data-theme="light"] .text-primary { fill: #1f2937 }
+    [data-theme="light"] .text-secondary { fill: #6b7280 }
+    [data-theme="light"] .arrow { stroke: #9ca3af }
+    [data-theme="light"] .arrow-head { fill: #9ca3af }
+    [data-theme="light"] .icon { stroke: #6b7280; fill: none; stroke-width: 1; stroke-linecap: round; stroke-linejoin: round }
+    [data-theme="light"] .box-warn { fill: #fef3c7 }
+    [data-theme="light"] .box-neutral { fill: #f9fafb; stroke: #d1d5db; stroke-width: 0.5 }
   </style>
 
   <defs>

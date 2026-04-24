@@ -76,6 +76,12 @@ The sole communication channel between `createUIMessageStream`'s `execute` / `on
 callbacks, so a shared mutable object is required. Intentionally narrow — only cross-callback data lives here; `sandbox`
 and other execute-only locals stay off the session.
 
+> `createUIMessageStream`'s `execute`, `writer.write` / `writer.merge`, custom data-* events, and the transient
+> flag — every key concept used here is unpacked in
+> [AI SDK → createUIMessageStream and writer](/docs/en/ai-sdk/ui-message-stream). The L3 callback firing times
+> (`onFinish` / `onError`) are in
+> [Runtime Lifecycle](/docs/en/ai-sdk/lifecycle#same-named-callbacks--the-biggest-trap).
+
 **Built in**: phase ② (empty), populated in phase ③, consumed in phase ④.
 
 #### `ZapvolContext` — agent runtime environment

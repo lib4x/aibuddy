@@ -1,0 +1,159 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 560" font-family="'Recursive Variable', ui-monospace, monospace">
+  <style>
+    @font-face {
+      font-family: 'Recursive Variable';
+      src: url('/fonts/recursive-latin-full.woff2') format('woff2-variations');
+      unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;
+      font-weight: 300 1000;
+      font-display: block;
+    }
+    @font-face {
+      font-family: 'Recursive Variable';
+      src: url('/fonts/recursive-latin-ext-full.woff2') format('woff2-variations');
+      unicode-range: U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF;
+      font-weight: 300 1000;
+      font-display: block;
+    }
+
+    text { font-variation-settings: "MONO" 1 }
+
+    .bg { fill: transparent }
+    .text-primary { fill: #1f2937 }
+    .text-secondary { fill: #6b7280 }
+    .arrow { stroke: #9ca3af }
+    .arrow-head { fill: #9ca3af }
+    .spread { stroke: #d1d5db }
+    .box-ai { fill: #c7d2fe }
+    .box-data { fill: #bfdbfe }
+    .box-tool { fill: #ccfbf1 }
+    .box-user { fill: #bbf7d0 }
+    .box-warn { fill: #fef3c7 }
+    .box-coord { fill: #fecdd3 }
+    .box-neutral { fill: #f9fafb; stroke: #d1d5db; stroke-width: 0.5 }
+    .group { fill: none; stroke: #d1d5db; stroke-dasharray: 4 3; stroke-width: 1 }
+
+    @media (prefers-color-scheme: dark) {
+      .text-primary { fill: #f3f4f6 }
+      .text-secondary { fill: #9ca3af }
+      .arrow { stroke: #6b7280 }
+      .arrow-head { fill: #6b7280 }
+      .spread { stroke: #4b5563 }
+      .box-ai { fill: #1e1b4b }
+      .box-data { fill: #1e3a5f }
+      .box-tool { fill: #042f2e }
+      .box-user { fill: #052e16 }
+      .box-warn { fill: #451a03 }
+      .box-coord { fill: #4c0519 }
+      .box-neutral { fill: #111827; stroke: #374151 }
+      .group { stroke: #4b5563 }
+    }
+
+    [data-theme="dark"] .text-primary { fill: #f3f4f6 }
+    [data-theme="dark"] .text-secondary { fill: #9ca3af }
+    [data-theme="dark"] .arrow { stroke: #6b7280 }
+    [data-theme="dark"] .arrow-head { fill: #6b7280 }
+    [data-theme="dark"] .spread { stroke: #4b5563 }
+    [data-theme="dark"] .box-ai { fill: #1e1b4b }
+    [data-theme="dark"] .box-data { fill: #1e3a5f }
+    [data-theme="dark"] .box-tool { fill: #042f2e }
+    [data-theme="dark"] .box-user { fill: #052e16 }
+    [data-theme="dark"] .box-warn { fill: #451a03 }
+    [data-theme="dark"] .box-coord { fill: #4c0519 }
+    [data-theme="dark"] .box-neutral { fill: #111827; stroke: #374151 }
+    [data-theme="dark"] .group { stroke: #4b5563 }
+    [data-theme="light"] .text-primary { fill: #1f2937 }
+    [data-theme="light"] .text-secondary { fill: #6b7280 }
+    [data-theme="light"] .arrow { stroke: #9ca3af }
+    [data-theme="light"] .arrow-head { fill: #9ca3af }
+    [data-theme="light"] .spread { stroke: #d1d5db }
+    [data-theme="light"] .box-ai { fill: #c7d2fe }
+    [data-theme="light"] .box-data { fill: #bfdbfe }
+    [data-theme="light"] .box-tool { fill: #ccfbf1 }
+    [data-theme="light"] .box-user { fill: #bbf7d0 }
+    [data-theme="light"] .box-warn { fill: #fef3c7 }
+    [data-theme="light"] .box-coord { fill: #fecdd3 }
+    [data-theme="light"] .box-neutral { fill: #f9fafb; stroke: #d1d5db; stroke-width: 0.5 }
+    [data-theme="light"] .group { stroke: #d1d5db }
+  </style>
+
+  <defs>
+    <marker id="arr" viewBox="0 0 8 8" refX="7" refY="4"
+            markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 0 1 L 7 4 L 0 7 z" class="arrow-head"/>
+    </marker>
+  </defs>
+
+  <rect width="920" height="560" class="bg"/>
+
+  <!-- Title -->
+  <text x="460" y="30" text-anchor="middle" dominant-baseline="central"
+        font-size="16" font-weight="700" class="text-primary">8 章 · 3 个维度</text>
+  <text x="460" y="52" text-anchor="middle" dominant-baseline="central"
+        font-size="11" font-weight="400" class="text-secondary">静态组成 → 动态运行 → 安全边界 · 三维各自独立，通篇交叉引用</text>
+
+  <!-- Overview entry node -->
+  <rect x="390" y="80" width="140" height="44" rx="22" class="box-neutral"/>
+  <text x="460" y="96" text-anchor="middle" dominant-baseline="central" font-size="11" font-weight="700" class="text-primary">1 · Overview</text>
+  <text x="460" y="112" text-anchor="middle" dominant-baseline="central" font-size="9" font-weight="400" class="text-secondary">从哪里开始</text>
+
+  <!-- Spread lines -->
+  <line x1="460" y1="124" x2="180" y2="166" class="spread" stroke-width="0.75"/>
+  <line x1="460" y1="124" x2="460" y2="290" class="spread" stroke-width="0.75"/>
+  <line x1="460" y1="124" x2="700" y2="372" class="spread" stroke-width="0.75"/>
+
+  <!-- AXIS 1 -->
+  <rect x="30" y="150" width="860" height="68" rx="8" class="box-ai"/>
+  <text x="48" y="170" dominant-baseline="central" font-size="12" font-weight="700" class="text-primary">维度 1 · 静态组成 (Static Composition)</text>
+  <text x="48" y="188" dominant-baseline="central" font-size="10" font-weight="400" class="text-secondary">Agent 的输入是怎么拼的 —— prompt、记忆、压缩 · 不随每轮变化的部分</text>
+
+  <rect x="230" y="160" width="200" height="48" rx="6" class="box-neutral"/>
+  <text x="330" y="178" text-anchor="middle" dominant-baseline="central" font-size="11" font-weight="700" class="text-primary">2 · 系统提示词</text>
+  <text x="330" y="194" text-anchor="middle" dominant-baseline="central" font-size="9" font-weight="400" class="text-secondary">7 静态 + 13 动态段</text>
+
+  <rect x="450" y="160" width="200" height="48" rx="6" class="box-neutral"/>
+  <text x="550" y="178" text-anchor="middle" dominant-baseline="central" font-size="11" font-weight="700" class="text-primary">3 · 上下文压缩</text>
+  <text x="550" y="194" text-anchor="middle" dominant-baseline="central" font-size="9" font-weight="400" class="text-secondary">五级流水线</text>
+
+  <rect x="670" y="160" width="200" height="48" rx="6" class="box-neutral"/>
+  <text x="770" y="178" text-anchor="middle" dominant-baseline="central" font-size="11" font-weight="700" class="text-primary">4 · 记忆系统</text>
+  <text x="770" y="194" text-anchor="middle" dominant-baseline="central" font-size="9" font-weight="400" class="text-secondary">6 文件类型 × 4 内容类型</text>
+
+  <!-- AXIS 2 -->
+  <rect x="30" y="240" width="860" height="68" rx="8" class="box-data"/>
+  <text x="48" y="260" dominant-baseline="central" font-size="12" font-weight="700" class="text-primary">维度 2 · 动态运行 (Dynamic Runtime)</text>
+  <text x="48" y="278" dominant-baseline="central" font-size="10" font-weight="400" class="text-secondary">一轮到底发生了什么 —— 循环、流式、工具调度</text>
+
+  <rect x="360" y="250" width="200" height="48" rx="6" class="box-neutral"/>
+  <text x="460" y="268" text-anchor="middle" dominant-baseline="central" font-size="11" font-weight="700" class="text-primary">5 · Agent 运行循环</text>
+  <text x="460" y="284" text-anchor="middle" dominant-baseline="central" font-size="9" font-weight="400" class="text-secondary">14 步流水线 · 6 种终止原因</text>
+
+  <!-- AXIS 3 -->
+  <rect x="30" y="330" width="860" height="68" rx="8" class="box-coord"/>
+  <text x="48" y="350" dominant-baseline="central" font-size="12" font-weight="700" class="text-primary">维度 3 · 安全边界 (Security Boundaries)</text>
+  <text x="48" y="368" dominant-baseline="central" font-size="10" font-weight="400" class="text-secondary">信任决策 + 物理隔离 · 两层正交，缺一不可</text>
+
+  <rect x="340" y="340" width="220" height="48" rx="6" class="box-neutral"/>
+  <text x="450" y="358" text-anchor="middle" dominant-baseline="central" font-size="11" font-weight="700" class="text-primary">6 · 权限系统</text>
+  <text x="450" y="374" text-anchor="middle" dominant-baseline="central" font-size="9" font-weight="400" class="text-secondary">7 mode × 8 source × 10 hook</text>
+
+  <rect x="580" y="340" width="240" height="48" rx="6" class="box-neutral"/>
+  <text x="700" y="358" text-anchor="middle" dominant-baseline="central" font-size="11" font-weight="700" class="text-primary">7 · 执行环境</text>
+  <text x="700" y="374" text-anchor="middle" dominant-baseline="central" font-size="9" font-weight="400" class="text-secondary">3 种 isolation + 进程沙箱</text>
+
+  <!-- Fan-in -->
+  <line x1="330" y1="208" x2="460" y2="426" class="spread" stroke-width="0.75"/>
+  <line x1="460" y1="298" x2="460" y2="426" class="spread" stroke-width="0.75"/>
+  <line x1="450" y1="388" x2="460" y2="426" class="spread" stroke-width="0.75"/>
+  <line x1="700" y1="388" x2="460" y2="426" class="spread" stroke-width="0.75"/>
+  <line x1="550" y1="208" x2="460" y2="426" class="spread" stroke-width="0.75"/>
+  <line x1="770" y1="208" x2="460" y2="426" class="spread" stroke-width="0.75"/>
+
+  <!-- Design lessons -->
+  <rect x="370" y="430" width="180" height="44" rx="22" class="box-user"/>
+  <text x="460" y="446" text-anchor="middle" dominant-baseline="central" font-size="11" font-weight="700" class="text-primary">8 · 设计启示</text>
+  <text x="460" y="462" text-anchor="middle" dominant-baseline="central" font-size="9" font-weight="400" class="text-secondary">10 条原则，源码级</text>
+
+  <!-- Note -->
+  <text x="460" y="506" text-anchor="middle" dominant-baseline="central" font-size="10" font-weight="600" class="text-secondary">从上到下读是叙事路径；按维度读是深度切片。第 8 章把原则带回实践。</text>
+  <text x="460" y="528" text-anchor="middle" dominant-baseline="central" font-size="9" font-weight="400" class="text-secondary">所有断言绑定到 Claude Code 源码路径。</text>
+</svg>

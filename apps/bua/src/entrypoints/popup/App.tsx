@@ -1,14 +1,14 @@
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 
 import { DEFAULT_WEB_API_ORIGIN } from "../../bridge-config";
 import { useBridgeService } from "../../context/bridge-context";
 import type { BridgeService, BridgeState } from "../../contracts/bridge-service";
-import { useAllowlist } from "../../hooks/use-allowlist";
+import { useBlocklist } from "../../hooks/use-blocklist";
 import { useBridgeState } from "../../hooks/use-bridge-state";
 import { useCurrentTab, type CurrentTab } from "../../hooks/use-current-tab";
 import { useTaskEvents } from "../../hooks/use-task-events";
 import type { TaskEvent } from "../../runtime-protocol";
-import { DEFAULT_SESSION_TTL_MS, type ActiveSession } from "../../session-manager";
+import type { ActiveSession } from "../../session-manager";
 
 /**
  * Try to pair silently — fetch the pairing token directly from the web app using
@@ -68,14 +68,43 @@ function Body({ state, tab }: { state: BridgeState | null; tab: CurrentTab | nul
 
   if (!state.hasConfig) return <NotConnectedPanel />;
 
-  // Primary card: current site. Pick the session active on this tab if any, else show the trust toggle.
   return (
     <>
       <CurrentSiteCard state={state} tab={tab} />
       <TaskStatusStrip />
       {state.hasBuaWindow && <BuaWindowStrip />}
       {state.activeSessions.length > 0 && <OtherSessionsList state={state} currentTabId={tab?.tabId ?? null} />}
+      {state.activeSessions.length > 0 && <StopAllButton count={state.activeSessions.length} />}
     </>
+  );
+}
+
+/**
+ * The nuclear option — ends every active session on every tab at once and fires
+ * a `global_stop` WS event so the server can short-circuit in-flight requests.
+ * Intentionally styled loud so it's obvious what it does; internal users need a
+ * quick, visible kill switch.
+ */
+function StopAllButton({ count }: { count: number }) {
+  const svc = useBridgeService();
+  const [pending, setPending] = useState(false);
+  async function handleStopAll() {
+    setPending(true);
+    try {
+      await svc.stopAllSessions();
+    } finally {
+      setPending(false);
+    }
+  }
+  return (
+    <button
+      type="button"
+      className="rounded-md border border-red-500/40 bg-red-500/20 px-3 py-2.5 text-sm font-semibold text-red-200 transition hover:bg-red-500/30 disabled:cursor-not-allowed disabled:opacity-60"
+      onClick={handleStopAll}
+      disabled={pending}
+    >
+      {pending ? "Stopping…" : `Stop all ${count} session${count === 1 ? "" : "s"}`}
+    </button>
   );
 }
 
@@ -205,51 +234,28 @@ function CurrentSiteCard({ state, tab }: { state: BridgeState; tab: CurrentTab |
   }
   const activeOnThis = state.activeSessions.find((s) => s.domain === tab.domain && s.tabId === tab.tabId);
   if (activeOnThis) return <ActiveSessionCard tab={tab} session={activeOnThis} />;
-  // tab.domain is narrowed to string above (early return for null)
-  return <TrustSiteCard tab={{ ...tab, domain: tab.domain }} />;
+  return <IdleSiteCard tab={{ ...tab, domain: tab.domain }} />;
 }
 
-function TrustSiteCard({ tab }: { tab: CurrentTab & { domain: string } }) {
-  const svc = useBridgeService();
-  const [pending, setPending] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  async function handleApprove() {
-    setPending(true);
-    setError(null);
-    try {
-      await svc.approveCurrentTab(tab.tabId, tab.domain);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
-    } finally {
-      setPending(false);
-    }
-  }
-
+/**
+ * Passive info card for a tab that has no active session. In the UX-first model,
+ * the agent can act here whenever a task requires it; no approval step. The card
+ * exists to confirm to the user that BUA is aware of their current tab and is
+ * ready — not to request permission.
+ */
+function IdleSiteCard({ tab }: { tab: CurrentTab & { domain: string } }) {
   return (
-    <section className="flex flex-col gap-3 rounded-lg border border-neutral-800 bg-neutral-900 p-4">
+    <section className="flex flex-col gap-2 rounded-lg border border-neutral-800 bg-neutral-900 p-4">
       <SiteRow tab={tab} />
       <p className="text-xs text-neutral-400">
-        Let Zapvol act on this page for the next {Math.round(DEFAULT_SESSION_TTL_MS / 60_000)} minutes. You can stop it
-        any time.
+        No active agent session on this tab. The agent will start one automatically when it needs to act here.
       </p>
-      <button
-        type="button"
-        className="rounded-md bg-pink-600 px-3 py-2.5 text-sm font-medium text-white transition hover:bg-pink-500 disabled:cursor-not-allowed disabled:opacity-60"
-        onClick={handleApprove}
-        disabled={pending}
-      >
-        {pending ? "Authorizing…" : `Trust ${tab.domain}`}
-      </button>
-      {error && <p className="text-xs text-red-400">{error}</p>}
     </section>
   );
 }
 
 function ActiveSessionCard({ tab, session }: { tab: CurrentTab; session: ActiveSession }) {
   const svc = useBridgeService();
-  const remainingMs = useRemainingMs(session.expiresAt);
-  const remainingLabel = formatRemaining(remainingMs);
   return (
     <section className="flex flex-col gap-3 rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-4">
       <div className="flex items-center gap-2 text-[11px] font-semibold tracking-wide text-emerald-400 uppercase">
@@ -258,8 +264,8 @@ function ActiveSessionCard({ tab, session }: { tab: CurrentTab; session: ActiveS
       </div>
       <SiteRow tab={tab} />
       <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-xs text-neutral-300">
-        <dt className="text-neutral-500">Expires in</dt>
-        <dd className="font-mono">{remainingLabel}</dd>
+        <dt className="text-neutral-500">Started</dt>
+        <dd className="font-mono">{formatElapsed(session.startedAt)}</dd>
         <dt className="text-neutral-500">Actions</dt>
         <dd>{session.actionCount}</dd>
       </dl>
@@ -280,7 +286,6 @@ function ActiveSessionCard({ tab, session }: { tab: CurrentTab; session: ActiveS
  * Sessions other than the one bound to the current tab. With multi-session per
  * domain (user tab + BUA tab both on gmail), the current-tab session is
  * rendered as the primary card; every other tab's session shows up here.
- * Filtering by tabId (not domain) keeps sibling sessions visible.
  */
 function OtherSessionsList({ state, currentTabId }: { state: BridgeState; currentTabId: number | null }) {
   const svc = useBridgeService();
@@ -297,7 +302,9 @@ function OtherSessionsList({ state, currentTabId }: { state: BridgeState; curren
           <li key={s.tabId} className="flex items-center justify-between gap-2 text-xs">
             <span className="truncate font-mono text-neutral-200">
               {s.domain}
-              <span className="ml-1 text-[10px] text-neutral-500">· tab {s.tabId}</span>
+              <span className="ml-1 text-[10px] text-neutral-500">
+                · tab {s.tabId} · {s.actionCount} action{s.actionCount === 1 ? "" : "s"}
+              </span>
             </span>
             <button
               type="button"
@@ -329,12 +336,12 @@ function SiteRow({ tab }: { tab: CurrentTab }) {
 }
 
 function Footer() {
-  const { entries } = useAllowlist();
+  const { entries } = useBlocklist();
   const count = entries?.length ?? 0;
   return (
     <footer className="mt-auto flex items-center justify-between border-t border-neutral-800 pt-2 text-[10px] text-neutral-500">
       <span>
-        v0.0.0 · {count} trusted {count === 1 ? "site" : "sites"}
+        v0.0.0 · {count} blocked {count === 1 ? "domain" : "domains"}
       </span>
       <button
         type="button"
@@ -371,27 +378,13 @@ function labelForWsState(kind: BridgeState["wsState"]["kind"]): string {
   }
 }
 
-function formatRemaining(remainingMs: number | null): string {
-  if (remainingMs === null) return "…";
-  if (remainingMs <= 0) return "expired";
-  const totalSec = Math.floor(remainingMs / 1000);
-  const hours = Math.floor(totalSec / 3600);
-  const minutes = Math.floor((totalSec % 3600) / 60);
-  const seconds = totalSec % 60;
-  if (hours > 0) return `${hours}h ${minutes}m`;
-  if (minutes > 0) return `${minutes}m ${seconds.toString().padStart(2, "0")}s`;
-  return `${seconds}s`;
-}
-
-function useRemainingMs(expiresAt: number): number | null {
-  const [now, setNow] = useState<number | null>(null);
-  useEffect(() => {
-    const immediate = setTimeout(() => setNow(Date.now()), 0);
-    const tick = setInterval(() => setNow(Date.now()), 1000);
-    return () => {
-      clearTimeout(immediate);
-      clearInterval(tick);
-    };
-  }, []);
-  return now === null ? null : Math.max(0, expiresAt - now);
+function formatElapsed(startedAt: number): string {
+  const elapsedMs = Math.max(0, Date.now() - startedAt);
+  const totalSec = Math.floor(elapsedMs / 1000);
+  if (totalSec < 60) return `${totalSec}s ago`;
+  const totalMin = Math.floor(totalSec / 60);
+  if (totalMin < 60) return `${totalMin}m ago`;
+  const hours = Math.floor(totalMin / 60);
+  const mins = totalMin % 60;
+  return `${hours}h ${mins}m ago`;
 }

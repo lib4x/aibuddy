@@ -1,163 +1,198 @@
 # Zapvol Browser Bridge (BUA)
 
-Chrome MV3 扩展，为 Zapvol Agent 提供 **Browser Use Agent (BUA)**
-能力：让 agent 在用户**已登录的浏览器**里执行动作（navigate / click / type / screenshot / extract
-…），用来绕过 agent 自身拿不到 session cookie 的站点（Gmail、内部系统、银行等）。
+> Chrome MV3 扩展 —— 让 Zapvol agent 借用员工**已登录**的浏览器做事。**内部工具，UX 优先。**
+
+|  协议  | 系统 idle 回收 | 审计日志上限 | Action 数 | Consent UI |
+| :----: | :------------: | :----------: | :-------: | :--------: |
+| **v4** |   **30 min**   |   **1000**   |  **13**   |   **无**   |
 
 - **技术栈**：WXT + React 19 + Tailwind 4 + TypeScript strict
 - **运行时**：Chrome MV3（background service worker + content scripts + `chrome.debugger`/CDP）
-- **依赖边界**：仅依赖 `@zapvol/common`，不触碰 `@zapvol/app` / `@zapvol/backend`
+- **依赖边界**：仅 `@zapvol/common`，不触碰 `@zapvol/app` / `@zapvol/backend`
+- **定位**：内部 agent 执行手臂，不做 consent gating —— 安全靠审计 + 一键急停 + 生命周期清理
 
-> 完整开发约束与动作协议见
-> [`.claude/rules/bua.md`](../../.claude/rules/bua.md)，项目总规范见根目录 `CLAUDE.md`。
+完整规则：[`.claude/rules/bua.md`](../../.claude/rules/bua.md) · 根目录规范：`CLAUDE.md`
 
-## 安全模型（先看这一段）
+## 30 秒看懂：一次 `click` 经过了谁
 
-BUA 本质是"远程遥控登录状态的浏览器"，授权面大。设计上的三个硬约束：
-
-1. **按域名允许清单（allowlist）**：agent 只能在用户**显式授权过**的域名上执行动作。未授权域请求会被扩展拒绝（返回
-   `error.code = "scope_violation"`），agent 侧必须当作终止错误处理，不得重试。
-2. **Session 时效**：每次授权带 TTL（默认 15 分钟），到期自动失效。过期后 agent 必须重新触发用户同意。
-3. **可视化 + 紧急停止**：popup 始终显示当前 session 状态（域名、tab、倒计时、已执行动作数），并提供一键 **Stop now**
-   立刻 detach debugger 并撤销会话。
-
-此外 Chrome 在 `chrome.debugger` 挂载期间会显示黄色 "Zapvol Browser Bridge is debugging this browser" 提示条——
-**Chrome 不让去掉**，这是特性不是 bug：用户在整个 session 期间看得到 agent 在操作。
-
-## 环境要求
-
-- pnpm ≥ 10.32
-- Node.js ≥ 20
-- Chrome / Edge / Brave（Chromium 核）任一
-
-## 首次安装
-
-```bash
-pnpm install
+```
+主 agent
+  │ task({ subagent_type: "browser", prompt })
+  ▼
+browser subagent                ← 独立上下文，10–20 步 ReAct（不污染主对话）
+  │ browser({ action, tabId })
+  │ WebSocket (v4 握手)
+  ▼
+background service worker       ← 扩展内**唯一**决策点
+  → isDomainBlocked(domain)     ── blocklist 命中返回 domain_blocked，agent 视为终止
+  → ensureSession(tabId, domain) ── 首次 action 自动创建 session（无 approval 步骤）
+  → tab-lock(tabId)             ── 同 tab 串行，跨 tab 并发
+  → debugger-controller         ── chrome.debugger.sendCommand
+  → Chrome tab                  ── isTrusted=true 真实输入事件
+  ← dom-stability               ── 等 DOM 静默 ≤120 ms（上限 1.5 s）+ urlChanged 信号
+  → recordAction(tabId)         ── 累加 session.actionCount + 刷新 lastActionAt（end 时进审计）
 ```
 
-`postinstall` 会自动跑 `wxt prepare` 生成 `.wxt/` 类型文件。
+- **为什么经过 subagent**：10–20 步 ReAct loop 不污染主对话上下文；主 agent 收到的只是最终摘要
+- **为什么 background 是唯一决策点**：content script 会随导航销毁；只有 SW 能承载 session + WS + CDP
+- **为什么要 tab-lock**：并发 CDP 对同 tab 发真实输入会互相踩
+- **为什么没有 Approve 步骤**：内部员工无需每次确认 —— session 首次 action 自动创建，accountability 由审计日志 + 一键急停提供
 
-## 两种测试方式
+## 为什么不是 Playwright / Puppeteer
 
-### 方式 A：WXT dev 模式（日常开发推荐）
+BUA 要解决的是：**让 agent 访问它自己拿不到 session cookie 的站点** —— Gmail、公司内网、Notion workspace、内部 SaaS。
 
-```bash
-pnpm dev:ext
+- **Playwright / Puppeteer 跑 headless**，没有用户登录态。要登录就得把密码/2FA 交给 agent，安全模型崩塌
+- **`fetch()` + cookie** 同理：agent 拿不到你常驻浏览器里的 cookie，也不应该拿
+- **BUA 的选择**：借员工**已登录**的 Chrome，通过 `chrome.debugger` 发 `isTrusted=true` 的真实输入事件；信任边界靠部署域（内部）而非每次 consent
+
+## BUA 不做什么
+
+- ❌ **不做面向公众的产品** —— 内部工具，不走 Chrome Web Store；通过 GitHub Release / IT 私有渠道分发
+- ❌ **不做 headless 爬虫** —— agent 在员工眼皮底下操作，Chrome 黄条可见、popup 一键急停
+- ❌ **不做反爬军备竞赛** —— 只提供 `isTrusted=true` 的基础真实输入；站点主动屏蔽即视为 out-of-scope
+- ❌ **不做 consent / approval UI** —— 这是刻意的 UX 选择。员工无需每次 click Trust；accountability 由审计 + kill switch 提供
+- ❌ **不保存密码 / 2FA** —— 那是 Chrome / 员工的事；BUA 只消费已有登录态
+- ❌ **不暴露给主 agent 直用** —— 必经 `task({ subagent_type: "browser" })` subagent 包装
+
+## 安全模型（UX 优先 · 三不变量）
+
+1. **完整审计** —— 每次 session 的 start 和 end 都 append 到 `sessionHistory`（1000 条上限，Options 页展示）。End 条目
+   带 reason / durationMs / actionCount，会话级活动可还原。并行地，`session_started` / `session_ended` /
+   `domain_blocked` / `tab_closed` / `global_stop` 等 WS event 流到服务端做运营观测，后端 `task_milestone` 事件另记
+   每个 action 的出入。**post-hoc accountability**，不是 pre-consent。
+2. **用户主导急停** —— popup 一个红色 "Stop all" 按钮，立即 detach 所有 debugger + end 所有 session + 发 `global_stop` WS event。永远一键可达。
+3. **干净生命周期** —— session 在以下情形自动结束：tab 关 / 系统 idle 30 min / 屏幕锁定 / Chrome 黄条 Cancel / SW 卸载 / blocklist 加入该 domain。**没有 TTL 倒计时**。
+
+**Chrome 黄条** "Zapvol Browser Bridge is debugging this browser" **不可去掉** —— 这是 Chrome 的非可绕过安全信号。员工 onboarding 时告知"看到黄条 = agent 在工作；点 Cancel 可停"即可。
+
+### 边界（有意不做）
+
+- **无 per-domain allowlist UI** —— 默认任何域可访问。Options 里有 **blocklist**（默认为空），用于显式拒绝（银行、薪酬、合规敏感工具）。
+- **无 Approve / Trust 按钮** —— popup 是活动监视器，不是授权面板。
+- **无 TTL 倒计时** —— session 随 tab 存活，idle / lock 仍会清理。
+- **floating ball 只在 agent 在该 tab 活跃时渲染** —— 闲置时完全不挂载。用户主动发任务走 Cmd/Ctrl-K command palette。
+
+## 架构：三脉一根
+
+> 深入：[`architecture.md`](../marketing/src/content/docs/en/bua/architecture.md)
+
+`background.ts` 是 composition root，装配三条脉络：
+
+```
+UI 5 层 ────────── contracts/ → services/ → context/ → hooks/ → entrypoints/
+                    禁止组件直调 chrome.*；UI ↔ runtime 通过 BridgeService 契约
+                    （local 实现在 background 侧 / runtime 实现在 UI 侧代理）
+
+Session 生命周期 ─ session-manager + idle-session-guard + session-history
+                    按 `tabId` 主键（不是 domain，同域可多 session）
+                    所有终止路径（idle / lock / tab-close / stop / blocklist-add）
+                    通过 onSessionEvent 事件总线统一 fan out → WS session_ended
+
+动作执行 ───────── action-dispatcher → debugger-controller + bua-window-manager
+                    + lib/{tab-lock, dom-stability, obstacle-detect}
+                    blocklist 检查 → ensureSession → tab-lock → CDP 派发 → recordAction
+                    agent 开的 tab 默认落最小化非聚焦的 BUA window
 ```
 
-WXT 会起一个**独立 Chrome profile**（与日常浏览器隔离），预装扩展并打开。
-
-- Popup / Options 有 HMR
-- Background / Content script 改动**自动 reload**
-- 终端实时输出变更日志
-
-> 首次运行若找不到 Chrome，可创建 `apps/bua/web-ext.config.ts` 指定 `binary` 路径持久化。
-
-### 方式 B：加载已解压扩展（用日常浏览器）
-
-适用场景：需要真实 cookie、已登录的站点、或验证上架前行为。
+## 安装 & 开发
 
 ```bash
-pnpm build:ext
+pnpm install                       # postinstall 自动跑 wxt prepare
+pnpm dev:ext                       # WXT dev：独立 Chrome profile + HMR（日常开发推荐）
+pnpm build:ext                     # 生产产物 → apps/bua/.output/chrome-mv3/
+pnpm --filter @zapvol/bua zip      # 打 zip 用于分发
+pnpm --filter @zapvol/bua compile  # 仅类型检查
 ```
 
-1. `chrome://extensions`
-2. 右上角开**开发者模式**
-3. 点**加载已解压的扩展程序**，选：`apps/bua/.output/chrome-mv3/`
-4. 点图钉固定到工具栏
+**用日常浏览器测**（需要真 cookie / 已登录站点）：`pnpm build:ext` → `chrome://extensions` 开发者模式 → 加载已解压指向
+`apps/bua/.output/chrome-mv3/`。改代码后重跑 build 并回到 `chrome://extensions` 点 🔄。
 
-改代码后：`pnpm build:ext` → `chrome://extensions` → 点扩展卡片 🔄。
+详细开发流程与调试技巧：[`development.md`](../marketing/src/content/docs/en/bua/development.md)。
 
-## 4 个调试入口
+## 5 个调试入口
 
-| 位置               | 怎么打开                                                 | 看什么                                                                                           |
-| ------------------ | -------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
-| **Popup**          | 点工具栏 zapvol 图标 → 右键 → "检查"                     | Session 面板渲染、kill 事件                                                                      |
-| **Options**        | `chrome://extensions` → Zapvol → "扩展程序选项" → F12    | 允许清单增删、TTL 配置                                                                           |
-| **Background SW**  | `chrome://extensions` → Zapvol → **Service worker** 链接 | WS 连接、`chrome.debugger` attach/detach、session 状态机（`[zapvol] background worker started`） |
-| **Content Script** | 打开任意网页 → F12 → Console → 过滤 `[zapvol]`           | DOM 抓取辅助、元素索引                                                                           |
+| 位置               | 怎么打开                                        | 看什么                                       |
+| ------------------ | ----------------------------------------------- | -------------------------------------------- |
+| **Popup**          | 工具栏图标 → 右键 → 检查                        | 活动监视 / Stop all / BUA window 显隐        |
+| **Options**        | `chrome://extensions` → 扩展程序选项 → F12      | blocklist / 审计日志                         |
+| **Sidepanel**      | 打开 sidepanel → 右键 → 检查                    | 任务实时进度 + 事件流                        |
+| **Background SW** | `chrome://extensions` → **Service worker** 链接 | WS / debugger attach/detach / session 状态机 |
+| **Content Script** | 任意页面 F12 → Console 过滤 `[zapvol]`          | 浮球 / 命令面板 UI                           |
 
-> Service worker 显示"非活动"是正常的——MV3 会在空闲时 terminate 后台。点它会唤醒并显示最新日志，也能断点。
+> SW 显示"非活动"正常 —— MV3 空闲 terminate；点击唤醒或有消息进入都会唤醒。
 
-## 常用命令
+## 动作清单
 
-| 命令                                            | 作用                                 |
-| ----------------------------------------------- | ------------------------------------ |
-| `pnpm dev:ext`                                  | WXT dev 模式（独立 profile + HMR）   |
-| `pnpm build:ext`                                | 构建生产产物 → `.output/chrome-mv3/` |
-| `pnpm --filter @zapvol/bua build:firefox`       | 构建 Firefox 版                      |
-| `pnpm --filter @zapvol/bua zip`                 | 打 zip 用于分发                      |
-| `pnpm --filter @zapvol/bua compile`             | 仅类型检查（`tsc --noEmit`）         |
-| `pnpm --filter @zapvol/bua lint`                | ESLint                               |
+主 agent 通过 `task({ subagent_type: "browser" })` 派发，subagent 内部调 `browser` 工具。**所有 tab 操作可接 `tabId?`**
+用于多 session 消歧。命名对齐 [Browser Use](https://github.com/browser-use/browser-use)。
 
-## 动作清单（agent 侧调用）
+| Action                                                           | 作用                                                                                             |
+| ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| `navigate(url, tabId?)`                                          | 在目标 tab 打开 URL（首次 action 自动建 session；blocklist 命中返回 `domain_blocked`）          |
+| `click` / `type` / `hover` / `press_key` / `scroll` / `wait_for` | 带 `uid` 或 `selector`；**uid 优先**（来自上次 extract 的 `elements`，2–3 字符，抗类名变化）     |
+| `evaluate(expression, tabId?)`                                   | 页面内跑 JS 并拿回值；自动接管 dialog 防死锁                                                     |
+| `extract(selector?, tabId?)`                                     | 返回 `{ text, markdown, elements, obstacle? }` —— markdown + AX 树 uid + 登录墙/CAPTCHA/403 判定 |
+| `screenshot(fullPage?, tabId?)`                                  | CDP `Page.captureScreenshot`（默认 JPEG q=80）                                                   |
+| `get_tabs()`                                                     | 列出 tab（blocklist 域自动过滤；仅元数据）                                                       |
+| `open_tab(url, focus?)`                                          | 新开 tab + 自动 session；默认落 **BUA window**；`focus: true` 才落用户主窗口                     |
+| `close_tab(tabId)`                                               | 关闭 tab（同时结束其 session）                                                                   |
 
-Agent 通过 backend 的 **单个 `browser` 工具** + action 枚举调用扩展，命名对齐
-[Browser Use](https://github.com/browser-use/browser-use)：
+完整 schema 与错误码：[`protocol.md`](../marketing/src/content/docs/en/bua/protocol.md)。
 
-| Action                               | 作用                                               |
-| ------------------------------------ | -------------------------------------------------- |
-| `navigate(url)`                      | 在 session tab 打开 URL（域名必须在 allowlist 内） |
-| `click(selector \| index)`           | 经 CDP `Input.dispatchMouseEvent` 发真实点击       |
-| `type(selector, text)`               | 经 CDP 发真实键入                                  |
-| `press_key(key)`                     | 按具名键                                           |
-| `scroll(direction, amount)`          | 滚动                                               |
-| `screenshot(fullPage?)`              | CDP `Page.captureScreenshot`                       |
-| `extract(selector?)`                 | 返回 DOM 文本 / accessibility tree 片段            |
-| `wait_for(selector, timeoutMs?)`     | 轮询直到元素可见或超时                             |
-| `get_tabs()`                         | 列出 allowlist 范围内的 tab（仅元数据）            |
-| `open_tab(url)` / `close_tab(tabId)` | tab 生命周期                                       |
+## 目录结构（索引）
 
-单次调用一个 action。多步任务由 agent 多次调用完成。
-
-## 目录速览
+> 三脉组成与职责见上文"架构"节；各脉内部职责详述见
+> [`architecture.md`](../marketing/src/content/docs/en/bua/architecture.md)。
 
 ```
 apps/bua/
-  wxt.config.ts                  # manifest: debugger/tabs/scripting/activeTab/storage + <all_urls>
-  entrypoints/
-    background.ts                # 改这里：WS client、session manager、CDP 驱动
-    content.ts                   # 改这里：DOM 辅助（元素索引、snapshot）
-    popup/App.tsx                # 改这里：session 面板（状态 + 倒计时 + kill）
-    options/App.tsx              # 改这里：allowlist + session 默认值
-  assets/logo.svg                # 工具栏图标源 —— auto-icons 自动转 PNG
-  public/zapvol.svg              # UI <img> logo
-  lib/                           # ws-client / debugger-controller / session-manager（后续添加）
-  globals.css                    # @import "tailwindcss"
-  .output/chrome-mv3/            # 构建产物（git-ignored）
-  .wxt/                          # WXT 生成类型（git-ignored）
+  wxt.config.ts                      # manifest + srcDir:"src" + externally_connectable + auto-icons
+  src/
+    entrypoints/                     # background + popup + options + sidepanel + 2 content scripts
+    contracts/ services/ context/ hooks/   # UI 5 层
+    session-manager.ts               # ╮
+    idle-session-guard.ts            # ├ Session 生命周期（无 TTL 调度器）
+    session-history.ts               # ╯
+    action-dispatcher.ts             # ╮
+    debugger-controller.ts           # ├ 动作执行
+    bua-window-manager.ts            # ╯
+    ws-client.ts                     # ╮
+    runtime-protocol.ts              # ├ 通信层
+    runtime-handler.ts               # │
+    bridge-config.ts                 # ╯
+    lib/                             # 纯函数：obstacle-detect / dom-stability / tab-lock
+    assets/logo.svg                  # auto-icons 唯一图标源
+    public/zapvol.svg                # UI <img> 用
+    globals.css                      # @import "tailwindcss"
 ```
 
 ## 故障排查
 
-| 现象                               | 原因                           | 解决                                                   |
-| ---------------------------------- | ------------------------------ | ------------------------------------------------------ |
-| 工具栏拼图图标（不是 zapvol 闪电） | auto-icons 没跑 / 旧产物       | 重跑 `pnpm build:ext`                                  |
-| `chrome.debugger.attach` 失败      | 同一 tab 已打开 DevTools 占用  | 关闭 DevTools 再执行；或换 tab                         |
-| 黄色"正在调试"提示条无法去掉       | Chrome 强制行为                | 这是设计使然；session 结束后会自动消失                 |
-| Session 到期后 agent 还继续请求    | agent 未处理 `session_expired` | 按规范视为终止错误；不要让 agent 吞掉                  |
-| Service worker 一直 inactive       | MV3 正常行为                   | 点它唤醒；有消息进来也会唤醒                           |
-| 改代码 popup 不更新                | 不在 dev 模式                  | `pnpm dev:ext` 或 `chrome://extensions` 点 🔄          |
-| Tailwind 失效                      | entrypoint 没 import 样式      | 确认 `main.tsx` 里有 `import "../../globals.css"`      |
-| 跨域 iframe 里的元素点不到         | CDP 默认只挂顶层 target        | 对 iframe 需要 `Target.attachToTarget`；或文档注明限制 |
+| 现象                          | 原因                                 | 解决                                              |
+| ----------------------------- | ------------------------------------ | ------------------------------------------------- |
+| 工具栏拼图图标（不是 zapvol） | auto-icons 未跑 / 旧产物             | 重跑 `pnpm build:ext`                             |
+| `chrome.debugger.attach` 失败 | 同 tab 已开 DevTools                 | 关 DevTools 或换 tab                              |
+| 黄色"正在调试"去不掉          | Chrome 强制行为                      | 设计使然，session 结束自动消失                    |
+| Agent 收到 `domain_blocked`   | 目标域在 blocklist 里                | 视为终止错误，不要换 tab 重试                     |
+| 黄条 Cancel 后 action 静默挂  | `handleDebuggerDetached` 需清内存    | 已修：现在会同步清 `attached` 集合再 end session  |
+| Service worker 一直 inactive  | MV3 正常行为                         | 点击唤醒；消息进入也会唤醒                        |
+| popup 改代码不更新            | 非 dev 模式                          | `pnpm dev:ext` 或 `chrome://extensions` 点 🔄     |
+| Tailwind 失效                 | entrypoint 未 import                 | `main.tsx` 里有 `import "../../globals.css"`      |
+| 跨域 iframe 里的元素点不到    | CDP 默认只挂顶层 target              | iframe 用 `Target.attachToTarget`；或文档声明限制 |
 
-## 发布流程（后续用到再看）
+## 发布流程
 
-三段式。见 [`.claude/rules/bua.md`](../../.claude/rules/bua.md) → "Build / Package /
-Distribute"。
+**仅走内部发布**：`pnpm build:ext` → `pnpm --filter @zapvol/bua zip` → GitHub Release / IT 私有分发页面。**不走
+Chrome Web Store** —— 带 `<all_urls>` + `debugger` + 静默执行的内部工具在 Web Store 会被驳回，而且 Store 审查与我们的
+内部部署模型也不匹配。若未来需要对外版本，需另行加回 consent UI 层，属于独立产品而非本包的重配置。
 
-1. **开发**：`pnpm dev:ext` / load unpacked
-2. **内测**：`pnpm --filter @zapvol/bua zip` → GitHub Release
-3. **公开**：Chrome Web Store（$5 注册 + 隐私政策 + 审核）——BUA 扩展因 `debugger`
-   权限通常会被额外审查，隐私政策需明确写：仅在用户显式授权的域名和时段内下发 debugger 指令，无后台遥测页面内容。
+## 延伸阅读
 
-## 协议兼容性
-
-每条消息带 `protocolVersion`。服务端握手阶段拒绝不兼容版本。新增破坏性变更：
-
-1. bump `protocolVersion`
-2. 保持旧版本至少一个 release 向后兼容
-3. 在扩展 `CHANGELOG.md` 记录
-
-Schemas 维护在 `@zapvol/common/src/schemas/browser-bridge.ts`（Phase 4 添加）。
+- [`overview.md`](../marketing/src/content/docs/en/bua/overview.md) —— 动机与定位（本页的深化）
+- [`architecture.md`](../marketing/src/content/docs/en/bua/architecture.md) —— 三脉组件详述 + 依赖关系
+- [`session-model.md`](../marketing/src/content/docs/en/bua/session-model.md) —— `tabId` 主键 / 多 session
+  / 所有销毁路径
+- [`protocol.md`](../marketing/src/content/docs/en/bua/protocol.md) —— WS schema + 版本演进 + 错误码
+- [`development.md`](../marketing/src/content/docs/en/bua/development.md) —— HMR / 断点 / 构建内幕
+- [`.claude/rules/bua.md`](../../.claude/rules/bua.md) —— 完整开发约束（BUA-specific NEVER 规则 + 添加新 action 步骤）

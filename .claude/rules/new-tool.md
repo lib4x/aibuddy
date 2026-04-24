@@ -94,13 +94,13 @@ Example: adding the `memory` tool (exposing `save_memory` + `recall_memory` to t
 
 ## Built-in subagent pattern (for tools with internal ReAct loops)
 
-Some tools have a useful unit that is a *loop*, not a single action — e.g. BUA's extract → reason → click → extract
-chain often runs 10–20 steps for one task. Exposing the raw tool to the main agent forces the main context to host
-that loop, which multiplies token cost by main-conversation length.
+Some tools have a useful unit that is a _loop_, not a single action — e.g. BUA's extract → reason → click → extract
+chain often runs 10–20 steps for one task. Exposing the raw tool to the main agent forces the main context to host that
+loop, which multiplies token cost by main-conversation length.
 
 The project's solution is to wrap such tools in a **built-in subagent**: code-defined (not DB-backed) subagent types
-registered in `packages/backend/src/agent/subagents/`. The main agent reaches them via the standard `task` tool; the
-raw loop-bearing tool is filtered out of the main agent's loadout via `INTERNAL_ONLY_TOOLS`.
+registered in `packages/backend/src/agent/subagents/`. The main agent reaches them via the standard `task` tool; the raw
+loop-bearing tool is filtered out of the main agent's loadout via `INTERNAL_ONLY_TOOLS`.
 
 **Reach for this pattern when**:
 
@@ -131,8 +131,8 @@ raw loop-bearing tool is filtered out of the main agent's loadout via `INTERNAL_
 4. No Phase 3 / 4 / 5 changes are needed beyond the underlying tool's own registration. The `task` tool already
    auto-exposes any registered subagent type.
 5. Rollback: add a feature flag check inside the subagents module (e.g. `ENABLE_BUILTIN_XXX_SUBAGENT`). When off,
-   `resolveBuiltInSubagents` returns `[]` AND `INTERNAL_ONLY_TOOLS_SET` is effectively empty — main agent regains
-   direct tool access as the pre-change fallback.
+   `resolveBuiltInSubagents` returns `[]` AND `INTERNAL_ONLY_TOOLS_SET` is effectively empty — main agent regains direct
+   tool access as the pre-change fallback.
 
 **Prompt split** (critical — avoids 2× bloat):
 

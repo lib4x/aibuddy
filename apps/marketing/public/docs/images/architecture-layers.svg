@@ -29,6 +29,16 @@
       .box-ai { fill: #1e1b4b }
       .box-tool { fill: #042f2e }
     }
+
+    /* Site-toggled themes — override @media (prefers-color-scheme) when docs page sets data-theme. */
+    [data-theme="dark"] .text-primary { fill: #f3f4f6 }
+    [data-theme="dark"] .text-secondary { fill: #9ca3af }
+    [data-theme="dark"] .box-ai { fill: #1e1b4b }
+    [data-theme="dark"] .box-tool { fill: #042f2e }
+    [data-theme="light"] .text-primary { fill: #1f2937 }
+    [data-theme="light"] .text-secondary { fill: #6b7280 }
+    [data-theme="light"] .box-ai { fill: #c7d2fe }
+    [data-theme="light"] .box-tool { fill: #ccfbf1 }
   </style>
 
   <rect width="860" height="640" class="bg"/>

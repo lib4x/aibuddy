@@ -118,9 +118,9 @@ Anthropic's thinking on agent development has evolved through four distinct publ
 | [Harness Design for Long-Running Apps](/docs/en/harness-engineering/multi-agent-harness)         | Mar 2026 | GAN-inspired three-agent architecture                       |
 | [Scaling Managed Agents](/docs/en/harness-engineering/managed-agents)                            | Apr 2026 | Infrastructure: decoupling brain from hands                 |
 
-A fifth cross-cutting theme — [Context Engineering](/docs/en/harness-engineering/context-engineering) — runs through all
-four publications and represents the shift from optimizing individual prompts to managing the entire information
-lifecycle of an agent.
+A fifth cross-cutting theme — [Context Engineering](/docs/en/context-engineering/overview) — runs through all four
+publications and represents the shift from optimizing individual prompts to managing the entire information lifecycle of
+an agent. It is significant enough to be a separate section in its own right.
 
 ---
 
@@ -169,11 +169,12 @@ This section traces Anthropic's harness engineering publications in detail:
 3. **[Multi-Agent Harness](/docs/en/harness-engineering/multi-agent-harness)** — The GAN-inspired
    planner/generator/evaluator architecture for complex applications.
 
-4. **[Context Engineering](/docs/en/harness-engineering/context-engineering)** — Managing the model's finite attention:
-   compaction, structured notes, sub-agents, and progressive disclosure.
-
-5. **[Managed Agents](/docs/en/harness-engineering/managed-agents)** — Infrastructure at scale: decoupling the brain
+4. **[Managed Agents](/docs/en/harness-engineering/managed-agents)** — Infrastructure at scale: decoupling the brain
    from the hands, sessions as durable logs, and interfaces that outlast implementations.
+
+The cross-cutting theme — **[Context Engineering](/docs/en/context-engineering/overview)** — has its own section.
+Compaction, memory design, prompt layering, and progressive disclosure are treated there as a unified design
+discipline.
 
 ---
 

@@ -8,6 +8,23 @@
 
 const BUA_WINDOW_STORAGE_KEY = "buaWindowId";
 
+/**
+ * Serializes window-creation paths so two concurrent `openTab` calls (e.g. an agent firing
+ * `open_tab` twice in parallel) don't both observe a missing window id, both run
+ * `chrome.windows.create`, and end up with two orphan BUA windows. The lock is held only
+ * across the create branch — once the window exists, `chrome.tabs.create` can safely run
+ * concurrently against it.
+ */
+let openTabChain: Promise<unknown> = Promise.resolve();
+function withOpenTabLock<T>(fn: () => Promise<T>): Promise<T> {
+  const next = openTabChain.then(fn, fn);
+  openTabChain = next.then(
+    () => undefined,
+    () => undefined,
+  );
+  return next;
+}
+
 export interface OpenedBuaTab {
   tabId: number;
   windowId: number;
@@ -56,35 +73,37 @@ async function getWindowId(): Promise<number | null> {
 }
 
 async function openTab(url: string): Promise<OpenedBuaTab> {
-  const existingId = await getWindowId();
-  if (existingId !== null) {
-    const tab = await chrome.tabs.create({ url, windowId: existingId, active: false });
-    const tabId = tab.id;
-    if (typeof tabId !== "number") throw new Error("chrome.tabs.create returned no tab id");
-    return { tabId, windowId: existingId };
-  }
+  return withOpenTabLock(async () => {
+    const existingId = await getWindowId();
+    if (existingId !== null) {
+      const tab = await chrome.tabs.create({ url, windowId: existingId, active: false });
+      const tabId = tab.id;
+      if (typeof tabId !== "number") throw new Error("chrome.tabs.create returned no tab id");
+      return { tabId, windowId: existingId };
+    }
 
-  const win = await chrome.windows.create({
-    url,
-    focused: false,
-    state: "minimized",
-    type: "normal",
+    const win = await chrome.windows.create({
+      url,
+      focused: false,
+      state: "minimized",
+      type: "normal",
+    });
+    if (!win) throw new Error("chrome.windows.create returned no window");
+    const windowId = win.id;
+    const firstTab = win.tabs?.[0];
+    if (typeof windowId !== "number" || !firstTab || typeof firstTab.id !== "number") {
+      throw new Error("chrome.windows.create returned no window or tab id");
+    }
+    // Some platforms ignore state:"minimized" at creation when combined with focused:false;
+    // re-assert afterwards so the window reliably starts out of the user's way.
+    try {
+      await chrome.windows.update(windowId, { state: "minimized" });
+    } catch {
+      // Non-fatal — worst case the window briefly appears normal.
+    }
+    await writeKey(BUA_WINDOW_STORAGE_KEY, windowId);
+    return { tabId: firstTab.id, windowId };
   });
-  if (!win) throw new Error("chrome.windows.create returned no window");
-  const windowId = win.id;
-  const firstTab = win.tabs?.[0];
-  if (typeof windowId !== "number" || !firstTab || typeof firstTab.id !== "number") {
-    throw new Error("chrome.windows.create returned no window or tab id");
-  }
-  // Some platforms ignore state:"minimized" at creation when combined with focused:false;
-  // re-assert afterwards so the window reliably starts out of the user's way.
-  try {
-    await chrome.windows.update(windowId, { state: "minimized" });
-  } catch {
-    // Non-fatal — worst case the window briefly appears normal.
-  }
-  await writeKey(BUA_WINDOW_STORAGE_KEY, windowId);
-  return { tabId: firstTab.id, windowId };
 }
 
 async function show(): Promise<void> {

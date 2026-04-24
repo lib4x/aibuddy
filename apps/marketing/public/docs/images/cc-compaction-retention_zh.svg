@@ -1,0 +1,116 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 560" font-family="'Recursive Variable', ui-monospace, monospace">
+  <style>
+    @font-face {
+      font-family: 'Recursive Variable';
+      src: url('/fonts/recursive-latin-full.woff2') format('woff2-variations');
+      unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;
+      font-weight: 300 1000;
+      font-display: block;
+    }
+    @font-face {
+      font-family: 'Recursive Variable';
+      src: url('/fonts/recursive-latin-ext-full.woff2') format('woff2-variations');
+      unicode-range: U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF;
+      font-weight: 300 1000;
+      font-display: block;
+    }
+
+    text { font-variation-settings: "MONO" 1 }
+
+    .bg { fill: transparent }
+    .text-primary { fill: #1f2937 }
+    .text-secondary { fill: #6b7280 }
+    .arrow { stroke: #9ca3af }
+    .arrow-head { fill: #9ca3af }
+    .spread { stroke: #d1d5db }
+    .box-user { fill: #bbf7d0 }
+    .box-warn { fill: #fef3c7 }
+    .box-neutral { fill: #f9fafb; stroke: #d1d5db; stroke-width: 0.5 }
+
+    @media (prefers-color-scheme: dark) {
+      .text-primary { fill: #f3f4f6 }
+      .text-secondary { fill: #9ca3af }
+      .arrow { stroke: #6b7280 }
+      .arrow-head { fill: #6b7280 }
+      .spread { stroke: #4b5563 }
+      .box-user { fill: #052e16 }
+      .box-warn { fill: #451a03 }
+      .box-neutral { fill: #111827; stroke: #374151 }
+    }
+
+    [data-theme="dark"] .text-primary { fill: #f3f4f6 }
+    [data-theme="dark"] .text-secondary { fill: #9ca3af }
+    [data-theme="dark"] .arrow { stroke: #6b7280 }
+    [data-theme="dark"] .arrow-head { fill: #6b7280 }
+    [data-theme="dark"] .spread { stroke: #4b5563 }
+    [data-theme="dark"] .box-user { fill: #052e16 }
+    [data-theme="dark"] .box-warn { fill: #451a03 }
+    [data-theme="dark"] .box-neutral { fill: #111827; stroke: #374151 }
+    [data-theme="light"] .text-primary { fill: #1f2937 }
+    [data-theme="light"] .text-secondary { fill: #6b7280 }
+    [data-theme="light"] .arrow { stroke: #9ca3af }
+    [data-theme="light"] .arrow-head { fill: #9ca3af }
+    [data-theme="light"] .spread { stroke: #d1d5db }
+    [data-theme="light"] .box-user { fill: #bbf7d0 }
+    [data-theme="light"] .box-warn { fill: #fef3c7 }
+    [data-theme="light"] .box-neutral { fill: #f9fafb; stroke: #d1d5db; stroke-width: 0.5 }
+  </style>
+
+  <rect width="880" height="560" class="bg"/>
+
+  <!-- Title -->
+  <text x="440" y="30" text-anchor="middle" dominant-baseline="central"
+        font-size="16" font-weight="700" class="text-primary">压缩保留策略 · 什么活，什么死</text>
+  <text x="440" y="52" text-anchor="middle" dominant-baseline="central"
+        font-size="11" font-weight="400" class="text-secondary">按"丢了能不能重新派生？"分级 · 优先级越高越宽</text>
+
+  <!-- Column headers -->
+  <text x="60" y="84" dominant-baseline="central" font-size="9" font-weight="600" class="text-secondary">层 (TIER)</text>
+  <text x="440" y="84" text-anchor="middle" dominant-baseline="central" font-size="9" font-weight="600" class="text-secondary">内容 (CONTENT)</text>
+  <text x="820" y="84" text-anchor="end" dominant-baseline="central" font-size="9" font-weight="600" class="text-secondary">损失代价</text>
+
+  <!-- Tier 1: PRESERVED -->
+  <rect x="40" y="100" width="800" height="120" rx="8" class="box-user"/>
+  <text x="60" y="126" dominant-baseline="central" font-size="13" font-weight="700" class="text-primary">保留 (Preserved)</text>
+  <text x="60" y="144" dominant-baseline="central" font-size="10" font-weight="400" class="text-secondary">原文或近乎原文保留</text>
+
+  <text x="280" y="122" dominant-baseline="central" font-size="10" font-weight="600" class="text-primary">· 用户的原始需求和反馈</text>
+  <text x="280" y="138" dominant-baseline="central" font-size="10" font-weight="600" class="text-primary">· Assistant 的决策和结论</text>
+  <text x="280" y="154" dominant-baseline="central" font-size="10" font-weight="600" class="text-primary">· TaskCreate 主题 · todo 状态</text>
+  <text x="280" y="170" dominant-baseline="central" font-size="10" font-weight="600" class="text-primary">· 决定性指令（"永远不要 commit 到 main"）</text>
+  <text x="280" y="186" dominant-baseline="central" font-size="10" font-weight="400" class="text-secondary">为什么：不可重建——用户不会原样重说一遍</text>
+
+  <text x="820" y="160" text-anchor="end" dominant-baseline="central" font-size="11" font-weight="700" class="text-primary">灾难性</text>
+
+  <!-- Down arrow -->
+  <line x1="440" y1="224" x2="440" y2="250" class="arrow" stroke-width="1"/>
+  <path d="M 436 246 L 440 254 L 444 246 z" class="arrow-head"/>
+
+  <!-- Tier 2: COMPACTED -->
+  <rect x="120" y="260" width="640" height="120" rx="8" class="box-warn"/>
+  <text x="140" y="286" dominant-baseline="central" font-size="13" font-weight="700" class="text-primary">压缩 (Compacted)</text>
+  <text x="140" y="304" dominant-baseline="central" font-size="10" font-weight="400" class="text-secondary">重写为摘要</text>
+
+  <text x="340" y="282" dominant-baseline="central" font-size="10" font-weight="600" class="text-primary">· 工具调用参数（保留但收紧）</text>
+  <text x="340" y="298" dominant-baseline="central" font-size="10" font-weight="600" class="text-primary">· 多步探索压成一句话</text>
+  <text x="340" y="314" dominant-baseline="central" font-size="10" font-weight="600" class="text-primary">· 长对话的上下文脉络提炼</text>
+  <text x="340" y="346" dominant-baseline="central" font-size="10" font-weight="400" class="text-secondary">为什么：长期有用，但细节可以压缩</text>
+
+  <text x="740" y="320" text-anchor="end" dominant-baseline="central" font-size="11" font-weight="700" class="text-primary">中等</text>
+
+  <!-- Down arrow -->
+  <line x1="440" y1="384" x2="440" y2="410" class="arrow" stroke-width="1"/>
+  <path d="M 436 406 L 440 414 L 444 406 z" class="arrow-head"/>
+
+  <!-- Tier 3: DROPPED -->
+  <rect x="200" y="420" width="480" height="100" rx="8" class="box-neutral"/>
+  <text x="220" y="446" dominant-baseline="central" font-size="13" font-weight="700" class="text-primary">丢弃 (Dropped)</text>
+  <text x="220" y="464" dominant-baseline="central" font-size="10" font-weight="400" class="text-secondary">删除或截断</text>
+
+  <text x="420" y="442" dominant-baseline="central" font-size="10" font-weight="600" class="text-primary">· 工具调用结果（完整输出）</text>
+  <text x="420" y="458" dominant-baseline="central" font-size="10" font-weight="600" class="text-primary">· 过期的探索性思考</text>
+  <text x="420" y="474" dominant-baseline="central" font-size="10" font-weight="600" class="text-primary">· 可重新派生的文件内容、grep、ls 结果</text>
+  <text x="420" y="498" dominant-baseline="central" font-size="10" font-weight="400" class="text-secondary">为什么：可重新调用——用算力换上下文</text>
+
+  <text x="660" y="470" text-anchor="end" dominant-baseline="central" font-size="11" font-weight="700" class="text-primary">低</text>
+</svg>

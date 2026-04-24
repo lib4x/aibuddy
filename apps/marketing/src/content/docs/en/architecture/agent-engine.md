@@ -72,6 +72,11 @@ Four internal steps:
 3. **Stream execution** (`agent.stream`) — Vercel AI SDK's `ToolLoopAgent` drives the ReAct loop: LLM generates → tool
    executes → result appended → generation continues, until the model calls `complete` or hits the step limit.
    `onStepFinish` accumulates token usage after each step.
+
+> **AI SDK internals**: `prepareStep`'s message reference semantics, two-layer `onStepFinish` / `onFinish` firing,
+> `stopWhen` default fallback — for the counter-intuitive details, see
+> [AI SDK → Runtime Lifecycle](/docs/en/ai-sdk/lifecycle) and
+> [Message Reference Model](/docs/en/ai-sdk/message-model).
 4. **Return result** — `AgentRunResult { agentStream, stepUsages, captureCompactionCheckpoint() }`.
    `captureCompactionCheckpoint()` is a module-level closure that snapshots the three compaction indices without pinning
    the stream object graph.

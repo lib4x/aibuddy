@@ -27,17 +27,16 @@ export type RuntimeRequest =
   | { kind: typeof BRIDGE_REQUEST; type: "save_config"; config: BridgeConfig }
   | { kind: typeof BRIDGE_REQUEST; type: "clear_config" }
   | { kind: typeof BRIDGE_REQUEST; type: "stop_session"; tabId: number }
+  | { kind: typeof BRIDGE_REQUEST; type: "stop_all_sessions" }
   | { kind: typeof BRIDGE_REQUEST; type: "open_pair_page" }
   | { kind: typeof BRIDGE_REQUEST; type: "show_bua_window" }
   | { kind: typeof BRIDGE_REQUEST; type: "hide_bua_window" }
   | { kind: typeof BRIDGE_REQUEST; type: "list_session_history" }
   | { kind: typeof BRIDGE_REQUEST; type: "clear_session_history" }
-  | { kind: typeof BRIDGE_REQUEST; type: "approve_current_tab"; tabId: number; domain: string; ttlMs?: number }
-  | { kind: typeof BRIDGE_REQUEST; type: "approve_sender_tab"; domain: string; ttlMs?: number }
   | { kind: typeof BRIDGE_REQUEST; type: "get_sender_tab_id" }
-  | { kind: typeof BRIDGE_REQUEST; type: "list_allowlist" }
-  | { kind: typeof BRIDGE_REQUEST; type: "add_allowlist"; domain: string; ttlMs?: number }
-  | { kind: typeof BRIDGE_REQUEST; type: "remove_allowlist"; domain: string }
+  | { kind: typeof BRIDGE_REQUEST; type: "list_blocklist" }
+  | { kind: typeof BRIDGE_REQUEST; type: "add_blocklist"; domain: string; note?: string }
+  | { kind: typeof BRIDGE_REQUEST; type: "remove_blocklist"; domain: string }
   | { kind: typeof BRIDGE_REQUEST; type: "trigger_task"; input: TriggerTaskInput }
   | { kind: typeof BRIDGE_REQUEST; type: "list_task_events" };
 

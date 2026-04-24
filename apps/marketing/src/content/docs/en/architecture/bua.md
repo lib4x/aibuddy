@@ -2,8 +2,8 @@
 title: BUA
 description:
   How BUA is exposed to the main agent — a built-in subagent whose private toolkit is the `browser` tool (action
-  discriminated union). Covers the delegation wrapping, tool anatomy, one-call end-to-end flow, and how the model
-  talks to the DOM through CSS selectors.
+  discriminated union). Covers the delegation wrapping, tool anatomy, one-call end-to-end flow, and how the model talks
+  to the DOM through CSS selectors.
 lang: en
 order: 17
 ---
@@ -11,9 +11,9 @@ order: 17
 ## TL;DR
 
 BUA is packaged as a **built-in subagent** (`subagent_type: "browser"`) whose private toolkit is the `browser` tool —
-one tool with a Zod `discriminatedUnion` of 11 actions (`navigate`, `click`, `type`, …). The main agent **does not**
-see the `browser` tool directly; it delegates via the standard `task` tool. Inside the subagent's isolated context,
-the browser loop (extract → reason → click → extract → …) runs against the user's logged-in Chrome via CDP.
+one tool with a Zod `discriminatedUnion` of 11 actions (`navigate`, `click`, `type`, …). The main agent **does not** see
+the `browser` tool directly; it delegates via the standard `task` tool. Inside the subagent's isolated context, the
+browser loop (extract → reason → click → extract → …) runs against the user's logged-in Chrome via CDP.
 
 One delegation in (from main agent), one summary out (from subagent). The N-step inner loop never touches the main
 conversation.
@@ -55,9 +55,9 @@ standard `task` tool, where a built-in subagent type `"browser"` is pre-register
 ![Main agent delegates BUA to the built-in subagent](/docs/images/browser-subagent-delegation.svg)
 
 **Why wrap in a subagent?** BUA's useful unit is a loop, not a single call. If the main agent ran the loop directly,
-each of the 10–20 browser actions would re-send the main dialogue (cost ≈ M × N). Wrapping it in a subagent means
-only the subagent's own prompt + inner loop context grows with N — the main thread pays just one tool_call + one
-summary return.
+each of the 10–20 browser actions would re-send the main dialogue (cost ≈ M × N). Wrapping it in a subagent means only
+the subagent's own prompt + inner loop context grows with N — the main thread pays just one tool_call + one summary
+return.
 
 **Isolation invariants** (enforced in `task.tool.ts`):
 
@@ -70,8 +70,8 @@ summary return.
 **Tier gating** stays on the familiar `allowedTools` list — if a tier's `allowedTools` contains `"browser"`, the
 subagent is registered; otherwise it isn't. The tier list gates the subagent, not direct tool access.
 
-**Rollback**: set `ENABLE_BUILTIN_BROWSER_SUBAGENT=false` to suppress the built-in subagent and restore direct
-`browser` tool access on the main agent (emergency use).
+**Rollback**: set `ENABLE_BUILTIN_BROWSER_SUBAGENT=false` to suppress the built-in subagent and restore direct `browser`
+tool access on the main agent (emergency use).
 
 ## Anatomy
 
@@ -170,10 +170,10 @@ sequenceDiagram
 The model saw **one tool call**; the backend saw **one request/response**; the extension issued **one CDP command**. The
 discriminated union collapses what would be 11 AI SDK tools into one.
 
-**Cancellation**: AI SDK passes an `AbortSignal` to each `execute(input, { abortSignal })`. The `browser` tool
-forwards it to `bridge.request(action, signal)`, and the pool listens for `abort` on every pending request — on
-trigger the pending promise resolves with `internal_error "aborted by caller"` and the timer is cleared. No waiting
-for the 30s pool timeout when the parent agent is cancelled mid-tool.
+**Cancellation**: AI SDK passes an `AbortSignal` to each `execute(input, { abortSignal })`. The `browser` tool forwards
+it to `bridge.request(action, signal)`, and the pool listens for `abort` on every pending request — on trigger the
+pending promise resolves with `internal_error "aborted by caller"` and the timer is cleared. No waiting for the 30s pool
+timeout when the parent agent is cancelled mid-tool.
 
 ## How the model and the DOM talk
 
@@ -256,17 +256,17 @@ candidates' contact info from this hiring dashboard"_.
 main_agent → task({
   subagent_type: "browser",
   description: "Fetch 3 candidates' contact info",
-  prompt: "Open the hiring dashboard (domain is allowlisted). Extract the first 3 candidate rows …"
+  prompt: "Open the hiring dashboard (first action auto-creates the session). Extract the first 3 candidate rows …"
 })
          ← { summary: "Extracted 3 candidates: [{name:'Jane',email:…}, …]", status: "completed", artifacts: [] }
 ```
 
-**Subagent view** — 17 browser actions inside an isolated context. The subagent is the one iterating selectors,
-waiting on aria-hidden transitions, and writing the final summary. The main agent's context grows by exactly one
-`task` call + one summary return.
+**Subagent view** — 17 browser actions inside an isolated context. The subagent is the one iterating selectors, waiting
+on aria-hidden transitions, and writing the final summary. The main agent's context grows by exactly one `task` call +
+one summary return.
 
-The trace below is the subagent's internal loop. Every row is one `browser` tool call that the subagent emits; the
-agent loop blocks on each before deciding the next.
+The trace below is the subagent's internal loop. Every row is one `browser` tool call that the subagent emits; the agent
+loop blocks on each before deciding the next.
 
 The agent loop is: **observe the page → derive selectors → act → wait for the result to settle → observe again → act**.
 Every physical click or type is preceded by an `extract` or `wait_for` so the selector the model emits is grounded in
@@ -315,8 +315,9 @@ previous detail panel.
   difference between "works on fast networks" and "works reliably"
 - **Loops happen in the agent loop** — BUA has no `for-each` action. The model issues a fresh `click/wait/extract`
   triplet per iteration; the agent-loop iteration count is implicit from its plan
-- **One session, many actions** — all calls hit the same `(domain, tabId)` session. If the TTL expires between
-  candidates 2 and 3, step 3' returns `session_expired` and the agent stops with a partial result
+- **One session, many actions** — all calls hit the same `(domain, tabId)` session. Sessions don't time out in the
+  UX-first model; they only end on tab-close / user idle / Stop / blocklist-add. If a user clicks **Stop all** mid-
+  loop, step 3' returns `session_not_found` and the agent stops with a partial result
 
 ### When something goes wrong
 

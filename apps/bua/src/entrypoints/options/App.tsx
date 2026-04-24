@@ -3,12 +3,11 @@ import { useState } from "react";
 import { DEFAULT_WEB_API_ORIGIN, type BridgeConfig } from "../../bridge-config";
 import { useBridgeService } from "../../context/bridge-context";
 import type { BridgeService, BridgeState } from "../../contracts/bridge-service";
-import { useAllowlist } from "../../hooks/use-allowlist";
+import { useBlocklist } from "../../hooks/use-blocklist";
 import { useBridgeConfig } from "../../hooks/use-bridge-config";
 import { useBridgeState } from "../../hooks/use-bridge-state";
 import { useSessionHistory } from "../../hooks/use-session-history";
 import type { SessionHistoryEntry } from "../../session-history";
-import { DEFAULT_SESSION_TTL_MS } from "../../session-manager";
 
 async function trySilentPair(svc: BridgeService): Promise<boolean> {
   try {
@@ -32,12 +31,14 @@ export default function App() {
         <img src="/zapvol.svg" alt="" aria-hidden className="size-10 shrink-0" />
         <div className="flex flex-col gap-0.5">
           <h1 className="text-lg leading-tight font-semibold">Zapvol Browser Bridge — Options</h1>
-          <p className="text-xs text-gray-500">Manage the connection and which sites the agent is allowed to act on.</p>
+          <p className="text-xs text-gray-500">
+            Manage the connection, the agent's blocklist, and audit agent activity.
+          </p>
         </div>
       </header>
 
       <ConnectionSection />
-      <AllowlistSection />
+      <BlocklistSection />
       <SessionHistorySection />
     </div>
   );
@@ -293,24 +294,27 @@ function AdvancedConnection() {
   );
 }
 
-function AllowlistSection() {
-  const { entries, loading, busy, error, add, remove } = useAllowlist();
+function BlocklistSection() {
+  const { entries, loading, busy, error, add, remove } = useBlocklist();
   const [domain, setDomain] = useState("");
-  const [ttlMinutes, setTtlMinutes] = useState(Math.round(DEFAULT_SESSION_TTL_MS / 60_000));
+  const [note, setNote] = useState("");
 
   const canAdd = domain.trim().length > 0 && !busy;
 
   return (
     <SectionShell
-      title="Trusted sites"
-      subtitle="The agent can only start a session on a site you have explicitly trusted. Each session has a TTL and must be re-approved after it expires. You can also trust a site with one click from the floating ball."
+      title="Blocked domains"
+      subtitle="By default the agent can act on any site. Add a domain here to prevent the agent from touching it — adding a domain also immediately ends any live session on that domain."
     >
       <form
         className="flex flex-wrap items-end gap-2"
         onSubmit={(e) => {
           e.preventDefault();
           if (!canAdd) return;
-          void add(domain.trim(), ttlMinutes * 60_000).then(() => setDomain(""));
+          void add(domain.trim(), note.trim() || undefined).then(() => {
+            setDomain("");
+            setNote("");
+          });
         }}
       >
         <div className="flex flex-1 flex-col gap-1">
@@ -320,23 +324,22 @@ function AllowlistSection() {
           <input
             id="new-domain"
             type="text"
-            placeholder="mail.google.com"
+            placeholder="bank.example.com"
             value={domain}
             onChange={(e) => setDomain(e.target.value)}
             className="rounded border border-gray-200 px-3 py-2 font-mono text-xs outline-none focus:border-gray-400"
           />
         </div>
-        <div className="flex w-32 flex-col gap-1">
-          <label className="text-xs font-medium text-gray-700" htmlFor="new-ttl">
-            TTL (min)
+        <div className="flex w-48 flex-col gap-1">
+          <label className="text-xs font-medium text-gray-700" htmlFor="new-note">
+            Note (optional)
           </label>
           <input
-            id="new-ttl"
-            type="number"
-            min={1}
-            max={120}
-            value={ttlMinutes}
-            onChange={(e) => setTtlMinutes(Math.max(1, Math.min(120, Number(e.target.value) || 1)))}
+            id="new-note"
+            type="text"
+            placeholder="payroll, banking, …"
+            value={note}
+            onChange={(e) => setNote(e.target.value)}
             className="rounded border border-gray-200 px-3 py-2 text-xs outline-none focus:border-gray-400"
           />
         </div>
@@ -345,7 +348,7 @@ function AllowlistSection() {
           disabled={!canAdd}
           className="rounded bg-gray-900 px-3 py-2 text-xs font-medium text-white disabled:opacity-50"
         >
-          Add
+          Block
         </button>
       </form>
 
@@ -358,7 +361,8 @@ function AllowlistSection() {
               <div className="flex flex-col gap-0.5">
                 <span className="font-mono">{e.domain}</span>
                 <span className="text-[10px] text-gray-500">
-                  default TTL {Math.round(e.defaultTtlMs / 60_000)} min · added {new Date(e.addedAt).toLocaleString()}
+                  {e.note ? `${e.note} · ` : ""}
+                  added {new Date(e.addedAt).toLocaleString()}
                 </span>
               </div>
               <button
@@ -369,14 +373,14 @@ function AllowlistSection() {
                 }}
                 className="rounded border border-gray-300 px-2 py-1 text-[10px] hover:bg-gray-50 disabled:opacity-50"
               >
-                Remove
+                Unblock
               </button>
             </li>
           ))}
         </ul>
       ) : (
         <div className="rounded border border-dashed border-gray-300 p-4 text-center text-xs text-gray-400">
-          No trusted sites yet. Open a site and use the floating ball to trust it.
+          No blocked domains. Add one above if there are sites the agent should never touch.
         </div>
       )}
 

@@ -1,69 +1,45 @@
 ---
 title: Session Model
 description:
-  Three invariants that scope agent access to the user's browser, the session state machine, how Chrome's debugger bar
-  fits in, and how the agent is expected to handle scope errors
+  UX-first session model for an internal tool — bookkeeping, not consent. Auto-creation on first action, tabId as
+  primary key, multi-session semantics, and the lifecycle events that terminate a session.
 lang: en
 order: 2
 ---
 
 ## Why a session model
 
-BUA gives the agent **remote control of a logged-in browser**. That is a large amount of authority, and the default must
-be "no access" with opt-in grants that are visible, time-scoped, and easy to revoke. The extension is the only component
-in the system that sees live tabs, live cookies, and live user intent — it is the right place to enforce authorization.
+BUA is an **internal tool**. Sessions are **bookkeeping for debugger-attach lifecycle + audit**, not consent tokens.
+There is no TTL, no approval step, no "Trust this site" flow. A session exists on a tab from the moment the agent
+first acts there, and ends when the lifecycle says so (tab closed, user idle, user-stopped, blocklisted).
 
-The three invariants below are enforced at the extension, and the backend treats the extension's answer as
-authoritative. Every error code from a failed scope check flows unchanged to the agent.
+The extension still enforces one hard boundary: a **domain blocklist**, checked before every action. Everything else
+is recorded (audit log) but not gated.
 
-## Three Invariants
+## Session shape
 
-### 1 — Per-domain allowlist
+```ts
+interface ActiveSession {
+  tabId: number;        // primary key
+  domain: string;       // current domain (updated silently on navigation)
+  startedAt: number;    // epoch ms of creation
+  lastActionAt: number; // epoch ms of most recent action dispatch
+  actionCount: number;
+}
+```
 
-The agent may only act on domains the user has explicitly approved. Approval is by **domain** (hostname), not by URL
-prefix or path. An approved `mail.google.com` does not grant `docs.google.com`.
+Persisted in `chrome.storage.local` under `activeSessions`. Writes are serialized via an in-memory promise chain
+(`withSessionWriteLock`) — `chrome.storage.local` has no CAS, so concurrent mutations would clobber each other without
+the lock.
 
-Each allowlist entry is persisted in `chrome.storage.local` with:
+## Session identity
 
-- `domain` (normalized lowercase)
-- `addedAt` (timestamp)
-- `defaultTtlMs` (session TTL to apply when this domain becomes active)
+Sessions are keyed by **`tabId`**, not by domain. A single domain can host multiple concurrent sessions when the site
+is open on more than one tab. This is intentional: it lets the agent work on its own isolated tab (in the BUA window)
+while the user continues browsing the same domain on their own tab.
 
-Removing an allowlist entry immediately ends any active session on that domain — no grace period, no retries.
-
-### 2 — Time-scoped sessions
-
-Every grant expires. Default TTL is **15 minutes**, configurable per allowlist entry. On each action the extension
-checks `Date.now() < session.expiresAt`; expired sessions are cleared and the action returns `session_expired`.
-
-TTL is measured from grant time, not last activity. This is deliberate — a single extended agent run can finish within
-one session; a multi-minute agent loop that outlives TTL needs explicit user re-approval.
-
-### 3 — User-initiated kill switch
-
-The user can revoke any session instantly. The popup surfaces every active session (domain, tabId, countdown, action
-count) and a **Stop now** button per session; clicking it is final, no confirmation step. Chrome's own yellow debugger
-bar exposes a parallel **Cancel** path. Both are detailed under [User-visible surfaces](#user-visible-surfaces).
-
-## Session Identity
-
-Sessions are keyed by **`tabId`**, not by domain. A single domain can host multiple concurrent sessions when the site is
-open on more than one tab. This is intentional: it lets the agent work on its own isolated tab while the user continues
-browsing the same domain.
-
-### Two creation paths
-
-| Path                    | How                                                                 | Landing tab                               |
-| ----------------------- | ------------------------------------------------------------------- | ----------------------------------------- |
-| **User-owned session**  | User clicks "Trust this tab" in the popup                           | User's currently-focused tab              |
-| **Agent-owned session** | Browser **subagent** calls `open_tab(url)` on an allowlisted domain | New tab inside the BUA window (see below) |
-
-Agent-owned sessions are always created by the browser subagent — the main agent never calls `browser` directly (see
-[Browser Subagent](../architecture/bua)). The subagent tracks the returned `tabId` and passes it on every
-follow-up action.
-
-The two coexist cleanly. CDP commands target a specific tabId, so actions on one session never bleed into the other. The
-popup lists every active session with its tabId so the user can stop one without affecting siblings on the same domain.
+CDP commands target a specific tabId, so actions on one session never bleed into the other. The popup lists every
+active session with its tabId so the user can stop one without affecting siblings on the same domain.
 
 ### Disambiguation when the agent omits `tabId`
 
@@ -74,114 +50,174 @@ order:
 2. A user-owned session **only if it's the one and only candidate**.
 3. Otherwise, fails with `session_not_found` listing the candidates so the agent retries with an explicit `tabId`.
 
-Prompt guidance tells the agent to track `tabId` from `open_tab`'s return value and pass it on every follow-up. Omitting
-`tabId` is a convenience for the single-session case, not a guessing game.
+Prompt guidance tells the agent to track `tabId` from `open_tab`'s return value and pass it on every follow-up.
+Omitting `tabId` is a convenience for the single-session case, not a guessing game.
 
-## The BUA Window
+## How sessions are created
 
-The BUA window is a dedicated Chrome window the extension creates for agent-initiated browsing. It exists so the agent
-can act on logged-in pages **without disturbing the user's main browser**.
+Two paths, both **without user approval**:
+
+| Path                          | How                                                                    | Landing tab                          |
+| ----------------------------- | ---------------------------------------------------------------------- | ------------------------------------ |
+| **Auto — first action**       | Agent sends any action for a tab that has no session yet               | That tab (wherever it lives)         |
+| **Explicit — `open_tab`**     | Browser subagent calls `open_tab(url)`                                 | New tab in the BUA window by default |
+
+### Auto-creation on first action
+
+When the agent dispatches an action for `tabId=T` on `domain=D`, the action-dispatcher flow is:
+
+1. Resolve `tabId` + `domain` (from the action payload + live tab state).
+2. Check `isDomainBlocked(domain)` — if hit, return `domain_blocked` (terminal), fire `domain_blocked` WS event, no
+   session created.
+3. Call `ensureSession(tabId, domain)`:
+   - No session yet → `startSession` + `SessionEvent { type: "start" }` → fires `session_started` WS event.
+   - Session exists for same domain → return existing.
+   - Session exists for different domain (tab navigated mid-session) → silently update `session.domain` to the new
+     value, no event, no WS churn. Audit log records every action with current URL anyway.
+4. Acquire per-tab lock.
+5. Attach `chrome.debugger` (if not already).
+6. Execute CDP action.
+7. `recordAction(tabId)` — bump `actionCount` + `lastActionAt`.
+
+The whole "consent" step from v3 is gone. Authorization is implicit; accountability is in the audit log.
+
+### `open_tab` (agent-initiated)
+
+Agent calls `browser({ action: { type: "open_tab", url: "https://…" } })`. The dispatcher:
+
+1. Checks the domain blocklist (same rule as auto-create).
+2. Creates a new tab in the **BUA window** (default: minimized, unfocused, hidden from user). `focus: true` overrides
+   to put the tab in the user's focused window — use sparingly, only when the user explicitly asked to "show me this".
+3. Calls `startSession(domain, newTabId)` → fires `session_started` WS event.
+4. Returns `{ tabId, windowId, domain }` — subagent keeps `tabId` for all follow-up actions.
+
+## The BUA window
+
+The BUA window is a dedicated Chrome window the extension creates for agent-initiated browsing. It exists so the
+agent can act on logged-in pages **without disturbing the user's main browser**.
 
 Invariants:
 
 - **Hidden by default** — created with `chrome.windows.create({ focused: false, state: "minimized" })`. Never steals
   focus; the user opts in to watching via the popup's **Show** button.
-- **Lazy creation** — only spun up on the first agent-initiated `open_tab`. If the agent never opens its own tab, no BUA
-  window exists.
+- **Lazy creation** — only spun up on the first agent-initiated `open_tab`. If the agent never opens its own tab, no
+  BUA window exists.
 - **Auto-collapse** — when the last BUA-owned tab closes, the window is removed so abandoned minimized windows don't
   pile up.
-- **Id persisted** — the window id lives in `chrome.storage.local` (`buaWindowId`) to survive service-worker restarts; a
-  `chrome.windows.onRemoved` listener forgets it if the user manually closes the window.
+- **Id persisted** — the window id lives in `chrome.storage.local` (`buaWindowId`) to survive service-worker restarts;
+  a `chrome.windows.onRemoved` listener forgets it if the user manually closes the window.
 
 Routing rules:
 
 - Agent `open_tab` → BUA window, tab opened with `active: false`, session auto-created.
-- Agent `open_tab({ focus: true })` → user's focused window with `active: true`. Use only when the user explicitly asked
-  to see the result.
-- User-initiated trust (popup Trust button) keeps the session on the user's own tab; BUA window is not involved.
+- Agent `open_tab({ focus: true })` → user's focused window with `active: true`. Use only when the user explicitly
+  asked to see the result.
 
-## Lifecycle
+## How sessions end
 
-A session has two states per `tabId`: `Idle` and `Active`. Sessions are created by **one of two entry paths** (popup
-trust → user's tab, or agent `open_tab` → BUA tab). Five exit reasons, one event.
+Six termination reasons, one cleanup path. All paths converge on `endSessionByTab(tabId, reason)` or
+`endAllSessions(reason)`, which fires a `SessionEvent { type: "end" }` → auto-forwarded as `session_ended` WS event.
 
-![Session lifecycle](/docs/images/bua-session-lifecycle.svg)
+| Reason            | Trigger                                                                        |
+| ----------------- | ------------------------------------------------------------------------------ |
+| `tab_closed`      | `chrome.tabs.onRemoved` fires — the normal one-off task path                   |
+| `user_stopped`    | Popup per-session "Stop now", OR Chrome yellow-bar "Cancel" → `onDetach`       |
+| `system_idle`     | `chrome.idle` reports 30 min of no input machine-wide                          |
+| `screen_locked`   | `chrome.idle` reports the screen was explicitly locked                         |
+| `domain_blocked`  | User added this domain to the blocklist → `endAllSessionsForDomain` fans out   |
+| `global_stop`     | Popup red "Stop all" → `endAllSessions` fans out                               |
+| `extension_reload`| SW was unloaded / extension updated; not usually surfaced — sessions reconcile |
 
-All five termination reasons share the same cleanup path: detach debugger, clear session from storage, fire
-`session_ended` with the specific `reason`. If the ended session lived in the BUA window, its tab is closed and the
-window auto-collapses when empty. The backend logs the event and fails any pending request tied to that session.
+All six share the same cleanup side-effects: detach `chrome.debugger` (idempotent), close any BUA-owned host tab so
+abandoned minimized tabs don't pile up, collapse the BUA window if it's now empty, reject any in-flight actions on
+that tab with `session_not_found`.
+
+The two user-presence reasons — `system_idle` and `screen_locked` — are split deliberately rather than collapsed
+into one. They represent different security postures and deserve distinct audit entries:
+
+- **`screen_locked`** — the user actively secured the machine. Ongoing agent control under the locked state would be
+  running under a different trust context than when the agent was started; the extension revokes immediately on
+  `chrome.idle.onStateChanged("locked")`.
+- **`system_idle`** — no input observed on the whole machine for the detection interval (30 min default). Softer
+  signal: the user may have stepped away, or be reading something without typing. Revocation bounds "forgotten
+  session" risk without being aggressive about short pauses.
+
+Both fire via the same `idle-session-guard` module; both take the same cleanup path as any other termination; the
+audit log preserves which one fired so oncall / UI can surface the specific remediation hint.
+
+### Debugger-detach bug class, now closed
+
+`chrome.debugger.onDetach` can fire for reasons outside extension control (user clicks yellow-bar Cancel, Chrome
+revokes the attachment, DevTools takes over). In v3, `handleDebuggerDetached` called `endSessionByTab` but did NOT
+clear the extension's in-memory `attached: Set<number>`. A subsequent `attach()` attempt would see the stale set,
+early-return as "already attached", and all CDP commands would silently hang. The v4 implementation always calls
+`debuggerController.detach(tabId)` first on this path — `detach()` is idempotent, so double-calling is safe.
 
 ## User-visible surfaces
 
 Two surfaces keep the user in control at all times: Chrome's native debugger bar (system-level, non-suppressible) and
-the extension popup (per-session controls). Both trigger the same cleanup path in the background.
+the extension popup (activity monitor + global kill). Both trigger the same cleanup path in the background.
 
-### Popup — Stop now
+### Popup — Stop all
 
-Click **Stop now** on any session card in the popup and the extension:
+The popup's **red "Stop all"** button ends every active session on every tab at once and fires a `global_stop` WS
+event so the backend can short-circuit any in-flight requests even before the per-session `session_ended` events
+arrive.
 
-1. Calls `sessionManager.endSessionByTab(tabId, "user_stopped")` — stops this one session, leaves siblings on the same
-   domain alone.
-2. Detaches `chrome.debugger` from that tab.
-3. If the tab was in the BUA window, closes the tab and collapses the window when it becomes empty.
-4. Rejects any in-flight request for that tabId with `internal_error`.
-5. Fires `session_ended { domain, reason: "user_stopped" }` to the backend.
+Per-session Stop buttons remain available in the popup's session list for surgical revocation. Both paths go through
+`sessionManager.endSessionByTab` / `endAllSessions` → same SessionEvent bus → same WS forwarding.
 
-No confirm step — the user already decided. Any latency beyond one React re-render is a bug.
+No confirm step — the user already decided.
 
 ### Chrome's debugger bar
 
-Whenever the extension attaches `chrome.debugger` to a tab, Chrome injects a yellow banner that reads **"Zapvol Browser
-Bridge is debugging this browser"** with a **Cancel** button. **This is not suppressible** — Chrome intentionally makes
-it loud to warn users that a debugger is reading / writing inputs.
+Whenever the extension attaches `chrome.debugger` to a tab, Chrome injects a yellow banner that reads **"Zapvol
+Browser Bridge is debugging this browser"** with a **Cancel** button. **This is not suppressible** — Chrome
+intentionally makes it loud to warn users that a debugger is reading / writing inputs.
 
-Treat this as a feature:
+Clicking Cancel triggers `chrome.debugger.onDetach`, which the extension handles by first clearing the in-memory
+attached state and then ending the session with `reason: "user_stopped"` — same cleanup path as popup's Stop.
 
-- The user can see — at every moment — that remote control is active.
-- Clicking **Cancel** in the banner triggers `chrome.debugger.onDetach`, which the extension treats as a `user_stopped`
-  session end — same cleanup path as popup's Stop now.
-- No API call or manifest permission removes the banner. Anything a Chrome extension authors claim to "hide" it is
-  either violating store policy or targeting an older MV2 flow that's being retired.
-
-Every BUA tool in the industry with local-browser access (Anthropic's computer-use demo, Browser Use's local mode, any
-extension-based automation) deals with the same banner. It is the cost of doing real-input automation on the user's own
-profile.
+Every BUA tool in the industry with local-browser access (Anthropic's computer-use demo, Browser Use's local mode,
+any extension-based automation) deals with the same banner. It is the cost of doing real-input automation on the
+user's own profile. For internal deployments, IT can hide it via Chrome's `--silent-debugger-extension-api` launch
+flag at the OS level; this is a deployment concern, not an extension one.
 
 ## Error-handling contract (agent side)
 
-The agent is expected to treat scope errors as **terminal for the current action** — no silent retries. Each error code
-has a specific meaning the agent should surface to the user:
+The agent treats the following as **terminal for the current action** — no silent retries:
 
-| Error code               | What it means                         | What the agent should do                                     |
-| ------------------------ | ------------------------------------- | ------------------------------------------------------------ |
-| `scope_violation`        | Target domain not approved            | Stop; tell the user which domain was blocked; ask to approve |
-| `session_expired`        | TTL passed                            | Stop; ask the user to re-approve in the extension popup      |
-| `session_not_found`      | No active session on that target      | Same as above                                                |
-| `tab_not_found`          | Tab was closed                        | Stop or try another tab (`get_tabs` first)                   |
-| `element_not_found`      | Selector matched nothing              | Re-`extract` the page; derive a new selector; retry once     |
-| `timeout`                | Action did not complete within window | If transient, retry once after `wait_for`; otherwise stop    |
-| `debugger_attach_failed` | DevTools / another debugger busy      | Ask user to close DevTools on the tab; don't retry           |
-| `invalid_action`         | Schema / action name wrong            | Agent bug — do not retry; report                             |
-| `internal_error`         | Unexpected failure                    | Stop; report the error message                               |
+| Error code               | What it means                                                  | What the agent should do                                                            |
+| ------------------------ | -------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| `domain_blocked`         | Target domain is on the blocklist                              | Stop this plan; do not retry on a different tab or route through a different action |
+| `session_not_found`      | No active session on resolved target, or multi-session ambiguity | Pass `tabId` explicitly; otherwise the extension refuses to guess                 |
+| `tab_not_found`          | Tab was closed                                                 | Stop or try another tab (`get_tabs` first)                                          |
+| `element_not_found`      | `selector` or live `uid` matched nothing on the current DOM    | Re-`extract` the page; pick a different target; don't retry the same one            |
+| `element_stale`          | Supplied `uid` no longer cached (page navigated, cache cleared) | Call `extract` again; retry with a fresh uid                                       |
+| `timeout`                | Action did not complete within the action-specific window      | If transient, retry once after `wait_for`; otherwise stop                           |
+| `debugger_attach_failed` | DevTools / another debugger busy                               | Ask user to close DevTools on the tab; don't retry                                  |
+| `invalid_action`         | Schema / unknown action, OR JS error thrown inside `evaluate`  | Inspect `message`, fix the request; don't retry blindly                             |
+| `internal_error`         | Unexpected failure                                             | Stop; report the error message                                                      |
 
-This contract is encoded in the `browser` tool's prompt (see `packages/backend/src/agent/tools/browser.tool.ts`), so the
-model sees these handling rules every time the tool is loaded.
+This contract is encoded in the `browser` tool's prompt (see `packages/backend/src/agent/tools/browser.tool.ts`), so
+the model sees these handling rules every time the tool is loaded.
 
 ## Audit log
 
-Every session `start` and `end` is appended to `chrome.storage.local` under the `sessionHistory` key, capped at the most
-recent 1000 entries. The Options page renders the log as a reverse-chronological table with:
+Every session `start` and `end` is appended to `chrome.storage.local` under the `sessionHistory` key, capped at the
+most recent 1000 entries. The Options page renders the log as a reverse-chronological table with:
 
 - **When** — timestamp
 - **Event** — `START` or `END` (color-coded)
 - **Domain** + tabId
 - **Detail** — for `END`: reason, duration, action count
 
-Users can clear the log with a single button (confirm dialog included). The log lives entirely locally; nothing is sent
-to the backend beyond the `session_started` / `session_ended` WS events which are logged by the pool
-(`browser-bridge.pool.event`) for operational observability.
+Users can clear the log with a single button (confirm dialog included). The log lives primarily locally, but
+`session_started` / `session_ended` / `domain_blocked` / `global_stop` / `tab_closed` WS events also flow to the
+backend for operational observability.
 
 **Design note:** the audit module (`session-history.ts`) subscribes to a session-manager event bus (`onSessionEvent`)
-rather than being called explicitly from every endpoint. This keeps `session-manager.ts` free of audit concerns — if the
-log format changes, only one module is touched. TTL-expiry ends (triggered from deep inside `checkScope`) flow through
-the same bus, so the log captures every termination path automatically.
+rather than being called explicitly from every endpoint. This keeps `session-manager.ts` free of audit concerns — if
+the log format changes, only one module is touched. Every termination path flows through the same bus, so the log
+captures every path automatically, and a single WS-forwarder subscription in `background.ts` keeps the server's view
+consistent too.

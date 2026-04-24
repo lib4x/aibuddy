@@ -1,0 +1,110 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 780" font-family="'Recursive Variable', ui-monospace, monospace">
+  <style>
+    @font-face {
+      font-family: 'Recursive Variable';
+      src: url('/fonts/recursive-latin-full.woff2') format('woff2-variations');
+      unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;
+      font-weight: 300 1000;
+      font-display: block;
+    }
+    @font-face {
+      font-family: 'Recursive Variable';
+      src: url('/fonts/recursive-latin-ext-full.woff2') format('woff2-variations');
+      unicode-range: U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF;
+      font-weight: 300 1000;
+      font-display: block;
+    }
+    text { font-variation-settings: "MONO" 1 }
+    .bg { fill: transparent }
+    .text-primary { fill: #1f2937 }
+    .text-secondary { fill: #6b7280 }
+    .arrow { stroke: #9ca3af }
+    .arrow-head { fill: #9ca3af }
+    .box-user { fill: #bbf7d0 }
+    .box-warn { fill: #fef3c7 }
+    .box-ai { fill: #c7d2fe }
+    .box-tool { fill: #ccfbf1 }
+    @media (prefers-color-scheme: dark) {
+      .text-primary { fill: #f3f4f6 }
+      .text-secondary { fill: #9ca3af }
+      .arrow { stroke: #6b7280 }
+      .arrow-head { fill: #6b7280 }
+      .box-user { fill: #052e16 }
+      .box-warn { fill: #451a03 }
+      .box-ai { fill: #1e1b4b }
+      .box-tool { fill: #042f2e }
+    }
+    [data-theme="dark"] .text-primary { fill: #f3f4f6 }
+    [data-theme="dark"] .text-secondary { fill: #9ca3af }
+    [data-theme="dark"] .arrow { stroke: #6b7280 }
+    [data-theme="dark"] .arrow-head { fill: #6b7280 }
+    [data-theme="dark"] .box-user { fill: #052e16 }
+    [data-theme="dark"] .box-warn { fill: #451a03 }
+    [data-theme="dark"] .box-ai { fill: #1e1b4b }
+    [data-theme="dark"] .box-tool { fill: #042f2e }
+    [data-theme="light"] .text-primary { fill: #1f2937 }
+    [data-theme="light"] .text-secondary { fill: #6b7280 }
+    [data-theme="light"] .arrow { stroke: #9ca3af }
+    [data-theme="light"] .arrow-head { fill: #9ca3af }
+    [data-theme="light"] .box-user { fill: #bbf7d0 }
+    [data-theme="light"] .box-warn { fill: #fef3c7 }
+    [data-theme="light"] .box-ai { fill: #c7d2fe }
+    [data-theme="light"] .box-tool { fill: #ccfbf1 }
+  </style>
+  <defs>
+    <marker id="arr" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 0 1 L 7 4 L 0 7 z" class="arrow-head"/>
+    </marker>
+  </defs>
+
+  <rect width="900" height="780" class="bg"/>
+
+  <!-- Title -->
+  <text x="450" y="32" class="text-primary" text-anchor="middle" dominant-baseline="central" font-size="16" font-weight="700">Abort 信号双向传播 (Bidirectional Propagation) — 4 环级联</text>
+  <text x="450" y="54" class="text-secondary" text-anchor="middle" dominant-baseline="central" font-size="11">漏任一环 → client 显示"已停止",server 还在烧 token</text>
+
+  <!-- Step 1 -->
+  <rect x="140" y="90" width="620" height="64" rx="8" class="box-user"/>
+  <text x="164" y="116" class="text-primary" dominant-baseline="central" font-size="13" font-weight="700">1. 客户端 (Client) — chat.stop()</text>
+  <text x="164" y="138" class="text-secondary" dominant-baseline="central" font-size="10">用户按 stop 按钮 / 关 tab</text>
+
+  <line x1="450" y1="162" x2="450" y2="188" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
+
+  <!-- Step 2 -->
+  <rect x="140" y="196" width="620" height="64" rx="8" class="box-user"/>
+  <text x="164" y="222" class="text-primary" dominant-baseline="central" font-size="13" font-weight="700">2. AbstractChat — AbortController.abort()</text>
+  <text x="164" y="244" class="text-secondary" dominant-baseline="central" font-size="10">内部 controller 的 signal 传入 transport.sendMessages()</text>
+
+  <line x1="450" y1="268" x2="450" y2="294" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
+
+  <!-- Step 3 -->
+  <rect x="140" y="302" width="620" height="64" rx="8" class="box-warn"/>
+  <text x="164" y="328" class="text-primary" dominant-baseline="central" font-size="13" font-weight="700">3. DefaultChatTransport — fetch(api, { signal })</text>
+  <text x="164" y="350" class="text-secondary" dominant-baseline="central" font-size="10">浏览器 abort HTTP 请求;网络连接切断</text>
+
+  <line x1="450" y1="374" x2="450" y2="400" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
+
+  <!-- Boundary -->
+  <text x="450" y="388" class="text-secondary" text-anchor="middle" dominant-baseline="central" font-size="10" font-style="italic">wire: 网络层断连</text>
+
+  <!-- Step 4 -->
+  <rect x="140" y="408" width="620" height="64" rx="8" class="box-warn"/>
+  <text x="164" y="434" class="text-primary" dominant-baseline="central" font-size="13" font-weight="700">4. 服务端路由 — request.signal 进 aborted 状态</text>
+  <text x="164" y="456" class="text-secondary" dominant-baseline="central" font-size="10">Hono: c.req.raw.signal — Next.js Route Handler: req.signal</text>
+
+  <line x1="450" y1="480" x2="450" y2="506" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
+
+  <!-- Step 5 -->
+  <rect x="140" y="514" width="620" height="64" rx="8" class="box-ai"/>
+  <text x="164" y="540" class="text-primary" dominant-baseline="central" font-size="13" font-weight="700">5. streamText({ abortSignal: request.signal })</text>
+  <text x="164" y="562" class="text-secondary" dominant-baseline="central" font-size="10">LLM provider 调用被中止;账单停止</text>
+
+  <line x1="450" y1="586" x2="450" y2="612" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
+
+  <!-- Step 6 -->
+  <rect x="140" y="620" width="620" height="64" rx="8" class="box-tool"/>
+  <text x="164" y="646" class="text-primary" dominant-baseline="central" font-size="13" font-weight="700">6. tool.execute(input, { abortSignal })</text>
+  <text x="164" y="668" class="text-secondary" dominant-baseline="central" font-size="10">转发到下游 fetch / 子进程——长执行工具主动 cleanup</text>
+
+  <text x="450" y="730" class="text-secondary" text-anchor="middle" dominant-baseline="central" font-size="10">99% 的 abort 漏环发生在 4-6 环。最常见:忘了给 streamText / tool.execute 传 abortSignal。</text>
+</svg>

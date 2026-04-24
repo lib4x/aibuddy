@@ -1,0 +1,242 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 960" font-family="'Recursive Variable', ui-monospace, monospace">
+  <style>
+    @font-face {
+      font-family: 'Recursive Variable';
+      src: url('/fonts/recursive-latin-full.woff2') format('woff2-variations');
+      unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;
+      font-weight: 300 1000;
+      font-display: block;
+    }
+    @font-face {
+      font-family: 'Recursive Variable';
+      src: url('/fonts/recursive-latin-ext-full.woff2') format('woff2-variations');
+      unicode-range: U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF;
+      font-weight: 300 1000;
+      font-display: block;
+    }
+
+    text { font-variation-settings: "MONO" 1 }
+
+    .bg { fill: transparent }
+    .text-primary { fill: #1f2937 }
+    .text-secondary { fill: #6b7280 }
+    .arrow { stroke: #9ca3af }
+    .arrow-head { fill: #9ca3af }
+    .spread { stroke: #d1d5db }
+    .box-ai { fill: #c7d2fe }
+    .box-data { fill: #bfdbfe }
+    .box-tool { fill: #ccfbf1 }
+    .box-user { fill: #bbf7d0 }
+    .box-warn { fill: #fef3c7 }
+    .box-coord { fill: #fecdd3 }
+    .box-neutral { fill: #f9fafb; stroke: #d1d5db; stroke-width: 0.5 }
+    .group { fill: none; stroke: #d1d5db; stroke-dasharray: 4 3; stroke-width: 1 }
+
+    @media (prefers-color-scheme: dark) {
+      .text-primary { fill: #f3f4f6 }
+      .text-secondary { fill: #9ca3af }
+      .arrow { stroke: #6b7280 }
+      .arrow-head { fill: #6b7280 }
+      .spread { stroke: #4b5563 }
+      .box-ai { fill: #1e1b4b }
+      .box-data { fill: #1e3a5f }
+      .box-tool { fill: #042f2e }
+      .box-user { fill: #052e16 }
+      .box-warn { fill: #451a03 }
+      .box-coord { fill: #4c0519 }
+      .box-neutral { fill: #111827; stroke: #374151 }
+      .group { stroke: #4b5563 }
+    }
+
+    [data-theme="dark"] .text-primary { fill: #f3f4f6 }
+    [data-theme="dark"] .text-secondary { fill: #9ca3af }
+    [data-theme="dark"] .arrow { stroke: #6b7280 }
+    [data-theme="dark"] .arrow-head { fill: #6b7280 }
+    [data-theme="dark"] .spread { stroke: #4b5563 }
+    [data-theme="dark"] .box-ai { fill: #1e1b4b }
+    [data-theme="dark"] .box-data { fill: #1e3a5f }
+    [data-theme="dark"] .box-tool { fill: #042f2e }
+    [data-theme="dark"] .box-user { fill: #052e16 }
+    [data-theme="dark"] .box-warn { fill: #451a03 }
+    [data-theme="dark"] .box-coord { fill: #4c0519 }
+    [data-theme="dark"] .box-neutral { fill: #111827; stroke: #374151 }
+    [data-theme="dark"] .group { stroke: #4b5563 }
+    [data-theme="light"] .text-primary { fill: #1f2937 }
+    [data-theme="light"] .text-secondary { fill: #6b7280 }
+    [data-theme="light"] .arrow { stroke: #9ca3af }
+    [data-theme="light"] .arrow-head { fill: #9ca3af }
+    [data-theme="light"] .spread { stroke: #d1d5db }
+    [data-theme="light"] .box-ai { fill: #c7d2fe }
+    [data-theme="light"] .box-data { fill: #bfdbfe }
+    [data-theme="light"] .box-tool { fill: #ccfbf1 }
+    [data-theme="light"] .box-user { fill: #bbf7d0 }
+    [data-theme="light"] .box-warn { fill: #fef3c7 }
+    [data-theme="light"] .box-coord { fill: #fecdd3 }
+    [data-theme="light"] .box-neutral { fill: #f9fafb; stroke: #d1d5db; stroke-width: 0.5 }
+    [data-theme="light"] .group { stroke: #d1d5db }
+  </style>
+
+  <defs>
+    <marker id="arr" viewBox="0 0 8 8" refX="7" refY="4"
+            markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 0 1 L 7 4 L 0 7 z" class="arrow-head"/>
+    </marker>
+  </defs>
+
+  <rect width="920" height="960" class="bg"/>
+
+  <!-- Title -->
+  <text x="460" y="30" text-anchor="middle" dominant-baseline="central"
+        font-size="16" font-weight="700" class="text-primary">query() · 14-Step Per-Turn Pipeline</text>
+  <text x="460" y="52" text-anchor="middle" dominant-baseline="central"
+        font-size="11" font-weight="400" class="text-secondary">Async generator yields events; queryLoop while(true) with a 10-field state machine.</text>
+
+  <!-- while(true) top -->
+  <text x="60" y="84" dominant-baseline="central" font-size="11" font-weight="700" class="text-primary">while (true) {</text>
+  <line x1="60" y1="98" x2="860" y2="98" class="group" stroke-width="1"/>
+
+  <!-- ============ PHASE 1: SETUP ============ -->
+  <rect x="40" y="110" width="840" height="30" rx="6" class="box-ai"/>
+  <text x="60" y="125" dominant-baseline="central" font-size="12" font-weight="700" class="text-primary">PHASE 1 · SETUP</text>
+  <text x="860" y="125" text-anchor="end" dominant-baseline="central" font-size="10" font-weight="400" class="text-secondary">3 steps · prepare per-turn state</text>
+
+  <!-- Step 1 -->
+  <rect x="40" y="148" width="840" height="36" rx="6" class="box-neutral"/>
+  <rect x="40" y="148" width="6" height="36" class="box-ai"/>
+  <text x="62" y="166" dominant-baseline="central" font-size="11" font-weight="700" class="text-primary">1</text>
+  <text x="90" y="161" dominant-baseline="central" font-size="11" font-weight="600" class="text-primary">State destructure</text>
+  <text x="90" y="176" dominant-baseline="central" font-size="9" font-weight="400" class="text-secondary">pull this turn's fields from the 10-field State object</text>
+
+  <!-- Step 2 -->
+  <rect x="40" y="189" width="840" height="36" rx="6" class="box-neutral"/>
+  <rect x="40" y="189" width="6" height="36" class="box-ai"/>
+  <text x="62" y="207" dominant-baseline="central" font-size="11" font-weight="700" class="text-primary">2</text>
+  <text x="90" y="202" dominant-baseline="central" font-size="11" font-weight="600" class="text-primary">Skill prefetch (concurrent)</text>
+  <text x="90" y="217" dominant-baseline="central" font-size="9" font-weight="400" class="text-secondary">startSkillDiscoveryPrefetch — runs in background during LLM stream</text>
+
+  <!-- Step 3 -->
+  <rect x="40" y="230" width="840" height="36" rx="6" class="box-neutral"/>
+  <rect x="40" y="230" width="6" height="36" class="box-ai"/>
+  <text x="62" y="248" dominant-baseline="central" font-size="11" font-weight="700" class="text-primary">3</text>
+  <text x="90" y="243" dominant-baseline="central" font-size="11" font-weight="600" class="text-primary">yield { type: 'stream_request_start' }</text>
+  <text x="90" y="258" dominant-baseline="central" font-size="9" font-weight="400" class="text-secondary">tell UI "this turn started"</text>
+
+  <!-- ============ PHASE 2: HISTORY PREP ============ -->
+  <rect x="40" y="278" width="840" height="30" rx="6" class="box-data"/>
+  <text x="60" y="293" dominant-baseline="central" font-size="12" font-weight="700" class="text-primary">PHASE 2 · HISTORY PREP</text>
+  <text x="860" y="293" text-anchor="end" dominant-baseline="central" font-size="10" font-weight="400" class="text-secondary">6 steps · cheap → expensive compaction cascade</text>
+
+  <!-- Step 4 -->
+  <rect x="40" y="316" width="840" height="36" rx="6" class="box-neutral"/>
+  <rect x="40" y="316" width="6" height="36" class="box-data"/>
+  <text x="62" y="334" dominant-baseline="central" font-size="11" font-weight="700" class="text-primary">4</text>
+  <text x="90" y="329" dominant-baseline="central" font-size="11" font-weight="600" class="text-primary">getMessagesAfterCompactBoundary</text>
+  <text x="90" y="344" dominant-baseline="central" font-size="9" font-weight="400" class="text-secondary">only look at messages after the last compact boundary</text>
+
+  <!-- Step 5 -->
+  <rect x="40" y="357" width="840" height="36" rx="6" class="box-neutral"/>
+  <rect x="40" y="357" width="6" height="36" class="box-data"/>
+  <text x="62" y="375" dominant-baseline="central" font-size="11" font-weight="700" class="text-primary">5</text>
+  <text x="90" y="370" dominant-baseline="central" font-size="11" font-weight="600" class="text-primary">applyToolResultBudget</text>
+  <text x="90" y="385" dominant-baseline="central" font-size="9" font-weight="400" class="text-secondary">per-message budget for tool result size — must run BEFORE microcompact</text>
+
+  <!-- Step 6 -->
+  <rect x="40" y="398" width="840" height="36" rx="6" class="box-neutral"/>
+  <rect x="40" y="398" width="6" height="36" class="box-data"/>
+  <text x="62" y="416" dominant-baseline="central" font-size="11" font-weight="700" class="text-primary">6</text>
+  <text x="90" y="411" dominant-baseline="central" font-size="11" font-weight="600" class="text-primary">HISTORY_SNIP (feature-flagged)</text>
+  <text x="90" y="426" dominant-baseline="central" font-size="9" font-weight="400" class="text-secondary">strategy-based history removal before compact</text>
+
+  <!-- Step 7 -->
+  <rect x="40" y="439" width="840" height="36" rx="6" class="box-neutral"/>
+  <rect x="40" y="439" width="6" height="36" class="box-data"/>
+  <text x="62" y="457" dominant-baseline="central" font-size="11" font-weight="700" class="text-primary">7</text>
+  <text x="90" y="452" dominant-baseline="central" font-size="11" font-weight="600" class="text-primary">microcompact — tool result clearing (0 LLM calls)</text>
+  <text x="90" y="467" dominant-baseline="central" font-size="9" font-weight="400" class="text-secondary">time-based OR cached-microcompact (server-side cache editing)</text>
+
+  <!-- Step 8 -->
+  <rect x="40" y="480" width="840" height="36" rx="6" class="box-neutral"/>
+  <rect x="40" y="480" width="6" height="36" class="box-data"/>
+  <text x="62" y="498" dominant-baseline="central" font-size="11" font-weight="700" class="text-primary">8</text>
+  <text x="90" y="493" dominant-baseline="central" font-size="11" font-weight="600" class="text-primary">contextCollapse (feature-flagged)</text>
+  <text x="90" y="508" dominant-baseline="central" font-size="9" font-weight="400" class="text-secondary">alternative context management; autocompact stands down if enabled</text>
+
+  <!-- Step 9 -->
+  <rect x="40" y="521" width="840" height="36" rx="6" class="box-neutral"/>
+  <rect x="40" y="521" width="6" height="36" class="box-data"/>
+  <text x="62" y="539" dominant-baseline="central" font-size="11" font-weight="700" class="text-primary">9</text>
+  <text x="90" y="534" dominant-baseline="central" font-size="11" font-weight="600" class="text-primary">autocompact — LLM summarization (1 LLM call)</text>
+  <text x="90" y="549" dominant-baseline="central" font-size="9" font-weight="400" class="text-secondary">fires at effectiveWindow - 13k; 3 consecutive failures → circuit break</text>
+
+  <!-- ============ PHASE 3: RUN & TOOLS ============ -->
+  <rect x="40" y="569" width="840" height="30" rx="6" class="box-tool"/>
+  <text x="60" y="584" dominant-baseline="central" font-size="12" font-weight="700" class="text-primary">PHASE 3 · RUN &amp; TOOLS</text>
+  <text x="860" y="584" text-anchor="end" dominant-baseline="central" font-size="10" font-weight="400" class="text-secondary">5 steps · call model, execute tools</text>
+
+  <!-- Step 10 -->
+  <rect x="40" y="607" width="840" height="36" rx="6" class="box-neutral"/>
+  <rect x="40" y="607" width="6" height="36" class="box-tool"/>
+  <text x="62" y="625" dominant-baseline="central" font-size="11" font-weight="700" class="text-primary">10</text>
+  <text x="90" y="620" dominant-baseline="central" font-size="11" font-weight="600" class="text-primary">Blocking limit check</text>
+  <text x="90" y="635" dominant-baseline="central" font-size="9" font-weight="400" class="text-secondary">if hard-ceiling reached → yield error, return { reason: 'blocking_limit' }</text>
+
+  <!-- Step 11 -->
+  <rect x="40" y="648" width="840" height="36" rx="6" class="box-neutral"/>
+  <rect x="40" y="648" width="6" height="36" class="box-tool"/>
+  <text x="62" y="666" dominant-baseline="central" font-size="11" font-weight="700" class="text-primary">11</text>
+  <text x="90" y="661" dominant-baseline="central" font-size="11" font-weight="600" class="text-primary">deps.callModel — streaming LLM call</text>
+  <text x="90" y="676" dominant-baseline="central" font-size="9" font-weight="400" class="text-secondary">model fallback + streaming fallback (2 retry layers)</text>
+
+  <!-- Step 12 -->
+  <rect x="40" y="689" width="840" height="36" rx="6" class="box-neutral"/>
+  <rect x="40" y="689" width="6" height="36" class="box-tool"/>
+  <text x="62" y="707" dominant-baseline="central" font-size="11" font-weight="700" class="text-primary">12</text>
+  <text x="90" y="702" dominant-baseline="central" font-size="11" font-weight="600" class="text-primary">yield messages (tombstone on streaming fallback)</text>
+  <text x="90" y="717" dominant-baseline="central" font-size="9" font-weight="400" class="text-secondary">tombstone = explicit void marker for already-streamed messages</text>
+
+  <!-- Step 13 -->
+  <rect x="40" y="730" width="840" height="36" rx="6" class="box-neutral"/>
+  <rect x="40" y="730" width="6" height="36" class="box-tool"/>
+  <text x="62" y="748" dominant-baseline="central" font-size="11" font-weight="700" class="text-primary">13</text>
+  <text x="90" y="743" dominant-baseline="central" font-size="11" font-weight="600" class="text-primary">StreamingToolExecutor or runTools</text>
+  <text x="90" y="758" dominant-baseline="central" font-size="9" font-weight="400" class="text-secondary">streaming executor runs tools as tool_use blocks arrive, not after full message</text>
+
+  <!-- Step 14 -->
+  <rect x="40" y="771" width="840" height="36" rx="6" class="box-neutral"/>
+  <rect x="40" y="771" width="6" height="36" class="box-tool"/>
+  <text x="62" y="789" dominant-baseline="central" font-size="11" font-weight="700" class="text-primary">14</text>
+  <text x="90" y="784" dominant-baseline="central" font-size="11" font-weight="600" class="text-primary">Collect toolResults, decide continue</text>
+  <text x="90" y="799" dominant-baseline="central" font-size="9" font-weight="400" class="text-secondary">needsFollowUp = toolUseBlocks.length > 0</text>
+
+  <!-- while(true) close -->
+  <line x1="60" y1="824" x2="860" y2="824" class="group" stroke-width="1"/>
+  <text x="60" y="838" dominant-baseline="central" font-size="11" font-weight="700" class="text-primary">}</text>
+  <text x="80" y="838" dominant-baseline="central" font-size="10" font-weight="400" class="text-secondary">if (needsFollowUp) continue ↑   else return { reason }  →</text>
+
+  <!-- Terminal reasons -->
+  <text x="40" y="862" dominant-baseline="central" font-size="10" font-weight="600" class="text-secondary">TERMINAL REASONS · 6 exits from the loop</text>
+
+  <rect x="40" y="878" width="128" height="50" rx="6" class="box-user"/>
+  <text x="104" y="893" text-anchor="middle" dominant-baseline="central" font-size="10" font-weight="700" class="text-primary">done</text>
+  <text x="104" y="911" text-anchor="middle" dominant-baseline="central" font-size="9" font-weight="400" class="text-secondary">no tool_use this turn</text>
+
+  <rect x="176" y="878" width="128" height="50" rx="6" class="box-warn"/>
+  <text x="240" y="893" text-anchor="middle" dominant-baseline="central" font-size="10" font-weight="700" class="text-primary">aborted</text>
+  <text x="240" y="911" text-anchor="middle" dominant-baseline="central" font-size="9" font-weight="400" class="text-secondary">user interrupted</text>
+
+  <rect x="312" y="878" width="128" height="50" rx="6" class="box-warn"/>
+  <text x="376" y="893" text-anchor="middle" dominant-baseline="central" font-size="10" font-weight="700" class="text-primary">blocking_limit</text>
+  <text x="376" y="911" text-anchor="middle" dominant-baseline="central" font-size="9" font-weight="400" class="text-secondary">hard ceiling hit</text>
+
+  <rect x="448" y="878" width="128" height="50" rx="6" class="box-warn"/>
+  <text x="512" y="893" text-anchor="middle" dominant-baseline="central" font-size="10" font-weight="700" class="text-primary">max_turns</text>
+  <text x="512" y="911" text-anchor="middle" dominant-baseline="central" font-size="9" font-weight="400" class="text-secondary">turnCount &gt; limit</text>
+
+  <rect x="584" y="878" width="152" height="50" rx="6" class="box-coord"/>
+  <text x="660" y="893" text-anchor="middle" dominant-baseline="central" font-size="10" font-weight="700" class="text-primary">stop_hook_blocked</text>
+  <text x="660" y="911" text-anchor="middle" dominant-baseline="central" font-size="9" font-weight="400" class="text-secondary">Stop hook returned block</text>
+
+  <rect x="744" y="878" width="128" height="50" rx="6" class="box-coord"/>
+  <text x="808" y="893" text-anchor="middle" dominant-baseline="central" font-size="10" font-weight="700" class="text-primary">error</text>
+  <text x="808" y="911" text-anchor="middle" dominant-baseline="central" font-size="9" font-weight="400" class="text-secondary">unrecoverable</text>
+</svg>

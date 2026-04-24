@@ -72,10 +72,10 @@ logs. Any inbound message to the extension also wakes it.
 
 ## Common commands
 
-| Command                                         | Purpose                                            |
-| ----------------------------------------------- | -------------------------------------------------- |
-| `pnpm dev:ext`                                  | WXT dev mode with HMR                              |
-| `pnpm build:ext`                                | Build `.output/chrome-mv3/` (production, minified) |
+| Command                                   | Purpose                                            |
+| ----------------------------------------- | -------------------------------------------------- |
+| `pnpm dev:ext`                            | WXT dev mode with HMR                              |
+| `pnpm build:ext`                          | Build `.output/chrome-mv3/` (production, minified) |
 | `pnpm --filter @zapvol/bua build:firefox` | Build Firefox variant                              |
 | `pnpm --filter @zapvol/bua zip`           | Package `.output/*.zip` for distribution           |
 | `pnpm --filter @zapvol/bua compile`       | Type check only (`tsc --noEmit`)                   |
@@ -89,7 +89,8 @@ logs. Any inbound message to the extension also wakes it.
 | Popup shows "Connecting…" forever                | Server URL or pairing token wrong                       | Double-check `/settings/browser-extension`; re-copy both values                                                      |
 | `chrome.debugger.attach` fails                   | DevTools open on same tab, or another debugger attached | Close DevTools; or target a different tab                                                                            |
 | Yellow debugger bar cannot be dismissed          | Chrome enforced — feature, not bug                      | Wait for session to end or click **Cancel** in the bar                                                               |
-| Agent tool returns `session_expired` repeatedly  | TTL shorter than agent run                              | Raise default TTL in Options, or re-approve domain mid-run                                                           |
+| Agent tool returns `domain_blocked` unexpectedly | Target domain is on the user's blocklist                | Remove the domain from Options → Blocklist, or pick a different target (terminal — agent must not retry)             |
+| Chrome yellow-bar Cancel leaves actions stuck    | Pre-v4 bug: `attached` set not cleared on `onDetach`    | Fixed in v4: `handleDebuggerDetached` now calls `debuggerController.detach(tabId)` before ending the session         |
 | Service worker stays inactive                    | MV3 idle termination                                    | Click the link in `chrome://extensions` to wake; verify via console logs                                             |
 | Tailwind classes not applying                    | Missing `import "../../globals.css"` in an entrypoint   | Check each `main.tsx` imports the global stylesheet                                                                  |
 | Extension cannot reach Electron desktop backend  | Firewall / loopback disabled                            | Confirm `ws://127.0.0.1:48123` reachable via a WS client; verify Electron logs for `browser-bridge.server.listening` |
@@ -99,16 +100,16 @@ logs. Any inbound message to the extension also wakes it.
 **Do not skip stages.** BUA extensions with `debugger` permission receive extra Chrome Web Store scrutiny; land the
 first two stages solidly before submitting.
 
-| Stage          | Produced by                           | Distributed via                                                   | Auto-update     |
-| -------------- | ------------------------------------- | ----------------------------------------------------------------- | --------------- |
-| 1. Development | `pnpm dev:ext` → unpacked             | `chrome://extensions` → Load unpacked                             | Manual reload   |
+| Stage          | Produced by                     | Distributed via                                                   | Auto-update     |
+| -------------- | ------------------------------- | ----------------------------------------------------------------- | --------------- |
+| 1. Development | `pnpm dev:ext` → unpacked       | `chrome://extensions` → Load unpacked                             | Manual reload   |
 | 2. Internal    | `pnpm --filter @zapvol/bua zip` | GitHub Release / internal channel                                 | Users reinstall |
-| 3. Public      | Same zip                              | Chrome Web Store ($5 registration + privacy policy + review 1–7d) | Store handles   |
+| 3. Public      | Same zip                        | Chrome Web Store ($5 registration + privacy policy + review 1–7d) | Store handles   |
 
 Privacy policy must make clear: the extension only issues debugger commands under user-explicit per-domain time-scoped
 sessions, no background telemetry of page content.
 
 ## File-level rules
 
-For "how to add a new action / entrypoint / capability" checklists, see `.claude/rules/bua.md` in the
-repo. That file is the enforceable source of truth for contributors; this page is orientation.
+For "how to add a new action / entrypoint / capability" checklists, see `.claude/rules/bua.md` in the repo. That file is
+the enforceable source of truth for contributors; this page is orientation.

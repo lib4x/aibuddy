@@ -46,23 +46,42 @@ Only two event sources produce trusted events: the user's real hardware, and `ch
 Chrome extension with the `debugger` permission. That single constraint rules out every alternative above and is the
 reason BUA has to ship as an extension, not a library the agent calls into.
 
-## Three Security Invariants
+## Internal tool, UX-first
 
-Remote-controlling a logged-in browser is a large authority. The design is load-bearing on three invariants, enforced in
-the extension (not the backend) because the extension is the only code that sees the live tab.
+BUA is deployed to **employees**, not the public. The design optimizes for silent, zero-friction execution — no
+per-domain consent prompts, no session countdown, no approval gates. An internal product where every agent action
+required a click to trust would just train employees to click-through blindly. Instead, safety rests on three
+invariants:
 
-1. **Per-domain allowlist** — the agent can only act on domains the user has explicitly approved through the extension's
-   in-popup prompt. Unauthorized requests are rejected with `error.code = "scope_violation"`; the backend never reaches
-   those domains.
-2. **Time-scoped sessions** — every grant carries a TTL (default 15 min). After expiry, any in-flight action returns
-   `session_expired` and a new user prompt is required. This bounds the blast radius of a stolen pairing token or an
-   agent that goes off-script.
-3. **User-initiated kill** — the popup exposes the active session (domain, tab, countdown, action count) and a one-click
-   **Stop now** that detaches the debugger and revokes the session immediately.
+1. **Full audit trail** — every session start and end is appended to an append-only log (`sessionHistory`, 1000
+   entries, surfaced in Options). End entries carry reason, duration, and `actionCount`. In parallel, lifecycle WS
+   events (`session_started`, `session_ended`, `domain_blocked`, `tab_closed`, `global_stop`) flow to the backend
+   for operational observability; per-action outcomes are recorded separately by the agent subsystem as
+   `task_milestone` events. Accountability is **post-hoc**, not pre-consent.
+2. **User-initiated global kill** — the popup exposes a single red "Stop all" button that immediately detaches every
+   active debugger, ends every session, and fires a `global_stop` WS event so the backend short-circuits any in-flight
+   requests. Always one click away.
+3. **Clean lifecycle** — sessions end automatically on tab close, system idle (30 min), screen lock, Chrome's
+   debugger-bar Cancel, SW unload, and blocklist addition. No TTL countdown; the agent runs until the work is done or
+   the user intervenes.
 
-On top of these, Chrome itself renders its native "Zapvol Browser Bridge is debugging this browser" yellow bar whenever
-the extension is attached. This bar is not suppressible by any extension code — treating it as a feature rather than a
-bug is the correct frame: the user sees, continuously, every moment the agent has remote control.
+Chrome itself renders the yellow "Zapvol Browser Bridge is debugging this browser" bar whenever `chrome.debugger` is
+attached. This bar is not suppressible from extension code — treating it as a feature is the correct frame: the user
+sees, continuously, every moment the agent has remote control. Employee onboarding documents it once ("yellow bar =
+BUA active; click Cancel to stop").
+
+### What is deliberately *not* here
+
+- **No per-domain allowlist UI.** Any domain is implicitly allowed. A **domain blocklist** exists in Options (empty by
+  default) for explicit deny cases — banking, payroll, compliance-sensitive tools — and is checked before every action.
+- **No Approve / Trust buttons anywhere.** The popup is an activity monitor, not an authorization center.
+- **No TTL countdown.** Sessions live as long as the tab is open and the system is active.
+- **No "Trust this site" floating-ball prompt.** The floating ball renders only when the agent is actively working on
+  the tab; idle state is invisible.
+
+A public-facing variant of BUA would need to add back a consent-layer UI over this base. That is a different product,
+not a reconfiguration of this one — Chrome Web Store also wouldn't accept the internal build with its silent-execution
+posture and `<all_urls>` host permission. Distribution is internal-only via GitHub Release / IT-managed listings.
 
 ## The Tool Surface
 
@@ -70,10 +89,10 @@ The main agent does **not** see the `browser` tool directly. Instead, BUA is pac
 main agent delegates via the standard `task` tool with `subagent_type: "browser"`, and the browser subagent runs the
 multi-step loop (extract → reason → click → …) in an isolated context, returning a single summary.
 
-The `browser` tool itself — one tool with an 11-action discriminated union (navigate, click, type, screenshot, extract,
-and seven more) — lives inside the subagent's private toolkit. Naming mirrors
-[Browser Use](https://github.com/browser-use/browser-use) so the LLM's prior familiarity transfers. Multi-step flows
-are composed by calling the tool repeatedly, keeping retry and cancellation semantics simple.
+The `browser` tool itself — one tool with a 13-action discriminated union (navigate, click, type, hover, evaluate,
+screenshot, extract, and six more) — lives inside the subagent's private toolkit. Naming mirrors
+[Browser Use](https://github.com/browser-use/browser-use) so the LLM's prior familiarity transfers. Multi-step flows are
+composed by calling the tool repeatedly, keeping retry and cancellation semantics simple.
 
 **Why the wrapper**: BUA's useful unit is a loop, not a single call. A typical "extract 3 candidates" task takes 17
 browser actions. If the main agent ran that loop directly, every step would re-send the main dialogue context — cost
@@ -85,13 +104,16 @@ and context isolation are covered in [Browser Subagent](../architecture/bua).
 
 ## What the user sees
 
-Three surfaces, all intentionally prominent:
+Three surfaces, all intentionally prominent but none of them gatekeepers:
 
 - **Chrome's yellow debug bar** — system-level, non-suppressible, shown the entire time the extension is attached.
-- **The extension popup** — every active session (domain, tab, expiry countdown, action count), a per-session **Stop
-  now** kill switch, the connection state to the Zapvol backend, and a **Show / Hide** toggle for the BUA window.
-- **The BUA window** — when the agent opens its own tabs, they land in a dedicated minimized Chrome window so the user's
-  main browser keeps its focus. The user can surface it any time with one click from the popup.
+- **The extension popup** — activity monitor listing every active session (domain, tab, action count), a red "Stop
+  all" global kill switch, the connection state to the Zapvol backend, and a **Show / Hide** toggle for the BUA window.
+  No Approve buttons; the popup is for watching and stopping, not for granting.
+- **The BUA window** — when the agent opens its own tabs, they land in a dedicated minimized Chrome window so the
+  user's main browser keeps its focus. The user can surface it any time with one click from the popup.
+- **The floating ball** — a small in-page indicator that renders **only when the agent has an active session on this
+  tab**. Click to see the agent's progress on this page and send a follow-up instruction. Hidden on idle tabs.
 
-The user's contract with the agent is legible at a glance: _which site, which tab, how long, how many actions so far,
-how to cut it off_. See [Session Model](./session-model) for multi-session semantics and the BUA window's invariants.
+The user's contract with the agent is legible at a glance: _which site, which tab, how many actions, how to cut it
+off_. See [Session Model](./session-model) for multi-session semantics and the BUA window's invariants.

@@ -7,6 +7,40 @@ paths:
 
 # Documentation & Marketing Site Guide
 
+## No emojis in docs
+
+**Hard rule: no emojis in any Markdown, Astro, or SVG under `apps/marketing/` / docs content.**
+
+Banned: ✅ ❌ ⚠️ 🔥 🚀 💡 👉 🎉 🤖 ⏹ and any other pictographic / colored emoji (including `VARIATION SELECTOR-16`
+variants, e.g. `⚠︎` + U+FE0F becomes the yellow triangle `⚠️`).
+
+**Why**: emojis render inconsistently across OS / browser / terminal / RSS readers; they pull focus away from text;
+they don't translate across locales well; they clutter table cells and code comments with color the rest of the page
+doesn't have; and once present they invite more, degrading the flat-modern aesthetic the diagrams standardize on.
+
+**Allowed substitutes**:
+
+| Use case | Replace with |
+| --- | --- |
+| Boolean tick/cross in tables | `Yes` / `No` — or a verdict word like `Safe` / `Unsafe` / `Pollutes` |
+| Good/bad labels in code comments | `// OK — ...` / `// WRONG — ...` |
+| Warning callouts | Inline text ("Careful:" / "Note:"), or a blockquote `> **Careful**: ...` |
+| Icon references in UI docs | Icon component name as text (e.g. `AlertTriangle icon`, `XCircle icon`) |
+| Bullet points | Markdown `-` list items — don't decorate with emoji bullets |
+| Tone / warmth | Written tone. Prose does the work. |
+
+**Pure typographic Unicode is fine** (not emoji): `→` `←` `⇄` `·` `—` `×` — these are glyphs not pictograms and render
+as text with the page font. When in doubt, if Windows / macOS would render it in color with the emoji font, it's an
+emoji and banned.
+
+**Enclosed alphanumerics are also fine** for **semantic numbering only** (phase markers, ordered steps): `①②③④⑤⑥⑦⑧⑨⑩ …
+⑳`. Windows / macOS / Chrome render these as regular font glyphs, not emoji font. Use when a numeric index carries
+semantic weight ("step 1 of 5", "phase ③"); do not use as bullet decoration or stylistic flourish. Plain `1.` `2.` `3.`
+remains the default for ordinary lists.
+
+Applies to: markdown prose, tables, code comment strings inside fenced code blocks, SVG `<text>` content, Mermaid
+`Note over` strings, frontmatter `description`. Applies equally to `en/` and `zh-cn/` trees.
+
 ## Diagram Tool Choice — Mermaid vs SVG
 
 The project uses **hand-authored SVG for all diagrams except sequence diagrams**. Mermaid is scoped to one specific
@@ -60,6 +94,82 @@ Use `Note over Actor1,Actor2: Phase label` to mark phase boundaries without intr
 alternative branches use Mermaid `par / alt` blocks. For asynchronous side-effects (fire-and-forget jobs), prefer
 self-messages (`Orch->>Orch: enqueue job`) rather than pretending there's a reply.
 
+### Sequence diagram authoring rules
+
+**1. Right-angle self-messages — already configured globally.** Self-messages (`A->>A: ...`) are drawn as right-angle
+hooks (`h / v / h`), not bezier curves. This matches the "no curves" rule enforced on SVG connectors. The site-level
+`mermaid.initialize` in `DocsLayout.astro` sets `sequence.rightAngles: true`, so authors do **not** need front-matter
+overrides like `---\nconfig:\n  rightAngles: true\n---`. Do not add per-diagram theme directives; they break consistent
+theming.
+
+**2. Participant aliases — single line only.** Use ` · ` (middle dot, a typographic Unicode glyph) to append a subtitle
+to the actor label:
+
+```
+participant L1 as ToolLoopAgent · settings
+participant L2 as streamText · loop
+```
+
+**Do NOT use `<br/>`** in the `as` alias — Mermaid v11's parser is unstable with HTML tags inside participant aliases
+and can silently fail to render the entire diagram (empirically observed: lifecycle.md's diagram disappeared when L1/L2/
+L3 used `<br/>` aliases). Well-formed self-closed HTML (`<br/>`, `<b>…</b>`) inside **message / note** text is fine; the
+alias position specifically is not. For unclosed / unknown tags inside labels, see rule 3.
+
+**3. Generic type notation in labels — no angle brackets `<T>`.** Mermaid renders message and note labels through a
+`<foreignObject>` HTML block, so any unclosed / unknown tag in the label text is interpreted by the browser's HTML
+parser — it opens a phantom element and swallows the rest of the label (and often subsequent messages). TypeScript-style
+generic notation triggers this:
+
+| Label as written | Parser sees | Outcome |
+| --- | --- | --- |
+| `ReadableStream<Uint8Array>` | Opening tag `<uint8array>` (unknown, unclosed) | Everything after `<Uint8Array>` becomes phantom child content; label truncates / breaks |
+| `ReadableStream(Uint8Array)` | Plain text | Renders correctly |
+| `ReadableStream of Uint8Array` | Plain text | Renders correctly |
+| `byte stream` | Plain text | Renders correctly |
+
+Workarounds: use parentheses `(T)`, the word `of`, or reword. Self-closed `<br/>` remains safe because the `/` closes
+the element. This bit `end-to-end.md` — the diagram silently broke until the two generic labels were reworded.
+
+**4. Tier coloring — use `rect rgba(...)` phase blocks, not `box`.**
+
+Mermaid exposes two tier-coloring mechanisms that look similar but differ sharply:
+
+| Mechanism | Visual | When to use |
+| --- | --- | --- |
+| `box rgb(...) Label` | Full-height vertical stripe spanning the grouped participants over the entire diagram height — a blanket tier background | Avoid. The saturated block dominates visually and clashes with the flat-modern aesthetic, even at low opacity. |
+| `rect rgba(R,G,B,α) ... end` | Horizontal time-slice shading wrapping a subset of messages — a phase highlight, 0 ≤ α ≤ 0.2 | Use for phase grouping. |
+
+Pattern — wrap a phase's messages in a `rect` block plus a `Note over` header:
+
+```mermaid
+sequenceDiagram
+    participant A
+    participant B
+    participant C
+    rect rgba(251, 191, 36, 0.18)
+      Note over A,C: ③ Stream construction
+      A->>B: begin stream
+      B-->>A: first chunk
+    end
+```
+
+`rgba` keeps the phase a soft tint rather than a color block; `α` of 0.15–0.20 is the sweet spot. Pair each `rect` with
+a `Note over` at the top whose label uses an enclosed-alphanumeric numbering marker (`①` `②` `③` …) so phase order is
+unambiguous on first read. Stick to the project's semantic palette — for phase tints, prefer warm hues (amber
+`251, 191, 36` · rose `244, 114, 182`) for action phases and cool hues (green `52, 211, 153` · blue `96, 165, 250`) for
+success / settle phases.
+
+The markdown alpha is the **sole knob** — `DocsLayout.astro`'s themeCSS intentionally does **not** compound a CSS
+`opacity` multiplier on `rect.rect`. (It used to, calibrated for solid `box rgb(...)` fills; once we moved to
+`rect rgba(..., 0.18)` the compound multiplied to ~5 % effective alpha and made phase tints invisible, especially on the
+white page in light mode. Don't re-introduce that multiplier without re-calibrating the whole pipeline.)
+
+**5. Complexity ceiling — when Mermaid is no longer the right tool.** If a sequence diagram has **all three** of:
+(a) ≥ 5 participants; (b) ≥ 20 messages; (c) nested `loop` blocks or `opt` blocks combined with multi-line `<br/>`
+labels on notes/messages — fall back to hand-SVG. Mermaid's uniform `messageMargin` + lack of per-row tuning makes such
+diagrams feel cramped no matter how tuned the theme. `end-to-end.md` (9 actors, 26 messages) and `lifecycle.md`
+(4 actors, 29 messages, nested loops + 9 multi-line notes) are documented fallbacks; both ship as SVG.
+
 ### Mermaid theme alignment
 
 The DocsLayout runtime passes `themeVariables` + `themeCSS` that mirror the SVG palette
@@ -71,21 +181,32 @@ the layout enforces consistent theming.
 
 **No per-participant styling in sequence diagrams.** Mermaid `sequenceDiagram` does not support `classDef` / `class`
 syntax — those are flowchart-only features. Participant colors are controlled globally via `themeVariables` in the
-DocsLayout runtime config. Do not attempt to add `class` statements to sequence diagrams.
+DocsLayout runtime config. Do not attempt to add `class` statements to sequence diagrams. For tier / phase coloring,
+use the `rect rgba(...)` phase-block pattern documented above — not `box` grouping, not per-participant hacks.
 
 ---
 
 ## SVG Dark Mode Requirement
 
-The docs site uses `data-theme` attribute for theme switching, synced with `color-scheme` on the root element. SVGs
-embedded via `<img>` tags (from markdown `![](...)`) respond to `@media (prefers-color-scheme: dark)` through this
-`color-scheme` propagation.
+The docs site uses a `data-theme="light|dark"` attribute on `<html>` for theme switching (driven by the user-visible
+toggle and `localStorage`). It also sets `style.colorScheme` on `<html>` to match. **`color-scheme` does NOT cause
+`@media (prefers-color-scheme: ...)` to flip** — that media query always reflects the OS preference. So an SVG that only
+reacts to `prefers-color-scheme` will render with the wrong palette whenever the user's site toggle differs from their
+OS theme.
+
+To work in every combination of `(OS theme × site toggle × direct-open SVG)`, every SVG ships **both** mechanisms:
+
+- `@media (prefers-color-scheme: dark) { ... }` — fallback for direct-open SVGs (no `data-theme` ancestor) and the
+  out-of-the-box experience before the user touches the toggle.
+- `[data-theme="dark"] .x { ... }` and `[data-theme="light"] .x { ... }` — the docs page sets `data-theme` on `<html>`,
+  so these win over the media query (higher specificity: attribute + class) whenever the SVG is inlined into the page.
 
 **All SVGs in `public/docs/images/` MUST support both light and dark mode:**
 
 1. **Background MUST be transparent** — the page provides the background color
-2. **Use CSS classes + `<style>` with `@media (prefers-color-scheme: dark)`** — never hardcode `fill`/`stroke` in
-   attributes
+2. **Use CSS classes + `<style>` with both selectors** — `@media (prefers-color-scheme: dark)` for direct viewing AND
+   `[data-theme="dark"] .foo` / `[data-theme="light"] .foo` so the site toggle wins over OS preference. Never hardcode
+   `fill`/`stroke` in attributes
 3. **Marker arrows need CSS classes too** — `<marker>` inside `<defs>` uses `<path>` with `fill`, which also needs a CSS
    class (e.g. `.arrow-head { fill: ... }`) — this is easy to miss
 4. **Connectors use straight lines and right-angle lines only** — use `<line>` for straight segments and `<path>` with
@@ -363,6 +484,32 @@ because they are always rendered in monospace context and their alignment is sta
       .box-coord { fill: #4c0519 }
       .box-neutral { fill: #111827; stroke: #374151 }
     }
+
+    /* Site-toggled themes — override @media (prefers-color-scheme) when docs page sets data-theme. */
+    [data-theme="dark"] .text-primary { fill: #f3f4f6 }
+    [data-theme="dark"] .text-secondary { fill: #9ca3af }
+    [data-theme="dark"] .arrow { stroke: #6b7280 }
+    [data-theme="dark"] .arrow-head { fill: #6b7280 }
+    [data-theme="dark"] .spread { stroke: #4b5563 }
+    [data-theme="dark"] .box-ai { fill: #1e1b4b }
+    [data-theme="dark"] .box-data { fill: #1e3a5f }
+    [data-theme="dark"] .box-tool { fill: #042f2e }
+    [data-theme="dark"] .box-user { fill: #052e16 }
+    [data-theme="dark"] .box-warn { fill: #451a03 }
+    [data-theme="dark"] .box-coord { fill: #4c0519 }
+    [data-theme="dark"] .box-neutral { fill: #111827; stroke: #374151 }
+    [data-theme="light"] .text-primary { fill: #1f2937 }
+    [data-theme="light"] .text-secondary { fill: #6b7280 }
+    [data-theme="light"] .arrow { stroke: #9ca3af }
+    [data-theme="light"] .arrow-head { fill: #9ca3af }
+    [data-theme="light"] .spread { stroke: #d1d5db }
+    [data-theme="light"] .box-ai { fill: #c7d2fe }
+    [data-theme="light"] .box-data { fill: #bfdbfe }
+    [data-theme="light"] .box-tool { fill: #ccfbf1 }
+    [data-theme="light"] .box-user { fill: #bbf7d0 }
+    [data-theme="light"] .box-warn { fill: #fef3c7 }
+    [data-theme="light"] .box-coord { fill: #fecdd3 }
+    [data-theme="light"] .box-neutral { fill: #f9fafb; stroke: #d1d5db; stroke-width: 0.5 }
   </style>
 
   <defs>

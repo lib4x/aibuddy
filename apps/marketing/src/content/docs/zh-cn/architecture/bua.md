@@ -1,6 +1,8 @@
 ---
 title: BUA
-description: BUA 如何暴露给主 agent——内建 subagent 把 `browser` 工具（action 判别联合）作为私有工具箱。覆盖委派封装、工具解剖、一次调用的端到端流、以及模型如何经 CSS selector 操作 DOM。
+description:
+  BUA 如何暴露给主 agent——内建 subagent 把 `browser` 工具（action
+  判别联合）作为私有工具箱。覆盖委派封装、工具解剖、一次调用的端到端流、以及模型如何经 CSS selector 操作 DOM。
 lang: zh-cn
 order: 17
 ---
@@ -8,9 +10,9 @@ order: 17
 ## 一句话
 
 BUA 被封装成一个**内建 subagent**（`subagent_type: "browser"`），私有工具箱只有一个 `browser` 工具——Zod
-`discriminatedUnion` 的 11 种 action（`navigate`、`click`、`type`…）。**主 agent 不直接看到 `browser`**，通过标准
-`task` 工具委派。在子 agent 的独立上下文里，浏览器循环（extract → 推理 → click → extract → …）对用户的已登录 Chrome
-走 CDP 执行。
+`discriminatedUnion` 的 11 种 action（`navigate`、`click`、`type`…）。**主 agent 不直接看到 `browser`**，通过标准 `task`
+工具委派。在子 agent 的独立上下文里，浏览器循环（extract → 推理 → click → extract →
+…）对用户的已登录 Chrome 走 CDP 执行。
 
 一次委派进去（从主 agent），一次 summary 出来（从子 agent）。N 步内循环不接触主对话。
 
@@ -43,15 +45,15 @@ BUA 被封装成一个**内建 subagent**（`subagent_type: "browser"`），私�
 
 ## 通过内建 subagent 委派
 
-`browser` 工具正常注册在工具注册表，但通过 `packages/backend/src/agent/subagents/index.ts` 里的
-`INTERNAL_ONLY_TOOLS` **从主 agent 的 loadout 里剥离**。主 agent 通过标准 `task` 工具访问 BUA——那里预注册了一个内建
-subagent 类型 `"browser"`（见 `packages/backend/src/agent/subagents/browser-subagent.ts`）。
+`browser` 工具正常注册在工具注册表，但通过 `packages/backend/src/agent/subagents/index.ts` 里的 `INTERNAL_ONLY_TOOLS`
+**从主 agent 的 loadout 里剥离**。主 agent 通过标准 `task` 工具访问 BUA——那里预注册了一个内建 subagent 类型
+`"browser"`（见 `packages/backend/src/agent/subagents/browser-subagent.ts`）。
 
 ![主 agent 把 BUA 委派给内建子 agent](/docs/images/browser-subagent-delegation_zh.svg)
 
-**为什么要封装成子 agent**：BUA 的最小有用单元是**一个循环**，不是一次调用。如果主 agent 直接跑循环，10-20 次
-browser action 每次都要**重送**主对话（成本 ≈ M × N）。封装成子 agent 后，只有**子 agent 自己**的 prompt + 内循环上下
-文随 N 增长——主线程只付一次 tool_call + 一次 summary 返回。
+**为什么要封装成子 agent**：BUA 的最小有用单元是**一个循环**，不是一次调用。如果主 agent 直接跑循环，10-20 次 browser
+action 每次都要**重送**主对话（成本 ≈ M ×
+N）。封装成子 agent 后，只有**子 agent 自己**的 prompt + 内循环上下文随 N 增长——主线程只付一次 tool_call + 一次 summary 返回。
 
 **隔离不变量**（在 `task.tool.ts` 强制）：
 
@@ -60,8 +62,8 @@ browser action 每次都要**重送**主对话（成本 ≈ M × N）。封装�
 - `taskId` 保留（所以 `task_milestone` 事件能路由到同一个 popup session）
 - 沙箱化到 `.tasks/{toolCallId}/`（对纯抓取类 BUA 任务无关；如果子 agent 要写文件才有意义——目前它的 loadout 不允许）
 
-**Tier 门控**仍然是熟悉的 `allowedTools` 列表——某个 tier 的 `allowedTools` 含 `"browser"` 就注册该 subagent，否则不
-注册。列表门的是**subagent**，不是主 agent 的直接访问权。
+**Tier 门控**仍然是熟悉的 `allowedTools` 列表——某个 tier 的 `allowedTools` 含 `"browser"`
+就注册该 subagent，否则不注册。列表门的是**subagent**，不是主 agent 的直接访问权。
 
 **回滚**：设环境变量 `ENABLE_BUILTIN_BROWSER_SUBAGENT=false` 可禁用内建 subagent，恢复主 agent 直接使用 `browser`
 工具的旧行为（紧急兜底）。
@@ -164,9 +166,8 @@ sequenceDiagram
 SDK 工具的东西塌缩成一个。
 
 **取消**：AI SDK 给每个 `execute(input, { abortSignal })` 传一个 AbortSignal。`browser` 工具把它透传给
-`bridge.request(action, signal)`，pool 为每个 pending request 挂 `abort` 监听——信号触发时立刻把 pending
-promise resolve 成 `internal_error "aborted by caller"`，清掉 timer。父 agent 中途取消时不需要空等 30 秒的
-pool 超时。
+`bridge.request(action, signal)`，pool 为每个 pending request 挂 `abort` 监听——信号触发时立刻把 pending promise
+resolve 成 `internal_error "aborted by caller"`，清掉 timer。父 agent 中途取消时不需要空等 30 秒的 pool 超时。
 
 ## 模型和 DOM 如何对话
 
@@ -246,13 +247,14 @@ _"把这个招聘后台前 3 个候选人的联系方式抓出来"_。
 主 agent → task({
   subagent_type: "browser",
   description: "抓 3 候选人联系方式",
-  prompt: "打开招聘后台（域名已授权）。抽取前 3 行候选人…"
+  prompt: "打开招聘后台（首个 action 自动建 session）。抽取前 3 行候选人…"
 })
          ← { summary: "抓到 3 个候选人: [{name:'Jane',email:…}, …]", status: "completed", artifacts: [] }
 ```
 
-**子 agent 视角** —— 17 次 browser action 在独立上下文里跑。子 agent 自己迭代 selector、等 aria-hidden 过渡、写最终
-summary。主 agent 的上下文只增长了一次 `task` 调用 + 一次 summary 返回。
+**子 agent 视角** —— 17 次 browser
+action 在独立上下文里跑。子 agent 自己迭代 selector、等 aria-hidden 过渡、写最终 summary。主 agent 的上下文只增长了一次
+`task` 调用 + 一次 summary 返回。
 
 下面的 trace 就是子 agent 的内循环。每行是子 agent 发出的一次 `browser` 工具调用；agent loop 阻塞等结果再决定下一步。
 
@@ -301,8 +303,9 @@ Agent 的循环是：**观察页面 → 推导 selector
   翻转。在 SPA 里，这是"快网下能跑"和"稳定能跑"的区别
 - **循环在 agent 循环里** —— BUA 没有 `for-each` 动作。模型每轮迭代都发一组新的 `click/wait/extract`；迭代次数是 agent
   plan 里隐式的
-- **单 session 里多动作** —— 所有调用打到同一个 `(domain, tabId)` session。如果 TTL 在候选人 2、3 之间过期，3' 会返回
-  `session_expired`，agent 停下来、带着部分结果报告
+- **单 session 里多动作** —— 所有调用打到同一个 `(domain, tabId)` session。UX 优先模型下 session 不会按时间过期；
+  只在 tab 关 / 用户 idle / Stop / 加入 blocklist 时结束。若用户中途按 **Stop all**，3' 会返回 `session_not_found`，
+  agent 停下来、带着部分结果报告
 
 ### 出错时的样子
 
@@ -326,15 +329,15 @@ Agent 的循环是：**观察页面 → 推导 selector
 1. **Schema** —— 在 `@zapvol/common/schemas/browser-bridge.ts` 的 `browserActionSchema` 里加变体
 2. **扩展 dispatcher** —— 在 `src/action-dispatcher.ts` 的 `executeAction` switch 加
    `case`；如果动作需要新的 CDP 命令，在 `src/debugger-controller.ts` 加一个方法
-3. **Prompt** —— 在 `BROWSER_TOOL_PROMPT`（角色中性的工具参考）的动作表里加一行；**如果**新 action 改变了子 agent 的
-   预期行为（比如新的终止错误语义），同时改 `browser-subagent.ts` 里的 `BROWSER_SUBAGENT_INSTRUCTIONS`
+3. **Prompt** —— 在
+   `BROWSER_TOOL_PROMPT`（角色中性的工具参考）的动作表里加一行；**如果**新 action 改变了子 agent 的预期行为（比如新的终止错误语义），同时改
+   `browser-subagent.ts` 里的 `BROWSER_SUBAGENT_INSTRUCTIONS`
 
 对比：新增一个 filesystem 工具要动
 `TOOL_KEY_TO_NAMES`、`TOOL_CONFIG_METAS`、`clientToolConfigs`、`init-tools.ts`、工具文件本身。工具组形态每个操作要走的接线更多。
 
-> 注：子 agent 的 toolKeys（`["browser", "complete"]`）不会因为加 action 而扩展——action 是 `browser` 这个单一工具内
-> 的变体，不是新的工具注册。只有当你想给浏览器 subagent 加**不同能力**（比如给它 filesystem 工具做 artifact 交付）时
-> 才改 toolKeys。
+> 注：子 agent 的 toolKeys（`["browser", "complete"]`）不会因为加 action 而扩展——action 是 `browser`
+> 这个单一工具内的变体，不是新的工具注册。只有当你想给浏览器 subagent 加**不同能力**（比如给它 filesystem 工具做 artifact 交付）时才改 toolKeys。
 
 ## 相关
 

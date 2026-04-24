@@ -38,7 +38,7 @@ apps/
   server/            @zapvol/server   API server (Hono + Node, port 8001)
   desktop/           @zapvol/desktop  Electron app (electron-vite, port 8002)
   marketing/         Marketing site (Astro, port 8004)
-  bua/               @zapvol/bua  Chrome MV3 extension (WXT + React) — Browser Use Agent (BUA): remote-controls the user's already-logged-in browser under per-domain, time-scoped sessions
+  bua/               @zapvol/bua  Chrome MV3 extension (WXT + React) — Browser Use Agent (BUA): agent's remote-control appendage inside the employee's already-logged-in browser. Internal-only tool, UX-first (no consent UI; audit + kill switch + clean lifecycle instead)
 ```
 
 ### Backend Package Structure
@@ -84,8 +84,8 @@ packages/app/src/
 - `@zapvol/app` — web and desktop ONLY. **Server must NEVER depend on this.**
 - `apps/marketing` — may depend on `@zapvol/common` ONLY (brand constants, shared schemas). **NEVER** depend on
   `@zapvol/app`, `@zapvol/backend`, or other apps — marketing deploys separately to Cloudflare Pages
-- `apps/bua` — may depend on `@zapvol/common` ONLY. **NEVER** depend on `@zapvol/app`, `@zapvol/backend`,
-  or other apps. Runs inside the Chrome MV3 sandbox (service worker + content scripts) with no Node.js APIs
+- `apps/bua` — may depend on `@zapvol/common` ONLY. **NEVER** depend on `@zapvol/app`, `@zapvol/backend`, or other apps.
+  Runs inside the Chrome MV3 sandbox (service worker + content scripts) with no Node.js APIs
 
 ## Where Things Go
 
@@ -114,8 +114,8 @@ packages/app/src/
 | Desktop SQLite repositories   | `apps/desktop/src/main/repositories/`      | SQLite implementations of interfaces                                                            |
 | Desktop infra implementations | `apps/desktop/src/main/infra/`             | SafeStorage encryption                                                                          |
 | Desktop IPC wrappers          | `apps/desktop/src/renderer/ipc/`           | IPC call wrappers (like web api/modules)                                                        |
-| Extension MV3 entrypoints     | `apps/bua/src/entrypoints/`  | `background/` `content/` `popup/` `options/` — WXT auto-wires the manifest via `srcDir: "src"`  |
-| Extension shared modules      | `apps/bua/src/`              | Contracts, services, context, hooks, CDP + WS clients — mirrors `@zapvol/app`'s 5-layer pattern |
+| Extension MV3 entrypoints     | `apps/bua/src/entrypoints/`                | `background/` `content/` `popup/` `options/` — WXT auto-wires the manifest via `srcDir: "src"`  |
+| Extension shared modules      | `apps/bua/src/`                            | Contracts, services, context, hooks, CDP + WS clients — mirrors `@zapvol/app`'s 5-layer pattern |
 | Browser-bridge protocol       | `@zapvol/common/schemas/browser-bridge.ts` | Zod schemas + types shared by extension and server/desktop                                      |
 | Documentation (Markdown)      | `apps/marketing/src/content/docs/`         | Rendered on marketing site, i18n supported                                                      |
 
@@ -146,6 +146,28 @@ there when needed.
 **Bilingual SVG pairs**: Every diagram has two files — `xxx.svg` (English, used by en docs) and `xxx_zh.svg` (Chinese,
 used by zh-cn docs), placed side-by-side in the same directory. en markdown references `xxx.svg`, zh-cn markdown
 references `xxx_zh.svg`. When adding/modifying a diagram, **always update both variants** to stay in sync.
+
+**Sequence diagrams — Mermaid is the default; hand-SVG is the fallback.** Mermaid `sequenceDiagram` is fine up to a
+point; past that, its uniform layout engine starts to fight the flat-modern aesthetic. Site-level config in
+`apps/marketing/src/layouts/DocsLayout.astro` already sets `sequence.rightAngles: true` (self-messages become
+right-angle hooks, not bezier curves), removes actor border, and tightens the dimension knobs. Authors follow these
+rules; full detail in `.claude/rules/docs.md` → "Sequence diagram authoring rules":
+
+1. **Participant alias — single line with ` · ` subtitle**: `participant L1 as ToolLoopAgent · settings`. **Never use
+   `<br/>` in an alias** — v11's parser can silently fail to render the entire diagram (observed: `lifecycle.md`
+   vanished when L1/L2/L3 used `<br/>` aliases).
+2. **Tier / phase coloring — use `rect rgba(R,G,B,0.15–0.20) ... end`, NOT `box rgb(...)`.** `box` paints a
+   full-height vertical stripe that dominates visually even at low opacity; `rect` is horizontal time-slice shading
+   wrapping a subset of messages. Pair each rect with a `Note over A,B: ① Phase name` header using enclosed
+   alphanumerics (`①②③…⑳`) for unambiguous phase order. No compound CSS `opacity` is applied — the markdown alpha
+   is authoritative.
+3. **Generic type notation in labels — no `<T>`**: `ReadableStream<Uint8Array>` in a message label is parsed as an
+   unclosed HTML tag by Mermaid's `<foreignObject>` renderer and swallows the rest of the label. Use `(T)`, `of T`,
+   or reword (`ReadableStream(Uint8Array)`, `byte stream`). Self-closed `<br/>` is fine.
+4. **Complexity ceiling — fall back to hand-SVG** when a diagram has **all three**: ≥5 participants, ≥20 messages,
+   nested `loop`/`opt` blocks combined with multi-line `<br/>` notes. `end-to-end.md` (9 actors · 26 messages) and
+   `lifecycle.md` (4 actors · 29 messages · nested loops · 9 multi-line notes) are documented SVG fallbacks; the
+   Mermaid source is preserved in git history and backup SVG files live in `public/docs/images/`.
 
 **Translation — DO NOT translate these to Chinese** (keep English in both text and SVG):
 
@@ -185,6 +207,16 @@ English on every mention.
 5. **Skip when text would overflow** — for small pills/boxes (< 120px wide) and state labels, prefer Chinese-only. The
    English state identifier is usually visible elsewhere in the diagram's English counterpart.
 
+### README Conventions
+
+Every `README.md` — root, `apps/*/README.md`, `packages/*/README.md` — follows 7 hard rules: (1) 30-second pitch with a
+one-line positioning + key-numbers table; (2) Why → What → How order; (3) architecture visualization required (text
+timing diagram or component graph — file trees alone don't count); (4) one end-to-end scenario beats a dictionary of
+features; (5) README is a 5-minute overview — deep content lives in `apps/marketing/src/content/docs/` and README links
+out; (6) a "does NOT do" section is mandatory; (7) concrete numbers over vague adjectives.
+
+Full rule, reference projects, and anti-patterns: [`.claude/rules/readme.md`](.claude/rules/readme.md).
+
 ## Strict Rules (DO NOT violate)
 
 - **NEVER** import `@zapvol/app` from `apps/server`
@@ -201,8 +233,8 @@ English on every mention.
 - **NEVER** use `as any` or explicit `any` type — find the correct type or use `unknown` with type narrowing
 - **NEVER** call `generateText()` / `generateStream()` directly — use `aiGenerateText()` / `aiGenerateStructured()` from
   `@zapvol/backend`
-- **NEVER** import `@zapvol/app` or `@zapvol/backend` from `apps/bua` — the MV3 runtime has no Node APIs
-  and the workspace bundle is incompatible with extension CSP/size constraints
+- **NEVER** import `@zapvol/app` or `@zapvol/backend` from `apps/bua` — the MV3 runtime has no Node APIs and the
+  workspace bundle is incompatible with extension CSP/size constraints
 - **NEVER** open a WebSocket from a content script — the background service worker is the sole owner (content scripts
   are torn down on every navigation)
 - **NEVER** rely on in-memory state in the background service worker — it is terminated after idle; persist via
@@ -213,15 +245,20 @@ English on every mention.
 - **NEVER** hand-author `manifest.icons` entries — let `@wxt-dev/auto-icons` rasterize a single source SVG so sizes stay
   in sync
 - **NEVER** issue a BUA action without going through `BrowserBridge.request()` — the background service worker is the
-  sole enforcement point for allowlist + session TTL; side channels bypass the security model
-- **NEVER** let the agent tool fabricate a "success" when the extension returns `error.code = "scope_violation"` or
-  `"session_expired"` — surface these as terminal errors so the user sees the consent boundary held
+  sole enforcement point for the domain blocklist, audit logging, and debugger-attach lifecycle; side channels bypass
+  these guarantees
+- **NEVER** let the agent tool fabricate a "success" when the extension returns `error.code = "domain_blocked"` —
+  surface it as a terminal error so the agent respects the blocklist boundary instead of retrying on a different tab
 - **NEVER** assume "one session per domain" — session primary key is `tabId`, and the same domain can host multiple
-  concurrent sessions (user tab + BUA tab). UI filters, dispatcher tab-selection, and session lookups must key on
-  `tabId`, not `domain`. Use `endAllSessionsForDomain` only for user-intent "stop everything on this domain"
+  concurrent sessions (e.g. a user-focused tab and a BUA-window tab). UI filters, dispatcher tab-selection, and session
+  lookups must key on `tabId`, not `domain`. Use `endAllSessionsForDomain` only for "stop everything on this domain"
+  actions like adding a blocklist entry
 - **NEVER** call `chrome.tabs.create({ active: true })` from agent-initiated paths — route through `buaWindow.openTab()`
   so the tab lands in the minimized BUA window and doesn't steal the user's focus. Use `open_tab` action's `focus: true`
   only when the user explicitly asked to see the result
+- **NEVER** add a consent / approval / trust prompt to BUA — this is an internal tool, UX-first by design. Silent
+  execution is the default; accountability is post-hoc via the audit log and one-click global kill, not pre-action
+  gatekeeping
 
 ## Coding Conventions
 

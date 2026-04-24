@@ -1,0 +1,116 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 560" font-family="'Recursive Variable', ui-monospace, monospace">
+  <style>
+    @font-face {
+      font-family: 'Recursive Variable';
+      src: url('/fonts/recursive-latin-full.woff2') format('woff2-variations');
+      unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;
+      font-weight: 300 1000;
+      font-display: block;
+    }
+    @font-face {
+      font-family: 'Recursive Variable';
+      src: url('/fonts/recursive-latin-ext-full.woff2') format('woff2-variations');
+      unicode-range: U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF;
+      font-weight: 300 1000;
+      font-display: block;
+    }
+
+    text { font-variation-settings: "MONO" 1 }
+
+    .bg { fill: transparent }
+    .text-primary { fill: #1f2937 }
+    .text-secondary { fill: #6b7280 }
+    .arrow { stroke: #9ca3af }
+    .arrow-head { fill: #9ca3af }
+    .spread { stroke: #d1d5db }
+    .box-user { fill: #bbf7d0 }
+    .box-warn { fill: #fef3c7 }
+    .box-neutral { fill: #f9fafb; stroke: #d1d5db; stroke-width: 0.5 }
+
+    @media (prefers-color-scheme: dark) {
+      .text-primary { fill: #f3f4f6 }
+      .text-secondary { fill: #9ca3af }
+      .arrow { stroke: #6b7280 }
+      .arrow-head { fill: #6b7280 }
+      .spread { stroke: #4b5563 }
+      .box-user { fill: #052e16 }
+      .box-warn { fill: #451a03 }
+      .box-neutral { fill: #111827; stroke: #374151 }
+    }
+
+    [data-theme="dark"] .text-primary { fill: #f3f4f6 }
+    [data-theme="dark"] .text-secondary { fill: #9ca3af }
+    [data-theme="dark"] .arrow { stroke: #6b7280 }
+    [data-theme="dark"] .arrow-head { fill: #6b7280 }
+    [data-theme="dark"] .spread { stroke: #4b5563 }
+    [data-theme="dark"] .box-user { fill: #052e16 }
+    [data-theme="dark"] .box-warn { fill: #451a03 }
+    [data-theme="dark"] .box-neutral { fill: #111827; stroke: #374151 }
+    [data-theme="light"] .text-primary { fill: #1f2937 }
+    [data-theme="light"] .text-secondary { fill: #6b7280 }
+    [data-theme="light"] .arrow { stroke: #9ca3af }
+    [data-theme="light"] .arrow-head { fill: #9ca3af }
+    [data-theme="light"] .spread { stroke: #d1d5db }
+    [data-theme="light"] .box-user { fill: #bbf7d0 }
+    [data-theme="light"] .box-warn { fill: #fef3c7 }
+    [data-theme="light"] .box-neutral { fill: #f9fafb; stroke: #d1d5db; stroke-width: 0.5 }
+  </style>
+
+  <rect width="880" height="560" class="bg"/>
+
+  <!-- Title -->
+  <text x="440" y="30" text-anchor="middle" dominant-baseline="central"
+        font-size="16" font-weight="700" class="text-primary">Compaction · What Survives, What Dies</text>
+  <text x="440" y="52" text-anchor="middle" dominant-baseline="central"
+        font-size="11" font-weight="400" class="text-secondary">Tiered by "can this be re-derived if dropped?" · highest priority widest</text>
+
+  <!-- Column headers -->
+  <text x="60" y="84" dominant-baseline="central" font-size="9" font-weight="600" class="text-secondary">TIER</text>
+  <text x="440" y="84" text-anchor="middle" dominant-baseline="central" font-size="9" font-weight="600" class="text-secondary">CONTENT</text>
+  <text x="820" y="84" text-anchor="end" dominant-baseline="central" font-size="9" font-weight="600" class="text-secondary">COST OF LOSS</text>
+
+  <!-- Tier 1: PRESERVED — widest -->
+  <rect x="40" y="100" width="800" height="120" rx="8" class="box-user"/>
+  <text x="60" y="126" dominant-baseline="central" font-size="13" font-weight="700" class="text-primary">Preserved</text>
+  <text x="60" y="144" dominant-baseline="central" font-size="10" font-weight="400" class="text-secondary">kept verbatim or nearly so</text>
+
+  <text x="280" y="122" dominant-baseline="central" font-size="10" font-weight="600" class="text-primary">· User's original requests and feedback</text>
+  <text x="280" y="138" dominant-baseline="central" font-size="10" font-weight="600" class="text-primary">· Assistant's decisions and conclusions</text>
+  <text x="280" y="154" dominant-baseline="central" font-size="10" font-weight="600" class="text-primary">· TaskCreate subjects and todo-list state</text>
+  <text x="280" y="170" dominant-baseline="central" font-size="10" font-weight="600" class="text-primary">· Decisive instructions ("never commit to main")</text>
+  <text x="280" y="186" dominant-baseline="central" font-size="10" font-weight="400" class="text-secondary">why: not reconstructible — user won't repeat verbatim</text>
+
+  <text x="820" y="160" text-anchor="end" dominant-baseline="central" font-size="11" font-weight="700" class="text-primary">catastrophic</text>
+
+  <!-- Down arrow -->
+  <line x1="440" y1="224" x2="440" y2="250" class="arrow" stroke-width="1"/>
+  <path d="M 436 246 L 440 254 L 444 246 z" class="arrow-head"/>
+
+  <!-- Tier 2: COMPACTED — medium width -->
+  <rect x="120" y="260" width="640" height="120" rx="8" class="box-warn"/>
+  <text x="140" y="286" dominant-baseline="central" font-size="13" font-weight="700" class="text-primary">Compacted</text>
+  <text x="140" y="304" dominant-baseline="central" font-size="10" font-weight="400" class="text-secondary">rewritten as summary</text>
+
+  <text x="340" y="282" dominant-baseline="central" font-size="10" font-weight="600" class="text-primary">· Tool call arguments (kept, tightened)</text>
+  <text x="340" y="298" dominant-baseline="central" font-size="10" font-weight="600" class="text-primary">· Multi-step exploration collapsed to one-line</text>
+  <text x="340" y="314" dominant-baseline="central" font-size="10" font-weight="600" class="text-primary">· Long-running conversation context distilled</text>
+  <text x="340" y="346" dominant-baseline="central" font-size="10" font-weight="400" class="text-secondary">why: useful long-term, but detail can compress</text>
+
+  <text x="740" y="320" text-anchor="end" dominant-baseline="central" font-size="11" font-weight="700" class="text-primary">medium</text>
+
+  <!-- Down arrow -->
+  <line x1="440" y1="384" x2="440" y2="410" class="arrow" stroke-width="1"/>
+  <path d="M 436 406 L 440 414 L 444 406 z" class="arrow-head"/>
+
+  <!-- Tier 3: DROPPED — narrowest -->
+  <rect x="200" y="420" width="480" height="100" rx="8" class="box-neutral"/>
+  <text x="220" y="446" dominant-baseline="central" font-size="13" font-weight="700" class="text-primary">Dropped</text>
+  <text x="220" y="464" dominant-baseline="central" font-size="10" font-weight="400" class="text-secondary">removed or truncated</text>
+
+  <text x="420" y="442" dominant-baseline="central" font-size="10" font-weight="600" class="text-primary">· Tool call results (full output)</text>
+  <text x="420" y="458" dominant-baseline="central" font-size="10" font-weight="600" class="text-primary">· Stale exploratory thinking</text>
+  <text x="420" y="474" dominant-baseline="central" font-size="10" font-weight="600" class="text-primary">· Re-derivable file contents, greps, ls</text>
+  <text x="420" y="498" dominant-baseline="central" font-size="10" font-weight="400" class="text-secondary">why: re-callable — trade compute for context</text>
+
+  <text x="660" y="470" text-anchor="end" dominant-baseline="central" font-size="11" font-weight="700" class="text-primary">low</text>
+</svg>

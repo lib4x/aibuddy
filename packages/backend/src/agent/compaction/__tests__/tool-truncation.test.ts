@@ -109,27 +109,28 @@ describe("truncateTools", () => {
     expect(tokensAfter).toBe(1000); // 未变化
   });
 
-  it("tool parts ≤ TOOL_KEEP_RECENT(6) → 不截断", async () => {
-    const messages = [assistantWithTools(5, 100)]; // 5 个 tools，小于 6
+  it("tools 总体积在 keepBudget 内 → 全部被保护，不截断", async () => {
+    // budget=800 tokens，keepBudgetChars = 800 × 0.3 × 4 = 960 chars
+    // 5 个 tools × 100 chars × 2（input+output 各 100）= 1000 chars，略超但无 compact 钩子
+    const messages = [assistantWithTools(5, 100)];
     const state = createState();
     const deps = createDeps();
 
     const { result, tokensAfter } = await truncateTools(messages, deps, state, 1000, 800);
 
+    // test_tool 没有 compact 钩子，默认兜底当前返回 undefined 不压缩
     expect(result).toBe(messages);
     expect(tokensAfter).toBe(1000);
   });
 
-  it("tool parts > TOOL_KEEP_RECENT 但数据 ≤ 阈值 → 不截断", async () => {
-    // 10 个 tools 但每个只有 100 chars（< TOOL_TRUNCATE_CHARS=2000）
+  it("tools 总量虽大但无 compact 钩子 → 默认兜底不压缩（占位行为）", async () => {
     const messages = [assistantWithTools(10, 100)];
     const state = createState();
     const deps = createDeps();
 
     const { result } = await truncateTools(messages, deps, state, 50000, 40000);
 
-    // 数据太小，compactToolPart 内部判断不需要截断，返回原 part
-    // result 可能是原消息也可能是新数组（取决于是否有候选）
+    // 占位期默认兜底返回 undefined，与"无钩子"等价 → 不压缩
     expect(result.length).toBe(1);
   });
 
@@ -171,7 +172,7 @@ describe("truncateTools", () => {
       userMsg("question"),
       assistantWithTools(3, 5000),
       userMsg("followup"),
-      assistantWithTools(5, 5000), // 总共 8 个，超过 TOOL_KEEP_RECENT=6
+      assistantWithTools(5, 5000), // 跨两条 assistant，共 8 个大工具
     ];
     const state = createState();
     const deps = createDeps();

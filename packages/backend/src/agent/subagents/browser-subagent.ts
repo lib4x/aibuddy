@@ -60,9 +60,9 @@ Call \`complete({ summary, paths: [] })\` when the task is done:
 
 ### Escalating terminal errors
 
-When the browser tool returns a **terminal** error code (\`scope_violation\`, \`session_expired\`,
-\`debugger_attach_failed\`, \`internal_error\` containing "extension not connected"), stop further actions and call
-\`complete\` with a summary that says:
+When the browser tool returns a **terminal** error code (\`domain_blocked\`, \`debugger_attach_failed\`,
+\`internal_error\` containing "extension not connected"), stop further actions and call \`complete\` with a summary
+that says:
 
 - what you were trying to do
 - which step hit the terminal error
@@ -76,7 +76,7 @@ The main agent reads your summary and decides how to surface the issue to the us
 - **Do** \`wait_for\` after \`click\` on async UI (SPAs, modal open/close, list loads).
 - **Do** pass the \`tabId\` returned by \`open_tab\` on every follow-up action.
 - **Don't** \`screenshot\` unless vision is genuinely required — the payload is large.
-- **Don't** retry the same selector or action after a scope / session / element error.
+- **Don't** retry the same selector or action after a domain_blocked / session / element error.
 - **Don't** attempt to ask the user mid-task — you have no channel. Describe blockers in your \`summary\`.
 - **Don't** pass artifact paths to \`complete\` — you have no filesystem tool; \`paths\` must be \`[]\`.`;
 

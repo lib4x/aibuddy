@@ -2,7 +2,13 @@
  * 工具类型定义
  */
 
-import type { ChatAddToolApproveResponseFunction, ChatAddToolOutputFunction, DynamicToolUIPart, ToolUIPart } from "ai";
+import type {
+  ChatAddToolApproveResponseFunction,
+  ChatAddToolOutputFunction,
+  DynamicToolUIPart,
+  LanguageModel,
+  ToolUIPart,
+} from "ai";
 import type { z } from "zod";
 
 import type { ToolName } from "../ai/constants";
@@ -63,6 +69,28 @@ export interface CompactResult {
   tokenReduction?: number;
 }
 
+/**
+ * 最小 Logger 结构，供 CompactContext 使用。
+ * @zapvol/backend 的 Logger 结构上天然满足，避免 common 依赖 backend。
+ */
+export interface CompactContextLogger {
+  debug(event: string, data?: Record<string, unknown>): void;
+  warn(event: string, data?: Record<string, unknown>): void;
+}
+
+/**
+ * compact 钩子的上下文——由压缩层（tool-truncation / round-summarizer）从 CompactionDeps 拼装后传入。
+ *
+ * 允许 compactor 调用 LLM（createModel + compactionModelId + 可选 fallback）或落日志。
+ * 工具可选择忽略 ctx，做纯结构化压缩（向后兼容）。
+ */
+export interface CompactContext {
+  createModel: (modelId: string) => LanguageModel;
+  compactionModelId: string;
+  compactionFallbackModelId?: string;
+  logger: CompactContextLogger;
+}
+
 export interface ServerToolConfig<TInput extends z.ZodTypeAny = z.ZodTypeAny, TOutput = unknown> {
   name: string;
   inputSchema?: TInput;
@@ -70,7 +98,21 @@ export interface ServerToolConfig<TInput extends z.ZodTypeAny = z.ZodTypeAny, TO
   prompt: (context: any) => Promise<string>;
   createTools: (context: any) => Promise<Record<string, unknown>>;
   toClientOutput?: (output: TOutput) => unknown;
-  compact?: (toolName: string, input: z.infer<TInput>, output: TOutput, hint: CompactHint) => CompactResult | undefined;
+  /**
+   * 工具压缩钩子。
+   *
+   * 同步返回 CompactResult 或 Promise 返回皆可——需要 LLM 的工具返回 Promise，
+   * 纯结构化的工具保持同步。返回 undefined 表示"此次不压缩"（零降级）。
+   *
+   * ctx 在 async 场景下使用（LLM 调用），同步场景可忽略。
+   */
+  compact?: (
+    toolName: string,
+    input: z.infer<TInput>,
+    output: TOutput,
+    hint: CompactHint,
+    ctx: CompactContext,
+  ) => Promise<CompactResult | undefined> | CompactResult | undefined;
 }
 
 export interface ToolEntry {

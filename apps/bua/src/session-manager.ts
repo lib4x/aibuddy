@@ -1,26 +1,39 @@
 import type { SessionEndReason } from "@zapvol/common";
 
-export const DEFAULT_SESSION_TTL_MS = 15 * 60 * 1000;
-const ALLOWLIST_STORAGE_KEY = "allowlist";
+const BLOCKLIST_STORAGE_KEY = "blocklist";
 const SESSIONS_STORAGE_KEY = "activeSessions";
+
+/**
+ * Serializes read-modify-write operations against both `activeSessions` and
+ * `blocklist`. `chrome.storage.local` is async with no CAS; without serialization,
+ * two concurrent mutations both read the old list and the later writer clobbers
+ * the earlier write. The SW is single-threaded JS, so a promise chain is
+ * sufficient: each task awaits the previous before reading. We swallow rejections
+ * so a thrown task doesn't poison subsequent ones.
+ */
+let sessionWriteChain: Promise<unknown> = Promise.resolve();
+function withSessionWriteLock<T>(fn: () => Promise<T>): Promise<T> {
+  const next = sessionWriteChain.then(fn, fn);
+  sessionWriteChain = next.then(
+    () => undefined,
+    () => undefined,
+  );
+  return next;
+}
 
 /**
  * Sessions are keyed by `tabId`, not `domain`. One domain can have multiple
  * concurrent sessions — e.g. the user has Gmail open in their main window
  * (session S1 on tab T1) while the agent runs its own Gmail session in the BUA
  * window (session S2 on tab T2). The two are isolated: agent actions against
- * T2 never touch T1, and the user's manual browsing of T1 never consumes S2.
+ * T2 never touch T1, and the user's manual browsing of T1 never affects S2.
  *
- * Per-domain operations (stopSession on a whole domain, removeFromAllowlist)
- * fan out to every matching session.
+ * In the UX-first model, sessions are bookkeeping for debugger-attach lifecycle
+ * plus audit, NOT consent tokens. No TTL, no expiresAt, no user-approval step.
+ * They're auto-created on first action and end on tab-close / idle / detach /
+ * explicit stop.
  */
 
-/**
- * Event bus so the audit-log module (and potentially others) can subscribe to
- * session lifecycle changes without this layer knowing about them. The listener
- * set lives in memory — consumers re-register from their own `bootstrap()`, so
- * service worker restarts are fine. Do NOT put session state in here.
- */
 export type SessionEvent =
   | { type: "start"; session: ActiveSession }
   | { type: "end"; session: ActiveSession; reason: SessionEndReason };
@@ -42,92 +55,122 @@ function emitSessionEvent(event: SessionEvent): void {
   }
 }
 
-export interface AllowlistEntry {
+export interface BlocklistEntry {
   domain: string;
   addedAt: number;
-  defaultTtlMs: number;
+  /** Optional human-readable note ("payroll", "banking", "compliance"). Rendered in Options. */
+  note?: string;
 }
 
 export interface ActiveSession {
-  domain: string;
   tabId: number;
-  grantedAt: number;
-  expiresAt: number;
+  domain: string;
+  startedAt: number;
+  lastActionAt: number;
   actionCount: number;
-  /** Effective TTL (ms) for this session — used to roll expiresAt forward on each action. */
-  ttlMs: number;
 }
 
 export type ScopeCheck =
-  | { allowed: true; session: ActiveSession }
-  | { allowed: false; reason: "scope_violation" | "session_expired" | "session_not_found" };
+  | { allowed: true; session: ActiveSession; created: boolean }
+  | { allowed: false; reason: "domain_blocked" | "session_not_found" };
 
 export interface SessionManager {
-  listAllowlist(): Promise<AllowlistEntry[]>;
-  addToAllowlist(domain: string, defaultTtlMs?: number): Promise<AllowlistEntry>;
-  removeFromAllowlist(domain: string): Promise<void>;
+  listBlocklist(): Promise<BlocklistEntry[]>;
+  addToBlocklist(domain: string, note?: string): Promise<BlocklistEntry>;
+  removeFromBlocklist(domain: string): Promise<void>;
+  isDomainBlocked(domain: string): Promise<boolean>;
 
   listActiveSessions(): Promise<ActiveSession[]>;
   /** Look up the session bound to a specific tab. Primary accessor. */
   getSessionByTab(tabId: number): Promise<ActiveSession | null>;
   /** List every session for a domain (may be multiple — user tab + BUA tab). */
   listSessionsForDomain(domain: string): Promise<ActiveSession[]>;
-  /** Create (or replace) a session bound to `tabId`. tabId is the uniqueness key. */
-  startSession(domain: string, tabId: number, ttlMs?: number): Promise<ActiveSession>;
+  /**
+   * Explicitly create (or replace) a session bound to `tabId`. Used by `open_tab`
+   * which knows it just minted a new tab. For implicit-on-first-action semantics,
+   * use `ensureSession` instead.
+   */
+  startSession(domain: string, tabId: number): Promise<ActiveSession>;
+  /**
+   * Idempotent create-or-reuse. If no session exists for `tabId`, create one and
+   * return `{ created: true }`. If one exists, reuse it and silently update its
+   * domain if the tab has navigated. Never throws on missing session; never
+   * creates when the tab is on a blocked domain (caller must check first).
+   */
+  ensureSession(tabId: number, domain: string): Promise<{ session: ActiveSession; created: boolean }>;
   /** End one specific session by tabId. */
   endSessionByTab(tabId: number, reason: SessionEndReason): Promise<ActiveSession | null>;
-  /** End every session on a domain (used by "Stop" on a domain and by removeFromAllowlist). */
+  /** End every session on a domain (used by blocklist-add and by user "stop everything on this domain"). */
   endAllSessionsForDomain(domain: string, reason: SessionEndReason): Promise<ActiveSession[]>;
-  /** Roll forward TTL and bump action count for the session on `tabId`. */
-  incrementActionCount(tabId: number): Promise<void>;
+  /** Nuclear option: end every session everywhere (popup "Stop all"). */
+  endAllSessions(reason: SessionEndReason): Promise<ActiveSession[]>;
+  /** Record an action dispatch on `tabId`: bump actionCount + update lastActionAt. */
+  recordAction(tabId: number): Promise<void>;
 
-  checkScope(targetDomain: string, tabId: number, now?: number): Promise<ScopeCheck>;
+  /**
+   * Pre-action check. Returns `domain_blocked` (terminal) or `session_not_found`
+   * (when the tab has no session AND caller chose not to auto-create). Most
+   * callers should use `ensureSession` directly; `checkScope` is for paths that
+   * explicitly require an existing session.
+   */
+  checkScope(targetDomain: string, tabId: number): Promise<ScopeCheck>;
 }
 
 export function createSessionManager(): SessionManager {
   return {
-    listAllowlist,
-    addToAllowlist,
-    removeFromAllowlist,
+    listBlocklist,
+    addToBlocklist,
+    removeFromBlocklist,
+    isDomainBlocked,
     listActiveSessions,
     getSessionByTab,
     listSessionsForDomain,
     startSession,
+    ensureSession,
     endSessionByTab,
     endAllSessionsForDomain,
-    incrementActionCount,
+    endAllSessions,
+    recordAction,
     checkScope,
   };
 }
 
-async function listAllowlist(): Promise<AllowlistEntry[]> {
-  const raw = await readKey<AllowlistEntry[]>(ALLOWLIST_STORAGE_KEY);
+async function listBlocklist(): Promise<BlocklistEntry[]> {
+  const raw = await readKey<BlocklistEntry[]>(BLOCKLIST_STORAGE_KEY);
   return raw ?? [];
 }
 
-async function addToAllowlist(domain: string, defaultTtlMs?: number): Promise<AllowlistEntry> {
+async function addToBlocklist(domain: string, note?: string): Promise<BlocklistEntry> {
   const normalized = normalizeDomain(domain);
-  const existing = await listAllowlist();
-  const prior = existing.find((e) => e.domain === normalized);
-  // Preserve prior TTL + addedAt when re-trusting so "one-click trust" stays idempotent.
-  const entry: AllowlistEntry = {
-    domain: normalized,
-    addedAt: prior?.addedAt ?? Date.now(),
-    defaultTtlMs: defaultTtlMs ?? prior?.defaultTtlMs ?? DEFAULT_SESSION_TTL_MS,
-  };
-  const filtered = existing.filter((e) => e.domain !== normalized);
-  await writeKey(ALLOWLIST_STORAGE_KEY, [...filtered, entry]);
-  return entry;
+  return withSessionWriteLock(async () => {
+    const existing = await listBlocklist();
+    const prior = existing.find((e) => e.domain === normalized);
+    const entry: BlocklistEntry = {
+      domain: normalized,
+      addedAt: prior?.addedAt ?? Date.now(),
+      note: note ?? prior?.note,
+    };
+    const filtered = existing.filter((e) => e.domain !== normalized);
+    await writeKey(BLOCKLIST_STORAGE_KEY, [...filtered, entry]);
+    return entry;
+  });
 }
 
-async function removeFromAllowlist(domain: string): Promise<void> {
+async function removeFromBlocklist(domain: string): Promise<void> {
   const normalized = normalizeDomain(domain);
-  const existing = await listAllowlist();
-  await writeKey(
-    ALLOWLIST_STORAGE_KEY,
-    existing.filter((e) => e.domain !== normalized),
-  );
-  await endAllSessionsForDomain(normalized, "user_stopped");
+  await withSessionWriteLock(async () => {
+    const existing = await listBlocklist();
+    await writeKey(
+      BLOCKLIST_STORAGE_KEY,
+      existing.filter((e) => e.domain !== normalized),
+    );
+  });
+}
+
+async function isDomainBlocked(domain: string): Promise<boolean> {
+  const normalized = normalizeDomain(domain);
+  const list = await listBlocklist();
+  return list.some((e) => e.domain === normalized);
 }
 
 async function listActiveSessions(): Promise<ActiveSession[]> {
@@ -146,40 +189,63 @@ async function listSessionsForDomain(domain: string): Promise<ActiveSession[]> {
   return sessions.filter((s) => s.domain === normalized);
 }
 
-async function startSession(domain: string, tabId: number, ttlMs?: number): Promise<ActiveSession> {
+async function startSession(domain: string, tabId: number): Promise<ActiveSession> {
   const normalized = normalizeDomain(domain);
-  const allowlist = await listAllowlist();
-  const entry = allowlist.find((e) => e.domain === normalized);
-  if (!entry) {
-    throw new Error(`domain ${normalized} is not in allowlist`);
-  }
-  const effectiveTtl = ttlMs ?? entry.defaultTtlMs;
   const now = Date.now();
   const session: ActiveSession = {
-    domain: normalized,
     tabId,
-    grantedAt: now,
-    expiresAt: now + effectiveTtl,
+    domain: normalized,
+    startedAt: now,
+    lastActionAt: now,
     actionCount: 0,
-    ttlMs: effectiveTtl,
   };
-  const sessions = await listActiveSessions();
-  // Uniqueness is on tabId, not domain: a tab can only host one session at a time,
-  // but multiple tabs can hold sessions for the same domain.
-  const others = sessions.filter((s) => s.tabId !== tabId);
-  await writeKey(SESSIONS_STORAGE_KEY, [...others, session]);
+  await withSessionWriteLock(async () => {
+    const sessions = await listActiveSessions();
+    // Uniqueness is on tabId, not domain: a tab can only host one session at a
+    // time, but multiple tabs can hold sessions for the same domain.
+    const others = sessions.filter((s) => s.tabId !== tabId);
+    await writeKey(SESSIONS_STORAGE_KEY, [...others, session]);
+  });
   emitSessionEvent({ type: "start", session });
   return session;
 }
 
+async function ensureSession(
+  tabId: number,
+  domain: string,
+): Promise<{ session: ActiveSession; created: boolean }> {
+  const normalized = normalizeDomain(domain);
+  const existing = await getSessionByTab(tabId);
+  if (existing) {
+    // Tab navigated to a different domain during the session — silently update
+    // the stored domain. We don't fire start/end churn for same-tab navigation;
+    // audit records every action with current URL, so the drift is visible there.
+    if (existing.domain !== normalized) {
+      await withSessionWriteLock(async () => {
+        const sessions = await listActiveSessions();
+        const next = sessions.map((s) => (s.tabId === tabId ? { ...s, domain: normalized } : s));
+        await writeKey(SESSIONS_STORAGE_KEY, next);
+      });
+      return { session: { ...existing, domain: normalized }, created: false };
+    }
+    return { session: existing, created: false };
+  }
+  const created = await startSession(normalized, tabId);
+  return { session: created, created: true };
+}
+
 async function endSessionByTab(tabId: number, reason: SessionEndReason): Promise<ActiveSession | null> {
-  const sessions = await listActiveSessions();
-  const ending = sessions.find((s) => s.tabId === tabId) ?? null;
+  const ending = await withSessionWriteLock(async () => {
+    const sessions = await listActiveSessions();
+    const found = sessions.find((s) => s.tabId === tabId) ?? null;
+    if (!found) return null;
+    await writeKey(
+      SESSIONS_STORAGE_KEY,
+      sessions.filter((s) => s.tabId !== tabId),
+    );
+    return found;
+  });
   if (!ending) return null;
-  await writeKey(
-    SESSIONS_STORAGE_KEY,
-    sessions.filter((s) => s.tabId !== tabId),
-  );
   console.info("[zapvol] session ended", { domain: ending.domain, tabId, reason });
   emitSessionEvent({ type: "end", session: ending, reason });
   return ending;
@@ -187,13 +253,16 @@ async function endSessionByTab(tabId: number, reason: SessionEndReason): Promise
 
 async function endAllSessionsForDomain(domain: string, reason: SessionEndReason): Promise<ActiveSession[]> {
   const normalized = normalizeDomain(domain);
-  const sessions = await listActiveSessions();
-  const ending = sessions.filter((s) => s.domain === normalized);
-  if (ending.length === 0) return [];
-  await writeKey(
-    SESSIONS_STORAGE_KEY,
-    sessions.filter((s) => s.domain !== normalized),
-  );
+  const ending = await withSessionWriteLock(async () => {
+    const sessions = await listActiveSessions();
+    const found = sessions.filter((s) => s.domain === normalized);
+    if (found.length === 0) return [];
+    await writeKey(
+      SESSIONS_STORAGE_KEY,
+      sessions.filter((s) => s.domain !== normalized),
+    );
+    return found;
+  });
   for (const s of ending) {
     console.info("[zapvol] session ended", { domain: s.domain, tabId: s.tabId, reason });
     emitSessionEvent({ type: "end", session: s, reason });
@@ -201,32 +270,37 @@ async function endAllSessionsForDomain(domain: string, reason: SessionEndReason)
   return ending;
 }
 
-async function incrementActionCount(tabId: number): Promise<void> {
-  const sessions = await listActiveSessions();
-  const now = Date.now();
-  const next = sessions.map((s) => {
-    if (s.tabId !== tabId) return s;
-    // Roll TTL forward: session stays alive at least `ttlMs` after the last action.
-    // Handles sessions persisted before `ttlMs` was added — fall back to remaining time.
-    const ttlMs = s.ttlMs ?? Math.max(s.expiresAt - s.grantedAt, 60_000);
-    const rolledExpiresAt = Math.max(s.expiresAt, now + ttlMs);
-    return { ...s, actionCount: s.actionCount + 1, expiresAt: rolledExpiresAt, ttlMs };
+async function endAllSessions(reason: SessionEndReason): Promise<ActiveSession[]> {
+  const ending = await withSessionWriteLock(async () => {
+    const sessions = await listActiveSessions();
+    if (sessions.length === 0) return [];
+    await writeKey(SESSIONS_STORAGE_KEY, []);
+    return sessions;
   });
-  await writeKey(SESSIONS_STORAGE_KEY, next);
+  for (const s of ending) {
+    console.info("[zapvol] session ended", { domain: s.domain, tabId: s.tabId, reason });
+    emitSessionEvent({ type: "end", session: s, reason });
+  }
+  return ending;
 }
 
-async function checkScope(targetDomain: string, tabId: number, now = Date.now()): Promise<ScopeCheck> {
+async function recordAction(tabId: number): Promise<void> {
+  await withSessionWriteLock(async () => {
+    const sessions = await listActiveSessions();
+    const now = Date.now();
+    const next = sessions.map((s) =>
+      s.tabId === tabId ? { ...s, actionCount: s.actionCount + 1, lastActionAt: now } : s,
+    );
+    await writeKey(SESSIONS_STORAGE_KEY, next);
+  });
+}
+
+async function checkScope(targetDomain: string, tabId: number): Promise<ScopeCheck> {
   const normalized = normalizeDomain(targetDomain);
-  // Look up by tab first — tabId is the primary key. Then verify the session's
-  // domain matches what the caller claimed (guards against a stale or forged tabId).
+  if (await isDomainBlocked(normalized)) return { allowed: false, reason: "domain_blocked" };
   const session = await getSessionByTab(tabId);
   if (!session) return { allowed: false, reason: "session_not_found" };
-  if (session.domain !== normalized) return { allowed: false, reason: "scope_violation" };
-  if (session.expiresAt <= now) {
-    await endSessionByTab(tabId, "expired");
-    return { allowed: false, reason: "session_expired" };
-  }
-  return { allowed: true, session };
+  return { allowed: true, session, created: false };
 }
 
 function normalizeDomain(domain: string): string {

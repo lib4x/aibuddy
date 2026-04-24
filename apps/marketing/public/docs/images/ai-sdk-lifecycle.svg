@@ -1,0 +1,292 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 1380" font-family="'Recursive Variable', ui-monospace, monospace">
+  <style>
+    @font-face {
+      font-family: 'Recursive Variable';
+      src: url('/fonts/recursive-latin-full.woff2') format('woff2-variations');
+      unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;
+      font-weight: 300 1000;
+      font-display: block;
+    }
+    @font-face {
+      font-family: 'Recursive Variable';
+      src: url('/fonts/recursive-latin-ext-full.woff2') format('woff2-variations');
+      unicode-range: U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF;
+      font-weight: 300 1000;
+      font-display: block;
+    }
+
+    text { font-variation-settings: "MONO" 1 }
+
+    .bg { fill: transparent }
+    .text-primary { fill: #1f2937 }
+    .text-secondary { fill: #6b7280 }
+    .arrow { stroke: #9ca3af }
+    .arrow-head { fill: #9ca3af }
+    .box-ai { fill: #c7d2fe }
+    .box-data { fill: #bfdbfe }
+    .box-user { fill: #bbf7d0 }
+    .box-coord { fill: #fecdd3 }
+    .box-neutral { fill: #f9fafb; stroke: #d1d5db; stroke-width: 0.5 }
+    .label-bg { fill: #f9fafb }
+    .lifeline { stroke: #d1d5db; stroke-dasharray: 4,4 }
+    .loop-frame { stroke: #9ca3af; stroke-dasharray: 5,3; fill: none }
+
+    @media (prefers-color-scheme: dark) {
+      .text-primary { fill: #f3f4f6 }
+      .text-secondary { fill: #9ca3af }
+      .arrow { stroke: #6b7280 }
+      .arrow-head { fill: #6b7280 }
+      .box-ai { fill: #1e1b4b }
+      .box-data { fill: #1e3a5f }
+      .box-user { fill: #052e16 }
+      .box-coord { fill: #4c0519 }
+      .box-neutral { fill: #111827; stroke: #374151 }
+      .label-bg { fill: #111827 }
+      .lifeline { stroke: #4b5563 }
+      .loop-frame { stroke: #6b7280 }
+    }
+
+    [data-theme="dark"] .text-primary { fill: #f3f4f6 }
+    [data-theme="dark"] .text-secondary { fill: #9ca3af }
+    [data-theme="dark"] .arrow { stroke: #6b7280 }
+    [data-theme="dark"] .arrow-head { fill: #6b7280 }
+    [data-theme="dark"] .box-ai { fill: #1e1b4b }
+    [data-theme="dark"] .box-data { fill: #1e3a5f }
+    [data-theme="dark"] .box-user { fill: #052e16 }
+    [data-theme="dark"] .box-coord { fill: #4c0519 }
+    [data-theme="dark"] .box-neutral { fill: #111827; stroke: #374151 }
+    [data-theme="dark"] .label-bg { fill: #111827 }
+    [data-theme="dark"] .lifeline { stroke: #4b5563 }
+    [data-theme="dark"] .loop-frame { stroke: #6b7280 }
+    [data-theme="light"] .text-primary { fill: #1f2937 }
+    [data-theme="light"] .text-secondary { fill: #6b7280 }
+    [data-theme="light"] .arrow { stroke: #9ca3af }
+    [data-theme="light"] .arrow-head { fill: #9ca3af }
+    [data-theme="light"] .box-ai { fill: #c7d2fe }
+    [data-theme="light"] .box-data { fill: #bfdbfe }
+    [data-theme="light"] .box-user { fill: #bbf7d0 }
+    [data-theme="light"] .box-coord { fill: #fecdd3 }
+    [data-theme="light"] .box-neutral { fill: #f9fafb; stroke: #d1d5db; stroke-width: 0.5 }
+    [data-theme="light"] .label-bg { fill: #f9fafb }
+    [data-theme="light"] .lifeline { stroke: #d1d5db; stroke-dasharray: 4,4 }
+    [data-theme="light"] .loop-frame { stroke: #9ca3af }
+  </style>
+
+  <defs>
+    <marker id="arr" viewBox="0 0 8 8" refX="7" refY="4"
+            markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 0 1 L 7 4 L 0 7 z" class="arrow-head"/>
+    </marker>
+  </defs>
+
+  <rect width="1000" height="1380" class="bg"/>
+
+  <!-- Title -->
+  <text x="500" y="32" text-anchor="middle" dominant-baseline="central" font-size="16" font-weight="700" class="text-primary">agent.stream() Full Lifecycle</text>
+  <text x="500" y="52" text-anchor="middle" dominant-baseline="central" font-size="11" class="text-secondary">3-layer API · 12 callbacks · 29 signals on one timeline</text>
+
+  <!-- Actor boxes (y=72, h=44, w=170) -->
+  <rect x="55" y="72" width="170" height="44" rx="8" class="box-user"/>
+  <text x="140" y="89" text-anchor="middle" dominant-baseline="central" font-size="12" font-weight="700" class="text-primary">Caller</text>
+  <text x="140" y="104" text-anchor="middle" dominant-baseline="central" font-size="9" class="text-secondary">your code</text>
+
+  <rect x="295" y="72" width="170" height="44" rx="8" class="box-coord"/>
+  <text x="380" y="89" text-anchor="middle" dominant-baseline="central" font-size="12" font-weight="700" class="text-primary">ToolLoopAgent</text>
+  <text x="380" y="104" text-anchor="middle" dominant-baseline="central" font-size="9" class="text-secondary">L1 — settings</text>
+
+  <rect x="535" y="72" width="170" height="44" rx="8" class="box-ai"/>
+  <text x="620" y="89" text-anchor="middle" dominant-baseline="central" font-size="12" font-weight="700" class="text-primary">streamText</text>
+  <text x="620" y="104" text-anchor="middle" dominant-baseline="central" font-size="9" class="text-secondary">L2 — loop</text>
+
+  <rect x="775" y="72" width="170" height="44" rx="8" class="box-data"/>
+  <text x="860" y="89" text-anchor="middle" dominant-baseline="central" font-size="12" font-weight="700" class="text-primary">toUIMessageStream</text>
+  <text x="860" y="104" text-anchor="middle" dominant-baseline="central" font-size="9" class="text-secondary">L3 — pipe</text>
+
+  <!-- Lifelines -->
+  <line x1="140" y1="116" x2="140" y2="1360" class="lifeline" stroke-width="1"/>
+  <line x1="380" y1="116" x2="380" y2="1360" class="lifeline" stroke-width="1"/>
+  <line x1="620" y1="116" x2="620" y2="1360" class="lifeline" stroke-width="1"/>
+  <line x1="860" y1="116" x2="860" y2="1360" class="lifeline" stroke-width="1"/>
+
+  <!-- ============ Phase 1: init ============ -->
+
+  <!-- msg 1: Caller → L1 -->
+  <line x1="146" y1="150" x2="374" y2="150" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
+  <text x="260" y="143" text-anchor="middle" dominant-baseline="central" font-size="10" class="text-secondary">new ToolLoopAgent({ ... })</text>
+
+  <!-- Note 1 over L1 -->
+  <rect x="270" y="168" width="220" height="18" rx="4" class="box-neutral"/>
+  <text x="380" y="177" text-anchor="middle" dominant-baseline="central" font-size="9" class="text-primary">Stores settings — no callbacks fire</text>
+
+  <!-- msg 2: Caller → L1 -->
+  <line x1="146" y1="204" x2="374" y2="204" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
+  <text x="260" y="197" text-anchor="middle" dominant-baseline="central" font-size="10" class="text-secondary">agent.stream({ messages, ... })</text>
+
+  <!-- msg 3: L1 self -->
+  <path d="M 386 230 h 20 v 14 h -20" class="arrow" stroke-width="1" fill="none" marker-end="url(#arr)"/>
+  <text x="412" y="230" dominant-baseline="central" font-size="10" class="text-secondary">prepareCall(baseCallArgs)</text>
+
+  <!-- Note 2 over L1 -->
+  <rect x="270" y="256" width="220" height="18" rx="4" class="box-neutral"/>
+  <text x="380" y="265" text-anchor="middle" dominant-baseline="central" font-size="9" class="text-primary">Called once per invocation (rare hook)</text>
+
+  <!-- msg 4: L1 → L2 -->
+  <line x1="386" y1="292" x2="614" y2="292" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
+  <text x="500" y="285" text-anchor="middle" dominant-baseline="central" font-size="10" class="text-secondary">streamText(mergedArgs)</text>
+
+  <!-- msg 5: L2 → Caller dashed -->
+  <line x1="614" y1="318" x2="146" y2="318" class="arrow" stroke-width="1" stroke-dasharray="4,3" marker-end="url(#arr)"/>
+  <text x="380" y="311" text-anchor="middle" dominant-baseline="central" font-size="10" class="text-secondary">experimental_onStart()</text>
+
+  <!-- Note 3 over L2 -->
+  <rect x="560" y="336" width="120" height="18" rx="4" class="box-neutral"/>
+  <text x="620" y="345" text-anchor="middle" dominant-baseline="central" font-size="9" class="text-primary">Once, globally</text>
+
+  <!-- ============ OUTER LOOP: N steps ============ -->
+  <rect x="50" y="370" width="900" height="676" rx="6" class="loop-frame" stroke-width="1"/>
+  <rect x="58" y="374" width="110" height="18" rx="3" class="label-bg"/>
+  <text x="64" y="383" dominant-baseline="central" font-size="9" font-weight="700" class="text-secondary">loop — N steps</text>
+
+  <!-- msg 6: L2 self, 2-line -->
+  <path d="M 626 404 h 20 v 14 h -20" class="arrow" stroke-width="1" fill="none" marker-end="url(#arr)"/>
+  <text x="652" y="401" dominant-baseline="central" font-size="10" class="text-secondary">stepInputMessages =</text>
+  <text x="652" y="413" dominant-baseline="central" font-size="10" class="text-secondary">[...initialMessages, ...responseMessages]</text>
+
+  <!-- msg 7: L2 → Caller dashed -->
+  <line x1="614" y1="438" x2="146" y2="438" class="arrow" stroke-width="1" stroke-dasharray="4,3" marker-end="url(#arr)"/>
+  <text x="380" y="431" text-anchor="middle" dominant-baseline="central" font-size="10" class="text-secondary">prepareStep({ messages, steps, stepNumber, model })</text>
+
+  <!-- Note 4 over L2 (2-line) -->
+  <rect x="460" y="456" width="320" height="30" rx="4" class="box-neutral"/>
+  <text x="620" y="466" text-anchor="middle" dominant-baseline="central" font-size="9" class="text-primary">May return { messages, system, model,</text>
+  <text x="620" y="478" text-anchor="middle" dominant-baseline="central" font-size="9" class="text-primary">toolChoice, activeTools, context }</text>
+
+  <!-- msg 8: L2 → Caller dashed -->
+  <line x1="614" y1="504" x2="146" y2="504" class="arrow" stroke-width="1" stroke-dasharray="4,3" marker-end="url(#arr)"/>
+  <text x="380" y="497" text-anchor="middle" dominant-baseline="central" font-size="10" class="text-secondary">experimental_onStepStart()</text>
+
+  <!-- msg 9: L2 self, 2-line -->
+  <path d="M 626 530 h 20 v 14 h -20" class="arrow" stroke-width="1" fill="none" marker-end="url(#arr)"/>
+  <text x="652" y="527" dominant-baseline="central" font-size="10" class="text-secondary">Model stream begins</text>
+  <text x="652" y="539" dominant-baseline="central" font-size="10" class="text-secondary">"start-step" chunk</text>
+
+  <!-- msg 10: L2 → L3 -->
+  <line x1="626" y1="564" x2="854" y2="564" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
+  <text x="740" y="557" text-anchor="middle" dominant-baseline="central" font-size="10" class="text-secondary">"start-step"</text>
+
+  <!-- msg 11: L2 → L3 -->
+  <line x1="626" y1="590" x2="854" y2="590" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
+  <text x="740" y="583" text-anchor="middle" dominant-baseline="central" font-size="10" class="text-secondary">text-delta / reasoning-delta / ...</text>
+
+  <!-- ============ INNER LOOP: per tool call ============ -->
+  <rect x="60" y="610" width="640" height="110" rx="6" class="loop-frame" stroke-width="1"/>
+  <rect x="68" y="614" width="150" height="18" rx="3" class="label-bg"/>
+  <text x="74" y="623" dominant-baseline="central" font-size="9" font-weight="700" class="text-secondary">loop — per tool call</text>
+
+  <!-- msg 12: L2 → Caller dashed -->
+  <line x1="614" y1="648" x2="146" y2="648" class="arrow" stroke-width="1" stroke-dasharray="4,3" marker-end="url(#arr)"/>
+  <text x="380" y="641" text-anchor="middle" dominant-baseline="central" font-size="10" class="text-secondary">experimental_onToolCallStart()</text>
+
+  <!-- msg 13: L2 self, 2-line -->
+  <path d="M 626 674 h 20 v 14 h -20" class="arrow" stroke-width="1" fill="none" marker-end="url(#arr)"/>
+  <text x="652" y="671" dominant-baseline="central" font-size="10" class="text-secondary">tool.execute(input, {</text>
+  <text x="652" y="683" dominant-baseline="central" font-size="10" class="text-secondary">abortSignal, context, messages, toolCallId })</text>
+
+  <!-- msg 14: L2 → Caller dashed -->
+  <line x1="614" y1="706" x2="146" y2="706" class="arrow" stroke-width="1" stroke-dasharray="4,3" marker-end="url(#arr)"/>
+  <text x="380" y="699" text-anchor="middle" dominant-baseline="central" font-size="10" class="text-secondary">experimental_onToolCallFinish()</text>
+
+  <!-- ============ continue outer loop ============ -->
+
+  <!-- msg 15: L2 self -->
+  <path d="M 626 740 h 20 v 14 h -20" class="arrow" stroke-width="1" fill="none" marker-end="url(#arr)"/>
+  <text x="652" y="740" dominant-baseline="central" font-size="10" class="text-secondary">"finish-step" chunk</text>
+
+  <!-- msg 16: L2 → L3 -->
+  <line x1="626" y1="770" x2="854" y2="770" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
+  <text x="740" y="763" text-anchor="middle" dominant-baseline="central" font-size="10" class="text-secondary">"finish-step"</text>
+
+  <!-- msg 17: L2 → Caller dashed -->
+  <line x1="614" y1="796" x2="146" y2="796" class="arrow" stroke-width="1" stroke-dasharray="4,3" marker-end="url(#arr)"/>
+  <text x="380" y="789" text-anchor="middle" dominant-baseline="central" font-size="10" class="text-secondary">onStepFinish(stepResult) [L1/L2]</text>
+
+  <!-- Note 5 over L2 (2-line) -->
+  <rect x="460" y="814" width="320" height="30" rx="4" class="box-neutral"/>
+  <text x="620" y="824" text-anchor="middle" dominant-baseline="central" font-size="9" class="text-primary">payload: stepNumber, content, toolCalls,</text>
+  <text x="620" y="836" text-anchor="middle" dominant-baseline="central" font-size="9" class="text-primary">toolResults, finishReason, usage, response</text>
+
+  <!-- msg 18: L3 self -->
+  <path d="M 866 862 h 20 v 14 h -20" class="arrow" stroke-width="1" fill="none" marker-end="url(#arr)"/>
+  <text x="840" y="862" text-anchor="end" dominant-baseline="central" font-size="10" class="text-secondary">each chunk through transform</text>
+
+  <!-- msg 19: L3 → Caller dashed -->
+  <line x1="854" y1="892" x2="146" y2="892" class="arrow" stroke-width="1" stroke-dasharray="4,3" marker-end="url(#arr)"/>
+  <text x="500" y="885" text-anchor="middle" dominant-baseline="central" font-size="10" class="text-secondary">messageMetadata({ part })</text>
+
+  <!-- Note 6 over L3 -->
+  <rect x="745" y="910" width="230" height="18" rx="4" class="box-neutral"/>
+  <text x="860" y="919" text-anchor="middle" dominant-baseline="central" font-size="9" class="text-primary">Per part — hot path, no I/O</text>
+
+  <!-- msg 20: L3 self -->
+  <path d="M 866 944 h 20 v 14 h -20" class="arrow" stroke-width="1" fill="none" marker-end="url(#arr)"/>
+  <text x="840" y="944" text-anchor="end" dominant-baseline="central" font-size="10" class="text-secondary">"finish-step" chunk passes</text>
+
+  <!-- msg 21: L3 → Caller dashed -->
+  <line x1="854" y1="974" x2="146" y2="974" class="arrow" stroke-width="1" stroke-dasharray="4,3" marker-end="url(#arr)"/>
+  <text x="500" y="967" text-anchor="middle" dominant-baseline="central" font-size="10" class="text-secondary">onStepFinish [L3]</text>
+
+  <!-- Note 7 over L3 -->
+  <rect x="715" y="992" width="260" height="18" rx="4" class="box-neutral"/>
+  <text x="845" y="1001" text-anchor="middle" dominant-baseline="central" font-size="9" class="text-primary">responseMessage, messages, isContinuation</text>
+
+  <!-- msg 22: L2 self, 2-line -->
+  <path d="M 626 1024 h 20 v 14 h -20" class="arrow" stroke-width="1" fill="none" marker-end="url(#arr)"/>
+  <text x="652" y="1021" dominant-baseline="central" font-size="10" class="text-secondary">isStopConditionMet?</text>
+  <text x="652" y="1033" dominant-baseline="central" font-size="10" class="text-secondary">break or continue</text>
+
+  <!-- ============ Phase 3: finish ============ -->
+
+  <!-- msg 23: L2 self, 2-line -->
+  <path d="M 626 1074 h 20 v 14 h -20" class="arrow" stroke-width="1" fill="none" marker-end="url(#arr)"/>
+  <text x="652" y="1071" dominant-baseline="central" font-size="10" class="text-secondary">"finish" chunk</text>
+  <text x="652" y="1083" dominant-baseline="central" font-size="10" class="text-secondary">aggregate totalUsage</text>
+
+  <!-- msg 24: L2 → L3 -->
+  <line x1="626" y1="1108" x2="854" y2="1108" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
+  <text x="740" y="1101" text-anchor="middle" dominant-baseline="central" font-size="10" class="text-secondary">"finish"</text>
+
+  <!-- msg 25: L2 → Caller dashed -->
+  <line x1="614" y1="1134" x2="146" y2="1134" class="arrow" stroke-width="1" stroke-dasharray="4,3" marker-end="url(#arr)"/>
+  <text x="380" y="1127" text-anchor="middle" dominant-baseline="central" font-size="10" class="text-secondary">onFinish({ ... }) [L1/L2]</text>
+
+  <!-- Note 8 over L2 (2-line) -->
+  <rect x="450" y="1152" width="340" height="30" rx="4" class="box-neutral"/>
+  <text x="620" y="1162" text-anchor="middle" dominant-baseline="central" font-size="9" class="text-primary">payload: finishReason, totalUsage, steps,</text>
+  <text x="620" y="1174" text-anchor="middle" dominant-baseline="central" font-size="9" class="text-primary">content, response, request, warnings</text>
+
+  <!-- msg 26: L2 → L3 -->
+  <line x1="626" y1="1200" x2="854" y2="1200" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
+  <text x="740" y="1193" text-anchor="middle" dominant-baseline="central" font-size="10" class="text-secondary">fullStream closes</text>
+
+  <!-- msg 27: L3 self -->
+  <path d="M 866 1226 h 20 v 14 h -20" class="arrow" stroke-width="1" fill="none" marker-end="url(#arr)"/>
+  <text x="840" y="1226" text-anchor="end" dominant-baseline="central" font-size="10" class="text-secondary">flush()</text>
+
+  <!-- msg 28: L3 → Caller dashed -->
+  <line x1="854" y1="1256" x2="146" y2="1256" class="arrow" stroke-width="1" stroke-dasharray="4,3" marker-end="url(#arr)"/>
+  <text x="500" y="1249" text-anchor="middle" dominant-baseline="central" font-size="10" class="text-secondary">onFinish({ ... }) [L3]</text>
+
+  <!-- Note 9 over L3 (2-line) -->
+  <rect x="725" y="1274" width="270" height="30" rx="4" class="box-neutral"/>
+  <text x="860" y="1284" text-anchor="middle" dominant-baseline="central" font-size="9" class="text-primary">payload: responseMessage, messages,</text>
+  <text x="860" y="1296" text-anchor="middle" dominant-baseline="central" font-size="9" class="text-primary">isContinuation, isAborted, finishReason</text>
+
+  <!-- ============ OPT: on any error ============ -->
+  <rect x="50" y="1318" width="900" height="44" rx="6" class="loop-frame" stroke-width="1"/>
+  <rect x="58" y="1322" width="140" height="18" rx="3" class="label-bg"/>
+  <text x="64" y="1331" dominant-baseline="central" font-size="9" font-weight="700" class="text-secondary">opt — on any error</text>
+
+  <!-- msg 29: L3 → Caller dashed -->
+  <line x1="854" y1="1352" x2="146" y2="1352" class="arrow" stroke-width="1" stroke-dasharray="4,3" marker-end="url(#arr)"/>
+  <text x="500" y="1345" text-anchor="middle" dominant-baseline="central" font-size="10" class="text-secondary">onError(error)</text>
+</svg>

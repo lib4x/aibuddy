@@ -35,6 +35,22 @@
       .box-warn { fill: #451a03 }
       .box-neutral { fill: #111827; stroke: #374151 }
     }
+
+    /* Site-toggled themes — override @media (prefers-color-scheme) when docs page sets data-theme. */
+    [data-theme="dark"] .text-primary { fill: #f3f4f6 }
+    [data-theme="dark"] .text-secondary { fill: #9ca3af }
+    [data-theme="dark"] .arrow { stroke: #6b7280 }
+    [data-theme="dark"] .arrow-head { fill: #6b7280 }
+    [data-theme="dark"] .box-ai { fill: #1e1b4b }
+    [data-theme="dark"] .box-warn { fill: #451a03 }
+    [data-theme="dark"] .box-neutral { fill: #111827; stroke: #374151 }
+    [data-theme="light"] .text-primary { fill: #1f2937 }
+    [data-theme="light"] .text-secondary { fill: #6b7280 }
+    [data-theme="light"] .arrow { stroke: #9ca3af }
+    [data-theme="light"] .arrow-head { fill: #9ca3af }
+    [data-theme="light"] .box-ai { fill: #c7d2fe }
+    [data-theme="light"] .box-warn { fill: #fef3c7 }
+    [data-theme="light"] .box-neutral { fill: #f9fafb; stroke: #d1d5db; stroke-width: 0.5 }
   </style>
 
   <defs>
@@ -43,10 +59,10 @@
     </marker>
   </defs>
 
-  <rect width="720" height="520" class="bg"/>
+  <rect width="720" height="544" class="bg"/>
 
   <text x="360" y="32" class="text-primary" text-anchor="middle" dominant-baseline="central" font-size="16" font-weight="700">Session 生命周期 (Session Lifecycle)</text>
-  <text x="360" y="54" class="text-secondary" text-anchor="middle" dominant-baseline="central" font-size="11">按 domain + tab —— 2 个状态，1 个入口，5 种终止原因</text>
+  <text x="360" y="54" class="text-secondary" text-anchor="middle" dominant-baseline="central" font-size="11">按 domain + tab —— 2 个状态，1 个入口，6 种终止原因</text>
 
   <!-- Idle state -->
   <rect x="70" y="110" width="240" height="140" rx="8" class="box-neutral"/>
@@ -75,27 +91,33 @@
   <text x="360" y="194" class="text-secondary" text-anchor="middle" dominant-baseline="central" font-size="9">detach 调试器 + 清理</text>
 
   <!-- Termination reasons -->
-  <rect x="70" y="296" width="580" height="184" rx="8" class="box-neutral"/>
-  <text x="90" y="320" class="text-primary" dominant-baseline="central" font-size="13" font-weight="700">终止原因 (5 种)</text>
-  <text x="90" y="338" class="text-secondary" dominant-baseline="central" font-size="10">任一触发都会 Active → Idle 并发出 session_ended 事件</text>
+  <rect x="70" y="296" width="580" height="224" rx="8" class="box-neutral"/>
+  <text x="90" y="320" class="text-primary" dominant-baseline="central" font-size="13" font-weight="700">终止原因 (6 种)</text>
+  <text x="90" y="338" class="text-secondary" dominant-baseline="central" font-size="10">任一触发都会 Active → Idle，发出带具体 reason 的 session_ended 事件</text>
 
   <rect x="90" y="358" width="260" height="32" rx="8" class="box-warn"/>
   <text x="108" y="374" class="text-primary" dominant-baseline="central" font-size="11" font-weight="600">expired</text>
-  <text x="340" y="374" class="text-secondary" text-anchor="end" dominant-baseline="central" font-size="9">TTL 超时（默认 15 分钟）</text>
+  <text x="340" y="374" class="text-secondary" text-anchor="end" dominant-baseline="central" font-size="9">TTL 到期（15 分钟，滚动）</text>
 
   <rect x="370" y="358" width="260" height="32" rx="8" class="box-warn"/>
   <text x="388" y="374" class="text-primary" dominant-baseline="central" font-size="11" font-weight="600">user_stopped</text>
-  <text x="620" y="374" class="text-secondary" text-anchor="end" dominant-baseline="central" font-size="9">popup 点了 Stop now</text>
+  <text x="620" y="374" class="text-secondary" text-anchor="end" dominant-baseline="central" font-size="9">Stop now / 调试条 Cancel / 移除域名</text>
 
   <rect x="90" y="398" width="260" height="32" rx="8" class="box-warn"/>
   <text x="108" y="414" class="text-primary" dominant-baseline="central" font-size="11" font-weight="600">tab_closed</text>
   <text x="340" y="414" class="text-secondary" text-anchor="end" dominant-baseline="central" font-size="9">chrome.tabs.onRemoved</text>
 
   <rect x="370" y="398" width="260" height="32" rx="8" class="box-warn"/>
-  <text x="388" y="414" class="text-primary" dominant-baseline="central" font-size="11" font-weight="600">allowlist removed</text>
-  <text x="620" y="414" class="text-secondary" text-anchor="end" dominant-baseline="central" font-size="9">options 里移除域名</text>
+  <text x="388" y="414" class="text-primary" dominant-baseline="central" font-size="11" font-weight="600">extension_reload</text>
+  <text x="620" y="414" class="text-secondary" text-anchor="end" dominant-baseline="central" font-size="9">dev 热重载 / Chrome 重启</text>
 
-  <rect x="90" y="438" width="540" height="32" rx="8" class="box-warn"/>
-  <text x="108" y="454" class="text-primary" dominant-baseline="central" font-size="11" font-weight="600">extension_reload</text>
-  <text x="620" y="454" class="text-secondary" text-anchor="end" dominant-baseline="central" font-size="9">dev 热重载 / Chrome 重启 / chrome.debugger.onDetach</text>
+  <rect x="90" y="438" width="260" height="32" rx="8" class="box-warn"/>
+  <text x="108" y="454" class="text-primary" dominant-baseline="central" font-size="11" font-weight="600">system_idle</text>
+  <text x="340" y="454" class="text-secondary" text-anchor="end" dominant-baseline="central" font-size="9">chrome.idle 30 分钟 (用户走开)</text>
+
+  <rect x="370" y="438" width="260" height="32" rx="8" class="box-warn"/>
+  <text x="388" y="454" class="text-primary" dominant-baseline="central" font-size="11" font-weight="600">screen_locked</text>
+  <text x="620" y="454" class="text-secondary" text-anchor="end" dominant-baseline="central" font-size="9">系统锁屏（立刻撤销）</text>
+
+  <text x="90" y="494" class="text-secondary" dominant-baseline="central" font-size="9">system_idle 与 screen_locked —— v3 拆分以提升审计精度（此前都记作 "expired"）</text>
 </svg>

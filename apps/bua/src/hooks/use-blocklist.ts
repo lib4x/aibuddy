@@ -1,27 +1,27 @@
 import { useCallback, useEffect, useState } from "react";
 
 import { useBridgeService } from "../context/bridge-context";
-import type { AllowlistEntry } from "../session-manager";
+import type { BlocklistEntry } from "../session-manager";
 
-export interface UseAllowlistResult {
-  entries: AllowlistEntry[] | null;
+export interface UseBlocklistResult {
+  entries: BlocklistEntry[] | null;
   loading: boolean;
   busy: boolean;
   error: string | null;
   refresh: () => Promise<void>;
-  add: (domain: string, ttlMs?: number) => Promise<void>;
+  add: (domain: string, note?: string) => Promise<void>;
   remove: (domain: string) => Promise<void>;
 }
 
-export function useAllowlist(): UseAllowlistResult {
+export function useBlocklist(): UseBlocklistResult {
   const svc = useBridgeService();
-  const [entries, setEntries] = useState<AllowlistEntry[] | null>(null);
+  const [entries, setEntries] = useState<BlocklistEntry[] | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const refresh = useCallback(async () => {
-    const next = await svc.listAllowlist();
+    const next = await svc.listBlocklist();
     setEntries(next);
   }, [svc]);
 
@@ -40,11 +40,11 @@ export function useAllowlist(): UseAllowlistResult {
   }, [refresh]);
 
   const add = useCallback(
-    async (domain: string, ttlMs?: number) => {
+    async (domain: string, note?: string) => {
       setBusy(true);
       setError(null);
       try {
-        await svc.addToAllowlist(domain, ttlMs);
+        await svc.addToBlocklist(domain, note);
         await refresh();
       } catch (err) {
         setError(err instanceof Error ? err.message : String(err));
@@ -61,7 +61,7 @@ export function useAllowlist(): UseAllowlistResult {
       setBusy(true);
       setError(null);
       try {
-        await svc.removeFromAllowlist(domain);
+        await svc.removeFromBlocklist(domain);
         await refresh();
       } catch (err) {
         setError(err instanceof Error ? err.message : String(err));

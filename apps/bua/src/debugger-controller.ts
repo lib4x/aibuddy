@@ -1,4 +1,12 @@
+import type { BrowserAxElement, BrowserEvaluateResult, BrowserExtractResult } from "@zapvol/common";
+
+import { waitForStableDom } from "./lib/dom-stability";
+import { detectObstacle } from "./lib/obstacle-detect";
+
 const CDP_PROTOCOL_VERSION = "1.3";
+
+/** Input-side element reference: either a CSS selector or a uid from the last extract. */
+export type ElementTarget = { selector: string } | { uid: string };
 
 export interface DebuggerController {
   attach(tabId: number): Promise<void>;
@@ -6,19 +14,67 @@ export interface DebuggerController {
   isAttached(tabId: number): boolean;
 
   navigate(tabId: number, url: string): Promise<void>;
-  click(tabId: number, selector: string): Promise<void>;
-  type(tabId: number, selector: string, text: string): Promise<void>;
+  click(tabId: number, target: ElementTarget): Promise<void>;
+  type(tabId: number, target: ElementTarget, text: string): Promise<void>;
+  hover(tabId: number, target: ElementTarget): Promise<void>;
   pressKey(tabId: number, key: string): Promise<void>;
   scroll(tabId: number, direction: "up" | "down", amount: number): Promise<void>;
   screenshot(tabId: number, fullPage: boolean): Promise<{ dataUrl: string }>;
-  extract(tabId: number, selector?: string): Promise<{ text: string; html: string }>;
-  waitFor(tabId: number, selector: string, timeoutMs: number): Promise<void>;
+  extract(tabId: number, selector?: string): Promise<BrowserExtractResult>;
+  evaluate(tabId: number, expression: string): Promise<BrowserEvaluateResult>;
+  waitFor(tabId: number, target: ElementTarget, timeoutMs: number): Promise<void>;
 }
 
 const DEFAULT_SCROLL_AMOUNT = 600;
 const DEFAULT_WAIT_TIMEOUT_MS = 10_000;
 const WAIT_POLL_INTERVAL_MS = 200;
-const EXTRACT_MAX_HTML_CHARS = 10_000;
+// innerText on long pages (huge GitHub issue threads, infinite-scroll feeds) can reach
+// 5–10 MB. Without a cap, a single extract can blow up the WS message and exhaust agent
+// context. 50K chars ≈ ~12K tokens — generous enough for normal pages, hard ceiling for pathological ones.
+const EXTRACT_MAX_TEXT_CHARS = 50_000;
+// Markdown is more information-dense than innerText (headings, lists, links retained)
+// so we can afford a smaller budget. Keeps the common case under one model-turn chunk.
+const EXTRACT_MAX_MARKDOWN_CHARS = 30_000;
+// Cap on interactive elements surfaced with uids. Very dense pages (Twitter feed,
+// spreadsheets) can have hundreds; the agent gets overwhelmed and tokens blow up.
+// Agents that need more can extract a narrower selector.
+const EXTRACT_MAX_ELEMENTS = 200;
+// evaluate result serialization cap. Exceeding returns a truncated preview so agents
+// get *something* actionable without blowing context. 8KB ≈ 2K tokens — room for a
+// small list/object but not a full-page scrape.
+const EVALUATE_MAX_VALUE_CHARS = 8_000;
+const EVALUATE_TIMEOUT_MS = 10_000;
+// Default screenshot output is JPEG q=80: roughly 5–10× smaller than PNG for the same
+// scene, and lossy compression at this quality is invisible to vision models that consume
+// these images. PNG is reachable later by extending the action schema with a `format` field.
+const SCREENSHOT_JPEG_QUALITY = 80;
+
+// Interactive ARIA roles we care about for uid assignment. Non-interactive roles
+// (heading, row, cell, text) are already conveyed via the markdown branch; exposing
+// them as uid'd elements just inflates the list without helping the agent.
+const INTERACTIVE_ROLES = new Set([
+  "button",
+  "link",
+  "textbox",
+  "searchbox",
+  "combobox",
+  "checkbox",
+  "radio",
+  "switch",
+  "slider",
+  "spinbutton",
+  "menuitem",
+  "menuitemcheckbox",
+  "menuitemradio",
+  "tab",
+  "option",
+  "treeitem",
+  "gridcell",
+]);
+
+const ANTI_WEBDRIVER_SOURCE = `(() => {
+  try { Object.defineProperty(navigator, 'webdriver', { get: () => false, configurable: true }); } catch {}
+})();`;
 
 const KEY_MAP: Record<string, { key: string; code: string; windowsVirtualKeyCode: number }> = {
   Enter: { key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 },
@@ -39,6 +95,39 @@ const KEY_MAP: Record<string, { key: string; code: string; windowsVirtualKeyCode
 
 export function createDebuggerController(): DebuggerController {
   const attached = new Set<number>();
+  // tabId → uid → backendNodeId. Repopulated on every extract, cleared on navigate.
+  // Keys = uids like "e0" that the agent passes back to click/type/wait_for.
+  const uidCaches = new Map<number, Map<string, number>>();
+  // Tabs currently inside an `evaluate` call. Used by the dialog listener to decide
+  // whether to auto-dismiss a page-triggered `alert/confirm/prompt`. Outside of
+  // evaluate we leave dialogs alone so the user can see them; inside evaluate we
+  // MUST dismiss or the CDP call hangs indefinitely waiting for the promise to resolve.
+  const evaluateInProgress = new Set<number>();
+
+  chrome.debugger.onEvent.addListener((source, method, params) => {
+    const tabId = source.tabId;
+    if (typeof tabId !== "number") return;
+
+    // uid cache invalidates on main-frame navigation. Does NOT fire for SPA route
+    // changes that don't reload the document, so cached uids survive React re-renders.
+    if (method === "Page.frameNavigated") {
+      uidCaches.delete(tabId);
+      return;
+    }
+
+    if (method === "Page.javascriptDialogOpening") {
+      if (!evaluateInProgress.has(tabId)) return;
+      const dialog = (params ?? {}) as { type?: "alert" | "confirm" | "prompt" | "beforeunload" };
+      // Default to "accept" for alert / beforeunload (non-interactive info),
+      // "dismiss" for confirm / prompt (we have no way to ask the agent what to
+      // answer mid-evaluate). Agents that need to answer a prompt should build the
+      // flow across multiple actions.
+      const accept = dialog.type === "alert" || dialog.type === "beforeunload";
+      void chrome.debugger.sendCommand({ tabId }, "Page.handleJavaScriptDialog", { accept }).catch((err) => {
+        console.warn("[zapvol] handleJavaScriptDialog failed", tabId, err);
+      });
+    }
+  });
 
   return {
     isAttached(tabId) {
@@ -47,20 +136,45 @@ export function createDebuggerController(): DebuggerController {
 
     async attach(tabId) {
       if (attached.has(tabId)) return;
+      let didFreshAttach = false;
       try {
         await chrome.debugger.attach({ tabId }, CDP_PROTOCOL_VERSION);
+        didFreshAttach = true;
       } catch (err) {
         // SW restart may leave Chrome with a lingering attachment; reclaim it silently.
         const message = err instanceof Error ? err.message : String(err);
         if (!/already attached/i.test(message)) throw err;
       }
+      // Enable the CDP domains we need. If any of these fail we're in a broken
+      // half-state — roll back the fresh attach so the next attach() starts clean,
+      // and never add to the in-memory set (which gates isAttached / detach).
+      try {
+        await sendCommand(tabId, "Page.enable");
+        await sendCommand(tabId, "DOM.enable");
+        await sendCommand(tabId, "Runtime.enable");
+        await sendCommand(tabId, "Accessibility.enable");
+        // Hide `navigator.webdriver === true` before any page script runs. Some
+        // bot-sensitive sites (Cloudflare-fronted, ticketing, banking) gate on this
+        // flag and either refuse service or show a CAPTCHA. The override is
+        // re-installed on every new document so it survives navigation.
+        await sendCommand(tabId, "Page.addScriptToEvaluateOnNewDocument", {
+          source: ANTI_WEBDRIVER_SOURCE,
+        });
+      } catch (err) {
+        if (didFreshAttach) {
+          try {
+            await chrome.debugger.detach({ tabId });
+          } catch (detachErr) {
+            console.warn("[zapvol] debugger detach during attach-rollback failed", tabId, detachErr);
+          }
+        }
+        throw err;
+      }
       attached.add(tabId);
-      await sendCommand(tabId, "Page.enable");
-      await sendCommand(tabId, "DOM.enable");
-      await sendCommand(tabId, "Runtime.enable");
     },
 
     async detach(tabId) {
+      uidCaches.delete(tabId);
       if (!attached.has(tabId)) return;
       try {
         await chrome.debugger.detach({ tabId });
@@ -71,11 +185,15 @@ export function createDebuggerController(): DebuggerController {
     },
 
     async navigate(tabId, url) {
+      // Pre-clear the cache so in-flight clicks mid-navigate can't accidentally
+      // resolve against stale backendNodeIds (Page.frameNavigated also fires, but
+      // its delivery is async relative to this call).
+      uidCaches.delete(tabId);
       await sendCommand(tabId, "Page.navigate", { url });
     },
 
-    async click(tabId, selector) {
-      const { x, y } = await resolveElementCenter(tabId, selector);
+    async click(tabId, target) {
+      const { x, y } = await resolveTargetCenter(tabId, target, uidCaches);
       await sendCommand(tabId, "Input.dispatchMouseEvent", {
         type: "mousePressed",
         x,
@@ -90,20 +208,34 @@ export function createDebuggerController(): DebuggerController {
         button: "left",
         clickCount: 1,
       });
+      await settleAfterMutation(tabId, uidCaches);
     },
 
-    async type(tabId, selector, text) {
-      const focused = await evaluateJson<boolean>(
-        tabId,
-        `(() => {
-          const el = document.querySelector(${JSON.stringify(selector)});
-          if (!el) return false;
-          if (typeof el.focus === "function") el.focus();
-          return true;
-        })()`,
-      );
-      if (!focused) throw new ElementNotFoundError(selector);
+    async type(tabId, target, text) {
+      if ("uid" in target) {
+        const backendNodeId = lookupUid(tabId, target.uid, uidCaches);
+        // DOM.focus accepts backendNodeId directly — no selector round-trip needed.
+        await sendCommand(tabId, "DOM.focus", { backendNodeId });
+      } else {
+        const focused = await evaluateJson<boolean>(
+          tabId,
+          `(() => {
+            const el = document.querySelector(${JSON.stringify(target.selector)});
+            if (!el) return false;
+            if (typeof el.focus === "function") el.focus();
+            return true;
+          })()`,
+        );
+        if (!focused) throw new ElementNotFoundError(target.selector);
+      }
       await sendCommand(tabId, "Input.insertText", { text });
+      await settleAfterMutation(tabId, uidCaches);
+    },
+
+    async hover(tabId, target) {
+      const { x, y } = await resolveTargetCenter(tabId, target, uidCaches);
+      await sendCommand(tabId, "Input.dispatchMouseEvent", { type: "mouseMoved", x, y });
+      await settleAfterMutation(tabId, uidCaches);
     },
 
     async pressKey(tabId, key) {
@@ -111,6 +243,56 @@ export function createDebuggerController(): DebuggerController {
       if (!mapped) throw new Error(`unsupported key: ${key}`);
       await sendCommand(tabId, "Input.dispatchKeyEvent", { type: "keyDown", ...mapped });
       await sendCommand(tabId, "Input.dispatchKeyEvent", { type: "keyUp", ...mapped });
+      await settleAfterMutation(tabId, uidCaches);
+    },
+
+    async evaluate(tabId, expression) {
+      // Wrap in an arrow-IIFE so the agent's `return …` body is valid. Bare
+      // expressions (`document.title`) won't produce a value under this wrapper —
+      // document the convention clearly in the tool prompt.
+      const wrapped = `(() => { ${expression} })()`;
+      evaluateInProgress.add(tabId);
+      try {
+        const res = await sendCommand<{
+          result: { type: string; value?: unknown; description?: string };
+          exceptionDetails?: { text?: string; exception?: { description?: string } };
+        }>(tabId, "Runtime.evaluate", {
+          expression: wrapped,
+          returnByValue: true,
+          awaitPromise: true,
+          // userGesture=true unblocks APIs that need one (e.g. navigator.clipboard.writeText).
+          userGesture: true,
+          timeout: EVALUATE_TIMEOUT_MS,
+        });
+        if (res.exceptionDetails) {
+          const message =
+            res.exceptionDetails.exception?.description ?? res.exceptionDetails.text ?? "evaluate threw";
+          throw new EvaluateError(message);
+        }
+        const { type, value, description } = res.result;
+        if (value !== undefined) {
+          let serialized: string;
+          try {
+            serialized = JSON.stringify(value);
+          } catch {
+            // Circular or otherwise non-round-trippable; fall through to description-only.
+            return { type, description: description ?? "[unserializable value]" };
+          }
+          if (serialized.length > EVALUATE_MAX_VALUE_CHARS) {
+            return {
+              type,
+              truncated: true,
+              preview:
+                serialized.slice(0, EVALUATE_MAX_VALUE_CHARS) +
+                `…[truncated ${serialized.length - EVALUATE_MAX_VALUE_CHARS} chars]`,
+            };
+          }
+          return { type, value };
+        }
+        return description !== undefined ? { type, description } : { type };
+      } finally {
+        evaluateInProgress.delete(tabId);
+      }
     },
 
     async scroll(tabId, direction, amount) {
@@ -118,54 +300,62 @@ export function createDebuggerController(): DebuggerController {
       await sendCommand(tabId, "Runtime.evaluate", {
         expression: `window.scrollBy(0, ${delta})`,
       });
+      // Scroll-triggered lazy-load / IntersectionObserver mutations are common
+      // (infinite feeds, image galleries). Settle before returning so the next
+      // extract captures the newly-loaded content rather than a blank region.
+      await settleAfterMutation(tabId, uidCaches);
     },
 
     async screenshot(tabId, fullPage) {
       const res = await sendCommand<{ data: string }>(tabId, "Page.captureScreenshot", {
-        format: "png",
+        format: "jpeg",
+        quality: SCREENSHOT_JPEG_QUALITY,
         captureBeyondViewport: fullPage,
       });
-      return { dataUrl: `data:image/png;base64,${res.data}` };
+      return { dataUrl: `data:image/jpeg;base64,${res.data}` };
     },
 
     async extract(tabId, selector) {
       const sel = selector ?? "body";
-      const value = await evaluateJson<{ text: string; html: string } | null>(
+      const pageView = await evaluateJson<PageExtractOutput | null>(
         tabId,
-        `(() => {
-          const el = document.querySelector(${JSON.stringify(sel)});
-          if (!el) return null;
-          const MAX_HTML = ${EXTRACT_MAX_HTML_CHARS};
-          const rawHtml = el.outerHTML;
-          const html = rawHtml.length > MAX_HTML
-            ? rawHtml.slice(0, MAX_HTML) + "…[truncated " + (rawHtml.length - MAX_HTML) + " chars]"
-            : rawHtml;
-          return {
-            text: ("innerText" in el ? el.innerText : null) ?? el.textContent ?? "",
-            html,
-          };
-        })()`,
+        buildExtractScript(sel, EXTRACT_MAX_TEXT_CHARS, EXTRACT_MAX_MARKDOWN_CHARS),
       );
-      if (!value) throw new ElementNotFoundError(sel);
-      return value;
+      if (!pageView) throw new ElementNotFoundError(sel);
+
+      // AX tree → uid'd interactive elements. Runs after the text/markdown pass
+      // (they share the same tab). Failures here are non-fatal: the agent can still
+      // read markdown + selector-click its way around.
+      let elements: BrowserAxElement[] = [];
+      try {
+        elements = await extractAxElements(tabId, uidCaches);
+      } catch (err) {
+        console.warn("[zapvol] AX tree extraction failed — returning empty elements", err);
+        uidCaches.delete(tabId);
+      }
+
+      const { text, markdown, page } = pageView;
+      const obstacle = detectObstacle({
+        url: page.url,
+        title: page.title,
+        markdown,
+        elements,
+        captchaFrame: page.captchaFrame,
+      });
+      const result: BrowserExtractResult = { text, markdown, elements };
+      if (obstacle) result.obstacle = obstacle;
+      return result;
     },
 
-    async waitFor(tabId, selector, timeoutMs) {
+    async waitFor(tabId, target, timeoutMs) {
       const deadline = Date.now() + (timeoutMs || DEFAULT_WAIT_TIMEOUT_MS);
+      const label = "uid" in target ? target.uid : target.selector;
       while (Date.now() < deadline) {
-        const visible = await evaluateJson<boolean>(
-          tabId,
-          `(() => {
-            const el = document.querySelector(${JSON.stringify(selector)});
-            if (!el) return false;
-            const r = el.getBoundingClientRect();
-            return r.width > 0 && r.height > 0;
-          })()`,
-        );
+        const visible = await isTargetVisible(tabId, target, uidCaches);
         if (visible) return;
         await sleep(WAIT_POLL_INTERVAL_MS);
       }
-      throw new TimeoutError(`waiting for ${selector}`);
+      throw new TimeoutError(`waiting for ${label}`);
     },
   };
 }
@@ -184,7 +374,57 @@ export class TimeoutError extends Error {
   }
 }
 
-async function resolveElementCenter(tabId: number, selector: string): Promise<{ x: number; y: number }> {
+export class StaleUidError extends Error {
+  constructor(uid: string) {
+    super(`uid ${uid} is not in the cache — call extract again to refresh element ids`);
+    this.name = "StaleUidError";
+  }
+}
+
+export class EvaluateError extends Error {
+  constructor(message: string) {
+    super(`evaluate failed: ${message}`);
+    this.name = "EvaluateError";
+  }
+}
+
+function lookupUid(tabId: number, uid: string, caches: Map<number, Map<string, number>>): number {
+  const backendNodeId = caches.get(tabId)?.get(uid);
+  if (typeof backendNodeId !== "number") throw new StaleUidError(uid);
+  return backendNodeId;
+}
+
+async function resolveTargetCenter(
+  tabId: number,
+  target: ElementTarget,
+  caches: Map<number, Map<string, number>>,
+): Promise<{ x: number; y: number }> {
+  if ("uid" in target) {
+    const backendNodeId = lookupUid(tabId, target.uid, caches);
+    try {
+      await sendCommand(tabId, "DOM.scrollIntoViewIfNeeded", { backendNodeId });
+    } catch {
+      // Some elements (offscreen detached, display:none) can't scroll. Fall through
+      // and let getBoxModel error out instead — cleaner error path.
+    }
+    try {
+      const res = await sendCommand<{ model: { content: number[] } }>(tabId, "DOM.getBoxModel", { backendNodeId });
+      // `content` is [x1,y1, x2,y2, x3,y3, x4,y4] (tl, tr, br, bl). Midpoint is the
+      // average, which is equivalent to center.x/y for axis-aligned boxes.
+      const content = res.model.content;
+      if (!content || content.length < 8) throw new ElementNotFoundError(target.uid);
+      const x = (content[0]! + content[2]! + content[4]! + content[6]!) / 4;
+      const y = (content[1]! + content[3]! + content[5]! + content[7]!) / 4;
+      return { x, y };
+    } catch (err) {
+      // getBoxModel throws when the backend node is gone (element was removed).
+      // Treat as element_not_found rather than stale — the uid existed, the DOM moved.
+      const message = err instanceof Error ? err.message : String(err);
+      throw new ElementNotFoundError(`${target.uid} (${message})`);
+    }
+  }
+
+  const selector = target.selector;
   const value = await evaluateJson<{ x: number; y: number } | null>(
     tabId,
     `(() => {
@@ -199,6 +439,209 @@ async function resolveElementCenter(tabId: number, selector: string): Promise<{ 
   return value;
 }
 
+async function isTargetVisible(
+  tabId: number,
+  target: ElementTarget,
+  caches: Map<number, Map<string, number>>,
+): Promise<boolean> {
+  if ("uid" in target) {
+    const backendNodeId = lookupUid(tabId, target.uid, caches);
+    try {
+      const res = await sendCommand<{ model: { width: number; height: number } }>(tabId, "DOM.getBoxModel", {
+        backendNodeId,
+      });
+      return res.model.width > 0 && res.model.height > 0;
+    } catch {
+      return false;
+    }
+  }
+  return await evaluateJson<boolean>(
+    tabId,
+    `(() => {
+      const el = document.querySelector(${JSON.stringify(target.selector)});
+      if (!el) return false;
+      const r = el.getBoundingClientRect();
+      return r.width > 0 && r.height > 0;
+    })()`,
+  );
+}
+
+interface AxNode {
+  nodeId: string;
+  backendDOMNodeId?: number;
+  role?: { value?: string };
+  name?: { value?: string };
+  value?: { value?: string };
+  ignored?: boolean;
+  properties?: Array<{ name: string; value?: { value?: unknown } }>;
+}
+
+async function extractAxElements(
+  tabId: number,
+  caches: Map<number, Map<string, number>>,
+): Promise<BrowserAxElement[]> {
+  const res = await sendCommand<{ nodes: AxNode[] }>(tabId, "Accessibility.getFullAXTree", {});
+  const cache = new Map<string, number>();
+  const elements: BrowserAxElement[] = [];
+  let counter = 0;
+
+  for (const node of res.nodes) {
+    if (node.ignored) continue;
+    if (elements.length >= EXTRACT_MAX_ELEMENTS) break;
+    const role = node.role?.value;
+    if (!role || !INTERACTIVE_ROLES.has(role)) continue;
+    // Focusable+named nodes without a backend DOM id exist (e.g. inline ARIA nodes
+    // composed from multiple DOM bits). They can't be clicked via CDP — skip them
+    // rather than handing the agent a uid that never resolves.
+    if (typeof node.backendDOMNodeId !== "number") continue;
+
+    const uid = `e${counter++}`;
+    cache.set(uid, node.backendDOMNodeId);
+    const el: BrowserAxElement = { uid, role };
+    const name = node.name?.value?.trim();
+    if (name) el.name = name.length > 200 ? `${name.slice(0, 200)}…` : name;
+    const value = node.value?.value?.trim();
+    if (value) el.value = value.length > 200 ? `${value.slice(0, 200)}…` : value;
+    const focusable = node.properties?.find((p) => p.name === "focusable")?.value?.value;
+    if (focusable === true) el.visible = true;
+    elements.push(el);
+  }
+
+  caches.set(tabId, cache);
+  return elements;
+}
+
+/**
+ * Self-contained page-context script. Extracts both raw innerText (for direct quotes)
+ * and a Markdown rendering of the subtree rooted at `selector`. The Markdown pass
+ * aggressively skips nav/footer/aside/fixed overlays that dominate modern sites with
+ * no information value for the agent.
+ *
+ * Kept as a function-returning-string so JSON.stringify in the injected code path
+ * escapes the selector cleanly. The script body itself must not reference any
+ * module-scope identifiers — it runs in the page world.
+ */
+function buildExtractScript(selector: string, maxText: number, maxMarkdown: number): string {
+  return `(() => {
+    const el = document.querySelector(${JSON.stringify(selector)});
+    if (!el) return null;
+    const MAX_TEXT = ${maxText};
+    const MAX_MD = ${maxMarkdown};
+    const SKIP_TAGS = new Set(["SCRIPT","STYLE","NOSCRIPT","TEMPLATE","IFRAME","NAV","FOOTER","ASIDE","HEADER","SVG","CANVAS"]);
+    const isSkippedOverlay = (e) => {
+      try {
+        const s = getComputedStyle(e);
+        if (s.display === "none" || s.visibility === "hidden") return true;
+        if ((s.position === "fixed" || s.position === "sticky") && Number(s.zIndex || 0) > 100) {
+          const r = e.getBoundingClientRect();
+          // Full-viewport overlays (cookie banners, modals, chat widgets) — skip.
+          if (r.width > window.innerWidth * 0.9 || r.height > window.innerHeight * 0.8) return true;
+        }
+      } catch {}
+      return false;
+    };
+    const esc = (s) => s.replace(/([\\\\\`*_{}\\[\\]()#+\\-.!|])/g, "\\\\$1");
+
+    const walk = (node) => {
+      if (node.nodeType === 3) return node.textContent || "";
+      if (node.nodeType !== 1) return "";
+      const e = node;
+      if (SKIP_TAGS.has(e.tagName)) return "";
+      if (e.getAttribute && e.getAttribute("aria-hidden") === "true") return "";
+      if (isSkippedOverlay(e)) return "";
+      const tag = e.tagName;
+      const inner = () => Array.from(e.childNodes).map(walk).join("");
+      switch (tag) {
+        case "H1": return "\\n\\n# " + inner().trim() + "\\n\\n";
+        case "H2": return "\\n\\n## " + inner().trim() + "\\n\\n";
+        case "H3": return "\\n\\n### " + inner().trim() + "\\n\\n";
+        case "H4": return "\\n\\n#### " + inner().trim() + "\\n\\n";
+        case "H5": return "\\n\\n##### " + inner().trim() + "\\n\\n";
+        case "H6": return "\\n\\n###### " + inner().trim() + "\\n\\n";
+        case "P": return "\\n\\n" + inner() + "\\n\\n";
+        case "BR": return "\\n";
+        case "HR": return "\\n\\n---\\n\\n";
+        case "STRONG": case "B": return "**" + inner() + "**";
+        case "EM": case "I": return "*" + inner() + "*";
+        case "CODE": return "\`" + (e.textContent || "") + "\`";
+        case "PRE": return "\\n\\n\\\`\\\`\\\`\\n" + (e.textContent || "") + "\\n\\\`\\\`\\\`\\n\\n";
+        case "A": {
+          const href = e.getAttribute("href") || "";
+          const text = inner().trim();
+          if (!text) return "";
+          if (!href || href.startsWith("javascript:")) return text;
+          return "[" + text + "](" + href + ")";
+        }
+        case "UL": case "OL": {
+          const items = Array.from(e.children).filter((c) => c.tagName === "LI");
+          if (!items.length) return inner();
+          return "\\n" + items.map((li, i) => {
+            const marker = tag === "OL" ? (i + 1) + "." : "-";
+            const t = Array.from(li.childNodes).map(walk).join("").trim().replace(/\\n+/g, " ");
+            return marker + " " + t;
+          }).join("\\n") + "\\n";
+        }
+        case "LI": return "";
+        case "TABLE": {
+          const rows = Array.from(e.querySelectorAll("tr")).map((tr) =>
+            Array.from(tr.children).map((c) => Array.from(c.childNodes).map(walk).join("").trim().replace(/\\|/g, "\\\\|")));
+          if (!rows.length) return "";
+          const header = rows[0];
+          const sep = header.map(() => "---");
+          return "\\n\\n| " + header.join(" | ") + " |\\n| " + sep.join(" | ") + " |\\n" +
+                 rows.slice(1).map((r) => "| " + r.join(" | ") + " |").join("\\n") + "\\n\\n";
+        }
+        case "IMG": {
+          const alt = e.getAttribute("alt") || "";
+          return alt ? "![" + alt + "]" : "";
+        }
+        case "INPUT": case "TEXTAREA": case "SELECT":
+        case "BUTTON": {
+          // Surfaced via the elements[] list with a uid; skip in the markdown stream
+          // so the agent isn't tempted to "click by label text".
+          return "";
+        }
+        default:
+          return inner();
+      }
+    };
+
+    const rawText = (("innerText" in el ? el.innerText : null) ?? el.textContent ?? "");
+    const text = rawText.length > MAX_TEXT
+      ? rawText.slice(0, MAX_TEXT) + "…[truncated " + (rawText.length - MAX_TEXT) + " chars]"
+      : rawText;
+    let markdown = walk(el).replace(/\\n{3,}/g, "\\n\\n").trim();
+    if (markdown.length > MAX_MD) {
+      markdown = markdown.slice(0, MAX_MD) + "\\n…[truncated " + (markdown.length - MAX_MD) + " chars]";
+    }
+
+    // ─── Page-scoped signals for the obstacle classifier ────────────────
+    // Only the things the page can see go here. URL/title text matching, AX-tree
+    // role/name inspection, and aggregate scoring all run in TypeScript via
+    // detectObstacle() so they're testable and easy to tune without re-injecting.
+    const captchaFrame = !!document.querySelector(
+      "iframe[src*='hcaptcha'], iframe[src*='recaptcha'], iframe[src*='captcha'], iframe[src*='challenges.cloudflare.com'], div.cf-turnstile, #cf-challenge-running",
+    );
+    const page = {
+      url: String(location.href || ""),
+      title: String(document.title || ""),
+      captchaFrame,
+    };
+
+    return { text, markdown, page };
+  })()`;
+}
+
+interface PageExtractOutput {
+  text: string;
+  markdown: string;
+  page: {
+    url: string;
+    title: string;
+    captchaFrame: boolean;
+  };
+}
+
 async function evaluateJson<T>(tabId: number, expression: string): Promise<T> {
   const res = await sendCommand<{
     result: { value?: T };
@@ -208,6 +651,41 @@ async function evaluateJson<T>(tabId: number, expression: string): Promise<T> {
     throw new Error(`evaluate failed: ${res.exceptionDetails.text}`);
   }
   return res.result.value as T;
+}
+
+/**
+ * Runtime.evaluate with `awaitPromise: true`. Used by the DOM-stability script
+ * (which returns a Promise that resolves once the page settles). Kept separate
+ * from evaluateJson so synchronous helpers don't pay the round-trip wait.
+ */
+async function evaluateAwait<T>(tabId: number, expression: string): Promise<T> {
+  const res = await sendCommand<{
+    result: { value?: T };
+    exceptionDetails?: { text: string };
+  }>(tabId, "Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true });
+  if (res.exceptionDetails) {
+    throw new Error(`evaluate (awaitPromise) failed: ${res.exceptionDetails.text}`);
+  }
+  return res.result.value as T;
+}
+
+/**
+ * Await DOM settling after a mutating input. Also covers the SPA-route-change
+ * gap: if `location.href` changed during the wait, Page.frameNavigated almost
+ * certainly didn't fire (React Router / history.pushState), so the uid cache
+ * would otherwise survive an effectively-new page. Invalidate proactively.
+ *
+ * Best-effort: a thrown script (tab closed mid-wait, debugger detached) is
+ * logged, not rethrown — the mutating action itself already succeeded from
+ * CDP's POV, and failing the settle would give a misleading error.
+ */
+async function settleAfterMutation(tabId: number, caches: Map<number, Map<string, number>>): Promise<void> {
+  try {
+    const result = await waitForStableDom((expression) => evaluateAwait(tabId, expression));
+    if (result.urlChanged) caches.delete(tabId);
+  } catch (err) {
+    console.warn("[zapvol] DOM stability wait failed", tabId, err);
+  }
 }
 
 async function sendCommand<T = unknown>(tabId: number, method: string, params?: Record<string, unknown>): Promise<T> {

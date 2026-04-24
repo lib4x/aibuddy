@@ -22,9 +22,10 @@ export interface BrowserBridge {
   /**
    * Dispatch a browser action to the user's connected extension and await the result.
    *
-   * The extension validates allowlist + active session on the target domain before
-   * performing any CDP call. Scope failures return `{ ok: false, error: { code: "scope_violation", ... } }`
-   * and should be surfaced to the agent as terminal errors — do not retry blindly.
+   * The extension checks the domain blocklist before performing any CDP call, and
+   * auto-creates a session on the target tab on first action. Blocklist hits return
+   * `{ ok: false, error: { code: "domain_blocked", ... } }` and should be surfaced
+   * to the agent as terminal errors — do not retry blindly on a different tab.
    *
    * Implementations should time-box the round-trip (default a few seconds for reads,
    * longer for `wait_for` / `navigate`) and return `{ error: { code: "timeout", ... } }`

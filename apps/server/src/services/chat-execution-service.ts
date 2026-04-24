@@ -29,7 +29,7 @@ import {
   extractMemories,
   getMemoryWorkspace,
   NodeSandbox,
-  runAgentStream,
+  runAgentRound,
   zapvolContextSchema,
 } from "@zapvol/backend";
 
@@ -189,7 +189,7 @@ export function createChatExecutionService() {
         });
         context.addReminder("Never use emojis or special symbols in the output.");
 
-        const { agentStream, stepUsages } = await runAgentStream({
+        const { agentStream, stepUsages } = await runAgentRound({
           context,
           modelId: agentConfig.modelId,
           maxSteps: agentConfig.maxSteps,

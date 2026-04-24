@@ -1,0 +1,190 @@
+---
+import { Icon } from "astro-icon/components";
+
+// "Ship Anywhere" — the operational half of the page.
+// Left column: surfaces the user sees. Right column: sandboxes where tools run.
+const surfaces = [
+  {
+    icon: "ph:browser-bold",
+    name: "Web app",
+    stack: "Hono + React 19",
+    detail: "PostgreSQL-backed, streaming SSE, resumable mid-run.",
+  },
+  {
+    icon: "ph:desktop-bold",
+    name: "Desktop app",
+    stack: "Electron + SQLite",
+    detail: "Local-first, keys encrypted via safeStorage, offline-capable.",
+  },
+  {
+    icon: "ph:puzzle-piece-bold",
+    name: "Chrome extension",
+    stack: "MV3 + WXT",
+    detail: "BUA drives your already-logged-in browser via CDP.",
+  },
+]
+
+const sandboxes = [
+  {
+    icon: "ph:terminal-window-bold",
+    name: "Node",
+    stack: "local dev",
+    detail: "Zero-setup loop — tools run in-process for fastest iteration.",
+  },
+  {
+    icon: "ph:cloud-bold",
+    name: "Daytona",
+    stack: "managed VM",
+    detail: "Persistent Linux workspace per task, stateful across rounds.",
+  },
+  {
+    icon: "ph:lightning-bold",
+    name: "E2B",
+    stack: "firecracker",
+    detail: "Fresh micro-VM per task, ~200ms cold start, ephemeral.",
+  },
+]
+---
+
+<section id="ship" class="relative">
+  <div class="bg-grid absolute inset-0"></div>
+
+  <div class="relative mx-auto max-w-[1200px] px-6 py-24 sm:py-32">
+    <div class="mx-auto max-w-2xl text-center">
+      <p class="mb-3 text-[11px] font-semibold uppercase tracking-[0.2em] text-text-tertiary">
+        Ship anywhere
+      </p>
+      <h2 class="text-3xl font-extrabold tracking-tight text-text-primary sm:text-4xl">
+        One codebase, <span class="text-gradient">everywhere the work happens</span>
+      </h2>
+      <p class="mt-4 text-base leading-relaxed text-text-secondary">
+        Same agent behavior across three surfaces and three sandbox providers.
+        The only thing that changes is where data lives and where tools run.
+      </p>
+    </div>
+
+    <div class="mt-14 grid grid-cols-1 gap-10 lg:grid-cols-2 lg:gap-16">
+      <!-- Surfaces column -->
+      <div>
+        <div class="ship-col-head">
+          <span class="ship-col-marker">①</span>
+          <span class="ship-col-eyebrow">Surfaces</span>
+          <span class="ship-col-sub">where the user meets the agent</span>
+        </div>
+
+        <div class="mt-5 space-y-3">
+          {surfaces.map((s) => (
+            <div class="ship-row">
+              <span class="ship-icon">
+                <Icon name={s.icon} class="h-5 w-5" />
+              </span>
+              <div class="min-w-0 flex-1">
+                <div class="flex items-baseline gap-2">
+                  <span class="ship-name">{s.name}</span>
+                  <span class="ship-stack">{s.stack}</span>
+                </div>
+                <p class="mt-1 text-[13px] leading-relaxed text-text-secondary">
+                  {s.detail}
+                </p>
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      <!-- Sandboxes column -->
+      <div>
+        <div class="ship-col-head">
+          <span class="ship-col-marker">②</span>
+          <span class="ship-col-eyebrow">Sandboxes</span>
+          <span class="ship-col-sub">where the tools actually run</span>
+        </div>
+
+        <div class="mt-5 space-y-3">
+          {sandboxes.map((s) => (
+            <div class="ship-row">
+              <span class="ship-icon">
+                <Icon name={s.icon} class="h-5 w-5" />
+              </span>
+              <div class="min-w-0 flex-1">
+                <div class="flex items-baseline gap-2">
+                  <span class="ship-name">{s.name}</span>
+                  <span class="ship-stack">{s.stack}</span>
+                </div>
+                <p class="mt-1 text-[13px] leading-relaxed text-text-secondary">
+                  {s.detail}
+                </p>
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+
+    <!-- Footer row: key property that both columns share -->
+    <div class="mx-auto mt-12 flex max-w-2xl items-center gap-3 rounded-xl border border-border-subtle bg-surface-overlay/40 px-5 py-4 text-[13px]">
+      <Icon name="ph:shuffle-bold" class="h-4 w-4 shrink-0 text-accent" />
+      <span class="text-text-secondary">
+        <span class="font-semibold text-text-primary">Dependency-inverted</span> —
+        swap a sandbox provider without touching agent code. Capability-gated tools hide what a sandbox can't do.
+      </span>
+    </div>
+  </div>
+</section>
+
+<style>
+  .ship-col-head {
+    display: flex;
+    align-items: baseline;
+    gap: 0.5rem;
+  }
+  .ship-col-marker {
+    font-family: var(--font-mono);
+    font-size: 18px;
+    font-weight: 700;
+    color: var(--color-accent);
+    line-height: 1;
+  }
+  .ship-col-eyebrow {
+    font-size: 15px;
+    font-weight: 700;
+    color: var(--t-text-primary);
+  }
+  .ship-col-sub {
+    font-size: 12px;
+    color: var(--t-text-tertiary);
+  }
+  .ship-row {
+    display: flex;
+    gap: 14px;
+    padding: 14px 16px;
+    border-radius: 12px;
+    border: 1px solid var(--t-border-subtle);
+    background: var(--t-card-bg);
+    transition: border-color 0.2s ease, transform 0.2s ease;
+  }
+  .ship-row:hover {
+    border-color: color-mix(in oklab, var(--color-accent) 40%, transparent);
+  }
+  .ship-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 36px;
+    height: 36px;
+    border-radius: 9px;
+    background: color-mix(in oklab, var(--color-accent) 10%, transparent);
+    color: var(--color-accent);
+    flex-shrink: 0;
+  }
+  .ship-name {
+    font-size: 14px;
+    font-weight: 700;
+    color: var(--t-text-primary);
+  }
+  .ship-stack {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--t-text-tertiary);
+  }
+</style>

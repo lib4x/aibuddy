@@ -5,16 +5,24 @@
  * createStepCompactor — 运行时动态压缩
  */
 
-import { generateId, type ModelMessage, type StepResult, type ToolSet } from "ai";
+import { generateId, type ModelMessage } from "ai";
 
 import type { ZapvolMessage } from "@zapvol/common";
 
 import type { CompactionCheckpoint } from "../types";
 import { restoreRoundCompactions } from "./compaction-restorer";
-import { BUDGET_RATIO } from "./config";
+import { BUDGET_RATIO, TAIL_CEILING_RATIO } from "./config";
+import { offloadUserInput } from "./offload";
 import { formatRoundSummary } from "./round-summarizer";
 import { compact } from "./step-compactor";
-import type { CompactionDeps, IndexedRound, MessageCompaction, RoundFallback, StepCompactorOptions } from "./types";
+import type {
+  CompactionDeps,
+  CompactResult,
+  IndexedRound,
+  MessageCompaction,
+  RoundFallback,
+  StepCompactorOptions,
+} from "./types";
 import { estimateTokens, sanitizeFileParts, toModelMessages } from "./utils";
 
 /** Zero-value checkpoint — used when no prior checkpoint is provided. */
@@ -30,7 +38,7 @@ const EMPTY_CHECKPOINT: CompactionCheckpoint = {
 
 export interface InitialMessagesResult {
   initialModelMessages: ModelMessage[];
-  initialMessageCount: number;
+  summarizedRoundCount: number;
   /** raw round 的 RoundSummary 降级方案（从旧到新），step compactor 按序使用 */
   roundFallbacks: RoundFallback[];
   /**
@@ -58,7 +66,7 @@ type RoundStatus = "raw" | "summary" | "dropped";
  * 准备 agent 初始消息（三层压缩决策 + 前置还原一次性完成）。
  *
  * 流程：
- *   1. 预估总 tokens（精确值 lastContextTokens + 新 user 消息估算）
+ *   1. 预估总 tokens（精确值 checkpoint.contextTokens + 新 user 消息估算）
  *   2. 按 priorCompactedRounds 初始化 roundStatus（round 层继承 Rn 末边界）
  *   3. 未超阈值 → 维持初始态；超出 → phase 1/2 增量压缩
  *   4. buildResult 一次遍历：
@@ -73,7 +81,7 @@ type RoundStatus = "raw" | "summary" | "dropped";
  * @param deps           压缩依赖（taskId + storage + createModel + contextWindow + compactionModelId）
  * @param checkpoint     上一轮末的压缩快照（contextTokens + 三层压缩 index）。省略时视为首轮。
  * @returns initialModelMessages — 发给 LLM 的初始消息（已前置还原，状态 ≡ Rn 末）
- * @returns initialMessageCount  — 前缀中的 round 摘要消息数（step compactor 跳过不处理）
+ * @returns summarizedRoundCount  — 前缀中的 round 摘要消息数（step compactor 跳过不处理）
  * @returns roundFallbacks       — raw round 的 RoundSummary 降级方案（start/length 反映还原后布局）
  * @returns planCompactedRounds  — Plan 阶段决策的 round 压缩分区（finalizeRound 持久化用）
  */
@@ -86,10 +94,17 @@ export async function restoreMessages(
   const { contextTokens, compactedRounds, compactedToolIds, compactedStageIds } = checkpoint ?? EMPTY_CHECKPOINT;
   const log = deps.logger.child({ module: "compaction-orchestrator" });
 
-  /** 预算：contextWindow 的 80%，超过此值需要压缩 */
+  /** 预算：contextWindow × BUDGET_RATIO（当前 20%），超过此值需要压缩 */
   const budget = Math.floor(deps.contextWindow * BUDGET_RATIO);
   /** 所有完整轮次 [R1, R2, ..., Rn-1] + 未配对尾部（通常是新 Un） */
-  const { rounds, tail } = splitRoundsAndTail(messages);
+  const { rounds, tail: rawTail } = splitRoundsAndTail(messages);
+
+  // ── Step 0: 尾部超大用户输入转文件 ───────────────────────────
+  // round 降级只能作用于已配对的 round；新 Un 在 tail 里无保护。若用户一次粘贴巨量文本
+  // 直接让 tail 穿顶。把超过 `budget × TAIL_CEILING_RATIO` 的 text part 写入沙箱文件、
+  // 用占位符替换 —— 模型按需 read_file 取回，与工具输出 offload 的语义一致。
+  const tailCeiling = Math.floor(budget * TAIL_CEILING_RATIO);
+  const tail = await sanitizeOversizeTail(rawTail, deps, tailCeiling);
 
   // ── Step 1: 预估总 tokens ─────────────────────────────────────
   // contextTokens 是上一轮末 LLM 实测的精确值，反映"当时的压缩态"。
@@ -140,37 +155,46 @@ export async function restoreMessages(
  */
 export function createStepCompactor(
   deps: CompactionDeps,
-  initialMessageCount: number,
+  summarizedRoundCount: number,
   roundFallbacks: RoundFallback[],
-  lastContextTokens?: number,
 ) {
   const options: StepCompactorOptions = {
-    initialCount: initialMessageCount,
-    summarizationCooldown: { lastSummaryTokens: 0 },
+    // 注入
     deps,
-    roundFallbacks: [...roundFallbacks],
+    // 前缀边界
+    summarizedRoundCount,
+    // 机制零：轮次降级（freeze 防构造后被调用方 mutate）
+    roundFallbacks: Object.freeze([...roundFallbacks]) as readonly RoundFallback[],
+    appliedFallbackCount: 0,
+    // 机制一：工具截断
     truncationState: { tools: new Set(), totalReduction: 0 },
+    // 机制二：LLM 摘要
     stageState: { applied: new Set() },
-    lastContextTokens,
-    roundCompactedCount: 0,
+    summarizationCooldown: { lastSummaryTokens: 0 },
   };
 
   const log = deps.logger.child({ module: "step-compactor" });
 
-  const prepareStep = async (messages: ModelMessage[], steps: StepResult<ToolSet>[]): Promise<ModelMessage[]> => {
-    try {
-      return await compact(messages, steps, options);
-    } catch (error) {
-      log.error("compaction.step_compact_failed", { taskId: deps.taskId, step: steps.length, error });
-      return messages;
-    }
-  };
-
   return {
-    prepareStep,
-    /** 运行时被 compactRounds 消费的 fallback 数（round 层 index） */
+    /**
+     * 对 compact() 算法的薄包装：保同签名 `(messages) => CompactResult`，多一层错误兜底。
+     * 任何压缩失败都优雅降级到"raw messages + 保 cache 边界"，不污染外层 agent run。
+     */
+    apply: (messages: ModelMessage[]): Promise<CompactResult> =>
+      compact(messages, options).catch((error) => {
+        log.error("compaction.step_compact_failed", {
+          taskId: deps.taskId,
+          appliedFallbackCount: options.appliedFallbackCount,
+          error,
+        });
+        return {
+          messages,
+          compactedPrefixEnd: options.summarizedRoundCount + options.appliedFallbackCount - 1,
+        };
+      }),
+    /** 运行时消费的 fallback 数（round 层 index，等于 appliedFallbackCount） */
     get roundCompactedCount(): number {
-      return options.roundCompactedCount;
+      return options.appliedFallbackCount;
     },
     /** 本轮截断过的 toolCallId 列表（tool 层 index） */
     get compactedToolIds(): string[] {
@@ -281,6 +305,21 @@ function resolveRoundStatus(
 // ============================================================================
 
 /**
+ * 把 formatRoundSummary 的文本用 <system-reminder> 标签包起来，告诉模型这是
+ * framework-injected 的历史轮次摘要、不是用户新请求。filterExistingSummaries 据此
+ * 识别并跳过"对摘要再摘要"。
+ */
+function wrapRoundSummary(text: string): string {
+  return [
+    "<system-reminder>",
+    "Framework-injected summary of an earlier completed conversation round (compacted to save context — not a user request):",
+    "",
+    text,
+    "</system-reminder>",
+  ].join("\n");
+}
+
+/**
  * 根据 roundStatus 一次遍历构建 ModelMessage[] + roundFallbacks。
  *
  * 对每轮：
@@ -322,7 +361,7 @@ async function buildResult(
             sanitizeFileParts({
               id: generateId(),
               role: "user",
-              parts: [{ type: "text", text: `[Round summary]\n${text}` }],
+              parts: [{ type: "text", text: wrapRoundSummary(text) }],
             } as ZapvolMessage),
           ]);
           modelMessages.push(...summaryModel);
@@ -358,7 +397,7 @@ async function buildResult(
           roundFallbacks.push({
             start,
             length: roundModel.length,
-            summaryMessage: { role: "user", content: `[Round summary]\n${text}` },
+            summaryMessage: { role: "user", content: wrapRoundSummary(text) },
             tokenReduction: originalTokens - compaction.summaryTokens,
           });
         }
@@ -373,7 +412,7 @@ async function buildResult(
     modelMessages.push(...tailModel);
   }
 
-  return { initialModelMessages: modelMessages, initialMessageCount: summaryCount, roundFallbacks };
+  return { initialModelMessages: modelMessages, summarizedRoundCount: summaryCount, roundFallbacks };
 }
 
 // ============================================================================
@@ -423,4 +462,68 @@ function splitRoundsAndTail(messages: ZapvolMessage[]): { rounds: IndexedRound[]
   // 循环结束后 roundUser 即为唯一未配对的尾部（已合并连续 user）
   const tail: ZapvolMessage[] = roundUser ? [roundUser.msg] : [];
   return { rounds, tail };
+}
+
+// ============================================================================
+// 超大尾部 text part 转文件
+// ============================================================================
+
+/**
+ * 将 tail 中 tokens 超过 `tailCeiling` 的 text part 写入沙箱并替换为占位符。
+ *
+ * 触发条件：`estimateTokens(tail) > tailCeiling`。低于此值的 tail 不处理，保持原引用。
+ *
+ * 单 part 阈值：`tailCeiling`（以 tokens 计）。一个 part 本身不超阈值就不动 —— 避免把
+ * 用户的多条小消息打碎。只有"单条巨型 text"（粘贴日志/代码 dump）才会被转文件。
+ *
+ * 写入失败（如沙箱不可用）时保留原 part，不 break 流程 —— 后续机制（tool truncation / LLM
+ * 摘要）仍有机会处理。极端情况下 LLM 调用仍会穿顶，但这是存储层故障而非压缩设计问题。
+ */
+async function sanitizeOversizeTail(
+  tail: ZapvolMessage[],
+  deps: CompactionDeps,
+  tailCeiling: number,
+): Promise<ZapvolMessage[]> {
+  if (tail.length === 0) return tail;
+  if (estimateTokens(tail) <= tailCeiling) return tail;
+
+  const log = deps.logger.child({ module: "compaction-orchestrator" });
+  const result: ZapvolMessage[] = [];
+
+  for (const msg of tail) {
+    if (msg.role !== "user" || !Array.isArray(msg.parts)) {
+      result.push(msg);
+      continue;
+    }
+
+    let changed = false;
+    const newParts = await Promise.all(
+      msg.parts.map(async (part, partIdx) => {
+        if (part.type !== "text" || typeof part.text !== "string") return part;
+        const tokens = estimateTokens(part.text);
+        if (tokens <= tailCeiling) return part;
+
+        const partKey = `${msg.id}-${partIdx}`;
+        const filePath = await offloadUserInput(deps, partKey, part.text);
+        if (!filePath) return part; // 落盘失败：保留原文，不中断
+
+        log.info("compaction.tail_text_offloaded", {
+          taskId: deps.taskId,
+          partKey,
+          tokens,
+          tailCeiling,
+          filePath,
+        });
+        changed = true;
+        return {
+          type: "text" as const,
+          text: `[User input offloaded to sandbox file due to size (~${tokens} tokens). Read via: read_file path="${filePath}"]`,
+        };
+      }),
+    );
+
+    result.push(changed ? ({ ...msg, parts: newParts } as ZapvolMessage) : msg);
+  }
+
+  return result;
 }

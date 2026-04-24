@@ -1,7 +1,27 @@
 # Zapvol
 
-Multi-platform AI agent application (Web + Desktop) that enables users to complete complex tasks through conversational
-AI with tool execution, sandboxed code running, and extensible skills.
+> **Zapvol** (`/ˈzæp.vɒl/`) — **an agent that perceives, judges, and acts on its own — at lightning speed.**
+
+Open-source, production-ready AI agent full-stack platform. One codebase ships to Web, Desktop, and a Chrome
+extension that drives the user's already-logged-in browser.
+
+## The name: Zap × Vol — velocity × autonomy
+
+The name encodes two axes. Both are load-bearing — drop either and the thesis collapses.
+
+- **Zap** — lightning velocity, constant across every layer. Everything below happens at speeds humans can't match.
+- **Vol** — three-stage autonomy progression, from present capability to north-star direction:
+  - **Volume** — handle large-scale, long-context, multi-step tasks (the capability foundation)
+  - **Volatile** — adapt across surfaces, sandboxes, and runtime-discovered tools (the runtime character)
+  - **Voluntary** — perceive, judge, and act on the user's behalf (the north-star)
+
+|                  |                                                      |
+| ---------------- | ---------------------------------------------------- |
+| Surfaces         | 3 — Web / Desktop / Chrome Extension (BUA)           |
+| Sandbox backends | 3 — Node / Daytona / E2B                             |
+| Built-in tools   | 11                                                   |
+| Tiers            | Lite / Pro / Ultra                                   |
+| Languages        | English + 简体中文                                    |
 
 ## Features
 

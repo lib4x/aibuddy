@@ -67,9 +67,12 @@
   --radius-4xl: calc(var(--radius) + 16px);
 
   /* 字体 — Recursive Variable 承担 Sans + Mono（通过 MONO 轴切换），CJK fallback 到 Noto Sans SC */
-  --font-sans: "Recursive Variable", "Noto Sans SC", "PingFang SC", "Microsoft YaHei", ui-sans-serif, system-ui, sans-serif;
-  --font-heading: "Recursive Variable", "Noto Sans SC", "PingFang SC", "Microsoft YaHei", ui-sans-serif, system-ui, sans-serif;
-  --font-prose: "Recursive Variable", "Noto Sans SC", "PingFang SC", "Microsoft YaHei", ui-sans-serif, system-ui, sans-serif;
+  --font-sans:
+    "Recursive Variable", "Noto Sans SC", "PingFang SC", "Microsoft YaHei", ui-sans-serif, system-ui, sans-serif;
+  --font-heading:
+    "Recursive Variable", "Noto Sans SC", "PingFang SC", "Microsoft YaHei", ui-sans-serif, system-ui, sans-serif;
+  --font-prose:
+    "Recursive Variable", "Noto Sans SC", "PingFang SC", "Microsoft YaHei", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "Recursive Variable", "Noto Sans SC", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   --font-logo: "Recursive Variable", ui-sans-serif, system-ui, sans-serif;
 
@@ -174,7 +177,9 @@
   body {
     @apply bg-background text-foreground;
     /* Recursive axis defaults — proportional sans for body text */
-    font-variation-settings: "MONO" 0, "CASL" 0;
+    font-variation-settings:
+      "MONO" 0,
+      "CASL" 0;
   }
 
   /* Recursive axis switch — same family name, MONO=1 for monospaced glyphs */

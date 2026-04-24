@@ -1,0 +1,132 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 900" font-family="'Recursive Variable', ui-monospace, monospace">
+  <style>
+    @font-face {
+      font-family: 'Recursive Variable';
+      src: url('/fonts/recursive-latin-full.woff2') format('woff2-variations');
+      unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;
+      font-weight: 300 1000;
+      font-display: block;
+    }
+    @font-face {
+      font-family: 'Recursive Variable';
+      src: url('/fonts/recursive-latin-ext-full.woff2') format('woff2-variations');
+      unicode-range: U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF;
+      font-weight: 300 1000;
+      font-display: block;
+    }
+    text { font-variation-settings: "MONO" 1 }
+    .bg { fill: transparent }
+    .text-primary { fill: #1f2937 }
+    .text-secondary { fill: #6b7280 }
+    .arrow { stroke: #9ca3af }
+    .arrow-head { fill: #9ca3af }
+    .spread { stroke: #d1d5db }
+    .box-ai { fill: #c7d2fe }
+    .box-data { fill: #bfdbfe }
+    .box-user { fill: #bbf7d0 }
+    .box-warn { fill: #fef3c7 }
+    .box-neutral { fill: #f9fafb; stroke: #d1d5db; stroke-width: 0.5 }
+    .phase-divider { stroke: #d1d5db; stroke-dasharray: 4,3 }
+    @media (prefers-color-scheme: dark) {
+      .text-primary { fill: #f3f4f6 }
+      .text-secondary { fill: #9ca3af }
+      .arrow { stroke: #6b7280 }
+      .arrow-head { fill: #6b7280 }
+      .spread { stroke: #4b5563 }
+      .box-ai { fill: #1e1b4b }
+      .box-data { fill: #1e3a5f }
+      .box-user { fill: #052e16 }
+      .box-warn { fill: #451a03 }
+      .box-neutral { fill: #111827; stroke: #374151 }
+      .phase-divider { stroke: #4b5563 }
+    }
+    [data-theme="dark"] .text-primary { fill: #f3f4f6 }
+    [data-theme="dark"] .text-secondary { fill: #9ca3af }
+    [data-theme="dark"] .arrow { stroke: #6b7280 }
+    [data-theme="dark"] .arrow-head { fill: #6b7280 }
+    [data-theme="dark"] .spread { stroke: #4b5563 }
+    [data-theme="dark"] .box-ai { fill: #1e1b4b }
+    [data-theme="dark"] .box-data { fill: #1e3a5f }
+    [data-theme="dark"] .box-user { fill: #052e16 }
+    [data-theme="dark"] .box-warn { fill: #451a03 }
+    [data-theme="dark"] .box-neutral { fill: #111827; stroke: #374151 }
+    [data-theme="dark"] .phase-divider { stroke: #4b5563 }
+    [data-theme="light"] .text-primary { fill: #1f2937 }
+    [data-theme="light"] .text-secondary { fill: #6b7280 }
+    [data-theme="light"] .arrow { stroke: #9ca3af }
+    [data-theme="light"] .arrow-head { fill: #9ca3af }
+    [data-theme="light"] .spread { stroke: #d1d5db }
+    [data-theme="light"] .box-ai { fill: #c7d2fe }
+    [data-theme="light"] .box-data { fill: #bfdbfe }
+    [data-theme="light"] .box-user { fill: #bbf7d0 }
+    [data-theme="light"] .box-warn { fill: #fef3c7 }
+    [data-theme="light"] .box-neutral { fill: #f9fafb; stroke: #d1d5db; stroke-width: 0.5 }
+    [data-theme="light"] .phase-divider { stroke: #d1d5db; stroke-dasharray: 4,3 }
+  </style>
+  <defs>
+    <marker id="arr" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 0 1 L 7 4 L 0 7 z" class="arrow-head"/>
+    </marker>
+  </defs>
+
+  <rect width="960" height="900" class="bg"/>
+
+  <text x="480" y="32" class="text-primary" text-anchor="middle" dominant-baseline="central" font-size="16" font-weight="700">createUIMessageStream({ execute }) 生命周期 (Lifecycle)</text>
+  <text x="480" y="54" class="text-secondary" text-anchor="middle" dominant-baseline="central" font-size="11">同步装配阶段 → return → 异步 drain 阶段</text>
+
+  <text x="60" y="90" class="text-secondary" dominant-baseline="central" font-size="11" font-weight="600">━ 同步阶段 (Sync Phase) ━</text>
+
+  <rect x="60" y="104" width="840" height="52" rx="8" class="box-ai"/>
+  <text x="80" y="130" class="text-primary" dominant-baseline="central" font-size="12" font-weight="700">createUIMessageStream({ execute, ... }) 被调用</text>
+  <line x1="480" y1="160" x2="480" y2="182" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
+
+  <rect x="60" y="186" width="840" height="42" rx="8" class="box-data"/>
+  <text x="80" y="207" class="text-primary" dominant-baseline="central" font-size="12" font-weight="600">内部新建 ReadableStream + controller</text>
+  <line x1="480" y1="232" x2="480" y2="254" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
+
+  <rect x="60" y="258" width="840" height="196" rx="8" class="box-ai"/>
+  <text x="80" y="282" class="text-primary" dominant-baseline="central" font-size="12" font-weight="700">同步调用 execute({ writer }) — 外层有一层 try/catch</text>
+
+  <rect x="84" y="304" width="400" height="62" rx="8" class="box-neutral"/>
+  <text x="100" y="322" class="text-primary" dominant-baseline="central" font-size="11" font-weight="600">execute 是 async fn → 立即返回 Promise</text>
+  <text x="100" y="344" class="text-secondary" dominant-baseline="central" font-size="10">result.catch(e→"error" chunk) 挂到</text>
+  <text x="100" y="358" class="text-secondary" dominant-baseline="central" font-size="10">ongoingStreamPromises</text>
+
+  <rect x="500" y="304" width="400" height="62" rx="8" class="box-warn"/>
+  <text x="516" y="322" class="text-primary" dominant-baseline="central" font-size="11" font-weight="600">调用中同步 throw (罕见)</text>
+  <text x="516" y="344" class="text-secondary" dominant-baseline="central" font-size="10">外层 try/catch 直接写入</text>
+  <text x="516" y="358" class="text-secondary" dominant-baseline="central" font-size="10">"error" chunk</text>
+
+  <rect x="84" y="378" width="816" height="64" rx="8" class="box-neutral"/>
+  <text x="100" y="398" class="text-primary" dominant-baseline="central" font-size="11" font-weight="600">execute 内部: writer.write(...) / writer.merge(...)</text>
+  <text x="100" y="418" class="text-secondary" dominant-baseline="central" font-size="10">merge 也把 (async reader loop)().catch(...) 推入 ongoingStreamPromises</text>
+  <text x="100" y="434" class="text-secondary" dominant-baseline="central" font-size="10">execute 返回 / 所有 await 的 Promise resolve</text>
+
+  <line x1="480" y1="458" x2="480" y2="480" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
+
+  <rect x="60" y="484" width="840" height="66" rx="8" class="box-data"/>
+  <text x="80" y="506" class="text-primary" dominant-baseline="central" font-size="12" font-weight="700">handleUIMessageStreamFinish(innerStream) — 同步 pipeThrough 两个 TransformStream</text>
+  <text x="100" y="526" class="text-secondary" dominant-baseline="central" font-size="10">· 向 "start" chunk 注入 messageId,追踪 "abort" chunk</text>
+  <text x="100" y="542" class="text-secondary" dominant-baseline="central" font-size="10">· 每个 "finish-step" chunk 触发 onStepFinish; flush()/cancel() 触发 onFinish</text>
+
+  <line x1="480" y1="554" x2="480" y2="576" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
+
+  <rect x="60" y="580" width="840" height="48" rx="8" class="box-user"/>
+  <text x="80" y="604" class="text-primary" dominant-baseline="central" font-size="12" font-weight="700">返回包装后的 ReadableStream — 函数 return,execute 仍在后台跑</text>
+
+  <line x1="60" y1="656" x2="900" y2="656" class="phase-divider" stroke-width="1.5"/>
+  <text x="60" y="676" class="text-secondary" dominant-baseline="central" font-size="11" font-weight="600">━ 异步阶段 (Async Phase) ━</text>
+
+  <rect x="60" y="690" width="840" height="46" rx="8" class="box-data"/>
+  <text x="80" y="713" class="text-primary" dominant-baseline="central" font-size="12" font-weight="600">ongoingStreamPromises drain (execute + 每个 merge 进来的流)</text>
+
+  <line x1="480" y1="740" x2="480" y2="762" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
+
+  <rect x="60" y="766" width="840" height="46" rx="8" class="box-data"/>
+  <text x="80" y="789" class="text-primary" dominant-baseline="central" font-size="12" font-weight="600">waitForStreams.finally() → inner controller.close()</text>
+
+  <line x1="480" y1="816" x2="480" y2="838" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
+
+  <rect x="60" y="842" width="840" height="42" rx="8" class="box-user"/>
+  <text x="80" y="863" class="text-primary" dominant-baseline="central" font-size="12" font-weight="600">下游 TransformStream flush() → callOnFinish()</text>
+</svg>

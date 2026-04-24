@@ -1,10 +1,10 @@
 import type { BridgeConfig } from "../bridge-config";
 import type { TaskEvent, TriggerTaskInput } from "../runtime-protocol";
 import type { SessionHistoryEntry } from "../session-history";
-import type { ActiveSession, AllowlistEntry } from "../session-manager";
+import type { ActiveSession, BlocklistEntry } from "../session-manager";
 import type { WsClientState } from "../ws-client";
 
-export type { ActiveSession, AllowlistEntry, SessionHistoryEntry };
+export type { ActiveSession, BlocklistEntry, SessionHistoryEntry };
 
 export interface BridgeState {
   wsState: WsClientState;
@@ -22,8 +22,14 @@ export interface BridgeService {
   saveConfig(config: BridgeConfig): Promise<void>;
   clearConfig(): Promise<void>;
 
-  /** Stop one specific session by its tab id (multiple sessions may exist on the same domain). */
+  /** Stop one specific session by its tab id. Also detaches the debugger. */
   stopSession(tabId: number): Promise<void>;
+  /**
+   * Popup "Stop all" — nuclear option. Ends every active session, detaches every
+   * debugger attachment, fires a `global_stop` WS event so the server knows to
+   * treat all in-flight requests as cancelled.
+   */
+  stopAllSessions(): Promise<void>;
 
   /**
    * Open the web app's extension-pair page in a new tab. Abstracts chrome.tabs.create
@@ -42,30 +48,21 @@ export interface BridgeService {
   clearSessionHistory(): Promise<void>;
 
   /**
-   * One-click "trust this site" for the popup. Atomically:
-   *   1. Adds domain to allowlist (no-op if already present)
-   *   2. Starts a session on the given tabId with TTL = ttlMs ?? entry.defaultTtlMs
-   * Returns the active session so the UI can render the countdown immediately.
-   */
-  approveCurrentTab(tabId: number, domain: string, ttlMs?: number): Promise<ActiveSession>;
-
-  /**
-   * Same as approveCurrentTab but for callers that don't know their own tabId
-   * (content scripts). Background resolves tabId from the `chrome.runtime.sendMessage`
-   * sender and delegates to approveCurrentTab.
-   */
-  approveSenderTab(domain: string, ttlMs?: number): Promise<ActiveSession>;
-
-  /**
    * Return the tabId of the calling context. Content scripts use this once on mount
    * to learn their own tabId so they can locally filter state broadcasts. Background
    * resolves via `sender.tab.id`; calling from the local service directly throws.
    */
   getSenderTabId(): Promise<number>;
 
-  listAllowlist(): Promise<AllowlistEntry[]>;
-  addToAllowlist(domain: string, ttlMs?: number): Promise<AllowlistEntry>;
-  removeFromAllowlist(domain: string): Promise<void>;
+  /**
+   * Domain blocklist. Empty by default — BUA's UX-first posture allows any
+   * non-blocked domain implicitly. Use the blocklist for explicit deny cases
+   * (banking, payroll, compliance-sensitive tools). Adding a domain fans out
+   * `endAllSessionsForDomain` to terminate any live session on that domain.
+   */
+  listBlocklist(): Promise<BlocklistEntry[]>;
+  addToBlocklist(domain: string, note?: string): Promise<BlocklistEntry>;
+  removeFromBlocklist(domain: string): Promise<void>;
 
   /** Fire a `user_task_trigger` event over WS to start a page-initiated task on the backend. */
   triggerTask(input: TriggerTaskInput): Promise<void>;

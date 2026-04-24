@@ -267,8 +267,9 @@ type SandboxConfig = NodeSandboxConfig | DaytonaSandboxConfig | E2BSandboxConfig
 - **Desktop** —— Electron 主进程在 loopback 启动 WebSocket 服务（`127.0.0.1:48123`），通过 per-machine pairing
   token 鉴权；bridge 解析为本机唯一连接。
 
-scope 校验（per-domain allowlist）和会话 TTL 都在**扩展侧**执行，因此后端把
-`{ ok: false, error: "scope_violation" | "session_expired" }` 视为权威结果 —— Agent 没有任何机会绕过用户授权。
+scope 校验（domain blocklist、首次 action 自动建 session）在**扩展侧**执行，因此后端把
+`{ ok: false, error: "domain_blocked" }` 视为权威结果 —— Agent 没有任何机会绕过用户 deny-list。详见
+[BUA → Session 模型](../bua/session-model)。
 
 ### 其他基础设施端口
 
@@ -322,8 +323,7 @@ Harness 概念映射为双层实现：[Task Orchestrator](/docs/zh-cn/architectu
 
 ### 上下文策略映射
 
-[Context Engineering](/docs/zh-cn/harness-engineering/context-engineering)
-级联直接映射到 Zapvol 的压缩级别和支持子系统：
+[Context Engineering](/docs/zh-cn/context-engineering/overview) 级联直接映射到 Zapvol 的压缩级别和支持子系统：
 
 | Harness 工程策略        | Zapvol 实现                                                                      |
 | ----------------------- | -------------------------------------------------------------------------------- |

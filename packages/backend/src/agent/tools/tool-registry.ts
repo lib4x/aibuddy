@@ -9,7 +9,7 @@
 
 import type { ToolSet } from "ai";
 
-import type { CompactHint, CompactResult, SandboxCapabilities, ServerToolConfig } from "@zapvol/common";
+import type { CompactContext, CompactHint, CompactResult, SandboxCapabilities, ServerToolConfig } from "@zapvol/common";
 
 import type { ZapvolContext } from "../context";
 
@@ -23,7 +23,8 @@ export type ToolCompactor = (
   input: Record<string, unknown>,
   output: Record<string, unknown>,
   hint: CompactHint,
-) => CompactResult | undefined;
+  ctx: CompactContext,
+) => Promise<CompactResult | undefined> | CompactResult | undefined;
 
 // ============================================================================
 // Factory
@@ -202,14 +203,14 @@ export function createToolRegistry() {
       const config = configs[configKey];
       if (config?.compact) {
         const fn = config.compact;
-        staticCompactors[toolName] = (input, output, hint) => fn(toolName, input, output, hint);
+        staticCompactors[toolName] = (input, output, hint, ctx) => fn(toolName, input, output, hint, ctx);
       }
     }
 
     for (const [key, config] of Object.entries(configs)) {
       if (config.compact && !(key in staticCompactors)) {
         const fn = config.compact;
-        staticCompactors[key] = (input, output, hint) => fn(key, input, output, hint);
+        staticCompactors[key] = (input, output, hint, ctx) => fn(key, input, output, hint, ctx);
       }
     }
 
@@ -221,8 +222,12 @@ export function createToolRegistry() {
       get(target, prop: string) {
         if (prop in target) return target[prop];
         if (prop.includes("_")) {
-          return (input: Record<string, unknown>, output: Record<string, unknown>, hint: CompactHint) =>
-            mcpCompact(prop, input, output, hint);
+          return (
+            input: Record<string, unknown>,
+            output: Record<string, unknown>,
+            hint: CompactHint,
+            ctx: CompactContext,
+          ) => mcpCompact(prop, input, output, hint, ctx);
         }
         return undefined;
       },

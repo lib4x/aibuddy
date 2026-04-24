@@ -1,0 +1,128 @@
+/* ── Resume design tokens ──
+   All responsive sizes that differ between viewport tiers live
+   here as CSS custom properties. Individual concern files
+   (layout.css / cover.css / flip.css / …) read these via `var(…)`
+   and never redeclare tier-specific sizes themselves. To retune
+   a dimension across all tiers, edit this file — the downstream
+   rules don't know which tier they're in.
+
+   Tier boundaries:
+     ≤720px   — mobile portrait
+     721-1679 — base landscape (default values below)
+     ≥1680    — large landscape (external monitor / desktop)
+   The 1680 threshold sits above typical laptop widths (MBP 14"
+   1512, MBP 16" 1728 at ×2 scaling) so laptops stay in the
+   base-tier "book as a composed object on a page" composition
+   instead of getting pushed into an edge-to-edge large-tier book. */
+
+:root {
+  /* ── Book canvas ── */
+  --book-max-w: 1080px;
+  --book-h: clamp(400px, calc(100dvh - 280px), 560px);
+
+  /* ── Face padding ──
+     Bottom padding clears the page-corner click zone (56px on
+     desktop + 8px buffer = 64px). */
+  --face-pad-t: 22px;
+  --face-pad-x: 30px;
+  --face-pad-b: 64px;
+
+  /* ── Flip animation ──
+     Duration is tuned per tier: longer on mobile so the
+     rotateX arc is readable on a narrower portrait canvas. */
+  --flip-duration: 0.7s;
+  --flip-ease: cubic-bezier(0.45, 0, 0.3, 1);
+  --leaf-shadow-max: 0.22;
+  --leaf-shadow-peak: 0.7;
+
+  /* ── Cover hero typography ──
+     Hero-scale only; body sizes (strength title/desc, contact,
+     footer) stay in cover.css because they don't change per
+     tier. */
+  --cover-avatar: 66px;
+  --cover-avatar-font: 30px;
+  --cover-badge-num: 42px;
+  --cover-name: 42px;
+  --cover-name-pb: 12px;
+  --cover-name-rule-w: 40px;
+  --cover-name-rule-h: 3px;
+  --cover-stat-num: 30px;
+  --cover-pitch: 17px;
+  --cover-pitch-pad-l: 30px;
+  --cover-pitch-pad-t: 6px;
+  --cover-pitch-glyph: 72px;
+  --cover-pitch-glyph-top: -10px;
+}
+
+/* ── Large screens (≥1680px) — external monitors / wide desktops */
+@media (min-width: 1680px) {
+  :root {
+    --book-max-w: 1280px;
+    --book-h: clamp(440px, calc(100dvh - 320px), 660px);
+    --face-pad-t: 28px;
+    --face-pad-x: 40px;
+    --face-pad-b: 76px;
+    --cover-avatar: 80px;
+    --cover-avatar-font: 36px;
+    --cover-badge-num: 52px;
+    --cover-name: 52px;
+    --cover-name-pb: 14px;
+    --cover-name-rule-w: 48px;
+    --cover-name-rule-h: 4px;
+    --cover-stat-num: 36px;
+    --cover-pitch: 19px;
+    --cover-pitch-pad-l: 34px;
+    --cover-pitch-pad-t: 8px;
+    --cover-pitch-glyph: 82px;
+    --cover-pitch-glyph-top: -12px;
+  }
+}
+
+/* ── Mobile portrait (≤720px) ──
+   Book displays ONE face at a time (not a two-page spread). Height
+   comes down from the old 900px (which had to accommodate two stacked
+   faces) to ~560–780 clamped against viewport — a single face only
+   needs ~600–700px to breathe.
+
+   Face padding reverts to the desktop "all-around with bottom
+   clearance for corner chevrons" pattern — the old mobile used
+   asymmetric top-or-bottom 52px padding because chevrons lived at
+   the horizontal spine edge. Now chevrons are back at the bottom
+   corners, so the face padding matches desktop semantics.
+
+   Viewport unit is `svh` (smallest viewport height), NOT `dvh`.
+   On mobile Safari / Chrome the URL bar shows/hides as the user
+   scrolls, and `dvh` tracks that in real time — which makes
+   --book-h recompute, face height recompute, and any flex child
+   with `margin-top: auto` (right-page `.rp-stack-block` /
+   `.phase-stack`) visibly jump to the new face bottom. `svh` is
+   pinned to the "URL bar shown" value so the book height stays
+   stable across scroll. Trade-off: when the URL bar hides and
+   dvh > svh, there's extra room below the book the layout doesn't
+   consume — invisible in practice because timeline + page bottom
+   absorbs it. Desktop base/large tiers keep `dvh` since desktop
+   browsers don't toggle chrome on scroll. */
+@media (max-width: 720px) {
+  :root {
+    --book-max-w: 540px;
+    --book-h: clamp(560px, calc(100svh - 180px), 780px);
+
+    --face-pad-t: 24px;
+    --face-pad-x: 22px;
+    --face-pad-b: 64px;
+
+    --cover-avatar: 56px;
+    --cover-avatar-font: 26px;
+    --cover-badge-num: 36px;
+    --cover-name: 34px;
+    --cover-name-pb: 10px;
+    --cover-name-rule-w: 32px;
+    --cover-name-rule-h: 2.5px;
+    --cover-stat-num: 24px;
+    --cover-pitch: 15.5px;
+    --cover-pitch-pad-l: 24px;
+    --cover-pitch-pad-t: 4px;
+    --cover-pitch-glyph: 58px;
+    --cover-pitch-glyph-top: -8px;
+  }
+}

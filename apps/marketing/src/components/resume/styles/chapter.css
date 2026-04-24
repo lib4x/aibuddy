@@ -1,0 +1,525 @@
+/* ── Chapter pages ──
+   Left page: chapter-card with company hero, keyword chips, summary.
+   Right page (standard): Responsibilities / Highlights / Stack.
+   Right page (phases layout): year-by-year timeline for the AI-era
+   spread. Shared right-page primitives: .rp-section-title, .rp-list,
+   .rp-stack-chip. */
+
+/* ── Left page content ──
+   Layout priority matches a recruiter's 5-second scan:
+     1. Company (hero)   2. Role + tenure   3. Industry + location
+     4. Keyword chips    5. Italic summary closer
+   Flex column so .chapter-summary can use margin-top:auto and dock
+   to the bottom of the page. */
+.chapter-card {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.chapter-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+}
+
+.chapter-num {
+  font-family: var(--font-sans);
+  font-size: 38px;
+  font-weight: 200;
+  font-style: italic;
+  line-height: 1;
+  letter-spacing: -0.02em;
+  color: var(--t-text-tertiary);
+  display: inline-flex;
+  align-items: baseline;
+  gap: 2px;
+}
+.chapter-num-total {
+  font-size: 13px;
+  font-style: normal;
+  font-weight: 400;
+  letter-spacing: 0.05em;
+  color: var(--t-text-tertiary);
+  opacity: 0.55;
+}
+
+.chapter-period {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: var(--t-surface-overlay);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--t-text-secondary);
+}
+
+/* Gradient stripe — reads as a direction rather than a static mark,
+   giving more of a designed feel than a flat bar. */
+.chapter-accent-stripe {
+  height: 2px;
+  width: 56px;
+  border-radius: 2px;
+  background: linear-gradient(
+    90deg,
+    var(--accent, #16a34a) 0%,
+    color-mix(in srgb, var(--accent) 35%, transparent) 100%
+  );
+}
+
+.chapter-identity {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+/* Company name is the hero — generous size + subtle rule under it
+   to echo a signature / book-title mark. */
+.chapter-company {
+  position: relative;
+  font-size: 30px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: 1.05;
+  color: var(--t-text-primary);
+  padding-bottom: 8px;
+}
+.chapter-company::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 28px;
+  height: 2px;
+  background: color-mix(in srgb, var(--accent) 50%, transparent);
+  border-radius: 2px;
+}
+
+/* Phase subtitle — only rendered on left pages of multi-spread
+   chapters (e.g. 科锐国际 · 架构期 · 1/2). Mono + accent + caps
+   signals "sub-chapter label" without stealing emphasis from the
+   company hero above. */
+.chapter-phase {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--accent);
+  margin-top: -2px;
+}
+.chapter-phase-index {
+  color: var(--t-text-tertiary);
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  margin-left: 4px;
+}
+
+.chapter-role {
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--t-text-secondary);
+}
+.chapter-sep {
+  margin: 0 6px;
+  color: var(--t-text-tertiary);
+}
+.chapter-tenure {
+  color: var(--t-text-tertiary);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Industry + location inline — one row, icon + text, accent-colored
+   icon as the visual marker. No pill, no chip — reads as a clean
+   editorial meta line. */
+.chapter-context {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--t-text-secondary);
+}
+.chapter-context-icon {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+  color: var(--accent);
+}
+.chapter-context-text {
+  letter-spacing: 0.005em;
+}
+
+/* Keyword section — anchors the left page's "footer group"
+   (focus + summary) to the bottom via margin-top:auto. The
+   border-top + padding-top mirrors .rp-stack-block on the right
+   page, so both pages of the spread declare their footer region
+   with the same hairline divider. Without this match, left and
+   right bottom groups docked at the same baseline but only the
+   right one looked like an intentional footer section.
+   The internal chapter-focus-rule (the dash beside the "Core focus"
+   label) is hidden now that the container carries a full-width
+   rule — two hairlines 12px apart read as clutter. */
+.chapter-focus {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: 10px 12px;
+  margin-top: auto;
+  padding-top: 12px;
+  border-top: 1px solid var(--t-border-subtle);
+}
+.chapter-focus-label {
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: var(--t-text-tertiary);
+  white-space: nowrap;
+}
+/* Redundant now that .chapter-focus has a full-width border-top.
+   Kept in DOM (ResumeBook/Chapter markup uses it as a grid cell)
+   but hidden visually so the label sits alone below the outer
+   divider. */
+.chapter-focus-rule {
+  display: none;
+}
+.chapter-keywords {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 8px;
+}
+.chapter-kw {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 10px 3px 8px;
+  border-radius: 6px;
+  background: var(--t-surface-overlay);
+  color: var(--t-text-secondary);
+  font-size: 11px;
+  font-weight: 500;
+  border-left: 2px solid color-mix(in srgb, var(--accent) 55%, transparent);
+  transition: background 0.15s ease, color 0.15s ease;
+}
+.chapter-kw:hover {
+  background: color-mix(in srgb, var(--accent) 12%, var(--t-surface-overlay));
+  color: var(--t-text-primary);
+}
+
+/* ── Mobile-only enrichments ──
+   Tech preview + Key-outcome signature. Hidden on desktop because the
+   left face of a spread is designed to be a thin identity plate
+   balancing a packed right page; adding these would overflow the
+   ~470px desktop face budget. On mobile single-face (~580px content)
+   they fill what would otherwise read as hollow bottom whitespace.
+
+   Both blocks default to display:none and are enabled inside the
+   mobile media query near the bottom of this file. */
+.chapter-tech,
+.chapter-signature {
+  display: none;
+}
+
+/* Shared "block heading" label style — used by Tech and Key Outcome
+   labels. Parallel to .chapter-focus-label and .cover-r-label but
+   lives on the left page so keeps the page-scoped naming. */
+.chapter-kind-label {
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: var(--t-text-tertiary);
+  white-space: nowrap;
+}
+
+/* Tech chips — accent-tinted pill, distinct from .chapter-kw which
+   uses a left-border treatment for biz keywords. Here fill + text use
+   the chapter accent so tech reads as "the languages / frameworks
+   this role was built on", in contrast to the neutral focus chips. */
+.chapter-tech-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 8px;
+}
+.chapter-tech-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--accent, #16a34a) 14%, transparent);
+  color: color-mix(in srgb, var(--accent, #16a34a) 80%, var(--t-text-primary));
+  border: 1px solid
+    color-mix(in srgb, var(--accent, #16a34a) 32%, transparent);
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+
+/* Signature / Key outcome callout — accent left-bar + label +
+   single-sentence punchline. Designed to be the scan-and-leave moment
+   on the left face: a recruiter who only reads ONE line per chapter
+   reads this. */
+.chapter-signature {
+  margin: 0;
+  padding: 8px 0 8px 14px;
+  border-left: 2px solid
+    color-mix(in srgb, var(--accent, #16a34a) 70%, transparent);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.chapter-signature-label {
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: var(--accent, #16a34a);
+}
+.chapter-signature-body {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.55;
+  font-weight: 500;
+  color: var(--t-text-primary);
+}
+
+/* Summary as a pullquote — italic, with a leading horizontal accent
+   dash that mirrors the 28×2 rule under .chapter-company. Page thus
+   opens (company rule) and closes (summary rule) with matching
+   accent marks. No margin-top:auto here — the docking is owned by
+   .chapter-focus above, so summary follows focus at the natural
+   flex gap (16px) for a stable footer rhythm. */
+.chapter-summary {
+  margin: 0;
+  padding: 0;
+  font-size: 12px;
+  font-style: italic;
+  line-height: 1.6;
+  color: var(--t-text-secondary);
+}
+.chapter-summary::before {
+  content: "";
+  display: block;
+  width: 28px;
+  height: 2px;
+  margin-bottom: 10px;
+  background: color-mix(in srgb, var(--accent) 50%, transparent);
+  border-radius: 2px;
+}
+
+/* ── Right page primitives (shared with cover.css right page) ── */
+.rp-section-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--t-text-tertiary);
+}
+
+.rp-section-title::before {
+  content: "";
+  display: inline-block;
+  width: 12px;
+  height: 1px;
+  background: var(--t-border-hover);
+}
+
+.rp-list li {
+  position: relative;
+  padding-left: 16px;
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: var(--t-text-secondary);
+}
+
+.rp-list li::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 7px;
+  width: 5px;
+  height: 5px;
+  border-radius: 2px;
+  background: var(--accent, #16a34a);
+  transform: rotate(45deg);
+}
+
+.rp-stack-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--t-border-subtle);
+  background: var(--t-surface);
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--t-text-secondary);
+}
+
+/* Stack block on the right page docks to the bottom of the face
+   via margin-top:auto (mirrors .chapter-summary on the left page
+   and .cover-r-footer on the cover). Any leftover slack in short
+   chapters now distributes into the gap between Highlights and
+   Stack — reads as intentional "body → footer" separation instead
+   of trailing blank space. */
+.rp-stack-block {
+  margin-top: auto;
+  padding-top: 12px;
+  border-top: 1px solid var(--t-border-subtle);
+}
+
+/* ── Phase timeline (AI chapter's right page) ──
+   Year on the left, accent dot on a vertical connecting line,
+   title + bullet items on the right. Book chronology / progression
+   chart. */
+.phase-timeline {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding-left: 2px;
+}
+.phase-timeline::before {
+  content: "";
+  position: absolute;
+  left: 38px;
+  top: 10px;
+  bottom: 10px;
+  width: 1px;
+  background: linear-gradient(
+    to bottom,
+    color-mix(in srgb, var(--accent) 40%, transparent) 0%,
+    color-mix(in srgb, var(--accent) 40%, transparent) 85%,
+    transparent 100%
+  );
+}
+
+.phase {
+  position: relative;
+  display: grid;
+  grid-template-columns: 38px 1fr;
+  gap: 16px;
+  align-items: start;
+}
+
+.phase-year {
+  position: relative;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--accent);
+  letter-spacing: 0.03em;
+  padding-top: 2px;
+  text-align: left;
+}
+.phase-year::after {
+  content: "";
+  position: absolute;
+  right: -4px;
+  top: 5px;
+  width: 9px;
+  height: 9px;
+  border-radius: 999px;
+  background: var(--accent);
+  box-shadow: 0 0 0 3px var(--t-card-bg);
+  z-index: 1;
+}
+
+.phase-body {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.phase-title {
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: -0.005em;
+  line-height: 1.25;
+  color: var(--t-text-primary);
+}
+.phase-items {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.phase-items li {
+  position: relative;
+  padding-left: 12px;
+  font-size: 11.5px;
+  line-height: 1.55;
+  color: var(--t-text-secondary);
+}
+.phase-items li::before {
+  content: "";
+  position: absolute;
+  left: 2px;
+  top: 9px;
+  width: 4px;
+  height: 1px;
+  background: var(--t-text-tertiary);
+  opacity: 0.6;
+}
+
+.phase-stack {
+  margin-top: auto;
+  padding-top: 10px;
+  border-top: 1px solid var(--t-border-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.phase-stack-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px 6px;
+}
+
+/* ── Mobile portrait (≤720px) — enable left-page enrichments ──
+   Tech + Signature blocks turn on; .chapter-focus's margin-top:auto
+   is neutralized so the page content flows naturally instead of
+   pooling focus+signature+summary at the bottom (which would leave a
+   gap above chapter-tech).
+
+   Summary is HIDDEN on mobile. Rationale: Summary (narrative "what
+   happened") and Signature (outcome "what I delivered") both render
+   as single-sentence closers at page bottom. Adjacent on the mobile
+   single-face layout they read as two parallel punchlines —
+   redundant visual rhythm even though the content differs. Mobile
+   optimizes for recruiter scan, which is Signature's job. Summary
+   stays on desktop where it balances the right page's dense body
+   (spread-view design: left page's italic closer + right page's
+   Stack footer form a matched pair). */
+@media (max-width: 720px) {
+  .chapter-tech {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    align-items: center;
+    gap: 8px 12px;
+  }
+
+  .chapter-signature {
+    display: flex;
+  }
+
+  .chapter-focus {
+    margin-top: 0;
+  }
+
+  .chapter-summary {
+    display: none;
+  }
+}

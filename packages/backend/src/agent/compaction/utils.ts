@@ -6,10 +6,27 @@
 
 import { convertToModelMessages, type ModelMessage, type UIMessage } from "ai";
 
-import type { ZapvolMessage } from "@zapvol/common";
+import type { CompactContext, ZapvolMessage } from "@zapvol/common";
+
+import type { CompactionDeps } from "./types";
 
 // Re-export from canonical location for backward compatibility
 export { estimateTokens } from "../../utils/token-utils";
+
+/**
+ * 从 CompactionDeps 中抽出工具 compact 钩子需要的最小上下文。
+ *
+ * truncateTools / precompactHook 均按需构造一份复用：compactor 可能调 LLM
+ * （createModel + compactionModelId + 可选 fallback），也可能只读 logger。
+ */
+export function makeCompactContext(deps: CompactionDeps): CompactContext {
+  return {
+    createModel: deps.createModel,
+    compactionModelId: deps.compactionModelId,
+    compactionFallbackModelId: deps.compactionFallbackModelId,
+    logger: deps.logger,
+  };
+}
 
 /**
  * 将 user 消息中 path 型 file part 转为 text part。

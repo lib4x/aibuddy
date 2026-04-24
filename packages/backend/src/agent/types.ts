@@ -42,9 +42,9 @@ export interface AgentBaseParams {
 }
 
 /**
- * Parameters for building a ToolLoopAgent via agentFactory.
+ * Parameters for building a ToolLoopAgent via `createAgent()`.
  */
-export interface AgentBuildParams extends AgentBaseParams {
+export interface CreateAgentParams extends AgentBaseParams {
   /** Agent type (e.g., "zapvol", "coding") */
   type: string;
   /**
@@ -73,11 +73,22 @@ export interface AgentBuildParams extends AgentBaseParams {
  * no prior measurement — estimate from full message history".
  */
 export interface CompactionCheckpoint {
-  /** Round layer — { summarized, dropped } partition at end of Rn */
+  /** Round layer — { summarized, dropped } partition at end of Rn (cumulative) */
   compactedRounds: { summarized: number; dropped: number };
-  /** Tool layer — toolCallIds truncated at end of Rn */
+  /**
+   * Tool layer — toolCallIds truncated cumulatively across all rounds up to end of Rn.
+   *
+   * Cumulative semantics: `buildCheckpointCapture` unions the prior round's checkpoint
+   * with this round's runtime state.tools. Without this union, Rn's compressions would
+   * overwrite Rn-1's ids and `restoreRoundCompactions` in Rn+1 would lose them for any
+   * round that's still raw, making those tools reappear uncompacted to the LLM.
+   */
   compactedToolIds: string[];
-  /** Stage layer — anchorToolCallIds with stage summary applied at end of Rn */
+  /**
+   * Stage layer — anchorToolCallIds with stage summary applied cumulatively up to end of Rn.
+   *
+   * Same cumulative semantics as compactedToolIds.
+   */
   compactedStageIds: string[];
   /** LLM-measured context token count. Undefined ⇒ first round (no prior measurement). */
   contextTokens?: number;
@@ -94,9 +105,9 @@ export const EMPTY_COMPACTION_CHECKPOINT: CompactionCheckpoint = {
 };
 
 /**
- * Parameters for running an agent stream (no UI stream concerns).
+ * Parameters for running one agent round (no UI stream concerns).
  */
-export interface AgentRunParams extends AgentBaseParams {
+export interface AgentRoundParams extends AgentBaseParams {
   // Message input
   /** Original UI messages */
   messages: ZapvolMessage[];
@@ -149,7 +160,7 @@ export interface UIStreamOptions {
 // ============================================================================
 
 /**
- * Fully resolved subagent definition — everything agentFactory.create() needs.
+ * Fully resolved subagent definition — everything createAgent() needs.
  * Business layer resolves from DB agent records + tier config, then injects into context.
  */
 export interface SubagentDefinition {

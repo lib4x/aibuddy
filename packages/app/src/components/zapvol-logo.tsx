@@ -1,8 +1,4 @@
-import {
-  ZAPVOL_BOLT_HIGHLIGHT_D,
-  ZAPVOL_BOLT_SHADOW_D,
-  ZAPVOL_LOGO_VIEWBOX,
-} from "@zapvol/common";
+import { ZAPVOL_BOLT_HIGHLIGHT_D, ZAPVOL_BOLT_SHADOW_D, ZAPVOL_LOGO_VIEWBOX } from "@zapvol/common";
 
 import { cn } from "@/lib/utils";
 

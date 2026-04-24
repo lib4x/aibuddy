@@ -1,0 +1,239 @@
+/* ── Resume layout ──
+   Page shell, flex distribution between identity / body / timeline,
+   the book-frame's static 2D styling (border, shadow, edge-texture),
+   the book spine that overlays the leaves, and the corner nav
+   buttons with dual-path chevrons.
+
+   3D rotation mechanics (leaves, keyframes, faces, shadows) live in
+   flip.css. Split rationale: 2D styling is stable across orientations
+   (desktop landscape / mobile portrait both share the frame + spine
+   + corner chrome), while the flip axis and keyframes are the
+   orientation-specific part — easier to reason about separately. */
+
+/* ── Shell ── */
+.resume-shell {
+  display: flex;
+  flex-direction: column;
+  min-height: calc(100dvh - 4rem);
+}
+
+/* Book + timeline content group. Centered vertically in the
+   leftover flex space after identity-bar, so on tall viewports
+   the cluster stays visually tight (book above, timeline directly
+   under) with any extra space breathing around the group rather
+   than pushing timeline far from the book. */
+.resume-body {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-height: 0;
+}
+
+.resume-book-section {
+  min-height: 0;
+}
+
+/* ── Book stage & frame ──
+   Perspective lives on the stage (outside the rotating leaves) so
+   the 3D rotation has proper foreshortening. The book itself is
+   preserve-3d (see flip.css) so the leaves' rotations render as
+   real 3D, not flattened to 2D. */
+.book-stage {
+  perspective: 2400px;
+  perspective-origin: 50% 50%;
+  display: flex;
+  flex-direction: column;
+}
+
+/* Frame: 2D only — border-radius, shadow, clip. Having these on a
+   sibling of the 3D context avoids the pathological
+   (overflow:hidden + preserve-3d + border-radius) combination that
+   forces the browser off the GPU composite path. */
+.book-frame {
+  position: relative;
+  margin: 0 auto;
+  width: 100%;
+  max-width: var(--book-max-w);
+  height: var(--book-h);
+  background: var(--t-card-bg);
+  border-radius: 16px;
+  box-shadow: var(--t-card-shadow);
+  overflow: hidden;
+  isolation: isolate;
+}
+
+/* Page-edge texture — on the frame (2D) so the 3D context stays
+   clean. Positioned along the left/right edges on desktop
+   landscape; flipped to top/bottom on mobile portrait (see the
+   mobile override below). */
+.book-frame::before,
+.book-frame::after {
+  content: "";
+  position: absolute;
+  top: 8px;
+  bottom: 8px;
+  width: 6px;
+  background: repeating-linear-gradient(
+    to right,
+    transparent 0,
+    transparent 2px,
+    var(--t-border-subtle) 2px,
+    var(--t-border-subtle) 3px
+  );
+  opacity: 0.6;
+  pointer-events: none;
+  z-index: 6;
+}
+.book-frame::before { left: 0; }
+.book-frame::after { right: 0; }
+
+/* Spine — sits above the leaves' neutral state so the seam reads.
+   Leaves z-bump above it during a flip (see .is-flipping in
+   flip.css). */
+.book-spine {
+  position: absolute;
+  left: 50%;
+  top: 0;
+  bottom: 0;
+  width: 24px;
+  transform: translateX(-50%);
+  pointer-events: none;
+  z-index: 5;
+  background:
+    linear-gradient(
+      90deg,
+      transparent 0%,
+      color-mix(in srgb, var(--t-text-primary) 6%, transparent) 45%,
+      color-mix(in srgb, var(--t-text-primary) 14%, transparent) 50%,
+      color-mix(in srgb, var(--t-text-primary) 6%, transparent) 55%,
+      transparent 100%
+    );
+}
+
+/* ── Corner click-zones (desktop landscape) ──
+   Triangular peel at bottom-left (prev) and bottom-right (next).
+   56×56 — trimmed down from the earlier 72×72 so the peel reads
+   as a subtle affordance rather than a heavy ornament. Gradient
+   simplified to 3 stops (transparent → single dim → fade) instead
+   of the 4-stop specular band the earlier version used. On mobile
+   these become naked chevron buttons at top/bottom center; see
+   mobile override. */
+.page-corner {
+  position: absolute;
+  bottom: 0;
+  width: 56px;
+  height: 56px;
+  z-index: 20;
+  background: transparent;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+  opacity: 0.65;
+  transition: opacity 0.25s ease;
+}
+.page-corner:hover:not(:disabled) { opacity: 1; }
+.page-corner:disabled {
+  cursor: not-allowed;
+  opacity: 0.12;
+}
+
+/* Gradient runs PERPENDICULAR to the hypotenuse (not parallel),
+   so the entire diagonal fold edge lands on the same gradient
+   stop and reads as one continuous "fold line". Previous pass
+   used a parallel-to-hypotenuse gradient which left the half of
+   the triangle closer to the hypotenuse invisible (stuck in the
+   0-38% transparent zone).
+
+   Axis + stop mapping:
+     corner-br (lower-right triangle, fold from top-right to
+                bottom-left, tip at bottom-right):
+       gradient 135deg → 0% at top-left (outside), 100% at
+       bottom-right (tip). Hypotenuse projects to 50% along axis.
+     corner-bl (lower-left triangle, fold from top-left to
+                bottom-right, tip at bottom-left):
+       gradient 225deg → 100% at bottom-left (tip). Hypotenuse
+       projects to 50% along axis.
+
+   Stops:
+     25% — light dim (fades in just before the hypotenuse)
+     50% — darkest (14%) — the fold line itself
+     75% — mid dim (6%) — page surface mid-peel
+     100% — whisper dim (2%) — near corner tip, a suggestion of
+            shadow rather than a hard edge.
+
+   No fully-transparent stop within the triangle bounds, so the
+   whole peel reads as one surface with visible fold, not a
+   disconnected shaded patch. */
+.page-corner-br {
+  right: 0;
+  clip-path: polygon(100% 0%, 100% 100%, 0% 100%);
+  background: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--t-text-primary) 3%, transparent) 25%,
+    color-mix(in srgb, var(--t-text-primary) 14%, transparent) 50%,
+    color-mix(in srgb, var(--t-text-primary) 6%, transparent) 75%,
+    color-mix(in srgb, var(--t-text-primary) 2%, transparent) 100%
+  );
+}
+
+.page-corner-bl {
+  left: 0;
+  clip-path: polygon(0% 0%, 100% 100%, 0% 100%);
+  background: linear-gradient(
+    225deg,
+    color-mix(in srgb, var(--t-text-primary) 3%, transparent) 25%,
+    color-mix(in srgb, var(--t-text-primary) 14%, transparent) 50%,
+    color-mix(in srgb, var(--t-text-primary) 6%, transparent) 75%,
+    color-mix(in srgb, var(--t-text-primary) 2%, transparent) 100%
+  );
+}
+
+/* Chevron — upsize from 12→13 and bump default color from
+   tertiary to secondary. Was getting too muted under the
+   parent's opacity:0.65 (tertiary × 0.65 ≈ invisible). */
+.corner-chevron {
+  position: absolute;
+  bottom: 10px;
+  width: 13px;
+  height: 13px;
+  color: var(--t-text-secondary);
+}
+.page-corner-br .corner-chevron { right: 10px; }
+.page-corner-bl .corner-chevron { left: 10px; }
+.page-corner:hover:not(:disabled) .corner-chevron {
+  color: var(--t-text-primary);
+}
+
+/* ── Mobile portrait overrides (≤720px) ──
+   Book shows a SINGLE face instead of a two-page spread (see
+   flip.css). The 2D chrome stays mostly desktop-style:
+     * Corner chevrons keep their bottom-left / bottom-right
+       positions — horizontal-flip semantics match desktop.
+     * Frame edge texture keeps its left+right strips — gives the
+       "bound page in a book" silhouette on portrait too.
+     * Spine is hidden, not rotated. With only one face in view, a
+       center spine would read as "this one page is split in half
+       with a binding" — literally wrong. The frame's side-edge
+       texture alone is enough to signal bound-book. */
+@media (max-width: 720px) {
+  /* Shell: allow content-driven height so the book can set its own
+     tight height (via --book-h) instead of being stretched to
+     viewport. */
+  .resume-shell {
+    min-height: 0;
+  }
+
+  .book-spine {
+    display: none;
+  }
+}
+
+/* ── Large screens (≥1680px) ──
+   Section max-width opens up too so the wider book isn't clamped
+   by a 1280px Tailwind section cap. */
+@media (min-width: 1680px) {
+  .resume-section {
+    max-width: 1520px;
+  }
+}

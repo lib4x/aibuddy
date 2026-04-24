@@ -116,6 +116,19 @@ export function createWsClient(config: WsClientConfig): WsClient {
     }
     switch (parsed.type) {
       case "ack":
+        // Defense-in-depth: server normally rejects incompatible clients via `reject`,
+        // but verify here too so a buggy/old server can't trick us into talking the
+        // wrong protocol. Strict equality for now since v1 has no back-compat story;
+        // relax to >= when a forward-compat protocol revision lands.
+        if (parsed.protocolVersion !== BROWSER_BRIDGE_PROTOCOL_VERSION) {
+          setState({
+            kind: "fatal",
+            message: `Protocol mismatch: server reports v${parsed.protocolVersion}, extension requires v${BROWSER_BRIDGE_PROTOCOL_VERSION}`,
+          });
+          stopped = true;
+          socket?.close(1000, "protocol mismatch");
+          return;
+        }
         reconnectAttempt = 0;
         setState({ kind: "connected", serverVersion: parsed.serverVersion });
         return;

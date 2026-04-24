@@ -28,6 +28,7 @@ import {
 } from "@zapvol/common/tools/filesystem.tool";
 
 import type { ZapvolContext } from "../context";
+import { compactFilesystemOutput } from "./filesystem.compact";
 
 const FILESYSTEM_PROMPT = `### Filesystem Tools \`ls\`, \`read_file\`, \`write_file\`, \`edit_file\`, \`glob\`, \`grep\`
 
@@ -55,94 +56,10 @@ export const filesystemServerConfig: ServerToolConfig<
   requiredCapabilities: ["fileOps"],
   prompt: async () => FILESYSTEM_PROMPT,
 
-  compact: (toolName, input, output) => {
-    switch (toolName) {
-      // read_file: output 大（文件内容），input 小（路径）
-      case TOOL_NAME_READ_FILE: {
-        return {
-          output: {
-            path: output.path,
-            totalLines: output.totalLines,
-            linesRead: output.linesRead,
-            offset: output.offset,
-            size: output.size,
-          },
-        };
-      }
-
-      // write_file: input 大（写入内容），output 小（状态）
-      case TOOL_NAME_WRITE_FILE: {
-        const content = input.content as string | undefined;
-        return {
-          input: { ...input, content: `[${content?.length ?? 0} chars written]` },
-        };
-      }
-
-      // edit_file: input 大（old_string/new_string），output 含 diff
-      case TOOL_NAME_EDIT_FILE: {
-        const oldStr = input.old_string as string | undefined;
-        const newStr = input.new_string as string | undefined;
-        return {
-          input: {
-            ...input,
-            old_string: `[${oldStr?.length ?? 0} chars]`,
-            new_string: `[${newStr?.length ?? 0} chars]`,
-          },
-          output: {
-            path: output.path,
-            operationsApplied: output.operationsApplied,
-            linesChanged: output.linesChanged,
-          },
-        };
-      }
-
-      // grep: output 大（匹配结果列表）
-      case TOOL_NAME_GREP: {
-        const matches = output.matches as unknown[] | undefined;
-        const files = output.files as string[] | undefined;
-        return {
-          output: {
-            pattern: output.pattern,
-            searchPath: output.searchPath,
-            outputMode: output.outputMode,
-            totalMatches: output.totalMatches,
-            filesSearched: output.filesSearched,
-            ...(files && { files: files.slice(0, 10), _filesOmitted: Math.max(0, files.length - 10) }),
-            ...(matches && { matches: matches.slice(0, 5), _matchesOmitted: Math.max(0, matches.length - 5) }),
-          },
-        };
-      }
-
-      // glob: output 大（匹配文件列表）
-      case TOOL_NAME_GLOB: {
-        const matches = output.matches as unknown[] | undefined;
-        return {
-          output: {
-            pattern: output.pattern,
-            totalMatches: output.totalMatches,
-            matches: matches?.slice(0, 10),
-            _matchesOmitted: Math.max(0, (matches?.length ?? 0) - 10),
-          },
-        };
-      }
-
-      // ls: output 大（目录条目列表）
-      case TOOL_NAME_LS: {
-        const entries = output.entries as unknown[] | undefined;
-        return {
-          output: {
-            path: output.path,
-            totalCount: output.totalCount,
-            entries: entries?.slice(0, 10),
-            _entriesOmitted: Math.max(0, (entries?.length ?? 0) - 10),
-          },
-        };
-      }
-
-      default:
-        return undefined;
-    }
-  },
+  // LLM 驱动的压缩——见 filesystem.compact.ts。
+  // 结构化字段（path / 行数 / 大小 / 计数）永远保留做回读锚点；
+  // LLM 失败会自动降级到纯结构化输出（等价于旧版行为）。
+  compact: (toolName, input, output, hint, ctx) => compactFilesystemOutput(toolName, input, output, hint, ctx),
 
   createTools: async () => ({
     [TOOL_NAME_LS]: tool({

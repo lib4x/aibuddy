@@ -1,0 +1,571 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AgentOS 最终架构（克制版 v2）</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 0;
+    background: #f7f7f5;
+    color: #1f2937;
+    font-family: system-ui, -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    line-height: 1.65;
+    font-size: 14px;
+  }
+  header.page {
+    max-width: 1200px; margin: 0 auto; padding: 56px 32px 28px; border-bottom: 1px solid #e5e7eb;
+  }
+  header.page h1 {
+    margin: 0 0 10px; color: #1f2937; font-size: 30px; letter-spacing: 0.3px; font-weight: 700;
+  }
+  header.page .subtitle {
+    margin: 0; color: #6b7280; font-size: 15px;
+  }
+  header.page .meta {
+    margin-top: 10px; color: #9ca3af; font-size: 12.5px;
+  }
+  main { max-width: 1200px; margin: 0 auto; padding: 0 32px 80px; }
+  section.block {
+    margin-top: 36px; padding: 28px 32px; background: #fff;
+    border-radius: 10px; border: 1px solid #e5e7eb;
+  }
+  section.block > h2 {
+    margin: 0 0 20px; color: #1f2937; font-size: 19px; font-weight: 700;
+    padding-bottom: 10px; border-bottom: 2px solid #1e3a8a;
+    display: inline-block;
+  }
+  section.block > p.lede {
+    margin: -6px 0 16px; color: #6b7280; font-size: 13px;
+  }
+  .principles { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 16px; }
+  .principle {
+    padding: 18px 20px; background: #f9fafb; border-left: 3px solid #1e3a8a;
+    border-radius: 4px;
+  }
+  .principle h3 { margin: 0 0 6px; color: #1e3a8a; font-size: 14px; font-weight: 700; }
+  .principle p { margin: 0; color: #374151; font-size: 13px; line-height: 1.6; }
+  table.data {
+    width: 100%; border-collapse: collapse; font-size: 13px;
+  }
+  table.data th {
+    text-align: left; padding: 10px 12px; background: #f3f4f6; color: #374151;
+    font-weight: 700; font-size: 12px; letter-spacing: 0.02em;
+    border-bottom: 1px solid #e5e7eb;
+  }
+  table.data td {
+    padding: 11px 12px; border-bottom: 1px solid #f3f4f6; color: #374151; vertical-align: top;
+  }
+  table.data tr:last-child td { border-bottom: none; }
+  table.data tr.v2-group td {
+    background: #f0fdfa; border-top: 2px solid #14b8a6;
+  }
+  .tag {
+    display: inline-block; padding: 2px 8px; border-radius: 10px;
+    font-size: 11px; font-weight: 600; letter-spacing: 0.02em;
+  }
+  .tag-accept { background: #d1fae5; color: #065f46; }
+  .tag-reject { background: #fee2e2; color: #991b1b; }
+  .tag-partial { background: #fef3c7; color: #92400e; }
+  .tag-defer { background: #e0e7ff; color: #3730a3; }
+  .tag-v2 { background: #cffafe; color: #155e75; }
+  code {
+    font-family: ui-monospace, Menlo, Monaco, monospace;
+    background: #f3f4f6; padding: 1px 6px; border-radius: 3px; font-size: 12px; color: #1f2937;
+  }
+  .contracts { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+  .contract-card {
+    padding: 18px 20px; background: #f9fafb; border-radius: 6px;
+    border: 1px solid #e5e7eb;
+  }
+  .contract-card h3 {
+    margin: 0 0 12px; color: #1f2937; font-size: 14px; font-weight: 700;
+  }
+  .contract-card ul { margin: 0; padding-left: 20px; color: #374151; font-size: 13px; }
+  .contract-card li { margin-bottom: 6px; }
+  footer.page {
+    max-width: 1200px; margin: 40px auto 0; padding: 24px 32px;
+    color: #9ca3af; font-size: 12px; text-align: center;
+    border-top: 1px solid #e5e7eb;
+  }
+</style>
+</head>
+<body>
+
+<header class="page">
+  <h1>AgentOS 最终架构</h1>
+  <p class="subtitle">综合 10 种视角 + Mira 实际约束 + 实战教训 · <b>5 模块 / 3 子团队 / 唯一入口</b></p>
+  <div class="meta">2026-04-24 · v2 · 在 v1 基础上收紧 Sandbox 接口化、HITL 归工具层、Capability Registry 合并、启动时一致性断言、DI 注入契约</div>
+</header>
+
+<main>
+
+<!-- 三条设计原则 -->
+<section class="block">
+  <h2>三条设计原则</h2>
+  <div class="principles">
+    <div class="principle">
+      <h3>① 克制</h3>
+      <p>12 组件扁平 → <b>3 个一级模块 · 每模块 ≤ 6 子件</b>。模块数 ≤ 子团队数（康威定律）。任何单个组件都不该让其他团队记住。</p>
+    </div>
+    <div class="principle">
+      <h3>② 扩展性留在边界</h3>
+      <p>不预先造不需要的层。但边界切在"易分拆"处：<b>Sandbox 从 day 1 就是接口、AI Me profile 从 day 1 走契约</b>。未来分拆不用重写。</p>
+    </div>
+    <div class="principle">
+      <h3>③ 协作友好</h3>
+      <p><b>唯一 API 入口 + 子桶 re-export</b> · <b>DI 注入契约</b> · <b>启动时一致性断言</b>。其他 7 个团队只需记一张 README + 一张映射表。</p>
+    </div>
+  </div>
+</section>
+
+<!-- 架构图 -->
+<section class="block">
+  <h2>架构图</h2>
+  <svg viewBox="0 0 1200 780" style="width:100%;height:auto;display:block;">
+    <defs>
+      <marker id="arr-gray" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto"><polygon points="0 0, 10 3.5, 0 7" fill="#9ca3af"/></marker>
+      <marker id="arr-green" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto"><polygon points="0 0, 10 3.5, 0 7" fill="#059669"/></marker>
+    </defs>
+
+    <!-- 顶部：业务消费方 -->
+    <text x="40" y="32" font-size="11.5" fill="#6b7280" font-weight="600" letter-spacing="1">业务消费方 · 通过唯一 API 入口消费（packages/agent-core/src/index.ts）</text>
+    <rect x="40" y="48" width="260" height="60" rx="6" fill="#fffbeb" stroke="#f59e0b" stroke-width="1.5"/>
+    <text x="170" y="72" text-anchor="middle" font-size="13" fill="#92400e" font-weight="700">B1 · 增长</text>
+    <text x="170" y="92" text-anchor="middle" font-size="11" fill="#a16207">Onboarding / Paywall / Marketing</text>
+
+    <rect x="320" y="48" width="260" height="60" rx="6" fill="#fffbeb" stroke="#f59e0b" stroke-width="1.5"/>
+    <text x="450" y="72" text-anchor="middle" font-size="13" fill="#92400e" font-weight="700">B2 · Outreach</text>
+    <text x="450" y="92" text-anchor="middle" font-size="11" fill="#a16207">触达 Agent / 多渠道</text>
+
+    <rect x="600" y="48" width="260" height="60" rx="6" fill="#fffbeb" stroke="#f59e0b" stroke-width="1.5"/>
+    <text x="730" y="72" text-anchor="middle" font-size="13" fill="#92400e" font-weight="700">B3 · Chrome</text>
+    <text x="730" y="92" text-anchor="middle" font-size="11" fill="#a16207">薄客户端（主站 API 代理）</text>
+
+    <rect x="880" y="48" width="280" height="60" rx="6" fill="#fffbeb" stroke="#f59e0b" stroke-width="1.5"/>
+    <text x="1020" y="72" text-anchor="middle" font-size="13" fill="#92400e" font-weight="700">B4 · Sourcing</text>
+    <text x="1020" y="92" text-anchor="middle" font-size="11" fill="#a16207">BD / Intake / Mapping / Sourcing</text>
+
+    <!-- 下箭头 -->
+    <line x1="600" y1="110" x2="600" y2="148" stroke="#9ca3af" stroke-width="1.5" marker-end="url(#arr-gray)"/>
+    <text x="610" y="135" font-size="11" fill="#6b7280">API 调用</text>
+
+    <!-- AgentOS 主体大框 -->
+    <rect x="40" y="158" width="1120" height="440" rx="10" fill="#fff" stroke="#1e3a8a" stroke-width="2.5"/>
+    <rect x="40" y="158" width="1120" height="40" rx="10" fill="#1e3a8a"/>
+    <rect x="40" y="188" width="1120" height="12" fill="#1e3a8a"/>
+    <text x="60" y="184" font-size="14" fill="#fff" font-weight="700">P1 · AgentOS</text>
+    <text x="1140" y="184" text-anchor="end" font-size="12" fill="#bfdbfe">10 人 · 3 子团队 · CTO 统筹</text>
+
+    <!-- ① Agent Runtime Core（Core Team 5 人）-->
+    <rect x="64" y="224" width="352" height="236" rx="8" fill="#eff6ff" stroke="#3b82f6" stroke-width="2"/>
+    <rect x="64" y="224" width="352" height="30" rx="8" fill="#3b82f6"/>
+    <rect x="64" y="247" width="352" height="7" fill="#3b82f6"/>
+    <text x="80" y="245" font-size="13" fill="#fff" font-weight="700">① Agent Runtime Core</text>
+    <text x="400" y="245" text-anchor="end" font-size="11" fill="#bfdbfe">5 人</text>
+
+    <rect x="78" y="268" width="162" height="36" rx="4" fill="#fff" stroke="#93c5fd"/>
+    <text x="159" y="284" text-anchor="middle" font-size="12" fill="#1e3a8a" font-weight="600">Agent Runtime</text>
+    <text x="159" y="297" text-anchor="middle" font-size="10" fill="#3b82f6">生命周期 · 状态 · Team</text>
+
+    <rect x="248" y="268" width="160" height="36" rx="4" fill="#fff" stroke="#93c5fd"/>
+    <text x="328" y="284" text-anchor="middle" font-size="12" fill="#1e3a8a" font-weight="600">Memory（短期）</text>
+    <text x="328" y="297" text-anchor="middle" font-size="10" fill="#3b82f6">会话态接口</text>
+
+    <rect x="78" y="312" width="162" height="36" rx="4" fill="#fff" stroke="#93c5fd"/>
+    <text x="159" y="328" text-anchor="middle" font-size="12" fill="#1e3a8a" font-weight="600">Capability Registry</text>
+    <text x="159" y="341" text-anchor="middle" font-size="10" fill="#3b82f6">Skill+Tool+MCP · A2A 预留</text>
+
+    <rect x="248" y="312" width="160" height="36" rx="4" fill="#fff" stroke="#93c5fd"/>
+    <text x="328" y="328" text-anchor="middle" font-size="12" fill="#1e3a8a" font-weight="600">Prompt Registry</text>
+    <text x="328" y="341" text-anchor="middle" font-size="10" fill="#3b82f6">@vN 版本化 · Eval 扫描</text>
+
+    <rect x="78" y="356" width="162" height="36" rx="4" fill="#fff" stroke="#93c5fd" stroke-dasharray="4,3"/>
+    <text x="159" y="372" text-anchor="middle" font-size="12" fill="#1e3a8a" font-weight="600">Sandbox 接口</text>
+    <text x="159" y="385" text-anchor="middle" font-size="10" fill="#3b82f6">impl → apps/infra</text>
+
+    <rect x="248" y="356" width="160" height="36" rx="4" fill="#fff" stroke="#93c5fd"/>
+    <text x="328" y="372" text-anchor="middle" font-size="12" fill="#1e3a8a" font-weight="600">Error Contract</text>
+    <text x="328" y="385" text-anchor="middle" font-size="10" fill="#3b82f6">三类码 SSOT</text>
+
+    <rect x="78" y="408" width="330" height="40" rx="4" fill="#dbeafe" stroke="#1e3a8a" stroke-width="1"/>
+    <text x="243" y="425" text-anchor="middle" font-size="11.5" fill="#1e3a8a" font-weight="700">对外契约：agent-core/src/index.ts（子桶 re-export）</text>
+    <text x="243" y="440" text-anchor="middle" font-size="10" fill="#1e40af">DI 注入（create*(ctx, deps)） · 启动时一致性断言 · 禁模块级单例</text>
+
+    <!-- ② Quality & Trust（2 人）-->
+    <rect x="432" y="224" width="352" height="236" rx="8" fill="#ecfdf5" stroke="#059669" stroke-width="2"/>
+    <rect x="432" y="224" width="352" height="30" rx="8" fill="#059669"/>
+    <rect x="432" y="247" width="352" height="7" fill="#059669"/>
+    <text x="448" y="245" font-size="13" fill="#fff" font-weight="700">② Quality &amp; Trust</text>
+    <text x="768" y="245" text-anchor="end" font-size="11" fill="#a7f3d0">2 人</text>
+
+    <rect x="446" y="268" width="162" height="36" rx="4" fill="#fff" stroke="#6ee7b7"/>
+    <text x="527" y="284" text-anchor="middle" font-size="12" fill="#065f46" font-weight="600">Eval（MVP 主力）</text>
+    <text x="527" y="297" text-anchor="middle" font-size="10" fill="#059669">Prompt 回归 · Skill 评分</text>
+
+    <rect x="616" y="268" width="160" height="36" rx="4" fill="#fff" stroke="#6ee7b7"/>
+    <text x="696" y="284" text-anchor="middle" font-size="12" fill="#065f46" font-weight="600">Trace（MVP 主力）</text>
+    <text x="696" y="297" text-anchor="middle" font-size="10" fill="#059669">调用链 · 成本</text>
+
+    <rect x="446" y="312" width="162" height="36" rx="4" fill="#fff" stroke="#6ee7b7" stroke-dasharray="4,3"/>
+    <text x="527" y="328" text-anchor="middle" font-size="12" fill="#065f46" font-weight="600">Guardrail（MVP 桩）</text>
+    <text x="527" y="341" text-anchor="middle" font-size="10" fill="#059669">Input/Output 过滤</text>
+
+    <rect x="616" y="312" width="160" height="36" rx="4" fill="#fff" stroke="#6ee7b7" stroke-dasharray="4,3"/>
+    <text x="696" y="328" text-anchor="middle" font-size="12" fill="#065f46" font-weight="600">Audit Log（MVP 桩）</text>
+    <text x="696" y="341" text-anchor="middle" font-size="10" fill="#059669">不可变 · 合规留存</text>
+
+    <rect x="446" y="356" width="330" height="36" rx="4" fill="#f0fdf4" stroke="#6ee7b7" stroke-dasharray="3,3"/>
+    <text x="611" y="372" text-anchor="middle" font-size="12" fill="#065f46" font-weight="600">MVP 优先级：Eval 80% 覆盖 + Trace 成本实时</text>
+    <text x="611" y="385" text-anchor="middle" font-size="10" fill="#059669">Guardrail / Audit 触发条件满足后投入（HITL 已归工具层）</text>
+
+    <rect x="446" y="408" width="330" height="40" rx="4" fill="#d1fae5" stroke="#059669" stroke-width="1"/>
+    <text x="611" y="425" text-anchor="middle" font-size="11.5" fill="#065f46" font-weight="700">对外契约：SLA + Red Line</text>
+    <text x="611" y="440" text-anchor="middle" font-size="10" fill="#047857">99.5% 成功率 · 80% Eval 覆盖 · 100% Prompt 有 Eval</text>
+
+    <!-- ③ Interaction（3 人）-->
+    <rect x="800" y="224" width="360" height="236" rx="8" fill="#f5f3ff" stroke="#8b5cf6" stroke-width="2"/>
+    <rect x="800" y="224" width="360" height="30" rx="8" fill="#8b5cf6"/>
+    <rect x="800" y="247" width="360" height="7" fill="#8b5cf6"/>
+    <text x="816" y="245" font-size="13" fill="#fff" font-weight="700">③ Interaction</text>
+    <text x="1144" y="245" text-anchor="end" font-size="11" fill="#ddd6fe">3 人</text>
+
+    <rect x="814" y="268" width="166" height="36" rx="4" fill="#fff" stroke="#c4b5fd"/>
+    <text x="897" y="284" text-anchor="middle" font-size="12" fill="#5b21b6" font-weight="600">Chatbot 界面</text>
+    <text x="897" y="297" text-anchor="middle" font-size="10" fill="#7c3aed">三端统一入口</text>
+
+    <rect x="988" y="268" width="160" height="36" rx="4" fill="#fff" stroke="#c4b5fd"/>
+    <text x="1068" y="284" text-anchor="middle" font-size="12" fill="#5b21b6" font-weight="600">Canvas 框架</text>
+    <text x="1068" y="297" text-anchor="middle" font-size="10" fill="#7c3aed">W8 MVP · P3 规格</text>
+
+    <rect x="814" y="312" width="166" height="36" rx="4" fill="#fff" stroke="#c4b5fd"/>
+    <text x="897" y="328" text-anchor="middle" font-size="12" fill="#5b21b6" font-weight="600">Design System</text>
+    <text x="897" y="341" text-anchor="middle" font-size="10" fill="#7c3aed">设计 Leader 主导</text>
+
+    <rect x="988" y="312" width="160" height="36" rx="4" fill="#fff" stroke="#c4b5fd"/>
+    <text x="1068" y="328" text-anchor="middle" font-size="12" fill="#5b21b6" font-weight="600">AI Elements</text>
+    <text x="1068" y="341" text-anchor="middle" font-size="10" fill="#7c3aed">ECG / @ / / / 语音</text>
+
+    <rect x="814" y="356" width="166" height="36" rx="4" fill="#fff" stroke="#c4b5fd"/>
+    <text x="897" y="372" text-anchor="middle" font-size="12" fill="#5b21b6" font-weight="600">AI Me</text>
+    <text x="897" y="385" text-anchor="middle" font-size="10" fill="#7c3aed">profileService 消费方（Memory 只读）</text>
+
+    <rect x="988" y="356" width="160" height="36" rx="4" fill="#fff" stroke="#c4b5fd"/>
+    <text x="1068" y="372" text-anchor="middle" font-size="12" fill="#5b21b6" font-weight="600">HITL 渲染</text>
+    <text x="1068" y="385" text-anchor="middle" font-size="10" fill="#7c3aed">per-tool displayMode</text>
+
+    <rect x="814" y="408" width="334" height="40" rx="4" fill="#ede9fe" stroke="#8b5cf6" stroke-width="1"/>
+    <text x="981" y="425" text-anchor="middle" font-size="11.5" fill="#5b21b6" font-weight="700">对外契约：UI SDK + 组件覆盖率 ≥ 90%</text>
+    <text x="981" y="440" text-anchor="middle" font-size="10" fill="#7c3aed">三端复用 · HITL 渲染归此 · 交互范式统一</text>
+
+    <!-- 底部：消费的下游依赖 -->
+    <line x1="600" y1="600" x2="600" y2="636" stroke="#9ca3af" stroke-width="1.5" marker-end="url(#arr-gray)"/>
+    <text x="610" y="622" font-size="11" fill="#6b7280">依赖</text>
+
+    <text x="40" y="630" font-size="11.5" fill="#6b7280" font-weight="600" letter-spacing="1">AgentOS 的下游依赖</text>
+
+    <rect x="40" y="646" width="360" height="100" rx="6" fill="#fff" stroke="#059669" stroke-width="1.5"/>
+    <text x="220" y="672" text-anchor="middle" font-size="13" fill="#065f46" font-weight="700">P5 · F2D</text>
+    <text x="220" y="691" text-anchor="middle" font-size="11" fill="#047857">数据 + MRE + 匹配</text>
+    <text x="220" y="708" text-anchor="middle" font-size="11" fill="#047857">单向消费 @mira/f2d-sdk 只读 SDK</text>
+    <text x="220" y="726" text-anchor="middle" font-size="10" fill="#059669">P1 ↔ P5 无直接调用 · 业务层编排</text>
+
+    <rect x="420" y="646" width="360" height="100" rx="6" fill="#fff" stroke="#8b5cf6" stroke-width="1.5"/>
+    <text x="600" y="672" text-anchor="middle" font-size="13" fill="#5b21b6" font-weight="700">P2 · 用户平台</text>
+    <text x="600" y="691" text-anchor="middle" font-size="11" fill="#7c3aed">身份 / 账号 / 支付</text>
+    <text x="600" y="708" text-anchor="middle" font-size="11" fill="#7c3aed">P1 → P2 Auth API（跨层例外）</text>
+    <text x="600" y="726" text-anchor="middle" font-size="10" fill="#8b5cf6">未来承接 profileService 实现（契约已就位）</text>
+
+    <rect x="800" y="646" width="360" height="100" rx="6" fill="#fff" stroke="#6b7280" stroke-width="1.5"/>
+    <text x="980" y="672" text-anchor="middle" font-size="13" fill="#374151" font-weight="700">P4 · 运维平台</text>
+    <text x="980" y="691" text-anchor="middle" font-size="11" fill="#4b5563">@mira/obs · @mira/flags · CI/CD</text>
+    <text x="980" y="708" text-anchor="middle" font-size="11" fill="#4b5563">所有模块直接消费 SDK（跨层例外）</text>
+    <text x="980" y="726" text-anchor="middle" font-size="10" fill="#6b7280">Trace 不是 Langfuse · Agent 调用链归 P1</text>
+
+  </svg>
+</section>
+
+<!-- Where Things Go 映射表 -->
+<section class="block">
+  <h2>Where Things Go · 概念 → 路径</h2>
+  <p class="lede">新同事加东西时最高频的问题是"放哪"。这张表比"唯一入口"原则更直接——比三条原则更能压请求量。</p>
+  <table class="data">
+    <thead>
+      <tr>
+        <th style="width:28%">概念</th>
+        <th style="width:44%">位置</th>
+        <th style="width:28%">要点</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr><td><b>对外 SDK 入口</b></td><td><code>packages/agent-core/src/index.ts</code></td><td>只 re-export，不放实现</td></tr>
+      <tr><td>Runtime 内部</td><td><code>agent-core/src/runtime/</code></td><td>子桶自用；禁 import 内部</td></tr>
+      <tr><td>能力注册（Skill + Tool + MCP）</td><td><code>agent-core/src/capabilities/</code></td><td>单一 key → names 映射</td></tr>
+      <tr><td>Memory 短期态</td><td><code>agent-core/src/memory/</code></td><td>仅接口；会话级</td></tr>
+      <tr><td><b>profileService 契约</b>（AI Me 长期画像）</td><td><code>agent-core/src/profile/</code></td><td>AI Me 写入走这里；未来可迁 P2</td></tr>
+      <tr><td><b>Prompt 版本化</b></td><td><code>agent-core/src/prompts/{ns}/{name}@vN.ts</code></td><td>每版本独立文件 · Eval 自动扫描</td></tr>
+      <tr><td><b>Sandbox 接口</b></td><td><code>agent-core/src/sandbox/</code></td><td>仅接口（Node/Daytona/E2B 不在此）</td></tr>
+      <tr><td>Sandbox 实现</td><td><code>apps/{server,desktop}/src/infra/sandbox/</code></td><td>多实现按 app 挑选注入</td></tr>
+      <tr><td><b>Error 码 SSOT</b></td><td><code>agent-core/src/errors.ts</code></td><td>terminal / retryable / user-facing</td></tr>
+      <tr><td><b>启动时一致性断言</b></td><td><code>agent-core/src/init-capabilities.ts</code></td><td>Registry ↔ meta / 客户端 config 漂移检测（boot 失败）</td></tr>
+      <tr><td>Eval / Trace / Guardrail / Audit</td><td><code>packages/agent-quality/src/{eval,trace,guardrail,audit}/</code></td><td>Q&amp;T 团队拥有</td></tr>
+      <tr><td>UI SDK · Design System</td><td><code>packages/ai-elements/</code> + <code>packages/design-system/</code></td><td>三端复用</td></tr>
+      <tr><td><b>HITL 渲染</b></td><td><code>packages/ai-elements/src/hitl/</code></td><td>per-tool <code>displayMode: "hitl"</code></td></tr>
+      <tr><td>Chrome 扩展</td><td><code>apps/chrome-ext/</code></td><td>走主站 API 代理，禁直 import 源码包</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<!-- 决策清单 -->
+<section class="block">
+  <h2>决策清单 · 10 种观点 + v2 实战补充</h2>
+  <table class="data">
+    <thead>
+      <tr>
+        <th style="width:18%">提议</th>
+        <th style="width:10%">决定</th>
+        <th style="width:72%">理由</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><b>#02 SDK 抽象精简</b><br/>（12 → 5-7 原语）</td>
+        <td><span class="tag tag-accept">采纳</span></td>
+        <td>12 组件扁平对其他团队是认知灾难。归并为 <b>Runtime Core / Quality &amp; Trust / Interaction</b> 三大模块。v2 进一步：<b>Capability Registry 吃掉原 Skill + Tool + Connector Hub</b>——MCP / 本地工具 / Skill 对 agent 是同一个心智，传输层不该泄漏。</td>
+      </tr>
+      <tr>
+        <td><b>#10 Team Topologies</b><br/>（拆 3 小团队）</td>
+        <td><span class="tag tag-accept">采纳</span></td>
+        <td>10 人必须拆。<b>5 + 2 + 3</b> 对应 3 个模块的认知负担。CTO 在 Core 兼任统筹。v2：Q&amp;T 2 人 MVP 范围明确（Eval + Trace 主力，Guardrail + Audit 桩）。</td>
+      </tr>
+      <tr>
+        <td><b>#06 Safety 独立层</b></td>
+        <td><span class="tag tag-partial">部分采纳</span></td>
+        <td>Guardrail + Audit Log 进 Quality &amp; Trust（不单独成层）。<b>HITL 归工具层</b>（见 v2 补充）——HITL 是 per-tool 行为，不是横切网关。<b>触发分拆条件</b>：SOC2 / GDPR 审计进场。</td>
+      </tr>
+      <tr>
+        <td><b>#04 AIQ 独立模块</b></td>
+        <td><span class="tag tag-partial">部分采纳</span></td>
+        <td>合并 Eval + Trace + Guardrail + Audit 为 Quality &amp; Trust 模块，解决观测性碎片化。<b>但 HITL 不在此——移到工具层的 displayMode</b>（v1 误置）。</td>
+      </tr>
+      <tr>
+        <td><b>#08 Connector Hub 升级</b></td>
+        <td><span class="tag tag-accept">吸收</span></td>
+        <td>v2 改为：Connector Hub <b>不单独成方块</b>，直接并入 Capability Registry（Skill + Tool + MCP + A2A 预留同一注册）。A2A 预留接口不实现，2026 年生态未成型，预留比预造合理。</td>
+      </tr>
+      <tr>
+        <td><b>#03 UI 抽离为独立模块</b></td>
+        <td><span class="tag tag-reject">拒绝</span></td>
+        <td>现状组织约束：设计 Leader #10 已在 P1。强拆会破坏重组方案，且 Chatbot 与 Runtime 深度协同。保留 Interaction 为内部模块，对外暴露独立 UI SDK。<b>触发分拆条件</b>：团队 &gt; 20 人或 UI 节奏严重偏离后端。</td>
+      </tr>
+      <tr>
+        <td><b>#07 Memory 归 P5</b></td>
+        <td><span class="tag tag-partial">部分采纳</span></td>
+        <td>v2 更精细：<b>短期 Memory（会话态）留 Runtime Core</b>；<b>长期画像（AI Me）day-1 通过 <code>profileService</code> 契约访问</b>，AI Me 不直写 Memory。"易分拆处切边界"要求现在就分，不是等触发条件。未来 profileService 实现可整体迁 P2。</td>
+      </tr>
+      <tr>
+        <td><b>#01 LangGraph 图原语</b></td>
+        <td><span class="tag tag-reject">拒绝</span></td>
+        <td>Execution Graph 抽象过度。业务团队理解不了"Node / Edge / Checkpoint"。Runtime 内部可以借鉴实现细节，但对外暴露"Agent / Task / Step"的简单心智。</td>
+      </tr>
+      <tr>
+        <td><b>#05 DDD 子域</b></td>
+        <td><span class="tag tag-partial">部分采纳</span></td>
+        <td>子域划分思路对——Runtime Core / Quality &amp; Trust / Interaction 实际就是 3 个有界上下文。但不引入 Context Map / 防腐层这些术语，保持接口简单。</td>
+      </tr>
+      <tr>
+        <td><b>#09 PM 用户心智</b></td>
+        <td><span class="tag tag-defer">用于对外</span></td>
+        <td>对内工程结构按 3 模块划分；对外（营销 / 文档 / 三方集成）话术按用户心智（My AI / Skills / Memory / Control / Workspace）。工程视角和用户视角分离。</td>
+      </tr>
+
+      <tr class="v2-group">
+        <td><b>v2 补充：Sandbox 接口化</b></td>
+        <td><span class="tag tag-v2">采纳</span></td>
+        <td>v1 把 "Sandbox + VFS" 画成 Runtime Core 内的一级方块，会耦合具体实现进 core。v2 改为：<b>core 只放接口</b>（<code>agent-core/src/sandbox/</code>），<b>实现散在 apps/infra</b>（Node / Daytona / E2B 按 app 挑选注入）。VFS 归属某个 Sandbox 实现，不并列。这是"易分拆处切边界"的从 day 1 执行，不是未来。</td>
+      </tr>
+      <tr class="v2-group">
+        <td><b>v2 补充：HITL 归工具层</b></td>
+        <td><span class="tag tag-v2">采纳</span></td>
+        <td>HITL 不是横切网关，是 per-tool-call 的"这一步需要人批"行为。审批语义和工具强耦合（"批这条 send_email" vs "批这条 update_crm"），放 Q&amp;T 模块会暗示有统一网关。v2 改为 tool 的 <code>displayMode: "hitl"</code> 属性，UI 渲染 approve/reject 卡片；审计痕迹仍归 Audit Log（Q&amp;T），但决策点在工具层。</td>
+      </tr>
+      <tr class="v2-group">
+        <td><b>v2 补充：启动时一致性断言</b></td>
+        <td><span class="tag tag-v2">采纳</span></td>
+        <td>跨包注册（common / agent-core / quality / ai-elements + 数据库 seed）必然漂移——比对 ESLint 规则更重要的是 <b>boot 时失败</b>。具体实现：<code>assertCapabilityRegistryConsistent()</code>（registry ↔ meta）+ <code>assertClientConfigsConsistent()</code>（客户端渲染 config ↔ 服务端注册）。任一出错直接拒起服务。单靠 CI lint 不够。</td>
+      </tr>
+      <tr class="v2-group">
+        <td><b>v2 补充：DI 注入契约 + Error 码 SSOT</b></td>
+        <td><span class="tag tag-v2">采纳</span></td>
+        <td>两条一起。<b>DI 注入</b>：所有服务通过 <code>create*(ctx, deps)</code> 接受 Context + 接口，<b>禁模块级单例</b>——这样 server / desktop / CI 用同一服务只换注入，且测试易 mock。<b>Error 码 SSOT</b>：<code>agent-core/src/errors.ts</code> 定义 terminal / retryable / user-facing 三类；工具返回必须归类，否则 99.5% SLA 无法落地度量。</td>
+      </tr>
+      <tr class="v2-group">
+        <td><b>v2 补充：循环型工具包 subagent</b></td>
+        <td><span class="tag tag-v2">采纳</span></td>
+        <td>ReAct 循环型工具（浏览器自动化、Deep Research 等常 10-20 步）直接暴露给主 agent 会让每步重发主对话上下文，token 线性膨胀。改为：此类工具包成 <b>built-in subagent</b>，主 agent 通过 <code>task()</code> 入口调用，subagent 内部吞掉循环，返回单个摘要。<b>Prompt 拆分</b>：tool prompt = 角色无关参考；subagent instructions = 角色相关编排（delivery 契约、terminal 错误升级）。</td>
+      </tr>
+    </tbody>
+  </table>
+</section>
+
+<!-- 团队分工 -->
+<section class="block">
+  <h2>10 人 · 3 子团队分工</h2>
+  <table class="data">
+    <thead>
+      <tr>
+        <th style="width:22%">子团队</th>
+        <th style="width:10%">人数</th>
+        <th style="width:28%">负责模块</th>
+        <th style="width:40%">成员（来源：重组方案）</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><b style="color:#1e3a8a;">① Agent Runtime Core</b><br/><span style="color:#6b7280;font-size:12px;">CTO 主</span></td>
+        <td>5 人</td>
+        <td>Runtime / Memory 短期 / Capability Registry / Prompt Registry / Sandbox 接口 / Error Contract / profileService 契约</td>
+        <td>CTO · Tech PM #2 · 后端 #1 · 后端 #2 · NLP #1</td>
+      </tr>
+      <tr>
+        <td><b style="color:#059669;">② Quality &amp; Trust</b><br/><span style="color:#6b7280;font-size:12px;">运营 PM 主</span></td>
+        <td>2 人</td>
+        <td><b>MVP 主力</b>：Eval + Trace<br/><b>MVP 桩</b>：Guardrail + Audit Log</td>
+        <td>运营 PM #4 · NLP #6</td>
+      </tr>
+      <tr>
+        <td><b style="color:#8b5cf6;">③ Interaction</b><br/><span style="color:#6b7280;font-size:12px;">体验 PM 主</span></td>
+        <td>3 人</td>
+        <td>Chatbot / Canvas / Design System / AI Elements / AI Me 消费方 / HITL 渲染</td>
+        <td>体验 PM · 前端 #1 · 设计 Leader #10</td>
+      </tr>
+    </tbody>
+  </table>
+  <p class="lede" style="margin-top:14px;">Q&amp;T 2 人覆盖 5 子件不现实——v2 明确 MVP 范围：Eval 做到 80% 覆盖 + Trace 调用链/成本实时；Guardrail / Audit 做最小桩，触发条件满足后再投入。否则整个 Quality &amp; Trust 故事会在 Q2 失信。</p>
+</section>
+
+<!-- 扩展性路径 -->
+<section class="block">
+  <h2>扩展性：未来分拆路径（当下不做）</h2>
+  <table class="data">
+    <thead>
+      <tr>
+        <th style="width:25%">分拆提议</th>
+        <th style="width:30%">触发条件</th>
+        <th style="width:45%">届时如何演进</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><b>Safety 独立成模块</b></td>
+        <td>SOC2 / GDPR 审计进场，或安全事件 ≥ 2 次 / 季</td>
+        <td>从 Quality &amp; Trust 拆出 Guardrail + Audit + Policy Engine，独立 Safety 模块。新增安全工程师 1-2 人。HITL 不动（仍在工具层）。</td>
+      </tr>
+      <tr>
+        <td><b>Interaction 独立为 P6</b></td>
+        <td>团队 &gt; 20 人，或 UI 发布节奏与后端偏离 &gt; 3 倍</td>
+        <td>Interaction 3 人升级为独立 P6 模块，设计 Leader 转为 P6 TL。AgentOS 瘦身为纯后端 SDK。</td>
+      </tr>
+      <tr>
+        <td><b>profileService 实现迁 P2</b></td>
+        <td>AI Me 画像数据 &gt; 10TB，或身份/画像合并成商业刚需</td>
+        <td>契约从 day 1 就在 <code>agent-core/src/profile/</code>，消费方零改动；只是 P1 侧的实现类换成调 P2 API。短期 Memory 留 P1 不动。</td>
+      </tr>
+      <tr>
+        <td><b>Sandbox 新增一种实现</b></td>
+        <td>新部署形态需要不同 runtime（如 Cloudflare Workers、WASM）</td>
+        <td>接口已在 core，新增一个 <code>apps/{new-app}/src/infra/sandbox/</code> 实现注入即可，agent-core 零改动。</td>
+      </tr>
+      <tr>
+        <td><b>A2A 协议激活</b></td>
+        <td>出现第一个外部 Agent 对接需求</td>
+        <td>Capability Registry 内的 A2A 预留位升级为一级能力。可能需要 1 个协议工程师。</td>
+      </tr>
+      <tr>
+        <td><b>Eval 平台独立</b></td>
+        <td>Eval 用量超过 Runtime（出现 Eval-as-a-Service 需求）</td>
+        <td>从 Quality &amp; Trust 拆出独立 apps/mira-eval 入口。</td>
+      </tr>
+    </tbody>
+  </table>
+</section>
+
+<!-- 对外协作契约 -->
+<section class="block">
+  <h2>对外协作契约（其他 7 个团队只需记这些）</h2>
+  <div class="contracts">
+    <div class="contract-card">
+      <h3>唯一入口 + 子桶 re-export</h3>
+      <ul>
+        <li>公开 API：<code>packages/agent-core/src/index.ts</code>——<b>只 re-export，不放实现</b></li>
+        <li>按模块分子桶：<code>agent-core/src/{runtime,memory,capabilities,prompts,sandbox,profile}/index.ts</code></li>
+        <li>UI SDK：<code>packages/ai-elements</code> + <code>packages/design-system</code></li>
+        <li>B3 Chrome 走主站 API 代理（不能直 import 源码包）</li>
+      </ul>
+    </div>
+    <div class="contract-card">
+      <h3>5 条硬禁令（CI + 启动断言强制）</h3>
+      <ul>
+        <li>禁 import P1 内部模块（只过顶层 <code>index.ts</code>）</li>
+        <li>禁业务代码硬编码 Prompt（走 <code>@vN</code> 版本化）</li>
+        <li>禁自建 LLM 客户端 / 外部集成（走 Capability Registry）</li>
+        <li>禁自建 Agent 协作原语（走 Runtime.Team）</li>
+        <li><b>禁模块级单例</b>——所有服务通过 <code>create*(ctx, deps)</code> DI 注入</li>
+      </ul>
+    </div>
+    <div class="contract-card">
+      <h3>启动时一致性断言（boot 失败）</h3>
+      <ul>
+        <li><code>assertCapabilityRegistryConsistent()</code>——Registry 注册 ↔ meta 描述一致</li>
+        <li><code>assertClientConfigsConsistent()</code>——客户端渲染 config ↔ 服务端注册一致</li>
+        <li>Error 码 SSOT：<code>agent-core/src/errors.ts</code>（terminal / retryable / user-facing）</li>
+        <li>Prompt 扫描：所有 <code>@vN</code> 文件必须有对应 Eval</li>
+      </ul>
+    </div>
+    <div class="contract-card">
+      <h3>3 条跨层例外（允许直连）</h3>
+      <ul>
+        <li>P1 → P2 <b>Auth API</b>（唯一允许的向下跨层）</li>
+        <li>所有层 → P4 <code>@mira/obs</code>（日志 / Sentry / Langfuse）</li>
+        <li>所有层 → P4 <code>@mira/flags</code>（feature flag）</li>
+      </ul>
+    </div>
+    <div class="contract-card">
+      <h3>破坏性变更流程</h3>
+      <ul>
+        <li>加字段：Owner + P4 两人 approve</li>
+        <li>改语义：提前 2 Sprint 通知消费方 TL</li>
+        <li>删字段：4 Sprint 宽限期 + Deprecate 标注</li>
+        <li>通过 <code>boundaries.yaml</code> 自动路由 reviewer</li>
+      </ul>
+    </div>
+    <div class="contract-card">
+      <h3>循环型工具 → subagent 包装</h3>
+      <ul>
+        <li>ReAct 循环型工具（≥ 5 步、主 agent 之间无需插手）必须包成 built-in subagent</li>
+        <li>主 agent 通过 <code>task({ subagent_type })</code> 入口，不直调原始工具</li>
+        <li>Prompt 拆分：tool prompt 角色无关，subagent instructions 角色相关</li>
+        <li>避免每步回吐主上下文导致 token 线性膨胀</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<!-- 一句话总结 -->
+<section class="block" style="text-align:center;background:#1e3a8a;border-color:#1e3a8a;">
+  <h2 style="color:#fff;border-color:#fbbf24;">一句话总结</h2>
+  <p style="font-size:17px;color:#fff;margin:0;line-height:1.7;">
+    AgentOS = <b style="color:#fbbf24;">Agent Runtime Core</b> + <b style="color:#6ee7b7;">Quality &amp; Trust</b> + <b style="color:#c4b5fd;">Interaction</b> 三模块<br/>
+    <span style="font-size:14px;color:#bfdbfe;">对内按团队拓扑切分，对外只暴露一个入口 + 子桶；Sandbox / profileService 从 day 1 是接口；跨包注册靠启动时断言而不是祈祷。</span>
+  </p>
+</section>
+
+</main>
+
+<footer class="page">
+  2026-04-24 · AgentOS 最终架构 v2 · 综合 10 种视角 + Mira 实际约束 + 实战教训 · 替代 v1 中 12 组件扁平划分
+</footer>
+
+</body>
+</html>

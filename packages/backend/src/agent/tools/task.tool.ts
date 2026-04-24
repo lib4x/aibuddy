@@ -2,7 +2,7 @@
  * Task tool — subagent spawning.
  *
  * Reads SubagentDefinition[] from context (resolved by business layer),
- * then calls agentFactory.create() directly to construct subagents.
+ * then calls createAgent() directly to construct subagents.
  *
  * Each subagent runs inside a `createScopedSandbox` chrooted to
  * `.tasks/{toolCallId}/`. It cannot read or write outside that scope,
@@ -27,7 +27,7 @@ import { taskBaseConfig, type TaskOutput } from "@zapvol/common/tools/task.tool"
 
 import { createScopedSandbox } from "../../infra/sandbox";
 import { noopLogger } from "../../logger";
-import { agentFactory } from "../agent-factory";
+import { createAgent } from "../create-agent";
 import { zapvolContextSchema, type ZapvolContext } from "../context";
 
 const TASK_TOOL_PROMPT = `### Delegation: \`task\`
@@ -223,8 +223,8 @@ export const taskServerConfig: ServerToolConfig<typeof taskInputSchema, TaskOutp
           browserBridge: ctx.browserBridge,
         });
 
-        // Build subagent via agentFactory — kind: "subagent" selects TASK_PROMPT
-        const subagent = await agentFactory.create({
+        // Build subagent — kind: "subagent" selects TASK_PROMPT
+        const subagent = await createAgent({
           type: def.type,
           kind: "subagent",
           modelId: def.modelId,

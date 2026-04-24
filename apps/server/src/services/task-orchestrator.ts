@@ -40,7 +40,7 @@ import {
   extractMemories,
   getMemoryWorkspace,
   NodeSandbox,
-  runAgentStream,
+  runAgentRound,
   toUIMessageStream,
   zapvolContextSchema,
   type CompactionCheckpoint,
@@ -183,7 +183,7 @@ export function createTaskOrchestrator(db: Database, jobQueue: JobQueue) {
 
     const aiMessage = lastMessage as Extract<ZapvolMessage, { role: "assistant" }>;
 
-    // Snapshot end-state immediately — releases the AgentRunResult / StreamTextResult /
+    // Snapshot end-state immediately — releases the AgentRoundResult / StreamTextResult /
     // stepCompactor reference chain. After this call, only the plain local `endState`
     // is kept; the heavy stream objects can be GC'd.
     let endState: CompactionCheckpoint | undefined;
@@ -338,7 +338,7 @@ export function createTaskOrchestrator(db: Database, jobQueue: JobQueue) {
       const modelProvider = userMeta?.modelProvider;
 
       // 4. Stream
-      const uiStream = createUIMessageStream<ZapvolMessage>({
+      return createUIMessageStream<ZapvolMessage>({
         originalMessages: uiMessages,
         generateId: () => assistantMessageId,
         execute: async ({ writer }) => {
@@ -414,8 +414,8 @@ export function createTaskOrchestrator(db: Database, jobQueue: JobQueue) {
             }
           }
 
-          // Run agent stream
-          const runResult = await runAgentStream({
+          // Run one agent round
+          const runResult = await runAgentRound({
             context,
             modelId: agentConfig.modelId,
             maxSteps: agentConfig.maxSteps,
@@ -495,8 +495,6 @@ export function createTaskOrchestrator(db: Database, jobQueue: JobQueue) {
           return session.error;
         },
       });
-
-      return uiStream;
     } catch (error) {
       await releaseTaskLock(taskId);
       throw error;
@@ -566,7 +564,7 @@ export function createTaskOrchestrator(db: Database, jobQueue: JobQueue) {
      *    Throws on unauthorized access, preventing an attacker from enumerating
      *    taskIds to cancel other users' runs.
      * 2. `abortManager.abort(taskId)` fires the AbortSignal wired into the active
-     *    `runAgentStream`, interrupting the LLM request at its next await point.
+     *    `runAgentRound`, interrupting the LLM request at its next await point.
      *
      * Used by both HTTP `/abort` and WS `task:stream:abort` so Stop behaves identically
      * across transports.

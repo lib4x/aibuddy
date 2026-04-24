@@ -60,7 +60,7 @@ export interface TeamContext {
  * Lives in the backend agent module (not common) because it contains behavior (methods).
  * Business layer creates via zapvolContextSchema.parse({ taskId, userId, sandbox, writer }).
  *
- * Used by: agent-factory, agent-stream, tools, prompt-registry.
+ * Used by: create-agent, agent-round, tools, prompt-registry.
  */
 export const zapvolContextSchema = z
   .object({
@@ -95,6 +95,31 @@ export const zapvolContextSchema = z
       .custom<TodoItem[]>()
       .optional()
       .describe("Active todo items from write_todos tool, blocks premature completion"),
+    /**
+     * Current context size in tokens — snapshot of the prompt size at the most
+     * recent LLM call. Single source of truth for compaction budget decisions.
+     *
+     * Value is `step.usage.totalTokens` (= inputTokens + outputTokens) from AI SDK.
+     * Why totalTokens and not inputTokens:
+     *   Next step's prompt ≈ current step's input + current step's output +
+     *                        tool results from this step.
+     *   `totalTokens` covers the first two terms; only tool results lag (they'll
+     *   be picked up on the step after next via its own `step.usage`).
+     *   Using `inputTokens` alone would systematically miss output tokens that
+     *   become part of the next prompt.
+     *
+     * Seeded at round start from `CompactionCheckpoint.contextTokens` (prior round's
+     * final value — same name on purpose, checkpoint is just a frozen snapshot of
+     * this live field at round boundary). Updated by `onStepFinish` with
+     * `step.usage.totalTokens` after every LLM call. Read by:
+     *   - `compact()` via `CompactionDeps.getContextTokens()` — primary budget input
+     *   - `experimental_onToolCallFinish` precompact hooks — for step-level triggers
+     *   - UI telemetry — live context gauge
+     */
+    contextTokens: z
+      .number()
+      .optional()
+      .describe("Current context size (≈ next prompt tokens); updated each step via onStepFinish"),
 
     // Subagent (business layer injects, task tool consumes)
     subagentDefs: z

@@ -28,7 +28,7 @@ import {
   getMemoryWorkspace,
   initToolRegistry,
   NodeSandbox,
-  runAgentStream,
+  runAgentRound,
   toUIMessageStream,
   zapvolContextSchema,
   type AgentConfigServiceInstance,
@@ -155,7 +155,7 @@ export function registerAgentHandlers(
         let compactionDeps: CompactionDeps | undefined;
         let contextRef: Awaited<ReturnType<typeof zapvolContextSchema.parse>> | undefined;
         // Snapshot accessor — called once in onFinish to capture compaction checkpoint,
-        // releasing the AgentRunResult / StreamTextResult / stepCompactor reference chain.
+        // releasing the AgentRoundResult / StreamTextResult / stepCompactor reference chain.
         let captureCompactionCheckpoint: (() => CompactionCheckpoint) | undefined;
         let endState: CompactionCheckpoint | undefined;
 
@@ -223,7 +223,7 @@ export function registerAgentHandlers(
               type: "progress",
             });
 
-            const runResult = await runAgentStream({
+            const runResult = await runAgentRound({
               context,
               modelId: agentConfig.modelId,
               maxSteps: agentConfig.maxSteps,
@@ -272,7 +272,7 @@ export function registerAgentHandlers(
               const assistantMessage = lastMessage as ZapvolMessage;
               const contextUsage = stepUsagesRef[stepUsagesRef.length - 1]?.usage;
 
-              // Snapshot compaction checkpoint once — releases the AgentRunResult / stream / compactor chain.
+              // Snapshot compaction checkpoint once — releases the AgentRoundResult / stream / compactor chain.
               if (captureCompactionCheckpoint) {
                 endState = captureCompactionCheckpoint();
                 captureCompactionCheckpoint = undefined;

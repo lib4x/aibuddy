@@ -60,6 +60,9 @@ handler）负责组装参数（消息历史、`CompactionCheckpoint`、sandbox�
 3. **流式执行** (`agent.stream`) — Vercel AI SDK 的 `ToolLoopAgent`
    驱动 ReAct 循环：LLM 生成 → 工具执行 → 追加结果 → 继续生成，直到模型调用 `complete` 工具或达到步数上限。每步结束时
    `onStepFinish` 累积 token 用量。
+
+> **AI SDK 底层机制**：`prepareStep` 的消息引用语义、`onStepFinish` / `onFinish` 的双层触发、`stopWhen` 的默认值兜底等反直觉点，
+> 详见 [AI SDK → 运行生命周期](/docs/zh-cn/ai-sdk/lifecycle) 和 [消息引用模型](/docs/zh-cn/ai-sdk/message-model)。
 4. **返回结果** — `AgentRunResult { agentStream, stepUsages, captureCompactionCheckpoint() }`。
    `captureCompactionCheckpoint()` 是 module-level 闭包，快照三层压缩 index 而不钉住流对象图。
 

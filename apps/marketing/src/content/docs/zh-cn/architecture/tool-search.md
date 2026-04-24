@@ -68,6 +68,9 @@ return {
 `getActiveToolNames()` 返回 `[...coreToolNames, "tool_search", ...discovered]` — AI
 SDK 会从发出的请求中移除其余所有 schema。缓存列表只在 `pool.discover()` 追加新名字时才重建。
 
+> `activeTools` 是 AI SDK 在 `prepareStep` 返回值里支持的字段之一——它只过滤不新增（工具集在 L1/L2 已固定）。完整的
+> `prepareStep` 可覆盖字段与语义见 [AI SDK → prepareStep 语义](/docs/zh-cn/ai-sdk/prepare-step)。
+
 ### 3. 模型读取延迟清单
 
 `tool_search` 的 `prompt()` 向 **L3 工具指令层** 注入一份目录:

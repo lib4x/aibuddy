@@ -1025,18 +1025,25 @@ const canonicalUrl = new URL(Astro.url.pathname, Astro.site ?? Astro.url.origin)
                 tertiaryColor: '#111827',
                 fontFamily: "'Recursive Variable', ui-monospace, monospace",
                 fontSize: '13px',
-                // Sequence diagram — match SVG semantic palette
-                actorBkg: '#1e1b4b',
-                actorBorder: '#374151',
+                // Sequence diagram — match hand-SVG flat style (neutral actor fill,
+                // no border; tier color comes from `box` groupings in the diagram source)
+                actorBkg: '#1c252e',
+                actorBorder: 'transparent',
                 actorTextColor: '#f3f4f6',
                 actorLineColor: '#4b5563',
-                noteBkgColor: '#1f2937',
+                // Notes: blend with page bg (page --t-surface is #141a21) — not stark black
+                noteBkgColor: '#1c252e',
                 noteBorderColor: '#374151',
-                noteTextColor: '#f3f4f6',
-                signalColor: '#9ca3af',
-                signalTextColor: '#f3f4f6',
+                noteTextColor: '#d1d5db',
+                signalColor: '#6b7280',
+                signalTextColor: '#d1d5db',
                 activationBkgColor: '#1e3a5f',
                 activationBorderColor: '#374151',
+                // loop/opt/alt label pill (corner tab) — match our neutral box style
+                labelBoxBkgColor: '#1c252e',
+                labelBoxBorderColor: '#374151',
+                labelTextColor: '#9ca3af',
+                loopTextColor: '#9ca3af',
               }
             : {
                 background: 'transparent',
@@ -1048,18 +1055,25 @@ const canonicalUrl = new URL(Astro.url.pathname, Astro.site ?? Astro.url.origin)
                 tertiaryColor: '#f9fafb',
                 fontFamily: "'Recursive Variable', ui-monospace, monospace",
                 fontSize: '13px',
-                // Sequence diagram — match SVG semantic palette
-                actorBkg: '#c7d2fe',
-                actorBorder: '#d1d5db',
+                // Sequence diagram — match hand-SVG flat style (neutral actor fill,
+                // no border). Off-white (not pure white) so actor box stays visible on
+                // the white page; use '#ffffff' would make the box disappear.
+                actorBkg: '#f9fafb',
+                actorBorder: 'transparent',
                 actorTextColor: '#1f2937',
                 actorLineColor: '#d1d5db',
                 noteBkgColor: '#f9fafb',
                 noteBorderColor: '#d1d5db',
                 noteTextColor: '#1f2937',
-                signalColor: '#6b7280',
+                signalColor: '#9ca3af',
                 signalTextColor: '#1f2937',
                 activationBkgColor: '#bfdbfe',
                 activationBorderColor: '#d1d5db',
+                // loop/opt/alt label pill (corner tab) — match our neutral box style
+                labelBoxBkgColor: '#f9fafb',
+                labelBoxBorderColor: '#d1d5db',
+                labelTextColor: '#6b7280',
+                loopTextColor: '#6b7280',
               };
         }
 
@@ -1074,12 +1088,31 @@ const canonicalUrl = new URL(Astro.url.pathname, Astro.site ?? Astro.url.origin)
           const rules = Object.entries(palette)
             .map(([k, v]) => `.node.role${k[0].toUpperCase()}${k.slice(1)} ${shape} { fill: ${v} !important; }`)
             .join('\n');
-          // Sequence diagram rect backgrounds: markdown hardcodes light-mode rgba() values.
-          // In dark mode, boost opacity so the pastel tints remain visible on dark backgrounds.
-          const rectFix = dark
-            ? `.sequenceDiagram rect.rect { opacity: 0.6 !important; }`
-            : '';
-          return rules + '\n' + rectFix;
+          // Phase-block rects (`rect rgba(R,G,B,0.18) ... end`) — alpha is now controlled
+          // in the markdown directly (per .claude/rules/docs.md "Phase grouping" rule).
+          // Previous compound opacity multiplier (0.3 light / 0.22 dark) was designed for
+          // solid `box rgb(...)` tier blocks; applied to rgba alpha 0.18 it multiplied to
+          // ~5% effective alpha, making phase tints invisible. Now we just strip the stroke
+          // and let markdown alpha be authoritative.
+          const rectFix = `rect.rect { stroke: none !important; }`;
+          // Sequence diagram polish — bring Mermaid defaults closer to hand-SVG flat style:
+          //   - dashed lifelines (Scenario E rule)
+          //   - thinner signal arrows (match .arrow 1px convention)
+          //   - dashed loop/opt/alt frames (match .loop-frame)
+          //   - notes: thin border, rounded corners
+          //   - actor box: no shadow; labelBox (loop corner tab) minimal
+          const seqPolish = `
+            .actor-line { stroke-dasharray: 4 4 !important; stroke-width: 1 !important; }
+            .messageLine0, .messageLine1 { stroke-width: 1 !important; }
+            .loopLine { stroke-dasharray: 5 3 !important; stroke-width: 1 !important; }
+            .note { stroke-width: 0.5 !important; rx: 4 !important; }
+            .labelBox { stroke-width: 0.5 !important; rx: 3 !important; }
+            .actor { rx: 6 !important; ry: 6 !important; }
+            text.actor { font-weight: 600 !important; }
+            text.messageText { font-weight: 400 !important; }
+            text.labelText, text.loopText { font-weight: 600 !important; }
+          `;
+          return rules + '\n' + rectFix + '\n' + seqPolish;
         }
 
         async function renderAll() {
@@ -1092,20 +1125,33 @@ const canonicalUrl = new URL(Astro.url.pathname, Astro.site ?? Astro.url.origin)
             // sequenceDiagram has its own font-size and box knobs that ignore
             // themeVariables.fontSize. Tighten actor boxes, inter-actor spacing,
             // Note padding, and alt/opt/loop block padding for a compact, consistent look.
+            // Dimensions derived from hand-SVG Scenario E conventions (see docs.md):
+            //   Actor box 110×44 · actor spacing ~120 center-to-center · message row 26px
+            //   Font hierarchy: actor name 12 · message 10 · note 9
+            //   No mirrored actors · tight canvas margins
+            //   (Mermaid defaults would give w=150 h=65 actorMargin=50 messageFontSize=16 —
+            //    all too bulky for flat-modern style.)
             sequence: {
               actorFontFamily: "'Recursive Variable', ui-monospace, monospace",
               actorFontSize: 12,
               messageFontFamily: "'Recursive Variable', ui-monospace, monospace",
-              messageFontSize: 11,
+              messageFontSize: 10,
               noteFontFamily: "'Recursive Variable', ui-monospace, monospace",
-              noteFontSize: 11,
+              noteFontSize: 9,
               width: 110,
               height: 44,
-              actorMargin: 30,
+              actorMargin: 20,
               boxMargin: 8,
-              boxTextMargin: 4,
+              boxTextMargin: 5,
               noteMargin: 6,
               messageMargin: 26,
+              mirrorActors: false,
+              bottomMarginAdj: 0,
+              diagramMarginX: 24,
+              diagramMarginY: 16,
+              // Self-messages (A → A) use right-angle hooks instead of bezier curves —
+              // aligns with `.claude/rules/docs.md` "no curves" rule and matches hand-SVG pattern.
+              rightAngles: true,
             },
           });
           // Reset each element to its authored source before re-running mermaid.

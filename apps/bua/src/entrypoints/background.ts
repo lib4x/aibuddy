@@ -1,13 +1,14 @@
-import { extensionPairMessageSchema, type ExtensionPairResponse } from "@zapvol/common";
+import { extensionPairMessageSchema, type ExtensionPairResponse, type SessionEndReason } from "@zapvol/common";
 
 import { dispatchAction } from "../action-dispatcher";
 import { onBridgeConfigChanged, readBridgeConfig, writeBridgeConfig, type BridgeConfig } from "../bridge-config";
 import { createBuaWindowManager } from "../bua-window-manager";
 import { createDebuggerController } from "../debugger-controller";
 import { installRuntimeHandler } from "../runtime-handler";
+import { attachIdleSessionGuard } from "../idle-session-guard";
 import { createLocalBridgeService } from "../services/bridge-service-local";
 import { attachSessionHistory, createSessionHistory } from "../session-history";
-import { createSessionManager } from "../session-manager";
+import { createSessionManager, onSessionEvent } from "../session-manager";
 import { createWsClient, type WsClient, type WsClientState } from "../ws-client";
 
 const CLIENT_VERSION = "0.0.0";
@@ -30,6 +31,38 @@ export default defineBackground(() => {
   installRuntimeHandler(localService);
 
   let wsClient: WsClient | null = null;
+
+  // WS forwarder for session lifecycle. Any path that calls `startSession` /
+  // `endSessionByTab` / `endAllSessionsForDomain` / `endAllSessions` emits a
+  // SessionEvent; we mirror each to the server over WS. Keeps the "who fires the
+  // WS event" logic in one place instead of scattered across every call site.
+  onSessionEvent((ev) => {
+    if (!wsClient) return;
+    if (ev.type === "start") {
+      wsClient.sendEvent({
+        type: "session_started",
+        domain: ev.session.domain,
+        tabId: ev.session.tabId,
+        startedAt: ev.session.startedAt,
+      });
+    } else {
+      wsClient.sendEvent({
+        type: "session_ended",
+        domain: ev.session.domain,
+        tabId: ev.session.tabId,
+        reason: ev.reason,
+        actionCount: ev.session.actionCount,
+      });
+    }
+  });
+
+  // User-presence guard: revoke all sessions when the user walks away (idle 30m)
+  // or locks the screen. Reuses handleSessionCleanup so audit log + WS event
+  // shape stay consistent regardless of trigger.
+  attachIdleSessionGuard({
+    sessionManager,
+    endSessionWithCleanup: handleSessionCleanup,
+  });
 
   void bootstrap();
 
@@ -80,7 +113,7 @@ export default defineBackground(() => {
     const sessions = await sessionManager.listActiveSessions();
     if (sessions.length === 0) return;
     for (const s of sessions) {
-      const alive = await isSessionTabAlive(s.tabId, s.domain);
+      const alive = await isSessionTabAlive(s.tabId);
       if (alive) continue;
       await sessionManager.endSessionByTab(s.tabId, "tab_closed");
       console.info("[zapvol] reconcile: ended stale session", { domain: s.domain, tabId: s.tabId });
@@ -88,12 +121,10 @@ export default defineBackground(() => {
     localService.notifyChanged();
   }
 
-  async function isSessionTabAlive(tabId: number, domain: string): Promise<boolean> {
+  async function isSessionTabAlive(tabId: number): Promise<boolean> {
     try {
       const tab = await chrome.tabs.get(tabId);
-      if (!tab.url) return false;
-      const url = new URL(tab.url);
-      return url.hostname.toLowerCase() === domain;
+      return !!tab.url;
     } catch {
       return false;
     }
@@ -121,17 +152,8 @@ export default defineBackground(() => {
         sessionManager,
         debuggerController,
         buaWindow,
-        notifySessionStarted: (session) => {
-          wsClient?.sendEvent({
-            type: "session_started",
-            domain: session.domain,
-            tabId: session.tabId,
-            expiresAt: session.expiresAt,
-          });
-          localService.notifyChanged();
-        },
-        notifySessionEnded: (domain, reason) => {
-          wsClient?.sendEvent({ type: "session_ended", domain, reason });
+        notifyDomainBlocked: (domain, attemptedAction, tabId) => {
+          wsClient?.sendEvent({ type: "domain_blocked", domain, attemptedAction, tabId });
           localService.notifyChanged();
         },
       }),
@@ -167,9 +189,10 @@ export default defineBackground(() => {
       await buaWindow.closeIfEmpty();
       return;
     }
+    // endSessionByTab fires SessionEvent → onSessionEvent subscriber forwards
+    // session_ended over WS. tab_closed is a separate WS event; send it here.
     await sessionManager.endSessionByTab(tabId, "tab_closed");
     await debuggerController.detach(tabId);
-    wsClient?.sendEvent({ type: "session_ended", domain: match.domain, reason: "tab_closed" });
     wsClient?.sendEvent({ type: "tab_closed", tabId });
     await buaWindow.closeIfEmpty();
     localService.notifyChanged();
@@ -188,12 +211,43 @@ export default defineBackground(() => {
     }
   }
 
+  /**
+   * Unified cleanup for session termination paths that go through the idle
+   * guard (system_idle / screen_locked). Ends the session (fires SessionEvent
+   * → WS session_ended), detaches the debugger, removes the tab if it was
+   * BUA-owned, and collapses the BUA window if empty.
+   */
+  async function handleSessionCleanup(tabId: number, reason: SessionEndReason): Promise<void> {
+    const ended = await sessionManager.endSessionByTab(tabId, reason);
+    if (!ended) return;
+    await debuggerController.detach(tabId);
+    if (await buaWindow.isBuaTab(tabId)) {
+      try {
+        await chrome.tabs.remove(tabId);
+      } catch {
+        // Tab already gone.
+      }
+    }
+    await buaWindow.closeIfEmpty();
+    localService.notifyChanged();
+  }
+
+  /**
+   * Chrome yellow-bar Cancel → `chrome.debugger.onDetach` fires. Chrome has
+   * already detached its side; we must (1) clear the extension's in-memory
+   * `attached: Set<number>` so a follow-on attach attempt isn't an early no-op
+   * (root cause of the pre-refactor "actions silently hang after cancel" bug),
+   * and (2) end the session + fan out the audit/WS notification.
+   */
   async function handleDebuggerDetached(tabId: number, reason: string): Promise<void> {
     console.info("[zapvol] debugger detached", { tabId, reason });
+    // Clear in-memory attached state FIRST — sessionManager.endSessionByTab also
+    // fires SessionEvent which can trigger downstream work; any of it that
+    // re-attaches the tab must see a clean set.
+    await debuggerController.detach(tabId);
     const match = await sessionManager.getSessionByTab(tabId);
     if (!match) return;
     await sessionManager.endSessionByTab(tabId, "user_stopped");
-    wsClient?.sendEvent({ type: "session_ended", domain: match.domain, reason: "user_stopped" });
     localService.notifyChanged();
   }
 
@@ -205,8 +259,18 @@ export default defineBackground(() => {
     if (!parsed.success) {
       return { ok: false, error: `invalid pair message: ${parsed.error.issues.map((i) => i.message).join("; ")}` };
     }
-    // sender.origin / sender.url is whitelisted by Chrome per externally_connectable.matches,
-    // so any call reaching us is already origin-verified. We only log for audit.
+    // Defense against XSS on the trusted web origin: even though `externally_connectable.matches`
+    // verifies the sender is the web app, a script-injected attacker on that origin could smuggle
+    // an arbitrary `serverUrl` (e.g. wss://attacker.example/) through the pair message. The schema
+    // only validates the protocol prefix; here we additionally constrain the hostname so the WS
+    // target cannot diverge from the apex domain that Chrome certified the sender came from.
+    if (!isPairServerUrlAllowed(parsed.data.serverUrl, sender.origin)) {
+      console.warn("[zapvol] pair rejected: serverUrl not allowed for sender", {
+        origin: sender.origin,
+        serverUrl: parsed.data.serverUrl,
+      });
+      return { ok: false, error: "serverUrl is not in the allowlist for this sender origin" };
+    }
     console.info("[zapvol] pair request received", { origin: sender.origin ?? sender.url });
     const next: BridgeConfig = { serverUrl: parsed.data.serverUrl, pairingToken: parsed.data.token };
     await writeBridgeConfig(next);
@@ -214,3 +278,39 @@ export default defineBackground(() => {
     return { ok: true };
   }
 });
+
+/**
+ * Pair-message serverUrl policy. The web app and the WS server are typically on the same apex
+ * domain (or both on localhost during dev). Strict apex-match catches the XSS-on-trusted-origin
+ * threat without forcing the extension to ship a hardcoded server URL list per environment.
+ *
+ * Allowed:
+ * - localhost / 127.0.0.1 sender → ws to localhost or 127.0.0.1 (any port, dev convenience)
+ * - any *.zapvol.com sender → ws to any *.zapvol.com host (prod & staging; subdomain-flexible)
+ *
+ * Rejected: cross-apex (sender app.zapvol.com cannot pair to wss://attacker.com).
+ */
+function isPairServerUrlAllowed(serverUrl: string, senderOrigin: string | undefined): boolean {
+  if (!senderOrigin) return false;
+  let serverHost: string;
+  let senderHost: string;
+  try {
+    serverHost = new URL(serverUrl).hostname.toLowerCase();
+    senderHost = new URL(senderOrigin).hostname.toLowerCase();
+  } catch {
+    return false;
+  }
+  if (!serverHost || !senderHost) return false;
+
+  const isLocal = (h: string): boolean => h === "localhost" || h === "127.0.0.1";
+  if (isLocal(senderHost)) return isLocal(serverHost);
+
+  // Apex match: split on "." and compare last two labels. `zapvol.com` matches itself plus
+  // `app.zapvol.com`, `ws.zapvol.com`, etc. Refuses `zapvol.com.attacker.com` because its
+  // apex would be `attacker.com`, not `zapvol.com`.
+  const apex = (h: string): string => {
+    const parts = h.split(".");
+    return parts.length >= 2 ? parts.slice(-2).join(".") : h;
+  };
+  return apex(senderHost) === apex(serverHost);
+}

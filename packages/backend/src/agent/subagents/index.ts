@@ -18,8 +18,8 @@
  * clean and lets the inner loop run in an isolated ZapvolContext.
  */
 
-import { BROWSER_SUBAGENT_TYPE, resolveBrowserSubagent } from "./browser-subagent";
 import type { SubagentDefinition } from "../types";
+import { BROWSER_SUBAGENT_TYPE, resolveBrowserSubagent } from "./browser-subagent";
 
 export { BROWSER_SUBAGENT_TYPE, BROWSER_SUBAGENT_INSTRUCTIONS } from "./browser-subagent";
 

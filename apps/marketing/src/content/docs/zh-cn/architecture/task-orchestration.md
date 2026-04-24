@@ -71,6 +71,11 @@ resume buffer（Redis 托管，阶段 ⑤ 写入、后续请求读取）。
 通过回调驱动，回调之间没有返回值传递，必须有一个共享的可变对象。形状刻意收窄——只放跨回调数据，`sandbox`
 等只在 execute 内使用的对象不放。
 
+> `createUIMessageStream` 的 `execute`、`writer.write` / `writer.merge`、自定义 data-* 事件、transient 语义——
+> 这里用到的每一个关键概念都在 [AI SDK → createUIMessageStream 与 writer](/docs/zh-cn/ai-sdk/ui-message-stream)
+> 里展开。L3 回调（`onFinish` / `onError`）的触发时机见
+> [运行生命周期](/docs/zh-cn/ai-sdk/lifecycle#双层同名回调最容易踩的坑)。
+
 **构建位置**：阶段 ② 创建（字段为空），阶段 ③ 填充，阶段 ④ 消费。
 
 #### `ZapvolContext` — Agent 运行时上下文

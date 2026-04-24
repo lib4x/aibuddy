@@ -14,6 +14,9 @@ export { createStepCompactor, restoreMessages } from "./orchestrator";
 // 轮次摘要（onFinish 调用）
 export { generateRoundSummary, formatRoundSummary } from "./round-summarizer";
 
+// 预压缩钩子（onToolCallFinish 用，仅主对话轮次）
+export { createPrecompactHook } from "./precompact";
+
 // 工厂
 export { createCompactionDeps } from "./types";
 

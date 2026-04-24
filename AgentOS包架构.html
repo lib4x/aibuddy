@@ -1,0 +1,530 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AgentOS 包结构 · Next.js 项目模板</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 0;
+    background: #f7f7f5;
+    color: #1f2937;
+    font-family: system-ui, -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    line-height: 1.65;
+    font-size: 14px;
+  }
+  header.page {
+    max-width: 1240px; margin: 0 auto; padding: 56px 32px 28px; border-bottom: 1px solid #e5e7eb;
+  }
+  header.page h1 {
+    margin: 0 0 10px; color: #1f2937; font-size: 30px; letter-spacing: 0.3px; font-weight: 700;
+  }
+  header.page .subtitle { margin: 0; color: #6b7280; font-size: 15px; }
+  header.page .meta { margin-top: 10px; color: #9ca3af; font-size: 12.5px; }
+  main { max-width: 1240px; margin: 0 auto; padding: 0 32px 80px; }
+  section.block {
+    margin-top: 36px; padding: 28px 32px; background: #fff;
+    border-radius: 10px; border: 1px solid #e5e7eb;
+  }
+  section.block > h2 {
+    margin: 0 0 20px; color: #1f2937; font-size: 19px; font-weight: 700;
+    padding-bottom: 10px; border-bottom: 2px solid #1e3a8a; display: inline-block;
+  }
+  section.block > p.lede {
+    margin: -6px 0 16px; color: #6b7280; font-size: 13px;
+  }
+  .rules { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+  .rule {
+    padding: 18px 20px; background: #f9fafb; border-radius: 6px; border: 1px solid #e5e7eb;
+    border-left: 4px solid #1e3a8a;
+  }
+  .rule.core { border-left-color: #3b82f6; }
+  .rule.ui { border-left-color: #8b5cf6; }
+  .rule.common { border-left-color: #059669; }
+  .rule.app { border-left-color: #f59e0b; }
+  .rule h3 { margin: 0 0 8px; font-size: 14px; font-weight: 700; color: #1f2937; }
+  .rule h3 code { font-size: 13px; }
+  .rule ul { margin: 0; padding-left: 20px; color: #374151; font-size: 13px; }
+  .rule li { margin-bottom: 4px; }
+  .rule li b.bad { color: #991b1b; }
+  .rule li b.good { color: #065f46; }
+  code {
+    font-family: ui-monospace, Menlo, Monaco, monospace;
+    background: #f3f4f6; padding: 1px 6px; border-radius: 3px; font-size: 12px; color: #1f2937;
+  }
+  pre {
+    margin: 8px 0 0; padding: 10px 14px; background: #1f2937; color: #e5e7eb;
+    border-radius: 4px; font-size: 12px; line-height: 1.55;
+    font-family: ui-monospace, Menlo, Monaco, monospace;
+    overflow-x: auto;
+  }
+  pre .k { color: #f9a8d4; }
+  pre .s { color: #a7f3d0; }
+  table.cfg { width: 100%; border-collapse: collapse; font-size: 13px; }
+  table.cfg td { padding: 12px 14px; border-bottom: 1px solid #f3f4f6; color: #374151; vertical-align: top; }
+  table.cfg td.k { width: 22%; color: #1f2937; font-weight: 600; }
+  table.cfg tr:last-child td { border-bottom: none; }
+  footer.page {
+    max-width: 1240px; margin: 40px auto 0; padding: 24px 32px;
+    color: #9ca3af; font-size: 12px; text-align: center; border-top: 1px solid #e5e7eb;
+  }
+</style>
+</head>
+<body>
+
+<header class="page">
+  <h1>AgentOS 包结构 · Next.js 项目模板</h1>
+  <p class="subtitle"><b>4 包 · Next.js App Router · 依赖单向</b> · 适用于 pnpm monorepo + Turborepo + Next.js 15+</p>
+  <div class="meta">2026-04-24 · @agent/common（零运行时） · @agent/core（Bun 运行时 · 仅服务端） · @agent/ui（<code>"use client"</code> 组件 + contracts） · apps/web（Next.js 组合根）</div>
+</header>
+
+<main>
+
+<!-- 主架构图 -->
+<section class="block">
+  <h2>依赖拓扑</h2>
+  <p class="lede">Next.js 特性：Server Component / Server Action / Route Handler 可以直调 <code>@agent/core</code>；Client Component 仍然不行——<code>"use client"</code> 边界是强制性的 core-ui 隔离墙。</p>
+  <svg viewBox="0 0 1240 900" style="width:100%;height:auto;display:block;">
+    <defs>
+      <marker id="arr-blue" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto">
+        <polygon points="0 0, 10 3.5, 0 7" fill="#1e3a8a"/>
+      </marker>
+      <marker id="arr-green" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto">
+        <polygon points="0 0, 10 3.5, 0 7" fill="#059669"/>
+      </marker>
+      <marker id="arr-red" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto">
+        <polygon points="0 0, 10 3.5, 0 7" fill="#dc2626"/>
+      </marker>
+    </defs>
+
+    <!-- ===== 第 4 层 · app · 组合根 ===== -->
+    <rect x="40" y="40" width="1160" height="170" rx="10" fill="#fffbeb" stroke="#f59e0b" stroke-width="2.5"/>
+    <rect x="40" y="40" width="1160" height="42" rx="10" fill="#f59e0b"/>
+    <rect x="40" y="72" width="1160" height="10" fill="#f59e0b"/>
+    <text x="60" y="68" font-size="14" fill="#fff" font-weight="700">apps/web · Next.js 15+（App Router）</text>
+    <text x="1180" y="68" text-anchor="end" font-size="12" fill="#fde68a">组合根 · 注入具体实现 · 挂载 UI · 唯一 Next 应用</text>
+
+    <!-- 4 子件 -->
+    <rect x="60" y="96" width="270" height="100" rx="6" fill="#fff" stroke="#fbbf24"/>
+    <text x="195" y="118" text-anchor="middle" font-size="13" fill="#92400e" font-weight="700">app/ · App Router</text>
+    <text x="195" y="138" text-anchor="middle" font-size="11" fill="#a16207">layout.tsx · page.tsx（RSC）</text>
+    <text x="195" y="154" text-anchor="middle" font-size="11" fill="#a16207">api/**/route.ts（Route Handler）</text>
+    <text x="195" y="170" text-anchor="middle" font-size="11" fill="#a16207">actions.ts · "use server"</text>
+    <text x="195" y="186" text-anchor="middle" font-size="11" fill="#a16207">loading.tsx · error.tsx · not-found.tsx</text>
+
+    <rect x="345" y="96" width="270" height="100" rx="6" fill="#fff" stroke="#fbbf24"/>
+    <text x="480" y="118" text-anchor="middle" font-size="13" fill="#92400e" font-weight="700">lib/infra/</text>
+    <text x="480" y="138" text-anchor="middle" font-size="11" fill="#a16207">业务 Repo（Postgres / Drizzle）</text>
+    <text x="480" y="154" text-anchor="middle" font-size="11" fill="#a16207">OAuth provider 具体实现</text>
+    <text x="480" y="170" text-anchor="middle" font-size="11" fill="#a16207">opt-in 替换 core 默认</text>
+    <text x="480" y="186" text-anchor="middle" font-size="11" fill="#a16207">R2 / Daytona / KMS 等云实现</text>
+
+    <rect x="630" y="96" width="270" height="100" rx="6" fill="#fff" stroke="#fbbf24"/>
+    <text x="765" y="118" text-anchor="middle" font-size="13" fill="#92400e" font-weight="700">lib/services.ts + lib/api-impl/</text>
+    <text x="765" y="138" text-anchor="middle" font-size="11" fill="#a16207">create*Service(ctx, deps) 装配</text>
+    <text x="765" y="154" text-anchor="middle" font-size="11" fill="#a16207">实现 @agent/ui 的 contracts</text>
+    <text x="765" y="170" text-anchor="middle" font-size="11" fill="#a16207">包 Server Action · 或 fetch /api/*</text>
+    <text x="765" y="186" text-anchor="middle" font-size="11" fill="#a16207" font-style="italic">唯一的 Client ↔ core 桥</text>
+
+    <rect x="915" y="96" width="265" height="100" rx="6" fill="#fff" stroke="#fbbf24"/>
+    <text x="1047" y="118" text-anchor="middle" font-size="13" fill="#92400e" font-weight="700">middleware + config</text>
+    <text x="1047" y="138" text-anchor="middle" font-size="11" fill="#a16207">middleware.ts（auth / i18n / rewrite）</text>
+    <text x="1047" y="154" text-anchor="middle" font-size="11" fill="#a16207">next.config.js（transpilePackages）</text>
+    <text x="1047" y="170" text-anchor="middle" font-size="11" fill="#a16207">tailwind.config（含 packages 路径）</text>
+    <text x="1047" y="186" text-anchor="middle" font-size="11" fill="#a16207">env：server / NEXT_PUBLIC_*</text>
+
+    <!-- 箭头：app → agent-core -->
+    <line x1="330" y1="210" x2="330" y2="278" stroke="#1e3a8a" stroke-width="2" marker-end="url(#arr-blue)"/>
+    <text x="340" y="240" font-size="11" fill="#1e3a8a" font-weight="600">RSC / Action / Route</text>
+    <text x="340" y="258" font-size="11" fill="#1e3a8a" font-weight="600">直调 + 注入 infra impl</text>
+
+    <!-- 箭头：app → agent-ui -->
+    <line x1="910" y1="210" x2="910" y2="278" stroke="#1e3a8a" stroke-width="2" marker-end="url(#arr-blue)"/>
+    <text x="800" y="240" font-size="11" fill="#1e3a8a" font-weight="600">import 组件 · Provider 注入</text>
+    <text x="800" y="258" font-size="11" fill="#1e3a8a" font-weight="600">api-impl → contract</text>
+
+    <!-- ===== 第 3 层 左 · @agent/core ===== -->
+    <rect x="40" y="280" width="580" height="380" rx="10" fill="#eff6ff" stroke="#3b82f6" stroke-width="2.5"/>
+    <rect x="40" y="280" width="580" height="42" rx="10" fill="#3b82f6"/>
+    <rect x="40" y="312" width="580" height="10" fill="#3b82f6"/>
+    <text x="60" y="308" font-size="14" fill="#fff" font-weight="700">@agent/core</text>
+    <text x="600" y="308" text-anchor="end" font-size="12" fill="#bfdbfe">Bun 运行时 · 仅服务端 · RSC / Action / Route 可直调</text>
+
+    <!-- 3×3 子模块 -->
+    <rect x="60" y="336" width="170" height="72" rx="5" fill="#fff" stroke="#93c5fd"/>
+    <text x="145" y="358" text-anchor="middle" font-size="12" fill="#1e3a8a" font-weight="700">runtime/</text>
+    <text x="145" y="377" text-anchor="middle" font-size="10" fill="#3b82f6">Agent / Task / Team</text>
+    <text x="145" y="392" text-anchor="middle" font-size="10" fill="#3b82f6">生命周期 · ReAct 循环</text>
+
+    <rect x="240" y="336" width="170" height="72" rx="5" fill="#fff" stroke="#93c5fd"/>
+    <text x="325" y="358" text-anchor="middle" font-size="12" fill="#1e3a8a" font-weight="700">capabilities/</text>
+    <text x="325" y="377" text-anchor="middle" font-size="10" fill="#3b82f6">Tool + Skill + MCP 注册表</text>
+    <text x="325" y="392" text-anchor="middle" font-size="10" fill="#3b82f6">key → names 映射 SSOT</text>
+
+    <rect x="420" y="336" width="180" height="72" rx="5" fill="#fff" stroke="#93c5fd"/>
+    <text x="510" y="358" text-anchor="middle" font-size="12" fill="#1e3a8a" font-weight="700">memory/</text>
+    <text x="510" y="377" text-anchor="middle" font-size="10" fill="#3b82f6">短期会话态 · 接口</text>
+    <text x="510" y="392" text-anchor="middle" font-size="10" fill="#3b82f6">长期画像 → profile/</text>
+
+    <rect x="60" y="418" width="170" height="72" rx="5" fill="#fff" stroke="#93c5fd"/>
+    <text x="145" y="440" text-anchor="middle" font-size="12" fill="#1e3a8a" font-weight="700">profile/</text>
+    <text x="145" y="459" text-anchor="middle" font-size="10" fill="#3b82f6">profileService 契约</text>
+    <text x="145" y="474" text-anchor="middle" font-size="10" fill="#3b82f6">AI Me 唯一写入通道</text>
+
+    <rect x="240" y="418" width="170" height="72" rx="5" fill="#fff" stroke="#93c5fd"/>
+    <text x="325" y="440" text-anchor="middle" font-size="12" fill="#1e3a8a" font-weight="700">prompts/</text>
+    <text x="325" y="459" text-anchor="middle" font-size="10" fill="#3b82f6">@vN 版本化文件</text>
+    <text x="325" y="474" text-anchor="middle" font-size="10" fill="#3b82f6">Eval 自动扫描</text>
+
+    <rect x="420" y="418" width="180" height="72" rx="5" fill="#fff" stroke="#93c5fd"/>
+    <text x="510" y="440" text-anchor="middle" font-size="12" fill="#1e3a8a" font-weight="700">sandbox/</text>
+    <text x="510" y="459" text-anchor="middle" font-size="10" fill="#3b82f6">Bun.spawn 默认实现</text>
+    <text x="510" y="474" text-anchor="middle" font-size="10" fill="#3b82f6">Daytona/E2B 可替换注入</text>
+
+    <rect x="60" y="500" width="170" height="72" rx="5" fill="#fff" stroke="#93c5fd"/>
+    <text x="145" y="522" text-anchor="middle" font-size="12" fill="#1e3a8a" font-weight="700">infra/</text>
+    <text x="145" y="541" text-anchor="middle" font-size="10" fill="#3b82f6">接口 + 轻量默认实现</text>
+    <text x="145" y="556" text-anchor="middle" font-size="10" fill="#3b82f6">FileStorage / Enc / OAuth</text>
+
+    <rect x="240" y="500" width="170" height="72" rx="5" fill="#fff" stroke="#93c5fd"/>
+    <text x="325" y="522" text-anchor="middle" font-size="12" fill="#1e3a8a" font-weight="700">errors.ts</text>
+    <text x="325" y="541" text-anchor="middle" font-size="10" fill="#3b82f6">Error 码 SSOT</text>
+    <text x="325" y="556" text-anchor="middle" font-size="10" fill="#3b82f6">terminal / retryable / user</text>
+
+    <rect x="420" y="500" width="180" height="72" rx="5" fill="#fff" stroke="#93c5fd"/>
+    <text x="510" y="522" text-anchor="middle" font-size="12" fill="#1e3a8a" font-weight="700">init-capabilities.ts</text>
+    <text x="510" y="541" text-anchor="middle" font-size="10" fill="#3b82f6">启动时一致性断言</text>
+    <text x="510" y="556" text-anchor="middle" font-size="10" fill="#3b82f6">漂移 → boot 失败</text>
+
+    <rect x="60" y="588" width="540" height="56" rx="5" fill="#dbeafe" stroke="#1e3a8a" stroke-width="1.5"/>
+    <text x="330" y="608" text-anchor="middle" font-size="12" fill="#1e3a8a" font-weight="700">对外入口：src/index.ts（子桶 re-export）</text>
+    <text x="330" y="625" text-anchor="middle" font-size="10" fill="#1e40af">services 通过 create*(ctx, deps) 接受注入 · 禁模块级单例</text>
+    <text x="330" y="638" text-anchor="middle" font-size="10" fill="#1e40af">Bun API + ESLint no-restricted-imports 双重阻断 Client 误引用</text>
+
+    <!-- ===== 第 3 层 右 · @agent/ui ===== -->
+    <rect x="660" y="280" width="540" height="380" rx="10" fill="#f5f3ff" stroke="#8b5cf6" stroke-width="2.5"/>
+    <rect x="660" y="280" width="540" height="42" rx="10" fill="#8b5cf6"/>
+    <rect x="660" y="312" width="540" height="10" fill="#8b5cf6"/>
+    <text x="680" y="308" font-size="14" fill="#fff" font-weight="700">@agent/ui</text>
+    <text x="1180" y="308" text-anchor="end" font-size="12" fill="#ddd6fe">默认 <tspan font-family="ui-monospace">"use client"</tspan> · 组件 + contracts · 纯客户端依赖</text>
+
+    <rect x="680" y="336" width="160" height="72" rx="5" fill="#fff" stroke="#c4b5fd"/>
+    <text x="760" y="358" text-anchor="middle" font-size="12" fill="#5b21b6" font-weight="700">contracts/</text>
+    <text x="760" y="377" text-anchor="middle" font-size="10" fill="#7c3aed">AgentService / TaskService</text>
+    <text x="760" y="392" text-anchor="middle" font-size="10" fill="#7c3aed">接口 SSOT · apps 实现</text>
+
+    <rect x="850" y="336" width="160" height="72" rx="5" fill="#fff" stroke="#c4b5fd"/>
+    <text x="930" y="358" text-anchor="middle" font-size="12" fill="#5b21b6" font-weight="700">components/</text>
+    <text x="930" y="377" text-anchor="middle" font-size="10" fill="#7c3aed">Chatbot · Canvas</text>
+    <text x="930" y="392" text-anchor="middle" font-size="10" fill="#7c3aed">AI Elements · shadcn 基底</text>
+
+    <rect x="1020" y="336" width="170" height="72" rx="5" fill="#fff" stroke="#c4b5fd"/>
+    <text x="1105" y="358" text-anchor="middle" font-size="12" fill="#5b21b6" font-weight="700">hooks/</text>
+    <text x="1105" y="377" text-anchor="middle" font-size="10" fill="#7c3aed">useXxxService · React Query</text>
+    <text x="1105" y="392" text-anchor="middle" font-size="10" fill="#7c3aed">不直调 fetch / Server Action</text>
+
+    <rect x="680" y="418" width="160" height="72" rx="5" fill="#fff" stroke="#c4b5fd"/>
+    <text x="760" y="440" text-anchor="middle" font-size="12" fill="#5b21b6" font-weight="700">context/</text>
+    <text x="760" y="459" text-anchor="middle" font-size="10" fill="#7c3aed">ServiceProvider · Theme</text>
+    <text x="760" y="474" text-anchor="middle" font-size="10" fill="#7c3aed">Platform · Transport</text>
+
+    <rect x="850" y="418" width="160" height="72" rx="5" fill="#fff" stroke="#c4b5fd"/>
+    <text x="930" y="440" text-anchor="middle" font-size="12" fill="#5b21b6" font-weight="700">tools/</text>
+    <text x="930" y="459" text-anchor="middle" font-size="10" fill="#7c3aed">client-tool-configs</text>
+    <text x="930" y="474" text-anchor="middle" font-size="10" fill="#7c3aed">displayMode: inline/panel/hitl</text>
+
+    <rect x="1020" y="418" width="170" height="72" rx="5" fill="#fff" stroke="#c4b5fd"/>
+    <text x="1105" y="440" text-anchor="middle" font-size="12" fill="#5b21b6" font-weight="700">blocks/</text>
+    <text x="1105" y="459" text-anchor="middle" font-size="10" fill="#7c3aed">页面级组件块</text>
+    <text x="1105" y="474" text-anchor="middle" font-size="10" fill="#7c3aed">apps/web 的 page.tsx 组装</text>
+
+    <rect x="680" y="500" width="160" height="72" rx="5" fill="#fff" stroke="#c4b5fd"/>
+    <text x="760" y="522" text-anchor="middle" font-size="12" fill="#5b21b6" font-weight="700">stores/</text>
+    <text x="760" y="541" text-anchor="middle" font-size="10" fill="#7c3aed">Zustand 客户端状态</text>
+    <text x="760" y="556" text-anchor="middle" font-size="10" fill="#7c3aed">不跨会话持久</text>
+
+    <rect x="850" y="500" width="160" height="72" rx="5" fill="#fff" stroke="#c4b5fd"/>
+    <text x="930" y="522" text-anchor="middle" font-size="12" fill="#5b21b6" font-weight="700">i18n/</text>
+    <text x="930" y="541" text-anchor="middle" font-size="10" fill="#7c3aed">locales/{en,zh}</text>
+    <text x="930" y="556" text-anchor="middle" font-size="10" fill="#7c3aed">namespace 分离</text>
+
+    <rect x="1020" y="500" width="170" height="72" rx="5" fill="#fff" stroke="#c4b5fd"/>
+    <text x="1105" y="522" text-anchor="middle" font-size="12" fill="#5b21b6" font-weight="700">nav-config.tsx</text>
+    <text x="1105" y="541" text-anchor="middle" font-size="10" fill="#7c3aed">导航菜单配置</text>
+    <text x="1105" y="556" text-anchor="middle" font-size="10" fill="#7c3aed">路由由 app/ 文件名决定</text>
+
+    <rect x="680" y="588" width="510" height="56" rx="5" fill="#ede9fe" stroke="#8b5cf6" stroke-width="1.5"/>
+    <text x="935" y="608" text-anchor="middle" font-size="12" fill="#5b21b6" font-weight="700">对外入口：src/index.ts + contracts 子桶</text>
+    <text x="935" y="625" text-anchor="middle" font-size="10" fill="#7c3aed">apps/web 提供 contract 实现 → ServiceProvider 注入 → hooks 消费</text>
+    <text x="935" y="638" text-anchor="middle" font-size="10" fill="#7c3aed">package.json 不列 @agent/core 为 dep（保持 client-only 纯度）</text>
+
+    <!-- ===== 禁令：ui ↛ core ===== -->
+    <line x1="660" y1="470" x2="620" y2="470" stroke="#dc2626" stroke-width="2" stroke-dasharray="5,3"/>
+    <circle cx="640" cy="470" r="16" fill="#fee2e2" stroke="#dc2626" stroke-width="2"/>
+    <text x="640" y="475" text-anchor="middle" font-size="16" fill="#dc2626" font-weight="700">✕</text>
+    <text x="640" y="500" text-anchor="middle" font-size="10" fill="#991b1b" font-weight="700">Client ↛ core</text>
+    <text x="640" y="514" text-anchor="middle" font-size="9.5" fill="#991b1b">"use client" 文件</text>
+    <text x="640" y="526" text-anchor="middle" font-size="9.5" fill="#991b1b">走 contract +</text>
+    <text x="640" y="538" text-anchor="middle" font-size="9.5" fill="#991b1b">api-impl 桥</text>
+
+    <!-- 箭头：agent-core → agent-common -->
+    <line x1="330" y1="660" x2="330" y2="718" stroke="#059669" stroke-width="2" marker-end="url(#arr-green)"/>
+    <text x="340" y="693" font-size="11" fill="#065f46" font-weight="600">import 类型 + schemas</text>
+
+    <!-- 箭头：agent-ui → agent-common -->
+    <line x1="910" y1="660" x2="910" y2="718" stroke="#059669" stroke-width="2" marker-end="url(#arr-green)"/>
+    <text x="780" y="693" font-size="11" fill="#065f46" font-weight="600">import 类型 + schemas</text>
+
+    <!-- ===== 第 1 层 · @agent/common ===== -->
+    <rect x="40" y="720" width="1160" height="160" rx="10" fill="#ecfdf5" stroke="#059669" stroke-width="2.5"/>
+    <rect x="40" y="720" width="1160" height="42" rx="10" fill="#059669"/>
+    <rect x="40" y="752" width="1160" height="10" fill="#059669"/>
+    <text x="60" y="748" font-size="14" fill="#fff" font-weight="700">@agent/common</text>
+    <text x="1180" y="748" text-anchor="end" font-size="12" fill="#a7f3d0">纯类型 + Zod + 常量 · <b>零运行时</b> · Bun / Edge / Browser 全兼容</text>
+
+    <rect x="60" y="776" width="270" height="94" rx="5" fill="#fff" stroke="#6ee7b7"/>
+    <text x="195" y="798" text-anchor="middle" font-size="13" fill="#065f46" font-weight="700">types/</text>
+    <text x="195" y="818" text-anchor="middle" font-size="11" fill="#047857">Agent · Task · Message</text>
+    <text x="195" y="834" text-anchor="middle" font-size="11" fill="#047857">Tool · User · Session</text>
+    <text x="195" y="852" text-anchor="middle" font-size="11" fill="#047857">纯 interface / type</text>
+
+    <rect x="345" y="776" width="270" height="94" rx="5" fill="#fff" stroke="#6ee7b7"/>
+    <text x="480" y="798" text-anchor="middle" font-size="13" fill="#065f46" font-weight="700">schemas/</text>
+    <text x="480" y="818" text-anchor="middle" font-size="11" fill="#047857">Zod 输入输出 schema</text>
+    <text x="480" y="834" text-anchor="middle" font-size="11" fill="#047857">Route Handler / Action 验证</text>
+    <text x="480" y="852" text-anchor="middle" font-size="11" fill="#047857">tool 参数 schema</text>
+
+    <rect x="630" y="776" width="270" height="94" rx="5" fill="#fff" stroke="#6ee7b7"/>
+    <text x="765" y="798" text-anchor="middle" font-size="13" fill="#065f46" font-weight="700">constants/</text>
+    <text x="765" y="818" text-anchor="middle" font-size="11" fill="#047857">TOOL_KEY_TO_NAMES</text>
+    <text x="765" y="834" text-anchor="middle" font-size="11" fill="#047857">TOOL_CONFIG_METAS</text>
+    <text x="765" y="852" text-anchor="middle" font-size="11" fill="#047857">Brand · API 路径常量</text>
+
+    <rect x="915" y="776" width="265" height="94" rx="5" fill="#fff" stroke="#6ee7b7"/>
+    <text x="1047" y="798" text-anchor="middle" font-size="13" fill="#065f46" font-weight="700">ai/</text>
+    <text x="1047" y="818" text-anchor="middle" font-size="11" fill="#047857">模型 ID 常量</text>
+    <text x="1047" y="834" text-anchor="middle" font-size="11" fill="#047857">Tool name 枚举</text>
+    <text x="1047" y="852" text-anchor="middle" font-size="11" fill="#047857">能力 tier 定义</text>
+
+  </svg>
+</section>
+
+<!-- 4 条铁律 -->
+<section class="block">
+  <h2>4 条依赖铁律</h2>
+  <div class="rules">
+    <div class="rule common">
+      <h3><code>@agent/common</code> · 底座</h3>
+      <ul>
+        <li>依赖：<b>无</b>（不 import 任何非 common 包）</li>
+        <li>内容：<b class="good">仅纯类型 + Zod schema + 常量</b></li>
+        <li><b class="bad">禁</b>：class、factory、副作用、<code>fs</code>/<code>crypto</code>/<code>next/*</code> 之类 API</li>
+        <li>判据：<b>Edge Runtime / Web Worker / Bun / Deno 都能跑</b>——是 middleware.ts 唯一能安全 import 的包</li>
+        <li>被谁用：<b>所有人</b>（core、ui、apps/web、middleware）</li>
+      </ul>
+    </div>
+
+    <div class="rule core">
+      <h3><code>@agent/core</code> · Bun 运行时</h3>
+      <ul>
+        <li>依赖：<b>只依赖 @agent/common</b></li>
+        <li>边界强制双层护栏：<b>ESLint</b> <code>no-restricted-imports</code>（禁 @agent/ui 与 "use client" 文件 import @agent/core）+ <b>Bun 原生 API 天然阻断</b>（<code>Bun.spawn</code> / <code>bun:sqlite</code> 被打进浏览器 bundle 时 Next.js 直接模块找不到报错）</li>
+        <li>内容：Agent 运行时、Tool 注册、Memory 接口、Prompt 版本化、<b>Sandbox（含 <code>Bun.spawn</code> 默认实现）</b>、infra（接口 + 轻量默认实现）、errors、启动断言</li>
+        <li>Bun 原生能力直接可用：<code>Bun.spawn</code>（sandbox 默认）、<code>bun:sqlite</code>（本地 dev 存储）、<code>Bun.file</code> / <code>Bun.write</code>（FileStorage 默认）、<code>Bun.password</code>（哈希）——原本需要多个 npm 包的"管道胶水"都内置了，所以默认实现非常薄</li>
+        <li><b class="bad">禁</b>：<code>"use client"</code>、React hooks、<code>next/navigation</code>、模块级单例、直接读 <code>NEXT_PUBLIC_*</code></li>
+        <li>谁能调它：<b>Server Component · Server Action · Route Handler</b>——通过 <code>create*(ctx, deps)</code> 注入</li>
+      </ul>
+    </div>
+
+    <div class="rule ui">
+      <h3><code>@agent/ui</code> · 客户端组件 + 契约</h3>
+      <ul>
+        <li>依赖：<b>只依赖 @agent/common</b>（注意：<b class="bad">不依赖 @agent/core</b>，package.json 不列）</li>
+        <li>内容：交互组件（默认 <code>"use client"</code>）、contracts、hooks、context、tools 渲染配置、i18n、nav-config</li>
+        <li><b class="bad">禁</b>：import @agent/core、直接 <code>fetch('/api/...')</code> 硬编码、硬编码文案</li>
+        <li>hooks 只通过 <code>useXxxService()</code> 消费 contract——实现由 apps/web 注入</li>
+        <li>谁用它：<b>Client Component</b> 直接 import；<b>Server Component</b> 也可以 import 纯展示型组件作为 layout 片段</li>
+      </ul>
+    </div>
+
+    <div class="rule app">
+      <h3><code>apps/web</code> · Next.js 组合根</h3>
+      <ul>
+        <li>依赖：<b>全部 3 个包</b></li>
+        <li>职责：把接口 + 实现接起来
+          <ul>
+            <li><b>Server 侧</b>：<code>app/</code> + <code>lib/</code>——RSC / Action / Route Handler 直调 <code>@agent/core</code>，注入 <code>lib/infra/</code> 实现</li>
+            <li><b>Client 侧</b>：<code>lib/api-impl/</code> 实现 <code>@agent/ui</code> 的 contracts（内部包 Server Action 或 <code>fetch('/api/*')</code>），在 <code>app/layout.tsx</code> 通过 <code>ServiceProvider</code> 注入</li>
+          </ul>
+        </li>
+        <li><code>lib/api-impl/</code> 是 <b>Client Component ↔ core 的唯一桥</b>——方法名必须和 ui 的 contract 一一对应</li>
+        <li>Server Component 不需要走 api-impl——直调 <code>@agent/core</code> 服务拿数据作为 props 传给 Client Component</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<!-- Next.js 配置清单 -->
+<section class="block">
+  <h2>Next.js 项目必改配置（7 项）</h2>
+  <p class="lede">从 <code>create-next-app</code> 起步到跑通这套包结构，以下 7 项必须改——缺任何一项都会在构建期或运行期炸。</p>
+  <table class="cfg">
+    <tbody>
+      <tr>
+        <td class="k">⓪ Bun 运行时</td>
+        <td>
+          根 <code>package.json</code>：
+<pre>{
+  <span class="k">"engines"</span>: { <span class="k">"bun"</span>: <span class="s">"&gt;=1.1"</span> },
+  <span class="k">"packageManager"</span>: <span class="s">"bun@1.1.x"</span>
+}</pre>
+          开发：<code>bun install</code> + <code>bun run dev</code>；Next.js 15+ 原生兼容 Bun，<code>next.config.js</code> 无需特殊 adapter。<br/>
+          部署：Vercel 当前只支持 Node/Edge——要让 Bun 运行时落地生产，需自托管（Docker / Fly.io / Render / Railway）或 Bun-native host。一旦确定 Bun，<code>@agent/core</code> 就可以用 <code>Bun.*</code> 原生 API（不再坚持纯 Node 子集）。
+        </td>
+      </tr>
+      <tr>
+        <td class="k">① transpilePackages</td>
+        <td>
+          <code>apps/web/next.config.js</code> 必须声明：
+<pre><span class="k">transpilePackages</span>: [<span class="s">"@agent/common"</span>, <span class="s">"@agent/core"</span>, <span class="s">"@agent/ui"</span>]</pre>
+          否则 Next.js 不会编译 packages 里的 TS/TSX，运行时直接炸语法。
+        </td>
+      </tr>
+      <tr>
+        <td class="k">② package.json exports</td>
+        <td>
+          每个包的 <code>package.json</code>：
+<pre>{
+  <span class="k">"name"</span>: <span class="s">"@agent/core"</span>,
+  <span class="k">"type"</span>: <span class="s">"module"</span>,
+  <span class="k">"exports"</span>: {
+    <span class="s">"."</span>: {
+      <span class="k">"types"</span>: <span class="s">"./src/index.ts"</span>,
+      <span class="k">"default"</span>: <span class="s">"./src/index.ts"</span>
+    }
+  },
+  <span class="k">"sideEffects"</span>: <span class="k">false</span>
+}</pre>
+          <code>sideEffects: false</code> 让 tree-shake 能丢掉没用的 schema/常量。
+        </td>
+      </tr>
+      <tr>
+        <td class="k">③ 服务端边界强制</td>
+        <td>
+          <b>不引入 <code>server-only</code> 包</b>——用两层天然护栏代替，避免为了单条守卫多拉一个依赖：<br/><br/>
+          <b>① ESLint no-restricted-imports</b>——在 <code>packages/agent-ui/eslint.config.js</code> 和 <code>apps/web/eslint.config.js</code> 禁 Client 侧文件 import @agent/core：
+<pre>{
+  <span class="k">"rules"</span>: {
+    <span class="k">"no-restricted-imports"</span>: [<span class="s">"error"</span>, {
+      <span class="k">"patterns"</span>: [{
+        <span class="k">"group"</span>: [<span class="s">"@agent/core"</span>, <span class="s">"@agent/core/*"</span>],
+        <span class="k">"message"</span>: <span class="s">"Client 侧走 contracts + api-impl"</span>
+      }]
+    }]
+  }
+}</pre>
+          <b>② Bun 原生 API 天然阻断</b>——<code>@agent/core</code> 内部用 <code>Bun.spawn</code> / <code>bun:sqlite</code> 等。若误被打进浏览器 bundle，Next.js 构建直接报"模块找不到"——不需要额外运行时守卫，自然就炸。<br/><br/>
+          这两层配合，覆盖面比 <code>server-only</code> 更宽：ESLint 拦在 lint 阶段（比构建更早），Bun API 拦在 bundle 阶段——漏一层还有一层。
+        </td>
+      </tr>
+      <tr>
+        <td class="k">④ "use client" 指令</td>
+        <td>
+          <code>@agent/ui</code> 的 <b>交互组件顶部必须加</b> <code>"use client"</code>：
+<pre><span class="s">"use client"</span>;
+<span class="k">import</span> { useState } <span class="k">from</span> <span class="s">"react"</span>;
+<span class="k">export function</span> ChatInput() { ... }</pre>
+          纯展示型（只接 props、无 hooks）可以不加——让调用方决定是 Server 还是 Client 渲染。<b>不要在同一文件混用</b>。
+        </td>
+      </tr>
+      <tr>
+        <td class="k">⑤ Tailwind content 路径</td>
+        <td>
+          <code>apps/web/tailwind.config.ts</code>：
+<pre><span class="k">content</span>: [
+  <span class="s">"./src/app/**/*.{ts,tsx}"</span>,
+  <span class="s">"./src/lib/**/*.{ts,tsx}"</span>,
+  <span class="s">"../../packages/agent-ui/src/**/*.{ts,tsx}"</span>
+]</pre>
+          不加 packages 路径，包里组件的 className 会被 Tailwind 扫不到，production 构建时样式被 purge 掉。
+        </td>
+      </tr>
+      <tr>
+        <td class="k">⑥ 环境变量边界</td>
+        <td>
+          Server 专用：<code>process.env.DATABASE_URL</code>（在 <code>@agent/core</code> 或 <code>apps/web/lib</code> 里读）<br/>
+          Client 可读：<code>process.env.NEXT_PUBLIC_API_BASE</code>（自动注入到 bundle）<br/>
+          <b class="bad">禁</b>：在 <code>@agent/core</code> 里读 <code>NEXT_PUBLIC_*</code>（浪费 bundle 空间 + 语义不清）。<br/>
+          <b class="bad">禁</b>：在 <code>@agent/ui</code> 里读非 <code>NEXT_PUBLIC_*</code>（运行时拿到 undefined，静默错误）。
+        </td>
+      </tr>
+      <tr>
+        <td class="k">⑦ tsconfig paths</td>
+        <td>
+          <code>apps/web/tsconfig.json</code> 继承 <code>tsconfig/base.json</code>，声明：
+<pre><span class="k">"paths"</span>: {
+  <span class="s">"@agent/common"</span>: [<span class="s">"../../packages/agent-common/src"</span>],
+  <span class="s">"@agent/core"</span>:   [<span class="s">"../../packages/agent-core/src"</span>],
+  <span class="s">"@agent/ui"</span>:     [<span class="s">"../../packages/agent-ui/src"</span>]
+}</pre>
+          或用 pnpm workspace protocol（<code>"@agent/core": "workspace:*"</code> in dependencies）——二选一，不混用。
+        </td>
+      </tr>
+    </tbody>
+  </table>
+</section>
+
+<!-- 反直觉决策 -->
+<section class="block">
+  <h2>几个反直觉的决策（Next.js 版）</h2>
+  <table style="width:100%;border-collapse:collapse;font-size:13px;">
+    <tbody>
+      <tr style="background:#f9fafb;">
+        <td style="padding:12px 14px;width:30%;border-bottom:1px solid #e5e7eb;"><b>既然 Server Component 能直调 core，为什么还要 contract？</b></td>
+        <td style="padding:12px 14px;border-bottom:1px solid #e5e7eb;color:#374151;">Server Component 确实可以直调——但 <b>Client Component 不行</b>（"use client" 边界阻断）。Chat 页、表单、streaming 这些几乎全是 Client；它们需要 <code>useXxxService()</code> 消费 contract，<code>api-impl/</code> 背后包 Server Action 或 <code>fetch('/api/*')</code>。contract 是 <b>Client 侧的类型边界</b>，不是传输层决策。</td>
+      </tr>
+      <tr>
+        <td style="padding:12px 14px;border-bottom:1px solid #e5e7eb;"><b>为什么不把 core 拆进 app/ 直接写？</b></td>
+        <td style="padding:12px 14px;border-bottom:1px solid #e5e7eb;color:#374151;">三个理由。<b>一</b>：monorepo 可能有 <code>apps/admin</code> / <code>apps/e2e-tests</code> / 将来的 Electron 包装，core 要复用。<b>二</b>：core 要能独立跑 eval / cron / 离线脚本（<code>apps/scripts/</code>），不依附 Next 的 app/。<b>三</b>：边界强制——core 不能 import <code>next/navigation</code> 等 Next 专属 API，保持它对 framework 中立。</td>
+      </tr>
+      <tr>
+        <td style="padding:12px 14px;border-bottom:1px solid #e5e7eb;"><b>Sandbox / FileStorage 的默认实现为什么可以放 core？</b></td>
+        <td style="padding:12px 14px;border-bottom:1px solid #e5e7eb;color:#374151;">Bun 场景下内置能力够用——<code>Bun.spawn</code> 自带超时 + 资源限制 + stdout/stderr 捕获，写个 <code>createBunSandbox()</code> 默认实现完全合理；<code>Bun.file</code> / <code>Bun.write</code> 同理能做 <code>createLocalFileStorage()</code>。真正需要替换的是<b>云实现</b>（Daytona 远程容器、E2B 临时 sandbox、R2/S3 对象存储、云 KMS）——这些放 <code>apps/web/lib/infra/</code> 用 <b>opt-in override</b> 注入替换。"易分拆处切边界"不是"day 1 禁写默认实现"，是"留替换位"；默认 + 替换两者不矛盾。<b>业务型实现</b>（Task/Agent Repo、OAuth provider）仍然不放 core——那些是 app 职责，域模型和业务逻辑绑在一起。</td>
+      </tr>
+      <tr>
+        <td style="padding:12px 14px;border-bottom:1px solid #e5e7eb;"><b>为什么 common 不能有 factory？</b></td>
+        <td style="padding:12px 14px;border-bottom:1px solid #e5e7eb;color:#374151;"><code>createXxx()</code> 有运行时行为。<b>common 可能被 middleware.ts 在 Edge Runtime 下 import</b>，也可能被浏览器 bundle 拉进去——有任何 Node API 都会炸。纯类型 = 0 KB 运行时开销，tree-shake 完只剩用到的 schema。</td>
+      </tr>
+      <tr>
+        <td style="padding:12px 14px;border-bottom:1px solid #e5e7eb;"><b>Server Action 还是 Route Handler？</b></td>
+        <td style="padding:12px 14px;border-bottom:1px solid #e5e7eb;color:#374151;">规则：<b>同域、表单类、可走 Progressive Enhancement</b> 的 → Server Action；<b>流式响应（agent streaming）、第三方调用、WebSocket upgrade、webhook</b> → Route Handler。两者都在 <code>api-impl/</code> 下被 contract 统一包装——Client Component 不关心用的是哪种。</td>
+      </tr>
+      <tr>
+        <td style="padding:12px 14px;"><b>profileService 为什么不放 ui？</b></td>
+        <td style="padding:12px 14px;color:#374151;">AI Me 画像是<b>长期用户数据</b>，有权限 / 隐私 / 合规面。放 ui 意味着画像 schema 进浏览器 bundle、写入路径变多。放 core 的 <code>profile/</code> 契约，未来整体迁到 user-platform 服务时 Client 消费方零改动——只需把 <code>lib/api-impl/</code> 里的实现换掉。</td>
+      </tr>
+    </tbody>
+  </table>
+</section>
+
+<!-- 一句话总结 -->
+<section class="block" style="text-align:center;background:#1e3a8a;border-color:#1e3a8a;">
+  <h2 style="color:#fff;border-color:#fbbf24;">一句话总结</h2>
+  <p style="font-size:17px;color:#fff;margin:0;line-height:1.7;">
+    <b style="color:#6ee7b7;">common</b>（零运行时底座）
+    ← <b style="color:#3b82f6;">core</b>（Bun · 仅服务端）
+    ⊥ <b style="color:#c4b5fd;">ui</b>（<code style="color:#fbbf24;background:transparent;">"use client"</code> 组件 + 契约）
+    → 都被 <b style="color:#fbbf24;">apps/web</b>（Next.js 组合根）消费<br/>
+    <span style="font-size:14px;color:#bfdbfe;">Server Component 可以穿透 contract 直调 core；Client Component 不能——<code style="color:#fbbf24;background:transparent;">"use client"</code> 是强制隔离墙，不是约定。</span>
+  </p>
+</section>
+
+</main>
+
+<footer class="page">
+  2026-04-24 · AgentOS 包结构（Next.js App Router 版）· pnpm monorepo + Turborepo + Next 15+
+</footer>
+
+</body>
+</html>

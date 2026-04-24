@@ -8,7 +8,7 @@
 import { getToolName, isToolUIPart, type ModelMessage } from "ai";
 import { z } from "zod";
 
-import type { CompactHint, ZapvolMessage } from "@zapvol/common";
+import type { CompactContext, CompactHint, ZapvolMessage } from "@zapvol/common";
 
 import { aiGenerateStructured } from "../ai";
 import { ROUND_COMPACTION_PROMPT } from "../prompts/round-compaction-prompt";
@@ -16,7 +16,7 @@ import { toolRegistry, type ToolCompactor } from "../tools";
 import { ROUND_TOOL_OUTPUT_CHARS } from "./config";
 import { offloadToSandbox } from "./offload";
 import type { CompactionDeps, ConversationRound, MessageCompaction, RoundSummary } from "./types";
-import { estimateTokens, formatSections, sanitizeFileParts, toModelMessages } from "./utils";
+import { estimateTokens, formatSections, sanitizeFileParts, stringifyValue, toModelMessages } from "./utils";
 
 // ============================================================================
 // 公开 API
@@ -39,7 +39,7 @@ export async function generateRoundSummary(
   round: ConversationRound,
 ): Promise<MessageCompaction | null> {
   const log = deps.logger.child({ module: "round-summarizer" });
-  const { message: compacted, tokenReduction } = compactToolParts(round.assistant);
+  const { message: compacted, tokenReduction } = await compactToolParts(round.assistant, deps);
 
   const [offloadPath, result] = await Promise.all([
     offloadRound(deps, round),
@@ -112,13 +112,19 @@ interface CompactToolPartsResult {
   tokenReduction: number;
 }
 
-function compactToolParts(assistant: ZapvolMessage): CompactToolPartsResult {
+async function compactToolParts(assistant: ZapvolMessage, deps: CompactionDeps): Promise<CompactToolPartsResult> {
   if (assistant.role !== "assistant" || !Array.isArray(assistant.parts)) {
     return { message: assistant, tokenReduction: 0 };
   }
 
   const compactors = toolRegistry.getCompactors();
   const hint: CompactHint = { budget: ROUND_TOOL_OUTPUT_CHARS, level: "summary" };
+  const ctx: CompactContext = {
+    createModel: deps.createModel,
+    compactionModelId: deps.compactionModelId,
+    compactionFallbackModelId: deps.compactionFallbackModelId,
+    logger: deps.logger,
+  };
 
   // 收集所有有输出的工具 part 索引
   const toolIndices: number[] = [];
@@ -131,25 +137,47 @@ function compactToolParts(assistant: ZapvolMessage): CompactToolPartsResult {
 
   if (toolIndices.length === 0) return { message: assistant, tokenReduction: 0 };
 
-  // 最后一个工具 part 保留完整
+  // 最后一个工具 part 保留完整（通常承载最终结论）
   const lastToolIdx = toolIndices[toolIndices.length - 1];
   const candidates = toolIndices.slice(0, -1);
+  const candidateSet = new Set(candidates);
+
+  // 并行调用所有候选的 compact 钩子——LLM compactor 单次可达秒级，串行会堆 N × 延迟
+  const compactResults = await Promise.all(
+    candidates.map(async (idx) => {
+      const part = assistant.parts[idx];
+      if (!isToolUIPart(part) || part.state !== "output-available") return null;
+
+      const toolName = getToolName(part);
+      const compactor: ToolCompactor | undefined = compactors[toolName];
+      if (!compactor) return null;
+
+      const input = (part.input ?? {}) as Record<string, unknown>;
+      const output = (part.output ?? {}) as Record<string, unknown>;
+
+      // 小数据不压缩——源数据不比摘要目标长度大 ~20% 就没压缩空间
+      const rawSize = stringifyValue(input).length + stringifyValue(output).length;
+      if (rawSize < ROUND_TOOL_OUTPUT_CHARS * 1.2) return null;
+
+      return compactor(input, output, hint, ctx);
+    }),
+  );
+
+  const resultByIdx = new Map<number, (typeof compactResults)[number]>();
+  candidates.forEach((idx, i) => resultByIdx.set(idx, compactResults[i]));
 
   let changed = false;
   let tokenReduction = 0;
   const newParts = assistant.parts.map((part, idx) => {
     if (idx === lastToolIdx) return part;
-    if (!candidates.includes(idx)) return part;
+    if (!candidateSet.has(idx)) return part;
     if (!isToolUIPart(part) || part.state !== "output-available") return part;
 
-    const toolName = getToolName(part);
-    const compactor: ToolCompactor | undefined = compactors[toolName];
-    if (!compactor) return part;
+    const compactResult = resultByIdx.get(idx);
+    if (!compactResult) return part;
 
     const input = (part.input ?? {}) as Record<string, unknown>;
     const output = (part.output ?? {}) as Record<string, unknown>;
-    const compactResult = compactor(input, output, hint);
-    if (!compactResult) return part;
 
     changed = true;
 

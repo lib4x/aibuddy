@@ -67,12 +67,15 @@ export function createLocalBridgeService(deps: LocalBridgeDeps): LocalBridgeServ
       notify();
     },
     async stopSession(tabId) {
+      // endSessionByTab fires a SessionEvent which background forwards to WS as
+      // session_ended. We only need to handle the side-effects (detach debugger,
+      // clean up BUA-owned tab) here.
       const ended = await deps.sessionManager.endSessionByTab(tabId, "user_stopped");
       if (ended) {
         await deps.detachDebugger(ended.tabId);
-        currentWs?.sendEvent({ type: "session_ended", domain: ended.domain, reason: "user_stopped" });
-        // Close the BUA tab that hosted the session (only if it lives in the BUA window —
-        // user-owned tabs must not be touched). The window auto-closes when its last tab goes.
+        // Close the BUA tab that hosted the session (only if it lives in the BUA
+        // window — user-owned tabs must not be touched). The window auto-closes
+        // when its last tab goes.
         if (await deps.buaWindow.isBuaTab(ended.tabId)) {
           try {
             await chrome.tabs.remove(ended.tabId);
@@ -82,6 +85,30 @@ export function createLocalBridgeService(deps: LocalBridgeDeps): LocalBridgeServ
         }
         await deps.buaWindow.closeIfEmpty();
       }
+      notify();
+    },
+    async stopAllSessions() {
+      // Nuclear option. endAllSessions fires per-session SessionEvents which
+      // background forwards as individual session_ended WS messages. We additionally
+      // emit `global_stop` so the server can short-circuit any in-flight requests
+      // even before the per-session events arrive.
+      const ended = await deps.sessionManager.endAllSessions("global_stop");
+      for (const s of ended) {
+        try {
+          await deps.detachDebugger(s.tabId);
+        } catch (err) {
+          console.warn("[zapvol] detachDebugger failed during stopAllSessions", { tabId: s.tabId }, err);
+        }
+        if (await deps.buaWindow.isBuaTab(s.tabId)) {
+          try {
+            await chrome.tabs.remove(s.tabId);
+          } catch {
+            // Tab already gone.
+          }
+        }
+      }
+      await deps.buaWindow.closeIfEmpty();
+      currentWs?.sendEvent({ type: "global_stop", endedCount: ended.length });
       notify();
     },
     async openPairPage() {
@@ -101,38 +128,41 @@ export function createLocalBridgeService(deps: LocalBridgeDeps): LocalBridgeServ
     async clearSessionHistory() {
       await deps.sessionHistory.clear();
     },
-    async approveCurrentTab(tabId, domain, ttlMs) {
-      // addToAllowlist is idempotent at the session-manager layer (duplicate-safe).
-      const entry = await deps.sessionManager.addToAllowlist(domain, ttlMs);
-      const session = await deps.sessionManager.startSession(domain, tabId, ttlMs ?? entry.defaultTtlMs);
-      currentWs?.sendEvent({
-        type: "session_started",
-        domain,
-        tabId,
-        expiresAt: session.expiresAt,
-      });
-      notify();
-      return session;
-    },
-    async approveSenderTab() {
-      // Only meaningful in runtime-handler which can read `sender.tab.id`. Calling this
-      // on the local service directly is a programmer error.
-      throw new Error("approveSenderTab must be invoked via runtime protocol, not the local service");
-    },
     async getSenderTabId() {
-      // Same pattern as approveSenderTab — only the runtime handler has the sender.
+      // Only meaningful in runtime-handler which can read `sender.tab.id`. Calling
+      // this on the local service directly is a programmer error.
       throw new Error("getSenderTabId must be invoked via runtime protocol, not the local service");
     },
-    async listAllowlist() {
-      return await deps.sessionManager.listAllowlist();
+    async listBlocklist() {
+      return await deps.sessionManager.listBlocklist();
     },
-    async addToAllowlist(domain, ttlMs) {
-      const entry = await deps.sessionManager.addToAllowlist(domain, ttlMs);
+    async addToBlocklist(domain, note) {
+      const entry = await deps.sessionManager.addToBlocklist(domain, note);
+      // Blocklist addition must terminate any live sessions on the affected
+      // domain BEFORE any in-flight actions resolve, so completions don't leak
+      // past the blocklist decision. endAllSessionsForDomain fires SessionEvents
+      // which forward as session_ended WS messages.
+      const ended = await deps.sessionManager.endAllSessionsForDomain(domain, "domain_blocked");
+      for (const s of ended) {
+        try {
+          await deps.detachDebugger(s.tabId);
+        } catch (err) {
+          console.warn("[zapvol] detachDebugger failed during blocklist-add", { tabId: s.tabId }, err);
+        }
+        if (await deps.buaWindow.isBuaTab(s.tabId)) {
+          try {
+            await chrome.tabs.remove(s.tabId);
+          } catch {
+            // Tab already gone.
+          }
+        }
+      }
+      await deps.buaWindow.closeIfEmpty();
       notify();
       return entry;
     },
-    async removeFromAllowlist(domain) {
-      await deps.sessionManager.removeFromAllowlist(domain);
+    async removeFromBlocklist(domain) {
+      await deps.sessionManager.removeFromBlocklist(domain);
       notify();
     },
     async triggerTask(input: TriggerTaskInput) {

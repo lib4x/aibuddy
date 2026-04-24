@@ -1,0 +1,379 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1400 1520" font-family="'Recursive Variable', ui-monospace, monospace">
+  <style>
+    @font-face {
+      font-family: 'Recursive Variable';
+      src: url('/fonts/recursive-latin-full.woff2') format('woff2-variations');
+      unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;
+      font-weight: 300 1000;
+      font-display: block;
+    }
+    @font-face {
+      font-family: 'Recursive Variable';
+      src: url('/fonts/recursive-latin-ext-full.woff2') format('woff2-variations');
+      unicode-range: U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF;
+      font-weight: 300 1000;
+      font-display: block;
+    }
+
+    text { font-variation-settings: "MONO" 1 }
+
+    .bg { fill: transparent }
+    .text-primary { fill: #1f2937 }
+    .text-secondary { fill: #6b7280 }
+    .arrow { stroke: #9ca3af }
+    .arrow-head { fill: #9ca3af }
+    .spread { stroke: #d1d5db }
+    .group { stroke: #d1d5db; stroke-dasharray: 4 3; fill: none }
+    .box-ai { fill: #c7d2fe }
+    .box-data { fill: #bfdbfe }
+    .box-tool { fill: #ccfbf1 }
+    .box-user { fill: #bbf7d0 }
+    .box-warn { fill: #fef3c7 }
+    .box-coord { fill: #fecdd3 }
+    .box-neutral { fill: #f9fafb; stroke: #d1d5db; stroke-width: 0.5 }
+
+    @media (prefers-color-scheme: dark) {
+      .text-primary { fill: #f3f4f6 }
+      .text-secondary { fill: #9ca3af }
+      .arrow { stroke: #6b7280 }
+      .arrow-head { fill: #6b7280 }
+      .spread { stroke: #4b5563 }
+      .group { stroke: #4b5563 }
+      .box-ai { fill: #1e1b4b }
+      .box-data { fill: #1e3a5f }
+      .box-tool { fill: #042f2e }
+      .box-user { fill: #052e16 }
+      .box-warn { fill: #451a03 }
+      .box-coord { fill: #4c0519 }
+      .box-neutral { fill: #111827; stroke: #374151 }
+    }
+
+    [data-theme="dark"] .text-primary { fill: #f3f4f6 }
+    [data-theme="dark"] .text-secondary { fill: #9ca3af }
+    [data-theme="dark"] .arrow { stroke: #6b7280 }
+    [data-theme="dark"] .arrow-head { fill: #6b7280 }
+    [data-theme="dark"] .spread { stroke: #4b5563 }
+    [data-theme="dark"] .group { stroke: #4b5563 }
+    [data-theme="dark"] .box-ai { fill: #1e1b4b }
+    [data-theme="dark"] .box-data { fill: #1e3a5f }
+    [data-theme="dark"] .box-tool { fill: #042f2e }
+    [data-theme="dark"] .box-user { fill: #052e16 }
+    [data-theme="dark"] .box-warn { fill: #451a03 }
+    [data-theme="dark"] .box-coord { fill: #4c0519 }
+    [data-theme="dark"] .box-neutral { fill: #111827; stroke: #374151 }
+    [data-theme="light"] .text-primary { fill: #1f2937 }
+    [data-theme="light"] .text-secondary { fill: #6b7280 }
+    [data-theme="light"] .arrow { stroke: #9ca3af }
+    [data-theme="light"] .arrow-head { fill: #9ca3af }
+    [data-theme="light"] .spread { stroke: #d1d5db }
+    [data-theme="light"] .group { stroke: #d1d5db }
+    [data-theme="light"] .box-ai { fill: #c7d2fe }
+    [data-theme="light"] .box-data { fill: #bfdbfe }
+    [data-theme="light"] .box-tool { fill: #ccfbf1 }
+    [data-theme="light"] .box-user { fill: #bbf7d0 }
+    [data-theme="light"] .box-warn { fill: #fef3c7 }
+    [data-theme="light"] .box-coord { fill: #fecdd3 }
+    [data-theme="light"] .box-neutral { fill: #f9fafb; stroke: #d1d5db; stroke-width: 0.5 }
+  </style>
+
+  <defs>
+    <marker id="arr" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 0 1 L 7 4 L 0 7 z" class="arrow-head"/>
+    </marker>
+  </defs>
+
+  <rect width="1400" height="1520" class="bg"/>
+
+  <!-- ═══ Title ═══ -->
+  <text x="700" y="36" class="text-primary" text-anchor="middle" dominant-baseline="central" font-size="18" font-weight="700">BUA End-to-End Architecture</text>
+  <text x="700" y="60" class="text-secondary" text-anchor="middle" dominant-baseline="central" font-size="11">One browser action, round-tripped through 5 layers — from agent intent to real Chrome page</text>
+
+  <!-- ═══ Layer 1: Caller (box-ai) ═══ -->
+  <rect x="40" y="92" width="1320" height="138" rx="8" class="box-ai"/>
+  <text x="60" y="114" class="text-primary" dominant-baseline="central" font-size="13" font-weight="700">1 · Caller — packages/backend</text>
+  <text x="60" y="132" class="text-secondary" dominant-baseline="central" font-size="10">The agent decides what to do; the backend turns it into a schema-validated request</text>
+
+  <rect x="60" y="150" width="305" height="70" rx="8" class="box-neutral"/>
+  <text x="212" y="167" class="text-primary" text-anchor="middle" dominant-baseline="central" font-size="11" font-weight="600">Main Agent</text>
+  <text x="212" y="184" class="text-secondary" text-anchor="middle" dominant-baseline="central" font-size="9">browser tool stripped via</text>
+  <text x="212" y="198" class="text-secondary" text-anchor="middle" dominant-baseline="central" font-size="9">INTERNAL_ONLY_TOOLS_SET</text>
+  <text x="212" y="212" class="text-secondary" text-anchor="middle" dominant-baseline="central" font-size="9">delegates via task(subagent_type: "browser")</text>
+
+  <rect x="380" y="150" width="305" height="70" rx="8" class="box-neutral"/>
+  <text x="532" y="167" class="text-primary" text-anchor="middle" dominant-baseline="central" font-size="11" font-weight="600">Browser Subagent</text>
+  <text x="532" y="184" class="text-secondary" text-anchor="middle" dominant-baseline="central" font-size="9">toolKeys: [browser, complete]</text>
+  <text x="532" y="198" class="text-secondary" text-anchor="middle" dominant-baseline="central" font-size="9">isolated ZapvolContext; parent.browserBridge</text>
+  <text x="532" y="212" class="text-secondary" text-anchor="middle" dominant-baseline="central" font-size="9">runs the ReAct loop, returns one summary</text>
+
+  <rect x="700" y="150" width="305" height="70" rx="8" class="box-neutral"/>
+  <text x="852" y="167" class="text-primary" text-anchor="middle" dominant-baseline="central" font-size="11" font-weight="600">browser.tool.ts</text>
+  <text x="852" y="184" class="text-secondary" text-anchor="middle" dominant-baseline="central" font-size="9">inputSchema: zodSchema(browserActionSchema)</text>
+  <text x="852" y="198" class="text-secondary" text-anchor="middle" dominant-baseline="central" font-size="9">compact() + toClientOutput() shape the result</text>
+  <text x="852" y="212" class="text-secondary" text-anchor="middle" dominant-baseline="central" font-size="9">abortSignal forwarded to bridge.request</text>
+
+  <rect x="1020" y="150" width="320" height="70" rx="8" class="box-neutral"/>
+  <text x="1180" y="167" class="text-primary" text-anchor="middle" dominant-baseline="central" font-size="11" font-weight="600">BrowserBridge pool</text>
+  <text x="1180" y="184" class="text-secondary" text-anchor="middle" dominant-baseline="central" font-size="9">per-user WebSocket · generates msg.id (UUIDv4)</text>
+  <text x="1180" y="198" class="text-secondary" text-anchor="middle" dominant-baseline="central" font-size="9">30s pool timeout · abortSignal → reject + cleanup</text>
+  <text x="1180" y="212" class="text-secondary" text-anchor="middle" dominant-baseline="central" font-size="9">id-matched response resolves the promise</text>
+
+  <!-- Arrow 1 → 2 -->
+  <line x1="700" y1="232" x2="700" y2="272" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
+  <text x="710" y="252" class="text-secondary" dominant-baseline="central" font-size="10">WS send · type=&quot;request&quot; · { id, action } · protocolVersion = 2</text>
+
+  <!-- ═══ Layer 2: Protocol envelope (box-data) ═══ -->
+  <rect x="40" y="282" width="1320" height="96" rx="8" class="box-data"/>
+  <text x="60" y="304" class="text-primary" dominant-baseline="central" font-size="13" font-weight="700">2 · Protocol Envelope</text>
+  <text x="60" y="322" class="text-secondary" dominant-baseline="central" font-size="10">@zapvol/common/schemas/browser-bridge.ts — one Zod union, validated at both ends</text>
+
+  <!-- 5 pills for message kinds -->
+  <rect x="60" y="336" width="165" height="32" rx="16" class="box-neutral"/>
+  <text x="142" y="352" class="text-primary" text-anchor="middle" dominant-baseline="central" font-size="10" font-weight="600">hello / ack / reject</text>
+
+  <rect x="240" y="336" width="220" height="32" rx="16" class="box-neutral"/>
+  <text x="350" y="352" class="text-primary" text-anchor="middle" dominant-baseline="central" font-size="10" font-weight="600">request { id, action }</text>
+
+  <rect x="475" y="336" width="310" height="32" rx="16" class="box-neutral"/>
+  <text x="630" y="352" class="text-primary" text-anchor="middle" dominant-baseline="central" font-size="10" font-weight="600">response { id, result | error }</text>
+
+  <rect x="800" y="336" width="310" height="32" rx="16" class="box-neutral"/>
+  <text x="955" y="352" class="text-primary" text-anchor="middle" dominant-baseline="central" font-size="10" font-weight="600">event (session_*, permission_denied)</text>
+
+  <rect x="1125" y="336" width="215" height="32" rx="16" class="box-neutral"/>
+  <text x="1232" y="352" class="text-primary" text-anchor="middle" dominant-baseline="central" font-size="10" font-weight="600">pairing · apex-domain match</text>
+
+  <!-- Arrow 2 → 3 -->
+  <line x1="700" y1="378" x2="700" y2="414" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
+
+  <!-- ═══ Layer 3: Extension SW — the gate (box-coord) ═══ -->
+  <rect x="40" y="424" width="1320" height="198" rx="8" class="box-coord"/>
+  <text x="60" y="446" class="text-primary" dominant-baseline="central" font-size="13" font-weight="700">3 · Extension Background SW — the gate</text>
+  <text x="60" y="464" class="text-secondary" dominant-baseline="central" font-size="10">Consent and session invariants are enforced HERE, before any CDP call. Refuses out-of-scope actions.</text>
+
+  <!-- 4 module boxes -->
+  <rect x="60" y="482" width="310" height="126" rx="8" class="box-neutral"/>
+  <text x="215" y="502" class="text-primary" text-anchor="middle" dominant-baseline="central" font-size="11" font-weight="600">ActionDispatcher</text>
+  <text x="215" y="520" class="text-secondary" text-anchor="middle" dominant-baseline="central" font-size="9">resolveTabAndDomain</text>
+  <text x="215" y="534" class="text-secondary" text-anchor="middle" dominant-baseline="central" font-size="9">  · explicit tabId wins</text>
+  <text x="215" y="548" class="text-secondary" text-anchor="middle" dominant-baseline="central" font-size="9">  · fallback: prefer BUA-owned session</text>
+  <text x="215" y="562" class="text-secondary" text-anchor="middle" dominant-baseline="central" font-size="9">  · refuse ambiguous (multi user-tab)</text>
+  <text x="215" y="582" class="text-secondary" text-anchor="middle" dominant-baseline="central" font-size="9">buildTarget({selector} | {uid})</text>
+  <text x="215" y="598" class="text-secondary" text-anchor="middle" dominant-baseline="central" font-size="9">mapError → protocol error codes</text>
+
+  <rect x="385" y="482" width="310" height="126" rx="8" class="box-neutral"/>
+  <text x="540" y="502" class="text-primary" text-anchor="middle" dominant-baseline="central" font-size="11" font-weight="600">SessionManager</text>
+  <text x="540" y="520" class="text-secondary" text-anchor="middle" dominant-baseline="central" font-size="9">checkScope(domain, tabId)</text>
+  <text x="540" y="534" class="text-secondary" text-anchor="middle" dominant-baseline="central" font-size="9">  · allowlist match (per-domain TTL)</text>
+  <text x="540" y="548" class="text-secondary" text-anchor="middle" dominant-baseline="central" font-size="9">  · Date.now() &lt; session.expiresAt</text>
+  <text x="540" y="562" class="text-secondary" text-anchor="middle" dominant-baseline="central" font-size="9">  · chrome.idle + screen-lock guard</text>
+  <text x="540" y="582" class="text-secondary" text-anchor="middle" dominant-baseline="central" font-size="9">incrementActionCount → rolling TTL</text>
+  <text x="540" y="598" class="text-secondary" text-anchor="middle" dominant-baseline="central" font-size="9">chrome.alarms: proactive expiry</text>
+
+  <rect x="710" y="482" width="310" height="126" rx="8" class="box-neutral"/>
+  <text x="865" y="502" class="text-primary" text-anchor="middle" dominant-baseline="central" font-size="11" font-weight="600">BuaWindowManager</text>
+  <text x="865" y="520" class="text-secondary" text-anchor="middle" dominant-baseline="central" font-size="9">dedicated minimized Chrome window</text>
+  <text x="865" y="534" class="text-secondary" text-anchor="middle" dominant-baseline="central" font-size="9">  · created lazy on first open_tab</text>
+  <text x="865" y="548" class="text-secondary" text-anchor="middle" dominant-baseline="central" font-size="9">  · focused: false, state: "minimized"</text>
+  <text x="865" y="562" class="text-secondary" text-anchor="middle" dominant-baseline="central" font-size="9">  · auto-collapse when empty</text>
+  <text x="865" y="582" class="text-secondary" text-anchor="middle" dominant-baseline="central" font-size="9">withOpenTabLock → no orphan windows</text>
+  <text x="865" y="598" class="text-secondary" text-anchor="middle" dominant-baseline="central" font-size="9">windowId persisted across SW restart</text>
+
+  <rect x="1035" y="482" width="305" height="126" rx="8" class="box-neutral"/>
+  <text x="1187" y="502" class="text-primary" text-anchor="middle" dominant-baseline="central" font-size="11" font-weight="600">DebuggerController .attach</text>
+  <text x="1187" y="520" class="text-secondary" text-anchor="middle" dominant-baseline="central" font-size="9">chrome.debugger.attach (CDP 1.3)</text>
+  <text x="1187" y="534" class="text-secondary" text-anchor="middle" dominant-baseline="central" font-size="9">enable: Page · DOM · Runtime · AX</text>
+  <text x="1187" y="548" class="text-secondary" text-anchor="middle" dominant-baseline="central" font-size="9">Page.addScriptToEvaluateOnNewDocument</text>
+  <text x="1187" y="562" class="text-secondary" text-anchor="middle" dominant-baseline="central" font-size="9">  → anti-webdriver override</text>
+  <text x="1187" y="582" class="text-secondary" text-anchor="middle" dominant-baseline="central" font-size="9">listener: Page.frameNavigated</text>
+  <text x="1187" y="598" class="text-secondary" text-anchor="middle" dominant-baseline="central" font-size="9">listener: Page.javascriptDialogOpening</text>
+
+  <!-- Arrow 3 → 4 -->
+  <line x1="700" y1="622" x2="700" y2="658" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
+  <text x="710" y="640" class="text-secondary" dominant-baseline="central" font-size="10">Scope OK → CDP commands via chrome.debugger.sendCommand({ tabId }, …)</text>
+
+  <!-- ═══ Layer 4: DebuggerController action dispatch (box-tool) ═══ -->
+  <rect x="40" y="668" width="1320" height="306" rx="8" class="box-tool"/>
+  <text x="60" y="690" class="text-primary" dominant-baseline="central" font-size="13" font-weight="700">4 · DebuggerController — CDP dispatch, one path per action family</text>
+  <text x="60" y="708" class="text-secondary" dominant-baseline="central" font-size="10">apps/bua/src/debugger-controller.ts — all real browser work happens here</text>
+
+  <!-- 5 action columns -->
+  <rect x="60" y="724" width="245" height="232" rx="8" class="box-neutral"/>
+  <text x="182" y="744" class="text-primary" text-anchor="middle" dominant-baseline="central" font-size="11" font-weight="700">navigate</text>
+  <line x1="80" y1="758" x2="285" y2="758" class="spread" stroke-width="0.75"/>
+  <text x="182" y="776" class="text-secondary" text-anchor="middle" dominant-baseline="central" font-size="9">Page.navigate({ url })</text>
+  <text x="182" y="792" class="text-secondary" text-anchor="middle" dominant-baseline="central" font-size="9">pre-clear uidCaches.delete(tabId)</text>
+  <text x="182" y="808" class="text-secondary" text-anchor="middle" dominant-baseline="central" font-size="9">Page.frameNavigated event</text>
+  <text x="182" y="822" class="text-secondary" text-anchor="middle" dominant-baseline="central" font-size="9">→ re-clears cache (defense-in-depth)</text>
+  <line x1="80" y1="842" x2="285" y2="842" class="spread" stroke-width="0.75"/>
+  <text x="182" y="860" class="text-secondary" text-anchor="middle" dominant-baseline="central" font-size="9">SPA route changes (no reload)</text>
+  <text x="182" y="876" class="text-secondary" text-anchor="middle" dominant-baseline="central" font-size="9">keep uidCache intact</text>
+
+  <rect x="320" y="724" width="245" height="232" rx="8" class="box-neutral"/>
+  <text x="442" y="744" class="text-primary" text-anchor="middle" dominant-baseline="central" font-size="11" font-weight="700">click / hover</text>
+  <line x1="340" y1="758" x2="545" y2="758" class="spread" stroke-width="0.75"/>
+  <text x="442" y="776" class="text-secondary" text-anchor="middle" dominant-baseline="central" font-size="9">resolveTargetCenter(target)</text>
+  <text x="442" y="792" class="text-secondary" text-anchor="middle" dominant-baseline="central" font-size="9">  uid: scrollIntoViewIfNeeded</text>
+  <text x="442" y="806" class="text-secondary" text-anchor="middle" dominant-baseline="central" font-size="9">       + DOM.getBoxModel</text>
+  <text x="442" y="822" class="text-secondary" text-anchor="middle" dominant-baseline="central" font-size="9">  selector: querySelector + rect</text>
+  <line x1="340" y1="842" x2="545" y2="842" class="spread" stroke-width="0.75"/>
+  <text x="442" y="860" class="text-secondary" text-anchor="middle" dominant-baseline="central" font-size="9">click: dispatchMouseEvent</text>
+  <text x="442" y="876" class="text-secondary" text-anchor="middle" dominant-baseline="central" font-size="9">  mousePressed + mouseReleased</text>
+  <text x="442" y="892" class="text-secondary" text-anchor="middle" dominant-baseline="central" font-size="9">hover: single mouseMoved</text>
+  <text x="442" y="918" class="text-secondary" text-anchor="middle" dominant-baseline="central" font-size="9">→ event.isTrusted = true</text>
+  <text x="442" y="932" class="text-secondary" text-anchor="middle" dominant-baseline="central" font-size="9">stale uid → element_stale</text>
+
+  <rect x="580" y="724" width="245" height="232" rx="8" class="box-neutral"/>
+  <text x="702" y="744" class="text-primary" text-anchor="middle" dominant-baseline="central" font-size="11" font-weight="700">type</text>
+  <line x1="600" y1="758" x2="805" y2="758" class="spread" stroke-width="0.75"/>
+  <text x="702" y="776" class="text-secondary" text-anchor="middle" dominant-baseline="central" font-size="9">focus the target element</text>
+  <text x="702" y="792" class="text-secondary" text-anchor="middle" dominant-baseline="central" font-size="9">  uid: DOM.focus(backendNodeId)</text>
+  <text x="702" y="808" class="text-secondary" text-anchor="middle" dominant-baseline="central" font-size="9">  selector: el.focus() via evaluate</text>
+  <line x1="600" y1="828" x2="805" y2="828" class="spread" stroke-width="0.75"/>
+  <text x="702" y="846" class="text-secondary" text-anchor="middle" dominant-baseline="central" font-size="9">Input.insertText({ text })</text>
+  <text x="702" y="862" class="text-secondary" text-anchor="middle" dominant-baseline="central" font-size="9">no synthesised keyboard events</text>
+  <text x="702" y="876" class="text-secondary" text-anchor="middle" dominant-baseline="central" font-size="9">(accepts Unicode, paste-equivalent)</text>
+  <text x="702" y="902" class="text-secondary" text-anchor="middle" dominant-baseline="central" font-size="9">press_key uses a separate</text>
+  <text x="702" y="916" class="text-secondary" text-anchor="middle" dominant-baseline="central" font-size="9">Input.dispatchKeyEvent path</text>
+  <text x="702" y="932" class="text-secondary" text-anchor="middle" dominant-baseline="central" font-size="9">with a KEY_MAP of named keys</text>
+
+  <rect x="840" y="724" width="245" height="232" rx="8" class="box-neutral"/>
+  <text x="962" y="744" class="text-primary" text-anchor="middle" dominant-baseline="central" font-size="11" font-weight="700">extract</text>
+  <line x1="860" y1="758" x2="1065" y2="758" class="spread" stroke-width="0.75"/>
+  <text x="962" y="776" class="text-secondary" text-anchor="middle" dominant-baseline="central" font-size="9">Runtime.evaluate buildExtractScript</text>
+  <text x="962" y="792" class="text-secondary" text-anchor="middle" dominant-baseline="central" font-size="9">  · clone DOM → Markdown walker</text>
+  <text x="962" y="806" class="text-secondary" text-anchor="middle" dominant-baseline="central" font-size="9">  · strip nav/footer/aside/overlays</text>
+  <text x="962" y="822" class="text-secondary" text-anchor="middle" dominant-baseline="central" font-size="9">  · obstacle signals (inline)</text>
+  <line x1="860" y1="842" x2="1065" y2="842" class="spread" stroke-width="0.75"/>
+  <text x="962" y="860" class="text-secondary" text-anchor="middle" dominant-baseline="central" font-size="9">Accessibility.getFullAXTree</text>
+  <text x="962" y="876" class="text-secondary" text-anchor="middle" dominant-baseline="central" font-size="9">  · filter INTERACTIVE_ROLES</text>
+  <text x="962" y="892" class="text-secondary" text-anchor="middle" dominant-baseline="central" font-size="9">  · assign e0/e1/… (cap 200)</text>
+  <text x="962" y="918" class="text-secondary" text-anchor="middle" dominant-baseline="central" font-size="9">→ uidCaches.set(tabId, map)</text>
+  <text x="962" y="932" class="text-secondary" text-anchor="middle" dominant-baseline="central" font-size="9">detectObstacle(url, elements, …)</text>
+
+  <rect x="1100" y="724" width="240" height="232" rx="8" class="box-neutral"/>
+  <text x="1220" y="744" class="text-primary" text-anchor="middle" dominant-baseline="central" font-size="11" font-weight="700">evaluate</text>
+  <line x1="1120" y1="758" x2="1320" y2="758" class="spread" stroke-width="0.75"/>
+  <text x="1220" y="776" class="text-secondary" text-anchor="middle" dominant-baseline="central" font-size="9">wrap expression in arrow-IIFE</text>
+  <text x="1220" y="792" class="text-secondary" text-anchor="middle" dominant-baseline="central" font-size="9">(() =&gt; { expression })()</text>
+  <text x="1220" y="808" class="text-secondary" text-anchor="middle" dominant-baseline="central" font-size="9">Runtime.evaluate</text>
+  <text x="1220" y="822" class="text-secondary" text-anchor="middle" dominant-baseline="central" font-size="9">  returnByValue + awaitPromise</text>
+  <line x1="1120" y1="842" x2="1320" y2="842" class="spread" stroke-width="0.75"/>
+  <text x="1220" y="860" class="text-secondary" text-anchor="middle" dominant-baseline="central" font-size="9">evaluateInProgress.add(tabId)</text>
+  <text x="1220" y="876" class="text-secondary" text-anchor="middle" dominant-baseline="central" font-size="9">dialogs auto-handled while in flight</text>
+  <text x="1220" y="892" class="text-secondary" text-anchor="middle" dominant-baseline="central" font-size="9">&gt;8KB value → preview + truncated</text>
+  <text x="1220" y="918" class="text-secondary" text-anchor="middle" dominant-baseline="central" font-size="9">JS throws → invalid_action code</text>
+  <text x="1220" y="932" class="text-secondary" text-anchor="middle" dominant-baseline="central" font-size="9">.delete in finally (never leaks)</text>
+
+  <!-- Arrow 4 → 5 -->
+  <line x1="700" y1="974" x2="700" y2="1010" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
+
+  <!-- ═══ Layer 5: Chrome Tab — real page (box-user) ═══ -->
+  <rect x="40" y="1020" width="1320" height="148" rx="8" class="box-user"/>
+  <text x="60" y="1042" class="text-primary" dominant-baseline="central" font-size="13" font-weight="700">5 · Chrome Tab — real page, real events</text>
+  <text x="60" y="1060" class="text-secondary" dominant-baseline="central" font-size="10">The site sees genuine user input; the SW listens for feedback to keep caches and dialogs in sync</text>
+
+  <rect x="60" y="1078" width="310" height="78" rx="8" class="box-neutral"/>
+  <text x="215" y="1097" class="text-primary" text-anchor="middle" dominant-baseline="central" font-size="11" font-weight="600">isTrusted CDP input</text>
+  <text x="215" y="1115" class="text-secondary" text-anchor="middle" dominant-baseline="central" font-size="9">mouse + key events look like human</text>
+  <text x="215" y="1129" class="text-secondary" text-anchor="middle" dominant-baseline="central" font-size="9">passes event.isTrusted checks on login</text>
+  <text x="215" y="1143" class="text-secondary" text-anchor="middle" dominant-baseline="central" font-size="9">forms, drag/drop, framework gates</text>
+
+  <rect x="385" y="1078" width="310" height="78" rx="8" class="box-neutral"/>
+  <text x="540" y="1097" class="text-primary" text-anchor="middle" dominant-baseline="central" font-size="11" font-weight="600">Anti-webdriver shim</text>
+  <text x="540" y="1115" class="text-secondary" text-anchor="middle" dominant-baseline="central" font-size="9">navigator.webdriver = false</text>
+  <text x="540" y="1129" class="text-secondary" text-anchor="middle" dominant-baseline="central" font-size="9">installed on every new document</text>
+  <text x="540" y="1143" class="text-secondary" text-anchor="middle" dominant-baseline="central" font-size="9">no broader fingerprint spoofing</text>
+
+  <rect x="710" y="1078" width="310" height="78" rx="8" class="box-neutral"/>
+  <text x="865" y="1097" class="text-primary" text-anchor="middle" dominant-baseline="central" font-size="11" font-weight="600">Page.frameNavigated ↑</text>
+  <text x="865" y="1115" class="text-secondary" text-anchor="middle" dominant-baseline="central" font-size="9">main-frame nav → SW clears uidCache</text>
+  <text x="865" y="1129" class="text-secondary" text-anchor="middle" dominant-baseline="central" font-size="9">next uid-based action throws</text>
+  <text x="865" y="1143" class="text-secondary" text-anchor="middle" dominant-baseline="central" font-size="9">element_stale — agent must extract</text>
+
+  <rect x="1035" y="1078" width="305" height="78" rx="8" class="box-neutral"/>
+  <text x="1187" y="1097" class="text-primary" text-anchor="middle" dominant-baseline="central" font-size="11" font-weight="600">Page.javascriptDialogOpening ↑</text>
+  <text x="1187" y="1115" class="text-secondary" text-anchor="middle" dominant-baseline="central" font-size="9">if evaluateInProgress.has(tabId):</text>
+  <text x="1187" y="1129" class="text-secondary" text-anchor="middle" dominant-baseline="central" font-size="9">  alert/beforeunload → accept</text>
+  <text x="1187" y="1143" class="text-secondary" text-anchor="middle" dominant-baseline="central" font-size="9">  confirm/prompt → dismiss</text>
+
+  <!-- Return arrow annotation -->
+  <text x="700" y="1188" class="text-secondary" text-anchor="middle" dominant-baseline="central" font-size="10">↑ response { id, result | error } flows back up the stack · pool resolves the promise · tool returns to agent</text>
+
+  <!-- ═══ Bottom: 3 mechanism panels ═══ -->
+  <text x="700" y="1222" class="text-primary" text-anchor="middle" dominant-baseline="central" font-size="13" font-weight="700">The three load-bearing mechanisms</text>
+
+  <!-- Panel A: Security invariants (box-warn) -->
+  <rect x="40" y="1244" width="430" height="250" rx="8" class="box-warn"/>
+  <text x="60" y="1266" class="text-primary" dominant-baseline="central" font-size="12" font-weight="700">A · Security invariants</text>
+  <text x="60" y="1282" class="text-secondary" dominant-baseline="central" font-size="10">enforced by SessionManager; bypass is impossible by design</text>
+
+  <rect x="60" y="1296" width="390" height="28" rx="6" class="box-neutral"/>
+  <text x="76" y="1310" class="text-primary" dominant-baseline="central" font-size="10" font-weight="600">Per-domain allowlist</text>
+  <text x="240" y="1310" class="text-secondary" dominant-baseline="central" font-size="9">explicit user grant per site</text>
+
+  <rect x="60" y="1332" width="390" height="28" rx="6" class="box-neutral"/>
+  <text x="76" y="1346" class="text-primary" dominant-baseline="central" font-size="10" font-weight="600">TTL + rolling forward</text>
+  <text x="240" y="1346" class="text-secondary" dominant-baseline="central" font-size="9">15 min default · refreshed on each action</text>
+
+  <rect x="60" y="1368" width="390" height="28" rx="6" class="box-neutral"/>
+  <text x="76" y="1382" class="text-primary" dominant-baseline="central" font-size="10" font-weight="600">Idle / lock guard</text>
+  <text x="240" y="1382" class="text-secondary" dominant-baseline="central" font-size="9">system_idle 30m · screen_locked immediate</text>
+
+  <rect x="60" y="1404" width="390" height="28" rx="6" class="box-neutral"/>
+  <text x="76" y="1418" class="text-primary" dominant-baseline="central" font-size="10" font-weight="600">BUA window</text>
+  <text x="240" y="1418" class="text-secondary" dominant-baseline="central" font-size="9">agent tabs live minimized, never steal focus</text>
+
+  <rect x="60" y="1440" width="390" height="28" rx="6" class="box-neutral"/>
+  <text x="76" y="1454" class="text-primary" dominant-baseline="central" font-size="10" font-weight="600">Audit log</text>
+  <text x="240" y="1454" class="text-secondary" dominant-baseline="central" font-size="9">sessionHistory append-only, 1000 entries</text>
+
+  <!-- Panel B: uid lifecycle (box-tool) -->
+  <rect x="485" y="1244" width="430" height="250" rx="8" class="box-tool"/>
+  <text x="505" y="1266" class="text-primary" dominant-baseline="central" font-size="12" font-weight="700">B · uid cache lifecycle</text>
+  <text x="505" y="1282" class="text-secondary" dominant-baseline="central" font-size="10">uidCaches: Map&lt;tabId, Map&lt;uid, backendNodeId&gt;&gt;</text>
+
+  <rect x="505" y="1296" width="390" height="36" rx="6" class="box-neutral"/>
+  <text x="700" y="1308" class="text-primary" text-anchor="middle" dominant-baseline="central" font-size="10" font-weight="600">① extract populates</text>
+  <text x="700" y="1322" class="text-secondary" text-anchor="middle" dominant-baseline="central" font-size="9">AX tree walk → e0/e1/… → Map set</text>
+
+  <line x1="700" y1="1336" x2="700" y2="1344" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
+
+  <rect x="505" y="1350" width="390" height="36" rx="6" class="box-neutral"/>
+  <text x="700" y="1362" class="text-primary" text-anchor="middle" dominant-baseline="central" font-size="10" font-weight="600">② click / type / hover / wait_for use</text>
+  <text x="700" y="1376" class="text-secondary" text-anchor="middle" dominant-baseline="central" font-size="9">lookupUid → backendNodeId → CDP by id</text>
+
+  <line x1="700" y1="1390" x2="700" y2="1398" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
+
+  <rect x="505" y="1404" width="390" height="36" rx="6" class="box-neutral"/>
+  <text x="700" y="1416" class="text-primary" text-anchor="middle" dominant-baseline="central" font-size="10" font-weight="600">③ navigate OR Page.frameNavigated</text>
+  <text x="700" y="1430" class="text-secondary" text-anchor="middle" dominant-baseline="central" font-size="9">uidCaches.delete(tabId) — tab's map cleared</text>
+
+  <line x1="700" y1="1444" x2="700" y2="1452" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
+
+  <rect x="505" y="1458" width="390" height="32" rx="6" class="box-neutral"/>
+  <text x="700" y="1468" class="text-primary" text-anchor="middle" dominant-baseline="central" font-size="10" font-weight="600">④ stale uid → element_stale</text>
+  <text x="700" y="1482" class="text-secondary" text-anchor="middle" dominant-baseline="central" font-size="9">agent must call extract again before interacting</text>
+
+  <!-- Panel C: Obstacle detection (box-coord) -->
+  <rect x="930" y="1244" width="430" height="250" rx="8" class="box-coord"/>
+  <text x="950" y="1266" class="text-primary" dominant-baseline="central" font-size="12" font-weight="700">C · Obstacle detection</text>
+  <text x="950" y="1282" class="text-secondary" dominant-baseline="central" font-size="10">lib/obstacle-detect.ts · pure fn over extract inputs</text>
+
+  <rect x="950" y="1296" width="390" height="62" rx="6" class="box-neutral"/>
+  <text x="966" y="1312" class="text-primary" dominant-baseline="central" font-size="10" font-weight="600">Inputs (gathered in extract round-trip)</text>
+  <text x="966" y="1328" class="text-secondary" dominant-baseline="central" font-size="9">url · title · markdown · captchaFrame</text>
+  <text x="966" y="1342" class="text-secondary" dominant-baseline="central" font-size="9">elements[] — AX tree matches design-system password inputs</text>
+
+  <line x1="1145" y1="1362" x2="1145" y2="1370" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
+
+  <rect x="950" y="1376" width="390" height="60" rx="6" class="box-neutral"/>
+  <text x="966" y="1390" class="text-primary" dominant-baseline="central" font-size="10" font-weight="600">detectObstacle — 5 stacked layers</text>
+  <text x="966" y="1406" class="text-secondary" dominant-baseline="central" font-size="9">L1 captcha · L2 denied · L3 password+auth · L4 ≥2 signals</text>
+  <text x="966" y="1420" class="text-secondary" dominant-baseline="central" font-size="9">first layer to fire short-circuits · bias toward false negatives</text>
+
+  <line x1="1145" y1="1440" x2="1145" y2="1448" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
+
+  <rect x="950" y="1454" width="390" height="36" rx="6" class="box-neutral"/>
+  <text x="966" y="1466" class="text-primary" dominant-baseline="central" font-size="10" font-weight="600">extract.obstacle? = { type, confidence, message }</text>
+  <text x="966" y="1480" class="text-secondary" dominant-baseline="central" font-size="9">high = terminal · low = advisory · compact preserves it</text>
+</svg>

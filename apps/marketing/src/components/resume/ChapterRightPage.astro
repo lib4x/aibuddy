@@ -1,0 +1,78 @@
+---
+import type { ResumeChapterPage } from '../../lib/resume-data'
+
+interface Props {
+  page: ResumeChapterPage
+}
+
+const { page } = Astro.props
+const usesPhases = Boolean(page.phases && page.phases.length > 0)
+/**
+ * Phase-timeline heading. If a spread label exists (multi-spread
+ * chapter) use it so the heading matches what the left page calls the
+ * phase; otherwise fall back to the generic "AI 工程化" label.
+ */
+const phaseHeading = page.spreadLabel !== ''
+  ? `Evolution · ${page.spreadLabel}`
+  : 'Evolution · AI 工程化'
+---
+
+{
+  usesPhases ? (
+    <div class="flex flex-1 flex-col gap-4" style={`--accent:${page.accent}`}>
+      <div class="phase-head">
+        <span class="rp-section-title">{phaseHeading}</span>
+      </div>
+      <div class="phase-timeline">
+        {page.phases!.map((p) => (
+          <div class="phase">
+            <span class="phase-year">{p.year}</span>
+            <div class="phase-body">
+              <h3 class="phase-title">{p.title}</h3>
+              <ul class="phase-items">
+                {p.items.map((t) => (
+                  <li>{t}</li>
+                ))}
+              </ul>
+            </div>
+          </div>
+        ))}
+      </div>
+      <div class="phase-stack">
+        <span class="rp-section-title">Stack</span>
+        <div class="phase-stack-chips">
+          {page.stack.map((t) => (
+            <span class="rp-stack-chip">{t}</span>
+          ))}
+        </div>
+      </div>
+    </div>
+  ) : (
+    <div class="flex flex-1 flex-col gap-3" style={`--accent:${page.accent}`}>
+      <div>
+        <p class="rp-section-title">Responsibilities</p>
+        <ul class="rp-list mt-2 space-y-1">
+          {page.responsibilities.map((t) => (
+            <li>{t}</li>
+          ))}
+        </ul>
+      </div>
+      <div>
+        <p class="rp-section-title">Highlights</p>
+        <ul class="rp-list mt-2 space-y-1">
+          {page.highlights.map((t) => (
+            <li>{t}</li>
+          ))}
+        </ul>
+      </div>
+      <div class="rp-stack-block">
+        <p class="rp-section-title">Stack</p>
+        <div class="mt-2 flex flex-wrap gap-1.5">
+          {page.stack.map((t) => (
+            <span class="rp-stack-chip">{t}</span>
+          ))}
+        </div>
+      </div>
+    </div>
+  )
+}

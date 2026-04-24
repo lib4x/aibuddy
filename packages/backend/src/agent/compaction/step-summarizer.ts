@@ -18,7 +18,7 @@ import { TOOL_NAME_WRITE_TODOS } from "@zapvol/common";
 import { aiGenerateStructured } from "../ai";
 import { STAGE_COMPACTION_PROMPT } from "../prompts/stage-compaction-prompt";
 import { STEP_COMPACTION_PROMPT } from "../prompts/step-compaction-prompt";
-import { SUMMARY_COOLDOWN_RATIO, SUMMARY_KEEP_RECENT } from "./config";
+import { SUMMARY_COOLDOWN_RATIO, SUMMARY_KEEP_BUDGET_RATIO } from "./config";
 import { offloadToSandbox, readStageCache, writeStageCache } from "./offload";
 import { extractStageGroups } from "./stage-grouping";
 import type {
@@ -111,7 +111,7 @@ export async function summarize(
   const cutoffSource = stageApplied ? result : truncated;
   const inputSource = stageApplied ? result : original;
 
-  const cutoff = calcCutoffIndex(cutoffSource);
+  const cutoff = calcCutoffIndex(cutoffSource, budget);
   if (cutoff <= 0) return result;
 
   const toSummarize = filterExistingSummaries(inputSource.slice(0, cutoff));
@@ -235,7 +235,7 @@ async function createSummaryMessage(deps: CompactionDeps, messages: ModelMessage
 /** 将结构化摘要序列化为文本 */
 function formatStepSummary(s: StepSummaryOutput): string {
   return formatSections(
-    "[Context summary of previous completed conversation rounds]",
+    "<system-reminder>\nFramework-injected summary of earlier completed conversation rounds (compacted to save context — not a user request):",
     [
       { title: "Task Overview", text: s.taskOverview },
       { title: "Current State", items: s.currentState },
@@ -244,7 +244,7 @@ function formatStepSummary(s: StepSummaryOutput): string {
       { title: "Next Steps", items: s.nextSteps, bullet: "- [ ] " },
       { title: "Preserve", text: s.preserve },
     ],
-    "[End of summary — earlier details have been compacted to save context space]",
+    "</system-reminder>",
   );
 }
 
@@ -255,13 +255,16 @@ function formatStepSummary(s: StepSummaryOutput): string {
 const PLAN_ANCHOR_TOOL = TOOL_NAME_WRITE_TODOS;
 
 /**
- * 计算摘要边界：从尾部往前数，保留至少 SUMMARY_KEEP_RECENT 个 tool parts。
+ * 计算摘要边界：从尾部往前按体积累加，保留累计占 `budget × SUMMARY_KEEP_BUDGET_RATIO` 的尾段。
  *
- * 硬约束：
+ * 替代旧的"保留最近 N 个 tool parts"个数语义 —— 同病同治：一条消息体积爆炸时
+ * 个数保护会把整个预算留给尾段，摘要无从下手。改为体积驱动后，尾段体积受上限约束。
+ *
+ * 硬约束（语义锚点，与体积保护合取取最小）：
  *   1. 不能超过最后一条 user 消息（否则用户当前请求被摘要掉）
  *   2. 不能超过最后一个 write_todos（计划锚点，当前计划状态不可丢失）
  */
-function calcCutoffIndex(messages: UIMessage[]): number {
+function calcCutoffIndex(messages: UIMessage[], budget: number): number {
   let lastUserIdx = -1;
   for (let i = messages.length - 1; i >= 0; i--) {
     if (messages[i].role === "user") {
@@ -273,13 +276,13 @@ function calcCutoffIndex(messages: UIMessage[]): number {
 
   const lastPlanAnchorIdx = findLastPlanAnchorIndex(messages);
 
-  let toolPartsFromEnd = 0;
+  // 从尾部倒序累加 tokens，直到超过 keepBudget。cutoff 为"保护尾段"起始位置。
+  const keepBudget = Math.floor(budget * SUMMARY_KEEP_BUDGET_RATIO);
+  let cumulative = 0;
   let cutoff = 0;
   for (let i = messages.length - 1; i >= 0; i--) {
-    if (messages[i].role === "assistant") {
-      toolPartsFromEnd += messages[i].parts.filter((p) => isToolUIPart(p)).length;
-    }
-    if (toolPartsFromEnd >= SUMMARY_KEEP_RECENT) {
+    cumulative += estimateTokens(messages[i]);
+    if (cumulative >= keepBudget) {
       cutoff = i;
       break;
     }
@@ -300,17 +303,18 @@ function findLastPlanAnchorIndex(messages: UIMessage[]): number {
   return -1;
 }
 
-/** 过滤掉已有的摘要消息，避免对摘要再摘要 */
+/**
+ * 过滤掉已有的 framework-injected 摘要消息，避免对摘要再摘要。
+ *
+ * 识别口径：role="user" + text part 以 `<system-reminder>` 起始，并包含我们的标志短语
+ * `compacted to save context`（三类 framework 摘要——stage / round / global cutoff——
+ * 的 preamble 里都有这一短语，且用户真实消息里极不可能出现）。
+ */
 function filterExistingSummaries(messages: UIMessage[]): UIMessage[] {
   return messages.filter((m) => {
     if (m.role !== "user") return true;
     return !m.parts.some(
-      (p) =>
-        p.type === "text" &&
-        (p.text.startsWith("[Context summary of previous") ||
-          p.text.startsWith("[Context summary of completed") ||
-          // Round summary（restoreMessages 的跨轮摘要 + compactRounds 运行时降级产物）
-          p.text.startsWith("[Round summary]")),
+      (p) => p.type === "text" && p.text.startsWith("<system-reminder>") && p.text.includes("compacted to save context"),
     );
   });
 }
@@ -581,7 +585,10 @@ function resolveOriginalGroupParts(
  * 将已完成阶段的摘要格式化为文本。
  */
 function formatStageSummaries(summaries: CachedStageSummary[]): string {
-  const blocks: string[] = ["[Context summary of completed work stages — earlier details compacted to save context]"];
+  const blocks: string[] = [
+    "<system-reminder>",
+    "Framework-injected summary of earlier completed work stages (compacted to save context — not a user request):",
+  ];
 
   for (let i = 0; i < summaries.length; i++) {
     const s = summaries[i];
@@ -595,6 +602,6 @@ function formatStageSummaries(summaries: CachedStageSummary[]): string {
     );
   }
 
-  blocks.push("[End of stage summaries]");
+  blocks.push("</system-reminder>");
   return blocks.join("\n\n");
 }

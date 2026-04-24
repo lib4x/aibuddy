@@ -1,20 +1,36 @@
 /**
  * 工具数据梯度截断（Tool Truncation）
  *
- * 保留最近 N 个 tool parts 完整，从最旧开始逐个截断。
- * 每截断一个后检查是否低于预算，够了就停。
+ * 按体积保护最新尾段（累计 size 占 `budget × TOOL_KEEP_BUDGET_RATIO` 以内免压），
+ * 单工具破硬顶（`budget × TOOL_HARD_CEILING_RATIO`）时无论新旧都是候选。
+ * 从最旧候选开始逐个截断，每截断一个后检查是否低于预算，够了就停。
  * 跳过已处理的 toolCallId，累计节省量到 TruncationState。
  */
 
 import { getToolName, isToolUIPart, type DynamicToolUIPart, type ToolUIPart, type UIMessage } from "ai";
 
-import type { CompactHint } from "@zapvol/common";
+import type { CompactContext, CompactHint, CompactResult } from "@zapvol/common";
 
 import { toolRegistry, type ToolCompactor } from "../tools";
-import { TOOL_KEEP_RECENT, TOOL_TRUNCATE_CHARS } from "./config";
+import { TOOL_HARD_CEILING_RATIO, TOOL_KEEP_BUDGET_RATIO, TOOL_TRUNCATE_CHARS } from "./config";
 import { offloadToolData, readCompactCache, writeCompactCache, type CachedCompactResult } from "./offload";
 import type { CompactionDeps, TruncationState } from "./types";
-import { stringifyValue } from "./utils";
+import { makeCompactContext, stringifyValue } from "./utils";
+
+/**
+ * 默认压缩函数（占位） —— 用于未定义 compact 钩子的工具。
+ *
+ * 当前返回 undefined 表示"本次不压缩"，与"无 compact 钩子"的行为等价 —— 保留预留的调用路径，
+ * 但不改变既有行为。后续会在此实现通用的 offload + 占位符 fallback，届时所有工具无论是否
+ * 自定义 compact 都将至少有最小压缩保障。
+ *
+ * TODO(compaction): 实现默认压缩策略（初步方向：offload 完整 input/output 到沙箱，output
+ * 替换为 `{ _compacted, _offloadPath, _originalSize }` 占位；input 保持不变以免破坏 schema）。
+ */
+// eslint-disable-next-line @typescript-eslint/no-unused-vars -- placeholder signature preserved for future impl
+const defaultCompactor: ToolCompactor = async (_input, _output, _hint, _ctx): Promise<CompactResult | undefined> => {
+  return undefined;
+};
 
 type ToolPart = ToolUIPart | DynamicToolUIPart;
 
@@ -23,13 +39,21 @@ type ToolPart = ToolUIPart | DynamicToolUIPart;
 // ============================================================================
 
 /**
- * 梯度截断：保留最近 N 个 tool parts 完整，从最旧开始逐个截断。
+ * 梯度截断：按体积保护尾部 tool parts，其余为压缩候选。
+ *
+ * 保护规则（替代旧的"最近 N 个"个数保护）：
+ *   - 倒序从最新 tool 开始累加体积，累计占 `budget × TOOL_KEEP_BUDGET_RATIO` 以内的免压
+ *   - 单 tool 体积超过 `budget × TOOL_HARD_CEILING_RATIO` 时无论新旧一律成候选（硬顶）
+ *   - 两条规则独立合取：保护区内的大 tool 也会被踢出；候选集顺序保持 oldest-first
+ *
+ * 相比个数保护，体积保护对"单工具吃掉整个预算"场景有防御力 —— 这是原 `TOOL_KEEP_RECENT=6`
+ * 的已知缺口（最新的 1 个 1M-token tool 也会被保护导致上下文必爆）。
  *
  * @param messages     可压缩区域的 UIMessage
  * @param deps         压缩依赖
  * @param state        截断状态（跨步骤持久化：已处理的 toolCallId + 累计节省量）
  * @param currentTokens 当前 inputTokens
- * @param budget       预算（contextWindow × 0.8）
+ * @param budget       预算（contextWindow × BUDGET_RATIO）
  * @returns result — 截断后的 UIMessage，tokensAfter — 截断后的 token 数
  */
 export async function truncateTools(
@@ -54,21 +78,29 @@ export async function truncateTools(
 
   if (refs.length === 0) return { result: messages, tokensAfter: currentTokens };
 
-  // 保留最近 N 个不截断，其余为候选
-  const candidates = refs.slice(0, Math.max(0, refs.length - TOOL_KEEP_RECENT));
+  // 按体积圈选候选（替代旧 `refs.slice(0, refs.length - TOOL_KEEP_RECENT)`）
+  const candidates = selectCandidatesByBudget(refs, messages, budget);
   if (candidates.length === 0) return { result: messages, tokensAfter: currentTokens };
 
-  // 从最旧开始逐个截断，够了就停
+  // 并行压缩所有候选（LLM 压缩单次可达秒级，串行会堆 N × 延迟）。
+  // 策略：Promise.all 全量并发 → 按 oldest-first 顺序消费结果 → 触 budget 就停。
+  // 代价：哪怕前几个够用，后面的也已经付了 LLM 成本 —— 换来的是：
+  //   (1) prepareStep 延迟不随候选数线性增长
+  //   (2) writeCompactCache 写入所有结果，下一步 step 重放直接命中缓存（byte-identical）
   const compactors = toolRegistry.getCompactors();
+  const ctx = makeCompactContext(deps);
   const replacements = new Map<string, ToolPart>();
   let tokens = currentTokens;
 
-  for (const ref of candidates) {
+  const parts = candidates.map((ref) => messages[ref.msgIdx].parts[ref.partIdx] as ToolPart);
+  const compactedAll = await Promise.all(parts.map((part) => compactToolPart(part, compactors, deps, ctx)));
+
+  for (let i = 0; i < candidates.length; i++) {
     if (tokens <= budget) break;
 
-    const part = messages[ref.msgIdx].parts[ref.partIdx] as ToolPart;
-
-    const { part: compacted, tokenReduction } = await compactToolPart(part, compactors, deps);
+    const ref = candidates[i];
+    const part = parts[i];
+    const { part: compacted, tokenReduction } = compactedAll[i];
     if (compacted === part) continue;
 
     replacements.set(`${ref.msgIdx}:${ref.partIdx}`, compacted);
@@ -122,6 +154,37 @@ function measurePartSize(part: ToolPart): number {
 }
 
 /**
+ * 按体积圈选截断候选（替代旧 `TOOL_KEEP_RECENT` 个数切片）。
+ *
+ * 从最新 tool 倒序走：累计 size 仍在 keepBudget 内、且单 tool 未破硬顶 → 进保护集；
+ * 否则（含硬顶越界、keepBudget 耗尽）→ 候选集。keepBudget 耗尽后仍继续走是为了把
+ * 超硬顶的大 tool 混杂在前面的 case 也能正确归类（概率低，但语义上必须独立判断）。
+ *
+ * 返回的候选集保持 `refs` 原有 oldest-first 顺序 —— 外层循环依赖此顺序按 budget 停。
+ *
+ * 使用 chars/4 作 size 单位与 `measurePartSize` 一致，预算以 tokens 表达需乘 4 换算。
+ */
+function selectCandidatesByBudget(refs: ToolPartRef[], messages: UIMessage[], budget: number): ToolPartRef[] {
+  // budget 单位是 tokens，measurePartSize 单位是 chars。chars/4≈tokens，反向即 tokens×4≈chars。
+  const keepBudgetChars = Math.floor(budget * TOOL_KEEP_BUDGET_RATIO * 4);
+  const hardCeilingChars = Math.floor(budget * TOOL_HARD_CEILING_RATIO * 4);
+
+  const protectedIdx = new Set<number>();
+  let protectedSize = 0;
+
+  for (let i = refs.length - 1; i >= 0; i--) {
+    const part = messages[refs[i].msgIdx].parts[refs[i].partIdx] as ToolPart;
+    const size = measurePartSize(part);
+    if (size > hardCeilingChars) continue; // 硬顶越界：永不保护
+    if (protectedSize + size > keepBudgetChars) continue; // 保护预算耗尽：不再纳入
+    protectedSize += size;
+    protectedIdx.add(i);
+  }
+
+  return refs.filter((_, i) => !protectedIdx.has(i));
+}
+
+/**
  * 压缩单个 tool part。
  *
  * 仅当工具在 ServerToolConfig 中定义了 compact 钩子时才会压缩，
@@ -166,18 +229,27 @@ async function compactToolPart(
   part: ToolPart,
   compactors: Record<string, ToolCompactor>,
   deps: CompactionDeps,
+  ctx: CompactContext,
 ): Promise<{ part: ToolPart; tokenReduction: number }> {
   const toolName = getToolName(part);
 
-  // 没有定义 compact 的工具不压缩
-  const compactor: ToolCompactor | undefined = compactors[toolName];
-  if (!compactor) return { part, tokenReduction: 0 };
+  // 工具未定义 compact 时走默认压缩函数（目前占位，返回 undefined == 不压缩 == 维持旧行为）。
+  // 预留此分支是为后续在 defaultCompactor 中实现通用 offload + 占位符兜底，届时所有工具
+  // 无论是否自定义 compact 都有最小压缩保障。
+  const compactor: ToolCompactor = compactors[toolName] ?? defaultCompactor;
+
+  // 小数据不压缩：LLM 摘要目标长度 ≈ TOOL_TRUNCATE_CHARS，源数据不比目标大 ~20%
+  // 就没压缩空间——压完可能反而更长。同时也跳过 offload 和缓存写入，省掉所有开销。
+  if (measurePartSize(part) < TOOL_TRUNCATE_CHARS * 1.2) {
+    return { part, tokenReduction: 0 };
+  }
 
   const hasOutput = part.state === "output-available";
   const rawInput = "input" in part ? part.input : undefined;
   const rawOutput = hasOutput ? part.output : undefined;
 
-  // 1. 查缓存：同一 toolCallId 只压缩一次
+  // 1. 查缓存：同一 toolCallId 只压缩一次（LLM 压缩非确定，必须缓存，
+  //    否则重放会破坏 Anthropic prompt cache 的 byte-identical 约束）
   const cached = await readCompactCache(deps, part.toolCallId);
   if (cached) {
     return applyCompactResult(part, cached, hasOutput, rawInput, rawOutput);
@@ -191,12 +263,13 @@ async function compactToolPart(
   );
   if (!filePath) return { part, tokenReduction: 0 };
 
-  // 3. 调用工具自定义的 compact 钩子
+  // 3. 调用工具自定义的 compact 钩子（同步或 async 均允许）
   const hint: CompactHint = { budget: TOOL_TRUNCATE_CHARS, level: "truncate" };
-  const compactResult = compactor(
+  const compactResult = await compactor(
     (rawInput ?? {}) as Record<string, unknown>,
     (rawOutput ?? {}) as Record<string, unknown>,
     hint,
+    ctx,
   );
 
   // compactor 返回 undefined 表示该工具此次不需要压缩

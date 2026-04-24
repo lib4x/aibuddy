@@ -1,0 +1,124 @@
+---
+import type { ResumeChapterPage } from '../../lib/resume-data'
+
+interface Props {
+  page: ResumeChapterPage
+}
+
+const { page } = Astro.props
+const num = String(page.chapterNum).padStart(2, '0')
+const totalStr = String(page.chapterTotal).padStart(2, '0')
+const showPhase = page.spreadCount > 1 && page.spreadLabel !== ''
+
+// Mobile-only enrichments. These blocks are rendered into the DOM
+// unconditionally and hidden via CSS on desktop. Reason: desktop left
+// page is a thin identity plate that balances a packed right page in
+// the spread pair — richness WOULD overflow the ~470px face budget.
+// Mobile's single-face layout has ~580px and NO right page adjacent,
+// so adding tech + outcome signals is what fills the "left face feels
+// hollow" gap without affecting desktop.
+const techPreview = page.stack.slice(0, 3)
+
+// Dedup keywords against stack (case-insensitive) so the biz-oriented
+// "Core focus" row doesn't repeat the tech already surfaced by the
+// Tech chip row above. Stack items stay exclusively on tech chips +
+// right-page stack block; keywords become pure business concepts.
+const stackLower = new Set(page.stack.map((s) => s.toLowerCase()))
+const focusKeywords = page.keywords.filter(
+  (k) => !stackLower.has(k.toLowerCase()),
+)
+
+// Signature outcome: promote highlights[0] to the left page as a
+// recruiter-scan callout. AI-era spread uses phases not highlights,
+// so handle the empty-array case by just not rendering the block.
+const keyOutcome = page.highlights[0] ?? ''
+---
+
+<div class="chapter-card" style={`--accent:${page.accent}`}>
+  <div class="chapter-head">
+    <span class="chapter-num">
+      {num}<span class="chapter-num-total">/{totalStr}</span>
+    </span>
+    <span class="chapter-period">{page.period}</span>
+  </div>
+
+  <div class="chapter-accent-stripe"></div>
+
+  <div class="chapter-identity">
+    <h2 class="chapter-company">{page.company}</h2>
+    {
+      showPhase && (
+        <p class="chapter-phase">
+          {page.spreadLabel}
+          <span class="chapter-phase-index">
+            · {page.spreadIndex + 1} / {page.spreadCount}
+          </span>
+        </p>
+      )
+    }
+    <p class="chapter-role">
+      {page.role}
+      <span class="chapter-sep">·</span>
+      <span class="chapter-tenure">{page.duration}</span>
+    </p>
+  </div>
+
+  {/* Signature renders directly under identity on mobile — the
+      achievement-first placement standard resumes use ("Company name /
+      role / what I shipped here"). Hidden on desktop via CSS so the
+      desktop left page keeps its thin identity-plate balance with
+      the packed right page. */}
+  {
+    keyOutcome && (
+      <blockquote class="chapter-signature">
+        <span class="chapter-signature-label">Key outcome</span>
+        <p class="chapter-signature-body">{keyOutcome}</p>
+      </blockquote>
+    )
+  }
+
+  <div class="chapter-context">
+    <svg
+      class="chapter-context-icon"
+      width="14"
+      height="14"
+      viewBox="0 0 16 16"
+      fill="none"
+      stroke="currentColor"
+      stroke-width="1.6"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+    >
+      <path d="M14 8.5 L8.5 14 L2 7.5 V2 H7.5 Z" />
+      <circle cx="5" cy="5" r="0.8" fill="currentColor" stroke="none" />
+    </svg>
+    <span class="chapter-context-text">
+      {page.industry}
+      <span class="chapter-sep">·</span>
+      {page.location}
+    </span>
+  </div>
+
+  {
+    techPreview.length > 0 && (
+      <div class="chapter-tech">
+        <span class="chapter-kind-label">Tech</span>
+        <div class="chapter-tech-chips">
+          {techPreview.map((t) => (
+            <span class="chapter-tech-chip">{t}</span>
+          ))}
+        </div>
+      </div>
+    )
+  }
+
+  <div class="chapter-focus">
+    <span class="chapter-focus-label">Core focus</span>
+    <div class="chapter-focus-rule"></div>
+    <div class="chapter-keywords">
+      {focusKeywords.map((k) => <span class="chapter-kw">{k}</span>)}
+    </div>
+  </div>
+
+  <blockquote class="chapter-summary">{page.summary}</blockquote>
+</div>

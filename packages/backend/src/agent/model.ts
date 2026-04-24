@@ -4,6 +4,8 @@ import { createOpenAI } from "@ai-sdk/openai";
 import type { LanguageModel, ModelMessage, SystemModelMessage } from "ai";
 import { gateway, wrapLanguageModel } from "ai";
 
+import type { Logger } from "../logger";
+
 /** BYOK provider key — a single provider's credentials */
 export interface ProviderKey {
   apiKey: string;
@@ -135,24 +137,50 @@ export function createCachedInstructions(
   };
 }
 
+export interface CacheControlOptions {
+  /**
+   * 由上游（step-compactor）提供的稳定压缩前缀终点下标。
+   *
+   * 当提供且 >= 0 时，替代原本基于 `Math.floor(length / 2)` 的启发式中点断点。
+   * 该位置跨 step byte-identical（round 摘要条数稳定），是命中率最高的 mid-prefix
+   * 断点。若未提供或为 -1，回退到长对话中点启发式。
+   */
+  extraBreakpointAt?: number;
+  /**
+   * 可选 logger — 若提供，`applyCacheControl` 会在 Anthropic 路径完成打点后
+   * 直接发出 `cache.breakpoints_placed` debug 事件（主缓存命中率 dashboard 的数据源）。
+   * 非 Anthropic 路径不 emit——文档里明确该 event 不应来自 Gemini / OpenAI 分支。
+   */
+  logger?: Logger;
+  /** 合并进 `cache.breakpoints_placed` event 的额外字段（如 `taskId`、`step`）。 */
+  logContext?: Record<string, unknown>;
+}
+
 /**
  * Add cache control breakpoints to messages.
  *
  * Follows Anthropic best practices:
  * 1. Always cache the last message (hit rate on next turn)
  * 2. Cache last user message if last isn't user (stable context during tool calls)
- * 3. Add midpoint checkpoint for long conversations (>20 messages)
+ * 3. Mid-prefix checkpoint:
+ *    - If `extraBreakpointAt` provided (compaction boundary) → use it
+ *    - Else for long conversations (>20 messages) → fall back to length/2 heuristic
  */
-export function applyCacheControl(messages: ModelMessage[], model: LanguageModel): ModelMessage[] {
+export function applyCacheControl(
+  messages: ModelMessage[],
+  model: LanguageModel,
+  opts: CacheControlOptions = {},
+): ModelMessage[] {
   if (!isAnthropicModel(model) || messages.length === 0) {
     return messages;
   }
 
   const result = [...messages];
   const lastIndex = result.length - 1;
+  const marked = new Set<number>();
 
   const addCache = (index: number) => {
-    if (index < 0 || index >= result.length) return;
+    if (index < 0 || index >= result.length || marked.has(index)) return;
     const msg = result[index];
     result[index] = {
       ...msg,
@@ -164,6 +192,7 @@ export function applyCacheControl(messages: ModelMessage[], model: LanguageModel
         },
       },
     };
+    marked.add(index);
   };
 
   // 1. Always cache last message
@@ -179,9 +208,30 @@ export function applyCacheControl(messages: ModelMessage[], model: LanguageModel
     }
   }
 
-  // 3. For long conversations, add midpoint checkpoint
-  if (result.length > 20) {
+  // 3. Mid-prefix checkpoint — prefer the semantic compaction boundary over
+  //    the length/2 heuristic. The boundary is stable across steps; length/2
+  //    drifts as the tail grows.
+  const { extraBreakpointAt } = opts;
+  const extraBreakpointUsed = typeof extraBreakpointAt === "number" && extraBreakpointAt >= 0;
+  if (extraBreakpointUsed) {
+    addCache(extraBreakpointAt);
+  } else if (result.length > 20) {
     addCache(Math.floor(result.length / 2));
+  }
+
+  // Telemetry — emit directly from here so the event is derived from the
+  // authoritative `marked` set instead of re-scanning `providerOptions` in
+  // the caller. Shape is load-bearing: `operations/dashboards.md` queries it
+  // as the primary cache-hit-ratio data source.
+  if (opts.logger) {
+    opts.logger.debug("cache.breakpoints_placed", {
+      ...opts.logContext,
+      messagesCount: result.length,
+      compactedPrefixEnd: extraBreakpointAt,
+      extraBreakpointUsed,
+      placedAt: [...marked].sort((a, b) => a - b),
+      lastRole: result[lastIndex].role,
+    });
   }
 
   return result;

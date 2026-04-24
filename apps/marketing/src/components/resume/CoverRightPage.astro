@@ -1,0 +1,53 @@
+---
+import type { ResumeCoverPage } from '../../lib/resume-data'
+
+interface Props {
+  page: ResumeCoverPage
+}
+
+const { page } = Astro.props
+---
+
+<div class="cover-right" style={`--accent:${page.accent}`}>
+  <div class="cover-r-eyebrow">
+    <span class="cover-r-eyebrow-text">About</span>
+    <div class="cover-r-eyebrow-rule"></div>
+  </div>
+
+  {/* Hero pull-quote. The oversized opening-quote glyph comes from
+      ::before (see resume.css); the prose begins beside it. Pitch is
+      the page's ONLY self-statement — an earlier "Who I am" prose
+      section was dropped because it duplicated the pitch's content
+      and pushed the page over one face's vertical budget. */}
+  <blockquote class="cover-r-pitch">{page.pitch}</blockquote>
+
+  <section class="cover-r-section">
+    <span class="cover-r-label">What I bring</span>
+    <ol class="cover-r-strengths">
+      {
+        page.strengths.map((s, i) => (
+          <li class="cover-r-strength">
+            <span class="cover-r-strength-num">
+              {String(i + 1).padStart(2, '0')}
+            </span>
+            <div class="cover-r-strength-body">
+              <span class="cover-r-strength-title">{s.title}</span>
+              <span class="cover-r-strength-desc">{s.body}</span>
+            </div>
+          </li>
+        ))
+      }
+    </ol>
+  </section>
+
+  <footer class="cover-r-footer">
+    <div class="cover-r-footer-cell">
+      <span class="cover-r-label">Now chasing</span>
+      <p class="cover-r-inline">{page.chasing}</p>
+    </div>
+    <div class="cover-r-footer-cell">
+      <span class="cover-r-label">Looking for</span>
+      <p class="cover-r-inline">{page.lookingFor}</p>
+    </div>
+  </footer>
+</div>

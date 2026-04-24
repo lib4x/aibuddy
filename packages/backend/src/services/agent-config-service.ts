@@ -3,11 +3,7 @@ import { stepCountIs, type StopCondition, type ToolSet } from "ai";
 import { SUBAGENT_EXCLUDED_TOOLS, type ModelTier } from "@zapvol/common";
 
 import type { ProviderKey } from "../agent/model";
-import {
-  BUILT_IN_SUBAGENT_TYPES,
-  internalOnlyToolsForMainAgent,
-  resolveBuiltInSubagents,
-} from "../agent/subagents";
+import { BUILT_IN_SUBAGENT_TYPES, internalOnlyToolsForMainAgent, resolveBuiltInSubagents } from "../agent/subagents";
 import { stopOnComplete } from "../agent/tools/stop-conditions";
 import type { SubagentDefinition } from "../agent/types";
 import type { McpToolProvider } from "../infra/mcp-tool-provider";
@@ -16,7 +12,7 @@ import { noopLogger } from "../logger";
 import type { AgentServiceInstance } from "./agent-service";
 import type { ModelServiceInstance } from "./model-service";
 
-/** Resolved agent runtime config — everything needed to call runAgentStream */
+/** Resolved agent runtime config — everything needed to call runAgentRound */
 export interface AgentRuntimeConfig {
   tier: ModelTier;
   modelId: string;

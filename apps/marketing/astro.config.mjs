@@ -5,6 +5,7 @@ import tailwindcss from "@tailwindcss/vite";
 import icon from "astro-icon";
 import { defineConfig } from "astro/config";
 
+import inlineSvgWatch from "./src/integrations/inline-svg-watch.mjs";
 import remarkInlineSvg from "./src/integrations/remark-inline-svg.mjs";
 import remarkMermaidRaw from "./src/integrations/remark-mermaid-raw.mjs";
 
@@ -12,7 +13,9 @@ export default defineConfig({
   // Required for sitemap + canonical URLs + absolute OG meta.
   // Override via SITE_URL env if deploying to a different domain.
   site: process.env.SITE_URL ?? "https://zapvol.com",
-  integrations: [mdx(), react(), icon(), sitemap()],
+  // inlineSvgWatch: close the dep-tracking gap so SVG edits under
+  // public/docs/images/ trigger HMR for MD files that inline them.
+  integrations: [mdx(), react(), icon(), sitemap(), inlineSvgWatch()],
   markdown: {
     // remark plugins (run before Shiki):
     // - remarkInlineSvg: replace ![](/docs/images/xxx.svg) with the inlined <svg> so the

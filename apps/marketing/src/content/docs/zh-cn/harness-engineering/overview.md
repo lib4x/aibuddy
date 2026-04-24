@@ -99,8 +99,8 @@ Anthropic 关于 Agent 开发的思考经历了四篇不同的发表物，每篇
 | [Harness Design for Long-Running Apps](/docs/zh-cn/harness-engineering/multi-agent-harness)         | 2026.03 | GAN 启发的三 Agent 架构                 |
 | [Scaling Managed Agents](/docs/zh-cn/harness-engineering/managed-agents)                            | 2026.04 | 基础设施：将大脑与双手解耦              |
 
-第五个贯穿主题 — [Context Engineering](/docs/zh-cn/harness-engineering/context-engineering)
-— 贯穿所有四篇发表物，代表着从优化单个提示词到管理 Agent 整个信息生命周期的转变。
+第五个贯穿主题 — [Context Engineering](/docs/zh-cn/context-engineering/overview)
+— 贯穿所有四篇发表物，代表着从优化单个提示词到管理 Agent 整个信息生命周期的转变。由于它足够重要，已独立成章。
 
 ---
 
@@ -142,11 +142,11 @@ Anthropic 关于 Agent 开发的思考经历了四篇不同的发表物，每篇
 3. **[多 Agent Harness](/docs/zh-cn/harness-engineering/multi-agent-harness)** —
    GAN 启发的规划器/生成器/评估器架构，用于复杂应用开发。
 
-4. **[Context Engineering](/docs/zh-cn/harness-engineering/context-engineering)**
-   — 管理模型的有限注意力：压缩、结构化笔记、子 Agent 和渐进式披露。
-
-5. **[Managed Agents](/docs/zh-cn/harness-engineering/managed-agents)**
+4. **[Managed Agents](/docs/zh-cn/harness-engineering/managed-agents)**
    — 规模化基础设施：将大脑与双手解耦、会话作为持久日志、以及超越实现的接口。
+
+横贯主题 **[Context Engineering](/docs/zh-cn/context-engineering/overview)** 独立成章 —
+压缩、记忆设计、提示词分层与渐进式披露，在那里被作为一个统一的设计学科集中阐述。
 
 ---
 

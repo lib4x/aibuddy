@@ -1,0 +1,319 @@
+---
+import { Icon } from "astro-icon/components";
+
+// Catalog cards — icon is the sole visual anchor with a faint keyword
+// watermark hinting at the template's domain (Mastra-inspired, monochrome).
+// Templates = catalog ("what you can build"); Showcase below = demo.
+const templates = [
+  {
+    id: "browser",
+    hue: "teal",
+    eyebrow: "Browser agent",
+    title: "Clear your inbox before coffee",
+    description:
+      "Drives your already-logged-in Chrome via the BUA extension. Triages Gmail, drafts replies, archives the noise.",
+    tools: ["bua", "filesystem", "memory"],
+    href: "/docs?to=bua/overview",
+    hrefLabel: "See BUA",
+    previewIcon: "ph:browsers-bold",
+    keywords: "extract · click · act",
+  },
+  {
+    id: "resume",
+    hue: "rose",
+    eyebrow: "Solo agent",
+    title: "A resume tailored to the job",
+    description:
+      "Paste a JD, drop your history — the agent picks what matters, rewrites bullets, exports as PDF.",
+    tools: ["skills", "filesystem", "render"],
+    href: "/resume",
+    hrefLabel: "Try resume builder",
+    previewIcon: "ph:identification-badge-bold",
+    keywords: "match · rewrite · export",
+  },
+  {
+    id: "squad",
+    hue: "indigo",
+    eyebrow: "Agent team",
+    title: "Scaffold an API from a spec",
+    description:
+      "A lead spawns schema-sync, test-runner, and doc-writer. Each owns its lane; the DAG handles ordering.",
+    tools: ["spawn_team", "bash", "git"],
+    href: "/docs?to=architecture/agent-team",
+    hrefLabel: "Agent teams",
+    previewIcon: "ph:users-three-bold",
+    keywords: "spawn · route · merge",
+  },
+]
+---
+
+<section id="templates" class="relative">
+  <div class="mx-auto max-w-[1200px] px-6 py-24 sm:py-32">
+    <!-- Section header — title + sentence-with-chips (Mastra-style) -->
+    <div class="mx-auto max-w-3xl text-center">
+      <h2 class="text-3xl font-extrabold tracking-tight text-text-primary sm:text-4xl">
+        Build your first agent
+      </h2>
+      <p class="tmpl-prose mt-6">
+        <span>Fork a</span>
+        <a href="#templates" class="tmpl-chip-link">
+          <Icon name="ph:package-bold" class="h-3.5 w-3.5" />
+          <span>Template</span>
+        </a>
+        <span>below, open the</span>
+        <a href="/docs" class="tmpl-chip-link">
+          <Icon name="ph:book-open-bold" class="h-3.5 w-3.5" />
+          <span>Docs</span>
+        </a>
+        <span>, or trace one end-to-end in</span>
+        <a href="#showcase" class="tmpl-chip-link">
+          <Icon name="ph:film-slate-bold" class="h-3.5 w-3.5" />
+          <span>Showcase</span>
+        </a>
+        <span>.</span>
+      </p>
+    </div>
+
+    <!-- 3 cards in a row on ≥md, single column on mobile (matches tmp.png) -->
+    <div class="mt-14 grid grid-cols-1 gap-6 md:grid-cols-3">
+      {templates.map((t) => (
+        <a
+          href={t.href}
+          class="tmpl-card clean-card group flex flex-col overflow-hidden"
+          data-tmpl={t.id}
+          data-hue={t.hue}
+        >
+          <!-- Preview: icon + concentric halo + faint keyword watermark -->
+          <div class="tmpl-preview">
+            <div class="tmpl-halo" aria-hidden="true"></div>
+            <div class="tmpl-icon-wrap">
+              <Icon name={t.previewIcon} class="h-8 w-8" />
+            </div>
+            <div class="tmpl-keywords font-mono">{t.keywords}</div>
+          </div>
+
+          <!-- Body -->
+          <div class="flex flex-1 flex-col p-5">
+            <span class="font-mono text-[10px] font-semibold uppercase tracking-[0.15em] text-text-tertiary">
+              {t.eyebrow}
+            </span>
+            <h3 class="mt-2 text-[15px] font-bold leading-snug text-text-primary">
+              {t.title}
+            </h3>
+            <p class="mt-1.5 text-[13px] leading-relaxed text-text-secondary">
+              {t.description}
+            </p>
+
+            <div class="tmpl-bottom mt-4 pt-4 border-t border-border-subtle">
+              <div class="tmpl-bottom-chips">
+                {t.tools.map((tool) => (
+                  <span class="tmpl-chip">{tool}</span>
+                ))}
+              </div>
+              <span class="tmpl-link">
+                {t.hrefLabel}
+                <span class="tmpl-arrow">→</span>
+              </span>
+            </div>
+          </div>
+        </a>
+      ))}
+    </div>
+  </div>
+</section>
+
+<style>
+  /* ── Sentence-with-chips header (Mastra-style) ──
+     Connecting words in accent green; nouns are clickable pill chips. */
+  .tmpl-prose {
+    font-size: 17px;
+    line-height: 2;
+    color: var(--color-accent);
+    font-weight: 500;
+  }
+  .tmpl-prose > span {
+    margin: 0 1px;
+  }
+  .tmpl-chip-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 1px 9px;
+    border-radius: 9999px;
+    background: transparent;
+    border: 1px solid var(--t-border-subtle);
+    color: var(--t-text-secondary);
+    font-size: 13px;
+    font-weight: 500;
+    text-decoration: none;
+    /* vertical-align: middle keeps chips centered on the prose line-box
+       so wrapped lines with chips keep rhythm with chipless lines. */
+    vertical-align: middle;
+    transition: color 0.2s ease, border-color 0.2s ease, background 0.2s ease;
+    margin: 0 2px;
+    white-space: nowrap;
+  }
+  .tmpl-chip-link:hover {
+    color: var(--t-text-primary);
+    border-color: color-mix(in oklab, var(--color-accent) 40%, transparent);
+    background: color-mix(in oklab, var(--color-accent) 5%, transparent);
+  }
+  .tmpl-chip-link svg {
+    color: var(--color-accent);
+    flex-shrink: 0;
+    opacity: 0.8;
+  }
+  /* Mobile — bump line-height so wrapped lines with chips don't collide. */
+  @media (max-width: 640px) {
+    .tmpl-prose { font-size: 15px; line-height: 2.25; }
+    .tmpl-chip-link { font-size: 13px; padding: 2px 9px; gap: 5px; }
+  }
+  @media (max-width: 400px) {
+    .tmpl-prose { font-size: 14px; line-height: 2.15; }
+    .tmpl-chip-link { font-size: 12.5px; padding: 1px 8px; gap: 4px; }
+  }
+
+  /* Per-card hue (set via data-hue on .tmpl-card) — Tailwind -500 hues
+     with dark-mode -300 equivalents. Add a row here when introducing a new
+     template hue; `--c` flows through preview gradient, halo, icon, etc. */
+  .tmpl-card[data-hue="teal"]   { --c: #14b8a6; }
+  .tmpl-card[data-hue="rose"]   { --c: #f43f5e; }
+  .tmpl-card[data-hue="indigo"] { --c: #6366f1; }
+  [data-theme="dark"] .tmpl-card[data-hue="teal"]   { --c: #5eead4; }
+  [data-theme="dark"] .tmpl-card[data-hue="rose"]   { --c: #fb7185; }
+  [data-theme="dark"] .tmpl-card[data-hue="indigo"] { --c: #a5b4fc; }
+
+  .tmpl-card {
+    text-decoration: none;
+    color: inherit;
+    border: 1px solid transparent;
+    transition: transform 0.25s ease, box-shadow 0.25s ease, border-color 0.25s ease;
+  }
+  .tmpl-card:hover {
+    transform: translateY(-2px);
+    border-color: color-mix(in oklab, var(--c) 40%, transparent);
+  }
+  .tmpl-card:hover .tmpl-arrow {
+    transform: translateX(3px);
+  }
+  .tmpl-card:hover .tmpl-link {
+    color: var(--color-accent-hover);
+  }
+
+  /* ── Preview: icon + concentric halo rings + keyword watermark ── */
+  .tmpl-preview {
+    position: relative;
+    height: 176px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    border-bottom: 1px solid var(--t-border-subtle);
+    background: radial-gradient(
+      ellipse at center,
+      color-mix(in oklab, var(--c) 10%, transparent) 0%,
+      transparent 72%
+    );
+  }
+  /* Three concentric rings stacked via box-shadow spreads */
+  .tmpl-halo {
+    position: absolute;
+    width: 60px;
+    height: 60px;
+    border-radius: 9999px;
+    pointer-events: none;
+    box-shadow:
+      0 0 0 1px color-mix(in oklab, var(--c) 22%, transparent),
+      0 0 0 14px transparent,
+      0 0 0 15px color-mix(in oklab, var(--c) 14%, transparent),
+      0 0 0 32px transparent,
+      0 0 0 33px color-mix(in oklab, var(--c) 8%, transparent);
+    transition: transform 0.35s ease;
+  }
+  .tmpl-card:hover .tmpl-halo {
+    transform: scale(1.08);
+  }
+  .tmpl-icon-wrap {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 60px;
+    height: 60px;
+    border-radius: 9999px;
+    background: color-mix(in oklab, var(--c) 14%, var(--t-card-bg));
+    color: var(--c);
+    border: 1px solid color-mix(in oklab, var(--c) 30%, transparent);
+    transition: background 0.25s ease, transform 0.25s ease;
+    z-index: 1;
+  }
+  .tmpl-card:hover .tmpl-icon-wrap {
+    background: color-mix(in oklab, var(--c) 22%, var(--t-card-bg));
+    transform: scale(1.04);
+  }
+  /* Faint keyword watermark at the bottom of the preview — domain hint */
+  .tmpl-keywords {
+    position: absolute;
+    bottom: 14px;
+    left: 0;
+    right: 0;
+    text-align: center;
+    font-size: 10px;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: color-mix(in oklab, var(--c) 55%, transparent);
+    pointer-events: none;
+    z-index: 1;
+  }
+
+  /* ── Body: tools row + link ──
+     Default (wide): single row, chips left · link right.
+     Narrow (< 400px): stack into two rows so chips always wrap cleanly
+     without squeezing the CTA label. */
+  .tmpl-bottom {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .tmpl-bottom-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    min-width: 0;
+  }
+  @media (max-width: 400px) {
+    .tmpl-bottom {
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 10px;
+    }
+    .tmpl-bottom .tmpl-link {
+      align-self: flex-end;
+    }
+  }
+
+  .tmpl-chip {
+    font-family: var(--font-mono);
+    font-size: 10px;
+    font-weight: 600;
+    color: var(--t-text-tertiary);
+    padding: 2px 6px;
+    border-radius: 4px;
+    background: var(--t-surface-overlay);
+  }
+  .tmpl-link {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--color-accent);
+    white-space: nowrap;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    transition: color 0.2s ease;
+  }
+  .tmpl-arrow {
+    display: inline-block;
+    transition: transform 0.2s ease;
+  }
+</style>

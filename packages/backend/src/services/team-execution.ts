@@ -2,7 +2,7 @@
  * Team Execution Service — manages concurrent member agent streams.
  *
  * Completely independent from TaskOrchestrator. Reuses only the low-level
- * primitives: agentFactory, ZapvolContext, createScopedSandbox.
+ * primitives: createAgent, ZapvolContext, createScopedSandbox.
  *
  * Lifecycle:
  * 1. Lead agent calls spawn_team → team.tool calls execution.launchMember()
@@ -21,7 +21,7 @@ import { DataPartEvent } from "@zapvol/common";
 import type { TeamMember } from "@zapvol/common";
 import { TEAM_MEMBER_EXCLUDED_TOOLS } from "@zapvol/common/ai/constants";
 
-import { agentFactory } from "../agent/agent-factory";
+import { createAgent } from "../agent/create-agent";
 import { zapvolContextSchema, type ZapvolContext } from "../agent/context";
 import type { SubagentDefinition } from "../agent/types";
 import { createScopedSandbox } from "../infra/sandbox";
@@ -165,7 +165,7 @@ export function createTeamExecutionService(coordinator: TeamCoordinatorInstance,
         memberState: { status: "running" },
       });
 
-      const agent = await agentFactory.create({
+      const agent = await createAgent({
         type: def.type,
         kind: "team-member",
         modelId: def.modelId,

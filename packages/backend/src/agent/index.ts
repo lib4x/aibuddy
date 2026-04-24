@@ -6,8 +6,9 @@ export { createToolDiscovery, estimateMcpSchemaTokens } from "./tool-discovery";
 export type { ToolDiscoveryPool, DiscoverableToolEntry } from "./tool-discovery";
 
 // Agent
-export { agentFactory } from "./agent-factory";
-export { runAgentStream, toUIMessageStream, type AgentRunResult } from "./agent-stream";
+export { createAgent } from "./create-agent";
+export { runAgentRound, type AgentRoundResult } from "./agent-round";
+export { toUIMessageStream } from "./agent-ui-stream";
 
 // Model
 export { createModel, createCachedInstructions, applyCacheControl, type ProviderKey } from "./model";
@@ -58,9 +59,9 @@ export { skillRegistry, type SkillMetadata, type SkillFull } from "./skill-regis
 // Types
 export type {
   AgentBaseParams,
-  AgentBuildParams,
+  CreateAgentParams,
   CompactionCheckpoint,
-  AgentRunParams,
+  AgentRoundParams,
   UIStreamOptions,
   StepUsageData,
   SubagentDefinition,

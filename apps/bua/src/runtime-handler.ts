@@ -61,6 +61,8 @@ async function handleRequest(
       return await service.clearConfig();
     case "stop_session":
       return await service.stopSession(req.tabId);
+    case "stop_all_sessions":
+      return await service.stopAllSessions();
     case "open_pair_page":
       return await service.openPairPage();
     case "show_bua_window":
@@ -71,16 +73,6 @@ async function handleRequest(
       return await service.listSessionHistory();
     case "clear_session_history":
       return await service.clearSessionHistory();
-    case "approve_current_tab":
-      return await service.approveCurrentTab(req.tabId, req.domain, req.ttlMs);
-    case "approve_sender_tab": {
-      // Content scripts can't read their own tabId; background resolves it from the sender.
-      const tabId = sender.tab?.id;
-      if (typeof tabId !== "number") {
-        throw new Error("approve_sender_tab requires a tab-scoped sender");
-      }
-      return await service.approveCurrentTab(tabId, req.domain, req.ttlMs);
-    }
     case "get_sender_tab_id": {
       const tabId = sender.tab?.id;
       if (typeof tabId !== "number") {
@@ -88,12 +80,12 @@ async function handleRequest(
       }
       return tabId;
     }
-    case "list_allowlist":
-      return await service.listAllowlist();
-    case "add_allowlist":
-      return await service.addToAllowlist(req.domain, req.ttlMs);
-    case "remove_allowlist":
-      return await service.removeFromAllowlist(req.domain);
+    case "list_blocklist":
+      return await service.listBlocklist();
+    case "add_blocklist":
+      return await service.addToBlocklist(req.domain, req.note);
+    case "remove_blocklist":
+      return await service.removeFromBlocklist(req.domain);
     case "trigger_task": {
       // The caller (popup or content-script ball) invokes this in direct response to a click,
       // so we still have a user-gesture context here — open the sidepanel now while it's valid.

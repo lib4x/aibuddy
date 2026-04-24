@@ -12,7 +12,7 @@
 import { tool, zodSchema } from "ai";
 import { z } from "zod";
 
-import type { BrowserAction, ServerToolConfig } from "@zapvol/common";
+import type { BrowserAction, BrowserExtractResult, ServerToolConfig } from "@zapvol/common";
 import { browserActionSchema, TOOL_NAME_BROWSER } from "@zapvol/common";
 
 import type { ZapvolContext } from "../context";
@@ -24,7 +24,7 @@ import type { ZapvolContext } from "../context";
 //   { "type": "object", "properties": { "action": { "anyOf": [...] } } }
 const browserToolInputSchema = z.object({
   action: browserActionSchema.describe(
-    "One action to run — pick one of navigate / click / type / press_key / scroll / screenshot / extract / wait_for / get_tabs / open_tab / close_tab.",
+    "One action to run — pick one of navigate / click / type / hover / evaluate / press_key / scroll / screenshot / extract / wait_for / get_tabs / open_tab / close_tab.",
   ),
 });
 
@@ -38,44 +38,69 @@ const browserToolInputSchema = z.object({
 export const BROWSER_TOOL_PROMPT = `## Browser Tool
 
 The \`browser\` tool drives a real Chrome tab via the Zapvol Browser Extension. One action per call.
-Every action runs against a user-approved per-domain session (default TTL 15 min); actions that
-need one fail with \`scope_violation\` / \`session_expired\` / \`session_not_found\` when the
-session is not valid.
+Sessions are **auto-created on first action** per tab — no approval step, no TTL. Actions fail with
+\`domain_blocked\` (terminal) when the target domain is on the user's explicit deny-list, or
+\`session_not_found\` when the referenced tab has no session and can't be inferred.
 
 ### Actions
 
-- \`open_tab(url, focus?)\` — opens a tab on an allowlisted domain and **auto-creates a session**.
-  Returns \`{ tabId, windowId, domain, expiresAt }\`. By default lands in a hidden BUA window (does
-  not steal user focus); \`focus: true\` opens in the user's focused window — use sparingly.
+- \`open_tab(url, focus?)\` — opens a tab and auto-creates a session on it. Returns
+  \`{ tabId, windowId, domain }\`. By default lands in a hidden BUA window (does not steal user
+  focus); \`focus: true\` opens in the user's focused window — use sparingly.
   **Pass the returned \`tabId\` on every subsequent action.**
-- \`navigate(url, tabId?)\` — load URL in the session tab; the URL's domain must match the session.
-- \`click(selector, tabId?)\`, \`type(selector, text, tabId?)\`, \`press_key(key, tabId?)\`,
-  \`scroll(direction, amount?, tabId?)\` — interact via CDP (events have \`isTrusted = true\`).
-- \`extract(selector?, tabId?)\` — read DOM as \`{ text, html }\`; full page when selector omitted.
-- \`wait_for(selector, timeoutMs?, tabId?)\` — poll until visible (default 10s, max 60s).
-- \`screenshot(fullPage?, tabId?)\` — PNG base64. Large payload; prefer \`extract\` for text.
+- \`navigate(url, tabId?)\` — load URL in the target tab. Domain changes mid-session are fine;
+  the session's domain silently updates.
+- \`click({selector|uid}, tabId?)\`, \`type({selector|uid}, text, tabId?)\`,
+  \`hover({selector|uid}, tabId?)\`, \`wait_for({selector|uid}, timeoutMs?, tabId?)\` — interact via
+  CDP. **Prefer \`uid\`** from the last \`extract\`'s \`elements\` list; fall back to \`selector\`
+  only when no suitable uid exists. \`hover\` exposes dropdowns/tooltips that only appear on mouse
+  enter — useful before clicking a submenu.
+- \`press_key(key, tabId?)\`, \`scroll(direction, amount?, tabId?)\` — page-level input.
+- \`evaluate(expression, tabId?)\` — run a JS expression in the page and return the result.
+  Wrapped in an arrow-IIFE — **use \`return\` to emit a value**. Ideal for bulk queries that
+  would be tedious via click/extract: \`return document.querySelectorAll('.item').length\`,
+  \`return Array.from(document.querySelectorAll('a')).map(a => a.href)\`, \`return document.title\`.
+  Returns \`{ type, value }\` for serialisable results, \`{ type, description }\` otherwise, or
+  \`{ type, truncated: true, preview }\` when >8KB. JS errors surface as \`invalid_action\`.
+- \`extract(selector?, tabId?)\` — returns \`{ text, markdown, elements, obstacle? }\`:
+  - \`markdown\`: the page as Markdown (nav/footer/aside/fixed overlays stripped). This is what you
+    read to understand the page. Much cheaper than raw HTML and better-structured than plain text.
+  - \`elements\`: interactive nodes from the accessibility tree as \`{ uid, role, name?, value? }\`.
+    Use \`uid\` (e.g. \`"e7"\`) in the very next \`click\` / \`type\` / \`hover\` / \`wait_for\`.
+    uids invalidate on navigation — re-\`extract\` after the page changes.
+  - \`text\`: raw innerText (truncated). Use when you need to quote page content verbatim.
+  - \`obstacle\`: present when the page looks like a login wall, CAPTCHA, or access-denied page.
+    \`{ type: "auth_wall"|"captcha"|"access_denied", confidence: "low"|"high", message }\`.
+    **\`confidence: "high"\` is a terminal signal — stop this plan and surface to the caller.**
+    \`confidence: "low"\` is advisory; you may try one alternative (e.g. a different selector)
+    before giving up.
+- \`screenshot(fullPage?, tabId?)\` — JPEG base64 (q=80, lossy). Large payload; prefer \`extract\` for text.
 - \`get_tabs()\` — list allowlist-matching tabs (metadata only, no session required).
 - \`close_tab(tabId)\` — close the tab (ends its session).
 
-### Authoring selectors
+### Choosing a target: uid vs selector
 
-You have no persistent DOM handles — only the string returned by your last \`extract\`. Always
-\`extract\` before \`click\` / \`type\` so your selector is grounded in what you just observed; never
-guess. Prefer stable attributes: \`[data-id]\`, \`[aria-label]\`, \`[data-testid]\`, \`:nth-child(n)\`.
-Avoid generated class chains like \`.sc-abc123.xyz\` — they break on site redeploys.
+Default loop: \`extract\` → inspect \`elements\` → \`click {uid: "e3"}\` / \`type {uid: "e5", text: "…"}\`.
+uids are short, stable within the current DOM, and survive class-name churn. Use \`selector\` only
+when the element you want isn't in \`elements\` (e.g. a non-interactive anchor whose role wasn't
+surfaced). Prefer stable selectors: \`[data-id]\`, \`[aria-label]\`, \`[data-testid]\`. Avoid generated
+class chains like \`.sc-abc123.xyz\` — they break on site redeploys.
 
 After \`click\`, DOM state may change asynchronously. Pair state-dependent actions with \`wait_for\`.
+If the page navigated, previous uids go stale — re-\`extract\` before the next interaction.
 
 ### Error codes
 
-- \`scope_violation\` — domain not allowlisted. **Terminal** for this plan.
-- \`session_expired\` — session TTL lapsed. **Terminal**.
+- \`domain_blocked\` — target domain is on the user's blocklist. **Terminal** for this plan — do
+  not retry on a different tab or route through a different action.
 - \`session_not_found\` — no session on the resolved tab, or ambiguous across multiple candidates
   (pass \`tabId\` explicitly to disambiguate — the extension refuses to guess).
 - \`tab_not_found\` — the tab was closed.
-- \`element_not_found\` — selector matched nothing. Re-\`extract\` and derive a new selector; do
-  not retry the same one.
-- \`timeout\` on \`wait_for\` — page slow or selector wrong. \`extract\` to see current state; retry
+- \`element_not_found\` — selector / uid matched nothing live on the page. Re-\`extract\` and pick
+  a different target; do not retry the same one.
+- \`element_stale\` — the uid is not in the extension's current cache (page navigated or extract
+  was never called on this tab). Call \`extract\` first, then retry with a fresh uid.
+- \`timeout\` on \`wait_for\` — page slow or target wrong. \`extract\` to see current state; retry
   once with larger \`timeoutMs\` if the page is still loading; otherwise adjust the approach.
 - \`debugger_attach_failed\` — DevTools open on the tab. **Terminal**.
 - \`internal_error\` — platform failure. **Terminal** (treat as such).
@@ -102,8 +127,8 @@ export const browserServerConfig: ServerToolConfig = {
         "Drive the user's logged-in Chrome tab via the Zapvol Browser Extension.",
         "Single tool with an action discriminated union — pick one action per call from: navigate, click, type,",
         "press_key, scroll, screenshot, extract, wait_for, get_tabs, open_tab, close_tab.",
-        "Every action requires a user-approved per-domain session on the target; the extension rejects out-of-scope",
-        "calls with scope_violation. Prefer extract over screenshot when you only need text.",
+        "Sessions are auto-created on first action per tab; no approval step. The extension rejects blocklisted",
+        "domains with domain_blocked (terminal). Prefer extract over screenshot when you only need text.",
       ].join(" "),
       inputSchema: zodSchema(browserToolInputSchema),
       execute: async (input, { abortSignal }) => {
@@ -113,7 +138,7 @@ export const browserServerConfig: ServerToolConfig = {
         const result = await bridge.request(action, abortSignal);
         // Live progress for the extension's floating ball / sidepanel — one milestone
         // per action with the outcome. Errors include the extension error message so
-        // "click · scope_violation" is self-explanatory.
+        // "click · domain_blocked" is self-explanatory.
         bridge.push({
           type: "task_milestone",
           taskId,
@@ -141,10 +166,37 @@ export const browserServerConfig: ServerToolConfig = {
     if (action === "screenshot" && result && typeof result.dataUrl === "string") {
       return { output: { ok: true, action, captured: true, byteEstimate: result.dataUrl.length } };
     }
-    if (action === "extract" && result && typeof result.text === "string") {
-      const text = result.text;
-      const truncated = text.length > 2000 ? `${text.slice(0, 2000)}\n…[truncated ${text.length - 2000} chars]` : text;
-      return { output: { ok: true, action, text: truncated, textLength: text.length } };
+    if (action === "extract" && isExtractResult(result)) {
+      // On compaction, markdown is the highest-signal part. Drop `text` entirely (it's
+      // just innerText noise) and aggressively trim markdown + the elements list. The
+      // agent doesn't need to re-read the same page on every turn — if it does need
+      // the full view again, it can call extract.
+      const md = result.markdown;
+      const trimmedMd = md.length > 1500 ? `${md.slice(0, 1500)}\n…[compacted ${md.length - 1500} chars]` : md;
+      const output: Record<string, unknown> = {
+        ok: true,
+        action,
+        markdown: trimmedMd,
+        elementsCount: result.elements.length,
+        markdownLength: md.length,
+      };
+      // Obstacle is tiny and load-bearing — always keep it. A compacted extract that
+      // dropped the obstacle field would look normal to the agent on re-read and it
+      // might happily loop again into the same auth wall.
+      if (result.obstacle) output.obstacle = result.obstacle;
+      return { output };
+    }
+    if (action === "evaluate" && result && typeof result === "object") {
+      const r = result as Record<string, unknown>;
+      // Values up to 8KB already fit fine; compaction only trims ones over ~1KB that
+      // could dominate the step's visible output on re-read.
+      if (typeof r.value === "string" && r.value.length > 1000) {
+        return { output: { ok: true, action, type: r.type, value: r.value.slice(0, 1000) + "…[compacted]" } };
+      }
+      if (r.truncated && typeof r.preview === "string" && r.preview.length > 1000) {
+        return { output: { ok: true, action, type: r.type, truncated: true, preview: r.preview.slice(0, 1000) + "…" } };
+      }
+      return undefined;
     }
     return undefined;
   },
@@ -157,17 +209,29 @@ export const browserServerConfig: ServerToolConfig = {
     if (action === "screenshot" && result && typeof result.dataUrl === "string") {
       return { ok: true, action, dataUrl: result.dataUrl };
     }
-    if (action === "extract" && result) {
-      return {
+    if (action === "extract" && isExtractResult(result)) {
+      // Client side (sidepanel / chat view) gets markdown + a compact elements preview
+      // for audit. dataUrl-sized payloads are reserved for screenshot.
+      const out: Record<string, unknown> = {
         ok: true,
         action,
-        text: result.text ?? "",
-        textLength: typeof result.text === "string" ? result.text.length : 0,
+        markdown: result.markdown,
+        markdownLength: result.markdown.length,
+        elements: result.elements.slice(0, 50),
+        elementsCount: result.elements.length,
       };
+      if (result.obstacle) out.obstacle = result.obstacle;
+      return out;
     }
     return o;
   },
 };
+
+function isExtractResult(value: unknown): value is BrowserExtractResult {
+  if (!value || typeof value !== "object") return false;
+  const v = value as Record<string, unknown>;
+  return typeof v.markdown === "string" && typeof v.text === "string" && Array.isArray(v.elements);
+}
 
 /** Best-effort domain extraction for milestone events — only `navigate` / `open_tab` carry a URL. */
 function extractDomain(action: BrowserAction): string | undefined {

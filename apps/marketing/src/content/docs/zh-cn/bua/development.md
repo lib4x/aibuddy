@@ -68,10 +68,10 @@ Service worker 可能显示**非活动 (inactive)**—— MV3 正常行为。点
 
 ## 常用命令
 
-| 命令                                            | 用途                                     |
-| ----------------------------------------------- | ---------------------------------------- |
-| `pnpm dev:ext`                                  | WXT dev 模式 + HMR                       |
-| `pnpm build:ext`                                | 构建 `.output/chrome-mv3/`（生产、压缩） |
+| 命令                                      | 用途                                     |
+| ----------------------------------------- | ---------------------------------------- |
+| `pnpm dev:ext`                            | WXT dev 模式 + HMR                       |
+| `pnpm build:ext`                          | 构建 `.output/chrome-mv3/`（生产、压缩） |
 | `pnpm --filter @zapvol/bua build:firefox` | 构建 Firefox 版                          |
 | `pnpm --filter @zapvol/bua zip`           | 打包 `.output/*.zip` 用于分发            |
 | `pnpm --filter @zapvol/bua compile`       | 仅类型检查（`tsc --noEmit`）             |
@@ -85,7 +85,8 @@ Service worker 可能显示**非活动 (inactive)**—— MV3 正常行为。点
 | Popup 一直卡在 "Connecting…"       | Server URL 或 pairing token 错             | 回 `/settings/browser-extension` 重新复制两个值                                                       |
 | `chrome.debugger.attach` 失败      | 同 tab 开着 DevTools 或另一个调试器已挂    | 关 DevTools；或换一个 tab                                                                             |
 | 黄色调试条关不掉                   | Chrome 强制行为 —— 是特性不是 bug          | 等 session 结束或点横幅上的 **Cancel**                                                                |
-| Agent 反复收到 `session_expired`   | TTL 比 agent 任务长                        | 在 Options 调大默认 TTL，或中途重新授权                                                               |
+| Agent 意外收到 `domain_blocked`    | 目标域在用户 blocklist 里                  | 从 Options → Blocklist 移除该域，或换一个目标（终止错误，agent 不应重试）                             |
+| Chrome 黄条 Cancel 后 action 挂住  | v4 前的 bug：`attached` set 未在 onDetach 清理 | v4 已修：`handleDebuggerDetached` 先调 `debuggerController.detach(tabId)` 再结束 session           |
 | Service worker 一直 inactive       | MV3 空闲终止                               | 在 `chrome://extensions` 点链接唤醒；经 console 日志验证                                              |
 | Tailwind class 没生效              | entrypoint 漏 `import "../../globals.css"` | 每个 `main.tsx` 都要 import 全局样式表                                                                |
 | 扩展连不上 Electron desktop 后端   | 防火墙 / loopback 禁用                     | 用 WS client 验证 `ws://127.0.0.1:48123` 可达；查 Electron 日志里的 `browser-bridge.server.listening` |
@@ -94,11 +95,11 @@ Service worker 可能显示**非活动 (inactive)**—— MV3 正常行为。点
 
 **不要跳阶段**。带 `debugger` 权限的 BUA 扩展在 Chrome Web Store 会被额外审查，前两段走稳再提交。
 
-| 阶段    | 产出                                  | 分发方式                                             | 自动更新     |
-| ------- | ------------------------------------- | ---------------------------------------------------- | ------------ |
-| 1. 开发 | `pnpm dev:ext` → unpacked             | `chrome://extensions` → Load unpacked                | 手动 reload  |
+| 阶段    | 产出                            | 分发方式                                             | 自动更新     |
+| ------- | ------------------------------- | ---------------------------------------------------- | ------------ |
+| 1. 开发 | `pnpm dev:ext` → unpacked       | `chrome://extensions` → Load unpacked                | 手动 reload  |
 | 2. 内测 | `pnpm --filter @zapvol/bua zip` | GitHub Release / 内部渠道                            | 用户重新安装 |
-| 3. 公开 | 同 zip                                | Chrome Web Store（$5 注册 + 隐私政策 + 审核 1–7 天） | 商店自动     |
+| 3. 公开 | 同 zip                          | Chrome Web Store（$5 注册 + 隐私政策 + 审核 1–7 天） | 商店自动     |
 
 **隐私政策**必须明确：扩展仅在用户显式的按域名、有时效的 session 内下发调试器命令，**无**后台页面内容遥测。
 

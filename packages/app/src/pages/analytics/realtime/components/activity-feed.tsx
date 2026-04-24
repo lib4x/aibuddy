@@ -38,12 +38,7 @@ export function ActivityFeed() {
                 const style = FEED_STYLE[event.kind];
                 return (
                   <li key={event.id} className="flex items-start gap-3 px-4 py-3">
-                    <div
-                      className={cn(
-                        "flex size-8 shrink-0 items-center justify-center rounded-full",
-                        style.bg,
-                      )}
-                    >
+                    <div className={cn("flex size-8 shrink-0 items-center justify-center rounded-full", style.bg)}>
                       <Icon icon={style.icon} className={cn("size-4", style.tone)} />
                     </div>
                     <div className="min-w-0 flex-1">

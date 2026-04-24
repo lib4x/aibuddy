@@ -8,7 +8,7 @@
  *   singletons with per-call identity (taskId / userId / memberId), which is
  *   the wrong cohesion.
  * - Tools that need the services look them up by name at the call site, the
- *   same way `agentFactory` is imported as a module-level singleton.
+ *   same way `createAgent` is imported as a module-level function.
  *
  * Lifecycle:
  * - Server: register once during startup (or lazily on first task that enables

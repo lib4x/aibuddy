@@ -76,7 +76,13 @@ export async function restoreRoundCompactions(
 // Tool 层还原
 // ============================================================================
 
-async function applyToolRestoration(
+/**
+ * 按 toolIds 从缓存还原已截断的 tool parts。幂等——同一 toolId 多次调用结果一致。
+ *
+ * 外部调用方（step-compactor）在每步 prepareStep 开头调用此函数，把 AI SDK
+ * 重置回 raw 的 stepMessages 还原成 Rn 内已截断的状态，保证跨步 byte-identical。
+ */
+export async function applyToolRestoration(
   messages: UIMessage[],
   toolIds: ReadonlySet<string>,
   deps: CompactionDeps,
@@ -134,7 +140,7 @@ function applyCachedToolResult(
 }
 
 // ============================================================================
-// Stage 层还原（single-round）
+// Stage 层还原（single-round / all-rounds）
 // ============================================================================
 
 async function applyStageRestorationSingleRound(
@@ -148,6 +154,38 @@ async function applyStageRestorationSingleRound(
 
   const restored = await tryRestoreStageAt(messages, assistantIdx, stageIds, deps);
   return restored ?? messages;
+}
+
+/**
+ * 遍历全部 assistant，按 stageIds 从缓存还原每个 assistant 上已应用的 stage 摘要。
+ *
+ * 外部调用方（step-compactor）在每步 prepareStep 开头调用，使 stepMessages 里所有
+ * 历史 assistant 的已完成 stage 都回到"Summary + 精简 assistant"形态，保证跨步一致。
+ */
+export async function applyStageRestorationAllRounds(
+  messages: UIMessage[],
+  stageIds: ReadonlySet<string>,
+  deps: CompactionDeps,
+): Promise<UIMessage[]> {
+  if (stageIds.size === 0) return messages;
+
+  let result = messages;
+  let i = 0;
+  while (i < result.length) {
+    if (result[i].role !== "assistant") {
+      i++;
+      continue;
+    }
+    const restored = await tryRestoreStageAt(result, i, stageIds, deps);
+    if (restored) {
+      // 还原后：summary 插在 i 位置，assistant 挪到 i+1，跳过两者
+      result = restored;
+      i += 2;
+    } else {
+      i++;
+    }
+  }
+  return result;
 }
 
 async function tryRestoreStageAt(
@@ -196,7 +234,10 @@ async function tryRestoreStageAt(
 // ============================================================================
 
 function formatStageSummaries(summaries: CachedStageSummary[]): string {
-  const blocks: string[] = ["[Context summary of completed work stages — earlier details compacted to save context]"];
+  const blocks: string[] = [
+    "<system-reminder>",
+    "Framework-injected summary of earlier completed work stages (compacted to save context — not a user request):",
+  ];
 
   for (let i = 0; i < summaries.length; i++) {
     const s = summaries[i];
@@ -210,6 +251,6 @@ function formatStageSummaries(summaries: CachedStageSummary[]): string {
     );
   }
 
-  blocks.push("[End of stage summaries]");
+  blocks.push("</system-reminder>");
   return blocks.join("\n\n");
 }

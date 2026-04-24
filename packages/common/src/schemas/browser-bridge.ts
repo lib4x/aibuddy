@@ -1,11 +1,37 @@
 import { z } from "zod";
 
-export const BROWSER_BRIDGE_PROTOCOL_VERSION = 1;
+// v1 → v2: `extract` returns { text, markdown, elements } instead of { text, html };
+//          `click` / `type` / `wait_for` accept a `uid` ("e0", "e1"…) from the last
+//          extract's `elements` as an alternative to a brittle CSS `selector`.
+//          Extensions ≥ v2 must still accept v1-shaped requests for one release so
+//          servers can roll forward gradually.
+// v2 → v3: `sessionEndReason` adds "system_idle" / "screen_locked" so audit logs
+//          can distinguish user-presence revocations. A v2 server would Zod-reject
+//          a v3 session_ended event carrying these new reasons — bump min so the
+//          handshake fails fast instead of silently dropping audit records.
+// v3 → v4: UX-first internal refactor. Consent layer removed: allowlist → blocklist,
+//          TTL eliminated (sessions end on tab-close / idle / detach / stop).
+//          Error codes `scope_violation` / `session_expired` removed in favor of
+//          `domain_blocked`. Event `permission_denied` replaced by `domain_blocked`;
+//          new `global_stop` event fires when the popup's Stop-all is invoked.
+//          `session_started` drops `expiresAt` (no TTL). `sessionEndReason` drops
+//          `"expired"`. Hard cut — internal-only deployment, coordinated server
+//          upgrade, no v3 back-compat shim.
+export const BROWSER_BRIDGE_PROTOCOL_VERSION = 4;
 
 const messageIdSchema = z.string().min(1).max(64);
 const domainSchema = z.string().min(1).max(253);
 const tabIdSchema = z.number().int().nonnegative();
 const selectorSchema = z.string().min(1).max(2048);
+// AX-tree uid handed back by `extract`. Short by design (`e{index}`) — it's a cache
+// key into the extension's per-tab element map, not a globally unique id.
+const uidSchema = z
+  .string()
+  .regex(/^e\d{1,5}$/, "uid must look like e0, e1, … (from the last extract's elements)");
+
+const elementTargetRefinement = (d: { selector?: string; uid?: string }) =>
+  (d.selector === undefined) !== (d.uid === undefined);
+const elementTargetMessage = "provide exactly one of `selector` or `uid`";
 
 export const browserActionSchema = z.discriminatedUnion("type", [
   z
@@ -14,22 +40,28 @@ export const browserActionSchema = z.discriminatedUnion("type", [
       url: z.url(),
       tabId: tabIdSchema.optional(),
     })
-    .describe("Open URL in the active session tab. URL's domain must match the active session allowlist."),
+    .describe("Open URL in the target tab. Auto-creates a session on first action if none exists on the tab. Rejected with `domain_blocked` if the URL's domain is on the blocklist."),
   z
     .object({
       type: z.literal("click"),
-      selector: selectorSchema,
+      selector: selectorSchema.optional(),
+      uid: uidSchema.optional(),
       tabId: tabIdSchema.optional(),
     })
-    .describe("Real click via CDP Input.dispatchMouseEvent (event.isTrusted = true)."),
+    .refine(elementTargetRefinement, { message: elementTargetMessage, path: ["selector"] })
+    .describe(
+      "Real click via CDP Input.dispatchMouseEvent (event.isTrusted = true). Pass `uid` from the last extract's `elements` whenever possible — it's shorter, token-cheap, and survives class-name churn. Fall back to `selector` only when no uid is available.",
+    ),
   z
     .object({
       type: z.literal("type"),
-      selector: selectorSchema,
+      selector: selectorSchema.optional(),
+      uid: uidSchema.optional(),
       text: z.string().max(4096),
       tabId: tabIdSchema.optional(),
     })
-    .describe("Type text via CDP Input.dispatchKeyEvent."),
+    .refine(elementTargetRefinement, { message: elementTargetMessage, path: ["selector"] })
+    .describe("Type text into the element identified by `uid` or `selector`. Real keystrokes via CDP."),
   z
     .object({
       type: z.literal("press_key"),
@@ -58,20 +90,44 @@ export const browserActionSchema = z.discriminatedUnion("type", [
       selector: selectorSchema.optional(),
       tabId: tabIdSchema.optional(),
     })
-    .describe("Return DOM text / accessibility tree. Omit selector to extract the full page."),
+    .describe(
+      "Read the page. Returns { text, markdown, elements }: `markdown` is the page converted to Markdown (nav/footer/overlays stripped) and is cheap enough to read in bulk; `elements` is the accessibility tree's interactive nodes with a short `uid` (e0, e1, …) to use in subsequent click/type calls; `text` is the raw innerText fallback. Omit selector for the full page.",
+    ),
   z
     .object({
       type: z.literal("wait_for"),
-      selector: selectorSchema,
+      selector: selectorSchema.optional(),
+      uid: uidSchema.optional(),
       timeoutMs: z.number().int().positive().max(60_000).optional(),
       tabId: tabIdSchema.optional(),
     })
-    .describe("Poll until the element matching selector becomes visible, or timeout (default 10s)."),
+    .refine(elementTargetRefinement, { message: elementTargetMessage, path: ["selector"] })
+    .describe("Poll until the element (by `uid` or `selector`) becomes visible, or timeout (default 10s)."),
+  z
+    .object({
+      type: z.literal("hover"),
+      selector: selectorSchema.optional(),
+      uid: uidSchema.optional(),
+      tabId: tabIdSchema.optional(),
+    })
+    .refine(elementTargetRefinement, { message: elementTargetMessage, path: ["selector"] })
+    .describe(
+      "Move the mouse over the element via CDP `Input.dispatchMouseEvent(mouseMoved)`. Triggers dropdowns, tooltips, and hover-only UI that aren't in the DOM until pointed at.",
+    ),
+  z
+    .object({
+      type: z.literal("evaluate"),
+      expression: z.string().min(1).max(4096),
+      tabId: tabIdSchema.optional(),
+    })
+    .describe(
+      "Run a JavaScript expression in the page and get the result back. Expression is wrapped in an IIFE — use `return` to emit a value. Good for bulk queries (counting, scraping link lists, reading JS-only state) that would be tedious via click/extract. Returns { type, value? } with JSON-serialisable values; non-serialisable values surface as { type, description }. Result >8KB is returned as a truncated preview.",
+    ),
   z
     .object({
       type: z.literal("get_tabs"),
     })
-    .describe("List tabs whose URL matches the active allowlist. Metadata only (id, url, title)."),
+    .describe("List open tabs minus any whose domain is on the blocklist. Metadata only (id, url, title)."),
   z
     .object({
       type: z.literal("open_tab"),
@@ -79,7 +135,7 @@ export const browserActionSchema = z.discriminatedUnion("type", [
       focus: z.boolean().optional(),
     })
     .describe(
-      "Open a new tab at URL. URL's domain must be in allowlist. Tabs opened by the agent go into a dedicated minimized BUA window by default so the user's main browser isn't disturbed; set focus=true only if the user should see the tab immediately.",
+      "Open a new tab at URL. Rejected with `domain_blocked` if the URL's domain is on the blocklist. Tabs opened by the agent go into a dedicated minimized BUA window by default so the user's main browser isn't disturbed; set focus=true only if the user should see the tab immediately.",
     ),
   z
     .object({
@@ -92,11 +148,18 @@ export const browserActionSchema = z.discriminatedUnion("type", [
 export type BrowserAction = z.infer<typeof browserActionSchema>;
 
 export const browserBridgeErrorCodeSchema = z.enum([
-  "scope_violation",
-  "session_expired",
+  // Target domain is on the extension's blocklist — the agent must treat this
+  // as a terminal error and not retry on a different tab or action. Replaces
+  // v3's `scope_violation` (allowlist-miss) with inverted semantics: default
+  // is allow, explicit deny-list rejects.
+  "domain_blocked",
   "session_not_found",
   "tab_not_found",
   "element_not_found",
+  // The supplied uid is not in the extension's per-tab cache — the page has
+  // navigated, the cache was cleared, or extract was never called. Agent must
+  // call extract again to get a fresh elements list.
+  "element_stale",
   "timeout",
   "debugger_attach_failed",
   "invalid_action",
@@ -111,6 +174,60 @@ export const browserBridgeErrorSchema = z.object({
 });
 
 export type BrowserBridgeError = z.infer<typeof browserBridgeErrorSchema>;
+
+// ─────────────────────────────────────────────────────────────────────
+// Action result shapes (returned in `response.result` for `ok`).
+// These aren't Zod-validated on the wire (response.result is `z.unknown()`),
+// but exporting them keeps the extension + server tool in lockstep.
+// ─────────────────────────────────────────────────────────────────────
+
+export interface BrowserAxElement {
+  /** Short cache key like "e0" / "e1"; pair with click/type/wait_for's `uid`. */
+  uid: string;
+  /** ARIA role ("button", "link", "textbox", "heading", …). */
+  role: string;
+  /** Accessible name (visible label / aria-label / placeholder). */
+  name?: string;
+  /** Current value for form controls (text inputs, checkboxes). */
+  value?: string;
+  /** True when the element is focusable and on-screen at extract time. */
+  visible?: boolean;
+}
+
+export interface BrowserExtractResult {
+  /** Raw innerText (truncated) of the selected scope — kept for backward compat + direct quotes. */
+  text: string;
+  /** DOM converted to Markdown with nav/footer/overlay noise stripped. Preferred for LLM consumption. */
+  markdown: string;
+  /** Interactive accessibility-tree nodes with short uids for subsequent click/type. */
+  elements: BrowserAxElement[];
+  /**
+   * Detected page obstacle, if any — login wall, CAPTCHA, access denied. `high` confidence
+   * is a terminal signal (the agent should stop pursuing this plan); `low` is advisory
+   * (one weak signal; agent may try once more before giving up). Absent when nothing fires.
+   */
+  obstacle?: BrowserObstacle;
+}
+
+export interface BrowserObstacle {
+  type: "auth_wall" | "captcha" | "access_denied";
+  confidence: "low" | "high";
+  /** Short human-readable reason string, for logging and agent-facing error surfacing. */
+  message: string;
+}
+
+export interface BrowserEvaluateResult {
+  /** CDP's Runtime.RemoteObject.type — "object", "string", "number", "boolean", "undefined", "function", "symbol", "bigint". */
+  type: string;
+  /** JSON-serialisable result (only present when the expression returned a plain value). */
+  value?: unknown;
+  /** Fallback description for non-serialisable results (DOM nodes, functions, Maps, …). */
+  description?: string;
+  /** True when `value` had to be truncated because the serialised payload exceeded the cap. */
+  truncated?: boolean;
+  /** Truncated string preview — present only when `truncated` is true. */
+  preview?: string;
+}
 
 const helloSchema = z.object({
   type: z.literal("hello"),
@@ -149,7 +266,22 @@ const responseSchema = z
     message: "response must have exactly one of result or error",
   });
 
-export const sessionEndReasonSchema = z.enum(["expired", "user_stopped", "tab_closed", "extension_reload"]);
+export const sessionEndReasonSchema = z.enum([
+  "user_stopped",
+  "tab_closed",
+  "extension_reload",
+  // User-presence revocations: split out so the audit log can show whether the
+  // agent was stopped because the machine sat idle for the detection interval
+  // (still unlocked, user just walked away) vs. because the user actively locked
+  // the screen — different security postures, different remediation hints in UI.
+  "system_idle",
+  "screen_locked",
+  // Blocklist addition while a session was active on the affected domain —
+  // `endAllSessionsForDomain` fans out and each ended session records this reason.
+  "domain_blocked",
+  // Popup "Stop all" nuclear option — `endAllSessions` fans out with this reason.
+  "global_stop",
+]);
 export type SessionEndReason = z.infer<typeof sessionEndReasonSchema>;
 
 const taskIdSchema = z.string().min(1).max(128);
@@ -161,21 +293,34 @@ export const browserBridgeEventSchema = z.discriminatedUnion("type", [
     type: z.literal("session_started"),
     domain: domainSchema,
     tabId: tabIdSchema,
-    expiresAt: z.number().int().positive(),
+    startedAt: z.number().int().positive(),
   }),
   z.object({
     type: z.literal("session_ended"),
     domain: domainSchema,
+    tabId: tabIdSchema,
     reason: sessionEndReasonSchema,
+    actionCount: z.number().int().nonnegative(),
   }),
+  // Replaces v3 `permission_denied`. Fires when an action targets a domain that
+  // is on the user-maintained blocklist — server should treat this as the
+  // agent-terminal equivalent of the old scope violation.
   z.object({
-    type: z.literal("permission_denied"),
+    type: z.literal("domain_blocked"),
     domain: domainSchema,
     attemptedAction: z.string().min(1).max(64),
+    tabId: tabIdSchema.optional(),
   }),
   z.object({
     type: z.literal("tab_closed"),
     tabId: tabIdSchema,
+  }),
+  // Popup "Stop all" button — informs the server that every session was
+  // forcibly ended. Server should treat any in-flight requests as cancelled
+  // even if the per-session `session_ended` events arrive slightly later.
+  z.object({
+    type: z.literal("global_stop"),
+    endedCount: z.number().int().nonnegative(),
   }),
   z
     .object({

@@ -62,6 +62,27 @@ export async function offloadToolData(deps: CompactionDeps, toolCallId: string, 
   }
 }
 
+/**
+ * 将超大用户输入 text part 写入沙箱文件，返回文件路径。
+ *
+ * 场景：用户一次粘贴巨量文本（日志、代码库 dump、文档）作为新 prompt。tail 不在任何 round 内，
+ * round 降级无法作用，直接送入 LLM 必定穿顶。预处理为文件后由模型按需 read_file 读取。
+ *
+ * 文件名包含 `partKey`（消息 id + part 索引）以避免同一 tail 多条超大 part 冲突。
+ *
+ * @returns 写入成功时返回绝对路径，失败返回 null
+ */
+export async function offloadUserInput(deps: CompactionDeps, partKey: string, text: string): Promise<string | null> {
+  try {
+    const absolutePath = `${TOOL_DATA_OFFLOAD_DIR}/${deps.taskId}/user-input-${partKey}.txt`;
+    await deps.storage.write(absolutePath, text);
+    return absolutePath;
+  } catch (error) {
+    deps.logger.warn("offload.user_input_failed", { taskId: deps.taskId, partKey, error });
+    return null;
+  }
+}
+
 // ============================================================================
 // Compact 缓存
 // ============================================================================
@@ -115,6 +136,7 @@ function stageCachePath(taskId: string, toolCallId: string): string {
 /**
  * 读取已完成阶段的摘要缓存。
  *
+ * @param deps
  * @param toolCallId 该阶段最后一个 write_todos 的 toolCallId（缓存键）
  * @returns 缓存命中时返回 CachedStageSummary，未命中或读取失败返回 null
  */
@@ -132,7 +154,9 @@ export async function readStageCache(deps: CompactionDeps, toolCallId: string): 
 /**
  * 写入已完成阶段的摘要缓存。
  *
+ * @param deps
  * @param toolCallId 该阶段最后一个 write_todos 的 toolCallId（缓存键）
+ * @param summary
  */
 export async function writeStageCache(
   deps: CompactionDeps,

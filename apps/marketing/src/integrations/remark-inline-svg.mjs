@@ -11,6 +11,11 @@
  *
  * Only absolute `/docs/images/...` paths are handled; any other image is left as-is.
  * Alt text is promoted to `role="img"` + `aria-label=` on the inlined `<svg>` for a11y.
+ *
+ * Dev-time dep tracking: this plugin reads SVG files via `readFileSync` at transform
+ * time, which is invisible to Vite/Astro's module-graph dependency tracking. That means
+ * editing an SVG alone wouldn't trigger re-transform. Paired integration
+ * `inline-svg-watch.mjs` closes that gap — see the comment at the top of that file.
  */
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -49,9 +54,7 @@ function inlineSvg(url, alt) {
     svg = svg.replace(/^\s*<\?xml[^?]*\?>\s*/, "");
     // Promote markdown alt → a11y attributes on the root <svg>. Inject once, at the
     // first `<svg` occurrence (the document root).
-    const a11y = alt
-      ? ` role="img" aria-label="${escapeAttr(alt)}"`
-      : ` role="img" aria-hidden="true"`;
+    const a11y = alt ? ` role="img" aria-label="${escapeAttr(alt)}"` : ` role="img" aria-hidden="true"`;
     svg = svg.replace(/<svg\b/, `<svg${a11y}`);
     return svg;
   } catch {

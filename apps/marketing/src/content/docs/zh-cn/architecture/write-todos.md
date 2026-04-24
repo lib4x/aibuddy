@@ -242,12 +242,12 @@ type WriteTodosInputWithSubparts = WriteTodosInput & {
 
 | 优先级 | 条件                                                                      | statusOverride | UI 表现                                     |
 | ------ | ------------------------------------------------------------------------- | -------------- | ------------------------------------------- |
-| 1      | `next.todos` 不含当前 displayTodo（server `drop_in_progress` 的语义对应） | `dropped`      | ⚠️ 警告图标 + "replaced during re-planning" |
-| 2      | 有 next group **或** 当前列表全 done                                      | `done`         | ✓ CheckCircle                               |
-| 3      | `finishReason === "abort"`（仍卡在 in_progress）                          | `aborted`      | ⏹ Square + "aborted"                        |
-| 4      | `finishReason === "error"`（仍卡在 in_progress）                          | `error`        | ❌ XCircle + "ended with error"             |
-| 5      | `finishReason` 为其他终止值（`stop`/`tool-calls`/`length`/...）           | `done` 兜底    | ✓ CheckCircle                               |
-| 6      | 仍在流式中 (`finishReason === undefined`)                                 | `in_progress`  | ● 心跳动画                                  |
+| 1      | `next.todos` 不含当前 displayTodo（server `drop_in_progress` 的语义对应） | `dropped`      | AlertTriangle 图标 + "replaced during re-planning" |
+| 2      | 有 next group **或** 当前列表全 done                                      | `done`         | CheckCircle 图标                            |
+| 3      | `finishReason === "abort"`（仍卡在 in_progress）                          | `aborted`      | Square 图标 + "aborted"                     |
+| 4      | `finishReason === "error"`（仍卡在 in_progress）                          | `error`        | XCircle 图标 + "ended with error"          |
+| 5      | `finishReason` 为其他终止值（`stop`/`tool-calls`/`length`/...）           | `done` 兜底    | CheckCircle 图标                            |
+| 6      | 仍在流式中 (`finishReason === undefined`)                                 | `in_progress`  | 心跳动画点                                  |
 
 **dropped 检测的判定依据**——只看 `next.output.todos` 是否含 prev 的 `displayTodo.id`，不依赖 `corrections` 字段格式：
 
@@ -265,7 +265,7 @@ server 是否记录 `drop_in_progress` correction 都不影响判定本身，只
 1. `wasDropped === true`（被 re-plan 丢弃）
 2. `subparts.length === 0`（plan 完即被替换、未产出任何实际工作）
 
-这避免了"模型刚 plan 一项就立即重新规划掉它"的零产出空壳进入 UI（call2→call3 之间只有 step-start 的典型场景）。如果 dropped 的 group 期间已经产出了 subparts（例如模型先输出了一段 text 再 re-plan），则保留渲染并在标题旁加 ⚠️
+这避免了"模型刚 plan 一项就立即重新规划掉它"的零产出空壳进入 UI（call2→call3 之间只有 step-start 的典型场景）。如果 dropped 的 group 期间已经产出了 subparts（例如模型先输出了一段 text 再 re-plan），则保留渲染并在标题旁加 AlertTriangle 图标
 "replaced during re-planning"，避免丢失中间产出。
 
 ### 5.5 跳过检测

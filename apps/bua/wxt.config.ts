@@ -21,7 +21,7 @@ export default defineConfig({
     name: "Zapvol Browser Bridge",
     description:
       "Let your Zapvol agent act inside your already-logged-in browser, under an explicit per-domain session.",
-    permissions: ["activeTab", "storage", "tabs", "scripting", "debugger", "sidePanel"],
+    permissions: ["activeTab", "storage", "tabs", "scripting", "debugger", "sidePanel", "idle"],
     host_permissions: ["<all_urls>"],
     externally_connectable: {
       matches: EXTERNALLY_CONNECTABLE_MATCHES,
@@ -29,6 +29,11 @@ export default defineConfig({
   },
   autoIcons: {
     baseIconPath: "assets/logo.svg",
+    // Don't mutate the brand icon in dev — `pnpm dev:ext` runs in an isolated
+    // Chrome profile already, so dev/prod installs don't collide. Default
+    // "grayscale" kills brand color, "overlay" covers half the logo; both
+    // break visual identity for a problem we don't actually have.
+    developmentIndicator: false,
   },
   vite: () => ({
     plugins: [tailwindcss()],

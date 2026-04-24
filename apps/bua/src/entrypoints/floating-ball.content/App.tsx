@@ -1,8 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { useBridgeService } from "../../context/bridge-context";
-import type { BridgeState } from "../../contracts/bridge-service";
-import { useAllowlist } from "../../hooks/use-allowlist";
 import { useBridgeState } from "../../hooks/use-bridge-state";
 import { useTaskEvents } from "../../hooks/use-task-events";
 import type { TaskEvent } from "../../runtime-protocol";
@@ -10,30 +8,35 @@ import type { ActiveSession } from "../../session-manager";
 
 const HIDE_KEY_PREFIX = "zapvol-ball-hidden:";
 
-type BallMode = "disconnected" | "untrusted" | "trusted-idle" | "active";
-
+/**
+ * Floating ball — renders on any http(s) page, but only when the agent has an
+ * active session on the current tab. In the UX-first model we removed the
+ * "Trust this site" consent layer, so the ball is no longer a gatekeeper. It's
+ * purely a passive progress surface + inline task re-prompt + session kill
+ * switch. When no session is active on this tab, the ball doesn't render at all.
+ *
+ * For user-initiated task launch on an idle tab, the Cmd/Ctrl-K command palette
+ * (separate content script) remains the entrypoint.
+ */
 export default function App() {
   const state = useBridgeState();
-  const { entries: allowlist } = useAllowlist();
   const domain = useCurrentDomain();
   const tabId = useSenderTabId();
   const [open, setOpen] = useState(false);
   const [hidden, setHidden] = useHiddenPerDomain(domain);
   const rootRef = useRef<HTMLDivElement | null>(null);
 
-  const mode = useMemo<BallMode>(() => computeMode(state, allowlist, domain), [state, allowlist, domain]);
-  // Multi-session means the same domain can have several concurrent sessions
-  // (user tab + BUA tab). The floating ball should show the status of *this*
-  // tab — bind on (tabId, domain), not on domain alone.
+  // Multi-session: the same domain can have several concurrent sessions (user tab
+  // + BUA tab). Bind on (tabId, domain), not on domain alone.
   const activeSession = useMemo<ActiveSession | null>(() => {
     if (!state || !domain || tabId === null) return null;
     return state.activeSessions.find((s) => s.tabId === tabId && s.domain === domain) ?? null;
   }, [state, domain, tabId]);
 
   // Close the panel when the user clicks outside of it; Escape also closes.
-  // Events are retargeted to the shadow host at the window level (shadow DOM encapsulation),
-  // so `e.target` is the host, not our inner ref — use `composedPath()` to see the real path
-  // across the shadow boundary.
+  // Events are retargeted to the shadow host at the window level (shadow DOM
+  // encapsulation), so `e.target` is the host — use `composedPath()` to see
+  // the real path across the shadow boundary.
   useEffect(() => {
     if (!open) return;
     function onPointerDown(e: MouseEvent) {
@@ -54,7 +57,10 @@ export default function App() {
   }, [open]);
 
   if (hidden) return null;
-  if (!domain) return null; // not http(s), already filtered by matches but double-guard
+  if (!domain) return null;
+  // The core UX-first invariant: no session on this tab → no ball. Users who
+  // want to trigger a task on an idle tab use the Cmd/Ctrl-K command palette.
+  if (!activeSession) return null;
 
   return (
     <div
@@ -64,9 +70,7 @@ export default function App() {
     >
       {open && (
         <Panel
-          state={state}
           domain={domain}
-          mode={mode}
           session={activeSession}
           onClose={() => setOpen(false)}
           onHide={() => {
@@ -75,39 +79,24 @@ export default function App() {
           }}
         />
       )}
-      <Ball mode={mode} onClick={() => setOpen((v) => !v)} open={open} />
+      <Ball onClick={() => setOpen((v) => !v)} open={open} />
     </div>
   );
 }
 
-function Ball({ mode, onClick, open }: { mode: BallMode; onClick: () => void; open: boolean }) {
-  const ringClass =
-    mode === "active"
-      ? "ring-2 ring-emerald-400 shadow-[0_0_0_4px_rgba(52,211,153,0.15)]"
-      : mode === "trusted-idle"
-        ? "ring-1 ring-pink-400/40"
-        : "ring-1 ring-neutral-300";
-  const dotClass =
-    mode === "active"
-      ? "bg-emerald-500 animate-pulse"
-      : mode === "trusted-idle"
-        ? "bg-pink-500"
-        : mode === "untrusted"
-          ? "bg-neutral-400"
-          : "bg-neutral-300";
-
+function Ball({ onClick, open }: { onClick: () => void; open: boolean }) {
   return (
     <button
       type="button"
       onClick={onClick}
-      aria-label="Zapvol Browser Bridge"
+      aria-label="Zapvol agent is active"
       aria-expanded={open}
-      className={`group relative flex size-11 items-center justify-center rounded-full bg-white/95 backdrop-blur-sm transition hover:scale-105 hover:bg-white ${ringClass}`}
+      className="group relative flex size-11 items-center justify-center rounded-full bg-white/95 ring-2 ring-emerald-400 shadow-[0_0_0_4px_rgba(52,211,153,0.15)] backdrop-blur-sm transition hover:scale-105 hover:bg-white"
       style={{ boxShadow: "0 4px 12px rgba(0,0,0,0.12)" }}
     >
       <ZapvolMark />
       <span
-        className={`absolute -right-0.5 -bottom-0.5 size-2.5 rounded-full ring-2 ring-white ${dotClass}`}
+        className="absolute -right-0.5 -bottom-0.5 size-2.5 animate-pulse rounded-full bg-emerald-500 ring-2 ring-white"
         aria-hidden
       />
     </button>
@@ -130,17 +119,13 @@ function ZapvolMark() {
 }
 
 function Panel({
-  state,
   domain,
-  mode,
   session,
   onClose,
   onHide,
 }: {
-  state: BridgeState | null;
   domain: string;
-  mode: BallMode;
-  session: ActiveSession | null;
+  session: ActiveSession;
   onClose: () => void;
   onHide: () => void;
 }) {
@@ -165,17 +150,8 @@ function Panel({
         </button>
       </header>
 
-      {mode === "disconnected" ? (
-        <DisconnectedBlock />
-      ) : mode === "active" && session ? (
-        <ActiveBlock domain={domain} session={session} />
-      ) : mode === "trusted-idle" ? (
-        <TrustedIdleBlock domain={domain} state={state} />
-      ) : (
-        <UntrustedBlock domain={domain} />
-      )}
-
-      {mode !== "disconnected" && mode !== "untrusted" && <TaskStatusStrip />}
+      <ActiveBlock domain={domain} session={session} />
+      <TaskStatusStrip />
 
       <footer className="mt-3 flex items-center justify-between border-t border-neutral-100 pt-2 text-[10px] text-neutral-500">
         <button type="button" className="hover:text-neutral-700" onClick={onHide}>
@@ -228,102 +204,37 @@ function toneFor(e: TaskEvent): { container: string; dot: string } {
   return { container: "border-amber-200 bg-amber-50 text-amber-700", dot: "bg-amber-500 animate-pulse" };
 }
 
-function DisconnectedBlock() {
-  return (
-    <div className="flex flex-col gap-2 text-xs">
-      <p className="text-neutral-700">Zapvol isn't connected in this Chrome yet.</p>
-      <p className="text-neutral-500">Open the extension popup to authorize.</p>
-    </div>
-  );
-}
-
-function UntrustedBlock({ domain }: { domain: string }) {
+function ActiveBlock({ domain, session }: { domain: string; session: ActiveSession }) {
   const svc = useBridgeService();
-  const [pending, setPending] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const attemptedRef = useRef(false);
-
-  useEffect(() => {
-    // The user's intent is already clear — they opened the ball on a site they're
-    // looking at. Auto-trust on mount so "click ball = trust" is the whole ceremony.
-    // State will flip to "active" on success via the bridge-state broadcast.
-    if (attemptedRef.current) return;
-    attemptedRef.current = true;
-    svc
-      .approveSenderTab(domain)
-      .catch((err: unknown) => setError(err instanceof Error ? err.message : String(err)))
-      .finally(() => setPending(false));
-  }, [svc, domain]);
-
-  async function retry() {
-    setPending(true);
-    setError(null);
-    try {
-      await svc.approveSenderTab(domain);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
-    } finally {
-      setPending(false);
-    }
-  }
-
-  if (pending) {
-    return (
-      <div className="flex flex-col gap-3">
-        <DomainRow domain={domain} />
-        <p className="text-xs text-neutral-600">Trusting {domain} for 24 hours…</p>
-      </div>
-    );
-  }
-  if (error) {
-    return (
-      <div className="flex flex-col gap-3">
-        <DomainRow domain={domain} />
-        <p className="text-xs text-red-600">{error}</p>
-        <button
-          type="button"
-          onClick={() => void retry()}
-          className="rounded-md bg-pink-600 px-3 py-2 text-xs font-medium text-white transition hover:bg-pink-500"
-        >
-          Try again
-        </button>
-      </div>
-    );
-  }
-  // Shouldn't hit this — on success, mode flips to "active" via broadcast.
   return (
     <div className="flex flex-col gap-3">
+      <div className="flex items-center justify-between">
+        <div className="flex items-center gap-2 text-[11px] font-semibold tracking-wide text-emerald-600 uppercase">
+          <span className="inline-block size-1.5 animate-pulse rounded-full bg-emerald-500" aria-hidden />
+          Active
+        </div>
+        <span className="font-mono text-[10px] text-neutral-500">
+          {session.actionCount} {session.actionCount === 1 ? "action" : "actions"}
+        </span>
+      </div>
       <DomainRow domain={domain} />
-      <p className="text-xs text-emerald-700">Trusted.</p>
-    </div>
-  );
-}
-
-function TrustedIdleBlock({ domain, state: _state }: { domain: string; state: BridgeState | null }) {
-  return (
-    <div className="flex flex-col gap-3">
-      <DomainRow domain={domain} trusted />
-      <p className="text-xs text-neutral-600">
-        Trusted. Describe what to do and Zapvol will start a session and run it here.
-      </p>
-      <TaskPromptForm domain={domain} autoApprove submitLabel="Start & run" />
+      <TaskPromptForm domain={domain} />
+      <button
+        type="button"
+        onClick={() => void svc.stopSession(session.tabId)}
+        className="rounded-md border border-red-200 bg-red-50 px-2 py-1.5 text-[11px] font-medium text-red-700 transition hover:bg-red-100"
+      >
+        Stop session
+      </button>
     </div>
   );
 }
 
 /**
- * Inline task prompt form. `autoApprove` = true also calls `approveSenderTab` before triggering the task
- * (used on trusted-idle domains that don't yet have an active session).
+ * Inline task prompt form. Used inside an active session to queue additional
+ * work on the same tab. No approval step — the session is already live.
  */
-function TaskPromptForm({
-  domain,
-  autoApprove = false,
-  submitLabel = "Run",
-}: {
-  domain: string;
-  autoApprove?: boolean;
-  submitLabel?: string;
-}) {
+function TaskPromptForm({ domain }: { domain: string }) {
   const svc = useBridgeService();
   const [prompt, setPrompt] = useState("");
   const [pending, setPending] = useState(false);
@@ -337,10 +248,6 @@ function TaskPromptForm({
     setError(null);
     setStatus(null);
     try {
-      if (autoApprove) {
-        setStatus("Starting session…");
-        await svc.approveSenderTab(domain);
-      }
       setStatus("Dispatching task…");
       const selection = window.getSelection()?.toString().trim() || undefined;
       await svc.triggerTask({
@@ -380,7 +287,7 @@ function TaskPromptForm({
             void handleSubmit();
           }
         }}
-        placeholder="What should the agent do on this page?"
+        placeholder="Additional instruction for the agent on this page"
         className="w-full resize-none rounded border border-neutral-300 bg-white px-2 py-1.5 text-xs text-neutral-800 outline-none placeholder:text-neutral-400 focus:border-pink-500"
       />
       <button
@@ -389,7 +296,7 @@ function TaskPromptForm({
         disabled={!prompt.trim() || pending}
         className="rounded-md bg-pink-600 px-3 py-2 text-xs font-medium text-white transition hover:bg-pink-500 disabled:cursor-not-allowed disabled:opacity-60"
       >
-        {pending ? (status ?? "Running…") : submitLabel}
+        {pending ? (status ?? "Running…") : "Run"}
       </button>
       {error && <p className="text-xs text-red-600">{error}</p>}
       {!error && status && !pending && <p className="text-xs text-emerald-600">{status}</p>}
@@ -397,43 +304,10 @@ function TaskPromptForm({
   );
 }
 
-function ActiveBlock({ domain, session }: { domain: string; session: ActiveSession }) {
-  const svc = useBridgeService();
-  const remainingMs = useRemainingMs(session.expiresAt);
-  const remainingLabel = formatRemaining(remainingMs);
-  return (
-    <div className="flex flex-col gap-3">
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-2 text-[11px] font-semibold tracking-wide text-emerald-600 uppercase">
-          <span className="inline-block size-1.5 animate-pulse rounded-full bg-emerald-500" aria-hidden />
-          Active
-        </div>
-        <span className="font-mono text-[10px] text-neutral-500">
-          {remainingLabel} · {session.actionCount} {session.actionCount === 1 ? "action" : "actions"}
-        </span>
-      </div>
-      <DomainRow domain={domain} trusted />
-      <TaskPromptForm domain={domain} submitLabel="Run" />
-      <button
-        type="button"
-        onClick={() => void svc.stopSession(session.tabId)}
-        className="rounded-md border border-red-200 bg-red-50 px-2 py-1.5 text-[11px] font-medium text-red-700 transition hover:bg-red-100"
-      >
-        Stop session
-      </button>
-    </div>
-  );
-}
-
-function DomainRow({ domain, trusted }: { domain: string; trusted?: boolean }) {
+function DomainRow({ domain }: { domain: string }) {
   return (
     <div className="flex items-center justify-between gap-2 rounded border border-neutral-200 bg-neutral-50 px-2 py-1.5">
       <span className="truncate font-mono text-[11px] text-neutral-800">{domain}</span>
-      {trusted && (
-        <span className="shrink-0 rounded bg-emerald-100 px-1.5 py-0.5 text-[9px] font-semibold tracking-wide text-emerald-700 uppercase">
-          Trusted
-        </span>
-      )}
     </div>
   );
 }
@@ -444,19 +318,6 @@ function XIcon() {
       <path d="M6 6l12 12M18 6L6 18" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
     </svg>
   );
-}
-
-function computeMode(
-  state: BridgeState | null,
-  allowlist: ReturnType<typeof useAllowlist>["entries"],
-  domain: string | null,
-): BallMode {
-  if (!domain) return "disconnected";
-  if (!state || !state.hasConfig || state.wsState.kind !== "connected") return "disconnected";
-  const active = state.activeSessions.some((s) => s.domain === domain);
-  if (active) return "active";
-  const trusted = allowlist?.some((e) => e.domain === domain) ?? false;
-  return trusted ? "trusted-idle" : "untrusted";
 }
 
 /**
@@ -521,29 +382,4 @@ function useHiddenPerDomain(domain: string | null): [boolean, (next: boolean) =>
     }
   }
   return [hidden, write];
-}
-
-function formatRemaining(remainingMs: number | null): string {
-  if (remainingMs === null) return "…";
-  if (remainingMs <= 0) return "expired";
-  const totalSec = Math.floor(remainingMs / 1000);
-  const hours = Math.floor(totalSec / 3600);
-  const minutes = Math.floor((totalSec % 3600) / 60);
-  const seconds = totalSec % 60;
-  if (hours > 0) return `${hours}h ${minutes}m`;
-  if (minutes > 0) return `${minutes}m ${seconds.toString().padStart(2, "0")}s`;
-  return `${seconds}s`;
-}
-
-function useRemainingMs(expiresAt: number): number | null {
-  const [now, setNow] = useState<number | null>(null);
-  useEffect(() => {
-    const immediate = setTimeout(() => setNow(Date.now()), 0);
-    const tick = setInterval(() => setNow(Date.now()), 1000);
-    return () => {
-      clearTimeout(immediate);
-      clearInterval(tick);
-    };
-  }, []);
-  return now === null ? null : Math.max(0, expiresAt - now);
 }

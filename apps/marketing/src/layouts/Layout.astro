@@ -16,7 +16,7 @@ const { title } = Astro.props
     <meta charset="utf-8" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=2" />
     <link rel="alternate icon" href="/favicon.ico?v=2" />
-    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
     <meta name="generator" content={Astro.generator} />
     <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
     <title>{title}</title>
@@ -29,7 +29,7 @@ const { title } = Astro.props
       })();
     </script>
   </head>
-  <body class="min-h-screen bg-surface font-sans text-text-primary antialiased">
+  <body class="min-h-dvh bg-surface font-sans text-text-primary antialiased">
     <Nav />
     <main class="pt-16">
       <slot />

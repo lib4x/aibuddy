@@ -20,9 +20,9 @@ concerns. The system is organized around three invariants:
    `createTaskService(repo)` operates identically over PostgreSQL and SQLite — the caller decides the storage backend at
    composition time.
 3. **Acyclic dependency graph** — Packages form a strict DAG: `common → backend → server|desktop`,
-   `common → app → web|desktop`, and `common → bua` (BUA depends on `common` only — see Dependency Graph
-   below). Any import that violates this graph is caught during code review. There is no runtime enforcement — the
-   architecture trusts the graph, and the graph is maintained by convention.
+   `common → app → web|desktop`, and `common → bua` (BUA depends on `common` only — see Dependency Graph below). Any
+   import that violates this graph is caught during code review. There is no runtime enforcement — the architecture
+   trusts the graph, and the graph is maintained by convention.
 
 These invariants collectively ensure that **adding a new SPA-shaped surface (e.g., mobile) requires writing only
 adapters** — repositories for the new storage engine, transport wrappers for the new IPC mechanism — while all business
@@ -68,12 +68,11 @@ Any shared logic that involves I/O, databases, or external services is placed in
 deliberate: `@zapvol/app` (which ships to the browser) must never import `@zapvol/backend` (which depends on Node.js
 APIs). Violating this would bundle server-side code into the client.
 
-**`apps/bua` is a deliberate exception** to the shared-codebase model. It depends on `@zapvol/common`
-**only** — never on `@zapvol/app` or `@zapvol/backend`. The Chrome MV3 runtime has no Node APIs, the workspace bundle
-exceeds CSP and size budgets, and the Service Worker + content script lifecycle differs fundamentally from the SPA
-process model. The extension therefore mirrors the same 5-layer pattern in its own physically separate codebase, sharing
-only the type contracts in `@zapvol/common` (notably the `browser-bridge` schemas that define the agent ↔ extension
-protocol).
+**`apps/bua` is a deliberate exception** to the shared-codebase model. It depends on `@zapvol/common` **only** — never
+on `@zapvol/app` or `@zapvol/backend`. The Chrome MV3 runtime has no Node APIs, the workspace bundle exceeds CSP and
+size budgets, and the Service Worker + content script lifecycle differs fundamentally from the SPA process model. The
+extension therefore mirrors the same 5-layer pattern in its own physically separate codebase, sharing only the type
+contracts in `@zapvol/common` (notably the `browser-bridge` schemas that define the agent ↔ extension protocol).
 
 ---
 
@@ -294,9 +293,9 @@ type SandboxConfig = NodeSandboxConfig | DaytonaSandboxConfig | E2BSandboxConfig
 - **Desktop** — Electron main runs a loopback WebSocket server (`127.0.0.1:48123`), authenticated by a per-machine
   pairing token; the bridge resolves to the single local connection.
 
-Scope enforcement (per-domain allowlist) and session TTL live on the **extension side**, so the backend treats
-`{ ok: false, error: "scope_violation" | "session_expired" }` results as authoritative — the agent never gets a chance
-to bypass user consent.
+Scope enforcement (domain blocklist, auto-session-on-first-action) lives on the **extension side**, so the backend
+treats `{ ok: false, error: "domain_blocked" }` results as authoritative — the agent never gets a chance to bypass the
+user's deny-list. See [BUA → Session Model](../bua/session-model) for the full lifecycle.
 
 ### Other Infrastructure Ports
 
@@ -354,7 +353,7 @@ enable different deployment modes (deploy flexibility).
 
 ### Context Strategy Mapping
 
-The [Context Engineering](/docs/en/harness-engineering/context-engineering) cascade maps directly to Zapvol's compaction
+The [Context Engineering](/docs/en/context-engineering/overview) cascade maps directly to Zapvol's compaction
 tiers and supporting subsystems:
 
 | Harness Engineering Strategy    | Zapvol Implementation                                                                      |

@@ -226,12 +226,12 @@ server's merge semantics:
 
 | Priority | Condition                                                                     | statusOverride    | UI                                               |
 | -------- | ----------------------------------------------------------------------------- | ----------------- | ------------------------------------------------ |
-| 1        | `next.todos` does not contain current displayTodo (server `drop_in_progress`) | `dropped`         | ⚠️ AlertTriangle + "replaced during re-planning" |
-| 2        | Has next group **or** all items done                                          | `done`            | ✓ CheckCircle                                    |
-| 3        | `finishReason === "abort"` (still stuck in_progress)                          | `aborted`         | ⏹ Square + "aborted"                             |
-| 4        | `finishReason === "error"` (still stuck in_progress)                          | `error`           | ❌ XCircle + "ended with error"                  |
-| 5        | `finishReason` is any other terminal value (`stop`/`tool-calls`/`length`)     | `done` (fallback) | ✓ CheckCircle                                    |
-| 6        | Still streaming (`finishReason === undefined`)                                | `in_progress`     | ● Heartbeat                                      |
+| 1        | `next.todos` does not contain current displayTodo (server `drop_in_progress`) | `dropped`         | AlertTriangle icon + "replaced during re-planning" |
+| 2        | Has next group **or** all items done                                          | `done`            | CheckCircle icon                                   |
+| 3        | `finishReason === "abort"` (still stuck in_progress)                          | `aborted`         | Square icon + "aborted"                            |
+| 4        | `finishReason === "error"` (still stuck in_progress)                          | `error`           | XCircle icon + "ended with error"                  |
+| 5        | `finishReason` is any other terminal value (`stop`/`tool-calls`/`length`)     | `done` (fallback) | CheckCircle icon                                   |
+| 6        | Still streaming (`finishReason === undefined`)                                | `in_progress`     | Heartbeat dot                                      |
 
 **Dropped detection** relies solely on whether `next.output.todos` contains the prev group's `displayTodo.id` — it does
 not depend on the `corrections` field format:
@@ -253,7 +253,7 @@ When a group satisfies both conditions, `flushGroup` **does not render** it:
 
 This avoids zero-output empty shells from "model planned a stage then immediately re-planned it away" entering the UI
 (typical scenario: only `step-start` between call N and call N+1). If the dropped group did produce subparts (e.g. the
-model emitted some text before re-planning), the group is kept and labeled with ⚠️ "replaced during re-planning" — the
+model emitted some text before re-planning), the group is kept and labeled with AlertTriangle + "replaced during re-planning" — the
 intermediate output is preserved.
 
 ### 5.5 Skip Detection

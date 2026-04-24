@@ -8,7 +8,7 @@ import {
   type TriggerTaskInput,
 } from "../runtime-protocol";
 import type { SessionHistoryEntry } from "../session-history";
-import type { ActiveSession, AllowlistEntry } from "../session-manager";
+import type { BlocklistEntry } from "../session-manager";
 
 export function createRuntimeBridgeService(): BridgeService {
   return {
@@ -34,6 +34,9 @@ export function createRuntimeBridgeService(): BridgeService {
     async stopSession(tabId) {
       await send<void>({ kind: BRIDGE_REQUEST_KIND, type: "stop_session", tabId });
     },
+    async stopAllSessions() {
+      await send<void>({ kind: BRIDGE_REQUEST_KIND, type: "stop_all_sessions" });
+    },
     async openPairPage() {
       await send<void>({ kind: BRIDGE_REQUEST_KIND, type: "open_pair_page" });
     },
@@ -49,34 +52,17 @@ export function createRuntimeBridgeService(): BridgeService {
     async clearSessionHistory() {
       await send<void>({ kind: BRIDGE_REQUEST_KIND, type: "clear_session_history" });
     },
-    async approveCurrentTab(tabId, domain, ttlMs): Promise<ActiveSession> {
-      return await send<ActiveSession>({
-        kind: BRIDGE_REQUEST_KIND,
-        type: "approve_current_tab",
-        tabId,
-        domain,
-        ttlMs,
-      });
-    },
-    async approveSenderTab(domain, ttlMs): Promise<ActiveSession> {
-      return await send<ActiveSession>({
-        kind: BRIDGE_REQUEST_KIND,
-        type: "approve_sender_tab",
-        domain,
-        ttlMs,
-      });
-    },
     async getSenderTabId(): Promise<number> {
       return await send<number>({ kind: BRIDGE_REQUEST_KIND, type: "get_sender_tab_id" });
     },
-    async listAllowlist(): Promise<AllowlistEntry[]> {
-      return await send<AllowlistEntry[]>({ kind: BRIDGE_REQUEST_KIND, type: "list_allowlist" });
+    async listBlocklist(): Promise<BlocklistEntry[]> {
+      return await send<BlocklistEntry[]>({ kind: BRIDGE_REQUEST_KIND, type: "list_blocklist" });
     },
-    async addToAllowlist(domain, ttlMs): Promise<AllowlistEntry> {
-      return await send<AllowlistEntry>({ kind: BRIDGE_REQUEST_KIND, type: "add_allowlist", domain, ttlMs });
+    async addToBlocklist(domain, note): Promise<BlocklistEntry> {
+      return await send<BlocklistEntry>({ kind: BRIDGE_REQUEST_KIND, type: "add_blocklist", domain, note });
     },
-    async removeFromAllowlist(domain) {
-      await send<void>({ kind: BRIDGE_REQUEST_KIND, type: "remove_allowlist", domain });
+    async removeFromBlocklist(domain) {
+      await send<void>({ kind: BRIDGE_REQUEST_KIND, type: "remove_blocklist", domain });
     },
     async triggerTask(input: TriggerTaskInput) {
       await send<void>({ kind: BRIDGE_REQUEST_KIND, type: "trigger_task", input });

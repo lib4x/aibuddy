@@ -21,9 +21,9 @@ export interface SessionHistoryEntry {
   timestamp: number;
   domain: string;
   tabId: number;
-  /** end-only: why the session ended (expired / user_stopped / tab_closed / extension_reload). */
+  /** end-only: why the session ended. See `SessionEndReason` enum for the full set. */
   reason?: SessionEndReason;
-  /** end-only: how long the session lived, based on the session's grantedAt. */
+  /** end-only: how long the session lived, based on the session's startedAt. */
   durationMs?: number;
   /** end-only: how many agent actions ran during the session. */
   actionCount?: number;
@@ -62,7 +62,7 @@ function toEntry(e: SessionEvent): SessionHistoryEntry {
     domain: e.session.domain,
     tabId: e.session.tabId,
     reason: e.reason,
-    durationMs: Math.max(0, now - e.session.grantedAt),
+    durationMs: Math.max(0, now - e.session.startedAt),
     actionCount: e.session.actionCount,
   };
 }

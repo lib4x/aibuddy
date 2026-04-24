@@ -27,7 +27,9 @@
 /* ── Recursive axis control ──
    Same family name for Sans & Mono; switch proportional→mono via MONO axis. */
 body {
-  font-variation-settings: "MONO" 0, "CASL" 0;
+  font-variation-settings:
+    "MONO" 0,
+    "CASL" 0;
 }
 code,
 pre,
