@@ -1,6 +1,6 @@
 ---
-title: Agent Skills Overview
-description: What are Agent Skills, how progressive disclosure works, and how to organize skills across projects
+title: Overview
+description: All readers — what Agent Skills are, L1/L2/L3 progressive disclosure mechanics, and when to make a skill
 lang: en
 order: 1
 ---
@@ -25,6 +25,47 @@ skill-name/
 
 Because the format is universal, a skill written for one agent tool works in any other that follows the spec. Skills are
 portable, shareable, and version-controllable with git.
+
+---
+
+## Why You Need Skills
+
+Three signals that say it's time to make a skill — any one of them is enough:
+
+1. **You keep pasting the same playbook** — every time you start a class of task, you re-paste the same steps,
+   checklist, or style guide into the chat. This is the most direct signal: turn it into a skill and the agent
+   recalls it on its own next time, no copy-paste required
+2. **System prompt / CLAUDE.md is bloating** — it started as "what the project is" (factual content), then crept
+   into "in scenario X, do steps Y" (**procedural content**). The system prompt is paid for on every call, so
+   procedural content makes the baseline more expensive — a skill only loads when it's needed, pushing this content
+   off the always-on path
+3. **The same rule is reused across multiple agents / projects** — one "compliance checklist" runs in 5 agents;
+   copying it 5 times guarantees 5 drifting copies. A skill is the **single-source-of-truth + cross-agent reuse**
+   carrier
+
+**Take recruiting as a worked example** — here is how the three signals show up in practice:
+
+- **Signal ①** — recruiters paste the same outreach template every time, then hand-edit the role, comp, and tone.
+  Turn the templates into skills (e.g. `outreach-senior-eng`, `outreach-passive-pm`) and the agent picks the right
+  one based on the candidate profile
+- **Signal ②** — the recruiting agent's system prompt starts with company basics, then accretes GDPR candidate data
+  handling (EU), EEOC adverse-impact checks (US), state- or country-specific pay transparency disclosure rules, and
+  rejection-letter compliance language (GDPR Article 22 governs automated decisions, EEOC governs discriminatory
+  language — a double constraint). All of this is **procedural compliance content** that should be split into
+  separate skills loaded on demand
+- **Signal ③** — if the same "EEOC adverse-impact checklist" lives separately in the sourcing, screening, and offer
+  agents, three drifting copies will exist within six months. As a skill, it becomes a single source — whoever
+  edits it owns the change
+
+Recruiting is just one example — any industry that combines **process flow + multiple roles + compliance
+constraints** (healthcare, legal, financial customer support, insurance) maps to the same pattern: turn each
+repeatedly-used procedural artifact into a skill.
+
+---
+
+A skill isn't "another container for prompts" — it's the tool that turns *when to load* from **static
+concatenation** into a **runtime decision**. That's what separates skills from "stitching markdown into the system
+prompt." The next section unpacks the runtime mechanism.
 
 ---
 
@@ -205,6 +246,18 @@ L1 listing and responds that no matching skill exists. No hallucination, no atte
 Skills are version-controllable with git. Teams can maintain shared skill libraries, tag releases, and load them into
 any agent that follows the spec. Over time, as meta skills generate new skills that get tested and refined, the library
 grows without manual authoring -- an agent-driven flywheel for capability building.
+
+---
+
+## What to Read Next
+
+Branch by your role:
+
+- To learn **how to author a Skill** → [Design Patterns](/docs/en/agent-skills/design-patterns) (5 structural templates)
+  + [Writing Guide](/docs/en/agent-skills/writing-skills) (the draft → test → iterate authoring loop)
+- To **integrate the Skill mechanism into your own agent system** →
+  [Integration Guide](/docs/zh-cn/agent-skills/integrating-skills) (top-level architecture choices, 7 core decisions,
+  the self-evolution flywheel — currently zh-cn only, English mirror coming)
 
 ---
 

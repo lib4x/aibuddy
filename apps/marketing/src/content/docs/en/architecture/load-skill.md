@@ -1,7 +1,7 @@
 ---
 title: Skill Loading
 description:
-  Progressive skill loading via the load_skill tool — two-phase discovery and on-demand content loading following the
+  Progressive skill loading via the view_skill tool — two-phase discovery and on-demand content loading following the
   agentskills.io specification
 lang: en
 order: 14
@@ -9,11 +9,16 @@ order: 14
 
 ## Overview
 
-The `load_skill` tool implements **progressive skill loading** — a two-phase pattern that keeps the agent's baseline
-prompt small while making arbitrarily deep domain knowledge available on demand. It follows the
+The `view_skill(name, path?)` tool implements **progressive skill loading** — a two-phase pattern that keeps the
+agent's baseline prompt small while making arbitrarily deep domain knowledge available on demand. It follows the
 [agentskills.io specification](https://agentskills.io/specification).
 
-The tool resides in `@zapvol/backend/src/agent/tools/load-skill.tool.ts`, with the skill registry in
+When `path` is omitted, the tool loads `SKILL.md` (full L2 instructions); when present, it reads the resource at that
+path (L3 reference material). One tool covers both "load skill" and "read referenced file" actions, avoiding the L1
+token cost of a separate `view_skill` + `read_skill_resource` pair. Design rationale: see
+[Integration Guide](/docs/zh-cn/agent-skills/integrating-skills#36-l3-访问--skill-怎么读引用文件).
+
+The tool resides in `@zapvol/backend/src/agent/tools/view-skill.tool.ts`, with the skill registry in
 `skill-registry.ts`.
 
 ---
@@ -26,7 +31,7 @@ At agent startup, the skill registry scans the skills directory and injects a li
 (L3 Tool Instructions layer):
 
 ```
-### Skills: `load_skill`
+### Skills: `view_skill`
 
 Available Skills:
 - **market-research**: Systematic market analysis with competitive intelligence
@@ -38,9 +43,10 @@ Each entry costs ~20–30 tokens. Even with 50 skills, the total L3 overhead sta
 
 ### Phase 2 — Full Content on Demand
 
-When the agent recognizes a user task matching a skill's domain, it calls `load_skill(skill_name="market-research")`.
-The tool reads the full `SKILL.md` content via the sandbox and returns it as the tool result. The agent then follows the
-skill's instructions.
+When the agent recognizes a user task matching a skill's domain, it calls `view_skill(name="market-research")` (path
+omitted). The tool reads the full `SKILL.md` content via the sandbox and returns it as the tool result. The agent then
+follows the skill's instructions; if the skill body references `references/x.md`, the agent calls
+`view_skill(name="market-research", path="references/x.md")` to fetch it on demand.
 
 This deferred loading means **only activated skills consume context window space**.
 
@@ -130,15 +136,18 @@ Package names are validated against a safe-character regex to prevent shell inje
 
 ## Compaction
 
-When context compression occurs, the `load_skill` output (which can be large — full skill instructions) is compacted to
-metadata only:
+When context compression occurs, the output of `view_skill` **path-omitted calls** (which can be large — full skill
+instructions) is compacted to metadata only:
 
 | Before                                | After                                                      |
 | ------------------------------------- | ---------------------------------------------------------- |
 | Full skill content (500–2,000 tokens) | `{ skillName, path, totalChars, totalLines }` (~20 tokens) |
 
 The compacted form tells the LLM what skill was loaded without preserving the full instructions. If the agent needs the
-instructions again, it can call `load_skill` once more.
+instructions again, it can call `view_skill(name)` once more.
+
+Calls with a `path` argument (L3 resource reads) are out of scope for this mechanism — they are treated as ordinary
+file-read tool results and handled by the generic compaction strategy.
 
 ---
 
@@ -160,10 +169,10 @@ This prevents large skill files from bloating the client-side message payload.
 
 ## Integration Points
 
-| System            | How load_skill integrates                                            |
-| ----------------- | -------------------------------------------------------------------- |
-| **Prompt (L3)**   | `prompt()` injects skill listing if `sandbox.skillsDir` is set       |
-| **Tool Registry** | Dynamic input schema with skill name enum from scanned directory     |
-| **Compaction**    | `compact()` reduces loaded content to metadata summary               |
-| **Client Stream** | `toClientOutput()` returns "Skill activated" stub                    |
-| **Sandbox**       | Files read through `sandbox.readFile()` — works across all providers |
+| System            | How view_skill integrates                                                       |
+| ----------------- | ------------------------------------------------------------------------------- |
+| **Prompt (L3)**   | `prompt()` injects skill listing if `sandbox.skillsDir` is set                  |
+| **Tool Registry** | Dynamic input schema: `name` enum from scanned directory, `path` optional       |
+| **Compaction**    | `compact()` reduces path-omitted call output to metadata summary                |
+| **Client Stream** | `toClientOutput()` returns "Skill activated" stub                               |
+| **Sandbox**       | Files read through `sandbox.readFile()` — works across all providers            |

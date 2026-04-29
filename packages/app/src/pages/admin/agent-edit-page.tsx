@@ -13,7 +13,6 @@ import {
   getAgentIconPreset,
   getIconColor,
 } from "@/components/agent-icon-presets";
-import { Island } from "@/components/layout/island";
 import { NavPanelHeader } from "@/components/layout/nav-panel-header";
 import { PageBreadcrumb } from "@/components/layout/page-breadcrumb";
 import { Badge } from "@/components/ui/badge";
@@ -367,24 +366,24 @@ export function AgentEditPage({ id }: { id: string }) {
 
   if (isLoading) {
     return (
-      <Island className="flex flex-1 items-center justify-center">
+      <div className="flex flex-1 items-center justify-center overflow-hidden">
         <Loader2 className="text-muted-foreground size-6 animate-spin" />
-      </Island>
+      </div>
     );
   }
 
   if (!agent) {
     return (
-      <Island className="flex flex-1 items-center justify-center">
+      <div className="flex flex-1 items-center justify-center overflow-hidden">
         <p className="text-muted-foreground text-sm">{t("agents.notFound")}</p>
-      </Island>
+      </div>
     );
   }
 
   const toolCount = allToolsEnabled ? TOOL_CONFIG_METAS.length : tools.length;
 
   return (
-    <Island className="flex flex-1 flex-col overflow-hidden">
+    <div className="flex flex-1 flex-col overflow-hidden">
       {/* ── Header ── */}
       <NavPanelHeader
         left={
@@ -518,7 +517,7 @@ export function AgentEditPage({ id }: { id: string }) {
                     <div className="flex flex-wrap gap-1">
                       {group.tools.map((tool) => {
                         const on = allToolsEnabled || tools.includes(tool.key);
-                        const locked = !allToolsEnabled && tool.key === "load_skill" && enabledSkills.length > 0;
+                        const locked = !allToolsEnabled && tool.key === "view_skill" && enabledSkills.length > 0;
                         return (
                           <ToolChip
                             key={tool.key}
@@ -592,8 +591,8 @@ export function AgentEditPage({ id }: { id: string }) {
                 selected={enabledSkills}
                 onChange={(next) => {
                   setEnabledSkills(next);
-                  if (next.length > 0 && !allToolsEnabled && !tools.includes("load_skill")) {
-                    setTools((p) => [...p, "load_skill"]);
+                  if (next.length > 0 && !allToolsEnabled && !tools.includes("view_skill")) {
+                    setTools((p) => [...p, "view_skill"]);
                   }
                   d();
                 }}
@@ -677,6 +676,6 @@ export function AgentEditPage({ id }: { id: string }) {
           />
         </div>
       </div>
-    </Island>
+    </div>
   );
 }

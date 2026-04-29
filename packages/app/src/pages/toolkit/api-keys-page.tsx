@@ -4,7 +4,6 @@ import { useTranslation } from "react-i18next";
 
 import { providerMetaMap, SUPPORTED_PROVIDERS, type ApiKeyInfo, type Model } from "@zapvol/common";
 
-import { Island } from "@/components/layout/island";
 import { NavPanelHeader } from "@/components/layout/nav-panel-header";
 import { PageBreadcrumb } from "@/components/layout/page-breadcrumb";
 import { ModelFormDialog, type ModelFormValues } from "@/components/model/model-form-dialog";
@@ -61,7 +60,7 @@ export function ApiKeysPage() {
   const selectedProvider = activeProvider ? SUPPORTED_PROVIDERS.find((p) => p.id === activeProvider) : null;
 
   return (
-    <Island className="flex flex-1 flex-col">
+    <div className="flex flex-1 flex-col overflow-hidden">
       <NavPanelHeader
         left={
           <PageBreadcrumb
@@ -210,7 +209,7 @@ export function ApiKeysPage() {
           </DialogContent>
         </Dialog>
       </ScrollArea>
-    </Island>
+    </div>
   );
 }
 

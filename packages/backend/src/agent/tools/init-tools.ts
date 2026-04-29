@@ -80,7 +80,7 @@ export const ALL_TOOL_KEYS = [
   "exa_company_search",
   "tool_search",
   "reflect",
-  "load_skill",
+  "view_skill",
   "memory",
 ] as const;
 

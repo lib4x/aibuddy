@@ -14,7 +14,7 @@ description_zh:
   文件的操作。
 license: Proprietary. LICENSE.txt has complete terms
 metadata:
-  myna:
+  zapvol:
     dependencies:
       python: [defusedxml, lxml, Pillow]
       node: [pptxgenjs]

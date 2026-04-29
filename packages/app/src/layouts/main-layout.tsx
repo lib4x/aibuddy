@@ -39,8 +39,10 @@ export function MainLayout() {
         <div className="bg-sidebar-nav flex flex-1 overflow-hidden">
           <NavPrimary />
           <div className="flex flex-1 gap-0.5 overflow-hidden py-1 pr-1">
-            <NavSecondary />
-            <Outlet />
+            <div className="bg-background flex flex-1 overflow-hidden rounded-md">
+              <NavSecondary />
+              <Outlet />
+            </div>
             {isEvalOpen && <PromptEvaluatorPanel />}
             {isAIOpen && <AIAssistantPanel />}
           </div>

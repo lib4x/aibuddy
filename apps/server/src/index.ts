@@ -8,6 +8,7 @@ import { cors } from "hono/cors";
 import { createTaskService, initToolRegistry, skillRegistry } from "@zapvol/backend";
 
 import { globalErrorHandler } from "@/lib/error-handler";
+import { h } from "@/lib/h";
 import { logger } from "@/lib/logger";
 import type { AppEnv } from "@/lib/types";
 import { db } from "@/db";
@@ -84,6 +85,10 @@ const browserTaskEntrypoint = createBrowserTaskEntrypoint({
 browserBridgePool.setOnUserTaskTrigger((userId, event) => {
   void browserTaskEntrypoint.trigger(userId, event);
 });
+
+// Liveness probe — used by Railway healthcheck and load balancer.
+// Public, no auth, no DB call (DB is checked by separate /health/ready if needed).
+app.get("/health", h({}, async () => ({ ok: true })));
 
 // Routes — auth handled per-route via h() declarations
 app.route("/api/auth", authRoute);

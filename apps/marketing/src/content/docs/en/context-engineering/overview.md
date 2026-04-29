@@ -1,8 +1,8 @@
 ---
-title: "Context Engineering"
+title: Overview
 description:
-  The shift from prompt engineering to context engineering — why an agent's attention budget is a finite resource and
-  how the three pillars (prompt, memory, context lifecycle) compose
+  All readers — the shift from prompt engineering to context engineering — why an agent's attention budget is a finite
+  resource and how the three pillars (prompt, memory, context lifecycle) compose
 lang: en
 order: 1
 ---
@@ -75,6 +75,12 @@ window within budget. Triggers, spectrum, preservation, tuning, multi-agent coor
 comparison live there. It sits between Memory and Context Management in the reading order because it describes
 what happens when the content layer overflows, before the runtime layer that has to orchestrate around it.
 
+There is also **a cost-side concern that cuts across all three pillars and gets its own chapter**:
+**[Cache Point Design](/docs/en/context-engineering/prompt-caching)** — prompt cache hit rate directly determines
+how much a long-running agent actually costs per token. It is **not a fourth pillar**; it is a cross-cutting topic
+that depends on **Pillar 1's prompt block layout** and **the compaction spectrum**. It comes immediately after
+compaction in the reading order, because compaction design directly determines whether the cache can hit.
+
 The three pillars are not independent:
 
 - Memory writes are loaded by context management as the loop progresses; good memory is useless if the context manager
@@ -120,7 +126,10 @@ and it's enough to catch most of the failures that show up in production.
 
 ## Reading Guide
 
-Read in order if you are new to the topic; each pillar assumes the previous ones as vocabulary.
+Read in sidebar order; below the seven body docs are grouped into three clusters that explain why the order is what
+it is.
+
+**Three pillars — the core design space of agent context engineering:**
 
 1. **[Prompt Design](/docs/en/context-engineering/prompt-design)** — The static skeleton. How to find the right
    altitude, structure instructions so the model can parse them, use examples as the primary steering tool, and order
@@ -130,21 +139,30 @@ Read in order if you are new to the topic; each pillar assumes the previous ones
    memory types (episodic, semantic, procedural, working), when to write vs. when to retrieve, structured notes as
    durable planning state, and how memory invalidates.
 
-3. **[Compaction](/docs/en/context-engineering/compaction)** — The operation that fires when the window can no
-   longer hold what it needs: the compression spectrum, trigger strategies, preservation policy, custom
-   instructions, design extensions (multi-agent / caching / recovery), and a cross-framework reference.
-
-4. **[Context Management](/docs/en/context-engineering/context-management)** — The runtime discipline that
+3. **[Context Management](/docs/en/context-engineering/context-management)** — The runtime discipline that
    integrates everything above. Attention budgets, just-in-time loading, progressive disclosure, sub-agents as a
    context-engineering tool, checkpointing, and failure modes.
 
-**And two capstones** that turn theory into practice:
+**Two deep dives — sub-topics heavy enough to deserve their own chapters, slotted between Pillar 2 and Pillar 3 in
+the sidebar:**
 
-- **[Case Study: Claude's Design Prompt](/docs/en/context-engineering/case-study)** — a close reading of a real
-  ~340-line production system prompt, naming every design move worth learning from. Theory in action.
-- **[From Case to Paradigm](/docs/en/context-engineering/paradigm)** — the method distilled out of that reading:
-  a 10-step design procedure, plus how the same invariants extend from a single monolithic prompt to composed,
-  runtime-assembled architectures.
+4. **[Compaction](/docs/en/context-engineering/compaction)** — Pillar 3's overflow handling sub-topic. What fires
+   when the window can no longer hold what it needs: the compression spectrum, trigger strategies, preservation
+   policy, custom instructions, design extensions (multi-agent / caching / recovery), and a cross-framework
+   reference. **Comes before runtime composition because it describes what happens when the content layer overflows.**
+
+5. **[Cache Point Design](/docs/en/context-engineering/prompt-caching)** — The cross-cutting cost topic that
+   determines per-token cost. Block model, four breakpoint placements, eight design moves, knock-on effects of
+   compaction on cache. **Depends on Pillar 1's prompt layout and the previous chapter's compaction strategy.**
+
+**Two capstones — turning theory into practice:**
+
+6. **[Case Study: Claude's Design Prompt](/docs/en/context-engineering/case-study)** — a close reading of a real
+   ~340-line production system prompt, naming every design move worth learning from. Theory in action.
+
+7. **[From Case to Paradigm](/docs/en/context-engineering/paradigm)** — the method distilled out of that reading:
+   a 10-step design procedure, plus how the same invariants extend from a single monolithic prompt to composed,
+   runtime-assembled architectures.
 
 If you are looking for Zapvol's specific implementation (compaction tiers, memory service, prompt registry), see
 [Architecture](/docs/en/architecture/overview) — this section is the design theory, not the code walkthrough.

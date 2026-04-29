@@ -1,6 +1,6 @@
 ---
-title: 5 Skill Design Patterns
-description: Five reusable structural templates for organizing SKILL.md content in agent systems
+title: Design Patterns
+description: Skill authors — 5 structural templates (Tool Wrapper / Generator / Reviewer / Inversion / Pipeline)
 lang: en
 order: 2
 ---

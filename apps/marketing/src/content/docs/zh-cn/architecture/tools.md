@@ -80,7 +80,7 @@ export interface ServerToolConfig {
 | -------------- | ------------------------------------------------------------------------------------------------------ |
 | `reflect`      | 内部推理步骤 — 让模型在不产生用户可见输出的情况下进行思考                                              |
 | `task`         | 子 Agent 派生（实验性） — 将子任务委派给专门的 Agent                                                   |
-| `load_skill`   | 按需从技能注册表加载完整的 L2 技能指令                                                                 |
+| `view_skill`   | `view_skill(name, path?)` — path 缺省时加载 L2 SKILL.md，path 存在时读 L3 资源文件                    |
 | `memory`（组） | `save_memory` + `recall_memory` — 跨会话持久记忆（[详细文档](/docs/zh-cn/architecture/memory-system)） |
 
 ---

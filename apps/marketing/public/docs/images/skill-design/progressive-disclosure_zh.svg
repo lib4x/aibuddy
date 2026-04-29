@@ -140,10 +140,10 @@
   <text x="455" y="204" text-anchor="middle" font-size="9" font-weight="600" dominant-baseline="central" class="text-primary">始终加载</text>
 
   <text x="575" y="204" text-anchor="middle" font-size="9" font-weight="400" dominant-baseline="central" class="text-secondary">按需加载</text>
-  <text x="575" y="218" text-anchor="middle" font-size="9" font-weight="400" dominant-baseline="central" class="text-secondary">通过 load_skill</text>
+  <text x="575" y="218" text-anchor="middle" font-size="9" font-weight="400" dominant-baseline="central" class="text-secondary">通过 view_skill</text>
 
   <text x="695" y="204" text-anchor="middle" font-size="9" font-weight="400" dominant-baseline="central" class="text-secondary">按需加载，通过</text>
-  <text x="695" y="218" text-anchor="middle" font-size="9" font-weight="400" dominant-baseline="central" class="text-secondary">load_skill_resource</text>
+  <text x="695" y="218" text-anchor="middle" font-size="9" font-weight="400" dominant-baseline="central" class="text-secondary">view_skill_resource</text>
 
   <!-- Bottom text -->
   <text x="570" y="248" text-anchor="middle" font-size="10" font-weight="600" dominant-baseline="central" class="text-secondary">20 个技能 = ~1,000 tokens (仅 L1)</text>

@@ -1,8 +1,6 @@
 ---
-title: "From Case to Paradigm"
-description:
-  A 10-step method distilled from the case study, followed by the elevation from single-prompt design to composed
-  architectures — same invariants, different assembly
+title: From Case to Paradigm
+description: "Agent system authors — a 10-step method distilled from the case study, followed by the elevation from single-prompt design to composed architectures: same invariants, different assembly"
 lang: en
 order: 8
 ---

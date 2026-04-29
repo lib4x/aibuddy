@@ -162,7 +162,7 @@ const steps = [
                 </div>
               </div>
 
-              <!-- agent turn: reasoning → load_skill → write_todos -->
+              <!-- agent turn: reasoning → view_skill → write_todos -->
               <div class="chat-turn turn-agent">
                 <div class="turn-body">
                   <details class="turn-reasoning">
@@ -177,10 +177,10 @@ const steps = [
                     </div>
                   </details>
 
-                  <!-- tool pill: load_skill (inline, Sparkles icon) -->
+                  <!-- tool pill: view_skill (inline, Sparkles icon) -->
                   <div class="tool-pill">
                     <Icon name="ph:sparkle-bold" class="h-3.5 w-3.5 text-accent" />
-                    <span class="tool-label"><span class="cat">Skills</span> · <span class="name">load_skill</span></span>
+                    <span class="tool-label"><span class="cat">Skills</span> · <span class="name">view_skill</span></span>
                     <span class="tool-arg">rest-api</span>
                     <span class="tool-meta"><span class="dot-ok"></span>loaded · 1,284 tokens</span>
                   </div>
@@ -208,12 +208,12 @@ const steps = [
 
             <div class="panel-shell-source">
               <div class="source-card-tabs">
-                <button type="button" class="source-card-tab is-active" data-source-tab="plan-skill">load_skill</button>
+                <button type="button" class="source-card-tab is-active" data-source-tab="plan-skill">view_skill</button>
                 <button type="button" class="source-card-tab" data-source-tab="plan-todos">write_todos</button>
               </div>
               <div class="source-card-body">
                 <div class="source-panel is-active" data-source-panel="plan-skill">
-                  <pre><code><span class="code-keyword">await</span> <span class="code-fn">load_skill</span>(&#123;
+                  <pre><code><span class="code-keyword">await</span> <span class="code-fn">view_skill</span>(&#123;
   skill_name: <span class="code-string">'rest-api'</span>,
   version: <span class="code-string">'&gt;=1.0'</span>,
   if_missing: <span class="code-string">'skip'</span>,

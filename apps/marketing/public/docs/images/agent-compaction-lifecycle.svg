@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 820 1080" font-family="'Recursive Variable', ui-monospace, monospace">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 820 1110" font-family="'Recursive Variable', ui-monospace, monospace">
   <style>
     @font-face {
       font-family: 'Recursive Variable';
@@ -74,7 +74,7 @@
     </marker>
   </defs>
 
-  <rect width="820" height="1080" class="bg"/>
+  <rect width="820" height="1110" class="bg"/>
 
   <!-- Title -->
   <text x="410" y="30" text-anchor="middle" dominant-baseline="central" font-size="16" font-weight="700" class="text-primary">Compaction Lifecycle Across Rounds</text>
@@ -85,18 +85,18 @@
   <text x="80" y="102" dominant-baseline="central" font-size="12" font-weight="700" class="text-primary">Rn Entry — prior checkpoint (read from TaskMetadata)</text>
   <text x="80" y="122" dominant-baseline="central" font-size="10" class="text-secondary">compactedRounds: { summarized: 2, dropped: 0 }</text>
   <text x="80" y="138" dominant-baseline="central" font-size="10" class="text-secondary">compactedToolIds: [tc1, tc2, tc3]          ← cumulative across R1..R_{n-1}</text>
-  <text x="80" y="154" dominant-baseline="central" font-size="10" class="text-secondary">compactedStageIds: [anchor1]               contextTokens: 72000</text>
+  <text x="80" y="154" dominant-baseline="central" font-size="10" class="text-secondary">compactedStageIds: [anchor1]               lastStepTotalTokens: 72000</text>
 
   <!-- Arrow 1 -->
   <line x1="410" y1="172" x2="410" y2="204" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
   <text x="420" y="188" dominant-baseline="central" font-size="9" class="text-secondary">read</text>
 
-  <!-- ═══════ Band 2: restoreMessages ═══════ -->
+  <!-- ═══════ Band 2: prepareInitialMessages ═══════ -->
   <rect x="60" y="212" width="700" height="90" rx="8" class="box-ai"/>
-  <text x="80" y="234" dominant-baseline="central" font-size="12" font-weight="700" class="text-primary">restoreMessages — eager 3-layer restoration (single pass)</text>
-  <text x="80" y="254" dominant-baseline="central" font-size="10" class="text-secondary">• round layer:  apply compactedRounds.{summarized, dropped} → mark oldest K rounds as summary/dropped</text>
-  <text x="80" y="270" dominant-baseline="central" font-size="10" class="text-secondary">• tool layer:    for parts with toolCallId ∈ compactedToolIds → read .compact.json → splice compact</text>
-  <text x="80" y="286" dominant-baseline="central" font-size="10" class="text-secondary">→ initialModelMessages ≡ state at end of R_{n-1}   +   roundFallbacks[] for further consumption</text>
+  <text x="80" y="234" dominant-baseline="central" font-size="12" font-weight="700" class="text-primary">prepareInitialMessages — eager 3-layer restoration (single pass)</text>
+  <text x="80" y="254" dominant-baseline="central" font-size="9" class="text-secondary">• round layer:  apply compactedRounds.{summarized, dropped} → mark oldest K rounds as summary/dropped</text>
+  <text x="80" y="270" dominant-baseline="central" font-size="9" class="text-secondary">• tool layer:    toolCallId ∈ compactedToolIds → .compact.json → splice  ·  • stage layer: anchorToolCallId ∈ compactedStageIds → .stage.json → rebuild</text>
+  <text x="80" y="286" dominant-baseline="central" font-size="9" class="text-secondary">→ initialModelMessages ≡ state at end of R_{n-1}   +   crCandidates[] for further consumption</text>
 
   <!-- Arrow 2 -->
   <line x1="410" y1="304" x2="410" y2="336" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
@@ -105,8 +105,8 @@
   <!-- ═══════ Band 3: createStepCompactor — fresh closure state ═══════ -->
   <rect x="60" y="344" width="700" height="86" rx="8" class="box-ai"/>
   <text x="80" y="366" dominant-baseline="central" font-size="12" font-weight="700" class="text-primary">createStepCompactor — fresh closure state (reset each round)</text>
-  <text x="80" y="386" dominant-baseline="central" font-size="10" class="text-secondary">appliedFallbackCount = 0                   ← per-round counter, monotonic</text>
-  <text x="80" y="402" dominant-baseline="central" font-size="10" class="text-secondary">truncationState.tools = Set&lt;&gt;              ← per-round set, add-only</text>
+  <text x="80" y="386" dominant-baseline="central" font-size="10" class="text-secondary">appliedCrCount = 0                   ← per-round counter, monotonic</text>
+  <text x="80" y="402" dominant-baseline="central" font-size="10" class="text-secondary">toolCompactionState.applied = Set&lt;&gt;          ← per-round set, add-only</text>
   <text x="80" y="418" dominant-baseline="central" font-size="10" class="text-secondary">stageState.applied = Set&lt;&gt;                 ← per-round set, add-only</text>
 
   <!-- Arrow 3 -->
@@ -114,14 +114,14 @@
   <text x="420" y="447" dominant-baseline="central" font-size="9" class="text-secondary">per-step loop</text>
 
   <!-- ═══════ Band 4: prepareStep loop — the centerpiece ═══════ -->
-  <rect x="60" y="470" width="700" height="352" rx="8" class="box-tool"/>
+  <rect x="60" y="470" width="700" height="380" rx="8" class="box-tool"/>
   <text x="80" y="490" dominant-baseline="central" font-size="12" font-weight="700" class="text-primary">prepareStep — runs every step, idempotent replay + incremental additions</text>
 
   <!-- Phase 1: Replay (always runs) -->
   <rect x="80" y="504" width="660" height="72" rx="8" class="box-neutral"/>
   <text x="96" y="522" dominant-baseline="central" font-size="11" font-weight="700" class="text-primary">Phase 1 — Replay (always, deterministic, pure)</text>
-  <text x="96" y="540" dominant-baseline="central" font-size="9" class="text-secondary">applyFallbacks(allMessages, roundFallbacks, appliedFallbackCount) — pure function, ORIGINAL positions + cumulative delta</text>
-  <text x="96" y="554" dominant-baseline="central" font-size="9" class="text-secondary">applyToolRestoration(state.tools)         — reads .compact.json for each id → splice compact part</text>
+  <text x="96" y="540" dominant-baseline="central" font-size="9" class="text-secondary">applyCrCandidates(allMessages, crCandidates, appliedCrCount) — pure function, ORIGINAL positions + cumulative delta</text>
+  <text x="96" y="554" dominant-baseline="central" font-size="9" class="text-secondary">applyToolRestoration(state.applied)         — reads .compact.json for each id → splice compact part</text>
   <text x="96" y="568" dominant-baseline="central" font-size="9" class="text-secondary">applyStageRestorationAllRounds(state.applied) — reads .stage.json for each id → replace group with summary</text>
 
   <!-- Phase 2: Budget check -->
@@ -131,61 +131,68 @@
   <!-- Separator -->
   <text x="410" y="626" text-anchor="middle" dominant-baseline="central" font-size="10" font-weight="600" class="text-primary">— if over budget, the three new-compression paths grow state —</text>
 
-  <!-- Phase 3: consume more (new roundCompact) -->
+  <!-- Phase 3: Ct (new tool) -->
   <rect x="80" y="638" width="215" height="70" rx="8" class="box-warn"/>
-  <text x="96" y="656" dominant-baseline="central" font-size="10" font-weight="700" class="text-primary">Phase 3 — Consume more</text>
-  <text x="96" y="672" dominant-baseline="central" font-size="9" class="text-secondary">appliedFallbackCount++</text>
-  <text x="96" y="686" dominant-baseline="central" font-size="9" class="text-secondary">→ replay again at new count</text>
-  <text x="96" y="700" dominant-baseline="central" font-size="9" class="text-secondary">(Rn-1 protection preserved)</text>
+  <text x="96" y="656" dominant-baseline="central" font-size="10" font-weight="700" class="text-primary">Phase 3 — Ct (new tool)</text>
+  <text x="96" y="672" dominant-baseline="central" font-size="9" class="text-secondary">compactTools → compactor.compact()</text>
+  <text x="96" y="686" dominant-baseline="central" font-size="9" class="text-secondary">state.applied.add(newToolCallId)</text>
+  <text x="96" y="700" dominant-baseline="central" font-size="9" class="text-secondary">writes .compact.json for newId</text>
 
-  <!-- Phase 4: new tool -->
+  <!-- Phase 4: Cs (new stage / linear cutoff) -->
   <rect x="302" y="638" width="215" height="70" rx="8" class="box-warn"/>
-  <text x="318" y="656" dominant-baseline="central" font-size="10" font-weight="700" class="text-primary">Phase 4 — New tool</text>
-  <text x="318" y="672" dominant-baseline="central" font-size="9" class="text-secondary">truncateTools → compactor.compact()</text>
-  <text x="318" y="686" dominant-baseline="central" font-size="9" class="text-secondary">state.tools.add(newId)</text>
-  <text x="318" y="700" dominant-baseline="central" font-size="9" class="text-secondary">writes .compact.json for newId</text>
+  <text x="318" y="656" dominant-baseline="central" font-size="10" font-weight="700" class="text-primary">Phase 4 — Cs (new stage)</text>
+  <text x="318" y="672" dominant-baseline="central" font-size="9" class="text-secondary">summarize → LLM / cache hit</text>
+  <text x="318" y="686" dominant-baseline="central" font-size="9" class="text-secondary">state.applied.add(newAnchor)</text>
+  <text x="318" y="700" dominant-baseline="central" font-size="9" class="text-secondary">writes .stage.json for newAnchor</text>
 
-  <!-- Phase 5: new stage -->
+  <!-- Phase 5: Cr (consume more fallback) -->
   <rect x="524" y="638" width="216" height="70" rx="8" class="box-warn"/>
-  <text x="540" y="656" dominant-baseline="central" font-size="10" font-weight="700" class="text-primary">Phase 5 — New stage</text>
-  <text x="540" y="672" dominant-baseline="central" font-size="9" class="text-secondary">summarize → LLM / cache hit</text>
-  <text x="540" y="686" dominant-baseline="central" font-size="9" class="text-secondary">state.applied.add(newAnchor)</text>
-  <text x="540" y="700" dominant-baseline="central" font-size="9" class="text-secondary">writes .stage.json for newAnchor</text>
+  <text x="540" y="656" dominant-baseline="central" font-size="10" font-weight="700" class="text-primary">Phase 5 — Cr (consume more)</text>
+  <text x="540" y="672" dominant-baseline="central" font-size="9" class="text-secondary">appliedCrCount++</text>
+  <text x="540" y="686" dominant-baseline="central" font-size="9" class="text-secondary">→ replay again at new count</text>
+  <text x="540" y="700" dominant-baseline="central" font-size="9" class="text-secondary">(K_RECENT-protected R skipped)</text>
+
+  <!-- Phase 6: D1 dropTools (last-resort placeholder) -->
+  <rect x="80" y="716" width="660" height="34" rx="8" class="box-coord"/>
+  <text x="96" y="733" dominant-baseline="central" font-size="10" font-weight="700" class="text-primary">Phase 6 — D1 dropTools (LLM-free guardrail)</text>
+  <text x="270" y="733" dominant-baseline="central" font-size="9" class="text-secondary">: replace remaining tool parts with fixed placeholder · state.applied.add(droppedId) · writes .compact.json · stop at budget</text>
 
   <!-- Growth annotation -->
-  <text x="410" y="728" text-anchor="middle" dominant-baseline="central" font-size="10" font-weight="600" class="text-primary">state Sets monotonically grow — only add, never remove</text>
+  <text x="410" y="772" text-anchor="middle" dominant-baseline="central" font-size="10" font-weight="600" class="text-primary">state Sets monotonically grow — only add, never remove</text>
 
-  <!-- Replay-feedback arrow (right-angle): after Phase 3/4/5 updates state, next step's Phase 1 picks it up -->
+  <!-- Replay-feedback arrow (right-angle): after Phase 3/4/5/6 updates state, next step's Phase 1 picks it up -->
   <path d="M 740 672 H 770 V 516 H 740" class="arrow" stroke-width="1" fill="none" stroke-dasharray="4,3" marker-end="url(#arr)"/>
-  <text x="720" y="752" text-anchor="end" dominant-baseline="central" font-size="9" font-style="italic" class="text-secondary">next step's replay reads the grown state</text>
 
   <!-- Invariant box -->
-  <rect x="80" y="770" width="660" height="40" rx="8" class="box-neutral"/>
-  <text x="96" y="786" dominant-baseline="central" font-size="10" font-weight="700" class="text-primary">Prefix byte-identity invariant</text>
-  <text x="96" y="802" dominant-baseline="central" font-size="9" class="text-secondary">messages[0 .. initialMessageCount + appliedFallbackCount - 1] are byte-equal across consecutive steps when state unchanged → Anthropic cache hits</text>
+  <rect x="80" y="790" width="660" height="40" rx="8" class="box-neutral"/>
+  <text x="96" y="806" dominant-baseline="central" font-size="10" font-weight="700" class="text-primary">Prefix byte-identity invariant</text>
+  <text x="96" y="822" dominant-baseline="central" font-size="9" class="text-secondary">messages[0 .. summarizedRoundCount + appliedCrCount - 1] are byte-equal across consecutive steps when state unchanged → Anthropic cache hits</text>
+
+  <!-- Replay-arrow annotation (placed outside band 4 to avoid overlap) -->
+  <text x="780" y="846" text-anchor="end" dominant-baseline="central" font-size="9" font-style="italic" class="text-secondary">next step's replay reads the grown state ↑</text>
 
   <!-- Arrow 4 -->
-  <line x1="410" y1="824" x2="410" y2="856" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
-  <text x="420" y="840" dominant-baseline="central" font-size="9" class="text-secondary">stream drains</text>
+  <line x1="410" y1="852" x2="410" y2="884" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
+  <text x="420" y="868" dominant-baseline="central" font-size="9" class="text-secondary">stream drains</text>
 
-  <!-- ═══════ Band 5: captureCompactionCheckpoint ═══════ -->
-  <rect x="60" y="864" width="700" height="82" rx="8" class="box-ai"/>
-  <text x="80" y="884" dominant-baseline="central" font-size="12" font-weight="700" class="text-primary">captureCompactionCheckpoint — union with prior, not overwrite</text>
-  <text x="80" y="904" dominant-baseline="central" font-size="10" class="text-secondary">compactedRounds.summarized = planCompactedRounds.summarized + stepCompactor.roundCompactedCount     (plan + runtime)</text>
-  <text x="80" y="920" dominant-baseline="central" font-size="10" class="text-secondary">compactedToolIds   = new Set([...priorCheckpoint.toolIds, ...state.tools])      ← union dedup</text>
-  <text x="80" y="936" dominant-baseline="central" font-size="10" class="text-secondary">compactedStageIds  = new Set([...priorCheckpoint.stageIds, ...state.applied])   ← union dedup</text>
+  <!-- ═══════ Band 5: captureCheckpoint ═══════ -->
+  <rect x="60" y="892" width="700" height="82" rx="8" class="box-ai"/>
+  <text x="80" y="912" dominant-baseline="central" font-size="12" font-weight="700" class="text-primary">captureCheckpoint — union with prior, not overwrite</text>
+  <text x="80" y="932" dominant-baseline="central" font-size="10" class="text-secondary">compactedRounds.summarized = setupCompactedRounds.summarized + stepCompactor.roundCompactedCount     (setup + runtime)</text>
+  <text x="80" y="948" dominant-baseline="central" font-size="10" class="text-secondary">compactedToolIds   = new Set([...priorCheckpoint.toolIds, ...state.applied])      ← union dedup</text>
+  <text x="80" y="964" dominant-baseline="central" font-size="10" class="text-secondary">compactedStageIds  = new Set([...priorCheckpoint.stageIds, ...state.applied])   ← union dedup</text>
 
   <!-- Arrow 5 -->
-  <line x1="410" y1="948" x2="410" y2="978" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
-  <text x="420" y="963" dominant-baseline="central" font-size="9" class="text-secondary">finalizeRound — atomic 4-field write</text>
+  <line x1="410" y1="976" x2="410" y2="1006" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
+  <text x="420" y="991" dominant-baseline="central" font-size="9" class="text-secondary">finalizeRound — atomic 3-field write</text>
 
   <!-- ═══════ Band 6: DB persisted → next round ═══════ -->
-  <rect x="60" y="986" width="700" height="78" rx="8" class="box-user"/>
-  <text x="80" y="1006" dominant-baseline="central" font-size="12" font-weight="700" class="text-primary">TaskMetadata updated → Rn+1 will start here (loops to top)</text>
-  <text x="80" y="1026" dominant-baseline="central" font-size="10" class="text-secondary">compactedRounds: { summarized: 3, dropped: 0 }    ← grown from 2</text>
-  <text x="80" y="1042" dominant-baseline="central" font-size="10" class="text-secondary">compactedToolIds: [tc1, tc2, tc3, tc4, tc5]       compactedStageIds: [anchor1, anchor2]   contextTokens: X</text>
+  <rect x="60" y="1014" width="700" height="78" rx="8" class="box-user"/>
+  <text x="80" y="1034" dominant-baseline="central" font-size="12" font-weight="700" class="text-primary">TaskMetadata updated → Rn+1 will start here (loops to top)</text>
+  <text x="80" y="1054" dominant-baseline="central" font-size="10" class="text-secondary">compactedRounds: { summarized: 3, dropped: 0 }    ← grown from 2</text>
+  <text x="80" y="1070" dominant-baseline="central" font-size="10" class="text-secondary">compactedToolIds: [tc1, tc2, tc3, tc4, tc5]       compactedStageIds: [anchor1, anchor2]   lastStepTotalTokens: X</text>
 
   <!-- Loop-back right-angle arrow (band 6 → band 1 right side) -->
-  <path d="M 760 1025 H 795 V 80 H 760" class="arrow" stroke-width="1" fill="none" stroke-dasharray="4,3" marker-end="url(#arr)"/>
+  <path d="M 760 1053 H 795 V 80 H 760" class="arrow" stroke-width="1" fill="none" stroke-dasharray="4,3" marker-end="url(#arr)"/>
   <text x="790" y="68" text-anchor="end" dominant-baseline="central" font-size="9" font-style="italic" class="text-secondary">Rn+1 reads this as its prior checkpoint</text>
 </svg>

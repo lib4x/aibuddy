@@ -1,8 +1,6 @@
 ---
-title: "Prompt Design"
-description:
-  The static skeleton — finding the right altitude, structuring instructions the model can actually parse, using
-  examples as the primary steering tool, and ordering prompt blocks so caching helps
+title: Prompt Design
+description: "Agent system authors — the static skeleton: finding the right altitude, structuring instructions the model can actually parse, using examples as the primary steering tool, and ordering prompt blocks so caching helps"
 lang: en
 order: 2
 ---

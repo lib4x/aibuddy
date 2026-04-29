@@ -1,0 +1,192 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 540" font-family="'Recursive Variable', ui-monospace, monospace">
+  <style>
+    @font-face {
+      font-family: 'Recursive Variable';
+      src: url('/fonts/recursive-latin-full.woff2') format('woff2-variations');
+      unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;
+      font-weight: 300 1000;
+      font-display: block;
+    }
+    @font-face {
+      font-family: 'Recursive Variable';
+      src: url('/fonts/recursive-latin-ext-full.woff2') format('woff2-variations');
+      unicode-range: U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF;
+      font-weight: 300 1000;
+      font-display: block;
+    }
+
+    text { font-variation-settings: "MONO" 1 }
+
+    .bg { fill: transparent }
+    .text-primary { fill: #1f2937 }
+    .text-secondary { fill: #6b7280 }
+    .arrow { stroke: #9ca3af; fill: none }
+    .arrow-head { fill: #9ca3af }
+    .spread { stroke: #d1d5db; fill: none }
+    .dashed { stroke: #d1d5db; stroke-dasharray: 4,3; fill: none }
+    .box-ai { fill: #c7d2fe }
+    .box-data { fill: #bfdbfe }
+    .box-tool { fill: #ccfbf1 }
+    .box-user { fill: #bbf7d0 }
+    .box-coord { fill: #fecdd3 }
+    .box-neutral { fill: #f9fafb; stroke: #d1d5db; stroke-width: 0.5 }
+
+    @media (prefers-color-scheme: dark) {
+      .text-primary { fill: #f3f4f6 }
+      .text-secondary { fill: #9ca3af }
+      .arrow { stroke: #6b7280 }
+      .arrow-head { fill: #6b7280 }
+      .spread { stroke: #4b5563 }
+      .dashed { stroke: #4b5563 }
+      .box-ai { fill: #1e1b4b }
+      .box-data { fill: #1e3a5f }
+      .box-tool { fill: #042f2e }
+      .box-user { fill: #052e16 }
+      .box-coord { fill: #4c0519 }
+      .box-neutral { fill: #111827; stroke: #374151 }
+    }
+
+    [data-theme="dark"] .text-primary { fill: #f3f4f6 }
+    [data-theme="dark"] .text-secondary { fill: #9ca3af }
+    [data-theme="dark"] .arrow { stroke: #6b7280 }
+    [data-theme="dark"] .arrow-head { fill: #6b7280 }
+    [data-theme="dark"] .spread { stroke: #4b5563 }
+    [data-theme="dark"] .dashed { stroke: #4b5563 }
+    [data-theme="dark"] .box-ai { fill: #1e1b4b }
+    [data-theme="dark"] .box-data { fill: #1e3a5f }
+    [data-theme="dark"] .box-tool { fill: #042f2e }
+    [data-theme="dark"] .box-user { fill: #052e16 }
+    [data-theme="dark"] .box-coord { fill: #4c0519 }
+    [data-theme="dark"] .box-neutral { fill: #111827; stroke: #374151 }
+    [data-theme="light"] .text-primary { fill: #1f2937 }
+    [data-theme="light"] .text-secondary { fill: #6b7280 }
+    [data-theme="light"] .arrow { stroke: #9ca3af }
+    [data-theme="light"] .arrow-head { fill: #9ca3af }
+    [data-theme="light"] .spread { stroke: #d1d5db }
+    [data-theme="light"] .dashed { stroke: #d1d5db }
+    [data-theme="light"] .box-ai { fill: #c7d2fe }
+    [data-theme="light"] .box-data { fill: #bfdbfe }
+    [data-theme="light"] .box-tool { fill: #ccfbf1 }
+    [data-theme="light"] .box-user { fill: #bbf7d0 }
+    [data-theme="light"] .box-coord { fill: #fecdd3 }
+    [data-theme="light"] .box-neutral { fill: #f9fafb; stroke: #d1d5db; stroke-width: 0.5 }
+  </style>
+
+  <defs>
+    <marker id="arr" viewBox="0 0 8 8" refX="7" refY="4"
+            markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 0 1 L 7 4 L 0 7 z" class="arrow-head"/>
+    </marker>
+  </defs>
+
+  <rect width="900" height="540" class="bg"/>
+
+  <!-- Title -->
+  <text x="450" y="32" class="text-primary" dominant-baseline="central" font-size="16" font-weight="700" text-anchor="middle">三种 Skills 集成形态</text>
+  <text x="450" y="54" class="text-secondary" dominant-baseline="central" font-size="11" text-anchor="middle">谁来决策"激活哪个 skill" — 模型 / 主 agent / harness</text>
+
+  <!-- ===== Column A: Tool ===== -->
+  <text x="150" y="90" class="text-primary" dominant-baseline="central" font-size="13" font-weight="700" text-anchor="middle">A. Tool 形态</text>
+  <text x="150" y="108" class="text-secondary" dominant-baseline="central" font-size="10" text-anchor="middle">模型决策</text>
+
+  <!-- Agent box -->
+  <rect x="65" y="130" width="170" height="48" rx="8" class="box-ai"/>
+  <text x="150" y="148" class="text-primary" dominant-baseline="central" font-size="12" font-weight="700" text-anchor="middle">Agent (模型)</text>
+  <text x="150" y="164" class="text-secondary" dominant-baseline="central" font-size="9" text-anchor="middle">看到 L1 列表 → 调工具</text>
+
+  <!-- Down arrow -->
+  <line x1="150" y1="178" x2="150" y2="208" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
+  <text x="160" y="194" class="text-secondary" dominant-baseline="central" font-size="9">view_skill()</text>
+
+  <!-- Tool box -->
+  <rect x="65" y="212" width="170" height="44" rx="8" class="box-tool"/>
+  <text x="150" y="234" class="text-primary" dominant-baseline="central" font-size="11" font-weight="600" text-anchor="middle">view_skill 工具</text>
+
+  <!-- Down arrow -->
+  <line x1="150" y1="256" x2="150" y2="282" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
+
+  <!-- Skill content as tool result -->
+  <rect x="65" y="286" width="170" height="44" rx="8" class="box-data"/>
+  <text x="150" y="302" class="text-primary" dominant-baseline="central" font-size="10" font-weight="600" text-anchor="middle">SKILL.md 正文</text>
+  <text x="150" y="318" class="text-secondary" dominant-baseline="central" font-size="9" text-anchor="middle">作为 tool result 回到上下文</text>
+
+  <!-- Trade-offs -->
+  <rect x="40" y="360" width="220" height="150" rx="8" class="box-neutral"/>
+  <text x="150" y="378" class="text-primary" dominant-baseline="central" font-size="10" font-weight="700" text-anchor="middle">取舍</text>
+  <text x="55" y="398" class="text-secondary" dominant-baseline="central" font-size="9">基线 token: 最低</text>
+  <text x="55" y="416" class="text-secondary" dominant-baseline="central" font-size="9">可观测性: 高</text>
+  <text x="55" y="434" class="text-secondary" dominant-baseline="central" font-size="9">压缩友好: 是</text>
+  <text x="55" y="452" class="text-secondary" dominant-baseline="central" font-size="9">弱模型风险: undertrigger</text>
+  <text x="55" y="478" class="text-primary" dominant-baseline="central" font-size="9" font-weight="600">适合: 通用对话 / 编程助手</text>
+
+  <!-- ===== Column B: Subagent ===== -->
+  <text x="450" y="90" class="text-primary" dominant-baseline="central" font-size="13" font-weight="700" text-anchor="middle">B. Subagent 形态</text>
+  <text x="450" y="108" class="text-secondary" dominant-baseline="central" font-size="10" text-anchor="middle">主 agent 委派</text>
+
+  <!-- Main agent -->
+  <rect x="365" y="130" width="170" height="48" rx="8" class="box-ai"/>
+  <text x="450" y="148" class="text-primary" dominant-baseline="central" font-size="12" font-weight="700" text-anchor="middle">主 Agent</text>
+  <text x="450" y="164" class="text-secondary" dominant-baseline="central" font-size="9" text-anchor="middle">看到 L1 → 调 task 工具</text>
+
+  <!-- Down arrow -->
+  <line x1="450" y1="178" x2="450" y2="208" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
+  <text x="460" y="194" class="text-secondary" dominant-baseline="central" font-size="9">task(skill=X)</text>
+
+  <!-- Subagent (skill-bound) -->
+  <rect x="365" y="212" width="170" height="56" rx="8" class="box-coord"/>
+  <text x="450" y="230" class="text-primary" dominant-baseline="central" font-size="11" font-weight="700" text-anchor="middle">Subagent (隔离)</text>
+  <text x="450" y="248" class="text-secondary" dominant-baseline="central" font-size="9" text-anchor="middle">SKILL.md 进 system</text>
+  <text x="450" y="262" class="text-secondary" dominant-baseline="central" font-size="9" text-anchor="middle">独立工具集 + 上下文</text>
+
+  <!-- Down arrow: subagent returns summary -->
+  <line x1="450" y1="268" x2="450" y2="298" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
+  <text x="460" y="283" class="text-secondary" dominant-baseline="central" font-size="9">总结</text>
+
+  <!-- Result back to main -->
+  <rect x="365" y="302" width="170" height="36" rx="8" class="box-user"/>
+  <text x="450" y="320" class="text-primary" dominant-baseline="central" font-size="10" font-weight="600" text-anchor="middle">总结回主对话</text>
+
+  <!-- Trade-offs -->
+  <rect x="340" y="360" width="220" height="150" rx="8" class="box-neutral"/>
+  <text x="450" y="378" class="text-primary" dominant-baseline="central" font-size="10" font-weight="700" text-anchor="middle">取舍</text>
+  <text x="355" y="398" class="text-secondary" dominant-baseline="central" font-size="9">基线 token: 中</text>
+  <text x="355" y="416" class="text-secondary" dominant-baseline="central" font-size="9">可观测性: 高 (独立 transcript)</text>
+  <text x="355" y="434" class="text-secondary" dominant-baseline="central" font-size="9">压缩友好: 主对话天然干净</text>
+  <text x="355" y="452" class="text-secondary" dominant-baseline="central" font-size="9">封装成本: 每 skill 单独包装</text>
+  <text x="355" y="478" class="text-primary" dominant-baseline="central" font-size="9" font-weight="600">适合: 多步循环 / 重型领域</text>
+
+  <!-- ===== Column C: Router ===== -->
+  <text x="750" y="90" class="text-primary" dominant-baseline="central" font-size="13" font-weight="700" text-anchor="middle">C. Router 形态</text>
+  <text x="750" y="108" class="text-secondary" dominant-baseline="central" font-size="10" text-anchor="middle">harness 预匹配</text>
+
+  <!-- User prompt -->
+  <rect x="665" y="130" width="170" height="32" rx="8" class="box-user"/>
+  <text x="750" y="146" class="text-primary" dominant-baseline="central" font-size="10" font-weight="600" text-anchor="middle">用户 prompt</text>
+
+  <!-- Down arrow -->
+  <line x1="750" y1="162" x2="750" y2="186" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
+
+  <!-- Router -->
+  <rect x="665" y="190" width="170" height="44" rx="8" class="box-coord"/>
+  <text x="750" y="206" class="text-primary" dominant-baseline="central" font-size="11" font-weight="700" text-anchor="middle">Router (harness)</text>
+  <text x="750" y="222" class="text-secondary" dominant-baseline="central" font-size="9" text-anchor="middle">关键词 / 嵌入 / 分类器</text>
+
+  <!-- Down arrow -->
+  <line x1="750" y1="234" x2="750" y2="258" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
+  <text x="760" y="246" class="text-secondary" dominant-baseline="central" font-size="9">注入</text>
+
+  <!-- Agent with skill in system prompt -->
+  <rect x="665" y="262" width="170" height="68" rx="8" class="box-ai"/>
+  <text x="750" y="280" class="text-primary" dominant-baseline="central" font-size="11" font-weight="700" text-anchor="middle">Agent (模型)</text>
+  <text x="750" y="298" class="text-secondary" dominant-baseline="central" font-size="9" text-anchor="middle">SKILL.md 已在</text>
+  <text x="750" y="312" class="text-secondary" dominant-baseline="central" font-size="9" text-anchor="middle">本轮 system prompt</text>
+
+  <!-- Trade-offs -->
+  <rect x="640" y="360" width="220" height="150" rx="8" class="box-neutral"/>
+  <text x="750" y="378" class="text-primary" dominant-baseline="central" font-size="10" font-weight="700" text-anchor="middle">取舍</text>
+  <text x="655" y="398" class="text-secondary" dominant-baseline="central" font-size="9">基线 token: 高 (一旦命中)</text>
+  <text x="655" y="416" class="text-secondary" dominant-baseline="central" font-size="9">可观测性: 中 (路由日志)</text>
+  <text x="655" y="434" class="text-secondary" dominant-baseline="central" font-size="9">压缩友好: 难 (与 system 混)</text>
+  <text x="655" y="452" class="text-secondary" dominant-baseline="central" font-size="9">不依赖模型判断</text>
+  <text x="655" y="478" class="text-primary" dominant-baseline="central" font-size="9" font-weight="600">适合: 弱模型 / 高度结构化任务</text>
+</svg>

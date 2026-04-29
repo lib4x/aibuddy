@@ -7,7 +7,7 @@ description_zh:
   创建针对 Slack 优化的动画 GIF 的工具集。提供约束条件、验证工具和动画概念。适用于用户请求制作 Slack 动画 GIF 的场景。
 license: Complete terms in LICENSE.txt
 metadata:
-  myna:
+  zapvol:
     dependencies:
       python: [Pillow, imageio, numpy]
 ---

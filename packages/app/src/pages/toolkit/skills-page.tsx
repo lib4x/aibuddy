@@ -1,6 +1,5 @@
 import { useTranslation } from "react-i18next";
 
-import { Island } from "@/components/layout/island";
 import { NavPanelHeader } from "@/components/layout/nav-panel-header";
 import { PageBreadcrumb } from "@/components/layout/page-breadcrumb";
 
@@ -12,7 +11,7 @@ export function SkillsPage() {
   const { selectedSkill } = useSkillStore();
 
   return (
-    <Island className="flex flex-1 flex-col">
+    <div className="flex flex-1 flex-col overflow-hidden">
       <NavPanelHeader
         left={
           <PageBreadcrumb
@@ -25,6 +24,6 @@ export function SkillsPage() {
           <SkillDetailPanel />
         </div>
       </div>
-    </Island>
+    </div>
   );
 }

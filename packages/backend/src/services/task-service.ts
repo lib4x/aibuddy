@@ -13,7 +13,7 @@ import type {
   ZapvolMessage,
 } from "@zapvol/common";
 
-import { generateRoundSummary } from "../agent/compaction/round-summarizer";
+import { generateRoundSummary } from "../agent/compaction/round-precompact";
 import type { CompactionDeps, MessageCompaction } from "../agent/compaction/types";
 import { EMPTY_COMPACTION_CHECKPOINT, type CompactionCheckpoint } from "../agent/types";
 import type { StepUsageData, SubagentExecution } from "../agent/types";
@@ -26,14 +26,14 @@ import { mergeAdjacentUserMessages, mergeUsage, splitAssistantMetadata } from ".
 /**
  * Reconstruct CompactionCheckpoint from persisted TaskMetadata.
  *
- * The 4 fields (contextTokens + 3 compaction indices) describe a single point
- * in time and are persisted atomically by finalizeRound. `contextTokens != null`
+ * The 4 fields (lastStepTotalTokens + 3 compaction indices) describe a single point
+ * in time and are persisted atomically by finalizeRound. `lastStepTotalTokens != null`
  * signals "a prior round exists" — `undefined` means first round.
  */
 function loadCompactionCheckpoint(taskMeta: TaskMetadata | null | undefined): CompactionCheckpoint {
-  if (taskMeta?.contextTokens == null) return EMPTY_COMPACTION_CHECKPOINT;
+  if (taskMeta?.lastStepTotalTokens == null) return EMPTY_COMPACTION_CHECKPOINT;
   return {
-    contextTokens: taskMeta.contextTokens,
+    lastStepTotalTokens: taskMeta.lastStepTotalTokens,
     compactedRounds: taskMeta.compactedRounds ?? { summarized: 0, dropped: 0 },
     compactedToolIds: taskMeta.compactedToolIds ?? [],
     compactedStageIds: taskMeta.compactedStageIds ?? [],
@@ -219,13 +219,14 @@ export function createTaskService(repo: TaskRepository, log: Logger = noopLogger
       );
 
       // 同步更新 task 级别的 metadata 和消息计数。
-      // contextTokens + 三个 index（round / tool / stage）共同描述上一轮末的压缩快照，
-      // 必须成对持久化：次轮 restoreMessages 的 per-round restoreRoundCompactions 据此精确还原。
+      // lastStepTotalTokens + compactedRounds（计数）+ compactedToolIds / compactedStageIds（id 集合）
+      // 共同描述上一轮末的压缩快照；次轮 prepareInitialMessages 的 per-round restoreRoundCompactions
+      // 据此精确还原。
       const existingMeta = (taskData?.metadata ?? {}) as Record<string, unknown>;
-      const contextTokens = contextUsage?.totalTokens;
+      const lastStepTotalTokens = contextUsage?.totalTokens;
       const updatedMeta: Record<string, unknown> = { ...existingMeta };
-      if (contextTokens) {
-        updatedMeta.contextTokens = contextTokens;
+      if (lastStepTotalTokens) {
+        updatedMeta.lastStepTotalTokens = lastStepTotalTokens;
         updatedMeta.compactedRounds = compactedRounds ?? { summarized: 0, dropped: 0 };
         updatedMeta.compactedToolIds = compactedToolIds ?? [];
         updatedMeta.compactedStageIds = compactedStageIds ?? [];

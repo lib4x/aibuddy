@@ -1,8 +1,6 @@
 ---
-title: "Context Management"
-description:
-  The runtime discipline — attention budgets, the compaction spectrum, just-in-time context loading, progressive
-  disclosure, and sub-agents as a context-engineering tool
+title: Context Management
+description: "Agent system authors — the runtime discipline: attention budgets, the compaction spectrum, just-in-time context loading, progressive disclosure, and sub-agents as a context-engineering tool"
 lang: en
 order: 6
 ---

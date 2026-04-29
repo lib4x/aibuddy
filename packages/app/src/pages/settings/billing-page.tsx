@@ -5,7 +5,6 @@ import type { LucideIcon } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import { cn } from "@/lib/utils";
-import { Island } from "@/components/layout/island";
 import { NavPanelHeader } from "@/components/layout/nav-panel-header";
 import { PageBreadcrumb } from "@/components/layout/page-breadcrumb";
 import { DataTable } from "@/components/table";
@@ -445,7 +444,7 @@ export function BillingPage() {
   const { t } = useTranslation("settings");
 
   return (
-    <Island className="flex flex-1 flex-col">
+    <div className="flex flex-1 flex-col overflow-hidden">
       <NavPanelHeader
         left={
           <PageBreadcrumb
@@ -470,6 +469,6 @@ export function BillingPage() {
           </div>
         </div>
       </ScrollAreaShadow>
-    </Island>
+    </div>
   );
 }

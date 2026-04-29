@@ -1,0 +1,98 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 470" font-family="'Recursive Variable', ui-monospace, monospace">
+  <style>
+    @font-face {
+      font-family: 'Recursive Variable';
+      src: url('/fonts/recursive-latin-full.woff2') format('woff2-variations');
+      unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;
+      font-weight: 300 1000;
+      font-display: block;
+    }
+    @font-face {
+      font-family: 'Recursive Variable';
+      src: url('/fonts/recursive-latin-ext-full.woff2') format('woff2-variations');
+      unicode-range: U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF;
+      font-weight: 300 1000;
+      font-display: block;
+    }
+
+    text { font-variation-settings: "MONO" 1 }
+
+    .bg { fill: transparent }
+    .text-primary { fill: #1f2937 }
+    .text-secondary { fill: #6b7280 }
+    .box-user { fill: #bbf7d0 }
+    .box-warn { fill: #fef3c7 }
+    .box-data { fill: #bfdbfe }
+    .box-coord { fill: #fecdd3 }
+    .box-neutral { fill: #f9fafb; stroke: #d1d5db; stroke-width: 0.5 }
+
+    @media (prefers-color-scheme: dark) {
+      .text-primary { fill: #f3f4f6 }
+      .text-secondary { fill: #9ca3af }
+      .box-user { fill: #052e16 }
+      .box-warn { fill: #451a03 }
+      .box-data { fill: #1e3a5f }
+      .box-coord { fill: #4c0519 }
+      .box-neutral { fill: #111827; stroke: #374151 }
+    }
+
+    [data-theme="dark"] .text-primary { fill: #f3f4f6 }
+    [data-theme="dark"] .text-secondary { fill: #9ca3af }
+    [data-theme="dark"] .box-user { fill: #052e16 }
+    [data-theme="dark"] .box-warn { fill: #451a03 }
+    [data-theme="dark"] .box-data { fill: #1e3a5f }
+    [data-theme="dark"] .box-coord { fill: #4c0519 }
+    [data-theme="dark"] .box-neutral { fill: #111827; stroke: #374151 }
+    [data-theme="light"] .text-primary { fill: #1f2937 }
+    [data-theme="light"] .text-secondary { fill: #6b7280 }
+    [data-theme="light"] .box-user { fill: #bbf7d0 }
+    [data-theme="light"] .box-warn { fill: #fef3c7 }
+    [data-theme="light"] .box-data { fill: #bfdbfe }
+    [data-theme="light"] .box-coord { fill: #fecdd3 }
+    [data-theme="light"] .box-neutral { fill: #f9fafb; stroke: #d1d5db; stroke-width: 0.5 }
+  </style>
+
+  <rect width="800" height="470" class="bg"/>
+
+  <!-- Title -->
+  <text x="400" y="32" class="text-primary" dominant-baseline="central" font-size="16" font-weight="700" text-anchor="middle">Trigger-timing quadrants</text>
+  <text x="400" y="54" class="text-secondary" dominant-baseline="central" font-size="11" text-anchor="middle">User-invocable × model-invocable — two independent switches, four skill types</text>
+
+  <!-- Q1: Default (user✓ model✓) -->
+  <rect x="120" y="100" width="280" height="130" rx="8" class="box-user"/>
+  <text x="132" y="116" class="text-secondary" dominant-baseline="central" font-size="9">user ✓ · model ✓</text>
+  <text x="260" y="145" class="text-primary" dominant-baseline="central" font-size="14" font-weight="700" text-anchor="middle">① Default</text>
+  <text x="260" y="170" class="text-primary" dominant-baseline="central" font-size="10" text-anchor="middle">90% of skills — model decides</text>
+  <text x="260" y="186" class="text-primary" dominant-baseline="central" font-size="10" text-anchor="middle">user can also trigger explicitly</text>
+  <text x="260" y="210" class="text-secondary" dominant-baseline="central" font-size="9" text-anchor="middle">e.g. blog-writer · seo-checklist</text>
+
+  <!-- Q2: Workflow (user✓ model✗) -->
+  <rect x="400" y="100" width="280" height="130" rx="8" class="box-warn"/>
+  <text x="412" y="116" class="text-secondary" dominant-baseline="central" font-size="9">user ✓ · model ✗</text>
+  <text x="540" y="145" class="text-primary" dominant-baseline="central" font-size="14" font-weight="700" text-anchor="middle">② Workflow skills</text>
+  <text x="540" y="170" class="text-primary" dominant-baseline="central" font-size="10" text-anchor="middle">side effects — user-only</text>
+  <text x="540" y="186" class="text-primary" dominant-baseline="central" font-size="10" text-anchor="middle">model must not auto-decide</text>
+  <text x="540" y="210" class="text-secondary" dominant-baseline="central" font-size="9" text-anchor="middle">e.g. /deploy · /commit · /send-email</text>
+
+  <!-- Q3: Background knowledge (user✗ model✓) -->
+  <rect x="120" y="230" width="280" height="130" rx="8" class="box-data"/>
+  <text x="132" y="246" class="text-secondary" dominant-baseline="central" font-size="9">user ✗ · model ✓</text>
+  <text x="260" y="275" class="text-primary" dominant-baseline="central" font-size="14" font-weight="700" text-anchor="middle">③ Background knowledge</text>
+  <text x="260" y="300" class="text-primary" dominant-baseline="central" font-size="10" text-anchor="middle">hidden from /menu</text>
+  <text x="260" y="316" class="text-primary" dominant-baseline="central" font-size="10" text-anchor="middle">model loads when relevant</text>
+  <text x="260" y="340" class="text-secondary" dominant-baseline="central" font-size="9" text-anchor="middle">e.g. legacy-system-context · compliance fence</text>
+
+  <!-- Q4: Dead (user✗ model✗) — faded -->
+  <rect x="400" y="230" width="280" height="130" rx="8" class="box-neutral"/>
+  <text x="412" y="246" class="text-secondary" dominant-baseline="central" font-size="9">user ✗ · model ✗</text>
+  <text x="540" y="275" class="text-secondary" dominant-baseline="central" font-size="14" font-weight="700" text-anchor="middle" text-decoration="line-through">④ Dead skill</text>
+  <text x="540" y="300" class="text-secondary" dominant-baseline="central" font-size="10" text-anchor="middle">unreachable — no one can invoke</text>
+  <text x="540" y="316" class="text-secondary" dominant-baseline="central" font-size="10" text-anchor="middle">should be deleted</text>
+  <text x="540" y="340" class="text-secondary" dominant-baseline="central" font-size="9" text-anchor="middle">— should not exist —</text>
+
+  <!-- Always-on callout (outside the 4 quadrants) -->
+  <rect x="120" y="394" width="560" height="62" rx="8" class="box-coord"/>
+  <text x="140" y="412" class="text-primary" dominant-baseline="central" font-size="11" font-weight="700">Special third case: always-on (system-pinned)</text>
+  <text x="140" y="431" class="text-primary" dominant-baseline="central" font-size="10">Outside the four quadrants — preloaded every turn unconditionally; reserved for "must-not-miss" content (safety rules, compliance fences).</text>
+  <text x="140" y="447" class="text-secondary" dominant-baseline="central" font-size="10">Cap at ≤ 2 — each one erodes the progressive-disclosure savings; anything beyond should require architecture sign-off.</text>
+</svg>

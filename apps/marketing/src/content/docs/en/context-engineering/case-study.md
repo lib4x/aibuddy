@@ -1,8 +1,6 @@
 ---
 title: "Case Study: Claude's Design Prompt"
-description:
-  A close reading of Anthropic's ~340-line Claude design-agent system prompt — naming every design move worth
-  learning from, grouped into seven design domains
+description: "Agent system authors — a close reading of Anthropic's ~340-line Claude design-agent system prompt: naming every design move worth learning from, grouped into seven design domains"
 lang: en
 order: 7
 ---

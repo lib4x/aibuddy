@@ -218,9 +218,9 @@ export const clientToolConfigs: Record<string, ClientToolConfig> = {
     displayMode: "panel",
     component: TaskComponent,
   },
-  load_skill: {
-    name: "load_skill",
-    displayName: "load_skill",
+  view_skill: {
+    name: "view_skill",
+    displayName: "view_skill",
     icon: Sparkles,
     displayMode: "inline",
     inlineComponent: LoadSkillInlineComponent,

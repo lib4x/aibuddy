@@ -1,7 +1,7 @@
 ---
-title: "上下文工程"
+title: 概述
 description:
-  从 Prompt Engineering 到 Context Engineering 的转变 — 为什么 Agent 的注意力预算是稀缺资源，三支柱（提示词、记忆、上下文生命周期）如何组合
+  所有读者：从 Prompt Engineering 到 Context Engineering 的转变 — 为什么 Agent 的注意力预算是稀缺资源，三支柱（提示词、记忆、上下文生命周期）如何组合
 lang: zh-cn
 order: 1
 ---
@@ -58,6 +58,8 @@ Context Engineering 是个大的设计空间。更方便的思考方式，是把
 
 第三支柱里有**一个操作足够厚重、值得独立成章**：**[上下文压缩](/docs/zh-cn/context-engineering/compaction)** —— 运行时已无法把窗口控制在预算内时启动的操作。**触发、谱系、保留、调优、多 Agent 协调、跨框架对比**都住在那里。**它在阅读顺序里放在记忆和上下文管理之间** —— 因为它描述的是**内容层溢出时会发生什么**，**先于**把它编排进循环的运行时层。
 
+另外有**一个横贯三支柱的成本主题，也单独成章**：**[缓存点设计](/docs/zh-cn/context-engineering/prompt-caching)** —— prompt 缓存命中率直接决定一个长运行 Agent 每 token 实际花多少钱。它**不是第四支柱**，而是依赖**支柱 1 的 prompt 块布局**和**压缩谱系**两者结论的横向主题。阅读顺序紧跟在压缩之后，因为压缩设计直接决定缓存能不能命中。
+
 三个支柱并非彼此独立：
 
 - 记忆写入的信息，要由上下文管理在循环中载入；好的记忆如果从不被召回，等于没有。
@@ -90,21 +92,28 @@ Context Engineering 是个大的设计空间。更方便的思考方式，是把
 
 ## 阅读指南
 
-如果你对这个话题不熟，按顺序读；后面的支柱会把前面的作为词汇使用。
+按 sidebar 顺序读即可；下面把 7 篇主体分成三组、解释为什么排成这个顺序。
+
+**【三支柱】Agent 上下文工程的核心设计空间：**
 
 1. **[提示词设计](/docs/zh-cn/context-engineering/prompt-design)** — 静态骨架。如何找对高度、把指令结构化以便模型解析、用示例作为主要的引导手段、排布 prompt 块让缓存真正生效。
 
 2. **[记忆设计](/docs/zh-cn/context-engineering/memory-design)** — 窗口之外持久的东西。记忆类型分类（情景、语义、程序、工作），何时该写、何时该召回，结构化笔记作为持久的规划状态，以及记忆如何失效。
 
-3. **[上下文压缩](/docs/zh-cn/context-engineering/compaction)** —— 窗口装不下需要的内容时启动的操作：压缩谱系、触发策略、保留政策、自定义指令、设计扩展（多 Agent / 缓存 / 恢复）、跨框架参考。
+3. **[上下文管理](/docs/zh-cn/context-engineering/context-management)** —— 把上述各项**整合起来**的运行时纪律。注意力预算、即时加载、渐进式披露、把子 Agent 本身作为一种上下文工程手段、checkpoint、失败模式。
 
-4. **[上下文管理](/docs/zh-cn/context-engineering/context-management)** —— 把上述各项**整合起来**的运行时纪律。注意力预算、即时加载、渐进式披露、把子 Agent 本身作为一种上下文工程手段、checkpoint、失败模式。
+**【两个深度专题】拆出来单独写够厚的子题，sidebar 顺序上插在支柱 2 和支柱 3 之间：**
 
-**还有两个压轴**，把理论转成实践：
+4. **[上下文压缩](/docs/zh-cn/context-engineering/compaction)** —— 支柱 3 的溢出处置子题。窗口装不下需要的内容时启动的操作：压缩谱系、触发策略、保留政策、自定义指令、设计扩展（多 Agent / 缓存 / 恢复）、跨框架参考。**先于运行时编排，因为它描述的是内容层溢出时会发生什么。**
 
-- **[案例：Claude 设计 Agent 提示词](/docs/zh-cn/context-engineering/case-study)** ——
+5. **[缓存点设计](/docs/zh-cn/context-engineering/prompt-caching)** —— 决定每 token 成本的横向主题。block 模型、4 个断点的放置、8 条设计动作、压缩对缓存的连锁后果。**依赖支柱 1（prompt 布局）+ 上一节（压缩策略）两者结论。**
+
+**【两篇实战压轴】把理论转成实践：**
+
+6. **[Claude 设计 Agent 案例](/docs/zh-cn/context-engineering/case-study)** ——
   对一份 ~340 行真实生产级系统提示词的精读，点名每一个值得学的设计动作。**理论在真实提示词里的样子**。
-- **[从案例到范式](/docs/zh-cn/context-engineering/paradigm)** ——
+
+7. **[从案例到范式](/docs/zh-cn/context-engineering/paradigm)** ——
   从那次精读蒸馏出的**方法**：10 步设计流程，以及同一套不变量如何从**单体 prompt 延伸到运行时装配的组合式架构**。
 
 如果你想了解 Zapvol 的具体实现（压缩层级、记忆服务、prompt registry），请看 [架构](/docs/zh-cn/architecture/overview) —

@@ -1,8 +1,6 @@
 ---
-title: "Compaction"
-description:
-  The operation that replaces window content with a more compact form — spectrum, triggers, preservation,
-  custom-instruction tuning, design extensions, measurement, and a cross-framework reference
+title: Compaction
+description: "Agent system authors — the operation that replaces window content with a more compact form: spectrum, triggers, preservation, custom-instruction tuning, design extensions, measurement, and a cross-framework reference"
 lang: en
 order: 4
 ---

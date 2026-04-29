@@ -1,6 +1,6 @@
 ---
 title: 多 Agent Harness
-description: GAN 启发的三 Agent 架构 — 规划器、生成器和评估器协同工作，在数小时的自主会话中构建完整应用
+description: Agent 系统作者：GAN 启发的三 Agent 架构 — Planner / Generator / QA 协同构建完整应用
 lang: zh-cn
 order: 4
 ---
@@ -32,7 +32,7 @@ order: 4
 
 ### 生成 Agent (Generator)
 
-逐个功能实现应用，应用来自长时运行 Harness 模式的逐个功能方法：
+逐个功能实现应用，应用来自长程 Agent 模式的逐个功能方法：
 
 - 以集中的构建轮次工作，在 QA 交接前自我评估
 - 使用 git 进行版本控制和回滚

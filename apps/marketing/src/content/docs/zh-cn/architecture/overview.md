@@ -335,7 +335,7 @@ Harness 概念映射为双层实现：[Task Orchestrator](/docs/zh-cn/architectu
 
 ### Augmented LLM 作为原子单元
 
-[Agent Patterns](/docs/zh-cn/harness-engineering/agent-patterns)
+[Workflow 与 Agent](/docs/zh-cn/harness-engineering/agent-patterns)
 中定义的基本构建块 — 检索 + 工具 + 记忆包裹在推理循环中— 正是单次 `runAgentStream()` 调用所产出的：
 
 - **检索**：记忆系统读取 + MCP 资源获取

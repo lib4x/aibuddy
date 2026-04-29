@@ -5,7 +5,6 @@ import { useTranslation } from "react-i18next";
 
 import type { McpServer, McpTransportConfig } from "@zapvol/common";
 
-import { Island } from "@/components/layout/island";
 import { NavPanelHeader } from "@/components/layout/nav-panel-header";
 import { PageBreadcrumb } from "@/components/layout/page-breadcrumb";
 import { Badge } from "@/components/ui/badge";
@@ -36,7 +35,7 @@ export function McpAdminPage() {
   if (formState !== null) {
     const editingServer = formState === "add" ? undefined : formState;
     return (
-      <Island className="flex flex-1 flex-col">
+      <div className="flex flex-1 flex-col overflow-hidden">
         <NavPanelHeader
           left={
             <PageBreadcrumb
@@ -69,7 +68,7 @@ export function McpAdminPage() {
             </div>
           </div>
         </ScrollArea>
-      </Island>
+      </div>
     );
   }
 
@@ -77,7 +76,7 @@ export function McpAdminPage() {
   const serverList = (servers ?? []) as McpServer[];
 
   return (
-    <Island className="flex flex-1 flex-col">
+    <div className="flex flex-1 flex-col overflow-hidden">
       <NavPanelHeader
         left={
           <PageBreadcrumb
@@ -133,7 +132,7 @@ export function McpAdminPage() {
           </div>
         </div>
       </ScrollAreaShadow>
-    </Island>
+    </div>
   );
 }
 

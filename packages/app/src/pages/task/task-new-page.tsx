@@ -1,6 +1,5 @@
 import { useCallback } from "react";
 
-import { Island } from "@/components/layout/island";
 import { NavPanelHeader } from "@/components/layout/nav-panel-header";
 import { useRouter } from "@/context/router-context";
 import { useCreateTask } from "@/hooks/queries/use-task";
@@ -37,7 +36,7 @@ export function TaskNewPage() {
   );
 
   return (
-    <Island className="flex flex-1 flex-col">
+    <div className="flex flex-1 flex-col overflow-hidden">
       <NavPanelHeader />
       <TaskGuidance onSelect={handleSuggestionSelect} />
       <div className="shrink-0 pt-2">
@@ -45,6 +44,6 @@ export function TaskNewPage() {
           <TaskInput onSend={handleSend} status={createTask.isPending ? "submitted" : "ready"} />
         </div>
       </div>
-    </Island>
+    </div>
   );
 }

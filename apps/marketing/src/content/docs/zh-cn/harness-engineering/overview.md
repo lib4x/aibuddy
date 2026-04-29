@@ -1,11 +1,11 @@
 ---
-title: "Agent = Model + Harness"
-description: Anthropic Harness 工程的核心命题 — 为什么 Agent 的性能由模型周围的 Harness 决定，而非仅由模型本身决定
+title: 概述
+description: 所有读者：为什么 Agent 性能由模型周围的 Harness 决定，而非模型本身 — Anthropic Harness 工程的核心命题
 lang: zh-cn
 order: 1
 ---
 
-## 核心等式
+## 核心等式：Agent = Model + Harness
 
 AI Agent 不仅仅是一个语言模型。它是一个嵌入在 **Harness** 中的语言模型 —
 Harness 是决定模型能看到什么、能做什么、能记住什么的周围基础设施。
@@ -131,19 +131,23 @@ Anthropic 关于 Agent 开发的思考经历了四篇不同的发表物，每篇
 
 ## 阅读指南
 
-本节详细追溯 Anthropic 的 Harness 工程系列发表物：
+本节内容分两个抽象层。
 
-1. **[Agent 模式](/docs/zh-cn/harness-engineering/agent-patterns)**
+第一层是**具体的 Harness 设计方案**（受众：Agent 系统作者）— 每篇追溯 Anthropic 一篇工程发表中的某一类 harness 怎么搭、解什么问题：
+
+1. **[Workflow 与 Agent](/docs/zh-cn/harness-engineering/agent-patterns)**
    — 构建模块：从增强型 LLM 到自主 Agent。奠定一切基础的分类体系。
 
-2. **[长时运行 Harness](/docs/zh-cn/harness-engineering/long-running-harness)**
+2. **[长程 Agent](/docs/zh-cn/harness-engineering/long-running-harness)**
    — 如何让 Agent 跨多个上下文窗口工作。初始化器/编码器模式。
 
 3. **[多 Agent Harness](/docs/zh-cn/harness-engineering/multi-agent-harness)** —
    GAN 启发的规划器/生成器/评估器架构，用于复杂应用开发。
 
-4. **[Managed Agents](/docs/zh-cn/harness-engineering/managed-agents)**
-   — 规模化基础设施：将大脑与双手解耦、会话作为持久日志、以及超越实现的接口。
+第二层是**元基础设施**（受众：平台/基础设施工程师）— 跳出"具体 Harness 怎么搭"，问"如何让 harness 本身可替换"：
+
+4. **[托管 Agent (Managed Agents)](/docs/zh-cn/harness-engineering/managed-agents)**
+   — 规模化基础设施：将大脑与双手解耦、会话作为持久日志、以及超越任何具体实现的接口。
 
 横贯主题 **[Context Engineering](/docs/zh-cn/context-engineering/overview)** 独立成章 —
 压缩、记忆设计、提示词分层与渐进式披露，在那里被作为一个统一的设计学科集中阐述。

@@ -75,7 +75,7 @@
 
   <!-- Arrow 1: box1 → box2 -->
   <line x1="224" y1="140" x2="286" y2="140" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
-  <text x="255" y="130" text-anchor="middle" font-size="9" font-weight="400" dominant-baseline="central" class="text-secondary">load_skill</text>
+  <text x="255" y="130" text-anchor="middle" font-size="9" font-weight="400" dominant-baseline="central" class="text-secondary">view_skill</text>
   <text x="255" y="143" text-anchor="middle" font-size="9" font-weight="400" dominant-baseline="central" class="text-secondary">_resource</text>
 
   <!-- Box 2: references/ -->

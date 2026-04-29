@@ -1,7 +1,7 @@
 ---
-title: "案例：Claude 设计 Agent 提示词"
+title: Claude 设计 Agent 案例
 description:
-  对 Anthropic Claude 设计 Agent ~340 行系统提示词的精读 —— 分七个设计领域，点名每个值得学的设计动作
+  Agent 系统作者：对 Anthropic Claude 设计 Agent ~340 行系统提示词的精读 —— 分七个设计领域，点名每个值得学的设计动作
 lang: zh-cn
 order: 7
 ---

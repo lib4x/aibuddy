@@ -4,7 +4,6 @@ import { useTranslation } from "react-i18next";
 
 import { cn } from "@/lib/utils";
 import { AgentAvatar } from "@/components/agent-avatar";
-import { Island } from "@/components/layout/island";
 import { NavPanelHeader } from "@/components/layout/nav-panel-header";
 import { Button } from "@/components/ui/button";
 import { useRouter } from "@/context/router-context";
@@ -31,7 +30,7 @@ export function ChatLandingPage() {
   };
 
   return (
-    <Island className="flex flex-1 flex-col">
+    <div className="flex flex-1 flex-col overflow-hidden">
       <NavPanelHeader />
 
       <div className="flex flex-1 flex-col items-center overflow-y-auto p-6">
@@ -96,6 +95,6 @@ export function ChatLandingPage() {
           </div>
         </div>
       </div>
-    </Island>
+    </div>
   );
 }

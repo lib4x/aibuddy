@@ -156,8 +156,8 @@
   <text x="540" y="178" text-anchor="middle" dominant-baseline="central" font-size="8" font-weight="700" class="text-primary">R</text>
   <text x="780" y="178" text-anchor="middle" dominant-baseline="central" font-size="8" font-weight="700" class="text-primary">R</text>
 
-  <!-- contextTokens -->
-  <text x="190" y="206" text-anchor="end" dominant-baseline="central" font-size="8" font-weight="600" class="text-primary">contextTokens</text>
+  <!-- lastStepTotalTokens -->
+  <text x="190" y="206" text-anchor="end" dominant-baseline="central" font-size="8" font-weight="600" class="text-primary">lastStepTotalTokens</text>
   <rect x="196" y="196" width="528" height="20" rx="4" class="box-data"/>
   <text x="220" y="206" text-anchor="middle" dominant-baseline="central" font-size="8" font-weight="700" class="text-primary">W</text>
   <text x="300" y="206" text-anchor="middle" dominant-baseline="central" font-size="8" font-weight="700" class="text-primary">R</text>
@@ -242,7 +242,7 @@
   <text x="30" y="510" dominant-baseline="central" font-size="10" font-weight="700" class="text-primary">要点</text>
 
   <text x="30" y="530" dominant-baseline="central" font-size="9" font-weight="400" class="text-primary">1. ★ <tspan font-weight="700">compactCache</tspan>：E 是唯一 producer，下一步 B 是唯一 consumer · key 类型 / 命名不一致 = cache 永远 miss</text>
-  <text x="30" y="548" dominant-baseline="central" font-size="9" font-weight="400" class="text-primary">2. <tspan font-weight="700">contextTokens</tspan>：A 播种 → onStepFinish 每步更新 → B 读取判阈值 → G 冻到 session 供下轮</text>
+  <text x="30" y="548" dominant-baseline="central" font-size="9" font-weight="400" class="text-primary">2. <tspan font-weight="700">lastStepTotalTokens</tspan>：A 播种 → onStepFinish 每步更新 → B 读取判阈值 → G 冻到 session 供下轮</text>
   <text x="30" y="566" dominant-baseline="central" font-size="9" font-weight="400" class="text-primary">3. <tspan font-weight="700">session.messages</tspan>：G 的持久化是 cross-call 交接 · G 异步写不 await = 用户刷新丢对话</text>
   <text x="30" y="584" dominant-baseline="central" font-size="9" font-weight="400" class="text-primary">4. <tspan font-weight="700">abortController.signal</tspan>：每个观察点独立 race——不是层层转发</text>
   <text x="30" y="602" dominant-baseline="central" font-size="9" font-weight="400" class="text-primary">5. Per-call → cross-call 固化只在 G 发生 · 漏掉 = session 结束数据丢</text>

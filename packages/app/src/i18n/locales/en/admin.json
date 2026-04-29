@@ -108,7 +108,7 @@
     "noMcpServers": "No MCP servers available.",
     "mcpHint": "Select MCP servers this agent can connect to for additional capabilities.",
     "noSkillsAvailable": "No skills available.",
-    "skillsHint": "Select skills this agent can load for specialized knowledge. Enabling any skill will auto-enable the load_skill tool.",
+    "skillsHint": "Select skills this agent can load for specialized knowledge. Enabling any skill will auto-enable the view_skill tool.",
     "searchSkills": "Search skills...",
     "selectAll": "Select all",
     "deselectAll": "Deselect all",

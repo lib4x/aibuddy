@@ -130,7 +130,7 @@
   <!-- 3b: Launch Agent Engine -->
   <text x="56" y="414" dominant-baseline="central" font-size="10" font-weight="600" class="text-primary">Launch Agent Engine — LLM output starts flowing to client</text>
   <text x="56" y="434" dominant-baseline="central" font-size="10" class="text-primary">runAgentStream(context, messages, contextWindow, compactionModelId, ...)</text>
-  <text x="56" y="452" dominant-baseline="central" font-size="10" class="text-primary">session.captureCompactionCheckpoint = runResult.captureCompactionCheckpoint → writer.merge(agentStream)</text>
+  <text x="56" y="452" dominant-baseline="central" font-size="10" class="text-primary">session.captureCheckpoint = runResult.captureCheckpoint → writer.merge(agentStream)</text>
 
   <line x1="380" y1="472" x2="380" y2="488" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
   <text x="390" y="480" dominant-baseline="central" font-size="9" class="text-secondary">stream drains</text>
@@ -141,9 +141,9 @@
   <rect x="40" y="492" width="680" height="124" rx="8" class="box-coord"/>
   <text x="56" y="516" dominant-baseline="central" font-size="13" font-weight="700" class="text-primary">④ Finalization (onFinish)</text>
   <text x="696" y="516" text-anchor="end" dominant-baseline="central" font-size="10" class="text-secondary">finalizeExecution</text>
-  <text x="56" y="538" dominant-baseline="central" font-size="10" class="text-primary">captureCompactionCheckpoint() snapshot → release agentStream / stepCompactor / roundFallbacks</text>
+  <text x="56" y="538" dominant-baseline="central" font-size="10" class="text-primary">captureCheckpoint() snapshot → release agentStream / stepCompactor / crCandidates</text>
   <text x="56" y="556" dominant-baseline="central" font-size="10" class="text-primary">destructure session fields into locals (closure isolation for GC)</text>
-  <text x="56" y="574" dominant-baseline="central" font-size="10" class="text-primary">finalizeRound → persist aiMessage + contextTokens + 3 compaction indices</text>
+  <text x="56" y="574" dominant-baseline="central" font-size="10" class="text-primary">finalizeRound → persist aiMessage + lastStepTotalTokens + 3 compaction indices</text>
   <text x="56" y="592" dominant-baseline="central" font-size="10" class="text-primary">enqueue 4 jobs: compaction.summary / credit.consume / resource.index / memory.extract</text>
 
   <line x1="380" y1="616" x2="380" y2="632" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
@@ -162,5 +162,5 @@
   <!-- ════════════════════════════════════════════════════════════ -->
   <rect x="40" y="732" width="680" height="48" rx="8" class="box-neutral"/>
   <text x="56" y="750" dominant-baseline="central" font-size="10" font-weight="600" class="text-primary">Closure isolation points</text>
-  <text x="56" y="768" dominant-baseline="central" font-size="9" class="text-secondary">Phase 2: sandbox stays local · Phase 3: captureCompactionCheckpoint stores only method ref · Phase 4: destructure session + snapshot-and-release</text>
+  <text x="56" y="768" dominant-baseline="central" font-size="9" class="text-secondary">Phase 2: sandbox stays local · Phase 3: captureCheckpoint stores only method ref · Phase 4: destructure session + snapshot-and-release</text>
 </svg>

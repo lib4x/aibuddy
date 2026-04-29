@@ -130,7 +130,7 @@
   <!-- 3b: 启动 Agent 引擎 -->
   <text x="56" y="414" dominant-baseline="central" font-size="10" font-weight="600" class="text-primary">启动 Agent 引擎 — LLM 输出开始流向客户端</text>
   <text x="56" y="434" dominant-baseline="central" font-size="10" class="text-primary">runAgentStream(context, messages, contextWindow, compactionModelId, ...)</text>
-  <text x="56" y="452" dominant-baseline="central" font-size="10" class="text-primary">session.captureCompactionCheckpoint = runResult.captureCompactionCheckpoint → writer.merge(agentStream)</text>
+  <text x="56" y="452" dominant-baseline="central" font-size="10" class="text-primary">session.captureCheckpoint = runResult.captureCheckpoint → writer.merge(agentStream)</text>
 
   <line x1="380" y1="472" x2="380" y2="488" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
   <text x="400" y="480" dominant-baseline="central" font-size="9" class="text-secondary">流耗尽</text>
@@ -141,9 +141,9 @@
   <rect x="40" y="492" width="680" height="124" rx="8" class="box-coord"/>
   <text x="56" y="516" dominant-baseline="central" font-size="13" font-weight="700" class="text-primary">④ 收尾 (Finalization) · onFinish</text>
   <text x="696" y="516" text-anchor="end" dominant-baseline="central" font-size="10" class="text-secondary">finalizeExecution</text>
-  <text x="56" y="538" dominant-baseline="central" font-size="10" class="text-primary">captureCompactionCheckpoint() 快照 → 释放 agentStream / stepCompactor / roundFallbacks</text>
+  <text x="56" y="538" dominant-baseline="central" font-size="10" class="text-primary">captureCheckpoint() 快照 → 释放 agentStream / stepCompactor / crCandidates</text>
   <text x="56" y="556" dominant-baseline="central" font-size="10" class="text-primary">session 字段解构到局部（闭包隔离，避免 GC 延迟）</text>
-  <text x="56" y="574" dominant-baseline="central" font-size="10" class="text-primary">finalizeRound → 持久化 aiMessage + contextTokens + 三层压缩 index</text>
+  <text x="56" y="574" dominant-baseline="central" font-size="10" class="text-primary">finalizeRound → 持久化 aiMessage + lastStepTotalTokens + 三层压缩 index</text>
   <text x="56" y="592" dominant-baseline="central" font-size="10" class="text-primary">派发 4 个 job：compaction.summary / credit.consume / resource.index / memory.extract</text>
 
   <line x1="380" y1="616" x2="380" y2="632" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
@@ -162,5 +162,5 @@
   <!-- ════════════════════════════════════════════════════════════ -->
   <rect x="40" y="732" width="680" height="48" rx="8" class="box-neutral"/>
   <text x="56" y="750" dominant-baseline="central" font-size="10" font-weight="600" class="text-primary">闭包隔离关键点</text>
-  <text x="56" y="768" dominant-baseline="central" font-size="9" class="text-secondary">阶段 2：sandbox 留局部 · 阶段 3：captureCompactionCheckpoint 仅存方法引用 · 阶段 4：session 解构 + 快照即释放</text>
+  <text x="56" y="768" dominant-baseline="central" font-size="9" class="text-secondary">阶段 2：sandbox 留局部 · 阶段 3：captureCheckpoint 仅存方法引用 · 阶段 4：session 解构 + 快照即释放</text>
 </svg>

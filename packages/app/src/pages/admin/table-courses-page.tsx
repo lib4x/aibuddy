@@ -1,7 +1,6 @@
 import { useState } from "react";
 import { Download, EllipsisVertical, Plus, Printer } from "lucide-react";
 
-import { Island } from "@/components/layout/island";
 import { NavPanelHeader } from "@/components/layout/nav-panel-header";
 import { PageBreadcrumb } from "@/components/layout/page-breadcrumb";
 import { DataTable } from "@/components/table";
@@ -61,7 +60,7 @@ export function TableCoursesPage() {
   const [data] = useState(demoCourses);
 
   return (
-    <Island className="flex flex-1 flex-col">
+    <div className="flex flex-1 flex-col overflow-hidden">
       <NavPanelHeader
         left={<PageBreadcrumb items={[{ label: "Admin", href: "/admin/users" }, { label: "Table Courses Demo" }]} />}
         right={<HeaderActions />}
@@ -76,6 +75,6 @@ export function TableCoursesPage() {
           renderToolbar={(table) => <CoursesDemoToolbar table={table} />}
         />
       </div>
-    </Island>
+    </div>
   );
 }

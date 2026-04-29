@@ -64,7 +64,7 @@ export function createModelRepository(db: DesktopDatabase): ModelRepository {
           "tavily_search",
           "filesystem",
           "execute",
-          "load_skill",
+          "view_skill",
         ],
         creditRate: 1000,
         overageStrategy: "allow",

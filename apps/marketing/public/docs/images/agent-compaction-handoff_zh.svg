@@ -1,0 +1,172 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 620" font-family="'Recursive Variable', ui-monospace, monospace">
+  <style>
+    @font-face {
+      font-family: 'Recursive Variable';
+      src: url('/fonts/recursive-latin-full.woff2') format('woff2-variations');
+      unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;
+      font-weight: 300 1000;
+      font-display: block;
+    }
+    @font-face {
+      font-family: 'Recursive Variable';
+      src: url('/fonts/recursive-latin-ext-full.woff2') format('woff2-variations');
+      unicode-range: U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF;
+      font-weight: 300 1000;
+      font-display: block;
+    }
+
+    text { font-variation-settings: "MONO" 1 }
+
+    .bg { fill: transparent }
+    .text-primary { fill: #1f2937 }
+    .text-secondary { fill: #6b7280 }
+    .arrow { stroke: #9ca3af }
+    .arrow-head { fill: #9ca3af }
+    .spread { stroke: #d1d5db }
+    .box-ai { fill: #c7d2fe }
+    .box-data { fill: #bfdbfe }
+    .box-tool { fill: #ccfbf1 }
+    .box-user { fill: #bbf7d0 }
+    .box-warn { fill: #fef3c7 }
+    .box-coord { fill: #fecdd3 }
+    .box-neutral { fill: #f9fafb; stroke: #d1d5db; stroke-width: 0.5 }
+
+    @media (prefers-color-scheme: dark) {
+      .text-primary { fill: #f3f4f6 }
+      .text-secondary { fill: #9ca3af }
+      .arrow { stroke: #6b7280 }
+      .arrow-head { fill: #6b7280 }
+      .spread { stroke: #4b5563 }
+      .box-ai { fill: #1e1b4b }
+      .box-data { fill: #1e3a5f }
+      .box-tool { fill: #042f2e }
+      .box-user { fill: #052e16 }
+      .box-warn { fill: #451a03 }
+      .box-coord { fill: #4c0519 }
+      .box-neutral { fill: #111827; stroke: #374151 }
+    }
+
+    [data-theme="dark"] .text-primary { fill: #f3f4f6 }
+    [data-theme="dark"] .text-secondary { fill: #9ca3af }
+    [data-theme="dark"] .arrow { stroke: #6b7280 }
+    [data-theme="dark"] .arrow-head { fill: #6b7280 }
+    [data-theme="dark"] .spread { stroke: #4b5563 }
+    [data-theme="dark"] .box-ai { fill: #1e1b4b }
+    [data-theme="dark"] .box-data { fill: #1e3a5f }
+    [data-theme="dark"] .box-tool { fill: #042f2e }
+    [data-theme="dark"] .box-user { fill: #052e16 }
+    [data-theme="dark"] .box-warn { fill: #451a03 }
+    [data-theme="dark"] .box-coord { fill: #4c0519 }
+    [data-theme="dark"] .box-neutral { fill: #111827; stroke: #374151 }
+    [data-theme="light"] .text-primary { fill: #1f2937 }
+    [data-theme="light"] .text-secondary { fill: #6b7280 }
+    [data-theme="light"] .arrow { stroke: #9ca3af }
+    [data-theme="light"] .arrow-head { fill: #9ca3af }
+    [data-theme="light"] .spread { stroke: #d1d5db }
+    [data-theme="light"] .box-ai { fill: #c7d2fe }
+    [data-theme="light"] .box-data { fill: #bfdbfe }
+    [data-theme="light"] .box-tool { fill: #ccfbf1 }
+    [data-theme="light"] .box-user { fill: #bbf7d0 }
+    [data-theme="light"] .box-warn { fill: #fef3c7 }
+    [data-theme="light"] .box-coord { fill: #fecdd3 }
+    [data-theme="light"] .box-neutral { fill: #f9fafb; stroke: #d1d5db; stroke-width: 0.5 }
+  </style>
+
+  <defs>
+    <marker id="arr" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 0 1 L 7 4 L 0 7 z" class="arrow-head"/>
+    </marker>
+  </defs>
+
+  <rect width="920" height="620" class="bg"/>
+
+  <!-- Title -->
+  <text x="460" y="30" text-anchor="middle" dominant-baseline="central" font-size="16" font-weight="700" class="text-primary">编排器 → 步进压缩器 (Orchestrator → Step-Compactor) 协作</text>
+  <text x="460" y="52" text-anchor="middle" dominant-baseline="central" font-size="11" class="text-secondary">轮起点：prepareInitialMessages 产出什么 · step-compactor 消费什么 · 两者之间的不相交边界</text>
+
+  <!-- ═══════ Left column: orchestrator (coord/rose) ═══════ -->
+  <rect x="40" y="80" width="380" height="220" rx="8" class="box-coord"/>
+  <text x="60" y="104" dominant-baseline="central" font-size="13" font-weight="700" class="text-primary">orchestrator.ts · prepareInitialMessages</text>
+  <text x="60" y="122" dominant-baseline="central" font-size="10" class="text-secondary">轮起点跑一次 —— 划分 round 状态、产出 handoff</text>
+
+  <!-- buildResult dispatch -->
+  <rect x="56" y="138" width="348" height="148" rx="8" class="box-neutral"/>
+  <text x="72" y="156" dominant-baseline="central" font-size="11" font-weight="700" class="text-primary">buildResult 按 round 分流</text>
+
+  <!-- summary branch -->
+  <rect x="72" y="170" width="316" height="32" rx="6" class="box-data"/>
+  <text x="84" y="180" dominant-baseline="central" font-size="10" font-weight="600" class="text-primary">status = "summary"</text>
+  <text x="84" y="194" dominant-baseline="central" font-size="9" class="text-secondary">→ 写一条 user-role summary 消息进前缀 · 永不 push fallback</text>
+
+  <!-- dropped branch -->
+  <rect x="72" y="206" width="316" height="22" rx="6" class="box-neutral"/>
+  <text x="84" y="217" dominant-baseline="central" font-size="10" class="text-primary">status = "dropped" · 跳过 —— 不输出消息也不出 fallback</text>
+
+  <!-- raw branch -->
+  <rect x="72" y="232" width="316" height="46" rx="6" class="box-warn"/>
+  <text x="84" y="245" dominant-baseline="central" font-size="10" font-weight="600" class="text-primary">status = "raw"</text>
+  <text x="84" y="259" dominant-baseline="central" font-size="9" class="text-secondary">→ 保留原 user+assistant 消息</text>
+  <text x="84" y="271" dominant-baseline="central" font-size="9" class="text-secondary">→ push CrCandidate{startUI, lengthUI, summaryUI, ...}</text>
+
+  <!-- ═══════ Right column: step-compactor (ai/indigo) ═══════ -->
+  <rect x="500" y="80" width="380" height="220" rx="8" class="box-ai"/>
+  <text x="520" y="104" dominant-baseline="central" font-size="13" font-weight="700" class="text-primary">step-compactor.ts · createStepCompactor</text>
+  <text x="520" y="122" dominant-baseline="central" font-size="10" class="text-secondary">轮内每 step 都跑（prepareStep 回调）</text>
+
+  <!-- Phase 1 Replay box -->
+  <rect x="516" y="138" width="348" height="68" rx="8" class="box-neutral"/>
+  <text x="532" y="154" dominant-baseline="central" font-size="11" font-weight="700" class="text-primary">Phase 1 Replay（恒运行）</text>
+  <text x="532" y="170" dominant-baseline="central" font-size="9" class="text-secondary">applyCrCandidates(allMessages, crCandidates,</text>
+  <text x="532" y="182" dominant-baseline="central" font-size="9" class="text-secondary">                appliedCrCount)</text>
+  <text x="532" y="196" dominant-baseline="central" font-size="9" font-style="italic" class="text-secondary">splice 范围全在前缀之后 → 永不触碰前缀里的 summary 消息</text>
+
+  <!-- Phase 5 Cr box -->
+  <rect x="516" y="214" width="348" height="72" rx="8" class="box-warn"/>
+  <text x="532" y="230" dominant-baseline="central" font-size="11" font-weight="700" class="text-primary">Phase 5 Cr（超 target 时）</text>
+  <text x="532" y="246" dominant-baseline="central" font-size="9" class="text-secondary">activateMoreCrCandidates() —— 从 orchestrator 准备好的</text>
+  <text x="532" y="260" dominant-baseline="central" font-size="9" class="text-secondary">数组里继续消费（仅含 raw round）</text>
+  <text x="532" y="274" dominant-baseline="central" font-size="9" class="text-secondary">每次循环 appliedCrCount++</text>
+
+  <!-- ═══════ Middle handoff lane (data/blue) ═══════ -->
+  <rect x="40" y="324" width="840" height="148" rx="8" class="box-data"/>
+  <text x="460" y="346" text-anchor="middle" dominant-baseline="central" font-size="13" font-weight="700" class="text-primary">Handoff 接口 (本轮 frozen)</text>
+  <text x="460" y="362" text-anchor="middle" dominant-baseline="central" font-size="10" class="text-secondary">InitialMessagesResult —— prepareInitialMessages 返回值，step-compactor 接收</text>
+
+  <!-- 4 handoff items, 2x2 grid -->
+  <rect x="56" y="378" width="402" height="38" rx="6" class="box-neutral"/>
+  <text x="72" y="392" dominant-baseline="central" font-size="10" font-weight="700" class="text-primary">① initialModelMessages</text>
+  <text x="72" y="406" dominant-baseline="central" font-size="9" class="text-secondary">summary 前缀 + raw round + tail · 进 AI SDK (不可变)</text>
+
+  <rect x="462" y="378" width="402" height="38" rx="6" class="box-neutral"/>
+  <text x="478" y="392" dominant-baseline="central" font-size="10" font-weight="700" class="text-primary">② summarizedRoundCount</text>
+  <text x="478" y="406" dominant-baseline="central" font-size="9" class="text-secondary">① 前缀长度 · 进闭包 state，轮内不可变</text>
+
+  <rect x="56" y="420" width="402" height="38" rx="6" class="box-neutral"/>
+  <text x="72" y="434" dominant-baseline="central" font-size="10" font-weight="700" class="text-primary">③ crCandidates[]</text>
+  <text x="72" y="448" dominant-baseline="central" font-size="9" class="text-secondary">每个 raw round 一条候选 · 进闭包 state，frozen</text>
+
+  <rect x="462" y="420" width="402" height="38" rx="6" class="box-neutral"/>
+  <text x="478" y="434" dominant-baseline="central" font-size="10" font-weight="700" class="text-primary">④ setupCompactedRounds</text>
+  <text x="478" y="448" dominant-baseline="central" font-size="9" class="text-secondary">{ summarized, dropped } · 轮末写回 checkpoint</text>
+
+  <!-- Arrows: from orchestrator down to handoff -->
+  <line x1="200" y1="300" x2="200" y2="324" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
+  <text x="216" y="312" dominant-baseline="central" font-size="9" class="text-secondary">产出</text>
+
+  <!-- Arrows: from handoff up to step-compactor -->
+  <line x1="700" y1="324" x2="700" y2="300" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
+  <text x="716" y="312" dominant-baseline="central" font-size="9" class="text-secondary">消费 ②③</text>
+
+  <!-- Within-orchestrator arrow: dispatch labeling -->
+  <text x="48" y="316" dominant-baseline="central" font-size="9" font-style="italic" class="text-secondary">"summary" → ① 前缀</text>
+  <text x="232" y="316" dominant-baseline="central" font-size="9" font-style="italic" class="text-secondary">"raw" → ③ fallback</text>
+
+  <!-- ═══════ Bottom invariant box (warn/amber) ═══════ -->
+  <rect x="40" y="492" width="840" height="100" rx="8" class="box-warn"/>
+  <text x="60" y="514" dominant-baseline="central" font-size="13" font-weight="700" class="text-primary">不相交不变量 (Disjoint-set invariant) —— 协作不重叠的根本原因</text>
+  <text x="60" y="534" dominant-baseline="central" font-size="10" class="text-secondary">• 前缀长度 = ②。所有 "summary" 消息驻留在 initialModelMessages[0 .. ② − 1]，由 orchestrator 写入并 frozen。</text>
+  <text x="60" y="550" dominant-baseline="central" font-size="10" class="text-secondary">• 每个 fallback 的 start ≥ ②。applyCrCandidates 切片范围全在前缀之后 —— Phase 1 replay 永不触碰前缀。</text>
+  <text x="60" y="566" dominant-baseline="central" font-size="10" class="text-secondary">• cache 锚点边界：compactedPrefixEnd = ② + appliedCrCount − 1（orchestrator 计数 + step-compactor 计数）。</text>
+  <text x="60" y="582" dominant-baseline="central" font-size="10" class="text-secondary">• 轮末：checkpoint.summarized = ④.summarized + appliedCrCount → 下一轮 prepareInitialMessages 读回此值继续接力。</text>
+
+</svg>

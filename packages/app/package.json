@@ -87,7 +87,6 @@
     "zustand": "^5.0.0"
   },
   "devDependencies": {
-    "@iconify-json/simple-icons": "^1.2.76",
     "@tailwindcss/vite": "^4.2.2",
     "@types/react": "^19.2.14",
     "@types/react-dom": "^19.2.3",

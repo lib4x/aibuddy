@@ -2,7 +2,7 @@ import type { StreamTextResult, TextStreamPart, ToolSet } from "ai";
 
 import { AgentStateKey, DataPartEvent, type AssistantMetadata } from "@zapvol/common";
 
-import type { UIStreamOptions } from "./types";
+import type { UIStreamParams } from "./types";
 
 /**
  * Convert an agent stream to a UI-consumable ReadableStream (SSE format).
@@ -13,9 +13,9 @@ import type { UIStreamOptions } from "./types";
  */
 export function toUIMessageStream(
   agentStream: StreamTextResult<ToolSet, never>,
-  options: UIStreamOptions,
+  params: UIStreamParams,
 ): ReadableStream {
-  const { context, modelId, assistantMessageId, createdAt, messages } = options;
+  const { context, modelId, assistantMessageId, createdAt, messages } = params;
   const streamCreatedAt = Date.now();
   let firstTokenAt: number | undefined;
 

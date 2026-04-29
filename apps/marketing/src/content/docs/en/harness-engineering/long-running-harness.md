@@ -1,8 +1,8 @@
 ---
-title: Long-Running Harness
+title: Long-Running Agent
 description:
-  Making agents work across multiple context windows — the initializer/coder two-agent harness pattern for multi-session
-  autonomous tasks
+  Agent system authors — making agents work across multiple context windows (the initializer/coder dual-agent harness
+  pattern for multi-session autonomous tasks)
 lang: en
 order: 3
 ---
@@ -112,27 +112,16 @@ from the user's perspective rather than the developer's.
 
 ## Session Flow
 
-```
-Session 1 (Initializer)
-  ├─ Create init.sh
-  ├─ Generate comprehensive feature list
-  ├─ Create claude-progress.txt
-  └─ Initial git commit
-
-Session 2..N (Coding Agent)
-  ├─ Read progress + git log
-  ├─ Select next incomplete feature
-  ├─ Run init.sh → start dev environment
-  ├─ Baseline test existing features
-  ├─ Implement selected feature
-  ├─ End-to-end verification
-  ├─ Update progress + git commit
-  └─ (context exhausted → new session starts)
-```
-
 Each session is **self-contained**: it reads everything it needs from durable artifacts, does incremental work, and
 leaves the project in a clean state for the next session. No session depends on information that exists only in a
 previous session's context window.
+
+- **Session 1 (Initializer)** — Create `init.sh`, generate the comprehensive feature list, write `claude-progress.txt`,
+  and make the initial git commit.
+- **Sessions 2..N (Coding Agent)** — Read progress + git log, select the next incomplete feature, run `init.sh` to
+  start the dev environment, baseline-test existing features, implement the selected feature, verify end-to-end, and
+  update progress + git commit. When context is exhausted, a new session starts with full state inherited from the
+  artifacts.
 
 ---
 

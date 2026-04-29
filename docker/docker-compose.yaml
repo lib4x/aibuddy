@@ -1,0 +1,131 @@
+# Zapvol — Docker Compose
+#
+# Two roles for one file:
+#   1. Self-hosted production deploy (default — pulls pre-built image from ghcr.io)
+#   2. Local prod-mirror to test before pushing to Railway (overlay the .build.yaml)
+#
+# Usage from repo root:
+#   1. Copy .env.example to .env and fill required values (BETTER_AUTH_SECRET, AI keys, ...)
+#   2. Pull-and-run (self-hosted):
+#        docker compose -f docker/docker-compose.yaml up -d
+#      Local-build (no ghcr):
+#        docker compose -f docker/docker-compose.yaml -f docker/docker-compose.build.yaml up -d --build
+#
+# Migrations run automatically: the one-shot `migrate` service executes drizzle
+# migrations and exits before `server` / `worker` start.
+
+x-server-env: &server-env
+  NODE_ENV: production
+  DATABASE_URL: postgresql://${POSTGRES_USER:-zapvol}:${POSTGRES_PASSWORD:-zapvol}@postgres:5432/${POSTGRES_DB:-zapvol}
+  REDIS_URL: redis://redis:6379/0
+  BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET}
+  BASE_URL: ${BASE_URL:-http://localhost:8001}
+  # AI
+  AI_GATEWAY_API_KEY: ${AI_GATEWAY_API_KEY:-}
+  ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+  OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+  OPENAI_BASE_URL: ${OPENAI_BASE_URL:-}
+  TAVILY_API_KEY: ${TAVILY_API_KEY:-}
+  # OAuth (optional)
+  GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+  GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+  GITHUB_CLIENT_ID: ${GITHUB_CLIENT_ID:-}
+  GITHUB_CLIENT_SECRET: ${GITHUB_CLIENT_SECRET:-}
+  LINEAR_CLIENT_ID: ${LINEAR_CLIENT_ID:-}
+  LINEAR_CLIENT_SECRET: ${LINEAR_CLIENT_SECRET:-}
+  # Sandbox
+  SANDBOX_TYPE: ${SANDBOX_TYPE:-node}
+  NODE_SANDBOX_WORKSPACE: /app/workspace
+  NODE_SANDBOX_JUPYTER_URL: ${NODE_SANDBOX_JUPYTER_URL:-}
+  DAYTONA_API_URL: ${DAYTONA_API_URL:-}
+  DAYTONA_API_KEY: ${DAYTONA_API_KEY:-}
+  DAYTONA_TARGET: ${DAYTONA_TARGET:-}
+  DAYTONA_SANDBOX_IMAGE: ${DAYTONA_SANDBOX_IMAGE:-}
+  E2B_API_KEY: ${E2B_API_KEY:-}
+  E2B_ACCESS_TOKEN: ${E2B_ACCESS_TOKEN:-}
+  E2B_SANDBOX_TEMPLATE: ${E2B_SANDBOX_TEMPLATE:-}
+  # Storage (optional — falls back to local FS)
+  R2_ACCOUNT_ID: ${R2_ACCOUNT_ID:-}
+  R2_ACCESS_KEY_ID: ${R2_ACCESS_KEY_ID:-}
+  R2_SECRET_ACCESS_KEY: ${R2_SECRET_ACCESS_KEY:-}
+  R2_BUCKET_NAME: ${R2_BUCKET_NAME:-}
+  R2_PUBLIC_URL: ${R2_PUBLIC_URL:-}
+  # Skills
+  SKILLS_DIR: /app/skills
+  JOB_FAILURE_WEBHOOK_URL: ${JOB_FAILURE_WEBHOOK_URL:-}
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-zapvol}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-zapvol}
+      POSTGRES_DB: ${POSTGRES_DB:-zapvol}
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-zapvol}"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  redis:
+    image: redis:8-alpine
+    restart: unless-stopped
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  # One-shot — runs Drizzle migrations and exits. server / worker wait for completion.
+  migrate:
+    image: ghcr.io/zapvol/zapvol-server:${VERSION:-latest}
+    command: ["node", "apps/server/dist/db-migrate.mjs"]
+    restart: "no"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-zapvol}:${POSTGRES_PASSWORD:-zapvol}@postgres:5432/${POSTGRES_DB:-zapvol}
+
+  server:
+    image: ghcr.io/zapvol/zapvol-server:${VERSION:-latest}
+    command: ["node", "apps/server/dist/index.mjs"]
+    restart: unless-stopped
+    ports:
+      - "${SERVER_PORT:-8001}:8001"
+    depends_on:
+      redis:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    environment:
+      <<: *server-env
+    volumes:
+      - uploads_data:/app/uploads
+      - workspace_data:/app/workspace
+
+  worker:
+    image: ghcr.io/zapvol/zapvol-server:${VERSION:-latest}
+    command: ["node", "apps/server/dist/worker.mjs"]
+    restart: unless-stopped
+    depends_on:
+      redis:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    environment:
+      <<: *server-env
+    volumes:
+      - uploads_data:/app/uploads
+      - workspace_data:/app/workspace
+
+volumes:
+  pg_data:
+  redis_data:
+  uploads_data:
+  workspace_data:

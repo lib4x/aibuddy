@@ -1,6 +1,5 @@
 import { useMemo } from "react";
 
-import { Island } from "@/components/layout/island";
 import { Sidebar, SidebarProvider } from "@/components/ui/sidebar";
 import { usePlatform } from "@/context/platform-context";
 import { useRouter } from "@/context/router-context";
@@ -25,7 +24,7 @@ export function NavSecondary() {
   if (!moduleId || !isPlatformVisible(activeModule?.platform, platform)) return null;
 
   return (
-    <Island className="flex shrink-0">
+    <div className="flex shrink-0 overflow-hidden">
       <SidebarProvider defaultOpen asContext>
         <Sidebar collapsible="icon" embedded>
           {moduleId === "ai" && <ConnectedTaskSidebar />}
@@ -38,6 +37,6 @@ export function NavSecondary() {
           {moduleId === "settings" && <SettingSidebar />}
         </Sidebar>
       </SidebarProvider>
-    </Island>
+    </div>
   );
 }

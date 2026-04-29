@@ -40,11 +40,18 @@ export {
 } from "./tools";
 
 // Compaction
-export { createStepCompactor, restoreMessages, modelMessagesToUI, createCompactionDeps } from "./compaction";
+export { createStepCompactor, prepareInitialMessages, modelMessagesToUI, createCompactionDeps } from "./compaction";
 export { generateRoundSummary } from "./compaction";
-export { truncateString, truncateHead, estimateTokens } from "./compaction";
+export { truncateString, truncateHead, countTokens } from "./compaction";
 export type { CompactionDeps, CompactionStorage } from "./compaction";
 export type { MessageCompaction, ConversationRound, RoundSummary } from "./compaction";
+export {
+  ContextLengthError,
+  CONTEXT_LENGTH_CODE,
+  isContextLengthError,
+  describeContextLength,
+  type ContextLengthDescription,
+} from "./compaction";
 
 // Sandbox
 
@@ -54,7 +61,28 @@ export { MEMORY_PARTIAL, MEMORY_TOOL_PROMPT } from "./memory";
 export { extractMemories, type MemoryExtractionParams } from "./memory";
 
 // Skills
-export { skillRegistry, type SkillMetadata, type SkillFull } from "./skill-registry";
+export {
+  skillRegistry,
+  filterByAllowedTools,
+  findUnmetTools,
+  resolveTrustLevel,
+  wrapWithTrustBoundary,
+  isKillSwitchActive,
+  createSkillActivationTracker,
+  emitSkillAuditEvent,
+  buildSkillAuditEvent,
+  type SkillMetadata,
+  type SkillFull,
+  type SkillRegistry,
+  type TrustLevel,
+  type ActivationRecord,
+  type CreateSkillActivationTrackerOptions,
+  type SkillActivationTracker,
+  type SkillAuditEvent,
+  type SkillAuditEventType,
+  type SkillTriggerSource,
+  type SkillLoadErrorCode,
+} from "./skill";
 
 // Types
 export type {
@@ -62,7 +90,7 @@ export type {
   CreateAgentParams,
   CompactionCheckpoint,
   AgentRoundParams,
-  UIStreamOptions,
+  UIStreamParams,
   StepUsageData,
   SubagentDefinition,
   SubagentExecution,

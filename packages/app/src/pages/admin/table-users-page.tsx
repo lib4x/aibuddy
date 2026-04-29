@@ -1,6 +1,5 @@
 import { Download, EllipsisVertical, Plus, Printer } from "lucide-react";
 
-import { Island } from "@/components/layout/island";
 import { NavPanelHeader } from "@/components/layout/nav-panel-header";
 import { PageBreadcrumb } from "@/components/layout/page-breadcrumb";
 import { DataTable } from "@/components/table";
@@ -63,7 +62,7 @@ export function TableUsersPage() {
   const columns = useDemoUserColumns();
 
   return (
-    <Island className="flex flex-1 flex-col">
+    <div className="flex flex-1 flex-col overflow-hidden">
       <NavPanelHeader
         left={<PageBreadcrumb items={[{ label: "Admin", href: "/admin/users" }, { label: "Table Users Demo" }]} />}
         right={<HeaderActions />}
@@ -79,6 +78,6 @@ export function TableUsersPage() {
           renderToolbar={(table) => <UsersDemoToolbar table={table} />}
         />
       </div>
-    </Island>
+    </div>
   );
 }

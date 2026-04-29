@@ -4,7 +4,6 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Camera, Link2, Loader2, Mail, User as UserIcon } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
-import { Island } from "@/components/layout/island";
 import { NavPanelHeader } from "@/components/layout/nav-panel-header";
 import { PageBreadcrumb } from "@/components/layout/page-breadcrumb";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -18,9 +17,7 @@ import { useSession } from "@/hooks/use-auth";
 
 const LINKED_ACCOUNTS: Array<{ name: string; icon: string; color?: string }> = [
   { name: "Google", icon: "logos:google-icon" },
-  { name: "GitHub", icon: "simple-icons:github" },
-  { name: "Instagram", icon: "simple-icons:instagram", color: "#E4405F" },
-  { name: "Discord", icon: "logos:discord-icon" },
+  { name: "GitHub", icon: "logos:github-icon" },
 ];
 
 export function GeneralPage() {
@@ -64,7 +61,7 @@ export function GeneralPage() {
   };
 
   return (
-    <Island className="flex flex-1 flex-col">
+    <div className="flex flex-1 flex-col overflow-hidden">
       <NavPanelHeader
         left={
           <PageBreadcrumb
@@ -203,6 +200,6 @@ export function GeneralPage() {
           </div>
         </div>
       </ScrollAreaShadow>
-    </Island>
+    </div>
   );
 }

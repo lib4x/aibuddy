@@ -1,13 +1,13 @@
 ---
-title: "Agent = Model + Harness"
+title: Overview
 description:
-  The core thesis behind Anthropic's harness engineering — why agent performance is determined by the harness around the
-  model, not just the model itself
+  All readers — why agent performance is determined by the harness around the model, not the model alone (Anthropic's
+  core thesis on harness engineering)
 lang: en
 order: 1
 ---
 
-## The Core Equation
+## The Core Equation: Agent = Model + Harness
 
 An AI agent is not just a language model. It is a language model embedded in a **harness** — the surrounding
 infrastructure that determines what the model can see, do, and remember.
@@ -158,19 +158,25 @@ over-constraining a capable model nor under-supporting a limited one.
 
 ## Reading Guide
 
-This section traces Anthropic's harness engineering publications in detail:
+This section spans two abstraction layers.
 
-1. **[Agent Patterns](/docs/en/harness-engineering/agent-patterns)** — The building blocks: from augmented LLMs to
+The first layer is **concrete harness designs** (audience: agent system authors) — each doc traces an Anthropic
+engineering publication that builds a specific kind of harness for a specific kind of problem:
+
+1. **[Workflow vs. Agent](/docs/en/harness-engineering/agent-patterns)** — Building blocks: from augmented LLMs to
    autonomous agents. The taxonomy that grounds everything else.
 
-2. **[Long-Running Harness](/docs/en/harness-engineering/long-running-harness)** — How to make agents work across
-   multiple context windows. The initializer/coder pattern.
+2. **[Long-Running Agent](/docs/en/harness-engineering/long-running-harness)** — How to make agents work across
+   multiple context windows. The initializer/coder dual-agent pattern.
 
 3. **[Multi-Agent Harness](/docs/en/harness-engineering/multi-agent-harness)** — The GAN-inspired
    planner/generator/evaluator architecture for complex applications.
 
+The second layer is **meta-infrastructure** (audience: platform / infrastructure engineers) — stepping out of "how to
+build a harness" and asking "how do we make the harness itself replaceable":
+
 4. **[Managed Agents](/docs/en/harness-engineering/managed-agents)** — Infrastructure at scale: decoupling the brain
-   from the hands, sessions as durable logs, and interfaces that outlast implementations.
+   from the hands, sessions as durable logs, interfaces that outlast any specific implementation.
 
 The cross-cutting theme — **[Context Engineering](/docs/en/context-engineering/overview)** — has its own section.
 Compaction, memory design, prompt layering, and progressive disclosure are treated there as a unified design

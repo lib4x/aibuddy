@@ -15,7 +15,7 @@ description_zh:
   文件，从零创建电子表格，以及在各类表格文件格式间转换。适用于所有以电子表格为主要输入或输出的任务。
 license: Proprietary. LICENSE.txt has complete terms
 metadata:
-  myna:
+  zapvol:
     dependencies:
       python: [openpyxl]
 ---

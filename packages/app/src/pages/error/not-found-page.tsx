@@ -1,6 +1,5 @@
 import { useTranslation } from "react-i18next";
 
-import { Island } from "@/components/layout/island";
 import { NavPanelHeader } from "@/components/layout/nav-panel-header";
 import { PageBreadcrumb } from "@/components/layout/page-breadcrumb";
 import { Button } from "@/components/ui/button";
@@ -15,7 +14,7 @@ export function NotFoundPage() {
   const { isDark } = useTheme();
 
   return (
-    <Island className="flex flex-1 flex-col">
+    <div className="flex flex-1 flex-col overflow-hidden">
       <NavPanelHeader left={<PageBreadcrumb items={[{ label: t("error.notFound", "Not Found") }]} />} />
       <div className="flex flex-1 flex-col items-center justify-center gap-6">
         <img src={isDark ? error404Dark : error404Light} alt="404" className="w-full max-w-sm" draggable={false} />
@@ -26,6 +25,6 @@ export function NotFoundPage() {
           {t("error.backHome", "Back to Home")}
         </Button>
       </div>
-    </Island>
+    </div>
   );
 }

@@ -83,7 +83,7 @@ Higher-level reasoning and orchestration tools:
 | ---------------- | ------------------------------------------------------------------------------------------------------------------ |
 | `reflect`        | Internal reasoning step — lets the model think without producing user-visible output                               |
 | `task`           | Subagent spawning (experimental) — delegates subtasks to specialized agents                                        |
-| `load_skill`     | Load full L2 skill instructions on demand from the skill registry                                                  |
+| `view_skill`     | `view_skill(name, path?)` — path omitted loads L2 SKILL.md, path present reads an L3 resource file                |
 | `memory` (group) | `save_memory` + `recall_memory` — cross-session persistent memory ([details](/docs/en/architecture/memory-system)) |
 
 ---

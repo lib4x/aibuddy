@@ -282,6 +282,10 @@ Full rule, reference projects, and anti-patterns: [`.claude/rules/readme.md`](.c
 | Mapper functions    | `to{TargetType}()`              | `toTask()`, `toMessage()`, `toNewTask()`   |
 | DB row types        | `{Entity}Row` (mapper-internal) | `TaskRow`, `MessageRow`                    |
 | DB insert types     | `New{Entity}` (mapper-internal) | `NewTask`, `NewMessage`                    |
+| Function-input bags | `{Name}Params`                  | `CreateAgentParams`, `AgentRoundParams`, `UIStreamParams` — required per-call input data; passed as the **primary** argument |
+| Optional-config bags | `{Name}Options`                | `CacheControlOptions`, `JobEnqueueOptions`, `BrowserBridgePoolOptions` — optional behavioral knobs with defaults; passed as a **secondary** argument |
+| Factory deps bags   | `{Name}Deps`                    | `CompactionDeps`, `WsServiceDeps`, `BrowserTaskEntrypointDeps` — injected services / infra; the input to `createXxx(deps)` factories |
+| Closure state bags  | `{Name}State`                   | `StepCompactorState` — mutable runtime state shared across calls within one factory closure; not Options (no defaults), not Params (not per-call payload) |
 
 ### Icon Conventions (Lucide)
 

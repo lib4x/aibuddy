@@ -1,8 +1,6 @@
 ---
-title: "Cache Point Design"
-description:
-  How to design an agent for high cache hit rate — the block model first, then eight design moves for placing
-  the 4 breakpoints, and finally the cache consequences of compaction design. Companion to the compaction page
+title: Cache Point Design
+description: "Agent system authors — how to design an agent for high cache hit rate: the block model first, then eight design moves for placing the 4 breakpoints, and finally the cache consequences of compaction design. Companion to the compaction page"
 lang: en
 order: 5
 ---

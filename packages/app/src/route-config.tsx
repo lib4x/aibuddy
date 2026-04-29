@@ -19,7 +19,6 @@ import { useParams } from "react-router-dom";
 
 import type { Platform } from "@zapvol/common";
 
-import { Island } from "@/components/layout/island";
 import { NavPanelHeader } from "@/components/layout/nav-panel-header";
 import { AgentEditPage } from "@/pages/admin/agent-edit-page";
 import { AgentsPage } from "@/pages/admin/agents-page";
@@ -90,10 +89,10 @@ export interface ModuleConfig {
 
 function Placeholder({ name }: { name: string }) {
   return (
-    <Island className="flex flex-1 flex-col">
+    <div className="flex flex-1 flex-col overflow-hidden">
       <NavPanelHeader left={<h1 className="text-sm font-semibold">{name}</h1>} />
       <div className="text-muted-foreground flex flex-1 items-center justify-center text-sm">{name} (coming soon)</div>
-    </Island>
+    </div>
   );
 }
 

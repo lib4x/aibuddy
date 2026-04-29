@@ -2,7 +2,6 @@ import { useState } from "react";
 import { AlertCircle, Box, Loader2, Plus } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
-import { Island } from "@/components/layout/island";
 import { NavPanelHeader } from "@/components/layout/nav-panel-header";
 import { PageBreadcrumb } from "@/components/layout/page-breadcrumb";
 import { Button } from "@/components/ui/button";
@@ -19,7 +18,7 @@ export function ModelsPage() {
   const modelList = (models ?? []) as AdminModel[];
 
   return (
-    <Island className="flex flex-1 flex-col">
+    <div className="flex flex-1 flex-col overflow-hidden">
       <NavPanelHeader
         left={
           <PageBreadcrumb
@@ -66,6 +65,6 @@ export function ModelsPage() {
       </ScrollAreaShadow>
 
       <AddModelDialog open={addOpen} onOpenChange={setAddOpen} />
-    </Island>
+    </div>
   );
 }

@@ -1,8 +1,6 @@
 ---
-title: Writing Skills
-description:
-  The process of authoring, testing, and iterating on a SKILL.md — how to choose a pattern, write the description, and
-  make it reliably trigger
+title: Writing Guide
+description: Skill authors — the authoring loop for drafting, testing, and iterating a SKILL.md
 lang: en
 order: 3
 ---

@@ -33,7 +33,7 @@ The agent engine is composed of several subsystems, each documented in its own p
 | Memory System          | Cross-session persistent memory — explicit save + background auto-extraction                   | [Memory System →](/docs/en/architecture/memory-system)      |
 | Streaming Architecture | Data part protocol + dual transport (SSE default / WebSocket opt-in) + Redis-backed SSE resume | [Streaming Architecture →](/docs/en/architecture/streaming) |
 | Planning               | `write_todos` planning tool with server-side invariant enforcement                             | [Planning →](/docs/en/architecture/write-todos)             |
-| Skill Loading          | `load_skill` on-demand skill loading following agentskills.io spec                             | [Skill Loading →](/docs/en/architecture/load-skill)         |
+| Skill Loading          | `view_skill(name, path?)` on-demand SKILL.md / L3 resource loading per agentskills.io spec     | [Skill Loading →](/docs/en/architecture/load-skill)         |
 | Subagents              | `task` tool spawning isolated subagents for parallel delegation                                | [Subagents →](/docs/en/architecture/task)                   |
 | Agent Team             | Multi-agent collaboration — shared todo list, member messaging, Team Card UI                   | [Agent Team →](/docs/en/architecture/agent-team)            |
 
@@ -62,9 +62,9 @@ returns a stream.
 
 Four internal steps:
 
-1. **Prepare initial messages** (`restoreMessages`) — Based on the `CompactionCheckpoint`, performs three-layer eager
+1. **Prepare initial messages** (`prepareInitialMessages`) — Based on the `CompactionCheckpoint`, performs three-layer eager
    restoration (round status recovery → tool truncation restoration → stage summary restoration), outputting LLM-ready
-   `ModelMessage[]` + runtime degradation plans `roundFallbacks`.
+   `ModelMessage[]` + runtime Cr candidate pool `crCandidates`.
 2. **Build agent** (`agentFactory.create`) — Assembles model +
    [4-layer system prompt](/docs/en/architecture/prompt-system) + tool set + `prepareStep` callback. `prepareStep` runs
    before each LLM call: executes [three-tier compaction](/docs/en/architecture/compaction), injects reminders, sets
@@ -77,8 +77,8 @@ Four internal steps:
 > `stopWhen` default fallback — for the counter-intuitive details, see
 > [AI SDK → Runtime Lifecycle](/docs/en/ai-sdk/lifecycle) and
 > [Message Reference Model](/docs/en/ai-sdk/message-model).
-4. **Return result** — `AgentRunResult { agentStream, stepUsages, captureCompactionCheckpoint() }`.
-   `captureCompactionCheckpoint()` is a module-level closure that snapshots the three compaction indices without pinning
+4. **Return result** — `AgentRunResult { agentStream, stepUsages, captureCheckpoint() }`.
+   `captureCheckpoint()` is a module-level closure that snapshots the three compaction indices without pinning
    the stream object graph.
 
 ### State machine
@@ -164,8 +164,9 @@ Two credential scopes govern visibility:
 
 Skills extend the agent's domain knowledge through a **progressive disclosure** model: the agent sees lightweight L1
 metadata (name + description, ~100 tokens each) for all available skills in its system prompt, and loads full L2
-instructions on demand via the `load_skill` tool. This keeps the baseline prompt small while making arbitrarily deep
-knowledge available when needed.
+instructions on demand via the `view_skill(name, path?)` tool — `path` omitted reads `SKILL.md` (L2 instructions),
+`path` present reads an L3 resource file. This keeps the baseline prompt small while making arbitrarily deep knowledge
+available when needed.
 
 See [Agent Skills Overview](/docs/en/agent-skills/overview) for the specification, progressive disclosure model, and
 design patterns.

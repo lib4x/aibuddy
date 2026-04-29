@@ -1,7 +1,8 @@
 import { useState } from "react";
-import { Icon } from "@iconify/react";
 import { useTranslation } from "react-i18next";
 
+import githubLogo from "@/assets/logos/github.svg";
+import googleLogo from "@/assets/logos/google.svg";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -72,7 +73,7 @@ export function SignupPage() {
                 disabled={register.isPending}
                 className="h-10"
               >
-                <Icon icon="simple-icons:google" className="size-4" />
+                <img src={googleLogo} alt="" className="size-4" />
                 Google
               </Button>
               <Button
@@ -82,7 +83,7 @@ export function SignupPage() {
                 disabled={register.isPending}
                 className="h-10"
               >
-                <Icon icon="simple-icons:github" className="size-4" />
+                <img src={githubLogo} alt="" className="size-4" />
                 GitHub
               </Button>
             </div>

@@ -269,7 +269,7 @@ async function seedTierConfigs() {
         "tavily_search",
         "filesystem",
         "execute",
-        "load_skill",
+        "view_skill",
         "memory",
         "browser",
       ],
@@ -297,7 +297,7 @@ async function seedTierConfigs() {
         "execute",
         "task",
         "team",
-        "load_skill",
+        "view_skill",
         "memory",
         "browser",
       ],
@@ -458,7 +458,7 @@ async function seedAgents() {
       name: "Writing Assistant",
       description: "Focused on writing, editing, and translation",
       isBuiltin: true,
-      tools: ["load_skill", "tavily_search"] as string[],
+      tools: ["view_skill", "tavily_search"] as string[],
     },
   ];
 

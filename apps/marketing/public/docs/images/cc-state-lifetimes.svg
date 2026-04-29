@@ -156,8 +156,8 @@
   <text x="540" y="178" text-anchor="middle" dominant-baseline="central" font-size="8" font-weight="700" class="text-primary">R</text>
   <text x="780" y="178" text-anchor="middle" dominant-baseline="central" font-size="8" font-weight="700" class="text-primary">R</text>
 
-  <!-- contextTokens -->
-  <text x="190" y="206" text-anchor="end" dominant-baseline="central" font-size="8" font-weight="600" class="text-primary">contextTokens</text>
+  <!-- lastStepTotalTokens -->
+  <text x="190" y="206" text-anchor="end" dominant-baseline="central" font-size="8" font-weight="600" class="text-primary">lastStepTotalTokens</text>
   <rect x="196" y="196" width="528" height="20" rx="4" class="box-data"/>
   <text x="220" y="206" text-anchor="middle" dominant-baseline="central" font-size="8" font-weight="700" class="text-primary">W</text>
   <text x="300" y="206" text-anchor="middle" dominant-baseline="central" font-size="8" font-weight="700" class="text-primary">R</text>
@@ -244,7 +244,7 @@
   <text x="30" y="510" dominant-baseline="central" font-size="10" font-weight="700" class="text-primary">Key takeaways</text>
 
   <text x="30" y="530" dominant-baseline="central" font-size="9" font-weight="400" class="text-primary">1. ★ <tspan font-weight="700">compactCache</tspan>: E is the only producer, next-step B is the only consumer. Key type / naming mismatch = cache always misses</text>
-  <text x="30" y="548" dominant-baseline="central" font-size="9" font-weight="400" class="text-primary">2. <tspan font-weight="700">contextTokens</tspan>: A seeds → onStepFinish updates each step → B reads for threshold → G freezes to session for next round</text>
+  <text x="30" y="548" dominant-baseline="central" font-size="9" font-weight="400" class="text-primary">2. <tspan font-weight="700">lastStepTotalTokens</tspan>: A seeds → onStepFinish updates each step → B reads for threshold → G freezes to session for next round</text>
   <text x="30" y="566" dominant-baseline="central" font-size="9" font-weight="400" class="text-primary">3. <tspan font-weight="700">session.messages</tspan>: G's persistence is the cross-call handoff. G async-write w/o await = conversation drops on refresh</text>
   <text x="30" y="584" dominant-baseline="central" font-size="9" font-weight="400" class="text-primary">4. <tspan font-weight="700">abortController.signal</tspan>: every observation point races independently — not layer-by-layer forwarding</text>
   <text x="30" y="602" dominant-baseline="central" font-size="9" font-weight="400" class="text-primary">5. Per-call → cross-call solidification happens in G only. Miss it → session-end data loss</text>

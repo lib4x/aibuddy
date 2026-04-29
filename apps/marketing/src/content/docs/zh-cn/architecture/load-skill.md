@@ -1,17 +1,21 @@
 ---
 title: Skill 加载
-description: load_skill 工具实现的渐进式 Skill 加载 — 两阶段发现与按需内容加载，遵循 agentskills.io 规范
+description: view_skill 工具实现的渐进式 Skill 加载 — 两阶段发现与按需内容加载，遵循 agentskills.io 规范
 lang: zh-cn
 order: 14
 ---
 
 ## 概述
 
-`load_skill` 工具实现了**渐进式技能加载**
+`view_skill(name, path?)` 工具实现了**渐进式技能加载**
 — 一种两阶段模式，在保持 agent 基础提示词精简的同时，按需提供任意深度的领域知识。它遵循
 [agentskills.io 规范](https://agentskills.io/specification)。
 
-该工具位于 `@zapvol/backend/src/agent/tools/load-skill.tool.ts`，技能注册表在 `skill-registry.ts` 中。
+`path` 参数缺省时加载 `SKILL.md`（L2 完整指令），存在时读取该路径下的资源文件（L3 引用资料）—— 一个工具覆盖
+"加载技能"和"读引用文件"两个动作，避免拆分成 `view_skill` + `read_skill_resource` 两个工具带来的 L1 token 浪费。设计取舍详见
+[集成指南](/docs/zh-cn/agent-skills/integrating-skills#36-l3-访问--skill-怎么读引用文件)。
+
+该工具位于 `@zapvol/backend/src/agent/tools/view-skill.tool.ts`，技能注册表在 `skill-registry.ts` 中。
 
 ---
 
@@ -22,7 +26,7 @@ order: 14
 在 agent 启动时，技能注册表扫描技能目录，并将轻量级列表注入系统提示词（L3 工具指令层）：
 
 ```
-### Skills: `load_skill`
+### Skills: `view_skill`
 
 Available Skills:
 - **market-research**: Systematic market analysis with competitive intelligence
@@ -34,8 +38,9 @@ Available Skills:
 
 ### 阶段二 — 按需加载完整内容
 
-当 agent 识别出用户任务匹配某个技能的领域时，它会调用 `load_skill(skill_name="market-research")`。该工具通过 sandbox 的
-`readFile()` 方法读取完整的 `SKILL.md` 内容，并作为工具结果返回。随后 agent 按照技能的指令执行。
+当 agent 识别出用户任务匹配某个技能的领域时，它会调用 `view_skill(name="market-research")`（path 缺省）。该工具通过 sandbox 的
+`readFile()` 方法读取完整的 `SKILL.md` 内容，并作为工具结果返回。随后 agent 按照技能的指令执行；若技能正文引用了
+`references/x.md`，agent 再调用 `view_skill(name="market-research", path="references/x.md")` 按需读取。
 
 这种延迟加载意味着**只有被激活的技能才会占用上下文窗口空间**。
 
@@ -122,13 +127,15 @@ Step-by-step skill instructions here...
 
 ## 压缩
 
-当上下文压缩发生时，`load_skill` 的输出（可能很大 — 完整的技能指令）会被压缩为仅包含元数据：
+当上下文压缩发生时，`view_skill` **path 缺省调用**的输出（可能很大 — 完整的技能指令）会被压缩为仅包含元数据：
 
 | 压缩前                          | 压缩后                                                       |
 | ------------------------------- | ------------------------------------------------------------ |
 | 完整技能内容（500–2,000 token） | `{ skillName, path, totalChars, totalLines }`（约 20 token） |
 
-压缩后的形式告诉 LLM 加载了哪个技能，但不保留完整指令。如果 agent 再次需要这些指令，可以重新调用 `load_skill`。
+压缩后的形式告诉 LLM 加载了哪个技能，但不保留完整指令。如果 agent 再次需要这些指令，可以重新调用 `view_skill(name)`。
+
+带 `path` 的调用（L3 资源读取）不在此机制范围 —— 按普通文件读取的 tool result 处理，由通用压缩策略管。
 
 ---
 
@@ -150,10 +157,10 @@ toClientOutput: (output) => ({
 
 ## 集成点
 
-| 系统             | load_skill 的集成方式                                    |
-| ---------------- | -------------------------------------------------------- |
-| **提示词（L3）** | 当 `sandbox.skillsDir` 已设置时，`prompt()` 注入技能列表 |
-| **工具注册表**   | 动态输入 schema，技能名称枚举来自扫描的目录              |
-| **压缩**         | `compact()` 将已加载内容缩减为元数据摘要                 |
-| **客户端数据流** | `toClientOutput()` 返回 "Skill activated" 占位信息       |
-| **Sandbox**      | 通过 `sandbox.readFile()` 读取文件 — 适用于所有 provider |
+| 系统             | view_skill 的集成方式                                              |
+| ---------------- | ------------------------------------------------------------------ |
+| **提示词（L3）** | 当 `sandbox.skillsDir` 已设置时，`prompt()` 注入技能列表           |
+| **工具注册表**   | 动态输入 schema：`name` 来自扫描目录的枚举，`path` 为可选字符串    |
+| **压缩**         | `compact()` 将 path 缺省调用的已加载内容缩减为元数据摘要           |
+| **客户端数据流** | `toClientOutput()` 返回 "Skill activated" 占位信息                 |
+| **Sandbox**      | 通过 `sandbox.readFile()` 读取文件 — 适用于所有 provider           |

@@ -1,8 +1,6 @@
 ---
-title: "Memory Design"
-description:
-  What survives outside the window — a taxonomy of memory types, when to write vs. when to recall, structured notes as
-  durable planning state, and how memory invalidates
+title: Memory Design
+description: "Agent system authors — what survives outside the window: a taxonomy of memory types, when to write vs. when to recall, structured notes as durable planning state, and how memory invalidates"
 lang: en
 order: 3
 ---

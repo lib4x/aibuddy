@@ -108,7 +108,7 @@
     "noMcpServers": "暂无可用的 MCP 服务器。",
     "mcpHint": "选择此智能体可连接的 MCP 服务器以获取额外能力。",
     "noSkillsAvailable": "暂无可用技能。",
-    "skillsHint": "选择此智能体可加载的技能以获取专业知识。启用任意技能将自动启用 load_skill 工具。",
+    "skillsHint": "选择此智能体可加载的技能以获取专业知识。启用任意技能将自动启用 view_skill 工具。",
     "searchSkills": "搜索技能...",
     "selectAll": "全选",
     "deselectAll": "取消全选",

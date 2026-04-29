@@ -9,16 +9,24 @@ import { z } from "zod";
 // ============================================================================
 
 export const taskMetadataSchema = z.object({
-  /** 上一轮结束时的上下文总 token 数 — restoreMessages 用此值判断是否需要压缩 */
-  contextTokens: z.number().optional(),
+  /**
+   * 上一步 LLM 调用的 `step.usage.totalTokens` 快照（= inputTokens + outputTokens）。
+   *
+   * 用途：next round 启动时由 prepareInitialMessages 读取作为预算判断的输入；
+   *       与下面三个 index 字段成对，共同描述上一轮末的压缩状态。
+   *
+   * 不是严格的 "context size" / "prompt size"——值含 output tokens 但不含本步新产生的
+   * tool results。详见 `ZapvolContext.lastStepTotalTokens` 的 docstring。
+   */
+  lastStepTotalTokens: z.number().optional(),
   /**
    * 上一轮末处于压缩态的 compactable 轮次分区。
    *
    * summarized — 被替换为 RoundSummary 的轮次数（从最旧起连续计数）
    * dropped    — 被完全丢弃的轮次数（dropped 是 summarized 的前缀子集）
    *
-   * 与 contextTokens 成对持久化：三个 index 字段（round / tool / stage）共同描述
-   * contextTokens 对应的压缩快照，次轮前置还原时精确匹配该快照。
+   * 与 lastStepTotalTokens 成对持久化：三个 index 字段（round / tool / stage）共同
+   * 描述 lastStepTotalTokens 对应的压缩快照，次轮前置还原时精确匹配该快照。
    */
   compactedRounds: z
     .object({

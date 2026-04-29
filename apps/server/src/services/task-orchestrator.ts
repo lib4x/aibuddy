@@ -40,6 +40,8 @@ import {
   extractMemories,
   getMemoryWorkspace,
   NodeSandbox,
+  describeContextLength,
+  isContextLengthError,
   runAgentRound,
   toUIMessageStream,
   zapvolContextSchema,
@@ -108,8 +110,8 @@ interface ExecutionSession {
   context?: ZapvolContext;
   resolvedModelId?: string;
   error?: string;
-  /** Holds runResult.captureCompactionCheckpoint — called once at the start of finalizeExecution, then cleared. */
-  captureCompactionCheckpoint?: () => CompactionCheckpoint;
+  /** Holds runResult.captureCheckpoint — called once at the start of finalizeExecution, then cleared. */
+  captureCheckpoint?: () => CompactionCheckpoint;
 }
 
 export function createTaskOrchestrator(db: Database, jobQueue: JobQueue) {
@@ -187,9 +189,9 @@ export function createTaskOrchestrator(db: Database, jobQueue: JobQueue) {
     // stepCompactor reference chain. After this call, only the plain local `endState`
     // is kept; the heavy stream objects can be GC'd.
     let endState: CompactionCheckpoint | undefined;
-    if (session.captureCompactionCheckpoint) {
-      endState = session.captureCompactionCheckpoint();
-      session.captureCompactionCheckpoint = undefined;
+    if (session.captureCheckpoint) {
+      endState = session.captureCheckpoint();
+      session.captureCheckpoint = undefined;
     }
 
     // Destructure into locals so background-job closures don't transitively capture the
@@ -437,9 +439,9 @@ export function createTaskOrchestrator(db: Database, jobQueue: JobQueue) {
           });
           session.stepUsages = runResult.stepUsages;
           // Store ONLY the snapshot accessor — not the full runResult. Once
-          // finalizeExecution calls captureCompactionCheckpoint() and clears it,
+          // finalizeExecution calls captureCheckpoint() and clears it,
           // the StreamTextResult and stepCompactor become unreachable and can be GC'd.
-          session.captureCompactionCheckpoint = runResult.captureCompactionCheckpoint;
+          session.captureCheckpoint = runResult.captureCheckpoint;
 
           writer.merge(
             toUIMessageStream(runResult.agentStream, {
@@ -486,6 +488,13 @@ export function createTaskOrchestrator(db: Database, jobQueue: JobQueue) {
         },
 
         onError: (error) => {
+          // 状态机 §8.4.5 D2：context length 超限是结构化错误，给用户友好提示而不是 raw stack
+          if (isContextLengthError(error)) {
+            const description = describeContextLength(error);
+            log.error("compaction.context_length_exceeded", { taskId, ...description.logContext });
+            if (!session.error) session.error = description.userMessage;
+            return session.error;
+          }
           const message =
             error instanceof Error ? error.message : JSON.stringify(error) || "An unexpected error occurred";
           if (!session.error) {

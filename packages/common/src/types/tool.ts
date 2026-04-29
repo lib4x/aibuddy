@@ -79,7 +79,7 @@ export interface CompactContextLogger {
 }
 
 /**
- * compact 钩子的上下文——由压缩层（tool-truncation / round-summarizer）从 CompactionDeps 拼装后传入。
+ * compact 钩子的上下文——由压缩层（tiers/tool / round-precompact）从 CompactionDeps 拼装后传入。
  *
  * 允许 compactor 调用 LLM（createModel + compactionModelId + 可选 fallback）或落日志。
  * 工具可选择忽略 ctx，做纯结构化压缩（向后兼容）。

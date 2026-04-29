@@ -2,7 +2,6 @@ import { useState } from "react";
 import { Check, Copy, Eye, EyeOff } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
-import { Island } from "@/components/layout/island";
 import { NavPanelHeader } from "@/components/layout/nav-panel-header";
 import { PageBreadcrumb } from "@/components/layout/page-breadcrumb";
 import { Button } from "@/components/ui/button";
@@ -17,7 +16,7 @@ export function BrowserExtensionPage() {
   const { data, isLoading, error } = useBrowserExtensionPairing();
 
   return (
-    <Island className="flex flex-1 flex-col">
+    <div className="flex flex-1 flex-col overflow-hidden">
       <NavPanelHeader
         left={
           <PageBreadcrumb
@@ -71,7 +70,7 @@ export function BrowserExtensionPage() {
           )}
         </div>
       </ScrollAreaShadow>
-    </Island>
+    </div>
   );
 }
 

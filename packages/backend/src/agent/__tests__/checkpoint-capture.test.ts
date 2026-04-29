@@ -1,5 +1,5 @@
 /**
- * Unit tests for `buildCheckpointCapture` — the module-level closure that produces
+ * Unit tests for `createCheckpointCapture` — the module-level closure that produces
  * the `CompactionCheckpoint` snapshot at the end of a round.
  *
  * Core invariant under test: the captured checkpoint's `compactedToolIds` and
@@ -7,14 +7,14 @@
  * this round's new runtime compressions — so id history accumulates across
  * rounds instead of being overwritten.
  *
- * See `buildCheckpointCapture` doc in `agent-round.ts` for the full rationale.
+ * See `createCheckpointCapture` doc in `agent-round.ts` for the full rationale.
  */
 
 import { describe, expect, it } from "vitest";
 
-import { createStepCompactor } from "../compaction/orchestrator";
+import { createStepCompactor } from "../compaction/step-compactor";
 import type { CompactionDeps } from "../compaction/types";
-import { buildCheckpointCapture } from "../agent-round";
+import { createCheckpointCapture } from "../agent-round";
 import { EMPTY_COMPACTION_CHECKPOINT, type CompactionCheckpoint } from "../types";
 
 function createDeps(): CompactionDeps {
@@ -58,13 +58,16 @@ function compactorWithState(toolIds: string[], stageIds: string[]) {
     get compactedStageIds() {
       return [...stageIds];
     },
+    get compactedRoundEntries() {
+      return [];
+    },
   };
 }
 
-describe("buildCheckpointCapture", () => {
+describe("createCheckpointCapture", () => {
   it("first round (empty prior) — captured ids equal runtime state", () => {
     const compactor = compactorWithState(["T1", "T2"], ["S1"]);
-    const capture = buildCheckpointCapture(
+    const capture = createCheckpointCapture(
       { summarized: 0, dropped: 0 },
       compactor,
       EMPTY_COMPACTION_CHECKPOINT,
@@ -84,7 +87,7 @@ describe("buildCheckpointCapture", () => {
     };
     const compactor = compactorWithState(["T3"], ["S2"]); // Rn's new
 
-    const snap = buildCheckpointCapture({ summarized: 1, dropped: 0 }, compactor, prior)();
+    const snap = createCheckpointCapture({ summarized: 1, dropped: 0 }, compactor, prior)();
 
     // Union preserves prior + Rn's new
     expect(new Set(snap.compactedToolIds)).toEqual(new Set(["T1", "T2", "T3"]));
@@ -101,7 +104,7 @@ describe("buildCheckpointCapture", () => {
     // E.g., a tool part present in multiple restoration passes (shouldn't normally happen).
     const compactor = compactorWithState(["T1", "T2"], ["S1", "S2"]);
 
-    const snap = buildCheckpointCapture({ summarized: 0, dropped: 0 }, compactor, prior)();
+    const snap = createCheckpointCapture({ summarized: 0, dropped: 0 }, compactor, prior)();
 
     // Set dedup: no duplicates
     expect(snap.compactedToolIds.length).toBe(new Set(snap.compactedToolIds).size);
@@ -110,7 +113,7 @@ describe("buildCheckpointCapture", () => {
     expect(new Set(snap.compactedStageIds)).toEqual(new Set(["S1", "S2"]));
   });
 
-  it("compactedRounds.summarized sums plan + runtime (unchanged semantics)", () => {
+  it("compactedRounds.summarized sums setup + runtime (unchanged semantics)", () => {
     const prior: CompactionCheckpoint = {
       compactedRounds: { summarized: 2, dropped: 0 },
       compactedToolIds: [],
@@ -120,13 +123,13 @@ describe("buildCheckpointCapture", () => {
     // Build a real compactor so roundCompactedCount is its real getter.
     const realCompactor = createStepCompactor(deps, 0, []);
 
-    // planCompactedRounds passed in is this round's plan decision (already cumulative).
-    // buildCheckpointCapture adds runtime count on top of plan; does NOT read prior here
-    // (because planCompactedRounds already includes prior via resolveRoundStatus).
-    const capture = buildCheckpointCapture({ summarized: 3, dropped: 1 }, realCompactor, prior);
+    // setupCompactedRounds passed in is this round's setup-phase decision (already cumulative).
+    // createCheckpointCapture adds runtime count on top of setup; does NOT read prior here
+    // (because setupCompactedRounds already includes prior via resolveRoundStatus).
+    const capture = createCheckpointCapture({ summarized: 3, dropped: 1 }, realCompactor, prior);
     const snap = capture();
 
-    // runtime = 0 (no prepareStep calls), so summarized = plan = 3; dropped = plan = 1
+    // runtime = 0 (no prepareStep calls), so summarized = setup = 3; dropped = setup = 1
     expect(snap.compactedRounds).toEqual({ summarized: 3, dropped: 1 });
   });
 
@@ -147,9 +150,12 @@ describe("buildCheckpointCapture", () => {
       get compactedStageIds() {
         return [...currentStages];
       },
+      get compactedRoundEntries() {
+        return [];
+      },
     };
 
-    const capture = buildCheckpointCapture(
+    const capture = createCheckpointCapture(
       { summarized: 0, dropped: 0 },
       fakeCompactor,
       EMPTY_COMPACTION_CHECKPOINT,

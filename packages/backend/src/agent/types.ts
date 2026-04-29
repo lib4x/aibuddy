@@ -64,13 +64,13 @@ export interface CreateAgentParams extends AgentBaseParams {
  * Three-layer compaction checkpoint — the complete compression state at a
  * point in time.
  *
- * Captured after the agent stream drains (via `captureCompactionCheckpoint()`), persisted
+ * Captured after the agent stream drains (via `captureCheckpoint()`), persisted
  * atomically into `TaskMetadata` by `finalizeRound`, and loaded at the start
- * of the next round so `restoreMessages` can eagerly restore state.
+ * of the next round so `prepareInitialMessages` can eagerly restore state.
  *
- * `contextTokens` is the LLM-measured total token count at the moment the
- * checkpoint was taken. It's optional because `undefined` means "first round,
- * no prior measurement — estimate from full message history".
+ * `lastStepTotalTokens` is the LLM-measured `step.usage.totalTokens` from the last step
+ * of the prior round (the moment the checkpoint was taken). Optional because `undefined`
+ * means "first round, no prior measurement — estimate from full message history".
  */
 export interface CompactionCheckpoint {
   /** Round layer — { summarized, dropped } partition at end of Rn (cumulative) */
@@ -78,10 +78,11 @@ export interface CompactionCheckpoint {
   /**
    * Tool layer — toolCallIds truncated cumulatively across all rounds up to end of Rn.
    *
-   * Cumulative semantics: `buildCheckpointCapture` unions the prior round's checkpoint
-   * with this round's runtime state.tools. Without this union, Rn's compressions would
-   * overwrite Rn-1's ids and `restoreRoundCompactions` in Rn+1 would lose them for any
-   * round that's still raw, making those tools reappear uncompacted to the LLM.
+   * Cumulative semantics: `createCheckpointCapture` unions the prior round's checkpoint
+   * with this round's runtime `state.toolCompactionState.applied`. Without this union,
+   * Rn's compressions would overwrite Rn-1's ids and the per-round restoration in Rn+1
+   * would lose them for any round that's still raw, making those tools reappear
+   * uncompacted to the LLM.
    */
   compactedToolIds: string[];
   /**
@@ -90,13 +91,16 @@ export interface CompactionCheckpoint {
    * Same cumulative semantics as compactedToolIds.
    */
   compactedStageIds: string[];
-  /** LLM-measured context token count. Undefined ⇒ first round (no prior measurement). */
-  contextTokens?: number;
+  /**
+   * Snapshot of `step.usage.totalTokens` from the last LLM call of Rn.
+   * Undefined ⇒ first round (no prior measurement).
+   */
+  lastStepTotalTokens?: number;
 }
 
 /**
  * Default checkpoint for the first round of a conversation.
- * All fields at zero/empty, contextTokens undefined (no prior measurement).
+ * All fields at zero/empty, lastStepTotalTokens undefined (no prior measurement).
  */
 export const EMPTY_COMPACTION_CHECKPOINT: CompactionCheckpoint = {
   compactedRounds: { summarized: 0, dropped: 0 },
@@ -140,9 +144,9 @@ export interface AgentRoundParams extends AgentBaseParams {
 }
 
 /**
- * Options for converting agent result to UI-consumable stream.
+ * Required inputs for converting an agent result to a UI-consumable stream.
  */
-export interface UIStreamOptions {
+export interface UIStreamParams {
   /** Runtime context (for writing transient state events) */
   context: ZapvolContext;
   /** Model ID (written into message metadata) */

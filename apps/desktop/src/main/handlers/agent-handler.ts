@@ -24,9 +24,11 @@ import {
   createInlineJobQueue,
   createMemoryService,
   createModel,
+  describeContextLength,
   extractMemories,
   getMemoryWorkspace,
   initToolRegistry,
+  isContextLengthError,
   NodeSandbox,
   runAgentRound,
   toUIMessageStream,
@@ -156,7 +158,7 @@ export function registerAgentHandlers(
         let contextRef: Awaited<ReturnType<typeof zapvolContextSchema.parse>> | undefined;
         // Snapshot accessor — called once in onFinish to capture compaction checkpoint,
         // releasing the AgentRoundResult / StreamTextResult / stepCompactor reference chain.
-        let captureCompactionCheckpoint: (() => CompactionCheckpoint) | undefined;
+        let captureCheckpoint: (() => CompactionCheckpoint) | undefined;
         let endState: CompactionCheckpoint | undefined;
 
         // 4. Resolve agent config
@@ -248,7 +250,7 @@ export function registerAgentHandlers(
             // Capture only the snapshot accessor — once finalize calls it and clears the
             // ref, runResult / StreamTextResult / stepCompactor become unreachable and
             // can be GC'd.
-            captureCompactionCheckpoint = runResult.captureCompactionCheckpoint;
+            captureCheckpoint = runResult.captureCheckpoint;
 
             const uiStream = toUIMessageStream(runResult.agentStream, {
               context,
@@ -273,9 +275,9 @@ export function registerAgentHandlers(
               const contextUsage = stepUsagesRef[stepUsagesRef.length - 1]?.usage;
 
               // Snapshot compaction checkpoint once — releases the AgentRoundResult / stream / compactor chain.
-              if (captureCompactionCheckpoint) {
-                endState = captureCompactionCheckpoint();
-                captureCompactionCheckpoint = undefined;
+              if (captureCheckpoint) {
+                endState = captureCheckpoint();
+                captureCheckpoint = undefined;
               }
 
               // Finalize round: persist message, accumulate usage, update task metadata
@@ -344,6 +346,13 @@ export function registerAgentHandlers(
           },
 
           onError: (error) => {
+            // 状态机 §8.4.5 D2：context length 超限给用户友好提示，避免 raw stack
+            if (isContextLengthError(error)) {
+              const description = describeContextLength(error);
+              log.error("compaction.context_length_exceeded", { taskId, ...description.logContext });
+              activeRuns.delete(taskId);
+              return description.userMessage;
+            }
             log.error("stream.error", { taskId, error });
             activeRuns.delete(taskId);
             return error instanceof Error ? error.message : "An unexpected error occurred";

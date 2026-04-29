@@ -40,15 +40,15 @@ export interface CompactionDeps {
   /** Logger instance (injected by host, use noopLogger as default) */
   logger: Logger;
   /**
-   * 当前上下文 token 总量（= 最近一步 LLM 调用的 totalTokens）。
+   * 上一步 LLM 调用的 `step.usage.totalTokens` 实测值。
    *
-   * 由应用层闭包到 `ZapvolContext.contextTokens`：agent-round 在 `onStepFinish` 里写入，
-   * 每次 compact() 调用时读到的都是最新值。compaction 模块内部不持有 ZapvolContext，
-   * 只通过这个 getter 取值，保持与业务层的单向解耦。
+   * 由应用层闭包到 `ZapvolContext.lastStepTotalTokens`：agent-round 在 `onStepFinish`
+   * 里写入，每次 compact() 调用时读到的都是最新值。compaction 模块内部不持有
+   * ZapvolContext，只通过这个 getter 取值，保持与业务层的单向解耦。
    *
    * 未注入（如纯单测）时 compact() 回落到 `estimateTokens(messages)` 兜底。
    */
-  getContextTokens?: () => number | undefined;
+  getLastStepTotalTokens?: () => number | undefined;
 }
 
 /** Create CompactionDeps from sandbox + agent config */
@@ -98,41 +98,58 @@ export interface IndexedRound extends ConversationRound {
 }
 
 // ============================================================================
-// 轮次降级（机制零）
+// Cr 候选池（Tier Cr 的 precompute；orchestrator 准备，step-compactor 按需激活）
 // ============================================================================
 
 /**
- * raw round 的降级方案（预构建，step compactor 按序消费）。
- * 数组从旧到新排列，Rn-1 排最后。
+ * Cr 候选 —— orchestrator 在 prepareInitialMessages 末为每个 raw 且有 RoundSummary 的 round 预构建一条。
+ *
+ * 命名对偶：`CrCandidate`（待激活，候选池）↔ `CrEntry`（已激活，roundCompactionState.applied）。
+ * 数组从旧到新排列；step-compactor 的 Phase 5 按预算压力按序消费 candidate→entry。
+ *
+ * **UIMessage 层操作**：start/length/summary 都在 UIMessage 索引下，与 Ct/Cs 的 UIMessage
+ * 处理对称（三个 tier 共用 UIMessage 回放层；ModelMessage 仅在 prepareInitialMessages / replayAll
+ * 边界各转一次）。
  */
-export interface RoundFallback {
-  /** round 在 ModelMessage[] 中的起始索引 */
-  start: number;
-  /** 占多少条 ModelMessage */
-  length: number;
-  /** 替换为这条 summary */
-  summaryMessage: ModelMessage;
-  /** 替换后节省的 tokens */
+export interface CrCandidate {
+  /** UIMessage[] 中的起始索引（该 round 的 user UIMessage 位置）*/
+  startUI: number;
+  /** 该 round 占用的 UIMessage 数（恒为 2：user + assistant）*/
+  lengthUI: number;
+  /** 替换该 round 用的 user-role UIMessage（含 summary text part）*/
+  summaryUI: UIMessage;
+  /** 替换后节省的 tokens（粗估，按 originalTokens - summaryTokens）*/
   tokenReduction: number;
+  /**
+   * 该 candidate 对应的逻辑 round 索引（0-based；R_1 → idx 0，状态机 §8.4.4.3）。
+   *
+   * 与 `startUI`（UIMessage 数组位置）的区别：startUI 是物理位置，roundIndex 是
+   * 逻辑序号 —— 用于 CrEntry.roundRange 的语义化追踪 + 持久化 + 跨轮恢复。
+   * orchestrator.buildResult 在迭代 rounds 时直接 set roundIndex = i。
+   */
+  roundIndex: number;
 }
 
 // ============================================================================
-// 工具截断状态（机制一，跨步骤持久化）
+// 工具压缩状态（Tier Ct，跨步骤持久化，状态机 §7）
 // ============================================================================
 
-/** 已截断的工具记录（跨步骤持久化 + 跨轮次持久化用作 index） */
-export interface TruncationState {
+/** 已压缩的工具记录（跨步骤持久化 + 跨轮次持久化用作 index） */
+export interface ToolCompactionState {
   /**
-   * 已截断的 toolCallId 集合（决策 index）。
+   * 本轮已应用 Ct 压缩的 toolCallId 集合（决策 index）。
+   *
+   * 字段名 `applied` 与 `StageState.applied` / `RoundCompactionState.applied` 对称
+   * —— 三层 tier state 都用同一字段记录"本轮已处理的 X"。
    *
    * 三重作用：
    *   - 步骤内去重：避免对同一 tool 二次生成 + 落盘
    *   - 步骤内重放：step-compactor 每步前置从 .compact.json 缓存还原回压缩态，
    *                 保证跨步 byte-identical（AI SDK 不会把 prepareStep 输出写回累加器）
    *   - 跨轮次持久化：finalizeRound 持久化为 TaskMetadata.compactedToolIds，
-   *                   次轮 restoreMessages 据此前置还原
+   *                   次轮 prepareInitialMessages 据此前置还原
    */
-  tools: Set<string>;
+  applied: Set<string>;
   /** 累计节省的 tokens（观测用，不参与压缩决策） */
   totalReduction: number;
 }
@@ -140,10 +157,10 @@ export interface TruncationState {
 /**
  * Stage 压缩应用记录（跨步骤持久化 + 跨轮次持久化用作 index）。
  *
- * 与 TruncationState 对称：cache（.stage.json）只是潜在压缩内容，
- * applied 集合记录"本轮实际生效的 stage"，与 contextTokens 配对。
+ * 与 ToolCompactionState 对称：cache（.stage.json）只是潜在压缩内容，
+ * applied 集合记录"本轮实际生效的 stage"，与 lastStepTotalTokens 配对。
  *
- * 三重作用（同 TruncationState）：
+ * 三重作用（同 ToolCompactionState）：
  *   - 步骤内去重：避免同一 stage 二次 LLM 压缩
  *   - 步骤内重放：step-compactor 每步前置从 .stage.json 还原 assistant 为精简版 + summary
  *   - 跨轮次持久化：finalizeRound 写入 TaskMetadata.compactedStageIds
@@ -154,7 +171,7 @@ export interface StageState {
 }
 
 // ============================================================================
-// Stage Grouping（机制二增强：按 write_todos 分组压缩）
+// Stage Grouping（Tier Cs 增强：按 write_todos 分组压缩）
 // ============================================================================
 
 type UIParts = UIMessage["parts"];
@@ -230,58 +247,127 @@ export interface CompactResult {
 }
 
 /**
- * compact() 的内部参数（由 createStepCompactor 构建，跨步骤共享）。
+ * Step-compactor 的闭包状态（由 createStepCompactor 构建，跨步骤共享）。
  *
- * 字段按"注入 → 共享边界 → 机制 0/1/2"分区，和 `step-compactor.ts` 文件级 doc 的
- * 机制编号对齐；每个机制内部再按 immutable plan → mutable runtime 排列。
+ * 不是 Options（无可选旋钮），不是 Params（不是 per-call payload）—— 是 compactor 的
+ * 持久化运行时状态，等价于"如果用 class 写就是实例字段"那部分。
+ *
+ * 字段按"注入 → 共享边界 → Tier Cr/Ct/Cs"分区，和 `step-compactor.ts` 文件级 doc 的
+ * tier 顺序对齐；每个 tier 内部再按 immutable plan → mutable runtime 排列。
  */
-export interface StepCompactorOptions {
+export interface StepCompactorState {
   // ── 外部依赖（注入）──────────────────────────────────────────
-  /** 外部依赖（storage / createModel / logger / contextTokens getter 等）*/
+  /** 外部依赖（storage / createModel / logger / lastStepTotalTokens getter 等）*/
   deps: CompactionDeps;
 
-  // ── 前缀边界（所有机制共享，跳过这段不处理）────────────────
+  // ── 前缀边界（所有 tier 共享，跳过这段不处理）────────────────
   /**
-   * 入轮时已 summary 的 round 条数（immutable，plan-phase 决策）。
+   * 入轮时已 summary 的 round 条数（immutable，setup 阶段决策）。
    *
-   * 由 `checkpoint.compactedRounds.summarized` 继承：restoreMessages 将这些 round 替换为
+   * 由 `checkpoint.compactedRounds.summarized` 继承：prepareInitialMessages 将这些 round 替换为
    * 1 条 summary ModelMessage，嵌入 initialModelMessages 前缀。数值等于前缀里 summary
    * 消息的条数（每个 summarized round 产出恰好 1 条 summary，1:1 对应）。
    *
-   * 派生：`effectiveSummarizedRoundCount = summarizedRoundCount + appliedFallbackCount`
+   * 派生：`effectiveSummarizedRoundCount = summarizedRoundCount + appliedCrCount`
    * —— 当前时刻的总 summary 前缀长度，compactor 跳过这段不处理。
    */
   summarizedRoundCount: number;
 
-  // ── 机制零：轮次降级（compact() Phase 3）────────────────────
+  // ── Tier Cr：precompute candidate 池（compact() Phase 5）─────────
   /**
-   * 轮次降级方案（immutable）。从旧到新排列；ORIGINAL 位置，applyFallbacks
-   * 按 count 重放时自行推算 delta。
+   * Cr 候选数组（immutable，由 orchestrator.buildResult 构建）。从旧到新排列；ORIGINAL
+   * 位置（UIMessage 索引），applyCrCandidates 按 count 重放时自行推算 delta。
    */
-  roundFallbacks: readonly RoundFallback[];
+  crCandidates: readonly CrCandidate[];
   /**
-   * 运行时已消费的 fallback 数（单调递增，不可回退）。
+   * 运行时已激活的 candidate 数（单调递增，不可回退）。
    *
    * 每次 compact() 调用：
-   *   (1) 从 raw stepMessages 调 applyFallbacks(roundFallbacks, appliedFallbackCount) 重放
+   *   (1) 从 raw stepMessages 调 applyCrCandidates(crCandidates, appliedCrCount) 重放
    *   (2) 仍超预算则 ++ 并再次重放，直到达预算或用尽
    *
-   * 用 count 而非"消费时从数组里 shift"：AI SDK 6 的 prepareStep 每步传入的
+   * 用 count 而非"激活时从数组里 shift"：AI SDK 6 的 prepareStep 每步传入的
    * stepMessages 是 raw 态（返回值不写回累加器），shift 语义会让已降级的 round
    * 在下一步回到 raw。count-based 让每步从 raw 幂等重放到当前计数。
    *
-   * 跨轮次持久化：finalizeRound 读取此值 + planCompactedRounds.summarized 合并后写入
-   * TaskMetadata.compactedRounds.summarized，次轮 restoreMessages 据此对齐初始状态。
+   * 跨轮次持久化：finalizeRound 读取此值 + setupCompactedRounds.summarized 合并后写入
+   * TaskMetadata.compactedRounds.summarized，次轮 prepareInitialMessages 据此对齐初始状态。
    */
-  appliedFallbackCount: number;
+  appliedCrCount: number;
 
-  // ── 机制一：工具截断（compact() Phase 4）────────────────────
-  /** 工具截断状态（已截断的 toolCallId + 累计节省量，跨步骤持久化）*/
-  truncationState: TruncationState;
+  // ── Tier Ct：工具压缩（compact() Phase 3，状态机 §7）──────────────
+  /** 工具压缩状态（本轮已应用的 toolCallId + 累计节省量，跨步骤持久化）*/
+  toolCompactionState: ToolCompactionState;
 
-  // ── 机制二：LLM 摘要（compact() Phase 5）─────────────────────
+  // ── Tier Cs：段级 LLM 摘要（compact() Phase 4，状态机 §8.4.1）─────
   /** Stage 压缩应用状态（本轮已应用 stage 摘要的 anchorToolCallId）*/
   stageState: StageState;
   /** LLM 摘要冷却状态（防止短间隔重复摘要）*/
   summarizationCooldown: { lastSummaryTokens: number };
+
+  // ── Tier Cr：整轮折叠 entries（compact() Phase 5，状态机 §8.4.4）──
+  /** Cr 整轮折叠 entries 集（runtime-only；跨轮次持久化走 compactedRounds 计数）*/
+  roundCompactionState: RoundCompactionState;
+}
+
+// ============================================================================
+// Cr 轮摘要状态（Tier Cr，状态机 §8.4.4）
+// ============================================================================
+
+/**
+ * UIMessage-level round 视图（状态机 §8.4.4.3 reference impl）。
+ *
+ * 每个 round = 一对 (user, assistant?)；assistantMsg 可为 null（当前 in-progress round）。
+ * **注意**与 `RoundSummary` / `CrCandidate`（precompute 形态，round-precompact.ts）的语义区别：
+ *   - 本类型：UIMessage 视图层抽象，用于 collectRounds / Cr 决策
+ *   - RoundSummary：预生成的 round 摘要内容，存 DB / 沙箱
+ */
+export interface Round {
+  /** Round 索引，从 0 起；R_1 → idx 0 */
+  index: number;
+  /** 该 round 的 user UIMessage（必有） */
+  userMsg: UIMessage;
+  /** 该 round 的 assistant UIMessage；null = 当前 in-progress round（还在累积 parts）*/
+  assistantMsg: UIMessage | null;
+  /** 该 round 总 token 数（user + assistant，countTokens 估算）*/
+  totalTokens: number;
+}
+
+/**
+ * Cr entry：覆盖一个或多个完整 round 的整轮折叠（状态机 §8.4.4.4 / §8.5.1）。
+ *
+ * **形态约定**（state-machine §8.5.1）：
+ *   - `summaryMessage` 是**完整 user-role UIMessage**（不是 part）
+ *   - 转 ModelMessage 后是独立 `{ role: "user", content: [{type:"text", text:"..."}] }`
+ *   - LLM 视角："系统/用户告诉我之前发生过 X"
+ *
+ * **覆盖优先级链**：Cr override Cs override Ct override raw（state-machine §8.5.1）
+ *
+ * **持久化**（state-machine §9.7.1）：内嵌 summaryMessage 全文进 DB（自包含），
+ * 沙箱 .round.json 仅作 precompute hand-off / 调试冗余，丢失不影响 entry 使用。
+ */
+export interface CrEntry {
+  /** entry 标识（"round_seg_{n}" 或 precompute id） */
+  id: string;
+  /** 覆盖的 round idx 范围（v1 first === last 逐 R） */
+  roundRange: { first: number; last: number };
+  /** 完整 user-role UIMessage（含 summary text part）*/
+  summaryMessage: UIMessage;
+  /** 完整 round 内容落盘路径；仅供 agent re-read 用，恢复不依赖 */
+  offloadPath: string;
+}
+
+/** 已应用 Cr 整轮折叠的步骤内记录（runtime-only；跨轮次持久化走 compactedRounds 计数）*/
+export interface RoundCompactionState {
+  /**
+   * 已应用的 CrEntry 集合（步骤内决策 index）。
+   *
+   * 步骤内作用：
+   *   - 去重：同 round 不重复应用 Cr
+   *   - 重放：apply() 据此前置还原（与 Ct/Cs 同模式）
+   *
+   * 跨轮次持久化是计数语义（`TaskMetadata.compactedRounds = { summarized, dropped }`），
+   * 不持久化具体 entries —— 状态机 §9.7.1 方案 B（Cr 完全自包含 entry 序列化）留 v2。
+   */
+  applied: Set<CrEntry>;
 }

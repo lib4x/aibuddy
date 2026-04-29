@@ -1,6 +1,6 @@
 ---
-title: Agent 模式
-description: 从增强型 LLM 到自主 Agent — Anthropic 的 Agent 系统模式分类、构建模块及适用场景
+title: Workflow 与 Agent
+description: Agent 系统作者：从增强型 LLM 到 5 种 workflow 模式与自主 Agent — Anthropic 的分类体系
 lang: zh-cn
 order: 2
 ---

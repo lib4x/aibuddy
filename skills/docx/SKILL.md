@@ -13,7 +13,7 @@ description_zh:
   相关任务的场景。
 license: Proprietary. LICENSE.txt has complete terms
 metadata:
-  myna:
+  zapvol:
     dependencies:
       python: [defusedxml, lxml]
 ---

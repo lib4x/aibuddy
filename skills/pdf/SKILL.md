@@ -10,7 +10,7 @@ description_zh:
   PDF、填充表单、加密/解密、提取图片以及 OCR 等功能。
 license: Proprietary. LICENSE.txt has complete terms
 metadata:
-  myna:
+  zapvol:
     dependencies:
       python: [pypdf, pdf2image, Pillow, pdfplumber]
 ---

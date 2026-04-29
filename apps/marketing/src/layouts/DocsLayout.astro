@@ -432,9 +432,9 @@ const canonicalUrl = new URL(Astro.url.pathname, Astro.site ?? Astro.url.origin)
                             href={href}
                             aria-current={isActive ? "page" : undefined}
                             class:list={[
-                              "relative block rounded-lg py-1 pl-5 pr-3 text-sm leading-snug transition-all",
+                              "block rounded-lg px-3 py-1 text-sm leading-snug transition-colors",
                               isActive
-                                ? "bg-accent/10 font-semibold text-accent-hover before:absolute before:left-1 before:top-1/2 before:h-4 before:w-0.5 before:-translate-y-1/2 before:rounded-full before:bg-accent-hover"
+                                ? "bg-surface-overlay font-semibold text-text-primary"
                                 : "font-medium text-text-secondary hover:bg-surface-overlay hover:text-text-primary"
                             ]}
                           >

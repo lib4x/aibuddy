@@ -2,7 +2,6 @@ import { useState } from "react";
 import { AlertCircle, Loader2, Plus } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
-import { Island } from "@/components/layout/island";
 import { NavPanelHeader } from "@/components/layout/nav-panel-header";
 import { PageBreadcrumb } from "@/components/layout/page-breadcrumb";
 import { DataTable } from "@/components/table";
@@ -21,7 +20,7 @@ export function AgentsPage() {
   const columns = useAgentColumns();
 
   return (
-    <Island className="flex flex-1 flex-col">
+    <div className="flex flex-1 flex-col overflow-hidden">
       <NavPanelHeader
         left={
           <PageBreadcrumb
@@ -57,6 +56,6 @@ export function AgentsPage() {
       )}
 
       <AddAgentDialog open={addOpen} onOpenChange={setAddOpen} />
-    </Island>
+    </div>
   );
 }

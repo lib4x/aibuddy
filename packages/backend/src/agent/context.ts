@@ -96,30 +96,34 @@ export const zapvolContextSchema = z
       .optional()
       .describe("Active todo items from write_todos tool, blocks premature completion"),
     /**
-     * Current context size in tokens — snapshot of the prompt size at the most
-     * recent LLM call. Single source of truth for compaction budget decisions.
+     * Snapshot of `step.usage.totalTokens` from the last LLM call (= inputTokens +
+     * outputTokens). Single source of truth for compaction budget decisions.
      *
-     * Value is `step.usage.totalTokens` (= inputTokens + outputTokens) from AI SDK.
+     * **Not strictly "context size" or "prompt size"** — value includes the assistant's
+     * output tokens (which become next prompt's input) but does NOT include new tool
+     * results produced this step (they lag by one step, picked up via next step's
+     * `step.usage`). Used as a fast estimate of next prompt size; undershoots by
+     * the new tool results, which is acceptable.
+     *
      * Why totalTokens and not inputTokens:
      *   Next step's prompt ≈ current step's input + current step's output +
      *                        tool results from this step.
-     *   `totalTokens` covers the first two terms; only tool results lag (they'll
-     *   be picked up on the step after next via its own `step.usage`).
+     *   `totalTokens` covers the first two terms; only tool results lag.
      *   Using `inputTokens` alone would systematically miss output tokens that
      *   become part of the next prompt.
      *
-     * Seeded at round start from `CompactionCheckpoint.contextTokens` (prior round's
-     * final value — same name on purpose, checkpoint is just a frozen snapshot of
-     * this live field at round boundary). Updated by `onStepFinish` with
-     * `step.usage.totalTokens` after every LLM call. Read by:
-     *   - `compact()` via `CompactionDeps.getContextTokens()` — primary budget input
-     *   - `experimental_onToolCallFinish` precompact hooks — for step-level triggers
+     * Seeded at round start from `CompactionCheckpoint.lastStepTotalTokens` (prior
+     * round's final value — checkpoint is a frozen snapshot of this live field at
+     * round boundary). Updated by `onStepFinish` with `step.usage.totalTokens` after
+     * every LLM call. Read by:
+     *   - `compact()` via `CompactionDeps.getLastStepTotalTokens()` — primary budget input
+     *   - `experimental_onToolCallFinish` tool-precompact hooks — for step-level triggers
      *   - UI telemetry — live context gauge
      */
-    contextTokens: z
+    lastStepTotalTokens: z
       .number()
       .optional()
-      .describe("Current context size (≈ next prompt tokens); updated each step via onStepFinish"),
+      .describe("step.usage.totalTokens from last LLM call; updated each step via onStepFinish"),
 
     // Subagent (business layer injects, task tool consumes)
     subagentDefs: z
@@ -148,6 +152,23 @@ export const zapvolContextSchema = z
       .describe(
         "Agent Team feature — coordinator, execution callback, member identity. Absent unless team tier is enabled.",
       ),
+
+    // Effective tool keys for the current agent run — populated in create-agent
+    // after capability filtering. Read by the skill subsystem (3.4 A gating)
+    // to decide which skills' `allowed-tools` are satisfied.
+    toolKeys: z
+      .custom<readonly string[]>()
+      .optional()
+      .describe("Effective tool keys after capability filtering — set by create-agent for downstream gating decisions."),
+
+    // Per-user kill switch for the entire skill subsystem (3.3). When true,
+    // view_skill's prompt() returns "" and createTools() returns {}; the model
+    // sees neither L1 list nor a callable tool. Final tripwire — overrides
+    // every other policy decision.
+    skillKillSwitch: z
+      .boolean()
+      .optional()
+      .describe("Global skill kill switch — when true, hide L1 list and remove view_skill tool from the agent's view."),
   })
   .transform((data) => {
     // Mutate data directly — avoids spread copy so field writes (e.g. ctx.todos = ...)

@@ -1,8 +1,8 @@
 ---
 title: Multi-Agent Harness
 description:
-  GAN-inspired three-agent architecture — planner, generator, and evaluator working together to build complete
-  applications over multi-hour autonomous sessions
+  Agent system authors — GAN-inspired three-agent architecture (Planner / Generator / QA building complete applications
+  together over multi-hour autonomous sessions)
 lang: en
 order: 4
 ---
@@ -40,7 +40,7 @@ decisions.
 
 ### Generator Agent
 
-Implements the application feature-by-feature, applying the one-feature-at-a-time approach from the long-running harness
+Implements the application feature-by-feature, applying the one-feature-at-a-time approach from the long-running agent
 pattern:
 
 - Works in focused build rounds, self-evaluating before QA handoff

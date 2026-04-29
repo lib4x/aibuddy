@@ -10,7 +10,6 @@ import type { MessageData, TaskStreamStatus, ToolComponentProps, ZapvolMessage }
 import { buildReconnectToStreamRequest, buildSendMessagesRequest } from "@zapvol/common/ai/transport";
 import { shouldSendAutomatically } from "@zapvol/common/ai/utils";
 
-import { Island } from "@/components/layout/island";
 import { createWsFetch } from "@/api/ws-fetch-adapter";
 import { useTransport } from "@/context/transport-context";
 import { useAbortTask, useTask, useTaskMessages } from "@/hooks/queries/use-task";
@@ -45,17 +44,17 @@ export function TaskDetailPage({ id }: TaskDetailPageProps) {
 
   if (isTaskLoading || isMessagesLoading) {
     return (
-      <Island className="flex flex-1 items-center justify-center">
+      <div className="flex flex-1 items-center justify-center overflow-hidden">
         <Loader2 className="text-muted-foreground size-6 animate-spin" />
-      </Island>
+      </div>
     );
   }
 
   if (!task) {
     return (
-      <Island className="flex flex-1 items-center justify-center">
+      <div className="flex flex-1 items-center justify-center overflow-hidden">
         <p className="text-muted-foreground text-sm">{t("error")}</p>
-      </Island>
+      </div>
     );
   }
 
@@ -239,7 +238,7 @@ function TaskDetailContent({ id, title, isActive, historicMessages, streamStatus
   }, [abortTask, id]);
 
   return (
-    <Island className="flex min-w-0 flex-1 flex-row overflow-hidden">
+    <div className="flex min-w-0 flex-1 flex-row overflow-hidden">
       {/* 左侧：对话区 */}
       <div className="flex min-w-0 flex-1 flex-col">
         <TaskHeader taskId={id} title={title} isActive={isActive} isStreaming={isStreaming} />
@@ -261,7 +260,7 @@ function TaskDetailContent({ id, title, isActive, historicMessages, streamStatus
       </div>
       {/* 右侧：Workspace（内部分栏） */}
       <TaskToolWorkspace toolParts={panelToolParts} toolIndexById={panelIndexById} messages={messages} />
-    </Island>
+    </div>
   );
 }
 

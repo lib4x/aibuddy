@@ -1,7 +1,6 @@
 import { Download } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
-import { Island } from "@/components/layout/island";
 import { NavPanelHeader } from "@/components/layout/nav-panel-header";
 import { PageBreadcrumb } from "@/components/layout/page-breadcrumb";
 import { Button } from "@/components/ui/button";
@@ -12,7 +11,7 @@ export function UsersPage() {
   const { t } = useTranslation("admin");
 
   return (
-    <Island className="flex flex-1 flex-col">
+    <div className="flex flex-1 flex-col overflow-hidden">
       <NavPanelHeader
         left={
           <PageBreadcrumb
@@ -32,6 +31,6 @@ export function UsersPage() {
       <div className="flex min-h-0 flex-1 flex-col">
         <UsersDatatable />
       </div>
-    </Island>
+    </div>
   );
 }

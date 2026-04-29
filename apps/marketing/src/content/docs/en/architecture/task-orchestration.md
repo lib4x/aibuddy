@@ -54,11 +54,11 @@ The complete three-layer compression state at a point in time, 4 fields that mus
 - `compactedRounds` — round-layer partition `{ summarized, dropped }` (counted from oldest)
 - `compactedToolIds` — tool-layer truncated `toolCallId` list
 - `compactedStageIds` — stage-layer applied `anchorToolCallId` list
-- `contextTokens?` — LLM-measured total context tokens (`undefined` on first round, meaning "no prior measurement")
+- `lastStepTotalTokens?` — LLM-measured total context tokens (`undefined` on first round, meaning "no prior measurement")
 
-**Lifecycle**: at round end, `captureCompactionCheckpoint()` captures the 3 indices, then the orchestrator adds
-`contextTokens` (from the last step's `usage.totalTokens`). All 4 fields are written atomically to `TaskMetadata` by
-`finalizeRound`. At the start of the next round, `loadTaskData` loads it so `restoreMessages` can eagerly restore state.
+**Lifecycle**: at round end, `captureCheckpoint()` captures the 3 indices, then the orchestrator adds
+`lastStepTotalTokens` (from the last step's `usage.totalTokens`). All 4 fields are written atomically to `TaskMetadata` by
+`finalizeRound`. At the start of the next round, `loadTaskData` loads it so `prepareInitialMessages` can eagerly restore state.
 First-round tasks use the frozen `EMPTY_COMPACTION_CHECKPOINT`.
 
 #### `ExecutionSession` — cross-callback mutable state
@@ -69,7 +69,7 @@ The sole communication channel between `createUIMessageStream`'s `execute` / `on
 - `resolvedModelId` / `compactionDeps` / `context` — produced by execute, consumed by onFinish (`compactionDeps` for
   background jobs only)
 - `stepUsages` — per-step token usage, accumulated during execute, persisted in onFinish
-- `captureCompactionCheckpoint` — method reference (not the full `runResult`), called once then cleared in onFinish
+- `captureCheckpoint` — method reference (not the full `runResult`), called once then cleared in onFinish
 - `error` — written by onError, read by onFinish
 
 **Why it exists**: Vercel AI SDK's `createUIMessageStream` is callback-driven with no return-value passing between
@@ -151,7 +151,7 @@ Hand-off to phase ③:
 - **`compactionMap`** — `Map<assistantMsgId, MessageCompaction>`: per-round compression artifacts (round summaries,
   token counts, offload paths) that enable round degradation
 - **`checkpoint`** — previous round's end-state snapshot (context tokens + three compaction indices); lets
-  `restoreMessages` eagerly restore the exact compression state before the new round begins
+  `prepareInitialMessages` eagerly restore the exact compression state before the new round begins
 - **root `sandbox`** — filesystem + shell execution environment for agent tools; kept as a local, not on session
 - **empty `ExecutionSession`** — cross-callback mutable state carrier; populated by phase ③, read by phase ④
 
@@ -168,14 +168,14 @@ environment and hands control to the agent engine.
 6. **Stand up memory sandbox** — persistent cross-session `NodeSandbox` + load memory index.
 7. **Connect MCP** — `connectMcpTools(userId, taskId)`.
 8. **Run agent stream** — `runAgentStream(params)` with flat compaction config (`contextWindow`, `compactionModelId`).
-   Store only `captureCompactionCheckpoint` on session (not the full `runResult`).
+   Store only `captureCheckpoint` on session (not the full `runResult`).
 9. **Merge into writer** — `writer.merge(toUIMessageStream(...))`. SSE bytes start flowing to the client.
 
 Hand-off to phase ④ (after the SSE stream fully drains, `onFinish` fires):
 
 - **`ZapvolContext` populated** — per-call runtime environment bundling writer, sandbox, memory, subagent definitions,
   team identity, todos, and reminders
-- **`session.captureCompactionCheckpoint` set** — a method reference (not the full `runResult`) that snapshots the
+- **`session.captureCheckpoint` set** — a method reference (not the full `runResult`) that snapshots the
   three-layer compaction indices
 - **`session.stepUsages` accumulated** — per-step token usage data
 
@@ -192,8 +192,8 @@ Runs inside `onFinish` after the SSE stream fully drains.
 
 Hand-off to phase ⑤:
 
-- **`CompactionCheckpoint` snapshot persisted** — three compaction indices + `contextTokens` written atomically to
-  `TaskMetadata`; next round's `restoreMessages` uses them to restore state
+- **`CompactionCheckpoint` snapshot persisted** — three compaction indices + `lastStepTotalTokens` written atomically to
+  `TaskMetadata`; next round's `prepareInitialMessages` uses them to restore state
 - **4 background jobs enqueued** — fire-and-forget via JobQueue
 
 #### ⑤ Cleanup & resume
@@ -257,7 +257,7 @@ Each node listed by phase: when it appears, who consumes it, when it is released
 
 - **② Loaded** — `loadTaskData` reconstructs from DB; first-round uses `EMPTY_COMPACTION_CHECKPOINT`
 - **③ Input** — passed as `checkpoint` to `runAgentStream`, consumed exactly once
-- **④ Captured** — `captureCompactionCheckpoint()` snapshots 3 indices, orchestrator adds `contextTokens`
+- **④ Captured** — `captureCheckpoint()` snapshots 3 indices, orchestrator adds `lastStepTotalTokens`
 - **④ Persisted** — `finalizeRound` writes atomically to `TaskMetadata`, becomes next round's input
 - **Role** — compression save point, passed across rounds to ensure each starts from the correct state
 
@@ -265,7 +265,7 @@ Each node listed by phase: when it appears, who consumes it, when it is released
 
 - **② Born** — empty fields (`abortController`, `streamStartedAt`, empty `stepUsages`)
 - **③ Populated** — writes `resolvedModelId`, `compactionDeps` (for background jobs), `context`, `stepUsages`,
-  `captureCompactionCheckpoint`
+  `captureCheckpoint`
 - **③ Written** — `onError` writes `error`
 - **④ Read** — `finalizeExecution` consumes all fields
 - **⑤ Released** — unreachable once `onFinish` returns
@@ -302,18 +302,18 @@ Each node listed by phase: when it appears, who consumes it, when it is released
 
 - **③ Born** — returned from `runAgentStream`
 - **③ Used** — stream merged into writer, drains gradually
-- **④ Snapshot** — `captureCompactionCheckpoint()` snapshots compactor end-state
-- **④ Released** — the moment `session.captureCompactionCheckpoint = undefined` runs
+- **④ Snapshot** — `captureCheckpoint()` snapshots compactor end-state
+- **④ Released** — the moment `session.captureCheckpoint = undefined` runs
 - **Role** — heaviest streaming object graph (stream buffers, compactor state, round fallbacks). Snapshot-and-release
   pattern is the key to bounded GC
 
-#### `captureCompactionCheckpoint` accessor
+#### `captureCheckpoint` accessor
 
-- **③ Born** — `session.captureCompactionCheckpoint = runResult.captureCompactionCheckpoint`
+- **③ Born** — `session.captureCheckpoint = runResult.captureCheckpoint`
 - **④ Used** — called exactly once
 - **④ Released** — cleared to `undefined` immediately after calling
 - **Role** — a method reference, not the full `runResult`. Dropping it releases the entire streaming object graph. Built
-  via module-level `buildCheckpointCapture`, whose closure cannot reach `runAgentStream`'s locals
+  via module-level `createCheckpointCapture`, whose closure cannot reach `runAgentStream`'s locals
 
 #### Background jobs (×4)
 
@@ -347,8 +347,8 @@ capture scope of long-lived closures**.
 | Pattern                                              | Where it applies                               | Effect                                                                      |
 | ---------------------------------------------------- | ---------------------------------------------- | --------------------------------------------------------------------------- |
 | Keep `ExecutionSession` fields minimal               | Session shape                                  | Anything not read in `onFinish` stays a local in `execute` (`sandbox`)      |
-| Snapshot live state once, drop the accessor          | `captureCompactionCheckpoint` in phase ④       | Releases the entire `runResult` + stream + compactor chain at phase ④ start |
-| Build long-lived closures via module-level factories | `emitTitleWhenReady`, `buildCheckpointCapture` | Closure scope can't reach the enclosing function's locals                   |
+| Snapshot live state once, drop the accessor          | `captureCheckpoint` in phase ④       | Releases the entire `runResult` + stream + compactor chain at phase ④ start |
+| Build long-lived closures via module-level factories | `emitTitleWhenReady`, `createCheckpointCapture` | Closure scope can't reach the enclosing function's locals                   |
 
 Under inline-mode job queues (desktop, dev fallback), the combination means: once the stream ends and background-job
 closures are enqueued referencing only the specific fields they need, `ExecutionSession` becomes unreachable the moment

@@ -87,20 +87,20 @@
   <!-- r1 summary (plan) -->
   <rect x="40" y="96" width="120" height="56" rx="8" class="box-ai"/>
   <text x="100" y="114" text-anchor="middle" dominant-baseline="central" font-size="11" font-weight="700" class="text-primary">r₁ summary</text>
-  <text x="100" y="132" text-anchor="middle" dominant-baseline="central" font-size="8" class="text-secondary">plan phase 1</text>
+  <text x="100" y="132" text-anchor="middle" dominant-baseline="central" font-size="8" class="text-secondary">setup phase 1</text>
   <text x="100" y="146" text-anchor="middle" dominant-baseline="central" font-size="8" class="text-secondary">~90% 压缩</text>
 
   <!-- r2 summary (plan) -->
   <rect x="170" y="96" width="120" height="56" rx="8" class="box-ai"/>
   <text x="230" y="114" text-anchor="middle" dominant-baseline="central" font-size="11" font-weight="700" class="text-primary">r₂ summary</text>
-  <text x="230" y="132" text-anchor="middle" dominant-baseline="central" font-size="8" class="text-secondary">plan phase 1</text>
+  <text x="230" y="132" text-anchor="middle" dominant-baseline="central" font-size="8" class="text-secondary">setup phase 1</text>
   <text x="230" y="146" text-anchor="middle" dominant-baseline="central" font-size="8" class="text-secondary">~90% 压缩</text>
 
   <!-- r3 summary (runtime) -->
   <rect x="300" y="96" width="120" height="56" rx="8" class="box-ai"/>
   <text x="360" y="114" text-anchor="middle" dominant-baseline="central" font-size="11" font-weight="700" class="text-primary">r₃ summary</text>
   <text x="360" y="132" text-anchor="middle" dominant-baseline="central" font-size="8" class="text-secondary">运行时</text>
-  <text x="360" y="146" text-anchor="middle" dominant-baseline="central" font-size="8" class="text-secondary">compactRounds</text>
+  <text x="360" y="146" text-anchor="middle" dominant-baseline="central" font-size="8" class="text-secondary">Cr 折叠</text>
 
   <!-- r4 raw -->
   <rect x="430" y="96" width="120" height="56" rx="8" class="box-tool"/>
@@ -123,7 +123,7 @@
   <text x="40" y="216" dominant-baseline="central" font-size="11" font-weight="700" class="text-primary">TaskMetadata (DB) — 压缩状态的成对快照</text>
 
   <rect x="40" y="234" width="720" height="100" rx="8" class="box-data"/>
-  <text x="60" y="252" dominant-baseline="central" font-size="10" font-weight="700" class="text-primary">contextTokens</text>
+  <text x="60" y="252" dominant-baseline="central" font-size="10" font-weight="700" class="text-primary">lastStepTotalTokens</text>
   <text x="190" y="252" dominant-baseline="central" font-size="10" class="text-secondary">= X  （末次 step 的 LLM 实测值）</text>
 
   <text x="60" y="274" dominant-baseline="central" font-size="10" font-weight="700" class="text-primary">compactedRounds</text>
@@ -140,7 +140,7 @@
   <text x="410" y="360" dominant-baseline="central" font-size="9" class="text-secondary">Rn+1 启动 — 读 TaskMetadata → 前置还原</text>
 
   <!-- ═══════ Round N+1 — 初始态 ═══════ -->
-  <text x="40" y="398" dominant-baseline="central" font-size="11" font-weight="700" class="text-primary">Round N+1 — restoreMessages 一次遍历完成三层前置还原后的初始态</text>
+  <text x="40" y="398" dominant-baseline="central" font-size="11" font-weight="700" class="text-primary">Round N+1 — prepareInitialMessages 一次遍历完成三层前置还原后的初始态</text>
 
   <!-- r1 inherited -->
   <rect x="40" y="416" width="100" height="56" rx="8" class="box-ai"/>
@@ -194,5 +194,5 @@
   <text x="430" y="595" dominant-baseline="central" font-size="9" class="text-secondary">在此基础上增加压缩 — 永不解压</text>
 
   <!-- Bottom note -->
-  <text x="400" y="629" text-anchor="middle" dominant-baseline="central" font-size="9" class="text-secondary">安全不变量：contextTokens + 三个 index 始终成对写入 — 描述同一快照</text>
+  <text x="400" y="629" text-anchor="middle" dominant-baseline="central" font-size="9" class="text-secondary">安全不变量：lastStepTotalTokens + 三个 index 始终成对写入 — 描述同一快照</text>
 </svg>

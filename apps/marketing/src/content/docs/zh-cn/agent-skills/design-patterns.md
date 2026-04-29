@@ -1,11 +1,11 @@
 ---
-title: 5 种技能设计模式
-description: 五种可复用的结构化模板，用于组织 Agent 系统中的 SKILL.md 内容
+title: 设计模式
+description: Skill 作者：5 种结构模板（Tool Wrapper / Generator / Reviewer / Inversion / Pipeline）
 lang: zh-cn
 order: 2
 ---
 
-每个 Agent 技能都遵循相同的 [SKILL.md 规范](https://agentskills.io/specification) — YAML
+每个 Agent Skill都遵循相同的 [SKILL.md 规范](https://agentskills.io/specification) — YAML
 frontmatter、markdown 指令和可选的资源目录。但同一格式可以服务于截然不同的目的。以下五种模式各自以不同方式组织内容：不同的指令风格、不同的资源类型、指令与支持文件之间不同的关系。
 
 ![模式对比概览](/docs/images/skill-design/pattern-comparison_zh.svg)
@@ -23,7 +23,7 @@ frontmatter、markdown 指令和可选的资源目录。但同一格式可以服
 - 最简单的模式 — 指令 + 参考文件
 - 无需模板或脚本
 - 使用 `references/` 目录存放详细的规范文档
-- 技能激活后 Agent 立刻成为该领域专家
+- Skill激活后 Agent 立刻成为该领域专家
 
 **适用场景：** 在代码库中需要保持特定库或框架的使用一致性。
 
@@ -92,9 +92,9 @@ skill/
 
 ---
 
-## 模式 4：Inversion — 技能反向访谈
+## 模式 4：Inversion — Skill反向访谈
 
-反转交互方向 — 技能指示 Agent 在定义的阶段中提出结构化问题，在收集足够信息后才生成输出。
+反转交互方向 — Skill指示 Agent 在定义的阶段中提出结构化问题，在收集足够信息后才生成输出。
 
 ![Inversion 模式](/docs/images/skill-design/pattern-inversion_zh.svg)
 
@@ -167,19 +167,19 @@ Wrapper 可以作为 Pipeline 中的参考文件嵌入。生产系统通常组�
 
 ## 常见问题
 
-**技能可以跨不同的 Agent 工具使用吗？** 可以。遵循 [agentskills.io 规范](https://agentskills.io/specification)
-的技能可在 30 多个工具中使用，包括 Claude Code、Gemini CLI、Cursor、GitHub Copilot 等。
+**Skill可以跨不同的 Agent 工具使用吗？** 可以。遵循 [agentskills.io 规范](https://agentskills.io/specification)
+的Skill可在 30 多个工具中使用，包括 Claude Code、Gemini CLI、Cursor、GitHub Copilot 等。
 
 **模式可以组合吗？**
-可以。Pipeline 技能可以包含 Reviewer 步骤。Generator 可以用 Inversion 收集输入。生产系统通常每个技能使用 2 种模式的中位数。
+可以。Pipeline Skill可以包含 Reviewer 步骤。Generator 可以用 Inversion 收集输入。生产系统通常每个Skill使用 2 种模式的中位数。
 
-**技能和工具有什么区别？** 工具赋予 Agent 执行动作的能力 — 调用 API、读取文件、查询数据库。技能教会 Agent _何时_ 以及
+**Skill和工具有什么区别？** 工具赋予 Agent 执行动作的能力 — 调用 API、读取文件、查询数据库。Skill教会 Agent _何时_ 以及
 _如何_ 有效地使用这些工具。
 
 **应该从哪个模式开始？** 从 **Tool Wrapper** 开始 — 只需要指令加参考文件。将团队的编码规范或库的最佳实践打包到带有
 `references/` 目录的 SKILL.md 中。
 
-**如何测试技能的有效性？** 创建测试用例，分别在有技能和无技能的情况下运行，衡量通过率的差值。
+**如何测试Skill的有效性？** 创建测试用例，分别在有Skill和无Skill的情况下运行，衡量通过率的差值。
 
 ---
 

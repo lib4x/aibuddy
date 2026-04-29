@@ -1,29 +1,29 @@
 /**
  * Compaction 编排层
  *
- * restoreMessages — 递进压缩 + 构建 roundFallbacks
+ * prepareInitialMessages — 递进压缩 + 构建 crCandidates
  * createStepCompactor — 运行时动态压缩
+ *
+ * **UIMessage 是回放正典形态**：DB 读出来即 UIMessage（ZapvolMessage），buildResult
+ * 内部全程在 UIMessage 上做 round-status 分流 + tool/stage 还原 + Cr candidate 构建，
+ * 最末端一次 toModelMessages 转成 AI SDK 入口形态。这样 Ct/Cs/Cr 三层都共享 UIMessage
+ * 处理路径，跨轮 byte-identity 是结构性保证（同一个 buildRoundSummaryUI helper 输出）。
  */
 
-import { generateId, type ModelMessage } from "ai";
+import { generateId, type ModelMessage, type UIMessage } from "ai";
 
 import type { ZapvolMessage } from "@zapvol/common";
 
 import type { CompactionCheckpoint } from "../types";
-import { restoreRoundCompactions } from "./compaction-restorer";
-import { BUDGET_RATIO, TAIL_CEILING_RATIO } from "./config";
+import { computeBudget } from "./budget";
+import { TAIL_CEILING_RATIO } from "./config";
 import { offloadUserInput } from "./offload";
-import { formatRoundSummary } from "./round-summarizer";
-import { compact } from "./step-compactor";
-import type {
-  CompactionDeps,
-  CompactResult,
-  IndexedRound,
-  MessageCompaction,
-  RoundFallback,
-  StepCompactorOptions,
-} from "./types";
-import { estimateTokens, sanitizeFileParts, toModelMessages } from "./utils";
+import { formatRoundSummary } from "./round-precompact";
+import { isRoundProtected } from "./tiers/round";
+import { applyStageRestorationSingleRound } from "./tiers/segment";
+import { applyToolRestoration } from "./tiers/tool";
+import type { CompactionDeps, CrCandidate, IndexedRound, MessageCompaction } from "./types";
+import { countTokens, frameworkSummaryPreamble, sanitizeFileParts, toModelMessages, wrapSystemReminder } from "./utils";
 
 /** Zero-value checkpoint — used when no prior checkpoint is provided. */
 const EMPTY_CHECKPOINT: CompactionCheckpoint = {
@@ -39,15 +39,21 @@ const EMPTY_CHECKPOINT: CompactionCheckpoint = {
 export interface InitialMessagesResult {
   initialModelMessages: ModelMessage[];
   summarizedRoundCount: number;
-  /** raw round 的 RoundSummary 降级方案（从旧到新），step compactor 按序使用 */
-  roundFallbacks: RoundFallback[];
+  /** raw round 的 Cr 候选池（从旧到新），step compactor 按预算压力按序激活 */
+  crCandidates: CrCandidate[];
   /**
-   * Plan 阶段决策的 round 压缩分区（从最旧开始连续计数）。
+   * Setup（round 入口准备阶段）决策的 round 压缩分区（从最旧开始连续计数）。
    *
-   * 用于跨轮次持久化：finalizeRound 将此值与 runtime roundCompactedCount 合并写入
-   * TaskMetadata.compactedRounds，与 contextTokens 配对描述"上一轮末的压缩边界"。
+   * 由 `prepareInitialMessages` 在第一次 LLM 调用之前一次性产出；写入后即不可变，与
+   * `initialModelMessages` 同寿命。runtime（step compactor）的增量决策追加在此之上。
+   *
+   * 跨轮次持久化用途：finalizeRound 将此值与 runtime appliedCrCount 合并写入
+   * TaskMetadata.compactedRounds，与 lastStepTotalTokens 配对描述"上一轮末的压缩边界"。
+   *
+   * 注：字段早期叫 `planCompactedRounds`，"plan" 与 agent 域内"任务规划"重名易混淆，
+   * 改名 `setupCompactedRounds`。
    */
-  planCompactedRounds: { summarized: number; dropped: number };
+  setupCompactedRounds: { summarized: number; dropped: number };
 }
 
 /**
@@ -66,36 +72,37 @@ type RoundStatus = "raw" | "summary" | "dropped";
  * 准备 agent 初始消息（三层压缩决策 + 前置还原一次性完成）。
  *
  * 流程：
- *   1. 预估总 tokens（精确值 checkpoint.contextTokens + 新 user 消息估算）
+ *   1. 预估总 tokens（精确值 checkpoint.lastStepTotalTokens + 新 user 消息估算）
  *   2. 按 priorCompactedRounds 初始化 roundStatus（round 层继承 Rn 末边界）
  *   3. 未超阈值 → 维持初始态；超出 → phase 1/2 增量压缩
  *   4. buildResult 一次遍历：
  *      - summary/dropped round → 直接输出（或跳过）
- *      - raw round → 内部调用 restoreRoundCompactions（tool + stage 层前置还原）
- *                  → 基于还原后长度构建 roundFallback（位置天然正确）
+ *      - raw round → 内部调用 restorePriorCompactionsUI（tool + stage 层前置还原）
+ *                  → 基于还原后长度构建 CrCandidate（startUI 位置天然正确）
+ *   5. 整个 buildResult 全程在 UIMessage 上累积；唯一一次 toModelMessages 在末端
  *
  * 输出结构: [RoundSummary...前缀] + [raw rounds（可能含内嵌 stage summary）...] + [Un]
  *
  * @param messages       DB 中的完整消息列表（ZapvolMessage[]）
  * @param compactionMap  assistant message ID → MessageCompaction（含 RoundSummary + token 数）
  * @param deps           压缩依赖（taskId + storage + createModel + contextWindow + compactionModelId）
- * @param checkpoint     上一轮末的压缩快照（contextTokens + 三层压缩 index）。省略时视为首轮。
- * @returns initialModelMessages — 发给 LLM 的初始消息（已前置还原，状态 ≡ Rn 末）
+ * @param checkpoint     上一轮末的压缩快照（lastStepTotalTokens + 三层压缩 index）。省略时视为首轮。
+ * @returns initialModelMessages — 发给 LLM 的初始消息（UIMessage→ModelMessage 唯一边界转换；状态 ≡ Rn 末）
  * @returns summarizedRoundCount  — 前缀中的 round 摘要消息数（step compactor 跳过不处理）
- * @returns roundFallbacks       — raw round 的 RoundSummary 降级方案（start/length 反映还原后布局）
- * @returns planCompactedRounds  — Plan 阶段决策的 round 压缩分区（finalizeRound 持久化用）
+ * @returns crCandidates          — raw round 的 Cr 候选池（startUI/lengthUI 反映还原后 UIMessage 布局）
+ * @returns setupCompactedRounds  — round 入口准备阶段决策的 round 压缩分区（finalizeRound 持久化用）
  */
-export async function restoreMessages(
+export async function prepareInitialMessages(
   messages: ZapvolMessage[],
   compactionMap: Map<string, MessageCompaction>,
   deps: CompactionDeps,
   checkpoint?: CompactionCheckpoint,
 ): Promise<InitialMessagesResult> {
-  const { contextTokens, compactedRounds, compactedToolIds, compactedStageIds } = checkpoint ?? EMPTY_CHECKPOINT;
+  const { lastStepTotalTokens, compactedRounds, compactedToolIds, compactedStageIds } = checkpoint ?? EMPTY_CHECKPOINT;
   const log = deps.logger.child({ module: "compaction-orchestrator" });
 
-  /** 预算：contextWindow × BUDGET_RATIO（当前 20%），超过此值需要压缩 */
-  const budget = Math.floor(deps.contextWindow * BUDGET_RATIO);
+  /** 预算上下文（状态机 §1.3）：trigger 用 budget；resolveRoundStatus 内部 stop 用 target */
+  const { wEff, budget, target } = computeBudget(deps);
   /** 所有完整轮次 [R1, R2, ..., Rn-1] + 未配对尾部（通常是新 Un） */
   const { rounds, tail: rawTail } = splitRoundsAndTail(messages);
 
@@ -107,15 +114,16 @@ export async function restoreMessages(
   const tail = await sanitizeOversizeTail(rawTail, deps, tailCeiling);
 
   // ── Step 1: 预估总 tokens ─────────────────────────────────────
-  // contextTokens 是上一轮末 LLM 实测的精确值，反映"当时的压缩态"。
+  // lastStepTotalTokens 是上一轮末 LLM 实测的精确值，反映"当时的压缩态"。
   // compactedRounds 描述该压缩态（最旧 N 个 round 的 summary/dropped 分区），
   // 据此对齐本轮初始状态，保证 estimatedTotal 的语义与初始 roundStatus 一致。
-  const estimatedTotal = contextTokens != null ? contextTokens + estimateTokens(tail) : estimateTokens(messages);
+  const estimatedTotal = lastStepTotalTokens != null ? lastStepTotalTokens + countTokens(tail) : countTokens(messages);
 
   // ── Step 2: 决定每轮状态 ──────────────────────────────────────
-  const roundStatus = resolveRoundStatus(rounds, compactionMap, estimatedTotal, budget, compactedRounds);
+  // trigger 用 budget；内部循环 stop 用 target（hysteresis，状态机 §1.3）
+  const roundStatus = resolveRoundStatus(rounds, compactionMap, estimatedTotal, budget, target, compactedRounds);
 
-  const planCompactedRounds = {
+  const setupCompactedRounds = {
     summarized: roundStatus.filter((s) => s === "summary").length,
     dropped: roundStatus.filter((s) => s === "dropped").length,
   };
@@ -126,85 +134,24 @@ export async function restoreMessages(
     tailMessages: tail.length,
     estimatedTotal,
     budget,
+    target,
+    wEff,
     contextWindow: deps.contextWindow,
     needsCompaction,
     priorCompactedRounds: compactedRounds,
     priorCompactedToolIds: compactedToolIds.length,
     priorCompactedStageIds: compactedStageIds.length,
-    ...planCompactedRounds,
+    ...setupCompactedRounds,
     rawCount: roundStatus.filter((s) => s === "raw").length,
   });
 
-  // ── Step 3: 一次遍历构建 ModelMessage[] + roundFallbacks ──────
+  // ── Step 3: 一次遍历在 UIMessage 层累积 + 构建 crCandidates，末端 toModelMessages ──
   // 对每个 raw round 在此内部做 tool/stage 前置还原 — 保证 fallback 的 start/length
   // 反映还原后布局，不会出现 post-process 调整带来的位置失配。
   const priorToolIdSet = compactedToolIds.length > 0 ? new Set(compactedToolIds) : undefined;
   const priorStageIdSet = compactedStageIds.length > 0 ? new Set(compactedStageIds) : undefined;
   const built = await buildResult(rounds, roundStatus, compactionMap, tail, deps, priorToolIdSet, priorStageIdSet);
-  return { ...built, planCompactedRounds };
-}
-
-/**
- * 创建 prepareStep 用的步骤内压缩函数。
- *
- * 封装冷却状态和 roundFallbacks（从 restoreMessages 传入）。
- * 返回函数在每步 LLM 调用前执行三级压缩：
- *   ① 滑动降级：raw round → RoundSummary（零 LLM 调用，从旧到新逐个）
- *   ② 工具截断：旧 tool parts 通过 ServerToolConfig.compact 压缩
- *   ③ LLM 摘要：当前轮 steps 超阈值时调用压缩 LLM 生成续写摘要
- */
-export function createStepCompactor(
-  deps: CompactionDeps,
-  summarizedRoundCount: number,
-  roundFallbacks: RoundFallback[],
-) {
-  const options: StepCompactorOptions = {
-    // 注入
-    deps,
-    // 前缀边界
-    summarizedRoundCount,
-    // 机制零：轮次降级（freeze 防构造后被调用方 mutate）
-    roundFallbacks: Object.freeze([...roundFallbacks]) as readonly RoundFallback[],
-    appliedFallbackCount: 0,
-    // 机制一：工具截断
-    truncationState: { tools: new Set(), totalReduction: 0 },
-    // 机制二：LLM 摘要
-    stageState: { applied: new Set() },
-    summarizationCooldown: { lastSummaryTokens: 0 },
-  };
-
-  const log = deps.logger.child({ module: "step-compactor" });
-
-  return {
-    /**
-     * 对 compact() 算法的薄包装：保同签名 `(messages) => CompactResult`，多一层错误兜底。
-     * 任何压缩失败都优雅降级到"raw messages + 保 cache 边界"，不污染外层 agent run。
-     */
-    apply: (messages: ModelMessage[]): Promise<CompactResult> =>
-      compact(messages, options).catch((error) => {
-        log.error("compaction.step_compact_failed", {
-          taskId: deps.taskId,
-          appliedFallbackCount: options.appliedFallbackCount,
-          error,
-        });
-        return {
-          messages,
-          compactedPrefixEnd: options.summarizedRoundCount + options.appliedFallbackCount - 1,
-        };
-      }),
-    /** 运行时消费的 fallback 数（round 层 index，等于 appliedFallbackCount） */
-    get roundCompactedCount(): number {
-      return options.appliedFallbackCount;
-    },
-    /** 本轮截断过的 toolCallId 列表（tool 层 index） */
-    get compactedToolIds(): string[] {
-      return Array.from(options.truncationState.tools);
-    },
-    /** 本轮应用过 stage 摘要的 anchorToolCallId 列表（stage 层 index） */
-    get compactedStageIds(): string[] {
-      return Array.from(options.stageState.applied);
-    },
-  };
+  return { ...built, setupCompactedRounds };
 }
 
 // ============================================================================
@@ -226,7 +173,8 @@ export function createStepCompactor(
  * @param rounds               完整轮次列表
  * @param compactionMap        assistant ID → MessageCompaction（含 originalTokens / summaryTokens）
  * @param estimatedTotal       预估的总 token 数
- * @param budget               上下文预算（contextWindow × 0.8）
+ * @param budget               触发压缩阈值（estimatedTotal > budget 才进入压缩）
+ * @param target               hysteresis 停止阈值（< budget；压缩到 ≤ target 才停）
  * @param priorCompactedRounds 上一轮末的 round 压缩分区 { summarized, dropped }，默认全 0
  * @returns 每轮的状态数组，与 rounds 一一对应
  */
@@ -235,6 +183,7 @@ function resolveRoundStatus(
   compactionMap: Map<string, MessageCompaction>,
   estimatedTotal: number,
   budget: number,
+  target: number,
   priorCompactedRounds: { summarized: number; dropped: number } = { summarized: 0, dropped: 0 },
 ): RoundStatus[] {
   // ── 初始化：精确还原上一轮末的 dropped/summary 分区 ──────────
@@ -256,21 +205,33 @@ function resolveRoundStatus(
     }
   }
 
+  // Trigger 用 budget（"超过即触发"，状态机 §1.3）
   if (estimatedTotal <= budget) return status;
 
   /** 获取某轮的原始 token 数（优先用 compaction 精确值，fallback 为估算） */
   const getOriginalTokens = (i: number) => {
     const roundCompaction = compactionMap.get(rounds[i].assistant.id);
-    return roundCompaction?.originalTokens ?? estimateTokens([rounds[i].user, rounds[i].assistant]);
+    return roundCompaction?.originalTokens ?? countTokens([rounds[i].user, rounds[i].assistant]);
   };
 
-  /** 剩余待压缩量，每次替换后递减，≤ 0 时停止 */
-  let remaining = estimatedTotal - budget;
+  /**
+   * 状态机 §8.4.4.2 候选保护：
+   *   - 最新 K_RECENT_ROUNDS_RAW 个已结束 round 不进 Cr 候选（agent 推理依赖近期上下文）
+   *   - 当前 in-progress round 由 splitRoundsAndTail 自动剔除（在 tail 中，不进 rounds[]）
+   *
+   * 注意：仅作用于**新增**summary 决策；priorCompactedRounds 已 summary 的状态保留不变。
+   * 共享 helper（与 buildResult 同源）防止两处保护逻辑漂移。
+   */
+  const isProtected = (i: number) => isRoundProtected(i, rounds.length);
 
-  // ── Phase 1: 从旧到新用 RoundSummary 逐轮替换 ───────────────
+  /** 剩余待压缩量（压到 target 而非 budget——hysteresis），每次替换后递减，≤ 0 时停止 */
+  let remaining = estimatedTotal - target;
+
+  // ── Phase 1: 从旧到新用 RoundSummary 逐轮替换（跳过保护轮次）───
   for (let i = 0; i < rounds.length; i++) {
     if (remaining <= 0) break;
     if (status[i] !== "raw") continue;
+    if (isProtected(i)) continue; // 状态机 §8.4.4.2 保护
 
     const compaction = compactionMap.get(rounds[i].assistant.id);
     if (!compaction?.summaryTokens) continue;
@@ -284,16 +245,25 @@ function resolveRoundStatus(
 
   // ── Phase 2: 仍超预算 → 从旧到新丢弃最旧的 summary 轮次 ────
   // 这些摘要描述的是早期操作，对当前任务决策影响微乎其微
-  if (remaining > 0) {
+  // 注意：drop 也受保护规则约束 —— 最新 K 不 drop（推理链不可丢）
+  //
+  // **状态机 §1.3 / §8.4.5**：drop 检查用 `budget` 而非 `target`（drop 是最后一道，
+  // 到 budget 即放行；不强求 target，避免 drop 过头）。
+  // remaining 当前是相对 target 的剩余量；要换算成相对 budget 的剩余：
+  //   currentSize = target + remaining（Phase 1 后的当前估算大小）
+  //   remainingToBudget = currentSize - budget = remaining - (budget - target)
+  let remainingToBudget = remaining - (budget - target);
+  if (remainingToBudget > 0) {
     for (let i = 0; i < rounds.length; i++) {
-      if (remaining <= 0) break;
+      if (remainingToBudget <= 0) break;
       if (status[i] !== "summary") continue;
+      if (isProtected(i)) continue; // 最新 K 不 drop
 
       const compaction = compactionMap.get(rounds[i].assistant.id);
       if (!compaction?.summaryTokens) continue;
 
       status[i] = "dropped";
-      remaining -= compaction.summaryTokens;
+      remainingToBudget -= compaction.summaryTokens;
     }
   }
 
@@ -310,22 +280,40 @@ function resolveRoundStatus(
  * 识别并跳过"对摘要再摘要"。
  */
 function wrapRoundSummary(text: string): string {
-  return [
-    "<system-reminder>",
-    "Framework-injected summary of an earlier completed conversation round (compacted to save context — not a user request):",
-    "",
-    text,
-    "</system-reminder>",
-  ].join("\n");
+  return wrapSystemReminder(`${frameworkSummaryPreamble({ kind: "round" })}\n\n${text}`);
 }
 
 /**
- * 根据 roundStatus 一次遍历构建 ModelMessage[] + roundFallbacks。
+ * Cr 摘要 UIMessage 唯一构造点（status="summary" 与 CrCandidate.summaryUI 共用）。
+ *
+ * 把 RoundSummary 的内容序列化 + system-reminder 包裹 + 包成 user-role UIMessage
+ * （单 text part）。返回纯 UIMessage —— `toModelMessages` 在调用方的最末端做。
+ *
+ * 跨轮次字节相等的根本保障：`case "summary"` emit 与 `applyCrCandidates` splice 的
+ * 内容来自同一函数 → UIMessage 形态结构性相等（除 generateId 产生的 `id` 字段），
+ * 后续 toModelMessages + mergeConsecutiveSameRole 也将产生同字节 wire 输出。
+ *
+ * 导出仅供测试；生产代码通过 buildResult / 测试通过 cross-loop-byte-identity 验证不变量。
+ */
+export function buildRoundSummaryUI(compaction: MessageCompaction): UIMessage {
+  const text = formatRoundSummary(compaction.roundSummary, compaction.offloadPath);
+  return sanitizeFileParts({
+    id: generateId(),
+    role: "user",
+    parts: [{ type: "text", text: wrapRoundSummary(text) }],
+  } as ZapvolMessage) as UIMessage;
+}
+
+/**
+ * 根据 roundStatus 在 UIMessage 层一次遍历累积 + 构建 crCandidates，最末端 toModelMessages。
  *
  * 对每轮：
  *   dropped → 跳过（直接丢弃）
- *   summary → 转为 1 条 summary ModelMessage
- *   raw     → 分段转为 ModelMessage，记录位置 + 构建 fallback
+ *   summary → 通过 buildRoundSummaryUI 产出 1 条 user-role UIMessage 推入累加器
+ *   raw     → 把 (user, assistant) 经 tool/stage 前置还原后追加；为符合条件的轮 push CrCandidate
+ *
+ * 末端：`uiMessages.push(...tail)` 后 `await toModelMessages(uiMessages)` 得到 initialModelMessages。
+ * 整个 buildResult 内 toModelMessages 仅这一次。
  */
 async function buildResult(
   rounds: IndexedRound[],
@@ -335,15 +323,15 @@ async function buildResult(
   deps: CompactionDeps,
   priorCompactedToolIds: ReadonlySet<string> | undefined,
   priorCompactedStageIds: ReadonlySet<string> | undefined,
-): Promise<Omit<InitialMessagesResult, "planCompactedRounds">> {
-  /** 最终输出的 ModelMessage 数组，按顺序追加 */
-  const modelMessages: ModelMessage[] = [];
-  /** raw round 的降级方案（从旧到新），step compactor 按序消费 */
-  const roundFallbacks: RoundFallback[] = [];
+): Promise<Omit<InitialMessagesResult, "setupCompactedRounds">> {
+  /** UIMessage 累加器（最末端转 ModelMessage[]）*/
+  const uiMessages: UIMessage[] = [];
+  /** raw round 的 Cr 候选池（从旧到新），step compactor 按序激活 */
+  const crCandidates: CrCandidate[] = [];
   /** 前缀中的摘要消息数，step compactor 跳过这些不处理 */
   let summaryCount = 0;
 
-  // ── 遍历每轮，按状态生成对应的 ModelMessage ──────────────────
+  // ── 遍历每轮，按状态生成对应的 UIMessage ─────────────────────
   for (let i = 0; i < rounds.length; i++) {
     const round = rounds[i];
     const compaction = compactionMap.get(round.assistant.id);
@@ -353,52 +341,43 @@ async function buildResult(
       case "dropped":
         break;
 
-      // summary: Un+An 替换为一条摘要 user message
+      // summary: Un+An 替换为一条摘要 user UIMessage
       case "summary": {
         if (compaction) {
-          const text = formatRoundSummary(compaction.roundSummary, compaction.offloadPath);
-          const summaryModel = await toModelMessages([
-            sanitizeFileParts({
-              id: generateId(),
-              role: "user",
-              parts: [{ type: "text", text: wrapRoundSummary(text) }],
-            } as ZapvolMessage),
-          ]);
-          modelMessages.push(...summaryModel);
+          uiMessages.push(buildRoundSummaryUI(compaction));
           summaryCount++;
         }
         break;
       }
 
-      // raw: 完整保留，做 tool/stage 前置还原后构建 fallback
+      // raw: 完整保留 user+assistant，做 tool/stage 前置还原；为可压缩 round 准备 Cr candidate
       case "raw": {
-        // 记录该 round 在 ModelMessage[] 中的起始位置
-        const start = modelMessages.length;
+        // 记录该 round 在 UIMessage[] 中的起始位置（user UIMessage 的索引）
+        const startUI = uiMessages.length;
 
-        // user + assistant 一起转换，保证 tool-call / tool-result 关联正确
-        let roundModel = await toModelMessages([sanitizeFileParts(round.user), sanitizeFileParts(round.assistant)]);
+        // Per-round 前置还原：按 Rn 末 index 套用 tool / stage 缓存（UIMessage in/out）
+        // round 在 UIMessage 层永远是 2 条（user + assistant），还原过程不增减消息数 —— 仅
+        // 修改 assistant.parts 内的 tool 部件 / 插入 stage summary text part
+        const restoredPair = await restorePriorCompactionsUI(
+          [round.user as UIMessage, round.assistant as UIMessage],
+          priorCompactedToolIds,
+          priorCompactedStageIds,
+          deps,
+        );
+        uiMessages.push(...restoredPair); // 恒推入 2 条 UIMessage
 
-        // Per-round 前置还原：按 Rn 末 index 套用 tool / stage 缓存。
-        // 内部可能插入 stage summary 消息 → roundModel.length 反映还原后真实长度，
-        // 下方构建 fallback 时直接用此长度，天然正确。
-        if (priorCompactedToolIds || priorCompactedStageIds) {
-          roundModel = await restoreRoundCompactions(roundModel, priorCompactedToolIds, priorCompactedStageIds, deps);
-        }
-
-        modelMessages.push(...roundModel);
-
-        // 有 RoundSummary 可用 → 构建 fallback（记录位置 + 替换内容 + 节省量）
-        // step compactor 在 inputTokens 超阈值时，按 roundFallbacks 顺序（旧→新）逐个替换。
-        // 注意 tokenReduction 以 pre-restoration originalTokens 计算；若 stage 还原缩小了 round，
-        // 实际节省量小于此值 — 属于可接受的"过高估 → 过压缩"的安全偏差。
-        if (compaction?.summaryTokens) {
-          const text = formatRoundSummary(compaction.roundSummary, compaction.offloadPath);
-          const originalTokens = compaction.originalTokens ?? estimateTokens([round.user, round.assistant]);
-          roundFallbacks.push({
-            start,
-            length: roundModel.length,
-            summaryMessage: { role: "user", content: wrapRoundSummary(text) },
+        // 有 RoundSummary 可用且 round 未被 K_RECENT 保护 → push Cr candidate
+        // tokenReduction 以 pre-restoration originalTokens 估算；stage 还原可能让 round 实际
+        // 更小，节省量略偏高 —— 安全方向（过压而非过松）。状态机 §8.4.4.2。
+        // 共享 isRoundProtected helper（与 resolveRoundStatus 同源）防止双写漂移。
+        if (compaction?.summaryTokens && !isRoundProtected(i, rounds.length)) {
+          const originalTokens = compaction.originalTokens ?? countTokens([round.user, round.assistant]);
+          crCandidates.push({
+            startUI,
+            lengthUI: 2, // round 在 UIMessage 层恒为 2 条 (user + assistant)
+            summaryUI: buildRoundSummaryUI(compaction), // 同 helper，与 case "summary" 字节相等
             tokenReduction: originalTokens - compaction.summaryTokens,
+            roundIndex: i, // 状态机 §8.4.4.3 逻辑 round 索引（0-based）
           });
         }
         break;
@@ -407,28 +386,73 @@ async function buildResult(
   }
 
   // ── tail: 未配对的尾部消息（通常是新 Un）────────────────────
-  if (tail.length > 0) {
-    const tailModel = await toModelMessages(tail.map(sanitizeFileParts));
-    modelMessages.push(...tailModel);
+  // tail 已是 ZapvolMessage（UIMessage），无需转换；sanitizeFileParts 处理大文件附件
+  for (const tailMsg of tail) {
+    uiMessages.push(sanitizeFileParts(tailMsg) as UIMessage);
   }
 
-  return { initialModelMessages: modelMessages, summarizedRoundCount: summaryCount, roundFallbacks };
+  // ── 唯一一次 ModelMessage 边界转换 ──────────────────────────
+  const modelMessages = await toModelMessages(uiMessages);
+
+  return { initialModelMessages: modelMessages, summarizedRoundCount: summaryCount, crCandidates };
 }
 
 // ============================================================================
-// 消息解析
+// 跨轮次前置还原（Rn 末 index → 还原后的 UIMessage）
+// ============================================================================
+
+/**
+ * 对单个 round 的 (user, assistant) UIMessage 做前置还原（tool 截断 + stage 摘要）。
+ *
+ * Rn 末的压缩快照由三个 index 字段描述：
+ *   - compactedRounds       — round 层（prepareInitialMessages 的 resolveRoundStatus 处理）
+ *   - compactedToolIds      — tool 层（本函数前置还原）
+ *   - compactedStageIds     — stage 层（本函数前置还原）
+ *
+ * 设计要点：**以 round 为单位还原**，在 prepareInitialMessages 的 buildResult per-round
+ * 累积过程中调用。round 在 UIMessage 层恒为 2 条（user + assistant），还原过程
+ * 仅修改 assistant.parts 内容（tool part 替换 / stage 段插入 summary text part），
+ * 不增减消息数 —— 因此 buildResult 里 startUI/lengthUI 天然正确无需后处理。
+ *
+ * Cache vs Index：
+ *   - Cache（.compact.json / .stage.json）：潜在可压缩的内容
+ *   - Index（compactedToolIds / compactedStageIds）：Rn 末实际应用的压缩决策
+ *   本函数以 Index 为准，Cache 为数据源。index 未记录的条目即使有 cache 也不还原。
+ *
+ * Stage 还原 inline 重组（不改 message 数），与 live tryStageCompactionAt 输出
+ * byte-identical（保 prompt cache）。
+ *
+ * **UIMessage 层操作**：与 step-compactor.replayAll 共用 applyToolRestoration /
+ * applyStageRestorationSingleRound（同 helper 同输入 → 同输出，byte-identity 结构性保证）。
+ */
+async function restorePriorCompactionsUI(
+  roundUIMessages: UIMessage[],
+  priorCompactedToolIds: ReadonlySet<string> | undefined,
+  priorCompactedStageIds: ReadonlySet<string> | undefined,
+  deps: CompactionDeps,
+): Promise<UIMessage[]> {
+  const hasTools = priorCompactedToolIds && priorCompactedToolIds.size > 0;
+  const hasStages = priorCompactedStageIds && priorCompactedStageIds.size > 0;
+  if (!hasTools && !hasStages) return roundUIMessages;
+
+  let uiMessages = roundUIMessages;
+  if (hasTools) uiMessages = await applyToolRestoration(uiMessages, priorCompactedToolIds, deps);
+  if (hasStages) uiMessages = await applyStageRestorationSingleRound(uiMessages, priorCompactedStageIds, deps);
+  return uiMessages;
+}
+
+// ============================================================================
+// 消息解析（拆分轮次 + 尾部）
 // ============================================================================
 
 /**
  * 将消息列表拆分为完整轮次 + 未配对的尾部消息。
  *
- * 标准场景:
- *   输入: [U1, A1, U2, A2, U3]
- *   输出: rounds=[{U1,A1}, {U2,A2}], tail=[U3]
+ * 标准场景：
+ *   输入 [U1, A1, U2, A2, U3] → rounds=[{U1,A1}, {U2,A2}], tail=[U3]
  *
- * 连续 user 消息场景（如用户连发多条、或 HITL 追加消息）:
- *   输入: [U1, U2, A1, U3]
- *   输出: rounds=[{U1∪U2, A1}], tail=[U3]
+ * 连续 user 消息场景（连发 / HITL 追加）：
+ *   输入 [U1, U2, A1, U3] → rounds=[{U1∪U2, A1}], tail=[U3]
  *   连续 user 的 parts 合并为一条，保留第一条的 id/索引。
  */
 function splitRoundsAndTail(messages: ZapvolMessage[]): { rounds: IndexedRound[]; tail: ZapvolMessage[] } {
@@ -465,19 +489,19 @@ function splitRoundsAndTail(messages: ZapvolMessage[]): { rounds: IndexedRound[]
 }
 
 // ============================================================================
-// 超大尾部 text part 转文件
+// 超大尾部 user 输入转文件（prepareInitialMessages 预检）
 // ============================================================================
 
 /**
  * 将 tail 中 tokens 超过 `tailCeiling` 的 text part 写入沙箱并替换为占位符。
  *
- * 触发条件：`estimateTokens(tail) > tailCeiling`。低于此值的 tail 不处理，保持原引用。
+ * 场景：用户一次粘贴百万级字符（日志、代码库 dump、文档）作为 prompt。tail 不在任何
+ * round 内，Tier Cr（轮次降级）无法作用；若不预处理，raw tail 直接进首次 LLM 调用必定穿顶。
  *
- * 单 part 阈值：`tailCeiling`（以 tokens 计）。一个 part 本身不超阈值就不动 —— 避免把
- * 用户的多条小消息打碎。只有"单条巨型 text"（粘贴日志/代码 dump）才会被转文件。
+ * 单 part 阈值同 `tailCeiling`（tokens）。一个 part 本身不超阈值就不动 —— 避免把
+ * 用户的多条小消息打碎；只有"单条巨型 text"才会被转文件。
  *
- * 写入失败（如沙箱不可用）时保留原 part，不 break 流程 —— 后续机制（tool truncation / LLM
- * 摘要）仍有机会处理。极端情况下 LLM 调用仍会穿顶，但这是存储层故障而非压缩设计问题。
+ * 写入失败保留原 part，不 break 流程 —— 让后续 tier（Ct / Cs）仍有机会。
  */
 async function sanitizeOversizeTail(
   tail: ZapvolMessage[],
@@ -485,7 +509,7 @@ async function sanitizeOversizeTail(
   tailCeiling: number,
 ): Promise<ZapvolMessage[]> {
   if (tail.length === 0) return tail;
-  if (estimateTokens(tail) <= tailCeiling) return tail;
+  if (countTokens(tail) <= tailCeiling) return tail;
 
   const log = deps.logger.child({ module: "compaction-orchestrator" });
   const result: ZapvolMessage[] = [];
@@ -499,8 +523,8 @@ async function sanitizeOversizeTail(
     let changed = false;
     const newParts = await Promise.all(
       msg.parts.map(async (part, partIdx) => {
-        if (part.type !== "text" || typeof part.text !== "string") return part;
-        const tokens = estimateTokens(part.text);
+        if (part.type !== "text") return part;
+        const tokens = countTokens(part.text);
         if (tokens <= tailCeiling) return part;
 
         const partKey = `${msg.id}-${partIdx}`;

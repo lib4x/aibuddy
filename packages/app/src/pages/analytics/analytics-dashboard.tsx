@@ -1,7 +1,6 @@
 import { Icon } from "@iconify/react";
 import { useTranslation } from "react-i18next";
 
-import { Island } from "@/components/layout/island";
 import { NavPanelHeader } from "@/components/layout/nav-panel-header";
 import { ScrollAreaShadow } from "@/components/ui/scroll-area-shadow";
 
@@ -17,7 +16,7 @@ export function AnalyticsDashboard() {
   const { t } = useTranslation("analytics");
 
   return (
-    <Island className="flex flex-1 flex-col">
+    <div className="flex flex-1 flex-col overflow-hidden">
       <NavPanelHeader
         left={
           <div>
@@ -49,6 +48,6 @@ export function AnalyticsDashboard() {
           </div>
         </div>
       </ScrollAreaShadow>
-    </Island>
+    </div>
   );
 }

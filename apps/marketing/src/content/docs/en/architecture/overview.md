@@ -366,7 +366,7 @@ tiers and supporting subsystems:
 
 ### Augmented LLM as the Atomic Unit
 
-The basic building block defined in [Agent Patterns](/docs/en/harness-engineering/agent-patterns) — retrieval + tools +
+The basic building block defined in [Workflow vs. Agent](/docs/en/harness-engineering/agent-patterns) — retrieval + tools +
 memory wrapped in a reasoning loop — is exactly what a single `runAgentStream()` invocation produces:
 
 - **Retrieval**: Memory system reads + MCP resource fetches

@@ -6,20 +6,89 @@
  */
 
 // ============================================================================
-// 预算
+// 预算（状态机 §1.3 容量与预算）
 // ============================================================================
+//
+// 三元核心：
+//   W (上下文窗口) 由 CompactionDeps.contextWindow 注入（模型相关）
+//   W_eff = W - W_system - W_tools - W_OUTPUT（每 R 起手实测）
+//   budget = W_eff × ratio（触发阈值）
+//   target = budget × HYSTERESIS_TARGET_RATIO（实际压缩停止条件，避免颠簸）
+//
+// 当前 BUDGET_RATIO = 0.2 是渐进迁移起步值（设计目标 0.85），
+// 详见 .claude/design/compaction-cache-strategy.md §4 Phase 1/2/3 上调计划。
 
 /**
  * 预算比例：budget = contextWindow × 此值。超过 budget 触发压缩。
+ *
+ * v1 设计目标：0.85（W_eff × 0.85，含 W_system / W_tools / W_OUTPUT 扣除后再乘）。
+ * 当前值：0.2（直接对 W 乘 0.2，等效 ~ W_eff × 0.235，渐进迁移起步）。
  */
 export const BUDGET_RATIO = 0.2;
 
+/** 输出预留 tokens（每 R 起手计算 W_eff 时扣除，状态机 §1.3） */
+export const W_OUTPUT = 8000;
+
+/**
+ * Hysteresis 比例：target = budget × 此值。
+ *
+ * 触发用 budget（current_step_input > budget），停止用 target（current_step_input ≤ target，每次压"过头"）。
+ * 留 buffer 防止"压一点就到 budget 边界，下一步加 5K 又触发"的颠簸——颠簸 = cache 反复失效 = 成本飙升。
+ * 状态机 §1.3 末段。
+ */
+export const HYSTERESIS_TARGET_RATIO = 0.85;
+
 // ============================================================================
-// 工具截断（truncateTools — step compactor 机制一）
+// 阈值常量（状态机 §1.2 / §6 / §8.4 v1 默认值）
+// ============================================================================
+
+/** 压缩后单 (tool, tool_result) 的目标 token 数（状态机 §1.2 / §7） */
+export const T_TARGET = 1500;
+
+/**
+ * Ct 候选最小体积 (tokens)。原始 < T_MIN 的工具不进候选（无压缩 ROI）。
+ * = 3 × T_TARGET（3 倍 ROI 阈值，状态机 §1.2）。
+ */
+export const T_MIN = 4500;
+
+/** Cs 段摘要后的目标 token 数（状态机 §8.4.1） */
+export const T_SEGMENT_TARGET = 3000;
+
+/**
+ * Cs 段摘要最小入选体积 (tokens)。stage 体积 < 此值不进 B 路径。
+ * 防御"stage 太小没压缩 ROI"——3 个 tool 的小 stage 压成 3000 tokens 反而更大（状态机 §8.4.1）。
+ */
+export const T_SEGMENT_MIN = 5000;
+
+/**
+ * Cs A 路径累加切段阈值 (tokens) = T_SEGMENT_MIN × 1.5。
+ * oldest-first 累加 ToolUIPart 的 token，达到此值就切段（状态机 §8.4.2）。
+ */
+export const T_LINEAR_SEG_TARGET = 7500;
+
+/** Cr 轮摘要后的目标 token 数（状态机 §8.4.4） */
+export const T_ROUND_TARGET = 3000;
+
+/**
+ * 最新 K 个**已结束** round 不进 Cr（agent 推理依赖近期上下文）。
+ * 当前 in-progress round 自动豁免（user/assistant 对未闭合，无法 Cr）。状态机 §1.3 / §8.4.4.2。
+ *
+ * K=1 选型：保护 R_{n-1} 1 轮已结束 + 1 个 in-progress = 2 raw round 总。
+ *   - 仅最相邻的 R_{n-1} 对 agent 推理链有强依赖（"我刚才做了 X，现在..."）。
+ *   - 重复同质场景（如 BUA 连续操作浏览器、长 ReAct 循环）下 R_{n-2+} 与 R_{n-1} 高度相似，
+ *     落 Cr summary 完全可以承担引用；多保留一轮只是占预算不增决策价值。
+ *   - K=2/3 在多 step round 下保护区轻易吃满 budget，"保护"沦为提前 throw；K=1
+ *     给 working set 留出最多可用预算，且 hysteresis + 体积保护已防止 R_{n-1} 被压。
+ */
+export const K_RECENT_ROUNDS_RAW = 1;
+
+// ============================================================================
+// 工具压缩（Tier Ct — compactTools，状态机 §7）
 // ============================================================================
 
 /**
- * 工具 input/output 超过此字符数时截断（落盘 + 摘要替换）
+ * 工具 input/output 超过此字符数时触发压缩（主路径走 compact() 钩子；
+ * 兜底走结构化截断 fallback —— 当前 fallback 是 TODO no-op，见 tiers/tool.ts:defaultCompactor）
  */
 export const TOOL_TRUNCATE_CHARS = 1000;
 
@@ -44,7 +113,7 @@ export const TOOL_HARD_CEILING_RATIO = 0.5;
  *
  * 工具执行完成时立即 `estimateTokens({ input, output })`，超过此值就阻塞调用
  * 工具自身 compact 钩子（便宜模型），结果写入 compact cache 供后续 prepareStep
- * 的 truncateTools 直接命中，避免关键路径上临时跑 LLM。
+ * 的 compactTools 直接命中，避免关键路径上临时跑 LLM。
  *
  * 权衡：偏低 → 预压过度烧便宜模型；偏高 → 关键路径仍要跑 compact。
  * 初始 2500 tokens ≈ 10k chars JSON，覆盖大文件 read / 长页面 extract，
@@ -53,7 +122,7 @@ export const TOOL_HARD_CEILING_RATIO = 0.5;
 export const PRECOMPACT_TRIGGER_TOKENS = 2500;
 
 // ============================================================================
-// LLM 摘要（summarize — step compactor 机制二）
+// LLM 摘要（Tier Cs — summarize，状态机 §8.4.1）
 // ============================================================================
 
 /**
@@ -68,21 +137,21 @@ export const SUMMARY_KEEP_BUDGET_RATIO = 0.4;
 export const SUMMARY_COOLDOWN_RATIO = 0.1;
 
 // ============================================================================
-// 尾部用户输入体检（restoreMessages 预检）
+// 尾部用户输入体检（prepareInitialMessages 预检）
 // ============================================================================
 
 /**
  * 尾部用户输入硬顶占比：tail 的 estimated tokens 超过 `budget × 此值` 时触发"超大 text part 转文件"。
  *
  * 场景：用户一次粘贴百万级字符（日志、代码库、文档）作为 prompt。tail 不在任何 round 内，
- * 机制零（轮次降级）无法作用；若不预处理则 raw tail 直接进第一次 LLM 调用 → context overflow。
+ * Tier Cr（轮次降级）无法作用；若不预处理则 raw tail 直接进第一次 LLM 调用 → context overflow。
  *
  * 处理：`sanitizeOversizeTail` 将超大 text part 写入沙箱文件，用占位符替换，模型按需 read_file。
  */
 export const TAIL_CEILING_RATIO = 0.5;
 
 // ============================================================================
-// 轮次摘要预处理（round-summarizer — 发给压缩 LLM 前的截断）
+// 轮次摘要预处理（round-precompact — 发给压缩 LLM 前的截断）
 // ============================================================================
 
 /**

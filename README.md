@@ -238,7 +238,9 @@ curl -fsSL https://get.docker.com | sh
 mkdir ~/zapvol && cd ~/zapvol
 
 # 3. Download docker-compose.yaml and .env.example
-curl -O https://raw.githubusercontent.com/zapvol/zapvol/main/docker-compose.yaml
+mkdir docker
+curl -o docker/docker-compose.yaml \
+  https://raw.githubusercontent.com/zapvol/zapvol/main/docker/docker-compose.yaml
 curl -O https://raw.githubusercontent.com/zapvol/zapvol/main/.env.example
 
 # 4. Configure
@@ -253,35 +255,35 @@ cp .env.example .env
 cp .env.example .env
 # Edit .env — set BETTER_AUTH_SECRET and at least one AI key
 
-# 2. Start all services (pulls pre-built images from ghcr.io)
-docker compose up -d
+# 2. Start all services (pulls pre-built images from ghcr.io).
+#    The one-shot `migrate` service runs Drizzle migrations before server / worker start.
+docker compose -f docker/docker-compose.yaml up -d
 
-# 3. Initialize database (first run only)
-docker compose exec server node apps/server/dist/db-migrate.mjs
-
-# 4. Server is now running at http://localhost:8001
+# 3. Server is now running at http://localhost:8001
 ```
 
 **Local build** (without pre-built images):
 
 ```bash
-docker compose -f docker-compose.yaml -f docker-compose.build.yaml up -d
+docker compose -f docker/docker-compose.yaml -f docker/docker-compose.build.yaml up -d --build
 ```
 
 **Services:**
 
-| Service    | Description              | Port |
-| ---------- | ------------------------ | ---- |
-| `server`   | Hono API + BullMQ Worker | 8001 |
-| `postgres` | PostgreSQL 16            | —    |
-| `redis`    | Redis 8                  | —    |
+| Service    | Description                                               | Port |
+| ---------- | --------------------------------------------------------- | ---- |
+| `migrate`  | One-shot — runs Drizzle migrations and exits              | —    |
+| `server`   | Hono API + WebSocket                                      | 8001 |
+| `worker`   | BullMQ queue consumer (separate process)                  | —    |
+| `postgres` | PostgreSQL 16                                             | —    |
+| `redis`    | Redis 8                                                   | —    |
 
-**Useful commands:**
+**Useful commands** (run from repo root, prefix every command with `-f docker/docker-compose.yaml`):
 
 ```bash
-docker compose logs -f server     # View server logs
-docker compose down               # Stop all services
-docker compose down -v            # Stop and delete all data
+docker compose -f docker/docker-compose.yaml logs -f server worker   # tail logs
+docker compose -f docker/docker-compose.yaml down                    # stop all
+docker compose -f docker/docker-compose.yaml down -v                 # stop + delete data
 ```
 
 ### Release & Update
@@ -321,7 +323,7 @@ Or connect the GitHub repo in [Cloudflare Dashboard](https://dash.cloudflare.com
 | `tavily_search`      | General web search                                  |
 | `exa_people_search`  | Professional profile search (1B+ profiles)          |
 | `exa_company_search` | Company data search (50M+ pages)                    |
-| `load_skill`         | On-demand skill loading from library                |
+| `view_skill`         | On-demand skill loading from library                |
 | `task`               | Create and manage subtasks                          |
 | `reflect`            | Agent self-reflection and planning                  |
 | `write_todos`        | Generate structured output (kanban, markdown, JSON) |

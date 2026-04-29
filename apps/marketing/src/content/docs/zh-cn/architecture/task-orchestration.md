@@ -50,11 +50,11 @@ resume buffer（Redis 托管，阶段 ⑤ 写入、后续请求读取）。
 - `compactedRounds` — round 层分区 `{ summarized, dropped }`（从最旧起连续计数）
 - `compactedToolIds` — tool 层实际截断的 `toolCallId` 列表
 - `compactedStageIds` — stage 层实际应用摘要的 `anchorToolCallId` 列表
-- `contextTokens?` — LLM 实测的上下文 token 总量（首轮为 `undefined`，表示无先前测量值）
+- `lastStepTotalTokens?` — LLM 实测的上下文 token 总量（首轮为 `undefined`，表示无先前测量值）
 
-**生命周期**：每轮结束时由 `captureCompactionCheckpoint()` 捕获 3 个 index，再由 orchestrator 补上 `contextTokens`
+**生命周期**：每轮结束时由 `captureCheckpoint()` 捕获 3 个 index，再由 orchestrator 补上 `lastStepTotalTokens`
 （从最后一步 `usage.totalTokens` 读取），4 个字段原子写入 `TaskMetadata`。下一轮开头由 `loadTaskData` 内部加载，供
-`restoreMessages` eager 还原。首轮使用冻结的 `EMPTY_COMPACTION_CHECKPOINT`。
+`prepareInitialMessages` eager 还原。首轮使用冻结的 `EMPTY_COMPACTION_CHECKPOINT`。
 
 #### `ExecutionSession` — 跨回调可变状态
 
@@ -64,7 +64,7 @@ resume buffer（Redis 托管，阶段 ⑤ 写入、后续请求读取）。
 - `resolvedModelId` / `compactionDeps` / `context` — execute 阶段产出，onFinish 消费（`compactionDeps`
   仅供后台任务使用）
 - `stepUsages` — 每步 token 用量，execute 累积，onFinish 持久化
-- `captureCompactionCheckpoint` — 方法引用（不是完整 `runResult`），onFinish 调用一次后清空
+- `captureCheckpoint` — 方法引用（不是完整 `runResult`），onFinish 调用一次后清空
 - `error` — onError 写入，onFinish 读取
 
 **为什么需要**：Vercel AI SDK 的 `createUIMessageStream`
@@ -141,7 +141,7 @@ Agent 执行期间的 per-call 环境，由 `zapvolContextSchema.parse()` 创建
 - **`uiMessages`** —— DB 中的完整对话历史，Agent 推理的上下文
 - **`compactionMap`** —— `Map<assistantMsgId, MessageCompaction>`：每轮的压缩工件（round
   summary、token 数、offload 路径），供轮次降级使用
-- **`checkpoint`** —— 上一轮末态快照（context token 数 + 三层压缩 index）；让 `restoreMessages`
+- **`checkpoint`** —— 上一轮末态快照（context token 数 + 三层压缩 index）；让 `prepareInitialMessages`
   在新轮次开始前精确还原上一轮的压缩状态
 - **根 `sandbox`** —— Agent 工具的文件系统 + shell 执行环境；作为局部变量，不放 session
 - **空 `ExecutionSession`** —— 跨回调的可变状态载体；阶段 ③ 填充、阶段 ④ 读取
@@ -159,14 +159,14 @@ Agent 执行期间的 per-call 环境，由 `zapvolContextSchema.parse()` 创建
 7. **连接 MCP** —— `connectMcpTools(userId, taskId)`。
 8. **运行 Agent 流** ——
    `runAgentStream(params)`，传入扁平压缩配置（`contextWindow`、`compactionModelId`）。session 上**只**存
-   `captureCompactionCheckpoint`（不是完整 `runResult`）。
+   `captureCheckpoint`（不是完整 `runResult`）。
 9. **合并进 writer** —— `writer.merge(toUIMessageStream(...))`。SSE 字节开始流向客户端。
 
 交接给阶段 ④（SSE 流耗尽后 `onFinish` 触发）：
 
 - **`ZapvolContext` 已装配** ——
   per-call 运行时环境，打包 writer、sandbox、memory、subagent 定义、team 身份、todos、reminders
-- **`session.captureCompactionCheckpoint` 已设** —— 一个方法引用（不是完整 `runResult`），快照三层压缩 index
+- **`session.captureCheckpoint` 已设** —— 一个方法引用（不是完整 `runResult`），快照三层压缩 index
 - **`session.stepUsages` 已累积** —— 每步的 token 用量数据
 
 #### ④ 收尾
@@ -182,8 +182,8 @@ Agent 执行期间的 per-call 环境，由 `zapvolContextSchema.parse()` 创建
 
 交接给阶段 ⑤：
 
-- **`CompactionCheckpoint` 快照已持久化** —— 三层压缩 index + `contextTokens` 原子写入 `TaskMetadata`；下一轮的
-  `restoreMessages` 据此还原状态
+- **`CompactionCheckpoint` 快照已持久化** —— 三层压缩 index + `lastStepTotalTokens` 原子写入 `TaskMetadata`；下一轮的
+  `prepareInitialMessages` 据此还原状态
 - **4 个后台任务已派发** —— 通过 JobQueue fire-and-forget
 
 #### ⑤ 清理与恢复
@@ -244,7 +244,7 @@ Agent 执行期间的 per-call 环境，由 `zapvolContextSchema.parse()` 创建
 
 - **② 加载** —— `loadTaskData` 从 DB 重建上一轮末态；首轮用 `EMPTY_COMPACTION_CHECKPOINT`
 - **③ 输入** —— 作为 `runAgentStream` 的 `checkpoint` 参数，恰好消费一次
-- **④ 捕获** —— `captureCompactionCheckpoint()` 快照本轮 3 个 index，orchestrator 补上 `contextTokens`
+- **④ 捕获** —— `captureCheckpoint()` 快照本轮 3 个 index，orchestrator 补上 `lastStepTotalTokens`
 - **④ 持久化** —— `finalizeRound` 原子写入 `TaskMetadata`，成为下一轮的输入
 - **角色** —— 压缩状态的存档点，跨轮次传递，保证每轮从正确的压缩状态继续
 
@@ -252,7 +252,7 @@ Agent 执行期间的 per-call 环境，由 `zapvolContextSchema.parse()` 创建
 
 - **② 诞生** —— 字段为空（`abortController`、`streamStartedAt`、空 `stepUsages`）
 - **③ 填充** —— 写入
-  `resolvedModelId`、`compactionDeps`（供后台任务）、`context`、`stepUsages`、`captureCompactionCheckpoint`
+  `resolvedModelId`、`compactionDeps`（供后台任务）、`context`、`stepUsages`、`captureCheckpoint`
 - **③ 写入** —— `onError` 写入 `error`
 - **④ 读取** —— `finalizeExecution` 消费全部字段
 - **⑤ 释放** —— `onFinish` 返回后即不可达
@@ -287,17 +287,17 @@ Agent 执行期间的 per-call 环境，由 `zapvolContextSchema.parse()` 创建
 
 - **③ 诞生** —— `runAgentStream` 返回
 - **③ 使用** —— 流合并进 writer，逐步耗尽
-- **④ 快照** —— `captureCompactionCheckpoint()` 对 compactor 末态做快照
-- **④ 释放** —— `session.captureCompactionCheckpoint = undefined` 执行的那一刻
+- **④ 快照** —— `captureCheckpoint()` 对 compactor 末态做快照
+- **④ 释放** —— `session.captureCheckpoint = undefined` 执行的那一刻
 - **角色** —— 最沉重的流对象图（stream buffer、compactor 状态、round fallbacks）。快照即释放范式是控制 GC 负担的关键
 
-#### `captureCompactionCheckpoint` 访问器
+#### `captureCheckpoint` 访问器
 
-- **③ 诞生** —— `session.captureCompactionCheckpoint = runResult.captureCompactionCheckpoint`
+- **③ 诞生** —— `session.captureCheckpoint = runResult.captureCheckpoint`
 - **④ 使用** —— 恰好调用一次
 - **④ 释放** —— 调用后立即置 `undefined`
 - **角色** —— 一个方法引用，不是完整 `runResult`。丢引用的瞬间整条流对象图都释放。由 module-level
-  `buildCheckpointCapture` 构造，闭包够不到 `runAgentStream` 的 locals
+  `createCheckpointCapture` 构造，闭包够不到 `runAgentStream` 的 locals
 
 #### 后台任务 (×4)
 
@@ -329,8 +329,8 @@ Agent 执行期间的 per-call 环境，由 `zapvolContextSchema.parse()` 创建
 | 范式                               | 应用点                                         | 效果                                                                 |
 | ---------------------------------- | ---------------------------------------------- | -------------------------------------------------------------------- |
 | `ExecutionSession` 字段最小化      | Session 形状                                   | `onFinish` 读不到的东西一律放 `execute` 的局部 const（如 `sandbox`） |
-| 活状态一次性快照、立即清访问器     | 阶段 ④ 的 `captureCompactionCheckpoint`        | 在阶段 ④ 开头就释放整条 `runResult` + stream + compactor 引用链      |
-| 长寿闭包通过 module-level 工厂构造 | `emitTitleWhenReady`、`buildCheckpointCapture` | 闭包作用域物理上看不到调用方函数的 locals                            |
+| 活状态一次性快照、立即清访问器     | 阶段 ④ 的 `captureCheckpoint`        | 在阶段 ④ 开头就释放整条 `runResult` + stream + compactor 引用链      |
+| 长寿闭包通过 module-level 工厂构造 | `emitTitleWhenReady`、`createCheckpointCapture` | 闭包作用域物理上看不到调用方函数的 locals                            |
 
 inline 模式 JobQueue（desktop / dev
 fallback）下，三者合力意味着：流结束、后台任务带着只引用各自必需字段的闭包入队之后，`ExecutionSession` 在 `onFinish`

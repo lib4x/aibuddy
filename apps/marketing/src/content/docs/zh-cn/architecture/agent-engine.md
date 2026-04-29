@@ -28,7 +28,7 @@ Agent 引擎由多个子系统组成，每个子系统都有独立的文档页�
 | 记忆系统     | 跨会话持久记忆 — 显式保存 + 后台自动提取                                      | [记忆系统 →](/docs/zh-cn/architecture/memory-system)   |
 | 流式传输架构 | Data part 协议 + 双传输层（SSE 默认 / WebSocket 可选）+ Redis 支持的 SSE 续传 | [流式传输架构 →](/docs/zh-cn/architecture/streaming)   |
 | 任务规划     | write_todos 服务端不变量强制的规划工具                                        | [任务规划 →](/docs/zh-cn/architecture/write-todos)     |
-| Skill 加载   | load_skill 按需 Skill 加载，遵循 agentskills.io 规范                          | [Skill 加载 →](/docs/zh-cn/architecture/load-skill)    |
+| Skill 加载   | view_skill(name, path?) 按需加载 SKILL.md / L3 资源，遵循 agentskills.io 规范 | [Skill 加载 →](/docs/zh-cn/architecture/load-skill)    |
 | 子代理       | task 工具生成隔离子代理，支持并行子任务委派                                   | [子代理 →](/docs/zh-cn/architecture/task)              |
 | Agent 团队   | 多代理协作 — 共享任务列表、成员通信、Team Card UI                             | [Agent 团队 →](/docs/zh-cn/architecture/agent-team)    |
 
@@ -52,8 +52,8 @@ handler）负责组装参数（消息历史、`CompactionCheckpoint`、sandbox�
 
 引擎内部四步：
 
-1. **初始消息准备** (`restoreMessages`) — 基于 `CompactionCheckpoint` 做三层前置还原（round 状态恢复 → tool 截断还原 →
-   stage 摘要还原），输出 LLM 可直接使用的 `ModelMessage[]` + 运行时降级方案 `roundFallbacks`。
+1. **初始消息准备** (`prepareInitialMessages`) — 基于 `CompactionCheckpoint` 做三层前置还原（round 状态恢复 → tool 截断还原 →
+   stage 摘要还原），输出 LLM 可直接使用的 `ModelMessage[]` + 运行时 Cr 候选池 `crCandidates`。
 2. **构建 Agent** (`agentFactory.create`) — 组装 model +
    [四层系统提示词](/docs/zh-cn/architecture/prompt-system) + 工具集 + `prepareStep` 回调。`prepareStep`
    在每步 LLM 调用前执行：运行 [三级压缩](/docs/zh-cn/architecture/compaction)、注入 reminders、设置 cache control。
@@ -63,8 +63,8 @@ handler）负责组装参数（消息历史、`CompactionCheckpoint`、sandbox�
 
 > **AI SDK 底层机制**：`prepareStep` 的消息引用语义、`onStepFinish` / `onFinish` 的双层触发、`stopWhen` 的默认值兜底等反直觉点，
 > 详见 [AI SDK → 运行生命周期](/docs/zh-cn/ai-sdk/lifecycle) 和 [消息引用模型](/docs/zh-cn/ai-sdk/message-model)。
-4. **返回结果** — `AgentRunResult { agentStream, stepUsages, captureCompactionCheckpoint() }`。
-   `captureCompactionCheckpoint()` 是 module-level 闭包，快照三层压缩 index 而不钉住流对象图。
+4. **返回结果** — `AgentRunResult { agentStream, stepUsages, captureCheckpoint() }`。
+   `captureCheckpoint()` 是 module-level 闭包，快照三层压缩 index 而不钉住流对象图。
 
 ### 状态机
 
@@ -139,7 +139,7 @@ ToolSet 中，使其可被 LLM 像内置工具一样调用：
 
 Skills 通过 **渐进式披露**
 模型扩展 Agent 的领域知识：Agent 在系统提示词中看到所有可用技能的轻量 L1 元数据（名称 + 描述，每个约 100 token），并通过
-`load_skill` 工具按需加载完整 L2 指令。这使基线提示词保持精简，同时使任意深度的知识在需要时可用。
+`view_skill(name, path?)` 工具按需加载完整 L2 指令（path 缺省）或 L3 资源文件（path 存在）。这使基线提示词保持精简，同时使任意深度的知识在需要时可用。
 
 完整规范参见 [Agent Skills 概述](/docs/zh-cn/agent-skills/overview)。
 

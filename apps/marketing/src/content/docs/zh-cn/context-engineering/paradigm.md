@@ -1,7 +1,7 @@
 ---
-title: "从案例到范式"
+title: 从案例到范式
 description:
-  从案例中蒸馏出的 10 步设计方法，以及从单 prompt 升华到组合式架构的过渡 —— 不变量不变，装配方式变
+  Agent 系统作者：从案例中蒸馏出的 10 步设计方法，以及从单 prompt 升华到组合式架构的过渡 —— 不变量不变，装配方式变
 lang: zh-cn
 order: 8
 ---
@@ -228,7 +228,7 @@ order: 8
 ## 相关阅读
 
 - **← [总览](/docs/zh-cn/context-engineering/overview)** —— 回到章节枢纽。
-- **[案例：Claude 设计 Agent 提示词](/docs/zh-cn/context-engineering/case-study)** —— 源材料。**本页是方法**；**那页是方法所蒸馏自的完整样例**。
+- **[Claude 设计 Agent 案例](/docs/zh-cn/context-engineering/case-study)** —— 源材料。**本页是方法**；**那页是方法所蒸馏自的完整样例**。
 - **[提示词设计](/docs/zh-cn/context-engineering/prompt-design)** —— 每一步背后的理论。
 - **[上下文管理](/docs/zh-cn/context-engineering/context-management)** —— 消费装配后 prompt 的运行时层；**Step 7（缓存）和 Step 8（JIT 注册表）住在提示词设计和上下文管理的边界上**。
 

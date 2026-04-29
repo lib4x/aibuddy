@@ -210,7 +210,13 @@ To work in every combination of `(OS theme × site toggle × direct-open SVG)`, 
 3. **Marker arrows need CSS classes too** — `<marker>` inside `<defs>` uses `<path>` with `fill`, which also needs a CSS
    class (e.g. `.arrow-head { fill: ... }`) — this is easy to miss
 4. **Connectors use straight lines and right-angle lines only** — use `<line>` for straight segments and `<path>` with
-   `H`/`V`/`L` commands for right-angle turns. Never use curves (`Q`, `C`, arcs) for flow arrows
+   `H`/`V`/`L` commands for right-angle turns. Never use curves (`Q`, `C`, arcs) for flow arrows.
+   **Exception — Scenario F (Cycle / Loop) main rotation arrows.** When the diagram is a closed cycle (every step's
+   output feeds the next, closing back to start), the main rotation arrows MAY use elliptical-arc paths (`A` command)
+   following the same ellipse on which the step boxes sit — this conveys "rotation" in a way straight-segment polygons
+   cannot. Reject / fallback paths within the same cycle diagram still use straight or right-angle (the visual
+   contrast separates "main flow" from "exception flow"). Apply this exception only to true closed cycles — not to
+   one-way pipelines or DAGs
 
 ---
 

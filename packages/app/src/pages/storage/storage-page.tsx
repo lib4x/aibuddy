@@ -3,7 +3,6 @@ import { LayoutGrid, List, Search } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import { cn } from "@/lib/utils";
-import { Island } from "@/components/layout/island";
 import { NavPanelHeader } from "@/components/layout/nav-panel-header";
 import {
   Breadcrumb,
@@ -52,7 +51,7 @@ export function StoragePage() {
   };
 
   return (
-    <Island className="flex min-w-0 flex-1 flex-row overflow-hidden">
+    <div className="flex min-w-0 flex-1 flex-row overflow-hidden">
       {/* Main column: header + content */}
       <div className="flex min-w-0 flex-1 flex-col">
         <NavPanelHeader
@@ -160,6 +159,6 @@ export function StoragePage() {
 
       {/* Preview panel -- internal, like chat detail */}
       {selectedFile && <FilePreviewPanel file={selectedFile} onClose={() => setSelectedFile(null)} />}
-    </Island>
+    </div>
   );
 }

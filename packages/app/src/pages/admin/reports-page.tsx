@@ -1,7 +1,6 @@
 import { Icon } from "@iconify/react";
 import { useTranslation } from "react-i18next";
 
-import { Island } from "@/components/layout/island";
 import { NavPanelHeader } from "@/components/layout/nav-panel-header";
 import { PageBreadcrumb } from "@/components/layout/page-breadcrumb";
 import { ScrollAreaShadow } from "@/components/ui/scroll-area-shadow";
@@ -25,7 +24,7 @@ export function ReportsPage() {
   const { t } = useTranslation("admin");
 
   return (
-    <Island className="flex flex-1 flex-col">
+    <div className="flex flex-1 flex-col overflow-hidden">
       <NavPanelHeader
         left={
           <PageBreadcrumb
@@ -60,6 +59,6 @@ export function ReportsPage() {
           </div>
         </div>
       </ScrollAreaShadow>
-    </Island>
+    </div>
   );
 }

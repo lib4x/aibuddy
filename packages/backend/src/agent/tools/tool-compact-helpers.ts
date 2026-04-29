@@ -6,7 +6,7 @@
  *   1. `llmCompactOutput` —— 调压缩 LLM 做结构化输出，dual-model fallback
  *   2. `buildCompactSystemPrompt` —— 统一调性的 system prompt 骨架
  *
- * 被 `compaction/tool-truncation.ts` 间接触发——它调各 tool 的 compact 钩子，钩子内部
+ * 被 `compaction/tiers/tool.ts` 间接触发——它调各 tool 的 compact 钩子，钩子内部
  * 再调这两个原语。本文件**不**由 compaction 模块直接引用，属于工具侧实现细节。
  */
 
@@ -32,7 +32,7 @@ export interface LlmCompactParams<T> {
  * 调压缩 LLM 生成结构化输出，primary 失败降级到 fallback。
  * 两个模型都失败返回 null——调用方必须据此降级到纯结构化压缩。
  *
- * 参照 round-summarizer.ts:extractSummary 的双模型 try 模式。
+ * 参照 round-precompact.ts:extractSummary 的双模型 try 模式。
  */
 export async function llmCompactOutput<T>(params: LlmCompactParams<T>): Promise<T | null> {
   const { ctx, schema, systemPrompt, userContent } = params;

@@ -15,7 +15,7 @@ export const TOOL_NAME_REFLECT = "reflect" as const;
 export const TOOL_NAME_COMPLETE = "complete" as const;
 export const TOOL_NAME_TASK = "task" as const;
 export const TOOL_NAME_CONFIRM = "confirm" as const;
-export const TOOL_NAME_LOAD_SKILL = "load_skill" as const;
+export const TOOL_NAME_VIEW_SKILL = "view_skill" as const;
 
 // ============================================================
 // 沙箱工具（Sandbox Tools）
@@ -88,7 +88,7 @@ export type ToolName =
   | typeof TOOL_NAME_COMPLETE
   | typeof TOOL_NAME_TASK
   | typeof TOOL_NAME_CONFIRM
-  | typeof TOOL_NAME_LOAD_SKILL
+  | typeof TOOL_NAME_VIEW_SKILL
   | typeof TOOL_NAME_LS
   | typeof TOOL_NAME_READ_FILE
   | typeof TOOL_NAME_WRITE_FILE
@@ -285,7 +285,7 @@ export const TOOL_CONFIG_METAS: readonly ToolConfigMeta[] = [
     riskLevel: "high",
   },
   {
-    key: TOOL_NAME_LOAD_SKILL,
+    key: TOOL_NAME_VIEW_SKILL,
     label: "Load Skill",
     description: "Load skill documentation on demand when a task needs it",
     group: "advanced",
@@ -369,7 +369,7 @@ export const TOOL_KEY_TO_NAMES: Record<string, readonly string[]> = {
   // Advanced
   [TOOL_NAME_REFLECT]: [TOOL_NAME_REFLECT],
   [TOOL_NAME_TASK]: [TOOL_NAME_TASK],
-  [TOOL_NAME_LOAD_SKILL]: [TOOL_NAME_LOAD_SKILL],
+  [TOOL_NAME_VIEW_SKILL]: [TOOL_NAME_VIEW_SKILL],
   [TOOL_NAME_MEMORY]: [TOOL_NAME_SAVE_MEMORY, TOOL_NAME_RECALL_MEMORY],
   [TOOL_NAME_BROWSER]: [TOOL_NAME_BROWSER],
   // Agent Team — 7 tool names → 1 config key

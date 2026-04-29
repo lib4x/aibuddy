@@ -26,8 +26,10 @@ import {
   createModel,
   createModelService,
   createPlaintextKeyEncryption,
+  describeContextLength,
   extractMemories,
   getMemoryWorkspace,
+  isContextLengthError,
   NodeSandbox,
   runAgentRound,
   zapvolContextSchema,
@@ -268,7 +270,13 @@ export function createChatExecutionService() {
         const isAborted = abortController.signal.aborted;
         const status = isAborted ? "cancelled" : "error";
 
-        log.error("chat.execution_failed", { conversationId, status, error });
+        // 状态机 §8.4.5 D2：context length 超限单独识别 + 给用户友好提示，避免 raw stack
+        const description = isContextLengthError(error) ? describeContextLength(error) : null;
+        if (description) {
+          log.error("compaction.context_length_exceeded", { conversationId, status, ...description.logContext });
+        } else {
+          log.error("chat.execution_failed", { conversationId, status, error });
+        }
 
         // Finalize the streaming message in DB + broadcast done so frontend exits streaming state
         if (agentMessageId) {
@@ -291,8 +299,12 @@ export function createChatExecutionService() {
           // Broadcast error to room (skip for user-initiated abort)
           wsRoom.broadcast(conversationId, {
             type: "error",
-            code: "EXECUTION_ERROR",
-            message: error instanceof Error ? error.message : "Agent execution failed",
+            code: description ? description.code : "EXECUTION_ERROR",
+            message: description
+              ? description.userMessage
+              : error instanceof Error
+                ? error.message
+                : "Agent execution failed",
             conversationId,
           });
 
