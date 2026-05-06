@@ -71,10 +71,10 @@ resume buffer（Redis 托管，阶段 ⑤ 写入、后续请求读取）。
 通过回调驱动，回调之间没有返回值传递，必须有一个共享的可变对象。形状刻意收窄——只放跨回调数据，`sandbox`
 等只在 execute 内使用的对象不放。
 
-> `createUIMessageStream` 的 `execute`、`writer.write` / `writer.merge`、自定义 data-* 事件、transient 语义——
-> 这里用到的每一个关键概念都在 [AI SDK → createUIMessageStream 与 writer](/docs/zh-cn/ai-sdk/ui-message-stream)
-> 里展开。L3 回调（`onFinish` / `onError`）的触发时机见
-> [运行生命周期](/docs/zh-cn/ai-sdk/lifecycle#双层同名回调最容易踩的坑)。
+> `createUIMessageStream` 的 `execute`、`writer.write` /
+> `writer.merge`、自定义 data-\* 事件、transient 语义——这里用到的每一个关键概念都在
+> [AI SDK → createUIMessageStream 与 writer](/docs/zh-cn/ai-sdk/ui-message-stream) 里展开。L3 回调（`onFinish` /
+> `onError`）的触发时机见 [运行生命周期](/docs/zh-cn/ai-sdk/lifecycle#双层同名回调最容易踩的坑)。
 
 **构建位置**：阶段 ② 创建（字段为空），阶段 ③ 填充，阶段 ④ 消费。
 
@@ -251,8 +251,7 @@ Agent 执行期间的 per-call 环境，由 `zapvolContextSchema.parse()` 创建
 #### `ExecutionSession`
 
 - **② 诞生** —— 字段为空（`abortController`、`streamStartedAt`、空 `stepUsages`）
-- **③ 填充** —— 写入
-  `resolvedModelId`、`compactionDeps`（供后台任务）、`context`、`stepUsages`、`captureCheckpoint`
+- **③ 填充** —— 写入 `resolvedModelId`、`compactionDeps`（供后台任务）、`context`、`stepUsages`、`captureCheckpoint`
 - **③ 写入** —— `onError` 写入 `error`
 - **④ 读取** —— `finalizeExecution` 消费全部字段
 - **⑤ 释放** —— `onFinish` 返回后即不可达
@@ -326,10 +325,10 @@ Agent 执行期间的 per-call 环境，由 `zapvolContextSchema.parse()` 创建
 
 三个范式合力让 per-request 对象图在请求结束后能及时 GC。核心原则：**物理隔离长寿闭包的捕获范围**。
 
-| 范式                               | 应用点                                         | 效果                                                                 |
-| ---------------------------------- | ---------------------------------------------- | -------------------------------------------------------------------- |
-| `ExecutionSession` 字段最小化      | Session 形状                                   | `onFinish` 读不到的东西一律放 `execute` 的局部 const（如 `sandbox`） |
-| 活状态一次性快照、立即清访问器     | 阶段 ④ 的 `captureCheckpoint`        | 在阶段 ④ 开头就释放整条 `runResult` + stream + compactor 引用链      |
+| 范式                               | 应用点                                          | 效果                                                                 |
+| ---------------------------------- | ----------------------------------------------- | -------------------------------------------------------------------- |
+| `ExecutionSession` 字段最小化      | Session 形状                                    | `onFinish` 读不到的东西一律放 `execute` 的局部 const（如 `sandbox`） |
+| 活状态一次性快照、立即清访问器     | 阶段 ④ 的 `captureCheckpoint`                   | 在阶段 ④ 开头就释放整条 `runResult` + stream + compactor 引用链      |
 | 长寿闭包通过 module-level 工厂构造 | `emitTitleWhenReady`、`createCheckpointCapture` | 闭包作用域物理上看不到调用方函数的 locals                            |
 
 inline 模式 JobQueue（desktop / dev

@@ -14,8 +14,8 @@ import { isToolUIPart, type UIMessage } from "ai";
 
 import { K_RECENT_ROUNDS_RAW, TOOL_TARGET_TOKENS } from "../config";
 import type { CrEntry, RoundView } from "../types";
-import { estimateTokens } from "../utils/messages";
 import { wrapSystemReminder } from "../utils/format";
+import { estimateTokens } from "../utils/messages";
 
 // ============================================================================
 // RoundView 视图（UIMessage[] → RoundView[]）

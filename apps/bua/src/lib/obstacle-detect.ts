@@ -54,7 +54,8 @@ const PASSWORD_NAME = /\b(password|passcode|pwd)\b/i;
 const SIGN_IN_NAME = /\b(sign[\s-]?in|log[\s-]?in|login|signin)\b/i;
 const SIGN_UP_NAME = /\b(sign[\s-]?up|signup|register|create (an )?account|join now)\b/i;
 const FORGOT_PWD_NAME = /\b(forgot|reset).{0,10}(password|pwd)\b/i;
-const OAUTH_NAME = /\b(continue|sign in|log in|connect) with (google|apple|facebook|github|microsoft|twitter|x|linkedin|sso)\b/i;
+const OAUTH_NAME =
+  /\b(continue|sign in|log in|connect) with (google|apple|facebook|github|microsoft|twitter|x|linkedin|sso)\b/i;
 
 const URL_AUTH = /\/(login|signin|sign-in|log-in|auth|verify|authwall|challenge|sso|oauth)(\/|$|\?)/i;
 const URL_CAPTCHA = /(captcha|cf[-_]?chl|hcaptcha|recaptcha|turnstile|challenges\.cloudflare)/i;

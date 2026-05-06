@@ -37,23 +37,23 @@
  *   both platforms — intra-chapter navigation doesn't move the bar.
  */
 
-import type { ResumeFace, ResumePage } from '../../lib/resume-data'
-import { toResumeFaces } from '../../lib/resume-data'
+import type { ResumeFace, ResumePage } from "../../lib/resume-data";
+import { toResumeFaces } from "../../lib/resume-data";
 
 interface Refs {
-  book: HTMLElement
-  staticLeft: HTMLElement
-  staticRight: HTMLElement
-  leafLeft: HTMLElement
-  leafRight: HTMLElement
-  leafLeftFront: HTMLElement
-  leafLeftBack: HTMLElement
-  leafRightFront: HTMLElement
-  leafRightBack: HTMLElement
-  progress: HTMLElement | null
-  nodes: NodeListOf<HTMLElement>
-  cornerPrev: HTMLButtonElement | null
-  cornerNext: HTMLButtonElement | null
+  book: HTMLElement;
+  staticLeft: HTMLElement;
+  staticRight: HTMLElement;
+  leafLeft: HTMLElement;
+  leafRight: HTMLElement;
+  leafLeftFront: HTMLElement;
+  leafLeftBack: HTMLElement;
+  leafRightFront: HTMLElement;
+  leafRightBack: HTMLElement;
+  progress: HTMLElement | null;
+  nodes: NodeListOf<HTMLElement>;
+  cornerPrev: HTMLButtonElement | null;
+  cornerNext: HTMLButtonElement | null;
 }
 
 /**
@@ -66,38 +66,36 @@ interface Refs {
  *   desktop (page N) → mobile face 2N   (left face of spread N)
  *   mobile  (face F) → desktop page ⌊F/2⌋  (containing spread)
  */
-type Position =
-  | { mode: 'desktop'; page: number }
-  | { mode: 'mobile'; face: number }
+type Position = { mode: "desktop"; page: number } | { mode: "mobile"; face: number };
 
 interface ControllerHandle {
-  cleanup: () => void
-  getCurrent: () => Position
+  cleanup: () => void;
+  getCurrent: () => Position;
 }
 
-const MOBILE_QUERY = '(max-width: 720px)'
+const MOBILE_QUERY = "(max-width: 720px)";
 
 function readPages(): ResumePage[] {
-  const dataEl = document.getElementById('pages-data')
-  if (!dataEl) return []
+  const dataEl = document.getElementById("pages-data");
+  if (!dataEl) return [];
   try {
-    return JSON.parse(dataEl.textContent || '[]') as ResumePage[]
+    return JSON.parse(dataEl.textContent || "[]") as ResumePage[];
   } catch {
-    return []
+    return [];
   }
 }
 
 function collectRefs(): Refs | null {
-  const byId = (id: string) => document.getElementById(id)
-  const book = byId('book')
-  const staticLeft = byId('static-left')
-  const staticRight = byId('static-right')
-  const leafLeft = byId('leaf-left')
-  const leafRight = byId('leaf-right')
-  const leafLeftFront = byId('leaf-left-front')
-  const leafLeftBack = byId('leaf-left-back')
-  const leafRightFront = byId('leaf-right-front')
-  const leafRightBack = byId('leaf-right-back')
+  const byId = (id: string) => document.getElementById(id);
+  const book = byId("book");
+  const staticLeft = byId("static-left");
+  const staticRight = byId("static-right");
+  const leafLeft = byId("leaf-left");
+  const leafRight = byId("leaf-right");
+  const leafLeftFront = byId("leaf-left-front");
+  const leafLeftBack = byId("leaf-left-back");
+  const leafRightFront = byId("leaf-right-front");
+  const leafRightBack = byId("leaf-right-back");
 
   if (
     !book ||
@@ -110,7 +108,7 @@ function collectRefs(): Refs | null {
     !leafRightFront ||
     !leafRightBack
   ) {
-    return null
+    return null;
   }
 
   return {
@@ -123,24 +121,22 @@ function collectRefs(): Refs | null {
     leafLeftBack,
     leafRightFront,
     leafRightBack,
-    progress: byId('timeline-progress'),
-    nodes: document.querySelectorAll<HTMLElement>('.timeline-node'),
-    cornerPrev: byId('corner-prev') as HTMLButtonElement | null,
-    cornerNext: byId('corner-next') as HTMLButtonElement | null,
-  }
+    progress: byId("timeline-progress"),
+    nodes: document.querySelectorAll<HTMLElement>(".timeline-node"),
+    cornerPrev: byId("corner-prev") as HTMLButtonElement | null,
+    cornerNext: byId("corner-next") as HTMLButtonElement | null,
+  };
 }
 
-function clonePanel(side: 'left' | 'right', pageId: string): DocumentFragment {
-  const tpl = document.querySelector<HTMLTemplateElement>(
-    `template[data-panel="${side}-${pageId}"]`,
-  )
-  if (!tpl) return document.createDocumentFragment()
-  return tpl.content.cloneNode(true) as DocumentFragment
+function clonePanel(side: "left" | "right", pageId: string): DocumentFragment {
+  const tpl = document.querySelector<HTMLTemplateElement>(`template[data-panel="${side}-${pageId}"]`);
+  if (!tpl) return document.createDocumentFragment();
+  return tpl.content.cloneNode(true) as DocumentFragment;
 }
 
 function setSlot(slot: HTMLElement, content: DocumentFragment | null) {
-  if (content) slot.replaceChildren(content)
-  else slot.replaceChildren()
+  if (content) slot.replaceChildren(content);
+  else slot.replaceChildren();
 }
 
 /**
@@ -150,12 +146,12 @@ function setSlot(slot: HTMLElement, content: DocumentFragment | null) {
  * (which only uses leafRightFront) or vice versa.
  */
 function clearAllSlots(refs: Refs) {
-  setSlot(refs.leafLeftFront, null)
-  setSlot(refs.leafLeftBack, null)
-  setSlot(refs.leafRightFront, null)
-  setSlot(refs.leafRightBack, null)
-  setSlot(refs.staticLeft, null)
-  setSlot(refs.staticRight, null)
+  setSlot(refs.leafLeftFront, null);
+  setSlot(refs.leafLeftBack, null);
+  setSlot(refs.leafRightFront, null);
+  setSlot(refs.leafRightBack, null);
+  setSlot(refs.staticLeft, null);
+  setSlot(refs.staticRight, null);
 }
 
 /**
@@ -168,39 +164,32 @@ function clearAllSlots(refs: Refs) {
  */
 function bindKeyboardNav(flip: (delta: number) => void, signal: AbortSignal) {
   window.addEventListener(
-    'keydown',
+    "keydown",
     (e) => {
-      if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return
-      const t = e.target
+      if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+      const t = e.target;
       if (t instanceof HTMLElement) {
-        const tag = t.tagName
-        if (
-          tag === 'INPUT' ||
-          tag === 'TEXTAREA' ||
-          tag === 'SELECT' ||
-          t.isContentEditable
-        ) {
-          return
+        const tag = t.tagName;
+        if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || t.isContentEditable) {
+          return;
         }
       }
-      flip(e.key === 'ArrowLeft' ? -1 : +1)
+      flip(e.key === "ArrowLeft" ? -1 : +1);
     },
     { signal },
-  )
+  );
 }
 
 export function initResumeBook() {
-  const pages = readPages()
-  if (!pages.length) return
-  const refs = collectRefs()
-  if (!refs) return
+  const pages = readPages();
+  if (!pages.length) return;
+  const refs = collectRefs();
+  if (!refs) return;
 
-  const mql = window.matchMedia(MOBILE_QUERY)
-  let handle: ControllerHandle = mql.matches
-    ? initMobileBook(pages, refs, 0)
-    : initDesktopBook(pages, refs, 0)
+  const mql = window.matchMedia(MOBILE_QUERY);
+  let handle: ControllerHandle = mql.matches ? initMobileBook(pages, refs, 0) : initDesktopBook(pages, refs, 0);
 
-  mql.addEventListener('change', (e) => {
+  mql.addEventListener("change", (e) => {
     // Position mapping across branches — both "resume where you were"
     // sensibly:
     //   D → M (e.matches === true, prev was desktop)
@@ -209,31 +198,26 @@ export function initResumeBook() {
     //     face F → page ⌊F/2⌋ (containing spread — desktop view
     //     shows both halves, so no content is "lost" even if user
     //     was on the right face)
-    const prev = handle.getCurrent()
-    handle.cleanup()
+    const prev = handle.getCurrent();
+    handle.cleanup();
 
     if (e.matches) {
-      const faceIndex = prev.mode === 'desktop' ? 2 * prev.page : prev.face
-      handle = initMobileBook(pages, refs, faceIndex)
+      const faceIndex = prev.mode === "desktop" ? 2 * prev.page : prev.face;
+      handle = initMobileBook(pages, refs, faceIndex);
     } else {
-      const pageIndex =
-        prev.mode === 'mobile' ? Math.floor(prev.face / 2) : prev.page
-      handle = initDesktopBook(pages, refs, pageIndex)
+      const pageIndex = prev.mode === "mobile" ? Math.floor(prev.face / 2) : prev.page;
+      handle = initDesktopBook(pages, refs, pageIndex);
     }
-  })
+  });
 }
 
 /* ── Desktop: two-page spread flip ─────────────────────────────── */
 
-function initDesktopBook(
-  pages: ResumePage[],
-  refs: Refs,
-  startAt: number,
-): ControllerHandle {
-  const ac = new AbortController()
-  const { signal } = ac
-  const total = pages.length
-  const clampedStart = Math.max(0, Math.min(startAt, total - 1))
+function initDesktopBook(pages: ResumePage[], refs: Refs, startAt: number): ControllerHandle {
+  const ac = new AbortController();
+  const { signal } = ac;
+  const total = pages.length;
+  const clampedStart = Math.max(0, Math.min(startAt, total - 1));
 
   /**
    * Chapter order comes from the DOM timeline nodes — that's the
@@ -242,17 +226,15 @@ function initDesktopBook(
    * indexOf === -1, which the progress-bar math clamps to 0.
    */
   const chapterIds: string[] = Array.from(refs.nodes)
-    .map((n) => n.getAttribute('data-chapter-id') ?? '')
-    .filter(Boolean)
-  const chapterCount = chapterIds.length
+    .map((n) => n.getAttribute("data-chapter-id") ?? "")
+    .filter(Boolean);
+  const chapterCount = chapterIds.length;
 
-  let current = clampedStart
-  let flipping = false
+  let current = clampedStart;
+  let flipping = false;
 
-  const leftOf = (page: ResumePage | null) =>
-    page ? clonePanel('left', page.pageId) : null
-  const rightOf = (page: ResumePage | null) =>
-    page ? clonePanel('right', page.pageId) : null
+  const leftOf = (page: ResumePage | null) => (page ? clonePanel("left", page.pageId) : null);
+  const rightOf = (page: ResumePage | null) => (page ? clonePanel("right", page.pageId) : null);
 
   /**
    * Populate every slot for a resting page index `c`:
@@ -264,27 +246,27 @@ function initDesktopBook(
    *                   leaf-right-back = Left_{c+1}  (end of forward flip)
    */
   function renderResting(index: number) {
-    const page = pages[index]
-    const prev = index > 0 ? pages[index - 1] : null
-    const next = index < total - 1 ? pages[index + 1] : null
+    const page = pages[index];
+    const prev = index > 0 ? pages[index - 1] : null;
+    const next = index < total - 1 ? pages[index + 1] : null;
 
-    setSlot(refs.leafLeftFront, leftOf(page))
-    setSlot(refs.leafRightFront, rightOf(page))
-    setSlot(refs.staticLeft, leftOf(prev))
-    setSlot(refs.staticRight, rightOf(next))
-    setSlot(refs.leafLeftBack, rightOf(prev))
-    setSlot(refs.leafRightBack, leftOf(next))
+    setSlot(refs.leafLeftFront, leftOf(page));
+    setSlot(refs.leafRightFront, rightOf(page));
+    setSlot(refs.staticLeft, leftOf(prev));
+    setSlot(refs.staticRight, rightOf(next));
+    setSlot(refs.leafLeftBack, rightOf(prev));
+    setSlot(refs.leafRightBack, leftOf(next));
   }
 
   function updateTimeline(pageIndex: number) {
-    const currentChapterId = pages[pageIndex].chapterId
+    const currentChapterId = pages[pageIndex].chapterId;
     refs.nodes.forEach((n) => {
-      const chapterId = n.getAttribute('data-chapter-id')
-      const selected = chapterId === currentChapterId
-      n.setAttribute('aria-selected', selected ? 'true' : 'false')
-      const accent = n.getAttribute('data-accent')
-      if (accent) n.style.setProperty('--accent', accent)
-    })
+      const chapterId = n.getAttribute("data-chapter-id");
+      const selected = chapterId === currentChapterId;
+      n.setAttribute("aria-selected", selected ? "true" : "false");
+      const accent = n.getAttribute("data-accent");
+      if (accent) n.style.setProperty("--accent", accent);
+    });
 
     if (refs.progress && chapterCount > 1) {
       // Progress advances chapter-by-chapter so the rail doesn't
@@ -293,28 +275,27 @@ function initDesktopBook(
       // N, the bar sits at chapterIndex/(chapterCount-1). On the
       // cover (chapterId sentinel that matches no dot) it clamps to
       // 0 — the book hasn't started yet.
-      const chapterIdx = chapterIds.indexOf(currentChapterId)
-      const fraction = chapterIdx < 0 ? 0 : chapterIdx / (chapterCount - 1)
-      refs.progress.style.transform = `scaleX(${fraction})`
-      const accent = pages[pageIndex].accent
-      refs.progress.style.background = `linear-gradient(90deg, ${accent} 0%, ${accent} 100%)`
+      const chapterIdx = chapterIds.indexOf(currentChapterId);
+      const fraction = chapterIdx < 0 ? 0 : chapterIdx / (chapterCount - 1);
+      refs.progress.style.transform = `scaleX(${fraction})`;
+      const accent = pages[pageIndex].accent;
+      refs.progress.style.background = `linear-gradient(90deg, ${accent} 0%, ${accent} 100%)`;
     }
   }
 
   function updateCornerState(pageIndex: number) {
-    if (refs.cornerPrev) refs.cornerPrev.disabled = pageIndex === 0 || flipping
-    if (refs.cornerNext)
-      refs.cornerNext.disabled = pageIndex === total - 1 || flipping
+    if (refs.cornerPrev) refs.cornerPrev.disabled = pageIndex === 0 || flipping;
+    if (refs.cornerNext) refs.cornerNext.disabled = pageIndex === total - 1 || flipping;
   }
 
   function flipTo(targetIndex: number) {
-    if (flipping) return
-    if (targetIndex === current) return
-    if (targetIndex < 0 || targetIndex >= total) return
+    if (flipping) return;
+    if (targetIndex === current) return;
+    if (targetIndex < 0 || targetIndex >= total) return;
 
-    flipping = true
-    const forward = targetIndex > current
-    const target = pages[targetIndex]
+    flipping = true;
+    const forward = targetIndex > current;
+    const target = pages[targetIndex];
 
     // Pre-flip — populate what the rotating leaf will reveal.
     //   Forward: target's left goes on leaf-right-back (visible once
@@ -322,125 +303,121 @@ function initDesktopBook(
     //     static-right (exposed as the leaf lifts off the right cell).
     //   Backward: symmetric on the left side.
     if (forward) {
-      setSlot(refs.leafRightBack, leftOf(target))
-      setSlot(refs.staticRight, rightOf(target))
+      setSlot(refs.leafRightBack, leftOf(target));
+      setSlot(refs.staticRight, rightOf(target));
     } else {
-      setSlot(refs.leafLeftBack, rightOf(target))
-      setSlot(refs.staticLeft, leftOf(target))
+      setSlot(refs.leafLeftBack, rightOf(target));
+      setSlot(refs.staticLeft, leftOf(target));
     }
 
-    updateTimeline(targetIndex)
-    updateCornerState(targetIndex)
+    updateTimeline(targetIndex);
+    updateCornerState(targetIndex);
 
-    const dirClass = forward ? 'is-flipping-forward' : 'is-flipping-backward'
-    const animatingLeaf = forward ? refs.leafRight : refs.leafLeft
+    const dirClass = forward ? "is-flipping-forward" : "is-flipping-backward";
+    const animatingLeaf = forward ? refs.leafRight : refs.leafLeft;
 
     // Force a synchronous layout pass so the newly populated content
     // is measured before the rotation begins.
-    void (forward ? refs.leafRightBack : refs.leafLeftBack).offsetHeight
-    void (forward ? refs.staticRight : refs.staticLeft).offsetHeight
+    void (forward ? refs.leafRightBack : refs.leafLeftBack).offsetHeight;
+    void (forward ? refs.staticRight : refs.staticLeft).offsetHeight;
 
     requestAnimationFrame(() => {
-      refs.book.classList.add(dirClass)
-    })
+      refs.book.classList.add(dirClass);
+    });
 
     const onEnd = (e: AnimationEvent) => {
-      if (e.target !== animatingLeaf) return
+      if (e.target !== animatingLeaf) return;
 
-      setSlot(refs.leafLeftFront, leftOf(target))
-      setSlot(refs.leafRightFront, rightOf(target))
+      setSlot(refs.leafLeftFront, leftOf(target));
+      setSlot(refs.leafRightFront, rightOf(target));
 
-      refs.book.classList.remove(dirClass)
+      refs.book.classList.remove(dirClass);
 
       requestAnimationFrame(() => {
-        const prev = targetIndex > 0 ? pages[targetIndex - 1] : null
-        const next = targetIndex < total - 1 ? pages[targetIndex + 1] : null
-        setSlot(refs.staticLeft, leftOf(prev))
-        setSlot(refs.staticRight, rightOf(next))
-        setSlot(refs.leafLeftBack, rightOf(prev))
-        setSlot(refs.leafRightBack, leftOf(next))
-        current = targetIndex
-        flipping = false
-        updateCornerState(current)
-      })
-    }
+        const prev = targetIndex > 0 ? pages[targetIndex - 1] : null;
+        const next = targetIndex < total - 1 ? pages[targetIndex + 1] : null;
+        setSlot(refs.staticLeft, leftOf(prev));
+        setSlot(refs.staticRight, rightOf(next));
+        setSlot(refs.leafLeftBack, rightOf(prev));
+        setSlot(refs.leafRightBack, leftOf(next));
+        current = targetIndex;
+        flipping = false;
+        updateCornerState(current);
+      });
+    };
     // { once } self-removes on normal completion (one listener per
     // flip). { signal } is the backstop — on branch-swap mid-animation
     // cleanup aborts the signal, tearing down the handler even though
     // the animationend event never fires.
-    animatingLeaf.addEventListener('animationend', onEnd, {
+    animatingLeaf.addEventListener("animationend", onEnd, {
       once: true,
       signal,
-    })
+    });
   }
 
   function flipToChapter(chapterId: string) {
-    const idx = pages.findIndex((p) => p.chapterId === chapterId)
-    if (idx < 0) return
-    flipTo(idx)
+    const idx = pages.findIndex((p) => p.chapterId === chapterId);
+    if (idx < 0) return;
+    flipTo(idx);
   }
 
-  renderResting(current)
-  updateTimeline(current)
-  updateCornerState(current)
+  renderResting(current);
+  updateTimeline(current);
+  updateCornerState(current);
 
   refs.nodes.forEach((node) => {
     node.addEventListener(
-      'click',
+      "click",
       () => {
-        const chapterId = node.getAttribute('data-chapter-id')
-        if (chapterId) flipToChapter(chapterId)
+        const chapterId = node.getAttribute("data-chapter-id");
+        if (chapterId) flipToChapter(chapterId);
       },
       { signal },
-    )
-  })
+    );
+  });
 
-  refs.cornerPrev?.addEventListener('click', () => flipTo(current - 1), {
+  refs.cornerPrev?.addEventListener("click", () => flipTo(current - 1), {
     signal,
-  })
-  refs.cornerNext?.addEventListener('click', () => flipTo(current + 1), {
+  });
+  refs.cornerNext?.addEventListener("click", () => flipTo(current + 1), {
     signal,
-  })
+  });
 
-  bindKeyboardNav((delta) => flipTo(current + delta), signal)
+  bindKeyboardNav((delta) => flipTo(current + delta), signal);
 
   return {
     cleanup() {
-      ac.abort()
-      refs.book.classList.remove('is-flipping-forward', 'is-flipping-backward')
-      clearAllSlots(refs)
+      ac.abort();
+      refs.book.classList.remove("is-flipping-forward", "is-flipping-backward");
+      clearAllSlots(refs);
     },
     getCurrent() {
-      return { mode: 'desktop', page: current }
+      return { mode: "desktop", page: current };
     },
-  }
+  };
 }
 
 /* ── Mobile: single-face flip ──────────────────────────────────── */
 
-function initMobileBook(
-  pages: ResumePage[],
-  refs: Refs,
-  startAt: number,
-): ControllerHandle {
-  const ac = new AbortController()
-  const { signal } = ac
-  const faces = toResumeFaces(pages)
-  const total = faces.length
+function initMobileBook(pages: ResumePage[], refs: Refs, startAt: number): ControllerHandle {
+  const ac = new AbortController();
+  const { signal } = ac;
+  const faces = toResumeFaces(pages);
+  const total = faces.length;
   if (!total) {
-    return { cleanup: () => ac.abort(), getCurrent: () => ({ mode: 'mobile', face: 0 }) }
+    return { cleanup: () => ac.abort(), getCurrent: () => ({ mode: "mobile", face: 0 }) };
   }
-  const clampedStart = Math.max(0, Math.min(startAt, total - 1))
+  const clampedStart = Math.max(0, Math.min(startAt, total - 1));
 
   const chapterIds: string[] = Array.from(refs.nodes)
-    .map((n) => n.getAttribute('data-chapter-id') ?? '')
-    .filter(Boolean)
-  const chapterCount = chapterIds.length
+    .map((n) => n.getAttribute("data-chapter-id") ?? "")
+    .filter(Boolean);
+  const chapterCount = chapterIds.length;
 
-  let current = clampedStart
-  let flipping = false
+  let current = clampedStart;
+  let flipping = false;
 
-  const contentOf = (face: ResumeFace) => clonePanel(face.side, face.pageId)
+  const contentOf = (face: ResumeFace) => clonePanel(face.side, face.pageId);
 
   /**
    * At rest on face i: only leafRightFront is populated — it holds
@@ -450,35 +427,35 @@ function initMobileBook(
    * ResumeBook.astro markup without cloning it per-platform.
    */
   function renderResting(i: number) {
-    setSlot(refs.leafRightFront, contentOf(faces[i]))
-    setSlot(refs.leafRightBack, null)
-    setSlot(refs.staticRight, null)
-    setSlot(refs.leafLeftFront, null)
-    setSlot(refs.leafLeftBack, null)
-    setSlot(refs.staticLeft, null)
+    setSlot(refs.leafRightFront, contentOf(faces[i]));
+    setSlot(refs.leafRightBack, null);
+    setSlot(refs.staticRight, null);
+    setSlot(refs.leafLeftFront, null);
+    setSlot(refs.leafLeftBack, null);
+    setSlot(refs.staticLeft, null);
   }
 
   function updateTimeline(i: number) {
-    const chapterId = faces[i].chapterId
+    const chapterId = faces[i].chapterId;
     refs.nodes.forEach((n) => {
-      const id = n.getAttribute('data-chapter-id')
-      n.setAttribute('aria-selected', id === chapterId ? 'true' : 'false')
-      const accent = n.getAttribute('data-accent')
-      if (accent) n.style.setProperty('--accent', accent)
-    })
+      const id = n.getAttribute("data-chapter-id");
+      n.setAttribute("aria-selected", id === chapterId ? "true" : "false");
+      const accent = n.getAttribute("data-accent");
+      if (accent) n.style.setProperty("--accent", accent);
+    });
 
     if (refs.progress && chapterCount > 1) {
-      const chapterIdx = chapterIds.indexOf(chapterId)
-      const fraction = chapterIdx < 0 ? 0 : chapterIdx / (chapterCount - 1)
-      refs.progress.style.transform = `scaleX(${fraction})`
-      const accent = faces[i].accent
-      refs.progress.style.background = `linear-gradient(90deg, ${accent} 0%, ${accent} 100%)`
+      const chapterIdx = chapterIds.indexOf(chapterId);
+      const fraction = chapterIdx < 0 ? 0 : chapterIdx / (chapterCount - 1);
+      refs.progress.style.transform = `scaleX(${fraction})`;
+      const accent = faces[i].accent;
+      refs.progress.style.background = `linear-gradient(90deg, ${accent} 0%, ${accent} 100%)`;
     }
   }
 
   function updateCornerState(i: number) {
-    if (refs.cornerPrev) refs.cornerPrev.disabled = i === 0 || flipping
-    if (refs.cornerNext) refs.cornerNext.disabled = i === total - 1 || flipping
+    if (refs.cornerPrev) refs.cornerPrev.disabled = i === 0 || flipping;
+    if (refs.cornerNext) refs.cornerNext.disabled = i === total - 1 || flipping;
   }
 
   /**
@@ -503,90 +480,88 @@ function initMobileBook(
    *     target — so the reset is invisible.
    */
   function flipTo(targetIndex: number) {
-    if (flipping) return
-    if (targetIndex === current) return
-    if (targetIndex < 0 || targetIndex >= total) return
+    if (flipping) return;
+    if (targetIndex === current) return;
+    if (targetIndex < 0 || targetIndex >= total) return;
 
-    flipping = true
-    const forward = targetIndex > current
-    const target = faces[targetIndex]
+    flipping = true;
+    const forward = targetIndex > current;
+    const target = faces[targetIndex];
 
-    setSlot(refs.leafRightBack, contentOf(target))
-    setSlot(refs.staticRight, contentOf(target))
+    setSlot(refs.leafRightBack, contentOf(target));
+    setSlot(refs.staticRight, contentOf(target));
 
-    updateTimeline(targetIndex)
-    updateCornerState(targetIndex)
+    updateTimeline(targetIndex);
+    updateCornerState(targetIndex);
 
-    const dirClass = forward ? 'is-flipping-forward' : 'is-flipping-backward'
+    const dirClass = forward ? "is-flipping-forward" : "is-flipping-backward";
 
-    void refs.leafRightBack.offsetHeight
-    void refs.staticRight.offsetHeight
+    void refs.leafRightBack.offsetHeight;
+    void refs.staticRight.offsetHeight;
 
     requestAnimationFrame(() => {
-      refs.book.classList.add(dirClass)
-    })
+      refs.book.classList.add(dirClass);
+    });
 
     const onEnd = (e: AnimationEvent) => {
-      if (e.target !== refs.leafRight) return
+      if (e.target !== refs.leafRight) return;
 
-      setSlot(refs.leafRightFront, contentOf(target))
-      refs.book.classList.remove(dirClass)
+      setSlot(refs.leafRightFront, contentOf(target));
+      refs.book.classList.remove(dirClass);
 
       requestAnimationFrame(() => {
-        setSlot(refs.leafRightBack, null)
-        setSlot(refs.staticRight, null)
-        current = targetIndex
-        flipping = false
-        updateCornerState(current)
-      })
-    }
-    refs.leafRight.addEventListener('animationend', onEnd, {
+        setSlot(refs.leafRightBack, null);
+        setSlot(refs.staticRight, null);
+        current = targetIndex;
+        flipping = false;
+        updateCornerState(current);
+      });
+    };
+    refs.leafRight.addEventListener("animationend", onEnd, {
       once: true,
       signal,
-    })
+    });
   }
 
   function flipToChapter(chapterId: string) {
     // Land on the chapter's left face — its opening identity plate.
-    const idx = faces.findIndex(
-      (f) => f.chapterId === chapterId && f.side === 'left',
-    )
-    if (idx < 0) return
-    flipTo(idx)
+    const idx = faces.findIndex((f) => f.chapterId === chapterId && f.side === "left");
+    if (idx < 0) return;
+    flipTo(idx);
   }
 
-  renderResting(current)
-  updateTimeline(current)
-  updateCornerState(current)
+  renderResting(current);
+  updateTimeline(current);
+  updateCornerState(current);
 
   refs.nodes.forEach((node) => {
     node.addEventListener(
-      'click',
+      "click",
       () => {
-        const chapterId = node.getAttribute('data-chapter-id')
-        if (chapterId) flipToChapter(chapterId)
+        const chapterId = node.getAttribute("data-chapter-id");
+        if (chapterId) flipToChapter(chapterId);
       },
       { signal },
-    )
-  })
+    );
+  });
 
-  refs.cornerPrev?.addEventListener('click', () => flipTo(current - 1), {
+  refs.cornerPrev?.addEventListener("click", () => flipTo(current - 1), {
     signal,
-  })
-  refs.cornerNext?.addEventListener('click', () => flipTo(current + 1), {
+  });
+  refs.cornerNext?.addEventListener("click", () => flipTo(current + 1), {
     signal,
-  })
+  });
 
-  bindKeyboardNav((delta) => flipTo(current + delta), signal)
+  bindKeyboardNav((delta) => flipTo(current + delta), signal);
 
   return {
     cleanup() {
-      ac.abort()
-      refs.book.classList.remove('is-flipping-forward', 'is-flipping-backward')
-      clearAllSlots(refs)
+      ac.abort();
+      refs.book.classList.remove("is-flipping-forward", "is-flipping-backward");
+      clearAllSlots(refs);
     },
     getCurrent() {
-      return { mode: 'mobile', face: current }
+      return { mode: "mobile", face: current };
     },
-  }
+  };
 }

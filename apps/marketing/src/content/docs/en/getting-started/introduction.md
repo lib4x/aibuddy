@@ -11,9 +11,9 @@ order: 1
 
 > **An agent that perceives, judges, and acts on its own — at lightning speed.**
 
-It is an open-source, production-ready AI agent full-stack platform. But "full-stack" is just the vehicle — **the
-vision is autonomy itself**: moving agents from tools-that-take-orders to software that senses its environment,
-makes its own judgments, and acts on the user's behalf.
+It is an open-source, production-ready AI agent full-stack platform. But "full-stack" is just the vehicle — **the vision
+is autonomy itself**: moving agents from tools-that-take-orders to software that senses its environment, makes its own
+judgments, and acts on the user's behalf.
 
 ---
 
@@ -21,10 +21,10 @@ makes its own judgments, and acts on the user's behalf.
 
 Zapvol is not a literal word mashup. The name encodes **two axes**:
 
-| Axis | Meaning | Role |
-| --- | --- | --- |
-| **Zap** | Lightning velocity | Constant — runs through every layer; "everything happens at speeds humans can't match" |
-| **Vol** | Autonomy progression | Variable — three-stage: Volume → Volatile → Voluntary |
+| Axis    | Meaning              | Role                                                                                   |
+| ------- | -------------------- | -------------------------------------------------------------------------------------- |
+| **Zap** | Lightning velocity   | Constant — runs through every layer; "everything happens at speeds humans can't match" |
+| **Vol** | Autonomy progression | Variable — three-stage: Volume → Volatile → Voluntary                                  |
 
 Multiplied together, they form the full thesis: **Zap × Vol = autonomy, at lightning speed**.
 
@@ -45,8 +45,8 @@ Volume × Zap: high-volume tasks, processed fast.
 
 - **11 built-in tools** — filesystem, shell, web search, sub-agent spawning, persistent memory, browser control
 - **ReAct multi-step loop** — plan → act → observe → iterate; not single-turn Q&A
-- **Three-tier context compaction** — round degradation → tool truncation → LLM summarization; long tasks don't
-  break the token budget
+- **Three-tier context compaction** — round degradation → tool truncation → LLM summarization; long tasks don't break
+  the token budget
 - **Cross-session long-task resumption** — survives refresh, network drop, and compaction
 - **Billing and credits** — Lite / Pro / Ultra with precise token-based metering
 
@@ -55,8 +55,7 @@ Volume × Zap: high-volume tasks, processed fast.
 Volatile × Zap: new environments adapted to instantly.
 
 - **Three surfaces, one agent engine** — Web, Desktop, and Chrome extension all share `@zapvol/backend`
-- **Three sandbox backends** — Node (local) / Daytona (cloud container) / E2B (cloud sandbox), switchable per
-  context
+- **Three sandbox backends** — Node (local) / Daytona (cloud container) / E2B (cloud sandbox), switchable per context
 - **Runtime MCP tool discovery** — third-party tools hot-plug without redeployment
 - **Progressive skill loading** — base prompt stays small; domain expertise loads only when the task needs it
 - **Dynamic tool filtering** — `prepareStep` narrows visible tools per context, preventing tool-set explosion
@@ -69,8 +68,8 @@ Voluntary × Zap: the **perceive-judge-act** loop runs streaming, in real-time.
   inside the user's already-logged-in browser
 - **Judge** — writes its own todo list and checks pending items every step, decides when to compact, decides which
   sub-agent to spawn
-- **Act** — dispatches sub-agent teams, operates Gmail / internal portals / company SaaS on the user's behalf,
-  actively reads and writes cross-session memory, self-closes via todos
+- **Act** — dispatches sub-agent teams, operates Gmail / internal portals / company SaaS on the user's behalf, actively
+  reads and writes cross-session memory, self-closes via todos
 - **Real-time loop** — not "deliberate for half an hour then move"; streaming decision-making, thinking while doing
 
 ---
@@ -87,10 +86,10 @@ constrained, sandboxed environment, **and at lightning speed**.
 
 ## The three surfaces, at a glance
 
-| Surface | Role | Storage |
-| --- | --- | --- |
-| **Web** | Full-featured browser app | Hono API + PostgreSQL |
-| **Desktop** | Electron app, no backend needed | Local SQLite |
+| Surface               | Role                                                   | Storage                                     |
+| --------------------- | ------------------------------------------------------ | ------------------------------------------- |
+| **Web**               | Full-featured browser app                              | Hono API + PostgreSQL                       |
+| **Desktop**           | Electron app, no backend needed                        | Local SQLite                                |
 | **BUA** (Chrome ext.) | The agent's **remote limb** — not another chat surface | `chrome.storage.local` + per-domain consent |
 
 Web and Desktop are the same agent in two UIs — sharing React components, business logic, and the agent engine; only
@@ -117,15 +116,15 @@ The application layer is deliberately thin, but it covers the infrastructure a r
 
 The docs are organized by "what you want to do", not by table of contents:
 
-| If you want to… | Start here |
-| --- | --- |
-| Run Zapvol locally | [Quick Start](/docs/en/getting-started/quick-start) |
-| Understand the monorepo and platform abstraction | [Architecture Overview](/docs/en/architecture/overview) |
-| Master the AI SDK internals beneath the engine | [AI SDK Internals](/docs/en/ai-sdk/overview) |
+| If you want to…                                    | Start here                                                            |
+| -------------------------------------------------- | --------------------------------------------------------------------- |
+| Run Zapvol locally                                 | [Quick Start](/docs/en/getting-started/quick-start)                   |
+| Understand the monorepo and platform abstraction   | [Architecture Overview](/docs/en/architecture/overview)               |
+| Master the AI SDK internals beneath the engine     | [AI SDK Internals](/docs/en/ai-sdk/overview)                          |
 | Understand **why** an agent is built the way it is | [Harness Engineering Overview](/docs/en/harness-engineering/overview) |
-| Dive deep into the agent execution loop | [Agent Engine](/docs/en/architecture/agent-engine) |
-| Write a Skill for an agent | [Agent Skills Overview](/docs/en/agent-skills/overview) |
-| Understand or extend BUA | [BUA Overview](/docs/en/bua/overview) |
+| Dive deep into the agent execution loop            | [Agent Engine](/docs/en/architecture/agent-engine)                    |
+| Write a Skill for an agent                         | [Agent Skills Overview](/docs/en/agent-skills/overview)               |
+| Understand or extend BUA                           | [BUA Overview](/docs/en/bua/overview)                                 |
 
 > **Abstraction ladder**: Zapvol (product) → AI SDK (the framework it's built on) → Harness (the theory behind it).
 > That's also the top-tab order — each click descends one abstraction layer.

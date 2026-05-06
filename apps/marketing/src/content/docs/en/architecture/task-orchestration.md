@@ -54,12 +54,13 @@ The complete three-layer compression state at a point in time, 4 fields that mus
 - `compactedRounds` — round-layer partition `{ summarized, dropped }` (counted from oldest)
 - `compactedToolIds` — tool-layer truncated `toolCallId` list
 - `compactedStageIds` — stage-layer applied `anchorToolCallId` list
-- `lastStepTotalTokens?` — LLM-measured total context tokens (`undefined` on first round, meaning "no prior measurement")
+- `lastStepTotalTokens?` — LLM-measured total context tokens (`undefined` on first round, meaning "no prior
+  measurement")
 
 **Lifecycle**: at round end, `captureCheckpoint()` captures the 3 indices, then the orchestrator adds
-`lastStepTotalTokens` (from the last step's `usage.totalTokens`). All 4 fields are written atomically to `TaskMetadata` by
-`finalizeRound`. At the start of the next round, `loadTaskData` loads it so `prepareInitialMessages` can eagerly restore state.
-First-round tasks use the frozen `EMPTY_COMPACTION_CHECKPOINT`.
+`lastStepTotalTokens` (from the last step's `usage.totalTokens`). All 4 fields are written atomically to `TaskMetadata`
+by `finalizeRound`. At the start of the next round, `loadTaskData` loads it so `prepareInitialMessages` can eagerly
+restore state. First-round tasks use the frozen `EMPTY_COMPACTION_CHECKPOINT`.
 
 #### `ExecutionSession` — cross-callback mutable state
 
@@ -76,11 +77,10 @@ The sole communication channel between `createUIMessageStream`'s `execute` / `on
 callbacks, so a shared mutable object is required. Intentionally narrow — only cross-callback data lives here; `sandbox`
 and other execute-only locals stay off the session.
 
-> `createUIMessageStream`'s `execute`, `writer.write` / `writer.merge`, custom data-* events, and the transient
-> flag — every key concept used here is unpacked in
+> `createUIMessageStream`'s `execute`, `writer.write` / `writer.merge`, custom data-\* events, and the transient flag —
+> every key concept used here is unpacked in
 > [AI SDK → createUIMessageStream and writer](/docs/en/ai-sdk/ui-message-stream). The L3 callback firing times
-> (`onFinish` / `onError`) are in
-> [Runtime Lifecycle](/docs/en/ai-sdk/lifecycle#same-named-callbacks--the-biggest-trap).
+> (`onFinish` / `onError`) are in [Runtime Lifecycle](/docs/en/ai-sdk/lifecycle#same-named-callbacks--the-biggest-trap).
 
 **Built in**: phase ② (empty), populated in phase ③, consumed in phase ④.
 
@@ -175,8 +175,8 @@ Hand-off to phase ④ (after the SSE stream fully drains, `onFinish` fires):
 
 - **`ZapvolContext` populated** — per-call runtime environment bundling writer, sandbox, memory, subagent definitions,
   team identity, todos, and reminders
-- **`session.captureCheckpoint` set** — a method reference (not the full `runResult`) that snapshots the
-  three-layer compaction indices
+- **`session.captureCheckpoint` set** — a method reference (not the full `runResult`) that snapshots the three-layer
+  compaction indices
 - **`session.stepUsages` accumulated** — per-step token usage data
 
 #### ④ Finalization
@@ -344,10 +344,10 @@ Each node listed by phase: when it appears, who consumes it, when it is released
 Three patterns keep the per-request object graph small enough to GC promptly. Core principle: **physically isolate the
 capture scope of long-lived closures**.
 
-| Pattern                                              | Where it applies                               | Effect                                                                      |
-| ---------------------------------------------------- | ---------------------------------------------- | --------------------------------------------------------------------------- |
-| Keep `ExecutionSession` fields minimal               | Session shape                                  | Anything not read in `onFinish` stays a local in `execute` (`sandbox`)      |
-| Snapshot live state once, drop the accessor          | `captureCheckpoint` in phase ④       | Releases the entire `runResult` + stream + compactor chain at phase ④ start |
+| Pattern                                              | Where it applies                                | Effect                                                                      |
+| ---------------------------------------------------- | ----------------------------------------------- | --------------------------------------------------------------------------- |
+| Keep `ExecutionSession` fields minimal               | Session shape                                   | Anything not read in `onFinish` stays a local in `execute` (`sandbox`)      |
+| Snapshot live state once, drop the accessor          | `captureCheckpoint` in phase ④                  | Releases the entire `runResult` + stream + compactor chain at phase ④ start |
 | Build long-lived closures via module-level factories | `emitTitleWhenReady`, `createCheckpointCapture` | Closure scope can't reach the enclosing function's locals                   |
 
 Under inline-mode job queues (desktop, dev fallback), the combination means: once the stream ends and background-job

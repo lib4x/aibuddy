@@ -36,7 +36,11 @@ import { estimateTokens, toModelMessages } from "./utils/messages";
  * 封装本轮压缩状态 + roundReplacements；暴露 `apply()` + 状态读取 getter
  * （供 finalizeRound 持久化 checkpoint）。
  */
-export function createStepCompactor(deps: CompactionDeps, summarizedRoundCount: number, roundReplacements: RoundReplacement[]) {
+export function createStepCompactor(
+  deps: CompactionDeps,
+  summarizedRoundCount: number,
+  roundReplacements: RoundReplacement[],
+) {
   const state: StepCompactorState = {
     deps,
     summarizedRoundCount,
@@ -303,7 +307,9 @@ function countCurrentStepInputTokens(
   } catch (err) {
     log.warn("compaction.get_context_tokens_failed", { taskId: state.deps.taskId, err });
   }
-  return lastStepTotalTokens !== null ? countCurrentStepInput(rawMessages, lastStepTotalTokens) : estimateTokens(replayed);
+  return lastStepTotalTokens !== null
+    ? countCurrentStepInput(rawMessages, lastStepTotalTokens)
+    : estimateTokens(replayed);
 }
 
 // ============================================================================

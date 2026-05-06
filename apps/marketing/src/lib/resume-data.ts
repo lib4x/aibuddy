@@ -457,9 +457,7 @@ export const resumeChapters: ResumeChapter[] = [
          * other four chapters.
          */
         responsibilities: [],
-        highlights: [
-          "主导 AI 工程化四级演进（Prompt → RAG → Agent → Harness），落地生产级长任务闭环",
-        ],
+        highlights: ["主导 AI 工程化四级演进（Prompt → RAG → Agent → Harness），落地生产级长任务闭环"],
         stack: ["TypeScript", "AI SDK", "OpenAI / Anthropic", "MCP", "Elasticsearch", "Sandbox"],
       },
     ],

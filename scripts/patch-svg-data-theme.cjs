@@ -116,7 +116,11 @@ function patchSvg(content) {
   const block = `\n\n${indent}/* Site-toggled themes — override @media (prefers-color-scheme) when docs page sets data-theme. */\n${darkLines}${lightLines ? "\n" + lightLines : ""}`;
 
   const next = content.slice(0, insertAt) + block + content.slice(insertAt);
-  return { content: next, changed: true, reason: `+${darkRules.length} dark / ${darkRules.length - (darkLines ? 0 : 0)} light overrides` };
+  return {
+    content: next,
+    changed: true,
+    reason: `+${darkRules.length} dark / ${darkRules.length - (darkLines ? 0 : 0)} light overrides`,
+  };
 }
 
 function main() {

@@ -14,12 +14,12 @@ not have (Gmail, internal portals, company SaaS).
 
 1. **Full audit trail** — every session start/end appended to `sessionHistory` (cap 1000, surfaced in Options); end
    entries carry `reason`, `durationMs`, `actionCount`. Lifecycle WS `event` messages (`session_started`,
-   `session_ended`, `domain_blocked`, `tab_closed`, `global_stop`) flow to the server. Backend's `task_milestone`
-   stream records per-action outcomes. Accountability is post-hoc.
+   `session_ended`, `domain_blocked`, `tab_closed`, `global_stop`) flow to the server. Backend's `task_milestone` stream
+   records per-action outcomes. Accountability is post-hoc.
 2. **User-initiated global kill** — popup's single red "Stop all" button detaches every debugger + ends every session.
    Always one click away.
-3. **Clean lifecycle** — sessions end on tab close, system idle (30 min), screen lock, debugger yellow-bar Cancel, or
-   SW unload. No TTL; agent runs until done or user intervenes.
+3. **Clean lifecycle** — sessions end on tab close, system idle (30 min), screen lock, debugger yellow-bar Cancel, or SW
+   unload. No TTL; agent runs until done or user intervenes.
 
 **Chrome yellow bar** ("...is debugging this browser") appears whenever `chrome.debugger` is attached. **Not removable
 from extension code** — it is Chrome's non-negotiable safety signal. Document in onboarding; never try to hide it.
@@ -40,15 +40,15 @@ this document exists to prevent.
 
 ## Runtime Model — Different From Web / Desktop
 
-| Concern           | Web / Desktop             | BUA                                                                                                                                |
-| ----------------- | ------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| Execution context | Single process / Electron | Service worker (background) + isolated-world content scripts                                                                       |
-| Lifecycle         | Persistent                | Background terminates on idle; content scripts die on navigation                                                                   |
-| Action mechanism  | Direct code               | **`chrome.debugger` + CDP** for real input (`Input.dispatchMouseEvent`, `Input.dispatchKeyEvent`); content script is DOM reader    |
-| Storage           | PostgreSQL / SQLite       | `chrome.storage.local` / `.session` only                                                                                           |
-| Networking        | `fetch()` anywhere        | Only background owns WebSockets; content scripts relay via `sendMessage`                                                           |
-| CSP               | Looser                    | Strict — no remote `<script>`, no `eval`, no inline event handlers                                                                 |
-| Dependencies      | Workspace packages freely | Only `@zapvol/common`; no Node built-ins                                                                                           |
+| Concern           | Web / Desktop             | BUA                                                                                                                             |
+| ----------------- | ------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| Execution context | Single process / Electron | Service worker (background) + isolated-world content scripts                                                                    |
+| Lifecycle         | Persistent                | Background terminates on idle; content scripts die on navigation                                                                |
+| Action mechanism  | Direct code               | **`chrome.debugger` + CDP** for real input (`Input.dispatchMouseEvent`, `Input.dispatchKeyEvent`); content script is DOM reader |
+| Storage           | PostgreSQL / SQLite       | `chrome.storage.local` / `.session` only                                                                                        |
+| Networking        | `fetch()` anywhere        | Only background owns WebSockets; content scripts relay via `sendMessage`                                                        |
+| CSP               | Looser                    | Strict — no remote `<script>`, no `eval`, no inline event handlers                                                              |
+| Dependencies      | Workspace packages freely | Only `@zapvol/common`; no Node built-ins                                                                                        |
 
 ## Package Layout
 
@@ -96,7 +96,7 @@ apps/bua/
 ## Process Topology
 
 - **background.ts** — SW singleton. Sole WS owner, attaches/detaches `chrome.debugger` per session, enforces blocklist
-  + writes audit log before every action. Authoritative for all state.
+  - writes audit log before every action. Authoritative for all state.
 - **content scripts** — one per tab, isolated world. Thin DOM readers; relay to background via `sendMessage`.
 - **popup** — transient UI, activity stream + global kill.
 - **options** — persistent settings tab (connection + blocklist + audit log).
@@ -141,30 +141,29 @@ codes. `BROWSER_SUBAGENT_INSTRUCTIONS` (in `browser-subagent.ts`) is role-specif
 error escalation. Do NOT duplicate across the two.
 
 **Cancellation**: `BrowserBridge.request(action, signal?)` accepts `AbortSignal`. The `browser` tool destructures
-`{ abortSignal }` from AI SDK's second arg and forwards it; aborted pending requests resolve with `internal_error
-"aborted by caller"`. Cancellation is immediate — no 30 s pool timeout wait.
+`{ abortSignal }` from AI SDK's second arg and forwards it; aborted pending requests resolve with
+`internal_error "aborted by caller"`. Cancellation is immediate — no 30 s pool timeout wait.
 
 ## Action Schema
 
-Single `browser` tool; input is discriminated-union `action`. Schemas in
-`@zapvol/common/src/schemas/browser-bridge.ts`. Naming mirrors
-[Browser Use](https://github.com/browser-use/browser-use).
+Single `browser` tool; input is discriminated-union `action`. Schemas in `@zapvol/common/src/schemas/browser-bridge.ts`.
+Naming mirrors [Browser Use](https://github.com/browser-use/browser-use).
 
-| Action                                          | Purpose                                                                                              |
-| ----------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
-| `navigate(url, tabId?)`                         | Load URL. Pass `tabId` explicitly when multiple sessions exist on same domain                        |
-| `click({selector\|uid}, tabId?)`                | Real click via CDP `Input.dispatchMouseEvent`. **Prefer `uid`**; selector is fallback                |
-| `type({selector\|uid}, text, tabId?)`           | Real keystrokes via `Input.insertText`                                                               |
-| `hover({selector\|uid}, tabId?)`                | Mouse-move via CDP to expose dropdowns/tooltips                                                      |
-| `evaluate(expression, tabId?)`                  | Run JS; arrow-IIFE wrapped — use `return`. Auto-dismisses dialogs during call                        |
-| `press_key(key, tabId?)`                        | Dispatch named key                                                                                   |
-| `scroll(direction, amount?, tabId?)`            | Scroll via CDP                                                                                       |
-| `screenshot(fullPage?, tabId?)`                 | `Page.captureScreenshot`                                                                             |
-| `extract(selector?, tabId?)`                    | Returns `{ text, markdown, elements, obstacle? }` — markdown + AX-tree uid'd elements + verdict      |
-| `wait_for({selector\|uid}, timeoutMs?, tabId?)` | Poll until visible or timeout                                                                        |
-| `get_tabs()`                                    | List tabs (metadata only, blocklist-filtered)                                                        |
-| `open_tab(url, focus?)`                         | Open tab + auto-create session. Lands in BUA window by default; `focus: true` → user's main window   |
-| `close_tab(tabId)`                              | Close tab (ends its session)                                                                         |
+| Action                                          | Purpose                                                                                            |
+| ----------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| `navigate(url, tabId?)`                         | Load URL. Pass `tabId` explicitly when multiple sessions exist on same domain                      |
+| `click({selector\|uid}, tabId?)`                | Real click via CDP `Input.dispatchMouseEvent`. **Prefer `uid`**; selector is fallback              |
+| `type({selector\|uid}, text, tabId?)`           | Real keystrokes via `Input.insertText`                                                             |
+| `hover({selector\|uid}, tabId?)`                | Mouse-move via CDP to expose dropdowns/tooltips                                                    |
+| `evaluate(expression, tabId?)`                  | Run JS; arrow-IIFE wrapped — use `return`. Auto-dismisses dialogs during call                      |
+| `press_key(key, tabId?)`                        | Dispatch named key                                                                                 |
+| `scroll(direction, amount?, tabId?)`            | Scroll via CDP                                                                                     |
+| `screenshot(fullPage?, tabId?)`                 | `Page.captureScreenshot`                                                                           |
+| `extract(selector?, tabId?)`                    | Returns `{ text, markdown, elements, obstacle? }` — markdown + AX-tree uid'd elements + verdict    |
+| `wait_for({selector\|uid}, timeoutMs?, tabId?)` | Poll until visible or timeout                                                                      |
+| `get_tabs()`                                    | List tabs (metadata only, blocklist-filtered)                                                      |
+| `open_tab(url, focus?)`                         | Open tab + auto-create session. Lands in BUA window by default; `focus: true` → user's main window |
+| `close_tab(tabId)`                              | Close tab (ends its session)                                                                       |
 
 **Rules:**
 
@@ -199,13 +198,13 @@ attach lifecycle + audit, **not consent tokens**. No `expiresAt`, no `ttlMs`.
 Same domain can host **multiple concurrent sessions** (e.g. user's Gmail in main window + agent's Gmail in BUA window).
 The two are isolated.
 
-| Scope                          | API                                                                                           |
-| ------------------------------ | --------------------------------------------------------------------------------------------- |
-| Lookup by tab                  | `getSessionByTab(tabId)`                                                                      |
-| Lookup by domain (may be many) | `listSessionsForDomain(domain)`                                                               |
-| End one specific session       | `endSessionByTab(tabId, reason)`                                                              |
-| End every session on a domain  | `endAllSessionsForDomain(domain, reason)` — blocklist-add / global-kill fan-out               |
-| End every session everywhere   | `endAllSessions(reason)` — popup "Stop all"                                                   |
+| Scope                          | API                                                                             |
+| ------------------------------ | ------------------------------------------------------------------------------- |
+| Lookup by tab                  | `getSessionByTab(tabId)`                                                        |
+| Lookup by domain (may be many) | `listSessionsForDomain(domain)`                                                 |
+| End one specific session       | `endSessionByTab(tabId, reason)`                                                |
+| End every session on a domain  | `endAllSessionsForDomain(domain, reason)` — blocklist-add / global-kill fan-out |
+| End every session everywhere   | `endAllSessions(reason)` — popup "Stop all"                                     |
 
 UI filters, dispatcher fallback, hooks must key on `tabId`. Dispatcher fallback when `tabId` omitted: **prefer
 BUA-owned**, fall back to single user-owned, **refuse to guess** when multiple user-owned candidates exist (returns
@@ -251,8 +250,8 @@ Lifecycle WS events forwarded to server by a single `onSessionEvent` subscriber 
 
 ## BUA Window
 
-Dedicated Chrome window for agent-initiated browsing, so agent can act on logged-in pages without disrupting user's
-main browser.
+Dedicated Chrome window for agent-initiated browsing, so agent can act on logged-in pages without disrupting user's main
+browser.
 
 **Invariants:**
 
@@ -283,7 +282,8 @@ Kinds:
 - `event` — extension → server, unsolicited: `session_started`, `session_ended`, `domain_blocked`, `tab_closed`,
   `action_dispatched`, `global_stop`
 
-Breaking change → bump `protocolVersion`, keep previous working one release, server rejects < `requiredMinProtocolVersion`.
+Breaking change → bump `protocolVersion`, keep previous working one release, server rejects <
+`requiredMinProtocolVersion`.
 
 ### Pairing security
 
@@ -298,14 +298,14 @@ New prod domain → update both `EXTERNALLY_CONNECTABLE_MATCHES` and the apex-po
 
 ## Storage
 
-| Purpose                   | API                                       | Notes                                                                              |
-| ------------------------- | ----------------------------------------- | ---------------------------------------------------------------------------------- |
-| Server URL, pairing token | `chrome.storage.local` (`bridge_config`)  | Never `sync` — tokens must not replicate                                           |
-| Domain blocklist          | `chrome.storage.local` (`blocklist`)      | Empty by default; enforced before every action; add → `endAllSessionsForDomain`    |
+| Purpose                   | API                                       | Notes                                                                                              |
+| ------------------------- | ----------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| Server URL, pairing token | `chrome.storage.local` (`bridge_config`)  | Never `sync` — tokens must not replicate                                                           |
+| Domain blocklist          | `chrome.storage.local` (`blocklist`)      | Empty by default; enforced before every action; add → `endAllSessionsForDomain`                    |
 | Active sessions           | `chrome.storage.local` (`activeSessions`) | Keyed by `tabId`; multiple per domain allowed; writes serialized via in-memory lock; no TTL fields |
-| BUA window id             | `chrome.storage.local` (`buaWindowId`)    | Survives SW restart; reconciled against `chrome.windows.get`                       |
-| Session audit log         | `chrome.storage.local` (`sessionHistory`) | Append-only, cap 1000, rendered in Options                                         |
-| Ephemeral state           | `chrome.storage.session`                  | Cleared on browser restart; survives SW restart                                    |
+| BUA window id             | `chrome.storage.local` (`buaWindowId`)    | Survives SW restart; reconciled against `chrome.windows.get`                                       |
+| Session audit log         | `chrome.storage.local` (`sessionHistory`) | Append-only, cap 1000, rendered in Options                                                         |
+| Ephemeral state           | `chrome.storage.session`                  | Cleared on browser restart; survives SW restart                                                    |
 
 **Never** use module-scope variables in `background.ts` for post-restart-needed state — SW dies. **Never** re-add TTL /
 expiry alarm storage — lifecycle is event-driven.
@@ -318,11 +318,11 @@ expiry alarm storage — lifecycle is event-driven.
 
 ## Build / Package / Distribute
 
-| Stage          | Produced by                                     | Distributed via                                   | Auto-update     |
-| -------------- | ----------------------------------------------- | ------------------------------------------------- | --------------- |
-| 1. Development | `pnpm dev:ext` → `.output/chrome-mv3/` unpacked | `chrome://extensions` → Load unpacked             | Manual reload   |
-| 2. Internal    | `pnpm --filter @zapvol/bua zip`                 | GitHub Release / internal link                    | User reinstalls |
-| 3. Public      | Same zip                                        | Chrome Web Store (review 1–7d, privacy policy)    | Store handles   |
+| Stage          | Produced by                                     | Distributed via                                | Auto-update     |
+| -------------- | ----------------------------------------------- | ---------------------------------------------- | --------------- |
+| 1. Development | `pnpm dev:ext` → `.output/chrome-mv3/` unpacked | `chrome://extensions` → Load unpacked          | Manual reload   |
+| 2. Internal    | `pnpm --filter @zapvol/bua zip`                 | GitHub Release / internal link                 | User reinstalls |
+| 3. Public      | Same zip                                        | Chrome Web Store (review 1–7d, privacy policy) | Store handles   |
 
 **BUA is internal-only — target Stage 2.** Stage 3 would fail Web Store review (`<all_urls>` + `debugger` + silent
 execution). A public variant would require adding the consent UI back — that's a separate product, not a reconfig.
@@ -391,10 +391,9 @@ execution). A public variant would require adding the consent UI back — that's
 - **`session-manager.ts` write lock covers both `activeSessions` and `blocklist`** via `withSessionWriteLock`.
   Concurrent blocklist edits don't lose updates. Reuse the same lock for new storage-backed state — don't introduce a
   second one.
-- **`handleDebuggerDetached` must clear `debuggerController.attached` set.** Yellow-bar Cancel fires
-  `onDetach` but doesn't clear the in-memory set. Without `debuggerController.detach(tabId)`, next action sees
-  `isAttached()=true`, early-returns from `attach()`, and all CDP commands silently fail. `detach()` is idempotent —
-  double-calling is safe.
+- **`handleDebuggerDetached` must clear `debuggerController.attached` set.** Yellow-bar Cancel fires `onDetach` but
+  doesn't clear the in-memory set. Without `debuggerController.detach(tabId)`, next action sees `isAttached()=true`,
+  early-returns from `attach()`, and all CDP commands silently fail. `detach()` is idempotent — double-calling is safe.
 - **`bua-window-manager.openTab` serialized via `withOpenTabLock`.** Without the lock, concurrent `open_tab` actions
   each see missing window id and each call `chrome.windows.create` — orphan minimized windows forever.
 - **uid cache invalidation — three paths** (in `debugger-controller.ts`): (1) `Page.frameNavigated` listener (full
@@ -403,8 +402,8 @@ execution). A public variant would require adding the consent UI back — that's
   `frameNavigated`). Mutating actions (click / type / hover / press_key / scroll) await stability; cache dropped if
   `location.href` changed during wait. Same-page re-renders keep uids valid. If agent still sees `element_stale` (in-
   place DOM swap without URL change), re-`extract` — don't retry same uid.
-- **DOM stability wait is best-effort, not a load barrier.** 120 ms quiet MutationObserver window capped at 1.5 s.
-  Wired after click / type / hover / press_key / scroll; **not** after `navigate` (page hasn't started loading when
+- **DOM stability wait is best-effort, not a load barrier.** 120 ms quiet MutationObserver window capped at 1.5 s. Wired
+  after click / type / hover / press_key / scroll; **not** after `navigate` (page hasn't started loading when
   `Page.navigate` returns — next `extract` + `frameNavigated` handle loads) and not after `evaluate`. Pages with
   persistent mutations (tickers, heartbeats) hit ceiling every time — `timedOut` is advisory. Failures inside the wait
   (tab closed, debugger detached) are swallowed; the completed action stays successful.
@@ -415,14 +414,12 @@ execution). A public variant would require adding the consent UI back — that's
   `Page.javascriptDialogOpening`). Outside `evaluate`, page-origin dialogs reach the user — a user-triggered
   `confirm("Delete?")` should not be auto-handled. If a non-evaluate action ever triggers a dialog (`click` on a link
   firing `beforeunload`), the CDP call stalls; use `wait_for` timeout or extend dialog scope.
-- **Obstacle detection is advisory.** `lib/obstacle-detect.ts`'s `detectObstacle` — pure function over 5 layers
-  (CAPTCHA → denied → password-on-auth → aggregated auth signals → none); `high` only fires on CAPTCHA /
-  password-on-auth or ≥ 2 distinct auth signal types. False positives worse than false negatives (a blog footer saying
-  "login" isn't a login wall). When tuning, raise the bar to `high` rather than widen `low` — agents treat `high` as
-  terminal. AX-tree password detection catches custom-component inputs (Material, Radix, Headless UI) that
-  `input[type=password]` misses.
-- **`extract` caps — `text` 50K chars, `markdown` 30K chars, `elements[]` 200 AX-tree nodes
-  (`EXTRACT_MAX_ELEMENTS`).** Truncation happens inside page-evaluate so unbounded string never crosses CDP boundary.
-  Truncated payloads end with `…[truncated N chars]` so agent can detect and re-extract narrower. Dense pages (feeds,
-  spreadsheets) get uid'd up to the cap; agent re-extracts narrower selector for deeper slices. `elements[]` filter is
-  `INTERACTIVE_ROLES`.
+- **Obstacle detection is advisory.** `lib/obstacle-detect.ts`'s `detectObstacle` — pure function over 5 layers (CAPTCHA
+  → denied → password-on-auth → aggregated auth signals → none); `high` only fires on CAPTCHA / password-on-auth or ≥ 2
+  distinct auth signal types. False positives worse than false negatives (a blog footer saying "login" isn't a login
+  wall). When tuning, raise the bar to `high` rather than widen `low` — agents treat `high` as terminal. AX-tree
+  password detection catches custom-component inputs (Material, Radix, Headless UI) that `input[type=password]` misses.
+- **`extract` caps — `text` 50K chars, `markdown` 30K chars, `elements[]` 200 AX-tree nodes (`EXTRACT_MAX_ELEMENTS`).**
+  Truncation happens inside page-evaluate so unbounded string never crosses CDP boundary. Truncated payloads end with
+  `…[truncated N chars]` so agent can detect and re-extract narrower. Dense pages (feeds, spreadsheets) get uid'd up to
+  the cap; agent re-extracts narrower selector for deeper slices. `elements[]` filter is `INTERACTIVE_ROLES`.

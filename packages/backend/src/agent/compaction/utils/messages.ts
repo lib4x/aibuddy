@@ -2,8 +2,9 @@
 
 import { convertToModelMessages, type ModelMessage, type UIMessage } from "ai";
 
-import type { CompactContext, ZapvolMessage } from "@zapvol/common";
+import type { ZapvolMessage } from "@zapvol/common";
 
+import type { CompactContext } from "../../tools/types";
 import type { CompactionDeps } from "../types";
 
 export { estimateTokens } from "../../../utils/token-utils";

@@ -265,8 +265,7 @@ export function createDebuggerController(): DebuggerController {
           timeout: EVALUATE_TIMEOUT_MS,
         });
         if (res.exceptionDetails) {
-          const message =
-            res.exceptionDetails.exception?.description ?? res.exceptionDetails.text ?? "evaluate threw";
+          const message = res.exceptionDetails.exception?.description ?? res.exceptionDetails.text ?? "evaluate threw";
           throw new EvaluateError(message);
         }
         const { type, value, description } = res.result;
@@ -476,10 +475,7 @@ interface AxNode {
   properties?: Array<{ name: string; value?: { value?: unknown } }>;
 }
 
-async function extractAxElements(
-  tabId: number,
-  caches: Map<number, Map<string, number>>,
-): Promise<BrowserAxElement[]> {
+async function extractAxElements(tabId: number, caches: Map<number, Map<string, number>>): Promise<BrowserAxElement[]> {
   const res = await sendCommand<{ nodes: AxNode[] }>(tabId, "Accessibility.getFullAXTree", {});
   const cache = new Map<string, number>();
   const elements: BrowserAxElement[] = [];

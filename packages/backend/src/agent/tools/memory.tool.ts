@@ -9,11 +9,11 @@
 
 import { tool, zodSchema } from "ai";
 
-import type { ServerToolConfig } from "@zapvol/common";
 import { recallMemorySchema, saveMemorySchema } from "@zapvol/common";
 
 import type { ZapvolContext } from "../context";
 import { createMemoryService, MEMORY_TOOL_PROMPT } from "../memory";
+import type { ServerToolConfig } from "./types";
 
 export const memoryServerConfig: ServerToolConfig = {
   name: "memory",

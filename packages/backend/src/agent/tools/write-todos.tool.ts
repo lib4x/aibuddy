@@ -1,6 +1,5 @@
 import { tool, zodSchema } from "ai";
 
-import type { ServerToolConfig } from "@zapvol/common";
 import {
   writeTodosBaseConfig,
   writeTodosInputSchema,
@@ -10,6 +9,7 @@ import {
 } from "@zapvol/common/tools/write-todos.tool";
 
 import type { ZapvolContext } from "../context";
+import type { ServerToolConfig } from "./types";
 
 const WRITE_TODOS_TOOL_PROMPT = `### Planning: \`write_todos\`
 

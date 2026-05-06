@@ -20,7 +20,6 @@
 
 import { tool, zodSchema } from "ai";
 
-import type { CompactResult, ServerToolConfig } from "@zapvol/common";
 import {
   TOOL_NAME_CLAIM_TASK,
   TOOL_NAME_COMPLETE_TEAM_TASK,
@@ -57,6 +56,7 @@ import {
 
 import { teamServicesRegistry } from "../../services/team-registry";
 import type { TeamContext, ZapvolContext } from "../context";
+import type { CompactResult, ServerToolConfig } from "./types";
 
 function getTeam(ctx: ZapvolContext): TeamContext {
   if (!ctx.team) throw new Error("Team feature not enabled in this context");
@@ -135,81 +135,6 @@ You are a team member. Use these tools to participate:
     // For Lead: full team prompt + agent type descriptions
     const agentDescriptions = context.subagentDefs.map((d) => `- "${d.type}": ${d.description}`).join("\n");
     return `${TEAM_TOOL_PROMPT}\n\nAvailable agent types for members:\n${agentDescriptions}`;
-  },
-
-  // Team tools produce small outputs individually, but repeated team_status calls
-  // and verbose spawn_team inputs (initialPrompt per member) accumulate quickly.
-  // Compaction strips large text fields while preserving IDs and status the model needs.
-  compact: (toolName, input, output): CompactResult | undefined => {
-    const inp = input as Record<string, unknown> | undefined;
-    const out = output as Record<string, unknown> | undefined;
-    if (!out) return undefined;
-
-    switch (toolName) {
-      case TOOL_NAME_SPAWN_TEAM: {
-        // Strip initialPrompt from each member (often 200+ words each)
-        const members = inp?.members as Array<Record<string, unknown>> | undefined;
-        return {
-          input: members
-            ? { name: inp?.name, members: members.map((m) => ({ name: m.name, agentType: m.agentType })) }
-            : undefined,
-          output: {
-            teamId: out.teamId,
-            name: out.name,
-            memberCount: (out.members as unknown[])?.length ?? 0,
-          },
-        };
-      }
-      case TOOL_NAME_TEAM_STATUS: {
-        // Keep summary counts instead of full member/task arrays
-        const members = out.members as Array<Record<string, unknown>> | undefined;
-        const tasks = out.tasks as Array<Record<string, unknown>> | undefined;
-        const errorMembers = members?.filter((m) => m.status === "error").map((m) => m.name) ?? [];
-        const tasksByStatus: Record<string, number> = {};
-        for (const t of tasks ?? []) {
-          const s = t.status as string;
-          tasksByStatus[s] = (tasksByStatus[s] ?? 0) + 1;
-        }
-        return {
-          output: {
-            teamId: out.teamId,
-            status: out.status,
-            memberCount: members?.length ?? 0,
-            ...(errorMembers.length > 0 && { errorMembers }),
-            taskSummary: tasksByStatus,
-            pendingMessages: out.pendingMessages,
-          },
-        };
-      }
-      case TOOL_NAME_CLAIM_TASK: {
-        // Strip description (can be large), keep essentials
-        return {
-          output: { taskId: out.taskId, title: out.title, status: out.status },
-        };
-      }
-      case TOOL_NAME_CREATE_TEAM_TASK: {
-        // Strip description from input
-        return {
-          input: { teamId: inp?.teamId, title: inp?.title },
-          output: out,
-        };
-      }
-      case TOOL_NAME_SEND_TEAM_MESSAGE: {
-        // Truncate message content in input
-        const content = (inp?.content as string) ?? "";
-        return {
-          input: {
-            teamId: inp?.teamId,
-            to: inp?.to,
-            content: content.length > 80 ? content.slice(0, 77) + "..." : content,
-          },
-          output: out,
-        };
-      }
-      default:
-        // dissolve_team, complete_team_task — already minimal
-        return undefined;
-    }
   },
 
   createTools: async (context: ZapvolContext) => {
@@ -383,5 +308,80 @@ You are a team member. Use these tools to participate:
     }
 
     return tools;
+  },
+
+  // Team tools produce small outputs individually, but repeated team_status calls
+  // and verbose spawn_team inputs (initialPrompt per member) accumulate quickly.
+  // Compaction strips large text fields while preserving IDs and status the model needs.
+  compact: (toolName, input, output): CompactResult | undefined => {
+    const inp = input as Record<string, unknown> | undefined;
+    const out = output as Record<string, unknown> | undefined;
+    if (!out) return undefined;
+
+    switch (toolName) {
+      case TOOL_NAME_SPAWN_TEAM: {
+        // Strip initialPrompt from each member (often 200+ words each)
+        const members = inp?.members as Array<Record<string, unknown>> | undefined;
+        return {
+          input: members
+            ? { name: inp?.name, members: members.map((m) => ({ name: m.name, agentType: m.agentType })) }
+            : undefined,
+          output: {
+            teamId: out.teamId,
+            name: out.name,
+            memberCount: (out.members as unknown[])?.length ?? 0,
+          },
+        };
+      }
+      case TOOL_NAME_TEAM_STATUS: {
+        // Keep summary counts instead of full member/task arrays
+        const members = out.members as Array<Record<string, unknown>> | undefined;
+        const tasks = out.tasks as Array<Record<string, unknown>> | undefined;
+        const errorMembers = members?.filter((m) => m.status === "error").map((m) => m.name) ?? [];
+        const tasksByStatus: Record<string, number> = {};
+        for (const t of tasks ?? []) {
+          const s = t.status as string;
+          tasksByStatus[s] = (tasksByStatus[s] ?? 0) + 1;
+        }
+        return {
+          output: {
+            teamId: out.teamId,
+            status: out.status,
+            memberCount: members?.length ?? 0,
+            ...(errorMembers.length > 0 && { errorMembers }),
+            taskSummary: tasksByStatus,
+            pendingMessages: out.pendingMessages,
+          },
+        };
+      }
+      case TOOL_NAME_CLAIM_TASK: {
+        // Strip description (can be large), keep essentials
+        return {
+          output: { taskId: out.taskId, title: out.title, status: out.status },
+        };
+      }
+      case TOOL_NAME_CREATE_TEAM_TASK: {
+        // Strip description from input
+        return {
+          input: { teamId: inp?.teamId, title: inp?.title },
+          output: out,
+        };
+      }
+      case TOOL_NAME_SEND_TEAM_MESSAGE: {
+        // Truncate message content in input
+        const content = (inp?.content as string) ?? "";
+        return {
+          input: {
+            teamId: inp?.teamId,
+            to: inp?.to,
+            content: content.length > 80 ? content.slice(0, 77) + "..." : content,
+          },
+          output: out,
+        };
+      }
+      default:
+        // dissolve_team, complete_team_task — already minimal
+        return undefined;
+    }
   },
 };

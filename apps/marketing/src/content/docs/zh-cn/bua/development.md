@@ -79,17 +79,17 @@ Service worker 可能显示**非活动 (inactive)**—— MV3 正常行为。点
 
 ## 故障排查
 
-| 现象                               | 可能原因                                   | 解决                                                                                                  |
-| ---------------------------------- | ------------------------------------------ | ----------------------------------------------------------------------------------------------------- |
-| 工具栏显示拼图图标而非 Zapvol 闪电 | auto-icons 没跑 / 产物过时                 | 重跑 `pnpm build:ext`；确认 `.output/chrome-mv3/icons/` 有 16/32/48/128                               |
-| Popup 一直卡在 "Connecting…"       | Server URL 或 pairing token 错             | 回 `/settings/browser-extension` 重新复制两个值                                                       |
-| `chrome.debugger.attach` 失败      | 同 tab 开着 DevTools 或另一个调试器已挂    | 关 DevTools；或换一个 tab                                                                             |
-| 黄色调试条关不掉                   | Chrome 强制行为 —— 是特性不是 bug          | 等 session 结束或点横幅上的 **Cancel**                                                                |
-| Agent 意外收到 `domain_blocked`    | 目标域在用户 blocklist 里                  | 从 Options → Blocklist 移除该域，或换一个目标（终止错误，agent 不应重试）                             |
-| Chrome 黄条 Cancel 后 action 挂住  | v4 前的 bug：`attached` set 未在 onDetach 清理 | v4 已修：`handleDebuggerDetached` 先调 `debuggerController.detach(tabId)` 再结束 session           |
-| Service worker 一直 inactive       | MV3 空闲终止                               | 在 `chrome://extensions` 点链接唤醒；经 console 日志验证                                              |
-| Tailwind class 没生效              | entrypoint 漏 `import "../../globals.css"` | 每个 `main.tsx` 都要 import 全局样式表                                                                |
-| 扩展连不上 Electron desktop 后端   | 防火墙 / loopback 禁用                     | 用 WS client 验证 `ws://127.0.0.1:48123` 可达；查 Electron 日志里的 `browser-bridge.server.listening` |
+| 现象                               | 可能原因                                       | 解决                                                                                                  |
+| ---------------------------------- | ---------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| 工具栏显示拼图图标而非 Zapvol 闪电 | auto-icons 没跑 / 产物过时                     | 重跑 `pnpm build:ext`；确认 `.output/chrome-mv3/icons/` 有 16/32/48/128                               |
+| Popup 一直卡在 "Connecting…"       | Server URL 或 pairing token 错                 | 回 `/settings/browser-extension` 重新复制两个值                                                       |
+| `chrome.debugger.attach` 失败      | 同 tab 开着 DevTools 或另一个调试器已挂        | 关 DevTools；或换一个 tab                                                                             |
+| 黄色调试条关不掉                   | Chrome 强制行为 —— 是特性不是 bug              | 等 session 结束或点横幅上的 **Cancel**                                                                |
+| Agent 意外收到 `domain_blocked`    | 目标域在用户 blocklist 里                      | 从 Options → Blocklist 移除该域，或换一个目标（终止错误，agent 不应重试）                             |
+| Chrome 黄条 Cancel 后 action 挂住  | v4 前的 bug：`attached` set 未在 onDetach 清理 | v4 已修：`handleDebuggerDetached` 先调 `debuggerController.detach(tabId)` 再结束 session              |
+| Service worker 一直 inactive       | MV3 空闲终止                                   | 在 `chrome://extensions` 点链接唤醒；经 console 日志验证                                              |
+| Tailwind class 没生效              | entrypoint 漏 `import "../../globals.css"`     | 每个 `main.tsx` 都要 import 全局样式表                                                                |
+| 扩展连不上 Electron desktop 后端   | 防火墙 / loopback 禁用                         | 用 WS client 验证 `ws://127.0.0.1:48123` 可达；查 Electron 日志里的 `browser-bridge.server.listening` |
 
 ## 分发（三段式）
 

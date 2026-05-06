@@ -62,9 +62,9 @@ returns a stream.
 
 Four internal steps:
 
-1. **Prepare initial messages** (`prepareInitialMessages`) — Based on the `CompactionCheckpoint`, performs three-layer eager
-   restoration (round status recovery → tool truncation restoration → stage summary restoration), outputting LLM-ready
-   `ModelMessage[]` + runtime Cr candidate pool `roundReplacements`.
+1. **Prepare initial messages** (`prepareInitialMessages`) — Based on the `CompactionCheckpoint`, performs three-layer
+   eager restoration (round status recovery → tool truncation restoration → stage summary restoration), outputting
+   LLM-ready `ModelMessage[]` + runtime Cr candidate pool `roundReplacements`.
 2. **Build agent** (`agentFactory.create`) — Assembles model +
    [4-layer system prompt](/docs/en/architecture/prompt-system) + tool set + `prepareStep` callback. `prepareStep` runs
    before each LLM call: executes [three-tier compaction](/docs/en/architecture/compaction), injects reminders, sets
@@ -76,10 +76,9 @@ Four internal steps:
 > **AI SDK internals**: `prepareStep`'s message reference semantics, two-layer `onStepFinish` / `onFinish` firing,
 > `stopWhen` default fallback — for the counter-intuitive details, see
 > [AI SDK → Runtime Lifecycle](/docs/en/ai-sdk/lifecycle) and
-> [Message Reference Model](/docs/en/ai-sdk/message-model).
-4. **Return result** — `AgentRunResult { agentStream, stepUsages, captureCheckpoint() }`.
-   `captureCheckpoint()` is a module-level closure that snapshots the three compaction indices without pinning
-   the stream object graph.
+> [Message Reference Model](/docs/en/ai-sdk/message-model). 4. **Return result** —
+> `AgentRunResult { agentStream, stepUsages, captureCheckpoint() }`. `captureCheckpoint()` is a module-level closure
+> that snapshots the three compaction indices without pinning the stream object graph.
 
 ### State machine
 

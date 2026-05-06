@@ -97,7 +97,6 @@ describe("isToolUIPart", () => {
 // compactTools
 // ============================================================================
 
-
 describe("compactTools", () => {
   it("无 tool parts → 返回原消息", async () => {
     const messages = [userMsg("hello")];

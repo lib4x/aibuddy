@@ -8,18 +8,12 @@
  * Tracker lives one agent round; a new round resets counts.
  */
 
-import type {
-  ActivationRecord,
-  CreateSkillActivationsOptions,
-  SkillActivations,
-} from "./types";
+import type { ActivationRecord, CreateSkillActivationsOptions, SkillActivations } from "./types";
 
 const DEFAULT_MAX_CONCURRENT = 3;
 const DEFAULT_MAX_ROUNDS_PER_SKILL = 20;
 
-export function createSkillActivations(
-  opts: CreateSkillActivationsOptions = {},
-): SkillActivations {
+export function createSkillActivations(opts: CreateSkillActivationsOptions = {}): SkillActivations {
   const maxConcurrent = opts.maxConcurrent ?? DEFAULT_MAX_CONCURRENT;
   const maxRoundsPerSkill = opts.maxRoundsPerSkill ?? DEFAULT_MAX_ROUNDS_PER_SKILL;
 

@@ -14,8 +14,7 @@
   --dot-size: 14px;
   --rail-h: 2px;
   --rail-center-y: calc(
-    var(--tl-pad-top) + var(--node-pad-top) + var(--years-h)
-    + var(--years-to-dot) + (var(--dot-size) / 2)
+    var(--tl-pad-top) + var(--node-pad-top) + var(--years-h) + var(--years-to-dot) + (var(--dot-size) / 2)
   );
   padding: var(--tl-pad-top) 0 6px;
 }
@@ -30,7 +29,9 @@
   border-radius: 2px;
   pointer-events: none;
 }
-.timeline-rail { background: var(--t-border-subtle); }
+.timeline-rail {
+  background: var(--t-border-subtle);
+}
 .timeline-rail-progress {
   background: linear-gradient(90deg, #4ade80 0%, #16a34a 100%);
   /* scaleX so the bar stays clipped inside left:10% / right:10%.
@@ -58,7 +59,10 @@
   background: var(--t-surface);
   border-color: var(--t-border-hover);
   box-shadow: 0 0 0 0 transparent;
-  transition: border-color 0.2s, transform 0.2s, box-shadow 0.2s;
+  transition:
+    border-color 0.2s,
+    transform 0.2s,
+    box-shadow 0.2s;
 }
 
 .timeline-node:hover .timeline-dot,

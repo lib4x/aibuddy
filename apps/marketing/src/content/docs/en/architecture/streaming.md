@@ -99,13 +99,13 @@ completely transport-agnostic.
 
 ### When to pick which
 
-| Factor              | SSE                                                           | WebSocket                                                                                                        |
-| ------------------- | ------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
-| Default             | On unless `VITE_TASK_WS_TRANSPORT=1`                          | Opt-in                                                                                                           |
-| Resume after drop   | Yes — Redis-backed `streamContext.saveStream` (see next section) | None — reconnect refetches DB history; in-flight frames lost                                                  |
-| Connection model    | One HTTP request per task run                                 | One long-lived socket shared with chat + any future features                                                     |
-| Desktop             | n/a — desktop uses IPC                                        | n/a — `customFetch` short-circuits WS                                                                            |
-| Multi-process infra | Redis Streams for resume                                      | Redis Pub/Sub already in `wsRoom` for chat broadcast; point-to-point via `wsRoom.send(connectionId)` bypasses it |
+| Factor              | SSE                                                              | WebSocket                                                                                                        |
+| ------------------- | ---------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| Default             | On unless `VITE_TASK_WS_TRANSPORT=1`                             | Opt-in                                                                                                           |
+| Resume after drop   | Yes — Redis-backed `streamContext.saveStream` (see next section) | None — reconnect refetches DB history; in-flight frames lost                                                     |
+| Connection model    | One HTTP request per task run                                    | One long-lived socket shared with chat + any future features                                                     |
+| Desktop             | n/a — desktop uses IPC                                           | n/a — `customFetch` short-circuits WS                                                                            |
+| Multi-process infra | Redis Streams for resume                                         | Redis Pub/Sub already in `wsRoom` for chat broadcast; point-to-point via `wsRoom.send(connectionId)` bypasses it |
 
 SSE remains the recommended default because of resume. WebSocket is useful for eventual bidirectional features (cheaper
 abort round-trip, live cursor hints, shared socket with chat/presence) and for environments where SSE is blocked.

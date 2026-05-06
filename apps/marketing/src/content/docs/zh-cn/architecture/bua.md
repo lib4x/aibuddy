@@ -303,9 +303,9 @@ Agent 的循环是：**观察页面 → 推导 selector
   翻转。在 SPA 里，这是"快网下能跑"和"稳定能跑"的区别
 - **循环在 agent 循环里** —— BUA 没有 `for-each` 动作。模型每轮迭代都发一组新的 `click/wait/extract`；迭代次数是 agent
   plan 里隐式的
-- **单 session 里多动作** —— 所有调用打到同一个 `(domain, tabId)` session。UX 优先模型下 session 不会按时间过期；
-  只在 tab 关 / 用户 idle / Stop / 加入 blocklist 时结束。若用户中途按 **Stop all**，3' 会返回 `session_not_found`，
-  agent 停下来、带着部分结果报告
+- **单 session 里多动作** —— 所有调用打到同一个 `(domain, tabId)`
+  session。UX 优先模型下 session 不会按时间过期；只在 tab 关 / 用户 idle / Stop / 加入 blocklist 时结束。若用户中途按
+  **Stop all**，3' 会返回 `session_not_found`，agent 停下来、带着部分结果报告
 
 ### 出错时的样子
 

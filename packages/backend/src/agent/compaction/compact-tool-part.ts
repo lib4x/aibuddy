@@ -21,10 +21,9 @@
 
 import { getToolName, type DynamicToolUIPart, type ToolUIPart } from "ai";
 
-import type { CompactHint } from "@zapvol/common";
-
 import type { Logger } from "../../logger";
 import type { ToolCompactFn } from "../tools";
+import type { CompactHint } from "../tools/types";
 import { estimateTokens } from "./utils/messages";
 
 type ToolPart = ToolUIPart | DynamicToolUIPart;

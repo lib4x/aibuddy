@@ -12,9 +12,9 @@
 
 import { describe, expect, it } from "vitest";
 
+import { createCheckpointCapture } from "../agent-round";
 import { createStepCompactor } from "../compaction/step-compactor";
 import type { CompactionDeps } from "../compaction/types";
-import { createCheckpointCapture } from "../agent-round";
 import { EMPTY_COMPACTION_CHECKPOINT, type CompactionCheckpoint } from "../types";
 
 function createDeps(): CompactionDeps {
@@ -67,11 +67,7 @@ function compactorWithState(toolIds: string[], stageIds: string[]) {
 describe("createCheckpointCapture", () => {
   it("first round (empty prior) — captured ids equal runtime state", () => {
     const compactor = compactorWithState(["T1", "T2"], ["S1"]);
-    const capture = createCheckpointCapture(
-      { summarized: 0, dropped: 0 },
-      compactor,
-      EMPTY_COMPACTION_CHECKPOINT,
-    );
+    const capture = createCheckpointCapture({ summarized: 0, dropped: 0 }, compactor, EMPTY_COMPACTION_CHECKPOINT);
     const snap = capture();
 
     expect(new Set(snap.compactedToolIds)).toEqual(new Set(["T1", "T2"]));
@@ -155,11 +151,7 @@ describe("createCheckpointCapture", () => {
       },
     };
 
-    const capture = createCheckpointCapture(
-      { summarized: 0, dropped: 0 },
-      fakeCompactor,
-      EMPTY_COMPACTION_CHECKPOINT,
-    );
+    const capture = createCheckpointCapture({ summarized: 0, dropped: 0 }, fakeCompactor, EMPTY_COMPACTION_CHECKPOINT);
     const snap1 = capture();
 
     // Mutate compactor's state after capture

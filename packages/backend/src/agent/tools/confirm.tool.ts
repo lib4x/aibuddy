@@ -1,7 +1,8 @@
 import { tool, zodSchema } from "ai";
 
-import type { ServerToolConfig } from "@zapvol/common";
 import { confirmBaseConfig, confirmInputSchema, type ConfirmOutput } from "@zapvol/common/tools/confirm.tool";
+
+import type { ServerToolConfig } from "./types";
 
 const CONFIRM_TOOL_PROMPT = `### Safety: \`confirm\`
 

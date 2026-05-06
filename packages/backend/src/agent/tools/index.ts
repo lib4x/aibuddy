@@ -14,6 +14,9 @@ export {
   type ToolCompactFn,
 } from "./tool-registry";
 
+// Execution-side types — backend-only contracts that close over ZapvolContext
+export type { ServerToolConfig, CompactContext, CompactContextLogger, CompactHint, CompactResult } from "./types";
+
 // Initialization & constants
 export { initToolRegistry, CORE_TOOL_KEYS, ALL_TOOL_KEYS, EXPERIMENTAL_TOOL_KEYS } from "./init-tools";
 

@@ -1,8 +1,8 @@
 ---
 title: Managed Agents
 description:
-  Platform / infra engineers — decoupling the brain from the hands (Session as a persistent log, Sandbox as a
-  disposable execution environment, interfaces that outlast any specific harness implementation)
+  Platform / infra engineers — decoupling the brain from the hands (Session as a persistent log, Sandbox as a disposable
+  execution environment, interfaces that outlast any specific harness implementation)
 lang: en
 order: 5
 ---

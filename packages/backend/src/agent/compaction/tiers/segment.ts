@@ -40,10 +40,10 @@ import type {
   StageSummary,
   StepCompactorState,
 } from "../types";
-import { estimateTokens, toModelMessages } from "../utils/messages";
-import { stringifyValue, truncateHead } from "../utils/text";
 import { formatSections, frameworkSummaryPreamble, isFrameworkSummaryText, wrapSystemReminder } from "../utils/format";
 import { tryStructuredWithFallback } from "../utils/llm";
+import { estimateTokens, toModelMessages } from "../utils/messages";
+import { stringifyValue, truncateHead } from "../utils/text";
 
 type UIParts = UIMessage["parts"];
 type UIPart = UIParts[number];

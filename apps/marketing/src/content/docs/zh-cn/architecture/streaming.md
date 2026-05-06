@@ -90,13 +90,13 @@ completed，`error` → error，`abort` → aborted。每次转换都作为瞬�
 
 ### 怎么选
 
-| 因素     | SSE                                           | WebSocket                                                                                               |
-| -------- | --------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
-| 默认启用 | 是：除非设置 `VITE_TASK_WS_TRANSPORT=1`         | 主动开启                                                                                                |
-| 断连续传 | 是：Redis `streamContext.saveStream`（见下节）   | 否：重连走 DB 历史，在途帧丢失                                                                          |
-| 连接模型 | 每次任务一个 HTTP 请求                        | 一条长连接，和 chat、未来功能共享                                                                       |
-| 桌面端   | 不适用 —— 桌面走 IPC                          | 不适用 —— `customFetch` 会绕过 WS 分支                                                                  |
-| 多进程   | Redis Streams 做 resume                       | `wsRoom` 的 Redis Pub/Sub 用于 chat 广播；任务帧经 `wsRoom.send(connectionId)` 点对点回推，不过 Pub/Sub |
+| 因素     | SSE                                            | WebSocket                                                                                               |
+| -------- | ---------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| 默认启用 | 是：除非设置 `VITE_TASK_WS_TRANSPORT=1`        | 主动开启                                                                                                |
+| 断连续传 | 是：Redis `streamContext.saveStream`（见下节） | 否：重连走 DB 历史，在途帧丢失                                                                          |
+| 连接模型 | 每次任务一个 HTTP 请求                         | 一条长连接，和 chat、未来功能共享                                                                       |
+| 桌面端   | 不适用 —— 桌面走 IPC                           | 不适用 —— `customFetch` 会绕过 WS 分支                                                                  |
+| 多进程   | Redis Streams 做 resume                        | `wsRoom` 的 Redis Pub/Sub 用于 chat 广播；任务帧经 `wsRoom.send(connectionId)` 点对点回推，不过 Pub/Sub |
 
 SSE 仍是推荐默认，因为它支持续传。WebSocket 适合将来的双向能力（更廉价的 abort 往返、实时光标提示、与 chat/presence 共用 socket），以及 SSE 被代理拦截的环境。
 

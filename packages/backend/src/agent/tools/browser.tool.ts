@@ -12,10 +12,11 @@
 import { tool, zodSchema } from "ai";
 import { z } from "zod";
 
-import type { BrowserAction, BrowserExtractResult, ServerToolConfig } from "@zapvol/common";
+import type { BrowserAction, BrowserExtractResult } from "@zapvol/common";
 import { browserActionSchema, TOOL_NAME_BROWSER } from "@zapvol/common";
 
 import type { ZapvolContext } from "../context";
+import type { ServerToolConfig } from "./types";
 
 // Anthropic/Bedrock/Vertex all require the tool input_schema to be a top-level
 // JSON-Schema object (i.e. `type: "object"`). `browserActionSchema` is a

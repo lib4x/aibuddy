@@ -91,7 +91,7 @@ function Ball({ onClick, open }: { onClick: () => void; open: boolean }) {
       onClick={onClick}
       aria-label="Zapvol agent is active"
       aria-expanded={open}
-      className="group relative flex size-11 items-center justify-center rounded-full bg-white/95 ring-2 ring-emerald-400 shadow-[0_0_0_4px_rgba(52,211,153,0.15)] backdrop-blur-sm transition hover:scale-105 hover:bg-white"
+      className="group relative flex size-11 items-center justify-center rounded-full bg-white/95 shadow-[0_0_0_4px_rgba(52,211,153,0.15)] ring-2 ring-emerald-400 backdrop-blur-sm transition hover:scale-105 hover:bg-white"
       style={{ boxShadow: "0 4px 12px rgba(0,0,0,0.12)" }}
     >
       <ZapvolMark />

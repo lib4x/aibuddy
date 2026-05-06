@@ -7,11 +7,14 @@ order: 3
 
 ## 端到端流程 (End-to-End Flow)
 
-一次 `browser` 工具调用穿过 5 层 —— 从主 agent 通过 `task` 委派，经 schema 校验的 WebSocket 信封，进入扩展的同意闸口，沿着匹配动作的 CDP 分支下到真实的 Chrome tab。底部单独列出三项承重机制（安全不变量、uid 缓存生命周期、障碍检测），因为它们跨层。
+一次 `browser` 工具调用穿过 5 层 —— 从主 agent 通过 `task`
+委派，经 schema 校验的 WebSocket 信封，进入扩展的同意闸口，沿着匹配动作的 CDP 分支下到真实的 Chrome
+tab。底部单独列出三项承重机制（安全不变量、uid 缓存生命周期、障碍检测），因为它们跨层。
 
 ![端到端动作流](/docs/images/bua-action-flow_zh.svg)
 
-从上到下读，就是"当 agent 调 `click({ uid: 'e3' })` 时，发生了什么"；左右横着读底部三张卡，就是"哪些不变量让整条链路安全且韧性"。本页其余部分逐层放大。
+从上到下读，就是"当 agent 调 `click({ uid: 'e3' })`
+时，发生了什么"；左右横着读底部三张卡，就是"哪些不变量让整条链路安全且韧性"。本页其余部分逐层放大。
 
 ## 运行时拓扑 (Runtime Topology)
 
@@ -22,8 +25,9 @@ worker)、**目标 tab**（用户已登录的页面）。
 
 - **后端**持有 agent 循环。`browser` 工具收到 action，查 `context.browserBridge`，调
   `pool.request(userId, action)`。Pool 把请求序列化经活跃 WebSocket 发给扩展。
-- **扩展**持有执行点。`ws-client` 收到请求；`session-manager` 对目标 tab 当前域名检查 **blocklist**，首次 action 自动
-  建 session；`action-dispatcher` 把 action 映射到 CDP 命令，经 `debugger-controller` 执行。
+- **扩展**持有执行点。`ws-client` 收到请求；`session-manager` 对目标 tab 当前域名检查
+  **blocklist**，首次 action 自动建 session；`action-dispatcher` 把 action 映射到 CDP 命令，经 `debugger-controller`
+  执行。
 - **目标 Tab** 是用户真正控制的 Chrome tab。CDP `Input.dispatchMouseEvent` 发出 `event.isTrusted = true`
   的真实事件——这是 Gmail、Google Accounts、多数企业 SaaS 所要求的。
 
@@ -89,20 +93,20 @@ Hono 的 `WSContext` (server) 和 `ws` 包的 `WebSocket` (desktop Electron 主�
 具体走查，补充顶部主图。标出每条边界上穿越的类型和 v2 的 uid 路径（selector 路径控制流一样，只是坐标解析走
 `querySelector` 而不是 `DOM.getBoxModel`）。
 
-1. Browser subagent 产出工具调用：`browser({ action: { type: "click", uid: "e3", tabId: 42 } })`。subagent 的 `uid: "e3"`
-   来自上一轮 `extract` 返回的 `elements` 列表。
+1. Browser subagent 产出工具调用：`browser({ action: { type: "click", uid: "e3", tabId: 42 } })`。subagent 的
+   `uid: "e3"` 来自上一轮 `extract` 返回的 `elements` 列表。
 2. `browser` 工具的 `execute` 转发给 `context.browserBridge.request(action, abortSignal)`。
-3. 按用户的 bridge 调 `pool.request(userId, action)` —— 生成 UUID，发 `{ type: "request", id, action }`，存一个带
-   pool 超时和 abort-listener 清理的 pending Promise。
+3. 按用户的 bridge 调 `pool.request(userId, action)` —— 生成 UUID，发
+   `{ type: "request", id, action }`，存一个带 pool 超时和 abort-listener 清理的 pending Promise。
 4. 扩展 `ws-client` 收到消息，经 `browserBridgeMessageSchema` 校验，路由到 `background.ts` 注册的 request handler。
-5. `action-dispatcher` 跑 `buildTarget({ uid: "e3" })` → `{ uid: "e3" }`，再走 `resolveTabAndDomain`（tabId
-   已显式给出，直接命中），再调 `sessionManager.isDomainBlocked(domain)`（blocklist 检查） →
+5. `action-dispatcher` 跑 `buildTarget({ uid: "e3" })` → `{ uid: "e3" }`，再走
+   `resolveTabAndDomain`（tabId已显式给出，直接命中），再调 `sessionManager.isDomainBlocked(domain)`（blocklist 检查） →
    `sessionManager.ensureSession(tabId, domain)`（首次创建，后续复用；中途导航静默更新 `session.domain`）。
-6. `debuggerController.click(tabId,
-   { uid: "e3" })`。Controller 查 `uidCaches.get(tabId).get("e3")` → `backendNodeId: 1829`；
-   `DOM.scrollIntoViewIfNeeded({ backendNodeId: 1829 })` + `DOM.getBoxModel({ backendNodeId: 1829 })` 得到中心
-   (x, y)；在该点发 `Input.dispatchMouseEvent` mousePressed → mouseReleased。动作结束后 dispatcher 调
-   `sessionManager.recordAction(tabId)` 累加 `actionCount` + 刷新 `lastActionAt`。
+6. `debuggerController.click(tabId, { uid: "e3" })`。Controller 查 `uidCaches.get(tabId).get("e3")` →
+   `backendNodeId: 1829`； `DOM.scrollIntoViewIfNeeded({ backendNodeId: 1829 })` +
+   `DOM.getBoxModel({ backendNodeId: 1829 })` 得到中心 (x, y)；在该点发 `Input.dispatchMouseEvent` mousePressed →
+   mouseReleased。动作结束后 dispatcher 调 `sessionManager.recordAction(tabId)` 累加 `actionCount` + 刷新
+   `lastActionAt`。
 7. CDP 返回；dispatcher 回 `{ result: { ok: true } }`；扩展发 `{ type: "response", id, result: { ok: true } }` 回 WS。
 8. Pool 解析 pending Promise；`browser` 工具的 `execute` push 一条 `task_milestone` 事件，向 subagent loop 返回
    `{ ok: true, action: "click", result: { ok: true } }`。
@@ -116,9 +120,9 @@ Hono 的 `WSContext` (server) 和 `ws` 包的 `WebSocket` (desktop Electron 主�
 
 两条独立的中止路径都能干净地终止在途的 BUA action：
 
-- **扩展侧**（用户主动）：popup 单 **Stop now**、全局红色 **Stop all**、或 Chrome 调试条 **Cancel** → 扩展 detach
-  调试器、发 `session_ended`（Stop all 还额外发 `global_stop`）；该 tab 上后续 action 会拿到 `session_not_found`。
-  把目标域加入 blocklist 同样走结束路径，之后该域的 action 全部被 `domain_blocked` 拒绝。
+- **扩展侧**（用户主动）：popup 单 **Stop now**、全局红色 **Stop all**、或 Chrome 调试条 **Cancel**
+  → 扩展 detach 调试器、发 `session_ended`（Stop all 还额外发 `global_stop`）；该 tab 上后续 action 会拿到
+  `session_not_found`。把目标域加入 blocklist 同样走结束路径，之后该域的 action 全部被 `domain_blocked` 拒绝。
 - **后端侧**（agent run 被取消）：AI SDK 给每个工具的 `execute` 传一个 `AbortSignal`。`browser` 工具把它透传给
   `bridge.request(action, signal)` → `BrowserBridgePool.request` 给 pending-request 挂 `abort`
   监听。信号触发时，pool 立刻把 pending promise resolve 成
@@ -128,19 +132,19 @@ Hono 的 `WSContext` (server) 和 `ws` 包的 `WebSocket` (desktop Electron 主�
 
 ## 状态归属
 
-| 状态                                        | 归属方                       | 存储                                        |
-| ------------------------------------------- | ---------------------------- | ------------------------------------------- |
-| 配对配置                                    | 扩展                         | `chrome.storage.local` key `bridge_config`  |
-| 域名 blocklist 条目                         | 扩展                         | `chrome.storage.local` key `blocklist`      |
-| 活跃 session（以 tabId 为主键，同域可多个） | 扩展                         | `chrome.storage.local` key `activeSessions` |
-| BUA 窗口 id                                 | 扩展                         | `chrome.storage.local` key `buaWindowId`    |
-| Session 审计日志（≤ 1000 条）               | 扩展                         | `chrome.storage.local` key `sessionHistory` |
-| 在途 WS 请求                                | Pool (后端, 内存)            | Map<userId, Map<requestId, Pending>>        |
-| 每用户连接                                  | Pool (后端, 内存)            | Map<userId, WSContext \| WebSocket>         |
-| CDP 挂载集合                                | `debugger-controller`        | 内存 `Set<tabId>`                                                                               |
-| uid → backendNodeId 缓存（per tab）         | `debugger-controller`        | 内存 `Map<tabId, Map<uid, backendNodeId>>` —— `Page.frameNavigated` 或 `navigate` 时清空         |
-| `evaluateInProgress` 集合（dialog 自动处理） | `debugger-controller`        | 内存 `Set<tabId>`                                                                               |
-| `SessionEvent` 订阅者                       | `session-manager` 模块作用域 | 内存 `Set<listener>`（SW 唤醒时重新挂载）                                                        |
+| 状态                                         | 归属方                       | 存储                                                                                     |
+| -------------------------------------------- | ---------------------------- | ---------------------------------------------------------------------------------------- |
+| 配对配置                                     | 扩展                         | `chrome.storage.local` key `bridge_config`                                               |
+| 域名 blocklist 条目                          | 扩展                         | `chrome.storage.local` key `blocklist`                                                   |
+| 活跃 session（以 tabId 为主键，同域可多个）  | 扩展                         | `chrome.storage.local` key `activeSessions`                                              |
+| BUA 窗口 id                                  | 扩展                         | `chrome.storage.local` key `buaWindowId`                                                 |
+| Session 审计日志（≤ 1000 条）                | 扩展                         | `chrome.storage.local` key `sessionHistory`                                              |
+| 在途 WS 请求                                 | Pool (后端, 内存)            | Map<userId, Map<requestId, Pending>>                                                     |
+| 每用户连接                                   | Pool (后端, 内存)            | Map<userId, WSContext \| WebSocket>                                                      |
+| CDP 挂载集合                                 | `debugger-controller`        | 内存 `Set<tabId>`                                                                        |
+| uid → backendNodeId 缓存（per tab）          | `debugger-controller`        | 内存 `Map<tabId, Map<uid, backendNodeId>>` —— `Page.frameNavigated` 或 `navigate` 时清空 |
+| `evaluateInProgress` 集合（dialog 自动处理） | `debugger-controller`        | 内存 `Set<tabId>`                                                                        |
+| `SessionEvent` 订阅者                        | `session-manager` 模块作用域 | 内存 `Set<listener>`（SW 唤醒时重新挂载）                                                |
 
 Background service worker 随时会被 Chrome 终止。重启时 bridge client 重连，扩展侧状态从 `chrome.storage.local`
 水合回来。SW 被终止时在途的 agent 请求在**后端侧**会被拒绝为 `internal_error` —— agent 感知失败后决定是否重试或中止。

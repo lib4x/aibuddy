@@ -224,8 +224,8 @@ output). This keeps frontend display aligned with server-side invariants.
 `buildMergedPart` computes `statusOverride` by the following priority, aligning frontend display semantics with the
 server's merge semantics:
 
-| Priority | Condition                                                                     | statusOverride    | UI                                               |
-| -------- | ----------------------------------------------------------------------------- | ----------------- | ------------------------------------------------ |
+| Priority | Condition                                                                     | statusOverride    | UI                                                 |
+| -------- | ----------------------------------------------------------------------------- | ----------------- | -------------------------------------------------- |
 | 1        | `next.todos` does not contain current displayTodo (server `drop_in_progress`) | `dropped`         | AlertTriangle icon + "replaced during re-planning" |
 | 2        | Has next group **or** all items done                                          | `done`            | CheckCircle icon                                   |
 | 3        | `finishReason === "abort"` (still stuck in_progress)                          | `aborted`         | Square icon + "aborted"                            |
@@ -253,8 +253,8 @@ When a group satisfies both conditions, `flushGroup` **does not render** it:
 
 This avoids zero-output empty shells from "model planned a stage then immediately re-planned it away" entering the UI
 (typical scenario: only `step-start` between call N and call N+1). If the dropped group did produce subparts (e.g. the
-model emitted some text before re-planning), the group is kept and labeled with AlertTriangle + "replaced during re-planning" — the
-intermediate output is preserved.
+model emitted some text before re-planning), the group is kept and labeled with AlertTriangle + "replaced during
+re-planning" — the intermediate output is preserved.
 
 ### 5.5 Skip Detection
 

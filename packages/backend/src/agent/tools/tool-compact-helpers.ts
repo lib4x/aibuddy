@@ -12,9 +12,8 @@
 
 import type { ZodType } from "zod";
 
-import type { CompactContext, CompactHint } from "@zapvol/common";
-
 import { aiGenerateStructured } from "../ai";
+import type { CompactContext, CompactHint } from "./types";
 
 // ============================================================================
 // 原语 1：LLM 结构化压缩（dual-model fallback）

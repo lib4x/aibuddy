@@ -22,9 +22,7 @@ const isDev = process.env.NODE_ENV !== "production";
 // ============================================================================
 
 const lokiRequested = process.env.LOG_LOKI_ENABLED === "true";
-const lokiReady = Boolean(
-  process.env.LOG_LOKI_URL && process.env.LOG_LOKI_USER && process.env.LOG_LOKI_TOKEN,
-);
+const lokiReady = Boolean(process.env.LOG_LOKI_URL && process.env.LOG_LOKI_USER && process.env.LOG_LOKI_TOKEN);
 const lokiEnabled = lokiRequested && lokiReady;
 
 if (lokiRequested && !lokiReady) {
@@ -83,10 +81,7 @@ if (lokiEnabled) {
   });
 }
 
-const pinoLogger = pino(
-  { level: process.env.LOG_LEVEL || (isDev ? "debug" : "info") },
-  pino.transport({ targets }),
-);
+const pinoLogger = pino({ level: process.env.LOG_LEVEL || (isDev ? "debug" : "info") }, pino.transport({ targets }));
 
 // ============================================================================
 // Types

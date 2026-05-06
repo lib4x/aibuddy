@@ -13,7 +13,6 @@ import { completeServerConfig } from "./complete.tool";
 import { confirmServerConfig } from "./confirm.tool";
 import { exaCompanySearchServerConfig, exaPeopleSearchServerConfig } from "./exa-search.tool";
 import { filesystemServerConfig } from "./filesystem.tool";
-import { viewSkillServerConfig } from "./view-skill.tool";
 import { memoryServerConfig } from "./memory.tool";
 import { reflectServerConfig } from "./reflect.tool";
 import { shellServerConfig } from "./shell.tool";
@@ -22,6 +21,7 @@ import { tavilySearchServerConfig } from "./tavily-search.tool";
 import { teamServerConfig } from "./team.tool";
 import { toolRegistry } from "./tool-registry";
 import { toolSearchServerConfig } from "./tool-search.tool";
+import { viewSkillServerConfig } from "./view-skill.tool";
 import { writeTodosServerConfig } from "./write-todos.tool";
 
 /**

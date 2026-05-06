@@ -56,8 +56,12 @@
   padding: var(--face-pad-t) var(--face-pad-x) var(--face-pad-b);
   overflow: hidden;
 }
-.static-left  { left: 0;  }
-.static-right { right: 0; }
+.static-left {
+  left: 0;
+}
+.static-right {
+  right: 0;
+}
 
 /* ── Leaves (the physical, rotating pages) ──
    Each leaf occupies one half of the book. Its transform-origin
@@ -80,7 +84,7 @@
 }
 .leaf-right {
   right: 0;
-  transform-origin: 0% 50%;   /* spine = left edge of right cell */
+  transform-origin: 0% 50%; /* spine = left edge of right cell */
 }
 
 /* Faces: the actual visible leaf surface. backface-visibility here
@@ -99,8 +103,12 @@
   overflow: hidden;
 }
 
-.face-front { transform: rotateY(0deg); }
-.face-back  { transform: rotateY(180deg); }
+.face-front {
+  transform: rotateY(0deg);
+}
+.face-back {
+  transform: rotateY(180deg);
+}
 
 /* ── Flip animations (landscape) ──
    Pure rotation, no translateZ lift. The lift would re-rasterize
@@ -108,13 +116,21 @@
    causing stutter. A rigid rotation spins a pre-rasterized GPU
    layer — cheap. */
 @keyframes flip-right-forward {
-  from { transform: rotateY(0deg);    }
-  to   { transform: rotateY(-180deg); }
+  from {
+    transform: rotateY(0deg);
+  }
+  to {
+    transform: rotateY(-180deg);
+  }
 }
 
 @keyframes flip-left-backward {
-  from { transform: rotateY(0deg);   }
-  to   { transform: rotateY(180deg); }
+  from {
+    transform: rotateY(0deg);
+  }
+  to {
+    transform: rotateY(180deg);
+  }
 }
 
 .book.is-flipping-forward .leaf-right {
@@ -158,9 +174,15 @@
 }
 
 @keyframes leaf-shadow {
-  0%   { opacity: 0;   }
-  50%  { opacity: var(--leaf-shadow-peak); }
-  100% { opacity: 0;   }
+  0% {
+    opacity: 0;
+  }
+  50% {
+    opacity: var(--leaf-shadow-peak);
+  }
+  100% {
+    opacity: 0;
+  }
 }
 
 /* ── Mobile portrait: single-face, horizontal flip ──
@@ -206,8 +228,12 @@
      the backward direction needs a new keyframe: rotating the SAME
      leaf the OTHER way so prev visually mirrors next. */
   @keyframes flip-peel-right {
-    from { transform: rotateY(0deg); }
-    to   { transform: rotateY(180deg); }
+    from {
+      transform: rotateY(0deg);
+    }
+    to {
+      transform: rotateY(180deg);
+    }
   }
 
   .book.is-flipping-backward .leaf-right {

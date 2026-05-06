@@ -11,7 +11,8 @@ order: 1
 
 > **一个能自主感知、判断、行动的 agent——以闪电的速度。**
 
-它是一个开源的生产级 AI Agent 全栈平台。但"全栈"只是载体，**愿景是自主性本身**——让 agent 从被动接命令的工具，走向主动感知环境、自己做判断、替用户行动的软件物种。
+它是一个开源的生产级 AI
+Agent 全栈平台。但"全栈"只是载体，**愿景是自主性本身**——让 agent 从被动接命令的工具，走向主动感知环境、自己做判断、替用户行动的软件物种。
 
 ---
 
@@ -19,10 +20,10 @@ order: 1
 
 Zapvol 不是字面拼贴。名字本身是一个**双轴定位**：
 
-| 轴 | 意义 | 角色 |
-| --- | --- | --- |
+| 轴      | 意义                 | 角色                                                 |
+| ------- | -------------------- | ---------------------------------------------------- |
 | **Zap** | 闪电速度（velocity） | 常量——贯穿每一层，"所有事情都以人类达不到的速度发生" |
-| **Vol** | 自主演进（autonomy） | 变量——三阶递进：Volume → Volatile → Voluntary |
+| **Vol** | 自主演进（autonomy） | 变量——三阶递进：Volume → Volatile → Voluntary        |
 
 两者乘起来才是完整命题：**Zap × Vol = 以极快速度发生的自主**。
 
@@ -78,13 +79,14 @@ Zapvol 的 agent：**感知环境、做出判断、采取行动**——读写文
 
 ## 三个使用面的分工
 
-| 使用面 | 定位 | 存储 |
-| --- | --- | --- |
-| **Web** | 功能完备的浏览器应用 | Hono API + PostgreSQL |
-| **Desktop** | Electron 桌面端，无需后端 | 本地 SQLite |
+| 使用面                 | 定位                                     | 存储                              |
+| ---------------------- | ---------------------------------------- | --------------------------------- |
+| **Web**                | 功能完备的浏览器应用                     | Hono API + PostgreSQL             |
+| **Desktop**            | Electron 桌面端，无需后端                | 本地 SQLite                       |
 | **BUA**（Chrome 扩展） | Agent 的**远端肢体**——不是又一个对话界面 | `chrome.storage.local` + 按域授权 |
 
-Web 和 Desktop 是同一个 agent 的两套 UI——共享 React 组件、业务逻辑、agent 引擎，只有存储层和传输机制不同。**BUA 则是根本不同的存在**：它让 agent 借用用户已登录的 Chrome 去做事，用于 agent 自己永远拿不到 session cookie 的站点——这是 Voluntary 层最具画面感的体现。安全模型详见 [BUA 概览](/docs/zh-cn/bua/overview)。
+Web 和 Desktop 是同一个 agent 的两套 UI——共享 React 组件、业务逻辑、agent 引擎，只有存储层和传输机制不同。**BUA 则是根本不同的存在**：它让 agent 借用用户已登录的 Chrome 去做事，用于 agent 自己永远拿不到 session
+cookie 的站点——这是 Voluntary 层最具画面感的体现。安全模型详见 [BUA 概览](/docs/zh-cn/bua/overview)。
 
 ---
 
@@ -104,17 +106,18 @@ Web 和 Desktop 是同一个 agent 的两套 UI——共享 React 组件、业�
 
 文档按"你想做什么"组织，不是按目录翻读：
 
-| 你想做的事 | 从这里开始 |
-| --- | --- |
-| 在本地跑通 Zapvol | [快速开始](/docs/zh-cn/getting-started/quick-start) |
-| 理解 monorepo 结构和平台抽象 | [架构概览](/docs/zh-cn/architecture/overview) |
-| 吃透 AI SDK 底层机制 | [AI SDK 底层机制](/docs/zh-cn/ai-sdk/overview) |
+| 你想做的事                    | 从这里开始                                                           |
+| ----------------------------- | -------------------------------------------------------------------- |
+| 在本地跑通 Zapvol             | [快速开始](/docs/zh-cn/getting-started/quick-start)                  |
+| 理解 monorepo 结构和平台抽象  | [架构概览](/docs/zh-cn/architecture/overview)                        |
+| 吃透 AI SDK 底层机制          | [AI SDK 底层机制](/docs/zh-cn/ai-sdk/overview)                       |
 | 理解 agent **为什么**这样设计 | [Harness Engineering 概览](/docs/zh-cn/harness-engineering/overview) |
-| 深入 agent 执行循环 | [Agent Engine](/docs/zh-cn/architecture/agent-engine) |
-| 给 agent 写一个 Skill | [Agent Skills 概览](/docs/zh-cn/agent-skills/overview) |
-| 理解或扩展 BUA | [BUA 概览](/docs/zh-cn/bua/overview) |
+| 深入 agent 执行循环           | [Agent Engine](/docs/zh-cn/architecture/agent-engine)                |
+| 给 agent 写一个 Skill         | [Agent Skills 概览](/docs/zh-cn/agent-skills/overview)               |
+| 理解或扩展 BUA                | [BUA 概览](/docs/zh-cn/bua/overview)                                 |
 
-> **抽象层级**：Zapvol（产品）→ AI SDK（依赖框架）→ Harness（背后的理论）。这也是顶部 tab 的顺序——从具体向抽象下沉，一 tab 一层。
+> **抽象层级**：Zapvol（产品）→ AI SDK（依赖框架）→
+> Harness（背后的理论）。这也是顶部 tab 的顺序——从具体向抽象下沉，一 tab 一层。
 
 ---
 

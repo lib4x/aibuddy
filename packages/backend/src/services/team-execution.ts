@@ -21,8 +21,8 @@ import { DataPartEvent } from "@zapvol/common";
 import type { TeamMember } from "@zapvol/common";
 import { TEAM_MEMBER_EXCLUDED_TOOLS } from "@zapvol/common/ai/constants";
 
-import { createAgent } from "../agent/create-agent";
 import { zapvolContextSchema, type ZapvolContext } from "../agent/context";
+import { createAgent } from "../agent/create-agent";
 import type { SubagentDefinition } from "../agent/types";
 import { createScopedSandbox } from "../infra/sandbox";
 import { noopLogger, type Logger } from "../logger";

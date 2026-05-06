@@ -44,7 +44,6 @@ import FsGrep from "@/tools/components/fs-grep";
 import { FsLsComponent } from "@/tools/components/fs-ls";
 import { FsReadFileComponent } from "@/tools/components/fs-read-file";
 import { FsWriteFileComponent } from "@/tools/components/fs-write-file";
-import { ViewSkillInlineComponent } from "@/tools/components/view-skill";
 import { ReflectComponent } from "@/tools/components/reflect";
 import { ShellComponent } from "@/tools/components/shell";
 import { TaskComponent } from "@/tools/components/task";
@@ -58,6 +57,7 @@ import {
 } from "@/tools/components/team-inline";
 import { SpawnTeamComponent, SpawnTeamInline } from "@/tools/components/team-spawn";
 import { TeamStatusInline } from "@/tools/components/team-status";
+import { ViewSkillInlineComponent } from "@/tools/components/view-skill";
 import { WriteTodosComponent } from "@/tools/components/write-todos";
 
 // ── 客户端工具配置类型 ────────────────────────────────────────

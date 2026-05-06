@@ -8,8 +8,7 @@
 
 import { type ModelMessage } from "ai";
 
-import type { CompactResult } from "@zapvol/common";
-
+import type { CompactResult } from "../tools/types";
 import { OFFLOAD_DIR, TOOL_DATA_OFFLOAD_DIR } from "./config";
 import type { CachedStageSummary, CompactionDeps, CompactionStorage } from "./types";
 

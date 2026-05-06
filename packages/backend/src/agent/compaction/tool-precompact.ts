@@ -18,9 +18,8 @@
 
 import type { OnToolCallFinishEvent } from "ai";
 
-import type { CompactHint } from "@zapvol/common";
-
 import { toolRegistry } from "../tools";
+import type { CompactHint } from "../tools/types";
 import { PRECOMPACT_TRIGGER_TOKENS, TOOL_TRUNCATE_TOKENS } from "./config";
 import { offloadToolData, readCompactCache, writeCompactCache } from "./offload";
 import type { CompactionDeps } from "./types";

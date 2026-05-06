@@ -36,7 +36,8 @@ background service worker       ← 扩展内**唯一**决策点
 - **为什么经过 subagent**：10–20 步 ReAct loop 不污染主对话上下文；主 agent 收到的只是最终摘要
 - **为什么 background 是唯一决策点**：content script 会随导航销毁；只有 SW 能承载 session + WS + CDP
 - **为什么要 tab-lock**：并发 CDP 对同 tab 发真实输入会互相踩
-- **为什么没有 Approve 步骤**：内部员工无需每次确认 —— session 首次 action 自动创建，accountability 由审计日志 + 一键急停提供
+- **为什么没有 Approve 步骤**：内部员工无需每次确认 ——
+  session 首次 action 自动创建，accountability 由审计日志 + 一键急停提供
 
 ## 为什么不是 Playwright / Puppeteer
 
@@ -44,31 +45,38 @@ BUA 要解决的是：**让 agent 访问它自己拿不到 session cookie 的站
 
 - **Playwright / Puppeteer 跑 headless**，没有用户登录态。要登录就得把密码/2FA 交给 agent，安全模型崩塌
 - **`fetch()` + cookie** 同理：agent 拿不到你常驻浏览器里的 cookie，也不应该拿
-- **BUA 的选择**：借员工**已登录**的 Chrome，通过 `chrome.debugger` 发 `isTrusted=true` 的真实输入事件；信任边界靠部署域（内部）而非每次 consent
+- **BUA 的选择**：借员工**已登录**的 Chrome，通过 `chrome.debugger` 发 `isTrusted=true`
+  的真实输入事件；信任边界靠部署域（内部）而非每次 consent
 
 ## BUA 不做什么
 
 - ❌ **不做面向公众的产品** —— 内部工具，不走 Chrome Web Store；通过 GitHub Release / IT 私有渠道分发
 - ❌ **不做 headless 爬虫** —— agent 在员工眼皮底下操作，Chrome 黄条可见、popup 一键急停
 - ❌ **不做反爬军备竞赛** —— 只提供 `isTrusted=true` 的基础真实输入；站点主动屏蔽即视为 out-of-scope
-- ❌ **不做 consent / approval UI** —— 这是刻意的 UX 选择。员工无需每次 click Trust；accountability 由审计 + kill switch 提供
+- ❌ **不做 consent / approval UI** —— 这是刻意的 UX 选择。员工无需每次 click Trust；accountability 由审计 + kill
+  switch 提供
 - ❌ **不保存密码 / 2FA** —— 那是 Chrome / 员工的事；BUA 只消费已有登录态
 - ❌ **不暴露给主 agent 直用** —— 必经 `task({ subagent_type: "browser" })` subagent 包装
 
 ## 安全模型（UX 优先 · 三不变量）
 
-1. **完整审计** —— 每次 session 的 start 和 end 都 append 到 `sessionHistory`（1000 条上限，Options 页展示）。End 条目
-   带 reason / durationMs / actionCount，会话级活动可还原。并行地，`session_started` / `session_ended` /
-   `domain_blocked` / `tab_closed` / `global_stop` 等 WS event 流到服务端做运营观测，后端 `task_milestone` 事件另记
-   每个 action 的出入。**post-hoc accountability**，不是 pre-consent。
-2. **用户主导急停** —— popup 一个红色 "Stop all" 按钮，立即 detach 所有 debugger + end 所有 session + 发 `global_stop` WS event。永远一键可达。
-3. **干净生命周期** —— session 在以下情形自动结束：tab 关 / 系统 idle 30 min / 屏幕锁定 / Chrome 黄条 Cancel / SW 卸载 / blocklist 加入该 domain。**没有 TTL 倒计时**。
+1. **完整审计** —— 每次 session 的 start 和 end 都 append 到
+   `sessionHistory`（1000 条上限，Options 页展示）。End 条目带 reason / durationMs /
+   actionCount，会话级活动可还原。并行地，`session_started` / `session_ended` / `domain_blocked` / `tab_closed` /
+   `global_stop` 等 WS event 流到服务端做运营观测，后端 `task_milestone` 事件另记每个 action 的出入。**post-hoc
+   accountability**，不是 pre-consent。
+2. **用户主导急停** —— popup 一个红色 "Stop all" 按钮，立即 detach 所有 debugger + end 所有 session + 发 `global_stop`
+   WS event。永远一键可达。
+3. **干净生命周期** —— session 在以下情形自动结束：tab 关 / 系统 idle 30 min / 屏幕锁定 / Chrome 黄条 Cancel / SW 卸载 /
+   blocklist 加入该 domain。**没有 TTL 倒计时**。
 
-**Chrome 黄条** "Zapvol Browser Bridge is debugging this browser" **不可去掉** —— 这是 Chrome 的非可绕过安全信号。员工 onboarding 时告知"看到黄条 = agent 在工作；点 Cancel 可停"即可。
+**Chrome 黄条** "Zapvol Browser Bridge is debugging this browser" **不可去掉**
+—— 这是 Chrome 的非可绕过安全信号。员工 onboarding 时告知"看到黄条 = agent 在工作；点 Cancel 可停"即可。
 
 ### 边界（有意不做）
 
-- **无 per-domain allowlist UI** —— 默认任何域可访问。Options 里有 **blocklist**（默认为空），用于显式拒绝（银行、薪酬、合规敏感工具）。
+- **无 per-domain allowlist UI** —— 默认任何域可访问。Options 里有
+  **blocklist**（默认为空），用于显式拒绝（银行、薪酬、合规敏感工具）。
 - **无 Approve / Trust 按钮** —— popup 是活动监视器，不是授权面板。
 - **无 TTL 倒计时** —— session 随 tab 存活，idle / lock 仍会清理。
 - **floating ball 只在 agent 在该 tab 活跃时渲染** —— 闲置时完全不挂载。用户主动发任务走 Cmd/Ctrl-K command palette。
@@ -117,7 +125,7 @@ pnpm --filter @zapvol/bua compile  # 仅类型检查
 | **Popup**          | 工具栏图标 → 右键 → 检查                        | 活动监视 / Stop all / BUA window 显隐        |
 | **Options**        | `chrome://extensions` → 扩展程序选项 → F12      | blocklist / 审计日志                         |
 | **Sidepanel**      | 打开 sidepanel → 右键 → 检查                    | 任务实时进度 + 事件流                        |
-| **Background SW** | `chrome://extensions` → **Service worker** 链接 | WS / debugger attach/detach / session 状态机 |
+| **Background SW**  | `chrome://extensions` → **Service worker** 链接 | WS / debugger attach/detach / session 状态机 |
 | **Content Script** | 任意页面 F12 → Console 过滤 `[zapvol]`          | 浮球 / 命令面板 UI                           |
 
 > SW 显示"非活动"正常 —— MV3 空闲 terminate；点击唤醒或有消息进入都会唤醒。
@@ -129,7 +137,7 @@ pnpm --filter @zapvol/bua compile  # 仅类型检查
 
 | Action                                                           | 作用                                                                                             |
 | ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
-| `navigate(url, tabId?)`                                          | 在目标 tab 打开 URL（首次 action 自动建 session；blocklist 命中返回 `domain_blocked`）          |
+| `navigate(url, tabId?)`                                          | 在目标 tab 打开 URL（首次 action 自动建 session；blocklist 命中返回 `domain_blocked`）           |
 | `click` / `type` / `hover` / `press_key` / `scroll` / `wait_for` | 带 `uid` 或 `selector`；**uid 优先**（来自上次 extract 的 `elements`，2–3 字符，抗类名变化）     |
 | `evaluate(expression, tabId?)`                                   | 页面内跑 JS 并拿回值；自动接管 dialog 防死锁                                                     |
 | `extract(selector?, tabId?)`                                     | 返回 `{ text, markdown, elements, obstacle? }` —— markdown + AX 树 uid + 登录墙/CAPTCHA/403 判定 |
@@ -169,23 +177,24 @@ apps/bua/
 
 ## 故障排查
 
-| 现象                          | 原因                                 | 解决                                              |
-| ----------------------------- | ------------------------------------ | ------------------------------------------------- |
-| 工具栏拼图图标（不是 zapvol） | auto-icons 未跑 / 旧产物             | 重跑 `pnpm build:ext`                             |
-| `chrome.debugger.attach` 失败 | 同 tab 已开 DevTools                 | 关 DevTools 或换 tab                              |
-| 黄色"正在调试"去不掉          | Chrome 强制行为                      | 设计使然，session 结束自动消失                    |
-| Agent 收到 `domain_blocked`   | 目标域在 blocklist 里                | 视为终止错误，不要换 tab 重试                     |
-| 黄条 Cancel 后 action 静默挂  | `handleDebuggerDetached` 需清内存    | 已修：现在会同步清 `attached` 集合再 end session  |
-| Service worker 一直 inactive  | MV3 正常行为                         | 点击唤醒；消息进入也会唤醒                        |
-| popup 改代码不更新            | 非 dev 模式                          | `pnpm dev:ext` 或 `chrome://extensions` 点 🔄     |
-| Tailwind 失效                 | entrypoint 未 import                 | `main.tsx` 里有 `import "../../globals.css"`      |
-| 跨域 iframe 里的元素点不到    | CDP 默认只挂顶层 target              | iframe 用 `Target.attachToTarget`；或文档声明限制 |
+| 现象                          | 原因                              | 解决                                              |
+| ----------------------------- | --------------------------------- | ------------------------------------------------- |
+| 工具栏拼图图标（不是 zapvol） | auto-icons 未跑 / 旧产物          | 重跑 `pnpm build:ext`                             |
+| `chrome.debugger.attach` 失败 | 同 tab 已开 DevTools              | 关 DevTools 或换 tab                              |
+| 黄色"正在调试"去不掉          | Chrome 强制行为                   | 设计使然，session 结束自动消失                    |
+| Agent 收到 `domain_blocked`   | 目标域在 blocklist 里             | 视为终止错误，不要换 tab 重试                     |
+| 黄条 Cancel 后 action 静默挂  | `handleDebuggerDetached` 需清内存 | 已修：现在会同步清 `attached` 集合再 end session  |
+| Service worker 一直 inactive  | MV3 正常行为                      | 点击唤醒；消息进入也会唤醒                        |
+| popup 改代码不更新            | 非 dev 模式                       | `pnpm dev:ext` 或 `chrome://extensions` 点 🔄     |
+| Tailwind 失效                 | entrypoint 未 import              | `main.tsx` 里有 `import "../../globals.css"`      |
+| 跨域 iframe 里的元素点不到    | CDP 默认只挂顶层 target           | iframe 用 `Target.attachToTarget`；或文档声明限制 |
 
 ## 发布流程
 
-**仅走内部发布**：`pnpm build:ext` → `pnpm --filter @zapvol/bua zip` → GitHub Release / IT 私有分发页面。**不走
-Chrome Web Store** —— 带 `<all_urls>` + `debugger` + 静默执行的内部工具在 Web Store 会被驳回，而且 Store 审查与我们的
-内部部署模型也不匹配。若未来需要对外版本，需另行加回 consent UI 层，属于独立产品而非本包的重配置。
+**仅走内部发布**：`pnpm build:ext` → `pnpm --filter @zapvol/bua zip` → GitHub Release / IT 私有分发页面。**不走Chrome
+Web Store** —— 带 `<all_urls>` + `debugger` + 静默执行的内部工具在 Web
+Store 会被驳回，而且 Store 审查与我们的内部部署模型也不匹配。若未来需要对外版本，需另行加回 consent
+UI 层，属于独立产品而非本包的重配置。
 
 ## 延伸阅读
 

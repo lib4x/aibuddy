@@ -88,7 +88,10 @@ browserBridgePool.setOnUserTaskTrigger((userId, event) => {
 
 // Liveness probe — used by Railway healthcheck and load balancer.
 // Public, no auth, no DB call (DB is checked by separate /health/ready if needed).
-app.get("/health", h({}, async () => ({ ok: true })));
+app.get(
+  "/health",
+  h({}, async () => ({ ok: true })),
+);
 
 // Routes — auth handled per-route via h() declarations
 app.route("/api/auth", authRoute);

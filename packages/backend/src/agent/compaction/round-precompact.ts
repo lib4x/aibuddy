@@ -11,17 +11,18 @@
 import { isToolUIPart, type ModelMessage } from "ai";
 import { z } from "zod";
 
-import type { CompactContext, ZapvolMessage } from "@zapvol/common";
+import type { ZapvolMessage } from "@zapvol/common";
 
 import { ROUND_COMPACTION_PROMPT } from "../prompts/round-compaction-prompt";
 import { toolRegistry } from "../tools";
+import type { CompactContext } from "../tools/types";
 import { planToolCompaction } from "./compact-tool-part";
 import { ROUND_TOOL_OUTPUT_TOKENS } from "./config";
 import { offloadToSandbox } from "./offload";
-import type { CompactionDeps, Round, MessageCompaction, RoundSummary } from "./types";
-import { estimateTokens, sanitizeFileParts, toModelMessages } from "./utils/messages";
+import type { CompactionDeps, MessageCompaction, Round, RoundSummary } from "./types";
 import { formatSections } from "./utils/format";
 import { tryStructuredWithFallback } from "./utils/llm";
+import { estimateTokens, sanitizeFileParts, toModelMessages } from "./utils/messages";
 
 // ============================================================================
 // 公开 API
@@ -33,10 +34,7 @@ import { tryStructuredWithFallback } from "./utils/llm";
  * 流程：UIMessage parts 层压缩工具数据 → 转 ModelMessage → 落盘 + 送 LLM。
  * LLM 失败 → 返回 null。originalTokens / summaryTokens 从压缩 LLM 的 usage 精确获取。
  */
-export async function generateRoundSummary(
-  deps: CompactionDeps,
-  round: Round,
-): Promise<MessageCompaction | null> {
+export async function generateRoundSummary(deps: CompactionDeps, round: Round): Promise<MessageCompaction | null> {
   const log = deps.logger.child({ module: "round-precompact" });
   const { message: compacted, tokenReduction } = await compactToolParts(round.assistant, deps);
 

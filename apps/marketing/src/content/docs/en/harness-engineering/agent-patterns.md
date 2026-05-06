@@ -1,8 +1,8 @@
 ---
 title: Workflow vs. Agent
 description:
-  Agent system authors — from augmented LLMs to five workflow patterns and the autonomous agent (Anthropic's taxonomy
-  of agentic system patterns)
+  Agent system authors — from augmented LLMs to five workflow patterns and the autonomous agent (Anthropic's taxonomy of
+  agentic system patterns)
 lang: en
 order: 2
 ---

@@ -417,45 +417,41 @@ describe("prepareInitialMessages", () => {
   });
 
   describe("超大用户 tail 转文件", () => {
-    it(
-      "tail 中的巨型 text part 被写入沙箱并替换为占位符",
-      async () => {
-        // contextWindow=500 → budget=100 → tailCeiling=50 tokens
-        // 构造一段易被 tokenizer 拆散的文本（数字 + 空格，BPE 合并度低），几 K chars 稳稳 >50 tokens
-        const writes: Array<{ path: string; content: string }> = [];
-        const deps: CompactionDeps = {
-          ...createDeps(500),
-          storage: {
-            read: async () => null,
-            write: async (path, content) => {
-              writes.push({ path, content });
-            },
+    it("tail 中的巨型 text part 被写入沙箱并替换为占位符", async () => {
+      // contextWindow=500 → budget=100 → tailCeiling=50 tokens
+      // 构造一段易被 tokenizer 拆散的文本（数字 + 空格，BPE 合并度低），几 K chars 稳稳 >50 tokens
+      const writes: Array<{ path: string; content: string }> = [];
+      const deps: CompactionDeps = {
+        ...createDeps(500),
+        storage: {
+          read: async () => null,
+          write: async (path, content) => {
+            writes.push({ path, content });
           },
-        };
+        },
+      };
 
-        const hugeText = Array.from({ length: 2000 }, (_, i) => `${i % 100} `).join("");
-        const messages: ZapvolMessage[] = [
-          userMsg("u1", "prior question"),
-          assistantMsg("a1", "prior answer"),
-          { id: "u2", role: "user", parts: [{ type: "text", text: hugeText }] } as ZapvolMessage,
-        ];
-        const compactionMap = createCompactionMap(1);
+      const hugeText = Array.from({ length: 2000 }, (_, i) => `${i % 100} `).join("");
+      const messages: ZapvolMessage[] = [
+        userMsg("u1", "prior question"),
+        assistantMsg("a1", "prior answer"),
+        { id: "u2", role: "user", parts: [{ type: "text", text: hugeText }] } as ZapvolMessage,
+      ];
+      const compactionMap = createCompactionMap(1);
 
-        const result = await prepareInitialMessages(messages, compactionMap, deps);
+      const result = await prepareInitialMessages(messages, compactionMap, deps);
 
-        // 沙箱写入发生了，路径格式为 user-input-{msgId}-{partIdx}.txt
-        expect(writes.length).toBeGreaterThanOrEqual(1);
-        const tailWrite = writes.find((w) => w.path.includes("user-input-u2-0"));
-        expect(tailWrite).toBeDefined();
-        expect(tailWrite?.content).toBe(hugeText);
+      // 沙箱写入发生了，路径格式为 user-input-{msgId}-{partIdx}.txt
+      expect(writes.length).toBeGreaterThanOrEqual(1);
+      const tailWrite = writes.find((w) => w.path.includes("user-input-u2-0"));
+      expect(tailWrite).toBeDefined();
+      expect(tailWrite?.content).toBe(hugeText);
 
-        // initialModelMessages 中不再包含原文 —— 最后一条 user 消息的 text 改为占位符
-        const rendered = JSON.stringify(result.initialModelMessages);
-        expect(rendered).not.toContain(hugeText);
-        expect(rendered).toContain("offloaded to sandbox file");
-      },
-      30_000,
-    );
+      // initialModelMessages 中不再包含原文 —— 最后一条 user 消息的 text 改为占位符
+      const rendered = JSON.stringify(result.initialModelMessages);
+      expect(rendered).not.toContain(hugeText);
+      expect(rendered).toContain("offloaded to sandbox file");
+    }, 30_000);
 
     it("tail 未超阈值时不动（短消息保持原样）", async () => {
       const writes: Array<{ path: string; content: string }> = [];

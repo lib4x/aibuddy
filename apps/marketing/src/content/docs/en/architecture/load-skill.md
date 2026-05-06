@@ -9,8 +9,8 @@ order: 14
 
 ## Overview
 
-The `view_skill(name, path?)` tool implements **progressive skill loading** — a two-phase pattern that keeps the
-agent's baseline prompt small while making arbitrarily deep domain knowledge available on demand. It follows the
+The `view_skill(name, path?)` tool implements **progressive skill loading** — a two-phase pattern that keeps the agent's
+baseline prompt small while making arbitrarily deep domain knowledge available on demand. It follows the
 [agentskills.io specification](https://agentskills.io/specification).
 
 When `path` is omitted, the tool loads `SKILL.md` (full L2 instructions); when present, it reads the resource at that
@@ -131,10 +131,9 @@ shell:
 - Python packages: `pip install {packages}`
 - Node packages: `npm install -g {packages}`
 
-Package names are validated against a safe-character regex to prevent shell injection. Inside the registry, each `pip`
-/ `npm` invocation is individually `.catch`-guarded — any install failure logs a `warn` but never propagates, so a
-missing dependency surfaces later via an explicit `shell` / `python` tool error rather than failing the `view_skill`
-call.
+Package names are validated against a safe-character regex to prevent shell injection. Inside the registry, each `pip` /
+`npm` invocation is individually `.catch`-guarded — any install failure logs a `warn` but never propagates, so a missing
+dependency surfaces later via an explicit `shell` / `python` tool error rather than failing the `view_skill` call.
 
 ---
 
@@ -173,10 +172,10 @@ This prevents large skill files from bloating the client-side message payload.
 
 ## Integration Points
 
-| System            | How view_skill integrates                                                       |
-| ----------------- | ------------------------------------------------------------------------------- |
-| **Prompt (L1)**   | `prompt()` injects skill listing if `sandbox.skillsDir` is set                  |
-| **Tool Registry** | Dynamic input schema: `name` enum from scanned directory, `path` optional       |
-| **Compaction**    | `compact()` reduces path-omitted call output to metadata summary                |
-| **Client Stream** | `toClientOutput()` returns "Skill activated" stub                               |
-| **Sandbox**       | Files read through `sandbox.readFile()` — works across all providers            |
+| System            | How view_skill integrates                                                 |
+| ----------------- | ------------------------------------------------------------------------- |
+| **Prompt (L1)**   | `prompt()` injects skill listing if `sandbox.skillsDir` is set            |
+| **Tool Registry** | Dynamic input schema: `name` enum from scanned directory, `path` optional |
+| **Compaction**    | `compact()` reduces path-omitted call output to metadata summary          |
+| **Client Stream** | `toClientOutput()` returns "Skill activated" stub                         |
+| **Sandbox**       | Files read through `sandbox.readFile()` — works across all providers      |

@@ -42,11 +42,7 @@
   font-weight: 700;
   letter-spacing: -0.04em;
   color: #fff;
-  background: linear-gradient(
-    135deg,
-    var(--accent) 0%,
-    color-mix(in srgb, var(--accent) 60%, transparent) 100%
-  );
+  background: linear-gradient(135deg, var(--accent) 0%, color-mix(in srgb, var(--accent) 60%, transparent) 100%);
 }
 .cover-avatar::before {
   content: "";

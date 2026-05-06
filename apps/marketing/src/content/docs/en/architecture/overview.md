@@ -353,8 +353,8 @@ enable different deployment modes (deploy flexibility).
 
 ### Context Strategy Mapping
 
-The [Context Engineering](/docs/en/context-engineering/overview) cascade maps directly to Zapvol's compaction
-tiers and supporting subsystems:
+The [Context Engineering](/docs/en/context-engineering/overview) cascade maps directly to Zapvol's compaction tiers and
+supporting subsystems:
 
 | Harness Engineering Strategy    | Zapvol Implementation                                                                      |
 | ------------------------------- | ------------------------------------------------------------------------------------------ |
@@ -366,8 +366,8 @@ tiers and supporting subsystems:
 
 ### Augmented LLM as the Atomic Unit
 
-The basic building block defined in [Workflow vs. Agent](/docs/en/harness-engineering/agent-patterns) — retrieval + tools +
-memory wrapped in a reasoning loop — is exactly what a single `runAgentStream()` invocation produces:
+The basic building block defined in [Workflow vs. Agent](/docs/en/harness-engineering/agent-patterns) — retrieval +
+tools + memory wrapped in a reasoning loop — is exactly what a single `runAgentStream()` invocation produces:
 
 - **Retrieval**: Memory system reads + MCP resource fetches
 - **Tools**: Self-describing tools in the [Tool Registry](/docs/en/architecture/tools) + MCP-bridged tools

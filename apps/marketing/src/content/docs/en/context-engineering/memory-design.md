@@ -1,6 +1,8 @@
 ---
 title: Memory Design
-description: "Agent system authors — what survives outside the window: a taxonomy of memory types, when to write vs. when to recall, structured notes as durable planning state, and how memory invalidates"
+description:
+  "Agent system authors — what survives outside the window: a taxonomy of memory types, when to write vs. when to
+  recall, structured notes as durable planning state, and how memory invalidates"
 lang: en
 order: 3
 ---
@@ -33,15 +35,15 @@ Each question has different right answers depending on the type of memory.
 
 ![Memory taxonomy — four types and their storage locations](/docs/images/ce-memory-taxonomy.svg)
 
-Cognitive science distinguishes several memory systems — episodic, semantic, procedural, working. The same taxonomy is
-a useful guide for agent design, because the four types have genuinely different read/write patterns.
+Cognitive science distinguishes several memory systems — episodic, semantic, procedural, working. The same taxonomy is a
+useful guide for agent design, because the four types have genuinely different read/write patterns.
 
-| Type            | What it holds                              | When it's written                             | When it's read                                  | Example                                     |
-| --------------- | ------------------------------------------ | --------------------------------------------- | ----------------------------------------------- | ------------------------------------------- |
-| **Episodic**    | Events: what happened, when, with whom    | After notable events (completions, errors)    | When similar situations recur                   | "Last month's deploy broke because of X"    |
-| **Semantic**    | Facts, preferences, rules                  | When the user states or demonstrates them     | When relevant to any decision                   | "User prefers Tailwind over CSS-in-JS"      |
-| **Procedural**  | How to do something — skills, playbooks   | After learning a reliable procedure            | When the task matches a known procedure         | "How this team writes commit messages"      |
-| **Working**     | Current-task state                         | During the task                                | Throughout the task; discarded at completion    | Open file list, current plan, pending todos |
+| Type           | What it holds                           | When it's written                          | When it's read                               | Example                                     |
+| -------------- | --------------------------------------- | ------------------------------------------ | -------------------------------------------- | ------------------------------------------- |
+| **Episodic**   | Events: what happened, when, with whom  | After notable events (completions, errors) | When similar situations recur                | "Last month's deploy broke because of X"    |
+| **Semantic**   | Facts, preferences, rules               | When the user states or demonstrates them  | When relevant to any decision                | "User prefers Tailwind over CSS-in-JS"      |
+| **Procedural** | How to do something — skills, playbooks | After learning a reliable procedure        | When the task matches a known procedure      | "How this team writes commit messages"      |
+| **Working**    | Current-task state                      | During the task                            | Throughout the task; discarded at completion | Open file list, current plan, pending todos |
 
 Working memory belongs inside the context window (augmented by structured notes — see below). The other three types
 belong outside, in persistent storage.
@@ -57,8 +59,8 @@ have a piece of information to save, name what kind it is, then the write and re
   prompt skeleton often beats a retrieval round trip.
 - **Procedural is often skill-shaped.** A playbook for "deploying to staging" wants to be retrieved when the user's
   current task matches that procedure — not always.
-- **Working memory is disposable.** It costs nothing to lose between tasks; trying to persist it creates a mess of
-  stale state.
+- **Working memory is disposable.** It costs nothing to lose between tasks; trying to persist it creates a mess of stale
+  state.
 
 Confusing the types is a common failure mode. Example: putting episodic "this one PR had issue Y" into always-loaded
 semantic memory. Twenty PRs later, the system prompt is bloated with irrelevant war stories.
@@ -76,8 +78,8 @@ about the environment discovered through tools.
 
 Cheap to retrieve: small, stable, indexable by a keyword or path the agent already knows.
 
-The fuzzy middle is **conversation state mid-task** — open files, current hypothesis, pending decisions. This is
-working memory. Two choices:
+The fuzzy middle is **conversation state mid-task** — open files, current hypothesis, pending decisions. This is working
+memory. Two choices:
 
 - **Keep in window** — simple, but vulnerable to compaction.
 - **Externalize as structured notes** — durable, but adds friction.
@@ -90,15 +92,15 @@ For short tasks, keep in window. For long tasks, externalize early (see Structur
 
 When should the agent write to memory? Three triggers:
 
-| Trigger                  | Signal                                                            | Write what                                                       |
-| ------------------------ | ----------------------------------------------------------------- | ---------------------------------------------------------------- |
-| **User says so**         | "Remember that...", "From now on...", "Next time..."              | Near-verbatim, with the user's own framing                       |
-| **Correction**           | "No, don't do X", "Actually, the right answer is Y"               | The rule plus **why** — so edge cases can be judged later        |
-| **Confirmed success**    | User accepts without pushback, especially a non-obvious choice    | The approach + context ("in situation S, X worked")              |
+| Trigger               | Signal                                                         | Write what                                                |
+| --------------------- | -------------------------------------------------------------- | --------------------------------------------------------- |
+| **User says so**      | "Remember that...", "From now on...", "Next time..."           | Near-verbatim, with the user's own framing                |
+| **Correction**        | "No, don't do X", "Actually, the right answer is Y"            | The rule plus **why** — so edge cases can be judged later |
+| **Confirmed success** | User accepts without pushback, especially a non-obvious choice | The approach + context ("in situation S, X worked")       |
 
 The third trigger is the one most often missed. Saving only corrections teaches the agent what to avoid but not what to
-repeat — over time it becomes overly cautious, losing the instincts the user already validated. Save confirmed
-successes with equal weight.
+repeat — over time it becomes overly cautious, losing the instincts the user already validated. Save confirmed successes
+with equal weight.
 
 **What not to write:**
 
@@ -141,8 +143,8 @@ matching entries.
 
 Good for: large stores, episodic memory, anything where relevance is case-by-case.
 
-Bad for: memories the agent won't know to ask about. If the user said "always use British English" two weeks ago and
-the agent never calls recall, it will write American English and feel fine about it.
+Bad for: memories the agent won't know to ask about. If the user said "always use British English" two weeks ago and the
+agent never calls recall, it will write American English and feel fine about it.
 
 ### Hybrid
 
@@ -153,37 +155,37 @@ exists to retrieve.
 ### Recall budget
 
 How many memories per retrieval is a tuning parameter. Returning 20 entries fills the context with noise; returning 1
-misses cases where two memories both apply. A reasonable default is **3-5**, ranked by relevance. If the store is
-large enough that ranking is hard, consider LLM-side-query (a small model decides which memories to fetch based on the
-user's turn).
+misses cases where two memories both apply. A reasonable default is **3-5**, ranked by relevance. If the store is large
+enough that ranking is hard, consider LLM-side-query (a small model decides which memories to fetch based on the user's
+turn).
 
 ### The "doesn't know to ask" failure
 
 The subtlest recall failure is the one where the agent **should have retrieved a memory but never called the tool**.
 From the agent's perspective, nothing went wrong — it answered confidently, based on defaults. From the user's
-perspective, the agent ignored guidance it had been given. These failures are under-reported because neither party
-sees the missing memory.
+perspective, the agent ignored guidance it had been given. These failures are under-reported because neither party sees
+the missing memory.
 
 Four mechanisms reduce "doesn't know to ask" risk, in order of heaviest to lightest touch:
 
 - **Always-loaded index.** The memory index lives in the system prompt; the agent sees "there are memories named X, Y,
-  Z" on every turn. It still has to choose to recall, but at least the vocabulary is present. Works best when the
-  index is small (≤50 items).
+  Z" on every turn. It still has to choose to recall, but at least the vocabulary is present. Works best when the index
+  is small (≤50 items).
 
 - **Trigger cues in the system prompt.** Name the situations in which recall is mandatory, not optional: "Before
-  answering a question about project conventions, recall memories tagged `convention`." This converts a judgment
-  call into a rule.
+  answering a question about project conventions, recall memories tagged `convention`." This converts a judgment call
+  into a rule.
 
 - **Auto-prepend by task classification.** A lightweight classifier tags each user turn with topic labels; memories
-  whose titles match those labels are prepended to context before the agent sees the turn. Retrieval becomes
-  involuntary — the agent can't forget to call it, because it's already done.
+  whose titles match those labels are prepended to context before the agent sees the turn. Retrieval becomes involuntary
+  — the agent can't forget to call it, because it's already done.
 
-- **LLM-side-query routing.** A cheaper, faster model reads the user's turn and decides which memories to fetch;
-  results are injected as context for the main model. Effective for large stores where hand-tuning the rules above
-  becomes infeasible.
+- **LLM-side-query routing.** A cheaper, faster model reads the user's turn and decides which memories to fetch; results
+  are injected as context for the main model. Effective for large stores where hand-tuning the rules above becomes
+  infeasible.
 
-The common progression: start with (1) and (2). Add (3) only when manual recall misses are observed at rate. Reach
-for (4) when the store outgrows what the main model can pick from reliably.
+The common progression: start with (1) and (2). Add (3) only when manual recall misses are observed at rate. Reach for
+(4) when the store outgrows what the main model can pick from reliably.
 
 ---
 
@@ -191,16 +193,16 @@ for (4) when the store outgrows what the main model can pick from reliably.
 
 Working memory and structured notes solve the same problem at different scales:
 
-- **Working memory** is the task state the agent holds inside the window while it works — the current plan, the last
-  few files it touched, its pending todos. For short tasks, this is sufficient.
+- **Working memory** is the task state the agent holds inside the window while it works — the current plan, the last few
+  files it touched, its pending todos. For short tasks, this is sufficient.
 - **Structured notes** are working memory **externalized to disk** when the window can no longer hold it reliably —
   because the task is long, the context might compact, or the session might end.
 
-The two are not different types of memory; they are the **same type at different durabilities**. Notes inherit the
-role of working memory the moment the agent can't trust the window to still contain what it needs.
+The two are not different types of memory; they are the **same type at different durabilities**. Notes inherit the role
+of working memory the moment the agent can't trust the window to still contain what it needs.
 
-**Structured note-taking** is therefore a special case of memory: the agent writes **semi-permanent state files**
-during a task, then reads them back across context resets.
+**Structured note-taking** is therefore a special case of memory: the agent writes **semi-permanent state files** during
+a task, then reads them back across context resets.
 
 > The agent maintains a `NOTES.md` file it updates as it works. After a context reset, it reads the notes and continues.
 > — Anthropic, _Effective Context Engineering for AI Agents_
@@ -217,16 +219,16 @@ can carry arbitrarily long task state across context resets by externalizing it 
 
 Two design choices govern structured notes:
 
-**Immutability of completion.** Once a todo is marked done, it should not silently revert. If the agent re-plans and
-the list appears to lose a done item, treat that as a bug — the item either stays done or is explicitly deleted. This
+**Immutability of completion.** Once a todo is marked done, it should not silently revert. If the agent re-plans and the
+list appears to lose a done item, treat that as a bug — the item either stays done or is explicitly deleted. This
 prevents the "agent forgot it already did X and redid it" failure.
 
-**Write discipline.** Notes are only useful if they stay current. The best convention is: **write after each
-meaningful action**, not at the end of the task. A mid-task context reset must find the notes correct, or they become
-worse than useless.
+**Write discipline.** Notes are only useful if they stay current. The best convention is: **write after each meaningful
+action**, not at the end of the task. A mid-task context reset must find the notes correct, or they become worse than
+useless.
 
-Structured notes are the single technique most often cited as unlocking truly long-horizon agents. Agents that write
-and read disk files routinely outperform agents that try to keep everything in the window — even when the window is
+Structured notes are the single technique most often cited as unlocking truly long-horizon agents. Agents that write and
+read disk files routinely outperform agents that try to keep everything in the window — even when the window is
 theoretically large enough.
 
 ---
@@ -235,15 +237,15 @@ theoretically large enough.
 
 Memories go stale. Three mechanisms keep a memory store honest:
 
-| Mechanism         | When it applies                                              | How                                                                 |
-| ----------------- | ------------------------------------------------------------ | ------------------------------------------------------------------- |
-| **Verification**  | Memory references a specific file, flag, or function         | Before acting on it, grep / check that the thing still exists       |
-| **Correction**    | Recalled memory contradicts current observation              | Trust the observation; update or delete the memory                  |
-| **Expiration**    | Memory is time-bound (deadlines, sprint state)               | Convert relative dates to absolute when writing; decay after expiry |
+| Mechanism        | When it applies                                      | How                                                                 |
+| ---------------- | ---------------------------------------------------- | ------------------------------------------------------------------- |
+| **Verification** | Memory references a specific file, flag, or function | Before acting on it, grep / check that the thing still exists       |
+| **Correction**   | Recalled memory contradicts current observation      | Trust the observation; update or delete the memory                  |
+| **Expiration**   | Memory is time-bound (deadlines, sprint state)       | Convert relative dates to absolute when writing; decay after expiry |
 
-The common failure is **acting on stale memory without verification**. Example: memory says "use `createFoo()`
-helper", but a refactor renamed it to `makeFoo()`. If the agent retrieves the memory and acts on it without checking,
-it writes broken code and adds the original memory to a mental "trusted" list — compounding the error.
+The common failure is **acting on stale memory without verification**. Example: memory says "use `createFoo()` helper",
+but a refactor renamed it to `makeFoo()`. If the agent retrieves the memory and acts on it without checking, it writes
+broken code and adds the original memory to a mental "trusted" list — compounding the error.
 
 A good default: memory entries that name a specific identifier are a **claim that the identifier existed when written**.
 Before acting on them, verify.
@@ -252,17 +254,17 @@ Before acting on them, verify.
 
 ## Anti-Patterns
 
-> Authoring mistakes — common ways memory design goes wrong at design time. For runtime behavior that fails despite
-> good design, see [Context Management → Failure Modes](/docs/en/context-engineering/context-management#failure-modes).
+> Authoring mistakes — common ways memory design goes wrong at design time. For runtime behavior that fails despite good
+> design, see [Context Management → Failure Modes](/docs/en/context-engineering/context-management#failure-modes).
 
-| Anti-pattern                            | Why it hurts                                                                               |
-| --------------------------------------- | ------------------------------------------------------------------------------------------ |
-| **Memory as transcript**                | Writing "we talked about X today" produces zero retrieval value. Extract the insight.      |
-| **Only writing corrections**            | Agent grows overly cautious. Also save confirmed-successful approaches.                    |
-| **Unbounded store**                     | Without pruning, the index becomes too long to be useful. Cap and rotate.                  |
-| **Writing project state that code has** | `git log`, file contents, and architecture diagrams are authoritative. Don't duplicate.    |
-| **Memory without why**                  | A rule without reason can't be judged against edge cases. Always include the motivation.   |
-| **Vague recall queries**                | "Relevant memories" as a query returns noise. Prefer specific keywords tied to the task.   |
+| Anti-pattern                            | Why it hurts                                                                             |
+| --------------------------------------- | ---------------------------------------------------------------------------------------- |
+| **Memory as transcript**                | Writing "we talked about X today" produces zero retrieval value. Extract the insight.    |
+| **Only writing corrections**            | Agent grows overly cautious. Also save confirmed-successful approaches.                  |
+| **Unbounded store**                     | Without pruning, the index becomes too long to be useful. Cap and rotate.                |
+| **Writing project state that code has** | `git log`, file contents, and architecture diagrams are authoritative. Don't duplicate.  |
+| **Memory without why**                  | A rule without reason can't be judged against edge cases. Always include the motivation. |
+| **Vague recall queries**                | "Relevant memories" as a query returns noise. Prefer specific keywords tied to the task. |
 
 ---
 
@@ -270,13 +272,13 @@ Before acting on them, verify.
 
 Memory does not work alone:
 
-- **Prompt design** decides how the memory index is rendered in the skeleton, and with what description the recall
-  tool is advertised to the model. A recall tool described as "fetch old notes" gets called less than one described
-  as "retrieve prior decisions, preferences, and rules for this user and project".
+- **Prompt design** decides how the memory index is rendered in the skeleton, and with what description the recall tool
+  is advertised to the model. A recall tool described as "fetch old notes" gets called less than one described as
+  "retrieve prior decisions, preferences, and rules for this user and project".
 
-- **Context management** decides how retrieved memories are kept or pruned as the conversation progresses. A
-  retrieved memory that becomes irrelevant should age out with other tool results, not permanently inflate the
-  window. Compaction strategies must account for memory entries — preserve critical ones, drop forgotten ones.
+- **Context management** decides how retrieved memories are kept or pruned as the conversation progresses. A retrieved
+  memory that becomes irrelevant should age out with other tool results, not permanently inflate the window. Compaction
+  strategies must account for memory entries — preserve critical ones, drop forgotten ones.
 
 Memory is often the first pillar an agent outgrows. A well-designed memory system turns a one-shot assistant into an
 agent that genuinely learns over time — and until you have it, no amount of prompt tuning will get you there.
@@ -285,29 +287,28 @@ agent that genuinely learns over time — and until you have it, no amount of pr
 
 ## Measuring It
 
-Memory is the hardest pillar to evaluate because its benefits are delayed. A correct memory write pays off three
-weeks later, when recalled. Measure along these axes:
+Memory is the hardest pillar to evaluate because its benefits are delayed. A correct memory write pays off three weeks
+later, when recalled. Measure along these axes:
 
-- **Write correctness** — for a sample of writes, is the entry accurate, non-duplicative, appropriately scoped?
-  Sample manually; pattern-matching works at scale.
-- **Recall precision / recall** — did the agent retrieve the memories that were actually relevant to the turn? Over
-  a synthetic test set where you know the ground truth, measure.
-- **Recall omission** — the failure mode of "the agent should have recalled but didn't". Harder to measure because
-  it's a silent failure. Proxies: regression on tasks that worked with prior memory present.
+- **Write correctness** — for a sample of writes, is the entry accurate, non-duplicative, appropriately scoped? Sample
+  manually; pattern-matching works at scale.
+- **Recall precision / recall** — did the agent retrieve the memories that were actually relevant to the turn? Over a
+  synthetic test set where you know the ground truth, measure.
+- **Recall omission** — the failure mode of "the agent should have recalled but didn't". Harder to measure because it's
+  a silent failure. Proxies: regression on tasks that worked with prior memory present.
 - **Staleness rate** — what fraction of recalled memories references things that no longer exist? If over ~10%,
   invalidation discipline is slipping.
 - **Store growth** — a memory store that only grows is a liability. Track new writes per week and prunes per week.
 
 A practical eval: keep a synthetic "regression conversation" — a scripted multi-turn dialogue that relies on memories
-written in earlier turns. Running it periodically surfaces memory regressions the user would otherwise hit in the
-wild.
+written in earlier turns. Running it periodically surfaces memory regressions the user would otherwise hit in the wild.
 
 ---
 
 ## Related Reading
 
-- **[Prompt Design](/docs/en/context-engineering/prompt-design)** — The memory index and recall tool's description
-  live inside the system prompt. How they're framed there determines whether the agent uses memory at all.
+- **[Prompt Design](/docs/en/context-engineering/prompt-design)** — The memory index and recall tool's description live
+  inside the system prompt. How they're framed there determines whether the agent uses memory at all.
 - **[Context Management](/docs/en/context-engineering/context-management)** — Controls how retrieved memories age out
   alongside other context. A retrieved memory that becomes irrelevant should be pruned, not permanently inflate the
   window.

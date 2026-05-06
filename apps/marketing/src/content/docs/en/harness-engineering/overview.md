@@ -166,8 +166,8 @@ engineering publication that builds a specific kind of harness for a specific ki
 1. **[Workflow vs. Agent](/docs/en/harness-engineering/agent-patterns)** — Building blocks: from augmented LLMs to
    autonomous agents. The taxonomy that grounds everything else.
 
-2. **[Long-Running Agent](/docs/en/harness-engineering/long-running-harness)** — How to make agents work across
-   multiple context windows. The initializer/coder dual-agent pattern.
+2. **[Long-Running Agent](/docs/en/harness-engineering/long-running-harness)** — How to make agents work across multiple
+   context windows. The initializer/coder dual-agent pattern.
 
 3. **[Multi-Agent Harness](/docs/en/harness-engineering/multi-agent-harness)** — The GAN-inspired
    planner/generator/evaluator architecture for complex applications.
@@ -179,8 +179,7 @@ build a harness" and asking "how do we make the harness itself replaceable":
    from the hands, sessions as durable logs, interfaces that outlast any specific implementation.
 
 The cross-cutting theme — **[Context Engineering](/docs/en/context-engineering/overview)** — has its own section.
-Compaction, memory design, prompt layering, and progressive disclosure are treated there as a unified design
-discipline.
+Compaction, memory design, prompt layering, and progressive disclosure are treated there as a unified design discipline.
 
 ---
 

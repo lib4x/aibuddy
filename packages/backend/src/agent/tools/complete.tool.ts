@@ -1,6 +1,5 @@
 import { tool, zodSchema } from "ai";
 
-import type { ServerToolConfig } from "@zapvol/common";
 import {
   completeBaseConfig,
   completeInputSchema,
@@ -10,6 +9,7 @@ import {
 } from "@zapvol/common/tools/complete.tool";
 
 import type { ZapvolContext } from "../context";
+import type { ServerToolConfig } from "./types";
 
 const COMPLETE_TOOL_PROMPT = `### Delivery: \`complete\`
 

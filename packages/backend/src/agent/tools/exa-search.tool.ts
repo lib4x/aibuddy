@@ -8,7 +8,6 @@
 import { tool, zodSchema } from "ai";
 import Exa from "exa-js";
 
-import type { ServerToolConfig } from "@zapvol/common";
 import type {
   SearchCompaniesOutput,
   SearchCompaniesResult,
@@ -21,6 +20,8 @@ import {
   searchCompaniesInputSchema,
   searchPeopleInputSchema,
 } from "@zapvol/common/tools/exa-search.tool";
+
+import type { ServerToolConfig } from "./types";
 
 // ── Shared Exa client ──
 
@@ -127,13 +128,6 @@ const EXA_PEOPLE_SEARCH_DESCRIPTION = `Search for people using Exa's index of 1B
 
 export const exaPeopleSearchServerConfig: ServerToolConfig<typeof searchPeopleInputSchema, SearchPeopleOutput> = {
   ...exaPeopleSearchBaseConfig,
-  compact: (_toolName, input, output) => ({
-    output: {
-      query: input.query,
-      resultCount: output.results?.length ?? 0,
-      results: output.results?.map((r) => ({ title: r.title, url: r.url })),
-    },
-  }),
   prompt: async () => EXA_PEOPLE_SEARCH_PROMPT,
   createTools: async () => ({
     [exaPeopleSearchBaseConfig.name]: tool({
@@ -148,6 +142,13 @@ export const exaPeopleSearchServerConfig: ServerToolConfig<typeof searchPeopleIn
         return { results: results.results?.map(mapPersonResult), query };
       },
     }),
+  }),
+  compact: (_toolName, input, output) => ({
+    output: {
+      query: input.query,
+      resultCount: output.results?.length ?? 0,
+      results: output.results?.map((r) => ({ title: r.title, url: r.url })),
+    },
   }),
 };
 
@@ -173,13 +174,6 @@ const EXA_COMPANY_SEARCH_DESCRIPTION = `Search for companies using Exa's index o
 export const exaCompanySearchServerConfig: ServerToolConfig<typeof searchCompaniesInputSchema, SearchCompaniesOutput> =
   {
     ...exaCompanySearchBaseConfig,
-    compact: (_toolName, input, output) => ({
-      output: {
-        query: input.query,
-        resultCount: output.results?.length ?? 0,
-        results: output.results?.map((r) => ({ title: r.title, url: r.url })),
-      },
-    }),
     prompt: async () => EXA_COMPANY_SEARCH_PROMPT,
     createTools: async () => ({
       [exaCompanySearchBaseConfig.name]: tool({
@@ -194,5 +188,12 @@ export const exaCompanySearchServerConfig: ServerToolConfig<typeof searchCompani
           return { results: results.results?.map(mapCompanyResult), query };
         },
       }),
+    }),
+    compact: (_toolName, input, output) => ({
+      output: {
+        query: input.query,
+        resultCount: output.results?.length ?? 0,
+        results: output.results?.map((r) => ({ title: r.title, url: r.url })),
+      },
     }),
   };

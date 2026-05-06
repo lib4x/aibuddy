@@ -6,9 +6,10 @@
 import { tavily } from "@tavily/core";
 import { tool, zodSchema } from "ai";
 
-import type { ServerToolConfig } from "@zapvol/common";
 import type { TavilySearchOutput } from "@zapvol/common/tools/tavily-search.tool";
 import { tavilySearchBaseConfig, tavilySearchInputSchema } from "@zapvol/common/tools/tavily-search.tool";
+
+import type { ServerToolConfig } from "./types";
 
 const TAVILY_SEARCH_PROMPT = `### Web Search: \`tavily_search\`
 
@@ -47,17 +48,6 @@ const TAVILY_SEARCH_CONFIG = {
 
 export const tavilySearchServerConfig: ServerToolConfig<typeof tavilySearchInputSchema, TavilySearchOutput> = {
   ...tavilySearchBaseConfig,
-  compact: (_toolName, input, output) => {
-    // 保留 answer 摘要 + 每条结果的标题和链接，丢弃 content 正文
-    return {
-      output: {
-        query: input.query,
-        answer: output.answer,
-        resultCount: output.results?.length ?? 0,
-        results: output.results?.map((r) => ({ title: r.title, url: r.url })),
-      },
-    };
-  },
   prompt: async () => TAVILY_SEARCH_PROMPT,
   createTools: async () => ({
     [tavilySearchBaseConfig.name]: tool({
@@ -87,4 +77,16 @@ export const tavilySearchServerConfig: ServerToolConfig<typeof tavilySearchInput
       },
     }),
   }),
+
+  compact: (_toolName, input, output) => {
+    // 保留 answer 摘要 + 每条结果的标题和链接，丢弃 content 正文
+    return {
+      output: {
+        query: input.query,
+        answer: output.answer,
+        resultCount: output.results?.length ?? 0,
+        results: output.results?.map((r) => ({ title: r.title, url: r.url })),
+      },
+    };
+  },
 };

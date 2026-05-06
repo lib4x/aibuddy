@@ -14,29 +14,29 @@ paths:
 Banned: ✅ ❌ ⚠️ 🔥 🚀 💡 👉 🎉 🤖 ⏹ and any other pictographic / colored emoji (including `VARIATION SELECTOR-16`
 variants, e.g. `⚠︎` + U+FE0F becomes the yellow triangle `⚠️`).
 
-**Why**: emojis render inconsistently across OS / browser / terminal / RSS readers; they pull focus away from text;
-they don't translate across locales well; they clutter table cells and code comments with color the rest of the page
-doesn't have; and once present they invite more, degrading the flat-modern aesthetic the diagrams standardize on.
+**Why**: emojis render inconsistently across OS / browser / terminal / RSS readers; they pull focus away from text; they
+don't translate across locales well; they clutter table cells and code comments with color the rest of the page doesn't
+have; and once present they invite more, degrading the flat-modern aesthetic the diagrams standardize on.
 
 **Allowed substitutes**:
 
-| Use case | Replace with |
-| --- | --- |
-| Boolean tick/cross in tables | `Yes` / `No` — or a verdict word like `Safe` / `Unsafe` / `Pollutes` |
-| Good/bad labels in code comments | `// OK — ...` / `// WRONG — ...` |
-| Warning callouts | Inline text ("Careful:" / "Note:"), or a blockquote `> **Careful**: ...` |
-| Icon references in UI docs | Icon component name as text (e.g. `AlertTriangle icon`, `XCircle icon`) |
-| Bullet points | Markdown `-` list items — don't decorate with emoji bullets |
-| Tone / warmth | Written tone. Prose does the work. |
+| Use case                         | Replace with                                                             |
+| -------------------------------- | ------------------------------------------------------------------------ |
+| Boolean tick/cross in tables     | `Yes` / `No` — or a verdict word like `Safe` / `Unsafe` / `Pollutes`     |
+| Good/bad labels in code comments | `// OK — ...` / `// WRONG — ...`                                         |
+| Warning callouts                 | Inline text ("Careful:" / "Note:"), or a blockquote `> **Careful**: ...` |
+| Icon references in UI docs       | Icon component name as text (e.g. `AlertTriangle icon`, `XCircle icon`)  |
+| Bullet points                    | Markdown `-` list items — don't decorate with emoji bullets              |
+| Tone / warmth                    | Written tone. Prose does the work.                                       |
 
 **Pure typographic Unicode is fine** (not emoji): `→` `←` `⇄` `·` `—` `×` — these are glyphs not pictograms and render
 as text with the page font. When in doubt, if Windows / macOS would render it in color with the emoji font, it's an
 emoji and banned.
 
-**Enclosed alphanumerics are also fine** for **semantic numbering only** (phase markers, ordered steps): `①②③④⑤⑥⑦⑧⑨⑩ …
-⑳`. Windows / macOS / Chrome render these as regular font glyphs, not emoji font. Use when a numeric index carries
-semantic weight ("step 1 of 5", "phase ③"); do not use as bullet decoration or stylistic flourish. Plain `1.` `2.` `3.`
-remains the default for ordinary lists.
+**Enclosed alphanumerics are also fine** for **semantic numbering only** (phase markers, ordered steps):
+`①②③④⑤⑥⑦⑧⑨⑩ … ⑳`. Windows / macOS / Chrome render these as regular font glyphs, not emoji font. Use when a numeric index
+carries semantic weight ("step 1 of 5", "phase ③"); do not use as bullet decoration or stylistic flourish. Plain `1.`
+`2.` `3.` remains the default for ordinary lists.
 
 Applies to: markdown prose, tables, code comment strings inside fenced code blocks, SVG `<text>` content, Mermaid
 `Note over` strings, frontmatter `description`. Applies equally to `en/` and `zh-cn/` trees.
@@ -102,8 +102,8 @@ hooks (`h / v / h`), not bezier curves. This matches the "no curves" rule enforc
 overrides like `---\nconfig:\n  rightAngles: true\n---`. Do not add per-diagram theme directives; they break consistent
 theming.
 
-**2. Participant aliases — single line only.** Use ` · ` (middle dot, a typographic Unicode glyph) to append a subtitle
-to the actor label:
+**2. Participant aliases — single line only.** Use `·` (middle dot, a typographic Unicode glyph) to append a subtitle to
+the actor label:
 
 ```
 participant L1 as ToolLoopAgent · settings
@@ -120,12 +120,12 @@ alias position specifically is not. For unclosed / unknown tags inside labels, s
 parser — it opens a phantom element and swallows the rest of the label (and often subsequent messages). TypeScript-style
 generic notation triggers this:
 
-| Label as written | Parser sees | Outcome |
-| --- | --- | --- |
-| `ReadableStream<Uint8Array>` | Opening tag `<uint8array>` (unknown, unclosed) | Everything after `<Uint8Array>` becomes phantom child content; label truncates / breaks |
-| `ReadableStream(Uint8Array)` | Plain text | Renders correctly |
-| `ReadableStream of Uint8Array` | Plain text | Renders correctly |
-| `byte stream` | Plain text | Renders correctly |
+| Label as written               | Parser sees                                    | Outcome                                                                                 |
+| ------------------------------ | ---------------------------------------------- | --------------------------------------------------------------------------------------- |
+| `ReadableStream<Uint8Array>`   | Opening tag `<uint8array>` (unknown, unclosed) | Everything after `<Uint8Array>` becomes phantom child content; label truncates / breaks |
+| `ReadableStream(Uint8Array)`   | Plain text                                     | Renders correctly                                                                       |
+| `ReadableStream of Uint8Array` | Plain text                                     | Renders correctly                                                                       |
+| `byte stream`                  | Plain text                                     | Renders correctly                                                                       |
 
 Workarounds: use parentheses `(T)`, the word `of`, or reword. Self-closed `<br/>` remains safe because the `/` closes
 the element. This bit `end-to-end.md` — the diagram silently broke until the two generic labels were reworded.
@@ -134,10 +134,10 @@ the element. This bit `end-to-end.md` — the diagram silently broke until the t
 
 Mermaid exposes two tier-coloring mechanisms that look similar but differ sharply:
 
-| Mechanism | Visual | When to use |
-| --- | --- | --- |
-| `box rgb(...) Label` | Full-height vertical stripe spanning the grouped participants over the entire diagram height — a blanket tier background | Avoid. The saturated block dominates visually and clashes with the flat-modern aesthetic, even at low opacity. |
-| `rect rgba(R,G,B,α) ... end` | Horizontal time-slice shading wrapping a subset of messages — a phase highlight, 0 ≤ α ≤ 0.2 | Use for phase grouping. |
+| Mechanism                    | Visual                                                                                                                   | When to use                                                                                                    |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------- |
+| `box rgb(...) Label`         | Full-height vertical stripe spanning the grouped participants over the entire diagram height — a blanket tier background | Avoid. The saturated block dominates visually and clashes with the flat-modern aesthetic, even at low opacity. |
+| `rect rgba(R,G,B,α) ... end` | Horizontal time-slice shading wrapping a subset of messages — a phase highlight, 0 ≤ α ≤ 0.2                             | Use for phase grouping.                                                                                        |
 
 Pattern — wrap a phase's messages in a `rect` block plus a `Note over` header:
 
@@ -164,11 +164,11 @@ The markdown alpha is the **sole knob** — `DocsLayout.astro`'s themeCSS intent
 `rect rgba(..., 0.18)` the compound multiplied to ~5 % effective alpha and made phase tints invisible, especially on the
 white page in light mode. Don't re-introduce that multiplier without re-calibrating the whole pipeline.)
 
-**5. Complexity ceiling — when Mermaid is no longer the right tool.** If a sequence diagram has **all three** of:
-(a) ≥ 5 participants; (b) ≥ 20 messages; (c) nested `loop` blocks or `opt` blocks combined with multi-line `<br/>`
-labels on notes/messages — fall back to hand-SVG. Mermaid's uniform `messageMargin` + lack of per-row tuning makes such
-diagrams feel cramped no matter how tuned the theme. `end-to-end.md` (9 actors, 26 messages) and `lifecycle.md`
-(4 actors, 29 messages, nested loops + 9 multi-line notes) are documented fallbacks; both ship as SVG.
+**5. Complexity ceiling — when Mermaid is no longer the right tool.** If a sequence diagram has **all three** of: (a) ≥
+5 participants; (b) ≥ 20 messages; (c) nested `loop` blocks or `opt` blocks combined with multi-line `<br/>` labels on
+notes/messages — fall back to hand-SVG. Mermaid's uniform `messageMargin` + lack of per-row tuning makes such diagrams
+feel cramped no matter how tuned the theme. `end-to-end.md` (9 actors, 26 messages) and `lifecycle.md` (4 actors, 29
+messages, nested loops + 9 multi-line notes) are documented fallbacks; both ship as SVG.
 
 ### Mermaid theme alignment
 
@@ -181,8 +181,8 @@ the layout enforces consistent theming.
 
 **No per-participant styling in sequence diagrams.** Mermaid `sequenceDiagram` does not support `classDef` / `class`
 syntax — those are flowchart-only features. Participant colors are controlled globally via `themeVariables` in the
-DocsLayout runtime config. Do not attempt to add `class` statements to sequence diagrams. For tier / phase coloring,
-use the `rect rgba(...)` phase-block pattern documented above — not `box` grouping, not per-participant hacks.
+DocsLayout runtime config. Do not attempt to add `class` statements to sequence diagrams. For tier / phase coloring, use
+the `rect rgba(...)` phase-block pattern documented above — not `box` grouping, not per-participant hacks.
 
 ---
 
@@ -210,13 +210,12 @@ To work in every combination of `(OS theme × site toggle × direct-open SVG)`, 
 3. **Marker arrows need CSS classes too** — `<marker>` inside `<defs>` uses `<path>` with `fill`, which also needs a CSS
    class (e.g. `.arrow-head { fill: ... }`) — this is easy to miss
 4. **Connectors use straight lines and right-angle lines only** — use `<line>` for straight segments and `<path>` with
-   `H`/`V`/`L` commands for right-angle turns. Never use curves (`Q`, `C`, arcs) for flow arrows.
-   **Exception — Scenario F (Cycle / Loop) main rotation arrows.** When the diagram is a closed cycle (every step's
-   output feeds the next, closing back to start), the main rotation arrows MAY use elliptical-arc paths (`A` command)
-   following the same ellipse on which the step boxes sit — this conveys "rotation" in a way straight-segment polygons
-   cannot. Reject / fallback paths within the same cycle diagram still use straight or right-angle (the visual
-   contrast separates "main flow" from "exception flow"). Apply this exception only to true closed cycles — not to
-   one-way pipelines or DAGs
+   `H`/`V`/`L` commands for right-angle turns. Never use curves (`Q`, `C`, arcs) for flow arrows. **Exception — Scenario
+   F (Cycle / Loop) main rotation arrows.** When the diagram is a closed cycle (every step's output feeds the next,
+   closing back to start), the main rotation arrows MAY use elliptical-arc paths (`A` command) following the same
+   ellipse on which the step boxes sit — this conveys "rotation" in a way straight-segment polygons cannot. Reject /
+   fallback paths within the same cycle diagram still use straight or right-angle (the visual contrast separates "main
+   flow" from "exception flow"). Apply this exception only to true closed cycles — not to one-way pipelines or DAGs
 
 ---
 

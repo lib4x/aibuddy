@@ -90,8 +90,7 @@ export const DOCS_SECTIONS: SectionMeta[] = [
       "zh-cn":
         "从构建生产级 agent 的视角剖析 Vercel AI SDK 内部机制——三层 API、生命周期顺序、消息引用模型、prepareStep 语义。基于 ai@^6。",
     },
-    iconInner:
-      '<polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/>',
+    iconInner: '<polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/>',
   },
   {
     key: "harness-engineering",
@@ -126,8 +125,7 @@ export const DOCS_SECTIONS: SectionMeta[] = [
       en: "Reverse-engineer Claude Code — the reference agent harness — to extract design principles for building your own.",
       "zh-cn": "反向拆解 Claude Code 这个范例级 agent harness，沉淀可迁移到自研 agent 的设计原则。",
     },
-    iconInner:
-      '<path d="M9 18l-6-6 6-6"/><path d="M15 6l6 6-6 6"/><path d="M13 4l-2 16"/>',
+    iconInner: '<path d="M9 18l-6-6 6-6"/><path d="M15 6l6 6-6 6"/><path d="M13 4l-2 16"/>',
   },
   {
     key: "agent-skills",

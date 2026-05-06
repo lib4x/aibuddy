@@ -1,28 +1,37 @@
 ---
 title: Local Development with Grafana Cloud
-description: Opt-in stream from dev machines to Grafana Cloud via pino-loki transport — 10-minute setup, no Docker required
+description:
+  Opt-in stream from dev machines to Grafana Cloud via pino-loki transport — 10-minute setup, no Docker required
 lang: en
 order: 2
 ---
 
 ## Why plug it in locally
 
-Developers writing code want their logs streaming into Grafana Cloud already — to **observe cache hit ratio, compaction frequency, and breakpoint placement distribution while editing**, not to wait until production for the first look at those metrics. This matters most when changing cache-related code: you can run a local A/B and see the panel change immediately, instead of relying on "probably correct" intuition.
+Developers writing code want their logs streaming into Grafana Cloud already — to **observe cache hit ratio, compaction
+frequency, and breakpoint placement distribution while editing**, not to wait until production for the first look at
+those metrics. This matters most when changing cache-related code: you can run a local A/B and see the panel change
+immediately, instead of relying on "probably correct" intuition.
 
 Constraints:
 
-- **Cannot be mandatory** — devs not using Grafana Cloud must not be blocked; if env vars are unset, nothing should activate.
-- **Cannot slow the local feedback loop** — the terminal's pino-pretty colored output must stay; network failures must not stall `pnpm dev:server`.
-- **Cannot require Docker** — dev machines do not always keep Docker running; asking for a separate Alloy container is too much.
+- **Cannot be mandatory** — devs not using Grafana Cloud must not be blocked; if env vars are unset, nothing should
+  activate.
+- **Cannot slow the local feedback loop** — the terminal's pino-pretty colored output must stay; network failures must
+  not stall `pnpm dev:server`.
+- **Cannot require Docker** — dev machines do not always keep Docker running; asking for a separate Alloy container is
+  too much.
 
 ## Two paths
 
-| Path | Setup cost | Production parity | Recommended for |
-| --- | --- | --- | --- |
-| **pino-loki transport direct** (recommended) | 10 min | Medium (skips the Alloy hop) | 90% of daily dev |
-| **Local Alloy container** | 30 min + Docker | High (identical stack to prod) | Debugging Alloy config / validating label extraction |
+| Path                                         | Setup cost      | Production parity              | Recommended for                                      |
+| -------------------------------------------- | --------------- | ------------------------------ | ---------------------------------------------------- |
+| **pino-loki transport direct** (recommended) | 10 min          | Medium (skips the Alloy hop)   | 90% of daily dev                                     |
+| **Local Alloy container**                    | 30 min + Docker | High (identical stack to prod) | Debugging Alloy config / validating label extraction |
 
-**Default to pino-loki direct.** The production-parity gap is concentrated in Alloy's label extraction, batching, and retry policy — operational concerns that **do not matter to local dev**. Local dev cares about "can I see my log event on the dashboard?" Leave Alloy parity testing to staging / CI environments.
+**Default to pino-loki direct.** The production-parity gap is concentrated in Alloy's label extraction, batching, and
+retry policy — operational concerns that **do not matter to local dev**. Local dev cares about "can I see my log event
+on the dashboard?" Leave Alloy parity testing to staging / CI environments.
 
 ## The pino-loki direct approach
 
@@ -35,11 +44,13 @@ pino (app)
                                   opt-in, gated by env var
 ```
 
-The two transports run in parallel and don't interfere. pino's `worker_threads` ensure the HTTP push never blocks the main event loop.
+The two transports run in parallel and don't interfere. pino's `worker_threads` ensure the HTTP push never blocks the
+main event loop.
 
 ### Step 1: Create a Grafana Cloud account
 
-[grafana.com/auth/sign-up](https://grafana.com/auth/sign-up/create-user) — the free tier suffices: 50 GB logs + 10k metrics + 50 GB traces per month.
+[grafana.com/auth/sign-up](https://grafana.com/auth/sign-up/create-user) — the free tier suffices: 50 GB logs + 10k
+metrics + 50 GB traces per month.
 
 From the Stack management page, collect three pieces of information:
 
@@ -69,15 +80,19 @@ LOG_LOKI_LABELS_EXTRA=dev_user=jonathan
 
 **Three switch states**:
 
-| `LOG_LOKI_ENABLED` | URL/TOKEN complete? | Behavior |
-| --- | --- | --- |
-| `true` | Yes | Shipping active, normal operation |
-| `true` | No | Startup `console.warn` about missing credentials; no shipping this process |
-| `false` / unset | Don't care | URL/TOKEN never read; silently skipped |
+| `LOG_LOKI_ENABLED` | URL/TOKEN complete? | Behavior                                                                   |
+| ------------------ | ------------------- | -------------------------------------------------------------------------- |
+| `true`             | Yes                 | Shipping active, normal operation                                          |
+| `true`             | No                  | Startup `console.warn` about missing credentials; no shipping this process |
+| `false` / unset    | Don't care          | URL/TOKEN never read; silently skipped                                     |
 
-Daily workflow: set URL/TOKEN once in `.env.local` and leave them; flip `LOG_LOKI_ENABLED` between `true` and `false` to toggle — **no need to clear credentials** when you want shipping off.
+Daily workflow: set URL/TOKEN once in `.env.local` and leave them; flip `LOG_LOKI_ENABLED` between `true` and `false` to
+toggle — **no need to clear credentials** when you want shipping off.
 
-Purpose of the `dev_user` label: when multiple devs on the team have shipping enabled simultaneously, a panel query like `{dev_user="jonathan"}` lets you see only your own logs. The value **must be low-cardinality** (see [Label Cardinality Pitfalls](/docs/en/operations/overview#label-cardinality-pitfalls-required-reading)); use a fixed username or initials, never dynamic content.
+Purpose of the `dev_user` label: when multiple devs on the team have shipping enabled simultaneously, a panel query like
+`{dev_user="jonathan"}` lets you see only your own logs. The value **must be low-cardinality** (see
+[Label Cardinality Pitfalls](/docs/en/operations/overview#label-cardinality-pitfalls-required-reading)); use a fixed
+username or initials, never dynamic content.
 
 ### Step 3: Install the dependency
 
@@ -98,9 +113,7 @@ const isDev = process.env.NODE_ENV !== "production";
 
 // Two-stage gate: shipping only activates if the switch is "true" AND credentials are complete
 const lokiRequested = process.env.LOG_LOKI_ENABLED === "true";
-const lokiReady = Boolean(
-  process.env.LOG_LOKI_URL && process.env.LOG_LOKI_USER && process.env.LOG_LOKI_TOKEN,
-);
+const lokiReady = Boolean(process.env.LOG_LOKI_URL && process.env.LOG_LOKI_USER && process.env.LOG_LOKI_TOKEN);
 const lokiEnabled = lokiRequested && lokiReady;
 
 if (lokiRequested && !lokiReady) {
@@ -144,10 +157,7 @@ if (lokiEnabled) {
   });
 }
 
-const pinoLogger = pino(
-  { level: process.env.LOG_LEVEL || (isDev ? "debug" : "info") },
-  pino.transport({ targets }),
-);
+const pinoLogger = pino({ level: process.env.LOG_LEVEL || (isDev ? "debug" : "info") }, pino.transport({ targets }));
 
 function parseExtraLabels(raw: string | undefined): Record<string, string> {
   if (!raw) return {};
@@ -155,7 +165,8 @@ function parseExtraLabels(raw: string | undefined): Record<string, string> {
 }
 ```
 
-The `wrapLogger` / `createLogger` logic below this is **unchanged** — this refactor is purely additive and breaks no existing API.
+The `wrapLogger` / `createLogger` logic below this is **unchanged** — this refactor is purely additive and breaks no
+existing API.
 
 ### Step 5: Verify
 
@@ -177,31 +188,33 @@ Logs should appear within 5 seconds (`interval: 5` is the batch cycle). If nothi
 
 ## Label cardinality rules for local
 
-Same rules as production (full background in the [main doc](/docs/en/operations/overview#label-cardinality-pitfalls-required-reading)):
+Same rules as production (full background in the
+[main doc](/docs/en/operations/overview#label-cardinality-pitfalls-required-reading)):
 
-| Field | Label? | Notes |
-| --- | --- | --- |
-| `app` | Yes | Fixed: "zapvol-server" |
-| `env` | Yes | Two values: "dev" / "prod" |
-| `dev_user` | Yes | Team size; low cardinality |
-| `event` | Yes (prod) | Extracted by Alloy pipeline; local pino-loki skips this; filter by field at query time |
-| `taskId` | **No** | High cardinality (one per task) |
-| `userId` | **No** | Medium-high cardinality |
-| `traceId` | **No** | One per request |
-| Any numeric field | **No** | Continuous values |
+| Field             | Label?     | Notes                                                                                  |
+| ----------------- | ---------- | -------------------------------------------------------------------------------------- |
+| `app`             | Yes        | Fixed: "zapvol-server"                                                                 |
+| `env`             | Yes        | Two values: "dev" / "prod"                                                             |
+| `dev_user`        | Yes        | Team size; low cardinality                                                             |
+| `event`           | Yes (prod) | Extracted by Alloy pipeline; local pino-loki skips this; filter by field at query time |
+| `taskId`          | **No**     | High cardinality (one per task)                                                        |
+| `userId`          | **No**     | Medium-high cardinality                                                                |
+| `traceId`         | **No**     | One per request                                                                        |
+| Any numeric field | **No**     | Continuous values                                                                      |
 
-pino-loki by default makes every item in its `labels` config a Loki label. **Never** put `traceId` or `taskId` into `labels` — it will burn the free-tier quota on day one and collapse Loki's query performance.
+pino-loki by default makes every item in its `labels` config a Loki label. **Never** put `traceId` or `taskId` into
+`labels` — it will burn the free-tier quota on day one and collapse Loki's query performance.
 
 ## Quota management
 
 Free tier: 50 GB logs/month. Empirical estimates:
 
-| Scenario | Log volume |
-| --- | --- |
-| One typical agent task (20 steps), info+ logs | ~150-300 KB |
-| Single dev, 200 tasks/day | ~60 MB |
-| Single dev, month of active development | ~1.8 GB |
-| Whole team of 10 devs running simultaneously | ~18 GB/month |
+| Scenario                                      | Log volume   |
+| --------------------------------------------- | ------------ |
+| One typical agent task (20 steps), info+ logs | ~150-300 KB  |
+| Single dev, 200 tasks/day                     | ~60 MB       |
+| Single dev, month of active development       | ~1.8 GB      |
+| Whole team of 10 devs running simultaneously  | ~18 GB/month |
 
 **One dev nowhere near the limit**. But:
 
@@ -210,7 +223,8 @@ Free tier: 50 GB logs/month. Empirical estimates:
 
 Defensive policy:
 
-1. **pino-loki transport level fixed to `info`** — `debug` goes only to terminal, never to Loki. The code above already does this.
+1. **pino-loki transport level fixed to `info`** — `debug` goes only to terminal, never to Loki. The code above already
+   does this.
 2. Terminal `LOG_LEVEL=debug` only on demand — when investigating a specific cache miss, not as the default.
 3. Configure billing alerts in the Grafana Cloud console — early warning on quota burn.
 
@@ -218,7 +232,8 @@ Defensive policy:
 
 `.env.local` must be in `.gitignore` — the repo defaults already handle this; no extra config required.
 
-Extra safeguard: add a pre-commit hook to scan for the `glc_ey` prefix (the fixed signature of a Grafana Cloud API token) to prevent accidental commits. Simplified shell hook:
+Extra safeguard: add a pre-commit hook to scan for the `glc_ey` prefix (the fixed signature of a Grafana Cloud API
+token) to prevent accidental commits. Simplified shell hook:
 
 ```bash
 # .git/hooks/pre-commit
@@ -236,26 +251,29 @@ pino-loki has built-in retry. During a transient dev-machine network outage:
 - The terminal pino-pretty output **remains visible** — it's fully independent of pino-loki
 - Grafana Cloud will **not** receive the lost logs — logs produced during the outage are dropped locally
 
-If you need "network failure, backfill later" behavior, upgrade to the local Alloy path (Alloy has a local WAL that buffers during outages). Rarely needed for daily dev work.
+If you need "network failure, backfill later" behavior, upgrade to the local Alloy path (Alloy has a local WAL that
+buffers during outages). Rarely needed for daily dev work.
 
 ## When to upgrade to local Alloy
 
 Direct push is enough in most cases. These rare scenarios justify running an Alloy container locally:
 
-| Scenario | Why Alloy fits better |
-| --- | --- |
-| Debugging the production `config.alloy` | Locally iterate on label extraction and pipeline stages |
-| Collecting stdout from multiple containers simultaneously | One Alloy handles many services |
-| Verifying real label-cardinality impact | Alloy's `pipeline_stages` can mock production filter logic |
-| Need a local WAL for offline buffering | Direct push lacks this |
+| Scenario                                                  | Why Alloy fits better                                      |
+| --------------------------------------------------------- | ---------------------------------------------------------- |
+| Debugging the production `config.alloy`                   | Locally iterate on label extraction and pipeline stages    |
+| Collecting stdout from multiple containers simultaneously | One Alloy handles many services                            |
+| Verifying real label-cardinality impact                   | Alloy's `pipeline_stages` can mock production filter logic |
+| Need a local WAL for offline buffering                    | Direct push lacks this                                     |
 
 Upgrade path:
 
 1. Comment out `LOG_LOKI_URL` in `.env.local` (pino falls back to single-stdout output)
-2. Launch an Alloy container with the `config.alloy` from the [main doc](/docs/en/operations/overview#mode-a-grafana-cloud-free-tier-recommended-starting-point)
+2. Launch an Alloy container with the `config.alloy` from the
+   [main doc](/docs/en/operations/overview#mode-a-grafana-cloud-free-tier-recommended-starting-point)
 3. Use the **same** `config.alloy` file in prod — after local iteration, promote directly
 
 ## Related chapters
 
-- [Observability Stack Overview](/docs/en/operations/overview) — Design of the four-layer pipeline and three production deployment modes
+- [Observability Stack Overview](/docs/en/operations/overview) — Design of the four-layer pipeline and three production
+  deployment modes
 - [Observability Dashboards](/docs/en/operations/dashboards) — The four core dashboards you'll see once connected

@@ -102,4 +102,3 @@ export interface SkillAuditEvent {
   /** Activation count snapshot — set on skill_loaded / skill_loop_aborted. */
   count?: number;
 }
-

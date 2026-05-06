@@ -1,7 +1,8 @@
 import { tool, zodSchema } from "ai";
 
-import type { ServerToolConfig } from "@zapvol/common";
 import { reflectBaseConfig, reflectInputSchema, type ReflectOutput } from "@zapvol/common/tools/reflect.tool";
+
+import type { ServerToolConfig } from "./types";
 
 const REFLECT_TOOL_DESCRIPTION = `Pause to reflect on your current progress, assess whether you are on the right track, and decide on the best next step. The reflection is recorded but not shown to the user — it is a private thinking space.
 

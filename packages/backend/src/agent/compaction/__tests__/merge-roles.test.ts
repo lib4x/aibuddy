@@ -39,7 +39,9 @@ describe("mergeConsecutiveSameRole — alternation 修复", () => {
       },
       {
         role: "tool",
-        content: [{ type: "tool-result", toolCallId: "tc_Y", toolName: "grep", output: { type: "text", value: "5 matches" } }],
+        content: [
+          { type: "tool-result", toolCallId: "tc_Y", toolName: "grep", output: { type: "text", value: "5 matches" } },
+        ],
       },
     ];
 
@@ -124,11 +126,15 @@ describe("mergeConsecutiveSameRole — 边界与不变量", () => {
     const input: ModelMessage[] = [
       {
         role: "tool",
-        content: [{ type: "tool-result", toolCallId: "tc_1", toolName: "read_file", output: { type: "text", value: "..." } }],
+        content: [
+          { type: "tool-result", toolCallId: "tc_1", toolName: "read_file", output: { type: "text", value: "..." } },
+        ],
       },
       {
         role: "tool",
-        content: [{ type: "tool-result", toolCallId: "tc_2", toolName: "grep", output: { type: "text", value: "..." } }],
+        content: [
+          { type: "tool-result", toolCallId: "tc_2", toolName: "grep", output: { type: "text", value: "..." } },
+        ],
       },
     ];
 

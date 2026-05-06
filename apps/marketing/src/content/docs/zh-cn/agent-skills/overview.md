@@ -30,21 +30,30 @@ skill-name/
 
 需要做一个 Skill 的三个典型信号，任一出现都该考虑：
 
-1. **反复粘贴同一段 playbook** — 每次开始某类任务，你都把同一段步骤 / 检查清单 / 风格指南复制到对话里。这是最直接的 Skill 信号：做成 Skill，agent 下次自己想得起来用，不再依赖你手动粘贴
-2. **系统提示词 / CLAUDE.md 在膨胀** — 原本只放"项目是什么"的事实性内容，慢慢被塞进了"在 X 场景下做 Y 步骤"这类**程序性内容**。系统提示词每次调用都付 token，程序越多基线越贵 — Skill 只在用到时才加载，把这部分按需化出去
-3. **同一套规则在多 agent / 多项目复用** — 一份"合规检查清单"在 5 个 agent 里都要用，复制 5 份必有 5 份漂移。Skill 是 **单一来源 + 跨 agent 复用** 的载体
+1. **反复粘贴同一段 playbook**
+   — 每次开始某类任务，你都把同一段步骤 / 检查清单 / 风格指南复制到对话里。这是最直接的 Skill 信号：做成 Skill，agent 下次自己想得起来用，不再依赖你手动粘贴
+2. **系统提示词 / CLAUDE.md 在膨胀**
+   — 原本只放"项目是什么"的事实性内容，慢慢被塞进了"在 X 场景下做 Y 步骤"这类**程序性内容**。系统提示词每次调用都付 token，程序越多基线越贵 —
+   Skill 只在用到时才加载，把这部分按需化出去
+3. **同一套规则在多 agent / 多项目复用** — 一份"合规检查清单"在 5 个 agent 里都要用，复制 5 份必有 5 份漂移。Skill 是
+   **单一来源 + 跨 agent 复用** 的载体
 
 **以招聘行业为例**，三个信号在实践中的具体表现：
 
-- **信号 ①** — 招聘人员每次写 outreach message，都从模板库复制同一个，再人工调整岗位 / 薪资 / 语气。把模板做成 Skill（如 `outreach-senior-eng`、`outreach-passive-pm`），agent 写新 message 时按候选人画像自动选用
-- **信号 ②** — 招聘 agent 的 system prompt 起初只放公司基本信息，后来逐步塞进了 GDPR 候选人数据合规（EU）、EEOC 不利影响检查（US）、各州 / 各国薪资透明度披露规则、拒信合规措辞（GDPR 第 22 条管自动化决策 + EEOC 管歧视性措辞，双重约束）— 这些都是**程序性合规内容**，应该拆成独立 Skill 按需加载
-- **信号 ③** — 同一份"EEOC 不利影响检查清单"如果在 sourcing / screening / offer 三个阶段的 agent 里各复制一份，半年内必然出现 3 个互相漂移的版本。Skill 化后变成单一来源，谁更新谁负责
+- **信号 ①** — 招聘人员每次写 outreach message，都从模板库复制同一个，再人工调整岗位 / 薪资 / 语气。把模板做成 Skill（如
+  `outreach-senior-eng`、`outreach-passive-pm`），agent 写新 message 时按候选人画像自动选用
+- **信号 ②** — 招聘 agent 的 system
+  prompt 起初只放公司基本信息，后来逐步塞进了 GDPR 候选人数据合规（EU）、EEOC 不利影响检查（US）、各州 / 各国薪资透明度披露规则、拒信合规措辞（GDPR 第 22 条管自动化决策 +
+  EEOC 管歧视性措辞，双重约束）— 这些都是**程序性合规内容**，应该拆成独立 Skill 按需加载
+- **信号 ③** — 同一份"EEOC 不利影响检查清单"如果在 sourcing / screening /
+  offer 三个阶段的 agent 里各复制一份，半年内必然出现 3 个互相漂移的版本。Skill 化后变成单一来源，谁更新谁负责
 
 招聘只是一个示例 — 任何**流程化 + 多角色 + 合规约束**的行业（医疗、法务、金融客服、保险）都能套同样的模式：把反复使用的程序性内容做成 Skill。
 
 ---
 
-Skill 不是"另一种 prompt 的容器"，而是把"何时加载"这一动作从**静态拼接**转成**运行时决策**的工具 — 这是它和"把 markdown 拼进 system prompt"的根本区别。下一节展开这个运行时决策的具体机制。
+Skill 不是"另一种 prompt 的容器"，而是把"何时加载"这一动作从**静态拼接**转成**运行时决策**的工具 — 这是它和"把 markdown 拼进 system
+prompt"的根本区别。下一节展开这个运行时决策的具体机制。
 
 ---
 
@@ -65,7 +74,7 @@ Skill 不是"另一种 prompt 的容器"，而是把"何时加载"这一动作�
 
 | 方式             | 每次调用的 Token | 加载时机                |
 | ---------------- | ---------------- | ----------------------- |
-| 单体式系统提示词 | ~10,000          | 每次调用，所有Skill      |
+| 单体式系统提示词 | ~10,000          | 每次调用，所有Skill     |
 | 渐进式披露       | ~1,000 基线      | L1 始终加载；L2/L3 按需 |
 
 基线上下文减少约 **90%**，且需要时完整功能随时可用。
@@ -107,12 +116,12 @@ A helpful checklist for content.
 
 ### 跨层级分配内容
 
-| 内容类型            | 应该放在          | 原因                       |
-| ------------------- | ----------------- | -------------------------- |
+| 内容类型             | 应该放在          | 原因                       |
+| -------------------- | ----------------- | -------------------------- |
 | Skill身份 + 触发条件 | L1（frontmatter） | Agent 需要这些来判断相关性 |
-| 分步工作流          | L2（指令）        | 每次Skill激活时加载一次     |
-| 详细参考资料        | L3（references/） | 按步骤加载，保持 L2 精简   |
-| 输出模板            | L3（assets/）     | 仅在生成时需要             |
+| 分步工作流           | L2（指令）        | 每次Skill激活时加载一次    |
+| 详细参考资料         | L3（references/） | 按步骤加载，保持 L2 精简   |
+| 输出模板             | L3（assets/）     | 仅在生成时需要             |
 
 核心原则：**将细节下沉**。如果指令超过几百字，将详细知识移到
 `references/`，让指令指向它。Agent 只在实际需要特定文件时才支付 L3 的 token 开销。
@@ -121,13 +130,14 @@ A helpful checklist for content.
 
 ## Skill类型
 
-Skill从简单的内联定义到自扩展的Meta Skill，形式多样。每种类型使用相同的 SKILL.md 格式，但在存放位置、共享方式和功能上有所不同。
+Skill从简单的内联定义到自扩展的Meta
+Skill，形式多样。每种类型使用相同的 SKILL.md 格式，但在存放位置、共享方式和功能上有所不同。
 
-| 类型       | 来源                          | 可复用性             | 最适合                 |
-| ---------- | ----------------------------- | -------------------- | ---------------------- |
-| **内联**   | 代码（配置对象、字典）        | 单个 Agent           | 简单检查清单、稳定规则 |
-| **文件化** | 本地目录（SKILL.md + 子目录） | 任何遵循规范的 Agent | 需要参考文档的复杂Skill |
-| **外部**   | 社区仓库                      | 跨 Agent 可移植      | 他人已经写好的Skill     |
+| 类型           | 来源                          | 可复用性             | 最适合                  |
+| -------------- | ----------------------------- | -------------------- | ----------------------- |
+| **内联**       | 代码（配置对象、字典）        | 单个 Agent           | 简单检查清单、稳定规则  |
+| **文件化**     | 本地目录（SKILL.md + 子目录） | 任何遵循规范的 Agent | 需要参考文档的复杂Skill |
+| **外部**       | 社区仓库                      | 跨 Agent 可移植      | 他人已经写好的Skill     |
 | **Meta Skill** | 内联 + L3 资源                | 自扩展               | 按需生成新Skill         |
 
 **内联Skill**将知识直接嵌入代码。适用于不会被复用的小型项目特定规则。
@@ -136,14 +146,17 @@ Skill从简单的内联定义到自扩展的Meta Skill，形式多样。每种�
 子目录。目录名必须与 frontmatter 中的 `name`
 字段匹配。设计上将知识分为 L2（告诉 Agent 执行哪些步骤的指令）和 L3（每步的详细参考资料）。
 
-**外部Skill**是来自项目外部的文件化Skill — 通常来自社区仓库。由于所有Skill遵循 agentskills.io 规范，任何人编写的Skill都能在任何兼容的 Agent 中使用。工作流：查找、下载到
+**外部Skill**是来自项目外部的文件化Skill
+— 通常来自社区仓库。由于所有Skill遵循 agentskills.io 规范，任何人编写的Skill都能在任何兼容的 Agent 中使用。工作流：查找、下载到
 `skills/` 文件夹、审查、加载。
 
-**Meta Skill**教会 Agent 如何生成新的 SKILL.md 文件。配备Meta Skill的 Agent 具备自扩展能力：它可以在运行时编写新的Skill定义来扩展自身能力。
+**Meta Skill**教会 Agent 如何生成新的 SKILL.md 文件。配备Meta
+Skill的 Agent 具备自扩展能力：它可以在运行时编写新的Skill定义来扩展自身能力。
 
 ![Meta Skill 模式](/docs/images/skill-design/pattern-meta-skill_zh.svg)
 
-Meta Skill的指令（L2）定义生成有效 SKILL.md 文件的规则 — 命名约定、frontmatter 要求、指令结构。其引用（L3）包含 agentskills.io 规范本身和一个可用的示例Skill。
+Meta
+Skill的指令（L2）定义生成有效 SKILL.md 文件的规则 — 命名约定、frontmatter 要求、指令结构。其引用（L3）包含 agentskills.io 规范本身和一个可用的示例Skill。
 
 当被要求创建新Skill时，Agent 会：
 
@@ -159,7 +172,8 @@ Meta Skill的关键设计规则：
 - **指令**应清晰、分步骤
 - **细节放入 references/** — SKILL.md 保持在 500 行以内
 
-生成的Skill遵循同一套 agentskills.io 规范 — 它们能在任何兼容的 Agent 工具中使用。随着时间推移，Meta Skill创建新Skill，这些Skill被测试和优化，最好的提交到团队Skill库 — 一个由 Agent 驱动的能力构建飞轮。
+生成的Skill遵循同一套 agentskills.io 规范 — 它们能在任何兼容的 Agent 工具中使用。随着时间推移，Meta
+Skill创建新Skill，这些Skill被测试和优化，最好的提交到团队Skill库 — 一个由 Agent 驱动的能力构建飞轮。
 
 ```
 skill/
@@ -180,8 +194,8 @@ Wrapper、Generator、Reviewer、Inversion、Pipeline），请参阅[设计模�
 
 ![多Skill组合](/docs/images/skill-design/multi-skill-composition_zh.svg)
 
-例如，被要求"写一篇博客引言并确保 SEO 友好"时，Agent 可以并行加载 `blog-writer` 和 `seo-checklist`
-两个Skill — 无需被告知要加载两个。L1 描述提供了足够的上下文来判断两者都相关。
+例如，被要求"写一篇博客引言并确保 SEO 友好"时，Agent 可以并行加载 `blog-writer` 和 `seo-checklist` 两个Skill
+— 无需被告知要加载两个。L1 描述提供了足够的上下文来判断两者都相关。
 
 同样重要的是负面案例：当被问到一个不具备的能力时，设计良好的 Agent 会检查 L1 列表并回复没有匹配的Skill。不产生幻觉，不假装具备不存在的能力。
 
@@ -197,15 +211,16 @@ Wrapper、Generator、Reviewer、Inversion、Pipeline），请参阅[设计模�
 | google-gemini/gemini-skills                                                  | 官方 Gemini API 最佳实践   |
 | vercel-labs/agent-skills                                                     | React、Next.js、部署模式   |
 | supabase/agent-skills                                                        | Postgres 优化指南          |
-| anthropics/skills                                                            | 生产级文档Skill             |
-| [awesome-claude-skills](https://github.com/ComposioHQ/awesome-claude-skills) | 100+ 按领域分类的Skill      |
+| anthropics/skills                                                            | 生产级文档Skill            |
+| [awesome-claude-skills](https://github.com/ComposioHQ/awesome-claude-skills) | 100+ 按领域分类的Skill     |
 
 ### 存储约定
 
 - **项目级**（`<project>/.agents/skills/`）— 团队共享的Skill，随代码库管理
 - **用户级**（`~/.agents/skills/`）— 个人Skill，跨所有项目使用
 
-Skill可用 git 进行版本控制。团队可以维护共享的Skill库，标签化发布，并加载到任何遵循规范的 Agent 中。随着Meta Skill生成的新Skill被测试和优化，Skill库在无需人工编写的情况下持续增长 — 一个由 Agent 驱动的能力构建飞轮。
+Skill可用 git 进行版本控制。团队可以维护共享的Skill库，标签化发布，并加载到任何遵循规范的 Agent 中。随着Meta
+Skill生成的新Skill被测试和优化，Skill库在无需人工编写的情况下持续增长 — 一个由 Agent 驱动的能力构建飞轮。
 
 ---
 
@@ -213,8 +228,10 @@ Skill可用 git 进行版本控制。团队可以维护共享的Skill库，标�
 
 按你的角色分流：
 
-- 想学**如何写一个 Skill** → [设计模式](/docs/zh-cn/agent-skills/design-patterns)（5 种结构模板）+ [编写指南](/docs/zh-cn/agent-skills/writing-skills)（起草 → 测试 → 迭代的作者循环）
-- 想把 **Skill 机制集成进自己的 agent 系统** → [集成指南](/docs/zh-cn/agent-skills/integrating-skills)（顶层架构选择、7 个核心决策、自动进化飞轮）
+- 想学**如何写一个 Skill** → [设计模式](/docs/zh-cn/agent-skills/design-patterns)（5 种结构模板）+
+  [编写指南](/docs/zh-cn/agent-skills/writing-skills)（起草 → 测试 → 迭代的作者循环）
+- 想把 **Skill 机制集成进自己的 agent 系统** →
+  [集成指南](/docs/zh-cn/agent-skills/integrating-skills)（顶层架构选择、7 个核心决策、自动进化飞轮）
 
 ---
 

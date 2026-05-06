@@ -12,10 +12,11 @@
 import { tool, zodSchema } from "ai";
 import { z } from "zod";
 
-import { TOOL_NAME_TOOL_SEARCH, type ServerToolConfig } from "@zapvol/common";
+import { TOOL_NAME_TOOL_SEARCH } from "@zapvol/common";
 
 import type { ZapvolContext } from "../context";
 import type { DiscoverableToolEntry } from "../tool-discovery";
+import type { ServerToolConfig } from "./types";
 
 // ── Input / Output schemas ──────────────────────────────────────
 

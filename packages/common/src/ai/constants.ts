@@ -286,8 +286,8 @@ export const TOOL_CONFIG_METAS: readonly ToolConfigMeta[] = [
   },
   {
     key: TOOL_NAME_VIEW_SKILL,
-    label: "Load Skill",
-    description: "Load skill documentation on demand when a task needs it",
+    label: "View Skill",
+    description: "View skill documentation on demand when a task needs it",
     group: "advanced",
     icon: "mdi:book-open-variant",
   },

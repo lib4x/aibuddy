@@ -7,7 +7,8 @@ order: 2
 
 ## 为什么要在本地就接
 
-Dev 写代码的同时希望自己的日志直接流进 Grafana Cloud，为了**边开发边观察 cache hit ratio、压缩触发频率、断点落位分布**——不是等部署到生产才第一次看见这些指标。在改 cache 相关代码的 PR 里尤其重要：可以在本机跑对照实验，立刻看到面板数据变化，而不是靠"应该正常吧"的主观判断。
+Dev 写代码的同时希望自己的日志直接流进 Grafana Cloud，为了**边开发边观察 cache hit
+ratio、压缩触发频率、断点落位分布**——不是等部署到生产才第一次看见这些指标。在改 cache 相关代码的 PR 里尤其重要：可以在本机跑对照实验，立刻看到面板数据变化，而不是靠"应该正常吧"的主观判断。
 
 约束：
 
@@ -17,12 +18,13 @@ Dev 写代码的同时希望自己的日志直接流进 Grafana Cloud，为了**
 
 ## 两条路径的选择
 
-| 路径 | 启动成本 | 生产同构度 | 推荐场景 |
-| --- | --- | --- | --- |
-| **pino-loki transport 直推**（推荐） | 10 分钟 | 中（跳过了 Alloy 这一层） | 90% 日常 dev |
-| **本地 Alloy 容器** | 30 分钟 + Docker | 高（跟生产完全同栈） | 调试 Alloy 配置 / 验证 label 提取规则 |
+| 路径                                 | 启动成本         | 生产同构度                | 推荐场景                              |
+| ------------------------------------ | ---------------- | ------------------------- | ------------------------------------- |
+| **pino-loki transport 直推**（推荐） | 10 分钟          | 中（跳过了 Alloy 这一层） | 90% 日常 dev                          |
+| **本地 Alloy 容器**                  | 30 分钟 + Docker | 高（跟生产完全同栈）      | 调试 Alloy 配置 / 验证 label 提取规则 |
 
-**默认选 pino-loki 直推**。生产同构度的差异集中在 Alloy 的 label 提取、batching、retry 策略等运维关注点——这些**不是本地 dev 的关注点**，本地关注的是"我的日志事件能不能在面板上看到"。Alloy 留给 staging / CI 环境做 production-parity 测试。
+**默认选 pino-loki 直推**。生产同构度的差异集中在 Alloy 的 label 提取、batching、retry 策略等运维关注点——这些**不是本地 dev 的关注点**，本地关注的是"我的日志事件能不能在面板上看到"。Alloy 留给 staging
+/ CI 环境做 production-parity 测试。
 
 ## pino-loki 直推方案
 
@@ -39,7 +41,8 @@ pino (app)
 
 ### Step 1：开 Grafana Cloud 账号
 
-[grafana.com/auth/sign-up](https://grafana.com/auth/sign-up/create-user) 免费档即可：每月 50 GB logs + 10K metrics + 50 GB traces。
+[grafana.com/auth/sign-up](https://grafana.com/auth/sign-up/create-user) 免费档即可：每月 50 GB logs + 10K metrics + 50
+GB traces。
 
 进入 Stack 管理页面，记下三项信息：
 
@@ -68,15 +71,17 @@ LOG_LOKI_LABELS_EXTRA=dev_user=jonathan
 
 **三档开关语义**：
 
-| `LOG_LOKI_ENABLED` | URL/TOKEN 是否齐全 | 行为 |
-| --- | --- | --- |
-| `true` | 是 | 推送启用，正常工作 |
-| `true` | 否 | 启动时 `console.warn` 提示缺凭据，本次进程不推送 |
-| `false` / 未设置 | 随意 | 不读 URL/TOKEN，静默跳过 |
+| `LOG_LOKI_ENABLED` | URL/TOKEN 是否齐全 | 行为                                             |
+| ------------------ | ------------------ | ------------------------------------------------ |
+| `true`             | 是                 | 推送启用，正常工作                               |
+| `true`             | 否                 | 启动时 `console.warn` 提示缺凭据，本次进程不推送 |
+| `false` / 未设置   | 随意               | 不读 URL/TOKEN，静默跳过                         |
 
-日常工作流：`.env.local` 里把 URL/TOKEN 配置一次放着，需要上报时 `LOG_LOKI_ENABLED=true`，不需要时改成 `false`——**不用清空凭据**。
+日常工作流：`.env.local` 里把 URL/TOKEN 配置一次放着，需要上报时 `LOG_LOKI_ENABLED=true`，不需要时改成
+`false`——**不用清空凭据**。
 
-`dev_user` label 的用途：团队里多个 dev 同时启用时，面板查询可以用 `{dev_user="jonathan"}` 只看自己的日志，避免互相干扰。值**必须是低基数的**（见[Label Cardinality 陷阱](/docs/zh-cn/operations/overview#label-cardinality-陷阱必读)），用固定 username 或 initials，不要填动态内容。
+`dev_user` label 的用途：团队里多个 dev 同时启用时，面板查询可以用 `{dev_user="jonathan"}`
+只看自己的日志，避免互相干扰。值**必须是低基数的**（见[Label Cardinality 陷阱](/docs/zh-cn/operations/overview#label-cardinality-陷阱必读)），用固定 username 或 initials，不要填动态内容。
 
 ### Step 3：装依赖
 
@@ -97,9 +102,7 @@ const isDev = process.env.NODE_ENV !== "production";
 
 // 两档判断：必须 LOG_LOKI_ENABLED=true 且凭据齐全才推送
 const lokiRequested = process.env.LOG_LOKI_ENABLED === "true";
-const lokiReady = Boolean(
-  process.env.LOG_LOKI_URL && process.env.LOG_LOKI_USER && process.env.LOG_LOKI_TOKEN,
-);
+const lokiReady = Boolean(process.env.LOG_LOKI_URL && process.env.LOG_LOKI_USER && process.env.LOG_LOKI_TOKEN);
 const lokiEnabled = lokiRequested && lokiReady;
 
 if (lokiRequested && !lokiReady) {
@@ -142,10 +145,7 @@ if (lokiEnabled) {
   });
 }
 
-const pinoLogger = pino(
-  { level: process.env.LOG_LEVEL || (isDev ? "debug" : "info") },
-  pino.transport({ targets }),
-);
+const pinoLogger = pino({ level: process.env.LOG_LEVEL || (isDev ? "debug" : "info") }, pino.transport({ targets }));
 
 function parseExtraLabels(raw: string | undefined): Record<string, string> {
   if (!raw) return {};
@@ -177,29 +177,30 @@ pnpm dev:server
 
 跟生产同样的规则（完整背景见[主文档](/docs/zh-cn/operations/overview#label-cardinality-陷阱必读)）：
 
-| 字段 | 能做 label 吗 | 备注 |
-| --- | --- | --- |
-| `app` | 是 | 固定"zapvol-server" |
-| `env` | 是 | "dev" / "prod" 两值 |
-| `dev_user` | 是 | 团队人数，低基数 |
-| `event` | 是 | 在 Alloy 的 pipeline 阶段从 JSON 提取；本地 pino-loki 暂不做，查询时用字段过滤 |
-| `taskId` | **不可** | 高基数（每任务一个） |
-| `userId` | **不可** | 中高基数 |
-| `traceId` | **不可** | 每请求一个 |
-| 任何数值字段 | **不可** | 连续值 |
+| 字段         | 能做 label 吗 | 备注                                                                           |
+| ------------ | ------------- | ------------------------------------------------------------------------------ |
+| `app`        | 是            | 固定"zapvol-server"                                                            |
+| `env`        | 是            | "dev" / "prod" 两值                                                            |
+| `dev_user`   | 是            | 团队人数，低基数                                                               |
+| `event`      | 是            | 在 Alloy 的 pipeline 阶段从 JSON 提取；本地 pino-loki 暂不做，查询时用字段过滤 |
+| `taskId`     | **不可**      | 高基数（每任务一个）                                                           |
+| `userId`     | **不可**      | 中高基数                                                                       |
+| `traceId`    | **不可**      | 每请求一个                                                                     |
+| 任何数值字段 | **不可**      | 连续值                                                                         |
 
-pino-loki 默认把 `labels` 配置里列的所有项作为 Loki label。**绝对不要**把 `traceId` 或 `taskId` 放进 `labels` —— 会在第一天就烧掉免费档配额并让 Loki 性能崩溃。
+pino-loki 默认把 `labels` 配置里列的所有项作为 Loki label。**绝对不要**把 `traceId` 或 `taskId` 放进 `labels`
+—— 会在第一天就烧掉免费档配额并让 Loki 性能崩溃。
 
 ## 配额管理
 
 免费档 50 GB logs / 月。实测估算：
 
-| 场景 | 日志量 |
-| --- | --- |
+| 场景                                      | 日志量      |
+| ----------------------------------------- | ----------- |
 | 一次典型 agent 任务（20 step） info+ 日志 | ~150-300 KB |
-| 单 dev 一天 200 次任务 | ~60 MB |
-| 单 dev 一整月活跃开发 | ~1.8 GB |
-| 整个团队 10 dev 同时开启 | ~18 GB/月 |
+| 单 dev 一天 200 次任务                    | ~60 MB      |
+| 单 dev 一整月活跃开发                     | ~1.8 GB     |
+| 整个团队 10 dev 同时开启                  | ~18 GB/月   |
 
 **单 dev 远远用不完**。但：
 
@@ -216,7 +217,8 @@ pino-loki 默认把 `labels` 配置里列的所有项作为 Loki label。**绝�
 
 `.env.local` 必须在 `.gitignore`——仓库默认已处理，不需额外配置。
 
-额外建议：加一条 pre-commit 钩子扫 `glc_ey` 前缀字符串（Grafana Cloud API token 的固定特征）防止意外 commit。简化版 shell 示意：
+额外建议：加一条 pre-commit 钩子扫 `glc_ey` 前缀字符串（Grafana Cloud API
+token 的固定特征）防止意外 commit。简化版 shell 示意：
 
 ```bash
 # .git/hooks/pre-commit
@@ -240,17 +242,18 @@ pino-loki 有内置 retry。dev 机短暂断网时：
 
 直推够用，只有以下极少数场景值得起 Alloy 容器：
 
-| 场景 | 为什么 Alloy 更合适 |
-| --- | --- |
-| 调试生产用的 `config.alloy` 配置 | 本地能反复试 label 提取规则、pipeline 阶段 |
-| 同时采集 Docker 里其他服务的 stdout | 单 Alloy 容器统采多服务 |
-| 验证 label cardinality 真实影响 | Alloy 的 `pipeline_stages` 能 mock 生产过滤逻辑 |
-| 需要本地 WAL 缓存应对断网 | 直推没有这个 |
+| 场景                                | 为什么 Alloy 更合适                             |
+| ----------------------------------- | ----------------------------------------------- |
+| 调试生产用的 `config.alloy` 配置    | 本地能反复试 label 提取规则、pipeline 阶段      |
+| 同时采集 Docker 里其他服务的 stdout | 单 Alloy 容器统采多服务                         |
+| 验证 label cardinality 真实影响     | Alloy 的 `pipeline_stages` 能 mock 生产过滤逻辑 |
+| 需要本地 WAL 缓存应对断网           | 直推没有这个                                    |
 
 升级路径：
 
 1. 在 `.env.local` 里注释掉 `LOG_LOKI_URL`（pino 回到单 stdout 输出）
-2. 起一个 Alloy 容器按[主文档](/docs/zh-cn/operations/overview#形态-a-grafana-cloud-免费档推荐起步)里的 `config.alloy` 配置
+2. 起一个 Alloy 容器按[主文档](/docs/zh-cn/operations/overview#形态-a-grafana-cloud-免费档推荐起步)里的 `config.alloy`
+   配置
 3. 跟生产配置**用同一份** `config.alloy`——本地调试后直接 promote
 
 ## 相关章节

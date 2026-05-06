@@ -8,7 +8,6 @@
 import { tool, zodSchema } from "ai";
 import { z } from "zod";
 
-import type { ServerToolConfig } from "@zapvol/common";
 import {
   TOOL_NAME_EDIT_FILE,
   TOOL_NAME_FILESYSTEM,
@@ -29,6 +28,7 @@ import {
 
 import type { ZapvolContext } from "../context";
 import { compactFilesystemOutput } from "./filesystem.compact";
+import type { ServerToolConfig } from "./types";
 
 const FILESYSTEM_PROMPT = `### Filesystem Tools \`ls\`, \`read_file\`, \`write_file\`, \`edit_file\`, \`glob\`, \`grep\`
 
@@ -55,11 +55,6 @@ export const filesystemServerConfig: ServerToolConfig<
   name: TOOL_NAME_FILESYSTEM,
   requiredCapabilities: ["fileOps"],
   prompt: async () => FILESYSTEM_PROMPT,
-
-  // LLM 驱动的压缩——见 filesystem.compact.ts。
-  // 结构化字段（path / 行数 / 大小 / 计数）永远保留做回读锚点；
-  // LLM 失败会自动降级到纯结构化输出（等价于旧版行为）。
-  compact: (toolName, input, output, hint, ctx) => compactFilesystemOutput(toolName, input, output, hint, ctx),
 
   createTools: async () => ({
     [TOOL_NAME_LS]: tool({
@@ -122,4 +117,9 @@ export const filesystemServerConfig: ServerToolConfig<
       },
     }),
   }),
+
+  // LLM 驱动的压缩——见 filesystem.compact.ts。
+  // 结构化字段（path / 行数 / 大小 / 计数）永远保留做回读锚点；
+  // LLM 失败会自动降级到纯结构化输出（等价于旧版行为）。
+  compact: (toolName, input, output, hint, ctx) => compactFilesystemOutput(toolName, input, output, hint, ctx),
 };

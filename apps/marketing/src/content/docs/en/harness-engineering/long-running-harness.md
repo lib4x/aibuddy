@@ -118,10 +118,9 @@ previous session's context window.
 
 - **Session 1 (Initializer)** — Create `init.sh`, generate the comprehensive feature list, write `claude-progress.txt`,
   and make the initial git commit.
-- **Sessions 2..N (Coding Agent)** — Read progress + git log, select the next incomplete feature, run `init.sh` to
-  start the dev environment, baseline-test existing features, implement the selected feature, verify end-to-end, and
-  update progress + git commit. When context is exhausted, a new session starts with full state inherited from the
-  artifacts.
+- **Sessions 2..N (Coding Agent)** — Read progress + git log, select the next incomplete feature, run `init.sh` to start
+  the dev environment, baseline-test existing features, implement the selected feature, verify end-to-end, and update
+  progress + git commit. When context is exhausted, a new session starts with full state inherited from the artifacts.
 
 ---
 

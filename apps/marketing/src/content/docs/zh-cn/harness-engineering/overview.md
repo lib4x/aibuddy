@@ -149,8 +149,8 @@ Anthropic 关于 Agent 开发的思考经历了四篇不同的发表物，每篇
 4. **[托管 Agent (Managed Agents)](/docs/zh-cn/harness-engineering/managed-agents)**
    — 规模化基础设施：将大脑与双手解耦、会话作为持久日志、以及超越任何具体实现的接口。
 
-横贯主题 **[Context Engineering](/docs/zh-cn/context-engineering/overview)** 独立成章 —
-压缩、记忆设计、提示词分层与渐进式披露，在那里被作为一个统一的设计学科集中阐述。
+横贯主题 **[Context Engineering](/docs/zh-cn/context-engineering/overview)**
+独立成章 —压缩、记忆设计、提示词分层与渐进式披露，在那里被作为一个统一的设计学科集中阐述。
 
 ---
 

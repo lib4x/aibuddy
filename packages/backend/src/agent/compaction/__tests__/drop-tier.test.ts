@@ -1,11 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import {
-  ContextLengthError,
-  CONTEXT_LENGTH_CODE,
-  describeContextLength,
-  isContextLengthError,
-} from "../tiers/drop";
+import { CONTEXT_LENGTH_CODE, ContextLengthError, describeContextLength, isContextLengthError } from "../tiers/drop";
 import { makeRoundDropPlaceholder } from "../tiers/round";
 import { makeDropLinearPlaceholder, makeDropStageSummary } from "../tiers/segment";
 import { makeDropToolCacheEntry } from "../tiers/tool";
@@ -52,11 +47,7 @@ describe("makeDropStageSummary — D1 drop placeholder", () => {
   });
 
   it("列出 tool 名称 + 数量统计", () => {
-    const parts = [
-      toolPart("read_file", "tc_1"),
-      toolPart("read_file", "tc_2"),
-      toolPart("grep", "tc_3"),
-    ];
+    const parts = [toolPart("read_file", "tc_1"), toolPart("read_file", "tc_2"), toolPart("grep", "tc_3")];
     const group = makeGroup(parts);
     const result = makeDropStageSummary(group);
 

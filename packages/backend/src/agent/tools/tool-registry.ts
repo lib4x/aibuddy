@@ -9,9 +9,10 @@
 
 import type { ToolSet } from "ai";
 
-import type { CompactContext, CompactHint, CompactResult, SandboxCapabilities, ServerToolConfig } from "@zapvol/common";
+import type { SandboxCapabilities } from "@zapvol/common";
 
 import type { ZapvolContext } from "../context";
+import type { CompactContext, CompactHint, CompactResult, ServerToolConfig } from "./types";
 
 // ============================================================================
 // Types

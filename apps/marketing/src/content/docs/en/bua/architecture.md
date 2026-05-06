@@ -9,15 +9,15 @@ order: 3
 
 ## End-to-End Flow
 
-One `browser` tool call traverses five layers — from the main agent delegating via `task`, through the
-schema-validated WebSocket envelope, into the extension's consent gate, down the CDP branch matching the action,
-and onto the real Chrome tab. The three load-bearing mechanisms (security invariants, uid cache lifecycle,
-obstacle detection) are called out at the bottom because they span layers.
+One `browser` tool call traverses five layers — from the main agent delegating via `task`, through the schema-validated
+WebSocket envelope, into the extension's consent gate, down the CDP branch matching the action, and onto the real Chrome
+tab. The three load-bearing mechanisms (security invariants, uid cache lifecycle, obstacle detection) are called out at
+the bottom because they span layers.
 
 ![End-to-end action flow](/docs/images/bua-action-flow.svg)
 
-Read it top-to-bottom for "what happens when the agent calls `click({ uid: 'e3' })`"; read the bottom cards
-side-to-side for "which invariants make this safe and resilient." The rest of this page zooms into each layer.
+Read it top-to-bottom for "what happens when the agent calls `click({ uid: 'e3' })`"; read the bottom cards side-to-side
+for "which invariants make this safe and resilient." The rest of this page zooms into each layer.
 
 ## Runtime Topology
 
@@ -29,8 +29,8 @@ Extension** (MV3 service worker), and the **target tab** (the user's logged-in p
 - **Backend** owns the agent loop. The `browser` tool receives an action, looks up `context.browserBridge`, and calls
   `pool.request(userId, action)`. The pool serializes the request over the live WebSocket to the extension.
 - **Extension** owns the enforcement point. `ws-client` receives the request; `session-manager` checks the **domain
-  blocklist** against the target tab's current domain and auto-creates a session on first action;
-  `action-dispatcher` maps the action to a CDP command and runs it via `debugger-controller`.
+  blocklist** against the target tab's current domain and auto-creates a session on first action; `action-dispatcher`
+  maps the action to a CDP command and runs it via `debugger-controller`.
 - **Target Tab** is the real, user-controlled Chrome tab. CDP `Input.dispatchMouseEvent` produces events with
   `event.isTrusted = true`, which is what Gmail, Google Accounts, and most enterprise SaaS require.
 
@@ -94,22 +94,21 @@ Cross-process messaging (popup ↔ background) is wrapped in two files at the pr
 
 ## End-to-End Data Flow — one `click({ uid })` action
 
-Concrete walkthrough complementing the hero diagram above. Shows the types that move across each boundary
-and the v2 uid path (the selector path follows the same control flow, only with `querySelector`-based center
-resolution instead of `DOM.getBoxModel`).
+Concrete walkthrough complementing the hero diagram above. Shows the types that move across each boundary and the v2 uid
+path (the selector path follows the same control flow, only with `querySelector`-based center resolution instead of
+`DOM.getBoxModel`).
 
-1. Browser subagent emits a tool call: `browser({ action: { type: "click", uid: "e3", tabId: 42 } })`. The
-   subagent learned `uid: "e3"` from the previous `extract`'s `elements` array.
+1. Browser subagent emits a tool call: `browser({ action: { type: "click", uid: "e3", tabId: 42 } })`. The subagent
+   learned `uid: "e3"` from the previous `extract`'s `elements` array.
 2. `browser` tool's `execute` forwards to `context.browserBridge.request(action, abortSignal)`.
-3. Per-user bridge calls `pool.request(userId, action)` — generates a UUID, sends
-   `{ type: "request", id, action }` over the live WS, stores a pending Promise with a per-action pool timeout and
-   an abort-listener cleanup.
-4. Extension's `ws-client` receives, validates against `browserBridgeMessageSchema`, routes to the request
-   handler registered in `background.ts`.
-5. `action-dispatcher` runs `buildTarget({ uid: "e3" })` → `{ uid: "e3" }`, then
-   `resolveTabAndDomain` (tabId explicit → short-circuits), then
-   `sessionManager.isDomainBlocked(domain)` (blocklist check) → `sessionManager.ensureSession(tabId, domain)`
-   (creates on first action, reuses on subsequent; silently updates `session.domain` on mid-session navigation).
+3. Per-user bridge calls `pool.request(userId, action)` — generates a UUID, sends `{ type: "request", id, action }` over
+   the live WS, stores a pending Promise with a per-action pool timeout and an abort-listener cleanup.
+4. Extension's `ws-client` receives, validates against `browserBridgeMessageSchema`, routes to the request handler
+   registered in `background.ts`.
+5. `action-dispatcher` runs `buildTarget({ uid: "e3" })` → `{ uid: "e3" }`, then `resolveTabAndDomain` (tabId explicit →
+   short-circuits), then `sessionManager.isDomainBlocked(domain)` (blocklist check) →
+   `sessionManager.ensureSession(tabId, domain)` (creates on first action, reuses on subsequent; silently updates
+   `session.domain` on mid-session navigation).
 6. `debuggerController.click(tabId, { uid: "e3" })`. The controller looks up `uidCaches.get(tabId).get("e3")` →
    `backendNodeId: 1829`; `DOM.scrollIntoViewIfNeeded({ backendNodeId: 1829 })` +
    `DOM.getBoxModel({ backendNodeId: 1829 })` → center (x, y); `Input.dispatchMouseEvent` mousePressed → mouseReleased
@@ -122,17 +121,18 @@ resolution instead of `DOM.getBoxModel`).
 
 **Where it breaks.** Step 5 can fail with `domain_blocked` (terminal — target on blocklist) or `tab_not_found`; step 6
 can fail with `element_stale` (uid not in cache — agent must `extract` first) or `element_not_found` (cached
-`backendNodeId` resolved to a node no longer in the DOM). Every failure lands on the same response envelope; the
-agent treats each code per the contract in [Session Model → Error-handling contract](./session-model#error-handling-contract-agent-side).
+`backendNodeId` resolved to a node no longer in the DOM). Every failure lands on the same response envelope; the agent
+treats each code per the contract in
+[Session Model → Error-handling contract](./session-model#error-handling-contract-agent-side).
 
 ### Cancellation
 
 Two independent abort paths reach an in-flight BUA action cleanly:
 
 - **Extension-side** (user-initiated): popup per-session **Stop now**, the global red **Stop all**, or Chrome's
-  debugger-bar **Cancel** → extension detaches the debugger, fires `session_ended` (and `global_stop` for Stop all),
-  and any subsequent action on that tab fails with `session_not_found`. Adding the target domain to the blocklist
-  ends the session the same way plus `domain_blocked` errors for new attempts.
+  debugger-bar **Cancel** → extension detaches the debugger, fires `session_ended` (and `global_stop` for Stop all), and
+  any subsequent action on that tab fails with `session_not_found`. Adding the target domain to the blocklist ends the
+  session the same way plus `domain_blocked` errors for new attempts.
 - **Backend-side** (agent-run cancelled): the AI SDK passes an `AbortSignal` to each tool's `execute`. The `browser`
   tool forwards it to `bridge.request(action, signal)` → `BrowserBridgePool.request` attaches an `abort` listener to its
   pending-request map. When the signal fires, the pool immediately resolves the pending promise with
@@ -144,19 +144,19 @@ in the agent loop.
 
 ## State Ownership
 
-| State                                                         | Owner                          | Storage                                            |
-| ------------------------------------------------------------- | ------------------------------ | -------------------------------------------------- |
-| Pairing config                                                | Extension                      | `chrome.storage.local` key `bridge_config`         |
-| Domain blocklist entries                                      | Extension                      | `chrome.storage.local` key `blocklist`             |
-| Active sessions (keyed by tabId; multiple per domain allowed) | Extension                      | `chrome.storage.local` key `activeSessions`        |
-| BUA window id                                                 | Extension                      | `chrome.storage.local` key `buaWindowId`           |
-| Session audit log (≤ 1000 entries)                            | Extension                      | `chrome.storage.local` key `sessionHistory`        |
-| In-flight WS requests                                         | Pool (backend, in-memory)      | Map<userId, Map<requestId, Pending>>               |
-| Connection per user                                           | Pool (backend, in-memory)      | Map<userId, WSContext \| WebSocket>                |
-| CDP attachment set                                            | `debugger-controller`          | In-memory `Set<tabId>`                             |
+| State                                                         | Owner                          | Storage                                                                                          |
+| ------------------------------------------------------------- | ------------------------------ | ------------------------------------------------------------------------------------------------ |
+| Pairing config                                                | Extension                      | `chrome.storage.local` key `bridge_config`                                                       |
+| Domain blocklist entries                                      | Extension                      | `chrome.storage.local` key `blocklist`                                                           |
+| Active sessions (keyed by tabId; multiple per domain allowed) | Extension                      | `chrome.storage.local` key `activeSessions`                                                      |
+| BUA window id                                                 | Extension                      | `chrome.storage.local` key `buaWindowId`                                                         |
+| Session audit log (≤ 1000 entries)                            | Extension                      | `chrome.storage.local` key `sessionHistory`                                                      |
+| In-flight WS requests                                         | Pool (backend, in-memory)      | Map<userId, Map<requestId, Pending>>                                                             |
+| Connection per user                                           | Pool (backend, in-memory)      | Map<userId, WSContext \| WebSocket>                                                              |
+| CDP attachment set                                            | `debugger-controller`          | In-memory `Set<tabId>`                                                                           |
 | uid → backendNodeId cache (per tab)                           | `debugger-controller`          | In-memory `Map<tabId, Map<uid, backendNodeId>>` — cleared on `Page.frameNavigated` or `navigate` |
-| `evaluateInProgress` set (guards dialog auto-dismiss)         | `debugger-controller`          | In-memory `Set<tabId>`                             |
-| `SessionEvent` subscribers                                    | `session-manager` module-scope | In-memory `Set<listener>` (re-attached on SW wake) |
+| `evaluateInProgress` set (guards dialog auto-dismiss)         | `debugger-controller`          | In-memory `Set<tabId>`                                                                           |
+| `SessionEvent` subscribers                                    | `session-manager` module-scope | In-memory `Set<listener>` (re-attached on SW wake)                                               |
 
 The background service worker can be terminated by Chrome at any time. When it restarts, the bridge client re-connects
 and extension-side state is rehydrated from `chrome.storage.local`. Any agent request in flight at the moment of SW
@@ -170,7 +170,7 @@ retry or stop.
 - **Pool in shared backend** — `@zapvol/server` and `@zapvol/desktop` both get identical enforcement behavior. Fixing a
   timeout bug in one fixes it everywhere.
 - **Scope check in the extension, not the backend** — the extension is the only code that _sees_ the live tab. It can
-  enforce "this domain is not blocklisted AND this tab is still open" atomically before dispatching. The backend
-  trusts the extension's answer and surfaces errors to the agent.
+  enforce "this domain is not blocklisted AND this tab is still open" atomically before dispatching. The backend trusts
+  the extension's answer and surfaces errors to the agent.
 - **One tool, action enum** — mirrors Anthropic's computer-use shape and keeps the prompt tractable (13 actions in a
   single JSON schema the LLM has to understand). Individual tools per action would explode the prompt.

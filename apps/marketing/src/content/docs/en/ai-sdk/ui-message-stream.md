@@ -1,16 +1,16 @@
 ---
 title: UI Stream Orchestration
 description:
-  L3 UI-stream — the two paths contrasted / createUIMessageStream's execute-driven mode / three writer methods /
-  custom data-* event protocol / transient semantics / error capture tiering
+  L3 UI-stream — the two paths contrasted / createUIMessageStream's execute-driven mode / three writer methods / custom
+  data-* event protocol / transient semantics / error capture tiering
 lang: en
 order: 2
 ---
 
 ## Why this page exists
 
-The L3 layer (UI stream) in [Runtime Lifecycle](/docs/en/ai-sdk/lifecycle) only covered `result.toUIMessageStream()`
-— the **pure-transform path** that passively consumes an agent's `fullStream` and emits SSE events.
+The L3 layer (UI stream) in [Runtime Lifecycle](/docs/en/ai-sdk/lifecycle) only covered `result.toUIMessageStream()` —
+the **pure-transform path** that passively consumes an agent's `fullStream` and emits SSE events.
 
 But the SDK has **another L3 path**: `createUIMessageStream({ execute })` — the **execute-driven path**, which actively
 pushes custom events, merges multiple streams, and writes in phases alongside the agent stream. Typical use cases:
@@ -25,16 +25,17 @@ grounds them in a production [Case study](#case-study) at the end.
 
 ## The two L3 paths
 
-| Dimension | `result.toUIMessageStream()` | `createUIMessageStream({ execute })` |
-| --- | --- | --- |
-| **Position** | A method on the agent-result object | A standalone top-level function |
-| **Invocation** | Called **after** you have an `agentStream` | Called **first**, agent is built inside `execute` |
-| **Control granularity** | Passive transform of the agent's fullStream | Active scheduling inside execute: write first, merge later |
-| **Can push custom events?** | No | Yes: `writer.write({ type: "data-xxx", ... })` |
-| **Can merge multiple streams?** | No: one input, one output | Yes: `writer.merge(otherStream)` folds streams into one output |
-| **Callbacks** | `onFinish` / `onStepFinish` / `onError` | Same + an `execute` async function |
+| Dimension                       | `result.toUIMessageStream()`                | `createUIMessageStream({ execute })`                           |
+| ------------------------------- | ------------------------------------------- | -------------------------------------------------------------- |
+| **Position**                    | A method on the agent-result object         | A standalone top-level function                                |
+| **Invocation**                  | Called **after** you have an `agentStream`  | Called **first**, agent is built inside `execute`              |
+| **Control granularity**         | Passive transform of the agent's fullStream | Active scheduling inside execute: write first, merge later     |
+| **Can push custom events?**     | No                                          | Yes: `writer.write({ type: "data-xxx", ... })`                 |
+| **Can merge multiple streams?** | No: one input, one output                   | Yes: `writer.merge(otherStream)` folds streams into one output |
+| **Callbacks**                   | `onFinish` / `onStepFinish` / `onError`     | Same + an `execute` async function                             |
 
 **When to use which**:
+
 - Only need to forward a single agent stream to the frontend → `result.toUIMessageStream()`
 - Need to push progress events alongside the agent stream, or merge multiple streams (e.g. config event first, then
   merge agent, then a summary event) → `createUIMessageStream({ execute })`
@@ -92,12 +93,12 @@ writer.merge(agentResult.toUIMessageStream({ ... }));
 ```
 
 This is the **core assembly pattern** of the execute-driven path — the outer stream pushes initialization / config /
-state data-* events first; once the agent is built and `agentStream` is in hand, its text-delta / tool-call /
+state data-\* events first; once the agent is built and `agentStream` is in hand, its text-delta / tool-call /
 tool-result firehose is folded back into the same output via `merge`. The client sees a single continuous UI stream.
 
-**Concurrency semantics**: `merge` internally throws the source stream's reader loop into an
-`ongoingStreamPromises` array; the SDK waits for every ongoing stream before closing the output controller. So after
-`execute` returns, **the stream does not close immediately** — it waits for every merged sub-stream to drain.
+**Concurrency semantics**: `merge` internally throws the source stream's reader loop into an `ongoingStreamPromises`
+array; the SDK waits for every ongoing stream before closing the output controller. So after `execute` returns, **the
+stream does not close immediately** — it waits for every merged sub-stream to drain.
 
 ### 3. `writer.onError` — the user-provided error serializer
 
@@ -107,11 +108,12 @@ pass-through).
 
 ## Custom `data-*` event protocol
 
-The SDK's UI stream protocol permits arbitrary `type: "data-${string}"` events — this is the **official front door**
-for business-layer extensions to the UI protocol. Only two things are required:
+The SDK's UI stream protocol permits arbitrary `type: "data-${string}"` events — this is the **official front door** for
+business-layer extensions to the UI protocol. Only two things are required:
 
 1. `type` must start with `data-` (the protocol-mandated discriminator prefix)
-2. The string in `type` must be kebab-case serializable (see [Trap #4](#4-data-string-names-cant-contain-special-characters))
+2. The string in `type` must be kebab-case serializable (see
+   [Trap #4](#4-data-string-names-cant-contain-special-characters))
 
 Everything else (`data` shape, the `transient` flag) is entirely up to the business layer.
 
@@ -119,34 +121,27 @@ Everything else (`data` shape, the `transient` flag) is entirely up to the busin
 
 Different projects define different event sets, but they boil down to three categories:
 
-| Category | Purpose | Transient? | Example shapes |
-| --- | --- | --- | --- |
-| **Lifecycle signals** | Run start / key state transitions | Persisted | `data-run-init`, `data-task-milestone` |
-| **Real-time status indicators** | "What's happening right now", only cares about the present | transient | `data-progress`, `data-agent-state` |
-| **Structured business payloads** | Functional data updates (lists, progress bars, result snippets) | Depends | `data-todos-update`, `data-search-results` |
+| Category                         | Purpose                                                         | Transient? | Example shapes                             |
+| -------------------------------- | --------------------------------------------------------------- | ---------- | ------------------------------------------ |
+| **Lifecycle signals**            | Run start / key state transitions                               | Persisted  | `data-run-init`, `data-task-milestone`     |
+| **Real-time status indicators**  | "What's happening right now", only cares about the present      | transient  | `data-progress`, `data-agent-state`        |
+| **Structured business payloads** | Functional data updates (lists, progress bars, result snippets) | Depends    | `data-todos-update`, `data-search-results` |
 
-The judgment axis is "should the user, reopening this history next week, see this event?" — yes means persist, no
-means transient (full rule in [the next section](#transient-true--the-most-missed-flag)).
+The judgment axis is "should the user, reopening this history next week, see this event?" — yes means persist, no means
+transient (full rule in [the next section](#transient-true--the-most-missed-flag)).
 
 ### The transport-agnostic writer abstraction pattern
 
-In production, an agent engine often needs **cross-transport reuse** — the same tool-call log should be pushable via
-SSE (HTTP), WebSocket rooms, or Electron IPC. Depending directly on `UIMessageStreamWriter` in agent code locks it
-to SSE.
+In production, an agent engine often needs **cross-transport reuse** — the same tool-call log should be pushable via SSE
+(HTTP), WebSocket rooms, or Electron IPC. Depending directly on `UIMessageStreamWriter` in agent code locks it to SSE.
 
 The general solution is to wrap one more interface on top of `UIMessageStreamWriter`:
 
 ```ts
 interface StreamWriter {
-  write(event: {
-    type: `data-${string}`;
-    data: unknown;
-  }): void;
+  write(event: { type: `data-${string}`; data: unknown }): void;
 
-  writeTransient(event: {
-    type: `data-${string}`;
-    data: unknown;
-  }): void;
+  writeTransient(event: { type: `data-${string}`; data: unknown }): void;
 }
 ```
 
@@ -160,8 +155,9 @@ Then write one implementation per transport:
 - **WebSocket**: wraps `wsRoom.broadcast(...)`
 - **Electron IPC**: wraps `webContents.send(...)`
 
-The agent engine only depends on the `StreamWriter` interface, calling `writer.write(...)` / `writer.writeTransient(...)`;
-the composition root decides which transport is actually wired in. One agent codebase can serve multiple transports.
+The agent engine only depends on the `StreamWriter` interface, calling `writer.write(...)` /
+`writer.writeTransient(...)`; the composition root decides which transport is actually wired in. One agent codebase can
+serve multiple transports.
 
 A concrete production implementation is at the end of this page in [Case study](#case-study).
 
@@ -209,42 +205,40 @@ history next week, see this event?" — yes means persist, no means transient.
 2. **`handleUIMessageStreamFinish` wraps synchronously, it's not a teardown step** — it pipeThroughs the inner stream
    into the final stream **before** return. `onFinish` itself lives in the downstream TransformStream's
    `flush()`/`cancel()` callback and only fires once the inner `controller.close()` triggers flush.
-3. **The dividing line for "execute throws leaking" is "awaited or not", not "sync or async"** — so long as execute
-   is an `async` fn, any throw (whether at the first line or after an await) goes through the Promise-rejection path
-   and is wrapped into an error chunk by `.catch`. What actually leaks is **unawaited child Promises inside execute**
-   (see the next section).
+3. **The dividing line for "execute throws leaking" is "awaited or not", not "sync or async"** — so long as execute is
+   an `async` fn, any throw (whether at the first line or after an await) goes through the Promise-rejection path and is
+   wrapped into an error chunk by `.catch`. What actually leaks is **unawaited child Promises inside execute** (see the
+   next section).
 
 ## Error capture, in full
 
 The SDK does **not** have a single unified error-handling table. It's a layered design — each layer has its own
 fallback, and they don't overlap. Memorize this table and writing `execute` gets a lot easier to debug:
 
-| Error source | Where caught (source) | Landing form | What user code must do |
-| --- | --- | --- | --- |
-| execute() invocation throws synchronously (non-async fn / async fn throws before Promise construction) | `index.js:8342-8384` outer try/catch | Writes error chunk, calls `onError(err)` for the message | Usually nothing |
-| async execute body throws (including post-await throws) | `index.js:8370-8377` `ongoingStreamPromises.push(result.catch(...))` | Writes error chunk, calls `onError(err)` | Usually nothing |
-| **Unawaited** child Promise rejection inside execute | **None** — SDK can't see it | Node-level unhandledrejection; stream keeps going but never writes again | **Must self-try/catch or attach explicit `.catch`** |
-| Merged source stream reader throws | `index.js:8358-8363` `.catch(...)` | Writes error chunk, calls `onError(err)` | Usually nothing; but any external resources the source holds (sandbox / DB) need their own abort |
-| `onStepFinish` throws | `index.js:5949-5960` try/catch then routed to `onError` | Does NOT write an error chunk; only invokes `onError` once | To let the frontend see the error, write the error chunk from inside `onStepFinish` yourself |
-| `onFinish` throws | **None** — `index.js:5927-5943` bare `await` | Error propagates out of TransformStream.flush() → consumer iterator rejects | **Must wrap try/catch/finally yourself** — any production onFinish (persistence, lock release, downstream notifications) needs this backstop |
-| UI transform internals (`processUIMessageStream`) throw | `handleUIMessageStreamFinish` forwards `onError` into `processUIMessageStream` | Calls `onError(err)` | Usually nothing |
+| Error source                                                                                           | Where caught (source)                                                          | Landing form                                                                | What user code must do                                                                                                                       |
+| ------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------ | --------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| execute() invocation throws synchronously (non-async fn / async fn throws before Promise construction) | `index.js:8342-8384` outer try/catch                                           | Writes error chunk, calls `onError(err)` for the message                    | Usually nothing                                                                                                                              |
+| async execute body throws (including post-await throws)                                                | `index.js:8370-8377` `ongoingStreamPromises.push(result.catch(...))`           | Writes error chunk, calls `onError(err)`                                    | Usually nothing                                                                                                                              |
+| **Unawaited** child Promise rejection inside execute                                                   | **None** — SDK can't see it                                                    | Node-level unhandledrejection; stream keeps going but never writes again    | **Must self-try/catch or attach explicit `.catch`**                                                                                          |
+| Merged source stream reader throws                                                                     | `index.js:8358-8363` `.catch(...)`                                             | Writes error chunk, calls `onError(err)`                                    | Usually nothing; but any external resources the source holds (sandbox / DB) need their own abort                                             |
+| `onStepFinish` throws                                                                                  | `index.js:5949-5960` try/catch then routed to `onError`                        | Does NOT write an error chunk; only invokes `onError` once                  | To let the frontend see the error, write the error chunk from inside `onStepFinish` yourself                                                 |
+| `onFinish` throws                                                                                      | **None** — `index.js:5927-5943` bare `await`                                   | Error propagates out of TransformStream.flush() → consumer iterator rejects | **Must wrap try/catch/finally yourself** — any production onFinish (persistence, lock release, downstream notifications) needs this backstop |
+| UI transform internals (`processUIMessageStream`) throw                                                | `handleUIMessageStreamFinish` forwards `onError` into `processUIMessageStream` | Calls `onError(err)`                                                        | Usually nothing                                                                                                                              |
 
-**`onError`'s return-value contract**: it is not a pure logger — **its returned string is written into the error
-chunk's `errorText` field** and shipped to the client. A common pattern is to keep a "first error" variable inside
-`onError` and only log / return the first message — the same aborted Promise can fire `onError` twice (once from
-execute, once from a merged source stream); not dedup'ing yields duplicate error logs (concrete implementation in
-[Case study](#case-study)).
+**`onError`'s return-value contract**: it is not a pure logger — **its returned string is written into the error chunk's
+`errorText` field** and shipped to the client. A common pattern is to keep a "first error" variable inside `onError` and
+only log / return the first message — the same aborted Promise can fire `onError` twice (once from execute, once from a
+merged source stream); not dedup'ing yields duplicate error logs (concrete implementation in [Case study](#case-study)).
 
-**One-liner**: **execute throws are SDK-handled; `onStepFinish` throws become a single `onError` call;
-`onFinish` throws and unawaited child Promises inside execute are the two cases you must handle yourself**.
+**One-liner**: **execute throws are SDK-handled; `onStepFinish` throws become a single `onError` call; `onFinish` throws
+and unawaited child Promises inside execute are the two cases you must handle yourself**.
 
 ## Case study
 
-> This section is a **production landing case** (Zapvol's task-orchestrator) that threads the execute-driven path,
-> the three writer methods, custom data-* events, transient semantics, and the double-wrapped
-> `handleUIMessageStreamFinish` all together. It's not a mandatory usage pattern — your project could choose a
-> single-layer `createUIMessageStream`, or use `result.toUIMessageStreamResponse()` directly. This is just **one
-> battle-tested way** to do it.
+> This section is a **production landing case** (Zapvol's task-orchestrator) that threads the execute-driven path, the
+> three writer methods, custom data-\* events, transient semantics, and the double-wrapped `handleUIMessageStreamFinish`
+> all together. It's not a mandatory usage pattern — your project could choose a single-layer `createUIMessageStream`,
+> or use `result.toUIMessageStreamResponse()` directly. This is just **one battle-tested way** to do it.
 
 ### Overall shape
 
@@ -310,6 +304,7 @@ return createUIMessageStream<ZapvolMessage>({
 ```
 
 **The stream's time-ordered output**:
+
 1. `data-run-init` (persisted)
 2. Three or four `data-agent-state` (transient — UI shows "Building..." / "Connecting..." / …)
 3. All the agent's text-delta / tool-call / tool-result flow in via merge
@@ -319,47 +314,47 @@ return createUIMessageStream<ZapvolMessage>({
 
 ### 4 general patterns this case demonstrates
 
-1. **Outer data-* init + inner agent merge** — execute pushes run-init / progress first, then merges the agent
-   stream; the client sees a single continuous stream.
+1. **Outer data-\* init + inner agent merge** — execute pushes run-init / progress first, then merges the agent stream;
+   the client sees a single continuous stream.
 2. **Transient for UI state, non-transient for business events** — "connecting..." is transient, "run-init" is
    persisted; swap them and it's wrong.
 3. **onFinish must wrap try/catch/finally** — the SDK does not catch its throws (see "Error capture, in full"), so
    persistence / lock release / downstream notifications all need self-handling.
-4. **onError should dedup to first error** — the same run may invoke onError multiple times (execute + a merged
-   source stream); record once on first arrival, then return the same string thereafter to avoid duplicate logs /
-   duplicate error chunks.
+4. **onError should dedup to first error** — the same run may invoke onError multiple times (execute + a merged source
+   stream); record once on first arrival, then return the same string thereafter to avoid duplicate logs / duplicate
+   error chunks.
 
 ### Easy to miss: two nested `handleUIMessageStreamFinish` wrappers
 
-> This structure appears in **any** pipeline that does "`createUIMessageStream` + inner `writer.merge(result.toUIMessageStream(...))`"
-> — not only this case. Both paths share the same `handleUIMessageStreamFinish` (`index.js:8100` / `:8397`); nesting
-> them produces two layers.
+> This structure appears in **any** pipeline that does "`createUIMessageStream` + inner
+> `writer.merge(result.toUIMessageStream(...))`" — not only this case. Both paths share the same
+> `handleUIMessageStreamFinish` (`index.js:8100` / `:8397`); nesting them produces two layers.
 
-Any pipeline that does `writer.merge(agentStream.toUIMessageStream(...))` inside execute ends up with **two** layers
-of `handleUIMessageStreamFinish` — an inner one from `toUIMessageStream(agentStream)` and an outer one from
+Any pipeline that does `writer.merge(agentStream.toUIMessageStream(...))` inside execute ends up with **two** layers of
+`handleUIMessageStreamFinish` — an inner one from `toUIMessageStream(agentStream)` and an outer one from
 `createUIMessageStream`:
 
 ![Two nested handleUIMessageStreamFinish](/docs/images/aisdk-nested-handle.svg)
 
-**This means `onFinish` / `onStepFinish` / `onError` fire twice per run** — once at the inner layer, once at the
-outer. A clean division of labor:
+**This means `onFinish` / `onStepFinish` / `onError` fire twice per run** — once at the inner layer, once at the outer.
+A clean division of labor:
 
-| Layer | `onFinish` | `onError` | `messageMetadata` |
-| --- | --- | --- | --- |
-| **Inner** `toUIMessageStream(agentStream)` | no-op (persistence delegated to the outer layer) | returns `error.message` for the SDK to emit as an error chunk | used — attaches modelId / firstTokenAt / totalUsage on each part |
-| **Outer** `createUIMessageStream({ execute })` | persists responseMessage, notifies downstream, releases lock | dedups (only first), logs, returns the message to the SDK | **not accepted by this API** (see below) |
+| Layer                                          | `onFinish`                                                   | `onError`                                                     | `messageMetadata`                                                |
+| ---------------------------------------------- | ------------------------------------------------------------ | ------------------------------------------------------------- | ---------------------------------------------------------------- |
+| **Inner** `toUIMessageStream(agentStream)`     | no-op (persistence delegated to the outer layer)             | returns `error.message` for the SDK to emit as an error chunk | used — attaches modelId / firstTokenAt / totalUsage on each part |
+| **Outer** `createUIMessageStream({ execute })` | persists responseMessage, notifies downstream, releases lock | dedups (only first), logs, returns the message to the SDK     | **not accepted by this API** (see below)                         |
 
 **`messageMetadata` can only attach to the inner layer**: `createUIMessageStream({ execute })`'s signature
-(`index.js:8321-8328`) **does not accept** a `messageMetadata` parameter — only `result.toUIMessageStream({ messageMetadata })` does.
-To attach part-level metadata to chunks, do it on the inner `toUIMessageStream(...)` that is `writer.merge`'d in;
-passing it to the outer `createUIMessageStream` has no effect.
+(`index.js:8321-8328`) **does not accept** a `messageMetadata` parameter — only
+`result.toUIMessageStream({ messageMetadata })` does. To attach part-level metadata to chunks, do it on the inner
+`toUIMessageStream(...)` that is `writer.merge`'d in; passing it to the outer `createUIMessageStream` has no effect.
 
 ## Common traps
 
 ### 1. Unawaited child Promises inside execute go silent — not execute itself
 
-execute's own returned Promise is tracked by the SDK (see "Error capture, in full"). What actually leaks is
-a child Promise kicked off **inside** execute that isn't awaited:
+execute's own returned Promise is tracked by the SDK (see "Error capture, in full"). What actually leaks is a child
+Promise kicked off **inside** execute that isn't awaited:
 
 ```ts
 execute: async ({ writer }) => {
@@ -374,8 +369,8 @@ execute: async ({ writer }) => {
 ### 2. Transient events do NOT appear in `onFinish`'s `messages`
 
 `context.writeTransient(...)` events never enter `responseMessage.metadata.parts`. If you want to read them in
-`onFinish` for statistics — you can't, they were discarded. For persistent statistics, emit non-transient events or
-use a side channel (Redis / DB).
+`onFinish` for statistics — you can't, they were discarded. For persistent statistics, emit non-transient events or use
+a side channel (Redis / DB).
 
 ### 3. `writer.merge` source streams can't be stopped mid-consumption
 
@@ -392,10 +387,10 @@ The SDK sends the `type` field to the frontend as a discriminator. Use kebab-cas
 
 **Related SDK chapters**
 
-- [Runtime Lifecycle](/docs/en/ai-sdk/lifecycle) — the L3 same-named callbacks (`onFinish` / `onStepFinish` /
-  `onError`) are detailed there
-- [Message Reference Model](/docs/en/ai-sdk/message-model) — the message chain inside the agent (don't confuse with
-  the L3 outer stream)
+- [Runtime Lifecycle](/docs/en/ai-sdk/lifecycle) — the L3 same-named callbacks (`onFinish` / `onStepFinish` / `onError`)
+  are detailed there
+- [Message Reference Model](/docs/en/ai-sdk/message-model) — the message chain inside the agent (don't confuse with the
+  L3 outer stream)
 
 **SDK source anchors** (`ai@6.0.134`)
 

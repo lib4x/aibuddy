@@ -19,7 +19,6 @@
 
 import { z } from "zod";
 
-import type { CompactContext, CompactHint, CompactResult } from "@zapvol/common";
 import {
   TOOL_NAME_EDIT_FILE,
   TOOL_NAME_GLOB,
@@ -30,6 +29,7 @@ import {
 } from "@zapvol/common/ai/constants";
 
 import { buildCompactSystemPrompt, llmCompactOutput } from "./tool-compact-helpers";
+import type { CompactContext, CompactHint, CompactResult } from "./types";
 
 // ============================================================================
 // read_file —— content 字段 → LLM 摘要 markdown（shape 不变）
@@ -56,7 +56,7 @@ function renderReadFileSummary(s: ReadFileSummary, output: Record<string, unknow
       ? s.keyIdentifiers.map((k) => `- ${k.kind} \`${k.name}\` @ L${k.line}`).join("\n")
       : "_(none extracted)_";
   return [
-    `[File content compacted — original: lines ${output.offset ?? 0}..${(output.offset as number ?? 0) + (output.linesRead as number ?? 0)} of ${output.totalLines ?? "?"}, ${output.size ?? "?"} bytes]`,
+    `[File content compacted — original: lines ${output.offset ?? 0}..${((output.offset as number) ?? 0) + ((output.linesRead as number) ?? 0)} of ${output.totalLines ?? "?"}, ${output.size ?? "?"} bytes]`,
     ``,
     `## Purpose`,
     s.purpose,
@@ -254,10 +254,7 @@ async function compactEditFile(
 //   - 列表项是精确 path / 行号，不是自由文本——LLM 复述只会损失精度
 //   - 结构化截断已经保留了 totalMatches / totalCount 总数，agent 知道"还有多少没显示"
 
-function compactGrep(
-  _input: Record<string, unknown>,
-  output: Record<string, unknown>,
-): CompactResult {
+function compactGrep(_input: Record<string, unknown>, output: Record<string, unknown>): CompactResult {
   const matches = output.matches as unknown[] | undefined;
   const files = output.files as string[] | undefined;
   const counts = output.counts as unknown[] | undefined;

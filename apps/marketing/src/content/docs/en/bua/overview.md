@@ -53,11 +53,11 @@ per-domain consent prompts, no session countdown, no approval gates. An internal
 required a click to trust would just train employees to click-through blindly. Instead, safety rests on three
 invariants:
 
-1. **Full audit trail** — every session start and end is appended to an append-only log (`sessionHistory`, 1000
-   entries, surfaced in Options). End entries carry reason, duration, and `actionCount`. In parallel, lifecycle WS
-   events (`session_started`, `session_ended`, `domain_blocked`, `tab_closed`, `global_stop`) flow to the backend
-   for operational observability; per-action outcomes are recorded separately by the agent subsystem as
-   `task_milestone` events. Accountability is **post-hoc**, not pre-consent.
+1. **Full audit trail** — every session start and end is appended to an append-only log (`sessionHistory`, 1000 entries,
+   surfaced in Options). End entries carry reason, duration, and `actionCount`. In parallel, lifecycle WS events
+   (`session_started`, `session_ended`, `domain_blocked`, `tab_closed`, `global_stop`) flow to the backend for
+   operational observability; per-action outcomes are recorded separately by the agent subsystem as `task_milestone`
+   events. Accountability is **post-hoc**, not pre-consent.
 2. **User-initiated global kill** — the popup exposes a single red "Stop all" button that immediately detaches every
    active debugger, ends every session, and fires a `global_stop` WS event so the backend short-circuits any in-flight
    requests. Always one click away.
@@ -67,10 +67,10 @@ invariants:
 
 Chrome itself renders the yellow "Zapvol Browser Bridge is debugging this browser" bar whenever `chrome.debugger` is
 attached. This bar is not suppressible from extension code — treating it as a feature is the correct frame: the user
-sees, continuously, every moment the agent has remote control. Employee onboarding documents it once ("yellow bar =
-BUA active; click Cancel to stop").
+sees, continuously, every moment the agent has remote control. Employee onboarding documents it once ("yellow bar = BUA
+active; click Cancel to stop").
 
-### What is deliberately *not* here
+### What is deliberately _not_ here
 
 - **No per-domain allowlist UI.** Any domain is implicitly allowed. A **domain blocklist** exists in Options (empty by
   default) for explicit deny cases — banking, payroll, compliance-sensitive tools — and is checked before every action.
@@ -107,13 +107,13 @@ and context isolation are covered in [Browser Subagent](../architecture/bua).
 Three surfaces, all intentionally prominent but none of them gatekeepers:
 
 - **Chrome's yellow debug bar** — system-level, non-suppressible, shown the entire time the extension is attached.
-- **The extension popup** — activity monitor listing every active session (domain, tab, action count), a red "Stop
-  all" global kill switch, the connection state to the Zapvol backend, and a **Show / Hide** toggle for the BUA window.
-  No Approve buttons; the popup is for watching and stopping, not for granting.
-- **The BUA window** — when the agent opens its own tabs, they land in a dedicated minimized Chrome window so the
-  user's main browser keeps its focus. The user can surface it any time with one click from the popup.
+- **The extension popup** — activity monitor listing every active session (domain, tab, action count), a red "Stop all"
+  global kill switch, the connection state to the Zapvol backend, and a **Show / Hide** toggle for the BUA window. No
+  Approve buttons; the popup is for watching and stopping, not for granting.
+- **The BUA window** — when the agent opens its own tabs, they land in a dedicated minimized Chrome window so the user's
+  main browser keeps its focus. The user can surface it any time with one click from the popup.
 - **The floating ball** — a small in-page indicator that renders **only when the agent has an active session on this
   tab**. Click to see the agent's progress on this page and send a follow-up instruction. Hidden on idle tabs.
 
-The user's contract with the agent is legible at a glance: _which site, which tab, how many actions, how to cut it
-off_. See [Session Model](./session-model) for multi-session semantics and the BUA window's invariants.
+The user's contract with the agent is legible at a glance: _which site, which tab, how many actions, how to cut it off_.
+See [Session Model](./session-model) for multi-session semantics and the BUA window's invariants.

@@ -73,8 +73,8 @@ return {
 `getActiveToolNames()` returns `[...coreToolNames, "tool_search", ...discovered]` — the AI SDK removes every other
 schema from the outbound request. A cached list is rebuilt only when `pool.discover()` adds new names.
 
-> `activeTools` is one of several fields `prepareStep` can return — it only filters, never adds (the tool set is
-> fixed at L1/L2). For the complete list of overridable fields and their semantics, see
+> `activeTools` is one of several fields `prepareStep` can return — it only filters, never adds (the tool set is fixed
+> at L1/L2). For the complete list of overridable fields and their semantics, see
 > [AI SDK → prepareStep Semantics](/docs/en/ai-sdk/prepare-step).
 
 ### 3. Model reads the deferred listing

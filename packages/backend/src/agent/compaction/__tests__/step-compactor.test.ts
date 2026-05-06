@@ -6,10 +6,10 @@ import type { ZapvolMessage } from "@zapvol/common";
 import type { CompactionCheckpoint } from "../../types";
 import { computeBudget } from "../budget";
 import { K_RECENT_ROUNDS_RAW } from "../config";
-import { ContextLengthError } from "../tiers/drop";
 import { prepareInitialMessages } from "../orchestrator";
 import { applyRoundReplacements, createStepCompactor } from "../step-compactor";
-import type { CompactionDeps, RoundReplacement, MessageCompaction } from "../types";
+import { ContextLengthError } from "../tiers/drop";
+import type { CompactionDeps, MessageCompaction, RoundReplacement } from "../types";
 
 /** Build a checkpoint with only lastStepTotalTokens set (common test pattern). */
 function checkpoint(lastStepTotalTokens: number): CompactionCheckpoint {

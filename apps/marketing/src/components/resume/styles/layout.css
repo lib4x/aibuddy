@@ -85,8 +85,12 @@
   pointer-events: none;
   z-index: 6;
 }
-.book-frame::before { left: 0; }
-.book-frame::after { right: 0; }
+.book-frame::before {
+  left: 0;
+}
+.book-frame::after {
+  right: 0;
+}
 
 /* Spine — sits above the leaves' neutral state so the seam reads.
    Leaves z-bump above it during a flip (see .is-flipping in
@@ -100,15 +104,14 @@
   transform: translateX(-50%);
   pointer-events: none;
   z-index: 5;
-  background:
-    linear-gradient(
-      90deg,
-      transparent 0%,
-      color-mix(in srgb, var(--t-text-primary) 6%, transparent) 45%,
-      color-mix(in srgb, var(--t-text-primary) 14%, transparent) 50%,
-      color-mix(in srgb, var(--t-text-primary) 6%, transparent) 55%,
-      transparent 100%
-    );
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    color-mix(in srgb, var(--t-text-primary) 6%, transparent) 45%,
+    color-mix(in srgb, var(--t-text-primary) 14%, transparent) 50%,
+    color-mix(in srgb, var(--t-text-primary) 6%, transparent) 55%,
+    transparent 100%
+  );
 }
 
 /* ── Corner click-zones (desktop landscape) ──
@@ -132,7 +135,9 @@
   opacity: 0.65;
   transition: opacity 0.25s ease;
 }
-.page-corner:hover:not(:disabled) { opacity: 1; }
+.page-corner:hover:not(:disabled) {
+  opacity: 1;
+}
 .page-corner:disabled {
   cursor: not-allowed;
   opacity: 0.12;
@@ -199,8 +204,12 @@
   height: 13px;
   color: var(--t-text-secondary);
 }
-.page-corner-br .corner-chevron { right: 10px; }
-.page-corner-bl .corner-chevron { left: 10px; }
+.page-corner-br .corner-chevron {
+  right: 10px;
+}
+.page-corner-bl .corner-chevron {
+  left: 10px;
+}
 .page-corner:hover:not(:disabled) .corner-chevron {
   color: var(--t-text-primary);
 }

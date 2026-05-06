@@ -6,10 +6,10 @@
 import { tool, zodSchema } from "ai";
 
 import { DataPartEvent } from "@zapvol/common";
-import type { ServerToolConfig } from "@zapvol/common";
 import { shellBaseConfig, shellInputSchema, type ShellOutput } from "@zapvol/common/tools/shell.tool";
 
 import type { ZapvolContext } from "../context";
+import type { ServerToolConfig } from "./types";
 
 const SHELL_PROMPT = `### Execute Tool \`execute\`
 
@@ -33,20 +33,6 @@ export const shellServerConfig: ServerToolConfig<typeof shellInputSchema, ShellO
   ...shellBaseConfig,
   requiredCapabilities: ["shell"],
   prompt: async () => SHELL_PROMPT,
-
-  compact: (_toolName, input, output) => {
-    const result = output.result as string | undefined;
-    const lines = result?.split("\n") ?? [];
-    return {
-      output: {
-        command: input.command,
-        exitCode: output.exitCode,
-        totalLines: lines.length,
-        totalChars: result?.length ?? 0,
-        executionTime: output.executionTime,
-      },
-    };
-  },
 
   createTools: async () => ({
     [shellBaseConfig.name]: tool({
@@ -75,4 +61,18 @@ export const shellServerConfig: ServerToolConfig<typeof shellInputSchema, ShellO
       },
     }),
   }),
+
+  compact: (_toolName, input, output) => {
+    const result = output.result as string | undefined;
+    const lines = result?.split("\n") ?? [];
+    return {
+      output: {
+        command: input.command,
+        exitCode: output.exitCode,
+        totalLines: lines.length,
+        totalChars: result?.length ?? 0,
+        executionTime: output.executionTime,
+      },
+    };
+  },
 };

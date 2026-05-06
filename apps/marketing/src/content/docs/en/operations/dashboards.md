@@ -1,15 +1,20 @@
 ---
 title: Observability Dashboards
-description: Four core dashboards bundled with Zapvol — LogQL queries, read criteria, and troubleshooting paths when something looks wrong
+description:
+  Four core dashboards bundled with Zapvol — LogQL queries, read criteria, and troubleshooting paths when something
+  looks wrong
 lang: en
 order: 1
 ---
 
 ## Design principle for panels
 
-Not "add if it displays cleanly" but **each panel answers one specific question**. The narrower the question, the shorter the action path when something breaks.
+Not "add if it displays cleanly" but **each panel answers one specific question**. The narrower the question, the
+shorter the action path when something breaks.
 
-The four panels in this chapter are all built around **the cache overhaul** — not by accident. This is the first place in Zapvol where "compaction + cache + prepareStep" are orchestrated together, the most error-prone, and the most worth monitoring.
+The four panels in this chapter are all built around **the cache overhaul** — not by accident. This is the first place
+in Zapvol where "compaction + cache + prepareStep" are orchestrated together, the most error-prone, and the most worth
+monitoring.
 
 Each panel is described with a uniform structure:
 
@@ -25,7 +30,8 @@ Each panel is described with a uniform structure:
 
 **"Is Anthropic prompt cache actually saving money in this deployment?"**
 
-This is the primary validation metric for the cache overhaul. Without it, every "breakpoints are correctly placed, compaction boundary is stable" argument is just theory.
+This is the primary validation metric for the cache overhaul. Without it, every "breakpoints are correctly placed,
+compaction boundary is stable" argument is just theory.
 
 ### Query
 
@@ -40,20 +46,20 @@ avg_over_time(
 
 ### Healthy range
 
-| Phase | Expected ratio |
-| --- | --- |
-| First step (step 0) | **< 10%** — first request, nothing to cache |
-| Step 2 onward | **>= 60%** — system prompt + stable prefix should hit |
-| Late steps (step 5+) in multi-step tasks | **70-85%** — ideal range |
+| Phase                                    | Expected ratio                                        |
+| ---------------------------------------- | ----------------------------------------------------- |
+| First step (step 0)                      | **< 10%** — first request, nothing to cache           |
+| Step 2 onward                            | **>= 60%** — system prompt + stable prefix should hit |
+| Late steps (step 5+) in multi-step tasks | **70-85%** — ideal range                              |
 
 ### Alert signals
 
-| Symptom | Likely cause | Investigation entry |
-| --- | --- | --- |
-| Persistently < 30% | AI SDK propagation assumption is false, or Anthropic's 5-minute TTL expires between steps | Check Panel 2's breakpoint distribution |
+| Symptom                             | Likely cause                                                                                         | Investigation entry                                                        |
+| ----------------------------------- | ---------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
+| Persistently < 30%                  | AI SDK propagation assumption is false, or Anthropic's 5-minute TTL expires between steps            | Check Panel 2's breakpoint distribution                                    |
 | First step > 30% but drops to < 20% | The system prompt is changing (prompt caching broken), or Anthropic cache is disabled on the account | Confirm `createCachedInstructions` returns the same system across requests |
-| Long-term 40-55% plateau | Effective breakpoint count below 4 (Rule 2 not firing) | Panel 2 locates it |
-| Some tasks have ratio = 0 | Non-Anthropic provider (OpenAI / Google); cache fields come from provider raw | Filter `provider != "anthropic"`; expected |
+| Long-term 40-55% plateau            | Effective breakpoint count below 4 (Rule 2 not firing)                                               | Panel 2 locates it                                                         |
+| Some tasks have ratio = 0           | Non-Anthropic provider (OpenAI / Google); cache fields come from provider raw                        | Filter `provider != "anthropic"`; expected                                 |
 
 ### Related events
 
@@ -87,7 +93,8 @@ Output: per 1-hour window, how many times each "breakpoint count" appears.
 
 ### Healthy range
 
-Anthropic allows 4 `cache_control` breakpoints per request (system prompt is separate, handled by `createCachedInstructions`). `applyCacheControl` places at most 3 in `messages[]`:
+Anthropic allows 4 `cache_control` breakpoints per request (system prompt is separate, handled by
+`createCachedInstructions`). `applyCacheControl` places at most 3 in `messages[]`:
 
 - Rule 1 (last message)
 - Rule 2 (last user, only when last != user)
@@ -95,21 +102,21 @@ Anthropic allows 4 `cache_control` breakpoints per request (system prompt is sep
 
 Expected `placed_count` distribution:
 
-| placed_count | Scenario | Expected share |
-| --- | --- | --- |
-| **3** | Compaction fired + last != user (typical agent tool-loop step) | 60-80% |
-| **2** | No compaction (short conversation) + last != user, or compaction + last = user | 15-30% |
-| 1 | First step, last = user and no compaction | 5-10% |
-| 0 | Anomaly — `messages` is empty | Should be 0 |
-| 4+ | Impossible — `marked: Set` deduplicates, upper bound 3 | Should be 0 |
+| placed_count | Scenario                                                                       | Expected share |
+| ------------ | ------------------------------------------------------------------------------ | -------------- |
+| **3**        | Compaction fired + last != user (typical agent tool-loop step)                 | 60-80%         |
+| **2**        | No compaction (short conversation) + last != user, or compaction + last = user | 15-30%         |
+| 1            | First step, last = user and no compaction                                      | 5-10%          |
+| 0            | Anomaly — `messages` is empty                                                  | Should be 0    |
+| 4+           | Impossible — `marked: Set` deduplicates, upper bound 3                         | Should be 0    |
 
 ### Alert signals
 
-| Symptom | Likely cause | Investigation entry |
-| --- | --- | --- |
-| `placed_count = 1` exceeds 30% | In Branch B (last=tool_result) scenarios, Rule 2 is fooled by the pseudo-user — `applyCacheControl` is being called **after** reminder injection | Check `agent-round.ts` prepareStep: `applyCacheControl` must run **before** reminder injection |
-| `extraBreakpointUsed: false` persistently true when compaction should have triggered | `compactedPrefixEnd = -1` is wrong — `appliedCrCount` wasn't incremented in `activateMoreRoundReplacements` | Check if `compaction.step_triggered` events appear; then verify `compaction.round_degraded`'s `activatedCount` |
-| Distribution skewed low (mostly = 1) | `applyCacheControl` isn't being called at all, or `isAnthropicModel()` returns false | Inspect provider config; Gemini / OpenAI paths intentionally don't hit this |
+| Symptom                                                                              | Likely cause                                                                                                                                     | Investigation entry                                                                                            |
+| ------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------- |
+| `placed_count = 1` exceeds 30%                                                       | In Branch B (last=tool_result) scenarios, Rule 2 is fooled by the pseudo-user — `applyCacheControl` is being called **after** reminder injection | Check `agent-round.ts` prepareStep: `applyCacheControl` must run **before** reminder injection                 |
+| `extraBreakpointUsed: false` persistently true when compaction should have triggered | `compactedPrefixEnd = -1` is wrong — `appliedCrCount` wasn't incremented in `activateMoreRoundReplacements`                                      | Check if `compaction.step_triggered` events appear; then verify `compaction.round_degraded`'s `activatedCount` |
+| Distribution skewed low (mostly = 1)                                                 | `applyCacheControl` isn't being called at all, or `isAnthropicModel()` returns false                                                             | Inspect provider config; Gemini / OpenAI paths intentionally don't hit this                                    |
 
 ### Related events
 
@@ -125,7 +132,8 @@ Expected `placed_count` distribution:
 
 **"Is the content we write into cache actually being reused, or wasted?"**
 
-`cacheWriteTokens` is the cost of writing a new prefix into Anthropic's cache (priced at 1.25× input token). `cacheReadTokens` is the benefit of reading it back (priced at 0.1× input token). **Ratio R = read / write**:
+`cacheWriteTokens` is the cost of writing a new prefix into Anthropic's cache (priced at 1.25× input token).
+`cacheReadTokens` is the benefit of reading it back (priced at 0.1× input token). **Ratio R = read / write**:
 
 - R >> 1: high cache hit; write once, read many — **ideal**
 - R ≈ 1: every write is barely reused — **orphan writes**
@@ -141,20 +149,20 @@ sum(rate({job="zapvol-server", event="stream.step_finished"} | json | unwrap cac
 
 ### Healthy range
 
-| R | Verdict |
-| --- | --- |
-| **> 3** | Healthy — each write is read 3+ times |
-| 1.5-3 | Acceptable — reads exceed writes, but cache is rewritten frequently |
-| 1-1.5 | Borderline — each write is read roughly once before the next overwrites it |
-| < 1 | **Alert** — writes exceed reads; cache strategy has failed |
+| R       | Verdict                                                                    |
+| ------- | -------------------------------------------------------------------------- |
+| **> 3** | Healthy — each write is read 3+ times                                      |
+| 1.5-3   | Acceptable — reads exceed writes, but cache is rewritten frequently        |
+| 1-1.5   | Borderline — each write is read roughly once before the next overwrites it |
+| < 1     | **Alert** — writes exceed reads; cache strategy has failed                 |
 
 ### Alert signals
 
-| Symptom | Likely cause | Investigation entry |
-| --- | --- | --- |
-| R < 1 while Panel 1 shows healthy hit ratio | Grafana Cloud free-tier time-window aggregation issue (numerator/denominator rate windows misaligned); may not be real | Switch `rate` to `sum_over_time` and re-check |
-| R < 1 AND Panel 1 hit ratio is also low | Breakpoint positions drifting (length/2 heuristic / reminder pollution); every step writes a new prefix that's at a different position next step | Panel 2 locates the drift; revisit reminder injection ordering in code |
-| R ≈ 1 persistently | The 5-minute TTL is expiring between steps (slow task cadence); Anthropic cache is passively invalidated | Monitor inter-step intervals; consider batching steps |
+| Symptom                                     | Likely cause                                                                                                                                     | Investigation entry                                                    |
+| ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------- |
+| R < 1 while Panel 1 shows healthy hit ratio | Grafana Cloud free-tier time-window aggregation issue (numerator/denominator rate windows misaligned); may not be real                           | Switch `rate` to `sum_over_time` and re-check                          |
+| R < 1 AND Panel 1 hit ratio is also low     | Breakpoint positions drifting (length/2 heuristic / reminder pollution); every step writes a new prefix that's at a different position next step | Panel 2 locates the drift; revisit reminder injection ordering in code |
+| R ≈ 1 persistently                          | The 5-minute TTL is expiring between steps (slow task cadence); Anthropic cache is passively invalidated                                         | Monitor inter-step intervals; consider batching steps                  |
 
 ### Related events
 
@@ -168,7 +176,8 @@ sum(rate({job="zapvol-server", event="stream.step_finished"} | json | unwrap cac
 
 **"Which tasks in the past hour showed abnormal cache behavior?"**
 
-The first three panels are aggregate views; this panel is the **per-task view** — listing specific `taskId`s with low hit ratio, ready to drill into.
+The first three panels are aggregate views; this panel is the **per-task view** — listing specific `taskId`s with low
+hit ratio, ready to drill into.
 
 ### Query
 
@@ -188,11 +197,11 @@ First-step cache ratio < 0.3 is normal; don't overreact. **What matters:**
 
 ### Alert signals
 
-| Symptom | Likely cause | Investigation entry |
-| --- | --- | --- |
-| A single task has persistently low ratio | Non-deterministic content in that task's system prompt or context (timestamps, random IDs) | Copy `traceId`; retrieve the task's `cache.breakpoints_placed` sequence; verify breakpoint positions are stable |
-| Many tasks drop simultaneously in a time window | Version release / config change / Anthropic-side cache issue | Check release timestamp alignment; check Anthropic status page |
-| Tasks on a specific model ID have low ratio | That provider doesn't support cache, or cache pricing/behavior differs | Inspect `createCachedInstructions` handling for that provider |
+| Symptom                                         | Likely cause                                                                               | Investigation entry                                                                                             |
+| ----------------------------------------------- | ------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------- |
+| A single task has persistently low ratio        | Non-deterministic content in that task's system prompt or context (timestamps, random IDs) | Copy `traceId`; retrieve the task's `cache.breakpoints_placed` sequence; verify breakpoint positions are stable |
+| Many tasks drop simultaneously in a time window | Version release / config change / Anthropic-side cache issue                               | Check release timestamp alignment; check Anthropic status page                                                  |
+| Tasks on a specific model ID have low ratio     | That provider doesn't support cache, or cache pricing/behavior differs                     | Inspect `createCachedInstructions` handling for that provider                                                   |
 
 ### Related events
 
@@ -205,7 +214,8 @@ First-step cache ratio < 0.3 is normal; don't overreact. **What matters:**
 
 ### Step 1: Add the event first, then the panel
 
-**Never treat Grafana as a code editor.** Panels are views of data, not containers of business logic. First, emit a structured event from Zapvol:
+**Never treat Grafana as a code editor.** Panels are views of data, not containers of business logic. First, emit a
+structured event from Zapvol:
 
 ```typescript
 log.info("your_event.name", {
@@ -236,9 +246,12 @@ From Grafana Dashboard → Settings → JSON Model, copy the JSON into:
 ops/grafana/dashboards/{domain}-{name}.json
 ```
 
-In the same directory's `README.md`, add import instructions and read criteria (or link to the corresponding section in this chapter).
+In the same directory's `README.md`, add import instructions and read criteria (or link to the corresponding section in
+this chapter).
 
-**Why commit JSON**: a single Grafana instance loses data, you lose everything. Committed to the repo, a new engineer can spin up an equivalent Grafana locally in 15 minutes. It's also a good code-review carrier — reviewers can diff query changes in a PR.
+**Why commit JSON**: a single Grafana instance loses data, you lose everything. Committed to the repo, a new engineer
+can spin up an equivalent Grafana locally in 15 minutes. It's also a good code-review carrier — reviewers can diff query
+changes in a PR.
 
 ### Step 4: If you need alerting
 
@@ -248,13 +261,17 @@ Use Grafana's native Alert rules (declarative YAML — not the clicky UI). Commi
 ops/grafana/alerts/cache-hit-degradation.yaml
 ```
 
-Alert rules should be **extremely restrained**. In an agent system, many things "could go wrong" but few "must be handled immediately". Defaults:
+Alert rules should be **extremely restrained**. In an agent system, many things "could go wrong" but few "must be
+handled immediately". Defaults:
 
 - `for: 15m` or longer — brief fluctuations don't page.
-- **Only alert on outcome metrics** (cache hit ratio, error rate, latency tail), never on process metrics (breakpoint count, compaction frequency).
+- **Only alert on outcome metrics** (cache hit ratio, error rate, latency tail), never on process metrics (breakpoint
+  count, compaction frequency).
 
 ## Related chapters
 
-- [Observability Stack Overview](/docs/en/operations/overview) — Design rationale for the pino → Alloy → Loki → Grafana pipeline
-- [Compaction Boundary as Cache Anchor](/docs/en/architecture/compaction#compaction-boundary-as-anthropic-prompt-cache-anchor) — Panels 1, 2, and 3 observe behavior defined here
+- [Observability Stack Overview](/docs/en/operations/overview) — Design rationale for the pino → Alloy → Loki → Grafana
+  pipeline
+- [Compaction Boundary as Cache Anchor](/docs/en/architecture/compaction#compaction-boundary-as-anthropic-prompt-cache-anchor)
+  — Panels 1, 2, and 3 observe behavior defined here
 - [prepareStep Semantics](/docs/en/ai-sdk/prepare-step) — Where `cache.breakpoints_placed` is emitted

@@ -25,9 +25,7 @@ const tabIdSchema = z.number().int().nonnegative();
 const selectorSchema = z.string().min(1).max(2048);
 // AX-tree uid handed back by `extract`. Short by design (`e{index}`) — it's a cache
 // key into the extension's per-tab element map, not a globally unique id.
-const uidSchema = z
-  .string()
-  .regex(/^e\d{1,5}$/, "uid must look like e0, e1, … (from the last extract's elements)");
+const uidSchema = z.string().regex(/^e\d{1,5}$/, "uid must look like e0, e1, … (from the last extract's elements)");
 
 const elementTargetRefinement = (d: { selector?: string; uid?: string }) =>
   (d.selector === undefined) !== (d.uid === undefined);
@@ -40,7 +38,9 @@ export const browserActionSchema = z.discriminatedUnion("type", [
       url: z.url(),
       tabId: tabIdSchema.optional(),
     })
-    .describe("Open URL in the target tab. Auto-creates a session on first action if none exists on the tab. Rejected with `domain_blocked` if the URL's domain is on the blocklist."),
+    .describe(
+      "Open URL in the target tab. Auto-creates a session on first action if none exists on the tab. Rejected with `domain_blocked` if the URL's domain is on the blocklist.",
+    ),
   z
     .object({
       type: z.literal("click"),

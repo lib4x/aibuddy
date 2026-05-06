@@ -1,35 +1,42 @@
 ---
 title: Production Deployment — Cloudflare + Railway
-description: End-to-end production deployment using Cloudflare Pages for the frontend and Railway for server, worker, Postgres, and Redis — selection rationale, env var wiring, migration hooks, and pitfall checklist
+description:
+  End-to-end production deployment using Cloudflare Pages for the frontend and Railway for server, worker, Postgres, and
+  Redis — selection rationale, env var wiring, migration hooks, and pitfall checklist
 lang: en
 order: 3
 ---
 
 ## What this doc answers
 
-After reading this you can take Zapvol to production from scratch, and you'll **understand why each choice is the way it is**. Not a selection comparison — see [Architecture Overview](../architecture/overview.md) for that.
+After reading this you can take Zapvol to production from scratch, and you'll **understand why each choice is the way it
+is**. Not a selection comparison — see [Architecture Overview](../architecture/overview.md) for that.
 
 ## Key parameters
 
-| Item | Value |
-|---|---|
-| Frontend hosting | Cloudflare Pages |
-| Backend hosting | Railway |
-| Database | Railway Postgres plugin |
-| Queue / Cache | Railway Redis plugin |
-| File storage | Cloudflare R2 |
-| Log backend | Grafana Cloud Loki |
-| Server image | Single Dockerfile, shared by server / worker |
-| Starting monthly cost | $5–15 |
+| Item                  | Value                                        |
+| --------------------- | -------------------------------------------- |
+| Frontend hosting      | Cloudflare Pages                             |
+| Backend hosting       | Railway                                      |
+| Database              | Railway Postgres plugin                      |
+| Queue / Cache         | Railway Redis plugin                         |
+| File storage          | Cloudflare R2                                |
+| Log backend           | Grafana Cloud Loki                           |
+| Server image          | Single Dockerfile, shared by server / worker |
+| Starting monthly cost | $5–15                                        |
 
 ## Why Cloudflare + Railway
 
 After elimination:
 
-- **Vercel doesn't fit the server**: `@hono/node-ws` needs persistent WebSocket connections, BullMQ workers need long-lived processes. Vercel Functions is a serverless model — neither runs there.
-- **Cloudflare Workers doesn't fit the server**: `@hono/node-server` / `ioredis` / `postgres` aren't compatible with the Workers runtime. Rewriting all of them isn't free.
-- **Fly.io recommends Upstash Redis** — Upstash has connection-count and per-command pricing constraints that fight BullMQ's blocking-read + persistent-TCP workload. Not a great match.
-- **Railway gives real Postgres + real Redis containers**, with server / worker / DB / cache all sharing a private network `*.railway.internal`. Zero egress charges, low latency, and monorepo multi-service support.
+- **Vercel doesn't fit the server**: `@hono/node-ws` needs persistent WebSocket connections, BullMQ workers need
+  long-lived processes. Vercel Functions is a serverless model — neither runs there.
+- **Cloudflare Workers doesn't fit the server**: `@hono/node-server` / `ioredis` / `postgres` aren't compatible with the
+  Workers runtime. Rewriting all of them isn't free.
+- **Fly.io recommends Upstash Redis** — Upstash has connection-count and per-command pricing constraints that fight
+  BullMQ's blocking-read + persistent-TCP workload. Not a great match.
+- **Railway gives real Postgres + real Redis containers**, with server / worker / DB / cache all sharing a private
+  network `*.railway.internal`. Zero egress charges, low latency, and monorepo multi-service support.
 
 Why not Railway for the frontend too — Cloudflare Pages has a far denser CDN edge and serves static assets free.
 
@@ -37,14 +44,14 @@ Why not Railway for the frontend too — Cloudflare Pages has a far denser CDN e
 
 Four Railway services + two CF Pages projects:
 
-| Service | Platform | Role | Public ingress |
-|---|---|---|---|
-| `marketing` | Cloudflare Pages | Marketing site (Astro) | `zapvol.com` |
-| `web` | Cloudflare Pages | Web app (Vite SPA) | `app.zapvol.com` |
-| `server` | Railway | API + WebSocket (Hono) | `api.zapvol.com` |
-| `worker` | Railway | BullMQ queue consumer | none |
-| `postgres` | Railway plugin | Primary database | private only |
-| `redis` | Railway plugin | BullMQ + cache | private only |
+| Service     | Platform         | Role                   | Public ingress   |
+| ----------- | ---------------- | ---------------------- | ---------------- |
+| `marketing` | Cloudflare Pages | Marketing site (Astro) | `zapvol.com`     |
+| `web`       | Cloudflare Pages | Web app (Vite SPA)     | `app.zapvol.com` |
+| `server`    | Railway          | API + WebSocket (Hono) | `api.zapvol.com` |
+| `worker`    | Railway          | BullMQ queue consumer  | none             |
+| `postgres`  | Railway plugin   | Primary database       | private only     |
+| `redis`     | Railway plugin   | BullMQ + cache         | private only     |
 
 External dependencies: Anthropic / OpenAI (agent inference), Cloudflare R2 (file storage), Grafana Cloud Loki (logs).
 
@@ -74,7 +81,8 @@ Railway service "server"  →  CMD: node apps/server/dist/index.mjs
 Railway service "worker"  →  CMD: node apps/server/dist/worker.mjs
 ```
 
-**Why not run both processes in one CMD**: a worker crash takes the server down with it; scaling granularity is also coarser. Two services with independent restart policies and scaling tiers is the better shape.
+**Why not run both processes in one CMD**: a worker crash takes the server down with it; scaling granularity is also
+coarser. Two services with independent restart policies and scaling tiers is the better shape.
 
 Two Railway configs:
 
@@ -87,7 +95,7 @@ Server config — key fields:
 
 ```json
 {
-  "build":  { "builder": "DOCKERFILE", "dockerfilePath": "docker/Dockerfile" },
+  "build": { "builder": "DOCKERFILE", "dockerfilePath": "docker/Dockerfile" },
   "deploy": {
     "startCommand": "node apps/server/dist/index.mjs",
     "preDeployCommand": "node apps/server/dist/db-migrate.mjs",
@@ -99,13 +107,17 @@ Server config — key fields:
 }
 ```
 
-`preDeployCommand` runs **once** before the new release starts, dedicated to Drizzle migrations. The worker config does **not** have one — running DDL from two processes simultaneously creates lock contention; migrations belong on the server side only.
+`preDeployCommand` runs **once** before the new release starts, dedicated to Drizzle migrations. The worker config does
+**not** have one — running DDL from two processes simultaneously creates lock contention; migrations belong on the
+server side only.
 
 ## Local prod-mirror (run this before pushing to Railway)
 
-`docker/docker-compose.yaml` replicates Railway's service topology (postgres + redis + migrate + server + worker) and is **the same compose** used for self-hosted deploys — not a separate "test-only" config.
+`docker/docker-compose.yaml` replicates Railway's service topology (postgres + redis + migrate + server + worker) and is
+**the same compose** used for self-hosted deploys — not a separate "test-only" config.
 
-By default it pulls `ghcr.io/zapvol/zapvol-server:${VERSION:-latest}`. To test code that isn't published yet, overlay `docker-compose.build.yaml` so Compose builds the image from `docker/Dockerfile` on the spot:
+By default it pulls `ghcr.io/zapvol/zapvol-server:${VERSION:-latest}`. To test code that isn't published yet, overlay
+`docker-compose.build.yaml` so Compose builds the image from `docker/Dockerfile` on the spot:
 
 ```bash
 # From the repo root — local-build (the usual dev flow)
@@ -118,13 +130,18 @@ docker compose -f docker/docker-compose.yaml up -d
 curl http://localhost:8001/health   # → {"ok":true}
 ```
 
-Startup ordering is enforced by `depends_on`: `postgres → migrate (one-shot, runs Drizzle migrations and exits) → server / worker`. Same semantic as Railway's `preDeployCommand → server start`.
+Startup ordering is enforced by `depends_on`:
+`postgres → migrate (one-shot, runs Drizzle migrations and exits) → server / worker`. Same semantic as Railway's
+`preDeployCommand → server start`.
 
-Credentials (AI / R2 / OAuth) live in the repo-root `.env` (gitignored); Compose loads them automatically. At minimum set `BETTER_AUTH_SECRET` and one AI provider key — otherwise the server boots fine but agent calls return 401. The full variable list is in `.env.example`.
+Credentials (AI / R2 / OAuth) live in the repo-root `.env` (gitignored); Compose loads them automatically. At minimum
+set `BETTER_AUTH_SECRET` and one AI provider key — otherwise the server boots fine but agent calls return 401. The full
+variable list is in `.env.example`.
 
 ## Deploy timeline
 
-A single `git push` triggers the full pipeline. CF Pages and Railway are **fired in parallel** (the same push webhook reaches both); the diagram serializes them for readability.
+A single `git push` triggers the full pipeline. CF Pages and Railway are **fired in parallel** (the same push webhook
+reaches both); the diagram serializes them for readability.
 
 ```mermaid
 sequenceDiagram
@@ -161,7 +178,8 @@ sequenceDiagram
     Note over Dev,Wrk: any step failure (T) Railway auto-rolls back to previous image
 ```
 
-**Robustness comes from three things**: (1) migration runs in exactly one place and any failure rolls back the whole release; (2) server only takes traffic after `/health` passes; (3) worker only restarts after server has succeeded.
+**Robustness comes from three things**: (1) migration runs in exactly one place and any failure rolls back the whole
+release; (2) server only takes traffic after `/health` passes; (3) worker only restarts after server has succeeded.
 
 ## Step-by-step deploy
 
@@ -181,7 +199,8 @@ sequenceDiagram
 The repo is already linked, so Railway auto-detects the `Dockerfile`. Manual tweaks:
 
 - **Settings → Source → Config-as-code Path**: `docker/railway.server.json`
-- **Settings → Source → Watch Paths**: `apps/server/**`, `packages/backend/**`, `packages/common/**`, `Dockerfile`, `pnpm-lock.yaml`
+- **Settings → Source → Watch Paths**: `apps/server/**`, `packages/backend/**`, `packages/common/**`, `Dockerfile`,
+  `pnpm-lock.yaml`
 - **Settings → Networking → Public Networking**: enable, bind `api.zapvol.com`
 
 #### 3. Duplicate as the worker service
@@ -230,16 +249,17 @@ LOKI_USERNAME=<...>
 LOKI_PASSWORD=<...>
 ```
 
-**worker** is the same minus `PORT` / `BETTER_AUTH_*` / `CORS_ORIGINS` (no HTTP surface). Everything else — DB, Redis, AI keys, R2, Loki — is required.
+**worker** is the same minus `PORT` / `BETTER_AUTH_*` / `CORS_ORIGINS` (no HTTP surface). Everything else — DB, Redis,
+AI keys, R2, Loki — is required.
 
 #### 5. CF Pages
 
 Two projects, both linked to the same GitHub repo:
 
-| CF Pages project | Repo path | Build command | Output dir | Custom domain |
-|---|---|---|---|---|
-| `zapvol-marketing` | `apps/marketing` | `pnpm install && pnpm --filter=marketing build` | `apps/marketing/dist` | `zapvol.com` |
-| `zapvol-web` | `apps/web` | `pnpm install && pnpm --filter=web build` | `apps/web/dist` | `app.zapvol.com` |
+| CF Pages project   | Repo path        | Build command                                   | Output dir            | Custom domain    |
+| ------------------ | ---------------- | ----------------------------------------------- | --------------------- | ---------------- |
+| `zapvol-marketing` | `apps/marketing` | `pnpm install && pnpm --filter=marketing build` | `apps/marketing/dist` | `zapvol.com`     |
+| `zapvol-web`       | `apps/web`       | `pnpm install && pnpm --filter=web build`       | `apps/web/dist`       | `app.zapvol.com` |
 
 The web SPA needs an `apps/web/public/_redirects` for client-side routing fallback:
 
@@ -266,7 +286,8 @@ app.zapvol.com     → CNAME zapvol-web.pages.dev         (proxied)
 api.zapvol.com     → CNAME <railway-server>.up.railway.app   (DNS only — important)
 ```
 
-**`api.zapvol.com` must be set to "DNS only", not proxied** — Cloudflare's free-tier proxy terminates WebSockets, and the server depends heavily on WS. Going direct to Railway's edge gives more stable long-lived connections.
+**`api.zapvol.com` must be set to "DNS only", not proxied** — Cloudflare's free-tier proxy terminates WebSockets, and
+the server depends heavily on WS. Going direct to Railway's edge gives more stable long-lived connections.
 
 ### Subsequent pushes
 
@@ -277,40 +298,56 @@ Rollback: Railway → service → **Deployments** → previous version → **Red
 ## What this setup does NOT do
 
 - **No hand-rolled CI/CD**: no GitHub Actions, ArgoCD, Jenkins. CF + Railway handle it.
-- **No container orchestration**: no Kubernetes, no docker-compose for production. Until traffic hits hundreds of thousands of QPS, Railway's service model is enough.
-- **No multi-region**: the server is single-region. The frontend already gets global reach via CF's edge; the complexity of cross-region replication (consistency, write routing) outweighs the win at this stage.
+- **No container orchestration**: no Kubernetes, no docker-compose for production. Until traffic hits hundreds of
+  thousands of QPS, Railway's service model is enough.
+- **No multi-region**: the server is single-region. The frontend already gets global reach via CF's edge; the complexity
+  of cross-region replication (consistency, write routing) outweighs the win at this stage.
 - **No serverless**: see "Why not Vercel / CF Workers" above.
-- **No self-hosted Postgres / Redis** in the same container as the app. Use the Railway plugins. Backups, version upgrades, disk growth, and HA are someone else's problem.
+- **No self-hosted Postgres / Redis** in the same container as the app. Use the Railway plugins. Backups, version
+  upgrades, disk growth, and HA are someone else's problem.
 
 ## Pitfall checklist
 
 Each item below corresponds to a real failure mode:
 
-- **CF proxying WebSocket** — covered above. `api.zapvol.com` must be DNS only. If WS connections drop ~30s in or `wss://` handshakes 200 then close, check CF proxy first.
-- **Postgres public vs private URL** — `DATABASE_URL` defaults to the public hostname, **routes through the public internet, and counts against egress**. Use `DATABASE_PRIVATE_URL` for `*.railway.internal`.
-- **preDeployCommand on the wrong service** — workers must not run migrations. Don't cross-wire the two `railway.*.json` files.
-- **`/health` goes through the full middleware stack** — currently it traverses `pino-logger` + `cors` + `requestContext`, so every healthcheck writes a log line. Loki cardinality is fine but it's noisy. If that bothers you, register `/health` *before* those middlewares.
-- **Drizzle migrations folder missing from the image** — Stage 5 of `Dockerfile` must explicitly `COPY --from=build /app/apps/server/drizzle/ apps/server/drizzle/`. Without it, `db-migrate` fails to find migration files, the pre-deploy hook errors, and the entire release rolls back.
-- **better-auth cookie domain** — if `BETTER_AUTH_COOKIE_DOMAIN` isn't `.zapvol.com`, the web app (`app.zapvol.com`) can't read session cookies set by the server (`api.zapvol.com`).
-- **CORS_ORIGINS missing `marketing`** — if marketing has a "Try now" button calling `api.zapvol.com` directly, `https://zapvol.com` must also be in the allowlist.
-- **Watch Paths too broad** — Railway watches the whole repo by default. A marketing tweak then triggers a server rebuild and burns build minutes. Narrow Watch Paths to the four entries listed above.
-- **Healthcheck timeout** — default is 30 s. If cold starts load large skill packages via `initToolRegistry()` and exceed that, bump `healthcheckTimeout` to 60 s.
-- **`db-migrate` is idempotent** — it's a stateless process that scans `drizzle/` and compares against `__drizzle_migrations` every run, skipping applied ones. Safe to re-trigger.
+- **CF proxying WebSocket** — covered above. `api.zapvol.com` must be DNS only. If WS connections drop ~30s in or
+  `wss://` handshakes 200 then close, check CF proxy first.
+- **Postgres public vs private URL** — `DATABASE_URL` defaults to the public hostname, **routes through the public
+  internet, and counts against egress**. Use `DATABASE_PRIVATE_URL` for `*.railway.internal`.
+- **preDeployCommand on the wrong service** — workers must not run migrations. Don't cross-wire the two `railway.*.json`
+  files.
+- **`/health` goes through the full middleware stack** — currently it traverses `pino-logger` + `cors` +
+  `requestContext`, so every healthcheck writes a log line. Loki cardinality is fine but it's noisy. If that bothers
+  you, register `/health` _before_ those middlewares.
+- **Drizzle migrations folder missing from the image** — Stage 5 of `Dockerfile` must explicitly
+  `COPY --from=build /app/apps/server/drizzle/ apps/server/drizzle/`. Without it, `db-migrate` fails to find migration
+  files, the pre-deploy hook errors, and the entire release rolls back.
+- **better-auth cookie domain** — if `BETTER_AUTH_COOKIE_DOMAIN` isn't `.zapvol.com`, the web app (`app.zapvol.com`)
+  can't read session cookies set by the server (`api.zapvol.com`).
+- **CORS_ORIGINS missing `marketing`** — if marketing has a "Try now" button calling `api.zapvol.com` directly,
+  `https://zapvol.com` must also be in the allowlist.
+- **Watch Paths too broad** — Railway watches the whole repo by default. A marketing tweak then triggers a server
+  rebuild and burns build minutes. Narrow Watch Paths to the four entries listed above.
+- **Healthcheck timeout** — default is 30 s. If cold starts load large skill packages via `initToolRegistry()` and
+  exceed that, bump `healthcheckTimeout` to 60 s.
+- **`db-migrate` is idempotent** — it's a stateless process that scans `drizzle/` and compares against
+  `__drizzle_migrations` every run, skipping applied ones. Safe to re-trigger.
 
 ## Cost estimate
 
 For current scale (< 100 DAU, single server / worker instance, single Postgres / Redis):
 
-| Item | Monthly |
-|---|---|
-| Railway Hobby plan (includes $5 usage credit) | $5 |
-| Railway actual usage (server + worker + DB + Redis at 256MB–1GB each) | $0–10 |
-| Cloudflare Pages (marketing + web) | $0 |
-| Cloudflare R2 (< 10 GB storage, < 1M ops) | $0 |
-| Grafana Cloud (free tier) | $0 |
-| **Total** | **$5–15** |
+| Item                                                                  | Monthly   |
+| --------------------------------------------------------------------- | --------- |
+| Railway Hobby plan (includes $5 usage credit)                         | $5        |
+| Railway actual usage (server + worker + DB + Redis at 256MB–1GB each) | $0–10     |
+| Cloudflare Pages (marketing + web)                                    | $0        |
+| Cloudflare R2 (< 10 GB storage, < 1M ops)                             | $0        |
+| Grafana Cloud (free tier)                                             | $0        |
+| **Total**                                                             | **$5–15** |
 
 Scaling up:
+
 - Each extra server replica ≈ +$3–5/month
 - Postgres at 4 GB RAM ≈ +$15/month
 - Once traffic really takes off, plan for ECS / Kubernetes — by which time the monthly bill starts in the hundreds.

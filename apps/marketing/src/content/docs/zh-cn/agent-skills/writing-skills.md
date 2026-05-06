@@ -6,7 +6,8 @@ order: 3
 ---
 
 [概述](/docs/zh-cn/agent-skills/overview) 介绍了什么是 Agent
-Skills。[5 种Skill设计模式](/docs/zh-cn/agent-skills/design-patterns) 罗列了Skill可能呈现的结构形态。本页讨论**生产过程**
+Skills。[5 种Skill设计模式](/docs/zh-cn/agent-skills/design-patterns)
+罗列了Skill可能呈现的结构形态。本页讨论**生产过程**
 —如何真正写出一个Skill、验证它是否工作、并在不过拟合测试用例的前提下持续改进它。
 
 ---
@@ -135,8 +136,8 @@ even if they don't explicitly ask for a "dashboard."
 ### 评估触发准确度
 
 若要严格调优描述，生成 20 个真实查询 — 10 个**应该**触发、10 个**不应该**触发。**难写的是不应触发的那组**：它们必须是
-**near-miss（相近但不触发）查询**
-—与Skill**共享关键词**但实际需要**别的东西**。用 "写一个斐波那契函数" 作为 PDF Skill的负例太容易了 — 它什么都测不出来。
+**near-miss（相近但不触发）查询** —与Skill**共享关键词**但实际需要**别的东西**。用 "写一个斐波那契函数" 作为 PDF
+Skill的负例太容易了 — 它什么都测不出来。
 
 量化触发率（每个查询多跑几次，模型不是确定性的），反复修改描述直到两端都达标：正例上高触发、负例上低触发。
 

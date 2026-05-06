@@ -759,7 +759,8 @@ export function createDesktopChatService(): ChatService {
 - React 的 `useMemo(fn)`、`useEffect(fn)`
 - Koa / Hono 的中间件 `(ctx, next) => ...`
 
-这些槽只接受**函数引用**，不接受对象。如果你硬要返回 `{ handle: fn }`，还得在调用点写 `experimental_onToolCallFinish: hook.handle.bind(hook)`——更啰嗦，没有任何收益。
+这些槽只接受**函数引用**，不接受对象。如果你硬要返回 `{ handle: fn }`，还得在调用点写
+`experimental_onToolCallFinish: hook.handle.bind(hook)`——更啰嗦，没有任何收益。
 
 ### 项目中的实例：`createOnToolCallFinish`
 
@@ -803,7 +804,8 @@ experimental_onToolCallFinish     ← SDK 存下这个引用
 SDK 内部调 callback(event)         ← 执行 N 次，复用闭包里的初始化结果
 ```
 
-**关键认知**：返回的内层 `onToolCallFinish` 你在**外部代码里看不到、也调不到**——它只是个命名函数表达式，名字只为堆栈帧好看。真正持有这个函数引用并反复调用的是 SDK 自己。
+**关键认知**：返回的内层 `onToolCallFinish`
+你在**外部代码里看不到、也调不到**——它只是个命名函数表达式，名字只为堆栈帧好看。真正持有这个函数引用并反复调用的是 SDK 自己。
 
 ### 为什么不是"在每次 event 里都 new 一遍"
 
@@ -818,15 +820,17 @@ experimental_onToolCallFinish: async (event) => {
 };
 ```
 
-工具注册表有几十个 entry，ctx 构造也不便宜。一次 agent 跑完可能触发几十次 tool-call——**每次重建一遍是几十倍的浪费**。工厂形态把 `compactors` 和 `ctx` 的构造挪到**初始化阶段**，后续每次回调只做纯判断 + 查表，这就是"工厂"真正的价值：**参数和依赖的一次性装配**。
+工具注册表有几十个 entry，ctx 构造也不便宜。一次 agent 跑完可能触发几十次 tool-call——**每次重建一遍是几十倍的浪费**。工厂形态把
+`compactors` 和 `ctx`
+的构造挪到**初始化阶段**，后续每次回调只做纯判断 + 查表，这就是"工厂"真正的价值：**参数和依赖的一次性装配**。
 
 ### 何时选工厂返回函数 vs 工厂返回对象
 
-| 消费方契约                      | 选择                 | 例子                                              |
-| ------------------------------- | -------------------- | ------------------------------------------------- |
-| 需要一组相关方法（增删改查）    | 返回对象             | `createChatService(db)`、`createR2Client(config)` |
-| 需要单个回调 / 中间件 / 处理器  | 返回函数             | `createOnToolCallFinish(deps)`、`createErrorHandler(logger)` |
-| 需要一个方法但未来可能扩展      | 返回对象（留余地）   | 大部分 service 即使只有 1 个方法也返回对象        |
+| 消费方契约                     | 选择               | 例子                                                         |
+| ------------------------------ | ------------------ | ------------------------------------------------------------ |
+| 需要一组相关方法（增删改查）   | 返回对象           | `createChatService(db)`、`createR2Client(config)`            |
+| 需要单个回调 / 中间件 / 处理器 | 返回函数           | `createOnToolCallFinish(deps)`、`createErrorHandler(logger)` |
+| 需要一个方法但未来可能扩展     | 返回对象（留余地） | 大部分 service 即使只有 1 个方法也返回对象                   |
 
 **判定原则**：不看"现在有几个方法"，看"消费方契约要不要函数"。SDK 槽只吃函数，就返回函数；你的代码自己消费，就返回对象。
 

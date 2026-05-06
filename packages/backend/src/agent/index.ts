@@ -37,6 +37,11 @@ export {
   type ToolRegistry,
   type ToolOutputReducer,
   type ToolCompactFn,
+  type ServerToolConfig,
+  type CompactContext,
+  type CompactContextLogger,
+  type CompactHint,
+  type CompactResult,
 } from "./tools";
 
 // Compaction

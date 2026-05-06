@@ -23,8 +23,8 @@ import { isRoundProtected } from "./tiers/round";
 import { applyStageRestorationSingleRound } from "./tiers/segment";
 import { applyToolRestoration } from "./tiers/tool";
 import type { CompactionDeps, IndexedRound, MessageCompaction, RoundReplacement } from "./types";
-import { estimateTokens, sanitizeFileParts, toModelMessages } from "./utils/messages";
 import { frameworkSummaryPreamble, wrapSystemReminder } from "./utils/format";
+import { estimateTokens, sanitizeFileParts, toModelMessages } from "./utils/messages";
 
 /** Zero-value checkpoint — used when no previous checkpoint is provided. */
 const EMPTY_CHECKPOINT: CompactionCheckpoint = {

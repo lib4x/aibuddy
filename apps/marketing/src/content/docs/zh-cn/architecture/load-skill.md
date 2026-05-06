@@ -11,11 +11,13 @@ order: 14
 — 一种两阶段模式，在保持 agent 基础提示词精简的同时，按需提供任意深度的领域知识。它遵循
 [agentskills.io 规范](https://agentskills.io/specification)。
 
-`path` 参数缺省时加载 `SKILL.md`（L2 完整指令），存在时读取该路径下的资源文件（L3 引用资料）—— 一个工具覆盖
-"加载技能"和"读引用文件"两个动作，避免拆分成 `view_skill` + `read_skill_resource` 两个工具带来的 L1 token 浪费。设计取舍详见
+`path` 参数缺省时加载
+`SKILL.md`（L2 完整指令），存在时读取该路径下的资源文件（L3 引用资料）—— 一个工具覆盖 "加载技能"和"读引用文件"两个动作，避免拆分成
+`view_skill` + `read_skill_resource` 两个工具带来的 L1 token 浪费。设计取舍详见
 [集成指南](/docs/zh-cn/agent-skills/integrating-skills#36-l3-访问--skill-怎么读引用文件)。
 
-该工具位于 `@zapvol/backend/src/agent/tools/view-skill.tool.ts`，技能注册表在 `@zapvol/backend/src/agent/skill/registry.ts` 中。
+该工具位于 `@zapvol/backend/src/agent/tools/view-skill.tool.ts`，技能注册表在
+`@zapvol/backend/src/agent/skill/registry.ts` 中。
 
 ---
 
@@ -38,9 +40,10 @@ Available Skills:
 
 ### 阶段二 — 按需加载完整内容
 
-当 agent 识别出用户任务匹配某个技能的领域时，它会调用 `view_skill(name="market-research")`（path 缺省）。该工具通过 sandbox 的
-`readFile()` 方法读取完整的 `SKILL.md` 内容，并作为工具结果返回。随后 agent 按照技能的指令执行；若技能正文引用了
-`references/x.md`，agent 再调用 `view_skill(name="market-research", path="references/x.md")` 按需读取。
+当 agent 识别出用户任务匹配某个技能的领域时，它会调用
+`view_skill(name="market-research")`（path 缺省）。该工具通过 sandbox 的 `readFile()` 方法读取完整的 `SKILL.md`
+内容，并作为工具结果返回。随后 agent 按照技能的指令执行；若技能正文引用了 `references/x.md`，agent 再调用
+`view_skill(name="market-research", path="references/x.md")` 按需读取。
 
 这种延迟加载意味着**只有被激活的技能才会占用上下文窗口空间**。
 
@@ -116,14 +119,15 @@ Step-by-step skill instructions here...
 
 ### 依赖安装
 
-`SKILL.md` 加载成功之后（且仅当 `path === "SKILL.md"`，L3 资源读取不触发），
-`ensureDependenciesInstalled()` 检查技能元数据中声明的依赖项，并通过 sandbox shell 进行安装：
+`SKILL.md` 加载成功之后（且仅当 `path === "SKILL.md"`，L3 资源读取不触发）， `ensureDependenciesInstalled()`
+检查技能元数据中声明的依赖项，并通过 sandbox shell 进行安装：
 
 - Python 包：`pip install {packages}`
 - Node 包：`npm install -g {packages}`
 
-包名通过安全字符正则表达式进行验证，以防止 shell 注入。registry 内部对每个包的 `pip` / `npm` 调用各自 `.catch` 兜底，
-任何安装失败只在日志层 `warn`，不会让 `view_skill` 调用整体失败 —— 真正缺包的副作用，下一次 `shell` / `python` 调用会显式报错。
+包名通过安全字符正则表达式进行验证，以防止 shell 注入。registry 内部对每个包的 `pip` / `npm` 调用各自 `.catch`
+兜底，任何安装失败只在日志层 `warn`，不会让 `view_skill` 调用整体失败 —— 真正缺包的副作用，下一次 `shell` / `python`
+调用会显式报错。
 
 ---
 
@@ -159,10 +163,10 @@ toClientOutput: (output) => ({
 
 ## 集成点
 
-| 系统             | view_skill 的集成方式                                              |
-| ---------------- | ------------------------------------------------------------------ |
-| **提示词（L1）** | 当 `sandbox.skillsDir` 已设置时，`prompt()` 注入技能列表           |
-| **工具注册表**   | 动态输入 schema：`name` 来自扫描目录的枚举，`path` 为可选字符串    |
-| **压缩**         | `compact()` 将 path 缺省调用的已加载内容缩减为元数据摘要           |
-| **客户端数据流** | `toClientOutput()` 返回 "Skill activated" 占位信息                 |
-| **Sandbox**      | 通过 `sandbox.readFile()` 读取文件 — 适用于所有 provider           |
+| 系统             | view_skill 的集成方式                                           |
+| ---------------- | --------------------------------------------------------------- |
+| **提示词（L1）** | 当 `sandbox.skillsDir` 已设置时，`prompt()` 注入技能列表        |
+| **工具注册表**   | 动态输入 schema：`name` 来自扫描目录的枚举，`path` 为可选字符串 |
+| **压缩**         | `compact()` 将 path 缺省调用的已加载内容缩减为元数据摘要        |
+| **客户端数据流** | `toClientOutput()` 返回 "Skill activated" 占位信息              |
+| **Sandbox**      | 通过 `sandbox.readFile()` 读取文件 — 适用于所有 provider        |

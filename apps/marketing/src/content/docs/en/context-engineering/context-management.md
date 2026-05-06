@@ -1,14 +1,16 @@
 ---
 title: Context Management
-description: "Agent system authors — the runtime discipline: attention budgets, the compaction spectrum, just-in-time context loading, progressive disclosure, and sub-agents as a context-engineering tool"
+description:
+  "Agent system authors — the runtime discipline: attention budgets, the compaction spectrum, just-in-time context
+  loading, progressive disclosure, and sub-agents as a context-engineering tool"
 lang: en
 order: 6
 ---
 
 ## The Runtime Problem
 
-Prompt design fixes a static skeleton. Memory design decides what lives outside the window. Compaction handles the
-case when the window overflows anyway. **Context management** is everything that happens around those — the runtime
+Prompt design fixes a static skeleton. Memory design decides what lives outside the window. Compaction handles the case
+when the window overflows anyway. **Context management** is everything that happens around those — the runtime
 discipline of deciding, turn after turn, what should be in the window **right now**: which inputs to load, which to
 prune, when to delegate, how to recover, and how to notice when something has gone wrong.
 
@@ -18,9 +20,9 @@ The hard part is that the right answer changes constantly:
 - A file the agent just edited is critical at turn 10 and forgettable at turn 20.
 - A sub-agent's full trace matters while it runs and becomes clutter the moment it returns a summary.
 
-A good context manager solves a sequential decision problem: given the current state of the window, what should be
-kept, pruned, loaded, or summarized before the next model call? Getting this right is what separates an agent that
-stays coherent over 100 turns from one that loses the thread at turn 15.
+A good context manager solves a sequential decision problem: given the current state of the window, what should be kept,
+pruned, loaded, or summarized before the next model call? Getting this right is what separates an agent that stays
+coherent over 100 turns from one that loses the thread at turn 15.
 
 ---
 
@@ -32,8 +34,8 @@ advertised maximum.
 
 A workable rule:
 
-> Define a **watermark** — roughly 40-60% of the usable context size. When the window exceeds the watermark, the
-> context manager acts. Below the watermark, leave everything alone.
+> Define a **watermark** — roughly 40-60% of the usable context size. When the window exceeds the watermark, the context
+> manager acts. Below the watermark, leave everything alone.
 
 Why a watermark instead of compacting every turn:
 
@@ -53,9 +55,9 @@ The budget isn't just the window. It's also:
 ## The Role of Compaction Here
 
 When the watermark is crossed, the runtime's answer is compaction — the operation covered in detail on the
-[previous page](/docs/en/context-engineering/compaction). This page doesn't re-teach it; it covers **everything
-else the runtime does to keep the agent inside the budget** so compaction doesn't have to fire as often: loading
-lazily (JIT), isolating sub-agent work, checkpointing durable state, and catching failure modes early.
+[previous page](/docs/en/context-engineering/compaction). This page doesn't re-teach it; it covers **everything else the
+runtime does to keep the agent inside the budget** so compaction doesn't have to fire as often: loading lazily (JIT),
+isolating sub-agent work, checkpointing durable state, and catching failure modes early.
 
 Compaction is the last-resort operation. The techniques that follow are about **not needing the last resort**.
 
@@ -63,20 +65,19 @@ Compaction is the last-resort operation. The techniques that follow are about **
 
 ## Just-in-Time Context
 
-Rather than pre-loading everything potentially relevant, a well-designed agent maintains **lightweight identifiers**
-and loads content only when needed.
+Rather than pre-loading everything potentially relevant, a well-designed agent maintains **lightweight identifiers** and
+loads content only when needed.
 
-> Agents maintain lightweight identifiers (file paths, stored queries, web links) and dynamically load data into
-> context at runtime using tools.
-> — _Effective Context Engineering for AI Agents_
+> Agents maintain lightweight identifiers (file paths, stored queries, web links) and dynamically load data into context
+> at runtime using tools. — _Effective Context Engineering for AI Agents_
 
 This mirrors how humans work. You don't memorize the entire codebase; you remember where to look. A good agent holds
 **pointers**, not payloads.
 
 Examples:
 
-- Instead of `read_file("large_config.json")` at task start, the agent discovers the path through `glob` and reads
-  only if needed.
+- Instead of `read_file("large_config.json")` at task start, the agent discovers the path through `glob` and reads only
+  if needed.
 - Instead of dumping all previous chat history, the agent's memory index lists titles; it fetches content only for
   relevant entries.
 - Instead of loading every file in a module, the agent `grep`s for the symbol and reads only the matches.
@@ -112,8 +113,8 @@ never get explored.
 Pure JIT is impractical because **some context is always worth loading**. A pure-JIT agent would re-discover the
 project's conventions on every task. The usual sweet spot is **hybrid**:
 
-- **Pre-computed retrieval** for known-important context — a `CLAUDE.md` or project-brief file loaded at startup.
-  Small, stable, always relevant.
+- **Pre-computed retrieval** for known-important context — a `CLAUDE.md` or project-brief file loaded at startup. Small,
+  stable, always relevant.
 - **Autonomous exploration** via tools — everything else, loaded on demand.
 
 The pre-loaded portion should be small and genuinely universal. If a document is only relevant to 20% of tasks, it
@@ -126,9 +127,9 @@ belongs in the JIT layer, not the always-on layer.
 Delegation is often framed as an orchestration pattern. It is also — perhaps primarily — a **context engineering
 technique**.
 
-A sub-agent runs with a **clean context window**. It receives a delegation prompt, performs its work (possibly dozens
-of its own tool calls), and returns a single condensed result — typically 1-2k tokens. The parent's window sees only
-the delegation and the summary; the sub-agent's intermediate trace never enters the parent's context.
+A sub-agent runs with a **clean context window**. It receives a delegation prompt, performs its work (possibly dozens of
+its own tool calls), and returns a single condensed result — typically 1-2k tokens. The parent's window sees only the
+delegation and the summary; the sub-agent's intermediate trace never enters the parent's context.
 
 This matters because agents that run long internal loops — search, extract, click, search, extract — generate huge
 amounts of intermediate context that is **meaningful to them but noise to the parent**. Keeping that trace out of the
@@ -151,8 +152,8 @@ prompts:
 - List **known constraints** — "don't modify files", "budget: 10 tool calls", "stop at first match"
 - Include **any context the sub-agent can't derive** — relevant file paths, hypotheses to try
 
-Bad delegation prompts offload the thinking without framing the problem. The sub-agent thrashes, returns a dump, and
-the parent has to re-read it to extract the answer — erasing the savings.
+Bad delegation prompts offload the thinking without framing the problem. The sub-agent thrashes, returns a dump, and the
+parent has to re-read it to extract the answer — erasing the savings.
 
 ### Cost of delegation
 
@@ -162,10 +163,10 @@ Sub-agents are not free:
 - The sub-agent's own tool calls are billed
 - Coordination (did the sub-agent actually understand the task?) adds latency
 
-Use delegation when the saved context is worth more than the extra tokens. As a rough heuristic: for a task of a
-handful of steps, direct execution is cheaper; for a task of dozens of steps with a narrowly defined output,
-delegation is almost always cheaper. The break-even point depends on model prices, cache hit rates, and how much of
-the sub-agent's work would have polluted the parent's window — measure before committing to a default.
+Use delegation when the saved context is worth more than the extra tokens. As a rough heuristic: for a task of a handful
+of steps, direct execution is cheaper; for a task of dozens of steps with a narrowly defined output, delegation is
+almost always cheaper. The break-even point depends on model prices, cache hit rates, and how much of the sub-agent's
+work would have polluted the parent's window — measure before committing to a default.
 
 ---
 
@@ -180,20 +181,20 @@ than the raw history.
 
 A workable checkpoint shape:
 
-| Element                | Why it's needed                                             |
-| ---------------------- | ----------------------------------------------------------- |
-| Compaction summary     | Replaces the summarized portion of history                  |
-| Uncompressed tail      | The most recent N rounds, kept verbatim                     |
-| Open todos             | What the agent was working on                               |
-| Working file set       | Files in scope for the current task (paths, not contents)   |
-| Memory index           | Titles of persisted memory available for recall             |
+| Element            | Why it's needed                                           |
+| ------------------ | --------------------------------------------------------- |
+| Compaction summary | Replaces the summarized portion of history                |
+| Uncompressed tail  | The most recent N rounds, kept verbatim                   |
+| Open todos         | What the agent was working on                             |
+| Working file set   | Files in scope for the current task (paths, not contents) |
+| Memory index       | Titles of persisted memory available for recall           |
 
 Resume means: load the checkpoint, reconstruct the context from it, and continue. The user perceives no discontinuity
 because everything essential is there — even though the raw message history was never replayed.
 
 This mechanism interacts with compaction: when compaction runs, it should also update the checkpoint, so resumption
-never needs to reconstruct compaction state from scratch. Treat checkpoint + compaction state as the durable
-description of "where the agent is", and the message history as an append-only log on top.
+never needs to reconstruct compaction state from scratch. Treat checkpoint + compaction state as the durable description
+of "where the agent is", and the message history as an append-only log on top.
 
 ---
 
@@ -204,14 +205,14 @@ description of "where the agent is", and the message history as an append-only l
 > [Prompt Design](/docs/en/context-engineering/prompt-design#anti-patterns) and
 > [Memory Design](/docs/en/context-engineering/memory-design#anti-patterns) pages.
 
-| Failure mode                          | Signal                                                                               | Fix                                                              |
-| ------------------------------------- | ------------------------------------------------------------------------------------ | ---------------------------------------------------------------- |
-| **Context bloat**                     | Window past 70% full, agent starts missing earlier decisions                         | Earlier watermark; lighter compaction technique for late rounds  |
-| **Over-compaction**                   | Agent asks "what was I doing?" after a compaction event                              | Preserve more recent turns; preserve file-edit state verbatim    |
-| **Skeleton drift**                    | System prompt has grown to 15k tokens over time as rules accumulated                 | Audit skeleton; move infrequently-needed content to JIT          |
-| **Sub-agent context leak**            | Sub-agent returns a full trace instead of a summary                                  | Tighten return contract; shorter delegation prompt               |
-| **JIT thrashing**                     | Same file re-read 5 times in one turn                                                | Keep a fetched-this-turn cache; refer to it by identifier        |
-| **Stale checkpoint**                  | Resume lands the agent in a state that no longer matches reality (files changed)    | Verify file hashes on resume; re-read if stale                   |
+| Failure mode               | Signal                                                                           | Fix                                                             |
+| -------------------------- | -------------------------------------------------------------------------------- | --------------------------------------------------------------- |
+| **Context bloat**          | Window past 70% full, agent starts missing earlier decisions                     | Earlier watermark; lighter compaction technique for late rounds |
+| **Over-compaction**        | Agent asks "what was I doing?" after a compaction event                          | Preserve more recent turns; preserve file-edit state verbatim   |
+| **Skeleton drift**         | System prompt has grown to 15k tokens over time as rules accumulated             | Audit skeleton; move infrequently-needed content to JIT         |
+| **Sub-agent context leak** | Sub-agent returns a full trace instead of a summary                              | Tighten return contract; shorter delegation prompt              |
+| **JIT thrashing**          | Same file re-read 5 times in one turn                                            | Keep a fetched-this-turn cache; refer to it by identifier       |
+| **Stale checkpoint**       | Resume lands the agent in a state that no longer matches reality (files changed) | Verify file hashes on resume; re-read if stale                  |
 
 ---
 
@@ -220,17 +221,17 @@ description of "where the agent is", and the message history as an append-only l
 No single technique handles long-running context alone. A well-engineered system uses each one where it's most
 effective:
 
-| Strategy              | Best at                                                              | Pairs with                                  |
-| --------------------- | -------------------------------------------------------------------- | ------------------------------------------- |
-| **Tool clearing**     | Routine large tool outputs the agent has already processed           | Every other technique — it's the baseline   |
-| **Compaction**        | Long back-and-forth conversations with natural round boundaries      | Structured notes, so nothing critical is lost |
-| **Structured notes**  | Iterative development with clear milestones, cross-session resumability | Compaction, so the notes survive            |
-| **Sub-agents**        | Deep focused work whose intermediate trace is noise to the parent    | Memory, so sub-agent learnings persist       |
-| **JIT loading**       | Large reference material the agent needs rarely                      | Good tool design                            |
+| Strategy             | Best at                                                                 | Pairs with                                    |
+| -------------------- | ----------------------------------------------------------------------- | --------------------------------------------- |
+| **Tool clearing**    | Routine large tool outputs the agent has already processed              | Every other technique — it's the baseline     |
+| **Compaction**       | Long back-and-forth conversations with natural round boundaries         | Structured notes, so nothing critical is lost |
+| **Structured notes** | Iterative development with clear milestones, cross-session resumability | Compaction, so the notes survive              |
+| **Sub-agents**       | Deep focused work whose intermediate trace is noise to the parent       | Memory, so sub-agent learnings persist        |
+| **JIT loading**      | Large reference material the agent needs rarely                         | Good tool design                              |
 
-These strategies compose. Compaction for conversation history, structured notes for cross-session state, sub-agents
-for deep research, JIT loading for most file reads, tool clearing as the always-on hygiene — each applied where it is
-most effective, with the attention budget as the common currency.
+These strategies compose. Compaction for conversation history, structured notes for cross-session state, sub-agents for
+deep research, JIT loading for most file reads, tool clearing as the always-on hygiene — each applied where it is most
+effective, with the attention budget as the common currency.
 
 ---
 
@@ -240,10 +241,10 @@ Every technique in this page — compaction, JIT, sub-agents, checkpointing — 
 
 > **Keep the window filled, and only filled, with what the agent needs to be working on right now.**
 
-This is the runtime translation of [the overview's guiding principle](/docs/en/context-engineering/overview#the-guiding-principle):
-the overview asks "what tokens"; this page asks "which tokens, this turn, and what leaves to make room". Same idea,
-different axis. A prompt you wrote once gets re-interpreted by the runtime on every turn — context management is
-that re-interpretation discipline.
+This is the runtime translation of
+[the overview's guiding principle](/docs/en/context-engineering/overview#the-guiding-principle): the overview asks "what
+tokens"; this page asks "which tokens, this turn, and what leaves to make room". Same idea, different axis. A prompt you
+wrote once gets re-interpreted by the runtime on every turn — context management is that re-interpretation discipline.
 
 Not what the window might need. Not what it used to need. Not a safety net of "just in case" context. The closer the
 window is to that target, the better the agent performs. The further it drifts, the sooner it degrades.
@@ -259,18 +260,18 @@ the same prompts and memory could achieve.
 
 Context management benefits from both per-turn metrics and per-task metrics:
 
-- **Context occupancy** — track window fill over the lifetime of a task. A flat line near the watermark is healthy;
-  a sawtooth climbing past it and crashing via compaction is a signal your watermark is set too high.
-- **Compaction frequency** — how often does each tier fire per 100 turns? Heavy summarization firing often means
-  earlier tiers aren't doing enough.
+- **Context occupancy** — track window fill over the lifetime of a task. A flat line near the watermark is healthy; a
+  sawtooth climbing past it and crashing via compaction is a signal your watermark is set too high.
+- **Compaction frequency** — how often does each tier fire per 100 turns? Heavy summarization firing often means earlier
+  tiers aren't doing enough.
 - **Cache hit rate** — direct readout on whether caching-aware ordering is paying off. Aim for 80%+ on stable tasks.
-- **Recovery-from-checkpoint success** — for resumable agents, what fraction of resumes land in a usable state?
-  Below ~95% means the checkpoint shape is missing something.
+- **Recovery-from-checkpoint success** — for resumable agents, what fraction of resumes land in a usable state? Below
+  ~95% means the checkpoint shape is missing something.
 - **Post-compaction regression** — synthetic test: take a successful long task, force compaction at varying points,
   replay. Tasks that fail only after compaction indicate what the compactor dropped that shouldn't have.
 
-One alarm worth wiring: **delta between actual and model-reported tokens**. Large drift means your token accounting
-is wrong and your watermark is meaningless.
+One alarm worth wiring: **delta between actual and model-reported tokens**. Large drift means your token accounting is
+wrong and your watermark is meaningless.
 
 ---
 
@@ -279,8 +280,8 @@ is wrong and your watermark is meaningless.
 - **[Prompt Design](/docs/en/context-engineering/prompt-design)** — Every compaction technique has to preserve the
   prompt's stable prefix to keep caching intact. Compaction that invalidates the cache pays twice.
 - **[Memory Design](/docs/en/context-engineering/memory-design)** — The externalization strategy for information the
-  context manager would otherwise have to preserve across compactions. Memory and compaction compose: durable things
-  go to memory, ephemeral things get compacted.
+  context manager would otherwise have to preserve across compactions. Memory and compaction compose: durable things go
+  to memory, ephemeral things get compacted.
 
 ---
 
@@ -291,7 +292,7 @@ is wrong and your watermark is meaningless.
 - [Prompt caching](https://platform.claude.com/docs/en/build-with-claude/prompt-caching) — Anthropic, Claude API docs
 - [Effective Harnesses for Long-Running Agents](https://www.anthropic.com/engineering/effective-harnesses-for-long-running-agents)
   — Anthropic, 2025
-- [Lost in the Middle: How Language Models Use Long Contexts](https://arxiv.org/abs/2307.03172) — Liu et al., 2023,
-  the empirical basis for "context rot" and position-sensitive retrieval
-- [Self-RAG: Learning to Retrieve, Generate, and Critique through Self-Reflection](https://arxiv.org/abs/2310.11511)
-  — Asai et al., 2023, related framing of just-in-time retrieval
+- [Lost in the Middle: How Language Models Use Long Contexts](https://arxiv.org/abs/2307.03172) — Liu et al., 2023, the
+  empirical basis for "context rot" and position-sensitive retrieval
+- [Self-RAG: Learning to Retrieve, Generate, and Critique through Self-Reflection](https://arxiv.org/abs/2310.11511) —
+  Asai et al., 2023, related framing of just-in-time retrieval

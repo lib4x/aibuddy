@@ -1,11 +1,12 @@
 import { tool, zodSchema } from "ai";
 
-import type { ServerToolConfig } from "@zapvol/common";
 import {
   askUserQuestionBaseConfig,
   askUserQuestionInputSchema,
   type AskUserQuestionOutput,
 } from "@zapvol/common/tools/ask-user-question.tool";
+
+import type { ServerToolConfig } from "./types";
 
 const ASK_USER_QUESTION_PROMPT = `### Clarification: \`ask_user_question\`
 

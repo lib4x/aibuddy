@@ -170,8 +170,8 @@ Wrapper 可以作为 Pipeline 中的参考文件嵌入。生产系统通常组�
 **Skill可以跨不同的 Agent 工具使用吗？** 可以。遵循 [agentskills.io 规范](https://agentskills.io/specification)
 的Skill可在 30 多个工具中使用，包括 Claude Code、Gemini CLI、Cursor、GitHub Copilot 等。
 
-**模式可以组合吗？**
-可以。Pipeline Skill可以包含 Reviewer 步骤。Generator 可以用 Inversion 收集输入。生产系统通常每个Skill使用 2 种模式的中位数。
+**模式可以组合吗？** 可以。Pipeline
+Skill可以包含 Reviewer 步骤。Generator 可以用 Inversion 收集输入。生产系统通常每个Skill使用 2 种模式的中位数。
 
 **Skill和工具有什么区别？** 工具赋予 Agent 执行动作的能力 — 调用 API、读取文件、查询数据库。Skill教会 Agent _何时_ 以及
 _如何_ 有效地使用这些工具。

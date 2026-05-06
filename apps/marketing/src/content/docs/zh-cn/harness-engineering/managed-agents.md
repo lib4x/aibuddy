@@ -1,6 +1,8 @@
 ---
 title: 托管 Agent (Managed Agents)
-description: 平台/基础设施工程师：把大脑与双手解耦 — Session 作为持久日志、Sandbox 作为可丢弃执行环境、超越任何具体 Harness 实现的接口
+description:
+  平台/基础设施工程师：把大脑与双手解耦 — Session 作为持久日志、Sandbox 作为可丢弃执行环境、超越任何具体 Harness
+  实现的接口
 lang: zh-cn
 order: 5
 ---

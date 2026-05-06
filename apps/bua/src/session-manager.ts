@@ -210,10 +210,7 @@ async function startSession(domain: string, tabId: number): Promise<ActiveSessio
   return session;
 }
 
-async function ensureSession(
-  tabId: number,
-  domain: string,
-): Promise<{ session: ActiveSession; created: boolean }> {
+async function ensureSession(tabId: number, domain: string): Promise<{ session: ActiveSession; created: boolean }> {
   const normalized = normalizeDomain(domain);
   const existing = await getSessionByTab(tabId);
   if (existing) {

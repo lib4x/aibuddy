@@ -20,15 +20,15 @@ import { tool, zodSchema, type LanguageModelUsage } from "ai";
 import { z } from "zod";
 
 import { DataPartEvent } from "@zapvol/common";
-import type { ServerToolConfig } from "@zapvol/common";
 import { TOOL_NAME_COMPLETE } from "@zapvol/common/ai/constants";
 import type { Artifact, CompleteOutput, SkippedPath } from "@zapvol/common/tools/complete.tool";
 import { taskBaseConfig, type TaskOutput } from "@zapvol/common/tools/task.tool";
 
 import { createScopedSandbox } from "../../infra/sandbox";
 import { noopLogger } from "../../logger";
-import { createAgent } from "../create-agent";
 import { zapvolContextSchema, type ZapvolContext } from "../context";
+import { createAgent } from "../create-agent";
+import type { ServerToolConfig } from "./types";
 
 const TASK_TOOL_PROMPT = `### Delegation: \`task\`
 
@@ -157,18 +157,6 @@ export const taskServerConfig: ServerToolConfig<typeof taskInputSchema, TaskOutp
     const agentDescriptions = definitions.map((d) => `- "${d.type}": ${d.description}`).join("\n");
     return `${TASK_TOOL_PROMPT}\n\nAvailable agent types:\n${agentDescriptions}`;
   },
-
-  // Task output is mostly metadata + path pointers, but the artifacts list
-  // can grow. Compaction keeps only path + role-essential fields so the
-  // parent agent can still re-read files on demand.
-  compact: (_toolName, _input, output) => ({
-    output: {
-      summary: output.summary,
-      status: output.status,
-      artifacts: output.artifacts.map((a) => ({ path: a.path, size: a.size, fsType: a.fsType })),
-      ...(output.skipped && output.skipped.length > 0 && { skipped: output.skipped }),
-    },
-  }),
 
   createTools: async (context: ZapvolContext) => {
     const definitions = context.subagentDefs;
@@ -314,4 +302,16 @@ export const taskServerConfig: ServerToolConfig<typeof taskInputSchema, TaskOutp
 
     return { [taskBaseConfig.name]: t };
   },
+
+  // Task output is mostly metadata + path pointers, but the artifacts list
+  // can grow. Compaction keeps only path + role-essential fields so the
+  // parent agent can still re-read files on demand.
+  compact: (_toolName, _input, output) => ({
+    output: {
+      summary: output.summary,
+      status: output.status,
+      artifacts: output.artifacts.map((a) => ({ path: a.path, size: a.size, fsType: a.fsType })),
+      ...(output.skipped && output.skipped.length > 0 && { skipped: output.skipped }),
+    },
+  }),
 };

@@ -153,21 +153,20 @@ point; past that, its uniform layout engine starts to fight the flat-modern aest
 right-angle hooks, not bezier curves), removes actor border, and tightens the dimension knobs. Authors follow these
 rules; full detail in `.claude/rules/docs.md` → "Sequence diagram authoring rules":
 
-1. **Participant alias — single line with ` · ` subtitle**: `participant L1 as ToolLoopAgent · settings`. **Never use
+1. **Participant alias — single line with `·` subtitle**: `participant L1 as ToolLoopAgent · settings`. **Never use
    `<br/>` in an alias** — v11's parser can silently fail to render the entire diagram (observed: `lifecycle.md`
    vanished when L1/L2/L3 used `<br/>` aliases).
-2. **Tier / phase coloring — use `rect rgba(R,G,B,0.15–0.20) ... end`, NOT `box rgb(...)`.** `box` paints a
-   full-height vertical stripe that dominates visually even at low opacity; `rect` is horizontal time-slice shading
-   wrapping a subset of messages. Pair each rect with a `Note over A,B: ① Phase name` header using enclosed
-   alphanumerics (`①②③…⑳`) for unambiguous phase order. No compound CSS `opacity` is applied — the markdown alpha
-   is authoritative.
+2. **Tier / phase coloring — use `rect rgba(R,G,B,0.15–0.20) ... end`, NOT `box rgb(...)`.** `box` paints a full-height
+   vertical stripe that dominates visually even at low opacity; `rect` is horizontal time-slice shading wrapping a
+   subset of messages. Pair each rect with a `Note over A,B: ① Phase name` header using enclosed alphanumerics (`①②③…⑳`)
+   for unambiguous phase order. No compound CSS `opacity` is applied — the markdown alpha is authoritative.
 3. **Generic type notation in labels — no `<T>`**: `ReadableStream<Uint8Array>` in a message label is parsed as an
-   unclosed HTML tag by Mermaid's `<foreignObject>` renderer and swallows the rest of the label. Use `(T)`, `of T`,
-   or reword (`ReadableStream(Uint8Array)`, `byte stream`). Self-closed `<br/>` is fine.
+   unclosed HTML tag by Mermaid's `<foreignObject>` renderer and swallows the rest of the label. Use `(T)`, `of T`, or
+   reword (`ReadableStream(Uint8Array)`, `byte stream`). Self-closed `<br/>` is fine.
 4. **Complexity ceiling — fall back to hand-SVG** when a diagram has **all three**: ≥5 participants, ≥20 messages,
    nested `loop`/`opt` blocks combined with multi-line `<br/>` notes. `end-to-end.md` (9 actors · 26 messages) and
-   `lifecycle.md` (4 actors · 29 messages · nested loops · 9 multi-line notes) are documented SVG fallbacks; the
-   Mermaid source is preserved in git history and backup SVG files live in `public/docs/images/`.
+   `lifecycle.md` (4 actors · 29 messages · nested loops · 9 multi-line notes) are documented SVG fallbacks; the Mermaid
+   source is preserved in git history and backup SVG files live in `public/docs/images/`.
 
 **Translation — DO NOT translate these to Chinese** (keep English in both text and SVG):
 
@@ -272,20 +271,20 @@ Full rule, reference projects, and anti-patterns: [`.claude/rules/readme.md`](.c
 
 ### Naming
 
-| Item                | Convention                      | Example                                    |
-| ------------------- | ------------------------------- | ------------------------------------------ |
-| Files               | kebab-case                      | `task-service.ts`, `auth.contract.ts`      |
-| Factory functions   | `createXxxYyy()`                | `createTaskService()`, `createApiClient()` |
-| Contract interfaces | `{Name}Service`                 | `AuthService`, `TaskService`               |
-| React components    | PascalCase function             | `export function LoginPage()`              |
-| Hooks               | `useXxx`                        | `useSession`, `useTaskList`                |
-| Mapper functions    | `to{TargetType}()`              | `toTask()`, `toMessage()`, `toNewTask()`   |
-| DB row types        | `{Entity}Row` (mapper-internal) | `TaskRow`, `MessageRow`                    |
-| DB insert types     | `New{Entity}` (mapper-internal) | `NewTask`, `NewMessage`                    |
-| Function-input bags | `{Name}Params`                  | `CreateAgentParams`, `AgentRoundParams`, `UIStreamParams` — required per-call input data; passed as the **primary** argument |
-| Optional-config bags | `{Name}Options`                | `CacheControlOptions`, `JobEnqueueOptions`, `BrowserBridgePoolOptions` — optional behavioral knobs with defaults; passed as a **secondary** argument |
-| Factory deps bags   | `{Name}Deps`                    | `CompactionDeps`, `WsServiceDeps`, `BrowserTaskEntrypointDeps` — injected services / infra; the input to `createXxx(deps)` factories |
-| Closure state bags  | `{Name}State`                   | `StepCompactorState` — mutable runtime state shared across calls within one factory closure; not Options (no defaults), not Params (not per-call payload) |
+| Item                 | Convention                      | Example                                                                                                                                                   |
+| -------------------- | ------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Files                | kebab-case                      | `task-service.ts`, `auth.contract.ts`                                                                                                                     |
+| Factory functions    | `createXxxYyy()`                | `createTaskService()`, `createApiClient()`                                                                                                                |
+| Contract interfaces  | `{Name}Service`                 | `AuthService`, `TaskService`                                                                                                                              |
+| React components     | PascalCase function             | `export function LoginPage()`                                                                                                                             |
+| Hooks                | `useXxx`                        | `useSession`, `useTaskList`                                                                                                                               |
+| Mapper functions     | `to{TargetType}()`              | `toTask()`, `toMessage()`, `toNewTask()`                                                                                                                  |
+| DB row types         | `{Entity}Row` (mapper-internal) | `TaskRow`, `MessageRow`                                                                                                                                   |
+| DB insert types      | `New{Entity}` (mapper-internal) | `NewTask`, `NewMessage`                                                                                                                                   |
+| Function-input bags  | `{Name}Params`                  | `CreateAgentParams`, `AgentRoundParams`, `UIStreamParams` — required per-call input data; passed as the **primary** argument                              |
+| Optional-config bags | `{Name}Options`                 | `CacheControlOptions`, `JobEnqueueOptions`, `BrowserBridgePoolOptions` — optional behavioral knobs with defaults; passed as a **secondary** argument      |
+| Factory deps bags    | `{Name}Deps`                    | `CompactionDeps`, `WsServiceDeps`, `BrowserTaskEntrypointDeps` — injected services / infra; the input to `createXxx(deps)` factories                      |
+| Closure state bags   | `{Name}State`                   | `StepCompactorState` — mutable runtime state shared across calls within one factory closure; not Options (no defaults), not Params (not per-call payload) |
 
 ### Icon Conventions (Lucide)
 

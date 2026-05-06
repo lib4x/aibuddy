@@ -52,8 +52,8 @@ handler）负责组装参数（消息历史、`CompactionCheckpoint`、sandbox�
 
 引擎内部四步：
 
-1. **初始消息准备** (`prepareInitialMessages`) — 基于 `CompactionCheckpoint` 做三层前置还原（round 状态恢复 → tool 截断还原 →
-   stage 摘要还原），输出 LLM 可直接使用的 `ModelMessage[]` + 运行时 Cr 候选池 `roundReplacements`。
+1. **初始消息准备** (`prepareInitialMessages`) — 基于 `CompactionCheckpoint` 做三层前置还原（round 状态恢复 →
+   tool 截断还原 → stage 摘要还原），输出 LLM 可直接使用的 `ModelMessage[]` + 运行时 Cr 候选池 `roundReplacements`。
 2. **构建 Agent** (`agentFactory.create`) — 组装 model +
    [四层系统提示词](/docs/zh-cn/architecture/prompt-system) + 工具集 + `prepareStep` 回调。`prepareStep`
    在每步 LLM 调用前执行：运行 [三级压缩](/docs/zh-cn/architecture/compaction)、注入 reminders、设置 cache control。
@@ -61,10 +61,11 @@ handler）负责组装参数（消息历史、`CompactionCheckpoint`、sandbox�
    驱动 ReAct 循环：LLM 生成 → 工具执行 → 追加结果 → 继续生成，直到模型调用 `complete` 工具或达到步数上限。每步结束时
    `onStepFinish` 累积 token 用量。
 
-> **AI SDK 底层机制**：`prepareStep` 的消息引用语义、`onStepFinish` / `onFinish` 的双层触发、`stopWhen` 的默认值兜底等反直觉点，
-> 详见 [AI SDK → 运行生命周期](/docs/zh-cn/ai-sdk/lifecycle) 和 [消息引用模型](/docs/zh-cn/ai-sdk/message-model)。
-4. **返回结果** — `AgentRunResult { agentStream, stepUsages, captureCheckpoint() }`。
-   `captureCheckpoint()` 是 module-level 闭包，快照三层压缩 index 而不钉住流对象图。
+> **AI SDK 底层机制**：`prepareStep` 的消息引用语义、`onStepFinish` / `onFinish` 的双层触发、`stopWhen`
+> 的默认值兜底等反直觉点，详见 [AI SDK → 运行生命周期](/docs/zh-cn/ai-sdk/lifecycle) 和
+> [消息引用模型](/docs/zh-cn/ai-sdk/message-model)。4. **返回结果** —
+> `AgentRunResult { agentStream, stepUsages, captureCheckpoint() }`。 `captureCheckpoint()`
+> 是 module-level 闭包，快照三层压缩 index 而不钉住流对象图。
 
 ### 状态机
 
@@ -139,7 +140,8 @@ ToolSet 中，使其可被 LLM 像内置工具一样调用：
 
 Skills 通过 **渐进式披露**
 模型扩展 Agent 的领域知识：Agent 在系统提示词中看到所有可用技能的轻量 L1 元数据（名称 + 描述，每个约 100 token），并通过
-`view_skill(name, path?)` 工具按需加载完整 L2 指令（path 缺省）或 L3 资源文件（path 存在）。这使基线提示词保持精简，同时使任意深度的知识在需要时可用。
+`view_skill(name, path?)`
+工具按需加载完整 L2 指令（path 缺省）或 L3 资源文件（path 存在）。这使基线提示词保持精简，同时使任意深度的知识在需要时可用。
 
 完整规范参见 [Agent Skills 概述](/docs/zh-cn/agent-skills/overview)。
 

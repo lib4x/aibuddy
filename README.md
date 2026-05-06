@@ -2,8 +2,8 @@
 
 > **Zapvol** (`/ˈzæp.vɒl/`) — **an agent that perceives, judges, and acts on its own — at lightning speed.**
 
-Open-source, production-ready AI agent full-stack platform. One codebase ships to Web, Desktop, and a Chrome
-extension that drives the user's already-logged-in browser.
+Open-source, production-ready AI agent full-stack platform. One codebase ships to Web, Desktop, and a Chrome extension
+that drives the user's already-logged-in browser.
 
 ## The name: Zap × Vol — velocity × autonomy
 
@@ -15,13 +15,13 @@ The name encodes two axes. Both are load-bearing — drop either and the thesis 
   - **Volatile** — adapt across surfaces, sandboxes, and runtime-discovered tools (the runtime character)
   - **Voluntary** — perceive, judge, and act on the user's behalf (the north-star)
 
-|                  |                                                      |
-| ---------------- | ---------------------------------------------------- |
-| Surfaces         | 3 — Web / Desktop / Chrome Extension (BUA)           |
-| Sandbox backends | 3 — Node / Daytona / E2B                             |
-| Built-in tools   | 11                                                   |
-| Tiers            | Lite / Pro / Ultra                                   |
-| Languages        | English + 简体中文                                    |
+|                  |                                            |
+| ---------------- | ------------------------------------------ |
+| Surfaces         | 3 — Web / Desktop / Chrome Extension (BUA) |
+| Sandbox backends | 3 — Node / Daytona / E2B                   |
+| Built-in tools   | 11                                         |
+| Tiers            | Lite / Pro / Ultra                         |
+| Languages        | English + 简体中文                         |
 
 ## Features
 
@@ -270,13 +270,13 @@ docker compose -f docker/docker-compose.yaml -f docker/docker-compose.build.yaml
 
 **Services:**
 
-| Service    | Description                                               | Port |
-| ---------- | --------------------------------------------------------- | ---- |
-| `migrate`  | One-shot — runs Drizzle migrations and exits              | —    |
-| `server`   | Hono API + WebSocket                                      | 8001 |
-| `worker`   | BullMQ queue consumer (separate process)                  | —    |
-| `postgres` | PostgreSQL 16                                             | —    |
-| `redis`    | Redis 8                                                   | —    |
+| Service    | Description                                  | Port |
+| ---------- | -------------------------------------------- | ---- |
+| `migrate`  | One-shot — runs Drizzle migrations and exits | —    |
+| `server`   | Hono API + WebSocket                         | 8001 |
+| `worker`   | BullMQ queue consumer (separate process)     | —    |
+| `postgres` | PostgreSQL 16                                | —    |
+| `redis`    | Redis 8                                      | —    |
 
 **Useful commands** (run from repo root, prefix every command with `-f docker/docker-compose.yaml`):
 

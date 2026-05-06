@@ -159,7 +159,9 @@ export const zapvolContextSchema = z
     toolKeys: z
       .custom<readonly string[]>()
       .optional()
-      .describe("Effective tool keys after capability filtering — set by create-agent for downstream gating decisions."),
+      .describe(
+        "Effective tool keys after capability filtering — set by create-agent for downstream gating decisions.",
+      ),
 
     // Per-user kill switch for the entire skill subsystem (3.3). When true,
     // view_skill's prompt() returns "" and createTools() returns {}; the model

@@ -12,12 +12,11 @@
 
 import { isToolUIPart, type DynamicToolUIPart, type ToolUIPart, type UIMessage } from "ai";
 
-import type { CompactContext } from "@zapvol/common";
-
 import { toolRegistry, type ToolCompactFn } from "../../tools";
+import type { CompactContext } from "../../tools/types";
 import { targetFromBudget } from "../budget";
 import { planToolCompaction } from "../compact-tool-part";
-import { TOOL_MIN_TOKENS, TOOL_HARD_CEILING_RATIO, TOOL_KEEP_BUDGET_RATIO, TOOL_TRUNCATE_TOKENS } from "../config";
+import { TOOL_HARD_CEILING_RATIO, TOOL_KEEP_BUDGET_RATIO, TOOL_MIN_TOKENS, TOOL_TRUNCATE_TOKENS } from "../config";
 import { offloadToolData, readCompactCache, writeCompactCache, type CachedCompactResult } from "../offload";
 import type { CompactionDeps, ToolCompactionState } from "../types";
 import { makeCompactContext } from "../utils/messages";
@@ -128,11 +127,7 @@ async function compactToolPart(
   if (cached) return applyCachedToPart(part, cached);
 
   // raw input/output 落盘以便 agent 后续 read_file 回溯
-  const filePath = await offloadToolData(
-    deps,
-    part.toolCallId,
-    JSON.stringify({ input, output }, null, 2),
-  );
+  const filePath = await offloadToolData(deps, part.toolCallId, JSON.stringify({ input, output }, null, 2));
   if (!filePath) return { part, tokenReduction: 0 };
 
   const compactResult = await compactor(input, output, hint, ctx);
@@ -150,10 +145,7 @@ async function compactToolPart(
  * size diff fallback（cached.tokenReduction 缺失时启用）保留 raw undefined 与 normalized {} 的差异：
  *   state !== output-available 时 raw output 为 undefined → 0 chars，避免被空对象 "{}" 算成 2 chars。
  */
-function applyCachedToPart(
-  part: ToolPart,
-  cached: CachedCompactResult,
-): { part: ToolPart; tokenReduction: number } {
+function applyCachedToPart(part: ToolPart, cached: CachedCompactResult): { part: ToolPart; tokenReduction: number } {
   const compactedPart = buildCompactedToolPart(part, cached);
 
   const hasOutput = part.state === "output-available";
