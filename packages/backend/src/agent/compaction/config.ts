@@ -6,7 +6,7 @@
  */
 
 // ============================================================================
-// 预算（状态机 §1.3 容量与预算）
+// 预算
 // ============================================================================
 //
 // 三元核心：
@@ -15,8 +15,7 @@
 //   budget = W_eff × ratio（触发阈值）
 //   target = budget × HYSTERESIS_TARGET_RATIO（实际压缩停止条件，避免颠簸）
 //
-// 当前 BUDGET_RATIO = 0.2 是渐进迁移起步值（设计目标 0.85），
-// 详见 .claude/design/compaction-cache-strategy.md §4 Phase 1/2/3 上调计划。
+// 当前 BUDGET_RATIO = 0.2 是渐进迁移起步值，设计目标 0.85。
 
 /**
  * 预算比例：budget = contextWindow × 此值。超过 budget 触发压缩。
@@ -26,7 +25,7 @@
  */
 export const BUDGET_RATIO = 0.2;
 
-/** 输出预留 tokens（每 R 起手计算 W_eff 时扣除，状态机 §1.3） */
+/** 输出预留 tokens（每 R 起手计算 W_eff 时扣除） */
 export const W_OUTPUT = 8000;
 
 /**
@@ -34,44 +33,51 @@ export const W_OUTPUT = 8000;
  *
  * 触发用 budget（current_step_input > budget），停止用 target（current_step_input ≤ target，每次压"过头"）。
  * 留 buffer 防止"压一点就到 budget 边界，下一步加 5K 又触发"的颠簸——颠簸 = cache 反复失效 = 成本飙升。
- * 状态机 §1.3 末段。
  */
 export const HYSTERESIS_TARGET_RATIO = 0.85;
 
 // ============================================================================
-// 阈值常量（状态机 §1.2 / §6 / §8.4 v1 默认值）
+// 阈值常量
 // ============================================================================
 
-/** 压缩后单 (tool, tool_result) 的目标 token 数（状态机 §1.2 / §7） */
-export const T_TARGET = 1500;
+/** Tier Ct：压缩后单 (tool, tool_result) 的目标 token 数 */
+export const TOOL_TARGET_TOKENS = 1500;
 
 /**
- * Ct 候选最小体积 (tokens)。原始 < T_MIN 的工具不进候选（无压缩 ROI）。
- * = 3 × T_TARGET（3 倍 ROI 阈值，状态机 §1.2）。
+ * Tier Ct：候选最小入选 tokens。原始 < 此值的工具不进候选（无压缩 ROI）。
+ * = 3 × TOOL_TARGET_TOKENS（3 倍 ROI 阈值）。
  */
-export const T_MIN = 4500;
+export const TOOL_MIN_TOKENS = 4500;
 
-/** Cs 段摘要后的目标 token 数（状态机 §8.4.1） */
-export const T_SEGMENT_TARGET = 3000;
+/** Tier Cs：段摘要后的目标 token 数 */
+export const SEGMENT_TARGET_TOKENS = 3000;
 
 /**
- * Cs 段摘要最小入选体积 (tokens)。stage 体积 < 此值不进 B 路径。
- * 防御"stage 太小没压缩 ROI"——3 个 tool 的小 stage 压成 3000 tokens 反而更大（状态机 §8.4.1）。
+ * Tier Cs：段最小入选 tokens。stage 体积 < 此值不进 B 路径。
+ * 防御"stage 太小没压缩 ROI"——3 个 tool 的小 stage 压成 3000 tokens 反而更大。
  */
-export const T_SEGMENT_MIN = 5000;
+export const SEGMENT_MIN_TOKENS = 5000;
 
 /**
- * Cs A 路径累加切段阈值 (tokens) = T_SEGMENT_MIN × 1.5。
- * oldest-first 累加 ToolUIPart 的 token，达到此值就切段（状态机 §8.4.2）。
+ * Tier Cs linear cutoff：累加切段阈值 = SEGMENT_MIN_TOKENS × 1.5。
+ * oldest-first 累加 ToolUIPart 的 token，达到此值就切段。
  */
-export const T_LINEAR_SEG_TARGET = 7500;
+export const SEGMENT_LINEAR_CUTOFF_TOKENS = 7500;
 
-/** Cr 轮摘要后的目标 token 数（状态机 §8.4.4） */
-export const T_ROUND_TARGET = 3000;
+/** Tier Cr：轮摘要后的目标 token 数 */
+export const ROUND_TARGET_TOKENS = 3000;
+
+/**
+ * Round 在 UIMessage 层占用的条数（恒为 2：raw user + raw assistant）。
+ *
+ * Cr 切片定位（applyRoundReplacements）用此常量跳过整对，而不在每个 RoundReplacement
+ * entry 重复存"length=2"——这是 type-level 的不变量而非 per-entry 数据。
+ */
+export const ROUND_UI_SPAN = 2;
 
 /**
  * 最新 K 个**已结束** round 不进 Cr（agent 推理依赖近期上下文）。
- * 当前 in-progress round 自动豁免（user/assistant 对未闭合，无法 Cr）。状态机 §1.3 / §8.4.4.2。
+ * 当前 in-progress round 自动豁免（user/assistant 对未闭合，无法 Cr）。
  *
  * K=1 选型：保护 R_{n-1} 1 轮已结束 + 1 个 in-progress = 2 raw round 总。
  *   - 仅最相邻的 R_{n-1} 对 agent 推理链有强依赖（"我刚才做了 X，现在..."）。
@@ -83,14 +89,14 @@ export const T_ROUND_TARGET = 3000;
 export const K_RECENT_ROUNDS_RAW = 1;
 
 // ============================================================================
-// 工具压缩（Tier Ct — compactTools，状态机 §7）
+// 工具压缩（Tier Ct — compactTools）
 // ============================================================================
 
 /**
- * 工具 input/output 超过此字符数时触发压缩（主路径走 compact() 钩子；
- * 兜底走结构化截断 fallback —— 当前 fallback 是 TODO no-op，见 tiers/tool.ts:defaultCompactor）
+ * 工具 input/output 体积超过此 token 数时进 Ct 压缩候选（size guard：rawTokens ≥ × 1.2）。
+ * 同时作为 hint.budget 传给 ToolCompactFn——当前所有 compactor 不读 budget，只读 level。
  */
-export const TOOL_TRUNCATE_CHARS = 1000;
+export const TOOL_TRUNCATE_TOKENS = 250;
 
 /**
  * 工具保护预算占比：从最新工具开始倒序累加 size，累计占 `budget × 此值` 以内的工具免截断。
@@ -122,7 +128,7 @@ export const TOOL_HARD_CEILING_RATIO = 0.5;
 export const PRECOMPACT_TRIGGER_TOKENS = 2500;
 
 // ============================================================================
-// LLM 摘要（Tier Cs — summarize，状态机 §8.4.1）
+// LLM 摘要（Tier Cs — summarize）
 // ============================================================================
 
 /**
@@ -151,16 +157,14 @@ export const SUMMARY_COOLDOWN_RATIO = 0.1;
 export const TAIL_CEILING_RATIO = 0.5;
 
 // ============================================================================
-// 轮次摘要预处理（round-precompact — 发给压缩 LLM 前的截断）
+// 轮次摘要预处理（round-precompact — Cr 工具体积压缩 size guard）
 // ============================================================================
 
 /**
- * 工具输出截断保留字符数（发给压缩 LLM 时，非最后一个 tool-result 截断到此长度）
+ * Round 末工具输出 Cr 压缩 size guard 阈值（rawTokens ≥ × 1.2 才进候选）。
+ * 同时作为 hint.budget 传给 ToolCompactFn——当前 compactor 不读 budget，只读 level。
  */
-export const ROUND_TOOL_OUTPUT_CHARS = 2000;
-
-/** 工具参数截断保留字符数（发给压缩 LLM 时，tool-call input 的字符串值截断到此长度） */
-export const ROUND_TOOL_ARG_CHARS = 100;
+export const ROUND_TOOL_OUTPUT_TOKENS = 500;
 
 // ============================================================================
 // 落盘路径

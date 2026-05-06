@@ -15,15 +15,15 @@ order: 14
 "加载技能"和"读引用文件"两个动作，避免拆分成 `view_skill` + `read_skill_resource` 两个工具带来的 L1 token 浪费。设计取舍详见
 [集成指南](/docs/zh-cn/agent-skills/integrating-skills#36-l3-访问--skill-怎么读引用文件)。
 
-该工具位于 `@zapvol/backend/src/agent/tools/view-skill.tool.ts`，技能注册表在 `skill-registry.ts` 中。
+该工具位于 `@zapvol/backend/src/agent/tools/view-skill.tool.ts`，技能注册表在 `@zapvol/backend/src/agent/skill/registry.ts` 中。
 
 ---
 
 ## 两阶段加载
 
-### 阶段一 — 提示词中的元数据（L3）
+### 阶段一 — 提示词中的元数据（L1）
 
-在 agent 启动时，技能注册表扫描技能目录，并将轻量级列表注入系统提示词（L3 工具指令层）：
+在 agent 启动时，技能注册表扫描技能目录，并将轻量级列表注入系统提示词（L1 元数据层）：
 
 ```
 ### Skills: `view_skill`
@@ -34,7 +34,7 @@ Available Skills:
 - **data-analysis**: Statistical analysis and visualization workflows
 ```
 
-每条记录大约消耗 20–30 个 token。即使有 50 个技能，L3 层的总开销也控制在 1,500 token 以内。
+每条记录大约消耗 20–30 个 token。即使有 50 个技能，L1 层的总开销也控制在 1,500 token 以内。
 
 ### 阶段二 — 按需加载完整内容
 
@@ -116,12 +116,14 @@ Step-by-step skill instructions here...
 
 ### 依赖安装
 
-在加载技能之前，`ensureDependenciesInstalled()` 会检查技能元数据中声明的依赖项，并通过 sandbox shell 进行安装：
+`SKILL.md` 加载成功之后（且仅当 `path === "SKILL.md"`，L3 资源读取不触发），
+`ensureDependenciesInstalled()` 检查技能元数据中声明的依赖项，并通过 sandbox shell 进行安装：
 
 - Python 包：`pip install {packages}`
 - Node 包：`npm install -g {packages}`
 
-包名通过安全字符正则表达式进行验证，以防止 shell 注入。
+包名通过安全字符正则表达式进行验证，以防止 shell 注入。registry 内部对每个包的 `pip` / `npm` 调用各自 `.catch` 兜底，
+任何安装失败只在日志层 `warn`，不会让 `view_skill` 调用整体失败 —— 真正缺包的副作用，下一次 `shell` / `python` 调用会显式报错。
 
 ---
 
@@ -159,7 +161,7 @@ toClientOutput: (output) => ({
 
 | 系统             | view_skill 的集成方式                                              |
 | ---------------- | ------------------------------------------------------------------ |
-| **提示词（L3）** | 当 `sandbox.skillsDir` 已设置时，`prompt()` 注入技能列表           |
+| **提示词（L1）** | 当 `sandbox.skillsDir` 已设置时，`prompt()` 注入技能列表           |
 | **工具注册表**   | 动态输入 schema：`name` 来自扫描目录的枚举，`path` 为可选字符串    |
 | **压缩**         | `compact()` 将 path 缺省调用的已加载内容缩减为元数据摘要           |
 | **客户端数据流** | `toClientOutput()` 返回 "Skill activated" 占位信息                 |

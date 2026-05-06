@@ -6,7 +6,14 @@ import { Loader2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 
-import type { MessageData, TaskStreamStatus, ToolComponentProps, ZapvolMessage } from "@zapvol/common";
+import type {
+  AggregatedUsage,
+  AssistantMetadata,
+  MessageData,
+  TaskStreamStatus,
+  ToolComponentProps,
+  ZapvolMessage,
+} from "@zapvol/common";
 import { buildReconnectToStreamRequest, buildSendMessagesRequest } from "@zapvol/common/ai/transport";
 import { shouldSendAutomatically } from "@zapvol/common/ai/utils";
 
@@ -189,6 +196,11 @@ function TaskDetailContent({ id, title, isActive, historicMessages, streamStatus
   // UIMessage → ZapvolMessage (metadata 已按 role 区分)
   const messages = rawMessages as ZapvolMessage[];
 
+  // 任务级 usage：把每条 assistant message 的 totalUsage 横向累加。
+  // 流式中部分消息没有 totalUsage（要等 onFinish），这些自然跳过；当至少
+  // 有一条完成时返回聚合结果，否则 undefined（让 header 显示空态）。
+  const taskUsage = useMemo<AggregatedUsage | undefined>(() => aggregateAssistantUsage(messages), [messages]);
+
   // Wrap sendMessage: mark pending before send, pass metadata through
   const handleSendMessage = useCallback(
     (message?: unknown) => {
@@ -241,7 +253,7 @@ function TaskDetailContent({ id, title, isActive, historicMessages, streamStatus
     <div className="flex min-w-0 flex-1 flex-row overflow-hidden">
       {/* 左侧：对话区 */}
       <div className="flex min-w-0 flex-1 flex-col">
-        <TaskHeader taskId={id} title={title} isActive={isActive} isStreaming={isStreaming} />
+        <TaskHeader taskId={id} title={title} isActive={isActive} isStreaming={isStreaming} usage={taskUsage} />
         <TaskConversation messages={messages} status={status} addToolOutput={addToolOutput} />
         <div className="shrink-0 pt-2">
           <div className="mx-auto w-full max-w-3xl">
@@ -281,4 +293,32 @@ function toZapvolMessages(messages: MessageData[]): ZapvolMessage[] {
     parts: msg.parts,
     metadata: msg.metadata,
   })) as ZapvolMessage[];
+}
+
+/**
+ * Sum every assistant message's `metadata.totalUsage` into a single
+ * AggregatedUsage. Returns undefined when no assistant message has produced
+ * usage yet (the very first round before onFinish, or pure user-only state).
+ */
+function aggregateAssistantUsage(messages: ZapvolMessage[]): AggregatedUsage | undefined {
+  let inputTokens = 0;
+  let outputTokens = 0;
+  let totalTokens = 0;
+  let cachedInputTokens = 0;
+  let reasoningTokens = 0;
+  let hasAny = false;
+
+  for (const msg of messages) {
+    if (msg.role !== "assistant") continue;
+    const usage = (msg.metadata as AssistantMetadata | undefined)?.totalUsage;
+    if (!usage) continue;
+    hasAny = true;
+    inputTokens += usage.inputTokens ?? 0;
+    outputTokens += usage.outputTokens ?? 0;
+    totalTokens += usage.totalTokens ?? 0;
+    cachedInputTokens += usage.inputTokenDetails?.cacheReadTokens ?? 0;
+    reasoningTokens += usage.outputTokenDetails?.reasoningTokens ?? 0;
+  }
+
+  return hasAny ? { inputTokens, outputTokens, totalTokens, cachedInputTokens, reasoningTokens } : undefined;
 }

@@ -25,7 +25,10 @@ import matter from "gray-matter";
 import type { ModelTier, SkillSource, SkillTreeNode } from "@zapvol/common";
 
 import type { ISandbox } from "../../infra/sandbox";
+import { isUnderRoot } from "../../infra/sandbox/sandbox-utils";
 import type { Logger } from "../../logger";
+
+const isWin = process.platform === "win32";
 
 // ============================================================================
 // Types
@@ -48,28 +51,24 @@ export interface SkillMetadata {
   source?: SkillSource;
 }
 
-export interface SkillFull extends SkillMetadata {
-  content: string;
-}
-
 // ============================================================================
 // Parsers
 // ============================================================================
 
-const VALID_NAME_RE = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?$/;
+const SKILL_NAME_RE = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?$/;
 
 function isValidSkillName(name: string): boolean {
   if (!name || name.length > 64) return false;
   if (name.includes("--")) return false;
-  return VALID_NAME_RE.test(name);
+  return SKILL_NAME_RE.test(name);
 }
 
-const SAFE_PKG_RE = /^[@a-zA-Z0-9_.\->=<~!]+$/;
+const PACKAGE_SPEC_RE = /^[@a-zA-Z0-9_.\->=<~!]+$/;
 
 function parsePackageList(raw: unknown): string[] | undefined {
   if (!raw) return undefined;
   const arr = Array.isArray(raw) ? raw.map(String) : typeof raw === "string" ? raw.split(/\s+/).filter(Boolean) : [];
-  const safe = arr.filter((p) => SAFE_PKG_RE.test(p));
+  const safe = arr.filter((p) => PACKAGE_SPEC_RE.test(p));
   return safe.length > 0 ? safe : undefined;
 }
 
@@ -159,6 +158,19 @@ function sanitizeRelativePath(relativePath: string): string {
     throw new Error(`Invalid path: "${relativePath}" must stay within skill directory`);
   }
   return normalized;
+}
+
+/**
+ * Strip YAML frontmatter without reparsing the YAML — frontmatter is already
+ * cached at scan time, and the body is the only output we need at load time.
+ */
+function stripFrontmatter(raw: string): string {
+  const start = raw.startsWith("---\r\n") ? 5 : raw.startsWith("---\n") ? 4 : -1;
+  if (start === -1) return raw.trim();
+  const close = raw.indexOf("\n---", start);
+  if (close === -1) return raw.trim();
+  const after = raw.indexOf("\n", close + 4);
+  return (after === -1 ? "" : raw.slice(after + 1)).trim();
 }
 
 function toSandboxSkillPath(sandbox: ISandbox, skillName: string, sanitizedPath: string): string {
@@ -348,17 +360,6 @@ function createSkillRegistry() {
       await Promise.all(tasks);
     },
 
-    /** Load full skill content (metadata + body) via sandbox. */
-    async loadSkill(name: string, sandbox: ISandbox): Promise<SkillFull | null> {
-      const result = await this.loadFile(name, "SKILL.md", sandbox);
-      if (!result) return null;
-
-      const meta = sandbox.skillsDir ? this.getSkill(name, sandbox.skillsDir) : null;
-      if (!meta) return null;
-
-      return { ...meta, content: result.content };
-    },
-
     /** Load a file from a skill directory via sandbox. */
     async loadFile(
       skillName: string,
@@ -374,11 +375,8 @@ function createSkillRegistry() {
       try {
         const fullPath = toSandboxSkillPath(sandbox, skillName, sanitized);
         const file = await sandbox.readFile({ path: fullPath });
-        if (sanitized === "SKILL.md") {
-          const { content } = matter(file.content);
-          return { content: content.trim(), path: sanitized };
-        }
-        return { content: file.content, path: sanitized };
+        const content = sanitized === "SKILL.md" ? stripFrontmatter(file.content) : file.content;
+        return { content, path: sanitized };
       } catch {
         return null;
       }
@@ -417,8 +415,7 @@ function createSkillRegistry() {
     async readSkillContent(skillsDir: string, name: string): Promise<string | null> {
       try {
         const raw = await fsp.readFile(nodePath.join(skillsDir, name, "SKILL.md"), "utf8");
-        const { content } = matter(raw);
-        return content.trim();
+        return stripFrontmatter(raw);
       } catch {
         return null;
       }
@@ -429,7 +426,7 @@ function createSkillRegistry() {
       const skillDir = nodePath.normalize(nodePath.join(skillsDir, name));
       const normalized = nodePath.normalize(nodePath.join(skillDir, filePath));
 
-      if (!normalized.startsWith(skillDir)) return null;
+      if (!isUnderRoot(normalized, skillDir, nodePath.sep, isWin)) return null;
 
       try {
         return await fsp.readFile(normalized, "utf8");

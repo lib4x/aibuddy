@@ -1,5 +1,5 @@
 /**
- * LoadSkill tool — orchestration layer.
+ * ViewSkill tool — orchestration layer.
  *
  * Wires the skill subsystem (registry / policy / activation / audit) into the
  * agent runtime. This file makes no policy decisions of its own — every branch
@@ -10,7 +10,7 @@
  *   Phase 1 (startup) — skill summaries injected into tool description + system prompt
  *   Phase 2 (runtime) — agent calls view_skill → load full content on demand
  *
- * Failure mode: every error path returns a `LoadSkillOutput` with `error` set.
+ * Failure mode: every error path returns a `ViewSkillOutput` with `error` set.
  * `execute` never throws — throwing breaks the agent round and leaves a stale
  * tool call the compaction tier can't reduce.
  */
@@ -20,17 +20,17 @@ import { z } from "zod";
 
 import type { ServerToolConfig } from "@zapvol/common";
 import {
-  loadSkillBaseConfig,
-  type LoadSkillError,
-  type LoadSkillInput,
-  type LoadSkillOutput,
-} from "@zapvol/common/tools/load-skill.tool";
+  viewSkillBaseConfig,
+  type ViewSkillError,
+  type ViewSkillInput,
+  type ViewSkillOutput,
+} from "@zapvol/common/tools/view-skill.tool";
 
 import type { ZapvolContext } from "../context";
 import { interpolatePrompt } from "../prompts/interpolate";
 import {
   buildSkillAuditEvent,
-  createSkillActivationTracker,
+  createSkillActivations,
   emitSkillAuditEvent,
   filterByAllowedTools,
   isKillSwitchActive,
@@ -81,7 +81,7 @@ const SKILLS_TOOL_DESCRIPTION = `Load skill content from the skills library. Ret
 // Helpers
 // ============================================================================
 
-function buildErrorOutput(skillName: string, path: string, error: LoadSkillError): LoadSkillOutput {
+function buildErrorOutput(skillName: string, path: string, error: ViewSkillError): ViewSkillOutput {
   return { skillName, path, content: "", error };
 }
 
@@ -102,8 +102,8 @@ async function getGatedSkills(context: ZapvolContext): Promise<SkillMetadata[]> 
 // ServerToolConfig
 // ============================================================================
 
-export const loadSkillServerConfig: ServerToolConfig<typeof loadSkillBaseConfig.inputSchema, LoadSkillOutput> = {
-  ...loadSkillBaseConfig,
+export const viewSkillServerConfig: ServerToolConfig<typeof viewSkillBaseConfig.inputSchema, ViewSkillOutput> = {
+  ...viewSkillBaseConfig,
 
   compact: (_toolName, _input, output) => {
     const content = output.content as string | undefined;
@@ -119,7 +119,7 @@ export const loadSkillServerConfig: ServerToolConfig<typeof loadSkillBaseConfig.
   },
 
   toClientOutput: (output) => {
-    const o = output as LoadSkillOutput;
+    const o = output as ViewSkillOutput;
     if (o.error) {
       return { skillName: o.skillName, path: o.path, content: `Skill load failed: ${o.error.code}` };
     }
@@ -168,10 +168,9 @@ export const loadSkillServerConfig: ServerToolConfig<typeof loadSkillBaseConfig.
         ),
     });
 
-    // Per-run tracker — closes over this createTools invocation. Resets on the
-    // next agent round, which matches the doc's "max 20 same-skill activations
-    // per ReAct loop" intent (a loop lives within one round).
-    const tracker = createSkillActivationTracker();
+    // Tracker scope = one createTools invocation = one agent round, matching
+    // the spec's "max 20 same-skill activations per ReAct loop" intent.
+    const tracker = createSkillActivations();
     const log = skillRegistry.getLogger();
     const audit = (event: Parameters<typeof buildSkillAuditEvent>[0]) =>
       emitSkillAuditEvent(log, buildSkillAuditEvent(event));
@@ -179,7 +178,7 @@ export const loadSkillServerConfig: ServerToolConfig<typeof loadSkillBaseConfig.
     const t = tool({
       description: SKILLS_TOOL_DESCRIPTION,
       inputSchema: zodSchema(dynamicInputSchema),
-      execute: async ({ skill_name, path: filePath }: LoadSkillInput): Promise<LoadSkillOutput> => {
+      execute: async ({ skill_name, path: filePath }: ViewSkillInput): Promise<ViewSkillOutput> => {
         const path = filePath || "SKILL.md";
         const baseAudit = {
           taskId: context.taskId,
@@ -189,17 +188,16 @@ export const loadSkillServerConfig: ServerToolConfig<typeof loadSkillBaseConfig.
           triggeredBy: "model_auto" as const,
         };
 
+        // Defensive: gating + dynamic enum should make this unreachable, but a
+        // stale enum after a hot-edit can race in.
         const meta = skillRegistry.getSkill(skill_name, skillsDir);
         if (!meta) {
-          // Defensive — gating + enum should make this unreachable, but a stale
-          // dynamic enum after a hot-edit could land here.
           const reason = `Skill "${skill_name}" not found in registry`;
           audit({ type: "skill_load_failed", ...baseAudit, reason });
           return buildErrorOutput(skill_name, path, { code: "skill_not_found", message: reason });
         }
 
-        // 3.8 B — loop guard. Check BEFORE recording so the (max+1)-th attempt
-        // gets aborted instead of executed.
+        // Check guard BEFORE recording so the (max+1)-th attempt aborts.
         const guard = tracker.checkLoopGuard(skill_name);
         if (guard.aborted) {
           const reason = `Skill loaded ${guard.count} times in this round — aborting to break a possible loop`;
@@ -207,39 +205,34 @@ export const loadSkillServerConfig: ServerToolConfig<typeof loadSkillBaseConfig.
           return buildErrorOutput(skill_name, path, { code: "skill_loop_aborted", message: reason });
         }
 
-        // Dependency install — registry catches per-package failures internally
-        // and only logs warnings; this call cannot reject. Let the load proceed
-        // either way; if a missing dep matters, the next shell/python tool call
-        // will surface a real error the agent can react to.
-        await skillRegistry.ensureDependenciesInstalled(skill_name, sandbox);
-
-        // 3.6 — load via registry (path sanitisation + namespace isolation are
-        // already enforced inside loadFile).
+        // Load file before installing deps — a missing-file error shouldn't
+        // trigger pip/npm. sanitizeRelativePath inside loadFile throws on
+        // `..`/absolute/symlink; surface as typed error, never as a tool throw.
         let result: { content: string; path: string } | null = null;
         try {
           result = await skillRegistry.loadFile(skill_name, path, sandbox);
         } catch (err) {
-          // sanitizeRelativePath throws on `..` / absolute / symlink — surface
-          // it as a typed error result, never as a tool throw.
           const reason = err instanceof Error ? err.message : "Path validation failed";
           audit({ type: "skill_load_failed", ...baseAudit, reason });
           return buildErrorOutput(skill_name, path, { code: "skill_path_invalid", message: reason });
         }
 
         if (!result) {
-          const available = (await skillRegistry.getNames(skillsDir)).join(", ");
-          const reason = `File "${path}" not found in skill "${skill_name}". Available skills: ${available}`;
+          const reason = `File "${path}" not found in skill "${skill_name}". Available skills: ${names.join(", ")}`;
           audit({ type: "skill_load_failed", ...baseAudit, reason });
           return buildErrorOutput(skill_name, path, { code: "skill_file_not_found", message: reason });
         }
 
-        // Record activation only after we know the load succeeded — failed
-        // attempts shouldn't bump the loop-guard counter.
+        // Deps install only on the SKILL.md activation, not on L3 reference
+        // reads. Registry swallows per-package errors internally — call cannot
+        // reject; missing deps surface later via shell/python tool errors.
+        if (path === "SKILL.md") {
+          await skillRegistry.ensureDependenciesInstalled(skill_name, sandbox);
+        }
+
+        // Record only on success — failed loads shouldn't bump the counter.
         const record = tracker.record(skill_name);
 
-        // 3.5 — observe overflow beyond maxConcurrent. Audit only; proactive
-        // downgrade is left to the standard compaction tier (which already
-        // strips the body when context pressure rises).
         const stale = tracker.selectStaleByLru();
         if (stale.length > 0) {
           log.info("skill.lru_overflow", {
@@ -249,8 +242,6 @@ export const loadSkillServerConfig: ServerToolConfig<typeof loadSkillBaseConfig.
           });
         }
 
-        // 3.9 C1 — wrap medium / low trust content with a boundary marker.
-        // For "system" source (today's only case) this is a no-op.
         const trust = resolveTrustLevel(meta.source);
         const wrapped = wrapWithTrustBoundary(result.content, trust);
 
@@ -266,6 +257,6 @@ export const loadSkillServerConfig: ServerToolConfig<typeof loadSkillBaseConfig.
       },
     });
 
-    return { [loadSkillBaseConfig.name]: t };
+    return { [viewSkillBaseConfig.name]: t };
   },
 };

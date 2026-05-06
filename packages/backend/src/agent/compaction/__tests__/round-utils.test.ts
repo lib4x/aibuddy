@@ -22,7 +22,7 @@ function makeCrEntry(first: number, last: number, id = `cr_${first}_${last}`): C
   };
 }
 
-describe("collectRounds — UIMessage 折叠为 Round[]", () => {
+describe("collectRounds — UIMessage 折叠为 RoundView[]", () => {
   it("空数组 → 空 rounds", () => {
     expect(collectRounds([])).toEqual([]);
   });

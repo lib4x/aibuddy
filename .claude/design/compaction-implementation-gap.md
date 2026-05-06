@@ -1,12 +1,20 @@
-# Compaction 实现差异分析（v1 设计 vs 现状）
+# Compaction 实现差异分析（v1 设计 vs 现状）— **已归档**
 
-> **设计源**：`apps/marketing/src/content/docs/zh-cn/architecture/compaction-state-machine.md`（2680+ 行 v1 设计文档）
+> **状态**：**ARCHIVED** —— 本文档原本作为 spec → 实现的 gap 清单（PR 1-9 的 todo list），
+> 当时所有 P0 / P1 项均已完成。其后实现进一步演进（Cr 形态从 user-role 改为 assistant-role；
+> 大量类型/函数/常量重命名），spec 与实现都已偏离本 gap 文档参照系，本文档不再准确。
 >
-> **实现源**：`packages/backend/src/agent/compaction/`
+> **当前权威源**：
+> - **架构文档**：`apps/marketing/src/content/docs/{en,zh-cn}/architecture/compaction.md`（描述当前实现）
+> - **形式化 spec**：`apps/marketing/src/content/docs/zh-cn/architecture/compaction-state-machine.md`（已同步更新到当前实现）
 >
-> **姊妹文档**：`.claude/design/compaction-cache-strategy.md`（Anthropic cache 物理约束 + 经济学 + BUDGET_RATIO 渐进迁移策略）—— P0-2 budget 重构和 Phase 2/3 上调时回查
->
-> **目的**：把设计文档的决议落到代码层的精确改动清单。每条改动标明"已对齐 / 需调整 / 需新增"+ 文件路径。
+> 本文件保留作为 PR 1-9 的工程化历史记录；新读者请直接看上述权威源。
+
+---
+
+## 1. 总览
+
+> **校验日期**：2026-04-26（每条经实测，详见 §3 / §4 file:line 锚点）
 
 ---
 

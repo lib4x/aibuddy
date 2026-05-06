@@ -44,7 +44,7 @@ import FsGrep from "@/tools/components/fs-grep";
 import { FsLsComponent } from "@/tools/components/fs-ls";
 import { FsReadFileComponent } from "@/tools/components/fs-read-file";
 import { FsWriteFileComponent } from "@/tools/components/fs-write-file";
-import { LoadSkillInlineComponent } from "@/tools/components/load-skill";
+import { ViewSkillInlineComponent } from "@/tools/components/view-skill";
 import { ReflectComponent } from "@/tools/components/reflect";
 import { ShellComponent } from "@/tools/components/shell";
 import { TaskComponent } from "@/tools/components/task";
@@ -223,7 +223,7 @@ export const clientToolConfigs: Record<string, ClientToolConfig> = {
     displayName: "view_skill",
     icon: Sparkles,
     displayMode: "inline",
-    inlineComponent: LoadSkillInlineComponent,
+    inlineComponent: ViewSkillInlineComponent,
   },
   save_memory: {
     name: "save_memory",

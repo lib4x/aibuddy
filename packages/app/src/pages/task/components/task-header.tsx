@@ -55,8 +55,10 @@ export function TaskHeader({ taskId, title, isActive, isStreaming, usage }: Task
   const [newTitle, setNewTitle] = useState(title ?? "");
   const inputRef = useRef<HTMLInputElement>(null);
 
-  // Resolve selected model from store + model list
-  const selectedModelId = useSelectedModelId();
+  // Resolve selected model from store + model list. Per-task pinned choice
+  // takes precedence over the global default — switching model on task A
+  // doesn't affect task B's display.
+  const selectedModelId = useSelectedModelId(taskId);
   const { data: models = [] } = useModelList();
   const selectedModel: Model | null = useMemo(
     () => models.find((m) => m.id === selectedModelId) ?? null,

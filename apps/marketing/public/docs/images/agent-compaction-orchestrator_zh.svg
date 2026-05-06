@@ -195,7 +195,7 @@
   <line x1="400" y1="380" x2="400" y2="408" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
 
   <!-- ═══════ Output ═══════ -->
-  <text x="40" y="426" dominant-baseline="central" font-size="11" font-weight="700" class="text-primary">输出: ModelMessage[] + 供 step-compactor 使用的 crCandidates</text>
+  <text x="40" y="426" dominant-baseline="central" font-size="11" font-weight="700" class="text-primary">输出: ModelMessage[] + 供 step-compactor 使用的 roundReplacements</text>
 
   <!-- R2 sum -->
   <rect x="40" y="444" width="100" height="56" rx="8" class="box-ai"/>
@@ -222,7 +222,7 @@
   <text x="528" y="472" text-anchor="middle" dominant-baseline="central" font-size="10" font-weight="700" class="text-primary">尾部</text>
 
   <!-- Legend -->
-  <text x="584" y="452" dominant-baseline="central" font-size="9" font-weight="600" class="text-primary">crCandidates:</text>
+  <text x="584" y="452" dominant-baseline="central" font-size="9" font-weight="600" class="text-primary">roundReplacements:</text>
   <text x="584" y="468" dominant-baseline="central" font-size="9" class="text-secondary">仅未受保护的 raw round</text>
   <text x="584" y="484" dominant-baseline="central" font-size="9" class="text-secondary">step-compactor 消费</text>
   <text x="584" y="500" dominant-baseline="central" font-size="9" class="text-secondary">最旧优先；受保护 round 跳过</text>

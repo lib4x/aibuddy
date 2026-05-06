@@ -261,7 +261,7 @@ next_input ≈ tokens_n + tokens(new tool_result × N)
 倒序扫 raw_msgs，**统计末尾所有未送 LLM 的消息**（user 或 tool），遇到 `assistant` 即停（上次 LLM 调用的输出终点）：
 
 ```ts
-function countPendingInputTokens(rawMsgs: ModelMessage[]): number {
+function countNextStepInputTokens(rawMsgs: ModelMessage[]): number {
   let total = 0;
   for (let i = rawMsgs.length - 1; i >= 0; i--) {
     if (rawMsgs[i].role === "assistant") break;             // 上次 LLM 输出终点
@@ -278,7 +278,7 @@ function countNextInput(
     // S_1：没有上一步实测，全量算（rawMsgs = [user]，很小）
     return tokens(rawMsgs);
   }
-  return tokens_n + countPendingInputTokens(rawMsgs);
+  return tokens_n + countNextStepInputTokens(rawMsgs);
 }
 ```
 
@@ -710,7 +710,7 @@ A 路径（§8.4.2）也按 R 边界工作——遇到 user message 强制 close
 
 | 参数 | 取值 | 说明 |
 |---|---|---|
-| `T_LINEAR_SEG_TARGET` | `T_segment_min × 1.5` ≈ 7500 tokens | 累加到此体积就切段，确保压缩后省 ~4500 tokens |
+| `SEGMENT_LINEAR_CUTOFF_TOKENS` | `T_segment_min × 1.5` ≈ 7500 tokens | 累加到此体积就切段，确保压缩后省 ~4500 tokens |
 | `T_segment_min` | 5000 tokens | 段内不足此体积直接放弃（无 ROI） |
 | `T_segment_target` | 3000 tokens | 段摘要后的目标体积（与 B 一致） |
 
@@ -727,7 +727,7 @@ function expandSegmentSummaryViaLinear(
   Cs: Set<CsEntry>,
   nextInput: number,
 ): Set<CsEntry> {
-  const T_LINEAR_SEG_TARGET = T_segment_min * 1.5;               // ≈ 7500
+  const SEGMENT_LINEAR_CUTOFF_TOKENS = T_segment_min * 1.5;               // ≈ 7500
   const uiMsgs = toUIMessages(rawMsgs);
   const rounds = collectRounds(uiMsgs);                          // 按 R 分组
 
@@ -775,7 +775,7 @@ function expandSegmentSummaryViaLinear(
       acc.push(part);
       accTokens += Ct.has(part.toolCallId) ? T_target : size(part);
 
-      if (accTokens >= T_LINEAR_SEG_TARGET) {
+      if (accTokens >= SEGMENT_LINEAR_CUTOFF_TOKENS) {
         tryCloseSegment();
         if (estimatedInput <= target) break outer;
       }
@@ -1494,13 +1494,13 @@ summaryPart = { type: "text", text: "Compressed segment: ..." }
 
 #### 8.5.1 Cr 压缩集（Round compression set）
 
-Cr 是 Cs 之上的另一层压缩集，**覆盖整个 round**。
+Cr 是 Cs 之上的另一层压缩集，**仅替换 round 内的 raw assistant，保留 raw user**。
 
 ```ts
 type CrEntry = {
-  id: string;                                              // "round_seg_0", ...
+  id: string;                                              // "cr_round_0", ...
   roundRange: { first: number, last: number };             // 覆盖的 round idx 范围（v1 first === last 逐 R）
-  summaryMessage: UIMessage;                               // 完整 user-role UIMessage（详见下方）
+  summaryMessage: UIMessage;                               // 完整 assistant-role UIMessage（详见下方）
   offloadPath: string;                                     // 完整 round 内容（含所有 parts）
 };
 
@@ -1512,17 +1512,27 @@ S_n.Cr = Set<CrEntry>
 ```ts
 summaryMessage = {
   id: "round_summary_R_3",
-  role: "user",                                            // ← 明确 user role（与 Cs 的 assistant 内 text part 不同）
+  role: "assistant",                                       // ← assistant role（与 Cs stage summary 内联 assistant.parts 同向）
   parts: [
-    { type: "text", text: "Compressed history of round R_3: ..." },
+    { type: "text", text: "<system-reminder>Framework-reconstructed summary of my earlier work in this round (compacted to save context — not a verbatim model utterance): ...</system-reminder>" },
   ],
 }
 ```
 
 - summaryMessage 是**完整 UIMessage**（不是 part）
-- role = "user"——表达"对话历史折叠注入"语义
-- 转 ModelMessage 后是 **`{ role: "user", content: [{type:"text", text:"..."}] }`**
-- LLM 视角："系统/用户告诉我之前发生过 X"——作为上下文注入
+- role = "assistant"——assistant 第一人称回顾自己之前的工作
+- 转 ModelMessage 后是 **`{ role: "assistant", content: [{type:"text", text:"..."}] }`**
+- LLM 视角："agent 自己回顾刚才那一轮做了什么"
+
+**为什么是 assistant-role 而非 user-role**：
+
+1. **alternation 自动合规**：raw round = U+A，summary 替换 A 不替换 U → 严格 U/A 交替；不再触发
+   `mergeConsecutiveSameRole` 把 summary 与紧邻 raw user 合并 —— 消除 `applyRoundReplacements`
+   roundStart 在 toModelMessages roundtrip 后错位的根因。
+2. **内容与角色一致**：`RoundSummary` 字段（results / fileChanges / facts / keyDecisions）全是 assistant
+   视角的产出；assistant 第一人称回顾比 user 第三人称转述更自然。
+3. **保留 U_raw**：用户原始意图（提问/约束）原文可见，模型不必从 summary 文字 reverse-engineer。
+   代价：每个被压缩 round 多保留 ~50–500 tokens（U 通常 << A）。
 
 **Cs `summaryPart` vs Cr `summaryMessage` 角色对照**：
 
@@ -1530,8 +1540,8 @@ summaryMessage = {
 |---|---|---|
 | 数据形态 | UIMessagePart | UIMessage |
 | 嵌入位置 | assistant UIMessage 的 parts 数组内 | 顶层 UIMessage 列表中独立一条 |
-| ModelMessage 中的 role | assistant（继承容器）| **user**（独立 message） |
-| LLM 视角 | agent 自己的回顾 | 历史上下文注入 |
+| ModelMessage 中的 role | assistant（继承容器）| **assistant**（独立 message） |
+| LLM 视角 | agent 自己的回顾 | agent 自己回顾整轮工作 |
 | 主要用途 | R 内段折叠 | R 间整轮折叠 |
 
 **Cr 与 Cs / Ct 的关系**（覆盖优先级）：
@@ -1540,10 +1550,11 @@ summaryMessage = {
 Cr override Cs override Ct override raw
 ```
 
-- 一个 round 进了某 Cr entry → 该 round 的 user UIMessage + assistant UIMessage（含全部 parts）在 LLM 输入中**整对消失**，被一条 summary_msg 取代
+- 一个 round 进了某 Cr entry → 该 round 的 raw assistant 在 LLM 输入中**被替换为 assistantSummary**，
+  raw user 保留不变；该 round 占用的 UIMessage 数仍为 ROUND_UI_SPAN（=2）
 - Cr 覆盖某 R 时，该 R 内的 Cs entry 自动失活（v1 Cs R-bounded，每个 Cs entry 完整属于一个 R，被 Cr 整对覆盖即整段失效）
 - Ct 同理 —— Cr 覆盖的 round 内的 toolCallId 不再走 Ct 路径
-- Cr 一旦覆盖某 round，apply 输出位置缩减 N → 1（N 条 ToolUIPart + step-start 等折叠成 1 条）
+- Cr 替换前后 round 的 UIMessage 数不变（U+A → U+A_summary），数组长度稳定，索引语义跨 round 一致
 
 ### 8.6 不变量扩展
 
@@ -1959,7 +1970,7 @@ function prepareStep(rawMsgs: ModelMessage[]): ModelMessage[] {
   let msgsToSend = apply(rawMsgs, Ct_n, Cs_n, Cr_n);
 
   // ─── Phase 2: CHECK ───────────────────────────────────
-  const nextInput = tokens_n + countPendingInputTokens(rawMsgs);
+  const nextInput = tokens_n + countNextStepInputTokens(rawMsgs);
 
   let CtNext = Ct_n;
   let CsNext = Cs_n;
@@ -2118,7 +2129,7 @@ function R_k_plus_1_S1_prepareStep(
   let msgsToSend = apply(rawMsgs, carry.Ct, carry.Cs, carry.Cr);
 
   // Phase 2 CHECK
-  const nextInput = carry.tokens + countPendingInputTokens(rawMsgs);
+  const nextInput = carry.tokens + countNextStepInputTokens(rawMsgs);
 
   let CtNext = carry.Ct;
   let CsNext = carry.Cs;
@@ -2444,7 +2455,7 @@ R-bounded 设计 + onFinish 持久化天然 handle 中断 + 继续场景，**无
 
 1. **AI SDK 提供 rawMsgs**（ModelMessage[]，跨 step / 跨 round append-only）
 2. **Phase 1 RESTORE**：`apply(rawMsgs, Ct_n, Cs_n, Cr_n)` 按 Cr → Cs → Ct → raw 优先级渲染
-3. **Phase 2 CHECK**：用 `tokens_n + countPendingInputTokens` 估算 next_input
+3. **Phase 2 CHECK**：用 `tokens_n + countNextStepInputTokens` 估算 next_input
 4. **Phase 3 EXPAND**（仅当超 budget 时）：4-tier 串行 fall-through
    - Tier 1 Ct（per-tool）
    - Tier 2 Cs（B/A 段摘要）
@@ -2480,7 +2491,7 @@ R-bounded 设计 + onFinish 持久化天然 handle 中断 + 继续场景，**无
 
 
 [step 2] Phase 2 CHECK
-  delta = countPendingInputTokens(rawMsgs)
+  delta = countNextStepInputTokens(rawMsgs)
         # 倒序扫: tool message tc_8 → +30K, 然后 assistant → break
         # = 30K
   next_input = 100K + 30K = 130K
@@ -2611,7 +2622,7 @@ R-bounded 设计 + onFinish 持久化天然 handle 中断 + 继续场景，**无
   # 其他全 raw
   
   Phase 2 CHECK:
-    next_input = 100K + countPendingInputTokens(rawMsgs)
+    next_input = 100K + countNextStepInputTokens(rawMsgs)
                 # = 100K + tokens(user_R_9)
                 # ≈ 101K
   ≤ budget → 不触发
@@ -2627,7 +2638,7 @@ R-bounded 设计 + onFinish 持久化天然 handle 中断 + 继续场景，**无
 |---|---|
 | ModelMessage / UIMessage 转换 | §8.7.1.1 |
 | budget / target 计算 | §1.3 |
-| countPendingInputTokens 三场景统一 | §5 末段 |
+| countNextStepInputTokens 三场景统一 | §5 末段 |
 | apply 4 路径（Cr/Cs/Ct/raw 优先级） | §8.7.1.4 |
 | Ct 候选规则 oldest-first + hard ceiling | §6 + §2.3 |
 | Cs B 路径 R 内 stage 检测 | §8.4.1 |
@@ -2758,7 +2769,7 @@ ModelMessage ↔ UIMessage 转换是 **prepareStep 粒度**的事，不是 R 粒
 |---|---|---|
 | Q3 | 候选挑选规则 | **oldest-first + hard ceiling**。L0 为前置防线（§2.2），L1 hard ceiling 作为 L0 失效的安全网。`R_ceiling` 默认 0.5 |
 | Q4 | 候选耗尽兜底 | **跨工具摘要（§8）**：B stage-aware 优先 + A linear cutoff 兜底。引入 `Cs` 压缩集与对应不变量 |
-| Q4a | A 路径切点算法 | **oldest-first 累加 token，到 `T_LINEAR_SEG_TARGET = T_segment_min × 1.5 ≈ 7500` 切段**；遇 `write_todos` 或已有 Cs 覆盖部分强制切段；末尾段需 ≥ T_segment_min 才入 Cs。详见 §8.4.2 |
+| Q4a | A 路径切点算法 | **oldest-first 累加 token，到 `SEGMENT_LINEAR_CUTOFF_TOKENS = T_segment_min × 1.5 ≈ 7500` 切段**；遇 `write_todos` 或已有 Cs 覆盖部分强制切段；末尾段需 ≥ T_segment_min 才入 Cs。详见 §8.4.2 |
 | Q4b | B 路径 stage 边界识别 | **依赖 `write_todos`**。两次相邻 write_todos 之间为 closed stage，其内 (tool, tool_result) 对作为压缩单元。详见 §8.4.1 |
 | Q4c | 段摘要目标体积 `T_segment_target` | **3000 tokens**（在 anchor 保留容量 + narrative 充分性 + 压缩比 15× 之间取甜点）。同时 `T_segment_min = 5000 tokens`（小于此 stage 不进 B 路径，无 ROI） |
 | Q4d | 段摘要失败兜底 | **简化 3 层 D-tier**（D0 LLM 1 次重试 / D1 drop 占位 / D2 ContextLengthError）。B/A 内部 LLM 失败透明降级为 drop placeholder；drop 是无 LLM 路径，天然 byte-identical 且不可能失败。详见 §8.4.4 |
@@ -2799,7 +2810,7 @@ ModelMessage ↔ UIMessage 转换是 **prepareStep 粒度**的事，不是 R 粒
 | 2026-04-25 | §8.7.1 二次重写：基于实际 AI SDK 6 数据结构 + 项目已有的 toUIMessages / toModelMessages 转换流（参考 step-compactor.ts:113-129）。从抽象 "turn" 改为具体 **UIMessage[parts]** 工作空间：apply 真实签名 = `(ModelMessage[], Ct, Cs) → ModelMessage[]`，内部转 UIMessage 操作 ToolUIPart（input/output 已配对在同一 part 内），再转回 ModelMessage。不变量 #5 改为 "part 对齐"（Cs 必须覆盖一段连续 ToolUIPart）。重写 7 子节：(1) 数据结构事实对比；(2) apply 真实签名；(3) part 对齐不变量；(4) apply_on_ui 精确伪码（5 路径分支）；(5) 替换路径表（按 part 分类）；(6) 6 项正确性保证（含转换可逆性）；(7) 完整 5-UIMessage 例子。 |
 | 2026-04-25 | §8.7.1 三次重写（关键纠正）：之前误把单回合切成 5 条 UIMessage——错。AI SDK 6 把同回合的 assistant + tool 消息**全部折叠到 1 条 assistant UIMessage** 的 parts 数组里。R1 实际只有 **2 条 UIMessage**：1 user + 1 assistant。所有压缩工作都在 assistant.parts 数组上做。修正 §8.7.1.1（数据结构事实，加 ModelMessage / UIMessage 双形态对照）/ §8.7.1.3（part 对齐不变量加 "可跨多个 step-start 边界" 说明）/ §8.7.1.4（apply_on_ui 简化为遍历 ui_msgs 然后遍历 assistant.parts）/ §8.7.1.7（完整例子改成 2 条 UIMessage 形态，加多回合扩展说明）。 |
 | 2026-04-25 | §6 决策逻辑同步对齐 UIMessage[parts] 视角：候选枚举改为 "assistant UIMessage.parts 中的 ToolUIPart"（除 write_todos）。`raw_msgs: ModelMessage[]` 显式标注，强调 expand_compression 内部走 toUIMessages 转换。oldest-first 改为 "按 parts 数组中的出现顺序"。明确 size(p) = tokens(p.input) + tokens(p.output)。加引导：本节是 Ct-only 基础骨架，完整 4-phase 流程（含 Cs 兜底）见 §8.7.2。 |
-| 2026-04-25 | Q4a 决议 + 全文伪码改 TypeScript：(a) 新增 §8.4.2 A 路径精确规则（线性切段）—— oldest-first 累加 token 到 `T_LINEAR_SEG_TARGET ≈ 7500` 切段，遇 write_todos 或已覆盖部分强制切段；末尾段需 ≥ T_segment_min 才入 Cs；含 TS 实现 `expandSegmentSummaryViaLinear`。(b) 新增 §8.4.3 统一调度入口 `expandSegmentSummary`（B 优先 → A 兜底；B 不够时叠 A）。(c) 全文伪码统一改为 TypeScript：§6 expandCompression / §8.4.1 expandSegmentSummaryViaStage / §8.4.2 expandSegmentSummaryViaLinear / §8.4.3 expandSegmentSummary / §8.7.1.4 applyOnUi / §8.7.2 prepareStep。统一类型 `Set<string>` for Ct, `Set<CsEntry>` for Cs, `ToolUIPart`, `UIMessage[]` 等。 |
+| 2026-04-25 | Q4a 决议 + 全文伪码改 TypeScript：(a) 新增 §8.4.2 A 路径精确规则（线性切段）—— oldest-first 累加 token 到 `SEGMENT_LINEAR_CUTOFF_TOKENS ≈ 7500` 切段，遇 write_todos 或已覆盖部分强制切段；末尾段需 ≥ T_segment_min 才入 Cs；含 TS 实现 `expandSegmentSummaryViaLinear`。(b) 新增 §8.4.3 统一调度入口 `expandSegmentSummary`（B 优先 → A 兜底；B 不够时叠 A）。(c) 全文伪码统一改为 TypeScript：§6 expandCompression / §8.4.1 expandSegmentSummaryViaStage / §8.4.2 expandSegmentSummaryViaLinear / §8.4.3 expandSegmentSummary / §8.7.1.4 applyOnUi / §8.7.2 prepareStep。统一类型 `Set<string>` for Ct, `Set<CsEntry>` for Cs, `ToolUIPart`, `UIMessage[]` 等。 |
 | 2026-04-25 | Q4d 决议（简化版）：§8.4.4 D-tier 折叠为 3 层——D0 LLM 单次重试 / D1 drop 占位（B/A 内部 LLM 失败透明降级 + B/A 跑完仍超时整批 drop）/ D2 ContextLengthError。删除原 D2 松绑 T_floor（边际价值小）和 skipList（不再需要"跳过 segment"状态）。`expandSegmentSummary` 返回类型回到 `Set<CsEntry>`。提取 `summarizeSegmentOrDrop` 单一入口（B/A 共用）。**R1 单回合状态机完整闭合**。 |
 | 2026-04-25 | Q1 决议：新增 §1.3 容量与预算定义。三元核心 `W`（上下文窗口） / `W_eff`（有效上下文窗口）/ `budget`（压缩预算）+ 4 辅助参数 `W_system` / `W_tools` / `W_output` / `ratio`。公式：`budget = (W - W_system - W_tools - W_output) × ratio`，默认 ratio = 0.85（保守，对比 Claude Code ~93%）。给出 Sonnet 4.6 / Opus 4.7 实例。明确 `W_system` 和 `W_tools` 每 round 起手 js-tiktoken 实测，非常量。 |
 | 2026-04-25 | Q5 决议：§1.3 末段加入 hysteresis 设计。新参数 `HYSTERESIS_TARGET_RATIO = 0.85` 和派生量 `target = budget × 该比例`。**触发-停止不对称**：触发用 `budget`，stop 用 `target`（< budget）。各 tier 内部循环 (`expandCompression` / `expandSegmentSummaryViaStage` / `expandSegmentSummaryViaLinear`) 把 stop condition 从 budget 改为 target。跨 tier 切换 (`expandSegmentSummary`) 也用 target。但 drop 阶段 (`expandWithDrop`) 用 budget（避免 drop 过头），D4 ContextLengthError 判定也用 budget。颠簸频率从"每步触发"降到"每 ~5 步触发一次"。 |
@@ -2827,4 +2838,4 @@ ModelMessage ↔ UIMessage 转换是 **prepareStep 粒度**的事，不是 R 粒
 | 2026-04-27 | **文件重命名：`d-tier.ts` → `drop-tier.ts`**。单字母 `d` 不易理解，spec 称 "D-tier"（drop tier），代码文件名应一致。同步更新 5 处 import（orchestrator / step-compactor / step-summarizer + 2 个测试文件）。文件头 docstring 重写：明确标注 "Drop tier — 压缩失败的最底层兜底"，列出 3 层降级（D0 LLM 重试 / D1 placeholder / D2 ContextLengthError）+ 4 个 placeholder 工厂的服务对象（Cs / Cr / dropTools 共用）。 |
 | 2026-04-28 | **K_RECENT_ROUNDS_RAW: 2 → 1**。前一条变更（2026-04-27）从 K=3→2 已揭示同一规律：保护区与 budget 紧耦合，多 step round 下保护越激进越逼近"提前 throw"。继续观察实际场景（特别是 BUA 类同质化操作：连续浏览器点击、长 ReAct 循环），R_{n-2} 与 R_{n-1} 内容高度同质，Cr summary 完全可承担引用——保留它纯粹是浪费 budget。修订内容：§1.3 K=2→1 + 含义说明（保护 R_{n-1} + in-progress = 总 2 raw round）；§8.4.4.1 容量表更新（`3×25K + (N+1)×3K` → `2×25K + (N+1)×3K`）；§8.4.4.2 选型理由重写（hysteresis + 体积保护已防 R_{n-1} 自身被压，K 不需保 R_{n-1}）；示例表 K=2→1 更新。代码侧 `config.ts` `K_RECENT_ROUNDS_RAW = 2 → 1`，测试用例改为引用常量而非硬编码 2。EN/zh-cn marketing docs + 5 个 SVG（agent-compaction / orchestrator / lifecycle 双语）同步更新。 |
 | 2026-04-28 | **术语对齐：`planCompactedRounds` → `setupCompactedRounds`，`ContextOverflowError` → `ContextLengthError`**。两个改名都为消歧。(1) "plan" 与 agent 域内"任务规划"重名，把 round 入口准备阶段的字段改用更直接的 `setup`。涉及 `orchestrator.ts:InitialMessagesResult` 字段、`agent-round.ts:createCheckpointCapture` 形参、`StepCompactorState.summarizedRoundCount` 注释、checkpoint-capture 测试、en/zh marketing docs 公式行 + lifecycle / cross-round 共 4 张 SVG。(2) `ContextOverflowError` 是自创名，OpenAI / Anthropic 都用 `context_length_exceeded`，重命名为 `ContextLengthError` 让客户端能与上游 SDK 错误码同一处理路径。同步重命名：`CONTEXT_OVERFLOW_CODE` → `CONTEXT_LENGTH_CODE`、字面值 `"context_overflow"` → `"context_length_exceeded"`、`isContextOverflowError` → `isContextLengthError`、`describeContextOverflow` → `describeContextLength`、`ContextOverflowDescription` → `ContextLengthDescription`。涉及 `drop-tier.ts` 主定义、`compaction/index.ts` + `agent/index.ts` 重导出、`step-compactor.ts` / `orchestrator.ts` / `step-summarizer.ts` 内部引用、3 处调用方（`task-orchestrator.ts` / `chat-execution-service.ts` / `agent-handler.ts`）、`drop-tier.test.ts` + `step-compactor.test.ts` 测试、3 张 SVG（agent-compaction 双语 + state-machine zh）。175 backend 测试全过；marketing 构建通过。 |
-| 2026-04-28 | **`token-estimation.ts` → `next-input.ts` + `estimateNextInput` → `countNextInput` + `countExtraInputTokens` → `countPendingInputTokens`**。三个改名都为消歧 + 命名族对齐。(1) 文件名"estimation"过于泛化（所有 token 计算都带估算成分，包括 `countTokens` 自己），不能区分这个文件的独特职责——状态机 §5 "下一次 LLM 调用的 input token 数"，改名 `next-input.ts` 直接对应文件干的事。(2) `estimateNextInput` → `countNextInput`：和已有 `countTokens` 命名族对齐，"count" 暗示"累加"语义，"estimate" 容易让人误以为是另一种独立估算路径。(3) `countExtraInputTokens` → `countPendingInputTokens`："extra" 没说清楚是位置上的 tail 还是别的、role 也不挑（实际同时统计 user / tool / 二者混合），改用语义"pending"（待发送给 LLM 的）后无歧义，与 `countNextInput` 配对自然——`next_input = tokens_n + pending`。同步函数 `tokensOfSegmentEffective` / `tokensOfRoundEffective` → `countEffectiveSegmentTokens` / `countEffectiveRoundTokens`（形容词后置不符合 JS 惯例 + 与 `count*` 族对齐）。涉及 `next-input.ts` 主定义、`step-compactor.ts` import + 调用 + 注释、`next-input.test.ts` 测试、`context-tokens-flow.test.ts` 文件头注释、state-machine doc 伪码 6 处 + SVG 公式行、en/zh `compaction.md` 算法块 + 配置表 T_TARGET 行。175 backend 测试全过。文件层级关系厘清：`backend/src/utils/token-utils.ts` 是底层 tokenizer 原语（全 backend 共用），`backend/src/agent/compaction/next-input.ts` + `effective-tokens.ts` 是 compaction 域特定的高层语义计算（依赖 `countTokens` 但不被反向依赖），不应合并。 |
+| 2026-04-28 | **`token-estimation.ts` → `next-input.ts` + `estimateNextInput` → `countNextInput` + `countExtraInputTokens` → `countNextStepInputTokens`**。三个改名都为消歧 + 命名族对齐。(1) 文件名"estimation"过于泛化（所有 token 计算都带估算成分，包括 `countTokens` 自己），不能区分这个文件的独特职责——状态机 §5 "下一次 LLM 调用的 input token 数"，改名 `next-input.ts` 直接对应文件干的事。(2) `estimateNextInput` → `countNextInput`：和已有 `countTokens` 命名族对齐，"count" 暗示"累加"语义，"estimate" 容易让人误以为是另一种独立估算路径。(3) `countExtraInputTokens` → `countNextStepInputTokens`："extra" 没说清楚是位置上的 tail 还是别的、role 也不挑（实际同时统计 user / tool / 二者混合），改用语义"pending"（待发送给 LLM 的）后无歧义，与 `countNextInput` 配对自然——`next_input = tokens_n + pending`。同步函数 `tokensOfSegmentEffective` / `tokensOfRoundEffective` → `countEffectiveSegmentTokens` / `countEffectiveRoundTokens`（形容词后置不符合 JS 惯例 + 与 `count*` 族对齐）。涉及 `next-input.ts` 主定义、`step-compactor.ts` import + 调用 + 注释、`next-input.test.ts` 测试、`context-tokens-flow.test.ts` 文件头注释、state-machine doc 伪码 6 处 + SVG 公式行、en/zh `compaction.md` 算法块 + 配置表 T_TARGET 行。175 backend 测试全过。文件层级关系厘清：`backend/src/utils/token-utils.ts` 是底层 tokenizer 原语（全 backend 共用），`backend/src/agent/compaction/next-input.ts` + `effective-tokens.ts` 是 compaction 域特定的高层语义计算（依赖 `countTokens` 但不被反向依赖），不应合并。 |

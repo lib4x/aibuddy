@@ -1,8 +1,8 @@
 import type { ModelMessage } from "ai";
 import { describe, expect, it } from "vitest";
 
-import { countPendingInputTokens, countCurrentStepInput } from "../step-input";
-import { countTokens } from "../utils";
+import { countCurrentStepInput, countNextStepInputTokens } from "../step-input";
+import { estimateTokens } from "../utils/messages";
 
 function userMsg(text = "q"): ModelMessage {
   return { role: "user", content: text };
@@ -15,35 +15,37 @@ function assistantMsg(text = "a"): ModelMessage {
 function toolMsg(callId: string, output = "result"): ModelMessage {
   return {
     role: "tool",
-    content: [{ type: "tool-result", toolCallId: callId, toolName: "test_tool", output: { type: "text", value: output } }],
+    content: [
+      { type: "tool-result", toolCallId: callId, toolName: "test_tool", output: { type: "text", value: output } },
+    ],
   };
 }
 
 describe("countPendingInputTokens — 统计 tail 未送 LLM 消息", () => {
   it("空数组 → 0", () => {
-    expect(countPendingInputTokens([])).toBe(0);
+    expect(countNextStepInputTokens([])).toBe(0);
   });
 
   it("末尾是 assistant（无新 tail）→ 0", () => {
     const msgs = [userMsg("q"), assistantMsg("a")];
-    expect(countPendingInputTokens(msgs)).toBe(0);
+    expect(countNextStepInputTokens(msgs)).toBe(0);
   });
 
   it("末尾 1 个 tool（轮内常规：LLM 返回 tool_use 后执行）→ 计 tool tokens", () => {
     const msgs = [userMsg("q"), assistantMsg("a"), toolMsg("tc_1")];
-    expect(countPendingInputTokens(msgs)).toBeGreaterThan(0);
-    expect(countPendingInputTokens(msgs)).toBe(countTokens(msgs[2]));
+    expect(countNextStepInputTokens(msgs)).toBeGreaterThan(0);
+    expect(countNextStepInputTokens(msgs)).toBe(estimateTokens(msgs[2]));
   });
 
   it("末尾多个 tool（多 tool_use 并发）→ 累加所有", () => {
     const msgs = [userMsg("q"), assistantMsg("a"), toolMsg("tc_1"), toolMsg("tc_2"), toolMsg("tc_3")];
-    const expected = countTokens(msgs[2]) + countTokens(msgs[3]) + countTokens(msgs[4]);
-    expect(countPendingInputTokens(msgs)).toBe(expected);
+    const expected = estimateTokens(msgs[2]) + estimateTokens(msgs[3]) + estimateTokens(msgs[4]);
+    expect(countNextStepInputTokens(msgs)).toBe(expected);
   });
 
   it("末尾 user（R_{n+1}.S_1 起手，前一条 assistant）→ 计 user tokens", () => {
     const msgs = [userMsg("q1"), assistantMsg("a1"), userMsg("q2")];
-    expect(countPendingInputTokens(msgs)).toBe(countTokens(msgs[2]));
+    expect(countNextStepInputTokens(msgs)).toBe(estimateTokens(msgs[2]));
   });
 
   it("末尾 user，前面有 tool 串（R_n 中断 R_{n+1} 接管）→ 计 user + tool 串", () => {
@@ -54,27 +56,27 @@ describe("countPendingInputTokens — 统计 tail 未送 LLM 消息", () => {
       toolMsg("tc_2"), // tool 2
       userMsg("q2"), // 中断
     ];
-    const expected = countTokens(msgs[2]) + countTokens(msgs[3]) + countTokens(msgs[4]);
-    expect(countPendingInputTokens(msgs)).toBe(expected);
+    const expected = estimateTokens(msgs[2]) + estimateTokens(msgs[3]) + estimateTokens(msgs[4]);
+    expect(countNextStepInputTokens(msgs)).toBe(expected);
   });
 
   it("最后一条 assistant 后无内容 → 0", () => {
     const msgs = [userMsg("q"), assistantMsg("a"), userMsg("q2"), assistantMsg("a2")];
-    expect(countPendingInputTokens(msgs)).toBe(0);
+    expect(countNextStepInputTokens(msgs)).toBe(0);
   });
 });
 
 describe("countCurrentStepInput — 状态机 §5 token 估算", () => {
-  it("S_1（首步无 lastStepTotalTokens）→ 全量 countTokens", () => {
+  it("S_1（首步无 lastStepTotalTokens）→ 全量 estimateTokens", () => {
     const msgs = [userMsg("hello")];
     const result = countCurrentStepInput(msgs, null);
-    expect(result).toBe(countTokens(msgs));
+    expect(result).toBe(estimateTokens(msgs));
   });
 
   it("非首步：lastStepTotalTokens + tail 增量", () => {
     const msgs = [userMsg("q"), assistantMsg("a"), toolMsg("tc_1")];
     const lastStepTotalTokens = 1000;
-    const tail = countTokens(msgs[2]);
+    const tail = estimateTokens(msgs[2]);
     expect(countCurrentStepInput(msgs, lastStepTotalTokens)).toBe(lastStepTotalTokens + tail);
   });
 
@@ -94,6 +96,6 @@ describe("countCurrentStepInput — 状态机 §5 token 估算", () => {
     const lastStepTotalTokens = null;
     const result = countCurrentStepInput(msgs, lastStepTotalTokens);
     expect(result).toBeGreaterThan(0);
-    expect(result).toBe(countTokens(msgs));
+    expect(result).toBe(estimateTokens(msgs));
   });
 });

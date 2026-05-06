@@ -44,7 +44,7 @@ export interface ActivationRecord {
   count: number;
 }
 
-export interface CreateSkillActivationTrackerOptions {
+export interface CreateSkillActivationsOptions {
   /**
    * Soft cap on simultaneously "active" L2 skills. Beyond this, `selectStaleByLru()`
    * returns the oldest names — current implementation only audits the overflow;
@@ -61,7 +61,7 @@ export interface CreateSkillActivationTrackerOptions {
   maxRoundsPerSkill?: number;
 }
 
-export interface SkillActivationTracker {
+export interface SkillActivations {
   /** Bumps LRU + increments count; returns the post-update record. */
   record(skillName: string): ActivationRecord;
   getRecord(skillName: string): ActivationRecord | undefined;
@@ -103,14 +103,3 @@ export interface SkillAuditEvent {
   count?: number;
 }
 
-// ============================================================================
-// Error codes for LoadSkill tool result (3.8 B)
-// ============================================================================
-
-export type SkillLoadErrorCode =
-  | "skill_not_found"
-  | "skill_file_not_found"
-  | "skill_load_failed"
-  | "skill_loop_aborted"
-  | "skill_kill_switched"
-  | "skill_path_invalid";

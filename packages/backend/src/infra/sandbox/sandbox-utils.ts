@@ -83,7 +83,7 @@ function posixNormalize(p: string): string {
   return "/" + stack.join("/");
 }
 
-function isUnderRoot(normalized: string, root: string, sep: string, caseInsensitive = false): boolean {
+export function isUnderRoot(normalized: string, root: string, sep: string, caseInsensitive = false): boolean {
   const n = caseInsensitive ? normalized.toLowerCase() : normalized;
   const r = caseInsensitive ? root.toLowerCase() : root;
   return n === r || n.startsWith(r + sep);

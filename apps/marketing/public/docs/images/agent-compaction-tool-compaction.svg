@@ -114,7 +114,7 @@
   <text x="737" y="124" text-anchor="middle" dominant-baseline="central" font-size="10" class="text-primary">...</text>
 
   <!-- Zone labels -->
-  <text x="220" y="168" text-anchor="middle" dominant-baseline="central" font-size="10" font-weight="600" class="text-secondary">← compaction candidates (size ≥ T_MIN, not in protected tail) →</text>
+  <text x="220" y="168" text-anchor="middle" dominant-baseline="central" font-size="10" font-weight="600" class="text-secondary">← compaction candidates (size ≥ TOOL_MIN_TOKENS, not in protected tail) →</text>
   <text x="590" y="168" text-anchor="middle" dominant-baseline="central" font-size="10" font-weight="600" class="text-secondary">← volume-protected newest tail · ≤ budget × 0.3 →</text>
 
   <!-- Arrow -->

@@ -188,32 +188,32 @@ describe("compactTools", () => {
   });
 
   // ──────────────────────────────────────────────────────────────────────────
-  // T_MIN 候选过滤（状态机 §6 候选规则：size(p) >= T_MIN）
+  // TOOL_MIN_TOKENS 候选过滤（状态机 §6 候选规则：size(p) >= TOOL_MIN_TOKENS）
   // ──────────────────────────────────────────────────────────────────────────
 
-  it("size < T_MIN 的小工具不进候选（即使无 compact 钩子也不会尝试）", async () => {
-    // T_MIN = 4500 tokens ≈ 18000 chars。size = input + output = 2 × dataSize chars。
-    // dataSize=1000 → size=2000 chars < 18000，远低于 T_MIN，不进候选。
+  it("size < TOOL_MIN_TOKENS 的小工具不进候选（即使无 compact 钩子也不会尝试）", async () => {
+    // TOOL_MIN_TOKENS = 4500 tokens ≈ 18000 chars。size = input + output = 2 × dataSize chars。
+    // dataSize=1000 → size=2000 chars < 18000，远低于 TOOL_MIN_TOKENS，不进候选。
     const messages = [assistantWithTools(20, 1000)];
     const state = createState();
     const deps = createDeps();
 
     const { result } = await compactTools(messages, deps, state, 100000, 10000);
 
-    // 全部小工具被 T_MIN 过滤，state.applied 仍空
+    // 全部小工具被 TOOL_MIN_TOKENS 过滤，state.applied 仍空
     expect(result).toBe(messages);
     expect(state.applied.size).toBe(0);
   });
 
-  it("size >= T_MIN 的大工具进候选（仍受 compact 钩子可用性约束）", async () => {
-    // dataSize=10000 → size = 2 × 10000 = 20000 chars > T_MIN × 4 = 18000，进候选
+  it("size >= TOOL_MIN_TOKENS 的大工具进候选（仍受 compact 钩子可用性约束）", async () => {
+    // dataSize=10000 → size = 2 × 10000 = 20000 chars > TOOL_MIN_TOKENS × 4 = 18000，进候选
     const messages = [assistantWithTools(2, 10000)];
     const state = createState();
     const deps = createDeps();
 
     const { result } = await compactTools(messages, deps, state, 100000, 10000);
 
-    // test_tool 仍无 compact 钩子，所以不会真压缩；但已通过 T_MIN 候选过滤
+    // test_tool 仍无 compact 钩子，所以不会真压缩；但已通过 TOOL_MIN_TOKENS 候选过滤
     // （此用例验证大工具进入候选路径，进一步行为由 compactor 可用性决定）
     expect(result).toBe(messages); // 无压缩
     expect(state.applied.size).toBe(0);
@@ -238,7 +238,7 @@ describe("dropTools — D1 batched drop", () => {
     expect(state.applied.size).toBe(0);
   });
 
-  it("size < T_MIN 的小工具不进候选（避免 placeholder 反而比原文大）", async () => {
+  it("size < TOOL_MIN_TOKENS 的小工具不进候选（避免 placeholder 反而比原文大）", async () => {
     const messages = [assistantWithTools(5, 100)];
     const state = createState();
     const deps = createDeps();
@@ -268,7 +268,7 @@ describe("dropTools — D1 batched drop", () => {
   });
 
   it("大工具被 drop：input/output 替换为 placeholder + state.applied 加入 ID", async () => {
-    const messages = [assistantWithTools(2, 10_000)]; // 每个 ~20K chars > T_MIN
+    const messages = [assistantWithTools(2, 10_000)]; // 每个 ~20K chars > TOOL_MIN_TOKENS
     const state = createState();
     const deps = createDeps();
 

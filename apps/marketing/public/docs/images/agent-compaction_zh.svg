@@ -102,9 +102,9 @@
   <rect x="60" y="352" width="680" height="84" rx="8" class="box-ai"/>
   <text x="80" y="372" dominant-baseline="central" font-size="11" font-weight="700" class="text-primary">Phase 5 — Cr (Compact-round, 整轮折叠)</text>
   <text x="720" y="372" dominant-baseline="central" font-size="9" font-weight="600" class="text-secondary" text-anchor="end">O(1) 替换 · 零 LLM</text>
-  <text x="80" y="392" dominant-baseline="central" font-size="9" class="text-secondary">反应式消费 crCandidates (round-precompact 在 onFinish 预生成)</text>
+  <text x="80" y="392" dominant-baseline="central" font-size="9" class="text-secondary">反应式消费 roundReplacements (round-precompact 在 onFinish 预生成)</text>
   <text x="80" y="408" dominant-baseline="central" font-size="9" class="text-secondary">K_RECENT_ROUNDS_RAW=1 保护: 最新 1 个已结束 round + in-progress (共 2 raw round)</text>
-  <text x="80" y="424" dominant-baseline="central" font-size="9" font-weight="600" class="text-primary">把 (user, assistant) 对替换为单条 user-role round summary message</text>
+  <text x="80" y="424" dominant-baseline="central" font-size="9" font-weight="600" class="text-primary">保留 U_raw; 仅替换 A_raw 为 assistant-role round summary message</text>
 
   <line x1="400" y1="436" x2="400" y2="454" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
   <text x="410" y="445" dominant-baseline="central" font-size="8" class="text-secondary">仍超预算?</text>

@@ -15,7 +15,7 @@ import type { ToolSet } from "ai";
 
 import { TOOL_NAME_TOOL_SEARCH } from "@zapvol/common";
 
-import { countTokens } from "../utils/token-utils";
+import { estimateTokens } from "../utils/token-utils";
 
 export interface DiscoverableToolEntry {
   name: string;
@@ -35,15 +35,6 @@ export interface ToolDiscoveryPool {
   readonly active: boolean;
   /** Returns tool names that should be in activeTools for prepareStep */
   getActiveToolNames(): string[];
-}
-
-/**
- * Estimate token count for MCP tool schemas.
- *
- * Delegates to the shared `estimateTokens` (js-tiktoken backed, with chars/4 fallback).
- */
-export function estimateMcpSchemaTokens(mcpTools: ToolSet): number {
-  return countTokens(mcpTools);
 }
 
 /** Default threshold: defer when MCP schemas exceed 10% of context window */
@@ -70,7 +61,7 @@ export function createToolDiscovery(
   const mcpToolNames = Object.keys(mcpTools);
   if (mcpToolNames.length === 0) return null;
 
-  const estimatedTokens = estimateMcpSchemaTokens(mcpTools);
+  const estimatedTokens = estimateTokens(mcpTools);
   const threshold = Math.floor(contextWindow * thresholdRatio);
 
   if (estimatedTokens <= threshold) return null;

@@ -1,30 +1,21 @@
 /**
- * Tier Cs —— 段（stage）级 LLM 摘要（状态机 §8.4.1 / §8.4.6）
+ * Tier Cs —— 段（stage）级 LLM 摘要。Ct 不够压时介入。
  *
- * 工具截断（Ct）不足以将上下文压到预算内时介入。两条路径：
+ * Live 主流程（summarize）：Stage-aware 优先，超预算 → Linear cutoff 兜底。
+ * Replay（跨步重放）：prepareStep 调用，byte-identical with live 保 prompt cache。
  *
- *   1. **Stage-aware**：检测 `write_todos` 分组 → 已完成阶段各自压缩 → 活跃阶段保留 raw
- *   2. **Linear cutoff**（回退）：无 write_todos 时，按消息级 cutoff 整体摘要
+ * 四个功能区块：
+ *   § Stage-aware    runStageCompactionAllRounds · tryStageCompactionAt
+ *                    summarizeStagesOrDrop · batchSummarizeStages
+ *   § Linear cutoff  createSummaryMessage · calcCutoffIndex
+ *                    filterExistingSummaries · makeDropLinearPlaceholder
+ *   § Replay         applyStageRestorationAllRounds · applyStageRestorationSingleRound
+ *   § Stage 分组     extractStageGroups · countEffectiveSegmentTokens
  *
- * 本文件包含 Cs tier 的完整闭环：
- *   - **Live 压缩** (`summarize`)：调用压缩 LLM，stage 摘要写 `.stage.json` 缓存
- *   - **跨步重放** (`applyStageRestorationAllRounds` / `applyStageRestorationSingleRound`)：
- *     从缓存还原 raw stepMessages 到 Rn 内已压缩态，**byte-identical** 与 live
- *   - **Stage 分组** (`extractStageGroups`)：把 assistant.parts 按 write_todos 边界切段
- *   - **Effective tokens** (`countEffectiveSegmentTokens`)：T_SEGMENT_MIN gate 用
- *   - **D1 兜底** (`makeDropStageSummary` / `makeDropLinearPlaceholder`)：LLM 失败 placeholder
- *   - **统一格式** (`formatStageSummaryInline`)：live + replay 共用，保 prompt cache
- *
- * 冷却机制（`SUMMARY_COOLDOWN_RATIO`）防止短间隔重复摘要。
+ * 冷却机制（SUMMARY_COOLDOWN_RATIO）防短间隔重复摘要。
  */
 
-import {
-  generateId,
-  getToolName,
-  isToolUIPart,
-  type ModelMessage,
-  type UIMessage,
-} from "ai";
+import { generateId, getToolName, isToolUIPart, type ModelMessage, type UIMessage } from "ai";
 import { z } from "zod";
 
 import { TOOL_NAME_WRITE_TODOS } from "@zapvol/common";
@@ -37,12 +28,7 @@ import {
 
 import { STAGE_COMPACTION_PROMPT } from "../../prompts/stage-compaction-prompt";
 import { STEP_COMPACTION_PROMPT } from "../../prompts/step-compaction-prompt";
-import {
-  SUMMARY_COOLDOWN_RATIO,
-  SUMMARY_KEEP_BUDGET_RATIO,
-  T_SEGMENT_MIN,
-  T_TARGET,
-} from "../config";
+import { SEGMENT_MIN_TOKENS, SUMMARY_COOLDOWN_RATIO, SUMMARY_KEEP_BUDGET_RATIO, TOOL_TARGET_TOKENS } from "../config";
 import { offloadToSandbox, readStageCache, writeStageCache } from "../offload";
 import type {
   CachedStageSummary,
@@ -54,17 +40,10 @@ import type {
   StageSummary,
   StepCompactorState,
 } from "../types";
-import {
-  countTokens,
-  formatSections,
-  frameworkSummaryPreamble,
-  isFrameworkSummaryText,
-  stringifyValue,
-  toModelMessages,
-  truncateHead,
-  tryStructuredWithFallback,
-  wrapSystemReminder,
-} from "../utils";
+import { estimateTokens, toModelMessages } from "../utils/messages";
+import { stringifyValue, truncateHead } from "../utils/text";
+import { formatSections, frameworkSummaryPreamble, isFrameworkSummaryText, wrapSystemReminder } from "../utils/format";
+import { tryStructuredWithFallback } from "../utils/llm";
 
 type UIParts = UIMessage["parts"];
 type UIPart = UIParts[number];
@@ -74,15 +53,14 @@ type UIPart = UIParts[number];
 // ============================================================================
 
 /**
- * 调用 LLM 生成续写摘要。
+ * 调用 LLM 生成续写摘要。冷却中或 LLM 失败 → 返回 compacted 原样。
  *
- * @param compacted     工具压缩后的 UIMessage（摘要的输入 + 保留部分）
- * @param original      压缩前的 UIMessage（给 LLM 生成摘要用，完整工具数据提高质量）
+ * @param compacted     Ct 后的 UIMessage（保留部分）
+ * @param original      Ct 前的 UIMessage（给 LLM 用，完整工具数据提高质量）
  * @param originalModel 原始 ModelMessage（落盘备份）
- * @param state         step compactor 闭包状态
- * @param currentTokens 当前 token 数（经过 Tier Ct 后的值）
- * @param target        hysteresis 停止阈值（= budget × HYSTERESIS_TARGET_RATIO，状态机 §1.3）
- * @returns 摘要后的 UIMessage[]，冷却中或 LLM 失败时返回 compacted 原样
+ * @param state
+ * @param currentTokens
+ * @param target
  */
 export async function summarize(
   compacted: UIMessage[],
@@ -108,18 +86,11 @@ export async function summarize(
     }
   }
 
-  // 落盘原始消息一次（供模型 read_file 回溯）。
-  // 跨多 round 的 stage 压缩共用同一份快照，避免重复落盘。
-  // 保留路径供 linear cutoff D1 placeholder 引用（LLM 失败时 agent 还能 read_file 取回）。
-  const offloadPath = await offloadToSandbox(
-    deps.storage,
-    deps.taskId,
-    `${deps.taskId}-${Date.now()}`,
-    originalModel,
-  );
+  // 落盘原始消息一次供 read_file 回溯；跨 round stage 压缩共用同一份；
+  // 路径供 linear cutoff D1 placeholder 引用（LLM 失败时 agent 仍能取回）
+  const offloadPath = await offloadToSandbox(deps.storage, deps.taskId, `${deps.taskId}-${Date.now()}`, originalModel);
 
-  // ── Stage-aware 路径：从最旧 raw assistant 起，逐个尝试分组压缩 ─────
-  // 与 Tier Cr（compactRounds）的"oldest first"语义保持一致。
+  // ── Stage-aware: 最旧 raw assistant 起 oldest-first 尝试分组压缩
   const stageOutcome = await runStageCompactionAllRounds(
     compacted,
     original,
@@ -147,10 +118,8 @@ export async function summarize(
     return result;
   }
 
-  // ── Linear cutoff 回退路径 ───────────────────────────────────
-  // 适用场景：所有 raw assistant 都没有 write_todos 阶段，或阶段压缩后仍超预算。
-  // 输入源：stage 应用过则用 result（含已插入的 stage 摘要，filterExistingSummaries 会跳过它们）；
-  //        否则用 original（未截断，提供更高质量摘要输入）。
+  // ── Linear cutoff 回退（无 stage / stage 后仍超预算）
+  // 输入源：stage 应用过用 result（filterExistingSummaries 跳过 stage 摘要）；否则 original（未截断）
   const cutoffSource = stageApplied ? result : compacted;
   const inputSource = stageApplied ? result : original;
 
@@ -161,8 +130,7 @@ export async function summarize(
   const modelInput = await toModelMessages(toSummarize);
   const summaryMsg = await createSummaryMessage(deps, modelInput);
 
-  // 状态机 §8.4.5 D1：LLM 摘要失败时不返回未压缩消息，退化到固定 placeholder。
-  // 替代 [0..cutoff] 区间为一条占位 user message，至少消除该区间体积，避免后续 tier 提前 throw。
+  // D1：LLM 失败 → 占位替代 [0..cutoff]，至少消除该区间体积避免后续 tier 提前 throw
   const finalSummary = summaryMsg ?? makeDropLinearPlaceholder(toSummarize.length, offloadPath);
   if (!summaryMsg) {
     log.warn("compaction.linear_cutoff_drop_placeholder", {
@@ -177,12 +145,11 @@ export async function summarize(
   return [finalSummary, ...cutoffSource.slice(cutoff)];
 }
 
-/**
- * 从最旧到最新遍历 compacted 中的所有 assistant，逐个尝试 stage-aware 压缩。
- *
- * 与 Tier Cr 的 oldest-first 处理顺序一致：消费历史 raw round（若有 stages）→ active round。
- * 处理到预算满足即停。
- */
+// ============================================================================
+// Live — Stage-aware 压缩
+// ============================================================================
+
+/** oldest-first 遍历所有 assistant 尝试 stage-aware 压缩，处理到预算满足即停。*/
 async function runStageCompactionAllRounds(
   compacted: UIMessage[],
   original: UIMessage[],
@@ -196,12 +163,11 @@ async function runStageCompactionAllRounds(
   let tokens = initialTokens;
   let appliedCount = 0;
 
-  // 通过 assistantOrdinal 跟踪当前是 result 中第 N 个 assistant；
-  // 同一 ordinal 对应 original 中相同序号的 assistant（tool compaction 不改变消息数）
+  // assistantOrdinal 跟踪 result 中第 N 个 assistant；同 ordinal 对应 original 同序号
+  // （Ct 不改变消息数）
   let assistantOrdinal = 0;
   let i = 0;
 
-  // hysteresis stop: tokens > target 即继续
   while (i < result.length && tokens > target) {
     if (result[i].role !== "assistant") {
       i++;
@@ -210,26 +176,18 @@ async function runStageCompactionAllRounds(
 
     const originalAssistantIdx = findNthAssistantIndex(original, assistantOrdinal);
     if (originalAssistantIdx < 0) {
-      // 防御：compacted 比 original 多 assistant（理论上不应发生）
+      // 防御：compacted assistant 多于 original（理论上不应发生）
       i++;
       assistantOrdinal++;
       continue;
     }
 
-    const compactedResult = await tryStageCompactionAt(
-      result,
-      i,
-      original,
-      originalAssistantIdx,
-      deps,
-      stageState,
-      ct,
-    );
+    const compactedResult = await tryStageCompactionAt(result, i, original, originalAssistantIdx, deps, stageState, ct);
     if (compactedResult) {
       result = compactedResult;
-      tokens = countTokens(result);
+      tokens = estimateTokens(result);
       appliedCount++;
-      // summary 内联到 assistant.parts，无独立 summaryMsg，跳 1（state-machine §8.5）
+      // summary 内联到 assistant.parts，无独立 summaryMsg，跳 1
       i += 1;
       assistantOrdinal++;
       continue;
@@ -243,11 +201,7 @@ async function runStageCompactionAllRounds(
   return { result, tokensAfter: tokens, appliedCount };
 }
 
-/**
- * 在指定 assistant 上尝试按 write_todos 阶段分组压缩。
- *
- * 成功时返回重组后的 UIMessage[]，无 stages / 全部活跃 / 全部 LLM 失败 → null。
- */
+/** 在指定 assistant 上按 write_todos 阶段分组压缩。无 stages / 全部活跃 / 全部失败 → null。*/
 async function tryStageCompactionAt(
   compacted: UIMessage[],
   compactedAssistantIdx: number,
@@ -261,23 +215,21 @@ async function tryStageCompactionAt(
 
   const assistant = compacted[compactedAssistantIdx];
 
-  // 1. 按 write_todos 分组
   const { groups, prefixParts, suffixParts, hasStages } = extractStageGroups(assistant.parts);
   if (!hasStages) return null;
 
   const completed = groups.filter((g) => g.completed);
   if (completed.length === 0) return null;
 
-  // 状态机 §8.4.1 B 路径适用条件：至少一个 closed stage 的 effective tokens ≥ T_SEGMENT_MIN（ROI 阈值）。
-  // 用 effective tokens（状态机 §8.4.6）—— 段内已在 Ct 的 part 计 T_TARGET 而非 raw，
-  // 避免"raw 高估"导致已被 Ct 压过的小 stage 误判达标。
-  const compactable = completed.filter((g) => countEffectiveSegmentTokens(g, ct) >= T_SEGMENT_MIN);
+  // 用 effective tokens（已在 Ct 的 part 计 TOOL_TARGET_TOKENS 而非 raw），
+  // 避免 raw 高估导致已被 Ct 压过的小 stage 误判达标
+  const compactable = completed.filter((g) => countEffectiveSegmentTokens(g, ct) >= SEGMENT_MIN_TOKENS);
   if (compactable.length === 0) {
     log.debug("compaction.stage_compaction_skipped_below_min", {
       taskId: deps.taskId,
       assistantIdx: compactedAssistantIdx,
       completedCount: completed.length,
-      threshold: T_SEGMENT_MIN,
+      threshold: SEGMENT_MIN_TOKENS,
     });
     return null;
   }
@@ -313,7 +265,7 @@ async function tryStageCompactionAt(
   const uncachedCompactable = uncached.filter((g) => compactableIds.has(g.anchorToolCallId));
 
   if (uncachedCompactable.length > 0) {
-    // 从 original 中对应 assistant 取完整 parts（未经工具截断，摘要质量更高）
+    // 从 original 取完整 parts（未截断，摘要质量更高）
     const originalPartsMap =
       originalAssistantIdx >= 0
         ? resolveOriginalGroupParts(uncachedCompactable, original[originalAssistantIdx].parts)
@@ -321,9 +273,8 @@ async function tryStageCompactionAt(
 
     const summaries = await summarizeStagesOrDrop(deps, uncachedCompactable, originalPartsMap);
 
-    // 写 cache 必须 await：本步 Tier Cr 触发时调 replayAll → applyStageRestorationAllRounds
-    // 立即读 stage cache。fire-and-forget 写与同步读形成竞态 —— Cr 可能 cache miss →
-    // 本步发 LLM 内容丢 Cs 摘要。多个 group 并发写（Promise.all），延迟代价 sub-ms。
+    // 写 cache 必须 await：本步 Cr 立即调 replayAll 读 cache，fire-and-forget 会形成竞态
+    // → Cr cache miss → 本步丢 Cs 摘要。多 group 并发写。
     await Promise.all(
       uncachedCompactable.map(async (group, i) => {
         const result: CachedStageSummary = {
@@ -337,9 +288,7 @@ async function tryStageCompactionAt(
     );
   }
 
-  // 4. 重组 assistant.parts —— 状态机 §8.5：summary 是 text part，inline 在 assistant.parts
-  // 顺序保持 chronology：[prefix, ...各 completed group（按时间序），suffix, ...active]
-  // 每个 completed group：达标 → 一条 summary text part；未达标 → 保留原始 parts inline
+  // 重组 assistant.parts：[prefix, ...completed groups（达标 → summary text；未达标 → 原 parts），suffix, ...active]
   const interleavedParts: UIParts = [];
   for (const group of completed) {
     if (compactableIds.has(group.anchorToolCallId)) {
@@ -349,7 +298,6 @@ async function tryStageCompactionAt(
         text: formatStageSummaryInline(summary),
       });
     } else {
-      // 未达标 inline：保留原始 parts（含 write_todos 锚点）
       interleavedParts.push(...group.parts);
     }
   }
@@ -360,7 +308,7 @@ async function tryStageCompactionAt(
     parts: [...prefixParts, ...interleavedParts, ...suffixParts, ...activeParts],
   };
 
-  // 记录本轮实际应用的 stage anchors（**仅达标**的；未达标未压所以不记录）
+  // 仅记录达标的 anchors（未达标未压不记录）
   for (const group of compactable) {
     stageState.applied.add(group.anchorToolCallId);
   }
@@ -395,15 +343,10 @@ function findNthAssistantIndex(messages: UIMessage[], n: number): number {
 }
 
 /**
- * 从 original parts 中提取对应阶段的完整 parts。
- *
- * original 和 compacted 的 write_todos 边界相同（工具压缩不改变 write_todos），
- * 直接对 original 运行 extractStageGroups，通过 anchorToolCallId 匹配对应组。
+ * 从 original parts 提取对应阶段的完整 parts。
+ * Ct 不改变 write_todos 边界，对 original 运行 extractStageGroups 后按 anchorToolCallId 匹配。
  */
-function resolveOriginalGroupParts(
-  groups: StageGroup[],
-  originalParts: UIParts,
-): Map<string, UIParts> {
+function resolveOriginalGroupParts(groups: StageGroup[], originalParts: UIParts): Map<string, UIParts> {
   const result = new Map<string, UIParts>();
   const { groups: originalGroups } = extractStageGroups(originalParts);
 
@@ -416,56 +359,8 @@ function resolveOriginalGroupParts(
 }
 
 // ============================================================================
-// LLM 摘要生成
+// Live — Stage-aware LLM 摘要
 // ============================================================================
-
-const stepSummarySchema = z.object({
-  taskOverview: z.string().describe("The user's core request and success criteria. ≤3 sentences."),
-  currentState: z.array(z.string()).describe("Completed items. Past-tense verb bullets."),
-  keyDecisions: z.array(z.string()).describe("Technical constraints, architectural choices with rationale."),
-  fileChanges: z
-    .array(z.object({ path: z.string(), description: z.string() }))
-    .describe("Every file created or modified."),
-  nextSteps: z.array(z.string()).describe("Remaining actions in priority order."),
-  preserve: z.string().optional().describe("User preferences, commitments that must be honored."),
-});
-
-type StepSummaryOutput = z.infer<typeof stepSummarySchema>;
-
-/** 调用压缩 LLM 生成 linear cutoff 摘要，主模型失败时降级到 fallback */
-async function createSummaryMessage(deps: CompactionDeps, messages: ModelMessage[]): Promise<UIMessage | null> {
-  const result = await tryStructuredWithFallback(deps, {
-    system: STEP_COMPACTION_PROMPT,
-    prompt: messages,
-    schema: stepSummarySchema,
-    logModule: "tier-segment",
-    successEvent: "compaction.step_summary_generated",
-    failureEvent: "compaction.step_summary_model_failed",
-  });
-  if (!result) return null;
-
-  return {
-    id: generateId(),
-    role: "user",
-    parts: [{ type: "text", text: formatStepSummary(result.output) }],
-  };
-}
-
-/** 将结构化摘要序列化为文本 */
-function formatStepSummary(s: StepSummaryOutput): string {
-  return formatSections(
-    `<system-reminder>\n${frameworkSummaryPreamble({ kind: "rounds" })}`,
-    [
-      { title: "Task Overview", text: s.taskOverview },
-      { title: "Current State", items: s.currentState },
-      { title: "Key Decisions & Discoveries", items: s.keyDecisions },
-      { title: "File Changes", items: s.fileChanges.map((f) => `\`${f.path}\`: ${f.description}`) },
-      { title: "Next Steps", items: s.nextSteps, bullet: "- [ ] " },
-      { title: "Preserve", text: s.preserve },
-    ],
-    "</system-reminder>",
-  );
-}
 
 const stageSummaryItemSchema = z.object({
   stageGoal: z.string().describe("What the agent accomplished. ≤1 sentence, past tense."),
@@ -553,8 +448,56 @@ async function batchSummarizeStages(
 }
 
 // ============================================================================
-// Cutoff 计算（linear cutoff 摘要边界）
+// Live — Linear cutoff
 // ============================================================================
+
+const stepSummarySchema = z.object({
+  taskOverview: z.string().describe("The user's core request and success criteria. ≤3 sentences."),
+  currentState: z.array(z.string()).describe("Completed items. Past-tense verb bullets."),
+  keyDecisions: z.array(z.string()).describe("Technical constraints, architectural choices with rationale."),
+  fileChanges: z
+    .array(z.object({ path: z.string(), description: z.string() }))
+    .describe("Every file created or modified."),
+  nextSteps: z.array(z.string()).describe("Remaining actions in priority order."),
+  preserve: z.string().optional().describe("User preferences, commitments that must be honored."),
+});
+
+type StepSummaryOutput = z.infer<typeof stepSummarySchema>;
+
+/** 调用压缩 LLM 生成 linear cutoff 摘要，主模型失败时降级到 fallback */
+async function createSummaryMessage(deps: CompactionDeps, messages: ModelMessage[]): Promise<UIMessage | null> {
+  const result = await tryStructuredWithFallback(deps, {
+    system: STEP_COMPACTION_PROMPT,
+    prompt: messages,
+    schema: stepSummarySchema,
+    logModule: "tier-segment",
+    successEvent: "compaction.step_summary_generated",
+    failureEvent: "compaction.step_summary_model_failed",
+  });
+  if (!result) return null;
+
+  return {
+    id: generateId(),
+    role: "user",
+    parts: [{ type: "text", text: formatStepSummary(result.output) }],
+  };
+}
+
+/** 将结构化摘要序列化为文本 */
+function formatStepSummary(s: StepSummaryOutput): string {
+  return formatSections(
+    `<system-reminder>\n${frameworkSummaryPreamble({ kind: "rounds" })}`,
+    [
+      { title: "Task Overview", text: s.taskOverview },
+      { title: "Current State", items: s.currentState },
+      { title: "Key Decisions & Discoveries", items: s.keyDecisions },
+      { title: "File Changes", items: s.fileChanges.map((f) => `\`${f.path}\`: ${f.description}`) },
+      { title: "Next Steps", items: s.nextSteps, bullet: "- [ ] " },
+      { title: "Preserve", text: s.preserve },
+    ],
+    "</system-reminder>",
+  );
+}
 
 const PLAN_ANCHOR_TOOL = TOOL_NAME_WRITE_TODOS;
 
@@ -585,7 +528,7 @@ function calcCutoffIndex(messages: UIMessage[], target: number): number {
   let cumulative = 0;
   let cutoff = 0;
   for (let i = messages.length - 1; i >= 0; i--) {
-    cumulative += countTokens(messages[i]);
+    cumulative += estimateTokens(messages[i]);
     if (cumulative >= keepBudget) {
       cutoff = i;
       break;
@@ -642,7 +585,7 @@ function filterExistingSummaries(messages: UIMessage[]): UIMessage[] {
 }
 
 // ============================================================================
-// 跨步重放（Stage replay）
+// Replay — Stage 还原
 // ============================================================================
 
 /**
@@ -757,7 +700,7 @@ async function tryRestoreStageAt(
 /**
  * 从单条 assistant UIMessage 的 parts 中提取阶段分组。
  *
- * 后端简化版状态机，参考前端 computeMergedParts（use-agent-message.ts）。
+ * 后端简化版，参考前端 computeMergedParts（use-agent-message.ts）。
  * 去掉了流式、引用稳定化、跳过任务占位等 UI 关注点，仅做语义分组。
  *
  * 分组规则：
@@ -894,15 +837,15 @@ function flushGroup(groups: StageGroup[], group: MutableGroup, completed: boolea
 }
 
 // ============================================================================
-// Effective tokens（T_SEGMENT_MIN gate 用）
+// Effective tokens（SEGMENT_MIN_TOKENS gate 用）
 // ============================================================================
 
 /**
- * 计算 Cs 段在当前 Ct 状态下的 effective tokens（状态机 §8.4.6.3）。
+ * 计算 Cs 段在当前 Ct 状态下的 effective tokens。
  *
  * 段内每个 ToolUIPart：
- *   - 在 Ct 中（已 per-tool 压缩）→ 计 T_TARGET
- *   - 不在 Ct 中（raw）            → 计 countTokens(part)
+ *   - 在 Ct 中（已 per-tool 压缩）→ 计 TOOL_TARGET_TOKENS
+ *   - 不在 Ct 中（raw）            → 计 estimateTokens(part)
  * 段内非 tool part（text / step-start / reasoning）：原样计入。
  *
  * 不调 LLM、不读 cache，纯算术。
@@ -912,9 +855,9 @@ export function countEffectiveSegmentTokens(group: StageGroup, ct: ReadonlySet<s
   for (const part of group.parts) {
     if (isToolUIPart(part)) {
       const toolCallId = (part as { toolCallId: string }).toolCallId;
-      total += ct.has(toolCallId) ? T_TARGET : countTokens(part);
+      total += ct.has(toolCallId) ? TOOL_TARGET_TOKENS : estimateTokens(part);
     } else {
-      total += countTokens(part as UIPart);
+      total += estimateTokens(part as UIPart);
     }
   }
   return total;
@@ -942,8 +885,7 @@ export function makeDropStageSummary(group: StageGroup): StageSummary {
     const name = getToolName(p);
     counts.set(name, (counts.get(name) ?? 0) + 1);
   }
-  const stats =
-    [...counts.entries()].map(([n, c]) => `${c}× ${n}`).join(", ") || "no tool calls";
+  const stats = [...counts.entries()].map(([n, c]) => `${c}× ${n}`).join(", ") || "no tool calls";
 
   return {
     stageGoal: `[STAGE DROPPED] LLM compaction failed for stage "${group.displayTodo.content}". ${toolParts.length} tool calls (${stats}) lost narrative detail; original input/output preserved in .compact.json offload — agent may read_file({toolCallId}.json) to recover specifics if needed.`,
@@ -986,7 +928,7 @@ export function makeDropLinearPlaceholder(messageCount: number, offloadPath: str
 // ============================================================================
 
 /**
- * 单 stage 摘要的 inline 文本格式（状态机 §8.5 Cs summaryPart）。
+ * 单 stage 摘要的 inline 文本格式（Cs summary part）。
  *
  * 嵌入位置：当前 R 的 assistant UIMessage.parts 数组内（不是独立 message）。
  * 转 ModelMessage 后该 text 进入 assistant message 的 content 数组——

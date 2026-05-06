@@ -143,6 +143,8 @@ function AgentInputAttachmentsDisplay() {
 // ─────────────────────────────────────────────
 
 export interface AgentInputProps {
+  /** When provided, model selection is scoped to this task (per-task pin). */
+  taskId?: string;
   onSend: (message: {
     text: string;
     files?: FileList | unknown[];
@@ -162,15 +164,17 @@ export interface AgentInputProps {
 // AgentInput main component
 // ─────────────────────────────────────────────
 
-export function AgentInput({ onSend, status, onStop, headerSlot, extraTools, placeholder }: AgentInputProps) {
+export function AgentInput({ taskId, onSend, status, onStop, headerSlot, extraTools, placeholder }: AgentInputProps) {
   const { t } = useTranslation("task");
   const [hasUploading, setHasUploading] = useState(false);
+  const [modelSelectorOpen, setModelSelectorOpen] = useState(false);
 
   // State subscriptions
   const text = useInputText();
-  const selectedModelId = useSelectedModelId();
-  const { data: systemModels = [] } = useModelList();
-  const { data: userModels = [] } = useUserModelList();
+  const selectedModelId = useSelectedModelId(taskId);
+  const { data: systemModels = [], isPending: systemPending } = useModelList();
+  const { data: userModels = [], isPending: userPending } = useUserModelList();
+  const modelsLoaded = !systemPending && !userPending;
   const models = useMemo(() => {
     const systemSlugs = new Set(systemModels.map((m) => m.slug));
     const deduped = userModels.filter((m) => !systemSlugs.has(m.slug));
@@ -189,27 +193,27 @@ export function AgentInput({ onSend, status, onStop, headerSlot, extraTools, pla
     return models.find((m) => m.id === selectedModelId) ?? null;
   }, [models, selectedModelId]);
 
-  // Sync model list: ensure a valid selection on first load
+  // Sync model list: ensure a valid selection on first load.
+  // Wait until BOTH system + user-model queries have settled — otherwise a
+  // BYOK selection (only present in userModels) would be flagged invalid
+  // while userModels is still pending and get overwritten with models[0].
   useEffect(() => {
-    if (models.length === 0) return;
+    if (!modelsLoaded || models.length === 0) return;
 
     const ids = new Set(models.map((m) => m.id));
-    const current = useTaskUIStore.getState().selectedModelId;
-    if (!current || !ids.has(current)) {
-      const stored = localStorage.getItem("zapvol:selectedModelId");
-      const fallback = (stored && ids.has(stored) ? stored : null) ?? models[0].id;
-      setSelectedModelId(fallback);
+    if (!selectedModelId || !ids.has(selectedModelId)) {
+      setSelectedModelId(models[0].id, taskId ?? null);
     }
-  }, [models, setSelectedModelId]);
+  }, [modelsLoaded, models, selectedModelId, taskId, setSelectedModelId]);
 
   // Downgrade model when tier changes and current model is inaccessible
   useEffect(() => {
     if (!selectedModelData || models.length === 0) return;
     if (!isModelAccessible(selectedModelData, userTier)) {
       const fallback = models.find((m) => isModelAccessible(m, userTier));
-      if (fallback) setSelectedModelId(fallback.id);
+      if (fallback) setSelectedModelId(fallback.id, taskId ?? null);
     }
-  }, [userTier, selectedModelData, models, setSelectedModelId]);
+  }, [userTier, selectedModelData, models, taskId, setSelectedModelId]);
 
   // Group models by source, then by provider — sorted for cohesive display
   const { platformGroups, byokGroups } = useMemo(() => {
@@ -250,19 +254,18 @@ export function AgentInput({ onSend, status, onStop, headerSlot, extraTools, pla
         });
       }
 
-      const state = useTaskUIStore.getState();
-      const model = models.find((m) => m.id === state.selectedModelId);
+      const model = models.find((m) => m.id === selectedModelId);
 
       if (model && !isModelAccessible(model, userTier)) {
         toast.error(t("input.tierRequired"));
         return;
       }
 
-      const mcpServerIds = [...state.enabledMcpServerIds];
+      const mcpServerIds = [...useTaskUIStore.getState().enabledMcpServerIds];
 
       const metadata: UserMetadata = {
         createdAt: Date.now(),
-        modelId: model?.slug ?? state.selectedModelId,
+        modelId: model?.slug ?? selectedModelId,
         modelProvider: model?.source === "byok" ? model.provider : "platform",
         useMicrophone: false,
         attachmentCount: message.files?.length || 0,
@@ -277,7 +280,7 @@ export function AgentInput({ onSend, status, onStop, headerSlot, extraTools, pla
 
       resetInput();
     },
-    [onSend, resetInput, userTier, models, t],
+    [onSend, resetInput, userTier, models, selectedModelId, t],
   );
 
   return (
@@ -319,7 +322,7 @@ export function AgentInput({ onSend, status, onStop, headerSlot, extraTools, pla
 
               {extraTools}
 
-              <ModelSelector>
+              <ModelSelector open={modelSelectorOpen} onOpenChange={setModelSelectorOpen}>
                 <ModelSelectorTrigger asChild>
                   <PromptInputButton>
                     {selectedModelData?.provider && (
@@ -351,7 +354,8 @@ export function AgentInput({ onSend, status, onStop, headerSlot, extraTools, pla
                                 disabled={!accessible}
                                 onSelect={() => {
                                   if (!accessible) return;
-                                  setSelectedModelId(m.id);
+                                  setSelectedModelId(m.id, taskId ?? null);
+                                  setModelSelectorOpen(false);
                                 }}
                                 value={`${m.name} ${m.provider} ${m.slug}`}
                                 className={cn(!accessible && "opacity-50", selectedModelId === m.id && "bg-primary/10")}
@@ -395,7 +399,10 @@ export function AgentInput({ onSend, status, onStop, headerSlot, extraTools, pla
                           {providerModels.map((m) => (
                             <ModelSelectorItem
                               key={m.id}
-                              onSelect={() => setSelectedModelId(m.id)}
+                              onSelect={() => {
+                                setSelectedModelId(m.id, taskId ?? null);
+                                setModelSelectorOpen(false);
+                              }}
                               value={`${m.name} ${m.provider} ${m.slug}`}
                               className={cn(selectedModelId === m.id && "bg-primary/10")}
                             >

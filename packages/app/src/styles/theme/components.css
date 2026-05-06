@@ -68,6 +68,8 @@ html.dark[data-card-skin="shadow"] [data-slot="card"] [data-slot="card-header"].
      前景高光路径走 --zapvol-lightning-highlight，在组件 markup 内显式设置 */
   .zapvol-logo {
     color: var(--zapvol-lightning);
+    /* 允许 drop-shadow 高斯光晕外溢出 SVG viewport，避免小尺寸下被裁成方块。 */
+    overflow: visible;
   }
 }
 

@@ -37,7 +37,7 @@ invocation** — invocations are just `agent.stream()` / `agent.generate()` call
 because it doesn't manage conversation persistence; that's the consumer's job.
 
 **This codebase consistently uses "round"** for the conversation-pair concept (`runAgentRound`, `compactedRounds`,
-`RoundSummary`, `Cr` = Compact-round, `crCandidates`). Compaction operates at this layer — what ends up in DB / what
+`RoundSummary`, `Cr` = Compact-round, `roundReplacements`). Compaction operates at this layer — what ends up in DB / what
 the next LLM call sees — not at the step-loop layer (AI SDK internal scheduling). When you see "round" anywhere in
 this doc, it means the conversation pair; when you see "step", it means one prepareStep → LLM call cycle inside one
 round.
@@ -77,12 +77,12 @@ history and produces a compressed initial message array.
    (Cr can't help here: tail isn't paired into a round; without this the first LLM
    call would overflow on a single huge user paste)
 3. Estimate total tokens (precise lastContextTokens + sanitized tail estimate)
-4. Initialize roundStatus from priorCompactedCount (align with previous round's edge)
+4. Initialize roundStatus from prevCompactedCount (align with previous round's edge)
 5. If under budget → return initial state (preserve previous round's compression decisions)
 6. If over budget → progressive compression:
    Phase 1: From oldest to newest, swap raw rounds for RoundSummary
    Phase 2: If still over → from oldest to newest, drop summary rounds entirely
-7. Build ModelMessage[] + record crCandidates for runtime compaction
+7. Build ModelMessage[] + record roundReplacements for runtime compaction
 ```
 
 ### Round Splitting
@@ -101,10 +101,10 @@ Each round gets one of three statuses:
 | `summary` | Replace with pre-computed `RoundSummary`  |
 | `dropped` | Discard entirely (oldest summaries first) |
 
-**Initialization**: starting from the oldest, mark the first `priorCompactedCount` compactable rounds as `summary` (see
+**Initialization**: starting from the oldest, mark the first `prevCompactedCount` compactable rounds as `summary` (see
 [Cross-Round Compaction Consistency](#cross-round-compaction-consistency)). The rest start as `raw`.
 
-**Phase 1**: if `estimatedTotal > budget`, swap remaining `raw` rounds for summary from oldest to newest until under
+**Phase 1**: if `inputTokens > budget`, swap remaining `raw` rounds for summary from oldest to newest until under
 budget.
 
 **Phase 2**: if Phase 1 is still insufficient, demote `summary` rounds to `dropped` from oldest to newest.
@@ -150,7 +150,7 @@ re-invoke until tokens grow significantly beyond that baseline.
 
 ### Phase 5: Cr (per-round folding)
 
-If Cs insufficient, reactively consume `crCandidates` (built by `prepareInitialMessages` at round start; each fallback is a
+If Cs insufficient, reactively consume `roundReplacements` (built by `prepareInitialMessages` at round start; each fallback is a
 pre-computed `RoundSummary`) — fold the oldest non-protected round into a single user-role summary message. Zero LLM
 cost (precompute already on disk). See [Cr — Round Folding](#cr--round-folding) below.
 
@@ -164,10 +164,10 @@ into 3 statuses, hands off the result to step-compactor's closure, and step-comp
 
 **The split** — `buildResult`'s switch on `roundStatus[i]` is the partition point:
 
-- `"summary"` rounds (count = `priorCompactedRounds.summarized` from prior checkpoint) → emit one user-role summary
-  message into `initialModelMessages` prefix; **never** reach `crCandidates.push`.
+- `"summary"` rounds (count = `prevCompactedRounds.summarized` from prior checkpoint) → emit one user-role summary
+  message into `initialModelMessages` prefix; **never** reach `roundReplacements.push`.
 - `"dropped"` rounds → skipped entirely (no message, no fallback).
-- `"raw"` rounds → keep original messages AND push a `CrCandidate{start, length, summaryMessage, ...}` into the
+- `"raw"` rounds → keep original messages AND push a `RoundReplacement{start, length, summaryMessage, ...}` into the
   array. These are the **only** rounds Phase 5 can ever fold.
 
 **The handoff interface** — `InitialMessagesResult` carries 4 things from orchestrator to step-compactor's closure:
@@ -176,16 +176,16 @@ into 3 statuses, hands off the result to step-compactor's closure, and step-comp
 | --- | --- | --- | --- |
 | `initialModelMessages` | `ModelMessage[]` | Frozen for the whole round (AI SDK never mutates) | AI SDK `agent.stream({messages})` directly |
 | `summarizedRoundCount` | `number` | Immutable within round | Step-compactor's `compactedPrefixEnd` formula |
-| `crCandidates` | `CrCandidate[]` | Frozen via `Object.freeze` in compactor closure | Phase 1 replay (`applyCrCandidates`) + Phase 5 `activateMoreCrCandidates` |
+| `roundReplacements` | `RoundReplacement[]` | Frozen via `Object.freeze` in compactor closure | Phase 1 replay (`applyRoundReplacements`) + Phase 5 `activateMoreRoundReplacements` |
 | `setupCompactedRounds` | `{summarized, dropped}` | Read by `agent-round.ts` at finalize | `createCheckpointCapture` writes `summarized + appliedCrCount` back |
 
 **Disjoint-set invariant** — every fallback's `start ≥ summarizedRoundCount`. The summary prefix lives in
-`initialModelMessages[0 .. summarizedRoundCount - 1]`, frozen by AI SDK; `applyCrCandidates` splice ranges all sit AFTER
-that prefix. So Phase 1 replay's `applyCrCandidates` can never touch the already-summarized prefix.
+`initialModelMessages[0 .. summarizedRoundCount - 1]`, frozen by AI SDK; `applyRoundReplacements` splice ranges all sit AFTER
+that prefix. So Phase 1 replay's `applyRoundReplacements` can never touch the already-summarized prefix.
 
 **The two counters compose** — `compactedPrefixEnd = summarizedRoundCount + appliedCrCount - 1`. At round end,
 `createCheckpointCapture` writes `setupCompactedRounds.summarized + stepCompactor.roundCompactedCount` back as the next
-round's `priorCompactedRounds.summarized`, and the same dispatch reads it. Layered handoff, not duplicated work.
+round's `prevCompactedRounds.summarized`, and the same dispatch reads it. Layered handoff, not duplicated work.
 
 ### Phase 6: D1 dropTools (LLM-free placeholder fallback)
 
@@ -252,7 +252,7 @@ Not all rounds are Cr candidates. Spec §8.4.4.2 defines two protection rules (n
 > to over-reserve.
 
 The protection check is implemented as `isRoundProtected(roundIndex, totalRounds)` in `tiers/round.ts`, used by both
-`resolveRoundStatus` and `buildResult` to avoid drift.
+`computeRoundStatuses` and `buildResult` to avoid drift.
 
 ---
 
@@ -266,7 +266,7 @@ compaction.
 ### Algorithm
 
 ```
-1. Collect unprocessed tool parts (oldest → newest), filter out tools with size < T_MIN (no ROI)
+1. Collect unprocessed tool parts (oldest → newest), filter out tools with size < TOOL_MIN_TOKENS (no ROI)
 2. Volume protection: from newest backward, accumulate size; tools within
    budget × TOOL_KEEP_BUDGET_RATIO (default 0.3) are exempt
 3. Hard ceiling: any single tool with size > budget × TOOL_HARD_CEILING_RATIO
@@ -357,19 +357,19 @@ have been tried and the budget still isn't met, fall back to linear cutoff.
 - Groups followed by another group are marked `completed`; the final group is `completed` if all its todos are
   `done` (`computeAllDone`), otherwise it is the active group
 
-### Compactable filter — T_SEGMENT_MIN
+### Compactable filter — SEGMENT_MIN_TOKENS
 
 Not every completed group is worth a LLM call. Each candidate must pass an **effective-tokens** size gate:
 
 ```
-compactable = completed.filter(g => countEffectiveSegmentTokens(g, ct) >= T_SEGMENT_MIN)
+compactable = completed.filter(g => countEffectiveSegmentTokens(g, ct) >= SEGMENT_MIN_TOKENS)
 ```
 
 `countEffectiveSegmentTokens` (`tiers/segment.ts`) walks the group's parts: any tool already in `toolCompactionState.applied` (already
-Ct-compressed) counts as `T_TARGET = 1500` tokens, untouched parts count their raw `countTokens`. This avoids "raw
+Ct-compressed) counts as `TOOL_TARGET_TOKENS = 1500` tokens, untouched parts count their raw `countTokens`. This avoids "raw
 overestimation" — already-compressed tools shouldn't keep a small stage above the threshold.
 
-If no completed group clears `T_SEGMENT_MIN = 5000`, this assistant is skipped (return null) and the next
+If no completed group clears `SEGMENT_MIN_TOKENS = 5000`, this assistant is skipped (return null) and the next
 assistant is tried; only if ALL assistants fail this gate do we fall back to linear cutoff.
 
 ### Compression Flow
@@ -378,7 +378,7 @@ assistant is tried; only if ALL assistants fail this gate do we fall back to lin
 0. Offload originalModel once (one snapshot shared across multi-round stage compaction)
 1. From oldest, iterate all assistants in `compacted`:
    a. extractStageGroups → groups (prefix / completed[] / active)
-   b. completed.filter(eff >= T_SEGMENT_MIN) = compactable; empty → skip this assistant
+   b. completed.filter(eff >= SEGMENT_MIN_TOKENS) = compactable; empty → skip this assistant
    c. For each completed group, read .stage.json cache (key = anchorToolCallId,
       = last write_todos toolCallId in the group); cache miss → add to LLM batch
    d. Single batched LLM call (stageBatchSummarySchema) to summarize uncached compactable stages
@@ -537,7 +537,7 @@ markdown snapshot `offloadToSandbox` wrote at the start of this step.
 If an assistant has multiple completed compactable stages, `batchSummarizeStages` compresses all uncached candidates
 in **a single LLM call** (schema output `stages: StageSummary[]`). Each summary is then emitted as a **separate
 inline `<system-reminder>` text part** — one block per stage — interleaved in the rebuilt `assistant.parts` in the
-original chronological order. Non-compactable completed stages (below `T_SEGMENT_MIN`) keep their original parts
+original chronological order. Non-compactable completed stages (below `SEGMENT_MIN_TOKENS`) keep their original parts
 inline at the same position. The active stage is always preserved intact.
 
 ### Protection boundary — what is not compressed
@@ -724,13 +724,13 @@ dropped}` count).
 
 `lastContextTokens` is a precise LLM measurement (`step.usage.totalTokens`) reflecting the token count of messages **in
 their compressed state** when sent to the LLM. The next round's `prepareInitialMessages` uses
-`estimatedTotal = lastContextTokens + tail_tokens` to decide whether compaction is needed. If the two rounds disagree on
+`inputTokens = lastContextTokens + tail_tokens` to decide whether compaction is needed. If the two rounds disagree on
 compression state:
 
 - End of Rn: R₁, R₂ folded by Cr into summary; R₃, R₄ are raw (tools within them truncated by Ct) → `lastContextTokens` reflects that state
-- Rn+1 rebuilds from DB and evaluates as all raw → `estimatedTotal` underestimates by `(raw - summary)` per previously
+- Rn+1 rebuilds from DB and evaluates as all raw → `inputTokens` underestimates by `(raw - summary)` per previously
   compressed round
-- Consequence: `estimatedTotal ≤ budget` passes the check but actual tokens exceed budget → context overflow
+- Consequence: `inputTokens ≤ budget` passes the check but actual tokens exceed budget → context overflow
 
 ### Cache vs Index (Key Concept)
 
@@ -778,7 +778,7 @@ serialization (with embedded summaryMessage) is left for v2 (spec §9.7.1 Plan B
 
 1. `prepareInitialMessages` makes round-layer decision → `setupCompactedRounds: { summarized, dropped }`
 2. `step compactor` runs each step:
-   - Phase 1 (replay): `applyCrCandidates` replays `appliedCrCount` entries idempotently; tool / stage replayed from cache
+   - Phase 1 (replay): `applyRoundReplacements` replays `appliedCrCount` entries idempotently; tool / stage replayed from cache
    - Phase 3 (Ct): `compactTools` applies new compressions → writes `toolCompactionState.applied`
    - Phase 4 (Cs): stage-aware / linear cutoff compaction applies → writes `stageState.applied`
    - Phase 5 (Cr): if over budget, increment `appliedCrCount` to consume more fallbacks
@@ -794,8 +794,8 @@ compactedRounds = {
   dropped: setupCompactedRounds.dropped,
 };
 // tool / stage: prior checkpoint ∪ this round's runtime state, deduped via Set
-compactedToolIds = [...new Set([...priorCheckpoint.compactedToolIds, ...toolCompactionState.applied])];
-compactedStageIds = [...new Set([...priorCheckpoint.compactedStageIds, ...stageState.applied])];
+compactedToolIds = [...new Set([...prevCheckpoint.compactedToolIds, ...toolCompactionState.applied])];
+compactedStageIds = [...new Set([...prevCheckpoint.compactedStageIds, ...stageState.applied])];
 ```
 
 **Round N+1 start: eager restoration**
@@ -815,10 +815,10 @@ Step 2: buildResult iterates each round:
               read cache and rebuild (all must hit; any miss → abort this round's stage restore)
           → build roundFallback with post-restoration start/length (naturally correct)
 
-Step 3: Output initialModelMessages (state ≡ Rn's final) + crCandidates (positions correct)
+Step 3: Output initialModelMessages (state ≡ Rn's final) + roundReplacements (positions correct)
 ```
 
-**Budget check**: `estimatedTotal = lastContextTokens + tail_tokens` (semantically exact after restoration)
+**Budget check**: `inputTokens = lastContextTokens + tail_tokens` (semantically exact after restoration)
 
 - `≤ budget` → return as-is, ship to LLM
 - `> budget` → step compactor phase 1/2 apply **incremental** compression (only add, never undo)
@@ -829,7 +829,7 @@ All three-layer restoration is **integrated into `prepareInitialMessages`'s per-
 step. Reasons:
 
 - **roundFallback position correctness**: fallback `start/length` are built during round conversion, naturally
-  reflecting the restored layout (including any inserted stage summary). Later `applyCrCandidates` replay (ORIGINAL
+  reflecting the restored layout (including any inserted stage summary). Later `applyRoundReplacements` replay (ORIGINAL
   positions + cumulative delta) preserves message structure.
 - **Atomicity**: a single round's three-layer restoration completes within the same scope, avoiding cross-round partial
   state.
@@ -846,7 +846,7 @@ layer has its own stable identity:
 | Round    | Summary / dropped counts | `TaskMetadata.compactedRounds`                    | Aligns round compression edge       |
 | Tool     | `toolCallId`       | `TaskMetadata.compactedToolIds` + `.compact.json` cache | Eager restore tool compaction       |
 | Stage    | `anchorToolCallId` | `TaskMetadata.compactedStageIds` + `.stage.json` cache  | Eager restore stage summaries       |
-| Per-step | Array index        | In-memory only (`CrCandidate.start`)                  | Ephemeral, doesn't cross agent runs |
+| Per-step | Array index        | In-memory only (`RoundReplacement.start`)                  | Ephemeral, doesn't cross agent runs |
 
 Every layer follows the **"Cache (content) + Index (decision)" separation** pattern.
 
@@ -854,7 +854,7 @@ Every layer follows the **"Cache (content) + Index (decision)" separation** patt
 
 **tokenReduction overestimation**: if stage restoration shrinks a round's content, the corresponding roundFallback's
 `tokenReduction` is still computed from pre-restoration `originalTokens` — actual savings < recorded value. This causes
-`activateMoreCrCandidates` to **slightly over-compress** (safe direction), with mechanism 1/2 as backstop.
+`activateMoreRoundReplacements` to **slightly over-compress** (safe direction), with mechanism 1/2 as backstop.
 
 ---
 
@@ -871,20 +871,20 @@ threads through it end-to-end.
 | --- | --- | --- | --- |
 | **Persistent index** (`task.metadata.checkpoint`) | `compactedToolIds: string[]` — id list, cumulative across rounds | `compactedStageIds: string[]` — id list, cumulative across rounds | `compactedRounds: {summarized, dropped}` — **counts only**, no ids |
 | **Content store** (write-once) | sandbox `.compact.json[toolCallId]` | sandbox `.stage.json[anchorToolCallId]` | DB row `MessageCompaction.roundSummary` keyed by `assistant.id` |
-| **Runtime structure** (per-round, in-memory) | `toolCompactionState.applied: Set<toolCallId>` — id set | `stageState.applied: Set<anchorToolCallId>` — id set | `crCandidates: CrCandidate[]` — **inlined `summaryMessage`** content |
+| **Runtime structure** (per-round, in-memory) | `toolCompactionState.applied: Set<toolCallId>` — id set | `stageState.applied: Set<anchorToolCallId>` — id set | `roundReplacements: RoundReplacement[]` — **inlined `summaryMessage`** content |
 
 Three observations:
 
 1. **Cr's persistent layer is simpler than Ct/Cs's** (counts, not ids). Round decisions are strictly oldest-first —
-   `resolveRoundStatus` iterates `rounds[]` ordered by DB `sequenceNumber`, takes the first `dropped` compactable
+   `computeRoundStatuses` iterates `rounds[]` ordered by DB `sequenceNumber`, takes the first `dropped` compactable
    rounds as `"dropped"`, the next `summarized` as `"summary"`. Round identity is **implicit in array position**, so
    counts are sufficient. Tool/stage decisions are NOT positional — a specific id can appear in any round, so the id
    itself is the identifier.
 
 2. **Cr's runtime structure is heavier than Ct/Cs's** (inline content, not id-only Sets). Phase 1 Replay's
-   `applyCrCandidates` is a pure synchronous function on the prepareStep hot path; if it had to look up content by id
-   each step, every replay would need async DB / sandbox reads. Inlining `summaryMessage` keeps `applyCrCandidates` pure —
-   same `(rawMessages, count, frozen crCandidates)` → same byte output.
+   `applyRoundReplacements` is a pure synchronous function on the prepareStep hot path; if it had to look up content by id
+   each step, every replay would need async DB / sandbox reads. Inlining `summaryMessage` keeps `applyRoundReplacements` pure —
+   same `(rawMessages, count, frozen roundReplacements)` → same byte output.
 
 3. **Ct/Cs are mirror-symmetric**: id-list at the persistent layer, id-keyed cache files for content, id-Set at runtime.
    Phase 1 Replay's `applyToolRestoration` / `applyStageRestorationAllRounds` DO read sandbox files per id at every
@@ -946,19 +946,19 @@ Given an arbitrary task at the start of round Rn+1:
 4. prepareInitialMessages(messages, compactionMap, deps, checkpoint):
      a. splitRoundsAndTail              → rounds = [R1..R(n-1)], tail = [Un]
      b. sanitizeOversizeTail             → offload tail oversize text parts to file
-     c. resolveRoundStatus (oldest-first) → status[0]="dropped", status[1..3]="summary",
+     c. computeRoundStatuses (oldest-first) → status[0]="dropped", status[1..3]="summary",
                                              status[4..]="raw"
      d. buildResult per-round:
           dropped → skip
           summary → emit formatRoundSummary(compactionMap[Ai.id].roundSummary) into prefix
-          raw     → restorePriorCompactionsUI:
+          raw     → restorePrevCompactions:
                      · for each toolCallId ∈ compactedToolIds in this round:
                          read .compact.json[id] → splice tool part
                      · for each anchorToolCallId ∈ compactedStageIds in this round:
                          read .stage.json[id] → rebuild stage inline (byte-identical to live)
-                    → push CrCandidate{start, length, summaryMessage, ...} (raw rounds only)
+                    → push RoundReplacement{start, length, summaryMessage, ...} (raw rounds only)
 
-5. createStepCompactor(deps, summarizedRoundCount=3, crCandidates):
+5. createStepCompactor(deps, summarizedRoundCount=3, roundReplacements):
      closure: appliedCrCount=0, toolCompactionState.applied=∅, stageState.applied=∅
 
 6. Per-step prepareStep loop (until LLM stops):
@@ -1046,7 +1046,7 @@ step's input." What actually makes it hold are three independent mechanisms:
 3. **Step-compactor replays idempotently.** At the top of every `compact()`, the compactor
    re-derives the compressed state from raw `stepMessages` using its closure state
    (`appliedCrCount`, `toolCompactionState.applied`, `stageState.applied`):
-   - `applyCrCandidates(messages, crCandidates, count)` is a pure function (ORIGINAL positions
+   - `applyRoundReplacements(messages, roundReplacements, count)` is a pure function (ORIGINAL positions
      + cumulative delta). Same `(count, raw)` → identical output.
    - Tool layer: `applyToolRestoration` reads `.compact.json` cache for each id in
      `state.applied` and splices the compacted part back in.
@@ -1081,8 +1081,8 @@ Concretized as a cache-hit matrix:
 | New fallback consumed (Phase 5 Cr fires; count++) | `K_{N+1} = K_N + 1` | `[0, K_N - 1]` identical; `[K_N]` is the new round summary | **Partial hit** at step N's `K_N - 1`; step N+1's new breakpoint `K_{N+1} - 1` seeds future cache entries |
 | New Ct / Cs / D1 compression (pending region) | `K` unchanged       | `[0, K-1]` identical                                       | **Full hit**; pending byte changes don't affect prefix cache                                              |
 
-The invariant hinges on: `applyCrCandidates` being a pure function, `crCandidates` being frozen,
-and `cand.summaryUI` being a shared reference — so same `(count, immutable-initial-prefix)`
+The invariant hinges on: `applyRoundReplacements` being a pure function, `roundReplacements` being frozen,
+and `cand.assistantSummary` being a shared reference — so same `(count, immutable-initial-prefix)`
 input yields byte-identical output. Tool / stage replay only touches the pending region, never
 the prefix. `applyCacheControl` only adds `cacheControl` markers to `providerOptions` (not
 content), so breakpoint placement doesn't disturb prefix byte-identity either.
@@ -1171,7 +1171,7 @@ A new compactor for each round initializes its closure state **from zero**:
   appliedCrCount: 0,
   toolCompactionState.applied: new Set(),
   stageState.applied: new Set(),
-  crCandidates: Object.freeze([...]),   // fallback pool from prepareInitialMessages
+  roundReplacements: Object.freeze([...]),   // fallback pool from prepareInitialMessages
 }
 ```
 
@@ -1183,7 +1183,7 @@ already materialized into the structure of `initialModelMessages` via ②, so st
 Before every LLM call:
 
 - **Phase 1 (always) Replay**: re-derive compressed state from raw stepMessages using current state:
-  - `applyCrCandidates(allMessages, crCandidates, appliedCrCount)` — pure function
+  - `applyRoundReplacements(allMessages, roundReplacements, appliedCrCount)` — pure function
   - `applyToolRestoration(toolCompactionState.applied)` — splice compact via `.compact.json`
   - `applyStageRestorationAllRounds(stageState.applied)` — replace group with summary via `.stage.json`
 - **Phase 2 Budget check**: if `lastUsage.totalTokens ≤ budget` → early return, state unchanged this step
@@ -1206,8 +1206,8 @@ overwriting):
 
 ```ts
 compactedRounds.summarized = setupCompactedRounds.summarized + stepCompactor.roundCompactedCount;
-compactedToolIds  = [...new Set([...priorCheckpoint.compactedToolIds,  ...toolCompactionState.applied])];
-compactedStageIds = [...new Set([...priorCheckpoint.compactedStageIds, ...stageState.applied])];
+compactedToolIds  = [...new Set([...prevCheckpoint.compactedToolIds,  ...toolCompactionState.applied])];
+compactedStageIds = [...new Set([...prevCheckpoint.compactedStageIds, ...stageState.applied])];
 ```
 
 Union is critical: writing only this round's state would overwrite and lose Rn-1's ids. `compactedRounds.summarized`
@@ -1235,7 +1235,7 @@ from cache, and a fresh state closure starts the cycle again at ③.
 | `prior ∪ runtime` when writing checkpoint | Cross-round accumulation never loses ids | `agent-round.ts:createCheckpointCapture` |
 | Atomic three-field write | `lastStepTotalTokens` and indices stay consistent | `task-service.ts:finalizeRound` |
 | `.compact.json` / `.stage.json` content is idempotent | Same id applied multiple times yields identical result | `applyToolRestoration` / `tryRestoreStageAt` |
-| `applyCrCandidates` is a pure function | Same `(raw, count)` → same output | `step-compactor.ts:242` |
+| `applyRoundReplacements` is a pure function | Same `(raw, count)` → same output | `step-compactor.ts:242` |
 
 ### Common misconceptions
 
@@ -1267,15 +1267,15 @@ Key constants live in `config.ts` (algorithm thresholds) and `budget.ts` (`W_SYS
 | `TOOL_KEEP_BUDGET_RATIO`    | 0.3     | Ct volume protection: tools within `budget × this value` from newest exempt (replaces old `TOOL_KEEP_RECENT=N`)     |
 | `TOOL_HARD_CEILING_RATIO`   | 0.5     | Ct single-tool hard ceiling: any tool with size > `budget × this value` is a candidate regardless of recency        |
 | `TOOL_TRUNCATE_CHARS`       | 1000    | Character budget for Ct's `compact()` hook                                                                         |
-| `T_MIN`                     | 4500    | Lower size bound for Ct / dropTools candidates (small tools have no compaction ROI). `= 3 × T_TARGET`                |
-| `T_TARGET`                  | 1500    | Per-tool target tokens after Ct compaction; also used by `countEffectiveSegmentTokens` to discount already-Ct tools     |
+| `TOOL_MIN_TOKENS`                     | 4500    | Lower size bound for Ct / dropTools candidates (small tools have no compaction ROI). `= 3 × TOOL_TARGET_TOKENS`                |
+| `TOOL_TARGET_TOKENS`                  | 1500    | Per-tool target tokens after Ct compaction; also used by `countEffectiveSegmentTokens` to discount already-Ct tools     |
 | `PRECOMPACT_TRIGGER_TOKENS` | 2500    | `onToolCallFinish` precompact trigger: tool result ≥ this size synchronously runs cheap-LLM `compact()` and caches   |
 | `SUMMARY_KEEP_BUDGET_RATIO` | 0.4     | Cs linear cutoff volume protection: tail within `target × this value` exempt from summary (replaces old `SUMMARY_KEEP_RECENT=N`) |
 | `SUMMARY_COOLDOWN_RATIO`    | 0.1     | Cs cooldown ratio: token growth must reach `target × this value` before re-summarizing                              |
-| `T_ROUND_TARGET`            | 3000    | Cr per-round summary target token count                                                                            |
-| `T_SEGMENT_TARGET`          | 3000    | Cs per-segment summary target token count                                                                          |
-| `T_SEGMENT_MIN`             | 5000    | Cs stage compactable gate (effective tokens < this value → keep stage inline, no ROI)                                |
-| `T_LINEAR_SEG_TARGET`       | 7500    | Cs A path linear cumulative segmentation threshold (`= T_SEGMENT_MIN × 1.5`)                                          |
+| `ROUND_TARGET_TOKENS`            | 3000    | Cr per-round summary target token count                                                                            |
+| `SEGMENT_TARGET_TOKENS`          | 3000    | Cs per-segment summary target token count                                                                          |
+| `SEGMENT_MIN_TOKENS`             | 5000    | Cs stage compactable gate (effective tokens < this value → keep stage inline, no ROI)                                |
+| `SEGMENT_LINEAR_CUTOFF_TOKENS`       | 7500    | Cs A path linear cumulative segmentation threshold (`= SEGMENT_MIN_TOKENS × 1.5`)                                          |
 | `TAIL_CEILING_RATIO`        | 0.5     | Tail user input hard ceiling: tail tokens > `budget × this value` triggers "oversize text part offload to file"     |
 | `ROUND_TOOL_OUTPUT_CHARS`   | 2000    | round-precompact: non-final tool-result truncation when feeding the compaction LLM                                   |
 | `ROUND_TOOL_ARG_CHARS`      | 100     | round-precompact: tool-call input string-value truncation when feeding the compaction LLM                            |
@@ -1298,7 +1298,7 @@ restoration in a single `prepareInitialMessages` pass:
 
 ```
 prepareInitialMessages:
-  resolveRoundStatus (by compactedRounds.{summarized, dropped} → round layer)
+  computeRoundStatuses (by compactedRounds.{summarized, dropped} → round layer)
   buildResult per-round:
     raw → restoreRoundCompactions (by compactedToolIds / compactedStageIds → tool + stage layers)
 ```

@@ -65,7 +65,7 @@ const pool = ctx.toolDiscovery;
 const activeTools = pool?.active ? pool.getActiveToolNames() : undefined;
 return {
   messages: applyCacheControl(preparedMessages, model),
-  ...(hasPendingTodos && { toolChoice: "required" }),
+  ...(hasIncompleteTodos && { toolChoice: "required" }),
   ...(activeTools && { activeTools }),
 };
 ```

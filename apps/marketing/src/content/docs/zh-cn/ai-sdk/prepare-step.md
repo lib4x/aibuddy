@@ -111,9 +111,9 @@ prepareStep: async ({ experimental_context }) => {
 ```ts
 prepareStep: async ({ experimental_context }) => {
   const ctx = experimental_context as MyContext;
-  const hasPendingTodos = ctx.todos?.some(t => t.status !== 'done') ?? false;
+  const hasIncompleteTodos = ctx.todos?.some(t => t.status !== 'done') ?? false;
 
-  if (hasPendingTodos) {
+  if (hasIncompleteTodos) {
     return { toolChoice: 'required' };   // 强制本步必须调用工具
   }
   return undefined;

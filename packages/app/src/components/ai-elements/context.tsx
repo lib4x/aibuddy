@@ -9,7 +9,7 @@ import type { AggregatedUsage } from "@zapvol/common";
 import { cn } from "@/lib/utils";
 
 import { Button } from "../ui/button";
-import { Popover, PopoverContent, PopoverTrigger } from "../ui/popover";
+import { HoverCard, HoverCardContent, HoverCardTrigger } from "../ui/hover-card";
 import { Progress } from "../ui/progress";
 
 const PERCENT_MAX = 100;
@@ -35,7 +35,7 @@ const useContextValue = () => {
   return context;
 };
 
-export type ContextProps = ComponentProps<typeof Popover> & ContextSchema;
+export type ContextProps = ComponentProps<typeof HoverCard> & ContextSchema;
 
 export const Context = ({ usedTokens, maxTokens, usage, modelId, ...props }: ContextProps) => (
   <ContextContext.Provider
@@ -46,7 +46,10 @@ export const Context = ({ usedTokens, maxTokens, usage, modelId, ...props }: Con
       modelId,
     }}
   >
-    <Popover {...props} />
+    {/* Hover-driven peek: 150ms open delay avoids accidental triggers when
+        cursor is just brushing past; 150ms close keeps the popup from
+        snapping shut while user is reading. */}
+    <HoverCard openDelay={150} closeDelay={150} {...props} />
   </ContextContext.Provider>
 );
 
@@ -55,19 +58,19 @@ const ContextIcon = () => <Gauge className="size-4" />;
 export type ContextTriggerProps = ComponentProps<typeof Button>;
 
 export const ContextTrigger = ({ children, ...props }: ContextTriggerProps) => (
-  <PopoverTrigger asChild>
+  <HoverCardTrigger asChild>
     {children ?? (
       <Button type="button" variant="ghost" size="sm" className="h-8 w-8 cursor-pointer" {...props}>
         <ContextIcon />
       </Button>
     )}
-  </PopoverTrigger>
+  </HoverCardTrigger>
 );
 
-export type ContextContentProps = ComponentProps<typeof PopoverContent>;
+export type ContextContentProps = ComponentProps<typeof HoverCardContent>;
 
 export const ContextContent = ({ className, ...props }: ContextContentProps) => (
-  <PopoverContent className={cn("min-w-60 divide-y overflow-hidden p-0", className)} {...props} />
+  <HoverCardContent className={cn("min-w-60 divide-y overflow-hidden p-0", className)} {...props} />
 );
 
 export type ContextContentHeaderProps = ComponentProps<"div">;

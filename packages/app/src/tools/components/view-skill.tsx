@@ -6,13 +6,13 @@ import { motion } from "motion/react";
 import type { ToolInlineComponentProps } from "@zapvol/common";
 
 /**
- * LoadSkill 内联展示组件
+ * ViewSkill 内联展示组件
  *
  * 简洁展示：book icon + 加载 xx 技能
  * - 加载中：BookOpenText + 轻微翻书动效
  * - 已加载：BookOpenCheck + 静态
  */
-export function LoadSkillInlineComponent({ part }: ToolInlineComponentProps) {
+export function ViewSkillInlineComponent({ part }: ToolInlineComponentProps) {
   const input = part.input as { skill_name?: string; path?: string } | undefined;
   const skillName = input?.skill_name ?? "技能";
   const filePath = input?.path;

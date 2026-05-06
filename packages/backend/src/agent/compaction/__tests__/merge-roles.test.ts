@@ -1,7 +1,7 @@
 import type { ModelMessage } from "ai";
 import { describe, expect, it } from "vitest";
 
-import { mergeConsecutiveSameRole } from "../utils";
+import { mergeConsecutiveSameRole } from "../utils/messages";
 
 // ============================================================================
 // 4 场景验证（状态机 §8.7.1.8）

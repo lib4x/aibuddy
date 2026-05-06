@@ -96,7 +96,7 @@
   <text x="80" y="234" dominant-baseline="central" font-size="12" font-weight="700" class="text-primary">prepareInitialMessages —— 三层前置还原 (one-pass eager restore)</text>
   <text x="80" y="254" dominant-baseline="central" font-size="9" class="text-secondary">• round 层：按 compactedRounds.{summarized, dropped} → 最旧 K 个 round 标记为 summary/dropped</text>
   <text x="80" y="270" dominant-baseline="central" font-size="9" class="text-secondary">• tool 层：toolCallId ∈ compactedToolIds → .compact.json → 套回  ·  • stage 层：anchorToolCallId ∈ compactedStageIds → .stage.json → rebuild</text>
-  <text x="80" y="286" dominant-baseline="central" font-size="9" class="text-secondary">→ initialModelMessages ≡ R_{n-1} 末态   +   crCandidates[] 供后续消费</text>
+  <text x="80" y="286" dominant-baseline="central" font-size="9" class="text-secondary">→ initialModelMessages ≡ R_{n-1} 末态   +   roundReplacements[] 供后续消费</text>
 
   <!-- Arrow 2 -->
   <line x1="410" y1="304" x2="410" y2="336" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
@@ -120,7 +120,7 @@
   <!-- Phase 1: Replay -->
   <rect x="80" y="504" width="660" height="72" rx="8" class="box-neutral"/>
   <text x="96" y="522" dominant-baseline="central" font-size="11" font-weight="700" class="text-primary">Phase 1 —— Replay（恒运行，确定性、幂等）</text>
-  <text x="96" y="540" dominant-baseline="central" font-size="9" class="text-secondary">applyCrCandidates(allMessages, crCandidates, appliedCrCount) —— 纯函数，ORIGINAL 位置 + 累计 delta</text>
+  <text x="96" y="540" dominant-baseline="central" font-size="9" class="text-secondary">applyRoundReplacements(messages, roundReplacements, appliedCrCount) —— 保留 U_raw，仅替换 roundStart+1 位的 A_raw</text>
   <text x="96" y="554" dominant-baseline="central" font-size="9" class="text-secondary">applyToolRestoration(state.applied)         —— 按 id 读 .compact.json → 套回压缩 part</text>
   <text x="96" y="568" dominant-baseline="central" font-size="9" class="text-secondary">applyStageRestorationAllRounds(state.applied) —— 按 id 读 .stage.json → 把 group 替换为 summary</text>
 
@@ -179,8 +179,8 @@
   <rect x="60" y="892" width="700" height="82" rx="8" class="box-ai"/>
   <text x="80" y="912" dominant-baseline="central" font-size="12" font-weight="700" class="text-primary">captureCheckpoint —— 与 prior union，而非覆盖</text>
   <text x="80" y="932" dominant-baseline="central" font-size="10" class="text-secondary">compactedRounds.summarized = setupCompactedRounds.summarized + stepCompactor.roundCompactedCount     （setup + runtime）</text>
-  <text x="80" y="948" dominant-baseline="central" font-size="10" class="text-secondary">compactedToolIds   = new Set([...priorCheckpoint.toolIds, ...state.applied])      ← union 去重</text>
-  <text x="80" y="964" dominant-baseline="central" font-size="10" class="text-secondary">compactedStageIds  = new Set([...priorCheckpoint.stageIds, ...state.applied])   ← union 去重</text>
+  <text x="80" y="948" dominant-baseline="central" font-size="10" class="text-secondary">compactedToolIds   = new Set([...prevCheckpoint.toolIds, ...state.applied])      ← union 去重</text>
+  <text x="80" y="964" dominant-baseline="central" font-size="10" class="text-secondary">compactedStageIds  = new Set([...prevCheckpoint.stageIds, ...state.applied])   ← union 去重</text>
 
   <!-- Arrow 5 -->
   <line x1="410" y1="976" x2="410" y2="1006" class="arrow" stroke-width="1" marker-end="url(#arr)"/>

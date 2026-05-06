@@ -129,33 +129,20 @@
   }
   @keyframes lightning-strike {
     0%,
-    88%,
     100% {
-      opacity: 0.9;
-      filter: drop-shadow(0 0 0 transparent);
+      opacity: 0.78;
+      filter: drop-shadow(0 0 1px currentColor);
     }
-    89% {
+    50% {
       opacity: 1;
-      filter: drop-shadow(0 0 6px currentColor) drop-shadow(0 0 14px currentColor);
-    }
-    91% {
-      opacity: 0.55;
-      filter: drop-shadow(0 0 0 transparent);
-    }
-    93% {
-      opacity: 1;
-      filter: drop-shadow(0 0 4px currentColor) drop-shadow(0 0 10px currentColor);
-    }
-    95% {
-      opacity: 0.75;
-      filter: drop-shadow(0 0 0 transparent);
+      filter: drop-shadow(0 0 5px currentColor) drop-shadow(0 0 11px currentColor);
     }
   }
   --animate-float: float 6s ease-in-out infinite;
   --animate-pulse-glow: pulse-glow 3s cubic-bezier(0.4, 0, 0.6, 1) infinite;
   --animate-heartbeat: heartbeat 1.5s ease-in-out infinite;
   --animate-shimmer: shimmer 2s ease-in-out infinite;
-  --animate-lightning: lightning-strike 5s steps(1, end) infinite;
+  --animate-lightning: lightning-strike 1.6s ease-in-out infinite;
 }
 
 /* ── 基础变量 ── */

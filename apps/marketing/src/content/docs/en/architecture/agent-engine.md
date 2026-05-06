@@ -64,7 +64,7 @@ Four internal steps:
 
 1. **Prepare initial messages** (`prepareInitialMessages`) — Based on the `CompactionCheckpoint`, performs three-layer eager
    restoration (round status recovery → tool truncation restoration → stage summary restoration), outputting LLM-ready
-   `ModelMessage[]` + runtime Cr candidate pool `crCandidates`.
+   `ModelMessage[]` + runtime Cr candidate pool `roundReplacements`.
 2. **Build agent** (`agentFactory.create`) — Assembles model +
    [4-layer system prompt](/docs/en/architecture/prompt-system) + tool set + `prepareStep` callback. `prepareStep` runs
    before each LLM call: executes [three-tier compaction](/docs/en/architecture/compaction), injects reminders, sets

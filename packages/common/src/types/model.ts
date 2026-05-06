@@ -14,6 +14,12 @@ export interface Model {
   description: string | null;
   provider: string;
   providers: string[];
+  /**
+   * Full gateway routing id (e.g. "minimax/minimax-m2.7"). Required for
+   * platform models — Vercel AI Gateway needs the `${provider}/${slug}` form.
+   * `null` for BYOK / desktop models that don't go through the gateway.
+   */
+  gatewayModelId: string | null;
   contextWindow: number;
   maxOutput: number;
   inputPrice: number;

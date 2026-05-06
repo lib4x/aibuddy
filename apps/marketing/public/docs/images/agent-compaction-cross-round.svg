@@ -176,7 +176,7 @@
 
   <!-- Budget annotation -->
   <rect x="600" y="416" width="160" height="56" rx="8" class="box-neutral"/>
-  <text x="610" y="432" dominant-baseline="central" font-size="9" font-weight="600" class="text-primary">estimatedTotal</text>
+  <text x="610" y="432" dominant-baseline="central" font-size="9" font-weight="600" class="text-primary">inputTokens</text>
   <text x="610" y="448" dominant-baseline="central" font-size="9" class="text-secondary">= X + tail_tokens</text>
   <text x="610" y="464" dominant-baseline="central" font-size="9" class="text-secondary">aligned with Rn end</text>
 

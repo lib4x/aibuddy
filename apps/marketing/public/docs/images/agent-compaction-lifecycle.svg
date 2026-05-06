@@ -96,7 +96,7 @@
   <text x="80" y="234" dominant-baseline="central" font-size="12" font-weight="700" class="text-primary">prepareInitialMessages — eager 3-layer restoration (single pass)</text>
   <text x="80" y="254" dominant-baseline="central" font-size="9" class="text-secondary">• round layer:  apply compactedRounds.{summarized, dropped} → mark oldest K rounds as summary/dropped</text>
   <text x="80" y="270" dominant-baseline="central" font-size="9" class="text-secondary">• tool layer:    toolCallId ∈ compactedToolIds → .compact.json → splice  ·  • stage layer: anchorToolCallId ∈ compactedStageIds → .stage.json → rebuild</text>
-  <text x="80" y="286" dominant-baseline="central" font-size="9" class="text-secondary">→ initialModelMessages ≡ state at end of R_{n-1}   +   crCandidates[] for further consumption</text>
+  <text x="80" y="286" dominant-baseline="central" font-size="9" class="text-secondary">→ initialModelMessages ≡ state at end of R_{n-1}   +   roundReplacements[] for further consumption</text>
 
   <!-- Arrow 2 -->
   <line x1="410" y1="304" x2="410" y2="336" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
@@ -120,7 +120,7 @@
   <!-- Phase 1: Replay (always runs) -->
   <rect x="80" y="504" width="660" height="72" rx="8" class="box-neutral"/>
   <text x="96" y="522" dominant-baseline="central" font-size="11" font-weight="700" class="text-primary">Phase 1 — Replay (always, deterministic, pure)</text>
-  <text x="96" y="540" dominant-baseline="central" font-size="9" class="text-secondary">applyCrCandidates(allMessages, crCandidates, appliedCrCount) — pure function, ORIGINAL positions + cumulative delta</text>
+  <text x="96" y="540" dominant-baseline="central" font-size="9" class="text-secondary">applyRoundReplacements(messages, roundReplacements, appliedCrCount) — preserves U_raw, replaces A_raw at roundStart+1</text>
   <text x="96" y="554" dominant-baseline="central" font-size="9" class="text-secondary">applyToolRestoration(state.applied)         — reads .compact.json for each id → splice compact part</text>
   <text x="96" y="568" dominant-baseline="central" font-size="9" class="text-secondary">applyStageRestorationAllRounds(state.applied) — reads .stage.json for each id → replace group with summary</text>
 
@@ -179,8 +179,8 @@
   <rect x="60" y="892" width="700" height="82" rx="8" class="box-ai"/>
   <text x="80" y="912" dominant-baseline="central" font-size="12" font-weight="700" class="text-primary">captureCheckpoint — union with prior, not overwrite</text>
   <text x="80" y="932" dominant-baseline="central" font-size="10" class="text-secondary">compactedRounds.summarized = setupCompactedRounds.summarized + stepCompactor.roundCompactedCount     (setup + runtime)</text>
-  <text x="80" y="948" dominant-baseline="central" font-size="10" class="text-secondary">compactedToolIds   = new Set([...priorCheckpoint.toolIds, ...state.applied])      ← union dedup</text>
-  <text x="80" y="964" dominant-baseline="central" font-size="10" class="text-secondary">compactedStageIds  = new Set([...priorCheckpoint.stageIds, ...state.applied])   ← union dedup</text>
+  <text x="80" y="948" dominant-baseline="central" font-size="10" class="text-secondary">compactedToolIds   = new Set([...prevCheckpoint.toolIds, ...state.applied])      ← union dedup</text>
+  <text x="80" y="964" dominant-baseline="central" font-size="10" class="text-secondary">compactedStageIds  = new Set([...prevCheckpoint.stageIds, ...state.applied])   ← union dedup</text>
 
   <!-- Arrow 5 -->
   <line x1="410" y1="976" x2="410" y2="1006" class="arrow" stroke-width="1" marker-end="url(#arr)"/>

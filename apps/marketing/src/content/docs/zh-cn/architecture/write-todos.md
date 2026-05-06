@@ -160,10 +160,10 @@ todos: z.custom<TodoItem[]>()
 在 Agent 的每一轮 `prepareStep` 回调中，检查是否有未完成的任务项：
 
 ```typescript
-const hasPendingTodos = ctx.todos?.some((t) => t.status !== "done") ?? false;
+const hasIncompleteTodos = ctx.todos?.some((t) => t.status !== "done") ?? false;
 return {
   messages: applyCacheControl(preparedMessages, model),
-  ...(hasPendingTodos && { toolChoice: "required" }),
+  ...(hasIncompleteTodos && { toolChoice: "required" }),
 };
 ```
 

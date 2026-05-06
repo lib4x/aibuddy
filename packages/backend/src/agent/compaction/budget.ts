@@ -1,5 +1,5 @@
 /**
- * 预算计算（状态机 §1.3 容量与预算）
+ * 预算计算（容量与预算）
  *
  * 三元核心：
  *   W (上下文窗口)         由 CompactionDeps.contextWindow 注入（模型相关）
@@ -12,12 +12,9 @@
  *   停止用 target   ——每次压"过头"留 buffer，下一步 +5K tool_result 不会立即再触发
  *   D-tier 用 budget——drop placeholder 之后回到 budget 即放行（不强求 target）
  *
- * 渐进迁移（cache-strategy §4）：
- *   当前 BUDGET_RATIO = 0.2（结构重构起步）；设计目标 0.85，分阶段上调。
+ * 渐进迁移：当前 BUDGET_RATIO = 0.2（结构重构起步）；设计目标 0.85，分阶段上调。
  *
- * W_system / W_tools 默认值：
- *   - 设计文档要求每 R 起手用 js-tiktoken 实测；当前用静态默认
- *   - TODO: 在 agent-round.ts 起手实测后通过 `opts` 传入精确值
+ * W_system / W_tools 默认值用静态值；TODO: 在 agent-round.ts 起手实测后通过 `opts` 传入精确值。
  */
 
 import { BUDGET_RATIO, HYSTERESIS_TARGET_RATIO, W_OUTPUT } from "./config";
@@ -54,7 +51,7 @@ export interface BudgetPolicy {
 }
 
 /**
- * 从 CompactionDeps 计算本回合预算上下文（状态机 §1.3 三元核心 + hysteresis target）。
+ * 从 CompactionDeps 计算本回合预算上下文（三元核心 + hysteresis target）。
  *
  * 设计说明：
  *   - 每 R 起手调用一次（W_system / W_tools 实测后传入 opts；当前用默认值）
@@ -73,7 +70,7 @@ export function computeBudget(deps: CompactionDeps, opts: BudgetOpts = {}): Budg
 /**
  * 从 budget 派生 target（hysteresis stop threshold）。
  *
- * 内部函数（resolveRoundStatus / compactTools 等）只拿到 budget 时用此 helper 派生 target，
+ * 内部函数（computeRoundStatuses / compactTools 等）只拿到 budget 时用此 helper 派生 target，
  * 避免每个函数都得知道 HYSTERESIS_TARGET_RATIO 常量。
  */
 export function targetFromBudget(budget: number): number {

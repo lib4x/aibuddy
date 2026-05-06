@@ -1,59 +1,41 @@
 /**
- * Round 层（Cr）预压缩器（Round Precompact）
+ * Round 层（Cr）预压缩器 —— 生产侧。
  *
- * **生产者侧**，与 step-compactor 的 Phase 5 Cr（消费者侧 — applyCrCandidates /
- * activateMoreCrCandidates）配对：本模块在 onFinish 为单轮 Un+An 预生成 RoundSummary
- * 落盘到 DB 的 MessageCompaction，下一轮 prepareInitialMessages 把它包装为 CrCandidate
- * 进 step-compactor 闭包；运行时按预算压力反应式激活。
+ * onFinish 为单轮 Un+An 预生成 RoundSummary 落到 MessageCompaction（DB），下一轮
+ * prepareInitialMessages 包装为 RoundReplacement 进 step-compactor 闭包，运行时反应式激活。
  *
- * 命名对应（三个 tier 的 producer）：
- *   - Ct → tool-precompact.ts（onToolCallFinish 触发）
- *   - Cr → round-precompact.ts（onFinish 触发）
- *   - Cs 无独立 producer，由 step-compactor lazy 触发
- *
- * 公开 API：
- *   generateRoundSummary  — 为单轮 Un+An 生成 RoundSummary（每次 onFinish 调用）
- *   formatRoundSummary    — 将 RoundSummary 格式化为文本
+ * 与 step-compactor.applyRoundReplacements / activateMoreRoundReplacements（消费侧）配对。
+ * Tier producer 对应：Ct → tool-precompact.ts；Cr → 本文件；Cs 无独立 producer（lazy）。
  */
 
-import { getToolName, isToolUIPart, type ModelMessage } from "ai";
+import { isToolUIPart, type ModelMessage } from "ai";
 import { z } from "zod";
 
-import type { CompactContext, CompactHint, ZapvolMessage } from "@zapvol/common";
+import type { CompactContext, ZapvolMessage } from "@zapvol/common";
 
 import { ROUND_COMPACTION_PROMPT } from "../prompts/round-compaction-prompt";
-import { toolRegistry, type ToolCompactor } from "../tools";
-import { ROUND_TOOL_OUTPUT_CHARS } from "./config";
+import { toolRegistry } from "../tools";
+import { planToolCompaction } from "./compact-tool-part";
+import { ROUND_TOOL_OUTPUT_TOKENS } from "./config";
 import { offloadToSandbox } from "./offload";
-import type { CompactionDeps, ConversationRound, MessageCompaction, RoundSummary } from "./types";
-import {
-  countTokens,
-  formatSections,
-  sanitizeFileParts,
-  stringifyValue,
-  toModelMessages,
-  tryStructuredWithFallback,
-} from "./utils";
+import type { CompactionDeps, Round, MessageCompaction, RoundSummary } from "./types";
+import { estimateTokens, sanitizeFileParts, toModelMessages } from "./utils/messages";
+import { formatSections } from "./utils/format";
+import { tryStructuredWithFallback } from "./utils/llm";
 
 // ============================================================================
 // 公开 API
 // ============================================================================
 
 /**
- * 为单轮 Un+An 生成 RoundSummary。
+ * 为单轮 Un+An 生成 RoundSummary。onFinish 调用，写 assistant message 的 DB compaction 列。
  *
- * 每次 onFinish 调用，结果存入 assistant message 的 DB compaction 列。
- * originalTokens / summaryTokens 从压缩 LLM 的 usage 精确获取。
- *
- * 流程：先在 UIMessage parts 层压缩工具数据 → 转 ModelMessage → 落盘 + 送 LLM
- *
- * @param deps  压缩依赖
- * @param round 完整的一轮对话（user + assistant）
- * @returns MessageCompaction 数据，LLM 调用失败时返回 null
+ * 流程：UIMessage parts 层压缩工具数据 → 转 ModelMessage → 落盘 + 送 LLM。
+ * LLM 失败 → 返回 null。originalTokens / summaryTokens 从压缩 LLM 的 usage 精确获取。
  */
 export async function generateRoundSummary(
   deps: CompactionDeps,
-  round: ConversationRound,
+  round: Round,
 ): Promise<MessageCompaction | null> {
   const log = deps.logger.child({ module: "round-precompact" });
   const { message: compacted, tokenReduction } = await compactToolParts(round.assistant, deps);
@@ -114,14 +96,10 @@ export function formatRoundSummary(summary: RoundSummary, offloadPath?: string):
 // ============================================================================
 
 /**
- * 在 UIMessage parts 层压缩 assistant 消息中的工具数据。
+ * 在 UIMessage parts 层压缩 assistant 中的工具数据。
  *
- * 直接操作 ZapvolMessage.parts，compactor 拿到的是原始 input/output，
- * 无需处理 ToolResultOutput wrapper，避免格式问题。
- *
- * - 使用 CompactHint.level = "summary"（摘要场景，可更激进地压缩）
- * - 最后一个工具调用保留完整（通常承载最终结论）
- * - 没有定义 compact 的工具保持原样
+ * 直接操作 .parts（compactor 拿原始 input/output，避免 ToolResultOutput wrapper 格式问题）。
+ * 使用 `level: "summary"`（更激进）；最后一个工具保留完整；无 compact 钩子的保持原样。
  */
 interface CompactToolPartsResult {
   message: ZapvolMessage;
@@ -135,7 +113,6 @@ async function compactToolParts(assistant: ZapvolMessage, deps: CompactionDeps):
   }
 
   const compactors = toolRegistry.getCompactors();
-  const hint: CompactHint = { budget: ROUND_TOOL_OUTPUT_CHARS, level: "summary" };
   const ctx: CompactContext = {
     createModel: deps.createModel,
     compactionModelId: deps.compactionModelId,
@@ -143,7 +120,6 @@ async function compactToolParts(assistant: ZapvolMessage, deps: CompactionDeps):
     logger: deps.logger,
   };
 
-  // 收集所有有输出的工具 part 索引
   const toolIndices: number[] = [];
   for (let i = 0; i < assistant.parts.length; i++) {
     const part = assistant.parts[i];
@@ -154,29 +130,19 @@ async function compactToolParts(assistant: ZapvolMessage, deps: CompactionDeps):
 
   if (toolIndices.length === 0) return { message: assistant, tokenReduction: 0 };
 
-  // 最后一个工具 part 保留完整（通常承载最终结论）
+  // 最后一个工具保留完整（通常承载最终结论）
   const lastToolIdx = toolIndices[toolIndices.length - 1];
   const candidates = toolIndices.slice(0, -1);
   const candidateSet = new Set(candidates);
 
-  // 并行调用所有候选的 compact 钩子——LLM compactor 单次可达秒级，串行会堆 N × 延迟
+  // 并行——LLM compactor 单次秒级，串行会堆 N × 延迟
   const compactResults = await Promise.all(
     candidates.map(async (idx) => {
       const part = assistant.parts[idx];
-      if (!isToolUIPart(part) || part.state !== "output-available") return null;
-
-      const toolName = getToolName(part);
-      const compactor: ToolCompactor | undefined = compactors[toolName];
-      if (!compactor) return null;
-
-      const input = (part.input ?? {}) as Record<string, unknown>;
-      const output = (part.output ?? {}) as Record<string, unknown>;
-
-      // 小数据不压缩——源数据不比摘要目标长度大 ~20% 就没压缩空间
-      const rawSize = stringifyValue(input).length + stringifyValue(output).length;
-      if (rawSize < ROUND_TOOL_OUTPUT_CHARS * 1.2) return null;
-
-      return compactor(input, output, hint, ctx);
+      if (!isToolUIPart(part)) return null;
+      const plan = planToolCompaction(part, compactors, ROUND_TOOL_OUTPUT_TOKENS, "summary", deps.logger);
+      if (!plan) return null;
+      return plan.compactor(plan.input, plan.output, plan.hint, ctx);
     }),
   );
 
@@ -198,10 +164,10 @@ async function compactToolParts(assistant: ZapvolMessage, deps: CompactionDeps):
 
     changed = true;
 
-    const beforeTokens = countTokens({ input, output });
+    const beforeTokens = estimateTokens({ input, output });
     const newInput = compactResult.input ?? input;
     const newOutput = compactResult.output ?? output;
-    const afterTokens = countTokens({ input: newInput, output: newOutput });
+    const afterTokens = estimateTokens({ input: newInput, output: newOutput });
     tokenReduction += Math.max(0, beforeTokens - afterTokens);
 
     return {
@@ -221,7 +187,7 @@ async function compactToolParts(assistant: ZapvolMessage, deps: CompactionDeps):
 // ============================================================================
 
 /** 将完整 round（user + assistant）转为 ModelMessage 并落盘（供模型 read_file 回溯） */
-async function offloadRound(deps: CompactionDeps, round: ConversationRound): Promise<string | null> {
+async function offloadRound(deps: CompactionDeps, round: Round): Promise<string | null> {
   const model = await toModelMessages([sanitizeFileParts(round.user), round.assistant]);
   return offloadToSandbox(deps.storage, deps.taskId, round.assistant.id, model);
 }

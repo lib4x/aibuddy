@@ -1,7 +1,7 @@
 {
   "name": "zapvol",
   "private": true,
-  "packageManager": "pnpm@10.32.1",
+  "packageManager": "pnpm@10.33.3",
   "scripts": {
     "dev": "turbo dev",
     "dev:marketing": "pnpm --filter=marketing dev",
@@ -23,8 +23,8 @@
     "stylelint:fix": "turbo stylelint --fix"
   },
   "devDependencies": {
-    "prettier": "^3.7.4",
     "@ianvs/prettier-plugin-sort-imports": "^4.7.0",
+    "prettier": "^3.7.4",
     "prettier-plugin-tailwindcss": "^0.7.2",
     "turbo": "^2.0.0",
     "typescript": "^5.5.0"

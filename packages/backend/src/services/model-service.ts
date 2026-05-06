@@ -72,8 +72,12 @@ export function createModelService(
         if (!isTierAccessible(tier, model.minTier)) {
           throw AppError.forbidden(`模型 ${model.name} 需要 ${model.minTier} 及以上套餐，或提供自己的 API Key`);
         }
-        log.info("model.resolved", { slug: modelSlug, userId, isUserKey: false, source: "platform" });
-        return { slug: modelSlug, gatewayModelId: modelSlug, isUserKey: false, contextWindow: model.contextWindow };
+        // Gateway routing requires the full `${provider}/${slug}` id stored in
+        // model.gatewayModelId. Slug alone (e.g. "minimax-m2.7") would force
+        // parseModelId to fall back to the "anthropic/" default and 404.
+        const gatewayModelId = model.gatewayModelId ?? modelSlug;
+        log.info("model.resolved", { slug: modelSlug, userId, isUserKey: false, source: "platform", gatewayModelId });
+        return { slug: modelSlug, gatewayModelId, isUserKey: false, contextWindow: model.contextWindow };
       }
 
       // BYOK — modelProvider is the provider name (e.g. "openai", "anthropic")

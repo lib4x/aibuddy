@@ -1,11 +1,11 @@
 import type { UIMessage } from "ai";
 import { describe, expect, it } from "vitest";
 
-import { T_TARGET } from "../config";
+import { TOOL_TARGET_TOKENS } from "../config";
 import { countEffectiveRoundTokens } from "../tiers/round";
 import { countEffectiveSegmentTokens } from "../tiers/segment";
-import type { Round, StageGroup } from "../types";
-import { countTokens } from "../utils";
+import type { RoundView, StageGroup } from "../types";
+import { estimateTokens } from "../utils/messages";
 
 // 构造一个 StageGroup（部分字段不影响测试，用最小 stub）
 function makeStage(parts: StageGroup["parts"]): StageGroup {
@@ -34,36 +34,36 @@ function textPart(text: string): StageGroup["parts"][number] {
 }
 
 describe("countEffectiveSegmentTokens — Cs 段 effective tokens 估算", () => {
-  it("空 Ct + 全 raw parts → 等价于 countTokens 直接累加", () => {
+  it("空 Ct + 全 raw parts → 等价于 estimateTokens 直接累加", () => {
     const parts = [textPart("opening"), toolPart("tc_1"), toolPart("tc_2")];
     const stage = makeStage(parts);
     const ct = new Set<string>();
 
     const eff = countEffectiveSegmentTokens(stage, ct);
-    const raw = parts.reduce((sum, p) => sum + countTokens(p), 0);
+    const raw = parts.reduce((sum, p) => sum + estimateTokens(p), 0);
 
     expect(eff).toBe(raw);
   });
 
-  it("Ct 中的 part 计 T_TARGET，不在 Ct 中的计 raw", () => {
+  it("Ct 中的 part 计 TOOL_TARGET_TOKENS，不在 Ct 中的计 raw", () => {
     const parts = [toolPart("tc_1", 200), toolPart("tc_2", 200)];
     const stage = makeStage(parts);
     const ct = new Set(["tc_1"]); // tc_1 已在 Ct，tc_2 未压
 
     const eff = countEffectiveSegmentTokens(stage, ct);
-    const raw_tc2 = countTokens(parts[1]);
+    const raw_tc2 = estimateTokens(parts[1]);
 
-    expect(eff).toBe(T_TARGET + raw_tc2);
+    expect(eff).toBe(TOOL_TARGET_TOKENS + raw_tc2);
   });
 
-  it("全部 part 都在 Ct → effective = parts.length × T_TARGET", () => {
+  it("全部 part 都在 Ct → effective = parts.length × TOOL_TARGET_TOKENS", () => {
     const parts = [toolPart("tc_a"), toolPart("tc_b"), toolPart("tc_c")];
     const stage = makeStage(parts);
     const ct = new Set(["tc_a", "tc_b", "tc_c"]);
 
     const eff = countEffectiveSegmentTokens(stage, ct);
 
-    expect(eff).toBe(3 * T_TARGET);
+    expect(eff).toBe(3 * TOOL_TARGET_TOKENS);
   });
 
   it("非 tool part（text）不受 Ct 影响", () => {
@@ -72,7 +72,7 @@ describe("countEffectiveSegmentTokens — Cs 段 effective tokens 估算", () =>
     const ct = new Set(["tc_1"]);
 
     const eff = countEffectiveSegmentTokens(stage, ct);
-    const expected = countTokens(parts[0]) + T_TARGET + countTokens(parts[2]);
+    const expected = estimateTokens(parts[0]) + TOOL_TARGET_TOKENS + estimateTokens(parts[2]);
 
     expect(eff).toBe(expected);
   });
@@ -82,9 +82,9 @@ describe("countEffectiveSegmentTokens — Cs 段 effective tokens 估算", () =>
     expect(countEffectiveSegmentTokens(stage, new Set())).toBe(0);
   });
 
-  it("raw 高估的代表场景：大 tool 已被 Ct 压成 T_TARGET", () => {
-    // 现实：大工具被 Ct 压成 T_TARGET=1500
-    // raw 估算会高估，effective 估算应反映 T_TARGET
+  it("raw 高估的代表场景：大 tool 已被 Ct 压成 TOOL_TARGET_TOKENS", () => {
+    // 现实：大工具被 Ct 压成 TOOL_TARGET_TOKENS=1500
+    // raw 估算会高估，effective 估算应反映 TOOL_TARGET_TOKENS
     const parts = [toolPart("tc_compact", 500)]; // 500 chars input + output 各
     const stage = makeStage(parts);
     const ctEmpty = new Set<string>();
@@ -93,10 +93,10 @@ describe("countEffectiveSegmentTokens — Cs 段 effective tokens 估算", () =>
     const rawEstimate = countEffectiveSegmentTokens(stage, ctEmpty);
     const effEstimate = countEffectiveSegmentTokens(stage, ctCompact);
 
-    // raw 完全可能 < T_TARGET（小工具）—— effective 强制 T_TARGET 实际是 over-charge
-    // 但用例旨在验证 ct membership 切换 raw/T_TARGET 的逻辑
+    // raw 完全可能 < TOOL_TARGET_TOKENS（小工具）—— effective 强制 TOOL_TARGET_TOKENS 实际是 over-charge
+    // 但用例旨在验证 ct membership 切换 raw/TOOL_TARGET_TOKENS 的逻辑
     expect(rawEstimate).not.toBe(effEstimate);
-    expect(effEstimate).toBe(T_TARGET);
+    expect(effEstimate).toBe(TOOL_TARGET_TOKENS);
   });
 });
 
@@ -104,7 +104,7 @@ describe("countEffectiveSegmentTokens — Cs 段 effective tokens 估算", () =>
 // countEffectiveRoundTokens — Cr 候选估算
 // ============================================================================
 
-function makeRound(userText: string, assistantParts: UIMessage["parts"] | null): Round {
+function makeRound(userText: string, assistantParts: UIMessage["parts"] | null): RoundView {
   const userMsg: UIMessage = {
     id: "u",
     role: "user",
@@ -134,7 +134,7 @@ describe("countEffectiveRoundTokens — Cr 候选估算", () => {
     expect(eff).toBeGreaterThan(0);
   });
 
-  it("assistant 含 Ct part → 该 part 计 T_TARGET", () => {
+  it("assistant 含 Ct part → 该 part 计 TOOL_TARGET_TOKENS", () => {
     const parts = [
       { type: "text", text: "thinking" },
       toolPart("tc_compacted", 200),
@@ -148,7 +148,7 @@ describe("countEffectiveRoundTokens — Cr 候选估算", () => {
     const effRaw = countEffectiveRoundTokens(round, ctEmpty);
     const effCompact = countEffectiveRoundTokens(round, ctCompact);
 
-    // 应用 Ct 后 effective 应不同（T_TARGET 替代 raw count）
+    // 应用 Ct 后 effective 应不同（TOOL_TARGET_TOKENS 替代 raw count）
     expect(effRaw).not.toBe(effCompact);
   });
 });

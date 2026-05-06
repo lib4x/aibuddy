@@ -38,6 +38,12 @@ export const SUPPORTED_PROVIDERS: ProviderMeta[] = [
     compatMode: "native",
   },
   {
+    id: "deepseek",
+    name: "DeepSeek",
+    defaultBaseUrl: "https://api.deepseek.com",
+    compatMode: "openai-compatible",
+  },
+  {
     id: "minimax",
     name: "MiniMax",
     defaultBaseUrl: "https://api.minimax.chat/v1",

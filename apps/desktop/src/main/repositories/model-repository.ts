@@ -14,6 +14,8 @@ function toModel(row: typeof model.$inferSelect): Model {
     description: row.description,
     provider: row.provider,
     providers: JSON.parse(row.providers) as string[],
+    // Desktop is BYOK-only; no platform gateway, no full gateway id needed.
+    gatewayModelId: null,
     contextWindow: row.contextWindow,
     maxOutput: row.maxOutput,
     inputPrice: row.inputPrice,

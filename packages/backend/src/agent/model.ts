@@ -33,6 +33,9 @@ function parseModelId(id: string): { prefix: string; slug: string } {
   if (id.startsWith("moonshot-") || id.startsWith("kimi-")) {
     return { prefix: "moonshotai", slug: id };
   }
+  if (id.startsWith("deepseek-")) {
+    return { prefix: "deepseek", slug: id };
+  }
   return { prefix: "anthropic", slug: id };
 }
 
@@ -51,13 +54,23 @@ export function createModel(modelId: string, providerKey?: ProviderKey): Languag
 
   if (providerKey) {
     const cast = (m: unknown) => m as any as LanguageModel;
+    // DeepSeek (and any future provider that ships dual API surfaces) exposes
+    // both OpenAI-compatible (`https://api.deepseek.com`) and Anthropic-
+    // compatible (`https://api.deepseek.com/anthropic`) endpoints. We let the
+    // user paste whichever URL DeepSeek's docs gave them and route by suffix.
+    const wantsAnthropicProtocol = providerKey.baseUrl?.endsWith("/anthropic");
+    if (wantsAnthropicProtocol) {
+      return cast(createAnthropic({ apiKey: providerKey.apiKey, baseURL: providerKey.baseUrl })(slug));
+    }
     switch (prefix) {
       case "anthropic":
         return cast(createAnthropic({ apiKey: providerKey.apiKey, baseURL: providerKey.baseUrl })(slug));
       case "openai":
-        return cast(createOpenAI({ apiKey: providerKey.apiKey, baseURL: providerKey.baseUrl })(slug));
       default:
-        return cast(createOpenAI({ apiKey: providerKey.apiKey, baseURL: providerKey.baseUrl })(slug));
+        // .chat() forces Chat Completions API (/chat/completions). The default callable
+        // form switched to Responses API (/responses) in @ai-sdk/openai v3, which
+        // OpenAI-compatible third parties (Moonshot, DeepSeek, …) don't implement.
+        return cast(createOpenAI({ apiKey: providerKey.apiKey, baseURL: providerKey.baseUrl }).chat(slug));
     }
   }
 

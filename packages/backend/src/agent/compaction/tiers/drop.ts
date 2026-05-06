@@ -1,5 +1,5 @@
 /**
- * Tier D —— D2 hard failure（状态机 §8.4.5 末段）
+ * Tier D —— D2 hard failure
  *
  * 4 层压缩 (Ct → Cs → Cr → D) 跑完仍超 budget 时抛 `ContextLengthError`，
  * 由 agent 主循环捕获 → 终止 round / 切大窗口模型 / 提示用户。

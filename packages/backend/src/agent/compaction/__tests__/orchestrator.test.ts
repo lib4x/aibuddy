@@ -118,11 +118,11 @@ describe("prepareInitialMessages", () => {
       expect(result.initialModelMessages.length).toBeGreaterThan(0);
       // 仅非保护 raw round 有 fallback（最新 K_RECENT_ROUNDS_RAW 轮不入 fallback 队列）
       const compactableCount = totalRounds - K_RECENT_ROUNDS_RAW;
-      expect(result.crCandidates.length).toBe(compactableCount);
+      expect(result.roundReplacements.length).toBe(compactableCount);
       // candidates 从旧到新排列（按 UIMessage 索引）
-      expect(result.crCandidates[0].startUI).toBeLessThan(result.crCandidates[1].startUI);
+      expect(result.roundReplacements[0].roundStart).toBeLessThan(result.roundReplacements[1].roundStart);
       // 不应包含最新 K_RECENT_ROUNDS_RAW 个（idx >= total - K）；R_1 (idx=0) 现在也是候选
-      for (const fb of result.crCandidates) {
+      for (const fb of result.roundReplacements) {
         expect(fb.roundIndex).toBeGreaterThanOrEqual(0);
         expect(fb.roundIndex).toBeLessThan(totalRounds - K_RECENT_ROUNDS_RAW);
       }
@@ -136,7 +136,7 @@ describe("prepareInitialMessages", () => {
       const result = await prepareInitialMessages(messages, compactionMap, deps);
 
       expect(result.summarizedRoundCount).toBe(0);
-      expect(result.crCandidates.length).toBe(0);
+      expect(result.roundReplacements.length).toBe(0);
       expect(result.initialModelMessages.length).toBe(1); // 1 条 user ModelMessage
     });
   });
@@ -161,10 +161,10 @@ describe("prepareInitialMessages", () => {
       // 应该有一些轮次被 summary 替换
       expect(result.summarizedRoundCount).toBeGreaterThan(0);
       // 仅非保护 raw round 才有 fallback；候选中部分被 summarize，剩余可能仍有 fallback
-      expect(result.crCandidates.length).toBeGreaterThanOrEqual(0);
-      expect(result.crCandidates.length).toBeLessThan(totalRounds);
+      expect(result.roundReplacements.length).toBeGreaterThanOrEqual(0);
+      expect(result.roundReplacements.length).toBeLessThan(totalRounds);
       // 不应包含最新 K_RECENT_ROUNDS_RAW 个
-      for (const fb of result.crCandidates) {
+      for (const fb of result.roundReplacements) {
         expect(fb.roundIndex).toBeGreaterThanOrEqual(0);
         expect(fb.roundIndex).toBeLessThan(totalRounds - K_RECENT_ROUNDS_RAW);
       }
@@ -193,7 +193,7 @@ describe("prepareInitialMessages", () => {
       // 受保护 raw 轮**不创建 fallback**（即使有 RoundSummary），
       // 防止 consumeMoreFallbacks 折叠最新 K 个 round
       // 候选全部 summarized → 没有非保护 raw round → fallbacks.length = 0
-      expect(result.crCandidates.length).toBe(0);
+      expect(result.roundReplacements.length).toBe(0);
     });
 
     it("极端超预算时，summary 后仍超预算 → 最旧（非保护）summary 被 dropped", async () => {
@@ -264,7 +264,7 @@ describe("prepareInitialMessages", () => {
       // candidate 轮可压缩，根据 lastStepTotalTokens 决定压几个
       expect(result.summarizedRoundCount).toBeLessThanOrEqual(candidateCount);
       // 受保护 raw 轮不创建 fallback。仅 candidate idx 可能有 fallback
-      expect(result.crCandidates.length).toBeLessThanOrEqual(candidateCount);
+      expect(result.roundReplacements.length).toBeLessThanOrEqual(candidateCount);
     });
 
     it("Phase 1 替换后仍超预算，Phase 2 丢弃最旧的 summary 直到低于阈值", async () => {
@@ -291,7 +291,7 @@ describe("prepareInitialMessages", () => {
     });
   });
 
-  describe("crCandidates", () => {
+  describe("roundReplacements", () => {
     it("从旧到新排列", async () => {
       // 8 rounds → (total-K) 个非保护候选有 fallback
       const totalRounds = 8;
@@ -302,25 +302,27 @@ describe("prepareInitialMessages", () => {
       const result = await prepareInitialMessages(messages, compactionMap, deps);
 
       const compactableCount = totalRounds - K_RECENT_ROUNDS_RAW;
-      expect(result.crCandidates.length).toBe(compactableCount);
-      for (let i = 1; i < result.crCandidates.length; i++) {
-        expect(result.crCandidates[i].startUI).toBeGreaterThan(result.crCandidates[i - 1].startUI);
+      expect(result.roundReplacements.length).toBe(compactableCount);
+      for (let i = 1; i < result.roundReplacements.length; i++) {
+        expect(result.roundReplacements[i].roundStart).toBeGreaterThan(result.roundReplacements[i - 1].roundStart);
       }
     });
 
-    it("每个 candidate 的 startUI/lengthUI 字段满足不变量（lengthUI 恒为 2，summaryUI 是 user-role UIMessage）", async () => {
+    it("每个 RoundReplacement 的 roundStart/assistantSummary 字段满足不变量（assistant-role UIMessage）", async () => {
+      // state-machine §8.5.1：Cr summary 是 assistant-role —— 替换 raw assistant 位，
+      // 保留 raw user 位；U/A 严格交替避免 mergeConsecutiveSameRole 触发。
+      // ROUND_UI_SPAN=2 是模块常量不在 per-entry 字段。
       const messages = createMessages(3);
       const compactionMap = createCompactionMap(3);
       const deps = createDeps(100_000);
 
       const result = await prepareInitialMessages(messages, compactionMap, deps);
 
-      for (const cand of result.crCandidates) {
-        expect(cand.startUI).toBeGreaterThanOrEqual(0);
-        expect(cand.lengthUI).toBe(2); // round 在 UIMessage 层恒为 2 条 (user + assistant)
-        expect(cand.tokenReduction).toBeGreaterThan(0);
-        expect(cand.summaryUI.role).toBe("user");
-        expect(Array.isArray(cand.summaryUI.parts)).toBe(true);
+      for (const pc of result.roundReplacements) {
+        expect(pc.roundStart).toBeGreaterThanOrEqual(0);
+        expect(pc.tokenReduction).toBeGreaterThan(0);
+        expect(pc.assistantSummary.role).toBe("assistant");
+        expect(Array.isArray(pc.assistantSummary.parts)).toBe(true);
       }
     });
 
@@ -336,7 +338,7 @@ describe("prepareInitialMessages", () => {
       // 被 summary 替换的轮次 + raw 轮次的 fallback = 总轮次
       // fallback 只有 raw 轮次的
       const summaryCount = result.summarizedRoundCount;
-      const fallbackCount = result.crCandidates.length;
+      const fallbackCount = result.roundReplacements.length;
       expect(summaryCount + fallbackCount).toBeLessThanOrEqual(5);
     });
   });
@@ -355,11 +357,11 @@ describe("prepareInitialMessages", () => {
       expect(result1.summarizedRoundCount).toBe(0);
 
       // lastStepTotalTokens 超 budget → 触发压缩（summary 或 dropped）
+      // state-machine §8.5.1：summary 形态保留 raw user，仅替换 raw assistant，所以
+      // initialModelMessages 的条数不会因 summary 而减少（仅 dropped 才减少）。
+      // 改为校验 summarizedRoundCount > 0，反映"压缩决策已做"的语义。
       const result2 = await prepareInitialMessages(messages, compactionMap, deps, checkpoint(budget + 20_000));
-      // 压缩发生了：output messages 比未压缩短
-      const totalOutputMessages = result2.initialModelMessages.length;
-      const noCompactionResult = await prepareInitialMessages(messages, compactionMap, deps, checkpoint(1000));
-      expect(totalOutputMessages).toBeLessThan(noCompactionResult.initialModelMessages.length);
+      expect(result2.summarizedRoundCount).toBeGreaterThan(0);
     });
 
     it("无 lastStepTotalTokens 时 fallback 为 estimateTokens(全量)", async () => {
@@ -408,7 +410,7 @@ describe("prepareInitialMessages", () => {
       const result = await prepareInitialMessages(messages, compactionMap, deps, checkpoint(lastStepTotalTokens));
 
       // tokenReduction = 100 - 500 = -400 → 不应替换
-      // 但由于 resolveRoundStatus 检查 reduction > 0，这些轮次保持 raw
+      // 但由于 computeRoundStatuses 检查 reduction > 0，这些轮次保持 raw
       // summarizedRoundCount 应该是 0（无有效替换）
       expect(result.summarizedRoundCount).toBe(0);
     });

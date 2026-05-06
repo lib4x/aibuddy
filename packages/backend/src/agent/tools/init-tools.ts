@@ -13,7 +13,7 @@ import { completeServerConfig } from "./complete.tool";
 import { confirmServerConfig } from "./confirm.tool";
 import { exaCompanySearchServerConfig, exaPeopleSearchServerConfig } from "./exa-search.tool";
 import { filesystemServerConfig } from "./filesystem.tool";
-import { loadSkillServerConfig } from "./load-skill.tool";
+import { viewSkillServerConfig } from "./view-skill.tool";
 import { memoryServerConfig } from "./memory.tool";
 import { reflectServerConfig } from "./reflect.tool";
 import { shellServerConfig } from "./shell.tool";
@@ -49,7 +49,7 @@ export function initToolRegistry() {
   // Advanced tools — higher-level reasoning / execution
   toolRegistry.register(reflectServerConfig);
   toolRegistry.register(taskServerConfig);
-  toolRegistry.register(loadSkillServerConfig);
+  toolRegistry.register(viewSkillServerConfig);
   toolRegistry.register(memoryServerConfig);
   toolRegistry.register(teamServerConfig);
 

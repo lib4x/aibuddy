@@ -11,7 +11,7 @@ export {
   createToolRegistry,
   type ToolRegistry,
   type ToolOutputReducer,
-  type ToolCompactor,
+  type ToolCompactFn,
 } from "./tool-registry";
 
 // Initialization & constants

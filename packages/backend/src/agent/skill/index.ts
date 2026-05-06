@@ -2,13 +2,13 @@
  * Skill subsystem — public surface.
  *
  * Constraints + capabilities documented in types.ts. The orchestrator
- * (tools/load-skill.tool.ts) is the only consumer that wires all four
+ * (tools/view-skill.tool.ts) is the only consumer that wires all four
  * sub-modules together; downstream code (server/desktop repos, handlers)
  * should only need `skillRegistry` + the data types.
  */
 
 // Data layer (registry IO + cache)
-export { skillRegistry, type SkillRegistry, type SkillMetadata, type SkillFull } from "./registry";
+export { skillRegistry, type SkillRegistry, type SkillMetadata } from "./registry";
 
 // Pre-load decisions
 export {
@@ -20,7 +20,7 @@ export {
 } from "./policy";
 
 // Per-run state
-export { createSkillActivationTracker } from "./activation";
+export { createSkillActivations } from "./activation";
 
 // Observability
 export { emitSkillAuditEvent, buildSkillAuditEvent } from "./audit";
@@ -29,10 +29,9 @@ export { emitSkillAuditEvent, buildSkillAuditEvent } from "./audit";
 export type {
   TrustLevel,
   ActivationRecord,
-  CreateSkillActivationTrackerOptions,
-  SkillActivationTracker,
+  CreateSkillActivationsOptions,
+  SkillActivations,
   SkillAuditEvent,
   SkillAuditEventType,
   SkillTriggerSource,
-  SkillLoadErrorCode,
 } from "./types";

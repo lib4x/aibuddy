@@ -19,7 +19,7 @@ import type { ZapvolContext } from "../context";
 
 export type ToolOutputReducer = (output: unknown) => unknown;
 
-export type ToolCompactor = (
+export type ToolCompactFn = (
   input: Record<string, unknown>,
   output: Record<string, unknown>,
   hint: CompactHint,
@@ -196,8 +196,8 @@ export function createToolRegistry() {
 
   // ── Compaction hooks ────────────────────────────────────────
 
-  function getCompactors(): Record<string, ToolCompactor> {
-    const staticCompactors: Record<string, ToolCompactor> = {};
+  function getCompactors(): Record<string, ToolCompactFn> {
+    const staticCompactors: Record<string, ToolCompactFn> = {};
 
     for (const [toolName, configKey] of Object.entries(nameToKey)) {
       const config = configs[configKey];

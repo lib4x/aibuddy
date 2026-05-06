@@ -155,10 +155,10 @@ cycle for subsequent tool calls and streaming control.
 In the agent's `prepareStep` callback, the system checks for incomplete items:
 
 ```typescript
-const hasPendingTodos = ctx.todos?.some((t) => t.status !== "done") ?? false;
+const hasIncompleteTodos = ctx.todos?.some((t) => t.status !== "done") ?? false;
 return {
   messages: applyCacheControl(preparedMessages, model),
-  ...(hasPendingTodos && { toolChoice: "required" }),
+  ...(hasIncompleteTodos && { toolChoice: "required" }),
 };
 ```
 

@@ -51,7 +51,7 @@ describe("lastStepTotalTokens flow — state machine §5 contract", () => {
       const context: ContextLike = {};
       const get = bindGetContextTokens(context);
 
-      // 首轮无 prior checkpoint，lastStepTotalTokens 不写入
+      // 首轮无 prev checkpoint，lastStepTotalTokens 不写入
       expect(get()).toBeUndefined();
     });
   });
@@ -119,7 +119,7 @@ describe("lastStepTotalTokens flow — state machine §5 contract", () => {
       const r1Context: ContextLike = {};
       const r1Get = bindGetContextTokens(r1Context);
 
-      // 起点（首轮无 prior checkpoint）
+      // 起点（首轮无 prev checkpoint）
       const r1Checkpoint: { lastStepTotalTokens?: number } = { lastStepTotalTokens: undefined };
       r1Context.lastStepTotalTokens = r1Checkpoint.lastStepTotalTokens;
       expect(r1Get()).toBeUndefined();

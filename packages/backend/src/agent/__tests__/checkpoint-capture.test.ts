@@ -80,22 +80,22 @@ describe("createCheckpointCapture", () => {
   });
 
   it("union with prior — prior ids preserved + new ids added", () => {
-    const prior: CompactionCheckpoint = {
+    const prev: CompactionCheckpoint = {
       compactedRounds: { summarized: 1, dropped: 0 },
       compactedToolIds: ["T1", "T2"], // from Rn-1
       compactedStageIds: ["S1"],
     };
     const compactor = compactorWithState(["T3"], ["S2"]); // Rn's new
 
-    const snap = createCheckpointCapture({ summarized: 1, dropped: 0 }, compactor, prior)();
+    const snap = createCheckpointCapture({ summarized: 1, dropped: 0 }, compactor, prev)();
 
-    // Union preserves prior + Rn's new
+    // Union preserves previous + Rn's new
     expect(new Set(snap.compactedToolIds)).toEqual(new Set(["T1", "T2", "T3"]));
     expect(new Set(snap.compactedStageIds)).toEqual(new Set(["S1", "S2"]));
   });
 
   it("dedup on id collision between prior and current", () => {
-    const prior: CompactionCheckpoint = {
+    const prev: CompactionCheckpoint = {
       compactedRounds: { summarized: 0, dropped: 0 },
       compactedToolIds: ["T1"],
       compactedStageIds: ["S1"],
@@ -104,7 +104,7 @@ describe("createCheckpointCapture", () => {
     // E.g., a tool part present in multiple restoration passes (shouldn't normally happen).
     const compactor = compactorWithState(["T1", "T2"], ["S1", "S2"]);
 
-    const snap = createCheckpointCapture({ summarized: 0, dropped: 0 }, compactor, prior)();
+    const snap = createCheckpointCapture({ summarized: 0, dropped: 0 }, compactor, prev)();
 
     // Set dedup: no duplicates
     expect(snap.compactedToolIds.length).toBe(new Set(snap.compactedToolIds).size);
@@ -114,7 +114,7 @@ describe("createCheckpointCapture", () => {
   });
 
   it("compactedRounds.summarized sums setup + runtime (unchanged semantics)", () => {
-    const prior: CompactionCheckpoint = {
+    const prev: CompactionCheckpoint = {
       compactedRounds: { summarized: 2, dropped: 0 },
       compactedToolIds: [],
       compactedStageIds: [],
@@ -125,8 +125,8 @@ describe("createCheckpointCapture", () => {
 
     // setupCompactedRounds passed in is this round's setup-phase decision (already cumulative).
     // createCheckpointCapture adds runtime count on top of setup; does NOT read prior here
-    // (because setupCompactedRounds already includes prior via resolveRoundStatus).
-    const capture = createCheckpointCapture({ summarized: 3, dropped: 1 }, realCompactor, prior);
+    // (because setupCompactedRounds already includes prior via computeRoundStatuses).
+    const capture = createCheckpointCapture({ summarized: 3, dropped: 1 }, realCompactor, prev);
     const snap = capture();
 
     // runtime = 0 (no prepareStep calls), so summarized = setup = 3; dropped = setup = 1

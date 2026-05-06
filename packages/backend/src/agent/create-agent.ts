@@ -37,7 +37,7 @@ export async function createAgent(config: CreateAgentParams): Promise<ToolLoopAg
   const effectiveToolKeys = toolRegistry.filterByCapabilities(config.toolKeys, capabilities);
 
   // Expose effective tool keys for downstream consumers (e.g. skill gating in
-  // load-skill.tool.ts). Mutating ctx is intentional — the schema's `transform`
+  // view-skill.tool.ts). Mutating ctx is intentional — the schema's `transform`
   // step keeps method bindings to the same data object.
   context.toolKeys = effectiveToolKeys;
 

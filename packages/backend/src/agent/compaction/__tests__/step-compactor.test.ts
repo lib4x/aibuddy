@@ -8,8 +8,8 @@ import { computeBudget } from "../budget";
 import { K_RECENT_ROUNDS_RAW } from "../config";
 import { ContextLengthError } from "../tiers/drop";
 import { prepareInitialMessages } from "../orchestrator";
-import { applyCrCandidates, createStepCompactor } from "../step-compactor";
-import type { CompactionDeps, CrCandidate, MessageCompaction } from "../types";
+import { applyRoundReplacements, createStepCompactor } from "../step-compactor";
+import type { CompactionDeps, RoundReplacement, MessageCompaction } from "../types";
 
 /** Build a checkpoint with only lastStepTotalTokens set (common test pattern). */
 function checkpoint(lastStepTotalTokens: number): CompactionCheckpoint {
@@ -134,10 +134,10 @@ describe("createStepCompactor", () => {
 });
 
 // ============================================================================
-// crCandidates 集成
+// roundReplacements 集成
 // ============================================================================
 
-describe("crCandidates 滑动降级", () => {
+describe("roundReplacements 滑动降级", () => {
   it("prepareInitialMessages 为非保护 raw round 生成 fallback", async () => {
     // 8 rounds → totalRounds - K_RECENT_ROUNDS_RAW 个非保护候选（含 idx 0）有 fallback
     const totalRounds = 8;
@@ -148,35 +148,35 @@ describe("crCandidates 滑动降级", () => {
     const result = await prepareInitialMessages(messages, compactionMap, deps);
 
     const compactableCount = totalRounds - K_RECENT_ROUNDS_RAW;
-    expect(result.crCandidates.length).toBe(compactableCount);
+    expect(result.roundReplacements.length).toBe(compactableCount);
 
-    // 每个 candidate 有正确的结构
-    for (const cand of result.crCandidates) {
-      expect(cand.startUI).toBeGreaterThanOrEqual(0);
-      expect(cand.lengthUI).toBe(2); // round 在 UIMessage 层恒为 2 条 (user + assistant)
-      expect(cand.summaryUI.role).toBe("user");
-      expect(Array.isArray(cand.summaryUI.parts)).toBe(true);
-      expect(cand.tokenReduction).toBeGreaterThan(0);
+    // 每个 replacement 有正确的结构
+    for (const pc of result.roundReplacements) {
+      expect(pc.roundStart).toBeGreaterThanOrEqual(0);
+      // state-machine §8.5.1：summary 是 assistant-role（替换 raw assistant 位）；
+      // ROUND_UI_SPAN=2 是模块常量，不在 per-entry 字段
+      expect(pc.assistantSummary.role).toBe("assistant");
+      expect(Array.isArray(pc.assistantSummary.parts)).toBe(true);
+      expect(pc.tokenReduction).toBeGreaterThan(0);
       // 状态机 §8.4.4.2：不应包含最新 K_RECENT_ROUNDS_RAW 个
-      expect(cand.roundIndex).toBeGreaterThanOrEqual(0);
-      expect(cand.roundIndex).toBeLessThan(totalRounds - K_RECENT_ROUNDS_RAW);
+      expect(pc.roundIndex).toBeGreaterThanOrEqual(0);
+      expect(pc.roundIndex).toBeLessThan(totalRounds - K_RECENT_ROUNDS_RAW);
     }
   });
 
-  it("candidate 的 startUI/lengthUI 满足不变量（lengthUI=2，序列化前缀位置正确）", async () => {
+  it("replacement 的 roundStart 满足不变量（序列化前缀位置正确，从旧到新严格递增）", async () => {
     const messages = createMessages(5);
     const compactionMap = createCompactionMap(5);
     const deps = createDeps(100_000);
 
     const result = await prepareInitialMessages(messages, compactionMap, deps);
 
-    for (const cand of result.crCandidates) {
-      expect(cand.lengthUI).toBe(2);
-      expect(cand.startUI).toBeGreaterThanOrEqual(0);
+    for (const pc of result.roundReplacements) {
+      expect(pc.roundStart).toBeGreaterThanOrEqual(0);
     }
     // candidates 在 UIMessage 索引上严格递增
-    for (let i = 1; i < result.crCandidates.length; i++) {
-      expect(result.crCandidates[i].startUI).toBeGreaterThan(result.crCandidates[i - 1].startUI);
+    for (let i = 1; i < result.roundReplacements.length; i++) {
+      expect(result.roundReplacements[i].roundStart).toBeGreaterThan(result.roundReplacements[i - 1].roundStart);
     }
   });
 
@@ -191,7 +191,7 @@ describe("crCandidates 滑动降级", () => {
     const result = await prepareInitialMessages(messages, compactionMap, deps, checkpoint(lastStepTotalTokens));
 
     // summary + fallback 不超过总轮数
-    expect(result.summarizedRoundCount + result.crCandidates.length).toBeLessThanOrEqual(totalRounds);
+    expect(result.summarizedRoundCount + result.roundReplacements.length).toBeLessThanOrEqual(totalRounds);
     // 有 summary 说明确实触发了压缩
     expect(result.summarizedRoundCount).toBeGreaterThan(0);
   });
@@ -258,7 +258,7 @@ describe("compactRounds 滑动降级", () => {
     // 超 budget，需替换部分非保护轮
     const lastStepTotalTokens = budget + reductionPerRound * 1 + 500;
 
-    const { initialModelMessages, summarizedRoundCount, crCandidates } = await prepareInitialMessages(
+    const { initialModelMessages, summarizedRoundCount, roundReplacements } = await prepareInitialMessages(
       messages,
       compactionMap,
       deps,
@@ -266,16 +266,16 @@ describe("compactRounds 滑动降级", () => {
     );
 
     // 有非保护 raw round → 有 fallback
-    expect(crCandidates.length).toBeGreaterThan(0);
+    expect(roundReplacements.length).toBeGreaterThan(0);
 
     // 不应包含保护 round（最新 K_RECENT_ROUNDS_RAW 个 round；R_1 idx=0 现也是候选）
-    for (const fb of crCandidates) {
+    for (const fb of roundReplacements) {
       expect(fb.roundIndex).toBeGreaterThanOrEqual(0);
       expect(fb.roundIndex).toBeLessThan(totalRounds - K_RECENT_ROUNDS_RAW);
     }
 
-    // 用 crCandidates 创建 step compactor，传真实 summarizedRoundCount
-    const compact = createStepCompactor(deps, summarizedRoundCount, crCandidates);
+    // 用 roundReplacements 创建 step compactor，传真实 summarizedRoundCount
+    const compact = createStepCompactor(deps, summarizedRoundCount, roundReplacements);
 
     // 模拟超预算
     tokens.value = budget + 2000;
@@ -294,9 +294,9 @@ describe("compactRounds 滑动降级", () => {
     const tokens: TokenRef = {};
     const deps = createDeps(200_000, tokens);
 
-    const { initialModelMessages, crCandidates } = await prepareInitialMessages(messages, compactionMap, deps);
+    const { initialModelMessages, roundReplacements } = await prepareInitialMessages(messages, compactionMap, deps);
 
-    const compact = createStepCompactor(deps, 0, [...crCandidates]);
+    const compact = createStepCompactor(deps, 0, [...roundReplacements]);
 
     // 超大 token + 受保护轮无法压缩 → D2 抛错（agent 主循环必须处理）
     tokens.value = 1_000_000; // 远超任何合理 budget
@@ -311,19 +311,23 @@ describe("compactRounds 滑动降级", () => {
     const tokens: TokenRef = {};
     const deps = createDeps(200_000, tokens);
 
-    const { initialModelMessages, crCandidates } = await prepareInitialMessages(messages, compactionMap, deps);
+    const { initialModelMessages, roundReplacements } = await prepareInitialMessages(messages, compactionMap, deps);
 
-    expect(crCandidates.length).toBeGreaterThan(0);
+    expect(roundReplacements.length).toBeGreaterThan(0);
 
-    const compact = createStepCompactor(deps, 0, [...crCandidates]);
+    const compact = createStepCompactor(deps, 0, [...roundReplacements]);
 
     // 刚刚超一点 budget（target≈30K）→ 1 fallback (9.8K reduction) 就够
     tokens.value = 38000; // 略 > budget 35.4K
     const result = await compact.apply(initialModelMessages);
 
-    // fallbacks 应该只消费了 1 个（不是全部）；result 比原始少几条 messages
-    expect(result.messages.length).toBeLessThan(initialModelMessages.length);
-    expect(compact.roundCompactedCount).toBeLessThan(crCandidates.length);
+    // 部分激活、未触发 D2：roundCompactedCount > 0 但 < total candidates
+    expect(compact.roundCompactedCount).toBeGreaterThan(0);
+    expect(compact.roundCompactedCount).toBeLessThan(roundReplacements.length);
+    // state-machine §8.5.1：Cr 替换 raw assistant 不改变消息数（保留 raw user），所以
+    // result.messages.length 与 initialModelMessages.length 相等是预期行为；只在 dropped
+    // 路径才会缩短。本测试场景仅 Cr 激活，长度等价。
+    expect(result.messages.length).toBe(initialModelMessages.length);
   });
 });
 
@@ -338,9 +342,9 @@ describe("三级级联", () => {
     const tokens: TokenRef = { value: 100 };
     const deps = createDeps(100_000, tokens);
 
-    const { initialModelMessages, crCandidates } = await prepareInitialMessages(messages, compactionMap, deps);
+    const { initialModelMessages, roundReplacements } = await prepareInitialMessages(messages, compactionMap, deps);
 
-    const compact = createStepCompactor(deps, 0, crCandidates);
+    const compact = createStepCompactor(deps, 0, roundReplacements);
 
     // 100 tokens 远低于 20K budget
     const result = await compact.apply(initialModelMessages);
@@ -355,16 +359,17 @@ describe("三级级联", () => {
     const tokens: TokenRef = {};
     const deps = createDeps(200_000, tokens); // budget≈35.4K target≈30K
 
-    const { initialModelMessages, crCandidates } = await prepareInitialMessages(messages, compactionMap, deps);
+    const { initialModelMessages, roundReplacements } = await prepareInitialMessages(messages, compactionMap, deps);
 
-    const compact = createStepCompactor(deps, 0, [...crCandidates]);
+    const compact = createStepCompactor(deps, 0, [...roundReplacements]);
 
     // 刚超 budget → Cr 消费 1 个 fallback（9.5K 节省）够回到 target
     tokens.value = 38000;
-    const result = await compact.apply(initialModelMessages);
+    const result = await compact.apply(initialModelMessages); // 不抛 ContextLengthError 即通过
 
-    expect(result.messages.length).toBeLessThan(initialModelMessages.length);
-    expect(result.messages.length).toBeGreaterThan(0);
+    // 不抛 D2 → 走完 Cr 后 result 拿到（messages 长度不变，因 Cr 仅替换 assistant 位）
+    expect(compact.roundCompactedCount).toBeGreaterThan(0);
+    expect(result.messages.length).toBe(initialModelMessages.length);
   });
 });
 
@@ -381,21 +386,22 @@ describe("边界场景", () => {
     expect(result.messages).toEqual([]);
   });
 
-  it("只有 initial 消息（initialCount = 消息总数）", async () => {
+  it("只有 initial 消息（prefix = 消息总数）", async () => {
     const tokens: TokenRef = { value: 999_999 };
     const deps = createDeps(100_000, tokens);
-    // initialCount = 2 但只有 2 条消息 → pending 为空
-    const compact = createStepCompactor(deps, 2, []);
+    // summarizedRoundCount=1 → prefix UIMessage 数 = 1 × 2 = 2（U_raw + A_summary 对）
+    // 与 messages 总数 2 相等 → pending 为空
+    const compact = createStepCompactor(deps, 1, []);
 
-    // 用 user→assistant 交替（连续同 role 会被 mergeConsecutiveSameRole 合并 → Anthropic API 要求）
+    // U/A 交替：1 个 summarized round 对应 (raw user, summary assistant)
     const messages: ModelMessage[] = [
-      { role: "user", content: [{ type: "text", text: "summary 1" }] },
-      { role: "assistant", content: [{ type: "text", text: "ack 1" }] },
+      { role: "user", content: [{ type: "text", text: "raw user R1" }] },
+      { role: "assistant", content: [{ type: "text", text: "summary R1" }] },
     ];
     const result = await compact.apply(messages);
     // pending 为空 → 走完整 replayAllUI roundtrip 但内容字节一致（无 Cr/Ct/Cs 决策）
     expect(result.messages).toEqual(messages);
-    // initialCount=2 → compactedPrefixEnd = 1
+    // prefix UI count = 2 → compactedPrefixEnd = 1（最后一条 prefix UI 的 idx）
     expect(result.compactedPrefixEnd).toBe(1);
   });
 
@@ -411,21 +417,22 @@ describe("边界场景", () => {
 });
 
 // ============================================================================
-// applyCrCandidates 幂等 + 位置 delta 正确性（UIMessage 层）
+// applyRoundReplacements 幂等 + 位置稳定性（UIMessage 层）
 // ============================================================================
 
-describe("applyCrCandidates", () => {
-  function mkCandidate(startUI: number, label: string, roundIndex = 0): CrCandidate {
+describe("applyRoundReplacements", () => {
+  function mkReplacement(roundStart: number, label: string, roundIndex = 0): RoundReplacement {
     return {
-      startUI,
-      lengthUI: 2, // round 在 UIMessage 层恒为 2 条 (user + assistant)
-      summaryUI: {
+      roundIndex,
+      roundStart,
+      // assistant-role summary（state-machine §8.5.1）：替换 roundStart+1 位的 raw assistant；
+      // U/A 严格交替避免 mergeConsecutiveSameRole 触发
+      assistantSummary: {
         id: generateId(),
-        role: "user",
+        role: "assistant",
         parts: [{ type: "text", text: `[Round summary ${label}]` }],
       } as UIMessage,
       tokenReduction: 1000,
-      roundIndex,
     };
   }
 
@@ -452,71 +459,97 @@ describe("applyCrCandidates", () => {
 
   it("count=0 返回原引用", () => {
     const ui = mkRound("R1");
-    const cands = [mkCandidate(0, "S1")];
-    expect(applyCrCandidates(ui, cands, 0)).toBe(ui);
+    const cands = [mkReplacement(0, "S1")];
+    expect(applyRoundReplacements(ui, cands, 0)).toBe(ui);
   });
 
   it("count>length 只应用到可用数量", () => {
+    // [u-R1, a-R1, tail]：cand roundStart=0 → 保留 ui[0] (u-R1)，替换 ui[1] 为 summary，保留 ui[2] (tail)
     const ui = [...mkRound("R1"), mkUserUI("tail")];
-    const cands = [mkCandidate(0, "S1")];
-    const result = applyCrCandidates(ui, cands, 5); // count > len
-    expect(result.length).toBe(2); // 3 - 2 + 1
-    const summaryText = (result[0].parts[0] as { text: string }).text;
-    expect(summaryText).toContain("S1");
-  });
-
-  it("单 candidate 替换：2 条 round → 1 条 summary UIMessage", () => {
-    // [tail, u1, a1, tail2]  → 把 idx 1..2 (R1) 替换成 1 条 summary
-    const ui = [mkUserUI("tail0"), ...mkRound("R1"), mkUserUI("tail2")];
-    const cands = [mkCandidate(1, "S1")]; // startUI=1, lengthUI=2
-    const result = applyCrCandidates(ui, cands, 1);
-    expect(result.length).toBe(3); // 4 - 2 + 1
-    expect(result[0]).toBe(ui[0]); // tail0 untouched
+    const cands = [mkReplacement(0, "S1")];
+    const result = applyRoundReplacements(ui, cands, 5); // count > len
+    expect(result.length).toBe(3); // 长度不变
+    expect(result[0]).toBe(ui[0]); // raw user 保留
+    expect(result[1].role).toBe("assistant"); // summary 是 assistant
     const summaryText = (result[1].parts[0] as { text: string }).text;
     expect(summaryText).toContain("S1");
-    expect(result[2]).toBe(ui[3]); // tail2 untouched
+    expect(result[2]).toBe(ui[2]); // tail untouched
   });
 
-  it("多 candidate 顺序应用：delta 累加正确（lengthUI=2 → delta 每次累加 1）", () => {
-    // 初始: [p0, u1, a1, u2, a2, tail] (length=6, idx 0..5)
-    // cand1 startUI=1, lengthUI=2 (R1)
-    // cand2 startUI=3, lengthUI=2 (R2)
+  it("单 candidate 替换：保留 user_R1，仅替换 assistant_R1 为 summary", () => {
+    // [tail0, u-R1, a-R1, tail2]: replacement roundStart=1, ROUND_UI_SPAN=2
+    // → 保留 idx 1 (u-R1)，替换 idx 2 (a-R1) 为 summary，长度不变
+    const ui = [mkUserUI("tail0"), ...mkRound("R1"), mkUserUI("tail2")];
+    const cands = [mkReplacement(1, "S1")];
+    const result = applyRoundReplacements(ui, cands, 1);
+    expect(result.length).toBe(4); // 长度不变
+    expect(result[0]).toBe(ui[0]); // tail0 untouched
+    expect(result[1]).toBe(ui[1]); // u-R1 保留（raw user 不动）
+    expect(result[2].role).toBe("assistant"); // summary 是 assistant
+    expect((result[2].parts[0] as { text: string }).text).toContain("S1");
+    expect(result[3]).toBe(ui[3]); // tail2 untouched
+  });
+
+  it("多 candidate 顺序应用：cumulativeDelta 恒 0（数组长度不变，原 roundStart 直接生效）", () => {
+    // 初始: [p0, u-R1, a-R1, u-R2, a-R2, tail] (length=6, idx 0..5)
+    // cand1 roundStart=1, cand2 roundStart=3
     const ui = [mkUserUI("p0"), ...mkRound("R1"), ...mkRound("R2"), mkUserUI("tail")];
-    const cands = [mkCandidate(1, "S1"), mkCandidate(3, "S2")];
+    const cands = [mkReplacement(1, "S1"), mkReplacement(3, "S2")];
 
-    const afterOne = applyCrCandidates(ui, cands, 1);
-    expect(afterOne.length).toBe(5); // 6 - 2 + 1
-    expect((afterOne[1].parts[0] as { text: string }).text).toContain("S1");
+    const afterOne = applyRoundReplacements(ui, cands, 1);
+    expect(afterOne.length).toBe(6); // 长度不变
+    expect(afterOne[1]).toBe(ui[1]); // u-R1 保留
+    expect((afterOne[2].parts[0] as { text: string }).text).toContain("S1"); // a-R1 替换为 S1
+    expect(afterOne[3]).toBe(ui[3]); // u-R2 untouched
+    expect(afterOne[4]).toBe(ui[4]); // a-R2 untouched
 
-    const afterTwo = applyCrCandidates(ui, cands, 2);
-    expect(afterTwo.length).toBe(4); // 5 - 2 + 1
-    expect((afterTwo[1].parts[0] as { text: string }).text).toContain("S1");
-    // S2 现在在 idx 2（原 startUI=3 - cumulativeDelta=1 = 2）
-    expect((afterTwo[2].parts[0] as { text: string }).text).toContain("S2");
-    expect(afterTwo[3]).toBe(ui[5]); // tail
+    const afterTwo = applyRoundReplacements(ui, cands, 2);
+    expect(afterTwo.length).toBe(6); // 长度不变
+    expect(afterTwo[1]).toBe(ui[1]); // u-R1 保留
+    expect((afterTwo[2].parts[0] as { text: string }).text).toContain("S1");
+    expect(afterTwo[3]).toBe(ui[3]); // u-R2 保留（cand2 的 roundStart=3 直接生效，无 delta）
+    expect((afterTwo[4].parts[0] as { text: string }).text).toContain("S2"); // a-R2 替换为 S2
+    expect(afterTwo[5]).toBe(ui[5]); // tail untouched
   });
 
   it("幂等：连续调用相同 (ui, cands, count) 字节一致", () => {
     const ui = [mkUserUI("p0"), ...mkRound("R1"), ...mkRound("R2"), mkUserUI("tail")];
-    const cands = [mkCandidate(1, "S1"), mkCandidate(3, "S2")];
+    const cands = [mkReplacement(1, "S1"), mkReplacement(3, "S2")];
 
-    const r1 = applyCrCandidates(ui, cands, 2);
-    const r2 = applyCrCandidates(ui, cands, 2);
-    const r3 = applyCrCandidates(ui, cands, 2);
+    const r1 = applyRoundReplacements(ui, cands, 2);
+    const r2 = applyRoundReplacements(ui, cands, 2);
+    const r3 = applyRoundReplacements(ui, cands, 2);
     expect(r1).toEqual(r2);
     expect(r2).toEqual(r3);
   });
 
   it("不 mutate 入参", () => {
     const ui = [mkUserUI("p0"), ...mkRound("R1"), mkUserUI("tail")];
-    const cands = [mkCandidate(1, "S1")];
+    const cands = [mkReplacement(1, "S1")];
     const uiBefore = [...ui];
     const candsBefore = cands.map((c) => ({ ...c }));
 
-    applyCrCandidates(ui, cands, 1);
+    applyRoundReplacements(ui, cands, 1);
 
     expect(ui).toEqual(uiBefore);
     expect(cands.map((c) => ({ ...c }))).toEqual(candsBefore);
+  });
+
+  it("U/A 严格交替：apply 后不产生连续同 role（mergeConsecutiveSameRole 防御）", () => {
+    // 这是新形态的核心不变量：summary 是 assistant-role，替换原 raw assistant 位
+    // → 数组维持 [u, a, u, a, ...] 严格交替 → toModelMessages 不触发合并。
+    //
+    // 用现实的 U/A 严格交替输入（模拟 prepareInitialMessages 输出 + tail user）。
+    const ui = [...mkRound("R1"), ...mkRound("R2"), mkUserUI("tail")];
+    // R1 roundStart=0, R2 roundStart=2
+    const cands = [mkReplacement(0, "S1"), mkReplacement(2, "S2")];
+
+    const result = applyRoundReplacements(ui, cands, 2);
+    for (let i = 0; i < result.length - 1; i++) {
+      if (result[i].role === "user" || result[i].role === "assistant") {
+        expect(result[i].role).not.toBe(result[i + 1].role);
+      }
+    }
   });
 });
 
@@ -538,7 +571,7 @@ describe("跨步幂等", () => {
     const deps1 = createDeps(contextWindow, t1);
     const deps2 = createDeps(contextWindow, t2);
 
-    const { initialModelMessages, summarizedRoundCount, crCandidates } = await prepareInitialMessages(
+    const { initialModelMessages, summarizedRoundCount, roundReplacements } = await prepareInitialMessages(
       messages,
       compactionMap,
       deps1,
@@ -546,8 +579,8 @@ describe("跨步幂等", () => {
     );
 
     // 两个独立的 compactor（同样配置）
-    const c1 = createStepCompactor(deps1, summarizedRoundCount, [...crCandidates]);
-    const c2 = createStepCompactor(deps2, summarizedRoundCount, [...crCandidates]);
+    const c1 = createStepCompactor(deps1, summarizedRoundCount, [...roundReplacements]);
+    const c2 = createStepCompactor(deps2, summarizedRoundCount, [...roundReplacements]);
 
     // 同一 raw stepMessages + 同一 token 值
     const r1 = await c1.apply(initialModelMessages);
@@ -571,14 +604,14 @@ describe("跨步幂等", () => {
     const tokens: TokenRef = { value: budgetOf(contextWindow) + 5000 };
     const deps = createDeps(contextWindow, tokens);
 
-    const { initialModelMessages, summarizedRoundCount, crCandidates } = await prepareInitialMessages(
+    const { initialModelMessages, summarizedRoundCount, roundReplacements } = await prepareInitialMessages(
       messages,
       compactionMap,
       deps,
       checkpoint(budgetOf(contextWindow) + 10000),
     );
 
-    const compact = createStepCompactor(deps, summarizedRoundCount, [...crCandidates]);
+    const compact = createStepCompactor(deps, summarizedRoundCount, [...roundReplacements]);
 
     // Step 1：超预算 → 触发压缩、消费 fallback
     const r1 = await compact.apply(initialModelMessages);
@@ -601,13 +634,13 @@ describe("跨步幂等", () => {
     const tokens: TokenRef = {};
     const deps = createDeps(200_000, tokens);
 
-    const { initialModelMessages, summarizedRoundCount, crCandidates } = await prepareInitialMessages(
+    const { initialModelMessages, summarizedRoundCount, roundReplacements } = await prepareInitialMessages(
       messages,
       compactionMap,
       deps,
     );
 
-    const compact = createStepCompactor(deps, summarizedRoundCount, [...crCandidates]);
+    const compact = createStepCompactor(deps, summarizedRoundCount, [...roundReplacements]);
 
     // Step 1：超预算 → 消费 fallback（38K 略超 35K，消费 1 个 fallback 9.8K → 28K < target）
     tokens.value = 38000;
@@ -634,14 +667,14 @@ describe("跨步幂等", () => {
     const tokens: TokenRef = {};
     const deps = createDeps(200_000, tokens);
 
-    const { initialModelMessages, summarizedRoundCount, crCandidates } = await prepareInitialMessages(
+    const { initialModelMessages, summarizedRoundCount, roundReplacements } = await prepareInitialMessages(
       messages,
       compactionMap,
       deps,
     );
-    expect(crCandidates.length).toBeGreaterThan(0);
+    expect(roundReplacements.length).toBeGreaterThan(0);
 
-    const compact = createStepCompactor(deps, summarizedRoundCount, [...crCandidates]);
+    const compact = createStepCompactor(deps, summarizedRoundCount, [...roundReplacements]);
 
     const prevCount = [0];
     // step 0: tokens=38K → 消 1 个 (1 累计) → 28.2K ✓

@@ -21,10 +21,10 @@ import type { OnToolCallFinishEvent } from "ai";
 import type { CompactHint } from "@zapvol/common";
 
 import { toolRegistry } from "../tools";
-import { PRECOMPACT_TRIGGER_TOKENS, TOOL_TRUNCATE_CHARS } from "./config";
+import { PRECOMPACT_TRIGGER_TOKENS, TOOL_TRUNCATE_TOKENS } from "./config";
 import { offloadToolData, readCompactCache, writeCompactCache } from "./offload";
 import type { CompactionDeps } from "./types";
-import { countTokens, makeCompactContext } from "./utils";
+import { estimateTokens, makeCompactContext } from "./utils/messages";
 
 /**
  * 构造 `experimental_onToolCallFinish` 回调用于 Ct 工具预压缩。
@@ -35,21 +35,21 @@ import { countTokens, makeCompactContext } from "./utils";
  *
  * 幂等：同一 toolCallId 若缓存已存在直接短路，支持 checkpoint 重放场景。
  */
-export function createToolPrecompactHook(deps: CompactionDeps): (event: OnToolCallFinishEvent) => Promise<void> {
+export function createOnToolCallFinish(deps: CompactionDeps): (event: OnToolCallFinishEvent) => Promise<void> {
   const compactors = toolRegistry.getCompactors();
   const ctx = makeCompactContext(deps);
   const log = deps.logger;
   // 与 compactTools 的 compact 调用参数严格一致——确保 tool-precompact 写入的缓存
   // 后续被 compactTools 读出时，applyCompactResult 的 byte 行为完全一致。
-  const hint: CompactHint = { budget: TOOL_TRUNCATE_CHARS, level: "truncate" };
+  const hint: CompactHint = { budget: TOOL_TRUNCATE_TOKENS, level: "truncate" };
 
-  return async function toolPrecompactHook(event) {
+  return async function onToolCallFinish(event) {
     if (!event.success) return;
 
     const { toolCall, output, abortSignal } = event;
     const { toolCallId, toolName, input } = toolCall;
 
-    const tokens = countTokens({ input, output });
+    const tokens = estimateTokens({ input, output });
     if (tokens < PRECOMPACT_TRIGGER_TOKENS) return;
 
     const cached = await readCompactCache(deps, toolCallId);

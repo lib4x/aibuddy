@@ -1,5 +1,7 @@
 import { useCallback } from "react";
 
+import type { UserMetadata } from "@zapvol/common";
+
 import { NavPanelHeader } from "@/components/layout/nav-panel-header";
 import { useRouter } from "@/context/router-context";
 import { useCreateTask } from "@/hooks/queries/use-task";
@@ -14,13 +16,14 @@ export function TaskNewPage() {
   const { setInputText } = useTaskUIActions();
 
   const handleSend = useCallback(
-    async (message?: { text: string; files?: FileList | unknown[]; metadata?: unknown; messageId?: string }) => {
+    async (message?: { text: string; files?: FileList | unknown[]; metadata?: UserMetadata; messageId?: string }) => {
       const content = message?.text ?? "";
       const result = await createTask.mutateAsync({
         message: {
           id: crypto.randomUUID(),
           role: "user",
           parts: [{ type: "text", text: content }],
+          ...(message?.metadata ? { metadata: message.metadata } : {}),
         },
       });
       navigate(`/tasks/${result.task.id}`);

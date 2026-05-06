@@ -29,7 +29,7 @@ token
 
 对应关系：**一个 round = 一次 `agent.stream()` 调用 = 多个 AI SDK step**。AI SDK 6 把它的执行模型叫"tool-use loop"（这就是 `ToolLoopAgent` 类名的由来），但**它并不把 "loop" 当名词**指代"一次调用"——调用就叫 `agent.stream()` / `agent.generate()`。AI SDK 没有"round"概念，因为它不管对话历史持久化，这是调用方的责任。
 
-**本代码库统一使用 "round"** 指代对话对的概念（`runAgentRound`、`compactedRounds`、`RoundSummary`、`Cr` = Compact-round、`crCandidates`）。压缩操作在**对话层**——决定 DB 里存什么、下次 LLM 调用看到什么——不在 step-loop 层（AI SDK 内部调度）。本文出现 "round" 都指对话对；出现 "step" 都指一个 round 内的一次 prepareStep → LLM call 循环。
+**本代码库统一使用 "round"** 指代对话对的概念（`runAgentRound`、`compactedRounds`、`RoundSummary`、`Cr` = Compact-round、`roundReplacements`）。压缩操作在**对话层**——决定 DB 里存什么、下次 LLM 调用看到什么——不在 step-loop 层（AI SDK 内部调度）。本文出现 "round" 都指对话对；出现 "step" 都指一个 round 内的一次 prepareStep → LLM call 循环。
 
 ---
 
@@ -66,12 +66,12 @@ token
    （Cr 无能为力：tail 未配对，不在任何 round 内；不预处理则用户单次粘贴巨量文本
    就让首个 LLM 调用穿顶）
 3. 估算总 token 数（精确的 lastContextTokens + 净化后的 tail 估算）
-4. 按 priorCompactedCount 初始化 roundStatus（对齐上一轮末的压缩边界）
+4. 按 prevCompactedCount 初始化 roundStatus（对齐上一轮末的压缩边界）
 5. 如果未超预算 → 返回初始状态（保留上一轮的压缩决策）
 6. 如果超预算 → 渐进式压缩：
    阶段 1：从最旧到最新，将原始轮次替换为 RoundSummary
    阶段 2：如果仍然超预算 → 从最旧到最新，完全丢弃摘要轮次
-7. 构建 ModelMessage[] + 记录 crCandidates 用于运行时压缩
+7. 构建 ModelMessage[] + 记录 roundReplacements 用于运行时压缩
 ```
 
 ### 轮次拆分
@@ -89,10 +89,10 @@ token
 | `summary` | 替换为预计算的 `RoundSummary`  |
 | `dropped` | 完全丢弃（优先丢弃最旧的摘要） |
 
-**初始化**：从最旧起，把上一轮已压缩的前 `priorCompactedCount` 个 compactable 轮次标为
+**初始化**：从最旧起，把上一轮已压缩的前 `prevCompactedCount` 个 compactable 轮次标为
 `summary`（详见[跨轮次压缩一致性](#跨轮次压缩一致性)）。其余为 `raw`。
 
-**阶段 1**：若 `estimatedTotal > budget`，从最旧到最新对剩余 `raw` 轮次替换为 summary，直到低于预算。
+**阶段 1**：若 `inputTokens > budget`，从最旧到最新对剩余 `raw` 轮次替换为 summary，直到低于预算。
 
 **阶段 2**：若阶段 1 不够，从最旧到最新把 summary 转 dropped。
 
@@ -127,7 +127,7 @@ Ct 不够时，先尝试 **Stage-aware 路径**：如果 assistant 消息中包�
 
 ### Phase 5：Cr（per-round 整轮折叠）
 
-Cs 不够时，反应式消费 `crCandidates`（由 `prepareInitialMessages` 在轮起点构建，每个 fallback 是预计算的 `RoundSummary`）—— 把最旧的非保护轮整 round 替换成单条 user-role summary message。零 LLM 调用（precompute 已落地）。详见下方 [Cr — 整轮折叠](#cr--整轮折叠)。
+Cs 不够时，反应式消费 `roundReplacements`（由 `prepareInitialMessages` 在轮起点构建，每个 fallback 是预计算的 `RoundSummary`）—— 把最旧的非保护轮整 round 替换成单条 user-role summary message。零 LLM 调用（precompute 已落地）。详见下方 [Cr — 整轮折叠](#cr--整轮折叠)。
 
 ### Phase 5 ↔ Orchestrator —— 两者如何协作
 
@@ -137,9 +137,9 @@ Phase 5 和 orchestrator 表面上都在"把 round 换成 summary"，但它们�
 
 **分流口** —— `buildResult` 对 `roundStatus[i]` 的 switch 是关键划分：
 
-- `"summary"` round（数量 = 上一轮 checkpoint 的 `priorCompactedRounds.summarized`）→ 写一条 user-role summary 消息进 `initialModelMessages` 前缀，**永不**到 `crCandidates.push`。
+- `"summary"` round（数量 = 上一轮 checkpoint 的 `prevCompactedRounds.summarized`）→ 写一条 user-role summary 消息进 `initialModelMessages` 前缀，**永不**到 `roundReplacements.push`。
 - `"dropped"` round → 完全跳过（无消息、无 fallback）。
-- `"raw"` round → 保留原消息 **并且** push 一条 `CrCandidate{start, length, summaryMessage, ...}` 进数组。这是 Phase 5 唯一能折叠的 round 集合。
+- `"raw"` round → 保留原消息 **并且** push 一条 `RoundReplacement{start, length, summaryMessage, ...}` 进数组。这是 Phase 5 唯一能折叠的 round 集合。
 
 **Handoff 接口** —— `InitialMessagesResult` 把 4 个东西从 orchestrator 传给 step-compactor 的闭包：
 
@@ -147,12 +147,12 @@ Phase 5 和 orchestrator 表面上都在"把 round 换成 summary"，但它们�
 | --- | --- | --- | --- |
 | `initialModelMessages` | `ModelMessage[]` | 整轮 frozen（AI SDK 永不 mutate） | 直接传给 AI SDK `agent.stream({messages})` |
 | `summarizedRoundCount` | `number` | 轮内不可变 | step-compactor 的 `compactedPrefixEnd` 公式 |
-| `crCandidates` | `CrCandidate[]` | 闭包内 `Object.freeze` 冻结 | Phase 1 replay（`applyCrCandidates`）+ Phase 5 `activateMoreCrCandidates` |
+| `roundReplacements` | `RoundReplacement[]` | 闭包内 `Object.freeze` 冻结 | Phase 1 replay（`applyRoundReplacements`）+ Phase 5 `activateMoreRoundReplacements` |
 | `setupCompactedRounds` | `{summarized, dropped}` | 由 `agent-round.ts` 在轮末读取 | `createCheckpointCapture` 把 `summarized + appliedCrCount` 写回 |
 
-**不相交不变量** —— 每条 fallback 的 `start ≥ summarizedRoundCount`。Summary 前缀驻留在 `initialModelMessages[0 .. summarizedRoundCount - 1]`，被 AI SDK frozen；`applyCrCandidates` 切片范围全在前缀之后。所以 Phase 1 replay 的 `applyCrCandidates` 永远碰不到已摘要前缀。
+**不相交不变量** —— 每条 fallback 的 `start ≥ summarizedRoundCount`。Summary 前缀驻留在 `initialModelMessages[0 .. summarizedRoundCount - 1]`，被 AI SDK frozen；`applyRoundReplacements` 切片范围全在前缀之后。所以 Phase 1 replay 的 `applyRoundReplacements` 永远碰不到已摘要前缀。
 
-**两个计数器组合** —— `compactedPrefixEnd = summarizedRoundCount + appliedCrCount - 1`。轮末 `createCheckpointCapture` 把 `setupCompactedRounds.summarized + stepCompactor.roundCompactedCount` 写回作为下一轮的 `priorCompactedRounds.summarized`，同一个分流口再次读取它。是分层接力而不是重复工作。
+**两个计数器组合** —— `compactedPrefixEnd = summarizedRoundCount + appliedCrCount - 1`。轮末 `createCheckpointCapture` 把 `setupCompactedRounds.summarized + stepCompactor.roundCompactedCount` 写回作为下一轮的 `prevCompactedRounds.summarized`，同一个分流口再次读取它。是分层接力而不是重复工作。
 
 ### Phase 6：D1 dropTools（无 LLM placeholder 兜底）
 
@@ -202,7 +202,7 @@ conversation round (compacted to save context — not a user request)"，`filter
 
 > **K=1 选型说明** —— 多 step round 让保护区轻易吃满预算（5 step × 4K × 2 round ≈ 40K 已逼近 35K budget），过度保护沦为提前 throw。K=1 把这部分预算交还给 working set；hysteresis + per-tool 体积保护已防止 R_{n-1} 自身被压，K 不需要过度预留。
 
-保护检查由 `tiers/round.ts` 的 `isRoundProtected(roundIndex, totalRounds)` helper 统一实现，避免 `resolveRoundStatus` 与 `buildResult` 双写漂移。
+保护检查由 `tiers/round.ts` 的 `isRoundProtected(roundIndex, totalRounds)` helper 统一实现，避免 `computeRoundStatuses` 与 `buildResult` 双写漂移。
 
 ---
 
@@ -215,7 +215,7 @@ conversation round (compacted to save context — not a user request)"，`filter
 ### 算法
 
 ```
-1. 收集所有未处理的 tool parts（最旧 → 最新），过滤掉 size < T_MIN 的小 tool（无 ROI）
+1. 收集所有未处理的 tool parts（最旧 → 最新），过滤掉 size < TOOL_MIN_TOKENS 的小 tool（无 ROI）
 2. 体积保护：从最新倒序累加 size，累计占 budget × TOOL_KEEP_BUDGET_RATIO（默认 0.3）以内的免压
 3. 硬顶：单 tool size > budget × TOOL_HARD_CEILING_RATIO（默认 0.5）时无论新旧强制候选
 4. 从最旧候选起：调用工具的 compact() 钩子（受限并发 COMPACT_CONCURRENCY=4）
@@ -295,18 +295,18 @@ assistant，从最旧起逐个尝试**，预算达成即停。无 stages 的 ass
 - 同一 `displayTodo` 的连续 `write_todos` 调用归入同一组
 - **有后续组的组标记为 `completed`；最后一组：若所有 todos 均 `done`（`computeAllDone`）也标 `completed`，否则为活跃组**
 
-### 可压缩过滤 — T_SEGMENT_MIN
+### 可压缩过滤 — SEGMENT_MIN_TOKENS
 
 不是每个 completed group 都值得调 LLM，每个候选必须通过基于 **effective tokens** 的体积闸门：
 
 ```
-compactable = completed.filter(g => countEffectiveSegmentTokens(g, ct) >= T_SEGMENT_MIN)
+compactable = completed.filter(g => countEffectiveSegmentTokens(g, ct) >= SEGMENT_MIN_TOKENS)
 ```
 
 `countEffectiveSegmentTokens`（`tiers/segment.ts`）遍历组内 parts：已在 `toolCompactionState.applied` 的 tool（已被 Ct 压过）按
-`T_TARGET = 1500` 计；其余按 raw `countTokens` 计。这样可避免"raw 高估"——已压过的小工具不应让小 stage 误过门。
+`TOOL_TARGET_TOKENS = 1500` 计；其余按 raw `countTokens` 计。这样可避免"raw 高估"——已压过的小工具不应让小 stage 误过门。
 
-如果**没有任一**完成组的 effective tokens ≥ `T_SEGMENT_MIN = 5000`，则跳过该 assistant 试下一个；只有所有 assistant
+如果**没有任一**完成组的 effective tokens ≥ `SEGMENT_MIN_TOKENS = 5000`，则跳过该 assistant 试下一个；只有所有 assistant
 都过不了门时才回退到 linear cutoff。
 
 ### 压缩流程
@@ -315,7 +315,7 @@ compactable = completed.filter(g => countEffectiveSegmentTokens(g, ct) >= T_SEGM
 0. 落盘 originalModel 一次（多 round 共用同一份快照，避免重复落盘）
 1. 从最旧起遍历 compacted 中的所有 assistant：
    a. extractStageGroups → 分组（prefix / completed[] / active）
-   b. completed.filter(eff >= T_SEGMENT_MIN) = compactable；为空 → 跳过此 assistant
+   b. completed.filter(eff >= SEGMENT_MIN_TOKENS) = compactable；为空 → 跳过此 assistant
    c. 对每个 completed group：读 .stage.json 缓存（键 = anchorToolCallId
       = 组最后一个 write_todos 的 toolCallId）；未命中 → 加入 LLM 批
    d. 一次批量 LLM 调用（stageBatchSummarySchema）压缩本 assistant 所有未缓存的 compactable stage
@@ -470,7 +470,7 @@ UIMessage[n+1]: assistant     ← 重建版；parts 按 chronology 交错：
 
 若 assistant 里有多个 completed compactable stage，`batchSummarizeStages` **一次 LLM 调用**批量压缩所有未缓存的候选
 （schema 输出 `stages: StageSummary[]`）。每个摘要随后都被作为**独立的 inline `<system-reminder>` text part** 输出
-—— **每个 stage 一块**，按原始时间序交错插入到重建的 `assistant.parts` 里。**不达 `T_SEGMENT_MIN` 的 completed stage**
+—— **每个 stage 一块**，按原始时间序交错插入到重建的 `assistant.parts` 里。**不达 `SEGMENT_MIN_TOKENS` 的 completed stage**
 保留原始 parts inline 在原位置。活跃 stage 永远完整保留。
 
 ### 保护边界：哪些内容不会被压掉
@@ -617,11 +617,11 @@ if (isContextLengthError(error)) {
 ### 问题背景
 
 `lastContextTokens` 来自 LLM 实测值（`step.usage.totalTokens`），反映**压缩态下**发给 LLM 的 token 数。次轮
-`prepareInitialMessages` 用 `estimatedTotal = lastContextTokens + tail_tokens` 判断是否需要压缩。若两轮压缩决策不一致：
+`prepareInitialMessages` 用 `inputTokens = lastContextTokens + tail_tokens` 判断是否需要压缩。若两轮压缩决策不一致：
 
 - Rn 末：R₁、R₂ 被 Cr 折叠为 summary，R₃、R₄ 为 raw（其内 tools 被 Ct 截断）→ `lastContextTokens` 反映该压缩态
-- Rn+1 若从 DB 重建后按 raw 评估 → `estimatedTotal` 低估了 `raw - summary` 的差值
-- 后果：`estimatedTotal ≤ budget` 判断通过但实际 token 超出预算 → 上下文溢出
+- Rn+1 若从 DB 重建后按 raw 评估 → `inputTokens` 低估了 `raw - summary` 的差值
+- 后果：`inputTokens ≤ budget` 判断通过但实际 token 超出预算 → 上下文溢出
 
 ### Cache vs Index（核心概念）
 
@@ -658,7 +658,7 @@ Rn 末持久化**三个字段**共同描述同一压缩快照：
 
 1. `prepareInitialMessages` 做 round 层决策 → `setupCompactedRounds: { summarized, dropped }`
 2. `step compactor` 每步运行：
-   - Phase 1（replay）：`applyCrCandidates` 按 `appliedCrCount` 幂等重放；tool / stage 从缓存重放
+   - Phase 1（replay）：`applyRoundReplacements` 按 `appliedCrCount` 幂等重放；tool / stage 从缓存重放
    - Phase 3（consume）：若超预算，递增 `appliedCrCount` 消费更多 fallback
    - Phase 4（new tool）：`compactTools` 新压缩 → 写入 `toolCompactionState.applied`
    - Phase 5（new stage）：stage-aware compaction 应用 → 写入 `stageState.applied`
@@ -673,8 +673,8 @@ compactedRounds = {
   dropped: setupCompactedRounds.dropped,
 };
 // tool / stage：prior checkpoint ∪ 当轮 runtime state，Set 去重
-compactedToolIds = [...new Set([...priorCheckpoint.compactedToolIds, ...toolCompactionState.applied])];
-compactedStageIds = [...new Set([...priorCheckpoint.compactedStageIds, ...stageState.applied])];
+compactedToolIds = [...new Set([...prevCheckpoint.compactedToolIds, ...toolCompactionState.applied])];
+compactedStageIds = [...new Set([...prevCheckpoint.compactedStageIds, ...stageState.applied])];
 ```
 
 **Round N+1 启动：前置还原**
@@ -693,10 +693,10 @@ Step 2: buildResult 遍历每个 round：
               查缓存并重组（全命中才还原，任一 miss 放弃本 round）
           → 基于还原后长度构建 roundFallback（位置天然正确）
 
-Step 3: 输出 initialModelMessages（状态 ≡ Rn 末）+ crCandidates（位置正确）
+Step 3: 输出 initialModelMessages（状态 ≡ Rn 末）+ roundReplacements（位置正确）
 ```
 
-**预算判断**：`estimatedTotal = lastContextTokens + tail_tokens`（因还原到位，语义完全准确）
+**预算判断**：`inputTokens = lastContextTokens + tail_tokens`（因还原到位，语义完全准确）
 
 - `≤ budget` → 直接返回，下发 LLM
 - `> budget` → step compactor phase 1/2 做**增量**压缩（只增不减）
@@ -706,7 +706,7 @@ Step 3: 输出 initialModelMessages（状态 ≡ Rn 末）+ crCandidates（位�
 三层还原**整合在 `prepareInitialMessages` 的 per-round 遍历内**，而非作为独立的 post-process 步骤。原因：
 
 - **roundFallback 位置正确性**：fallback 的 `start/length` 在 round 转换时构建，天然反映还原后布局（含可能插入的 stage
-  summary），后续 `applyCrCandidates` 按 ORIGINAL 位置 + 累计 delta 重放不会损坏消息结构
+  summary），后续 `applyRoundReplacements` 按 ORIGINAL 位置 + 累计 delta 重放不会损坏消息结构
 - **原子性**：单个 round 的三层还原在同一作用域内完成，避免跨 round 的部分状态
 - **stage 还原原子性**：单 round 内 stage 还原要么**全部 cache 命中并应用**，要么**全部放弃保留原样**（部分 miss 会导致 rebuilt
   assistant 丢失 group parts）
@@ -720,13 +720,13 @@ Step 3: 输出 initialModelMessages（状态 ≡ Rn 末）+ crCandidates（位�
 | Round        | summary/dropped 计数 | `TaskMetadata.compactedRounds`                       | 对齐轮次压缩边界              |
 | Tool         | `toolCallId`       | `TaskMetadata.compactedToolIds` + `.compact.json` 缓存 | 前置还原工具压缩决策          |
 | Stage        | `anchorToolCallId` | `TaskMetadata.compactedStageIds` + `.stage.json` 缓存  | 前置还原 stage 摘要决策       |
-| 单步骤位置层 | 数组 index         | 仅内存（`CrCandidate.start`）                        | 用完即弃，不跨 agent 执行持久 |
+| 单步骤位置层 | 数组 index         | 仅内存（`RoundReplacement.start`）                        | 用完即弃，不跨 agent 执行持久 |
 
 每层遵循 **"Cache（内容）+ Index（决策）" 分离** 模式。
 
 ### 精度边界
 
-**tokenReduction 过高估**：若 stage 还原缩小了 round 内容，对应 roundFallback 的 `tokenReduction` 仍按 pre-restoration originalTokens 计算 —— 实际节省量小于记录值。这会让 `activateMoreCrCandidates` **略微过压**（安全方向），由后续 mechanism 1/2 兜底。
+**tokenReduction 过高估**：若 stage 还原缩小了 round 内容，对应 roundFallback 的 `tokenReduction` 仍按 pre-restoration originalTokens 计算 —— 实际节省量小于记录值。这会让 `activateMoreRoundReplacements` **略微过压**（安全方向），由后续 mechanism 1/2 兜底。
 
 ---
 
@@ -740,13 +740,13 @@ Step 3: 输出 initialModelMessages（状态 ≡ Rn 末）+ crCandidates（位�
 | --- | --- | --- | --- |
 | **持久化 index**（`task.metadata.checkpoint`） | `compactedToolIds: string[]` —— id 数组，跨轮次累积 | `compactedStageIds: string[]` —— id 数组，跨轮次累积 | `compactedRounds: {summarized, dropped}` —— **只存计数，无 id** |
 | **内容存储**（write-once） | sandbox `.compact.json[toolCallId]` | sandbox `.stage.json[anchorToolCallId]` | DB 行 `MessageCompaction.roundSummary`，按 `assistant.id` 索引 |
-| **运行时结构**（轮内内存） | `toolCompactionState.applied: Set<toolCallId>` —— id 集合 | `stageState.applied: Set<anchorToolCallId>` —— id 集合 | `crCandidates: CrCandidate[]` —— **内联 `summaryMessage`** 完整内容 |
+| **运行时结构**（轮内内存） | `toolCompactionState.applied: Set<toolCallId>` —— id 集合 | `stageState.applied: Set<anchorToolCallId>` —— id 集合 | `roundReplacements: RoundReplacement[]` —— **内联 `summaryMessage`** 完整内容 |
 
 三个观察：
 
-1. **Cr 持久化层比 Ct/Cs 简单**（只存计数，不存 id）。Round 决策是严格 oldest-first 的 —— `resolveRoundStatus` 按 DB `sequenceNumber` 顺序遍历 `rounds[]`，最旧 `dropped` 个 compactable round 标 `"dropped"`，接下来 `summarized` 个标 `"summary"`。Round 身份**隐含在数组位置**里，所以计数足够。Tool / stage 决策与位置无关 —— 一个 id 可能出现在任意 round 的 parts 里，必须用 id 本身做标识。
+1. **Cr 持久化层比 Ct/Cs 简单**（只存计数，不存 id）。Round 决策是严格 oldest-first 的 —— `computeRoundStatuses` 按 DB `sequenceNumber` 顺序遍历 `rounds[]`，最旧 `dropped` 个 compactable round 标 `"dropped"`，接下来 `summarized` 个标 `"summary"`。Round 身份**隐含在数组位置**里，所以计数足够。Tool / stage 决策与位置无关 —— 一个 id 可能出现在任意 round 的 parts 里，必须用 id 本身做标识。
 
-2. **Cr 运行时结构比 Ct/Cs 重**（内联内容，不是 id-only 的 Set）。Phase 1 Replay 的 `applyCrCandidates` 是 prepareStep 热路径上的纯同步函数；如果靠 id 反查内容，每步都要异步读 DB / sandbox。内联 `summaryMessage` 让 `applyCrCandidates` 保持纯函数 —— 同 `(rawMessages, count, frozen crCandidates)` → 同字节输出。
+2. **Cr 运行时结构比 Ct/Cs 重**（内联内容，不是 id-only 的 Set）。Phase 1 Replay 的 `applyRoundReplacements` 是 prepareStep 热路径上的纯同步函数；如果靠 id 反查内容，每步都要异步读 DB / sandbox。内联 `summaryMessage` 让 `applyRoundReplacements` 保持纯函数 —— 同 `(rawMessages, count, frozen roundReplacements)` → 同字节输出。
 
 3. **Ct/Cs 镜像对称**：持久化层 id 数组、内容层按 id 存缓存文件、运行时层 id Set。Phase 1 Replay 的 `applyToolRestoration` / `applyStageRestorationAllRounds` 每步都按 id 读 sandbox 文件 —— 这是可接受的，因为沙箱文件是本地短路读取，且文件内容字节稳定（write-once）。Cr 不能走这条路，因为它的内容在 DB 行里，每步查询要走网络往返。
 
@@ -798,19 +798,19 @@ Step 3: 输出 initialModelMessages（状态 ≡ Rn 末）+ crCandidates（位�
 4. prepareInitialMessages(messages, compactionMap, deps, checkpoint)：
      a. splitRoundsAndTail              → rounds = [R1..R(n-1)], tail = [Un]
      b. sanitizeOversizeTail             → tail 超大 text part 落盘换占位
-     c. resolveRoundStatus（oldest-first）→ status[0]="dropped"，status[1..3]="summary"，
+     c. computeRoundStatuses（oldest-first）→ status[0]="dropped"，status[1..3]="summary"，
                                              status[4..]="raw"
      d. buildResult per-round：
           dropped → 跳过
           summary → emit formatRoundSummary(compactionMap[Ai.id].roundSummary) 进前缀
-          raw     → restorePriorCompactionsUI：
+          raw     → restorePrevCompactions：
                      · 该 round 内每个 toolCallId ∈ compactedToolIds：
                          读 .compact.json[id] → 套回压缩 part
                      · 该 round 内每个 anchorToolCallId ∈ compactedStageIds：
                          读 .stage.json[id] → inline 重建 stage（与 live 字节一致）
-                    → push CrCandidate{start, length, summaryMessage, ...}（仅 raw round）
+                    → push RoundReplacement{start, length, summaryMessage, ...}（仅 raw round）
 
-5. createStepCompactor(deps, summarizedRoundCount=3, crCandidates)：
+5. createStepCompactor(deps, summarizedRoundCount=3, roundReplacements)：
      闭包：appliedCrCount=0，toolCompactionState.applied=∅，stageState.applied=∅
 
 6. 每步 prepareStep 循环（直到 LLM 停止）：
@@ -878,7 +878,7 @@ messages 布局（K = summarizedRoundCount + appliedCrCount）：
 1. **`initialMessages` 不可变** —— `agent.stream({ messages: initialModelMessages })` 传入后，AI SDK 在整个 stream 生命周期内不改它。头部摘要前缀（`initialMessageCount` 条）就驻在这里，跨 step 天然稳定。
 2. **`responseMessages` 仅追加** —— AI SDK 只 `push` 模型真实输出（assistant + tool result），从不改旧元素。已追加的消息在后续 step 字节一致。
 3. **step-compactor 幂等重放** —— `compact()` 每步开头按 closure 里的 state（`appliedCrCount`、`toolCompactionState.applied`、`stageState.applied`）从 raw `stepMessages` **幂等重放**到当前压缩态：
-   - `applyCrCandidates(messages, crCandidates, count)` 是纯函数（ORIGINAL 位置 + 累计 delta），同样 `(count, raw)` 输入一定给同样的输出
+   - `applyRoundReplacements(messages, roundReplacements, count)` 是纯函数（ORIGINAL 位置 + 累计 delta），同样 `(count, raw)` 输入一定给同样的输出
    - Tool 层：`applyToolRestoration` 按 `state.applied` 读 `.compact.json` 缓存，套回 part
    - Stage 层：`applyStageRestorationAllRounds` 按 `state.applied` 读 `.stage.json` 缓存，把 completed group 的 parts 替换为 summary
 
@@ -900,7 +900,7 @@ messages 布局（K = summarizedRoundCount + appliedCrCount）：
 | 新消费 fallback（Phase 5 Cr 触发；count++） | `K_{N+1} = K_N + 1` | `[0, K_N - 1]` 一致；`[K_N]` 是新 round summary | **Partial 命中**于 step N 的 `K_N - 1`；step N+1 的新断点 `K_{N+1} - 1` 为后续建 cache |
 | 新 Ct / Cs / D1 压缩（pending 区域） | `K` 不变           | `[0, K-1]` 一致                            | **完全命中**；pending 字节变化不影响前缀 cache                               |
 
-关键约束来自 `applyCrCandidates` 的纯函数性 + frozen `crCandidates` + 共享 `cand.summaryUI` 对象：同 `(count, 不可变 initial 前缀)` 输入一定给出同字节输出。Tool / stage 重放只动 pending 区，不影响前缀。`applyCacheControl` 只在 `providerOptions` 加 `cacheControl` 标记，不改 content，所以打断点这一步也不破坏前缀字节一致。
+关键约束来自 `applyRoundReplacements` 的纯函数性 + frozen `roundReplacements` + 共享 `cand.assistantSummary` 对象：同 `(count, 不可变 initial 前缀)` 输入一定给出同字节输出。Tool / stage 重放只动 pending 区，不影响前缀。`applyCacheControl` 只在 `providerOptions` 加 `cacheControl` 标记，不改 content，所以打断点这一步也不破坏前缀字节一致。
 
 ### 与 reminder 注入的次序约束
 
@@ -974,7 +974,7 @@ Anthropic prompt cache 单次请求允许至多 4 个 `cache_control` 断点，�
   appliedCrCount: 0,
   toolCompactionState.applied: new Set(),
   stageState.applied: new Set(),
-  crCandidates: Object.freeze([...]),   // 从 prepareInitialMessages 传入的 fallback 池
+  roundReplacements: Object.freeze([...]),   // 从 prepareInitialMessages 传入的 fallback 池
 }
 ```
 
@@ -985,7 +985,7 @@ Anthropic prompt cache 单次请求允许至多 4 个 `cache_control` 断点，�
 每次 LLM 调用前：
 
 - **Phase 1（必经）Replay**：从 raw stepMessages 起，按当前 state 重放
-  - `applyCrCandidates(allMessages, crCandidates, appliedCrCount)` —— 纯函数
+  - `applyRoundReplacements(allMessages, roundReplacements, appliedCrCount)` —— 纯函数
   - `applyToolRestoration(toolCompactionState.applied)` —— 读 `.compact.json` 缓存套回
   - `applyStageRestorationAllRounds(stageState.applied)` —— 读 `.stage.json` 缓存替换
 - **Phase 2 预算判断**：`lastUsage.totalTokens ≤ budget` → 早返回，state 本步不变
@@ -1006,8 +1006,8 @@ Anthropic prompt cache 单次请求允许至多 4 个 `cache_control` 断点，�
 
 ```ts
 compactedRounds.summarized = setupCompactedRounds.summarized + stepCompactor.roundCompactedCount;
-compactedToolIds  = [...new Set([...priorCheckpoint.compactedToolIds,  ...toolCompactionState.applied])];
-compactedStageIds = [...new Set([...priorCheckpoint.compactedStageIds, ...stageState.applied])];
+compactedToolIds  = [...new Set([...prevCheckpoint.compactedToolIds,  ...toolCompactionState.applied])];
+compactedStageIds = [...new Set([...prevCheckpoint.compactedStageIds, ...stageState.applied])];
 ```
 
 Union 是关键：若只写当轮 state，Rn-1 的 id 会被覆盖丢失。`compactedRounds.summarized` 做 setup + runtime 累加，天然累积；tool/stage 层通过 Set union 达成同样的累积语义。
@@ -1028,7 +1028,7 @@ Rn+1 启动时 `runAgentRound` 读到的就是 Rn 刚写入的 checkpoint，于�
 | prior ∪ runtime 写 checkpoint | 跨轮累积不丢失 | `agent-round.ts:createCheckpointCapture` |
 | 三字段原子写入 | `lastStepTotalTokens` 与 index 一致 | `task-service.ts:finalizeRound` |
 | `.compact.json` / `.stage.json` 内容幂等 | 同一 id 多次 apply 结果一致 | `applyToolRestoration` / `tryRestoreStageAt` |
-| `applyCrCandidates` 纯函数 | 同 `(raw, count)` 同输出 | `step-compactor.ts:242` |
+| `applyRoundReplacements` 纯函数 | 同 `(raw, count)` 同输出 | `step-compactor.ts:242` |
 
 ### 常见误解
 
@@ -1053,15 +1053,15 @@ Rn+1 启动时 `runAgentRound` 读到的就是 Rn 刚写入的 checkpoint，于�
 | `TOOL_KEEP_BUDGET_RATIO`   | 0.3    | Ct 体积保护：从最新倒序累加占 `budget × 此值` 以内的 tool 免压（替代旧的 `TOOL_KEEP_RECENT=N`）        |
 | `TOOL_HARD_CEILING_RATIO`  | 0.5    | Ct 单工具硬顶：单 tool size > `budget × 此值` 时无论新旧强制候选                                       |
 | `TOOL_TRUNCATE_CHARS`      | 1000   | Ct 工具 `compact()` 钩子的字符预算                                                                    |
-| `T_MIN`                    | 4500   | Ct / dropTools 候选 size 下限（小工具无压缩 ROI 不进候选）`= 3 × T_TARGET`                              |
-| `T_TARGET`                 | 1500   | 单 tool 压缩后目标 tokens；`countEffectiveSegmentTokens` 用此对已 Ct 工具折算                              |
+| `TOOL_MIN_TOKENS`                    | 4500   | Ct / dropTools 候选 size 下限（小工具无压缩 ROI 不进候选）`= 3 × TOOL_TARGET_TOKENS`                              |
+| `TOOL_TARGET_TOKENS`                 | 1500   | 单 tool 压缩后目标 tokens；`countEffectiveSegmentTokens` 用此对已 Ct 工具折算                              |
 | `PRECOMPACT_TRIGGER_TOKENS`| 2500   | `onToolCallFinish` 预压缩触发阈值：tool 结果 ≥ 此值时同步调便宜 LLM 压缩并写缓存                        |
 | `SUMMARY_KEEP_BUDGET_RATIO`| 0.4    | Cs linear cutoff 体积保护：尾部累计 `target × 此值` 内免摘要（替代旧的 `SUMMARY_KEEP_RECENT=N`）         |
 | `SUMMARY_COOLDOWN_RATIO`   | 0.1    | Cs 冷却比例：上次摘要后 token 增长须达 `target × 此值` 才允许再次摘要                                  |
-| `T_ROUND_TARGET`           | 3000   | Cr 单轮摘要后的目标 token 数                                                                          |
-| `T_SEGMENT_TARGET`         | 3000   | Cs 段摘要后的目标 token 数                                                                            |
-| `T_SEGMENT_MIN`            | 5000   | Cs stage 可压缩闸门（effective tokens < 此值 → 保留 inline，无 ROI）                                    |
-| `T_LINEAR_SEG_TARGET`      | 7500   | Cs A 路径累加切段阈值（`= T_SEGMENT_MIN × 1.5`）                                                       |
+| `ROUND_TARGET_TOKENS`           | 3000   | Cr 单轮摘要后的目标 token 数                                                                          |
+| `SEGMENT_TARGET_TOKENS`         | 3000   | Cs 段摘要后的目标 token 数                                                                            |
+| `SEGMENT_MIN_TOKENS`            | 5000   | Cs stage 可压缩闸门（effective tokens < 此值 → 保留 inline，无 ROI）                                    |
+| `SEGMENT_LINEAR_CUTOFF_TOKENS`      | 7500   | Cs A 路径累加切段阈值（`= SEGMENT_MIN_TOKENS × 1.5`）                                                       |
 | `TAIL_CEILING_RATIO`       | 0.5    | tail 用户输入硬顶：tail tokens > `budget × 此值` 时触发"超大 text part 转文件"                         |
 | `ROUND_TOOL_OUTPUT_CHARS`  | 2000   | round-precompact：发给压缩 LLM 时非最后一个 tool-result 截断字符数                                      |
 | `ROUND_TOOL_ARG_CHARS`     | 100    | round-precompact：发给压缩 LLM 时 tool-call input 字符串值截断字符数                                    |
@@ -1083,7 +1083,7 @@ Rn+1 启动时 `runAgentRound` 读到的就是 Rn 刚写入的 checkpoint，于�
 
 ```
 prepareInitialMessages：
-  resolveRoundStatus（按 compactedRounds.{summarized, dropped} 决定 round 层）
+  computeRoundStatuses（按 compactedRounds.{summarized, dropped} 决定 round 层）
   buildResult per-round：
     raw → restoreRoundCompactions（按 compactedToolIds / compactedStageIds 还原 tool / stage 层）
 ```

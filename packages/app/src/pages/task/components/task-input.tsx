@@ -126,6 +126,13 @@ export function TaskInput(props: TaskInputProps) {
   const headerSlot = buildHeaderSlot(props);
 
   return (
-    <AgentInput onSend={onSend} status={status} onStop={onStop} headerSlot={headerSlot} extraTools={<McpSelector />} />
+    <AgentInput
+      taskId={props.taskId}
+      onSend={onSend}
+      status={status}
+      onStop={onStop}
+      headerSlot={headerSlot}
+      extraTools={<McpSelector />}
+    />
   );
 }

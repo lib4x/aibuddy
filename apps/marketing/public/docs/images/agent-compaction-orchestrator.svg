@@ -195,7 +195,7 @@
   <line x1="400" y1="380" x2="400" y2="408" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
 
   <!-- ═══════ Output ═══════ -->
-  <text x="40" y="426" dominant-baseline="central" font-size="11" font-weight="700" class="text-primary">Output: ModelMessage[] + crCandidates for step-compactor</text>
+  <text x="40" y="426" dominant-baseline="central" font-size="11" font-weight="700" class="text-primary">Output: ModelMessage[] + roundReplacements for step-compactor</text>
 
   <!-- R2 sum -->
   <rect x="40" y="444" width="100" height="56" rx="8" class="box-ai"/>
@@ -222,7 +222,7 @@
   <text x="528" y="472" text-anchor="middle" dominant-baseline="central" font-size="10" font-weight="700" class="text-primary">Tail</text>
 
   <!-- Legend -->
-  <text x="584" y="452" dominant-baseline="central" font-size="9" font-weight="600" class="text-primary">crCandidates:</text>
+  <text x="584" y="452" dominant-baseline="central" font-size="9" font-weight="600" class="text-primary">roundReplacements:</text>
   <text x="584" y="468" dominant-baseline="central" font-size="9" class="text-secondary">unprotected raw rounds only</text>
   <text x="584" y="484" dominant-baseline="central" font-size="9" class="text-secondary">step-compactor consumes</text>
   <text x="584" y="500" dominant-baseline="central" font-size="9" class="text-secondary">oldest first; protected R skipped</text>

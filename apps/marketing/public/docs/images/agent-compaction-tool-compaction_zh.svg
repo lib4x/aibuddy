@@ -114,7 +114,7 @@
   <text x="737" y="124" text-anchor="middle" dominant-baseline="central" font-size="10" class="text-primary">...</text>
 
   <!-- Zone labels -->
-  <text x="220" y="168" text-anchor="middle" dominant-baseline="central" font-size="10" font-weight="600" class="text-secondary">← 压缩候选 (size ≥ T_MIN，且不在保护尾段) →</text>
+  <text x="220" y="168" text-anchor="middle" dominant-baseline="central" font-size="10" font-weight="600" class="text-secondary">← 压缩候选 (size ≥ TOOL_MIN_TOKENS，且不在保护尾段) →</text>
   <text x="590" y="168" text-anchor="middle" dominant-baseline="central" font-size="10" font-weight="600" class="text-secondary">← 体积保护最新尾段 · ≤ budget × 0.3 →</text>
 
   <!-- Arrow -->

@@ -102,9 +102,9 @@
   <rect x="60" y="352" width="680" height="84" rx="8" class="box-ai"/>
   <text x="80" y="372" dominant-baseline="central" font-size="11" font-weight="700" class="text-primary">Phase 5 — Cr (Compact-round, fold whole round)</text>
   <text x="720" y="372" dominant-baseline="central" font-size="9" font-weight="600" class="text-secondary" text-anchor="end">O(1) swap · zero LLM</text>
-  <text x="80" y="392" dominant-baseline="central" font-size="9" class="text-secondary">Reactively consume crCandidates (pre-built by round-precompact in onFinish)</text>
+  <text x="80" y="392" dominant-baseline="central" font-size="9" class="text-secondary">Reactively consume roundReplacements (pre-built by round-precompact in onFinish)</text>
   <text x="80" y="408" dominant-baseline="central" font-size="9" class="text-secondary">K_RECENT_ROUNDS_RAW=1 protected: latest 1 finished round + in-progress (2 raw rounds total)</text>
-  <text x="80" y="424" dominant-baseline="central" font-size="9" font-weight="600" class="text-primary">Replace (user, assistant) pair with single user-role round summary message</text>
+  <text x="80" y="424" dominant-baseline="central" font-size="9" font-weight="600" class="text-primary">Keep U_raw; replace only A_raw with assistant-role round summary message</text>
 
   <line x1="400" y1="436" x2="400" y2="454" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
   <text x="410" y="445" dominant-baseline="central" font-size="8" class="text-secondary">still over?</text>

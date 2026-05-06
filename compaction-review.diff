@@ -1,0 +1,1708 @@
+warning: in the working copy of 'packages/backend/src/agent/compaction/__tests__/cross-loop-byte-identity.test.ts', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'packages/backend/src/agent/compaction/round-precompact.ts', LF will be replaced by CRLF the next time Git touches it
+diff --git a/packages/backend/src/agent/agent-round.ts b/packages/backend/src/agent/agent-round.ts
+index 997cf35..1467022 100644
+--- a/packages/backend/src/agent/agent-round.ts
++++ b/packages/backend/src/agent/agent-round.ts
+@@ -274,8 +274,8 @@ export async function runAgentRound(params: AgentRoundParams): Promise<AgentRoun
+   //    - tool / stage 层：buildResult 的 raw case 内部调用 restorePriorCompactionsUI
+   //                       按 checkpoint.compactedToolIds / compactedStageIds 套缓存
+   //    输出的 initialModelMessages 状态 ≡ Rn 末 LLM 看到的状态，
+-  //    crCandidates 的 startUI/lengthUI 基于还原后 UIMessage 布局，位置天然正确
+-  const { initialModelMessages, summarizedRoundCount, crCandidates, setupCompactedRounds } =
++  //    roundReplacements 的 roundStart 基于还原后 UIMessage 布局，位置天然正确
++  const { initialModelMessages, summarizedRoundCount, roundReplacements, setupCompactedRounds } =
+     await prepareInitialMessages(messages, compactionMap, compactionDeps, checkpoint);
+ 
+   log.info("stream.messages_prepared", {
+@@ -283,15 +283,15 @@ export async function runAgentRound(params: AgentRoundParams): Promise<AgentRoun
+     inputMessages: messages.length,
+     modelMessages: initialModelMessages.length,
+     summarizedRoundCount,
+-    crCandidates: crCandidates.length,
++    roundReplacements: roundReplacements.length,
+     setupCompactedRounds,
+     checkpoint,
+   });
+ 
+-  // 2. 创建 step compactor（运行时动态压缩，crCandidates 供 Cr 反应式激活）
++  // 2. 创建 step compactor（运行时动态压缩，roundReplacements 供 Cr 反应式激活）
+   //    checkpoint.lastStepTotalTokens 不再传入 —— 已在本函数开头 seed 到 context.lastStepTotalTokens，
+   //    compact() 通过 getLastStepTotalTokens 读取这同一份。
+-  const stepCompactor = createStepCompactor(compactionDeps, summarizedRoundCount, crCandidates);
++  const stepCompactor = createStepCompactor(compactionDeps, summarizedRoundCount, roundReplacements);
+ 
+   // 3. 构建 agent
+   const agent = await createAgent({
+diff --git a/packages/backend/src/agent/compaction/__tests__/cross-loop-byte-identity.test.ts b/packages/backend/src/agent/compaction/__tests__/cross-loop-byte-identity.test.ts
+index 0a028e8..638244c 100644
+--- a/packages/backend/src/agent/compaction/__tests__/cross-loop-byte-identity.test.ts
++++ b/packages/backend/src/agent/compaction/__tests__/cross-loop-byte-identity.test.ts
+@@ -3,7 +3,7 @@
+  *
+  * 目标：Rn 末 Phase 5 Cr 激活的 candidate 和 Rn+1 入口 prepareInitialMessages 的 case "summary"
+  * 输出必须在所有共享层级上字节相等：
+- *   1. UIMessage 层：summaryUI 由同一 helper 构造，parts 内容完全一致（除 id 字段）
++ *   1. UIMessage 层：assistantSummary 由同一 helper 构造，parts 内容完全一致（除 id 字段）
+  *   2. ModelMessage 出口层：两条路径走同样的 toModelMessages + mergeConsecutiveSameRole
+  *      → wire bytes 一致 → Anthropic prompt cache 跨 loop 命中
+  *
+@@ -15,7 +15,9 @@ import { describe, expect, it } from "vitest";
+ import type { ZapvolMessage } from "@zapvol/common";
+ 
+ import type { CompactionCheckpoint } from "../../types";
++import { toUIMessages } from "../model-to-ui";
+ import { buildRoundSummaryUI, prepareInitialMessages } from "../orchestrator";
++import { applyRoundReplacements } from "../step-compactor";
+ import type { CompactionDeps, MessageCompaction } from "../types";
+ 
+ // ============================================================================
+@@ -97,7 +99,7 @@ function expectUISummaryEqual(
+ 
+ describe("cross-loop byte-identity 不变量", () => {
+   it("buildRoundSummaryUI 同 compaction 多次调用产出 deep-equal UIMessage（除 id 字段）", () => {
+-    // 不变量：同一 MessageCompaction 在 Path A (CrCandidate.summaryUI) 和
++    // 不变量：同一 MessageCompaction 在 Path A (RoundReplacement.assistantSummary) 和
+     // Path B (case "summary" emit) 都通过 buildRoundSummaryUI 构造 → parts 字节相等。
+     const compaction: MessageCompaction = {
+       roundSummary: {
+@@ -117,9 +119,9 @@ describe("cross-loop byte-identity 不变量", () => {
+     expectUISummaryEqual(a, b);
+   });
+ 
+-  it("CrCandidate.summaryUI ≡ 后续轮 prepareInitialMessages case 'summary' emit 的 UIMessage（结构性相等）", async () => {
++  it("RoundReplacement.assistantSummary ≡ 后续轮 prepareInitialMessages case 'summary' emit 的 UIMessage（结构性相等）", async () => {
+     // 场景：5 rounds，R1 是最旧 raw round（有 summaryTokens）。
+-    //   call1 (Rn 视角)：empty checkpoint → R1 raw → candidate.summaryUI 持 R1 摘要
++    //   call1 (Rn 视角)：empty checkpoint → R1 raw → candidate.assistantSummary 持 R1 摘要
+     //   call2 (Rn+1 视角)：checkpoint.compactedRounds.summarized = 1 → R1 是 "summary" 状态
+     //                    → buildResult case "summary" 通过同一 buildRoundSummaryUI 构造
+     // 两条路径产出同结构 UIMessage 是 cross-loop 字节相等的根本前提。
+@@ -128,18 +130,18 @@ describe("cross-loop byte-identity 不变量", () => {
+     const deps = createDeps(100_000);
+ 
+     const call1 = await prepareInitialMessages(messages, compactionMap, deps);
+-    const r1Cand = call1.crCandidates.find((c) => c.roundIndex === 0);
++    const r1Cand = call1.roundReplacements.find((c) => c.roundIndex === 0);
+     expect(r1Cand).toBeDefined();
+ 
+     // 用同 compaction 构造一次 UIMessage（模拟 case "summary" 走的同一路径）
+     const r1Compaction = compactionMap.get("a1")!;
+     const refSummary = buildRoundSummaryUI(r1Compaction);
+ 
+-    expectUISummaryEqual(r1Cand!.summaryUI, refSummary);
++    expectUISummaryEqual(r1Cand!.assistantSummary, refSummary);
+   });
+ 
+   it("候选与 case 'summary' emit 的最终 ModelMessage 在隔离上下文中字节相等", async () => {
+-    // 验证：把 candidate.summaryUI 单独放进一个无邻接 user 的 UIMessage 数组（避免 merge 影响）
++    // 验证：把 candidate.assistantSummary 单独放进一个无邻接 user 的 UIMessage 数组（避免 merge 影响）
+     // 经 toModelMessages 后，与同 compaction 走 buildRoundSummaryUI 的输出，wire 字节一致。
+     const compaction: MessageCompaction = {
+       roundSummary: {
+@@ -184,31 +186,37 @@ describe("cross-loop byte-identity 不变量", () => {
+     expect(text).toContain("r1-special.md");
+   });
+ 
+-  it("CrCandidate.lengthUI 恒为 2（round 在 UIMessage 层 = user + assistant）", async () => {
++  it("RoundReplacement 字段齐全（roundIndex/roundStart/assistantSummary/tokenReduction）", async () => {
++    // ROUND_UI_SPAN=2 是模块级常量（state-machine §8.5.1 不变量），不在 per-entry 字段。
+     const messages = createMessages(5);
+     const compactionMap = createCompactionMap(5);
+     const deps = createDeps(100_000);
+ 
+     const result = await prepareInitialMessages(messages, compactionMap, deps);
+-    expect(result.crCandidates.length).toBeGreaterThan(0);
+-    for (const cand of result.crCandidates) {
+-      expect(cand.lengthUI).toBe(2);
++    expect(result.roundReplacements.length).toBeGreaterThan(0);
++    for (const pc of result.roundReplacements) {
++      expect(typeof pc.roundIndex).toBe("number");
++      expect(typeof pc.roundStart).toBe("number");
++      expect(pc.assistantSummary).toBeDefined();
++      expect(typeof pc.tokenReduction).toBe("number");
+     }
+   });
+ 
+-  it("summaryUI 是 user-role 含单条 text part，preamble 含 framework marker", async () => {
++  it("assistantSummary 是 assistant-role 含单条 text part，preamble 含 framework marker", async () => {
++    // state-machine §8.5.1：Cr summary 改为 assistant-role（替换 raw assistant，
++    // 保留 raw user）—— U/A 严格交替，避免 mergeConsecutiveSameRole 触发。
+     const messages = createMessages(3);
+     const compactionMap = createCompactionMap(3);
+     const deps = createDeps(100_000);
+ 
+     const result = await prepareInitialMessages(messages, compactionMap, deps);
+-    expect(result.crCandidates.length).toBeGreaterThan(0);
++    expect(result.roundReplacements.length).toBeGreaterThan(0);
+ 
+-    for (const cand of result.crCandidates) {
+-      expect(cand.summaryUI.role).toBe("user");
+-      expect(Array.isArray(cand.summaryUI.parts)).toBe(true);
+-      expect(cand.summaryUI.parts.length).toBe(1);
+-      const part = cand.summaryUI.parts[0] as { type: string; text: string };
++    for (const cand of result.roundReplacements) {
++      expect(cand.assistantSummary.role).toBe("assistant");
++      expect(Array.isArray(cand.assistantSummary.parts)).toBe(true);
++      expect(cand.assistantSummary.parts.length).toBe(1);
++      const part = cand.assistantSummary.parts[0] as { type: string; text: string };
+       expect(part.type).toBe("text");
+       expect(typeof part.text).toBe("string");
+       // 含 framework-injected preamble（filterExistingSummaries 据此识别）
+@@ -222,13 +230,13 @@ describe("cross-loop byte-identity 不变量", () => {
+     const deps = createDeps(100_000);
+ 
+     const result = await prepareInitialMessages(messages, compactionMap, deps);
+-    expect(result.crCandidates.length).toBeGreaterThanOrEqual(2);
++    expect(result.roundReplacements.length).toBeGreaterThanOrEqual(2);
+ 
+-    const r1 = result.crCandidates.find((c) => c.roundIndex === 0)!;
+-    const r2 = result.crCandidates.find((c) => c.roundIndex === 1)!;
++    const r1 = result.roundReplacements.find((c) => c.roundIndex === 0)!;
++    const r2 = result.roundReplacements.find((c) => c.roundIndex === 1)!;
+ 
+-    const text1 = (r1.summaryUI.parts[0] as { text: string }).text;
+-    const text2 = (r2.summaryUI.parts[0] as { text: string }).text;
++    const text1 = (r1.assistantSummary.parts[0] as { text: string }).text;
++    const text2 = (r2.assistantSummary.parts[0] as { text: string }).text;
+     expect(text1).toContain("result 1");
+     expect(text2).toContain("result 2");
+     expect(text1).not.toBe(text2);
+@@ -244,7 +252,7 @@ describe("cross-loop byte-identity 不变量", () => {
+ 
+     // Path A: empty checkpoint → R1 走 case "raw" → 产出 candidate
+     const callA = await prepareInitialMessages(messages, compactionMap, deps);
+-    const r1Candidate = callA.crCandidates.find((c) => c.roundIndex === 0)!;
++    const r1Candidate = callA.roundReplacements.find((c) => c.roundIndex === 0)!;
+ 
+     // Path B: checkpoint.summarized=1 → R1 走 case "summary"。
+     // 但 case "summary" 直接 push 到 uiMessages，没单独暴露这条 UIMessage。
+@@ -258,7 +266,135 @@ describe("cross-loop byte-identity 不变量", () => {
+     await prepareInitialMessages(messages, compactionMap, deps, checkpoint);
+     const refSummary = buildRoundSummaryUI(compactionMap.get("a1")!);
+ 
+-    // 不变量：candidate.summaryUI 和 case "summary" 走的 buildRoundSummaryUI 输出结构相等
+-    expectUISummaryEqual(r1Candidate.summaryUI, refSummary);
++    // 不变量：candidate.assistantSummary 和 case "summary" 走的 buildRoundSummaryUI 输出结构相等
++    expectUISummaryEqual(r1Candidate.assistantSummary, refSummary);
++  });
++
++  // ==========================================================================
++  // Cr replay alignment 回归测试（state-machine §8.5.1 关键不变量）
++  // ==========================================================================
++
++  it("toModelMessages 不再合并 summary 与 raw user：U/A 严格交替", async () => {
++    // 关键回归：旧版 user-role summary 与紧邻 raw user 在 toModelMessages 内被
++    // mergeConsecutiveSameRole 合并，导致跨 step replay 时 roundStart 错位。
++    // 新版 assistant-role summary 替换 raw assistant，U/A 严格交替，merge 不触发。
++    const messages = createMessages(4); // R1-R4 + tail user
++    const compactionMap = createCompactionMap(4);
++    const deps = createDeps(100_000);
++
++    // checkpoint.summarized=1 → R1 是 summary，R2-R4 raw
++    const checkpoint: CompactionCheckpoint = {
++      compactedRounds: { summarized: 1, dropped: 0 },
++      compactedToolIds: [],
++      compactedStageIds: [],
++      lastStepTotalTokens: 100,
++    };
++    const result = await prepareInitialMessages(messages, compactionMap, deps, checkpoint);
++
++    // 不变量：相邻 ModelMessage role 严格交替（user/assistant/user/assistant/...）
++    for (let i = 0; i < result.initialModelMessages.length - 1; i++) {
++      const cur = result.initialModelMessages[i].role;
++      const next = result.initialModelMessages[i + 1].role;
++      // 跳过 system / tool（本测试场景无 tool）
++      if ((cur === "user" || cur === "assistant") && (next === "user" || next === "assistant")) {
++        expect(cur).not.toBe(next);
++      }
++    }
++  });
++
++  it("Cr applyRoundReplacements 在 toModelMessages roundtrip 后仍正确对齐 roundStart", async () => {
++    // 关键回归（解决 #1 critical bug）：模拟 step-compactor.replayAllUI 的入口链路 ——
++    //   prepareInitialMessages → toModelMessages（伪 wire）→ toUIMessages → applyRoundReplacements
++    // 验证替换的是目标 round 的 raw assistant（位置 roundStart+1），保留 raw user（位置 roundStart），
++    // tail 消息不丢，长度不变。
++    const messages = createMessages(4); // R1-R4 + tail "new question"
++    const compactionMap = createCompactionMap(4);
++    const deps = createDeps(100_000);
++
++    const checkpoint: CompactionCheckpoint = {
++      compactedRounds: { summarized: 1, dropped: 0 }, // R1 summary
++      compactedToolIds: [],
++      compactedStageIds: [],
++      lastStepTotalTokens: 100,
++    };
++    const { initialModelMessages, roundReplacements } = await prepareInitialMessages(
++      messages,
++      compactionMap,
++      deps,
++      checkpoint,
++    );
++
++    // R2 应有 candidate（R3 也可能；R4 受 K_RECENT 保护）
++    const r2Cand = roundReplacements.find((c) => c.roundIndex === 1);
++    expect(r2Cand).toBeDefined();
++
++    // 模拟 replayAllUI 入口：raw stepMessages → UIMessage[]
++    const ui = toUIMessages(initialModelMessages);
++    const beforeLen = ui.length;
++
++    // 应用 R2 candidate
++    const after = applyRoundReplacements(ui, [r2Cand!], 1);
++
++    // 不变量 1：长度不变（保留 raw user，仅替换 raw assistant）
++    expect(after.length).toBe(beforeLen);
++
++    // 不变量 2：roundStart 位仍是 raw user（R2.user，文本含 "question 2"）
++    const userAtStart = after[r2Cand!.roundStart];
++    expect(userAtStart.role).toBe("user");
++    const userText = JSON.stringify(userAtStart.parts);
++    expect(userText).toContain("question 2");
++
++    // 不变量 3：roundStart+1 位被替换为 assistant summary（含 framework marker + R2 数据）
++    const summaryAtNext = after[r2Cand!.roundStart + 1];
++    expect(summaryAtNext.role).toBe("assistant");
++    const summaryText = (summaryAtNext.parts[0] as { text: string }).text;
++    expect(summaryText).toContain("compacted to save context");
++    expect(summaryText).toContain("result 2");
++
++    // 不变量 4：tail（最后一条 "new question"）仍存在且未被错位影响
++    const tail = after[after.length - 1];
++    expect(tail.role).toBe("user");
++    expect(JSON.stringify(tail.parts)).toContain("new question");
++  });
++
++  it("多 candidate 连续应用：所有 roundStart 直接生效（cumulativeDelta=0），tail 保留", async () => {
++    const messages = createMessages(5); // R1-R5 + tail
++    const compactionMap = createCompactionMap(5);
++    const deps = createDeps(100_000);
++
++    const checkpoint: CompactionCheckpoint = {
++      compactedRounds: { summarized: 1, dropped: 0 }, // R1 summary
++      compactedToolIds: [],
++      compactedStageIds: [],
++      lastStepTotalTokens: 100,
++    };
++    const { initialModelMessages, roundReplacements } = await prepareInitialMessages(
++      messages,
++      compactionMap,
++      deps,
++      checkpoint,
++    );
++    expect(roundReplacements.length).toBeGreaterThanOrEqual(2); // 至少 R2, R3 可压
++
++    const ui = toUIMessages(initialModelMessages);
++    const after = applyRoundReplacements(ui, roundReplacements, roundReplacements.length);
++
++    // 长度不变（每个 candidate 都 1:1 替换，不挤压数组）
++    expect(after.length).toBe(ui.length);
++
++    // 每个 candidate 的 roundStart+1 位都是 assistant summary
++    for (const cand of roundReplacements) {
++      const summaryAt = after[cand.roundStart + 1];
++      expect(summaryAt.role).toBe("assistant");
++      const text = (summaryAt.parts[0] as { text: string }).text;
++      expect(text).toContain("compacted to save context");
++      // raw user 在 roundStart 位保留
++      expect(after[cand.roundStart].role).toBe("user");
++    }
++
++    // tail 最后一条仍是 "new question" user
++    const tail = after[after.length - 1];
++    expect(tail.role).toBe("user");
++    expect(JSON.stringify(tail.parts)).toContain("new question");
+   });
+ });
+diff --git a/packages/backend/src/agent/compaction/__tests__/orchestrator.test.ts b/packages/backend/src/agent/compaction/__tests__/orchestrator.test.ts
+index acfb199..6c4911d 100644
+--- a/packages/backend/src/agent/compaction/__tests__/orchestrator.test.ts
++++ b/packages/backend/src/agent/compaction/__tests__/orchestrator.test.ts
+@@ -118,11 +118,11 @@ describe("prepareInitialMessages", () => {
+       expect(result.initialModelMessages.length).toBeGreaterThan(0);
+       // 仅非保护 raw round 有 fallback（最新 K_RECENT_ROUNDS_RAW 轮不入 fallback 队列）
+       const compactableCount = totalRounds - K_RECENT_ROUNDS_RAW;
+-      expect(result.crCandidates.length).toBe(compactableCount);
++      expect(result.roundReplacements.length).toBe(compactableCount);
+       // candidates 从旧到新排列（按 UIMessage 索引）
+-      expect(result.crCandidates[0].startUI).toBeLessThan(result.crCandidates[1].startUI);
++      expect(result.roundReplacements[0].roundStart).toBeLessThan(result.roundReplacements[1].roundStart);
+       // 不应包含最新 K_RECENT_ROUNDS_RAW 个（idx >= total - K）；R_1 (idx=0) 现在也是候选
+-      for (const fb of result.crCandidates) {
++      for (const fb of result.roundReplacements) {
+         expect(fb.roundIndex).toBeGreaterThanOrEqual(0);
+         expect(fb.roundIndex).toBeLessThan(totalRounds - K_RECENT_ROUNDS_RAW);
+       }
+@@ -136,7 +136,7 @@ describe("prepareInitialMessages", () => {
+       const result = await prepareInitialMessages(messages, compactionMap, deps);
+ 
+       expect(result.summarizedRoundCount).toBe(0);
+-      expect(result.crCandidates.length).toBe(0);
++      expect(result.roundReplacements.length).toBe(0);
+       expect(result.initialModelMessages.length).toBe(1); // 1 条 user ModelMessage
+     });
+   });
+@@ -161,10 +161,10 @@ describe("prepareInitialMessages", () => {
+       // 应该有一些轮次被 summary 替换
+       expect(result.summarizedRoundCount).toBeGreaterThan(0);
+       // 仅非保护 raw round 才有 fallback；候选中部分被 summarize，剩余可能仍有 fallback
+-      expect(result.crCandidates.length).toBeGreaterThanOrEqual(0);
+-      expect(result.crCandidates.length).toBeLessThan(totalRounds);
++      expect(result.roundReplacements.length).toBeGreaterThanOrEqual(0);
++      expect(result.roundReplacements.length).toBeLessThan(totalRounds);
+       // 不应包含最新 K_RECENT_ROUNDS_RAW 个
+-      for (const fb of result.crCandidates) {
++      for (const fb of result.roundReplacements) {
+         expect(fb.roundIndex).toBeGreaterThanOrEqual(0);
+         expect(fb.roundIndex).toBeLessThan(totalRounds - K_RECENT_ROUNDS_RAW);
+       }
+@@ -193,7 +193,7 @@ describe("prepareInitialMessages", () => {
+       // 受保护 raw 轮**不创建 fallback**（即使有 RoundSummary），
+       // 防止 consumeMoreFallbacks 折叠最新 K 个 round
+       // 候选全部 summarized → 没有非保护 raw round → fallbacks.length = 0
+-      expect(result.crCandidates.length).toBe(0);
++      expect(result.roundReplacements.length).toBe(0);
+     });
+ 
+     it("极端超预算时，summary 后仍超预算 → 最旧（非保护）summary 被 dropped", async () => {
+@@ -264,7 +264,7 @@ describe("prepareInitialMessages", () => {
+       // candidate 轮可压缩，根据 lastStepTotalTokens 决定压几个
+       expect(result.summarizedRoundCount).toBeLessThanOrEqual(candidateCount);
+       // 受保护 raw 轮不创建 fallback。仅 candidate idx 可能有 fallback
+-      expect(result.crCandidates.length).toBeLessThanOrEqual(candidateCount);
++      expect(result.roundReplacements.length).toBeLessThanOrEqual(candidateCount);
+     });
+ 
+     it("Phase 1 替换后仍超预算，Phase 2 丢弃最旧的 summary 直到低于阈值", async () => {
+@@ -291,7 +291,7 @@ describe("prepareInitialMessages", () => {
+     });
+   });
+ 
+-  describe("crCandidates", () => {
++  describe("roundReplacements", () => {
+     it("从旧到新排列", async () => {
+       // 8 rounds → (total-K) 个非保护候选有 fallback
+       const totalRounds = 8;
+@@ -302,25 +302,27 @@ describe("prepareInitialMessages", () => {
+       const result = await prepareInitialMessages(messages, compactionMap, deps);
+ 
+       const compactableCount = totalRounds - K_RECENT_ROUNDS_RAW;
+-      expect(result.crCandidates.length).toBe(compactableCount);
+-      for (let i = 1; i < result.crCandidates.length; i++) {
+-        expect(result.crCandidates[i].startUI).toBeGreaterThan(result.crCandidates[i - 1].startUI);
++      expect(result.roundReplacements.length).toBe(compactableCount);
++      for (let i = 1; i < result.roundReplacements.length; i++) {
++        expect(result.roundReplacements[i].roundStart).toBeGreaterThan(result.roundReplacements[i - 1].roundStart);
+       }
+     });
+ 
+-    it("每个 candidate 的 startUI/lengthUI 字段满足不变量（lengthUI 恒为 2，summaryUI 是 user-role UIMessage）", async () => {
++    it("每个 RoundReplacement 的 roundStart/assistantSummary 字段满足不变量（assistant-role UIMessage）", async () => {
++      // state-machine §8.5.1：Cr summary 是 assistant-role —— 替换 raw assistant 位，
++      // 保留 raw user 位；U/A 严格交替避免 mergeConsecutiveSameRole 触发。
++      // ROUND_UI_SPAN=2 是模块常量不在 per-entry 字段。
+       const messages = createMessages(3);
+       const compactionMap = createCompactionMap(3);
+       const deps = createDeps(100_000);
+ 
+       const result = await prepareInitialMessages(messages, compactionMap, deps);
+ 
+-      for (const cand of result.crCandidates) {
+-        expect(cand.startUI).toBeGreaterThanOrEqual(0);
+-        expect(cand.lengthUI).toBe(2); // round 在 UIMessage 层恒为 2 条 (user + assistant)
+-        expect(cand.tokenReduction).toBeGreaterThan(0);
+-        expect(cand.summaryUI.role).toBe("user");
+-        expect(Array.isArray(cand.summaryUI.parts)).toBe(true);
++      for (const pc of result.roundReplacements) {
++        expect(pc.roundStart).toBeGreaterThanOrEqual(0);
++        expect(pc.tokenReduction).toBeGreaterThan(0);
++        expect(pc.assistantSummary.role).toBe("assistant");
++        expect(Array.isArray(pc.assistantSummary.parts)).toBe(true);
+       }
+     });
+ 
+@@ -336,7 +338,7 @@ describe("prepareInitialMessages", () => {
+       // 被 summary 替换的轮次 + raw 轮次的 fallback = 总轮次
+       // fallback 只有 raw 轮次的
+       const summaryCount = result.summarizedRoundCount;
+-      const fallbackCount = result.crCandidates.length;
++      const fallbackCount = result.roundReplacements.length;
+       expect(summaryCount + fallbackCount).toBeLessThanOrEqual(5);
+     });
+   });
+@@ -355,11 +357,11 @@ describe("prepareInitialMessages", () => {
+       expect(result1.summarizedRoundCount).toBe(0);
+ 
+       // lastStepTotalTokens 超 budget → 触发压缩（summary 或 dropped）
++      // state-machine §8.5.1：summary 形态保留 raw user，仅替换 raw assistant，所以
++      // initialModelMessages 的条数不会因 summary 而减少（仅 dropped 才减少）。
++      // 改为校验 summarizedRoundCount > 0，反映"压缩决策已做"的语义。
+       const result2 = await prepareInitialMessages(messages, compactionMap, deps, checkpoint(budget + 20_000));
+-      // 压缩发生了：output messages 比未压缩短
+-      const totalOutputMessages = result2.initialModelMessages.length;
+-      const noCompactionResult = await prepareInitialMessages(messages, compactionMap, deps, checkpoint(1000));
+-      expect(totalOutputMessages).toBeLessThan(noCompactionResult.initialModelMessages.length);
++      expect(result2.summarizedRoundCount).toBeGreaterThan(0);
+     });
+ 
+     it("无 lastStepTotalTokens 时 fallback 为 estimateTokens(全量)", async () => {
+diff --git a/packages/backend/src/agent/compaction/__tests__/step-compactor.test.ts b/packages/backend/src/agent/compaction/__tests__/step-compactor.test.ts
+index e0dfeea..1400344 100644
+--- a/packages/backend/src/agent/compaction/__tests__/step-compactor.test.ts
++++ b/packages/backend/src/agent/compaction/__tests__/step-compactor.test.ts
+@@ -8,8 +8,8 @@ import { computeBudget } from "../budget";
+ import { K_RECENT_ROUNDS_RAW } from "../config";
+ import { ContextLengthError } from "../tiers/drop";
+ import { prepareInitialMessages } from "../orchestrator";
+-import { applyCrCandidates, createStepCompactor } from "../step-compactor";
+-import type { CompactionDeps, CrCandidate, MessageCompaction } from "../types";
++import { applyRoundReplacements, createStepCompactor } from "../step-compactor";
++import type { CompactionDeps, RoundReplacement, MessageCompaction } from "../types";
+ 
+ /** Build a checkpoint with only lastStepTotalTokens set (common test pattern). */
+ function checkpoint(lastStepTotalTokens: number): CompactionCheckpoint {
+@@ -134,10 +134,10 @@ describe("createStepCompactor", () => {
+ });
+ 
+ // ============================================================================
+-// crCandidates 集成
++// roundReplacements 集成
+ // ============================================================================
+ 
+-describe("crCandidates 滑动降级", () => {
++describe("roundReplacements 滑动降级", () => {
+   it("prepareInitialMessages 为非保护 raw round 生成 fallback", async () => {
+     // 8 rounds → totalRounds - K_RECENT_ROUNDS_RAW 个非保护候选（含 idx 0）有 fallback
+     const totalRounds = 8;
+@@ -148,35 +148,35 @@ describe("crCandidates 滑动降级", () => {
+     const result = await prepareInitialMessages(messages, compactionMap, deps);
+ 
+     const compactableCount = totalRounds - K_RECENT_ROUNDS_RAW;
+-    expect(result.crCandidates.length).toBe(compactableCount);
+-
+-    // 每个 candidate 有正确的结构
+-    for (const cand of result.crCandidates) {
+-      expect(cand.startUI).toBeGreaterThanOrEqual(0);
+-      expect(cand.lengthUI).toBe(2); // round 在 UIMessage 层恒为 2 条 (user + assistant)
+-      expect(cand.summaryUI.role).toBe("user");
+-      expect(Array.isArray(cand.summaryUI.parts)).toBe(true);
+-      expect(cand.tokenReduction).toBeGreaterThan(0);
++    expect(result.roundReplacements.length).toBe(compactableCount);
++
++    // 每个 replacement 有正确的结构
++    for (const pc of result.roundReplacements) {
++      expect(pc.roundStart).toBeGreaterThanOrEqual(0);
++      // state-machine §8.5.1：summary 是 assistant-role（替换 raw assistant 位）；
++      // ROUND_UI_SPAN=2 是模块常量，不在 per-entry 字段
++      expect(pc.assistantSummary.role).toBe("assistant");
++      expect(Array.isArray(pc.assistantSummary.parts)).toBe(true);
++      expect(pc.tokenReduction).toBeGreaterThan(0);
+       // 状态机 §8.4.4.2：不应包含最新 K_RECENT_ROUNDS_RAW 个
+-      expect(cand.roundIndex).toBeGreaterThanOrEqual(0);
+-      expect(cand.roundIndex).toBeLessThan(totalRounds - K_RECENT_ROUNDS_RAW);
++      expect(pc.roundIndex).toBeGreaterThanOrEqual(0);
++      expect(pc.roundIndex).toBeLessThan(totalRounds - K_RECENT_ROUNDS_RAW);
+     }
+   });
+ 
+-  it("candidate 的 startUI/lengthUI 满足不变量（lengthUI=2，序列化前缀位置正确）", async () => {
++  it("replacement 的 roundStart 满足不变量（序列化前缀位置正确，从旧到新严格递增）", async () => {
+     const messages = createMessages(5);
+     const compactionMap = createCompactionMap(5);
+     const deps = createDeps(100_000);
+ 
+     const result = await prepareInitialMessages(messages, compactionMap, deps);
+ 
+-    for (const cand of result.crCandidates) {
+-      expect(cand.lengthUI).toBe(2);
+-      expect(cand.startUI).toBeGreaterThanOrEqual(0);
++    for (const pc of result.roundReplacements) {
++      expect(pc.roundStart).toBeGreaterThanOrEqual(0);
+     }
+     // candidates 在 UIMessage 索引上严格递增
+-    for (let i = 1; i < result.crCandidates.length; i++) {
+-      expect(result.crCandidates[i].startUI).toBeGreaterThan(result.crCandidates[i - 1].startUI);
++    for (let i = 1; i < result.roundReplacements.length; i++) {
++      expect(result.roundReplacements[i].roundStart).toBeGreaterThan(result.roundReplacements[i - 1].roundStart);
+     }
+   });
+ 
+@@ -191,7 +191,7 @@ describe("crCandidates 滑动降级", () => {
+     const result = await prepareInitialMessages(messages, compactionMap, deps, checkpoint(lastStepTotalTokens));
+ 
+     // summary + fallback 不超过总轮数
+-    expect(result.summarizedRoundCount + result.crCandidates.length).toBeLessThanOrEqual(totalRounds);
++    expect(result.summarizedRoundCount + result.roundReplacements.length).toBeLessThanOrEqual(totalRounds);
+     // 有 summary 说明确实触发了压缩
+     expect(result.summarizedRoundCount).toBeGreaterThan(0);
+   });
+@@ -258,7 +258,7 @@ describe("compactRounds 滑动降级", () => {
+     // 超 budget，需替换部分非保护轮
+     const lastStepTotalTokens = budget + reductionPerRound * 1 + 500;
+ 
+-    const { initialModelMessages, summarizedRoundCount, crCandidates } = await prepareInitialMessages(
++    const { initialModelMessages, summarizedRoundCount, roundReplacements } = await prepareInitialMessages(
+       messages,
+       compactionMap,
+       deps,
+@@ -266,16 +266,16 @@ describe("compactRounds 滑动降级", () => {
+     );
+ 
+     // 有非保护 raw round → 有 fallback
+-    expect(crCandidates.length).toBeGreaterThan(0);
++    expect(roundReplacements.length).toBeGreaterThan(0);
+ 
+     // 不应包含保护 round（最新 K_RECENT_ROUNDS_RAW 个 round；R_1 idx=0 现也是候选）
+-    for (const fb of crCandidates) {
++    for (const fb of roundReplacements) {
+       expect(fb.roundIndex).toBeGreaterThanOrEqual(0);
+       expect(fb.roundIndex).toBeLessThan(totalRounds - K_RECENT_ROUNDS_RAW);
+     }
+ 
+-    // 用 crCandidates 创建 step compactor，传真实 summarizedRoundCount
+-    const compact = createStepCompactor(deps, summarizedRoundCount, crCandidates);
++    // 用 roundReplacements 创建 step compactor，传真实 summarizedRoundCount
++    const compact = createStepCompactor(deps, summarizedRoundCount, roundReplacements);
+ 
+     // 模拟超预算
+     tokens.value = budget + 2000;
+@@ -294,9 +294,9 @@ describe("compactRounds 滑动降级", () => {
+     const tokens: TokenRef = {};
+     const deps = createDeps(200_000, tokens);
+ 
+-    const { initialModelMessages, crCandidates } = await prepareInitialMessages(messages, compactionMap, deps);
++    const { initialModelMessages, roundReplacements } = await prepareInitialMessages(messages, compactionMap, deps);
+ 
+-    const compact = createStepCompactor(deps, 0, [...crCandidates]);
++    const compact = createStepCompactor(deps, 0, [...roundReplacements]);
+ 
+     // 超大 token + 受保护轮无法压缩 → D2 抛错（agent 主循环必须处理）
+     tokens.value = 1_000_000; // 远超任何合理 budget
+@@ -311,19 +311,23 @@ describe("compactRounds 滑动降级", () => {
+     const tokens: TokenRef = {};
+     const deps = createDeps(200_000, tokens);
+ 
+-    const { initialModelMessages, crCandidates } = await prepareInitialMessages(messages, compactionMap, deps);
++    const { initialModelMessages, roundReplacements } = await prepareInitialMessages(messages, compactionMap, deps);
+ 
+-    expect(crCandidates.length).toBeGreaterThan(0);
++    expect(roundReplacements.length).toBeGreaterThan(0);
+ 
+-    const compact = createStepCompactor(deps, 0, [...crCandidates]);
++    const compact = createStepCompactor(deps, 0, [...roundReplacements]);
+ 
+     // 刚刚超一点 budget（target≈30K）→ 1 fallback (9.8K reduction) 就够
+     tokens.value = 38000; // 略 > budget 35.4K
+     const result = await compact.apply(initialModelMessages);
+ 
+-    // fallbacks 应该只消费了 1 个（不是全部）；result 比原始少几条 messages
+-    expect(result.messages.length).toBeLessThan(initialModelMessages.length);
+-    expect(compact.roundCompactedCount).toBeLessThan(crCandidates.length);
++    // 部分激活、未触发 D2：roundCompactedCount > 0 但 < total candidates
++    expect(compact.roundCompactedCount).toBeGreaterThan(0);
++    expect(compact.roundCompactedCount).toBeLessThan(roundReplacements.length);
++    // state-machine §8.5.1：Cr 替换 raw assistant 不改变消息数（保留 raw user），所以
++    // result.messages.length 与 initialModelMessages.length 相等是预期行为；只在 dropped
++    // 路径才会缩短。本测试场景仅 Cr 激活，长度等价。
++    expect(result.messages.length).toBe(initialModelMessages.length);
+   });
+ });
+ 
+@@ -338,9 +342,9 @@ describe("三级级联", () => {
+     const tokens: TokenRef = { value: 100 };
+     const deps = createDeps(100_000, tokens);
+ 
+-    const { initialModelMessages, crCandidates } = await prepareInitialMessages(messages, compactionMap, deps);
++    const { initialModelMessages, roundReplacements } = await prepareInitialMessages(messages, compactionMap, deps);
+ 
+-    const compact = createStepCompactor(deps, 0, crCandidates);
++    const compact = createStepCompactor(deps, 0, roundReplacements);
+ 
+     // 100 tokens 远低于 20K budget
+     const result = await compact.apply(initialModelMessages);
+@@ -355,16 +359,17 @@ describe("三级级联", () => {
+     const tokens: TokenRef = {};
+     const deps = createDeps(200_000, tokens); // budget≈35.4K target≈30K
+ 
+-    const { initialModelMessages, crCandidates } = await prepareInitialMessages(messages, compactionMap, deps);
++    const { initialModelMessages, roundReplacements } = await prepareInitialMessages(messages, compactionMap, deps);
+ 
+-    const compact = createStepCompactor(deps, 0, [...crCandidates]);
++    const compact = createStepCompactor(deps, 0, [...roundReplacements]);
+ 
+     // 刚超 budget → Cr 消费 1 个 fallback（9.5K 节省）够回到 target
+     tokens.value = 38000;
+-    const result = await compact.apply(initialModelMessages);
++    const result = await compact.apply(initialModelMessages); // 不抛 ContextLengthError 即通过
+ 
+-    expect(result.messages.length).toBeLessThan(initialModelMessages.length);
+-    expect(result.messages.length).toBeGreaterThan(0);
++    // 不抛 D2 → 走完 Cr 后 result 拿到（messages 长度不变，因 Cr 仅替换 assistant 位）
++    expect(compact.roundCompactedCount).toBeGreaterThan(0);
++    expect(result.messages.length).toBe(initialModelMessages.length);
+   });
+ });
+ 
+@@ -381,21 +386,22 @@ describe("边界场景", () => {
+     expect(result.messages).toEqual([]);
+   });
+ 
+-  it("只有 initial 消息（initialCount = 消息总数）", async () => {
++  it("只有 initial 消息（prefix = 消息总数）", async () => {
+     const tokens: TokenRef = { value: 999_999 };
+     const deps = createDeps(100_000, tokens);
+-    // initialCount = 2 但只有 2 条消息 → pending 为空
+-    const compact = createStepCompactor(deps, 2, []);
++    // summarizedRoundCount=1 → prefix UIMessage 数 = 1 × 2 = 2（U_raw + A_summary 对）
++    // 与 messages 总数 2 相等 → pending 为空
++    const compact = createStepCompactor(deps, 1, []);
+ 
+-    // 用 user→assistant 交替（连续同 role 会被 mergeConsecutiveSameRole 合并 → Anthropic API 要求）
++    // U/A 交替：1 个 summarized round 对应 (raw user, summary assistant)
+     const messages: ModelMessage[] = [
+-      { role: "user", content: [{ type: "text", text: "summary 1" }] },
+-      { role: "assistant", content: [{ type: "text", text: "ack 1" }] },
++      { role: "user", content: [{ type: "text", text: "raw user R1" }] },
++      { role: "assistant", content: [{ type: "text", text: "summary R1" }] },
+     ];
+     const result = await compact.apply(messages);
+     // pending 为空 → 走完整 replayAllUI roundtrip 但内容字节一致（无 Cr/Ct/Cs 决策）
+     expect(result.messages).toEqual(messages);
+-    // initialCount=2 → compactedPrefixEnd = 1
++    // prefix UI count = 2 → compactedPrefixEnd = 1（最后一条 prefix UI 的 idx）
+     expect(result.compactedPrefixEnd).toBe(1);
+   });
+ 
+@@ -411,21 +417,22 @@ describe("边界场景", () => {
+ });
+ 
+ // ============================================================================
+-// applyCrCandidates 幂等 + 位置 delta 正确性（UIMessage 层）
++// applyRoundReplacements 幂等 + 位置稳定性（UIMessage 层）
+ // ============================================================================
+ 
+-describe("applyCrCandidates", () => {
+-  function mkCandidate(startUI: number, label: string, roundIndex = 0): CrCandidate {
++describe("applyRoundReplacements", () => {
++  function mkReplacement(roundStart: number, label: string, roundIndex = 0): RoundReplacement {
+     return {
+-      startUI,
+-      lengthUI: 2, // round 在 UIMessage 层恒为 2 条 (user + assistant)
+-      summaryUI: {
++      roundIndex,
++      roundStart,
++      // assistant-role summary（state-machine §8.5.1）：替换 roundStart+1 位的 raw assistant；
++      // U/A 严格交替避免 mergeConsecutiveSameRole 触发
++      assistantSummary: {
+         id: generateId(),
+-        role: "user",
++        role: "assistant",
+         parts: [{ type: "text", text: `[Round summary ${label}]` }],
+       } as UIMessage,
+       tokenReduction: 1000,
+-      roundIndex,
+     };
+   }
+ 
+@@ -452,72 +459,98 @@ describe("applyCrCandidates", () => {
+ 
+   it("count=0 返回原引用", () => {
+     const ui = mkRound("R1");
+-    const cands = [mkCandidate(0, "S1")];
+-    expect(applyCrCandidates(ui, cands, 0)).toBe(ui);
++    const cands = [mkReplacement(0, "S1")];
++    expect(applyRoundReplacements(ui, cands, 0)).toBe(ui);
+   });
+ 
+   it("count>length 只应用到可用数量", () => {
++    // [u-R1, a-R1, tail]：cand roundStart=0 → 保留 ui[0] (u-R1)，替换 ui[1] 为 summary，保留 ui[2] (tail)
+     const ui = [...mkRound("R1"), mkUserUI("tail")];
+-    const cands = [mkCandidate(0, "S1")];
+-    const result = applyCrCandidates(ui, cands, 5); // count > len
+-    expect(result.length).toBe(2); // 3 - 2 + 1
+-    const summaryText = (result[0].parts[0] as { text: string }).text;
++    const cands = [mkReplacement(0, "S1")];
++    const result = applyRoundReplacements(ui, cands, 5); // count > len
++    expect(result.length).toBe(3); // 长度不变
++    expect(result[0]).toBe(ui[0]); // raw user 保留
++    expect(result[1].role).toBe("assistant"); // summary 是 assistant
++    const summaryText = (result[1].parts[0] as { text: string }).text;
+     expect(summaryText).toContain("S1");
++    expect(result[2]).toBe(ui[2]); // tail untouched
+   });
+ 
+-  it("单 candidate 替换：2 条 round → 1 条 summary UIMessage", () => {
+-    // [tail, u1, a1, tail2]  → 把 idx 1..2 (R1) 替换成 1 条 summary
++  it("单 candidate 替换：保留 user_R1，仅替换 assistant_R1 为 summary", () => {
++    // [tail0, u-R1, a-R1, tail2]: replacement roundStart=1, ROUND_UI_SPAN=2
++    // → 保留 idx 1 (u-R1)，替换 idx 2 (a-R1) 为 summary，长度不变
+     const ui = [mkUserUI("tail0"), ...mkRound("R1"), mkUserUI("tail2")];
+-    const cands = [mkCandidate(1, "S1")]; // startUI=1, lengthUI=2
+-    const result = applyCrCandidates(ui, cands, 1);
+-    expect(result.length).toBe(3); // 4 - 2 + 1
++    const cands = [mkReplacement(1, "S1")];
++    const result = applyRoundReplacements(ui, cands, 1);
++    expect(result.length).toBe(4); // 长度不变
+     expect(result[0]).toBe(ui[0]); // tail0 untouched
+-    const summaryText = (result[1].parts[0] as { text: string }).text;
+-    expect(summaryText).toContain("S1");
+-    expect(result[2]).toBe(ui[3]); // tail2 untouched
++    expect(result[1]).toBe(ui[1]); // u-R1 保留（raw user 不动）
++    expect(result[2].role).toBe("assistant"); // summary 是 assistant
++    expect((result[2].parts[0] as { text: string }).text).toContain("S1");
++    expect(result[3]).toBe(ui[3]); // tail2 untouched
+   });
+ 
+-  it("多 candidate 顺序应用：delta 累加正确（lengthUI=2 → delta 每次累加 1）", () => {
+-    // 初始: [p0, u1, a1, u2, a2, tail] (length=6, idx 0..5)
+-    // cand1 startUI=1, lengthUI=2 (R1)
+-    // cand2 startUI=3, lengthUI=2 (R2)
++  it("多 candidate 顺序应用：cumulativeDelta 恒 0（数组长度不变，原 roundStart 直接生效）", () => {
++    // 初始: [p0, u-R1, a-R1, u-R2, a-R2, tail] (length=6, idx 0..5)
++    // cand1 roundStart=1, cand2 roundStart=3
+     const ui = [mkUserUI("p0"), ...mkRound("R1"), ...mkRound("R2"), mkUserUI("tail")];
+-    const cands = [mkCandidate(1, "S1"), mkCandidate(3, "S2")];
+-
+-    const afterOne = applyCrCandidates(ui, cands, 1);
+-    expect(afterOne.length).toBe(5); // 6 - 2 + 1
+-    expect((afterOne[1].parts[0] as { text: string }).text).toContain("S1");
+-
+-    const afterTwo = applyCrCandidates(ui, cands, 2);
+-    expect(afterTwo.length).toBe(4); // 5 - 2 + 1
+-    expect((afterTwo[1].parts[0] as { text: string }).text).toContain("S1");
+-    // S2 现在在 idx 2（原 startUI=3 - cumulativeDelta=1 = 2）
+-    expect((afterTwo[2].parts[0] as { text: string }).text).toContain("S2");
+-    expect(afterTwo[3]).toBe(ui[5]); // tail
++    const cands = [mkReplacement(1, "S1"), mkReplacement(3, "S2")];
++
++    const afterOne = applyRoundReplacements(ui, cands, 1);
++    expect(afterOne.length).toBe(6); // 长度不变
++    expect(afterOne[1]).toBe(ui[1]); // u-R1 保留
++    expect((afterOne[2].parts[0] as { text: string }).text).toContain("S1"); // a-R1 替换为 S1
++    expect(afterOne[3]).toBe(ui[3]); // u-R2 untouched
++    expect(afterOne[4]).toBe(ui[4]); // a-R2 untouched
++
++    const afterTwo = applyRoundReplacements(ui, cands, 2);
++    expect(afterTwo.length).toBe(6); // 长度不变
++    expect(afterTwo[1]).toBe(ui[1]); // u-R1 保留
++    expect((afterTwo[2].parts[0] as { text: string }).text).toContain("S1");
++    expect(afterTwo[3]).toBe(ui[3]); // u-R2 保留（cand2 的 roundStart=3 直接生效，无 delta）
++    expect((afterTwo[4].parts[0] as { text: string }).text).toContain("S2"); // a-R2 替换为 S2
++    expect(afterTwo[5]).toBe(ui[5]); // tail untouched
+   });
+ 
+   it("幂等：连续调用相同 (ui, cands, count) 字节一致", () => {
+     const ui = [mkUserUI("p0"), ...mkRound("R1"), ...mkRound("R2"), mkUserUI("tail")];
+-    const cands = [mkCandidate(1, "S1"), mkCandidate(3, "S2")];
++    const cands = [mkReplacement(1, "S1"), mkReplacement(3, "S2")];
+ 
+-    const r1 = applyCrCandidates(ui, cands, 2);
+-    const r2 = applyCrCandidates(ui, cands, 2);
+-    const r3 = applyCrCandidates(ui, cands, 2);
++    const r1 = applyRoundReplacements(ui, cands, 2);
++    const r2 = applyRoundReplacements(ui, cands, 2);
++    const r3 = applyRoundReplacements(ui, cands, 2);
+     expect(r1).toEqual(r2);
+     expect(r2).toEqual(r3);
+   });
+ 
+   it("不 mutate 入参", () => {
+     const ui = [mkUserUI("p0"), ...mkRound("R1"), mkUserUI("tail")];
+-    const cands = [mkCandidate(1, "S1")];
++    const cands = [mkReplacement(1, "S1")];
+     const uiBefore = [...ui];
+     const candsBefore = cands.map((c) => ({ ...c }));
+ 
+-    applyCrCandidates(ui, cands, 1);
++    applyRoundReplacements(ui, cands, 1);
+ 
+     expect(ui).toEqual(uiBefore);
+     expect(cands.map((c) => ({ ...c }))).toEqual(candsBefore);
+   });
++
++  it("U/A 严格交替：apply 后不产生连续同 role（mergeConsecutiveSameRole 防御）", () => {
++    // 这是新形态的核心不变量：summary 是 assistant-role，替换原 raw assistant 位
++    // → 数组维持 [u, a, u, a, ...] 严格交替 → toModelMessages 不触发合并。
++    //
++    // 用现实的 U/A 严格交替输入（模拟 prepareInitialMessages 输出 + tail user）。
++    const ui = [...mkRound("R1"), ...mkRound("R2"), mkUserUI("tail")];
++    // R1 roundStart=0, R2 roundStart=2
++    const cands = [mkReplacement(0, "S1"), mkReplacement(2, "S2")];
++
++    const result = applyRoundReplacements(ui, cands, 2);
++    for (let i = 0; i < result.length - 1; i++) {
++      if (result[i].role === "user" || result[i].role === "assistant") {
++        expect(result[i].role).not.toBe(result[i + 1].role);
++      }
++    }
++  });
+ });
+ 
+ // ============================================================================
+@@ -538,7 +571,7 @@ describe("跨步幂等", () => {
+     const deps1 = createDeps(contextWindow, t1);
+     const deps2 = createDeps(contextWindow, t2);
+ 
+-    const { initialModelMessages, summarizedRoundCount, crCandidates } = await prepareInitialMessages(
++    const { initialModelMessages, summarizedRoundCount, roundReplacements } = await prepareInitialMessages(
+       messages,
+       compactionMap,
+       deps1,
+@@ -546,8 +579,8 @@ describe("跨步幂等", () => {
+     );
+ 
+     // 两个独立的 compactor（同样配置）
+-    const c1 = createStepCompactor(deps1, summarizedRoundCount, [...crCandidates]);
+-    const c2 = createStepCompactor(deps2, summarizedRoundCount, [...crCandidates]);
++    const c1 = createStepCompactor(deps1, summarizedRoundCount, [...roundReplacements]);
++    const c2 = createStepCompactor(deps2, summarizedRoundCount, [...roundReplacements]);
+ 
+     // 同一 raw stepMessages + 同一 token 值
+     const r1 = await c1.apply(initialModelMessages);
+@@ -571,14 +604,14 @@ describe("跨步幂等", () => {
+     const tokens: TokenRef = { value: budgetOf(contextWindow) + 5000 };
+     const deps = createDeps(contextWindow, tokens);
+ 
+-    const { initialModelMessages, summarizedRoundCount, crCandidates } = await prepareInitialMessages(
++    const { initialModelMessages, summarizedRoundCount, roundReplacements } = await prepareInitialMessages(
+       messages,
+       compactionMap,
+       deps,
+       checkpoint(budgetOf(contextWindow) + 10000),
+     );
+ 
+-    const compact = createStepCompactor(deps, summarizedRoundCount, [...crCandidates]);
++    const compact = createStepCompactor(deps, summarizedRoundCount, [...roundReplacements]);
+ 
+     // Step 1：超预算 → 触发压缩、消费 fallback
+     const r1 = await compact.apply(initialModelMessages);
+@@ -601,13 +634,13 @@ describe("跨步幂等", () => {
+     const tokens: TokenRef = {};
+     const deps = createDeps(200_000, tokens);
+ 
+-    const { initialModelMessages, summarizedRoundCount, crCandidates } = await prepareInitialMessages(
++    const { initialModelMessages, summarizedRoundCount, roundReplacements } = await prepareInitialMessages(
+       messages,
+       compactionMap,
+       deps,
+     );
+ 
+-    const compact = createStepCompactor(deps, summarizedRoundCount, [...crCandidates]);
++    const compact = createStepCompactor(deps, summarizedRoundCount, [...roundReplacements]);
+ 
+     // Step 1：超预算 → 消费 fallback（38K 略超 35K，消费 1 个 fallback 9.8K → 28K < target）
+     tokens.value = 38000;
+@@ -634,14 +667,14 @@ describe("跨步幂等", () => {
+     const tokens: TokenRef = {};
+     const deps = createDeps(200_000, tokens);
+ 
+-    const { initialModelMessages, summarizedRoundCount, crCandidates } = await prepareInitialMessages(
++    const { initialModelMessages, summarizedRoundCount, roundReplacements } = await prepareInitialMessages(
+       messages,
+       compactionMap,
+       deps,
+     );
+-    expect(crCandidates.length).toBeGreaterThan(0);
++    expect(roundReplacements.length).toBeGreaterThan(0);
+ 
+-    const compact = createStepCompactor(deps, summarizedRoundCount, [...crCandidates]);
++    const compact = createStepCompactor(deps, summarizedRoundCount, [...roundReplacements]);
+ 
+     const prevCount = [0];
+     // step 0: tokens=38K → 消 1 个 (1 累计) → 28.2K ✓
+diff --git a/packages/backend/src/agent/compaction/config.ts b/packages/backend/src/agent/compaction/config.ts
+index 29991fa..b820f78 100644
+--- a/packages/backend/src/agent/compaction/config.ts
++++ b/packages/backend/src/agent/compaction/config.ts
+@@ -69,6 +69,15 @@ export const T_LINEAR_SEG_TARGET = 7500;
+ /** Cr 轮摘要后的目标 token 数（状态机 §8.4.4） */
+ export const T_ROUND_TARGET = 3000;
+ 
++/**
++ * Round 在 UIMessage 层占用的条数（恒为 2：raw user + raw assistant）。
++ *
++ * state-machine §8.5.1 结构不变量。Cr 切片定位（applyRoundReplacements）用此常量
++ * 跳过整对，而不在每个 RoundReplacement entry 重复存"length=2"——因为这是 type-level
++ * 的不变量而非 per-entry 数据。
++ */
++export const ROUND_UI_SPAN = 2;
++
+ /**
+  * 最新 K 个**已结束** round 不进 Cr（agent 推理依赖近期上下文）。
+  * 当前 in-progress round 自动豁免（user/assistant 对未闭合，无法 Cr）。状态机 §1.3 / §8.4.4.2。
+diff --git a/packages/backend/src/agent/compaction/index.ts b/packages/backend/src/agent/compaction/index.ts
+index 06f6b5a..25e1764 100644
+--- a/packages/backend/src/agent/compaction/index.ts
++++ b/packages/backend/src/agent/compaction/index.ts
+@@ -36,7 +36,7 @@ export type {
+   CompactionDeps,
+   CompactionStorage,
+   ConversationRound,
+-  CrCandidate,
++  RoundReplacement,
+   IndexedRound,
+   MessageCompaction,
+   RoundSummary,
+diff --git a/packages/backend/src/agent/compaction/orchestrator.ts b/packages/backend/src/agent/compaction/orchestrator.ts
+index a191e1e..cf7682c 100644
+--- a/packages/backend/src/agent/compaction/orchestrator.ts
++++ b/packages/backend/src/agent/compaction/orchestrator.ts
+@@ -1,11 +1,11 @@
+ /**
+  * Compaction 编排层
+  *
+- * prepareInitialMessages — 递进压缩 + 构建 crCandidates
++ * prepareInitialMessages — 递进压缩 + 构建 roundReplacements
+  * createStepCompactor — 运行时动态压缩
+  *
+  * **UIMessage 是回放正典形态**：DB 读出来即 UIMessage（ZapvolMessage），buildResult
+- * 内部全程在 UIMessage 上做 round-status 分流 + tool/stage 还原 + Cr candidate 构建，
++ * 内部全程在 UIMessage 上做 round-status 分流 + tool/stage 还原 + Round 替换池构建，
+  * 最末端一次 toModelMessages 转成 AI SDK 入口形态。这样 Ct/Cs/Cr 三层都共享 UIMessage
+  * 处理路径，跨轮 byte-identity 是结构性保证（同一个 buildRoundSummaryUI helper 输出）。
+  */
+@@ -22,7 +22,7 @@ import { formatRoundSummary } from "./round-precompact";
+ import { isRoundProtected } from "./tiers/round";
+ import { applyStageRestorationSingleRound } from "./tiers/segment";
+ import { applyToolRestoration } from "./tiers/tool";
+-import type { CompactionDeps, CrCandidate, IndexedRound, MessageCompaction } from "./types";
++import type { CompactionDeps, RoundReplacement, IndexedRound, MessageCompaction } from "./types";
+ import { countTokens, frameworkSummaryPreamble, sanitizeFileParts, toModelMessages, wrapSystemReminder } from "./utils";
+ 
+ /** Zero-value checkpoint — used when no prior checkpoint is provided. */
+@@ -38,9 +38,14 @@ const EMPTY_CHECKPOINT: CompactionCheckpoint = {
+ 
+ export interface InitialMessagesResult {
+   initialModelMessages: ModelMessage[];
++  /**
++   * 前缀中已 summary 的 round 数（**round 计数**，非 UIMessage 计数）。
++   * 每个被压缩 round 在 UIMessage 层占 2 条（U_raw + A_summary），所以 prefix 的
++   * UIMessage 数 = `summarizedRoundCount * 2`。step-compactor 据此跳过前缀不处理。
++   */
+   summarizedRoundCount: number;
+-  /** raw round 的 Cr 候选池（从旧到新），step compactor 按预算压力按序激活 */
+-  crCandidates: CrCandidate[];
++  /** raw round 的 Cr precompute 池（从旧到新），step compactor 按预算压力按序激活 */
++  roundReplacements: RoundReplacement[];
+   /**
+    * Setup（round 入口准备阶段）决策的 round 压缩分区（从最旧开始连续计数）。
+    *
+@@ -59,8 +64,8 @@ export interface InitialMessagesResult {
+ /**
+  * 每轮状态:
+  *   raw     — 原始消息，完整保留（Un + An 所有 steps）
+- *   summary — 用 RoundSummary 替换（Un + An → 一条摘要消息）
+- *   dropped — 直接丢弃（最旧的摘要轮次，tokens 仍不够时移除）
++ *   summary — 保留 raw Un，An 替换为 assistant-role summary（占 2 UIMessage，U/A 交替）
++ *   dropped — 直接丢弃（最旧的摘要轮次，tokens 仍不够时移除整 round）
+  */
+ type RoundStatus = "raw" | "summary" | "dropped";
+ 
+@@ -78,7 +83,7 @@ type RoundStatus = "raw" | "summary" | "dropped";
+  *   4. buildResult 一次遍历：
+  *      - summary/dropped round → 直接输出（或跳过）
+  *      - raw round → 内部调用 restorePriorCompactionsUI（tool + stage 层前置还原）
+- *                  → 基于还原后长度构建 CrCandidate（startUI 位置天然正确）
++ *                  → 基于还原后长度构建 RoundReplacement（roundStart 位置天然正确）
+  *   5. 整个 buildResult 全程在 UIMessage 上累积；唯一一次 toModelMessages 在末端
+  *
+  * 输出结构: [RoundSummary...前缀] + [raw rounds（可能含内嵌 stage summary）...] + [Un]
+@@ -88,8 +93,8 @@ type RoundStatus = "raw" | "summary" | "dropped";
+  * @param deps           压缩依赖（taskId + storage + createModel + contextWindow + compactionModelId）
+  * @param checkpoint     上一轮末的压缩快照（lastStepTotalTokens + 三层压缩 index）。省略时视为首轮。
+  * @returns initialModelMessages — 发给 LLM 的初始消息（UIMessage→ModelMessage 唯一边界转换；状态 ≡ Rn 末）
+- * @returns summarizedRoundCount  — 前缀中的 round 摘要消息数（step compactor 跳过不处理）
+- * @returns crCandidates          — raw round 的 Cr 候选池（startUI/lengthUI 反映还原后 UIMessage 布局）
++ * @returns summarizedRoundCount  — 前缀中的 round 摘要 round 数（step compactor 跳过不处理；× ROUND_UI_SPAN = UI 数）
++ * @returns roundReplacements         — raw round 的 Cr precompute 池（roundStart 反映还原后 UIMessage 布局）
+  * @returns setupCompactedRounds  — round 入口准备阶段决策的 round 压缩分区（finalizeRound 持久化用）
+  */
+ export async function prepareInitialMessages(
+@@ -145,7 +150,7 @@ export async function prepareInitialMessages(
+     rawCount: roundStatus.filter((s) => s === "raw").length,
+   });
+ 
+-  // ── Step 3: 一次遍历在 UIMessage 层累积 + 构建 crCandidates，末端 toModelMessages ──
++  // ── Step 3: 一次遍历在 UIMessage 层累积 + 构建 roundReplacements，末端 toModelMessages ──
+   // 对每个 raw round 在此内部做 tool/stage 前置还原 — 保证 fallback 的 start/length
+   // 反映还原后布局，不会出现 post-process 调整带来的位置失配。
+   const priorToolIdSet = compactedToolIds.length > 0 ? new Set(compactedToolIds) : undefined;
+@@ -276,41 +281,56 @@ function resolveRoundStatus(
+ 
+ /**
+  * 把 formatRoundSummary 的文本用 <system-reminder> 标签包起来，告诉模型这是
+- * framework-injected 的历史轮次摘要、不是用户新请求。filterExistingSummaries 据此
+- * 识别并跳过"对摘要再摘要"。
++ * framework-injected 的历史轮次回顾、不是模型逐字说过的话。filterExistingSummaries
++ * 据此识别并跳过"对摘要再摘要"。
+  */
+ function wrapRoundSummary(text: string): string {
+   return wrapSystemReminder(`${frameworkSummaryPreamble({ kind: "round" })}\n\n${text}`);
+ }
+ 
+ /**
+- * Cr 摘要 UIMessage 唯一构造点（status="summary" 与 CrCandidate.summaryUI 共用）。
++ * Cr 摘要 UIMessage 唯一构造点（status="summary" 与 RoundReplacement.assistantSummary 共用）。
++ *
++ * 把 RoundSummary 的内容序列化 + system-reminder 包裹 + 包成 **assistant-role**
++ * UIMessage（单 text part）。返回纯 UIMessage —— `toModelMessages` 在调用方的最末端做。
+  *
+- * 把 RoundSummary 的内容序列化 + system-reminder 包裹 + 包成 user-role UIMessage
+- * （单 text part）。返回纯 UIMessage —— `toModelMessages` 在调用方的最末端做。
++ * **为什么是 assistant-role 而非 user-role**（state-machine §8.5.1 形态约定，
++ * 与 Cs stage summary 内联 assistant.parts 同向）：
++ *   1. **alternation 自动合规**：raw round = U+A，summary 替换 A 不替换 U → 严格 U/A
++ *      交替；不再触发 mergeConsecutiveSameRole 把 summary 与紧邻 raw user 合并 ——
++ *      消除 `applyRoundReplacements` roundStart 在 toModelMessages roundtrip 后错位的根因。
++ *   2. **内容与角色一致**：RoundSummary 字段（results / fileChanges / facts /
++ *      keyDecisions）全是 assistant 视角的产出；assistant 第一人称回顾比 user 第三人称
++ *      转述更自然。
++ *   3. **保留 U_raw**：用户原始意图（提问/约束）原文可见，模型不必从 summary 文字
++ *      reverse-engineer。代价：每个被压缩 round 多保留 ~50–500 tokens（U 通常 << A）。
+  *
+- * 跨轮次字节相等的根本保障：`case "summary"` emit 与 `applyCrCandidates` splice 的
++ * 跨轮次字节相等的根本保障：`case "summary"` emit 与 `applyRoundReplacements` splice 的
+  * 内容来自同一函数 → UIMessage 形态结构性相等（除 generateId 产生的 `id` 字段），
+- * 后续 toModelMessages + mergeConsecutiveSameRole 也将产生同字节 wire 输出。
++ * 后续 toModelMessages 也产生同字节 wire 输出（assistant-role 不与 user 合并）。
+  *
+  * 导出仅供测试；生产代码通过 buildResult / 测试通过 cross-loop-byte-identity 验证不变量。
+  */
+ export function buildRoundSummaryUI(compaction: MessageCompaction): UIMessage {
+   const text = formatRoundSummary(compaction.roundSummary, compaction.offloadPath);
+-  return sanitizeFileParts({
++  return {
+     id: generateId(),
+-    role: "user",
++    role: "assistant",
+     parts: [{ type: "text", text: wrapRoundSummary(text) }],
+-  } as ZapvolMessage) as UIMessage;
++  } as UIMessage;
+ }
+ 
+ /**
+- * 根据 roundStatus 在 UIMessage 层一次遍历累积 + 构建 crCandidates，最末端 toModelMessages。
++ * 根据 roundStatus 在 UIMessage 层一次遍历累积 + 构建 roundReplacements，最末端 toModelMessages。
+  *
+  * 对每轮：
+- *   dropped → 跳过（直接丢弃）
+- *   summary → 通过 buildRoundSummaryUI 产出 1 条 user-role UIMessage 推入累加器
+- *   raw     → 把 (user, assistant) 经 tool/stage 前置还原后追加；为符合条件的轮 push CrCandidate
++ *   dropped → 跳过（U 和 A 都不进 prefix）
++ *   summary → 推入 [round.user, assistant-summary]（占 ROUND_UI_SPAN=2 条，U/A 交替）
++ *   raw     → (user, assistant) 经 tool/stage 前置还原后追加（占 2 条）；符合条件 push RoundReplacement
++ *
++ * 关键不变量：每个被处理的 round 在 UIMessage 层恒占 2 条（dropped 除外）—— `roundStart`
++ * 索引语义跨 round 一致；`applyRoundReplacements` 保留 roundStart 位的 user，仅替换 roundStart+1
++ * 位的 assistant，数组长度不变（cumulativeDelta 恒 0）。
+  *
+  * 末端：`uiMessages.push(...tail)` 后 `await toModelMessages(uiMessages)` 得到 initialModelMessages。
+  * 整个 buildResult 内 toModelMessages 仅这一次。
+@@ -327,8 +347,12 @@ async function buildResult(
+   /** UIMessage 累加器（最末端转 ModelMessage[]）*/
+   const uiMessages: UIMessage[] = [];
+   /** raw round 的 Cr 候选池（从旧到新），step compactor 按序激活 */
+-  const crCandidates: CrCandidate[] = [];
+-  /** 前缀中的摘要消息数，step compactor 跳过这些不处理 */
++  const roundReplacements: RoundReplacement[] = [];
++  /**
++   * 前缀中已被压缩的 round 数（语义：round 计数，**非** UIMessage 计数）。
++   * 每个被压缩 round 在 UIMessage 层占 2 条（U_raw + A_summary），所以 prefix 的
++   * UIMessage 数 = `summaryCount * 2`。step-compactor 据此跳过 prefix 不处理。
++   */
+   let summaryCount = 0;
+ 
+   // ── 遍历每轮，按状态生成对应的 UIMessage ─────────────────────
+@@ -337,23 +361,26 @@ async function buildResult(
+     const compaction = compactionMap.get(round.assistant.id);
+ 
+     switch (roundStatus[i]) {
+-      // dropped: 直接丢弃，不输出任何消息
++      // dropped: 直接丢弃，不输出任何消息（U 和 A 都不进 prefix）
+       case "dropped":
+         break;
+ 
+-      // summary: Un+An 替换为一条摘要 user UIMessage
++      // summary: 保留 raw U_n，A_n 被 assistant-role summary 替换 —— 总共 ROUND_UI_SPAN=2 条。
++      // 与 case "raw" 占用条数相同（恒 2 条），保证 roundStart 索引语义跨 round 一致；
++      // U/A 严格交替避免 mergeConsecutiveSameRole 触发。
+       case "summary": {
+         if (compaction) {
++          uiMessages.push(round.user as UIMessage);
+           uiMessages.push(buildRoundSummaryUI(compaction));
+           summaryCount++;
+         }
+         break;
+       }
+ 
+-      // raw: 完整保留 user+assistant，做 tool/stage 前置还原；为可压缩 round 准备 Cr candidate
++      // raw: 完整保留 user+assistant，做 tool/stage 前置还原；为可压缩 round 准备 RoundReplacement
+       case "raw": {
+         // 记录该 round 在 UIMessage[] 中的起始位置（user UIMessage 的索引）
+-        const startUI = uiMessages.length;
++        const roundStart = uiMessages.length;
+ 
+         // Per-round 前置还原：按 Rn 末 index 套用 tool / stage 缓存（UIMessage in/out）
+         // round 在 UIMessage 层永远是 2 条（user + assistant），还原过程不增减消息数 —— 仅
+@@ -366,18 +393,17 @@ async function buildResult(
+         );
+         uiMessages.push(...restoredPair); // 恒推入 2 条 UIMessage
+ 
+-        // 有 RoundSummary 可用且 round 未被 K_RECENT 保护 → push Cr candidate
++        // 有 RoundSummary 可用且 round 未被 K_RECENT 保护 → push RoundReplacement
+         // tokenReduction 以 pre-restoration originalTokens 估算；stage 还原可能让 round 实际
+         // 更小，节省量略偏高 —— 安全方向（过压而非过松）。状态机 §8.4.4.2。
+         // 共享 isRoundProtected helper（与 resolveRoundStatus 同源）防止双写漂移。
+         if (compaction?.summaryTokens && !isRoundProtected(i, rounds.length)) {
+           const originalTokens = compaction.originalTokens ?? countTokens([round.user, round.assistant]);
+-          crCandidates.push({
+-            startUI,
+-            lengthUI: 2, // round 在 UIMessage 层恒为 2 条 (user + assistant)
+-            summaryUI: buildRoundSummaryUI(compaction), // 同 helper，与 case "summary" 字节相等
++          roundReplacements.push({
++            roundIndex: i, // 状态机 §8.4.4.3 逻辑 round 索引（0-based），跨轮稳定
++            roundStart, // 物理位置（UIMessage 数组），单轮内有效
++            assistantSummary: buildRoundSummaryUI(compaction), // 同 helper，与 case "summary" 字节相等
+             tokenReduction: originalTokens - compaction.summaryTokens,
+-            roundIndex: i, // 状态机 §8.4.4.3 逻辑 round 索引（0-based）
+           });
+         }
+         break;
+@@ -394,7 +420,7 @@ async function buildResult(
+   // ── 唯一一次 ModelMessage 边界转换 ──────────────────────────
+   const modelMessages = await toModelMessages(uiMessages);
+ 
+-  return { initialModelMessages: modelMessages, summarizedRoundCount: summaryCount, crCandidates };
++  return { initialModelMessages: modelMessages, summarizedRoundCount: summaryCount, roundReplacements };
+ }
+ 
+ // ============================================================================
+@@ -412,7 +438,7 @@ async function buildResult(
+  * 设计要点：**以 round 为单位还原**，在 prepareInitialMessages 的 buildResult per-round
+  * 累积过程中调用。round 在 UIMessage 层恒为 2 条（user + assistant），还原过程
+  * 仅修改 assistant.parts 内容（tool part 替换 / stage 段插入 summary text part），
+- * 不增减消息数 —— 因此 buildResult 里 startUI/lengthUI 天然正确无需后处理。
++ * 不增减消息数 —— 因此 buildResult 里 roundStart 天然正确无需后处理。
+  *
+  * Cache vs Index：
+  *   - Cache（.compact.json / .stage.json）：潜在可压缩的内容
+diff --git a/packages/backend/src/agent/compaction/round-precompact.ts b/packages/backend/src/agent/compaction/round-precompact.ts
+index 296e64b..619eae6 100644
+--- a/packages/backend/src/agent/compaction/round-precompact.ts
++++ b/packages/backend/src/agent/compaction/round-precompact.ts
+@@ -1,9 +1,9 @@
+ /**
+  * Round 层（Cr）预压缩器（Round Precompact）
+  *
+- * **生产者侧**，与 step-compactor 的 Phase 5 Cr（消费者侧 — applyCrCandidates /
+- * activateMoreCrCandidates）配对：本模块在 onFinish 为单轮 Un+An 预生成 RoundSummary
+- * 落盘到 DB 的 MessageCompaction，下一轮 prepareInitialMessages 把它包装为 CrCandidate
++ * **生产者侧**，与 step-compactor 的 Phase 5 Cr（消费者侧 — applyRoundReplacements /
++ * activateMoreRoundReplacements）配对：本模块在 onFinish 为单轮 Un+An 预生成 RoundSummary
++ * 落盘到 DB 的 MessageCompaction，下一轮 prepareInitialMessages 把它包装为 RoundReplacement
+  * 进 step-compactor 闭包；运行时按预算压力反应式激活。
+  *
+  * 命名对应（三个 tier 的 producer）：
+diff --git a/packages/backend/src/agent/compaction/step-compactor.ts b/packages/backend/src/agent/compaction/step-compactor.ts
+index e8be48b..435633f 100644
+--- a/packages/backend/src/agent/compaction/step-compactor.ts
++++ b/packages/backend/src/agent/compaction/step-compactor.ts
+@@ -12,9 +12,9 @@
+  *   stage-aware 路径：write_todos 分组各自压缩
+  *   linear cutoff 回退：无 stage 时按消息级 cutoff 整体摘要
+  *
+- * Tier Cr — 整轮折叠（applyCrCandidates + activateMoreCrCandidates，状态机 §8.4.4）
+- *   orchestrator 在轮起点构建 crCandidates 池（每个 raw round 一条候选），按预算压力
+- *   在 UIMessage 层切片激活——从最旧的 raw round 开始用 summary UIMessage 替换。
++ * Tier Cr — 整轮折叠（applyRoundReplacements + activateMoreRoundReplacements，状态机 §8.4.4）
++ *   orchestrator 在轮起点构建 roundReplacements 池（每个 raw round 一条 precompute），按预算压力
++ *   在 UIMessage 层激活——从最旧的 raw round 开始替换 raw assistant 为 summary。
+  *   零 LLM 调用（precompute 在 onFinish 已完成），降到预算以下即停。
+  *
+  * Tier D — drop 兜底（dropTools D1 + ContextLengthError D2，状态机 §8.4.5）
+@@ -31,7 +31,7 @@
+  * 又是 raw。
+  *
+  * 本文件 `compact()` 的设计是：每步前置**幂等重放**所有历史压缩决策
+- *   - `appliedCrCount` 单调递增，每步从 raw stepMessages 重放前 N 个 Cr candidate
++ *   - `appliedCrCount` 单调递增，每步从 raw stepMessages 重放前 N 个 Round 替换
+  *   - `toolCompactionState.applied` / `stageState.applied` 从 `.compact.json` / `.stage.json`
+  *     缓存按 id 重放回压缩态
+  * 然后再决定是否需要新的压缩（提升 appliedCrCount / 新 tool / 新 LLM 摘要）。
+@@ -45,12 +45,13 @@
+ import { type ModelMessage, type UIMessage } from "ai";
+ 
+ import { computeBudget } from "./budget";
++import { ROUND_UI_SPAN } from "./config";
+ import { toUIMessages } from "./model-to-ui";
+ import { countCurrentStepInput } from "./step-input";
+ import { ContextLengthError } from "./tiers/drop";
+ import { applyStageRestorationAllRounds, summarize } from "./tiers/segment";
+ import { applyToolRestoration, compactTools, dropTools } from "./tiers/tool";
+-import type { CompactionDeps, CompactResult, CrCandidate, CrEntry, StepCompactorState } from "./types";
++import type { CompactionDeps, CompactResult, CrEntry, RoundReplacement, StepCompactorState } from "./types";
+ import { countTokens, toModelMessages } from "./utils";
+ 
+ // ============================================================================
+@@ -60,23 +61,23 @@ import { countTokens, toModelMessages } from "./utils";
+ /**
+  * 创建 prepareStep 用的步骤内压缩函数。
+  *
+- * 封装本轮压缩状态（cooldown / Ct / Cs / Cr indexes）+ crCandidates（从 prepareInitialMessages
++ * 封装本轮压缩状态（cooldown / Ct / Cs / Cr indexes）+ roundReplacements（从 prepareInitialMessages
+  * 传入），返回的对象暴露：
+  *   - `apply(messages)`：每步前置压缩入口，`compact()` 的薄包装 + 错误兜底
+  *   - `roundCompactedCount` / `compactedToolIds` / `compactedStageIds` / `compactedRoundEntries`：
+  *     本轮压缩状态读取器，用于 finalizeRound 持久化 checkpoint
+  *
+  * 跨步压缩三级（compact 主循环依次执行）：
+- *   ① 滑动降级：raw round → RoundSummary（零 LLM 调用，从旧到新逐个激活 Cr candidate）
++ *   ① 滑动降级：raw round → RoundSummary（零 LLM 调用，从旧到新逐个激活 Round 替换）
+  *   ② 工具截断：旧 tool parts 通过 ServerToolConfig.compact 压缩
+  *   ③ LLM 摘要：当前轮 steps 超阈值时调用压缩 LLM 生成续写摘要
+  */
+-export function createStepCompactor(deps: CompactionDeps, summarizedRoundCount: number, crCandidates: CrCandidate[]) {
++export function createStepCompactor(deps: CompactionDeps, summarizedRoundCount: number, roundReplacements: RoundReplacement[]) {
+   const state: StepCompactorState = {
+     deps,
+     summarizedRoundCount,
+-    // Tier Cr：precompute candidate 池（freeze 防构造后被调用方 mutate）
+-    crCandidates: Object.freeze([...crCandidates]) as readonly CrCandidate[],
++    // Tier Cr：precompute 池（freeze 防构造后被调用方 mutate）
++    roundReplacements: Object.freeze([...roundReplacements]) as readonly RoundReplacement[],
+     appliedCrCount: 0,
+     // Tier Ct：工具压缩状态（状态机 §7）
+     toolCompactionState: { applied: new Set(), totalReduction: 0 },
+@@ -114,7 +115,7 @@ export function createStepCompactor(deps: CompactionDeps, summarizedRoundCount:
+           compactedPrefixEnd: state.summarizedRoundCount + state.appliedCrCount - 1,
+         };
+       }),
+-    /** 运行时激活的 Cr candidate 数（round 层 index，等于 appliedCrCount）*/
++    /** 运行时激活的 RoundReplacement 数（round 层 index，等于 appliedCrCount）*/
+     get roundCompactedCount(): number {
+       return state.appliedCrCount;
+     },
+@@ -144,11 +145,11 @@ export function createStepCompactor(deps: CompactionDeps, summarizedRoundCount:
+  * 步骤内压缩入口（UIMessage 层流水线）。
+  *
+  * 流程：
+- *   1. Replay (UIMessage) — applyCrCandidates 按 appliedCrCount 重放；tool/stage 按 state 从缓存重放
++ *   1. Replay (UIMessage) — applyRoundReplacements 按 appliedCrCount 重放；tool/stage 按 state 从缓存重放
+  *   2. Budget check — lastUsage.totalTokens（上一步 LLM 实测）vs budget，未超 → 出口转 ModelMessage 返回
+  *   3. Tier Ct (UIMessage) — 新 tool 压缩（compactTools 跳过已在 state.applied 的条目）
+  *   4. Tier Cs (UIMessage) — LLM 段摘要（有冷却，stage-aware + linear cutoff）
+- *   5. Tier Cr — 激活更多 Cr candidate（appliedCrCount++）
++ *   5. Tier Cr — 激活更多 Round 替换（appliedCrCount++）
+  *   6. Tier D D1 — 强制 drop tool（无 LLM placeholder）
+  *   7. Tier D D2 — 硬失败 ContextLengthError
+  *
+@@ -156,7 +157,7 @@ export function createStepCompactor(deps: CompactionDeps, summarizedRoundCount:
+  * Cr/Ct/Cs 全程在 UIMessage 上做，与 prepareInitialMessages.buildResult 对称。
+  */
+ export async function compact(allMessages: ModelMessage[], state: StepCompactorState): Promise<CompactResult> {
+-  const { deps, crCandidates } = state;
++  const { deps, roundReplacements } = state;
+   const log = deps.logger.child({ module: "step-compactor" });
+   // 状态机 §1.3：trigger 用 budget，stop 用 target（hysteresis 防颠簸）
+   const { budget, target, wEff } = computeBudget(deps);
+@@ -193,7 +194,7 @@ export async function compact(allMessages: ModelMessage[], state: StepCompactorS
+     wEff,
+     overBudget: currentTokens - budget,
+     appliedCrCount: state.appliedCrCount,
+-    totalCandidates: crCandidates.length,
++    totalReplacements: roundReplacements.length,
+   });
+ 
+   // ──────────────────────────────────────────────────────────────────────────
+@@ -243,26 +244,26 @@ export async function compact(allMessages: ModelMessage[], state: StepCompactorS
+   // currentTokens 仅在 message 数显著减少时重算（linear cutoff 的典型表现 —— 多消息折叠为
+   // 一条 summary）。stage 路径仅改 parts 不改 message 数，currentTokens 不重算 —— 由下次
+   // prepareStep 的 `getLastStepTotalTokens()`（LLM 实测）反映，状态机 §5 token 估算原则。
+-  // 代价：stage 路径下 Cs 已足够时 Tier Cr 会冗余激活一个 candidate（cache 命中、零 LLM），可接受。
++  // 代价：stage 路径下 Cs 已足够时 Tier Cr 会冗余激活一个 replacement（cache 命中、零 LLM），可接受。
+   if (uiPending.length + 2 <= uiPendingBeforeCt.length) {
+     currentTokens = countTokens(await toModelMessages(uiPending));
+   }
+ 
+   if (currentTokens <= target) return packResultUI(state, ui, uiPending);
+ 
+-  // ── Phase 5: Tier 3 Cr —— 整轮折叠（precompute candidate 反应式激活）──
+-  // 状态机 §8.4.4：Cr 在 Ct + Cs 都不够时介入。crCandidates 是 precompute 形态
+-  // （round-precompact 在 onFinish 预生成 RoundSummary，orchestrator 包装为 candidate），
+-  // activateMoreCrCandidates 反应式激活即 Cr 的核心。
++  // ── Phase 5: Tier 3 Cr —— 整轮折叠（precompute 反应式激活）──
++  // 状态机 §8.4.4：Cr 在 Ct + Cs 都不够时介入。roundReplacements 是 precompute 形态
++  // （round-precompact 在 onFinish 预生成 RoundSummary，orchestrator 包装为 RoundReplacement），
++  // activateMoreRoundReplacements 反应式激活即 Cr 的核心。
+   // K_RECENT_ROUNDS_RAW 保护已在 orchestrator.resolveRoundStatus / buildResult 应用，
+-  // 这里的 candidates 集合天然不含被保护的 round。
++  // 这里的 replacements 集合天然不含被保护的 round。
+   let crApplied = false;
+-  if (state.appliedCrCount < crCandidates.length) {
++  if (state.appliedCrCount < roundReplacements.length) {
+     // Cr 在 raw allMessages 上重新激活（appliedCrCount 决定下一轮 replayAllUI 的还原态）。
+     // Phase 3/4 的 Ct/Cs 决策已写入 state，下次 prepareStep 的 replayAllUI 会重新覆盖；
+-    // 本步 ui/uiPending 直接由 activateMoreCrCandidates 重算覆盖即可。
++    // 本步 ui/uiPending 直接由 activateMoreRoundReplacements 重算覆盖即可。
+     const tokensBeforeCr = currentTokens;
+-    const activated = await activateMoreCrCandidates(allMessages, state, currentTokens, target);
++    const activated = await activateMoreRoundReplacements(allMessages, state, currentTokens, target);
+     ui = activated.ui;
+     currentTokens = activated.tokensAfter;
+     crApplied = activated.activatedCount > 0;
+@@ -315,7 +316,7 @@ export async function compact(allMessages: ModelMessage[], state: StepCompactorS
+       overBudget: currentTokens - budget,
+       crApplied,
+       appliedCrCount: state.appliedCrCount,
+-      totalCandidates: crCandidates.length,
++      totalReplacements: roundReplacements.length,
+     });
+     throw new ContextLengthError(currentTokens, budget, target);
+   }
+@@ -327,9 +328,14 @@ export async function compact(allMessages: ModelMessage[], state: StepCompactorS
+ // 共享 helpers（envelope + tokens 估算）
+ // ============================================================================
+ 
+-/** 当前压缩前缀边界 = round 摘要数 + 已激活 Cr candidate 数 */
++/**
++ * 当前压缩前缀的 UIMessage 数 = （已 summary 的 round 数 + 已激活 Round 替换 数）× ROUND_UI_SPAN。
++ *
++ * 每个被压缩 round 在 UIMessage 层占 ROUND_UI_SPAN=2 条（U_raw + A_summary，state-machine §8.5.1
++ * 形态约定）—— 所以 UI msg count = round count × ROUND_UI_SPAN。step-compactor 跳过 prefix 不处理。
++ */
+ function prefixEnd(state: StepCompactorState): number {
+-  return state.summarizedRoundCount + state.appliedCrCount;
++  return (state.summarizedRoundCount + state.appliedCrCount) * ROUND_UI_SPAN;
+ }
+ 
+ /**
+@@ -403,7 +409,7 @@ function countCurrentStepInputTokens(
+  *
+  * 同一 raw stepMessages + 同一 state → 输出字节一致。
+  *
+- * 顺序必须与原压缩顺序一致：Cr candidate（round 层）→ tool（pending 内截断）→ stage（pending 内插入摘要）。
++ * 顺序必须与原压缩顺序一致：Round 替换（round 层）→ tool（pending 内截断）→ stage（pending 内插入摘要）。
+  *
+  * **入口转换**：raw stepMessages（来自 AI SDK，ModelMessage 形态）→ UIMessage 后做三层还原；
+  * 出口的 ModelMessage 转换在 packResultUI 里完成（出口仅一次）。
+@@ -412,18 +418,19 @@ async function replayAllUI(allMessages: ModelMessage[], state: StepCompactorStat
+   // 入口边界：raw ModelMessage → UIMessage（一次）
+   let ui = toUIMessages(allMessages);
+ 
+-  // (a) Round 层：按 count 从 ORIGINAL 位置重放 Cr candidate
+-  ui = applyCrCandidates(ui, state.crCandidates, state.appliedCrCount);
++  // (a) Round 层：按 count 从 ORIGINAL 位置重放 Round 替换
++  ui = applyRoundReplacements(ui, state.roundReplacements, state.appliedCrCount);
+ 
+-  const effectiveSummarizedRoundCount = state.summarizedRoundCount + state.appliedCrCount;
+-  if (ui.length <= effectiveSummarizedRoundCount) return ui;
++  // 前缀 UI msg 数 = 已压缩 round 数 × ROUND_UI_SPAN（U_raw + A_summary 对）
++  const prefixUiCount = prefixEnd(state);
++  if (ui.length <= prefixUiCount) return ui;
+ 
+   // (b) Tool + stage 层：仅在 pending 区域上重放（前缀都是摘要消息，与 tool/stage 无关）
+   const hasTools = state.toolCompactionState.applied.size > 0;
+   const hasStages = state.stageState.applied.size > 0;
+   if (!hasTools && !hasStages) return ui;
+ 
+-  let uiPending = ui.slice(effectiveSummarizedRoundCount);
++  let uiPending = ui.slice(prefixUiCount);
+ 
+   if (hasTools) {
+     uiPending = await applyToolRestoration(uiPending, state.toolCompactionState.applied, state.deps);
+@@ -432,48 +439,48 @@ async function replayAllUI(allMessages: ModelMessage[], state: StepCompactorStat
+     uiPending = await applyStageRestorationAllRounds(uiPending, state.stageState.applied, state.deps);
+   }
+ 
+-  return [...ui.slice(0, effectiveSummarizedRoundCount), ...uiPending];
++  return [...ui.slice(0, prefixUiCount), ...uiPending];
+ }
+ 
+ // ============================================================================
+-// Phase 5: Tier 3 Cr —— 增量激活 candidate（precompute 反应式激活）
++// Phase 5: Tier 3 Cr —— 增量激活 replacement（precompute 反应式激活）
+ // ============================================================================
+ 
+ /**
+- * 从当前 appliedCrCount 起逐个激活更多 Cr candidate，直到达 target 或用尽。
++ * 从当前 appliedCrCount 起逐个激活更多 Round 替换，直到达 target 或用尽。
+  *
+  * 状态机 §8.4.4 Cr 反应式激活 + §8.4.7 precompute 整合：
+- *   - crCandidates 是 round-precompact 在 onFinish 预生成的 RoundSummary（orchestrator 包装为 UIMessage）
++ *   - roundReplacements 是 round-precompact 在 onFinish 预生成的 RoundSummary（orchestrator 包装为 UIMessage）
+  *   - K_RECENT_ROUNDS_RAW 保护已在 orchestrator.resolveRoundStatus / buildResult 应用
+- *     —— 所以 candidates 集合天然不含被保护的 round
+- *   - 本函数为每个被激活的 candidate 创建 CrEntry 加进 state.roundCompactionState.applied
++ *     —— 所以 replacements 集合天然不含被保护的 round
++ *   - 本函数为每个被激活的 replacement 创建 CrEntry 加进 state.roundCompactionState.applied
+  *     —— 当前持久化路径仍主要走 appliedCrCount 计数；entry 序列化未启用
+  *
+  * 每增量一次都 re-run replay，保证 ui 始终等价于"从 raw 一次性 replay 当前 count"。
+  */
+-async function activateMoreCrCandidates(
++async function activateMoreRoundReplacements(
+   allMessages: ModelMessage[],
+   state: StepCompactorState,
+   currentTokens: number,
+   target: number,
+ ): Promise<{ ui: UIMessage[]; tokensAfter: number; activatedCount: number }> {
+-  const { crCandidates } = state;
++  const { roundReplacements } = state;
+   let tokens = currentTokens;
+   let activatedCount = 0;
+ 
+   // 从旧到新线性激活，直到达 target（hysteresis 停止）或用尽。
+-  while (state.appliedCrCount < crCandidates.length && tokens > target) {
+-    const cand = crCandidates[state.appliedCrCount];
++  while (state.appliedCrCount < roundReplacements.length && tokens > target) {
++    const replacement = roundReplacements[state.appliedCrCount];
+ 
+     state.roundCompactionState.applied.add({
+-      id: `cr_round_${cand.roundIndex}`,
++      id: `cr_round_${replacement.roundIndex}`,
+       // 逐 R 压（first === last，状态机 §8.4.4.3）。
+-      roundRange: { first: cand.roundIndex, last: cand.roundIndex },
+-      summaryMessage: cand.summaryUI,
+-      offloadPath: "", // CrCandidate 不携带；持久化整合时从 RoundSummary.offloadPath 取
++      roundRange: { first: replacement.roundIndex, last: replacement.roundIndex },
++      summaryMessage: replacement.assistantSummary,
++      offloadPath: "", // RoundReplacement 不携带；持久化整合时从 RoundSummary.offloadPath 取
+     });
+ 
+-    tokens -= cand.tokenReduction;
++    tokens -= replacement.tokenReduction;
+     state.appliedCrCount += 1;
+     activatedCount += 1;
+   }
+@@ -486,39 +493,47 @@ async function activateMoreCrCandidates(
+ }
+ 
+ // ============================================================================
+-// 轮次降级：幂等 applyCrCandidates（从 ORIGINAL 位置重放，delta 自推算）
++// 轮次降级：幂等 applyRoundReplacements（保留 U_raw，仅替换 A）
+ // ============================================================================
+ 
+ /**
+- * 对 raw UIMessage[] 依次应用前 `count` 个 Cr candidate。
++ * 对 raw UIMessage[] 依次应用前 `count` 个 Round 替换。
++ *
++ * **形态约定**（state-machine §8.5.1）：每个 round 在 UIMessage 层占 ROUND_UI_SPAN=2 条
++ * （U_raw + A_raw）。Cr 应用时 **保留 roundStart 位的 U_raw，只替换 roundStart+1 位的
++ * raw assistant 为 replacement.assistantSummary**（assistant-role）：
++ *
++ *   原始片段：[..., U_raw, A_raw, ...]                  (idx = roundStart, roundStart+1)
++ *   应用后：  [..., U_raw, A_summary_assistant, ...]     (idx = roundStart, roundStart+1)
+  *
+- * crCandidates 存的是 ORIGINAL 位置（prepareInitialMessages 时的 startUI，UIMessage 索引），
+- * 每次应用会让后续 candidate 的原始位置与当前数组位置错开 `lengthUI - 1` = 1
+- * （恒为 2 条 user+assistant 替换为 1 条 summary）。
+- * 累计 delta，用 `adjustedStart = cand.startUI - cumulativeDelta` 定位。
++ * 数组长度恒不变 → cumulativeDelta = 0 → `adjustedStart = replacement.roundStart` 一直
++ * 不变。这与旧的 user-role summary（U+A 整对替换为 1 条 user → 数组缩 1）相比：
++ *   - 索引稳定，无需 delta 推算
++ *   - U/A 严格交替，toModelMessages 不再触发 mergeConsecutiveSameRole 把 summary
++ *     与紧邻的 raw user 合并 —— 消除跨 step replay 时 roundStart 错位的 bug
+  *
+  * 幂等：同一 (messages, count) 多次调用返回相等结构。
+- * 不 mutate 入参 messages / crCandidates。
++ * 不 mutate 入参 messages / replacements。
+  */
+-export function applyCrCandidates(
++export function applyRoundReplacements(
+   messages: UIMessage[],
+-  candidates: readonly CrCandidate[],
++  replacements: readonly RoundReplacement[],
+   count: number,
+ ): UIMessage[] {
+-  if (count <= 0 || candidates.length === 0) return messages;
+-  const effectiveCount = Math.min(count, candidates.length);
++  if (count <= 0 || replacements.length === 0) return messages;
++  const effectiveCount = Math.min(count, replacements.length);
+ 
+   let result = messages;
+-  let cumulativeDelta = 0;
+   for (let i = 0; i < effectiveCount; i++) {
+-    const candidate = candidates[i];
+-    const adjustedStart = candidate.startUI - cumulativeDelta;
++    const replacement = replacements[i];
++    // 保留 [roundStart] 位的 raw user；替换 [roundStart+1] 位的 raw assistant 为 summary。
++    // ROUND_UI_SPAN=2 是结构不变量（state-machine §8.5.1）；roundStart + ROUND_UI_SPAN
++    // 跳过整对，剩余原样保留。
+     result = [
+-      ...result.slice(0, adjustedStart),
+-      candidate.summaryUI,
+-      ...result.slice(adjustedStart + candidate.lengthUI),
++      ...result.slice(0, replacement.roundStart + 1),
++      replacement.assistantSummary,
++      ...result.slice(replacement.roundStart + ROUND_UI_SPAN),
+     ];
+-    cumulativeDelta += candidate.lengthUI - 1;
+   }
+   return result;
+ }
+diff --git a/packages/backend/src/agent/compaction/types.ts b/packages/backend/src/agent/compaction/types.ts
+index 9bd510b..deaab6c 100644
+--- a/packages/backend/src/agent/compaction/types.ts
++++ b/packages/backend/src/agent/compaction/types.ts
+@@ -98,36 +98,55 @@ export interface IndexedRound extends ConversationRound {
+ }
+ 
+ // ============================================================================
+-// Cr 候选池（Tier Cr 的 precompute；orchestrator 准备，step-compactor 按需激活）
++// Round 替换池（Tier Cr 的预生成数据；orchestrator 准备，step-compactor 按需激活）
+ // ============================================================================
+ 
+ /**
+- * Cr 候选 —— orchestrator 在 prepareInitialMessages 末为每个 raw 且有 RoundSummary 的 round 预构建一条。
++ * Round 替换 —— orchestrator 在 prepareInitialMessages 末为每个 raw 且有 RoundSummary 的 round
++ * 预构建一条。**用途**：当步骤内预算压力到时，按序套用以替换 raw round 的 assistant 内容。
+  *
+- * 命名对偶：`CrCandidate`（待激活，候选池）↔ `CrEntry`（已激活，roundCompactionState.applied）。
+- * 数组从旧到新排列；step-compactor 的 Phase 5 按预算压力按序消费 candidate→entry。
++ * 数据本质：**预先做好的、用来替换某 round 实际内容的产物**。生产侧（`round-precompact.ts`）
++ * 在 onFinish 已跑过压缩 LLM 生成 `RoundSummary`；本类型是该产物的运行时载体，附带
++ * 应用所需的位置元信息（roundStart）。运行时由 step-compactor `applyRoundReplacements`
++ * 切片定位 + slot-in。
+  *
+- * **UIMessage 层操作**：start/length/summary 都在 UIMessage 索引下，与 Ct/Cs 的 UIMessage
+- * 处理对称（三个 tier 共用 UIMessage 回放层；ModelMessage 仅在 prepareInitialMessages / replayAll
+- * 边界各转一次）。
++ * 命名对偶：`RoundReplacement`（待应用替换品）↔ `CrEntry`（已应用记录，写入
++ * roundCompactionState.applied）。前者携带 runtime 物理位置，后者携带语义 roundRange。
++ *
++ * 数组从旧到新排列；step-compactor 的 Phase 5 按预算压力按序消费 replacement→entry。
++ *
++ * **UIMessage 层操作**：roundStart 是 UIMessage 数组索引；assistantSummary 是 assistant-role
++ * UIMessage。round 占用条数恒为 2（U+A），不存 per-entry 字段，由模块常量
++ * `ROUND_UI_SPAN`（config.ts）表达不变量。
+  */
+-export interface CrCandidate {
+-  /** UIMessage[] 中的起始索引（该 round 的 user UIMessage 位置）*/
+-  startUI: number;
+-  /** 该 round 占用的 UIMessage 数（恒为 2：user + assistant）*/
+-  lengthUI: number;
+-  /** 替换该 round 用的 user-role UIMessage（含 summary text part）*/
+-  summaryUI: UIMessage;
+-  /** 替换后节省的 tokens（粗估，按 originalTokens - summaryTokens）*/
+-  tokenReduction: number;
++export interface RoundReplacement {
+   /**
+-   * 该 candidate 对应的逻辑 round 索引（0-based；R_1 → idx 0，状态机 §8.4.4.3）。
++   * 逻辑 round 索引（0-based；R_1 → idx 0，状态机 §8.4.4.3）。**跨轮稳定**。
+    *
+-   * 与 `startUI`（UIMessage 数组位置）的区别：startUI 是物理位置，roundIndex 是
+-   * 逻辑序号 —— 用于 CrEntry.roundRange 的语义化追踪 + 持久化 + 跨轮恢复。
+-   * orchestrator.buildResult 在迭代 rounds 时直接 set roundIndex = i。
++   * 用途：CrEntry.id 标识、roundRange.first/last 范围语义、跨轮持久化、调试引用。
++   * 与 roundStart（物理位置）解耦：dropped round 让物理位置左移，但 roundIndex 不变。
+    */
+   roundIndex: number;
++  /**
++   * 该 round 在 UIMessage[] 数组中的物理起点（指向 raw user 的位置）。**单轮内有效**。
++   *
++   * 用途：applyRoundReplacements 切片定位。下一轮 buildResult 重新计算（数组重排）。
++   * raw assistant 在 roundStart + 1。
++   */
++  roundStart: number;
++  /**
++   * 用来替换 raw assistant 的 framework summary（**assistant-role** UIMessage，含单条 text part）。
++   *
++   * 应用时 **保留 roundStart 位的 raw user，仅替换 roundStart+1 位的 raw assistant**。
++   * 选 assistant-role 而非 user-role 的原因（state-machine §8.5.1）：
++   *   - U/A 严格交替 → toModelMessages 不触发 mergeConsecutiveSameRole 合并 →
++   *     跨 step replay 时 roundStart 不会被合并位移
++   *   - 内容（results / fileChanges / facts / keyDecisions）就是 assistant 视角的产出
++   *   - 与 Cs stage summary 内联 assistant.parts 形态一致
++   */
++  assistantSummary: UIMessage;
++  /** 替换后节省的 tokens（粗估，按 originalTokens - summaryTokens）*/
++  tokenReduction: number;
+ }
+ 
+ // ============================================================================
+@@ -264,26 +283,27 @@ export interface StepCompactorState {
+   /**
+    * 入轮时已 summary 的 round 条数（immutable，setup 阶段决策）。
+    *
+-   * 由 `checkpoint.compactedRounds.summarized` 继承：prepareInitialMessages 将这些 round 替换为
+-   * 1 条 summary ModelMessage，嵌入 initialModelMessages 前缀。数值等于前缀里 summary
+-   * 消息的条数（每个 summarized round 产出恰好 1 条 summary，1:1 对应）。
++   * 由 `checkpoint.compactedRounds.summarized` 继承：prepareInitialMessages 将这些 round 的
++   * raw assistant 替换为 framework summary（保留 raw user），嵌入 initialModelMessages 前缀。
++   * 数值是 **round 计数**，不是 UIMessage 计数 —— 每个 summarized round 占 ROUND_UI_SPAN（=2）
++   * 条 UIMessage（U_raw + A_summary）。
+    *
+-   * 派生：`effectiveSummarizedRoundCount = summarizedRoundCount + appliedCrCount`
+-   * —— 当前时刻的总 summary 前缀长度，compactor 跳过这段不处理。
++   * 派生：当前时刻的 prefix UIMessage 数 = `(summarizedRoundCount + appliedCrCount) * ROUND_UI_SPAN`
++   * —— compactor 跳过这段不处理。
+    */
+   summarizedRoundCount: number;
+ 
+-  // ── Tier Cr：precompute candidate 池（compact() Phase 5）─────────
++  // ── Tier Cr：替换池（compact() Phase 5）────────────────────────
+   /**
+-   * Cr 候选数组（immutable，由 orchestrator.buildResult 构建）。从旧到新排列；ORIGINAL
+-   * 位置（UIMessage 索引），applyCrCandidates 按 count 重放时自行推算 delta。
++   * Round 替换数组（immutable，由 orchestrator.buildResult 构建）。从旧到新排列；
++   * 每个 entry 的 roundStart 是 ORIGINAL UIMessage 位置（applyRoundReplacements 按 count 重放）。
+    */
+-  crCandidates: readonly CrCandidate[];
++  roundReplacements: readonly RoundReplacement[];
+   /**
+-   * 运行时已激活的 candidate 数（单调递增，不可回退）。
++   * 运行时已激活的 replacement 数（单调递增，不可回退）。
+    *
+    * 每次 compact() 调用：
+-   *   (1) 从 raw stepMessages 调 applyCrCandidates(crCandidates, appliedCrCount) 重放
++   *   (1) 从 raw stepMessages 调 applyRoundReplacements(roundReplacements, appliedCrCount) 重放
+    *   (2) 仍超预算则 ++ 并再次重放，直到达预算或用尽
+    *
+    * 用 count 而非"激活时从数组里 shift"：AI SDK 6 的 prepareStep 每步传入的
+@@ -318,7 +338,7 @@ export interface StepCompactorState {
+  * UIMessage-level round 视图（状态机 §8.4.4.3 reference impl）。
+  *
+  * 每个 round = 一对 (user, assistant?)；assistantMsg 可为 null（当前 in-progress round）。
+- * **注意**与 `RoundSummary` / `CrCandidate`（precompute 形态，round-precompact.ts）的语义区别：
++ * **注意**与 `RoundSummary` / `RoundReplacement`（运行时替换载体，round-precompact.ts）的语义区别：
+  *   - 本类型：UIMessage 视图层抽象，用于 collectRounds / Cr 决策
+  *   - RoundSummary：预生成的 round 摘要内容，存 DB / 沙箱
+  */
+diff --git a/packages/backend/src/agent/compaction/utils.ts b/packages/backend/src/agent/compaction/utils.ts
+index cc38fc4..e87c110 100644
+--- a/packages/backend/src/agent/compaction/utils.ts
++++ b/packages/backend/src/agent/compaction/utils.ts
+@@ -211,16 +211,26 @@ export function wrapSystemReminder(body: string): string {
+   return `<system-reminder>\n${body}\n</system-reminder>`;
+ }
+ 
+-/** 三类 framework summary 的统一 preamble 工厂 */
++/**
++ * 三类 framework summary 的统一 preamble 工厂。
++ *
++ * - `round`  —— Cr 整轮折叠，承载在 **assistant-role** UIMessage 内（state-machine §8.5.1）；
++ *   第一人称回顾我自己之前的工作。disclaimer 用 "not a verbatim model utterance"
++ *   告诉模型这不是它真的逐字说过的话，而是框架重建的浓缩。
++ * - `rounds` —— Cs linear cutoff，承载在 **user-role** UIMessage 内；多轮整体摘要。
++ * - `stage`  —— Cs stage summary，inline 在 **assistant.parts** 的 text part 内；
++ *   单 stage 总结。
++ */
+ export function frameworkSummaryPreamble(
+   scope: { kind: "round" } | { kind: "rounds" } | { kind: "stage"; stageName: string },
+ ): string {
++  if (scope.kind === "round") {
++    return `Framework-reconstructed summary of my earlier work in this round (${FRAMEWORK_MARKER_PHRASE} — not a verbatim model utterance):`;
++  }
+   const subject =
+-    scope.kind === "round"
+-      ? "an earlier completed conversation round"
+-      : scope.kind === "rounds"
+-        ? "earlier completed conversation rounds"
+-        : `completed stage "${scope.stageName}"`;
++    scope.kind === "rounds"
++      ? "earlier completed conversation rounds"
++      : `completed stage "${scope.stageName}"`;
+   return `Framework-injected summary of ${subject} (${FRAMEWORK_MARKER_PHRASE} — not a user request):`;
+ }
+ 

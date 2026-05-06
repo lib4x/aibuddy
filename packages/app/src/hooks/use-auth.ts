@@ -57,6 +57,7 @@ export function useLogout() {
       queryClient.clear();
       if (typeof window !== "undefined") {
         localStorage.removeItem("zapvol:selectedModelId");
+        localStorage.removeItem("zapvol:selectedModelByTaskId");
         localStorage.removeItem("zapvol:enabledMcpServerIds");
       }
     },

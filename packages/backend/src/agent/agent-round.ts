@@ -9,7 +9,7 @@ import type {
 import { AgentStateKey, DataPartEvent } from "@zapvol/common";
 
 import type { Logger } from "../logger";
-import { createStepCompactor, createToolPrecompactHook, prepareInitialMessages } from "./compaction";
+import { createOnToolCallFinish, createStepCompactor, prepareInitialMessages } from "./compaction";
 import type { CompactionDeps } from "./compaction";
 import type { ZapvolContext } from "./context";
 import { createAgent } from "./create-agent";
@@ -21,23 +21,21 @@ import {
   type StepUsageData,
 } from "./types";
 
-/** Default timeout values — used when business layer doesn't specify */
+/** 默认超时值——业务层未指定时兜底 */
 const DEFAULT_CHUNK_TIMEOUT_MS = 120_000;
 const DEFAULT_STEP_TIMEOUT_MS = 300_000;
 
 type StepCompactor = ReturnType<typeof createStepCompactor>;
 
 /**
- * Assemble the per-round CompactionDeps bundle from runAgentRound's params + context.
+ * 装配每轮的 CompactionDeps 包。
  *
- * Distinct from `compaction/types.ts`'s `createCompactionDeps`: that helper covers the
- * minimal shape (no storage override, no fallback model, no token-getter), so it
- * doesn't fit agent-round's needs. Kept private here to avoid widening the public
- * API surface for a single caller.
+ * 与 `compaction/types.ts` 的 `createCompactionDeps` 不同：那个只覆盖最小形态
+ * （无 storage override、无 fallback model、无 token-getter），不满足本场景。
+ * 私有于本文件，避免为单一调用方扩大公共 API。
  *
- * The `getLastStepTotalTokens` closure reads `context.lastStepTotalTokens` lazily —
- * `onStepFinish` overwrites that field every step, so each `compact()` call sees
- * the latest value without compaction holding a `ZapvolContext` reference.
+ * `getLastStepTotalTokens` 闭包惰性读 `context.lastStepTotalTokens` —— onStepFinish
+ * 每步覆盖该字段，使每次 `compact()` 都见到最新值，且 compaction 无需持有 ZapvolContext 引用。
  */
 function buildCompactionDeps(params: AgentRoundParams, context: ZapvolContext): CompactionDeps {
   return {
@@ -64,16 +62,14 @@ function buildCompactionDeps(params: AgentRoundParams, context: ZapvolContext): 
 }
 
 /**
- * Build the prepareStep callback for `agent.stream`.
+ * 构建 `agent.stream` 的 prepareStep 回调。
  *
- * Pipeline: compact (Ct/Cs/Cr) → place cache breakpoints on the stable compacted
- * prefix → append reminders AFTER cache control (transient, must stay outside
- * breakpoints) → flag `toolChoice: "required"` if pending todos → narrow MCP
- * tool surface via `activeTools`.
+ * 流水线：compact（Ct/Cs/Cr）→ 在稳定的压缩前缀上放 cache 断点 → 在 cache control
+ * 之后追加 reminders（瞬态，必须在断点外）→ 有未完成 todo 时设 `toolChoice: "required"`
+ * → 通过 `activeTools` 收窄 MCP 工具面。
  *
- * `compactedPrefixEnd` from the compactor is the byte-identical mid-prefix
- * boundary — replaces the arbitrary length/2 `applyCacheControl` would otherwise
- * pick.
+ * `compactedPrefixEnd` 是压缩器给出的 byte-identical 前缀中点——替代 `applyCacheControl`
+ * 默认的 length/2 任意切分。
  */
 function createPrepareStep(stepCompactor: StepCompactor, log: Logger, taskId: string): PrepareStepFunction<ToolSet> {
   return async ({ messages: stepMessages, steps, model, experimental_context }) => {
@@ -94,30 +90,29 @@ function createPrepareStep(stepCompactor: StepCompactor, log: Logger, taskId: st
       });
     }
 
-    const hasPendingTodos = ctx.todos?.some((t) => t.status !== "done") ?? false;
+    const hasIncompleteTodos = ctx.todos?.some((t) => t.status !== "done") ?? false;
     const pool = ctx.toolDiscovery;
     const activeTools = pool?.active ? pool.getActiveToolNames() : undefined;
 
     return {
       messages: preparedMessages,
-      ...(hasPendingTodos && { toolChoice: "required" }),
+      // ...(hasIncompleteTodos && { toolChoice: "required" }),
       ...(activeTools && { activeTools }),
     };
   };
 }
 
 /**
- * Build the onStepFinish callback for `agent.stream`.
+ * 构建 `agent.stream` 的 onStepFinish 回调。
  *
- * Two side effects per step:
- * 1. Push StepUsageData onto `stepUsages` (returned to caller for billing/telemetry).
- * 2. Overwrite `context.lastStepTotalTokens` so the next prepareStep's compact()
- *    reads the latest measured size. `totalTokens = inputTokens + outputTokens`
- *    is the closest available proxy for "next-step prompt size" — only missing
- *    the trailing tool-results segment. Skips overwrite when the provider didn't
- *    report `totalTokens` (preserve the prior valid value rather than zeroing).
+ * 每步两个副作用：
+ * 1. 把 StepUsageData 推入 `stepUsages`（返给调用方用于计费/遥测）。
+ * 2. 覆盖 `context.lastStepTotalTokens`，让下一步 prepareStep 的 compact() 读到最新尺寸。
+ *    `totalTokens = inputTokens + outputTokens` 是对"下一步 prompt 尺寸"最接近的代理值
+ *    ——仅缺尾部 tool-results 段。provider 未报 totalTokens 时跳过覆盖（保留上次有效值，
+ *    不要清零）。
  *
- * `stepCounter` lives inside the closure — runAgentRound never reads it externally.
+ * `stepCounter` 留在闭包内，runAgentRound 从不外部读取。
  */
 function createOnStepFinish(
   context: ZapvolContext,
@@ -135,9 +130,8 @@ function createOnStepFinish(
       if (typeof step.usage.totalTokens === "number") {
         context.lastStepTotalTokens = step.usage.totalTokens;
       }
-      // AI SDK 6 normalizes Anthropic's cache_creation/cache_read fields into
-      // inputTokenDetails. Ratio guards against divide-by-zero on providers
-      // that don't report the details block.
+      // AI SDK 6 把 Anthropic 的 cache_creation/cache_read 归一化进 inputTokenDetails。
+      // ratio 防止未上报 details 块的 provider 导致除零。
       const inputDetails = step.usage.inputTokenDetails;
       const cacheRead = inputDetails?.cacheReadTokens ?? 0;
       const cacheWrite = inputDetails?.cacheWriteTokens ?? 0;
@@ -162,97 +156,85 @@ function createOnStepFinish(
 }
 
 /**
- * Module-level factory that returns a `captureCheckpoint` closure
- * capturing ONLY the parameters passed in.
+ * 返回一个仅捕获入参的 `captureCheckpoint` 闭包的模块级工厂。
  *
- * Why module-level: if the closure were defined inline inside `runAgentRound`,
- * its lexical scope would pin every local in that function — `agentStream`
- * (heavy StreamTextResult + buffers), `messages`, `compactionMap`, `params`,
- * `agent`, etc. — for as long as any caller holds a reference to the closure.
- * Defining the closure at module scope guarantees the only reachable bindings
- * are the listed parameters; the heavy stream/params objects can be GC'd
- * the moment the orchestrator drops its `runResult` reference.
+ * 为何放模块级：若闭包内联在 runAgentRound 里，其词法作用域会钉住该函数的所有局部
+ * ——agentStream（庞大的 StreamTextResult + 缓冲区）、messages、compactionMap、params、
+ * agent 等——只要调用方还持有闭包引用就无法 GC。模块级定义保证可达绑定只有列出的参数；
+ * orchestrator 一释放 runResult 引用，stream/params 即可立即 GC。
  *
- * Cross-round accumulation — why pass `priorCheckpoint`:
- *   `stepCompactor.compactedToolIds` / `compactedStageIds` reflect ONLY Rn's
- *   runtime compressions (state starts empty each round). If we wrote just those
- *   to the checkpoint, Rn-1's ids would be lost, and Rn+1's `restoreRoundCompactions`
- *   would fail to replay those tools/stages for any round that's still raw —
- *   they'd appear uncompacted to the LLM despite the cache still having the data.
+ * 跨轮累积——为何传 `prevCheckpoint`：
+ *   `stepCompactor.compactedToolIds` / `compactedStageIds` 只反映 Rn 的运行时压缩
+ *   （状态每轮从空开始）。若仅写这些进 checkpoint，Rn-1 的 ids 会丢失，Rn+1 的
+ *   `restoreRoundCompactions` 将无法为仍是 raw 的轮次回放这些 tools/stages——尽管
+ *   cache 还存着数据，对 LLM 看起来却是未压缩。
  *
- *   Fix: union Rn's runtime ids with the prior checkpoint's ids. Analog to
- *   `compactedRounds.summarized = setupCompactedRounds.summarized + runtime`
- *   — cumulative semantics across rounds.
+ *   修复：把 Rn 的运行时 ids 与上轮 checkpoint 的 ids 取并集。语义类比
+ *   `compactedRounds.summarized = setupCompactedRounds.summarized + runtime`——跨轮累计。
  *
- * Error-path consistency:
- *   The returned closure is a *snapshot at call time*, not a live binding to
- *   stepCompactor's mutable state. AI SDK 6's `createUIMessageStream` fires
- *   `onFinish` for ALL terminal states (success, abort, error including
- *   `ContextLengthError` from prepareStep) — so `finalizeExecution` always
- *   runs, calls this closure, and persists whatever compaction work the round
- *   accomplished before the failure. If `runAgentRound` itself throws before
- *   the closure is set, finalizeRound receives `undefined` for compaction
- *   params and `task-service.ts` skips the metadata update (`if (lastStepTotalTokens)`
- *   guard) — DB stays at last successful round's checkpoint. No corrupted
- *   intermediate state ever reaches DB.
+ * 错误路径一致性：
+ *   返回的闭包是*调用时刻的快照*，不是 stepCompactor 可变状态的活绑定。
+ *   AI SDK 6 的 `createUIMessageStream` 对所有终态（成功、abort、含 prepareStep 抛出的
+ *   `ContextLengthError`）都触发 `onFinish`——所以 `finalizeExecution` 总会运行、
+ *   调用本闭包、把失败前完成的压缩工作落库。若 runAgentRound 自身在闭包就位前抛出，
+ *   finalizeRound 收到 undefined 压缩参数，`task-service.ts` 通过
+ *   `if (lastStepTotalTokens)` 守卫跳过元数据更新——DB 停留在上次成功轮次的 checkpoint，
+ *   不会有损坏的中间态落库。
  */
-/** @internal Exposed for unit tests; not part of the module's public API. */
+/** @internal 暴露给单测使用，不属于模块公共 API。 */
 export function createCheckpointCapture(
   setupCompactedRounds: { summarized: number; dropped: number },
   stepCompactor: StepCompactor,
-  priorCheckpoint: CompactionCheckpoint,
+  prevCheckpoint: CompactionCheckpoint,
 ): () => CompactionCheckpoint {
-  // Freeze prior id lists once so the closure captures constants, not live refs.
-  const priorToolIds = priorCheckpoint.compactedToolIds;
-  const priorStageIds = priorCheckpoint.compactedStageIds;
+  // 一次性冻结上轮 id 列表，让闭包捕获常量而非活引用。
+  const prevToolIds = prevCheckpoint.compactedToolIds;
+  const prevStageIds = prevCheckpoint.compactedStageIds;
   return () => ({
     compactedRounds: {
       summarized: setupCompactedRounds.summarized + stepCompactor.roundCompactedCount,
       dropped: setupCompactedRounds.dropped,
     },
-    // Union with prior checkpoint; Set dedup handles (rare) id collisions.
-    compactedToolIds: [...new Set([...priorToolIds, ...stepCompactor.compactedToolIds])],
-    compactedStageIds: [...new Set([...priorStageIds, ...stepCompactor.compactedStageIds])],
+    // 与上轮 checkpoint 取并集；Set 去重处理（罕见的）id 碰撞。
+    compactedToolIds: [...new Set([...prevToolIds, ...stepCompactor.compactedToolIds])],
+    compactedStageIds: [...new Set([...prevStageIds, ...stepCompactor.compactedStageIds])],
   });
 }
 
 /**
- * Result of runAgentRound — consumed by both task orchestrator (SSE) and chat service (WS).
+ * runAgentRound 的结果——task orchestrator（SSE）和 chat service（WS）共同消费。
  *
- * Two distinct concerns:
- * - `agentStream` / `stepUsages`: streaming output, consumed during the active stream
- * - `captureCheckpoint()`: snapshot of three-layer compaction indices, called
- *   AFTER the stream fully drains (e.g. in onFinish). Returns a plain object so callers
- *   can release the runResult reference and let the underlying StreamTextResult +
- *   stepCompactor be GC'd.
+ * 两类关注点：
+ * - `agentStream` / `stepUsages`：流式输出，在活动流中消费
+ * - `captureCheckpoint()`：三层压缩索引快照，在流完全 drain 之后调用（如 onFinish）。
+ *   返回纯对象，以便调用方释放 runResult 引用，让底层 StreamTextResult + stepCompactor 被 GC。
  */
 export interface AgentRoundResult {
   agentStream: StreamTextResult<ToolSet, never>;
   stepUsages: StepUsageData[];
   /**
-   * Snapshot the compaction state into a plain object.
+   * 把压缩状态快照成纯对象。
    *
-   * MUST be called AFTER the stream fully drains. The three indices describe Rn's
-   * final compressed state and must be persisted together with lastStepTotalTokens by
-   * finalizeRound. Next round's prepareInitialMessages uses them to eagerly restore
-   * per-round so the initial state matches ZapvolContext.lastStepTotalTokens.
+   * 必须在流完全 drain 之后调用。三个索引描述 Rn 的最终压缩态，需由 finalizeRound 与
+   * lastStepTotalTokens 一同落库。下一轮的 prepareInitialMessages 用它们做 per-round 前置还原,
+   * 使初始态匹配 ZapvolContext.lastStepTotalTokens。
    */
   captureCheckpoint(): CompactionCheckpoint;
 }
 
 /**
- * Run one round of the agent: prepare messages (three-layer compaction restore),
- * build the ToolLoopAgent, execute it, and return the stream + checkpoint snapshot.
+ * 执行一次 agent.stream：消息准备（三层压缩还原）→ 构建 ToolLoopAgent → 执行
+ * → 返回流 + checkpoint 快照。
  *
- * One call = one round. The ToolLoopAgent's internal step loop runs inside
- * `agent.stream(...)`; the caller re-invokes this function for the next round
- * with the captured CompactionCheckpoint.
+ * 一次调用 = 一次 `agent.stream(...)`，内部由 ToolLoopAgent 的 step 循环驱动多次
+ * LLM 往返。一个 DB 层的 round（user/assistant 消息对）通常由一次本函数调用覆盖，
+ * 但断点续传等场景下同一 round 可能跨多次调用。
  *
- * Flow:
- * 1. prepareInitialMessages — 三层压缩决策 + 跨轮次前置还原一次性完成
- * 2. createStepCompactor — 构建运行时压缩器
- * 3. createAgent — 构建 ToolLoopAgent（model + tools + prepareStep）
- * 4. agent.stream — 运行，prepareStep 每步做工具截断 + LLM 摘要
+ * 流程：
+ * 1. prepareInitialMessages —— 三层压缩决策 + 跨轮次前置还原一体化
+ * 2. createStepCompactor —— 构建运行时压缩器
+ * 3. createAgent —— 构建 ToolLoopAgent（model + tools + prepareStep）
+ * 4. agent.stream —— 运行，prepareStep 每步做工具截断 + LLM 摘要
  */
 export async function runAgentRound(params: AgentRoundParams): Promise<AgentRoundResult> {
   const { context, messages, abortSignal } = params;
@@ -271,11 +253,11 @@ export async function runAgentRound(params: AgentRoundParams): Promise<AgentRoun
 
   // 1. 消息还原（三层前置压缩 + 还原一体化）：
   //    - round 层：按 checkpoint.compactedRounds 决定 raw/summary/dropped
-  //    - tool / stage 层：buildResult 的 raw case 内部调用 restorePriorCompactionsUI
+  //    - tool / stage 层：buildResult 的 raw case 内部调用 restorePrevCompactions
   //                       按 checkpoint.compactedToolIds / compactedStageIds 套缓存
   //    输出的 initialModelMessages 状态 ≡ Rn 末 LLM 看到的状态，
-  //    crCandidates 的 startUI/lengthUI 基于还原后 UIMessage 布局，位置天然正确
-  const { initialModelMessages, summarizedRoundCount, crCandidates, setupCompactedRounds } =
+  //    roundReplacements 的 roundStart 基于还原后 UIMessage 布局，位置天然正确
+  const { initialModelMessages, summarizedRoundCount, roundReplacements, setupCompactedRounds } =
     await prepareInitialMessages(messages, compactionMap, compactionDeps, checkpoint);
 
   log.info("stream.messages_prepared", {
@@ -283,15 +265,15 @@ export async function runAgentRound(params: AgentRoundParams): Promise<AgentRoun
     inputMessages: messages.length,
     modelMessages: initialModelMessages.length,
     summarizedRoundCount,
-    crCandidates: crCandidates.length,
+    roundReplacements: roundReplacements.length,
     setupCompactedRounds,
     checkpoint,
   });
 
-  // 2. 创建 step compactor（运行时动态压缩，crCandidates 供 Cr 反应式激活）
+  // 2. 创建 step compactor（运行时动态压缩，roundReplacements 供 Cr 反应式激活）
   //    checkpoint.lastStepTotalTokens 不再传入 —— 已在本函数开头 seed 到 context.lastStepTotalTokens，
   //    compact() 通过 getLastStepTotalTokens 读取这同一份。
-  const stepCompactor = createStepCompactor(compactionDeps, summarizedRoundCount, crCandidates);
+  const stepCompactor = createStepCompactor(compactionDeps, summarizedRoundCount, roundReplacements);
 
   // 3. 构建 agent
   const agent = await createAgent({
@@ -311,7 +293,7 @@ export async function runAgentRound(params: AgentRoundParams): Promise<AgentRoun
     abortSignal,
     // 预压缩钩子：工具调用完成时若 { input, output } token 超阈值，立即用便宜模型
     // 压缩 + 缓存，下一步 prepareStep 的 compactTools 直接命中缓存，不占主模型关键路径。
-    experimental_onToolCallFinish: createToolPrecompactHook(compactionDeps),
+    experimental_onToolCallFinish: createOnToolCallFinish(compactionDeps),
     onStepFinish: createOnStepFinish(context, stepUsages, log),
     timeout: {
       chunkMs: params.timeout?.chunkMs ?? DEFAULT_CHUNK_TIMEOUT_MS,
@@ -322,7 +304,7 @@ export async function runAgentRound(params: AgentRoundParams): Promise<AgentRoun
   return {
     agentStream,
     stepUsages,
-    // Built via module-level factory so the closure can't pin runAgentRound's locals.
+    // 走模块级工厂，避免闭包钉住 runAgentRound 的局部。
     captureCheckpoint: createCheckpointCapture(setupCompactedRounds, stepCompactor, checkpoint),
   };
 }

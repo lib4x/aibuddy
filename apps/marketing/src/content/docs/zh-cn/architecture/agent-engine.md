@@ -53,7 +53,7 @@ handler）负责组装参数（消息历史、`CompactionCheckpoint`、sandbox�
 引擎内部四步：
 
 1. **初始消息准备** (`prepareInitialMessages`) — 基于 `CompactionCheckpoint` 做三层前置还原（round 状态恢复 → tool 截断还原 →
-   stage 摘要还原），输出 LLM 可直接使用的 `ModelMessage[]` + 运行时 Cr 候选池 `crCandidates`。
+   stage 摘要还原），输出 LLM 可直接使用的 `ModelMessage[]` + 运行时 Cr 候选池 `roundReplacements`。
 2. **构建 Agent** (`agentFactory.create`) — 组装 model +
    [四层系统提示词](/docs/zh-cn/architecture/prompt-system) + 工具集 + `prepareStep` 回调。`prepareStep`
    在每步 LLM 调用前执行：运行 [三级压缩](/docs/zh-cn/architecture/compaction)、注入 reminders、设置 cache control。

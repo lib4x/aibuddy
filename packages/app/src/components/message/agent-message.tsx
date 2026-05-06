@@ -1,9 +1,9 @@
 import { memo } from "react";
+import { AlertCircle } from "lucide-react";
 
 import type { MessageData, ToolComponentProps, ZapvolMessage, ZapvolMessagePart } from "@zapvol/common";
 
 import { Message, MessageBranch, MessageBranchContent } from "@/components/ai-elements/message";
-import { ZapvolLogo } from "@/components/zapvol-logo";
 import { useAgentMessage } from "@/hooks/use-agent-message";
 
 import { MessageFooter } from "./message-footer";
@@ -69,16 +69,13 @@ function AgentMessageView({
   addToolApprovalResponse?: ToolComponentProps["addToolApprovalResponse"];
 }) {
   const parts = useAgentMessage(message, isActiveStream);
+  const metadata = message.metadata as Record<string, unknown> | undefined;
+  const errorValue = metadata?.error;
 
   return (
     <MessageBranch defaultBranch={0} key={message.id}>
       <MessageBranchContent>
         <Message from={message.role as "user" | "assistant"} key={message.id}>
-          {message.role === "assistant" && (
-            <div className="text-foreground/80 mb-2 flex items-center text-sm">
-              <ZapvolLogo animated={isActiveStream} className="size-5" />
-            </div>
-          )}
           <div className="flex flex-col gap-1.5 text-sm">
             {parts.map((part: ZapvolMessagePart, i: number) => (
               <MessagePart
@@ -90,10 +87,11 @@ function AgentMessageView({
                 addToolApprovalResponse={addToolApprovalResponse}
               />
             ))}
+            {message.role === "assistant" && errorValue !== undefined && errorValue !== null && (
+              <MessageErrorBlock error={errorValue} />
+            )}
           </div>
-          {message.role === "assistant" && (
-            <MessageFooter messageId={message.id} metadata={message.metadata as Record<string, unknown> | undefined} />
-          )}
+          {message.role === "assistant" && <MessageFooter messageId={message.id} metadata={metadata} />}
         </Message>
       </MessageBranchContent>
     </MessageBranch>
@@ -105,18 +103,47 @@ function AgentMessageView({
 // ============================================================================
 
 function LegacyMessageView({ message }: { message: MessageData }) {
+  const errorValue = (message.metadata as Record<string, unknown> | undefined)?.error;
   return (
     <Message from={message.role}>
-      {message.role === "assistant" && (
-        <div className="text-foreground/80 mb-2 flex items-center text-sm">
-          <ZapvolLogo className="size-5" />
-        </div>
-      )}
       <div className="flex flex-col gap-1.5 text-sm">
         {message.parts.map((part: ZapvolMessagePart, index: number) => (
           <MessagePart key={`${message.id}-${index}`} part={part} role={message.role} />
         ))}
+        {message.role === "assistant" && errorValue !== undefined && errorValue !== null && (
+          <MessageErrorBlock error={errorValue} />
+        )}
       </div>
     </Message>
   );
+}
+
+// ============================================================================
+// MessageErrorBlock — 渲染 assistant metadata.error
+// ============================================================================
+
+function MessageErrorBlock({ error }: { error: unknown }) {
+  const text = formatError(error);
+  if (!text) return null;
+  return (
+    <div className="border-destructive/20 bg-destructive/10 text-destructive flex items-start gap-2 rounded-lg border px-3 py-2 text-xs">
+      <AlertCircle className="mt-0.5 size-3.5 shrink-0" />
+      <div className="min-w-0 break-words font-mono leading-relaxed">{text}</div>
+    </div>
+  );
+}
+
+function formatError(err: unknown): string {
+  if (err == null) return "";
+  if (typeof err === "string") return err;
+  if (typeof err === "object") {
+    const maybeMessage = (err as { message?: unknown }).message;
+    if (typeof maybeMessage === "string" && maybeMessage.length > 0) return maybeMessage;
+    try {
+      return JSON.stringify(err);
+    } catch {
+      return String(err);
+    }
+  }
+  return String(err);
 }

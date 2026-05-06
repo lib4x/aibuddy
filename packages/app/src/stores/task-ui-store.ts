@@ -13,7 +13,10 @@ export interface AgentStatus {
 interface TaskUIState {
   currentTaskId: string | null;
   searchQuery: string;
+  /** Default model for a brand-new task (= most recently picked anywhere) */
   selectedModelId: string;
+  /** Per-task model override; overrides default when present for that taskId */
+  selectedModelByTaskId: Record<string, string>;
   inputText: string;
   agentStatuses: Record<string, AgentStatus>;
   enabledMcpServerIds: Set<string>;
@@ -22,7 +25,13 @@ interface TaskUIState {
 interface TaskUIActions {
   setCurrentTaskId: (id: string | null) => void;
   setSearchQuery: (query: string) => void;
-  setSelectedModelId: (modelId: string) => void;
+  /**
+   * Update the selected model. When `taskId` is provided, also pin it to that
+   * task's per-task slot so reopening the task restores this choice. The
+   * default is always updated so the next new task inherits the most recent
+   * pick.
+   */
+  setSelectedModelId: (modelId: string, taskId?: string | null) => void;
   setInputText: (text: string) => void;
   resetInput: () => void;
   setTaskAgentStatus: (taskId: string, status: AgentStatus | null) => void;
@@ -38,11 +47,28 @@ type TaskUIStore = TaskUIState & TaskUIActions;
 // ============================================================================
 
 const STORAGE_KEY = "zapvol:selectedModelId";
+const PER_TASK_STORAGE_KEY = "zapvol:selectedModelByTaskId";
 const MCP_STORAGE_KEY = "zapvol:enabledMcpServerIds";
 
 function loadSelectedModelId(): string {
   if (typeof window === "undefined") return "";
   return localStorage.getItem(STORAGE_KEY) ?? "";
+}
+
+function loadSelectedModelByTaskId(): Record<string, string> {
+  if (typeof window === "undefined") return {};
+  try {
+    const raw = localStorage.getItem(PER_TASK_STORAGE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as unknown;
+    return parsed && typeof parsed === "object" ? (parsed as Record<string, string>) : {};
+  } catch {
+    return {};
+  }
+}
+
+function persistSelectedModelByTaskId(map: Record<string, string>) {
+  localStorage.setItem(PER_TASK_STORAGE_KEY, JSON.stringify(map));
 }
 
 function loadMcpServerIds(): Set<string> {
@@ -67,15 +93,21 @@ export const useTaskUIStore = create<TaskUIStore>((set) => ({
   currentTaskId: null,
   searchQuery: "",
   selectedModelId: loadSelectedModelId(),
+  selectedModelByTaskId: loadSelectedModelByTaskId(),
   inputText: "",
   agentStatuses: {},
   enabledMcpServerIds: loadMcpServerIds(),
 
   setCurrentTaskId: (id) => set({ currentTaskId: id }),
   setSearchQuery: (query) => set({ searchQuery: query }),
-  setSelectedModelId: (modelId) => {
+  setSelectedModelId: (modelId, taskId) => {
     localStorage.setItem(STORAGE_KEY, modelId);
-    set({ selectedModelId: modelId });
+    set((s) => {
+      if (!taskId) return { selectedModelId: modelId };
+      const nextMap = { ...s.selectedModelByTaskId, [taskId]: modelId };
+      persistSelectedModelByTaskId(nextMap);
+      return { selectedModelId: modelId, selectedModelByTaskId: nextMap };
+    });
   },
   setInputText: (text) => set({ inputText: text }),
   resetInput: () => set({ inputText: "" }),
@@ -127,7 +159,13 @@ export const useTaskUIStore = create<TaskUIStore>((set) => ({
 
 export const useCurrentTaskId = () => useTaskUIStore((s) => s.currentTaskId);
 export const useSearchQuery = () => useTaskUIStore((s) => s.searchQuery);
-export const useSelectedModelId = () => useTaskUIStore((s) => s.selectedModelId);
+/**
+ * Resolve the selected model. With `taskId`, returns the per-task pinned
+ * choice if any, otherwise the global default. Without `taskId`, returns
+ * just the global default (used by the new-task page before a task exists).
+ */
+export const useSelectedModelId = (taskId?: string | null) =>
+  useTaskUIStore((s) => (taskId && s.selectedModelByTaskId[taskId]) || s.selectedModelId);
 export const useInputText = () => useTaskUIStore((s) => s.inputText);
 
 export const useAgentStatus = (taskId: string | null) =>

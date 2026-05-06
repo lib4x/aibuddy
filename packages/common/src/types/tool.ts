@@ -58,6 +58,7 @@ export interface BaseToolConfig<TInput extends z.ZodTypeAny> {
 }
 
 export interface CompactHint {
+  /** 压缩目标 token 数。当前所有 compactor 不读此字段（只读 level），但语义上是 tokens。 */
   budget: number;
   level: "summary" | "truncate";
 }

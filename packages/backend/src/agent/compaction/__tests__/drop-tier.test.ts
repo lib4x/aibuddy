@@ -124,10 +124,10 @@ describe("makeDropStageSummary — D1 drop placeholder", () => {
 // ============================================================================
 
 describe("makeRoundDropPlaceholder — Cr drop placeholder", () => {
-  it("返回 user-role UIMessage 含 [ROUND DROPPED] 标记", () => {
+  it("返回 assistant-role UIMessage 含 [ROUND DROPPED] 标记（state-machine §8.5.1）", () => {
     const result = makeRoundDropPlaceholder(2, "/offload/round_2.json");
 
-    expect(result.role).toBe("user");
+    expect(result.role).toBe("assistant");
     expect(result.id).toContain("cr_drop_2");
     expect(result.parts.length).toBe(1);
     const part = result.parts[0] as { type: string; text: string };

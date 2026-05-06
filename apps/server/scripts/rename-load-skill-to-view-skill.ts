@@ -18,31 +18,31 @@ import { sql } from "drizzle-orm";
 import { db } from "../src/db";
 
 async function main() {
-  const tierResult = await db.execute(sql`
-    UPDATE tier_config
-    SET allowed_tools = (
-      SELECT jsonb_agg(
-        CASE WHEN value = '"load_skill"'::jsonb THEN '"view_skill"'::jsonb ELSE value END
+  await db.transaction(async (tx) => {
+    const tierResult = await tx.execute(sql`
+      UPDATE tier_config
+      SET allowed_tools = (
+        SELECT jsonb_agg(
+          CASE WHEN value = '"load_skill"'::jsonb THEN '"view_skill"'::jsonb ELSE value END
+        )
+        FROM jsonb_array_elements(allowed_tools)
       )
-      FROM jsonb_array_elements(allowed_tools)
-    )
-    WHERE allowed_tools @> '["load_skill"]'::jsonb
-    RETURNING tier;
-  `);
-  console.log(`tier_config rows updated: ${tierResult.rowCount}`);
+      WHERE allowed_tools @> '["load_skill"]'::jsonb;
+    `);
+    console.log(`tier_config rows updated: ${tierResult.rowCount}`);
 
-  const agentResult = await db.execute(sql`
-    UPDATE agent
-    SET tools = (
-      SELECT jsonb_agg(
-        CASE WHEN value = '"load_skill"'::jsonb THEN '"view_skill"'::jsonb ELSE value END
+    const agentResult = await tx.execute(sql`
+      UPDATE agent
+      SET tools = (
+        SELECT jsonb_agg(
+          CASE WHEN value = '"load_skill"'::jsonb THEN '"view_skill"'::jsonb ELSE value END
+        )
+        FROM jsonb_array_elements(tools)
       )
-      FROM jsonb_array_elements(tools)
-    )
-    WHERE tools @> '["load_skill"]'::jsonb
-    RETURNING id;
-  `);
-  console.log(`agent rows updated: ${agentResult.rowCount}`);
+      WHERE tools @> '["load_skill"]'::jsonb;
+    `);
+    console.log(`agent rows updated: ${agentResult.rowCount}`);
+  });
 
   process.exit(0);
 }

@@ -126,9 +126,9 @@ Scenario: the agent has a todo list, and must absolutely not produce a final ans
 ```ts
 prepareStep: async ({ experimental_context }) => {
   const ctx = experimental_context as MyContext;
-  const hasPendingTodos = ctx.todos?.some(t => t.status !== 'done') ?? false;
+  const hasIncompleteTodos = ctx.todos?.some(t => t.status !== 'done') ?? false;
 
-  if (hasPendingTodos) {
+  if (hasIncompleteTodos) {
     return { toolChoice: 'required' };   // Force a tool call this step
   }
   return undefined;

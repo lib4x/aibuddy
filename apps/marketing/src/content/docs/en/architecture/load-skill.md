@@ -19,16 +19,16 @@ token cost of a separate `view_skill` + `read_skill_resource` pair. Design ratio
 [Integration Guide](/docs/zh-cn/agent-skills/integrating-skills#36-l3-访问--skill-怎么读引用文件).
 
 The tool resides in `@zapvol/backend/src/agent/tools/view-skill.tool.ts`, with the skill registry in
-`skill-registry.ts`.
+`@zapvol/backend/src/agent/skill/registry.ts`.
 
 ---
 
 ## Two-Phase Loading
 
-### Phase 1 — Metadata in Prompt (L3)
+### Phase 1 — Metadata in Prompt (L1)
 
 At agent startup, the skill registry scans the skills directory and injects a lightweight listing into the system prompt
-(L3 Tool Instructions layer):
+(L1 metadata layer):
 
 ```
 ### Skills: `view_skill`
@@ -39,7 +39,7 @@ Available Skills:
 - **data-analysis**: Statistical analysis and visualization workflows
 ```
 
-Each entry costs ~20–30 tokens. Even with 50 skills, the total L3 overhead stays under 1,500 tokens.
+Each entry costs ~20–30 tokens. Even with 50 skills, the total L1 overhead stays under 1,500 tokens.
 
 ### Phase 2 — Full Content on Demand
 
@@ -124,13 +124,17 @@ rejected.
 
 ### Dependency Installation
 
-Before loading a skill, `ensureDependenciesInstalled()` checks the skill's metadata for declared dependencies and
-installs them via the sandbox shell:
+After `SKILL.md` is successfully read (and only when `path === "SKILL.md"` — L3 resource reads do not trigger install),
+`ensureDependenciesInstalled()` checks the skill metadata for declared dependencies and installs them via the sandbox
+shell:
 
 - Python packages: `pip install {packages}`
 - Node packages: `npm install -g {packages}`
 
-Package names are validated against a safe-character regex to prevent shell injection.
+Package names are validated against a safe-character regex to prevent shell injection. Inside the registry, each `pip`
+/ `npm` invocation is individually `.catch`-guarded — any install failure logs a `warn` but never propagates, so a
+missing dependency surfaces later via an explicit `shell` / `python` tool error rather than failing the `view_skill`
+call.
 
 ---
 
@@ -171,7 +175,7 @@ This prevents large skill files from bloating the client-side message payload.
 
 | System            | How view_skill integrates                                                       |
 | ----------------- | ------------------------------------------------------------------------------- |
-| **Prompt (L3)**   | `prompt()` injects skill listing if `sandbox.skillsDir` is set                  |
+| **Prompt (L1)**   | `prompt()` injects skill listing if `sandbox.skillsDir` is set                  |
 | **Tool Registry** | Dynamic input schema: `name` enum from scanned directory, `path` optional       |
 | **Compaction**    | `compact()` reduces path-omitted call output to metadata summary                |
 | **Client Stream** | `toClientOutput()` returns "Skill activated" stub                               |

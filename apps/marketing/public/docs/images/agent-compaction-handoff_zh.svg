@@ -106,7 +106,7 @@
   <rect x="72" y="232" width="316" height="46" rx="6" class="box-warn"/>
   <text x="84" y="245" dominant-baseline="central" font-size="10" font-weight="600" class="text-primary">status = "raw"</text>
   <text x="84" y="259" dominant-baseline="central" font-size="9" class="text-secondary">→ 保留原 user+assistant 消息</text>
-  <text x="84" y="271" dominant-baseline="central" font-size="9" class="text-secondary">→ push CrCandidate{startUI, lengthUI, summaryUI, ...}</text>
+  <text x="84" y="271" dominant-baseline="central" font-size="9" class="text-secondary">→ push RoundReplacement{roundIndex, roundStart, assistantSummary, ...}</text>
 
   <!-- ═══════ Right column: step-compactor (ai/indigo) ═══════ -->
   <rect x="500" y="80" width="380" height="220" rx="8" class="box-ai"/>
@@ -116,14 +116,14 @@
   <!-- Phase 1 Replay box -->
   <rect x="516" y="138" width="348" height="68" rx="8" class="box-neutral"/>
   <text x="532" y="154" dominant-baseline="central" font-size="11" font-weight="700" class="text-primary">Phase 1 Replay（恒运行）</text>
-  <text x="532" y="170" dominant-baseline="central" font-size="9" class="text-secondary">applyCrCandidates(allMessages, crCandidates,</text>
-  <text x="532" y="182" dominant-baseline="central" font-size="9" class="text-secondary">                appliedCrCount)</text>
+  <text x="532" y="170" dominant-baseline="central" font-size="9" class="text-secondary">applyRoundReplacements(messages, roundReplacements,</text>
+  <text x="532" y="182" dominant-baseline="central" font-size="9" class="text-secondary">                       appliedCrCount)</text>
   <text x="532" y="196" dominant-baseline="central" font-size="9" font-style="italic" class="text-secondary">splice 范围全在前缀之后 → 永不触碰前缀里的 summary 消息</text>
 
   <!-- Phase 5 Cr box -->
   <rect x="516" y="214" width="348" height="72" rx="8" class="box-warn"/>
   <text x="532" y="230" dominant-baseline="central" font-size="11" font-weight="700" class="text-primary">Phase 5 Cr（超 target 时）</text>
-  <text x="532" y="246" dominant-baseline="central" font-size="9" class="text-secondary">activateMoreCrCandidates() —— 从 orchestrator 准备好的</text>
+  <text x="532" y="246" dominant-baseline="central" font-size="9" class="text-secondary">activateMoreRoundReplacements() —— 从 orchestrator 准备好的</text>
   <text x="532" y="260" dominant-baseline="central" font-size="9" class="text-secondary">数组里继续消费（仅含 raw round）</text>
   <text x="532" y="274" dominant-baseline="central" font-size="9" class="text-secondary">每次循环 appliedCrCount++</text>
 
@@ -142,7 +142,7 @@
   <text x="478" y="406" dominant-baseline="central" font-size="9" class="text-secondary">① 前缀长度 · 进闭包 state，轮内不可变</text>
 
   <rect x="56" y="420" width="402" height="38" rx="6" class="box-neutral"/>
-  <text x="72" y="434" dominant-baseline="central" font-size="10" font-weight="700" class="text-primary">③ crCandidates[]</text>
+  <text x="72" y="434" dominant-baseline="central" font-size="10" font-weight="700" class="text-primary">③ roundReplacements[]</text>
   <text x="72" y="448" dominant-baseline="central" font-size="9" class="text-secondary">每个 raw round 一条候选 · 进闭包 state，frozen</text>
 
   <rect x="462" y="420" width="402" height="38" rx="6" class="box-neutral"/>
@@ -165,7 +165,7 @@
   <rect x="40" y="492" width="840" height="100" rx="8" class="box-warn"/>
   <text x="60" y="514" dominant-baseline="central" font-size="13" font-weight="700" class="text-primary">不相交不变量 (Disjoint-set invariant) —— 协作不重叠的根本原因</text>
   <text x="60" y="534" dominant-baseline="central" font-size="10" class="text-secondary">• 前缀长度 = ②。所有 "summary" 消息驻留在 initialModelMessages[0 .. ② − 1]，由 orchestrator 写入并 frozen。</text>
-  <text x="60" y="550" dominant-baseline="central" font-size="10" class="text-secondary">• 每个 fallback 的 start ≥ ②。applyCrCandidates 切片范围全在前缀之后 —— Phase 1 replay 永不触碰前缀。</text>
+  <text x="60" y="550" dominant-baseline="central" font-size="10" class="text-secondary">• 每个 replacement 的 roundStart ≥ ②。applyRoundReplacements 仅替换前缀之后的 assistant 槽位。</text>
   <text x="60" y="566" dominant-baseline="central" font-size="10" class="text-secondary">• cache 锚点边界：compactedPrefixEnd = ② + appliedCrCount − 1（orchestrator 计数 + step-compactor 计数）。</text>
   <text x="60" y="582" dominant-baseline="central" font-size="10" class="text-secondary">• 轮末：checkpoint.summarized = ④.summarized + appliedCrCount → 下一轮 prepareInitialMessages 读回此值继续接力。</text>
 

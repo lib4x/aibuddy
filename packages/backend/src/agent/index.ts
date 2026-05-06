@@ -2,7 +2,7 @@
 export { zapvolContextSchema, type ZapvolContext, type StreamWriter, type TeamContext } from "./context";
 
 // Deferred Tool Pool
-export { createToolDiscovery, estimateMcpSchemaTokens } from "./tool-discovery";
+export { createToolDiscovery } from "./tool-discovery";
 export type { ToolDiscoveryPool, DiscoverableToolEntry } from "./tool-discovery";
 
 // Agent
@@ -36,22 +36,20 @@ export {
   stopOnComplete,
   type ToolRegistry,
   type ToolOutputReducer,
-  type ToolCompactor,
+  type ToolCompactFn,
 } from "./tools";
 
 // Compaction
-export { createStepCompactor, prepareInitialMessages, modelMessagesToUI, createCompactionDeps } from "./compaction";
-export { generateRoundSummary } from "./compaction";
-export { truncateString, truncateHead, countTokens } from "./compaction";
-export type { CompactionDeps, CompactionStorage } from "./compaction";
-export type { MessageCompaction, ConversationRound, RoundSummary } from "./compaction";
 export {
-  ContextLengthError,
-  CONTEXT_LENGTH_CODE,
+  createStepCompactor,
+  prepareInitialMessages,
+  createCompactionDeps,
+  generateRoundSummary,
+  estimateTokens,
   isContextLengthError,
   describeContextLength,
-  type ContextLengthDescription,
 } from "./compaction";
+export type { CompactionDeps, CompactionStorage, MessageCompaction } from "./compaction";
 
 // Sandbox
 
@@ -68,20 +66,18 @@ export {
   resolveTrustLevel,
   wrapWithTrustBoundary,
   isKillSwitchActive,
-  createSkillActivationTracker,
+  createSkillActivations,
   emitSkillAuditEvent,
   buildSkillAuditEvent,
   type SkillMetadata,
-  type SkillFull,
   type SkillRegistry,
   type TrustLevel,
   type ActivationRecord,
-  type CreateSkillActivationTrackerOptions,
-  type SkillActivationTracker,
+  type CreateSkillActivationsOptions,
+  type SkillActivations,
   type SkillAuditEvent,
   type SkillAuditEventType,
   type SkillTriggerSource,
-  type SkillLoadErrorCode,
 } from "./skill";
 
 // Types
