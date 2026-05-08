@@ -1,6 +1,13 @@
 import { Hono } from "hono";
 
-import { chatMessagesQuerySchema, createConversationSchema, sendMessageSchema } from "@zapvol/common";
+import {
+  addChannelMemberSchema,
+  chatMessagesQuerySchema,
+  createChannelSchema,
+  createConversationSchema,
+  sendMessageSchema,
+  updateChannelSchema,
+} from "@zapvol/common";
 import { createChatService } from "@zapvol/backend";
 
 import { h } from "@/lib/h";
@@ -25,6 +32,25 @@ app.post(
   "/",
   h({ auth: true, body: createConversationSchema, status: 201 }, async ({ user, body }) => {
     return chatService.create(user.id, body);
+  }),
+);
+
+// ─── Channel routes (declared BEFORE /:id to avoid conflicts) ────────────────
+
+// POST /api/chats/channels
+app.post(
+  "/channels",
+  h({ auth: true, body: createChannelSchema, status: 201 }, async ({ user, body }) => {
+    return chatService.createChannel(user.id, body);
+  }),
+);
+
+// PATCH /api/chats/channels/:id
+app.patch(
+  "/channels/:id",
+  h({ auth: true, body: updateChannelSchema }, async ({ user, params, body }) => {
+    await chatService.updateChannel(user.id, params.id, body);
+    return { ok: true };
   }),
 );
 
@@ -57,6 +83,43 @@ app.post(
   "/:id/messages",
   h({ auth: true, body: sendMessageSchema, status: 201 }, async ({ user, params, body }) => {
     return chatService.sendMessage(user.id, params.id, body.content);
+  }),
+);
+
+// ─── Member routes ───────────────────────────────────────────────────────────
+
+// GET /api/chats/:id/members
+app.get(
+  "/:id/members",
+  h({ auth: true }, async ({ user, params }) => {
+    return chatService.listMembers(user.id, params.id);
+  }),
+);
+
+// POST /api/chats/:id/members
+app.post(
+  "/:id/members",
+  h({ auth: true, body: addChannelMemberSchema, status: 201 }, async ({ user, params, body }) => {
+    await chatService.addMember(user.id, params.id, body);
+    return { ok: true };
+  }),
+);
+
+// DELETE /api/chats/:id/members/users/:userId
+app.delete(
+  "/:id/members/users/:userId",
+  h({ auth: true }, async ({ user, params }) => {
+    await chatService.removeMember(user.id, params.id, { userId: params.userId });
+    return { ok: true };
+  }),
+);
+
+// DELETE /api/chats/:id/members/agents/:agentId
+app.delete(
+  "/:id/members/agents/:agentId",
+  h({ auth: true }, async ({ user, params }) => {
+    await chatService.removeMember(user.id, params.id, { agentId: params.agentId });
+    return { ok: true };
   }),
 );
 

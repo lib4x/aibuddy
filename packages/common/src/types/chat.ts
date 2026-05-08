@@ -1,18 +1,15 @@
 /**
  * 聊天相关类型定义
  */
+import type { ChannelVisibility, ChatMemberRole, ChatType, MemberType, MessageStatus } from "../constants/chat";
 
-export type ChatType = "direct" | "group";
-export type MemberType = "user" | "agent";
-export type MessageStatus = "completed" | "streaming" | "error" | "cancelled";
+export type { ChannelVisibility, ChatMemberRole, ChatType, MemberType, MessageStatus };
 
 export interface ChatSender {
   type: MemberType;
   id: string;
   name: string | null;
   avatar: string | null;
-  /** Iconify icon name, e.g. "twemoji:technologist" */
-  emoji?: string | null;
   username?: string | null;
   slug?: string;
 }
@@ -22,6 +19,14 @@ export interface ChatConversation {
   type: ChatType;
   name: string | null;
   avatar: string | null;
+  /** Channel-only: URL slug, unique. Null for direct/group. */
+  slug: string | null;
+  /** Channel-only: long-form purpose. */
+  description: string | null;
+  /** Channel-only: short topic line shown in header. */
+  topic: string | null;
+  /** Channel-only: "public" | "private". MVP only emits "private". */
+  visibility: ChannelVisibility | null;
   lastMessageContent: string | null;
   lastMessageAt: string | null;
   lastMessageSenderType: MemberType | null;
@@ -32,6 +37,10 @@ export interface ChatConversation {
   isArchived: boolean;
   unreadCount: number;
   otherMember?: ChatSender;
+}
+
+/** Conversation with embedded agent member list — returned by GET /api/chats/:id. */
+export interface ChatConversationDetail extends ChatConversation {
   members?: ChatSender[];
 }
 
@@ -55,4 +64,18 @@ export interface ChatAgent {
   description: string | null;
   avatar: string | null;
   isBuiltin: boolean;
+}
+
+/** A member of a channel — user or agent. Returned by GET /api/chats/:id/members. */
+export interface ChannelMember {
+  type: MemberType;
+  /** user.id when type="user", agent.id when type="agent". */
+  id: string;
+  role: ChatMemberRole;
+  name: string | null;
+  avatar: string | null;
+  joinedAt: string;
+  username?: string | null;
+  email?: string | null;
+  slug?: string;
 }

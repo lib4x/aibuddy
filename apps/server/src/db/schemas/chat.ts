@@ -4,7 +4,6 @@ import {
   index,
   integer,
   jsonb,
-  pgEnum,
   pgTable,
   text,
   timestamp,
@@ -17,28 +16,31 @@ import { agent } from "./agent";
 import { user } from "./user";
 
 // ============================================================================
-// Enums
-// ============================================================================
-
-export const chatTypeEnum = pgEnum("chat_type", ["direct", "group"]);
-export const memberTypeEnum = pgEnum("member_type", ["user", "agent"]);
-export const messageStatusEnum = pgEnum("message_status", ["completed", "streaming", "error", "cancelled"]);
-
-// ============================================================================
 // Chat Conversation
 // ============================================================================
+//
+// Discriminator columns (`type`, `*_sender_type`, `status`) are typed as
+// varchar — single source of truth lives in @zapvol/common/constants/chat
+// (CHAT_TYPES / CHAT_MEMBER_TYPES / CHAT_MESSAGE_STATUSES). Drizzle types
+// are widened to plain string; mappers cast to the literal union at the
+// repo→service boundary.
 
 export const chatConversation = pgTable(
   "chat_conversation",
   {
     id: uuid("id").primaryKey().defaultRandom(),
-    type: chatTypeEnum("type").default("direct").notNull(),
+    type: varchar("type", { length: 20 }).default("direct").notNull(),
     name: varchar("name", { length: 255 }),
     avatar: text("avatar"),
     createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
+    // Channel-only fields (NULL for direct/group)
+    slug: varchar("slug", { length: 80 }),
+    description: text("description"),
+    topic: text("topic"),
+    visibility: varchar("visibility", { length: 20 }),
     lastMessageContent: text("last_message_content"),
     lastMessageAt: timestamp("last_message_at"),
-    lastMessageSenderType: memberTypeEnum("last_message_sender_type"),
+    lastMessageSenderType: varchar("last_message_sender_type", { length: 20 }),
     lastMessageSenderId: uuid("last_message_sender_id"),
     createdAt: timestamp("created_at").defaultNow().notNull(),
     updatedAt: timestamp("updated_at").defaultNow().notNull(),
@@ -47,6 +49,7 @@ export const chatConversation = pgTable(
     index("chat_conv_type_idx").on(t.type),
     index("chat_conv_last_message_at_idx").on(t.lastMessageAt),
     index("chat_conv_created_by_idx").on(t.createdBy),
+    uniqueIndex("chat_conv_slug_idx").on(t.slug),
   ],
 );
 
@@ -61,7 +64,7 @@ export const chatMember = pgTable(
     conversationId: uuid("conversation_id")
       .notNull()
       .references(() => chatConversation.id, { onDelete: "cascade" }),
-    memberType: memberTypeEnum("member_type").default("user").notNull(),
+    memberType: varchar("member_type", { length: 20 }).default("user").notNull(),
     userId: text("user_id").references(() => user.id, { onDelete: "cascade" }),
     agentId: uuid("agent_id").references(() => agent.id, { onDelete: "cascade" }),
     role: varchar("role", { length: 20 }).default("member").notNull(),
@@ -93,11 +96,11 @@ export const chatMessage = pgTable(
     conversationId: uuid("conversation_id")
       .notNull()
       .references(() => chatConversation.id, { onDelete: "cascade" }),
-    senderType: memberTypeEnum("sender_type").notNull(),
+    senderType: varchar("sender_type", { length: 20 }).notNull(),
     senderId: uuid("sender_id"),
     parts: jsonb("parts").notNull(),
     metadata: jsonb("metadata"),
-    status: messageStatusEnum("status").default("completed").notNull(),
+    status: varchar("status", { length: 20 }).default("completed").notNull(),
     isDeleted: boolean("is_deleted").default(false).notNull(),
     createdAt: timestamp("created_at").defaultNow().notNull(),
     updatedAt: timestamp("updated_at").defaultNow().notNull(),

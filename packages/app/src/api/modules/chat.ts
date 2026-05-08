@@ -1,4 +1,6 @@
-import type { ChatConversation, ChatMessageItem } from "@zapvol/common";
+import type { ChannelMember, ChatConversation, ChatConversationDetail, ChatMessageItem } from "@zapvol/common";
+
+import type { AddChannelMemberData, CreateChannelData, UpdateChannelData } from "@/contracts/chat.contract";
 
 import type { RequestFn } from "../request";
 
@@ -6,7 +8,7 @@ export function createChatModule(request: RequestFn) {
   return {
     listChats: () => request<ChatConversation[]>("/api/chats"),
 
-    getChat: (id: string) => request<ChatConversation>(`/api/chats/${id}`),
+    getChat: (id: string) => request<ChatConversationDetail>(`/api/chats/${id}`),
 
     createChat: (data?: { type?: "direct" | "group"; name?: string; agentId?: string }) =>
       request<string>("/api/chats", {
@@ -26,5 +28,32 @@ export function createChatModule(request: RequestFn) {
         method: "POST",
         body: JSON.stringify({ content }),
       }),
+
+    // Channels
+    createChannel: (data: CreateChannelData) =>
+      request<string>("/api/chats/channels", {
+        method: "POST",
+        body: JSON.stringify(data),
+      }),
+
+    updateChannel: (channelId: string, data: UpdateChannelData) =>
+      request<void>(`/api/chats/channels/${channelId}`, {
+        method: "PATCH",
+        body: JSON.stringify(data),
+      }),
+
+    listMembers: (channelId: string) => request<ChannelMember[]>(`/api/chats/${channelId}/members`),
+
+    addMember: (channelId: string, data: AddChannelMemberData) =>
+      request<void>(`/api/chats/${channelId}/members`, {
+        method: "POST",
+        body: JSON.stringify(data),
+      }),
+
+    removeUserMember: (channelId: string, userId: string) =>
+      request<void>(`/api/chats/${channelId}/members/users/${userId}`, { method: "DELETE" }),
+
+    removeAgentMember: (channelId: string, agentId: string) =>
+      request<void>(`/api/chats/${channelId}/members/agents/${agentId}`, { method: "DELETE" }),
   };
 }

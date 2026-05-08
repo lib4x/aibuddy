@@ -4,14 +4,22 @@
  * Combines initial history (React Query) with live WS events to provide
  * a unified message list that updates in real-time.
  *
- * Handles: message:new, message:chunk, message:done, typing events.
+ * Streaming protocol: server emits AI SDK UIMessageChunks via
+ * `chat:stream:frame`. Chunks are fed into a `ReadableStream` and consumed
+ * by `readUIMessageStream` — the same chunk processor `useChat` uses
+ * internally. The reducer just stores the latest parts snapshot it yields,
+ * so chunk semantics (id-keyed text tracking, partial JSON for tool input,
+ * source / approval / metadata parts) come for free and stay aligned with
+ * AI SDK upgrades.
+ *
  * Also handles: reconnect gap recovery, sidebar query invalidation.
  */
 
 import { useCallback, useEffect, useMemo, useReducer, useRef } from "react";
 import { useQueryClient } from "@tanstack/react-query";
+import { readUIMessageStream, type UIMessage, type UIMessageChunk } from "ai";
 
-import type { ChatMessageItem, WsServerMessage } from "@zapvol/common";
+import type { ChatMessageItem, WsServerMessage, ZapvolMessagePart } from "@zapvol/common";
 
 import { useWebSocket, useWsMessage, useWsRoom, type WsStatus } from "./use-websocket";
 
@@ -24,7 +32,8 @@ interface StreamingMessage {
   conversationId: string;
   senderType: "user" | "agent";
   senderId: string | null;
-  text: string;
+  /** Parts assembled from chat:stream:frame chunks; rendered by MessagePart */
+  parts: ZapvolMessagePart[];
   status: "streaming";
   createdAt: string;
 }
@@ -40,7 +49,10 @@ interface ChatStreamState {
 
 type ChatStreamAction =
   | { type: "MESSAGE_NEW"; conversationId: string; message: ChatMessageItem }
-  | { type: "MESSAGE_CHUNK"; conversationId: string; messageId: string; delta: string }
+  /** Snapshot from readUIMessageStream — overwrites streaming.parts wholesale. */
+  | { type: "STREAM_UPDATE"; messageId: string; parts: ZapvolMessagePart[] }
+  /** In-place edit to an existing message (e.g. HITL tool output resolution). */
+  | { type: "MESSAGE_UPDATED"; messageId: string; parts: ZapvolMessagePart[] }
   | {
       type: "MESSAGE_DONE";
       conversationId: string;
@@ -66,7 +78,7 @@ function reducer(state: ChatStreamState, action: ChatStreamAction): ChatStreamSt
             conversationId: action.conversationId,
             senderType: msg.senderType,
             senderId: msg.senderId,
-            text: "",
+            parts: [],
             status: "streaming",
             createdAt: msg.createdAt,
           },
@@ -80,20 +92,34 @@ function reducer(state: ChatStreamState, action: ChatStreamAction): ChatStreamSt
       };
     }
 
-    case "MESSAGE_CHUNK": {
+    case "STREAM_UPDATE": {
       if (!state.streaming || state.streaming.id !== action.messageId) return state;
-
       return {
         ...state,
-        streaming: {
-          ...state.streaming,
-          text: state.streaming.text + action.delta,
-        },
+        streaming: { ...state.streaming, parts: action.parts },
       };
     }
 
+    case "MESSAGE_UPDATED": {
+      // Apply to streaming entry if it matches (rare — most updates target
+      // already-finalized messages); otherwise patch in liveMessages.
+      if (state.streaming?.id === action.messageId) {
+        return {
+          ...state,
+          streaming: { ...state.streaming, parts: action.parts },
+        };
+      }
+      const idx = state.liveMessages.findIndex((m) => m.id === action.messageId);
+      if (idx === -1) return state;
+      const next = state.liveMessages.slice();
+      next[idx] = { ...next[idx], parts: action.parts as unknown[] };
+      return { ...state, liveMessages: next };
+    }
+
     case "MESSAGE_DONE": {
-      // Move streaming message to live messages as completed
+      // Move streaming message to live messages as completed.
+      // Server's `parts` is authoritative (assembled by onFinish); prefer it
+      // over the chunk-assembled streaming.parts in case they diverged.
       const finalMessage: ChatMessageItem = {
         id: action.messageId,
         conversationId: action.conversationId,
@@ -123,14 +149,15 @@ function reducer(state: ChatStreamState, action: ChatStreamAction): ChatStreamSt
     }
 
     case "ERROR": {
-      // If there's an active streaming message, finalize it with error status
+      // If there's an active streaming message, finalize it with error status,
+      // preserving whatever parts we accumulated before the error.
       if (!state.streaming) return state;
       const errorMessage: ChatMessageItem = {
         id: state.streaming.id,
         conversationId: action.conversationId,
         senderType: state.streaming.senderType,
         senderId: state.streaming.senderId,
-        parts: state.streaming.text ? [{ type: "text", text: state.streaming.text }] : [],
+        parts: state.streaming.parts,
         status: "error" as const,
         isDeleted: false,
         createdAt: state.streaming.createdAt,
@@ -166,8 +193,89 @@ export function useChatStream(conversationId: string | undefined) {
   const queryClient = useQueryClient();
   const prevStatusRef = useRef<WsStatus>(wsStatus);
 
+  // Stream session ref — holds the ReadableStream controller for the active
+  // agent-streaming message. WS chat:stream:frame chunks get enqueued here;
+  // a consumer effect runs `readUIMessageStream` over the readable end and
+  // dispatches STREAM_UPDATE for each yielded message snapshot.
+  const streamSessionRef = useRef<{
+    messageId: string;
+    controller: ReadableStreamDefaultController<UIMessageChunk>;
+  } | null>(null);
+
+  /** Cleanup the active stream session: closes the readable + clears ref. */
+  const closeStream = useCallback(() => {
+    const session = streamSessionRef.current;
+    if (!session) return;
+    try {
+      session.controller.close();
+    } catch {
+      // Already closed — ignore
+    }
+    streamSessionRef.current = null;
+  }, []);
+
+  /** Start a new stream session for an agent message. */
+  const startStream = useCallback(
+    (messageId: string) => {
+      // Defensive cleanup: if a previous session leaked (shouldn't happen with
+      // server enforcing single active stream per conversation), close it.
+      closeStream();
+
+      let captured: ReadableStreamDefaultController<UIMessageChunk> | null = null;
+      const stream = new ReadableStream<UIMessageChunk>({
+        start(c) {
+          captured = c;
+        },
+      });
+      if (!captured) return; // ReadableStream contract guarantees start runs synchronously
+      streamSessionRef.current = { messageId, controller: captured };
+
+      // Spawn AI SDK's official stream consumer. Each yield is a UIMessage
+      // snapshot — `parts` reflects the latest chunk-applied state, derived
+      // by the same code `useChat` uses internally (id-keyed text/reasoning
+      // tracking, partial JSON for tool input, source/approval/metadata
+      // handling — all delegated, zero divergence).
+      void (async () => {
+        const seed: UIMessage = { id: messageId, role: "assistant", parts: [] };
+        try {
+          for await (const updated of readUIMessageStream({
+            stream,
+            message: seed,
+            onError: (err) => {
+              // Logged but not fatal — MESSAGE_DONE / chat:stream:error will
+              // finalize the streaming entry separately.
+              // eslint-disable-next-line no-console
+              console.warn("[chat-stream] readUIMessageStream error", err);
+            },
+          })) {
+            // If the session was replaced (conv switch / new stream), ignore
+            // late yields from the old consumer.
+            if (streamSessionRef.current?.messageId !== messageId) return;
+            dispatch({
+              type: "STREAM_UPDATE",
+              messageId,
+              parts: updated.parts as ZapvolMessagePart[],
+            });
+          }
+        } catch {
+          // Consumer terminated (stream errored or aborted) — silently exit.
+        }
+      })();
+    },
+    [closeStream],
+  );
+
   // Join/leave room
   useWsRoom(conversationId);
+
+  // Cleanup any active stream when the conversation switches or the hook
+  // unmounts. Pending chunks for the old conv would otherwise pollute the
+  // new conversation's streaming entry.
+  useEffect(() => {
+    return () => {
+      closeStream();
+    };
+  }, [conversationId, closeStream]);
 
   // Reconnect gap recovery: when WS reconnects, refetch messages to fill gaps
   useEffect(() => {
@@ -176,12 +284,14 @@ export function useChatStream(conversationId: string | undefined) {
 
     // Transition from disconnected/error → connected = reconnect
     if (wsStatus === "connected" && (prev === "disconnected" || prev === "error") && conversationId) {
+      // Tear down any half-open stream session (its chunks won't ever finish)
+      closeStream();
       // Clear live messages (will be re-fetched from server)
       dispatch({ type: "RESET" });
       // Invalidate message history to refetch from server
       void queryClient.invalidateQueries({ queryKey: ["chat", "messages", conversationId] });
     }
-  }, [wsStatus, conversationId, queryClient]);
+  }, [wsStatus, conversationId, queryClient, closeStream]);
 
   // Handle incoming WS messages
   useWsMessage(
@@ -193,7 +303,13 @@ export function useChatStream(conversationId: string | undefined) {
         if ("conversationId" in msg && msg.conversationId !== conversationId) return;
 
         switch (msg.type) {
-          case "message:new":
+          case "message:new": {
+            const isAgentStreaming = msg.message.status === "streaming" && msg.message.senderType === "agent";
+            if (isAgentStreaming) {
+              // Open a stream session BEFORE the reducer dispatch so any
+              // immediately-following chat:stream:frame finds the session.
+              startStream(msg.message.id);
+            }
             dispatch({
               type: "MESSAGE_NEW",
               conversationId: msg.conversationId,
@@ -209,17 +325,50 @@ export function useChatStream(conversationId: string | undefined) {
               },
             });
             break;
+          }
 
-          case "message:chunk":
-            dispatch({
-              type: "MESSAGE_CHUNK",
-              conversationId: msg.conversationId,
-              messageId: msg.messageId,
-              delta: msg.delta,
-            });
+          case "chat:stream:frame": {
+            const session = streamSessionRef.current;
+            if (!session || session.messageId !== msg.messageId) {
+              // Frame for a different / stale session — drop. Could log if
+              // frequent (signal of server-client desync).
+              break;
+            }
+            try {
+              session.controller.enqueue(msg.frame as UIMessageChunk);
+            } catch {
+              // Stream already closed — drop chunk.
+            }
+            break;
+          }
+
+          case "chat:stream:end":
+            // Normal end of stream: close the readable so readUIMessageStream
+            // exits its loop. MESSAGE_DONE follows shortly with authoritative
+            // parts to finalize the streaming entry into liveMessages.
+            if (streamSessionRef.current?.messageId === msg.messageId) {
+              closeStream();
+            }
+            break;
+
+          case "chat:stream:error":
+            // Stream-level error: tear down the consumer + finalize the
+            // streaming entry as error. message:done with status="error" may
+            // follow from the server but we don't wait — UI exits streaming
+            // state immediately.
+            if (streamSessionRef.current?.messageId === msg.messageId) {
+              closeStream();
+            }
+            dispatch({ type: "ERROR", conversationId: msg.conversationId });
             break;
 
           case "message:done":
+            // Server's authoritative finalization. Close any stream session
+            // (chat:stream:end may have already done so) and dispatch with
+            // the canonical parts from server's onFinish callback.
+            if (streamSessionRef.current?.messageId === msg.messageId) {
+              closeStream();
+            }
             dispatch({
               type: "MESSAGE_DONE",
               conversationId: msg.conversationId,
@@ -229,6 +378,15 @@ export function useChatStream(conversationId: string | undefined) {
             });
             // Invalidate sidebar chat list so lastMessage updates
             void queryClient.invalidateQueries({ queryKey: ["chat", "list"] });
+            break;
+
+          case "message:updated":
+            // In-place edit to an existing message (HITL tool resolved, etc.)
+            dispatch({
+              type: "MESSAGE_UPDATED",
+              messageId: msg.messageId,
+              parts: msg.parts as ZapvolMessagePart[],
+            });
             break;
 
           case "typing":
@@ -248,7 +406,7 @@ export function useChatStream(conversationId: string | undefined) {
             break;
         }
       },
-      [conversationId, queryClient],
+      [conversationId, queryClient, startStream, closeStream],
     ),
   );
 
@@ -279,7 +437,29 @@ export function useChatStream(conversationId: string | undefined) {
     send({ type: "abort", conversationId });
   }, [conversationId, send]);
 
-  // Build the streaming message as a ChatMessageItem for the message list
+  /**
+   * Submit a structured tool output for a pending HITL tool call (e.g.
+   * `ask_user_question` form). Server will emit `message:updated` to
+   * resolve the tool part and start a fresh agent round with the answer
+   * in history.
+   */
+  const addToolOutput = useCallback(
+    (messageId: string, toolCallId: string, output: unknown) => {
+      if (!conversationId) return;
+      send({
+        type: "chat:tool:output",
+        conversationId,
+        messageId,
+        toolCallId,
+        output,
+      });
+    },
+    [conversationId, send],
+  );
+
+  // Build the streaming message as a ChatMessageItem for the message list.
+  // Parts already match ZapvolMessagePart (assembled from chunks); MessagePart
+  // renders text/tool/reasoning natively without further conversion.
   const streamingAsMessage: ChatMessageItem | null = useMemo(() => {
     if (!state.streaming) return null;
     return {
@@ -287,7 +467,7 @@ export function useChatStream(conversationId: string | undefined) {
       conversationId: state.streaming.conversationId,
       senderType: state.streaming.senderType,
       senderId: state.streaming.senderId,
-      parts: state.streaming.text ? [{ type: "text", text: state.streaming.text }] : [],
+      parts: state.streaming.parts,
       status: "streaming" as const,
       isDeleted: false,
       createdAt: state.streaming.createdAt,
@@ -311,5 +491,7 @@ export function useChatStream(conversationId: string | undefined) {
     sendTyping,
     /** Abort current agent stream */
     abort,
+    /** HITL: submit tool output (e.g. ask_user_question form) */
+    addToolOutput,
   };
 }

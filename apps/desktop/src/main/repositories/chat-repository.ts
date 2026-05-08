@@ -1,10 +1,12 @@
 import { desc, eq } from "drizzle-orm";
 
 import type { ChatConversation, ChatMessageItem } from "@zapvol/common";
-import type { ChatRepository } from "@zapvol/backend";
+import { AppError, type ChatRepository } from "@zapvol/backend";
 
 import type { DesktopDatabase } from "../db";
 import { chatConversation, chatMessage } from "../db/schemas";
+
+const channelsUnsupported = () => AppError.validation("Channels are not supported on desktop");
 
 function toConversation(row: typeof chatConversation.$inferSelect): ChatConversation {
   return {
@@ -12,6 +14,11 @@ function toConversation(row: typeof chatConversation.$inferSelect): ChatConversa
     type: row.type as ChatConversation["type"],
     name: row.name,
     avatar: row.avatar,
+    // Channel fields not modeled in desktop SQLite — always null on this platform.
+    slug: null,
+    description: null,
+    topic: null,
+    visibility: null,
     lastMessageContent: row.lastMessageContent,
     lastMessageAt: row.lastMessageAt ? new Date(row.lastMessageAt).toISOString() : null,
     lastMessageSenderType: row.lastMessageSenderType as ChatConversation["lastMessageSenderType"],
@@ -191,6 +198,41 @@ export function createChatRepository(db: DesktopDatabase): ChatRepository {
         role: row.senderType === "agent" ? ("assistant" as const) : ("user" as const),
         parts: row.parts ? JSON.parse(row.parts) : [],
       }));
+    },
+
+    async getMessage(messageId) {
+      const row = db.select().from(chatMessage).where(eq(chatMessage.id, messageId)).get();
+      if (!row) return null;
+      return toMessageItem(row);
+    },
+
+    async finalizeToolPart() {
+      // HITL is web-only for now (channels feature stays gated to web).
+      throw new Error("HITL tool output not supported on desktop");
+    },
+
+    // Channels are web-only for now. Desktop's SQLite schema lacks chat_member
+    // and would require a full migration to support multi-member conversations.
+    async createChannel() {
+      throw channelsUnsupported();
+    },
+    async updateChannelMeta() {
+      throw channelsUnsupported();
+    },
+    async findChannelBySlug() {
+      return null;
+    },
+    async addMember() {
+      throw channelsUnsupported();
+    },
+    async removeMember() {
+      throw channelsUnsupported();
+    },
+    async listMembers() {
+      return [];
+    },
+    async getMembership() {
+      return null;
     },
   };
 }

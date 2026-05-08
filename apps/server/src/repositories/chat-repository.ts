@@ -1,6 +1,7 @@
 import { and, eq } from "drizzle-orm";
 
-import type { ChatRepository } from "@zapvol/backend";
+import type { ChatMemberRole } from "@zapvol/common";
+import type { ChannelMember, ChatRepository } from "@zapvol/backend";
 
 import type { Database } from "@/db";
 import { agent, chatConversation, chatMember, chatMessage } from "@/db/schemas";
@@ -33,13 +34,11 @@ export function createChatRepository(db: Database): ChatRepository {
         const first = agentMember?.[0];
         if (first?.agent) {
           const a = first.agent as Record<string, unknown>;
-          const agentConfig = a.config as Record<string, unknown> | null;
           conv.otherMember = {
             type: "agent",
             id: a.id as string,
             name: a.name as string,
             avatar: (a.avatar as string) ?? null,
-            emoji: (agentConfig?.emoji as string) ?? null,
             slug: a.slug as string,
           };
         }
@@ -65,17 +64,13 @@ export function createChatRepository(db: Database): ChatRepository {
 
       const members = agentMembers
         .filter((m) => m.agent)
-        .map((m) => {
-          const agentConfig = m.agent!.config as Record<string, unknown> | null;
-          return {
-            type: "agent" as const,
-            id: m.agent!.id,
-            name: m.agent!.name,
-            avatar: m.agent!.avatar,
-            emoji: (agentConfig?.emoji as string) ?? null,
-            slug: m.agent!.slug,
-          };
-        });
+        .map((m) => ({
+          type: "agent" as const,
+          id: m.agent!.id,
+          name: m.agent!.name,
+          avatar: m.agent!.avatar,
+          slug: m.agent!.slug,
+        }));
 
       return { ...toConversation(conv, membership), members };
     },
@@ -210,6 +205,151 @@ export function createChatRepository(db: Database): ChatRepository {
         role: row.senderType === "agent" ? ("assistant" as const) : ("user" as const),
         parts: row.parts as unknown[],
       }));
+    },
+
+    async getMessage(messageId) {
+      const row = await db.query.chatMessage.findFirst({ where: eq(chatMessage.id, messageId) });
+      if (!row) return null;
+      return toChatMessage(row);
+    },
+
+    async finalizeToolPart(messageId, toolCallId, output) {
+      // Read-modify-write inside a transaction so concurrent submissions
+      // of the same toolCallId can't both mutate state.
+      return db.transaction(async (tx) => {
+        const row = await tx.query.chatMessage.findFirst({ where: eq(chatMessage.id, messageId) });
+        if (!row) throw new Error(`Message ${messageId} not found`);
+
+        const parts = (row.parts ?? []) as Array<{
+          type?: string;
+          toolCallId?: string;
+          state?: string;
+          output?: unknown;
+        }>;
+        const idx = parts.findIndex(
+          (p) => typeof p.type === "string" && p.type.startsWith("tool-") && p.toolCallId === toolCallId,
+        );
+        if (idx === -1) throw new Error(`Tool part ${toolCallId} not found in message ${messageId}`);
+
+        const target = parts[idx];
+        if (target.state !== "input-available") {
+          // Already resolved (network retry / stale form) — refuse to clobber.
+          throw new Error(`Tool part ${toolCallId} is in state "${target.state}", expected "input-available"`);
+        }
+        const updated = parts.slice();
+        updated[idx] = { ...target, state: "output-available", output };
+
+        const [next] = await tx
+          .update(chatMessage)
+          .set({ parts: updated, updatedAt: new Date() })
+          .where(eq(chatMessage.id, messageId))
+          .returning();
+        return toChatMessage(next);
+      });
+    },
+
+    // ----- Channel -----
+
+    async createChannel(userId, data) {
+      return db.transaction(async (tx) => {
+        const [conv] = await tx
+          .insert(chatConversation)
+          .values({
+            type: "channel",
+            name: data.name ?? null,
+            slug: data.slug,
+            description: data.description ?? null,
+            topic: data.topic ?? null,
+            visibility: data.visibility,
+            createdBy: userId,
+          })
+          .returning();
+
+        await tx.insert(chatMember).values({
+          conversationId: conv.id,
+          memberType: "user",
+          userId,
+          role: "owner",
+        });
+
+        return conv.id;
+      });
+    },
+
+    async updateChannelMeta(conversationId, data) {
+      const patch: Record<string, unknown> = { updatedAt: new Date() };
+      if (data.name !== undefined) patch.name = data.name;
+      if (data.description !== undefined) patch.description = data.description;
+      if (data.topic !== undefined) patch.topic = data.topic;
+      if (data.visibility !== undefined) patch.visibility = data.visibility;
+      await db.update(chatConversation).set(patch).where(eq(chatConversation.id, conversationId));
+    },
+
+    async findChannelBySlug(slug) {
+      const row = await db.query.chatConversation.findFirst({
+        where: and(eq(chatConversation.slug, slug), eq(chatConversation.type, "channel")),
+        columns: { id: true },
+      });
+      return row ? { id: row.id } : null;
+    },
+
+    async addMember(conversationId, member) {
+      await db.insert(chatMember).values({
+        conversationId,
+        memberType: member.userId ? "user" : "agent",
+        userId: member.userId ?? null,
+        agentId: member.agentId ?? null,
+        role: member.role ?? "member",
+      });
+    },
+
+    async removeMember(conversationId, member) {
+      const memberFilter = member.userId
+        ? eq(chatMember.userId, member.userId)
+        : eq(chatMember.agentId, member.agentId!);
+      await db.delete(chatMember).where(and(eq(chatMember.conversationId, conversationId), memberFilter));
+    },
+
+    async listMembers(conversationId): Promise<ChannelMember[]> {
+      const members = await db.query.chatMember.findMany({
+        where: eq(chatMember.conversationId, conversationId),
+        with: { user: true, agent: true },
+        orderBy: (m, { asc }) => asc(m.joinedAt),
+      });
+
+      return members.map((m): ChannelMember => {
+        if (m.memberType === "user" && m.user) {
+          return {
+            type: "user",
+            id: m.user.id,
+            role: m.role as ChatMemberRole,
+            name: m.user.name,
+            avatar: m.user.image ?? null,
+            joinedAt: m.joinedAt.toISOString(),
+            username: m.user.username ?? null,
+            email: m.user.email,
+          };
+        }
+        const a = m.agent!;
+        return {
+          type: "agent",
+          id: a.id,
+          role: m.role as ChatMemberRole,
+          name: a.name,
+          avatar: a.avatar ?? null,
+          joinedAt: m.joinedAt.toISOString(),
+          slug: a.slug,
+        };
+      });
+    },
+
+    async getMembership(userId, conversationId) {
+      const row = await db.query.chatMember.findFirst({
+        where: and(eq(chatMember.conversationId, conversationId), eq(chatMember.userId, userId)),
+        columns: { role: true, joinedAt: true },
+      });
+      if (!row) return null;
+      return { role: row.role as ChatMemberRole, joinedAt: row.joinedAt.toISOString() };
     },
   };
 }

@@ -109,12 +109,7 @@ export function ChatDetailPanel() {
         <div className="flex min-h-0 grow flex-col overflow-y-auto">
           {/* Agent identity */}
           <div className="flex flex-col items-center px-4">
-            <AgentAvatar
-              name={displayName}
-              avatar={primaryAgent?.avatar}
-              emoji={agentDetail?.config?.emoji ?? primaryAgent?.emoji}
-              className="size-16"
-            />
+            <AgentAvatar name={displayName} avatar={primaryAgent?.avatar} className="size-16" />
             <h3 className="text-foreground mt-3 text-base font-semibold">{displayName}</h3>
             <p className="text-muted-foreground mt-0.5 text-xs">{agentDetail?.modelId ?? primaryAgent?.slug ?? ""}</p>
           </div>

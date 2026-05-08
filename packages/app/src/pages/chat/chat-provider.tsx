@@ -1,6 +1,6 @@
 import { useMemo, useState, type Dispatch, type ReactNode, type SetStateAction } from "react";
 
-import type { ChatMessageItem, ChatSender } from "@zapvol/common";
+import type { ChatConversationDetail, ChatMessageItem, ChatSender } from "@zapvol/common";
 
 import { useChat, useChatMessages } from "@/hooks/queries/use-chat";
 import { useChatStream } from "@/hooks/use-chat-stream";
@@ -17,12 +17,16 @@ export interface ChatContextValue {
   conversationId: string;
   /** Conversation name */
   conversationName: string | null;
+  /** Full conversation detail (null while loading). Use this for channel-specific fields. */
+  conversation: ChatConversationDetail | null;
   /** Agent members in this conversation */
   agentMembers: ChatSender[];
   /** Merged message list: history + live + streaming */
   messages: ChatMessageItem[];
-  /** Send a message via WS */
-  sendMessage: (content: string) => void;
+  /** Send a message via WS. Optional `agentId` targets a specific agent (used by channel @-mentions). */
+  sendMessage: (content: string, agentId?: string) => void;
+  /** HITL: submit tool output (e.g. `ask_user_question` form) for a pending tool call. */
+  addToolOutput: (messageId: string, toolCallId: string, output: unknown) => void;
   /** Whether an agent is currently streaming */
   isStreaming: boolean;
   /** Abort current agent stream */
@@ -53,7 +57,8 @@ export function ChatProvider({ chatId, children }: ChatProviderProps) {
   const { data: historyMessages = [] } = useChatMessages(chatId);
 
   // 2. Real-time messages via WS
-  const { liveMessages, streamingMessage, isStreaming, sendMessage, abort, wsStatus } = useChatStream(chatId);
+  const { liveMessages, streamingMessage, isStreaming, sendMessage, abort, wsStatus, addToolOutput } =
+    useChatStream(chatId);
 
   // 3. Merge: history + live + streaming (deduplicate by ID)
   const messages = useMemo(() => {
@@ -84,9 +89,11 @@ export function ChatProvider({ chatId, children }: ChatProviderProps) {
   const value: ChatContextValue = {
     conversationId: chatId,
     conversationName: conversation?.name ?? null,
+    conversation: conversation ?? null,
     agentMembers: conversation?.members ?? [],
     messages,
     sendMessage,
+    addToolOutput,
     isStreaming,
     abort,
     wsStatus,

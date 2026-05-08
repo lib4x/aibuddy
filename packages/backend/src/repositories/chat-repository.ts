@@ -1,11 +1,18 @@
-import type { ChatConversation, ChatMessageItem } from "@zapvol/common";
+import type {
+  ChannelMember,
+  ChannelVisibility,
+  ChatConversation,
+  ChatMemberRole,
+  ChatMessageItem,
+} from "@zapvol/common";
+
+export type { ChannelMember };
 
 export interface ChatMemberInfo {
   type: "agent";
   id: string;
   name: string;
   avatar: string | null;
-  emoji: string | null;
   slug: string;
 }
 
@@ -16,6 +23,41 @@ export interface AgentMemberInfo {
   modelId: string | null;
   instructions: string | null;
   tools: string[] | null;
+}
+
+// ---------------------------------------------------------------------------
+// Channel-specific input/output shapes
+// ---------------------------------------------------------------------------
+
+export interface CreateChannelInput {
+  slug: string;
+  name?: string | null;
+  description?: string | null;
+  topic?: string | null;
+  visibility: ChannelVisibility;
+}
+
+export interface UpdateChannelInput {
+  name?: string | null;
+  description?: string | null;
+  topic?: string | null;
+  visibility?: ChannelVisibility;
+}
+
+export interface AddMemberInput {
+  userId?: string;
+  agentId?: string;
+  role?: ChatMemberRole;
+}
+
+export interface RemoveMemberInput {
+  userId?: string;
+  agentId?: string;
+}
+
+export interface MembershipInfo {
+  role: ChatMemberRole;
+  joinedAt: string;
 }
 
 export interface ChatRepository {
@@ -37,4 +79,23 @@ export interface ChatRepository {
     status: "completed" | "error" | "cancelled",
   ): Promise<void>;
   getAgentHistory(conversationId: string): Promise<Array<{ id: string; role: "user" | "assistant"; parts: unknown[] }>>;
+  /** Read a single message (for HITL tool-output state validation). */
+  getMessage(messageId: string): Promise<ChatMessageItem | null>;
+  /**
+   * HITL: finalize a pending tool call within a message by transitioning its
+   * `tool-${name}` part from `input-available` to `output-available` with the
+   * given output (parallels `finalizeAgentMessage` — terminal state write).
+   * Throws if the part is not in `input-available` state (idempotency /
+   * concurrent-finalize guard).
+   */
+  finalizeToolPart(messageId: string, toolCallId: string, output: unknown): Promise<ChatMessageItem>;
+
+  // Channel-specific
+  createChannel(userId: string, data: CreateChannelInput): Promise<string>;
+  updateChannelMeta(conversationId: string, data: UpdateChannelInput): Promise<void>;
+  findChannelBySlug(slug: string): Promise<{ id: string } | null>;
+  addMember(conversationId: string, member: AddMemberInput): Promise<void>;
+  removeMember(conversationId: string, member: RemoveMemberInput): Promise<void>;
+  listMembers(conversationId: string): Promise<ChannelMember[]>;
+  getMembership(userId: string, conversationId: string): Promise<MembershipInfo | null>;
 }

@@ -22,6 +22,93 @@ export function createWsService(deps: WsServiceDeps) {
   const chatExecution = createChatExecutionService();
   const { taskOrchestrator } = deps;
 
+  async function handleSendMessage(
+    connectionId: string,
+    userId: string,
+    conversationId: string,
+    content: string,
+    agentId?: string,
+  ): Promise<void> {
+    try {
+      await chatExecution.execute(userId, conversationId, content, agentId);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "Failed to process message";
+      wsRoom.send(connectionId, {
+        type: "error",
+        code: "EXECUTION_ERROR",
+        message,
+        conversationId,
+      });
+    }
+  }
+
+  async function handleAbort(connectionId: string, userId: string, conversationId: string): Promise<void> {
+    try {
+      await chatExecution.abort(userId, conversationId);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "Failed to abort";
+      wsRoom.send(connectionId, { type: "error", code: "ABORT_ERROR", message, conversationId });
+    }
+  }
+
+  async function handleToolOutput(
+    connectionId: string,
+    userId: string,
+    conversationId: string,
+    messageId: string,
+    toolCallId: string,
+    output: unknown,
+  ): Promise<void> {
+    try {
+      await chatExecution.submitToolOutput(userId, conversationId, messageId, toolCallId, output);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "Failed to submit tool output";
+      wsRoom.send(connectionId, {
+        type: "error",
+        code: "TOOL_OUTPUT_ERROR",
+        message,
+        conversationId,
+      });
+    }
+  }
+
+  async function handleTaskStreamStart(
+    connectionId: string,
+    userId: string,
+    taskId: string,
+    rawBody: unknown,
+  ): Promise<void> {
+    let body;
+    try {
+      body = receivedMessageSchema.parse(rawBody);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "Invalid message body";
+      log.warn("task.ws_invalid_body", { connectionId, userId, taskId, error: message });
+      wsRoom.send(connectionId, { type: "task:stream:error", taskId, code: "invalid_body", message });
+      return;
+    }
+
+    log.info("task.ws_started", { connectionId, userId, taskId });
+    try {
+      await taskOrchestrator.executeWs(taskId, userId, body, (frame) => wsRoom.send(connectionId, frame));
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "Failed to start task stream";
+      log.error("task.ws_execution_failed", { connectionId, userId, taskId, error: message });
+      wsRoom.send(connectionId, { type: "task:stream:error", taskId, code: "execution_error", message });
+    }
+  }
+
+  async function handleTaskStreamAbort(connectionId: string, userId: string, taskId: string): Promise<void> {
+    log.info("task.ws_abort_requested", { connectionId, userId, taskId });
+    try {
+      await taskOrchestrator.abort(userId, taskId);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "Failed to abort task";
+      log.error("task.ws_abort_failed", { connectionId, userId, taskId, error: message });
+      wsRoom.send(connectionId, { type: "task:stream:error", taskId, code: "abort_error", message });
+    }
+  }
+
   return {
     /**
      * Dispatch a client WS message to the appropriate handler.
@@ -51,89 +138,27 @@ export function createWsService(deps: WsServiceDeps) {
           break;
 
         case "send_message":
-          void this._handleSendMessage(connectionId, userId, msg.conversationId, msg.content, msg.agentId);
+          void handleSendMessage(connectionId, userId, msg.conversationId, msg.content, msg.agentId);
+          break;
+
+        case "chat:tool:output":
+          void handleToolOutput(connectionId, userId, msg.conversationId, msg.messageId, msg.toolCallId, msg.output);
           break;
 
         case "abort":
-          void this._handleAbort(connectionId, userId, msg.conversationId);
+          void handleAbort(connectionId, userId, msg.conversationId);
           break;
 
         case "task:stream:start":
-          void this._handleTaskStreamStart(connectionId, userId, msg.taskId, msg.body);
+          void handleTaskStreamStart(connectionId, userId, msg.taskId, msg.body);
           break;
 
         case "task:stream:abort":
-          void this._handleTaskStreamAbort(connectionId, userId, msg.taskId);
+          void handleTaskStreamAbort(connectionId, userId, msg.taskId);
           break;
 
         default:
           wsRoom.send(connectionId, { type: "error", code: "UNKNOWN_TYPE", message: "Unknown message type" });
-      }
-    },
-
-    async _handleSendMessage(
-      connectionId: string,
-      userId: string,
-      conversationId: string,
-      content: string,
-      agentId?: string,
-    ): Promise<void> {
-      try {
-        await chatExecution.execute(userId, conversationId, content, agentId);
-      } catch (err) {
-        const message = err instanceof Error ? err.message : "Failed to process message";
-        wsRoom.send(connectionId, {
-          type: "error",
-          code: "EXECUTION_ERROR",
-          message,
-          conversationId,
-        });
-      }
-    },
-
-    async _handleAbort(connectionId: string, userId: string, conversationId: string): Promise<void> {
-      try {
-        await chatExecution.abort(userId, conversationId);
-      } catch (err) {
-        const message = err instanceof Error ? err.message : "Failed to abort";
-        wsRoom.send(connectionId, { type: "error", code: "ABORT_ERROR", message, conversationId });
-      }
-    },
-
-    async _handleTaskStreamStart(
-      connectionId: string,
-      userId: string,
-      taskId: string,
-      rawBody: unknown,
-    ): Promise<void> {
-      let body;
-      try {
-        body = receivedMessageSchema.parse(rawBody);
-      } catch (err) {
-        const message = err instanceof Error ? err.message : "Invalid message body";
-        log.warn("task.ws_invalid_body", { connectionId, userId, taskId, error: message });
-        wsRoom.send(connectionId, { type: "task:stream:error", taskId, code: "invalid_body", message });
-        return;
-      }
-
-      log.info("task.ws_started", { connectionId, userId, taskId });
-      try {
-        await taskOrchestrator.executeWs(taskId, userId, body, (frame) => wsRoom.send(connectionId, frame));
-      } catch (err) {
-        const message = err instanceof Error ? err.message : "Failed to start task stream";
-        log.error("task.ws_execution_failed", { connectionId, userId, taskId, error: message });
-        wsRoom.send(connectionId, { type: "task:stream:error", taskId, code: "execution_error", message });
-      }
-    },
-
-    async _handleTaskStreamAbort(connectionId: string, userId: string, taskId: string): Promise<void> {
-      log.info("task.ws_abort_requested", { connectionId, userId, taskId });
-      try {
-        await taskOrchestrator.abort(userId, taskId);
-      } catch (err) {
-        const message = err instanceof Error ? err.message : "Failed to abort task";
-        log.error("task.ws_abort_failed", { connectionId, userId, taskId, error: message });
-        wsRoom.send(connectionId, { type: "task:stream:error", taskId, code: "abort_error", message });
       }
     },
   };

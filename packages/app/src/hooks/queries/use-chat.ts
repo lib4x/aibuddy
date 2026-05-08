@@ -1,5 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
+import type { AddChannelMemberData, CreateChannelData, UpdateChannelData } from "@/contracts/chat.contract";
+
 import { useChatService } from "../../context/service-context";
 
 export function useChatList() {
@@ -58,6 +60,72 @@ export function useSendMessage() {
     onSuccess: (_, { chatId }) => {
       void queryClient.invalidateQueries({ queryKey: ["chat", "messages", chatId] });
       void queryClient.invalidateQueries({ queryKey: ["chat", "list"] });
+    },
+  });
+}
+
+// ─── Channels ─────────────────────────────────────────────────────────────
+
+export function useCreateChannel() {
+  const chat = useChatService();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (data: CreateChannelData) => chat.createChannel(data),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["chat", "list"] });
+    },
+  });
+}
+
+export function useUpdateChannel() {
+  const chat = useChatService();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ channelId, data }: { channelId: string; data: UpdateChannelData }) =>
+      chat.updateChannel(channelId, data),
+    onSuccess: (_, { channelId }) => {
+      void queryClient.invalidateQueries({ queryKey: ["chat", "detail", channelId] });
+      void queryClient.invalidateQueries({ queryKey: ["chat", "list"] });
+    },
+  });
+}
+
+export function useChannelMembers(channelId: string) {
+  const chat = useChatService();
+  return useQuery({
+    queryKey: ["chat", "members", channelId],
+    queryFn: () => chat.listMembers(channelId),
+    enabled: !!channelId,
+  });
+}
+
+export function useAddChannelMember() {
+  const chat = useChatService();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ channelId, data }: { channelId: string; data: AddChannelMemberData }) =>
+      chat.addMember(channelId, data),
+    onSuccess: (_, { channelId }) => {
+      void queryClient.invalidateQueries({ queryKey: ["chat", "members", channelId] });
+      // Conversation detail embeds agent members for MessageRow's sender lookup;
+      // invalidate so newly-added agents resolve to their real name immediately.
+      void queryClient.invalidateQueries({ queryKey: ["chat", "detail", channelId] });
+    },
+  });
+}
+
+export function useRemoveChannelMember() {
+  const chat = useChatService();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ channelId, target }: { channelId: string; target: { userId: string } | { agentId: string } }) =>
+      "userId" in target
+        ? chat.removeUserMember(channelId, target.userId)
+        : chat.removeAgentMember(channelId, target.agentId),
+    onSuccess: (_, { channelId }) => {
+      void queryClient.invalidateQueries({ queryKey: ["chat", "members", channelId] });
+      void queryClient.invalidateQueries({ queryKey: ["chat", "list"] });
+      void queryClient.invalidateQueries({ queryKey: ["chat", "detail", channelId] });
     },
   });
 }

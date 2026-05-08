@@ -16,17 +16,37 @@ import { useChatContext } from "../chat-context";
 
 export function MessageHeader() {
   const { t } = useTranslation("chat");
-  const { setShowProfile, wsStatus, agentMembers, conversationName } = useChatContext();
+  const { setShowProfile, wsStatus, agentMembers, conversation, conversationName } = useChatContext();
 
+  const isChannel = conversation?.type === "channel";
   const primaryAgent = agentMembers[0];
   const displayName = conversationName ?? primaryAgent?.name ?? "Agent";
 
-  const left = (
+  const channelLeft = isChannel ? (
     <button
       onClick={() => setShowProfile(true)}
       className="flex min-w-0 cursor-pointer items-center gap-3 text-start outline-none"
     >
-      <AgentAvatar size="sm" name={displayName} avatar={primaryAgent?.avatar} emoji={primaryAgent?.emoji} />
+      <div className="bg-secondary flex size-8 shrink-0 items-center justify-center rounded-md">
+        <Icon icon="mdi:pound" className="text-foreground/70 size-4" />
+      </div>
+      <div className="min-w-0">
+        <p className="text-foreground truncate text-sm font-semibold">
+          {conversation?.name ?? `#${conversation?.slug}`}
+        </p>
+        <p className="text-muted-foreground truncate text-xs">
+          {conversation?.topic || (conversation?.slug ? `#${conversation.slug}` : "")}
+        </p>
+      </div>
+    </button>
+  ) : null;
+
+  const directLeft = (
+    <button
+      onClick={() => setShowProfile(true)}
+      className="flex min-w-0 cursor-pointer items-center gap-3 text-start outline-none"
+    >
+      <AgentAvatar size="sm" name={displayName} avatar={primaryAgent?.avatar} />
       <div className="min-w-0">
         <p className="text-foreground truncate text-sm font-semibold">{displayName}</p>
         <div className="flex items-center gap-1.5">
@@ -41,11 +61,10 @@ export function MessageHeader() {
     </button>
   );
 
+  const left = channelLeft ?? directLeft;
+
   const right = (
     <>
-      <Button variant="ghost" size="icon" className="text-muted-foreground h-8 w-8">
-        <Icon icon="mdi:magnify" className="size-4" />
-      </Button>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <Button variant="ghost" size="icon" className="text-muted-foreground h-8 w-8">

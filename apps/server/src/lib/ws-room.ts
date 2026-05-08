@@ -29,7 +29,7 @@ export interface WsConnection {
 }
 
 // ============================================================================
-// Room Manager
+// Module state
 // ============================================================================
 
 /** connectionId → WsConnection */
@@ -70,6 +70,68 @@ function ensureRedisListener(): void {
 }
 
 // ============================================================================
+// Internal helpers
+// ============================================================================
+
+function localBroadcast(roomId: string, payload: string, excludeConnectionId?: string): void {
+  const roomSet = rooms.get(roomId);
+  if (!roomSet) return;
+
+  for (const connId of roomSet) {
+    if (connId === excludeConnectionId) continue;
+    const conn = connections.get(connId);
+    if (!conn) continue;
+
+    try {
+      conn.ws.send(payload);
+    } catch {
+      // Connection dead — will be cleaned up on close
+    }
+  }
+}
+
+function subscribeRedis(roomId: string): void {
+  ensureRedisListener();
+  const redis = getRedis();
+  if (!redis) return;
+
+  const channel = roomChannel(roomId);
+  roomHandlers.set(channel, (payload: string) => {
+    localBroadcast(roomId, payload);
+  });
+  void redis.subscriber.subscribe(channel).catch((err) => {
+    log.error("redis.subscribe_failed", { roomId, error: err });
+  });
+}
+
+function unsubscribeRedis(roomId: string): void {
+  const redis = getRedis();
+  if (!redis) return;
+
+  const channel = roomChannel(roomId);
+  roomHandlers.delete(channel);
+  void redis.subscriber.unsubscribe(channel).catch(() => {});
+}
+
+function leaveRoom(connectionId: string, roomId: string): void {
+  const conn = connections.get(connectionId);
+  if (!conn) return;
+
+  conn.rooms.delete(roomId);
+
+  const roomSet = rooms.get(roomId);
+  if (roomSet) {
+    roomSet.delete(connectionId);
+    if (roomSet.size === 0) {
+      rooms.delete(roomId);
+      unsubscribeRedis(roomId);
+    }
+  }
+
+  log.debug("room.left", { connectionId, roomId, userId: conn.userId });
+}
+
+// ============================================================================
 // Public API
 // ============================================================================
 
@@ -90,7 +152,7 @@ export const wsRoom = {
     if (!conn) return;
 
     for (const roomId of conn.rooms) {
-      this.leave(connectionId, roomId);
+      leaveRoom(connectionId, roomId);
     }
     connections.delete(connectionId);
     log.debug("connection.unregistered", { connectionId, userId: conn.userId });
@@ -114,7 +176,7 @@ export const wsRoom = {
 
     // Subscribe to Redis channel for this room if first local member
     if (roomSet.size === 1) {
-      this._subscribeRedis(roomId);
+      subscribeRedis(roomId);
     }
 
     log.debug("room.joined", { connectionId, roomId, userId: conn.userId, roomSize: roomSet.size });
@@ -123,27 +185,13 @@ export const wsRoom = {
   /**
    * Leave a conversation room.
    */
-  leave(connectionId: string, roomId: string): void {
-    const conn = connections.get(connectionId);
-    if (!conn) return;
-
-    conn.rooms.delete(roomId);
-
-    const roomSet = rooms.get(roomId);
-    if (roomSet) {
-      roomSet.delete(connectionId);
-      if (roomSet.size === 0) {
-        rooms.delete(roomId);
-        this._unsubscribeRedis(roomId);
-      }
-    }
-
-    log.debug("room.left", { connectionId, roomId, userId: conn.userId });
-  },
+  leave: leaveRoom,
 
   /**
    * Broadcast a message to all connections in a room.
    *
+   * @param roomId
+   * @param message
    * @param excludeConnectionId - optional connection to exclude (e.g., the sender)
    */
   broadcast(roomId: string, message: WsServerMessage, excludeConnectionId?: string): void {
@@ -159,7 +207,7 @@ export const wsRoom = {
     }
 
     // No Redis — local-only broadcast
-    this._localBroadcast(roomId, payload, excludeConnectionId);
+    localBroadcast(roomId, payload, excludeConnectionId);
   },
 
   /**
@@ -196,49 +244,5 @@ export const wsRoom = {
    */
   getStats(): { connections: number; rooms: number } {
     return { connections: connections.size, rooms: rooms.size };
-  },
-
-  // ============================================================================
-  // Internal
-  // ============================================================================
-
-  _localBroadcast(roomId: string, payload: string, excludeConnectionId?: string): void {
-    const roomSet = rooms.get(roomId);
-    if (!roomSet) return;
-
-    for (const connId of roomSet) {
-      if (connId === excludeConnectionId) continue;
-      const conn = connections.get(connId);
-      if (!conn) continue;
-
-      try {
-        conn.ws.send(payload);
-      } catch {
-        // Connection dead — will be cleaned up on close
-      }
-    }
-  },
-
-  _subscribeRedis(roomId: string): void {
-    ensureRedisListener();
-    const redis = getRedis();
-    if (!redis) return;
-
-    const channel = roomChannel(roomId);
-    roomHandlers.set(channel, (payload: string) => {
-      this._localBroadcast(roomId, payload);
-    });
-    void redis.subscriber.subscribe(channel).catch((err) => {
-      log.error("redis.subscribe_failed", { roomId, error: err });
-    });
-  },
-
-  _unsubscribeRedis(roomId: string): void {
-    const redis = getRedis();
-    if (!redis) return;
-
-    const channel = roomChannel(roomId);
-    roomHandlers.delete(channel);
-    void redis.subscriber.unsubscribe(channel).catch(() => {});
   },
 };
