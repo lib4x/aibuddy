@@ -6,7 +6,6 @@ export const agent = sqliteTable("agent", {
   name: text("name").notNull(),
   description: text("description"),
   avatar: text("avatar"),
-  emoji: text("emoji"),
   modelId: text("model_id"),
   instructions: text("instructions"),
   tools: text("tools"), // JSON string[]

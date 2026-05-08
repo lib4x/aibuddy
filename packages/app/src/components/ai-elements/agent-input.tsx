@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { ChatStatus } from "ai";
-import { KeyRound, Lock } from "lucide-react";
+import { Check, KeyRound, Lock } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 
@@ -18,12 +18,10 @@ import {
   ModelSelector,
   ModelSelectorContent,
   ModelSelectorEmpty,
-  ModelSelectorGroup,
   ModelSelectorInput,
   ModelSelectorItem,
   ModelSelectorList,
   ModelSelectorLogo,
-  ModelSelectorLogoGroup,
   ModelSelectorName,
   ModelSelectorTrigger,
 } from "@/components/ai-elements/model-selector";
@@ -43,6 +41,7 @@ import {
   usePromptInputAttachments,
   type PromptInputMessage,
 } from "@/components/ai-elements/prompt-input";
+import { TextareaRefProvider } from "@/components/ai-elements/textarea-ref-context";
 import { useSubscription } from "@/hooks/queries/use-credit";
 import { useModelList, useUserModelList } from "@/hooks/queries/use-model";
 import { useInputText, useSelectedModelId, useTaskUIActions, useTaskUIStore } from "@/stores/task-ui-store";
@@ -111,11 +110,6 @@ const TIER_BADGE_STYLES: Record<ModelTier, string> = {
   ultra: "bg-violet-500/10 text-violet-600 dark:text-violet-400",
 };
 
-function capitalizeProvider(provider: string): string {
-  if (!provider) return provider;
-  return provider.charAt(0).toUpperCase() + provider.slice(1);
-}
-
 // ─────────────────────────────────────────────
 // Attachment display sub-component
 // ─────────────────────────────────────────────
@@ -155,6 +149,13 @@ export interface AgentInputProps {
   onStop?: () => void;
   /** Slot rendered above the input (e.g. HITL panel, agent status) */
   headerSlot?: ReactNode;
+  /**
+   * Slot rendered behind the textarea — for pixel-mirrored overlays such as
+   * inline `/skill-name` chip rendering. Layout-neutral: must use absolute
+   * positioning matching the textarea's font / padding / line-height. Sees
+   * the same `text` value via the `useInputText` store hook.
+   */
+  textareaOverlay?: ReactNode;
   /** Extra tools rendered in the footer (e.g. MCP selector) */
   extraTools?: ReactNode;
   placeholder?: string;
@@ -164,10 +165,32 @@ export interface AgentInputProps {
 // AgentInput main component
 // ─────────────────────────────────────────────
 
-export function AgentInput({ taskId, onSend, status, onStop, headerSlot, extraTools, placeholder }: AgentInputProps) {
+export function AgentInput({
+  taskId,
+  onSend,
+  status,
+  onStop,
+  headerSlot,
+  textareaOverlay,
+  extraTools,
+  placeholder,
+}: AgentInputProps) {
   const { t } = useTranslation("task");
   const [hasUploading, setHasUploading] = useState(false);
   const [modelSelectorOpen, setModelSelectorOpen] = useState(false);
+
+  // The wrapper around overlay + PromptInputTextarea — only present when an
+  // overlay is provided. We capture the textarea once it mounts and expose
+  // it to overlay children via context, so they don't need DOM-walking
+  // querySelectors keyed on textarea internals.
+  const overlayWrapperRef = useRef<HTMLDivElement | null>(null);
+  const [textareaEl, setTextareaEl] = useState<HTMLTextAreaElement | null>(null);
+  useLayoutEffect(() => {
+    if (!textareaOverlay) return;
+    const wrapper = overlayWrapperRef.current;
+    if (!wrapper) return;
+    setTextareaEl(wrapper.querySelector("textarea"));
+  }, [textareaOverlay]);
 
   // State subscriptions
   const text = useInputText();
@@ -215,30 +238,25 @@ export function AgentInput({ taskId, onSend, status, onStop, headerSlot, extraTo
     }
   }, [userTier, selectedModelData, models, taskId, setSelectedModelId]);
 
-  // Group models by source, then by provider — sorted for cohesive display
-  const { platformGroups, byokGroups } = useMemo(() => {
-    const platform = new Map<string, Model[]>();
-    const byok = new Map<string, Model[]>();
-    for (const m of models) {
-      const target = m.source === "byok" ? byok : platform;
-      if (!target.has(m.provider)) target.set(m.provider, []);
-      target.get(m.provider)!.push(m);
-    }
-
-    // Sort models within each group: by tier (lite→pro→ultra), then by name
-    const sortModels = (a: Model, b: Model) => {
+  // Sort all models in a single flat list — provider grouping was visual
+  // overhead (one heading row per provider, ~5 wasted rows for 5 brands)
+  // when the actual differentiation users care about is platform vs BYOK,
+  // already conveyed by an inline badge on the row itself.
+  //
+  // Sort key: source (platform first) → provider (alphabetical, so same-brand
+  // models cluster) → tier (lite < pro < ultra) → name. The tier sort within
+  // a provider preserves the "cheap → expensive" reading order.
+  const sortedModels = useMemo(() => {
+    const cmp = (a: Model, b: Model) => {
+      const sourceDiff = (a.source === "byok" ? 1 : 0) - (b.source === "byok" ? 1 : 0);
+      if (sourceDiff !== 0) return sourceDiff;
+      const providerDiff = a.provider.localeCompare(b.provider);
+      if (providerDiff !== 0) return providerDiff;
       const tierDiff = TIER_ORDER[a.minTier] - TIER_ORDER[b.minTier];
       if (tierDiff !== 0) return tierDiff;
       return a.name.localeCompare(b.name);
     };
-    for (const group of platform.values()) group.sort(sortModels);
-    for (const group of byok.values()) group.sort(sortModels);
-
-    // Sort provider groups alphabetically
-    const sortedPlatform = new Map([...platform.entries()].sort(([a], [b]) => a.localeCompare(b)));
-    const sortedByok = new Map([...byok.entries()].sort(([a], [b]) => a.localeCompare(b)));
-
-    return { platformGroups: sortedPlatform, byokGroups: sortedByok };
+    return [...models].sort(cmp);
   }, [models]);
 
   const handleSubmit = useCallback(
@@ -303,12 +321,33 @@ export function AgentInput({ taskId, onSend, status, onStop, headerSlot, extraTo
           </PromptInputHeader>
 
           <PromptInputBody>
-            <PromptInputTextarea
-              className="min-h-0 py-2"
-              onChange={(event) => setInputText(event.target.value)}
-              placeholder={placeholder}
-              value={text}
-            />
+            {textareaOverlay ? (
+              <TextareaRefProvider value={textareaEl}>
+                <div ref={overlayWrapperRef} className="relative w-full">
+                  {textareaOverlay}
+                  {/* Textarea is the input carrier — it owns caret, selection,
+                      IME, paste, and FormData. Its own glyphs are hidden
+                      (`text-transparent`) so the overlay's mirror is the sole
+                      visible text source; caret stays visible via
+                      `caret-foreground`. Placeholder color is set explicitly
+                      by the base Textarea component, so it survives the
+                      transparent text-color override. */}
+                  <PromptInputTextarea
+                    className="caret-foreground min-h-0 bg-transparent py-2 text-transparent"
+                    onChange={(event) => setInputText(event.target.value)}
+                    placeholder={placeholder}
+                    value={text}
+                  />
+                </div>
+              </TextareaRefProvider>
+            ) : (
+              <PromptInputTextarea
+                className="min-h-0 py-2"
+                onChange={(event) => setInputText(event.target.value)}
+                placeholder={placeholder}
+                value={text}
+              />
+            )}
           </PromptInputBody>
 
           <PromptInputFooter>
@@ -340,83 +379,70 @@ export function AgentInput({ taskId, onSend, status, onStop, headerSlot, extraTo
                   <ModelSelectorList>
                     <ModelSelectorEmpty>{t("model.empty")}</ModelSelectorEmpty>
 
-                    {/* ── Platform models ── */}
-                    {platformGroups.size > 0 &&
-                      [...platformGroups.entries()].map(([provider, providerModels]) => (
-                        <ModelSelectorGroup heading={capitalizeProvider(provider)} key={`platform-${provider}`}>
-                          {providerModels.map((m) => {
-                            const accessible = isModelAccessible(m, userTier);
-                            const showBadge = m.minTier !== "lite";
+                    {/* Single flat list — kept the leading per-row provider
+                        logo (identity cue when scanning), removed the
+                        multi-provider LogoGroup (admin-level cross-provider
+                        info, not a user-facing decision input). */}
+                    {sortedModels.map((m) => {
+                      const accessible = isModelAccessible(m, userTier);
+                      const isByok = m.source === "byok";
+                      const showTierBadge = !isByok && m.minTier !== "lite";
+                      const isSelected = selectedModelId === m.id;
 
-                            return (
-                              <ModelSelectorItem
-                                key={m.id}
-                                disabled={!accessible}
-                                onSelect={() => {
-                                  if (!accessible) return;
-                                  setSelectedModelId(m.id, taskId ?? null);
-                                  setModelSelectorOpen(false);
-                                }}
-                                value={`${m.name} ${m.provider} ${m.slug}`}
-                                className={cn(!accessible && "opacity-50", selectedModelId === m.id && "bg-primary/10")}
-                              >
-                                <ModelSelectorLogo provider={m.provider} />
-                                <ModelSelectorName>{m.name}</ModelSelectorName>
-
-                                {m.providers.length > 0 && (
-                                  <ModelSelectorLogoGroup>
-                                    {m.providers.map((p) => (
-                                      <ModelSelectorLogo key={p} provider={p} />
-                                    ))}
-                                  </ModelSelectorLogoGroup>
-                                )}
-
-                                {showBadge && (
-                                  <span
-                                    className={cn(
-                                      "inline-flex shrink-0 items-center gap-1 rounded px-1.5 py-0.5 text-[10px] leading-none font-medium uppercase",
-                                      TIER_BADGE_STYLES[m.minTier],
-                                    )}
-                                  >
-                                    {!accessible && <Lock className="size-2.5 text-inherit" />}
-                                    {m.minTier}
-                                  </span>
-                                )}
-                              </ModelSelectorItem>
-                            );
-                          })}
-                        </ModelSelectorGroup>
-                      ))}
-
-                    {/* ── BYOK models ── */}
-                    {byokGroups.size > 0 &&
-                      [...byokGroups.entries()].map(([provider, providerModels], idx) => (
-                        <ModelSelectorGroup
-                          heading={`${capitalizeProvider(provider)} · ${t("model.byok")}`}
-                          key={`byok-${provider}`}
-                          className={cn(idx === 0 && platformGroups.size > 0 && "border-t pt-1")}
+                      return (
+                        <ModelSelectorItem
+                          key={m.id}
+                          disabled={!accessible}
+                          onSelect={() => {
+                            if (!accessible) return;
+                            setSelectedModelId(m.id, taskId ?? null);
+                            setModelSelectorOpen(false);
+                          }}
+                          value={`${m.name} ${m.provider} ${m.slug}`}
+                          // No `bg-primary/10` on selected — it competes with
+                          // cmdk's `data-[selected=true]:bg-accent` (hover /
+                          // keyboard-focus). Persistent selection is shown
+                          // via the trailing Check icon instead, which never
+                          // collides with hover state.
+                          className={cn(!accessible && "opacity-50")}
                         >
-                          {providerModels.map((m) => (
-                            <ModelSelectorItem
-                              key={m.id}
-                              onSelect={() => {
-                                setSelectedModelId(m.id, taskId ?? null);
-                                setModelSelectorOpen(false);
-                              }}
-                              value={`${m.name} ${m.provider} ${m.slug}`}
-                              className={cn(selectedModelId === m.id && "bg-primary/10")}
-                            >
-                              <ModelSelectorLogo provider={m.provider} />
-                              <ModelSelectorName>{m.name}</ModelSelectorName>
+                          <ModelSelectorLogo provider={m.provider} />
+                          {/* Two signals for the persistent-selected state,
+                              both in primary color so they read as one cue:
+                                1. Name in `text-primary font-medium` — the
+                                   eye's main scan target carries the signal.
+                                2. Trailing Check icon — confirmation cue.
+                              No background applied; hover (`bg-accent`) stays
+                              independent and never collides. */}
+                          <ModelSelectorName className={cn(isSelected && "text-primary font-medium")}>
+                            {m.name}
+                          </ModelSelectorName>
 
-                              <span className="inline-flex shrink-0 items-center gap-1 rounded bg-amber-500/10 px-1.5 py-0.5 text-[10px] leading-none font-medium text-amber-600 dark:text-amber-400">
-                                <KeyRound className="size-2.5" />
-                                API
-                              </span>
-                            </ModelSelectorItem>
-                          ))}
-                        </ModelSelectorGroup>
-                      ))}
+                          {showTierBadge && (
+                            <span
+                              className={cn(
+                                "inline-flex shrink-0 items-center gap-1 rounded px-1.5 py-0.5 text-[10px] leading-none font-medium uppercase",
+                                TIER_BADGE_STYLES[m.minTier],
+                              )}
+                            >
+                              {!accessible && <Lock className="size-2.5 text-inherit" />}
+                              {m.minTier}
+                            </span>
+                          )}
+
+                          {isByok && (
+                            <span className="inline-flex shrink-0 items-center gap-1 rounded bg-amber-500/10 px-1.5 py-0.5 text-[10px] leading-none font-medium text-amber-600 dark:text-amber-400">
+                              <KeyRound className="size-2.5" />
+                              API
+                            </span>
+                          )}
+
+                          {isSelected && (
+                            <Check className="text-primary size-4 shrink-0" strokeWidth={2.5} aria-label="Selected" />
+                          )}
+                        </ModelSelectorItem>
+                      );
+                    })}
                   </ModelSelectorList>
                 </ModelSelectorContent>
               </ModelSelector>

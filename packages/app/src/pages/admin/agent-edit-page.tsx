@@ -1,18 +1,13 @@
 import { useEffect, useRef, useState } from "react";
 import { Icon } from "@iconify/react";
-import { ArrowLeft, Check, ChevronDown, Loader2, Plus, Save, Search, Sparkles, X } from "lucide-react";
+import { ArrowLeft, Camera, Check, ChevronDown, Loader2, Plus, Save, Search, Sparkles, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
-import type { AgentConfig, McpServer, Skill } from "@zapvol/common";
+import type { AgentConfig, AITextCapabilityRef, McpServer, Skill } from "@zapvol/common";
 import { TOOL_CONFIG_METAS, TOOL_GROUP_LABELS, TOOL_GROUPS } from "@zapvol/common";
 
 import { cn } from "@/lib/utils";
-import {
-  AGENT_ICON_PRESETS,
-  DEFAULT_AGENT_ICON,
-  getAgentIconPreset,
-  getIconColor,
-} from "@/components/agent-icon-presets";
+import { getAgentInitials } from "@/components/agent-avatar";
 import { NavPanelHeader } from "@/components/layout/nav-panel-header";
 import { PageBreadcrumb } from "@/components/layout/page-breadcrumb";
 import { Badge } from "@/components/ui/badge";
@@ -22,6 +17,7 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { useRouter } from "@/context/router-context";
+import { useUploadService } from "@/context/service-context";
 import { useAdminSystemMcpServers } from "@/hooks/queries/use-admin";
 import { useAgent, useUpdateAgent } from "@/hooks/queries/use-agent";
 import { useModelList } from "@/hooks/queries/use-model";
@@ -43,51 +39,106 @@ const TOOL_GROUP_ENTRIES = TOOL_GROUPS.map((group) => ({
 const PANEL_PX = "px-2";
 
 // ---------------------------------------------------------------------------
-// Icon picker
+// Avatar uploader
 // ---------------------------------------------------------------------------
 
-function IconPicker({ value, onChange }: { value: string; onChange: (v: string) => void }) {
-  const [open, setOpen] = useState(false);
-  const current = value || DEFAULT_AGENT_ICON;
-  const currentPreset = getAgentIconPreset(current);
+const AVATAR_MAX_DIM = 512;
+const AVATAR_QUALITY = 0.85;
+
+async function resizeAvatar(file: File): Promise<File> {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const el = new Image();
+      el.onload = () => resolve(el);
+      el.onerror = () => reject(new Error("Image load failed"));
+      el.src = url;
+    });
+    const ratio = Math.min(AVATAR_MAX_DIM / img.width, AVATAR_MAX_DIM / img.height, 1);
+    const w = Math.round(img.width * ratio);
+    const h = Math.round(img.height * ratio);
+    const canvas = document.createElement("canvas");
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return file;
+    ctx.drawImage(img, 0, 0, w, h);
+    const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/webp", AVATAR_QUALITY));
+    if (!blob) return file;
+    const name = file.name.replace(/\.[^.]+$/, "") + ".webp";
+    return new File([blob], name, { type: "image/webp" });
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+function AvatarUploader({
+  value,
+  name,
+  onChange,
+}: {
+  value: string | null;
+  name: string;
+  onChange: (v: string | null) => void;
+}) {
+  const upload = useUploadService();
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const [isUploading, setIsUploading] = useState(false);
+
+  const handleFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setIsUploading(true);
+    try {
+      const compressed = await resizeAvatar(file);
+      const { url } = await upload.uploadFile(compressed);
+      onChange(url);
+    } finally {
+      setIsUploading(false);
+      if (fileInputRef.current) fileInputRef.current.value = "";
+    }
+  };
 
   return (
-    <div className="relative">
-      <button type="button" onClick={() => setOpen(!open)} className="flex size-7 items-center justify-center">
-        {currentPreset ? (
-          <currentPreset.icon className={cn("size-4", getIconColor(currentPreset.color).fg)} />
+    <div className="group relative size-7 shrink-0">
+      <button
+        type="button"
+        onClick={() => !isUploading && fileInputRef.current?.click()}
+        className="bg-primary/15 flex size-7 cursor-pointer items-center justify-center overflow-hidden rounded-md"
+      >
+        {value ? (
+          <img src={value} alt={name || "Agent"} className="size-full object-cover" />
         ) : (
-          <div className="text-muted-foreground flex size-4 items-center justify-center text-[10px] font-medium">?</div>
+          <span className="text-primary text-[10px] leading-none font-medium">{getAgentInitials(name)}</span>
         )}
       </button>
-      {open && (
-        <>
-          <div className="fixed inset-0 z-10" onClick={() => setOpen(false)} />
-          <div className="bg-popover absolute top-8 left-0 z-20 w-56 rounded-lg border p-2 shadow-xl">
-            <div className="grid grid-cols-6 gap-0.5">
-              {AGENT_ICON_PRESETS.map((preset) => {
-                const color = getIconColor(preset.color);
-                return (
-                  <Button
-                    key={preset.id}
-                    type="button"
-                    variant="ghost"
-                    size="icon-sm"
-                    className={cn("rounded-md", current === preset.id && cn(color.bg, "ring-primary/30 ring-1"))}
-                    title={preset.label}
-                    onClick={() => {
-                      onChange(preset.id);
-                      setOpen(false);
-                    }}
-                  >
-                    <preset.icon className={cn("size-4", color.fg)} />
-                  </Button>
-                );
-              })}
-            </div>
-          </div>
-        </>
+      <div className="pointer-events-none absolute inset-0 hidden items-center justify-center rounded-md bg-black/45 group-hover:flex">
+        {isUploading ? (
+          <Loader2 className="size-3 animate-spin text-white" />
+        ) : (
+          <Camera className="size-3 text-white" />
+        )}
+      </div>
+      {value && !isUploading && (
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            onChange(null);
+          }}
+          aria-label="Remove avatar"
+          className="bg-background absolute -top-1 -right-1 hidden size-3.5 items-center justify-center rounded-full border shadow-sm group-hover:flex"
+        >
+          <X className="size-2.5" />
+        </button>
       )}
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept="image/jpeg,image/png,image/webp,image/gif"
+        className="hidden"
+        onChange={handleFile}
+      />
     </div>
   );
 }
@@ -304,7 +355,7 @@ export function AgentEditPage({ id }: { id: string }) {
   // Form state
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
-  const [agentIcon, setAgentIcon] = useState("");
+  const [avatar, setAvatar] = useState<string | null>(null);
   const [modelId, setModelId] = useState("");
   const [temperature, setTemperature] = useState(0.7);
   const [topP, setTopP] = useState(1);
@@ -320,7 +371,7 @@ export function AgentEditPage({ id }: { id: string }) {
     if (!agent) return;
     setName(agent.name);
     setDescription(agent.description ?? "");
-    setAgentIcon(agent.config?.emoji ?? "");
+    setAvatar(agent.avatar ?? null);
     setModelId(agent.modelId ?? "");
     setTemperature(agent.config?.temperature ?? 0.7);
     setTopP(agent.config?.topP ?? 1);
@@ -340,7 +391,6 @@ export function AgentEditPage({ id }: { id: string }) {
   const handleSave = () => {
     if (!agent) return;
     const config: AgentConfig = {
-      emoji: agentIcon || undefined,
       conversationStarters: starters.filter(Boolean).length > 0 ? starters.filter(Boolean) : undefined,
       temperature,
       topP,
@@ -354,6 +404,7 @@ export function AgentEditPage({ id }: { id: string }) {
         data: {
           name,
           description: description || null,
+          avatar,
           modelId: modelId || null,
           tools: allToolsEnabled ? ["*"] : tools.length > 0 ? tools : null,
           config,
@@ -381,6 +432,23 @@ export function AgentEditPage({ id }: { id: string }) {
   }
 
   const toolCount = allToolsEnabled ? TOOL_CONFIG_METAS.length : tools.length;
+
+  // Resolve tool / skill / MCP server selections into compact {name, description} refs
+  // for the prompt assistant — so generated prompts can reference real capabilities by name.
+  const resolvedTools: AITextCapabilityRef[] = (allToolsEnabled ? TOOL_CONFIG_METAS.map((m) => m.key) : tools)
+    .map((key) => TOOL_CONFIG_METAS.find((m) => m.key === key))
+    .filter((m): m is (typeof TOOL_CONFIG_METAS)[number] => m != null)
+    .map((m) => ({ name: m.key, description: m.description }));
+
+  const resolvedSkills: AITextCapabilityRef[] = enabledSkills
+    .map((name) => allSkills.find((s) => s.name === name))
+    .filter((s): s is Skill => s != null)
+    .map((s) => ({ name: s.name, description: s.description }));
+
+  const resolvedMcpServers: AITextCapabilityRef[] = mcpServerIds
+    .map((id) => mcpServers.find((s) => s.id === id))
+    .filter((s): s is McpServer => s != null)
+    .map((s) => ({ name: s.displayName || s.name, description: s.description ?? undefined }));
 
   return (
     <div className="flex flex-1 flex-col overflow-hidden">
@@ -421,11 +489,14 @@ export function AgentEditPage({ id }: { id: string }) {
           {/* Header — identity */}
           <div className="flex h-10 shrink-0 items-center">
             <div className="border-input flex h-7 w-full items-center gap-1.5 rounded-md border pr-2 pl-1.5">
-              <IconPicker
-                value={agentIcon}
+              <AvatarUploader
+                value={avatar}
+                name={name}
                 onChange={(v) => {
-                  setAgentIcon(v);
-                  d();
+                  setAvatar(v);
+                  // Persist immediately — avatar lives on its own column and shouldn't
+                  // wait for the form's Save button (matches user-avatar UX in settings).
+                  updateAgent.mutate({ idOrSlug: agent.id, data: { avatar: v } });
                 }}
               />
               <input
@@ -673,6 +744,9 @@ export function AgentEditPage({ id }: { id: string }) {
               setDescription(v);
               d();
             }}
+            agentTools={resolvedTools}
+            agentSkills={resolvedSkills}
+            agentMcpServers={resolvedMcpServers}
           />
         </div>
       </div>

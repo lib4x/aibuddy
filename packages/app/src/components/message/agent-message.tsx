@@ -1,10 +1,12 @@
-import { memo } from "react";
+import { Fragment, memo, useMemo } from "react";
+import { isReasoningUIPart, isTextUIPart } from "ai";
 import { AlertCircle } from "lucide-react";
 
 import type { MessageData, ToolComponentProps, ZapvolMessage, ZapvolMessagePart } from "@zapvol/common";
 
 import { Message, MessageBranch, MessageBranchContent } from "@/components/ai-elements/message";
-import { useAgentMessage } from "@/hooks/use-agent-message";
+import { ChainBridge } from "@/components/ai-elements/queue";
+import { findStageChainStart, useAgentMessage } from "@/hooks/use-agent-message";
 
 import { MessageFooter } from "./message-footer";
 import { MessagePart } from "./message-part";
@@ -71,22 +73,29 @@ function AgentMessageView({
   const parts = useAgentMessage(message, isActiveStream);
   const metadata = message.metadata as Record<string, unknown> | undefined;
   const errorValue = metadata?.error;
+  // 第一个 write_todos 之后的 text/reasoning 套 ChainBridge 补虚线，保持 stage chain 视觉连贯。
+  // 不再判定 idx < last：会让流式中"紧贴当前 stage 之后的叙述"短暂没缩进，下一 stage 到达时突然跳。
+  const chainStart = useMemo(() => findStageChainStart(parts), [parts]);
 
   return (
     <MessageBranch defaultBranch={0} key={message.id}>
       <MessageBranchContent>
         <Message from={message.role as "user" | "assistant"} key={message.id}>
           <div className="flex flex-col gap-1.5 text-sm">
-            {parts.map((part: ZapvolMessagePart, i: number) => (
-              <MessagePart
-                key={i}
-                part={part}
-                role={message.role as "user" | "assistant"}
-                isStreaming={isActiveStream}
-                addToolOutput={addToolOutput}
-                addToolApprovalResponse={addToolApprovalResponse}
-              />
-            ))}
+            {parts.map((part: ZapvolMessagePart, i: number) => {
+              const isNarrative = isTextUIPart(part) || isReasoningUIPart(part);
+              const inChain = isNarrative && chainStart !== -1 && i > chainStart;
+              const partNode = (
+                <MessagePart
+                  part={part}
+                  role={message.role as "user" | "assistant"}
+                  isStreaming={isActiveStream}
+                  addToolOutput={addToolOutput}
+                  addToolApprovalResponse={addToolApprovalResponse}
+                />
+              );
+              return inChain ? <ChainBridge key={i}>{partNode}</ChainBridge> : <Fragment key={i}>{partNode}</Fragment>;
+            })}
             {message.role === "assistant" && errorValue !== undefined && errorValue !== null && (
               <MessageErrorBlock error={errorValue} />
             )}

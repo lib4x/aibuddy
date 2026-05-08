@@ -55,10 +55,10 @@ export function useAgentColumns(): ColumnDef<Agent>[] {
         accessorKey: "name",
         header: t("agents.fieldName"),
         cell: ({ row }) => {
-          const { name, slug, isBuiltin, avatar, emoji } = row.original;
+          const { name, slug, isBuiltin, avatar } = row.original;
           return (
             <div className="flex items-center gap-2">
-              <AgentAvatar size="sm" name={name} avatar={avatar} emoji={emoji} />
+              <AgentAvatar size="sm" name={name} avatar={avatar} />
               <span className="text-foreground font-medium">{name}</span>
               <Badge variant="secondary" className="h-4 px-1.5 font-mono text-[10px]">
                 {slug}

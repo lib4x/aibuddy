@@ -29,6 +29,24 @@ function isWriteTodosPart(part: ZapvolMessagePart): part is ZapvolToolPart {
 }
 
 /**
+ * 找到 parts 数组中第一个 write_todos group 的下标。
+ * 渲染层用它判定哪些 text/reasoning 属于"stage chain"——位于第一个 write_todos 之后的
+ * 叙述都套 `ChainBridge` 加左侧虚线，保持 chain 视觉连贯。
+ *
+ * 故意只看 first 不看 last：流式中"最新一段叙述紧贴当前 stage 之后"是常态，此时 last = 当前 stage 的下标，
+ * 若用 `idx < last` 排除会让叙述短暂没缩进，下一个 stage 到达后又突然缩进——产生视觉跳。
+ * 用 `idx > first` 让叙述在出现的瞬间就归到 chain 内部，后续 stage 到达不再改变归属。
+ *
+ * 返回 -1 表示该消息没有 write_todos，无需 chain 装饰。
+ */
+export function findStageChainStart(parts: readonly ZapvolMessagePart[]): number {
+  for (let i = 0; i < parts.length; i++) {
+    if (isWriteTodosPart(parts[i])) return i;
+  }
+  return -1;
+}
+
+/**
  * 获取权威的任务项列表。
  * 优先使用 output.todos（经过服务端合并校正），回退到 input.todos（模型原始输出）。
  */
@@ -48,10 +66,12 @@ function computeAllDone(part: ZapvolToolPart): boolean {
  * 将当前 group（一个 write_todos part）与其收集的 subparts 构建为最终展示用的合并 part。
  *
  * statusOverride 决策树（按优先级）：
- *  1. wasDropped     — 当前 displayTodo 在 next group 的 todos 中消失（server drop_in_progress）
- *  2. next/allDone   — 后续还有 group 或当前列表全部完成 → done
- *  3. finishReason   — 流已终止但 todo 还卡在 in_progress：abort/error 直接对应；其他终止原因按 done 兜底
- *  4. fallback       — 仍在流式中或没有终态信号 → in_progress
+ *  1. wasDropped              — 当前 displayTodo 在 next group 的 todos 中消失（server drop_in_progress）
+ *  2. hasNextGroup            — 后续还有 group → 必然 done
+ *  3. finishReason            — 流已终止：abort/error 直接对应；其他终止原因（stop/tool-calls/length）按 done 兜底
+ *  4. allDone && !isStreaming — 流非活跃（isStreaming=false/undefined，如历史消息加载）+ 全 done → done
+ *  5. fallback                — 仍在活跃流式中 → in_progress（含 allDone 但流未终止：模型写完所有 done 后
+ *                               还会跑 tool-complete + 交付文本，这段时间应保持心跳）
  *
  * @param group         当前 write_todos tool part（可能已被同 displayTodo 的后续调用更新）
  * @param subparts      该 group 期间产生的非 write_todos 内容（文本、工具调用等）
@@ -87,7 +107,8 @@ function buildMergedPart(
   let statusOverride: WriteTodosStatusOverride;
   if (wasDropped) {
     statusOverride = "dropped";
-  } else if (hasNextGroup || allDone) {
+  } else if (hasNextGroup) {
+    // 后面已经有新 group → 当前 group 必然 done
     statusOverride = "done";
   } else if (finishReason === "abort") {
     statusOverride = "aborted";
@@ -96,7 +117,13 @@ function buildMergedPart(
   } else if (finishReason) {
     // stop / tool-calls / length 等其他终止原因：模型未显式 done 但流已结束，按 done 兜底
     statusOverride = "done";
+  } else if (allDone && !isStreaming) {
+    // 流已结束（finishReason 未写入但 isStreaming=false/undefined，例：历史消息加载）+ 全 done → done
+    statusOverride = "done";
   } else {
+    // 仍在活跃流式中（isStreaming=true）→ 保持 in_progress，让心跳延续到 finishReason 写入
+    // 含 allDone 场景：模型把最后一项 done 后还会跑 tool-complete + 交付文本，
+    // 这段时间 hasNext=false、finishReason=undefined、isStreaming=true，应继续显示心跳。
     statusOverride = "in_progress";
   }
 
@@ -197,13 +224,26 @@ function stabilizeRefs(result: ZapvolMessagePart[], prevResult: ZapvolMessagePar
  *
  * 核心思路：
  * - 模型每次调用 write_todos 时传入完整的任务项列表，通过 getDisplayTodo 确定「当前活跃任务项」
- * - 活跃任务项相同的连续 write_todos 调用归入同一 group，期间的其他 part 作为 subparts 收集
+ * - 活跃任务项相同的连续 write_todos 调用归入同一 group
  * - 活跃任务项变化时，前一个 group 被 flush 为合并 part，开始新 group
  * - flush 时把【新 group】作为 next 传入 buildMergedPart：用于判定 dropped 和提取对应 correction
  * - 模型可能跳过某些任务项（pending→done 无 in_progress），需要为被跳过的项插入空的占位条目
- * - 对 dropped 且无 subparts 的 group 静默丢弃（plan 完即被替换、没产出实际工作的场景）
+ * - 对 dropped 且完全无内容的 group 静默丢弃（plan 完即被替换、没产出实际工作的场景）
  *
- * 产出的结构供 WriteTodosComponent 渲染为带虚线连接的任务项列表。
+ * **subparts 与 pendingNarrative 的分工**——
+ * group 期间的 part 按类型分流，避免叙述 text 错挂在错误阶段下面：
+ *
+ * - **subparts**（折叠在 group 卡片内部）：仅放 tool / file 这类"实际工作"
+ * - **pendingNarrative → 独立 part**（位于 group 之后、下一阶段之前）：text / reasoning 叙述
+ *   - 当 subparts 为空时（leading 叙述）：text 立刻 push 到 result，自然落在 group 之前
+ *   - 当 subparts 非空时（trailing 叙述）：text 进 pendingNarrative，flush 时接在 group 之后
+ *
+ * 这样模型常见的 `[step-start, text "进入 Stage X", write_todos(Stage X)]` 节奏中，
+ * 过渡 text 会落在两个 group 之间作为独立段落，而不是被错塞进上一阶段的 subparts。
+ * 流式中 text 一旦定位就不再迁移（subparts 是否为空在 part 到达时即可判定，不依赖 lookahead），
+ * 因此不会产生"先在 A 下面、后跳到 B 下面"的视觉跳跃。
+ *
+ * 产出的结构供 WriteTodosComponent 渲染为带虚线连接的任务项列表，叙述 text 散落在 list 之间。
  */
 function computeMergedParts(
   parts: ZapvolMessagePart[],
@@ -214,6 +254,7 @@ function computeMergedParts(
   let currentGroup: ZapvolToolPart | null = null;
   let currentAllDone = false;
   let subparts: ZapvolMessagePart[] = [];
+  let pendingNarrative: ZapvolMessagePart[] = [];
 
   const setCurrentGroup = (part: ZapvolToolPart): void => {
     currentGroup = part;
@@ -221,34 +262,46 @@ function computeMergedParts(
   };
 
   /**
-   * 将当前 group 构建为合并 part 并推入 result，重置状态。
+   * 将当前 group 构建为合并 part 并推入 result，再把 pendingNarrative（该 group 期间收集的
+   * trailing text/reasoning）作为独立 part 接在 group 之后，最后重置状态。
    * @param next 下一个 write_todos group（null 表示这是最后一个）
    */
   const flushGroup = (next: ZapvolToolPart | null): void => {
     if (!currentGroup) return;
 
-    // dropped + 无 subparts → 静默丢弃（信息价值低，避免 UI 噪声）
+    // dropped + 完全无内容（subparts 与 pendingNarrative 都空）→ 静默丢弃，避免 UI 噪声
     if (next) {
       const prevDisplayId = getDisplayTodo(getTodos(currentGroup))?.id;
       const nextTodos = getTodos(next);
       const wasDropped = !!prevDisplayId && !!nextTodos && !nextTodos.some((t) => t.id === prevDisplayId);
-      if (wasDropped && subparts.length === 0) {
+      if (wasDropped && subparts.length === 0 && pendingNarrative.length === 0) {
         currentGroup = null;
         currentAllDone = false;
         subparts = [];
+        pendingNarrative = [];
         return;
       }
     }
 
     result.push(buildMergedPart(currentGroup, subparts, next, currentAllDone, isStreaming, finishReason));
+    // group 之后再追加 trailing 叙述文本（如 "Stage X 完成... 进入 Stage X+1"）
+    for (const p of pendingNarrative) result.push(p);
+
     currentGroup = null;
     currentAllDone = false;
     subparts = [];
+    pendingNarrative = [];
   };
 
   for (const part of parts) {
     // ── 非 write_todos part ──
     if (!isWriteTodosPart(part)) {
+      // 全程过滤纯空叙述（AI SDK 在 step 边界常发空 text/reasoning，没渲染价值，
+      // 还会让 ChainBridge 出现空白虚线段）
+      if (isTextUIPart(part) || isReasoningUIPart(part)) {
+        const text = (part as { text?: string }).text;
+        if (!text || !text.trim()) continue;
+      }
       if (!currentGroup) {
         result.push(part);
         continue;
@@ -258,12 +311,27 @@ function computeMergedParts(
       if (currentAllDone) {
         flushGroup(null);
         result.push(part);
-      } else {
-        // 否则作为当前活跃任务项的 subpart 收集（step-start 等无关类型会被过滤掉）
-        if (isTextUIPart(part) || isToolUIPart(part) || isFileUIPart(part) || isReasoningUIPart(part)) {
-          subparts.push(part);
+        continue;
+      }
+
+      // 工具 / 文件 = 实际工作 → 进 group 的 subparts（折叠在卡片内）
+      if (isToolUIPart(part) || isFileUIPart(part)) {
+        subparts.push(part);
+        continue;
+      }
+
+      // 文本 / 推理 = 叙述 → 不进 subparts，作为独立 part 渲染（避免被错挂在某个阶段下）
+      // - 当前 group 还没工作过（subparts 空）→ leading 叙述：立刻进 result，自然落在 group 之前
+      // - 当前 group 已有工作 → trailing 叙述：进 pendingNarrative，等 group flush 时接在 group 之后
+      // 两条路径都不会在后续 part 到达时迁移位置，避免视觉跳跃
+      if (isTextUIPart(part) || isReasoningUIPart(part)) {
+        if (subparts.length === 0) {
+          result.push(part);
+        } else {
+          pendingNarrative.push(part);
         }
       }
+      // 其他类型（data-* 等）丢弃，与原行为一致（MessagePart 也不渲染它们）
       continue;
     }
 

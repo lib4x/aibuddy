@@ -6,16 +6,18 @@ import { noopLogger } from "../logger";
 import type { AgentPromptRepository } from "../repositories/agent-prompt-repository";
 
 export function createAgentPromptService(repo: AgentPromptRepository, log: Logger = noopLogger) {
+  async function getPrompt(agentId: string, promptId: string): Promise<AgentPrompt> {
+    const row = await repo.get(agentId, promptId);
+    if (!row) throw AppError.notFound("Prompt version not found");
+    return row;
+  }
+
   return {
     async list(agentId: string): Promise<AgentPrompt[]> {
       return repo.list(agentId);
     },
 
-    async get(agentId: string, promptId: string): Promise<AgentPrompt> {
-      const row = await repo.get(agentId, promptId);
-      if (!row) throw AppError.notFound("Prompt version not found");
-      return row;
-    },
+    get: getPrompt,
 
     async create(
       agentId: string,
@@ -50,7 +52,7 @@ export function createAgentPromptService(repo: AgentPromptRepository, log: Logge
       promptId: string,
       data: { content?: string; contentZh?: string | null; score?: number | null; note?: string | null },
     ): Promise<AgentPrompt> {
-      const current = await this.get(agentId, promptId);
+      const current = await getPrompt(agentId, promptId);
 
       if (data.content !== undefined && current.status === "published") {
         throw AppError.validation("Cannot edit content of a published prompt — create a new version instead");
@@ -60,7 +62,7 @@ export function createAgentPromptService(repo: AgentPromptRepository, log: Logge
     },
 
     async publish(agentId: string, promptId: string, activate?: boolean): Promise<AgentPrompt> {
-      const current = await this.get(agentId, promptId);
+      const current = await getPrompt(agentId, promptId);
 
       if (current.status === "published") {
         throw AppError.validation("Prompt is already published");
@@ -77,7 +79,7 @@ export function createAgentPromptService(repo: AgentPromptRepository, log: Logge
     },
 
     async activate(agentId: string, promptId: string): Promise<AgentPrompt> {
-      const current = await this.get(agentId, promptId);
+      const current = await getPrompt(agentId, promptId);
 
       if (current.status !== "published") {
         throw AppError.validation("Only published prompts can be activated");

@@ -5,14 +5,12 @@ import type { agent } from "@/db/schemas";
 type AgentRow = typeof agent.$inferSelect;
 
 export function toAgent(row: AgentRow): Agent {
-  const config = row.config as AgentConfig | null;
   return {
     id: row.id,
     slug: row.slug,
     name: row.name,
     description: row.description,
     avatar: row.avatar,
-    emoji: config?.emoji ?? null,
     modelId: row.modelId,
     isBuiltin: row.isBuiltin,
     isActive: row.isActive,

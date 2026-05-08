@@ -16,7 +16,7 @@ import {
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
-import type { AgentPrompt } from "@zapvol/common";
+import type { AgentPrompt, AITextCapabilityRef } from "@zapvol/common";
 
 import { cn } from "@/lib/utils";
 import { MessageResponse } from "@/components/ai-elements/message";
@@ -37,6 +37,8 @@ import {
 import { useAIText } from "@/hooks/queries/use-ai-text";
 import { useAIAssistant } from "@/hooks/use-ai-assistant";
 import { usePromptEvaluator } from "@/hooks/use-prompt-evaluator";
+import { useAIAssistantStore } from "@/stores/ai-assistant-store";
+import { usePromptEvaluatorStore } from "@/stores/prompt-evaluator-store";
 
 import { PANEL_TEXTAREA_CLASS, PANEL_TEXTAREA_ROWS } from "./constants";
 
@@ -172,6 +174,9 @@ export function AgentPromptPanel({
   handleRef,
   description,
   onDescriptionChange,
+  agentTools,
+  agentSkills,
+  agentMcpServers,
 }: {
   agentId: string;
   agentName: string;
@@ -179,6 +184,12 @@ export function AgentPromptPanel({
   handleRef: React.MutableRefObject<AgentPromptPanelHandle | null>;
   description: string;
   onDescriptionChange: (value: string) => void;
+  /** Resolved tool labels + descriptions for the agent — pre-resolved by the parent. */
+  agentTools?: AITextCapabilityRef[];
+  /** Resolved skill names + descriptions for the agent. */
+  agentSkills?: AITextCapabilityRef[];
+  /** Resolved MCP server names + descriptions for the agent. */
+  agentMcpServers?: AITextCapabilityRef[];
 }) {
   const { t } = useTranslation("admin");
   const { data: prompts = [], isLoading } = useAgentPromptList(agentId);
@@ -245,6 +256,42 @@ export function AgentPromptPanel({
     };
   }, [editorContent, editorContentZh, editorLang, handleRef]);
 
+  // Keep the side panels' agent context in sync with the latest tools / skills / mcp / locale.
+  // Without this, the context captured at open() time goes stale when the user changes
+  // capabilities AFTER opening the panel and BEFORE clicking generate / evaluate.
+  const promptAssistantId = `agent-prompt-${agentId}`;
+  useEffect(() => {
+    const ctx = {
+      type: "prompt" as const,
+      entityName: agentName,
+      entityDescription: description || undefined,
+      agentLocale: editorLang,
+      agentTools: agentTools && agentTools.length > 0 ? agentTools : undefined,
+      agentSkills: agentSkills && agentSkills.length > 0 ? agentSkills : undefined,
+      agentMcpServers: agentMcpServers && agentMcpServers.length > 0 ? agentMcpServers : undefined,
+    };
+
+    const aiStore = useAIAssistantStore.getState();
+    if (aiStore.isOpen && aiStore.target?.id === promptAssistantId) {
+      aiStore.updateExtraBody({ context: ctx });
+    }
+
+    const evalStore = usePromptEvaluatorStore.getState();
+    if (evalStore.isOpen && evalStore.target?.id === promptAssistantId) {
+      evalStore.updateAgentContext(ctx);
+    }
+  }, [
+    promptAssistantId,
+    agentName,
+    description,
+    editorLang,
+    agentTools,
+    agentSkills,
+    agentMcpServers,
+    promptAssistant.isActive,
+    promptEvaluator.isActive,
+  ]);
+
   function handleLangChange(lang: "en" | "zh") {
     setEditorLang(lang);
     // Auto-translate EN → ZH when switching to Chinese and contentZh is empty
@@ -277,6 +324,18 @@ export function AgentPromptPanel({
     publishPrompt.isPending ||
     activatePrompt.isPending ||
     deletePrompt.isPending;
+
+  function buildAgentPromptContext() {
+    return {
+      type: "prompt" as const,
+      entityName: agentName,
+      entityDescription: description || undefined,
+      agentLocale: editorLang,
+      agentTools: agentTools && agentTools.length > 0 ? agentTools : undefined,
+      agentSkills: agentSkills && agentSkills.length > 0 ? agentSkills : undefined,
+      agentMcpServers: agentMcpServers && agentMcpServers.length > 0 ? agentMcpServers : undefined,
+    };
+  }
 
   function selectVersion(prompt: AgentPrompt) {
     setSelectedId(prompt.id);
@@ -506,7 +565,10 @@ export function AgentPromptPanel({
                   title={t("agents.aiEvaluate")}
                   onClick={() => {
                     const content = editorLang === "en" ? editorContent : editorContentZh;
-                    promptEvaluator.open(content, { contextSummary: agentName });
+                    promptEvaluator.open(content, {
+                      contextSummary: agentName,
+                      agentContext: buildAgentPromptContext(),
+                    });
                   }}
                 >
                   <ChartNoAxesColumn className="size-3" />
@@ -519,7 +581,7 @@ export function AgentPromptPanel({
                     const content = editorLang === "en" ? editorContent : editorContentZh;
                     promptAssistant.open(content, {
                       extraBody: {
-                        context: { type: "prompt", entityName: agentName, entityDescription: description },
+                        context: buildAgentPromptContext(),
                       },
                     });
                   }}

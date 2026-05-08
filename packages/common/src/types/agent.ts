@@ -9,8 +9,6 @@ export interface Agent {
   name: string;
   description: string | null;
   avatar: string | null;
-  /** Iconify icon name from config.emoji, e.g. "twemoji:technologist" */
-  emoji: string | null;
   modelId: string | null;
   isBuiltin: boolean;
   isActive: boolean;
@@ -28,8 +26,6 @@ export interface AgentDetail extends Agent {
 
 /** Agent runtime configuration stored in config JSONB */
 export interface AgentConfig {
-  /** Icon identifier (iconify icon name, e.g. "twemoji:technologist") */
-  emoji?: string;
   /** Conversation starters shown when user opens the chat */
   conversationStarters?: string[];
   /** Maximum steps per execution */
