@@ -45,7 +45,10 @@ export const ModelSelectorInput = ({ className, ...props }: ModelSelectorInputPr
 export type ModelSelectorListProps = ComponentProps<typeof CommandList>;
 
 export const ModelSelectorList = ({ className, ...props }: ModelSelectorListProps) => (
-  <CommandList className={cn("max-h-80", className)} {...props} />
+  // `p-1` mirrors the MCP popover's outer padding around the list — gives the
+  // first/last rows breathing room from the header / footer borders, and lets
+  // each row's `rounded-md` hover background pull cleanly away from the edge.
+  <CommandList className={cn("max-h-80 p-1", className)} {...props} />
 );
 
 export type ModelSelectorEmptyProps = ComponentProps<typeof CommandEmpty>;
@@ -61,7 +64,10 @@ export const ModelSelectorGroup = ({ className, ...props }: ModelSelectorGroupPr
 export type ModelSelectorItemProps = ComponentProps<typeof CommandItem>;
 
 export const ModelSelectorItem = ({ className, ...props }: ModelSelectorItemProps) => (
-  <CommandItem className={cn("py-1", className)} {...props} />
+  // Match MCP row's box: `h-9` fixed height + `rounded-md` hover surface +
+  // `gap-2` between leading icon / name / badges. Visual rhythm across the
+  // three task-input popovers is now identical at the row level.
+  <CommandItem className={cn("h-9 gap-2 rounded-md", className)} {...props} />
 );
 
 export type ModelSelectorShortcutProps = ComponentProps<typeof CommandShortcut>;

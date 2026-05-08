@@ -11,6 +11,7 @@ import { useAgentStatus } from "@/stores/task-ui-store";
 import { clientToolConfigs } from "@/tools/client-tool-configs";
 
 import { McpSelector } from "./mcp-selector";
+import { SkillInputOverlay } from "./skill-slash-picker";
 
 // ─────────────────────────────────────────────
 // Props
@@ -114,6 +115,8 @@ function buildHeaderSlot(props: TaskInputProps) {
     return <TaskInputAgentStatus taskId={taskId} />;
   }
 
+  // Skill picker no longer lives here — it's portaled out via SkillInputOverlay,
+  // anchored to the textarea, so it floats above without consuming layout space.
   return undefined;
 }
 
@@ -132,6 +135,12 @@ export function TaskInput(props: TaskInputProps) {
       status={status}
       onStop={onStop}
       headerSlot={headerSlot}
+      // Two layers in one slot:
+      //   - SkillInlineMirror — pixel-mirrored chip background behind textarea
+      //   - SkillSlashPickerPopover — floating popover, portaled to body, zero
+      //     layout cost (does NOT push the textarea or shrink content above)
+      // Both react to the same store text; submission stays plain-text.
+      textareaOverlay={<SkillInputOverlay />}
       extraTools={<McpSelector />}
     />
   );

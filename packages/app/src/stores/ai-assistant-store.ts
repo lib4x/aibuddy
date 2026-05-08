@@ -2,6 +2,8 @@ import { create } from "zustand";
 
 import type { AITextAction } from "@zapvol/common";
 
+import { usePromptEvaluatorStore } from "./prompt-evaluator-store";
+
 // ============================================================================
 // Types
 // ============================================================================
@@ -44,6 +46,8 @@ interface AIAssistantActions {
   close: () => void;
   /** Sync latest content from the invoking field while panel is open */
   updateContent: (content: string) => void;
+  /** Sync latest extraBody (e.g. fresh agent capabilities) while panel is open — replaces existing extraBody. */
+  updateExtraBody: (extraBody: Record<string, unknown>) => void;
   /** Panel writes result when user clicks Apply */
   setResult: (result: AIAssistantResult) => void;
   /** Caller clears result after consuming */
@@ -61,9 +65,14 @@ export const useAIAssistantStore = create<AIAssistantStore>((set) => ({
   target: null,
   result: null,
 
-  open: (target) => set({ isOpen: true, target, result: null }),
+  open: (target) => {
+    // Mutual exclusion: only one side panel may be active at a time.
+    usePromptEvaluatorStore.getState().close();
+    set({ isOpen: true, target, result: null });
+  },
   close: () => set({ isOpen: false, target: null }),
   updateContent: (content) => set((s) => (s.target ? { target: { ...s.target, content } } : s)),
+  updateExtraBody: (extraBody) => set((s) => (s.target ? { target: { ...s.target, extraBody } } : s)),
   setResult: (result) => set({ result, isOpen: false, target: null }),
   clearResult: () => set({ result: null }),
 }));

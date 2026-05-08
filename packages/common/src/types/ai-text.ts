@@ -6,6 +6,12 @@ export type AITextAction = "improve" | "expand" | "summarize" | "translate" | "g
 
 export type AITextContextType = "prompt" | "description" | "task" | "chat" | "generic";
 
+/** Compact descriptor of an agent capability — passed to the assistant so it can write tool-aware prompts. */
+export interface AITextCapabilityRef {
+  name: string;
+  description?: string;
+}
+
 export interface AITextRequest {
   action: AITextAction;
   /** Existing text to operate on (required for all except generate) */
@@ -17,6 +23,14 @@ export interface AITextRequest {
     type: AITextContextType;
     entityName?: string;
     entityDescription?: string;
+    /** When type === "prompt": the agent's enabled tools (resolved labels + descriptions). */
+    agentTools?: AITextCapabilityRef[];
+    /** When type === "prompt": the agent's enabled skills. */
+    agentSkills?: AITextCapabilityRef[];
+    /** When type === "prompt": the agent's enabled MCP servers. */
+    agentMcpServers?: AITextCapabilityRef[];
+    /** When type === "prompt": output language the assistant should write in. */
+    agentLocale?: "en" | "zh";
   };
   /** Target language for translate action (default: "zh") */
   targetLanguage?: string;
@@ -34,8 +48,25 @@ export interface AITextResult {
 /** Severity level for prompt defects */
 export type PromptDefectSeverity = "high" | "medium" | "low";
 
-/** Defect types detected during evaluation */
-export type PromptDefectType = "conflict" | "duplication" | "ambiguity";
+/**
+ * Defect types detected during evaluation.
+ *
+ * - `conflict` — two rules give contradicting guidance
+ * - `duplication` — same rule restated multiple times without intent
+ * - `ambiguity` — a rule the model cannot self-check while generating
+ * - `ai-slop` — emoji, "you are a helpful assistant", marketing adjectives, persuasive prose
+ * - `missing-self-trigger` — negation/red-line without self-checkable trigger or positive dual
+ * - `vague-quantifier` — "be concise / appropriate length" without a concrete number
+ * - `flat-rule-list` — pile of bullets at the same emphasis level, no priority signal
+ */
+export type PromptDefectType =
+  | "conflict"
+  | "duplication"
+  | "ambiguity"
+  | "ai-slop"
+  | "missing-self-trigger"
+  | "vague-quantifier"
+  | "flat-rule-list";
 
 /** A specific defect found in the prompt */
 export interface PromptDefect {
@@ -68,6 +99,8 @@ export interface PromptEvaluationScores {
 export interface AITextEvaluateRequest {
   content: string;
   userGuidance?: string;
+  /** Optional agent context — same shape as AITextRequest.context (when type === "prompt"). */
+  context?: AITextRequest["context"];
 }
 
 /** Evaluation context passed to optimize action for evaluation-guided optimization */

@@ -30,6 +30,14 @@ export function createMcpRepository(db: Database): McpRepository {
     return db.select().from(mcpServerCredential).where(eq(mcpServerCredential.userId, userId));
   }
 
+  const getToolSettings: McpRepository["getToolSettings"] = async (userId, serverId) => {
+    const rows = await db
+      .select()
+      .from(userMcpTool)
+      .where(and(eq(userMcpTool.userId, userId), eq(userMcpTool.mcpServerId, serverId)));
+    return rows.map(toMcpToolSetting);
+  };
+
   return {
     async listServers(userId) {
       const [rows, credentials] = await Promise.all([
@@ -279,13 +287,7 @@ export function createMcpRepository(db: Database): McpRepository {
       return rows.map(toMcpServerTool);
     },
 
-    async getToolSettings(userId, serverId) {
-      const rows = await db
-        .select()
-        .from(userMcpTool)
-        .where(and(eq(userMcpTool.userId, userId), eq(userMcpTool.mcpServerId, serverId)));
-      return rows.map(toMcpToolSetting);
-    },
+    getToolSettings,
 
     async updateToolSettings(userId, serverId, settings) {
       const now = new Date();
@@ -301,7 +303,7 @@ export function createMcpRepository(db: Database): McpRepository {
         ),
       );
 
-      return this.getToolSettings(userId, serverId);
+      return getToolSettings(userId, serverId);
     },
 
     async loadUserToolPermissions(userId, servers) {

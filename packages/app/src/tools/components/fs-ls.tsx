@@ -6,7 +6,13 @@ import type { ToolComponentProps } from "@zapvol/common";
 import type { FsLsInput, FsLsOutput } from "@zapvol/common/tools/filesystem.tool";
 
 import { FileTree, FileTreeFile, FileTreeFolder } from "@/components/ai-elements/file-tree";
-import { ToolBarHeader, ToolRoot, ToolScrollArea, ToolStatusBar } from "@/components/ai-elements/tool-view";
+import {
+  ToolBarHeader,
+  ToolHeaderPath,
+  ToolRoot,
+  ToolScrollArea,
+  ToolStatusBar,
+} from "@/components/ai-elements/tool-view";
 import { Skeleton } from "@/components/ui/skeleton";
 
 // ===== 树结构构建 =====
@@ -107,10 +113,7 @@ export const FsLsComponent = ({ part }: ToolComponentProps<FsLsOutput>) => {
   return (
     <ToolRoot>
       <ToolBarHeader state={part.state}>
-        <div className="bg-background flex min-w-0 flex-1 items-center gap-1.5 rounded-md border px-2.5 py-1">
-          <FolderOpen className="text-muted-foreground size-3.5 shrink-0" />
-          <span className="text-muted-foreground truncate font-mono text-xs">{displayPath}</span>
-        </div>
+        <ToolHeaderPath path={displayPath} />
       </ToolBarHeader>
 
       <ToolScrollArea>

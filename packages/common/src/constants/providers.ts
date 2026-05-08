@@ -10,7 +10,7 @@ export interface ProviderMeta {
   id: string;
   /** Display name */
   name: string;
-  /** Default base URL (needed for OpenAI-compatible providers) */
+  /** Default base URL — pre-filled in the BYOK form; user can override */
   defaultBaseUrl?: string;
   /** Compatibility mode */
   compatMode: "native" | "openai-compatible" | "gateway";
@@ -20,21 +20,25 @@ export const SUPPORTED_PROVIDERS: ProviderMeta[] = [
   {
     id: "ai-gateway",
     name: "AI Gateway",
+    defaultBaseUrl: "https://ai-gateway.vercel.sh/v1",
     compatMode: "gateway",
   },
   {
     id: "anthropic",
     name: "Anthropic",
+    defaultBaseUrl: "https://api.anthropic.com",
     compatMode: "native",
   },
   {
     id: "openai",
     name: "OpenAI",
+    defaultBaseUrl: "https://api.openai.com/v1",
     compatMode: "native",
   },
   {
     id: "xai",
     name: "xAI",
+    defaultBaseUrl: "https://api.x.ai/v1",
     compatMode: "native",
   },
   {
@@ -53,6 +57,12 @@ export const SUPPORTED_PROVIDERS: ProviderMeta[] = [
     id: "moonshotai",
     name: "Moonshot AI",
     defaultBaseUrl: "https://api.moonshot.cn/v1",
+    compatMode: "openai-compatible",
+  },
+  {
+    id: "doubao",
+    name: "豆包",
+    defaultBaseUrl: "https://ark.cn-beijing.volces.com/api/v3",
     compatMode: "openai-compatible",
   },
 ];

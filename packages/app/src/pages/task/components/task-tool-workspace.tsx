@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Blocks, ChevronLeft, ChevronRight, Clock, XCircle } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
@@ -6,8 +6,9 @@ import type { ToolComponentProps, ToolEntry, ZapvolMessage } from "@zapvol/commo
 import { extractToolName } from "@zapvol/common/ai/utils";
 
 import { TOOL_STATE_ICONS } from "@/components/ai-elements/tool-state-config";
-import { ToolViewProvider } from "@/components/ai-elements/tool-view";
+import { ToolViewProvider, ToolWorkspaceProvider } from "@/components/ai-elements/tool-view";
 import { Button } from "@/components/ui/button";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useActiveToolCallId, useToolActions } from "@/stores/tool-store";
 import { clientToolConfigs } from "@/tools/client-tool-configs";
 
@@ -22,10 +23,12 @@ interface TaskToolWorkspaceProps {
 }
 
 /**
- * Tool detail panel — Workspace (inner island)
+ * Tool detail panel — Workspace.
  *
- * Renders inside the main Island as an inner bg-muted card.
- * Uses clientToolConfigs[toolName].component to render tools.
+ * Single-card layout. Workspace owns the chrome (identity / state / nav / close);
+ * tool components render flat into the body and project per-tool dynamic info
+ * (filename, encoding, command, match count, …) into Header/Footer slots via
+ * ToolWorkspaceProvider portals.
  */
 export function TaskToolWorkspace({
   toolParts,
@@ -40,6 +43,22 @@ export function TaskToolWorkspace({
 
   const prevToolCountRef = useRef(toolParts.length);
   const pendingSwitchRef = useRef<string | null>(null);
+
+  // Portal slot anchors — callback refs + state so context updates trigger child re-renders
+  const [headerSlotEl, setHeaderSlotEl] = useState<HTMLDivElement | null>(null);
+  const [footerSlotEl, setFooterSlotEl] = useState<HTMLDivElement | null>(null);
+
+  // Track whether tool projected anything into the header slot. When empty, fall
+  // back to displaying the tool name so the header isn't just a lonely icon.
+  const [hasHeaderContent, setHasHeaderContent] = useState(false);
+  useEffect(() => {
+    if (!headerSlotEl) return;
+    const update = () => setHasHeaderContent(headerSlotEl.childElementCount > 0);
+    update();
+    const obs = new MutationObserver(update);
+    obs.observe(headerSlotEl, { childList: true });
+    return () => obs.disconnect();
+  }, [headerSlotEl]);
 
   // Current selection — O(1) lookup
   const { currentPartWrapper, currentIndex, totalCount } = useMemo(() => {
@@ -93,48 +112,57 @@ export function TaskToolWorkspace({
   if (!activeToolCallId || currentIndex === -1) return null;
 
   const toolState = toolPart?.state;
-  const toolInput = toolPart?.input as Record<string, unknown> | undefined;
-  const summary = getToolSummary(toolName, toolInput);
+  const stateIcon = toolState ? (TOOL_STATE_ICONS as Record<string, React.ReactNode>)[toolState] : null;
 
   return (
     <div className="animate-in slide-in-from-right-10 flex w-1/2 shrink-0 flex-col py-1.5 pr-1.5 pl-1 duration-300">
-      <div className="bg-muted flex h-full flex-col overflow-hidden rounded-lg">
-        {/* Header */}
-        <div className="flex h-12 shrink-0 items-center justify-between px-4">
-          <div className="flex items-center gap-2">
-            <Blocks className="text-muted-foreground size-4 shrink-0" />
-            <span className="text-foreground text-sm leading-none font-medium">{t("workspace.title")}</span>
-            <span className="text-muted-foreground/40 leading-none select-none">/</span>
-            <div className="text-muted-foreground flex items-center gap-1.5 text-xs leading-none">
-              <ToolIcon className="size-3.5 shrink-0" />
-              {toolConfig?.category && (
-                <>
-                  <span className="text-muted-foreground/60">{toolConfig.category}</span>
-                  <span className="text-muted-foreground/30 select-none">›</span>
-                </>
-              )}
-              <span className="font-medium">{toolConfig?.displayName ?? toolName ?? t("workspace.processing")}</span>
-            </div>
+      <div className="bg-card flex h-full flex-col overflow-hidden rounded-xl border shadow-sm">
+        {/* Header: tool icon chip (hidden for search-pill tools) + primary slot + state + close */}
+        <div className="border-border/40 flex h-14 shrink-0 items-center justify-between gap-4 border-b px-5">
+          <div className="flex min-w-0 flex-1 items-center gap-3">
+            {!toolConfig?.searchPill && (
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <span className="bg-muted/60 text-muted-foreground flex size-8 shrink-0 cursor-help items-center justify-center rounded-md">
+                    <ToolIcon className="size-4" />
+                  </span>
+                </TooltipTrigger>
+                <TooltipContent>{toolConfig?.displayName ?? toolName ?? t("workspace.processing")}</TooltipContent>
+              </Tooltip>
+            )}
+            {/* Per-tool primary slot — filename / pattern / command / search pill 等 */}
+            <div ref={setHeaderSlotEl} className="flex min-w-0 flex-1 items-center gap-2" />
+            {/* Fallback when tool didn't project anything: show its name so header isn't lonely */}
+            {!hasHeaderContent && (
+              <span className="text-muted-foreground/70 min-w-0 truncate font-mono text-xs">
+                {toolConfig?.displayName ?? toolName ?? t("workspace.processing")}
+              </span>
+            )}
           </div>
-          <Button
-            variant="ghost"
-            size="sm"
-            className="text-muted-foreground hover:text-foreground h-7 w-7 hover:bg-transparent"
-            onClick={handleClose}
-          >
-            <XCircle className="size-4" />
-          </Button>
+          <div className="flex shrink-0 items-center gap-3">
+            {stateIcon}
+            <Button
+              variant="ghost"
+              size="sm"
+              className="text-muted-foreground hover:text-foreground -mr-2 h-8 w-8"
+              onClick={handleClose}
+            >
+              <XCircle className="size-4" />
+            </Button>
+          </div>
         </div>
 
-        {/* Content — ToolRoot (panel) 自带 bg-background + border + rounded */}
-        <div className="min-h-0 flex-1 px-2 pb-0">
+        {/* Body: pure tool content */}
+        <div className="min-h-0 flex-1">
           {toolPart && ToolComponent && toolConfig ? (
             <ToolViewProvider displayMode={toolConfig.displayMode}>
-              <ToolComponent
-                part={toolPart}
-                addToolOutput={addToolOutput}
-                addToolApprovalResponse={addToolApprovalResponse}
-              />
+              <ToolWorkspaceProvider headerEl={headerSlotEl} footerEl={footerSlotEl}>
+                <ToolComponent
+                  part={toolPart}
+                  addToolOutput={addToolOutput}
+                  addToolApprovalResponse={addToolApprovalResponse}
+                />
+              </ToolWorkspaceProvider>
             </ToolViewProvider>
           ) : (
             <div className="text-muted-foreground flex h-full flex-col items-center justify-center gap-2 p-10">
@@ -144,20 +172,9 @@ export function TaskToolWorkspace({
           )}
         </div>
 
-        {/* Footer: summary + state | navigation */}
-        <div className="flex h-10 shrink-0 items-center justify-between px-4">
-          {/* Left: state + summary */}
-          <div className="flex min-w-0 flex-1 items-center gap-2">
-            {toolState && (TOOL_STATE_ICONS as Record<string, React.ReactNode>)[toolState]}
-            {summary && (
-              <>
-                <span className="text-muted-foreground/30 select-none">·</span>
-                <span className="text-muted-foreground min-w-0 truncate font-mono text-[11px]">{summary}</span>
-              </>
-            )}
-          </div>
-
-          {/* Right: navigation */}
+        {/* Footer: per-tool dynamic info | navigation */}
+        <div className="border-border/40 flex h-10 shrink-0 items-center justify-between gap-4 border-t px-5">
+          <div ref={setFooterSlotEl} className="flex min-w-0 flex-1 items-center gap-3" />
           <div className="flex shrink-0 items-center gap-1">
             <Button
               variant="ghost"
@@ -187,39 +204,4 @@ export function TaskToolWorkspace({
       </div>
     </div>
   );
-}
-
-// ── Helper: extract a short summary from tool input ──
-
-const SUMMARY_MAX = 60;
-
-function getToolSummary(toolName: string | null, input: Record<string, unknown> | undefined): string | null {
-  if (!toolName || !input) return null;
-
-  const str = (key: string) => (typeof input[key] === "string" ? (input[key] as string) : null);
-
-  switch (toolName) {
-    case "read_file":
-    case "write_file":
-    case "edit_file":
-      return str("path");
-    case "ls":
-      return str("path") ?? str("directory") ?? ".";
-    case "grep":
-    case "glob":
-      return str("pattern");
-    case "execute":
-      return truncate(str("command"), SUMMARY_MAX);
-    case "tavily_search":
-      return str("query");
-    case "task":
-      return truncate(str("description") ?? str("task"), SUMMARY_MAX);
-    default:
-      return null;
-  }
-}
-
-function truncate(s: string | null, max: number): string | null {
-  if (!s) return null;
-  return s.length <= max ? s : `${s.slice(0, max)}…`;
 }

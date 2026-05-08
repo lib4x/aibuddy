@@ -2,12 +2,19 @@
 
 import { useReducer } from "react";
 import type { UIMessageChunk } from "ai";
-import { AlertTriangle, CheckCircle, ChevronRight, FileText, ListChecks, RefreshCcw, Wrench } from "lucide-react";
+import { AlertTriangle, CheckCircle, ChevronRight, FileText, RefreshCcw, Wrench } from "lucide-react";
 
 import type { AgentStreamChunk, ToolComponentProps, ToolStreamChunk } from "@zapvol/common";
 import type { TaskInput, TaskOutput } from "@zapvol/common/tools/task.tool";
 
-import { ToolContent, ToolView } from "@/components/ai-elements/tool-view";
+import {
+  ToolBarHeader,
+  ToolContent,
+  ToolHeaderAgent,
+  ToolHeaderBadge,
+  ToolRoot,
+  ToolStatusBar,
+} from "@/components/ai-elements/tool-view";
 
 // ─── State machine for assembling UIMessageChunks into renderable items ──────
 
@@ -126,29 +133,12 @@ export const TaskComponent = ({
   const hasSkipped = output?.skipped && output.skipped.length > 0;
 
   return (
-    <ToolView
-      part={part}
-      title={
-        <span className="flex items-center gap-1.5">
-          <ListChecks className="text-primary h-3.5 w-3.5" />
-          <span className="text-muted-foreground font-mono text-[10px]">{input?.subagent_type ?? "task"}</span>
-          {input?.description && <span className="truncate">{input.description}</span>}
-        </span>
-      }
-      footer={
-        isRunning ? (
-          <div className="text-muted-foreground flex w-full items-center gap-2 text-xs">
-            <RefreshCcw className="text-primary h-3 w-3 animate-spin" />
-            Running subagent...
-          </div>
-        ) : part.state === "output-available" ? (
-          <div className="text-muted-foreground flex w-full items-center gap-2 text-xs">
-            <CheckCircle className="h-3 w-3 text-emerald-500" />
-            {hasArtifacts ? `Delivered ${output!.artifacts.length} file(s)` : "Completed"}
-          </div>
-        ) : undefined
-      }
-    >
+    <ToolRoot>
+      <ToolBarHeader state={part.state}>
+        <ToolHeaderAgent title={input?.description} />
+        {input?.subagent_type && <ToolHeaderBadge>{input.subagent_type}</ToolHeaderBadge>}
+      </ToolBarHeader>
+
       <ToolContent>
         <div className="space-y-2">
           {input?.prompt && (
@@ -196,6 +186,22 @@ export const TaskComponent = ({
           )}
         </div>
       </ToolContent>
-    </ToolView>
+
+      {(isRunning || part.state === "output-available") && (
+        <ToolStatusBar>
+          {isRunning ? (
+            <span className="flex items-center gap-1.5">
+              <RefreshCcw className="text-primary size-3 animate-spin" />
+              Running subagent...
+            </span>
+          ) : (
+            <span className="flex items-center gap-1.5">
+              <CheckCircle className="size-3 text-emerald-500" />
+              {hasArtifacts ? `Delivered ${output!.artifacts.length} file(s)` : "Completed"}
+            </span>
+          )}
+        </ToolStatusBar>
+      )}
+    </ToolRoot>
   );
 };

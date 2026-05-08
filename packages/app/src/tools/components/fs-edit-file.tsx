@@ -1,13 +1,19 @@
 "use client";
 
 import { useMemo } from "react";
-import { FileEdit, MinusCircle, PlusCircle } from "lucide-react";
+import { MinusCircle, PlusCircle } from "lucide-react";
 
 import type { ToolComponentProps } from "@zapvol/common";
 import type { FsEditFileInput, FsEditFileOutput } from "@zapvol/common/tools/filesystem.tool";
 
 import { cn, getLanguageByPath } from "@/lib/utils";
-import { ToolBarHeader, ToolRoot, ToolScrollArea, ToolStatusBar } from "@/components/ai-elements/tool-view";
+import {
+  ToolBarHeader,
+  ToolHeaderPath,
+  ToolRoot,
+  ToolScrollArea,
+  ToolStatusBar,
+} from "@/components/ai-elements/tool-view";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 
@@ -131,7 +137,6 @@ export const FsEditFileComponent = ({ part }: ToolComponentProps<FsEditFileOutpu
   const isPending = part.state === "input-available" || part.state === "input-streaming";
 
   const path = input.path ?? "";
-  const filename = path.split(/[/\\]/).pop() || "Untitled";
   const language = path ? getLanguageByPath(path) : "";
 
   const diffLines = useMemo(() => {
@@ -165,10 +170,7 @@ export const FsEditFileComponent = ({ part }: ToolComponentProps<FsEditFileOutpu
           ) : undefined
         }
       >
-        <div className="text-muted-foreground flex min-w-0 flex-1 items-center gap-1.5 text-xs">
-          <FileEdit className="size-3.5 shrink-0" />
-          <span className="truncate font-mono">{filename}</span>
-        </div>
+        <ToolHeaderPath path={path} />
       </ToolBarHeader>
 
       <ToolScrollArea>

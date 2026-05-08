@@ -1,6 +1,7 @@
+import { useMemo } from "react";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
-import type { SkillSource } from "@zapvol/common";
+import type { Skill, SkillSource } from "@zapvol/common";
 
 import { useSkillService } from "../../context/service-context";
 
@@ -10,6 +11,27 @@ export function useSkillList() {
     queryKey: ["skill", "list"],
     queryFn: () => skill.list(),
   });
+}
+
+/**
+ * Single source for "skills the current user is allowed to invoke" —
+ * `enabled && accessible`, flattened across system + user sources.
+ *
+ * Both the slash-picker (which lists candidates) and the inline mirror
+ * (which decides chip eligibility) consume this so the two surfaces never
+ * drift on what counts as a real skill. Returns both shapes the consumers
+ * need: an ordered list (for ranking) and a name set (for O(1) lookup).
+ */
+export function useAvailableSkills(): {
+  list: Skill[];
+  names: ReadonlySet<string>;
+} {
+  const { data } = useSkillList();
+  return useMemo(() => {
+    if (!data) return { list: [], names: new Set<string>() };
+    const list = [...data.system, ...data.user].filter((s) => s.enabled && s.accessible);
+    return { list, names: new Set(list.map((s) => s.name)) };
+  }, [data]);
 }
 
 export function useSkillDetail(name: string | null, source: SkillSource = "system") {

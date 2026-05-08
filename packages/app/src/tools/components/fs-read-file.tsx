@@ -1,12 +1,18 @@
 "use client";
 
-import { File, FileText } from "lucide-react";
+import { File } from "lucide-react";
 
 import type { ToolComponentProps } from "@zapvol/common";
 import type { FsReadFileInput, FsReadFileOutput } from "@zapvol/common/tools/filesystem.tool";
 
 import { getLanguageByPath, isRenderablePath } from "@/lib/utils";
-import { ToolBarHeader, ToolRoot, ToolScrollArea, ToolStatusBar } from "@/components/ai-elements/tool-view";
+import {
+  ToolBarHeader,
+  ToolHeaderPath,
+  ToolRoot,
+  ToolScrollArea,
+  ToolStatusBar,
+} from "@/components/ai-elements/tool-view";
 import { Skeleton } from "@/components/ui/skeleton";
 
 const SKELETON_WIDTHS = [72, 45, 85, 60, 38, 90, 55, 68];
@@ -16,7 +22,6 @@ export const FsReadFileComponent = ({ part }: ToolComponentProps<FsReadFileOutpu
   const data = part.output as FsReadFileOutput | undefined;
 
   const path = input?.path ?? "";
-  const filename = path.split(/[/\\]/).pop() || "Untitled";
   const language = path ? getLanguageByPath(path) : "";
   const startLine = (data?.offset ?? 0) + 1;
   const isLoading = part.state === "input-streaming" || part.state === "input-available";
@@ -24,10 +29,7 @@ export const FsReadFileComponent = ({ part }: ToolComponentProps<FsReadFileOutpu
   return (
     <ToolRoot>
       <ToolBarHeader state={part.state}>
-        <div className="text-muted-foreground flex min-w-0 flex-1 items-center gap-1.5 text-xs">
-          <FileText className="size-3.5 shrink-0" />
-          <span className="truncate font-mono">{filename}</span>
-        </div>
+        <ToolHeaderPath path={path} />
       </ToolBarHeader>
 
       <ToolScrollArea>

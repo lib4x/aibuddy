@@ -2,12 +2,18 @@
 
 import { useMemo } from "react";
 import Ansi from "ansi-to-react";
-import { Clock, File, Image, Link, Package, RefreshCcw, Terminal } from "lucide-react";
+import { Clock, File, Image, Link, Package, RefreshCcw } from "lucide-react";
 
 import type { ShellStreamChunk, ToolComponentProps, ToolStreamChunk } from "@zapvol/common";
 import type { ShellInput, ShellOutput } from "@zapvol/common/tools/shell.tool";
 
-import { ToolBarHeader, ToolRoot, ToolScrollArea, ToolStatusBar } from "@/components/ai-elements/tool-view";
+import {
+  ToolBarHeader,
+  ToolHeaderCommand,
+  ToolRoot,
+  ToolScrollArea,
+  ToolStatusBar,
+} from "@/components/ai-elements/tool-view";
 import { Skeleton } from "@/components/ui/skeleton";
 
 // ── Artifact renderers (unchanged) ──
@@ -140,8 +146,7 @@ export const ShellComponent = ({
   return (
     <ToolRoot>
       <ToolBarHeader state={part.state}>
-        <Terminal className="size-3.5 shrink-0" />
-        <span className="text-xs">Terminal</span>
+        <ToolHeaderCommand command={input.command} />
       </ToolBarHeader>
 
       <ToolScrollArea>

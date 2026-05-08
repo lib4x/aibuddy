@@ -1,12 +1,18 @@
 "use client";
 
-import { FileText, FolderOpen, Search } from "lucide-react";
+import { FileSearch, FileText } from "lucide-react";
 
 import type { ToolComponentProps } from "@zapvol/common";
 import type { FsGrepInput, FsGrepOutput } from "@zapvol/common/tools/filesystem.tool";
 
 import { cn } from "@/lib/utils";
-import { ToolBarHeader, ToolRoot, ToolScrollArea, ToolStatusBar } from "@/components/ai-elements/tool-view";
+import {
+  ToolBarHeader,
+  ToolHeaderSearch,
+  ToolRoot,
+  ToolScrollArea,
+  ToolStatusBar,
+} from "@/components/ai-elements/tool-view";
 import { Skeleton } from "@/components/ui/skeleton";
 
 export default function FsGrep({ part }: ToolComponentProps<FsGrepOutput>) {
@@ -17,21 +23,7 @@ export default function FsGrep({ part }: ToolComponentProps<FsGrepOutput>) {
   return (
     <ToolRoot>
       <ToolBarHeader state={part.state}>
-        <div className="bg-background flex min-w-0 flex-1 items-center gap-1.5 rounded-md border px-2.5 py-1">
-          <Search className="text-muted-foreground size-3.5 shrink-0" />
-          <code className="text-foreground min-w-0 flex-1 truncate font-mono text-xs">{input?.pattern || "..."}</code>
-        </div>
-        {input?.path && (
-          <div className="bg-background flex items-center gap-1.5 rounded-md border px-2.5 py-1">
-            <FolderOpen className="text-muted-foreground size-3.5 shrink-0" />
-            <span className="text-muted-foreground max-w-32 truncate font-mono text-xs">{input.path}</span>
-          </div>
-        )}
-        {input?.glob && (
-          <div className="bg-background flex items-center gap-1.5 rounded-md border px-2.5 py-1">
-            <span className="text-muted-foreground font-mono text-xs">{input.glob}</span>
-          </div>
-        )}
+        <ToolHeaderSearch query={input?.pattern} mono icon={<FileSearch className="size-3.5" />} />
       </ToolBarHeader>
 
       <ToolScrollArea>
@@ -86,6 +78,8 @@ export default function FsGrep({ part }: ToolComponentProps<FsGrepOutput>) {
 
       <ToolStatusBar>
         <div className="flex items-center gap-3">
+          {input?.path && <span className="font-mono">in {input.path}</span>}
+          {input?.glob && <span className="font-mono">{input.glob}</span>}
           {data ? (
             <>
               <span>{data.totalMatches} results</span>

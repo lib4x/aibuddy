@@ -33,6 +33,7 @@ export const PROVIDER_BRANDS: Record<string, ProviderBrand> = {
   fireworks: { color: "#FF6F00", bg: "bg-[#FF6F00]/10" },
   minimax: { color: "#1A1A2E", bg: "bg-[#1A1A2E]/8" },
   moonshotai: { color: "#2D2BE5", bg: "bg-[#2D2BE5]/10" },
+  doubao: { color: "#1664FF", bg: "bg-[#1664FF]/10" },
   meta: { color: "#0668E1", bg: "bg-[#0668E1]/10" },
 
   // ── Gateways / Platforms ──

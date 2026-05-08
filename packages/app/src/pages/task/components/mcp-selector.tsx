@@ -202,6 +202,18 @@ export function McpSelector() {
   const installedServers = allServers.filter((s) => s.installed);
   const availableServers = (data?.system ?? []).filter((s) => !s.installed);
 
+  // Single sorted list — installed/available as group headings was redundant
+  // because each row's right-side affordance already telegraphs its state
+  // (Switch = ready, Authorize = needs-auth, Install = not-installed). Sort
+  // by status precedence (ready first, then needs-auth, then not-installed)
+  // so the most-likely-to-toggle servers stay near the top.
+  const STATUS_RANK: Record<ServerStatus, number> = { ready: 0, "needs-auth": 1, "not-installed": 2 };
+  const sortedServers = [...installedServers, ...availableServers].sort((a, b) => {
+    const rankDiff = STATUS_RANK[getServerStatus(a)] - STATUS_RANK[getServerStatus(b)];
+    if (rankDiff !== 0) return rankDiff;
+    return a.displayName.localeCompare(b.displayName);
+  });
+
   // Sync: auto-enable newly authorized servers, clean up removed ones
   const authorizedIds = installedServers.filter((s) => s.authorized).map((s) => s.id);
   useEffect(() => {
@@ -284,21 +296,24 @@ export function McpSelector() {
           />
         ) : (
           <div className="flex flex-col">
-            {/* Header */}
-            <div className="flex items-center justify-between border-b px-3 py-2">
-              <div className="flex items-center gap-2">
-                <p className="text-sm font-medium">MCP Servers</p>
-                {totalReady > 0 && (
-                  <span className="text-muted-foreground text-[11px]">
-                    {enabledCount}/{totalReady}
-                  </span>
-                )}
-              </div>
+            {/* Header — same shape as the skill picker for visual consistency
+                across the three task-input popovers (icon + uppercase label
+                + right-aligned count / action). */}
+            <div className="flex items-center gap-2 border-b px-3 py-2.5">
+              <Puzzle className="text-primary/70 size-3.5 shrink-0" aria-hidden />
+              <span className="text-muted-foreground/90 text-[11px] font-medium tracking-[0.08em] uppercase">
+                MCP Servers
+              </span>
+              {totalReady > 0 && (
+                <span className="text-muted-foreground/60 text-[11px] tabular-nums">
+                  {enabledCount}/{totalReady}
+                </span>
+              )}
               {totalReady > 1 && (
                 <Button
                   variant="ghost"
                   size="sm"
-                  className="text-muted-foreground h-6 px-1.5 text-[11px]"
+                  className="text-muted-foreground ml-auto h-6 px-1.5 text-[11px]"
                   onClick={() => {
                     const allEnabled = installedServers.filter((s) => s.authorized).every((s) => enabledIds.has(s.id));
                     for (const s of installedServers.filter((s) => s.authorized)) {
@@ -313,39 +328,15 @@ export function McpSelector() {
               )}
             </div>
 
-            <ScrollArea className={cn(allServers.length > 8 ? "h-80" : "")}>
-              {/* Installed */}
-              {installedServers.length > 0 && (
+            <ScrollArea className={cn(sortedServers.length > 8 ? "h-80" : "")}>
+              {sortedServers.length > 0 && (
                 <div className="p-1">
-                  {installedServers.map((server) => (
+                  {sortedServers.map((server) => (
                     <McpServerItem
                       key={server.id}
                       server={server}
                       enabled={enabledIds.has(server.id)}
                       onToggle={() => toggleMcpServer(server.id)}
-                      onAction={() => handleAction(server)}
-                      installing={installMutation.isPending}
-                    />
-                  ))}
-                </div>
-              )}
-
-              {/* Available */}
-              {availableServers.length > 0 && (
-                <div className="p-1">
-                  {installedServers.length > 0 && (
-                    <div className="px-2 pb-1">
-                      <p className="text-muted-foreground text-[11px] font-medium tracking-wider uppercase">
-                        Available
-                      </p>
-                    </div>
-                  )}
-                  {availableServers.map((server) => (
-                    <McpServerItem
-                      key={server.id}
-                      server={server}
-                      enabled={false}
-                      onToggle={() => {}}
                       onAction={() => handleAction(server)}
                       installing={installMutation.isPending}
                     />
@@ -361,7 +352,7 @@ export function McpSelector() {
               )}
 
               {/* Empty */}
-              {!isLoading && allServers.length === 0 && availableServers.length === 0 && (
+              {!isLoading && sortedServers.length === 0 && (
                 <div className="px-3 py-6 text-center">
                   <Puzzle className="text-muted-foreground/40 mx-auto mb-1.5 size-6" />
                   <p className="text-muted-foreground text-xs">No MCP servers configured</p>
@@ -373,7 +364,7 @@ export function McpSelector() {
             </ScrollArea>
 
             {/* Footer link */}
-            <div className="border-t px-3 py-1.5">
+            <div className="border-t px-3 py-2">
               <button
                 onClick={() => {
                   setOpen(false);

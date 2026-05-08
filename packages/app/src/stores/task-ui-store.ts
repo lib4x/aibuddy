@@ -98,7 +98,11 @@ export const useTaskUIStore = create<TaskUIStore>((set) => ({
   agentStatuses: {},
   enabledMcpServerIds: loadMcpServerIds(),
 
-  setCurrentTaskId: (id) => set({ currentTaskId: id }),
+  // Switching the task identity discards any in-flight `inputText` draft —
+  // a draft typed for task A doesn't belong on task B (or on the new-task
+  // page). Without this, slash tokens like `/code-review` would survive
+  // navigation and render as chips in an unrelated context.
+  setCurrentTaskId: (id) => set((s) => (s.currentTaskId === id ? s : { currentTaskId: id, inputText: "" })),
   setSearchQuery: (query) => set({ searchQuery: query }),
   setSelectedModelId: (modelId, taskId) => {
     localStorage.setItem(STORAGE_KEY, modelId);

@@ -41,9 +41,11 @@ export function ToolViewProvider({ displayMode, children }: { displayMode: ToolD
 // ---------------------------------------------------------------------------
 // Workspace Slots Context
 // ---------------------------------------------------------------------------
-// 允许 panel 模式下的 ToolFooter 将内容 portal 到 Workspace Footer 区域。
+// 允许 panel 模式下的工具 chrome（ToolBarHeader / ToolStatusBar / ToolFooter）
+// 将内容 portal 到 Workspace 的 Header / Footer 槽位。
 
 interface ToolWorkspaceContextValue {
+  headerEl: HTMLDivElement | null;
   footerEl: HTMLDivElement | null;
 }
 
@@ -51,12 +53,14 @@ const ToolWorkspaceContext = createContext<ToolWorkspaceContextValue | null>(nul
 
 export function ToolWorkspaceProvider({
   children,
+  headerEl,
   footerEl,
 }: {
   children: ReactNode;
+  headerEl: HTMLDivElement | null;
   footerEl: HTMLDivElement | null;
 }) {
-  const value = useMemo(() => ({ footerEl }), [footerEl]);
+  const value = useMemo(() => ({ headerEl, footerEl }), [headerEl, footerEl]);
   return <ToolWorkspaceContext.Provider value={value}>{children}</ToolWorkspaceContext.Provider>;
 }
 
@@ -109,16 +113,8 @@ export function ToolRoot({ children, className }: ToolRootProps) {
   }
 
   if (displayMode === "panel") {
-    return (
-      <div
-        className={cn(
-          "bg-card text-card-foreground relative flex h-full w-full flex-col overflow-hidden rounded-xl border shadow-sm",
-          className,
-        )}
-      >
-        {children}
-      </div>
-    );
+    // Workspace 已提供 bg-card + border + 圆角，工具内容直接平铺
+    return <div className={cn("flex h-full min-h-0 w-full flex-col overflow-hidden", className)}>{children}</div>;
   }
 
   // inline —— 聊天流中以卡片形式展示（覆盖 Card 默认 py-6/gap-6，与消息流紧凑对齐）
@@ -267,15 +263,148 @@ interface ToolBarHeaderProps {
 
 export function ToolBarHeader({ children, state, trailing, className }: ToolBarHeaderProps) {
   const { displayMode } = useToolViewContext();
-  // Panel 模式下状态由 Workspace Footer 统一展示，header 不重复渲染
-  const showState = state && displayMode !== "panel";
+  const workspaceContext = useContext(ToolWorkspaceContext);
+
+  // Panel 模式：把 children portal 到 Workspace Header 槽位（state 由 Workspace 统一渲染）
+  if (displayMode === "panel") {
+    if (!workspaceContext?.headerEl) return null;
+    return createPortal(
+      <div className={cn("flex min-w-0 items-center gap-2", className)}>
+        <div className="flex min-w-0 flex-1 items-center gap-1.5">{children}</div>
+        {trailing}
+      </div>,
+      workspaceContext.headerEl,
+    );
+  }
 
   return (
     <div className={cn("bg-muted/30 flex h-9 shrink-0 items-center gap-2 border-b px-3", className)}>
       <div className="flex min-w-0 flex-1 items-center gap-1.5">{children}</div>
       {trailing}
-      {showState && <div className="shrink-0">{getToolStateBadge(state)}</div>}
+      {state && <div className="shrink-0">{getToolStateBadge(state)}</div>}
     </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// ToolHeaderSearch — 浏览器地址栏风格的查询胶囊
+// ---------------------------------------------------------------------------
+// 给 search 类工具（tavily / exa_* / grep / glob）在 header 里渲染一个
+// 占据主要宽度的 input-field 胶囊：bg-muted/50 + ring-inset，无外 border，
+// 让查询字符串读起来像"被压进 toolbar 的搜索框"。
+//
+// - 默认 sans（自然语言查询：tavily / exa_*）
+// - mono prop 用于代码模式（grep / glob 的 regex / glob 表达式）
+
+interface ToolHeaderSearchProps {
+  query: string | undefined;
+  placeholder?: string;
+  /** Use mono font for code-pattern queries (grep regex, glob pattern) */
+  mono?: boolean;
+  /** Leading icon inside the pill — replaces external chip for search-class tools */
+  icon?: ReactNode;
+}
+
+export function ToolHeaderSearch({ query, placeholder = "Searching...", mono = false, icon }: ToolHeaderSearchProps) {
+  const isEmpty = !query;
+  return (
+    <div className="bg-muted/50 ring-border/30 flex max-w-md min-w-0 flex-1 items-center gap-2.5 rounded-full px-4 py-1.5 ring-1 transition-colors ring-inset">
+      {icon && <span className="text-muted-foreground/70 shrink-0">{icon}</span>}
+      <span
+        className={cn(
+          "min-w-0 truncate text-sm",
+          mono && "font-mono text-xs",
+          isEmpty ? "text-muted-foreground/60" : "text-foreground/90",
+        )}
+      >
+        {query || placeholder}
+      </span>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// ToolHeaderPath — IDE file-tab 风：dir 灰 + filename 亮（mono）
+// ---------------------------------------------------------------------------
+
+interface ToolHeaderPathProps {
+  path: string | undefined;
+}
+
+export function ToolHeaderPath({ path }: ToolHeaderPathProps) {
+  if (!path) {
+    return <span className="text-muted-foreground/60 min-w-0 truncate font-mono text-xs">...</span>;
+  }
+  // Strip trailing separators so directories like "src/foo/" resolve to leaf "foo"
+  const cleaned = path.replace(/[/\\]+$/, "");
+  const lastSep = Math.max(cleaned.lastIndexOf("/"), cleaned.lastIndexOf("\\"));
+  const dir = lastSep >= 0 ? cleaned.slice(0, lastSep + 1) : "";
+  const leaf = lastSep >= 0 ? cleaned.slice(lastSep + 1) : cleaned;
+  return (
+    <span className="min-w-0 truncate font-mono text-xs">
+      {dir && <span className="text-muted-foreground/60">{dir}</span>}
+      <span className="text-foreground/90">{leaf}</span>
+    </span>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// ToolHeaderCommand — terminal block 风：bg-foreground/5 rounded-md + "$" 前缀
+// ---------------------------------------------------------------------------
+
+interface ToolHeaderCommandProps {
+  command: string | undefined;
+}
+
+export function ToolHeaderCommand({ command }: ToolHeaderCommandProps) {
+  return (
+    <div className="bg-foreground/5 ring-border/30 flex max-w-lg min-w-0 flex-1 items-center gap-2 rounded-md px-3 py-1.5 ring-1 ring-inset">
+      <span className="text-muted-foreground/60 shrink-0 font-mono text-xs">$</span>
+      <span className="text-foreground/90 min-w-0 truncate font-mono text-xs">{command || "..."}</span>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// ToolHeaderAgent — task-card 风：sans medium 标题
+// ---------------------------------------------------------------------------
+
+interface ToolHeaderAgentProps {
+  title: string | undefined;
+}
+
+export function ToolHeaderAgent({ title }: ToolHeaderAgentProps) {
+  if (!title) return null;
+  return <span className="text-foreground min-w-0 truncate text-sm font-medium">{title}</span>;
+}
+
+// ---------------------------------------------------------------------------
+// ToolHeaderBadge — agent-class 配套：assignee / status 小徽章
+// ---------------------------------------------------------------------------
+
+type ToolHeaderBadgeTone = "primary" | "emerald" | "muted";
+
+interface ToolHeaderBadgeProps {
+  children: ReactNode;
+  tone?: ToolHeaderBadgeTone;
+}
+
+export function ToolHeaderBadge({ children, tone = "primary" }: ToolHeaderBadgeProps) {
+  const toneClass =
+    tone === "emerald"
+      ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
+      : tone === "muted"
+        ? "bg-muted text-muted-foreground"
+        : "bg-primary/10 text-primary";
+  return (
+    <span
+      className={cn(
+        "shrink-0 rounded-full px-2 py-0.5 font-mono text-[10px] tracking-wide whitespace-nowrap",
+        toneClass,
+      )}
+    >
+      {children}
+    </span>
   );
 }
 
@@ -290,6 +419,20 @@ interface ToolStatusBarProps {
 }
 
 export function ToolStatusBar({ children, className }: ToolStatusBarProps) {
+  const { displayMode } = useToolViewContext();
+  const workspaceContext = useContext(ToolWorkspaceContext);
+
+  // Panel 模式：portal 到 Workspace Footer 左侧槽位（导航由 Workspace 自带）
+  if (displayMode === "panel") {
+    if (!workspaceContext?.footerEl) return null;
+    return createPortal(
+      <div className={cn("text-muted-foreground flex min-w-0 items-center gap-3 text-[11px]", className)}>
+        {children}
+      </div>,
+      workspaceContext.footerEl,
+    );
+  }
+
   return (
     <div
       className={cn(

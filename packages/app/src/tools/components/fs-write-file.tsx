@@ -1,13 +1,19 @@
 "use client";
 
-import { File, FilePlus } from "lucide-react";
+import { File } from "lucide-react";
 
 import type { ToolComponentProps } from "@zapvol/common";
 import type { FsWriteFileInput, FsWriteFileOutput } from "@zapvol/common/tools/filesystem.tool";
 
 import { getLanguageByPath, isRenderablePath } from "@/lib/utils";
 import { ThrottledMessageResponse } from "@/components/ai-elements/message";
-import { ToolBarHeader, ToolRoot, ToolScrollArea, ToolStatusBar } from "@/components/ai-elements/tool-view";
+import {
+  ToolBarHeader,
+  ToolHeaderPath,
+  ToolRoot,
+  ToolScrollArea,
+  ToolStatusBar,
+} from "@/components/ai-elements/tool-view";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 
@@ -20,7 +26,6 @@ export const FsWriteFileComponent = ({ part }: ToolComponentProps<FsWriteFileOut
   const isPending = part.state === "input-available" || part.state === "input-streaming";
 
   const path = input.path ?? "";
-  const filename = path.split(/[/\\]/).pop() || "Untitled";
   const language = path ? getLanguageByPath(path) : "";
   const isMarkdown = language === "markdown";
 
@@ -45,10 +50,7 @@ export const FsWriteFileComponent = ({ part }: ToolComponentProps<FsWriteFileOut
           )
         }
       >
-        <div className="text-muted-foreground flex min-w-0 flex-1 items-center gap-1.5 text-xs">
-          <FilePlus className="size-3.5 shrink-0" />
-          <span className="truncate font-mono">{filename}</span>
-        </div>
+        <ToolHeaderPath path={path} />
       </ToolBarHeader>
 
       <ToolScrollArea>

@@ -1,4 +1,4 @@
-import { useCallback } from "react";
+import { useCallback, useEffect } from "react";
 
 import type { UserMetadata } from "@zapvol/common";
 
@@ -13,7 +13,15 @@ import { TaskInput } from "./components/task-input";
 export function TaskNewPage() {
   const { navigate } = useRouter();
   const createTask = useCreateTask();
-  const { setInputText } = useTaskUIActions();
+  const { setInputText, setCurrentTaskId } = useTaskUIActions();
+
+  // Treat entering the new-task page as a context switch — unifies behaviour
+  // with task-detail navigation (where `setCurrentTaskId` already drops the
+  // draft on identity change). Catches "left a draft in /tasks/A, then
+  // clicked New Task" as well as direct visits to /new.
+  useEffect(() => {
+    setCurrentTaskId(null);
+  }, [setCurrentTaskId]);
 
   const handleSend = useCallback(
     async (message?: { text: string; files?: FileList | unknown[]; metadata?: UserMetadata; messageId?: string }) => {

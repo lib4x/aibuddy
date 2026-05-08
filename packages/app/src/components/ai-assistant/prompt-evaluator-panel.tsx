@@ -223,18 +223,20 @@ function PromptEvaluatorPanelInner() {
     evalApi.submit({
       content: target!.content,
       userGuidance: guidance.trim() || undefined,
+      context: target!.agentContext,
     });
   }
 
   function handleOptimizeWithEval() {
     if (!target || !finalEvalRef.current) return;
-    // Open AIAssistantPanel with evaluation context
+    // Open AIAssistantPanel with evaluation context — preserve the agent context so the rewriter knows the toolkit.
     openAIAssistant({
       id: target.id,
       content: target.content,
       title: t("agents.aiOptimizeWithEval"),
       actions: ["optimize"],
       extraBody: {
+        context: target.agentContext,
         evaluationContext: {
           scores: { ...finalEvalRef.current.scores } as Record<string, number>,
           defects: finalEvalRef.current.defects,

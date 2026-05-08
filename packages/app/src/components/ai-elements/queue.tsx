@@ -202,3 +202,18 @@ export const Queue = ({ className, ...props }: QueueProps) => (
     {...props}
   />
 );
+
+/**
+ * 在两个 QueueSection 之间穿插独立 part（如过渡叙述 text）时使用的桥接容器。
+ * 在左侧 `7.5px` 处补一段虚线（与 QueueSection 的 connector line 同列同样式），
+ * 上下各延伸到与相邻 section 的 line 重叠，让整个 chain 看起来连贯。
+ * 内容用 `pl-6` 缩进，与 QueueSection 内的 subparts 缩进保持一致。
+ */
+export type ChainBridgeProps = ComponentProps<"div">;
+
+export const ChainBridge = ({ className, children, ...props }: ChainBridgeProps) => (
+  <div className={cn("relative", className)} {...props}>
+    <div className="border-muted-foreground/20 absolute top-[-8px] bottom-[-14px] left-[7.5px] z-0 w-px border-l border-dashed" />
+    <div className="relative z-10 pl-6">{children}</div>
+  </div>
+);

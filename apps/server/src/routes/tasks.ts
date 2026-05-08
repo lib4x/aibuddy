@@ -25,8 +25,18 @@ import { createTaskOrchestrator } from "@/services/task-orchestrator";
 const log = createLogger("task");
 const app = new Hono<AppEnv>();
 const taskService = createTaskService(createTaskRepository(db), log);
-const queues = getQueues();
+
+// Job queue backend selection.
+//   auto   — BullMQ when REDIS_URL is set, otherwise inline (default)
+//   inline — force in-process Promise execution; no Redis, no worker process
+//   bullmq — force BullMQ; fail fast if REDIS_URL is unset
+const jobQueueMode = (process.env.JOB_QUEUE_MODE ?? "auto") as "auto" | "inline" | "bullmq";
+const queues = jobQueueMode === "inline" ? null : getQueues();
+if (jobQueueMode === "bullmq" && !queues) {
+  throw new Error("JOB_QUEUE_MODE=bullmq requires REDIS_URL to be set");
+}
 const jobQueue = queues ? createBullMQJobQueue(queues) : createInlineJobQueue(log);
+log.info("job_queue.mode", { mode: queues ? "bullmq" : "inline", configured: jobQueueMode });
 export const taskOrchestrator = createTaskOrchestrator(db, jobQueue);
 
 // GET /api/tasks

@@ -7,7 +7,13 @@ import type { ToolComponentProps } from "@zapvol/common";
 import type { FsGlobInput, FsGlobOutput } from "@zapvol/common/tools/filesystem.tool";
 
 import { FileTree, FileTreeFile, FileTreeFolder } from "@/components/ai-elements/file-tree";
-import { ToolBarHeader, ToolRoot, ToolScrollArea, ToolStatusBar } from "@/components/ai-elements/tool-view";
+import {
+  ToolBarHeader,
+  ToolHeaderSearch,
+  ToolRoot,
+  ToolScrollArea,
+  ToolStatusBar,
+} from "@/components/ai-elements/tool-view";
 import { Skeleton } from "@/components/ui/skeleton";
 
 // ===== Tree Building =====
@@ -99,10 +105,7 @@ export default function FsGlob({ part }: ToolComponentProps<FsGlobOutput>) {
   return (
     <ToolRoot>
       <ToolBarHeader state={part.state}>
-        <div className="bg-background flex min-w-0 flex-1 items-center gap-1.5 rounded-md border px-2.5 py-1">
-          <Search className="text-muted-foreground size-3.5 shrink-0" />
-          <code className="text-foreground min-w-0 truncate font-mono text-xs">{input?.pattern || "..."}</code>
-        </div>
+        <ToolHeaderSearch query={input?.pattern} mono icon={<Search className="size-3.5" />} />
       </ToolBarHeader>
 
       <ToolScrollArea>

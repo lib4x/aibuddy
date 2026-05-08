@@ -1,9 +1,8 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { AlertCircle, CheckCircle, Loader2, Save, ShieldCheck } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
-import { SUPPORTED_PROVIDERS, type ProviderMeta } from "@zapvol/common";
-import type { ApiKeyInput } from "@zapvol/common";
+import { providerMetaMap, type ApiKeyInput, type ProviderMeta } from "@zapvol/common";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -11,44 +10,22 @@ import { Label } from "@/components/ui/label";
 import { useValidateApiKey } from "@/hooks/queries/use-api-key";
 
 interface AddApiKeyFormProps {
-  existingProviders: string[];
-  fixedProvider?: string;
+  /** Provider id this form configures. Parent should pass `key={provider}` so state resets on switch. */
+  provider: string;
   onSubmit: (input: ApiKeyInput) => Promise<void>;
   isSubmitting: boolean;
 }
 
-export function AddApiKeyForm({ existingProviders, fixedProvider, onSubmit, isSubmitting }: AddApiKeyFormProps) {
+export function AddApiKeyForm({ provider, onSubmit, isSubmitting }: AddApiKeyFormProps) {
   const { t } = useTranslation("toolkit");
-  const [provider, setProvider] = useState(fixedProvider ?? "");
+  const meta = providerMetaMap[provider];
   const [apiKey, setApiKey] = useState("");
-  const [baseUrl, setBaseUrl] = useState("");
-  const [showBaseUrl, setShowBaseUrl] = useState(false);
+  const [baseUrl, setBaseUrl] = useState(meta?.defaultBaseUrl ?? "");
   const [validated, setValidated] = useState(false);
 
   const validateMutation = useValidateApiKey();
 
-  const selectedProvider = SUPPORTED_PROVIDERS.find((p) => p.id === provider);
-  const isOpenAICompatible = selectedProvider?.compatMode === "openai-compatible";
-
-  useEffect(() => {
-    if (fixedProvider && fixedProvider !== provider) {
-      setProvider(fixedProvider);
-      setApiKey("");
-      setBaseUrl("");
-      setValidated(false);
-      validateMutation.reset();
-
-      const meta = SUPPORTED_PROVIDERS.find((p) => p.id === fixedProvider);
-      if (meta?.compatMode === "openai-compatible") {
-        setShowBaseUrl(true);
-        setBaseUrl(meta.defaultBaseUrl ?? "");
-      } else {
-        setShowBaseUrl(false);
-      }
-    }
-  }, [fixedProvider]);
-
-  const canValidate = provider && apiKey.trim().length > 0;
+  const canValidate = apiKey.trim().length > 0;
   const canSave = canValidate && validated;
 
   const handleKeyChange = (value: string) => {
@@ -95,7 +72,7 @@ export function AddApiKeyForm({ existingProviders, fixedProvider, onSubmit, isSu
         <div className="relative">
           <Input
             type="password"
-            placeholder={getKeyPlaceholder(selectedProvider, t("apiKeyForm.enterApiKey"))}
+            placeholder={getKeyPlaceholder(meta, t("apiKeyForm.enterApiKey"))}
             value={apiKey}
             onChange={(e) => handleKeyChange(e.target.value)}
             autoComplete="off"
@@ -109,31 +86,14 @@ export function AddApiKeyForm({ existingProviders, fixedProvider, onSubmit, isSu
         </div>
       </div>
 
-      {(isOpenAICompatible || showBaseUrl) && (
-        <div className="space-y-1.5">
-          <Label className="text-sm font-medium">
-            {t("apiKeyForm.baseUrlLabel")}
-            {!isOpenAICompatible && (
-              <span className="text-muted-foreground ml-1 font-normal">{t("apiKeyForm.optional")}</span>
-            )}
-          </Label>
-          <Input
-            placeholder={selectedProvider?.defaultBaseUrl || "https://api.example.com/v1"}
-            value={baseUrl}
-            onChange={(e) => handleBaseUrlChange(e.target.value)}
-          />
-        </div>
-      )}
-
-      {!isOpenAICompatible && !showBaseUrl && (
-        <button
-          type="button"
-          className="text-muted-foreground hover:text-foreground text-xs underline-offset-4 hover:underline"
-          onClick={() => setShowBaseUrl(true)}
-        >
-          {t("apiKeyForm.customBaseUrl")}
-        </button>
-      )}
+      <div className="space-y-1.5">
+        <Label className="text-sm font-medium">{t("apiKeyForm.baseUrlLabel")}</Label>
+        <Input
+          placeholder={meta?.defaultBaseUrl ?? "https://api.example.com/v1"}
+          value={baseUrl}
+          onChange={(e) => handleBaseUrlChange(e.target.value)}
+        />
+      </div>
 
       {validateMutation.data && !validateMutation.data.valid && (
         <div className="bg-destructive/10 text-destructive flex items-start gap-2 rounded-lg px-3 py-2.5 text-sm">
@@ -204,6 +164,8 @@ function getKeyPlaceholder(provider?: ProviderMeta, fallback = "Enter your API k
       return "xai-...";
     case "moonshotai":
       return "sk-...";
+    case "doubao":
+      return "********-****-****-****-************";
     default:
       return fallback;
   }

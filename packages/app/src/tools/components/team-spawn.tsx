@@ -9,7 +9,14 @@ import type { SpawnTeamInput, SpawnTeamOutput } from "@zapvol/common/tools/team.
 
 import { cn } from "@/lib/utils";
 import { Shimmer } from "@/components/ai-elements/shimmer";
-import { ToolContent, ToolView } from "@/components/ai-elements/tool-view";
+import {
+  ToolBarHeader,
+  ToolContent,
+  ToolHeaderAgent,
+  ToolHeaderBadge,
+  ToolRoot,
+  ToolStatusBar,
+} from "@/components/ai-elements/tool-view";
 import { Progress } from "@/components/ui/progress";
 import {
   useTeamActions,
@@ -225,38 +232,14 @@ export function SpawnTeamComponent({ part }: ToolComponentProps<SpawnTeamOutput>
   const isActive = liveState?.status === "active";
 
   return (
-    <ToolView
-      part={part}
-      title={
-        <span className="flex items-center gap-1.5">
-          <Users className="text-primary size-3.5" />
-          <span className="truncate">{teamName}</span>
-          {liveState && (
-            <span className={cn("size-1.5 rounded-full", isActive ? "bg-emerald-500" : "bg-muted-foreground")} />
-          )}
-        </span>
-      }
-      footer={
-        isSpawning ? (
-          <div className="text-muted-foreground flex w-full items-center gap-2 text-xs">
-            <HeartbeatDot />
-            {t("spawningMembers", { count: input?.members?.length ?? 0 })}
-          </div>
-        ) : liveState ? (
-          <div className="text-muted-foreground flex w-full items-center gap-2 text-xs">
-            {isActive ? <HeartbeatDot /> : <CheckCircle className="size-3 text-emerald-500" />}
-            {liveState.tasks.length > 0
-              ? `${liveState.tasks.filter((tt) => tt.status === "completed").length}/${liveState.tasks.length} ${t("tasks").toLowerCase()}`
-              : `${liveState.members.length} ${t("members").toLowerCase()}`}
-          </div>
-        ) : (
-          <div className="text-muted-foreground flex w-full items-center gap-2 text-xs">
-            <CheckCircle className="size-3 text-emerald-500" />
-            {t("teamReady")}
-          </div>
-        )
-      }
-    >
+    <ToolRoot>
+      <ToolBarHeader state={part.state}>
+        <ToolHeaderAgent title={teamName} />
+        {liveState && (
+          <ToolHeaderBadge tone={isActive ? "emerald" : "muted"}>{isActive ? "active" : "ended"}</ToolHeaderBadge>
+        )}
+      </ToolBarHeader>
+
       <ToolContent>
         {isSpawning ? (
           <div className="space-y-2">
@@ -279,7 +262,28 @@ export function SpawnTeamComponent({ part }: ToolComponentProps<SpawnTeamOutput>
           </div>
         ) : null}
       </ToolContent>
-    </ToolView>
+
+      <ToolStatusBar>
+        {isSpawning ? (
+          <span className="flex items-center gap-1.5">
+            <HeartbeatDot />
+            {t("spawningMembers", { count: input?.members?.length ?? 0 })}
+          </span>
+        ) : liveState ? (
+          <span className="flex items-center gap-1.5">
+            {isActive ? <HeartbeatDot /> : <CheckCircle className="size-3 text-emerald-500" />}
+            {liveState.tasks.length > 0
+              ? `${liveState.tasks.filter((tt) => tt.status === "completed").length}/${liveState.tasks.length} ${t("tasks").toLowerCase()}`
+              : `${liveState.members.length} ${t("members").toLowerCase()}`}
+          </span>
+        ) : (
+          <span className="flex items-center gap-1.5">
+            <CheckCircle className="size-3 text-emerald-500" />
+            {t("teamReady")}
+          </span>
+        )}
+      </ToolStatusBar>
+    </ToolRoot>
   );
 }
 

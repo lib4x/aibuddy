@@ -1,12 +1,18 @@
 "use client";
 
-import { ArrowLeft, ArrowRight, Clock, ExternalLink, FileText, Globe, Search, Sparkles } from "lucide-react";
+import { Clock, ExternalLink, FileText, Globe, Search, Sparkles } from "lucide-react";
 
 import type { ToolComponentProps, ToolInlineComponentProps } from "@zapvol/common";
 import type { TavilySearchInput, TavilySearchOutput } from "@zapvol/common/tools/tavily-search.tool";
 
 import { ToolInlineComponent } from "@/components/ai-elements/tool-inline";
-import { ToolBarHeader, ToolRoot, ToolScrollArea, ToolStatusBar } from "@/components/ai-elements/tool-view";
+import {
+  ToolBarHeader,
+  ToolHeaderSearch,
+  ToolRoot,
+  ToolScrollArea,
+  ToolStatusBar,
+} from "@/components/ai-elements/tool-view";
 import { Skeleton } from "@/components/ui/skeleton";
 
 // ── Search Result Item ──
@@ -51,14 +57,7 @@ export const TavilySearchComponent = ({ part }: ToolComponentProps<TavilySearchO
   return (
     <ToolRoot>
       <ToolBarHeader state={part.state}>
-        <div className="text-muted-foreground/30 flex items-center gap-0.5">
-          <ArrowLeft className="size-3.5" />
-          <ArrowRight className="size-3.5" />
-        </div>
-        <div className="bg-background flex min-w-0 flex-1 items-center gap-2 rounded-full border px-3 py-1">
-          <Search className="text-muted-foreground size-3.5 shrink-0" />
-          <span className="min-w-0 truncate text-xs">{input?.query || "Searching..."}</span>
-        </div>
+        <ToolHeaderSearch query={input?.query} icon={<Search className="size-3.5" />} />
       </ToolBarHeader>
 
       <ToolScrollArea>
