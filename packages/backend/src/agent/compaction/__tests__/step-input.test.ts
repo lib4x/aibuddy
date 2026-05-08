@@ -1,7 +1,7 @@
 import type { ModelMessage } from "ai";
 import { describe, expect, it } from "vitest";
 
-import { countCurrentStepInput, countNextStepInputTokens } from "../step-input";
+import { countCurrentStepInputTokens, countNextStepInputTokens } from "../step-input";
 import { estimateTokens } from "../utils/messages";
 
 function userMsg(text = "q"): ModelMessage {
@@ -69,7 +69,7 @@ describe("countPendingInputTokens — 统计 tail 未送 LLM 消息", () => {
 describe("countCurrentStepInput — 状态机 §5 token 估算", () => {
   it("S_1（首步无 lastStepTotalTokens）→ 全量 estimateTokens", () => {
     const msgs = [userMsg("hello")];
-    const result = countCurrentStepInput(msgs, null);
+    const result = countCurrentStepInputTokens(msgs, null);
     expect(result).toBe(estimateTokens(msgs));
   });
 
@@ -77,24 +77,24 @@ describe("countCurrentStepInput — 状态机 §5 token 估算", () => {
     const msgs = [userMsg("q"), assistantMsg("a"), toolMsg("tc_1")];
     const lastStepTotalTokens = 1000;
     const tail = estimateTokens(msgs[2]);
-    expect(countCurrentStepInput(msgs, lastStepTotalTokens)).toBe(lastStepTotalTokens + tail);
+    expect(countCurrentStepInputTokens(msgs, lastStepTotalTokens)).toBe(lastStepTotalTokens + tail);
   });
 
   it("空 rawMsgs + 非空 lastStepTotalTokens → 等于 lastStepTotalTokens（无新 tail）", () => {
-    const result = countCurrentStepInput([], 5000);
+    const result = countCurrentStepInputTokens([], 5000);
     expect(result).toBe(5000);
   });
 
   it("仅 assistant 末尾 → 等于 lastStepTotalTokens（无 tail 增量）", () => {
     const msgs = [userMsg("q"), assistantMsg("a")];
-    const result = countCurrentStepInput(msgs, 1000);
+    const result = countCurrentStepInputTokens(msgs, 1000);
     expect(result).toBe(1000);
   });
 
   it("S_1 边界保守：单 user 消息算全量", () => {
     const msgs = [userMsg("user task")];
     const lastStepTotalTokens = null;
-    const result = countCurrentStepInput(msgs, lastStepTotalTokens);
+    const result = countCurrentStepInputTokens(msgs, lastStepTotalTokens);
     expect(result).toBeGreaterThan(0);
     expect(result).toBe(estimateTokens(msgs));
   });

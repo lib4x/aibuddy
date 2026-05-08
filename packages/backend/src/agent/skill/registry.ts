@@ -279,6 +279,24 @@ function createSkillRegistry() {
     return scanAndCache(skillsDir, source);
   }
 
+  function getSkill(name: string, skillsDir: string): SkillMetadata | undefined {
+    return dirCache.get(skillsDir)?.get(name);
+  }
+
+  function findSkill(name: string): SkillMetadata | undefined {
+    for (const map of dirCache.values()) {
+      const meta = map.get(name);
+      if (meta) return meta;
+    }
+    return undefined;
+  }
+
+  async function getSummaries(skillsDir?: string, source?: SkillSource): Promise<SkillMetadata[]> {
+    if (!skillsDir) return [];
+    const map = await getSkillMap(skillsDir, source);
+    return [...map.values()];
+  }
+
   return {
     setLogger,
 
@@ -294,25 +312,13 @@ function createSkillRegistry() {
     },
 
     /** Get skill metadata by name from a specific directory. */
-    getSkill(name: string, skillsDir: string): SkillMetadata | undefined {
-      return dirCache.get(skillsDir)?.get(name);
-    },
+    getSkill,
 
     /** Find skill metadata by name across all cached directories. */
-    findSkill(name: string): SkillMetadata | undefined {
-      for (const map of dirCache.values()) {
-        const meta = map.get(name);
-        if (meta) return meta;
-      }
-      return undefined;
-    },
+    findSkill,
 
     /** Get all skill summaries from a directory (scans on first access). */
-    async getSummaries(skillsDir?: string, source?: SkillSource): Promise<SkillMetadata[]> {
-      if (!skillsDir) return [];
-      const map = await getSkillMap(skillsDir, source);
-      return [...map.values()];
-    },
+    getSummaries,
 
     /** Get all skill names from a directory. */
     async getNames(skillsDir?: string, source?: SkillSource): Promise<string[]> {
@@ -328,7 +334,7 @@ function createSkillRegistry() {
 
     /** Install skill dependencies via sandbox shell. */
     async ensureDependenciesInstalled(skillName: string, sandbox: ISandbox): Promise<void> {
-      const meta = sandbox.skillsDir ? this.getSkill(skillName, sandbox.skillsDir) : this.findSkill(skillName);
+      const meta = sandbox.skillsDir ? getSkill(skillName, sandbox.skillsDir) : findSkill(skillName);
       if (!meta?.dependencies || !sandbox.capabilities.shell) return;
 
       const { python, node } = meta.dependencies;
@@ -367,7 +373,7 @@ function createSkillRegistry() {
       sandbox: ISandbox,
     ): Promise<{ content: string; path: string } | null> {
       if (!sandbox.skillsDir) return null;
-      const meta = this.getSkill(skillName, sandbox.skillsDir);
+      const meta = getSkill(skillName, sandbox.skillsDir);
       if (!meta) return null;
 
       const sanitized = sanitizeRelativePath(relativePath);
@@ -384,7 +390,7 @@ function createSkillRegistry() {
 
     /** Format skill summaries for system prompt injection. */
     async formatForPrompt(skillsDir?: string): Promise<string> {
-      const summaries = await this.getSummaries(skillsDir);
+      const summaries = await getSummaries(skillsDir);
       if (summaries.length === 0) return "";
 
       const lines = summaries.map((s) => `- **${s.name}**: ${s.description}`);

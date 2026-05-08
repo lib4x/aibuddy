@@ -3,12 +3,12 @@ import { describe, expect, it } from "vitest";
 
 import type { ZapvolMessage } from "@zapvol/common";
 
+import { ContextLengthError } from "../../errors";
 import type { CompactionCheckpoint } from "../../types";
 import { computeBudget } from "../budget";
 import { K_RECENT_ROUNDS_RAW } from "../config";
 import { prepareInitialMessages } from "../orchestrator";
 import { applyRoundReplacements, createStepCompactor } from "../step-compactor";
-import { ContextLengthError } from "../tiers/drop";
 import type { CompactionDeps, MessageCompaction, RoundReplacement } from "../types";
 
 /** Build a checkpoint with only lastStepTotalTokens set (common test pattern). */
@@ -214,11 +214,11 @@ describe("首步行为（无 usage 数据）", () => {
 });
 
 // ============================================================================
-// ToolCompactionState 跨步骤持久化
+// ToolCompaction 跨步骤持久化
 // ============================================================================
 
-describe("ToolCompactionState 持久化", () => {
-  it("createStepCompactor 创建的函数共享同一个 toolCompactionState", async () => {
+describe("ToolCompaction 持久化", () => {
+  it("createStepCompactor 创建的函数共享同一个 toolCompaction", async () => {
     const tokens: TokenRef = {};
     const deps = createDeps(100_000, tokens);
     const compact = createStepCompactor(deps, 0, []);

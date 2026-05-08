@@ -14,7 +14,7 @@ import { isToolUIPart, type UIMessage } from "ai";
 
 import { K_RECENT_ROUNDS_RAW, TOOL_TARGET_TOKENS } from "../config";
 import type { CrEntry, RoundView } from "../types";
-import { wrapSystemReminder } from "../utils/format";
+import { wrapTaskReminder } from "../utils/format";
 import { estimateTokens } from "../utils/messages";
 
 // ============================================================================
@@ -111,7 +111,7 @@ export function isRoundProtected(roundIndex: number, totalRounds: number): boole
  * 这是**安全方向**偏差（不会高估节省）。
  *
  * @param round  目标 round
- * @param ct     当前 `ToolCompactionState.applied`
+ * @param ct     当前 `ToolCompaction.applied`
  * @param _cs    保留参数：Cr+Cs 共存场景下的精确折叠估算入口（当前未使用）
  * @returns 该 round 在 LLM view 中的实际 token 数（粗估，偏保守）
  */
@@ -159,7 +159,7 @@ export function makeRoundDropPlaceholder(roundIndex: number, offloadPath?: strin
     parts: [
       {
         type: "text",
-        text: wrapSystemReminder(
+        text: wrapTaskReminder(
           `[ROUND DROPPED] R_${roundIndex + 1} compaction failed or cache missing — narrative detail lost. ${recoveryHint}`,
         ),
       },

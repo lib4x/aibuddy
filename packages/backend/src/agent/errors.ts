@@ -1,18 +1,17 @@
 /**
- * Tier D —— D2 hard failure
+ * Agent 主循环 boundary errors。
  *
- * 4 层压缩 (Ct → Cs → Cr → D) 跑完仍超 budget 时抛 `ContextLengthError`，
- * 由 agent 主循环捕获 → 终止 round / 切大窗口模型 / 提示用户。
+ * 与 agent-host（task-orchestrator / chat-execution-service / agent-handler）的契约。
+ * 这里的错误专门用于跨过 agent 边界、被宿主层 catch + 翻译给最终用户。
  *
- * Drop 的另两类（D1 placeholder）按 tier 归位：
- *   - Cs B 路径失败 → `tiers/segment.ts` 的 `makeDropStageSummary` / `makeDropLinearPlaceholder`
- *   - Cr 缓存丢失 → `tiers/round.ts` 的 `makeRoundDropPlaceholder`
- *   - 顶层 tool drop → `tiers/tool.ts` 的 `dropTools` + `makeDropToolCacheEntry`
- *
- * 命名对齐工业惯例：OpenAI / Anthropic 都用 `context_length_exceeded` 作为错误码。
+ * 当前唯一成员 `ContextLengthError`：错误码 `context_length_exceeded` 对齐
+ * OpenAI / Anthropic 工业惯例，宿主可与上游 SDK 错误同源处理。当前由 compaction
+ * step-compactor 在 4 层压缩跑完仍超 budget 时抛（状态机 §8.4.5 D2）。未来若新增
+ * throw 点（如上游 SDK 400 翻译、pre-flight 拒绝），应复用本错误以保 main-loop
+ * 处理路径单一。
  */
 
-/** D2 硬失败：drop 后仍超 budget。抛给 agent 主循环捕获。 */
+/** Context length 超限：agent 主循环必须捕获 → 终止 round / 切大窗口模型 / 提示用户。 */
 export class ContextLengthError extends Error {
   readonly estimatedTokens: number;
   readonly budget: number;
@@ -20,7 +19,7 @@ export class ContextLengthError extends Error {
 
   constructor(estimatedTokens: number, budget: number, target: number) {
     super(
-      `Context length exceeded: ${estimatedTokens} > ${budget} after all D-tier fallbacks ` +
+      `Context length exceeded: ${estimatedTokens} > ${budget} after compaction exhausted all fallbacks ` +
         `(target=${target}). Agent main loop must handle: terminate round / switch to larger model.`,
     );
     this.name = "ContextLengthError";
@@ -44,7 +43,7 @@ export interface ContextLengthDescription {
   logContext: { estimatedTokens: number; budget: number; target: number };
 }
 
-/** 类型守卫：判别一个 unknown 错误是否是 D2 context length 超限 */
+/** 类型守卫：判别一个 unknown 错误是否是 context length 超限 */
 export function isContextLengthError(error: unknown): error is ContextLengthError {
   return error instanceof ContextLengthError;
 }

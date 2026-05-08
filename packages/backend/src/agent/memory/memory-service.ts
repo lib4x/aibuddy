@@ -55,37 +55,48 @@ function parseHeader(filename: string, raw: string, mtimeMs: number): MemoryHead
 export function createMemoryService(deps: { sandbox: ISandbox; log?: Logger }) {
   const { sandbox, log = noopLogger } = deps;
 
-  return {
-    /**
-     * Scan all .md files (except MEMORY.md), parse frontmatter headers.
-     * Returns sorted by mtime descending, capped at MAX_FILES.
-     */
-    async scanMemories(): Promise<MemoryHeader[]> {
-      try {
-        const globResult = await sandbox.glob({ pattern: "*.md" });
-        const entries = globResult.matches.filter((m) => m.type === "file" && m.relativePath !== INDEX_FILE);
+  /**
+   * Scan all .md files (except MEMORY.md), parse frontmatter headers.
+   * Returns sorted by mtime descending, capped at MAX_FILES.
+   */
+  async function scanMemories(): Promise<MemoryHeader[]> {
+    try {
+      const globResult = await sandbox.glob({ pattern: "*.md" });
+      const entries = globResult.matches.filter((m) => m.type === "file" && m.relativePath !== INDEX_FILE);
 
-        const headers: MemoryHeader[] = [];
+      const headers: MemoryHeader[] = [];
 
-        for (const entry of entries.slice(0, MAX_FILES)) {
-          try {
-            const [result, info] = await Promise.all([
-              sandbox.readFile({ path: entry.relativePath, limit: FRONTMATTER_MAX_LINES }),
-              sandbox.getFileInfo(entry.relativePath),
-            ]);
-            const mtimeMs = info?.modifiedAt?.getTime() ?? Date.now();
-            const header = parseHeader(entry.relativePath, result.content, mtimeMs);
-            if (header) headers.push(header);
-          } catch {
-            // Skip unreadable files
-          }
+      for (const entry of entries.slice(0, MAX_FILES)) {
+        try {
+          const [result, info] = await Promise.all([
+            sandbox.readFile({ path: entry.relativePath, limit: FRONTMATTER_MAX_LINES }),
+            sandbox.getFileInfo(entry.relativePath),
+          ]);
+          const mtimeMs = info?.modifiedAt?.getTime() ?? Date.now();
+          const header = parseHeader(entry.relativePath, result.content, mtimeMs);
+          if (header) headers.push(header);
+        } catch {
+          // Skip unreadable files
         }
-
-        return headers.sort((a, b) => b.mtimeMs - a.mtimeMs);
-      } catch {
-        return [];
       }
-    },
+
+      return headers.sort((a, b) => b.mtimeMs - a.mtimeMs);
+    } catch {
+      return [];
+    }
+  }
+
+  async function rebuildIndex(): Promise<void> {
+    const headers = await scanMemories();
+    const lines = headers
+      .filter((h) => h.name && h.description)
+      .map((h) => `- [${h.name}](${h.filename}) — ${h.description}`);
+    const indexContent = lines.slice(0, MAX_INDEX_LINES).join("\n");
+    await sandbox.writeFile({ path: INDEX_FILE, content: indexContent, createDirs: true });
+  }
+
+  return {
+    scanMemories,
 
     /** Read a full memory file. */
     async readMemory(filename: string): Promise<MemoryFile | null> {
@@ -111,7 +122,7 @@ export function createMemoryService(deps: { sandbox: ISandbox; log?: Logger }) {
       const filename = ensureMdExtension(file.filename);
       const content = buildFileContent({ ...file, filename });
       await sandbox.writeFile({ path: filename, content, createDirs: true });
-      await this.rebuildIndex();
+      await rebuildIndex();
       log.info("memory.saved", { filename, type: file.type });
       return { filename };
     },
@@ -125,7 +136,7 @@ export function createMemoryService(deps: { sandbox: ISandbox; log?: Logger }) {
       } catch {
         // File may not exist — ignore
       }
-      await this.rebuildIndex();
+      await rebuildIndex();
       log.info("memory.deleted", { filename });
     },
 
@@ -147,14 +158,7 @@ export function createMemoryService(deps: { sandbox: ISandbox; log?: Logger }) {
     },
 
     /** Rebuild MEMORY.md from all scanned headers. */
-    async rebuildIndex(): Promise<void> {
-      const headers = await this.scanMemories();
-      const lines = headers
-        .filter((h) => h.name && h.description)
-        .map((h) => `- [${h.name}](${h.filename}) — ${h.description}`);
-      const indexContent = lines.slice(0, MAX_INDEX_LINES).join("\n");
-      await sandbox.writeFile({ path: INDEX_FILE, content: indexContent, createDirs: true });
-    },
+    rebuildIndex,
 
     /** Format memory manifest for prompt injection or LLM selection. */
     formatManifest(headers: MemoryHeader[]): string {

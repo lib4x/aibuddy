@@ -79,7 +79,7 @@ export interface CompactionCheckpoint {
    * Tool layer — toolCallIds truncated cumulatively across all rounds up to end of Rn.
    *
    * Cumulative semantics: `createCheckpointCapture` unions the prior round's checkpoint
-   * with this round's runtime `state.toolCompactionState.applied`. Without this union,
+   * with this round's runtime `state.toolCompaction.applied`. Without this union,
    * Rn's compressions would overwrite Rn-1's ids and the per-round restoration in Rn+1
    * would lose them for any round that's still raw, making those tools reappear
    * uncompacted to the LLM.

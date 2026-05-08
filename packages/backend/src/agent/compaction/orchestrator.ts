@@ -23,7 +23,7 @@ import { isRoundProtected } from "./tiers/round";
 import { applyStageRestorationSingleRound } from "./tiers/segment";
 import { applyToolRestoration } from "./tiers/tool";
 import type { CompactionDeps, IndexedRound, MessageCompaction, RoundReplacement } from "./types";
-import { frameworkSummaryPreamble, wrapSystemReminder } from "./utils/format";
+import { frameworkSummaryPreamble, wrapTaskReminder } from "./utils/format";
 import { estimateTokens, sanitizeFileParts, toModelMessages } from "./utils/messages";
 
 /** Zero-value checkpoint — used when no previous checkpoint is provided. */
@@ -49,7 +49,7 @@ export interface InitialMessagesResult {
    * 由 `prepareInitialMessages` 在第一次 LLM 调用之前一次性产出；写入后即不可变，与
    * `initialModelMessages` 同寿命。runtime（step compactor）的增量决策追加在此之上。
    *
-   * 跨轮次持久化用途：finalizeRound 将此值与 runtime appliedCrCount 合并写入
+   * 跨轮次持久化用途：finalizeRound 将此值与 runtime roundCompaction.appliedCount 合并写入
    * TaskMetadata.compactedRounds，与 lastStepTotalTokens 配对描述"上一轮末的压缩边界"。
    */
   setupCompactedRounds: { summarized: number; dropped: number };
@@ -283,9 +283,9 @@ function tallyStatus(status: RoundStatus[]): { summarized: number; dropped: numb
 // 构建结果
 // ============================================================================
 
-/** 包成 <system-reminder> 标记 framework-injected 摘要；filterExistingSummaries 据此识别避免再摘要。*/
+/** 包成 <task_reminder> 标记 framework-injected 摘要；filterExistingSummaries 据此识别避免再摘要。*/
 function wrapRoundSummary(text: string): string {
-  return wrapSystemReminder(`${frameworkSummaryPreamble({ kind: "round" })}\n\n${text}`);
+  return wrapTaskReminder(`${frameworkSummaryPreamble({ kind: "round" })}\n\n${text}`);
 }
 
 /**

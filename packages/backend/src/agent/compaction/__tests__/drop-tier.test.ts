@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { CONTEXT_LENGTH_CODE, ContextLengthError, describeContextLength, isContextLengthError } from "../tiers/drop";
+import { CONTEXT_LENGTH_CODE, ContextLengthError, describeContextLength, isContextLengthError } from "../../errors";
 import { makeRoundDropPlaceholder } from "../tiers/round";
 import { makeDropLinearPlaceholder, makeDropStageSummary } from "../tiers/segment";
 import { makeDropToolCacheEntry } from "../tiers/tool";
@@ -144,11 +144,11 @@ describe("makeRoundDropPlaceholder — Cr drop placeholder", () => {
     expect(part.text).toContain("Original content unavailable");
   });
 
-  it("system-reminder 包裹（与 stage drop placeholder 保持格式一致）", () => {
+  it("task_reminder 包裹（与 stage drop placeholder 保持格式一致）", () => {
     const result = makeRoundDropPlaceholder(1);
     const part = result.parts[0] as { type: string; text: string };
-    expect(part.text).toContain("<system-reminder>");
-    expect(part.text).toContain("</system-reminder>");
+    expect(part.text).toContain("<task_reminder>");
+    expect(part.text).toContain("</task_reminder>");
   });
 });
 
@@ -212,11 +212,11 @@ describe("makeDropLinearPlaceholder — Cs linear cutoff drop placeholder", () =
     expect(part.text).toContain("offload write failed");
   });
 
-  it("system-reminder 包裹（与其他 drop placeholder 格式一致）", () => {
+  it("task_reminder 包裹（与其他 drop placeholder 格式一致）", () => {
     const result = makeDropLinearPlaceholder(3, "/x.md");
     const part = result.parts[0] as { type: string; text: string };
-    expect(part.text).toContain("<system-reminder>");
-    expect(part.text).toContain("</system-reminder>");
+    expect(part.text).toContain("<task_reminder>");
+    expect(part.text).toContain("</task_reminder>");
   });
 });
 

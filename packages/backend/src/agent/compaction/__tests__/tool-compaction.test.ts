@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import type { ZapvolMessage } from "@zapvol/common";
 
 import { compactTools, dropTools } from "../tiers/tool";
-import type { CompactionDeps, ToolCompactionState } from "../types";
+import type { CompactionDeps, ToolCompaction } from "../types";
 
 // ============================================================================
 // Test Helpers
@@ -31,7 +31,7 @@ function createDeps(): CompactionDeps {
   };
 }
 
-function createState(): ToolCompactionState {
+function createState(): ToolCompaction {
   return { applied: new Set(), totalReduction: 0 };
 }
 

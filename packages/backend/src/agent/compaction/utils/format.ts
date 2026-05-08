@@ -63,9 +63,15 @@ export function formatSections(header: string, sections: SummarySection[], foote
  */
 export const FRAMEWORK_MARKER_PHRASE = "compacted to save context";
 
-/** 把 `body` 包进 `<system-reminder>...</system-reminder>` 标签 */
-export function wrapSystemReminder(body: string): string {
-  return `<system-reminder>\n${body}\n</system-reminder>`;
+/**
+ * 把 `body` 包进 `<task_reminder>...</task_reminder>` 标签。
+ *
+ * 标签字面量是应用协议(见三大 system prompt 的 `<task_reminder>` 声明),不是
+ * Anthropic 训练里的 system 通道。模型把它视为 runtime-authoritative,
+ * 不会触发"疑似 prompt injection"反射。
+ */
+export function wrapTaskReminder(body: string): string {
+  return `<task_reminder>\n${body}\n</task_reminder>`;
 }
 
 /**
@@ -97,5 +103,5 @@ export function frameworkSummaryPreamble(
  * false —— 当前 cutoff 路径不主动过滤 drop placeholder（重压缩它们仍是无损 reduction）。
  */
 export function isFrameworkSummaryText(text: string): boolean {
-  return text.startsWith("<system-reminder>") && text.includes(FRAMEWORK_MARKER_PHRASE);
+  return text.startsWith("<task_reminder>") && text.includes(FRAMEWORK_MARKER_PHRASE);
 }

@@ -78,7 +78,7 @@ describe("mergeConsecutiveSameRole — alternation 修复", () => {
     const input: ModelMessage[] = [
       {
         role: "user",
-        content: [{ type: "text", text: "<system-reminder>R_3 summary</system-reminder>" }],
+        content: [{ type: "text", text: "<task_reminder>R_3 summary</task_reminder>" }],
       },
       { role: "user", content: [{ type: "text", text: "用户的下一个问题" }] },
       { role: "assistant", content: [{ type: "text", text: "正在处理" }] },

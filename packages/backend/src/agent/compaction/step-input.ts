@@ -63,14 +63,17 @@ export function countNextStepInputTokens(rawMsgs: readonly ModelMessage[]): numb
  * 历史 prefix 已被压缩成更短的形态。实际 input < 此返回值。这是**安全方向**偏差
  * —— 容易触发更早的压缩（不会漏过应触发的场景）。
  *
- * State-aware 包装见 `step-compactor.countCurrentStepInputTokens`（带 getLastStepTotalTokens 读取 + fallback）。
+ * State-aware 包装见 `step-compactor.estimateCurrentStepInputTokens`（带 getLastStepTotalTokens 读取 + fallback）。
  *
  * @param rawMsgs        prepareStep 传入的完整消息列表（pre-replay）
  * @param lastStepTotalTokens  上一 step 的 `usage.totalTokens`（= 当前 prompt 已知前缀大小）；
  *                       首步传 null。命名与 `ZapvolContext.lastStepTotalTokens` /
  *                       `CompactionDeps.getLastStepTotalTokens()` 对齐
  */
-export function countCurrentStepInput(rawMsgs: readonly ModelMessage[], lastStepTotalTokens: number | null): number {
+export function countCurrentStepInputTokens(
+  rawMsgs: readonly ModelMessage[],
+  lastStepTotalTokens: number | null,
+): number {
   if (lastStepTotalTokens === null) {
     // S_1：首步无上次实测，全量算（rawMsgs 通常仅含初始 user，体积小）
     return estimateTokens(rawMsgs);

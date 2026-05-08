@@ -33,14 +33,14 @@ import { offloadToSandbox, readStageCache, writeStageCache } from "../offload";
 import type {
   CachedStageSummary,
   CompactionDeps,
+  StageCompaction,
   StageDisplayTodo,
   StageGroup,
   StageGroupingResult,
-  StageState,
   StageSummary,
   StepCompactorState,
 } from "../types";
-import { formatSections, frameworkSummaryPreamble, isFrameworkSummaryText, wrapSystemReminder } from "../utils/format";
+import { formatSections, frameworkSummaryPreamble, isFrameworkSummaryText, wrapTaskReminder } from "../utils/format";
 import { tryStructuredWithFallback } from "../utils/llm";
 import { estimateTokens, toModelMessages } from "../utils/messages";
 import { stringifyValue, truncateHead } from "../utils/text";
@@ -70,12 +70,13 @@ export async function summarize(
   currentTokens: number,
   target: number,
 ): Promise<UIMessage[]> {
-  const { summarizationCooldown, deps } = state;
+  const { stageCompaction, deps } = state;
+  const { cooldown } = stageCompaction;
   const log = deps.logger.child({ module: "tier-segment" });
 
   // 冷却检查：上次摘要后 token 增长不足（< target × COOLDOWN_RATIO）则跳过
-  if (summarizationCooldown.lastSummaryTokens > 0) {
-    const growth = currentTokens - summarizationCooldown.lastSummaryTokens;
+  if (cooldown.lastSummaryTokens > 0) {
+    const growth = currentTokens - cooldown.lastSummaryTokens;
     if (growth < target * SUMMARY_COOLDOWN_RATIO) {
       log.debug("compaction.summarize_cooldown", {
         taskId: deps.taskId,
@@ -95,8 +96,8 @@ export async function summarize(
     compacted,
     original,
     deps,
-    state.stageState,
-    state.toolCompactionState.applied,
+    stageCompaction,
+    state.toolCompaction.applied,
     currentTokens,
     target,
   );
@@ -114,7 +115,7 @@ export async function summarize(
   }
 
   if (tokensAfter <= target) {
-    summarizationCooldown.lastSummaryTokens = Math.floor(target * 0.5);
+    cooldown.lastSummaryTokens = Math.floor(target * 0.5);
     return result;
   }
 
@@ -141,7 +142,7 @@ export async function summarize(
   }
 
   // 更新冷却状态（摘要后 token 数粗估为 target 的一半，下次 currentTokens 是精确值）
-  summarizationCooldown.lastSummaryTokens = Math.floor(target * 0.5);
+  cooldown.lastSummaryTokens = Math.floor(target * 0.5);
   return [finalSummary, ...cutoffSource.slice(cutoff)];
 }
 
@@ -154,7 +155,7 @@ async function runStageCompactionAllRounds(
   compacted: UIMessage[],
   original: UIMessage[],
   deps: CompactionDeps,
-  stageState: StageState,
+  stageCompaction: StageCompaction,
   ct: ReadonlySet<string>,
   initialTokens: number,
   target: number,
@@ -182,7 +183,15 @@ async function runStageCompactionAllRounds(
       continue;
     }
 
-    const compactedResult = await tryStageCompactionAt(result, i, original, originalAssistantIdx, deps, stageState, ct);
+    const compactedResult = await tryStageCompactionAt(
+      result,
+      i,
+      original,
+      originalAssistantIdx,
+      deps,
+      stageCompaction,
+      ct,
+    );
     if (compactedResult) {
       result = compactedResult;
       tokens = estimateTokens(result);
@@ -208,7 +217,7 @@ async function tryStageCompactionAt(
   original: UIMessage[],
   originalAssistantIdx: number,
   deps: CompactionDeps,
-  stageState: StageState,
+  stageCompaction: StageCompaction,
   ct: ReadonlySet<string>,
 ): Promise<UIMessage[] | null> {
   const log = deps.logger.child({ module: "tier-segment" });
@@ -310,7 +319,7 @@ async function tryStageCompactionAt(
 
   // 仅记录达标的 anchors（未达标未压不记录）
   for (const group of compactable) {
-    stageState.applied.add(group.anchorToolCallId);
+    stageCompaction.applied.add(group.anchorToolCallId);
   }
 
   log.info("compaction.stage_compaction_done", {
@@ -486,7 +495,7 @@ async function createSummaryMessage(deps: CompactionDeps, messages: ModelMessage
 /** 将结构化摘要序列化为文本 */
 function formatStepSummary(s: StepSummaryOutput): string {
   return formatSections(
-    `<system-reminder>\n${frameworkSummaryPreamble({ kind: "rounds" })}`,
+    `<task_reminder>\n${frameworkSummaryPreamble({ kind: "rounds" })}`,
     [
       { title: "Task Overview", text: s.taskOverview },
       { title: "Current State", items: s.currentState },
@@ -495,7 +504,7 @@ function formatStepSummary(s: StepSummaryOutput): string {
       { title: "Next Steps", items: s.nextSteps, bullet: "- [ ] " },
       { title: "Preserve", text: s.preserve },
     ],
-    "</system-reminder>",
+    "</task_reminder>",
   );
 }
 
@@ -915,7 +924,7 @@ export function makeDropLinearPlaceholder(messageCount: number, offloadPath: str
     parts: [
       {
         type: "text",
-        text: wrapSystemReminder(
+        text: wrapTaskReminder(
           `[LINEAR DROPPED] ${messageCount} earlier messages compacted to placeholder (LLM summarization unavailable). ${recoveryHint}`,
         ),
       },
@@ -939,13 +948,13 @@ export function makeDropLinearPlaceholder(messageCount: number, offloadPath: str
  */
 export function formatStageSummaryInline(s: CachedStageSummary): string {
   return formatSections(
-    `<system-reminder>\n${frameworkSummaryPreamble({ kind: "stage", stageName: s.todoContent })}`,
+    `<task_reminder>\n${frameworkSummaryPreamble({ kind: "stage", stageName: s.todoContent })}`,
     [
       { title: "Goal", text: s.stageGoal },
       { title: "Results", items: s.results },
       { title: "File Changes", items: s.fileChanges.map((f) => `\`${f.path}\`: ${f.description}`) },
       { title: "Key Decisions", items: s.keyDecisions },
     ],
-    "</system-reminder>",
+    "</task_reminder>",
   );
 }

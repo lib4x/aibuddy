@@ -18,7 +18,7 @@ import { targetFromBudget } from "../budget";
 import { planToolCompaction } from "../compact-tool-part";
 import { TOOL_HARD_CEILING_RATIO, TOOL_KEEP_BUDGET_RATIO, TOOL_MIN_TOKENS, TOOL_TRUNCATE_TOKENS } from "../config";
 import { offloadToolData, readCompactCache, writeCompactCache, type CachedCompactResult } from "../offload";
-import type { CompactionDeps, ToolCompactionState } from "../types";
+import type { CompactionDeps, ToolCompaction } from "../types";
 import { makeCompactContext } from "../utils/messages";
 import { stringifyValue } from "../utils/text";
 
@@ -41,7 +41,7 @@ const COMPACT_CONCURRENCY = 4;
 export async function compactTools(
   messages: UIMessage[],
   deps: CompactionDeps,
-  state: ToolCompactionState,
+  state: ToolCompaction,
   currentTokens: number,
   budget: number,
 ): Promise<{ result: UIMessage[]; tokensAfter: number }> {
@@ -173,7 +173,7 @@ function applyCachedToPart(part: ToolPart, cached: CachedCompactResult): { part:
 export async function dropTools(
   messages: UIMessage[],
   deps: CompactionDeps,
-  state: ToolCompactionState,
+  state: ToolCompaction,
   currentTokens: number,
   budget: number,
 ): Promise<{ result: UIMessage[]; tokensAfter: number; droppedCount: number }> {

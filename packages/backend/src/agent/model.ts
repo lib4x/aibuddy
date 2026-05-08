@@ -36,6 +36,9 @@ function parseModelId(id: string): { prefix: string; slug: string } {
   if (id.startsWith("deepseek-")) {
     return { prefix: "deepseek", slug: id };
   }
+  if (id.startsWith("doubao-") || id.startsWith("ep-")) {
+    return { prefix: "doubao", slug: id };
+  }
   return { prefix: "anthropic", slug: id };
 }
 

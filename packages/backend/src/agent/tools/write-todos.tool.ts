@@ -262,7 +262,7 @@ function autoPromote(todos: TodoItem[], corrections: TodoCorrection[]): void {
   });
 }
 
-/** Build the <system-reminder> payload returned to the model in the tool result. */
+/** Build the <task_reminder> payload returned to the model in the tool result. */
 function buildStageReminder(todos: TodoItem[]): string {
   const done = todos.filter((t) => t.status === "done").length;
   const total = todos.length;
@@ -284,7 +284,7 @@ function buildStageReminder(todos: TodoItem[]): string {
     body = `[Stage ${done + 1}/${total}] No active stage — mark the first pending item as in_progress to begin.`;
   }
 
-  return `<system-reminder>\n${body}\n</system-reminder>`;
+  return `<task_reminder>\n${body}\n</task_reminder>`;
 }
 
 export const writeTodosServerConfig: ServerToolConfig<typeof writeTodosInputSchema, WriteTodosOutput> = {

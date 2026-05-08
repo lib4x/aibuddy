@@ -22,6 +22,16 @@ export {
 // Per-run state
 export { createSkillActivations } from "./activation";
 
+// User-explicit activation (`/skill-name` path) — name-list resolver only.
+// Message-level injection lives in `agent/inject-user-skills.ts` so the
+// skill module stays free of ZapvolMessage / part-array knowledge.
+export {
+  resolveUserSkillActivations,
+  type UserActivationFailure,
+  type ResolveUserSkillActivationsParams,
+  type ResolveUserSkillActivationsResult,
+} from "./user-activation";
+
 // Observability
 export { emitSkillAuditEvent, buildSkillAuditEvent } from "./audit";
 

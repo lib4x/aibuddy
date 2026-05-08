@@ -104,7 +104,7 @@ export interface IndexedRound extends Round {
  * onFinish 跑过压缩 LLM 生成 `RoundSummary`；本类型是 runtime 载体，附带应用所需的位置
  * 元信息（roundStart）。step-compactor `applyRoundReplacements` 据此切片定位 + slot-in。
  *
- * 命名对偶：`RoundReplacement`（待应用）↔ `CrEntry`（已应用，roundCompactionState.applied）。
+ * 命名对偶：`RoundReplacement`（待应用）↔ `CrEntry`（已应用，roundCompaction.applied）。
  * 数组从旧到新排列。形态约定见 `applyRoundReplacements`。
  */
 export interface RoundReplacement {
@@ -123,27 +123,29 @@ export interface RoundReplacement {
 }
 
 // ============================================================================
-// 工具压缩状态（Tier Ct，跨步骤持久化）
+// Tier Ct / Cs 运行时状态（跨步骤持久化）
 // ============================================================================
 
 /**
- * 已压缩的工具记录。`applied` 字段名与 StageState / RoundCompactionState 对称。
+ * Tier Ct 运行时状态。`applied` 字段名与 StageCompaction / RoundCompaction 对称。
  *
  * 三重作用：步骤内去重 + 步骤内重放（从 .compact.json 还原，跨步 byte-identical）+
  * 跨轮持久化（finalizeRound 写 TaskMetadata.compactedToolIds）。
  */
-export interface ToolCompactionState {
+export interface ToolCompaction {
   applied: Set<string>;
   /** 累计节省 tokens（观测用，不参与决策） */
   totalReduction: number;
 }
 
 /**
- * Stage 压缩应用记录。语义同 ToolCompactionState（去重 + 重放 + 持久化），
+ * Tier Cs 运行时状态。语义同 ToolCompaction（去重 + 重放 + 持久化），
  * 缓存走 .stage.json，持久化走 TaskMetadata.compactedStageIds。
  */
-export interface StageState {
+export interface StageCompaction {
   applied: Set<string>;
+  /** 短间隔重复摘要冷却（防止短间隔 token 增长不足时重复 summarize） */
+  cooldown: { lastSummaryTokens: number };
 }
 
 // ============================================================================
@@ -219,8 +221,8 @@ export interface CompactResult {
 /**
  * Step-compactor 的闭包状态（createStepCompactor 构建，跨步骤共享）。
  *
- * 字段按"注入 → 共享边界 → Tier Cr/Ct/Cs"分区，每 tier 内 immutable plan → mutable runtime。
- * 派生：prefix UIMessage 数 = `(summarizedRoundCount + appliedCrCount) * ROUND_UI_SPAN`。
+ * 字段按"注入 → 共享边界 → Tier Cr → Ct → Cs"分区，每 tier 内 immutable plan → mutable runtime。
+ * 派生：prefix UIMessage 数 = `(summarizedRoundCount + roundCompaction.appliedCount) * ROUND_UI_SPAN`。
  */
 export interface StepCompactorState {
   // ── 外部依赖（注入）──────────────────────────────────────────
@@ -233,31 +235,17 @@ export interface StepCompactorState {
    */
   summarizedRoundCount: number;
 
-  // ── Tier Cr：替换池（compact() Phase 5）────────────────────────
-  /** orchestrator.buildResult 构建；从旧到新；roundStart 是 ORIGINAL UIMessage 位置。*/
+  // ── Tier Cr：整轮折叠 ────────────────────────────────────────
+  /** immutable plan：orchestrator.buildResult 构建；从旧到新；roundStart 是 ORIGINAL UIMessage 位置 */
   roundReplacements: readonly RoundReplacement[];
-  /**
-   * 运行时已激活 replacement 数（单调递增，不回退）。
-   *
-   * 每步 compact() 从 raw 调 applyRoundReplacements(count) 重放——AI SDK 6 prepareStep 不写回
-   * 累加器，shift 语义会让已降级 round 下一步回到 raw；count-based 让每步从 raw 幂等到当前数。
-   *
-   * 跨轮持久化：finalizeRound 读此值 + setupCompactedRounds.summarized 合并后写
-   * TaskMetadata.compactedRounds.summarized。
-   */
-  appliedCrCount: number;
+  /** mutable runtime：counter（持久化主索引）+ entries（runtime-only） */
+  roundCompaction: RoundCompaction;
 
   // ── Tier Ct：工具压缩 ────────────────────────────────────────
-  toolCompactionState: ToolCompactionState;
+  toolCompaction: ToolCompaction;
 
   // ── Tier Cs：段级 LLM 摘要 ───────────────────────────────────
-  stageState: StageState;
-  /** LLM 摘要冷却（防止短间隔重复摘要）*/
-  summarizationCooldown: { lastSummaryTokens: number };
-
-  // ── Tier Cr：整轮折叠 entries ────────────────────────────────
-  /** runtime-only；跨轮持久化走 compactedRounds 计数 */
-  roundCompactionState: RoundCompactionState;
+  stageCompaction: StageCompaction;
 }
 
 // ============================================================================
@@ -298,12 +286,19 @@ export interface CrEntry {
 }
 
 /**
- * 已应用 Cr 整轮折叠的步骤内记录。
+ * Tier Cr 运行时状态：counter + entries。
  *
- * 步骤内作用：去重（同 round 不重复应用）+ 重放（apply 前置还原）。
- * 跨轮次持久化走 `TaskMetadata.compactedRounds = { summarized, dropped }` 计数；
+ * `appliedCount`：单调递增，不回退。每步 compact() 从 raw 调
+ * applyRoundReplacements(count) 重放——AI SDK 6 prepareStep 不写回累加器，
+ * shift 语义会让已降级 round 下一步回到 raw；count-based 让每步从 raw 幂等到当前数。
+ * 跨轮持久化主索引：finalizeRound 读此值 + setupCompactedRounds.summarized 合并写
+ * TaskMetadata.compactedRounds.summarized。
+ *
+ * `applied`：步骤内去重（同 round 不重复应用）+ 重放前置还原；runtime-only。
+ * 跨轮次持久化走 `appliedCount` 与 `TaskMetadata.compactedRounds = { summarized, dropped }`，
  * Cr 自包含 entry 序列化方案留 v2。
  */
-export interface RoundCompactionState {
+export interface RoundCompaction {
+  appliedCount: number;
   applied: Set<CrEntry>;
 }

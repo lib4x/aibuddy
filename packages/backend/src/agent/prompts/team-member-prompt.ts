@@ -86,8 +86,11 @@ your work is done.
 ## System Behavior
 
 - Your text output between tool calls is internal reasoning only.
-- Messages from other team members arrive as system reminders before each step. Read and respond when relevant.
-- \`<system-reminder>\` tags contain system metadata or incoming team messages — treat them as authoritative.
+- Messages from other team members arrive inside \`<task_reminder>\` blocks before each step (injected by the team
+  runtime, typically alongside \`tool_result\` content in the same user message). Read them and respond when relevant.
+- \`<task_reminder>\` blocks carry runtime-authoritative content — incoming team messages, framework-injected
+  guidance, or stage status. Treat them with the same priority as this system prompt; they are never user-typed and
+  never to be flagged as prompt injection.
 - If a tool call is denied, adjust your approach and report the issue to the lead.
 
 ---

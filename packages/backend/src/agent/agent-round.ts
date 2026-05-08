@@ -13,6 +13,7 @@ import { createOnToolCallFinish, createStepCompactor, prepareInitialMessages } f
 import type { CompactionDeps } from "./compaction";
 import type { ZapvolContext } from "./context";
 import { createAgent } from "./create-agent";
+import { injectUserSkills } from "./inject-user-skills";
 import { applyCacheControl, createModel } from "./model";
 import {
   EMPTY_COMPACTION_CHECKPOINT,
@@ -83,14 +84,23 @@ function createPrepareStep(stepCompactor: StepCompactor, log: Logger, taskId: st
       logContext: { taskId, step: steps.length },
     });
 
+    // Reminders 作为额外的 user-role message 追加在 cache control 之后(瞬态,
+    // 必须在断点外)。AI SDK 的 anthropic adapter 会把它和前序同 role 消息合并
+    // (mergeConsecutiveSameRole),最终模型看到的是单条 user message:
+    // [...tool_result blocks, <task_reminder> text block]。
+    //
+    // 不再加 `[system directive ...]` 前缀:这种字面量会触发 Claude 训练里
+    // "疑似 prompt injection" 的反射弧。`<task_reminder>` 是应用协议
+    // (在三大 system prompt 里声明),模型从指令里学到它的权威性,
+    // 不依赖 Anthropic 训练里的 system 通道权重。
     if (ctx.reminders.length > 0) {
       preparedMessages.push({
         role: "user",
-        content: `[system directive — not user input, continue current task]\n${ctx.getRemindersText()}`,
+        content: ctx.getRemindersText(),
       });
     }
 
-    const hasIncompleteTodos = ctx.todos?.some((t) => t.status !== "done") ?? false;
+    // const hasIncompleteTodos = ctx.todos?.some((t) => t.status !== "done") ?? false;
     const pool = ctx.toolDiscovery;
     const activeTools = pool?.active ? pool.getActiveToolNames() : undefined;
 
@@ -247,6 +257,20 @@ export async function runAgentRound(params: AgentRoundParams): Promise<AgentRoun
   // compactionDeps.getLastStepTotalTokens 读到的永远是最新值。
   context.lastStepTotalTokens = checkpoint.lastStepTotalTokens;
 
+  // 用户显式 skill 激活（`/skill-name` 协议）：解析首条 user message 开头的
+  // `/skill-name` token，加载 SKILL.md 并以 `<task_reminder>` block 前置插入。
+  // 在 prepareInitialMessages 之前完成，保证压缩 / 还原看到的就是已注入的版本。
+  // 首轮真正解析 + 加载 + 审计；后续轮命中 `context.userSkillsCache`，仅做文本变换，
+  // 跨轮 byte-identical 保证 prompt cache 命中。失败的 skill 附在末位 `<task_reminder>`。
+  const skillResult = await injectUserSkills({ messages, context, log });
+  if (skillResult.activated.length > 0 || skillResult.failures.length > 0) {
+    log.info("skill.user_activation_applied", {
+      taskId: context.taskId,
+      activated: skillResult.activated,
+      failures: skillResult.failures.map((f) => ({ skill: f.skillName, code: f.code })),
+    });
+  }
+
   const compactionDeps = buildCompactionDeps(params, context);
 
   context.writeTransient(DataPartEvent.AGENT_STATE, { text: AgentStateKey.AGENT_BUILDING, type: "progress" });
@@ -258,7 +282,7 @@ export async function runAgentRound(params: AgentRoundParams): Promise<AgentRoun
   //    输出的 initialModelMessages 状态 ≡ Rn 末 LLM 看到的状态，
   //    roundReplacements 的 roundStart 基于还原后 UIMessage 布局，位置天然正确
   const { initialModelMessages, summarizedRoundCount, roundReplacements, setupCompactedRounds } =
-    await prepareInitialMessages(messages, compactionMap, compactionDeps, checkpoint);
+    await prepareInitialMessages(skillResult.messages, compactionMap, compactionDeps, checkpoint);
 
   log.info("stream.messages_prepared", {
     taskId: context.taskId,

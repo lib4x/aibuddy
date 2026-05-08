@@ -51,10 +51,11 @@ export {
   createCompactionDeps,
   generateRoundSummary,
   estimateTokens,
-  isContextLengthError,
-  describeContextLength,
 } from "./compaction";
 export type { CompactionDeps, CompactionStorage, MessageCompaction } from "./compaction";
+
+// Agent main-loop boundary errors
+export { isContextLengthError, describeContextLength } from "./errors";
 
 // Sandbox
 

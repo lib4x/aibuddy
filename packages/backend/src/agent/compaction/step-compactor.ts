@@ -7,8 +7,9 @@
  *   D   drop 兜底——D1 替换 tool 为固定 placeholder；D2 抛 ContextLengthError 给主循环
  *
  * **跨步幂等重放**：AI SDK 6 不把 prepareStep 返回写回累加器，每步都是 raw 态重拼
- * （`dist/index.mjs:4219`/`:7109`）。所以每步 compact() 前置重放历史决策：appliedCrCount
- * 单调递增 + tool/stage state.applied 从 .compact.json / .stage.json 缓存按 id 重放。
+ * （`dist/index.mjs:4219`/`:7109`）。所以每步 compact() 前置重放历史决策：
+ * roundCompaction.appliedCount 单调递增 + tool/stage applied 从 .compact.json / .stage.json
+ * 缓存按 id 重放。
  *
  * Phase 1 入口 `toUIMessages`，三层还原全程在 UIMessage 层，末端 `toModelMessages` 转回。
  * 与 prepareInitialMessages 共享 UIMessage 路径 → 跨轮字节相等是结构性保证。
@@ -16,11 +17,11 @@
 
 import { type ModelMessage, type UIMessage } from "ai";
 
+import { ContextLengthError } from "../errors";
 import { computeBudget } from "./budget";
 import { ROUND_UI_SPAN } from "./config";
 import { toUIMessages } from "./model-to-ui";
-import { countCurrentStepInput } from "./step-input";
-import { ContextLengthError } from "./tiers/drop";
+import { countCurrentStepInputTokens } from "./step-input";
 import { applyStageRestorationAllRounds, summarize } from "./tiers/segment";
 import { applyToolRestoration, compactTools, dropTools } from "./tiers/tool";
 import type { CompactionDeps, CompactResult, CrEntry, RoundReplacement, StepCompactorState } from "./types";
@@ -44,16 +45,13 @@ export function createStepCompactor(
   const state: StepCompactorState = {
     deps,
     summarizedRoundCount,
-    // Tier Cr：precompute 池（freeze 防构造后被调用方 mutate）
+    // Tier Cr：precompute 池（freeze 防构造后被调用方 mutate）+ runtime（counter + entries）
     roundReplacements: Object.freeze([...roundReplacements]) as readonly RoundReplacement[],
-    appliedCrCount: 0,
-    // Tier Ct：工具压缩状态
-    toolCompactionState: { applied: new Set(), totalReduction: 0 },
-    // Tier Cs：段级 LLM 摘要状态
-    stageState: { applied: new Set() },
-    summarizationCooldown: { lastSummaryTokens: 0 },
-    // Tier Cr：整轮折叠 entries 集
-    roundCompactionState: { applied: new Set() },
+    roundCompaction: { appliedCount: 0, applied: new Set() },
+    // Tier Ct：工具压缩
+    toolCompaction: { applied: new Set(), totalReduction: 0 },
+    // Tier Cs：段级 LLM 摘要 + 冷却
+    stageCompaction: { applied: new Set(), cooldown: { lastSummaryTokens: 0 } },
   };
 
   const log = deps.logger.child({ module: "step-compactor" });
@@ -75,32 +73,32 @@ export function createStepCompactor(
 
         log.error("compaction.step_compact_failed", {
           taskId: deps.taskId,
-          appliedCrCount: state.appliedCrCount,
+          appliedCrCount: state.roundCompaction.appliedCount,
           error,
         });
         return {
           messages,
-          compactedPrefixEnd: state.summarizedRoundCount + state.appliedCrCount - 1,
+          compactedPrefixEnd: state.summarizedRoundCount + state.roundCompaction.appliedCount - 1,
         };
       }),
-    /** 运行时激活的 RoundReplacement 数（round 层 index，等于 appliedCrCount）*/
+    /** 运行时激活的 RoundReplacement 数（round 层 index，等于 roundCompaction.appliedCount）*/
     get roundCompactedCount(): number {
-      return state.appliedCrCount;
+      return state.roundCompaction.appliedCount;
     },
     /** 本轮压缩过的 toolCallId 列表（tool 层 index） */
     get compactedToolIds(): string[] {
-      return Array.from(state.toolCompactionState.applied);
+      return Array.from(state.toolCompaction.applied);
     },
     /** 本轮应用过 stage 摘要的 anchorToolCallId 列表（stage 层 index） */
     get compactedStageIds(): string[] {
-      return Array.from(state.stageState.applied);
+      return Array.from(state.stageCompaction.applied);
     },
     /**
      * 本轮应用过 Cr 整轮折叠的 entries（round 层 index）。
-     * 当前持久化路径主要走 `appliedCrCount` 计数；entry 序列化未启用。
+     * 当前持久化路径主要走 `roundCompaction.appliedCount` 计数；entry 序列化未启用。
      */
     get compactedRoundEntries(): readonly CrEntry[] {
-      return Array.from(state.roundCompactionState.applied);
+      return Array.from(state.roundCompaction.applied);
     },
   };
 }
@@ -127,18 +125,20 @@ export async function compact(allMessages: ModelMessage[], state: StepCompactorS
 
   // ── Phase 0: 早路径——空 state + 未超预算时直接透传 raw（避免 toUIMessages 恒等转换 allocation）
   const hasReplayState =
-    state.appliedCrCount > 0 || state.toolCompactionState.applied.size > 0 || state.stageState.applied.size > 0;
+    state.roundCompaction.appliedCount > 0 ||
+    state.toolCompaction.applied.size > 0 ||
+    state.stageCompaction.applied.size > 0;
   if (!hasReplayState) {
-    const tokens0 = countCurrentStepInputTokens(allMessages, allMessages, state, log);
+    const tokens0 = estimateCurrentStepInputTokens(allMessages, state, log);
     if (tokens0 < budget) return packResultModel(state, allMessages);
   }
 
   // ── Phase 1: 重放所有历史决策 ────────────────────────────────
   let ui = await replayAllUI(allMessages, state);
 
-  // ── Phase 2: 预算判断（replayedModel 仅作 getLastStepTotalTokens 缺失时的全量 fallback）──
+  // ── Phase 2: 预算判断（replayedModel 是当前形态——精确路径扫尾部，兜底路径估全量）──
   const replayedModel = await toModelMessages(ui);
-  let currentTokens = countCurrentStepInputTokens(allMessages, replayedModel, state, log);
+  let currentTokens = estimateCurrentStepInputTokens(replayedModel, state, log);
 
   if (currentTokens < budget) return packResultModel(state, replayedModel);
 
@@ -149,7 +149,7 @@ export async function compact(allMessages: ModelMessage[], state: StepCompactorS
     target,
     wEff,
     overBudget: currentTokens - budget,
-    appliedCrCount: state.appliedCrCount,
+    appliedCrCount: state.roundCompaction.appliedCount,
     totalReplacements: roundReplacements.length,
   });
 
@@ -166,7 +166,7 @@ export async function compact(allMessages: ModelMessage[], state: StepCompactorS
   const uiPendingBeforeCt = uiPending; // summarize 的 original 输入
 
   const tokensBeforeTool = currentTokens;
-  const toolResult = await compactTools(uiPending, deps, state.toolCompactionState, currentTokens, budget);
+  const toolResult = await compactTools(uiPending, deps, state.toolCompaction, currentTokens, budget);
   uiPending = toolResult.result;
   currentTokens = toolResult.tokensAfter;
 
@@ -176,7 +176,7 @@ export async function compact(allMessages: ModelMessage[], state: StepCompactorS
       tokensBefore: tokensBeforeTool,
       tokensAfter: currentTokens,
       reduction: tokensBeforeTool - currentTokens,
-      totalCompacted: state.toolCompactionState.applied.size,
+      totalCompacted: state.toolCompaction.applied.size,
     });
   }
 
@@ -204,7 +204,7 @@ export async function compact(allMessages: ModelMessage[], state: StepCompactorS
   // ── Phase 5: Tier Cr —— 整轮折叠（precompute 反应式激活）──
   // K_RECENT_ROUNDS_RAW 保护已在 orchestrator 应用，replacements 天然不含被保护的 round。
   let crApplied = false;
-  if (state.appliedCrCount < roundReplacements.length) {
+  if (state.roundCompaction.appliedCount < roundReplacements.length) {
     const tokensBeforeCr = currentTokens;
     const activated = activateMoreRoundReplacements(ui, uiPending, state, currentTokens, target);
     ui = activated.ui;
@@ -218,7 +218,7 @@ export async function compact(allMessages: ModelMessage[], state: StepCompactorS
         tokensAfter: currentTokens,
         reduction: tokensBeforeCr - currentTokens,
         activatedCount: activated.activatedCount,
-        appliedCrCount: state.appliedCrCount,
+        appliedCrCount: state.roundCompaction.appliedCount,
       });
     }
     if (currentTokens <= target) return packResultUI(state, ui, uiPending);
@@ -229,7 +229,7 @@ export async function compact(allMessages: ModelMessage[], state: StepCompactorS
   // （加入 state.applied + 写 .compact.json，下次 replayAllUI byte-identical）。stop 用 budget。
   if (currentTokens > budget) {
     const tokensBeforeDrop = currentTokens;
-    const dropResult = await dropTools(uiPending, deps, state.toolCompactionState, currentTokens, budget);
+    const dropResult = await dropTools(uiPending, deps, state.toolCompaction, currentTokens, budget);
 
     if (dropResult.droppedCount > 0) {
       uiPending = dropResult.result;
@@ -253,7 +253,7 @@ export async function compact(allMessages: ModelMessage[], state: StepCompactorS
       target,
       overBudget: currentTokens - budget,
       crApplied,
-      appliedCrCount: state.appliedCrCount,
+      appliedCrCount: state.roundCompaction.appliedCount,
       totalReplacements: roundReplacements.length,
     });
     throw new ContextLengthError(currentTokens, budget, target);
@@ -268,7 +268,7 @@ export async function compact(allMessages: ModelMessage[], state: StepCompactorS
 
 /** 压缩前缀的 UIMessage 数（ROUND_UI_SPAN 不变量见 config.ts）。*/
 function prefixEnd(state: StepCompactorState): number {
-  return (state.summarizedRoundCount + state.appliedCrCount) * ROUND_UI_SPAN;
+  return (state.summarizedRoundCount + state.roundCompaction.appliedCount) * ROUND_UI_SPAN;
 }
 
 /** 直传路径（Phase 0/2 早返回）。compactedPrefixEnd=-1 sentinel 表示首轮无压缩前缀。*/
@@ -289,15 +289,21 @@ async function packResultUI(
 }
 
 /**
- * 当前 step 的 LLM input tokens —— `countCurrentStepInput` 的 state-aware 包装。
+ * 当前 step 的 LLM input tokens —— best-effort 估算。
  *
  *   current_step_input ≈ lastStepTotalTokens + tokens(pending tail)
  *
- * 兜底（getLastStepTotalTokens 未注入 / throw）：全量 `estimateTokens(replayed)`。
+ * 走得通走精确：从 closure state 读 `getLastStepTotalTokens()`，命中则调 leaf
+ * `countCurrentStepInputTokens` 做精确加法。走不通走粗估：未注入 / throw 时兜底
+ * `estimateTokens(messages)`。leaf（step-input.ts）是 `count`（确定性公式），本函数
+ * 是 `estimate`（含路径选择 + 兜底，可能给出粗估）——动词差异即语义差异。
+ *
+ * `messages` 传"当前形态下要估算的 message 列表"——精确路径只看 post-last-assistant
+ * tail（raw/replayed 在 tail 上 byte-identical，可任意），兜底路径用作全量估算
+ * （应传 replayed 形态以避免高估前缀）。
  */
-function countCurrentStepInputTokens(
-  rawMessages: ModelMessage[],
-  replayed: ModelMessage[],
+function estimateCurrentStepInputTokens(
+  messages: ModelMessage[],
   state: StepCompactorState,
   log: { warn: (msg: string, meta?: Record<string, unknown>) => void },
 ): number {
@@ -308,8 +314,8 @@ function countCurrentStepInputTokens(
     log.warn("compaction.get_context_tokens_failed", { taskId: state.deps.taskId, err });
   }
   return lastStepTotalTokens !== null
-    ? countCurrentStepInput(rawMessages, lastStepTotalTokens)
-    : estimateTokens(replayed);
+    ? countCurrentStepInputTokens(messages, lastStepTotalTokens)
+    : estimateTokens(messages);
 }
 
 // ============================================================================
@@ -325,23 +331,23 @@ async function replayAllUI(allMessages: ModelMessage[], state: StepCompactorStat
   let ui = toUIMessages(allMessages);
 
   // (a) Round 层：按 count 从 ORIGINAL 位置重放
-  ui = applyRoundReplacements(ui, state.roundReplacements, state.appliedCrCount);
+  ui = applyRoundReplacements(ui, state.roundReplacements, state.roundCompaction.appliedCount);
 
   const prefixUiCount = prefixEnd(state);
   if (ui.length <= prefixUiCount) return ui;
 
   // (b) Tool + stage：仅在 pending 区域重放（前缀是摘要消息，与 tool/stage 无关）
-  const hasTools = state.toolCompactionState.applied.size > 0;
-  const hasStages = state.stageState.applied.size > 0;
+  const hasTools = state.toolCompaction.applied.size > 0;
+  const hasStages = state.stageCompaction.applied.size > 0;
   if (!hasTools && !hasStages) return ui;
 
   let uiPending = ui.slice(prefixUiCount);
 
   if (hasTools) {
-    uiPending = await applyToolRestoration(uiPending, state.toolCompactionState.applied, state.deps);
+    uiPending = await applyToolRestoration(uiPending, state.toolCompaction.applied, state.deps);
   }
   if (hasStages) {
-    uiPending = await applyStageRestorationAllRounds(uiPending, state.stageState.applied, state.deps);
+    uiPending = await applyStageRestorationAllRounds(uiPending, state.stageCompaction.applied, state.deps);
   }
 
   return [...ui.slice(0, prefixUiCount), ...uiPending];
@@ -352,12 +358,12 @@ async function replayAllUI(allMessages: ModelMessage[], state: StepCompactorStat
 // ============================================================================
 
 /**
- * 从当前 appliedCrCount 起逐个激活更多 replacement，直到达 target 或用尽。
+ * 从当前 roundCompaction.appliedCount 起逐个激活更多 replacement，直到达 target 或用尽。
  *
  * 不重跑 `replayAllUI`（避免重转 toUIMessages + 重读 tool/stage 缓存 I/O）。基于 Phase 1 ui
  * 的 prefix + 当前 uiPending 拼出完整视图，applyRoundReplacements idempotent 重写。
  *
- * 每激活一个 replacement 加一条 CrEntry 进 state.roundCompactionState.applied（持久化用）。
+ * 每激活一个 replacement 加一条 CrEntry 进 state.roundCompaction.applied（持久化用）。
  */
 function activateMoreRoundReplacements(
   ui: UIMessage[],
@@ -366,7 +372,7 @@ function activateMoreRoundReplacements(
   currentTokens: number,
   target: number,
 ): { ui: UIMessage[]; uiPending: UIMessage[]; tokensAfter: number; activatedCount: number } {
-  const { roundReplacements } = state;
+  const { roundReplacements, roundCompaction } = state;
   let tokens = currentTokens;
   let activatedCount = 0;
 
@@ -374,10 +380,10 @@ function activateMoreRoundReplacements(
   const oldPrefixUiCount = prefixEnd(state);
 
   // 从旧到新线性激活，直到达 target（hysteresis 停止）或用尽。
-  while (state.appliedCrCount < roundReplacements.length && tokens > target) {
-    const replacement = roundReplacements[state.appliedCrCount];
+  while (roundCompaction.appliedCount < roundReplacements.length && tokens > target) {
+    const replacement = roundReplacements[roundCompaction.appliedCount];
 
-    state.roundCompactionState.applied.add({
+    roundCompaction.applied.add({
       id: `cr_round_${replacement.roundIndex}`,
       // 逐 R 压（first === last）。
       roundRange: { first: replacement.roundIndex, last: replacement.roundIndex },
@@ -386,7 +392,7 @@ function activateMoreRoundReplacements(
     });
 
     tokens -= replacement.tokenReduction;
-    state.appliedCrCount += 1;
+    roundCompaction.appliedCount += 1;
     activatedCount += 1;
   }
 
@@ -397,7 +403,7 @@ function activateMoreRoundReplacements(
   // 拼回当前完整视图：旧 prefix（已有 Cr）+ 当前 uiPending（含 Ct/Cs 决策），
   // 然后用新 count 重新应用 Cr 替换（旧位 idempotent，新位首次 set）。
   const fullUi = [...ui.slice(0, oldPrefixUiCount), ...uiPending];
-  const newUi = applyRoundReplacements(fullUi, state.roundReplacements, state.appliedCrCount);
+  const newUi = applyRoundReplacements(fullUi, state.roundReplacements, roundCompaction.appliedCount);
   const newUiPending = newUi.slice(prefixEnd(state));
 
   return { ui: newUi, uiPending: newUiPending, tokensAfter: tokens, activatedCount };
