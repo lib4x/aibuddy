@@ -1,0 +1,80 @@
+{
+  "title": "Schedules",
+  "description": "Trigger agents on a recurring schedule.",
+  "newSchedule": "New schedule",
+  "triggeredBy": "Triggered by schedule: {{name}}",
+  "detail": {
+    "title": "Schedule details",
+    "history": "Run history",
+    "noRuns": "No runs yet.",
+    "agent": "Agent",
+    "trigger": "Trigger",
+    "prompt": "Prompt",
+    "viewTask": "View task",
+    "loadMore": "Load more"
+  },
+  "list": {
+    "empty": "No schedules yet. Create your first one to run agents on a cron.",
+    "nextRun": "Next run",
+    "lastRun": "Last run",
+    "neverRun": "Never run",
+    "status": {
+      "success": "Succeeded",
+      "failed": "Failed",
+      "skipped_disabled": "Skipped (disabled)",
+      "skipped_quota": "Skipped (no credits)"
+    },
+    "agent": "Agent",
+    "actions": "Actions",
+    "openLastTask": "Open last task",
+    "runNow": "Run now",
+    "edit": "Edit",
+    "delete": "Delete",
+    "confirmDelete": "Delete this schedule? This cannot be undone."
+  },
+  "form": {
+    "name": "Name",
+    "namePlaceholder": "e.g. Weekly digest",
+    "agent": "Agent",
+    "agentPlaceholder": "Select an agent",
+    "prompt": "Prompt",
+    "promptPlaceholder": "What should the agent do every run?",
+    "timezone": "Timezone",
+    "failureThreshold": "Auto-disable after N failures",
+    "failureThresholdHint": "Empty = use system default (5). Range 1-100.",
+    "trigger": "Trigger",
+    "save": "Save",
+    "create": "Create schedule",
+    "saving": "Saving…",
+    "cancel": "Cancel"
+  },
+  "cron": {
+    "preset": {
+      "hourly": "Hourly",
+      "daily": "Daily",
+      "weekly": "Weekly",
+      "monthly": "Monthly",
+      "interval": "Every N min",
+      "custom": "Custom"
+    },
+    "minute": "Minute",
+    "time": "Time",
+    "dayOfWeek": "Day",
+    "dayOfMonth": "Day of month",
+    "intervalMinutes": "Interval (minutes)",
+    "expression": "Cron expression",
+    "expressionHint": "Standard 5-field: minute hour day month weekday",
+    "preview": "Next runs",
+    "previewLoading": "Computing…",
+    "previewInvalid": "Invalid expression"
+  },
+  "weekday": {
+    "0": "Sunday",
+    "1": "Monday",
+    "2": "Tuesday",
+    "3": "Wednesday",
+    "4": "Thursday",
+    "5": "Friday",
+    "6": "Saturday"
+  }
+}

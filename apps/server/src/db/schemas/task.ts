@@ -21,6 +21,9 @@ export const task = pgTable(
     isActive: boolean("is_active").default(true).notNull(),
     isPinned: boolean("is_pinned").default(false).notNull(),
     metadata: jsonb("metadata"),
+    /** Denormalized: when set, this task was created by a fire of this Schedule.
+     *  FK without `references()` to break circular dep with schedule.lastTaskId. */
+    scheduleId: uuid("schedule_id"),
     createdAt: timestamp("created_at").defaultNow().notNull(),
     updatedAt: timestamp("updated_at").defaultNow().notNull(),
     lastMessageAt: timestamp("last_message_at"),
@@ -30,6 +33,7 @@ export const task = pgTable(
     index("task_project_id_idx").on(t.projectId),
     index("task_is_active_idx").on(t.isActive),
     index("task_updated_at_idx").on(t.updatedAt),
+    index("task_schedule_id_idx").on(t.scheduleId),
   ],
 );
 

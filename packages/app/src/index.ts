@@ -13,6 +13,13 @@ export type { McpService } from "./contracts/mcp.contract";
 export type { ModelService } from "./contracts/model.contract";
 export type { KanbanService } from "./contracts/kanban.contract";
 export type { ProjectService } from "./contracts/project.contract";
+export type {
+  CreateScheduleData,
+  PreviewCronData,
+  ScheduleService,
+  ToggleScheduleData,
+  UpdateScheduleData,
+} from "./contracts/schedule.contract";
 export type { SkillService } from "./contracts/skill.contract";
 export type { TaskService } from "./contracts/task.contract";
 

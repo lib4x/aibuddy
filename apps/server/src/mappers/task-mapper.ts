@@ -16,6 +16,7 @@ export function toTask(row: TaskRow): Task {
     isPinned: row.isPinned,
     createdAt: row.createdAt.getTime(),
     updatedAt: row.updatedAt.getTime(),
+    scheduleId: row.scheduleId ?? null,
   };
 }
 
@@ -31,6 +32,7 @@ export function toTaskDetail(row: TaskRow): TaskDetail {
     createdAt: row.createdAt.getTime(),
     updatedAt: row.updatedAt.getTime(),
     lastMessageAt: row.lastMessageAt?.getTime(),
+    scheduleId: row.scheduleId ?? null,
   };
 }
 

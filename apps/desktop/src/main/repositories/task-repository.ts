@@ -27,6 +27,7 @@ function toTask(row: typeof task.$inferSelect): Task {
     isPinned: row.isPinned === 1,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
+    scheduleId: row.scheduleId ?? null,
   };
 }
 
@@ -42,6 +43,7 @@ function toTaskDetail(row: typeof task.$inferSelect): TaskDetail {
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
     lastMessageAt: row.lastMessageAt ?? undefined,
+    scheduleId: row.scheduleId ?? null,
   };
 }
 
@@ -72,7 +74,7 @@ export function createTaskRepository(db: DesktopDatabase): TaskRepository {
       return toTaskDetail(row);
     },
 
-    async create(_userId, data: CreateTaskInput) {
+    async create(_userId, data: CreateTaskInput, extras) {
       const now = Date.now();
       const taskId = crypto.randomUUID();
       const title = extractText(data.message.parts).slice(0, 100) || "New Task";
@@ -88,6 +90,7 @@ export function createTaskRepository(db: DesktopDatabase): TaskRepository {
           updatedAt: now,
           lastMessageAt: now,
           projectId: data.projectId ?? null,
+          scheduleId: extras?.scheduleId ?? null,
         })
         .run();
 

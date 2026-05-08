@@ -9,6 +9,7 @@ import enCommon from "./locales/en/common.json";
 import enKanban from "./locales/en/kanban.json";
 import enMenu from "./locales/en/menu.json";
 import enModel from "./locales/en/model.json";
+import enSchedule from "./locales/en/schedule.json";
 import enSettings from "./locales/en/settings.json";
 import enStorage from "./locales/en/storage.json";
 import enTask from "./locales/en/task.json";
@@ -23,6 +24,7 @@ import zhCommon from "./locales/zh/common.json";
 import zhKanban from "./locales/zh/kanban.json";
 import zhMenu from "./locales/zh/menu.json";
 import zhModel from "./locales/zh/model.json";
+import zhSchedule from "./locales/zh/schedule.json";
 import zhSettings from "./locales/zh/settings.json";
 import zhStorage from "./locales/zh/storage.json";
 import zhTask from "./locales/zh/task.json";
@@ -45,6 +47,7 @@ export const namespaces = [
   "storage",
   "analytics",
   "model",
+  "schedule",
 ] as const;
 
 export type Namespace = (typeof namespaces)[number];
@@ -65,6 +68,7 @@ const resources = {
     storage: enStorage,
     analytics: enAnalytics,
     model: enModel,
+    schedule: enSchedule,
   },
   zh: {
     common: zhCommon,
@@ -81,6 +85,7 @@ const resources = {
     storage: zhStorage,
     analytics: zhAnalytics,
     model: zhModel,
+    schedule: zhSchedule,
   },
 } as const;
 

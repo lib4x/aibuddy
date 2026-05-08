@@ -5,7 +5,13 @@ import { createNodeWebSocket } from "@hono/node-ws";
 import { Hono } from "hono";
 import { cors } from "hono/cors";
 
-import { createTaskService, initToolRegistry, skillRegistry } from "@zapvol/backend";
+import {
+  createAgentService,
+  createCreditService,
+  createTaskService,
+  initToolRegistry,
+  skillRegistry,
+} from "@zapvol/backend";
 
 import { globalErrorHandler } from "@/lib/error-handler";
 import { h } from "@/lib/h";
@@ -16,6 +22,8 @@ import { browserBridgePool } from "@/infra/browser-bridge-pool";
 import { createDevBrowserPairingValidator } from "@/infra/browser-pairing";
 import { pinoLogger } from "@/middleware/pino-logger";
 import { requestContext } from "@/middleware/request-context";
+import { createAgentRepository } from "@/repositories/agent-repository";
+import { createCreditRepository } from "@/repositories/credit-repository";
 import { createTaskRepository } from "@/repositories/task-repository";
 import adminRoute from "@/routes/admin";
 import adminQueuesRoute from "@/routes/admin-queues";
@@ -31,12 +39,14 @@ import mcpOAuthRoute from "@/routes/mcp-oauth";
 import mcpServerRoute from "@/routes/mcp-servers";
 import modelRoute from "@/routes/models";
 import projectRoute from "@/routes/projects";
+import { createSchedulesRoute } from "@/routes/schedules";
 import skillRoute from "@/routes/skills";
 import taskRoute, { taskOrchestrator } from "@/routes/tasks";
 import uploadRoute from "@/routes/upload";
 import userRoute from "@/routes/users";
 import { createWsHandler } from "@/routes/ws";
 import { createBrowserTaskEntrypoint } from "@/services/browser-task-entrypoint";
+import { buildScheduleSubsystem } from "@/services/schedule-wiring";
 import { createWsService } from "@/services/ws-service";
 
 // Register core tools at startup (before any request handling)
@@ -86,6 +96,48 @@ browserBridgePool.setOnUserTaskTrigger((userId, event) => {
   void browserTaskEntrypoint.trigger(userId, event);
 });
 
+// Schedule subsystem — recurring agent tasks. Wires CRUD service + fire handler +
+// BullMQ Worker. start() boots reconciliation and fire-runner (no-op without Redis).
+const scheduleTaskService = createTaskService(createTaskRepository(db), logger.child({ scope: "schedule-task" }));
+const creditService = createCreditService(createCreditRepository(db), logger.child({ scope: "schedule-credit" }));
+const scheduleSubsystem = buildScheduleSubsystem({
+  db,
+  taskService: scheduleTaskService,
+  taskOrchestrator,
+  hasQuota: async (userId) => {
+    const { credits } = await creditService.checkQuota(userId);
+    return credits > 0;
+  },
+});
+void scheduleSubsystem.start();
+
+// Wire `wait_and_resume` agent tool: per-request factory closes over the
+// schedule subsystem's service. agentId for the new schedule row is sourced
+// from the user's first available agent (NOT NULL constraint), since
+// continuation schedules don't actually use that field at fire time — the
+// continuation reuses the parent task's resolved agent.
+const agentServiceForContinuation = createAgentService(
+  createAgentRepository(db),
+  logger.child({ scope: "schedule-continuation" }),
+);
+taskOrchestrator.setWaitAndResumeFactory(async (perReq, input) => {
+  const agents = await agentServiceForContinuation.list();
+  const fallbackAgent = agents[0];
+  if (!fallbackAgent) {
+    throw new Error("wait_and_resume requires at least one agent in the system");
+  }
+  const row = await scheduleSubsystem.service.createContinuation({
+    userId: perReq.userId,
+    parentTaskId: perReq.taskId,
+    agentId: fallbackAgent.id,
+    delaySeconds: input.delaySeconds,
+    prompt: input.prompt,
+    timezone: perReq.timezone,
+    name: `Task continuation`,
+  });
+  return { scheduleId: row.id, willRunAt: new Date(row.nextRunAt) };
+});
+
 // Liveness probe — used by Railway healthcheck and load balancer.
 // Public, no auth, no DB call (DB is checked by separate /health/ready if needed).
 app.get(
@@ -110,6 +162,10 @@ app.route("/api/agents", agentRoute);
 app.route("/api/ai", aiTextRoute);
 app.route("/api/admin", adminRoute);
 app.route("/api/browser-extension", browserExtensionRoute);
+app.route(
+  "/api/schedules",
+  createSchedulesRoute({ scheduleService: scheduleSubsystem.service, fireHandler: scheduleSubsystem.fireHandler }),
+);
 app.route("/admin/queues", adminQueuesRoute);
 
 const server = serve({ fetch: app.fetch, port: 8001 }, () => {

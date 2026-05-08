@@ -11,6 +11,7 @@ export const task = sqliteTable("task", {
   lastMessageAt: integer("last_message_at"),
   projectId: text("project_id"),
   metadata: text("metadata"),
+  scheduleId: text("schedule_id"),
 });
 
 export const taskMessage = sqliteTable(

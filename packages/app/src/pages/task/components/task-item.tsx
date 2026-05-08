@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { AlertTriangle, Clock, EllipsisVertical, Pin, RefreshCcw, SquarePen, Trash2 } from "lucide-react";
+import { AlertTriangle, Calendar, Clock, EllipsisVertical, Pin, RefreshCcw, SquarePen, Trash2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import type { Task } from "@zapvol/common";
@@ -82,6 +82,9 @@ export function TaskItem({ task }: TaskItemProps) {
           <span className={cn("truncate", !task.title && "text-muted-foreground italic")}>
             {task.title || t("untitled")}
           </span>
+          {task.scheduleId && (
+            <Calendar className="text-muted-foreground/70 size-3 shrink-0" aria-label={t("triggeredBySchedule")} />
+          )}
         </SidebarMenuButton>
 
         <DropdownMenu>

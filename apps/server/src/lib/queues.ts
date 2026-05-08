@@ -8,7 +8,7 @@ import { Queue } from "bullmq";
 
 import { getRedisClient } from "./redis";
 
-export const QUEUE_NAMES = ["critical", "llm", "indexing"] as const;
+export const QUEUE_NAMES = ["critical", "llm", "indexing", "scheduling"] as const;
 export type QueueName = (typeof QUEUE_NAMES)[number];
 
 let instance: Record<QueueName, Queue> | null = null;
@@ -22,6 +22,7 @@ export function getQueues(): Record<QueueName, Queue> | null {
       critical: new Queue("critical", { connection: redis }),
       llm: new Queue("llm", { connection: redis }),
       indexing: new Queue("indexing", { connection: redis }),
+      scheduling: new Queue("scheduling", { connection: redis }),
     };
   }
 

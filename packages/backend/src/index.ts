@@ -4,10 +4,20 @@ export { noopLogger, type Logger } from "./logger";
 
 // ── Repository interfaces ──
 
-export type { TaskRepository } from "./repositories/task-repository";
+export type { TaskRepository, TaskCreateExtras } from "./repositories/task-repository";
 export type { ProjectRepository } from "./repositories/project-repository";
 export type { AgentRepository } from "./repositories/agent-repository";
-export type { ChatRepository, ChatMemberInfo, AgentMemberInfo } from "./repositories/chat-repository";
+export type {
+  AddMemberInput,
+  AgentMemberInfo,
+  ChannelMember,
+  ChatMemberInfo,
+  ChatRepository,
+  CreateChannelInput,
+  MembershipInfo,
+  RemoveMemberInput,
+  UpdateChannelInput,
+} from "./repositories/chat-repository";
 export type { UserRepository } from "./repositories/user-repository";
 export type { ApiKeyRepository, ApiKeyRow } from "./repositories/api-key-repository";
 export type { ModelRepository, TierConfigData } from "./repositories/model-repository";
@@ -24,11 +34,25 @@ export type { UploadRepository, UploadInsert, UploadRecord } from "./repositorie
 export type { ResourceRepository } from "./repositories/resource-repository";
 export type { TaskExecutionData } from "./repositories/task-repository";
 export type { TeamRepository } from "./repositories/team-repository";
+export type {
+  ScheduleRepository,
+  NewScheduleData,
+  UpdateScheduleData,
+  MarkRunData,
+} from "./repositories/schedule-repository";
+export type {
+  KanbanRepository,
+  NewBoardData,
+  NewCardData,
+  UpdateCardPatch,
+  CardPositionUpdate,
+} from "./repositories/kanban-repository";
 
 // ── Infrastructure interfaces ──
 
 export type { JobQueue, JobEnqueueOptions } from "./infra/job-queue";
 export { createInlineJobQueue } from "./infra/job-queue";
+export type { Scheduler } from "./infra/scheduler";
 export type { FileStorage, FileStorageResult } from "./infra/file-storage";
 export type { KeyEncryption } from "./infra/key-encryption";
 export { createPlaintextKeyEncryption } from "./infra/key-encryption";
@@ -79,10 +103,25 @@ export type {
 // ── Services ──
 
 export { createTaskService, type TaskServiceInstance } from "./services/task-service";
+export { createKanbanService, type KanbanServiceInstance } from "./services/kanban-service";
+export {
+  createScheduleService,
+  type ScheduleServiceInstance,
+  type ContinuationGuardrails,
+  DEFAULT_CONTINUATION_GUARDRAILS,
+} from "./services/schedule-service";
+export {
+  createScheduleFireHandler,
+  type ScheduleFireDeps,
+  type ScheduleFireHandler,
+  type ScheduleRunActionInput,
+} from "./services/schedule-fire-handler";
+export { resolveScheduleFireTarget, type ResolvedFireTarget } from "./services/schedule-fire-target";
 
 // ── Utils ──
 
 export { mergeUsage, mergeAdjacentUserMessages } from "./utils/message-utils";
+export { computeNextRun, previewNextRuns, validateCron } from "./utils/cron-next";
 export { createProjectService, type ProjectServiceInstance } from "./services/project-service";
 export { createAgentService, type AgentServiceInstance } from "./services/agent-service";
 export { createChatService, type ChatServiceInstance } from "./services/chat-service";

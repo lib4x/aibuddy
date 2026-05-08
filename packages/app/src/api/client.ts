@@ -9,8 +9,10 @@ import { createCreditModule } from "./modules/credit";
 import { createMcpModule } from "./modules/mcp";
 import { createModelModule } from "./modules/model";
 import { createProjectModule } from "./modules/project";
+import { createScheduleModule } from "./modules/schedule";
 import { createSkillModule } from "./modules/skill";
 import { createTaskModule } from "./modules/task";
+import { createUploadModule } from "./modules/upload";
 import { createUserModule } from "./modules/user";
 import { createRequest } from "./request";
 
@@ -29,8 +31,10 @@ export function createApiClient(baseURL = "") {
     mcp: createMcpModule(request),
     model: createModelModule(request),
     project: createProjectModule(request),
+    schedule: createScheduleModule(request),
     skill: createSkillModule(request),
     task: createTaskModule(request),
+    upload: createUploadModule(request),
     user: createUserModule(request),
   };
 }

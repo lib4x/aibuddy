@@ -12,3 +12,4 @@ export * from "./sandbox";
 export * from "./invitation";
 export * from "./resource";
 export * from "./team";
+export * from "./schedule";

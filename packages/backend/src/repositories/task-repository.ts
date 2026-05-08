@@ -20,11 +20,16 @@ export interface TaskExecutionData {
   metadata: Record<string, unknown> | null;
 }
 
+export interface TaskCreateExtras {
+  /** Tag this task as triggered by the given schedule. Forwarded into the task row. */
+  scheduleId?: string;
+}
+
 export interface TaskRepository {
   // -- CRUD --
   list(userId: string, projectId?: string): Promise<Task[]>;
   get(userId: string, taskId: string): Promise<TaskDetail | null>;
-  create(userId: string, data: CreateTaskInput): Promise<CreateTaskData>;
+  create(userId: string, data: CreateTaskInput, extras?: TaskCreateExtras): Promise<CreateTaskData>;
   update(taskId: string, data: Partial<UpdateTaskInput> & { isActive?: boolean }): Promise<TaskDetail>;
   remove(taskId: string): Promise<void>;
   getMessages(taskId: string, options?: { limit?: number; afterSequence?: number }): Promise<MessageData[]>;

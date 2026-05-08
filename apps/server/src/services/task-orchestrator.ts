@@ -114,7 +114,19 @@ interface ExecutionSession {
   captureCheckpoint?: () => CompactionCheckpoint;
 }
 
+/**
+ * Per-request factory used to build context.waitAndResume.
+ * Late-bound via {@link setWaitAndResumeFactory} after the schedule subsystem
+ * is wired (orchestrator is constructed first; subsystem reads orchestrator).
+ */
+export type WaitAndResumeFactory = (
+  perReq: { userId: string; taskId: string; timezone: string },
+  input: { delaySeconds: number; prompt: string },
+) => Promise<{ scheduleId: string; willRunAt: Date }>;
+
 export function createTaskOrchestrator(db: Database, jobQueue: JobQueue) {
+  let waitAndResumeFactory: WaitAndResumeFactory | null = null;
+
   const taskRepo = createTaskRepository(db);
   const taskService = createTaskService(taskRepo, log);
   const titleService = createTitleService(taskRepo, log);
@@ -350,6 +362,10 @@ export function createTaskOrchestrator(db: Database, jobQueue: JobQueue) {
             sandbox,
             writer,
             browserBridge: createBrowserBridgeFromPool(browserBridgePool, userId),
+            waitAndResume: waitAndResumeFactory
+              ? (input: { delaySeconds: number; prompt: string }) =>
+                  waitAndResumeFactory!({ userId, taskId, timezone: context.timezone }, input)
+              : undefined,
           });
           session.context = context;
           context.write(DataPartEvent.AGENT_INIT, {});
@@ -600,6 +616,16 @@ export function createTaskOrchestrator(db: Database, jobQueue: JobQueue) {
       const streamContext = getResumableStreamContext();
       if (!streamContext) return "not_found";
       return streamContext.getStreamStatus(taskId);
+    },
+
+    /**
+     * Late-bind the wait_and_resume factory. Called once at boot from index.ts,
+     * after the schedule subsystem is wired. Without this, the `wait_and_resume`
+     * tool is omitted (createTools returns {} when context.waitAndResume is null).
+     */
+    setWaitAndResumeFactory(factory: WaitAndResumeFactory): void {
+      waitAndResumeFactory = factory;
+      log.info("wait_and_resume.factory_bound", {});
     },
   };
 }

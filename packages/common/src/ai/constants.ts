@@ -62,6 +62,14 @@ export const TOOL_NAME_BROWSER = "browser" as const;
 
 /** Config key — one key controls all team tools */
 export const TOOL_NAME_TEAM = "team" as const;
+
+// ============================================================
+// 等待续跑工具（Wait-and-Resume Tool — Case C, agent 调用以延后续跑同一 task）
+// ============================================================
+
+/** Config key + tool name — single tool, agent uses to pause then resume the task */
+export const TOOL_NAME_WAIT_AND_RESUME = "wait_and_resume" as const;
+
 /** Lead-only: spawn a team with members */
 export const TOOL_NAME_SPAWN_TEAM = "spawn_team" as const;
 /** Lead-only: dissolve a running team */
@@ -112,7 +120,8 @@ export type ToolName =
   | typeof TOOL_NAME_CREATE_TEAM_TASK
   | typeof TOOL_NAME_SEND_TEAM_MESSAGE
   | typeof TOOL_NAME_CLAIM_TASK
-  | typeof TOOL_NAME_COMPLETE_TEAM_TASK;
+  | typeof TOOL_NAME_COMPLETE_TEAM_TASK
+  | typeof TOOL_NAME_WAIT_AND_RESUME;
 
 // ============================================================
 // 工具名称数组（用于验证和迭代）
@@ -315,6 +324,14 @@ export const TOOL_CONFIG_METAS: readonly ToolConfigMeta[] = [
     icon: "mdi:account-group-outline",
     riskLevel: "high",
   },
+  {
+    key: TOOL_NAME_WAIT_AND_RESUME,
+    label: "Wait and Resume",
+    description:
+      "Let the agent pause the current task for a delay (build/CI/external trigger) then automatically resume with a continuation prompt",
+    group: "advanced",
+    icon: "mdi:clock-time-four-outline",
+  },
 ] as const;
 
 export const TOOL_GROUPS: readonly ToolGroup[] = ["core", "system", "advanced"] as const;
@@ -382,6 +399,7 @@ export const TOOL_KEY_TO_NAMES: Record<string, readonly string[]> = {
     TOOL_NAME_CLAIM_TASK,
     TOOL_NAME_COMPLETE_TEAM_TASK,
   ],
+  [TOOL_NAME_WAIT_AND_RESUME]: [TOOL_NAME_WAIT_AND_RESUME],
 };
 
 /**

@@ -22,6 +22,7 @@ import { teamServerConfig } from "./team.tool";
 import { toolRegistry } from "./tool-registry";
 import { toolSearchServerConfig } from "./tool-search.tool";
 import { viewSkillServerConfig } from "./view-skill.tool";
+import { waitAndResumeServerConfig } from "./wait_and_resume.tool";
 import { writeTodosServerConfig } from "./write-todos.tool";
 
 /**
@@ -52,6 +53,7 @@ export function initToolRegistry() {
   toolRegistry.register(viewSkillServerConfig);
   toolRegistry.register(memoryServerConfig);
   toolRegistry.register(teamServerConfig);
+  toolRegistry.register(waitAndResumeServerConfig);
 
   // Tool name → config key mappings (derived from shared TOOL_KEY_TO_NAMES
   // in @zapvol/common — single source of truth for both backend registry and
@@ -88,4 +90,4 @@ export const ALL_TOOL_KEYS = [
  * Tool keys pending independent testing — not included in ALL_TOOL_KEYS yet.
  * Import individually when testing: task (subagent spawning).
  */
-export const EXPERIMENTAL_TOOL_KEYS = ["task", "team"] as const;
+export const EXPERIMENTAL_TOOL_KEYS = ["task", "team", "wait_and_resume"] as const;

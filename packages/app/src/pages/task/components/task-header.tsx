@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { AlertTriangle, EllipsisVertical, SquarePen, Trash2 } from "lucide-react";
+import { AlertTriangle, Calendar, EllipsisVertical, SquarePen, Trash2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import { Link } from "react-router-dom";
 
 import type { AggregatedUsage, Model } from "@zapvol/common";
 
@@ -31,12 +32,18 @@ import { useModelList } from "@/hooks/queries/use-model";
 import { useRemoveTask, useUpdateTask } from "@/hooks/queries/use-task";
 import { useSelectedModelId } from "@/stores/task-ui-store";
 
+export interface ScheduleTriggerInfo {
+  scheduleId: string;
+  scheduleName: string;
+}
+
 export interface TaskHeaderProps {
   taskId?: string;
   title?: string | null;
   isActive?: boolean;
   isStreaming?: boolean;
   usage?: AggregatedUsage;
+  scheduleTrigger?: ScheduleTriggerInfo | null;
 }
 
 function capitalizeProvider(provider: string): string {
@@ -44,8 +51,9 @@ function capitalizeProvider(provider: string): string {
   return provider.charAt(0).toUpperCase() + provider.slice(1);
 }
 
-export function TaskHeader({ taskId, title, isActive, isStreaming, usage }: TaskHeaderProps) {
+export function TaskHeader({ taskId, title, isActive, isStreaming, usage, scheduleTrigger }: TaskHeaderProps) {
   const { t } = useTranslation("task");
+  const { t: tSchedule } = useTranslation("schedule");
   const { navigate } = useRouter();
   const updateTask = useUpdateTask();
   const removeTask = useRemoveTask();
@@ -89,7 +97,19 @@ export function TaskHeader({ taskId, title, isActive, isStreaming, usage }: Task
 
   const left = (
     <div className="flex min-w-0 flex-1 flex-col">
-      <h1 className="truncate text-sm font-semibold">{title || t("untitled")}</h1>
+      <div className="flex min-w-0 items-center gap-2">
+        <h1 className="truncate text-sm font-semibold">{title || t("untitled")}</h1>
+        {scheduleTrigger && (
+          <Link
+            to={`/schedules/${scheduleTrigger.scheduleId}/edit`}
+            className="bg-secondary text-secondary-foreground hover:bg-secondary/80 inline-flex shrink-0 items-center gap-1 rounded-md px-1.5 py-0.5 text-xs font-medium transition-colors"
+            title={tSchedule("triggeredBy", { name: scheduleTrigger.scheduleName })}
+          >
+            <Calendar className="size-3" />
+            <span className="max-w-[120px] truncate">{scheduleTrigger.scheduleName}</span>
+          </Link>
+        )}
+      </div>
       {selectedModel && (
         <p className="text-muted-foreground truncate text-xs">
           {selectedModel.name} · {capitalizeProvider(selectedModel.provider)}

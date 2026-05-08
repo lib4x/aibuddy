@@ -1,4 +1,5 @@
 {
+  "triggeredBySchedule": "由定时任务触发",
   "newTask": "新任务",
   "welcome": "有什么可以帮助你的？",
   "welcomeDescription": "在下方输入消息来创建新任务。",
@@ -76,7 +77,20 @@
     "filesAttachedDesc": "已附加 {{count}} 个文件",
     "tierRequired": "所选模型需要更高级别",
     "toolAwaiting": "工具等待输入...",
-    "thinking": "思考中..."
+    "thinking": "思考中...",
+    "skillPicker": {
+      "title": "激活技能",
+      "empty": "暂无可用技能",
+      "noMatch": "未找到匹配 {{query}} 的技能",
+      "hint": "在 / 后输入技能名进行筛选",
+      "matchCount": "{{count}} 个匹配",
+      "totalCount": "共 {{count}} 个",
+      "kbd": {
+        "navigate": "切换",
+        "select": "选择",
+        "cancel": "取消"
+      }
+    }
   },
   "agentState": {
     "agent_building": "准备智能体...",

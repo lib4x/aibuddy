@@ -44,6 +44,8 @@ import { registerCreditHandlers } from "./credit-handler";
 import { registerMcpHandlers } from "./mcp-handler";
 import { registerModelHandlers } from "./model-handler";
 import { registerProjectHandlers } from "./project-handler";
+import { registerScheduleHandlers } from "./schedule-handler";
+import { buildDesktopScheduleSubsystem } from "./schedule-wiring";
 import { registerSkillHandlers } from "./skill-handler";
 import { registerTaskHandlers } from "./task-handler";
 import { registerUserHandlers } from "./user-handler";
@@ -161,4 +163,10 @@ export function registerAllHandlers(db: DesktopDatabase, getWindow: () => Browse
   registerModelHandlers(modelService, db);
   registerSkillHandlers(skillService, db);
   registerBrowserExtensionHandlers(createDesktopLogger("browser-extension-handler"));
+
+  // Schedule subsystem — in-process polling. Each fire creates a task and pushes
+  // a `schedule:auto-run` event to the renderer, which dispatches `agent:run`.
+  const scheduleSubsystem = buildDesktopScheduleSubsystem(db, taskService, getWindow);
+  registerScheduleHandlers(scheduleSubsystem.service, scheduleSubsystem.fireHandler);
+  void scheduleSubsystem.start();
 }

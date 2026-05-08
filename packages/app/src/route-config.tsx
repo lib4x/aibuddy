@@ -36,6 +36,9 @@ import { ChatDetailPage } from "@/pages/chat/chat-detail-page";
 import { ChatLandingPage } from "@/pages/chat/chat-landing-page";
 import { TeamDemoPage } from "@/pages/dev/team-demo-page";
 import { KanbanPage } from "@/pages/kanban/kanban-page";
+import { ScheduleDetailPage } from "@/pages/schedule/schedule-detail-page";
+import { ScheduleEditPage } from "@/pages/schedule/schedule-edit-page";
+import { ScheduleListPage } from "@/pages/schedule/schedule-list-page";
 import { AppearancePage } from "@/pages/settings/appearance-page";
 import { BillingPage } from "@/pages/settings/billing-page";
 import { BrowserExtensionPage } from "@/pages/settings/browser-extension-page";
@@ -121,14 +124,18 @@ function AgentEditRoute() {
 export const MODULE_CONFIG: ModuleConfig[] = [
   {
     id: "ai",
-    label: "AI",
+    label: "Tasks",
     icon: Sparkles,
     href: "/tasks",
-    pathPrefixes: ["/tasks", "/projects", "/artifacts"],
+    pathPrefixes: ["/tasks", "/projects", "/artifacts", "/schedules"],
     position: "top",
     routes: [
       { path: "/tasks", element: <TaskNewPage /> },
       { path: "/tasks/:id", element: <TaskDetailRoute /> },
+      { path: "/schedules", element: <ScheduleListPage /> },
+      { path: "/schedules/new", element: <ScheduleEditPage /> },
+      { path: "/schedules/:id", element: <ScheduleDetailPage /> },
+      { path: "/schedules/:id/edit", element: <ScheduleEditPage /> },
       { path: "/projects", element: <Placeholder name="Projects" /> },
       { path: "/artifacts", element: <Placeholder name="Artifacts" /> },
     ],

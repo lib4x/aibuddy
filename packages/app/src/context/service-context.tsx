@@ -12,8 +12,10 @@ import type { CreditService } from "@/contracts/credit.contract";
 import type { McpService } from "@/contracts/mcp.contract";
 import type { ModelService } from "@/contracts/model.contract";
 import type { ProjectService } from "@/contracts/project.contract";
+import type { ScheduleService } from "@/contracts/schedule.contract";
 import type { SkillService } from "@/contracts/skill.contract";
 import type { TaskService } from "@/contracts/task.contract";
+import type { UploadService } from "@/contracts/upload.contract";
 import type { UserService } from "@/contracts/user.contract";
 
 interface Services {
@@ -26,11 +28,13 @@ interface Services {
   apiKey: ApiKeyService;
   browserExtension?: BrowserExtensionService;
   project: ProjectService;
+  schedule?: ScheduleService; // web-only initially; desktop wiring lands in Phase 4
   task: TaskService;
   model: ModelService;
   mcp: McpService;
   skill: SkillService;
   credit: CreditService;
+  upload?: UploadService; // web-only (admin pages); not wired on desktop
   admin?: AdminService; // web-only, optional for desktop
 }
 
@@ -67,11 +71,21 @@ export function useBrowserExtensionService() {
   return services.browserExtension;
 }
 export const useProjectService = () => useServices().project;
+export function useScheduleService() {
+  const services = useServices();
+  if (!services.schedule) throw new Error("ScheduleService is not available on this platform");
+  return services.schedule;
+}
 export const useTaskService = () => useServices().task;
 export const useModelService = () => useServices().model;
 export const useMcpService = () => useServices().mcp;
 export const useSkillService = () => useServices().skill;
 export const useCreditService = () => useServices().credit;
+export function useUploadService() {
+  const services = useServices();
+  if (!services.upload) throw new Error("UploadService is only available on web platform");
+  return services.upload;
+}
 export function useAdminService() {
   const services = useServices();
   if (!services.admin) throw new Error("AdminService is only available on web platform");

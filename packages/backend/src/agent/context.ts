@@ -76,6 +76,10 @@ export const zapvolContextSchema = z
       .custom<BrowserBridge>()
       .optional()
       .describe("Per-user bridge to the Zapvol Browser Extension; presence enables the `browser` tool"),
+    waitAndResume: z
+      .custom<(input: { delaySeconds: number; prompt: string }) => Promise<{ scheduleId: string; willRunAt: Date }>>()
+      .optional()
+      .describe("Per-request wait-and-resume closure; presence enables the `wait_and_resume` tool"),
 
     // Environment (defaults provided)
     time: z
@@ -171,6 +175,15 @@ export const zapvolContextSchema = z
       .boolean()
       .optional()
       .describe("Global skill kill switch — when true, hide L1 list and remove view_skill tool from the agent's view."),
+
+    // User-explicit skill activation cache — set on first round by
+    // `injectUserSkills`, reused by subsequent rounds to avoid re-running
+    // file IO + deps install + audit emission. Type-erased here to keep the
+    // schema tight; the populating module narrows on assignment.
+    userSkillsCache: z
+      .custom<{ reminders: string[]; failures: { skillName: string; code: string; reason: string }[] }>()
+      .optional()
+      .describe("Cached resolution of user-explicit `/skill-name` activations; populated on the first round only."),
   })
   .transform((data) => {
     // Mutate data directly — avoids spread copy so field writes (e.g. ctx.todos = ...)
@@ -186,7 +199,7 @@ export const zapvolContextSchema = z
 
       getRemindersText(): string {
         return data.reminders.length > 0
-          ? data.reminders.map((r) => `<system-reminder>\n${r}\n</system-reminder>`).join("\n")
+          ? data.reminders.map((r) => `<task_reminder>\n${r}\n</task_reminder>`).join("\n")
           : "";
       },
 

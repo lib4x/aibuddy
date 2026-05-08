@@ -1,4 +1,5 @@
 {
+  "triggeredBySchedule": "Triggered by schedule",
   "newTask": "New Task",
   "welcome": "What can I help you with?",
   "welcomeDescription": "Start a new task by typing a message below.",
@@ -76,7 +77,22 @@
     "filesAttachedDesc": "{{count}} file(s) attached to message",
     "tierRequired": "Selected model requires a higher tier",
     "toolAwaiting": "Tool awaiting input...",
-    "thinking": "Thinking..."
+    "thinking": "Thinking...",
+    "skillPicker": {
+      "title": "Activate skill",
+      "empty": "No skills available",
+      "noMatch": "No skills match {{query}}",
+      "hint": "Type a skill name after / to filter",
+      "matchCount": "{{count}} match",
+      "matchCount_other": "{{count}} matches",
+      "totalCount": "{{count}} skill",
+      "totalCount_other": "{{count}} skills",
+      "kbd": {
+        "navigate": "navigate",
+        "select": "select",
+        "cancel": "cancel"
+      }
+    }
   },
   "agentState": {
     "agent_building": "Preparing agent...",

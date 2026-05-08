@@ -13,6 +13,7 @@ import { createCreditService } from "./ipc/credit";
 import { createMcpService } from "./ipc/mcp";
 import { createModelService } from "./ipc/model";
 import { createProjectService } from "./ipc/project";
+import { createScheduleService } from "./ipc/schedule";
 import { createSkillService } from "./ipc/skill";
 import { createTaskService } from "./ipc/task";
 import { createUserService } from "./ipc/user";
@@ -31,6 +32,7 @@ const services = {
   apiKey: createApiKeyService(),
   browserExtension: createBrowserExtensionService(),
   project: createProjectService(),
+  schedule: createScheduleService(),
   task: createTaskService(),
   model: createModelService(),
   mcp: createMcpService(),

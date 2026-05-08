@@ -58,9 +58,9 @@ export function createTaskService(repo: TaskRepository, log: Logger = noopLogger
       return assertOwnership(userId, taskId);
     },
 
-    async create(userId: string, data: CreateTaskInput): Promise<CreateTaskData> {
-      const result = await repo.create(userId, data);
-      log.info("task.created", { taskId: result.task.id, userId });
+    async create(userId: string, data: CreateTaskInput, extras?: { scheduleId?: string }): Promise<CreateTaskData> {
+      const result = await repo.create(userId, data, extras);
+      log.info("task.created", { taskId: result.task.id, userId, scheduleId: extras?.scheduleId });
       return result;
     },
 

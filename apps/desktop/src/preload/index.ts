@@ -51,6 +51,16 @@ const ALLOWED_INVOKE = [
   "project:create",
   "project:update",
   "project:remove",
+  // Schedule
+  "schedule:list",
+  "schedule:get",
+  "schedule:create",
+  "schedule:update",
+  "schedule:toggle",
+  "schedule:remove",
+  "schedule:runNow",
+  "schedule:preview",
+  "schedule:listRuns",
   // MCP
   "mcp:listServers",
   "mcp:getServer",

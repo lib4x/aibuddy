@@ -21,7 +21,6 @@ export function initDatabase() {
       name TEXT NOT NULL,
       description TEXT,
       avatar TEXT,
-      emoji TEXT,
       model_id TEXT,
       instructions TEXT,
       tools TEXT,
@@ -156,6 +155,43 @@ export function initDatabase() {
 
     CREATE INDEX IF NOT EXISTS message_task_sequence_idx ON message (task_id, sequence_number);
 
+    CREATE TABLE IF NOT EXISTS schedule (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL,
+      project_id TEXT,
+      name TEXT NOT NULL,
+      kind TEXT NOT NULL DEFAULT 'new_task',
+      agent_id TEXT NOT NULL,
+      prompt TEXT NOT NULL,
+      model_id TEXT,
+      cron_expr TEXT NOT NULL,
+      cron_preset TEXT NOT NULL,
+      cron_preset_data TEXT,
+      timezone TEXT NOT NULL,
+      enabled INTEGER NOT NULL DEFAULT 1,
+      next_run_at INTEGER NOT NULL,
+      last_run_at INTEGER,
+      last_status TEXT,
+      last_task_id TEXT,
+      last_error TEXT,
+      failure_count INTEGER NOT NULL DEFAULT 0,
+      created_at INTEGER NOT NULL,
+      updated_at INTEGER NOT NULL
+    );
+
+    CREATE INDEX IF NOT EXISTS schedule_enabled_next_run_at_idx ON schedule (enabled, next_run_at);
+
+    CREATE TABLE IF NOT EXISTS schedule_run (
+      id TEXT PRIMARY KEY,
+      schedule_id TEXT NOT NULL,
+      ran_at INTEGER NOT NULL,
+      status TEXT NOT NULL,
+      task_id TEXT,
+      error_message TEXT
+    );
+
+    CREATE INDEX IF NOT EXISTS schedule_run_schedule_id_ran_at_idx ON schedule_run (schedule_id, ran_at);
+
     CREATE TABLE IF NOT EXISTS user_skill (
       id TEXT PRIMARY KEY,
       name TEXT NOT NULL,
@@ -191,6 +227,19 @@ export function initDatabase() {
     sqlite.exec(`ALTER TABLE task ADD COLUMN metadata TEXT`);
   } catch {
     // Column already exists
+  }
+
+  try {
+    sqlite.exec(`ALTER TABLE schedule ADD COLUMN last_error TEXT`);
+  } catch {
+    // Column already exists
+  }
+
+  // Drop legacy agent.emoji column if present (icon presets removed in favor of image avatars)
+  try {
+    sqlite.exec(`ALTER TABLE agent DROP COLUMN emoji`);
+  } catch {
+    // Column already absent
   }
 
   // Seed default models

@@ -23,11 +23,13 @@ const services = {
   apiKey: api.apiKey,
   browserExtension: api.browserExtension,
   project: api.project,
+  schedule: api.schedule,
   task: api.task,
   model: api.model,
   mcp: api.mcp,
   skill: api.skill,
   credit: api.credit,
+  upload: api.upload,
   admin: api.admin,
 };
 

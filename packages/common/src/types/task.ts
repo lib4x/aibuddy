@@ -84,6 +84,8 @@ export interface Task {
   isPinned: boolean;
   messageCount: number;
   usage?: AggregatedUsage;
+  /** When non-null, this task was created by a fire of this Schedule. Drives UI badge. */
+  scheduleId?: string | null;
 }
 
 /**
@@ -134,4 +136,5 @@ export interface TaskDetail {
   createdAt: number;
   updatedAt: number;
   lastMessageAt?: number;
+  scheduleId?: string | null;
 }

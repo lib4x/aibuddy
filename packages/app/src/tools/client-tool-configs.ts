@@ -10,6 +10,7 @@ import {
   ArchiveRestore,
   Brain,
   Building2,
+  Calendar,
   CheckCircle,
   CircleHelp,
   FileEdit,
@@ -70,6 +71,8 @@ export interface ClientToolConfig {
   displayMode: ToolDisplayMode;
   component?: ComponentType<ToolComponentProps>;
   inlineComponent?: ComponentType<ToolInlineComponentProps>;
+  /** Search-class tool: hide outer icon chip; tool's component renders ToolHeaderSearch which owns the entire header slot */
+  searchPill?: boolean;
 }
 
 // ── 注册表（顺序对齐 TOOL_CONFIG_METAS: core → system → advanced） ──
@@ -149,6 +152,7 @@ export const clientToolConfigs: Record<string, ClientToolConfig> = {
     icon: FileSearch,
     displayMode: "panel",
     component: FsGrep,
+    searchPill: true,
   },
   glob: {
     name: "glob",
@@ -157,6 +161,7 @@ export const clientToolConfigs: Record<string, ClientToolConfig> = {
     icon: Search,
     displayMode: "panel",
     component: FsGlob,
+    searchPill: true,
   },
 
   // ── System — execute ──
@@ -176,6 +181,7 @@ export const clientToolConfigs: Record<string, ClientToolConfig> = {
     displayMode: "panel",
     component: TavilySearchComponent,
     inlineComponent: TavilySearchInline,
+    searchPill: true,
   },
 
   exa_people_search: {
@@ -185,6 +191,7 @@ export const clientToolConfigs: Record<string, ClientToolConfig> = {
     displayMode: "panel",
     component: SearchPeopleComponent,
     inlineComponent: SearchPeopleInline,
+    searchPill: true,
   },
   exa_company_search: {
     name: "exa_company_search",
@@ -193,6 +200,7 @@ export const clientToolConfigs: Record<string, ClientToolConfig> = {
     displayMode: "panel",
     component: SearchCompaniesComponent,
     inlineComponent: SearchCompaniesInline,
+    searchPill: true,
   },
 
   // ── System — tool search ──
@@ -296,6 +304,14 @@ export const clientToolConfigs: Record<string, ClientToolConfig> = {
     icon: CheckCircle,
     displayMode: "inline",
     inlineComponent: CompleteTeamTaskInline,
+  },
+
+  // ── Advanced — Wait-and-Resume (Case C) ──
+  wait_and_resume: {
+    name: "wait_and_resume",
+    displayName: "wait_and_resume",
+    icon: Calendar,
+    displayMode: "inline",
   },
 };
 

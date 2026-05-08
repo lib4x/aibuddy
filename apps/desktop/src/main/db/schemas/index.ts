@@ -4,6 +4,7 @@ export * from "./chat";
 export * from "./mcp";
 export * from "./model";
 export * from "./project";
+export * from "./schedule";
 export * from "./skill";
 export * from "./task";
 export * from "./user";

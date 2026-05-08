@@ -23,7 +23,7 @@ import { useAbortTask, useTask, useTaskMessages } from "@/hooks/queries/use-task
 import { useTaskUIActions } from "@/stores/task-ui-store";
 
 import { TaskConversation } from "./components/task-conversation";
-import { TaskHeader } from "./components/task-header";
+import { TaskHeader, type ScheduleTriggerInfo } from "./components/task-header";
 import { TaskInput } from "./components/task-input";
 import { TaskToolModal } from "./components/task-tool-modal";
 import { TaskToolWorkspace } from "./components/task-tool-workspace";
@@ -73,8 +73,25 @@ export function TaskDetailPage({ id }: TaskDetailPageProps) {
       isActive={task.isActive}
       historicMessages={messagesResult?.messages ?? []}
       streamStatus={messagesResult?.streamStatus ?? "not_found"}
+      scheduleTrigger={readScheduleTrigger(messagesResult?.messages ?? [])}
     />
   );
+}
+
+/**
+ * Extract the schedule-trigger marker that fire-handler embeds in the first user
+ * message metadata. Defensive runtime narrowing — metadata is `Record<string, unknown>`.
+ */
+function readScheduleTrigger(messages: MessageData[]): ScheduleTriggerInfo | null {
+  const first = messages.find((m) => m.role === "user");
+  const metadata = first?.metadata;
+  if (!metadata || typeof metadata !== "object") return null;
+  const ts = (metadata as Record<string, unknown>).triggerSource;
+  if (!ts || typeof ts !== "object") return null;
+  const t = ts as Record<string, unknown>;
+  if (t.kind !== "schedule") return null;
+  if (typeof t.scheduleId !== "string" || typeof t.scheduleName !== "string") return null;
+  return { scheduleId: t.scheduleId, scheduleName: t.scheduleName };
 }
 
 // ============================================================================
@@ -114,9 +131,17 @@ interface TaskDetailContentProps {
   isActive: boolean;
   historicMessages: MessageData[];
   streamStatus: TaskStreamStatus;
+  scheduleTrigger: ScheduleTriggerInfo | null;
 }
 
-function TaskDetailContent({ id, title, isActive, historicMessages, streamStatus }: TaskDetailContentProps) {
+function TaskDetailContent({
+  id,
+  title,
+  isActive,
+  historicMessages,
+  streamStatus,
+  scheduleTrigger,
+}: TaskDetailContentProps) {
   const abortTask = useAbortTask();
   const queryClient = useQueryClient();
   const { handleDataEvent } = useTaskEvents(id);
@@ -253,7 +278,14 @@ function TaskDetailContent({ id, title, isActive, historicMessages, streamStatus
     <div className="flex min-w-0 flex-1 flex-row overflow-hidden">
       {/* 左侧：对话区 */}
       <div className="flex min-w-0 flex-1 flex-col">
-        <TaskHeader taskId={id} title={title} isActive={isActive} isStreaming={isStreaming} usage={taskUsage} />
+        <TaskHeader
+          taskId={id}
+          title={title}
+          isActive={isActive}
+          isStreaming={isStreaming}
+          usage={taskUsage}
+          scheduleTrigger={scheduleTrigger}
+        />
         <TaskConversation messages={messages} status={status} addToolOutput={addToolOutput} />
         <div className="shrink-0 pt-2">
           <div className="mx-auto w-full max-w-3xl">

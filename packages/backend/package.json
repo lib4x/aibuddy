@@ -24,6 +24,7 @@
     "@tavily/core": "^0.7.1",
     "@zapvol/common": "workspace:*",
     "ai": "^6.0.134",
+    "cron-parser": "^5.5.0",
     "exa-js": "^2.11.0",
     "fast-glob": "^3.3.3",
     "gray-matter": "^4.0.3",

@@ -32,7 +32,7 @@ export function createTaskRepository(db: Database): TaskRepository {
       return toTaskDetail(row);
     },
 
-    async create(userId, data: CreateTaskInput) {
+    async create(userId, data: CreateTaskInput, extras) {
       return db.transaction(async (tx) => {
         const [newTask] = await tx
           .insert(task)
@@ -41,6 +41,7 @@ export function createTaskRepository(db: Database): TaskRepository {
             projectId: data.projectId ?? null,
             messageCount: 1,
             lastMessageAt: new Date(),
+            scheduleId: extras?.scheduleId ?? null,
           })
           .returning();
 
