@@ -11,14 +11,26 @@
     "trigger": "Trigger",
     "prompt": "Prompt",
     "viewTask": "View task",
-    "loadMore": "Load more"
+    "loadMore": "Load more",
+    "last7Days": {
+      "title": "Last 7 days",
+      "fires": "Fires",
+      "success": "Success",
+      "failed": "Failed",
+      "successRate": "Success rate",
+      "skippedNote": "{{count}} skipped (quota or disabled)"
+    }
   },
   "list": {
     "empty": "No schedules yet. Create your first one to run agents on a cron.",
+    "allContinuations": "Only one-shot continuation schedules exist (created by agents via wait_and_resume).",
+    "showContinuations": "Show {{count}} continuation schedules",
+    "hideContinuations": "Hide {{count}} continuation schedules",
     "nextRun": "Next run",
     "lastRun": "Last run",
     "neverRun": "Never run",
     "status": {
+      "running": "Running",
       "success": "Succeeded",
       "failed": "Failed",
       "skipped_disabled": "Skipped (disabled)",
@@ -28,6 +40,9 @@
     "actions": "Actions",
     "openLastTask": "Open last task",
     "runNow": "Run now",
+    "runNowPending": "Dispatching…",
+    "runNowSuccess": "Task dispatched",
+    "runNowError": "Dispatch failed",
     "edit": "Edit",
     "delete": "Delete",
     "confirmDelete": "Delete this schedule? This cannot be undone."
@@ -40,15 +55,21 @@
     "prompt": "Prompt",
     "promptPlaceholder": "What should the agent do every run?",
     "timezone": "Timezone",
+    "timezonePlaceholder": "Select timezone",
+    "timezoneSearch": "Search timezones…",
+    "timezoneNoMatch": "No timezone found",
     "failureThreshold": "Auto-disable after N failures",
-    "failureThresholdHint": "Empty = use system default (5). Range 1-100.",
-    "trigger": "Trigger",
+    "failureThresholdHint": "Empty = use system default (5). Range 1–100.",
+    "trigger": "When",
+    "advanced": "Advanced",
     "save": "Save",
     "create": "Create schedule",
     "saving": "Saving…",
     "cancel": "Cancel"
   },
   "cron": {
+    "frequency": "Frequency",
+    "or": "or",
     "preset": {
       "hourly": "Hourly",
       "daily": "Daily",
@@ -58,15 +79,25 @@
       "custom": "Custom"
     },
     "minute": "Minute",
+    "customMinute": "Or custom minute:",
     "time": "Time",
-    "dayOfWeek": "Day",
+    "dayOfWeek": "Day of week",
     "dayOfMonth": "Day of month",
-    "intervalMinutes": "Interval (minutes)",
+    "intervalMinutes": "Interval",
+    "everyNMinutes": "Every {{n}} min",
     "expression": "Cron expression",
     "expressionHint": "Standard 5-field: minute hour day month weekday",
     "preview": "Next runs",
     "previewLoading": "Computing…",
-    "previewInvalid": "Invalid expression"
+    "previewInvalid": "Invalid expression",
+    "summary": {
+      "hourly": "Every hour at :{{minute}}",
+      "daily": "Every day at {{time}}",
+      "weekly": "Every {{day}} at {{time}}",
+      "monthly": "Day {{day}} of every month at {{time}}",
+      "interval": "Every {{n}} minutes",
+      "custom": "Custom expression"
+    }
   },
   "weekday": {
     "0": "Sunday",
@@ -75,6 +106,15 @@
     "3": "Wednesday",
     "4": "Thursday",
     "5": "Friday",
-    "6": "Saturday"
+    "6": "Saturday",
+    "short": {
+      "0": "Sun",
+      "1": "Mon",
+      "2": "Tue",
+      "3": "Wed",
+      "4": "Thu",
+      "5": "Fri",
+      "6": "Sat"
+    }
   }
 }

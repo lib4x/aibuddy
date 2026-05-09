@@ -40,6 +40,7 @@ import type { ToolComponentProps, ToolDisplayMode, ToolInlineComponentProps } fr
 import AskUserQuestionComponent, { AskUserQuestionInlineComponent } from "@/tools/components/ask-user-question";
 import { CompleteInlineComponent } from "@/tools/components/complete";
 import { ConfirmComponent, ConfirmInlineComponent } from "@/tools/components/confirm";
+import { DraftScheduleInlineComponent } from "@/tools/components/draft-schedule";
 import { SearchCompaniesComponent, SearchCompaniesInline } from "@/tools/components/exa-company-search";
 import { SearchPeopleComponent, SearchPeopleInline } from "@/tools/components/exa-people-search";
 import { FsEditFileComponent } from "@/tools/components/fs-edit-file";
@@ -325,6 +326,15 @@ export const clientToolConfigs: Record<string, ClientToolConfig> = {
     displayName: "wait_and_resume",
     icon: Calendar,
     displayMode: "inline",
+  },
+
+  // ── Advanced — Draft Schedule (HITL: agent proposes, user confirms in chat) ──
+  draft_schedule: {
+    name: "draft_schedule",
+    displayName: "draft_schedule",
+    icon: Calendar,
+    displayMode: "hitl",
+    inlineComponent: DraftScheduleInlineComponent,
   },
 
   // ── Advanced — Kanban (5 tool names) ──

@@ -54,6 +54,18 @@ export interface MarkRunData {
   failureDelta: "reset" | "increment" | "keep";
 }
 
+/**
+ * Updates the terminal status of an in-flight `running` schedule_run after
+ * the agent task's stream finishes. Also updates the schedule snapshot's
+ * `lastStatus` / `lastError` / `failureCount` so the list page reflects the
+ * final outcome without needing to join through schedule_run.
+ */
+export interface UpdateRunData {
+  status: ScheduleLastStatus;
+  errorMessage: string | null;
+  failureDelta: "reset" | "increment" | "keep";
+}
+
 export interface ScheduleRepository {
   list(userId: string): Promise<Schedule[]>;
   get(userId: string, id: string): Promise<Schedule | null>;
@@ -66,10 +78,30 @@ export interface ScheduleRepository {
   create(data: NewScheduleData): Promise<Schedule>;
   update(id: string, data: UpdateScheduleData): Promise<Schedule>;
   remove(id: string): Promise<void>;
-  /** Updates schedule row + appends one entry to the schedule_run audit log. */
-  markRun(id: string, data: MarkRunData): Promise<void>;
+  /**
+   * Updates schedule row + appends one entry to the schedule_run audit log.
+   * Returns the inserted run row's id so the caller can later flip the row
+   * from `running` → `success`/`failed` via {@link updateRun} when the
+   * agent task's stream completes.
+   */
+  markRun(id: string, data: MarkRunData): Promise<{ runId: string }>;
+  /**
+   * Update an existing schedule_run row's terminal status. Also reconciles
+   * the schedule snapshot (lastStatus / lastError / failureCount) so the
+   * list page reflects the new status — but only when the run being updated
+   * is still the latest one for the schedule (preserves correct snapshot
+   * under concurrent fires).
+   */
+  updateRun(runId: string, data: UpdateRunData): Promise<void>;
   /** Read history of fires (most-recent first). Cap at limit; offset for pagination. */
   listRuns(scheduleId: string, options?: { limit?: number; offset?: number }): Promise<ScheduleRun[]>;
+  /**
+   * All schedule_run rows currently in `running` status across the entire
+   * table — used at server boot to detect orphans (runs whose drain promise
+   * was lost when the previous process died) so reconcile can flip them to
+   * a terminal state.
+   */
+  findRunningRuns(): Promise<ScheduleRun[]>;
   /**
    * Count continuation-kind schedules pointing at the given parent task.
    * Used by the wait_and_resume guardrails: total cap + sliding window rate limit.

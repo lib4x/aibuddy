@@ -57,6 +57,7 @@
   },
   "sidebar": {
     "tasks": "任务",
+    "schedules": "定时任务",
     "projects": "项目",
     "artifacts": "产物",
     "comingSoon": "即将上线..."

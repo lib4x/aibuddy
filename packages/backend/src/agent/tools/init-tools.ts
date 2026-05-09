@@ -11,6 +11,7 @@ import { askUserQuestionServerConfig } from "./ask-user-question.tool";
 import { browserServerConfig } from "./browser.tool";
 import { completeServerConfig } from "./complete.tool";
 import { confirmServerConfig } from "./confirm.tool";
+import { draftScheduleServerConfig } from "./draft_schedule.tool";
 import { exaCompanySearchServerConfig, exaPeopleSearchServerConfig } from "./exa-search.tool";
 import { filesystemServerConfig } from "./filesystem.tool";
 import { kanbanServerConfig } from "./kanban.tool";
@@ -56,6 +57,7 @@ export function initToolRegistry() {
   toolRegistry.register(kanbanServerConfig);
   toolRegistry.register(teamServerConfig);
   toolRegistry.register(waitAndResumeServerConfig);
+  toolRegistry.register(draftScheduleServerConfig);
 
   // Tool name → config key mappings (derived from shared TOOL_KEY_TO_NAMES
   // in @zapvol/common — single source of truth for both backend registry and
@@ -92,4 +94,4 @@ export const ALL_TOOL_KEYS = [
  * Tool keys pending independent testing — not included in ALL_TOOL_KEYS yet.
  * Import individually when testing: task (subagent spawning).
  */
-export const EXPERIMENTAL_TOOL_KEYS = ["task", "team", "wait_and_resume"] as const;
+export const EXPERIMENTAL_TOOL_KEYS = ["task", "team", "wait_and_resume", "draft_schedule"] as const;

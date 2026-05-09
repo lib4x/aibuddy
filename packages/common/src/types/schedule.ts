@@ -20,7 +20,7 @@ export interface CronPresetData {
   minute?: number;
 }
 
-export type ScheduleLastStatus = "success" | "failed" | "skipped_disabled" | "skipped_quota";
+export type ScheduleLastStatus = "running" | "success" | "failed" | "skipped_disabled" | "skipped_quota";
 
 /**
  * Schedule trigger semantics.

@@ -35,10 +35,21 @@ export interface ScheduleRunActionInput {
   parentTaskId: string | null;
 }
 
+export interface ScheduleRunActionResult {
+  taskId: string;
+  /**
+   * Promise that resolves when the agent task's stream finishes. Optional —
+   * platforms that execute synchronously (or don't expose a drain) can omit
+   * it; the run row will just stay in `running` status forever in that case.
+   * Server uses `drainSseBody`'s promise here.
+   */
+  drainPromise?: Promise<void>;
+}
+
 export interface ScheduleFireDeps {
   repo: ScheduleRepository;
   scheduler: Scheduler;
-  runAction: (input: ScheduleRunActionInput) => Promise<{ taskId: string }>;
+  runAction: (input: ScheduleRunActionInput) => Promise<ScheduleRunActionResult>;
   /** Returns false → skip this fire with status "skipped_quota" (no failure count bump). */
   hasQuota?: (userId: string) => Promise<boolean>;
   /** Auto-disable threshold for consecutive failures. Default 5. */
@@ -61,13 +72,25 @@ export function createScheduleFireHandler(deps: ScheduleFireDeps): ScheduleFireH
       return;
     }
 
+    const nextRunAt = computeNextRun(row.cronExpr, row.timezone).getTime();
+
     if (!row.enabled) {
+      // Disabled schedules normally don't fire. Reaching here means either
+      // BullMQ had a stale entry the toggle/cancel path missed, OR the user
+      // clicked Run-now on an already-disabled schedule. Audit the skip so
+      // the user sees why nothing happened, then make sure no future fires.
+      await deps.repo.markRun(scheduleId, {
+        status: "skipped_disabled",
+        taskId: null,
+        ranAt: Date.now(),
+        nextRunAt,
+        errorMessage: null,
+        failureDelta: "keep",
+      });
       log.info("schedule.fire_skipped_disabled", { scheduleId });
       await deps.scheduler.cancel(scheduleId);
       return;
     }
-
-    const nextRunAt = computeNextRun(row.cronExpr, row.timezone).getTime();
 
     if (deps.hasQuota) {
       const ok = await deps.hasQuota(row.userId);
@@ -86,7 +109,7 @@ export function createScheduleFireHandler(deps: ScheduleFireDeps): ScheduleFireH
     }
 
     try {
-      const { taskId } = await deps.runAction({
+      const { taskId, drainPromise } = await deps.runAction({
         userId: row.userId,
         agentId: row.agentId,
         prompt: row.prompt,
@@ -97,17 +120,20 @@ export function createScheduleFireHandler(deps: ScheduleFireDeps): ScheduleFireH
         kind: row.kind,
         parentTaskId: row.parentTaskId ?? null,
       });
-      await deps.repo.markRun(scheduleId, {
-        status: "success",
+      // failureDelta="keep" — actual outcome decided by drain → updateRun.
+      const { runId } = await deps.repo.markRun(scheduleId, {
+        status: "running",
         taskId,
         ranAt: Date.now(),
         nextRunAt,
         errorMessage: null,
-        failureDelta: "reset",
+        failureDelta: "keep",
       });
-      log.info("schedule.fired", { scheduleId, taskId, kind: row.kind });
+      log.info("schedule.fired", { scheduleId, taskId, runId, kind: row.kind });
 
-      // runsRemaining countdown: decrement on every successful run; auto-disable at 0.
+      // runsRemaining countdown: decrement on every successful dispatch; auto-disable at 0.
+      // Decrementing here (not on terminal success) matches the semantic
+      // "runs remaining" = "how many times will this fire" — we already fired.
       if (row.runsRemaining != null) {
         const newRemaining = row.runsRemaining - 1;
         if (newRemaining <= 0) {
@@ -117,6 +143,30 @@ export function createScheduleFireHandler(deps: ScheduleFireDeps): ScheduleFireH
         } else {
           await deps.repo.update(scheduleId, { runsRemaining: newRemaining });
         }
+      }
+
+      // No drainPromise → row stays `running` until reconcile() sweeps it.
+      if (drainPromise) {
+        drainPromise
+          .then(() =>
+            deps.repo.updateRun(runId, { status: "success", errorMessage: null, failureDelta: "reset" }),
+          )
+          .catch((err) => {
+            const message = err instanceof Error ? err.message : String(err);
+            log.error("schedule.run_drain_failed", { scheduleId, runId, taskId, error: message });
+            return deps.repo.updateRun(runId, {
+              status: "failed",
+              errorMessage: truncateError(message),
+              failureDelta: "increment",
+            });
+          })
+          .catch((err) => {
+            log.error("schedule.update_run_failed", {
+              scheduleId,
+              runId,
+              error: err instanceof Error ? err.message : String(err),
+            });
+          });
       }
     } catch (err) {
       const newFailureCount = row.failureCount + 1;

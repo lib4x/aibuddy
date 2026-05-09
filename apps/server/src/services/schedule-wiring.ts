@@ -87,13 +87,14 @@ export function buildScheduleSubsystem(deps: BuildDeps): ScheduleSubsystem {
         message,
       });
 
-      if (response.body) {
-        await drainSseBody(response.body, log);
-      } else {
+      // fireHandler chains drainPromise → updateRun; no-body case skips that.
+      if (!response.body) {
         log.warn("schedule.run_no_body", { taskId: targetTaskId, userId: input.userId });
+        return { taskId: targetTaskId };
       }
 
-      return { taskId: targetTaskId };
+      const drainPromise = drainSseBody(response.body, log);
+      return { taskId: targetTaskId, drainPromise };
     },
   });
 

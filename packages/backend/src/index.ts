@@ -39,6 +39,7 @@ export type {
   NewScheduleData,
   UpdateScheduleData,
   MarkRunData,
+  UpdateRunData,
 } from "./repositories/schedule-repository";
 export type {
   KanbanRepository,

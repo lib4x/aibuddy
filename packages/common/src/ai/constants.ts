@@ -82,6 +82,13 @@ export const TOOL_NAME_TEAM = "team" as const;
 /** Config key + tool name — single tool, agent uses to pause then resume the task */
 export const TOOL_NAME_WAIT_AND_RESUME = "wait_and_resume" as const;
 
+// ============================================================
+// 定时任务草稿工具（Draft Schedule — agent 提交草稿，用户在 chat 内 HITL 确认创建）
+// ============================================================
+
+/** Config key + tool name — agent proposes a recurring schedule, user approves inline */
+export const TOOL_NAME_DRAFT_SCHEDULE = "draft_schedule" as const;
+
 /** Lead-only: spawn a team with members */
 export const TOOL_NAME_SPAWN_TEAM = "spawn_team" as const;
 /** Lead-only: dissolve a running team */
@@ -139,7 +146,8 @@ export type ToolName =
   | typeof TOOL_NAME_SEND_TEAM_MESSAGE
   | typeof TOOL_NAME_CLAIM_TASK
   | typeof TOOL_NAME_COMPLETE_TEAM_TASK
-  | typeof TOOL_NAME_WAIT_AND_RESUME;
+  | typeof TOOL_NAME_WAIT_AND_RESUME
+  | typeof TOOL_NAME_DRAFT_SCHEDULE;
 
 // ============================================================
 // 工具名称数组（用于验证和迭代）
@@ -358,6 +366,14 @@ export const TOOL_CONFIG_METAS: readonly ToolConfigMeta[] = [
     group: "advanced",
     icon: "mdi:clock-time-four-outline",
   },
+  {
+    key: TOOL_NAME_DRAFT_SCHEDULE,
+    label: "Draft Schedule",
+    description:
+      "Let the agent propose a recurring scheduled task; the user confirms in-chat before it is actually created",
+    group: "advanced",
+    icon: "mdi:calendar-plus",
+  },
 ] as const;
 
 export const TOOL_GROUPS: readonly ToolGroup[] = ["core", "system", "advanced"] as const;
@@ -434,6 +450,7 @@ export const TOOL_KEY_TO_NAMES: Record<string, readonly string[]> = {
     TOOL_NAME_COMPLETE_TEAM_TASK,
   ],
   [TOOL_NAME_WAIT_AND_RESUME]: [TOOL_NAME_WAIT_AND_RESUME],
+  [TOOL_NAME_DRAFT_SCHEDULE]: [TOOL_NAME_DRAFT_SCHEDULE],
 };
 
 /**

@@ -8,7 +8,13 @@ import type {
   ScheduleLastStatus,
   ScheduleRun,
 } from "@zapvol/common";
-import type { MarkRunData, NewScheduleData, ScheduleRepository, UpdateScheduleData } from "@zapvol/backend";
+import type {
+  MarkRunData,
+  NewScheduleData,
+  ScheduleRepository,
+  UpdateRunData,
+  UpdateScheduleData,
+} from "@zapvol/backend";
 
 import type { DesktopDatabase } from "../db";
 import { scheduleRun as scheduleRunTable, schedule as scheduleTable } from "../db/schemas";
@@ -167,6 +173,7 @@ export function createScheduleRepository(db: DesktopDatabase): ScheduleRepositor
       if (data.failureDelta === "reset") updates.failureCount = 0;
       else if (data.failureDelta === "increment") updates.failureCount = sql`${scheduleTable.failureCount} + 1`;
 
+      const runId = crypto.randomUUID();
       // SQLite better-sqlite3 is synchronous; drizzle's tx callback runs inline.
       // Both writes happen or neither.
       await db.transaction(async (tx) => {
@@ -176,13 +183,44 @@ export function createScheduleRepository(db: DesktopDatabase): ScheduleRepositor
           .run();
         tx.insert(scheduleRunTable)
           .values({
-            id: crypto.randomUUID(),
+            id: runId,
             scheduleId: id,
             ranAt: data.ranAt,
             status: data.status,
             taskId: data.taskId,
             errorMessage: data.errorMessage,
           })
+          .run();
+      });
+      return { runId };
+    },
+
+    async updateRun(runId, data: UpdateRunData) {
+      await db.transaction(async (tx) => {
+        const run = tx
+          .select({ scheduleId: scheduleRunTable.scheduleId, ranAt: scheduleRunTable.ranAt })
+          .from(scheduleRunTable)
+          .where(eq(scheduleRunTable.id, runId))
+          .get();
+        if (!run) return;
+
+        tx.update(scheduleRunTable)
+          .set({ status: data.status, errorMessage: data.errorMessage })
+          .where(eq(scheduleRunTable.id, runId))
+          .run();
+
+        const snapUpdates: Record<string, unknown> = {
+          updatedAt: Date.now(),
+          lastStatus: data.status,
+          lastError: data.errorMessage,
+        };
+        if (data.failureDelta === "reset") snapUpdates.failureCount = 0;
+        else if (data.failureDelta === "increment")
+          snapUpdates.failureCount = sql`${scheduleTable.failureCount} + 1`;
+
+        tx.update(scheduleTable)
+          .set(snapUpdates as typeof scheduleTable.$inferInsert)
+          .where(and(eq(scheduleTable.id, run.scheduleId), eq(scheduleTable.lastRunAt, run.ranAt)))
           .run();
       });
     },
@@ -198,6 +236,11 @@ export function createScheduleRepository(db: DesktopDatabase): ScheduleRepositor
         .limit(limit)
         .offset(offset)
         .all();
+      return rows.map(toScheduleRun);
+    },
+
+    async findRunningRuns() {
+      const rows = db.select().from(scheduleRunTable).where(eq(scheduleRunTable.status, "running")).all();
       return rows.map(toScheduleRun);
     },
 

@@ -230,13 +230,38 @@ export function createScheduleService(
       return repo.listRuns(id, options);
     },
 
-    /** Reconcile all enabled schedules into the scheduler at server boot. */
+    /**
+     * Server-boot reconciliation. Two responsibilities:
+     *
+     *   1. Re-upsert every enabled schedule into the scheduler so cron entries
+     *      survive a process restart (BullMQ persists them, but desktop's
+     *      in-process scheduler doesn't).
+     *
+     *   2. Sweep orphan `running` schedule_run rows. These rows were left
+     *      behind when the previous process died with a drainPromise still
+     *      in flight — nobody will ever call updateRun for them. We flip them
+     *      to `failed` with `failureDelta="keep"` so the audit log accurately
+     *      reflects "this run did not complete", but a server restart doesn't
+     *      bump the schedule's failureCount toward auto-disable.
+     */
     async reconcile(): Promise<void> {
-      const rows = await repo.findEnabled();
-      for (const row of rows) {
-        await scheduler.upsert(row.id, row.cronExpr, row.timezone);
-      }
+      const [rows, orphans] = await Promise.all([repo.findEnabled(), repo.findRunningRuns()]);
+
+      await Promise.all(rows.map((row) => scheduler.upsert(row.id, row.cronExpr, row.timezone)));
       log.info("schedule.reconciled", { count: rows.length });
+
+      if (orphans.length > 0) {
+        log.warn("schedule.orphan_runs_swept", { count: orphans.length });
+        await Promise.all(
+          orphans.map((run) =>
+            repo.updateRun(run.id, {
+              status: "failed",
+              errorMessage: "Server restarted before this run completed",
+              failureDelta: "keep",
+            }),
+          ),
+        );
+      }
     },
   };
 }

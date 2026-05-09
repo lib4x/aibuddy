@@ -5,8 +5,9 @@
  *   - missing schedule → cancels stale scheduler entry
  *   - disabled schedule → cancels + no markRun
  *   - quota fails → markRun(skipped_quota), no runAction call
- *   - happy path → markRun(success, taskId, reset)
- *   - runAction throws → markRun(failed, errorMessage, increment)
+ *   - happy path → markRun(running, taskId, keep) + drainPromise → updateRun(success, reset)
+ *   - drain fails → updateRun(failed, increment, errorMessage)
+ *   - runAction throws (dispatch fails) → markRun(failed, errorMessage, increment)
  *   - failureCount crosses threshold → auto-disable + scheduler.cancel
  */
 
@@ -15,7 +16,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { Schedule } from "@zapvol/common";
 
 import type { Scheduler } from "../../infra/scheduler";
-import type { MarkRunData, ScheduleRepository } from "../../repositories/schedule-repository";
+import type { MarkRunData, ScheduleRepository, UpdateRunData } from "../../repositories/schedule-repository";
 import { createScheduleFireHandler } from "../schedule-fire-handler";
 
 function makeSchedule(overrides: Partial<Schedule> = {}): Schedule {
@@ -47,7 +48,8 @@ function makeSchedule(overrides: Partial<Schedule> = {}): Schedule {
 
 interface MockState {
   byId: Map<string, Schedule>;
-  markRunCalls: Array<{ id: string; data: MarkRunData }>;
+  markRunCalls: Array<{ id: string; data: MarkRunData; runId: string }>;
+  updateRunCalls: Array<{ runId: string; data: UpdateRunData }>;
   updateCalls: Array<{ id: string; patch: Record<string, unknown> }>;
   cancelCalls: string[];
 }
@@ -55,6 +57,9 @@ interface MockState {
 function makeRepo(state: MockState): ScheduleRepository {
   return {
     async listRuns() {
+      return [];
+    },
+    async findRunningRuns() {
       return [];
     },
     async countContinuations() {
@@ -95,9 +100,10 @@ function makeRepo(state: MockState): ScheduleRepository {
       state.byId.delete(id);
     },
     async markRun(id, data) {
-      state.markRunCalls.push({ id, data });
+      const runId = `run-${state.markRunCalls.length + 1}`;
+      state.markRunCalls.push({ id, data, runId });
       const cur = state.byId.get(id);
-      if (!cur) return;
+      if (!cur) return { runId };
       const next: Schedule = {
         ...cur,
         lastStatus: data.status,
@@ -113,6 +119,10 @@ function makeRepo(state: MockState): ScheduleRepository {
               : cur.failureCount,
       };
       state.byId.set(id, next);
+      return { runId };
+    },
+    async updateRun(runId, data) {
+      state.updateRunCalls.push({ runId, data });
     },
   };
 }
@@ -132,6 +142,7 @@ function makeState(initial: Schedule[] = []): MockState {
   return {
     byId: new Map(initial.map((s) => [s.id, s])),
     markRunCalls: [],
+    updateRunCalls: [],
     updateCalls: [],
     cancelCalls: [],
   };
@@ -152,7 +163,7 @@ describe("createScheduleFireHandler", () => {
     expect(state.markRunCalls).toHaveLength(0);
   });
 
-  it("disabled schedule: cancels + no markRun + no runAction", async () => {
+  it("disabled schedule: cancels + audits skipped_disabled + no runAction", async () => {
     const state = makeState([makeSchedule({ enabled: false })]);
     const runAction = vi.fn();
     const fire = createScheduleFireHandler({
@@ -164,7 +175,13 @@ describe("createScheduleFireHandler", () => {
     await fire("sched-1");
 
     expect(state.cancelCalls).toEqual(["sched-1"]);
-    expect(state.markRunCalls).toHaveLength(0);
+    expect(state.markRunCalls).toHaveLength(1);
+    expect(state.markRunCalls[0].data).toMatchObject({
+      status: "skipped_disabled",
+      taskId: null,
+      failureDelta: "keep",
+      errorMessage: null,
+    });
     expect(runAction).not.toHaveBeenCalled();
   });
 
@@ -187,7 +204,7 @@ describe("createScheduleFireHandler", () => {
     expect(state.markRunCalls[0].data.errorMessage).toBeNull();
   });
 
-  it("happy path: runAction → markRun(success, reset)", async () => {
+  it("happy path: runAction → markRun(running, keep) without drain", async () => {
     const state = makeState([makeSchedule({ failureCount: 3 })]);
     const runAction = vi.fn().mockResolvedValue({ taskId: "task-77" });
     const fire = createScheduleFireHandler({
@@ -208,12 +225,62 @@ describe("createScheduleFireHandler", () => {
       scheduleName: "test",
     });
 
+    // Dispatch records `running` with failureDelta="keep" — actual outcome is
+    // resolved later via updateRun when drainPromise settles.
     expect(state.markRunCalls).toHaveLength(1);
     expect(state.markRunCalls[0].data).toMatchObject({
-      status: "success",
+      status: "running",
       taskId: "task-77",
-      failureDelta: "reset",
+      failureDelta: "keep",
       errorMessage: null,
+    });
+    // No drainPromise → no terminal updateRun.
+    expect(state.updateRunCalls).toHaveLength(0);
+  });
+
+  it("drain succeeds: updateRun(success, reset) called after fire returns", async () => {
+    const state = makeState([makeSchedule({ failureCount: 2 })]);
+    const drainPromise = Promise.resolve();
+    const runAction = vi.fn().mockResolvedValue({ taskId: "task-77", drainPromise });
+    const fire = createScheduleFireHandler({
+      repo: makeRepo(state),
+      scheduler: makeScheduler(state),
+      runAction,
+    });
+
+    await fire("sched-1");
+    // Yield to drain's .then chain.
+    await new Promise((r) => setTimeout(r, 0));
+
+    expect(state.markRunCalls).toHaveLength(1);
+    expect(state.markRunCalls[0].data.status).toBe("running");
+    expect(state.updateRunCalls).toHaveLength(1);
+    expect(state.updateRunCalls[0]).toMatchObject({
+      runId: state.markRunCalls[0].runId,
+      data: { status: "success", failureDelta: "reset", errorMessage: null },
+    });
+  });
+
+  it("drain rejects: updateRun(failed, increment, errorMessage)", async () => {
+    const state = makeState([makeSchedule()]);
+    const drainPromise = Promise.reject(new Error("stream broken"));
+    // Prevent unhandled-rejection noise — we hand this promise to fireHandler.
+    drainPromise.catch(() => {});
+    const runAction = vi.fn().mockResolvedValue({ taskId: "task-99", drainPromise });
+    const fire = createScheduleFireHandler({
+      repo: makeRepo(state),
+      scheduler: makeScheduler(state),
+      runAction,
+    });
+
+    await fire("sched-1");
+    await new Promise((r) => setTimeout(r, 0));
+
+    expect(state.updateRunCalls).toHaveLength(1);
+    expect(state.updateRunCalls[0].data).toMatchObject({
+      status: "failed",
+      failureDelta: "increment",
+      errorMessage: "stream broken",
     });
   });
 

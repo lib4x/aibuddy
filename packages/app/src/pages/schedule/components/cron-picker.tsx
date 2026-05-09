@@ -4,10 +4,20 @@ import { useTranslation } from "react-i18next";
 import { cronToPreset, presetToCron, type CronPreset, type CronPresetData } from "@zapvol/common";
 
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { cn } from "@/lib/utils";
 import { usePreviewCron } from "@/hooks/queries/use-schedule";
+
+import { getCronSummary } from "./cron-summary";
+import { formatRelativeTime } from "./relative-time";
+import { TimeField } from "./time-field";
 
 export interface CronPickerValue {
   cronExpr: string;
@@ -23,12 +33,10 @@ interface Props {
 
 const PRESETS: CronPreset[] = ["hourly", "daily", "weekly", "monthly", "interval", "custom"];
 const INTERVAL_OPTIONS = [1, 5, 10, 15, 20, 30] as const;
+const WEEKDAYS = [0, 1, 2, 3, 4, 5, 6] as const;
+/** 1-28 only: avoids 29-31 month-edge skips (Feb especially). "Last day of month" support is tracked separately. */
+const MONTH_DAYS = Array.from({ length: 28 }, (_, i) => i + 1);
 
-/**
- * Tabs for hourly/daily/weekly/monthly/interval/custom.
- * Generates `cronExpr` from preset+data on every change; in custom mode the user
- * types the expression directly. Live preview hits POST /api/schedules/preview.
- */
 export function CronPicker({ value, onChange, timezone }: Props) {
   const { t } = useTranslation("schedule");
 
@@ -51,7 +59,6 @@ export function CronPicker({ value, onChange, timezone }: Props) {
       const cronExpr = presetToCron(value.cronPreset, data);
       onChange({ cronExpr, cronPreset: value.cronPreset, cronPresetData: data });
     } catch {
-      // invalid combo, just hold the data
       onChange({ ...value, cronPresetData: data });
     }
   }
@@ -62,7 +69,7 @@ export function CronPicker({ value, onChange, timezone }: Props) {
   }
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-4">
       <Tabs value={value.cronPreset} onValueChange={(v) => setPreset(v as CronPreset)}>
         <TabsList className="w-full">
           {PRESETS.map((p) => (
@@ -73,131 +80,199 @@ export function CronPicker({ value, onChange, timezone }: Props) {
         </TabsList>
 
         <TabsContent value="hourly" className="pt-3">
-          <Label>{t("cron.minute")}</Label>
-          <Input
-            type="number"
-            min={0}
-            max={59}
-            value={value.cronPresetData.minute ?? 0}
-            onChange={(e) => setData({ minute: clamp(Number(e.target.value), 0, 59) })}
-          />
+          <Row label={t("cron.minute")}>
+            <MinuteWheel minute={value.cronPresetData.minute ?? 0} onChange={(minute) => setData({ minute })} />
+          </Row>
         </TabsContent>
 
-        <TabsContent value="daily" className="space-y-2 pt-3">
-          <Label>{t("cron.time")}</Label>
-          <Input
-            type="time"
-            value={value.cronPresetData.time ?? "09:00"}
-            onChange={(e) => setData({ time: e.target.value })}
-          />
-        </TabsContent>
-
-        <TabsContent value="weekly" className="grid grid-cols-2 gap-3 pt-3">
-          <div>
-            <Label>{t("cron.dayOfWeek")}</Label>
-            <Select
-              value={String(value.cronPresetData.dayOfWeek ?? 1)}
-              onValueChange={(v) => setData({ dayOfWeek: Number(v) })}
-            >
-              <SelectTrigger>
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {[0, 1, 2, 3, 4, 5, 6].map((d) => (
-                  <SelectItem key={d} value={String(d)}>
-                    {t(`weekday.${d}`)}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-          <div>
-            <Label>{t("cron.time")}</Label>
-            <Input
-              type="time"
+        <TabsContent value="daily" className="pt-3">
+          <Row label={t("cron.time")}>
+            <TimeField
               value={value.cronPresetData.time ?? "09:00"}
-              onChange={(e) => setData({ time: e.target.value })}
+              onChange={(time) => setData({ time })}
             />
-          </div>
+          </Row>
         </TabsContent>
 
-        <TabsContent value="monthly" className="grid grid-cols-2 gap-3 pt-3">
-          <div>
-            <Label>{t("cron.dayOfMonth")}</Label>
-            <Input
-              type="number"
-              min={1}
-              max={28}
+        <TabsContent value="weekly" className="space-y-3 pt-3">
+          <Row label={t("cron.dayOfWeek")}>
+            <DayOfWeekRow
+              value={value.cronPresetData.dayOfWeek ?? 1}
+              onChange={(d) => setData({ dayOfWeek: d })}
+            />
+          </Row>
+          <Row label={t("cron.time")}>
+            <TimeField
+              value={value.cronPresetData.time ?? "09:00"}
+              onChange={(time) => setData({ time })}
+            />
+          </Row>
+        </TabsContent>
+
+        <TabsContent value="monthly" className="space-y-3 pt-3">
+          <Row label={t("cron.dayOfMonth")}>
+            <DayOfMonthSelect
               value={value.cronPresetData.dayOfMonth ?? 1}
-              onChange={(e) => setData({ dayOfMonth: clamp(Number(e.target.value), 1, 28) })}
+              onChange={(d) => setData({ dayOfMonth: d })}
             />
-          </div>
-          <div>
-            <Label>{t("cron.time")}</Label>
-            <Input
-              type="time"
+          </Row>
+          <Row label={t("cron.time")}>
+            <TimeField
               value={value.cronPresetData.time ?? "09:00"}
-              onChange={(e) => setData({ time: e.target.value })}
+              onChange={(time) => setData({ time })}
             />
-          </div>
+          </Row>
         </TabsContent>
 
         <TabsContent value="interval" className="pt-3">
-          <Label>{t("cron.intervalMinutes")}</Label>
-          <Select
-            value={String(value.cronPresetData.intervalMinutes ?? 30)}
-            onValueChange={(v) => setData({ intervalMinutes: Number(v) })}
-          >
-            <SelectTrigger>
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {INTERVAL_OPTIONS.map((n) => (
-                <SelectItem key={n} value={String(n)}>
-                  {n}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+          <Row label={t("cron.intervalMinutes")}>
+            <IntervalChips
+              value={value.cronPresetData.intervalMinutes ?? 30}
+              onChange={(n) => setData({ intervalMinutes: n })}
+            />
+          </Row>
         </TabsContent>
 
-        <TabsContent value="custom" className="space-y-1 pt-3">
-          <Label>{t("cron.expression")}</Label>
-          <Input
-            type="text"
-            placeholder="0 9 * * 1"
-            value={value.cronExpr}
-            onChange={(e) => setCustomExpr(e.target.value)}
-            spellCheck={false}
-            className="font-mono"
-          />
-          <p className="text-muted-foreground text-xs">{t("cron.expressionHint")}</p>
+        <TabsContent value="custom" className="pt-3">
+          <Row label={t("cron.expression")}>
+            <div className="flex-1">
+              <Input
+                id="cron-custom"
+                type="text"
+                placeholder="0 9 * * 1"
+                value={value.cronExpr}
+                onChange={(e) => setCustomExpr(e.target.value)}
+                spellCheck={false}
+                className="font-mono"
+              />
+              <p className="text-muted-foreground mt-1.5 text-xs">{t("cron.expressionHint")}</p>
+            </div>
+          </Row>
         </TabsContent>
       </Tabs>
 
-      <CronPreview cronExpr={value.cronExpr} timezone={timezone} />
+      <CronPreview value={value} timezone={timezone} />
     </div>
   );
 }
 
-function CronPreview({ cronExpr, timezone }: { cronExpr: string; timezone: string }) {
+function Row({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div className="flex items-center gap-3">
+      <span className="text-muted-foreground w-24 shrink-0 text-xs">{label}</span>
+      {children}
+    </div>
+  );
+}
+
+function DayOfWeekRow({ value, onChange }: { value: number; onChange: (d: number) => void }) {
+  const { t } = useTranslation("schedule");
+  return (
+    <div className="flex items-center gap-1">
+      {WEEKDAYS.map((d) => {
+        const active = value === d;
+        return (
+          <button
+            key={d}
+            type="button"
+            onClick={() => onChange(d)}
+            title={t(`weekday.${d}`)}
+            className={cn(
+              "flex size-8 items-center justify-center rounded-full text-xs font-medium transition-colors",
+              active
+                ? "bg-foreground text-background"
+                : "text-muted-foreground hover:bg-accent hover:text-accent-foreground",
+            )}
+          >
+            {t(`weekday.short.${d}`)}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+function DayOfMonthSelect({ value, onChange }: { value: number; onChange: (d: number) => void }) {
+  return (
+    <Select value={String(value)} onValueChange={(v) => onChange(Number(v))}>
+      <SelectTrigger className="w-20 tabular-nums">
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent matchTriggerWidth className="max-h-72">
+        {MONTH_DAYS.map((d) => (
+          <SelectItem key={d} value={String(d)} className="tabular-nums">
+            {d}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  );
+}
+
+/** Click-to-select minute (00-59) for the hourly preset. */
+function MinuteWheel({ minute, onChange }: { minute: number; onChange: (v: number) => void }) {
+  return (
+    <div className="inline-flex items-center gap-1">
+      <span className="text-muted-foreground/60 select-none">:</span>
+      <Select value={String(minute)} onValueChange={(v) => onChange(Number(v))}>
+        <SelectTrigger className="w-20 tabular-nums">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent matchTriggerWidth className="max-h-72">
+          {Array.from({ length: 60 }, (_, i) => i).map((m) => (
+            <SelectItem key={m} value={String(m)} className="tabular-nums">
+              {String(m).padStart(2, "0")}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+    </div>
+  );
+}
+
+function IntervalChips({ value, onChange }: { value: number; onChange: (n: number) => void }) {
+  const { t } = useTranslation("schedule");
+  return (
+    <div className="flex flex-wrap gap-1.5">
+      {INTERVAL_OPTIONS.map((n) => {
+        const active = value === n;
+        return (
+          <button
+            key={n}
+            type="button"
+            onClick={() => onChange(n)}
+            className={cn(
+              "h-8 rounded-full px-3 text-xs font-medium tabular-nums transition-colors",
+              active
+                ? "bg-foreground text-background"
+                : "text-muted-foreground hover:bg-accent hover:text-accent-foreground",
+            )}
+          >
+            {t("cron.everyNMinutes", { n })}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+function CronPreview({ value, timezone }: { value: CronPickerValue; timezone: string }) {
   const { t, i18n } = useTranslation("schedule");
   const preview = usePreviewCron();
   const [runs, setRuns] = useState<number[] | null>(null);
   const [error, setError] = useState(false);
 
   useEffect(() => {
-    if (!cronExpr.trim()) {
+    if (!value.cronExpr.trim()) {
       setRuns(null);
       setError(false);
       return;
     }
-    // Debounce so typing a custom cron doesn't fire a request on every keystroke.
     let cancelled = false;
     setError(false);
     const timer = setTimeout(() => {
       preview.mutate(
-        { cronExpr, timezone, count: 3 },
+        { cronExpr: value.cronExpr, timezone, count: 3 },
         {
           onSuccess: (data) => {
             if (!cancelled) setRuns(data.runs);
@@ -215,34 +290,37 @@ function CronPreview({ cronExpr, timezone }: { cronExpr: string; timezone: strin
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [cronExpr, timezone]);
+  }, [value.cronExpr, timezone]);
 
-  const formatter = useMemo(
+  const absoluteFormatter = useMemo(
     () => new Intl.DateTimeFormat(i18n.language, { dateStyle: "medium", timeStyle: "short", timeZone: timezone }),
     [i18n.language, timezone],
   );
 
+  const summary = getCronSummary(value.cronPreset, value.cronPresetData, t);
+
   return (
-    <div className="bg-muted/50 rounded-md p-3 text-sm">
-      <div className="text-muted-foreground mb-1 text-xs font-medium">{t("cron.preview")}</div>
+    <div className="border-foreground/8 border-t pt-3">
+      <p className="text-foreground text-sm">
+        {summary}
+        <span className="text-muted-foreground"> · {timezone}</span>
+      </p>
+
       {error ? (
-        <div className="text-destructive">{t("cron.previewInvalid")}</div>
-      ) : runs ? (
-        <ul className="space-y-0.5">
+        <p className="text-destructive mt-1.5 text-xs">{t("cron.previewInvalid")}</p>
+      ) : runs && runs.length > 0 ? (
+        <ul className="text-muted-foreground mt-1.5 space-y-0.5 text-xs">
           {runs.map((ts) => (
-            <li key={ts} className="font-mono text-xs">
-              {formatter.format(new Date(ts))}
+            <li key={ts} className="flex items-baseline justify-between gap-3 tabular-nums">
+              <span>{formatRelativeTime(ts, i18n.language)}</span>
+              <span className="text-muted-foreground/60">{absoluteFormatter.format(new Date(ts))}</span>
             </li>
           ))}
         </ul>
       ) : (
-        <div className="text-muted-foreground text-xs">{t("cron.previewLoading")}</div>
+        <p className="text-muted-foreground mt-1.5 text-xs">{t("cron.previewLoading")}</p>
       )}
     </div>
   );
 }
 
-function clamp(n: number, min: number, max: number): number {
-  if (Number.isNaN(n)) return min;
-  return Math.max(min, Math.min(max, n));
-}

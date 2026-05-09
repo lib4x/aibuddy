@@ -57,6 +57,7 @@
   },
   "sidebar": {
     "tasks": "Tasks",
+    "schedules": "Schedules",
     "projects": "Projects",
     "artifacts": "Artifacts",
     "comingSoon": "Coming soon..."

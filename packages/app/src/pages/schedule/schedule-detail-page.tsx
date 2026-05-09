@@ -1,13 +1,14 @@
 import { ArrowLeft, Calendar, CheckCircle2, Loader2, Pencil, Play, XCircle } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Link, useNavigate, useParams } from "react-router-dom";
+import { toast } from "sonner";
 
 import type { ScheduleLastStatus, ScheduleRun } from "@zapvol/common";
 
 import { NavPanelHeader } from "@/components/layout/nav-panel-header";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { ScrollArea } from "@/components/ui/scroll-area";
+import { ScrollAreaShadow } from "@/components/ui/scroll-area-shadow";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -55,9 +56,20 @@ export function ScheduleDetailPage() {
         }
         right={
           <>
-            <Button size="sm" variant="ghost" disabled={runNow.isPending} onClick={() => runNow.mutate(id)}>
-              <Play />
-              {t("list.runNow")}
+            <Button
+              size="sm"
+              variant="ghost"
+              disabled={runNow.isPending}
+              onClick={() => {
+                toast.promise(runNow.mutateAsync(id), {
+                  loading: t("list.runNowPending"),
+                  success: t("list.runNowSuccess"),
+                  error: (err: Error) => err.message || t("list.runNowError"),
+                });
+              }}
+            >
+              {runNow.isPending ? <Loader2 className="animate-spin" /> : <Play />}
+              {runNow.isPending ? t("list.runNowPending") : t("list.runNow")}
             </Button>
             <Button size="sm" variant="ghost" onClick={() => navigate(`/schedules/${id}/edit`)}>
               <Pencil />
@@ -72,8 +84,9 @@ export function ScheduleDetailPage() {
         }
       />
 
-      <ScrollArea className="flex-1">
-        <div className="mx-auto w-full max-w-3xl space-y-6 px-8 py-6">
+      <ScrollAreaShadow className="flex-1">
+        <div className="p-6">
+          <div className="mx-auto max-w-3xl space-y-6">
           {/* Meta */}
           <section className="border-border bg-card grid grid-cols-2 gap-4 rounded-lg border p-4 text-sm">
             <Field label={t("detail.trigger")}>
@@ -99,6 +112,9 @@ export function ScheduleDetailPage() {
             </Field>
           </section>
 
+          {/* Last 7 days summary */}
+          {runs.data && runs.data.length > 0 && <Last7DaysSummary runs={runs.data} runsCap={50} />}
+
           {/* Run history */}
           <section>
             <h2 className="mb-2 flex items-center gap-2 text-sm font-semibold">
@@ -123,8 +139,70 @@ export function ScheduleDetailPage() {
               <p className="text-muted-foreground text-sm italic">{t("detail.noRuns")}</p>
             )}
           </section>
+          </div>
         </div>
-      </ScrollArea>
+      </ScrollAreaShadow>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Last 7 days summary — computed client-side from already-loaded runs
+// ---------------------------------------------------------------------------
+
+const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
+
+function Last7DaysSummary({ runs, runsCap }: { runs: ScheduleRun[]; runsCap: number }) {
+  const { t } = useTranslation("schedule");
+  const since = Date.now() - SEVEN_DAYS_MS;
+  const recent = runs.filter((r) => r.ranAt >= since);
+
+  // Heuristic: if we hit the runs limit AND oldest loaded run is still inside 7d,
+  // there are likely older fires we couldn't load — flag as "≥" to be honest.
+  const oldestRun = runs[runs.length - 1];
+  const hitCap = runs.length >= runsCap && oldestRun && oldestRun.ranAt >= since;
+
+  const total = recent.length;
+  if (total === 0) return null;
+
+  const success = recent.filter((r) => r.status === "success").length;
+  const failed = recent.filter((r) => r.status === "failed").length;
+  const skipped = total - success - failed;
+  const successRate = total > 0 ? Math.round((success / total) * 100) : 0;
+
+  return (
+    <section className="border-border bg-card rounded-lg border p-4">
+      <h2 className="text-muted-foreground mb-3 text-xs font-medium tracking-wide uppercase">
+        {t("detail.last7Days.title")}
+      </h2>
+      <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+        <Stat
+          label={t("detail.last7Days.fires")}
+          value={`${hitCap ? "≥" : ""}${total}`}
+          color="text-foreground"
+        />
+        <Stat label={t("detail.last7Days.success")} value={String(success)} color="text-emerald-600" />
+        <Stat label={t("detail.last7Days.failed")} value={String(failed)} color={failed > 0 ? "text-destructive" : "text-muted-foreground"} />
+        <Stat
+          label={t("detail.last7Days.successRate")}
+          value={`${successRate}%`}
+          color={successRate >= 90 ? "text-emerald-600" : successRate >= 50 ? "text-amber-600" : "text-destructive"}
+        />
+      </div>
+      {skipped > 0 && (
+        <p className="text-muted-foreground mt-2 text-xs">
+          {t("detail.last7Days.skippedNote", { count: skipped })}
+        </p>
+      )}
+    </section>
+  );
+}
+
+function Stat({ label, value, color }: { label: string; value: string; color: string }) {
+  return (
+    <div>
+      <p className={`text-lg leading-tight font-semibold tabular-nums ${color}`}>{value}</p>
+      <p className="text-muted-foreground text-xs">{label}</p>
     </div>
   );
 }
@@ -166,14 +244,16 @@ function RunRow({ run, timezone, lang }: { run: ScheduleRun; timezone: string; l
 }
 
 function StatusIcon({ status }: { status: ScheduleLastStatus }) {
+  if (status === "running") return <Loader2 className="size-4 shrink-0 animate-spin text-sky-500" />;
   if (status === "success") return <CheckCircle2 className="size-4 shrink-0 text-emerald-600" />;
   if (status === "failed") return <XCircle className="text-destructive size-4 shrink-0" />;
   return <Calendar className="text-muted-foreground size-4 shrink-0" />;
 }
 
-function statusVariant(status: ScheduleLastStatus): "default" | "destructive" | "secondary" {
+function statusVariant(status: ScheduleLastStatus): "default" | "destructive" | "secondary" | "outline" {
   if (status === "success") return "default";
   if (status === "failed") return "destructive";
+  if (status === "running") return "outline";
   return "secondary";
 }
 

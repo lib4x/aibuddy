@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import type { LucideIcon } from "lucide-react";
-import { EllipsisVertical, FileEdit, Files, Folder, MessageSquareText } from "lucide-react";
+import { Calendar, EllipsisVertical, FileEdit, Files, Folder, MessageSquareText } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import { cn } from "@/lib/utils";
@@ -12,6 +12,7 @@ import {
   SidebarMenu,
   SidebarMenuButton,
   SidebarMenuItem,
+  SidebarSeparator,
 } from "@/components/ui/sidebar";
 import { useRouter } from "@/context/router-context";
 import { ModuleSidebar } from "@/layouts/module-sidebar";
@@ -58,8 +59,19 @@ export function TaskSidebar({ tasks = [], isLoading = false, taskListRenderer }:
                     <span>{t("newTask")}</span>
                   </SidebarMenuButton>
                 </SidebarMenuItem>
+                <SidebarMenuItem>
+                  <SidebarMenuButton
+                    onClick={() => navigate("/schedules")}
+                    tooltip={t("sidebar.schedules")}
+                    isActive={pathname.startsWith("/schedules")}
+                  >
+                    <Calendar className="size-4 shrink-0" />
+                    <span>{t("sidebar.schedules")}</span>
+                  </SidebarMenuButton>
+                </SidebarMenuItem>
               </SidebarMenu>
             </SidebarGroup>
+            <SidebarSeparator className="my-2" />
             {taskListRenderer ?? <DefaultTaskList tasks={tasks} isLoading={isLoading} />}
           </>
         )}

@@ -1,6 +1,12 @@
 import { and, asc, desc, eq, lte, sql } from "drizzle-orm";
 
-import type { MarkRunData, NewScheduleData, ScheduleRepository, UpdateScheduleData } from "@zapvol/backend";
+import type {
+  MarkRunData,
+  NewScheduleData,
+  ScheduleRepository,
+  UpdateRunData,
+  UpdateScheduleData,
+} from "@zapvol/backend";
 
 import type { Database } from "@/db";
 import { schedule, scheduleRun } from "@/db/schemas";
@@ -110,15 +116,48 @@ export function createScheduleRepository(db: Database): ScheduleRepository {
       // Atomic: update schedule snapshot + append immutable audit row.
       // PG transaction guarantees both happen or neither — important for
       // run-history correctness vs. lastStatus/lastRunAt consistency.
-      await db.transaction(async (tx) => {
+      const runId = await db.transaction(async (tx) => {
         await tx.update(schedule).set(updates).where(eq(schedule.id, id));
-        await tx.insert(scheduleRun).values({
-          scheduleId: id,
-          ranAt: new Date(data.ranAt),
-          status: data.status,
-          taskId: data.taskId,
-          errorMessage: data.errorMessage,
-        });
+        const [inserted] = await tx
+          .insert(scheduleRun)
+          .values({
+            scheduleId: id,
+            ranAt: new Date(data.ranAt),
+            status: data.status,
+            taskId: data.taskId,
+            errorMessage: data.errorMessage,
+          })
+          .returning({ id: scheduleRun.id });
+        return inserted.id;
+      });
+      return { runId };
+    },
+
+    async updateRun(runId, data: UpdateRunData) {
+      // Snapshot only updated when this run is still the latest — older
+      // drains finishing late mustn't clobber a fresh fire's status.
+      await db.transaction(async (tx) => {
+        const [run] = await tx
+          .update(scheduleRun)
+          .set({ status: data.status, errorMessage: data.errorMessage })
+          .where(eq(scheduleRun.id, runId))
+          .returning({ scheduleId: scheduleRun.scheduleId, ranAt: scheduleRun.ranAt });
+        if (!run) return;
+
+        const snapUpdates: Record<string, unknown> = {
+          updatedAt: new Date(),
+        };
+        if (data.failureDelta === "reset") snapUpdates.failureCount = 0;
+        else if (data.failureDelta === "increment") snapUpdates.failureCount = sql`${schedule.failureCount} + 1`;
+
+        await tx
+          .update(schedule)
+          .set({
+            ...snapUpdates,
+            lastStatus: data.status,
+            lastError: data.errorMessage,
+          })
+          .where(and(eq(schedule.id, run.scheduleId), eq(schedule.lastRunAt, run.ranAt)));
       });
     },
 
@@ -130,6 +169,13 @@ export function createScheduleRepository(db: Database): ScheduleRepository {
         orderBy: desc(scheduleRun.ranAt),
         limit,
         offset,
+      });
+      return rows.map(toScheduleRun);
+    },
+
+    async findRunningRuns() {
+      const rows = await db.query.scheduleRun.findMany({
+        where: eq(scheduleRun.status, "running"),
       });
       return rows.map(toScheduleRun);
     },
