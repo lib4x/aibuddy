@@ -203,6 +203,33 @@ export function initDatabase() {
 
     CREATE INDEX IF NOT EXISTS user_skill_name_source_idx ON user_skill (name, source);
 
+    CREATE TABLE IF NOT EXISTS kanban_board (
+      id TEXT PRIMARY KEY,
+      owner_id TEXT NOT NULL,
+      name TEXT NOT NULL,
+      template_key TEXT,
+      fields TEXT NOT NULL,
+      column_field_key TEXT NOT NULL,
+      created_at INTEGER NOT NULL,
+      updated_at INTEGER NOT NULL
+    );
+
+    CREATE INDEX IF NOT EXISTS kanban_board_owner_id_idx ON kanban_board (owner_id);
+
+    CREATE TABLE IF NOT EXISTS kanban_card (
+      id TEXT PRIMARY KEY,
+      board_id TEXT NOT NULL,
+      title TEXT NOT NULL,
+      description TEXT,
+      field_values TEXT NOT NULL,
+      position INTEGER NOT NULL DEFAULT 0,
+      created_at INTEGER NOT NULL,
+      updated_at INTEGER NOT NULL
+    );
+
+    CREATE INDEX IF NOT EXISTS kanban_card_board_id_idx ON kanban_card (board_id);
+    CREATE INDEX IF NOT EXISTS kanban_card_board_position_idx ON kanban_card (board_id, position);
+
     CREATE TABLE IF NOT EXISTS model (
       id TEXT PRIMARY KEY,
       slug TEXT NOT NULL UNIQUE,

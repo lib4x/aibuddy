@@ -29,6 +29,7 @@ const services = {
   mcp: api.mcp,
   skill: api.skill,
   credit: api.credit,
+  kanban: api.kanban,
   upload: api.upload,
   admin: api.admin,
 };

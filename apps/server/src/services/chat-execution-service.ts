@@ -22,6 +22,7 @@ import {
   createBrowserBridgeFromPool,
   createChatService,
   createCreditService,
+  createKanbanService,
   createMcpService,
   createMemoryService,
   createModel,
@@ -50,6 +51,7 @@ import { createAgentRepository } from "@/repositories/agent-repository";
 import { createApiKeyRepository } from "@/repositories/api-key-repository";
 import { createChatRepository } from "@/repositories/chat-repository";
 import { createCreditRepository } from "@/repositories/credit-repository";
+import { createKanbanRepository } from "@/repositories/kanban-repository";
 import { createMcpRepository } from "@/repositories/mcp-repository";
 import { createModelRepository } from "@/repositories/model-repository";
 import { setupTeamForLead } from "@/services/team-wiring";
@@ -63,6 +65,7 @@ export function createChatExecutionService() {
   const chatService = createChatService(createChatRepository(db), log);
   const creditService = createCreditService(createCreditRepository(db), log);
   const apiKeyService = createApiKeyService(createApiKeyRepository(db), createPlaintextKeyEncryption());
+  const kanbanService = createKanbanService(createKanbanRepository(db), log);
   const modelService = createModelService(createModelRepository(db), apiKeyService, log);
   const mcpService = createMcpService(
     createMcpRepository(db),
@@ -190,6 +193,7 @@ export function createChatExecutionService() {
             memorySandbox,
             writer,
             browserBridge: createBrowserBridgeFromPool(browserBridgePool, userId),
+            kanbanService,
           });
           context.addReminder("Never use emojis or special symbols in the output.");
           context.workspace = process.env.SANDBOX_WORKDIR?.trim() || sandbox.workspace;

@@ -9,6 +9,7 @@ import type { AuthService } from "@/contracts/auth.contract";
 import type { BrowserExtensionService } from "@/contracts/browser-extension.contract";
 import type { ChatService } from "@/contracts/chat.contract";
 import type { CreditService } from "@/contracts/credit.contract";
+import type { KanbanService } from "@/contracts/kanban.contract";
 import type { McpService } from "@/contracts/mcp.contract";
 import type { ModelService } from "@/contracts/model.contract";
 import type { ProjectService } from "@/contracts/project.contract";
@@ -34,6 +35,7 @@ interface Services {
   mcp: McpService;
   skill: SkillService;
   credit: CreditService;
+  kanban: KanbanService;
   upload?: UploadService; // web-only (admin pages); not wired on desktop
   admin?: AdminService; // web-only, optional for desktop
 }
@@ -81,6 +83,7 @@ export const useModelService = () => useServices().model;
 export const useMcpService = () => useServices().mcp;
 export const useSkillService = () => useServices().skill;
 export const useCreditService = () => useServices().credit;
+export const useKanbanService = () => useServices().kanban;
 export function useUploadService() {
   const services = useServices();
   if (!services.upload) throw new Error("UploadService is only available on web platform");

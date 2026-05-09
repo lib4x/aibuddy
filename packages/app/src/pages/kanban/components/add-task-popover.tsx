@@ -1,32 +1,31 @@
-import { useEffect } from "react";
-import { zodResolver } from "@hookform/resolvers/zod";
-import { Icon } from "@iconify/react";
-import { useForm } from "react-hook-form";
+import { useEffect, useState } from "react";
+import { Plus } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Textarea } from "@/components/ui/textarea";
+import { useBoardDetail, useCreateCard } from "@/hooks/queries/use-kanban";
 
-import { useCreateTask, useKanbanBoards } from "../hooks/use-kanban";
 import { useKanbanUIStore } from "../store/kanban-store";
-import { addTaskFormSchema, type AddTaskFormValues } from "../types";
 
 interface AddTaskPopoverProps {
-  columnId: string;
+  /** The single_select option value for this column (e.g. "identified"). */
+  columnValue: string;
   scrollToBottom: () => void;
 }
 
-export function AddTaskPopover({ columnId, scrollToBottom }: AddTaskPopoverProps) {
+export function AddTaskPopover({ columnValue, scrollToBottom }: AddTaskPopoverProps) {
   const { t } = useTranslation("kanban");
+  const [open, setOpen] = useState(false);
 
   return (
     <div className="py-1.5">
-      <Popover>
+      <Popover open={open} onOpenChange={setOpen}>
         <PopoverTrigger asChild>
           <Button variant="ghost" className="w-full gap-2">
-            <Icon icon="mdi:plus-circle-outline" className="size-4" />
+            <Plus className="size-4" />
             <span>{t("task.addNewTask")}</span>
           </Button>
         </PopoverTrigger>
@@ -36,58 +35,68 @@ export function AddTaskPopover({ columnId, scrollToBottom }: AddTaskPopoverProps
           side="top"
           style={{ width: "var(--radix-popover-trigger-width)" }}
         >
-          <AddTaskForm columnId={columnId} scrollToBottom={scrollToBottom} />
+          <AddTaskForm
+            columnValue={columnValue}
+            scrollToBottom={scrollToBottom}
+            onClose={() => setOpen(false)}
+          />
         </PopoverContent>
       </Popover>
     </div>
   );
 }
 
-function AddTaskForm({ columnId, scrollToBottom }: { columnId: string; scrollToBottom: () => void }) {
+function AddTaskForm({
+  columnValue,
+  scrollToBottom,
+  onClose,
+}: {
+  columnValue: string;
+  scrollToBottom: () => void;
+  onClose: () => void;
+}) {
   const { t } = useTranslation("kanban");
-  const { data: boards } = useKanbanBoards();
   const activeBoardId = useKanbanUIStore((s) => s.activeBoardId);
-  const currentBoard = boards?.find((b) => b.id === activeBoardId) ?? boards?.[0] ?? null;
+  const { data: detail } = useBoardDetail(activeBoardId ?? undefined);
+  const createCard = useCreateCard();
+  const [title, setTitle] = useState("");
 
-  const createTaskMutation = useCreateTask();
+  useEffect(() => setTitle(""), []);
 
-  const {
-    register,
-    handleSubmit,
-    formState: { errors },
-    setFocus,
-    reset,
-  } = useForm<AddTaskFormValues>({
-    resolver: zodResolver(addTaskFormSchema),
-    defaultValues: { title: "" },
-  });
-
-  useEffect(() => {
-    setFocus("title");
-  }, [setFocus]);
-
-  const onSubmit = (data: AddTaskFormValues) => {
-    if (currentBoard) {
-      createTaskMutation.mutate({ boardId: currentBoard.id, columnId, input: data });
-    }
-    reset();
-    scrollToBottom();
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!detail || !title.trim()) return;
+    createCard.mutate(
+      {
+        boardId: detail.board.id,
+        title: title.trim(),
+        values: { [detail.board.columnFieldKey]: columnValue },
+      },
+      {
+        onSuccess: () => {
+          setTitle("");
+          scrollToBottom();
+          onClose();
+        },
+      },
+    );
   };
 
   return (
-    <form onSubmit={handleSubmit(onSubmit)} autoComplete="off">
+    <form onSubmit={handleSubmit} autoComplete="off">
       <div className="space-y-1.5">
         <Label className="sr-only">{t("task.taskTitle")}</Label>
         <Textarea
-          {...register("title")}
+          value={title}
+          onChange={(e) => setTitle(e.target.value)}
           placeholder={t("task.taskTitlePlaceholder")}
           className="resize-none"
           rows={2}
+          autoFocus
         />
-        {errors.title && <p className="text-destructive text-xs">{errors.title.message}</p>}
       </div>
       <div className="mt-2 flex justify-end gap-2">
-        <Button type="submit" size="xs">
+        <Button type="submit" size="xs" disabled={!title.trim()}>
           {t("task.addTask")}
         </Button>
       </div>

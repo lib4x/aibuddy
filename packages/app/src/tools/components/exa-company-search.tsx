@@ -12,11 +12,12 @@ import {
   TrendingUp,
   Users,
 } from "lucide-react";
+import { useTranslation } from "react-i18next";
 
 import type { ToolComponentProps, ToolInlineComponentProps } from "@zapvol/common";
 import type { SearchCompaniesOutput, SearchCompaniesResult } from "@zapvol/common/tools/exa-search.tool";
 
-import { ToolInlineComponent } from "@/components/ai-elements/tool-inline";
+import { ToolActivityCard, ToolActivityChip } from "@/components/ai-elements/tool-activity-card";
 import {
   ToolBarHeader,
   ToolHeaderSearch,
@@ -242,41 +243,48 @@ export function SearchCompaniesComponent({ part }: ToolComponentProps<SearchComp
   );
 }
 
-// ── Inline Component ──
+// ── Inline Component (T2 ToolActivityCard) ──
 
-export function SearchCompaniesInline({ part, isSelected }: ToolInlineComponentProps) {
+export function SearchCompaniesInline({ part }: ToolInlineComponentProps) {
+  const { t } = useTranslation("common");
   const input = part.input as { query?: string } | undefined;
-  const query = input?.query ?? "";
+  const output = part.output as SearchCompaniesOutput | undefined;
+  const query = input?.query;
+  const results = output?.results ?? [];
 
-  const description = (() => {
-    switch (part.state) {
-      case "input-streaming":
-        return query ? `Searching companies "${query}"` : "Preparing search...";
-      case "input-available":
-      case "approval-requested":
-      case "approval-responded":
-        return query ? `About to search companies "${query}"` : "About to search...";
-      case "output-available": {
-        const output = part.output as SearchCompaniesOutput | undefined;
-        const count = output?.results?.length;
-        return count != null ? `Found ${count} companies for "${query}"` : `Searched companies "${query}"`;
-      }
-      case "output-error":
-        return query ? `Company search "${query}" failed` : "Search failed";
-      case "output-denied":
-        return query ? `Company search "${query}" denied` : "Search denied";
-      default:
-        return query ? `Search companies "${query}"` : "Waiting...";
-    }
-  })();
+  const isLoading = part.state === "input-streaming" || part.state === "input-available";
+  const isError = part.state === "output-error" || part.state === "output-denied";
+
+  const secondary = isError
+    ? t("tools.search.error", { defaultValue: "Search failed" })
+    : isLoading
+      ? t("tools.search.searching", { defaultValue: "Searching…" })
+      : results.length > 0
+        ? t("tools.search.foundCompanies", { count: results.length, defaultValue: "{{count}} companies" })
+        : t("tools.search.noResults", { defaultValue: "No results" });
 
   return (
-    <ToolInlineComponent
+    <ToolActivityCard
       part={part}
-      icon={<Building2 className="size-4" />}
-      title="Company Search"
-      description={description}
-      isSelected={isSelected}
+      icon={<Building2 className="size-3.5" />}
+      tone="primary"
+      actionLabel={t("tools.search.companies", { defaultValue: "Company search" })}
+      primary={query ? `“${query}”` : undefined}
+      secondary={secondary}
+      pills={
+        !isLoading && !isError && results.length > 0
+          ? results.slice(0, 3).map((r, i) => (
+              <ToolActivityChip
+                key={i}
+                label={
+                  (r as unknown as { company?: { name?: string }; title?: string }).company?.name ??
+                  (r as unknown as { title?: string }).title ??
+                  "—"
+                }
+              />
+            ))
+          : undefined
+      }
     />
   );
 }

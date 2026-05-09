@@ -8,6 +8,7 @@ export * from "./browser-bridge";
 export * from "./chat";
 export * from "./credit";
 export * from "./kanban";
+export * from "./kanban-tool";
 export * from "./mcp";
 export * from "./memory";
 export * from "./project";

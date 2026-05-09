@@ -6,6 +6,7 @@ import { createApiKeyModule } from "./modules/api-key";
 import { createBrowserExtensionModule } from "./modules/browser-extension";
 import { createChatModule } from "./modules/chat";
 import { createCreditModule } from "./modules/credit";
+import { createKanbanModule } from "./modules/kanban";
 import { createMcpModule } from "./modules/mcp";
 import { createModelModule } from "./modules/model";
 import { createProjectModule } from "./modules/project";
@@ -28,6 +29,7 @@ export function createApiClient(baseURL = "") {
     browserExtension: createBrowserExtensionModule(request),
     chat: createChatModule(request),
     credit: createCreditModule(request),
+    kanban: createKanbanModule(request),
     mcp: createMcpModule(request),
     model: createModelModule(request),
     project: createProjectModule(request),

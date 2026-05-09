@@ -5,6 +5,7 @@ import type { TodoItem } from "@zapvol/common/tools/write-todos.tool";
 
 import type { BrowserBridge } from "../infra/browser-bridge";
 import type { ISandbox } from "../infra/sandbox";
+import type { KanbanServiceInstance } from "../services/kanban-service";
 import type { ToolDiscoveryPool } from "./tool-discovery";
 import type { SubagentDefinition, SubagentExecution } from "./types";
 
@@ -80,6 +81,10 @@ export const zapvolContextSchema = z
       .custom<(input: { delaySeconds: number; prompt: string }) => Promise<{ scheduleId: string; willRunAt: Date }>>()
       .optional()
       .describe("Per-request wait-and-resume closure; presence enables the `wait_and_resume` tool"),
+    kanbanService: z
+      .custom<KanbanServiceInstance>()
+      .optional()
+      .describe("Kanban CRUD service; presence enables the `kanban_*` tool group"),
 
     // Environment (defaults provided)
     time: z

@@ -2,7 +2,8 @@
   "sidebar": {
     "title": "看板",
     "boards": "面板",
-    "newBoard": "新建面板"
+    "newBoard": "新建面板",
+    "empty": "还没有面板。"
   },
   "header": {
     "searchPlaceholder": "在面板中搜索...",
@@ -25,7 +26,11 @@
     "addColumn": "添加列",
     "privateBoard": "私有面板",
     "cancel": "取消",
-    "createBoard": "创建面板"
+    "createBoard": "创建面板",
+    "template": "模板",
+    "loadingTemplates": "加载模板中…",
+    "noTemplates": "暂无可用模板。",
+    "fieldsCount": "{{count}} 个字段"
   },
   "editBoard": {
     "title": "编辑面板",
@@ -87,11 +92,75 @@
     "delete": "删除",
     "cancel": "取消",
     "updateTask": "更新任务",
-    "editTaskTitle": "编辑「{{title}}」"
+    "editTaskTitle": "编辑「{{title}}」",
+    "today": "今天",
+    "clear": "清空"
   },
   "noBoards": {
     "title": "构建你的面板",
     "description": "创建一个新面板以开始使用。你可以随时添加新列，也可以创建任意数量的面板。",
     "createNewBoard": "创建新面板"
+  },
+  "card": {
+    "noDetails": "无详细信息"
+  },
+  "tools": {
+    "listBoards": "面板列表",
+    "getBoard": "面板",
+    "addCard": "新建卡片",
+    "updateCard": "卡片更新",
+    "moveCard": "卡片移动",
+    "newCard": "新卡片",
+    "loadingBoards": "正在列出面板…",
+    "boardsCount": "{{count}} 个面板",
+    "loadingBoard": "正在加载面板…",
+    "cardCount": "{{count}} 张卡",
+    "addingCard": "正在创建…",
+    "addedCard": "已添加到面板",
+    "updatingCard": "正在更新…",
+    "updatedCard": "已更新",
+    "changedFields": "修改 {{count}} 个字段",
+    "movingCard": "正在移动…",
+    "movedCard": "已移动",
+    "error": "失败:{{message}}"
+  },
+  "fields": {
+    "status": "状态",
+    "current_company": "当前公司",
+    "current_title": "当前职位",
+    "seniority": "资历",
+    "intent": "求职意向",
+    "is_honeybee": "线人",
+    "last_call": "最近通话"
+  },
+  "options": {
+    "status": {
+      "identified": "已识别",
+      "first_touch": "初步接触",
+      "evaluated": "已评估",
+      "submitted": "已推荐",
+      "interviewing": "面试中",
+      "offered": "已发 offer",
+      "placed": "已入职",
+      "declined": "已拒绝"
+    },
+    "seniority": {
+      "high": "高",
+      "medium": "中",
+      "low": "低"
+    },
+    "intent": {
+      "high": "高",
+      "medium": "中",
+      "low": "低"
+    }
+  },
+  "templates": {
+    "hr": {
+      "candidate_pipeline": {
+        "name": "候选人流水线",
+        "description": "跟踪一次执行猎头搜寻委托内的候选人(初筛 → 映射 → 推荐 → 关闭)。"
+      }
+    }
   }
 }

@@ -1,11 +1,12 @@
 "use client";
 
 import { ExternalLink, FileText, Globe, MapPin, User } from "lucide-react";
+import { useTranslation } from "react-i18next";
 
 import type { ToolComponentProps, ToolInlineComponentProps } from "@zapvol/common";
 import type { SearchPeopleOutput, SearchPeopleResult } from "@zapvol/common/tools/exa-search.tool";
 
-import { ToolInlineComponent } from "@/components/ai-elements/tool-inline";
+import { ToolActivityCard, ToolActivityChip } from "@/components/ai-elements/tool-activity-card";
 import {
   ToolBarHeader,
   ToolHeaderSearch,
@@ -192,41 +193,41 @@ export function SearchPeopleComponent({ part }: ToolComponentProps<SearchPeopleO
   );
 }
 
-// ── Inline Component ──
+// ── Inline Component (T2 ToolActivityCard) ──
 
-export function SearchPeopleInline({ part, isSelected }: ToolInlineComponentProps) {
+export function SearchPeopleInline({ part }: ToolInlineComponentProps) {
+  const { t } = useTranslation("common");
   const input = part.input as { query?: string } | undefined;
-  const query = input?.query ?? "";
+  const output = part.output as SearchPeopleOutput | undefined;
+  const query = input?.query;
+  const results = output?.results ?? [];
 
-  const description = (() => {
-    switch (part.state) {
-      case "input-streaming":
-        return query ? `Searching people "${query}"` : "Preparing search...";
-      case "input-available":
-      case "approval-requested":
-      case "approval-responded":
-        return query ? `About to search people "${query}"` : "About to search...";
-      case "output-available": {
-        const output = part.output as SearchPeopleOutput | undefined;
-        const count = output?.results?.length;
-        return count != null ? `Found ${count} people for "${query}"` : `Searched people "${query}"`;
-      }
-      case "output-error":
-        return query ? `People search "${query}" failed` : "Search failed";
-      case "output-denied":
-        return query ? `People search "${query}" denied` : "Search denied";
-      default:
-        return query ? `Search people "${query}"` : "Waiting...";
-    }
-  })();
+  const isLoading = part.state === "input-streaming" || part.state === "input-available";
+  const isError = part.state === "output-error" || part.state === "output-denied";
+
+  const secondary = isError
+    ? t("tools.search.error", { defaultValue: "Search failed" })
+    : isLoading
+      ? t("tools.search.searching", { defaultValue: "Searching…" })
+      : results.length > 0
+        ? t("tools.search.foundPeople", { count: results.length, defaultValue: "{{count}} people" })
+        : t("tools.search.noResults", { defaultValue: "No results" });
 
   return (
-    <ToolInlineComponent
+    <ToolActivityCard
       part={part}
-      icon={<User className="size-4" />}
-      title="People Search"
-      description={description}
-      isSelected={isSelected}
+      icon={<User className="size-3.5" />}
+      tone="primary"
+      actionLabel={t("tools.search.people", { defaultValue: "People search" })}
+      primary={query ? `“${query}”` : undefined}
+      secondary={secondary}
+      pills={
+        !isLoading && !isError && results.length > 0
+          ? results
+              .slice(0, 3)
+              .map((r, i) => <ToolActivityChip key={i} label={r.person?.name ?? r.title ?? "—"} />)
+          : undefined
+      }
     />
   );
 }

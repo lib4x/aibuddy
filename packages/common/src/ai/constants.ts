@@ -50,6 +50,18 @@ export const TOOL_NAME_SAVE_MEMORY = "save_memory" as const;
 export const TOOL_NAME_RECALL_MEMORY = "recall_memory" as const;
 
 // ============================================================
+// 看板工具（Kanban — single config key, 5 tool names）
+// ============================================================
+
+/** Config key (tier allowedTools / TOOL_CONFIG_METAS) */
+export const TOOL_NAME_KANBAN = "kanban" as const;
+export const TOOL_NAME_KANBAN_LIST_BOARDS = "kanban_list_boards" as const;
+export const TOOL_NAME_KANBAN_GET_BOARD = "kanban_get_board" as const;
+export const TOOL_NAME_KANBAN_CREATE_CARD = "kanban_create_card" as const;
+export const TOOL_NAME_KANBAN_UPDATE_CARD = "kanban_update_card" as const;
+export const TOOL_NAME_KANBAN_MOVE_CARD = "kanban_move_card" as const;
+
+// ============================================================
 // 浏览器工具（Browser Use — single tool with action discriminated union）
 // ============================================================
 
@@ -113,6 +125,12 @@ export type ToolName =
   | typeof TOOL_NAME_SAVE_MEMORY
   | typeof TOOL_NAME_RECALL_MEMORY
   | typeof TOOL_NAME_BROWSER
+  | typeof TOOL_NAME_KANBAN
+  | typeof TOOL_NAME_KANBAN_LIST_BOARDS
+  | typeof TOOL_NAME_KANBAN_GET_BOARD
+  | typeof TOOL_NAME_KANBAN_CREATE_CARD
+  | typeof TOOL_NAME_KANBAN_UPDATE_CARD
+  | typeof TOOL_NAME_KANBAN_MOVE_CARD
   | typeof TOOL_NAME_TEAM
   | typeof TOOL_NAME_SPAWN_TEAM
   | typeof TOOL_NAME_DISSOLVE_TEAM
@@ -308,6 +326,14 @@ export const TOOL_CONFIG_METAS: readonly ToolConfigMeta[] = [
     icon: "mdi:notebook-outline",
   },
   {
+    key: TOOL_NAME_KANBAN,
+    label: "Kanban Boards",
+    description:
+      "Read and write typed-field kanban boards (e.g. HR Candidate Pipeline). Agent can list boards, read card schemas, create cards, update fields, and move cards across columns.",
+    group: "advanced",
+    icon: "mdi:view-column-outline",
+  },
+  {
     key: TOOL_NAME_BROWSER,
     label: "Browser Use (BUA)",
     description:
@@ -389,6 +415,14 @@ export const TOOL_KEY_TO_NAMES: Record<string, readonly string[]> = {
   [TOOL_NAME_VIEW_SKILL]: [TOOL_NAME_VIEW_SKILL],
   [TOOL_NAME_MEMORY]: [TOOL_NAME_SAVE_MEMORY, TOOL_NAME_RECALL_MEMORY],
   [TOOL_NAME_BROWSER]: [TOOL_NAME_BROWSER],
+  // Kanban — 5 tool names → 1 config key
+  [TOOL_NAME_KANBAN]: [
+    TOOL_NAME_KANBAN_LIST_BOARDS,
+    TOOL_NAME_KANBAN_GET_BOARD,
+    TOOL_NAME_KANBAN_CREATE_CARD,
+    TOOL_NAME_KANBAN_UPDATE_CARD,
+    TOOL_NAME_KANBAN_MOVE_CARD,
+  ],
   // Agent Team — 7 tool names → 1 config key
   [TOOL_NAME_TEAM]: [
     TOOL_NAME_SPAWN_TEAM,

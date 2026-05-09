@@ -39,6 +39,7 @@ import {
   type CompactionCheckpoint,
   type CompactionDeps,
   type JobQueue,
+  type KanbanServiceInstance,
   type Logger,
   type StepUsageData,
   type StreamWriter,
@@ -115,6 +116,7 @@ export function registerAgentHandlers(
   apiKeyService: ApiKeyServiceInstance,
   agentConfigService: AgentConfigServiceInstance,
   browserBridgePool: BrowserBridgePool,
+  kanbanService: KanbanServiceInstance,
   log: Logger,
   getWindow: () => BrowserWindow | null,
 ) {
@@ -196,6 +198,7 @@ export function registerAgentHandlers(
               memorySandbox,
               writer: streamWriter,
               browserBridge: createBrowserBridgeFromPool(browserBridgePool, LOCAL_USER),
+              kanbanService,
             });
             contextRef = context;
             context.write(DataPartEvent.AGENT_INIT, {});

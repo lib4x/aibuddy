@@ -1,26 +1,26 @@
 import { create } from "zustand";
 
 /**
- * Kanban UI State Store
+ * Kanban UI state — only ephemeral view state, never business data.
  *
- * Only manages UI state, not business data.
- * Business data (boards, tasks) is fetched via react-query hooks.
+ * Boards/cards live in React Query cache (server is SSOT).
+ * `activeBoardId` and `editingCardId` are pure UI selection.
  */
 interface KanbanUIState {
   activeBoardId: string | null;
-  editingTaskId: string | null;
+  editingCardId: string | null;
 }
 
 interface KanbanUIActions {
   setActiveBoardId: (boardId: string | null) => void;
-  setEditingTaskId: (taskId: string | null) => void;
+  setEditingCardId: (cardId: string | null) => void;
 }
 
 export type KanbanUIStore = KanbanUIState & KanbanUIActions;
 
 export const useKanbanUIStore = create<KanbanUIStore>((set) => ({
   activeBoardId: null,
-  editingTaskId: null,
+  editingCardId: null,
   setActiveBoardId: (boardId) => set({ activeBoardId: boardId }),
-  setEditingTaskId: (taskId) => set({ editingTaskId: taskId }),
+  setEditingCardId: (cardId) => set({ editingCardId: cardId }),
 }));

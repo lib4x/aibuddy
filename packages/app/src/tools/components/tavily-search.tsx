@@ -1,11 +1,12 @@
 "use client";
 
 import { Clock, ExternalLink, FileText, Globe, Search, Sparkles } from "lucide-react";
+import { useTranslation } from "react-i18next";
 
 import type { ToolComponentProps, ToolInlineComponentProps } from "@zapvol/common";
 import type { TavilySearchInput, TavilySearchOutput } from "@zapvol/common/tools/tavily-search.tool";
 
-import { ToolInlineComponent } from "@/components/ai-elements/tool-inline";
+import { ToolActivityCard, ToolActivityChip } from "@/components/ai-elements/tool-activity-card";
 import {
   ToolBarHeader,
   ToolHeaderSearch,
@@ -140,41 +141,45 @@ export const TavilySearchComponent = ({ part }: ToolComponentProps<TavilySearchO
   );
 };
 
-// ── Inline Component (unchanged) ──
+// ── Inline Component (T2 ToolActivityCard) ──
 
-export const TavilySearchInline = ({ part, isSelected }: ToolInlineComponentProps) => {
+export const TavilySearchInline = ({ part }: ToolInlineComponentProps) => {
+  const { t } = useTranslation("common");
   const input = part.input as TavilySearchInput | undefined;
-  const query = input?.query ?? "";
+  const output = part.output as TavilySearchOutput | undefined;
+  const query = input?.query;
+  const results = output?.results ?? [];
 
-  const descriptionByState = (() => {
-    switch (part.state) {
-      case "input-streaming":
-        return query ? `寻找关于 "${query}"` : "正在准备搜索...";
-      case "input-available":
-      case "approval-requested":
-      case "approval-responded":
-        return query ? `即将搜索 "${query}"` : "即将搜索...";
-      case "output-available": {
-        const output = part.output as TavilySearchOutput | undefined;
-        const count = output?.results?.length;
-        return query ? (count != null ? `搜索了 "${query}" · ${count} 个结果` : `搜索了 "${query}"`) : "搜索完成";
-      }
-      case "output-error":
-        return query ? `搜索 "${query}" 失败` : "搜索失败";
-      case "output-denied":
-        return query ? `搜索 "${query}" 已被拒绝` : "拒绝搜索";
-      default:
-        return query ? `搜索 "${query}"` : "等待中";
-    }
-  })();
+  const isLoading = part.state === "input-streaming" || part.state === "input-available";
+  const isError = part.state === "output-error" || part.state === "output-denied";
+
+  const secondary = isError
+    ? t("tools.search.error", { defaultValue: "Search failed" })
+    : isLoading
+      ? t("tools.search.searching", { defaultValue: "Searching…" })
+      : results.length > 0
+        ? t("tools.search.foundCount", { count: results.length, defaultValue: "{{count}} results" })
+        : t("tools.search.noResults", { defaultValue: "No results" });
 
   return (
-    <ToolInlineComponent
+    <ToolActivityCard
       part={part}
-      icon={<Search className="size-4" />}
-      title="Tavily 搜索"
-      description={descriptionByState}
-      isSelected={isSelected}
+      icon={<Search className="size-3.5" />}
+      tone="primary"
+      actionLabel={t("tools.search.web", { defaultValue: "Web search" })}
+      primary={query ? `“${query}”` : undefined}
+      secondary={secondary}
+      pills={
+        !isLoading && !isError && results.length > 0
+          ? results
+              .slice(0, 2)
+              .map((r, i) => <ToolActivityChip key={i} label={truncate(r.title ?? r.url ?? "—", 36)} />)
+          : undefined
+      }
     />
   );
 };
+
+function truncate(s: string, max: number): string {
+  return s.length > max ? s.slice(0, max - 1) + "…" : s;
+}

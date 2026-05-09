@@ -8,6 +8,7 @@ import {
   createBrowserBridgePool,
   createChatService,
   createCreditService,
+  createKanbanService,
   createMcpService,
   createModelService,
   createNoOpMcpToolProvider,
@@ -28,6 +29,7 @@ import { createAgentRepository } from "../repositories/agent-repository";
 import { createApiKeyRepository } from "../repositories/api-key-repository";
 import { createChatRepository } from "../repositories/chat-repository";
 import { createCreditRepository } from "../repositories/credit-repository";
+import { createKanbanRepository } from "../repositories/kanban-repository";
 import { createMcpRepository } from "../repositories/mcp-repository";
 import { createModelRepository } from "../repositories/model-repository";
 import { createProjectRepository } from "../repositories/project-repository";
@@ -41,6 +43,7 @@ import { registerApiKeyHandlers } from "./api-key-handler";
 import { registerBrowserExtensionHandlers } from "./browser-extension-handler";
 import { registerChatHandlers } from "./chat-handler";
 import { registerCreditHandlers } from "./credit-handler";
+import { registerKanbanHandlers } from "./kanban-handler";
 import { registerMcpHandlers } from "./mcp-handler";
 import { registerModelHandlers } from "./model-handler";
 import { registerProjectHandlers } from "./project-handler";
@@ -64,6 +67,7 @@ export function registerAllHandlers(db: DesktopDatabase, getWindow: () => Browse
   const mcpRepo = createMcpRepository(db);
   const modelRepo = createModelRepository(db);
   const skillRepo = createSkillRepository(db);
+  const kanbanRepo = createKanbanRepository(db);
 
   // Create shared services (from @zapvol/backend)
   const log = createDesktopLogger("desktop");
@@ -83,6 +87,7 @@ export function registerAllHandlers(db: DesktopDatabase, getWindow: () => Browse
   const mcpService = createMcpService(mcpRepo);
   const modelService = createModelService(modelRepo, apiKeyService);
   const skillService = createSkillService(skillRepo);
+  const kanbanService = createKanbanService(kanbanRepo, log);
   const agentConfigService = createAgentConfigService(modelService, agentService, createNoOpMcpToolProvider(), log);
 
   // Browser Extension bridge — local WS server on loopback, pairing-token authenticated.
@@ -151,6 +156,7 @@ export function registerAllHandlers(db: DesktopDatabase, getWindow: () => Browse
     apiKeyService,
     agentConfigService,
     browserBridgePool,
+    kanbanService,
     log,
     getWindow,
   );
@@ -162,6 +168,7 @@ export function registerAllHandlers(db: DesktopDatabase, getWindow: () => Browse
   registerMcpHandlers(mcpService);
   registerModelHandlers(modelService, db);
   registerSkillHandlers(skillService, db);
+  registerKanbanHandlers(kanbanService);
   registerBrowserExtensionHandlers(createDesktopLogger("browser-extension-handler"));
 
   // Schedule subsystem — in-process polling. Each fire creates a task and pushes

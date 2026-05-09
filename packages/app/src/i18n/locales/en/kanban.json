@@ -2,7 +2,8 @@
   "sidebar": {
     "title": "Kanban Board",
     "boards": "Boards",
-    "newBoard": "New Board"
+    "newBoard": "New Board",
+    "empty": "No boards yet."
   },
   "header": {
     "searchPlaceholder": "Search in Boards...",
@@ -25,7 +26,11 @@
     "addColumn": "Add Column",
     "privateBoard": "Private Board",
     "cancel": "Cancel",
-    "createBoard": "Create Board"
+    "createBoard": "Create Board",
+    "template": "Template",
+    "loadingTemplates": "Loading templates…",
+    "noTemplates": "No templates available.",
+    "fieldsCount": "{{count}} fields"
   },
   "editBoard": {
     "title": "Edit Board",
@@ -87,11 +92,78 @@
     "delete": "Delete",
     "cancel": "Cancel",
     "updateTask": "Update Task",
-    "editTaskTitle": "Edit \"{{title}}\""
+    "editTaskTitle": "Edit \"{{title}}\"",
+    "today": "Today",
+    "clear": "Clear"
   },
   "noBoards": {
     "title": "Build Your Board",
     "description": "Create a new board to get started. You can always add new columns later. You can create as many boards as you want.",
     "createNewBoard": "Create New Board"
+  },
+  "card": {
+    "noDetails": "no details"
+  },
+  "tools": {
+    "listBoards": "Boards",
+    "getBoard": "Board",
+    "addCard": "New card",
+    "updateCard": "Card update",
+    "moveCard": "Card move",
+    "newCard": "New card",
+    "loadingBoards": "Listing boards…",
+    "boardsCount": "{{count}} board",
+    "boardsCount_other": "{{count}} boards",
+    "loadingBoard": "Loading board…",
+    "cardCount": "{{count}} card",
+    "cardCount_other": "{{count}} cards",
+    "addingCard": "Creating…",
+    "addedCard": "Added to board",
+    "updatingCard": "Updating…",
+    "updatedCard": "Updated",
+    "changedFields": "Changed {{count}} field",
+    "changedFields_other": "Changed {{count}} fields",
+    "movingCard": "Moving…",
+    "movedCard": "Moved",
+    "error": "Failed: {{message}}"
+  },
+  "fields": {
+    "status": "Status",
+    "current_company": "Current Company",
+    "current_title": "Current Title",
+    "seniority": "Seniority",
+    "intent": "Intent",
+    "is_honeybee": "Honeybee",
+    "last_call": "Last Call"
+  },
+  "options": {
+    "status": {
+      "identified": "Identified",
+      "first_touch": "1st Touch",
+      "evaluated": "Evaluated",
+      "submitted": "Submitted",
+      "interviewing": "Interviewing",
+      "offered": "Offered",
+      "placed": "Placed",
+      "declined": "Declined"
+    },
+    "seniority": {
+      "high": "HIGH",
+      "medium": "MEDIUM",
+      "low": "LOW"
+    },
+    "intent": {
+      "high": "HIGH",
+      "medium": "MEDIUM",
+      "low": "LOW"
+    }
+  },
+  "templates": {
+    "hr": {
+      "candidate_pipeline": {
+        "name": "Candidate Pipeline",
+        "description": "Track candidates through an executive search engagement (intake → mapping → submission → close)."
+      }
+    }
   }
 }

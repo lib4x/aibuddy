@@ -61,6 +61,17 @@ const ALLOWED_INVOKE = [
   "schedule:runNow",
   "schedule:preview",
   "schedule:listRuns",
+  // Kanban
+  "kanban:listTemplates",
+  "kanban:listBoards",
+  "kanban:getBoard",
+  "kanban:createBoard",
+  "kanban:updateBoard",
+  "kanban:removeBoard",
+  "kanban:createCard",
+  "kanban:updateCard",
+  "kanban:removeCard",
+  "kanban:moveCard",
   // MCP
   "mcp:listServers",
   "mcp:getServer",

@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   closestCorners,
   DndContext,
@@ -8,171 +8,127 @@ import {
   useSensor,
   useSensors,
   type DragEndEvent,
-  type DragOverEvent,
   type DragStartEvent,
 } from "@dnd-kit/core";
-import { arrayMove, horizontalListSortingStrategy, SortableContext } from "@dnd-kit/sortable";
-import { Icon } from "@iconify/react";
-import { useTranslation } from "react-i18next";
+import { useQueryClient } from "@tanstack/react-query";
 
-import { cn } from "@/lib/utils";
-import { Button } from "@/components/ui/button";
+import type { FieldDef, KanbanBoardDetail, KanbanCard, SelectOption } from "@zapvol/common";
 
-import { useKanbanBoards, useMoveTask, useReorderColumns, useReorderTasks } from "../hooks/use-kanban";
+import { useBoardDetail, useBoardList, useMoveCard } from "@/hooks/queries/use-kanban";
+
+import { cardIdFromSortable } from "../sortable-id";
 import { useKanbanUIStore } from "../store/kanban-store";
-import { colorClasses, type Task } from "../types";
-import { AddColumnDialog } from "./add-column-dialog";
-import { EditTaskDialog } from "./edit-task-dialog";
 import { CardPrimitive } from "./kanban-card-primitive";
 import { KanbanColumn } from "./kanban-column";
+import { EditCardDialog } from "./edit-card-dialog";
 import { NoBoardsFound } from "./no-boards-found";
 
 export function KanbanBoard() {
-  const { t } = useTranslation("kanban");
-  const { data: boards } = useKanbanBoards();
+  const { data: boards } = useBoardList();
   const activeBoardId = useKanbanUIStore((s) => s.activeBoardId);
-  const currentBoard = boards?.find((b) => b.id === activeBoardId) ?? boards?.[0] ?? null;
+  const setActiveBoardId = useKanbanUIStore((s) => s.setActiveBoardId);
 
-  const reorderColumnsMutation = useReorderColumns();
-  const reorderTasksMutation = useReorderTasks();
-  const moveTaskMutation = useMoveTask();
+  const resolvedBoardId = useMemo(() => {
+    if (activeBoardId && boards?.some((b) => b.id === activeBoardId)) return activeBoardId;
+    return boards?.[0]?.id ?? null;
+  }, [activeBoardId, boards]);
 
-  const [activeCard, setActiveCard] = useState<Task | null>(null);
-  const [activeColumnName, setActiveColumnName] = useState<string | null>(null);
-  const [addColumnOpen, setAddColumnOpen] = useState(false);
+  // Sync resolved fallback into the store so EditCardDialog + sidebar
+  // highlight see the same board after a refresh (zustand isn't persisted).
+  useEffect(() => {
+    if (resolvedBoardId && resolvedBoardId !== activeBoardId) {
+      setActiveBoardId(resolvedBoardId);
+    }
+  }, [resolvedBoardId, activeBoardId, setActiveBoardId]);
+
+  const { data: detail } = useBoardDetail(resolvedBoardId ?? undefined);
+  const moveCard = useMoveCard();
+  const queryClient = useQueryClient();
+
+  const [activeDrag, setActiveDrag] = useState<{ card: KanbanCard; fields: FieldDef[] } | null>(null);
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
     useSensor(KeyboardSensor),
   );
 
-  const columnIds = useMemo(() => currentBoard?.columns.map((c) => `column-${c.id}`) ?? [], [currentBoard?.columns]);
-
-  // Find which column contains a given task ID
-  const findColumnByTaskId = useCallback(
-    (taskId: string) => {
-      if (!currentBoard) return null;
-      return currentBoard.columns.find((col) => col.tasks.includes(taskId)) ?? null;
-    },
-    [currentBoard],
+  const grouped = useMemo(() => groupCardsByColumn(detail), [detail]);
+  // Memoized so KanbanCard's React.memo comparison is stable across parent renders.
+  const cardFields = useMemo(
+    () => detail?.board.fields.filter((f) => f.key !== detail.board.columnFieldKey) ?? [],
+    [detail?.board.fields, detail?.board.columnFieldKey],
   );
 
   const handleDragStart = useCallback(
     (event: DragStartEvent) => {
-      const { active } = event;
-      const data = active.data.current;
-
-      if (data?.type === "card" && currentBoard) {
-        const task = currentBoard.tasks.find((t) => t.id === active.id);
-        if (task) setActiveCard(task);
-      } else if (data?.type === "column") {
-        const colId = (active.id as string).replace("column-", "");
-        const col = currentBoard?.columns.find((c) => c.id === colId);
-        if (col) setActiveColumnName(col.name);
-      }
+      if (!detail) return;
+      const cardId = cardIdFromSortable(event.active.id as string);
+      const card = detail.cards.find((c) => c.id === cardId);
+      if (!card) return;
+      const fields = detail.board.fields.filter((f) => f.key !== detail.board.columnFieldKey);
+      setActiveDrag({ card, fields });
     },
-    [currentBoard],
-  );
-
-  const handleDragOver = useCallback(
-    (event: DragOverEvent) => {
-      const { active, over } = event;
-      if (!over || !currentBoard) return;
-
-      const activeData = active.data.current;
-      const overData = over.data.current;
-
-      // Only handle card-to-card or card-to-column dragging
-      if (activeData?.type !== "card") return;
-
-      const activeId = active.id as string;
-      const overId = over.id as string;
-
-      const activeColumn = findColumnByTaskId(activeId);
-      let overColumn: typeof activeColumn = null;
-
-      if (overData?.type === "card") {
-        overColumn = findColumnByTaskId(overId);
-      } else if (overData?.type === "column") {
-        const colId = overId.replace("column-", "");
-        overColumn = currentBoard.columns.find((c) => c.id === colId) ?? null;
-      }
-
-      if (!activeColumn || !overColumn || activeColumn.id === overColumn.id) return;
-
-      // Moving card to a different column
-      let destIndex = 0;
-
-      if (overData?.type === "card") {
-        destIndex = overColumn.tasks.indexOf(overId);
-        // If dragging below the over item, insert after it
-        const isBelowOver = event.delta.y > 0;
-        if (isBelowOver) destIndex += 1;
-      }
-
-      moveTaskMutation.mutate({
-        boardId: currentBoard.id,
-        taskId: activeId,
-        targetColumnId: overColumn.id,
-        position: destIndex,
-      });
-    },
-    [currentBoard, findColumnByTaskId, moveTaskMutation],
+    [detail],
   );
 
   const handleDragEnd = useCallback(
     (event: DragEndEvent) => {
       const { active, over } = event;
-      setActiveCard(null);
-      setActiveColumnName(null);
+      setActiveDrag(null);
+      if (!over || !detail) return;
 
-      if (!over || !currentBoard) return;
+      const cardId = cardIdFromSortable(active.id as string);
+      const card = detail.cards.find((c) => c.id === cardId);
+      if (!card) return;
 
-      const activeData = active.data.current;
+      const overData = over.data.current;
+      const targetColumnValue = resolveDropColumn(overData);
+      if (!targetColumnValue) return;
 
-      // Column reorder
-      if (activeData?.type === "column") {
-        const activeColId = (active.id as string).replace("column-", "");
-        const overColId = (over.id as string).replace("column-", "");
-        if (activeColId === overColId) return;
+      const sourceColumnValue = (card.values[detail.board.columnFieldKey] as string | null) ?? null;
 
-        const oldIndex = currentBoard.columns.findIndex((c) => c.id === activeColId);
-        const newIndex = currentBoard.columns.findIndex((c) => c.id === overColId);
-        if (oldIndex !== -1 && newIndex !== -1) {
-          const newColumnIds = arrayMove(
-            currentBoard.columns.map((c) => c.id),
-            oldIndex,
-            newIndex,
-          );
-          reorderColumnsMutation.mutate({ boardId: currentBoard.id, columnIds: newColumnIds });
-        }
-        return;
+      let targetPosition: number;
+      if (overData?.type === "card" && overData.columnValue === targetColumnValue) {
+        const targetCardId = (overData.cardId as string) ?? cardIdFromSortable(over.id as string);
+        const colCards = grouped.get(targetColumnValue) ?? [];
+        const idx = colCards.findIndex((c) => c.id === targetCardId);
+        targetPosition = idx === -1 ? colCards.length : idx;
+      } else {
+        targetPosition = (grouped.get(targetColumnValue) ?? []).length;
       }
 
-      // Card reorder within same column
-      if (activeData?.type === "card") {
-        const activeId = active.id as string;
-        const overId = over.id as string;
+      if (sourceColumnValue === targetColumnValue && card.position === targetPosition) return;
 
-        const column = findColumnByTaskId(activeId);
-        if (!column) return;
+      // Optimistic update — patch cache, roll back + invalidate on error.
+      // No invalidate on success: the optimistic patch already reflects the
+      // server's intent and the response would just trigger a refetch.
+      const queryKey = ["kanban", "board", detail.board.id] as const;
+      const snapshot = queryClient.getQueryData<KanbanBoardDetail>(queryKey);
+      queryClient.setQueryData<KanbanBoardDetail>(queryKey, (old) =>
+        old ? optimisticMoveCard(old, cardId, targetColumnValue, targetPosition) : old,
+      );
 
-        // Check if over is in the same column
-        const overInSameColumn = column.tasks.includes(overId);
-        if (overInSameColumn && activeId !== overId) {
-          const oldIndex = column.tasks.indexOf(activeId);
-          const newIndex = column.tasks.indexOf(overId);
-          const newTaskIds = arrayMove(column.tasks, oldIndex, newIndex);
-          reorderTasksMutation.mutate({ boardId: currentBoard.id, columnId: column.id, taskIds: newTaskIds });
-        }
-      }
+      moveCard.mutate(
+        { cardId, input: { columnValue: targetColumnValue, position: targetPosition } },
+        {
+          onError: () => {
+            if (snapshot) queryClient.setQueryData(queryKey, snapshot);
+            void queryClient.invalidateQueries({ queryKey });
+          },
+        },
+      );
     },
-    [currentBoard, findColumnByTaskId, reorderColumnsMutation, reorderTasksMutation],
+    [detail, grouped, moveCard, queryClient],
   );
 
-  if (!currentBoard) {
-    return <NoBoardsFound />;
-  }
+  if (!boards || boards.length === 0) return <NoBoardsFound />;
+  if (!detail) return null;
+
+  const { board } = detail;
+  const columnField = board.fields.find((f) => f.key === board.columnFieldKey);
+  // Configuration invariant: a board's columnField must be single_select.
+  // Failing here means a template seeded wrong — developer-facing, no UI.
+  if (!columnField || columnField.type !== "single_select") return null;
 
   return (
     <div className="min-h-0 flex-1">
@@ -180,42 +136,81 @@ export function KanbanBoard() {
         sensors={sensors}
         collisionDetection={closestCorners}
         onDragStart={handleDragStart}
-        onDragOver={handleDragOver}
         onDragEnd={handleDragEnd}
       >
         <div className="scrollbar-thin flex h-full w-full items-start gap-x-4 overflow-x-auto overflow-y-hidden px-4 pt-4 sm:px-6">
-          <SortableContext items={columnIds} strategy={horizontalListSortingStrategy}>
-            {currentBoard.columns.map((column) => (
-              <KanbanColumn key={column.id} data={column} tasks={currentBoard.tasks} />
-            ))}
-          </SortableContext>
-
-          <Button variant="outline" className="w-72 shrink-0 gap-2" onClick={() => setAddColumnOpen(true)}>
-            <Icon icon="mdi:plus-circle-outline" className="size-4" />
-            <span>{t("board.addNewColumn")}</span>
-          </Button>
+          {columnField.options.map((option: SelectOption) => (
+            <KanbanColumn
+              key={option.value}
+              option={option}
+              cards={grouped.get(option.value) ?? []}
+              cardFields={cardFields}
+              columnFieldKey={board.columnFieldKey}
+            />
+          ))}
         </div>
 
         <DragOverlay>
-          {activeCard && (
-            <div
-              className={cn(
-                "bg-card w-72 rounded-lg border shadow-lg backdrop-blur-sm",
-                activeCard.color !== "muted" && "border-l-[3px]",
-                activeCard.color !== "muted" && colorClasses[activeCard.color].border,
-              )}
-            >
-              <CardPrimitive data={activeCard} />
+          {activeDrag && (
+            <div className="bg-card w-72 rounded-lg border shadow-lg backdrop-blur-sm">
+              <CardPrimitive card={activeDrag.card} fields={activeDrag.fields} />
             </div>
-          )}
-          {activeColumnName && (
-            <div className="bg-muted rounded-md px-3 py-1.5 text-sm font-medium shadow-lg">{activeColumnName}</div>
           )}
         </DragOverlay>
       </DndContext>
 
-      <AddColumnDialog open={addColumnOpen} onOpenChange={setAddColumnOpen} />
-      <EditTaskDialog />
+      <EditCardDialog />
     </div>
   );
+}
+
+function groupCardsByColumn(detail: KanbanBoardDetail | undefined): Map<string, KanbanCard[]> {
+  const map = new Map<string, KanbanCard[]>();
+  if (!detail) return map;
+  const key = detail.board.columnFieldKey;
+  for (const card of detail.cards) {
+    const colValue = (card.values[key] as string | null) ?? "";
+    const arr = map.get(colValue);
+    if (arr) arr.push(card);
+    else map.set(colValue, [card]);
+  }
+  for (const arr of map.values()) arr.sort((a, b) => a.position - b.position);
+  return map;
+}
+
+function resolveDropColumn(overData: Record<string, unknown> | undefined): string | null {
+  if (overData?.type === "column") return (overData.columnValue as string) ?? null;
+  if (overData?.type === "card") return (overData.columnValue as string) ?? null;
+  return null;
+}
+
+function optimisticMoveCard(
+  detail: KanbanBoardDetail,
+  cardId: string,
+  targetColumnValue: string,
+  targetPosition: number,
+): KanbanBoardDetail {
+  const key = detail.board.columnFieldKey;
+  const moving = detail.cards.find((c) => c.id === cardId);
+  if (!moving) return detail;
+
+  const others = detail.cards.filter((c) => c.id !== cardId);
+  const targetColumn = others
+    .filter((c) => (c.values[key] as string | null) === targetColumnValue)
+    .sort((a, b) => a.position - b.position);
+  const otherColumns = others.filter((c) => (c.values[key] as string | null) !== targetColumnValue);
+
+  const updatedMoving: KanbanCard = {
+    ...moving,
+    values: { ...moving.values, [key]: targetColumnValue },
+    position: targetPosition,
+  };
+
+  const newTargetColumn = [
+    ...targetColumn.slice(0, targetPosition).map((c, i) => ({ ...c, position: i })),
+    updatedMoving,
+    ...targetColumn.slice(targetPosition).map((c, i) => ({ ...c, position: targetPosition + 1 + i })),
+  ];
+
+  return { ...detail, cards: [...otherColumns, ...newTargetColumn] };
 }

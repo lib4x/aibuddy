@@ -1,5 +1,35 @@
 {
   "loading": "加载中...",
+  "tools": {
+    "memory": {
+      "saveAction": "保存记忆",
+      "recallAction": "回忆记忆",
+      "saving": "正在保存…",
+      "saved": "已保存",
+      "savedAs": "已保存为 {{filename}}",
+      "searching": "正在检索…",
+      "foundCount": "找到 {{count}} 条记忆",
+      "error": "失败",
+      "typeLabel": "类型",
+      "type": {
+        "user": "用户",
+        "feedback": "反馈",
+        "project": "项目",
+        "reference": "引用"
+      }
+    },
+    "search": {
+      "web": "网页搜索",
+      "people": "人员搜索",
+      "companies": "公司搜索",
+      "searching": "正在搜索…",
+      "noResults": "无结果",
+      "error": "搜索失败",
+      "foundCount": "{{count}} 条结果",
+      "foundPeople": "{{count}} 人",
+      "foundCompanies": "{{count}} 家公司"
+    }
+  },
   "error": {
     "title": "出了点问题",
     "unknown": "发生了意外错误",

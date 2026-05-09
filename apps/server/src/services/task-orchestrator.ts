@@ -29,6 +29,7 @@ import {
   createBrowserBridgeFromPool,
   createCompactionDeps,
   createCreditService,
+  createKanbanService,
   createMcpService,
   createMemoryService,
   createModel,
@@ -72,6 +73,7 @@ import { createServerOAuthTokenRefresher } from "@/infra/server-oauth-refresher"
 import { createAgentRepository } from "@/repositories/agent-repository";
 import { createApiKeyRepository } from "@/repositories/api-key-repository";
 import { createCreditRepository } from "@/repositories/credit-repository";
+import { createKanbanRepository } from "@/repositories/kanban-repository";
 import { createMcpRepository } from "@/repositories/mcp-repository";
 import { createModelRepository } from "@/repositories/model-repository";
 import { createResourceRepository } from "@/repositories/resource-repository";
@@ -133,6 +135,7 @@ export function createTaskOrchestrator(db: Database, jobQueue: JobQueue) {
   const creditService = createCreditService(createCreditRepository(db), log);
   const agentService = createAgentService(createAgentRepository(db), log);
   const apiKeyService = createApiKeyService(createApiKeyRepository(db), createPlaintextKeyEncryption());
+  const kanbanService = createKanbanService(createKanbanRepository(db), log);
   const modelService = createModelService(createModelRepository(db), apiKeyService, log);
   const mcpService = createMcpService(
     createMcpRepository(db),
@@ -362,6 +365,7 @@ export function createTaskOrchestrator(db: Database, jobQueue: JobQueue) {
             sandbox,
             writer,
             browserBridge: createBrowserBridgeFromPool(browserBridgePool, userId),
+            kanbanService,
             waitAndResume: waitAndResumeFactory
               ? (input: { delaySeconds: number; prompt: string }) =>
                   waitAndResumeFactory!({ userId, taskId, timezone: context.timezone }, input)

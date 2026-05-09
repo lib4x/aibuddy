@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Icon } from "@iconify/react";
+import { Puzzle } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import { Button } from "@/components/ui/button";
@@ -14,7 +14,7 @@ export function NoBoardsFound() {
     <>
       <div className="grid h-full place-content-center place-items-center p-4 text-center">
         <div className="bg-muted flex size-24 items-center justify-center rounded-2xl">
-          <Icon icon="mdi:puzzle-outline" className="text-muted-foreground size-12" />
+          <Puzzle className="text-muted-foreground size-12" />
         </div>
         <div className="max-w-xl">
           <p className="text-foreground mt-6 text-xl font-semibold lg:mt-10">{t("noBoards.title")}</p>

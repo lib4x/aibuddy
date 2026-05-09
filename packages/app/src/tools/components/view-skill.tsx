@@ -1,50 +1,32 @@
 "use client";
 
 import { BookOpen, BookOpenCheck } from "lucide-react";
-import { motion } from "motion/react";
 
 import type { ToolInlineComponentProps } from "@zapvol/common";
 
+import { ToolCompactRow } from "@/components/ai-elements/tool-compact-row";
+
 /**
- * ViewSkill 内联展示组件
+ * `view_skill` — Tier 1 (compact row).
  *
- * 简洁展示：book icon + 加载 xx 技能
- * - 加载中：BookOpenText + 轻微翻书动效
- * - 已加载：BookOpenCheck + 静态
+ * Read-only zero-payload: agent loads a skill's body. The user only needs
+ * "loaded X" / "loading X". State is conveyed via icon (CompactRow swaps to
+ * Loader2 / XCircle automatically).
  */
 export function ViewSkillInlineComponent({ part }: ToolInlineComponentProps) {
   const input = part.input as { skill_name?: string; path?: string } | undefined;
-  const skillName = input?.skill_name ?? "技能";
+  const skillName = input?.skill_name ?? "skill";
   const filePath = input?.path;
   const label = filePath && filePath !== "SKILL.md" ? `${skillName}/${filePath}` : skillName;
 
-  const isLoading = part.state === "input-streaming" || part.state === "input-available";
   const isDone = part.state === "output-available";
-  const isError = part.state === "output-error" || part.state === "output-denied";
-
-  const text = (() => {
-    if (isLoading) return `加载 ${label}...`;
-    if (isDone) return `已加载 ${label}`;
-    if (isError) return `加载失败 ${label}`;
-    return `加载 ${label}`;
-  })();
-
-  const IconComponent = isDone ? BookOpenCheck : BookOpen;
 
   return (
-    <span className="text-foreground inline-flex items-center gap-1.5 text-sm">
-      {isLoading ? (
-        <motion.span
-          animate={{ rotateY: [0, 12, 0] }}
-          transition={{ repeat: Number.POSITIVE_INFINITY, duration: 1.5, ease: "easeInOut" }}
-          style={{ transformStyle: "preserve-3d", perspective: 100 }}
-        >
-          <IconComponent className="size-3.5 shrink-0" />
-        </motion.span>
-      ) : (
-        <IconComponent className="size-3.5 shrink-0" />
-      )}
-      {text}
-    </span>
+    <ToolCompactRow
+      part={part}
+      icon={isDone ? <BookOpenCheck className="size-3.5" /> : <BookOpen className="size-3.5" />}
+      iconColor="text-primary"
+      primary={isDone ? `已加载 ${label}` : `加载 ${label}`}
+    />
   );
 }

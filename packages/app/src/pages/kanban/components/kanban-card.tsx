@@ -1,29 +1,36 @@
+import { memo } from "react";
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
+
+import type { FieldDef, KanbanCard as KanbanCardType } from "@zapvol/common";
 
 import { cn } from "@/lib/utils";
 
 import { useKanbanUIStore } from "../store/kanban-store";
-import { colorClasses, type Column, type Task } from "../types";
 import { CardPrimitive } from "./kanban-card-primitive";
 
 interface KanbanCardProps {
-  data: Task;
-  columnData: Column;
+  card: KanbanCardType;
+  fields: FieldDef[];
+  /** dnd-kit sortable id — must be unique within DndContext. */
+  sortableId: string;
+  columnValue: string;
 }
 
-export function KanbanCard({ data, columnData }: KanbanCardProps) {
-  const setEditingTaskId = useKanbanUIStore((s) => s.setEditingTaskId);
+/**
+ * Sortable wrapper around `CardPrimitive`. Click → open edit dialog. Memoized
+ * to skip re-rendering all cards on every parent state change (e.g. typing in
+ * EditCardDialog) — props are referentially stable per card.
+ */
+export const KanbanCard = memo(function KanbanCard({ card, fields, sortableId, columnValue }: KanbanCardProps) {
+  const setEditingCardId = useKanbanUIStore((s) => s.setEditingCardId);
 
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
-    id: data.id,
-    data: { type: "card", columnId: columnData.id },
+    id: sortableId,
+    data: { type: "card", cardId: card.id, columnValue },
   });
 
-  const style = {
-    transform: CSS.Transform.toString(transform),
-    transition,
-  };
+  const style = { transform: CSS.Transform.toString(transform), transition };
 
   return (
     <div
@@ -31,17 +38,15 @@ export function KanbanCard({ data, columnData }: KanbanCardProps) {
       style={style}
       {...attributes}
       {...listeners}
-      data-task-id={data.id}
-      onClick={() => !isDragging && setEditingTaskId(data.id)}
+      data-card-id={card.id}
+      onClick={() => !isDragging && setEditingCardId(card.id)}
       role="button"
       className={cn(
         "bg-card border-border cursor-pointer rounded-lg border shadow-xs transition-shadow hover:shadow-md",
-        data.color !== "muted" && "border-l-[3px]",
-        data.color !== "muted" && colorClasses[data.color].border,
         isDragging && "opacity-50",
       )}
     >
-      <CardPrimitive data={data} />
+      <CardPrimitive card={card} fields={fields} />
     </div>
   );
-}
+});

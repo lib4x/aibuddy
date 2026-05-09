@@ -145,6 +145,8 @@ export function createTeamExecutionService(coordinator: TeamCoordinatorInstance,
       timezone: parentContext.timezone,
       // Only identity — coordinator/execution come from team-registry at use site.
       team: { memberId: member.id, teamId },
+      // Propagate cross-cutting services so member tools that depend on them work.
+      kanbanService: parentContext.kanbanService,
     });
 
     // Filter tools: exclude Lead-only + task + user interaction tools, ensure "team" is present

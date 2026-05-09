@@ -19,13 +19,16 @@ import {
   FileText,
   FolderOpen,
   Globe,
+  LayoutGrid,
   ListChecks,
   ListTodo,
   MessageSquare,
+  Move,
   Package,
   Search,
   SearchCheck,
   Sparkles,
+  SquarePen,
   Terminal,
   User,
   Users,
@@ -45,6 +48,14 @@ import FsGrep from "@/tools/components/fs-grep";
 import { FsLsComponent } from "@/tools/components/fs-ls";
 import { FsReadFileComponent } from "@/tools/components/fs-read-file";
 import { FsWriteFileComponent } from "@/tools/components/fs-write-file";
+import {
+  KanbanCreateCardInline,
+  KanbanGetBoardInline,
+  KanbanListBoardsInline,
+  KanbanMoveCardInline,
+  KanbanUpdateCardInline,
+} from "@/tools/components/kanban";
+import { RecallMemoryInline, SaveMemoryInline } from "@/tools/components/memory";
 import { ReflectComponent } from "@/tools/components/reflect";
 import { ShellComponent } from "@/tools/components/shell";
 import { TaskComponent } from "@/tools/components/task";
@@ -237,13 +248,15 @@ export const clientToolConfigs: Record<string, ClientToolConfig> = {
     name: "save_memory",
     displayName: "save_memory",
     icon: Archive,
-    displayMode: "panel",
+    displayMode: "inline",
+    inlineComponent: SaveMemoryInline,
   },
   recall_memory: {
     name: "recall_memory",
     displayName: "recall_memory",
     icon: ArchiveRestore,
-    displayMode: "panel",
+    displayMode: "inline",
+    inlineComponent: RecallMemoryInline,
   },
 
   // ── System — Browser Use ──
@@ -312,6 +325,43 @@ export const clientToolConfigs: Record<string, ClientToolConfig> = {
     displayName: "wait_and_resume",
     icon: Calendar,
     displayMode: "inline",
+  },
+
+  // ── Advanced — Kanban (5 tool names) ──
+  kanban_list_boards: {
+    name: "kanban_list_boards",
+    displayName: "kanban_list_boards",
+    icon: LayoutGrid,
+    displayMode: "inline",
+    inlineComponent: KanbanListBoardsInline,
+  },
+  kanban_get_board: {
+    name: "kanban_get_board",
+    displayName: "kanban_get_board",
+    icon: LayoutGrid,
+    displayMode: "inline",
+    inlineComponent: KanbanGetBoardInline,
+  },
+  kanban_create_card: {
+    name: "kanban_create_card",
+    displayName: "kanban_create_card",
+    icon: FilePlus,
+    displayMode: "inline",
+    inlineComponent: KanbanCreateCardInline,
+  },
+  kanban_update_card: {
+    name: "kanban_update_card",
+    displayName: "kanban_update_card",
+    icon: SquarePen,
+    displayMode: "inline",
+    inlineComponent: KanbanUpdateCardInline,
+  },
+  kanban_move_card: {
+    name: "kanban_move_card",
+    displayName: "kanban_move_card",
+    icon: Move,
+    displayMode: "inline",
+    inlineComponent: KanbanMoveCardInline,
   },
 };
 

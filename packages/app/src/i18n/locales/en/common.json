@@ -8,6 +8,40 @@
   "settings": "Settings",
   "language": "Language",
   "notifications": "Notifications",
+  "tools": {
+    "memory": {
+      "saveAction": "Save memory",
+      "recallAction": "Recall memory",
+      "saving": "Saving…",
+      "saved": "Saved",
+      "savedAs": "Saved as {{filename}}",
+      "searching": "Searching…",
+      "foundCount": "{{count}} memory found",
+      "foundCount_other": "{{count}} memories found",
+      "error": "Failed",
+      "typeLabel": "type",
+      "type": {
+        "user": "user",
+        "feedback": "feedback",
+        "project": "project",
+        "reference": "reference"
+      }
+    },
+    "search": {
+      "web": "Web search",
+      "people": "People search",
+      "companies": "Company search",
+      "searching": "Searching…",
+      "noResults": "No results",
+      "error": "Search failed",
+      "foundCount": "{{count}} result",
+      "foundCount_other": "{{count}} results",
+      "foundPeople": "{{count}} person",
+      "foundPeople_other": "{{count}} people",
+      "foundCompanies": "{{count}} company",
+      "foundCompanies_other": "{{count}} companies"
+    }
+  },
   "aiAssistant": {
     "title": "AI Assistant",
     "guidancePlaceholder": "Additional instructions (optional)...",

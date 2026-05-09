@@ -13,6 +13,7 @@ import { completeServerConfig } from "./complete.tool";
 import { confirmServerConfig } from "./confirm.tool";
 import { exaCompanySearchServerConfig, exaPeopleSearchServerConfig } from "./exa-search.tool";
 import { filesystemServerConfig } from "./filesystem.tool";
+import { kanbanServerConfig } from "./kanban.tool";
 import { memoryServerConfig } from "./memory.tool";
 import { reflectServerConfig } from "./reflect.tool";
 import { shellServerConfig } from "./shell.tool";
@@ -52,6 +53,7 @@ export function initToolRegistry() {
   toolRegistry.register(taskServerConfig);
   toolRegistry.register(viewSkillServerConfig);
   toolRegistry.register(memoryServerConfig);
+  toolRegistry.register(kanbanServerConfig);
   toolRegistry.register(teamServerConfig);
   toolRegistry.register(waitAndResumeServerConfig);
 

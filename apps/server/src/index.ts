@@ -35,6 +35,7 @@ import { createBrowserBridgeHandler } from "@/routes/browser-bridge";
 import browserExtensionRoute from "@/routes/browser-extension";
 import chatRoute from "@/routes/chats";
 import creditRoute from "@/routes/credits";
+import kanbanRoute from "@/routes/kanban";
 import mcpOAuthRoute from "@/routes/mcp-oauth";
 import mcpServerRoute from "@/routes/mcp-servers";
 import modelRoute from "@/routes/models";
@@ -162,6 +163,7 @@ app.route("/api/agents", agentRoute);
 app.route("/api/ai", aiTextRoute);
 app.route("/api/admin", adminRoute);
 app.route("/api/browser-extension", browserExtensionRoute);
+app.route("/api/kanban", kanbanRoute);
 app.route(
   "/api/schedules",
   createSchedulesRoute({ scheduleService: scheduleSubsystem.service, fireHandler: scheduleSubsystem.fireHandler }),

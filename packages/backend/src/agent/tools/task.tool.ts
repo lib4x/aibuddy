@@ -205,10 +205,12 @@ export const taskServerConfig: ServerToolConfig<typeof taskInputSchema, TaskOutp
           sandbox: scopedSandbox,
           workspace: scopedSandbox.workspace,
           timezone: ctx.timezone,
-          // Propagate per-user bridges so built-in subagents (e.g. the browser
-          // subagent) can use tools that depend on them. For DB-defined agents
-          // whose toolKeys don't include `browser`, the bridge is harmless.
+          // Propagate per-user bridges + services so built-in subagents (e.g.
+          // the browser subagent) can use tools that depend on them. For
+          // DB-defined agents whose toolKeys don't include these, the
+          // dependencies are harmless.
           browserBridge: ctx.browserBridge,
+          kanbanService: ctx.kanbanService,
         });
 
         // Build subagent — kind: "subagent" selects TASK_PROMPT

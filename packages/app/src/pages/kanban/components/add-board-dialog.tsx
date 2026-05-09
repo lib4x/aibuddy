@@ -1,65 +1,68 @@
-import { useEffect } from "react";
-import { zodResolver } from "@hookform/resolvers/zod";
-import { Trash2 } from "lucide-react";
-import { Controller, useFieldArray, useForm } from "react-hook-form";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
+import type { BoardTemplate } from "@zapvol/common";
+
+import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Separator } from "@/components/ui/separator";
-import { Switch } from "@/components/ui/switch";
+import { useBoardTemplateList, useCreateBoard } from "@/hooks/queries/use-kanban";
 
-import { useCreateBoard } from "../hooks/use-kanban";
+import { templateDescription, templateName } from "../i18n-helpers";
 import { useKanbanUIStore } from "../store/kanban-store";
-import { addBoardFormSchema, type AddBoardFormValues } from "../types";
-import { ColorPicker } from "./color-picker";
 
 interface AddBoardDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }
 
+/**
+ * Create-board flow — v1: pick a template + override name.
+ *
+ * No column editor: columns are part of the template (single_select options
+ * on the column-grouping field). v2 adds custom-board creation when we ship
+ * a board-schema editor.
+ */
 export function AddBoardDialog({ open, onOpenChange }: AddBoardDialogProps) {
   const { t } = useTranslation("kanban");
-  const createBoardMutation = useCreateBoard();
+  const { data: templates } = useBoardTemplateList();
+  const createBoard = useCreateBoard();
   const setActiveBoardId = useKanbanUIStore((s) => s.setActiveBoardId);
 
-  const {
-    register,
-    handleSubmit,
-    formState: { errors },
-    control,
-    setFocus,
-    reset,
-  } = useForm<AddBoardFormValues>({
-    resolver: zodResolver(addBoardFormSchema),
-    defaultValues: {
-      name: "",
-      columns: [
-        { name: "In Progress", color: "primary" },
-        { name: "Done", color: "success" },
-      ],
-      isPrivate: false,
-    },
-  });
+  const [selectedKey, setSelectedKey] = useState<string | null>(null);
+  const [name, setName] = useState("");
 
-  const { fields, append, remove } = useFieldArray({ control, name: "columns" });
-
+  // When the dialog opens, default-select the first template and prefill name with
+  // the localized template name (so zh users start with "候选人流水线", en with "Candidate Pipeline").
   useEffect(() => {
-    if (open) {
-      reset();
-      setFocus("name");
+    if (open && templates && templates.length > 0) {
+      const first = templates[0];
+      setSelectedKey(first.key);
+      setName(templateName(first, t));
+    } else if (!open) {
+      setSelectedKey(null);
+      setName("");
     }
-  }, [open, reset, setFocus]);
+  }, [open, templates, t]);
 
-  const onSubmit = (data: AddBoardFormValues) => {
-    createBoardMutation.mutate(data, {
-      onSuccess: (newBoard) => {
-        setActiveBoardId(newBoard.id);
+  const selected = templates?.find((tpl) => tpl.key === selectedKey) ?? null;
+
+  const handleSelect = (tpl: BoardTemplate) => {
+    setSelectedKey(tpl.key);
+    setName(templateName(tpl, t));
+  };
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedKey || !name.trim()) return;
+    createBoard.mutate(
+      { templateKey: selectedKey, name: name.trim() },
+      {
+        onSuccess: (board) => setActiveBoardId(board.id),
       },
-    });
+    );
     onOpenChange(false);
   };
 
@@ -69,58 +72,53 @@ export function AddBoardDialog({ open, onOpenChange }: AddBoardDialogProps) {
         <DialogHeader>
           <DialogTitle>{t("addBoard.title")}</DialogTitle>
         </DialogHeader>
-        <form onSubmit={handleSubmit(onSubmit)} autoComplete="off" className="space-y-4">
+
+        <form onSubmit={handleSubmit} autoComplete="off" className="space-y-4">
           <div className="space-y-2">
-            <Label>{t("addBoard.boardName")}</Label>
-            <Input {...register("name")} placeholder={t("addBoard.boardNamePlaceholder")} />
-            {errors.name && <p className="text-destructive text-xs">{errors.name.message}</p>}
-          </div>
-
-          <div className="space-y-3">
-            {fields.map((item, index) => (
-              <div key={item.id}>
-                <div className="space-y-2">
-                  <Label>{t("addBoard.columnName")}</Label>
-                  <Input {...register(`columns.${index}.name`)} placeholder={t("addBoard.columnNamePlaceholder")} />
-                  {errors.columns?.[index]?.name && (
-                    <p className="text-destructive text-xs">{errors.columns[index].name?.message}</p>
+            <Label>{t("addBoard.template")}</Label>
+            <div className="space-y-2">
+              {templates?.map((tpl) => (
+                <button
+                  key={tpl.key}
+                  type="button"
+                  onClick={() => handleSelect(tpl)}
+                  className={cn(
+                    "border-border w-full rounded-md border p-3 text-left transition-colors",
+                    selectedKey === tpl.key ? "border-primary bg-primary/5" : "hover:bg-muted",
                   )}
-                </div>
-                <div className="mt-3 flex items-end justify-between">
-                  <Controller
-                    control={control}
-                    name={`columns.${index}.color`}
-                    render={({ field }) => (
-                      <ColorPicker label={t("task.color")} value={field.value} onChange={field.onChange} />
-                    )}
-                  />
-                  <Button type="button" variant="destructive" size="icon-sm" onClick={() => remove(index)}>
-                    <Trash2 className="size-4" />
-                  </Button>
-                </div>
-                <Separator className="my-4" />
-              </div>
-            ))}
-            <Button
-              type="button"
-              variant="outline"
-              className="w-full"
-              onClick={() => append({ name: "", color: "muted" })}
-            >
-              {t("addBoard.addColumn")}
-            </Button>
+                >
+                  <div className="text-sm font-medium">{templateName(tpl, t)}</div>
+                  <div className="text-muted-foreground mt-1 text-xs">{templateDescription(tpl, t)}</div>
+                  <div className="text-muted-foreground mt-1 text-[10px]">
+                    {t("addBoard.fieldsCount", { count: tpl.fields.length })}
+                  </div>
+                </button>
+              ))}
+              {!templates && <div className="text-muted-foreground text-xs">{t("addBoard.loadingTemplates")}</div>}
+              {templates && templates.length === 0 && (
+                <div className="text-muted-foreground text-xs">{t("addBoard.noTemplates")}</div>
+              )}
+            </div>
           </div>
 
-          <div className="flex items-center gap-2">
-            <Switch {...register("isPrivate")} id="isPrivate" />
-            <Label htmlFor="isPrivate">{t("addBoard.privateBoard")}</Label>
-          </div>
+          {selected && (
+            <div className="space-y-2">
+              <Label>{t("addBoard.boardName")}</Label>
+              <Input
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder={t("addBoard.boardNamePlaceholder")}
+              />
+            </div>
+          )}
 
           <div className="flex justify-end gap-3">
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
               {t("addBoard.cancel")}
             </Button>
-            <Button type="submit">{t("addBoard.createBoard")}</Button>
+            <Button type="submit" disabled={!selectedKey || !name.trim()}>
+              {t("addBoard.createBoard")}
+            </Button>
           </div>
         </form>
       </DialogContent>

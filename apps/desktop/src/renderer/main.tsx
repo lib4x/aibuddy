@@ -10,6 +10,7 @@ import { createAuthService } from "./ipc/auth";
 import { createBrowserExtensionService } from "./ipc/browser-extension";
 import { createChatService } from "./ipc/chat";
 import { createCreditService } from "./ipc/credit";
+import { createKanbanService } from "./ipc/kanban";
 import { createMcpService } from "./ipc/mcp";
 import { createModelService } from "./ipc/model";
 import { createProjectService } from "./ipc/project";
@@ -38,6 +39,7 @@ const services = {
   mcp: createMcpService(),
   skill: createSkillService(),
   credit: createCreditService(),
+  kanban: createKanbanService(),
 };
 
 function Root() {
