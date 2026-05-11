@@ -1,16 +1,24 @@
 @import "tailwindcss";
 @plugin "@tailwindcss/typography";
 
-/* Fonts — Recursive variable font (full axes: wght + slnt + CASL + CRSV + MONO) + Noto Sans SC for CJK */
-@import "@fontsource-variable/recursive/full.css";
+/* Fonts — DM Sans (variable) + DM Mono. Final stack — chosen for screen-optimized x-height,
+   variable-weight bundle savings, and DM Mono's clean code-editor feel which pairs naturally
+   with the flat-modern SVG diagrams in docs. No serif: docs are technical-reference, not
+   essays. CJK fallback: Noto Sans SC at 400/700 only (system PingFang / YaHei wins via the
+   fallback chain when present). */
+@import "@fontsource-variable/dm-sans";
+@import "@fontsource/dm-mono/400.css";
+@import "@fontsource/dm-mono/500.css";
 @import "@fontsource/noto-sans-sc/400.css";
-@import "@fontsource/noto-sans-sc/500.css";
-@import "@fontsource/noto-sans-sc/600.css";
 @import "@fontsource/noto-sans-sc/700.css";
 
 @theme {
-  --font-sans: "Recursive Variable", "Noto Sans SC", system-ui, -apple-system, sans-serif;
-  --font-mono: "Recursive Variable", "Noto Sans SC", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --font-sans:
+    "DM Sans Variable", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial,
+    "PingFang SC", "Microsoft YaHei", "Noto Sans SC", sans-serif;
+  --font-mono:
+    "DM Mono", ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas,
+    "Liberation Mono", monospace;
   --color-surface: var(--t-surface);
   --color-surface-raised: var(--t-surface-raised);
   --color-surface-overlay: var(--t-surface-overlay);
@@ -22,22 +30,6 @@
   --color-accent: #16a34a;
   --color-accent-hover: #15803d;
   --color-tab-pill: var(--t-tab-pill);
-}
-
-/* ── Recursive axis control ──
-   Same family name for Sans & Mono; switch proportional→mono via MONO axis. */
-body {
-  font-variation-settings:
-    "MONO" 0,
-    "CASL" 0;
-}
-code,
-pre,
-kbd,
-samp,
-.font-mono,
-.mermaid text {
-  font-variation-settings: "MONO" 1;
 }
 
 /* ── Light theme (default) ── */
@@ -240,7 +232,7 @@ samp,
 }
 
 /* ══════════════════════════════════════════
-   Below: Docs-only styles (unchanged)
+   Below: Docs-only styles
    ══════════════════════════════════════════ */
 
 /* ── Shiki dual theme ── */

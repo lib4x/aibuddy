@@ -15,7 +15,8 @@
   "dependencies": {
     "@astrojs/mdx": "^5.0.3",
     "@astrojs/react": "^5.0.1",
-    "@fontsource-variable/recursive": "^5.2.8",
+    "@fontsource-variable/dm-sans": "^5.2.8",
+    "@fontsource/dm-mono": "^5.2.7",
     "@fontsource/noto-sans-sc": "^5.2.9",
     "@zapvol/common": "workspace:*",
     "@iconify-json/lucide": "^1.2.102",

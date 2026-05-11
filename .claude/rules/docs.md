@@ -334,18 +334,16 @@ Central element with numbered steps flowing in a circle.
 
 ### Font
 
-Use `font-family="'Recursive Variable', ui-monospace, monospace"` on the root `<svg>` element, and add a
-`text { font-variation-settings: "MONO" 1 }` rule inside `<style>` so every `<text>` renders on Recursive's Mono axis
-(matches `--font-mono` on the docs page).
+Use `font-family="'DM Mono', ui-monospace, monospace"` on the root `<svg>` element. DM Mono is the mono register of
+the DM family — paired with `DM Sans Variable` for everything outside code (UI chrome, docs prose body, marketing
+pages). DM Mono's clean code-editor geometry pairs naturally with the flat-modern SVG aesthetic.
 
-**How docs SVGs pick up Recursive**: `src/integrations/remark-inline-svg.mjs` runs at build time and replaces
+**How docs SVGs pick up DM Mono**: `src/integrations/remark-inline-svg.mjs` runs at build time and replaces
 `![](/docs/images/xxx.svg)` with the SVG file's contents inlined directly into the rendered HTML. Inlined SVGs live
-inside the page's document, so the page-level `@font-face` (loaded via `@fontsource-variable/recursive` in
-`globals.css`) reaches the SVG's `<text>` elements automatically.
-
-The two `@font-face` blocks inside every SVG's `<style>` are redundant under inlining (the page already has them), but
-they're kept so that an SVG opened **directly** (e.g. `/docs/images/xxx.svg` in a new tab, or embedded via `<img>` from
-outside docs) still renders with Recursive. Harmless duplicates — the browser de-dupes by `font-family + src`.
+inside the page's document, so the page-level `@font-face` (loaded via `@fontsource/dm-mono` in `globals.css`) reaches
+the SVG's `<text>` elements automatically. SVGs do **not** embed their own `@font-face` — fontsource ships the woff2
+from `node_modules/`, not `/public/fonts/`, so a self-referencing `@font-face` would have a broken `url()`. Direct-
+open SVGs fall back to `ui-monospace, monospace`.
 
 ### Typography Hierarchy
 
@@ -442,25 +440,8 @@ because they are always rendered in monospace context and their alignment is sta
 ## SVG Template
 
 ```svg
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="..." font-family="'Recursive Variable', ui-monospace, monospace">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="..." font-family="'DM Mono', ui-monospace, monospace">
   <style>
-    @font-face {
-      font-family: 'Recursive Variable';
-      src: url('/fonts/recursive-latin-full.woff2') format('woff2-variations');
-      unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;
-      font-weight: 300 1000;
-      font-display: block;
-    }
-    @font-face {
-      font-family: 'Recursive Variable';
-      src: url('/fonts/recursive-latin-ext-full.woff2') format('woff2-variations');
-      unicode-range: U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF;
-      font-weight: 300 1000;
-      font-display: block;
-    }
-
-    text { font-variation-settings: "MONO" 1 }
-
     .bg { fill: transparent }
     .text-primary { fill: #1f2937 }
     .text-secondary { fill: #6b7280 }
@@ -613,5 +594,5 @@ Derived from analysis of professional AI architecture diagrams (Anthropic, Strip
 6. **Align corresponding elements** — In side-by-side layouts, left and right items at the same Y position.
 7. **Content must fit its box** — Never allow text to overflow. Shorten text, use smaller font, or widen box.
 8. **Progressive narrowing** — For cascade/fallback flows, each level is narrower than the previous.
-9. **Monospace font** — `Recursive Variable` with `MONO` axis on (via `font-variation-settings: "MONO" 1`) for all SVGs.
-   Matches `--font-mono` on the docs page so in-diagram labels read the same as surrounding prose/code.
+9. **Monospace font** — `DM Mono` for all SVGs. Matches `--font-mono` on the docs page so in-diagram labels read the
+   same as surrounding code blocks.

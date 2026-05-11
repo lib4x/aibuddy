@@ -531,11 +531,10 @@ const canonicalUrl = new URL(Astro.url.pathname, Astro.site ?? Astro.url.origin)
               <p class="mt-2 text-sm text-text-secondary">{description}</p>
             )}
           </header>
-          <div id="docs-content" class="prose prose-sm max-w-none
-            prose-headings:font-bold prose-headings:tracking-tight
+          <div id="docs-content" class="prose prose-base max-w-none
+            prose-headings:font-bold
             prose-h2:mt-10 prose-h2:border-b prose-h2:border-border-subtle prose-h2:pb-3
             prose-h3:mt-8
-            prose-p:leading-relaxed
             prose-a:no-underline
             prose-code:before:content-none prose-code:after:content-none
             prose-th:text-left prose-th:font-semibold
@@ -1023,7 +1022,7 @@ const canonicalUrl = new URL(Astro.url.pathname, Astro.site ?? Astro.url.origin)
                 lineColor: '#6b7280',
                 secondaryColor: '#1f2937',
                 tertiaryColor: '#111827',
-                fontFamily: "'Recursive Variable', ui-monospace, monospace",
+                fontFamily: "'DM Mono', ui-monospace, monospace",
                 fontSize: '13px',
                 // Sequence diagram — match hand-SVG flat style (neutral actor fill,
                 // no border; tier color comes from `box` groupings in the diagram source)
@@ -1053,7 +1052,7 @@ const canonicalUrl = new URL(Astro.url.pathname, Astro.site ?? Astro.url.origin)
                 lineColor: '#9ca3af',
                 secondaryColor: '#f3f4f6',
                 tertiaryColor: '#f9fafb',
-                fontFamily: "'Recursive Variable', ui-monospace, monospace",
+                fontFamily: "'DM Mono', ui-monospace, monospace",
                 fontSize: '13px',
                 // Sequence diagram — match hand-SVG flat style (neutral actor fill,
                 // no border). Off-white (not pure white) so actor box stays visible on
@@ -1132,11 +1131,11 @@ const canonicalUrl = new URL(Astro.url.pathname, Astro.site ?? Astro.url.origin)
             //   (Mermaid defaults would give w=150 h=65 actorMargin=50 messageFontSize=16 —
             //    all too bulky for flat-modern style.)
             sequence: {
-              actorFontFamily: "'Recursive Variable', ui-monospace, monospace",
+              actorFontFamily: "'DM Mono', ui-monospace, monospace",
               actorFontSize: 12,
-              messageFontFamily: "'Recursive Variable', ui-monospace, monospace",
+              messageFontFamily: "'DM Mono', ui-monospace, monospace",
               messageFontSize: 10,
-              noteFontFamily: "'Recursive Variable', ui-monospace, monospace",
+              noteFontFamily: "'DM Mono', ui-monospace, monospace",
               noteFontSize: 9,
               width: 110,
               height: 44,
