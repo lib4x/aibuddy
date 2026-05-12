@@ -12,7 +12,7 @@ token
 — 超出许多模型的上下文窗口限制。压缩系统通过**四级渐进式压缩策略**来管理这一问题，每一级的开销和信息损失都比上一级更大，只有在前一级释放的 token 不足时才会启用下一级。
 
 > **完整状态机定义**见
-> [`compaction-state-machine.md`](compaction-state-machine.md)。本文档聚焦于"实现层 / 集成"，状态机定义的不变量、tier 顺序、保护规则在那里。
+> [`compaction-state-machine.md`](/docs/zh-cn/architecture/compaction-state-machine)。本文档聚焦于"实现层 / 集成"，状态机定义的不变量、tier 顺序、保护规则在那里。
 
 所有压缩逻辑位于 `@zapvol/backend/src/agent/compaction/`。
 

@@ -6,7 +6,7 @@
 //   - layouts/DocsLayout.astro                — header tabs, sidebar filter
 
 export type Lang = "en" | "zh-cn";
-export type TabKey = "zapvol" | "harness" | "ai-sdk" | "skills" | "bua" | "patterns";
+export type TabKey = "zapvol" | "business" | "harness" | "ai-sdk" | "skills" | "bua" | "patterns";
 
 export interface TabMeta {
   key: TabKey;
@@ -14,19 +14,24 @@ export interface TabMeta {
 }
 
 /**
- * Six top-level tabs. Ordered by abstraction layer from concrete → abstract:
- *   - zapvol:   product implementation (install, architecture) — the only multi-section tab
+ * Seven top-level tabs. Ordered by abstraction layer from concrete → abstract:
+ *   - zapvol:   product implementation (install, architecture, operations) — multi-section tab
+ *   - business: commercialization concerns applicable to any LLM agent product (economics, metrics, pricing, growth, …) — universal thinking, not Zapvol-specific
  *   - ai-sdk:   underlying framework — Vercel AI SDK internals (three-layer API, lifecycle, pitfalls)
  *   - harness:  theoretical foundation — Anthropic's harness engineering thesis
  *   - skills:   extension spec (agentskills.io authoring)
  *   - bua:      Browser Use Agent extension
  *   - patterns: code conventions used across Zapvol
  *
- * Rationale: zapvol → ai-sdk → harness mirrors "product → framework it's built on → theory behind the framework".
+ * Rationale: zapvol → business → ai-sdk → harness mirrors "product → its commercialization layer → framework it's built on → theory behind the framework".
  * Readers entering via zapvol drill down one abstraction layer per click.
+ *
+ * The `business` tab is the umbrella for non-engineering / commercial topics. Initial placeholder sections
+ * cover economics, metrics, pricing, growth, playbooks, and compliance; content is filled in incrementally.
  */
 export const DOCS_TABS: TabMeta[] = [
   { key: "zapvol", label: { en: "Zapvol", "zh-cn": "Zapvol" } },
+  { key: "business", label: { en: "Business", "zh-cn": "Business" } },
   { key: "ai-sdk", label: { en: "AI SDK", "zh-cn": "AI SDK" } },
   { key: "harness", label: { en: "Harness", "zh-cn": "Harness" } },
   { key: "skills", label: { en: "Skills", "zh-cn": "Skills" } },
@@ -69,6 +74,18 @@ export const DOCS_SECTIONS: SectionMeta[] = [
       '<polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/>',
   },
   {
+    key: "platform",
+    tab: "zapvol",
+    order: 1.5,
+    label: { en: "Platform", "zh-cn": "平台基础" },
+    description: {
+      en: "Cross-cutting platform concerns shared by every subsystem — authentication, storage, secrets, networking.",
+      "zh-cn": "所有子系统共用的横切平台基础——鉴权、存储、密钥、网络。",
+    },
+    iconInner:
+      '<rect width="20" height="8" x="2" y="2" rx="2" ry="2"/><rect width="20" height="8" x="2" y="14" rx="2" ry="2"/><line x1="6" x2="6.01" y1="6" y2="6"/><line x1="6" x2="6.01" y1="18" y2="18"/>',
+  },
+  {
     key: "operations",
     tab: "zapvol",
     order: 2,
@@ -81,9 +98,80 @@ export const DOCS_SECTIONS: SectionMeta[] = [
       '<path d="M3 3v18h18"/><path d="M7 12l3-3 3 3 5-5"/><circle cx="7" cy="12" r="1"/><circle cx="10" cy="9" r="1"/><circle cx="13" cy="12" r="1"/><circle cx="18" cy="7" r="1"/>',
   },
   {
+    key: "economics",
+    tab: "business",
+    order: 3,
+    label: { en: "Economics", "zh-cn": "经济模型" },
+    description: {
+      en: "The economics of LLM products. Cost model, control mechanisms, and ROI framework — universal thinking for any LLM agent product.",
+      "zh-cn": "LLM 产品的经济模型——成本结构、控制机制与 ROI 框架，适用于任何 LLM agent 产品的通用思考。",
+    },
+    iconInner:
+      '<circle cx="8" cy="8" r="6"/><path d="M18.09 10.37A6 6 0 1 1 10.34 18"/><path d="M7 6h1v4"/><path d="m16.71 13.88.7.71-2.82 2.82"/>',
+  },
+  {
+    key: "metrics",
+    tab: "business",
+    order: 4,
+    label: { en: "Metrics", "zh-cn": "业务指标" },
+    description: {
+      en: "Planned — business metrics for LLM agent products: north-star, retention, unit economics, activation path.",
+      "zh-cn": "规划中——LLM agent 产品的业务指标体系：北极星、留存、单位经济、激活路径。",
+    },
+    iconInner: '<path d="M3 3v18h18"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/>',
+  },
+  {
+    key: "pricing",
+    tab: "business",
+    order: 5,
+    label: { en: "Pricing", "zh-cn": "定价" },
+    description: {
+      en: "Planned — pricing strategy for LLM agent products: subscription, usage-based, hybrid, tier design, enterprise contracts.",
+      "zh-cn": "规划中——LLM agent 产品的定价策略：订阅、按量、混合模式、tier 设计、企业合同。",
+    },
+    iconInner:
+      '<path d="M12.586 2.586A2 2 0 0 0 11.172 2H4a2 2 0 0 0-2 2v7.172a2 2 0 0 0 .586 1.414l8.704 8.704a2.426 2.426 0 0 0 3.42 0l6.58-6.58a2.426 2.426 0 0 0 0-3.42z"/>',
+  },
+  {
+    key: "growth",
+    tab: "business",
+    order: 6,
+    label: { en: "Growth", "zh-cn": "增长" },
+    description: {
+      en: "Planned — growth mechanisms for agent products: activation, expansion, self-serve vs sales-led, referral, onboarding.",
+      "zh-cn": "规划中——agent 产品的增长机制：激活、扩张、自助 vs 销售驱动、引荐与上线流程。",
+    },
+    iconInner:
+      '<path d="M7 20h10"/><path d="M10 20c5.5-2.5.8-6.4 3-10"/><path d="M9.5 9.4c1.1.8 1.8 2.2 2.3 3.7-2 .4-3.5.4-4.8-.3-1.2-.6-2.3-1.9-3-4.2 2.8-.5 4.4 0 5.5.8z"/><path d="M14.1 6a7 7 0 0 0-1.1 4c1.9-.1 3.3-.6 4.3-1.4 1-1 1.6-2.3 1.7-4.6-2.7.1-4 1-4.9 2z"/>',
+  },
+  {
+    key: "playbooks",
+    tab: "business",
+    order: 7,
+    label: { en: "Playbooks", "zh-cn": "运营手册" },
+    description: {
+      en: "Planned — operational playbooks for customer success, onboarding, expansion, churn-save, and internal support.",
+      "zh-cn": "规划中——客户成功、上线、扩张、流失挽救、内部支持的 playbook 集合。",
+    },
+    iconInner:
+      '<path d="M10 2v8l3-3 3 3V2"/><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H19a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H6.5a1 1 0 0 1 0-5H20"/>',
+  },
+  {
+    key: "compliance",
+    tab: "business",
+    order: 8,
+    label: { en: "Compliance", "zh-cn": "合规" },
+    description: {
+      en: "Planned — data compliance, audit trails, model output liability, and industry certifications (SOC2 / HIPAA / GDPR).",
+      "zh-cn": "规划中——数据合规、审计、模型输出责任、行业认证（SOC2 / HIPAA / GDPR）相关考量。",
+    },
+    iconInner:
+      '<path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/>',
+  },
+  {
     key: "ai-sdk",
     tab: "ai-sdk",
-    order: 3,
+    order: 9,
     label: { en: "AI SDK Internals", "zh-cn": "AI SDK 底层机制" },
     description: {
       en: "Vercel AI SDK internals as they matter for building production agents — three-layer API, lifecycle ordering, message reference model, prepareStep semantics. Based on ai@^6.",
@@ -95,7 +183,7 @@ export const DOCS_SECTIONS: SectionMeta[] = [
   {
     key: "harness-engineering",
     tab: "harness",
-    order: 4,
+    order: 10,
     label: { en: "Harness Engineering", "zh-cn": "Harness Engineering" },
     description: {
       en: "Build agent harnesses — long-running flows, multi-agent coordination, context engineering.",
@@ -107,7 +195,7 @@ export const DOCS_SECTIONS: SectionMeta[] = [
   {
     key: "context-engineering",
     tab: "harness",
-    order: 5,
+    order: 11,
     label: { en: "Context Engineering", "zh-cn": "Context Engineering" },
     description: {
       en: "Design theory for prompts, memory, and context lifecycle — treat the attention budget as a finite resource.",
@@ -119,7 +207,7 @@ export const DOCS_SECTIONS: SectionMeta[] = [
   {
     key: "claude-code",
     tab: "harness",
-    order: 6,
+    order: 12,
     label: { en: "Claude Code Design", "zh-cn": "Claude Code 设计解析" },
     description: {
       en: "Reverse-engineer Claude Code — the reference agent harness — to extract design principles for building your own.",
@@ -130,7 +218,7 @@ export const DOCS_SECTIONS: SectionMeta[] = [
   {
     key: "agent-skills",
     tab: "skills",
-    order: 7,
+    order: 13,
     label: { en: "Agent Skills", "zh-cn": "Agent Skills" },
     description: {
       en: "Author and ship reusable skills that extend the agent's capabilities.",
@@ -142,7 +230,7 @@ export const DOCS_SECTIONS: SectionMeta[] = [
   {
     key: "bua",
     tab: "bua",
-    order: 8,
+    order: 14,
     label: { en: "BUA", "zh-cn": "BUA" },
     description: {
       en: "The Browser Use Agent — remote-control the user's logged-in browser under per-domain consent.",
@@ -154,7 +242,7 @@ export const DOCS_SECTIONS: SectionMeta[] = [
   {
     key: "patterns",
     tab: "patterns",
-    order: 9,
+    order: 15,
     label: { en: "Patterns", "zh-cn": "Patterns" },
     description: {
       en: "Coding conventions used across the Zapvol codebase.",

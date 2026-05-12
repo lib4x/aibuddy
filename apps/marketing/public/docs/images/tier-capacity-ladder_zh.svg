@@ -1,0 +1,66 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 280" font-family="'DM Mono', ui-monospace, monospace">
+  <style>
+    .bg { fill: transparent }
+    .text-primary { fill: #1f2937 }
+    .text-secondary { fill: #6b7280 }
+    .text-accent { fill: #be123c }
+    .box-ai { fill: #c7d2fe }
+    .box-data { fill: #bfdbfe }
+    .box-user { fill: #bbf7d0 }
+    .box-neutral { fill: #e5e7eb }
+
+    @media (prefers-color-scheme: dark) {
+      .text-primary { fill: #f3f4f6 }
+      .text-secondary { fill: #9ca3af }
+      .text-accent { fill: #fb7185 }
+      .box-ai { fill: #1e1b4b }
+      .box-data { fill: #1e3a5f }
+      .box-user { fill: #052e16 }
+      .box-neutral { fill: #1f2937 }
+    }
+
+    [data-theme="dark"] .text-primary { fill: #f3f4f6 }
+    [data-theme="dark"] .text-secondary { fill: #9ca3af }
+    [data-theme="dark"] .text-accent { fill: #fb7185 }
+    [data-theme="dark"] .box-ai { fill: #1e1b4b }
+    [data-theme="dark"] .box-data { fill: #1e3a5f }
+    [data-theme="dark"] .box-user { fill: #052e16 }
+    [data-theme="dark"] .box-neutral { fill: #1f2937 }
+    [data-theme="light"] .text-primary { fill: #1f2937 }
+    [data-theme="light"] .text-secondary { fill: #6b7280 }
+    [data-theme="light"] .text-accent { fill: #be123c }
+    [data-theme="light"] .box-ai { fill: #c7d2fe }
+    [data-theme="light"] .box-data { fill: #bfdbfe }
+    [data-theme="light"] .box-user { fill: #bbf7d0 }
+    [data-theme="light"] .box-neutral { fill: #e5e7eb }
+  </style>
+
+  <rect width="800" height="280" class="bg"/>
+
+  <text x="400" y="28" class="text-primary" text-anchor="middle" dominant-baseline="central" font-size="16" font-weight="700">Tier 容量每级跳 ~7×</text>
+  <text x="400" y="50" class="text-secondary" text-anchor="middle" dominant-baseline="central" font-size="11">log-scale 视觉 · 等像素步长 = 等倍数跳跃 · 设计成指数</text>
+
+  <text x="130" y="99" class="text-primary" text-anchor="end" dominant-baseline="central" font-size="13" font-weight="700">Free</text>
+  <rect x="140" y="85" width="86.4" height="28" rx="4" class="box-neutral"/>
+  <text x="236.4" y="99" class="text-primary" text-anchor="start" dominant-baseline="central" font-size="12" font-weight="700">30 任务/月</text>
+
+  <text x="400" y="120" class="text-accent" text-anchor="middle" dominant-baseline="central" font-size="11" font-weight="700">×6.7</text>
+
+  <text x="130" y="145" class="text-primary" text-anchor="end" dominant-baseline="central" font-size="13" font-weight="700">Lite</text>
+  <rect x="140" y="131" width="234" height="28" rx="4" class="box-data"/>
+  <text x="384" y="145" class="text-primary" text-anchor="start" dominant-baseline="central" font-size="12" font-weight="700">200 任务/月</text>
+
+  <text x="400" y="166" class="text-accent" text-anchor="middle" dominant-baseline="central" font-size="11" font-weight="700">×7.5</text>
+
+  <text x="130" y="191" class="text-primary" text-anchor="end" dominant-baseline="central" font-size="13" font-weight="700">Pro</text>
+  <rect x="140" y="177" width="392" height="28" rx="4" class="box-user"/>
+  <text x="542" y="191" class="text-primary" text-anchor="start" dominant-baseline="central" font-size="12" font-weight="700">1,500 任务/月</text>
+
+  <text x="400" y="212" class="text-accent" text-anchor="middle" dominant-baseline="central" font-size="11" font-weight="700">×6.7</text>
+
+  <text x="130" y="237" class="text-primary" text-anchor="end" dominant-baseline="central" font-size="13" font-weight="700">Ultra</text>
+  <rect x="140" y="223" width="540" height="28" rx="4" class="box-ai"/>
+  <text x="690" y="237" class="text-primary" text-anchor="start" dominant-baseline="central" font-size="12" font-weight="700">10,000 任务/月</text>
+
+  <text x="400" y="270" class="text-secondary" text-anchor="middle" dominant-baseline="central" font-size="10">Enterprise tier 自定义不在图中 · 5-8× 每级是 SaaS tier 设计的经验区间</text>
+</svg>

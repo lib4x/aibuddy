@@ -14,7 +14,7 @@ results, and code execution output can easily reach 100K+ tokens — exceeding m
 compaction system manages this through a **four-tier progressive compression strategy**, where each tier is more
 expensive (and lossier) than the last and engages only if the previous one freed insufficient tokens.
 
-> **Formal state machine spec**: see [`compaction-state-machine.md`](compaction-state-machine.md) (zh-cn). This doc
+> **Formal state machine spec**: see [`compaction-state-machine.md`](/docs/en/architecture/compaction-state-machine) (zh-cn). This doc
 > focuses on the implementation / integration layer; invariants, tier ordering, and protection rules live in the spec.
 
 All compaction logic resides in `@zapvol/backend/src/agent/compaction/`.

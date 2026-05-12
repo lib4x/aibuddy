@@ -10,7 +10,7 @@ order: 3
 ## 这份文档回答什么
 
 读完你能直接动手把 Zapvol 推上生产环境，且**知道每个选择背后为什么是这样**。不是选型对比文章 —— 选型对比见
-[架构总览 (Architecture Overview)](../architecture/overview.md)。
+[架构总览 (Architecture Overview)](/docs/zh-cn/architecture/overview)。
 
 ## 关键参数
 
@@ -350,7 +350,7 @@ Cloudflare 代理会终止 WebSocket（除非用付费档），而 server 重度
 
 ## 延伸阅读
 
-- [可观测栈总览](./overview.md) —— pino → Alloy → Loki → Grafana 怎么接
-- [本地 dev 接入 Grafana Cloud](./local-dev.md) —— 让本地日志直接进生产仪表盘
-- [可观测面板](./dashboards.md) —— 上线后看哪些指标
-- [架构总览 (Architecture Overview)](../architecture/overview.md) —— 各 service 的技术选型详解
+- [可观测栈总览](/docs/zh-cn/operations/overview) —— pino → Alloy → Loki → Grafana 怎么接
+- [本地 dev 接入 Grafana Cloud](/docs/zh-cn/operations/local-dev) —— 让本地日志直接进生产仪表盘
+- [可观测面板](/docs/zh-cn/operations/dashboards) —— 上线后看哪些指标
+- [架构总览 (Architecture Overview)](/docs/zh-cn/architecture/overview) —— 各 service 的技术选型详解

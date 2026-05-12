@@ -1,0 +1,132 @@
+---
+// True center-aligned funnel chart with proportional bar widths.
+//
+// Bar widths are computed from each stage's `value` (a percentage 0-100).
+// The shape — symmetric narrowing around the vertical center — is what
+// distinguishes a funnel chart from a left-aligned cascading bar chart.
+//
+// Usage in MDX:
+//   import Funnel from '<relative path>/components/docs/Funnel.astro';
+//
+//   <Funnel
+//     title="..."
+//     subtitle="..."
+//     footer="..."
+//     stages={[
+//       { name: "Signed-up", value: 100, color: "data" },
+//       { name: "First task", value: 60, color: "warn", drop: "first-task initiation ≥ 60%" },
+//       ...
+//     ]}
+//   />
+
+type StageColor = "data" | "warn" | "user" | "ai" | "tool" | "coord";
+
+interface FunnelStage {
+  name: string;
+  value: number;
+  color: StageColor;
+  drop?: string;
+}
+
+interface Props {
+  title: string;
+  subtitle?: string;
+  footer?: string;
+  stages: FunnelStage[];
+  maxBarWidth?: number;
+}
+
+const { title, subtitle, footer, stages, maxBarWidth = 560 } = Astro.props;
+
+const viewBoxWidth = 800;
+const centerX = viewBoxWidth / 2;
+const barHeight = 38;
+const dropHeight = 32;
+const headerHeight = 80;
+const footerHeight = footer ? 44 : 22;
+
+const stagesLayout = stages.map((stage, i) => {
+  const y = headerHeight + i * (barHeight + dropHeight);
+  const width = (stage.value / 100) * maxBarWidth;
+  const x = centerX - width / 2;
+  return { ...stage, y, x, width };
+});
+
+const totalHeight =
+  headerHeight +
+  stages.length * barHeight +
+  (stages.length - 1) * dropHeight +
+  footerHeight;
+
+const styles = `
+  .funnel-bg { fill: transparent }
+  .funnel-text-primary { fill: #1f2937 }
+  .funnel-text-secondary { fill: #6b7280 }
+  .funnel-spread { stroke: #d1d5db }
+  .funnel-box-ai { fill: #c7d2fe }
+  .funnel-box-data { fill: #bfdbfe }
+  .funnel-box-tool { fill: #ccfbf1 }
+  .funnel-box-user { fill: #bbf7d0 }
+  .funnel-box-warn { fill: #fef3c7 }
+  .funnel-box-coord { fill: #fecdd3 }
+
+  @media (prefers-color-scheme: dark) {
+    .funnel-text-primary { fill: #f3f4f6 }
+    .funnel-text-secondary { fill: #9ca3af }
+    .funnel-spread { stroke: #4b5563 }
+    .funnel-box-ai { fill: #1e1b4b }
+    .funnel-box-data { fill: #1e3a5f }
+    .funnel-box-tool { fill: #042f2e }
+    .funnel-box-user { fill: #052e16 }
+    .funnel-box-warn { fill: #451a03 }
+    .funnel-box-coord { fill: #4c0519 }
+  }
+
+  [data-theme="dark"] .funnel-text-primary { fill: #f3f4f6 }
+  [data-theme="dark"] .funnel-text-secondary { fill: #9ca3af }
+  [data-theme="dark"] .funnel-spread { stroke: #4b5563 }
+  [data-theme="dark"] .funnel-box-ai { fill: #1e1b4b }
+  [data-theme="dark"] .funnel-box-data { fill: #1e3a5f }
+  [data-theme="dark"] .funnel-box-tool { fill: #042f2e }
+  [data-theme="dark"] .funnel-box-user { fill: #052e16 }
+  [data-theme="dark"] .funnel-box-warn { fill: #451a03 }
+  [data-theme="dark"] .funnel-box-coord { fill: #4c0519 }
+  [data-theme="light"] .funnel-text-primary { fill: #1f2937 }
+  [data-theme="light"] .funnel-text-secondary { fill: #6b7280 }
+  [data-theme="light"] .funnel-spread { stroke: #d1d5db }
+  [data-theme="light"] .funnel-box-ai { fill: #c7d2fe }
+  [data-theme="light"] .funnel-box-data { fill: #bfdbfe }
+  [data-theme="light"] .funnel-box-tool { fill: #ccfbf1 }
+  [data-theme="light"] .funnel-box-user { fill: #bbf7d0 }
+  [data-theme="light"] .funnel-box-warn { fill: #fef3c7 }
+  [data-theme="light"] .funnel-box-coord { fill: #fecdd3 }
+`;
+
+let body = "";
+
+body += `<text x="${centerX}" y="28" class="funnel-text-primary" text-anchor="middle" dominant-baseline="central" font-size="16" font-weight="700">${title}</text>`;
+if (subtitle) {
+  body += `<text x="${centerX}" y="52" class="funnel-text-secondary" text-anchor="middle" dominant-baseline="central" font-size="11">${subtitle}</text>`;
+}
+
+stagesLayout.forEach((s, i) => {
+  if (i > 0 && s.drop) {
+    const dropY = s.y - dropHeight / 2;
+    body += `<text x="${centerX}" y="${dropY}" class="funnel-text-secondary" text-anchor="middle" dominant-baseline="central" font-size="10">↓  ${s.drop}</text>`;
+  }
+  body += `<rect x="${s.x}" y="${s.y}" width="${s.width}" height="${barHeight}" rx="6" class="funnel-box-${s.color}"/>`;
+  body += `<text x="${centerX}" y="${s.y + barHeight / 2}" class="funnel-text-primary" text-anchor="middle" dominant-baseline="central" font-size="13" font-weight="600">${s.name}</text>`;
+  body += `<text x="${s.x + s.width + 10}" y="${s.y + barHeight / 2}" class="funnel-text-primary" text-anchor="start" dominant-baseline="central" font-size="12" font-weight="700">${s.value}%</text>`;
+});
+
+if (footer) {
+  const lineY = totalHeight - 32;
+  const textY = totalHeight - 14;
+  body += `<line x1="120" y1="${lineY}" x2="${viewBoxWidth - 120}" y2="${lineY}" class="funnel-spread" stroke-width="0.5" stroke-dasharray="2,3"/>`;
+  body += `<text x="${centerX}" y="${textY}" class="funnel-text-secondary" text-anchor="middle" dominant-baseline="central" font-size="10">${footer}</text>`;
+}
+
+const svgContent = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${viewBoxWidth} ${totalHeight}" font-family="'DM Mono', ui-monospace, monospace"><style>${styles}</style><rect width="${viewBoxWidth}" height="${totalHeight}" class="funnel-bg"/>${body}</svg>`;
+---
+
+<Fragment set:html={svgContent} />

@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 250" font-family="'DM Mono', ui-monospace, monospace">
+  <style>
+    .bg { fill: transparent }
+    .text-primary { fill: #1f2937 }
+    .text-secondary { fill: #6b7280 }
+    .spread { stroke: #d1d5db }
+    .box-data { fill: #bfdbfe }
+    .box-user { fill: #bbf7d0 }
+    .box-warn { fill: #fef3c7 }
+
+    @media (prefers-color-scheme: dark) {
+      .text-primary { fill: #f3f4f6 }
+      .text-secondary { fill: #9ca3af }
+      .spread { stroke: #4b5563 }
+      .box-data { fill: #1e3a5f }
+      .box-user { fill: #052e16 }
+      .box-warn { fill: #451a03 }
+    }
+
+    [data-theme="dark"] .text-primary { fill: #f3f4f6 }
+    [data-theme="dark"] .text-secondary { fill: #9ca3af }
+    [data-theme="dark"] .spread { stroke: #4b5563 }
+    [data-theme="dark"] .box-data { fill: #1e3a5f }
+    [data-theme="dark"] .box-user { fill: #052e16 }
+    [data-theme="dark"] .box-warn { fill: #451a03 }
+    [data-theme="light"] .text-primary { fill: #1f2937 }
+    [data-theme="light"] .text-secondary { fill: #6b7280 }
+    [data-theme="light"] .spread { stroke: #d1d5db }
+    [data-theme="light"] .box-data { fill: #bfdbfe }
+    [data-theme="light"] .box-user { fill: #bbf7d0 }
+    [data-theme="light"] .box-warn { fill: #fef3c7 }
+  </style>
+
+  <rect width="800" height="250" class="bg"/>
+
+  <text x="400" y="28" class="text-primary" text-anchor="middle" dominant-baseline="central" font-size="16" font-weight="700">Same task, three models — 15× cost spread</text>
+  <text x="400" y="50" class="text-secondary" text-anchor="middle" dominant-baseline="central" font-size="11">12-step inbox triage · synthetic example · routing the wrong task to Opus multiplies the bill</text>
+
+  <text x="125" y="101" class="text-primary" text-anchor="end" dominant-baseline="central" font-size="13" font-weight="700">Haiku 4.5</text>
+  <rect x="140" y="85" width="37.5" height="32" rx="4" class="box-data"/>
+  <text x="185.5" y="101" class="text-primary" text-anchor="start" dominant-baseline="central" font-size="12" font-weight="700">~$0.065</text>
+  <text x="265" y="101" class="text-secondary" text-anchor="start" dominant-baseline="central" font-size="10">~3× cheaper than Sonnet</text>
+
+  <text x="125" y="151" class="text-primary" text-anchor="end" dominant-baseline="central" font-size="13" font-weight="700">Sonnet 4.6</text>
+  <rect x="140" y="135" width="112" height="32" rx="4" class="box-user"/>
+  <text x="260" y="151" class="text-primary" text-anchor="start" dominant-baseline="central" font-size="12" font-weight="700">$0.194</text>
+  <text x="320" y="151" class="text-secondary" text-anchor="start" dominant-baseline="central" font-size="10">baseline · default for most tasks</text>
+
+  <text x="125" y="201" class="text-primary" text-anchor="end" dominant-baseline="central" font-size="13" font-weight="700">Opus 4.7</text>
+  <rect x="140" y="185" width="560" height="32" rx="4" class="box-warn"/>
+  <text x="691" y="201" class="text-primary" text-anchor="end" dominant-baseline="central" font-size="12" font-weight="700">~$0.970</text>
+  <text x="270" y="201" class="text-primary" text-anchor="start" dominant-baseline="central" font-size="10" font-weight="600">~5× Sonnet · ~15× Haiku — reserve for deep reasoning only</text>
+
+  <line x1="140" y1="232" x2="700" y2="232" class="spread" stroke-width="0.5" stroke-dasharray="2,3"/>
+  <text x="140" y="244" class="text-secondary" text-anchor="start" dominant-baseline="central" font-size="10">Estimates assume identical token usage. Smaller models often need more steps; real gap is closer to 2× Haiku ↔ Sonnet, ~4× Sonnet ↔ Opus.</text>
+</svg>

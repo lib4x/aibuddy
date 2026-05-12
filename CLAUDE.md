@@ -168,6 +168,13 @@ rules; full detail in `.claude/rules/docs.md` → "Sequence diagram authoring ru
    `lifecycle.md` (4 actors · 29 messages · nested loops · 9 multi-line notes) are documented SVG fallbacks; the Mermaid
    source is preserved in git history and backup SVG files live in `public/docs/images/`.
 
+**Charts — hand-write Astro components, not React chart libraries.** Recharts / Nivo / Tremor / Victory all assume
+client DOM measurement and won't render under Astro static SSR (validated with `recharts@^3.8.0`: wrapper div ships,
+SVG body empty). The fix is NOT `client:load` / `client:visible` — that ships 80 KB+ of React + chart-lib JS per
+page for a single static diagram. Follow the `Funnel.astro` pattern: typed props + computed SVG output via
+`<Fragment set:html>`. Full reasoning and component author checklist in
+`.claude/rules/docs.md` → "Data-driven chart components".
+
 **Translation — DO NOT translate these to Chinese** (keep English in both text and SVG):
 
 1. **Code identifiers** — function/variable/type names, package names, file paths (`createXxx()`, `@zapvol/common`)

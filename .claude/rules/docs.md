@@ -186,6 +186,54 @@ the `rect rgba(...)` phase-block pattern documented above — not `box` grouping
 
 ---
 
+## Data-driven chart components
+
+For diagrams that benefit from data-driven authoring (funnel, bar chart, comparison grid, timeline, etc.),
+**hand-write a typed Astro component** that takes data props and emits SVG. Reference implementation:
+`apps/marketing/src/components/docs/Funnel.astro` — typed `stages` prop, computed bar widths, SVG output via
+`<Fragment set:html={svgString} />`.
+
+### Why not React chart libraries
+
+Validated, do not re-run this experiment: **Recharts / Nivo / Tremor / Victory do not work under Astro static SSR.**
+They assume client DOM measurement (`getBoundingClientRect()` and similar) for internal layout. Astro renders React
+components at build time without a DOM, producing this result for Recharts `FunnelChart`:
+
+```html
+<div class="recharts-wrapper" style="width:760px;height:300px"></div>
+<!-- wrapper ships; SVG body never renders -->
+```
+
+Tested in `apps/marketing` with `recharts@^3.8.0` against `@astrojs/react@^5.0.1`. The wrapper `<div>` is in the
+output but the chart paths are missing because Recharts defers layout computation to a useEffect that never fires
+during synchronous server render.
+
+**Do not "fix" this with `client:load` / `client:visible`.** That ships 80 KB+ of React + chart library JS per page
+for a single static diagram. The point of Astro SSR is zero client JS for read-only docs content — adding a chart
+library client-side defeats it.
+
+Hand-writing Astro components is the steady-state architecture for this docs site. If a future case appears that
+genuinely cannot be hand-authored (e.g. complex sankey / heatmap geometry, or auto-generating dozens of charts from
+a data source), re-evaluate at that point. Do not pre-adopt a chart library in anticipation.
+
+### Component author checklist
+
+When adding a new chart-type component (`BarChart.astro`, `Comparison.astro`, `Timeline.astro`, etc.), follow the
+Funnel.astro template:
+
+- **TypeScript `Props` interface — plain `interface Props`, no `export` keyword.** Astro's esbuild frontmatter
+  parser rejects `export interface` / `export type` in this version (validated build error with
+  `@astrojs/mdx@^5.0.3`). Plain `interface Props` is auto-recognized by Astro for component prop typing
+- Data-driven layout: compute coordinates and dimensions from props, not hard-coded numbers
+- Style block inline inside the SVG element with CSS variables for theme tokens (matches hand-SVG convention)
+- Class names prefixed (e.g. `.funnel-box-data`, not `.box-data`) to avoid leaking into the page CSS scope
+- Both `@media (prefers-color-scheme: dark)` and `[data-theme="dark"]` selectors so OS preference + site toggle
+  both work (same dual-mode rule as standalone SVGs)
+- Output via `<Fragment set:html={svgString} />` so the SVG style block isn't auto-scoped by Astro
+- Bilingual SVG pair rule does not apply — the same component renders both languages from translated `stages` props
+
+---
+
 ## SVG Dark Mode Requirement
 
 The docs site uses a `data-theme="light|dark"` attribute on `<html>` for theme switching (driven by the user-visible
