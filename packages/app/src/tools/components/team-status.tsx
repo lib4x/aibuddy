@@ -1,22 +1,26 @@
 "use client";
 
 /**
- * team_status — minimal inline component.
+ * team_status — pure ack inline component.
  *
- * The actual team dashboard lives in spawn_team's panel (live card).
- * team_status exists for the LLM to read structured data. Its UI presence
- * is intentionally minimal — just an acknowledgment that status was refreshed.
+ * Per the architecture doc (agent-team.md "Team Card"):
+ *   "team_status renders just an ack while silently refreshing the store."
+ *
+ * The single source of truth for team progress is the spawn_team live card —
+ * showing completed/failed counts here would duplicate it and risk drift
+ * (the dual member-vs-task state surface created the original "0/3" confusion).
  *
  * Side effect: when output arrives, writes fresh state to teamStateStore,
- * which triggers the spawn_team live card to re-render.
+ * which triggers the spawn_team live card to re-render with full detail.
  */
 import { useEffect } from "react";
-import { CheckCircle, RefreshCcw } from "lucide-react";
+import { Activity } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
-import type { ToolComponentProps, ToolInlineComponentProps } from "@zapvol/common";
+import type { ToolInlineComponentProps } from "@zapvol/common";
 import type { TeamStatusOutput } from "@zapvol/common/tools/team.tool";
 
+import { ToolCompactRow } from "@/components/ai-elements/tool-compact-row";
 import { useTeamActions, type TeamMemberState, type TeamTaskState } from "@/stores/team-store";
 
 // ── Inline component (shown in chat stream) ──
@@ -26,7 +30,7 @@ export function TeamStatusInline({ part }: ToolInlineComponentProps) {
   const output = part.output as TeamStatusOutput | undefined;
   const isLoading = part.state === "input-streaming" || part.state === "input-available";
 
-  // Side effect: refresh store with latest data
+  // Side effect: refresh store with latest data (Team Card consumes this).
   const { updateTeam } = useTeamActions();
   useEffect(() => {
     if (!output) return;
@@ -38,51 +42,27 @@ export function TeamStatusInline({ part }: ToolInlineComponentProps) {
         name: m.name,
         agentType: m.agentType,
         status: m.status as TeamMemberState["status"],
+        currentTaskId: m.currentTaskId,
       })),
-      tasks: output.tasks.map((t) => ({
-        id: t.id,
-        title: t.title,
-        status: t.status as TeamTaskState["status"],
-        assignedTo: t.assignedTo,
-        resultSummary: t.resultSummary,
+      tasks: output.tasks.map((task) => ({
+        id: task.id,
+        title: task.title,
+        status: task.status as TeamTaskState["status"],
+        assignedTo: task.assignedTo,
+        resultSummary: task.resultSummary,
+        failureReason: task.failureReason,
       })),
       pendingMessages: output.pendingMessages,
     });
   }, [output?.teamId, output?.status, output?.pendingMessages, updateTeam]);
 
-  if (isLoading) {
-    return (
-      <div className="flex items-center gap-1.5 py-0.5 text-xs">
-        <RefreshCcw className="text-primary size-3 animate-spin" />
-        <span className="text-muted-foreground">{t("checkingStatus")}</span>
-      </div>
-    );
-  }
-
-  const tasks = output?.tasks ?? [];
-  const completedCount = tasks.filter((t) => t.status === "completed").length;
-
   return (
-    <div className="flex items-center gap-1.5 py-0.5 text-xs">
-      <CheckCircle className="size-3 text-emerald-500" />
-      <span className="text-muted-foreground">
-        {tasks.length > 0
-          ? t("statusRefreshedTasks", { completed: completedCount, total: tasks.length })
-          : t("statusRefreshed")}
-      </span>
-    </div>
+    <ToolCompactRow
+      part={part}
+      icon={<Activity className="size-3.5" />}
+      iconColor="text-muted-foreground"
+      primary={isLoading ? t("checkingStatus") : t("statusRefreshed")}
+    />
   );
 }
 
-// ── Panel component (redirect to spawn_team — kept for compatibility) ──
-
-export function TeamStatusComponent({ part }: ToolComponentProps<TeamStatusOutput>) {
-  // In the new design, the full dashboard is in spawn_team's panel.
-  // This panel is a lightweight fallback that shows the same inline content.
-  const inlinePart = part as unknown as ToolInlineComponentProps["part"];
-  return (
-    <div className="p-4">
-      <TeamStatusInline part={inlinePart} />
-    </div>
-  );
-}

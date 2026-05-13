@@ -89,20 +89,30 @@ export const TOOL_NAME_WAIT_AND_RESUME = "wait_and_resume" as const;
 /** Config key + tool name — agent proposes a recurring schedule, user approves inline */
 export const TOOL_NAME_DRAFT_SCHEDULE = "draft_schedule" as const;
 
-/** Lead-only: spawn a team with members */
-export const TOOL_NAME_SPAWN_TEAM = "spawn_team" as const;
-/** Lead-only: dissolve a running team */
-export const TOOL_NAME_DISSOLVE_TEAM = "dissolve_team" as const;
-/** Lead-only: check aggregated team status */
+/**
+ * Agent Team — 5 tools shared by Lead and Member.
+ *
+ * Role enforcement is INSIDE each tool's execute (throws on misuse), not via
+ * separate Lead/Member tool sets. This keeps the tool block stable across the
+ * team lifecycle so prompt-cache structure doesn't drift between roles.
+ *
+ *   team_create   — create team + spawn initial members (Lead-only at runtime)
+ *   team_dissolve — tear down team + abort member streams (Lead-only at runtime)
+ *   team_task     — discriminated union over write actions: create / claim / complete
+ *                   (claim/complete are member-only; create is shared)
+ *   team_status   — read team-wide state (members + tasks + pendingMessages).
+ *                   Lead may long-poll up to waitForChangeMs (default 30s);
+ *                   Member is forced to snapshot (waitForChangeMs=0).
+ *                   Separate from team_task because its scope is the whole team,
+ *                   not a single task — and it's the only read+blocking action,
+ *                   which doesn't compose cleanly with write actions in a union.
+ *   team_message  — send to member / broadcast (shared)
+ */
+export const TOOL_NAME_TEAM_CREATE = "team_create" as const;
+export const TOOL_NAME_TEAM_DISSOLVE = "team_dissolve" as const;
+export const TOOL_NAME_TEAM_TASK = "team_task" as const;
 export const TOOL_NAME_TEAM_STATUS = "team_status" as const;
-/** Lead-only: create tasks for members */
-export const TOOL_NAME_CREATE_TEAM_TASK = "create_team_task" as const;
-/** Shared: send a message to another member or broadcast */
-export const TOOL_NAME_SEND_TEAM_MESSAGE = "send_team_message" as const;
-/** Member-only: claim a claimable task from the shared list */
-export const TOOL_NAME_CLAIM_TASK = "claim_task" as const;
-/** Member-only: complete a claimed task with deliverables */
-export const TOOL_NAME_COMPLETE_TEAM_TASK = "complete_team_task" as const;
+export const TOOL_NAME_TEAM_MESSAGE = "team_message" as const;
 
 // ============================================================
 // 工具名称联合类型
@@ -139,13 +149,11 @@ export type ToolName =
   | typeof TOOL_NAME_KANBAN_UPDATE_CARD
   | typeof TOOL_NAME_KANBAN_MOVE_CARD
   | typeof TOOL_NAME_TEAM
-  | typeof TOOL_NAME_SPAWN_TEAM
-  | typeof TOOL_NAME_DISSOLVE_TEAM
+  | typeof TOOL_NAME_TEAM_CREATE
+  | typeof TOOL_NAME_TEAM_DISSOLVE
+  | typeof TOOL_NAME_TEAM_TASK
   | typeof TOOL_NAME_TEAM_STATUS
-  | typeof TOOL_NAME_CREATE_TEAM_TASK
-  | typeof TOOL_NAME_SEND_TEAM_MESSAGE
-  | typeof TOOL_NAME_CLAIM_TASK
-  | typeof TOOL_NAME_COMPLETE_TEAM_TASK
+  | typeof TOOL_NAME_TEAM_MESSAGE
   | typeof TOOL_NAME_WAIT_AND_RESUME
   | typeof TOOL_NAME_DRAFT_SCHEDULE;
 
@@ -184,15 +192,15 @@ export const SUBAGENT_EXCLUDED_TOOLS: ReadonlySet<string> = new Set([
 ]);
 
 /**
- * Team member 排除的工具 — member 不能创建团队或解散团队。
- * Lead-only 工具: spawn_team, dissolve_team, team_status, create_team_task
- * 也排除: task (不允许在 team member 中嵌套 subagent)
+ * Team member 排除的 config key — member 拿不到这些工具组。
+ *
+ * 注意:Lead-only 的 team 操作(create/dissolve、long-poll status)不在这里排除——
+ * `team` config key 给到 member,然后由 team 工具内部按角色 throws 拦截(同一份工具集,
+ * 保证 tool block 缓存稳定)。这里只排除"member 用了会出问题"的能力:
+ *   - task: 防止 member 嵌套 spawn subagent
+ *   - ask_user_question / confirm: member 没有用户对话通道
  */
 export const TEAM_MEMBER_EXCLUDED_TOOLS: ReadonlySet<string> = new Set([
-  TOOL_NAME_SPAWN_TEAM,
-  TOOL_NAME_DISSOLVE_TEAM,
-  TOOL_NAME_TEAM_STATUS,
-  TOOL_NAME_CREATE_TEAM_TASK,
   TOOL_NAME_TASK,
   TOOL_NAME_ASK_USER_QUESTION,
   TOOL_NAME_CONFIRM,
@@ -313,8 +321,8 @@ export const TOOL_CONFIG_METAS: readonly ToolConfigMeta[] = [
   },
   {
     key: TOOL_NAME_TASK,
-    label: "Sub-Agent",
-    description: "Spawn sub-agents to handle isolated sub-tasks in parallel",
+    label: "Subagent",
+    description: "Spawn subagents to handle isolated sub-tasks in parallel",
     group: "advanced",
     icon: "mdi:sitemap-outline",
     riskLevel: "high",
@@ -331,7 +339,7 @@ export const TOOL_CONFIG_METAS: readonly ToolConfigMeta[] = [
     label: "Persistent Memory",
     description: "Save and recall memory across sessions",
     group: "advanced",
-    icon: "mdi:notebook-outline",
+    icon: "mdi:brain",
   },
   {
     key: TOOL_NAME_KANBAN,
@@ -439,15 +447,16 @@ export const TOOL_KEY_TO_NAMES: Record<string, readonly string[]> = {
     TOOL_NAME_KANBAN_UPDATE_CARD,
     TOOL_NAME_KANBAN_MOVE_CARD,
   ],
-  // Agent Team — 7 tool names → 1 config key
+  // Agent Team — 5 tool names → 1 config key. Same set for Lead and Member;
+  // role enforcement is via throws inside each tool's execute. status is its
+  // own tool (not a team_task action) because its scope is team-wide and it's
+  // the only read+blocking action — splitting keeps team_task purely write.
   [TOOL_NAME_TEAM]: [
-    TOOL_NAME_SPAWN_TEAM,
-    TOOL_NAME_DISSOLVE_TEAM,
+    TOOL_NAME_TEAM_CREATE,
+    TOOL_NAME_TEAM_DISSOLVE,
+    TOOL_NAME_TEAM_TASK,
     TOOL_NAME_TEAM_STATUS,
-    TOOL_NAME_CREATE_TEAM_TASK,
-    TOOL_NAME_SEND_TEAM_MESSAGE,
-    TOOL_NAME_CLAIM_TASK,
-    TOOL_NAME_COMPLETE_TEAM_TASK,
+    TOOL_NAME_TEAM_MESSAGE,
   ],
   [TOOL_NAME_WAIT_AND_RESUME]: [TOOL_NAME_WAIT_AND_RESUME],
   [TOOL_NAME_DRAFT_SCHEDULE]: [TOOL_NAME_DRAFT_SCHEDULE],

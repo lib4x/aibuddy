@@ -62,6 +62,18 @@ export const DOCS_SECTIONS: SectionMeta[] = [
     iconInner: '<circle cx="12" cy="12" r="10"/><polygon points="10 8 16 12 10 16 10 8"/>',
   },
   {
+    key: "concepts",
+    tab: "zapvol",
+    order: 0.5,
+    label: { en: "Concepts", "zh-cn": "概念" },
+    description: {
+      en: "Design principles and mental models — how to think about Zapvol's primitives before reading the architecture.",
+      "zh-cn": "设计原则和心智模型——在读架构实现之前,先建立对 Zapvol primitive 的认知框架。",
+    },
+    iconInner:
+      '<path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5"/><path d="M9 18h6"/><path d="M10 22h4"/>',
+  },
+  {
     key: "architecture",
     tab: "zapvol",
     order: 1,

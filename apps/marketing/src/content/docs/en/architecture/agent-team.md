@@ -46,10 +46,21 @@ automatically unblocks downstream tasks whose dependencies are now satisfied.
 `ZapvolContext` with a scoped sandbox, the `TEAM_MEMBER_PROMPT`, and a `prepareStep` hook that injects incoming messages
 before each LLM call. Tracks `AbortController` per member for graceful shutdown on dissolution.
 
-**team.tool.ts** — the interface. Seven AI SDK tool wrappers that bridge LLM calls to the coordinator and execution
-service. The tool set depends on who's calling: Lead agents get 5 tools (`spawn_team`, `create_team_task`,
-`team_status`, `dissolve_team`, `send_team_message`); members get 3 tools (`claim_task`, `complete_team_task`,
-`send_team_message`).
+**team.tool.ts** — the interface. **Five** AI SDK tool wrappers, the **same set** for both Lead and Member, that bridge
+LLM calls to the coordinator and execution service:
+
+- `team_create` — Lead creates the team and spawns initial members
+- `team_dissolve` — Lead tears the team down
+- `team_task` — write actions over the shared task list, discriminated by `action`: `create` (Lead + Member),
+  `claim` (Member only), `complete` (Member only)
+- `team_status` — read team-wide state. Lead long-polls up to `waitForChangeMs` (default 30s); Member's
+  `waitForChangeMs` is silently forced to `0` (snapshot only, never blocks a member step)
+- `team_message` — DM or broadcast (shared)
+
+The toolset is **identical across roles** so the model's tool block stays cache-stable across the team lifecycle.
+Role enforcement happens inside each `execute`: calling `team_create` from a Member throws; calling
+`team_task({ action: "claim" })` from Lead throws; etc. This is the same pattern claude-code's `Agent` tool uses
+(teammates calling `Agent` with `name` are rejected at runtime rather than via a different tool signature).
 
 ---
 
@@ -60,16 +71,17 @@ service. The tool set depends on who's calling: Lead agents get 5 tools (`spawn_
 > **User message**: "Review the security, performance, and test coverage of our auth module."
 
 The **main agent** — the same one that handles every user message — receives this request. If the tier has `"team"`
-enabled, the agent's tool set includes team tools alongside `read_file`, `execute`, etc. The agent reads the request,
-judges it needs three specialists working in parallel, and **decides on its own** to call `spawn_team`. From this moment
-on, this main agent acts as the **Lead** of the team — it's not a new entity, just a new role for the same agent.
+enabled, the agent's tool set includes the 5 team tools alongside `read_file`, `execute`, etc. The agent reads the
+request, judges it needs three specialists working in parallel, and **decides on its own** to call `team_create`. From
+this moment on, this main agent acts as the **Lead** of the team — it's not a new entity, just a new role for the same
+agent.
 
-### ① Spawn — Lead Creates the Team
+### ① Create — Lead Spawns the Team
 
-The Lead calls `spawn_team` with three member definitions:
+The Lead calls `team_create` with three member definitions:
 
 ```
-spawn_team({
+team_create({
   name: "Auth Module Review",
   members: [
     { name: "SecurityReviewer", agentType: "code-reviewer", initialPrompt: "Review auth module for vulnerabilities..." },
@@ -80,22 +92,23 @@ spawn_team({
 ```
 
 Behind the scenes: the coordinator creates a team record in the database, registers each member, and the execution
-service launches three **concurrent agent streams** — each with its own isolated sandbox (`.team/{teamId}/{name}/`), its
-own `TEAM_MEMBER_PROMPT`, and only 3 tools (`claim_task`, `complete_team_task`, `send_team_message`). Members cannot
-interact with the user, spawn subagents, or create teams — they are scoped workers.
+service launches three **concurrent agent streams** — each with its own isolated sandbox (`.team/{teamId}/{name}/`)
+and its own `TEAM_MEMBER_PROMPT`. Members see the same 5 team tools as the Lead, but `team_create` / `team_dissolve`
+throw when called by a Member, and `team_task` action enforces are gated by `memberId`. Members also have `task` /
+`ask_user_question` / `confirm` filtered out (no nested subagents, no user interaction) — they are scoped workers.
 
 At this point, the **Team Card** appears in the user's chat showing team status.
 
 ### ② Assign — Lead Creates Tasks with Dependencies
 
-The Lead then creates tasks for the shared task list:
+The Lead then creates tasks for the shared task list using `team_task({ action: "create", ... })`:
 
 ```
-create_team_task({ title: "Map auth endpoints", description: "..." })                                → Task A (claimable)
-create_team_task({ title: "Static security scan", description: "...", dependencies: [A] })            → Task B (blocked by A)
-create_team_task({ title: "Profile hot paths", description: "...", dependencies: [A] })               → Task C (blocked by A)
-create_team_task({ title: "Check test coverage", description: "..." })                                → Task D (claimable)
-create_team_task({ title: "Write summary report", description: "...", dependencies: [B, C, D] })      → Task E (blocked by B,C,D)
+team_task({ action: "create", title: "Map auth endpoints", description: "..." })                                → Task A (claimable)
+team_task({ action: "create", title: "Static security scan", description: "...", dependencies: [A] })           → Task B (blocked by A)
+team_task({ action: "create", title: "Profile hot paths", description: "...", dependencies: [A] })              → Task C (blocked by A)
+team_task({ action: "create", title: "Check test coverage", description: "..." })                               → Task D (claimable)
+team_task({ action: "create", title: "Write summary report", description: "...", dependencies: [B, C, D] })     → Task E (blocked by B,C,D)
 ```
 
 Tasks A and D are immediately **claimable** (no dependencies). Tasks B, C, E are **blocked** until their dependencies
@@ -112,17 +125,20 @@ coordinator for:
 
 A typical member flow:
 
-1. SecurityReviewer sees Task A is claimable → calls `claim_task(A)` → reads auth code → calls `complete_team_task(A)`
+1. SecurityReviewer sees Task A is claimable → calls `team_task({ action: "claim", taskId: A })` → reads auth code →
+   calls `team_task({ action: "complete", taskId: A, summary: "...", artifactPaths: [...] })`
 2. Task A completes → coordinator automatically unblocks Tasks B and C
 3. SecurityReviewer sees Task B is now claimable → claims it → runs security scan → completes it
 4. Meanwhile, PerfAnalyzer claimed Task C, TestReviewer claimed Task D — all working in parallel
 5. SecurityReviewer discovers a token leak → calls
-   `send_team_message({ to: "broadcast", content: "Found exposed refresh token in /auth/callback" })`
+   `team_message({ to: "broadcast", content: "Found exposed refresh token in /auth/callback" })`
 6. Other members receive this message in their next `prepareStep` and adjust their work accordingly
 
-### ④ Monitor — Lead Checks Progress
+### ④ Monitor — Lead Long-Polls for Progress
 
-While members work, the Lead periodically calls `team_status` to get structured data:
+While members work, the Lead calls `team_status({ teamId, waitForChangeMs: 30000 })` and the call **blocks on the
+server** until any state change (task claim/complete, member status change, message) — or up to 30s, whichever comes
+first. The returned structured data:
 
 ```json
 {
@@ -142,8 +158,8 @@ While members work, the Lead periodically calls `team_status` to get structured 
 }
 ```
 
-If someone is stuck, Lead sends a `send_team_message` with guidance. The Team Card in the user's chat updates in
-real-time through `TOOL_STREAM` events — the user sees progress without Lead having to say anything.
+If someone is stuck, Lead sends a `team_message` with guidance. The Team Card in the user's chat updates in real-time
+through `TOOL_STREAM` events — the user sees progress without Lead having to say anything.
 
 ### ⑤ Synthesize — Lead Produces the Final Deliverable
 
@@ -153,15 +169,19 @@ findings from the auth module review: 3 security issues, 2 performance bottlenec
 
 ### ⑥ Dissolve — Cleanup
 
-Lead calls `dissolve_team`. All member streams are stopped (`AbortController.abort()`), the coordinator marks the team
+Lead calls `team_dissolve`. All member streams are stopped (`AbortController.abort()`), the coordinator marks the team
 as `"completed"`, and the Team Card shows the terminal state. The Zustand store auto-cleans the entry after 5 minutes.
 
 ### How It Works Under the Hood
 
-The team tools use the same `createTools()` function, called twice with different contexts:
+The team tools use the same `createTools()` function. **The shape of the returned object is identical for Lead and
+Member** — both get the same 5 tools, keyed by the same names. What differs is **runtime behavior** inside each
+`execute`:
 
-- **For Lead**: `ctx.team = {}` (feature enabled, no member identity) → returns 5 Lead tools
-- **For each Member**: `ctx.team = { memberId, teamId }` → returns 3 Member tools
+- **Lead** (`ctx.team = { teamId }`, no `memberId`): `team_create` / `team_dissolve` proceed; `team_task`
+  action=`claim`/`complete` throw with a clear error; `team_status` long-polls up to `waitForChangeMs`.
+- **Member** (`ctx.team = { memberId, teamId }`): `team_create` / `team_dissolve` throw; `team_task` action=`claim`/
+  `complete` proceed; `team_status` is forced to `waitForChangeMs=0` (snapshot only).
 
 Service instances (`coordinator`, `execution`) are NOT carried on `ctx.team` — they're process-wide singletons resolved
 via `getTeamServices()` from the `team-registry`. The context only carries per-call **identity**.
@@ -193,14 +213,17 @@ infrastructure.
 
 ### Context Isolation
 
-| Property         | Lead Agent                             | Team Member                      |
-| ---------------- | -------------------------------------- | -------------------------------- |
-| Prompt           | `MAIN_PROMPT` + team tool instructions | `TEAM_MEMBER_PROMPT`             |
-| History          | Full conversation                      | Initial prompt only              |
-| Sandbox          | Parent workspace                       | `.team/{teamId}/{name}/`         |
-| Tools            | All + Lead team tools                  | Sandbox + claim/complete/message |
-| User interaction | Yes                                    | No                               |
-| Nested agents    | Yes (`task`)                           | No                               |
+| Property         | Lead Agent                                       | Team Member                                                        |
+| ---------------- | ------------------------------------------------ | ------------------------------------------------------------------ |
+| Prompt           | `MAIN_PROMPT` + Lead team-tool guide             | `TEAM_MEMBER_PROMPT` + Member team-tool guide                      |
+| History          | Full conversation                                | Initial prompt only                                                |
+| Sandbox          | Parent workspace                                 | `.team/{teamId}/{name}/`                                           |
+| Tool block       | Same 5 team tools as Member                      | Same 5 team tools as Lead                                          |
+| Lead-only ops    | `team_create`, `team_dissolve`                   | Throws if called                                                   |
+| Member-only ops  | `team_task` action=`claim`/`complete` throws     | `team_task` action=`claim`/`complete` proceed                      |
+| `team_status`    | Long-poll up to `waitForChangeMs` (default 30s)  | Forced to `waitForChangeMs=0` (snapshot only)                      |
+| User interaction | Yes (`ask_user_question`, `confirm`)             | No (filtered out at tier config level)                             |
+| Nested agents    | Yes (`task`)                                     | No (filtered out at tier config level)                             |
 
 ---
 
@@ -209,28 +232,28 @@ infrastructure.
 ### Team Card
 
 The key UX insight: **a team should appear as one evolving entity in the chat**, not a series of redundant status
-snapshots. `spawn_team` renders the **one and only** team card, subscribed to `useTeamStore`. All other tools render
-minimal inline badges. `team_status` renders just "✓ Status refreshed" while silently refreshing the store.
+snapshots. `team_create` renders the **one and only** team card, subscribed to `useTeamStore`. All other tools render
+minimal inline badges. `team_status` renders just an ack ("Status refreshed") while silently refreshing the store.
 
 ### Data Channels
 
 Data flows from backend to frontend through two channels:
 
 **Tool Output (synchronous)** — When the LLM calls a team tool, the output is returned as a standard `ToolUIPart`. The
-tool's React component writes to `useTeamStore` via `useEffect`. Handles `spawn_team`, `create_team_task`,
-`team_status`, `dissolve_team`.
+tool's React component writes to `useTeamStore` via `useEffect`. Handles `team_create`,
+`team_task` action=`create`, `team_status`, `team_dissolve`.
 
 **DataPartEvent (asynchronous push)** — When a member's status changes in the background, `TeamExecutionService` pushes
 a `TOOL_STREAM` event with `kind: "team"`. The client's `use-task-events.ts` detects `chunk.kind === "team"` and
 dispatches to `useTeamStore`. The Team Card re-renders instantly.
 
-| Source                       | Trigger              | Store Action                      |
-| ---------------------------- | -------------------- | --------------------------------- |
-| `spawn_team` output          | Team created         | `initTeam()`                      |
-| `create_team_task` output    | Task added           | `addTask()`                       |
-| `team_status` output         | LLM checks status    | `updateTeam()` (full refresh)     |
-| `dissolve_team` output       | Team dissolved       | `dissolveTeam()`                  |
-| Backend `TOOL_STREAM` events | Member status change | `updateMember()` / `updateTask()` |
+| Source                                  | Trigger              | Store Action                      |
+| --------------------------------------- | -------------------- | --------------------------------- |
+| `team_create` output                    | Team created         | `initTeam()`                      |
+| `team_task` action=`create` output      | Task added           | `addTask()`                       |
+| `team_status` output                    | LLM checks status    | `updateTeam()` (full refresh)     |
+| `team_dissolve` output                  | Team dissolved       | `dissolveTeam()`                  |
+| Backend `TOOL_STREAM` events            | Member status change | `updateMember()` / `updateTask()` |
 
 ---
 
@@ -250,4 +273,5 @@ Task claiming uses a conditional `UPDATE ... WHERE status = 'claimable'` for ato
 ## Tier Gating
 
 Agent Team is controlled by the `"team"` config key, currently enabled only for the **ultra** tier. The `"team"` key
-maps to 7 tool names in `TOOL_KEY_TO_NAMES`. Admin can enable it for other tiers via the Settings UI.
+maps to **5 tool names** in `TOOL_KEY_TO_NAMES` (`team_create`, `team_dissolve`, `team_task`, `team_status`,
+`team_message`). Admin can enable it for other tiers via the Settings UI.

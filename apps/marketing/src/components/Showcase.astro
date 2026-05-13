@@ -265,7 +265,7 @@ const steps = [
 
                   <div class="tool-pill">
                     <Icon name="ph:users-three-bold" class="h-3.5 w-3.5 text-accent" />
-                    <span class="tool-label"><span class="cat">Team</span> · <span class="name">spawn_team</span></span>
+                    <span class="tool-label"><span class="cat">Team</span> · <span class="name">team_create</span></span>
                     <span class="tool-arg">build_api</span>
                     <span class="tool-meta">3 members</span>
                   </div>
@@ -326,12 +326,12 @@ const steps = [
 
             <div class="panel-shell-source">
               <div class="source-card-tabs">
-                <button type="button" class="source-card-tab is-active" data-source-tab="spawn-call">spawn_team</button>
-                <button type="button" class="source-card-tab" data-source-tab="spawn-task">create_team_task</button>
+                <button type="button" class="source-card-tab is-active" data-source-tab="spawn-call">team_create</button>
+                <button type="button" class="source-card-tab" data-source-tab="spawn-task">team_task</button>
               </div>
               <div class="source-card-body">
                 <div class="source-panel is-active" data-source-panel="spawn-call">
-                  <pre><code><span class="code-keyword">await</span> <span class="code-fn">spawn_team</span>(&#123;
+                  <pre><code><span class="code-keyword">await</span> <span class="code-fn">team_create</span>(&#123;
   name: <span class="code-string">'build_api'</span>,
   members: [
     &#123; name: <span class="code-string">'schema-sync'</span>, agentType: <span class="code-string">'code'</span> &#125;,
@@ -341,10 +341,11 @@ const steps = [
 &#125;)</code></pre>
                 </div>
                 <div class="source-panel" data-source-panel="spawn-task">
-                  <pre><code><span class="code-keyword">await</span> <span class="code-fn">create_team_task</span>(&#123;
-  id: <span class="code-string">'fetch-schema'</span>,
-  assignee: <span class="code-string">'schema-sync'</span>,
-  prompt: <span class="code-string">'Parse OpenAPI, emit schema.ts + migration.sql'</span>,
+                  <pre><code><span class="code-keyword">await</span> <span class="code-fn">team_task</span>(&#123;
+  action: <span class="code-string">'create'</span>,
+  title: <span class="code-string">'fetch-schema'</span>,
+  assignedTo: <span class="code-string">'schema-sync'</span>,
+  description: <span class="code-string">'Parse OpenAPI, emit schema.ts + migration.sql'</span>,
   dependencies: [],
 &#125;)</code></pre>
                 </div>
@@ -406,7 +407,7 @@ const steps = [
 
                   <div class="tool-pill">
                     <Icon name="ph:chat-circle-bold" class="h-3.5 w-3.5 text-accent" />
-                    <span class="tool-label"><span class="cat">Team</span> · <span class="name">send_team_message</span></span>
+                    <span class="tool-label"><span class="cat">Team</span> · <span class="name">team_message</span></span>
                     <span class="tool-arg">→ test-runner</span>
                   </div>
                 </div>
@@ -431,7 +432,7 @@ const steps = [
               <div class="source-card-tabs">
                 <button type="button" class="source-card-tab is-active" data-source-tab="exec-bash">execute</button>
                 <button type="button" class="source-card-tab" data-source-tab="exec-write">write_file</button>
-                <button type="button" class="source-card-tab" data-source-tab="exec-msg">send_team_message</button>
+                <button type="button" class="source-card-tab" data-source-tab="exec-msg">team_message</button>
               </div>
               <div class="source-card-body">
                 <div class="source-panel is-active" data-source-panel="exec-bash">
@@ -447,9 +448,9 @@ const steps = [
 &#125;)</code></pre>
                 </div>
                 <div class="source-panel" data-source-panel="exec-msg">
-                  <pre><code><span class="code-keyword">await</span> <span class="code-fn">send_team_message</span>(&#123;
+                  <pre><code><span class="code-keyword">await</span> <span class="code-fn">team_message</span>(&#123;
   to: <span class="code-string">'test-runner'</span>,
-  body: <span class="code-string">'schema.ts ready at /tmp/out/schema.ts'</span>,
+  content: <span class="code-string">'schema.ts ready at /tmp/out/schema.ts'</span>,
 &#125;)</code></pre>
                 </div>
               </div>

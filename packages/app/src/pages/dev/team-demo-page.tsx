@@ -14,14 +14,8 @@ import type { ToolComponentProps, ToolInlineComponentProps, ZapvolToolPart } fro
 
 import { ToolViewProvider } from "@/components/ai-elements/tool-view";
 import { useTeamActions, useTeamState } from "@/stores/team-store";
-import {
-  ClaimTaskInline,
-  CompleteTeamTaskInline,
-  CreateTeamTaskInline,
-  DissolveTeamInline,
-  SendTeamMessageInline,
-} from "@/tools/components/team-inline";
-import { SpawnTeamComponent, SpawnTeamInline } from "@/tools/components/team-spawn";
+import { TeamDissolveInline, TeamTaskInline } from "@/tools/components/team-inline";
+import { TeamCreateComponent, TeamCreateInline } from "@/tools/components/team-spawn";
 import { TeamStatusInline } from "@/tools/components/team-status";
 
 // ── Mock part factory ──
@@ -58,9 +52,9 @@ const SPAWN_OUTPUT = {
   teamId: TEAM_ID,
   name: "Code Review Team",
   members: [
-    { id: "m-001", name: "SecurityReviewer", agentType: "research", status: "running" },
-    { id: "m-002", name: "PerfAnalyzer", agentType: "coding", status: "running" },
-    { id: "m-003", name: "TestReviewer", agentType: "general", status: "idle" },
+    { id: "m-001", name: "SecurityReviewer", agentType: "research", status: "idle" },
+    { id: "m-002", name: "PerfAnalyzer", agentType: "coding", status: "idle" },
+    { id: "m-003", name: "TestReviewer", agentType: "general", status: "spawning" },
   ],
 };
 
@@ -81,9 +75,9 @@ function SimControls() {
           name: "Code Review Team",
           status: "active",
           members: [
-            { id: "m-001", name: "SecurityReviewer", agentType: "research", status: "running" },
-            { id: "m-002", name: "PerfAnalyzer", agentType: "coding", status: "running" },
-            { id: "m-003", name: "TestReviewer", agentType: "general", status: "idle" },
+            { id: "m-001", name: "SecurityReviewer", agentType: "research", status: "idle" },
+            { id: "m-002", name: "PerfAnalyzer", agentType: "coding", status: "idle" },
+            { id: "m-003", name: "TestReviewer", agentType: "general", status: "spawning" },
           ],
           tasks: [],
           pendingMessages: 0,
@@ -99,9 +93,11 @@ function SimControls() {
         break;
       case 2:
         // Claim + progress
-        updateTask(TEAM_ID, "t-001", { status: "in_progress", assignedTo: "SecurityReviewer" });
-        updateTask(TEAM_ID, "t-002", { status: "in_progress", assignedTo: "PerfAnalyzer" });
-        updateMember(TEAM_ID, "m-003", { status: "running" });
+        updateTask(TEAM_ID, "t-001", { status: "in_progress", assignedTo: "m-001" });
+        updateTask(TEAM_ID, "t-002", { status: "in_progress", assignedTo: "m-002" });
+        updateMember(TEAM_ID, "m-001", { status: "working", currentTaskId: "t-001" });
+        updateMember(TEAM_ID, "m-002", { status: "working", currentTaskId: "t-002" });
+        updateMember(TEAM_ID, "m-003", { status: "idle" });
         break;
       case 3:
         // Complete first tasks
@@ -110,23 +106,33 @@ function SimControls() {
           resultSummary: "Found 2 SQL injection vulnerabilities in auth.ts",
         });
         updateTask(TEAM_ID, "t-002", { status: "completed", resultSummary: "Payment processing is secure" });
-        updateTask(TEAM_ID, "t-003", { status: "in_progress", assignedTo: "SecurityReviewer" });
+        updateTask(TEAM_ID, "t-003", { status: "in_progress", assignedTo: "m-001" });
         updateTask(TEAM_ID, "t-004", { status: "claimable" });
+        updateMember(TEAM_ID, "m-001", { status: "working", currentTaskId: "t-003" });
+        updateMember(TEAM_ID, "m-002", { status: "idle", currentTaskId: undefined });
         updateTeam(TEAM_ID, { pendingMessages: 2 });
         break;
       case 4:
-        // More progress
+        // More progress — m-002 fails its remaining task to demonstrate failed state
         updateTask(TEAM_ID, "t-003", { status: "completed", resultSummary: "API rate limiting needs improvement" });
-        updateTask(TEAM_ID, "t-004", { status: "in_progress", assignedTo: "TestReviewer" });
-        updateTask(TEAM_ID, "t-005", { status: "claimable" });
-        updateMember(TEAM_ID, "m-002", { status: "completed" });
+        updateTask(TEAM_ID, "t-004", {
+          status: "failed",
+          assignedTo: "m-002",
+          failureReason:
+            "Member ended its turn without calling complete_team_task. Task left unresolved. Last message: Ran out of ideas for integration test scope.",
+        });
+        updateTask(TEAM_ID, "t-005", { status: "blocked" });
+        updateMember(TEAM_ID, "m-002", { status: "failed" });
+        updateMember(TEAM_ID, "m-001", { status: "idle", currentTaskId: undefined });
         break;
       case 5:
-        // All done
-        updateTask(TEAM_ID, "t-004", { status: "completed", resultSummary: "All integration points verified" });
-        updateTask(TEAM_ID, "t-005", { status: "completed", resultSummary: "Comprehensive report delivered" });
-        updateMember(TEAM_ID, "m-001", { status: "completed" });
-        updateMember(TEAM_ID, "m-003", { status: "completed" });
+        // m-003 picks up the slack
+        updateTask(TEAM_ID, "t-005", { status: "claimable" });
+        updateTask(TEAM_ID, "t-005", { status: "in_progress", assignedTo: "m-003" });
+        updateMember(TEAM_ID, "m-001", { status: "done" });
+        updateMember(TEAM_ID, "m-003", { status: "working", currentTaskId: "t-005" });
+        updateTask(TEAM_ID, "t-005", { status: "completed", resultSummary: "Final report delivered (skipped t-004 branch)" });
+        updateMember(TEAM_ID, "m-003", { status: "done", currentTaskId: undefined });
         updateTeam(TEAM_ID, { pendingMessages: 0 });
         break;
       case 6:
@@ -141,9 +147,9 @@ function SimControls() {
           name: "Code Review Team",
           status: "active",
           members: [
-            { id: "m-001", name: "SecurityReviewer", agentType: "research", status: "running" },
-            { id: "m-002", name: "PerfAnalyzer", agentType: "coding", status: "running" },
-            { id: "m-003", name: "TestReviewer", agentType: "general", status: "idle" },
+            { id: "m-001", name: "SecurityReviewer", agentType: "research", status: "idle" },
+            { id: "m-002", name: "PerfAnalyzer", agentType: "coding", status: "idle" },
+            { id: "m-003", name: "TestReviewer", agentType: "general", status: "spawning" },
           ],
           tasks: [],
           pendingMessages: 0,
@@ -152,12 +158,12 @@ function SimControls() {
   }, [initTeam, addTask, updateTask, updateMember, updateTeam, dissolveTeam]);
 
   const labels = [
-    "1. Init team (3 members)",
-    "2. Add 5 tasks",
-    "3. Claim + start work",
+    "1. Init team (3 spawning/idle)",
+    "2. Add 5 tasks (with deps)",
+    "3. Claim + start work (working)",
     "4. Complete 2 tasks",
-    "5. Complete 3 more",
-    "6. All done",
+    "5. Task fails (member errors out)",
+    "6. Lead skips failed branch",
     "7. Dissolve",
     "Reset",
   ];
@@ -185,114 +191,131 @@ export function TeamDemoPage() {
 
   return (
     <div className="flex h-full flex-col overflow-y-auto">
-      <div className="mx-auto w-full max-w-3xl space-y-8 p-6">
+      <div className="mx-auto w-full max-w-6xl space-y-6 p-6">
+        {/* ── Header ── */}
         <div>
           <h1 className="text-foreground text-lg font-bold">Agent Team — Live Card Demo</h1>
-          <p className="text-muted-foreground text-sm">
-            Click the button to simulate team lifecycle. The live card below updates in real-time.
+          <p className="text-muted-foreground mt-1 text-sm">
+            Click the button to simulate team lifecycle. Both views below subscribe to the same{" "}
+            <code className="bg-muted rounded px-1 py-0.5 text-[11px]">useTeamStore</code> and update in real-time. The
+            store is fed in production by tool outputs (
+            <code className="bg-muted rounded px-1 py-0.5 text-[11px]">team_create</code>,{" "}
+            <code className="bg-muted rounded px-1 py-0.5 text-[11px]">team_status</code>) and by{" "}
+            <code className="bg-muted rounded px-1 py-0.5 text-[11px]">TOOL_STREAM</code> pushes — the demo dispatches
+            the same store mutations directly.
           </p>
         </div>
 
-        {/* ── Controls ── */}
+        {/* ── Controls (full width) ── */}
         <section className="bg-muted/30 rounded-lg border p-4">
           <SimControls />
         </section>
 
-        {/* ── Simulated chat stream ── */}
-        <section className="space-y-3">
-          <h2 className="text-foreground border-b pb-1 text-sm font-semibold">Simulated Chat Stream</h2>
+        {/* ── Two-column: chat stream (left) + panel view (right, sticky) ── */}
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-[1fr_360px]">
+          {/* Left: simulated chat stream */}
+          <section className="space-y-3">
+            <h2 className="text-foreground border-b pb-1 text-sm font-semibold">Simulated Chat Stream</h2>
 
-          {/* spawn_team inline (the ONE live card) */}
-          <div className="bg-card rounded-lg border px-3 py-2">
-            <ToolViewProvider displayMode="inline">
-              <SpawnTeamInline
-                part={
-                  mockPart(
-                    "spawn_team",
-                    "output-available",
-                    SPAWN_INPUT,
-                    SPAWN_OUTPUT,
-                  ) as unknown as ToolInlineComponentProps["part"]
-                }
-              />
-            </ToolViewProvider>
-          </div>
-
-          {/* Simulated action badges */}
-          {team && team.tasks.length > 0 && (
-            <div className="bg-card space-y-0.5 rounded-lg border px-3 py-2">
+            {/* team_create inline (the ONE live card) */}
+            <div className="bg-card rounded-lg border px-3 py-2">
               <ToolViewProvider displayMode="inline">
-                {team.tasks.slice(0, 3).map((t) => (
-                  <CreateTeamTaskInline
-                    key={t.id}
+                <TeamCreateInline
+                  part={
+                    mockPart(
+                      "team_create",
+                      "output-available",
+                      SPAWN_INPUT,
+                      SPAWN_OUTPUT,
+                    ) as unknown as ToolInlineComponentProps["part"]
+                  }
+                />
+              </ToolViewProvider>
+            </div>
+
+            {/* team_task action=create inline (dispatched via TeamTaskInline) */}
+            {team && team.tasks.length > 0 && (
+              <div className="bg-card space-y-0.5 rounded-lg border px-3 py-2">
+                <ToolViewProvider displayMode="inline">
+                  {team.tasks.slice(0, 3).map((t) => (
+                    <TeamTaskInline
+                      key={t.id}
+                      part={
+                        mockPart(
+                          "team_task",
+                          "output-available",
+                          { action: "create", teamId: TEAM_ID, title: t.title, description: "" },
+                          { action: "create", taskId: t.id, title: t.title, status: t.status },
+                        ) as unknown as ToolInlineComponentProps["part"]
+                      }
+                    />
+                  ))}
+                  {team.tasks.length > 3 && (
+                    <div className="text-muted-foreground text-[10px]">+{team.tasks.length - 3} more tasks</div>
+                  )}
+                </ToolViewProvider>
+              </div>
+            )}
+
+            {/* team_status (pure ack — matches production exactly) */}
+            {team && team.tasks.length > 0 && (
+              <div className="bg-card rounded-lg border px-3 py-2">
+                <ToolViewProvider displayMode="inline">
+                  <TeamStatusInline
                     part={
                       mockPart(
-                        "create_team_task",
+                        "team_status",
                         "output-available",
-                        { teamId: TEAM_ID, title: t.title },
-                        { taskId: t.id, title: t.title, status: t.status },
+                        { teamId: TEAM_ID },
+                        {
+                          teamId: TEAM_ID,
+                          name: team.name,
+                          status: team.status,
+                          members: team.members,
+                          tasks: team.tasks,
+                          pendingMessages: team.pendingMessages,
+                        },
                       ) as unknown as ToolInlineComponentProps["part"]
                     }
                   />
-                ))}
-                {team.tasks.length > 3 && (
-                  <div className="text-muted-foreground text-[10px]">+{team.tasks.length - 3} more tasks</div>
-                )}
+                </ToolViewProvider>
+              </div>
+            )}
+
+            {/* team_dissolve */}
+            {team?.status === "completed" && (
+              <div className="bg-card rounded-lg border px-3 py-2">
+                <ToolViewProvider displayMode="inline">
+                  <TeamDissolveInline
+                    part={
+                      mockPart(
+                        "team_dissolve",
+                        "output-available",
+                        { teamId: TEAM_ID },
+                        { teamId: TEAM_ID, status: "completed" },
+                      ) as unknown as ToolInlineComponentProps["part"]
+                    }
+                  />
+                </ToolViewProvider>
+              </div>
+            )}
+          </section>
+
+          {/* Right: panel view (sticky so it stays visible while scrolling chat) */}
+          <section className="space-y-3">
+            <div className="lg:sticky lg:top-6">
+              <h2 className="text-foreground mb-3 border-b pb-1 text-sm font-semibold">
+                Panel View
+                <span className="text-muted-foreground ml-2 text-[11px] font-normal">
+                  (what the right sidebar shows when user clicks the live card)
+                </span>
+              </h2>
+              <ToolViewProvider displayMode="panel">
+                <TeamCreateComponent part={mockPart("team_create", "output-available", SPAWN_INPUT, SPAWN_OUTPUT)} />
               </ToolViewProvider>
             </div>
-          )}
-
-          {/* team_status inline (minimal) */}
-          {team && team.tasks.length > 0 && (
-            <div className="bg-card rounded-lg border px-3 py-2">
-              <ToolViewProvider displayMode="inline">
-                <TeamStatusInline
-                  part={
-                    mockPart(
-                      "team_status",
-                      "output-available",
-                      {},
-                      {
-                        teamId: TEAM_ID,
-                        name: team.name,
-                        status: team.status,
-                        members: team.members,
-                        tasks: team.tasks,
-                        pendingMessages: team.pendingMessages,
-                      },
-                    ) as unknown as ToolInlineComponentProps["part"]
-                  }
-                />
-              </ToolViewProvider>
-            </div>
-          )}
-
-          {/* dissolve_team */}
-          {team?.status === "completed" && (
-            <div className="bg-card rounded-lg border px-3 py-2">
-              <ToolViewProvider displayMode="inline">
-                <DissolveTeamInline
-                  part={
-                    mockPart(
-                      "dissolve_team",
-                      "output-available",
-                      { teamId: TEAM_ID },
-                      { teamId: TEAM_ID, status: "completed" },
-                    ) as unknown as ToolInlineComponentProps["part"]
-                  }
-                />
-              </ToolViewProvider>
-            </div>
-          )}
-        </section>
-
-        {/* ── Panel view (what you see when clicking the live card) ── */}
-        <section className="space-y-3">
-          <h2 className="text-foreground border-b pb-1 text-sm font-semibold">Panel View (click live card to open)</h2>
-          <ToolViewProvider displayMode="panel">
-            <SpawnTeamComponent part={mockPart("spawn_team", "output-available", SPAWN_INPUT, SPAWN_OUTPUT)} />
-          </ToolViewProvider>
-        </section>
+          </section>
+        </div>
       </div>
     </div>
   );

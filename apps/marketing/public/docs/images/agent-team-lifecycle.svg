@@ -54,10 +54,10 @@
   <text x="390" y="28" text-anchor="middle" dominant-baseline="central" font-size="16" font-weight="700" class="text-primary">Agent Team — Lifecycle</text>
   <text x="390" y="46" text-anchor="middle" dominant-baseline="central" font-size="11" class="text-secondary">Spawn → Assign → Monitor → Dissolve</text>
 
-  <!-- ═══ Phase 1: Spawn (AI — indigo) ═══ -->
+  <!-- ═══ Phase 1: Create (AI — indigo) ═══ -->
   <rect x="60" y="68" width="660" height="92" rx="8" class="box-ai"/>
-  <text x="80" y="90" dominant-baseline="central" font-size="12" font-weight="700" class="text-primary">① Spawn</text>
-  <text x="80" y="108" dominant-baseline="central" font-size="10" class="text-primary">Lead calls spawn_team → Coordinator creates team + auto-registers Lead member</text>
+  <text x="80" y="90" dominant-baseline="central" font-size="12" font-weight="700" class="text-primary">① Create</text>
+  <text x="80" y="108" dominant-baseline="central" font-size="10" class="text-primary">Lead calls team_create → Coordinator creates team + auto-registers Lead member</text>
   <text x="80" y="124" dominant-baseline="central" font-size="10" class="text-primary">Each member launched as concurrent stream: scoped sandbox, TEAM_MEMBER_PROMPT, prepareStep</text>
   <text x="80" y="144" dominant-baseline="central" font-size="9" class="text-secondary">→ Client: initTeam(store) — Team Card appears in chat stream</text>
 
@@ -68,7 +68,7 @@
   <rect x="60" y="184" width="660" height="92" rx="8" class="box-tool"/>
   <text x="80" y="206" dominant-baseline="central" font-size="12" font-weight="700" class="text-primary">② Assign + Work</text>
   <text x="80" y="224" dominant-baseline="central" font-size="10" class="text-primary">Lead creates tasks with dependencies → auto-resolve: pending → blocked → claimable</text>
-  <text x="80" y="240" dominant-baseline="central" font-size="10" class="text-primary">Members autonomously: claim_task → execute with tools → complete_team_task</text>
+  <text x="80" y="240" dominant-baseline="central" font-size="10" class="text-primary">Members autonomously: team_task action=claim → execute with tools → team_task action=complete</text>
   <text x="80" y="260" dominant-baseline="central" font-size="9" class="text-secondary">→ Client: addTask / updateMember / updateTask via TOOL_STREAM kind:"team"</text>
 
   <!-- Arrow 2→3 -->
@@ -77,9 +77,9 @@
   <!-- ═══ Phase 3: Monitor + Synthesize (Coordination — rose) ═══ -->
   <rect x="60" y="300" width="660" height="92" rx="8" class="box-coord"/>
   <text x="80" y="322" dominant-baseline="central" font-size="12" font-weight="700" class="text-primary">③ Monitor + Synthesize</text>
-  <text x="80" y="340" dominant-baseline="central" font-size="10" class="text-primary">Lead calls team_status → structured progress (members, tasks, errors, pending messages)</text>
-  <text x="80" y="356" dominant-baseline="central" font-size="10" class="text-primary">send_team_message for course corrections; synthesize all results into final deliverable</text>
-  <text x="80" y="376" dominant-baseline="central" font-size="9" class="text-secondary">→ Client: updateTeam(store) — Team Card refreshes silently; inline shows "✓ Refreshed"</text>
+  <text x="80" y="340" dominant-baseline="central" font-size="10" class="text-primary">Lead long-polls team_status (waitForChangeMs default 30s) → structured progress snapshot</text>
+  <text x="80" y="356" dominant-baseline="central" font-size="10" class="text-primary">team_message for course corrections; synthesize all results into final deliverable</text>
+  <text x="80" y="376" dominant-baseline="central" font-size="9" class="text-secondary">→ Client: updateTeam(store) — Team Card refreshes silently; inline shows "Refreshed" ack</text>
 
   <!-- Arrow 3→4 -->
   <line x1="390" y1="392" x2="390" y2="412" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
@@ -87,7 +87,7 @@
   <!-- ═══ Phase 4: Dissolve (Lifecycle end — amber) ═══ -->
   <rect x="60" y="416" width="660" height="92" rx="8" class="box-warn"/>
   <text x="80" y="438" dominant-baseline="central" font-size="12" font-weight="700" class="text-primary">④ Dissolve</text>
-  <text x="80" y="456" dominant-baseline="central" font-size="10" class="text-primary">Lead calls dissolve_team → Execution stops all members (AbortController.abort())</text>
+  <text x="80" y="456" dominant-baseline="central" font-size="10" class="text-primary">Lead calls team_dissolve → Execution stops all members (AbortController.abort())</text>
   <text x="80" y="472" dominant-baseline="central" font-size="10" class="text-primary">Coordinator marks all members completed, updates team status to "completed"</text>
   <text x="80" y="492" dominant-baseline="central" font-size="9" class="text-secondary">→ Client: dissolveTeam(store) — terminal state, auto-cleanup after 5 minutes</text>
 </svg>
