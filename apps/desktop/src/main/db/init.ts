@@ -192,7 +192,7 @@ export function initDatabase() {
 
     CREATE INDEX IF NOT EXISTS schedule_run_schedule_id_ran_at_idx ON schedule_run (schedule_id, ran_at);
 
-    CREATE TABLE IF NOT EXISTS user_skill (
+    CREATE TABLE IF NOT EXISTS user_skill_setting (
       id TEXT PRIMARY KEY,
       name TEXT NOT NULL,
       source TEXT NOT NULL DEFAULT 'user',
@@ -201,7 +201,7 @@ export function initDatabase() {
       updated_at INTEGER NOT NULL
     );
 
-    CREATE INDEX IF NOT EXISTS user_skill_name_source_idx ON user_skill (name, source);
+    CREATE INDEX IF NOT EXISTS user_skill_setting_name_source_idx ON user_skill_setting (name, source);
 
     CREATE TABLE IF NOT EXISTS kanban_board (
       id TEXT PRIMARY KEY,
@@ -262,11 +262,28 @@ export function initDatabase() {
     // Column already exists
   }
 
+  try {
+    sqlite.exec(`ALTER TABLE task ADD COLUMN awaiting_user_input_at INTEGER`);
+  } catch {
+    // Column already exists
+  }
+
   // Drop legacy agent.emoji column if present (icon presets removed in favor of image avatars)
   try {
     sqlite.exec(`ALTER TABLE agent DROP COLUMN emoji`);
   } catch {
     // Column already absent
+  }
+
+  // Rename legacy user_skill → user_skill_setting (idempotent)
+  try {
+    sqlite.exec(`ALTER TABLE user_skill RENAME TO user_skill_setting`);
+    sqlite.exec(`DROP INDEX IF EXISTS user_skill_name_source_idx`);
+    sqlite.exec(
+      `CREATE INDEX IF NOT EXISTS user_skill_setting_name_source_idx ON user_skill_setting (name, source)`,
+    );
+  } catch {
+    // Already renamed
   }
 
   // Seed default models

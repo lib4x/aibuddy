@@ -3,12 +3,32 @@
  *
  * Constraints + capabilities documented in types.ts. The orchestrator
  * (tools/view-skill.tool.ts) is the only consumer that wires all four
- * sub-modules together; downstream code (server/desktop repos, handlers)
- * should only need `skillRegistry` + the data types.
+ * sub-modules together; downstream code (server/desktop services) should
+ * only need `skillRegistry` + the data types + `defaultSkillScopes`.
  */
 
-// Data layer (registry IO + cache)
-export { skillRegistry, type SkillRegistry, type SkillMetadata } from "./registry";
+// Data layer (registry IO + cache orchestration)
+export {
+  skillRegistry,
+  createSkillRegistry,
+  defaultSkillScopes,
+  type SkillRegistry,
+  type SkillRegistryDeps,
+  type SkillListOptions,
+  type SystemFlagsProvider,
+} from "./skill-registry";
+
+// Parser + validator (pure, no IO)
+export {
+  parseSkillFromRaw,
+  stripFrontmatter,
+  isValidSkillName,
+  type SkillMetadata,
+  type ParseSkillResult,
+} from "./skill-parser";
+
+// Upload — zip → SkillFile[] conversion
+export { unzipToSkillFiles, UnzipError, type UnzipErrorCode, type UnzipOptions } from "./unzip";
 
 // Pre-load decisions
 export {

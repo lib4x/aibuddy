@@ -172,6 +172,29 @@
     "mySkills": "My skills",
     "systemSkills": "System",
     "noCustomSkills": "No custom skills yet",
-    "search": "Search..."
+    "uploadCta": "Upload your first skill",
+    "search": "Search...",
+    "firstUpload": {
+      "title": "No skills yet",
+      "description": "Upload a .zip with SKILL.md to teach the agent a new domain."
+    },
+    "upload": {
+      "action": "Upload",
+      "title": "Upload skill",
+      "description": "Upload a .zip archive containing SKILL.md and any reference files. Max 1 MB.",
+      "choose": "Click to choose a .zip file",
+      "submit": "Upload",
+      "cancel": "Cancel",
+      "uploading": "Uploading…",
+      "overwriteHint": "A skill with the same name will be replaced."
+    },
+    "delete": {
+      "action": "Delete skill",
+      "title": "Delete skill",
+      "description": "This will permanently remove \"{{name}}\" and its files. This cannot be undone.",
+      "cancel": "Cancel",
+      "confirm": "Delete",
+      "deleting": "Deleting…"
+    }
   }
 }

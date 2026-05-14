@@ -5,11 +5,102 @@
     "agents": "Agents",
     "models": "Models",
     "mcp": "MCP",
+    "skills": "Skills",
     "tiers": "Tiers",
+    "schedules": "Schedules",
     "projects": "Projects",
     "tableUsers": "Table Users",
     "tableCourses": "Table Courses",
     "reports": "Reports"
+  },
+  "skills": {
+    "title": "System skills",
+    "description": "Manage the system-wide skill library available to all users.",
+    "empty": "No system skills yet",
+    "selectSkill": "Select a skill to view details",
+    "refresh": {
+      "action": "Refresh",
+      "tooltip": "Force-refresh metadata cache (for out-of-band R2 updates)"
+    },
+    "toggle": {
+      "aria": "Publish / unpublish this skill"
+    },
+    "upload": {
+      "action": "Upload",
+      "title": "Upload system skill",
+      "description": "Upload a .zip with SKILL.md. A skill with the same name will be replaced.",
+      "choose": "Click to choose a .zip file",
+      "submit": "Upload",
+      "cancel": "Cancel",
+      "uploading": "Uploading…"
+    },
+    "delete": {
+      "action": "Delete skill",
+      "title": "Delete system skill",
+      "description": "This will permanently remove \"{{name}}\" from the system library for all users. This cannot be undone.",
+      "cancel": "Cancel",
+      "confirm": "Delete",
+      "deleting": "Deleting…"
+    },
+    "preview": {
+      "close": "Close",
+      "unavailable": "Unable to load skill content"
+    }
+  },
+  "schedules": {
+    "searchPlaceholder": "Search by name...",
+    "empty": "No schedules match the current filter.",
+    "viewError": "view error",
+    "kindContinuation": "Continuation (created by wait_and_resume)",
+    "forceDisableShort": "Force disable",
+    "paginationSummary": "{{start}}–{{end}} of {{total}}",
+    "pagination": {
+      "show": "Show",
+      "entries": "entries"
+    },
+    "filter": {
+      "all": "All",
+      "enabled": "Enabled",
+      "failing": "Failing",
+      "stuck": "Stuck",
+      "continuation": "Continuation"
+    },
+    "stats": {
+      "total": "Total",
+      "enabled": "Enabled",
+      "disabled": "Disabled",
+      "failing": "Failing",
+      "stuck": "Stuck (>1h)",
+      "continuation": "Continuation"
+    },
+    "status": {
+      "success": "Success",
+      "failed": "Failed",
+      "skipped_quota": "Skipped (quota)",
+      "skipped_disabled": "Skipped (disabled)"
+    },
+    "col": {
+      "name": "Name",
+      "user": "Owner",
+      "agent": "Agent",
+      "trigger": "Trigger",
+      "lastStatus": "Last status",
+      "failures": "Failures",
+      "nextRun": "Next run"
+    },
+    "forceDisable": {
+      "title": "Force-disable schedule",
+      "description": "Turn off \"{{name}}\" immediately. The owner can re-enable it from their schedules page.",
+      "owner": "Owner",
+      "reasonPlaceholder": "Optional reason — recorded in the audit log and shown in lastError.",
+      "cancel": "Cancel",
+      "confirm": "Force disable"
+    },
+    "chart": {
+      "title": "Fires by day",
+      "subtitle": "{{success}} success · {{failed}} failed · {{skipped}} skipped",
+      "range": "{{days}}d"
+    }
   },
   "users": {
     "title": "Users",

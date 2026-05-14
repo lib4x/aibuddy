@@ -26,6 +26,7 @@ import { wrapTaskReminder } from "../compaction/utils/format";
 import type { ZapvolContext } from "../context";
 import {
   buildSkillAuditEvent,
+  defaultSkillScopes,
   emitSkillAuditEvent,
   filterByAllowedTools,
   findUnmetTools,
@@ -87,27 +88,24 @@ export async function resolveUserSkillActivations(
     return { reminders, failures };
   }
 
-  const skillsDir = context.sandbox.skillsDir;
-  if (!skillsDir) {
-    for (const skillName of skills) {
-      const reason = "Skill registry is not available in this sandbox.";
-      audit({ type: "skill_load_failed", ...baseAudit, skillName, reason });
-      failures.push({ skillName, code: "skill_not_found", reason });
-    }
-    return { reminders, failures };
-  }
+  // No sandbox gate — skill content flows through `SkillStorage` (R2 / FS),
+  // not the sandbox filesystem. Kill switch above is the only off-switch.
+  const scopes = defaultSkillScopes(context.userId);
 
   const toolKeys = context.toolKeys;
   const toolKeySet = toolKeys && toolKeys.length > 0 ? new Set(toolKeys) : null;
 
   for (const skillName of skills) {
-    const meta = skillRegistry.getSkill(skillName, skillsDir);
-    if (!meta) {
+    const located = await skillRegistry.findInScopes(skillName, scopes, {
+      excludeGloballyDisabled: true,
+    });
+    if (!located) {
       const reason = `Skill "${skillName}" is not registered.`;
       audit({ type: "skill_load_failed", ...baseAudit, skillName, reason });
       failures.push({ skillName, code: "skill_not_found", reason });
       continue;
     }
+    const { meta, scope } = located;
 
     if (toolKeySet) {
       const passed = filterByAllowedTools([meta], toolKeySet);
@@ -122,7 +120,7 @@ export async function resolveUserSkillActivations(
 
     let result: { content: string; path: string } | null = null;
     try {
-      result = await skillRegistry.loadFile(skillName, "SKILL.md", context.sandbox);
+      result = await skillRegistry.readFile(scope, skillName, "SKILL.md");
     } catch (err) {
       const reason = err instanceof Error ? err.message : "Path validation failed.";
       audit({ type: "skill_load_failed", ...baseAudit, skillName, source: meta.source, reason });
@@ -137,10 +135,11 @@ export async function resolveUserSkillActivations(
       continue;
     }
 
-    // Same lifecycle as model_auto path — install deps once on SKILL.md load.
-    // Failures inside ensureDependenciesInstalled are swallowed by the registry;
-    // missing deps surface later via shell tool errors.
-    await skillRegistry.ensureDependenciesInstalled(skillName, context.sandbox);
+    // v1 no longer auto-installs dependencies: agent runtime reads skills via
+    // storage directly, not through a sandbox-mounted filesystem. Skills with
+    // declared deps still parse and load — they just don't get sandboxed pip
+    // installs. Reintroduce by calling a future `materializeToLocal` path on
+    // the storage before resolving.
 
     const trust = resolveTrustLevel(meta.source);
     const wrapped = wrapWithTrustBoundary(result.content, trust);

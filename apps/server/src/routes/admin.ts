@@ -5,7 +5,10 @@ import {
   adminCreateInvitationCodesSchema,
   adminCreateMcpServerSchema,
   adminCreateModelSchema,
+  adminForceDisableScheduleSchema,
   adminModelLookupQuerySchema,
+  adminRunsByDayQuerySchema,
+  adminSchedulesQuerySchema,
   adminSetSubscriptionSchema,
   adminUpdateInvitationCodeSchema,
   adminUpdateMcpServerSchema,
@@ -15,11 +18,21 @@ import {
   adminUsersQuerySchema,
 } from "@zapvol/common";
 
+import { err, ok } from "@zapvol/common";
+import { z } from "zod";
+import { unzipToSkillFiles, UnzipError } from "@zapvol/backend";
+
 import { h } from "@/lib/h";
 import { getQueues, QUEUE_NAMES } from "@/lib/queues";
 import type { AppEnv } from "@/lib/types";
+import { requireAuth } from "@/middleware/auth";
+import { requireRoles } from "@/middleware/require-roles";
 import { db } from "@/db";
 import { createAdminService } from "@/services/admin";
+
+// Multipart upload cap for system skill zips. Matches the user-upload cap on
+// /api/skills/upload — admin doesn't get a larger budget by virtue of role.
+const MAX_SKILL_ZIP_BYTES = 1 * 1024 * 1024;
 
 const app = new Hono<AppEnv>();
 const adminService = createAdminService(db);
@@ -189,6 +202,108 @@ app.patch(
 );
 
 // =========================================================================
+// System skills (admin-managed library)
+// =========================================================================
+
+// GET /api/admin/skills — list system skills
+app.get(
+  "/skills",
+  h({ auth: ["admin"] }, async () => {
+    return adminService.listSystemSkills();
+  }),
+);
+
+// GET /api/admin/skills/:name — full detail (SKILL.md body + tree)
+app.get(
+  "/skills/:name",
+  h({ auth: ["admin"] }, async ({ params }) => {
+    return adminService.getSystemSkillDetail(decodeURIComponent(params.name));
+  }),
+);
+
+// GET /api/admin/skills/:name/file?path=… — read arbitrary file in skill
+app.get(
+  "/skills/:name/file",
+  h(
+    { auth: ["admin"], query: z.object({ path: z.string().min(1) }) },
+    async ({ params, validQuery }) => {
+      const name = decodeURIComponent(params.name);
+      const content = await adminService.readSystemSkillFile(name, validQuery.path);
+      return { path: validQuery.path, content };
+    },
+  ),
+);
+
+// POST /api/admin/skills/upload — multipart zip upload into the system scope.
+// h() can't access formData, so we use requireAuth + requireRoles + raw c
+// (same pattern as routes/upload.ts and routes/skills.ts upload).
+app.post("/skills/upload", requireAuth, requireRoles(["admin"]), async (c) => {
+  const formData = await c.req.formData();
+  const file = formData.get("file");
+  if (!file || !(file instanceof File)) {
+    return c.json(err("VALIDATION", "No file provided"), 422);
+  }
+  if (file.size > MAX_SKILL_ZIP_BYTES) {
+    return c.json(err("VALIDATION", `Zip exceeds ${MAX_SKILL_ZIP_BYTES} bytes`), 422);
+  }
+
+  const buffer = Buffer.from(await file.arrayBuffer());
+  let files;
+  try {
+    files = unzipToSkillFiles(buffer);
+  } catch (e) {
+    if (e instanceof UnzipError) {
+      return c.json(err(e.code.toUpperCase(), e.message), 422);
+    }
+    throw e;
+  }
+
+  // Skill name comes from SKILL.md frontmatter — re-validated inside the
+  // registry. We pre-probe here so the validation error can reference the
+  // name from the failing archive.
+  const skillMd = files.find((f) => f.relPath === "SKILL.md");
+  if (!skillMd) return c.json(err("NO_SKILL_MD", "SKILL.md missing from archive"), 422);
+  const nameMatch = /^---[\s\S]*?\nname:\s*([^\s\n]+)/m.exec(skillMd.content);
+  const name = nameMatch?.[1]?.trim();
+  if (!name) return c.json(err("NO_SKILL_NAME", "SKILL.md frontmatter must include `name:`"), 422);
+
+  const result = await adminService.uploadSystemSkill(name, files);
+  return c.json(ok(result), 201);
+});
+
+// DELETE /api/admin/skills/:name — remove system skill (storage + cache)
+app.delete(
+  "/skills/:name",
+  h({ auth: ["admin"] }, async ({ params }) => {
+    await adminService.deleteSystemSkill(decodeURIComponent(params.name));
+  }),
+);
+
+// PATCH /api/admin/skills/:name — publish / unpublish (global enable flag).
+// Storage is untouched; only the system_skill_setting row flips.
+app.patch(
+  "/skills/:name",
+  h(
+    { auth: ["admin"], body: z.object({ enabled: z.boolean() }) },
+    async ({ params, body }) => {
+      const name = decodeURIComponent(params.name);
+      await adminService.toggleSystemSkillEnabled(name, body.enabled);
+      return { name, enabled: body.enabled };
+    },
+  ),
+);
+
+// POST /api/admin/skills/refresh-cache — manual cache bust, e.g. after a
+// CI-side publish to R2 that bypassed this admin UI.
+app.post(
+  "/skills/refresh-cache",
+  h({ auth: ["admin"], status: 200 }, async () => {
+    await adminService.refreshSystemSkillCache();
+    return { ok: true };
+  }),
+);
+
+// =========================================================================
 // Queue Metrics
 // =========================================================================
 
@@ -220,6 +335,43 @@ app.get(
     );
 
     return { available: true, queues: metrics };
+  }),
+);
+
+// =========================================================================
+// Schedules — read-mostly oversight + emergency force-disable
+// =========================================================================
+
+// GET /api/admin/schedules — paginated cross-user list
+app.get(
+  "/schedules",
+  h({ auth: ["admin"], query: adminSchedulesQuerySchema }, async ({ validQuery }) => {
+    return adminService.listSchedules(validQuery);
+  }),
+);
+
+// GET /api/admin/schedules/stats — totals + stuck/failing/continuation counts
+app.get(
+  "/schedules/stats",
+  h({ auth: ["admin"] }, async () => {
+    return adminService.getScheduleStats();
+  }),
+);
+
+// GET /api/admin/schedules/runs-by-day?days=7 — per-day per-status fire counts
+app.get(
+  "/schedules/runs-by-day",
+  h({ auth: ["admin"], query: adminRunsByDayQuerySchema }, async ({ validQuery }) => {
+    return adminService.getRunsByDay(validQuery.days);
+  }),
+);
+
+// POST /api/admin/schedules/:id/force-disable — emergency switch
+app.post(
+  "/schedules/:id/force-disable",
+  h({ auth: ["admin"], body: adminForceDisableScheduleSchema }, async ({ params, body }) => {
+    await adminService.forceDisableSchedule(params.id, body.reason);
+    return { ok: true };
   }),
 );
 

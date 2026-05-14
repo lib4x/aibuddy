@@ -19,6 +19,15 @@ export function createSkillService(): SkillService {
     toggle: (name: string, source: SkillSource, enabled: boolean): Promise<{ name: string; enabled: boolean }> =>
       window.electron.invoke("skill:toggle", name, source, enabled),
 
-    remove: (name: string): Promise<void> => window.electron.invoke("skill:remove", name),
+    remove: (name: string, source: SkillSource = "user"): Promise<void> =>
+      window.electron.invoke("skill:remove", name, source),
+
+    // Desktop upload isn't wired yet — the backend service supports it, but
+    // the IPC + file-pick UI is a follow-up. Throwing makes the failure
+    // explicit if a shared component is mounted on desktop. UI hides the
+    // upload button via `platform="web"` so this path shouldn't fire.
+    uploadSkill: (_file: File): Promise<{ name: string }> => {
+      return Promise.reject(new Error("Skill upload is not yet supported on desktop"));
+    },
   };
 }

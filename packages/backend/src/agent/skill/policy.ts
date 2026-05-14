@@ -6,7 +6,7 @@
 import type { SkillSource } from "@zapvol/common";
 
 import type { ZapvolContext } from "../context";
-import type { SkillMetadata } from "./registry";
+import type { SkillMetadata } from "./skill-parser";
 import type { TrustLevel } from "./types";
 
 /**

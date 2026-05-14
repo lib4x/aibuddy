@@ -1,4 +1,14 @@
-import type { AdminInvitationCode, AdminUserItem, PaginatedResult } from "@/contracts/admin.contract";
+import type { Skill, SkillDetail } from "@zapvol/common";
+
+import type {
+  AdminInvitationCode,
+  AdminScheduleListItem,
+  AdminScheduleRunsByDay,
+  AdminSchedulesQuery,
+  AdminScheduleStats,
+  AdminUserItem,
+  PaginatedResult,
+} from "@/contracts/admin.contract";
 
 import type { RequestFn } from "../request";
 
@@ -77,5 +87,50 @@ export function createAdminModule(request: RequestFn) {
       }),
     updateSystemMcpServer: (id: string, data: Record<string, unknown>) =>
       request<void>(`/api/admin/mcp-servers/${id}`, { method: "PATCH", body: JSON.stringify(data) }),
+
+    // Schedules (oversight)
+    listSchedules: (params?: AdminSchedulesQuery) => {
+      const qs = new URLSearchParams();
+      if (params?.page) qs.set("page", String(params.page));
+      if (params?.pageSize) qs.set("pageSize", String(params.pageSize));
+      if (params?.search) qs.set("search", params.search);
+      if (params?.enabled !== undefined) qs.set("enabled", String(params.enabled));
+      if (params?.status) qs.set("status", params.status);
+      if (params?.kind) qs.set("kind", params.kind);
+      if (params?.stuck) qs.set("stuck", "true");
+      const query = qs.toString() ? `?${qs}` : "";
+      return request<PaginatedResult<AdminScheduleListItem>>(`/api/admin/schedules${query}`);
+    },
+    getScheduleStats: () => request<AdminScheduleStats>("/api/admin/schedules/stats"),
+    getScheduleRunsByDay: (days: number) =>
+      request<AdminScheduleRunsByDay[]>(`/api/admin/schedules/runs-by-day?days=${days}`),
+    forceDisableSchedule: (id: string, reason?: string) =>
+      request<void>(`/api/admin/schedules/${id}/force-disable`, {
+        method: "POST",
+        body: JSON.stringify({ reason }),
+      }),
+
+    // System skills
+    listSystemSkills: () => request<Skill[]>("/api/admin/skills"),
+    getSystemSkillDetail: (name: string) =>
+      request<SkillDetail>(`/api/admin/skills/${encodeURIComponent(name)}`),
+    getSystemSkillFile: (name: string, filePath: string) =>
+      request<{ path: string; content: string }>(
+        `/api/admin/skills/${encodeURIComponent(name)}/file?path=${encodeURIComponent(filePath)}`,
+      ),
+    uploadSystemSkill: (file: File) => {
+      const form = new FormData();
+      form.append("file", file);
+      return request<{ name: string }>("/api/admin/skills/upload", { method: "POST", body: form });
+    },
+    deleteSystemSkill: (name: string) =>
+      request<void>(`/api/admin/skills/${encodeURIComponent(name)}`, { method: "DELETE" }),
+    toggleSystemSkillEnabled: (name: string, enabled: boolean) =>
+      request<{ name: string; enabled: boolean }>(`/api/admin/skills/${encodeURIComponent(name)}`, {
+        method: "PATCH",
+        body: JSON.stringify({ enabled }),
+      }),
+    refreshSystemSkillCache: () =>
+      request<{ ok: true }>("/api/admin/skills/refresh-cache", { method: "POST" }),
   };
 }

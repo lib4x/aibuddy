@@ -121,6 +121,33 @@ export const adminSetSubscriptionSchema = z.object({
 });
 
 // ============================================================================
+// Schedules (Admin)
+// ============================================================================
+
+export const adminSchedulesQuerySchema = z.object({
+  page: z.coerce.number().int().min(1).default(1),
+  pageSize: z.coerce.number().int().min(1).max(100).default(20),
+  search: z.string().optional(),
+  enabled: z
+    .enum(["true", "false"])
+    .optional()
+    .transform((v) => (v === undefined ? undefined : v === "true")),
+  status: z.enum(["success", "failed", "skipped_quota", "skipped_disabled"]).optional(),
+  kind: z.enum(["new_task", "continuation"]).optional(),
+  /** Threshold (in minutes) for "stuck" filter — schedules with nextRunAt older than now − thresholdMin and enabled=true */
+  stuck: z.coerce.boolean().optional(),
+});
+
+export const adminForceDisableScheduleSchema = z.object({
+  reason: z.string().trim().max(500).optional(),
+});
+
+export const adminRunsByDayQuerySchema = z.object({
+  /** Days of history to return; clamped to [1, 90]. Bucketed by UTC day. */
+  days: z.coerce.number().int().min(1).max(90).default(7),
+});
+
+// ============================================================================
 // MCP Servers (Admin)
 // ============================================================================
 

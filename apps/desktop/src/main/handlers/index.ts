@@ -1,3 +1,4 @@
+import path from "node:path";
 import { app, type BrowserWindow } from "electron";
 
 import type { ZapvolMessage } from "@zapvol/common";
@@ -8,6 +9,8 @@ import {
   createBrowserBridgePool,
   createChatService,
   createCreditService,
+  createFsSkillStorage,
+  createInMemorySkillMetaCache,
   createKanbanService,
   createMcpService,
   createModelService,
@@ -18,6 +21,7 @@ import {
   createTitleService,
   createUserService,
   skillRegistry,
+  type SkillMetadata,
 } from "@zapvol/backend";
 
 import type { DesktopDatabase } from "../db";
@@ -71,7 +75,27 @@ export function registerAllHandlers(db: DesktopDatabase, getWindow: () => Browse
 
   // Create shared services (from @zapvol/backend)
   const log = createDesktopLogger("desktop");
-  skillRegistry.setLogger(log);
+
+  // Wire the skill subsystem with FS-backed storage + in-memory cache.
+  // System skills come from the app bundle (or SKILLS_DIR override during
+  // development); user skills live under `{userData}/user-skills`. Desktop is
+  // single-user, so we collapse the userId segment via `flatUserDir: true`.
+  const systemSkillsDir = process.env.SKILLS_DIR
+    ? process.env.SKILLS_DIR
+    : app.isPackaged
+      ? path.join(process.resourcesPath, "skills")
+      : path.resolve(app.getAppPath(), "../../skills");
+  const userSkillsDir = path.join(app.getPath("userData"), "user-skills");
+  skillRegistry.configure({
+    storage: createFsSkillStorage({
+      systemDir: systemSkillsDir,
+      userBaseDir: userSkillsDir,
+      flatUserDir: true,
+    }),
+    cache: createInMemorySkillMetaCache<SkillMetadata>(),
+    logger: log,
+  });
+  void skillRegistry.init({ kind: "system" });
   const taskService = createTaskService(taskRepo, log);
   const titleService = createTitleService(taskRepo, log);
   const agentService = createAgentService(agentRepo);
@@ -167,7 +191,7 @@ export function registerAllHandlers(db: DesktopDatabase, getWindow: () => Browse
   registerUserHandlers(userService);
   registerMcpHandlers(mcpService);
   registerModelHandlers(modelService, db);
-  registerSkillHandlers(skillService, db);
+  registerSkillHandlers(skillService);
   registerKanbanHandlers(kanbanService);
   registerBrowserExtensionHandlers(createDesktopLogger("browser-extension-handler"));
 

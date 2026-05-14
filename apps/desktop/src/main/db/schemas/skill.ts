@@ -1,7 +1,7 @@
 import { index, integer, sqliteTable, text } from "drizzle-orm/sqlite-core";
 
-export const userSkill = sqliteTable(
-  "user_skill",
+export const userSkillSetting = sqliteTable(
+  "user_skill_setting",
   {
     id: text("id").primaryKey(),
     name: text("name").notNull(),
@@ -10,5 +10,5 @@ export const userSkill = sqliteTable(
     createdAt: integer("created_at").notNull(),
     updatedAt: integer("updated_at").notNull(),
   },
-  (t) => [index("user_skill_name_source_idx").on(t.name, t.source)],
+  (t) => [index("user_skill_setting_name_source_idx").on(t.name, t.source)],
 );

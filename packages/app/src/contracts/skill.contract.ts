@@ -1,9 +1,6 @@
-import type { Skill, SkillDetail, SkillSource } from "@zapvol/common";
+import type { Skill, SkillDetail, SkillListData, SkillSource } from "@zapvol/common";
 
-export interface SkillListData {
-  system: Skill[];
-  user: Skill[];
-}
+export type { SkillListData };
 
 export interface SkillService {
   list(): Promise<SkillListData>;
@@ -12,5 +9,13 @@ export interface SkillService {
   install(name: string, source?: string): Promise<Skill>;
   update(name: string, data: { enabled?: boolean }): Promise<Skill>;
   toggle(name: string, source: SkillSource, enabled: boolean): Promise<{ name: string; enabled: boolean }>;
-  remove(name: string): Promise<void>;
+  remove(name: string, source?: SkillSource): Promise<void>;
+
+  /**
+   * Upload a zip bundle containing one skill. The zip MUST include
+   * `SKILL.md` at its root (or inside a single top-level directory). The
+   * server unzips, validates frontmatter, persists to the user's scope, and
+   * marks the skill enabled.
+   */
+  uploadSkill(file: File): Promise<{ name: string }>;
 }

@@ -93,7 +93,22 @@ export function useRemoveSkill() {
   const skill = useSkillService();
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (name: string) => skill.remove(name),
+    mutationFn: (input: { name: string; source?: SkillSource }) => skill.remove(input.name, input.source),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["skill", "list"] });
+    },
+  });
+}
+
+/**
+ * Upload a zip bundle containing one skill. On success the skill list is
+ * invalidated so the new entry appears in `useSkillList`.
+ */
+export function useUploadSkill() {
+  const skill = useSkillService();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (file: File) => skill.uploadSkill(file),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["skill", "list"] });
     },

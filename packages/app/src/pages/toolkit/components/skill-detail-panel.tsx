@@ -1,86 +1,137 @@
-import {
-  BookOpen,
-  ChevronDown,
-  ChevronRight,
-  Code,
-  Eye,
-  FileText,
-  Folder,
-  FolderOpen,
-  Lock,
-  Sparkle,
-} from "lucide-react";
+import { useState } from "react";
+import { FileText, Loader2, Lock, Trash2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
-import type { SkillDetail, SkillTreeNode } from "@zapvol/common";
+import type { SkillDetail } from "@zapvol/common";
 
-import { cn } from "@/lib/utils";
+import { usePlatform } from "@/context/platform-context";
 import { Badge } from "@/components/ui/badge";
-import { ScrollArea } from "@/components/ui/scroll-area";
-import { ScrollAreaShadow } from "@/components/ui/scroll-area-shadow";
-import { SegmentedControl } from "@/components/ui/segmented-control";
-import { Skeleton } from "@/components/ui/skeleton";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Switch } from "@/components/ui/switch";
-import { useSkillDetail, useSkillFile, useToggleSkill } from "@/hooks/queries/use-skill";
+import {
+  DetailSkeleton,
+  FileContentView,
+  FileTree,
+  SkillMdView,
+  ViewModeToggle,
+} from "@/components/skill-viewer";
+import { useRemoveSkill, useSkillDetail, useSkillFile, useSkillList, useToggleSkill } from "@/hooks/queries/use-skill";
 
 import { useSkillStore } from "../store/skill-store";
-import { SkillContentViewer } from "./skill-content-viewer";
 
 // ============================================================================
-// View mode toggle
+// Empty state
 // ============================================================================
 
-function ViewModeToggle() {
-  const { t } = useTranslation("toolkit");
-  const { viewMode, setViewMode } = useSkillStore();
-  return (
-    <SegmentedControl
-      size="sm"
-      value={viewMode}
-      onChange={setViewMode}
-      options={[
-        { value: "preview", icon: <Eye className="size-3.5" /> },
-        { value: "source", icon: <Code className="size-3.5" /> },
-      ]}
-    />
-  );
-}
-
-// ============================================================================
-// Empty & Loading
-// ============================================================================
-
+/**
+ * Two empty-state flavors:
+ *   - "Select a skill" — generic, shown when the library has skills but none is
+ *     selected. Same shape on web and desktop.
+ *   - "Upload your first skill" — shown on web only when the user has no
+ *     user-scoped skills. Replaces the passive prompt with a single CTA so
+ *     the first-run experience leads somewhere.
+ */
 function EmptyState() {
   const { t } = useTranslation("toolkit");
+  const platform = usePlatform();
+  const { data } = useSkillList();
+  const setUploadOpen = useSkillStore((s) => s.setUploadOpen);
+
+  const noUserSkills = (data?.user.length ?? 0) === 0;
+  const showFirstUploadCta = platform === "web" && noUserSkills;
+
+  if (showFirstUploadCta) {
+    return (
+      <div className="flex h-full items-center justify-center">
+        <div className="text-center">
+          <p className="mb-1 text-sm font-medium">{t("skills.firstUpload.title")}</p>
+          <p className="text-muted-foreground mb-4 max-w-xs text-xs">{t("skills.firstUpload.description")}</p>
+          <Button size="sm" onClick={() => setUploadOpen(true)}>
+            <FileText className="size-3.5" />
+            {t("skills.upload.action")}
+          </Button>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="flex h-full items-center justify-center">
-      <div className="text-muted-foreground text-center">
-        <BookOpen className="mx-auto mb-3 size-10 opacity-20" />
-        <p className="text-sm">{t("skills.selectSkill")}</p>
-      </div>
+      <p className="text-muted-foreground text-sm">{t("skills.selectSkill")}</p>
     </div>
   );
 }
 
-function DetailSkeleton() {
+// ============================================================================
+// Delete confirmation
+// ============================================================================
+
+/**
+ * Destructive confirm for user-scope skill deletion. System skills route
+ * through the toggle path and never reach this dialog.
+ */
+function DeleteSkillDialog({
+  detail,
+  open,
+  onOpenChange,
+}: {
+  detail: SkillDetail;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}) {
+  const { t } = useTranslation("toolkit");
+  const removeMutation = useRemoveSkill();
+  const clearSelection = useSkillStore((s) => s.clearSelection);
+
+  const onConfirm = () => {
+    removeMutation.mutate(
+      { name: detail.name, source: detail.source },
+      {
+        onSuccess: () => {
+          onOpenChange(false);
+          clearSelection();
+        },
+      },
+    );
+  };
+
+  const errorMessage = removeMutation.error instanceof Error ? removeMutation.error.message : null;
+
   return (
-    <div className="flex h-full flex-col">
-      <div className="flex h-11 items-center px-4">
-        <Skeleton className="h-5 w-32" />
-      </div>
-      <div className="flex flex-1">
-        <div className="w-56 space-y-1.5 p-3">
-          {Array.from({ length: 5 }).map((_, i) => (
-            <Skeleton key={i} className="h-6 w-full" />
-          ))}
-        </div>
-        <div className="flex-1 p-6">
-          <Skeleton className="h-4 w-full" />
-          <Skeleton className="mt-2 h-4 w-5/6" />
-          <Skeleton className="mt-2 h-4 w-4/6" />
-        </div>
-      </div>
-    </div>
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        if (!next) removeMutation.reset();
+        onOpenChange(next);
+      }}
+    >
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>{t("skills.delete.title")}</DialogTitle>
+          <DialogDescription>{t("skills.delete.description", { name: detail.name })}</DialogDescription>
+        </DialogHeader>
+        {errorMessage && (
+          <p className="text-destructive bg-destructive/10 rounded-md px-3 py-2 text-xs">{errorMessage}</p>
+        )}
+        <DialogFooter>
+          <Button variant="outline" size="sm" onClick={() => onOpenChange(false)} disabled={removeMutation.isPending}>
+            {t("skills.delete.cancel")}
+          </Button>
+          <Button variant="destructive" size="sm" onClick={onConfirm} disabled={removeMutation.isPending}>
+            {removeMutation.isPending && <Loader2 className="size-3.5 animate-spin" />}
+            {removeMutation.isPending ? t("skills.delete.deleting") : t("skills.delete.confirm")}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }
 
@@ -90,11 +141,15 @@ function DetailSkeleton() {
 
 function TopBar({ detail, showViewToggle }: { detail: SkillDetail; showViewToggle: boolean }) {
   const { t } = useTranslation("toolkit");
+  const { viewMode, setViewMode } = useSkillStore();
   const toggleMutation = useToggleSkill();
+  const [confirmDelete, setConfirmDelete] = useState(false);
 
   const handleToggle = (checked: boolean) => {
     toggleMutation.mutate({ name: detail.name, source: detail.source, enabled: checked });
   };
+
+  const canDelete = detail.source === "user";
 
   return (
     <div className="flex h-11 shrink-0 items-center px-4">
@@ -110,7 +165,7 @@ function TopBar({ detail, showViewToggle }: { detail: SkillDetail; showViewToggl
           </span>
         )}
 
-        {showViewToggle && <ViewModeToggle />}
+        {showViewToggle && <ViewModeToggle value={viewMode} onChange={setViewMode} />}
 
         {detail.accessible ? (
           <Switch checked={detail.enabled} onCheckedChange={handleToggle} disabled={toggleMutation.isPending} />
@@ -120,192 +175,47 @@ function TopBar({ detail, showViewToggle }: { detail: SkillDetail; showViewToggl
             {t("skills.upgrade")}
           </Badge>
         )}
-      </div>
-    </div>
-  );
-}
 
-// ============================================================================
-// File tree
-// ============================================================================
-
-const PREVIEWABLE_EXTENSIONS = new Set([
-  ".md",
-  ".txt",
-  ".json",
-  ".yaml",
-  ".yml",
-  ".toml",
-  ".ts",
-  ".js",
-  ".tsx",
-  ".jsx",
-  ".py",
-  ".sh",
-  ".bash",
-  ".css",
-  ".html",
-  ".xml",
-  ".csv",
-  ".sql",
-  ".graphql",
-  ".env",
-  ".gitignore",
-  ".editorconfig",
-]);
-
-const PREVIEWABLE_NAMES = new Set(["LICENSE", "README", "Makefile", "Dockerfile", "Procfile"]);
-
-function isPreviewable(fileName: string): boolean {
-  if (PREVIEWABLE_NAMES.has(fileName)) return true;
-  const dotIndex = fileName.lastIndexOf(".");
-  if (dotIndex === -1) return false;
-  return PREVIEWABLE_EXTENSIONS.has(fileName.slice(dotIndex).toLowerCase());
-}
-
-function FileTreeNode({ node, depth = 0, locked }: { node: SkillTreeNode; depth?: number; locked: boolean }) {
-  const { expandedNodes, toggleNode, selectedFile, selectFile } = useSkillStore();
-  const isDir = node.type === "directory";
-  const isExpanded = expandedNodes.has(node.path);
-  const isActive = !isDir && selectedFile === node.path;
-  const isSkillMd = node.name === "SKILL.md" && depth === 0;
-  const canInteract = locked ? isSkillMd : isDir || isPreviewable(node.name);
-
-  const handleClick = () => {
-    if (!canInteract) return;
-    if (isDir) {
-      toggleNode(node.path);
-    } else {
-      selectFile(node.path);
-    }
-  };
-
-  return (
-    <div>
-      <button
-        className={cn(
-          "flex w-full items-center gap-1 rounded-md py-[3px] text-left text-[13px] transition-colors",
-          !canInteract && "cursor-default opacity-30",
-          isActive ? "bg-accent text-accent-foreground" : canInteract && "hover:bg-accent/50",
+        {canDelete && (
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            className="text-muted-foreground hover:text-destructive"
+            onClick={() => setConfirmDelete(true)}
+            aria-label={t("skills.delete.action")}
+          >
+            <Trash2 className="size-3.5" />
+          </Button>
         )}
-        style={{ paddingLeft: `${depth * 12 + 8}px`, paddingRight: 8 }}
-        onClick={handleClick}
-      >
-        {isDir ? (
-          isExpanded ? (
-            <ChevronDown className="text-muted-foreground size-3.5 shrink-0" />
-          ) : (
-            <ChevronRight className="text-muted-foreground size-3.5 shrink-0" />
-          )
-        ) : locked && !isSkillMd ? (
-          <Lock className="text-muted-foreground size-3 shrink-0" />
-        ) : (
-          <span className="size-3.5 shrink-0" />
-        )}
-        {(() => {
-          const IconComp = isDir ? (isExpanded ? FolderOpen : Folder) : isSkillMd ? Sparkle : FileText;
-          return (
-            <IconComp
-              className={cn(
-                "size-3.5 shrink-0",
-                isDir ? "text-amber-500" : isSkillMd ? "text-amber-500" : "text-muted-foreground",
-              )}
-            />
-          );
-        })()}
-        <span className="truncate">{node.name}</span>
-      </button>
-      {isDir &&
-        isExpanded &&
-        node.children?.map((child) => <FileTreeNode key={child.path} node={child} depth={depth + 1} locked={locked} />)}
-    </div>
-  );
-}
-
-function FileTreePane({ tree, locked }: { tree: SkillTreeNode[]; locked: boolean }) {
-  return (
-    <div className="flex h-full w-56 shrink-0 flex-col">
-      <ScrollArea className="min-h-0 flex-1">
-        <div className="px-2 py-2">
-          {tree.map((node) => (
-            <FileTreeNode key={node.path} node={node} locked={locked} />
-          ))}
-        </div>
-      </ScrollArea>
-    </div>
-  );
-}
-
-// ============================================================================
-// SKILL.md view
-// ============================================================================
-
-function SkillMdView({ detail }: { detail: SkillDetail }) {
-  const { viewMode } = useSkillStore();
-
-  return (
-    <ScrollAreaShadow className="h-full" enableEndShadow={false} shadowSize={24}>
-      <div className="p-6">
-        <p className="text-muted-foreground text-sm leading-relaxed">{detail.descriptionZh || detail.description}</p>
-        <div className="mt-6">
-          <SkillContentViewer content={detail.content} viewMode={viewMode} />
-        </div>
       </div>
-    </ScrollAreaShadow>
+
+      {canDelete && <DeleteSkillDialog detail={detail} open={confirmDelete} onOpenChange={setConfirmDelete} />}
+    </div>
   );
 }
 
 // ============================================================================
-// Generic file content
+// Content area — route between SKILL.md view and arbitrary file content
 // ============================================================================
 
-function FileContent() {
+function ContentArea({ detail }: { detail: SkillDetail }) {
   const { t } = useTranslation("toolkit");
-  const { selectedSkill, selectedFile, viewMode } = useSkillStore();
-  const { data, isLoading } = useSkillFile(selectedSkill?.name ?? null, selectedSkill?.source, selectedFile);
-
-  if (!selectedFile) return null;
-
-  const fileName = selectedFile.split("/").pop() ?? selectedFile;
-  const isMarkdown = fileName.endsWith(".md");
-
-  return (
-    <ScrollAreaShadow className="h-full" enableEndShadow={false} shadowSize={24}>
-      <div className="p-6">
-        {isLoading ? (
-          <div className="space-y-2">
-            <Skeleton className="h-4 w-full" />
-            <Skeleton className="h-4 w-5/6" />
-            <Skeleton className="h-4 w-4/6" />
-          </div>
-        ) : data?.content ? (
-          isMarkdown ? (
-            <SkillContentViewer content={data.content} viewMode={viewMode} />
-          ) : (
-            <pre className="text-foreground/80 font-mono text-[13px] leading-relaxed break-words whitespace-pre-wrap">
-              {data.content}
-            </pre>
-          )
-        ) : (
-          <p className="text-muted-foreground text-sm">{t("skills.unableToLoad")}</p>
-        )}
-      </div>
-    </ScrollAreaShadow>
-  );
-}
-
-// ============================================================================
-// Content router
-// ============================================================================
-
-function ContentPane({ detail }: { detail: SkillDetail }) {
-  const { selectedFile } = useSkillStore();
+  const { selectedFile, viewMode } = useSkillStore();
+  const fileFetch = useSkillFile(detail.name, detail.source, selectedFile);
 
   if (!selectedFile || selectedFile === "SKILL.md") {
-    return <SkillMdView detail={detail} />;
+    return <SkillMdView detail={detail} viewMode={viewMode} />;
   }
 
-  return <FileContent />;
+  return (
+    <FileContentView
+      filePath={selectedFile}
+      data={fileFetch.data}
+      isLoading={fileFetch.isLoading}
+      viewMode={viewMode}
+      emptyLabel={t("skills.unableToLoad")}
+    />
+  );
 }
 
 // ============================================================================
@@ -313,7 +223,7 @@ function ContentPane({ detail }: { detail: SkillDetail }) {
 // ============================================================================
 
 export function SkillDetailPanel() {
-  const { selectedSkill, selectedFile } = useSkillStore();
+  const { selectedSkill, selectedFile, expandedNodes, selectFile, toggleNode } = useSkillStore();
   const { data: detail, isLoading } = useSkillDetail(selectedSkill?.name ?? null, selectedSkill?.source);
 
   if (!selectedSkill) return <EmptyState />;
@@ -329,9 +239,16 @@ export function SkillDetailPanel() {
       <TopBar detail={detail} showViewToggle={isViewingMarkdown && !locked} />
 
       <div className="flex min-h-0 flex-1 overflow-hidden">
-        <FileTreePane tree={detail.tree} locked={locked} />
+        <FileTree
+          tree={detail.tree}
+          selectedFile={selectedFile}
+          expandedNodes={expandedNodes}
+          onSelectFile={selectFile}
+          onToggleNode={toggleNode}
+          locked={locked}
+        />
         <div className="min-w-0 flex-1 overflow-hidden">
-          <ContentPane detail={detail} />
+          <ContentArea detail={detail} />
         </div>
       </div>
     </div>

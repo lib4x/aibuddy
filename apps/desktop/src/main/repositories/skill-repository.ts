@@ -1,128 +1,68 @@
 import { randomUUID } from "crypto";
-import path from "path";
 import { and, eq } from "drizzle-orm";
-import { app } from "electron";
 
-import type { ModelTier, SkillSource } from "@zapvol/common";
-import { isTierAccessible } from "@zapvol/common";
-import type { SkillRepository } from "@zapvol/backend";
-import { skillRegistry } from "@zapvol/backend";
+import type { SkillSource } from "@zapvol/common";
+import type { SkillEnabledRecord, SkillRepository } from "@zapvol/backend";
 
 import type { DesktopDatabase } from "../db";
-import { userSkill } from "../db/schemas";
+import { userSkillSetting } from "../db/schemas";
 
-function getSystemSkillsDir(): string {
-  if (process.env.SKILLS_DIR) return process.env.SKILLS_DIR;
-  if (!app.isPackaged) return path.resolve(app.getAppPath(), "../../skills");
-  return path.join(process.resourcesPath, "skills");
-}
-
-function getUserSkillsDir(): string {
-  return path.join(app.getPath("userData"), "user-skills");
-}
-
-function getSkillBaseDir(source: SkillSource): string {
-  return source === "user" ? getUserSkillsDir() : getSystemSkillsDir();
-}
-
+/**
+ * SQLite implementation of the DB-only `SkillRepository`.
+ *
+ * Single-user database — `userId` is recorded for symmetry with the PG schema
+ * but functionally ignored at filter time (all rows are this user's).
+ */
 export function createSkillRepository(db: DesktopDatabase): SkillRepository {
-  const userTier: ModelTier = "pro";
-
-  function getEnabledMap(): Map<string, boolean> {
-    const rows = db.select().from(userSkill).all();
-    const map = new Map<string, boolean>();
-    for (const row of rows) {
-      map.set(`${row.source}:${row.name}`, row.enabled === 1);
-    }
-    return map;
-  }
-
   return {
-    async list() {
-      const [systemMetas, userMetas] = await Promise.all([
-        skillRegistry.getSummaries(getSystemSkillsDir()),
-        skillRegistry.getSummaries(getUserSkillsDir()),
-      ]);
-      const enabledMap = getEnabledMap();
+    async listEnabled(_userId) {
+      const rows = db
+        .select({ name: userSkillSetting.name, source: userSkillSetting.source, enabled: userSkillSetting.enabled })
+        .from(userSkillSetting)
+        .all();
 
-      return {
-        system: systemMetas.map((meta) => ({
-          name: meta.name,
-          description: meta.description,
-          descriptionZh: meta.descriptionZh,
-          source: "system" as const,
-          enabled: enabledMap.get(`system:${meta.name}`) ?? true,
-          accessible: isTierAccessible(userTier, meta.minTier ?? "pro"),
-          minTier: meta.minTier ?? "pro",
-        })),
-        user: userMetas.map((meta) => ({
-          name: meta.name,
-          description: meta.description,
-          descriptionZh: meta.descriptionZh,
-          source: "user" as const,
-          enabled: enabledMap.get(`user:${meta.name}`) ?? true,
-          accessible: true,
-        })),
-      };
-    },
-
-    async getDetail(name, source, _userId) {
-      const skillsDir = getSkillBaseDir(source);
-
-      if (!(await skillRegistry.skillExists(skillsDir, name))) return null;
-
-      const [content, tree, metas] = await Promise.all([
-        skillRegistry.readSkillContent(skillsDir, name),
-        skillRegistry.readTree(skillsDir, name),
-        skillRegistry.getSummaries(skillsDir),
-      ]);
-
-      if (!content) return null;
-
-      const meta = metas.find((s) => s.name === name);
-      if (!meta) return null;
-
-      const enabledMap = getEnabledMap();
-      const accessible = source === "user" ? true : isTierAccessible(userTier, meta.minTier ?? "pro");
-
-      return {
-        name: meta.name,
-        description: meta.description,
-        descriptionZh: meta.descriptionZh,
-        source,
-        enabled: enabledMap.get(`${source}:${name}`) ?? true,
-        accessible,
-        minTier: source !== "user" ? (meta.minTier ?? "pro") : undefined,
-        content,
-        tree,
-        metadata: meta.metadata,
-        compatibility: meta.compatibility,
-      };
-    },
-
-    async readFile(name, source, _userId, filePath) {
-      const skillsDir = getSkillBaseDir(source);
-      return skillRegistry.readSkillFile(skillsDir, name, filePath);
+      return rows.map(
+        (r): SkillEnabledRecord => ({
+          name: r.name,
+          source: r.source as SkillSource,
+          enabled: r.enabled === 1,
+        }),
+      );
     },
 
     async toggleEnabled(_userId, name, source, enabled) {
       const now = Date.now();
       const existing = db
         .select()
-        .from(userSkill)
-        .where(and(eq(userSkill.name, name), eq(userSkill.source, source)))
+        .from(userSkillSetting)
+        .where(and(eq(userSkillSetting.name, name), eq(userSkillSetting.source, source)))
         .get();
 
       if (existing) {
-        db.update(userSkill)
+        db.update(userSkillSetting)
           .set({ enabled: enabled ? 1 : 0, updatedAt: now })
-          .where(eq(userSkill.id, existing.id))
+          .where(eq(userSkillSetting.id, existing.id))
           .run();
       } else {
-        db.insert(userSkill)
+        db.insert(userSkillSetting)
           .values({ id: randomUUID(), name, source, enabled: enabled ? 1 : 0, createdAt: now, updatedAt: now })
           .run();
       }
+    },
+
+    async removeEnabled(_userId, name, source) {
+      db.delete(userSkillSetting).where(and(eq(userSkillSetting.name, name), eq(userSkillSetting.source, source))).run();
+    },
+
+    // Desktop has no admin surface — system skills are vendored read-only with
+    // the app bundle and there's no UI to publish/unpublish. Always-empty set
+    // means "nothing globally disabled", i.e., every system skill is visible.
+    async listGloballyDisabledSystemSkills() {
+      return new Set<string>();
+    },
+
+    async setSystemSkillEnabled(_name, _enabled) {
+      // Intentionally a no-op on desktop — admin flow doesn't exist here.
     },
   };
 }

@@ -1,6 +1,5 @@
-import type { Skill, SkillDetail, SkillSource } from "@zapvol/common";
+import type { Skill, SkillDetail, SkillListData, SkillSource } from "@zapvol/common";
 
-import type { SkillListData } from "../../contracts/skill.contract";
 import type { RequestFn } from "../request";
 
 export function createSkillModule(request: RequestFn) {
@@ -33,6 +32,13 @@ export function createSkillModule(request: RequestFn) {
         body: JSON.stringify({ enabled }),
       }),
 
-    remove: (name: string) => request<void>(`/api/skills/${encodeURIComponent(name)}`, { method: "DELETE" }),
+    remove: (name: string, source: SkillSource = "user") =>
+      request<void>(`/api/skills/${encodeURIComponent(name)}?source=${source}`, { method: "DELETE" }),
+
+    uploadSkill: (file: File) => {
+      const form = new FormData();
+      form.append("file", file);
+      return request<{ name: string }>("/api/skills/upload", { method: "POST", body: form });
+    },
   };
 }

@@ -26,6 +26,7 @@ import type { Logger } from "../logger";
 import { wrapTaskReminder } from "./compaction/utils/format";
 import type { ZapvolContext } from "./context";
 import {
+  defaultSkillScopes,
   resolveUserSkillActivations,
   skillRegistry,
   type ResolveUserSkillActivationsResult,
@@ -129,8 +130,17 @@ export async function injectUserSkills(params: {
   // through as user content and never reach the resolver — no spurious
   // `skill_not_found` failure block surfaces to the model. Resolver-time
   // failures (kill switch, gate filter, file IO) are unaffected.
-  const skillsDir = context.sandbox.skillsDir;
-  const knownSkills = skillsDir ? new Set((await skillRegistry.getSummaries(skillsDir)).map((s) => s.name)) : undefined;
+  //
+  // Skill availability is independent of the sandbox — content flows through
+  // SkillStorage (R2 / FS). Scope list is derived from userId via
+  // defaultSkillScopes (system + user).
+  const knownSkills = new Set(
+    (
+      await skillRegistry.listMetasAcross(defaultSkillScopes(context.userId), {
+        excludeGloballyDisabled: true,
+      })
+    ).map((s) => s.name),
+  );
 
   const { skills, cleanText } = parseSkillActivation(found.text, { knownSkills });
   if (skills.length === 0) return { messages, failures: [], activated: [] };

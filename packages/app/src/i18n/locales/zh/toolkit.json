@@ -172,6 +172,29 @@
     "mySkills": "我的技能",
     "systemSkills": "系统",
     "noCustomSkills": "暂无自定义技能",
-    "search": "搜索..."
+    "uploadCta": "上传你的第一个技能",
+    "search": "搜索...",
+    "firstUpload": {
+      "title": "还没有自定义技能",
+      "description": "上传包含 SKILL.md 的 .zip,把新的领域知识教给 agent。"
+    },
+    "upload": {
+      "action": "上传",
+      "title": "上传技能",
+      "description": "上传包含 SKILL.md 与可选 reference 文件的 .zip 包。最大 1 MB。",
+      "choose": "点击选择 .zip 文件",
+      "submit": "上传",
+      "cancel": "取消",
+      "uploading": "上传中…",
+      "overwriteHint": "若已有同名技能,将被覆盖。"
+    },
+    "delete": {
+      "action": "删除技能",
+      "title": "删除技能",
+      "description": "将永久删除 \"{{name}}\" 及其所有文件,无法恢复。",
+      "cancel": "取消",
+      "confirm": "删除",
+      "deleting": "删除中…"
+    }
   }
 }

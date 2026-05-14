@@ -18,6 +18,57 @@ export interface PaginatedResult<T> {
   pageSize: number;
 }
 
+export interface AdminScheduleListItem {
+  id: string;
+  name: string;
+  kind: "new_task" | "continuation";
+  cronExpr: string;
+  cronPreset: "hourly" | "daily" | "weekly" | "monthly" | "interval" | "custom";
+  timezone: string;
+  enabled: boolean;
+  nextRunAt: number;
+  lastRunAt: number | null;
+  lastStatus: "success" | "failed" | "skipped_quota" | "skipped_disabled" | null;
+  lastError: string | null;
+  failureCount: number;
+  failureThreshold: number | null;
+  runsRemaining: number | null;
+  createdAt: number;
+  user: { id: string; email: string; name: string | null } | null;
+  agent: { id: string; name: string } | null;
+}
+
+export interface AdminScheduleStats {
+  total: number;
+  enabled: number;
+  disabled: number;
+  failing: number;
+  stuck: number;
+  continuation: number;
+}
+
+export interface AdminScheduleRunsByDay {
+  /** UTC-bucketed YYYY-MM-DD */
+  day: string;
+  success: number;
+  failed: number;
+  skipped_quota: number;
+  skipped_disabled: number;
+  total: number;
+}
+
+export interface AdminSchedulesQuery {
+  page?: number;
+  pageSize?: number;
+  search?: string;
+  enabled?: boolean;
+  status?: "success" | "failed" | "skipped_quota" | "skipped_disabled";
+  kind?: "new_task" | "continuation";
+  stuck?: boolean;
+}
+
+import type { Skill, SkillDetail } from "@zapvol/common";
+
 export interface AdminInvitationCode {
   id: string;
   code: string;
@@ -74,4 +125,21 @@ export interface AdminService {
   listSystemMcpServers(): Promise<unknown[]>;
   createSystemMcpServer(data: Record<string, unknown>): Promise<{ id: string; name: string }>;
   updateSystemMcpServer(id: string, data: Record<string, unknown>): Promise<void>;
+
+  // Schedules (oversight only — full CRUD belongs to per-user routes)
+  listSchedules(params?: AdminSchedulesQuery): Promise<PaginatedResult<AdminScheduleListItem>>;
+  getScheduleStats(): Promise<AdminScheduleStats>;
+  getScheduleRunsByDay(days: number): Promise<AdminScheduleRunsByDay[]>;
+  forceDisableSchedule(id: string, reason?: string): Promise<void>;
+
+  // System skills (admin-managed library — vendored knowledge, R2 / FS backed)
+  listSystemSkills(): Promise<Skill[]>;
+  getSystemSkillDetail(name: string): Promise<SkillDetail>;
+  getSystemSkillFile(name: string, filePath: string): Promise<{ path: string; content: string }>;
+  uploadSystemSkill(file: File): Promise<{ name: string }>;
+  deleteSystemSkill(name: string): Promise<void>;
+  /** Publish / unpublish a system skill globally — does NOT touch storage. */
+  toggleSystemSkillEnabled(name: string, enabled: boolean): Promise<{ name: string; enabled: boolean }>;
+  /** Manual cache bust (for out-of-band R2 mutations). */
+  refreshSystemSkillCache(): Promise<{ ok: true }>;
 }

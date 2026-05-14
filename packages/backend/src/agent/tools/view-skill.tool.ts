@@ -10,6 +10,12 @@
  *   Phase 1 (startup) — skill summaries injected into tool description + system prompt
  *   Phase 2 (runtime) — agent calls view_skill → load full content on demand
  *
+ * Storage path: reads flow through `skillRegistry.readFile(scope, ...)` which
+ * delegates to the configured `SkillStorage`. On the server this is R2; on
+ * desktop this is the local FS. The sandbox is no longer involved in skill
+ * discovery or retrieval — the only off-switch is `skillKillSwitch` on the
+ * context (and the registry being configured at startup).
+ *
  * Failure mode: every error path returns a `ViewSkillOutput` with `error` set.
  * `execute` never throws — throwing breaks the agent round and leaves a stale
  * tool call the compaction tier can't reduce.
@@ -30,6 +36,7 @@ import { interpolatePrompt } from "../prompts/interpolate";
 import {
   buildSkillAuditEvent,
   createSkillActivations,
+  defaultSkillScopes,
   emitSkillAuditEvent,
   filterByAllowedTools,
   isKillSwitchActive,
@@ -44,10 +51,10 @@ import type { ServerToolConfig } from "./types";
 // Prompt templates
 // ============================================================================
 
-const SKILLS_PARTIAL_PROMPT = `### Skills: \`view_skill\`
+const SKILLS_PARTIAL_INSTRUCTIONS = `### Skills: \`view_skill\`
 
 You have access to a skills library via the \`view_skill\` tool. Each skill provides specialized knowledge and structured
-workflows for a specific domain. Skills directory: \`{{SKILLS_DIR}}\`
+workflows for a specific domain.
 
 #### Available Skills
 
@@ -67,7 +74,7 @@ The user can pre-activate skills with \`/skill-name\` syntax at the start of the
 message contains a \`<task_reminder>\` block headed with \`[User-activated skill: <name>]\`, that skill is already
 loaded — read its content and follow its instructions directly. Do **not** call \`view_skill(<name>)\` again for
 SKILL.md; only call \`view_skill\` to load L3 reference files (e.g. \`references/...\`) or to activate a different
-skill the user did not pre-load.
+skill the user did not preload.
 
 If a \`<task_reminder>\` reports skill activation failures (\`[Skill activation failures ...]\`), the user's
 \`/<name>\` request could not be fulfilled — proceed without that skill, but mention the failure in your reply
@@ -97,14 +104,27 @@ function buildErrorOutput(skillName: string, path: string, error: ViewSkillError
   return { skillName, path, content: "", error };
 }
 
+/**
+ * The agent sees the union of system + the caller's user-owned skills. Order
+ * is `[system, user]` so the system library wins on name collision —
+ * intentionally, since system skills are vetted and a user-uploaded skill of
+ * the same name shouldn't override one the model trusts.
+ *f
+ * Skill availability is no longer gated by `sandbox.skillsDir` — content
+ * flows through `SkillStorage` (R2 / FS), which is independent of the
+ * sandbox. The only off-switch is `isKillSwitchActive(context)`, checked by
+ * the caller. An empty scope (no skills) is the natural quiet path.
+ */
 async function getGatedSkills(context: ZapvolContext): Promise<SkillMetadata[]> {
-  const skillsDir = context.sandbox.skillsDir;
-  if (!skillsDir) return [];
-  const all = await skillRegistry.getSummaries(skillsDir);
+  // Agent runtime drops globally-disabled system skills — admin "unpublish"
+  // applies here too, not just in the UI.
+  const all = await skillRegistry.listMetasAcross(defaultSkillScopes(context.userId), {
+    excludeGloballyDisabled: true,
+  });
   if (all.length === 0) return [];
 
   // 3.4 A — gate by the agent's effective tool keys. Empty `toolKeys` = no
-  // gating signal → permissive (matches behaviour before this change).
+  // gating signal → permissive (matches behavior before this change).
   const toolKeys = context.toolKeys;
   if (!toolKeys || toolKeys.length === 0) return all;
   return filterByAllowedTools(all, new Set(toolKeys));
@@ -123,14 +143,11 @@ export const viewSkillServerConfig: ServerToolConfig<typeof viewSkillBaseConfig.
     // user's prompt from triggering hallucinated tool calls.
     if (isKillSwitchActive(context)) return "";
 
-    const skillsDir = context.sandbox.skillsDir;
-    if (!skillsDir) return "";
-
     const skills = await getGatedSkills(context);
     if (skills.length === 0) return "";
 
     const formatted = skills.map((s) => `- **${s.name}**: ${s.description}`).join("\n");
-    return interpolatePrompt(SKILLS_PARTIAL_PROMPT, { SKILL_LIST: formatted, SKILLS_DIR: skillsDir });
+    return interpolatePrompt(SKILLS_PARTIAL_INSTRUCTIONS, { SKILL_LIST: formatted });
   },
 
   createTools: async (context: ZapvolContext) => {
@@ -138,12 +155,10 @@ export const viewSkillServerConfig: ServerToolConfig<typeof viewSkillBaseConfig.
     // visible" — L1 absent above, tool absent here).
     if (isKillSwitchActive(context)) return {};
 
-    const { sandbox } = context;
-    const skillsDir = sandbox.skillsDir;
-    if (!skillsDir) return {};
-
     const gated = await getGatedSkills(context);
     if (gated.length === 0) return {};
+
+    const scopes = defaultSkillScopes(context.userId);
 
     const names = gated.map((s) => s.name);
     const formatted = gated.map((s) => `- **${s.name}**: ${s.description}`).join("\n");
@@ -180,13 +195,17 @@ export const viewSkillServerConfig: ServerToolConfig<typeof viewSkillBaseConfig.
         };
 
         // Defensive: gating + dynamic enum should make this unreachable, but a
-        // stale enum after a hot-edit can race in.
-        const meta = skillRegistry.getSkill(skill_name, skillsDir);
-        if (!meta) {
+        // stale enum after a hot-edit can race in. Globally-disabled system
+        // skills are filtered here too — admin unpublish takes effect mid-run.
+        const located = await skillRegistry.findInScopes(skill_name, scopes, {
+          excludeGloballyDisabled: true,
+        });
+        if (!located) {
           const reason = `Skill "${skill_name}" not found in registry`;
           audit({ type: "skill_load_failed", ...baseAudit, reason });
           return buildErrorOutput(skill_name, path, { code: "skill_not_found", message: reason });
         }
+        const { meta, scope } = located;
 
         // Check guard BEFORE recording so the (max+1)-th attempt aborts.
         const guard = tracker.checkLoopGuard(skill_name);
@@ -196,12 +215,12 @@ export const viewSkillServerConfig: ServerToolConfig<typeof viewSkillBaseConfig.
           return buildErrorOutput(skill_name, path, { code: "skill_loop_aborted", message: reason });
         }
 
-        // Load file before installing deps — a missing-file error shouldn't
-        // trigger pip/npm. sanitizeRelativePath inside loadFile throws on
-        // `..`/absolute/symlink; surface as typed error, never as a tool throw.
+        // Storage handles path sanitization (`..`, absolute, backslashes are
+        // rejected at the storage boundary). Wrap in try just in case any
+        // implementation throws on bad input rather than returning null.
         let result: { content: string; path: string } | null = null;
         try {
-          result = await skillRegistry.loadFile(skill_name, path, sandbox);
+          result = await skillRegistry.readFile(scope, skill_name, path);
         } catch (err) {
           const reason = err instanceof Error ? err.message : "Path validation failed";
           audit({ type: "skill_load_failed", ...baseAudit, reason });
@@ -212,13 +231,6 @@ export const viewSkillServerConfig: ServerToolConfig<typeof viewSkillBaseConfig.
           const reason = `File "${path}" not found in skill "${skill_name}". Available skills: ${names.join(", ")}`;
           audit({ type: "skill_load_failed", ...baseAudit, reason });
           return buildErrorOutput(skill_name, path, { code: "skill_file_not_found", message: reason });
-        }
-
-        // Deps install only on the SKILL.md activation, not on L3 reference
-        // reads. Registry swallows per-package errors internally — call cannot
-        // reject; missing deps surface later via shell/python tool errors.
-        if (path === "SKILL.md") {
-          await skillRegistry.ensureDependenciesInstalled(skill_name, sandbox);
         }
 
         // Record only on success — failed loads shouldn't bump the counter.
@@ -256,6 +268,9 @@ export const viewSkillServerConfig: ServerToolConfig<typeof viewSkillBaseConfig.
     if (o.error) {
       return { skillName: o.skillName, path: o.path, content: `Skill load failed: ${o.error.code}` };
     }
+    // `content` is core IP — never crosses the client boundary. The chat-side
+    // UI looks up description / source by skill name from the existing
+    // skill-list API, so no metadata needs to be forwarded here.
     return { skillName: o.skillName, path: o.path, content: "Skill activated." };
   },
 

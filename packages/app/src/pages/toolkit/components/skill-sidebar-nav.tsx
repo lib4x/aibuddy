@@ -1,9 +1,10 @@
-import { ChevronDown, ChevronRight, Search } from "lucide-react";
+import { ChevronDown, ChevronRight, FileText, Search } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import type { Skill } from "@zapvol/common";
 
 import { cn } from "@/lib/utils";
+import { usePlatform } from "@/context/platform-context";
 import { Input } from "@/components/ui/input";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { SidebarContent } from "@/components/ui/sidebar";
@@ -29,6 +30,34 @@ function SkillNavItem({ skill }: { skill: Skill }) {
       onClick={() => selectSkill(skill.name, skill.source)}
     >
       <span className="min-w-0 flex-1 truncate">{skill.name}</span>
+      {!skill.enabled && (
+        <span className="text-muted-foreground text-[10px] uppercase tracking-wide opacity-70">off</span>
+      )}
+    </button>
+  );
+}
+
+// ============================================================================
+// Empty state for user skills — actionable CTA when web (upload available)
+// ============================================================================
+
+function EmptyUserSkills() {
+  const { t } = useTranslation("toolkit");
+  const platform = usePlatform();
+  const setUploadOpen = useSkillStore((s) => s.setUploadOpen);
+
+  if (platform !== "web") {
+    return <p className="text-muted-foreground px-2 py-2 text-xs">{t("skills.noCustomSkills")}</p>;
+  }
+
+  return (
+    <button
+      type="button"
+      onClick={() => setUploadOpen(true)}
+      className="text-muted-foreground hover:text-foreground hover:bg-accent/30 flex w-full items-center gap-1.5 rounded-md px-2 py-1.5 text-left text-xs transition-colors"
+    >
+      <FileText className="size-3.5" />
+      <span>{t("skills.uploadCta")}</span>
     </button>
   );
 }
@@ -56,7 +85,7 @@ function CollapsibleGroup({
         className="text-muted-foreground hover:text-foreground flex w-full items-center gap-1 px-2 py-1.5 text-xs font-medium tracking-wide uppercase"
         onClick={onToggle}
       >
-        {expanded ? <ChevronDown className="size-4" /> : <ChevronRight className="size-4" />}
+        {expanded ? <ChevronDown className="size-4 shrink-0" /> : <ChevronRight className="size-4 shrink-0" />}
         <span>{title}</span>
         {count !== undefined && <span className="ml-auto text-[10px] opacity-60">{count}</span>}
       </button>
@@ -103,7 +132,7 @@ export function SkillSidebarContent() {
                 count={userSkills.length}
               >
                 {userSkills.length === 0 ? (
-                  <p className="text-muted-foreground px-2 py-2 text-xs">{t("skills.noCustomSkills")}</p>
+                  <EmptyUserSkills />
                 ) : (
                   userSkills.map((skill) => <SkillNavItem key={skill.name} skill={skill} />)
                 )}

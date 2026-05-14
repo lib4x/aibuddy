@@ -8,6 +8,11 @@ interface SkillStoreState {
   expandedNodes: Set<string>;
   expandedGroups: { mySkills: boolean; system: boolean };
   viewMode: "preview" | "source";
+  /**
+   * Upload dialog visibility, hoisted to the store so the sidebar's empty-state
+   * CTA can open it (the dialog itself is rendered by `SkillsPage`).
+   */
+  uploadOpen: boolean;
 }
 
 interface SkillStoreActions {
@@ -17,6 +22,7 @@ interface SkillStoreActions {
   toggleNode: (path: string) => void;
   toggleGroup: (group: "mySkills" | "system") => void;
   setViewMode: (mode: "preview" | "source") => void;
+  setUploadOpen: (open: boolean) => void;
 }
 
 export const useSkillStore = create<SkillStoreState & SkillStoreActions>()((set) => ({
@@ -25,6 +31,7 @@ export const useSkillStore = create<SkillStoreState & SkillStoreActions>()((set)
   expandedNodes: new Set<string>(),
   expandedGroups: { mySkills: true, system: true },
   viewMode: "preview",
+  uploadOpen: false,
 
   selectSkill: (name, source) => set({ selectedSkill: { name, source }, selectedFile: "SKILL.md" }),
   selectFile: (filePath) => set({ selectedFile: filePath || null }),
@@ -44,4 +51,5 @@ export const useSkillStore = create<SkillStoreState & SkillStoreActions>()((set)
     })),
 
   setViewMode: (mode) => set({ viewMode: mode }),
+  setUploadOpen: (open) => set({ uploadOpen: open }),
 }));

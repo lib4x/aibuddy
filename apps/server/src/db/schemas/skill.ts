@@ -4,11 +4,11 @@ import { boolean, index, pgTable, text, timestamp, uniqueIndex, uuid, varchar } 
 import { user } from "./user";
 
 // ============================================================================
-// User Skill
+// User Skill Setting — per-user enable/disable preference
 // ============================================================================
 
-export const userSkill = pgTable(
-  "user_skill",
+export const userSkillSetting = pgTable(
+  "user_skill_setting",
   {
     id: uuid("id").primaryKey().defaultRandom(),
     userId: text("user_id")
@@ -21,16 +21,37 @@ export const userSkill = pgTable(
     updatedAt: timestamp("updated_at").defaultNow().notNull(),
   },
   (t) => [
-    index("user_skill_user_id_idx").on(t.userId),
-    index("user_skill_source_idx").on(t.source),
-    uniqueIndex("user_skill_unique_idx").on(t.userId, t.name, t.source),
+    index("user_skill_setting_user_id_idx").on(t.userId),
+    index("user_skill_setting_source_idx").on(t.source),
+    uniqueIndex("user_skill_setting_unique_idx").on(t.userId, t.name, t.source),
   ],
+);
+
+// ============================================================================
+// System Skill Setting — admin-controlled global publish/unpublish
+//
+// One row per system skill name. Existence + `enabled = false` means admin
+// has hidden this skill from users; absence means published (default-on).
+// Admin UI flips this; user-facing skillService.list and the agent runtime
+// filter by it. Storage (R2/FS) is untouched — the underlying SKILL.md
+// remains so admin can re-publish without re-uploading.
+// ============================================================================
+
+export const systemSkillSetting = pgTable(
+  "system_skill_setting",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    name: varchar("name", { length: 64 }).notNull(),
+    enabled: boolean("enabled").default(true).notNull(),
+    updatedAt: timestamp("updated_at").defaultNow().notNull(),
+  },
+  (t) => [uniqueIndex("system_skill_setting_name_idx").on(t.name)],
 );
 
 // ============================================================================
 // Relations
 // ============================================================================
 
-export const userSkillRelations = relations(userSkill, ({ one }) => ({
-  user: one(user, { fields: [userSkill.userId], references: [user.id] }),
+export const userSkillSettingRelations = relations(userSkillSetting, ({ one }) => ({
+  user: one(user, { fields: [userSkillSetting.userId], references: [user.id] }),
 }));

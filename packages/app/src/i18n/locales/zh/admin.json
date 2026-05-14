@@ -5,11 +5,102 @@
     "agents": "智能体",
     "models": "模型",
     "mcp": "MCP",
+    "skills": "技能",
     "tiers": "套餐",
+    "schedules": "定时任务",
     "projects": "项目",
     "tableUsers": "用户表格",
     "tableCourses": "课程表格",
     "reports": "报告"
+  },
+  "skills": {
+    "title": "系统技能",
+    "description": "管理系统级技能库,所有用户可见。",
+    "empty": "暂无系统技能",
+    "selectSkill": "请在左侧选择一个技能",
+    "refresh": {
+      "action": "刷新",
+      "tooltip": "强制刷新元数据缓存(用于带外的 R2 更新)"
+    },
+    "toggle": {
+      "aria": "发布 / 下线该技能"
+    },
+    "upload": {
+      "action": "上传",
+      "title": "上传系统技能",
+      "description": "上传包含 SKILL.md 的 .zip 包。若已有同名技能,将被覆盖。",
+      "choose": "点击选择 .zip 文件",
+      "submit": "上传",
+      "cancel": "取消",
+      "uploading": "上传中…"
+    },
+    "delete": {
+      "action": "删除技能",
+      "title": "删除系统技能",
+      "description": "将永久删除 \"{{name}}\",所有用户都将无法再使用。该操作不可恢复。",
+      "cancel": "取消",
+      "confirm": "删除",
+      "deleting": "删除中…"
+    },
+    "preview": {
+      "close": "关闭",
+      "unavailable": "无法加载技能内容"
+    }
+  },
+  "schedules": {
+    "searchPlaceholder": "按名称搜索...",
+    "empty": "当前筛选下没有定时任务。",
+    "viewError": "查看错误",
+    "kindContinuation": "续跑（由 wait_and_resume 创建）",
+    "forceDisableShort": "强制停用",
+    "paginationSummary": "{{start}}–{{end}} / 共 {{total}} 条",
+    "pagination": {
+      "show": "每页",
+      "entries": "条"
+    },
+    "filter": {
+      "all": "全部",
+      "enabled": "启用中",
+      "failing": "失败中",
+      "stuck": "卡住",
+      "continuation": "续跑"
+    },
+    "stats": {
+      "total": "总数",
+      "enabled": "启用中",
+      "disabled": "已停用",
+      "failing": "失败中",
+      "stuck": "卡住 (>1h)",
+      "continuation": "续跑型"
+    },
+    "status": {
+      "success": "成功",
+      "failed": "失败",
+      "skipped_quota": "跳过（配额）",
+      "skipped_disabled": "跳过（已停用）"
+    },
+    "col": {
+      "name": "名称",
+      "user": "归属用户",
+      "agent": "Agent",
+      "trigger": "触发",
+      "lastStatus": "上次状态",
+      "failures": "失败次数",
+      "nextRun": "下次运行"
+    },
+    "forceDisable": {
+      "title": "强制停用定时任务",
+      "description": "立即关闭「{{name}}」。归属用户仍可在自己的定时任务页面重新启用。",
+      "owner": "归属用户",
+      "reasonPlaceholder": "可选原因 —— 写入审计日志，并显示在 lastError 字段。",
+      "cancel": "取消",
+      "confirm": "强制停用"
+    },
+    "chart": {
+      "title": "每日触发次数",
+      "subtitle": "成功 {{success}} · 失败 {{failed}} · 跳过 {{skipped}}",
+      "range": "{{days}} 天"
+    }
   },
   "users": {
     "title": "用户",

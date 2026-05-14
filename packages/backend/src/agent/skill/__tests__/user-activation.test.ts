@@ -11,10 +11,13 @@ import { resolveUserSkillActivations } from "../user-activation";
 // and copying the logic is more reliable than `importOriginal` here).
 vi.mock("../index", () => ({
   skillRegistry: {
-    getSkill: vi.fn(),
-    loadFile: vi.fn(),
-    ensureDependenciesInstalled: vi.fn(),
+    findInScopes: vi.fn(),
+    readFile: vi.fn(),
   },
+  defaultSkillScopes: (userId: string) => [
+    { kind: "system" as const },
+    { kind: "user" as const, userId },
+  ],
   buildSkillAuditEvent: (event: Record<string, unknown>) => ({ ...event, timestamp: Date.now() }),
   emitSkillAuditEvent: (log: Logger, event: Record<string, unknown>) => {
     const { type, ...rest } = event as { type: string };
@@ -56,10 +59,9 @@ function makeLog(): CapturedLog {
 }
 
 function makeContext(
-  opts: Partial<{ skillsDir: string | null; killSwitch: boolean; toolKeys: string[] }> = {},
+  opts: Partial<{ killSwitch: boolean; toolKeys: string[] }> = {},
 ): ZapvolContext {
   const sandbox = {
-    skillsDir: opts.skillsDir === undefined ? "/skills" : opts.skillsDir,
     type: "node" as const,
     capabilities: { shell: true },
   } as unknown as ISandbox;
@@ -80,6 +82,13 @@ const makeMeta = (overrides: Record<string, unknown> = {}) => ({
   ...overrides,
 });
 
+const SYSTEM_SCOPE = { kind: "system" as const };
+
+const makeLocated = (overrides: Record<string, unknown> = {}) => ({
+  meta: makeMeta(overrides),
+  scope: SYSTEM_SCOPE,
+});
+
 beforeEach(() => {
   vi.clearAllMocks();
 });
@@ -95,8 +104,8 @@ describe("resolveUserSkillActivations", () => {
     expect(r.reminders).toEqual([]);
     expect(r.failures).toEqual([]);
     expect(events).toEqual([]);
-    expect(skillRegistry.getSkill).not.toHaveBeenCalled();
-    expect(skillRegistry.loadFile).not.toHaveBeenCalled();
+    expect(skillRegistry.findInScopes).not.toHaveBeenCalled();
+    expect(skillRegistry.readFile).not.toHaveBeenCalled();
   });
 
   it("kill switch active → every skill fails with kill_switch_active, no IO", async () => {
@@ -113,23 +122,12 @@ describe("resolveUserSkillActivations", () => {
       { skillName: "b", code: "kill_switch_active", reason: expect.stringContaining("kill switch") },
     ]);
     expect(events.filter((e) => e.event === "audit.skill_kill_switched")).toHaveLength(2);
-    expect(skillRegistry.loadFile).not.toHaveBeenCalled();
+    expect(skillRegistry.readFile).not.toHaveBeenCalled();
   });
 
-  it("no skillsDir → every skill fails with skill_not_found", async () => {
-    const { log, events } = makeLog();
-    const r = await resolveUserSkillActivations({
-      skills: ["a"],
-      context: makeContext({ skillsDir: null }),
-      log,
-    });
-    expect(r.failures[0]).toMatchObject({ skillName: "a", code: "skill_not_found" });
-    expect(events.some((e) => e.event === "audit.skill_load_failed")).toBe(true);
-  });
-
-  it("registry getSkill returns undefined → skill_not_found per name", async () => {
+  it("registry findInScopes returns null → skill_not_found per name", async () => {
     const { log } = makeLog();
-    vi.mocked(skillRegistry.getSkill).mockReturnValue(undefined);
+    vi.mocked(skillRegistry.findInScopes).mockResolvedValue(null);
 
     const r = await resolveUserSkillActivations({
       skills: ["missing"],
@@ -144,7 +142,7 @@ describe("resolveUserSkillActivations", () => {
 
   it("allowedTools not satisfied → skill_gate_filtered with unmet list in reason", async () => {
     const { log, events } = makeLog();
-    vi.mocked(skillRegistry.getSkill).mockReturnValue(makeMeta({ allowedTools: ["needed_tool"] }));
+    vi.mocked(skillRegistry.findInScopes).mockResolvedValue(makeLocated({ allowedTools: ["needed_tool"] }));
 
     const r = await resolveUserSkillActivations({
       skills: ["x"],
@@ -155,13 +153,13 @@ describe("resolveUserSkillActivations", () => {
     expect(r.failures[0]).toMatchObject({ skillName: "x", code: "skill_gate_filtered" });
     expect(r.failures[0].reason).toContain("needed_tool");
     expect(events.some((e) => e.event === "audit.skill_gate_filtered")).toBe(true);
-    expect(skillRegistry.loadFile).not.toHaveBeenCalled();
+    expect(skillRegistry.readFile).not.toHaveBeenCalled();
   });
 
-  it("loadFile throws → skill_path_invalid; deps install never reached", async () => {
+  it("readFile throws → skill_path_invalid", async () => {
     const { log } = makeLog();
-    vi.mocked(skillRegistry.getSkill).mockReturnValue(makeMeta());
-    vi.mocked(skillRegistry.loadFile).mockRejectedValue(new Error("path traversal: ../../etc"));
+    vi.mocked(skillRegistry.findInScopes).mockResolvedValue(makeLocated());
+    vi.mocked(skillRegistry.readFile).mockRejectedValue(new Error("path traversal: ../../etc"));
 
     const r = await resolveUserSkillActivations({
       skills: ["x"],
@@ -170,13 +168,12 @@ describe("resolveUserSkillActivations", () => {
     });
 
     expect(r.failures).toEqual([{ skillName: "x", code: "skill_path_invalid", reason: "path traversal: ../../etc" }]);
-    expect(skillRegistry.ensureDependenciesInstalled).not.toHaveBeenCalled();
   });
 
-  it("loadFile returns null → skill_file_not_found", async () => {
+  it("readFile returns null → skill_file_not_found", async () => {
     const { log } = makeLog();
-    vi.mocked(skillRegistry.getSkill).mockReturnValue(makeMeta());
-    vi.mocked(skillRegistry.loadFile).mockResolvedValue(null);
+    vi.mocked(skillRegistry.findInScopes).mockResolvedValue(makeLocated());
+    vi.mocked(skillRegistry.readFile).mockResolvedValue(null);
 
     const r = await resolveUserSkillActivations({
       skills: ["x"],
@@ -187,12 +184,12 @@ describe("resolveUserSkillActivations", () => {
     expect(r.failures[0]).toMatchObject({ skillName: "x", code: "skill_file_not_found" });
   });
 
-  it("happy path → wrapped reminder + audit + deps install (once per skill)", async () => {
+  it("happy path → wrapped reminder + audit", async () => {
     const { log, events } = makeLog();
-    vi.mocked(skillRegistry.getSkill).mockReturnValue(makeMeta());
-    vi.mocked(skillRegistry.loadFile).mockResolvedValue({
+    vi.mocked(skillRegistry.findInScopes).mockResolvedValue(makeLocated());
+    vi.mocked(skillRegistry.readFile).mockResolvedValue({
       content: "SKILL BODY GOES HERE",
-      path: "/skills/x/SKILL.md",
+      path: "SKILL.md",
     });
 
     const r = await resolveUserSkillActivations({
@@ -207,7 +204,6 @@ describe("resolveUserSkillActivations", () => {
     expect(r.reminders[0]).toContain("[User-activated skill: x]");
     expect(r.reminders[0]).toContain("SKILL BODY GOES HERE");
 
-    expect(skillRegistry.ensureDependenciesInstalled).toHaveBeenCalledTimes(1);
     const loadEvent = events.find((e) => e.event === "audit.skill_loaded");
     expect(loadEvent).toBeDefined();
     expect(loadEvent?.ctx).toMatchObject({
@@ -219,10 +215,10 @@ describe("resolveUserSkillActivations", () => {
 
   it("non-system source → content wrapped with trust boundary marker", async () => {
     const { log } = makeLog();
-    vi.mocked(skillRegistry.getSkill).mockReturnValue(makeMeta({ source: "user" }));
-    vi.mocked(skillRegistry.loadFile).mockResolvedValue({
+    vi.mocked(skillRegistry.findInScopes).mockResolvedValue(makeLocated({ source: "user" }));
+    vi.mocked(skillRegistry.readFile).mockResolvedValue({
       content: "USER SKILL CONTENT",
-      path: "/skills/x/SKILL.md",
+      path: "SKILL.md",
     });
 
     const r = await resolveUserSkillActivations({
@@ -238,13 +234,13 @@ describe("resolveUserSkillActivations", () => {
 
   it("mixed success + failure — both surfaced, processing continues past failures", async () => {
     const { log } = makeLog();
-    vi.mocked(skillRegistry.getSkill)
-      .mockReturnValueOnce(makeMeta({ name: "a" }))
-      .mockReturnValueOnce(undefined) // b not found
-      .mockReturnValueOnce(makeMeta({ name: "c" }));
-    vi.mocked(skillRegistry.loadFile).mockResolvedValue({
+    vi.mocked(skillRegistry.findInScopes)
+      .mockResolvedValueOnce(makeLocated({ name: "a" }))
+      .mockResolvedValueOnce(null) // b not found
+      .mockResolvedValueOnce(makeLocated({ name: "c" }));
+    vi.mocked(skillRegistry.readFile).mockResolvedValue({
       content: "OK",
-      path: "/skills/_/SKILL.md",
+      path: "SKILL.md",
     });
 
     const r = await resolveUserSkillActivations({
@@ -263,10 +259,10 @@ describe("resolveUserSkillActivations", () => {
 
   it("every audit event carries triggeredBy: 'user_explicit' (distinguishes from model_auto)", async () => {
     const { log, events } = makeLog();
-    vi.mocked(skillRegistry.getSkill).mockReturnValue(makeMeta());
-    vi.mocked(skillRegistry.loadFile).mockResolvedValue({
+    vi.mocked(skillRegistry.findInScopes).mockResolvedValue(makeLocated());
+    vi.mocked(skillRegistry.readFile).mockResolvedValue({
       content: "S",
-      path: "/skills/x/SKILL.md",
+      path: "SKILL.md",
     });
 
     await resolveUserSkillActivations({
