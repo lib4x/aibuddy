@@ -70,7 +70,7 @@ export interface SandboxSummary {
 ## Sandbox Capabilities
 
 Each sandbox declares what operations it supports via `SandboxCapabilities`. This is a boolean flag map — tools declare
-their required capabilities, and the [tool registry](/docs/en/architecture/tools) filters out tools whose requirements
+their required capabilities, and the [tool registry](/docs/en/agent/tools) filters out tools whose requirements
 aren't met:
 
 ```typescript
@@ -184,7 +184,7 @@ through the system:
 ## Scoped Sandbox (Subagent Chroot)
 
 `createScopedSandbox(parent, prefix)` wraps any `ISandbox` so the consumer operates as if a subdirectory were the
-workspace root. It is used by the [task tool](/docs/en/architecture/task) to give each subagent an isolated
+workspace root. It is used by the [task tool](/docs/en/agent/task) to give each subagent an isolated
 `.tasks/{toolCallId}/` scope while sharing the parent sandbox's underlying provider.
 
 ### Behavior

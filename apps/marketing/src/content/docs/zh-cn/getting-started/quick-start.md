@@ -276,8 +276,8 @@ pnpm format:check      # 检查格式化但不修改文件
 
 ## 下一步
 
-- [架构概览](/docs/zh-cn/architecture/overview) — monorepo 拓扑、依赖边界、平台抽象的工作方式
+- [Agent 概览](/docs/zh-cn/agent/overview) — Agent 系统拓扑、子系统边界、各部分如何协同
 - [Harness Engineering](/docs/zh-cn/harness-engineering/overview) — Agent **为什么**这样建；概念模型
-- [Agent Engine](/docs/zh-cn/architecture/agent-engine) — AI 执行循环、工具注册表、上下文压缩的内部机制
+- [Agent Engine](/docs/zh-cn/agent/agent-engine) — AI 执行循环、工具注册表、上下文压缩的内部机制
 - [Agent Skills](/docs/zh-cn/agent-skills/overview) — 渐进式技能加载系统
 - [BUA 概览](/docs/zh-cn/bua/overview) — BUA 是什么、为什么是独立 surface、安全模型

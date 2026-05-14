@@ -1,8 +1,7 @@
 ---
 title: Prompt Design
 description:
-  "Agent system authors — the static skeleton: finding the right altitude, structuring instructions the model can
-  actually parse, using examples as the primary steering tool, and ordering prompt blocks so caching helps"
+  The system prompt is the part of context the agent always sees — every token in it gets paid for once per turn. That asymmetry shapes how it's designed — pick the right altitude, structure instructions in the form the model actually parses, use examples as the primary steering mechanism, and lay out prompt blocks so caching actually fires.
 lang: en
 order: 2
 ---

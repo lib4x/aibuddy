@@ -38,13 +38,13 @@ Each row represents the cumulative usage and resulting cost for one token catego
 
 41% of the bill is consumed by re-transmitting historical conversation. Every additional step replays all prior user messages, assistant messages, and tool results as input. After 12 steps, accumulated history input reaches 26.4K — approximately 9× the model output and 10× the system prompt.
 
-**Cumulative cost grows O(n²) with step count**: step N requires re-sending the entire history of steps 1 through N-1, summing to `1 + 2 + ... + (n-1)`. Nearly every mature agent product has a prompt compaction mechanism as a dedicated subsystem precisely because of this property (reference implementation: [compaction](/docs/en/architecture/compaction)) — without compaction, bills scale with the square of task length.
+**Cumulative cost grows O(n²) with step count**: step N requires re-sending the entire history of steps 1 through N-1, summing to `1 + 2 + ... + (n-1)`. Nearly every mature agent product has a prompt compaction mechanism as a dedicated subsystem precisely because of this property (reference implementation: [compaction](/docs/en/agent/compaction)) — without compaction, bills scale with the square of task length.
 
 ### Cache hits on static prefixes yield significant savings
 
 Without cache, the system prompt cost would be `$3 × 30K / 1M = $0.09`; with cache, actual cost is $0.018 — **approximately 80% savings**. Tool descriptions follow the same pattern.
 
-[prompt-system](/docs/en/architecture/prompt-system) prepends all per-step repeated content for this reason — to enable Anthropic / OpenAI prompt cache hits from step two onward. Cache hit rate is a continuous variable rather than a binary switch: **the savings from raising hit rate from 60% to 80% typically exceed those from manually shortening prompts**, because the percentage applies to the entire static prefix, whereas manual reduction affects only specific segments.
+[prompt-system](/docs/en/agent/prompt-system) prepends all per-step repeated content for this reason — to enable Anthropic / OpenAI prompt cache hits from step two onward. Cache hit rate is a continuous variable rather than a binary switch: **the savings from raising hit rate from 60% to 80% typically exceed those from manually shortening prompts**, because the percentage applies to the entire static prefix, whereas manual reduction affects only specific segments.
 
 ### Output unit price is 5× that of input
 
@@ -71,5 +71,5 @@ The tier system is fundamentally a layered model budget: Lite defaults to Haiku 
 ## Further reading
 
 - Cost cap configuration and ROI estimation: [controls-and-roi](/docs/en/economics/controls-and-roi)
-- History runaway mechanism and compaction strategy implementation: [compaction](/docs/en/architecture/compaction), [memory-system](/docs/en/architecture/memory-system)
+- History runaway mechanism and compaction strategy implementation: [compaction](/docs/en/agent/compaction), [memory-system](/docs/en/agent/memory-system)
 - Real data from your own environment: Grafana's `agent_token_usage` panel ([operations/dashboards](/docs/en/operations/dashboards))

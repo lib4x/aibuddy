@@ -1,8 +1,7 @@
 ---
 title: Compaction
 description:
-  "Agent system authors — the operation that replaces window content with a more compact form: spectrum, triggers,
-  preservation, custom-instruction tuning, design extensions, measurement, and a cross-framework reference"
+  Once the window fills, the agent either crashes at the hard cap or degrades as it exceeds the model's effective working range (context rot). Compaction is what you do when too much eventually gets in; this piece walks the lineage, triggers, retention rules, custom-instruction tuning, metrics, and cross-framework references.
 lang: en
 order: 4
 ---

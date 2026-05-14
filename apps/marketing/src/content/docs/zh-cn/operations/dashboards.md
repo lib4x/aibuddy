@@ -261,6 +261,6 @@ ops/grafana/alerts/cache-hit-degradation.yaml
 ## 相关章节
 
 - [可观测栈总览](/docs/zh-cn/operations/overview) — pino → Alloy → Loki → Grafana 四层管道的设计理由
-- [压缩边界作为 cache 锚点](/docs/zh-cn/architecture/compaction#压缩边界作为-anthropic-prompt-cache-锚点)
+- [压缩边界作为 cache 锚点](/docs/zh-cn/agent/compaction#压缩边界作为-anthropic-prompt-cache-锚点)
   — 面板 1/2/3 观测的是这里定义的行为
 - [prepareStep 语义](/docs/zh-cn/ai-sdk/prepare-step) — `cache.breakpoints_placed` 事件在哪里产生

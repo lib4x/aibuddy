@@ -1,13 +1,12 @@
 ---
 title: Long-Running Agent
 description:
-  Agent system authors — making agents work across multiple context windows (the initializer/coder dual-agent harness
-  pattern for multi-session autonomous tasks)
+  Agents can't finish multi-hour or multi-day tasks in a single session — the cost is that every new session starts from zero, with no memory of previous work. Anthropic solves this "multi-session continuity" problem with an initializer/coder dual-agent pattern; this piece walks the two roles' protocol, artifacts, and the "over-ambition / premature completion" failure modes.
 lang: en
 order: 3
 ---
 
-## The Core Challenge
+## Every Session Starts from Zero
 
 AI agents operate in discrete sessions. Each session begins with a fresh context window — **no memory of what came
 before**. For tasks that span hours or days, this is a fundamental constraint: the agent must somehow maintain coherence

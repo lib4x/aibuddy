@@ -1,16 +1,14 @@
 ---
 title: Overview
 description:
-  All readers — why agent performance is determined by the harness around the model, not the model alone (Anthropic's
-  core thesis on harness engineering)
+  Anthropic's engineering writings from 2024–2026 keep pointing at one judgment — an agent's performance bottleneck isn't the model, it's the harness around it. This piece traces that thesis, and how it evolved from a broad "everything outside the model" into three decoupled components: Session, Harness, Sandbox.
 lang: en
 order: 1
 ---
 
 ## The Core Equation: Agent = Model + Harness
 
-An AI agent is not just a language model. It is a language model embedded in a **harness** — the surrounding
-infrastructure that determines what the model can see, do, and remember.
+An agent isn't the model itself — it's a model embedded in a **harness**. The harness decides what the model can see, do, and remember.
 
 ```
 Agent = Model + Harness

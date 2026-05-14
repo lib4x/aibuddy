@@ -87,7 +87,7 @@ agent 在远程控制浏览器。员工 onboarding 讲一次即可（"看到黄�
 action。如果主 agent 直接跑这个循环，每一步都要**重送**主对话上下文——成本随主对话长度线性放大。内建 subagent 给 BUA 独立的上下文，主线程保持干净：一次委派进去，一次 summary 出来。
 
 完整的 action 列表、参数、返回、错误码见 [Protocol](./protocol)；subagent 封装和上下文隔离细节见
-[Browser Subagent](../architecture/bua)。
+[Browser Subagent](../agent/bua)。
 
 ## 用户看到什么
 

@@ -272,6 +272,6 @@ handled immediately". Defaults:
 
 - [Observability Stack Overview](/docs/en/operations/overview) — Design rationale for the pino → Alloy → Loki → Grafana
   pipeline
-- [Compaction Boundary as Cache Anchor](/docs/en/architecture/compaction#compaction-boundary-as-anthropic-prompt-cache-anchor)
+- [Compaction Boundary as Cache Anchor](/docs/en/agent/compaction#compaction-boundary-as-anthropic-prompt-cache-anchor)
   — Panels 1, 2, and 3 observe behavior defined here
 - [prepareStep Semantics](/docs/en/ai-sdk/prepare-step) — Where `cache.breakpoints_placed` is emitted

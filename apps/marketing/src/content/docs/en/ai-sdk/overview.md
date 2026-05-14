@@ -86,7 +86,7 @@ the reverse proxy"). If not, come back and locate the answer on the map.
   for the main conversation (custom React Query + SSE hook instead; Case study at the end of page 5) but **does use
   `useCompletion`** for the one-shot AI Assistant side panel.
 - **Not covering providers** (`@ai-sdk/anthropic` etc.) — provider choice is a Zapvol-layer decision; see
-  [Agent Engine](/docs/en/architecture/agent-engine).
+  [Agent Engine](/docs/en/agent/agent-engine).
 - **Not an SDK contribution guide** — only discusses the internals an application-layer consumer needs to know.
 
 ## Why this isn't in the official docs
@@ -101,7 +101,7 @@ Vercel's docs cover "how to use"; this chapter covers "why this way works". A pr
 
 ## Further reading
 
-- [Zapvol Agent Engine](/docs/en/architecture/agent-engine) — how Zapvol composes AI SDK into its own agent loop
-- [Context Compaction](/docs/en/architecture/compaction) — three-tier compression built on `prepareStep`
-- [Tool Search](/docs/en/architecture/tool-search) — dynamic `activeTools` filtering via `prepareStep`
+- [Zapvol Agent Engine](/docs/en/agent/agent-engine) — how Zapvol composes AI SDK into its own agent loop
+- [Context Compaction](/docs/en/agent/compaction) — three-tier compression built on `prepareStep`
+- [Tool Search](/docs/en/agent/tool-search) — dynamic `activeTools` filtering via `prepareStep`
 - [Vercel AI SDK docs](https://ai-sdk.dev/docs) — external reference

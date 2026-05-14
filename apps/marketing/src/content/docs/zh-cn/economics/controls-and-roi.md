@@ -34,7 +34,7 @@ order: 2
 - **软中断**：当前 step 完成后停止，已有进度返回用户，状态标记 `terminated_budget`——常规路径
 - **硬中断**：检测到失控循环（同一 tool 连续 N 次相同入参）立即终止——异常路径
 
-具体实现位于 task-orchestrator，详见 architecture 章节的 [task-orchestration](/docs/zh-cn/architecture/task-orchestration)。
+具体实现位于 task-orchestrator，详见 architecture 章节的 [task-orchestration](/docs/zh-cn/agent/task-orchestration)。
 
 ### 第三层：用户层用量可见性
 

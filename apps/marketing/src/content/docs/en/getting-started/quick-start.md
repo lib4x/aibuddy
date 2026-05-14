@@ -285,10 +285,9 @@ day-to-day work, prefer the stack-specific commands above — `pnpm dev` is heav
 
 ## Where to Next
 
-- [Architecture Overview](/docs/en/architecture/overview) — monorepo topology, dependency boundaries, how the platform
-  abstraction works
+- [Agent Overview](/docs/en/agent/overview) — agent system topology, subsystem boundaries, how the pieces compose
 - [Harness Engineering](/docs/en/harness-engineering/overview) — _why_ agents are built this way; the conceptual model
-- [Agent Engine](/docs/en/architecture/agent-engine) — internals of the AI execution loop, tool registry, context
+- [Agent Engine](/docs/en/agent/agent-engine) — internals of the AI execution loop, tool registry, context
   compaction
 - [Agent Skills](/docs/en/agent-skills/overview) — the progressive skill loading system
 - [BUA Overview](/docs/en/bua/overview) — what BUA is, why it's a separate surface, and the security model

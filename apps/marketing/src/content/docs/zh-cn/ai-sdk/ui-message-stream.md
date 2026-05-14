@@ -59,10 +59,10 @@ function createUIMessageStream<MESSAGE_METADATA>({
 > **关键参数差异 — `messageMetadata` 只属于 `toUIMessageStream`**
 >
 > `createUIMessageStream` **不接受** `messageMetadata` 参数。该钩子**仅存在于**
-> `result.toUIMessageStream({ messageMetadata })` 这一条路径上,每个 chunk 触发一次、用来在消息级别挂
+> `result.toUIMessageStream({ messageMetadata })` 这一条路径上，每个 chunk 触发一次、用来在消息级别挂
 > `{ role, id, metadata, parts }` 里的 `metadata`。
 >
-> 在 execute-driven 路径下要给 chunk 挂 metadata,唯一办法是把 `messageMetadata` 挂在 `writer.merge(...)` 传入的那个内层
+> 在 execute-driven 路径下要给 chunk 挂 metadata，唯一办法是把 `messageMetadata` 挂在 `writer.merge(...)` 传入的那个内层
 > `result.toUIMessageStream({ messageMetadata })` 上——形成"**外层编排 + 内层 metadata**"分层（具体落地见
 > [Case study](#case-study)）。
 
@@ -104,7 +104,7 @@ writer.merge(agentResult.toUIMessageStream({ ... }));
 
 ## 自定义 `data-*` 事件协议
 
-SDK 的 UI stream 协议允许 `type: "data-${string}"` 的任意事件——这是业务方扩展 UI 协议的**官方正门**。只要求两件事:
+SDK 的 UI stream 协议允许 `type: "data-${string}"` 的任意事件——这是业务方扩展 UI 协议的**官方正门**。只要求两件事：
 
 1. `type` 必须以 `data-` 开头（协议约定的 discriminator 前缀）
 2. `type` 里的字符串必须是 kebab-case 可序列化形式（原因见[常见陷阱 #4](#4-data-string-的字符串不能包含特殊字符)）
@@ -139,7 +139,7 @@ interface StreamWriter {
 ```
 
 两个方法只差 `transient` 是否标
-`true`——通常实现为一个方法加默认参数即可,分成两个是为了**调用侧语义明确**(`context.writeTransient(...)` 比
+`true`——通常实现为一个方法加默认参数即可，分成两个是为了**调用侧语义明确**(`context.writeTransient(...)` 比
 `context.write(..., true)` 更易读、更难出错)。
 
 然后针对每种传输各写一个实现：
@@ -379,6 +379,6 @@ SDK 直接把 `type` 字段发给前端当 discriminator。保持 kebab-case（`
 
 **Zapvol 落地参考**（Case study）
 
-- [Task Orchestration](/docs/zh-cn/architecture/task-orchestration) —— 整套如何串起来
+- [Task Orchestration](/docs/zh-cn/agent/task-orchestration) —— 整套如何串起来
 - `packages/backend/src/agent/context.ts` —— `StreamWriter` 接口定义
 - `apps/server/src/services/task-orchestrator.ts` —— execute-driven 路径的生产实现

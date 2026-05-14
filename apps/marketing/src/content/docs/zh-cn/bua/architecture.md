@@ -139,8 +139,8 @@ Hono 的 `WSContext` (server) 和 `ws` 包的 `WebSocket` (desktop Electron 主�
 | 活跃 session（以 tabId 为主键，同域可多个）  | 扩展                         | `chrome.storage.local` key `activeSessions`                                              |
 | BUA 窗口 id                                  | 扩展                         | `chrome.storage.local` key `buaWindowId`                                                 |
 | Session 审计日志（≤ 1000 条）                | 扩展                         | `chrome.storage.local` key `sessionHistory`                                              |
-| 在途 WS 请求                                 | Pool (后端, 内存)            | Map<userId, Map<requestId, Pending>>                                                     |
-| 每用户连接                                   | Pool (后端, 内存)            | Map<userId, WSContext \| WebSocket>                                                      |
+| 在途 WS 请求                                 | Pool (后端， 内存)            | Map<userId, Map<requestId, Pending>>                                                     |
+| 每用户连接                                   | Pool (后端， 内存)            | Map<userId, WSContext \| WebSocket>                                                      |
 | CDP 挂载集合                                 | `debugger-controller`        | 内存 `Set<tabId>`                                                                        |
 | uid → backendNodeId 缓存（per tab）          | `debugger-controller`        | 内存 `Map<tabId, Map<uid, backendNodeId>>` —— `Page.frameNavigated` 或 `navigate` 时清空 |
 | `evaluateInProgress` 集合（dialog 自动处理） | `debugger-controller`        | 内存 `Set<tabId>`                                                                        |

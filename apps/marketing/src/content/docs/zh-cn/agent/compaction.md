@@ -12,7 +12,7 @@ token
 — 超出许多模型的上下文窗口限制。压缩系统通过**四级渐进式压缩策略**来管理这一问题，每一级的开销和信息损失都比上一级更大，只有在前一级释放的 token 不足时才会启用下一级。
 
 > **完整状态机定义**见
-> [`compaction-state-machine.md`](/docs/zh-cn/architecture/compaction-state-machine)。本文档聚焦于"实现层 / 集成"，状态机定义的不变量、tier 顺序、保护规则在那里。
+> [`compaction-state-machine.md`](/docs/zh-cn/agent/compaction-state-machine)。本文档聚焦于"实现层 / 集成"，状态机定义的不变量、tier 顺序、保护规则在那里。
 
 所有压缩逻辑位于 `@zapvol/backend/src/agent/compaction/`。
 
@@ -227,7 +227,7 @@ conversation round (compacted to save context — not a user request)"，`filter
 并非所有 round 都能进 Cr 候选。spec §8.4.4.2 定义两条保护规则（不进 Cr 候选）：
 
 1. **最新 `K_RECENT_ROUNDS_RAW = 1` 个已结束 round**
-   —— 仅紧邻的 R*{n-1} 对 agent 推理链有结构性强依赖（"我刚才做了 X，现在..."）。在重复同质场景下（BUA 连续操作浏览器、长 ReAct 循环），R*{n-2} 与 R\_{n-1} 高度同质，Cr
+   —— 仅紧邻的 R*{n-1} 对 agent 推理链有结构性强依赖（"我刚才做了 X，现在。.."）。在重复同质场景下（BUA 连续操作浏览器、长 ReAct 循环），R*{n-2} 与 R\_{n-1} 高度同质，Cr
    summary 完全能承担引用。
 2. **当前 in-progress round** —— user/assistant 对未闭合，结构上无法 Cr（由 `splitRoundsAndTail` 自动剔除到 tail）
 

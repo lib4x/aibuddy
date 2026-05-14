@@ -112,7 +112,7 @@ order: 1
 - **短结算逻辑**（token 计数、step 日志）可以放 L1/L2 `onFinish`——回调返回后闭包释放
 - **长结算逻辑**（持久化、后台任务、checkpoint 写入）优先放 L3 `onFinish`，payload 已经是折叠过的 `responseMessage` +
   `messages`，体量小得多
-- 或者:用 L1/L2 的 `onStepFinish` 每步增量收集你要的数据到一个小变量（只保留数字 / 字符串 / id,不保留 `StepResult`
+- 或者：用 L1/L2 的 `onStepFinish` 每步增量收集你要的数据到一个小变量（只保留数字 / 字符串 / id，不保留 `StepResult`
   本身），然后在 L3 `onFinish` 用这个小变量做结算
 
 ## stopWhen 默认值兜底链——第二个容易踩的坑
@@ -204,7 +204,7 @@ new ToolLoopAgent({
 
 **实战选择建议**：大多数项目用 `prepareStep`
 就够了——运行时压缩、每步注入 reminder、根据对话长度切换工具集，都是 per-step 场景。`prepareCall`
-更适合 agent 实例**跨请求复用**的部署模式（模块顶层构造一次 agent,每个 HTTP 请求内根据 user tier /
+更适合 agent 实例**跨请求复用**的部署模式（模块顶层构造一次 agent，每个 HTTP 请求内根据 user tier /
 AB 实验动态改写）。如果你的 agent 是每个请求重新构造的（orchestrator 层已经做了配置动态化），`prepareCall` 就显得多余。
 
 ## `experimental_*` 回调——被低估的四个钩子

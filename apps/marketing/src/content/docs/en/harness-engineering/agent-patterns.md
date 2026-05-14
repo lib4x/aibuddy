@@ -1,8 +1,7 @@
 ---
 title: Workflow vs. Agent
 description:
-  Agent system authors — from augmented LLMs to five workflow patterns and the autonomous agent (Anthropic's taxonomy of
-  agentic system patterns)
+  Workflow and agent are two ways to build LLM systems; the tension is "predictability vs. flexibility." The judgment Anthropic keeps repeating — when to use an agent, and when a workflow is enough — is the one beginners get wrong most often. This piece walks the boundary between the two, the five workflow patterns, and the tradeoffs that pick each.
 lang: en
 order: 2
 ---

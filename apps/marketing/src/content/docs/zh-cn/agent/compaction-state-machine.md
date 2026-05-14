@@ -857,7 +857,7 @@ Cs 都跑完仍超 target，意味着累积多轮历史本身已超 budget——
 
 > **K=1 选型**：保护 R\_{n-1} 1 轮已结束 + 1 个 in-progress = **总 2 raw round**。
 >
-> - **依赖距离经验**：仅 R*{n-1} 对推理链有结构性强依赖（"我刚才做了 X，现在..."）；重复同质场景（BUA 连续操作浏览器、长 ReAct 循环）下 R*{n-2} 与 R\_{n-1} 高度同质，落 Cr
+> - **依赖距离经验**：仅 R*{n-1} 对推理链有结构性强依赖（"我刚才做了 X，现在。.."）；重复同质场景（BUA 连续操作浏览器、长 ReAct 循环）下 R*{n-2} 与 R\_{n-1} 高度同质，落 Cr
 >   summary 完全够用。
 > - **token 经济**：每 round 多 step 时体积大（5 step×4K ≈ 20K），K=2 即 3 raw round ≈ 60K，几乎吃满 35K
 >   budget。K=1 即 2 raw round ≈ 40K，给 working set 留出最多可用预算。

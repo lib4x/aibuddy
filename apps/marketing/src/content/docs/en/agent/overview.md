@@ -345,8 +345,8 @@ Zapvol implements the three-component decomposition described in
 | **Sandbox** (execution env)      | Multi-provider sandbox | `ISandbox` (Node / Daytona / E2B)                                              |
 
 The Harness concept maps to a two-layer implementation: the
-[Task Orchestrator](/docs/en/architecture/task-orchestration) (server-only shell handling locks, credits, persistence)
-calls the [Agent Engine](/docs/en/architecture/agent-engine)'s `runAgentStream()` (platform-agnostic ReAct loop). The
+[Task Orchestrator](/docs/en/agent/task-orchestration) (server-only shell handling locks, credits, persistence)
+calls the [Agent Engine](/docs/en/agent/agent-engine)'s `runAgentStream()` (platform-agnostic ReAct loop). The
 same structural guarantees emerge: the orchestrator holds no persistent state (crash recovery), the sandbox never
 touches credentials directly (security isolation via `KeyEncryption`), and three interchangeable sandbox providers
 enable different deployment modes (deploy flexibility).
@@ -358,10 +358,10 @@ supporting subsystems:
 
 | Harness Engineering Strategy    | Zapvol Implementation                                                                      |
 | ------------------------------- | ------------------------------------------------------------------------------------------ |
-| **Tool result clearing**        | [Tier 1 truncation](/docs/en/architecture/compaction) via per-tool `compact()` hooks       |
-| **Compaction (LLM summary)**    | [Tier 2 stage-aware / LLM summarization](/docs/en/architecture/compaction) with R2 offload |
-| **Structured note-taking**      | [Memory system](/docs/en/architecture/memory-system) + `write_todos` planning tool         |
-| **Sub-agent architecture**      | [`task` tool](/docs/en/architecture/task) with subagent spawning                           |
+| **Tool result clearing**        | [Tier 1 truncation](/docs/en/agent/compaction) via per-tool `compact()` hooks       |
+| **Compaction (LLM summary)**    | [Tier 2 stage-aware / LLM summarization](/docs/en/agent/compaction) with R2 offload |
+| **Structured note-taking**      | [Memory system](/docs/en/agent/memory-system) + `write_todos` planning tool         |
+| **Sub-agent architecture**      | [`task` tool](/docs/en/agent/task) with subagent spawning                           |
 | **Initializer / coder pattern** | Cross-session memory persistence at `~/zapvol-sandbox/.memory/{userId}/`                   |
 
 ### Augmented LLM as the Atomic Unit
@@ -370,6 +370,6 @@ The basic building block defined in [Workflow vs. Agent](/docs/en/harness-engine
 tools + memory wrapped in a reasoning loop — is exactly what a single `runAgentStream()` invocation produces:
 
 - **Retrieval**: Memory system reads + MCP resource fetches
-- **Tools**: Self-describing tools in the [Tool Registry](/docs/en/architecture/tools) + MCP-bridged tools
+- **Tools**: Self-describing tools in the [Tool Registry](/docs/en/agent/tools) + MCP-bridged tools
 - **Memory**: Cross-session persistence via the memory sandbox
-- **Reasoning loop**: ReAct loop in the [Agent Engine](/docs/en/architecture/agent-engine)
+- **Reasoning loop**: ReAct loop in the [Agent Engine](/docs/en/agent/agent-engine)

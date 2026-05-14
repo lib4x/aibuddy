@@ -18,7 +18,7 @@ Almost all **context engineering** at agent runtime happens inside `prepareStep`
 - Forcing tool usage (`toolChoice: "required"` to prevent premature exit)
 - Dynamically switching models (cheap model for planning, strong model for execution)
 - Applying cache control breakpoints (Anthropic prompt cache) — ordering matters, see
-  [Compaction Boundary as Cache Anchor](/docs/en/architecture/compaction#compaction-boundary-as-anthropic-prompt-cache-anchor)
+  [Compaction Boundary as Cache Anchor](/docs/en/agent/compaction#compaction-boundary-as-anthropic-prompt-cache-anchor)
 
 It's also the easiest hook to mis-use — get the reference semantics wrong and you pollute the whole conversation. This
 page systematically covers the full API signature and common patterns, closing with a real mutate-vs-push trap
@@ -301,6 +301,6 @@ perceptible latency — a 20-step task adds 4+ seconds.
 
 **Zapvol landing reference**
 
-- [Context Compaction](/docs/en/architecture/compaction) — three-tier compaction built on `prepareStep`
-- [Tool Search](/docs/en/architecture/tool-search) — dynamic `activeTools` filtering via `prepareStep`
+- [Context Compaction](/docs/en/agent/compaction) — three-tier compaction built on `prepareStep`
+- [Tool Search](/docs/en/agent/tool-search) — dynamic `activeTools` filtering via `prepareStep`
 - `packages/backend/src/agent/agent-stream.ts` — assembly location for the `prepareStep` implementation

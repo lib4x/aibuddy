@@ -60,7 +60,7 @@ Core tools that manage the agent's execution flow:
 | `ask_user_question` | Pause execution and request user input                                                     |
 | `complete`          | Signal task completion and stop the agent loop                                             |
 | `confirm`           | Request explicit user confirmation before proceeding                                       |
-| `write_todos`       | Create and manage a planning todo list ([detailed doc](/docs/en/architecture/write-todos)) |
+| `write_todos`       | Create and manage a planning todo list ([detailed doc](/docs/en/agent/write-todos)) |
 
 ### System
 
@@ -73,7 +73,7 @@ Environment-capability tools that interact with the sandbox:
 | `tavily_search`      | Web search via Tavily API                                                                         |
 | `exa_people_search`  | People search via Exa API                                                                         |
 | `exa_company_search` | Company search via Exa API                                                                        |
-| `tool_search`        | Discover and activate deferred MCP tools on demand ([details](/docs/en/architecture/tool-search)) |
+| `tool_search`        | Discover and activate deferred MCP tools on demand ([details](/docs/en/agent/tool-search)) |
 
 ### Advanced
 
@@ -84,7 +84,7 @@ Higher-level reasoning and orchestration tools:
 | `reflect`        | Internal reasoning step — lets the model think without producing user-visible output                               |
 | `task`           | Subagent spawning (experimental) — delegates subtasks to specialized agents                                        |
 | `view_skill`     | `view_skill(name, path?)` — path omitted loads L2 SKILL.md, path present reads an L3 resource file                 |
-| `memory` (group) | `save_memory` + `recall_memory` — cross-session persistent memory ([details](/docs/en/architecture/memory-system)) |
+| `memory` (group) | `save_memory` + `recall_memory` — cross-session persistent memory ([details](/docs/en/agent/memory-system)) |
 
 ---
 
@@ -102,7 +102,7 @@ errors. For example, a cloud sandbox without filesystem access simply won't expo
 ## Compaction Hooks
 
 Each tool can define a `compact()` method for domain-specific compression during
-[Tier 1 compaction](/docs/en/architecture/compaction). This is deliberately _not_ generic — truncating JSON mid-key
+[Tier 1 compaction](/docs/en/agent/compaction). This is deliberately _not_ generic — truncating JSON mid-key
 produces invalid output that confuses the LLM. Instead, each tool knows its own output structure:
 
 | Tool            | Compaction strategy                                                                 |

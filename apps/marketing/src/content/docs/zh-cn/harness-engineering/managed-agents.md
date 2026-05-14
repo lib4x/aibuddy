@@ -1,8 +1,7 @@
 ---
 title: 托管 Agent (Managed Agents)
 description:
-  平台/基础设施工程师：把大脑与双手解耦 — Session 作为持久日志、Sandbox 作为可丢弃执行环境、超越任何具体 Harness
-  实现的接口
+  每个 Harness 都编码了对模型能力的假设 — 模型升级了，假设过时，Harness 就变成一团补丁。Anthropic 的应对不是更快地改 Harness，而是把 Harness 本身设计成可丢弃的：用三个稳定抽象（Session / Harness / Sandbox）承托不断变化的实现。
 lang: zh-cn
 order: 5
 ---

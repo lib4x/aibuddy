@@ -34,7 +34,7 @@ The registry selects between two prompt files based on the `kind` parameter pass
 
 - **`kind: "main"`** (default) → `MAIN_PROMPT` from `main-prompt.ts` — full HITL workflow with `Clarify` and `Confirm`
 - **`kind: "subagent"`** → `TASK_PROMPT` from `task-prompt.ts` — used by
-  [task-tool subagents](/docs/en/architecture/task); removes the Clarify stage and the Re-assess loop (no user to ask),
+  [task-tool subagents](/docs/en/agent/task); removes the Clarify stage and the Re-assess loop (no user to ask),
   mandates delivery via the `complete` tool, and forbids spawning further subagents. Otherwise structurally identical to
   `MAIN_PROMPT`.
 
@@ -75,12 +75,12 @@ editing required.
 
 L2 token consumption is proportional to the number of enabled tools — a full-capability agent with built-in tools + MCP
 tools consumes more L2 budget than a minimal agent. When many MCP tools are connected, the
-[Tool Search](/docs/en/architecture/tool-search) system defers their schemas to save context window.
+[Tool Search](/docs/en/agent/tool-search) system defers their schemas to save context window.
 
 ### L3 — Memory / Context (Elastic)
 
 The memory layer contains the full message history and any round compaction summaries from prior compressions. This is
-the only layer that grows monotonically during execution — the [compaction system](/docs/en/architecture/compaction)
+the only layer that grows monotonically during execution — the [compaction system](/docs/en/agent/compaction)
 manages it when token budget is exceeded.
 
 If the user has stored memory content (preferences, project context), it is injected here via the `MEMORY_PARTIAL`
@@ -150,8 +150,8 @@ The four layers compete for the same context window. The budget strategy ensures
 | Layer | Strategy                                                                                                                                                                                  |
 | ----- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | L1    | Fixed size — prompt is static, budget is known at design time                                                                                                                             |
-| L2    | Proportional — grows with enabled tool count but bounded by the tool set size; [Tool Search](/docs/en/architecture/tool-search) defers MCP schemas when they exceed 10% of context window |
-| L3    | Elastic — starts small, grows with conversation, compressed by [compaction](/docs/en/architecture/compaction) when exceeding 80% of context window                                        |
+| L2    | Proportional — grows with enabled tool count but bounded by the tool set size; [Tool Search](/docs/en/agent/tool-search) defers MCP schemas when they exceed 10% of context window |
+| L3    | Elastic — starts small, grows with conversation, compressed by [compaction](/docs/en/agent/compaction) when exceeding 80% of context window                                        |
 | L4    | Negligible — always < 500 tokens                                                                                                                                                          |
 
 The compaction system's 80% budget threshold (`BUDGET_RATIO`) leaves 20% headroom for L1 + L2 + L4 + the LLM's output

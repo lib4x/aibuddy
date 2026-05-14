@@ -1,14 +1,13 @@
 ---
 title: 概述
-description: 所有读者：为什么 Agent 性能由模型周围的 Harness 决定，而非模型本身 — Anthropic Harness 工程的核心命题
+description: Anthropic 在 2024–2026 年的工程文章里反复指向同一个判断 — Agent 的性能瓶颈不在模型，在模型周围的 Harness。本篇梳理这一命题，以及它如何从广义"模型之外的一切"演进到三组件解耦（Session / Harness / Sandbox）。
 lang: zh-cn
 order: 1
 ---
 
 ## 核心等式：Agent = Model + Harness
 
-AI Agent 不仅仅是一个语言模型。它是一个嵌入在 **Harness** 中的语言模型 —
-Harness 是决定模型能看到什么、能做什么、能记住什么的周围基础设施。
+Agent 不是模型本身 — 是嵌入在 **Harness** 中的模型。Harness 决定它能看到什么、能做什么、能记住什么。
 
 ```
 Agent = Model + Harness

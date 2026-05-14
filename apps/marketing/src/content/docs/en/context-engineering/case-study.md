@@ -1,8 +1,7 @@
 ---
 title: "Case Study: Claude's Design Prompt"
 description:
-  "Agent system authors — a close reading of Anthropic's ~340-line Claude design-agent system prompt: naming every
-  design move worth learning from, grouped into seven design domains"
+  Anthropic's Claude design-agent system prompt runs ~340 lines — one of the longest production-grade prompts in public circulation. This close reading groups seven design domains and names every move worth lifting.
 lang: en
 order: 7
 ---

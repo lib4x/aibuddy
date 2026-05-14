@@ -146,22 +146,22 @@ prepareStep: ({ messages }) => {
 
 - `prepareStep(n+1)` 看到的 `stepInputMessages` 已经包含 step n 生成的 assistant / tool 消息
 - `onStepFinish(n)` 的 payload `stepResult.response.messages` 是
-  `[...recordedResponseMessages, ...stepMessages]`（新数组,**但元素是活引用**——`dist:6794`）
+  `[...recordedResponseMessages, ...stepMessages]`（新数组，**但元素是活引用**——`dist:6794`）
 - 两者共享同一批对象引用——**在 streamText 的 `onStepFinish` 里 mutate 这些消息对象，下一步的 `stepInputMessages`
   会看到污染**
 
 **在 `generateText` 路径下**：stepResult.response.messages 是 `structuredClone(responseMessages)`
-深克隆（`dist:4602`）——mutate 不会穿透,**是安全的**。
+深克隆（`dist:4602`）——mutate 不会穿透，**是安全的**。
 
-> **实战规则**: 如果你不确定自己用的是哪条路径,就假设是 streamText 并遵循"不要 mutate
-> messages"。这个保守约定的代价只是多一次浅拷贝,换来"代码从 generateText 迁到 streamText 时不会爆"。
+> **实战规则**: 如果你不确定自己用的是哪条路径，就假设是 streamText 并遵循"不要 mutate
+> messages"。这个保守约定的代价只是多一次浅拷贝，换来"代码从 generateText 迁到 streamText 时不会爆"。
 
 ## 延伸阅读
 
 - [prepareStep 语义](/docs/zh-cn/ai-sdk/prepare-step) — 基于本页的引用模型，展开 `prepareStep` 的所有典型用法和陷阱
 - [运行生命周期](/docs/zh-cn/ai-sdk/lifecycle) — 消息链在时间上的运转全景
 - SDK 源码锚点（`ai@6.0.134`）：
-  - streamText 路径: `dist/index.js:7030-7630`（step loop + prepareStep 调用点）；`7623`（`responseMessages`
+  - streamText 路径： `dist/index.js:7030-7630`（step loop + prepareStep 调用点）；`7623`（`responseMessages`
     反哺 stepInputMessages 的 push 点）
-  - generateText 路径: `dist/index.js:4210-4640`（结构对应,行号不同）
-  - 下游 transform / stepResult 构造: `dist/index.js:6649-6810`（`recordedResponseMessages`、`onStepFinish` 触发点）
+  - generateText 路径： `dist/index.js:4210-4640`（结构对应，行号不同）
+  - 下游 transform / stepResult 构造： `dist/index.js:6649-6810`（`recordedResponseMessages`、`onStepFinish` 触发点）

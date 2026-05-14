@@ -400,6 +400,6 @@ The SDK sends the `type` field to the frontend as a discriminator. Use kebab-cas
 
 **Zapvol landing reference** (Case study)
 
-- [Task Orchestration](/docs/en/architecture/task-orchestration) — how the pieces wire together
+- [Task Orchestration](/docs/en/agent/task-orchestration) — how the pieces wire together
 - `packages/backend/src/agent/context.ts` — `StreamWriter` interface definition
 - `apps/server/src/services/task-orchestrator.ts` — production implementation of the execute-driven path

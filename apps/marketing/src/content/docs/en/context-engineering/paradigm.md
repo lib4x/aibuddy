@@ -1,8 +1,7 @@
 ---
 title: From Case to Paradigm
 description:
-  "Agent system authors — a 10-step method distilled from the case study, followed by the elevation from single-prompt
-  design to composed architectures: same invariants, different assembly"
+  The case study walked 47 design moves in a real production prompt. This page turns that observation into something you can replicate — a 10-step design method distilled from the case, then the lift from monolithic prompt to composed architecture. **Same invariants, different assembly.**
 lang: en
 order: 8
 ---

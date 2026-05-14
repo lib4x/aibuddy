@@ -1,6 +1,6 @@
 ---
 title: 多 Agent Harness
-description: Agent 系统作者：GAN 启发的三 Agent 架构 — Planner / Generator / QA 协同构建完整应用
+description: 被要求评估自己工作的 Agent 会自信地赞美平庸的输出 — 这是双 Agent 模式撞到的天花板。Anthropic 借鉴 GAN 把"做"和"评判"分开，引入 Planner / Generator / QA 三角色协同；本篇展开三者的职责边界、交接协议、以及评估器为什么是关键创新。
 lang: zh-cn
 order: 4
 ---

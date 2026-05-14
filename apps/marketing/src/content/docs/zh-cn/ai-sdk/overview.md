@@ -51,8 +51,8 @@ ai@^6
 ## 本章六页怎么读
 
 **按"发送端骨架 → 钩子 → 接收端 → 端到端"的顺序**——先把一次 `agent.stream()` 的完整时间线吃透（三层 ×
-12 个回调），再往下钻 L3 的两条 UI 流路径、步循环里的消息引用、最深的 prepareStep 钩子；跳到接收端,看 `useChat`
-怎么消费;最后用"端到端协同"把五页串起来看。前四页是发送端,第五页是接收端,第六页把两侧合在一起。
+12 个回调），再往下钻 L3 的两条 UI 流路径、步循环里的消息引用、最深的 prepareStep 钩子；跳到接收端，看 `useChat`
+怎么消费；最后用"端到端协同"把五页串起来看。前四页是发送端，第五页是接收端，第六页把两侧合在一起。
 
 | 顺序 | 页                                                  | 对应运行时的哪一层                                                                                                                                                                                                                    |
 | ---- | --------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -63,8 +63,8 @@ ai@^6
 | 5    | [客户端消费 (useChat)](/docs/zh-cn/ai-sdk/use-chat) | **接收端**——`@ai-sdk/react` 的 `useChat` 怎么把 UI 流变成 React state；`ChatStatus` 四态、`ChatTransport` 四选一、`UIMessage` vs `ModelMessage` 桥接、`onFinish` 三态区分、客户端工具状态机、`resume` 双端协议、10 条常见陷阱         |
 | 6    | [端到端协同](/docs/zh-cn/ai-sdk/end-to-end)         | **双端合起来看**——一次 `sendMessage` 的完整旅程（序列图 + 每环源码位置）、`UIMessageChunk` 25 种类型全参考、abort / resume / error 三个双端协议的实现模板、SSE 环境层陷阱                                                             |
 
-读完这六页，你应该能回答开头提到的四类问题,外加接收端的 "`status` 为什么卡在 submitted" / "`onError`
-之后 messages 为什么还在" / "tool call UI 为什么不渲染",以及双端的"client 停了 server 怎么还在跑" /
+读完这六页，你应该能回答开头提到的四类问题，外加接收端的 "`status` 为什么卡在 submitted" / "`onError`
+之后 messages 为什么还在" / "tool call UI 为什么不渲染"，以及双端的"client 停了 server 怎么还在跑" /
 "resume 到底怎么落地" / "SSE 为什么被反向代理卡住"。如果还有疑问，回来对照地图定位。
 
 ## 本章不做什么
@@ -73,9 +73,9 @@ ai@^6
   的基础 API。入门看[官方文档](https://ai-sdk.dev/)。
 - **UI 框架绑定只深挖 `useChat`**（第 5 页 [客户端消费](/docs/zh-cn/ai-sdk/use-chat)）——`@ai-sdk/react`
   的其他 hook（`useCompletion`、`useObject`）不展开。Zapvol 自己**主对话不用 `useChat`**（走自定义 React Query + SSE
-  hook,Case study 见第 5 页末尾）,但在**一次性补全**场景（AI Assistant 侧边面板）使用 `useCompletion`。
+  hook,Case study 见第 5 页末尾），但在**一次性补全**场景（AI Assistant 侧边面板）使用 `useCompletion`。
 - **不覆盖 provider 层**（`@ai-sdk/anthropic` 等）——provider 选择是 Zapvol 层决策，参见
-  [Agent Engine](/docs/zh-cn/architecture/agent-engine)。
+  [Agent Engine](/docs/zh-cn/agent/agent-engine)。
 - **不是 SDK 贡献指南**——只讨论作为应用层消费者需要知道的内部机制。
 
 ## 不做什么的原因：避免和官方文档重复
@@ -90,7 +90,7 @@ Vercel 官方文档覆盖"怎么用"，本章覆盖"为什么这样用才对"。
 
 ## 延伸阅读
 
-- [Zapvol Agent Engine](/docs/zh-cn/architecture/agent-engine) — Zapvol 如何组合 AI SDK 构建自己的 agent 循环
-- [Context Compaction](/docs/zh-cn/architecture/compaction) — 基于 `prepareStep` 实现的三级压缩
-- [Tool Search](/docs/zh-cn/architecture/tool-search) — 基于 `prepareStep` 的 `activeTools` 动态过滤
+- [Zapvol Agent Engine](/docs/zh-cn/agent/agent-engine) — Zapvol 如何组合 AI SDK 构建自己的 agent 循环
+- [Context Compaction](/docs/zh-cn/agent/compaction) — 基于 `prepareStep` 实现的三级压缩
+- [Tool Search](/docs/zh-cn/agent/tool-search) — 基于 `prepareStep` 的 `activeTools` 动态过滤
 - [AI SDK 官方文档](https://ai-sdk.dev/docs) — 外部参考

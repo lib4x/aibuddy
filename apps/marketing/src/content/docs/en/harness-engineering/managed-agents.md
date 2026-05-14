@@ -1,8 +1,7 @@
 ---
 title: Managed Agents
 description:
-  Platform / infra engineers — decoupling the brain from the hands (Session as a persistent log, Sandbox as a disposable
-  execution environment, interfaces that outlast any specific harness implementation)
+  Every harness encodes assumptions about what the model can do — models improve, the assumptions go stale, and the harness becomes a pile of patches. Anthropic's response isn't to iterate the harness faster, it's to make the harness itself disposable: three stable abstractions (Session / Harness / Sandbox) carry an ever-changing implementation underneath.
 lang: en
 order: 5
 ---

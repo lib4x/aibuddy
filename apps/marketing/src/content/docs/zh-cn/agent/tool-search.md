@@ -10,24 +10,24 @@ order: 8
 当 Agent 连接到多个 MCP 服务器时，它们合起来的工具 schema 可能在用户的第一条消息发出之前，就已经吃掉了上下文窗口的相当一部分。一个满配的 Agent 挂上十几个 MCP 工具，**L2 工具指令层 (Tool
 Instructions)** 轻松就能超过上下文窗口的 10%，挤占 L3 (记忆、对话、工具 I/O) 需要的预算。
 
-`tool_search` 系统用**阈值门控的延迟加载 (threshold-gated deferral)** 来解决这个问题: MCP 工具的 schema 仍然注册在 AI
+`tool_search` 系统用**阈值门控的延迟加载 (threshold-gated deferral)** 来解决这个问题： MCP 工具的 schema 仍然注册在 AI
 SDK 中，但通过 `activeTools` 过滤从每次发出的 API 请求里隐藏。模型只在提示词里看到一份压缩过的清单，通过调用
 `tool_search` 来激活它真正需要的那些工具。
 
-实现位置: `@zapvol/backend/src/agent/tool-discovery.ts` (池)、`@zapvol/backend/src/agent/tools/tool-search.tool.ts`
+实现位置： `@zapvol/backend/src/agent/tool-discovery.ts` (池)、`@zapvol/backend/src/agent/tools/tool-search.tool.ts`
 (工具)、`packages/backend/src/agent/agent-stream.ts` (`prepareStep` 接入点)。
 
 ---
 
 ## 为什么需要专门的机制
 
-三个约束共同推出了这个设计:
+三个约束共同推出了这个设计：
 
 1. **AI SDK 的注册是静态的** — `ToolSet` 一次性传入 agent factory。事后追加工具必须拆掉并重建整个模型调用栈。
 2. **按步过滤几乎零成本** — Vercel AI SDK 的 `activeTools`
    参数在每次调用时接收一个名字列表，并从请求体里剥离未列出的 schema，无需重新注册。
 3. **可发现性必须能熬过压缩**
-   — 延迟工具清单是系统提示词 (L3) 的一部分，不在对话里，所以[压缩系统](/docs/zh-cn/architecture/compaction)不会在一轮对话中途把工具目录抹掉。
+   — 延迟工具清单是系统提示词 (L3) 的一部分，不在对话里，所以[压缩系统](/docs/zh-cn/agent/compaction)不会在一轮对话中途把工具目录抹掉。
 
 最终效果是一种**软门控 (soft-gated)** 的工具可见性模型 — 所有工具技术上都已注册，但每一步模型只能看见 `activeTools`
 里的那些。
@@ -40,7 +40,7 @@ SDK 中，但通过 `activeTools` 过滤从每次发出的 API 请求里隐藏�
 
 ### 1. 阈值检查
 
-在 `runAgentStream` 启动阶段，[任务编排器 (Task Orchestrator)](/docs/zh-cn/architecture/task-orchestration) 调用:
+在 `runAgentStream` 启动阶段，[任务编排器 (Task Orchestrator)](/docs/zh-cn/agent/task-orchestration) 调用：
 
 ```typescript
 const pool = createToolDiscovery(mcpTools, coreToolNames, agentConfig.contextWindow);
@@ -53,7 +53,7 @@ schema 确实威胁到 L2 预算时，池才会被创建。
 
 ### 2. `prepareStep` 应用 `activeTools`
 
-每次 LLM 调用都会经过 `agent-stream.ts` 中的 `prepareStep`。当池存在时:
+每次 LLM 调用都会经过 `agent-stream.ts` 中的 `prepareStep`。当池存在时：
 
 ```typescript
 const pool = ctx.toolDiscovery;
@@ -73,7 +73,7 @@ SDK 会从发出的请求中移除其余所有 schema。缓存列表只在 `pool
 
 ### 3. 模型读取延迟清单
 
-`tool_search` 的 `prompt()` 向 **L3 工具指令层** 注入一份目录:
+`tool_search` 的 `prompt()` 向 **L3 工具指令层** 注入一份目录：
 
 ```
 ### Deferred MCP Tools: `tool_search`
@@ -92,7 +92,7 @@ Some MCP tools are deferred to save context. Use `tool_search` to discover and a
 
 ### 4. `searchTools` 打分并发现
 
-`tool_search.execute({ query, max_results })` 运行一个轻量评分器:
+`tool_search.execute({ query, max_results })` 运行一个轻量评分器：
 
 | 信号                          | 分值 |
 | ----------------------------- | ---- |
@@ -125,7 +125,7 @@ interface ToolDiscoveryPool {
 ```
 
 `getActiveToolNames()` 每个 LLM 步都会调用一次，但返回值通常不变 — 大多数步骤并不会调用
-`tool_search`。实现缓存了完整数组，只在 `discover()` 真正新增名字时才置空:
+`tool_search`。实现缓存了完整数组，只在 `discover()` 真正新增名字时才置空：
 
 ```typescript
 discover(names: string[]) {
@@ -147,7 +147,7 @@ discover(names: string[]) {
 
 ## 临时性 (Ephemerality)
 
-池状态只存活于一次 `runAgentStream` 调用内:
+池状态只存活于一次 `runAgentStream` 调用内：
 
 - **不**持久化到 task 记录。
 - **不**跨轮次共享。同一 task 的下一轮 (新用户消息) 会创建一个全新的池。
@@ -162,18 +162,18 @@ discover(names: string[]) {
 
 | 系统                                                                 | 交互方式                                                                                    |
 | -------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
-| [提示词系统 (Prompt System)](/docs/zh-cn/architecture/prompt-system) | L2 保持精简: 只序列化 activeTools 里的 schema；L3 一次性承载延迟清单。                      |
-| [MCP](/docs/zh-cn/architecture/mcp)                                  | 所有 MCP 工具仍然正常注册；延迟加载只是共享 `ToolSet` 之上的视图层。                        |
-| [压缩系统 (Compaction)](/docs/zh-cn/architecture/compaction)         | `tool_search` 定义了 `compact()`，只保留 `matchCount` + `matchNames`，丢弃 `matches` 内容。 |
-| [Agent 引擎](/docs/zh-cn/architecture/agent-engine)                  | `prepareStep` 是唯一接入点 — agent-stream 其他代码完全不碰池。                              |
-| [工具注册 (Tool Registry)](/docs/zh-cn/architecture/tools)           | `tool_search` 是一个普通 `ServerToolConfig`；未激活时 `createTools()` 返回 `{}`。           |
+| [提示词系统 (Prompt System)](/docs/zh-cn/agent/prompt-system) | L2 保持精简： 只序列化 activeTools 里的 schema；L3 一次性承载延迟清单。                      |
+| [MCP](/docs/zh-cn/agent/mcp)                                  | 所有 MCP 工具仍然正常注册；延迟加载只是共享 `ToolSet` 之上的视图层。                        |
+| [压缩系统 (Compaction)](/docs/zh-cn/agent/compaction)         | `tool_search` 定义了 `compact()`，只保留 `matchCount` + `matchNames`，丢弃 `matches` 内容。 |
+| [Agent 引擎](/docs/zh-cn/agent/agent-engine)                  | `prepareStep` 是唯一接入点 — agent-stream 其他代码完全不碰池。                              |
+| [工具注册 (Tool Registry)](/docs/zh-cn/agent/tools)           | `tool_search` 是一个普通 `ServerToolConfig`；未激活时 `createTools()` 返回 `{}`。           |
 
 ---
 
 ## 未激活时的行为
 
 低于 10% 阈值时，`createToolDiscovery` 返回 `null`。`tool_search` 的 `createTools()` 返回 `{}`，`prompt()`
-返回空字符串，所以:
+返回空字符串，所以：
 
 - 不注册 `tool_search` 工具。
 - L3 里不出现延迟清单。

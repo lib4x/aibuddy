@@ -288,7 +288,7 @@ scope 校验（domain blocklist、首次 action 自动建 session）在**扩展�
 
 | 决策                            | 放弃了什么                                                 | 获得了什么                                                                                                                                                                                           |
 | ------------------------------- | ---------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 工厂函数替代 class              | `instanceof` 检查、原型链继承、熟悉的 OOP 模式             | 消除回调和解构中的 `this` 绑定 bug；真正的闭包私有（非 TypeScript 仅编译期的 `private`）；更好的 tree-shaking 因为未使用的方法不在共享原型上。详见[工厂函数](/docs/zh-cn/patterns/factory-functions) |
+| 工厂函数替代 class              | `instanceof` 检查、原型链继承、熟悉的 OOP 模式             | 消除回调和解构中的 `this` 绑定 bug；真正的闭包私有（非 TypeScript 仅编译期的 `private`）；更好的 tree-shaking 因为未使用的方法不在共享原型上。详见[工厂函数](/docs/zh-cn/practices/factory-functions) |
 | 仓储接口在 `@zapvol/backend`    | 比直接 DB 查询多一层间接                                   | 同一份服务代码在 PostgreSQL 和 SQLite 上无修改运行。添加第三种存储后端（如边缘部署的 LibSQL）只需编写一个适配器 — 零服务变更                                                                         |
 | 服务契约通过 React Context      | 需要在应用根部包裹 `ServiceProvider`；比直接导入多一些仪式 | 组件真正平台无关。测试替换一个 Context provider 而非 mock N 个模块导入。添加新平台意味着编写新适配器，而非修改组件                                                                                   |
 | Zod schema 在 `@zapvol/common`  | Zod 成为每个包的运行时依赖                                 | 校验的单一事实来源。服务端用同一个 schema 校验请求体，客户端用它做表单验证 — 客户端与服务端的校验规则不会产生偏差                                                                                    |
@@ -316,8 +316,8 @@ Zapvol 实现了 [Managed Agents](/docs/zh-cn/harness-engineering/managed-agents
 | **Harness**（编排循环）     | 任务编排器   | `apps/server/` 的 `execute()` → `@zapvol/backend/agent/` 的 `runAgentStream()` |
 | **Sandbox**（执行环境）     | 多提供者沙箱 | `ISandbox`（Node / Daytona / E2B）                                             |
 
-Harness 概念映射为双层实现：[Task Orchestrator](/docs/zh-cn/architecture/task-orchestration)（server-only 外壳，处理锁、额度、持久化）调用
-[Agent Engine](/docs/zh-cn/architecture/agent-engine) 的
+Harness 概念映射为双层实现：[Task Orchestrator](/docs/zh-cn/agent/task-orchestration)（server-only 外壳，处理锁、额度、持久化）调用
+[Agent Engine](/docs/zh-cn/agent/agent-engine) 的
 `runAgentStream()`（平台无关的 ReAct 循环）。同样的结构性保证自然涌现：编排器不持有持久状态（崩溃恢复），沙箱永远不直接接触凭证（通过
 `KeyEncryption` 实现安全隔离），三个可互换的沙箱提供者支持不同的部署模式（部署灵活性）。
 
@@ -327,10 +327,10 @@ Harness 概念映射为双层实现：[Task Orchestrator](/docs/zh-cn/architectu
 
 | Harness 工程策略        | Zapvol 实现                                                                      |
 | ----------------------- | -------------------------------------------------------------------------------- |
-| **工具结果清理**        | [Tier 1 截断](/docs/zh-cn/architecture/compaction) — 通过逐工具 `compact()` 钩子 |
-| **上下文压缩（摘要）**  | [Tier 2 stage-aware / LLM 摘要](/docs/zh-cn/architecture/compaction) + R2 卸载   |
-| **结构化笔记**          | [记忆系统](/docs/zh-cn/architecture/memory-system) + `write_todos` 规划工具      |
-| **子 Agent 架构**       | [`task` 工具](/docs/zh-cn/architecture/task) 支持子代理生成                      |
+| **工具结果清理**        | [Tier 1 截断](/docs/zh-cn/agent/compaction) — 通过逐工具 `compact()` 钩子 |
+| **上下文压缩（摘要）**  | [Tier 2 stage-aware / LLM 摘要](/docs/zh-cn/agent/compaction) + R2 卸载   |
+| **结构化笔记**          | [记忆系统](/docs/zh-cn/agent/memory-system) + `write_todos` 规划工具      |
+| **子 Agent 架构**       | [`task` 工具](/docs/zh-cn/agent/task) 支持子代理生成                      |
 | **初始化器/编码器模式** | 跨会话记忆持久化在 `~/zapvol-sandbox/.memory/{userId}/`                          |
 
 ### Augmented LLM 作为原子单元
@@ -339,6 +339,6 @@ Harness 概念映射为双层实现：[Task Orchestrator](/docs/zh-cn/architectu
 中定义的基本构建块 — 检索 + 工具 + 记忆包裹在推理循环中— 正是单次 `runAgentStream()` 调用所产出的：
 
 - **检索**：记忆系统读取 + MCP 资源获取
-- **工具**：[工具注册表](/docs/zh-cn/architecture/tools)中的自描述工具 + MCP 桥接工具
+- **工具**：[工具注册表](/docs/zh-cn/agent/tools)中的自描述工具 + MCP 桥接工具
 - **记忆**：通过记忆沙箱实现跨会话持久化
-- **推理循环**：[Agent Engine](/docs/zh-cn/architecture/agent-engine) 中的 ReAct 循环
+- **推理循环**：[Agent Engine](/docs/zh-cn/agent/agent-engine) 中的 ReAct 循环

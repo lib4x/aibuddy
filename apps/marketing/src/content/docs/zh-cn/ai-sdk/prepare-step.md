@@ -15,7 +15,7 @@ Agent 运行时的**上下文工程**几乎全部发生在 `prepareStep` 里：
 - 强制工具调用（`toolChoice: "required"` 阻止早退）
 - 动态切模型（规划用便宜模型、执行用强模型）
 - 应用 cache control 断点（Anthropic prompt cache）——顺序很关键，见
-  [压缩边界作为 cache 锚点](/docs/zh-cn/architecture/compaction#压缩边界作为-anthropic-prompt-cache-锚点)
+  [压缩边界作为 cache 锚点](/docs/zh-cn/agent/compaction#压缩边界作为-anthropic-prompt-cache-锚点)
 
 这也是最容易踩的钩子——引用语义稍不注意就污染整个对话。这页把 API 全签名和常见模式系统梳理，末尾用真实代码对比 mutate-vs-push 陷阱。
 
@@ -59,7 +59,7 @@ type PrepareStepCallback = (options: {
 | `messages`             | 发给模型的 messages                                                                    | 压缩、reminder 注入、过滤                                                                       | 仅本步     |
 | `toolChoice`           | 工具选择策略                                                                           | `"required"` 强制调用、`"none"` 禁用、`{ type: "tool", toolName }` 强制指定                     | 仅本步     |
 | `activeTools`          | 本步可见工具名单                                                                       | tool search pool 收敛、按上下文隐藏危险工具                                                     | 仅本步     |
-| `providerOptions`      | provider-specific 选项（**与 L1/L2 的 `providerOptions` 合并,不是替换**——`dist:7219`） | 动态切 Anthropic `cache_control` 位置、按步调整 reasoning / thinking budget、按步切 OpenAI seed | 仅本步     |
+| `providerOptions`      | provider-specific 选项（**与 L1/L2 的 `providerOptions` 合并，不是替换**——`dist:7219`） | 动态切 Anthropic `cache_control` 位置、按步调整 reasoning / thinking budget、按步切 OpenAI seed | 仅本步     |
 | `experimental_context` | 下游 tool.execute 能看到的 context                                                     | 按步传递状态（罕见——通常 L1 一次性设定）                                                        | 仅本步     |
 | （无 `tools`）         | ——                                                                                     | 工具集合在 L1/L2 已固定，prepareStep 只能 filter，不能新增                                      | ——         |
 
@@ -138,7 +138,7 @@ prepareStep: async ({ experimental_context }) => {
 - `'none'`：禁用工具（纯生成）
 - `{ type: 'tool', toolName: 'finish' }`：强制调用指定工具
 
-典型用法:`'required'` 做"未完成 todo 阻止退出"、`{ type: 'tool', toolName: 'complete' }`
+典型用法：`'required'` 做"未完成 todo 阻止退出"、`{ type: 'tool', toolName: 'complete' }`
 在子 agent 收尾阶段强制投递结果、`'none'` 用于"总结阶段不能再调工具"的最后一步。
 
 ### 模式 4：动态切模型
@@ -261,8 +261,8 @@ sequenceDiagram
 
 - **同步 I/O**（fs.readFileSync、同步 DB 查询）——直接阻塞 event loop。
 - **token 计数**（`@anthropic-ai/tokenizer`
-  或 tiktoken）——首次加载模型权重就需要 ~100ms，每步都算一次累加显著。实用做法:缓存上一轮的 token 估算值,只在有变化的消息区段重算。
-- **LLM 调用**（压缩用的摘要模型）——单次压缩 LLM 调用几秒级，会把每步的等待时间翻倍。实用做法:把"决定是否压缩"和"实际压缩"分开——前者同步判断（token 估算到阈值才触发）,后者只在必要时走 LLM。
+  或 tiktoken）——首次加载模型权重就需要 ~100ms，每步都算一次累加显著。实用做法：缓存上一轮的 token 估算值，只在有变化的消息区段重算。
+- **LLM 调用**（压缩用的摘要模型）——单次压缩 LLM 调用几秒级，会把每步的等待时间翻倍。实用做法：把"决定是否压缩"和"实际压缩"分开——前者同步判断（token 估算到阈值才触发），后者只在必要时走 LLM。
 
 **经验值**：`prepareStep` 的同步+异步时间加起来应控制在 **< 200ms**，否则每 step 都感知得到延迟，20 步任务多累加 4 秒。
 
@@ -286,6 +286,6 @@ sequenceDiagram
 
 **Zapvol 落地参考**
 
-- [Context Compaction](/docs/zh-cn/architecture/compaction) — 基于 `prepareStep` 的三级压缩系统
-- [Tool Search](/docs/zh-cn/architecture/tool-search) — 基于 `prepareStep` 的 `activeTools` 动态过滤
+- [Context Compaction](/docs/zh-cn/agent/compaction) — 基于 `prepareStep` 的三级压缩系统
+- [Tool Search](/docs/zh-cn/agent/tool-search) — 基于 `prepareStep` 的 `activeTools` 动态过滤
 - `packages/backend/src/agent/agent-stream.ts` — `prepareStep` 实装的组装位置

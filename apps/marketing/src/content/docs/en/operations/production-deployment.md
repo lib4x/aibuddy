@@ -10,7 +10,7 @@ order: 3
 ## What this doc answers
 
 After reading this you can take Zapvol to production from scratch, and you'll **understand why each choice is the way it
-is**. Not a selection comparison — see [Architecture Overview](/docs/en/architecture/overview) for that.
+is**. Not a selection comparison — see [Agent Overview](/docs/en/agent/overview) for that.
 
 ## Key parameters
 
@@ -357,4 +357,4 @@ Scaling up:
 - [Observability overview](/docs/en/operations/overview) — how pino → Alloy → Loki → Grafana wires up
 - [Local dev to Grafana Cloud](/docs/en/operations/local-dev) — local logs into the production dashboard
 - [Observability dashboards](/docs/en/operations/dashboards) — what to watch after launch
-- [Architecture overview](/docs/en/architecture/overview) — per-service technical choices in depth
+- [Architecture overview](/docs/en/agent/overview) — per-service technical choices in depth

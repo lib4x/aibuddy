@@ -34,7 +34,7 @@ During task execution, every step pre-checks accumulated tokens against the tier
 - **Soft termination**: the current step completes, partial progress returns to the user, status marked `terminated_budget` — standard path
 - **Hard termination**: a detected runaway loop (same tool, same arguments, N consecutive invocations) is stopped immediately — exception path
 
-Implementation resides in the task-orchestrator; see the architecture section's [task-orchestration](/docs/en/architecture/task-orchestration).
+Implementation resides in the task-orchestrator; see the architecture section's [task-orchestration](/docs/en/agent/task-orchestration).
 
 ### Layer 3: User-layer usage visibility
 

@@ -57,7 +57,7 @@ export interface ServerToolConfig {
 | `ask_user_question` | 暂停执行并请求用户输入                                                     |
 | `complete`          | 发出任务完成信号并停止 Agent 循环                                          |
 | `confirm`           | 在继续之前请求用户明确确认                                                 |
-| `write_todos`       | 创建和管理规划待办列表（[详细文档](/docs/zh-cn/architecture/write-todos)） |
+| `write_todos`       | 创建和管理规划待办列表（[详细文档](/docs/zh-cn/agent/write-todos)） |
 
 ### 系统
 
@@ -70,7 +70,7 @@ export interface ServerToolConfig {
 | `tavily_search`      | 通过 Tavily API 进行网络搜索                                                          |
 | `exa_people_search`  | 通过 Exa API 进行人物搜索                                                             |
 | `exa_company_search` | 通过 Exa API 进行企业搜索                                                             |
-| `tool_search`        | 按需发现并激活延迟加载的 MCP 工具（[详细文档](/docs/zh-cn/architecture/tool-search)） |
+| `tool_search`        | 按需发现并激活延迟加载的 MCP 工具（[详细文档](/docs/zh-cn/agent/tool-search)） |
 
 ### 高级
 
@@ -81,7 +81,7 @@ export interface ServerToolConfig {
 | `reflect`      | 内部推理步骤 — 让模型在不产生用户可见输出的情况下进行思考                                              |
 | `task`         | 子 Agent 派生（实验性） — 将子任务委派给专门的 Agent                                                   |
 | `view_skill`   | `view_skill(name, path?)` — path 缺省时加载 L2 SKILL.md，path 存在时读 L3 资源文件                     |
-| `memory`（组） | `save_memory` + `recall_memory` — 跨会话持久记忆（[详细文档](/docs/zh-cn/architecture/memory-system)） |
+| `memory`（组） | `save_memory` + `recall_memory` — 跨会话持久记忆（[详细文档](/docs/zh-cn/agent/memory-system)） |
 
 ---
 
@@ -96,7 +96,7 @@ export interface ServerToolConfig {
 
 ## 压缩钩子
 
-每个工具可以定义一个 `compact()` 方法，用于在 [Tier 1 压缩](/docs/zh-cn/architecture/compaction)
+每个工具可以定义一个 `compact()` 方法，用于在 [Tier 1 压缩](/docs/zh-cn/agent/compaction)
 期间进行领域特定的压缩。这有意设计为*非通用*的 — 在 JSON 键中间截断会产生无效输出，从而使 LLM 产生混淆。相反，每个工具了解自身的输出结构：
 
 | 工具            | 压缩策略                                                     |

@@ -1,8 +1,7 @@
 ---
 title: Multi-Agent Harness
 description:
-  Agent system authors — GAN-inspired three-agent architecture (Planner / Generator / QA building complete applications
-  together over multi-hour autonomous sessions)
+  Agents asked to evaluate their own work confidently praise mediocre output — that's the ceiling the dual-agent pattern hits. Drawing from GANs, Anthropic separates the "doing" from the "judging" by introducing three coordinated roles: Planner / Generator / QA. This piece walks their responsibilities, handoff protocol, and why the evaluator is the key innovation.
 lang: en
 order: 4
 ---

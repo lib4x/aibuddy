@@ -7,7 +7,7 @@ order: 3
 
 ## 概览
 
-Task Orchestrator 是 [Agent Engine](/docs/zh-cn/architecture/agent-engine)
+Task Orchestrator 是 [Agent Engine](/docs/zh-cn/agent/agent-engine)
 在 HTTP 层面的具体载体。Agent 引擎平台无关，住在
 `@zapvol/backend`；Orchestrator 是 server-only 的外壳，在 Agent 引擎外面加上 HTTP + 多租户上下文需要的一切。
 
@@ -26,7 +26,7 @@ Orchestrator 源码：`apps/server/src/services/task-orchestrator.ts`。Desktop 
 ![架构边界](/docs/images/task-orchestration-boundary_zh.svg)
 
 Orchestrator 从不触碰 LLM 机制。它装配 `ZapvolContext`、注入依赖、把控制权交给
-`runAgentStream`、持久化结果。Agent 流内部的一切有独立文档 —— 参见 [Agent Engine](/docs/zh-cn/architecture/agent-engine)
+`runAgentStream`、持久化结果。Agent 流内部的一切有独立文档 —— 参见 [Agent Engine](/docs/zh-cn/agent/agent-engine)
 及其子系统页。
 
 ---
@@ -195,7 +195,7 @@ Agent 执行期间的 per-call 环境，由 `zapvolContextSchema.parse()` 创建
 3. **释放锁** —— `releaseTaskLock(taskId)`。
 4. **缓冲 SSE 以供恢复**（仅 SSE 路径）—— `consumeSseStream` 把出站字节分流一份到 Redis Streams。中途断线的客户端可调用
    `resumeStream(taskId)` 回放并继续消费。详见
-   [Streaming Architecture → 可恢复 SSE](/docs/zh-cn/architecture/streaming)。WebSocket 路径跳过这一步；WS 断线重连后从 DB 历史重新加载。
+   [Streaming Architecture → 可恢复 SSE](/docs/zh-cn/agent/streaming)。WebSocket 路径跳过这一步；WS 断线重连后从 DB 历史重新加载。
 
 ### 传输层拆分 —— `buildUiStream` + 两个包装
 
@@ -204,11 +204,11 @@ Agent 执行期间的 per-call 环境，由 `zapvolContextSchema.parse()` 创建
 
 - **`execute(taskId, user, body)`** —— 默认 SSE 路径。用 `createUIMessageStreamResponse` 包裹流，并通过
   `consumeSseStream` 分流到 Redis。`POST /api/tasks/:id/messages` 直接返回该 HTTP `Response`。
-- **`executeWs(taskId, userId, body, send)`** —— 可选 WS 路径。对同一个流调 `getReader()`,每个 chunk 通过
+- **`executeWs(taskId, userId, body, send)`** —— 可选 WS 路径。对同一个流调 `getReader()`，每个 chunk 通过
   `wsRoom.send(connectionId, ...)` 以 `{ type: "task:stream:frame", taskId, frame }` 发送。不做 Redis 缓冲。
 
 阶段 ①–⑤ 在两条路径下完全一致 —— 锁、session、agent 运行、finalize、cleanup 都对传输层无感。只有最外层的帧封装不同。详见
-[Streaming Architecture → 任务传输层](/docs/zh-cn/architecture/streaming#任务传输层--sse默认vs-websocket可选)。
+[Streaming Architecture → 任务传输层](/docs/zh-cn/agent/streaming#任务传输层--sse默认vs-websocket可选)。
 
 ### Abort —— 真正的 Stop，不只是 DB 标志位
 
@@ -357,10 +357,10 @@ Desktop 的 `agent-handler.ts` 与本文形状一致，只是去掉了 HTTP 相�
 
 ## 相关文档
 
-- [Agent Engine](/docs/zh-cn/architecture/agent-engine) —— ReAct 循环、子系统、架构映射
-- [Context Compaction](/docs/zh-cn/architecture/compaction) —— `checkpoint` 如何使用 + `endState`
+- [Agent Engine](/docs/zh-cn/agent/agent-engine) —— ReAct 循环、子系统、架构映射
+- [Context Compaction](/docs/zh-cn/agent/compaction) —— `checkpoint` 如何使用 + `endState`
   三层 index 的持久化与还原
-- [Streaming Architecture](/docs/zh-cn/architecture/streaming) —— 可恢复 SSE 协议
-- [Background Job Queue](/docs/zh-cn/architecture/background-jobs) —— BullMQ vs inline，闭包语义
-- [Agent Team](/docs/zh-cn/architecture/agent-team) —— 基于注册表的服务查找范式
-- [Memory System](/docs/zh-cn/architecture/memory-system) —— Memory sandbox 生命周期 + `memory.extract` 任务
+- [Streaming Architecture](/docs/zh-cn/agent/streaming) —— 可恢复 SSE 协议
+- [Background Job Queue](/docs/zh-cn/agent/background-jobs) —— BullMQ vs inline，闭包语义
+- [Agent Team](/docs/zh-cn/agent/agent-team) —— 基于注册表的服务查找范式
+- [Memory System](/docs/zh-cn/agent/memory-system) —— Memory sandbox 生命周期 + `memory.extract` 任务

@@ -1,8 +1,7 @@
 ---
 title: Overview
 description:
-  All readers — the shift from prompt engineering to context engineering — why an agent's attention budget is a finite
-  resource and how the three pillars (prompt, memory, context lifecycle) compose
+  The shift from Prompt Engineering to Context Engineering — an agent's attention budget is a finite resource, and what determines results is no longer how cleverly one instruction is written but how the whole window is configured. This piece walks the three pillars — prompt, memory, context lifecycle.
 lang: en
 order: 1
 ---
@@ -165,7 +164,7 @@ sidebar:**
    runtime-assembled architectures.
 
 If you are looking for Zapvol's specific implementation (compaction tiers, memory service, prompt registry), see
-[Architecture](/docs/en/architecture/overview) — this section is the design theory, not the code walkthrough.
+[Architecture](/docs/en/agent/overview) — this section is the design theory, not the code walkthrough.
 
 ---
 

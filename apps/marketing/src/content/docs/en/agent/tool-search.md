@@ -32,7 +32,7 @@ Three constraints force this design:
 2. **Per-step filtering is free** — Vercel AI SDK's `activeTools` parameter accepts a list of names per call and strips
    unlisted schemas from the request body. No re-registration needed.
 3. **Discoverability must survive compaction** — the deferred listing is part of the system prompt (L3), not the
-   conversation, so [compaction](/docs/en/architecture/compaction) doesn't erase the tool catalog mid-round.
+   conversation, so [compaction](/docs/en/agent/compaction) doesn't erase the tool catalog mid-round.
 
 The result is a soft-gated model of tool availability — all tools are technically present, but the model only sees those
 in `activeTools` at each step.
@@ -45,7 +45,7 @@ in `activeTools` at each step.
 
 ### 1. Threshold check
 
-At `runAgentStream` setup, [task-orchestrator](/docs/en/architecture/task-orchestration) calls:
+At `runAgentStream` setup, [task-orchestrator](/docs/en/agent/task-orchestration) calls:
 
 ```typescript
 const pool = createToolDiscovery(mcpTools, coreToolNames, agentConfig.contextWindow);
@@ -171,11 +171,11 @@ This keeps the subsystem stateless at the persistence layer — no database colu
 
 | System                                               | Interaction                                                                                                  |
 | ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
-| [Prompt System](/docs/en/architecture/prompt-system) | L2 stays small: only activeTools schemas are serialized. L3 carries the deferred catalog once.               |
-| [MCP](/docs/en/architecture/mcp)                     | All MCP tools still register normally; deferral is a view layer over the shared `ToolSet`.                   |
-| [Compaction](/docs/en/architecture/compaction)       | `tool_search` defines a `compact()` that keeps `matchCount` + `matchNames` only, dropping `matches` content. |
-| [Agent Engine](/docs/en/architecture/agent-engine)   | `prepareStep` is the single integration point — no other agent-stream code touches the pool.                 |
-| [Tool Registry](/docs/en/architecture/tools)         | `tool_search` is a `ServerToolConfig` like any other; `createTools()` returns `{}` when inert.               |
+| [Prompt System](/docs/en/agent/prompt-system) | L2 stays small: only activeTools schemas are serialized. L3 carries the deferred catalog once.               |
+| [MCP](/docs/en/agent/mcp)                     | All MCP tools still register normally; deferral is a view layer over the shared `ToolSet`.                   |
+| [Compaction](/docs/en/agent/compaction)       | `tool_search` defines a `compact()` that keeps `matchCount` + `matchNames` only, dropping `matches` content. |
+| [Agent Engine](/docs/en/agent/agent-engine)   | `prepareStep` is the single integration point — no other agent-stream code touches the pool.                 |
+| [Tool Registry](/docs/en/agent/tools)         | `tool_search` is a `ServerToolConfig` like any other; `createTools()` returns `{}` when inert.               |
 
 ---
 

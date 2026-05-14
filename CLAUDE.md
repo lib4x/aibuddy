@@ -213,6 +213,56 @@ English on every mention.
 5. **Skip when text would overflow** — for small pills/boxes (< 120px wide) and state labels, prefer Chinese-only. The
    English state identifier is usually visible elsewhere in the diagram's English counterpart.
 
+**Chinese punctuation — Chinese docs MUST use full-width Chinese punctuation, NOT half-width Western punctuation.**
+
+Applies to every `.md` under `apps/marketing/src/content/docs/zh-cn/`, every Chinese `<text>` in SVGs under
+`apps/marketing/public/docs/images/*_zh.svg`, and every Mermaid label in zh-cn diagrams. Half-width punctuation in
+Chinese prose looks like a translation artifact and breaks visual rhythm with surrounding CJK characters.
+
+Mapping — replace LEFT with RIGHT in Chinese contexts:
+
+| Half-width (wrong in Chinese) | Full-width (correct) | Unicode  |
+| ----------------------------- | -------------------- | -------- |
+| `,`                           | `，`                 | U+FF0C   |
+| `.` (sentence end)            | `。`                 | U+3002   |
+| `:`                           | `：`                 | U+FF1A   |
+| `;`                           | `；`                 | U+FF1B   |
+| `?`                           | `？`                 | U+FF1F   |
+| `!`                           | `！`                 | U+FF01   |
+| `(...)` around Chinese        | `（...）`            | U+FF08 / U+FF09 |
+| `"..."` quotes                | `"..."` (curly U+201C/U+201D — project convention) |
+
+**Keep half-width** in these contexts even inside zh-cn docs:
+
+- Inside fenced code blocks and inline `code spans`
+- Inside URLs, file paths, and identifiers (`@zapvol/common`, `src/foo.ts`)
+- Inside pure English phrases / proper nouns (`Load when …`, `Chrome MV3`)
+- Around numbers (`~100 tokens`, `3–5 个 skill`) — keep half-width digits + ASCII range dashes
+- Bilingual annotation parens around English term, per existing rule (`闭包 (Closure)` uses half-width parens to wrap
+  the English term — this is the documented exception)
+
+**Em-dash**: project convention is single `—` (U+2014) with surrounding spaces, used as a parenthetical break (`Skill ——
+这是 ...`). Both single `—` and double `——` are acceptable; pick one and stay consistent within a document. Do NOT use
+hyphen-minus `--` as a substitute.
+
+**Self-check before commit**: search the zh-cn file for `[,.?!:;]` followed by a CJK character — almost always a bug.
+Common slip: writing the file in an editor that auto-substitutes ASCII commas inside paragraphs that started in English.
+
+### Description & Body Openings
+
+Frontmatter `description` is rendered as a visible subtitle under H1 (`DocsLayout.astro:521-522`), not just SEO meta — so
+duplicating it in the body's first paragraph creates a double-print at the top of the page. 8 hard rules: (1) no
+audience-label prefix (`Agent 系统作者：` / `All readers —` / `Skill authors —`); (2) description carries the hook, body
+goes straight to `## 第一节` — don't paraphrase description in a pre-H2 lead paragraph; (3) for judgment-type docs
+(practices/, harness-engineering/), follow the 4-beat cadence — 定位 → 代价 → 命名 → 范围; (4) reference docs
+(claude-code/, agent/) can keep TOC-style descriptions if specific enough (named modules, concrete numbers); (5) lead with
+counterintuitive claim or concrete number, not meta-description ("本篇讨论 X 的设计与判断" is wrong); (6) section
+headings are claims, not abstract nouns (`## 每次会话都从零开始`, not `## 核心挑战`); (7) no `## 这篇文档解决什么`
+meta-sections; (8) en `description` avoids `: ` (half-width colon + space) — YAML parses it as key/value separator. Reader
+test: "然后呢？" = hook landed; "所以呢？" = meta-description, rewrite.
+
+Full rule, reference exemplars, and anti-pattern checklist: [`.claude/rules/doc-prose.md`](.claude/rules/doc-prose.md).
+
 ### README Conventions
 
 Every `README.md` — root, `apps/*/README.md`, `packages/*/README.md` — follows 7 hard rules: (1) 30-second pitch with a

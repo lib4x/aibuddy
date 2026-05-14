@@ -66,7 +66,7 @@ export interface SandboxSummary {
 ## Sandbox 能力
 
 每个 sandbox 通过 `SandboxCapabilities`
-声明其支持的操作。这是一个布尔标志映射 — 工具声明其所需的能力，[工具注册表](/docs/zh-cn/architecture/tools)会过滤掉不满足要求的工具：
+声明其支持的操作。这是一个布尔标志映射 — 工具声明其所需的能力，[工具注册表](/docs/zh-cn/agent/tools)会过滤掉不满足要求的工具：
 
 ```typescript
 export interface SandboxCapabilities {
@@ -177,7 +177,7 @@ Sandbox 在 Agent 启动时通过 `zapvolContextSchema.parse()` 注入到 `Zapvo
 ## Scoped Sandbox（子代理 chroot）
 
 `createScopedSandbox(parent, prefix)` 包装任意 `ISandbox`，让消费方感觉某个子目录就是 workspace 根。
-[task 工具](/docs/zh-cn/architecture/task) 用它给每个子代理一个隔离的 `.tasks/{toolCallId}/`
+[task 工具](/docs/zh-cn/agent/task) 用它给每个子代理一个隔离的 `.tasks/{toolCallId}/`
 作用域，同时复用父沙箱底层的 provider。
 
 ### 行为

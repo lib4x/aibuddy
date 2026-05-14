@@ -1,8 +1,7 @@
 ---
 title: Context Management
 description:
-  "Agent system authors — the runtime discipline: attention budgets, the compaction spectrum, just-in-time context
-  loading, progressive disclosure, and sub-agents as a context-engineering tool"
+  Prompt sets the skeleton, memory handles what lives outside the window, compaction handles overflow — and even after all that, every turn still asks what should be in the window right now. This piece walks the runtime discipline — attention budget, just-in-time loading, progressive disclosure, sub-agent delegation.
 lang: en
 order: 6
 ---

@@ -9,7 +9,7 @@ order: 6
 
 ## 为什么需要这一页
 
-前五页按**侧**切:发送端四页、接收端一页。但实战里的麻烦往往是**纵向贯穿**的——"一次点击发送到 DOM 更新中间究竟发生了什么"、"为什么 client 停了但 server 还在烧 token"、"resume 到底怎么落地"——这些问题哪一页都答不完整。
+前五页按**侧**切：发送端四页、接收端一页。但实战里的麻烦往往是**纵向贯穿**的——"一次点击发送到 DOM 更新中间究竟发生了什么"、"为什么 client 停了但 server 还在烧 token"、"resume 到底怎么落地"——这些问题哪一页都答不完整。
 
 本页把前五页串成一个**端到端视图**:
 
@@ -17,11 +17,11 @@ order: 6
 - 所有 `UIMessageChunk` 类型的含义和触发时机(wire 协议的唯一入口)
 - 三个真正**双端**的协议——**abort / resume / error**——只看一侧是 debug 不出来的
 
-不重复前五页的概念,只讲"合在一起怎么跑"。
+不重复前五页的概念，只讲"合在一起怎么跑"。
 
 ## 一次 sendMessage 的完整旅程
 
-以最典型的场景开始: 用户在 textarea 输入一句话,点提交。下面是点击到 DOM 更新的完整调用链。
+以最典型的场景开始： 用户在 textarea 输入一句话，点提交。下面是点击到 DOM 更新的完整调用链。
 
 ```mermaid
 sequenceDiagram
@@ -106,7 +106,7 @@ sequenceDiagram
 这是 client ↔ server 之间**唯一**的 wire 协议——每个 SSE 帧解析出来就是其中一个 type。完整 union 定义在
 `ai@6.0.134/dist/index.d.ts:2158-2273`。
 
-按作用分 7 组:
+按作用分 7 组：
 
 ### 1. 流生命周期控制
 
@@ -115,33 +115,33 @@ sequenceDiagram
 | `start`       | 流的第一个 chunk, `messageId` 和 message-level `metadata` 注入 | 创建新 assistant message 对象                     |
 | `start-step`  | agent 每步开始                                                 | 在当前 message 上开一个新 step                    |
 | `finish-step` | agent 每步结束                                                 | 触发 L3 `onStepFinish`; step 边界标记             |
-| `finish`      | 整流结束, 含 `finishReason`                                    | 触发 L3 `onFinish`; `status → ready`              |
+| `finish`      | 整流结束， 含 `finishReason`                                    | 触发 L3 `onFinish`; `status → ready`              |
 | `abort`       | 服务端收到 abort 信号后发出                                    | `onFinish({ isAbort: true, ... })`                |
-| `error`       | 服务端捕获异常, `errorText` 由 `onError` 返回值决定            | `onError(new Error(errorText))` + `isError: true` |
+| `error`       | 服务端捕获异常， `errorText` 由 `onError` 返回值决定            | `onError(new Error(errorText))` + `isError: true` |
 
 ### 2. 文本内容
 
 | type         | 含义                                   | 客户端处理                                         |
 | ------------ | -------------------------------------- | -------------------------------------------------- |
-| `text-start` | 一段文本 part 开始, `id` 标识这段 part | 在 `message.parts` push 一个 `TextUIPart`, text="" |
+| `text-start` | 一段文本 part 开始， `id` 标识这段 part | 在 `message.parts` push 一个 `TextUIPart`, text="" |
 | `text-delta` | 增量                                   | 追加到对应 id 的 `TextUIPart.text`                 |
 | `text-end`   | 本段 part 结束                         | 标记 complete (可选触发 tree-shake)                |
 
 `id`
-相同的 start/delta/end 组成一段文本。**不同 id 组成不同段**(例如模型先输出一段 → 调用工具 → 再输出一段,这就是两个不同 id 的 text
+相同的 start/delta/end 组成一段文本。**不同 id 组成不同段**(例如模型先输出一段 → 调用工具 → 再输出一段，这就是两个不同 id 的 text
 part)。
 
 ### 3. 推理 / Thinking
 
 | type                                                    | 含义                                             | 客户端处理                             |
 | ------------------------------------------------------- | ------------------------------------------------ | -------------------------------------- |
-| `reasoning-start` / `reasoning-delta` / `reasoning-end` | Anthropic `thinking` 块 / OpenAI reasoning trace | 结构和 text 一样, 但在 UI 上可折叠显示 |
+| `reasoning-start` / `reasoning-delta` / `reasoning-end` | Anthropic `thinking` 块 / OpenAI reasoning trace | 结构和 text 一样， 但在 UI 上可折叠显示 |
 
 ### 4. 工具调用
 
 | type                    | 含义                           | 客户端处理 (`ToolUIPart.state`)                                       |
 | ----------------------- | ------------------------------ | --------------------------------------------------------------------- |
-| `tool-input-start`      | 工具调用开始, 参数还在流式生成 | `state = 'input-streaming'`                                           |
+| `tool-input-start`      | 工具调用开始， 参数还在流式生成 | `state = 'input-streaming'`                                           |
 | `tool-input-delta`      | 参数文本增量 (JSON 串的一段)   | 累加到 `input` 字段的"正在生成"形态                                   |
 | `tool-input-available`  | 参数完整                       | `state = 'input-streaming' → 'input-available'`, `input` 字段解析完成 |
 | `tool-input-error`      | 参数解析失败 / schema 校验失败 | `state = 'output-error'`, `errorText` 注入                            |
@@ -150,7 +150,7 @@ part)。
 | `tool-output-error`     | 工具执行失败                   | `state = 'output-error'`                                              |
 | `tool-output-denied`    | 审批被拒                       | `state = 'approval-responded'` (denied)                               |
 
-**dynamic-tool 变体**: 如果工具是运行时发现的 (MCP / 动态注册), chunk 里会带 `dynamic: true`,客户端应该把它渲染为
+**dynamic-tool 变体**: 如果工具是运行时发现的 (MCP / 动态注册), chunk 里会带 `dynamic: true`，客户端应该把它渲染为
 `DynamicToolUIPart` (`type: 'dynamic-tool'`) 而不是 `tool-${name}` 的静态形态。
 
 ### 5. 源引用 / 文件
@@ -179,7 +179,7 @@ part)。
 
 | type               | 含义                                                              |
 | ------------------ | ----------------------------------------------------------------- |
-| `message-metadata` | 给当前 message 打元数据 (延迟到 message 级别写入, 不是 part 级别) |
+| `message-metadata` | 给当前 message 打元数据 (延迟到 message 级别写入， 不是 part 级别) |
 
 ### 总表速查
 
@@ -197,10 +197,10 @@ part)。
 
 ## Abort 双向传播 —— 最容易漏的那一环
 
-用户点 stop 按钮,或者关 tab,或者网络断。这个 signal 必须**完整地**从 client 传到 server 再传到 LLM
-provider,中间任何一环漏了都会导致:
+用户点 stop 按钮，或者关 tab，或者网络断。这个 signal 必须**完整地**从 client 传到 server 再传到 LLM
+provider，中间任何一环漏了都会导致：
 
-- 客户端显示"已停止",但服务端在继续烧 token
+- 客户端显示"已停止"，但服务端在继续烧 token
 - LLM 调用完成后写进 DB, 但用户已经走了
 - 长 tool 执行(shell / 网络请求) 无法中止
 
@@ -213,7 +213,7 @@ provider,中间任何一环漏了都会导致:
 | 漏的环                                  | 症状                                                                                        |
 | --------------------------------------- | ------------------------------------------------------------------------------------------- |
 | Client 的 `chat.stop()` 没调            | 用户按了 stop 但流继续 —— 检查 stop 按钮 handler                                            |
-| fetch 的 signal 没传                    | client 中止但 HTTP 连接还活着 —— `DefaultChatTransport` 已正确处理, 自定义 transport 容易漏 |
+| fetch 的 signal 没传                    | client 中止但 HTTP 连接还活着 —— `DefaultChatTransport` 已正确处理， 自定义 transport 容易漏 |
 | Server 没读 `request.signal`            | server 继续执行 —— **最常见的漏环**, 检查路由 handler                                       |
 | `streamText` 没接 `abortSignal`         | LLM 调用继续 —— 账单继续跑                                                                  |
 | `tool.execute` 忽略自己的 `abortSignal` | 长工具继续跑 (shell 命令、长 fetch)                                                         |
@@ -277,9 +277,9 @@ const searchTool = tool({
 
 ### 核心约束
 
-1. **chunk 必须可 replay**: 重连时要把已产生的所有 chunk 重发一遍, 然后接着推新 chunk。这要求 server 边生成边缓冲
+1. **chunk 必须可 replay**: 重连时要把已产生的所有 chunk 重发一遍， 然后接着推新 chunk。这要求 server 边生成边缓冲
 2. **chat id 必须稳定**: 客户端 mount 时 `useChat({ id })` 必须用**同一个 id**, 不然服务端找不到缓冲
-3. **存储必须跨进程可见**: 单进程内存 buffer 只能解决单 worker 重连, 多 worker 部署或 pod 重启都会丢 —— 生产用 Redis
+3. **存储必须跨进程可见**: 单进程内存 buffer 只能解决单 worker 重连， 多 worker 部署或 pod 重启都会丢 —— 生产用 Redis
    stream / Pub-Sub
 
 ### 客户端行为
@@ -291,12 +291,12 @@ useChat({
 });
 ```
 
-`DefaultChatTransport.reconnectToStream` 会向 `${api}?chatId={id}` 发 POST。如果返回 null 或空流, client 进 `ready`
-状态, 不做 replay; 如果返回有内容的流, client 按正常 stream 消费。
+`DefaultChatTransport.reconnectToStream` 会向 `${api}?chatId={id}` 发 POST。如果返回 null 或空流， client 进 `ready`
+状态， 不做 replay; 如果返回有内容的流， client 按正常 stream 消费。
 
 ### 服务端实现 (Redis Stream 方案)
 
-伪代码,核心思路:
+伪代码，核心思路：
 
 ```ts
 // POST /api/chat — 新对话
@@ -337,10 +337,10 @@ app.post("/api/chat", async (c) => {
 - Server 端每个 chunk 可带一个自增 seq number (用 Redis XADD 原生的 `id` 字段即可)
 - Client 端在 reconnect 时可以传上次收到的最后一个 seq (`?chatId=xxx&lastSeq=42`)
 - Server 只 replay `seq > lastSeq` 的
-- 这样避免重连时对 text-delta 重复应用 (text-delta 是增量, 重放两次就是 doubled 内容)
+- 这样避免重连时对 text-delta 重复应用 (text-delta 是增量， 重放两次就是 doubled 内容)
 
 `DefaultChatTransport` 的默认实现**没有**自动 seq 去重——要做精确去重需要自定义 `prepareReconnectToStreamRequest`
-和服务端路由配合。对多数场景: agent 步循环里一步一个完整 `text-start → text-delta → text-end` 块, text-end 后就持久化,
+和服务端路由配合。对多数场景： agent 步循环里一步一个完整 `text-start → text-delta → text-end` 块， text-end 后就持久化，
 client 端重建 `message.parts` 时天然能 dedupe by part `id`。
 
 ### 常见 pitfall
@@ -349,18 +349,18 @@ client 端重建 `message.parts` 时天然能 dedupe by part `id`。
 | ----------------------- | --------------------------------------- |
 | 用内存 Map 存 buffer    | 单 pod 重启就全丢                       |
 | 不设 TTL                | Redis 里越堆越多 (建议 24-48h TTL)      |
-| chatId 随机生成         | 客户端刷页就对不上, resume 永远失败     |
+| chatId 随机生成         | 客户端刷页就对不上， resume 永远失败     |
 | 重连时直接调 streamText | 绕过了 buffer, LLM 再跑一次 —— 账单翻倍 |
-| 忘了 `tee()`            | 写 buffer 就不能发客户端, 反之亦然      |
+| 忘了 `tee()`            | 写 buffer 就不能发客户端， 反之亦然      |
 
 ## Error 四种路径
 
-服务端错误到客户端 `onError` 的路径**不是一条**——有四种完全不同的传递方式,对应完全不同的网络层面行为:
+服务端错误到客户端 `onError` 的路径**不是一条**——有四种完全不同的传递方式，对应完全不同的网络层面行为：
 
 | 路径                       | 何时发生                             | HTTP 层面                   | Stream 层面                 | Client 如何收到                                                                        |
 | -------------------------- | ------------------------------------ | --------------------------- | --------------------------- | -------------------------------------------------------------------------------------- |
 | **A. 请求前置错 (4xx)**    | 鉴权失败 / 参数校验失败 / rate limit | 返回 4xx, 有 body           | 流没开始                    | `fetch` 返回 non-ok response → transport throws → `onError(new Error("HTTP 401 ..."))` |
-| **B. 请求前置错 (5xx)**    | server 启动时异常 / 依赖初始化失败   | 返回 5xx, 有 body           | 流没开始                    | 同上, 但 message 是 5xx 内容                                                           |
+| **B. 请求前置错 (5xx)**    | server 启动时异常 / 依赖初始化失败   | 返回 5xx, 有 body           | 流没开始                    | 同上， 但 message 是 5xx 内容                                                           |
 | **C. 流中错 (agent 内部)** | `streamText` 异常 / 工具异常         | HTTP 200, stream 已开始     | 发出 `error` chunk          | chunk 被 parse → `onError(new Error(errorText))` + `onFinish({ isError: true })`       |
 | **D. 连接中断**            | TCP 断 / 代理超时 / client 网络坏    | HTTP 200, stream 开始后中断 | 无 `error` / `finish` chunk | fetch reject → `onFinish({ isDisconnect: true })`                                      |
 
@@ -396,7 +396,7 @@ app.post("/api/chat", async (c) => {
 });
 ```
 
-**路径 C** (流中错): 走 `onError` 序列化器:
+**路径 C** (流中错): 走 `onError` 序列化器：
 
 ```ts
 const result = streamText({...});
@@ -420,18 +420,18 @@ return result.toUIMessageStreamResponse({
 
 | 情形           | 策略               | 实现                                                              |
 | -------------- | ------------------ | ----------------------------------------------------------------- |
-| `isAbort`      | 不做事,用户主动的  | `onFinish` 里什么都不干                                           |
-| `isDisconnect` | 暴露重连           | 显示"重连?"按钮, 调 `resumeStream()`                              |
-| `isError`      | 显示错误, 可选回滚 | `onError` + `setMessages` 去掉最后一条 user msg                   |
+| `isAbort`      | 不做事，用户主动的  | `onFinish` 里什么都不干                                           |
+| `isDisconnect` | 暴露重连           | 显示"重连？"按钮， 调 `resumeStream()`                              |
+| `isError`      | 显示错误， 可选回滚 | `onError` + `setMessages` 去掉最后一条 user msg                   |
 | 路径 A / B     | 表单错误提示       | `onError` 里判断 `error.message` 来区分 (或服务端返回结构化 JSON) |
 
 ## SSE 环境层陷阱
 
-流式 SSE 对网络路径上的**每一层**都有要求。生产部署时这些层容易出问题:
+流式 SSE 对网络路径上的**每一层**都有要求。生产部署时这些层容易出问题：
 
 ### 反向代理缓冲
 
-nginx 默认会缓冲 response,直到收完一定字节才发。SSE 流被缓冲 = client 看到的是"一次性一大堆"而不是"陆续小块"。
+nginx 默认会缓冲 response，直到收完一定字节才发。SSE 流被缓冲 = client 看到的是"一次性一大堆"而不是"陆续小块"。
 
 ```nginx
 location /api/chat {
@@ -460,7 +460,7 @@ return result.toUIMessageStreamResponse({
 
 ### Service Worker
 
-如果你的 app 注册了 PWA service worker, 它可能把 POST 请求缓存或重放。显式排除 `/api/chat` 路径:
+如果你的 app 注册了 PWA service worker, 它可能把 POST 请求缓存或重放。显式排除 `/api/chat` 路径：
 
 ```js
 self.addEventListener("fetch", (event) => {
@@ -473,12 +473,12 @@ self.addEventListener("fetch", (event) => {
 
 ### 浏览器连接数
 
-HTTP/1.1 每个 origin 最多 6 个并发连接。SSE 流本身占一个, 页面里再用 XHR 拉数据容易撞上限。部署用 HTTP/2 或 HTTP/3
+HTTP/1.1 每个 origin 最多 6 个并发连接。SSE 流本身占一个， 页面里再用 XHR 拉数据容易撞上限。部署用 HTTP/2 或 HTTP/3
 (Vercel / Cloudflare 默认都是) 避免。
 
 ### 负载均衡器超时
 
-AWS ALB / nginx / Cloudflare 的默认 idle timeout 一般 60s - 5min。一个 agent 跑长任务(10+ 分钟) 可能超时断连。要么:
+AWS ALB / nginx / Cloudflare 的默认 idle timeout 一般 60s - 5min。一个 agent 跑长任务(10+ 分钟) 可能超时断连。要么：
 
 - 调大 LB idle timeout
 - 或让 server 每隔 15-30s 主动 flush 一个 no-op 事件(例如 transient `data-heartbeat`)保持连接活跃

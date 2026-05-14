@@ -253,6 +253,6 @@ Tempo。
 
 - [可观测面板](/docs/zh-cn/operations/dashboards) — 当前内置的 4 个核心 Dashboard 和判读标准
 - [本地 dev 接入 Grafana Cloud](/docs/zh-cn/operations/local-dev) — Dev 机通过 pino-loki opt-in 直接推日志
-- [Context Compaction](/docs/zh-cn/architecture/compaction)
+- [Context Compaction](/docs/zh-cn/agent/compaction)
   — 压缩边界如何影响 cache 断点设计（`cache.breakpoints_placed` 事件的由来）
 - [prepareStep 语义](/docs/zh-cn/ai-sdk/prepare-step) — `stream.step_finished` 事件产生的位置

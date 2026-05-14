@@ -1,8 +1,7 @@
 ---
 title: 概述
 description:
-  所有读者：从 Prompt Engineering 到 Context Engineering 的转变 — 为什么 Agent
-  的注意力预算是稀缺资源，三支柱（提示词、记忆、上下文生命周期）如何组合
+  从 Prompt Engineering 到 Context Engineering 的转变 — Agent 的注意力预算是稀缺资源，决定结果的不再是单条指令写得多妙，而是窗口里的整体配置。本篇展开三支柱：提示词、记忆、上下文生命周期。
 lang: zh-cn
 order: 1
 ---
@@ -131,7 +130,7 @@ prompt 回归、记忆命中率、上下文占用。把它们当**工程件**对
 7. **[从案例到范式](/docs/zh-cn/context-engineering/paradigm)**
    ——从那次精读蒸馏出的**方法**：10 步设计流程，以及同一套不变量如何从**单体 prompt 延伸到运行时装配的组合式架构**。
 
-如果你想了解 Zapvol 的具体实现（压缩层级、记忆服务、prompt registry），请看 [架构](/docs/zh-cn/architecture/overview)
+如果你想了解 Zapvol 的具体实现（压缩层级、记忆服务、prompt registry），请看 [架构](/docs/zh-cn/agent/overview)
 —本章讲的是**设计理论**，不是代码走读。
 
 ---

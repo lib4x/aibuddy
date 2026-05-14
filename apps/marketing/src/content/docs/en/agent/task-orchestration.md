@@ -8,7 +8,7 @@ order: 3
 
 ## Overview
 
-The Task Orchestrator is the concrete host that runs the [Agent Engine](/docs/en/architecture/agent-engine) over HTTP.
+The Task Orchestrator is the concrete host that runs the [Agent Engine](/docs/en/agent/agent-engine) over HTTP.
 The agent engine is platform-agnostic and lives in `@zapvol/backend`; the orchestrator is the server-only shell around
 it that adds everything HTTP plus multi-tenancy requires.
 
@@ -28,7 +28,7 @@ Orchestrator source: `apps/server/src/services/task-orchestrator.ts`. Desktop ha
 
 The orchestrator never touches LLM mechanics. It assembles the `ZapvolContext`, injects dependencies, hands control to
 `runAgentStream`, and persists the result. Everything inside the agent stream is documented separately in
-[Agent Engine](/docs/en/architecture/agent-engine) and its subsystem pages.
+[Agent Engine](/docs/en/agent/agent-engine) and its subsystem pages.
 
 ---
 
@@ -205,7 +205,7 @@ A `finally` block releases process-wide resources — all regardless of success 
 3. **Release lock** — `releaseTaskLock(taskId)`.
 4. **Buffer SSE for resume** (SSE path only) — `consumeSseStream` tees outgoing bytes into Redis Streams. Clients that
    drop mid-stream can call `resumeStream(taskId)` to replay and continue. See
-   [Streaming Architecture → Resumable SSE](/docs/en/architecture/streaming). The WebSocket path skips this; dropped WS
+   [Streaming Architecture → Resumable SSE](/docs/en/agent/streaming). The WebSocket path skips this; dropped WS
    clients refetch DB history on reconnect.
 
 ### Transport split — `buildUiStream` + two wrappers
@@ -220,7 +220,7 @@ wrappers around `buildUiStream` choose how to deliver frames:
 
 All phases ①–⑤ run identically under both wrappers — lock, session, agent run, finalize, cleanup are transport-blind.
 Only the outermost framing differs. See
-[Streaming Architecture → Task Transport](/docs/en/architecture/streaming#task-transport--sse-default-vs-websocket-opt-in).
+[Streaming Architecture → Task Transport](/docs/en/agent/streaming#task-transport--sse-default-vs-websocket-opt-in).
 
 ### Abort — real Stop, not just a DB flag
 
@@ -379,10 +379,10 @@ desktop, where inline jobs make the cost of retention most visible.
 
 ## Related docs
 
-- [Agent Engine](/docs/en/architecture/agent-engine) — ReAct loop, subsystems, architectural mapping
-- [Context Compaction](/docs/en/architecture/compaction) — how `checkpoint` is used + how `endState` indices are
+- [Agent Engine](/docs/en/agent/agent-engine) — ReAct loop, subsystems, architectural mapping
+- [Context Compaction](/docs/en/agent/compaction) — how `checkpoint` is used + how `endState` indices are
   persisted and restored
-- [Streaming Architecture](/docs/en/architecture/streaming) — resumable SSE protocol
-- [Background Job Queue](/docs/en/architecture/background-jobs) — BullMQ vs inline, closure semantics
-- [Agent Team](/docs/en/architecture/agent-team) — the registry-based service lookup pattern
-- [Memory System](/docs/en/architecture/memory-system) — memory sandbox lifecycle + the `memory.extract` job
+- [Streaming Architecture](/docs/en/agent/streaming) — resumable SSE protocol
+- [Background Job Queue](/docs/en/agent/background-jobs) — BullMQ vs inline, closure semantics
+- [Agent Team](/docs/en/agent/agent-team) — the registry-based service lookup pattern
+- [Memory System](/docs/en/agent/memory-system) — memory sandbox lifecycle + the `memory.extract` job

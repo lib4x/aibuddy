@@ -38,13 +38,13 @@ order: 1
 
 41% 的成本用于重复发送历史对话。Agent 每执行一步，前序所有步骤的 user message、assistant message、tool result 均作为 input 重新发送。12 步累计后，history input 达到 26.4K——约为 model output 的 9 倍、system prompt 的 10 倍。
 
-**累计成本随步骤数 O(n²) 增长**：第 N 步需重发前 N-1 步全部历史，总和为 `1 + 2 + ... + (n-1)`。几乎所有成熟 agent 产品都有 prompt compaction 这一独立机制（参考实现：[compaction](/docs/zh-cn/architecture/compaction)）——未启用历史压缩时，账单按任务长度的平方放大。
+**累计成本随步骤数 O(n²) 增长**：第 N 步需重发前 N-1 步全部历史，总和为 `1 + 2 + ... + (n-1)`。几乎所有成熟 agent 产品都有 prompt compaction 这一独立机制（参考实现：[compaction](/docs/zh-cn/agent/compaction)）——未启用历史压缩时，账单按任务长度的平方放大。
 
 ### 静态前缀的 cache 命中收益显著
 
 System prompt 部分若未启用 cache，理论成本为 `$3 × 30K / 1M = $0.09`；启用 cache 后实际成本 $0.018——**节省约 80%**。Tool descriptions 同理。
 
-[prompt-system](/docs/zh-cn/architecture/prompt-system) 将所有每步重复的内容前置即基于此考量，使 Anthropic / OpenAI 的 prompt cache 从第二步开始命中。Cache 命中率是连续变量而非二值开关：**从 60% 提升至 80% 的节省幅度通常大于手动缩减 prompt 的节省幅度**，因为该百分比作用于整段静态前缀，而手动缩减仅能减少局部内容。
+[prompt-system](/docs/zh-cn/agent/prompt-system) 将所有每步重复的内容前置即基于此考量，使 Anthropic / OpenAI 的 prompt cache 从第二步开始命中。Cache 命中率是连续变量而非二值开关：**从 60% 提升至 80% 的节省幅度通常大于手动缩减 prompt 的节省幅度**，因为该百分比作用于整段静态前缀，而手动缩减仅能减少局部内容。
 
 ### Output 单价为 input 的 5 倍
 
@@ -71,5 +71,5 @@ Tier 系统的本质即模型预算的分层：Lite 默认配置 Haiku，覆盖�
 ## 后续阅读
 
 - 成本上限设置与 ROI 测算：[controls-and-roi](/docs/zh-cn/economics/controls-and-roi)
-- History 失控机制与压缩策略实现：[compaction](/docs/zh-cn/architecture/compaction)、[memory-system](/docs/zh-cn/architecture/memory-system)
+- History 失控机制与压缩策略实现：[compaction](/docs/zh-cn/agent/compaction)、[memory-system](/docs/zh-cn/agent/memory-system)
 - 实际环境的真实数据：Grafana 的 `agent_token_usage` 面板（[operations/dashboards](/docs/zh-cn/operations/dashboards)）
