@@ -1,7 +1,6 @@
 ---
 title: 扩张机制
-description:
-  Agent 产品的三种扩张路径——seat-based、workflow-based、capacity-based 的适用场景与组合策略。
+description: Agent 产品的三种扩张路径——seat-based、workflow-based、capacity-based 的适用场景与组合策略。
 lang: zh-cn
 order: 2
 ---
@@ -65,13 +64,13 @@ Agent 产品有三种扩张路径，其中**workflow-based 是 agent 独有的**
 
 哪些客户会扩张？以下信号同时出现时，扩张概率显著上升：
 
-| 信号                          | 解读                                  |
-| ----------------------------- | ------------------------------------- |
-| 单用户工作流数 > 3            | 用户已发现 agent 多场景价值           |
-| 月任务数接近 tier 上限 80%    | 容量扩张时间窗已开                    |
-| 任务完成率 > 90%              | agent 在该用户工作流上质量稳定        |
-| 7 日回访率 > 60%              | 用户已形成使用习惯                    |
-| 出现"重复使用同工作流"模式     | 工作流已嵌入用户日常                  |
+| 信号                       | 解读                           |
+| -------------------------- | ------------------------------ |
+| 单用户工作流数 > 3         | 用户已发现 agent 多场景价值    |
+| 月任务数接近 tier 上限 80% | 容量扩张时间窗已开             |
+| 任务完成率 > 90%           | agent 在该用户工作流上质量稳定 |
+| 7 日回访率 > 60%           | 用户已形成使用习惯             |
+| 出现"重复使用同工作流"模式 | 工作流已嵌入用户日常           |
 
 四项以上同时出现的客户：销售主动接触升级；不到三项的客户：避免推销，先优化产品体验。
 
@@ -90,7 +89,8 @@ NDR（Net Dollar Retention）= 同一队列客户上期 vs 当期收入比。
 
 Agent 产品：可以做到 150-200% NDR——但其中相当部分来自 workflow + capacity 扩张，不是 seat 扩张。投资人评估时需要拆开看：
 
-- 高 NDR 但全靠 capacity 扩张：风险在于客户撞上限就升级，但实际单任务毛利可能恶化（参 [metrics/unit-economics](/docs/zh-cn/metrics/unit-economics)）
+- 高 NDR 但全靠 capacity 扩张：风险在于客户撞上限就升级，但实际单任务毛利可能恶化（参
+  [metrics/unit-economics](/docs/zh-cn/metrics/unit-economics)）
 - 高 NDR 主要靠 workflow 扩张：最健康的形态，反映 agent 在客户业务中渗透深
 - 高 NDR 主要靠 seat 扩张：传统 SaaS 模式，但 agent 产品如果只有这条曲线说明产品本身渗透度不足
 

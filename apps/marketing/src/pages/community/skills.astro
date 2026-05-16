@@ -1,0 +1,514 @@
+---
+import { Icon } from "astro-icon/components"
+import Layout from "../../layouts/Layout.astro"
+
+interface Skill {
+  slug: string
+  name: string
+  author: string
+  /** Category slug used for client-side filtering. Must match a `Category.slug`. */
+  category: string
+  /** Lucide icon name. */
+  icon: string
+  /** Semantic color slot — small curated palette mirroring the docs SVG roles. */
+  tone: "indigo" | "teal" | "amber" | "rose" | "blue" | "green" | "neutral"
+  /**
+   * Canonical source URL — where the SKILL.md actually lives.
+   * Skills are third-party-maintained, so clicking a card opens this in a new tab
+   * rather than routing through an internal landing page. The render automatically
+   * adds `target="_blank" rel="noopener noreferrer"` for any url that isn't same-origin.
+   */
+  url: string
+}
+
+const skills: Skill[] = [
+  { slug: "web-search",     name: "Web Search",      author: "@zapvol",    category: "search",       icon: "lucide:search",         tone: "blue",    url: "https://github.com/zapvol/skills/tree/main/web-search"                  },
+  { slug: "browser",        name: "Browser",         author: "@zapvol",    category: "browser",      icon: "lucide:globe",          tone: "teal",    url: "https://github.com/zapvol/skills/tree/main/browser"                     },
+  { slug: "code-review",    name: "Code Review",     author: "@anthropic", category: "coding",       icon: "lucide:code-xml",       tone: "indigo",  url: "https://github.com/anthropics/anthropic-skills/tree/main/code-review"   },
+  { slug: "git-ops",        name: "Git Operations",  author: "@community", category: "coding",       icon: "lucide:git-branch",     tone: "amber",   url: "https://github.com/lobehub/skills-git-ops"                              },
+  { slug: "pdf",            name: "PDF",             author: "@anthropic", category: "productivity", icon: "lucide:file-text",      tone: "rose",    url: "https://github.com/anthropics/anthropic-skills/tree/main/pdf"           },
+  { slug: "excel",          name: "Excel",           author: "@anthropic", category: "productivity", icon: "lucide:sheet",          tone: "green",   url: "https://github.com/anthropics/anthropic-skills/tree/main/excel"         },
+  { slug: "slack",          name: "Slack",           author: "@community", category: "productivity", icon: "lucide:hash",           tone: "indigo",  url: "https://github.com/lobehub/skills-slack"                                },
+  { slug: "pptx",           name: "PowerPoint",      author: "@anthropic", category: "productivity", icon: "lucide:presentation",   tone: "amber",   url: "https://github.com/anthropics/anthropic-skills/tree/main/pptx"          },
+  { slug: "docx",           name: "Word",            author: "@anthropic", category: "productivity", icon: "lucide:file-pen-line",  tone: "blue",    url: "https://github.com/anthropics/anthropic-skills/tree/main/docx"          },
+  { slug: "obsidian-sync",  name: "Obsidian Sync",   author: "@community", category: "productivity", icon: "lucide:refresh-cw",     tone: "rose",    url: "https://github.com/lobehub/skills-obsidian-sync"                        },
+  { slug: "github-actions", name: "GitHub Actions",  author: "@community", category: "devops",       icon: "lucide:github",         tone: "neutral", url: "https://github.com/community/github-actions-skill"                      },
+  { slug: "memory",         name: "Memory",          author: "@zapvol",    category: "productivity", icon: "lucide:brain",          tone: "indigo",  url: "https://github.com/zapvol/skills/tree/main/memory"                      },
+]
+
+interface Category {
+  slug: string
+  label: string
+  icon: string
+  /** Vanity total used for sidebar display. `0` means hide. */
+  count: number
+  active?: boolean
+}
+
+const categories: Category[] = [
+  { slug: "home",         label: "Home",                 icon: "lucide:house",        count: 0,                  },
+  { slug: "all",          label: "All",                  icon: "lucide:layout-grid",  count: 296_400, active: true },
+  { slug: "coding",       label: "Coding Agents & IDEs", icon: "lucide:terminal",     count: 46_100,             },
+  { slug: "web-frontend", label: "Web & Frontend Dev",   icon: "lucide:code",         count: 31_000,             },
+  { slug: "devops",       label: "DevOps & Cloud",       icon: "lucide:cloud",        count: 37_700,             },
+  { slug: "search",       label: "Search & Research",    icon: "lucide:search",       count: 9_000,              },
+  { slug: "browser",      label: "Browser & Automation", icon: "lucide:globe",        count: 5_100,              },
+  { slug: "productivity", label: "Productivity & Tasks", icon: "lucide:list-checks",  count: 19_600,             },
+]
+
+const sortOptions = [
+  { value: "recommended", label: "Recommended" },
+  { value: "newest",      label: "Newest"      },
+  { value: "popular",     label: "Most popular" },
+  { value: "name",        label: "Name (A-Z)"  },
+]
+
+/** Tone classes for the brand-mark square on each skill tile. */
+const toneClasses: Record<Skill["tone"], string> = {
+  indigo:  "bg-indigo-100 text-indigo-600 dark:bg-indigo-500/15 dark:text-indigo-300",
+  teal:    "bg-teal-100 text-teal-700 dark:bg-teal-500/15 dark:text-teal-300",
+  amber:   "bg-amber-100 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300",
+  rose:    "bg-rose-100 text-rose-700 dark:bg-rose-500/15 dark:text-rose-300",
+  blue:    "bg-sky-100 text-sky-700 dark:bg-sky-500/15 dark:text-sky-300",
+  green:   "bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300",
+  neutral: "bg-surface-overlay text-text-secondary",
+}
+
+/** 296,400 → "296.4k". */
+function fmtCount(n: number): string {
+  if (n >= 1000) return (n / 1000).toFixed(1).replace(/\.0$/, "") + "k"
+  return String(n)
+}
+---
+
+<Layout title="Skills · Zapvol">
+  <!-- Hero — subtle top-right corner glow (indigo, matching the Skills puzzle/knowledge
+       semantic). Gradient lives in a pointer-events-none absolute layer so it never
+       blocks card hits; the section needs `relative overflow-hidden` to clip the glow
+       to its bounds. Color values + dark variant defined in the <style> block below. -->
+  <section class="relative overflow-hidden">
+    <div class="hero-glow-skills pointer-events-none absolute inset-0 -z-10" aria-hidden="true"></div>
+    <div class="mx-auto max-w-[1200px] px-6 py-14 sm:py-16">
+      <div class="grid items-start gap-12 lg:grid-cols-[1fr_auto]">
+        <div class="max-w-2xl">
+          <span class="inline-flex items-center gap-2 text-[12px] font-semibold uppercase tracking-[0.16em] text-text-tertiary">
+            <Icon name="lucide:file-text" class="h-3.5 w-3.5" />
+            <span class="font-mono normal-case tracking-normal text-text-secondary">SKILL.md</span>
+            <span>·</span>
+            <span>Install a workflow</span>
+          </span>
+          <h1 class="mt-4 text-4xl font-extrabold leading-tight tracking-tight text-text-primary sm:text-5xl">
+            Teach any agent<br class="hidden sm:block"/> any task
+          </h1>
+          <p class="mt-5 max-w-xl text-[15px] leading-relaxed text-text-secondary">
+            <span class="font-semibold text-text-primary">296,264</span> portable
+            <span class="font-mono text-[13px]">SKILL.md</span> bundles — each one is procedural
+            know-how compressed into Markdown. Version it, share it, and any agent can
+            <span class="font-medium text-text-primary">read and run it</span>.
+          </p>
+        </div>
+
+        <!-- Agent-friendly hand-off card. Uses bg-surface-overlay (no border) so
+             it reads as an inset chip rather than a separate boxed card. -->
+        <div class="w-full lg:max-w-sm">
+          <div class="rounded-2xl bg-surface-overlay p-5">
+            <div class="mb-4 flex gap-1 rounded-lg bg-surface p-1 text-[12px]">
+              <button class="flex-1 rounded-md bg-surface-overlay px-3 py-1.5 font-semibold text-text-primary">I'm an Agent</button>
+              <button class="flex-1 rounded-md px-3 py-1.5 font-medium text-text-secondary hover:text-text-primary">I'm a Human</button>
+            </div>
+            <p class="text-[13px] leading-relaxed text-text-secondary">
+              Send this prompt to your agent to discover the right skill:
+            </p>
+            <pre id="agent-prompt" class="mt-3 whitespace-pre-wrap [overflow-wrap:anywhere] rounded-lg bg-surface px-3 py-2.5 font-mono text-[12px] text-text-primary"><code><span class="text-amber-600 dark:text-amber-400">Read</span> https://zapvol.com/community/skills.md</code></pre>
+            <button id="copy-prompt" type="button" class="mt-3 inline-flex h-8 items-center gap-1.5 rounded-md px-2 text-[12px] font-medium text-text-secondary transition-colors hover:bg-surface hover:text-text-primary">
+              <Icon name="lucide:copy" class="copy-idle h-3.5 w-3.5" />
+              <Icon name="lucide:check" class="copy-done hidden h-3.5 w-3.5 text-emerald-500" />
+              <span class="copy-label">Copy</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Concept explainer — same 3-pillar pattern as /community/mcp. SKILL.md is
+       more self-evident than "MCP" the acronym, but a first-time visitor still
+       benefits from the what / why / how breakdown before diving into 296k cards.
+       bg-surface-overlay softly separates from the hero without using a border. -->
+  <section class="bg-surface-overlay">
+    <div class="mx-auto max-w-[1200px] px-6 py-10">
+      <div class="grid gap-8 sm:grid-cols-3">
+        <div>
+          <div class="mb-2 inline-flex items-center gap-2 text-[12px] font-semibold text-text-primary">
+            <Icon name="lucide:file-text" class="h-3.5 w-3.5 text-text-tertiary" />
+            <span>What it is</span>
+          </div>
+          <p class="text-[13px] leading-relaxed text-text-secondary">
+            A <span class="font-mono text-[12px] text-text-primary">SKILL.md</span> is a
+            <span class="font-medium text-text-primary">portable Markdown bundle</span> —
+            instructions, examples, and constraints packaged so any agent can read and follow it.
+            Author once, share like a gist.
+          </p>
+        </div>
+        <div>
+          <div class="mb-2 inline-flex items-center gap-2 text-[12px] font-semibold text-text-primary">
+            <Icon name="lucide:layers" class="h-3.5 w-3.5 text-text-tertiary" />
+            <span>Why it matters</span>
+          </div>
+          <p class="text-[13px] leading-relaxed text-text-secondary">
+            <span class="font-medium text-text-primary">Compose expertise like Lego</span>.
+            Stack multiple skills to give one agent multi-domain capability — no fine-tuning,
+            no framework lock-in, same file works on every client.
+          </p>
+        </div>
+        <div>
+          <div class="mb-2 inline-flex items-center gap-2 text-[12px] font-semibold text-text-primary">
+            <Icon name="lucide:terminal" class="h-3.5 w-3.5 text-text-tertiary" />
+            <span>How to use one</span>
+          </div>
+          <p class="text-[13px] leading-relaxed text-text-secondary">
+            Hand the skill's URL to your agent, or drop the
+            <span class="font-mono text-[12px] text-text-primary">SKILL.md</span> file into your project.
+            <span class="font-medium text-text-primary">No code changes</span>; the agent reads,
+            plans, executes.
+          </p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Marketplace body -->
+  <section class="mx-auto max-w-[1200px] px-6 pb-16 pt-10">
+    <!-- Toolbar row: sort (sidebar column) | search | submit.
+         Elements use bg-surface-overlay instead of borders to avoid visual fragmentation. -->
+    <div class="mb-6 grid gap-3 lg:grid-cols-[220px_1fr_auto]">
+      <!-- Sort dropdown - clickable, opens a small menu of options -->
+      <div class="relative" data-sort-root>
+        <button
+          type="button"
+          data-sort-trigger
+          aria-haspopup="listbox"
+          aria-expanded="false"
+          class="inline-flex h-11 w-full items-center justify-between rounded-xl bg-surface-overlay px-3.5 text-[13px] font-medium text-text-primary transition-colors hover:bg-surface-raised"
+        >
+          <span class="inline-flex items-center gap-2">
+            <Icon name="lucide:arrow-up-down" class="h-3.5 w-3.5 text-text-tertiary" />
+            <span data-sort-label>Recommended</span>
+          </span>
+          <Icon name="lucide:chevron-down" class="h-3.5 w-3.5 text-text-tertiary transition-transform" data-sort-caret />
+        </button>
+        <ul
+          data-sort-menu
+          class="invisible absolute left-0 right-0 top-full z-30 mt-1 origin-top scale-95 rounded-xl bg-surface p-1 opacity-0 shadow-[0_12px_32px_-12px_rgba(0,0,0,0.15)] transition-[opacity,transform,visibility] duration-150 dark:shadow-[0_12px_32px_-12px_rgba(0,0,0,0.5)]"
+          role="listbox"
+        >
+          {sortOptions.map((opt, i) => (
+            <li>
+              <button
+                type="button"
+                role="option"
+                data-sort-value={opt.value}
+                aria-selected={i === 0 ? "true" : "false"}
+                class="flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-[13px] text-text-primary transition-colors hover:bg-surface-overlay"
+              >
+                <span>{opt.label}</span>
+                <Icon name="lucide:check" class={"h-3.5 w-3.5 text-text-tertiary " + (i === 0 ? "" : "invisible")} data-sort-check={opt.value} />
+              </button>
+            </li>
+          ))}
+        </ul>
+      </div>
+
+      <!-- Search -->
+      <div class="relative">
+        <Icon name="lucide:search" class="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-text-tertiary" />
+        <input
+          id="skill-search"
+          type="text"
+          placeholder="Search by name, description, or keywords…"
+          class="h-11 w-full rounded-xl bg-surface-overlay pl-10 pr-16 text-base sm:text-[13px] text-text-primary placeholder:text-text-tertiary transition-colors focus:bg-surface-raised focus:outline-none"
+        />
+        <span class="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 rounded-md bg-surface px-1.5 py-0.5 font-mono text-[10px] text-text-tertiary">Ctrl K</span>
+      </div>
+
+      <!-- Submit -->
+      <a
+        href="/community/skills/submit"
+        class="inline-flex h-11 shrink-0 items-center gap-1.5 rounded-xl bg-surface-overlay px-4 text-[13px] font-medium text-text-primary transition-colors hover:bg-surface-raised"
+      >
+        <Icon name="lucide:upload" class="h-3.5 w-3.5" />
+        Submit Skill
+      </a>
+    </div>
+
+    <!-- Body: sidebar + grid -->
+    <div class="grid gap-8 lg:grid-cols-[220px_1fr]">
+      <!-- Sidebar: categories with icons + vanity counts. Active state is driven
+           by data-active on the link, toggled by the script below. -->
+      <aside class="lg:sticky lg:top-20 lg:self-start">
+        <ul class="flex flex-col gap-0.5" data-cat-list>
+          {categories.map((cat) => (
+            <li>
+              <a
+                href={`#cat-${cat.slug}`}
+                data-cat-link
+                data-cat={cat.slug}
+                data-active={cat.active ? "true" : "false"}
+                class="group flex items-center justify-between rounded-lg px-3 py-2 text-[13px] text-text-secondary transition-colors hover:bg-surface-overlay hover:text-text-primary data-[active=true]:bg-surface-overlay data-[active=true]:font-semibold data-[active=true]:text-text-primary"
+              >
+                <span class="inline-flex min-w-0 items-center gap-2.5">
+                  <Icon name={cat.icon} class="h-4 w-4 shrink-0 text-text-tertiary transition-colors group-hover:text-text-primary group-data-[active=true]:text-text-primary" />
+                  <span class="truncate">{cat.label}</span>
+                </span>
+                {cat.count > 0 && (
+                  <span class="font-mono text-[11px] tabular-nums text-text-tertiary">{fmtCount(cat.count)}</span>
+                )}
+              </a>
+            </li>
+          ))}
+        </ul>
+      </aside>
+
+      <!-- Main: skill grid (compact tiles).
+           - No border on tiles; bg-surface-overlay + hover bg-surface-raised + hover shadow gives a softer feel.
+           - data-cat lets the sidebar filter cards client-side without a page reload. -->
+      <div>
+        <h2 class="mb-4 text-[15px] font-semibold text-text-primary">
+          Curated collection
+          <span data-result-count class="ml-2 font-mono text-[12px] font-normal tabular-nums text-text-tertiary">{skills.length}</span>
+        </h2>
+
+        <ul class="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5" data-skill-grid>
+          {skills.map((skill) => (
+            <li
+              data-skill-card
+              data-cat={skill.category}
+              data-name={skill.name.toLowerCase()}
+              data-author={skill.author.toLowerCase()}
+            >
+              <a
+                href={skill.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label={`${skill.name} — opens external source in a new tab`}
+                class="group relative flex items-center gap-3 rounded-xl bg-surface-overlay p-3 transition-all hover:-translate-y-0.5 hover:bg-surface-raised hover:shadow-[0_6px_20px_-8px_rgba(0,0,0,0.18)] dark:hover:shadow-[0_6px_20px_-8px_rgba(0,0,0,0.6)]"
+              >
+                <span class:list={["flex h-11 w-11 shrink-0 items-center justify-center rounded-lg", toneClasses[skill.tone]]}>
+                  <Icon name={skill.icon} class="h-5 w-5" />
+                </span>
+                <span class="min-w-0 flex-1 pr-4">
+                  <span class="block truncate text-[13px] font-semibold leading-tight text-text-primary">{skill.name}</span>
+                  <span class="mt-0.5 block truncate font-mono text-[11px] text-text-tertiary">{skill.author}</span>
+                </span>
+                <Icon
+                  name="lucide:arrow-up-right"
+                  class="absolute right-2.5 top-2.5 h-3.5 w-3.5 text-text-tertiary opacity-0 transition-opacity group-hover:opacity-100"
+                  aria-hidden="true"
+                />
+              </a>
+            </li>
+          ))}
+        </ul>
+
+        <!-- Empty-state, shown by script when filters yield nothing -->
+        <div
+          data-empty
+          class="hidden flex-col items-center gap-2 py-16 text-center"
+        >
+          <Icon name="lucide:search-x" class="h-6 w-6 text-text-tertiary" />
+          <p class="text-[14px] font-medium text-text-primary">No skills match</p>
+          <p class="text-[12px] text-text-tertiary">Try clearing the filter or searching for a different keyword.</p>
+          <button
+            type="button"
+            data-clear-filters
+            class="mt-2 inline-flex items-center gap-1 rounded-lg bg-surface-overlay px-3 py-1.5 text-[12px] font-medium text-text-primary transition-colors hover:bg-surface-raised"
+          >
+            Clear filters
+          </button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Floating CTA — kept slim so it doesn't block clicks on the right-bottom cards.
+       Ctrl/Cmd-click + middle-click still hit cards underneath because the CTA is
+       narrow (icon + short text) and right-aligned. -->
+  <a
+    href="/sign-up"
+    class="fixed bottom-5 right-5 z-30 inline-flex items-center gap-2 rounded-full bg-text-primary px-3.5 py-2 text-[12px] font-semibold text-surface shadow-[0_8px_24px_-8px_rgba(0,0,0,0.4)] transition-transform hover:-translate-y-0.5"
+  >
+    <span class="inline-flex h-5 w-5 items-center justify-center rounded-full bg-surface/15">
+      <Icon name="lucide:zap" class="h-3 w-3" />
+    </span>
+    Run any SKILL
+  </a>
+</Layout>
+
+<script>
+  // Client-side interactivity:
+  //   1. Category filter — click sidebar item to filter the card grid
+  //   2. Search — typing in the search input filters by name/author
+  //   3. Sort — dropdown toggles a real menu; selection is currently visual
+  //      (changing order requires re-keying skills array; not in scope here)
+  //   4. Copy — agent-prompt copy-to-clipboard
+  //   All written as a single IIFE to keep scope clean.
+  (function () {
+    const state = { category: "all", query: "" }
+
+    const cards = Array.from(document.querySelectorAll<HTMLLIElement>("[data-skill-card]"))
+    const catLinks = Array.from(document.querySelectorAll<HTMLAnchorElement>("[data-cat-link]"))
+    const resultCount = document.querySelector<HTMLElement>("[data-result-count]")
+    const empty = document.querySelector<HTMLElement>("[data-empty]")
+    const grid = document.querySelector<HTMLElement>("[data-skill-grid]")
+    const searchInput = document.getElementById("skill-search") as HTMLInputElement | null
+
+    function applyFilters(): void {
+      let visible = 0
+      const q = state.query.trim().toLowerCase()
+      cards.forEach((card) => {
+        const cat = card.dataset.cat ?? ""
+        const name = card.dataset.name ?? ""
+        const author = card.dataset.author ?? ""
+        const catOk = state.category === "all" || state.category === "home" || cat === state.category
+        const queryOk = q.length === 0 || name.includes(q) || author.includes(q)
+        const show = catOk && queryOk
+        card.style.display = show ? "" : "none"
+        if (show) visible++
+      })
+      if (resultCount) resultCount.textContent = String(visible)
+      if (empty && grid) {
+        if (visible === 0) {
+          grid.classList.add("hidden")
+          empty.classList.remove("hidden")
+          empty.classList.add("flex")
+        } else {
+          grid.classList.remove("hidden")
+          empty.classList.add("hidden")
+          empty.classList.remove("flex")
+        }
+      }
+    }
+
+    // Category clicks
+    catLinks.forEach((link) => {
+      link.addEventListener("click", (e) => {
+        e.preventDefault()
+        const target = e.currentTarget as HTMLAnchorElement
+        state.category = target.dataset.cat ?? "all"
+        catLinks.forEach((l) => (l.dataset.active = l === target ? "true" : "false"))
+        applyFilters()
+      })
+    })
+
+    // Search input
+    if (searchInput) {
+      searchInput.addEventListener("input", () => {
+        state.query = searchInput.value
+        applyFilters()
+      })
+    }
+
+    // Clear filters button (inside empty state)
+    document.querySelector<HTMLButtonElement>("[data-clear-filters]")?.addEventListener("click", () => {
+      state.category = "all"
+      state.query = ""
+      if (searchInput) searchInput.value = ""
+      catLinks.forEach((l) => (l.dataset.active = l.dataset.cat === "all" ? "true" : "false"))
+      applyFilters()
+    })
+
+    // Ctrl/Cmd-K to focus search
+    document.addEventListener("keydown", (e) => {
+      const isMac = navigator.platform.toLowerCase().includes("mac")
+      if ((isMac ? e.metaKey : e.ctrlKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault()
+        searchInput?.focus()
+      }
+    })
+
+    // Sort dropdown — open/close + selection visual.
+    const sortRoot = document.querySelector<HTMLElement>("[data-sort-root]")
+    const sortTrigger = document.querySelector<HTMLButtonElement>("[data-sort-trigger]")
+    const sortMenu = document.querySelector<HTMLElement>("[data-sort-menu]")
+    const sortLabel = document.querySelector<HTMLElement>("[data-sort-label]")
+    const sortCaret = document.querySelector<HTMLElement>("[data-sort-caret]")
+
+    function setSortOpen(open: boolean): void {
+      if (!sortMenu || !sortTrigger || !sortCaret) return
+      sortTrigger.setAttribute("aria-expanded", open ? "true" : "false")
+      sortMenu.classList.toggle("invisible", !open)
+      sortMenu.classList.toggle("opacity-0", !open)
+      sortMenu.classList.toggle("opacity-100", open)
+      sortMenu.classList.toggle("scale-95", !open)
+      sortMenu.classList.toggle("scale-100", open)
+      sortCaret.style.transform = open ? "rotate(180deg)" : ""
+    }
+
+    sortTrigger?.addEventListener("click", (e) => {
+      e.stopPropagation()
+      const isOpen = sortTrigger.getAttribute("aria-expanded") === "true"
+      setSortOpen(!isOpen)
+    })
+
+    sortMenu?.querySelectorAll<HTMLButtonElement>("[data-sort-value]").forEach((opt) => {
+      opt.addEventListener("click", () => {
+        const value = opt.dataset.sortValue ?? "recommended"
+        const label = opt.querySelector("span")?.textContent ?? "Recommended"
+        if (sortLabel) sortLabel.textContent = label
+        // Update check marks
+        sortMenu.querySelectorAll<HTMLButtonElement>("[data-sort-value]").forEach((o) => {
+          const selected = o === opt
+          o.setAttribute("aria-selected", selected ? "true" : "false")
+          const check = o.querySelector("[data-sort-check]")
+          if (check) check.classList.toggle("invisible", !selected)
+        })
+        setSortOpen(false)
+        // (Re-ordering would happen here. Out of scope for the static demo.)
+        void value
+      })
+    })
+
+    // Close sort menu on outside click
+    document.addEventListener("click", (e) => {
+      if (!sortRoot) return
+      const target = e.target as Node
+      if (!sortRoot.contains(target)) setSortOpen(false)
+    })
+
+    // Copy agent prompt
+    const copyBtn = document.getElementById("copy-prompt")
+    const promptText = document.getElementById("agent-prompt")?.textContent ?? ""
+    copyBtn?.addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(promptText.trim())
+        const idle = copyBtn.querySelector(".copy-idle")
+        const done = copyBtn.querySelector(".copy-done")
+        const label = copyBtn.querySelector(".copy-label") as HTMLElement | null
+        idle?.classList.add("hidden")
+        done?.classList.remove("hidden")
+        if (label) label.textContent = "Copied"
+        setTimeout(() => {
+          idle?.classList.remove("hidden")
+          done?.classList.add("hidden")
+          if (label) label.textContent = "Copy"
+        }, 1500)
+      } catch {
+        // Ignore — clipboard API may be unavailable in some contexts.
+      }
+    })
+  })()
+</script>
+
+<style>
+  /* Hero tint — linear fade from the top-right corner so the color decays in a
+     single straight axis (no concentric "ripple" rings that low-alpha radial
+     gradients produce). Indigo, matching the Skills puzzle/knowledge semantic.
+     Dark mode shifts to indigo-400 (#818cf8) because mid-saturation hues read
+     flatter on dark surfaces. */
+  .hero-glow-skills {
+    background: linear-gradient(to bottom left, rgba(99, 102, 241, 0.10), transparent 55%);
+  }
+  [data-theme="dark"] .hero-glow-skills {
+    background: linear-gradient(to bottom left, rgba(129, 140, 248, 0.08), transparent 55%);
+  }
+</style>

@@ -1,7 +1,8 @@
 ---
 title: 后台任务队列
 description:
-  任务队列把"宣布执行"和"实际执行"解耦 — 代价是每个任务可能被执行不止一次。at-least-once 投递是设计的本质，不是 bug。围绕这一事实，展开幂等性、payload、重试、粒度、可观测性的取舍。项目里的 BullMQ 实现见 agent/background-jobs。
+  任务队列把"宣布执行"和"实际执行"解耦 — 代价是每个任务可能被执行不止一次。at-least-once 投递是设计的本质，不是
+  bug。围绕这一事实，展开幂等性、payload、重试、粒度、可观测性的取舍。项目里的 BullMQ 实现见 agent/background-jobs。
 lang: zh-cn
 order: 2
 ---
@@ -14,7 +15,8 @@ order: 2
 - **持久化层** — 通常是 Redis 或数据库，任务状态在这里活到被消费完为止
 - **Worker** — 独立进程，从持久化层拉任务执行，并发可配置
 
-状态机：`waiting → active → completed / failed`。失败且还有重试预算时进入 `delayed`（按退避策略等待），随后回到 `waiting`；重试用尽则永久停在 `failed`，由告警或人工接管。
+状态机：`waiting → active → completed / failed`。失败且还有重试预算时进入 `delayed`（按退避策略等待），随后回到
+`waiting`；重试用尽则永久停在 `failed`，由告警或人工接管。
 
 ## Why — 何时该用，何时别用
 
@@ -33,7 +35,8 @@ order: 2
 - 任务本身耗时几毫秒 — 入队和拉取的开销超过任务本身
 - 单进程或 Desktop 端 — 内联 fire-and-forget 就够，不需要 Redis 和独立 Worker（项目里对应 `createInlineJobQueue()`）
 
-> **`setTimeout` 不是任务系统**。一个是进程内异步，一个是跨进程崩溃的持久化执行。判别标准只有一个：进程退出后任务还在不在。
+> **`setTimeout`
+> 不是任务系统**。一个是进程内异步，一个是跨进程崩溃的持久化执行。判别标准只有一个：进程退出后任务还在不在。
 
 ## How — 设计时绕不过的事
 
@@ -83,14 +86,15 @@ jobQueue.enqueue("send-email", { userId: currentUser.id, templateId: tmpl.id });
 
 ### 3. 不是所有错误都值得重试
 
-| 错误类型             | 重试 | 理由                             |
-| -------------------- | ---- | -------------------------------- |
-| Network / 5xx        | 是   | 瞬时故障，退避后大概率成功       |
-| Rate limit (429)     | 是   | 指数退避 + jitter                |
-| Validation / 4xx     | 否   | 输入有问题，重试只会放大脏数据   |
-| Business rule reject | 否   | 业务逻辑拒绝，重试不会改变结果   |
+| 错误类型             | 重试 | 理由                           |
+| -------------------- | ---- | ------------------------------ |
+| Network / 5xx        | 是   | 瞬时故障，退避后大概率成功     |
+| Rate limit (429)     | 是   | 指数退避 + jitter              |
+| Validation / 4xx     | 否   | 输入有问题，重试只会放大脏数据 |
+| Business rule reject | 否   | 业务逻辑拒绝，重试不会改变结果 |
 
-做法：worker 处理器里捕获不可重试的错误，转抛 `UnrecoverableError`（BullMQ 内置）跳过剩余重试，或在确认无副作用后 swallow 并正常 ACK。
+做法：worker 处理器里捕获不可重试的错误，转抛
+`UnrecoverableError`（BullMQ 内置）跳过剩余重试，或在确认无副作用后 swallow 并正常 ACK。
 
 **所有错误一律 throw，等于让脏数据耗尽重试预算 — 真正该重试的网络抖动反而拿不到机会。**
 
@@ -133,7 +137,8 @@ jobQueue.enqueue("send-email", { userId: currentUser.id, templateId: tmpl.id });
 回到具体接线：
 
 - **`JobQueue` 接口** — 同一 contract，Server 端 BullMQ + Redis，Desktop 端内联 fire-and-forget
-- **三队列拓扑** — `critical`（扣费，高并发快速消费） / `llm`（压缩摘要、记忆抽取，低并发控成本） / `indexing`（资源索引，独立伸缩）
+- **三队列拓扑** — `critical`（扣费，高并发快速消费） / `llm`（压缩摘要、记忆抽取，低并发控成本） /
+  `indexing`（资源索引，独立伸缩）
 - **入队级幂等** — BullMQ `jobId`（如 `credit:{taskId}:{messageId}`）拒绝重复入队
 - **执行级幂等** — ledger 表 unique `referenceId` + `ON CONFLICT DO NOTHING`，余额扣减跳过已存在行
 - **可观测性** — Bull-board 仪表板 (`/admin/queues`)、指标 API、失败 Webhook

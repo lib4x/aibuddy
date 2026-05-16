@@ -344,25 +344,24 @@ Zapvol implements the three-component decomposition described in
 | **Harness** (orchestration loop) | Task orchestrator      | `execute()` in `apps/server/` → `runAgentStream()` in `@zapvol/backend/agent/` |
 | **Sandbox** (execution env)      | Multi-provider sandbox | `ISandbox` (Node / Daytona / E2B)                                              |
 
-The Harness concept maps to a two-layer implementation: the
-[Task Orchestrator](/docs/en/agent/task-orchestration) (server-only shell handling locks, credits, persistence)
-calls the [Agent Engine](/docs/en/agent/agent-engine)'s `runAgentStream()` (platform-agnostic ReAct loop). The
-same structural guarantees emerge: the orchestrator holds no persistent state (crash recovery), the sandbox never
-touches credentials directly (security isolation via `KeyEncryption`), and three interchangeable sandbox providers
-enable different deployment modes (deploy flexibility).
+The Harness concept maps to a two-layer implementation: the [Task Orchestrator](/docs/en/agent/task-orchestration)
+(server-only shell handling locks, credits, persistence) calls the [Agent Engine](/docs/en/agent/agent-engine)'s
+`runAgentStream()` (platform-agnostic ReAct loop). The same structural guarantees emerge: the orchestrator holds no
+persistent state (crash recovery), the sandbox never touches credentials directly (security isolation via
+`KeyEncryption`), and three interchangeable sandbox providers enable different deployment modes (deploy flexibility).
 
 ### Context Strategy Mapping
 
 The [Context Engineering](/docs/en/context-engineering/overview) cascade maps directly to Zapvol's compaction tiers and
 supporting subsystems:
 
-| Harness Engineering Strategy    | Zapvol Implementation                                                                      |
-| ------------------------------- | ------------------------------------------------------------------------------------------ |
+| Harness Engineering Strategy    | Zapvol Implementation                                                               |
+| ------------------------------- | ----------------------------------------------------------------------------------- |
 | **Tool result clearing**        | [Tier 1 truncation](/docs/en/agent/compaction) via per-tool `compact()` hooks       |
 | **Compaction (LLM summary)**    | [Tier 2 stage-aware / LLM summarization](/docs/en/agent/compaction) with R2 offload |
 | **Structured note-taking**      | [Memory system](/docs/en/agent/memory-system) + `write_todos` planning tool         |
 | **Sub-agent architecture**      | [`task` tool](/docs/en/agent/task) with subagent spawning                           |
-| **Initializer / coder pattern** | Cross-session memory persistence at `~/zapvol-sandbox/.memory/{userId}/`                   |
+| **Initializer / coder pattern** | Cross-session memory persistence at `~/zapvol-sandbox/.memory/{userId}/`            |
 
 ### Augmented LLM as the Atomic Unit
 

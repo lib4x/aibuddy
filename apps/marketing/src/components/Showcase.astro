@@ -8,10 +8,10 @@ import { Icon } from "astro-icon/components";
 
 // Left-column step selector (icon maps to the primitive featured in that step)
 const steps = [
-  { id: "plan",    icon: "ph:sparkle-bold",         name: "Plan",    detail: "Load a skill, write a typed todo list" },
-  { id: "spawn",   icon: "ph:users-three-bold",     name: "Spawn",   detail: "A lead commissions three members" },
-  { id: "execute", icon: "ph:terminal-window-bold", name: "Execute", detail: "Parallel tool calls, DAG-ordered" },
-  { id: "deliver", icon: "ph:package-bold",         name: "Deliver", detail: "Recall a past pattern, open the PR" },
+  { id: "plan",    icon: "lucide:sparkles",         name: "Plan",    detail: "Load a skill, write a typed todo list" },
+  { id: "spawn",   icon: "lucide:users",     name: "Spawn",   detail: "A lead commissions three members" },
+  { id: "execute", icon: "lucide:square-terminal", name: "Execute", detail: "Parallel tool calls, DAG-ordered" },
+  { id: "deliver", icon: "lucide:package",         name: "Deliver", detail: "Recall a past pattern, open the PR" },
 ]
 ---
 
@@ -93,28 +93,28 @@ const steps = [
           <div class="run-prim-grid">
             <div class="prim-cell">
               <span class="prim-icon-wrap">
-                <Icon name="ph:sparkle-bold" class="h-3.5 w-3.5" />
+                <Icon name="lucide:sparkles" class="h-3.5 w-3.5" />
               </span>
               <span class="prim-count">1</span>
               <span class="prim-name">Skills</span>
             </div>
             <div class="prim-cell">
               <span class="prim-icon-wrap">
-                <Icon name="ph:toolbox-bold" class="h-3.5 w-3.5" />
+                <Icon name="lucide:wrench" class="h-3.5 w-3.5" />
               </span>
               <span class="prim-count">7</span>
               <span class="prim-name">Tools</span>
             </div>
             <div class="prim-cell">
               <span class="prim-icon-wrap">
-                <Icon name="ph:users-three-bold" class="h-3.5 w-3.5" />
+                <Icon name="lucide:users" class="h-3.5 w-3.5" />
               </span>
               <span class="prim-count">5</span>
               <span class="prim-name">Teams</span>
             </div>
             <div class="prim-cell">
               <span class="prim-icon-wrap">
-                <Icon name="ph:brain-bold" class="h-3.5 w-3.5" />
+                <Icon name="lucide:brain" class="h-3.5 w-3.5" />
               </span>
               <span class="prim-count">1</span>
               <span class="prim-name">Memory</span>
@@ -142,7 +142,7 @@ const steps = [
           <div class="panel-shell">
             <div class="panel-shell-header">
               <span class="panel-header-icon">
-                <Icon name="ph:sparkle-bold" class="h-4 w-4" />
+                <Icon name="lucide:sparkles" class="h-4 w-4" />
               </span>
               <div class="panel-header-title">
                 <span class="primary">phase ①</span>
@@ -167,7 +167,7 @@ const steps = [
                 <div class="turn-body">
                   <details class="turn-reasoning">
                     <summary>
-                      <Icon name="ph:brain-bold" class="h-3.5 w-3.5" />
+                      <Icon name="lucide:brain" class="h-3.5 w-3.5" />
                       <span>reasoning</span>
                       <span class="text-text-tertiary">· 4 thoughts</span>
                     </summary>
@@ -179,7 +179,7 @@ const steps = [
 
                   <!-- tool pill: view_skill (inline, Sparkles icon) -->
                   <div class="tool-pill">
-                    <Icon name="ph:sparkle-bold" class="h-3.5 w-3.5 text-accent" />
+                    <Icon name="lucide:sparkles" class="h-3.5 w-3.5 text-accent" />
                     <span class="tool-label"><span class="cat">Skills</span> · <span class="name">view_skill</span></span>
                     <span class="tool-arg">rest-api</span>
                     <span class="tool-meta"><span class="dot-ok"></span>loaded · 1,284 tokens</span>
@@ -191,7 +191,7 @@ const steps = [
 
                   <!-- tool pill: write_todos + expanded checklist -->
                   <div class="tool-pill">
-                    <Icon name="ph:list-checks-bold" class="h-3.5 w-3.5 text-accent" />
+                    <Icon name="lucide:list-checks" class="h-3.5 w-3.5 text-accent" />
                     <span class="tool-label"><span class="cat">Plan</span> · <span class="name">write_todos</span></span>
                     <span class="tool-meta">4 items</span>
                   </div>
@@ -232,8 +232,8 @@ const steps = [
             </div>
 
             <div class="panel-shell-ctas">
-              <a href="/docs?to=architecture/load-skill" class="btn-primary">Skills primitive</a>
-              <a href="/docs?to=architecture/tools" class="btn-outline">write_todos ref</a>
+              <a href="/docs?to=agent/load-skill" class="btn-primary">Skills primitive</a>
+              <a href="/docs?to=agent/tools" class="btn-outline">write_todos ref</a>
             </div>
           </div>
         </div>
@@ -243,7 +243,7 @@ const steps = [
           <div class="panel-shell">
             <div class="panel-shell-header">
               <span class="panel-header-icon">
-                <Icon name="ph:users-three-bold" class="h-4 w-4" />
+                <Icon name="lucide:users" class="h-4 w-4" />
               </span>
               <div class="panel-header-title">
                 <span class="primary">phase ②</span>
@@ -264,7 +264,7 @@ const steps = [
                   </div>
 
                   <div class="tool-pill">
-                    <Icon name="ph:users-three-bold" class="h-3.5 w-3.5 text-accent" />
+                    <Icon name="lucide:users" class="h-3.5 w-3.5 text-accent" />
                     <span class="tool-label"><span class="cat">Team</span> · <span class="name">team_create</span></span>
                     <span class="tool-arg">build_api</span>
                     <span class="tool-meta">3 members</span>
@@ -272,12 +272,12 @@ const steps = [
 
                   <div class="turn-expand team-expand">
                     <div class="team-lead">
-                      <Icon name="ph:crown-simple-bold" class="h-3.5 w-3.5" />
+                      <Icon name="lucide:crown" class="h-3.5 w-3.5" />
                       <span>lead · you</span>
                     </div>
                     <div class="team-members">
                       <div class="team-row m-code">
-                        <Icon name="ph:code-bold" class="h-3.5 w-3.5 shrink-0" />
+                        <Icon name="lucide:code" class="h-3.5 w-3.5 shrink-0" />
                         <div class="team-row-body">
                           <div class="team-row-top">
                             <span class="team-name">schema-sync</span>
@@ -291,7 +291,7 @@ const steps = [
                         <span class="team-badge ok"><span class="dot-ok"></span>active</span>
                       </div>
                       <div class="team-row m-test">
-                        <Icon name="ph:flask-bold" class="h-3.5 w-3.5 shrink-0" />
+                        <Icon name="lucide:flask-conical" class="h-3.5 w-3.5 shrink-0" />
                         <div class="team-row-body">
                           <div class="team-row-top">
                             <span class="team-name">test-runner</span>
@@ -305,7 +305,7 @@ const steps = [
                         <span class="team-badge idle">blocked</span>
                       </div>
                       <div class="team-row m-docs">
-                        <Icon name="ph:book-bold" class="h-3.5 w-3.5 shrink-0" />
+                        <Icon name="lucide:book" class="h-3.5 w-3.5 shrink-0" />
                         <div class="team-row-body">
                           <div class="team-row-top">
                             <span class="team-name">doc-writer</span>
@@ -353,8 +353,8 @@ const steps = [
             </div>
 
             <div class="panel-shell-ctas">
-              <a href="/docs?to=architecture/agent-team" class="btn-primary">Agent teams</a>
-              <a href="/docs?to=architecture/task-orchestration" class="btn-outline">Task DAG</a>
+              <a href="/docs?to=agent/agent-team" class="btn-primary">Agent teams</a>
+              <a href="/docs?to=agent/task-orchestration" class="btn-outline">Task DAG</a>
             </div>
           </div>
         </div>
@@ -364,7 +364,7 @@ const steps = [
           <div class="panel-shell">
             <div class="panel-shell-header">
               <span class="panel-header-icon">
-                <Icon name="ph:terminal-window-bold" class="h-4 w-4" />
+                <Icon name="lucide:square-terminal" class="h-4 w-4" />
               </span>
               <div class="panel-header-title">
                 <span class="primary">phase ③</span>
@@ -383,7 +383,7 @@ const steps = [
                   <div class="member-caption">from <span class="font-mono text-text-primary">schema-sync</span> · 19s</div>
 
                   <div class="tool-pill">
-                    <Icon name="ph:file-plus-bold" class="h-3.5 w-3.5 text-accent" />
+                    <Icon name="lucide:file-plus" class="h-3.5 w-3.5 text-accent" />
                     <span class="tool-label"><span class="cat">文件系统</span> · <span class="name">write_file</span></span>
                     <span class="tool-arg font-mono">migration.sql</span>
                     <span class="tool-meta">+142</span>
@@ -392,7 +392,7 @@ const steps = [
                   <!-- Hero artifact: live file preview -->
                   <div class="turn-expand file-preview">
                     <div class="file-preview-head">
-                      <Icon name="ph:file-text-bold" class="h-3 w-3" />
+                      <Icon name="lucide:file-text" class="h-3 w-3" />
                       <span>migrations/001_auth.sql</span>
                       <span class="file-preview-badge">+142</span>
                     </div>
@@ -406,7 +406,7 @@ const steps = [
                   </div>
 
                   <div class="tool-pill">
-                    <Icon name="ph:chat-circle-bold" class="h-3.5 w-3.5 text-accent" />
+                    <Icon name="lucide:message-circle" class="h-3.5 w-3.5 text-accent" />
                     <span class="tool-label"><span class="cat">Team</span> · <span class="name">team_message</span></span>
                     <span class="tool-arg">→ test-runner</span>
                   </div>
@@ -419,7 +419,7 @@ const steps = [
                   <div class="member-caption">from <span class="font-mono text-text-primary">test-runner</span> · claimed 0.1s ago</div>
 
                   <div class="tool-pill">
-                    <Icon name="ph:file-plus-bold" class="h-3.5 w-3.5 text-accent" />
+                    <Icon name="lucide:file-plus" class="h-3.5 w-3.5 text-accent" />
                     <span class="tool-label"><span class="cat">文件系统</span> · <span class="name">write_file</span></span>
                     <span class="tool-arg font-mono">auth.spec.ts</span>
                     <span class="tool-meta">writing…<span class="caret-blink"></span></span>
@@ -457,8 +457,8 @@ const steps = [
             </div>
 
             <div class="panel-shell-ctas">
-              <a href="/docs?to=architecture/tools" class="btn-primary">Tool system</a>
-              <a href="/docs?to=architecture/sandbox" class="btn-outline">Sandbox providers</a>
+              <a href="/docs?to=agent/tools" class="btn-primary">Tool system</a>
+              <a href="/docs?to=agent/sandbox" class="btn-outline">Sandbox providers</a>
             </div>
           </div>
         </div>
@@ -468,7 +468,7 @@ const steps = [
           <div class="panel-shell">
             <div class="panel-shell-header">
               <span class="panel-header-icon">
-                <Icon name="ph:package-bold" class="h-4 w-4" />
+                <Icon name="lucide:package" class="h-4 w-4" />
               </span>
               <div class="panel-header-title">
                 <span class="primary">phase ④</span>
@@ -484,7 +484,7 @@ const steps = [
                 <div class="turn-body">
                   <!-- recall_memory hit -->
                   <div class="tool-pill">
-                    <Icon name="ph:archive-box-bold" class="h-3.5 w-3.5 text-accent" />
+                    <Icon name="lucide:archive" class="h-3.5 w-3.5 text-accent" />
                     <span class="tool-label"><span class="cat">Memory</span> · <span class="name">recall_memory</span></span>
                     <span class="tool-arg">auth-service pattern</span>
                     <span class="tool-meta">1 hit</span>
@@ -504,14 +504,14 @@ const steps = [
 
                   <!-- complete tool pill + deliver card -->
                   <div class="tool-pill tool-pill-hero">
-                    <Icon name="ph:package-bold" class="h-3.5 w-3.5 text-accent" />
+                    <Icon name="lucide:package" class="h-3.5 w-3.5 text-accent" />
                     <span class="tool-label"><span class="name">complete</span></span>
                     <span class="tool-meta"><span class="dot-ok"></span>delivered</span>
                   </div>
 
                   <div class="turn-expand deliver-expand">
                     <div class="deliver-title">
-                      <Icon name="ph:git-pull-request-bold" class="h-4 w-4" />
+                      <Icon name="lucide:git-pull-request" class="h-4 w-4" />
                       <span>PR #42 · Scaffold <span class="font-mono">/api/auth</span></span>
                     </div>
                     <div class="deliver-files">
@@ -554,8 +554,8 @@ const steps = [
             </div>
 
             <div class="panel-shell-ctas">
-              <a href="/docs?to=architecture/memory-system" class="btn-primary">Memory primitive</a>
-              <a href="/docs?to=architecture/compaction" class="btn-outline">Compaction</a>
+              <a href="/docs?to=agent/memory-system" class="btn-primary">Memory primitive</a>
+              <a href="/docs?to=agent/compaction" class="btn-outline">Compaction</a>
             </div>
           </div>
         </div>

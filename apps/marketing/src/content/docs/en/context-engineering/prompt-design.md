@@ -1,7 +1,9 @@
 ---
 title: Prompt Design
 description:
-  The system prompt is the part of context the agent always sees — every token in it gets paid for once per turn. That asymmetry shapes how it's designed — pick the right altitude, structure instructions in the form the model actually parses, use examples as the primary steering mechanism, and lay out prompt blocks so caching actually fires.
+  The system prompt is the part of context the agent always sees — every token in it gets paid for once per turn. That
+  asymmetry shapes how it's designed — pick the right altitude, structure instructions in the form the model actually
+  parses, use examples as the primary steering mechanism, and lay out prompt blocks so caching actually fires.
 lang: en
 order: 2
 ---

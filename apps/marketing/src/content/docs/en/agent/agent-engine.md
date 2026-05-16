@@ -15,16 +15,16 @@ automatic context compression as the conversation grows, and streams intermediat
 
 All agent logic resides in `@zapvol/backend/src/agent/` and runs identically on both the web server (via SSE — default —
 or WebSocket; see
-[Streaming Architecture → Task Transport](/docs/en/agent/streaming#task-transport--sse-default-vs-websocket-opt-in))
-and the desktop app (via IPC). The platform boundary does not cross the agent — it sits entirely in the shared backend
+[Streaming Architecture → Task Transport](/docs/en/agent/streaming#task-transport--sse-default-vs-websocket-opt-in)) and
+the desktop app (via IPC). The platform boundary does not cross the agent — it sits entirely in the shared backend
 layer.
 
 ### Subsystem Map
 
 The agent engine is composed of several subsystems, each documented in its own page:
 
-| Subsystem              | Description                                                                                    | Deep Dive                                                   |
-| ---------------------- | ---------------------------------------------------------------------------------------------- | ----------------------------------------------------------- |
+| Subsystem              | Description                                                                                    | Deep Dive                                            |
+| ---------------------- | ---------------------------------------------------------------------------------------------- | ---------------------------------------------------- |
 | Sandbox                | Multi-provider execution environment — Node / Daytona / E2B + capability filtering             | [Sandbox →](/docs/en/agent/sandbox)                  |
 | Prompt System          | 4-layer prompt assembly (policy → memory → tools → environment)                                | [Prompt System →](/docs/en/agent/prompt-system)      |
 | Tool Registry          | Self-describing tool configs with capability filtering, compaction hooks, dynamic MCP dispatch | [Tool Registry →](/docs/en/agent/tools)              |
@@ -40,9 +40,9 @@ The agent engine is composed of several subsystems, each documented in its own p
 The sections that follow are organized in three groups: **inputs to the model** (prompt, tools, MCP, skills), **state
 management** (memory, compaction), and **output** (streaming).
 
-> **Orchestrator-level subsystems** — [Background Job Queue](/docs/en/agent/background-jobs) (post-stream
-> billing, summaries, memory extraction) is managed by the
-> [Task Orchestrator](/docs/en/agent/task-orchestration), not the engine.
+> **Orchestrator-level subsystems** — [Background Job Queue](/docs/en/agent/background-jobs) (post-stream billing,
+> summaries, memory extraction) is managed by the [Task Orchestrator](/docs/en/agent/task-orchestration), not the
+> engine.
 
 For how the agent system maps to the conceptual framework in
 [Harness Engineering](/docs/en/harness-engineering/overview), see
@@ -55,20 +55,19 @@ For how the agent system maps to the conceptual framework in
 ![Agent Execution Flow](/docs/images/agent-execution-flow.svg)
 
 The engine's sole entry point is `runAgentStream(params)`. The caller — the server's
-[Task Orchestrator](/docs/en/agent/task-orchestration) or the desktop agent handler — is responsible for
-assembling parameters (message history, `CompactionCheckpoint`, sandbox, MCP tools, etc.) and consuming the result. The
-engine itself never touches the DB, locks, credits, or SSE transport — it only takes messages, runs the ReAct loop, and
-returns a stream.
+[Task Orchestrator](/docs/en/agent/task-orchestration) or the desktop agent handler — is responsible for assembling
+parameters (message history, `CompactionCheckpoint`, sandbox, MCP tools, etc.) and consuming the result. The engine
+itself never touches the DB, locks, credits, or SSE transport — it only takes messages, runs the ReAct loop, and returns
+a stream.
 
 Four internal steps:
 
 1. **Prepare initial messages** (`prepareInitialMessages`) — Based on the `CompactionCheckpoint`, performs three-layer
    eager restoration (round status recovery → tool truncation restoration → stage summary restoration), outputting
    LLM-ready `ModelMessage[]` + runtime Cr candidate pool `roundReplacements`.
-2. **Build agent** (`agentFactory.create`) — Assembles model +
-   [4-layer system prompt](/docs/en/agent/prompt-system) + tool set + `prepareStep` callback. `prepareStep` runs
-   before each LLM call: executes [three-tier compaction](/docs/en/agent/compaction), injects reminders, sets
-   cache control.
+2. **Build agent** (`agentFactory.create`) — Assembles model + [4-layer system prompt](/docs/en/agent/prompt-system) +
+   tool set + `prepareStep` callback. `prepareStep` runs before each LLM call: executes
+   [three-tier compaction](/docs/en/agent/compaction), injects reminders, sets cache control.
 3. **Stream execution** (`agent.stream`) — Vercel AI SDK's `ToolLoopAgent` drives the ReAct loop: LLM generates → tool
    executes → result appended → generation continues, until the model calls `complete` or hits the step limit.
    `onStepFinish` accumulates token usage after each step.
@@ -111,8 +110,8 @@ The system prompt is assembled from four layers, each with a distinct owner, lif
 | **L4 — Environment**       | Workspace path, sandbox capabilities, timezone, project metadata        | Small fixed < 500               |
 
 Layer 3 is assembled dynamically — adding a new tool automatically includes its usage guidance in the prompt. See
-[Prompt System](/docs/en/agent/prompt-system) for the assembly pipeline, cache control strategy, and token
-budgeting details.
+[Prompt System](/docs/en/agent/prompt-system) for the assembly pipeline, cache control strategy, and token budgeting
+details.
 
 ---
 
@@ -128,8 +127,8 @@ Key capabilities:
 - **Capability filtering** — Tools declare required sandbox capabilities; unavailable tools are silently excluded
 - **Dynamic MCP dispatch** — Runtime-discovered `mcp_*` tools use a Proxy trap for compaction routing
 
-See [Tools](/docs/en/agent/tools) for the full interface, tool categories, compaction hooks, and a guide for
-adding new tools.
+See [Tools](/docs/en/agent/tools) for the full interface, tool categories, compaction hooks, and a guide for adding new
+tools.
 
 ---
 
@@ -190,8 +189,8 @@ through the `ISandbox` interface.
 - **Runtime** — Agent calls `recall_memory` tool for keyword-based search
 
 Four memory types: `user` (preferences/role), `feedback` (corrections/confirmations), `project` (project context),
-`reference` (external resources). See [Memory System](/docs/en/agent/memory-system) for storage architecture,
-tool parameters, extraction flow, and security.
+`reference` (external resources). See [Memory System](/docs/en/agent/memory-system) for storage architecture, tool
+parameters, extraction flow, and security.
 
 ---
 
@@ -209,8 +208,8 @@ compression**:
 | **Tier 2** | LLM-generated structured summary + R2 offload      | O(n) + LLM call       |
 
 Each tier engages only if the previous one freed insufficient tokens. The last tool output is always preserved intact.
-See [Context Compaction](/docs/en/agent/compaction) for the algorithm walkthrough, per-tool truncation
-strategies, and offloading mechanics.
+See [Context Compaction](/docs/en/agent/compaction) for the algorithm walkthrough, per-tool truncation strategies, and
+offloading mechanics.
 
 ---
 
@@ -223,5 +222,5 @@ For long-running agent tasks, a **Redis-backed resumable SSE** protocol ensures 
 history replay without re-execution. Each listener maintains a serialized Promise chain guaranteeing strict FIFO
 delivery.
 
-See [Streaming Architecture](/docs/en/agent/streaming) for the data part protocol, resumable SSE mechanics, and
-Promise chain ordering guarantees.
+See [Streaming Architecture](/docs/en/agent/streaming) for the data part protocol, resumable SSE mechanics, and Promise
+chain ordering guarantees.

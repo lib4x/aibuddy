@@ -1,0 +1,80 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 420" font-family="'DM Mono', ui-monospace, monospace">
+  <style>
+    .bg { fill: transparent }
+    .text-primary { fill: #1f2937 }
+    .text-secondary { fill: #6b7280 }
+    .arrow { stroke: #9ca3af; fill: none }
+    .arrow-head { fill: #9ca3af }
+    .box-ai { fill: #c7d2fe }
+    .box-neutral { fill: #f9fafb; stroke: #d1d5db; stroke-width: 0.5 }
+
+    @media (prefers-color-scheme: dark) {
+      .text-primary { fill: #f3f4f6 }
+      .text-secondary { fill: #9ca3af }
+      .arrow { stroke: #6b7280 }
+      .arrow-head { fill: #6b7280 }
+      .box-ai { fill: #1e1b4b }
+      .box-neutral { fill: #111827; stroke: #374151 }
+    }
+
+    [data-theme="dark"] .text-primary { fill: #f3f4f6 }
+    [data-theme="dark"] .text-secondary { fill: #9ca3af }
+    [data-theme="dark"] .arrow { stroke: #6b7280 }
+    [data-theme="dark"] .arrow-head { fill: #6b7280 }
+    [data-theme="dark"] .box-ai { fill: #1e1b4b }
+    [data-theme="dark"] .box-neutral { fill: #111827; stroke: #374151 }
+    [data-theme="light"] .text-primary { fill: #1f2937 }
+    [data-theme="light"] .text-secondary { fill: #6b7280 }
+    [data-theme="light"] .arrow { stroke: #9ca3af }
+    [data-theme="light"] .arrow-head { fill: #9ca3af }
+    [data-theme="light"] .box-ai { fill: #c7d2fe }
+    [data-theme="light"] .box-neutral { fill: #f9fafb; stroke: #d1d5db; stroke-width: 0.5 }
+  </style>
+
+  <defs>
+    <marker id="arr" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 0 1 L 7 4 L 0 7 z" class="arrow-head"/>
+    </marker>
+  </defs>
+
+  <rect width="880" height="420" class="bg"/>
+
+  <text x="440" y="32" class="text-primary" dominant-baseline="central" text-anchor="middle" font-size="16" font-weight="700">鉴权入口分层</text>
+  <text x="440" y="54" class="text-secondary" dominant-baseline="central" text-anchor="middle" font-size="11">三种调用形态 · 共享一个底层原语</text>
+
+  <rect x="110" y="92" width="200" height="56" rx="8" class="box-neutral"/>
+  <text x="210" y="113" class="text-primary" dominant-baseline="central" text-anchor="middle" font-size="13" font-weight="700">JSON CRUD</text>
+  <text x="210" y="131" class="text-secondary" dominant-baseline="central" text-anchor="middle" font-size="10">12 个普通路由</text>
+
+  <rect x="340" y="92" width="200" height="56" rx="8" class="box-neutral"/>
+  <text x="440" y="113" class="text-primary" dominant-baseline="central" text-anchor="middle" font-size="13" font-weight="700">流响应 / 文件上传</text>
+  <text x="440" y="131" class="text-secondary" dominant-baseline="central" text-anchor="middle" font-size="10">SSE · multipart</text>
+
+  <rect x="570" y="92" width="200" height="56" rx="8" class="box-neutral"/>
+  <text x="670" y="113" class="text-primary" dominant-baseline="central" text-anchor="middle" font-size="13" font-weight="700">WebSocket 握手</text>
+  <text x="670" y="131" class="text-secondary" dominant-baseline="central" text-anchor="middle" font-size="10">ws.ts</text>
+
+  <line x1="210" y1="148" x2="210" y2="186" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
+  <line x1="440" y1="148" x2="440" y2="186" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
+  <line x1="670" y1="148" x2="670" y2="186" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
+
+  <rect x="110" y="194" width="200" height="56" rx="8" class="box-neutral"/>
+  <text x="210" y="215" class="text-primary" dominant-baseline="central" text-anchor="middle" font-size="12" font-weight="700">h({ auth: true })</text>
+  <text x="210" y="233" class="text-secondary" dominant-baseline="central" text-anchor="middle" font-size="10">body zod · 返回值 ok() 包装</text>
+
+  <rect x="340" y="194" width="200" height="56" rx="8" class="box-neutral"/>
+  <text x="440" y="215" class="text-primary" dominant-baseline="central" text-anchor="middle" font-size="12" font-weight="700">requireAuth</text>
+  <text x="440" y="233" class="text-secondary" dominant-baseline="central" text-anchor="middle" font-size="10">中间件 · 设 RequestContext</text>
+
+  <rect x="570" y="194" width="200" height="56" rx="8" class="box-neutral"/>
+  <text x="670" y="215" class="text-primary" dominant-baseline="central" text-anchor="middle" font-size="12" font-weight="700">直接调用</text>
+  <text x="670" y="233" class="text-secondary" dominant-baseline="central" text-anchor="middle" font-size="10">无 c · 从 query 合成 header</text>
+
+  <path d="M 210 250 V 280 H 280 V 310" class="arrow" stroke-width="1" fill="none" marker-end="url(#arr)"/>
+  <line x1="440" y1="250" x2="440" y2="310" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
+  <path d="M 670 250 V 280 H 600 V 310" class="arrow" stroke-width="1" fill="none" marker-end="url(#arr)"/>
+
+  <rect x="110" y="316" width="660" height="68" rx="8" class="box-ai"/>
+  <text x="440" y="340" class="text-primary" dominant-baseline="central" text-anchor="middle" font-size="14" font-weight="700">verifyJwt(headers)</text>
+  <text x="440" y="362" class="text-primary" dominant-baseline="central" text-anchor="middle" font-size="10">lib/auth-jwt.ts &#8594; jose.jwtVerify &#183; JWKS 内存缓存</text>
+</svg>

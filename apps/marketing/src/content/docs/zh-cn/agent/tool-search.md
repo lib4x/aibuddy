@@ -160,9 +160,9 @@ discover(names: string[]) {
 
 ## 与相关系统的交互
 
-| 系统                                                                 | 交互方式                                                                                    |
-| -------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
-| [提示词系统 (Prompt System)](/docs/zh-cn/agent/prompt-system) | L2 保持精简： 只序列化 activeTools 里的 schema；L3 一次性承载延迟清单。                      |
+| 系统                                                          | 交互方式                                                                                    |
+| ------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| [提示词系统 (Prompt System)](/docs/zh-cn/agent/prompt-system) | L2 保持精简： 只序列化 activeTools 里的 schema；L3 一次性承载延迟清单。                     |
 | [MCP](/docs/zh-cn/agent/mcp)                                  | 所有 MCP 工具仍然正常注册；延迟加载只是共享 `ToolSet` 之上的视图层。                        |
 | [压缩系统 (Compaction)](/docs/zh-cn/agent/compaction)         | `tool_search` 定义了 `compact()`，只保留 `matchCount` + `matchNames`，丢弃 `matches` 内容。 |
 | [Agent 引擎](/docs/zh-cn/agent/agent-engine)                  | `prepareStep` 是唯一接入点 — agent-stream 其他代码完全不碰池。                              |

@@ -52,35 +52,35 @@ export interface ServerToolConfig {
 
 管理 Agent 执行流程的核心工具：
 
-| 工具                | 用途                                                                       |
-| ------------------- | -------------------------------------------------------------------------- |
-| `ask_user_question` | 暂停执行并请求用户输入                                                     |
-| `complete`          | 发出任务完成信号并停止 Agent 循环                                          |
-| `confirm`           | 在继续之前请求用户明确确认                                                 |
+| 工具                | 用途                                                                |
+| ------------------- | ------------------------------------------------------------------- |
+| `ask_user_question` | 暂停执行并请求用户输入                                              |
+| `complete`          | 发出任务完成信号并停止 Agent 循环                                   |
+| `confirm`           | 在继续之前请求用户明确确认                                          |
 | `write_todos`       | 创建和管理规划待办列表（[详细文档](/docs/zh-cn/agent/write-todos)） |
 
 ### 系统
 
 与沙箱交互的环境能力工具：
 
-| 工具                 | 用途                                                                                  |
-| -------------------- | ------------------------------------------------------------------------------------- |
-| `filesystem`（组）   | `ls`、`read_file`、`write_file`、`edit_file`、`glob`、`grep` — 完整的文件操作         |
-| `execute`            | 在沙箱中执行 Shell 命令                                                               |
-| `tavily_search`      | 通过 Tavily API 进行网络搜索                                                          |
-| `exa_people_search`  | 通过 Exa API 进行人物搜索                                                             |
-| `exa_company_search` | 通过 Exa API 进行企业搜索                                                             |
+| 工具                 | 用途                                                                           |
+| -------------------- | ------------------------------------------------------------------------------ |
+| `filesystem`（组）   | `ls`、`read_file`、`write_file`、`edit_file`、`glob`、`grep` — 完整的文件操作  |
+| `execute`            | 在沙箱中执行 Shell 命令                                                        |
+| `tavily_search`      | 通过 Tavily API 进行网络搜索                                                   |
+| `exa_people_search`  | 通过 Exa API 进行人物搜索                                                      |
+| `exa_company_search` | 通过 Exa API 进行企业搜索                                                      |
 | `tool_search`        | 按需发现并激活延迟加载的 MCP 工具（[详细文档](/docs/zh-cn/agent/tool-search)） |
 
 ### 高级
 
 更高层次的推理和编排工具：
 
-| 工具           | 用途                                                                                                   |
-| -------------- | ------------------------------------------------------------------------------------------------------ |
-| `reflect`      | 内部推理步骤 — 让模型在不产生用户可见输出的情况下进行思考                                              |
-| `task`         | 子 Agent 派生（实验性） — 将子任务委派给专门的 Agent                                                   |
-| `view_skill`   | `view_skill(name, path?)` — path 缺省时加载 L2 SKILL.md，path 存在时读 L3 资源文件                     |
+| 工具           | 用途                                                                                            |
+| -------------- | ----------------------------------------------------------------------------------------------- |
+| `reflect`      | 内部推理步骤 — 让模型在不产生用户可见输出的情况下进行思考                                       |
+| `task`         | 子 Agent 派生（实验性） — 将子任务委派给专门的 Agent                                            |
+| `view_skill`   | `view_skill(name, path?)` — path 缺省时加载 L2 SKILL.md，path 存在时读 L3 资源文件              |
 | `memory`（组） | `save_memory` + `recall_memory` — 跨会话持久记忆（[详细文档](/docs/zh-cn/agent/memory-system)） |
 
 ---

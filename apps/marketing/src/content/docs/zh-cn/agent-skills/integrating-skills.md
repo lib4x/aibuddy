@@ -1,11 +1,14 @@
 ---
 title: 集成指南
-description: Skills 规范的杠杆是用 100 token 元数据引出 5,000 token 能力 —— 前提是把"列出 / 加载 / 引用资源"做成运行时三个独立动作。拼进系统提示词等于杠杆归零。本篇展开 9 类决策与 Stage 0/1/2 路线图。
+description:
+  Skills 规范的杠杆是用 100 token 元数据引出 5,000 token 能力 —— 前提是把"列出 / 加载 /
+  引用资源"做成运行时三个独立动作。拼进系统提示词等于杠杆归零。本篇展开 9 类决策与 Stage 0/1/2 路线图。
 lang: zh-cn
 order: 4
 ---
 
-前三篇（[概述](/docs/zh-cn/agent-skills/overview)、[设计模式](/docs/zh-cn/agent-skills/design-patterns)、[编写指南](/docs/zh-cn/agent-skills/writing-skills)）面向 skill 作者；本篇 harness 侧原生支持 [agentskills.io](https://agentskills.io/specification) 所需的架构决策。公开实现样本列于末尾。
+前三篇（[概述](/docs/zh-cn/agent-skills/overview)、[设计模式](/docs/zh-cn/agent-skills/design-patterns)、[编写指南](/docs/zh-cn/agent-skills/writing-skills)）面向 skill 作者；本篇 harness 侧原生支持
+[agentskills.io](https://agentskills.io/specification) 所需的架构决策。公开实现样本列于末尾。
 
 ---
 
@@ -17,7 +20,8 @@ order: 4
 2. **按需打开某个 skill（L2）** —— 运行时决策，加载完整指令
 3. **读取该 skill 的资源（L3）** —— 按需取参考、模板、脚本
 
-三者必须是运行时不同动作。L1/L2/L3 渐进式披露的价值建立在这种动作分离上（L1 = 元数据 / L2 = 指令 / L3 = 资源，详见 [概述](/docs/zh-cn/agent-skills/overview)）。
+三者必须是运行时不同动作。L1/L2/L3 渐进式披露的价值建立在这种动作分离上（L1 = 元数据 / L2 = 指令 / L3 = 资源，详见
+[概述](/docs/zh-cn/agent-skills/overview)）。
 
 最常见的反例：把 `skills/` 目录里所有 SKILL.md 静态拼接到系统提示词。看起来"加载了 skills"，实际上：
 
@@ -38,11 +42,17 @@ order: 4
 
 ### 形态 A — Tool 形态
 
-把"按需打开 skill"暴露成 agent 可调用的工具 —— 默认只一个：`view_skill(name, path?)`。`path` 缺省 = 取 SKILL.md（L2），存在 = 取该路径下的资源（L3）。L1 列表不是工具，由 harness 每轮把所有 skill 的 metadata 注入系统提示词（详见 [§3.2](#32-l1-列表--元数据放在系统提示词的什么位置)）；模型读到菜单后自主决定打开哪个。
+把"按需打开 skill"暴露成 agent 可调用的工具 —— 默认只一个：`view_skill(name, path?)`。`path`
+缺省 = 取 SKILL.md（L2），存在 = 取该路径下的资源（L3）。L1 列表不是工具，由 harness 每轮把所有 skill 的 metadata 注入系统提示词（详见
+[§3.2](#32-l1-列表--元数据放在系统提示词的什么位置)）；模型读到菜单后自主决定打开哪个。
 
-> **L1 不做成工具的原因**：模型得先知道有哪些 skill 才决定要不要 list；L1 必须每轮在线，不能按需 tool call。规模上来（≥ 50 skills）才补一个 `list_skills(domain)` 作 drill-down，顶层 domain 索引仍走 prompt 注入。
+> **L1 不做成工具的原因**：模型得先知道有哪些 skill 才决定要不要 list；L1 必须每轮在线，不能按需 tool call。规模上来（≥
+> 50 skills）才补一个 `list_skills(domain)` 作 drill-down，顶层 domain 索引仍走 prompt 注入。
 >
-> **L2 + L3 共用一个工具的原因**：真正的不变量是"按 path 取 skill 包里的某个文件"，SKILL.md 只是 path 的默认值。`unview_skill` / `review_skill` 不应暴露给 agent —— 前者是 harness 的 LRU 职责（§3.5），后者是 admin 命令（§3.8 C）。最终 agent 工具表面只有 `view_skill`，规模化加 `list_skills(domain)`，总数 ≤ 2。
+> **L2 +
+> L3 共用一个工具的原因**：真正的不变量是"按 path 取 skill 包里的某个文件"，SKILL.md 只是 path 的默认值。`unview_skill`
+> / `review_skill` 不应暴露给 agent —— 前者是 harness 的 LRU 职责（§3.5），后者是 admin 命令（§3.8
+> C）。最终 agent 工具表面只有 `view_skill`，规模化加 `list_skills(domain)`，总数 ≤ 2。
 
 - **谁决策**：模型本身
 - **token 成本**：基线最低（L1 元数据只需出现在工具描述里）
@@ -116,14 +126,15 @@ skill 与 subagent 结合时实际有 **两种方向**，区别在于"谁定义�
 
 每节末尾给一对默认答案，按最严苛场景校准 —— 接受不可信社区上传的开放 skill 市场。场景越简单，可放宽 / 删掉的防护越多。先按下表对号入座：
 
-| 场景                          | 关键约束                                                    |
-| ----------------------------- | ----------------------------------------------------------- |
-| **A. 内部工具（受信单租户）** | 团队自用，skill 全部受信；UX 简化优先                       |
-| **B. 面向用户的生产产品**     | 多用户；user skill 是用户私有但内容不可信；对话天然变长     |
-| **C. 开发者 CLI（本机受信）** | 单用户本机；允许 skill 影响 shell；UX 流畅优先              |
-| **D. 开放 skill 市场**        | 多源信任级差异大；支持社区上传（本节默认值的校准对象）      |
+| 场景                          | 关键约束                                                |
+| ----------------------------- | ------------------------------------------------------- |
+| **A. 内部工具（受信单租户）** | 团队自用，skill 全部受信；UX 简化优先                   |
+| **B. 面向用户的生产产品**     | 多用户；user skill 是用户私有但内容不可信；对话天然变长 |
+| **C. 开发者 CLI（本机受信）** | 单用户本机；允许 skill 影响 shell；UX 流畅优先          |
+| **D. 开放 skill 市场**        | 多源信任级差异大；支持社区上传（本节默认值的校准对象）  |
 
-定位完毕后到 [§3.10 路线图](#310-路线图--按阶段实施) 抓 Stage 0（5 项 day-1 必做），按场景跟进 Stage 1，Stage 2 等业务触发再做。不要按 9 节顺序逐项实施 —— 决策耦合会让顺序实施返工。
+定位完毕后到 [§3.10 路线图](#310-路线图--按阶段实施) 抓 Stage 0（5 项 day-1 必做），按场景跟进 Stage 1，Stage
+2 等业务触发再做。不要按 9 节顺序逐项实施 —— 决策耦合会让顺序实施返工。
 
 ### 3.1 来源 — skill 从哪里来
 
@@ -140,7 +151,9 @@ skills 来自不同目录，但实际只有
 
 **优先级**：项目 > 用户（最近的覆盖远的）；市场 / 插件层有独立命名空间，不参与覆盖。
 
-> **"内置"（`<agent>/skills/`）的处理**：理论上 agent 可以把默认 skill 与二进制一起打包，但实际产品（如 Claude Code）几乎不这么做 —— vendor 发布走 `~/.agents/skills/<vendor>/` 订阅同步，解耦 skill 升级与 agent 版本，信任级等价。真有 binary-bundled skill，按"用户位置 / vendor 子目录"同档处理。
+> **"内置"（`<agent>/skills/`）的处理**：理论上 agent 可以把默认 skill 与二进制一起打包，但实际产品（如 Claude
+> Code）几乎不这么做 —— vendor 发布走 `~/.agents/skills/<vendor>/`
+> 订阅同步，解耦 skill 升级与 agent 版本，信任级等价。真有 binary-bundled skill，按"用户位置 / vendor 子目录"同档处理。
 
 **第二层：用户位置内部用子目录细分信任来源**（这些不是独立"来源"，是同一物理位置下的标签 —— 决定运行时权限矩阵，详见
 [§3.9 A](#39-安全--加载期--执行期--来源信任--审计)）：
@@ -227,7 +240,8 @@ L1 元数据每轮在线，但什么动作把 skill 从 L1 拉到 L2？两个独
   **背景知识 Skill**（左下）—— 仅模型可激活。`legacy-system-context`、合规边界等，模型遇到相关场景才调用，用户菜单里看不到（不是有意义的命令）
 - ④ **死 Skill**（右下）—— 不可达组合。出现就该删除
 
-**always-on**：不在 4 象限里，不接受激活判断 —— 强制每轮预加载，仅用于不可缺席的内容（安全规则、客户合规边界）。经验值 ≤ 2 个，超过应走架构审批；失控蔓延等于把整个机制退回静态拼接反模式。
+**always-on**：不在 4 象限里，不接受激活判断 —— 强制每轮预加载，仅用于不可缺席的内容（安全规则、客户合规边界）。经验值 ≤
+2 个，超过应走架构审批；失控蔓延等于把整个机制退回静态拼接反模式。
 
 **默认答案**：① 作基础；② / ③ 在需要保护"敏感操作"或"模型背景知识"时各自开启；always-on 严格限额，不能成为偷懒的兜底。
 
@@ -236,7 +250,8 @@ L1 元数据每轮在线，但什么动作把 skill 从 L1 拉到 L2？两个独
 skill frontmatter 里的 `allowed-tools: web_search filesystem`
 在不同实现里**意义不同**，集成时要先决定走哪种 —— 两种语义并存但不应混淆。
 
-> `allowed-tools` 是 agentskills.io spec 的标准字段，spec 只规定它是工具名列表，没规定运行时怎么解释 —— 门控 / 预批准 / scope 三种解释都符合 spec。真正的自定 metadata 走 `metadata.<vendor>.*` 这条逃生口，spec 不解析这一层。
+> `allowed-tools` 是 agentskills.io spec 的标准字段，spec 只规定它是工具名列表，没规定运行时怎么解释 —— 门控 / 预批准 /
+> scope 三种解释都符合 spec。真正的自定 metadata 走 `metadata.<vendor>.*` 这条逃生口，spec 不解析这一层。
 
 **A. 门控（gating）** —— "skill 要求这些工具，缺了就别加载"。当 agent **缺少** 时怎么办？
 
@@ -273,9 +288,13 @@ skill 正文（L2）通常 1,000–5,000 token。两种交付方式：
 **默认答案**：工具返回。除非模型对 tool result 中的指令明显比 system
 message 中的弱（实测后确认），否则不要为了"让 agent 更听话"而走注入路径。
 
-**多 skill 同时激活**：允许，但每个多占 1,000–5,000 token。设上限（如 3 个），超额时 harness 按 LRU 自动把最旧的 L2 tool result 降级为 L1 metadata（复用 [§3.7](#37-压缩--加载后如何降级) 压缩管线）。agent 不感知降级，需要时再调 `view_skill(name)` 即可。不给 agent 提供 `unview_skill` —— context 预算管理是 harness 职责。
+**多 skill 同时激活**：允许，但每个多占 1,000–5,000 token。设上限（如 3 个），超额时 harness 按 LRU 自动把最旧的 L2 tool
+result 降级为 L1 metadata（复用 [§3.7](#37-压缩--加载后如何降级) 压缩管线）。agent 不感知降级，需要时再调
+`view_skill(name)` 即可。不给 agent 提供 `unview_skill` —— context 预算管理是 harness 职责。
 
-> 选注入式后，L2 已是 system message 的一部分，[§3.7](#37-压缩--加载后如何降级) 只剩"截断 / 保留全文"两条路；选工具返回则三条路径全开。注入派系统通常以单 skill 截断 + 总预算共享（典型经验值 5K / 25K）绕开。
+> 选注入式后，L2 已是 system message 的一部分，[§3.7](#37-压缩--加载后如何降级)
+> 只剩"截断 / 保留全文"两条路；选工具返回则三条路径全开。注入派系统通常以单 skill 截断 + 总预算共享（典型经验值 5K /
+> 25K）绕开。
 
 ### 3.6 L3 访问 — skill 怎么读引用文件
 
@@ -541,9 +560,12 @@ Stage 0 之上，根据场景再加这些。触发时点是"公测前 / 用户�
 
 ## 4. Skill 自动进化
 
-> 本章是基于使用反馈的设计模式提议，非 agentskills.io 规范要求。是否实施由 [§3.10](#310-路线图--按阶段实施) Stage 2 触发条件决定（典型触发：skill 总量 ≥ 50 且日活稳定）。
+> 本章是基于使用反馈的设计模式提议，非 agentskills.io 规范要求。是否实施由 [§3.10](#310-路线图--按阶段实施) Stage
+> 2 触发条件决定（典型触发：skill 总量 ≥ 50 且日活稳定）。
 
-skill 不是一次写完就定型 —— 真实使用产生反馈，反馈应自动回流到 skill 本身的改进。这是 [编写指南](/docs/zh-cn/agent-skills/writing-skills) "作者循环"的自动化版本：把"起草 → 测试 → 评审 → 改进"的人工循环换成系统循环。
+skill 不是一次写完就定型 —— 真实使用产生反馈，反馈应自动回流到 skill 本身的改进。这是
+[编写指南](/docs/zh-cn/agent-skills/writing-skills)
+"作者循环"的自动化版本：把"起草 → 测试 → 评审 → 改进"的人工循环换成系统循环。
 
 ### 4.1 使用日志 → 改进信号
 

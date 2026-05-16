@@ -1,6 +1,9 @@
 ---
 title: Overview
-description: Agent Skills are Anthropic's loadable, modular capability abstraction — more abstract than prompt-engineering, cheaper than RAG. This piece walks the core abstraction, the L1/L2/L3 progressive-disclosure mechanism that saves tokens, and what kinds of capabilities are worth turning into a skill.
+description:
+  Agent Skills are Anthropic's loadable, modular capability abstraction — more abstract than prompt-engineering, cheaper
+  than RAG. This piece walks the core abstraction, the L1/L2/L3 progressive-disclosure mechanism that saves tokens, and
+  what kinds of capabilities are worth turning into a skill.
 lang: en
 order: 1
 ---

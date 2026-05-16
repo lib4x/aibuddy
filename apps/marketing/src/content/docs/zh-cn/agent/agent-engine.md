@@ -18,8 +18,8 @@ Agent 架构中成熟的模式，模型在推理当前状态和通过工具调�
 
 Agent 引擎由多个子系统组成，每个子系统都有独立的文档页面：
 
-| 子系统       | 描述                                                                          | 详细文档                                               |
-| ------------ | ----------------------------------------------------------------------------- | ------------------------------------------------------ |
+| 子系统       | 描述                                                                          | 详细文档                                        |
+| ------------ | ----------------------------------------------------------------------------- | ----------------------------------------------- |
 | 沙箱         | 多提供商执行环境 — Node / Daytona / E2B + 能力过滤                            | [沙箱 →](/docs/zh-cn/agent/sandbox)             |
 | 提示词系统   | 四层提示词组装（策略 → 记忆 → 工具 → 环境）                                   | [提示词系统 →](/docs/zh-cn/agent/prompt-system) |
 | 工具系统     | 自描述工具配置，含能力过滤、压缩钩子、动态 MCP 分发                           | [工具系统 →](/docs/zh-cn/agent/tools)           |
@@ -46,17 +46,17 @@ Agent 系统与 [Harness 工程](/docs/zh-cn/harness-engineering/overview) 概�
 
 ![Agent 执行流程](/docs/images/agent-execution-flow_zh.svg)
 
-引擎的唯一入口是 `runAgentStream(params)`。调用方（server 的
-[Task Orchestrator](/docs/zh-cn/agent/task-orchestration) 或 desktop 的 agent
+引擎的唯一入口是 `runAgentStream(params)`。调用方（server 的 [Task Orchestrator](/docs/zh-cn/agent/task-orchestration)
+或 desktop 的 agent
 handler）负责组装参数（消息历史、`CompactionCheckpoint`、sandbox、MCP 工具等）和消费结果。引擎本身不触碰 DB、锁、额度或 SSE传输——它只做"拿到消息，跑 ReAct 循环，返回流"。
 
 引擎内部四步：
 
 1. **初始消息准备** (`prepareInitialMessages`) — 基于 `CompactionCheckpoint` 做三层前置还原（round 状态恢复 →
    tool 截断还原 → stage 摘要还原），输出 LLM 可直接使用的 `ModelMessage[]` + 运行时 Cr 候选池 `roundReplacements`。
-2. **构建 Agent** (`agentFactory.create`) — 组装 model +
-   [四层系统提示词](/docs/zh-cn/agent/prompt-system) + 工具集 + `prepareStep` 回调。`prepareStep`
-   在每步 LLM 调用前执行：运行 [三级压缩](/docs/zh-cn/agent/compaction)、注入 reminders、设置 cache control。
+2. **构建 Agent** (`agentFactory.create`) — 组装 model + [四层系统提示词](/docs/zh-cn/agent/prompt-system) + 工具集 +
+   `prepareStep` 回调。`prepareStep` 在每步 LLM 调用前执行：运行
+   [三级压缩](/docs/zh-cn/agent/compaction)、注入 reminders、设置 cache control。
 3. **流式执行** (`agent.stream`) — Vercel AI SDK 的 `ToolLoopAgent`
    驱动 ReAct 循环：LLM 生成 → 工具执行 → 追加结果 → 继续生成，直到模型调用 `complete` 工具或达到步数上限。每步结束时
    `onStepFinish` 累积 token 用量。

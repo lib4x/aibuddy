@@ -70,19 +70,19 @@ type UseChatHelpers<UI_MESSAGE> = {
 
 **配置项** (`UseChatOptions` → `ChatInit`):
 
-| 配置                    | 类型                 | 用途                                                          |
-| ----------------------- | -------------------- | ------------------------------------------------------------- |
-| `id`                    | `string`             | chat 会话 id, 多 hook 实例共享 state 的钥匙                   |
+| 配置                    | 类型                 | 用途                                                           |
+| ----------------------- | -------------------- | -------------------------------------------------------------- |
+| `id`                    | `string`             | chat 会话 id, 多 hook 实例共享 state 的钥匙                    |
 | `transport`             | `ChatTransport`      | 传输实现， 默认 `DefaultChatTransport` (HTTP POST `/api/chat`) |
-| `messages`              | `UI_MESSAGE[]`       | 初始消息 (用于 SSR 水合、从数据库加载历史)                    |
-| `onFinish`              | `(opts) => void`     | stream 成功完成时调                                           |
-| `onError`               | `(error) => void`    | 任何错误触发时调                                              |
+| `messages`              | `UI_MESSAGE[]`       | 初始消息 (用于 SSR 水合、从数据库加载历史)                     |
+| `onFinish`              | `(opts) => void`     | stream 成功完成时调                                            |
+| `onError`               | `(error) => void`    | 任何错误触发时调                                               |
 | `onToolCall`            | `(opts) => void`     | 收到 tool call 时调， 可同步 return 结果                       |
-| `onData`                | `(dataPart) => void` | 每个 `data-*` 事件触发时调                                    |
+| `onData`                | `(dataPart) => void` | 每个 `data-*` 事件触发时调                                     |
 | `sendAutomaticallyWhen` | `(opts) => boolean`  | tool output 写入后， 是否自动 regenerate                       |
-| `generateId`            | `() => string`       | 自定义 id 生成器 (测试时稳定 id 用)                           |
-| `experimental_throttle` | `number`             | re-render 节流 (ms), 默认关闭                                 |
-| `resume`                | `boolean`            | 挂载时自动 reconnectToStream                                  |
+| `generateId`            | `() => string`       | 自定义 id 生成器 (测试时稳定 id 用)                            |
+| `experimental_throttle` | `number`             | re-render 节流 (ms), 默认关闭                                  |
+| `resume`                | `boolean`            | 挂载时自动 reconnectToStream                                   |
 
 ### useChat vs useCompletion vs useObject
 
@@ -98,7 +98,7 @@ type UseChatHelpers<UI_MESSAGE> = {
 | 工具            | 支持 tool call state 机                       | 不支持                                              | 不支持                                                           |
 | 流式渲染粒度    | part 级 (text-delta / tool-input-delta / ...) | token 级字符追加                                    | **字段级** (`DeepPartial`——字段从 undefined → 部分字符串 → 完整) |
 | 自带 input 状态 | 否 (你自己管)                                 | 是 (`input` / `handleInputChange` / `handleSubmit`) | 否 (`submit` 由你触发)                                           |
-| 稳定性          | 稳定                                          | 稳定                                                | `experimental_` 前缀， 签名可能变                                 |
+| 稳定性          | 稳定                                          | 稳定                                                | `experimental_` 前缀， 签名可能变                                |
 
 **选型要点**:
 
@@ -123,7 +123,7 @@ interface ChatTransport<UI_MESSAGE> {
 
 | Transport                     | 协议                 | 用途                            | 典型后端                               |
 | ----------------------------- | -------------------- | ------------------------------- | -------------------------------------- |
-| **`DefaultChatTransport`**    | HTTP POST + SSE      | 最常见， 浏览器 ↔ server 全栈    | Next.js Route Handler / Hono / Express |
+| **`DefaultChatTransport`**    | HTTP POST + SSE      | 最常见， 浏览器 ↔ server 全栈   | Next.js Route Handler / Hono / Express |
 | **`TextStreamChatTransport`** | HTTP POST + 纯文本流 | 只发 text, 不走 UI message 协议 | 老代码 / 非 AI SDK 后端                |
 | **`DirectChatTransport`**     | 进程内               | **无 HTTP**, 直接调 Agent       | SSR / 测试 / 单进程 Electron           |
 | **自定义**                    | 任意                 | WebSocket / IPC / 跨进程        | 需要双向消息、长连接、或非 HTTP 协议   |
@@ -192,7 +192,7 @@ useChat({
 | **服务端**   | HTTP body 收到的是这个                                                    | 塞给 `streamText({ messages })` 的是这个      |
 | **结构**     | `{ id, role, metadata, parts: UIMessagePart[] }`                          | `{ role, content: string \| ContentPart[] }`  |
 | **包含**     | text / reasoning / tool (带 state) / data-\* / file / source / step-start | text / image / file / tool-call / tool-result |
-| **设计目的** | UI 消费：累加、重试、工具状态机、自定义事件                                | 模型调用：给 LLM 的 prompt 格式                |
+| **设计目的** | UI 消费：累加、重试、工具状态机、自定义事件                               | 模型调用：给 LLM 的 prompt 格式               |
 
 **桥接函数**: `convertToModelMessages(uiMessages)` (在 `ai` 包， 返回 `Promise<ModelMessage[]>`)。
 
@@ -223,16 +223,16 @@ export async function POST(req: Request) {
 
 客户端渲染消息就是遍历 `message.parts`，处理每种 type:
 
-| `type` 前缀                      | 用途                                            | 渲染要点                         |
-| -------------------------------- | ----------------------------------------------- | -------------------------------- |
-| `text`                           | 纯文本 delta 累加                               | 流式显示 `.text`                 |
-| `reasoning`                      | 推理过程 (Anthropic thinking, OpenAI reasoning) | 可选折叠显示                     |
+| `type` 前缀                      | 用途                                            | 渲染要点                          |
+| -------------------------------- | ----------------------------------------------- | --------------------------------- |
+| `text`                           | 纯文本 delta 累加                               | 流式显示 `.text`                  |
+| `reasoning`                      | 推理过程 (Anthropic thinking, OpenAI reasoning) | 可选折叠显示                      |
 | `tool-${name}`                   | 静态工具调用 (L1 注册了 schema)                 | 按 `state` 分支渲染， 见下一节    |
 | `dynamic-tool`                   | 动态工具 (MCP / 运行时发现)                     | 同上， 但 `toolName` 需从 part 读 |
-| `source-url` / `source-document` | 引用来源                                        | 渲染引用卡片 / 脚注              |
-| `file`                           | 文件 part (图片等)                              | `<img>` / 下载链接               |
-| `data-${string}`                 | 自定义事件 payload (非 transient 的)            | 按 type 分发渲染                 |
-| `step-start`                     | step 边界标记                                   | 可视分隔符 / 不显示              |
+| `source-url` / `source-document` | 引用来源                                        | 渲染引用卡片 / 脚注               |
+| `file`                           | 文件 part (图片等)                              | `<img>` / 下载链接                |
+| `data-${string}`                 | 自定义事件 payload (非 transient 的)            | 按 type 分发渲染                  |
+| `step-start`                     | step 边界标记                                   | 可视分隔符 / 不显示               |
 
 **`data-*` 的消费有两条路径**:
 
@@ -243,12 +243,12 @@ export async function POST(req: Request) {
 
 ![ChatStatus 状态机](/docs/images/aisdk-status-machine_zh.svg)
 
-| 状态        | 含义                            | UI 常见做法                                 |
-| ----------- | ------------------------------- | ------------------------------------------- |
+| 状态        | 含义                             | UI 常见做法                                  |
+| ----------- | -------------------------------- | -------------------------------------------- |
 | `submitted` | 请求已发出，**等待第一个 chunk** | 显示"正在连接。.."; 禁用输入                 |
 | `streaming` | 第一个 chunk 到了，流进行中      | 显示 cursor 光标； 启用 stop 按钮            |
-| `ready`     | 完整收完，可以发下一条           | 启用输入                                    |
-| `error`     | 出错                            | 显示错误 + 重试按钮； 调 `clearError()` 恢复 |
+| `ready`     | 完整收完，可以发下一条           | 启用输入                                     |
+| `error`     | 出错                             | 显示错误 + 重试按钮； 调 `clearError()` 恢复 |
 
 **最常见的"卡在 submitted"问题**: 服务端已经收到请求，但第一个 chunk 还没 flush
 (LLM 还在思考、或者 server 在做耗时准备工作)。**不是 hook 坏了**——优化方法是：
@@ -265,11 +265,11 @@ export async function POST(req: Request) {
 
 **最容易踩的三态区分**:
 
-| 标志           | 含义                                     | 应对                                         |
-| -------------- | ---------------------------------------- | -------------------------------------------- |
-| `isAbort`      | 用户主动调了 `stop()`                    | 保留已有 partial 内容， UI 可标记"已中止"     |
+| 标志           | 含义                                     | 应对                                           |
+| -------------- | ---------------------------------------- | ---------------------------------------------- |
+| `isAbort`      | 用户主动调了 `stop()`                    | 保留已有 partial 内容， UI 可标记"已中止"      |
 | `isDisconnect` | 网络断连 (fetch reject / 连接被切)       | 显示"网络问题，重连？" 并暴露 `resumeStream()` |
-| `isError`      | 服务端返回了 error chunk 或 SDK 内部错误 | 查 `error` 对象，显示真错误                   |
+| `isError`      | 服务端返回了 error chunk 或 SDK 内部错误 | 查 `error` 对象，显示真错误                    |
 
 三者**互斥**——某次 finish 触发，只有一个为 true。但如果都是 false,`finishReason` 才是主要信号 (`stop` / `length` /
 `tool-calls` / `content-filter` / `other`)。
@@ -470,9 +470,9 @@ Redis)。具体实现参见官方 `resumableStream` 教程或自建。
 
 | 错误                                  | 真相                                                                          |
 | ------------------------------------- | ----------------------------------------------------------------------------- |
-| 只设 `resume: true` 就能自动恢复      | ❌ 后端不实现缓冲，重连请求拿到 `null`, 什么也恢复不了                         |
+| 只设 `resume: true` 就能自动恢复      | ❌ 后端不实现缓冲，重连请求拿到 `null`, 什么也恢复不了                        |
 | `resume` 能恢复 HTTP 以外的 transport | ❌ `DirectChatTransport.reconnectToStream` 永远返回 `null` (进程内没断连概念) |
-| 用户刷页就自动重连                    | ⚠️ 要设**稳定的 chat id** (不传或随机生成 → 刷页后 id 变了， 对不上缓存)       |
+| 用户刷页就自动重连                    | ⚠️ 要设**稳定的 chat id** (不传或随机生成 → 刷页后 id 变了， 对不上缓存)      |
 
 ## `experimental_throttle` —— 别忘了设
 
@@ -586,12 +586,12 @@ useChat({
 
 ### 为什么不用
 
-| 角度                | useChat 假设                  | Zapvol 现实                                                                                                               |
-| ------------------- | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| 聊天 state 生命周期 | "一次会话 = 一个 hook 实例"   | Task 有独立生命周期 (创建 / 运行 / 暂停 / 恢复 / 归档), 和 hook 挂载解耦                                                  |
-| 历史加载            | init messages 传进来就行      | 历史、运行状态、metadata、user info 都是 server state, React Query 一以贯之                                               |
-| 跨组件共享          | 同一 id 的多个 `useChat` 共享 | task list 页、task 详情页、preview modal, 都要看同一 task state——React Query 的 query client 更顺                         |
-| 错误恢复            | 挂在 hook 里                  | 错误 state 要跨页面持久化 (从 task list 跳详情还是 error)                                                                 |
+| 角度                | useChat 假设                  | Zapvol 现实                                                                                                                  |
+| ------------------- | ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| 聊天 state 生命周期 | "一次会话 = 一个 hook 实例"   | Task 有独立生命周期 (创建 / 运行 / 暂停 / 恢复 / 归档), 和 hook 挂载解耦                                                     |
+| 历史加载            | init messages 传进来就行      | 历史、运行状态、metadata、user info 都是 server state, React Query 一以贯之                                                  |
+| 跨组件共享          | 同一 id 的多个 `useChat` 共享 | task list 页、task 详情页、preview modal, 都要看同一 task state——React Query 的 query client 更顺                            |
+| 错误恢复            | 挂在 hook 里                  | 错误 state 要跨页面持久化 (从 task list 跳详情还是 error)                                                                    |
 | 协议定制            | DefaultChatTransport 已足够   | 要加 SSE resume (Redis buffered), browser bridge 双向通信， task abort controller 管理， BUA 控制， 多个并发 task 独立 abort |
 
 **核心决策**: agent 运行产生的不只是"一段对话"，是"一个有状态的任务"。用 React Query 把 task 当成 server

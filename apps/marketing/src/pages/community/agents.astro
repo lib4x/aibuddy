@@ -1,0 +1,559 @@
+---
+import { Icon } from "astro-icon/components"
+import Layout from "../../layouts/Layout.astro"
+
+/**
+ * Framework registry — the actually-mainstream agent libraries developers reach
+ * for in 2025–2026. Each card here is meant to support a "which one fits my
+ * stack" decision, so the data model is heavier than skills/mcp (description,
+ * languages, style, star count are all visible on the card, not hover-only).
+ */
+interface Framework {
+  slug: string
+  name: string
+  vendor: string
+  /** One-line description shown on the card. Keep ≤ 100 chars to fit two lines. */
+  desc: string
+  /** Languages the framework is authored in / officially supports. */
+  languages: string[]
+  /** Architectural posture — surfaces as a tag pill on the card. */
+  style: "Production" | "Multi-agent" | "Stateful" | "Streaming" | "RAG" | "Typed" | "Lightweight" | "Official"
+  /** GitHub stars, rendered as a soft `★ NNk`. `—` for unstarred / proprietary. */
+  stars: string
+  /** Category slug for sidebar filter. Must match a `Category.slug`. */
+  category: string
+  /** Lucide icon. */
+  icon: string
+  tone: "indigo" | "teal" | "amber" | "rose" | "blue" | "green" | "neutral"
+  url: string
+}
+
+const frameworks: Framework[] = [
+  {
+    slug: "langchain", name: "LangChain", vendor: "@langchain-ai",
+    desc: "Most-used agent framework. Tools, memory, chains — batteries included for Python and TypeScript.",
+    languages: ["Python", "TS"], style: "Production", stars: "104k",
+    category: "production", icon: "lucide:link", tone: "indigo",
+    url: "https://github.com/langchain-ai/langchain",
+  },
+  {
+    slug: "langgraph", name: "LangGraph", vendor: "@langchain-ai",
+    desc: "Stateful, graph-based agent runtime. Cycles, retries, human-in-the-loop checkpoints.",
+    languages: ["Python", "TS"], style: "Stateful", stars: "14k",
+    category: "multi-agent", icon: "lucide:git-fork", tone: "blue",
+    url: "https://github.com/langchain-ai/langgraph",
+  },
+  {
+    slug: "crewai", name: "CrewAI", vendor: "@crewAIInc",
+    desc: "Role-playing multi-agent orchestration. Crews of specialized agents collaborate on tasks.",
+    languages: ["Python"], style: "Multi-agent", stars: "32k",
+    category: "multi-agent", icon: "lucide:users-round", tone: "rose",
+    url: "https://github.com/crewAIInc/crewAI",
+  },
+  {
+    slug: "autogen", name: "AutoGen", vendor: "@microsoft",
+    desc: "Microsoft Research's multi-agent conversation framework. Conversable agents, code execution.",
+    languages: ["Python", ".NET"], style: "Multi-agent", stars: "37k",
+    category: "multi-agent", icon: "lucide:message-square-more", tone: "teal",
+    url: "https://github.com/microsoft/autogen",
+  },
+  {
+    slug: "claude-agent-sdk", name: "Claude Agent SDK", vendor: "@anthropics",
+    desc: "Anthropic's official SDK for stateful, tool-using Claude agents. Streaming, memory, MCP-native.",
+    languages: ["Python", "TS"], style: "Official", stars: "—",
+    category: "production", icon: "lucide:bot", tone: "amber",
+    url: "https://docs.anthropic.com/en/api/agent-sdk",
+  },
+  {
+    slug: "openai-agents", name: "OpenAI Agents SDK", vendor: "@openai",
+    desc: "OpenAI's official agents framework. Tool calling, hand-offs, guardrails — Python and TypeScript.",
+    languages: ["Python", "TS"], style: "Official", stars: "—",
+    category: "production", icon: "lucide:square-stack", tone: "neutral",
+    url: "https://github.com/openai/openai-agents-python",
+  },
+  {
+    slug: "vercel-ai-sdk", name: "Vercel AI SDK", vendor: "@vercel",
+    desc: "Streaming UI primitives for agent apps. React hooks, structured output, edge-ready transports.",
+    languages: ["TS"], style: "Streaming", stars: "16k",
+    category: "streaming", icon: "lucide:zap", tone: "blue",
+    url: "https://github.com/vercel/ai",
+  },
+  {
+    slug: "mastra", name: "Mastra", vendor: "@mastra-ai",
+    desc: "TypeScript-first framework. Workflows, memory, RAG, deployments — all batteries, fully typed.",
+    languages: ["TS"], style: "Production", stars: "13k",
+    category: "production", icon: "lucide:cog", tone: "indigo",
+    url: "https://github.com/mastra-ai/mastra",
+  },
+  {
+    slug: "pydantic-ai", name: "Pydantic AI", vendor: "@pydantic",
+    desc: "Typed-first agents. Pydantic's type system for structured outputs, retries, validations.",
+    languages: ["Python"], style: "Typed", stars: "8k",
+    category: "typed", icon: "lucide:shield-check", tone: "green",
+    url: "https://github.com/pydantic/pydantic-ai",
+  },
+  {
+    slug: "llamaindex", name: "LlamaIndex", vendor: "@run-llama",
+    desc: "RAG-first agent framework. Retrieval, indexing, and agentic queries over your private data.",
+    languages: ["Python", "TS"], style: "RAG", stars: "39k",
+    category: "rag", icon: "lucide:database", tone: "rose",
+    url: "https://github.com/run-llama/llama_index",
+  },
+  {
+    slug: "dspy", name: "DSPy", vendor: "@stanfordnlp",
+    desc: "Declarative LLM programming. Compose, train, optimize pipelines as code — research-grade.",
+    languages: ["Python"], style: "Typed", stars: "20k",
+    category: "typed", icon: "lucide:braces", tone: "amber",
+    url: "https://github.com/stanfordnlp/dspy",
+  },
+  {
+    slug: "smolagents", name: "Smolagents", vendor: "@huggingface",
+    desc: "Minimal code-first agent framework. Write agents that run Python code natively, no orchestration.",
+    languages: ["Python"], style: "Lightweight", stars: "13k",
+    category: "lightweight", icon: "lucide:feather", tone: "teal",
+    url: "https://github.com/huggingface/smolagents",
+  },
+]
+
+interface Category {
+  slug: string
+  label: string
+  icon: string
+  count: number
+  active?: boolean
+}
+
+const categories: Category[] = [
+  { slug: "home",         label: "Home",                icon: "lucide:house",         count: 0,                  },
+  { slug: "all",          label: "All frameworks",      icon: "lucide:layout-grid",   count: 1_240, active: true },
+  { slug: "production",   label: "Production-ready",    icon: "lucide:rocket",        count: 240,                },
+  { slug: "multi-agent",  label: "Multi-agent",         icon: "lucide:users",         count: 180,                },
+  { slug: "rag",          label: "RAG & Retrieval",     icon: "lucide:database",      count: 320,                },
+  { slug: "streaming",    label: "Streaming UI",        icon: "lucide:zap",           count: 95,                 },
+  { slug: "typed",        label: "Typed / Declarative", icon: "lucide:shield-check",  count: 110,                },
+  { slug: "lightweight",  label: "Lightweight",         icon: "lucide:feather",       count: 260,                },
+]
+
+const sortOptions = [
+  { value: "recommended", label: "Recommended" },
+  { value: "stars",       label: "Most starred" },
+  { value: "newest",      label: "Newest"       },
+  { value: "name",        label: "Name (A-Z)"   },
+]
+
+/** Tone classes for the brand-mark square on each framework tile. */
+const toneClasses: Record<Framework["tone"], string> = {
+  indigo:  "bg-indigo-100 text-indigo-600 dark:bg-indigo-500/15 dark:text-indigo-300",
+  teal:    "bg-teal-100 text-teal-700 dark:bg-teal-500/15 dark:text-teal-300",
+  amber:   "bg-amber-100 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300",
+  rose:    "bg-rose-100 text-rose-700 dark:bg-rose-500/15 dark:text-rose-300",
+  blue:    "bg-sky-100 text-sky-700 dark:bg-sky-500/15 dark:text-sky-300",
+  green:   "bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300",
+  neutral: "bg-surface-overlay text-text-secondary",
+}
+
+function fmtCount(n: number): string {
+  if (n >= 1000) return (n / 1000).toFixed(1).replace(/\.0$/, "") + "k"
+  return String(n)
+}
+
+/**
+ * "Bring your own framework" code snippet rendered into the hero card. Same JSX-brace
+ * dodge as the MCP page — string + set:html. The point is to show that an existing
+ * LangChain agent runs on Zapvol without rewrites — positioning Zapvol as the
+ * framework-agnostic runtime, not a competing framework.
+ */
+const adoptHtml = `<span class="text-text-tertiary"># Bring your own framework — no rewrites</span>
+<span class="text-rose-600 dark:text-rose-400">from</span> langchain.agents <span class="text-rose-600 dark:text-rose-400">import</span> AgentExecutor
+<span class="text-rose-600 dark:text-rose-400">from</span> zapvol <span class="text-rose-600 dark:text-rose-400">import</span> serve
+
+agent = AgentExecutor(...)
+serve(agent)  <span class="text-text-tertiary"># observable + scalable + billable</span>`
+---
+
+<Layout title="Agents · Zapvol">
+  <!-- Hero — amber top-right glow, matching the "framework/foundation" semantic
+       (the warm "building block" hue). Right card shows the adoption snippet
+       instead of mirroring the catalog-prompt pattern. Color values + dark variant
+       in the <style> block below. -->
+  <section class="relative overflow-hidden">
+    <div class="hero-glow-agents pointer-events-none absolute inset-0 -z-10" aria-hidden="true"></div>
+    <div class="mx-auto max-w-[1200px] px-6 py-14 sm:py-16">
+      <div class="grid items-start gap-12 lg:grid-cols-[1fr_auto]">
+        <div class="max-w-2xl">
+          <span class="inline-flex items-center gap-2 text-[12px] font-semibold uppercase tracking-[0.16em] text-text-tertiary">
+            <Icon name="lucide:layers" class="h-3.5 w-3.5" />
+            <span>Framework-agnostic</span>
+            <span>·</span>
+            <span>Bring your stack</span>
+          </span>
+          <h1 class="mt-4 text-4xl font-extrabold leading-tight tracking-tight text-text-primary sm:text-5xl">
+            Use any agent<br class="hidden sm:block"/> framework
+          </h1>
+          <p class="mt-5 max-w-xl text-[15px] leading-relaxed text-text-secondary">
+            <span class="font-semibold text-text-primary">12</span> mainstream frameworks —
+            Python and TypeScript, single-agent and multi-agent. Zapvol's runtime
+            <span class="font-medium text-text-primary">deploys, observes, and scales</span>
+            them all without forcing a rewrite.
+          </p>
+        </div>
+
+        <!-- Adoption code card — show, don't tell. Drops the catalog/config metaphor
+             in favor of a 5-line snippet that says "your existing agent runs here". -->
+        <div class="w-full lg:max-w-sm">
+          <div class="rounded-2xl bg-surface-overlay p-5">
+            <div class="mb-4 inline-flex items-center gap-2 rounded-md bg-surface px-2.5 py-1 text-[11px] font-semibold uppercase tracking-[0.1em] text-text-secondary">
+              <Icon name="lucide:package" class="h-3 w-3" />
+              <span>Drop-in adoption</span>
+            </div>
+            <p class="text-[13px] leading-relaxed text-text-secondary">
+              Wrap your existing agent with <span class="font-mono text-[12px] text-text-primary">zapvol.serve</span> —
+              keep your framework, gain a runtime:
+            </p>
+            <pre id="agent-prompt" class="mt-3 whitespace-pre-wrap [overflow-wrap:anywhere] rounded-lg bg-surface px-3 py-2.5 font-mono text-[12px] leading-relaxed text-text-primary"><code set:html={adoptHtml}/></pre>
+            <button id="copy-prompt" type="button" class="mt-3 inline-flex h-8 items-center gap-1.5 rounded-md px-2 text-[12px] font-medium text-text-secondary transition-colors hover:bg-surface hover:text-text-primary">
+              <Icon name="lucide:copy" class="copy-idle h-3.5 w-3.5" />
+              <Icon name="lucide:check" class="copy-done hidden h-3.5 w-3.5 text-emerald-500" />
+              <span class="copy-label">Copy</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Marketplace body -->
+  <section class="mx-auto max-w-[1200px] px-6 pb-16">
+    <!-- Toolbar -->
+    <div class="mb-6 grid gap-3 lg:grid-cols-[220px_1fr_auto]">
+      <div class="relative" data-sort-root>
+        <button
+          type="button"
+          data-sort-trigger
+          aria-haspopup="listbox"
+          aria-expanded="false"
+          class="inline-flex h-11 w-full items-center justify-between rounded-xl bg-surface-overlay px-3.5 text-[13px] font-medium text-text-primary transition-colors hover:bg-surface-raised"
+        >
+          <span class="inline-flex items-center gap-2">
+            <Icon name="lucide:arrow-up-down" class="h-3.5 w-3.5 text-text-tertiary" />
+            <span data-sort-label>Recommended</span>
+          </span>
+          <Icon name="lucide:chevron-down" class="h-3.5 w-3.5 text-text-tertiary transition-transform" data-sort-caret />
+        </button>
+        <ul
+          data-sort-menu
+          class="invisible absolute left-0 right-0 top-full z-30 mt-1 origin-top scale-95 rounded-xl bg-surface p-1 opacity-0 shadow-[0_12px_32px_-12px_rgba(0,0,0,0.15)] transition-[opacity,transform,visibility] duration-150 dark:shadow-[0_12px_32px_-12px_rgba(0,0,0,0.5)]"
+          role="listbox"
+        >
+          {sortOptions.map((opt, i) => (
+            <li>
+              <button
+                type="button"
+                role="option"
+                data-sort-value={opt.value}
+                aria-selected={i === 0 ? "true" : "false"}
+                class="flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-[13px] text-text-primary transition-colors hover:bg-surface-overlay"
+              >
+                <span>{opt.label}</span>
+                <Icon name="lucide:check" class={"h-3.5 w-3.5 text-text-tertiary " + (i === 0 ? "" : "invisible")} data-sort-check={opt.value} />
+              </button>
+            </li>
+          ))}
+        </ul>
+      </div>
+
+      <div class="relative">
+        <Icon name="lucide:search" class="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-text-tertiary" />
+        <input
+          id="agents-search"
+          type="text"
+          placeholder="Search frameworks by name, vendor, or language…"
+          class="h-11 w-full rounded-xl bg-surface-overlay pl-10 pr-16 text-base sm:text-[13px] text-text-primary placeholder:text-text-tertiary transition-colors focus:bg-surface-raised focus:outline-none"
+        />
+        <span class="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 rounded-md bg-surface px-1.5 py-0.5 font-mono text-[10px] text-text-tertiary">Ctrl K</span>
+      </div>
+
+      <a
+        href="/community/agents/submit"
+        class="inline-flex h-11 shrink-0 items-center gap-1.5 rounded-xl bg-surface-overlay px-4 text-[13px] font-medium text-text-primary transition-colors hover:bg-surface-raised"
+      >
+        <Icon name="lucide:upload" class="h-3.5 w-3.5" />
+        Submit framework
+      </a>
+    </div>
+
+    <div class="grid gap-8 lg:grid-cols-[220px_1fr]">
+      <aside class="lg:sticky lg:top-20 lg:self-start">
+        <ul class="flex flex-col gap-0.5" data-cat-list>
+          {categories.map((cat) => (
+            <li>
+              <a
+                href={`#cat-${cat.slug}`}
+                data-cat-link
+                data-cat={cat.slug}
+                data-active={cat.active ? "true" : "false"}
+                class="group flex items-center justify-between rounded-lg px-3 py-2 text-[13px] text-text-secondary transition-colors hover:bg-surface-overlay hover:text-text-primary data-[active=true]:bg-surface-overlay data-[active=true]:font-semibold data-[active=true]:text-text-primary"
+              >
+                <span class="inline-flex min-w-0 items-center gap-2.5">
+                  <Icon name={cat.icon} class="h-4 w-4 shrink-0 text-text-tertiary transition-colors group-hover:text-text-primary group-data-[active=true]:text-text-primary" />
+                  <span class="truncate">{cat.label}</span>
+                </span>
+                {cat.count > 0 && (
+                  <span class="font-mono text-[11px] tabular-nums text-text-tertiary">{fmtCount(cat.count)}</span>
+                )}
+              </a>
+            </li>
+          ))}
+        </ul>
+      </aside>
+
+      <!-- Main: rich framework cards (3-col on lg). Cards are taller than skills/mcp
+           because choice requires comparing description + languages + stars. -->
+      <div>
+        <h2 class="mb-4 text-[15px] font-semibold text-text-primary">
+          Mainstream frameworks
+          <span data-result-count class="ml-2 font-mono text-[12px] font-normal tabular-nums text-text-tertiary">{frameworks.length}</span>
+        </h2>
+
+        <ul class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3" data-framework-grid>
+          {frameworks.map((fw) => (
+            <li
+              data-framework-card
+              data-cat={fw.category}
+              data-name={fw.name.toLowerCase()}
+              data-vendor={fw.vendor.toLowerCase()}
+              data-languages={fw.languages.join(",").toLowerCase()}
+            >
+              <a
+                href={fw.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label={`${fw.name} — opens external source in a new tab`}
+                class="group relative flex h-full flex-col gap-3 rounded-xl bg-surface-overlay p-4 transition-all hover:-translate-y-0.5 hover:bg-surface-raised hover:shadow-[0_6px_20px_-8px_rgba(0,0,0,0.18)] dark:hover:shadow-[0_6px_20px_-8px_rgba(0,0,0,0.6)]"
+              >
+                <div class="flex items-start gap-3">
+                  <span class:list={["flex h-11 w-11 shrink-0 items-center justify-center rounded-lg", toneClasses[fw.tone]]}>
+                    <Icon name={fw.icon} class="h-5 w-5" />
+                  </span>
+                  <span class="min-w-0 flex-1 pr-5">
+                    <span class="block truncate text-[14px] font-semibold leading-tight text-text-primary">{fw.name}</span>
+                    <span class="mt-0.5 block truncate font-mono text-[11px] text-text-tertiary">{fw.vendor}</span>
+                  </span>
+                  <Icon
+                    name="lucide:arrow-up-right"
+                    class="absolute right-3 top-3 h-3.5 w-3.5 text-text-tertiary opacity-0 transition-opacity group-hover:opacity-100"
+                    aria-hidden="true"
+                  />
+                </div>
+
+                <p class="line-clamp-2 text-[12.5px] leading-relaxed text-text-secondary">
+                  {fw.desc}
+                </p>
+
+                <div class="mt-auto flex flex-wrap items-center gap-1.5 pt-1">
+                  {fw.languages.map((lang) => (
+                    <span class="rounded-full bg-surface px-2 py-0.5 font-mono text-[10px] tabular-nums text-text-secondary">
+                      {lang}
+                    </span>
+                  ))}
+                  <span class="rounded-full bg-surface px-2 py-0.5 text-[10px] font-medium text-text-secondary">
+                    {fw.style}
+                  </span>
+                  <span class="ml-auto inline-flex items-center gap-1 text-[11px] text-text-tertiary">
+                    <Icon name="lucide:star" class="h-3 w-3" />
+                    <span class="font-mono tabular-nums">{fw.stars}</span>
+                  </span>
+                </div>
+              </a>
+            </li>
+          ))}
+        </ul>
+
+        <div
+          data-empty
+          class="hidden flex-col items-center gap-2 py-16 text-center"
+        >
+          <Icon name="lucide:search-x" class="h-6 w-6 text-text-tertiary" />
+          <p class="text-[14px] font-medium text-text-primary">No frameworks match</p>
+          <p class="text-[12px] text-text-tertiary">Try clearing the filter or searching for a different keyword.</p>
+          <button
+            type="button"
+            data-clear-filters
+            class="mt-2 inline-flex items-center gap-1 rounded-lg bg-surface-overlay px-3 py-1.5 text-[12px] font-medium text-text-primary transition-colors hover:bg-surface-raised"
+          >
+            Clear filters
+          </button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Floating CTA — "deploy" verb matches the framework-runtime positioning, rocket
+       icon mirrors the sidebar's Production category. -->
+  <a
+    href="/sign-up"
+    class="fixed bottom-5 right-5 z-30 inline-flex items-center gap-2 rounded-full bg-text-primary px-3.5 py-2 text-[12px] font-semibold text-surface shadow-[0_8px_24px_-8px_rgba(0,0,0,0.4)] transition-transform hover:-translate-y-0.5"
+  >
+    <span class="inline-flex h-5 w-5 items-center justify-center rounded-full bg-surface/15">
+      <Icon name="lucide:rocket" class="h-3 w-3" />
+    </span>
+    Deploy any agent
+  </a>
+</Layout>
+
+<script>
+  // Same filter/search/sort/copy pattern as /community/skills and /community/mcp.
+  // If a fourth marketplace page lands, extract this into a shared module.
+  (function () {
+    const state = { category: "all", query: "" }
+
+    const cards = Array.from(document.querySelectorAll<HTMLLIElement>("[data-framework-card]"))
+    const catLinks = Array.from(document.querySelectorAll<HTMLAnchorElement>("[data-cat-link]"))
+    const resultCount = document.querySelector<HTMLElement>("[data-result-count]")
+    const empty = document.querySelector<HTMLElement>("[data-empty]")
+    const grid = document.querySelector<HTMLElement>("[data-framework-grid]")
+    const searchInput = document.getElementById("agents-search") as HTMLInputElement | null
+
+    function applyFilters(): void {
+      let visible = 0
+      const q = state.query.trim().toLowerCase()
+      cards.forEach((card) => {
+        const cat = card.dataset.cat ?? ""
+        const name = card.dataset.name ?? ""
+        const vendor = card.dataset.vendor ?? ""
+        const languages = card.dataset.languages ?? ""
+        const catOk = state.category === "all" || state.category === "home" || cat === state.category
+        const queryOk = q.length === 0 || name.includes(q) || vendor.includes(q) || languages.includes(q)
+        const show = catOk && queryOk
+        card.style.display = show ? "" : "none"
+        if (show) visible++
+      })
+      if (resultCount) resultCount.textContent = String(visible)
+      if (empty && grid) {
+        if (visible === 0) {
+          grid.classList.add("hidden")
+          empty.classList.remove("hidden")
+          empty.classList.add("flex")
+        } else {
+          grid.classList.remove("hidden")
+          empty.classList.add("hidden")
+          empty.classList.remove("flex")
+        }
+      }
+    }
+
+    catLinks.forEach((link) => {
+      link.addEventListener("click", (e) => {
+        e.preventDefault()
+        const target = e.currentTarget as HTMLAnchorElement
+        state.category = target.dataset.cat ?? "all"
+        catLinks.forEach((l) => (l.dataset.active = l === target ? "true" : "false"))
+        applyFilters()
+      })
+    })
+
+    if (searchInput) {
+      searchInput.addEventListener("input", () => {
+        state.query = searchInput.value
+        applyFilters()
+      })
+    }
+
+    document.querySelector<HTMLButtonElement>("[data-clear-filters]")?.addEventListener("click", () => {
+      state.category = "all"
+      state.query = ""
+      if (searchInput) searchInput.value = ""
+      catLinks.forEach((l) => (l.dataset.active = l.dataset.cat === "all" ? "true" : "false"))
+      applyFilters()
+    })
+
+    document.addEventListener("keydown", (e) => {
+      const isMac = navigator.platform.toLowerCase().includes("mac")
+      if ((isMac ? e.metaKey : e.ctrlKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault()
+        searchInput?.focus()
+      }
+    })
+
+    // Sort dropdown
+    const sortRoot = document.querySelector<HTMLElement>("[data-sort-root]")
+    const sortTrigger = document.querySelector<HTMLButtonElement>("[data-sort-trigger]")
+    const sortMenu = document.querySelector<HTMLElement>("[data-sort-menu]")
+    const sortLabel = document.querySelector<HTMLElement>("[data-sort-label]")
+    const sortCaret = document.querySelector<HTMLElement>("[data-sort-caret]")
+
+    function setSortOpen(open: boolean): void {
+      if (!sortMenu || !sortTrigger || !sortCaret) return
+      sortTrigger.setAttribute("aria-expanded", open ? "true" : "false")
+      sortMenu.classList.toggle("invisible", !open)
+      sortMenu.classList.toggle("opacity-0", !open)
+      sortMenu.classList.toggle("opacity-100", open)
+      sortMenu.classList.toggle("scale-95", !open)
+      sortMenu.classList.toggle("scale-100", open)
+      sortCaret.style.transform = open ? "rotate(180deg)" : ""
+    }
+
+    sortTrigger?.addEventListener("click", (e) => {
+      e.stopPropagation()
+      const isOpen = sortTrigger.getAttribute("aria-expanded") === "true"
+      setSortOpen(!isOpen)
+    })
+
+    sortMenu?.querySelectorAll<HTMLButtonElement>("[data-sort-value]").forEach((opt) => {
+      opt.addEventListener("click", () => {
+        const value = opt.dataset.sortValue ?? "recommended"
+        const label = opt.querySelector("span")?.textContent ?? "Recommended"
+        if (sortLabel) sortLabel.textContent = label
+        sortMenu.querySelectorAll<HTMLButtonElement>("[data-sort-value]").forEach((o) => {
+          const selected = o === opt
+          o.setAttribute("aria-selected", selected ? "true" : "false")
+          const check = o.querySelector("[data-sort-check]")
+          if (check) check.classList.toggle("invisible", !selected)
+        })
+        setSortOpen(false)
+        void value
+      })
+    })
+
+    document.addEventListener("click", (e) => {
+      if (!sortRoot) return
+      const target = e.target as Node
+      if (!sortRoot.contains(target)) setSortOpen(false)
+    })
+
+    // Copy adoption snippet
+    const copyBtn = document.getElementById("copy-prompt")
+    const promptText = document.getElementById("agent-prompt")?.textContent ?? ""
+    copyBtn?.addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(promptText.trim())
+        const idle = copyBtn.querySelector(".copy-idle")
+        const done = copyBtn.querySelector(".copy-done")
+        const label = copyBtn.querySelector(".copy-label") as HTMLElement | null
+        idle?.classList.add("hidden")
+        done?.classList.remove("hidden")
+        if (label) label.textContent = "Copied"
+        setTimeout(() => {
+          idle?.classList.remove("hidden")
+          done?.classList.add("hidden")
+          if (label) label.textContent = "Copy"
+        }, 1500)
+      } catch {
+        // Clipboard API may be unavailable.
+      }
+    })
+  })()
+</script>
+
+<style>
+  /* Hero tint — linear fade from the top-right corner (no radial rings).
+     Amber-500 (#f59e0b) for "framework / building block" warmth. Amber is
+     naturally more saturated than indigo/sky so the alpha goes slightly lower
+     to keep perceptual weight balanced across the three Community pages. */
+  .hero-glow-agents {
+    background: linear-gradient(to bottom left, rgba(245, 158, 11, 0.09), transparent 55%);
+  }
+  [data-theme="dark"] .hero-glow-agents {
+    background: linear-gradient(to bottom left, rgba(251, 191, 36, 0.07), transparent 55%);
+  }
+</style>

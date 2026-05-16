@@ -1,6 +1,8 @@
 ---
 title: Workflow 与 Agent
-description: Workflow 和 Agent 是构建 LLM 系统的两种方式，张力是"可预测性 vs 灵活性"。Anthropic 反复强调的判断 — 何时该用 Agent，何时 workflow 就够 — 是新手最容易搞错的。本篇展开两类的边界、5 种 workflow 模式，以及对应的取舍场景。
+description:
+  Workflow 和 Agent 是构建 LLM 系统的两种方式，张力是"可预测性 vs 灵活性"。Anthropic 反复强调的判断 — 何时该用
+  Agent，何时 workflow 就够 — 是新手最容易搞错的。本篇展开两类的边界、5 种 workflow 模式，以及对应的取舍场景。
 lang: zh-cn
 order: 2
 ---

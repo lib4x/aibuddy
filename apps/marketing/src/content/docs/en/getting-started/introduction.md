@@ -122,7 +122,7 @@ The docs are organized by "what you want to do", not by table of contents:
 | Understand the agent system's internal composition | [Agent Overview](/docs/en/agent/overview)                             |
 | Master the AI SDK internals beneath the engine     | [AI SDK Internals](/docs/en/ai-sdk/overview)                          |
 | Understand **why** an agent is built the way it is | [Harness Engineering Overview](/docs/en/harness-engineering/overview) |
-| Dive deep into the agent execution loop            | [Agent Engine](/docs/en/agent/agent-engine)                    |
+| Dive deep into the agent execution loop            | [Agent Engine](/docs/en/agent/agent-engine)                           |
 | Write a Skill for an agent                         | [Agent Skills Overview](/docs/en/agent-skills/overview)               |
 | Understand or extend BUA                           | [BUA Overview](/docs/en/bua/overview)                                 |
 

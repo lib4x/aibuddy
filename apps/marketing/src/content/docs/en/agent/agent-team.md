@@ -51,14 +51,14 @@ LLM calls to the coordinator and execution service:
 
 - `team_create` — Lead creates the team and spawns initial members
 - `team_dissolve` — Lead tears the team down
-- `team_task` — write actions over the shared task list, discriminated by `action`: `create` (Lead + Member),
-  `claim` (Member only), `complete` (Member only)
+- `team_task` — write actions over the shared task list, discriminated by `action`: `create` (Lead + Member), `claim`
+  (Member only), `complete` (Member only)
 - `team_status` — read team-wide state. Lead long-polls up to `waitForChangeMs` (default 30s); Member's
   `waitForChangeMs` is silently forced to `0` (snapshot only, never blocks a member step)
 - `team_message` — DM or broadcast (shared)
 
-The toolset is **identical across roles** so the model's tool block stays cache-stable across the team lifecycle.
-Role enforcement happens inside each `execute`: calling `team_create` from a Member throws; calling
+The toolset is **identical across roles** so the model's tool block stays cache-stable across the team lifecycle. Role
+enforcement happens inside each `execute`: calling `team_create` from a Member throws; calling
 `team_task({ action: "claim" })` from Lead throws; etc. This is the same pattern claude-code's `Agent` tool uses
 (teammates calling `Agent` with `name` are rejected at runtime rather than via a different tool signature).
 
@@ -92,9 +92,9 @@ team_create({
 ```
 
 Behind the scenes: the coordinator creates a team record in the database, registers each member, and the execution
-service launches three **concurrent agent streams** — each with its own isolated sandbox (`.team/{teamId}/{name}/`)
-and its own `TEAM_MEMBER_PROMPT`. Members see the same 5 team tools as the Lead, but `team_create` / `team_dissolve`
-throw when called by a Member, and `team_task` action enforces are gated by `memberId`. Members also have `task` /
+service launches three **concurrent agent streams** — each with its own isolated sandbox (`.team/{teamId}/{name}/`) and
+its own `TEAM_MEMBER_PROMPT`. Members see the same 5 team tools as the Lead, but `team_create` / `team_dissolve` throw
+when called by a Member, and `team_task` action enforces are gated by `memberId`. Members also have `task` /
 `ask_user_question` / `confirm` filtered out (no nested subagents, no user interaction) — they are scoped workers.
 
 At this point, the **Team Card** appears in the user's chat showing team status.
@@ -213,17 +213,17 @@ infrastructure.
 
 ### Context Isolation
 
-| Property         | Lead Agent                                       | Team Member                                                        |
-| ---------------- | ------------------------------------------------ | ------------------------------------------------------------------ |
-| Prompt           | `MAIN_PROMPT` + Lead team-tool guide             | `TEAM_MEMBER_PROMPT` + Member team-tool guide                      |
-| History          | Full conversation                                | Initial prompt only                                                |
-| Sandbox          | Parent workspace                                 | `.team/{teamId}/{name}/`                                           |
-| Tool block       | Same 5 team tools as Member                      | Same 5 team tools as Lead                                          |
-| Lead-only ops    | `team_create`, `team_dissolve`                   | Throws if called                                                   |
-| Member-only ops  | `team_task` action=`claim`/`complete` throws     | `team_task` action=`claim`/`complete` proceed                      |
-| `team_status`    | Long-poll up to `waitForChangeMs` (default 30s)  | Forced to `waitForChangeMs=0` (snapshot only)                      |
-| User interaction | Yes (`ask_user_question`, `confirm`)             | No (filtered out at tier config level)                             |
-| Nested agents    | Yes (`task`)                                     | No (filtered out at tier config level)                             |
+| Property         | Lead Agent                                      | Team Member                                   |
+| ---------------- | ----------------------------------------------- | --------------------------------------------- |
+| Prompt           | `MAIN_PROMPT` + Lead team-tool guide            | `TEAM_MEMBER_PROMPT` + Member team-tool guide |
+| History          | Full conversation                               | Initial prompt only                           |
+| Sandbox          | Parent workspace                                | `.team/{teamId}/{name}/`                      |
+| Tool block       | Same 5 team tools as Member                     | Same 5 team tools as Lead                     |
+| Lead-only ops    | `team_create`, `team_dissolve`                  | Throws if called                              |
+| Member-only ops  | `team_task` action=`claim`/`complete` throws    | `team_task` action=`claim`/`complete` proceed |
+| `team_status`    | Long-poll up to `waitForChangeMs` (default 30s) | Forced to `waitForChangeMs=0` (snapshot only) |
+| User interaction | Yes (`ask_user_question`, `confirm`)            | No (filtered out at tier config level)        |
+| Nested agents    | Yes (`task`)                                    | No (filtered out at tier config level)        |
 
 ---
 
@@ -240,20 +240,20 @@ minimal inline badges. `team_status` renders just an ack ("Status refreshed") wh
 Data flows from backend to frontend through two channels:
 
 **Tool Output (synchronous)** — When the LLM calls a team tool, the output is returned as a standard `ToolUIPart`. The
-tool's React component writes to `useTeamStore` via `useEffect`. Handles `team_create`,
-`team_task` action=`create`, `team_status`, `team_dissolve`.
+tool's React component writes to `useTeamStore` via `useEffect`. Handles `team_create`, `team_task` action=`create`,
+`team_status`, `team_dissolve`.
 
 **DataPartEvent (asynchronous push)** — When a member's status changes in the background, `TeamExecutionService` pushes
 a `TOOL_STREAM` event with `kind: "team"`. The client's `use-task-events.ts` detects `chunk.kind === "team"` and
 dispatches to `useTeamStore`. The Team Card re-renders instantly.
 
-| Source                                  | Trigger              | Store Action                      |
-| --------------------------------------- | -------------------- | --------------------------------- |
-| `team_create` output                    | Team created         | `initTeam()`                      |
-| `team_task` action=`create` output      | Task added           | `addTask()`                       |
-| `team_status` output                    | LLM checks status    | `updateTeam()` (full refresh)     |
-| `team_dissolve` output                  | Team dissolved       | `dissolveTeam()`                  |
-| Backend `TOOL_STREAM` events            | Member status change | `updateMember()` / `updateTask()` |
+| Source                             | Trigger              | Store Action                      |
+| ---------------------------------- | -------------------- | --------------------------------- |
+| `team_create` output               | Team created         | `initTeam()`                      |
+| `team_task` action=`create` output | Task added           | `addTask()`                       |
+| `team_status` output               | LLM checks status    | `updateTeam()` (full refresh)     |
+| `team_dissolve` output             | Team dissolved       | `dissolveTeam()`                  |
+| Backend `TOOL_STREAM` events       | Member status change | `updateMember()` / `updateTask()` |
 
 ---
 

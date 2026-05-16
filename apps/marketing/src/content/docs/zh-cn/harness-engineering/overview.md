@@ -1,6 +1,8 @@
 ---
 title: 概述
-description: Anthropic 在 2024–2026 年的工程文章里反复指向同一个判断 — Agent 的性能瓶颈不在模型，在模型周围的 Harness。本篇梳理这一命题，以及它如何从广义"模型之外的一切"演进到三组件解耦（Session / Harness / Sandbox）。
+description:
+  Anthropic 在 2024–2026 年的工程文章里反复指向同一个判断 — Agent 的性能瓶颈不在模型，在模型周围的
+  Harness。本篇梳理这一命题，以及它如何从广义"模型之外的一切"演进到三组件解耦（Session / Harness / Sandbox）。
 lang: zh-cn
 order: 1
 ---

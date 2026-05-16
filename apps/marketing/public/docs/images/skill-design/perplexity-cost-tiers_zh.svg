@@ -1,0 +1,71 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 400" font-family="'DM Mono', ui-monospace, monospace">
+  <style>
+    .bg { fill: transparent }
+    .text-primary { fill: #1f2937 }
+    .text-secondary { fill: #6b7280 }
+    .arrow { stroke: #9ca3af; fill: none }
+    .arrow-head { fill: #9ca3af }
+    .box-ai { fill: #c7d2fe }
+    .box-data { fill: #bfdbfe }
+    .box-tool { fill: #ccfbf1 }
+    .box-neutral { fill: #f9fafb; stroke: #d1d5db; stroke-width: 0.5 }
+
+    @media (prefers-color-scheme: dark) {
+      .text-primary { fill: #f3f4f6 }
+      .text-secondary { fill: #9ca3af }
+      .arrow { stroke: #6b7280 }
+      .arrow-head { fill: #6b7280 }
+      .box-ai { fill: #1e1b4b }
+      .box-data { fill: #1e3a5f }
+      .box-tool { fill: #042f2e }
+      .box-neutral { fill: #111827; stroke: #374151 }
+    }
+
+    [data-theme="dark"] .text-primary { fill: #f3f4f6 }
+    [data-theme="dark"] .text-secondary { fill: #9ca3af }
+    [data-theme="dark"] .arrow { stroke: #6b7280 }
+    [data-theme="dark"] .arrow-head { fill: #6b7280 }
+    [data-theme="dark"] .box-ai { fill: #1e1b4b }
+    [data-theme="dark"] .box-data { fill: #1e3a5f }
+    [data-theme="dark"] .box-tool { fill: #042f2e }
+    [data-theme="dark"] .box-neutral { fill: #111827; stroke: #374151 }
+    [data-theme="light"] .text-primary { fill: #1f2937 }
+    [data-theme="light"] .text-secondary { fill: #6b7280 }
+    [data-theme="light"] .arrow { stroke: #9ca3af; fill: none }
+    [data-theme="light"] .arrow-head { fill: #9ca3af }
+    [data-theme="light"] .box-ai { fill: #c7d2fe }
+    [data-theme="light"] .box-data { fill: #bfdbfe }
+    [data-theme="light"] .box-tool { fill: #ccfbf1 }
+    [data-theme="light"] .box-neutral { fill: #f9fafb; stroke: #d1d5db; stroke-width: 0.5 }
+  </style>
+
+  <rect width="880" height="400" class="bg"/>
+
+  <!-- Title -->
+  <text x="440" y="32" text-anchor="middle" font-size="16" font-weight="700" dominant-baseline="central" class="text-primary">三层上下文成本 (Three-tier context cost)</text>
+  <text x="440" y="54" text-anchor="middle" font-size="11" font-weight="400" dominant-baseline="central" class="text-secondary">宽度对应付费频率；单次成本随宽度收窄而上升</text>
+
+  <!-- Index tier -->
+  <rect x="40" y="90" width="800" height="70" rx="8" class="box-data"/>
+  <text x="64" y="115" font-size="13" font-weight="700" dominant-baseline="central" class="text-primary">Index 层</text>
+  <text x="64" y="137" font-size="10" font-weight="400" dominant-baseline="central" class="text-secondary">所有可见 skill 的 name + description</text>
+  <text x="816" y="115" text-anchor="end" font-size="13" font-weight="700" dominant-baseline="central" class="text-primary">~100 tok / skill</text>
+  <text x="816" y="137" text-anchor="end" font-size="10" font-weight="400" dominant-baseline="central" class="text-secondary">每个 session、每个用户、永远在付</text>
+
+  <!-- Load tier -->
+  <rect x="120" y="180" width="640" height="70" rx="8" class="box-ai"/>
+  <text x="144" y="205" font-size="13" font-weight="700" dominant-baseline="central" class="text-primary">Load 层</text>
+  <text x="144" y="227" font-size="10" font-weight="400" dominant-baseline="central" class="text-secondary">完整 SKILL.md body</text>
+  <text x="736" y="205" text-anchor="end" font-size="13" font-weight="700" dominant-baseline="central" class="text-primary">~5,000 tok</text>
+  <text x="736" y="227" text-anchor="end" font-size="10" font-weight="400" dominant-baseline="central" class="text-secondary">每次 load_skill 付一次，留到 compaction</text>
+
+  <!-- Runtime tier -->
+  <rect x="200" y="270" width="480" height="70" rx="8" class="box-tool"/>
+  <text x="224" y="295" font-size="13" font-weight="700" dominant-baseline="central" class="text-primary">Runtime 层</text>
+  <text x="224" y="317" font-size="10" font-weight="400" dominant-baseline="central" class="text-secondary">scripts / references / assets / sub-skills</text>
+  <text x="656" y="295" text-anchor="end" font-size="13" font-weight="700" dominant-baseline="central" class="text-primary">无上限</text>
+  <text x="656" y="317" text-anchor="end" font-size="10" font-weight="400" dominant-baseline="central" class="text-secondary">仅当显式打开文件时</text>
+
+  <!-- Footer -->
+  <text x="440" y="376" text-anchor="middle" font-size="10" font-weight="400" dominant-baseline="central" class="text-secondary">Computer 报告的稳态：每个 thread 加载 3–5 个 skill</text>
+</svg>

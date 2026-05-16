@@ -5,19 +5,19 @@ import { Icon } from "astro-icon/components";
 // Left column: surfaces the user sees. Right column: sandboxes where tools run.
 const surfaces = [
   {
-    icon: "ph:browser-bold",
+    icon: "lucide:globe",
     name: "Web app",
     stack: "Hono + React 19",
     detail: "PostgreSQL-backed, streaming SSE, resumable mid-run.",
   },
   {
-    icon: "ph:desktop-bold",
+    icon: "lucide:monitor",
     name: "Desktop app",
     stack: "Electron + SQLite",
     detail: "Local-first, keys encrypted via safeStorage, offline-capable.",
   },
   {
-    icon: "ph:puzzle-piece-bold",
+    icon: "lucide:puzzle",
     name: "Chrome extension",
     stack: "MV3 + WXT",
     detail: "BUA drives your already-logged-in browser via CDP.",
@@ -26,19 +26,19 @@ const surfaces = [
 
 const sandboxes = [
   {
-    icon: "ph:terminal-window-bold",
+    icon: "lucide:square-terminal",
     name: "Node",
     stack: "local dev",
     detail: "Zero-setup loop — tools run in-process for fastest iteration.",
   },
   {
-    icon: "ph:cloud-bold",
+    icon: "lucide:cloud",
     name: "Daytona",
     stack: "managed VM",
     detail: "Persistent Linux workspace per task, stateful across rounds.",
   },
   {
-    icon: "ph:lightning-bold",
+    icon: "lucide:zap",
     name: "E2B",
     stack: "firecracker",
     detail: "Fresh micro-VM per task, ~200ms cold start, ephemeral.",
@@ -123,7 +123,7 @@ const sandboxes = [
 
     <!-- Footer row: key property that both columns share -->
     <div class="mx-auto mt-12 flex max-w-2xl items-center gap-3 rounded-xl border border-border-subtle bg-surface-overlay/40 px-5 py-4 text-[13px]">
-      <Icon name="ph:shuffle-bold" class="h-4 w-4 shrink-0 text-accent" />
+      <Icon name="lucide:shuffle" class="h-4 w-4 shrink-0 text-accent" />
       <span class="text-text-secondary">
         <span class="font-semibold text-text-primary">Dependency-inverted</span> —
         swap a sandbox provider without touching agent code. Capability-gated tools hide what a sandbox can't do.

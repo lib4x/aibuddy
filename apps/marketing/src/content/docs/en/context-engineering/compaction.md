@@ -1,7 +1,9 @@
 ---
 title: Compaction
 description:
-  Once the window fills, the agent either crashes at the hard cap or degrades as it exceeds the model's effective working range (context rot). Compaction is what you do when too much eventually gets in; this piece walks the lineage, triggers, retention rules, custom-instruction tuning, metrics, and cross-framework references.
+  Once the window fills, the agent either crashes at the hard cap or degrades as it exceeds the model's effective
+  working range (context rot). Compaction is what you do when too much eventually gets in; this piece walks the lineage,
+  triggers, retention rules, custom-instruction tuning, metrics, and cross-framework references.
 lang: en
 order: 4
 ---

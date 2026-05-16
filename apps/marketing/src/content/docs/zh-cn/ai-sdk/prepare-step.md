@@ -52,16 +52,16 @@ type PrepareStepCallback = (options: {
 
 ## 7 个可覆盖字段对照
 
-| 字段                   | 覆盖什么                                                                               | 典型用途                                                                                        | 覆盖的粒度 |
-| ---------------------- | -------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- | ---------- |
-| `model`                | 本步用的 LLM                                                                           | 轻/重活分流、fallback                                                                           | 仅本步     |
-| `system`               | 本步的 system prompt                                                                   | A/B 提示词、基于上下文调整人设                                                                  | 仅本步     |
-| `messages`             | 发给模型的 messages                                                                    | 压缩、reminder 注入、过滤                                                                       | 仅本步     |
-| `toolChoice`           | 工具选择策略                                                                           | `"required"` 强制调用、`"none"` 禁用、`{ type: "tool", toolName }` 强制指定                     | 仅本步     |
-| `activeTools`          | 本步可见工具名单                                                                       | tool search pool 收敛、按上下文隐藏危险工具                                                     | 仅本步     |
+| 字段                   | 覆盖什么                                                                                | 典型用途                                                                                        | 覆盖的粒度 |
+| ---------------------- | --------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- | ---------- |
+| `model`                | 本步用的 LLM                                                                            | 轻/重活分流、fallback                                                                           | 仅本步     |
+| `system`               | 本步的 system prompt                                                                    | A/B 提示词、基于上下文调整人设                                                                  | 仅本步     |
+| `messages`             | 发给模型的 messages                                                                     | 压缩、reminder 注入、过滤                                                                       | 仅本步     |
+| `toolChoice`           | 工具选择策略                                                                            | `"required"` 强制调用、`"none"` 禁用、`{ type: "tool", toolName }` 强制指定                     | 仅本步     |
+| `activeTools`          | 本步可见工具名单                                                                        | tool search pool 收敛、按上下文隐藏危险工具                                                     | 仅本步     |
 | `providerOptions`      | provider-specific 选项（**与 L1/L2 的 `providerOptions` 合并，不是替换**——`dist:7219`） | 动态切 Anthropic `cache_control` 位置、按步调整 reasoning / thinking budget、按步切 OpenAI seed | 仅本步     |
-| `experimental_context` | 下游 tool.execute 能看到的 context                                                     | 按步传递状态（罕见——通常 L1 一次性设定）                                                        | 仅本步     |
-| （无 `tools`）         | ——                                                                                     | 工具集合在 L1/L2 已固定，prepareStep 只能 filter，不能新增                                      | ——         |
+| `experimental_context` | 下游 tool.execute 能看到的 context                                                      | 按步传递状态（罕见——通常 L1 一次性设定）                                                        | 仅本步     |
+| （无 `tools`）         | ——                                                                                      | 工具集合在 L1/L2 已固定，prepareStep 只能 filter，不能新增                                      | ——         |
 
 **关键约束**：`prepareStep` 无法**新增工具**——只能通过 `activeTools` 从 L1/L2 固定的 `ToolSet`
 里筛选。如果你希望"按步动态工具集"，要么全部工具在 L1 注册、用 `activeTools` 筛，要么用 `prepareCall`

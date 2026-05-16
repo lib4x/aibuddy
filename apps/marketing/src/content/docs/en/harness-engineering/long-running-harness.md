@@ -1,7 +1,10 @@
 ---
 title: Long-Running Agent
 description:
-  Agents can't finish multi-hour or multi-day tasks in a single session — the cost is that every new session starts from zero, with no memory of previous work. Anthropic solves this "multi-session continuity" problem with an initializer/coder dual-agent pattern; this piece walks the two roles' protocol, artifacts, and the "over-ambition / premature completion" failure modes.
+  Agents can't finish multi-hour or multi-day tasks in a single session — the cost is that every new session starts from
+  zero, with no memory of previous work. Anthropic solves this "multi-session continuity" problem with an
+  initializer/coder dual-agent pattern; this piece walks the two roles' protocol, artifacts, and the "over-ambition /
+  premature completion" failure modes.
 lang: en
 order: 3
 ---

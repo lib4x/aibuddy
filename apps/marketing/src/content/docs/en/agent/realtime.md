@@ -14,26 +14,26 @@ After reading this you understand the entire `/ws` subsystem: how messages are r
 user? send to one connection?), how connections survive network turbulence, what happens during a rolling deploy, and
 how zombie task state gets cleaned up automatically.
 
-This is the runtime infrastructure that powers chat conversations, task streaming, and task lifecycle notifications.
-The streaming **protocol** (data parts, AI SDK chunks) is a separate concern covered in
+This is the runtime infrastructure that powers chat conversations, task streaming, and task lifecycle notifications. The
+streaming **protocol** (data parts, AI SDK chunks) is a separate concern covered in
 [Streaming Architecture](./streaming).
 
 ## Key parameters
 
-| Item                          | Value | Why                                                                       |
-| ----------------------------- | ----- | ------------------------------------------------------------------------- |
-| Endpoint                      | `/ws` | Single endpoint for all real-time traffic                                 |
-| Auth                          | Cookie session (better-auth) | No per-connection token, browser sends cookie on upgrade |
-| Server ping interval          | 25 s  | Aligned with Socket.IO / SignalR defaults                                 |
-| Client watchdog timeout       | 35 s  | > ping interval + one round-trip; triggers proactive reconnect            |
-| Connection sweeper interval   | 30 s  | Server-side stale-connection scan                                         |
-| Stale-connection threshold    | 90 s  | Three missed heartbeats; double sweeper interval                          |
-| Task lock TTL                 | 90 s  | Same threshold as connection sweeper, lock-as-truth uniformity            |
-| Lock heartbeat interval       | 30 s  | One-third of TTL; survives one missed Redis call                          |
-| Reconciler initial delay      | 60 s  | Lets co-starting instances finish boot before sweeping                    |
-| Reconciler interval           | 2 min | Worst-case zombie-to-cleaned latency: ~3.5 min after process death        |
-| Client reconnect base delay   | 1 s   | Exponential backoff capped at 32 s, full jitter                           |
-| Max reconnect attempts        | 10    | Total wait ~17 min before giving up                                       |
+| Item                        | Value                        | Why                                                                |
+| --------------------------- | ---------------------------- | ------------------------------------------------------------------ |
+| Endpoint                    | `/ws`                        | Single endpoint for all real-time traffic                          |
+| Auth                        | Cookie session (better-auth) | No per-connection token, browser sends cookie on upgrade           |
+| Server ping interval        | 25 s                         | Aligned with Socket.IO / SignalR defaults                          |
+| Client watchdog timeout     | 35 s                         | > ping interval + one round-trip; triggers proactive reconnect     |
+| Connection sweeper interval | 30 s                         | Server-side stale-connection scan                                  |
+| Stale-connection threshold  | 90 s                         | Three missed heartbeats; double sweeper interval                   |
+| Task lock TTL               | 90 s                         | Same threshold as connection sweeper, lock-as-truth uniformity     |
+| Lock heartbeat interval     | 30 s                         | One-third of TTL; survives one missed Redis call                   |
+| Reconciler initial delay    | 60 s                         | Lets co-starting instances finish boot before sweeping             |
+| Reconciler interval         | 2 min                        | Worst-case zombie-to-cleaned latency: ~3.5 min after process death |
+| Client reconnect base delay | 1 s                          | Exponential backoff capped at 32 s, full jitter                    |
+| Max reconnect attempts      | 10                           | Total wait ~17 min before giving up                                |
 
 ## Single endpoint, three scoping modes
 
@@ -67,14 +67,14 @@ sequenceDiagram
   Note right of Hub: per-user — automatic, all tabs of one user
 ```
 
-| Mode               | API                                            | Used by                                                                    |
-| ------------------ | ---------------------------------------------- | -------------------------------------------------------------------------- |
-| Per-connection     | `wsHub.send(connectionId, msg)`                | HITL replies, error responses, task stream frames addressed to the caller  |
-| Per-room (explicit join) | `wsHub.broadcast(roomId, msg)` + `join`/`leave` | Chat conversations: multiple participants subscribe to a conversationId    |
-| Per-user (implicit) | `wsHub.sendToUser(userId, msg)`                | Task lifecycle events: any tab the user has open receives them, no subscribe |
+| Mode                     | API                                             | Used by                                                                      |
+| ------------------------ | ----------------------------------------------- | ---------------------------------------------------------------------------- |
+| Per-connection           | `wsHub.send(connectionId, msg)`                 | HITL replies, error responses, task stream frames addressed to the caller    |
+| Per-room (explicit join) | `wsHub.broadcast(roomId, msg)` + `join`/`leave` | Chat conversations: multiple participants subscribe to a conversationId      |
+| Per-user (implicit)      | `wsHub.sendToUser(userId, msg)`                 | Task lifecycle events: any tab the user has open receives them, no subscribe |
 
-The per-user mode is the foundation of the notification system. When a task completes on instance A and the user has
-two tabs open against instance B, both tabs see the event because the userId index is maintained on every instance and
+The per-user mode is the foundation of the notification system. When a task completes on instance A and the user has two
+tabs open against instance B, both tabs see the event because the userId index is maintained on every instance and
 backed by Redis pub/sub.
 
 ## Connection lifecycle
@@ -118,14 +118,14 @@ sequenceDiagram
 
 ### Close codes
 
-| Code | Meaning                          | Client behavior                                  |
-| ---- | -------------------------------- | ------------------------------------------------ |
-| 1000 | Normal closure                   | Stop reconnecting (user-initiated disconnect)    |
-| 1006 | Abnormal closure                 | Reconnect with backoff (most common)             |
-| 1008 | Policy violation                 | Stop reconnecting (protocol error)               |
-| 1011 | Internal server error            | Reconnect with backoff                           |
-| 4001 | Unauthorized (custom)            | Stop reconnecting · upstream auth flow handles redirect |
-| 4002 | Stale connection (custom)        | Reconnect with backoff (sweeper closed us)       |
+| Code | Meaning                   | Client behavior                                         |
+| ---- | ------------------------- | ------------------------------------------------------- |
+| 1000 | Normal closure            | Stop reconnecting (user-initiated disconnect)           |
+| 1006 | Abnormal closure          | Reconnect with backoff (most common)                    |
+| 1008 | Policy violation          | Stop reconnecting (protocol error)                      |
+| 1011 | Internal server error     | Reconnect with backoff                                  |
+| 4001 | Unauthorized (custom)     | Stop reconnecting · upstream auth flow handles redirect |
+| 4002 | Stale connection (custom) | Reconnect with backoff (sweeper closed us)              |
 
 ### Why server-driven heartbeat
 
@@ -137,8 +137,8 @@ Application-level `{type: "ping"}` from server every 25 s. Client responds with 
 3. Centralized rate-limit and abuse control
 
 A complementary RFC 6455 native ping at the transport layer can be added if the WS adapter exposes it; it covers cases
-where intermediaries strip application frames but preserve protocol control frames. Currently the JSON-level ping is
-the sole heartbeat.
+where intermediaries strip application frames but preserve protocol control frames. Currently the JSON-level ping is the
+sole heartbeat.
 
 ### Browser event triggers
 
@@ -147,8 +147,8 @@ Two `window` events bypass exponential backoff and trigger an immediate reconnec
 - `visibilitychange` (visible) — laptop wake / tab return
 - `online` — network recovery / VPN reconnect
 
-These detect "network came back" faster than the watchdog timeout, especially after a long sleep where the OS hasn't
-yet noticed the disconnect.
+These detect "network came back" faster than the watchdog timeout, especially after a long sleep where the OS hasn't yet
+noticed the disconnect.
 
 ## Multi-instance via Redis pub/sub
 
@@ -175,15 +175,15 @@ Four mechanisms collaborate to keep the system honest:
 Each layer is cheap and independent — they don't replace each other, they cover different failure modes. The full
 mapping from failure mode to which layer catches it:
 
-| Failure mode               | First detection      | Backstop       |
-| -------------------------- | -------------------- | -------------- |
-| TCP half-dead (server)     | server sweeper 90 s  | —              |
-| TCP half-dead (client)     | client watchdog 35 s | onclose        |
-| Network swap / NAT rebind  | online event         | watchdog 35 s  |
-| Laptop wake                | visibilitychange     | watchdog 35 s  |
-| Server restart             | onclose 1006         | backoff        |
-| Auth expired               | close 4001           | stop reconnect |
-| Heartbeat path stripped    | sweeper 90 s         | —              |
+| Failure mode              | First detection      | Backstop       |
+| ------------------------- | -------------------- | -------------- |
+| TCP half-dead (server)    | server sweeper 90 s  | —              |
+| TCP half-dead (client)    | client watchdog 35 s | onclose        |
+| Network swap / NAT rebind | online event         | watchdog 35 s  |
+| Laptop wake               | visibilitychange     | watchdog 35 s  |
+| Server restart            | onclose 1006         | backoff        |
+| Auth expired              | close 4001           | stop reconnect |
+| Heartbeat path stripped   | sweeper 90 s         | —              |
 
 A real production WS implementation needs every row.
 
@@ -221,8 +221,8 @@ sequenceDiagram
 ```
 
 The reconciler runs on every instance. Operations are idempotent so concurrent runs are safe — no distributed lock
-needed for the reconciler itself. Maximum zombie-to-cleaned latency is `lock TTL (90 s) + sweep interval (2 min) = ~3.5
-min` after process death.
+needed for the reconciler itself. Maximum zombie-to-cleaned latency is
+`lock TTL (90 s) + sweep interval (2 min) = ~3.5 min` after process death.
 
 When Redis is unavailable, `isTaskLocked` returns false. The reconciler falls back to a timestamp check:
 `updatedAt < now - 5 min` indicates a zombie. Single-instance dev mode works correctly; this fallback is only ever
@@ -287,8 +287,8 @@ short-term simplicity for long-term cost. Multi-domain code without compile-time
 ## What this subsystem does NOT do
 
 - **No guaranteed delivery / replay** — events sent while a tab is disconnected are lost. The client compensates by
-  invalidating the task list on every disconnect-to-connect transition, which authoritatively re-fetches state. For
-  task lifecycle this is correct; for finer event streams (e.g., per-keystroke cursor positions) you would need a
+  invalidating the task list on every disconnect-to-connect transition, which authoritatively re-fetches state. For task
+  lifecycle this is correct; for finer event streams (e.g., per-keystroke cursor positions) you would need a
   sequence-number based replay protocol.
 - **No client-to-server task creation** — task creation goes through the HTTP `POST /api/tasks` route. WS is for
   notifications and bidirectional streams that already have an HTTP-initiated endpoint.
@@ -300,24 +300,24 @@ short-term simplicity for long-term cost. Multi-domain code without compile-time
 
 ## Implementation map
 
-| Concern              | File                                                    |
-| -------------------- | ------------------------------------------------------- |
-| Connection lifecycle | `apps/server/src/routes/ws.ts`                          |
-| Hub state + routing  | `apps/server/src/lib/ws-hub.ts`                         |
-| Heartbeat / sweeper  | Same — `pingTimer`, `sweeperTimer` in `ensureSweeper()` |
-| Lock + heartbeat     | `apps/server/src/lib/task-lock.ts`                      |
-| Reconciler           | `apps/server/src/services/task-reconciliation.ts`       |
-| Boot wiring          | `apps/server/src/index.ts`                              |
-| Client reconnect     | `packages/app/src/hooks/use-websocket.ts`               |
+| Concern               | File                                                        |
+| --------------------- | ----------------------------------------------------------- |
+| Connection lifecycle  | `apps/server/src/routes/ws.ts`                              |
+| Hub state + routing   | `apps/server/src/lib/ws-hub.ts`                             |
+| Heartbeat / sweeper   | Same — `pingTimer`, `sweeperTimer` in `ensureSweeper()`     |
+| Lock + heartbeat      | `apps/server/src/lib/task-lock.ts`                          |
+| Reconciler            | `apps/server/src/services/task-reconciliation.ts`           |
+| Boot wiring           | `apps/server/src/index.ts`                                  |
+| Client reconnect      | `packages/app/src/hooks/use-websocket.ts`                   |
 | Notification listener | `packages/app/src/components/app-notification-listener.tsx` |
-| Browser native      | `packages/app/src/hooks/use-browser-notification.ts`    |
-| Preferences         | `packages/app/src/stores/preferences-store.ts`          |
-| Wire types          | `packages/common/src/types/ws.ts`                       |
+| Browser native        | `packages/app/src/hooks/use-browser-notification.ts`        |
+| Preferences           | `packages/app/src/stores/preferences-store.ts`              |
+| Wire types            | `packages/common/src/types/ws.ts`                           |
 
 ## Further reading
 
 - [Streaming Architecture](./streaming) — what flows through the WS, the data part protocol, resumable SSE
-- [Task Orchestration](./task-orchestration) — how a task goes from POST to completed; lock acquisition + heartbeat
-  is part of this lifecycle
+- [Task Orchestration](./task-orchestration) — how a task goes from POST to completed; lock acquisition + heartbeat is
+  part of this lifecycle
 - [Production Deployment](../operations/production-deployment) — Redis configuration, environment variables, rolling
   deploy mechanics

@@ -1,7 +1,10 @@
 ---
 title: Managed Agents
 description:
-  Every harness encodes assumptions about what the model can do — models improve, the assumptions go stale, and the harness becomes a pile of patches. Anthropic's response isn't to iterate the harness faster, it's to make the harness itself disposable: three stable abstractions (Session / Harness / Sandbox) carry an ever-changing implementation underneath.
+  ? Every harness encodes assumptions about what the model can do — models improve, the assumptions go stale, and the
+    harness becomes a pile of patches. Anthropic's response isn't to iterate the harness faster, it's to make the
+    harness itself disposable
+  : three stable abstractions (Session / Harness / Sandbox) carry an ever-changing implementation underneath.
 lang: en
 order: 5
 ---

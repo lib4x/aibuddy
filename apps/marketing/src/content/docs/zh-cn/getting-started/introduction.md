@@ -109,10 +109,10 @@ cookie 的站点——这是 Voluntary 层最具画面感的体现。安全模�
 | 你想做的事                    | 从这里开始                                                           |
 | ----------------------------- | -------------------------------------------------------------------- |
 | 在本地跑通 Zapvol             | [快速开始](/docs/zh-cn/getting-started/quick-start)                  |
-| 理解 agent 系统的内部组成      | [Agent 概览](/docs/zh-cn/agent/overview)                              |
+| 理解 agent 系统的内部组成     | [Agent 概览](/docs/zh-cn/agent/overview)                             |
 | 吃透 AI SDK 底层机制          | [AI SDK 底层机制](/docs/zh-cn/ai-sdk/overview)                       |
 | 理解 agent **为什么**这样设计 | [Harness Engineering 概览](/docs/zh-cn/harness-engineering/overview) |
-| 深入 agent 执行循环           | [Agent Engine](/docs/zh-cn/agent/agent-engine)                |
+| 深入 agent 执行循环           | [Agent Engine](/docs/zh-cn/agent/agent-engine)                       |
 | 给 agent 写一个 Skill         | [Agent Skills 概览](/docs/zh-cn/agent-skills/overview)               |
 | 理解或扩展 BUA                | [BUA 概览](/docs/zh-cn/bua/overview)                                 |
 

@@ -1,6 +1,8 @@
 ---
 title: Writing Guide
-description: Writing a Skill isn't writing docs — it's turning a capability into something an agent can load and use. This piece walks the full authoring loop (drafting, testing, iterating) and how to avoid overfitting to the examples in the file.
+description:
+  Writing a Skill isn't writing docs — it's turning a capability into something an agent can load and use. This piece
+  walks the full authoring loop (drafting, testing, iterating) and how to avoid overfitting to the examples in the file.
 lang: en
 order: 3
 ---

@@ -1,14 +1,17 @@
 ---
 title: Expansion Mechanisms
 description:
-  "Three expansion paths for agent products — seat-based, workflow-based, capacity-based; applicable scenarios and combined strategy."
+  "Three expansion paths for agent products — seat-based, workflow-based, capacity-based; applicable scenarios and
+  combined strategy."
 lang: en
 order: 2
 ---
 
-Expansion refers to existing customers paying more within their contract — the source of SaaS NDR > 100%, with major LTV impact.
+Expansion refers to existing customers paying more within their contract — the source of SaaS NDR > 100%, with major LTV
+impact.
 
-Agent products have three expansion paths, of which **workflow-based is unique to agents** — traditional SaaS has no exact analog.
+Agent products have three expansion paths, of which **workflow-based is unique to agents** — traditional SaaS has no
+exact analog.
 
 ## Three expansion paths
 
@@ -23,18 +26,21 @@ Expand by seat (user count). Customer deploys agent in one team, expands to more
 
 ### Workflow-based expansion
 
-Expand by workflow (task type). Customer initially uses the agent for one task type, expands to having the agent handle other task types as well.
+Expand by workflow (task type). Customer initially uses the agent for one task type, expands to having the agent handle
+other task types as well.
 
 - Suitable for: all enterprise-targeted agent products
 - Trigger: users discover new scenarios; sales demonstrates new capabilities; product iteration adds new workflows
 - Per-user ARPU increases continuously, unbounded by company size
 - Ceiling: total tasks the user can offload to the agent — **usually far exceeds seat-based ceiling**
 
-**This is agent products' most important and most underestimated expansion path** — traditional SaaS has no such growth curve, so agent product early NDR may appear unusually strong (130-180%).
+**This is agent products' most important and most underestimated expansion path** — traditional SaaS has no such growth
+curve, so agent product early NDR may appear unusually strong (130-180%).
 
 ### Capacity-based expansion
 
-Expand by capacity (task volume cap). User upgrades from Lite to Pro to Ultra — same user, same workflow, larger task ceiling.
+Expand by capacity (task volume cap). User upgrades from Lite to Pro to Ultra — same user, same workflow, larger task
+ceiling.
 
 - Suitable for: subscription / hybrid models with tier caps
 - Trigger: user hits tier cap; product auto-prompts upgrade
@@ -59,28 +65,34 @@ New user enters → Activation (Lite tier)
                Other departments adopt → Company-wide → Enterprise contract
 ```
 
-The three curves reinforce each other: workflow expansion drives capacity demand → capacity expansion raises ARPU → high ARPU triggers sales attention → seat expansion to whole company.
+The three curves reinforce each other: workflow expansion drives capacity demand → capacity expansion raises ARPU → high
+ARPU triggers sales attention → seat expansion to whole company.
 
 ## Early signals of likely expansion
 
 Which customers will expand? When the following signals appear together, expansion probability rises significantly:
 
-| Signal                                  | Interpretation                                |
-| --------------------------------------- | --------------------------------------------- |
-| Per-user workflow count > 3             | User has discovered agent multi-scenario value |
-| Monthly tasks approaching 80% of cap    | Capacity expansion window has opened           |
-| Task completion rate > 90%              | Agent quality is stable on this user's workflows |
-| 7-day return rate > 60%                 | User has formed a usage habit                  |
-| Pattern of "repeated use of same workflow" | Workflow embedded in user's daily routine    |
+| Signal                                     | Interpretation                                   |
+| ------------------------------------------ | ------------------------------------------------ |
+| Per-user workflow count > 3                | User has discovered agent multi-scenario value   |
+| Monthly tasks approaching 80% of cap       | Capacity expansion window has opened             |
+| Task completion rate > 90%                 | Agent quality is stable on this user's workflows |
+| 7-day return rate > 60%                    | User has formed a usage habit                    |
+| Pattern of "repeated use of same workflow" | Workflow embedded in user's daily routine        |
 
-Customers showing four or more signals together: sales should proactively pitch upgrade. Customers showing fewer than three: avoid pitching; improve product experience first.
+Customers showing four or more signals together: sales should proactively pitch upgrade. Customers showing fewer than
+three: avoid pitching; improve product experience first.
 
 ## Expansion anti-patterns
 
-- **Pitching upgrade too early** — pitching right after activation when the user has not yet perceived value; typical low conversion + trust damage
-- **Pursuing seat expansion while neglecting workflow expansion** — seat is a ceiling-bounded path; workflow is agent's unique growth engine
-- **Capacity expansion via "hit the cap then upgrade"** — passively waiting for users to hit caps; should proactively prompt at 80% (captures expansion while avoiding hard-stop churn)
-- **Workflow expansion relying entirely on user discovery** — most users will not spontaneously try new agent capabilities; product-side recommendation + sales-side education are required
+- **Pitching upgrade too early** — pitching right after activation when the user has not yet perceived value; typical
+  low conversion + trust damage
+- **Pursuing seat expansion while neglecting workflow expansion** — seat is a ceiling-bounded path; workflow is agent's
+  unique growth engine
+- **Capacity expansion via "hit the cap then upgrade"** — passively waiting for users to hit caps; should proactively
+  prompt at 80% (captures expansion while avoiding hard-stop churn)
+- **Workflow expansion relying entirely on user discovery** — most users will not spontaneously try new agent
+  capabilities; product-side recommendation + sales-side education are required
 
 ## Differences from traditional SaaS NDR
 
@@ -88,11 +100,15 @@ NDR (Net Dollar Retention) = same-cohort customer revenue this period vs prior p
 
 Traditional SaaS: NDR is driven primarily by seat expansion + price increases; 120% is considered excellent.
 
-Agent products: 150-200% NDR is achievable — but a significant portion comes from workflow + capacity expansion, not seat. Investors evaluating this need to decompose:
+Agent products: 150-200% NDR is achievable — but a significant portion comes from workflow + capacity expansion, not
+seat. Investors evaluating this need to decompose:
 
-- High NDR primarily from capacity expansion: risk is customer-hits-cap-then-upgrades, but per-task gross margin may deteriorate (see [metrics/unit-economics](/docs/en/metrics/unit-economics))
-- High NDR primarily from workflow expansion: healthiest form, reflecting deep agent penetration into customer operations
-- High NDR primarily from seat expansion: traditional SaaS pattern; if agent product has only this curve, it suggests insufficient product penetration
+- High NDR primarily from capacity expansion: risk is customer-hits-cap-then-upgrades, but per-task gross margin may
+  deteriorate (see [metrics/unit-economics](/docs/en/metrics/unit-economics))
+- High NDR primarily from workflow expansion: healthiest form, reflecting deep agent penetration into customer
+  operations
+- High NDR primarily from seat expansion: traditional SaaS pattern; if agent product has only this curve, it suggests
+  insufficient product penetration
 
 ## Cross-section connections
 

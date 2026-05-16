@@ -1,7 +1,9 @@
 ---
 title: Memory Design
 description:
-  The context window is working memory, not storage — bounded, lossy when compacted, partitioned by session. Real memory lives outside the window. This piece walks the taxonomy, when to write vs. when to recall, structured notes as durable planning state, and how memory invalidates.
+  The context window is working memory, not storage — bounded, lossy when compacted, partitioned by session. Real memory
+  lives outside the window. This piece walks the taxonomy, when to write vs. when to recall, structured notes as durable
+  planning state, and how memory invalidates.
 lang: en
 order: 3
 ---

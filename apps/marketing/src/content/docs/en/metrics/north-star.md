@@ -1,14 +1,17 @@
 ---
 title: North-star Metric
 description:
-  "Which north-star to pick for an agent product — recommendations and counter-examples across four typical business-model scenarios."
+  "Which north-star to pick for an agent product — recommendations and counter-examples across four typical
+  business-model scenarios."
 lang: en
 order: 1
 ---
 
-A north-star metric is the single highest-priority indicator that the entire product organization aligns on. Its purpose is not "the most important metric overall" but "if the team can only optimize one number, which one".
+A north-star metric is the single highest-priority indicator that the entire product organization aligns on. Its purpose
+is not "the most important metric overall" but "if the team can only optimize one number, which one".
 
-For agent products, the choice of north-star **depends heavily on business model**. The same agent application under a subscription model versus a usage-based model may have opposite optimal north-stars.
+For agent products, the choice of north-star **depends heavily on business model**. The same agent application under a
+subscription model versus a usage-based model may have opposite optimal north-stars.
 
 ## Four typical scenarios
 
@@ -18,9 +21,11 @@ Revenue scales linearly with seats; retention determines LTV.
 
 **Recommended north-star: Weekly Active Task Users (WATU)**
 
-Definition: "users who completed at least 1 successful task this week". Stricter than MAU — counts only users actually using the agent for work, filtering out "opened an account but never used" zombie accounts.
+Definition: "users who completed at least 1 successful task this week". Stricter than MAU — counts only users actually
+using the agent for work, filtering out "opened an account but never used" zombie accounts.
 
-Why not MAU: in agent products, "opened the app but did not complete a task" and "completed a task" are qualitatively different forms of activity. Only the latter contributes to LTV.
+Why not MAU: in agent products, "opened the app but did not complete a task" and "completed a task" are qualitatively
+different forms of activity. Only the latter contributes to LTV.
 
 ### Scenario 2: Usage-based pricing
 
@@ -28,9 +33,11 @@ Revenue scales linearly with task volume; every task carries gross margin.
 
 **Recommended north-star: Monthly Successful Tasks**
 
-Directly tied to revenue. Note "successful" — failed tasks still consume tokens, but billing legitimacy depends on contract terms (most usage-based contracts do not bill for failed tasks).
+Directly tied to revenue. Note "successful" — failed tasks still consume tokens, but billing legitimacy depends on
+contract terms (most usage-based contracts do not bill for failed tasks).
 
-Pitfall: optimizing for raw task volume alone may push the team to lower HITL thresholds (letting more tasks "auto-pass"), driving up failure rate and customer complaints. Pair with quality-layer guardrails.
+Pitfall: optimizing for raw task volume alone may push the team to lower HITL thresholds (letting more tasks
+"auto-pass"), driving up failure rate and customer complaints. Pair with quality-layer guardrails.
 
 ### Scenario 3: Value-based / ROI-anchored pricing
 
@@ -40,7 +47,8 @@ Customer pays based on cost saved — for instance, 30% of the converted labor-h
 
 Closest fit to business logic — the team's optimization target is creating more customer value directly.
 
-Practical difficulty: hours-saved calibration requires customer cooperation (the same task may take different time in different organizations). Typically calibrated against industry baseline or customer-specific initial measurement.
+Practical difficulty: hours-saved calibration requires customer cooperation (the same task may take different time in
+different organizations). Typically calibrated against industry baseline or customer-specific initial measurement.
 
 ### Scenario 4: Internal productivity tool (not sold)
 
@@ -54,9 +62,12 @@ Not recommended: hours-saved (internal numbers are typically inflated; lacks ext
 
 ## Common pitfalls
 
-- **Selecting an unoptimizable metric** — e.g., choosing customer NPS as north-star, but NPS is slow to feedback into product decisions
-- **Selecting a gameable metric** — e.g., "task initiation count" can be gamed by UI design that prompts more initiations while ignoring completion quality
-- **Lacking guardrails** — focusing only on the north-star creates single-dimensional gaming. Volume north-star needs completion-rate guardrails; retention north-star needs task-quality guardrails
+- **Selecting an unoptimizable metric** — e.g., choosing customer NPS as north-star, but NPS is slow to feedback into
+  product decisions
+- **Selecting a gameable metric** — e.g., "task initiation count" can be gamed by UI design that prompts more
+  initiations while ignoring completion quality
+- **Lacking guardrails** — focusing only on the north-star creates single-dimensional gaming. Volume north-star needs
+  completion-rate guardrails; retention north-star needs task-quality guardrails
 
 ## Relationship to other metrics
 
@@ -68,5 +79,6 @@ The north-star is not the only metric, just the **highest-priority** one. A comp
 
 ## Cross-section connections
 
-- Specific formulas and collection mechanisms for the selected north-star: [operations/dashboards](/docs/en/operations/dashboards)
+- Specific formulas and collection mechanisms for the selected north-star:
+  [operations/dashboards](/docs/en/operations/dashboards)
 - Correspondence between north-star and pricing model: [pricing](/docs/en/pricing/overview)

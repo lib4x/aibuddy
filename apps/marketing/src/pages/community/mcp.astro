@@ -1,0 +1,508 @@
+---
+import { Icon } from "astro-icon/components"
+import Layout from "../../layouts/Layout.astro"
+
+interface Server {
+  slug: string
+  name: string
+  author: string
+  /** Category slug used for client-side filtering. Must match a `Category.slug`. */
+  category: string
+  /** Lucide icon name. */
+  icon: string
+  /** Semantic color slot — small curated palette mirroring the docs SVG roles. */
+  tone: "indigo" | "teal" | "amber" | "rose" | "blue" | "green" | "neutral"
+  /**
+   * Canonical source URL — where the MCP server actually lives.
+   * MCP servers are third-party-maintained, so clicking a card opens this in a
+   * new tab rather than routing through an internal landing page.
+   */
+  url: string
+}
+
+const servers: Server[] = [
+  { slug: "github",              name: "GitHub",              author: "@modelcontextprotocol", category: "dev-tools",    icon: "lucide:github",              tone: "neutral", url: "https://github.com/modelcontextprotocol/servers/tree/main/src/github"             },
+  { slug: "slack",               name: "Slack",               author: "@modelcontextprotocol", category: "productivity", icon: "lucide:hash",                tone: "indigo",  url: "https://github.com/modelcontextprotocol/servers/tree/main/src/slack"              },
+  { slug: "postgres",            name: "Postgres",            author: "@modelcontextprotocol", category: "databases",    icon: "lucide:database",            tone: "blue",    url: "https://github.com/modelcontextprotocol/servers/tree/main/src/postgres"           },
+  { slug: "filesystem",          name: "Filesystem",          author: "@modelcontextprotocol", category: "files",        icon: "lucide:folder-tree",         tone: "amber",   url: "https://github.com/modelcontextprotocol/servers/tree/main/src/filesystem"         },
+  { slug: "brave-search",        name: "Brave Search",        author: "@modelcontextprotocol", category: "search",       icon: "lucide:search",              tone: "rose",    url: "https://github.com/modelcontextprotocol/servers/tree/main/src/brave-search"       },
+  { slug: "memory",              name: "Memory",              author: "@modelcontextprotocol", category: "productivity", icon: "lucide:brain",               tone: "indigo",  url: "https://github.com/modelcontextprotocol/servers/tree/main/src/memory"             },
+  { slug: "sequential-thinking", name: "Sequential Thinking", author: "@modelcontextprotocol", category: "productivity", icon: "lucide:lightbulb",           tone: "amber",   url: "https://github.com/modelcontextprotocol/servers/tree/main/src/sequentialthinking" },
+  { slug: "puppeteer",           name: "Puppeteer",           author: "@modelcontextprotocol", category: "dev-tools",    icon: "lucide:mouse-pointer-click", tone: "teal",    url: "https://github.com/modelcontextprotocol/servers/tree/main/src/puppeteer"          },
+  { slug: "sentry",              name: "Sentry",              author: "@sentry",               category: "dev-tools",    icon: "lucide:bug",                 tone: "rose",    url: "https://github.com/getsentry/sentry-mcp"                                          },
+  { slug: "stripe",              name: "Stripe",              author: "@stripe",               category: "productivity", icon: "lucide:credit-card",         tone: "indigo",  url: "https://github.com/stripe/agent-toolkit/tree/main/modelcontextprotocol"           },
+  { slug: "cloudflare",          name: "Cloudflare",          author: "@cloudflare",           category: "cloud",        icon: "lucide:cloud",               tone: "amber",   url: "https://github.com/cloudflare/mcp-server-cloudflare"                              },
+  { slug: "linear",              name: "Linear",              author: "@linear",               category: "productivity", icon: "lucide:layers",              tone: "blue",    url: "https://github.com/linear/mcp"                                                    },
+]
+
+interface Category {
+  slug: string
+  label: string
+  icon: string
+  /** Vanity total used for sidebar display. `0` means hide. */
+  count: number
+  active?: boolean
+}
+
+const categories: Category[] = [
+  { slug: "home",         label: "Home",                icon: "lucide:house",        count: 0,                  },
+  { slug: "all",          label: "All",                 icon: "lucide:layout-grid",  count: 4_832, active: true },
+  { slug: "dev-tools",    label: "Developer Tools",     icon: "lucide:code",         count: 1_240,              },
+  { slug: "databases",    label: "Databases & Data",    icon: "lucide:database",     count: 412,                },
+  { slug: "productivity", label: "Productivity",        icon: "lucide:list-checks",  count: 2_180,              },
+  { slug: "cloud",        label: "Cloud Platforms",     icon: "lucide:cloud",        count: 386,                },
+  { slug: "files",        label: "Files & Storage",     icon: "lucide:folder",       count: 224,                },
+  { slug: "search",       label: "Search & Knowledge",  icon: "lucide:search",       count: 390,                },
+]
+
+const sortOptions = [
+  { value: "recommended", label: "Recommended" },
+  { value: "newest",      label: "Newest"      },
+  { value: "popular",     label: "Most popular" },
+  { value: "name",        label: "Name (A-Z)"  },
+]
+
+/** Tone classes for the brand-mark square on each server tile. */
+const toneClasses: Record<Server["tone"], string> = {
+  indigo:  "bg-indigo-100 text-indigo-600 dark:bg-indigo-500/15 dark:text-indigo-300",
+  teal:    "bg-teal-100 text-teal-700 dark:bg-teal-500/15 dark:text-teal-300",
+  amber:   "bg-amber-100 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300",
+  rose:    "bg-rose-100 text-rose-700 dark:bg-rose-500/15 dark:text-rose-300",
+  blue:    "bg-sky-100 text-sky-700 dark:bg-sky-500/15 dark:text-sky-300",
+  green:   "bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300",
+  neutral: "bg-surface-overlay text-text-secondary",
+}
+
+/** 4,832 → "4.8k". */
+function fmtCount(n: number): string {
+  if (n >= 1000) return (n / 1000).toFixed(1).replace(/\.0$/, "") + "k"
+  return String(n)
+}
+
+/**
+ * MCP install snippet rendered into the hero card. Kept as a string + set:html so the
+ * literal JSON braces don't collide with Astro's JSX expression parser (which would
+ * treat `{` as the start of an expression). Color spans are hand-written instead of
+ * routed through Shiki — the snippet is short enough that pulling the highlighter into
+ * the page is overkill.
+ */
+const mcpConfigHtml = `{
+  <span class="text-sky-600 dark:text-sky-400">"mcpServers"</span>: {
+    <span class="text-sky-600 dark:text-sky-400">"github"</span>: {
+      <span class="text-sky-600 dark:text-sky-400">"command"</span>: <span class="text-emerald-600 dark:text-emerald-400">"npx"</span>,
+      <span class="text-sky-600 dark:text-sky-400">"args"</span>: [<span class="text-emerald-600 dark:text-emerald-400">"-y"</span>, <span class="text-emerald-600 dark:text-emerald-400">"@mcp/server-github"</span>]
+    }
+  }
+}`
+---
+
+<Layout title="MCP · Zapvol">
+  <!-- Hero — sky/cyan top-right glow, matching the cable/wire semantic. Gradient
+       in a pointer-events-none absolute layer; section uses `relative overflow-hidden`
+       to clip. Color values + dark variant in the <style> block below. -->
+  <section class="relative overflow-hidden">
+    <div class="hero-glow-mcp pointer-events-none absolute inset-0 -z-10" aria-hidden="true"></div>
+    <div class="mx-auto max-w-[1200px] px-6 py-14 sm:py-16">
+      <div class="grid items-start gap-12 lg:grid-cols-[1fr_auto]">
+        <div class="max-w-2xl">
+          <span class="inline-flex items-center gap-2 text-[12px] font-semibold uppercase tracking-[0.16em] text-text-tertiary">
+            <Icon name="lucide:cable" class="h-3.5 w-3.5" />
+            <span>Model Context Protocol</span>
+            <span>·</span>
+            <span>Open standard from Anthropic</span>
+          </span>
+          <h1 class="mt-4 text-4xl font-extrabold leading-tight tracking-tight text-text-primary sm:text-5xl">
+            Plug any tool<br class="hidden sm:block"/> into any agent
+          </h1>
+          <p class="mt-5 max-w-xl text-[15px] leading-relaxed text-text-secondary">
+            Think <span class="font-semibold text-text-primary">USB-C for AI agents</span> —
+            <span class="font-mono text-[13px]">MCP</span> is one open protocol that connects
+            every API, database, and SaaS to your agent through the same interface. Browse
+            <span class="font-semibold text-text-primary">4,832</span> ready-to-wire servers;
+            no custom glue per tool, no vendor wrapper.
+          </p>
+        </div>
+
+        <!-- Install card — MCP's actual integration path is config-based, not
+             "agent reads a catalog". So this card shows a real config snippet
+             the user can paste into their agent's MCP settings, rather than
+             mirroring the discovery-prompt pattern from /community/skills. -->
+        <div class="w-full lg:max-w-sm">
+          <div class="rounded-2xl bg-surface-overlay p-5">
+            <div class="mb-4 inline-flex items-center gap-2 rounded-md bg-surface px-2.5 py-1 text-[11px] font-semibold uppercase tracking-[0.1em] text-text-secondary">
+              <Icon name="lucide:terminal" class="h-3 w-3" />
+              <span>Quick install</span>
+            </div>
+            <p class="text-[13px] leading-relaxed text-text-secondary">
+              Drop this into your agent's <span class="font-mono text-[12px] text-text-primary">mcp.json</span>
+              to wire in a server:
+            </p>
+            <pre id="agent-prompt" class="mt-3 whitespace-pre-wrap [overflow-wrap:anywhere] rounded-lg bg-surface px-3 py-2.5 font-mono text-[12px] leading-relaxed text-text-primary"><code set:html={mcpConfigHtml}/></pre>
+            <button id="copy-prompt" type="button" class="mt-3 inline-flex h-8 items-center gap-1.5 rounded-md px-2 text-[12px] font-medium text-text-secondary transition-colors hover:bg-surface hover:text-text-primary">
+              <Icon name="lucide:copy" class="copy-idle h-3.5 w-3.5" />
+              <Icon name="lucide:check" class="copy-done hidden h-3.5 w-3.5 text-emerald-500" />
+              <span class="copy-label">Copy config</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Concept explainer — only on the MCP page because "Model Context Protocol"
+       is an acronym that won't self-define the way SKILL.md or "agent framework" do.
+       Three plain pillars answering the questions a first-timer actually asks:
+       what is it / why use it / how to add one. No borders, just bg-surface-overlay
+       to softly separate from hero. -->
+  <section class="bg-surface-overlay">
+    <div class="mx-auto max-w-[1200px] px-6 py-10">
+      <div class="grid gap-8 sm:grid-cols-3">
+        <div>
+          <div class="mb-2 inline-flex items-center gap-2 text-[12px] font-semibold text-text-primary">
+            <Icon name="lucide:radio-tower" class="h-3.5 w-3.5 text-text-tertiary" />
+            <span>What it is</span>
+          </div>
+          <p class="text-[13px] leading-relaxed text-text-secondary">
+            An <span class="font-medium text-text-primary">open protocol</span> released by
+            Anthropic in 2024. Any agent that speaks MCP can talk to any server that speaks
+            MCP — no per-tool SDK.
+          </p>
+        </div>
+        <div>
+          <div class="mb-2 inline-flex items-center gap-2 text-[12px] font-semibold text-text-primary">
+            <Icon name="lucide:cable" class="h-3.5 w-3.5 text-text-tertiary" />
+            <span>Why it matters</span>
+          </div>
+          <p class="text-[13px] leading-relaxed text-text-secondary">
+            One wire fits all. Wire GitHub, Postgres, Slack, Stripe, or your own internal API
+            into your agent through the <span class="font-medium text-text-primary">same
+            interface</span> — switch frameworks without rewriting integrations.
+          </p>
+        </div>
+        <div>
+          <div class="mb-2 inline-flex items-center gap-2 text-[12px] font-semibold text-text-primary">
+            <Icon name="lucide:terminal" class="h-3.5 w-3.5 text-text-tertiary" />
+            <span>How to add one</span>
+          </div>
+          <p class="text-[13px] leading-relaxed text-text-secondary">
+            Drop a JSON entry into your agent's
+            <span class="font-mono text-[12px] text-text-primary">mcp.json</span> pointing at
+            the server's package. <span class="font-medium text-text-primary">No code
+            changes</span>; restart the agent, the tool shows up.
+          </p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Marketplace body -->
+  <section class="mx-auto max-w-[1200px] px-6 pb-16 pt-10">
+    <!-- Toolbar row: sort | search | submit -->
+    <div class="mb-6 grid gap-3 lg:grid-cols-[220px_1fr_auto]">
+      <div class="relative" data-sort-root>
+        <button
+          type="button"
+          data-sort-trigger
+          aria-haspopup="listbox"
+          aria-expanded="false"
+          class="inline-flex h-11 w-full items-center justify-between rounded-xl bg-surface-overlay px-3.5 text-[13px] font-medium text-text-primary transition-colors hover:bg-surface-raised"
+        >
+          <span class="inline-flex items-center gap-2">
+            <Icon name="lucide:arrow-up-down" class="h-3.5 w-3.5 text-text-tertiary" />
+            <span data-sort-label>Recommended</span>
+          </span>
+          <Icon name="lucide:chevron-down" class="h-3.5 w-3.5 text-text-tertiary transition-transform" data-sort-caret />
+        </button>
+        <ul
+          data-sort-menu
+          class="invisible absolute left-0 right-0 top-full z-30 mt-1 origin-top scale-95 rounded-xl bg-surface p-1 opacity-0 shadow-[0_12px_32px_-12px_rgba(0,0,0,0.15)] transition-[opacity,transform,visibility] duration-150 dark:shadow-[0_12px_32px_-12px_rgba(0,0,0,0.5)]"
+          role="listbox"
+        >
+          {sortOptions.map((opt, i) => (
+            <li>
+              <button
+                type="button"
+                role="option"
+                data-sort-value={opt.value}
+                aria-selected={i === 0 ? "true" : "false"}
+                class="flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-[13px] text-text-primary transition-colors hover:bg-surface-overlay"
+              >
+                <span>{opt.label}</span>
+                <Icon name="lucide:check" class={"h-3.5 w-3.5 text-text-tertiary " + (i === 0 ? "" : "invisible")} data-sort-check={opt.value} />
+              </button>
+            </li>
+          ))}
+        </ul>
+      </div>
+
+      <div class="relative">
+        <Icon name="lucide:search" class="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-text-tertiary" />
+        <input
+          id="mcp-search"
+          type="text"
+          placeholder="Search MCP servers by name, vendor, or capability…"
+          class="h-11 w-full rounded-xl bg-surface-overlay pl-10 pr-16 text-base sm:text-[13px] text-text-primary placeholder:text-text-tertiary transition-colors focus:bg-surface-raised focus:outline-none"
+        />
+        <span class="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 rounded-md bg-surface px-1.5 py-0.5 font-mono text-[10px] text-text-tertiary">Ctrl K</span>
+      </div>
+
+      <a
+        href="/community/mcp/submit"
+        class="inline-flex h-11 shrink-0 items-center gap-1.5 rounded-xl bg-surface-overlay px-4 text-[13px] font-medium text-text-primary transition-colors hover:bg-surface-raised"
+      >
+        <Icon name="lucide:upload" class="h-3.5 w-3.5" />
+        Submit Server
+      </a>
+    </div>
+
+    <div class="grid gap-8 lg:grid-cols-[220px_1fr]">
+      <aside class="lg:sticky lg:top-20 lg:self-start">
+        <ul class="flex flex-col gap-0.5" data-cat-list>
+          {categories.map((cat) => (
+            <li>
+              <a
+                href={`#cat-${cat.slug}`}
+                data-cat-link
+                data-cat={cat.slug}
+                data-active={cat.active ? "true" : "false"}
+                class="group flex items-center justify-between rounded-lg px-3 py-2 text-[13px] text-text-secondary transition-colors hover:bg-surface-overlay hover:text-text-primary data-[active=true]:bg-surface-overlay data-[active=true]:font-semibold data-[active=true]:text-text-primary"
+              >
+                <span class="inline-flex min-w-0 items-center gap-2.5">
+                  <Icon name={cat.icon} class="h-4 w-4 shrink-0 text-text-tertiary transition-colors group-hover:text-text-primary group-data-[active=true]:text-text-primary" />
+                  <span class="truncate">{cat.label}</span>
+                </span>
+                {cat.count > 0 && (
+                  <span class="font-mono text-[11px] tabular-nums text-text-tertiary">{fmtCount(cat.count)}</span>
+                )}
+              </a>
+            </li>
+          ))}
+        </ul>
+      </aside>
+
+      <div>
+        <h2 class="mb-4 text-[15px] font-semibold text-text-primary">
+          Curated servers
+          <span data-result-count class="ml-2 font-mono text-[12px] font-normal tabular-nums text-text-tertiary">{servers.length}</span>
+        </h2>
+
+        <ul class="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5" data-server-grid>
+          {servers.map((server) => (
+            <li
+              data-server-card
+              data-cat={server.category}
+              data-name={server.name.toLowerCase()}
+              data-author={server.author.toLowerCase()}
+            >
+              <a
+                href={server.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label={`${server.name} — opens external source in a new tab`}
+                class="group relative flex items-center gap-3 rounded-xl bg-surface-overlay p-3 transition-all hover:-translate-y-0.5 hover:bg-surface-raised hover:shadow-[0_6px_20px_-8px_rgba(0,0,0,0.18)] dark:hover:shadow-[0_6px_20px_-8px_rgba(0,0,0,0.6)]"
+              >
+                <span class:list={["flex h-11 w-11 shrink-0 items-center justify-center rounded-lg", toneClasses[server.tone]]}>
+                  <Icon name={server.icon} class="h-5 w-5" />
+                </span>
+                <span class="min-w-0 flex-1 pr-4">
+                  <span class="block truncate text-[13px] font-semibold leading-tight text-text-primary">{server.name}</span>
+                  <span class="mt-0.5 block truncate font-mono text-[11px] text-text-tertiary">{server.author}</span>
+                </span>
+                <Icon
+                  name="lucide:arrow-up-right"
+                  class="absolute right-2.5 top-2.5 h-3.5 w-3.5 text-text-tertiary opacity-0 transition-opacity group-hover:opacity-100"
+                  aria-hidden="true"
+                />
+              </a>
+            </li>
+          ))}
+        </ul>
+
+        <div
+          data-empty
+          class="hidden flex-col items-center gap-2 py-16 text-center"
+        >
+          <Icon name="lucide:search-x" class="h-6 w-6 text-text-tertiary" />
+          <p class="text-[14px] font-medium text-text-primary">No servers match</p>
+          <p class="text-[12px] text-text-tertiary">Try clearing the filter or searching for a different keyword.</p>
+          <button
+            type="button"
+            data-clear-filters
+            class="mt-2 inline-flex items-center gap-1 rounded-lg bg-surface-overlay px-3 py-1.5 text-[12px] font-medium text-text-primary transition-colors hover:bg-surface-raised"
+          >
+            Clear filters
+          </button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Floating CTA — phrased for MCP context. Slim so it doesn't block bottom-right cards. -->
+  <a
+    href="/sign-up"
+    class="fixed bottom-5 right-5 z-30 inline-flex items-center gap-2 rounded-full bg-text-primary px-3.5 py-2 text-[12px] font-semibold text-surface shadow-[0_8px_24px_-8px_rgba(0,0,0,0.4)] transition-transform hover:-translate-y-0.5"
+  >
+    <span class="inline-flex h-5 w-5 items-center justify-center rounded-full bg-surface/15">
+      <Icon name="lucide:cable" class="h-3 w-3" />
+    </span>
+    Connect a tool
+  </a>
+</Layout>
+
+<script>
+  // Same interactivity pattern as /community/skills — kept inline so each page is
+  // self-contained. If a third marketplace page (Agents) lands, extract these
+  // handlers into a shared module.
+  (function () {
+    const state = { category: "all", query: "" }
+
+    const cards = Array.from(document.querySelectorAll<HTMLLIElement>("[data-server-card]"))
+    const catLinks = Array.from(document.querySelectorAll<HTMLAnchorElement>("[data-cat-link]"))
+    const resultCount = document.querySelector<HTMLElement>("[data-result-count]")
+    const empty = document.querySelector<HTMLElement>("[data-empty]")
+    const grid = document.querySelector<HTMLElement>("[data-server-grid]")
+    const searchInput = document.getElementById("mcp-search") as HTMLInputElement | null
+
+    function applyFilters(): void {
+      let visible = 0
+      const q = state.query.trim().toLowerCase()
+      cards.forEach((card) => {
+        const cat = card.dataset.cat ?? ""
+        const name = card.dataset.name ?? ""
+        const author = card.dataset.author ?? ""
+        const catOk = state.category === "all" || state.category === "home" || cat === state.category
+        const queryOk = q.length === 0 || name.includes(q) || author.includes(q)
+        const show = catOk && queryOk
+        card.style.display = show ? "" : "none"
+        if (show) visible++
+      })
+      if (resultCount) resultCount.textContent = String(visible)
+      if (empty && grid) {
+        if (visible === 0) {
+          grid.classList.add("hidden")
+          empty.classList.remove("hidden")
+          empty.classList.add("flex")
+        } else {
+          grid.classList.remove("hidden")
+          empty.classList.add("hidden")
+          empty.classList.remove("flex")
+        }
+      }
+    }
+
+    catLinks.forEach((link) => {
+      link.addEventListener("click", (e) => {
+        e.preventDefault()
+        const target = e.currentTarget as HTMLAnchorElement
+        state.category = target.dataset.cat ?? "all"
+        catLinks.forEach((l) => (l.dataset.active = l === target ? "true" : "false"))
+        applyFilters()
+      })
+    })
+
+    if (searchInput) {
+      searchInput.addEventListener("input", () => {
+        state.query = searchInput.value
+        applyFilters()
+      })
+    }
+
+    document.querySelector<HTMLButtonElement>("[data-clear-filters]")?.addEventListener("click", () => {
+      state.category = "all"
+      state.query = ""
+      if (searchInput) searchInput.value = ""
+      catLinks.forEach((l) => (l.dataset.active = l.dataset.cat === "all" ? "true" : "false"))
+      applyFilters()
+    })
+
+    document.addEventListener("keydown", (e) => {
+      const isMac = navigator.platform.toLowerCase().includes("mac")
+      if ((isMac ? e.metaKey : e.ctrlKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault()
+        searchInput?.focus()
+      }
+    })
+
+    // Sort dropdown
+    const sortRoot = document.querySelector<HTMLElement>("[data-sort-root]")
+    const sortTrigger = document.querySelector<HTMLButtonElement>("[data-sort-trigger]")
+    const sortMenu = document.querySelector<HTMLElement>("[data-sort-menu]")
+    const sortLabel = document.querySelector<HTMLElement>("[data-sort-label]")
+    const sortCaret = document.querySelector<HTMLElement>("[data-sort-caret]")
+
+    function setSortOpen(open: boolean): void {
+      if (!sortMenu || !sortTrigger || !sortCaret) return
+      sortTrigger.setAttribute("aria-expanded", open ? "true" : "false")
+      sortMenu.classList.toggle("invisible", !open)
+      sortMenu.classList.toggle("opacity-0", !open)
+      sortMenu.classList.toggle("opacity-100", open)
+      sortMenu.classList.toggle("scale-95", !open)
+      sortMenu.classList.toggle("scale-100", open)
+      sortCaret.style.transform = open ? "rotate(180deg)" : ""
+    }
+
+    sortTrigger?.addEventListener("click", (e) => {
+      e.stopPropagation()
+      const isOpen = sortTrigger.getAttribute("aria-expanded") === "true"
+      setSortOpen(!isOpen)
+    })
+
+    sortMenu?.querySelectorAll<HTMLButtonElement>("[data-sort-value]").forEach((opt) => {
+      opt.addEventListener("click", () => {
+        const value = opt.dataset.sortValue ?? "recommended"
+        const label = opt.querySelector("span")?.textContent ?? "Recommended"
+        if (sortLabel) sortLabel.textContent = label
+        sortMenu.querySelectorAll<HTMLButtonElement>("[data-sort-value]").forEach((o) => {
+          const selected = o === opt
+          o.setAttribute("aria-selected", selected ? "true" : "false")
+          const check = o.querySelector("[data-sort-check]")
+          if (check) check.classList.toggle("invisible", !selected)
+        })
+        setSortOpen(false)
+        void value
+      })
+    })
+
+    document.addEventListener("click", (e) => {
+      if (!sortRoot) return
+      const target = e.target as Node
+      if (!sortRoot.contains(target)) setSortOpen(false)
+    })
+
+    // Copy agent prompt
+    const copyBtn = document.getElementById("copy-prompt")
+    const promptText = document.getElementById("agent-prompt")?.textContent ?? ""
+    copyBtn?.addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(promptText.trim())
+        const idle = copyBtn.querySelector(".copy-idle")
+        const done = copyBtn.querySelector(".copy-done")
+        const label = copyBtn.querySelector(".copy-label") as HTMLElement | null
+        idle?.classList.add("hidden")
+        done?.classList.remove("hidden")
+        if (label) label.textContent = "Copied"
+        setTimeout(() => {
+          idle?.classList.remove("hidden")
+          done?.classList.add("hidden")
+          if (label) label.textContent = "Copy"
+        }, 1500)
+      } catch {
+        // Ignore — clipboard API may be unavailable in some contexts.
+      }
+    })
+  })()
+</script>
+
+<style>
+  /* Hero tint — linear fade from the top-right corner (no radial rings). Sky
+     hue (sky-500 #0ea5e9 / sky-400 #38bdf8 in dark) for the "wire / open
+     protocol" connotation: cool, technical, infrastructural. Distinct from
+     Skills' indigo and Agents' amber so the three Community pages read as
+     visually different at a glance. */
+  .hero-glow-mcp {
+    background: linear-gradient(to bottom left, rgba(14, 165, 233, 0.10), transparent 55%);
+  }
+  [data-theme="dark"] .hero-glow-mcp {
+    background: linear-gradient(to bottom left, rgba(56, 189, 248, 0.08), transparent 55%);
+  }
+</style>

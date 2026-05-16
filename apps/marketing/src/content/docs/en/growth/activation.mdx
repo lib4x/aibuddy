@@ -1,18 +1,23 @@
 ---
 title: Activation Path
 description:
-  "Agent product activation is defined as 'first successful task completion', not 'first login' — first-task design, funnel metrics, quality threshold."
+  "Agent product activation is defined as 'first successful task completion', not 'first login' — first-task design,
+  funnel metrics, quality threshold."
 lang: en
 order: 1
 ---
 
 import Funnel from "../../../../components/docs/Funnel.astro";
 
-Activation in SaaS refers to "the user reaching a milestone where retention probability rises significantly" — Slack's "2000 messages sent", Notion's "3 databases created".
+Activation in SaaS refers to "the user reaching a milestone where retention probability rises significantly" — Slack's
+"2000 messages sent", Notion's "3 databases created".
 
-Agent product activation needs a different definition. Reason: the experience between a user's first task submission and the agent's response is **quality-randomized** — the agent might be brilliant, mediocre, or fail. If the first task is poor quality, second-visit rate drops sharply; signup conversion is irrelevant.
+Agent product activation needs a different definition. Reason: the experience between a user's first task submission and
+the agent's response is **quality-randomized** — the agent might be brilliant, mediocre, or fail. If the first task is
+poor quality, second-visit rate drops sharply; signup conversion is irrelevant.
 
-New activation definition: **First Successful Task (FST)**. "Successful" includes a quality threshold — not just that the agent completed, but that the user accepted the output.
+New activation definition: **First Successful Task (FST)**. "Successful" includes a quality threshold — not just that
+the agent completed, but that the user accepted the output.
 
 ## Five-layer activation funnel
 
@@ -33,15 +38,21 @@ Each layer is a conversion loss point unique to or amplified for agent products:
 
 ### 1. Signup → first task initiation
 
-In traditional SaaS this step is "open the app"; in agent products it is "figure out what to ask the agent". **Higher cognitive load on the user.** New users frequently sign up then leave without submitting anything — because they don't know what the agent can do.
+In traditional SaaS this step is "open the app"; in agent products it is "figure out what to ask the agent". **Higher
+cognitive load on the user.** New users frequently sign up then leave without submitting anything — because they don't
+know what the agent can do.
 
-Response: provide 3-5 "suggested first tasks" during onboarding, one-click submission. Prompt template quality determines this layer's conversion rate.
+Response: provide 3-5 "suggested first tasks" during onboarding, one-click submission. Prompt template quality
+determines this layer's conversion rate.
 
 ### 2. First task initiation → task completion
 
-Agent completion rate varies dramatically by task type. **First tasks must come from the most stable workflow** — simple, deterministic, agent completion rate > 95%.
+Agent completion rate varies dramatically by task type. **First tasks must come from the most stable workflow** —
+simple, deterministic, agent completion rate > 95%.
 
-Anti-example: making the first task be "write an executive summary based on this 50-page PDF" — long-context tasks have variable completion rates; new-user first-try failure rate may be 20-30%. A single failure may drive immediate abandonment.
+Anti-example: making the first task be "write an executive summary based on this 50-page PDF" — long-context tasks have
+variable completion rates; new-user first-try failure rate may be 20-30%. A single failure may drive immediate
+abandonment.
 
 Optimal first-task characteristics:
 
@@ -52,42 +63,53 @@ Optimal first-task characteristics:
 
 ### 3. Task completion → user acceptance
 
-Agent returning output ≠ user accepting output. The quality threshold is: of tasks completed by the agent, what proportion does the user consider "met expectations".
+Agent returning output ≠ user accepting output. The quality threshold is: of tasks completed by the agent, what
+proportion does the user consider "met expectations".
 
 Measurement approaches:
 
-- **Explicit rating** — pop up a two-option "met expectations?" after task completion. Interrupts the user but produces clean data
-- **Implicit signals** — did the user copy the output / make a follow-up edit / immediately resubmit (implies dissatisfaction)
-- **Hybrid** — explicit rating on the first 5 tasks (high-quality data + educates the user to think about output quality), then implicit
+- **Explicit rating** — pop up a two-option "met expectations?" after task completion. Interrupts the user but produces
+  clean data
+- **Implicit signals** — did the user copy the output / make a follow-up edit / immediately resubmit (implies
+  dissatisfaction)
+- **Hybrid** — explicit rating on the first 5 tasks (high-quality data + educates the user to think about output
+  quality), then implicit
 
 ### 4. Acceptance → 7-day retention
 
-After activation, the most critical jump remains — does the user return within 7 days. This is the largest retention pitfall in agent products: **users may not return for 3 weeks after a successful first experience** — because they forgot the agent can help them.
+After activation, the most critical jump remains — does the user return within 7 days. This is the largest retention
+pitfall in agent products: **users may not return for 3 weeks after a successful first experience** — because they
+forgot the agent can help them.
 
 Response:
 
 - Push notifications within 72 hours of activation — based on first-task type, recommending related follow-up tasks
-- Integrate into the user's existing workflow (browser extension, desktop app, Slack/Teams integration) — lower the "remember to use" barrier
+- Integrate into the user's existing workflow (browser extension, desktop app, Slack/Teams integration) — lower the
+  "remember to use" barrier
 - Do not pitch upgrade immediately after first activation — it damages the initial positive experience
 
 ## Key metrics
 
-| Metric                              | Healthy baseline   | Unhealthy signal                                |
-| ----------------------------------- | ------------------ | ----------------------------------------------- |
-| Signup → first task initiation      | > 60%              | < 40% indicates failed first-task onboarding    |
-| First-task completion rate          | > 90%              | < 80% indicates wrong first-task difficulty     |
-| Task acceptance rate (first task)   | > 80%              | < 65% indicates agent quality or difficulty mismatch |
-| 7-day return rate after FST         | > 50%              | < 30% indicates first-value not retained        |
-| End-to-end Signup → FST funnel      | > 35%              | < 20% indicates the entire activation funnel needs rework |
+| Metric                            | Healthy baseline | Unhealthy signal                                          |
+| --------------------------------- | ---------------- | --------------------------------------------------------- |
+| Signup → first task initiation    | > 60%            | < 40% indicates failed first-task onboarding              |
+| First-task completion rate        | > 90%            | < 80% indicates wrong first-task difficulty               |
+| Task acceptance rate (first task) | > 80%            | < 65% indicates agent quality or difficulty mismatch      |
+| 7-day return rate after FST       | > 50%            | < 30% indicates first-value not retained                  |
+| End-to-end Signup → FST funnel    | > 35%            | < 20% indicates the entire activation funnel needs rework |
 
 (Baselines are empirical ranges for medium-complexity SMB-targeted agent products.)
 
 ## Activation anti-patterns
 
-- **Optimizing "zero-friction signup" while ignoring first-task quality** — high signup conversion is meaningless if FST funnel collapses; common when the north-star metric is misaligned
-- **Over-complex first task to "showcase capability"** — product teams tend to design first tasks that demonstrate the agent's hardest abilities ("look, it writes a full business plan!"), but high failure rates drive abandonment
-- **Pitching upgrade immediately after activation** — users who just had their first positive experience get pitched, conversion is low and trust suffers
-- **Not distinguishing activation from retention** — high activation but low retention means "first value was impressive but unusable"; the task type needs redesign, not the activation funnel
+- **Optimizing "zero-friction signup" while ignoring first-task quality** — high signup conversion is meaningless if FST
+  funnel collapses; common when the north-star metric is misaligned
+- **Over-complex first task to "showcase capability"** — product teams tend to design first tasks that demonstrate the
+  agent's hardest abilities ("look, it writes a full business plan!"), but high failure rates drive abandonment
+- **Pitching upgrade immediately after activation** — users who just had their first positive experience get pitched,
+  conversion is low and trust suffers
+- **Not distinguishing activation from retention** — high activation but low retention means "first value was impressive
+  but unusable"; the task type needs redesign, not the activation funnel
 
 ## Cross-section connections
 

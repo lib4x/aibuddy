@@ -1,6 +1,8 @@
 ---
 title: 设计模式
-description: Skill 写多了会发现，结构反复落在 5 种模板上：Tool Wrapper / Generator / Reviewer / Inversion / Pipeline。每种解决一类不同的问题，本篇分别给出适用场景与最小骨架。
+description:
+  Skill 写多了会发现，结构反复落在 5 种模板上：Tool Wrapper / Generator / Reviewer / Inversion /
+  Pipeline。每种解决一类不同的问题，本篇分别给出适用场景与最小骨架。
 lang: zh-cn
 order: 2
 ---

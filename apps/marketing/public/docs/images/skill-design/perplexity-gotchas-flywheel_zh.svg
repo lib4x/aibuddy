@@ -1,0 +1,127 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 470" font-family="'DM Mono', ui-monospace, monospace">
+  <style>
+    .bg { fill: transparent }
+    .text-primary { fill: #1f2937 }
+    .text-secondary { fill: #6b7280 }
+    .arrow { stroke: #9ca3af; fill: none }
+    .arrow-head { fill: #9ca3af }
+    .spread { stroke: #d1d5db; fill: none }
+    .dashed { stroke: #d1d5db; stroke-dasharray: 4,3; fill: none }
+    .box-ai { fill: #c7d2fe }
+    .box-data { fill: #bfdbfe }
+    .box-neutral { fill: #f9fafb; stroke: #d1d5db; stroke-width: 0.5 }
+
+    @media (prefers-color-scheme: dark) {
+      .text-primary { fill: #f3f4f6 }
+      .text-secondary { fill: #9ca3af }
+      .arrow { stroke: #6b7280 }
+      .arrow-head { fill: #6b7280 }
+      .spread { stroke: #4b5563 }
+      .dashed { stroke: #4b5563 }
+      .box-ai { fill: #1e1b4b }
+      .box-data { fill: #1e3a5f }
+      .box-neutral { fill: #111827; stroke: #374151 }
+    }
+
+    [data-theme="dark"] .text-primary { fill: #f3f4f6 }
+    [data-theme="dark"] .text-secondary { fill: #9ca3af }
+    [data-theme="dark"] .arrow { stroke: #6b7280 }
+    [data-theme="dark"] .arrow-head { fill: #6b7280 }
+    [data-theme="dark"] .spread { stroke: #4b5563 }
+    [data-theme="dark"] .dashed { stroke: #4b5563 }
+    [data-theme="dark"] .box-ai { fill: #1e1b4b }
+    [data-theme="dark"] .box-data { fill: #1e3a5f }
+    [data-theme="dark"] .box-neutral { fill: #111827; stroke: #374151 }
+    [data-theme="light"] .text-primary { fill: #1f2937 }
+    [data-theme="light"] .text-secondary { fill: #6b7280 }
+    [data-theme="light"] .arrow { stroke: #9ca3af }
+    [data-theme="light"] .arrow-head { fill: #9ca3af }
+    [data-theme="light"] .spread { stroke: #d1d5db }
+    [data-theme="light"] .dashed { stroke: #d1d5db; stroke-dasharray: 4,3 }
+    [data-theme="light"] .box-ai { fill: #c7d2fe }
+    [data-theme="light"] .box-data { fill: #bfdbfe }
+    [data-theme="light"] .box-neutral { fill: #f9fafb; stroke: #d1d5db; stroke-width: 0.5 }
+  </style>
+
+  <defs>
+    <marker id="arr" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 0 1 L 7 4 L 0 7 z" class="arrow-head"/>
+    </marker>
+  </defs>
+
+  <rect width="880" height="470" class="bg"/>
+
+  <!-- Title -->
+  <text x="440" y="32" text-anchor="middle" font-size="16" font-weight="700" dominant-baseline="central" class="text-primary">Gotchas 飞轮</text>
+  <text x="440" y="54" text-anchor="middle" font-size="11" font-weight="400" dominant-baseline="central" class="text-secondary">生产观察追加到 SKILL.md，SKILL.md 又喂给下一轮生产</text>
+
+  <!-- Top pill -->
+  <rect x="320" y="84" width="240" height="36" rx="18" class="box-data"/>
+  <text x="440" y="102" text-anchor="middle" font-size="12" font-weight="600" dominant-baseline="central" class="text-primary">生产观察 (production observations)</text>
+
+  <!-- 顶部入口：pill 底部直下到 fan-out 横管 -->
+  <line x1="440" y1="120" x2="440" y2="138" class="spread" stroke-width="0.75"/>
+  <!-- 顶部横管 -->
+  <line x1="130" y1="138" x2="730" y2="138" class="spread" stroke-width="0.75"/>
+  <!-- 垂直短臂分别下沉到 4 个 cell -->
+  <line x1="130" y1="138" x2="130" y2="152" class="spread" stroke-width="0.75"/>
+  <line x1="330" y1="138" x2="330" y2="152" class="spread" stroke-width="0.75"/>
+  <line x1="530" y1="138" x2="530" y2="152" class="spread" stroke-width="0.75"/>
+  <line x1="730" y1="138" x2="730" y2="152" class="spread" stroke-width="0.75"/>
+
+  <!-- Cell ① -->
+  <rect x="40" y="152" width="180" height="128" rx="8" class="box-neutral"/>
+  <text x="130" y="172" text-anchor="middle" font-size="13" font-weight="700" dominant-baseline="central" class="text-primary">①</text>
+  <text x="130" y="200" text-anchor="middle" font-size="11" font-weight="600" dominant-baseline="central" class="text-primary">生产中</text>
+  <text x="130" y="216" text-anchor="middle" font-size="11" font-weight="600" dominant-baseline="central" class="text-primary">agent 出错</text>
+  <text x="130" y="244" text-anchor="middle" font-size="10" font-weight="400" dominant-baseline="central" class="text-secondary">↓</text>
+  <text x="130" y="265" text-anchor="middle" font-size="10" font-weight="400" dominant-baseline="central" class="text-secondary">追加一条 gotcha</text>
+
+  <!-- Cell ② -->
+  <rect x="240" y="152" width="180" height="128" rx="8" class="box-neutral"/>
+  <text x="330" y="172" text-anchor="middle" font-size="13" font-weight="700" dominant-baseline="central" class="text-primary">②</text>
+  <text x="330" y="200" text-anchor="middle" font-size="11" font-weight="600" dominant-baseline="central" class="text-primary">加载了错误的</text>
+  <text x="330" y="216" text-anchor="middle" font-size="11" font-weight="600" dominant-baseline="central" class="text-primary">skill</text>
+  <text x="330" y="244" text-anchor="middle" font-size="10" font-weight="400" dominant-baseline="central" class="text-secondary">↓</text>
+  <text x="330" y="261" text-anchor="middle" font-size="10" font-weight="400" dominant-baseline="central" class="text-secondary">收紧 description，</text>
+  <text x="330" y="275" text-anchor="middle" font-size="10" font-weight="400" dominant-baseline="central" class="text-secondary">加一条负 eval</text>
+
+  <!-- Cell ③ -->
+  <rect x="440" y="152" width="180" height="128" rx="8" class="box-neutral"/>
+  <text x="530" y="172" text-anchor="middle" font-size="13" font-weight="700" dominant-baseline="central" class="text-primary">③</text>
+  <text x="530" y="200" text-anchor="middle" font-size="11" font-weight="600" dominant-baseline="central" class="text-primary">该加载的 skill</text>
+  <text x="530" y="216" text-anchor="middle" font-size="11" font-weight="600" dominant-baseline="central" class="text-primary">未加载</text>
+  <text x="530" y="244" text-anchor="middle" font-size="10" font-weight="400" dominant-baseline="central" class="text-secondary">↓</text>
+  <text x="530" y="261" text-anchor="middle" font-size="10" font-weight="400" dominant-baseline="central" class="text-secondary">补关键词，</text>
+  <text x="530" y="275" text-anchor="middle" font-size="10" font-weight="400" dominant-baseline="central" class="text-secondary">加一条正 eval</text>
+
+  <!-- Cell ④ -->
+  <rect x="640" y="152" width="180" height="128" rx="8" class="box-neutral"/>
+  <text x="730" y="172" text-anchor="middle" font-size="13" font-weight="700" dominant-baseline="central" class="text-primary">④</text>
+  <text x="730" y="200" text-anchor="middle" font-size="11" font-weight="600" dominant-baseline="central" class="text-primary">System prompt</text>
+  <text x="730" y="216" text-anchor="middle" font-size="11" font-weight="600" dominant-baseline="central" class="text-primary">变更</text>
+  <text x="730" y="244" text-anchor="middle" font-size="10" font-weight="400" dominant-baseline="central" class="text-secondary">↓</text>
+  <text x="730" y="265" text-anchor="middle" font-size="10" font-weight="400" dominant-baseline="central" class="text-secondary">审查重复 / 抢夺</text>
+
+  <!-- 4 cell 底部短臂上行到 fan-in 横管 -->
+  <line x1="130" y1="280" x2="130" y2="300" class="spread" stroke-width="0.75"/>
+  <line x1="330" y1="280" x2="330" y2="300" class="spread" stroke-width="0.75"/>
+  <line x1="530" y1="280" x2="530" y2="300" class="spread" stroke-width="0.75"/>
+  <line x1="730" y1="280" x2="730" y2="300" class="spread" stroke-width="0.75"/>
+  <!-- 底部横管 -->
+  <line x1="130" y1="300" x2="730" y2="300" class="spread" stroke-width="0.75"/>
+  <!-- 中心垂直 drop 进入 SKILL.md（唯一一条带箭头的主流向）-->
+  <line x1="440" y1="300" x2="440" y2="334" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
+
+  <!-- SKILL.md hero -->
+  <rect x="320" y="334" width="240" height="46" rx="8" class="box-ai"/>
+  <text x="440" y="350" text-anchor="middle" font-size="13" font-weight="700" dominant-baseline="central" class="text-primary">SKILL.md</text>
+  <text x="440" y="368" text-anchor="middle" font-size="10" font-weight="400" dominant-baseline="central" class="text-secondary">只增不改的累积器</text>
+
+  <!-- Loop-back dashed path -->
+  <path d="M 560 357 H 850 V 102 H 565" class="dashed" stroke-width="1" marker-end="url(#arr)"/>
+  <text x="864" y="230" text-anchor="middle" font-size="9" font-weight="400" dominant-baseline="central" class="text-secondary" transform="rotate(-90, 864, 230)">喂给下一轮</text>
+
+  <!-- Footer note -->
+  <text x="440" y="430" text-anchor="middle" font-size="10" font-weight="400" dominant-baseline="central" class="text-secondary">稳态：SKILL.md 缓慢增长，累积的是负向知识</text>
+</svg>

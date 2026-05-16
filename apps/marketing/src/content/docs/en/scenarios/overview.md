@@ -1,28 +1,35 @@
 ---
 title: Scenarios Overview
-description: Four flagship HR-operator scenarios that show task and team in real end-to-end work, from resume screening to six-week sourcing
+description:
+  Four flagship HR-operator scenarios that show task and team in real end-to-end work, from resume screening to six-week
+  sourcing
 lang: en
 order: 0
 ---
 
 ## Concepts gives the framework; this gives the cases
 
-[Delegation Patterns](../concepts/delegation-patterns) gives the **abstract decision framework** for `task` vs `team` (two questions, borderline rule). This section gives **four flagship cases** of that framework applied to a real HR operator's work — each walked end-to-end through trigger, intent, tool choice, failure mode, and design lesson.
+[Delegation Patterns](../concepts/delegation-patterns) gives the **abstract decision framework** for `task` vs `team`
+(two questions, borderline rule). This section gives **four flagship cases** of that framework applied to a real HR
+operator's work — each walked end-to-end through trigger, intent, tool choice, failure mode, and design lesson.
 
-The four scenarios together cover Zapvol's current product boundary for HR operators. They are also where the coordination model in [Agent Team Architecture](../concepts/agent-team) (mailbox / idle member / dependency graph) lands in concrete work.
+The four scenarios together cover Zapvol's current product boundary for HR operators. They are also where the
+coordination model in [Agent Team Architecture](../concepts/agent-team) (mailbox / idle member / dependency graph) lands
+in concrete work.
 
-If you came for theory, start in [Concepts](../concepts/delegation-patterns). If you came for the product story, start here. The two paths meet on the third read.
+If you came for theory, start in [Concepts](../concepts/delegation-patterns). If you came for the product story, start
+here. The two paths meet on the third read.
 
 ---
 
 ## One-line index
 
-| # | Scenario | Tool | Decisive property |
-|---|---|---|---|
-| 1 | [Resume screening](./resume-screening) | `task` | Operator's attention IS the wait |
-| 2 | [Multi-angle take-home review](./multi-angle-review) | `task` | Worker independence is itself the deliverable |
-| 3 | [Six-week sourcing](./long-range-sourcing) | `team` | Operator session lifetime < work duration |
-| 4 | [5-person onboarding cohort](./onboarding-batch) | `team` | Cross-stage dependencies; operator becomes supervisor |
+| #   | Scenario                                             | Tool   | Decisive property                                     |
+| --- | ---------------------------------------------------- | ------ | ----------------------------------------------------- |
+| 1   | [Resume screening](./resume-screening)               | `task` | Operator's attention IS the wait                      |
+| 2   | [Multi-angle take-home review](./multi-angle-review) | `task` | Worker independence is itself the deliverable         |
+| 3   | [Six-week sourcing](./long-range-sourcing)           | `team` | Operator session lifetime < work duration             |
+| 4   | [5-person onboarding cohort](./onboarding-batch)     | `team` | Cross-stage dependencies; operator becomes supervisor |
 
 ---
 
@@ -32,17 +39,17 @@ Full derivation in [Delegation Patterns](../concepts/delegation-patterns). Short
 
 **Question 1: Will the operator wait on screen for the result?**
 
-| Answer | Tool |
-|---|---|
+| Answer                                              | Tool   |
+| --------------------------------------------------- | ------ |
 | Yes — at the screen, won't leave until result lands | `task` |
-| No — session lifetime shorter than the work | `team` |
+| No — session lifetime shorter than the work         | `team` |
 
 **Question 2: Do workers / stages need to coordinate?**
 
-| Answer | Tool |
-|---|---|
+| Answer                                                     | Tool   |
+| ---------------------------------------------------------- | ------ |
 | No — independence is part of the value (or doesn't matter) | `task` |
-| Yes — X done triggers Y, or members share findings | `team` |
+| Yes — X done triggers Y, or members share findings         | `team` |
 
 When the two disagree, **Question 2 wins**: coordination needs are structural and cannot be simulated in `task × N`.
 
@@ -56,12 +63,16 @@ Workers independent (Q2 says task). Duration ~30 minutes — operator could wait
 
 **Default to task; the operator escalates to team by saying so.**
 
-Defaulting to team for any mid-length parallel batch fires the notification channel constantly. The channel has finite signal-to-noise budget. Reserve it for scenarios 3 and 4, not for "I drafted some emails."
+Defaulting to team for any mid-length parallel batch fires the notification channel constantly. The channel has finite
+signal-to-noise budget. Reserve it for scenarios 3 and 4, not for "I drafted some emails."
 
 ---
 
 ## How these scenarios evolve
 
-The four scenarios are pinned to the HR domain today. As Zapvol extends to other operator roles (sales SDR, support CSM, ops), the scenario list will grow but **the two boundary questions won't change** — the task/team divide is shape-of-work, not industry.
+The four scenarios are pinned to the HR domain today. As Zapvol extends to other operator roles (sales SDR, support CSM,
+ops), the scenario list will grow but **the two boundary questions won't change** — the task/team divide is
+shape-of-work, not industry.
 
-New scenarios drop into this section; the decision framework continues to live in [Delegation Patterns](../concepts/delegation-patterns).
+New scenarios drop into this section; the decision framework continues to live in
+[Delegation Patterns](../concepts/delegation-patterns).

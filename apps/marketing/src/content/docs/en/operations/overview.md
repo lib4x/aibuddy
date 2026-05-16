@@ -266,6 +266,6 @@ backend from Loki-only to Loki + Tempo.
 
 - [Observability Dashboards](/docs/en/operations/dashboards) — Current built-in core dashboards and how to read them
 - [Local Development with Grafana Cloud](/docs/en/operations/local-dev) — Opt-in pino-loki direct push for dev machines
-- [Context Compaction](/docs/en/agent/compaction) — How the compaction boundary shapes cache breakpoint design
-  (origin of the `cache.breakpoints_placed` event)
+- [Context Compaction](/docs/en/agent/compaction) — How the compaction boundary shapes cache breakpoint design (origin
+  of the `cache.breakpoints_placed` event)
 - [prepareStep Semantics](/docs/en/ai-sdk/prepare-step) — Where `stream.step_finished` is emitted

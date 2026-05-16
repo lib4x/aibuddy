@@ -1,6 +1,8 @@
 ---
 title: Design Patterns
-description: Skills you write tend to fall into five recurring structural templates — Tool Wrapper, Generator, Reviewer, Inversion, Pipeline. Each solves a different shape of problem; this piece gives the use case and minimal skeleton for each.
+description:
+  Skills you write tend to fall into five recurring structural templates — Tool Wrapper, Generator, Reviewer, Inversion,
+  Pipeline. Each solves a different shape of problem; this piece gives the use case and minimal skeleton for each.
 lang: en
 order: 2
 ---

@@ -1,7 +1,8 @@
 ---
 title: Incident Response Playbook
 description:
-  External communication templates for agent system-level failures — inference errors, token exhaustion, upstream model unavailability, severe output errors.
+  External communication templates for agent system-level failures — inference errors, token exhaustion, upstream model
+  unavailability, severe output errors.
 lang: en
 order: 2
 ---
@@ -18,14 +19,14 @@ Any of:
 
 ## Roles and responsibilities
 
-| Role                  | Primary responsibility                                       |
-| --------------------- | ------------------------------------------------------------ |
-| On-call engineer      | First responder; technical diagnosis; service restoration    |
-| Incident Commander (IC)| Coordination; escalation decisions; approves external comms  |
-| Customer Success (CSM)| Proactive outreach to key accounts; collect impact scope     |
-| Support               | Handle ticket surge; execute customer communication templates |
-| Product owner         | Decide external announcement wording and distribution scope  |
-| Legal                 | Engaged for data leaks, compliance events, model output liability |
+| Role                    | Primary responsibility                                            |
+| ----------------------- | ----------------------------------------------------------------- |
+| On-call engineer        | First responder; technical diagnosis; service restoration         |
+| Incident Commander (IC) | Coordination; escalation decisions; approves external comms       |
+| Customer Success (CSM)  | Proactive outreach to key accounts; collect impact scope          |
+| Support                 | Handle ticket surge; execute customer communication templates     |
+| Product owner           | Decide external announcement wording and distribution scope       |
+| Legal                   | Engaged for data leaks, compliance events, model output liability |
 
 ## Differences from SaaS incidents
 
@@ -35,22 +36,28 @@ Agent products have several incident forms SaaS lacks, requiring different commu
 
 SaaS outage: clear "works / doesn't work". Communication templates are mature.
 
-Agent behavior anomaly: users can connect, but the agent makes wrong decisions or quality drops. Example: prompt regression causing platform-wide task completion rate to fall from 95% to 75% — technically the service is "normal", but customer experience is at incident level.
+Agent behavior anomaly: users can connect, but the agent makes wrong decisions or quality drops. Example: prompt
+regression causing platform-wide task completion rate to fall from 95% to 75% — technically the service is "normal", but
+customer experience is at incident level.
 
-Communication point: **do not paper over with "system status: normal"**. Publish "we are observing task quality decline on category X, investigating". This transparency builds more trust than pretending nothing is wrong.
+Communication point: **do not paper over with "system status: normal"**. Publish "we are observing task quality decline
+on category X, investigating". This transparency builds more trust than pretending nothing is wrong.
 
 ### 2. Token billing anomaly
 
 Involves money; more sensitive than technical failure.
 
 - Over-charge: must proactively refund without waiting for customer to discover; announcement specifies refund timeline
-- Under-charge: in principle do not back-bill customers (reputation cost exceeds the loss); announcement states issue is fixed
+- Under-charge: in principle do not back-bill customers (reputation cost exceeds the loss); announcement states issue is
+  fixed
 
 ### 3. Model output errors causing customer loss
 
-The most severe form: agent made a wrong decision for the customer (sent wrong email, clicked wrong link, wrote wrong contract clause).
+The most severe form: agent made a wrong decision for the customer (sent wrong email, clicked wrong link, wrote wrong
+contract clause).
 
-Legal liability allocation depends on contract terms (see compliance), but **communication must immediately accept ownership** — agent is part of the product, the vendor bears primary responsibility, root cause analysis follows later.
+Legal liability allocation depends on contract terms (see compliance), but **communication must immediately accept
+ownership** — agent is part of the product, the vendor bears primary responsibility, root cause analysis follows later.
 
 ## Response timeline
 
@@ -95,7 +102,8 @@ IC:
 
 Product owner:
 
-- Draft announcement including: what happened, scope, current progress, expected restoration time, compensation policy (if applicable)
+- Draft announcement including: what happened, scope, current progress, expected restoration time, compensation policy
+  (if applicable)
 - Legal review (if compliance or customer loss involved)
 
 ### T+restored
@@ -108,7 +116,8 @@ Incident Commander:
 Within 72 hours post-incident:
 
 - Publish full external postmortem — agent product customer expectation for transparency exceeds SaaS
-- For data-related incidents, within 72 hours confirm with legal whether regulatory notification is required (GDPR 72-hour window, etc.)
+- For data-related incidents, within 72 hours confirm with legal whether regulatory notification is required (GDPR
+  72-hour window, etc.)
 
 ## Communication template (medium-severity incident)
 
@@ -139,10 +148,15 @@ Apologies for the disruption.
 
 ## Critical things not to do
 
-- **Do not defend decisions during the incident** — customer loss is in progress; defending "why this was reasonable" worsens the situation. Acknowledge, remediate, analyze in postmortem
-- **Do not publicly promise "this will never happen again"** — agent product systems are complex; absolute promises tend to break. Use "specific improvements we are making" instead
-- **Do not let support explain technical issues to customers in lieu of engineering** — frontline support lacks full information; wrong explanations seed the next wave of customer dissatisfaction
-- **Do not externalize blame entirely to upstream model providers in the postmortem** — even when root cause is upstream, the customer bought the vendor's service; upstream can be mentioned, but primary responsibility cannot be deflected
+- **Do not defend decisions during the incident** — customer loss is in progress; defending "why this was reasonable"
+  worsens the situation. Acknowledge, remediate, analyze in postmortem
+- **Do not publicly promise "this will never happen again"** — agent product systems are complex; absolute promises tend
+  to break. Use "specific improvements we are making" instead
+- **Do not let support explain technical issues to customers in lieu of engineering** — frontline support lacks full
+  information; wrong explanations seed the next wave of customer dissatisfaction
+- **Do not externalize blame entirely to upstream model providers in the postmortem** — even when root cause is
+  upstream, the customer bought the vendor's service; upstream can be mentioned, but primary responsibility cannot be
+  deflected
 
 ## Cross-section connections
 

@@ -70,8 +70,8 @@ export interface SandboxSummary {
 ## Sandbox Capabilities
 
 Each sandbox declares what operations it supports via `SandboxCapabilities`. This is a boolean flag map — tools declare
-their required capabilities, and the [tool registry](/docs/en/agent/tools) filters out tools whose requirements
-aren't met:
+their required capabilities, and the [tool registry](/docs/en/agent/tools) filters out tools whose requirements aren't
+met:
 
 ```typescript
 export interface SandboxCapabilities {

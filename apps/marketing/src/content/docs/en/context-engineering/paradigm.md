@@ -1,7 +1,9 @@
 ---
 title: From Case to Paradigm
 description:
-  The case study walked 47 design moves in a real production prompt. This page turns that observation into something you can replicate — a 10-step design method distilled from the case, then the lift from monolithic prompt to composed architecture. **Same invariants, different assembly.**
+  The case study walked 47 design moves in a real production prompt. This page turns that observation into something you
+  can replicate — a 10-step design method distilled from the case, then the lift from monolithic prompt to composed
+  architecture. **Same invariants, different assembly.**
 lang: en
 order: 8
 ---

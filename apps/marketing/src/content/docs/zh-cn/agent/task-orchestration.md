@@ -7,8 +7,7 @@ order: 3
 
 ## 概览
 
-Task Orchestrator 是 [Agent Engine](/docs/zh-cn/agent/agent-engine)
-在 HTTP 层面的具体载体。Agent 引擎平台无关，住在
+Task Orchestrator 是 [Agent Engine](/docs/zh-cn/agent/agent-engine) 在 HTTP 层面的具体载体。Agent 引擎平台无关，住在
 `@zapvol/backend`；Orchestrator 是 server-only 的外壳，在 Agent 引擎外面加上 HTTP + 多租户上下文需要的一切。
 
 本页围绕两个问题组织：
@@ -358,8 +357,7 @@ Desktop 的 `agent-handler.ts` 与本文形状一致，只是去掉了 HTTP 相�
 ## 相关文档
 
 - [Agent Engine](/docs/zh-cn/agent/agent-engine) —— ReAct 循环、子系统、架构映射
-- [Context Compaction](/docs/zh-cn/agent/compaction) —— `checkpoint` 如何使用 + `endState`
-  三层 index 的持久化与还原
+- [Context Compaction](/docs/zh-cn/agent/compaction) —— `checkpoint` 如何使用 + `endState` 三层 index 的持久化与还原
 - [Streaming Architecture](/docs/zh-cn/agent/streaming) —— 可恢复 SSE 协议
 - [Background Job Queue](/docs/zh-cn/agent/background-jobs) —— BullMQ vs inline，闭包语义
 - [Agent Team](/docs/zh-cn/agent/agent-team) —— 基于注册表的服务查找范式

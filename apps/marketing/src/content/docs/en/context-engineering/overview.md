@@ -1,7 +1,9 @@
 ---
 title: Overview
 description:
-  The shift from Prompt Engineering to Context Engineering — an agent's attention budget is a finite resource, and what determines results is no longer how cleverly one instruction is written but how the whole window is configured. This piece walks the three pillars — prompt, memory, context lifecycle.
+  The shift from Prompt Engineering to Context Engineering — an agent's attention budget is a finite resource, and what
+  determines results is no longer how cleverly one instruction is written but how the whole window is configured. This
+  piece walks the three pillars — prompt, memory, context lifecycle.
 lang: en
 order: 1
 ---

@@ -1,6 +1,8 @@
 ---
 title: 概述
-description: Agent Skill 是 Anthropic 提出的可加载模块化能力——比 prompt-engineering 抽象，比 RAG 廉价。本篇展开 Skill 的核心抽象、L1/L2/L3 渐进披露怎么省 token，以及什么样的能力值得做成 Skill。
+description:
+  Agent Skill 是 Anthropic 提出的可加载模块化能力——比 prompt-engineering 抽象，比 RAG 廉价。本篇展开 Skill
+  的核心抽象、L1/L2/L3 渐进披露怎么省 token，以及什么样的能力值得做成 Skill。
 lang: zh-cn
 order: 1
 ---

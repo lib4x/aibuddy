@@ -169,8 +169,8 @@ This keeps the subsystem stateless at the persistence layer — no database colu
 
 ## Interaction with related systems
 
-| System                                               | Interaction                                                                                                  |
-| ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| System                                        | Interaction                                                                                                  |
+| --------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
 | [Prompt System](/docs/en/agent/prompt-system) | L2 stays small: only activeTools schemas are serialized. L3 carries the deferred catalog once.               |
 | [MCP](/docs/en/agent/mcp)                     | All MCP tools still register normally; deferral is a view layer over the shared `ToolSet`.                   |
 | [Compaction](/docs/en/agent/compaction)       | `tool_search` defines a `compact()` that keeps `matchCount` + `matchNames` only, dropping `matches` content. |

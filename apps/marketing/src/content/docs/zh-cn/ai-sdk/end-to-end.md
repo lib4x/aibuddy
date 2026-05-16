@@ -115,17 +115,17 @@ sequenceDiagram
 | `start`       | 流的第一个 chunk, `messageId` 和 message-level `metadata` 注入 | 创建新 assistant message 对象                     |
 | `start-step`  | agent 每步开始                                                 | 在当前 message 上开一个新 step                    |
 | `finish-step` | agent 每步结束                                                 | 触发 L3 `onStepFinish`; step 边界标记             |
-| `finish`      | 整流结束， 含 `finishReason`                                    | 触发 L3 `onFinish`; `status → ready`              |
+| `finish`      | 整流结束， 含 `finishReason`                                   | 触发 L3 `onFinish`; `status → ready`              |
 | `abort`       | 服务端收到 abort 信号后发出                                    | `onFinish({ isAbort: true, ... })`                |
-| `error`       | 服务端捕获异常， `errorText` 由 `onError` 返回值决定            | `onError(new Error(errorText))` + `isError: true` |
+| `error`       | 服务端捕获异常， `errorText` 由 `onError` 返回值决定           | `onError(new Error(errorText))` + `isError: true` |
 
 ### 2. 文本内容
 
-| type         | 含义                                   | 客户端处理                                         |
-| ------------ | -------------------------------------- | -------------------------------------------------- |
+| type         | 含义                                    | 客户端处理                                         |
+| ------------ | --------------------------------------- | -------------------------------------------------- |
 | `text-start` | 一段文本 part 开始， `id` 标识这段 part | 在 `message.parts` push 一个 `TextUIPart`, text="" |
-| `text-delta` | 增量                                   | 追加到对应 id 的 `TextUIPart.text`                 |
-| `text-end`   | 本段 part 结束                         | 标记 complete (可选触发 tree-shake)                |
+| `text-delta` | 增量                                    | 追加到对应 id 的 `TextUIPart.text`                 |
+| `text-end`   | 本段 part 结束                          | 标记 complete (可选触发 tree-shake)                |
 
 `id`
 相同的 start/delta/end 组成一段文本。**不同 id 组成不同段**(例如模型先输出一段 → 调用工具 → 再输出一段，这就是两个不同 id 的 text
@@ -133,22 +133,22 @@ part)。
 
 ### 3. 推理 / Thinking
 
-| type                                                    | 含义                                             | 客户端处理                             |
-| ------------------------------------------------------- | ------------------------------------------------ | -------------------------------------- |
+| type                                                    | 含义                                             | 客户端处理                              |
+| ------------------------------------------------------- | ------------------------------------------------ | --------------------------------------- |
 | `reasoning-start` / `reasoning-delta` / `reasoning-end` | Anthropic `thinking` 块 / OpenAI reasoning trace | 结构和 text 一样， 但在 UI 上可折叠显示 |
 
 ### 4. 工具调用
 
-| type                    | 含义                           | 客户端处理 (`ToolUIPart.state`)                                       |
-| ----------------------- | ------------------------------ | --------------------------------------------------------------------- |
+| type                    | 含义                            | 客户端处理 (`ToolUIPart.state`)                                       |
+| ----------------------- | ------------------------------- | --------------------------------------------------------------------- |
 | `tool-input-start`      | 工具调用开始， 参数还在流式生成 | `state = 'input-streaming'`                                           |
-| `tool-input-delta`      | 参数文本增量 (JSON 串的一段)   | 累加到 `input` 字段的"正在生成"形态                                   |
-| `tool-input-available`  | 参数完整                       | `state = 'input-streaming' → 'input-available'`, `input` 字段解析完成 |
-| `tool-input-error`      | 参数解析失败 / schema 校验失败 | `state = 'output-error'`, `errorText` 注入                            |
-| `tool-approval-request` | 工具需要人工审批(罕见)         | `state = 'approval-requested'`                                        |
-| `tool-output-available` | 工具执行完成                   | `state = 'output-available'`, `output` 字段注入                       |
-| `tool-output-error`     | 工具执行失败                   | `state = 'output-error'`                                              |
-| `tool-output-denied`    | 审批被拒                       | `state = 'approval-responded'` (denied)                               |
+| `tool-input-delta`      | 参数文本增量 (JSON 串的一段)    | 累加到 `input` 字段的"正在生成"形态                                   |
+| `tool-input-available`  | 参数完整                        | `state = 'input-streaming' → 'input-available'`, `input` 字段解析完成 |
+| `tool-input-error`      | 参数解析失败 / schema 校验失败  | `state = 'output-error'`, `errorText` 注入                            |
+| `tool-approval-request` | 工具需要人工审批(罕见)          | `state = 'approval-requested'`                                        |
+| `tool-output-available` | 工具执行完成                    | `state = 'output-available'`, `output` 字段注入                       |
+| `tool-output-error`     | 工具执行失败                    | `state = 'output-error'`                                              |
+| `tool-output-denied`    | 审批被拒                        | `state = 'approval-responded'` (denied)                               |
 
 **dynamic-tool 变体**: 如果工具是运行时发现的 (MCP / 动态注册), chunk 里会带 `dynamic: true`，客户端应该把它渲染为
 `DynamicToolUIPart` (`type: 'dynamic-tool'`) 而不是 `tool-${name}` 的静态形态。
@@ -177,8 +177,8 @@ part)。
 
 ### 7. 消息级元数据
 
-| type               | 含义                                                              |
-| ------------------ | ----------------------------------------------------------------- |
+| type               | 含义                                                               |
+| ------------------ | ------------------------------------------------------------------ |
 | `message-metadata` | 给当前 message 打元数据 (延迟到 message 级别写入， 不是 part 级别) |
 
 ### 总表速查
@@ -210,13 +210,13 @@ provider，中间任何一环漏了都会导致：
 
 ### 四环漏哪一环什么症状
 
-| 漏的环                                  | 症状                                                                                        |
-| --------------------------------------- | ------------------------------------------------------------------------------------------- |
-| Client 的 `chat.stop()` 没调            | 用户按了 stop 但流继续 —— 检查 stop 按钮 handler                                            |
+| 漏的环                                  | 症状                                                                                         |
+| --------------------------------------- | -------------------------------------------------------------------------------------------- |
+| Client 的 `chat.stop()` 没调            | 用户按了 stop 但流继续 —— 检查 stop 按钮 handler                                             |
 | fetch 的 signal 没传                    | client 中止但 HTTP 连接还活着 —— `DefaultChatTransport` 已正确处理， 自定义 transport 容易漏 |
-| Server 没读 `request.signal`            | server 继续执行 —— **最常见的漏环**, 检查路由 handler                                       |
-| `streamText` 没接 `abortSignal`         | LLM 调用继续 —— 账单继续跑                                                                  |
-| `tool.execute` 忽略自己的 `abortSignal` | 长工具继续跑 (shell 命令、长 fetch)                                                         |
+| Server 没读 `request.signal`            | server 继续执行 —— **最常见的漏环**, 检查路由 handler                                        |
+| `streamText` 没接 `abortSignal`         | LLM 调用继续 —— 账单继续跑                                                                   |
+| `tool.execute` 忽略自己的 `abortSignal` | 长工具继续跑 (shell 命令、长 fetch)                                                          |
 
 ### 正确模板 (Hono)
 
@@ -340,8 +340,8 @@ app.post("/api/chat", async (c) => {
 - 这样避免重连时对 text-delta 重复应用 (text-delta 是增量， 重放两次就是 doubled 内容)
 
 `DefaultChatTransport` 的默认实现**没有**自动 seq 去重——要做精确去重需要自定义 `prepareReconnectToStreamRequest`
-和服务端路由配合。对多数场景： agent 步循环里一步一个完整 `text-start → text-delta → text-end` 块， text-end 后就持久化，
-client 端重建 `message.parts` 时天然能 dedupe by part `id`。
+和服务端路由配合。对多数场景： agent 步循环里一步一个完整 `text-start → text-delta → text-end`
+块， text-end 后就持久化，client 端重建 `message.parts` 时天然能 dedupe by part `id`。
 
 ### 常见 pitfall
 
@@ -349,9 +349,9 @@ client 端重建 `message.parts` 时天然能 dedupe by part `id`。
 | ----------------------- | --------------------------------------- |
 | 用内存 Map 存 buffer    | 单 pod 重启就全丢                       |
 | 不设 TTL                | Redis 里越堆越多 (建议 24-48h TTL)      |
-| chatId 随机生成         | 客户端刷页就对不上， resume 永远失败     |
+| chatId 随机生成         | 客户端刷页就对不上， resume 永远失败    |
 | 重连时直接调 streamText | 绕过了 buffer, LLM 再跑一次 —— 账单翻倍 |
-| 忘了 `tee()`            | 写 buffer 就不能发客户端， 反之亦然      |
+| 忘了 `tee()`            | 写 buffer 就不能发客户端， 反之亦然     |
 
 ## Error 四种路径
 
@@ -360,7 +360,7 @@ client 端重建 `message.parts` 时天然能 dedupe by part `id`。
 | 路径                       | 何时发生                             | HTTP 层面                   | Stream 层面                 | Client 如何收到                                                                        |
 | -------------------------- | ------------------------------------ | --------------------------- | --------------------------- | -------------------------------------------------------------------------------------- |
 | **A. 请求前置错 (4xx)**    | 鉴权失败 / 参数校验失败 / rate limit | 返回 4xx, 有 body           | 流没开始                    | `fetch` 返回 non-ok response → transport throws → `onError(new Error("HTTP 401 ..."))` |
-| **B. 请求前置错 (5xx)**    | server 启动时异常 / 依赖初始化失败   | 返回 5xx, 有 body           | 流没开始                    | 同上， 但 message 是 5xx 内容                                                           |
+| **B. 请求前置错 (5xx)**    | server 启动时异常 / 依赖初始化失败   | 返回 5xx, 有 body           | 流没开始                    | 同上， 但 message 是 5xx 内容                                                          |
 | **C. 流中错 (agent 内部)** | `streamText` 异常 / 工具异常         | HTTP 200, stream 已开始     | 发出 `error` chunk          | chunk 被 parse → `onError(new Error(errorText))` + `onFinish({ isError: true })`       |
 | **D. 连接中断**            | TCP 断 / 代理超时 / client 网络坏    | HTTP 200, stream 开始后中断 | 无 `error` / `finish` chunk | fetch reject → `onFinish({ isDisconnect: true })`                                      |
 
@@ -418,12 +418,12 @@ return result.toUIMessageStreamResponse({
 
 ### 客户端错误恢复的四种策略
 
-| 情形           | 策略               | 实现                                                              |
-| -------------- | ------------------ | ----------------------------------------------------------------- |
+| 情形           | 策略                | 实现                                                              |
+| -------------- | ------------------- | ----------------------------------------------------------------- |
 | `isAbort`      | 不做事，用户主动的  | `onFinish` 里什么都不干                                           |
-| `isDisconnect` | 暴露重连           | 显示"重连？"按钮， 调 `resumeStream()`                              |
+| `isDisconnect` | 暴露重连            | 显示"重连？"按钮， 调 `resumeStream()`                            |
 | `isError`      | 显示错误， 可选回滚 | `onError` + `setMessages` 去掉最后一条 user msg                   |
-| 路径 A / B     | 表单错误提示       | `onError` 里判断 `error.message` 来区分 (或服务端返回结构化 JSON) |
+| 路径 A / B     | 表单错误提示        | `onError` 里判断 `error.message` 来区分 (或服务端返回结构化 JSON) |
 
 ## SSE 环境层陷阱
 

@@ -8,9 +8,9 @@ order: 3
 
 ## Overview
 
-The Task Orchestrator is the concrete host that runs the [Agent Engine](/docs/en/agent/agent-engine) over HTTP.
-The agent engine is platform-agnostic and lives in `@zapvol/backend`; the orchestrator is the server-only shell around
-it that adds everything HTTP plus multi-tenancy requires.
+The Task Orchestrator is the concrete host that runs the [Agent Engine](/docs/en/agent/agent-engine) over HTTP. The
+agent engine is platform-agnostic and lives in `@zapvol/backend`; the orchestrator is the server-only shell around it
+that adds everything HTTP plus multi-tenancy requires.
 
 This page is organised around two questions:
 
@@ -205,8 +205,8 @@ A `finally` block releases process-wide resources — all regardless of success 
 3. **Release lock** — `releaseTaskLock(taskId)`.
 4. **Buffer SSE for resume** (SSE path only) — `consumeSseStream` tees outgoing bytes into Redis Streams. Clients that
    drop mid-stream can call `resumeStream(taskId)` to replay and continue. See
-   [Streaming Architecture → Resumable SSE](/docs/en/agent/streaming). The WebSocket path skips this; dropped WS
-   clients refetch DB history on reconnect.
+   [Streaming Architecture → Resumable SSE](/docs/en/agent/streaming). The WebSocket path skips this; dropped WS clients
+   refetch DB history on reconnect.
 
 ### Transport split — `buildUiStream` + two wrappers
 
@@ -380,8 +380,8 @@ desktop, where inline jobs make the cost of retention most visible.
 ## Related docs
 
 - [Agent Engine](/docs/en/agent/agent-engine) — ReAct loop, subsystems, architectural mapping
-- [Context Compaction](/docs/en/agent/compaction) — how `checkpoint` is used + how `endState` indices are
-  persisted and restored
+- [Context Compaction](/docs/en/agent/compaction) — how `checkpoint` is used + how `endState` indices are persisted and
+  restored
 - [Streaming Architecture](/docs/en/agent/streaming) — resumable SSE protocol
 - [Background Job Queue](/docs/en/agent/background-jobs) — BullMQ vs inline, closure semantics
 - [Agent Team](/docs/en/agent/agent-team) — the registry-based service lookup pattern

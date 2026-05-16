@@ -1,7 +1,9 @@
 ---
 title: Cache Point Design
 description:
-  The number that decides what a long-running agent costs is one — cache hit rate. A hit reads at 10% of the uncached price; a write costs 125% (5-min TTL) or 200% (1-hour TTL). This piece walks the block model, eight design moves for placing the 4 breakpoints, and the cache consequences of compaction design. Pairs with the compaction page.
+  The number that decides what a long-running agent costs is one — cache hit rate. A hit reads at 10% of the uncached
+  price; a write costs 125% (5-min TTL) or 200% (1-hour TTL). This piece walks the block model, eight design moves for
+  placing the 4 breakpoints, and the cache consequences of compaction design. Pairs with the compaction page.
 lang: en
 order: 5
 ---

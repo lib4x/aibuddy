@@ -1,6 +1,8 @@
 ---
 title: 编写指南
-description: 写 Skill 不是写文档——是把一种能力变成可被 agent 调用的产物。本篇展开起草、测试、迭代一个 SKILL.md 的完整作者循环，以及如何避免"对着示例过拟合"。
+description:
+  写 Skill 不是写文档——是把一种能力变成可被 agent 调用的产物。本篇展开起草、测试、迭代一个 SKILL.md
+  的完整作者循环，以及如何避免"对着示例过拟合"。
 lang: zh-cn
 order: 3
 ---

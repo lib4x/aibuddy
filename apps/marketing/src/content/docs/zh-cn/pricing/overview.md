@@ -1,7 +1,6 @@
 ---
 title: 定价
-description:
-  Agent 产品的定价区别于传统 SaaS 的根本原因——服务成本是内生变量。三种基础模型、tier 设计原则、价格漂移应对。
+description: Agent 产品的定价区别于传统 SaaS 的根本原因——服务成本是内生变量。三种基础模型、tier 设计原则、价格漂移应对。
 lang: zh-cn
 order: 0
 ---
@@ -10,7 +9,8 @@ order: 0
 
 固定 seat 月费直接套用到 agent 产品上会同时触发两种失败：
 
-- **重度用户毛利穿底**——同样 ¥299/月订阅，重度用户的 token 消耗可达 ¥525，毛利 **−76%**（见 [metrics/unit-economics](/docs/zh-cn/metrics/unit-economics)）
+- **重度用户毛利穿底**——同样 ¥299/月订阅，重度用户的 token 消耗可达 ¥525，毛利 **−76%**（见
+  [metrics/unit-economics](/docs/zh-cn/metrics/unit-economics)）
 - **模型涨价时单方面承担**——所有 tier 的实际容量被压缩，月费已签固定数字，成本上升完全由供应方吃下
 
 根本差异在于：Agent 产品的服务成本是**内生变量**——每次推理都付钱，跟具体客户的使用强度高度耦合，不能独立于行为做定价。新的定价目标是把"成本随用量增长"显式编码进定价结构，不再赌用户行为对成本友好。
@@ -35,11 +35,13 @@ order: 0
 
 ### 混合制（Hybrid）
 
-基础订阅覆盖中等使用量 + 超额按 token 计费。多数面向企业的 agent 产品采用此模型，权衡见 [subscription-vs-usage](/docs/zh-cn/pricing/subscription-vs-usage)。
+基础订阅覆盖中等使用量 + 超额按 token 计费。多数面向企业的 agent 产品采用此模型，权衡见
+[subscription-vs-usage](/docs/zh-cn/pricing/subscription-vs-usage)。
 
 ## Tier 设计
 
-不同 tier 不是简单的"功能多少"差异——本质是**模型预算的分层** + **任务量上限的分层**。详见 [tier-design](/docs/zh-cn/pricing/tier-design)。
+不同 tier 不是简单的"功能多少"差异——本质是**模型预算的分层** + **任务量上限的分层**。详见
+[tier-design](/docs/zh-cn/pricing/tier-design)。
 
 ## 价格弹性与漂移
 

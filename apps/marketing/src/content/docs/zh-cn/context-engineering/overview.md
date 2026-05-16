@@ -1,7 +1,8 @@
 ---
 title: 概述
 description:
-  从 Prompt Engineering 到 Context Engineering 的转变 — Agent 的注意力预算是稀缺资源，决定结果的不再是单条指令写得多妙，而是窗口里的整体配置。本篇展开三支柱：提示词、记忆、上下文生命周期。
+  从 Prompt Engineering 到 Context Engineering 的转变 — Agent
+  的注意力预算是稀缺资源，决定结果的不再是单条指令写得多妙，而是窗口里的整体配置。本篇展开三支柱：提示词、记忆、上下文生命周期。
 lang: zh-cn
 order: 1
 ---

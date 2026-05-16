@@ -1,10 +1,4 @@
 ---
-import {
-  ZAPVOL_BOLT_HIGHLIGHT_D,
-  ZAPVOL_BOLT_SHADOW_D,
-  ZAPVOL_LOGO_VIEWBOX,
-} from '@zapvol/common'
-
 import '../globals.css'
 import SearchTrigger from '../components/SearchTrigger.astro'
 import SearchDialog from '../components/SearchDialog.astro'
@@ -104,7 +98,7 @@ const lastUpdatedFormatted = lastUpdatedIso
 const showFooter = Boolean(githubEditUrl || lastUpdatedIso)
 
 // Breadcrumb (doc pages only): section label → doc title. Parsed from
-// `currentSlug` ("en/architecture/overview" → section "architecture"). Hub
+// `currentSlug` ("en/agent/overview" → section "agent"). Hub
 // pages pass `currentSlug=""`, so `breadcrumb` stays undefined and no row
 // is rendered.
 const breadcrumbSectionKey = currentSlug ? currentSlug.split('/')[1] ?? '' : ''
@@ -239,7 +233,7 @@ const canonicalUrl = new URL(Astro.url.pathname, Astro.site ?? Astro.url.origin)
     </style>
     <script is:inline>
       (function() {
-        var theme = localStorage.getItem('docs-theme') ||
+        const theme = localStorage.getItem('docs-theme') ||
           (window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
         document.documentElement.setAttribute('data-theme', theme);
         document.documentElement.style.colorScheme = theme;
@@ -271,12 +265,9 @@ const canonicalUrl = new URL(Astro.url.pathname, Astro.site ?? Astro.url.origin)
               <line x1="6" y1="18" x2="18" y2="6"></line>
             </svg>
           </button>
-          <a href="/" class="flex items-center gap-1.5 font-sans text-lg font-semibold tracking-tight text-text-primary">
-            <svg class="logo-icon" viewBox={ZAPVOL_LOGO_VIEWBOX} width="22" height="22" xmlns="http://www.w3.org/2000/svg">
-              <path d={ZAPVOL_BOLT_SHADOW_D} class="logo-shadow"/>
-              <path d={ZAPVOL_BOLT_HIGHLIGHT_D} class="logo-face"/>
-            </svg>
-            zapvol
+          <a href="/" aria-label="Zapvol home" class="flex items-center gap-2 font-sans text-base font-bold tracking-tight text-text-primary">
+            <img class="logo-icon" src="/zapvol.svg" width="33" height="28" alt="" aria-hidden="true"/>
+            <span>ZAPVOL</span>
           </a>
         </div>
 
@@ -513,12 +504,12 @@ const canonicalUrl = new URL(Astro.url.pathname, Astro.site ?? Astro.url.origin)
            scrollable in the first place. -->
       <main class="min-h-[calc(100dvh-3.5rem)] min-w-0 flex-1">
         <article
-          class="mx-auto max-w-3xl px-4 py-8 sm:px-6 lg:max-w-4xl lg:px-8 lg:py-12 2xl:max-w-5xl"
+          class="mx-auto max-w-3xl px-4 pt-5 pb-8 sm:px-6 lg:max-w-4xl lg:px-8 lg:pt-7 lg:pb-12 2xl:max-w-5xl"
           data-pagefind-body={currentSlug ? '' : undefined}
         >
           <header class="mb-10">
             {breadcrumb && (
-              <nav aria-label="Breadcrumb" class="mb-2 flex items-center gap-2 text-xs text-text-tertiary">
+              <nav aria-label="Breadcrumb" class="mb-6 flex items-center gap-2 text-sm text-text-tertiary">
                 <a href={breadcrumb.sectionHref} class="transition-colors hover:text-text-primary">
                   {breadcrumb.sectionLabel}
                 </a>
