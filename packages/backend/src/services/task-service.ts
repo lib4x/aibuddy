@@ -1,4 +1,4 @@
-import type { LanguageModelUsage } from "ai";
+import { isToolUIPart, type LanguageModelUsage } from "ai";
 
 import type {
   AssistantMetadata,
@@ -11,6 +11,8 @@ import type {
   TaskMetadata,
   UpdateTaskInput,
   ZapvolMessage,
+  ZapvolMessagePart,
+  ZapvolToolPart,
 } from "@zapvol/common";
 
 import { generateRoundSummary } from "../agent/compaction/round-precompact";
@@ -38,6 +40,21 @@ function loadCompactionCheckpoint(taskMeta: TaskMetadata | null | undefined): Co
     compactedToolIds: taskMeta.compactedToolIds ?? [],
     compactedStageIds: taskMeta.compactedStageIds ?? [],
   };
+}
+
+/**
+ * 检测 assistant 消息末尾是否有未消化的 HITL 工具调用。
+ *
+ * 服务端仅 HITL 工具(askUserQuestion/confirm 等)没有 `execute` 函数,因此普通工具
+ * 在 finalizeRound 时不会停留在 `input-available` 状态。任何留在 `input-available`
+ * 状态的工具都意味着 agent 已停下、等用户响应。
+ */
+function hasUnresolvedHitl(parts: readonly ZapvolMessagePart[]): boolean {
+  for (const part of parts) {
+    if (!isToolUIPart(part)) continue;
+    if ((part as ZapvolToolPart & { state?: string }).state === "input-available") return true;
+  }
+  return false;
 }
 
 export function createTaskService(repo: TaskRepository, log: Logger = noopLogger) {
@@ -88,7 +105,8 @@ export function createTaskService(repo: TaskRepository, log: Logger = noopLogger
 
     async abort(userId: string, taskId: string): Promise<void> {
       await assertOwnership(userId, taskId);
-      await repo.update(taskId, { isActive: false });
+      // 中断时一并清掉 HITL 等待标记 —— 任务已停,无须再等
+      await repo.update(taskId, { isActive: false, awaitingUserInputAt: null });
       log.info("task.aborted", { taskId, userId });
     },
 
@@ -234,8 +252,39 @@ export function createTaskService(repo: TaskRepository, log: Logger = noopLogger
       const finalMsgCount = isNew ? messageCount : currentCount;
       await repo.updateTaskMetadata(taskId, updatedMeta, finalMsgCount);
 
-      log.info("assistant.saved", { taskId, messageId: assistantMessage.id, msgCount: finalMsgCount, isNew });
-      return { roundUsage: totalUsage };
+      // 终结态判定 —— 一次回合结束时,任务要么"仍在运行/等用户回复"(active),要么"已落地"(inactive)
+      // - aborted/errored:终态,isActive=false
+      // - awaitingHitl:agent 暂停等用户响应 → isActive=true(任务未终结),写 awaitingUserInputAt
+      // - 其余(自然完成):本轮结束且无 HITL → isActive=false,清掉 awaiting
+      // 这样 isActive 始终精确反映"此任务此刻是否仍在生命周期中",不会跨任务污染。
+      const aborted = isAborted || metadata.aborted === true;
+      const errored = metadata.finishReason === "error";
+      const parts = (assistantMessage.parts ?? []) as ZapvolMessagePart[];
+      const awaitingHitl = !aborted && !errored && hasUnresolvedHitl(parts);
+      const stillActive = awaitingHitl;
+      const awaitingAtMs = awaitingHitl ? Date.now() : null;
+      await repo.update(taskId, {
+        isActive: stillActive,
+        awaitingUserInputAt: awaitingAtMs,
+      });
+
+      log.info("assistant.saved", {
+        taskId,
+        messageId: assistantMessage.id,
+        msgCount: finalMsgCount,
+        isNew,
+        isActive: stillActive,
+        awaitingUserInput: awaitingHitl,
+      });
+      return {
+        roundUsage: totalUsage,
+        // Lifecycle outcome —— 调用方(orchestrator / desktop handler)据此发推送
+        lifecycle: {
+          isActive: stillActive,
+          awaitingUserInputAt: awaitingAtMs,
+          finishReason: metadata.finishReason,
+        },
+      };
     },
 
     async generateCompactionSummary(

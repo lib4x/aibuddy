@@ -1,5 +1,15 @@
 import { useEffect, useRef, useState } from "react";
-import { AlertTriangle, Calendar, Clock, EllipsisVertical, Pin, RefreshCcw, SquarePen, Trash2 } from "lucide-react";
+import {
+  AlertTriangle,
+  CalendarClock,
+  Clock,
+  ClockAlert,
+  EllipsisVertical,
+  Loader2,
+  Pin,
+  SquarePen,
+  Trash2,
+} from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import type { Task } from "@zapvol/common";
@@ -62,29 +72,46 @@ export function TaskItem({ task }: TaskItemProps) {
     setDeleteOpen(false);
   };
 
+  // HITL 优先级高于"运行中"——当 agent 停下等待用户响应时,这是更重要的可操作状态。
+  // 颜色用 amber 与 primary(运行中)区分,提示用户"该你了"。
+  const awaitingInput = !!task.awaitingUserInputAt;
+  const tooltip = awaitingInput
+    ? `${task.title || t("untitled")} — ${t("awaitingInput")}`
+    : task.isRunning
+      ? `${task.title || t("untitled")} — ${t("running")}`
+      : task.title || t("untitled");
+
   return (
     <>
       <SidebarMenuItem>
         <SidebarMenuButton
           isActive={isActive}
-          tooltip={task.title || t("untitled")}
+          tooltip={tooltip}
           size="sm"
           onClick={() => navigate(`/tasks/${task.id}`)}
-          className={cn("cursor-default", task.isRunning && "text-primary hover:text-primary/90")}
+          className={cn(
+            "cursor-default",
+            awaitingInput && "text-amber-600 hover:text-amber-700 dark:text-amber-400 dark:hover:text-amber-300",
+            !awaitingInput && task.isRunning && "text-primary hover:text-primary/90",
+          )}
         >
-          {task.isRunning ? (
-            <RefreshCcw className="text-primary size-4 shrink-0 animate-spin" />
+          {awaitingInput ? (
+            <ClockAlert
+              className="size-4 shrink-0 text-amber-600 dark:text-amber-400"
+              aria-label={t("awaitingInput")}
+            />
+          ) : task.isRunning ? (
+            <Loader2 className="text-primary size-4 shrink-0 animate-spin" aria-label={t("running")} />
           ) : task.isPinned ? (
             <Pin className="size-4 shrink-0" />
+          ) : task.scheduleId ? (
+            <CalendarClock className="size-4 shrink-0" aria-label={t("triggeredBySchedule")} />
           ) : (
             <Clock className="size-4 shrink-0" />
           )}
           <span className={cn("truncate", !task.title && "text-muted-foreground italic")}>
             {task.title || t("untitled")}
           </span>
-          {task.scheduleId && (
-            <Calendar className="text-muted-foreground/70 size-3 shrink-0" aria-label={t("triggeredBySchedule")} />
-          )}
         </SidebarMenuButton>
 
         <DropdownMenu>

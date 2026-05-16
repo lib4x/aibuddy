@@ -8,7 +8,6 @@ import type { ConfirmInput, ConfirmOutput } from "@zapvol/common/tools/confirm.t
 
 import { cn } from "@/lib/utils";
 import { Shimmer } from "@/components/ai-elements/shimmer";
-import { ToolContent, ToolView } from "@/components/ai-elements/tool-view";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -105,40 +104,35 @@ function ConfirmResultBadge({ confirmed }: { confirmed: boolean }) {
 }
 
 // ---------------------------------------------------------------------------
-// Confirm 详情组件
+// Confirm Input Control — overlays AgentInput area (Claude Code style)
 // ---------------------------------------------------------------------------
 
 /**
- * Confirm 详情组件
- * 用于 HITL 面板 / panel / modal，只负责完整的交互界面（确认/取消）
+ * 渲染到 AgentInput.replaceInputArea 的紧凑控件：⚠️ + 操作描述 + Cancel/Approve。
+ * 替换整个 textarea + submit 区域，让用户的下一步动作只能是回应。
  */
-export const ConfirmComponent = ({ part, addToolOutput }: ToolComponentProps<ConfirmOutput>) => {
-  const input = part.input as ConfirmInput;
+export function ConfirmInputControl({ part, addToolOutput }: ToolComponentProps<ConfirmOutput>) {
+  const input = part.input as ConfirmInput | undefined;
+  const message = input?.message ?? CONFIRM_DEFAULT_MESSAGE;
   const { handleConfirm, handleCancel } = createConfirmHandlers(part, addToolOutput);
 
   return (
-    <ToolView
-      part={part}
-      title="危险操作审批"
-      footer={
-        <div className="flex items-center gap-1">
-          <Button size="xs" variant="ghost" onClick={handleCancel} className="hover:bg-transparent">
-            <XCircle className="size-4" /> 取消
-          </Button>
-          <Button size="xs" variant="destructive" onClick={handleConfirm}>
-            <AlertTriangle className="size-4" />
-            确认执行
-          </Button>
-        </div>
-      }
-    >
-      <ToolContent>
-        <h3 className="text-lg leading-none font-semibold tracking-tight">危险操作确认</h3>
-        <p className="text-muted-foreground mt-2 text-sm whitespace-pre-wrap">{input.message}</p>
-      </ToolContent>
-    </ToolView>
+    <div className="flex items-center gap-3 px-4 py-3">
+      <AlertTriangle className="text-warning size-4 shrink-0" />
+      <span className="text-foreground min-w-0 flex-1 truncate text-sm">{message}</span>
+      <div className="flex shrink-0 items-center gap-2">
+        <Button size="sm" variant="outline" onClick={handleCancel}>
+          <XCircle className="size-3.5" />
+          拒绝
+        </Button>
+        <Button size="sm" onClick={handleConfirm}>
+          <CheckCircle className="size-3.5" />
+          同意并发送
+        </Button>
+      </div>
+    </div>
   );
-};
+}
 
 // ---------------------------------------------------------------------------
 // Confirm 内联组件
@@ -148,10 +142,9 @@ export const ConfirmComponent = ({ part, addToolOutput }: ToolComponentProps<Con
  * Confirm 消息流内联组件
  * 简洁卡片展示：要执行的操作 + 通过/拒绝 审核结果
  */
-export function ConfirmInlineComponent({ part, addToolOutput }: ToolInlineComponentProps) {
+export function ConfirmInlineComponent({ part }: ToolInlineComponentProps) {
   const state = part.state;
   const input = part.input as ConfirmInput | undefined;
-  const { handleConfirm, handleCancel } = createConfirmHandlers(part, addToolOutput);
 
   const message = input?.message ?? CONFIRM_DEFAULT_MESSAGE;
 
@@ -176,22 +169,9 @@ export function ConfirmInlineComponent({ part, addToolOutput }: ToolInlineCompon
     case "input-available":
     case "approval-requested":
     case "approval-responded":
-      return (
-        <ConfirmInlineCard
-          message={message}
-          messageClassName="text-foreground"
-          actions={
-            <>
-              <Button size="sm" variant="outline" onClick={handleCancel}>
-                拒绝
-              </Button>
-              <Button size="sm" onClick={handleConfirm}>
-                同意并发送
-              </Button>
-            </>
-          }
-        />
-      );
+      // Buttons live in `ConfirmInputControl` (overlay AgentInput area).
+      // Chat card shows context only.
+      return <ConfirmInlineCard message={message} messageClassName="text-foreground" />;
 
     case "output-available":
     case "output-error":

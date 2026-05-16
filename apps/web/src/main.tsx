@@ -25,6 +25,7 @@ const services = {
   project: api.project,
   schedule: api.schedule,
   task: api.task,
+  team: api.team,
   model: api.model,
   mcp: api.mcp,
   skill: api.skill,

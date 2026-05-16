@@ -20,12 +20,13 @@ export type {
   ToggleScheduleData,
   UpdateScheduleData,
 } from "./contracts/schedule.contract";
-export type { SkillService } from "./contracts/skill.contract";
+export type { SkillService, SkillListData } from "./contracts/skill.contract";
 export type { TaskService } from "./contracts/task.contract";
 
 // API Client
 export { createApiClient, type ApiClient } from "./api/client";
 export { ApiError } from "./api/request";
+export { getAuthToken, setAuthToken, clearAuthToken } from "./api/auth-token";
 
 // Context & Providers
 export { AppProviders } from "./context/app-providers";
@@ -107,7 +108,13 @@ export {
   useUpdateMcpServer,
   useRemoveMcpServer,
 } from "./hooks/queries/use-mcp";
-export { useSkillList, useInstallSkill, useUpdateSkill, useRemoveSkill } from "./hooks/queries/use-skill";
+export {
+  useSkillList,
+  useInstallSkill,
+  useUpdateSkill,
+  useRemoveSkill,
+  useUploadSkill,
+} from "./hooks/queries/use-skill";
 export { useCreditBalance, useCreditHistory, useSubscription } from "./hooks/queries/use-credit";
 export {
   useAdminUsers,
@@ -127,6 +134,13 @@ export {
   useAdminSystemMcpServers,
   useAdminCreateSystemMcpServer,
   useAdminUpdateSystemMcpServer,
+  useAdminSystemSkills,
+  useAdminSystemSkillDetail,
+  useAdminSystemSkillFile,
+  useAdminUploadSystemSkill,
+  useAdminDeleteSystemSkill,
+  useAdminToggleSystemSkill,
+  useAdminRefreshSystemSkillCache,
 } from "./hooks/queries/use-admin";
 
 // Routes

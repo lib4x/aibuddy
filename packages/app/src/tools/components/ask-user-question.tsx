@@ -490,10 +490,10 @@ const AskUserQuestionFormComponent = ({
 };
 
 /**
- * Ask User Question 详情组件
- * 用于 HITL 面板 / panel / modal，只负责完整的交互表单
+ * Ask User Question 表单组件
+ * 用于 HITL 桥（AgentInput.headerSlot），渲染完整交互表单
  */
-export default function AskUserQuestionComponent({ part, addToolOutput }: ToolComponentProps<AskUserQuestionResult>) {
+export function AskUserQuestionFormPanel({ part, addToolOutput }: ToolComponentProps<AskUserQuestionResult>) {
   const input = part.input as AskUserQuestionInput;
 
   return (

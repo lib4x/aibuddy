@@ -26,8 +26,8 @@ import {
   type WriteTodosOutput,
 } from "@zapvol/common/tools/write-todos.tool";
 
-import { STAGE_COMPACTION_PROMPT } from "../../prompts/stage-compaction-prompt";
-import { STEP_COMPACTION_PROMPT } from "../../prompts/step-compaction-prompt";
+import { STAGE_COMPACTION_INSTRUCTIONS } from "../../prompts/stage-compaction-instructions";
+import { STEP_COMPACTION_INSTRUCTIONS } from "../../prompts/step-compaction-instructions";
 import { SEGMENT_MIN_TOKENS, SUMMARY_COOLDOWN_RATIO, SUMMARY_KEEP_BUDGET_RATIO, TOOL_TARGET_TOKENS } from "../config";
 import { offloadToSandbox, readStageCache, writeStageCache } from "../offload";
 import type {
@@ -444,7 +444,7 @@ async function batchSummarizeStages(
   });
 
   const result = await tryStructuredWithFallback(deps, {
-    system: STAGE_COMPACTION_PROMPT,
+    system: STAGE_COMPACTION_INSTRUCTIONS,
     prompt: stageBlocks.join("\n\n"),
     schema: stageBatchSummarySchema,
     logModule: "tier-segment",
@@ -476,7 +476,7 @@ type StepSummaryOutput = z.infer<typeof stepSummarySchema>;
 /** 调用压缩 LLM 生成 linear cutoff 摘要，主模型失败时降级到 fallback */
 async function createSummaryMessage(deps: CompactionDeps, messages: ModelMessage[]): Promise<UIMessage | null> {
   const result = await tryStructuredWithFallback(deps, {
-    system: STEP_COMPACTION_PROMPT,
+    system: STEP_COMPACTION_INSTRUCTIONS,
     prompt: messages,
     schema: stepSummarySchema,
     logModule: "tier-segment",

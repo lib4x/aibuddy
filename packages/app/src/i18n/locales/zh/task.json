@@ -14,6 +14,22 @@
   "loading": "加载中...",
   "active": "进行中",
   "running": "运行中",
+  "awaitingInput": "等待你的回复",
+  "toast": {
+    "taskCompleted": "任务已完成",
+    "taskCompletedAction": "查看",
+    "taskNeedsInput": "任务需要你的回复",
+    "taskErrored": "任务执行失败"
+  },
+  "notification": {
+    "taskCompleted": "任务已完成",
+    "taskNeedsInput": "任务等待你的回复",
+    "taskErrored": "任务执行失败",
+    "enableTitle": "开启桌面通知",
+    "enableDescription": "任务完成或需要输入时,即使当前 tab 不在前台也会通知到你。",
+    "enableAction": "开启",
+    "dismissAction": "暂不"
+  },
   "toolCall": "工具调用",
   "error": "出了点问题",
   "retry": "重试",
@@ -79,6 +95,7 @@
     "tierRequired": "所选模型需要更高级别",
     "toolAwaiting": "工具等待输入...",
     "thinking": "思考中...",
+    "hitlActive": "请先回复上方请求",
     "skillPicker": {
       "title": "激活技能",
       "empty": "暂无可用技能",
@@ -102,7 +119,8 @@
     "executing": "执行中...",
     "completed": "完成",
     "error": "出错",
-    "aborted": "已中断"
+    "aborted": "已中断",
+    "creating_task": "正在创建任务..."
   },
   "export": "导出为 Markdown"
 }

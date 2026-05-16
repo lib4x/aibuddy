@@ -132,10 +132,7 @@ function DatePicker({
 
   // Calendar's defaultMonth: prefer current value, otherwise clamp today
   // into the allowed range so the calendar opens on a useful month.
-  const defaultMonth = React.useMemo(
-    () => value ?? clampDate(new Date(), minDate, maxDate),
-    [value, minDate, maxDate],
-  );
+  const defaultMonth = React.useMemo(() => value ?? clampDate(new Date(), minDate, maxDate), [value, minDate, maxDate]);
 
   const display = React.useMemo(() => {
     if (!value) return null;

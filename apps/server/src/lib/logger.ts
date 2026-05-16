@@ -57,6 +57,32 @@ const targets: pino.TransportTargetOptions[] = [
       },
 ];
 
+// File sink — opt-in via LOG_FILE=/abs/or/relative/path. Dev writes
+// pino-pretty text (color stripped) so the file is grep-friendly; prod
+// writes JSON for downstream tools. `mkdir: true` lets you point at a
+// nested path without manually creating directories.
+if (process.env.LOG_FILE) {
+  targets.push(
+    isDev
+      ? {
+          target: "pino-pretty",
+          level: process.env.LOG_LEVEL || "debug",
+          options: {
+            colorize: false,
+            translateTime: "HH:MM:ss",
+            ignore: "pid,hostname",
+            destination: process.env.LOG_FILE,
+            mkdir: true,
+          },
+        }
+      : {
+          target: "pino/file",
+          level: process.env.LOG_LEVEL || "info",
+          options: { destination: process.env.LOG_FILE, mkdir: true },
+        },
+  );
+}
+
 if (lokiEnabled) {
   targets.push({
     target: "pino-loki",

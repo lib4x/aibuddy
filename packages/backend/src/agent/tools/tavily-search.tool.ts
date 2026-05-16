@@ -11,7 +11,7 @@ import { tavilySearchBaseConfig, tavilySearchInputSchema } from "@zapvol/common/
 
 import type { ServerToolConfig } from "./types";
 
-const TAVILY_SEARCH_PROMPT = `### Web Search: \`tavily_search\`
+const TAVILY_SEARCH_INSTRUCTIONS = `### Web Search: \`tavily_search\`
 
 Construct specific, targeted queries rather than broad ones. Synthesize results — never return raw search output.`;
 
@@ -48,7 +48,7 @@ const TAVILY_SEARCH_CONFIG = {
 
 export const tavilySearchServerConfig: ServerToolConfig<typeof tavilySearchInputSchema, TavilySearchOutput> = {
   ...tavilySearchBaseConfig,
-  prompt: async () => TAVILY_SEARCH_PROMPT,
+  prompt: async () => TAVILY_SEARCH_INSTRUCTIONS,
   createTools: async () => ({
     [tavilySearchBaseConfig.name]: tool({
       description: TAVILY_SEARCH_DESCRIPTION,

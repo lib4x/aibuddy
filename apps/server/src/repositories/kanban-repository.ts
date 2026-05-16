@@ -1,12 +1,6 @@
 import { asc, eq } from "drizzle-orm";
 
-import type {
-  CardPositionUpdate,
-  KanbanRepository,
-  NewBoardData,
-  NewCardData,
-  UpdateCardPatch,
-} from "@zapvol/backend";
+import type { CardPositionUpdate, KanbanRepository, NewBoardData, NewCardData, UpdateCardPatch } from "@zapvol/backend";
 
 import type { Database } from "@/db";
 import { kanbanBoard, kanbanCard } from "@/db/schemas";
@@ -108,10 +102,7 @@ export function createKanbanRepository(db: Database): KanbanRepository {
       await db.transaction(async (tx) => {
         const now = new Date();
         for (const u of updates) {
-          await tx
-            .update(kanbanCard)
-            .set({ position: u.position, updatedAt: now })
-            .where(eq(kanbanCard.id, u.cardId));
+          await tx.update(kanbanCard).set({ position: u.position, updatedAt: now }).where(eq(kanbanCard.id, u.cardId));
         }
       });
     },

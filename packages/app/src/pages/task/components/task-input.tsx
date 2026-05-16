@@ -1,15 +1,13 @@
-import { useEffect, useState } from "react";
 import { ChatAddToolApproveResponseFunction, ChatAddToolOutputFunction, ChatStatus } from "ai";
-import { useTranslation } from "react-i18next";
 
-import { extractToolName, ZapvolMessagePart, ZapvolToolPart, type ZapvolMessage } from "@zapvol/common";
+import { extractToolName, ZapvolToolPart, type ZapvolMessage } from "@zapvol/common";
 import type { UserMetadata } from "@zapvol/common";
 
 import { AgentInput } from "@/components/ai-elements/agent-input";
 import { ToolViewProvider } from "@/components/ai-elements/tool-view";
-import { useAgentStatus } from "@/stores/task-ui-store";
 import { clientToolConfigs } from "@/tools/client-tool-configs";
 
+import type { TaskActivityPhase } from "../hooks/use-task-activity-phase";
 import { McpSelector } from "./mcp-selector";
 import { SkillInputOverlay } from "./skill-slash-picker";
 
@@ -32,39 +30,18 @@ export interface TaskInputProps {
   /** Stop streaming callback */
   onStop?: () => void;
   /** Current HITL tool part awaiting user input */
-  hitlToolPart?: ZapvolMessagePart | null;
+  hitlToolPart?: ZapvolToolPart | null;
   /** Submit tool output (from useChat.addToolOutput) */
   addToolOutput?: ChatAddToolOutputFunction<ZapvolMessage>;
   /** Add tool approval response (from useChat.addToolApprovalResponse) */
   addToolApprovalResponse?: ChatAddToolApproveResponseFunction;
-}
-
-// ─────────────────────────────────────────────
-// Agent running status bar
-// ─────────────────────────────────────────────
-
-function TaskInputAgentStatus({ taskId }: { taskId?: string }) {
-  const agentStatus = useAgentStatus(taskId ?? "");
-  const [elapsed, setElapsed] = useState(0);
-
-  useEffect(() => {
-    const start = Date.now();
-    const timer = setInterval(() => {
-      setElapsed(Math.floor((Date.now() - start) / 100) / 10);
-    }, 100);
-    return () => clearInterval(timer);
-  }, [agentStatus?.text]);
-
-  const { t } = useTranslation("task");
-  const rawText = agentStatus?.text;
-  const text = rawText ? t(`agentState.${rawText}`, { defaultValue: rawText }) : t("input.thinking");
-
-  return (
-    <div className="text-primary/70 flex items-center gap-2 px-4 py-2 text-sm">
-      <span className="min-w-0 flex-1 truncate">{text}</span>
-      <span className="shrink-0 text-xs tabular-nums opacity-60">{elapsed.toFixed(1)}s</span>
-    </div>
-  );
+  /**
+   * Reserved for future use. The previous design rendered a status header here
+   * during `streaming-content`; that signal has been moved entirely to the
+   * conversation area (live tokens self-explain) so the input stays clean
+   * across all phases.
+   */
+  activityPhase?: TaskActivityPhase;
 }
 
 // ─────────────────────────────────────────────
@@ -76,48 +53,42 @@ function TaskInputHITLPanel({
   addToolOutput,
   addToolApprovalResponse,
 }: {
-  part: ZapvolMessagePart;
+  part: ZapvolToolPart;
   addToolOutput?: ChatAddToolOutputFunction<ZapvolMessage>;
   addToolApprovalResponse?: ChatAddToolApproveResponseFunction;
 }) {
   const toolName = extractToolName(part.type);
-  const toolConfig = clientToolConfigs[toolName];
-  const Component = toolConfig?.component;
-
-  if (!Component) return null;
+  const InputControl = clientToolConfigs[toolName]?.inputControl;
+  if (!InputControl) return null;
 
   return (
     <ToolViewProvider displayMode="hitl">
-      <Component part={part as any} addToolOutput={addToolOutput} addToolApprovalResponse={addToolApprovalResponse} />
+      <InputControl part={part} addToolOutput={addToolOutput} addToolApprovalResponse={addToolApprovalResponse} />
     </ToolViewProvider>
   );
 }
 
 // ─────────────────────────────────────────────
-// Header slot (agent status / HITL panel)
+// Replace-input-area (HITL takeover for tools with inputControl)
 // ─────────────────────────────────────────────
 
-function buildHeaderSlot(props: TaskInputProps) {
-  const { taskId, status, hitlToolPart, addToolOutput, addToolApprovalResponse } = props;
+function buildReplaceInputArea(props: TaskInputProps): React.ReactNode {
+  const { hitlToolPart, addToolOutput, addToolApprovalResponse } = props;
+  if (!hitlToolPart) return undefined;
 
-  if (hitlToolPart) {
-    return (
-      <TaskInputHITLPanel
-        part={hitlToolPart}
-        addToolOutput={addToolOutput}
-        addToolApprovalResponse={addToolApprovalResponse}
-      />
-    );
-  }
+  const toolName = extractToolName(hitlToolPart.type);
+  const toolConfig = clientToolConfigs[toolName];
+  // Only tools with `inputControl` take over the input area. Tools without it
+  // (draft_schedule) have their form embedded in the chat-side `component`.
+  if (!toolConfig?.inputControl) return undefined;
 
-  const isActive = status === "streaming" || status === "submitted";
-  if (taskId && isActive) {
-    return <TaskInputAgentStatus taskId={taskId} />;
-  }
-
-  // Skill picker no longer lives here — it's portaled out via SkillInputOverlay,
-  // anchored to the textarea, so it floats above without consuming layout space.
-  return undefined;
+  return (
+    <TaskInputHITLPanel
+      part={hitlToolPart}
+      addToolOutput={addToolOutput}
+      addToolApprovalResponse={addToolApprovalResponse}
+    />
+  );
 }
 
 // ─────────────────────────────────────────────
@@ -125,8 +96,13 @@ function buildHeaderSlot(props: TaskInputProps) {
 // ─────────────────────────────────────────────
 
 export function TaskInput(props: TaskInputProps) {
-  const { onSend, status, onStop } = props;
-  const headerSlot = buildHeaderSlot(props);
+  const { onSend, status, onStop, hitlToolPart } = props;
+  const replaceInputArea = buildReplaceInputArea(props);
+  // hitlActive only applies when textarea is still rendered (i.e., no
+  // replaceInputArea). For tools with inputControl, the textarea is gone.
+  // For tools without inputControl (draft_schedule, form in chat), textarea
+  // remains and we disable it.
+  const hitlActive = !replaceInputArea && !!hitlToolPart;
 
   return (
     <AgentInput
@@ -134,7 +110,8 @@ export function TaskInput(props: TaskInputProps) {
       onSend={onSend}
       status={status}
       onStop={onStop}
-      headerSlot={headerSlot}
+      replaceInputArea={replaceInputArea}
+      hitlActive={hitlActive}
       // Two layers in one slot:
       //   - SkillInlineMirror — pixel-mirrored chip background behind textarea
       //   - SkillSlashPickerPopover — floating popover, portaled to body, zero

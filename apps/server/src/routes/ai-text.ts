@@ -6,7 +6,7 @@ import { createAIService } from "@zapvol/backend";
 import { h } from "@/lib/h";
 import { createLogger } from "@/lib/logger";
 import type { AppEnv } from "@/lib/types";
-import { auth } from "@/auth";
+import { requireAuth } from "@/middleware/auth";
 
 const app = new Hono<AppEnv>();
 const aiService = createAIService(createLogger("ai"));
@@ -20,24 +20,14 @@ app.post(
 );
 
 // POST /api/ai/text/stream — streaming (SSE)
-app.post("/text/stream", async (c) => {
-  const session = await auth.api.getSession({ headers: c.req.raw.headers });
-  if (!session) {
-    return c.json({ error: "Unauthorized" }, 401);
-  }
-
+app.post("/text/stream", requireAuth, async (c) => {
   const body = await c.req.json();
   const result = aiService.stream(body);
   return result.toTextStreamResponse();
 });
 
 // POST /api/ai/text/evaluate — streaming structured evaluation
-app.post("/text/evaluate", async (c) => {
-  const session = await auth.api.getSession({ headers: c.req.raw.headers });
-  if (!session) {
-    return c.json({ error: "Unauthorized" }, 401);
-  }
-
+app.post("/text/evaluate", requireAuth, async (c) => {
   const body = aiTextEvaluateSchema.parse(await c.req.json());
   const result = aiService.evaluate(body);
   return result.toTextStreamResponse();

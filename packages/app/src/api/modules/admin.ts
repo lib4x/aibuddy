@@ -112,8 +112,7 @@ export function createAdminModule(request: RequestFn) {
 
     // System skills
     listSystemSkills: () => request<Skill[]>("/api/admin/skills"),
-    getSystemSkillDetail: (name: string) =>
-      request<SkillDetail>(`/api/admin/skills/${encodeURIComponent(name)}`),
+    getSystemSkillDetail: (name: string) => request<SkillDetail>(`/api/admin/skills/${encodeURIComponent(name)}`),
     getSystemSkillFile: (name: string, filePath: string) =>
       request<{ path: string; content: string }>(
         `/api/admin/skills/${encodeURIComponent(name)}/file?path=${encodeURIComponent(filePath)}`,
@@ -130,7 +129,6 @@ export function createAdminModule(request: RequestFn) {
         method: "PATCH",
         body: JSON.stringify({ enabled }),
       }),
-    refreshSystemSkillCache: () =>
-      request<{ ok: true }>("/api/admin/skills/refresh-cache", { method: "POST" }),
+    refreshSystemSkillCache: () => request<{ ok: true }>("/api/admin/skills/refresh-cache", { method: "POST" }),
   };
 }

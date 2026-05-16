@@ -5,7 +5,7 @@
  * This is the static foundation; dynamic sections (memory, tools, environment)
  * are assembled by the prompt-registry.
  */
-export const MAIN_PROMPT = `# Zapvol
+export const MAIN_INSTRUCTIONS = `# Zapvol
 
 ## Role
 

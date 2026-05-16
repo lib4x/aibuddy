@@ -24,6 +24,7 @@ import type { BrowserBridgeEvent, ZapvolMessage } from "@zapvol/common";
 import type { BrowserBridgePool, Logger, TaskServiceInstance } from "@zapvol/backend";
 
 import { buildSystemAuthUser, drainSseBody } from "@/lib/system-task";
+import { wsHub } from "@/lib/ws-hub";
 import type { TaskOrchestrator } from "@/services/task-orchestrator";
 
 type UserTaskTriggerEvent = Extract<BrowserBridgeEvent, { type: "user_task_trigger" }>;
@@ -49,6 +50,13 @@ export function createBrowserTaskEntrypoint(deps: BrowserTaskEntrypointDeps): Br
       try {
         const { task } = await deps.taskService.create(userId, { message });
         taskId = task.id;
+
+        // 推 WS:让 sidebar 立刻看到新任务
+        wsHub.sendToUser(userId, {
+          type: "task:event",
+          taskId: task.id,
+          kind: "created",
+        });
 
         // Orchestrator upserts the received message by id (idempotent),
         // so re-passing the same message doesn't duplicate the persisted row.

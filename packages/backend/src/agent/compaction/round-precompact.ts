@@ -13,7 +13,7 @@ import { z } from "zod";
 
 import type { ZapvolMessage } from "@zapvol/common";
 
-import { ROUND_COMPACTION_PROMPT } from "../prompts/round-compaction-prompt";
+import { ROUND_COMPACTION_INSTRUCTIONS } from "../prompts/round-compaction-instructions";
 import { toolRegistry } from "../tools";
 import type { CompactContext } from "../tools/types";
 import { planToolCompaction } from "./compact-tool-part";
@@ -232,7 +232,7 @@ async function extractSummary(deps: CompactionDeps, messages: ModelMessage[]): P
   ];
 
   const result = await tryStructuredWithFallback(deps, {
-    system: ROUND_COMPACTION_PROMPT,
+    system: ROUND_COMPACTION_INSTRUCTIONS,
     prompt: finalMessages,
     schema: roundSummarySchema,
     logModule: "round-precompact",

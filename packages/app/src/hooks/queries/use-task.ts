@@ -6,6 +6,9 @@ import { useTaskService } from "../../context/service-context";
 
 export function useTaskList(projectId?: string) {
   const task = useTaskService();
+  // 不再轮询 —— lifecycle 转变由 server 通过 `task:event` WS 推送实时触发
+  // invalidate(见 AppNotificationListener)。这里只 onMount 取一次,
+  // 之后等失效 / mutation / WS 推送 触发 refetch。
   return useQuery({
     queryKey: ["task", "list", projectId],
     queryFn: () => task.list(projectId),

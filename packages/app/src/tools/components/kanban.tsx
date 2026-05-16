@@ -1,13 +1,13 @@
 "use client";
 
-import { ArrowRight, FilePlus, LayoutGrid, Move, SquarePen } from "lucide-react";
+import { ArrowRight, Inbox, LayoutGrid, Move, PlusCircle, SquareKanban, SquarePen } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
-import type { FieldDef, KanbanBoardSummary, KanbanCard } from "@zapvol/common";
-import type { ToolInlineComponentProps } from "@zapvol/common";
+import type { FieldDef, KanbanBoardSummary, KanbanCard, ToolInlineComponentProps } from "@zapvol/common";
 
-import { ToolActivityCard, ToolActivityChip } from "@/components/ai-elements/tool-activity-card";
-import { ToolCompactRow } from "@/components/ai-elements/tool-compact-row";
+import { cn } from "@/lib/utils";
+import { ToolActivityCard, ToolActivityChip, ToolActivityFooter } from "@/components/ai-elements/tool-activity-card";
+import { ToolGridBody, ToolGridCell } from "@/components/ai-elements/tool-grid";
 import { useBoardDetail } from "@/hooks/queries/use-kanban";
 import { badgeDotClasses } from "@/pages/kanban/colors";
 import { fieldLabel, optionLabel } from "@/pages/kanban/i18n-helpers";
@@ -16,8 +16,11 @@ import { fieldLabel, optionLabel } from "@/pages/kanban/i18n-helpers";
  * Kanban tool views.
  *
  * Tier mapping (see `tool-activity-card.tsx` for the contract):
- *   - kanban_list_boards / kanban_get_board → T1 (compact row)
+ *   - kanban_list_boards / kanban_get_board → T2 (activity card with grid preview)
  *   - kanban_create_card / update_card / move_card → T2 (activity card)
+ *
+ * 两个 read 工具都是 T2：返回结构化 payload（boards / cards），用 ToolGridBody
+ * 预览前 N 项 + summary 行展示总数。zero-payload 的 T1 不适合这里。
  *
  * Vertical-agnostic: chip rendering reads board.fields via React Query and
  * uses `fieldLabel` / `optionLabel` / `badgeDotClasses`. New verticals (Sales /
@@ -31,50 +34,111 @@ export function KanbanListBoardsInline({ part }: ToolInlineComponentProps) {
   const output = part.output as { boards?: KanbanBoardSummary[]; count?: number } | undefined;
   const boards = output?.boards ?? [];
   const count = output?.count ?? boards.length;
+  const visible = boards.slice(0, 4);
 
   const isLoading = part.state === "input-streaming" || part.state === "input-available";
   const isError = part.state === "output-error" || part.state === "output-denied";
 
-  const secondary = isError
-    ? t("tools.error", { message: errorMessage(part) })
-    : isLoading
-      ? t("tools.loadingBoards")
-      : count > 0
-        ? t("tools.boardsCount", { count })
-        : t("tools.noBoards", { defaultValue: "No boards" });
+  const bodyExtra =
+    !isLoading && !isError && boards.length > 0 ? (
+      <ToolGridBody
+        cells={visible.map((b) => (
+          <ToolGridCell
+            key={b.id}
+            icon={<SquareKanban className="text-muted-foreground/60 size-3.5" />}
+            title={b.name}
+          />
+        ))}
+        summary={
+          isError
+            ? t("tools.error", { message: errorMessage(part) })
+            : count > 0
+              ? t("tools.boardsCount", { count })
+              : t("tools.noBoards", { defaultValue: "No boards" })
+        }
+      />
+    ) : undefined;
 
   return (
     <ToolActivityCard
       part={part}
       icon={<LayoutGrid className="size-3.5" />}
-      tone="primary"
+      tone="neutral"
       actionLabel={t("tools.listBoards")}
-      secondary={secondary}
-      pills={
-        !isLoading && !isError && boards.length > 0
-          ? boards.slice(0, 4).map((b) => <ToolActivityChip key={b.id} label={b.name} />)
-          : undefined
-      }
+      bodyExtra={bodyExtra}
     />
   );
 }
 
-// ── kanban_get_board (T1) ──
+// ── kanban_get_board (T2) ──
 
 export function KanbanGetBoardInline({ part }: ToolInlineComponentProps) {
   const { t } = useTranslation("kanban");
+  const input = part.input as { board_id?: string } | undefined;
   const output = part.output as { board?: { name?: string }; cards?: KanbanCard[] } | undefined;
+  const boardName = output?.board?.name;
+  const cards = output?.cards ?? [];
   const cardCount = output?.cards?.length;
 
+  // Board detail（fields + columnFieldKey）用来把每张卡的 column 值映射到 status 色点；
+  // boardId 优先取 input 参数，fallback 取首张卡的 boardId（cards 非空时一定有）。
+  const boardId = input?.board_id ?? cards[0]?.boardId;
+  const { data: detail } = useBoardDetail(boardId);
+  const fields = detail?.board.fields ?? [];
+  const columnFieldKey = detail?.board.columnFieldKey;
+
+  const isLoading = part.state === "input-streaming" || part.state === "input-available";
+  const isError = part.state === "output-error" || part.state === "output-denied";
+
+  const visible = cards.slice(0, 4);
+  const bodyExtra =
+    !isLoading && !isError ? (
+      cards.length > 0 ? (
+        <ToolGridBody
+          cells={visible.map((c) => (
+            <ToolGridCell
+              key={c.id}
+              icon={
+                <span className={cn("size-1.5 shrink-0 rounded-full", statusDotClass(c, fields, columnFieldKey))} />
+              }
+              title={c.title}
+            />
+          ))}
+          summary={cardCount != null ? t("tools.cardCount", { count: cardCount }) : undefined}
+        />
+      ) : (
+        // 空板：跟系统 inline empty 同款 icon + 文本布局，但语义上是"0 cards"而非"no result"——
+        // tool 成功返回、board 存在、只是没卡片，是有效结果。
+        <div className="flex items-center justify-center gap-1.5 py-0.5">
+          <Inbox className="text-muted-foreground/40 size-3.5" strokeWidth={1.5} />
+          <span className="text-muted-foreground/60 text-xs">{t("tools.cardCount", { count: 0 })}</span>
+        </div>
+      )
+    ) : undefined;
+
   return (
-    <ToolCompactRow
+    <ToolActivityCard
       part={part}
-      icon={<LayoutGrid className="size-3" />}
-      iconColor="text-primary"
-      primary={output?.board?.name ?? t("tools.getBoard")}
-      secondary={cardCount != null ? t("tools.cardCount", { count: cardCount }) : undefined}
+      icon={<SquareKanban className="size-3.5" />}
+      tone="neutral"
+      // Board 名（subject）放 header，跟 KanbanCreateCardInline 用 cardTitle 做 actionLabel 同款模式；
+      // header icon (SquareKanban) 跟 route-config 里 Kanban 导航同款，承担"a board"的视觉锚点。
+      actionLabel={boardName || t("tools.getBoard")}
+      bodyExtra={bodyExtra}
     />
   );
+}
+
+/** 取卡片在 column field（status）的值，映射到 badgeDotClasses；非 select 字段或缺值返回 muted 色。 */
+function statusDotClass(card: KanbanCard, fields: FieldDef[], columnFieldKey: string | undefined): string {
+  const fallback = "bg-muted-foreground/30";
+  if (!columnFieldKey) return fallback;
+  const value = card.values?.[columnFieldKey];
+  if (typeof value !== "string") return fallback;
+  const def = fields.find((f) => f.key === columnFieldKey);
+  if (!def || (def.type !== "single_select" && def.type !== "badge")) return fallback;
+  const opt = def.options.find((o) => o.value === value);
+  return opt ? badgeDotClasses[opt.color] : fallback;
 }
 
 // ── kanban_create_card (T2) ──
@@ -93,29 +157,31 @@ export function KanbanCreateCardInline({ part }: ToolInlineComponentProps) {
   const isLoading = part.state === "input-streaming" || part.state === "input-available";
   const isError = part.state === "output-error" || part.state === "output-denied";
 
-  const secondary = isError
-    ? t("tools.error", { message: errorMessage(part) })
-    : isLoading
-      ? t("tools.addingCard")
-      : t("tools.addedCard");
+  const fieldEntries = pickFieldEntries(output?.card?.values ?? input?.values, detail?.board.columnFieldKey, 5);
 
-  const fieldEntries = pickPillFields(output?.card?.values ?? input?.values, detail?.board.columnFieldKey);
+  const bodyExtra =
+    !isLoading && !isError && fieldEntries.length > 0 ? (
+      <div>
+        <div className="flex flex-wrap items-center gap-1">
+          {fieldEntries.map(([k, v]) => {
+            const r = resolveField(k, v, fields, lang, t);
+            if (!r) return null;
+            return <ToolActivityChip key={k} label={r.label} value={r.value} dotColor={r.dotColor} />;
+          })}
+        </div>
+        <p className="text-muted-foreground/70 mt-2 text-right text-[11px] leading-snug">
+          {isError ? t("tools.error", { message: errorMessage(part) }) : t("tools.addedCard")}
+        </p>
+      </div>
+    ) : undefined;
 
   return (
     <ToolActivityCard
       part={part}
-      icon={<FilePlus className="size-3.5" />}
-      tone="success"
-      actionLabel={t("tools.addCard")}
-      primary={cardTitle ?? t("tools.newCard")}
-      secondary={secondary}
-      pills={
-        !isLoading && !isError && fieldEntries.length > 0
-          ? fieldEntries.map(([k, v]) => (
-              <SmartChip key={k} fieldKey={k} value={v} fields={fields} lang={lang} t={t} />
-            ))
-          : undefined
-      }
+      icon={<PlusCircle className="size-3.5" />}
+      tone="neutral"
+      actionLabel={cardTitle ?? t("tools.newCard")}
+      bodyExtra={bodyExtra}
     />
   );
 }
@@ -128,6 +194,7 @@ export function KanbanUpdateCardInline({ part }: ToolInlineComponentProps) {
   const output = part.output as { card?: KanbanCard } | undefined;
   const cardTitle = output?.card?.title;
   const changed = input?.values ? Object.entries(input.values) : [];
+  const visibleChanged = changed.slice(0, 4);
 
   const boardId = output?.card?.boardId;
   const { data: detail } = useBoardDetail(boardId);
@@ -137,29 +204,40 @@ export function KanbanUpdateCardInline({ part }: ToolInlineComponentProps) {
   const isLoading = part.state === "input-streaming" || part.state === "input-available";
   const isError = part.state === "output-error" || part.state === "output-denied";
 
-  const secondary = isError
-    ? t("tools.error", { message: errorMessage(part) })
-    : isLoading
-      ? t("tools.updatingCard")
-      : changed.length > 0
-        ? t("tools.changedFields", { count: changed.length })
-        : t("tools.updatedCard");
+  const bodyExtra =
+    !isLoading && !isError && changed.length > 0 ? (
+      <div className="space-y-0.5">
+        {visibleChanged.map(([k, v]) => {
+          const r = resolveField(k, v, fields, lang, t);
+          if (!r) return null;
+          return (
+            <div key={k} className="flex items-baseline gap-2 text-xs leading-snug">
+              {r.dotColor && (
+                <span className={cn("size-1.5 shrink-0 self-center rounded-full", r.dotColor)} aria-hidden />
+              )}
+              <span className="text-muted-foreground/80 shrink-0 text-[11px]">{r.label}</span>
+              <span className="text-foreground/90 min-w-0 flex-1 truncate font-medium">{r.value ?? "—"}</span>
+            </div>
+          );
+        })}
+      </div>
+    ) : undefined;
+
+  // Footer metadata — "N fields changed" 是统计性元数据，比内容差异一级，搬进 footer
+  // 是更准确的 typographic 层级（之前挤在 bodyExtra 尾巴上是凑合）。
+  const footer =
+    !isLoading && !isError && changed.length > 0 ? (
+      <ToolActivityFooter meta={t("tools.changedFields", { count: changed.length })} />
+    ) : undefined;
 
   return (
     <ToolActivityCard
       part={part}
       icon={<SquarePen className="size-3.5" />}
-      tone="primary"
-      actionLabel={t("tools.updateCard")}
-      primary={cardTitle ?? t("tools.updateCard")}
-      secondary={secondary}
-      pills={
-        !isLoading && !isError && changed.length > 0
-          ? changed
-              .slice(0, 6)
-              .map(([k, v]) => <SmartChip key={k} fieldKey={k} value={v} fields={fields} lang={lang} t={t} />)
-          : undefined
-      }
+      tone="neutral"
+      actionLabel={cardTitle ?? t("tools.updateCard")}
+      bodyExtra={bodyExtra}
+      footer={footer}
     />
   );
 }
@@ -181,27 +259,21 @@ export function KanbanMoveCardInline({ part }: ToolInlineComponentProps) {
   const isLoading = part.state === "input-streaming" || part.state === "input-available";
   const isError = part.state === "output-error" || part.state === "output-denied";
 
-  const secondary = isError ? (
-    t("tools.error", { message: errorMessage(part) })
-  ) : isLoading ? (
-    t("tools.movingCard")
-  ) : columnLabel ? (
-    <span className="inline-flex items-center gap-1">
-      <ArrowRight className="size-3" />
-      <span className="text-foreground/85 font-medium">{columnLabel}</span>
-    </span>
-  ) : (
-    t("tools.movedCard")
-  );
+  const bodyExtra =
+    !isLoading && !isError ? (
+      <p className="text-muted-foreground/70 flex items-center justify-end gap-1.5 text-[11px] leading-snug">
+        <ArrowRight className="size-3" />
+        <span className="text-foreground/85 font-medium">{columnLabel ?? t("tools.movedCard")}</span>
+      </p>
+    ) : undefined;
 
   return (
     <ToolActivityCard
       part={part}
       icon={<Move className="size-3.5" />}
-      tone="warning"
-      actionLabel={t("tools.moveCard")}
-      primary={cardTitle ?? t("tools.moveCard")}
-      secondary={secondary}
+      tone="neutral"
+      actionLabel={cardTitle ?? t("tools.moveCard")}
+      bodyExtra={bodyExtra}
     />
   );
 }
@@ -209,61 +281,49 @@ export function KanbanMoveCardInline({ part }: ToolInlineComponentProps) {
 // ── Helpers ──
 
 /**
- * Render a typed-field key/value as a localized chip with optional badge dot.
- * Falls back to raw key/value when board.fields isn't yet in cache.
+ * Resolve a typed-field key/value into display-ready bits:
+ * { label, value, dotColor }. Falls back to raw key/value when board.fields
+ * isn't in cache yet.
  */
-function SmartChip({
-  fieldKey,
-  value,
-  fields,
-  lang,
-  t,
-}: {
-  fieldKey: string;
-  value: unknown;
-  fields: FieldDef[];
-  lang: string;
-  t: ReturnType<typeof useTranslation>["t"];
-}) {
+function resolveField(
+  fieldKey: string,
+  value: unknown,
+  fields: FieldDef[],
+  lang: string,
+  t: ReturnType<typeof useTranslation>["t"],
+): { label: string; value: string | undefined; dotColor?: string } | null {
   const def = fields.find((f) => f.key === fieldKey);
-  if (!def) return <ToolActivityChip label={fieldKey} value={String(value)} />;
+  if (!def) return { label: fieldKey, value: String(value) };
   const label = fieldLabel(def, t);
 
   switch (def.type) {
     case "text":
-      return <ToolActivityChip label={label} value={typeof value === "string" ? value : String(value)} />;
-
+      return { label, value: typeof value === "string" ? value : String(value) };
     case "single_select": {
-      if (typeof value !== "string") return <ToolActivityChip label={label} value={String(value)} />;
+      if (typeof value !== "string") return { label, value: String(value) };
       const opt = def.options.find((o) => o.value === value);
-      return <ToolActivityChip label={label} value={opt ? optionLabel(def.key, opt, t) : value} />;
+      return { label, value: opt ? optionLabel(def.key, opt, t) : value };
     }
-
     case "badge": {
-      if (typeof value !== "string") return <ToolActivityChip label={label} value={String(value)} />;
+      if (typeof value !== "string") return { label, value: String(value) };
       const opt = def.options.find((o) => o.value === value);
-      return (
-        <ToolActivityChip
-          label={label}
-          value={opt ? optionLabel(def.key, opt, t) : value}
-          dotColor={opt ? badgeDotClasses[opt.color] : undefined}
-        />
-      );
+      return {
+        label,
+        value: opt ? optionLabel(def.key, opt, t) : value,
+        dotColor: opt ? badgeDotClasses[opt.color] : undefined,
+      };
     }
-
     case "date": {
-      if (typeof value !== "string") return <ToolActivityChip label={label} value={String(value)} />;
+      if (typeof value !== "string") return { label, value: String(value) };
       const d = new Date(value);
-      if (isNaN(d.getTime())) return <ToolActivityChip label={label} value={value} />;
+      if (isNaN(d.getTime())) return { label, value };
       const display = new Intl.DateTimeFormat(lang, { month: "short", day: "numeric" }).format(d);
-      return <ToolActivityChip label={label} value={display} />;
+      return { label, value: display };
     }
-
     case "checkbox":
-      return value ? <ToolActivityChip label={label} /> : null;
-
+      return value ? { label, value: undefined } : null;
     default:
-      return <ToolActivityChip label={fieldKey} value={String(value)} />;
+      return { label: fieldKey, value: String(value) };
   }
 }
 
@@ -284,12 +344,13 @@ function errorMessage(part: ToolInlineComponentProps["part"]): string {
   return String((part as unknown as { errorText?: string }).errorText ?? "—");
 }
 
-function pickPillFields(
+function pickFieldEntries(
   values: Record<string, unknown> | undefined,
   columnFieldKey: string | undefined,
+  cap: number,
 ): Array<[string, unknown]> {
   if (!values) return [];
   return Object.entries(values)
     .filter(([k, v]) => k !== columnFieldKey && v !== null && v !== "" && v !== false && v !== undefined)
-    .slice(0, 4);
+    .slice(0, cap);
 }

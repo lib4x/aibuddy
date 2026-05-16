@@ -29,10 +29,6 @@ export const skillFileSchema = z.object({
 });
 
 export const skillUploadInputSchema = z.object({
-  name: z
-    .string()
-    .trim()
-    .min(1, "Skill name is required")
-    .max(64, "Skill name must be 64 characters or fewer"),
+  name: z.string().trim().min(1, "Skill name is required").max(64, "Skill name must be 64 characters or fewer"),
   files: z.array(skillFileSchema).min(1, "At least one file is required").max(64, "Too many files"),
 });

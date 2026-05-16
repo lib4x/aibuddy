@@ -23,11 +23,14 @@ function toTask(row: typeof task.$inferSelect): Task {
     id: row.id,
     title: row.title ?? "",
     messageCount: row.messageCount,
-    isRunning: false,
+    // 真正"compute 在跑"才算 running —— HITL 等待时 isActive=1 但不应转圈,
+    // 由 awaitingUserInputAt 自己的徽章承担可视化。
+    isRunning: row.isActive === 1 && row.awaitingUserInputAt == null,
     isPinned: row.isPinned === 1,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
     scheduleId: row.scheduleId ?? null,
+    awaitingUserInputAt: row.awaitingUserInputAt ?? null,
   };
 }
 
@@ -44,6 +47,7 @@ function toTaskDetail(row: typeof task.$inferSelect): TaskDetail {
     updatedAt: row.updatedAt,
     lastMessageAt: row.lastMessageAt ?? undefined,
     scheduleId: row.scheduleId ?? null,
+    awaitingUserInputAt: row.awaitingUserInputAt ?? null,
   };
 }
 
@@ -72,6 +76,13 @@ export function createTaskRepository(db: DesktopDatabase): TaskRepository {
       const row = db.select().from(task).where(eq(task.id, taskId)).get();
       if (!row) return null;
       return toTaskDetail(row);
+    },
+
+    async listActive() {
+      // Desktop 单实例,无 Redis,reconciler 在 server 端启用;此方法理论上桌面端
+      // 不会被调用,但实现要补全以满足接口约束。
+      const rows = db.select({ id: task.id, updatedAt: task.updatedAt }).from(task).where(eq(task.isActive, 1)).all();
+      return rows.map((r) => ({ id: r.id, userId: "local-user", updatedAt: r.updatedAt }));
     },
 
     async create(_userId, data: CreateTaskInput, extras) {
@@ -121,6 +132,14 @@ export function createTaskRepository(db: DesktopDatabase): TaskRepository {
       if (data.isPinned !== undefined) updates.isPinned = data.isPinned ? 1 : 0;
       if (data.projectId !== undefined) updates.projectId = data.projectId;
       if (data.isActive !== undefined) updates.isActive = data.isActive ? 1 : 0;
+      if (data.awaitingUserInputAt !== undefined) {
+        updates.awaitingUserInputAt =
+          data.awaitingUserInputAt === null
+            ? null
+            : data.awaitingUserInputAt instanceof Date
+              ? data.awaitingUserInputAt.getTime()
+              : data.awaitingUserInputAt;
+      }
 
       db.update(task)
         .set(updates as typeof task.$inferInsert)
@@ -172,8 +191,15 @@ export function createTaskRepository(db: DesktopDatabase): TaskRepository {
         })
         .run();
 
+      // 新一轮开始 → 清掉 HITL 等待标记
       db.update(task)
-        .set({ messageCount: sequenceNumber, isActive: 1, lastMessageAt: now, updatedAt: now })
+        .set({
+          messageCount: sequenceNumber,
+          isActive: 1,
+          awaitingUserInputAt: null,
+          lastMessageAt: now,
+          updatedAt: now,
+        })
         .where(eq(task.id, taskId))
         .run();
 
@@ -266,8 +292,15 @@ export function createTaskRepository(db: DesktopDatabase): TaskRepository {
             createdAt: now,
           })
           .run();
+        // 新一轮开始 → 清掉 HITL 等待标记
         db.update(task)
-          .set({ messageCount: nextSeq, isActive: 1, lastMessageAt: now, updatedAt: now })
+          .set({
+            messageCount: nextSeq,
+            isActive: 1,
+            awaitingUserInputAt: null,
+            lastMessageAt: now,
+            updatedAt: now,
+          })
           .where(eq(task.id, taskId))
           .run();
       }
@@ -291,6 +324,9 @@ export function createTaskRepository(db: DesktopDatabase): TaskRepository {
         .set({ parts: JSON.stringify(updatedParts) })
         .where(eq(taskMessage.id, messageId))
         .run();
+      // 用户提交了 HITL 工具结果 → 清掉等待标记
+      const now = Date.now();
+      db.update(task).set({ isActive: 1, awaitingUserInputAt: null, updatedAt: now }).where(eq(task.id, taskId)).run();
     },
 
     async upsertAssistantMessage(taskId, messageId, parts, metadata, totalUsage, currentMessageCount) {

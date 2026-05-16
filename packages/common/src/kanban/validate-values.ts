@@ -63,11 +63,17 @@ export function validateCardValues(fields: FieldDef[], values: Record<string, Fi
         const dDay = startOfDay(d);
         const min = resolveDateBound(def.minDate);
         if (min && dDay < startOfDay(min)) {
-          errors.push({ fieldKey: key, message: `Date must be on or after ${startOfDay(min).toISOString().slice(0, 10)}` });
+          errors.push({
+            fieldKey: key,
+            message: `Date must be on or after ${startOfDay(min).toISOString().slice(0, 10)}`,
+          });
         }
         const max = resolveDateBound(def.maxDate);
         if (max && dDay > startOfDay(max)) {
-          errors.push({ fieldKey: key, message: `Date must be on or before ${startOfDay(max).toISOString().slice(0, 10)}` });
+          errors.push({
+            fieldKey: key,
+            message: `Date must be on or before ${startOfDay(max).toISOString().slice(0, 10)}`,
+          });
         }
         break;
       }

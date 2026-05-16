@@ -1,6 +1,6 @@
 import type { Database } from "@/db";
-
 import { createSkillRepository } from "@/repositories/skill-repository";
+
 import { createAdminCreditService } from "./admin-credit-service";
 import { createAdminInvitationCodeService } from "./admin-invitation-code-service";
 import { createAdminMcpServerService } from "./admin-mcp-server-service";

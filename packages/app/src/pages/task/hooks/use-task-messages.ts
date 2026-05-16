@@ -43,27 +43,28 @@ function extractToolEntries(
     const toolName = extractToolName(part.type);
     const config = clientToolConfigs[toolName];
 
-    if (config?.displayMode === "panel") {
+    if (config?.expand === "panel") {
       const idx = panelParts.length;
       panelParts.push({ part: part as ZapvolToolPart, mid: message.id, index: idx });
       panelIndexById.set((part as ZapvolToolPart).toolCallId, idx);
-    } else if (config?.displayMode === "modal") {
-      const idx = modalParts.length;
-      modalParts.push({ part: part as ZapvolToolPart, mid: message.id, index: idx });
-      modalIndexById.set((part as ZapvolToolPart).toolCallId, idx);
     }
   }
 }
 
 /**
- * 从消息中提取处于 input-available 状态的 hitl 工具 part。
+ * 从消息中提取处于 input-available 状态的 HITL 工具 part。
+ *
+ * 任何 `awaitsUser=true` 工具都返回 —— 用作 `hitlActive` 信号禁用 textarea。
+ * 是否渲染独立 headerSlot 表单由 task-input 中读 `inputControl` 决定：
+ * - ask_user_question: 有 inputControl → headerSlot 显示表单
+ * - confirm / draft_schedule: 无 inputControl → 表单在 chat 内 component 里
  */
 function extractHitlPart(message: ZapvolMessage): ZapvolToolPart | null {
   for (const part of message.parts) {
     if (!isToolUIPart(part)) continue;
     const toolName = extractToolName(part.type);
     const config = clientToolConfigs[toolName];
-    if (config?.displayMode === "hitl" && (part as ToolPartWithState).state === "input-available") {
+    if (config?.awaitsUser && (part as ToolPartWithState).state === "input-available") {
       return part as ZapvolToolPart;
     }
   }

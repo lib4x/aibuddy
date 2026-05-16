@@ -1,4 +1,5 @@
 import { Hono } from "hono";
+import { z } from "zod";
 
 import {
   adminAdjustCreditsSchema,
@@ -16,18 +17,17 @@ import {
   adminUpdateTierConfigSchema,
   adminUpdateUserSchema,
   adminUsersQuerySchema,
+  err,
+  ok,
 } from "@zapvol/common";
-
-import { err, ok } from "@zapvol/common";
-import { z } from "zod";
-import { unzipToSkillFiles, UnzipError } from "@zapvol/backend";
+import { UnzipError, unzipToSkillFiles } from "@zapvol/backend";
 
 import { h } from "@/lib/h";
 import { getQueues, QUEUE_NAMES } from "@/lib/queues";
 import type { AppEnv } from "@/lib/types";
+import { db } from "@/db";
 import { requireAuth } from "@/middleware/auth";
 import { requireRoles } from "@/middleware/require-roles";
-import { db } from "@/db";
 import { createAdminService } from "@/services/admin";
 
 // Multipart upload cap for system skill zips. Matches the user-upload cap on
@@ -224,14 +224,11 @@ app.get(
 // GET /api/admin/skills/:name/file?path=… — read arbitrary file in skill
 app.get(
   "/skills/:name/file",
-  h(
-    { auth: ["admin"], query: z.object({ path: z.string().min(1) }) },
-    async ({ params, validQuery }) => {
-      const name = decodeURIComponent(params.name);
-      const content = await adminService.readSystemSkillFile(name, validQuery.path);
-      return { path: validQuery.path, content };
-    },
-  ),
+  h({ auth: ["admin"], query: z.object({ path: z.string().min(1) }) }, async ({ params, validQuery }) => {
+    const name = decodeURIComponent(params.name);
+    const content = await adminService.readSystemSkillFile(name, validQuery.path);
+    return { path: validQuery.path, content };
+  }),
 );
 
 // POST /api/admin/skills/upload — multipart zip upload into the system scope.
@@ -283,14 +280,11 @@ app.delete(
 // Storage is untouched; only the system_skill_setting row flips.
 app.patch(
   "/skills/:name",
-  h(
-    { auth: ["admin"], body: z.object({ enabled: z.boolean() }) },
-    async ({ params, body }) => {
-      const name = decodeURIComponent(params.name);
-      await adminService.toggleSystemSkillEnabled(name, body.enabled);
-      return { name, enabled: body.enabled };
-    },
-  ),
+  h({ auth: ["admin"], body: z.object({ enabled: z.boolean() }) }, async ({ params, body }) => {
+    const name = decodeURIComponent(params.name);
+    await adminService.toggleSystemSkillEnabled(name, body.enabled);
+    return { name, enabled: body.enabled };
+  }),
 );
 
 // POST /api/admin/skills/refresh-cache — manual cache bust, e.g. after a

@@ -5,6 +5,7 @@ import { FolderOpen, Link } from "lucide-react";
 import type { ToolComponentProps } from "@zapvol/common";
 import type { FsLsInput, FsLsOutput } from "@zapvol/common/tools/filesystem.tool";
 
+import { formatBytes } from "@/lib/utils";
 import { FileTree, FileTreeFile, FileTreeFolder } from "@/components/ai-elements/file-tree";
 import {
   ToolBarHeader,
@@ -13,6 +14,7 @@ import {
   ToolScrollArea,
   ToolStatusBar,
 } from "@/components/ai-elements/tool-view";
+import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import { Skeleton } from "@/components/ui/skeleton";
 
 // ===== 树结构构建 =====
@@ -152,7 +154,7 @@ export const FsLsComponent = ({ part }: ToolComponentProps<FsLsOutput>) => {
                             path={entry.path}
                             icon={
                               entry.type === "directory" ? (
-                                <FolderOpen className="text-primary h-4 w-4" />
+                                <FolderOpen className="text-muted-foreground h-4 w-4" />
                               ) : entry.type === "symlink" ? (
                                 <Link className="text-muted-foreground h-4 w-4" />
                               ) : undefined
@@ -167,9 +169,15 @@ export const FsLsComponent = ({ part }: ToolComponentProps<FsLsOutput>) => {
             </FileTree>
           </div>
         ) : data ? (
-          <div className="text-muted-foreground flex h-full items-center justify-center p-8 text-sm">
-            Directory is empty
-          </div>
+          <Empty>
+            <EmptyHeader>
+              <EmptyMedia variant="icon" className="surface-elevated-soft bg-muted/60 size-14 rounded-2xl">
+                <FolderOpen className="text-muted-foreground/70 size-6" strokeWidth={1.5} />
+              </EmptyMedia>
+              <EmptyTitle>Directory is empty</EmptyTitle>
+              <EmptyDescription>This folder contains no files or subdirectories.</EmptyDescription>
+            </EmptyHeader>
+          </Empty>
         ) : part.state === "output-error" ? (
           <div className="p-4">
             <div className="bg-destructive/10 text-destructive border-destructive/20 rounded-md border p-3 text-sm">
@@ -196,12 +204,3 @@ export const FsLsComponent = ({ part }: ToolComponentProps<FsLsOutput>) => {
     </ToolRoot>
   );
 };
-
-function formatBytes(bytes: number, decimals = 1) {
-  if (!+bytes) return "0 B";
-  const k = 1024;
-  const dm = decimals < 0 ? 0 : decimals;
-  const sizes = ["B", "KB", "MB", "GB", "TB"];
-  const i = Math.floor(Math.log(bytes) / Math.log(k));
-  return `${parseFloat((bytes / Math.pow(k, i)).toFixed(dm))} ${sizes[i]}`;
-}

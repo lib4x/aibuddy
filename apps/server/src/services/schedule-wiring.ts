@@ -28,6 +28,7 @@ import { createLogger } from "@/lib/logger";
 import { getQueues } from "@/lib/queues";
 import { getRedisClient } from "@/lib/redis";
 import { buildSystemAuthUser, drainSseBody } from "@/lib/system-task";
+import { wsHub } from "@/lib/ws-hub";
 import type { Database } from "@/db";
 import { createBullMQScheduler } from "@/infra/bullmq-scheduler";
 import { startScheduleFireRunner } from "@/jobs/schedule-fire-runner";
@@ -81,6 +82,15 @@ export function buildScheduleSubsystem(deps: BuildDeps): ScheduleSubsystem {
     runAction: async (input) => {
       const { targetTaskId, message } = await resolveScheduleFireTarget(deps.taskService, input);
       const stubUser = buildSystemAuthUser(input.userId);
+
+      // 仅 new_task 路径下 task 是新建的;continuation 路径复用 parentTaskId,无需通知。
+      if (input.kind === "new_task") {
+        wsHub.sendToUser(input.userId, {
+          type: "task:event",
+          taskId: targetTaskId,
+          kind: "created",
+        });
+      }
 
       const response = await deps.taskOrchestrator.execute(targetTaskId, stubUser, {
         id: message.id,

@@ -49,7 +49,7 @@ Return ONLY the optimized text. No explanations.`,
 // Description-specific (terse, no marketing tone)
 // ---------------------------------------------------------------------------
 
-const DESCRIPTION_IMPROVER_PROMPT = `You polish short admin-facing descriptions of AI agents (≤ 30 words each).
+const DESCRIPTION_IMPROVER_INSTRUCTIONS = `You polish short admin-facing descriptions of AI agents (≤ 30 words each).
 
 Rules:
 - Keep ≤ 30 words. One sentence is ideal, two if needed.
@@ -224,7 +224,7 @@ Honor the requested output language.`;
 // Evaluator system prompt — case-study-aware
 // ---------------------------------------------------------------------------
 
-const EVALUATE_SYSTEM_PROMPT = `You are an expert prompt engineer evaluating an AI agent's SYSTEM PROMPT — the instructions the agent reads every turn. Score it against well-defined craft dimensions and produce specific, actionable critique.
+const EVALUATE_SYSTEM_INSTRUCTIONS = `You are an expert prompt engineer evaluating an AI agent's SYSTEM PROMPT — the instructions the agent reads every turn. Score it against well-defined craft dimensions and produce specific, actionable critique.
 
 # Score each dimension 0–100
 
@@ -313,7 +313,7 @@ function selectSystemPrompt(action: AITextAction, ctx: AITextRequest["context"])
     // expand / summarize / translate fall through to generic — agent prompts don't typically need those
   }
   if (ctx?.type === "description" && action === "improve") {
-    return DESCRIPTION_IMPROVER_PROMPT;
+    return DESCRIPTION_IMPROVER_INSTRUCTIONS;
   }
   return GENERIC_SYSTEM_PROMPTS[action];
 }
@@ -422,7 +422,7 @@ export function createAIService(log: Logger = noopLogger) {
       log.info("ai-text.evaluate", { contentLength: params.content.length, contextType: params.context?.type });
       return aiStreamStructured({
         modelId: MODEL_CAPABLE,
-        system: EVALUATE_SYSTEM_PROMPT,
+        system: EVALUATE_SYSTEM_INSTRUCTIONS,
         prompt: sections.join("\n\n---\n\n"),
         schema: promptEvaluationSchema,
       });

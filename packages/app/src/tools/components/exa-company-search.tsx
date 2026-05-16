@@ -1,23 +1,11 @@
 "use client";
 
 import type { ReactNode } from "react";
-import {
-  Building2,
-  Calendar,
-  DollarSign,
-  ExternalLink,
-  FileText,
-  Globe,
-  MapPin,
-  TrendingUp,
-  Users,
-} from "lucide-react";
-import { useTranslation } from "react-i18next";
+import { Building2, Calendar, DollarSign, ExternalLink, Globe, MapPin, TrendingUp, Users } from "lucide-react";
 
-import type { ToolComponentProps, ToolInlineComponentProps } from "@zapvol/common";
+import type { ToolComponentProps } from "@zapvol/common";
 import type { SearchCompaniesOutput, SearchCompaniesResult } from "@zapvol/common/tools/exa-search.tool";
 
-import { ToolActivityCard, ToolActivityChip } from "@/components/ai-elements/tool-activity-card";
 import {
   ToolBarHeader,
   ToolHeaderSearch,
@@ -97,7 +85,7 @@ function CompanyResultItem({ result }: { result: SearchCompaniesResult }) {
       <div className="flex gap-3">
         {/* Company icon */}
         <Avatar size="default" className="mt-0.5 shrink-0">
-          <AvatarFallback className="bg-blue-500/10 text-xs text-blue-600 dark:text-blue-400">
+          <AvatarFallback className="bg-muted text-muted-foreground text-xs">
             {company?.name ? getInitials(company.name) : <Building2 className="size-4" />}
           </AvatarFallback>
         </Avatar>
@@ -240,51 +228,5 @@ export function SearchCompaniesComponent({ part }: ToolComponentProps<SearchComp
         </span>
       </ToolStatusBar>
     </ToolRoot>
-  );
-}
-
-// ── Inline Component (T2 ToolActivityCard) ──
-
-export function SearchCompaniesInline({ part }: ToolInlineComponentProps) {
-  const { t } = useTranslation("common");
-  const input = part.input as { query?: string } | undefined;
-  const output = part.output as SearchCompaniesOutput | undefined;
-  const query = input?.query;
-  const results = output?.results ?? [];
-
-  const isLoading = part.state === "input-streaming" || part.state === "input-available";
-  const isError = part.state === "output-error" || part.state === "output-denied";
-
-  const secondary = isError
-    ? t("tools.search.error", { defaultValue: "Search failed" })
-    : isLoading
-      ? t("tools.search.searching", { defaultValue: "Searching…" })
-      : results.length > 0
-        ? t("tools.search.foundCompanies", { count: results.length, defaultValue: "{{count}} companies" })
-        : t("tools.search.noResults", { defaultValue: "No results" });
-
-  return (
-    <ToolActivityCard
-      part={part}
-      icon={<Building2 className="size-3.5" />}
-      tone="primary"
-      actionLabel={t("tools.search.companies", { defaultValue: "Company search" })}
-      primary={query ? `“${query}”` : undefined}
-      secondary={secondary}
-      pills={
-        !isLoading && !isError && results.length > 0
-          ? results.slice(0, 3).map((r, i) => (
-              <ToolActivityChip
-                key={i}
-                label={
-                  (r as unknown as { company?: { name?: string }; title?: string }).company?.name ??
-                  (r as unknown as { title?: string }).title ??
-                  "—"
-                }
-              />
-            ))
-          : undefined
-      }
-    />
   );
 }

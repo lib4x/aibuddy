@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo } from "react";
-import { MinusCircle, PlusCircle } from "lucide-react";
+import { FileCheck2, MinusCircle, PlusCircle } from "lucide-react";
 
 import type { ToolComponentProps } from "@zapvol/common";
 import type { FsEditFileInput, FsEditFileOutput } from "@zapvol/common/tools/filesystem.tool";
@@ -15,6 +15,7 @@ import {
   ToolStatusBar,
 } from "@/components/ai-elements/tool-view";
 import { Badge } from "@/components/ui/badge";
+import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import { Skeleton } from "@/components/ui/skeleton";
 
 // ---------------------------------------------------------------------------
@@ -188,9 +189,15 @@ export const FsEditFileComponent = ({ part }: ToolComponentProps<FsEditFileOutpu
             ))}
           </div>
         ) : data && diffLines.length === 0 ? (
-          <div className="text-muted-foreground flex h-full items-center justify-center p-8 text-sm italic">
-            No changes to display.
-          </div>
+          <Empty>
+            <EmptyHeader>
+              <EmptyMedia variant="icon" className="surface-elevated-soft bg-muted/60 size-14 rounded-2xl">
+                <FileCheck2 className="text-muted-foreground/70 size-6" strokeWidth={1.5} />
+              </EmptyMedia>
+              <EmptyTitle>No changes to display</EmptyTitle>
+              <EmptyDescription>The edit completed without producing visible diff lines.</EmptyDescription>
+            </EmptyHeader>
+          </Empty>
         ) : part.state === "output-error" ? (
           <div className="p-4">
             <div className="bg-destructive/10 text-destructive border-destructive/20 rounded-md border p-3 text-sm">

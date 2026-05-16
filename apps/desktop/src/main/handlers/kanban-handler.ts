@@ -41,9 +41,7 @@ export function registerKanbanHandlers(kanbanService: KanbanServiceInstance) {
     kanbanService.updateCard(LOCAL_USER, cardId, input),
   );
 
-  ipcMain.handle("kanban:removeCard", async (_event, cardId: string) =>
-    kanbanService.removeCard(LOCAL_USER, cardId),
-  );
+  ipcMain.handle("kanban:removeCard", async (_event, cardId: string) => kanbanService.removeCard(LOCAL_USER, cardId));
 
   ipcMain.handle("kanban:moveCard", async (_event, cardId: string, input: MoveCardInput) =>
     kanbanService.moveCard(LOCAL_USER, cardId, input),

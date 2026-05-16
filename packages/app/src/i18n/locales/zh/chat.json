@@ -63,6 +63,18 @@
       "admin": "管理员",
       "owner": "所有者"
     },
+    "copySlug": "复制频道名",
+    "visibility": {
+      "private": "私有",
+      "public": "公开"
+    },
+    "stats": {
+      "totalMembers": "成员",
+      "humans": "用户",
+      "agents": "智能体",
+      "created": "创建于 {{time}}",
+      "rolesSummary": "{{owners}} 所有者 · {{admins}} 管理员"
+    },
     "emptyTitle": "欢迎来到 #{{slug}}",
     "emptyHintNoAgents": "频道用来让团队和智能体协作。先邀请几个智能体让这里跑起来吧。",
     "emptyHintWithAgents": "输入 @ 召唤智能体。不带 @ 时频道里只有人类发言，智能体不会响应。",
@@ -99,6 +111,7 @@
     "mentionNoAgents": "这个频道还没有智能体，先邀请几个。",
     "mentionNoMatch": "没有匹配的智能体，继续输入或按 Esc。",
     "agentThinking": "智能体正在思考...",
+    "respondInline": "智能体在等待你的回复...",
     "enterMessage": "请输入消息"
   },
   "detail": {

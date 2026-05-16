@@ -4,11 +4,11 @@ import { useTranslation } from "react-i18next";
 import type { Skill } from "@zapvol/common";
 
 import { cn } from "@/lib/utils";
-import { usePlatform } from "@/context/platform-context";
 import { Input } from "@/components/ui/input";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { SidebarContent } from "@/components/ui/sidebar";
 import { Skeleton } from "@/components/ui/skeleton";
+import { usePlatform } from "@/context/platform-context";
 import { useSkillList } from "@/hooks/queries/use-skill";
 
 import { useSkillStore } from "../store/skill-store";
@@ -31,7 +31,7 @@ function SkillNavItem({ skill }: { skill: Skill }) {
     >
       <span className="min-w-0 flex-1 truncate">{skill.name}</span>
       {!skill.enabled && (
-        <span className="text-muted-foreground text-[10px] uppercase tracking-wide opacity-70">off</span>
+        <span className="text-muted-foreground text-[10px] tracking-wide uppercase opacity-70">off</span>
       )}
     </button>
   );

@@ -8,6 +8,7 @@ import { Message, MessageBranch, MessageBranchContent } from "@/components/ai-el
 import { ChainBridge } from "@/components/ai-elements/queue";
 import { findStageChainStart, useAgentMessage } from "@/hooks/use-agent-message";
 
+import { AgentThinkingIndicator } from "./agent-thinking-indicator";
 import { MessageFooter } from "./message-footer";
 import { MessagePart } from "./message-part";
 
@@ -22,6 +23,10 @@ export interface AgentMessageProps {
   legacyMessage?: MessageData;
   /** 该消息是否正在被活跃地流式传输（仅最后一条 assistant 消息在流式期间为 true） */
   isActiveStream?: boolean;
+  /** 是否处于"工具完成、等下一轮 token"的思考间隔态 —— 末尾追加 inline 思考指示 */
+  thinkingBetween?: boolean;
+  /** Task id —— 思考指示读取 agentStatus 用 */
+  taskId?: string | null;
   addToolOutput?: ToolComponentProps["addToolOutput"];
   addToolApprovalResponse?: ToolComponentProps["addToolApprovalResponse"];
 }
@@ -36,6 +41,8 @@ function AgentMessageComponent({
   message,
   legacyMessage,
   isActiveStream,
+  thinkingBetween,
+  taskId,
   addToolOutput,
   addToolApprovalResponse,
 }: AgentMessageProps) {
@@ -44,6 +51,8 @@ function AgentMessageComponent({
       <AgentMessageView
         message={message}
         isActiveStream={isActiveStream}
+        thinkingBetween={thinkingBetween}
+        taskId={taskId}
         addToolOutput={addToolOutput}
         addToolApprovalResponse={addToolApprovalResponse}
       />
@@ -62,11 +71,15 @@ export const AgentMessage = memo(AgentMessageComponent);
 function AgentMessageView({
   message,
   isActiveStream = false,
+  thinkingBetween = false,
+  taskId,
   addToolOutput,
   addToolApprovalResponse,
 }: {
   message: ZapvolMessage;
   isActiveStream?: boolean;
+  thinkingBetween?: boolean;
+  taskId?: string | null;
   addToolOutput?: ToolComponentProps["addToolOutput"];
   addToolApprovalResponse?: ToolComponentProps["addToolApprovalResponse"];
 }) {
@@ -81,7 +94,7 @@ function AgentMessageView({
     <MessageBranch defaultBranch={0} key={message.id}>
       <MessageBranchContent>
         <Message from={message.role as "user" | "assistant"} key={message.id}>
-          <div className="flex flex-col gap-1.5 text-sm">
+          <div className="flex flex-col gap-1.5 px-1 py-1 text-sm">
             {parts.map((part: ZapvolMessagePart, i: number) => {
               const isNarrative = isTextUIPart(part) || isReasoningUIPart(part);
               const inChain = isNarrative && chainStart !== -1 && i > chainStart;
@@ -96,6 +109,9 @@ function AgentMessageView({
               );
               return inChain ? <ChainBridge key={i}>{partNode}</ChainBridge> : <Fragment key={i}>{partNode}</Fragment>;
             })}
+            {message.role === "assistant" && thinkingBetween && (
+              <AgentThinkingIndicator taskId={taskId ?? null} compact className="mt-1" />
+            )}
             {message.role === "assistant" && errorValue !== undefined && errorValue !== null && (
               <MessageErrorBlock error={errorValue} />
             )}
@@ -115,7 +131,7 @@ function LegacyMessageView({ message }: { message: MessageData }) {
   const errorValue = (message.metadata as Record<string, unknown> | undefined)?.error;
   return (
     <Message from={message.role}>
-      <div className="flex flex-col gap-1.5 text-sm">
+      <div className="flex flex-col gap-1.5 px-1 py-1 text-sm">
         {message.parts.map((part: ZapvolMessagePart, index: number) => (
           <MessagePart key={`${message.id}-${index}`} part={part} role={message.role} />
         ))}

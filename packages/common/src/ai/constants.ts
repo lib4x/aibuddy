@@ -100,19 +100,23 @@ export const TOOL_NAME_DRAFT_SCHEDULE = "draft_schedule" as const;
  *   team_dissolve — tear down team + abort member streams (Lead-only at runtime)
  *   team_task     — discriminated union over write actions: create / claim / complete
  *                   (claim/complete are member-only; create is shared)
- *   team_status   — read team-wide state (members + tasks + pendingMessages).
- *                   Lead may long-poll up to waitForChangeMs (default 30s);
- *                   Member is forced to snapshot (waitForChangeMs=0).
+ *   team_status   — read a snapshot of team-wide state (members + tasks +
+ *                   pendingMessages). Snapshot-only on both Lead and Member;
+ *                   the cross-stream team-wake-bridge wakes the Lead when
+ *                   member events warrant attention, so the in-stream
+ *                   long-poll pattern (waitForChangeMs) is deprecated.
  *                   Separate from team_task because its scope is the whole team,
- *                   not a single task — and it's the only read+blocking action,
- *                   which doesn't compose cleanly with write actions in a union.
- *   team_message  — send to member / broadcast (shared)
+ *                   not a single task.
+ *   team_mail     — send to member / broadcast (shared). Maps onto the
+ *                   team_mail data model (async delivered communication
+ *                   with from/to/readAt). The tool description still uses
+ *                   "send a message" wording for natural LLM phrasing.
  */
 export const TOOL_NAME_TEAM_CREATE = "team_create" as const;
 export const TOOL_NAME_TEAM_DISSOLVE = "team_dissolve" as const;
 export const TOOL_NAME_TEAM_TASK = "team_task" as const;
 export const TOOL_NAME_TEAM_STATUS = "team_status" as const;
-export const TOOL_NAME_TEAM_MESSAGE = "team_message" as const;
+export const TOOL_NAME_TEAM_MAIL = "team_mail" as const;
 
 // ============================================================
 // 工具名称联合类型
@@ -153,7 +157,7 @@ export type ToolName =
   | typeof TOOL_NAME_TEAM_DISSOLVE
   | typeof TOOL_NAME_TEAM_TASK
   | typeof TOOL_NAME_TEAM_STATUS
-  | typeof TOOL_NAME_TEAM_MESSAGE
+  | typeof TOOL_NAME_TEAM_MAIL
   | typeof TOOL_NAME_WAIT_AND_RESUME
   | typeof TOOL_NAME_DRAFT_SCHEDULE;
 
@@ -167,7 +171,7 @@ export type ToolName =
 export const STOP_TOOL_NAMES: readonly ToolName[] = [TOOL_NAME_COMPLETE] as const;
 
 /**
- * 核心工具集 — main-prompt.md 中 Triage Rules / Delivery Strategy 硬编码引用的工具。
+ * 核心工具集 — main-instructions.ts 中 Triage Rules / Delivery Strategy 硬编码引用的工具。
  * 每个 tier 的工具集必须包含全部核心工具，否则系统提示词的行为指令将无法被执行。
  */
 export const CORE_TOOL_NAMES = [
@@ -332,7 +336,7 @@ export const TOOL_CONFIG_METAS: readonly ToolConfigMeta[] = [
     label: "View Skill",
     description: "View skill documentation on demand when a task needs it",
     group: "advanced",
-    icon: "mdi:book-open-variant",
+    icon: "mdi:file-document-outline",
   },
   {
     key: TOOL_NAME_MEMORY,
@@ -456,7 +460,7 @@ export const TOOL_KEY_TO_NAMES: Record<string, readonly string[]> = {
     TOOL_NAME_TEAM_DISSOLVE,
     TOOL_NAME_TEAM_TASK,
     TOOL_NAME_TEAM_STATUS,
-    TOOL_NAME_TEAM_MESSAGE,
+    TOOL_NAME_TEAM_MAIL,
   ],
   [TOOL_NAME_WAIT_AND_RESUME]: [TOOL_NAME_WAIT_AND_RESUME],
   [TOOL_NAME_DRAFT_SCHEDULE]: [TOOL_NAME_DRAFT_SCHEDULE],

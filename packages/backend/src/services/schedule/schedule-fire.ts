@@ -1,23 +1,33 @@
 /**
- * Platform-agnostic schedule fire handler.
+ * Platform-agnostic "schedule fired" pipeline.
  *
- * Pipeline:
- *   1. Read schedule by id
- *   2. Skip if not found / not enabled
- *   3. Pre-flight quota check (optional)
- *   4. Invoke runAction — the platform-specific orchestration callback
- *   5. markRun with status + nextRunAt + failure count delta
- *   6. Auto-disable when consecutive failures cross threshold
+ * Two exports, both consumed at each platform's schedule-wiring seam:
  *
- * Server wires runAction to taskOrchestrator.execute + drain.
- * Desktop (future) wires runAction to its in-process orchestrator.
+ *   `createScheduleFireHandler(deps)` → the handler the scheduler calls
+ *   per fire. Pipeline:
+ *     1. Read schedule by id
+ *     2. Skip if not found / not enabled
+ *     3. Pre-flight quota check (optional)
+ *     4. Invoke `deps.runAction` — the platform-specific orchestration callback
+ *     5. markRun with status + nextRunAt + failure count delta
+ *     6. Auto-disable when consecutive failures cross threshold
+ *   Server wires runAction to taskOrchestrator.execute + drain.
+ *   Desktop (future) wires runAction to its in-process orchestrator.
+ *
+ *   `resolveScheduleFireTarget(taskService, input)` → shared helper that
+ *   each platform's runAction calls to turn a fire input into a
+ *   `{ targetTaskId, message }` pair:
+ *     - kind="continuation" → reuse parentTaskId, verify ownership
+ *     - kind="new_task"     → create a fresh task, tagged with scheduleId
+ *   Each transport then runs the agent its own way.
  */
 
-import type { Scheduler } from "../infra/scheduler";
-import type { Logger } from "../logger";
-import { noopLogger } from "../logger";
-import type { ScheduleRepository } from "../repositories/schedule-repository";
-import { computeNextRun } from "../utils/cron-next";
+import type { Scheduler } from "../../infra/scheduler";
+import type { Logger } from "../../logger";
+import { noopLogger } from "../../logger";
+import type { ScheduleRepository } from "../../repositories/schedule-repository";
+import { computeNextRun } from "../../utils/cron-next";
+import type { TaskServiceInstance } from "../task-service";
 
 export interface ScheduleRunActionInput {
   userId: string;
@@ -148,9 +158,7 @@ export function createScheduleFireHandler(deps: ScheduleFireDeps): ScheduleFireH
       // No drainPromise → row stays `running` until reconcile() sweeps it.
       if (drainPromise) {
         drainPromise
-          .then(() =>
-            deps.repo.updateRun(runId, { status: "success", errorMessage: null, failureDelta: "reset" }),
-          )
+          .then(() => deps.repo.updateRun(runId, { status: "success", errorMessage: null, failureDelta: "reset" }))
           .catch((err) => {
             const message = err instanceof Error ? err.message : String(err);
             log.error("schedule.run_drain_failed", { scheduleId, runId, taskId, error: message });
@@ -205,4 +213,50 @@ const ERROR_MAX_LEN = 500;
 function truncateError(msg: string): string {
   if (msg.length <= ERROR_MAX_LEN) return msg;
   return msg.slice(0, ERROR_MAX_LEN) + "…";
+}
+
+export interface ResolvedFireTarget {
+  targetTaskId: string;
+  message: {
+    id: string;
+    role: "user";
+    parts: [{ type: "text"; text: string }];
+    metadata: {
+      triggerSource: { kind: "schedule"; scheduleId: string; scheduleName: string };
+    };
+  };
+}
+
+export async function resolveScheduleFireTarget(
+  taskService: TaskServiceInstance,
+  input: ScheduleRunActionInput,
+): Promise<ResolvedFireTarget> {
+  const message = {
+    id: crypto.randomUUID(),
+    role: "user" as const,
+    parts: [{ type: "text" as const, text: input.prompt }] as [{ type: "text"; text: string }],
+    metadata: {
+      triggerSource: {
+        kind: "schedule" as const,
+        scheduleId: input.scheduleId,
+        scheduleName: input.scheduleName,
+      },
+    },
+  };
+
+  if (input.kind === "continuation") {
+    if (!input.parentTaskId) {
+      throw new Error("continuation schedule fired without parentTaskId");
+    }
+    // Verify parent still belongs to user; throws if missing → fire-handler records as failed.
+    await taskService.get(input.userId, input.parentTaskId);
+    return { targetTaskId: input.parentTaskId, message };
+  }
+
+  const { task } = await taskService.create(
+    input.userId,
+    { message, projectId: input.projectId ?? undefined },
+    { scheduleId: input.scheduleId },
+  );
+  return { targetTaskId: task.id, message };
 }

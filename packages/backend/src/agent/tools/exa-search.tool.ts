@@ -109,7 +109,7 @@ function mapCompanyResult(r: ExaRawResult): SearchCompaniesResult {
 
 // ── exa_people_search ──
 
-const EXA_PEOPLE_SEARCH_PROMPT = `### People Search: \`exa_people_search\`
+const EXA_PEOPLE_SEARCH_INSTRUCTIONS = `### People Search: \`exa_people_search\`
 
 Search for people (professionals, executives, researchers) using Exa's specialized index. Returns structured person data including work history. Synthesize results — never return raw search output.`;
 
@@ -128,7 +128,7 @@ const EXA_PEOPLE_SEARCH_DESCRIPTION = `Search for people using Exa's index of 1B
 
 export const exaPeopleSearchServerConfig: ServerToolConfig<typeof searchPeopleInputSchema, SearchPeopleOutput> = {
   ...exaPeopleSearchBaseConfig,
-  prompt: async () => EXA_PEOPLE_SEARCH_PROMPT,
+  prompt: async () => EXA_PEOPLE_SEARCH_INSTRUCTIONS,
   createTools: async () => ({
     [exaPeopleSearchBaseConfig.name]: tool({
       description: EXA_PEOPLE_SEARCH_DESCRIPTION,
@@ -154,7 +154,7 @@ export const exaPeopleSearchServerConfig: ServerToolConfig<typeof searchPeopleIn
 
 // ── exa_company_search ──
 
-const EXA_COMPANY_SEARCH_PROMPT = `### Company Search: \`exa_company_search\`
+const EXA_COMPANY_SEARCH_INSTRUCTIONS = `### Company Search: \`exa_company_search\`
 
 Search for companies using Exa's specialized index. Returns structured company data including financials, workforce, and headquarters. Synthesize results — never return raw search output.`;
 
@@ -174,7 +174,7 @@ const EXA_COMPANY_SEARCH_DESCRIPTION = `Search for companies using Exa's index o
 export const exaCompanySearchServerConfig: ServerToolConfig<typeof searchCompaniesInputSchema, SearchCompaniesOutput> =
   {
     ...exaCompanySearchBaseConfig,
-    prompt: async () => EXA_COMPANY_SEARCH_PROMPT,
+    prompt: async () => EXA_COMPANY_SEARCH_INSTRUCTIONS,
     createTools: async () => ({
       [exaCompanySearchBaseConfig.name]: tool({
         description: EXA_COMPANY_SEARCH_DESCRIPTION,

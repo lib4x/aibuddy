@@ -14,10 +14,7 @@ vi.mock("../index", () => ({
     findInScopes: vi.fn(),
     readFile: vi.fn(),
   },
-  defaultSkillScopes: (userId: string) => [
-    { kind: "system" as const },
-    { kind: "user" as const, userId },
-  ],
+  defaultSkillScopes: (userId: string) => [{ kind: "system" as const }, { kind: "user" as const, userId }],
   buildSkillAuditEvent: (event: Record<string, unknown>) => ({ ...event, timestamp: Date.now() }),
   emitSkillAuditEvent: (log: Logger, event: Record<string, unknown>) => {
     const { type, ...rest } = event as { type: string };
@@ -58,9 +55,7 @@ function makeLog(): CapturedLog {
   return { log, events };
 }
 
-function makeContext(
-  opts: Partial<{ killSwitch: boolean; toolKeys: string[] }> = {},
-): ZapvolContext {
+function makeContext(opts: Partial<{ killSwitch: boolean; toolKeys: string[] }> = {}): ZapvolContext {
   const sandbox = {
     type: "node" as const,
     capabilities: { shell: true },

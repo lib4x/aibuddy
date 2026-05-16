@@ -9,6 +9,12 @@ export type { ToolDiscoveryPool, DiscoverableToolEntry } from "./tool-discovery"
 export { createAgent } from "./create-agent";
 export { runAgentRound, type AgentRoundResult } from "./agent-round";
 export { toUIMessageStream } from "./agent-ui-stream";
+export {
+  runAgentTurn,
+  type RunAgentTurnParams,
+  type RunAgentTurnResult,
+  type ContextWaitAndResume,
+} from "./run-agent-turn";
 
 // Model
 export { createModel, createCachedInstructions, applyCacheControl, type ProviderKey } from "./model";
@@ -17,13 +23,18 @@ export { createModel, createCachedInstructions, applyCacheControl, type Provider
 export { aiGenerateText, aiStreamText, aiGenerateStructured, aiStreamStructured } from "./ai";
 export type { AIGenerateTextParams, AIGenerateTextResult, AIStructuredParams, AIStructuredResult } from "./ai";
 
-// Prompts
+// Instructions (system-level guidance — stable, cache-friendly)
 export { promptRegistry } from "./prompt-registry";
-export { MAIN_PROMPT } from "./prompts/main-prompt";
-export { TASK_PROMPT } from "./prompts/task-prompt";
-export { TEAM_MEMBER_PROMPT } from "./prompts/team-member-prompt";
+export { MAIN_INSTRUCTIONS } from "./prompts/main-instructions";
+export { TASK_INSTRUCTIONS } from "./prompts/task-instructions";
+export { TEAM_MEMBER_INSTRUCTIONS } from "./prompts/team-member-instructions";
+export {
+  NEVER_DELEGATE_UNDERSTANDING,
+  TASK_VS_TODOS_ANCHOR,
+  TEAM_TASK_ROUTING_ANCHOR,
+} from "./prompts/routing-anchors";
 export { interpolatePrompt } from "./prompts/interpolate";
-export { TITLE_PROMPT } from "./prompts/title-prompt";
+export { TITLE_INSTRUCTIONS } from "./prompts/title-instructions";
 
 // Tools
 export {
@@ -61,12 +72,18 @@ export { isContextLengthError, describeContextLength } from "./errors";
 
 // Memory
 export { createMemoryService, type MemoryServiceInstance } from "./memory";
-export { MEMORY_PARTIAL, MEMORY_TOOL_PROMPT } from "./memory";
+export { MEMORY_PARTIAL, MEMORY_TOOL_INSTRUCTIONS } from "./memory";
 export { extractMemories, type MemoryExtractionParams } from "./memory";
 
 // Skills
 export {
   skillRegistry,
+  defaultSkillScopes,
+  parseSkillFromRaw,
+  stripFrontmatter,
+  isValidSkillName,
+  unzipToSkillFiles,
+  UnzipError,
   filterByAllowedTools,
   findUnmetTools,
   resolveTrustLevel,
@@ -77,6 +94,11 @@ export {
   buildSkillAuditEvent,
   type SkillMetadata,
   type SkillRegistry,
+  type SkillRegistryDeps,
+  type SkillListOptions,
+  type ParseSkillResult,
+  type UnzipErrorCode,
+  type UnzipOptions,
   type TrustLevel,
   type ActivationRecord,
   type CreateSkillActivationsOptions,

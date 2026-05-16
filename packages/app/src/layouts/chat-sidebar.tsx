@@ -10,7 +10,14 @@ import { AgentAvatar } from "@/components/agent-avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
-import { SidebarContent, SidebarMenu, SidebarMenuButton, SidebarMenuItem } from "@/components/ui/sidebar";
+import {
+  SidebarContent,
+  SidebarGroup,
+  SidebarGroupContent,
+  SidebarMenu,
+  SidebarMenuButton,
+  SidebarMenuItem,
+} from "@/components/ui/sidebar";
 import { usePlatform } from "@/context/platform-context";
 import { useRouter } from "@/context/router-context";
 import { useChatList } from "@/hooks/queries/use-chat";
@@ -54,9 +61,10 @@ function ChatItem({ chat, isActive, onSelect }: { chat: ChatConversation; isActi
   return (
     <SidebarMenuItem className="min-w-0">
       <SidebarMenuButton
+        size="sm"
         isActive={isActive}
         onClick={onSelect}
-        className={cn("h-7 items-center", COLLAPSED_BUTTON_CLS)}
+        className={cn(COLLAPSED_BUTTON_CLS)}
         tooltip={displayName}
       >
         <AgentAvatar
@@ -102,9 +110,10 @@ function ChannelItem({
   return (
     <SidebarMenuItem className="min-w-0">
       <SidebarMenuButton
+        size="sm"
         isActive={isActive}
         onClick={onSelect}
-        className={cn("h-7 items-center", COLLAPSED_BUTTON_CLS)}
+        className={cn(COLLAPSED_BUTTON_CLS)}
         tooltip={`#${chat.slug ?? displayName}`}
       >
         <Icon icon="mdi:pound" className="text-muted-foreground size-4 shrink-0" />
@@ -129,9 +138,12 @@ function ChannelItem({
   );
 }
 
+// Section header — Slack-style: 12px semibold uppercase with modest tracking.
+// Bigger than the 10px shadcn default so users actually anchor on "Channels" /
+// "Direct messages" as nav landmarks instead of scanning past them.
 function SectionHeader({ label, action }: { label: string; action?: React.ReactNode }) {
   return (
-    <div className="text-muted-foreground flex items-center justify-between px-3 pt-3 pb-1 text-[11px] font-semibold tracking-wide uppercase group-data-[collapsible=icon]:hidden">
+    <div className="text-muted-foreground flex items-center justify-between px-4 pb-1 text-xs font-semibold tracking-wide uppercase group-data-[collapsible=icon]:hidden">
       <span>{label}</span>
       {action}
     </div>
@@ -194,9 +206,11 @@ export function ChatSidebar() {
           <EmptyState icon="mdi:message-outline" messageKey="sidebar.noChats" />
         ) : (
           <>
-            {/* Channels section — web only */}
+            {/* Channels — SidebarGroup wrapper gives the same vertical rhythm
+                task-sidebar's TaskGroup uses (py-1 outer + SidebarMenu gap-0
+                inner), so chat / task sidebars look consistent. Web only. */}
             {channelsEnabled && (
-              <>
+              <SidebarGroup className="py-1">
                 <SectionHeader
                   label={t("sidebar.channels")}
                   action={
@@ -210,10 +224,35 @@ export function ChatSidebar() {
                     </button>
                   }
                 />
-                {channels.length > 0 ? (
-                  <SidebarMenu className="gap-0 px-2 group-data-[collapsible=icon]:px-1">
-                    {channels.map((chat) => (
-                      <ChannelItem
+                <SidebarGroupContent>
+                  {channels.length > 0 ? (
+                    <SidebarMenu className="gap-0.5">
+                      {channels.map((chat) => (
+                        <ChannelItem
+                          key={chat.id}
+                          chat={chat}
+                          isActive={pathname === `/chats/${chat.id}`}
+                          onSelect={() => handleSelect(chat.id)}
+                        />
+                      ))}
+                    </SidebarMenu>
+                  ) : (
+                    <p className="text-muted-foreground px-4 py-1 text-xs group-data-[collapsible=icon]:hidden">
+                      {t("sidebar.noChannels")}
+                    </p>
+                  )}
+                </SidebarGroupContent>
+              </SidebarGroup>
+            )}
+
+            {/* Direct messages */}
+            {directs.length > 0 && (
+              <SidebarGroup className="py-1">
+                <SectionHeader label={t("sidebar.directMessages")} />
+                <SidebarGroupContent>
+                  <SidebarMenu className="gap-0.5">
+                    {directs.map((chat) => (
+                      <ChatItem
                         key={chat.id}
                         chat={chat}
                         isActive={pathname === `/chats/${chat.id}`}
@@ -221,29 +260,8 @@ export function ChatSidebar() {
                       />
                     ))}
                   </SidebarMenu>
-                ) : (
-                  <p className="text-muted-foreground px-3 py-1 text-xs group-data-[collapsible=icon]:hidden">
-                    {t("sidebar.noChannels")}
-                  </p>
-                )}
-              </>
-            )}
-
-            {/* Direct messages section */}
-            {directs.length > 0 && (
-              <>
-                <SectionHeader label={t("sidebar.directMessages")} />
-                <SidebarMenu className="gap-0 px-2 group-data-[collapsible=icon]:px-1">
-                  {directs.map((chat) => (
-                    <ChatItem
-                      key={chat.id}
-                      chat={chat}
-                      isActive={pathname === `/chats/${chat.id}`}
-                      onSelect={() => handleSelect(chat.id)}
-                    />
-                  ))}
-                </SidebarMenu>
-              </>
+                </SidebarGroupContent>
+              </SidebarGroup>
             )}
           </>
         )}

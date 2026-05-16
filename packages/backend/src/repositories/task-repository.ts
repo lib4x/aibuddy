@@ -25,12 +25,29 @@ export interface TaskCreateExtras {
   scheduleId?: string;
 }
 
+/** Reconciler 用的轻量视图 —— 只包含判断"是否僵尸"所需字段,避免拉全表。 */
+export interface ActiveTaskSnapshot {
+  id: string;
+  userId: string;
+  /** epoch ms,用于 Redis 不可用时的时间戳兜底判定。 */
+  updatedAt: number;
+}
+
 export interface TaskRepository {
   // -- CRUD --
   list(userId: string, projectId?: string): Promise<Task[]>;
   get(userId: string, taskId: string): Promise<TaskDetail | null>;
+  /** 查询全平台 isActive=true 的任务(给 reconciler 扫僵尸用)。不分用户。 */
+  listActive(): Promise<ActiveTaskSnapshot[]>;
   create(userId: string, data: CreateTaskInput, extras?: TaskCreateExtras): Promise<CreateTaskData>;
-  update(taskId: string, data: Partial<UpdateTaskInput> & { isActive?: boolean }): Promise<TaskDetail>;
+  update(
+    taskId: string,
+    data: Partial<UpdateTaskInput> & {
+      isActive?: boolean;
+      /** Set to a Date / epoch ms to mark task as waiting for user input. Set to null to clear. */
+      awaitingUserInputAt?: Date | number | null;
+    },
+  ): Promise<TaskDetail>;
   remove(taskId: string): Promise<void>;
   getMessages(taskId: string, options?: { limit?: number; afterSequence?: number }): Promise<MessageData[]>;
   insertUserMessage(taskId: string, content: string, currentMessageCount: number): Promise<{ sequenceNumber: number }>;

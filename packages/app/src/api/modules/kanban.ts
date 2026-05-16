@@ -36,8 +36,7 @@ export function createKanbanModule(request: RequestFn) {
         body: JSON.stringify(input),
       }),
 
-    removeBoard: (boardId: string) =>
-      request<void>(`/api/kanban/boards/${boardId}`, { method: "DELETE" }),
+    removeBoard: (boardId: string) => request<void>(`/api/kanban/boards/${boardId}`, { method: "DELETE" }),
 
     createCard: (input: CreateCardInput) =>
       request<KanbanCard>("/api/kanban/cards", {

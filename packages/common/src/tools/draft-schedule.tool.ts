@@ -18,12 +18,7 @@ import { cronPresetDataSchema, cronPresetSchema } from "../schemas/schedule";
 import type { BaseToolConfig } from "../types/tool";
 
 export const draftScheduleInputSchema = z.object({
-  name: z
-    .string()
-    .trim()
-    .min(1)
-    .max(100)
-    .describe("Short, human-readable name for the schedule (≤100 chars)."),
+  name: z.string().trim().min(1).max(100).describe("Short, human-readable name for the schedule (≤100 chars)."),
   prompt: z
     .string()
     .trim()
@@ -61,9 +56,7 @@ export const draftScheduleInputSchema = z.object({
   agentId: z
     .string()
     .optional()
-    .describe(
-      "Which agent runs the scheduled task. Optional — if absent, the user picks in the confirmation card.",
-    ),
+    .describe("Which agent runs the scheduled task. Optional — if absent, the user picks in the confirmation card."),
   failureThreshold: z
     .number()
     .int()

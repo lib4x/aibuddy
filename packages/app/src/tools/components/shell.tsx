@@ -184,7 +184,7 @@ export const ShellComponent = ({
         ) : isExecuting ? (
           <>
             <span className="flex items-center gap-1.5">
-              <RefreshCcw className="text-primary h-3 w-3 animate-spin" />
+              <RefreshCcw className="text-muted-foreground h-3 w-3 animate-spin" />
               Executing...
             </span>
             <span>Shell</span>

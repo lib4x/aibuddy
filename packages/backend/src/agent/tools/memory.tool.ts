@@ -12,7 +12,7 @@ import { tool, zodSchema } from "ai";
 import { recallMemorySchema, saveMemorySchema } from "@zapvol/common";
 
 import type { ZapvolContext } from "../context";
-import { createMemoryService, MEMORY_TOOL_PROMPT } from "../memory";
+import { createMemoryService, MEMORY_TOOL_INSTRUCTIONS } from "../memory";
 import type { ServerToolConfig } from "./types";
 
 export const memoryServerConfig: ServerToolConfig = {
@@ -20,7 +20,7 @@ export const memoryServerConfig: ServerToolConfig = {
 
   prompt: async (context: ZapvolContext) => {
     if (!context.memorySandbox) return "";
-    return MEMORY_TOOL_PROMPT;
+    return MEMORY_TOOL_INSTRUCTIONS;
   },
 
   createTools: async (context: ZapvolContext) => {

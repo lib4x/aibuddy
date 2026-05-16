@@ -30,7 +30,7 @@ import type { ZapvolContext } from "../context";
 import { compactFilesystemOutput } from "./filesystem.compact";
 import type { ServerToolConfig } from "./types";
 
-const FILESYSTEM_PROMPT = `### Filesystem Tools \`ls\`, \`read_file\`, \`write_file\`, \`edit_file\`, \`glob\`, \`grep\`
+const FILESYSTEM_INSTRUCTIONS = `### Filesystem Tools \`ls\`, \`read_file\`, \`write_file\`, \`edit_file\`, \`glob\`, \`grep\`
 
 You have access to a filesystem which you can interact with using these tools. Always use **absolute paths** in the
 format shown in the **Execution Environment** section.
@@ -54,7 +54,7 @@ export const filesystemServerConfig: ServerToolConfig<
 > = {
   name: TOOL_NAME_FILESYSTEM,
   requiredCapabilities: ["fileOps"],
-  prompt: async () => FILESYSTEM_PROMPT,
+  prompt: async () => FILESYSTEM_INSTRUCTIONS,
 
   createTools: async () => ({
     [TOOL_NAME_LS]: tool({

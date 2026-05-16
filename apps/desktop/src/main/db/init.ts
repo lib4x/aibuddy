@@ -279,9 +279,7 @@ export function initDatabase() {
   try {
     sqlite.exec(`ALTER TABLE user_skill RENAME TO user_skill_setting`);
     sqlite.exec(`DROP INDEX IF EXISTS user_skill_name_source_idx`);
-    sqlite.exec(
-      `CREATE INDEX IF NOT EXISTS user_skill_setting_name_source_idx ON user_skill_setting (name, source)`,
-    );
+    sqlite.exec(`CREATE INDEX IF NOT EXISTS user_skill_setting_name_source_idx ON user_skill_setting (name, source)`);
   } catch {
     // Already renamed
   }

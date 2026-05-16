@@ -32,7 +32,7 @@ import {
 import type { ZapvolContext } from "../context";
 import type { ServerToolConfig } from "./types";
 
-const KANBAN_TOOL_PROMPT = `### Kanban — \`kanban_*\` (5 tools)
+const KANBAN_TOOL_INSTRUCTIONS = `### Kanban — \`kanban_*\` (5 tools)
 
 You can read and write to typed-fields kanban boards. Boards are domain-specific
 (e.g. an HR Candidate Pipeline for an executive search engagement); each board
@@ -80,7 +80,7 @@ export const kanbanServerConfig: ServerToolConfig = {
 
   prompt: async (context: ZapvolContext) => {
     if (!context.kanbanService) return "";
-    return KANBAN_TOOL_PROMPT;
+    return KANBAN_TOOL_INSTRUCTIONS;
   },
 
   createTools: async (context: ZapvolContext) => {
@@ -180,7 +180,10 @@ export const kanbanServerConfig: ServerToolConfig = {
     if (toolName === TOOL_NAME_KANBAN_LIST_BOARDS) {
       const boards = (o.boards as Array<{ id: string; name: string; templateKey: string | null }>) ?? [];
       return {
-        output: { boardCount: boards.length, boards: boards.map((b) => ({ id: b.id, name: b.name, templateKey: b.templateKey })) },
+        output: {
+          boardCount: boards.length,
+          boards: boards.map((b) => ({ id: b.id, name: b.name, templateKey: b.templateKey })),
+        },
       };
     }
     return undefined;

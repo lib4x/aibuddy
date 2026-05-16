@@ -1,7 +1,6 @@
 import "dotenv/config";
 
 import path from "node:path";
-
 import { serve } from "@hono/node-server";
 import { createNodeWebSocket } from "@hono/node-ws";
 import { Hono } from "hono";
@@ -31,11 +30,11 @@ import { browserBridgePool } from "@/infra/browser-bridge-pool";
 import { createDevBrowserPairingValidator } from "@/infra/browser-pairing";
 import { createR2SkillStorage } from "@/infra/r2-skill-storage";
 import { createRedisSkillMetaCache } from "@/infra/redis-skill-meta-cache";
-import { createSkillRepository } from "@/repositories/skill-repository";
 import { pinoLogger } from "@/middleware/pino-logger";
 import { requestContext } from "@/middleware/request-context";
 import { createAgentRepository } from "@/repositories/agent-repository";
 import { createCreditRepository } from "@/repositories/credit-repository";
+import { createSkillRepository } from "@/repositories/skill-repository";
 import { createTaskRepository } from "@/repositories/task-repository";
 import adminRoute from "@/routes/admin";
 import adminQueuesRoute from "@/routes/admin-queues";
@@ -55,6 +54,7 @@ import projectRoute from "@/routes/projects";
 import { createSchedulesRoute } from "@/routes/schedules";
 import skillRoute from "@/routes/skills";
 import taskRoute, { taskOrchestrator } from "@/routes/tasks";
+import { createTeamsRoute } from "@/routes/teams";
 import uploadRoute from "@/routes/upload";
 import userRoute from "@/routes/users";
 import { createWsHandler } from "@/routes/ws";
@@ -243,6 +243,7 @@ app.route(
   "/api/schedules",
   createSchedulesRoute({ scheduleService: scheduleSubsystem.service, fireHandler: scheduleSubsystem.fireHandler }),
 );
+app.route("/api/teams", createTeamsRoute({ db }));
 app.route("/admin/queues", adminQueuesRoute);
 
 const server = serve({ fetch: app.fetch, port: 8001 }, () => {

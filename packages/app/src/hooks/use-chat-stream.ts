@@ -21,6 +21,8 @@ import { readUIMessageStream, type UIMessage, type UIMessageChunk } from "ai";
 
 import type { ChatMessageItem, WsServerMessage, ZapvolMessagePart } from "@zapvol/common";
 
+import { useTeamActions } from "@/stores/team-store";
+
 import { useWebSocket, useWsMessage, useWsRoom, type WsStatus } from "./use-websocket";
 
 // ============================================================================
@@ -192,6 +194,10 @@ export function useChatStream(conversationId: string | undefined) {
   const [state, dispatch] = useReducer(reducer, initialState);
   const queryClient = useQueryClient();
   const prevStatusRef = useRef<WsStatus>(wsStatus);
+  // Team state sinks — feeds teamStore from WS events so TeamPanel can mirror
+  // backend transitions in real time, independently of team_status invocations.
+  // useTeamActions uses useShallow so these references are stable across renders.
+  const { replaceMemberParts, updateTask, updateMember, updateTeam } = useTeamActions();
 
   // Stream session ref — holds the ReadableStream controller for the active
   // agent-streaming message. WS chat:stream:frame chunks get enqueued here;
@@ -399,6 +405,55 @@ export function useChatStream(conversationId: string | undefined) {
             });
             break;
 
+          case "team:member-part":
+            // Live per-member snapshot from a team member's stream. Backend
+            // ran readUIMessageStream → broadcast latest assembled parts on
+            // every yield, so the payload is a complete state replacement
+            // (no chunk assembly needed here). TeamPanel re-renders the
+            // affected member's feed in real time. No-op if the team isn't
+            // in store yet (e.g. parts arrive before team_create card mounts).
+            replaceMemberParts(msg.teamId, msg.memberId, msg.parts);
+            break;
+
+          case "team:state-update": {
+            // PG state transition (task/member/team) → mirror into the store.
+            // This is the realtime sync channel that fills the gap between
+            // team_status calls (rate-limited per Lead's per-run cap), so
+            // task/member status in the panel reflects DB without waiting.
+            const { teamId, kind, taskId, memberId, status, resultSummary, failureReason } = msg;
+            switch (kind) {
+              case "task_created":
+              case "task_claimed":
+              case "task_completed":
+              case "task_failed":
+                if (taskId && status) {
+                  updateTask(teamId, taskId, {
+                    status: status as Parameters<typeof updateTask>[2]["status"],
+                    ...(memberId && { assignedTo: memberId }),
+                    ...(resultSummary && { resultSummary }),
+                    ...(failureReason && { failureReason }),
+                  });
+                }
+                break;
+              case "member_status_changed":
+                if (memberId && status) {
+                  updateMember(teamId, memberId, {
+                    status: status as Parameters<typeof updateMember>[2]["status"],
+                  });
+                }
+                break;
+              case "team_dissolved":
+                updateTeam(teamId, { status: "completed" });
+                break;
+              case "mail_sent":
+                // Frontend tracks this via pendingMessages snapshot from
+                // team_status; no per-mail counter here yet. Could be added
+                // by incrementing a numeric in store.
+                break;
+            }
+            break;
+          }
+
           case "error":
             if (conversationId) {
               dispatch({ type: "ERROR", conversationId });
@@ -406,7 +461,7 @@ export function useChatStream(conversationId: string | undefined) {
             break;
         }
       },
-      [conversationId, queryClient, startStream, closeStream],
+      [conversationId, queryClient, startStream, closeStream, replaceMemberParts, updateTask, updateMember, updateTeam],
     ),
   );
 

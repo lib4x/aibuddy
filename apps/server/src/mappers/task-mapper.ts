@@ -12,11 +12,14 @@ export function toTask(row: TaskRow): Task {
     id: row.id,
     title: row.title ?? null,
     messageCount: row.messageCount,
-    isRunning: false,
+    // 真正"compute 在跑"才算 running —— HITL 等待时 isActive 仍为 true 但不应转圈,
+    // 由 awaitingUserInputAt 自己的徽章承担可视化。
+    isRunning: row.isActive && row.awaitingUserInputAt == null,
     isPinned: row.isPinned,
     createdAt: row.createdAt.getTime(),
     updatedAt: row.updatedAt.getTime(),
     scheduleId: row.scheduleId ?? null,
+    awaitingUserInputAt: row.awaitingUserInputAt?.getTime() ?? null,
   };
 }
 
@@ -33,6 +36,7 @@ export function toTaskDetail(row: TaskRow): TaskDetail {
     updatedAt: row.updatedAt.getTime(),
     lastMessageAt: row.lastMessageAt?.getTime(),
     scheduleId: row.scheduleId ?? null,
+    awaitingUserInputAt: row.awaitingUserInputAt?.getTime() ?? null,
   };
 }
 

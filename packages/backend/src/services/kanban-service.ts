@@ -74,9 +74,7 @@ export function createKanbanService(repo: KanbanRepository, log: Logger = noopLo
       .sort((a, b) => a.position - b.position)
       .map((c) => c.id);
     const insertAt =
-      targetPosition === undefined
-        ? remainingIds.length
-        : Math.max(0, Math.min(targetPosition, remainingIds.length));
+      targetPosition === undefined ? remainingIds.length : Math.max(0, Math.min(targetPosition, remainingIds.length));
     remainingIds.splice(insertAt, 0, movingCardId);
     return remainingIds.map((id, idx) => ({ cardId: id, position: idx }));
   }

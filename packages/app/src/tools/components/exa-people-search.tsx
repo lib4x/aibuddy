@@ -1,12 +1,10 @@
 "use client";
 
-import { ExternalLink, FileText, Globe, MapPin, User } from "lucide-react";
-import { useTranslation } from "react-i18next";
+import { ExternalLink, Globe, MapPin, User } from "lucide-react";
 
-import type { ToolComponentProps, ToolInlineComponentProps } from "@zapvol/common";
+import type { ToolComponentProps } from "@zapvol/common";
 import type { SearchPeopleOutput, SearchPeopleResult } from "@zapvol/common/tools/exa-search.tool";
 
-import { ToolActivityCard, ToolActivityChip } from "@/components/ai-elements/tool-activity-card";
 import {
   ToolBarHeader,
   ToolHeaderSearch,
@@ -41,7 +39,7 @@ function PersonResultItem({ result }: { result: SearchPeopleResult }) {
       <div className="flex gap-3">
         {/* Avatar */}
         <Avatar size="default" className="mt-0.5 shrink-0">
-          <AvatarFallback className="bg-primary/10 text-primary text-xs">
+          <AvatarFallback className="bg-muted text-muted-foreground text-xs">
             {person?.name ? getInitials(person.name) : <User className="size-4" />}
           </AvatarFallback>
         </Avatar>
@@ -190,44 +188,5 @@ export function SearchPeopleComponent({ part }: ToolComponentProps<SearchPeopleO
         </span>
       </ToolStatusBar>
     </ToolRoot>
-  );
-}
-
-// ── Inline Component (T2 ToolActivityCard) ──
-
-export function SearchPeopleInline({ part }: ToolInlineComponentProps) {
-  const { t } = useTranslation("common");
-  const input = part.input as { query?: string } | undefined;
-  const output = part.output as SearchPeopleOutput | undefined;
-  const query = input?.query;
-  const results = output?.results ?? [];
-
-  const isLoading = part.state === "input-streaming" || part.state === "input-available";
-  const isError = part.state === "output-error" || part.state === "output-denied";
-
-  const secondary = isError
-    ? t("tools.search.error", { defaultValue: "Search failed" })
-    : isLoading
-      ? t("tools.search.searching", { defaultValue: "Searching…" })
-      : results.length > 0
-        ? t("tools.search.foundPeople", { count: results.length, defaultValue: "{{count}} people" })
-        : t("tools.search.noResults", { defaultValue: "No results" });
-
-  return (
-    <ToolActivityCard
-      part={part}
-      icon={<User className="size-3.5" />}
-      tone="primary"
-      actionLabel={t("tools.search.people", { defaultValue: "People search" })}
-      primary={query ? `“${query}”` : undefined}
-      secondary={secondary}
-      pills={
-        !isLoading && !isError && results.length > 0
-          ? results
-              .slice(0, 3)
-              .map((r, i) => <ToolActivityChip key={i} label={r.person?.name ?? r.title ?? "—"} />)
-          : undefined
-      }
-    />
   );
 }

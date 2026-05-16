@@ -25,7 +25,7 @@ import {
 
 import type { ServerToolConfig } from "./types";
 
-const DRAFT_SCHEDULE_TOOL_PROMPT = `### Recurring schedule: \`draft_schedule\`
+const DRAFT_SCHEDULE_TOOL_INSTRUCTIONS = `### Recurring schedule: \`draft_schedule\`
 
 Use when the user expresses a recurring or future-time intent ("每天 X", "每周一 X", "每月初 X", "明早 9 点 X")
 that should fire NEW tasks across days/weeks.
@@ -76,7 +76,7 @@ Do NOT call draft_schedule repeatedly without intervening user input — let the
 
 export const draftScheduleServerConfig: ServerToolConfig<typeof draftScheduleInputSchema, DraftScheduleOutput> = {
   ...draftScheduleBaseConfig,
-  prompt: async () => DRAFT_SCHEDULE_TOOL_PROMPT,
+  prompt: async () => DRAFT_SCHEDULE_TOOL_INSTRUCTIONS,
   createTools: async () => ({
     [draftScheduleBaseConfig.name]: tool({
       description: DRAFT_SCHEDULE_DESCRIPTION,

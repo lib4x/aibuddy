@@ -1,8 +1,8 @@
 "use client";
 
 import { useMemo } from "react";
-import { useTranslation } from "react-i18next";
 import { FileText } from "lucide-react";
+import { useTranslation } from "react-i18next";
 
 import type { ToolComponentProps } from "@zapvol/common";
 
@@ -61,11 +61,6 @@ export function ViewSkillComponent({ part }: ToolComponentProps) {
       t("tools.skill.resource", { defaultValue: "resource" });
 
   return (
-    <ToolCompactRow
-      part={part}
-      icon={<FileText className="size-3.5" />}
-      primary={skillName}
-      secondary={secondary}
-    />
+    <ToolCompactRow part={part} icon={<FileText className="size-3.5" />} primary={skillName} secondary={secondary} />
   );
 }

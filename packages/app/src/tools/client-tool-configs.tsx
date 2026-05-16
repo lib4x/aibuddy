@@ -41,7 +41,6 @@ import {
   PlusCircle,
   Search,
   SearchCheck,
-  Sparkles,
   SquarePen,
   Terminal,
   User,
@@ -52,10 +51,9 @@ import {
 import { TOOL_CONFIG_METAS, TOOL_KEY_TO_NAMES } from "@zapvol/common";
 import type { ToolComponentProps, ToolDisplayMode, ZapvolToolPart } from "@zapvol/common";
 
+import { cn, formatBytes, getToolPhase, humanDelay, truncate } from "@/lib/utils";
 import { type ToolActivityTone } from "@/components/ai-elements/tool-activity-card";
 import { ToolGridBody, ToolGridCell } from "@/components/ai-elements/tool-grid";
-import { cn, formatBytes, getToolPhase, humanDelay, truncate } from "@/lib/utils";
-
 import { AskUserQuestionFormPanel, AskUserQuestionInlineComponent } from "@/tools/components/ask-user-question";
 import { CompleteInlineComponent } from "@/tools/components/complete";
 import { ConfirmInlineComponent, ConfirmInputControl } from "@/tools/components/confirm";
@@ -79,14 +77,10 @@ import { ReflectComponent } from "@/tools/components/reflect";
 import { ShellComponent } from "@/tools/components/shell";
 import { TaskComponent } from "@/tools/components/task";
 import { TavilySearchComponent } from "@/tools/components/tavily-search";
-import { ViewSkillComponent } from "@/tools/components/view-skill";
-import {
-  TeamDissolveInline,
-  TeamMessageInline,
-  TeamTaskInline,
-} from "@/tools/components/team-inline";
+import { TeamDissolveInline, TeamMessageInline, TeamTaskInline } from "@/tools/components/team-inline";
 import { TeamCreateComponent, TeamCreateInline } from "@/tools/components/team-spawn";
 import { TeamStatusInline } from "@/tools/components/team-status";
+import { ViewSkillComponent } from "@/tools/components/view-skill";
 import { WriteTodosComponent } from "@/tools/components/write-todos";
 
 // ── Filesystem body bits ──────────────────────────────────────
@@ -116,15 +110,7 @@ function CodePreview({ content, maxLines = 5 }: { content: string; maxLines?: nu
 }
 
 /** Two-block mini diff: removed lines (red) + added lines (green), capped. */
-function MiniDiff({
-  oldStr,
-  newStr,
-  maxPerSide = 3,
-}: {
-  oldStr: string;
-  newStr: string;
-  maxPerSide?: number;
-}) {
+function MiniDiff({ oldStr, newStr, maxPerSide = 3 }: { oldStr: string; newStr: string; maxPerSide?: number }) {
   const oldLines = oldStr.split("\n");
   const newLines = newStr.split("\n");
   const oldVisible = oldLines.slice(0, maxPerSide);
@@ -134,19 +120,19 @@ function MiniDiff({
   return (
     <div className="-mx-3.5 font-mono text-[11px] leading-snug">
       {oldVisible.map((line, i) => (
-        <div key={`-${i}`} className="bg-red-500/10 truncate px-3.5 text-red-700 dark:text-red-400">
-          <span className="text-red-500/60 inline-block w-3 select-none">-</span>
+        <div key={`-${i}`} className="truncate bg-red-500/10 px-3.5 text-red-700 dark:text-red-400">
+          <span className="inline-block w-3 text-red-500/60 select-none">-</span>
           {line || " "}
         </div>
       ))}
-      {oldTruncated && <div className="text-red-500/60 px-3.5 select-none">  …</div>}
+      {oldTruncated && <div className="px-3.5 text-red-500/60 select-none"> …</div>}
       {newVisible.map((line, i) => (
-        <div key={`+${i}`} className="bg-green-500/10 truncate px-3.5 text-green-700 dark:text-green-400">
-          <span className="text-green-500/60 inline-block w-3 select-none">+</span>
+        <div key={`+${i}`} className="truncate bg-green-500/10 px-3.5 text-green-700 dark:text-green-400">
+          <span className="inline-block w-3 text-green-500/60 select-none">+</span>
           {line || " "}
         </div>
       ))}
-      {newTruncated && <div className="text-green-500/60 px-3.5 select-none">  …</div>}
+      {newTruncated && <div className="px-3.5 text-green-500/60 select-none"> …</div>}
     </div>
   );
 }
@@ -338,9 +324,7 @@ export const clientToolConfigs: Record<string, ClientToolConfig> = {
     panelComponent: FsReadFileComponent,
     toCard: (part, { t }) => {
       const input = part.input as { path?: string } | undefined;
-      const output = part.output as
-        | { content?: string; linesRead?: number; totalLines?: number }
-        | undefined;
+      const output = part.output as { content?: string; linesRead?: number; totalLines?: number } | undefined;
       const { isLoading, isError } = getToolPhase(part.state);
       const summary =
         output?.linesRead != null
@@ -350,9 +334,7 @@ export const clientToolConfigs: Record<string, ClientToolConfig> = {
         !isLoading && !isError && output?.content ? (
           <div>
             <CodePreview content={output.content} maxLines={5} />
-            {summary && (
-              <p className="text-muted-foreground/70 mt-2 text-right text-[11px] leading-snug">{summary}</p>
-            )}
+            {summary && <p className="text-muted-foreground/70 mt-2 text-right text-[11px] leading-snug">{summary}</p>}
           </div>
         ) : !isLoading && !isError && summary ? (
           <p className="text-muted-foreground/70 text-right text-[11px] leading-snug">{summary}</p>
@@ -386,9 +368,7 @@ export const clientToolConfigs: Record<string, ClientToolConfig> = {
         !isLoading && !isError && input?.content ? (
           <div>
             <CodePreview content={input.content} maxLines={5} />
-            {summary && (
-              <p className="text-muted-foreground/70 mt-2 text-right text-[11px] leading-snug">{summary}</p>
-            )}
+            {summary && <p className="text-muted-foreground/70 mt-2 text-right text-[11px] leading-snug">{summary}</p>}
           </div>
         ) : !isLoading && !isError && summary ? (
           <p className="text-muted-foreground/70 text-right text-[11px] leading-snug">{summary}</p>
@@ -409,9 +389,7 @@ export const clientToolConfigs: Record<string, ClientToolConfig> = {
     expand: "panel",
     panelComponent: FsEditFileComponent,
     toCard: (part, { t }) => {
-      const input = part.input as
-        | { path?: string; old_string?: string; new_string?: string }
-        | undefined;
+      const input = part.input as { path?: string; old_string?: string; new_string?: string } | undefined;
       const output = part.output as { operationsApplied?: number; linesChanged?: number } | undefined;
       const { isLoading, isError } = getToolPhase(part.state);
       const ops = output?.operationsApplied;
@@ -428,14 +406,8 @@ export const clientToolConfigs: Record<string, ClientToolConfig> = {
       const bodyExtra =
         !isLoading && !isError && (input?.old_string || input?.new_string) ? (
           <div>
-            <MiniDiff
-              oldStr={input.old_string ?? ""}
-              newStr={input.new_string ?? ""}
-              maxPerSide={3}
-            />
-            {summary && (
-              <p className="text-muted-foreground/70 mt-2 text-right text-[11px] leading-snug">{summary}</p>
-            )}
+            <MiniDiff oldStr={input.old_string ?? ""} newStr={input.new_string ?? ""} maxPerSide={3} />
+            {summary && <p className="text-muted-foreground/70 mt-2 text-right text-[11px] leading-snug">{summary}</p>}
           </div>
         ) : !isLoading && !isError && summary ? (
           <p className="text-muted-foreground/70 text-right text-[11px] leading-snug">{summary}</p>
@@ -485,9 +457,7 @@ export const clientToolConfigs: Record<string, ClientToolConfig> = {
         !isLoading && !isError && matches.length > 0 ? (
           <div>
             <GrepMatchList matches={matches} maxCount={4} />
-            {summary && (
-              <p className="text-muted-foreground/70 mt-2 text-right text-[11px] leading-snug">{summary}</p>
-            )}
+            {summary && <p className="text-muted-foreground/70 mt-2 text-right text-[11px] leading-snug">{summary}</p>}
           </div>
         ) : !isLoading && !isError && files.length > 0 ? (
           <ToolGridBody
@@ -600,9 +570,7 @@ export const clientToolConfigs: Record<string, ClientToolConfig> = {
     panelComponent: ShellComponent,
     toCard: (part, { t }) => {
       const input = part.input as { command?: string } | undefined;
-      const output = part.output as
-        | { exitCode?: number; executionTime?: number; result?: string }
-        | undefined;
+      const output = part.output as { exitCode?: number; executionTime?: number; result?: string } | undefined;
       const { isLoading } = getToolPhase(part.state);
       const elapsed = output?.executionTime != null ? `${(output.executionTime / 1000).toFixed(1)}s` : undefined;
       const exitOk = output?.exitCode === 0;
@@ -633,10 +601,7 @@ export const clientToolConfigs: Record<string, ClientToolConfig> = {
           </div>
         ) : !isLoading && summary ? (
           <p
-            className={cn(
-              "text-right text-[11px] leading-snug",
-              !exitOk ? "text-warning" : "text-muted-foreground/70",
-            )}
+            className={cn("text-right text-[11px] leading-snug", !exitOk ? "text-warning" : "text-muted-foreground/70")}
           >
             {summary}
           </p>
@@ -714,9 +679,7 @@ export const clientToolConfigs: Record<string, ClientToolConfig> = {
     panelComponent: SearchPeopleComponent,
     toCard: (part, { t }) => {
       const input = part.input as { query?: string } | undefined;
-      const output = part.output as
-        | { results?: Array<{ title?: string; person?: { name?: string } }> }
-        | undefined;
+      const output = part.output as { results?: Array<{ title?: string; person?: { name?: string } }> } | undefined;
       const { isLoading, isError } = getToolPhase(part.state);
       const results = output?.results ?? [];
       const visible = results.slice(0, 4);
@@ -759,9 +722,7 @@ export const clientToolConfigs: Record<string, ClientToolConfig> = {
     panelComponent: SearchCompaniesComponent,
     toCard: (part, { t }) => {
       const input = part.input as { query?: string } | undefined;
-      const output = part.output as
-        | { results?: Array<{ title?: string; company?: { name?: string } }> }
-        | undefined;
+      const output = part.output as { results?: Array<{ title?: string; company?: { name?: string } }> } | undefined;
       const { isLoading, isError } = getToolPhase(part.state);
       const results = output?.results ?? [];
       const visible = results.slice(0, 4);
@@ -809,10 +770,7 @@ export const clientToolConfigs: Record<string, ClientToolConfig> = {
       const count = output?.tools?.length;
       return {
         primary: input?.query ? `"${input.query}"` : t("tools.toolSearch.title", { defaultValue: "Tool search" }),
-        secondary:
-          count != null
-            ? t("tools.toolSearch.found", { count, defaultValue: "{{count}} tools" })
-            : undefined,
+        secondary: count != null ? t("tools.toolSearch.found", { count, defaultValue: "{{count}} tools" }) : undefined,
       };
     },
   },
@@ -835,9 +793,7 @@ export const clientToolConfigs: Record<string, ClientToolConfig> = {
     panelComponent: TaskComponent,
     toCard: (part, { t }) => {
       const input = part.input as { subagent_type?: string; description?: string } | undefined;
-      const output = part.output as
-        | { steps?: number; status?: "completed" | "aborted" | "error" }
-        | undefined;
+      const output = part.output as { steps?: number; status?: "completed" | "aborted" | "error" } | undefined;
       const { isLoading } = getToolPhase(part.state);
       const isError = output?.status === "error" || output?.status === "aborted";
       const actionLabel = input?.description
@@ -869,7 +825,7 @@ export const clientToolConfigs: Record<string, ClientToolConfig> = {
   // 那才是 confidential IP，description / filename 是 metadata 可以露。
   view_skill: {
     name: "view_skill",
-    icon: Sparkles,
+    icon: FileText,
     tier: "T1",
     family: "skill",
     expand: "none",
@@ -890,9 +846,7 @@ export const clientToolConfigs: Record<string, ClientToolConfig> = {
     family: "memory",
     expand: "none",
     toRow: (part, { t }) => {
-      const input = part.input as
-        | { name?: string; type?: "user" | "feedback" | "project" | "reference" }
-        | undefined;
+      const input = part.input as { name?: string; type?: "user" | "feedback" | "project" | "reference" } | undefined;
       const { isLoading } = getToolPhase(part.state);
 
       const primary = input?.name
@@ -903,9 +857,7 @@ export const clientToolConfigs: Record<string, ClientToolConfig> = {
 
       // Secondary: memory type as plain text — no chip, T1 only carries text
       const secondary =
-        !isLoading && input?.type
-          ? t(`tools.memory.type.${input.type}`, { defaultValue: input.type })
-          : undefined;
+        !isLoading && input?.type ? t(`tools.memory.type.${input.type}`, { defaultValue: input.type }) : undefined;
 
       return { primary, secondary };
     },
@@ -918,9 +870,7 @@ export const clientToolConfigs: Record<string, ClientToolConfig> = {
     expand: "none",
     toRow: (part, { t }) => {
       const input = part.input as { query?: string } | undefined;
-      const output = part.output as
-        | { memories?: Array<{ filename?: string; description?: string }> }
-        | undefined;
+      const output = part.output as { memories?: Array<{ filename?: string; description?: string }> } | undefined;
       const { isLoading } = getToolPhase(part.state);
       const memories = output?.memories ?? [];
 
@@ -953,7 +903,19 @@ export const clientToolConfigs: Record<string, ClientToolConfig> = {
     family: "browser",
     expand: "none",
     toRow: (part, { t }) => {
-      const input = part.input as { action?: { type?: string; url?: string; uid?: string; selector?: string; text?: string; key?: string; tabId?: number } } | undefined;
+      const input = part.input as
+        | {
+            action?: {
+              type?: string;
+              url?: string;
+              uid?: string;
+              selector?: string;
+              text?: string;
+              key?: string;
+              tabId?: number;
+            };
+          }
+        | undefined;
       const a = input?.action;
       const verb = a?.type ?? "browser";
       const target = a?.url
@@ -968,9 +930,7 @@ export const clientToolConfigs: Record<string, ClientToolConfig> = {
                 ? `"${truncate(a.text, 32)}"`
                 : undefined;
       return {
-        primary: target
-          ? `${verb} ${target}`
-          : t(`tools.browser.${verb}`, { defaultValue: verb }),
+        primary: target ? `${verb} ${target}` : t(`tools.browser.${verb}`, { defaultValue: verb }),
       };
     },
   },
@@ -1016,8 +976,8 @@ export const clientToolConfigs: Record<string, ClientToolConfig> = {
     expand: "none",
     component: TeamStatusInline,
   },
-  team_message: {
-    name: "team_message",
+  team_mail: {
+    name: "team_mail",
     icon: MessageSquare,
     tier: "T1",
     family: "team",

@@ -51,7 +51,9 @@ export function createSkillRepository(db: DesktopDatabase): SkillRepository {
     },
 
     async removeEnabled(_userId, name, source) {
-      db.delete(userSkillSetting).where(and(eq(userSkillSetting.name, name), eq(userSkillSetting.source, source))).run();
+      db.delete(userSkillSetting)
+        .where(and(eq(userSkillSetting.name, name), eq(userSkillSetting.source, source)))
+        .run();
     },
 
     // Desktop has no admin surface — system skills are vendored read-only with

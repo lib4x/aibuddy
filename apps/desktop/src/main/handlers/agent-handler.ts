@@ -201,7 +201,10 @@ export function registerAgentHandlers(
               kanbanService,
             });
             contextRef = context;
-            context.write(DataPartEvent.AGENT_INIT, {});
+            // Transient — same reasoning as task-orchestrator.ts: no client consumer,
+            // and persisting it materializes an empty assistant bubble that pushes
+            // the thinking indicator's position around. See server-side comment for details.
+            context.writeTransient(DataPartEvent.AGENT_INIT, {});
 
             // Title generation (fire-and-forget, first message only) — module-level
             // emitter ensures the Promise callback can't pin context / uiMessages.

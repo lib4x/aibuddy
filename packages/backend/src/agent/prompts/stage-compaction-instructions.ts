@@ -1,4 +1,4 @@
-export const STAGE_COMPACTION_PROMPT = `You are given one or more completed stages from an AI agent's work session. Each stage represents \
+export const STAGE_COMPACTION_INSTRUCTIONS = `You are given one or more completed stages from an AI agent's work session. Each stage represents \
 work done under a specific task item from the agent's todo list.
 
 For EACH stage, extract a structured summary. Your output must be a JSON object with a single "stages" array, where \

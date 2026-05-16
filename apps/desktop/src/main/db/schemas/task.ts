@@ -12,6 +12,9 @@ export const task = sqliteTable("task", {
   projectId: text("project_id"),
   metadata: text("metadata"),
   scheduleId: text("schedule_id"),
+  /** Set when this task is parked in a HITL prompt (epoch ms). Cleared at next round /
+   *  terminal state. Drives sidebar "needs input" badge — parity with PG schema. */
+  awaitingUserInputAt: integer("awaiting_user_input_at"),
 });
 
 export const taskMessage = sqliteTable(

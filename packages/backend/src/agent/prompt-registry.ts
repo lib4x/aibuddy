@@ -4,11 +4,18 @@ import type { ZapvolContext } from "./context";
 import { MEMORY_PARTIAL } from "./memory";
 import { createCachedInstructions } from "./model";
 import { interpolatePrompt } from "./prompts/interpolate";
-import { MAIN_PROMPT } from "./prompts/main-prompt";
+import { MAIN_INSTRUCTIONS } from "./prompts/main-instructions";
 import { TOOL_INSTRUCTIONS_PARTIAL } from "./prompts/partials";
-import { TASK_PROMPT } from "./prompts/task-prompt";
-import { TEAM_MEMBER_PROMPT } from "./prompts/team-member-prompt";
+import { TASK_INSTRUCTIONS } from "./prompts/task-instructions";
+import { TEAM_MEMBER_INSTRUCTIONS } from "./prompts/team-member-instructions";
 import { toolRegistry } from "./tools";
+
+/** Core instructions chosen by agent kind. Cached at module load. */
+const CORE_INSTRUCTIONS_BY_KIND = {
+  main: MAIN_INSTRUCTIONS,
+  subagent: TASK_INSTRUCTIONS,
+  "team-member": TEAM_MEMBER_INSTRUCTIONS,
+} as const;
 
 /**
  * Build the dynamic environment section from context.
@@ -42,9 +49,9 @@ export interface PromptResolveParams {
   /** Per-agent custom instructions (injected between core prompt and memory) */
   agentInstructions?: string;
   /**
-   * Selects which system core prompt to use.
-   * - "main" (default): MAIN_PROMPT — full Zapvol prompt with HITL workflow.
-   * - "subagent": TASK_PROMPT — for task-tool subagents (no clarify/confirm,
+   * Selects which system core instructions to use.
+   * - "main" (default): MAIN_INSTRUCTIONS — full Zapvol prompt with HITL workflow.
+   * - "subagent": TASK_INSTRUCTIONS — for task-tool subagents (no clarify/confirm,
    *   delivery via `complete` only).
    */
   kind?: "main" | "subagent" | "team-member";
@@ -54,7 +61,7 @@ export interface PromptResolveParams {
  * Prompt Registry — dynamically assembles agent instructions.
  *
  * Assembly order:
- *   [1] System Core       — main-prompt (role, principles, workflow — static)
+ *   [1] System Core       — main-instructions (role, principles, workflow — static)
  *   [2] Tool Instructions — per-tool prompt descriptions (dynamic, cacheable)
  *   [3] Memory            — user memory/preferences (optional, dynamic)
  *   [4] Environment       — runtime context (time, workspace, OS — dynamic)
@@ -74,10 +81,8 @@ export const promptRegistry = {
       CURRENT_DATE: new Date().toISOString().split("T")[0],
     };
 
-    // [1] System Core — select prompt by kind
-    const corePrompt =
-      params.kind === "subagent" ? TASK_PROMPT : params.kind === "team-member" ? TEAM_MEMBER_PROMPT : MAIN_PROMPT;
-    sections.push(corePrompt);
+    // [1] System Core — select instructions by kind
+    sections.push(CORE_INSTRUCTIONS_BY_KIND[params.kind ?? "main"]);
 
     // [1.5] Agent Instructions (optional — per-agent custom instructions from DB)
     if (params.agentInstructions?.trim()) {

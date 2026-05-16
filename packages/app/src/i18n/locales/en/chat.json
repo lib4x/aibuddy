@@ -63,6 +63,18 @@
       "admin": "Admin",
       "owner": "Owner"
     },
+    "copySlug": "Copy slug",
+    "visibility": {
+      "private": "Private",
+      "public": "Public"
+    },
+    "stats": {
+      "totalMembers": "Members",
+      "humans": "Humans",
+      "agents": "Agents",
+      "created": "Created {{time}}",
+      "rolesSummary": "{{owners}} owner · {{admins}} admin"
+    },
     "emptyTitle": "Welcome to #{{slug}}",
     "emptyHintNoAgents": "Channels are where your team and agents collaborate. Invite agents to get this channel started.",
     "emptyHintWithAgents": "Type @ to call an agent. Without a mention, channel messages stay quiet — humans only.",
@@ -99,6 +111,7 @@
     "mentionNoAgents": "No agents in this channel — invite some first.",
     "mentionNoMatch": "No matching agent. Keep typing or press Esc.",
     "agentThinking": "Agent is thinking...",
+    "respondInline": "Agent is waiting for your response above...",
     "enterMessage": "Please enter the message"
   },
   "detail": {

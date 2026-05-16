@@ -1,10 +1,10 @@
 /**
  * WebSocket route — real-time chat communication.
  *
- * Connection: GET /ws
+ * Connection: GET /ws?token=<session-token>
  *
- * Auth via cookie-based session (better-auth JWT plugin).
- * All message handling delegated to ws-service.
+ * Auth: 浏览器 WebSocket API 不支持自定义 Header,所以 token 走 query string,
+ * 服务端合成 Authorization: Bearer 头交给 bearer 插件,后续与 HTTP 路径同源。
  */
 
 import type { Context } from "hono";
@@ -12,10 +12,10 @@ import type { WSContext } from "hono/ws";
 
 import type { WsClientMessage } from "@zapvol/common";
 
+import { verifyJwt } from "@/lib/auth-jwt";
 import { createLogger } from "@/lib/logger";
-import type { AppEnv, AuthUser } from "@/lib/types";
-import { wsRoom } from "@/lib/ws-room";
-import { auth } from "@/auth";
+import type { AppEnv } from "@/lib/types";
+import { wsHub } from "@/lib/ws-hub";
 import type { WsService } from "@/services/ws-service";
 
 const log = createLogger("ws");
@@ -38,11 +38,16 @@ export function createWsHandler(upgradeWebSocket: UpgradeWebSocket, wsService: W
   const wsToUserId = new WeakMap<WSContext, string>();
 
   return upgradeWebSocket((c) => {
-    const headers = c.req.raw.headers;
-    const authPromise = auth.api
-      .getSession({ headers })
-      .then((session) => (session ? (session.user as AuthUser) : null))
-      .catch(() => null);
+    const rawHeaders = c.req.raw.headers;
+    const tokenFromQuery = new URL(c.req.url).searchParams.get("token");
+    // 浏览器 WS 无法自定义 Header,token 走 query;合成 Authorization 喂给 JWT 验签
+    const headers = (() => {
+      if (!tokenFromQuery || rawHeaders.get("authorization")) return rawHeaders;
+      const merged = new Headers(rawHeaders);
+      merged.set("authorization", `Bearer ${tokenFromQuery}`);
+      return merged;
+    })();
+    const authPromise = verifyJwt(headers).catch(() => null);
 
     return {
       async onOpen(_evt, ws) {
@@ -56,7 +61,7 @@ export function createWsHandler(upgradeWebSocket: UpgradeWebSocket, wsService: W
         const connectionId = crypto.randomUUID();
         wsToConnId.set(ws, connectionId);
         wsToUserId.set(ws, user.id);
-        wsRoom.register(connectionId, ws, user.id);
+        wsHub.register(connectionId, ws, user.id);
 
         log.info("ws.connected", { connectionId, userId: user.id });
       },
@@ -66,6 +71,9 @@ export function createWsHandler(upgradeWebSocket: UpgradeWebSocket, wsService: W
         const userId = wsToUserId.get(ws);
         if (!connectionId || !userId) return;
 
+        // 任何入站消息都视为活动(包括 client → server 的 pong),刷新 lastActivityAt
+        wsHub.touch(connectionId);
+
         try {
           const data = typeof evt.data === "string" ? evt.data : String(evt.data);
           const msg = JSON.parse(data) as WsClientMessage;
@@ -73,7 +81,7 @@ export function createWsHandler(upgradeWebSocket: UpgradeWebSocket, wsService: W
           wsService.handleMessage(connectionId, userId, msg);
         } catch (err) {
           log.warn("ws.invalid_message", { connectionId, error: err });
-          wsRoom.send(connectionId, { type: "error", code: "INVALID_MESSAGE", message: "Malformed JSON" });
+          wsHub.send(connectionId, { type: "error", code: "INVALID_MESSAGE", message: "Malformed JSON" });
         }
       },
 
@@ -81,7 +89,7 @@ export function createWsHandler(upgradeWebSocket: UpgradeWebSocket, wsService: W
         const connectionId = wsToConnId.get(ws);
         const userId = wsToUserId.get(ws);
         if (connectionId) {
-          wsRoom.unregister(connectionId);
+          wsHub.unregister(connectionId);
           log.info("ws.disconnected", { connectionId, userId });
         }
       },
@@ -91,7 +99,7 @@ export function createWsHandler(upgradeWebSocket: UpgradeWebSocket, wsService: W
         const userId = wsToUserId.get(ws);
         if (connectionId) {
           log.error("ws.error", { connectionId, userId });
-          wsRoom.unregister(connectionId);
+          wsHub.unregister(connectionId);
         }
       },
     };

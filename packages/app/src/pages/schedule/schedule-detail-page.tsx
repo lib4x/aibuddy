@@ -87,58 +87,58 @@ export function ScheduleDetailPage() {
       <ScrollAreaShadow className="flex-1">
         <div className="p-6">
           <div className="mx-auto max-w-3xl space-y-6">
-          {/* Meta */}
-          <section className="border-border bg-card grid grid-cols-2 gap-4 rounded-lg border p-4 text-sm">
-            <Field label={t("detail.trigger")}>
-              <code className="font-mono text-xs">{s.cronExpr}</code>
-              <span className="text-muted-foreground ml-2 text-xs">{s.timezone}</span>
-            </Field>
-            <Field label={t("list.nextRun")}>{formatTime(s.nextRunAt, s.timezone, i18n.language)}</Field>
-            <Field label={t("list.lastRun")}>
-              {s.lastRunAt ? formatTime(s.lastRunAt, s.timezone, i18n.language) : t("list.neverRun")}
-            </Field>
-            <Field label="Kind">
-              <Badge variant="outline" className="text-xs">
-                {s.kind}
-              </Badge>
-              {s.runsRemaining != null && (
-                <span className="text-muted-foreground ml-2 text-xs">runs left: {s.runsRemaining}</span>
-              )}
-            </Field>
-            <Field label={t("detail.prompt")} className="col-span-2">
-              <pre className="bg-muted text-foreground/80 mt-1 max-h-32 overflow-auto rounded p-2 text-xs whitespace-pre-wrap">
-                {s.prompt}
-              </pre>
-            </Field>
-          </section>
+            {/* Meta */}
+            <section className="border-border bg-card grid grid-cols-2 gap-4 rounded-lg border p-4 text-sm">
+              <Field label={t("detail.trigger")}>
+                <code className="font-mono text-xs">{s.cronExpr}</code>
+                <span className="text-muted-foreground ml-2 text-xs">{s.timezone}</span>
+              </Field>
+              <Field label={t("list.nextRun")}>{formatTime(s.nextRunAt, s.timezone, i18n.language)}</Field>
+              <Field label={t("list.lastRun")}>
+                {s.lastRunAt ? formatTime(s.lastRunAt, s.timezone, i18n.language) : t("list.neverRun")}
+              </Field>
+              <Field label="Kind">
+                <Badge variant="outline" className="text-xs">
+                  {s.kind}
+                </Badge>
+                {s.runsRemaining != null && (
+                  <span className="text-muted-foreground ml-2 text-xs">runs left: {s.runsRemaining}</span>
+                )}
+              </Field>
+              <Field label={t("detail.prompt")} className="col-span-2">
+                <pre className="bg-muted text-foreground/80 mt-1 max-h-32 overflow-auto rounded p-2 text-xs whitespace-pre-wrap">
+                  {s.prompt}
+                </pre>
+              </Field>
+            </section>
 
-          {/* Last 7 days summary */}
-          {runs.data && runs.data.length > 0 && <Last7DaysSummary runs={runs.data} runsCap={50} />}
+            {/* Last 7 days summary */}
+            {runs.data && runs.data.length > 0 && <Last7DaysSummary runs={runs.data} runsCap={50} />}
 
-          {/* Run history */}
-          <section>
-            <h2 className="mb-2 flex items-center gap-2 text-sm font-semibold">
-              <Calendar className="size-4" />
-              {t("detail.history")}
-              {runs.data && runs.data.length > 0 && (
-                <span className="text-muted-foreground text-xs font-normal">({runs.data.length})</span>
+            {/* Run history */}
+            <section>
+              <h2 className="mb-2 flex items-center gap-2 text-sm font-semibold">
+                <Calendar className="size-4" />
+                {t("detail.history")}
+                {runs.data && runs.data.length > 0 && (
+                  <span className="text-muted-foreground text-xs font-normal">({runs.data.length})</span>
+                )}
+              </h2>
+              {runs.isLoading ? (
+                <div className="space-y-2">
+                  <Skeleton className="h-12 w-full" />
+                  <Skeleton className="h-12 w-full" />
+                </div>
+              ) : runs.data && runs.data.length > 0 ? (
+                <ol className="space-y-1.5">
+                  {runs.data.map((r) => (
+                    <RunRow key={r.id} run={r} timezone={s.timezone} lang={i18n.language} />
+                  ))}
+                </ol>
+              ) : (
+                <p className="text-muted-foreground text-sm italic">{t("detail.noRuns")}</p>
               )}
-            </h2>
-            {runs.isLoading ? (
-              <div className="space-y-2">
-                <Skeleton className="h-12 w-full" />
-                <Skeleton className="h-12 w-full" />
-              </div>
-            ) : runs.data && runs.data.length > 0 ? (
-              <ol className="space-y-1.5">
-                {runs.data.map((r) => (
-                  <RunRow key={r.id} run={r} timezone={s.timezone} lang={i18n.language} />
-                ))}
-              </ol>
-            ) : (
-              <p className="text-muted-foreground text-sm italic">{t("detail.noRuns")}</p>
-            )}
-          </section>
+            </section>
           </div>
         </div>
       </ScrollAreaShadow>
@@ -176,13 +176,13 @@ function Last7DaysSummary({ runs, runsCap }: { runs: ScheduleRun[]; runsCap: num
         {t("detail.last7Days.title")}
       </h2>
       <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
-        <Stat
-          label={t("detail.last7Days.fires")}
-          value={`${hitCap ? "≥" : ""}${total}`}
-          color="text-foreground"
-        />
+        <Stat label={t("detail.last7Days.fires")} value={`${hitCap ? "≥" : ""}${total}`} color="text-foreground" />
         <Stat label={t("detail.last7Days.success")} value={String(success)} color="text-emerald-600" />
-        <Stat label={t("detail.last7Days.failed")} value={String(failed)} color={failed > 0 ? "text-destructive" : "text-muted-foreground"} />
+        <Stat
+          label={t("detail.last7Days.failed")}
+          value={String(failed)}
+          color={failed > 0 ? "text-destructive" : "text-muted-foreground"}
+        />
         <Stat
           label={t("detail.last7Days.successRate")}
           value={`${successRate}%`}
@@ -190,9 +190,7 @@ function Last7DaysSummary({ runs, runsCap }: { runs: ScheduleRun[]; runsCap: num
         />
       </div>
       {skipped > 0 && (
-        <p className="text-muted-foreground mt-2 text-xs">
-          {t("detail.last7Days.skippedNote", { count: skipped })}
-        </p>
+        <p className="text-muted-foreground mt-2 text-xs">{t("detail.last7Days.skippedNote", { count: skipped })}</p>
       )}
     </section>
   );

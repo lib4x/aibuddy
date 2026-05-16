@@ -1,3 +1,5 @@
+import type { Skill, SkillDetail } from "@zapvol/common";
+
 export interface AdminUserItem {
   id: string;
   email: string;
@@ -66,8 +68,6 @@ export interface AdminSchedulesQuery {
   kind?: "new_task" | "continuation";
   stuck?: boolean;
 }
-
-import type { Skill, SkillDetail } from "@zapvol/common";
 
 export interface AdminInvitationCode {
   id: string;

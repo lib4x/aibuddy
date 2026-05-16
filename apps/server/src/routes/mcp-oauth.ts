@@ -66,7 +66,8 @@ function verifyState(state: string): Record<string, unknown> | null {
 // ============================================================================
 
 app.get("/authorize", async (c) => {
-  // Authenticate user
+  // 例外:此端点由 window.location.href 跳转触发,浏览器导航无法携带 Authorization
+  // header,只能用 cookie。better-auth 登录流程依旧会写 session cookie,这里复用。
   const session = await auth.api.getSession({ headers: c.req.raw.headers });
   if (!session) {
     return c.json({ error: "Authentication required" }, 401);

@@ -27,6 +27,7 @@ import { nanoid } from "nanoid";
 import { toast } from "sonner";
 
 import { cn } from "@/lib/utils";
+import { getAuthToken } from "@/api/auth-token";
 
 import {
   Command,
@@ -55,7 +56,7 @@ async function defaultUpload(
   const formData = new FormData();
   formData.append("file", file);
 
-  const token = typeof window !== "undefined" ? localStorage.getItem("authToken") : null;
+  const token = getAuthToken();
   const headers: Record<string, string> = {};
   if (token) headers["Authorization"] = `Bearer ${token}`;
 

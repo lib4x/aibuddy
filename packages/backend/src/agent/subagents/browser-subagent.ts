@@ -31,10 +31,10 @@ export const BROWSER_SUBAGENT_TYPE = "browser" as const;
 const DEFAULT_BROWSER_MAX_STEPS = 50;
 
 /**
- * Custom instructions appended to the shared TASK_PROMPT when this subagent runs.
+ * Custom instructions appended to the shared TASK_INSTRUCTIONS when this subagent runs.
  *
  * Kept intentionally short — it's *role-specific* guidance only. Tool-level reference
- * (action list, selector authoring, error-code meanings) lives in BROWSER_TOOL_PROMPT
+ * (action list, selector authoring, error-code meanings) lives in BROWSER_TOOL_INSTRUCTIONS
  * inside `browser.tool.ts` and is automatically included by the prompt registry when
  * the `browser` tool is in this subagent's toolKeys. Duplicating it here would roughly
  * double the per-step prompt overhead.

@@ -215,8 +215,7 @@ export function createScheduleRepository(db: DesktopDatabase): ScheduleRepositor
           lastError: data.errorMessage,
         };
         if (data.failureDelta === "reset") snapUpdates.failureCount = 0;
-        else if (data.failureDelta === "increment")
-          snapUpdates.failureCount = sql`${scheduleTable.failureCount} + 1`;
+        else if (data.failureDelta === "increment") snapUpdates.failureCount = sql`${scheduleTable.failureCount} + 1`;
 
         tx.update(scheduleTable)
           .set(snapUpdates as typeof scheduleTable.$inferInsert)

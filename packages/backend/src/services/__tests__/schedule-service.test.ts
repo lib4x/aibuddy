@@ -14,7 +14,7 @@ import { describe, expect, it, vi } from "vitest";
 import { AppError } from "../../app-error";
 import type { Scheduler } from "../../infra/scheduler";
 import type { ScheduleRepository } from "../../repositories/schedule-repository";
-import { createScheduleService, DEFAULT_CONTINUATION_GUARDRAILS } from "../schedule-service";
+import { createScheduleService, DEFAULT_CONTINUATION_GUARDRAILS } from "../schedule/schedule-service";
 
 function makeScheduler(): Scheduler {
   return {

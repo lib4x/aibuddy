@@ -14,11 +14,11 @@ import { createInlineJobQueue, createTaskService } from "@zapvol/backend";
 import { h } from "@/lib/h";
 import { createLogger } from "@/lib/logger";
 import { getQueues } from "@/lib/queues";
-import { RequestContext } from "@/lib/request-context";
-import type { AppEnv, AuthUser } from "@/lib/types";
-import { auth } from "@/auth";
+import type { AppEnv } from "@/lib/types";
+import { wsHub } from "@/lib/ws-hub";
 import { db } from "@/db";
 import { createBullMQJobQueue } from "@/infra/bullmq-job-queue";
+import { requireAuth } from "@/middleware/auth";
 import { createTaskRepository } from "@/repositories/task-repository";
 import { createTaskOrchestrator } from "@/services/task-orchestrator";
 
@@ -51,7 +51,14 @@ app.get(
 app.post(
   "/",
   h({ auth: true, body: createTaskSchema, status: 201 }, async ({ user, body }) => {
-    return taskService.create(user.id, body);
+    const result = await taskService.create(user.id, body);
+    // 推 WS:让该用户所有 tab 的 sidebar 立刻看到新任务
+    wsHub.sendToUser(user.id, {
+      type: "task:event",
+      taskId: result.task.id,
+      kind: "created",
+    });
+    return result;
   }),
 );
 
@@ -100,22 +107,13 @@ app.post(
 );
 
 // GET /api/tasks/:id/stream — resume interrupted stream via Redis-buffered recovery
-app.get("/:id/stream", async (c) => {
+// 流响应不能走 h() (会被 c.json(ok(...)) 包),用 requireAuth 中间件 + 裸 c
+app.get("/:id/stream", requireAuth, async (c) => {
   try {
-    const session = await auth.api.getSession({ headers: c.req.raw.headers });
-    if (!session) {
-      return c.json(err("UNAUTHORIZED", "Authentication required"), 401);
-    }
-
     const taskId = c.req.param("id");
     const stream = await taskOrchestrator.resumeStream(taskId);
-
     // Stream not found or already done → 204, AI SDK resume protocol
-    if (stream == null) {
-      return c.body(null, 204);
-    }
-
-    // Active stream → return with UI_MESSAGE_STREAM_HEADERS
+    if (stream == null) return c.body(null, 204);
     return new Response(stream, { headers: UI_MESSAGE_STREAM_HEADERS });
   } catch (error) {
     console.error("[stream-resume] ERROR:", error);
@@ -123,20 +121,12 @@ app.get("/:id/stream", async (c) => {
   }
 });
 
-// POST /api/tasks/:id/messages — streaming agent execution (bypasses h() for SSE response)
-app.post("/:id/messages", async (c) => {
+// POST /api/tasks/:id/messages — streaming agent execution
+app.post("/:id/messages", requireAuth, async (c) => {
   const taskId = c.req.param("id");
-
   try {
-    const session = await auth.api.getSession({ headers: c.req.raw.headers });
-    if (!session) {
-      return c.json(err("UNAUTHORIZED", "Authentication required"), 401);
-    }
-    const user = session.user as AuthUser;
-    RequestContext.set({ userId: user.id });
-
+    const user = c.get("user");
     const body = receivedMessageSchema.parse(await c.req.json());
-
     return await taskOrchestrator.execute(taskId, user, body);
   } catch (error) {
     console.error("[stream] ERROR:", error);

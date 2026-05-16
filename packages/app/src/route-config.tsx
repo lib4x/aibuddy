@@ -26,6 +26,8 @@ import { McpAdminPage } from "@/pages/admin/mcp-admin-page";
 import { ModelsPage } from "@/pages/admin/models-page";
 import { ProjectsPage } from "@/pages/admin/projects-page";
 import { ReportsPage } from "@/pages/admin/reports-page";
+import { AdminSchedulesPage } from "@/pages/admin/schedules-page";
+import { SkillsAdminPage } from "@/pages/admin/skills-admin-page";
 import { TableCoursesPage } from "@/pages/admin/table-courses-page";
 import { TableUsersPage } from "@/pages/admin/table-users-page";
 import { TiersPage } from "@/pages/admin/tiers-page";
@@ -210,7 +212,9 @@ export const MODULE_CONFIG: ModuleConfig[] = [
       { path: "/admin/agents/:id", element: <AgentEditRoute /> },
       { path: "/admin/models", element: <ModelsPage /> },
       { path: "/admin/mcp", element: <McpAdminPage /> },
+      { path: "/admin/skills", element: <SkillsAdminPage /> },
       { path: "/admin/tiers", element: <TiersPage /> },
+      { path: "/admin/schedules", element: <AdminSchedulesPage /> },
       { path: "/admin/projects", element: <ProjectsPage /> },
       { path: "/admin/reports", element: <ReportsPage /> },
       { path: "/admin/table-users", element: <TableUsersPage /> },

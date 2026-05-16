@@ -1,6 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
-import type { CreateBoardInput, CreateCardInput, MoveCardInput, UpdateBoardInput, UpdateCardInput } from "@zapvol/common";
+import type {
+  CreateBoardInput,
+  CreateCardInput,
+  MoveCardInput,
+  UpdateBoardInput,
+  UpdateCardInput,
+} from "@zapvol/common";
 
 import { useKanbanService } from "../../context/service-context";
 
@@ -92,8 +98,7 @@ export function useUpdateCard() {
   const kanban = useKanbanService();
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ cardId, input }: { cardId: string; input: UpdateCardInput }) =>
-      kanban.updateCard(cardId, input),
+    mutationFn: ({ cardId, input }: { cardId: string; input: UpdateCardInput }) => kanban.updateCard(cardId, input),
     onSuccess: (card) => {
       void qc.invalidateQueries({ queryKey: keyBoard(card.boardId) });
     },

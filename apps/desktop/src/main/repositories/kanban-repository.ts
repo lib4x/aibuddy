@@ -1,13 +1,7 @@
 import { asc, desc, eq } from "drizzle-orm";
 
 import type { FieldDef, FieldValue, KanbanBoard, KanbanCard } from "@zapvol/common";
-import type {
-  CardPositionUpdate,
-  KanbanRepository,
-  NewBoardData,
-  NewCardData,
-  UpdateCardPatch,
-} from "@zapvol/backend";
+import type { CardPositionUpdate, KanbanRepository, NewBoardData, NewCardData, UpdateCardPatch } from "@zapvol/backend";
 
 import type { DesktopDatabase } from "../db";
 import { kanbanBoard, kanbanCard } from "../db/schemas";
@@ -156,10 +150,7 @@ export function createKanbanRepository(db: DesktopDatabase): KanbanRepository {
       // better-sqlite3 is synchronous; use a transaction for atomicity.
       db.transaction((tx) => {
         for (const u of updates) {
-          tx.update(kanbanCard)
-            .set({ position: u.position, updatedAt: now })
-            .where(eq(kanbanCard.id, u.cardId))
-            .run();
+          tx.update(kanbanCard).set({ position: u.position, updatedAt: now }).where(eq(kanbanCard.id, u.cardId)).run();
         }
       });
     },

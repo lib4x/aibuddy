@@ -39,9 +39,9 @@ export const createKanbanCardInputSchema = z.object({
     .max(10_000)
     .optional()
     .describe("Optional longer description / notes shown in the edit dialog"),
-  values: valuesRecordSchema.optional().describe(
-    "Initial field values. Omit to create a card in the default column (first option of columnFieldKey).",
-  ),
+  values: valuesRecordSchema
+    .optional()
+    .describe("Initial field values. Omit to create a card in the default column (first option of columnFieldKey)."),
 });
 
 // ── update_kanban_card ──
@@ -63,7 +63,7 @@ export const moveKanbanCardInputSchema = z.object({
     .string()
     .min(1)
     .describe(
-      "Target column — the `value` of one of the columnFieldKey field's options (e.g. \"evaluated\", not the label \"Evaluated\")",
+      'Target column — the `value` of one of the columnFieldKey field\'s options (e.g. "evaluated", not the label "Evaluated")',
     ),
   position: z
     .number()

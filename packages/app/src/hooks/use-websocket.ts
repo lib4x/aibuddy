@@ -1,7 +1,8 @@
 /**
  * WebSocket connection hook — singleton connection with auto-reconnect.
  *
- * Uses cookie auth (same-origin), so no token needed.
+ * Auth: 浏览器 WS API 不能带 Header,token 走 URL query (?token=...);
+ * 服务端在 routes/ws.ts 里合成 Authorization Bearer 后走 bearer 插件。
  * Provides: connect, disconnect, send, onMessage, connection status.
  *
  * The WS connection is shared across the app via module-level singleton.
@@ -11,6 +12,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import type { WsClientMessage, WsServerMessage } from "@zapvol/common";
+
+import { getAuthToken } from "../api/auth-token";
 
 // ============================================================================
 // Singleton WS manager
@@ -23,6 +26,36 @@ let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
 let reconnectAttempts = 0;
 const MAX_RECONNECT_ATTEMPTS = 10;
 const BASE_RECONNECT_DELAY = 1000;
+
+// ============================================================================
+// Close codes
+// ============================================================================
+//
+// 终态(不重连):
+//   1000 Normal Closure        —— 用户主动断开 / 客户端 disconnect()
+//   1008 Policy Violation      —— 服务端拒绝(协议错、版本不兼容)
+//   4001 Unauthorized          —— 会话过期 / 未登录,继续重连只会得到同样的拒绝
+//
+// 瞬态(继续重连):
+//   1006 Abnormal Closure       —— 网络中断 / TCP 死亡(最常见)
+//   1011 Internal Server Error  —— server 临时故障
+//   4002 Stale Connection       —— server sweeper 主动清理(我方僵尸)
+//   其他                        —— 默认重连
+const TERMINAL_CLOSE_CODES = new Set([1000, 1008, 4001]);
+
+// ============================================================================
+// Heartbeat watchdog
+// ============================================================================
+//
+// 服务端每 25s 发 `{type:"ping"}`,客户端立即回 `{type:"pong"}`。
+// 客户端跟踪 lastMessageAt(收到任何消息就刷新),> 35s 未收 → 判定连接半死,
+// 主动 close 并重连。比 onclose 触发的"被动重连"快很多(被动可能 5-15 分钟)。
+
+const HEARTBEAT_WATCHDOG_INTERVAL_MS = 5_000; // 每 5s 检查一次
+const HEARTBEAT_TIMEOUT_MS = 35_000; // > server ping interval(25s)+ 一次往返容错
+
+let watchdogTimer: ReturnType<typeof setInterval> | null = null;
+let lastMessageAt = 0;
 
 const handlers = new Set<MessageHandler>();
 const statusListeners = new Set<(status: WsStatus) => void>();
@@ -42,7 +75,9 @@ function getWsUrl(): string {
   // In dev, server is on port 8001; in prod, same origin
   const isDev = window.location.port === "8000" || window.location.port === "8002";
   const host = isDev ? `${window.location.hostname}:8001` : window.location.host;
-  return `${protocol}//${host}/ws`;
+  const token = getAuthToken();
+  const query = token ? `?token=${encodeURIComponent(token)}` : "";
+  return `${protocol}//${host}/ws${query}`;
 }
 
 function connect(): void {
@@ -63,11 +98,23 @@ function connect(): void {
   ws.onopen = () => {
     setStatus("connected");
     reconnectAttempts = 0;
+    lastMessageAt = Date.now();
+    startWatchdog();
   };
 
   ws.onmessage = (evt) => {
+    lastMessageAt = Date.now();
     try {
       const msg = JSON.parse(evt.data as string) as WsServerMessage;
+
+      // 心跳:server ping → 立即 pong,刷新对方的 lastActivityAt
+      if (msg.type === "ping") {
+        if (ws && ws.readyState === WebSocket.OPEN) {
+          ws.send(JSON.stringify({ type: "pong" }));
+        }
+        return; // ping 不分发给业务 handler
+      }
+
       for (const handler of handlers) {
         handler(msg);
       }
@@ -76,9 +123,19 @@ function connect(): void {
     }
   };
 
-  ws.onclose = () => {
+  ws.onclose = (evt: CloseEvent) => {
     setStatus("disconnected");
     ws = null;
+    stopWatchdog();
+
+    // 终态 close code → 不重连
+    // 4001 时由 AuthGuard 重新检查 session 决定后续行为(重定向到 /login),
+    // 这里只负责不再无脑重试,避免无效流量循环。
+    if (TERMINAL_CLOSE_CODES.has(evt.code)) {
+      reconnectAttempts = MAX_RECONNECT_ATTEMPTS;
+      return;
+    }
+
     scheduleReconnect();
   };
 
@@ -94,24 +151,82 @@ function disconnect(): void {
     reconnectTimer = null;
   }
   reconnectAttempts = MAX_RECONNECT_ATTEMPTS; // prevent reconnect
+  stopWatchdog();
   if (ws) {
-    ws.close();
+    ws.close(1000, "Client disconnect");
     ws = null;
   }
   setStatus("disconnected");
+}
+
+/**
+ * 心跳看门狗 —— 周期检查 lastMessageAt,若超过 HEARTBEAT_TIMEOUT_MS 未收到任何
+ * 入站消息(包括 server ping),判定连接半死,主动 close 触发 onclose → 重连。
+ * 这条路径比等 OS 层 TCP keepalive(可能 5-15 分钟)快得多。
+ */
+function startWatchdog(): void {
+  if (watchdogTimer) return;
+  watchdogTimer = setInterval(() => {
+    if (!ws || ws.readyState !== WebSocket.OPEN) return;
+    if (Date.now() - lastMessageAt > HEARTBEAT_TIMEOUT_MS) {
+      try {
+        // 用 1006-style abnormal close 让 onclose 走重连分支
+        ws.close();
+      } catch {
+        // ignore
+      }
+    }
+  }, HEARTBEAT_WATCHDOG_INTERVAL_MS);
+}
+
+function stopWatchdog(): void {
+  if (watchdogTimer) {
+    clearInterval(watchdogTimer);
+    watchdogTimer = null;
+  }
 }
 
 function scheduleReconnect(): void {
   if (reconnectAttempts >= MAX_RECONNECT_ATTEMPTS) return;
   if (reconnectTimer) return;
 
-  const delay = BASE_RECONNECT_DELAY * Math.pow(2, Math.min(reconnectAttempts, 5));
+  // 指数退避 + jitter —— jitter 防止 server 重启时所有客户端同步重连(thundering herd)。
+  // 满抖动公式:delay = random(0, base * 2^attempt),期望值居中,方差大,效果好于半抖动。
+  const cap = BASE_RECONNECT_DELAY * Math.pow(2, Math.min(reconnectAttempts, 5));
+  const delay = Math.random() * cap;
   reconnectAttempts++;
 
   reconnectTimer = setTimeout(() => {
     reconnectTimer = null;
     connect();
   }, delay);
+}
+
+// ============================================================================
+// Browser event triggers —— 比心跳更早的重连触发器
+// ============================================================================
+//
+// visibilitychange (visible):笔记本唤醒、tab 切回前台。OS 可能花几秒才感知到
+//   网络恢复,visibilitychange 通常先到达,立即试连可缩短"看见空白"的窗口。
+// online:navigator.onLine 翻 true,网络栈可用。比 visibilitychange 更直接,
+//   但只覆盖完全断网场景(WiFi 切 4G 时不一定触发)。两者并用互补。
+
+function tryImmediateReconnect(): void {
+  if (currentStatus === "connected") return;
+  // 重置退避计数,让退避计时器(若有)立即被替换为本次连接
+  if (reconnectTimer) {
+    clearTimeout(reconnectTimer);
+    reconnectTimer = null;
+  }
+  reconnectAttempts = 0;
+  connect();
+}
+
+if (typeof window !== "undefined") {
+  window.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") tryImmediateReconnect();
+  });
+  window.addEventListener("online", () => tryImmediateReconnect());
 }
 
 function send(msg: WsClientMessage): void {

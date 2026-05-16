@@ -1,5 +1,5 @@
 /**
- * schedule-fire-handler — critical paths.
+ * schedule-fire — createScheduleFireHandler critical paths.
  *
  * Covers:
  *   - missing schedule → cancels stale scheduler entry
@@ -17,7 +17,7 @@ import type { Schedule } from "@zapvol/common";
 
 import type { Scheduler } from "../../infra/scheduler";
 import type { MarkRunData, ScheduleRepository, UpdateRunData } from "../../repositories/schedule-repository";
-import { createScheduleFireHandler } from "../schedule-fire-handler";
+import { createScheduleFireHandler } from "../schedule/schedule-fire";
 
 function makeSchedule(overrides: Partial<Schedule> = {}): Schedule {
   return {

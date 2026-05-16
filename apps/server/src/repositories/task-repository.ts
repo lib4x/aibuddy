@@ -32,6 +32,16 @@ export function createTaskRepository(db: Database): TaskRepository {
       return toTaskDetail(row);
     },
 
+    async listActive() {
+      // 仅取 reconciler 需要的字段,跨用户全量扫(reconciler 是平台级清理,不分租户)。
+      // task_is_active_idx 索引让这个查询在百万行下也是 ms 级。
+      const rows = await db
+        .select({ id: task.id, userId: task.userId, updatedAt: task.updatedAt })
+        .from(task)
+        .where(eq(task.isActive, true));
+      return rows.map((r) => ({ id: r.id, userId: r.userId, updatedAt: r.updatedAt.getTime() }));
+    },
+
     async create(userId, data: CreateTaskInput, extras) {
       return db.transaction(async (tx) => {
         const [newTask] = await tx
@@ -67,6 +77,15 @@ export function createTaskRepository(db: Database): TaskRepository {
       if (data.isPinned !== undefined) updates.isPinned = data.isPinned;
       if (data.projectId !== undefined) updates.projectId = data.projectId;
       if (data.isActive !== undefined) updates.isActive = data.isActive;
+      if (data.awaitingUserInputAt !== undefined) {
+        // null clears the column; Date / number ms set it
+        updates.awaitingUserInputAt =
+          data.awaitingUserInputAt === null
+            ? null
+            : data.awaitingUserInputAt instanceof Date
+              ? data.awaitingUserInputAt
+              : new Date(data.awaitingUserInputAt);
+      }
 
       const [updated] = await db.update(task).set(updates).where(eq(task.id, taskId)).returning();
       return toTaskDetail(updated);
@@ -101,9 +120,16 @@ export function createTaskRepository(db: Database): TaskRepository {
         sequenceNumber: nextSeq,
       });
 
+      // 新一轮开始 → 清掉 HITL 等待标记(无论是否之前在等)
       await db
         .update(task)
-        .set({ messageCount: nextSeq, isActive: true, lastMessageAt: new Date(), updatedAt: new Date() })
+        .set({
+          messageCount: nextSeq,
+          isActive: true,
+          awaitingUserInputAt: null,
+          lastMessageAt: new Date(),
+          updatedAt: new Date(),
+        })
         .where(eq(task.id, taskId));
 
       return { sequenceNumber: nextSeq };
@@ -177,9 +203,16 @@ export function createTaskRepository(db: Database): TaskRepository {
           sequenceNumber: nextSeq,
         })
         .onConflictDoUpdate({ target: taskMessage.id, set: { parts: msg.parts, metadata: msg.metadata ?? null } });
+      // 新一轮开始 → 清掉 HITL 等待标记
       await db
         .update(task)
-        .set({ messageCount: nextSeq, isActive: true, lastMessageAt: new Date(), updatedAt: new Date() })
+        .set({
+          messageCount: nextSeq,
+          isActive: true,
+          awaitingUserInputAt: null,
+          lastMessageAt: new Date(),
+          updatedAt: new Date(),
+        })
         .where(eq(task.id, taskId));
     },
 
@@ -197,6 +230,11 @@ export function createTaskRepository(db: Database): TaskRepository {
         return matching ? { ...part, ...matching } : part;
       });
       await db.update(taskMessage).set({ parts: updatedParts }).where(eq(taskMessage.id, messageId));
+      // 用户提交了 HITL 工具结果 → 清掉等待标记 + 重新激活
+      await db
+        .update(task)
+        .set({ isActive: true, awaitingUserInputAt: null, updatedAt: new Date() })
+        .where(eq(task.id, taskId));
     },
 
     async upsertAssistantMessage(taskId, messageId, parts, metadata, totalUsage, currentMessageCount) {

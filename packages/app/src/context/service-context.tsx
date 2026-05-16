@@ -16,6 +16,7 @@ import type { ProjectService } from "@/contracts/project.contract";
 import type { ScheduleService } from "@/contracts/schedule.contract";
 import type { SkillService } from "@/contracts/skill.contract";
 import type { TaskService } from "@/contracts/task.contract";
+import type { TeamService } from "@/contracts/team.contract";
 import type { UploadService } from "@/contracts/upload.contract";
 import type { UserService } from "@/contracts/user.contract";
 
@@ -31,6 +32,7 @@ interface Services {
   project: ProjectService;
   schedule?: ScheduleService; // web-only initially; desktop wiring lands in Phase 4
   task: TaskService;
+  team?: TeamService; // web-only initially; desktop wires only if chat team feature lands
   model: ModelService;
   mcp: McpService;
   skill: SkillService;
@@ -79,6 +81,11 @@ export function useScheduleService() {
   return services.schedule;
 }
 export const useTaskService = () => useServices().task;
+export function useTeamService() {
+  const services = useServices();
+  if (!services.team) throw new Error("TeamService is not available on this platform");
+  return services.team;
+}
 export const useModelService = () => useServices().model;
 export const useMcpService = () => useServices().mcp;
 export const useSkillService = () => useServices().skill;

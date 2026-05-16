@@ -24,6 +24,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ScrollAreaShadow } from "@/components/ui/scroll-area-shadow";
 import { Textarea } from "@/components/ui/textarea";
+import { getAuthToken } from "@/api/auth-token";
 import { useAIAssistantStore } from "@/stores/ai-assistant-store";
 import { usePromptEvaluatorStore } from "@/stores/prompt-evaluator-store";
 
@@ -182,6 +183,10 @@ function PromptEvaluatorPanelInner() {
     api: EVALUATE_API,
     schema: promptEvaluationSchema,
     credentials: "include",
+    headers: () => {
+      const token = getAuthToken();
+      return token ? { Authorization: `Bearer ${token}` } : {};
+    },
     onFinish: ({ object }) => {
       if (object) {
         finalEvalRef.current = {

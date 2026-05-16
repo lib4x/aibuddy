@@ -3,6 +3,7 @@ import { Outlet } from "react-router-dom";
 
 import { AIAssistantPanel } from "@/components/ai-assistant/ai-assistant-panel";
 import { PromptEvaluatorPanel } from "@/components/ai-assistant/prompt-evaluator-panel";
+import { AppNotificationListener } from "@/components/app-notification-listener";
 import { AuthGuard } from "@/components/auth-guard";
 import { DesktopTitleBar } from "@/components/layout/desktop-title-bar";
 import { usePlatform } from "@/context/platform-context";
@@ -47,6 +48,8 @@ export function MainLayout() {
             {isAIOpen && <AIAssistantPanel />}
           </div>
         </div>
+        {/* WS 通知监听器 —— 只挂载在已认证布局之内,持有连接全程接收 server 推送 */}
+        <AppNotificationListener />
       </div>
     </AuthGuard>
   );

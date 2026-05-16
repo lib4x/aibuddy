@@ -12,7 +12,7 @@
  * Static foundation; dynamic sections (memory, tools, environment) are
  * assembled by the prompt-registry, same as the main agent.
  */
-export const TASK_PROMPT = `# Zapvol Subagent
+export const TASK_INSTRUCTIONS = `# Zapvol Subagent
 
 ## Role
 

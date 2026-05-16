@@ -1,4 +1,4 @@
-export const TITLE_PROMPT = `# Title Generator
+export const TITLE_INSTRUCTIONS = `# Title Generator
 
 ## Role
 

@@ -32,8 +32,8 @@ export type MessageProps = HTMLAttributes<HTMLDivElement> & {
 export const Message = ({ className, from, ...props }: MessageProps) => (
   <div
     className={cn(
-      "group flex w-full max-w-[95%] flex-col gap-2",
-      from === "user" ? "is-user ml-auto justify-end" : "is-assistant",
+      "group flex w-full flex-col gap-2",
+      from === "user" ? "is-user ml-auto max-w-[95%] justify-end" : "is-assistant",
       className,
     )}
     {...props}
@@ -269,13 +269,18 @@ export const MessageResponse = memo(
   ({ className, children, isStreaming, ...props }: MessageResponseProps) => {
     return (
       <Streamdown
-        className={cn("size-full [&_table]:w-full [&>*:first-child]:mt-0 [&>*:last-child]:mb-0", className)}
+        className={cn("size-full [&>*:first-child]:mt-0 [&>*:last-child]:mb-0", className)}
         remarkPlugins={[...Object.values(defaultRemarkPlugins), remarkBreaks]}
         isAnimating={isStreaming}
         plugins={{ code, cjk }}
         controls={{ table: false }}
         animated
         components={{
+          table: ({ node: _node, className: tableClassName, ...tableProps }) => (
+            <div className="border-border my-4 overflow-x-auto rounded-md border">
+              <table className={cn("divide-border w-full divide-y", tableClassName)} {...tableProps} />
+            </div>
+          ),
           pre: ({ children }) => {
             const childElement = children as ReactElement;
             const childProps = childElement?.props as { children?: string; className?: string } | undefined;

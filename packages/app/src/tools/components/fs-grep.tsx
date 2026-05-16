@@ -1,6 +1,6 @@
 "use client";
 
-import { FileSearch, FileText } from "lucide-react";
+import { FileSearch, FileText, SearchX } from "lucide-react";
 
 import type { ToolComponentProps } from "@zapvol/common";
 import type { FsGrepInput, FsGrepOutput } from "@zapvol/common/tools/filesystem.tool";
@@ -13,6 +13,7 @@ import {
   ToolScrollArea,
   ToolStatusBar,
 } from "@/components/ai-elements/tool-view";
+import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import { Skeleton } from "@/components/ui/skeleton";
 
 export default function FsGrep({ part }: ToolComponentProps<FsGrepOutput>) {
@@ -64,9 +65,15 @@ export default function FsGrep({ part }: ToolComponentProps<FsGrepOutput>) {
             ))}
           </div>
         ) : data ? (
-          <div className="text-muted-foreground flex h-full items-center justify-center p-8 text-sm">
-            No matches found
-          </div>
+          <Empty>
+            <EmptyHeader>
+              <EmptyMedia variant="icon" className="surface-elevated-soft bg-muted/60 size-14 rounded-2xl">
+                <SearchX className="text-muted-foreground/70 size-6" strokeWidth={1.5} />
+              </EmptyMedia>
+              <EmptyTitle>No matches found</EmptyTitle>
+              <EmptyDescription>The pattern did not match any lines in the searched files.</EmptyDescription>
+            </EmptyHeader>
+          </Empty>
         ) : part.state === "output-error" ? (
           <div className="p-4">
             <div className="bg-destructive/10 text-destructive border-destructive/20 rounded-md border p-3 text-sm">
@@ -122,7 +129,7 @@ function GrepContentResults({ matches, pattern }: { matches: GrepMatch[]; patter
         <div key={file}>
           {/* File header */}
           <div className="bg-muted/20 flex items-center gap-1.5 px-3 py-1.5">
-            <FileText className="text-primary size-3.5 shrink-0" />
+            <FileText className="text-muted-foreground size-3.5 shrink-0" />
             <span className="min-w-0 truncate font-mono text-xs font-medium">{file}</span>
             <span className="text-muted-foreground/60 ml-auto shrink-0 text-[10px]">
               {fileMatches.length} match{fileMatches.length > 1 ? "es" : ""}

@@ -13,7 +13,13 @@
 
 import { createUIMessageStream } from "ai";
 
-import { AgentStateKey, TOOL_KEY_TO_NAMES, type ChatConversation, type ZapvolMessage } from "@zapvol/common";
+import {
+  AgentStateKey,
+  TOOL_NAME_TASK,
+  TOOL_NAME_TEAM,
+  type ChatConversation,
+  type ZapvolMessage,
+} from "@zapvol/common";
 import {
   AppError,
   createAgentConfigService,
@@ -28,21 +34,22 @@ import {
   createModel,
   createModelService,
   createPlaintextKeyEncryption,
-  createToolDiscovery,
   describeContextLength,
   extractMemories,
   getMemoryWorkspace,
   isContextLengthError,
+  NEVER_DELEGATE_UNDERSTANDING,
   NodeSandbox,
-  runAgentRound,
-  toUIMessageStream,
-  zapvolContextSchema,
+  runAgentTurn,
+  TASK_VS_TODOS_ANCHOR,
+  TEAM_TASK_ROUTING_ANCHOR,
   type AgentMemberInfo,
+  type StepUsageData,
 } from "@zapvol/backend";
 
 import { injectCredentials } from "@/lib/inject-credentials";
 import { createLogger } from "@/lib/logger";
-import { wsRoom } from "@/lib/ws-room";
+import { wsHub } from "@/lib/ws-hub";
 import { db } from "@/db";
 import { browserBridgePool } from "@/infra/browser-bridge-pool";
 import { createServerMcpToolProvider } from "@/infra/server-mcp-tool-provider";
@@ -90,22 +97,30 @@ export function createChatExecutionService() {
    * (HITL-resolution-triggered) — both need the same agent runtime, the
    * only difference upstream is whether a new user message is persisted.
    *
-   * Concurrency: takes ownership of `activeStreams[conversationId]` for
+   * Concurrency: takes ownership of `activeStreams[convId]` for
    * the duration of the run; reused by `abort()` to interrupt.
    */
   async function runAgentRoundForChat(args: {
     userId: string;
-    conversationId: string;
+    convId: string;
     conversation: ChatConversation;
     targetAgent: AgentMemberInfo;
+    /**
+     * Extra reminders injected into the first prepareStep — used to carry
+     * a wake reason (e.g. "team member X completed task Y") into the LLM's
+     * context for this turn. Reminders are NOT persisted to conversation
+     * history; they are step-local prompt nudges that disappear after the
+     * turn ends.
+     */
+    extraReminders?: string[];
   }): Promise<void> {
-    const { userId, conversationId, conversation, targetAgent } = args;
+    const { userId, convId, conversation, targetAgent, extraReminders } = args;
 
-    if (activeStreams.has(conversationId)) {
+    if (activeStreams.has(convId)) {
       throw AppError.conflict("Agent is already responding in this conversation");
     }
     const abortController = new AbortController();
-    activeStreams.set(conversationId, abortController);
+    activeStreams.set(convId, abortController);
 
     let agentMessageId: string | undefined;
     let agentSenderId: string | undefined;
@@ -113,11 +128,11 @@ export function createChatExecutionService() {
     try {
       // Create agent message placeholder + broadcast streaming start
       agentSenderId = targetAgent.id;
-      agentMessageId = await chatService.createAgentMessage(conversationId, targetAgent.id);
+      agentMessageId = await chatService.createAgentMessage(convId, targetAgent.id);
 
-      wsRoom.broadcast(conversationId, {
+      wsHub.broadcast(convId, {
         type: "message:new",
-        conversationId,
+        conversationId: convId,
         message: {
           id: agentMessageId,
           senderType: "agent",
@@ -128,15 +143,15 @@ export function createChatExecutionService() {
         },
       });
 
-      wsRoom.broadcast(conversationId, {
+      wsHub.broadcast(convId, {
         type: "agent:state",
-        conversationId,
+        conversationId: convId,
         messageId: agentMessageId,
         state: AgentStateKey.AGENT_BUILDING,
       });
 
       // Load conversation history (excluding the streaming placeholder we just created)
-      const history = await chatService.getAgentHistory(conversationId);
+      const history = await chatService.getAgentHistory(convId);
       const agentMessages = history
         .filter((m) => m.id !== agentMessageId)
         .map((m) => ({
@@ -154,86 +169,82 @@ export function createChatExecutionService() {
       ]);
 
       // Narrow tools to this agent's configured subset (intersect with tier).
+      // `agent.tools` is jsonb; three shapes the seed/admin currently produce:
+      //   - null    → inherit the full tier toolset
+      //   - "*"     → wildcard, same as null (db-seed convention for general agent)
+      //   - string[] → explicit subset; intersect with what the tier allows
       let toolKeys = agentConfig.toolKeys;
-      if (targetAgent.tools?.length) {
+      const agentTools = targetAgent.tools;
+      if (Array.isArray(agentTools) && agentTools.length > 0) {
         const tierAllowed = new Set(agentConfig.toolKeys);
-        toolKeys = targetAgent.tools.filter((t) => tierAllowed.has(t));
+        toolKeys = agentTools.filter((t) => tierAllowed.has(t));
       }
 
       await creditService.checkQuota(userId);
 
-      const sandbox = new NodeSandbox(conversationId);
+      const sandbox = new NodeSandbox(convId);
       await sandbox.ensureReady();
 
       const memorySandbox = new NodeSandbox(undefined, getMemoryWorkspace(userId));
       await memorySandbox.ensureReady();
       const memoryIndex = await createMemoryService({ sandbox: memorySandbox, log }).loadIndex();
 
-      const mcpTools = await agentConfigService.connectMcpTools(userId, conversationId);
+      const mcpTools = await agentConfigService.connectMcpTools(userId, convId);
 
       const charter = buildChannelCharter(conversation);
-      const agentInstructions = charter
-        ? targetAgent.instructions
-          ? `${charter}\n\n${targetAgent.instructions}`
-          : charter
-        : (targetAgent.instructions ?? undefined);
+      // Layer-1.5 cross-tool anchors first, then channel charter, then
+      // per-agent persona. Routing axis picks which delegation comparison the
+      // model needs; quality axis (NEVER_DELEGATE_UNDERSTANDING) attaches
+      // whenever any delegation tool is present. Operational details for
+      // each tool live in that tool's Layer-2 prompt, not here.
+      const hasTeam = toolKeys.includes(TOOL_NAME_TEAM);
+      const hasTask = toolKeys.includes(TOOL_NAME_TASK);
+      const routingAnchor =
+        hasTeam && hasTask ? TEAM_TASK_ROUTING_ANCHOR : !hasTeam && hasTask ? TASK_VS_TODOS_ANCHOR : undefined;
+      const qualityAnchor = hasTeam || hasTask ? NEVER_DELEGATE_UNDERSTANDING : undefined;
+      const agentInstructions =
+        [routingAnchor, qualityAnchor, charter, targetAgent.instructions].filter(Boolean).join("\n\n") || undefined;
 
       const streamStartedAt = Date.now();
       const assistantMessageId = agentMessageId;
-      let stepUsages: Awaited<ReturnType<typeof runAgentRound>>["stepUsages"] = [];
+      let stepUsages: StepUsageData[] = [];
       let finalParts: unknown[] = [];
 
       const uiStream = createUIMessageStream<ZapvolMessage>({
         generateId: () => assistantMessageId,
         execute: async ({ writer }) => {
-          const context = zapvolContextSchema.parse({
-            taskId: conversationId,
+          const { stepUsages: usages } = await runAgentTurn({
+            taskId: convId,
             userId,
-            sandbox,
-            memorySandbox,
-            writer,
-            browserBridge: createBrowserBridgeFromPool(browserBridgePool, userId),
-            kanbanService,
-          });
-          context.addReminder("Never use emojis or special symbols in the output.");
-          context.workspace = process.env.SANDBOX_WORKDIR?.trim() || sandbox.workspace;
-          context.subagentDefs = subagentDefs;
-          setupTeamForLead(context, toolKeys, db);
-
-          if (mcpTools && Object.keys(mcpTools).length > 0) {
-            const coreToolNames = toolKeys.flatMap((key) => TOOL_KEY_TO_NAMES[key] ?? [key]);
-            const pool = createToolDiscovery(mcpTools, coreToolNames, agentConfig.contextWindow);
-            if (pool) context.toolDiscovery = pool;
-          }
-
-          const runResult = await runAgentRound({
-            context,
+            assistantMessageId,
             modelId: agentConfig.modelId,
             maxSteps: agentConfig.maxSteps,
             toolKeys,
             stopConditions: agentConfig.stopConditions,
             providerKey: agentConfig.providerKey,
-            mcpTools,
-            memory: memoryIndex || undefined,
-            agentInstructions,
-            messages: agentMessages,
-            assistantMessageId,
             contextWindow: agentConfig.contextWindow,
             compactionModelId: agentConfig.compactionModelId,
-            logger: log,
+            mcpTools,
+            agentInstructions,
+            extraReminders,
+            messages: agentMessages,
+            memory: memoryIndex || undefined,
+            sandbox,
+            memorySandbox,
+            browserBridge: createBrowserBridgeFromPool(browserBridgePool, userId),
+            kanbanService,
+            subagentDefs,
+            writer,
             abortSignal: abortController.signal,
+            logger: log,
+            createdAt: streamStartedAt,
+            // App-layer wiring that backend doesn't know about:
+            // team-wiring depends on the PG database which lives here.
+            onContextReady: (context) => {
+              setupTeamForLead(context, toolKeys, db, targetAgent.id);
+            },
           });
-          stepUsages = runResult.stepUsages;
-
-          writer.merge(
-            toUIMessageStream(runResult.agentStream, {
-              context,
-              modelId: agentConfig.modelId,
-              assistantMessageId,
-              createdAt: streamStartedAt,
-              messages: agentMessages,
-            }),
-          );
+          stepUsages = usages;
         },
         onFinish: async ({ messages }) => {
           const lastAssistant = messages.findLast((m) => m.role === "assistant");
@@ -241,9 +252,9 @@ export function createChatExecutionService() {
         },
       });
 
-      wsRoom.broadcast(conversationId, {
+      wsHub.broadcast(convId, {
         type: "agent:state",
-        conversationId,
+        conversationId: convId,
         messageId: agentMessageId,
         state: AgentStateKey.GENERATING,
       });
@@ -253,27 +264,27 @@ export function createChatExecutionService() {
         while (true) {
           const { done, value } = await reader.read();
           if (done) break;
-          wsRoom.broadcast(conversationId, {
+          wsHub.broadcast(convId, {
             type: "chat:stream:frame",
-            conversationId,
+            conversationId: convId,
             messageId: agentMessageId,
             frame: value,
           });
         }
-        wsRoom.broadcast(conversationId, {
+        wsHub.broadcast(convId, {
           type: "chat:stream:end",
-          conversationId,
+          conversationId: convId,
           messageId: agentMessageId,
         });
       } finally {
         reader.releaseLock();
       }
 
-      await chatService.finalizeAgentMessage(agentMessageId, conversationId, targetAgent.id, finalParts, "completed");
+      await chatService.finalizeAgentMessage(agentMessageId, convId, targetAgent.id, finalParts, "completed");
 
-      wsRoom.broadcast(conversationId, {
+      wsHub.broadcast(convId, {
         type: "message:done",
-        conversationId,
+        conversationId: convId,
         messageId: agentMessageId,
         parts: finalParts,
         status: "completed",
@@ -281,8 +292,8 @@ export function createChatExecutionService() {
 
       const totalTokens = stepUsages.reduce((sum, s) => sum + (s.usage.totalTokens ?? 0), 0);
       if (totalTokens > 0) {
-        void creditService.consume(userId, conversationId, agentMessageId, totalTokens).catch((err) => {
-          log.error("credit.consume_failed", { conversationId, error: err });
+        void creditService.consume(userId, convId, agentMessageId, totalTokens).catch((err) => {
+          log.error("credit.consume_failed", { convId, error: err });
         });
       }
 
@@ -297,7 +308,7 @@ export function createChatExecutionService() {
       }
 
       log.info("chat.execution_completed", {
-        conversationId,
+        convId,
         agentMessageId,
         steps: stepUsages.length,
         totalTokens,
@@ -308,21 +319,19 @@ export function createChatExecutionService() {
 
       const description = isContextLengthError(error) ? describeContextLength(error) : null;
       if (description) {
-        log.error("compaction.context_length_exceeded", { conversationId, status, ...description.logContext });
+        log.error("compaction.context_length_exceeded", { convId, status, ...description.logContext });
       } else {
-        log.error("chat.execution_failed", { conversationId, status, error });
+        log.error("chat.execution_failed", { convId, status, error });
       }
 
       if (agentMessageId) {
-        await chatService
-          .finalizeAgentMessage(agentMessageId, conversationId, agentSenderId ?? "", [], status)
-          .catch((err) => {
-            log.error("agent_message.finalize_on_error_failed", { conversationId, error: err });
-          });
+        await chatService.finalizeAgentMessage(agentMessageId, convId, agentSenderId ?? "", [], status).catch((err) => {
+          log.error("agent_message.finalize_on_error_failed", { convId, error: err });
+        });
 
-        wsRoom.broadcast(conversationId, {
+        wsHub.broadcast(convId, {
           type: "message:done",
-          conversationId,
+          conversationId: convId,
           messageId: agentMessageId,
           parts: [],
           status,
@@ -331,9 +340,9 @@ export function createChatExecutionService() {
 
       if (!isAborted) {
         if (agentMessageId) {
-          wsRoom.broadcast(conversationId, {
+          wsHub.broadcast(convId, {
             type: "chat:stream:error",
-            conversationId,
+            conversationId: convId,
             messageId: agentMessageId,
             code: description ? description.code : "EXECUTION_ERROR",
             message: description
@@ -343,7 +352,7 @@ export function createChatExecutionService() {
                 : "Agent execution failed",
           });
         }
-        wsRoom.broadcast(conversationId, {
+        wsHub.broadcast(convId, {
           type: "error",
           code: description ? description.code : "EXECUTION_ERROR",
           message: description
@@ -351,13 +360,13 @@ export function createChatExecutionService() {
             : error instanceof Error
               ? error.message
               : "Agent execution failed",
-          conversationId,
+          conversationId: convId,
         });
 
         throw error;
       }
     } finally {
-      activeStreams.delete(conversationId);
+      activeStreams.delete(convId);
     }
   }
 
@@ -366,16 +375,15 @@ export function createChatExecutionService() {
      * Execute an agent response in a chat conversation.
      * Broadcasts via WS room instead of returning a Response.
      */
-    async execute(userId: string, conversationId: string, content: string, targetAgentId?: string): Promise<void> {
-      // 1. Verify access + read conversation type for dispatch policy
-      const conversation = await chatService.get(userId, conversationId);
-      const isChannel = conversation.type === "channel";
+    async execute(userId: string, convId: string, content: string, targetAgentId?: string): Promise<void> {
+      // 1. Verify access
+      const conversation = await chatService.get(userId, convId);
 
       // 2. Persist user message + broadcast (always, even when no agent will respond)
-      const userMessage = await chatService.sendMessage(userId, conversationId, content);
-      wsRoom.broadcast(conversationId, {
+      const userMessage = await chatService.sendMessage(userId, convId, content);
+      wsHub.broadcast(convId, {
         type: "message:new",
-        conversationId,
+        conversationId: convId,
         message: {
           id: userMessage.id,
           senderType: "user",
@@ -390,17 +398,19 @@ export function createChatExecutionService() {
       //   - explicit targetAgentId → that agent (404 if not a member)
       //   - channel + no mention → silence (humans-only post; no agent invoked)
       //   - direct/group + no mention → fall back to first agent (legacy 1-on-1 behavior)
-      const agents = await chatService.getAgentMembers(conversationId);
+      const agents = await chatService.getAgentMembers(convId);
       let targetAgent;
       if (targetAgentId) {
         targetAgent = agents.find((a) => a.id === targetAgentId);
         if (!targetAgent) {
           throw AppError.notFound("Mentioned agent is not a member of this conversation");
         }
-      } else if (isChannel) {
-        log.info("chat.channel_silent", { conversationId, reason: "no_mention" });
-        return;
       } else {
+        // No explicit mention — fall back to the first agent member, regardless
+        // of conversation type. Both direct/group and channel follow the same
+        // contract: if you added an agent to the conversation, it handles
+        // unmentioned messages. Channels previously went silent here; that's
+        // been removed (the user's expectation is "the channel agent answers").
         targetAgent = agents[0];
         if (!targetAgent) {
           throw AppError.notFound("No agent found in this conversation");
@@ -408,7 +418,7 @@ export function createChatExecutionService() {
       }
 
       // 4. Run agent (delegates to shared helper — same path used by submitToolOutput)
-      await runAgentRoundForChat({ userId, conversationId, conversation, targetAgent });
+      await runAgentRoundForChat({ userId, convId, conversation, targetAgent });
     },
 
     /**
@@ -419,7 +429,7 @@ export function createChatExecutionService() {
      */
     async submitToolOutput(
       userId: string,
-      conversationId: string,
+      convId: string,
       messageId: string,
       toolCallId: string,
       output: unknown,
@@ -427,52 +437,90 @@ export function createChatExecutionService() {
       // Apply the tool output (assertAccess + atomic state transition).
       // Returns the agent that issued the tool call — used to pick the
       // same agent for the continuation run.
-      const { message, agentId } = await chatService.applyToolOutput(
-        userId,
-        conversationId,
-        messageId,
-        toolCallId,
-        output,
-      );
+      const { message, agentId } = await chatService.applyToolOutput(userId, convId, messageId, toolCallId, output);
 
       // Broadcast in-place edit so all room members see the tool transition
       // from "input-available" to "output-available" without restreaming M1.
-      wsRoom.broadcast(conversationId, {
+      wsHub.broadcast(convId, {
         type: "message:updated",
-        conversationId,
+        conversationId: convId,
         messageId,
         parts: message.parts,
       });
 
       // Re-fetch conversation for charter (applyToolOutput already verified access)
-      const conversation = await chatService.get(userId, conversationId);
+      const conversation = await chatService.get(userId, convId);
       if (!conversation) throw AppError.notFound("Conversation not found");
 
       // The continuation agent is the one who issued the tool call.
-      const agents = await chatService.getAgentMembers(conversationId);
+      const agents = await chatService.getAgentMembers(convId);
       const targetAgent = agents.find((a) => a.id === agentId);
       if (!targetAgent) {
         throw AppError.notFound("Agent that issued the tool call is no longer a member of this conversation");
       }
 
-      await runAgentRoundForChat({ userId, conversationId, conversation, targetAgent });
+      await runAgentRoundForChat({ userId, convId, conversation, targetAgent });
+    },
+
+    /**
+     * Wake an agent in a conversation in response to an external event
+     * (team member progress, scheduled cron, future external webhook).
+     * The agent runs a fresh turn seeing the wake reason as a step-local
+     * reminder; the reason is NOT persisted to conversation history.
+     *
+     * Idempotency: if the agent is already running in this conversation,
+     * the call is a no-op — event-bus continues to fire on later events,
+     * and the current turn will end naturally before any pending wake
+     * matters. We intentionally do not queue wake events.
+     *
+     * Errors are swallowed (logged only) because wake callers are
+     * fire-and-forget (event-bus subscribers / cron tickers) — they have
+     * nowhere to report execution failures.
+     */
+    async wake(userId: string, convId: string, agentId: string, reminder: string): Promise<void> {
+      if (activeStreams.has(convId)) {
+        log.debug("chat.wake_skipped_active", { convId, agentId });
+        return;
+      }
+
+      try {
+        const conversation = await chatService.get(userId, convId);
+        const agents = await chatService.getAgentMembers(convId);
+        const targetAgent = agents.find((a) => a.id === agentId);
+        if (!targetAgent) {
+          log.warn("chat.wake_agent_not_member", { convId, agentId });
+          return;
+        }
+
+        log.info("chat.woken", { convId, agentId });
+
+        await runAgentRoundForChat({
+          userId,
+          convId,
+          conversation,
+          targetAgent,
+          extraReminders: [reminder],
+        });
+      } catch (err) {
+        log.error("chat.wake_failed", { convId, agentId, error: err });
+      }
     },
 
     /**
      * Abort an active agent stream in a conversation.
      */
-    async abort(userId: string, conversationId: string): Promise<void> {
-      await chatService.get(userId, conversationId);
+    async abort(userId: string, convId: string): Promise<void> {
+      await chatService.get(userId, convId);
 
-      const controller = activeStreams.get(conversationId);
+      const controller = activeStreams.get(convId);
       if (!controller) {
-        log.warn("abort.not_found", { conversationId });
+        log.warn("abort.not_found", { convId });
         return;
       }
 
       controller.abort("user_cancelled");
-      activeStreams.delete(conversationId);
-      log.info("chat.aborted", { conversationId, userId });
+      activeStreams.delete(convId);
+      log.info("chat.aborted", { convId, userId });
     },
   };
 }

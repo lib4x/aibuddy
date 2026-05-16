@@ -79,7 +79,7 @@ function VersionDropdown({
         type="button"
         onClick={() => setOpen(!open)}
         className={cn(
-          "flex h-7 w-48 items-center gap-1.5 rounded-md border px-2.5 text-xs transition-colors",
+          "flex h-9 w-48 items-center gap-1.5 rounded-md border px-2.5 text-xs transition-colors",
           "hover:bg-muted/50 border-border bg-background",
         )}
       >
@@ -96,7 +96,7 @@ function VersionDropdown({
       {open && (
         <>
           <div className="fixed inset-0 z-10" onClick={() => setOpen(false)} />
-          <div className="bg-popover absolute top-8 left-0 z-20 w-48 rounded-lg border py-1 shadow-xl">
+          <div className="bg-popover text-popover-foreground absolute top-10 left-0 z-20 w-48 rounded-md border p-1 shadow-md">
             {/* New version */}
             <button
               type="button"
@@ -105,13 +105,13 @@ function VersionDropdown({
                 onNew();
                 setOpen(false);
               }}
-              className="hover:bg-muted/50 flex w-full items-center gap-2 px-3 py-1.5 text-xs disabled:opacity-40"
+              className="hover:bg-accent hover:text-accent-foreground focus:bg-accent focus:text-accent-foreground flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-xs outline-hidden disabled:pointer-events-none disabled:opacity-50"
             >
               <Plus className="size-3" />
               {t("agents.promptNewVersion")}
             </button>
 
-            {prompts.length > 0 && <div className="bg-border mx-2 my-1 h-px" />}
+            {prompts.length > 0 && <div className="bg-border -mx-1 my-1 h-px" />}
 
             {/* Version items */}
             <div className="max-h-48 overflow-y-auto">
@@ -127,8 +127,8 @@ function VersionDropdown({
                       setOpen(false);
                     }}
                     className={cn(
-                      "flex w-full items-center gap-2 px-3 py-1.5 text-left text-xs transition-colors",
-                      isCurrent ? "bg-primary/8 text-primary" : "hover:bg-muted/50",
+                      "hover:bg-accent hover:text-accent-foreground focus:bg-accent focus:text-accent-foreground flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-xs outline-hidden",
+                      isCurrent && "bg-accent text-accent-foreground",
                     )}
                   >
                     <span className="font-medium">{t("agents.promptVersion", { version: p.version })}</span>
@@ -145,7 +145,7 @@ function VersionDropdown({
                       )}
                     </div>
                     {p.score !== null && <span className="text-muted-foreground ml-auto text-[10px]">{p.score}</span>}
-                    {isCurrent && <Check className="text-primary ml-auto size-3" />}
+                    {isCurrent && <Check className="ml-auto size-3" />}
                   </button>
                 );
               })}

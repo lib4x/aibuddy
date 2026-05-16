@@ -7,6 +7,14 @@ import type { Skill, SkillDetail } from "@zapvol/common";
 import { cn } from "@/lib/utils";
 import { NavPanelHeader } from "@/components/layout/nav-panel-header";
 import { PageBreadcrumb } from "@/components/layout/page-breadcrumb";
+import {
+  DetailSkeleton,
+  FileContentView,
+  FileTree,
+  SkillMdView,
+  ViewModeToggle,
+  type SkillViewMode,
+} from "@/components/skill-viewer";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -19,14 +27,6 @@ import {
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
-import {
-  DetailSkeleton,
-  FileContentView,
-  FileTree,
-  type SkillViewMode,
-  SkillMdView,
-  ViewModeToggle,
-} from "@/components/skill-viewer";
 import {
   useAdminDeleteSystemSkill,
   useAdminRefreshSystemSkillCache,
@@ -214,7 +214,7 @@ function SkillList({
             >
               <span className="min-w-0 flex-1 truncate">{skill.name}</span>
               {!skill.enabled && (
-                <span className="text-muted-foreground text-[10px] uppercase tracking-wide opacity-70">off</span>
+                <span className="text-muted-foreground text-[10px] tracking-wide uppercase opacity-70">off</span>
               )}
             </button>
           );

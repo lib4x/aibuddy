@@ -3,7 +3,7 @@
  *
  * Two injection points:
  * 1. MEMORY_PARTIAL — injected into system prompt via promptRegistry when MEMORY.md index exists
- * 2. MEMORY_TOOL_PROMPT — injected into tool instructions via memory.tool.ts prompt()
+ * 2. MEMORY_TOOL_INSTRUCTIONS — injected into tool instructions via memory.tool.ts prompt()
  */
 
 // ============================================================================
@@ -26,7 +26,7 @@ asking for information already provided.
 // Tool behavioral instructions — injected into tool description section
 // ============================================================================
 
-export const MEMORY_TOOL_PROMPT = `### Memory: \`save_memory\` / \`recall_memory\`
+export const MEMORY_TOOL_INSTRUCTIONS = `### Memory: \`save_memory\` / \`recall_memory\`
 
 You can store persistent cross-session memories and retrieve them when relevant.
 

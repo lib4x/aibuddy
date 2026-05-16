@@ -16,11 +16,18 @@ import {
   DataPartEvent,
   extractContentForTitle,
   TOOL_KEY_TO_NAMES,
+  TOOL_NAME_TASK,
+  TOOL_NAME_TEAM,
   type ReceivedMessageInput,
   type UserMetadata,
   type WsServerMessage,
   type ZapvolMessage,
 } from "@zapvol/common";
+// NOTE: TOOL_NAME_TEAM is imported above only to filter it out of toolKeys —
+// task-orchestrator never exposes the team toolkit to agents. Team is a
+// chat-channel-only capability (see chat-execution-service.ts) because it
+// requires the idle-await-wake stream lifecycle, which task's request-response
+// stream model cannot host.
 import {
   AppError,
   createAgentConfigService,
@@ -42,8 +49,10 @@ import {
   extractMemories,
   getMemoryWorkspace,
   isContextLengthError,
+  NEVER_DELEGATE_UNDERSTANDING,
   NodeSandbox,
   runAgentRound,
+  TASK_VS_TODOS_ANCHOR,
   toUIMessageStream,
   zapvolContextSchema,
   type CompactionCheckpoint,
@@ -64,8 +73,9 @@ import {
   type ResumableStreamContext,
   type ResumableStreamStatus,
 } from "@/lib/resumable-stream";
-import { acquireTaskLock, releaseTaskLock } from "@/lib/task-lock";
+import { acquireTaskLock, releaseTaskLock, startLockHeartbeat } from "@/lib/task-lock";
 import type { AuthUser } from "@/lib/types";
+import { wsHub } from "@/lib/ws-hub";
 import type { Database } from "@/db";
 import { browserBridgePool } from "@/infra/browser-bridge-pool";
 import { createServerMcpToolProvider } from "@/infra/server-mcp-tool-provider";
@@ -79,7 +89,6 @@ import { createModelRepository } from "@/repositories/model-repository";
 import { createResourceRepository } from "@/repositories/resource-repository";
 import { createTaskRepository } from "@/repositories/task-repository";
 import { indexSearchResources } from "@/services/resource-extractor";
-import { setupTeamForLead } from "@/services/team-wiring";
 
 const log = createLogger("task-execution");
 
@@ -229,7 +238,7 @@ export function createTaskOrchestrator(db: Database, jobQueue: JobQueue) {
 
     // Persist message, accumulate usage, update task metadata
     const contextUsage = stepUsages[stepUsages.length - 1]?.usage;
-    const { roundUsage } = await taskService.finalizeRound(
+    const { roundUsage, lifecycle } = await taskService.finalizeRound(
       taskId,
       aiMessage,
       abortController.signal.aborted || isAborted,
@@ -239,6 +248,27 @@ export function createTaskOrchestrator(db: Database, jobQueue: JobQueue) {
       endState?.compactedToolIds,
       endState?.compactedStageIds,
     );
+
+    // 从 lifecycle 派生事件 kind ——
+    // 优先级:aborted > errored > hitl > completed(任意终态都先看是否中断)
+    const wasAborted = abortController.signal.aborted || isAborted;
+    const errored = lifecycle.finishReason === "error";
+    const awaiting = lifecycle.awaitingUserInputAt != null;
+    const eventKind: "aborted" | "errored" | "hitl" | "completed" = wasAborted
+      ? "aborted"
+      : errored
+        ? "errored"
+        : awaiting
+          ? "hitl"
+          : "completed";
+
+    wsHub.sendToUser(userId, {
+      type: "task:event",
+      taskId,
+      kind: eventKind,
+      finishReason: lifecycle.finishReason,
+      ...(errored && session.error ? { errorMessage: session.error } : {}),
+    });
 
     // Compaction summary (background)
     if (compactionDeps) {
@@ -324,9 +354,11 @@ export function createTaskOrchestrator(db: Database, jobQueue: JobQueue) {
    * in both transports.
    */
   async function buildUiStream(taskId: string, userId: string, body: ReceivedMessageInput): Promise<ReadableStream> {
-    // Distributed lock — prevent concurrent execution of the same task
+    // Distributed lock — prevent concurrent execution of the same task.
+    // Heartbeat 续约 TTL,进程死亡时 lock 自然过期 → reconciler 检测到僵尸态。
     const lockAcquired = await acquireTaskLock(taskId);
     if (!lockAcquired) throw AppError.conflict("Task is already being processed");
+    const stopLockHeartbeat = startLockHeartbeat(taskId);
 
     try {
       // 1. Verify ownership + persist inbound message + credit check
@@ -372,10 +404,15 @@ export function createTaskOrchestrator(db: Database, jobQueue: JobQueue) {
               : undefined,
           });
           session.context = context;
-          context.write(DataPartEvent.AGENT_INIT, {});
+          // Transient: no client consumer reads this; it only signals "stream started".
+          // Persisting it as a part used to materialize an empty assistant bubble before
+          // any visible content arrived, which pushed the outer thinking indicator down
+          // a row mid-state-transition. Final message persistence still works because
+          // onFinish saves the full parts array (text / tool / step-start) regardless.
+          context.writeTransient(DataPartEvent.AGENT_INIT, {});
           context.addReminder("Never use emojis or special symbols in the output.");
 
-          // Page-triggered tasks: notify the extension's sidepanel that execution has started.
+          // Page-triggered tasks: notify the extension's side panel that execution has started.
           // Drops silently if the user isn't connected, so this is safe to emit unconditionally.
           browserBridgePool.push(userId, { type: "task_started", taskId });
 
@@ -392,8 +429,12 @@ export function createTaskOrchestrator(db: Database, jobQueue: JobQueue) {
           context.workspace = process.env.SANDBOX_WORKDIR?.trim() || sandbox.workspace;
           context.subagentDefs = subagentDefs;
 
-          // Inject Agent Team services if team tools are enabled for this tier
-          setupTeamForLead(context, agentConfig.toolKeys, db);
+          // Strip team tools — team requires idle-await-wake stream lifecycle
+          // (Lead stream ends, member event re-spawns a new Lead turn). Task's
+          // request-response stream model has no idle state to wake into, so
+          // task-orchestrator-driven agents never see team tools regardless of
+          // what the tier allows. team is gated to chat-execution-service.
+          const toolKeys = agentConfig.toolKeys.filter((k) => k !== TOOL_NAME_TEAM);
 
           // Build compaction deps
           context.writeTransient(DataPartEvent.AGENT_STATE, {
@@ -424,7 +465,7 @@ export function createTaskOrchestrator(db: Database, jobQueue: JobQueue) {
 
           // Create deferred tool pool if MCP tools exceed context window threshold
           if (mcpTools && Object.keys(mcpTools).length > 0) {
-            const coreToolNames = agentConfig.toolKeys.flatMap((key) => TOOL_KEY_TO_NAMES[key] ?? [key]);
+            const coreToolNames = toolKeys.flatMap((key) => TOOL_KEY_TO_NAMES[key] ?? [key]);
             const pool = createToolDiscovery(mcpTools, coreToolNames, agentConfig.contextWindow);
             if (pool) {
               context.toolDiscovery = pool;
@@ -436,16 +477,26 @@ export function createTaskOrchestrator(db: Database, jobQueue: JobQueue) {
             }
           }
 
+          // Layer-1.5 cross-tool anchors — routing axis (task vs todos) +
+          // quality axis (never delegate understanding). Team is filtered out
+          // above so the team routing branch is intentionally absent here.
+          // Operational details for each tool live in their Layer-2 prompts.
+          const hasTask = toolKeys.includes(TOOL_NAME_TASK);
+          const routingAnchor = hasTask ? TASK_VS_TODOS_ANCHOR : undefined;
+          const qualityAnchor = hasTask ? NEVER_DELEGATE_UNDERSTANDING : undefined;
+          const agentInstructions = [routingAnchor, qualityAnchor].filter(Boolean).join("\n\n") || undefined;
+
           // Run one agent round
           const runResult = await runAgentRound({
             context,
             modelId: agentConfig.modelId,
             maxSteps: agentConfig.maxSteps,
-            toolKeys: agentConfig.toolKeys,
+            toolKeys,
             stopConditions: agentConfig.stopConditions,
             providerKey: agentConfig.providerKey,
             mcpTools,
             memory: memoryIndex || undefined,
+            agentInstructions,
             messages: uiMessages as ZapvolMessage[],
             assistantMessageId,
             // Compaction config
@@ -503,6 +554,7 @@ export function createTaskOrchestrator(db: Database, jobQueue: JobQueue) {
           } finally {
             abortManager.remove(taskId);
             void mcpClientManager.disconnect(taskId);
+            stopLockHeartbeat();
             await releaseTaskLock(taskId);
           }
         },
@@ -525,6 +577,7 @@ export function createTaskOrchestrator(db: Database, jobQueue: JobQueue) {
         },
       });
     } catch (error) {
+      stopLockHeartbeat();
       await releaseTaskLock(taskId);
       throw error;
     }
@@ -601,6 +654,17 @@ export function createTaskOrchestrator(db: Database, jobQueue: JobQueue) {
     async abort(userId: string, taskId: string): Promise<void> {
       await taskService.abort(userId, taskId);
       const signalDelivered = abortManager.abort(taskId);
+
+      // 立即推 WS,即使 agent 仍在 winding down ——
+      // (流式 onFinish 时 finalizeExecution 也会推一次 kind=aborted,等价 no-op:
+      //  客户端只是多 invalidate 一次 list,因为 aborted 不弹 toast,无副作用。)
+      wsHub.sendToUser(userId, {
+        type: "task:event",
+        taskId,
+        kind: "aborted",
+        finishReason: "abort",
+      });
+
       log.info("task.abort_requested", { taskId, userId, signalDelivered });
     },
 

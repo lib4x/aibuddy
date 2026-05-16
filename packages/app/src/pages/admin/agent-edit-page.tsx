@@ -104,7 +104,7 @@ function AvatarUploader({
       <button
         type="button"
         onClick={() => !isUploading && fileInputRef.current?.click()}
-        className="bg-primary/15 flex size-7 cursor-pointer items-center justify-center overflow-hidden rounded-md"
+        className="flex size-7 cursor-pointer items-center justify-center overflow-hidden rounded-md"
       >
         {value ? (
           <img src={value} alt={name || "Agent"} className="size-full object-cover" />
@@ -488,7 +488,7 @@ export function AgentEditPage({ id }: { id: string }) {
         <div className={cn("flex w-[24%] min-w-58 shrink-0 flex-col pt-2", PANEL_PX)}>
           {/* Header — identity */}
           <div className="flex h-10 shrink-0 items-center">
-            <div className="border-input flex h-7 w-full items-center gap-1.5 rounded-md border pr-2 pl-1.5">
+            <div className="border-input flex h-9 w-full items-center gap-1.5 rounded-md border pr-2 pl-1.5">
               <AvatarUploader
                 value={avatar}
                 name={name}
@@ -555,7 +555,7 @@ export function AgentEditPage({ id }: { id: string }) {
                       setMaxSteps(Number(e.target.value));
                       d();
                     }}
-                    className="h-7 w-20 font-mono text-xs"
+                    className="h-9 w-20 font-mono text-xs"
                   />
                 </div>
               </div>

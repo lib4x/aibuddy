@@ -62,9 +62,7 @@ export function KanbanSidebar() {
                     <span className="truncate">{board.name}</span>
                   </Button>
                 ))}
-                {boards.length === 0 && (
-                  <p className="text-muted-foreground px-2 py-1 text-xs">{t("sidebar.empty")}</p>
-                )}
+                {boards.length === 0 && <p className="text-muted-foreground px-2 py-1 text-xs">{t("sidebar.empty")}</p>}
               </div>
             </CollapsibleContent>
           </Collapsible>

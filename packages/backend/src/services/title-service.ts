@@ -1,7 +1,7 @@
 import { generateText } from "ai";
 
 import { createModel } from "../agent/model";
-import { TITLE_PROMPT } from "../agent/prompts/title-prompt";
+import { TITLE_INSTRUCTIONS } from "../agent/prompts/title-instructions";
 import type { Logger } from "../logger";
 import { noopLogger } from "../logger";
 import type { TaskRepository } from "../repositories/task-repository";
@@ -18,7 +18,7 @@ export function createTitleService(repo: TaskRepository, log: Logger = noopLogge
 
         const { text: title } = await generateText({
           model: model as Parameters<typeof generateText>[0]["model"],
-          system: TITLE_PROMPT,
+          system: TITLE_INSTRUCTIONS,
           prompt: messageText.slice(0, 2000),
         });
 

@@ -22,6 +22,9 @@ export function createAuthService(): AuthService {
     async login(credentials) {
       const { data, error } = await authClient.signIn.email(credentials);
       if (error || !data) throw new Error(error?.message || "Login failed");
+      // signIn 响应没有 set-auth-jwt(jwt 插件 after-hook 只匹配 /get-session)。
+      // 必须显式跑一次 getSession 让 JWT 落进 localStorage,否则后续 API 没 Bearer 一律 401。
+      await authClient.getSession();
       return mapUser(data.user);
     },
 
@@ -32,6 +35,7 @@ export function createAuthService(): AuthService {
         name: input.name || input.email.split("@")[0],
       });
       if (error || !data) throw new Error(error?.message || "Registration failed");
+      await authClient.getSession();
       return mapUser(data.user);
     },
 

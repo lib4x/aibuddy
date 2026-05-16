@@ -11,6 +11,7 @@ import { Island } from "@/components/layout/island";
 import { Button } from "@/components/ui/button";
 import { ScrollAreaShadow } from "@/components/ui/scroll-area-shadow";
 import { Textarea } from "@/components/ui/textarea";
+import { getAuthToken } from "@/api/auth-token";
 import { useAIAssistantStore } from "@/stores/ai-assistant-store";
 
 const DEFAULT_API = "/api/ai/text/stream";
@@ -27,10 +28,17 @@ function AIAssistantPanelInner({ api }: { api: string }) {
   const [contextExpanded, setContextExpanded] = useState(false);
   const activeActionRef = useRef<AITextAction | null>(null);
 
+  // useCompletion 的 headers 是被 `{ ...headers }` 静态展开的(@ai-sdk/react@3.0.136
+  // 的 useCompletion 没走 resolve(),传函数会被展成空对象),所以这里必须给静态对象。
+  // 面板用 key={api} 重挂载,token 在面板生命周期内取一次就够。
+  const token = getAuthToken();
+  const authHeaders = token ? { Authorization: `Bearer ${token}` } : undefined;
+
   const { completion, isLoading, complete, stop, error, setCompletion } = useCompletion({
     api,
     credentials: "include",
     streamProtocol: "text",
+    headers: authHeaders,
   });
 
   if (!target) return null;

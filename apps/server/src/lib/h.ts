@@ -3,9 +3,9 @@ import type { z } from "zod";
 
 import { err, ok } from "@zapvol/common";
 
-import { auth } from "@/auth";
 import { requireRoles } from "@/middleware/require-roles";
 
+import { verifyJwt } from "./auth-jwt";
 import { RequestContext } from "./request-context";
 import type { AppEnv, AuthUser } from "./types";
 
@@ -71,14 +71,14 @@ export function h<
     // TODO: rateLimit middleware
     // TODO: debounce middleware
 
-    // Auth
+    // Auth — 业务路由统一走 JWT 验签;不查 session 表
     if (config.auth) {
-      const session = await auth.api.getSession({ headers: c.req.raw.headers });
-      if (!session) {
+      const user = await verifyJwt(c.req.raw.headers);
+      if (!user) {
         return c.json(err("UNAUTHORIZED", "Authentication required"), 401);
       }
-      c.set("user", session.user as AuthUser);
-      RequestContext.set({ userId: session.user.id });
+      c.set("user", user);
+      RequestContext.set({ userId: user.id });
 
       // Role check
       if (Array.isArray(config.auth)) {

@@ -109,7 +109,7 @@ export const WriteTodosComponent = (
               <AlertTriangle className="text-warning size-4" />
             ) : showHeartbeat ? (
               <span className="flex size-4 items-center justify-center">
-                <span className="bg-primary size-2 animate-[var(--animate-heartbeat)] rounded-full" />
+                <span className="bg-muted-foreground size-2 animate-[var(--animate-heartbeat)] rounded-full" />
               </span>
             ) : (
               <span className="flex size-4 items-center justify-center">

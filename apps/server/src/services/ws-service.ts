@@ -8,19 +8,19 @@
 import { receivedMessageSchema, type WsClientMessage } from "@zapvol/common";
 
 import { createLogger } from "@/lib/logger";
-import { wsRoom } from "@/lib/ws-room";
-import { createChatExecutionService } from "@/services/chat-execution-service";
+import { wsHub } from "@/lib/ws-hub";
+import type { ChatExecutionService } from "@/services/chat-execution-service";
 import type { TaskOrchestrator } from "@/services/task-orchestrator";
 
 const log = createLogger("ws-service");
 
 export interface WsServiceDeps {
   taskOrchestrator: TaskOrchestrator;
+  chatExecution: ChatExecutionService;
 }
 
 export function createWsService(deps: WsServiceDeps) {
-  const chatExecution = createChatExecutionService();
-  const { taskOrchestrator } = deps;
+  const { taskOrchestrator, chatExecution } = deps;
 
   async function handleSendMessage(
     connectionId: string,
@@ -33,7 +33,7 @@ export function createWsService(deps: WsServiceDeps) {
       await chatExecution.execute(userId, conversationId, content, agentId);
     } catch (err) {
       const message = err instanceof Error ? err.message : "Failed to process message";
-      wsRoom.send(connectionId, {
+      wsHub.send(connectionId, {
         type: "error",
         code: "EXECUTION_ERROR",
         message,
@@ -47,7 +47,7 @@ export function createWsService(deps: WsServiceDeps) {
       await chatExecution.abort(userId, conversationId);
     } catch (err) {
       const message = err instanceof Error ? err.message : "Failed to abort";
-      wsRoom.send(connectionId, { type: "error", code: "ABORT_ERROR", message, conversationId });
+      wsHub.send(connectionId, { type: "error", code: "ABORT_ERROR", message, conversationId });
     }
   }
 
@@ -63,7 +63,7 @@ export function createWsService(deps: WsServiceDeps) {
       await chatExecution.submitToolOutput(userId, conversationId, messageId, toolCallId, output);
     } catch (err) {
       const message = err instanceof Error ? err.message : "Failed to submit tool output";
-      wsRoom.send(connectionId, {
+      wsHub.send(connectionId, {
         type: "error",
         code: "TOOL_OUTPUT_ERROR",
         message,
@@ -84,17 +84,17 @@ export function createWsService(deps: WsServiceDeps) {
     } catch (err) {
       const message = err instanceof Error ? err.message : "Invalid message body";
       log.warn("task.ws_invalid_body", { connectionId, userId, taskId, error: message });
-      wsRoom.send(connectionId, { type: "task:stream:error", taskId, code: "invalid_body", message });
+      wsHub.send(connectionId, { type: "task:stream:error", taskId, code: "invalid_body", message });
       return;
     }
 
     log.info("task.ws_started", { connectionId, userId, taskId });
     try {
-      await taskOrchestrator.executeWs(taskId, userId, body, (frame) => wsRoom.send(connectionId, frame));
+      await taskOrchestrator.executeWs(taskId, userId, body, (frame) => wsHub.send(connectionId, frame));
     } catch (err) {
       const message = err instanceof Error ? err.message : "Failed to start task stream";
       log.error("task.ws_execution_failed", { connectionId, userId, taskId, error: message });
-      wsRoom.send(connectionId, { type: "task:stream:error", taskId, code: "execution_error", message });
+      wsHub.send(connectionId, { type: "task:stream:error", taskId, code: "execution_error", message });
     }
   }
 
@@ -105,7 +105,7 @@ export function createWsService(deps: WsServiceDeps) {
     } catch (err) {
       const message = err instanceof Error ? err.message : "Failed to abort task";
       log.error("task.ws_abort_failed", { connectionId, userId, taskId, error: message });
-      wsRoom.send(connectionId, { type: "task:stream:error", taskId, code: "abort_error", message });
+      wsHub.send(connectionId, { type: "task:stream:error", taskId, code: "abort_error", message });
     }
   }
 
@@ -115,16 +115,21 @@ export function createWsService(deps: WsServiceDeps) {
      */
     handleMessage(connectionId: string, userId: string, msg: WsClientMessage): void {
       switch (msg.type) {
+        case "pong":
+          // 心跳响应 —— route 的 onMessage 已 touch lastActivityAt,这里不必再做。
+          // 单独 case 是为了让 default 分支不把它当作未知类型回 UNKNOWN_TYPE error。
+          break;
+
         case "join":
-          wsRoom.join(connectionId, msg.conversationId);
+          wsHub.join(connectionId, msg.conversationId);
           break;
 
         case "leave":
-          wsRoom.leave(connectionId, msg.conversationId);
+          wsHub.leave(connectionId, msg.conversationId);
           break;
 
         case "typing":
-          wsRoom.broadcast(
+          wsHub.broadcast(
             msg.conversationId,
             {
               type: "typing",
@@ -158,7 +163,7 @@ export function createWsService(deps: WsServiceDeps) {
           break;
 
         default:
-          wsRoom.send(connectionId, { type: "error", code: "UNKNOWN_TYPE", message: "Unknown message type" });
+          wsHub.send(connectionId, { type: "error", code: "UNKNOWN_TYPE", message: "Unknown message type" });
       }
     },
   };

@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
+import { clearAuthToken } from "../api/auth-token";
 import { useAuthService } from "../context/service-context";
 
 export function useSession() {
@@ -54,6 +55,7 @@ export function useLogout() {
   return useMutation({
     mutationFn: () => auth.logout(),
     onSuccess: () => {
+      clearAuthToken();
       queryClient.clear();
       if (typeof window !== "undefined") {
         localStorage.removeItem("zapvol:selectedModelId");

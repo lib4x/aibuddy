@@ -23,9 +23,7 @@ export const CardPrimitive = memo(function CardPrimitive({ card, fields }: { car
     <div className="flex flex-col gap-2 px-3 py-2.5">
       <div>
         <h3 className="text-foreground line-clamp-2 text-sm leading-snug font-medium">{card.title}</h3>
-        {card.description && (
-          <p className="text-muted-foreground mt-0.5 line-clamp-1 text-xs">{card.description}</p>
-        )}
+        {card.description && <p className="text-muted-foreground mt-0.5 line-clamp-1 text-xs">{card.description}</p>}
       </div>
 
       {visible.length > 0 ? (

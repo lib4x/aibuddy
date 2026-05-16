@@ -1,4 +1,4 @@
-export const ROUND_COMPACTION_PROMPT = `# Compaction
+export const ROUND_COMPACTION_INSTRUCTIONS = `# Compaction
 
 You are given a single completed round from an AI agent's conversation history. The round consists of the assistant's \
 reasoning, tool calls with their results, and a final response to the user. Your job is to extract every result and \

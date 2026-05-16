@@ -28,12 +28,16 @@ export type {
   RawResolvedServer,
 } from "./repositories/mcp-repository";
 export type { CreditRepository, CreditBalance, LedgerEntry, Subscription } from "./repositories/credit-repository";
-export type { SkillRepository, SkillListData } from "./repositories/skill-repository";
+export type { SkillRepository, SkillEnabledRecord } from "./repositories/skill-repository";
 export type { AgentPromptRepository } from "./repositories/agent-prompt-repository";
 export type { UploadRepository, UploadInsert, UploadRecord } from "./repositories/upload-repository";
 export type { ResourceRepository } from "./repositories/resource-repository";
-export type { TaskExecutionData } from "./repositories/task-repository";
-export type { TeamRepository } from "./repositories/team-repository";
+export type { ActiveTaskSnapshot, TaskExecutionData } from "./repositories/task-repository";
+export type {
+  TeamRepository,
+  StartMemberMessageInput,
+  FinalizeMemberMessageInput,
+} from "./repositories/team-repository";
 export type {
   ScheduleRepository,
   NewScheduleData,
@@ -55,6 +59,10 @@ export type { JobQueue, JobEnqueueOptions } from "./infra/job-queue";
 export { createInlineJobQueue } from "./infra/job-queue";
 export type { Scheduler } from "./infra/scheduler";
 export type { FileStorage, FileStorageResult } from "./infra/file-storage";
+export type { SkillStorage, SkillRawEntry } from "./infra/skill-storage";
+export type { SkillMetaCache } from "./infra/skill-meta-cache";
+export { createInMemorySkillMetaCache } from "./infra/skill-meta-cache";
+export { createFsSkillStorage, type FsSkillStorageOptions } from "./infra/fs-skill-storage";
 export type { KeyEncryption } from "./infra/key-encryption";
 export { createPlaintextKeyEncryption } from "./infra/key-encryption";
 export type { OAuthTokenRefresher, OAuthTokens, OAuthRefreshResult } from "./infra/oauth-token-refresher";
@@ -88,6 +96,7 @@ export {
   getE2BSkillsDir,
   getDaytonaWorkspace,
   getDaytonaSkillsDir,
+  createScopedSandbox,
 } from "./infra/sandbox";
 export type {
   ISandbox,
@@ -110,21 +119,22 @@ export {
   type ScheduleServiceInstance,
   type ContinuationGuardrails,
   DEFAULT_CONTINUATION_GUARDRAILS,
-} from "./services/schedule-service";
+} from "./services/schedule/schedule-service";
 export {
   createScheduleFireHandler,
+  resolveScheduleFireTarget,
+  type ResolvedFireTarget,
   type ScheduleFireDeps,
   type ScheduleFireHandler,
   type ScheduleRunActionInput,
-} from "./services/schedule-fire-handler";
-export { resolveScheduleFireTarget, type ResolvedFireTarget } from "./services/schedule-fire-target";
+} from "./services/schedule/schedule-fire";
 
 // ── Utils ──
 
 export { mergeUsage, mergeAdjacentUserMessages } from "./utils/message-utils";
 export { computeNextRun, previewNextRuns, validateCron } from "./utils/cron-next";
 export { createProjectService, type ProjectServiceInstance } from "./services/project-service";
-export { createAgentService, type AgentServiceInstance } from "./services/agent-service";
+export { createAgentService, type AgentServiceInstance } from "./services/agent/agent-service";
 export { createChatService, type ChatServiceInstance } from "./services/chat-service";
 export { createUserService, type UserServiceInstance } from "./services/user-service";
 export {
@@ -137,23 +147,36 @@ export { createModelService, type ModelServiceInstance } from "./services/model-
 export { createMcpService, type McpServiceInstance } from "./services/mcp-service";
 export { createCreditService, type CreditServiceInstance } from "./services/credit-service";
 export { createSkillService, type SkillServiceInstance } from "./services/skill-service";
-export { createAgentPromptService, type AgentPromptServiceInstance } from "./services/agent-prompt-service";
+export { createAgentPromptService, type AgentPromptServiceInstance } from "./services/agent/agent-prompt";
 export { createUploadService, type UploadServiceInstance, type UploadResult } from "./services/upload-service";
 export { createTitleService, type TitleServiceInstance } from "./services/title-service";
-export { createTeamCoordinator, type TeamCoordinatorInstance } from "./services/team-coordinator";
+export { createTeamCoordinator, type TeamCoordinatorInstance } from "./services/team/team-coordinator";
 export {
+  createInMemoryTeamEventBus,
+  type TeamChangeEvent,
+  type TeamChangeType,
+  type TeamEventBus,
+  type TeamEventListener,
+  type TeamEventUnsubscribe,
+} from "./services/team/team-event-bus";
+export {
+  buildMemberContext,
   createTeamExecutionService,
   type TeamExecutionServiceInstance,
   type TeamExecutionCallback,
-} from "./services/team-execution";
-export { teamServicesRegistry, type TeamServices } from "./services/team-registry";
+  type TeamExecutionDeps,
+  type MemberRuntimeDeps,
+  type MemberWakeRuntime,
+  type MemberWakeRuntimeFactory,
+} from "./services/team/team-execution";
+export { teamServicesRegistry, type TeamServices } from "./services/team/team-registry";
 // Note: createMemoryService lives in agent/memory/ (not services/) because it's
 // an agent-internal module operating on ISandbox, not a business service with a repo.
 export {
   createAgentConfigService,
   type AgentConfigServiceInstance,
   type AgentRuntimeConfig,
-} from "./services/agent-config-service";
+} from "./services/agent/agent-config";
 
 // Infrastructure — MCP
 export type { McpToolProvider } from "./infra/mcp-tool-provider";

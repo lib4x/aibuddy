@@ -1,9 +1,9 @@
 import { FileText } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
-import { Button } from "@/components/ui/button";
 import { NavPanelHeader } from "@/components/layout/nav-panel-header";
 import { PageBreadcrumb } from "@/components/layout/page-breadcrumb";
+import { Button } from "@/components/ui/button";
 import { usePlatform } from "@/context/platform-context";
 
 import { SkillDetailPanel } from "./components/skill-detail-panel";

@@ -30,7 +30,7 @@ import { zapvolContextSchema, type ZapvolContext } from "../context";
 import { createAgent } from "../create-agent";
 import type { ServerToolConfig } from "./types";
 
-const TASK_TOOL_PROMPT = `### Delegation: \`task\`
+const TASK_TOOL_INSTRUCTIONS = `### Delegation: \`task\`
 
 You have access to a \`task\` tool to launch short-lived subagents. They are ephemeral — each lives only for the duration
 of its task and returns a single result.
@@ -155,7 +155,7 @@ export const taskServerConfig: ServerToolConfig<typeof taskInputSchema, TaskOutp
     if (definitions.length === 0) return "";
 
     const agentDescriptions = definitions.map((d) => `- "${d.type}": ${d.description}`).join("\n");
-    return `${TASK_TOOL_PROMPT}\n\nAvailable agent types:\n${agentDescriptions}`;
+    return `${TASK_TOOL_INSTRUCTIONS}\n\nAvailable agent types:\n${agentDescriptions}`;
   },
 
   createTools: async (context: ZapvolContext) => {
@@ -213,7 +213,7 @@ export const taskServerConfig: ServerToolConfig<typeof taskInputSchema, TaskOutp
           kanbanService: ctx.kanbanService,
         });
 
-        // Build subagent — kind: "subagent" selects TASK_PROMPT
+        // Build subagent — kind: "subagent" selects TASK_INSTRUCTIONS
         const subagent = await createAgent({
           type: def.type,
           kind: "subagent",

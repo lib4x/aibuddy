@@ -86,6 +86,9 @@ export interface Task {
   usage?: AggregatedUsage;
   /** When non-null, this task was created by a fire of this Schedule. Drives UI badge. */
   scheduleId?: string | null;
+  /** Epoch ms set when the task is parked in a HITL prompt waiting for user input.
+   *  Drives the sidebar "needs input" badge. Null when not waiting. */
+  awaitingUserInputAt?: number | null;
 }
 
 /**
@@ -137,4 +140,6 @@ export interface TaskDetail {
   updatedAt: number;
   lastMessageAt?: number;
   scheduleId?: string | null;
+  /** Epoch ms when the task entered HITL waiting state. Null when not waiting. */
+  awaitingUserInputAt?: number | null;
 }

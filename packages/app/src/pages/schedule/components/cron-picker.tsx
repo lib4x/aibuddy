@@ -3,16 +3,10 @@ import { useTranslation } from "react-i18next";
 
 import { cronToPreset, presetToCron, type CronPreset, type CronPresetData } from "@zapvol/common";
 
-import { Input } from "@/components/ui/input";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { cn } from "@/lib/utils";
+import { Input } from "@/components/ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { usePreviewCron } from "@/hooks/queries/use-schedule";
 
 import { getCronSummary } from "./cron-summary";
@@ -87,25 +81,16 @@ export function CronPicker({ value, onChange, timezone }: Props) {
 
         <TabsContent value="daily" className="pt-3">
           <Row label={t("cron.time")}>
-            <TimeField
-              value={value.cronPresetData.time ?? "09:00"}
-              onChange={(time) => setData({ time })}
-            />
+            <TimeField value={value.cronPresetData.time ?? "09:00"} onChange={(time) => setData({ time })} />
           </Row>
         </TabsContent>
 
         <TabsContent value="weekly" className="space-y-3 pt-3">
           <Row label={t("cron.dayOfWeek")}>
-            <DayOfWeekRow
-              value={value.cronPresetData.dayOfWeek ?? 1}
-              onChange={(d) => setData({ dayOfWeek: d })}
-            />
+            <DayOfWeekRow value={value.cronPresetData.dayOfWeek ?? 1} onChange={(d) => setData({ dayOfWeek: d })} />
           </Row>
           <Row label={t("cron.time")}>
-            <TimeField
-              value={value.cronPresetData.time ?? "09:00"}
-              onChange={(time) => setData({ time })}
-            />
+            <TimeField value={value.cronPresetData.time ?? "09:00"} onChange={(time) => setData({ time })} />
           </Row>
         </TabsContent>
 
@@ -117,10 +102,7 @@ export function CronPicker({ value, onChange, timezone }: Props) {
             />
           </Row>
           <Row label={t("cron.time")}>
-            <TimeField
-              value={value.cronPresetData.time ?? "09:00"}
-              onChange={(time) => setData({ time })}
-            />
+            <TimeField value={value.cronPresetData.time ?? "09:00"} onChange={(time) => setData({ time })} />
           </Row>
         </TabsContent>
 
@@ -323,4 +305,3 @@ function CronPreview({ value, timezone }: { value: CronPickerValue; timezone: st
     </div>
   );
 }
-

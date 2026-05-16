@@ -24,6 +24,10 @@ export const task = pgTable(
     /** Denormalized: when set, this task was created by a fire of this Schedule.
      *  FK without `references()` to break circular dep with schedule.lastTaskId. */
     scheduleId: uuid("schedule_id"),
+    /** Set when this task is parked in a HITL prompt waiting for user response.
+     *  Drives the sidebar "needs input" badge and (future) idle notifications.
+     *  Cleared at next round start and at terminal states (abort/error/finish-without-HITL). */
+    awaitingUserInputAt: timestamp("awaiting_user_input_at"),
     createdAt: timestamp("created_at").defaultNow().notNull(),
     updatedAt: timestamp("updated_at").defaultNow().notNull(),
     lastMessageAt: timestamp("last_message_at"),
@@ -34,6 +38,7 @@ export const task = pgTable(
     index("task_is_active_idx").on(t.isActive),
     index("task_updated_at_idx").on(t.updatedAt),
     index("task_schedule_id_idx").on(t.scheduleId),
+    index("task_awaiting_user_input_at_idx").on(t.awaitingUserInputAt),
   ],
 );
 

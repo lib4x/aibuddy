@@ -35,11 +35,7 @@ export function AddTaskPopover({ columnValue, scrollToBottom }: AddTaskPopoverPr
           side="top"
           style={{ width: "var(--radix-popover-trigger-width)" }}
         >
-          <AddTaskForm
-            columnValue={columnValue}
-            scrollToBottom={scrollToBottom}
-            onClose={() => setOpen(false)}
-          />
+          <AddTaskForm columnValue={columnValue} scrollToBottom={scrollToBottom} onClose={() => setOpen(false)} />
         </PopoverContent>
       </Popover>
     </div>

@@ -10,8 +10,10 @@ import type { MessageData, ToolComponentProps, ZapvolMessage } from "@zapvol/com
 import { ConversationEmptyState } from "@/components/ai-elements/conversation";
 import { Button } from "@/components/ui/button";
 import { ScrollAreaShadow } from "@/components/ui/scroll-area-shadow";
+import { isVisiblePart, type TaskActivityPhase } from "@/pages/task/hooks/use-task-activity-phase";
 
 import { AgentMessage } from "./agent-message";
+import { AgentThinkingIndicator } from "./agent-thinking-indicator";
 
 export interface AgentConversationProps {
   /** Live messages from useChat */
@@ -23,6 +25,10 @@ export interface AgentConversationProps {
   isLoading?: boolean;
   addToolOutput?: ChatAddToolOutputFunction<ZapvolMessage>;
   addToolApprovalResponse?: ToolComponentProps["addToolApprovalResponse"];
+  /** Current activity phase — drives in-conversation thinking indicators */
+  activityPhase?: TaskActivityPhase;
+  /** Task id — required for reading agentStatus when rendering indicators */
+  taskId?: string | null;
 }
 
 /**
@@ -37,6 +43,8 @@ export function AgentConversation({
   isLoading,
   addToolOutput,
   addToolApprovalResponse,
+  activityPhase,
+  taskId,
 }: AgentConversationProps) {
   const { t } = useTranslation("task");
   const scrollAreaRootRef = useRef<HTMLDivElement>(null);
@@ -78,22 +86,38 @@ export function AgentConversation({
   return (
     <div className="relative flex min-h-0 flex-1 flex-col">
       <ScrollAreaShadow ref={scrollAreaRootRef} className="flex-1" scrollBarSize={0}>
-        <div ref={contentRef} className="font-prose mx-auto flex w-full max-w-3xl flex-col gap-8 px-6 py-4 pb-8">
-          {hasMessages
-            ? messages.map((msg, index) => {
-                const isLast = index === messages.length - 1;
-                const isActiveStream = isChatStreaming && isLast && msg.role === "assistant";
-                return (
-                  <AgentMessage
-                    key={msg.id}
-                    message={msg}
-                    isActiveStream={isActiveStream}
-                    addToolOutput={addToolOutput}
-                    addToolApprovalResponse={addToolApprovalResponse}
-                  />
-                );
-              })
-            : legacyMessages?.map((msg) => <AgentMessage key={msg.id} legacyMessage={msg} />)}
+        <div className="px-6 py-4 pb-8">
+          <div ref={contentRef} className="font-prose mx-auto flex w-full max-w-3xl flex-col gap-8">
+            {hasMessages
+              ? messages.map((msg, index) => {
+                  const isLast = index === messages.length - 1;
+                  const isActiveStream = isChatStreaming && isLast && msg.role === "assistant";
+                  // Hide the active-streaming assistant bubble until it has at least
+                  // one visible part. AI SDK calls `write()` on its "start" event,
+                  // which materializes an empty `parts: []` assistant message before
+                  // any text/tool/reasoning arrives. Rendering that empty bubble
+                  // would push the outer thinking indicator down by the bubble's
+                  // padding (~10-20px) at the moment "start" fires. With this gate,
+                  // the outer indicator keeps its slot through the entire setup +
+                  // pre-content phase; the bubble materializes only when it has real
+                  // content to show.
+                  if (isActiveStream && !msg.parts?.some(isVisiblePart)) return null;
+                  const thinkingBetween = activityPhase === "thinking-between" && isLast && msg.role === "assistant";
+                  return (
+                    <AgentMessage
+                      key={msg.id}
+                      message={msg}
+                      isActiveStream={isActiveStream}
+                      thinkingBetween={thinkingBetween}
+                      taskId={taskId ?? null}
+                      addToolOutput={addToolOutput}
+                      addToolApprovalResponse={addToolApprovalResponse}
+                    />
+                  );
+                })
+              : legacyMessages?.map((msg) => <AgentMessage key={msg.id} legacyMessage={msg} />)}
+            {activityPhase === "thinking-pre" && <AgentThinkingIndicator taskId={taskId ?? null} className="px-1" />}
+          </div>
         </div>
       </ScrollAreaShadow>
 

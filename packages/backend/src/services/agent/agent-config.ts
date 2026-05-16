@@ -2,15 +2,15 @@ import { stepCountIs, type StopCondition, type ToolSet } from "ai";
 
 import { SUBAGENT_EXCLUDED_TOOLS, type ModelTier } from "@zapvol/common";
 
-import type { ProviderKey } from "../agent/model";
-import { BUILT_IN_SUBAGENT_TYPES, internalOnlyToolsForMainAgent, resolveBuiltInSubagents } from "../agent/subagents";
-import { stopOnComplete } from "../agent/tools/stop-conditions";
-import type { SubagentDefinition } from "../agent/types";
-import type { McpToolProvider } from "../infra/mcp-tool-provider";
-import type { Logger } from "../logger";
-import { noopLogger } from "../logger";
+import type { ProviderKey } from "../../agent/model";
+import { BUILT_IN_SUBAGENT_TYPES, internalOnlyToolsForMainAgent, resolveBuiltInSubagents } from "../../agent/subagents";
+import { stopOnComplete } from "../../agent/tools/stop-conditions";
+import type { SubagentDefinition } from "../../agent/types";
+import type { McpToolProvider } from "../../infra/mcp-tool-provider";
+import type { Logger } from "../../logger";
+import { noopLogger } from "../../logger";
+import type { ModelServiceInstance } from "../model-service";
 import type { AgentServiceInstance } from "./agent-service";
-import type { ModelServiceInstance } from "./model-service";
 
 /** Resolved agent runtime config — everything needed to call runAgentRound */
 export interface AgentRuntimeConfig {
@@ -110,7 +110,11 @@ export function createAgentConfigService(
           const resolved = await modelService.resolveModel(userId, tier, a.modelId ?? defaultSlug, "platform");
           const agentMaxSteps = a.config?.maxSteps ?? tierCfg.maxSteps;
 
-          const baseTools = a.tools?.length ? a.tools : tierCfg.allowedTools;
+          // `agent.tools` is jsonb; three shapes the seed/admin produce:
+          //   - null    → inherit tier allowedTools
+          //   - "*"     → wildcard, same as null (db-seed convention for general)
+          //   - string[] → explicit subset
+          const baseTools = Array.isArray(a.tools) && a.tools.length > 0 ? a.tools : tierCfg.allowedTools;
           const toolKeys = baseTools.filter((t) => !SUBAGENT_EXCLUDED_TOOLS.has(t));
 
           return {

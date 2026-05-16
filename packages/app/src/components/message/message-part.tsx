@@ -1,17 +1,21 @@
-import { memo, useMemo } from "react";
+import { memo, type ReactNode } from "react";
 import type { FileUIPart, TextUIPart } from "ai";
 import { isDataUIPart, isFileUIPart, isReasoningUIPart, isTextUIPart, isToolUIPart } from "ai";
+import { useTranslation } from "react-i18next";
 
 import { extractToolName } from "@zapvol/common";
-import type { ToolComponentProps, ToolInlineComponentProps, ZapvolMessagePart, ZapvolToolPart } from "@zapvol/common";
+import type { ToolComponentProps, ZapvolMessagePart } from "@zapvol/common";
 
+import { cn } from "@/lib/utils";
 import { Attachment, AttachmentInfo, AttachmentPreview, Attachments } from "@/components/ai-elements/attachments";
 import { MessageContent, MessageResponse } from "@/components/ai-elements/message";
 import { Reasoning, ReasoningContent, ReasoningTrigger } from "@/components/ai-elements/reasoning";
-import { ToolInlineComponent, UnknownToolComponent } from "@/components/ai-elements/tool-inline";
+import { ToolActivityCard } from "@/components/ai-elements/tool-activity-card";
+import { ToolCompactRow } from "@/components/ai-elements/tool-compact-row";
+import { UnknownToolComponent } from "@/components/ai-elements/tool-inline";
 import { ToolViewProvider } from "@/components/ai-elements/tool-view";
-import { useActiveToolCallId, useToolActions } from "@/stores/tool-store";
-import { clientToolConfigs } from "@/tools/client-tool-configs";
+import { useToolActions } from "@/stores/tool-store";
+import { clientToolConfigs, deriveDisplayMode } from "@/tools/client-tool-configs";
 import type { MessagePartRenderer } from "@/tools/components/write-todos";
 
 // ── 1. Text Part ──────────────────────────────────────────────
@@ -41,75 +45,84 @@ const SubpartRenderer: MessagePartRenderer = memo(
 
 const ToolPartComponent = ({ part, addToolOutput, addToolApprovalResponse }: ToolComponentProps) => {
   const { setActiveToolCallId } = useToolActions();
-  const activeToolCallId = useActiveToolCallId();
+  const { t } = useTranslation();
 
   const toolName = extractToolName(part.type);
-  const toolConfig = useMemo(() => clientToolConfigs[toolName], [toolName]);
+  const toolConfig = clientToolConfigs[toolName];
 
-  const InlineComponent = toolConfig?.inlineComponent;
-  const Component = toolConfig?.component;
-
-  // 0. 未知工具的默认渲染
   if (!toolConfig) {
     return <UnknownToolComponent part={part} toolName={toolName} />;
   }
 
-  // 1. hitl 模式：消息流内联统一由 inlineComponent 处理所有 state
-  if (toolConfig.displayMode === "hitl") {
-    if (!InlineComponent) return null;
-    return (
-      <ToolViewProvider displayMode={toolConfig.displayMode}>
-        <InlineComponent
-          part={part}
-          isSelected={activeToolCallId === part.toolCallId}
-          addToolOutput={addToolOutput}
-          addToolApprovalResponse={addToolApprovalResponse}
-        />
-      </ToolViewProvider>
-    );
-  }
+  const renderTierNode = (): ReactNode => {
+    const ctx = { t };
 
-  // 2. panel / modal 模式：消息流中渲染 inlineComponent
-  if (toolConfig.displayMode !== "inline") {
-    return (
-      <div onClick={() => setActiveToolCallId(part.toolCallId)}>
-        {InlineComponent ? (
-          <InlineComponent
+    if (toolConfig.tier === "T1" && toolConfig.toRow) {
+      const rowProps = toolConfig.toRow(part, ctx);
+      const Icon = toolConfig.icon;
+      return (
+        <ToolCompactRow
+          part={part}
+          icon={<Icon className="size-3.5" />}
+          primary={rowProps.primary}
+          secondary={rowProps.secondary}
+          iconColor={rowProps.iconColor}
+        />
+      );
+    }
+    if (toolConfig.tier === "T2" && toolConfig.toCard) {
+      const cardProps = toolConfig.toCard(part, ctx);
+      const Icon = toolConfig.icon;
+      return (
+        <ToolActivityCard
+          part={part}
+          icon={<Icon className="size-3.5" />}
+          actionLabel={cardProps.actionLabel}
+          tone={cardProps.tone}
+          primary={cardProps.primary}
+          secondary={cardProps.secondary}
+          pills={cardProps.pills}
+          bodyExtra={cardProps.bodyExtra}
+        />
+      );
+    }
+
+    if (toolConfig.component) {
+      const Component = toolConfig.component;
+      return (
+        <ToolViewProvider displayMode={deriveDisplayMode(toolConfig)}>
+          <Component
             part={part}
-            isSelected={activeToolCallId === part.toolCallId}
             addToolOutput={addToolOutput}
             addToolApprovalResponse={addToolApprovalResponse}
+            {...({ renderMessagePart: SubpartRenderer } as Record<string, unknown>)}
           />
-        ) : (
-          <ToolInlineComponent
-            part={part}
-            icon={<toolConfig.icon className="size-4" />}
-            title={toolConfig.category ? `${toolConfig.category} · ${toolConfig.displayName}` : toolConfig.displayName}
-            isSelected={activeToolCallId === part.toolCallId}
-          />
-        )}
-      </div>
-    );
-  }
+        </ToolViewProvider>
+      );
+    }
+    return null;
+  };
 
-  // 3. inline 模式：优先使用 inlineComponent，否则使用 component
-  if (InlineComponent) {
-    return (
-      <InlineComponent part={part} addToolOutput={addToolOutput} addToolApprovalResponse={addToolApprovalResponse} />
-    );
-  }
+  const tierNode = renderTierNode();
+  if (!tierNode) return null;
 
-  if (!Component) return null;
-
+  // 横向 padding 由父层（agent-message.tsx 的 parts 容器）的 `px-1` 统一提供——
+  // 让 text / tool / reasoning 一起 4px 内缩，对齐一致，同时给 T2 卡片的
+  // shadow-sm 留出溢出空间（绕开 MessageBranchContent 的 overflow-hidden）。
+  // `mb-2` 给 tool 后面多一道 8px 空间——配合父容器 `gap-1.5`，连续两个 tool
+  // 的实际间距 14px，避免 T2 shadow 吃掉视觉间距导致两张卡贴在一起。
+  const isPanelExpand = toolConfig.expand === "panel";
+  // T1 是 inline-flex 宽度跟内容走——父 wrapper 必须一起 `w-fit`，否则
+  // wrapper 仍占满整行，cursor-pointer 区域在 T1 右侧"死区"里也响应点击，
+  // 跟 T1 视觉边界对不上。T2 维持默认 block（全宽），不动。
+  const isCompactTier = toolConfig.tier === "T1";
   return (
-    <ToolViewProvider displayMode={toolConfig.displayMode}>
-      <Component
-        part={part}
-        addToolOutput={addToolOutput}
-        addToolApprovalResponse={addToolApprovalResponse}
-        {...({ renderMessagePart: SubpartRenderer } as Record<string, unknown>)}
-      />
-    </ToolViewProvider>
+    <div
+      className={cn("mb-2", isCompactTier && "w-fit", isPanelExpand && "group/tool cursor-pointer")}
+      onClick={isPanelExpand ? () => setActiveToolCallId(part.toolCallId) : undefined}
+    >
+      {tierNode}
+    </div>
   );
 };
 

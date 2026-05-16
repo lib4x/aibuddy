@@ -1,4 +1,4 @@
-export const STEP_COMPACTION_PROMPT = `\
+export const STEP_COMPACTION_INSTRUCTIONS = `\
 You have been working on the task described above but have not yet completed it. Write a continuation summary that will \
 allow you (or another instance of yourself) to resume work efficiently in a future context window where the conversation \
 history will be replaced with this summary.

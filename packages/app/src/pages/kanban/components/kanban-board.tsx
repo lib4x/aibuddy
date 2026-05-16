@@ -18,9 +18,9 @@ import { useBoardDetail, useBoardList, useMoveCard } from "@/hooks/queries/use-k
 
 import { cardIdFromSortable } from "../sortable-id";
 import { useKanbanUIStore } from "../store/kanban-store";
+import { EditCardDialog } from "./edit-card-dialog";
 import { CardPrimitive } from "./kanban-card-primitive";
 import { KanbanColumn } from "./kanban-column";
-import { EditCardDialog } from "./edit-card-dialog";
 import { NoBoardsFound } from "./no-boards-found";
 
 export function KanbanBoard() {

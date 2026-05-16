@@ -1,3 +1,4 @@
+import { AppToaster } from "@/components/app-toaster";
 import type { AuthService } from "@/contracts/auth.contract";
 import type { ChatService } from "@/contracts/chat.contract";
 import type { AgentTransport } from "@/contracts/transport.contract";
@@ -39,7 +40,10 @@ export function AppProviders({
             <AppConfigProvider config={appConfig}>
               <PlatformProvider platform={platform}>
                 <TransportProvider transport={transport}>
-                  <ServiceProvider services={services as any}>{children}</ServiceProvider>
+                  <ServiceProvider services={services as any}>
+                    {children}
+                    <AppToaster />
+                  </ServiceProvider>
                 </TransportProvider>
               </PlatformProvider>
             </AppConfigProvider>

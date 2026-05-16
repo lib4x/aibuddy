@@ -2,12 +2,14 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ChangeEvent
 import { Icon } from "@iconify/react";
 import { useTranslation } from "react-i18next";
 
-import type { ChannelMember } from "@zapvol/common";
+import { extractToolName, type ChannelMember } from "@zapvol/common";
 
 import { cn } from "@/lib/utils";
 import { AgentAvatar } from "@/components/agent-avatar";
+import { ToolViewProvider } from "@/components/ai-elements/tool-view";
 import { Button } from "@/components/ui/button";
 import { useChannelMembers } from "@/hooks/queries/use-chat";
+import { clientToolConfigs } from "@/tools/client-tool-configs";
 
 import { useChatContext } from "../chat-context";
 
@@ -59,7 +61,8 @@ function extractMentionedAgentId(content: string, agentMembers: ChannelMember[])
 
 export function MessageInput() {
   const { t } = useTranslation("chat");
-  const { conversation, conversationId, sendMessage, isStreaming, abort } = useChatContext();
+  const { conversation, conversationId, sendMessage, isStreaming, abort, hitlToolPart, hitlMessageId, addToolOutput } =
+    useChatContext();
   const isChannel = conversation?.type === "channel";
   const { data: members = [] } = useChannelMembers(isChannel ? conversationId : "");
   const agentMembers = useMemo(() => members.filter((m): m is ChannelMember => m.type === "agent"), [members]);
@@ -181,6 +184,33 @@ export function MessageInput() {
   // there are no matches, so user gets clear feedback (vs. silent nothing).
   const showPopover = mention !== null && isChannel;
 
+  // HITL takeover — when the last agent message has an awaitsUser tool call
+  // at `input-available`, the corresponding tool config's `inputControl`
+  // replaces the textarea entirely. Tools without `inputControl` (e.g.
+  // `confirm`) keep their form embedded in the message stream; in that
+  // case we only disable the textarea here.
+  const hitlToolName = hitlToolPart ? extractToolName(hitlToolPart.type) : null;
+  const hitlConfig = hitlToolName ? clientToolConfigs[hitlToolName] : undefined;
+  const InputControl = hitlConfig?.inputControl;
+  const hitlActive = !!hitlToolPart;
+
+  if (hitlToolPart && InputControl && hitlMessageId) {
+    return (
+      <div className="relative shrink-0 px-4 pt-2 pb-2">
+        <div className="mx-auto max-w-5xl">
+          <ToolViewProvider displayMode="hitl">
+            <InputControl
+              part={hitlToolPart}
+              addToolOutput={async ({ toolCallId, output }) => {
+                addToolOutput(hitlMessageId, toolCallId, output);
+              }}
+            />
+          </ToolViewProvider>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="relative shrink-0 px-4 pt-2 pb-2">
       {showPopover && (
@@ -233,16 +263,18 @@ export function MessageInput() {
           value={content}
           onChange={handleChange}
           onKeyDown={handleKeyDown}
-          disabled={isStreaming}
+          disabled={isStreaming || hitlActive}
           rows={1}
           aria-label={t("input.writeMessage")}
           className="placeholder:text-muted-foreground w-full resize-none border-0 bg-transparent px-3 pt-3 pb-1 text-sm leading-[1.5] outline-none disabled:opacity-60"
           placeholder={
-            isStreaming
-              ? t("input.agentThinking")
-              : isChannel
-                ? t("input.writeMessageChannel")
-                : t("input.writeMessage")
+            hitlActive
+              ? t("input.respondInline")
+              : isStreaming
+                ? t("input.agentThinking")
+                : isChannel
+                  ? t("input.writeMessageChannel")
+                  : t("input.writeMessage")
           }
         />
         <div className="flex items-center justify-between gap-1 px-1.5 pb-1.5">

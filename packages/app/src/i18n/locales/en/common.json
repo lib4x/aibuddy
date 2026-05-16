@@ -40,6 +40,66 @@
       "foundPeople_other": "{{count}} people",
       "foundCompanies": "{{count}} company",
       "foundCompanies_other": "{{count}} companies"
+    },
+    "fs": {
+      "list": "List files",
+      "read": "Read file",
+      "write": "Write file",
+      "edit": "Edit file",
+      "grep": "Grep",
+      "glob": "Glob",
+      "entries": "{{count}} entry",
+      "entries_other": "{{count}} entries",
+      "lines": "{{count}} line",
+      "lines_other": "{{count}} lines",
+      "created": "Created · {{size}}",
+      "overwritten": "Overwritten · {{size}}",
+      "editStats": "{{ops}} edits · {{lines}} lines changed",
+      "grepStats": "{{matches}} matches in {{files}} files",
+      "globStats": "{{count}} matches{{truncated}}"
+    },
+    "exec": {
+      "run": "Run command",
+      "ok": "Completed",
+      "okElapsed": "Completed · {{elapsed}}",
+      "exit": "Exit {{code}}"
+    },
+    "task": {
+      "title": "Subagent task",
+      "subagent": "{{type}} subagent",
+      "steps": "{{count}} step",
+      "steps_other": "{{count}} steps",
+      "running": "Running subagent…",
+      "completed": "Completed",
+      "delivered": "Delivered {{count}} file",
+      "delivered_other": "Delivered {{count}} files"
+    },
+    "toolSearch": {
+      "title": "Tool search",
+      "found": "{{count}} tool",
+      "found_other": "{{count}} tools"
+    },
+    "wait": {
+      "title": "Wait and resume",
+      "willResume": "Resume in {{delay}}"
+    },
+    "skill": {
+      "resource": "resource"
+    },
+    "browser": {
+      "navigate": "Navigate",
+      "click": "Click",
+      "type": "Type",
+      "press_key": "Press key",
+      "scroll": "Scroll",
+      "screenshot": "Screenshot",
+      "extract": "Extract",
+      "wait_for": "Wait for",
+      "hover": "Hover",
+      "evaluate": "Evaluate",
+      "get_tabs": "Get tabs",
+      "open_tab": "Open tab",
+      "close_tab": "Close tab"
     }
   },
   "aiAssistant": {

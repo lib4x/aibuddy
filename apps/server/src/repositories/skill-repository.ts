@@ -41,7 +41,13 @@ export function createSkillRepository(db: Database): SkillRepository {
     async removeEnabled(userId, name, source) {
       await db
         .delete(userSkillSetting)
-        .where(and(eq(userSkillSetting.userId, userId), eq(userSkillSetting.name, name), eq(userSkillSetting.source, source)));
+        .where(
+          and(
+            eq(userSkillSetting.userId, userId),
+            eq(userSkillSetting.name, name),
+            eq(userSkillSetting.source, source),
+          ),
+        );
     },
 
     async listGloballyDisabledSystemSkills() {

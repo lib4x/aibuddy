@@ -1,9 +1,9 @@
 import type { AgentPrompt } from "@zapvol/common";
 
-import { AppError } from "../app-error";
-import type { Logger } from "../logger";
-import { noopLogger } from "../logger";
-import type { AgentPromptRepository } from "../repositories/agent-prompt-repository";
+import { AppError } from "../../app-error";
+import type { Logger } from "../../logger";
+import { noopLogger } from "../../logger";
+import type { AgentPromptRepository } from "../../repositories/agent-prompt-repository";
 
 export function createAgentPromptService(repo: AgentPromptRepository, log: Logger = noopLogger) {
   async function getPrompt(agentId: string, promptId: string): Promise<AgentPrompt> {

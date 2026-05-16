@@ -68,6 +68,11 @@ export interface WsTaskStreamAbort {
   taskId: string;
 }
 
+/** 客户端响应服务端 ping 的 pong 帧。仅用于心跳,无附加数据。 */
+export interface WsPong {
+  type: "pong";
+}
+
 export type WsClientMessage =
   | WsJoinRoom
   | WsLeaveRoom
@@ -76,7 +81,8 @@ export type WsClientMessage =
   | WsAbort
   | WsChatToolOutput
   | WsTaskStreamStart
-  | WsTaskStreamAbort;
+  | WsTaskStreamAbort
+  | WsPong;
 
 // ============================================================================
 // Server → Client
@@ -205,6 +211,101 @@ export interface WsChatStreamError {
   message: string;
 }
 
+/** 服务端定期发出的心跳 ping 帧。客户端必须立即 pong 回应。
+ *  应用层心跳是 RFC 6455 控制帧的兜底,在某些 Edge runtime / 中间代理剥离原生帧时仍能工作。 */
+export interface WsPing {
+  type: "ping";
+}
+
+/**
+ * Task lifecycle 事件 —— user-scoped 推送(走 wsHub.sendToUser),
+ * 不依赖 client 显式订阅 room。客户端 AppNotificationListener 直接基于 `kind` 触发反应,
+ * 不做 prev/current diff。
+ *
+ * 服务端推送时机:
+ * - `created`   ← routes/tasks.ts(POST /api/tasks)、browser-task-entrypoint.ts(BUA 触发)、
+ *                 schedule-wiring.ts new_task 路径
+ * - `completed` ← orchestrator.finalizeExecution(自然结束,无 HITL / 无中断 / 无错)
+ * - `hitl`      ← 同上(末尾出现 input-available 工具调用)
+ * - `aborted`   ← orchestrator.abort + finalizeExecution(isAborted=true)
+ * - `errored`   ← orchestrator.finalizeExecution(metadata.finishReason="error")
+ *
+ * 命名约定:与项目已有的 `task:stream:*` / `chat:stream:*` 同模式 —— `{domain}:{subkind}`。
+ * 未来如有 schedule / credit 通知,新增 `WsScheduleEvent` / `WsCreditEvent` 平行存在。
+ */
+export interface WsTaskEvent {
+  type: "task:event";
+  taskId: string;
+  kind: "created" | "completed" | "hitl" | "aborted" | "errored";
+  /** AI SDK finishReason(stop / tool-calls / length / abort / error 等)。
+   *  仅在 completed / aborted / errored 携带。 */
+  finishReason?: string;
+  /** 错误描述,仅在 errored 携带。 */
+  errorMessage?: string;
+}
+
+/**
+ * Team member stream snapshot —— latest ASSEMBLED UIMessagePart[] for one
+ * member's ToolLoopAgent stream, routed by memberId. Frontend replaces
+ * `teamStore.memberParts[memberId]` with this each time, no chunk assembly.
+ *
+ * Decoupled from Lead's SSE: members keep emitting after Lead's chat turn
+ * ends. Broadcast on the chat conversation's room (convId = team.taskId
+ * for chat-spawned teams).
+ *
+ * `parts` is the fully-assembled UIMessagePart[] (same shape as
+ * chat_message.parts and team_member_message.parts). Backend uses
+ * readUIMessageStream to assemble chunks before broadcasting, so the
+ * frontend gets self-contained snapshots — every WS message is a complete
+ * state replacement.
+ *
+ * Bandwidth note: O(N²) for an N-step stream since each broadcast carries
+ * the full history. Acceptable for team panels (short messages, low rate).
+ * For high-frequency / long-message scenarios revisit with a delta protocol.
+ */
+export interface WsTeamMemberPart {
+  type: "team:member-part";
+  teamId: string;
+  memberId: string;
+  parts: unknown[];
+}
+
+/**
+ * Team state-change broadcast —— fired from coordinator's emitChange so the
+ * frontend store can mirror PG transitions without waiting for the LLM to
+ * call team_status. Without this channel, task / member.status in the store
+ * drifts: Lead's `team_status` is rate-limited (per-run cap) and the WS
+ * member-part stream only updates `memberParts`, not task/member rows.
+ *
+ * Frontend routes each `kind` to the matching teamStore action:
+ *   task_completed / task_failed / task_claimed / task_created → updateTask
+ *   member_status_changed                                      → updateMember
+ *   team_dissolved                                             → updateTeam
+ *   mail_sent                                                  → pendingMessages bump
+ */
+export interface WsTeamStateUpdate {
+  type: "team:state-update";
+  teamId: string;
+  kind:
+    | "task_created"
+    | "task_claimed"
+    | "task_completed"
+    | "task_failed"
+    | "member_status_changed"
+    | "team_dissolved"
+    | "mail_sent";
+  /** Task id for task_* kinds. */
+  taskId?: string;
+  /** Member id for member_status_changed; also the new assignee for task_claimed. */
+  memberId?: string;
+  /** New status — task status for task_*, member status for member_status_changed. */
+  status?: string;
+  /** Result summary for task_completed. */
+  resultSummary?: string;
+  /** Failure reason for task_failed. */
+  failureReason?: string;
+}
+
 export type WsServerMessage =
   | WsMessageNew
   | WsMessageChunk
@@ -219,4 +320,8 @@ export type WsServerMessage =
   | WsTaskStreamError
   | WsChatStreamFrame
   | WsChatStreamEnd
-  | WsChatStreamError;
+  | WsChatStreamError
+  | WsTaskEvent
+  | WsTeamMemberPart
+  | WsTeamStateUpdate
+  | WsPing;

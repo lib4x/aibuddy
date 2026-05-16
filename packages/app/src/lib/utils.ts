@@ -1,8 +1,43 @@
 import { clsx, type ClassValue } from "clsx";
 import { twMerge } from "tailwind-merge";
 
+import type { ZapvolToolPart } from "@zapvol/common";
+
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
+}
+
+/** Truncate string with ellipsis. */
+export function truncate(s: string, max: number): string {
+  return s.length > max ? s.slice(0, max - 1) + "…" : s;
+}
+
+/** Human-readable byte size. */
+export function formatBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  const units = ["KB", "MB", "GB"];
+  let n = bytes / 1024;
+  let i = 0;
+  while (n >= 1024 && i < units.length - 1) {
+    n /= 1024;
+    i++;
+  }
+  return `${n.toFixed(n < 10 ? 1 : 0)} ${units[i]}`;
+}
+
+/** Human-readable elapsed seconds. */
+export function humanDelay(seconds: number): string {
+  if (seconds < 60) return `${Math.round(seconds)}s`;
+  if (seconds < 3600) return `${Math.round(seconds / 60)}m`;
+  return `${(seconds / 3600).toFixed(1)}h`;
+}
+
+/** Tool part phase derived from `state` — single source for the loading/error checks duplicated across mappers and primitives. */
+export function getToolPhase(state: ZapvolToolPart["state"]) {
+  return {
+    isLoading: state === "input-streaming" || state === "input-available",
+    isError: state === "output-error" || state === "output-denied",
+  };
 }
 
 /**

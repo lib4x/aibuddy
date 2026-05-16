@@ -26,7 +26,7 @@ import { waitAndResumeInputSchema } from "@zapvol/common";
 import type { ZapvolContext } from "../context";
 import type { ServerToolConfig } from "./types";
 
-const WAIT_AND_RESUME_PROMPT = `
+const WAIT_AND_RESUME_INSTRUCTIONS = `
 wait_and_resume — Pause this task for a delay, then automatically resume.
 
 When to use:
@@ -56,7 +56,7 @@ export const waitAndResumeServerConfig: ServerToolConfig = {
 
   prompt: async (context: ZapvolContext) => {
     if (!context.waitAndResume) return "";
-    return WAIT_AND_RESUME_PROMPT;
+    return WAIT_AND_RESUME_INSTRUCTIONS;
   },
 
   createTools: async (context: ZapvolContext) => {

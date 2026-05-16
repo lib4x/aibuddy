@@ -230,20 +230,26 @@ function stabilizeRefs(result: ZapvolMessagePart[], prevResult: ZapvolMessagePar
  * - 模型可能跳过某些任务项（pending→done 无 in_progress），需要为被跳过的项插入空的占位条目
  * - 对 dropped 且完全无内容的 group 静默丢弃（plan 完即被替换、没产出实际工作的场景）
  *
- * **subparts 与 pendingNarrative 的分工**——
- * group 期间的 part 按类型分流，避免叙述 text 错挂在错误阶段下面：
+ * **stage 内 part 的归位规则**——
+ * group 期间到达的所有 part（tool / file / text / reasoning）一律按到达顺序进 subparts。
+ * 不再做 "leading vs trailing 叙述" 的位置二分，因为它依赖"到达瞬间 subparts 是否为空"做选择，
+ * 而这个瞬时状态既不等价于"模型希望它在卡前还是卡后"，也不等价于"它和工具的真实相对位置"：
+ *   - 旧逻辑 `wt(X) → text → tool` 模式：text 落在 X 卡之前（subparts 空时 push 到 result，
+ *     但 X 卡此时尚未 flush，相当于用 result 长度伪造了"先到"），违反 stream 顺序。
+ *   - 旧逻辑 `wt(X) → tool_a → text → tool_b` 模式：text 被收集到 pendingNarrative，
+ *     flush 时跌到整个 stage 之后，丢失了"a、b 之间"的位置语义。
  *
- * - **subparts**（折叠在 group 卡片内部）：仅放 tool / file 这类"实际工作"
- * - **pendingNarrative → 独立 part**（位于 group 之后、下一阶段之前）：text / reasoning 叙述
- *   - 当 subparts 为空时（leading 叙述）：text 立刻 push 到 result，自然落在 group 之前
- *   - 当 subparts 非空时（trailing 叙述）：text 进 pendingNarrative，flush 时接在 group 之后
+ * 新规则下：
+ *   - `wt(X) → text → tool`         text 进 X.subparts[0]，作为 X 卡内开场叙述
+ *   - `wt(X) → tool → text → tool`  text 进 X.subparts[1]，保留在两个工具之间
+ *   - `wt(X) → tool → text → wt(Y)` text 进 X.subparts 末尾，stage 切换时随 X 一起折叠
  *
- * 这样模型常见的 `[step-start, text "进入 Stage X", write_todos(Stage X)]` 节奏中，
- * 过渡 text 会落在两个 group 之间作为独立段落，而不是被错塞进上一阶段的 subparts。
- * 流式中 text 一旦定位就不再迁移（subparts 是否为空在 part 到达时即可判定，不依赖 lookahead），
- * 因此不会产生"先在 A 下面、后跳到 B 下面"的视觉跳跃。
+ * 唯一损失：stage 之间的过渡叙述折进上一 stage 卡内，stage 折叠时这段文字也会被隐藏。
+ * 换得的收益：subparts 顺序 = stream 顺序；text 一旦放进 subparts 就永远不挪
+ * （subparts 只增不挪，无 lookahead 依赖），不会产生位置迁移的视觉跳。stage 间流转的视觉
+ * 连续性由 QueueSection.showLine 与外层 ChainBridge 的虚线传达，不依赖外露 text。
  *
- * 产出的结构供 WriteTodosComponent 渲染为带虚线连接的任务项列表，叙述 text 散落在 list 之间。
+ * 例外：首个 wt 之前的 text/reasoning 与 currentAllDone 之后到达的 part 走 result 顶层。
  */
 function computeMergedParts(
   parts: ZapvolMessagePart[],
@@ -254,7 +260,6 @@ function computeMergedParts(
   let currentGroup: ZapvolToolPart | null = null;
   let currentAllDone = false;
   let subparts: ZapvolMessagePart[] = [];
-  let pendingNarrative: ZapvolMessagePart[] = [];
 
   const setCurrentGroup = (part: ZapvolToolPart): void => {
     currentGroup = part;
@@ -262,35 +267,30 @@ function computeMergedParts(
   };
 
   /**
-   * 将当前 group 构建为合并 part 并推入 result，再把 pendingNarrative（该 group 期间收集的
-   * trailing text/reasoning）作为独立 part 接在 group 之后，最后重置状态。
+   * 将当前 group 构建为合并 part 并推入 result，重置状态。
    * @param next 下一个 write_todos group（null 表示这是最后一个）
    */
   const flushGroup = (next: ZapvolToolPart | null): void => {
     if (!currentGroup) return;
 
-    // dropped + 完全无内容（subparts 与 pendingNarrative 都空）→ 静默丢弃，避免 UI 噪声
+    // dropped + 无内容 → 静默丢弃，避免 UI 噪声
     if (next) {
       const prevDisplayId = getDisplayTodo(getTodos(currentGroup))?.id;
       const nextTodos = getTodos(next);
       const wasDropped = !!prevDisplayId && !!nextTodos && !nextTodos.some((t) => t.id === prevDisplayId);
-      if (wasDropped && subparts.length === 0 && pendingNarrative.length === 0) {
+      if (wasDropped && subparts.length === 0) {
         currentGroup = null;
         currentAllDone = false;
         subparts = [];
-        pendingNarrative = [];
         return;
       }
     }
 
     result.push(buildMergedPart(currentGroup, subparts, next, currentAllDone, isStreaming, finishReason));
-    // group 之后再追加 trailing 叙述文本（如 "Stage X 完成... 进入 Stage X+1"）
-    for (const p of pendingNarrative) result.push(p);
 
     currentGroup = null;
     currentAllDone = false;
     subparts = [];
-    pendingNarrative = [];
   };
 
   for (const part of parts) {
@@ -303,35 +303,24 @@ function computeMergedParts(
         if (!text || !text.trim()) continue;
       }
       if (!currentGroup) {
+        // 首个 wt 之前 → 消息开头叙述，作为顶层 part 渲染
         result.push(part);
         continue;
       }
 
       // 当前 group 所有任务项已完成 → flush 后将该 part 作为独立项输出
+      // （todo 全 done 之后到达的内容算 stage 之外的收尾工作）
       if (currentAllDone) {
         flushGroup(null);
         result.push(part);
         continue;
       }
 
-      // 工具 / 文件 = 实际工作 → 进 group 的 subparts（折叠在卡片内）
-      if (isToolUIPart(part) || isFileUIPart(part)) {
+      // 工具 / 文件 / 文本 / 推理 一律按到达顺序进 subparts，保留 stream 内的相对位置。
+      // 其他类型（data-* 等）丢弃，与原行为一致（MessagePart 也不渲染它们）。
+      if (isToolUIPart(part) || isFileUIPart(part) || isTextUIPart(part) || isReasoningUIPart(part)) {
         subparts.push(part);
-        continue;
       }
-
-      // 文本 / 推理 = 叙述 → 不进 subparts，作为独立 part 渲染（避免被错挂在某个阶段下）
-      // - 当前 group 还没工作过（subparts 空）→ leading 叙述：立刻进 result，自然落在 group 之前
-      // - 当前 group 已有工作 → trailing 叙述：进 pendingNarrative，等 group flush 时接在 group 之后
-      // 两条路径都不会在后续 part 到达时迁移位置，避免视觉跳跃
-      if (isTextUIPart(part) || isReasoningUIPart(part)) {
-        if (subparts.length === 0) {
-          result.push(part);
-        } else {
-          pendingNarrative.push(part);
-        }
-      }
-      // 其他类型（data-* 等）丢弃，与原行为一致（MessagePart 也不渲染它们）
       continue;
     }
 

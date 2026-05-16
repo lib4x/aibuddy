@@ -13,6 +13,7 @@ import { createProjectModule } from "./modules/project";
 import { createScheduleModule } from "./modules/schedule";
 import { createSkillModule } from "./modules/skill";
 import { createTaskModule } from "./modules/task";
+import { createTeamModule } from "./modules/team";
 import { createUploadModule } from "./modules/upload";
 import { createUserModule } from "./modules/user";
 import { createRequest } from "./request";
@@ -36,6 +37,7 @@ export function createApiClient(baseURL = "") {
     schedule: createScheduleModule(request),
     skill: createSkillModule(request),
     task: createTaskModule(request),
+    team: createTeamModule(request),
     upload: createUploadModule(request),
     user: createUserModule(request),
   };

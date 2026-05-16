@@ -101,7 +101,7 @@ export function TaskHeader({ taskId, title, isActive, isStreaming, usage, schedu
         <h1 className="truncate text-sm font-semibold">{title || t("untitled")}</h1>
         {scheduleTrigger && (
           <Link
-            to={`/schedules/${scheduleTrigger.scheduleId}/edit`}
+            to={`/schedules/${scheduleTrigger.scheduleId}`}
             className="bg-secondary text-secondary-foreground hover:bg-secondary/80 inline-flex shrink-0 items-center gap-1 rounded-md px-1.5 py-0.5 text-xs font-medium transition-colors"
             title={tSchedule("triggeredBy", { name: scheduleTrigger.scheduleName })}
           >

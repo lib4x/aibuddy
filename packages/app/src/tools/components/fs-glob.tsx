@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo } from "react";
-import { Search } from "lucide-react";
+import { Search, SearchX } from "lucide-react";
 
 import type { ToolComponentProps } from "@zapvol/common";
 import type { FsGlobInput, FsGlobOutput } from "@zapvol/common/tools/filesystem.tool";
@@ -14,6 +14,7 @@ import {
   ToolScrollArea,
   ToolStatusBar,
 } from "@/components/ai-elements/tool-view";
+import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import { Skeleton } from "@/components/ui/skeleton";
 
 // ===== Tree Building =====
@@ -125,9 +126,15 @@ export default function FsGlob({ part }: ToolComponentProps<FsGlobOutput>) {
             </FileTree>
           </div>
         ) : data ? (
-          <div className="text-muted-foreground flex h-full items-center justify-center p-8 text-sm">
-            No matches found
-          </div>
+          <Empty>
+            <EmptyHeader>
+              <EmptyMedia variant="icon" className="surface-elevated-soft bg-muted/60 size-14 rounded-2xl">
+                <SearchX className="text-muted-foreground/70 size-6" strokeWidth={1.5} />
+              </EmptyMedia>
+              <EmptyTitle>No matches found</EmptyTitle>
+              <EmptyDescription>No files matched the glob pattern in the searched paths.</EmptyDescription>
+            </EmptyHeader>
+          </Empty>
         ) : part.state === "output-error" ? (
           <div className="p-4">
             <div className="bg-destructive/10 text-destructive border-destructive/20 rounded-md border p-3 text-sm">

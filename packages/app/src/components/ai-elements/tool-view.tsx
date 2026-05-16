@@ -1,6 +1,7 @@
 "use client";
 
 import { createContext, ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { Inbox } from "lucide-react";
 import { createPortal } from "react-dom";
 
 import { extractToolName } from "@zapvol/common";
@@ -8,8 +9,9 @@ import type { ToolDisplayMode, ZapvolToolPart } from "@zapvol/common";
 
 import { cn } from "@/lib/utils";
 
-import { Card, CardHeader, CardTitle } from "../ui/card";
+import { CardHeader, CardTitle } from "../ui/card";
 import { DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "../ui/dialog";
+import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "../ui/empty";
 import { MaskScrollArea } from "../ui/mask-scroll-area";
 import { ScrollAreaShadow } from "../ui/scroll-area-shadow";
 import { Shimmer } from "./shimmer";
@@ -117,9 +119,14 @@ export function ToolRoot({ children, className }: ToolRootProps) {
     return <div className={cn("flex h-full min-h-0 w-full flex-col overflow-hidden", className)}>{children}</div>;
   }
 
-  // inline —— 聊天流中以卡片形式展示（覆盖 Card 默认 py-6/gap-6，与消息流紧凑对齐）
+  // inline —— 聊天流中以卡片形式展示。chrome 跟 T2 ToolActivityCard 一致：
+  // 透明 body + tinted header + `surface-elevated`（components.css 中的 component class，
+  // 跟随 `data-card-skin` 二选一显现 border 或 shadow，shadow 模式横向 reach 3px 配父层
+  // px-1 的 4px buffer 不被裁）。
   return (
-    <Card className={cn("flex min-h-0 flex-col gap-0 overflow-hidden py-0 shadow-sm", className)}>{children}</Card>
+    <div className={cn("surface-elevated flex min-h-0 w-full flex-col overflow-hidden rounded-lg", className)}>
+      {children}
+    </div>
   );
 }
 
@@ -160,15 +167,17 @@ export function ToolHeader({ state, title, icon, description, className }: ToolH
   }
 
   if (displayMode === "hitl") {
+    // 用 bg-sidebar——T2 ToolActivityCard 的 neutral header 同色，draft_schedule
+    // 的非 pending 态也是这个。"问题澄清"本质上是 T3 工具，header 必须跟 T2/T3
+    // 工具卡 chrome 共享 surface tone，不跟主题色走。
+    // header → body 靠 tonal contrast 划分（sidebar vs 透明），不加 border-b。
     return (
-      <div className={cn("bg-primary shrink-0 px-3 py-2", className)}>
+      <div className={cn("bg-sidebar shrink-0 px-3 py-2", className)}>
         <div className="flex w-full min-w-0 items-center justify-between gap-4">
           <div className="flex min-w-0 items-center gap-2">
-            {icon && <span className="text-primary-foreground shrink-0">{icon}</span>}
-            <h3 className="text-primary-foreground shrink-0 text-sm font-semibold">{title}</h3>
-            {description && (
-              <span className="text-primary-foreground/70 min-w-0 truncate text-xs">- {description}</span>
-            )}
+            {icon && <span className="text-muted-foreground shrink-0">{icon}</span>}
+            <h3 className="text-foreground shrink-0 text-sm font-semibold">{title}</h3>
+            {description && <span className="text-muted-foreground min-w-0 truncate text-xs">- {description}</span>}
           </div>
         </div>
       </div>
@@ -541,17 +550,47 @@ export function ToolFooter({ children, className }: ToolFooterProps) {
 // ---------------------------------------------------------------------------
 
 type FallbackItem = { content: ReactNode; className?: string };
+// output-available 不在此表——它走"empty result"的专属处理（buildFallbackContent 内的特判），
+// 跟其他过程态/错误态的"一行 status 信息"语义不同。
 const FALLBACK_ITEMS: Partial<Record<ZapvolToolPart["state"], FallbackItem>> = {
   "input-streaming": { content: <Shimmer>Loading...</Shimmer> },
   "input-available": { content: <Shimmer>Processing...</Shimmer> },
   "approval-requested": { content: <span className="text-warning">Awaiting approval...</span> },
   "approval-responded": { content: <span className="text-primary">Approval response recorded.</span> },
-  "output-available": { content: <span className="text-success">Completed successfully.</span> },
   "output-error": { content: <span className="text-destructive">An error occurred.</span> },
   "output-denied": { content: <span className="text-warning">Operation was denied.</span> },
 };
 
 function buildFallbackContent(state: ZapvolToolPart["state"], displayMode: ToolDisplayMode): ReactNode {
+  // output-available 且工具没提供 children → "已执行无产出"的空结果态。
+  // panel/modal：用系统 Empty 组件家族（带 icon chip + title + description）。
+  // inline/hitl：用一行 muted 文本，跟 T2 ToolActivityCard 的 isEmptyResult 视觉对齐。
+  if (state === "output-available") {
+    if (displayMode === "panel" || displayMode === "modal") {
+      return (
+        <ToolContent stretch>
+          <Empty>
+            <EmptyHeader>
+              <EmptyMedia variant="icon" className="surface-elevated-soft bg-muted/60 size-14 rounded-2xl">
+                <Inbox className="text-muted-foreground/70 size-6" strokeWidth={1.5} />
+              </EmptyMedia>
+              <EmptyTitle>No result</EmptyTitle>
+              <EmptyDescription>This tool completed without producing output.</EmptyDescription>
+            </EmptyHeader>
+          </Empty>
+        </ToolContent>
+      );
+    }
+    return (
+      <ToolContent>
+        <div className="flex min-h-10 items-center justify-center gap-1.5">
+          <Inbox className="text-muted-foreground/40 size-3.5" strokeWidth={1.5} />
+          <span className="text-muted-foreground/60 text-xs">No result</span>
+        </div>
+      </ToolContent>
+    );
+  }
+
   const item = FALLBACK_ITEMS[state];
   if (!item) return null;
   const minH = displayMode === "inline" ? "min-h-10" : "min-h-20";

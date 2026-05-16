@@ -66,19 +66,28 @@
   --radius-3xl: calc(var(--radius) + 12px);
   --radius-4xl: calc(var(--radius) + 16px);
 
-  /* 字体 — Recursive Variable 承担 Sans + Mono（通过 MONO 轴切换），CJK fallback 到 Noto Sans SC */
+  /* 字体 — DM Sans Variable（UI / 正文 / 标题）+ DM Mono（等宽），CJK fallback 到 Noto Sans SC，与 marketing 一致 */
   --font-sans:
-    "Recursive Variable", "Noto Sans SC", "PingFang SC", "Microsoft YaHei", ui-sans-serif, system-ui, sans-serif;
+    "DM Sans Variable", "Noto Sans SC", "PingFang SC", "Microsoft YaHei", -apple-system, BlinkMacSystemFont, "Segoe UI",
+    Roboto, "Helvetica Neue", Arial, ui-sans-serif, system-ui, sans-serif;
   --font-heading:
-    "Recursive Variable", "Noto Sans SC", "PingFang SC", "Microsoft YaHei", ui-sans-serif, system-ui, sans-serif;
+    "DM Sans Variable", "Noto Sans SC", "PingFang SC", "Microsoft YaHei", -apple-system, BlinkMacSystemFont, "Segoe UI",
+    Roboto, "Helvetica Neue", Arial, ui-sans-serif, system-ui, sans-serif;
   --font-prose:
-    "Recursive Variable", "Noto Sans SC", "PingFang SC", "Microsoft YaHei", ui-sans-serif, system-ui, sans-serif;
-  --font-mono: "Recursive Variable", "Noto Sans SC", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  --font-logo: "Recursive Variable", ui-sans-serif, system-ui, sans-serif;
+    "DM Sans Variable", "Noto Sans SC", "PingFang SC", "Microsoft YaHei", -apple-system, BlinkMacSystemFont, "Segoe UI",
+    Roboto, "Helvetica Neue", Arial, ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "DM Mono", ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+  --font-logo: "DM Sans Variable", ui-sans-serif, system-ui, sans-serif;
 
   /* 布局 */
   --spacing-sidebar: var(--layout-sidebar-width);
   --spacing-header: var(--layout-header-height);
+  /* Task workspace tool panel header — = h-14（task 页主 header 高度）- py-1.5（外层 wrapper 顶部内缩）。
+     让右侧 workspace header 底部与左侧主 header 底部对齐到同一水平线。 */
+  --spacing-workspace-header: calc(var(--spacing) * 14 - var(--spacing) * 1.5);
+
+  /* 阴影 */
+  --shadow-elevated: var(--elevated-shadow);
 
   /* 图表颜色 */
   --color-chart-1: var(--chart-1);
@@ -163,19 +172,6 @@
 
   body {
     @apply bg-background text-foreground;
-    /* Recursive axis defaults — proportional sans for body text */
-    font-variation-settings:
-      "MONO" 0,
-      "CASL" 0;
-  }
-
-  /* Recursive axis switch — same family name, MONO=1 for monospaced glyphs */
-  code,
-  pre,
-  kbd,
-  samp,
-  .font-mono {
-    font-variation-settings: "MONO" 1;
   }
 
   /* Dark mode: stronger shadows for visibility */

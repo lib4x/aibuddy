@@ -1,4 +1,13 @@
-import { PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
+import {
+  DeleteObjectCommand,
+  GetObjectCommand,
+  HeadObjectCommand,
+  ListObjectsV2Command,
+  NoSuchKey,
+  NotFound,
+  PutObjectCommand,
+  S3Client,
+} from "@aws-sdk/client-s3";
 
 import { createLogger } from "@/lib/logger";
 
@@ -40,12 +49,55 @@ function getConfigFromEnv(): R2Config | null {
   };
 }
 
+/**
+ * Async-iterable + Buffer-yielding stream body (the AWS SDK returns
+ * `StreamingBlobPayloadOutputTypes` which is the right shape but not the right
+ * name). We narrow to the runtime shape we actually use.
+ */
+async function streamToBuffer(stream: unknown): Promise<Buffer> {
+  // Node.js Readable / AWS SDK GetObject body — both expose async iteration.
+  if (stream && typeof (stream as AsyncIterable<Uint8Array>)[Symbol.asyncIterator] === "function") {
+    const chunks: Buffer[] = [];
+    for await (const chunk of stream as AsyncIterable<Uint8Array>) {
+      chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+    }
+    return Buffer.concat(chunks);
+  }
+  // Browser-style ReadableStream — rare in server context, but defensive.
+  if (
+    stream &&
+    typeof (stream as { transformToByteArray?: () => Promise<Uint8Array> }).transformToByteArray === "function"
+  ) {
+    const bytes = await (stream as { transformToByteArray: () => Promise<Uint8Array> }).transformToByteArray();
+    return Buffer.from(bytes);
+  }
+  throw new Error("Unsupported R2 response body stream");
+}
+
+export interface R2ListedObject {
+  key: string;
+  size: number;
+  lastModified?: Date;
+}
+
 export function createR2Client(config: R2Config | null = getConfigFromEnv()) {
   if (!config) {
     return {
       enabled: false as const,
       publicUrl: "",
       async upload(): Promise<never> {
+        throw new Error("R2 is not configured");
+      },
+      async get(): Promise<never> {
+        throw new Error("R2 is not configured");
+      },
+      async list(): Promise<never> {
+        throw new Error("R2 is not configured");
+      },
+      async delete(): Promise<never> {
+        throw new Error("R2 is not configured");
+      },
+      async head(): Promise<never> {
         throw new Error("R2 is not configured");
       },
     };
@@ -76,6 +128,67 @@ export function createR2Client(config: R2Config | null = getConfigFromEnv()) {
       const url = publicUrl ? `${publicUrl}/${key}` : key;
       log.info("r2.uploaded", { key, size: body.length });
       return url;
+    },
+
+    /**
+     * Fetch one object as a Buffer. Returns `null` for a missing key — callers
+     * (skill storage) treat missing as "not found" rather than an exception.
+     * Any other error (network, auth) still throws.
+     */
+    async get(key: string): Promise<Buffer | null> {
+      try {
+        const result = await client.send(new GetObjectCommand({ Bucket: bucket, Key: key }));
+        if (!result.Body) return null;
+        return await streamToBuffer(result.Body);
+      } catch (err) {
+        if (err instanceof NoSuchKey || (err as { name?: string }).name === "NoSuchKey") return null;
+        throw err;
+      }
+    },
+
+    /**
+     * List every object under `prefix`, paginating through the 1000-entry
+     * batches R2 returns. Result is the flat object list — the storage layer
+     * groups by skill name via a slash split.
+     */
+    async list(prefix: string): Promise<R2ListedObject[]> {
+      const out: R2ListedObject[] = [];
+      let continuationToken: string | undefined;
+      do {
+        const result = await client.send(
+          new ListObjectsV2Command({
+            Bucket: bucket,
+            Prefix: prefix,
+            ContinuationToken: continuationToken,
+          }),
+        );
+        for (const obj of result.Contents ?? []) {
+          if (!obj.Key) continue;
+          out.push({ key: obj.Key, size: obj.Size ?? 0, lastModified: obj.LastModified });
+        }
+        continuationToken = result.IsTruncated ? result.NextContinuationToken : undefined;
+      } while (continuationToken);
+      return out;
+    },
+
+    /** Delete one object. Idempotent — missing key is not an error. */
+    async delete(key: string): Promise<void> {
+      await client.send(new DeleteObjectCommand({ Bucket: bucket, Key: key }));
+    },
+
+    /**
+     * Existence + size probe without downloading. Returns `null` when the
+     * object is absent, the size record otherwise.
+     */
+    async head(key: string): Promise<{ size: number } | null> {
+      try {
+        const result = await client.send(new HeadObjectCommand({ Bucket: bucket, Key: key }));
+        return { size: result.ContentLength ?? 0 };
+      } catch (err) {
+        if (err instanceof NotFound || (err as { name?: string }).name === "NotFound") return null;
+        if ((err as { $metadata?: { httpStatusCode?: number } }).$metadata?.httpStatusCode === 404) return null;
+        throw err;
+      }
     },
   };
 }

@@ -17,7 +17,7 @@ import type { CreateAgentParams } from "./types";
  *   compaction + checkpoint lifecycle
  * - `task` tool (tools/task.tool.ts) — ephemeral subagent with a single
  *   user-prompt message, chrooted sandbox, no compaction
- * - `TeamExecutionService` (services/team-execution.ts) — team member with
+ * - `TeamExecutionService` (services/team/team-execution.ts) — team member with
  *   custom prepareStep, no compaction
  *
  * The business layer is responsible for:

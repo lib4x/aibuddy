@@ -35,7 +35,7 @@ export interface StreamWriter {
  * Existence of `ctx.team` ⇔ team feature is enabled for this agent run.
  *   Lead context: `{}` (no memberId/teamId yet)
  *   Member context: `{ memberId, teamId }`
- *   After Lead invokes spawn_team: `spawnToolCallId` is set so team-execution can
+ *   After Lead invokes team_create: `spawnToolCallId` is set so team-execution can
  *   route per-member status events back to the same client card.
  *
  * Service instances (coordinator, execution) are NOT here — they're process-wide
@@ -47,8 +47,27 @@ export interface TeamContext {
   memberId?: string;
   /** Team ID — set for member agents, absent for Lead */
   teamId?: string;
-  /** spawn_team toolCallId — set when Lead invokes spawn_team, used by execution to route events */
+  /**
+   * Lead agent ID — set for Lead context only. Carried into team_create so
+   * the team row records which conversation agent is the Lead, enabling the
+   * team-wake-bridge to address the right agent when waking. Absent for
+   * Member context.
+   */
+  leadAgentId?: string;
+  /** team_create toolCallId — set when Lead invokes team_create, used by execution to route events */
   spawnToolCallId?: string;
+  /**
+   * Per-run counter of `team_status` invocations.
+   *
+   * AI SDK keeps the same `tools` map across every step within one
+   * `runAgentTurn` / `streamText` call. Without a runtime cap the model can
+   * sit in a `status → step → status → step` loop until `stopWhen` fires —
+   * observed in the wild as 30+ identical `team_status` cards in a single
+   * Lead wake turn. The team_status execute increments this and throws on
+   * the second+ call so the LLM is forced to either take an action or end
+   * the turn. Reset is implicit: a new run creates a new TeamContext.
+   */
+  statusCallsThisRun?: number;
 }
 
 // ============================================================================

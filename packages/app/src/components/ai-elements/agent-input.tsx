@@ -147,8 +147,21 @@ export interface AgentInputProps {
   }) => void | Promise<void>;
   status: ChatStatus;
   onStop?: () => void;
-  /** Slot rendered above the input (e.g. HITL panel, agent status) */
+  /** Slot rendered above the input (status indicators, agent thinking, etc.) */
   headerSlot?: ReactNode;
+  /**
+   * When set, **completely replaces** the textarea + submit area (Claude Code
+   * style HITL takeover). For lightweight HITL where the response is a small
+   * set of buttons / picker — confirm, ask_user_question. The user cannot
+   * compose new messages until this resolves.
+   */
+  replaceInputArea?: ReactNode;
+  /**
+   * When true (and `replaceInputArea` is NOT set), textarea + submit are
+   * disabled with a "respond above first" placeholder. For rich HITL whose
+   * form lives in chat (draft_schedule) — textarea stays visible but locked.
+   */
+  hitlActive?: boolean;
   /**
    * Slot rendered behind the textarea — for pixel-mirrored overlays such as
    * inline `/skill-name` chip rendering. Layout-neutral: must use absolute
@@ -171,6 +184,8 @@ export function AgentInput({
   status,
   onStop,
   headerSlot,
+  replaceInputArea,
+  hitlActive,
   textareaOverlay,
   extraTools,
   placeholder,
@@ -301,8 +316,21 @@ export function AgentInput({
     [onSend, resetInput, userTier, models, selectedModelId, t],
   );
 
+  // HITL takeover — when `replaceInputArea` is set, render it instead of the
+  // textarea + footer. Header slot still renders for status indicators.
+  if (replaceInputArea) {
+    return (
+      <div className="w-full pb-2">
+        <div className="bg-primary/5 flex flex-col overflow-hidden rounded-2xl">
+          {headerSlot}
+          {replaceInputArea}
+        </div>
+      </div>
+    );
+  }
+
   return (
-    <div className="w-full px-4 pb-2">
+    <div className="w-full pb-2">
       <div className="bg-primary/5 flex flex-col overflow-hidden rounded-2xl">
         {headerSlot}
 
@@ -333,19 +361,24 @@ export function AgentInput({
                       by the base Textarea component, so it survives the
                       transparent text-color override. */}
                   <PromptInputTextarea
-                    className="caret-foreground min-h-0 bg-transparent py-2 text-transparent"
+                    className={cn(
+                      "caret-foreground min-h-0 bg-transparent py-2 text-transparent",
+                      hitlActive && "pointer-events-none opacity-50",
+                    )}
                     onChange={(event) => setInputText(event.target.value)}
-                    placeholder={placeholder}
+                    placeholder={hitlActive ? t("input.hitlActive", "请先回复上方请求") : placeholder}
                     value={text}
+                    disabled={hitlActive}
                   />
                 </div>
               </TextareaRefProvider>
             ) : (
               <PromptInputTextarea
-                className="min-h-0 py-2"
+                className={cn("min-h-0 py-2", hitlActive && "pointer-events-none opacity-50")}
                 onChange={(event) => setInputText(event.target.value)}
-                placeholder={placeholder}
+                placeholder={hitlActive ? t("input.hitlActive", "请先回复上方请求") : placeholder}
                 value={text}
+                disabled={hitlActive}
               />
             )}
           </PromptInputBody>
@@ -449,7 +482,9 @@ export function AgentInput({
             </PromptInputTools>
 
             <PromptInputSubmit
-              disabled={status === "submitted" || hasUploading || (status !== "streaming" && !text.trim())}
+              disabled={
+                hitlActive || status === "submitted" || hasUploading || (status !== "streaming" && !text.trim())
+              }
               status={status}
               onStop={onStop}
             />

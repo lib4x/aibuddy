@@ -11,6 +11,7 @@ import { cn } from "@/lib/utils";
 import type { AttachmentData } from "@/components/ai-elements/attachments";
 import { Attachment, AttachmentInfo, AttachmentPreview, Attachments } from "@/components/ai-elements/attachments";
 import { Shimmer } from "@/components/ai-elements/shimmer";
+import { getAuthToken } from "@/api/auth-token";
 
 const EXT_MEDIA_TYPE_MAP: Record<string, string> = {
   // 图片
@@ -76,7 +77,7 @@ function formatFileSize(bytes: number): string {
  */
 async function downloadArtifact(taskId: string, path: string, filename: string): Promise<void> {
   const url = `/api/tasks/${taskId}/artifact?path=${encodeURIComponent(path)}`;
-  const token = typeof window !== "undefined" ? localStorage.getItem("authToken") : null;
+  const token = getAuthToken();
   const headers: Record<string, string> = {};
   if (token) headers["Authorization"] = `Bearer ${token}`;
 
@@ -118,7 +119,7 @@ const PathSkeleton = ({ count }: { count: number }) => (
           "pointer-events-none animate-pulse opacity-60",
         )}
       >
-        <AttachmentPreview className="[&>svg]:text-primary! size-4 shrink-0 bg-transparent!" />
+        <AttachmentPreview className="[&>svg]:text-muted-foreground! size-4 shrink-0 bg-transparent!" />
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
           <div className="bg-muted-foreground/20 h-3 w-20 rounded" />
         </div>
@@ -258,7 +259,7 @@ export const CompleteInlineComponent = ({ part }: ToolInlineComponentProps) => {
                       void handleDownload(artifact.path);
                     }}
                   >
-                    <AttachmentPreview className="[&>svg]:text-primary! size-4 shrink-0 bg-transparent!" />
+                    <AttachmentPreview className="[&>svg]:text-muted-foreground! size-4 shrink-0 bg-transparent!" />
                     <div className="flex min-w-0 flex-1 flex-col gap-0.5">
                       <AttachmentInfo showMediaType={false} className="text-[12px] leading-tight font-medium" />
                       <span className="text-muted-foreground text-[11px] leading-tight">

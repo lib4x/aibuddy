@@ -8,7 +8,7 @@ import {
 
 import type { ServerToolConfig } from "./types";
 
-const ASK_USER_QUESTION_PROMPT = `### Clarification: \`ask_user_question\`
+const ASK_USER_QUESTION_INSTRUCTIONS = `### Clarification: \`ask_user_question\`
 
 Prefer action with reasonable defaults over asking. Never ask what you can infer from context.`;
 
@@ -72,7 +72,7 @@ const ASK_USER_QUESTION_DESCRIPTION = `Ask the user questions when request is am
  */
 export const askUserQuestionServerConfig: ServerToolConfig<typeof askUserQuestionInputSchema, AskUserQuestionOutput> = {
   ...askUserQuestionBaseConfig,
-  prompt: async () => ASK_USER_QUESTION_PROMPT,
+  prompt: async () => ASK_USER_QUESTION_INSTRUCTIONS,
   createTools: async () => ({
     [askUserQuestionBaseConfig.name]: tool({
       description: ASK_USER_QUESTION_DESCRIPTION,

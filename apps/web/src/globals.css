@@ -4,7 +4,7 @@
 
 @import "tailwindcss";
 
-/* 共享主题系统 (Recursive Variable Sans/Mono via MONO axis + Noto Sans SC CJK) */
+/* 共享主题系统 (DM Sans Variable + DM Mono + Noto Sans SC CJK，与 marketing 一致) */
 @import "../../../packages/app/src/styles/tailwind-theme.css";
 
 /* 扫描外部包中的 Tailwind class */

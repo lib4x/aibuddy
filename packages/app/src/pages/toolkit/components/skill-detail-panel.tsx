@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 
 import type { SkillDetail } from "@zapvol/common";
 
-import { usePlatform } from "@/context/platform-context";
+import { DetailSkeleton, FileContentView, FileTree, SkillMdView, ViewModeToggle } from "@/components/skill-viewer";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -16,13 +16,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Switch } from "@/components/ui/switch";
-import {
-  DetailSkeleton,
-  FileContentView,
-  FileTree,
-  SkillMdView,
-  ViewModeToggle,
-} from "@/components/skill-viewer";
+import { usePlatform } from "@/context/platform-context";
 import { useRemoveSkill, useSkillDetail, useSkillFile, useSkillList, useToggleSkill } from "@/hooks/queries/use-skill";
 
 import { useSkillStore } from "../store/skill-store";

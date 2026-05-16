@@ -15,7 +15,17 @@ export const auth = betterAuth({
     schema,
   }),
 
-  plugins: [jwt()],
+  // JWT 是业务路由的唯一鉴权凭证;cookie 只在 /api/auth/* 内部用来换 JWT。
+  // /api/auth/get-session 响应里会带 set-auth-jwt 头,把签名好的 JWT 抛给浏览器。
+  plugins: [
+    jwt({
+      jwt: {
+        // 长 token + 无 refresh —— 接受"删了 session 行也吊销不掉,要等 30d 到期"的代价
+        // 想缩短到 15m 就要再加 refresh + access 双 token 套路
+        expirationTime: "30d",
+      },
+    }),
+  ],
 
   emailAndPassword: {
     enabled: true,

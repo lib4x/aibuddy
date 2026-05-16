@@ -1,5 +1,7 @@
 import type { Result } from "@zapvol/common";
 
+import { getAuthToken } from "./auth-token";
+
 export class ApiError extends Error {
   constructor(
     public code: string,
@@ -15,11 +17,13 @@ export type RequestFn = <T>(path: string, options?: RequestInit) => Promise<T>;
 export function createRequest(baseURL: string): RequestFn {
   return async <T>(path: string, options?: RequestInit): Promise<T> => {
     const isFormData = options?.body instanceof FormData;
+    const token = getAuthToken();
     const res = await fetch(`${baseURL}${path}`, {
       ...options,
       credentials: "include",
       headers: {
         ...(isFormData ? {} : { "Content-Type": "application/json" }),
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
         ...options?.headers,
       },
     });

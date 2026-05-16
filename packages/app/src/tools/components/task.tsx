@@ -2,11 +2,13 @@
 
 import { useReducer } from "react";
 import type { UIMessageChunk } from "ai";
-import { AlertTriangle, CheckCircle, ChevronRight, FileText, RefreshCcw, Wrench } from "lucide-react";
+import { AlertTriangle, CheckCircle, FileText, Wrench } from "lucide-react";
+import { useTranslation } from "react-i18next";
 
 import type { AgentStreamChunk, ToolComponentProps, ToolStreamChunk } from "@zapvol/common";
 import type { TaskInput, TaskOutput } from "@zapvol/common/tools/task.tool";
 
+import { Shimmer } from "@/components/ai-elements/shimmer";
 import {
   ToolBarHeader,
   ToolContent,
@@ -15,6 +17,7 @@ import {
   ToolRoot,
   ToolStatusBar,
 } from "@/components/ai-elements/tool-view";
+import { clientToolConfigs } from "@/tools/client-tool-configs";
 
 // ─── State machine for assembling UIMessageChunks into renderable items ──────
 
@@ -94,17 +97,24 @@ function AgentLiveView({ chunks }: { chunks: ToolStreamChunk[] }) {
       )}
 
       {/* Tool calls */}
-      {liveState.toolCalls.map((tc) => (
-        <div key={tc.toolCallId} className="bg-muted/20 flex items-center gap-2 rounded border px-2 py-1.5 text-xs">
-          <Wrench className="text-muted-foreground h-3 w-3 shrink-0" />
-          <span className="text-muted-foreground font-mono">{tc.toolName}</span>
-          {tc.done ? (
-            <ChevronRight className="ml-auto h-3 w-3 text-emerald-500" />
-          ) : (
-            <RefreshCcw className="text-primary ml-auto h-3 w-3 animate-spin" />
-          )}
-        </div>
-      ))}
+      {liveState.toolCalls.map((tc) => {
+        const Icon = clientToolConfigs[tc.toolName]?.icon ?? Wrench;
+        return (
+          <div key={tc.toolCallId} className="bg-muted/20 flex items-center gap-2 rounded border px-2 py-1.5 text-xs">
+            <Icon className="text-muted-foreground/70 h-3 w-3 shrink-0" />
+            {tc.done ? (
+              <>
+                <span className="text-muted-foreground font-mono">{tc.toolName}</span>
+                <CheckCircle className="text-success/70 ml-auto h-3 w-3" />
+              </>
+            ) : (
+              <Shimmer as="span" className="font-mono text-xs">
+                {tc.toolName}
+              </Shimmer>
+            )}
+          </div>
+        );
+      })}
     </div>
   );
 }
@@ -126,6 +136,7 @@ export const TaskComponent = ({
   part,
   streamChunks = [],
 }: ToolComponentProps<TaskOutput> & { streamChunks?: ToolStreamChunk[] }) => {
+  const { t } = useTranslation("common");
   const input = part.input as TaskInput | undefined;
   const output = part.output;
   const isRunning = part.state === "input-available";
@@ -190,14 +201,15 @@ export const TaskComponent = ({
       {(isRunning || part.state === "output-available") && (
         <ToolStatusBar>
           {isRunning ? (
-            <span className="flex items-center gap-1.5">
-              <RefreshCcw className="text-primary size-3 animate-spin" />
-              Running subagent...
-            </span>
+            <Shimmer as="span" className="text-[11px]">
+              {t("tools.task.running")}
+            </Shimmer>
           ) : (
             <span className="flex items-center gap-1.5">
-              <CheckCircle className="size-3 text-emerald-500" />
-              {hasArtifacts ? `Delivered ${output!.artifacts.length} file(s)` : "Completed"}
+              <CheckCircle className="text-success/80 size-3" />
+              {hasArtifacts
+                ? t("tools.task.delivered", { count: output!.artifacts.length })
+                : t("tools.task.completed")}
             </span>
           )}
         </ToolStatusBar>

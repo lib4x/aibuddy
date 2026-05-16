@@ -1,9 +1,9 @@
 import type { Agent, AgentDetail } from "@zapvol/common";
 
-import { AppError } from "../app-error";
-import type { Logger } from "../logger";
-import { noopLogger } from "../logger";
-import type { AgentRepository } from "../repositories/agent-repository";
+import { AppError } from "../../app-error";
+import type { Logger } from "../../logger";
+import { noopLogger } from "../../logger";
+import type { AgentRepository } from "../../repositories/agent-repository";
 
 export function createAgentService(repo: AgentRepository, log: Logger = noopLogger) {
   async function resolve(idOrSlug: string): Promise<AgentDetail> {

@@ -1,12 +1,10 @@
 "use client";
 
 import { Clock, ExternalLink, FileText, Globe, Search, Sparkles } from "lucide-react";
-import { useTranslation } from "react-i18next";
 
-import type { ToolComponentProps, ToolInlineComponentProps } from "@zapvol/common";
+import type { ToolComponentProps } from "@zapvol/common";
 import type { TavilySearchInput, TavilySearchOutput } from "@zapvol/common/tools/tavily-search.tool";
 
-import { ToolActivityCard, ToolActivityChip } from "@/components/ai-elements/tool-activity-card";
 import {
   ToolBarHeader,
   ToolHeaderSearch,
@@ -65,7 +63,7 @@ export const TavilySearchComponent = ({ part }: ToolComponentProps<TavilySearchO
         {isLoading ? (
           <div className="space-y-4 p-4">
             {/* AI Answer skeleton */}
-            <div className="border-primary/20 rounded-lg border p-3">
+            <div className="border-border/60 rounded-lg border p-3">
               <div className="mb-2 flex items-center gap-2">
                 <Skeleton className="size-4 rounded-full" />
                 <Skeleton className="h-4 w-24" />
@@ -86,9 +84,9 @@ export const TavilySearchComponent = ({ part }: ToolComponentProps<TavilySearchO
           <div>
             {/* AI Answer */}
             {output.answer && (
-              <div className="border-primary/20 bg-primary/5 mx-4 mt-3 rounded-lg border p-3">
+              <div className="border-border/60 bg-muted/30 mx-4 mt-3 rounded-lg border p-3">
                 <div className="flex items-start gap-2">
-                  <Sparkles className="text-primary mt-0.5 size-4 shrink-0" />
+                  <Sparkles className="text-muted-foreground mt-0.5 size-4 shrink-0" />
                   <div className="text-foreground min-w-0 flex-1 text-xs leading-relaxed">
                     {output.answer.split(/\n\n+/).map((para, i) => (
                       <p key={i} className={i > 0 ? "mt-2" : undefined}>
@@ -140,46 +138,3 @@ export const TavilySearchComponent = ({ part }: ToolComponentProps<TavilySearchO
     </ToolRoot>
   );
 };
-
-// ── Inline Component (T2 ToolActivityCard) ──
-
-export const TavilySearchInline = ({ part }: ToolInlineComponentProps) => {
-  const { t } = useTranslation("common");
-  const input = part.input as TavilySearchInput | undefined;
-  const output = part.output as TavilySearchOutput | undefined;
-  const query = input?.query;
-  const results = output?.results ?? [];
-
-  const isLoading = part.state === "input-streaming" || part.state === "input-available";
-  const isError = part.state === "output-error" || part.state === "output-denied";
-
-  const secondary = isError
-    ? t("tools.search.error", { defaultValue: "Search failed" })
-    : isLoading
-      ? t("tools.search.searching", { defaultValue: "Searching…" })
-      : results.length > 0
-        ? t("tools.search.foundCount", { count: results.length, defaultValue: "{{count}} results" })
-        : t("tools.search.noResults", { defaultValue: "No results" });
-
-  return (
-    <ToolActivityCard
-      part={part}
-      icon={<Search className="size-3.5" />}
-      tone="primary"
-      actionLabel={t("tools.search.web", { defaultValue: "Web search" })}
-      primary={query ? `“${query}”` : undefined}
-      secondary={secondary}
-      pills={
-        !isLoading && !isError && results.length > 0
-          ? results
-              .slice(0, 2)
-              .map((r, i) => <ToolActivityChip key={i} label={truncate(r.title ?? r.url ?? "—", 36)} />)
-          : undefined
-      }
-    />
-  );
-};
-
-function truncate(s: string, max: number): string {
-  return s.length > max ? s.slice(0, max - 1) + "…" : s;
-}

@@ -11,7 +11,7 @@ import {
 import type { ZapvolContext } from "../context";
 import type { ServerToolConfig } from "./types";
 
-const COMPLETE_TOOL_PROMPT = `### Delivery: \`complete\`
+const COMPLETE_TOOL_INSTRUCTIONS = `### Delivery: \`complete\`
 
 Direct text responses do not need this tool — only use it when files are the primary deliverable.`;
 
@@ -47,7 +47,7 @@ After creating files with \`write_file\`:
  */
 export const completeServerConfig: ServerToolConfig<typeof completeInputSchema, CompleteOutput> = {
   ...completeBaseConfig,
-  prompt: async () => COMPLETE_TOOL_PROMPT,
+  prompt: async () => COMPLETE_TOOL_INSTRUCTIONS,
   createTools: async () => ({
     [completeBaseConfig.name]: tool({
       description: COMPLETE_TOOL_DESCRIPTION,

@@ -54,6 +54,70 @@ html.dark[data-card-skin="shadow"] [data-slot="card"] [data-slot="card-header"].
   border-bottom-color: rgb(255 255 255 / 0.06);
 }
 
+/* ========================================
+ * Elevation 令牌（聊天流 inline 卡片：T2 ToolActivityCard / inline ToolRoot）
+ * ----------------------------------------
+ * 跟随 `data-card-skin` 切换"shadow 二选一 border"：
+ *   - bordered（默认）→ 1px border / no shadow
+ *   - shadow         → ring + drop 双层 elevation / no border
+ *
+ * Shadow 几何（解决"hairline + 负 spread drop"只显底边、四周虚的问题）：
+ *   - Ring  `0 0 0 1px / 6-8%`：贴脸 1px 轮廓，所有方向均可见，给卡片定形
+ *   - Drop  `0 2px 4-5px -1~-2px`：方向性浮起，定锚向下
+ *
+ *   Light：ring 6% 黑 + drop blur 4 spread -1 alpha 10%
+ *   Dark： ring 8% 白（模拟边缘高光，比纯黑在暗 bg 上更有效）+ drop blur 5 spread -2 alpha 45%
+ *
+ * 横向 reach = max(ring 1px, drop 3px) = 3px，配父层 `px-1` 4px buffer，1px 余量不被裁。
+ *
+ * 消费方：用 `.surface-elevated` 一个 class 同时拿到 shadow + border（视 skin 二选一显现）。
+ * ======================================== */
+:root {
+  --elevated-shadow: none;
+  --elevated-shadow-soft: none;
+  --elevated-border-width: 1px;
+  --elevated-border-color: var(--border);
+}
+
+html[data-card-skin="bordered"] {
+  --elevated-shadow: none;
+  --elevated-shadow-soft: none;
+  --elevated-border-width: 1px;
+  --elevated-border-color: var(--border);
+}
+
+html[data-card-skin="shadow"] {
+  --elevated-shadow: 0 0 0 1px rgb(0 0 0 / 0.06), 0 2px 4px -1px rgb(0 0 0 / 0.1);
+  /* T1 ring 比 T2 弱（4% vs 6%）、drop 比 T2 弱（6% vs 10%）；
+     ring 层结构同 T2 一致，视觉语言统一，hierarchy 靠 alpha 阶梯保留。 */
+  --elevated-shadow-soft: 0 0 0 1px rgb(0 0 0 / 0.04), 0 1px 2px 0 rgb(0 0 0 / 0.06);
+  --elevated-border-width: 0;
+  --elevated-border-color: transparent;
+}
+
+html.dark[data-card-skin="shadow"] {
+  --elevated-shadow: 0 0 0 1px rgb(255 255 255 / 0.08), 0 2px 5px -2px rgb(0 0 0 / 0.45);
+  --elevated-shadow-soft: 0 0 0 1px rgb(255 255 255 / 0.06), 0 1px 3px 0 rgb(0 0 0 / 0.4);
+}
+
+/* Clickable card hover：在 shadow skin 下升级 elevation 一档，给"可展开"卡片一个动态确认信号
+   （配合 message-part.tsx 的静态 chevron）。bordered skin 不动——border 已经够静态，
+   chevron + cursor 自带 affordance。reach ≤ 3px 保持 px-1 buffer 不被裁。 */
+html[data-card-skin="shadow"] .group\/tool:hover .surface-elevated {
+  --elevated-shadow: 0 0 0 1px rgb(0 0 0 / 0.08), 0 2px 5px -2px rgb(0 0 0 / 0.14);
+}
+html[data-card-skin="shadow"] .group\/tool:hover .surface-elevated-soft {
+  /* T1 hover → T2 base elevation："抬升一档"语义 */
+  --elevated-shadow-soft: 0 0 0 1px rgb(0 0 0 / 0.06), 0 2px 4px -1px rgb(0 0 0 / 0.1);
+}
+
+html.dark[data-card-skin="shadow"] .group\/tool:hover .surface-elevated {
+  --elevated-shadow: 0 0 0 1px rgb(255 255 255 / 0.1), 0 2px 5px -2px rgb(0 0 0 / 0.55);
+}
+html.dark[data-card-skin="shadow"] .group\/tool:hover .surface-elevated-soft {
+  --elevated-shadow-soft: 0 0 0 1px rgb(255 255 255 / 0.08), 0 2px 5px -2px rgb(0 0 0 / 0.45);
+}
+
 @layer components {
   .card {
     background-color: var(--card);
@@ -62,6 +126,24 @@ html.dark[data-card-skin="shadow"] [data-slot="card"] [data-slot="card-header"].
     border-width: var(--card-border-width);
     border-color: var(--card-border-color);
     box-shadow: var(--card-shadow);
+  }
+
+  /* 聊天流 inline 卡片：T2 ToolActivityCard / inline ToolRoot 用。
+     一个 class 同时拿 elevation shadow + border，跟随 `data-card-skin` 二选一显现。 */
+  .surface-elevated {
+    border-style: solid;
+    border-width: var(--elevated-border-width);
+    border-color: var(--elevated-border-color);
+    box-shadow: var(--elevated-shadow);
+  }
+
+  /* T1 ToolCompactRow 用的"轻量版"：border 跟 T2 共享同一道，shadow 改为单层 subtle drop（无 ring），
+     视觉上比 T2 更"扁"，保留 tier 层级感。 */
+  .surface-elevated-soft {
+    border-style: solid;
+    border-width: var(--elevated-border-width);
+    border-color: var(--elevated-border-color);
+    box-shadow: var(--elevated-shadow-soft);
   }
 
   /* 品牌闪电 Logo：底层走 currentColor + drop-shadow 使用 --zapvol-lightning；

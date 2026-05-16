@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useId, useState } from "react";
 import { Icon } from "@iconify/react";
-import { ArrowLeft, Key, Loader2, Plus, Puzzle, Settings } from "lucide-react";
+import { ArrowLeft, Cable, Key, Loader2, Plus, Puzzle, Settings } from "lucide-react";
 
 import type { McpServer } from "@zapvol/common";
 
@@ -282,7 +282,7 @@ export function McpSelector() {
     >
       <PopoverTrigger asChild>
         <PromptInputButton>
-          <Icon icon="mdi:puzzle-outline" className={cn("size-4", enabledCount > 0 && "text-primary")} />
+          <Cable className={cn("size-4", enabledCount > 0 && "text-primary")} />
         </PromptInputButton>
       </PopoverTrigger>
 
@@ -300,7 +300,7 @@ export function McpSelector() {
                 across the three task-input popovers (icon + uppercase label
                 + right-aligned count / action). */}
             <div className="flex items-center gap-2 border-b px-3 py-2.5">
-              <Puzzle className="text-primary/70 size-3.5 shrink-0" aria-hidden />
+              <Cable className="text-primary/70 size-3.5 shrink-0" aria-hidden />
               <span className="text-muted-foreground/90 text-[11px] font-medium tracking-[0.08em] uppercase">
                 MCP Servers
               </span>
@@ -354,7 +354,7 @@ export function McpSelector() {
               {/* Empty */}
               {!isLoading && sortedServers.length === 0 && (
                 <div className="px-3 py-6 text-center">
-                  <Puzzle className="text-muted-foreground/40 mx-auto mb-1.5 size-6" />
+                  <Cable className="text-muted-foreground/40 mx-auto mb-1.5 size-6" />
                   <p className="text-muted-foreground text-xs">No MCP servers configured</p>
                   <p className="text-muted-foreground/60 mt-0.5 text-[11px]">
                     Add servers in settings to extend agent capabilities

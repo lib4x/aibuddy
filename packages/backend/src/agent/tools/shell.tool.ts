@@ -11,7 +11,7 @@ import { shellBaseConfig, shellInputSchema, type ShellOutput } from "@zapvol/com
 import type { ZapvolContext } from "../context";
 import type { ServerToolConfig } from "./types";
 
-const SHELL_PROMPT = `### Execute Tool \`execute\`
+const SHELL_INSTRUCTIONS = `### Execute Tool \`execute\`
 
 Run shell commands in the sandbox workspace. Prefer dedicated tools (\`read_file\`, \`glob\`, \`grep\`) over shell equivalents.
 
@@ -32,7 +32,7 @@ const SHELL_DESCRIPTION = `Execute a shell command in the sandbox. Returns exit 
 export const shellServerConfig: ServerToolConfig<typeof shellInputSchema, ShellOutput> = {
   ...shellBaseConfig,
   requiredCapabilities: ["shell"],
-  prompt: async () => SHELL_PROMPT,
+  prompt: async () => SHELL_INSTRUCTIONS,
 
   createTools: async () => ({
     [shellBaseConfig.name]: tool({

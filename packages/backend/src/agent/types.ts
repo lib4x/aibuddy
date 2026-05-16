@@ -51,7 +51,7 @@ export interface CreateAgentParams extends AgentBaseParams {
    * Selects which system prompt to assemble.
    * - "main" (default): full Zapvol prompt with HITL workflow.
    * - "subagent": stripped-down prompt for task-tool subagents (no clarify/confirm,
-   *   delivery via `complete` tool only). See prompts/task-prompt.ts.
+   *   delivery via `complete` tool only). See prompts/task-instructions.ts.
    */
   kind?: "main" | "subagent" | "team-member";
   /** Hook executed before each LLM call (for compaction, reminders, cache) */

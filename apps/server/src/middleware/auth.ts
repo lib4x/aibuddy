@@ -1,17 +1,21 @@
 import { createMiddleware } from "hono/factory";
 
-import { auth } from "@/auth";
+import { err } from "@zapvol/common";
 
+import { verifyJwt } from "@/lib/auth-jwt";
+import { RequestContext } from "@/lib/request-context";
+
+/**
+ * Hono middleware 版本的 JWT 鉴权。
+ * 给那些拿不到 h() ctx(需要直接操作 c —— 比如 multipart/form-data, SSE 流响应)
+ * 的路由用。h() 内部已自带这套逻辑,普通 JSON CRUD 路由继续用 h({ auth: true })。
+ */
 export const requireAuth = createMiddleware(async (c, next) => {
-  // jwt plugin 下 getSession 实际是解析 Authorization header 中的 JWT，无 session 存储
-  const result = await auth.api.getSession({
-    headers: c.req.raw.headers,
-  });
-
-  if (!result) {
-    return c.json({ error: "Unauthorized" }, 401);
+  const user = await verifyJwt(c.req.raw.headers);
+  if (!user) {
+    return c.json(err("UNAUTHORIZED", "Authentication required"), 401);
   }
-
-  c.set("user", result.user);
+  c.set("user", user);
+  RequestContext.set({ userId: user.id });
   await next();
 });

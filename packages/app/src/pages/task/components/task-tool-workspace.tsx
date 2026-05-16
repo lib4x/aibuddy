@@ -10,7 +10,7 @@ import { ToolViewProvider, ToolWorkspaceProvider } from "@/components/ai-element
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useActiveToolCallId, useToolActions } from "@/stores/tool-store";
-import { clientToolConfigs } from "@/tools/client-tool-configs";
+import { clientToolConfigs, deriveDisplayMode } from "@/tools/client-tool-configs";
 
 import { resolveLivePart } from "../hooks/use-task-messages";
 
@@ -75,7 +75,7 @@ export function TaskToolWorkspace({
   const toolName = useMemo(() => (toolType ? extractToolName(toolType) : null), [toolType]);
   const toolConfig = useMemo(() => (toolName ? (clientToolConfigs[toolName] ?? null) : null), [toolName]);
 
-  const ToolComponent = toolConfig?.component;
+  const ToolComponent = toolConfig?.panelComponent;
   const ToolIcon = toolConfig?.icon ?? Clock;
 
   // Auto-advance on new tool added
@@ -116,18 +116,19 @@ export function TaskToolWorkspace({
 
   return (
     <div className="animate-in slide-in-from-right-10 flex w-1/2 shrink-0 flex-col py-1.5 pr-1.5 pl-1 duration-300">
-      <div className="bg-card flex h-full flex-col overflow-hidden rounded-xl border shadow-sm">
-        {/* Header: tool icon chip (hidden for search-pill tools) + primary slot + state + close */}
-        <div className="border-border/40 flex h-14 shrink-0 items-center justify-between gap-4 border-b px-5">
+      <div className="card flex h-full flex-col overflow-hidden rounded-xl">
+        {/* Header: tool icon chip (hidden for search-family tools) + primary slot + state + close */}
+        {/* h-workspace-header 见 tailwind-theme.css 中的令牌定义，自动跟随 spacing scale。 */}
+        <div className="border-border/40 h-workspace-header flex shrink-0 items-center justify-between gap-4 border-b px-5">
           <div className="flex min-w-0 flex-1 items-center gap-3">
-            {!toolConfig?.searchPill && (
+            {toolConfig?.family !== "search" && (
               <Tooltip>
                 <TooltipTrigger asChild>
                   <span className="bg-muted/60 text-muted-foreground flex size-8 shrink-0 cursor-help items-center justify-center rounded-md">
                     <ToolIcon className="size-4" />
                   </span>
                 </TooltipTrigger>
-                <TooltipContent>{toolConfig?.displayName ?? toolName ?? t("workspace.processing")}</TooltipContent>
+                <TooltipContent>{toolConfig?.name ?? toolName ?? t("workspace.processing")}</TooltipContent>
               </Tooltip>
             )}
             {/* Per-tool primary slot — filename / pattern / command / search pill 等 */}
@@ -135,7 +136,7 @@ export function TaskToolWorkspace({
             {/* Fallback when tool didn't project anything: show its name so header isn't lonely */}
             {!hasHeaderContent && (
               <span className="text-muted-foreground/70 min-w-0 truncate font-mono text-xs">
-                {toolConfig?.displayName ?? toolName ?? t("workspace.processing")}
+                {toolConfig?.name ?? toolName ?? t("workspace.processing")}
               </span>
             )}
           </div>
@@ -155,7 +156,7 @@ export function TaskToolWorkspace({
         {/* Body: pure tool content */}
         <div className="min-h-0 flex-1">
           {toolPart && ToolComponent && toolConfig ? (
-            <ToolViewProvider displayMode={toolConfig.displayMode}>
+            <ToolViewProvider displayMode={deriveDisplayMode(toolConfig)}>
               <ToolWorkspaceProvider headerEl={headerSlotEl} footerEl={footerSlotEl}>
                 <ToolComponent
                   part={toolPart}

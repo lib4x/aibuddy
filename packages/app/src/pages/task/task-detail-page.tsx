@@ -17,16 +17,19 @@ import type {
 import { buildReconnectToStreamRequest, buildSendMessagesRequest } from "@zapvol/common/ai/transport";
 import { shouldSendAutomatically } from "@zapvol/common/ai/utils";
 
+import { getAuthToken } from "@/api/auth-token";
 import { createWsFetch } from "@/api/ws-fetch-adapter";
 import { useTransport } from "@/context/transport-context";
 import { useAbortTask, useTask, useTaskMessages } from "@/hooks/queries/use-task";
+import { useDocumentTitle } from "@/hooks/use-document-title";
 import { useTaskUIActions } from "@/stores/task-ui-store";
 
 import { TaskConversation } from "./components/task-conversation";
 import { TaskHeader, type ScheduleTriggerInfo } from "./components/task-header";
-import { TaskInput } from "./components/task-input";
+import { TaskInputV2 as TaskInput } from "./components/task-input-v2";
 import { TaskToolModal } from "./components/task-tool-modal";
 import { TaskToolWorkspace } from "./components/task-tool-workspace";
+import { useTaskActivityPhase } from "./hooks/use-task-activity-phase";
 import { useTaskEvents } from "./hooks/use-task-events";
 import { useTaskMessageParts } from "./hooks/use-task-messages";
 
@@ -142,6 +145,7 @@ function TaskDetailContent({
   streamStatus,
   scheduleTrigger,
 }: TaskDetailContentProps) {
+  const { t } = useTranslation("task");
   const abortTask = useAbortTask();
   const queryClient = useQueryClient();
   const { handleDataEvent } = useTaskEvents(id);
@@ -163,6 +167,10 @@ function TaskDetailContent({
     return new DefaultChatTransport({
       api: `/api/tasks/${id}/messages`,
       credentials: "include",
+      headers: () => {
+        const token = getAuthToken();
+        return token ? { Authorization: `Bearer ${token}` } : {};
+      },
       fetch: useWs ? createWsFetch() : customFetch,
       prepareSendMessagesRequest: (options) => {
         return buildSendMessagesRequest(options);
@@ -246,6 +254,12 @@ function TaskDetailContent({
   const { panelToolParts, panelIndexById, modalToolParts, modalIndexById, hitlToolPart } =
     useTaskMessageParts(messages);
   const isStreaming = status === "submitted" || status === "streaming";
+  const activityPhase = useTaskActivityPhase(messages, status);
+
+  // 同步浏览器标签:仅承担"这个 tab 是哪个任务"的上下文,不编码状态。
+  // 状态信号已由对话区指示 / sidebar 徽章 / toast 各自承担,title 不重复表达。
+  const titleText = title?.trim() || t("untitled");
+  useDocumentTitle(`${titleText} — Zapvol`);
 
   // Initial auto-send: sendAutomaticallyWhen doesn't trigger on Chat init.
   // For new tasks (last msg is user, no active stream), manually trigger first send.
@@ -270,6 +284,14 @@ function TaskDetailContent({
     }
   }, [status, id]);
 
+  // 当前任务进入/退出 HITL 等待态时刷新侧边栏列表 ——
+  // 服务端在 finalizeRound / updateToolInvocations 已写好 awaitingUserInputAt;
+  // 这里只触发客户端的 task list 重取,让"等待回复"徽章实时跟上。
+  const isAwaitingInput = !!hitlToolPart;
+  useEffect(() => {
+    void queryClient.invalidateQueries({ queryKey: ["task", "list"] });
+  }, [isAwaitingInput, queryClient]);
+
   const handleStop = useCallback(() => {
     void abortTask.mutateAsync(id);
   }, [abortTask, id]);
@@ -286,8 +308,14 @@ function TaskDetailContent({
           usage={taskUsage}
           scheduleTrigger={scheduleTrigger}
         />
-        <TaskConversation messages={messages} status={status} addToolOutput={addToolOutput} />
-        <div className="shrink-0 pt-2">
+        <TaskConversation
+          messages={messages}
+          status={status}
+          addToolOutput={addToolOutput}
+          activityPhase={activityPhase}
+          taskId={id}
+        />
+        <div className="shrink-0 px-6 pt-2">
           <div className="mx-auto w-full max-w-3xl">
             <TaskInput
               taskId={id}
@@ -297,6 +325,7 @@ function TaskDetailContent({
               hitlToolPart={hitlToolPart}
               addToolOutput={addToolOutput}
               addToolApprovalResponse={addToolApprovalResponse}
+              activityPhase={activityPhase}
             />
           </div>
         </div>

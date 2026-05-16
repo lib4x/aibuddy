@@ -5,7 +5,7 @@ import { File } from "lucide-react";
 import type { ToolComponentProps } from "@zapvol/common";
 import type { FsReadFileInput, FsReadFileOutput } from "@zapvol/common/tools/filesystem.tool";
 
-import { getLanguageByPath, isRenderablePath } from "@/lib/utils";
+import { formatBytes, getLanguageByPath, isRenderablePath } from "@/lib/utils";
 import {
   ToolBarHeader,
   ToolHeaderPath,
@@ -89,12 +89,3 @@ export const FsReadFileComponent = ({ part }: ToolComponentProps<FsReadFileOutpu
     </ToolRoot>
   );
 };
-
-function formatBytes(bytes: number, decimals = 2) {
-  if (!+bytes) return "0 B";
-  const k = 1024;
-  const dm = decimals < 0 ? 0 : decimals;
-  const sizes = ["B", "KB", "MB", "GB", "TB", "PB", "EB", "ZB", "YB"];
-  const i = Math.floor(Math.log(bytes) / Math.log(k));
-  return `${parseFloat((bytes / Math.pow(k, i)).toFixed(dm))} ${sizes[i]}`;
-}

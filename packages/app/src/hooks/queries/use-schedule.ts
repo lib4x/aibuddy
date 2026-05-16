@@ -14,8 +14,7 @@ export function useScheduleList() {
     queryFn: () => schedule.list(),
     // Auto-poll while any schedule has an in-flight `running` run, so the
     // status flips from running → success/failed without user-driven refresh.
-    refetchInterval: (query) =>
-      query.state.data?.some((s) => s.lastStatus === "running") ? RUNNING_POLL_MS : false,
+    refetchInterval: (query) => (query.state.data?.some((s) => s.lastStatus === "running") ? RUNNING_POLL_MS : false),
   });
 }
 
@@ -103,7 +102,6 @@ export function useScheduleRuns(id: string | undefined, options?: { limit?: numb
     queryKey: ["schedule", "runs", id, options?.limit ?? 50, options?.offset ?? 0],
     queryFn: () => schedule.listRuns(id as string, options),
     enabled: !!id,
-    refetchInterval: (query) =>
-      query.state.data?.some((r) => r.status === "running") ? RUNNING_POLL_MS : false,
+    refetchInterval: (query) => (query.state.data?.some((r) => r.status === "running") ? RUNNING_POLL_MS : false),
   });
 }

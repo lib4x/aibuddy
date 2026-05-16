@@ -11,7 +11,7 @@ import {
 import type { ZapvolContext } from "../context";
 import type { ServerToolConfig } from "./types";
 
-const WRITE_TODOS_TOOL_PROMPT = `### Planning: \`write_todos\`
+const WRITE_TODOS_TOOL_INSTRUCTIONS = `### Planning: \`write_todos\`
 
 #### Stage Design
 
@@ -289,7 +289,7 @@ function buildStageReminder(todos: TodoItem[]): string {
 
 export const writeTodosServerConfig: ServerToolConfig<typeof writeTodosInputSchema, WriteTodosOutput> = {
   ...writeTodosBaseConfig,
-  prompt: async () => WRITE_TODOS_TOOL_PROMPT,
+  prompt: async () => WRITE_TODOS_TOOL_INSTRUCTIONS,
   createTools: async () => ({
     [writeTodosBaseConfig.name]: tool({
       description: WRITE_TODOS_TOOL_DESCRIPTION,
@@ -300,6 +300,12 @@ export const writeTodosServerConfig: ServerToolConfig<typeof writeTodosInputSche
         if (!todos || !Array.isArray(todos)) {
           throw new Error("Invalid input: todos must be an array.");
         }
+
+        // Detach from AI SDK's internal message state: it stores chunk.input by reference
+        // (handleUIMessageStreamFinish → processUIMessageStream → updateToolPart), so any
+        // in-place mutation below (e.g. enforceStatusOrder demoting status) would leak into
+        // the persisted tool part's `input` field and produce a self-contradictory trace.
+        todos = todos.map((t) => ({ ...t }));
 
         const { deduped, corrections: dedupCorrections } = deduplicateTodos(todos);
         const { merged, corrections } = mergeTodos(context.todos, deduped);

@@ -36,7 +36,7 @@ const browserToolInputSchema = z.object({
  * browser subagent sees this prompt because INTERNAL_ONLY_TOOLS strips `browser` from the main
  * agent's toolkit.
  */
-export const BROWSER_TOOL_PROMPT = `## Browser Tool
+export const BROWSER_TOOL_INSTRUCTIONS = `## Browser Tool
 
 The \`browser\` tool drives a real Chrome tab via the Zapvol Browser Extension. One action per call.
 Sessions are **auto-created on first action** per tab — no approval step, no TTL. Actions fail with
@@ -114,7 +114,7 @@ export const browserServerConfig: ServerToolConfig = {
 
   prompt: async (context: ZapvolContext) => {
     if (!context.browserBridge) return "";
-    return BROWSER_TOOL_PROMPT;
+    return BROWSER_TOOL_INSTRUCTIONS;
   },
 
   createTools: async (context: ZapvolContext) => {

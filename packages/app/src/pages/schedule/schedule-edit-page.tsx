@@ -3,12 +3,12 @@ import {
   Bot,
   CalendarClock,
   ChevronDown,
+  Globe,
   Loader2,
   MessageSquare,
   Settings2,
   ShieldAlert,
   Tag,
-  Globe,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
@@ -16,6 +16,7 @@ import { useLocation, useNavigate, useParams } from "react-router-dom";
 import { presetToCron, type CronPreset, type CronPresetData } from "@zapvol/common";
 import type { DraftScheduleInput } from "@zapvol/common/tools/draft-schedule.tool";
 
+import { cn } from "@/lib/utils";
 import { AgentAvatar } from "@/components/agent-avatar";
 import { NavPanelHeader } from "@/components/layout/nav-panel-header";
 import { Button } from "@/components/ui/button";
@@ -23,15 +24,8 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/component
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ScrollAreaShadow } from "@/components/ui/scroll-area-shadow";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
-import { cn } from "@/lib/utils";
 import { useAgentList } from "@/hooks/queries/use-agent";
 import { useCreateSchedule, useScheduleDetail, useUpdateSchedule } from "@/hooks/queries/use-schedule";
 
@@ -292,76 +286,71 @@ function Form(p: FormProps) {
               if (p.canSubmit && !p.submitting) p.onSubmit();
             }}
           >
-          <Section icon={Tag} title={t("form.name")} htmlFor="schedule-name">
-            <Input
-              id="schedule-name"
-              value={p.name}
-              onChange={(e) => p.onNameChange(e.target.value)}
-              placeholder={t("form.namePlaceholder")}
-              maxLength={100}
-            />
-          </Section>
+            <Section icon={Tag} title={t("form.name")} htmlFor="schedule-name">
+              <Input
+                id="schedule-name"
+                value={p.name}
+                onChange={(e) => p.onNameChange(e.target.value)}
+                placeholder={t("form.namePlaceholder")}
+                maxLength={100}
+              />
+            </Section>
 
-          <Section icon={Bot} title={t("form.agent")}>
-            <AgentSelect agents={agents.data ?? []} value={p.agentId} onChange={p.onAgentIdChange} />
-          </Section>
+            <Section icon={Bot} title={t("form.agent")}>
+              <AgentSelect agents={agents.data ?? []} value={p.agentId} onChange={p.onAgentIdChange} />
+            </Section>
 
-          <Section icon={MessageSquare} title={t("form.prompt")} htmlFor="schedule-prompt">
-            <Textarea
-              id="schedule-prompt"
-              value={p.prompt}
-              onChange={(e) => p.onPromptChange(e.target.value)}
-              placeholder={t("form.promptPlaceholder")}
-              rows={5}
-              maxLength={8000}
-            />
-          </Section>
+            <Section icon={MessageSquare} title={t("form.prompt")} htmlFor="schedule-prompt">
+              <Textarea
+                id="schedule-prompt"
+                value={p.prompt}
+                onChange={(e) => p.onPromptChange(e.target.value)}
+                placeholder={t("form.promptPlaceholder")}
+                rows={5}
+                maxLength={8000}
+              />
+            </Section>
 
-          <Section icon={CalendarClock} title={t("form.trigger")}>
-            <CronPicker value={p.cron} onChange={p.onCronChange} timezone={p.timezone} />
-          </Section>
+            <Section icon={CalendarClock} title={t("form.trigger")}>
+              <CronPicker value={p.cron} onChange={p.onCronChange} timezone={p.timezone} />
+            </Section>
 
-          <Collapsible open={advancedOpen} onOpenChange={setAdvancedOpen}>
-            <CollapsibleTrigger asChild>
-              <button
-                type="button"
-                className="text-muted-foreground hover:text-foreground flex w-full items-center gap-2 text-sm font-medium transition-colors"
-              >
-                <Settings2 className="size-4" />
-                <span>{t("form.advanced")}</span>
-                <ChevronDown
-                  className={cn(
-                    "size-4 transition-transform",
-                    advancedOpen && "rotate-180",
-                  )}
-                />
-              </button>
-            </CollapsibleTrigger>
-            <CollapsibleContent>
-              <div className="space-y-4 pt-4">
-                <Section icon={Globe} title={t("form.timezone")} htmlFor="schedule-tz">
-                  <TimezoneCombobox id="schedule-tz" value={p.timezone} onChange={p.onTimezoneChange} />
-                </Section>
-
-                <Section
-                  icon={ShieldAlert}
-                  title={t("form.failureThreshold")}
-                  htmlFor="schedule-failure-threshold"
-                  hint={t("form.failureThresholdHint")}
+            <Collapsible open={advancedOpen} onOpenChange={setAdvancedOpen}>
+              <CollapsibleTrigger asChild>
+                <button
+                  type="button"
+                  className="text-muted-foreground hover:text-foreground flex w-full items-center gap-2 text-sm font-medium transition-colors"
                 >
-                  <Input
-                    id="schedule-failure-threshold"
-                    type="number"
-                    min={1}
-                    max={100}
-                    value={p.failureThreshold}
-                    onChange={(e) => p.onFailureThresholdChange(e.target.value)}
-                    placeholder="5"
-                  />
-                </Section>
-              </div>
-            </CollapsibleContent>
-          </Collapsible>
+                  <Settings2 className="size-4" />
+                  <span>{t("form.advanced")}</span>
+                  <ChevronDown className={cn("size-4 transition-transform", advancedOpen && "rotate-180")} />
+                </button>
+              </CollapsibleTrigger>
+              <CollapsibleContent>
+                <div className="space-y-4 pt-4">
+                  <Section icon={Globe} title={t("form.timezone")} htmlFor="schedule-tz">
+                    <TimezoneCombobox id="schedule-tz" value={p.timezone} onChange={p.onTimezoneChange} />
+                  </Section>
+
+                  <Section
+                    icon={ShieldAlert}
+                    title={t("form.failureThreshold")}
+                    htmlFor="schedule-failure-threshold"
+                    hint={t("form.failureThresholdHint")}
+                  >
+                    <Input
+                      id="schedule-failure-threshold"
+                      type="number"
+                      min={1}
+                      max={100}
+                      value={p.failureThreshold}
+                      onChange={(e) => p.onFailureThresholdChange(e.target.value)}
+                      placeholder="5"
+                    />
+                  </Section>
+                </div>
+              </CollapsibleContent>
+            </Collapsible>
           </form>
         </div>
       </ScrollAreaShadow>

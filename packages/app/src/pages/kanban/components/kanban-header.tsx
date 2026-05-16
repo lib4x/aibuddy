@@ -36,8 +36,7 @@ export function KanbanHeader() {
   const { data: boards } = useBoardList();
   const activeBoardId = useKanbanUIStore((s) => s.activeBoardId);
   const setActiveBoardId = useKanbanUIStore((s) => s.setActiveBoardId);
-  const currentBoard =
-    (activeBoardId && boards?.find((b) => b.id === activeBoardId)) || boards?.[0] || null;
+  const currentBoard = (activeBoardId && boards?.find((b) => b.id === activeBoardId)) || boards?.[0] || null;
 
   const removeBoard = useRemoveBoard();
   const [deleteOpen, setDeleteOpen] = useState(false);

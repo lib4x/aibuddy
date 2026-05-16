@@ -4,7 +4,7 @@ import { confirmBaseConfig, confirmInputSchema, type ConfirmOutput } from "@zapv
 
 import type { ServerToolConfig } from "./types";
 
-const CONFIRM_TOOL_PROMPT = `### Safety: \`confirm\`
+const CONFIRM_TOOL_INSTRUCTIONS = `### Safety: \`confirm\`
 
 Before executing any dangerous or irreversible action, obtain explicit user approval.
 If rejected, propose safer alternatives or stop. Never bypass this step.`;
@@ -30,7 +30,7 @@ const CONFIRM_TOOL_DESCRIPTION = `Request explicit user confirmation before exec
  */
 export const confirmServerConfig: ServerToolConfig<typeof confirmInputSchema, ConfirmOutput> = {
   ...confirmBaseConfig,
-  prompt: async () => CONFIRM_TOOL_PROMPT,
+  prompt: async () => CONFIRM_TOOL_INSTRUCTIONS,
   createTools: async () => ({
     [confirmBaseConfig.name]: tool({
       description: CONFIRM_TOOL_DESCRIPTION,

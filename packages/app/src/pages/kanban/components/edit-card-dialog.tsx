@@ -87,16 +87,16 @@ function EditCardModal({ card, board, onClose, onSave, onDelete }: EditCardModal
         <DialogTitle className="sr-only">{t("task.editTaskTitle", { title: card.title })}</DialogTitle>
 
         <form onSubmit={handleSubmit} autoComplete="off" className="flex min-h-0 flex-1 flex-col">
-          <div className="shrink-0 px-8 pt-10 pb-6 pr-14">
+          <div className="shrink-0 px-8 pt-10 pr-14 pb-6">
             <input
               value={title}
               onChange={(e) => setTitle(e.target.value)}
               placeholder={t("task.taskTitle")}
               aria-label={t("task.taskTitle")}
               className={cn(
-                "placeholder:text-muted-foreground/40 w-full bg-transparent text-3xl font-semibold leading-tight tracking-tight",
+                "placeholder:text-muted-foreground/40 w-full bg-transparent text-3xl leading-tight font-semibold tracking-tight",
                 "focus:outline-none",
-                "-mx-2 rounded-md px-2 py-1 transition-colors hover:bg-muted/40 focus:bg-muted/60",
+                "hover:bg-muted/40 focus:bg-muted/60 -mx-2 rounded-md px-2 py-1 transition-colors",
               )}
             />
           </div>
@@ -121,7 +121,7 @@ function EditCardModal({ card, board, onClose, onSave, onDelete }: EditCardModal
               onChange={(e) => setDescription(e.target.value)}
               placeholder={t("task.descriptionPlaceholder")}
               rows={6}
-              className="mt-2 resize-none border-transparent bg-muted/30 shadow-none transition-colors hover:bg-muted/50 focus-visible:bg-background focus-visible:border-input"
+              className="bg-muted/30 hover:bg-muted/50 focus-visible:bg-background focus-visible:border-input mt-2 resize-none border-transparent shadow-none transition-colors"
             />
           </div>
 
@@ -258,7 +258,7 @@ function SelectFieldControl({
   const stringValue = typeof value === "string" ? value : "";
   // Narrow first so opt's type carries the badge-specific `color` property.
   if (def.type === "badge") {
-    const opt = stringValue ? def.options.find((o) => o.value === stringValue) ?? null : null;
+    const opt = stringValue ? (def.options.find((o) => o.value === stringValue) ?? null) : null;
     return (
       <Select value={stringValue} onValueChange={(v) => onChange(v || null)}>
         <SelectTrigger className={cn(ghostTrigger, !opt && "text-muted-foreground/60")}>
@@ -284,7 +284,7 @@ function SelectFieldControl({
     );
   }
 
-  const opt = stringValue ? def.options.find((o) => o.value === stringValue) ?? null : null;
+  const opt = stringValue ? (def.options.find((o) => o.value === stringValue) ?? null) : null;
   return (
     <Select value={stringValue} onValueChange={(v) => onChange(v || null)}>
       <SelectTrigger className={cn(ghostTrigger, !opt && "text-muted-foreground/60")}>
