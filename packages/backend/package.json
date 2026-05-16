@@ -27,6 +27,7 @@
     "cron-parser": "^5.5.0",
     "exa-js": "^2.11.0",
     "fast-glob": "^3.3.3",
+    "fflate": "^0.8.2",
     "gray-matter": "^4.0.3",
     "js-tiktoken": "^1.0.21",
     "zod": "^4.3.6"
