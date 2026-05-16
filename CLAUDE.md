@@ -169,11 +169,10 @@ rules; full detail in `.claude/rules/docs.md` → "Sequence diagram authoring ru
    source is preserved in git history and backup SVG files live in `public/docs/images/`.
 
 **Charts — hand-write Astro components, not React chart libraries.** Recharts / Nivo / Tremor / Victory all assume
-client DOM measurement and won't render under Astro static SSR (validated with `recharts@^3.8.0`: wrapper div ships,
-SVG body empty). The fix is NOT `client:load` / `client:visible` — that ships 80 KB+ of React + chart-lib JS per
-page for a single static diagram. Follow the `Funnel.astro` pattern: typed props + computed SVG output via
-`<Fragment set:html>`. Full reasoning and component author checklist in
-`.claude/rules/docs.md` → "Data-driven chart components".
+client DOM measurement and won't render under Astro static SSR (validated with `recharts@^3.8.0`: wrapper div ships, SVG
+body empty). The fix is NOT `client:load` / `client:visible` — that ships 80 KB+ of React + chart-lib JS per page for a
+single static diagram. Follow the `Funnel.astro` pattern: typed props + computed SVG output via `<Fragment set:html>`.
+Full reasoning and component author checklist in `.claude/rules/docs.md` → "Data-driven chart components".
 
 **Translation — DO NOT translate these to Chinese** (keep English in both text and SVG):
 
@@ -221,15 +220,15 @@ Chinese prose looks like a translation artifact and breaks visual rhythm with su
 
 Mapping — replace LEFT with RIGHT in Chinese contexts:
 
-| Half-width (wrong in Chinese) | Full-width (correct) | Unicode  |
-| ----------------------------- | -------------------- | -------- |
-| `,`                           | `，`                 | U+FF0C   |
-| `.` (sentence end)            | `。`                 | U+3002   |
-| `:`                           | `：`                 | U+FF1A   |
-| `;`                           | `；`                 | U+FF1B   |
-| `?`                           | `？`                 | U+FF1F   |
-| `!`                           | `！`                 | U+FF01   |
-| `(...)` around Chinese        | `（...）`            | U+FF08 / U+FF09 |
+| Half-width (wrong in Chinese) | Full-width (correct)                               | Unicode         |
+| ----------------------------- | -------------------------------------------------- | --------------- |
+| `,`                           | `，`                                               | U+FF0C          |
+| `.` (sentence end)            | `。`                                               | U+3002          |
+| `:`                           | `：`                                               | U+FF1A          |
+| `;`                           | `；`                                               | U+FF1B          |
+| `?`                           | `？`                                               | U+FF1F          |
+| `!`                           | `！`                                               | U+FF01          |
+| `(...)` around Chinese        | `（...）`                                          | U+FF08 / U+FF09 |
 | `"..."` quotes                | `"..."` (curly U+201C/U+201D — project convention) |
 
 **Keep half-width** in these contexts even inside zh-cn docs:
@@ -241,25 +240,25 @@ Mapping — replace LEFT with RIGHT in Chinese contexts:
 - Bilingual annotation parens around English term, per existing rule (`闭包 (Closure)` uses half-width parens to wrap
   the English term — this is the documented exception)
 
-**Em-dash**: project convention is single `—` (U+2014) with surrounding spaces, used as a parenthetical break (`Skill ——
-这是 ...`). Both single `—` and double `——` are acceptable; pick one and stay consistent within a document. Do NOT use
-hyphen-minus `--` as a substitute.
+**Em-dash**: project convention is single `—` (U+2014) with surrounding spaces, used as a parenthetical break
+(`Skill —— 这是 ...`). Both single `—` and double `——` are acceptable; pick one and stay consistent within a document.
+Do NOT use hyphen-minus `--` as a substitute.
 
 **Self-check before commit**: search the zh-cn file for `[,.?!:;]` followed by a CJK character — almost always a bug.
 Common slip: writing the file in an editor that auto-substitutes ASCII commas inside paragraphs that started in English.
 
 ### Description & Body Openings
 
-Frontmatter `description` is rendered as a visible subtitle under H1 (`DocsLayout.astro:521-522`), not just SEO meta — so
-duplicating it in the body's first paragraph creates a double-print at the top of the page. 8 hard rules: (1) no
+Frontmatter `description` is rendered as a visible subtitle under H1 (`DocsLayout.astro:521-522`), not just SEO meta —
+so duplicating it in the body's first paragraph creates a double-print at the top of the page. 8 hard rules: (1) no
 audience-label prefix (`Agent 系统作者：` / `All readers —` / `Skill authors —`); (2) description carries the hook, body
 goes straight to `## 第一节` — don't paraphrase description in a pre-H2 lead paragraph; (3) for judgment-type docs
 (practices/, harness-engineering/), follow the 4-beat cadence — 定位 → 代价 → 命名 → 范围; (4) reference docs
-(claude-code/, agent/) can keep TOC-style descriptions if specific enough (named modules, concrete numbers); (5) lead with
-counterintuitive claim or concrete number, not meta-description ("本篇讨论 X 的设计与判断" is wrong); (6) section
+(claude-code/, agent/) can keep TOC-style descriptions if specific enough (named modules, concrete numbers); (5) lead
+with counterintuitive claim or concrete number, not meta-description ("本篇讨论 X 的设计与判断" is wrong); (6) section
 headings are claims, not abstract nouns (`## 每次会话都从零开始`, not `## 核心挑战`); (7) no `## 这篇文档解决什么`
-meta-sections; (8) en `description` avoids `: ` (half-width colon + space) — YAML parses it as key/value separator. Reader
-test: "然后呢？" = hook landed; "所以呢？" = meta-description, rewrite.
+meta-sections; (8) en `description` avoids `: ` (half-width colon + space) — YAML parses it as key/value separator.
+Reader test: "然后呢？" = hook landed; "所以呢？" = meta-description, rewrite.
 
 Full rule, reference exemplars, and anti-pattern checklist: [`.claude/rules/doc-prose.md`](.claude/rules/doc-prose.md).
 

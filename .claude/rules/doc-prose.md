@@ -1,7 +1,7 @@
 # 文档开头与描述（Description & Openings）
 
-> 适用范围：`apps/marketing/src/content/docs/{en,zh-cn}/**/*.md` 的 frontmatter `description` 和 body 开头几段。不
-> 适用 README（见 [`readme.md`](readme.md)）、SVG / Mermaid / 标点（见 [`docs.md`](docs.md)）。
+> 适用范围：`apps/marketing/src/content/docs/{en,zh-cn}/**/*.md` 的 frontmatter `description`
+> 和 body 开头几段。不适用 README（见 [`readme.md`](readme.md)）、SVG / Mermaid / 标点（见 [`docs.md`](docs.md)）。
 
 ## 渲染机制 —— 必须先理解
 
@@ -34,26 +34,27 @@ description: Skill authors — ...
 description: 每个 Harness 都编码了对模型能力的假设 —— 模型升级了，假设过时...
 ```
 
-理由：(a) 元信息，不传内容；(b) navigation 已按 section / tab 分受众，标签是冗余；(c) AI prompt template 的占位
-符遗留；(d) 同项目其他大多数 doc 都没有。
+理由：(a) 元信息，不传内容；(b) navigation 已按 section / tab 分受众，标签是冗余；(c) AI prompt
+template 的占位符遗留；(d) 同项目其他大多数 doc 都没有。
 
 ### 2. description = 钩子，body 直接进 H2
 
 ```markdown
 # WRONG —— 描述和 body 重复
----
-description: 任务队列把"宣布执行"和"实际执行"解耦 —— 代价是...
+
 ---
 
-任务队列把"宣布执行"和"实际执行"解耦 —— 代价是...    ← 跟 description 重复，页面顶部双重打印
+## description: 任务队列把"宣布执行"和"实际执行"解耦 —— 代价是...
+
+任务队列把"宣布执行"和"实际执行"解耦 —— 代价是... ← 跟 description 重复，页面顶部双重打印
 
 ## What —— 任务队列是什么
 
-
 # RIGHT —— 描述当副标题，body 直接进实质
+
 ---
-description: 任务队列把"宣布执行"和"实际执行"解耦 —— 代价是...
----
+
+## description: 任务队列把"宣布执行"和"实际执行"解耦 —— 代价是...
 
 ## What —— 任务队列是什么
 ```
@@ -68,8 +69,7 @@ Body lead paragraph 是单独的设计选择，**只有当它给出 description 
 
 示例（`practices/job-queue.md`）：
 
-> 任务队列把"宣布执行"和"实际执行"解耦 —— **[定位]**
-> 代价是每个任务可能被执行不止一次。 —— **[代价]**
+> 任务队列把"宣布执行"和"实际执行"解耦 —— **[定位]** 代价是每个任务可能被执行不止一次。 —— **[代价]**
 > at-least-once 投递是设计的本质，不是 bug。 —— **[命名]**
 > 围绕这一事实，展开幂等性、payload、重试、粒度、可观测性的取舍。 —— **[范围]**
 
@@ -104,15 +104,23 @@ X 是什么、为什么需要、怎么用
 
 ```markdown
 # WRONG —— 抽象名词或万能标题
+
 ## 核心挑战
+
 ## The Core Challenge
-## 设计时的硬约束      # "硬约束"是抽象名词
-## 这一章的定位         # 元章节，不是实质判断
+
+## 设计时的硬约束 # "硬约束"是抽象名词
+
+## 这一章的定位 # 元章节，不是实质判断
 
 # RIGHT —— 判断或问题命名
+
 ## 每次会话都从零开始
+
 ## Every Session Starts from Zero
+
 ## 设计时绕不过的事
+
 ## 为什么单独一章讲 Claude Code
 ```
 
@@ -144,36 +152,35 @@ zh-cn 用全宽 `：` 没有这个问题。
 - 他想 **"然后呢？"** → 钩子起作用了
 - 他想 **"所以呢？"** → 写错了，是元描述
 
-"然后呢"是想知道下文如何展开 —— 描述抛出了具体场景或反直觉断言。"所以呢"是没拿到信息 —— 描述只告诉了他"本文将讨
-论 X、Y、Z"。
+"然后呢"是想知道下文如何展开 —— 描述抛出了具体场景或反直觉断言。"所以呢"是没拿到信息 —— 描述只告诉了他"本文将讨论 X、Y、Z"。
 
 ## 反模式速查表
 
-| 反模式                  | 表现                                       | 修正                                       |
-| ----------------------- | ------------------------------------------ | ------------------------------------------ |
-| 受众标签                | "X 工程师：" / "All readers —"             | 删                                         |
-| 自我介绍                | "本篇讨论 X" / "This piece walks ..."      | 改成实质判断                               |
-| 名词堆                  | "硬约束" / "前置条件" / "运行时纪律" + 列表 | 换成动词或反直觉断言                       |
-| 平衡句                  | "X 有优点也有缺点"                         | 明确表达立场                               |
-| AI 强调式               | "X 不仅仅是 Y" / "X is not just Y"         | "X 不是 Y" / "X isn't Y"                   |
-| TOC 复述                | description 列 5 件事，body H2 重复 5 件事 | body H2 是实质内容，不是 description 的目录 |
-| body lead 重复 description | `---\n\n[同样的话]\n\n## 第一节`           | 删 body lead，直接 `## 第一节`             |
-| 万能章节标题            | `## 核心挑战` / `## 这一章的定位`          | 换成判断或问题命名                         |
+| 反模式                     | 表现                                        | 修正                                        |
+| -------------------------- | ------------------------------------------- | ------------------------------------------- |
+| 受众标签                   | "X 工程师：" / "All readers —"              | 删                                          |
+| 自我介绍                   | "本篇讨论 X" / "This piece walks ..."       | 改成实质判断                                |
+| 名词堆                     | "硬约束" / "前置条件" / "运行时纪律" + 列表 | 换成动词或反直觉断言                        |
+| 平衡句                     | "X 有优点也有缺点"                          | 明确表达立场                                |
+| AI 强调式                  | "X 不仅仅是 Y" / "X is not just Y"          | "X 不是 Y" / "X isn't Y"                    |
+| TOC 复述                   | description 列 5 件事，body H2 重复 5 件事  | body H2 是实质内容，不是 description 的目录 |
+| body lead 重复 description | `---\n\n[同样的话]\n\n## 第一节`            | 删 body lead，直接 `## 第一节`              |
+| 万能章节标题               | `## 核心挑战` / `## 这一章的定位`           | 换成判断或问题命名                          |
 
 ## 好范本
 
 参照这几篇的开头写法：
 
-- **`claude-code/overview`** —— body 开头 `## 为什么单独一章讲 Claude Code` 是判断而不是元，后接对比 + 反问 +
-  非对称（"研究它，等于同时拿到了两份资料"）
-- **`scenarios/onboarding-batch`** —— description "5 hires × 6 stages × 4 weeks — team's dependency-graph
-  flagship where operator shifts from executor to supervisor"（具体数字 + 命名旗舰 + 角色变化）
-- **`concepts/delegation-patterns`** —— description "The decision framework between task and team — two
-  questions that decide every delegation request"（钩子 + 具体数字）
-- **`harness-engineering/managed-agents`** —— description 反直觉断言 + 后果（"每个 Harness 都编码了对模型能力
-  的假设 —— 模型升级了，假设过时，Harness 就变成一团补丁"）
-- **`context-engineering/prompt-caching`** —— description 把"决定一个长运行 agent 要花多少钱的，是一个数字：
-  cache 命中率"这种反直觉断言放到首句
+- **`claude-code/overview`** —— body 开头 `## 为什么单独一章讲 Claude Code`
+  是判断而不是元，后接对比 + 反问 + 非对称（"研究它，等于同时拿到了两份资料"）
+- **`scenarios/onboarding-batch`** —— description "5 hires × 6 stages × 4 weeks — team's dependency-graph flagship where
+  operator shifts from executor to supervisor"（具体数字 + 命名旗舰 + 角色变化）
+- **`concepts/delegation-patterns`** —— description "The decision framework between task and team — two questions that
+  decide every delegation request"（钩子 + 具体数字）
+- **`harness-engineering/managed-agents`** ——
+  description 反直觉断言 + 后果（"每个 Harness 都编码了对模型能力的假设 —— 模型升级了，假设过时，Harness 就变成一团补丁"）
+- **`context-engineering/prompt-caching`** ——
+  description 把"决定一个长运行 agent 要花多少钱的，是一个数字：cache 命中率"这种反直觉断言放到首句
 
 ## 下笔前自检
 

@@ -188,8 +188,8 @@ the `rect rgba(...)` phase-block pattern documented above — not `box` grouping
 
 ## Data-driven chart components
 
-For diagrams that benefit from data-driven authoring (funnel, bar chart, comparison grid, timeline, etc.),
-**hand-write a typed Astro component** that takes data props and emits SVG. Reference implementation:
+For diagrams that benefit from data-driven authoring (funnel, bar chart, comparison grid, timeline, etc.), **hand-write
+a typed Astro component** that takes data props and emits SVG. Reference implementation:
 `apps/marketing/src/components/docs/Funnel.astro` — typed `stages` prop, computed bar widths, SVG output via
 `<Fragment set:html={svgString} />`.
 
@@ -204,31 +204,31 @@ components at build time without a DOM, producing this result for Recharts `Funn
 <!-- wrapper ships; SVG body never renders -->
 ```
 
-Tested in `apps/marketing` with `recharts@^3.8.0` against `@astrojs/react@^5.0.1`. The wrapper `<div>` is in the
-output but the chart paths are missing because Recharts defers layout computation to a useEffect that never fires
-during synchronous server render.
+Tested in `apps/marketing` with `recharts@^3.8.0` against `@astrojs/react@^5.0.1`. The wrapper `<div>` is in the output
+but the chart paths are missing because Recharts defers layout computation to a useEffect that never fires during
+synchronous server render.
 
-**Do not "fix" this with `client:load` / `client:visible`.** That ships 80 KB+ of React + chart library JS per page
-for a single static diagram. The point of Astro SSR is zero client JS for read-only docs content — adding a chart
-library client-side defeats it.
+**Do not "fix" this with `client:load` / `client:visible`.** That ships 80 KB+ of React + chart library JS per page for
+a single static diagram. The point of Astro SSR is zero client JS for read-only docs content — adding a chart library
+client-side defeats it.
 
 Hand-writing Astro components is the steady-state architecture for this docs site. If a future case appears that
-genuinely cannot be hand-authored (e.g. complex sankey / heatmap geometry, or auto-generating dozens of charts from
-a data source), re-evaluate at that point. Do not pre-adopt a chart library in anticipation.
+genuinely cannot be hand-authored (e.g. complex sankey / heatmap geometry, or auto-generating dozens of charts from a
+data source), re-evaluate at that point. Do not pre-adopt a chart library in anticipation.
 
 ### Component author checklist
 
 When adding a new chart-type component (`BarChart.astro`, `Comparison.astro`, `Timeline.astro`, etc.), follow the
 Funnel.astro template:
 
-- **TypeScript `Props` interface — plain `interface Props`, no `export` keyword.** Astro's esbuild frontmatter
-  parser rejects `export interface` / `export type` in this version (validated build error with
-  `@astrojs/mdx@^5.0.3`). Plain `interface Props` is auto-recognized by Astro for component prop typing
+- **TypeScript `Props` interface — plain `interface Props`, no `export` keyword.** Astro's esbuild frontmatter parser
+  rejects `export interface` / `export type` in this version (validated build error with `@astrojs/mdx@^5.0.3`). Plain
+  `interface Props` is auto-recognized by Astro for component prop typing
 - Data-driven layout: compute coordinates and dimensions from props, not hard-coded numbers
 - Style block inline inside the SVG element with CSS variables for theme tokens (matches hand-SVG convention)
 - Class names prefixed (e.g. `.funnel-box-data`, not `.box-data`) to avoid leaking into the page CSS scope
-- Both `@media (prefers-color-scheme: dark)` and `[data-theme="dark"]` selectors so OS preference + site toggle
-  both work (same dual-mode rule as standalone SVGs)
+- Both `@media (prefers-color-scheme: dark)` and `[data-theme="dark"]` selectors so OS preference + site toggle both
+  work (same dual-mode rule as standalone SVGs)
 - Output via `<Fragment set:html={svgString} />` so the SVG style block isn't auto-scoped by Astro
 - Bilingual SVG pair rule does not apply — the same component renders both languages from translated `stages` props
 
@@ -382,16 +382,16 @@ Central element with numbered steps flowing in a circle.
 
 ### Font
 
-Use `font-family="'DM Mono', ui-monospace, monospace"` on the root `<svg>` element. DM Mono is the mono register of
-the DM family — paired with `DM Sans Variable` for everything outside code (UI chrome, docs prose body, marketing
-pages). DM Mono's clean code-editor geometry pairs naturally with the flat-modern SVG aesthetic.
+Use `font-family="'DM Mono', ui-monospace, monospace"` on the root `<svg>` element. DM Mono is the mono register of the
+DM family — paired with `DM Sans Variable` for everything outside code (UI chrome, docs prose body, marketing pages). DM
+Mono's clean code-editor geometry pairs naturally with the flat-modern SVG aesthetic.
 
 **How docs SVGs pick up DM Mono**: `src/integrations/remark-inline-svg.mjs` runs at build time and replaces
 `![](/docs/images/xxx.svg)` with the SVG file's contents inlined directly into the rendered HTML. Inlined SVGs live
 inside the page's document, so the page-level `@font-face` (loaded via `@fontsource/dm-mono` in `globals.css`) reaches
 the SVG's `<text>` elements automatically. SVGs do **not** embed their own `@font-face` — fontsource ships the woff2
-from `node_modules/`, not `/public/fonts/`, so a self-referencing `@font-face` would have a broken `url()`. Direct-
-open SVGs fall back to `ui-monospace, monospace`.
+from `node_modules/`, not `/public/fonts/`, so a self-referencing `@font-face` would have a broken `url()`. Direct- open
+SVGs fall back to `ui-monospace, monospace`.
 
 ### Typography Hierarchy
 
