@@ -4,17 +4,21 @@
  * Replaces Google Fonts CDN links to avoid network dependency
  * and accessibility issues in regions where Google is blocked.
  *
- * Stack (unified with marketing site):
- * - Recursive Variable — UI body + code, differentiated via the MONO axis
- *   ("MONO" 0 → proportional sans, "MONO" 1 → monospaced). Full axes
- *   (wght + slnt + CASL + CRSV + MONO) via `/full.css`.
- * - Noto Sans SC   — UI body / headings (Simplified Chinese fallback)
+ * Stack (unified with marketing site — final, do not change without product approval):
+ * - DM Sans Variable — UI body / headings (Latin)
+ * - DM Mono          — code, kbd, pre
+ * - Noto Sans SC     — Simplified Chinese fallback (system PingFang / YaHei
+ *   wins via the fallback chain when present)
  */
 
-/* Recursive Variable — full axes (wght + slnt + CASL + CRSV + MONO) */
-@import "@fontsource-variable/recursive/full.css";
+/* DM Sans Variable — full variable axis */
+@import "@fontsource-variable/dm-sans";
 
-/* Noto Sans SC — Simplified Chinese (weights: 400, 500, 700) */
+/* DM Mono — 400, 500 (matches marketing) */
+@import "@fontsource/dm-mono/400.css";
+@import "@fontsource/dm-mono/500.css";
+
+/* Noto Sans SC — Simplified Chinese (400, 500, 700) */
 @import "@fontsource/noto-sans-sc/400.css";
 @import "@fontsource/noto-sans-sc/500.css";
 @import "@fontsource/noto-sans-sc/700.css";
