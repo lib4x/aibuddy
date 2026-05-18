@@ -3,7 +3,7 @@
  *
  * Main process schedule fire creates a task and pushes `schedule:auto-run`.
  * This hook listens (mounted once at app root) and dispatches `agent:run`
- * with the same message that was already persisted by taskService.create —
+ * with the same message that was already persisted by taskClient.create —
  * agent-handler's saveReceivedMessage is idempotent by message.id, so
  * re-passing the message doesn't duplicate the row.
  *

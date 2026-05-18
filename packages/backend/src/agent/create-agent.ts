@@ -6,28 +6,27 @@ import { toolRegistry } from "./tools";
 import type { CreateAgentParams } from "./types";
 
 /**
- * Build a `ToolLoopAgent` from fully-resolved params.
+ * 把 fully-resolved params 装成 `ToolLoopAgent`。
  *
- * Pure mechanism: receives policy decisions (model / tools / stop conditions)
- * from the business layer and assembles the agent. Makes no policy decisions
- * of its own.
+ * Pure factory:接收业务层的策略决策(model / tools / stop conditions),装配 agent。
+ * 不做任何策略决策,**也不改入参 context**。
  *
- * Three distinct consumers wrap this primitive:
- * - `runAgentRound` (agent-round.ts) — main conversation with three-layer
- *   compaction + checkpoint lifecycle
- * - `task` tool (tools/task.tool.ts) — ephemeral subagent with a single
- *   user-prompt message, chrooted sandbox, no compaction
- * - `TeamExecutionService` (services/team/team-execution.ts) — team member with
- *   custom prepareStep, no compaction
+ * 三个 consumer 包裹这个 primitive:
+ * - `startAgentRound`(start-agent-round.ts)—— 主对话,带三层 compaction + checkpoint
+ * - `task` tool(tools/task.tool.ts)—— 短命 subagent,chrooted sandbox,无 compaction
+ * - `TeamExecutionService`(services/team/team-execution.ts)—— team member,自定义 prepareStep
  *
- * The business layer is responsible for:
- * - Model selection (modelId is required)
- * - Tool selection (toolKeys is required)
- * - Stop conditions (stopConditions is required)
- * - Max steps (maxSteps is required)
- * - Provider options (providerOptions is optional)
+ * 返回 `effectiveToolKeys` 而不是写回 `context.toolKeys`,把"是否暴露 toolKeys 到下游"
+ * 的决策权交给调用方。下游 skill gating(view-skill.tool.ts / user-activation.ts)依赖
+ * `context.toolKeys`,调用方需要显式 `context.toolKeys = result.effectiveToolKeys` 写回。
  */
-export async function createAgent(config: CreateAgentParams): Promise<ToolLoopAgent> {
+export interface CreateAgentResult {
+  agent: ToolLoopAgent;
+  /** Sandbox capability 过滤后的 toolKeys —— 调用方写回 `context.toolKeys` 暴露给下游。 */
+  effectiveToolKeys: readonly string[];
+}
+
+export async function createAgent(config: CreateAgentParams): Promise<CreateAgentResult> {
   const { context } = config;
   const log = config.logger.child({ module: "create-agent" });
   const model = createModel(config.modelId, config.providerKey);
@@ -36,25 +35,20 @@ export async function createAgent(config: CreateAgentParams): Promise<ToolLoopAg
   const capabilities = context.sandbox.capabilities;
   const effectiveToolKeys = toolRegistry.filterByCapabilities(config.toolKeys, capabilities);
 
-  // Expose effective tool keys for downstream consumers (e.g. skill gating in
-  // view-skill.tool.ts). Mutating ctx is intentional — the schema's `transform`
-  // step keeps method bindings to the same data object.
-  context.toolKeys = effectiveToolKeys;
-
   // Prompt assembly
-  const instructions = await promptRegistry.resolve(
+  const instructions = await promptRegistry.build(
     {
       context,
       toolKeys: effectiveToolKeys,
       memory: config.memory,
-      agentInstructions: config.agentInstructions,
+      extraInstructions: config.extraInstructions,
       kind: config.kind,
     },
     model,
   );
 
   // Load tool instances + merge MCP tools
-  const coreTools = await toolRegistry.resolveTools(effectiveToolKeys, context, capabilities);
+  const coreTools = await toolRegistry.instantiateTools(effectiveToolKeys, context, capabilities);
   const tools = config.mcpTools ? { ...coreTools, ...config.mcpTools } : coreTools;
 
   log.info("agent.created", {
@@ -68,7 +62,7 @@ export async function createAgent(config: CreateAgentParams): Promise<ToolLoopAg
     stopConditions: config.stopConditions.length,
   });
 
-  return new ToolLoopAgent({
+  const agent = new ToolLoopAgent({
     id: context.taskId,
     model,
     instructions,
@@ -78,4 +72,6 @@ export async function createAgent(config: CreateAgentParams): Promise<ToolLoopAg
     experimental_context: context,
     providerOptions: config.providerOptions,
   });
+
+  return { agent, effectiveToolKeys };
 }

@@ -4,20 +4,20 @@ import { HashRouter } from "react-router-dom";
 import { AppProviders, assertClientToolConfigsConsistent, useReactRouterAdapter } from "@zapvol/app";
 
 import App from "./app";
-import { createAgentService } from "./ipc/agent";
-import { createApiKeyService } from "./ipc/api-key";
-import { createAuthService } from "./ipc/auth";
-import { createBrowserExtensionService } from "./ipc/browser-extension";
-import { createChatService } from "./ipc/chat";
-import { createCreditService } from "./ipc/credit";
-import { createKanbanService } from "./ipc/kanban";
-import { createMcpService } from "./ipc/mcp";
-import { createModelService } from "./ipc/model";
-import { createProjectService } from "./ipc/project";
-import { createScheduleService } from "./ipc/schedule";
-import { createSkillService } from "./ipc/skill";
-import { createTaskService } from "./ipc/task";
-import { createUserService } from "./ipc/user";
+import { createAgentClient } from "./ipc/agent";
+import { createApiKeyClient } from "./ipc/api-key";
+import { createAuthClient } from "./ipc/auth";
+import { createBrowserExtensionClient } from "./ipc/browser-extension";
+import { createChatClient } from "./ipc/chat";
+import { createCreditClient } from "./ipc/credit";
+import { createKanbanClient } from "./ipc/kanban";
+import { createMcpClient } from "./ipc/mcp";
+import { createModelClient } from "./ipc/model";
+import { createProjectClient } from "./ipc/project";
+import { createScheduleClient } from "./ipc/schedule";
+import { createSkillClient } from "./ipc/skill";
+import { createTaskClient } from "./ipc/task";
+import { createUserClient } from "./ipc/user";
 import { createAgentTransport } from "./transport/agent-transport";
 
 import "./globals.css";
@@ -25,28 +25,28 @@ import "./globals.css";
 assertClientToolConfigsConsistent();
 
 const transport = createAgentTransport();
-const services = {
-  auth: createAuthService(),
-  agent: createAgentService(),
-  chat: createChatService(),
-  user: createUserService(),
-  apiKey: createApiKeyService(),
-  browserExtension: createBrowserExtensionService(),
-  project: createProjectService(),
-  schedule: createScheduleService(),
-  task: createTaskService(),
-  model: createModelService(),
-  mcp: createMcpService(),
-  skill: createSkillService(),
-  credit: createCreditService(),
-  kanban: createKanbanService(),
+const clients = {
+  auth: createAuthClient(),
+  agent: createAgentClient(),
+  chat: createChatClient(),
+  user: createUserClient(),
+  apiKey: createApiKeyClient(),
+  browserExtension: createBrowserExtensionClient(),
+  project: createProjectClient(),
+  schedule: createScheduleClient(),
+  task: createTaskClient(),
+  model: createModelClient(),
+  mcp: createMcpClient(),
+  skill: createSkillClient(),
+  credit: createCreditClient(),
+  kanban: createKanbanClient(),
 };
 
 function Root() {
   const router = useReactRouterAdapter();
 
   return (
-    <AppProviders platform="desktop" transport={transport} services={services} router={router}>
+    <AppProviders platform="desktop" transport={transport} clients={clients} router={router}>
       <App />
     </AppProviders>
   );

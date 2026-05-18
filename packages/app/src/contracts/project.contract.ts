@@ -1,6 +1,6 @@
 import type { Project } from "@zapvol/common";
 
-export interface ProjectService {
+export interface ProjectClient {
   list(): Promise<Project[]>;
   get(id: string): Promise<Project>;
   create(data: { name: string; description?: string; color?: string; icon?: string }): Promise<Project>;

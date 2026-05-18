@@ -14,7 +14,7 @@
  *   Server wires runAction to taskOrchestrator.execute + drain.
  *   Desktop (future) wires runAction to its in-process orchestrator.
  *
- *   `resolveScheduleFireTarget(taskService, input)` → shared helper that
+ *   `pickScheduleFireTarget(taskService, input)` → shared helper that
  *   each platform's runAction calls to turn a fire input into a
  *   `{ targetTaskId, message }` pair:
  *     - kind="continuation" → reuse parentTaskId, verify ownership
@@ -27,7 +27,7 @@ import type { Logger } from "../../logger";
 import { noopLogger } from "../../logger";
 import type { ScheduleRepository } from "../../repositories/schedule-repository";
 import { computeNextRun } from "../../utils/cron-next";
-import type { TaskServiceInstance } from "../task-service";
+import type { TaskService } from "../task-service";
 
 export interface ScheduleRunActionInput {
   userId: string;
@@ -215,7 +215,7 @@ function truncateError(msg: string): string {
   return msg.slice(0, ERROR_MAX_LEN) + "…";
 }
 
-export interface ResolvedFireTarget {
+export interface ScheduleFireTarget {
   targetTaskId: string;
   message: {
     id: string;
@@ -227,10 +227,10 @@ export interface ResolvedFireTarget {
   };
 }
 
-export async function resolveScheduleFireTarget(
-  taskService: TaskServiceInstance,
+export async function pickScheduleFireTarget(
+  taskService: TaskService,
   input: ScheduleRunActionInput,
-): Promise<ResolvedFireTarget> {
+): Promise<ScheduleFireTarget> {
   const message = {
     id: crypto.randomUUID(),
     role: "user" as const,

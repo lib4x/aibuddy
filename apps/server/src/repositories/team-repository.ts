@@ -2,29 +2,30 @@
  * PG TeamRepository — PostgreSQL implementation of the TeamRepository interface.
  */
 
-import { and, count, eq, inArray, isNull } from "drizzle-orm";
+import { and, count, desc, eq, inArray, isNull, or } from "drizzle-orm";
 
 import type {
   CreateTeamTaskInput,
-  SendTeamMessageInput,
+  SendTeamMailInput,
   SpawnMemberInput,
   TeamMemberStatus,
   TeamStatus,
+  TeamTaskFailureCause,
   TeamTaskResult,
   TeamTaskStatus,
 } from "@zapvol/common";
-import type { TeamRepository } from "@zapvol/backend";
+import type { FinalizeMemberMessageInput, StartMemberMessageInput, TeamRepository } from "@zapvol/backend";
 
 import type { Database } from "@/db";
-import { team, teamMember, teamMessage, teamTask } from "@/db/schemas";
-import { toTeam, toTeamMember, toTeamMessage, toTeamTask } from "@/mappers/team-mapper";
+import { team, teamMail, teamMember, teamMemberMessage, teamTask } from "@/db/schemas";
+import { toTeam, toTeamMail, toTeamMember, toTeamMemberMessage, toTeamTask } from "@/mappers/team-mapper";
 
 export function createTeamRepository(db: Database): TeamRepository {
   return {
     // ── Team CRUD ──
 
-    async createTeam(taskId, name) {
-      const [row] = await db.insert(team).values({ taskId, name }).returning();
+    async createTeam(taskId, name, leadAgentId) {
+      const [row] = await db.insert(team).values({ taskId, name, leadAgentId }).returning();
       return toTeam(row);
     },
 
@@ -83,25 +84,27 @@ export function createTeamRepository(db: Database): TeamRepository {
       return rows.map(toTeamMember);
     },
 
-    async updateMemberStatus(memberId, status: TeamMemberStatus, streamId) {
-      const updates: Record<string, unknown> = { status };
-      if (streamId !== undefined) updates.streamId = streamId;
-      await db.update(teamMember).set(updates).where(eq(teamMember.id, memberId));
+    async updateMemberStatus(memberId, status: TeamMemberStatus) {
+      await db.update(teamMember).set({ status }).where(eq(teamMember.id, memberId));
     },
 
     // ── Team Tasks ──
 
     async createTask(teamId, input: CreateTeamTaskInput) {
       const hasDeps = input.dependencies && input.dependencies.length > 0;
+      // Pre-assigned + no deps → in_progress directly. See in-memory repo for rationale.
+      const preAssignedReady = !hasDeps && !!input.assignedTo;
+      const status: TeamTaskStatus = hasDeps ? "pending" : preAssignedReady ? "in_progress" : "claimable";
       const [row] = await db
         .insert(teamTask)
         .values({
           teamId,
           title: input.title,
-          description: input.description,
-          status: hasDeps ? "pending" : "claimable",
+          prompt: input.prompt,
+          status,
           assignedTo: input.assignedTo ?? null,
           dependencies: input.dependencies ?? [],
+          ...(preAssignedReady && { claimedAt: new Date() }),
         })
         .returning();
       return toTeamTask(row);
@@ -153,11 +156,38 @@ export function createTeamRepository(db: Database): TeamRepository {
       return toTeamTask(row);
     },
 
-    // ── Messages ──
-
-    async sendMessage(teamId, from, input: SendTeamMessageInput) {
+    async failTask(taskId, cause: TeamTaskFailureCause, reason: string) {
       const [row] = await db
-        .insert(teamMessage)
+        .update(teamTask)
+        .set({
+          status: "failed",
+          failureCause: cause,
+          failureReason: reason,
+          failedAt: new Date(),
+        })
+        .where(eq(teamTask.id, taskId))
+        .returning();
+      if (!row) throw new Error(`Team task "${taskId}" not found`);
+      return toTeamTask(row);
+    },
+
+    async listOpenTasksByAssignee(teamId, memberId) {
+      const rows = await db.query.teamTask.findMany({
+        where: and(
+          eq(teamTask.teamId, teamId),
+          eq(teamTask.assignedTo, memberId),
+          or(eq(teamTask.status, "claimable"), eq(teamTask.status, "in_progress")),
+        ),
+        orderBy: (t, { asc }) => asc(t.createdAt),
+      });
+      return rows.map(toTeamTask);
+    },
+
+    // ── Mail (inter-member async communication) ──
+
+    async sendMail(teamId, from, input: SendTeamMailInput) {
+      const [row] = await db
+        .insert(teamMail)
         .values({
           teamId,
           fromMemberId: from,
@@ -165,43 +195,92 @@ export function createTeamRepository(db: Database): TeamRepository {
           content: input.content,
         })
         .returning();
-      return toTeamMessage(row);
+      return toTeamMail(row);
     },
 
-    async consumeMessages(teamId, memberId) {
-      // Find unread messages addressed to this member (not from self).
-      // Coordinator already splits broadcasts into per-recipient messages,
+    async consumeMail(teamId, memberId) {
+      // Find unread mails addressed to this member (not from self).
+      // Coordinator already splits broadcasts into per-recipient mails,
       // so we only need to match on toMemberId === memberId.
-      const rows = await db.query.teamMessage.findMany({
-        where: and(eq(teamMessage.teamId, teamId), eq(teamMessage.toMemberId, memberId), isNull(teamMessage.readAt)),
+      const rows = await db.query.teamMail.findMany({
+        where: and(eq(teamMail.teamId, teamId), eq(teamMail.toMemberId, memberId), isNull(teamMail.readAt)),
         orderBy: (m, { asc }) => asc(m.createdAt),
       });
 
-      // Exclude self-sent messages (edge case: lead sends to self)
+      // Exclude self-sent mails (edge case: lead sends to self)
       const forMe = rows.filter((r) => r.fromMemberId !== memberId);
       if (forMe.length === 0) return [];
 
       // Mark as read in a single UPDATE
       const ids = forMe.map((r) => r.id);
-      await db.update(teamMessage).set({ readAt: new Date() }).where(inArray(teamMessage.id, ids));
+      await db.update(teamMail).set({ readAt: new Date() }).where(inArray(teamMail.id, ids));
 
-      return forMe.map(toTeamMessage);
+      return forMe.map(toTeamMail);
     },
 
-    async countPendingMessages(teamId, memberId) {
+    async countPendingMail(teamId, memberId) {
       const [row] = await db
         .select({ value: count() })
-        .from(teamMessage)
-        .where(and(eq(teamMessage.teamId, teamId), eq(teamMessage.toMemberId, memberId), isNull(teamMessage.readAt)));
+        .from(teamMail)
+        .where(and(eq(teamMail.teamId, teamId), eq(teamMail.toMemberId, memberId), isNull(teamMail.readAt)));
       return row?.value ?? 0;
     },
 
-    async countAllPendingMessages(teamId) {
+    async countAllPendingMail(teamId) {
       const [row] = await db
         .select({ value: count() })
-        .from(teamMessage)
-        .where(and(eq(teamMessage.teamId, teamId), isNull(teamMessage.readAt)));
+        .from(teamMail)
+        .where(and(eq(teamMail.teamId, teamId), isNull(teamMail.readAt)));
       return row?.value ?? 0;
+    },
+
+    // ── Member Messages (execution records) ──
+
+    async startMemberMessage(input: StartMemberMessageInput) {
+      const [row] = await db
+        .insert(teamMemberMessage)
+        .values({
+          teamId: input.teamId,
+          memberId: input.memberId,
+          trigger: input.trigger,
+          wakeReason: input.wakeReason,
+          finishReason: "idle", // placeholder until finalize updates
+          startedAt: input.startedAt ? new Date(input.startedAt) : new Date(),
+        })
+        .returning();
+      return toTeamMemberMessage(row);
+    },
+
+    async finalizeMemberMessage(input: FinalizeMemberMessageInput) {
+      const [row] = await db
+        .update(teamMemberMessage)
+        .set({
+          finishReason: input.finishReason,
+          parts: input.parts,
+          stepCount: input.stepCount,
+          inputTokens: input.inputTokens,
+          outputTokens: input.outputTokens,
+          totalTokens: input.totalTokens,
+          endedAt: input.endedAt ? new Date(input.endedAt) : new Date(),
+          errorMessage: input.errorMessage,
+        })
+        .where(eq(teamMemberMessage.id, input.messageId))
+        .returning();
+      if (!row) throw new Error(`team_member_message "${input.messageId}" not found`);
+      return toTeamMemberMessage(row);
+    },
+
+    async markMemberMessageCreditConsumed(messageId) {
+      await db.update(teamMemberMessage).set({ creditConsumed: true }).where(eq(teamMemberMessage.id, messageId));
+    },
+
+    async listMemberMessages(memberId, limit) {
+      const rows = await db.query.teamMemberMessage.findMany({
+        where: eq(teamMemberMessage.memberId, memberId),
+        orderBy: [desc(teamMemberMessage.startedAt)],
+        limit: limit ?? 50,
+      });
+      return rows.map(toTeamMemberMessage);
     },
   };
 }

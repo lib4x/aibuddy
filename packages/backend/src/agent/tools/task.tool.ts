@@ -19,7 +19,7 @@ import path from "path";
 import { tool, zodSchema, type LanguageModelUsage } from "ai";
 import { z } from "zod";
 
-import { DataPartEvent } from "@zapvol/common";
+import { DataPartEvent, type ZapvolMessage } from "@zapvol/common";
 import { TOOL_NAME_COMPLETE } from "@zapvol/common/ai/constants";
 import type { Artifact, CompleteOutput, SkippedPath } from "@zapvol/common/tools/complete.tool";
 import { taskBaseConfig, type TaskOutput } from "@zapvol/common/tools/task.tool";
@@ -27,33 +27,26 @@ import { taskBaseConfig, type TaskOutput } from "@zapvol/common/tools/task.tool"
 import { createScopedSandbox } from "../../infra/sandbox";
 import { noopLogger } from "../../logger";
 import { zapvolContextSchema, type ZapvolContext } from "../context";
-import { createAgent } from "../create-agent";
+import { runAgentLoop } from "../run-agent-loop";
 import type { ServerToolConfig } from "./types";
 
+// INSTRUCTIONS — system-prompt segment: invariants + boundaries only.
+// Operational how-to (lifecycle, parallelization, BAD/GOOD examples,
+// input field semantics) lives in TASK_TOOL_DESCRIPTION below, which the
+// model reads at tool-selection time.
 const TASK_TOOL_INSTRUCTIONS = `### Delegation: \`task\`
 
-You have access to a \`task\` tool to launch short-lived subagents. They are ephemeral — each lives only for the duration
-of its task and returns a single result.
+\`task\` spawns short-lived subagents. A subagent sees only what you write in the delegation — no conversation history,
+no questions back to you. It runs in its own chrooted workspace (\`.tasks/{toolCallId}/\`) and returns one artifact set
+via \`complete\`. You cannot reach it mid-flight.
 
-#### Subagent isolation
+**Delegation prompts must be self-contained.** Pack file paths, line numbers, and the specific change you want. If you
+catch yourself writing "based on prior results" / "synthesize the previous reports" / "use what the last agent found",
+synthesis hasn't happened yet — do it in your thread first, then delegate the concrete next step.
 
-A subagent can only see what you write in the delegation. It has no access to the conversation history and cannot ask the
-user questions. The quality of your instructions directly determines the quality of the result.
-
-A subagent runs inside its own chrooted workspace (\`.tasks/{toolCallId}/\` under your real workspace). It cannot read or
-write outside this scope. You CAN read its output directly using the \`path\` returned in each artifact.
-
-#### Subagent lifecycle
-
-1. **Spawn** — Provide role, instructions, and expected output
-2. **Run** — The subagent completes the task autonomously
-3. **Deliver** — The subagent writes files and calls \`complete\` to deliver them
-4. **Reconcile** — Read the artifacts (or just the summary) and incorporate them into the main thread
-
-#### Parallelization
-
-Whenever you have independent steps — whether tool calls or subagent tasks — run them in parallel. This saves significant
-time for the user.`;
+**\`task\` is not interchangeable with \`write_todos\`** (your own sequential checkpoint list — one in_progress at a
+time) **or \`team\`** (when available — persistent multi-member coordination with mid-flight mail). \`task\` is one-shot,
+fire-and-forget, returns a single artifact set.`;
 
 const TASK_TOOL_DESCRIPTION = `Delegate a subtask to a specialized subagent that runs autonomously and delivers files via the \`complete\` tool.
 
@@ -70,6 +63,20 @@ const TASK_TOOL_DESCRIPTION = `Delegate a subtask to a specialized subagent that
 - Delegating does not reduce token usage, complexity, or context switching
 - Splitting would add latency without benefit
 
+## Parallelization
+
+Whenever you have independent subtasks — multi-angle review, parallel research, separate file edits — issue all of them
+in the SAME turn. The runtime executes them concurrently. After each \`complete\` returns, read the artifacts and reason
+about them in your own thread. Trigger words like "parallel", "并行", "concurrently", "同时", or N distinct angles on
+the same subject all point at concurrent \`task\` calls (not at multiple \`write_todos\` in_progress items).
+
+## Lifecycle
+
+1. **Spawn** — Provide role, instructions, and expected output.
+2. **Run** — The subagent completes the task autonomously.
+3. **Deliver** — The subagent writes files and calls \`complete\` to deliver them.
+4. **Reconcile** — Read the artifacts (or just the summary) and incorporate them into the main thread.
+
 ## Inputs
 
 - \`subagent_type\`: which specialized subagent to spawn (see "Available agent types")
@@ -84,6 +91,12 @@ The subagent has **no conversation history** and **cannot ask you questions** �
 - **Background**: All facts, constraints, and context the subagent needs — if it's not in the prompt, it doesn't exist for the subagent
 - **Output format**: What files should the subagent deliver? Names, formats, structure (the subagent will deliver via \`complete\` with file paths)
 - **Scope boundaries**: What to include and what to skip — prevent going too broad or too narrow
+
+Examples:
+
+- BAD: \`prompt: "Based on your findings, fix the auth bug"\` — assumes synthesis you haven't done.
+- BAD: \`prompt: "Synthesize the three design reports into a final spec"\` — synthesis is your job, not another spawn's.
+- GOOD: \`prompt: "Fix the null pointer at src/auth/validate.ts:42 — the user field on Session is undefined when sessions expire. Add a null check before user.id access; return 401 if null."\`
 
 ## Output
 
@@ -151,7 +164,7 @@ export const taskServerConfig: ServerToolConfig<typeof taskInputSchema, TaskOutp
   ...taskBaseConfig,
 
   prompt: async (context: ZapvolContext) => {
-    const definitions = context.subagentDefs;
+    const definitions = context.toolDeps.subagentDefs;
     if (definitions.length === 0) return "";
 
     const agentDescriptions = definitions.map((d) => `- "${d.type}": ${d.description}`).join("\n");
@@ -159,7 +172,7 @@ export const taskServerConfig: ServerToolConfig<typeof taskInputSchema, TaskOutp
   },
 
   createTools: async (context: ZapvolContext) => {
-    const definitions = context.subagentDefs;
+    const definitions = context.toolDeps.subagentDefs;
     if (definitions.length === 0) return {};
 
     const agentTypes = definitions.map((d) => d.type);
@@ -188,7 +201,7 @@ export const taskServerConfig: ServerToolConfig<typeof taskInputSchema, TaskOutp
 
         const def = ctx.getSubagentDef(subagent_type);
         if (!def) {
-          const available = ctx.subagentDefs.map((d) => d.type).join(", ");
+          const available = ctx.toolDeps.subagentDefs.map((d) => d.type).join(", ");
           throw new Error(`Unknown subagent type "${subagent_type}". Available: ${available}`);
         }
 
@@ -208,36 +221,59 @@ export const taskServerConfig: ServerToolConfig<typeof taskInputSchema, TaskOutp
           // Propagate per-user bridges + services so built-in subagents (e.g.
           // the browser subagent) can use tools that depend on them. For
           // DB-defined agents whose toolKeys don't include these, the
-          // dependencies are harmless.
-          browserBridge: ctx.browserBridge,
-          kanbanService: ctx.kanbanService,
+          // dependencies are harmless. subagentDefs deliberately not propagated:
+          // subagents do not spawn further subagents.
+          toolDeps: {
+            browserBridge: ctx.toolDeps.browserBridge,
+            kanbanService: ctx.toolDeps.kanbanService,
+          },
         });
 
-        // Build subagent — kind: "subagent" selects TASK_INSTRUCTIONS
-        const subagent = await createAgent({
-          type: def.type,
-          kind: "subagent",
-          modelId: def.modelId,
-          maxSteps: def.maxSteps,
-          stopConditions: def.stopConditions,
-          toolKeys: [...def.toolKeys],
-          agentInstructions: def.instructions,
-          context: subContext,
-          logger: noopLogger,
-        });
-
-        const taskMessage = prompt;
         const startedAt = Date.now();
         let status: "completed" | "error" | "aborted" = "completed";
 
+        // Synthetic kickoff UIMessage — subagent has no real user; metadata is
+        // type-compliance ballast (stripped during UIMessage → ModelMessage conversion).
+        const kickoffMessage: ZapvolMessage = {
+          id: toolCallId,
+          role: "user",
+          parts: [{ type: "text", text: prompt }],
+          metadata: {
+            modelId: def.modelId,
+            createdAt: startedAt,
+            modelProvider: "platform",
+            useMicrophone: false,
+          },
+        };
+
         try {
-          const stream = await subagent.stream({
-            messages: [{ role: "user", content: taskMessage }],
+          // Run the subagent loop with compaction enabled — context-window OOM
+          // protection is mandatory for long ReAct loops (browser subagent etc.).
+          //
+          // GC discipline: destructure ONLY agentStream out of the return value.
+          // `stepUsages` (mutable array) and `captureCheckpoint` (closure over
+          // stepCompactor + prevCheckpoint) are intentionally NOT bound to a local
+          // — they go unreachable the moment runAgentLoop resolves. Subagent has
+          // no cross-round state to persist, so captureCheckpoint is discarded.
+          const { agentStream } = await runAgentLoop({
+            context: subContext,
+            config: {
+              modelId: def.modelId,
+              maxSteps: def.maxSteps,
+              toolKeys: def.toolKeys,
+              stopConditions: def.stopConditions,
+              contextWindow: def.contextWindow,
+              compactionModelId: def.compactionModelId,
+              compactionFallbackModelId: def.compactionFallbackModelId,
+            },
+            messages: [kickoffMessage],
+            extraInstructions: def.instructions,
             abortSignal,
+            logger: noopLogger,
           });
 
           // Forward each UIMessageChunk to the client so the UI can render live progress
-          const uiStream = stream.toUIMessageStream();
+          const uiStream = agentStream.toUIMessageStream();
           for await (const part of uiStream) {
             ctx.writeTransient(DataPartEvent.TOOL_STREAM, {
               toolCallId,
@@ -246,9 +282,9 @@ export const taskServerConfig: ServerToolConfig<typeof taskInputSchema, TaskOutp
           }
 
           // Collect results + usage after stream completes
-          const fallbackText = await stream.text;
-          const totalUsage = await stream.totalUsage;
-          const steps = await stream.steps;
+          const fallbackText = await agentStream.text;
+          const totalUsage = await agentStream.totalUsage;
+          const steps = await agentStream.steps;
 
           ctx.subagentExecutions.push({
             def,

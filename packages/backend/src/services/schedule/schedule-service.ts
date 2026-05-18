@@ -266,4 +266,4 @@ export function createScheduleService(
   };
 }
 
-export type ScheduleServiceInstance = ReturnType<typeof createScheduleService>;
+export type ScheduleService = ReturnType<typeof createScheduleService>;

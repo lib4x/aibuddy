@@ -9,31 +9,39 @@ import { randomUUID } from "crypto";
 
 import type {
   CreateTeamTaskInput,
-  SendTeamMessageInput,
+  SendTeamMailInput,
   SpawnMemberInput,
   Team,
+  TeamMail,
   TeamMember,
+  TeamMemberMessage,
   TeamMemberStatus,
-  TeamMessage,
   TeamStatus,
   TeamTask,
+  TeamTaskFailureCause,
   TeamTaskResult,
   TeamTaskStatus,
 } from "@zapvol/common";
 
-import type { TeamRepository } from "../repositories/team-repository";
+import type {
+  FinalizeMemberMessageInput,
+  StartMemberMessageInput,
+  TeamRepository,
+} from "../repositories/team-repository";
 
 export function createInMemoryTeamRepository(): TeamRepository {
   const teams = new Map<string, Team>();
   const members = new Map<string, TeamMember>();
   const tasks = new Map<string, TeamTask>();
-  const messages = new Map<string, TeamMessage>();
+  const mails = new Map<string, TeamMail>();
+  const memberMessages = new Map<string, TeamMemberMessage>();
 
   // Secondary indexes
   const teamsByTaskId = new Map<string, string>(); // parent taskId → teamId
   const membersByTeam = new Map<string, Set<string>>(); // teamId → Set<memberId>
   const tasksByTeam = new Map<string, Set<string>>(); // teamId → Set<taskId>
-  const messagesByTeam = new Map<string, Set<string>>(); // teamId → Set<messageId>
+  const mailsByTeam = new Map<string, Set<string>>(); // teamId → Set<mailId>
+  const memberMessagesByMember = new Map<string, Set<string>>(); // memberId → Set<memberMessageId>
 
   function getOrCreateSet<K>(map: Map<K, Set<string>>, key: K): Set<string> {
     let set = map.get(key);
@@ -47,10 +55,11 @@ export function createInMemoryTeamRepository(): TeamRepository {
   return {
     // ── Team CRUD ──
 
-    async createTeam(taskId: string, name: string): Promise<Team> {
+    async createTeam(taskId: string, name: string, leadAgentId?: string): Promise<Team> {
       const team: Team = {
         id: randomUUID(),
         taskId,
+        leadAgentId,
         name,
         status: "active",
         createdAt: Date.now(),
@@ -90,7 +99,7 @@ export function createInMemoryTeamRepository(): TeamRepository {
         name: input.name,
         agentType: input.agentType,
         role,
-        status: "idle",
+        status: "spawning",
         modelId,
         createdAt: Date.now(),
       };
@@ -119,26 +128,33 @@ export function createInMemoryTeamRepository(): TeamRepository {
       return [...ids].map((id) => members.get(id)!).filter(Boolean);
     },
 
-    async updateMemberStatus(memberId: string, status: TeamMemberStatus, streamId?: string): Promise<void> {
+    async updateMemberStatus(memberId: string, status: TeamMemberStatus): Promise<void> {
       const member = members.get(memberId);
       if (!member) return;
       member.status = status;
-      if (streamId !== undefined) member.streamId = streamId;
     },
 
     // ── Team Tasks ──
 
     async createTask(teamId: string, input: CreateTeamTaskInput): Promise<TeamTask> {
       const hasDeps = input.dependencies && input.dependencies.length > 0;
+      // Pre-assigned + no deps → start in_progress directly. This skips the
+      // claim_task step entirely for pre-assigned work: the member just executes
+      // and calls complete_team_task. Reasoning: pre-assigning is already a
+      // commitment by Lead; the two-step (claimable → claim → in_progress)
+      // flow only matters for free-claim tasks where multiple members compete.
+      const preAssignedReady = !hasDeps && !!input.assignedTo;
+      const now = Date.now();
       const task: TeamTask = {
         id: randomUUID(),
         teamId,
         title: input.title,
-        description: input.description,
-        status: hasDeps ? "pending" : "claimable",
+        prompt: input.prompt,
+        status: hasDeps ? "pending" : preAssignedReady ? "in_progress" : "claimable",
         assignedTo: input.assignedTo,
         dependencies: input.dependencies ?? [],
-        createdAt: Date.now(),
+        createdAt: now,
+        ...(preAssignedReady && { claimedAt: now }),
       };
       tasks.set(task.id, task);
       getOrCreateSet(tasksByTeam, teamId).add(task.id);
@@ -179,10 +195,35 @@ export function createInMemoryTeamRepository(): TeamRepository {
       return { ...task };
     },
 
-    // ── Messages ──
+    async failTask(taskId: string, cause: TeamTaskFailureCause, reason: string): Promise<TeamTask> {
+      const task = tasks.get(taskId);
+      if (!task) throw new Error(`Team task "${taskId}" not found`);
+      task.status = "failed";
+      task.failureCause = cause;
+      task.failureReason = reason;
+      task.failedAt = Date.now();
+      return { ...task };
+    },
 
-    async sendMessage(teamId: string, from: string, input: SendTeamMessageInput): Promise<TeamMessage> {
-      const msg: TeamMessage = {
+    async listOpenTasksByAssignee(teamId: string, memberId: string): Promise<TeamTask[]> {
+      const ids = tasksByTeam.get(teamId);
+      if (!ids) return [];
+      const open: TeamTask[] = [];
+      for (const id of ids) {
+        const t = tasks.get(id);
+        if (!t) continue;
+        if (t.assignedTo !== memberId) continue;
+        if (t.status === "claimable" || t.status === "in_progress") {
+          open.push({ ...t });
+        }
+      }
+      return open;
+    },
+
+    // ── Mail (inter-member async communication) ──
+
+    async sendMail(teamId: string, from: string, input: SendTeamMailInput): Promise<TeamMail> {
+      const mail: TeamMail = {
         id: randomUUID(),
         teamId,
         from,
@@ -190,51 +231,104 @@ export function createInMemoryTeamRepository(): TeamRepository {
         content: input.content,
         createdAt: Date.now(),
       };
-      messages.set(msg.id, msg);
-      getOrCreateSet(messagesByTeam, teamId).add(msg.id);
-      return msg;
+      mails.set(mail.id, mail);
+      getOrCreateSet(mailsByTeam, teamId).add(mail.id);
+      return mail;
     },
 
-    async consumeMessages(teamId: string, memberId: string): Promise<TeamMessage[]> {
-      const ids = messagesByTeam.get(teamId);
+    async consumeMail(teamId: string, memberId: string): Promise<TeamMail[]> {
+      const ids = mailsByTeam.get(teamId);
       if (!ids) return [];
 
-      // Coordinator already splits broadcasts into per-recipient messages,
-      // so we only match on msg.to === memberId.
-      const result: TeamMessage[] = [];
+      // Coordinator already splits broadcasts into per-recipient mails,
+      // so we only match on mail.to === memberId.
+      const result: TeamMail[] = [];
       for (const id of ids) {
-        const msg = messages.get(id);
-        if (!msg) continue;
-        if (!msg.readAt && msg.to === memberId && msg.from !== memberId) {
-          msg.readAt = Date.now();
-          result.push({ ...msg });
+        const mail = mails.get(id);
+        if (!mail) continue;
+        if (!mail.readAt && mail.to === memberId && mail.from !== memberId) {
+          mail.readAt = Date.now();
+          result.push({ ...mail });
         }
       }
       return result;
     },
 
-    async countPendingMessages(teamId: string, memberId: string): Promise<number> {
-      const ids = messagesByTeam.get(teamId);
+    async countPendingMail(teamId: string, memberId: string): Promise<number> {
+      const ids = mailsByTeam.get(teamId);
       if (!ids) return 0;
       let count = 0;
       for (const id of ids) {
-        const msg = messages.get(id);
-        if (msg && !msg.readAt && msg.to === memberId && msg.from !== memberId) {
+        const mail = mails.get(id);
+        if (mail && !mail.readAt && mail.to === memberId && mail.from !== memberId) {
           count++;
         }
       }
       return count;
     },
 
-    async countAllPendingMessages(teamId: string): Promise<number> {
-      const ids = messagesByTeam.get(teamId);
+    async countAllPendingMail(teamId: string): Promise<number> {
+      const ids = mailsByTeam.get(teamId);
       if (!ids) return 0;
       let count = 0;
       for (const id of ids) {
-        const msg = messages.get(id);
-        if (msg && !msg.readAt) count++;
+        const mail = mails.get(id);
+        if (mail && !mail.readAt) count++;
       }
       return count;
+    },
+
+    // ── Member Messages (execution records) ──
+
+    async startMemberMessage(input: StartMemberMessageInput): Promise<TeamMemberMessage> {
+      const msg: TeamMemberMessage = {
+        id: randomUUID(),
+        teamId: input.teamId,
+        memberId: input.memberId,
+        trigger: input.trigger,
+        wakeReason: input.wakeReason,
+        finishReason: "idle", // placeholder until finalize
+        parts: [],
+        stepCount: 0,
+        inputTokens: 0,
+        outputTokens: 0,
+        totalTokens: 0,
+        startedAt: input.startedAt ?? Date.now(),
+        creditConsumed: false,
+      };
+      memberMessages.set(msg.id, msg);
+      getOrCreateSet(memberMessagesByMember, input.memberId).add(msg.id);
+      return { ...msg };
+    },
+
+    async finalizeMemberMessage(input: FinalizeMemberMessageInput): Promise<TeamMemberMessage> {
+      const msg = memberMessages.get(input.messageId);
+      if (!msg) throw new Error(`team_member_message "${input.messageId}" not found`);
+      msg.finishReason = input.finishReason;
+      msg.parts = input.parts;
+      msg.stepCount = input.stepCount;
+      msg.inputTokens = input.inputTokens;
+      msg.outputTokens = input.outputTokens;
+      msg.totalTokens = input.totalTokens;
+      msg.endedAt = input.endedAt ?? Date.now();
+      msg.errorMessage = input.errorMessage;
+      return { ...msg };
+    },
+
+    async markMemberMessageCreditConsumed(messageId: string): Promise<void> {
+      const msg = memberMessages.get(messageId);
+      if (!msg) return;
+      msg.creditConsumed = true;
+    },
+
+    async listMemberMessages(memberId: string, limit?: number): Promise<TeamMemberMessage[]> {
+      const ids = memberMessagesByMember.get(memberId);
+      if (!ids) return [];
+      const list = [...ids]
+        .map((id) => memberMessages.get(id)!)
+        .filter(Boolean)
+        .sort((a, b) => b.startedAt - a.startedAt);
+      return (limit ? list.slice(0, limit) : list).map((m) => ({ ...m }));
     },
   };
 }

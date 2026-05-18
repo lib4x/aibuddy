@@ -99,4 +99,4 @@ export function createApiKeyService(
   };
 }
 
-export type ApiKeyServiceInstance = ReturnType<typeof createApiKeyService>;
+export type ApiKeyService = ReturnType<typeof createApiKeyService>;

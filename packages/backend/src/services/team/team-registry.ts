@@ -18,12 +18,26 @@
  *   doesn't grant — so `teamServicesRegistry.get()` is never invoked there.
  */
 
-import type { TeamCoordinatorInstance } from "./team-coordinator";
+import type { Logger } from "../../logger";
+import type { TeamCoordinator } from "./team-coordinator";
+import type { TeamEventBus } from "./team-event-bus";
 import type { TeamExecutionCallback } from "./team-execution";
 
 export interface TeamServices {
-  coordinator: TeamCoordinatorInstance;
+  coordinator: TeamCoordinator;
   execution: TeamExecutionCallback;
+  /**
+   * Event bus — exposed so out-of-band consumers (team-wake-bridge,
+   * future analytics / WS forwarders) can subscribe to global team events
+   * without going through the coordinator's per-team API.
+   */
+  bus: TeamEventBus;
+  /**
+   * Shared logger — tools and other consumers that don't get a logger
+   * injected can log against the same channel the coordinator uses,
+   * keeping team-related events on one logical stream.
+   */
+  log: Logger;
 }
 
 function createTeamServicesRegistry() {

@@ -105,7 +105,7 @@
   <!-- 3a: In-stream preparation -->
   <text x="56" y="324" dominant-baseline="central" font-size="10" font-weight="600" class="text-primary">In-stream preparation — client sees state events (INIT → BUILDING → CONTEXT → MCP)</text>
   <text x="56" y="344" dominant-baseline="central" font-size="10" class="text-primary">ZapvolContext parse → scheduleTitle (fire-and-forget)</text>
-  <text x="56" y="362" dominant-baseline="central" font-size="10" class="text-primary">resolveAgentSetup (5 parallel: tier / keys / config / subagents / sandbox.ensureReady)</text>
+  <text x="56" y="362" dominant-baseline="central" font-size="10" class="text-primary">buildAgentSetup (5 parallel: tier / keys / config / subagents / sandbox.ensureReady)</text>
   <text x="56" y="380" dominant-baseline="central" font-size="10" class="text-primary">setupTeamForLead → createCompactionDeps → memorySandbox → connectMcpTools</text>
 
   <!-- Divider -->

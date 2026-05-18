@@ -21,7 +21,7 @@
  */
 
 import type { BrowserBridgeEvent, ZapvolMessage } from "@zapvol/common";
-import type { BrowserBridgePool, Logger, TaskServiceInstance } from "@zapvol/backend";
+import type { BrowserBridgePool, Logger, TaskService } from "@zapvol/backend";
 
 import { buildSystemAuthUser, drainSseBody } from "@/lib/system-task";
 import { wsHub } from "@/lib/ws-hub";
@@ -32,7 +32,7 @@ type UserTaskTriggerEvent = Extract<BrowserBridgeEvent, { type: "user_task_trigg
 export interface BrowserTaskEntrypointDeps {
   pool: BrowserBridgePool;
   taskOrchestrator: TaskOrchestrator;
-  taskService: TaskServiceInstance;
+  taskService: TaskService;
   log: Logger;
 }
 

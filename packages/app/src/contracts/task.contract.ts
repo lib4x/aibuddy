@@ -13,7 +13,7 @@ export interface TaskMessagesResult {
   streamStatus: TaskStreamStatus;
 }
 
-export interface TaskService {
+export interface TaskClient {
   list(projectId?: string): Promise<Task[]>;
   get(id: string): Promise<TaskDetail>;
   create(data: CreateTaskInput): Promise<CreateTaskData>;

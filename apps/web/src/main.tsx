@@ -4,7 +4,7 @@ import { BrowserRouter } from "react-router-dom";
 import { AppProviders, assertClientToolConfigsConsistent, createApiClient, useReactRouterAdapter } from "@zapvol/app";
 
 import App from "./app";
-import { createAuthService } from "./services/auth-service";
+import { createAuthClient } from "./services/auth-service";
 import { createAgentTransport } from "./transport/agent-transport";
 
 import "./globals.css";
@@ -13,8 +13,8 @@ assertClientToolConfigsConsistent();
 
 const api = createApiClient();
 const transport = createAgentTransport();
-const services = {
-  auth: createAuthService(),
+const clients = {
+  auth: createAuthClient(),
   agent: api.agent,
   agentPrompt: api.agentPrompt,
   aiText: api.aiText,
@@ -39,7 +39,7 @@ function Root() {
   const router = useReactRouterAdapter();
 
   return (
-    <AppProviders platform="web" transport={transport} services={services} router={router}>
+    <AppProviders platform="web" transport={transport} clients={clients} router={router}>
       <App />
     </AppProviders>
   );

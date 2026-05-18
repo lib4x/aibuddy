@@ -4,7 +4,7 @@ export interface UploadResult {
   filename: string;
 }
 
-export interface UploadService {
+export interface UploadClient {
   /** Upload a file via multipart/form-data; returns the public URL. */
   uploadFile(file: File): Promise<UploadResult>;
 }

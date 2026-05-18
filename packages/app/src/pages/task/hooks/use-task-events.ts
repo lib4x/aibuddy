@@ -6,7 +6,7 @@ import { DataPartEvent, extractDataPartEvent, type DataParts } from "@zapvol/com
 
 import { useTaskUIActions } from "@/stores/task-ui-store";
 import { useTeamActions } from "@/stores/team-store";
-import type { TeamState } from "@/stores/team-store";
+import type { TeamMemberState, TeamState, TeamTaskState } from "@/stores/team-store";
 import { useToolActions } from "@/stores/tool-store";
 
 /**
@@ -68,9 +68,9 @@ export function useTaskEvents(taskId: string) {
                 type: "full" | "member" | "task";
                 state?: Partial<TeamState>;
                 memberId?: string;
-                memberState?: { status: string };
+                memberState?: Partial<TeamMemberState>;
                 taskId?: string;
-                taskState?: { status: string; resultSummary?: string };
+                taskState?: Partial<TeamTaskState>;
               };
               if (teamData.type === "full" && teamData.state) {
                 updateTeam(teamData.teamId, teamData.state);

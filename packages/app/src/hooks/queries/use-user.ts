@@ -1,9 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
-import { useUserService } from "../../context/service-context";
+import { useUserClient } from "../../context/service-context";
 
 export function useUserProfile() {
-  const user = useUserService();
+  const user = useUserClient();
   return useQuery({
     queryKey: ["user", "profile"],
     queryFn: () => user.getProfile(),
@@ -11,7 +11,7 @@ export function useUserProfile() {
 }
 
 export function useUpdateProfile() {
-  const user = useUserService();
+  const user = useUserClient();
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (data: { name?: string; username?: string }) => user.updateProfile(data),
@@ -23,14 +23,14 @@ export function useUpdateProfile() {
 }
 
 export function useUpdatePassword() {
-  const user = useUserService();
+  const user = useUserClient();
   return useMutation({
     mutationFn: (data: { currentPassword: string; newPassword: string }) => user.updatePassword(data),
   });
 }
 
 export function useUpdateAvatar() {
-  const user = useUserService();
+  const user = useUserClient();
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (avatar: string) => user.updateAvatar(avatar),

@@ -34,7 +34,7 @@ export { unzipToSkillFiles, UnzipError, type UnzipErrorCode, type UnzipOptions }
 export {
   filterByAllowedTools,
   findUnmetTools,
-  resolveTrustLevel,
+  trustLevelFor,
   wrapWithTrustBoundary,
   isKillSwitchActive,
 } from "./policy";
@@ -46,10 +46,10 @@ export { createSkillActivations } from "./activation";
 // Message-level injection lives in `agent/inject-user-skills.ts` so the
 // skill module stays free of ZapvolMessage / part-array knowledge.
 export {
-  resolveUserSkillActivations,
+  computeActiveSkills,
   type UserActivationFailure,
-  type ResolveUserSkillActivationsParams,
-  type ResolveUserSkillActivationsResult,
+  type ComputeActiveSkillsParams,
+  type ComputeActiveSkillsResult,
 } from "./user-activation";
 
 // Observability

@@ -6,7 +6,7 @@ import { AppError } from "../app-error";
 import type { Logger } from "../logger";
 import { noopLogger } from "../logger";
 import type { ModelRepository } from "../repositories/model-repository";
-import type { ApiKeyServiceInstance } from "./api-key-service";
+import type { ApiKeyService } from "./api-key-service";
 
 export interface ResolvedModel {
   slug: string;
@@ -17,11 +17,7 @@ export interface ResolvedModel {
   providerKey?: ProviderKey;
 }
 
-export function createModelService(
-  repo: ModelRepository,
-  apiKeyService: ApiKeyServiceInstance,
-  log: Logger = noopLogger,
-) {
+export function createModelService(repo: ModelRepository, apiKeyService: ApiKeyService, log: Logger = noopLogger) {
   return {
     async list(): Promise<Model[]> {
       return repo.list();
@@ -117,4 +113,4 @@ export function createModelService(
   };
 }
 
-export type ModelServiceInstance = ReturnType<typeof createModelService>;
+export type ModelService = ReturnType<typeof createModelService>;

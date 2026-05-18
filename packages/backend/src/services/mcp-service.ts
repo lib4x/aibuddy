@@ -203,4 +203,4 @@ export function createMcpService(
   };
 }
 
-export type McpServiceInstance = ReturnType<typeof createMcpService>;
+export type McpService = ReturnType<typeof createMcpService>;

@@ -87,7 +87,7 @@ export function createToolRegistry() {
 
   // ── Tool operations ─────────────────────────────────────────
 
-  async function resolveTools(
+  async function instantiateTools(
     toolKeys: readonly string[],
     context: ZapvolContext,
     capabilities: SandboxCapabilities,
@@ -241,7 +241,7 @@ export function createToolRegistry() {
     getConfigByKey,
     getConfigByName,
     filterByCapabilities,
-    resolveTools,
+    instantiateTools,
     buildInstructionsText,
     assertConsistent,
     getOutputReducers,

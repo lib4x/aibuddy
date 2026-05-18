@@ -15,8 +15,6 @@ import {
   AgentStateKey,
   DataPartEvent,
   extractContentForTitle,
-  TOOL_KEY_TO_NAMES,
-  TOOL_NAME_TASK,
   TOOL_NAME_TEAM,
   type ReceivedMessageInput,
   type UserMetadata,
@@ -29,7 +27,10 @@ import {
 // requires the idle-await-wake stream lifecycle, which task's request-response
 // stream model cannot host.
 import {
+  addBaselineReminder,
   AppError,
+  applyContextWorkspace,
+  attachToolDiscoveryPool,
   createAgentConfigService,
   createAgentService,
   createApiKeyService,
@@ -44,15 +45,12 @@ import {
   createPlaintextKeyEncryption,
   createTaskService,
   createTitleService,
-  createToolDiscovery,
   describeContextLength,
   extractMemories,
   getMemoryWorkspace,
   isContextLengthError,
-  NEVER_DELEGATE_UNDERSTANDING,
   NodeSandbox,
-  runAgentRound,
-  TASK_VS_TODOS_ANCHOR,
+  startAgentRound,
   toUIMessageStream,
   zapvolContextSchema,
   type CompactionCheckpoint,
@@ -126,7 +124,7 @@ interface ExecutionSession {
 }
 
 /**
- * Per-request factory used to build context.waitAndResume.
+ * Per-request factory used to build context.toolDeps.waitAndResume.
  * Late-bound via {@link setWaitAndResumeFactory} after the schedule subsystem
  * is wired (orchestrator is constructed first; subsystem reads orchestrator).
  */
@@ -180,12 +178,12 @@ export function createTaskOrchestrator(db: Database, jobQueue: JobQueue) {
   }
 
   /** Parallel resolution: user tier, agent config (with provider key), subagent defs, sandbox readiness. */
-  async function resolveAgentSetup(userId: string, sandbox: NodeSandbox, modelSlug?: string, modelProvider?: string) {
+  async function buildAgentSetup(userId: string, sandbox: NodeSandbox, modelSlug?: string, modelProvider?: string) {
     const userTier = await creditService.getUserTier(userId);
 
     const [agentConfig, subagentDefs] = await Promise.all([
-      agentConfigService.resolveAgentConfig(userId, userTier, modelSlug, modelProvider),
-      agentConfigService.resolveSubagentDefs(userId, userTier),
+      agentConfigService.buildAgentConfig(userId, userTier, modelSlug, modelProvider),
+      agentConfigService.buildSubagentDefs(userId, userTier),
       sandbox.ensureReady(),
     ]);
 
@@ -222,7 +220,7 @@ export function createTaskOrchestrator(db: Database, jobQueue: JobQueue) {
     // entire ExecutionSession. Matters in inline JobQueue mode (desktop/dev) where the
     // execute closure lives until the job resolves.
     const { error, resolvedModelId, streamStartedAt, stepUsages, abortController, compactionDeps, context } = session;
-    const memorySandbox = context?.memorySandbox;
+    const memorySandbox = context?.toolDeps.memorySandbox;
     const subagentExecs = context?.subagentExecutions ?? [];
 
     // Merge error info into metadata if stream errored
@@ -396,12 +394,14 @@ export function createTaskOrchestrator(db: Database, jobQueue: JobQueue) {
             userId: userId,
             sandbox,
             writer,
-            browserBridge: createBrowserBridgeFromPool(browserBridgePool, userId),
-            kanbanService,
-            waitAndResume: waitAndResumeFactory
-              ? (input: { delaySeconds: number; prompt: string }) =>
-                  waitAndResumeFactory!({ userId, taskId, timezone: context.timezone }, input)
-              : undefined,
+            toolDeps: {
+              browserBridge: createBrowserBridgeFromPool(browserBridgePool, userId),
+              kanbanService,
+              waitAndResume: waitAndResumeFactory
+                ? (input: { delaySeconds: number; prompt: string }) =>
+                    waitAndResumeFactory!({ userId, taskId, timezone: context.timezone }, input)
+                : undefined,
+            },
           });
           session.context = context;
           // Transient: no client consumer reads this; it only signals "stream started".
@@ -410,7 +410,7 @@ export function createTaskOrchestrator(db: Database, jobQueue: JobQueue) {
           // a row mid-state-transition. Final message persistence still works because
           // onFinish saves the full parts array (text / tool / step-start) regardless.
           context.writeTransient(DataPartEvent.AGENT_INIT, {});
-          context.addReminder("Never use emojis or special symbols in the output.");
+          addBaselineReminder(context);
 
           // Page-triggered tasks: notify the extension's side panel that execution has started.
           // Drops silently if the user isn't connected, so this is safe to emit unconditionally.
@@ -423,11 +423,11 @@ export function createTaskOrchestrator(db: Database, jobQueue: JobQueue) {
             text: AgentStateKey.AGENT_BUILDING,
             type: "general",
           });
-          const { agentConfig, subagentDefs } = await resolveAgentSetup(userId, sandbox, modelSlug, modelProvider);
+          const { agentConfig, subagentDefs } = await buildAgentSetup(userId, sandbox, modelSlug, modelProvider);
 
           session.resolvedModelId = agentConfig.modelId;
-          context.workspace = process.env.SANDBOX_WORKDIR?.trim() || sandbox.workspace;
-          context.subagentDefs = subagentDefs;
+          applyContextWorkspace(context, sandbox);
+          context.toolDeps.subagentDefs = subagentDefs;
 
           // Strip team tools — team requires idle-await-wake stream lifecycle
           // (Lead stream ends, member event re-spawns a new Lead turn). Task's
@@ -454,7 +454,7 @@ export function createTaskOrchestrator(db: Database, jobQueue: JobQueue) {
           const memorySandbox = new NodeSandbox(undefined, getMemoryWorkspace(userId));
           await memorySandbox.ensureReady();
           const memoryIndex = await createMemoryService({ sandbox: memorySandbox, log }).loadIndex();
-          context.memorySandbox = memorySandbox;
+          context.toolDeps.memorySandbox = memorySandbox;
 
           // Connect MCP servers
           context.writeTransient(DataPartEvent.AGENT_STATE, {
@@ -463,49 +463,20 @@ export function createTaskOrchestrator(db: Database, jobQueue: JobQueue) {
           });
           const mcpTools = await agentConfigService.connectMcpTools(userId, taskId);
 
-          // Create deferred tool pool if MCP tools exceed context window threshold
-          if (mcpTools && Object.keys(mcpTools).length > 0) {
-            const coreToolNames = toolKeys.flatMap((key) => TOOL_KEY_TO_NAMES[key] ?? [key]);
-            const pool = createToolDiscovery(mcpTools, coreToolNames, agentConfig.contextWindow);
-            if (pool) {
-              context.toolDiscovery = pool;
-              log.info("mcp.deferred_pool_created", {
-                taskId,
-                deferredCount: pool.deferred.length,
-                coreToolCount: coreToolNames.length,
-              });
-            }
-          }
+          attachToolDiscoveryPool(context, mcpTools, toolKeys, agentConfig.contextWindow);
 
-          // Layer-1.5 cross-tool anchors — routing axis (task vs todos) +
-          // quality axis (never delegate understanding). Team is filtered out
-          // above so the team routing branch is intentionally absent here.
-          // Operational details for each tool live in their Layer-2 prompts.
-          const hasTask = toolKeys.includes(TOOL_NAME_TASK);
-          const routingAnchor = hasTask ? TASK_VS_TODOS_ANCHOR : undefined;
-          const qualityAnchor = hasTask ? NEVER_DELEGATE_UNDERSTANDING : undefined;
-          const agentInstructions = [routingAnchor, qualityAnchor].filter(Boolean).join("\n\n") || undefined;
-
-          // Run one agent round
-          const runResult = await runAgentRound({
+          // Run one agent round. Cross-tool routing / quality rules live in
+          // each tool's own INSTRUCTIONS block (see task.tool.ts,
+          // write-todos.tool.ts); no extraInstructions needed here.
+          const runResult = await startAgentRound({
             context,
-            modelId: agentConfig.modelId,
-            maxSteps: agentConfig.maxSteps,
-            toolKeys,
-            stopConditions: agentConfig.stopConditions,
-            providerKey: agentConfig.providerKey,
+            config: { ...agentConfig, toolKeys },
+            messages: uiMessages as ZapvolMessage[],
             mcpTools,
             memory: memoryIndex || undefined,
-            agentInstructions,
-            messages: uiMessages as ZapvolMessage[],
-            assistantMessageId,
-            // Compaction config
-            contextWindow: agentConfig.contextWindow,
-            compactionModelId: agentConfig.compactionModelId,
-            logger: log,
-            // Compaction state (from prior round)
             compactionMap,
             checkpoint,
+            logger: log,
             abortSignal: session.abortController.signal,
           });
           session.stepUsages = runResult.stepUsages;
@@ -513,6 +484,12 @@ export function createTaskOrchestrator(db: Database, jobQueue: JobQueue) {
           // finalizeExecution calls captureCheckpoint() and clears it,
           // the StreamTextResult and stepCompactor become unreachable and can be GC'd.
           session.captureCheckpoint = runResult.captureCheckpoint;
+
+          // agent.stream() 已发起,等 LLM 首字节。
+          context.writeTransient(DataPartEvent.AGENT_STATE, {
+            text: AgentStateKey.AGENT_RUNNING,
+            type: "progress",
+          });
 
           writer.merge(
             toUIMessageStream(runResult.agentStream, {
@@ -646,7 +623,7 @@ export function createTaskOrchestrator(db: Database, jobQueue: JobQueue) {
      *    Throws on unauthorized access, preventing an attacker from enumerating
      *    taskIds to cancel other users' runs.
      * 2. `abortManager.abort(taskId)` fires the AbortSignal wired into the active
-     *    `runAgentRound`, interrupting the LLM request at its next await point.
+     *    `startAgentRound`, interrupting the LLM request at its next await point.
      *
      * Used by both HTTP `/abort` and WS `task:stream:abort` so Stop behaves identically
      * across transports.
@@ -689,7 +666,7 @@ export function createTaskOrchestrator(db: Database, jobQueue: JobQueue) {
     /**
      * Late-bind the wait_and_resume factory. Called once at boot from index.ts,
      * after the schedule subsystem is wired. Without this, the `wait_and_resume`
-     * tool is omitted (createTools returns {} when context.waitAndResume is null).
+     * tool is omitted (createTools returns {} when context.toolDeps.waitAndResume is null).
      */
     setWaitAndResumeFactory(factory: WaitAndResumeFactory): void {
       waitAndResumeFactory = factory;

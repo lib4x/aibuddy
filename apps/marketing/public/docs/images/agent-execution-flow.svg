@@ -87,7 +87,7 @@
   <text x="250" y="240" dominant-baseline="central" font-size="9" class="text-secondary">createModel(modelId, providerKeys)</text>
 
   <text x="136" y="258" dominant-baseline="central" font-size="10" font-weight="600" class="text-primary">instructions</text>
-  <text x="250" y="258" dominant-baseline="central" font-size="9" class="text-secondary">promptRegistry.resolve — 4-layer system prompt (policy → memory → tools → env)</text>
+  <text x="250" y="258" dominant-baseline="central" font-size="9" class="text-secondary">promptRegistry.build — 4-layer system prompt (policy → memory → tools → env)</text>
 
   <text x="136" y="276" dominant-baseline="central" font-size="10" font-weight="600" class="text-primary">tools</text>
   <text x="250" y="276" dominant-baseline="central" font-size="9" class="text-secondary">coreTools (registry + capability filter) ∪ mcpTools</text>

@@ -15,7 +15,7 @@ export type CreateChannelData = z.input<typeof createChannelSchema>;
 export type UpdateChannelData = z.input<typeof updateChannelSchema>;
 export type AddChannelMemberData = z.input<typeof addChannelMemberSchema>;
 
-export interface ChatService {
+export interface ChatClient {
   listChats(): Promise<ChatConversation[]>;
   getChat(id: string): Promise<ChatConversationDetail>;
   createChat(data?: { type?: "direct" | "group"; name?: string; agentId?: string }): Promise<string>;

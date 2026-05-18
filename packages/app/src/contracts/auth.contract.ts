@@ -1,6 +1,6 @@
 import type { User } from "@zapvol/common";
 
-export interface AuthService {
+export interface AuthClient {
   login(credentials: { email: string; password: string }): Promise<User>;
   register(data: { email: string; password: string; username?: string; name?: string }): Promise<User>;
   logout(): Promise<void>;

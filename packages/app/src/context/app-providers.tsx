@@ -1,6 +1,6 @@
 import { AppToaster } from "@/components/app-toaster";
-import type { AuthService } from "@/contracts/auth.contract";
-import type { ChatService } from "@/contracts/chat.contract";
+import type { AuthClient } from "@/contracts/auth.contract";
+import type { ChatClient } from "@/contracts/chat.contract";
 import type { AgentTransport } from "@/contracts/transport.contract";
 import type { Language } from "@/i18n/i18n";
 import { I18nProvider } from "@/i18n/provider";
@@ -10,13 +10,13 @@ import { AppConfigProvider, type AppConfig } from "./app-config";
 import { PlatformProvider } from "./platform-context";
 import { QueryProvider } from "./query-provider";
 import { RouterProvider, type RouterAdapter } from "./router-context";
-import { ServiceProvider } from "./service-context";
+import { ClientProvider } from "./service-context";
 import { TransportProvider } from "./transport-context";
 
 interface AppProvidersProps {
   platform: "web" | "desktop";
   transport: AgentTransport;
-  services: { auth: AuthService; chat: ChatService };
+  clients: { auth: AuthClient; chat: ChatClient };
   router: RouterAdapter;
   appConfig?: AppConfig;
   lng?: Language;
@@ -26,7 +26,7 @@ interface AppProvidersProps {
 export function AppProviders({
   platform,
   transport,
-  services,
+  clients,
   router,
   appConfig = {},
   lng,
@@ -40,10 +40,10 @@ export function AppProviders({
             <AppConfigProvider config={appConfig}>
               <PlatformProvider platform={platform}>
                 <TransportProvider transport={transport}>
-                  <ServiceProvider services={services as any}>
+                  <ClientProvider clients={clients as any}>
                     {children}
                     <AppToaster />
-                  </ServiceProvider>
+                  </ClientProvider>
                 </TransportProvider>
               </PlatformProvider>
             </AppConfigProvider>

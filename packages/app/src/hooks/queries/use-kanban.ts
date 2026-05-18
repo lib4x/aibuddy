@@ -8,7 +8,7 @@ import type {
   UpdateCardInput,
 } from "@zapvol/common";
 
-import { useKanbanService } from "../../context/service-context";
+import { useKanbanClient } from "../../context/service-context";
 
 // ── Query keys ──
 const KEY_TEMPLATES = ["kanban", "templates"] as const;
@@ -18,7 +18,7 @@ const keyBoard = (boardId: string) => ["kanban", "board", boardId] as const;
 // ── Templates ──
 
 export function useBoardTemplateList() {
-  const kanban = useKanbanService();
+  const kanban = useKanbanClient();
   return useQuery({
     queryKey: KEY_TEMPLATES,
     queryFn: () => kanban.listTemplates(),
@@ -29,7 +29,7 @@ export function useBoardTemplateList() {
 // ── Boards ──
 
 export function useBoardList() {
-  const kanban = useKanbanService();
+  const kanban = useKanbanClient();
   return useQuery({
     queryKey: KEY_BOARDS,
     queryFn: () => kanban.listBoards(),
@@ -37,7 +37,7 @@ export function useBoardList() {
 }
 
 export function useBoardDetail(boardId: string | undefined) {
-  const kanban = useKanbanService();
+  const kanban = useKanbanClient();
   return useQuery({
     queryKey: boardId ? keyBoard(boardId) : ["kanban", "board", "_none_"],
     queryFn: () => kanban.getBoard(boardId as string),
@@ -46,7 +46,7 @@ export function useBoardDetail(boardId: string | undefined) {
 }
 
 export function useCreateBoard() {
-  const kanban = useKanbanService();
+  const kanban = useKanbanClient();
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (input: CreateBoardInput) => kanban.createBoard(input),
@@ -57,7 +57,7 @@ export function useCreateBoard() {
 }
 
 export function useUpdateBoard() {
-  const kanban = useKanbanService();
+  const kanban = useKanbanClient();
   const qc = useQueryClient();
   return useMutation({
     mutationFn: ({ boardId, input }: { boardId: string; input: UpdateBoardInput }) =>
@@ -70,7 +70,7 @@ export function useUpdateBoard() {
 }
 
 export function useRemoveBoard() {
-  const kanban = useKanbanService();
+  const kanban = useKanbanClient();
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (boardId: string) => kanban.removeBoard(boardId),
@@ -84,7 +84,7 @@ export function useRemoveBoard() {
 // ── Cards ──
 
 export function useCreateCard() {
-  const kanban = useKanbanService();
+  const kanban = useKanbanClient();
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (input: CreateCardInput) => kanban.createCard(input),
@@ -95,7 +95,7 @@ export function useCreateCard() {
 }
 
 export function useUpdateCard() {
-  const kanban = useKanbanService();
+  const kanban = useKanbanClient();
   const qc = useQueryClient();
   return useMutation({
     mutationFn: ({ cardId, input }: { cardId: string; input: UpdateCardInput }) => kanban.updateCard(cardId, input),
@@ -106,7 +106,7 @@ export function useUpdateCard() {
 }
 
 export function useRemoveCard() {
-  const kanban = useKanbanService();
+  const kanban = useKanbanClient();
   const qc = useQueryClient();
   return useMutation({
     mutationFn: ({ cardId }: { cardId: string; boardId: string }) => kanban.removeCard(cardId),
@@ -117,7 +117,7 @@ export function useRemoveCard() {
 }
 
 export function useMoveCard() {
-  const kanban = useKanbanService();
+  const kanban = useKanbanClient();
   const qc = useQueryClient();
   return useMutation({
     mutationFn: ({ cardId, input }: { cardId: string; input: MoveCardInput }) => kanban.moveCard(cardId, input),

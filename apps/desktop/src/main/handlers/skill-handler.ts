@@ -1,7 +1,7 @@
 import { ipcMain } from "electron";
 
 import type { SkillSource } from "@zapvol/common";
-import type { SkillServiceInstance } from "@zapvol/backend";
+import type { SkillService } from "@zapvol/backend";
 
 const LOCAL_USER = "local-user";
 
@@ -12,7 +12,7 @@ const LOCAL_USER = "local-user";
  * comes in a follow-up; the underlying service supports it via the same
  * `uploadSkill(userId, name, files)` call.
  */
-export function registerSkillHandlers(skillService: SkillServiceInstance) {
+export function registerSkillHandlers(skillService: SkillService) {
   ipcMain.handle("skill:list", async () => {
     return skillService.list(LOCAL_USER);
   });

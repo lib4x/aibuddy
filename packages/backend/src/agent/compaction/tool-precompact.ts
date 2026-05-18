@@ -12,7 +12,7 @@
  * 下一步的 prepareStep → compactTools 对同一 toolCallId 命中缓存直接消费，
  * 不必在主模型关键路径上临时起一次 LLM。
  *
- * 只挂在 runAgentRound 主对话上：task subagent / TeamExecutionService 显式
+ * 只挂在 startAgentRound 主对话上：task subagent / TeamExecutionService 显式
  * 不做 compaction，不应使用此钩子。
  */
 

@@ -69,13 +69,6 @@ export const TOOL_NAME_KANBAN_MOVE_CARD = "kanban_move_card" as const;
 export const TOOL_NAME_BROWSER = "browser" as const;
 
 // ============================================================
-// 团队工具（Agent Team Tools）
-// ============================================================
-
-/** Config key — one key controls all team tools */
-export const TOOL_NAME_TEAM = "team" as const;
-
-// ============================================================
 // 等待续跑工具（Wait-and-Resume Tool — Case C, agent 调用以延后续跑同一 task）
 // ============================================================
 
@@ -89,6 +82,13 @@ export const TOOL_NAME_WAIT_AND_RESUME = "wait_and_resume" as const;
 /** Config key + tool name — agent proposes a recurring schedule, user approves inline */
 export const TOOL_NAME_DRAFT_SCHEDULE = "draft_schedule" as const;
 
+// ============================================================
+// 团队工具（Agent Team Tools）
+// ============================================================
+
+/** Config key — one key controls all team tools */
+export const TOOL_NAME_TEAM = "team" as const;
+
 /**
  * Agent Team — 5 tools shared by Lead and Member.
  *
@@ -98,7 +98,7 @@ export const TOOL_NAME_DRAFT_SCHEDULE = "draft_schedule" as const;
  *
  *   team_create   — create team + spawn initial members (Lead-only at runtime)
  *   team_dissolve — tear down team + abort member streams (Lead-only at runtime)
- *   team_task     — discriminated union over write actions: create / claim / complete
+ *   team_task     — discriminated union overwrite actions: create / claim / complete
  *                   (claim/complete are member-only; create is shared)
  *   team_status   — read a snapshot of team-wide state (members + tasks +
  *                   pendingMessages). Snapshot-only on both Lead and Member;

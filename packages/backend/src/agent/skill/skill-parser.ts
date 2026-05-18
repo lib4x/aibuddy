@@ -25,7 +25,7 @@ export interface SkillMetadata {
   dependencies?: { python?: string[]; node?: string[] };
   /**
    * Origin of the skill — set when the skill is parsed from its scope. Trust
-   * is derived from this via `policy.resolveTrustLevel()`.
+   * is derived from this via `policy.trustLevelFor()`.
    */
   source: SkillSource;
 }

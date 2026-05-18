@@ -1,6 +1,6 @@
-import type { TaskService } from "@zapvol/app";
+import type { TaskClient } from "@zapvol/app";
 
-export function createTaskService(): TaskService {
+export function createTaskClient(): TaskClient {
   return {
     list: (projectId) => window.electron.invoke("task:list", projectId),
     get: (id) => window.electron.invoke("task:get", id),

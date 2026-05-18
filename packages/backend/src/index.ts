@@ -112,18 +112,18 @@ export type {
 
 // ── Services ──
 
-export { createTaskService, type TaskServiceInstance } from "./services/task-service";
-export { createKanbanService, type KanbanServiceInstance } from "./services/kanban-service";
+export { createTaskService, type TaskService } from "./services/task-service";
+export { createKanbanService, type KanbanService } from "./services/kanban-service";
 export {
   createScheduleService,
-  type ScheduleServiceInstance,
+  type ScheduleService,
   type ContinuationGuardrails,
   DEFAULT_CONTINUATION_GUARDRAILS,
 } from "./services/schedule/schedule-service";
 export {
   createScheduleFireHandler,
-  resolveScheduleFireTarget,
-  type ResolvedFireTarget,
+  pickScheduleFireTarget,
+  type ScheduleFireTarget,
   type ScheduleFireDeps,
   type ScheduleFireHandler,
   type ScheduleRunActionInput,
@@ -133,24 +133,24 @@ export {
 
 export { mergeUsage, mergeAdjacentUserMessages } from "./utils/message-utils";
 export { computeNextRun, previewNextRuns, validateCron } from "./utils/cron-next";
-export { createProjectService, type ProjectServiceInstance } from "./services/project-service";
-export { createAgentService, type AgentServiceInstance } from "./services/agent/agent-service";
-export { createChatService, type ChatServiceInstance } from "./services/chat-service";
-export { createUserService, type UserServiceInstance } from "./services/user-service";
+export { createProjectService, type ProjectService } from "./services/project-service";
+export { createAgentService, type AgentService } from "./services/agent/agent-service";
+export { createChatService, type ChatService } from "./services/chat-service";
+export { createUserService, type UserService } from "./services/user-service";
 export {
   createApiKeyService,
-  type ApiKeyServiceInstance,
+  type ApiKeyService,
   type ApiKeyValidator,
   type ApiKeyValidateInput,
 } from "./services/api-key-service";
-export { createModelService, type ModelServiceInstance } from "./services/model-service";
-export { createMcpService, type McpServiceInstance } from "./services/mcp-service";
-export { createCreditService, type CreditServiceInstance } from "./services/credit-service";
-export { createSkillService, type SkillServiceInstance } from "./services/skill-service";
-export { createAgentPromptService, type AgentPromptServiceInstance } from "./services/agent/agent-prompt";
-export { createUploadService, type UploadServiceInstance, type UploadResult } from "./services/upload-service";
-export { createTitleService, type TitleServiceInstance } from "./services/title-service";
-export { createTeamCoordinator, type TeamCoordinatorInstance } from "./services/team/team-coordinator";
+export { createModelService, type ModelService } from "./services/model-service";
+export { createMcpService, type McpService } from "./services/mcp-service";
+export { createCreditService, type CreditService } from "./services/credit-service";
+export { createSkillService, type SkillService } from "./services/skill-service";
+export { createAgentPromptService, type AgentPromptService } from "./services/agent/agent-prompt";
+export { createUploadService, type UploadService, type UploadResult } from "./services/upload-service";
+export { createTitleService, type TitleService } from "./services/title-service";
+export { createTeamCoordinator, type TeamCoordinator } from "./services/team/team-coordinator";
 export {
   createInMemoryTeamEventBus,
   type TeamChangeEvent,
@@ -162,7 +162,7 @@ export {
 export {
   buildMemberContext,
   createTeamExecutionService,
-  type TeamExecutionServiceInstance,
+  type TeamExecutionService,
   type TeamExecutionCallback,
   type TeamExecutionDeps,
   type MemberRuntimeDeps,
@@ -174,7 +174,7 @@ export { teamServicesRegistry, type TeamServices } from "./services/team/team-re
 // an agent-internal module operating on ISandbox, not a business service with a repo.
 export {
   createAgentConfigService,
-  type AgentConfigServiceInstance,
+  type AgentConfigService,
   type AgentRuntimeConfig,
 } from "./services/agent/agent-config";
 
@@ -183,7 +183,7 @@ export type { McpToolProvider } from "./infra/mcp-tool-provider";
 export { createNoOpMcpToolProvider } from "./infra/mcp-tool-provider";
 
 // AI
-export { createAIService, type AIServiceInstance, type AITextRequest, type AITextResult } from "./services/ai-service";
+export { createAIService, type AIService, type AITextRequest, type AITextResult } from "./services/ai-service";
 
 // ── Agent ──
 export * from "./agent";

@@ -8,14 +8,14 @@ import {
   updateScheduleSchema,
 } from "@zapvol/common";
 import { AppError, previewNextRuns, validateCron } from "@zapvol/backend";
-import type { ScheduleFireHandler, ScheduleServiceInstance } from "@zapvol/backend";
+import type { ScheduleFireHandler, ScheduleService } from "@zapvol/backend";
 
 import { h } from "@/lib/h";
 import { createLogger } from "@/lib/logger";
 import type { AppEnv } from "@/lib/types";
 
 interface SchedulesRouteDeps {
-  scheduleService: ScheduleServiceInstance;
+  scheduleService: ScheduleService;
   fireHandler: ScheduleFireHandler;
 }
 

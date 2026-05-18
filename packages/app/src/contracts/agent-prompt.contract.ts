@@ -1,6 +1,6 @@
 import type { AgentPrompt } from "@zapvol/common";
 
-export interface AgentPromptService {
+export interface AgentPromptClient {
   listPrompts(agentId: string): Promise<AgentPrompt[]>;
   getPrompt(agentId: string, promptId: string): Promise<AgentPrompt>;
   createPrompt(

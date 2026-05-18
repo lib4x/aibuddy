@@ -1,12 +1,12 @@
 import type { ResolvedMcpServer } from "@zapvol/common";
-import type { McpServiceInstance, McpToolProvider } from "@zapvol/backend";
+import type { McpService, McpToolProvider } from "@zapvol/backend";
 
 import { createLogger } from "@/lib/logger";
 import { mcpClientManager } from "@/lib/mcp-client-manager";
 
 const log = createLogger("mcp-tool-provider");
 
-export function createServerMcpToolProvider(mcpService: McpServiceInstance): McpToolProvider {
+export function createServerMcpToolProvider(mcpService: McpService): McpToolProvider {
   return {
     async connectAndGetTools(userId, taskId) {
       try {

@@ -261,7 +261,7 @@ return createUIMessageStream<ZapvolMessage>({
     context.writeTransient(DataPartEvent.AGENT_STATE, {
       text: AgentStateKey.AGENT_BUILDING,
     });
-    const { agentConfig, subagentDefs } = await resolveAgentSetup(...);
+    const { agentConfig, subagentDefs } = await buildAgentSetup(...);
 
     context.writeTransient(DataPartEvent.AGENT_STATE, {
       text: AgentStateKey.MCP_CONNECTING,

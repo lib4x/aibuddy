@@ -8,11 +8,11 @@ import {
   type UpdateBoardInput,
   type UpdateCardInput,
 } from "@zapvol/common";
-import type { KanbanServiceInstance } from "@zapvol/backend";
+import type { KanbanService } from "@zapvol/backend";
 
 const LOCAL_USER = "local-user";
 
-export function registerKanbanHandlers(kanbanService: KanbanServiceInstance) {
+export function registerKanbanHandlers(kanbanService: KanbanService) {
   ipcMain.handle("kanban:listTemplates", async () => BOARD_TEMPLATE_LIST);
 
   ipcMain.handle("kanban:listBoards", async () => kanbanService.listBoards(LOCAL_USER));

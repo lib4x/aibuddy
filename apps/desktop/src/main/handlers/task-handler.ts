@@ -1,11 +1,11 @@
 import { ipcMain } from "electron";
 
 import type { CreateTaskInput, UpdateTaskInput } from "@zapvol/common";
-import type { TaskServiceInstance } from "@zapvol/backend";
+import type { TaskService } from "@zapvol/backend";
 
 const LOCAL_USER = "local-user";
 
-export function registerTaskHandlers(taskService: TaskServiceInstance) {
+export function registerTaskHandlers(taskService: TaskService) {
   ipcMain.handle("task:list", async (_event, projectId?: string) => {
     return taskService.list(LOCAL_USER, projectId);
   });

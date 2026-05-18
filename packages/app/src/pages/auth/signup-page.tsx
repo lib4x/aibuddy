@@ -8,14 +8,14 @@ import { Separator } from "@/components/ui/separator";
 import githubLogo from "@/assets/logos/github.svg";
 import googleLogo from "@/assets/logos/google.svg";
 import { useRouter } from "@/context/router-context";
-import { useAuthService } from "@/context/service-context";
+import { useAuthClient } from "@/context/service-context";
 import { useRegister } from "@/hooks/use-auth";
 
 export function SignupPage() {
   const { t } = useTranslation("auth");
   const { navigate, Link } = useRouter();
   const register = useRegister();
-  const auth = useAuthService();
+  const auth = useAuthClient();
   const [validationError, setValidationError] = useState<string | null>(null);
 
   const handleSubmit = async (formData: FormData) => {

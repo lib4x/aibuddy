@@ -33,7 +33,7 @@ export function findUnmetTools(
 }
 
 /** Source → trust level, fixed at scan time, never elevated at runtime. */
-export function resolveTrustLevel(source: SkillSource | undefined): TrustLevel {
+export function trustLevelFor(source: SkillSource | undefined): TrustLevel {
   switch (source) {
     case "system":
       return "high";

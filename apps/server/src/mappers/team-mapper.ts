@@ -2,19 +2,31 @@
  * Team mappers — PG row ↔ API type transforms.
  */
 
-import type { Team, TeamMember, TeamMessage, TeamTask, TeamTaskResult } from "@zapvol/common";
+import type {
+  Team,
+  TeamMail,
+  TeamMember,
+  TeamMemberMessage,
+  TeamMemberMessageFinishReason,
+  TeamMemberMessageTrigger,
+  TeamTask,
+  TeamTaskFailureCause,
+  TeamTaskResult,
+} from "@zapvol/common";
 
-import type { team, teamMember, teamMessage, teamTask } from "@/db/schemas";
+import type { team, teamMail, teamMember, teamMemberMessage, teamTask } from "@/db/schemas";
 
 type TeamRow = typeof team.$inferSelect;
 type TeamMemberRow = typeof teamMember.$inferSelect;
 type TeamTaskRow = typeof teamTask.$inferSelect;
-type TeamMessageRow = typeof teamMessage.$inferSelect;
+type TeamMailRow = typeof teamMail.$inferSelect;
+type TeamMemberMessageRow = typeof teamMemberMessage.$inferSelect;
 
 export function toTeam(row: TeamRow): Team {
   return {
     id: row.id,
     taskId: row.taskId,
+    leadAgentId: row.leadAgentId ?? undefined,
     name: row.name,
     status: row.status as Team["status"],
     createdAt: row.createdAt.getTime(),
@@ -31,7 +43,6 @@ export function toTeamMember(row: TeamMemberRow): TeamMember {
     role: row.role as TeamMember["role"],
     status: row.status as TeamMember["status"],
     modelId: row.modelId,
-    streamId: row.streamId ?? undefined,
     createdAt: row.createdAt.getTime(),
   };
 }
@@ -41,18 +52,21 @@ export function toTeamTask(row: TeamTaskRow): TeamTask {
     id: row.id,
     teamId: row.teamId,
     title: row.title,
-    description: row.description,
+    prompt: row.prompt,
     status: row.status as TeamTask["status"],
     assignedTo: row.assignedTo ?? undefined,
     dependencies: Array.isArray(row.dependencies) ? (row.dependencies as string[]) : [],
     result: row.result && typeof row.result === "object" ? (row.result as TeamTaskResult) : undefined,
+    failureCause: (row.failureCause as TeamTaskFailureCause | null) ?? undefined,
+    failureReason: row.failureReason ?? undefined,
+    failedAt: row.failedAt?.getTime(),
     createdAt: row.createdAt.getTime(),
     claimedAt: row.claimedAt?.getTime(),
     completedAt: row.completedAt?.getTime(),
   };
 }
 
-export function toTeamMessage(row: TeamMessageRow): TeamMessage {
+export function toTeamMail(row: TeamMailRow): TeamMail {
   return {
     id: row.id,
     teamId: row.teamId,
@@ -61,5 +75,25 @@ export function toTeamMessage(row: TeamMessageRow): TeamMessage {
     content: row.content,
     createdAt: row.createdAt.getTime(),
     readAt: row.readAt?.getTime(),
+  };
+}
+
+export function toTeamMemberMessage(row: TeamMemberMessageRow): TeamMemberMessage {
+  return {
+    id: row.id,
+    teamId: row.teamId,
+    memberId: row.memberId,
+    trigger: row.trigger as TeamMemberMessageTrigger,
+    wakeReason: row.wakeReason ?? undefined,
+    finishReason: row.finishReason as TeamMemberMessageFinishReason,
+    parts: Array.isArray(row.parts) ? (row.parts as unknown[]) : [],
+    stepCount: row.stepCount,
+    inputTokens: row.inputTokens,
+    outputTokens: row.outputTokens,
+    totalTokens: row.totalTokens,
+    startedAt: row.startedAt.getTime(),
+    endedAt: row.endedAt?.getTime(),
+    creditConsumed: row.creditConsumed,
+    errorMessage: row.errorMessage ?? undefined,
   };
 }

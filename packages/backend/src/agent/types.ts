@@ -2,8 +2,11 @@ import type { LanguageModelUsage, PrepareStepFunction, StopCondition, ToolSet } 
 
 import type { ZapvolMessage } from "@zapvol/common";
 
+import type { BrowserBridge } from "../infra/browser-bridge";
+import type { ISandbox } from "../infra/sandbox";
 import type { Logger } from "../logger";
-import type { CompactionStorage, MessageCompaction } from "./compaction";
+import type { KanbanService } from "../services/kanban-service";
+import type { MessageCompaction } from "./compaction";
 import type { ZapvolContext } from "./context";
 import type { ProviderKey } from "./model";
 
@@ -33,8 +36,8 @@ export interface AgentBaseParams {
   providerKey?: ProviderKey;
   /** Additional tools from MCP servers (merged with built-in tools) */
   mcpTools?: ToolSet;
-  /** Per-agent custom instructions — injected into system prompt after core prompt */
-  agentInstructions?: string;
+  /** Extra instructions section injected between [1] core and [2] tools — see `BuildPromptParams.extraInstructions` for what callers pack in here. */
+  extraInstructions?: string;
   /** User memory content from Memory service — injected into system prompt */
   memory?: string;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -108,38 +111,29 @@ export const EMPTY_COMPACTION_CHECKPOINT: CompactionCheckpoint = {
   compactedStageIds: [],
 };
 
-/**
- * Parameters for running one agent round (no UI stream concerns).
- */
-export interface AgentRoundParams extends AgentBaseParams {
-  // Message input
-  /** Original UI messages */
+/** startAgentRound 的入参。 */
+export interface AgentRoundParams {
+  // ── Identity ──
+  /** 已构造的 ZapvolContext */
+  context: ZapvolContext;
+
+  // ── 解析后的 agent 配置(model / tools / limits / compaction)──
+  config: AgentExecutionConfig;
+
+  // ── Per-turn 输入 ──
   messages: ZapvolMessage[];
-  /** Pre-generated assistant message ID */
-  assistantMessageId: string;
-
-  // Compaction config (engine needs these to decide when and how to compress)
-  /** Main model context window size (tokens) — determines compaction budget threshold */
-  contextWindow: number;
-  /** Model ID for compaction LLM (typically a lighter/cheaper model) */
-  compactionModelId: string;
-  /** Fallback model ID for compaction LLM */
-  compactionFallbackModelId?: string;
-  /** Logger instance */
-  logger: Logger;
-
-  // Compaction state (optional — defaults to first-round empty state)
-  /** assistant message ID → MessageCompaction. Defaults to empty Map (no prior compaction artifacts). */
+  mcpTools?: ToolSet;
+  extraInstructions?: string;
+  memory?: string;
+  /** assistant message ID → MessageCompaction。默认空 Map(首轮)。 */
   compactionMap?: Map<string, MessageCompaction>;
-  /** Previous round's compaction checkpoint. Defaults to EMPTY_COMPACTION_CHECKPOINT (first round). */
+  /** 上一轮的 compaction checkpoint。默认 EMPTY_COMPACTION_CHECKPOINT。 */
   checkpoint?: CompactionCheckpoint;
-  /** Custom compaction storage. Defaults to sandbox-based read/write via context.sandbox. */
-  compactionStorage?: CompactionStorage;
 
-  // Execution control
-  /** Abort signal for cancellation */
+  // ── Execution control ──
+  logger: Logger;
   abortSignal?: AbortSignal;
-  /** Timeout configuration */
+  /** 流超时;不传则用模块级默认(120s chunk / 300s step)。 */
   timeout?: { chunkMs?: number; stepMs?: number };
 }
 
@@ -164,7 +158,7 @@ export interface UIStreamParams {
 // ============================================================================
 
 /**
- * Fully resolved subagent definition — everything createAgent() needs.
+ * Fully resolved subagent definition — everything runAgentLoop() needs.
  * Business layer resolves from DB agent records + tier config, then injects into context.
  */
 export interface SubagentDefinition {
@@ -174,12 +168,21 @@ export interface SubagentDefinition {
   description: string;
   /** Resolved model ID (from tier + agent config) */
   modelId: string;
+  /** Resolved context window of the model — drives compaction thresholds inside runAgentLoop. */
+  contextWindow: number;
   /** Max steps for this subagent */
   maxSteps: number;
   /** Stop conditions (resolved by business layer) */
   stopConditions: StopCondition<ToolSet>[];
   /** Tool config keys available to this subagent */
   toolKeys: string[];
+  /**
+   * Compaction LLM (cheap model) — inherited from the tier so all rounds on a tier compress with the same model.
+   * Required because subagents also need compaction to avoid context-window OOM during long ReAct loops.
+   */
+  compactionModelId: string;
+  /** Optional fallback compaction model — propagated from tier. */
+  compactionFallbackModelId?: string;
   /** Agent-specific instructions (from DB agent record) */
   instructions?: string;
 }
@@ -204,3 +207,40 @@ export interface StepUsageData {
   usage: LanguageModelUsage;
   finishReason: string;
 }
+
+// ============================================================================
+// Execution 层配置 + runtime deps —— 由 streamAgentRound 消费
+// ============================================================================
+
+/**
+ * Agent 解析配置的 execution 层视图。services 层的 `AgentRuntimeConfig` 是结构超集
+ * (多 tier / isUserKey),通过 TS 结构子类型直接传入即可 —— 此处独立定义只为不
+ * 反向依赖 service 层。
+ */
+export interface AgentExecutionConfig {
+  modelId: string;
+  maxSteps: number;
+  toolKeys: readonly string[];
+  stopConditions: StopCondition<ToolSet>[];
+  providerKey?: ProviderKey;
+  contextWindow: number;
+  compactionModelId: string;
+  compactionFallbackModelId?: string;
+}
+
+/** Caller 注入到 ZapvolContext 的 runtime 能力。 */
+export interface AgentRuntimeDeps {
+  sandbox: ISandbox;
+  memorySandbox?: ISandbox;
+  browserBridge?: BrowserBridge;
+  kanbanService?: KanbanService;
+  waitAndResume?: ContextWaitAndResume;
+  subagentDefs: SubagentDefinition[];
+  timezone?: string;
+}
+
+/** wait-and-resume 闭包,对应 ZapvolContext.waitAndResume。 */
+export type ContextWaitAndResume = (input: {
+  delaySeconds: number;
+  prompt: string;
+}) => Promise<{ scheduleId: string; willRunAt: Date }>;

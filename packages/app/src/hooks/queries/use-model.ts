@@ -1,10 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
-import { useModelService } from "../../context/service-context";
+import { useModelClient } from "../../context/service-context";
 import type { CreateUserModelInput, ModelLookupResult, UpdateUserModelInput } from "../../contracts/model.contract";
 
 export function useModelList() {
-  const model = useModelService();
+  const model = useModelClient();
   return useQuery({
     queryKey: ["model", "list"],
     queryFn: () => model.list(),
@@ -13,7 +13,7 @@ export function useModelList() {
 }
 
 export function useModel(slug: string) {
-  const model = useModelService();
+  const model = useModelClient();
   return useQuery({
     queryKey: ["model", "detail", slug],
     queryFn: () => model.get(slug),
@@ -23,7 +23,7 @@ export function useModel(slug: string) {
 }
 
 export function useUserModelList() {
-  const model = useModelService();
+  const model = useModelClient();
   return useQuery({
     queryKey: ["model", "user"],
     queryFn: () => model.listUserModels(),
@@ -31,7 +31,7 @@ export function useUserModelList() {
 }
 
 export function useAddUserModel() {
-  const model = useModelService();
+  const model = useModelClient();
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (input: CreateUserModelInput) => model.addUserModel(input),
@@ -42,7 +42,7 @@ export function useAddUserModel() {
 }
 
 export function useUpdateUserModel() {
-  const model = useModelService();
+  const model = useModelClient();
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: ({ id, input }: { id: string; input: UpdateUserModelInput }) => model.updateUserModel(id, input),
@@ -53,7 +53,7 @@ export function useUpdateUserModel() {
 }
 
 export function useRemoveUserModel() {
-  const model = useModelService();
+  const model = useModelClient();
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (id: string) => model.removeUserModel(id),
@@ -64,7 +64,7 @@ export function useRemoveUserModel() {
 }
 
 export function useLookupModel() {
-  const model = useModelService();
+  const model = useModelClient();
   return useMutation({
     mutationFn: (modelId: string): Promise<ModelLookupResult> => {
       if (!model.lookupModel) throw new Error("Model lookup is not available on this platform");

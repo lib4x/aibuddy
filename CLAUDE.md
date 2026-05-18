@@ -286,6 +286,9 @@ Full rule, reference projects, and anti-patterns: [`.claude/rules/readme.md`](.c
 - **NEVER** put infrastructure logic (encryption, file storage, OAuth) in repositories — use infra interfaces
 - **NEVER** call `ok()`/`err()` manually in route handlers — handled by `h()` and `globalErrorHandler`
 - **NEVER** use `as any` or explicit `any` type — find the correct type or use `unknown` with type narrowing
+- **NEVER** pick a function name whose verb hides what the function actually does — `resolveXxx` is reserved for
+  canonical dereference; for fetching / construction / selection / mapping use the matching verb from
+  [Function Verb Choice](#function-verb-choice--names-must-speak-the-real-action) below
 - **NEVER** call `generateText()` / `generateStream()` directly — use `aiGenerateText()` / `aiGenerateStructured()` from
   `@zapvol/backend`
 - **NEVER** import `@zapvol/app` or `@zapvol/backend` from `apps/bua` — the MV3 runtime has no Node APIs and the
@@ -341,6 +344,40 @@ Full rule, reference projects, and anti-patterns: [`.claude/rules/readme.md`](.c
 | Optional-config bags | `{Name}Options`                 | `CacheControlOptions`, `JobEnqueueOptions`, `BrowserBridgePoolOptions` — optional behavioral knobs with defaults; passed as a **secondary** argument      |
 | Factory deps bags    | `{Name}Deps`                    | `CompactionDeps`, `WsServiceDeps`, `BrowserTaskEntrypointDeps` — injected services / infra; the input to `createXxx(deps)` factories                      |
 | Closure state bags   | `{Name}State`                   | `StepCompactorState` — mutable runtime state shared across calls within one factory closure; not Options (no defaults), not Params (not per-call payload) |
+
+### Function Verb Choice — names must speak the real action
+
+A reader should predict the **category of work** from the verb alone — DB read vs. composition vs. instantiation vs.
+selection vs. pure mapping. A wrong-category verb makes the call site lie: readers assume cheap when the operation is
+expensive, lookup when the operation is construction. The cost shows up in review and incidents.
+
+Pick the verb by what the function actually does, not by what feels neutral:
+
+| Verb                                      | Use when the function …                                                                                                        | Project example                                                    |
+| ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------ |
+| `getX` / `findX` / `loadX`                | Reads a stored value — `getX` throws on miss, `findX` returns nullable, `loadX` emphasises remote / async IO                   | `agentService.get(idOrSlug)` (throws on miss)                      |
+| `buildX` / `composeX` / `assembleX`       | Constructs a new value by combining multiple sources (DB + tier defaults + registry) — the result is not stored                | `agentConfigService.buildAgentConfig()` · `promptRegistry.build()` |
+| `createX` / `tryCreateX` / `instantiateX` | Runs a factory and returns a fresh instance — symmetric with project's `createXxxService()` pattern; `tryCreate` when nullable | `createBuiltInSubagents()` · `toolRegistry.instantiateTools()`     |
+| `pickX` / `selectX` / `chooseX`           | Selects one (or a subset) from multiple candidates based on rules — fails open when no candidate fits                          | `pickScheduleFireTarget()` · `pickWakeTargets()`                   |
+| `extractX` / `unpackX`                    | Pulls a few fields out of a larger input — pure projection, not composition                                                    | `extractModelAndPrompt(request)`                                   |
+| `computeX` / `deriveX`                    | Pure computation over inputs producing a structured/scalar answer (no IO, not just a projection)                               | `computeActiveSkills({ skills, context })`                         |
+| `xFor(y)` (e.g. `trustLevelFor(source)`)  | Pure `Y → X` mapping with no IO — reads as "X for Y"                                                                           | `trustLevelFor(source)`                                            |
+| `toX(row)` / `fromX(row)`                 | Mapper between adjacent representations (DB row ↔ API type) — see Mapper Pattern in `.claude/rules/server.md`                  | `toTask(row)` · `toNewTask(input)`                                 |
+| `assertX` / `requireX` / `validateX`      | Throws if a precondition is violated; may return the validated value                                                           | `assertExists(userId, provider)` in `api-key-service`              |
+
+**`build` vs `compute` boundary** — `build` when the output is a structured composite assembled from heterogeneous
+sources; `compute` when the output is a derived single value / set computed from inputs of the same kind. `build` an
+`AgentConfig`; `compute` the active skill set.
+
+**`resolve` is reserved for canonical dereference** — `path.resolve`, DNS resolve, Promise.resolve, module resolution.
+Use `resolveX` **only** when the function performs that "given a reference, find the actual thing it points to" action.
+Project-correct examples: `path.resolve`, `resolveSafely` (path), `mcpService.resolveServer` (serverId → connection
+config with decrypted credentials), `resolveModel` in `agent/ai.ts` (`provider:slug` → `LanguageModel` instance).
+
+**Rename the companions too** — when you change a function's verb, sweep its `{Name}Params` / `{Name}Result` / return-
+type interfaces in the same pass. `computeActiveSkills` → `ComputeActiveSkillsParams/Result`; `promptRegistry.build` →
+`BuildPromptParams`; `pickScheduleFireTarget` → `ScheduleFireTarget` (return-type interfaces drop the verb prefix — just
+the noun). Leaving the old verb on the type defeats the rename.
 
 ### Icon Conventions (Lucide)
 

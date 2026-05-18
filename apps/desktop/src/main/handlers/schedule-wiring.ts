@@ -20,11 +20,11 @@ import type { BrowserWindow } from "electron";
 import {
   createScheduleFireHandler,
   createScheduleService,
-  resolveScheduleFireTarget,
+  pickScheduleFireTarget,
   type ScheduleFireHandler,
   type Scheduler,
-  type ScheduleServiceInstance,
-  type TaskServiceInstance,
+  type ScheduleService,
+  type TaskService,
 } from "@zapvol/backend";
 
 import type { DesktopDatabase } from "../db";
@@ -35,7 +35,7 @@ import { createScheduleRepository } from "../repositories/schedule-repository";
 const LOCAL_USER = "local-user";
 
 export interface DesktopScheduleSubsystem {
-  service: ScheduleServiceInstance;
+  service: ScheduleService;
   fireHandler: ScheduleFireHandler;
   scheduler: Scheduler;
   start(): Promise<void>;
@@ -52,7 +52,7 @@ export interface ScheduleAutoRunPayload {
 
 export function buildDesktopScheduleSubsystem(
   db: DesktopDatabase,
-  taskService: TaskServiceInstance,
+  taskService: TaskService,
   getWindow: () => BrowserWindow | null,
 ): DesktopScheduleSubsystem {
   const log = createDesktopLogger("schedule");
@@ -74,7 +74,7 @@ export function buildDesktopScheduleSubsystem(
     scheduler,
     log,
     runAction: async (input) => {
-      const { targetTaskId, message } = await resolveScheduleFireTarget(taskService, input);
+      const { targetTaskId, message } = await pickScheduleFireTarget(taskService, input);
 
       // Notify renderer to dispatch agent:run for the target task.
       const win = getWindow();

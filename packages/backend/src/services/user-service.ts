@@ -36,4 +36,4 @@ export function createUserService(repo: UserRepository, log: Logger = noopLogger
   };
 }
 
-export type UserServiceInstance = ReturnType<typeof createUserService>;
+export type UserService = ReturnType<typeof createUserService>;

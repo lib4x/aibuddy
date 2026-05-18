@@ -277,7 +277,7 @@ async function tryStageCompactionAt(
     // 从 original 取完整 parts（未截断，摘要质量更高）
     const originalPartsMap =
       originalAssistantIdx >= 0
-        ? resolveOriginalGroupParts(uncachedCompactable, original[originalAssistantIdx].parts)
+        ? extractOriginalGroupParts(uncachedCompactable, original[originalAssistantIdx].parts)
         : undefined;
 
     const summaries = await summarizeStagesOrDrop(deps, uncachedCompactable, originalPartsMap);
@@ -355,7 +355,7 @@ function findNthAssistantIndex(messages: UIMessage[], n: number): number {
  * 从 original parts 提取对应阶段的完整 parts。
  * Ct 不改变 write_todos 边界，对 original 运行 extractStageGroups 后按 anchorToolCallId 匹配。
  */
-function resolveOriginalGroupParts(groups: StageGroup[], originalParts: UIParts): Map<string, UIParts> {
+function extractOriginalGroupParts(groups: StageGroup[], originalParts: UIParts): Map<string, UIParts> {
   const result = new Map<string, UIParts>();
   const { groups: originalGroups } = extractStageGroups(originalParts);
 

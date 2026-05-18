@@ -2,10 +2,10 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import type { CreateTaskInput, UpdateTaskInput } from "@zapvol/common";
 
-import { useTaskService } from "../../context/service-context";
+import { useTaskClient } from "../../context/service-context";
 
 export function useTaskList(projectId?: string) {
-  const task = useTaskService();
+  const task = useTaskClient();
   // 不再轮询 —— lifecycle 转变由 server 通过 `task:event` WS 推送实时触发
   // invalidate(见 AppNotificationListener)。这里只 onMount 取一次,
   // 之后等失效 / mutation / WS 推送 触发 refetch。
@@ -16,7 +16,7 @@ export function useTaskList(projectId?: string) {
 }
 
 export function useTask(id: string) {
-  const task = useTaskService();
+  const task = useTaskClient();
   return useQuery({
     queryKey: ["task", "detail", id],
     queryFn: () => task.get(id),
@@ -25,7 +25,7 @@ export function useTask(id: string) {
 }
 
 export function useTaskMessages(id: string, options?: { limit?: number; afterSequence?: number }) {
-  const task = useTaskService();
+  const task = useTaskClient();
   return useQuery({
     queryKey: ["task", "messages", id, options],
     queryFn: () => task.getMessages(id, options),
@@ -36,7 +36,7 @@ export function useTaskMessages(id: string, options?: { limit?: number; afterSeq
 }
 
 export function useCreateTask() {
-  const task = useTaskService();
+  const task = useTaskClient();
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (data: CreateTaskInput) => task.create(data),
@@ -47,7 +47,7 @@ export function useCreateTask() {
 }
 
 export function useUpdateTask() {
-  const task = useTaskService();
+  const task = useTaskClient();
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: ({ id, data }: { id: string; data: UpdateTaskInput }) => task.update(id, data),
@@ -59,7 +59,7 @@ export function useUpdateTask() {
 }
 
 export function useRemoveTask() {
-  const task = useTaskService();
+  const task = useTaskClient();
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (id: string) => task.remove(id),
@@ -70,7 +70,7 @@ export function useRemoveTask() {
 }
 
 export function useAbortTask() {
-  const task = useTaskService();
+  const task = useTaskClient();
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (id: string) => task.abort(id),
@@ -81,7 +81,7 @@ export function useAbortTask() {
 }
 
 export function useStreamTask() {
-  const task = useTaskService();
+  const task = useTaskClient();
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: ({ id, content }: { id: string; content: string }) => task.stream(id, content),

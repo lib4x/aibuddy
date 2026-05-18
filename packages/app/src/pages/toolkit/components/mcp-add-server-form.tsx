@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { SegmentedControl } from "@/components/ui/segmented-control";
-import { useMcpService } from "@/context/service-context";
+import { useMcpClient } from "@/context/service-context";
 
 import { DynamicKvList, DynamicList, genId, type KvItem, type ListItem } from "./mcp-dynamic-fields";
 
@@ -196,7 +196,7 @@ function TransportFields({ form, disabled }: { form: ReturnType<typeof useTransp
 // ============================================================================
 
 function useTestConnection() {
-  const mcp = useMcpService();
+  const mcp = useMcpClient();
   const [testing, setTesting] = useState(false);
   const [testResult, setTestResult] = useState<{ success: boolean; tools?: string[]; error?: string } | null>(null);
 

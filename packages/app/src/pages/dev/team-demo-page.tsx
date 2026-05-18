@@ -52,9 +52,30 @@ const SPAWN_OUTPUT = {
   teamId: TEAM_ID,
   name: "Code Review Team",
   members: [
-    { id: "m-001", name: "SecurityReviewer", agentType: "research", status: "idle" },
-    { id: "m-002", name: "PerfAnalyzer", agentType: "coding", status: "idle" },
-    { id: "m-003", name: "TestReviewer", agentType: "general", status: "spawning" },
+    {
+      id: "m-001",
+      name: "SecurityReviewer",
+      agentType: "research",
+      status: "idle",
+      taskId: "t-001",
+      taskTitle: "Audit authentication flow for vulnerabilities",
+    },
+    {
+      id: "m-002",
+      name: "PerfAnalyzer",
+      agentType: "coding",
+      status: "idle",
+      taskId: "t-002",
+      taskTitle: "Profile request handlers for latency regressions",
+    },
+    {
+      id: "m-003",
+      name: "TestReviewer",
+      agentType: "general",
+      status: "spawning",
+      taskId: "t-003",
+      taskTitle: "Inspect new test coverage for missing edge cases",
+    },
   ],
 };
 
@@ -131,7 +152,10 @@ function SimControls() {
         updateTask(TEAM_ID, "t-005", { status: "in_progress", assignedTo: "m-003" });
         updateMember(TEAM_ID, "m-001", { status: "done" });
         updateMember(TEAM_ID, "m-003", { status: "working", currentTaskId: "t-005" });
-        updateTask(TEAM_ID, "t-005", { status: "completed", resultSummary: "Final report delivered (skipped t-004 branch)" });
+        updateTask(TEAM_ID, "t-005", {
+          status: "completed",
+          resultSummary: "Final report delivered (skipped t-004 branch)",
+        });
         updateMember(TEAM_ID, "m-003", { status: "done", currentTaskId: undefined });
         updateTeam(TEAM_ID, { pendingMessages: 0 });
         break;

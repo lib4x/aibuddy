@@ -105,7 +105,7 @@
   <!-- 3a: 流内准备 -->
   <text x="56" y="324" dominant-baseline="central" font-size="10" font-weight="600" class="text-primary">流内准备 — 客户端看到状态事件（AGENT_INIT → BUILDING → CONTEXT → MCP）</text>
   <text x="56" y="344" dominant-baseline="central" font-size="10" class="text-primary">ZapvolContext 解析 → scheduleTitle（fire-and-forget）</text>
-  <text x="56" y="362" dominant-baseline="central" font-size="10" class="text-primary">resolveAgentSetup（5 路并行：tier / keys / config / subagents / sandbox.ensureReady）</text>
+  <text x="56" y="362" dominant-baseline="central" font-size="10" class="text-primary">buildAgentSetup（5 路并行：tier / keys / config / subagents / sandbox.ensureReady）</text>
   <text x="56" y="380" dominant-baseline="central" font-size="10" class="text-primary">setupTeamForLead → createCompactionDeps → memorySandbox → connectMcpTools</text>
 
   <!-- 分隔线 -->

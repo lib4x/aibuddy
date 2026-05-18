@@ -1,7 +1,7 @@
 import type { Schedule, ScheduleRun } from "@zapvol/common";
-import type { CreateScheduleData, PreviewCronData, ScheduleService, UpdateScheduleData } from "@zapvol/app";
+import type { CreateScheduleData, PreviewCronData, ScheduleClient, UpdateScheduleData } from "@zapvol/app";
 
-export function createScheduleService(): ScheduleService {
+export function createScheduleClient(): ScheduleClient {
   return {
     list: (): Promise<Schedule[]> => window.electron.invoke("schedule:list"),
 

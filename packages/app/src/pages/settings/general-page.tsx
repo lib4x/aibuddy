@@ -12,7 +12,7 @@ import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/in
 import { Label } from "@/components/ui/label";
 import { ScrollAreaShadow } from "@/components/ui/scroll-area-shadow";
 import { Separator } from "@/components/ui/separator";
-import { useUserService } from "@/context/service-context";
+import { useUserClient } from "@/context/service-context";
 import { useSession } from "@/hooks/use-auth";
 
 const LINKED_ACCOUNTS: Array<{ name: string; icon: string; color?: string }> = [
@@ -23,7 +23,7 @@ const LINKED_ACCOUNTS: Array<{ name: string; icon: string; color?: string }> = [
 export function GeneralPage() {
   const { t } = useTranslation("settings");
   const { data: user } = useSession();
-  const userService = useUserService();
+  const userClient = useUserClient();
   const queryClient = useQueryClient();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [isUploading, setIsUploading] = useState(false);
@@ -38,7 +38,7 @@ export function GeneralPage() {
 
     setIsUploading(true);
     try {
-      await userService.uploadAvatar(file);
+      await userClient.uploadAvatar(file);
       void queryClient.invalidateQueries({ queryKey: ["auth", "session"] });
     } finally {
       setIsUploading(false);

@@ -274,7 +274,7 @@ Each node listed by phase: when it appears, who consumes it, when it is released
 #### `sandbox` (task)
 
 - **② Born** — local `const sandbox = new NodeSandbox(taskId)`, **not** a session field
-- **③ Used** — passed into `ZapvolContext`, `resolveAgentSetup`, `createCompactionDeps`; engine derives its own storage
+- **③ Used** — passed into `ZapvolContext`, `buildAgentSetup`, `createCompactionDeps`; engine derives its own storage
   from `context.sandbox`
 - **③ Released** — orchestrator drops reference; still reachable via `context.sandbox` for agent stream and background
   jobs

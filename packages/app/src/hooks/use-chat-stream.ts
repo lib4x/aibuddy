@@ -194,9 +194,8 @@ export function useChatStream(conversationId: string | undefined) {
   const [state, dispatch] = useReducer(reducer, initialState);
   const queryClient = useQueryClient();
   const prevStatusRef = useRef<WsStatus>(wsStatus);
-  // Team state sinks — feeds teamStore from WS events so TeamPanel can mirror
-  // backend transitions in real time, independently of team_status invocations.
-  // useTeamActions uses useShallow so these references are stable across renders.
+  // Team store sinks for the team:* WS cases below — mirror backend
+  // transitions independently of team_status invocations.
   const { replaceMemberParts, updateTask, updateMember, updateTeam } = useTeamActions();
 
   // Stream session ref — holds the ReadableStream controller for the active

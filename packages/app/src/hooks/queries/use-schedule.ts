@@ -2,13 +2,13 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import type { CreateScheduleData, PreviewCronData, UpdateScheduleData } from "@/contracts/schedule.contract";
 
-import { useScheduleService } from "../../context/service-context";
+import { useScheduleClient } from "../../context/service-context";
 
 /** 5s — drain promises typically settle within seconds for short tasks; no point hammering the API. */
 const RUNNING_POLL_MS = 5000;
 
 export function useScheduleList() {
-  const schedule = useScheduleService();
+  const schedule = useScheduleClient();
   return useQuery({
     queryKey: ["schedule", "list"],
     queryFn: () => schedule.list(),
@@ -19,7 +19,7 @@ export function useScheduleList() {
 }
 
 export function useScheduleDetail(id: string | undefined) {
-  const schedule = useScheduleService();
+  const schedule = useScheduleClient();
   return useQuery({
     queryKey: ["schedule", "detail", id],
     queryFn: () => schedule.get(id as string),
@@ -29,7 +29,7 @@ export function useScheduleDetail(id: string | undefined) {
 }
 
 export function useCreateSchedule() {
-  const schedule = useScheduleService();
+  const schedule = useScheduleClient();
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (data: CreateScheduleData) => schedule.create(data),
@@ -40,7 +40,7 @@ export function useCreateSchedule() {
 }
 
 export function useUpdateSchedule() {
-  const schedule = useScheduleService();
+  const schedule = useScheduleClient();
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: ({ id, data }: { id: string; data: UpdateScheduleData }) => schedule.update(id, data),
@@ -52,7 +52,7 @@ export function useUpdateSchedule() {
 }
 
 export function useToggleSchedule() {
-  const schedule = useScheduleService();
+  const schedule = useScheduleClient();
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: ({ id, enabled }: { id: string; enabled: boolean }) => schedule.toggle(id, enabled),
@@ -64,7 +64,7 @@ export function useToggleSchedule() {
 }
 
 export function useRemoveSchedule() {
-  const schedule = useScheduleService();
+  const schedule = useScheduleClient();
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (id: string) => schedule.remove(id),
@@ -75,7 +75,7 @@ export function useRemoveSchedule() {
 }
 
 export function useRunScheduleNow() {
-  const schedule = useScheduleService();
+  const schedule = useScheduleClient();
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (id: string) => schedule.runNow(id),
@@ -90,14 +90,14 @@ export function useRunScheduleNow() {
 }
 
 export function usePreviewCron() {
-  const schedule = useScheduleService();
+  const schedule = useScheduleClient();
   return useMutation({
     mutationFn: (data: PreviewCronData) => schedule.preview(data),
   });
 }
 
 export function useScheduleRuns(id: string | undefined, options?: { limit?: number; offset?: number }) {
-  const schedule = useScheduleService();
+  const schedule = useScheduleClient();
   return useQuery({
     queryKey: ["schedule", "runs", id, options?.limit ?? 50, options?.offset ?? 0],
     queryFn: () => schedule.listRuns(id as string, options),

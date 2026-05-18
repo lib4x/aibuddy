@@ -54,48 +54,10 @@ function EmptyState({ icon, messageKey }: { icon: string; messageKey: string }) 
   );
 }
 
-function ChatItem({ chat, isActive, onSelect }: { chat: ChatConversation; isActive: boolean; onSelect: () => void }) {
-  const displayName = chat.name ?? chat.otherMember?.name ?? "Direct message";
-  const showUnread = chat.unreadCount > 0;
-
-  return (
-    <SidebarMenuItem className="min-w-0">
-      <SidebarMenuButton
-        size="sm"
-        isActive={isActive}
-        onClick={onSelect}
-        className={cn(COLLAPSED_BUTTON_CLS)}
-        tooltip={displayName}
-      >
-        <AgentAvatar
-          size="sm"
-          name={displayName}
-          avatar={chat.avatar ?? chat.otherMember?.avatar ?? null}
-          flat
-          className="shrink-0"
-        />
-        <span
-          className={cn(
-            "min-w-0 flex-1 truncate text-xs group-data-[collapsible=icon]:hidden",
-            showUnread && !chat.isMuted ? "font-semibold" : "font-normal",
-          )}
-        >
-          {displayName}
-        </span>
-        {showUnread && (
-          <Badge
-            variant={chat.isMuted ? "secondary" : "default"}
-            className="h-4 min-w-4 shrink-0 rounded-full px-1 text-[10px] group-data-[collapsible=icon]:hidden"
-          >
-            {chat.unreadCount}
-          </Badge>
-        )}
-      </SidebarMenuButton>
-    </SidebarMenuItem>
-  );
-}
-
-function ChannelItem({
+// Channel "#topic" vs. DM "Alice" diverge only on leading glyph + tooltip
+// prefix + name fallback chain — the rest (unread badge, font-weight, mute
+// styling, sidebar collapse behavior) is identical.
+function ChatListItem({
   chat,
   isActive,
   onSelect,
@@ -104,7 +66,11 @@ function ChannelItem({
   isActive: boolean;
   onSelect: () => void;
 }) {
-  const displayName = chat.name ?? chat.slug ?? "channel";
+  const isChannel = chat.type === "channel";
+  const displayName = isChannel
+    ? (chat.name ?? chat.slug ?? "channel")
+    : (chat.name ?? chat.otherMember?.name ?? "Direct message");
+  const tooltip = isChannel ? `#${chat.slug ?? displayName}` : displayName;
   const showUnread = chat.unreadCount > 0;
 
   return (
@@ -114,9 +80,19 @@ function ChannelItem({
         isActive={isActive}
         onClick={onSelect}
         className={cn(COLLAPSED_BUTTON_CLS)}
-        tooltip={`#${chat.slug ?? displayName}`}
+        tooltip={tooltip}
       >
-        <Icon icon="mdi:pound" className="text-muted-foreground size-4 shrink-0" />
+        {isChannel ? (
+          <Icon icon="mdi:pound" className="text-muted-foreground size-4 shrink-0" />
+        ) : (
+          <AgentAvatar
+            size="sm"
+            name={displayName}
+            avatar={chat.avatar ?? chat.otherMember?.avatar ?? null}
+            flat
+            className="shrink-0"
+          />
+        )}
         <span
           className={cn(
             "min-w-0 flex-1 truncate text-xs group-data-[collapsible=icon]:hidden",
@@ -228,7 +204,7 @@ export function ChatSidebar() {
                   {channels.length > 0 ? (
                     <SidebarMenu className="gap-0.5">
                       {channels.map((chat) => (
-                        <ChannelItem
+                        <ChatListItem
                           key={chat.id}
                           chat={chat}
                           isActive={pathname === `/chats/${chat.id}`}
@@ -252,7 +228,7 @@ export function ChatSidebar() {
                 <SidebarGroupContent>
                   <SidebarMenu className="gap-0.5">
                     {directs.map((chat) => (
-                      <ChatItem
+                      <ChatListItem
                         key={chat.id}
                         chat={chat}
                         isActive={pathname === `/chats/${chat.id}`}

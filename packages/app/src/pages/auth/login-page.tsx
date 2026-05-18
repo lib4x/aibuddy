@@ -7,7 +7,7 @@ import { Separator } from "@/components/ui/separator";
 import githubLogo from "@/assets/logos/github.svg";
 import googleLogo from "@/assets/logos/google.svg";
 import { useRouter } from "@/context/router-context";
-import { useAuthService } from "@/context/service-context";
+import { useAuthClient } from "@/context/service-context";
 import { useLogin } from "@/hooks/use-auth";
 
 /** Restrict returnUrl to relative paths on this origin to avoid open-redirect abuse. */
@@ -24,7 +24,7 @@ export function LoginPage() {
   const { t } = useTranslation("auth");
   const { navigate, Link } = useRouter();
   const login = useLogin();
-  const auth = useAuthService();
+  const auth = useAuthClient();
 
   const handleSubmit = async (formData: FormData) => {
     const email = formData.get("email") as string;

@@ -207,4 +207,4 @@ export function createChatService(repo: ChatRepository, log: Logger = noopLogger
   };
 }
 
-export type ChatServiceInstance = ReturnType<typeof createChatService>;
+export type ChatService = ReturnType<typeof createChatService>;

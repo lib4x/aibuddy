@@ -118,20 +118,20 @@ loop-bearing tool is filtered out of the main agent's loadout via `INTERNAL_ONLY
 1. Register the underlying tool in `init-tools.ts` as normal (Phase 2 above).
 2. Create `packages/backend/src/agent/subagents/{name}-subagent.ts` exporting:
    - `SUBAGENT_TYPE` slug (e.g. `"browser"`)
-   - Resolver `resolve{Name}Subagent(deps)` that returns a `SubagentDefinition | null`. The tier's `allowedTools` list
-     is the gate — return null if the tier's gate tool is absent.
+   - Factory `create{Name}Subagent(deps)` that returns a `SubagentDefinition | null`. The tier's `allowedTools` list is
+     the gate — return null if the tier's gate tool is absent.
    - `{NAME}_SUBAGENT_INSTRUCTIONS` — **role-specific** guidance only: identity, delivery contract (`complete` shape),
      terminal-error escalation. Do NOT duplicate tool-level reference material that the tool's own `BROWSER_TOOL_PROMPT`
      (or equivalent) already covers.
-3. Register the resolver in `subagents/index.ts`:
-   - Add to `resolveBuiltInSubagents()`
+3. Register the factory in `subagents/index.ts`:
+   - Add to `createBuiltInSubagents()`
    - Add the tool key to `INTERNAL_ONLY_TOOLS_SET` (so it's stripped from main-agent loadouts)
    - Add the subagent type to `BUILT_IN_SUBAGENT_TYPES` (so DB `agents` rows with the same slug are skipped with a
      warning instead of shadowing the built-in)
 4. No Phase 3 / 4 / 5 changes are needed beyond the underlying tool's own registration. The `task` tool already
    auto-exposes any registered subagent type.
 5. Rollback: add a feature flag check inside the subagents module (e.g. `ENABLE_BUILTIN_XXX_SUBAGENT`). When off,
-   `resolveBuiltInSubagents` returns `[]` AND `INTERNAL_ONLY_TOOLS_SET` is effectively empty — main agent regains direct
+   `createBuiltInSubagents` returns `[]` AND `INTERNAL_ONLY_TOOLS_SET` is effectively empty — main agent regains direct
    tool access as the pre-change fallback.
 
 **Prompt split** (critical — avoids 2× bloat):

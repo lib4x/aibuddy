@@ -7,14 +7,14 @@
  * this round's new runtime compressions — so id history accumulates across
  * rounds instead of being overwritten.
  *
- * See `createCheckpointCapture` doc in `agent-round.ts` for the full rationale.
+ * See `createCheckpointCapture` doc in `run-agent-loop.ts` for the full rationale.
  */
 
 import { describe, expect, it } from "vitest";
 
-import { createCheckpointCapture } from "../agent-round";
 import { createStepCompactor } from "../compaction/step-compactor";
 import type { CompactionDeps } from "../compaction/types";
+import { createCheckpointCapture } from "../run-agent-loop";
 import { EMPTY_COMPACTION_CHECKPOINT, type CompactionCheckpoint } from "../types";
 
 function createDeps(): CompactionDeps {

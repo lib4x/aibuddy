@@ -7,6 +7,8 @@
  * All messages are JSON-encoded with a `type` discriminator.
  */
 
+import type { TeamChangeType } from "./team";
+
 // ============================================================================
 // Client → Server
 // ============================================================================
@@ -286,14 +288,7 @@ export interface WsTeamMemberPart {
 export interface WsTeamStateUpdate {
   type: "team:state-update";
   teamId: string;
-  kind:
-    | "task_created"
-    | "task_claimed"
-    | "task_completed"
-    | "task_failed"
-    | "member_status_changed"
-    | "team_dissolved"
-    | "mail_sent";
+  kind: TeamChangeType;
   /** Task id for task_* kinds. */
   taskId?: string;
   /** Member id for member_status_changed; also the new assignee for task_claimed. */

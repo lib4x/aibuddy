@@ -17,11 +17,11 @@ import {
   AppError,
   createScheduleFireHandler,
   createScheduleService,
-  resolveScheduleFireTarget,
+  pickScheduleFireTarget,
   type ScheduleFireHandler,
   type Scheduler,
-  type ScheduleServiceInstance,
-  type TaskServiceInstance,
+  type ScheduleService,
+  type TaskService,
 } from "@zapvol/backend";
 
 import { createLogger } from "@/lib/logger";
@@ -50,7 +50,7 @@ function createNoopScheduler(): Scheduler {
 }
 
 export interface ScheduleSubsystem {
-  service: ScheduleServiceInstance;
+  service: ScheduleService;
   fireHandler: ScheduleFireHandler;
   scheduler: Scheduler;
   /** Boot reconcile + start fire runner. Idempotent. */
@@ -61,7 +61,7 @@ export interface ScheduleSubsystem {
 
 interface BuildDeps {
   db: Database;
-  taskService: TaskServiceInstance;
+  taskService: TaskService;
   taskOrchestrator: TaskOrchestrator;
   hasQuota?: (userId: string) => Promise<boolean>;
 }
@@ -80,7 +80,7 @@ export function buildScheduleSubsystem(deps: BuildDeps): ScheduleSubsystem {
     log,
     hasQuota: deps.hasQuota,
     runAction: async (input) => {
-      const { targetTaskId, message } = await resolveScheduleFireTarget(deps.taskService, input);
+      const { targetTaskId, message } = await pickScheduleFireTarget(deps.taskService, input);
       const stubUser = buildSystemAuthUser(input.userId);
 
       // 仅 new_task 路径下 task 是新建的;continuation 路径复用 parentTaskId,无需通知。

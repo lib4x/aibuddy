@@ -95,7 +95,7 @@ automatically adapt to different sandbox providers.
 
 ## Assembly Pipeline
 
-The `promptRegistry.resolve()` method orchestrates assembly in strict order:
+The `promptRegistry.build()` method orchestrates assembly in strict order:
 
 ```
 [1] MAIN_PROMPT or TASK_PROMPT (L1 — selected by `kind`)

@@ -6,7 +6,7 @@
  * via tool_search and controls which tools are visible to the model via Vercel AI
  * SDK's `activeTools` filtering.
  *
- * The discovery state is ephemeral — created per `runAgentRound` call and not
+ * The discovery state is ephemeral — created per `startAgentRound` call and not
  * persisted across rounds. On subsequent rounds, the model can re-discover tools
  * via tool_search (typically guided by prior tool_call/tool_result in history).
  */

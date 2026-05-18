@@ -1,7 +1,7 @@
 import type { ApiKeyInfo, ApiKeyInput } from "@zapvol/common";
-import type { ApiKeyService } from "@zapvol/app";
+import type { ApiKeyClient } from "@zapvol/app";
 
-export function createApiKeyService(): ApiKeyService {
+export function createApiKeyClient(): ApiKeyClient {
   return {
     list: (): Promise<ApiKeyInfo[]> => window.electron.invoke("apiKey:list"),
 

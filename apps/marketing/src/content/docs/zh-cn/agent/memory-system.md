@@ -218,7 +218,7 @@ defer(
 ### 启动时：MEMORY.md 索引注入
 
 每次 agent 执行前，`memoryService.loadIndex()` 读取 MEMORY.md（截断至 200 行 / 25KB），通过
-`promptRegistry.resolve({ memory })` 注入 system prompt：
+`promptRegistry.build({ memory })` 注入 system prompt：
 
 ```
 [System Prompt]

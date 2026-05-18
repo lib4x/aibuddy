@@ -19,6 +19,8 @@ import { ipcMain, type BrowserWindow } from "electron";
 import type { ReceivedMessageInput, ZapvolMessage } from "@zapvol/common";
 import { AgentStateKey, DataPartEvent, extractContentForTitle, receivedMessageSchema } from "@zapvol/common";
 import {
+  addBaselineReminder,
+  applyContextWorkspace,
   createBrowserBridgeFromPool,
   createCompactionDeps,
   createInlineJobQueue,
@@ -30,21 +32,21 @@ import {
   initToolRegistry,
   isContextLengthError,
   NodeSandbox,
-  runAgentRound,
+  startAgentRound,
   toUIMessageStream,
   zapvolContextSchema,
-  type AgentConfigServiceInstance,
-  type ApiKeyServiceInstance,
+  type AgentConfigService,
+  type ApiKeyService,
   type BrowserBridgePool,
   type CompactionCheckpoint,
   type CompactionDeps,
   type JobQueue,
-  type KanbanServiceInstance,
+  type KanbanService,
   type Logger,
   type StepUsageData,
   type StreamWriter,
-  type TaskServiceInstance,
-  type TitleServiceInstance,
+  type TaskService,
+  type TitleService,
 } from "@zapvol/backend";
 
 const LOCAL_USER = "local-user";
@@ -111,12 +113,12 @@ async function pipeStreamToRenderer(stream: ReadableStream<Uint8Array>, win: Bro
 }
 
 export function registerAgentHandlers(
-  taskService: TaskServiceInstance,
-  titleService: TitleServiceInstance,
-  apiKeyService: ApiKeyServiceInstance,
-  agentConfigService: AgentConfigServiceInstance,
+  taskService: TaskService,
+  titleService: TitleService,
+  apiKeyService: ApiKeyService,
+  agentConfigService: AgentConfigService,
   browserBridgePool: BrowserBridgePool,
-  kanbanService: KanbanServiceInstance,
+  kanbanService: KanbanService,
   log: Logger,
   getWindow: () => BrowserWindow | null,
 ) {
@@ -176,7 +178,7 @@ export function registerAgentHandlers(
 
         const memorySandbox = new NodeSandbox(undefined, getMemoryWorkspace(LOCAL_USER));
         const [agentConfig] = await Promise.all([
-          agentConfigService.resolveAgentConfig(LOCAL_USER, desktopTier, modelSlug, modelProvider),
+          agentConfigService.buildAgentConfig(LOCAL_USER, desktopTier, modelSlug, modelProvider),
           sandbox.ensureReady(),
           memorySandbox.ensureReady(),
         ]);
@@ -195,16 +197,19 @@ export function registerAgentHandlers(
               taskId,
               userId: LOCAL_USER,
               sandbox,
-              memorySandbox,
               writer: streamWriter,
-              browserBridge: createBrowserBridgeFromPool(browserBridgePool, LOCAL_USER),
-              kanbanService,
+              toolDeps: {
+                memorySandbox,
+                browserBridge: createBrowserBridgeFromPool(browserBridgePool, LOCAL_USER),
+                kanbanService,
+              },
             });
             contextRef = context;
             // Transient — same reasoning as task-orchestrator.ts: no client consumer,
             // and persisting it materializes an empty assistant bubble that pushes
             // the thinking indicator's position around. See server-side comment for details.
             context.writeTransient(DataPartEvent.AGENT_INIT, {});
+            addBaselineReminder(context);
 
             // Title generation (fire-and-forget, first message only) — module-level
             // emitter ensures the Promise callback can't pin context / uiMessages.
@@ -213,7 +218,7 @@ export function registerAgentHandlers(
               emitTitleWhenReady(titleService.generateTitle(taskId, firstText), taskId, streamWriter);
             }
 
-            context.workspace = sandbox.workspace;
+            applyContextWorkspace(context, sandbox);
 
             // Build compaction deps
             compactionDeps = createCompactionDeps({
@@ -231,25 +236,14 @@ export function registerAgentHandlers(
               type: "progress",
             });
 
-            const runResult = await runAgentRound({
+            const runResult = await startAgentRound({
               context,
-              modelId: agentConfig.modelId,
-              maxSteps: agentConfig.maxSteps,
-              toolKeys: agentConfig.toolKeys,
-              stopConditions: agentConfig.stopConditions,
-              providerKey: agentConfig.providerKey,
-              memory: memoryIndex || undefined,
-              // Messages
+              config: agentConfig,
               messages: uiMessages as ZapvolMessage[],
-              assistantMessageId,
-              // Compaction config
-              contextWindow: agentConfig.contextWindow,
-              compactionModelId: agentConfig.compactionModelId,
-              logger: log,
-              // Compaction state (from prior round)
+              memory: memoryIndex || undefined,
               compactionMap,
               checkpoint,
-              // Execution
+              logger: log,
               abortSignal: abortController.signal,
             });
             stepUsagesRef = runResult.stepUsages;
@@ -257,6 +251,12 @@ export function registerAgentHandlers(
             // ref, runResult / StreamTextResult / stepCompactor become unreachable and
             // can be GC'd.
             captureCheckpoint = runResult.captureCheckpoint;
+
+            // agent.stream() 已发起,等 LLM 首字节。
+            context.writeTransient(DataPartEvent.AGENT_STATE, {
+              text: AgentStateKey.AGENT_RUNNING,
+              type: "progress",
+            });
 
             const uiStream = toUIMessageStream(runResult.agentStream, {
               context,
@@ -324,14 +324,14 @@ export function registerAgentHandlers(
               );
 
               // Memory extraction (background)
-              if (contextRef?.memorySandbox && compactionDeps) {
+              if (contextRef?.toolDeps.memorySandbox && compactionDeps) {
                 jobQueue.enqueue(
                   "memory.extract",
                   { taskId, userId: LOCAL_USER, assistantMessageId: assistantMessage.id },
                   () =>
                     extractMemories({
                       messages: messages as ZapvolMessage[],
-                      memorySandbox: contextRef!.memorySandbox!,
+                      memorySandbox: contextRef!.toolDeps.memorySandbox!,
                       createModel: compactionDeps!.createModel,
                       compactionModelId: compactionDeps!.compactionModelId,
                       log,

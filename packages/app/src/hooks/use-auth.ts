@@ -1,10 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { clearAuthToken } from "../api/auth-token";
-import { useAuthService } from "../context/service-context";
+import { useAuthClient } from "../context/service-context";
 
 export function useSession() {
-  const auth = useAuthService();
+  const auth = useAuthClient();
   return useQuery({
     queryKey: ["auth", "session"],
     queryFn: () => auth.getSession(),
@@ -14,7 +14,7 @@ export function useSession() {
 }
 
 export function useLogin() {
-  const auth = useAuthService();
+  const auth = useAuthClient();
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (credentials: { email: string; password: string }) => auth.login(credentials),
@@ -25,7 +25,7 @@ export function useLogin() {
 }
 
 export function useRegister() {
-  const auth = useAuthService();
+  const auth = useAuthClient();
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (data: { email: string; password: string; username?: string; name?: string }) => auth.register(data),
@@ -36,21 +36,21 @@ export function useRegister() {
 }
 
 export function useForgotPassword() {
-  const auth = useAuthService();
+  const auth = useAuthClient();
   return useMutation({
     mutationFn: (email: string) => auth.forgotPassword(email),
   });
 }
 
 export function useResetPassword() {
-  const auth = useAuthService();
+  const auth = useAuthClient();
   return useMutation({
     mutationFn: ({ token, password }: { token: string; password: string }) => auth.resetPassword(token, password),
   });
 }
 
 export function useLogout() {
-  const auth = useAuthService();
+  const auth = useAuthClient();
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: () => auth.logout(),

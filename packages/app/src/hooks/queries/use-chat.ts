@@ -2,10 +2,10 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import type { AddChannelMemberData, CreateChannelData, UpdateChannelData } from "@/contracts/chat.contract";
 
-import { useChatService } from "../../context/service-context";
+import { useChatClient } from "../../context/service-context";
 
 export function useChatList() {
-  const chat = useChatService();
+  const chat = useChatClient();
   return useQuery({
     queryKey: ["chat", "list"],
     queryFn: () => chat.listChats(),
@@ -13,7 +13,7 @@ export function useChatList() {
 }
 
 export function useChat(id: string) {
-  const chat = useChatService();
+  const chat = useChatClient();
   return useQuery({
     queryKey: ["chat", "detail", id],
     queryFn: () => chat.getChat(id),
@@ -22,7 +22,7 @@ export function useChat(id: string) {
 }
 
 export function useChatMessages(chatId: string, limit?: number) {
-  const chat = useChatService();
+  const chat = useChatClient();
   return useQuery({
     queryKey: ["chat", "messages", chatId, limit],
     queryFn: () => chat.getHistory(chatId, limit),
@@ -31,7 +31,7 @@ export function useChatMessages(chatId: string, limit?: number) {
 }
 
 export function useCreateChat() {
-  const chat = useChatService();
+  const chat = useChatClient();
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (data?: { type?: "direct" | "group"; name?: string; agentId?: string }) => chat.createChat(data),
@@ -42,7 +42,7 @@ export function useCreateChat() {
 }
 
 export function useDeleteChat() {
-  const chat = useChatService();
+  const chat = useChatClient();
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (id: string) => chat.deleteChat(id),
@@ -53,7 +53,7 @@ export function useDeleteChat() {
 }
 
 export function useSendMessage() {
-  const chat = useChatService();
+  const chat = useChatClient();
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: ({ chatId, content }: { chatId: string; content: string }) => chat.sendMessage(chatId, content),
@@ -67,7 +67,7 @@ export function useSendMessage() {
 // ─── Channels ─────────────────────────────────────────────────────────────
 
 export function useCreateChannel() {
-  const chat = useChatService();
+  const chat = useChatClient();
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (data: CreateChannelData) => chat.createChannel(data),
@@ -78,7 +78,7 @@ export function useCreateChannel() {
 }
 
 export function useUpdateChannel() {
-  const chat = useChatService();
+  const chat = useChatClient();
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: ({ channelId, data }: { channelId: string; data: UpdateChannelData }) =>
@@ -91,7 +91,7 @@ export function useUpdateChannel() {
 }
 
 export function useChannelMembers(channelId: string) {
-  const chat = useChatService();
+  const chat = useChatClient();
   return useQuery({
     queryKey: ["chat", "members", channelId],
     queryFn: () => chat.listMembers(channelId),
@@ -100,7 +100,7 @@ export function useChannelMembers(channelId: string) {
 }
 
 export function useAddChannelMember() {
-  const chat = useChatService();
+  const chat = useChatClient();
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: ({ channelId, data }: { channelId: string; data: AddChannelMemberData }) =>
@@ -115,7 +115,7 @@ export function useAddChannelMember() {
 }
 
 export function useRemoveChannelMember() {
-  const chat = useChatService();
+  const chat = useChatClient();
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: ({ channelId, target }: { channelId: string; target: { userId: string } | { agentId: string } }) =>

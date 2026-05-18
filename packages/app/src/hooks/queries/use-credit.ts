@@ -1,9 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
 
-import { useCreditService } from "../../context/service-context";
+import { useCreditClient } from "../../context/service-context";
 
 export function useCreditBalance() {
-  const credit = useCreditService();
+  const credit = useCreditClient();
   return useQuery({
     queryKey: ["credit", "balance"],
     queryFn: () => credit.getBalance(),
@@ -11,7 +11,7 @@ export function useCreditBalance() {
 }
 
 export function useCreditHistory(limit?: number) {
-  const credit = useCreditService();
+  const credit = useCreditClient();
   return useQuery({
     queryKey: ["credit", "history", limit],
     queryFn: () => credit.getHistory(limit),
@@ -19,7 +19,7 @@ export function useCreditHistory(limit?: number) {
 }
 
 export function useSubscription() {
-  const credit = useCreditService();
+  const credit = useCreditClient();
   return useQuery({
     queryKey: ["credit", "subscription"],
     queryFn: () => credit.getSubscription(),

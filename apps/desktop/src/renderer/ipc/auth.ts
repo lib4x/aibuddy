@@ -1,5 +1,5 @@
 import type { User } from "@zapvol/common";
-import type { AuthService } from "@zapvol/app";
+import type { AuthClient } from "@zapvol/app";
 
 function makeLocalUser(email: string, name?: string): User {
   return {
@@ -15,7 +15,7 @@ function makeLocalUser(email: string, name?: string): User {
   };
 }
 
-export function createAuthService(): AuthService {
+export function createAuthClient(): AuthClient {
   return {
     async login(credentials) {
       // Desktop: validate locally or via API key

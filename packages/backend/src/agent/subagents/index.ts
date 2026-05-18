@@ -19,7 +19,7 @@
  */
 
 import type { SubagentDefinition } from "../types";
-import { BROWSER_SUBAGENT_TYPE, resolveBrowserSubagent } from "./browser-subagent";
+import { BROWSER_SUBAGENT_TYPE, createBrowserSubagent } from "./browser-subagent";
 
 export { BROWSER_SUBAGENT_TYPE, BROWSER_SUBAGENT_INSTRUCTIONS } from "./browser-subagent";
 
@@ -27,6 +27,10 @@ export { BROWSER_SUBAGENT_TYPE, BROWSER_SUBAGENT_INSTRUCTIONS } from "./browser-
 export interface BuiltInSubagentDeps {
   allowedTools: readonly string[];
   defaultModelId: string;
+  /** Context window of `defaultModelId` — runAgentLoop needs it for compaction thresholds. */
+  defaultContextWindow: number;
+  /** Tier-level compaction (cheap) model — shared across all subagents on this tier. */
+  compactionModelId: string;
   maxSteps?: number;
 }
 
@@ -36,10 +40,10 @@ export function builtInSubagentsEnabled(): boolean {
 }
 
 /** Produce every built-in subagent definition applicable to the given tier. */
-export function resolveBuiltInSubagents(deps: BuiltInSubagentDeps): SubagentDefinition[] {
+export function createBuiltInSubagents(deps: BuiltInSubagentDeps): SubagentDefinition[] {
   if (!builtInSubagentsEnabled()) return [];
   return [
-    resolveBrowserSubagent(deps),
+    createBrowserSubagent(deps),
     // Future built-ins slot in here.
   ].filter((x): x is SubagentDefinition => x !== null);
 }

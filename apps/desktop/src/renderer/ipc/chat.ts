@@ -1,9 +1,9 @@
 import type { ChatConversation, ChatConversationDetail, ChatMessageItem } from "@zapvol/common";
-import type { ChatService } from "@zapvol/app";
+import type { ChatClient } from "@zapvol/app";
 
 const channelsUnsupported = () => Promise.reject(new Error("Channels are not supported on desktop"));
 
-export function createChatService(): ChatService {
+export function createChatClient(): ChatClient {
   return {
     listChats: (): Promise<ChatConversation[]> => window.electron.invoke("chat:list"),
     getChat: (id: string): Promise<ChatConversationDetail> => window.electron.invoke("chat:get", id),

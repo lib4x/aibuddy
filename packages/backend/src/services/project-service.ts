@@ -56,4 +56,4 @@ export function createProjectService(repo: ProjectRepository, log: Logger = noop
   };
 }
 
-export type ProjectServiceInstance = ReturnType<typeof createProjectService>;
+export type ProjectService = ReturnType<typeof createProjectService>;

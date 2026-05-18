@@ -167,4 +167,4 @@ export function createMemoryService(deps: { sandbox: ISandbox; log?: Logger }) {
   };
 }
 
-export type MemoryServiceInstance = ReturnType<typeof createMemoryService>;
+export type MemoryService = ReturnType<typeof createMemoryService>;

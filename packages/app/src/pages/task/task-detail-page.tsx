@@ -167,7 +167,7 @@ function TaskDetailContent({
     return new DefaultChatTransport({
       api: `/api/tasks/${id}/messages`,
       credentials: "include",
-      headers: () => {
+      headers: (): Record<string, string> => {
         const token = getAuthToken();
         return token ? { Authorization: `Bearer ${token}` } : {};
       },

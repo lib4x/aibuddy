@@ -129,14 +129,14 @@ export function KanbanGetBoardInline({ part }: ToolInlineComponentProps) {
   );
 }
 
-/** 取卡片在 column field（status）的值，映射到 badgeDotClasses；非 select 字段或缺值返回 muted 色。 */
+/** 取卡片在 column field（status）的值，映射到 badgeDotClasses；只有 badge 字段有 color，其它返回 muted 色。 */
 function statusDotClass(card: KanbanCard, fields: FieldDef[], columnFieldKey: string | undefined): string {
   const fallback = "bg-muted-foreground/30";
   if (!columnFieldKey) return fallback;
   const value = card.values?.[columnFieldKey];
   if (typeof value !== "string") return fallback;
   const def = fields.find((f) => f.key === columnFieldKey);
-  if (!def || (def.type !== "single_select" && def.type !== "badge")) return fallback;
+  if (!def || def.type !== "badge") return fallback;
   const opt = def.options.find((o) => o.value === value);
   return opt ? badgeDotClasses[opt.color] : fallback;
 }

@@ -1,10 +1,10 @@
 import { ipcMain } from "electron";
 
-import type { ChatServiceInstance } from "@zapvol/backend";
+import type { ChatService } from "@zapvol/backend";
 
 const LOCAL_USER = "local-user";
 
-export function registerChatHandlers(chatService: ChatServiceInstance) {
+export function registerChatHandlers(chatService: ChatService) {
   ipcMain.handle("chat:list", async () => {
     return chatService.list(LOCAL_USER);
   });

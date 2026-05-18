@@ -12,7 +12,7 @@
  * `awaitsUser=true` 是 HITL 标记，触发 AgentInput.headerSlot 桥接。
  */
 
-import type { ComponentType, ReactNode } from "react";
+import type { ComponentType, ReactElement, ReactNode } from "react";
 import type { TFunction } from "i18next";
 import {
   Activity,
@@ -220,6 +220,15 @@ export interface ToolMapperContext {
   t: TFunction;
 }
 
+// Heterogeneous registry — each tool's component knows its own output shape
+// (e.g. `ToolComponentProps<FsLsOutput>`), but the registry slot must hold
+// them all uniformly. Function-type properties are strict-contravariant under
+// `strictFunctionTypes`, so a `(props: ToolComponentProps<unknown>) => …`
+// slot rejects a `(props: ToolComponentProps<FsLsOutput>) => …` component.
+// **Method shorthand** (`component?(props): …`) opts the parameter out of
+// strict-function-types, giving the bivariance a heterogeneous registry
+// needs — without `any`. Each component still narrows `part.output` to its
+// real shape internally (`part.output as FsLsOutput`).
 export interface ClientToolConfig {
   name: string;
   icon: ComponentType<{ className?: string }>;
@@ -236,11 +245,11 @@ export interface ClientToolConfig {
   /** T2 data mapper. Required when tier === "T2" and no `component` is provided. */
   toCard?: (part: ZapvolToolPart, ctx: ToolMapperContext) => ToolCardProps;
   /** Component-driven chat-side render. Used by T3 always; by T1/T2 when hooks are needed. */
-  component?: ComponentType<ToolComponentProps>;
+  component?(props: ToolComponentProps): ReactElement | null;
   /** Workspace/right-panel rich view. Required when expand === "panel". */
-  panelComponent?: ComponentType<ToolComponentProps>;
+  panelComponent?(props: ToolComponentProps): ReactElement | null;
   /** HITL compact controls rendered into AgentInput.headerSlot. Used with awaitsUser=true. */
-  inputControl?: ComponentType<ToolComponentProps>;
+  inputControl?(props: ToolComponentProps): ReactElement | null;
 }
 
 /**

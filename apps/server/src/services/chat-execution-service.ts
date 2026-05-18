@@ -13,13 +13,7 @@
 
 import { createUIMessageStream } from "ai";
 
-import {
-  AgentStateKey,
-  TOOL_NAME_TASK,
-  TOOL_NAME_TEAM,
-  type ChatConversation,
-  type ZapvolMessage,
-} from "@zapvol/common";
+import { AgentStateKey, type ChatConversation, type ZapvolMessage } from "@zapvol/common";
 import {
   AppError,
   createAgentConfigService,
@@ -38,11 +32,8 @@ import {
   extractMemories,
   getMemoryWorkspace,
   isContextLengthError,
-  NEVER_DELEGATE_UNDERSTANDING,
   NodeSandbox,
-  runAgentTurn,
-  TASK_VS_TODOS_ANCHOR,
-  TEAM_TASK_ROUTING_ANCHOR,
+  streamAgentRound,
   type AgentMemberInfo,
   type StepUsageData,
 } from "@zapvol/backend";
@@ -161,11 +152,11 @@ export function createChatExecutionService() {
         })) as ZapvolMessage[];
 
       // Resolve agent config + subagents in parallel (see task-orchestrator's
-      // resolveAgentSetup for reference). Uses the agent's own modelId pref.
+      // buildAgentSetup for reference). Uses the agent's own modelId pref.
       const userTier = await creditService.getUserTier(userId);
       const [agentConfig, subagentDefs] = await Promise.all([
-        agentConfigService.resolveAgentConfig(userId, userTier, targetAgent.modelId ?? undefined),
-        agentConfigService.resolveSubagentDefs(userId, userTier),
+        agentConfigService.buildAgentConfig(userId, userTier, targetAgent.modelId ?? undefined),
+        agentConfigService.buildSubagentDefs(userId, userTier),
       ]);
 
       // Narrow tools to this agent's configured subset (intersect with tier).
@@ -191,19 +182,12 @@ export function createChatExecutionService() {
 
       const mcpTools = await agentConfigService.connectMcpTools(userId, convId);
 
+      // extraInstructions carries channel-level + per-agent customization only.
+      // Cross-tool routing / quality rules are co-located with each tool's own
+      // INSTRUCTIONS block (system-prompt segment) — see task.tool.ts,
+      // team.tool.ts, write-todos.tool.ts.
       const charter = buildChannelCharter(conversation);
-      // Layer-1.5 cross-tool anchors first, then channel charter, then
-      // per-agent persona. Routing axis picks which delegation comparison the
-      // model needs; quality axis (NEVER_DELEGATE_UNDERSTANDING) attaches
-      // whenever any delegation tool is present. Operational details for
-      // each tool live in that tool's Layer-2 prompt, not here.
-      const hasTeam = toolKeys.includes(TOOL_NAME_TEAM);
-      const hasTask = toolKeys.includes(TOOL_NAME_TASK);
-      const routingAnchor =
-        hasTeam && hasTask ? TEAM_TASK_ROUTING_ANCHOR : !hasTeam && hasTask ? TASK_VS_TODOS_ANCHOR : undefined;
-      const qualityAnchor = hasTeam || hasTask ? NEVER_DELEGATE_UNDERSTANDING : undefined;
-      const agentInstructions =
-        [routingAnchor, qualityAnchor, charter, targetAgent.instructions].filter(Boolean).join("\n\n") || undefined;
+      const extraInstructions = [charter, targetAgent.instructions].filter(Boolean).join("\n\n") || undefined;
 
       const streamStartedAt = Date.now();
       const assistantMessageId = agentMessageId;
@@ -213,31 +197,33 @@ export function createChatExecutionService() {
       const uiStream = createUIMessageStream<ZapvolMessage>({
         generateId: () => assistantMessageId,
         execute: async ({ writer }) => {
-          const { stepUsages: usages } = await runAgentTurn({
+          const { stepUsages: usages } = await streamAgentRound({
             taskId: convId,
             userId,
             assistantMessageId,
-            modelId: agentConfig.modelId,
-            maxSteps: agentConfig.maxSteps,
-            toolKeys,
-            stopConditions: agentConfig.stopConditions,
-            providerKey: agentConfig.providerKey,
-            contextWindow: agentConfig.contextWindow,
-            compactionModelId: agentConfig.compactionModelId,
-            mcpTools,
-            agentInstructions,
-            extraReminders,
+
+            // toolKeys 在此 override(tier ∩ agent.tools)
+            config: { ...agentConfig, toolKeys },
+
+            runtime: {
+              sandbox,
+              memorySandbox,
+              browserBridge: createBrowserBridgeFromPool(browserBridgePool, userId),
+              kanbanService,
+              subagentDefs,
+            },
+
             messages: agentMessages,
+            mcpTools,
+            extraInstructions,
+            extraReminders,
             memory: memoryIndex || undefined,
-            sandbox,
-            memorySandbox,
-            browserBridge: createBrowserBridgeFromPool(browserBridgePool, userId),
-            kanbanService,
-            subagentDefs,
+
             writer,
             abortSignal: abortController.signal,
             logger: log,
             createdAt: streamStartedAt,
+
             // App-layer wiring that backend doesn't know about:
             // team-wiring depends on the PG database which lives here.
             onContextReady: (context) => {

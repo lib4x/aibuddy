@@ -85,7 +85,7 @@ L2 的 token 消耗与启用的工具数量成正比 — 一个包含内置工�
 
 ## 组装管线
 
-`promptRegistry.resolve()` 方法按照严格顺序编排组装过程：
+`promptRegistry.build()` 方法按照严格顺序编排组装过程：
 
 ```
 [1] MAIN_PROMPT 或 TASK_PROMPT（L1 — 由 `kind` 选择）

@@ -73,14 +73,14 @@ function AgentLiveView({ chunks }: { chunks: ToolStreamChunk[] }) {
       // Build state by replaying all agent chunks on mount
       return chunks
         .filter((c): c is AgentStreamChunk => c.kind === "agent")
-        .reduce((s, c) => agentLiveReducer(s, c.part as UIMessageChunk), INITIAL_LIVE_STATE);
+        .reduce((s, c) => agentLiveReducer(s, c.data as UIMessageChunk), INITIAL_LIVE_STATE);
     },
   );
 
   // Re-derive state from chunks on each render (chunks array grows via zustand reactivity)
   const liveState = chunks
     .filter((c): c is AgentStreamChunk => c.kind === "agent")
-    .reduce((s, c) => agentLiveReducer(s, c.part as UIMessageChunk), INITIAL_LIVE_STATE);
+    .reduce((s, c) => agentLiveReducer(s, c.data as UIMessageChunk), INITIAL_LIVE_STATE);
 
   const hasContent = liveState.textSegments.length > 0 || liveState.toolCalls.length > 0;
   if (!hasContent) return null;

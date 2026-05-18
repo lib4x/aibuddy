@@ -6,7 +6,7 @@ import { noopLogger } from "../../logger";
 import type { AgentRepository } from "../../repositories/agent-repository";
 
 export function createAgentService(repo: AgentRepository, log: Logger = noopLogger) {
-  async function resolve(idOrSlug: string): Promise<AgentDetail> {
+  async function get(idOrSlug: string): Promise<AgentDetail> {
     const row = await repo.get(idOrSlug);
     if (!row) throw AppError.notFound("Agent not found");
     return row;
@@ -25,9 +25,7 @@ export function createAgentService(repo: AgentRepository, log: Logger = noopLogg
       return repo.listAll();
     },
 
-    async get(idOrSlug: string): Promise<AgentDetail> {
-      return resolve(idOrSlug);
-    },
+    get,
 
     async create(data: {
       slug: string;
@@ -69,14 +67,14 @@ export function createAgentService(repo: AgentRepository, log: Logger = noopLogg
         isActive?: boolean;
       },
     ): Promise<AgentDetail> {
-      const current = await resolve(idOrSlug);
+      const current = await get(idOrSlug);
       const result = await repo.update(current.id, data);
       log.info("agent.updated", { agentId: current.id });
       return result;
     },
 
     async remove(idOrSlug: string): Promise<void> {
-      const current = await resolve(idOrSlug);
+      const current = await get(idOrSlug);
       if (current.isBuiltin) {
         throw AppError.forbidden("Cannot delete built-in agents");
       }
@@ -86,4 +84,4 @@ export function createAgentService(repo: AgentRepository, log: Logger = noopLogg
   };
 }
 
-export type AgentServiceInstance = ReturnType<typeof createAgentService>;
+export type AgentService = ReturnType<typeof createAgentService>;

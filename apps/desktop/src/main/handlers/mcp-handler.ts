@@ -1,11 +1,11 @@
 import { ipcMain } from "electron";
 
 import type { McpTransportConfig } from "@zapvol/common";
-import type { McpServiceInstance } from "@zapvol/backend";
+import type { McpService } from "@zapvol/backend";
 
 const LOCAL_USER = "local-user";
 
-export function registerMcpHandlers(mcpService: McpServiceInstance) {
+export function registerMcpHandlers(mcpService: McpService) {
   ipcMain.handle("mcp:listServers", async () => {
     return mcpService.listServers(LOCAL_USER);
   });

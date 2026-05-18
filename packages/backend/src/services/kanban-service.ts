@@ -200,4 +200,4 @@ export function createKanbanService(repo: KanbanRepository, log: Logger = noopLo
   };
 }
 
-export type KanbanServiceInstance = ReturnType<typeof createKanbanService>;
+export type KanbanService = ReturnType<typeof createKanbanService>;

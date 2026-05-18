@@ -5,7 +5,7 @@ export interface BrowserExtensionPairing {
   serverUrl: string;
 }
 
-export interface BrowserExtensionService {
+export interface BrowserExtensionClient {
   /** Fetch the current user's pairing credentials for the Browser Extension. */
   getPairingToken(): Promise<BrowserExtensionPairing>;
 }

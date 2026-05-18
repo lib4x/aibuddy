@@ -5,8 +5,10 @@
  *   team_create    — Lead creates team + spawns initial members
  *   team_dissolve  — Lead tears down team + aborts member streams
  *   team_task      — task write operations (create / claim / complete)
- *   team_status    — read team-wide state (members + tasks + pendingMessages);
- *                    Lead long-polls, Member is forced to snapshot
+ *   team_status    — read a snapshot of team-wide state (members + tasks +
+ *                    pendingMessages). Snapshot-only on both roles —
+ *                    members and Lead wake on cross-stream events via the
+ *                    team-wake-bridge, not via in-stream long-poll.
  *   team_message   — DM to a member or broadcast
  *
  * Why team_status is separate from team_task: its scope is the whole team
@@ -15,8 +17,7 @@
  * them split makes each tool's purpose unambiguous.
  *
  * Role enforcement lives inside each tool's `execute` (throws on misuse),
- * NOT in the tool set — keeps the tool block stable across roles so prompt-
- * cache structure doesn't drift between Lead and Member contexts.
+ * NOT in the tool set — keeps the tool block stable across roles so prompt-cache structure doesn't drift between Lead and Member contexts.
  */
 
 import { z } from "zod";
@@ -33,14 +34,22 @@ export const teamCreateInputSchema = z.object({
       z.object({
         name: z.string().describe("Member display name (e.g. 'SecurityReviewer')"),
         agentType: z.string().describe("SubagentDefinition.type to use"),
+        title: z
+          .string()
+          .max(120)
+          .describe(
+            "Short title for this member's pre-assigned task — shown in team_status / completion events (e.g. 'Audit auth middleware')",
+          ),
         initialPrompt: z
           .string()
-          .describe("Self-contained prompt for this member — include role, goal, context, scope"),
+          .describe(
+            "Self-contained work brief — used as BOTH the member's first message AND the prompt of the team_task auto-created for them. Pack role + goal + context + scope here.",
+          ),
       }),
     )
     .min(1)
     .max(8)
-    .describe("Team members to spawn (1-8)"),
+    .describe("Team members to spawn (1-8). Each gets a pre-assigned team_task in 'in_progress' status."),
 });
 
 export type TeamCreateInput = z.infer<typeof teamCreateInputSchema>;
@@ -48,7 +57,19 @@ export type TeamCreateInput = z.infer<typeof teamCreateInputSchema>;
 export interface TeamCreateOutput {
   teamId: string;
   name: string;
-  members: Array<{ id: string; name: string; agentType: string; status: string }>;
+  /**
+   * Each entry includes the member row AND the team_task auto-created for it.
+   * Lead receives taskId so it can reference the task in subsequent team_mail
+   * or team_task action=create (e.g. inserting a dependency on a member's task).
+   */
+  members: Array<{
+    id: string;
+    name: string;
+    agentType: string;
+    status: string;
+    taskId: string;
+    taskTitle: string;
+  }>;
 }
 
 // ── team_dissolve ────────────────────────────────────────────────
@@ -64,52 +85,54 @@ export interface TeamDissolveOutput {
   status: "completed";
 }
 
-// ── team_task (discriminated union on `action` — write operations only) ──
+// ── team_task — flat schema, action enum + per-action optional fields ──
+//
+// We avoid z.discriminatedUnion at the root because Anthropic / Bedrock /
+// Vertex require the JSON Schema top-level to be `{ type: "object", ... }`.
+// A root-level discriminated union serializes to `{ anyOf: [...] }` with no
+// top-level type and is rejected with:
+//   "tools.N.custom.input_schema.type: Field required"
+//
+// Trade-off: fields are loose (every field optional). Runtime validation in
+// `team.tool.ts`'s execute() switch enforces which fields are required for
+// each action — same guarantee, just enforced at runtime instead of by Zod.
 
-const teamTaskCreateSchema = z
+export const teamTaskInputSchema = z
   .object({
-    action: z.literal("create"),
-    teamId: z.string().describe("Team to create the task in"),
-    title: z.string().max(120).describe("Short task title"),
-    description: z.string().describe("Detailed task description with all required context"),
+    action: z
+      .enum(["create", "claim", "complete"])
+      .describe(
+        "Which write operation. `create` — Lead or Member adds a task. `claim` — Member only, atomic. `complete` — Member only, submit deliverables.",
+      ),
+
+    // Used by: create, claim. NOT required for complete (taskId is enough).
+    teamId: z.string().optional().describe("Team context. Required for action=create and action=claim."),
+
+    // Used by: claim, complete.
+    taskId: z.string().optional().describe("Existing task id. Required for action=claim and action=complete."),
+
+    // Used by: create.
+    title: z.string().max(120).optional().describe("Short task title. Required for action=create."),
+    prompt: z
+      .string()
+      .optional()
+      .describe("Task brief — what the assignee should do, with all required context. Required for action=create."),
     dependencies: z
       .array(z.string())
       .optional()
-      .default([])
-      .describe("IDs of tasks that must complete first"),
-    assignedTo: z
-      .string()
+      .describe("Task ids that must complete first. Optional, action=create only."),
+    assignedTo: z.string().optional().describe("Member id to pre-assign. Optional, action=create only."),
+
+    // Used by: complete.
+    summary: z.string().optional().describe("1-3 sentence summary of deliverables. Required for action=complete."),
+    artifactPaths: z
+      .array(z.string())
       .optional()
-      .describe("Member ID to pre-assign (leave empty for self-claim)"),
-  })
-  .describe("Create a new task in the team's shared list. Available to both Lead and Members.");
-
-const teamTaskClaimSchema = z
-  .object({
-    action: z.literal("claim"),
-    teamId: z.string().describe("Team context"),
-    taskId: z.string().describe("ID of the claimable task to claim"),
+      .describe("Absolute paths of files produced. Required for action=complete."),
   })
   .describe(
-    "Member: claim an available task. Lead cannot claim (no memberId) — throws if called from Lead.",
+    "Team task write operations. `action` selects the operation; fields are validated at runtime according to action.",
   );
-
-const teamTaskCompleteSchema = z
-  .object({
-    action: z.literal("complete"),
-    taskId: z.string().describe("ID of the task being completed"),
-    summary: z.string().describe("1-3 sentence summary of deliverables"),
-    artifactPaths: z.array(z.string()).describe("Absolute paths of files produced"),
-  })
-  .describe(
-    "Member: submit completed work with summary + artifact paths. Lead doesn't complete tasks — throws if called from Lead.",
-  );
-
-export const teamTaskInputSchema = z.discriminatedUnion("action", [
-  teamTaskCreateSchema,
-  teamTaskClaimSchema,
-  teamTaskCompleteSchema,
-]);
 
 export type TeamTaskInput = z.infer<typeof teamTaskInputSchema>;
 
@@ -125,7 +148,7 @@ export type TeamTaskClaimOutput = {
   action: "claim";
   taskId: string;
   title: string;
-  description: string;
+  prompt: string;
   status: "in_progress";
 };
 
@@ -142,16 +165,6 @@ export type TeamTaskOutput = TeamTaskCreateOutput | TeamTaskClaimOutput | TeamTa
 
 export const teamStatusInputSchema = z.object({
   teamId: z.string().describe("Team to query"),
-  waitForChangeMs: z
-    .number()
-    .int()
-    .min(0)
-    .max(300_000)
-    .optional()
-    .default(30_000)
-    .describe(
-      "Long-poll: block until any team state change (task claimed/completed, member status change, message), or timeout. Pass 0 for an immediate snapshot. Lead default 30000ms — use this to avoid wasteful polling loops. Member calls are forced to 0 (snapshot only) so they don't burn a step waiting.",
-    ),
 });
 
 export type TeamStatusInput = z.infer<typeof teamStatusInputSchema>;
@@ -180,17 +193,17 @@ export interface TeamStatusOutput {
   pendingMessages: number;
 }
 
-// ── team_message ─────────────────────────────────────────────────
+// ── team_mail ────────────────────────────────────────────────────
 
-export const teamMessageInputSchema = z.object({
+export const teamMailInputSchema = z.object({
   teamId: z.string().describe("Team context"),
   to: z.string().describe("Recipient member ID, member name, or 'broadcast'"),
   content: z.string().describe("Message content — be concise and actionable"),
 });
 
-export type TeamMessageInput = z.infer<typeof teamMessageInputSchema>;
+export type TeamMailInput = z.infer<typeof teamMailInputSchema>;
 
-export interface TeamMessageOutput {
+export interface TeamMailOutput {
   delivered: boolean;
   recipientCount: number;
 }
@@ -215,5 +228,5 @@ export const TEAM_TOOL_NAMES = {
   TEAM_DISSOLVE: "team_dissolve",
   TEAM_TASK: "team_task",
   TEAM_STATUS: "team_status",
-  TEAM_MESSAGE: "team_message",
+  TEAM_MAIL: "team_mail",
 } as const;

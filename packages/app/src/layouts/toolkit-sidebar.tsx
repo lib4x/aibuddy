@@ -1,6 +1,6 @@
 import { Icon as IconifyIcon } from "@iconify/react";
 import type { LucideIcon } from "lucide-react";
-import { Key, LayoutGrid, Notebook, Unplug } from "lucide-react";
+import { Key, LayoutGrid, Network, Notebook, Unplug } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import type { McpServer } from "@zapvol/common";

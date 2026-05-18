@@ -1,10 +1,10 @@
 import { ipcMain } from "electron";
 
-import type { CreditServiceInstance } from "@zapvol/backend";
+import type { CreditService } from "@zapvol/backend";
 
 const LOCAL_USER = "local-user";
 
-export function registerCreditHandlers(creditService: CreditServiceInstance) {
+export function registerCreditHandlers(creditService: CreditService) {
   ipcMain.handle("credit:getBalance", async () => {
     return creditService.getBalance(LOCAL_USER);
   });

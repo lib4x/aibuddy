@@ -2,10 +2,10 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import type { ApiKeyInput } from "@zapvol/common";
 
-import { useApiKeyService } from "../../context/service-context";
+import { useApiKeyClient } from "../../context/service-context";
 
 export function useApiKeyList() {
-  const apiKey = useApiKeyService();
+  const apiKey = useApiKeyClient();
   return useQuery({
     queryKey: ["apiKey", "list"],
     queryFn: () => apiKey.list(),
@@ -13,7 +13,7 @@ export function useApiKeyList() {
 }
 
 export function useAddApiKey() {
-  const apiKey = useApiKeyService();
+  const apiKey = useApiKeyClient();
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (input: ApiKeyInput) => apiKey.add(input),
@@ -24,7 +24,7 @@ export function useAddApiKey() {
 }
 
 export function useUpdateApiKey() {
-  const apiKey = useApiKeyService();
+  const apiKey = useApiKeyClient();
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: ({ provider, data }: { provider: string; data: { enabled?: boolean; baseUrl?: string | null } }) =>
@@ -36,7 +36,7 @@ export function useUpdateApiKey() {
 }
 
 export function useRemoveApiKey() {
-  const apiKey = useApiKeyService();
+  const apiKey = useApiKeyClient();
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (provider: string) => apiKey.remove(provider),
@@ -47,7 +47,7 @@ export function useRemoveApiKey() {
 }
 
 export function useValidateApiKey() {
-  const apiKey = useApiKeyService();
+  const apiKey = useApiKeyClient();
   return useMutation({
     mutationFn: (input: ApiKeyInput) => apiKey.validate(input),
   });

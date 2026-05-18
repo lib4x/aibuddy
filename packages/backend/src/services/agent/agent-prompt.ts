@@ -102,4 +102,4 @@ export function createAgentPromptService(repo: AgentPromptRepository, log: Logge
   };
 }
 
-export type AgentPromptServiceInstance = ReturnType<typeof createAgentPromptService>;
+export type AgentPromptService = ReturnType<typeof createAgentPromptService>;

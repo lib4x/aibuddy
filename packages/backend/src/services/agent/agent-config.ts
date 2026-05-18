@@ -3,16 +3,16 @@ import { stepCountIs, type StopCondition, type ToolSet } from "ai";
 import { SUBAGENT_EXCLUDED_TOOLS, type ModelTier } from "@zapvol/common";
 
 import type { ProviderKey } from "../../agent/model";
-import { BUILT_IN_SUBAGENT_TYPES, internalOnlyToolsForMainAgent, resolveBuiltInSubagents } from "../../agent/subagents";
+import { BUILT_IN_SUBAGENT_TYPES, createBuiltInSubagents, internalOnlyToolsForMainAgent } from "../../agent/subagents";
 import { stopOnComplete } from "../../agent/tools/stop-conditions";
 import type { SubagentDefinition } from "../../agent/types";
 import type { McpToolProvider } from "../../infra/mcp-tool-provider";
 import type { Logger } from "../../logger";
 import { noopLogger } from "../../logger";
-import type { ModelServiceInstance } from "../model-service";
-import type { AgentServiceInstance } from "./agent-service";
+import type { ModelService } from "../model-service";
+import type { AgentService } from "./agent-service";
 
-/** Resolved agent runtime config — everything needed to call runAgentRound */
+/** Resolved agent runtime config — everything needed to call startAgentRound */
 export interface AgentRuntimeConfig {
   tier: ModelTier;
   modelId: string;
@@ -27,13 +27,13 @@ export interface AgentRuntimeConfig {
 }
 
 export function createAgentConfigService(
-  modelService: ModelServiceInstance,
-  agentService: AgentServiceInstance,
+  modelService: ModelService,
+  agentService: AgentService,
   mcpToolProvider: McpToolProvider,
   log: Logger = noopLogger,
 ) {
   return {
-    async resolveAgentConfig(
+    async buildAgentConfig(
       userId: string,
       tier: ModelTier,
       modelSlug?: string,
@@ -83,7 +83,7 @@ export function createAgentConfigService(
       };
     },
 
-    async resolveSubagentDefs(userId: string, tier: ModelTier): Promise<SubagentDefinition[]> {
+    async buildSubagentDefs(userId: string, tier: ModelTier): Promise<SubagentDefinition[]> {
       const [agents, tierCfg] = await Promise.all([agentService.listDetails(), modelService.getTierConfig(tier)]);
 
       const defaultSlug = tierCfg.defaultModelSlug;
@@ -93,9 +93,18 @@ export function createAgentConfigService(
       // model. DB-defined agents may still override via their own `modelId`.
       const resolvedDefault = await modelService.resolveModel(userId, tier, defaultSlug, "platform");
 
-      const builtIn = resolveBuiltInSubagents({
+      // Tier-level compaction model — every subagent inherits the same cheap model
+      // so all rounds on a tier compress consistently. Subagents also need compaction
+      // to avoid context-window OOM during long ReAct loops (e.g. browser subagent's
+      // extract → click → wait chain).
+      const compactionModelId =
+        tierCfg.compactionModelGatewayId ?? tierCfg.compactionModelSlug ?? "anthropic/claude-haiku-4.5";
+
+      const builtIn = createBuiltInSubagents({
         allowedTools: tierCfg.allowedTools,
         defaultModelId: resolvedDefault.gatewayModelId,
+        defaultContextWindow: resolvedDefault.contextWindow,
+        compactionModelId,
         maxSteps: tierCfg.maxSteps,
       });
 
@@ -121,9 +130,11 @@ export function createAgentConfigService(
             type: a.slug,
             description: a.description ?? a.name,
             modelId: resolved.gatewayModelId,
+            contextWindow: resolved.contextWindow,
             maxSteps: agentMaxSteps,
             stopConditions: [stopOnComplete(), stepCountIs(agentMaxSteps)],
             toolKeys,
+            compactionModelId,
             instructions: a.instructions ?? undefined,
           };
         }),
@@ -142,4 +153,4 @@ export function createAgentConfigService(
   };
 }
 
-export type AgentConfigServiceInstance = ReturnType<typeof createAgentConfigService>;
+export type AgentConfigService = ReturnType<typeof createAgentConfigService>;

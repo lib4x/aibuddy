@@ -1,6 +1,6 @@
-import type { McpService } from "@zapvol/app";
+import type { McpClient } from "@zapvol/app";
 
-export function createMcpService(): McpService {
+export function createMcpClient(): McpClient {
   return {
     listServers: () => window.electron.invoke("mcp:listServers"),
     getServer: (id) => window.electron.invoke("mcp:getServer", id),

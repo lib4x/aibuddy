@@ -1,5 +1,5 @@
 import type { User } from "@zapvol/common";
-import type { AuthService } from "@zapvol/app";
+import type { AuthClient } from "@zapvol/app";
 
 import { authClient } from "../lib/auth-client";
 
@@ -17,7 +17,7 @@ function mapUser(u: { id: string; email: string; name: string | null; image?: st
   };
 }
 
-export function createAuthService(): AuthService {
+export function createAuthClient(): AuthClient {
   return {
     async login(credentials) {
       const { data, error } = await authClient.signIn.email(credentials);

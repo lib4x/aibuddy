@@ -1,6 +1,6 @@
 import type { UserProfile } from "@zapvol/common";
 
-export interface UserService {
+export interface UserClient {
   /** 获取当前用户资料 */
   getProfile(): Promise<UserProfile>;
 

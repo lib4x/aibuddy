@@ -32,7 +32,7 @@ export interface ModelLookupResult {
   threshold?: number;
 }
 
-export interface ModelService {
+export interface ModelClient {
   list(): Promise<Model[]>;
   get(slug: string): Promise<Model>;
   listUserModels(): Promise<Model[]>;

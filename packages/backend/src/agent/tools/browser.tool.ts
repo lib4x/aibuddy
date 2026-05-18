@@ -5,7 +5,7 @@
  * extract / …) aligned with Browser Use's action schema. Every call is enforced
  * extension-side against the user's per-domain allowlist and active session TTL.
  *
- * Gated on `context.browserBridge` — if absent (tier disabled or user has no extension
+ * Gated on `context.toolDeps.browserBridge` — if absent (tier disabled or user has no extension
  * paired) the tool is omitted and the prompt contributes nothing.
  */
 
@@ -113,14 +113,14 @@ export const browserServerConfig: ServerToolConfig = {
   name: TOOL_NAME_BROWSER,
 
   prompt: async (context: ZapvolContext) => {
-    if (!context.browserBridge) return "";
+    if (!context.toolDeps.browserBridge) return "";
     return BROWSER_TOOL_INSTRUCTIONS;
   },
 
   createTools: async (context: ZapvolContext) => {
-    if (!context.browserBridge) return {};
+    if (!context.toolDeps.browserBridge) return {};
 
-    const bridge = context.browserBridge;
+    const bridge = context.toolDeps.browserBridge;
     const taskId = context.taskId;
 
     const browser = tool({

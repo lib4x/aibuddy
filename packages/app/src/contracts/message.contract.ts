@@ -1,6 +1,6 @@
 import type { MessageCompaction, MessageData, MessageQueryOptions } from "@zapvol/common";
 
-export interface MessageService {
+export interface MessageClient {
   /** 创建消息 */
   create(
     userId: string,

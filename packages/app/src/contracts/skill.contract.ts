@@ -2,7 +2,7 @@ import type { Skill, SkillDetail, SkillListData, SkillSource } from "@zapvol/com
 
 export type { SkillListData };
 
-export interface SkillService {
+export interface SkillClient {
   list(): Promise<SkillListData>;
   getDetail(name: string, source?: SkillSource): Promise<SkillDetail>;
   getFile(name: string, source: SkillSource, filePath: string): Promise<{ path: string; content: string }>;

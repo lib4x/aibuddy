@@ -82,7 +82,7 @@ export interface AdminInvitationCode {
   usageCount: number;
 }
 
-export interface AdminService {
+export interface AdminClient {
   // Users
   listUsers(params?: {
     page?: number;

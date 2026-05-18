@@ -1,6 +1,6 @@
-import type { BrowserExtensionPairing, BrowserExtensionService } from "@zapvol/app";
+import type { BrowserExtensionClient, BrowserExtensionPairing } from "@zapvol/app";
 
-export function createBrowserExtensionService(): BrowserExtensionService {
+export function createBrowserExtensionClient(): BrowserExtensionClient {
   return {
     getPairingToken: (): Promise<BrowserExtensionPairing> =>
       window.electron.invoke("browser-extension:getPairingToken") as Promise<BrowserExtensionPairing>,

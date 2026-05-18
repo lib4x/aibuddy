@@ -180,4 +180,4 @@ export function createSkillService(repo: SkillRepository, log: Logger = noopLogg
   };
 }
 
-export type SkillServiceInstance = ReturnType<typeof createSkillService>;
+export type SkillService = ReturnType<typeof createSkillService>;

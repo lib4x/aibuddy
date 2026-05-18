@@ -1,4 +1,5 @@
 import { useState } from "react";
+import type { TFunction } from "i18next";
 import { Check, Copy, Eye, EyeOff } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
@@ -131,7 +132,7 @@ function CopyButton({ value }: { value: string }) {
   );
 }
 
-function InstructionsBlock({ t }: { t: (key: string, def?: string) => string }) {
+function InstructionsBlock({ t }: { t: TFunction<"settings"> }) {
   return (
     <div className="border-border/60 bg-muted/30 flex flex-col gap-2 rounded border p-4 text-sm">
       <h2 className="text-sm font-semibold">{t("browserExtension.howTo", "How to pair")}</h2>

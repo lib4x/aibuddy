@@ -31,8 +31,8 @@ import {
   filterByAllowedTools,
   findUnmetTools,
   isKillSwitchActive,
-  resolveTrustLevel,
   skillRegistry,
+  trustLevelFor,
   wrapWithTrustBoundary,
 } from "./index";
 
@@ -47,22 +47,20 @@ export interface UserActivationFailure {
   reason: string;
 }
 
-export interface ResolveUserSkillActivationsParams {
+export interface ComputeActiveSkillsParams {
   skills: string[];
   context: ZapvolContext;
   log: Logger;
 }
 
-export interface ResolveUserSkillActivationsResult {
+export interface ComputeActiveSkillsResult {
   /** `<task_reminder>` blocks, one per successfully loaded skill, in input order. */
   reminders: string[];
   /** Skills that could not be activated, with structured reason. */
   failures: UserActivationFailure[];
 }
 
-export async function resolveUserSkillActivations(
-  params: ResolveUserSkillActivationsParams,
-): Promise<ResolveUserSkillActivationsResult> {
+export async function computeActiveSkills(params: ComputeActiveSkillsParams): Promise<ComputeActiveSkillsResult> {
   const { skills, context, log } = params;
   const reminders: string[] = [];
   const failures: UserActivationFailure[] = [];
@@ -141,7 +139,7 @@ export async function resolveUserSkillActivations(
     // installs. Reintroduce by calling a future `materializeToLocal` path on
     // the storage before resolving.
 
-    const trust = resolveTrustLevel(meta.source);
+    const trust = trustLevelFor(meta.source);
     const wrapped = wrapWithTrustBoundary(result.content, trust);
     const block = wrapTaskReminder(`[User-activated skill: ${skillName}]\n${wrapped}`);
     reminders.push(block);

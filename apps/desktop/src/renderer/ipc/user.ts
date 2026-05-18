@@ -1,7 +1,7 @@
 import type { UserProfile } from "@zapvol/common";
-import type { UserService } from "@zapvol/app";
+import type { UserClient } from "@zapvol/app";
 
-export function createUserService(): UserService {
+export function createUserClient(): UserClient {
   return {
     async getProfile(): Promise<UserProfile> {
       return window.electron.invoke("user:getProfile");

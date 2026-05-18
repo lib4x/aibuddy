@@ -222,7 +222,7 @@ defer(
 ### Startup: MEMORY.md Index Injection
 
 Before each agent execution, `memoryService.loadIndex()` reads MEMORY.md (truncated to 200 lines / 25KB), injected into
-the system prompt via `promptRegistry.resolve({ memory })`:
+the system prompt via `promptRegistry.build({ memory })`:
 
 ```
 [System Prompt]

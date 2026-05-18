@@ -10,9 +10,9 @@ import type {
   UpdateBoardInput,
   UpdateCardInput,
 } from "@zapvol/common";
-import type { KanbanService } from "@zapvol/app";
+import type { KanbanClient } from "@zapvol/app";
 
-export function createKanbanService(): KanbanService {
+export function createKanbanClient(): KanbanClient {
   return {
     listTemplates: (): Promise<BoardTemplate[]> => window.electron.invoke("kanban:listTemplates"),
 

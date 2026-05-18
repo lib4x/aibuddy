@@ -16,19 +16,8 @@ import { useChatContext } from "../chat-context";
 import { InviteChannelMemberDialog } from "./invite-channel-member-dialog";
 
 /**
- * Channel detail — now rendered as a centered Dialog, not a right-side panel.
- *
- * Why split from team's panel:
- *   - team's panel is anchored to a chat tool call (team_create) and lives
- *     side-by-side with the chat stream so users can watch member streams
- *     while reading the conversation
- *   - channel info is metadata about the conversation itself (members,
- *     topic, description) — reference content, not collaborative; a focused
- *     dialog matches its usage pattern better and frees the right slot for
- *     the team panel exclusively
- *
- * Triggered by the chat header's info button which flips `showProfile`. Closes
- * via the dialog's overlay click / esc, which sets showProfile back to false.
+ * Channel info dialog — keeps the right-side panel slot available for tool
+ * panels (team_create etc.). Open state lives in chat context as `showProfile`.
  */
 export function ChannelDetailPanel() {
   const { t, i18n } = useTranslation("chat");

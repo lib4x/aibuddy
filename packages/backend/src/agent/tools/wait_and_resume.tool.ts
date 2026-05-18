@@ -15,7 +15,7 @@
  *   - One-shot by design (`runsRemaining=1`); call again on next wake to keep
  *     waiting. Avoids accidentally creating recurring loops.
  *
- * Disabled (returns {}) if the per-request `context.waitAndResume` closure was
+ * Disabled (returns {}) if the per-request `context.toolDeps.waitAndResume` closure was
  * not wired (no schedule subsystem on this transport, e.g. extension routes).
  */
 
@@ -55,13 +55,13 @@ export const waitAndResumeServerConfig: ServerToolConfig = {
   name: "wait_and_resume",
 
   prompt: async (context: ZapvolContext) => {
-    if (!context.waitAndResume) return "";
+    if (!context.toolDeps.waitAndResume) return "";
     return WAIT_AND_RESUME_INSTRUCTIONS;
   },
 
   createTools: async (context: ZapvolContext) => {
-    if (!context.waitAndResume) return {};
-    const waitAndResume = context.waitAndResume;
+    if (!context.toolDeps.waitAndResume) return {};
+    const waitAndResume = context.toolDeps.waitAndResume;
 
     return {
       wait_and_resume: tool({

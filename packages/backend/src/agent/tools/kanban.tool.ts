@@ -8,7 +8,7 @@
  *   - kanban_update_card   — patch card fields
  *   - kanban_move_card     — change column / position
  *
- * Capability gate: requires `context.kanbanService`. When absent, prompt
+ * Capability gate: requires `context.toolDeps.kanbanService`. When absent, prompt
  * returns "" and createTools returns {} — the model sees neither prompt
  * guidance nor callable tools.
  */
@@ -79,12 +79,12 @@ export const kanbanServerConfig: ServerToolConfig = {
   name: TOOL_NAME_KANBAN,
 
   prompt: async (context: ZapvolContext) => {
-    if (!context.kanbanService) return "";
+    if (!context.toolDeps.kanbanService) return "";
     return KANBAN_TOOL_INSTRUCTIONS;
   },
 
   createTools: async (context: ZapvolContext) => {
-    const svc = context.kanbanService;
+    const svc = context.toolDeps.kanbanService;
     if (!svc) return {};
     const userId = context.userId;
 

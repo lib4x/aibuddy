@@ -40,8 +40,8 @@ import {
   emitSkillAuditEvent,
   filterByAllowedTools,
   isKillSwitchActive,
-  resolveTrustLevel,
   skillRegistry,
+  trustLevelFor,
   wrapWithTrustBoundary,
   type SkillMetadata,
 } from "../skill";
@@ -245,7 +245,7 @@ export const viewSkillServerConfig: ServerToolConfig<typeof viewSkillBaseConfig.
           });
         }
 
-        const trust = resolveTrustLevel(meta.source);
+        const trust = trustLevelFor(meta.source);
         const wrapped = wrapWithTrustBoundary(result.content, trust);
 
         audit({

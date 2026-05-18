@@ -323,4 +323,4 @@ export function createTaskService(repo: TaskRepository, log: Logger = noopLogger
   };
 }
 
-export type TaskServiceInstance = ReturnType<typeof createTaskService>;
+export type TaskService = ReturnType<typeof createTaskService>;

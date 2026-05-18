@@ -1,6 +1,6 @@
 import type { CreditBalance, CreditTransaction, Subscription } from "@zapvol/common";
 
-export interface CreditService {
+export interface CreditClient {
   getBalance(): Promise<CreditBalance>;
   getHistory(limit?: number): Promise<CreditTransaction[]>;
   getSubscription(): Promise<Subscription>;

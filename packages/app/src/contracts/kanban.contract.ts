@@ -16,11 +16,11 @@ import type {
  *
  * Method names MUST match the API module exactly (`api/modules/kanban.ts`).
  * Both web (HTTP) and desktop (IPC) implementations satisfy this interface;
- * UI consumes via `useKanbanService()` — see `service-context.tsx`.
+ * UI consumes via `useKanbanClient()` — see `service-context.tsx`.
  *
  * `userId` is NOT a parameter — auth is implicit (HTTP cookie / desktop local user).
  */
-export interface KanbanService {
+export interface KanbanClient {
   // ── Templates ──
   listTemplates(): Promise<BoardTemplate[]>;
 

@@ -87,7 +87,7 @@
   <text x="250" y="240" dominant-baseline="central" font-size="9" class="text-secondary">createModel(modelId, providerKeys)</text>
 
   <text x="136" y="258" dominant-baseline="central" font-size="10" font-weight="600" class="text-primary">instructions</text>
-  <text x="250" y="258" dominant-baseline="central" font-size="9" class="text-secondary">promptRegistry.resolve — 四层提示词 (策略 → 记忆 → 工具 → 环境)</text>
+  <text x="250" y="258" dominant-baseline="central" font-size="9" class="text-secondary">promptRegistry.build — 四层提示词 (策略 → 记忆 → 工具 → 环境)</text>
 
   <text x="136" y="276" dominant-baseline="central" font-size="10" font-weight="600" class="text-primary">tools</text>
   <text x="250" y="276" dominant-baseline="central" font-size="9" class="text-secondary">coreTools（注册表 + 能力过滤）∪ mcpTools</text>

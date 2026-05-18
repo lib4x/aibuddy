@@ -17,7 +17,7 @@ export interface McpServerToolsData {
   settings: McpToolSetting[];
 }
 
-export interface McpService {
+export interface McpClient {
   listServers(): Promise<McpServerListData>;
   getServer(id: string): Promise<McpServer>;
   addServer(input: { name: string; displayName: string; transport: McpTransportConfig }): Promise<McpServer>;

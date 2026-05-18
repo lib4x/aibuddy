@@ -40,4 +40,4 @@ export function createCreditService(repo: CreditRepository, log: Logger = noopLo
   };
 }
 
-export type CreditServiceInstance = ReturnType<typeof createCreditService>;
+export type CreditService = ReturnType<typeof createCreditService>;

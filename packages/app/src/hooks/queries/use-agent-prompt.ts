@@ -1,9 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
-import { useAgentPromptService } from "../../context/service-context";
+import { useAgentPromptClient } from "../../context/service-context";
 
 export function useAgentPromptList(agentId: string) {
-  const svc = useAgentPromptService();
+  const svc = useAgentPromptClient();
   return useQuery({
     queryKey: ["agent-prompt", "list", agentId],
     queryFn: () => svc.listPrompts(agentId),
@@ -12,7 +12,7 @@ export function useAgentPromptList(agentId: string) {
 }
 
 export function useAgentPrompt(agentId: string, promptId: string) {
-  const svc = useAgentPromptService();
+  const svc = useAgentPromptClient();
   return useQuery({
     queryKey: ["agent-prompt", "detail", agentId, promptId],
     queryFn: () => svc.getPrompt(agentId, promptId),
@@ -21,7 +21,7 @@ export function useAgentPrompt(agentId: string, promptId: string) {
 }
 
 export function useCreateAgentPrompt() {
-  const svc = useAgentPromptService();
+  const svc = useAgentPromptClient();
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: ({ agentId, data }: { agentId: string; data: Parameters<typeof svc.createPrompt>[1] }) =>
@@ -34,7 +34,7 @@ export function useCreateAgentPrompt() {
 }
 
 export function useUpdateAgentPrompt() {
-  const svc = useAgentPromptService();
+  const svc = useAgentPromptClient();
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: ({
@@ -54,7 +54,7 @@ export function useUpdateAgentPrompt() {
 }
 
 export function usePublishAgentPrompt() {
-  const svc = useAgentPromptService();
+  const svc = useAgentPromptClient();
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: ({
@@ -75,7 +75,7 @@ export function usePublishAgentPrompt() {
 }
 
 export function useActivateAgentPrompt() {
-  const svc = useAgentPromptService();
+  const svc = useAgentPromptClient();
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: ({ agentId, promptId }: { agentId: string; promptId: string }) => svc.activatePrompt(agentId, promptId),
@@ -87,7 +87,7 @@ export function useActivateAgentPrompt() {
 }
 
 export function useDeleteAgentPrompt() {
-  const svc = useAgentPromptService();
+  const svc = useAgentPromptClient();
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: ({ agentId, promptId }: { agentId: string; promptId: string }) => svc.deletePrompt(agentId, promptId),

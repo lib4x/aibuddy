@@ -2,10 +2,10 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import type { McpToolPermission, McpTransportConfig } from "@zapvol/common";
 
-import { useMcpService } from "../../context/service-context";
+import { useMcpClient } from "../../context/service-context";
 
 export function useMcpServerList() {
-  const mcp = useMcpService();
+  const mcp = useMcpClient();
   return useQuery({
     queryKey: ["mcp", "servers"],
     queryFn: () => mcp.listServers(),
@@ -13,7 +13,7 @@ export function useMcpServerList() {
 }
 
 export function useMcpServer(id: string) {
-  const mcp = useMcpService();
+  const mcp = useMcpClient();
   return useQuery({
     queryKey: ["mcp", "server", id],
     queryFn: () => mcp.getServer(id),
@@ -22,7 +22,7 @@ export function useMcpServer(id: string) {
 }
 
 export function useAddMcpServer() {
-  const mcp = useMcpService();
+  const mcp = useMcpClient();
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (input: { name: string; displayName: string; transport: McpTransportConfig }) => mcp.addServer(input),
@@ -33,7 +33,7 @@ export function useAddMcpServer() {
 }
 
 export function useUpdateMcpServer() {
-  const mcp = useMcpService();
+  const mcp = useMcpClient();
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: ({ id, ...updates }: { id: string; displayName?: string; transport?: McpTransportConfig }) =>
@@ -45,7 +45,7 @@ export function useUpdateMcpServer() {
 }
 
 export function useRemoveMcpServer() {
-  const mcp = useMcpService();
+  const mcp = useMcpClient();
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (id: string) => mcp.removeServer(id),
@@ -56,7 +56,7 @@ export function useRemoveMcpServer() {
 }
 
 export function useInstallMcpServer() {
-  const mcp = useMcpService();
+  const mcp = useMcpClient();
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (input: { mcpServerId: string; credentials?: Record<string, string> }) => mcp.installServer(input),
@@ -67,7 +67,7 @@ export function useInstallMcpServer() {
 }
 
 export function useDiscoverMcpTools(serverId: string | null) {
-  const mcp = useMcpService();
+  const mcp = useMcpClient();
   return useQuery({
     queryKey: ["mcp", "server-tools", serverId],
     queryFn: () => mcp.discoverTools(serverId!),
@@ -78,7 +78,7 @@ export function useDiscoverMcpTools(serverId: string | null) {
 }
 
 export function useMcpServerTools(serverId: string | null) {
-  const mcp = useMcpService();
+  const mcp = useMcpClient();
   return useQuery({
     queryKey: ["mcp", "tools", serverId],
     queryFn: () => mcp.listServerTools(serverId!),
@@ -87,7 +87,7 @@ export function useMcpServerTools(serverId: string | null) {
 }
 
 export function useRefreshMcpServerTools() {
-  const mcp = useMcpService();
+  const mcp = useMcpClient();
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (serverId: string) => mcp.refreshServerTools(serverId),
@@ -98,7 +98,7 @@ export function useRefreshMcpServerTools() {
 }
 
 export function useUpdateMcpToolSettings() {
-  const mcp = useMcpService();
+  const mcp = useMcpClient();
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: ({
@@ -115,7 +115,7 @@ export function useUpdateMcpToolSettings() {
 }
 
 export function useSaveMcpCredential() {
-  const mcp = useMcpService();
+  const mcp = useMcpClient();
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (input: { mcpServerId: string; credentials: Record<string, string> }) => mcp.saveCredential(input),
@@ -126,7 +126,7 @@ export function useSaveMcpCredential() {
 }
 
 export function useDeleteMcpCredential() {
-  const mcp = useMcpService();
+  const mcp = useMcpClient();
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (mcpServerId: string) => mcp.deleteCredential(mcpServerId),

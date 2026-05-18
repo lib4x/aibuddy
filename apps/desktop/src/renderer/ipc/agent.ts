@@ -1,6 +1,6 @@
-import type { AgentService } from "@zapvol/app";
+import type { AgentClient } from "@zapvol/app";
 
-export function createAgentService(): AgentService {
+export function createAgentClient(): AgentClient {
   return {
     listAgents: () => window.electron.invoke("agent:list"),
     getAgent: (idOrSlug) => window.electron.invoke("agent:get", idOrSlug),

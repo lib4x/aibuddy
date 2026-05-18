@@ -1,12 +1,12 @@
 import { ipcMain } from "electron";
 
 import type { CreateScheduleInput, PreviewCronInput, UpdateScheduleInput } from "@zapvol/common";
-import type { ScheduleFireHandler, ScheduleServiceInstance } from "@zapvol/backend";
+import type { ScheduleFireHandler, ScheduleService } from "@zapvol/backend";
 import { previewNextRuns, validateCron } from "@zapvol/backend";
 
 const LOCAL_USER = "local-user";
 
-export function registerScheduleHandlers(scheduleService: ScheduleServiceInstance, fireHandler: ScheduleFireHandler) {
+export function registerScheduleHandlers(scheduleService: ScheduleService, fireHandler: ScheduleFireHandler) {
   ipcMain.handle("schedule:list", async () => {
     return scheduleService.list(LOCAL_USER);
   });

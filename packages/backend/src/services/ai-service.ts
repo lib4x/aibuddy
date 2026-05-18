@@ -346,7 +346,7 @@ function formatAgentContext(ctx: AITextRequest["context"]): string | null {
   return parts.length > 0 ? `Context:\n${parts.join("\n\n")}` : null;
 }
 
-function resolveModelAndPrompt(params: AITextRequest) {
+function extractModelAndPrompt(params: AITextRequest) {
   const { action, content, userGuidance, context, targetLanguage } = params;
   const modelId = LITE_ACTIONS.has(action) ? MODEL_LITE : MODEL_CAPABLE;
 
@@ -394,7 +394,7 @@ export function createAIService(log: Logger = noopLogger) {
   return {
     /** Non-streaming execution */
     async execute(params: AITextRequest): Promise<AITextResult> {
-      const { modelId, system, prompt } = resolveModelAndPrompt(params);
+      const { modelId, system, prompt } = extractModelAndPrompt(params);
       const { text } = await aiGenerateText({ modelId, system, prompt });
 
       log.info("ai-text.executed", { action: params.action, model: modelId, contextType: params.context?.type });
@@ -403,7 +403,7 @@ export function createAIService(log: Logger = noopLogger) {
 
     /** Streaming execution — returns streamText result for SSE consumption */
     stream(params: AITextRequest) {
-      const { modelId, system, prompt } = resolveModelAndPrompt(params);
+      const { modelId, system, prompt } = extractModelAndPrompt(params);
 
       log.info("ai-text.stream", { action: params.action, model: modelId, contextType: params.context?.type });
       return aiStreamText({ modelId, system, prompt });
@@ -430,4 +430,4 @@ export function createAIService(log: Logger = noopLogger) {
   };
 }
 
-export type AIServiceInstance = ReturnType<typeof createAIService>;
+export type AIService = ReturnType<typeof createAIService>;

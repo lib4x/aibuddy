@@ -2,10 +2,10 @@ import { useMutation } from "@tanstack/react-query";
 
 import type { AITextRequest } from "@zapvol/common";
 
-import { useAITextService } from "../../context/service-context";
+import { useAITextClient } from "../../context/service-context";
 
 export function useAIText() {
-  const svc = useAITextService();
+  const svc = useAITextClient();
   return useMutation({
     mutationFn: (data: AITextRequest) => svc.textAction(data),
   });

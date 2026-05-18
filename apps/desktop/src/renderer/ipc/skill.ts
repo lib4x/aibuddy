@@ -1,7 +1,7 @@
 import type { Skill, SkillDetail, SkillSource } from "@zapvol/common";
-import type { SkillListData, SkillService } from "@zapvol/app";
+import type { SkillClient, SkillListData } from "@zapvol/app";
 
-export function createSkillService(): SkillService {
+export function createSkillClient(): SkillClient {
   return {
     list: (): Promise<SkillListData> => window.electron.invoke("skill:list"),
 

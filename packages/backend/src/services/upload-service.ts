@@ -49,4 +49,4 @@ export function createUploadService(repo: UploadRepository, storage: FileStorage
   };
 }
 
-export type UploadServiceInstance = ReturnType<typeof createUploadService>;
+export type UploadService = ReturnType<typeof createUploadService>;

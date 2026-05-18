@@ -51,7 +51,7 @@ export function isContextLengthError(error: unknown): error is ContextLengthErro
 /**
  * 把 ContextLengthError 转成调用方友好的结构化描述。
  *
- * 用法：所有 runAgentRound 调用方在 onError / catch 中先 isContextLengthError 判别，
+ * 用法：所有 startAgentRound 调用方在 onError / catch 中先 isContextLengthError 判别，
  * 命中则用本函数生成 userMessage 和 logContext，避免把 raw stack message 暴给最终用户。
  */
 export function describeContextLength(error: ContextLengthError): ContextLengthDescription {

@@ -18,7 +18,7 @@ import {
 import { FieldInput, FieldTextarea } from "@/components/ui/field-input";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
 import { useRouter } from "@/context/router-context";
-import { useChatService } from "@/context/service-context";
+import { useChatClient } from "@/context/service-context";
 import { useAgentList } from "@/hooks/queries/use-agent";
 import { useCreateChannel } from "@/hooks/queries/use-chat";
 
@@ -31,7 +31,7 @@ export function CreateChannelDialog({ open, onOpenChange }: CreateChannelDialogP
   const { t } = useTranslation("chat");
   const { navigate } = useRouter();
   const createChannel = useCreateChannel();
-  const chatService = useChatService();
+  const chatClient = useChatClient();
   const { data: agents = [] } = useAgentList();
 
   const [slug, setSlug] = useState("");
@@ -95,7 +95,7 @@ export function CreateChannelDialog({ open, onOpenChange }: CreateChannelDialogP
       // Best-effort batch invite. Partial failures don't block channel creation.
       if (selectedAgentIds.size > 0) {
         const results = await Promise.allSettled(
-          Array.from(selectedAgentIds).map((agentId) => chatService.addMember(id, { agentId })),
+          Array.from(selectedAgentIds).map((agentId) => chatClient.addMember(id, { agentId })),
         );
         const failedCount = results.filter((r) => r.status === "rejected").length;
         if (failedCount > 0) {

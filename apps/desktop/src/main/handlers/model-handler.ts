@@ -1,7 +1,7 @@
 import { eq } from "drizzle-orm";
 import { ipcMain } from "electron";
 
-import type { ModelServiceInstance } from "@zapvol/backend";
+import type { ModelService } from "@zapvol/backend";
 
 import type { DesktopDatabase } from "../db";
 import { model } from "../db/schemas";
@@ -65,7 +65,7 @@ function lookupFromOpenRouter(models: OpenRouterModel[], openRouterId: string) {
 // Handlers
 // ============================================================================
 
-export function registerModelHandlers(modelService: ModelServiceInstance, db?: DesktopDatabase) {
+export function registerModelHandlers(modelService: ModelService, db?: DesktopDatabase) {
   ipcMain.handle("model:list", async () => {
     return modelService.list();
   });

@@ -1,9 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
-import { useProjectService } from "../../context/service-context";
+import { useProjectClient } from "../../context/service-context";
 
 export function useProjectList() {
-  const project = useProjectService();
+  const project = useProjectClient();
   return useQuery({
     queryKey: ["project", "list"],
     queryFn: () => project.list(),
@@ -11,7 +11,7 @@ export function useProjectList() {
 }
 
 export function useProject(id: string) {
-  const project = useProjectService();
+  const project = useProjectClient();
   return useQuery({
     queryKey: ["project", "detail", id],
     queryFn: () => project.get(id),
@@ -20,7 +20,7 @@ export function useProject(id: string) {
 }
 
 export function useCreateProject() {
-  const project = useProjectService();
+  const project = useProjectClient();
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (data: { name: string; description?: string; color?: string; icon?: string }) => project.create(data),
@@ -31,7 +31,7 @@ export function useCreateProject() {
 }
 
 export function useUpdateProject() {
-  const project = useProjectService();
+  const project = useProjectClient();
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: ({
@@ -55,7 +55,7 @@ export function useUpdateProject() {
 }
 
 export function useRemoveProject() {
-  const project = useProjectService();
+  const project = useProjectClient();
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (id: string) => project.remove(id),

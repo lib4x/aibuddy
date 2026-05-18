@@ -1,9 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
 
-import { useBrowserExtensionService } from "../../context/service-context";
+import { useBrowserExtensionClient } from "../../context/service-context";
 
 export function useBrowserExtensionPairing() {
-  const svc = useBrowserExtensionService();
+  const svc = useBrowserExtensionClient();
   return useQuery({
     queryKey: ["browserExtension", "pairing"],
     queryFn: () => svc.getPairingToken(),

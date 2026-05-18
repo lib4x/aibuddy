@@ -4,7 +4,7 @@ import type { ISandbox } from "../../../infra/sandbox";
 import type { Logger } from "../../../logger";
 import type { ZapvolContext } from "../../context";
 import { skillRegistry } from "../index";
-import { resolveUserSkillActivations } from "../user-activation";
+import { computeActiveSkills } from "../user-activation";
 
 // Replace the whole `./index` re-export — `skillRegistry` becomes a stub we
 // drive per test, while pure helpers are reproduced inline (they're trivial
@@ -25,7 +25,7 @@ vi.mock("../index", () => ({
   findUnmetTools: (skill: { allowedTools?: string[] }, keys: ReadonlySet<string>) =>
     skill.allowedTools?.filter((t) => !keys.has(t)) ?? [],
   isKillSwitchActive: (context: { skillKillSwitch?: boolean }) => context.skillKillSwitch === true,
-  resolveTrustLevel: (source?: string) => (source === "user" ? "medium" : source === "marketplace" ? "low" : "high"),
+  trustLevelFor: (source?: string) => (source === "user" ? "medium" : source === "marketplace" ? "low" : "high"),
   wrapWithTrustBoundary: (content: string, trust: string) =>
     trust === "high"
       ? content
@@ -92,10 +92,10 @@ beforeEach(() => {
 // Tests
 // ─────────────────────────────────────────────
 
-describe("resolveUserSkillActivations", () => {
+describe("computeActiveSkills", () => {
   it("empty skills list → empty result, no audit, no IO", async () => {
     const { log, events } = makeLog();
-    const r = await resolveUserSkillActivations({ skills: [], context: makeContext(), log });
+    const r = await computeActiveSkills({ skills: [], context: makeContext(), log });
     expect(r.reminders).toEqual([]);
     expect(r.failures).toEqual([]);
     expect(events).toEqual([]);
@@ -105,7 +105,7 @@ describe("resolveUserSkillActivations", () => {
 
   it("kill switch active → every skill fails with kill_switch_active, no IO", async () => {
     const { log, events } = makeLog();
-    const r = await resolveUserSkillActivations({
+    const r = await computeActiveSkills({
       skills: ["a", "b"],
       context: makeContext({ killSwitch: true }),
       log,
@@ -124,7 +124,7 @@ describe("resolveUserSkillActivations", () => {
     const { log } = makeLog();
     vi.mocked(skillRegistry.findInScopes).mockResolvedValue(null);
 
-    const r = await resolveUserSkillActivations({
+    const r = await computeActiveSkills({
       skills: ["missing"],
       context: makeContext(),
       log,
@@ -139,7 +139,7 @@ describe("resolveUserSkillActivations", () => {
     const { log, events } = makeLog();
     vi.mocked(skillRegistry.findInScopes).mockResolvedValue(makeLocated({ allowedTools: ["needed_tool"] }));
 
-    const r = await resolveUserSkillActivations({
+    const r = await computeActiveSkills({
       skills: ["x"],
       context: makeContext({ toolKeys: ["other_tool"] }),
       log,
@@ -156,7 +156,7 @@ describe("resolveUserSkillActivations", () => {
     vi.mocked(skillRegistry.findInScopes).mockResolvedValue(makeLocated());
     vi.mocked(skillRegistry.readFile).mockRejectedValue(new Error("path traversal: ../../etc"));
 
-    const r = await resolveUserSkillActivations({
+    const r = await computeActiveSkills({
       skills: ["x"],
       context: makeContext(),
       log,
@@ -170,7 +170,7 @@ describe("resolveUserSkillActivations", () => {
     vi.mocked(skillRegistry.findInScopes).mockResolvedValue(makeLocated());
     vi.mocked(skillRegistry.readFile).mockResolvedValue(null);
 
-    const r = await resolveUserSkillActivations({
+    const r = await computeActiveSkills({
       skills: ["x"],
       context: makeContext(),
       log,
@@ -187,7 +187,7 @@ describe("resolveUserSkillActivations", () => {
       path: "SKILL.md",
     });
 
-    const r = await resolveUserSkillActivations({
+    const r = await computeActiveSkills({
       skills: ["x"],
       context: makeContext(),
       log,
@@ -216,7 +216,7 @@ describe("resolveUserSkillActivations", () => {
       path: "SKILL.md",
     });
 
-    const r = await resolveUserSkillActivations({
+    const r = await computeActiveSkills({
       skills: ["x"],
       context: makeContext(),
       log,
@@ -238,7 +238,7 @@ describe("resolveUserSkillActivations", () => {
       path: "SKILL.md",
     });
 
-    const r = await resolveUserSkillActivations({
+    const r = await computeActiveSkills({
       skills: ["a", "b", "c"],
       context: makeContext(),
       log,
@@ -260,7 +260,7 @@ describe("resolveUserSkillActivations", () => {
       path: "SKILL.md",
     });
 
-    await resolveUserSkillActivations({
+    await computeActiveSkills({
       skills: ["x"],
       context: makeContext(),
       log,

@@ -41,4 +41,4 @@ export function createTitleService(repo: TaskRepository, log: Logger = noopLogge
   };
 }
 
-export type TitleServiceInstance = ReturnType<typeof createTitleService>;
+export type TitleService = ReturnType<typeof createTitleService>;

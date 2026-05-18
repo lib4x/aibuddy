@@ -14,7 +14,7 @@ import type {
 import type { RequestFn } from "../request";
 
 /**
- * HTTP implementation of `KanbanService` — method names MUST mirror the contract.
+ * HTTP implementation of `KanbanClient` — method names MUST mirror the contract.
  */
 export function createKanbanModule(request: RequestFn) {
   return {

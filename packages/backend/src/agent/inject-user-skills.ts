@@ -26,10 +26,10 @@ import type { Logger } from "../logger";
 import { wrapTaskReminder } from "./compaction/utils/format";
 import type { ZapvolContext } from "./context";
 import {
+  computeActiveSkills,
   defaultSkillScopes,
-  resolveUserSkillActivations,
   skillRegistry,
-  type ResolveUserSkillActivationsResult,
+  type ComputeActiveSkillsResult,
   type UserActivationFailure,
 } from "./skill";
 
@@ -107,14 +107,14 @@ function buildInjectedText(
 /**
  * Apply user-explicit skill activations to a `messages` array.
  *
- * Round 1: parses the first user message, resolves skill names (loads files,
- * emits audit, installs deps), patches the message text with reminder blocks.
- * `context.userSkillsInjected` flips to true.
+ * Round 1: parses the first user message, computes skill activations (loads
+ * files, emits audit, installs deps), patches the message text with reminder
+ * blocks. `context.userSkillsInjected` flips to true.
  *
- * Round 2+: the cached injection state (`context.userSkillsCache`) is reused
- * — the same reminder strings are stitched into the same message position
- * without re-running the resolver. Same input → same output (byte identical),
- * so the prompt cache hits.
+ * Round 2+: the cached activations (`context.userSkillsCache`) are reused —
+ * the same reminder strings are stitched into the same message position
+ * without re-running `computeActiveSkills`. Same input → same output (byte
+ * identical), so the prompt cache hits.
  */
 export async function injectUserSkills(params: {
   messages: ZapvolMessage[];
@@ -127,9 +127,9 @@ export async function injectUserSkills(params: {
   if (!found) return { messages, failures: [], activated: [] };
 
   // Registry-aware parse: unknown slash tokens (e.g. typos like `/xyz`) flow
-  // through as user content and never reach the resolver — no spurious
-  // `skill_not_found` failure block surfaces to the model. Resolver-time
-  // failures (kill switch, gate filter, file IO) are unaffected.
+  // through as user content and never reach `computeActiveSkills` — no
+  // spurious `skill_not_found` failure block surfaces to the model.
+  // Activation-time failures (kill switch, gate filter, file IO) are unaffected.
   //
   // Skill availability is independent of the sandbox — content flows through
   // SkillStorage (R2 / FS). Scope list is derived from userId via
@@ -151,19 +151,19 @@ export async function injectUserSkills(params: {
   // current state — invalidate and re-resolve to keep the prompt truthful.
   const cacheKey = `${skills.join(",")}|kill=${Boolean(context.skillKillSwitch)}`;
 
-  let resolved: ResolveUserSkillActivationsResult;
-  const cached = context.userSkillsCache as (ResolveUserSkillActivationsResult & { __cacheKey?: string }) | undefined;
+  let activations: ComputeActiveSkillsResult;
+  const cached = context.userSkillsCache as (ComputeActiveSkillsResult & { __cacheKey?: string }) | undefined;
   if (cached && cached.__cacheKey === cacheKey) {
-    resolved = cached;
+    activations = cached;
   } else {
-    resolved = await resolveUserSkillActivations({ skills, context, log });
+    activations = await computeActiveSkills({ skills, context, log });
     // Stash the key on the cached object — single-property carrier, kept
     // private via the leading `__`. Type-erased slot on context tolerates it.
-    Object.assign(resolved, { __cacheKey: cacheKey });
-    context.userSkillsCache = resolved;
+    Object.assign(activations, { __cacheKey: cacheKey });
+    context.userSkillsCache = activations;
   }
 
-  const { reminders, failures } = resolved;
+  const { reminders, failures } = activations;
   if (reminders.length === 0 && failures.length === 0) {
     return { messages, failures: [], activated: [] };
   }

@@ -19,14 +19,14 @@ export const memoryServerConfig: ServerToolConfig = {
   name: "memory",
 
   prompt: async (context: ZapvolContext) => {
-    if (!context.memorySandbox) return "";
+    if (!context.toolDeps.memorySandbox) return "";
     return MEMORY_TOOL_INSTRUCTIONS;
   },
 
   createTools: async (context: ZapvolContext) => {
-    if (!context.memorySandbox) return {};
+    if (!context.toolDeps.memorySandbox) return {};
 
-    const memoryService = createMemoryService({ sandbox: context.memorySandbox });
+    const memoryService = createMemoryService({ sandbox: context.toolDeps.memorySandbox });
 
     const saveMemory = tool({
       description: [

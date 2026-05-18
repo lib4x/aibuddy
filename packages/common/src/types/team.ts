@@ -16,6 +16,13 @@ export interface Team {
   id: string;
   /** The parent task (conversation) that spawned this team */
   taskId: string;
+  /**
+   * Lead agent ID — populated when team is spawned from a chat conversation.
+   * Used by the team-wake-bridge to know which agent in the conversation
+   * to wake when a team event fires. Absent for legacy / task-orchestrator
+   * rows that pre-date the wake mechanism.
+   */
+  leadAgentId?: string;
   name: string;
   status: TeamStatus;
   createdAt: number;
@@ -26,8 +33,37 @@ export interface Team {
 // Team Member
 // ============================================================================
 
-export type TeamMemberRole = "lead" | "member";
-export type TeamMemberStatus = "idle" | "running" | "completed" | "error";
+export const TEAM_ROLE_LEAD = "lead" as const;
+export const TEAM_ROLE_MEMBER = "member" as const;
+export type TeamMemberRole = typeof TEAM_ROLE_LEAD | typeof TEAM_ROLE_MEMBER;
+
+/** Sentinel `to` value for fan-out mails to every non-sender member. */
+export const TEAM_MAIL_BROADCAST = "broadcast" as const;
+/** Conventional Lead member name — also accepted as a mail `to` alias. */
+export const TEAM_LEAD_MEMBER_NAME = "Lead" as const;
+
+/**
+ * Member status — covers both stream-alive between-tasks and stream-end
+ * waiting-for-wake. Distinction between the two alive states is NOT stored —
+ * `activeStreams` (in-process runtime map) tracks physical liveness; status
+ * only carries the agent's work intent.
+ *
+ *  - spawning:  registered, first agent stream not yet launched
+ *  - working:   derived at read time when member has an in_progress task
+ *               (not stored; computed by team_status from the task list)
+ *  - idle:      alive-idle — covers both (a) stream alive between tasks AND
+ *               (b) stream has ended, member persists waiting for the next
+ *               wake (mail / event re-claim). A new stream is spun up via
+ *               team-execution.wakeMember when an external event fires.
+ *  - done:      terminal — team dissolve / max-lifetime / member explicitly
+ *               wrote "no further work expected" final note
+ *  - failed:    terminal — stream exited (natural / maxSteps / abort /
+ *               error) while open tasks remained
+ *
+ * Invariant (enforced by coordinator.reconcileMemberExit at every exit path):
+ *   member.status === "done"  ⇒  no in_progress task has this member as assignee.
+ */
+export type TeamMemberStatus = "spawning" | "working" | "idle" | "done" | "failed";
 
 export interface TeamMember {
   id: string;
@@ -39,8 +75,6 @@ export interface TeamMember {
   role: TeamMemberRole;
   status: TeamMemberStatus;
   modelId: string;
-  /** Active agent stream identifier (set while running) */
-  streamId?: string;
   createdAt: number;
 }
 
@@ -48,19 +82,40 @@ export interface TeamMember {
 // Team Task (shared work item)
 // ============================================================================
 
-export type TeamTaskStatus = "pending" | "blocked" | "claimable" | "in_progress" | "completed";
+export type TeamTaskStatus = "pending" | "blocked" | "claimable" | "in_progress" | "completed" | "failed";
+
+/**
+ * Why a task can be `failed`:
+ *  - the assignee's stream ended with this task still claimed (natural exit, maxSteps,
+ *    abort, error) — coordinator.reconcileMemberExit closes it out
+ *  - dissolve_team while task was in_progress
+ *
+ * Downstream of a failed task stays `blocked` — the framework does NOT auto-unblock;
+ * Lead must explicitly respawn, edit deps, or accept the gap.
+ */
+export type TeamTaskFailureCause = "natural" | "maxSteps" | "aborted" | "errored" | "dissolved";
 
 export interface TeamTask {
   id: string;
   teamId: string;
   title: string;
-  description: string;
+  /**
+   * Task brief — what the assignee should do. Semantically a user-level
+   * prompt for one task (parallel to `member.initialPrompt` for the
+   * member-level brief). Renamed from `description` to align with the
+   * project's instructions-vs-prompt vocabulary.
+   */
+  prompt: string;
   status: TeamTaskStatus;
   /** TeamMember.id — who claimed this task */
   assignedTo?: string;
   /** TeamTask.id[] — must all be "completed" before this task becomes claimable */
   dependencies: string[];
   result?: TeamTaskResult;
+  /** Set when status === "failed" */
+  failureReason?: string;
+  failureCause?: TeamTaskFailureCause;
+  failedAt?: number;
   createdAt: number;
   claimedAt?: number;
   completedAt?: number;
@@ -73,10 +128,14 @@ export interface TeamTaskResult {
 }
 
 // ============================================================================
-// Team Message (inter-member communication)
+// Team Mail (inter-member asynchronous communication)
+//
+// Each row is one delivered piece of communication. Broadcasts fan out into
+// N rows (one per non-sender recipient). Recipient marks `readAt` on
+// consume. Distinct from TeamMemberMessage (member execution records).
 // ============================================================================
 
-export interface TeamMessage {
+export interface TeamMail {
   id: string;
   teamId: string;
   /** TeamMember.id or "system" */
@@ -86,6 +145,54 @@ export interface TeamMessage {
   content: string;
   createdAt: number;
   readAt?: number;
+}
+
+// ============================================================================
+// Team Member Message (member execution record)
+//
+// One row per member stream run (spawn or wake → end). Parallel to
+// chat_message: same shape `parts` jsonb for replay; finish_reason marks
+// idle (alive-idle, ready for next wake) vs terminal (completed/aborted/
+// errored/etc). Used for audit trail + per-member billing.
+// ============================================================================
+
+export type TeamMemberMessageTrigger = "spawn" | "wake";
+
+/**
+ * Why a member stream run ended. Vocabulary aligned with chat_message status
+ * (completed / cancelled / error) for cross-system consistency.
+ *
+ *  - completed:  LLM naturally stopped calling tools, no work left
+ *  - idle:       alive-idle — run ended cleanly, member waits for next wake
+ *  - cancelled:  abort signal fired (dissolve, user stop, wake pre-empt)
+ *  - error:      runtime exception thrown during the stream
+ *  - maxSteps:   stream hit its step budget before the model could stop
+ */
+export type TeamMemberMessageFinishReason = "completed" | "idle" | "cancelled" | "error" | "maxSteps";
+
+export interface TeamMemberMessage {
+  id: string;
+  teamId: string;
+  memberId: string;
+  trigger: TeamMemberMessageTrigger;
+  /** What triggered this run — mail content / event description. Null for spawn. */
+  wakeReason?: string;
+  finishReason: TeamMemberMessageFinishReason;
+  /**
+   * Same structure as ChatMessage.parts — text / tool-call / reasoning /
+   * step-start parts. Typed as `unknown` here to keep team types decoupled
+   * from chat types; renderer casts to the chat-side ZapvolMessagePart union.
+   */
+  parts: unknown[];
+  stepCount: number;
+  inputTokens: number;
+  outputTokens: number;
+  totalTokens: number;
+  startedAt: number;
+  endedAt?: number;
+  /** True once creditService.consume has charged the user for this run. */
+  creditConsumed: boolean;
+  errorMessage?: string;
 }
 
 // ============================================================================
@@ -105,7 +212,8 @@ export interface SpawnMemberInput {
 
 export interface CreateTeamTaskInput {
   title: string;
-  description: string;
+  /** Task brief — what the assignee should do. See TeamTask.prompt. */
+  prompt: string;
   /** TeamTask.id[] — dependency list */
   dependencies?: string[];
   /** Optionally pre-assign to a specific member */
@@ -117,7 +225,7 @@ export interface CompleteTeamTaskInput {
   artifactPaths: string[];
 }
 
-export interface SendTeamMessageInput {
+export interface SendTeamMailInput {
   /** TeamMember.id or "broadcast" */
   to: string;
   content: string;
@@ -131,5 +239,53 @@ export interface TeamStatusView {
   team: Team;
   members: TeamMember[];
   tasks: TeamTask[];
-  pendingMessages: number;
+  /** Count of unread mails across the team (was pendingMessages before mail rename). */
+  pendingMails: number;
+}
+
+// ============================================================================
+// Team Snapshot (cold-open / historical replay)
+//
+// Returned by GET /api/teams/:teamId/snapshot. Composes the team-wide state
+// (status view) with each member's full execution parts log so the frontend
+// can hydrate teamStore + memberParts when a user opens an old conversation
+// or refreshes mid-flight (in-flight parts come from team_member_message rows
+// that have already finalized; truly live parts still flow via WS).
+// ============================================================================
+
+/**
+ * Mutation kinds emitted by the team coordinator's event bus. Shared between
+ * backend (where coordinator emits + wake-bridge subscribes) and common WS
+ * messages (where the frontend mirrors the same set on `team:state-update`).
+ * Single source of truth — backend's team-event-bus re-exports this.
+ */
+export type TeamChangeType =
+  | "task_created"
+  | "task_claimed"
+  | "task_completed"
+  | "task_failed"
+  | "member_status_changed"
+  | "mail_sent"
+  | "team_dissolved";
+
+export interface TeamMemberMessageParts {
+  memberId: string;
+  /** Member's UIMessagePart[] from team_member_message.parts, ordered oldest-first. */
+  parts: unknown[];
+  startedAt: number;
+  endedAt?: number;
+  finishReason: TeamMemberMessageFinishReason;
+}
+
+export interface TeamSnapshot {
+  team: Team;
+  members: TeamMember[];
+  tasks: TeamTask[];
+  pendingMails: number;
+  /**
+   * Per-member execution history. Multiple entries per member possible if it
+   * was spawned + woken multiple times. Empty array for a brand-new team
+   * whose members haven't ended any stream yet (in that case use WS).
+   */
+  memberMessages: TeamMemberMessageParts[];
 }

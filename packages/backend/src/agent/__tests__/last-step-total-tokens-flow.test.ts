@@ -2,7 +2,7 @@
  * Contract tests for `lastStepTotalTokens` flow across compaction layers.
  *
  * The state machine §5 current-step-input pipeline relies on three invariants:
- *   1. **Round seed**: `runAgentRound` writes `checkpoint.lastStepTotalTokens` to
+ *   1. **Round seed**: `startAgentRound` writes `checkpoint.lastStepTotalTokens` to
  *      `ZapvolContext.lastStepTotalTokens` BEFORE any prepareStep callback fires.
  *   2. **Step update**: `onStepFinish` overwrites `context.lastStepTotalTokens` with
  *      `step.usage.totalTokens` after each LLM call.
@@ -12,7 +12,7 @@
  *
  * Breaking any of these silently corrupts every downstream count (`countCurrentStepInput`,
  * compaction trigger decisions, hysteresis stop checks). This test locks in the
- * contract WITHOUT requiring AI SDK / streamText / runAgentRound to actually fire —
+ * contract WITHOUT requiring AI SDK / streamText / startAgentRound to actually fire —
  * it directly exercises the closure-binding pattern that the production code uses.
  */
 
@@ -29,7 +29,7 @@ interface ContextLike {
   lastStepTotalTokens?: number;
 }
 
-/** Mirrors the binding pattern in `agent-round.ts:150`. */
+/** Mirrors the binding pattern in `start-agent-round.ts:150`. */
 function bindGetContextTokens(context: ContextLike): NonNullable<CompactionDeps["getLastStepTotalTokens"]> {
   return () => context.lastStepTotalTokens;
 }
@@ -40,7 +40,7 @@ describe("lastStepTotalTokens flow — state machine §5 contract", () => {
       const context: ContextLike = {};
       const get = bindGetContextTokens(context);
 
-      // Mirror agent-round's `context.lastStepTotalTokens = checkpoint.lastStepTotalTokens`
+      // Mirror start-agent-round's `context.lastStepTotalTokens = checkpoint.lastStepTotalTokens`
       const checkpoint = { lastStepTotalTokens: 12_345 };
       context.lastStepTotalTokens = checkpoint.lastStepTotalTokens;
 
@@ -61,7 +61,7 @@ describe("lastStepTotalTokens flow — state machine §5 contract", () => {
       const context: ContextLike = { lastStepTotalTokens: 5_000 };
       const get = bindGetContextTokens(context);
 
-      // Mirror agent-round's onStepFinish update
+      // Mirror start-agent-round's onStepFinish update
       const step1Usage = { totalTokens: 8_500 };
       if (typeof step1Usage.totalTokens === "number") {
         context.lastStepTotalTokens = step1Usage.totalTokens;
@@ -74,7 +74,7 @@ describe("lastStepTotalTokens flow — state machine §5 contract", () => {
       const context: ContextLike = { lastStepTotalTokens: 8_500 };
       const get = bindGetContextTokens(context);
 
-      // Mirror agent-round's defensive guard
+      // Mirror start-agent-round's defensive guard
       const stepUsage: { totalTokens: number | undefined } = { totalTokens: undefined };
       if (typeof stepUsage.totalTokens === "number") {
         context.lastStepTotalTokens = stepUsage.totalTokens;
@@ -138,7 +138,7 @@ describe("lastStepTotalTokens flow — state machine §5 contract", () => {
       const r1FinalCheckpoint = { lastStepTotalTokens: r1Context.lastStepTotalTokens };
 
       // ── Round 2 ─────────────────────────────────────────────
-      // 模拟 finalizeRound → DB → loadCompactionCheckpoint → next runAgentRound
+      // 模拟 finalizeRound → DB → loadCompactionCheckpoint → next startAgentRound
       const r2Context: ContextLike = {};
       const r2Get = bindGetContextTokens(r2Context);
 

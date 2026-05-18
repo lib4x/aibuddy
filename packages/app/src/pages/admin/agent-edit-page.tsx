@@ -17,7 +17,7 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { useRouter } from "@/context/router-context";
-import { useUploadService } from "@/context/service-context";
+import { useUploadClient } from "@/context/service-context";
 import { useAdminSystemMcpServers } from "@/hooks/queries/use-admin";
 import { useAgent, useUpdateAgent } from "@/hooks/queries/use-agent";
 import { useModelList } from "@/hooks/queries/use-model";
@@ -81,7 +81,7 @@ function AvatarUploader({
   name: string;
   onChange: (v: string | null) => void;
 }) {
-  const upload = useUploadService();
+  const upload = useUploadClient();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [isUploading, setIsUploading] = useState(false);
 

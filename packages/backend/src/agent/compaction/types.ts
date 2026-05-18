@@ -42,7 +42,7 @@ export interface CompactionDeps {
   /**
    * 上一步 LLM 调用的 `step.usage.totalTokens` 实测值。
    *
-   * 应用层闭包到 `ZapvolContext.lastStepTotalTokens`（agent-round 在 onStepFinish 写入），
+   * 应用层闭包到 `ZapvolContext.lastStepTotalTokens`（start-agent-round 在 onStepFinish 写入），
    * 每次 compact() 读到最新值；compaction 不持有 ZapvolContext，单向解耦。
    * 未注入时（纯单测）回落到 `estimateTokens(messages)`。
    */
@@ -56,7 +56,9 @@ export function createCompactionDeps(options: {
   createModel: CompactionDeps["createModel"];
   contextWindow: number;
   compactionModelId: string;
+  compactionFallbackModelId?: string;
   logger: Logger;
+  getLastStepTotalTokens?: () => number | undefined;
 }): CompactionDeps {
   return {
     taskId: options.taskId,
@@ -75,7 +77,9 @@ export function createCompactionDeps(options: {
     createModel: options.createModel,
     contextWindow: options.contextWindow,
     compactionModelId: options.compactionModelId,
+    compactionFallbackModelId: options.compactionFallbackModelId,
     logger: options.logger,
+    getLastStepTotalTokens: options.getLastStepTotalTokens,
   };
 }
 

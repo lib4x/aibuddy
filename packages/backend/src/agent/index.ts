@@ -5,16 +5,16 @@ export { zapvolContextSchema, type ZapvolContext, type StreamWriter, type TeamCo
 export { createToolDiscovery } from "./tool-discovery";
 export type { ToolDiscoveryPool, DiscoverableToolEntry } from "./tool-discovery";
 
+// Agent setup helpers — small atomic context-baseline actions shared by
+// streamAgentRound / task-orchestrator / agent-handler.
+export { addBaselineReminder, applyContextWorkspace, attachToolDiscoveryPool } from "./agent-setup";
+
 // Agent
-export { createAgent } from "./create-agent";
-export { runAgentRound, type AgentRoundResult } from "./agent-round";
+export { createAgent, type CreateAgentResult } from "./create-agent";
+export { startAgentRound } from "./start-agent-round";
+export { runAgentLoop, type AgentRoundResult } from "./run-agent-loop";
 export { toUIMessageStream } from "./agent-ui-stream";
-export {
-  runAgentTurn,
-  type RunAgentTurnParams,
-  type RunAgentTurnResult,
-  type ContextWaitAndResume,
-} from "./run-agent-turn";
+export { streamAgentRound, type StreamAgentRoundParams, type StreamAgentRoundResult } from "./stream-agent-round";
 
 // Model
 export { createModel, createCachedInstructions, applyCacheControl, type ProviderKey } from "./model";
@@ -28,11 +28,6 @@ export { promptRegistry } from "./prompt-registry";
 export { MAIN_INSTRUCTIONS } from "./prompts/main-instructions";
 export { TASK_INSTRUCTIONS } from "./prompts/task-instructions";
 export { TEAM_MEMBER_INSTRUCTIONS } from "./prompts/team-member-instructions";
-export {
-  NEVER_DELEGATE_UNDERSTANDING,
-  TASK_VS_TODOS_ANCHOR,
-  TEAM_TASK_ROUTING_ANCHOR,
-} from "./prompts/routing-anchors";
 export { interpolatePrompt } from "./prompts/interpolate";
 export { TITLE_INSTRUCTIONS } from "./prompts/title-instructions";
 
@@ -71,7 +66,7 @@ export { isContextLengthError, describeContextLength } from "./errors";
 // Sandbox
 
 // Memory
-export { createMemoryService, type MemoryServiceInstance } from "./memory";
+export { createMemoryService, type MemoryService } from "./memory";
 export { MEMORY_PARTIAL, MEMORY_TOOL_INSTRUCTIONS } from "./memory";
 export { extractMemories, type MemoryExtractionParams } from "./memory";
 
@@ -86,7 +81,7 @@ export {
   UnzipError,
   filterByAllowedTools,
   findUnmetTools,
-  resolveTrustLevel,
+  trustLevelFor,
   wrapWithTrustBoundary,
   isKillSwitchActive,
   createSkillActivations,
@@ -118,5 +113,8 @@ export type {
   StepUsageData,
   SubagentDefinition,
   SubagentExecution,
+  AgentExecutionConfig,
+  AgentRuntimeDeps,
+  ContextWaitAndResume,
 } from "./types";
 export { EMPTY_COMPACTION_CHECKPOINT } from "./types";

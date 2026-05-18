@@ -1,7 +1,7 @@
 import type { RequestFn } from "@/api/request";
-import type { UploadResult, UploadService } from "@/contracts/upload.contract";
+import type { UploadClient, UploadResult } from "@/contracts/upload.contract";
 
-export function createUploadModule(request: RequestFn): UploadService {
+export function createUploadModule(request: RequestFn): UploadClient {
   return {
     uploadFile: (file: File) => {
       const form = new FormData();

@@ -1,5 +1,5 @@
 import type { AITextRequest, AITextResult } from "@zapvol/common";
 
-export interface AITextService {
+export interface AITextClient {
   textAction(data: AITextRequest): Promise<AITextResult>;
 }

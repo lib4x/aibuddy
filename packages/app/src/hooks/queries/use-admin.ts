@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import type { AdminSchedulesQuery } from "@/contracts/admin.contract";
 
-import { useAdminService } from "../../context/service-context";
+import { useAdminClient } from "../../context/service-context";
 
 // ---------------------------------------------------------------------------
 // Users
@@ -15,7 +15,7 @@ export function useAdminUsers(params?: {
   sortBy?: string;
   sortOrder?: string;
 }) {
-  const admin = useAdminService();
+  const admin = useAdminClient();
   return useQuery({
     queryKey: ["admin", "users", params],
     queryFn: () => admin.listUsers(params),
@@ -23,7 +23,7 @@ export function useAdminUsers(params?: {
 }
 
 export function useAdminUpdateUser() {
-  const admin = useAdminService();
+  const admin = useAdminClient();
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: ({
@@ -44,7 +44,7 @@ export function useAdminUpdateUser() {
 // ---------------------------------------------------------------------------
 
 export function useAdminModels() {
-  const admin = useAdminService();
+  const admin = useAdminClient();
   return useQuery({
     queryKey: ["admin", "models"],
     queryFn: () => admin.listModels(),
@@ -52,7 +52,7 @@ export function useAdminModels() {
 }
 
 export function useAdminCreateModel() {
-  const admin = useAdminService();
+  const admin = useAdminClient();
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (data: Record<string, unknown>) => admin.createModel(data),
@@ -64,7 +64,7 @@ export function useAdminCreateModel() {
 }
 
 export function useAdminUpdateModel() {
-  const admin = useAdminService();
+  const admin = useAdminClient();
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: ({ id, data }: { id: string; data: Record<string, unknown> }) => admin.updateModel(id, data),
@@ -76,7 +76,7 @@ export function useAdminUpdateModel() {
 }
 
 export function useAdminDeleteModel() {
-  const admin = useAdminService();
+  const admin = useAdminClient();
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (id: string) => admin.deleteModel(id),
@@ -88,7 +88,7 @@ export function useAdminDeleteModel() {
 }
 
 export function useAdminLookupModel() {
-  const admin = useAdminService();
+  const admin = useAdminClient();
   return useMutation({
     mutationFn: (openRouterId: string) => admin.lookupModel(openRouterId),
   });
@@ -99,7 +99,7 @@ export function useAdminLookupModel() {
 // ---------------------------------------------------------------------------
 
 export function useAdminTierConfigs() {
-  const admin = useAdminService();
+  const admin = useAdminClient();
   return useQuery({
     queryKey: ["admin", "tierConfigs"],
     queryFn: () => admin.listTierConfigs(),
@@ -107,7 +107,7 @@ export function useAdminTierConfigs() {
 }
 
 export function useAdminUpdateTierConfig() {
-  const admin = useAdminService();
+  const admin = useAdminClient();
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: ({ tier, data }: { tier: string; data: Record<string, unknown> }) => admin.updateTierConfig(tier, data),
@@ -122,7 +122,7 @@ export function useAdminUpdateTierConfig() {
 // ---------------------------------------------------------------------------
 
 export function useAdminInvitationCodes() {
-  const admin = useAdminService();
+  const admin = useAdminClient();
   return useQuery({
     queryKey: ["admin", "invitationCodes"],
     queryFn: () => admin.listInvitationCodes(),
@@ -130,7 +130,7 @@ export function useAdminInvitationCodes() {
 }
 
 export function useAdminCreateInvitationCodes() {
-  const admin = useAdminService();
+  const admin = useAdminClient();
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (data: { count: number; type?: string; maxUses?: number; expiresAt?: string; note?: string }) =>
@@ -142,7 +142,7 @@ export function useAdminCreateInvitationCodes() {
 }
 
 export function useAdminUpdateInvitationCode() {
-  const admin = useAdminService();
+  const admin = useAdminClient();
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: ({ id, data }: { id: string; data: { isActive?: boolean; note?: string } }) =>
@@ -158,14 +158,14 @@ export function useAdminUpdateInvitationCode() {
 // ---------------------------------------------------------------------------
 
 export function useAdminAdjustCredits() {
-  const admin = useAdminService();
+  const admin = useAdminClient();
   return useMutation({
     mutationFn: (data: { userId: string; amount: number; description: string }) => admin.adjustCredits(data),
   });
 }
 
 export function useAdminSetSubscription() {
-  const admin = useAdminService();
+  const admin = useAdminClient();
   return useMutation({
     mutationFn: (data: { userId: string; tier: string; source?: string; expiresAt?: string }) =>
       admin.setSubscription(data),
@@ -177,7 +177,7 @@ export function useAdminSetSubscription() {
 // ---------------------------------------------------------------------------
 
 export function useAdminSystemMcpServers() {
-  const admin = useAdminService();
+  const admin = useAdminClient();
   return useQuery({
     queryKey: ["admin", "mcpServers"],
     queryFn: () => admin.listSystemMcpServers(),
@@ -185,7 +185,7 @@ export function useAdminSystemMcpServers() {
 }
 
 export function useAdminCreateSystemMcpServer() {
-  const admin = useAdminService();
+  const admin = useAdminClient();
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (data: Record<string, unknown>) => admin.createSystemMcpServer(data),
@@ -196,7 +196,7 @@ export function useAdminCreateSystemMcpServer() {
 }
 
 export function useAdminUpdateSystemMcpServer() {
-  const admin = useAdminService();
+  const admin = useAdminClient();
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: ({ id, data }: { id: string; data: Record<string, unknown> }) => admin.updateSystemMcpServer(id, data),
@@ -211,7 +211,7 @@ export function useAdminUpdateSystemMcpServer() {
 // ---------------------------------------------------------------------------
 
 export function useAdminSchedules(params?: AdminSchedulesQuery) {
-  const admin = useAdminService();
+  const admin = useAdminClient();
   return useQuery({
     queryKey: ["admin", "schedules", params],
     queryFn: () => admin.listSchedules(params),
@@ -219,7 +219,7 @@ export function useAdminSchedules(params?: AdminSchedulesQuery) {
 }
 
 export function useAdminScheduleStats() {
-  const admin = useAdminService();
+  const admin = useAdminClient();
   return useQuery({
     queryKey: ["admin", "schedules", "stats"],
     queryFn: () => admin.getScheduleStats(),
@@ -228,7 +228,7 @@ export function useAdminScheduleStats() {
 }
 
 export function useAdminScheduleRunsByDay(days: number) {
-  const admin = useAdminService();
+  const admin = useAdminClient();
   return useQuery({
     queryKey: ["admin", "schedules", "runsByDay", days],
     queryFn: () => admin.getScheduleRunsByDay(days),
@@ -240,7 +240,7 @@ export function useAdminScheduleRunsByDay(days: number) {
 }
 
 export function useAdminForceDisableSchedule() {
-  const admin = useAdminService();
+  const admin = useAdminClient();
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: ({ id, reason }: { id: string; reason?: string }) => admin.forceDisableSchedule(id, reason),
@@ -255,7 +255,7 @@ export function useAdminForceDisableSchedule() {
 // ---------------------------------------------------------------------------
 
 export function useAdminSystemSkills() {
-  const admin = useAdminService();
+  const admin = useAdminClient();
   return useQuery({
     queryKey: ["admin", "skills"],
     queryFn: () => admin.listSystemSkills(),
@@ -263,7 +263,7 @@ export function useAdminSystemSkills() {
 }
 
 export function useAdminSystemSkillDetail(name: string | null) {
-  const admin = useAdminService();
+  const admin = useAdminClient();
   return useQuery({
     queryKey: ["admin", "skills", "detail", name],
     queryFn: () => admin.getSystemSkillDetail(name!),
@@ -272,7 +272,7 @@ export function useAdminSystemSkillDetail(name: string | null) {
 }
 
 export function useAdminSystemSkillFile(name: string | null, filePath: string | null) {
-  const admin = useAdminService();
+  const admin = useAdminClient();
   return useQuery({
     queryKey: ["admin", "skills", "file", name, filePath],
     queryFn: () => admin.getSystemSkillFile(name!, filePath!),
@@ -281,7 +281,7 @@ export function useAdminSystemSkillFile(name: string | null, filePath: string | 
 }
 
 export function useAdminUploadSystemSkill() {
-  const admin = useAdminService();
+  const admin = useAdminClient();
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (file: File) => admin.uploadSystemSkill(file),
@@ -296,7 +296,7 @@ export function useAdminUploadSystemSkill() {
 }
 
 export function useAdminDeleteSystemSkill() {
-  const admin = useAdminService();
+  const admin = useAdminClient();
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (name: string) => admin.deleteSystemSkill(name),
@@ -313,7 +313,7 @@ export function useAdminDeleteSystemSkill() {
  * unpublished skill disappears from any open session.
  */
 export function useAdminToggleSystemSkill() {
-  const admin = useAdminService();
+  const admin = useAdminClient();
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: ({ name, enabled }: { name: string; enabled: boolean }) =>
@@ -331,7 +331,7 @@ export function useAdminToggleSystemSkill() {
  * for the 24h TTL.
  */
 export function useAdminRefreshSystemSkillCache() {
-  const admin = useAdminService();
+  const admin = useAdminClient();
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: () => admin.refreshSystemSkillCache(),

@@ -1,7 +1,7 @@
 import type { RequestFn } from "@/api/request";
-import type { AgentService } from "@/contracts/agent.contract";
+import type { AgentClient } from "@/contracts/agent.contract";
 
-export function createAgentModule(request: RequestFn): AgentService {
+export function createAgentModule(request: RequestFn): AgentClient {
   return {
     listAgents: () => request("/api/agents"),
     getAgent: (idOrSlug) => request(`/api/agents/${idOrSlug}`),

@@ -1,11 +1,11 @@
 import { ipcMain } from "electron";
 
 import type { ApiKeyInput } from "@zapvol/common";
-import type { ApiKeyServiceInstance } from "@zapvol/backend";
+import type { ApiKeyService } from "@zapvol/backend";
 
 const LOCAL_USER = "local-user";
 
-export function registerApiKeyHandlers(apiKeyService: ApiKeyServiceInstance) {
+export function registerApiKeyHandlers(apiKeyService: ApiKeyService) {
   ipcMain.handle("apiKey:list", async () => {
     return apiKeyService.list(LOCAL_USER);
   });

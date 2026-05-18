@@ -1,13 +1,9 @@
 /**
- * Team State Store — Zustand store for live Agent Team state.
- *
- * Keyed by teamId. Updated from multiple sources:
- * - spawn_team tool output (initial state)
- * - create_team_task / dissolve_team tool outputs (action side-effects)
- * - team_status tool output (full refresh)
- * - DataPartEvent.TOOL_STREAM with kind:"team" (backend push)
- *
- * Read by spawn_team's live card component to render real-time state.
+ * Live Agent Team state, keyed by teamId. Updated from:
+ *   - team_create / team_task / team_status / team_dissolve tool outputs
+ *   - WS `team:member-part` (per-member streaming parts)
+ *   - WS `team:state-update` (task/member transitions)
+ *   - GET /api/teams/:teamId/snapshot (cold hydration on panel mount)
  */
 
 import { create } from "zustand";
@@ -19,15 +15,37 @@ export interface TeamMemberState {
   id: string;
   name: string;
   agentType: string;
-  status: "idle" | "running" | "completed" | "error";
+  /**
+   * Derived (computed at API boundary on server) — never `running`/`error`.
+   * - spawning: registered, stream not started
+   * - idle:     alive-idle — covers both stream-alive-between-tasks AND
+   *             stream-ended-waiting-for-wake. Physical liveness is tracked
+   *             by runtime `activeStreams`, not stored on status.
+   * - working:  has an in_progress task (currentTaskId set)
+   * - done:     terminal (dissolve / max-lifetime / explicit final note)
+   * - failed:   stream exited (natural/maxSteps/abort/error) with open tasks
+   */
+  status: "spawning" | "idle" | "working" | "done" | "failed";
+  /** TeamTask.id this member is actively working on (when status === "working") */
+  currentTaskId?: string;
 }
 
 export interface TeamTaskState {
   id: string;
   title: string;
-  status: "pending" | "blocked" | "claimable" | "in_progress" | "completed";
+  /**
+   * Full task brief (what Lead sent to the assignee). Rendered as the task
+   * bubble body in TeamPanel's chat-style member feed. Hydrated from PG
+   * snapshot; tools that addTask via stream output may leave this undefined
+   * because team_task tool outputs don't carry the prompt — it's still
+   * recoverable on next snapshot fetch.
+   */
+  prompt?: string;
+  status: "pending" | "blocked" | "claimable" | "in_progress" | "completed" | "failed";
   assignedTo?: string;
   resultSummary?: string;
+  /** Populated when status === "failed" — Lead needs this to decide next move */
+  failureReason?: string;
 }
 
 export interface TeamState {
@@ -37,8 +55,32 @@ export interface TeamState {
   members: TeamMemberState[];
   tasks: TeamTaskState[];
   pendingMessages: number;
-  /** The spawn_team toolCallId — used to route TOOL_STREAM events */
+  /** team_create toolCallId — routing target for stream events. */
   spawnToolCallId?: string;
+  /**
+   * Timestamp (ms) of the last mutation touching this team — bumped by every
+   * write below. Drives "active 8s ago" indicators so users distinguish
+   * "system is alive, member working" from "looks frozen, maybe hung". Across
+   * turns: when a wake-driven new turn calls team_status or any tool that
+   * updates this store, lastActivityAt updates → the original team_create
+   * card (still subscribed via useTeamState) re-renders with fresh time.
+   */
+  lastActivityAt: number;
+  /**
+   * Per-member assembled UIMessagePart[] — latest snapshot of what the
+   * member's ToolLoopAgent stream has produced so far. Populated by WS
+   * `team:member-part` events (each event REPLACES this list with the
+   * latest assembled state from backend's readUIMessageStream). For
+   * historical hydration, snapshot endpoint flattens team_member_message
+   * rows into a single chronological list per member.
+   *
+   * Renderer (MemberStreamsFeed) iterates this directly via MessagePart —
+   * parts are the same shape as chat_message.parts, well-formed by
+   * construction (no chunk filtering needed).
+   *
+   * Empty `{}` for teams that haven't received any stream parts yet.
+   */
+  memberParts: Record<string, unknown[]>;
 }
 
 // ── Store ──
@@ -48,8 +90,8 @@ interface TeamStoreState {
 }
 
 interface TeamStoreActions {
-  /** Initialize a team (from spawn_team output) */
-  initTeam: (state: TeamState) => void;
+  /** Initialize a team (from team_create output). lastActivityAt is set inside. */
+  initTeam: (state: Omit<TeamState, "lastActivityAt" | "memberParts">) => void;
   /** Full state refresh (from team_status output or backend push) */
   updateTeam: (teamId: string, partial: Partial<TeamState>) => void;
   /** Add a task to the team */
@@ -58,6 +100,13 @@ interface TeamStoreActions {
   updateTask: (teamId: string, taskId: string, partial: Partial<TeamTaskState>) => void;
   /** Update a specific member's status */
   updateMember: (teamId: string, memberId: string, partial: Partial<TeamMemberState>) => void;
+  /**
+   * Replace a member's assembled UIMessagePart[] with the latest snapshot.
+   * Called by the WS handler on `team:member-part` events (which carry the
+   * fully-assembled parts from backend's readUIMessageStream loop) and by
+   * the snapshot hydration path on cold-open.
+   */
+  replaceMemberParts: (teamId: string, memberId: string, parts: unknown[]) => void;
   /** Mark team as dissolved */
   dissolveTeam: (teamId: string) => void;
   /** Remove team from store (cleanup) */
@@ -70,16 +119,29 @@ export const useTeamStore = create<TeamStore>((set) => ({
   teams: {},
 
   initTeam: (state) =>
-    set((s) => ({
-      teams: { ...s.teams, [state.teamId]: state },
-    })),
+    set((s) => {
+      // Preserve existing memberParts buffer if team is being re-initialized
+      // (e.g. team_create card re-mounts) — losing in-flight parts on
+      // re-init would erase the visible feed mid-stream.
+      const existing = s.teams[state.teamId];
+      return {
+        teams: {
+          ...s.teams,
+          [state.teamId]: {
+            ...state,
+            memberParts: existing?.memberParts ?? {},
+            lastActivityAt: Date.now(),
+          },
+        },
+      };
+    }),
 
   updateTeam: (teamId, partial) =>
     set((s) => {
       const existing = s.teams[teamId];
       if (!existing) return s;
       return {
-        teams: { ...s.teams, [teamId]: { ...existing, ...partial } },
+        teams: { ...s.teams, [teamId]: { ...existing, ...partial, lastActivityAt: Date.now() } },
       };
     }),
 
@@ -92,7 +154,7 @@ export const useTeamStore = create<TeamStore>((set) => ({
         ? existing.tasks.map((t) => (t.id === task.id ? { ...t, ...task } : t))
         : [...existing.tasks, task];
       return {
-        teams: { ...s.teams, [teamId]: { ...existing, tasks } },
+        teams: { ...s.teams, [teamId]: { ...existing, tasks, lastActivityAt: Date.now() } },
       };
     }),
 
@@ -102,7 +164,7 @@ export const useTeamStore = create<TeamStore>((set) => ({
       if (!existing) return s;
       const tasks = existing.tasks.map((t) => (t.id === taskId ? { ...t, ...partial } : t));
       return {
-        teams: { ...s.teams, [teamId]: { ...existing, tasks } },
+        teams: { ...s.teams, [teamId]: { ...existing, tasks, lastActivityAt: Date.now() } },
       };
     }),
 
@@ -112,7 +174,30 @@ export const useTeamStore = create<TeamStore>((set) => ({
       if (!existing) return s;
       const members = existing.members.map((m) => (m.id === memberId ? { ...m, ...partial } : m));
       return {
-        teams: { ...s.teams, [teamId]: { ...existing, members } },
+        teams: { ...s.teams, [teamId]: { ...existing, members, lastActivityAt: Date.now() } },
+      };
+    }),
+
+  replaceMemberParts: (teamId, memberId, parts) =>
+    set((s) => {
+      const existing = s.teams[teamId];
+      if (!existing) return s;
+      // Cheap dedup: backend throttle can re-send identical snapshots (e.g.
+      // final flush matching the previous tick). Skip when length + tail
+      // identity match — avoids spurious zustand subscriber notifications.
+      const prev = existing.memberParts[memberId];
+      if (prev && prev.length === parts.length && prev[prev.length - 1] === parts[parts.length - 1]) {
+        return s;
+      }
+      return {
+        teams: {
+          ...s.teams,
+          [teamId]: {
+            ...existing,
+            memberParts: { ...existing.memberParts, [memberId]: parts },
+            lastActivityAt: Date.now(),
+          },
+        },
       };
     }),
 
@@ -123,7 +208,7 @@ export const useTeamStore = create<TeamStore>((set) => ({
       return {
         teams: {
           ...s.teams,
-          [teamId]: { ...existing, status: "completed" },
+          [teamId]: { ...existing, status: "completed", lastActivityAt: Date.now() },
         },
       };
     });
@@ -167,6 +252,7 @@ export function useTeamActions() {
       addTask: s.addTask,
       updateTask: s.updateTask,
       updateMember: s.updateMember,
+      replaceMemberParts: s.replaceMemberParts,
       dissolveTeam: s.dissolveTeam,
       removeTeam: s.removeTeam,
     })),

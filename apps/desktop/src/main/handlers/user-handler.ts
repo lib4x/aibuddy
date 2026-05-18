@@ -1,10 +1,10 @@
 import { ipcMain } from "electron";
 
-import type { UserServiceInstance } from "@zapvol/backend";
+import type { UserService } from "@zapvol/backend";
 
 const LOCAL_USER = "local-user";
 
-export function registerUserHandlers(userService: UserServiceInstance) {
+export function registerUserHandlers(userService: UserService) {
   ipcMain.handle("user:getProfile", async () => {
     return userService.getProfile(LOCAL_USER);
   });

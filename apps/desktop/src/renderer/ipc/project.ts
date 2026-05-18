@@ -1,7 +1,7 @@
 import type { Project } from "@zapvol/common";
-import type { ProjectService } from "@zapvol/app";
+import type { ProjectClient } from "@zapvol/app";
 
-export function createProjectService(): ProjectService {
+export function createProjectClient(): ProjectClient {
   return {
     list: (): Promise<Project[]> => window.electron.invoke("project:list"),
     get: (id: string): Promise<Project> => window.electron.invoke("project:get", id),

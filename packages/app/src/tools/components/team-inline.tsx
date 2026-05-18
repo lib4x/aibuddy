@@ -7,15 +7,15 @@ import { useTranslation } from "react-i18next";
 import type { ToolInlineComponentProps } from "@zapvol/common";
 import type {
   TeamDissolveOutput,
-  TeamMessageInput,
+  TeamMailInput,
   TeamTaskClaimOutput,
   TeamTaskCompleteOutput,
   TeamTaskCreateOutput,
   TeamTaskInput,
 } from "@zapvol/common/tools/team.tool";
 
-import { ToolCompactRow } from "@/components/ai-elements/tool-compact-row";
 import { truncate } from "@/lib/utils";
+import { ToolCompactRow } from "@/components/ai-elements/tool-compact-row";
 import { useTeamActions } from "@/stores/team-store";
 
 // ── team_task action=create ──
@@ -23,9 +23,10 @@ import { useTeamActions } from "@/stores/team-store";
 function TeamTaskCreateInline({ part }: ToolInlineComponentProps) {
   const { t } = useTranslation("team");
   const output = part.output as TeamTaskCreateOutput | undefined;
-  // Input is the discriminated-union variant where action === "create".
-  // Narrow via cast — runtime guarantees this branch only fires for that action.
-  const input = part.input as Extract<TeamTaskInput, { action: "create" }> | undefined;
+  // TeamTaskInput is a flat object with `action: "create" | "claim" | "complete"`
+  // (NOT a discriminated union — Extract<...> on a flat type returns `never`).
+  // Dispatcher above already gated on action === "create", so cast directly.
+  const input = part.input as TeamTaskInput | undefined;
   const title = output?.title ?? input?.title ?? "task";
 
   const { addTask } = useTeamActions();
@@ -43,7 +44,7 @@ function TeamTaskCreateInline({ part }: ToolInlineComponentProps) {
       part={part}
       icon={<ListPlus className="size-3.5" />}
       primary={t("createdTask", { title })}
-      secondary={output?.status ? t(output.status as "claimable") : undefined}
+      secondary={output?.status ? t(`taskStatus.${output.status}` as const) : undefined}
     />
   );
 }
@@ -100,20 +101,14 @@ export function TeamTaskInline(props: ToolInlineComponentProps) {
     case "complete":
       return <TeamTaskCompleteInline {...props} />;
     default:
-      return (
-        <ToolCompactRow
-          part={props.part}
-          icon={<ListPlus className="size-3.5" />}
-          primary="team task"
-        />
-      );
+      return <ToolCompactRow part={props.part} icon={<ListPlus className="size-3.5" />} primary="team task" />;
   }
 }
 
-// ── team_message ──
+// ── team_mail ──
 
 export function TeamMessageInline({ part }: ToolInlineComponentProps) {
-  const input = part.input as TeamMessageInput | undefined;
+  const input = part.input as TeamMailInput | undefined;
   const to = input?.to ?? "member";
   const content = input?.content ?? "";
   const target = to === "broadcast" ? "all" : to.slice(0, 8);

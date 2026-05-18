@@ -1,6 +1,6 @@
 import type { ApiKeyInfo, ApiKeyInput } from "@zapvol/common";
 
-export interface ApiKeyService {
+export interface ApiKeyClient {
   /** 列出当前用户的 API Keys（脱敏） */
   list(): Promise<ApiKeyInfo[]>;
 

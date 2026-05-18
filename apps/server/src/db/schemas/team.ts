@@ -1,6 +1,4 @@
-import { index, jsonb, pgTable, text, timestamp, uuid, varchar } from "drizzle-orm/pg-core";
-
-import { task } from "./task";
+import { boolean, index, integer, jsonb, pgTable, text, timestamp, uuid, varchar } from "drizzle-orm/pg-core";
 
 // ============================================================================
 // Agent Team
@@ -10,9 +8,17 @@ export const team = pgTable(
   "team",
   {
     id: uuid("id").primaryKey().defaultRandom(),
-    taskId: uuid("task_id")
-      .notNull()
-      .references(() => task.id, { onDelete: "cascade" }),
+    // Polymorphic host id — holds `task.id` for task-origin teams and
+    // `chat_conversation.id` for chat-origin teams. No FK on purpose:
+    // the column points at two different parent tables depending on
+    // origin and PG can't express "A OR B" as a constraint. Integrity
+    // is enforced in the service layer (chat / task delete paths must
+    // end active teams for that host).
+    taskId: uuid("task_id").notNull(),
+    // Lead agent in the chat conversation that spawned this team. Used by
+    // team-wake-bridge to address the right agent when a team event fires.
+    // Nullable for legacy rows / non-chat origins.
+    leadAgentId: uuid("lead_agent_id"),
     name: varchar("name", { length: 100 }).notNull(),
     status: varchar("status", { length: 20 }).notNull().default("active"),
     createdAt: timestamp("created_at").defaultNow().notNull(),
@@ -35,9 +41,8 @@ export const teamMember = pgTable(
     name: varchar("name", { length: 60 }).notNull(),
     agentType: varchar("agent_type", { length: 60 }).notNull(),
     role: varchar("role", { length: 10 }).notNull().default("member"),
-    status: varchar("status", { length: 20 }).notNull().default("idle"),
+    status: varchar("status", { length: 20 }).notNull().default("spawning"),
     modelId: varchar("model_id", { length: 100 }).notNull(),
-    streamId: varchar("stream_id", { length: 100 }),
     createdAt: timestamp("created_at").defaultNow().notNull(),
   },
   (t) => [index("team_member_team_id_idx").on(t.teamId)],
@@ -55,11 +60,14 @@ export const teamTask = pgTable(
       .notNull()
       .references(() => team.id, { onDelete: "cascade" }),
     title: varchar("title", { length: 120 }).notNull(),
-    description: text("description").notNull(),
+    prompt: text("prompt").notNull(),
     status: varchar("status", { length: 20 }).notNull().default("pending"),
     assignedTo: uuid("assigned_to").references(() => teamMember.id, { onDelete: "set null" }),
     dependencies: jsonb("dependencies").notNull().default([]),
     result: jsonb("result"),
+    failureCause: varchar("failure_cause", { length: 20 }),
+    failureReason: text("failure_reason"),
+    failedAt: timestamp("failed_at"),
     createdAt: timestamp("created_at").defaultNow().notNull(),
     claimedAt: timestamp("claimed_at"),
     completedAt: timestamp("completed_at"),
@@ -68,11 +76,16 @@ export const teamTask = pgTable(
 );
 
 // ============================================================================
-// Team Message (inter-member communication)
+// Team Mail (inter-member asynchronous communication)
+//
+// "Mail" semantics — from / to / readAt match the mailbox metaphor: each row
+// is a delivered piece of communication, readAt flips to non-null when the
+// recipient's prepareStep consumes it. Broadcasts fan out to N rows (one per
+// non-sender member). Distinct from team_member_message (execution records).
 // ============================================================================
 
-export const teamMessage = pgTable(
-  "team_message",
+export const teamMail = pgTable(
+  "team_mail",
   {
     id: uuid("id").primaryKey().defaultRandom(),
     teamId: uuid("team_id")
@@ -85,7 +98,65 @@ export const teamMessage = pgTable(
     readAt: timestamp("read_at"),
   },
   (t) => [
-    index("team_message_team_unread_idx").on(t.teamId, t.readAt),
-    index("team_message_to_unread_idx").on(t.toMemberId, t.readAt),
+    index("team_mail_team_unread_idx").on(t.teamId, t.readAt),
+    index("team_mail_to_unread_idx").on(t.toMemberId, t.readAt),
+  ],
+);
+
+// ============================================================================
+// Team Member Message (member execution record)
+//
+// One row per member stream run (spawn or wake → end). Parallel to
+// chat_message in role: both are "one agent execution unit" with a parts
+// jsonb of the same shape (text / tool-call / reasoning / step-start parts).
+//
+// Used for:
+//   - audit trail (what each member did across its lifecycle)
+//   - billing (credit_consumed flag + total_tokens, charged to the user that
+//     owns the host conversation)
+//   - replay (parts jsonb can be re-rendered with the same UI as chat msgs)
+// ============================================================================
+
+export const teamMemberMessage = pgTable(
+  "team_member_message",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    teamId: uuid("team_id")
+      .notNull()
+      .references(() => team.id, { onDelete: "cascade" }),
+    memberId: uuid("member_id")
+      .notNull()
+      .references(() => teamMember.id, { onDelete: "cascade" }),
+    // 'spawn' = first stream after team_create; 'wake' = subsequent re-stream
+    // triggered by team-wake-bridge when an event targets this member.
+    trigger: varchar("trigger", { length: 16 }).notNull(),
+    // Free text describing what triggered this run (mail content, event desc).
+    // Null for spawn runs.
+    wakeReason: text("wake_reason"),
+    // Why the stream ended. Vocabulary aligned with chat_message status
+    // for cross-system consistency:
+    //   completed   — LLM stopped calling tools, all work done
+    //   idle        — alive-idle waiting for next wake (most common after a turn)
+    //   cancelled   — abort signal fired (dissolve / user stop / wake pre-empt)
+    //   error       — runtime exception thrown
+    //   maxSteps    — hit step budget
+    finishReason: varchar("finish_reason", { length: 16 }).notNull(),
+    // Same shape as chat_message.parts — text/tool-call/reasoning/step-start parts.
+    parts: jsonb("parts").notNull().default([]),
+    stepCount: integer("step_count").notNull().default(0),
+    inputTokens: integer("input_tokens").notNull().default(0),
+    outputTokens: integer("output_tokens").notNull().default(0),
+    totalTokens: integer("total_tokens").notNull().default(0),
+    startedAt: timestamp("started_at").defaultNow().notNull(),
+    endedAt: timestamp("ended_at"),
+    // Idempotency flag for billing: creditService.consume sets this to true
+    // once charged. Reconcile / retry paths check it before re-charging.
+    creditConsumed: boolean("credit_consumed").notNull().default(false),
+    errorMessage: text("error_message"),
+  },
+  (t) => [
+    index("team_member_message_team_started_idx").on(t.teamId, t.startedAt),
+    index("team_member_message_member_started_idx").on(t.memberId, t.startedAt),
+    index("team_member_message_credit_pending_idx").on(t.creditConsumed),
   ],
 );

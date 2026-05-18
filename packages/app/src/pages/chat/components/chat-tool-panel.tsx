@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo } from "react";
-import { Icon } from "@iconify/react";
+import { X } from "lucide-react";
 
 import { extractToolName } from "@zapvol/common";
 import type { ToolComponentProps, ZapvolMessagePart } from "@zapvol/common";
@@ -14,17 +14,9 @@ import { clientToolConfigs } from "@/tools/client-tool-configs";
 import { useChatContext } from "../chat-context";
 
 /**
- * Chat tool detail panel.
- *
- * Two-strip layout:
- *   ┌─ Slim chrome row (border-b, h-8) — just the close button ─┐
- *   │ Panel content (TeamCreateComponent's own ToolBarHeader +   │
- *   │ tabs + feed render here, no overlap with the close button) │
- *   └────────────────────────────────────────────────────────────┘
- *
- * The slim chrome row exists so the close button has its own row instead of
- * floating absolutely on top of the panel's own header — which caused the X
- * to overlap status badges / member tabs depending on the tool's chrome.
+ * Right-side panel for tools with `expand: "panel"`. A slim chrome row owns
+ * the close button so the tool's own ToolBarHeader (team name, status badge,
+ * etc.) never has to compete for the top-right corner.
  */
 export function ChatToolPanel() {
   const activeToolCallId = useActiveToolCallId();
@@ -56,11 +48,8 @@ export function ChatToolPanel() {
   return (
     <div className="animate-in slide-in-from-right-10 flex w-[32rem] shrink-0 flex-col py-2 pr-2 pl-1 duration-300 2xl:w-[36rem]">
       <div className="card flex h-full flex-col overflow-hidden rounded-xl">
-        {/* Chrome row — owns the close button. Height = main MessageHeader
-            (h-14 = 56px) minus the panel's outer py-2 top padding (8px) →
-            h-12 (48px). Aligning the chrome's bottom border with the
-            MessageHeader's bottom gives the whole chat view a single
-            horizontal divider at one consistent y-axis. */}
+        {/* h-12 = MessageHeader h-14 − panel py-2; aligns the chrome bottom
+            border with MessageHeader's bottom for a single horizontal divider. */}
         <div className="text-muted-foreground/80 flex h-12 shrink-0 items-center justify-end border-b px-3">
           <Button
             variant="ghost"
@@ -68,7 +57,7 @@ export function ChatToolPanel() {
             onClick={() => setActiveToolCallId(null)}
             className="hover:text-foreground h-7 w-7"
           >
-            <Icon icon="mdi:close" className="size-4" />
+            <X className="size-4" />
           </Button>
         </div>
         <ToolViewProvider displayMode="panel">

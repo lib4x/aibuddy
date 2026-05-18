@@ -1,7 +1,7 @@
 import type { RequestFn } from "@/api/request";
-import type { AgentPromptService } from "@/contracts/agent-prompt.contract";
+import type { AgentPromptClient } from "@/contracts/agent-prompt.contract";
 
-export function createAgentPromptModule(request: RequestFn): AgentPromptService {
+export function createAgentPromptModule(request: RequestFn): AgentPromptClient {
   return {
     listPrompts: (agentId) => request(`/api/agents/${agentId}/prompts`),
     getPrompt: (agentId, promptId) => request(`/api/agents/${agentId}/prompts/${promptId}`),

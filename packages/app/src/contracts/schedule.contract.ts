@@ -14,7 +14,7 @@ export type UpdateScheduleData = z.input<typeof updateScheduleSchema>;
 export type ToggleScheduleData = z.input<typeof toggleScheduleSchema>;
 export type PreviewCronData = z.input<typeof previewCronSchema>;
 
-export interface ScheduleService {
+export interface ScheduleClient {
   list(): Promise<Schedule[]>;
   get(id: string): Promise<Schedule>;
   create(data: CreateScheduleData): Promise<Schedule>;

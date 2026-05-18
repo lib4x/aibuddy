@@ -1,9 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
-import { useAgentService } from "../../context/service-context";
+import { useAgentClient } from "../../context/service-context";
 
 export function useAgentList() {
-  const agent = useAgentService();
+  const agent = useAgentClient();
   return useQuery({
     queryKey: ["agent", "list"],
     queryFn: () => agent.listAgents(),
@@ -11,7 +11,7 @@ export function useAgentList() {
 }
 
 export function useAgent(idOrSlug: string) {
-  const agent = useAgentService();
+  const agent = useAgentClient();
   return useQuery({
     queryKey: ["agent", "detail", idOrSlug],
     queryFn: () => agent.getAgent(idOrSlug),
@@ -20,7 +20,7 @@ export function useAgent(idOrSlug: string) {
 }
 
 export function useUpdateAgent() {
-  const agent = useAgentService();
+  const agent = useAgentClient();
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: ({ idOrSlug, data }: { idOrSlug: string; data: Parameters<typeof agent.updateAgent>[1] }) =>
@@ -33,7 +33,7 @@ export function useUpdateAgent() {
 }
 
 export function useCreateAgent() {
-  const agent = useAgentService();
+  const agent = useAgentClient();
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (data: Parameters<typeof agent.createAgent>[0]) => agent.createAgent(data),
@@ -44,7 +44,7 @@ export function useCreateAgent() {
 }
 
 export function useDeleteAgent() {
-  const agent = useAgentService();
+  const agent = useAgentClient();
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (idOrSlug: string) => agent.deleteAgent(idOrSlug),

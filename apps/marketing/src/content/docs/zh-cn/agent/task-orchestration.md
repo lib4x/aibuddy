@@ -259,7 +259,7 @@ Agent 执行期间的 per-call 环境，由 `zapvolContextSchema.parse()` 创建
 #### `sandbox`（任务沙箱）
 
 - **② 诞生** —— 局部 `const sandbox = new NodeSandbox(taskId)`，**不**放 session
-- **③ 使用** —— 传给 `ZapvolContext`、`resolveAgentSetup`、`createCompactionDeps`；引擎从 `context.sandbox`
+- **③ 使用** —— 传给 `ZapvolContext`、`buildAgentSetup`、`createCompactionDeps`；引擎从 `context.sandbox`
   派生自己的 storage
 - **③ 释放** —— orchestrator 不再持有；但仍通过 `context.sandbox` 存活，供 agent 流和后台任务使用
 - **角色** —— 工具执行的文件系统 + shell 环境。不放 session 是因为 `onFinish` 从不读它

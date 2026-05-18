@@ -13,6 +13,11 @@ import type { ServerToolConfig } from "./types";
 
 const WRITE_TODOS_TOOL_INSTRUCTIONS = `### Planning: \`write_todos\`
 
+\`write_todos\` is a **sequential** checkpoint list — exactly one stage runs at a time. The server demotes any extra
+\`in_progress\` items to \`pending\`. **Never use multiple \`in_progress\` items to express parallel work.** For
+parallel subtasks, issue concurrent \`task\` calls (or spawn a team if available); track the synthesis stage as a
+single todo if you want.
+
 #### Stage Design
 
 - Each stage must have a **clear goal and verifiable output**.

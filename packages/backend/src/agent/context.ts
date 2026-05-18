@@ -5,7 +5,7 @@ import type { TodoItem } from "@zapvol/common/tools/write-todos.tool";
 
 import type { BrowserBridge } from "../infra/browser-bridge";
 import type { ISandbox } from "../infra/sandbox";
-import type { KanbanServiceInstance } from "../services/kanban-service";
+import type { KanbanService } from "../services/kanban-service";
 import type { ToolDiscoveryPool } from "./tool-discovery";
 import type { SubagentDefinition, SubagentExecution } from "./types";
 
@@ -60,7 +60,7 @@ export interface TeamContext {
    * Per-run counter of `team_status` invocations.
    *
    * AI SDK keeps the same `tools` map across every step within one
-   * `runAgentTurn` / `streamText` call. Without a runtime cap the model can
+   * `streamAgentRound` / `streamText` call. Without a runtime cap the model can
    * sit in a `status → step → status → step` loop until `stopWhen` fires —
    * observed in the wild as 30+ identical `team_status` cards in a single
    * Lead wake turn. The team_status execute increments this and throws on
@@ -80,32 +80,59 @@ export interface TeamContext {
  * Lives in the backend agent module (not common) because it contains behavior (methods).
  * Business layer creates via zapvolContextSchema.parse({ taskId, userId, sandbox, writer }).
  *
- * Used by: create-agent, agent-round, tools, prompt-registry.
+ * Used by: create-agent, start-agent-round, tools, prompt-registry.
  */
+/**
+ * ToolDeps —— 各 tool 按需消费的注入能力。
+ *
+ * 与 `sandbox` 区分:sandbox 是基础设施(file ops / compaction storage / exec),
+ * 全程被 createAgent / compaction / prompt assembly 使用;toolDeps 是 per-tool
+ * 能力,tier 不开某 tool 时对应字段就是 undefined,tool 在 capability filtering
+ * 阶段被剔除。
+ *
+ * "presence enables the X tool" 是这一组的统一语义。
+ */
+const toolDepsSchema = z.object({
+  memorySandbox: z
+    .custom<ISandbox>()
+    .optional()
+    .describe("Persistent memory sandbox; presence enables the memory tool group"),
+  browserBridge: z
+    .custom<BrowserBridge>()
+    .optional()
+    .describe("Per-user bridge to the Zapvol Browser Extension; presence enables the `browser` tool"),
+  waitAndResume: z
+    .custom<(input: { delaySeconds: number; prompt: string }) => Promise<{ scheduleId: string; willRunAt: Date }>>()
+    .optional()
+    .describe("Per-request wait-and-resume closure; presence enables the `wait_and_resume` tool"),
+  kanbanService: z
+    .custom<KanbanService>()
+    .optional()
+    .describe("Kanban CRUD service; presence enables the `kanban_*` tool group"),
+  subagentDefs: z
+    .custom<SubagentDefinition[]>()
+    .default([])
+    .describe("Available subagent definitions resolved from DB agents + tier config; consumed by `task` tool"),
+});
+
 export const zapvolContextSchema = z
   .object({
-    // Identity (required)
+    // ════════════════════════════════════════════════════════════════════════
+    // ① Identity —— Phase 2 setup-time required;全程不变。
+    // ════════════════════════════════════════════════════════════════════════
     taskId: z.string().describe("Task or conversation ID for logging, tracking, and persistence"),
     userId: z.string().describe("Authenticated user ID for permission checks and billing"),
-    sandbox: z.custom<ISandbox>().describe("Sandbox instance providing file ops, shell, code execution"),
-    memorySandbox: z
-      .custom<ISandbox>()
-      .optional()
-      .describe("Persistent memory sandbox for cross-session memory storage"),
-    browserBridge: z
-      .custom<BrowserBridge>()
-      .optional()
-      .describe("Per-user bridge to the Zapvol Browser Extension; presence enables the `browser` tool"),
-    waitAndResume: z
-      .custom<(input: { delaySeconds: number; prompt: string }) => Promise<{ scheduleId: string; willRunAt: Date }>>()
-      .optional()
-      .describe("Per-request wait-and-resume closure; presence enables the `wait_and_resume` tool"),
-    kanbanService: z
-      .custom<KanbanServiceInstance>()
-      .optional()
-      .describe("Kanban CRUD service; presence enables the `kanban_*` tool group"),
 
-    // Environment (defaults provided)
+    // ════════════════════════════════════════════════════════════════════════
+    // ② Capabilities —— sandbox 是基础设施(全程使用);toolDeps 是 per-tool
+    //    按需消费的注入能力(详见 toolDepsSchema)。
+    // ════════════════════════════════════════════════════════════════════════
+    sandbox: z.custom<ISandbox>().describe("Sandbox instance providing file ops, shell, code execution"),
+    toolDeps: toolDepsSchema.default(() => ({ subagentDefs: [] })).describe("Per-tool injected capabilities"),
+
+    // ════════════════════════════════════════════════════════════════════════
+    // ③ Environment —— Phase 2 setup defaults,Phase 3 prompt assembly 时读一次。
+    // ════════════════════════════════════════════════════════════════════════
     time: z
       .date()
       .default(() => new Date())
@@ -116,9 +143,16 @@ export const zapvolContextSchema = z
       .describe("Workspace root path, resolved from sandbox after ensureReady()"),
     timezone: z.string().default("Asia/Shanghai").describe("User timezone for date formatting in prompts"),
 
-    // Runtime state (mutable during execution)
-    reminders: z.array(z.string()).default([]).describe("System reminders injected into last user message each step"),
+    // ════════════════════════════════════════════════════════════════════════
+    // ④ Stream wiring —— Phase 2 setup-time 给,Phase 5 流跑起来才写。
+    // ════════════════════════════════════════════════════════════════════════
     writer: z.custom<StreamWriter>().optional().describe("Stream writer for pushing events to client (SSE/WS/IPC)"),
+
+    // ════════════════════════════════════════════════════════════════════════
+    // ⑤ Runtime scratch —— Phase 3 / Phase 5 由 prepareStep / onStepFinish / tool
+    //    runtime mutate;setup-time 可为空,跑起来后才有意义。
+    // ════════════════════════════════════════════════════════════════════════
+    reminders: z.array(z.string()).default([]).describe("System reminders injected into last user message each step"),
     todos: z
       .custom<TodoItem[]>()
       .optional()
@@ -152,23 +186,28 @@ export const zapvolContextSchema = z
       .number()
       .optional()
       .describe("step.usage.totalTokens from last LLM call; updated each step via onStepFinish"),
-
-    // Subagent (business layer injects, task tool consumes)
-    subagentDefs: z
-      .custom<SubagentDefinition[]>()
-      .default([])
-      .describe("Available subagent definitions resolved from DB agents + tier config"),
     subagentExecutions: z
       .custom<SubagentExecution[]>()
       .default([])
       .describe("Execution records from completed subagent runs for token tracking and billing"),
-
-    // MCP tool deferral — present when MCP tool schemas exceed context window threshold
     toolDiscovery: z
       .custom<ToolDiscoveryPool>()
       .optional()
       .describe("MCP tool discovery pool — tracks which MCP tools have been discovered via tool_search"),
+    toolKeys: z
+      .custom<readonly string[]>()
+      .optional()
+      .describe(
+        "Effective tool keys after capability filtering — set by create-agent for downstream gating decisions.",
+      ),
+    userSkillsCache: z
+      .custom<{ reminders: string[]; failures: { skillName: string; code: string; reason: string }[] }>()
+      .optional()
+      .describe("Cached resolution of user-explicit `/skill-name` activations; populated on the first round only."),
 
+    // ════════════════════════════════════════════════════════════════════════
+    // ⑥ Feature surfaces / flags —— 按 tier 或 feature flag 启用。
+    // ════════════════════════════════════════════════════════════════════════
     // Agent Team feature surface — present iff team tier is enabled.
     // Lead context: { coordinator, execution }
     // Member context: { coordinator, memberId, teamId }
@@ -180,34 +219,20 @@ export const zapvolContextSchema = z
       .describe(
         "Agent Team feature — coordinator, execution callback, member identity. Absent unless team tier is enabled.",
       ),
-
-    // Effective tool keys for the current agent run — populated in create-agent
-    // after capability filtering. Read by the skill subsystem (3.4 A gating)
-    // to decide which skills' `allowed-tools` are satisfied.
-    toolKeys: z
-      .custom<readonly string[]>()
-      .optional()
-      .describe(
-        "Effective tool keys after capability filtering — set by create-agent for downstream gating decisions.",
-      ),
-
-    // Per-user kill switch for the entire skill subsystem (3.3). When true,
-    // view_skill's prompt() returns "" and createTools() returns {}; the model
-    // sees neither L1 list nor a callable tool. Final tripwire — overrides
-    // every other policy decision.
+    /**
+     * Vision stub: global kill switch for the skill subsystem. When true,
+     * `view_skill.prompt()` returns "" and `createTools()` returns {}; user-explicit
+     * `/skill-name` activations all fail with `kill_switch_active`. Final tripwire —
+     * overrides every other skill policy decision.
+     *
+     * **Not currently wired** — no production code sets this field; all reads fall
+     * back to `false` (skill subsystem always on). Reserved for future per-user
+     * kill switch via admin setting / feature flag.
+     */
     skillKillSwitch: z
       .boolean()
       .optional()
       .describe("Global skill kill switch — when true, hide L1 list and remove view_skill tool from the agent's view."),
-
-    // User-explicit skill activation cache — set on first round by
-    // `injectUserSkills`, reused by subsequent rounds to avoid re-running
-    // file IO + deps install + audit emission. Type-erased here to keep the
-    // schema tight; the populating module narrows on assignment.
-    userSkillsCache: z
-      .custom<{ reminders: string[]; failures: { skillName: string; code: string; reason: string }[] }>()
-      .optional()
-      .describe("Cached resolution of user-explicit `/skill-name` activations; populated on the first round only."),
   })
   .transform((data) => {
     // Mutate data directly — avoids spread copy so field writes (e.g. ctx.todos = ...)
@@ -227,33 +252,19 @@ export const zapvolContextSchema = z
           : "";
       },
 
-      getFormattedTime(): string {
-        return data.time.toLocaleString("zh-CN", { hour12: false });
-      },
-
-      /**
-       *
-       * @param event
-       * @param eventData
-       * @param transient
-       */
       write<T extends DataPartEventType>(event: T, eventData: DataParts[T], transient: boolean = false) {
         if (!data.writer) return;
         data.writer.write({ type: `data-${event}`, data: eventData, transient });
       },
 
-      /**
-       * 瞬时数据，不被持久化
-       * @param event
-       * @param eventData
-       */
+      /** 瞬时事件,不持久化到 message parts。 */
       writeTransient<T extends DataPartEventType>(event: T, eventData: DataParts[T]) {
         if (!data.writer) return;
         data.writer.write({ type: `data-${event}`, data: eventData, transient: true });
       },
 
       getSubagentDef(type: string): SubagentDefinition | undefined {
-        return data.subagentDefs.find((d) => d.type === type);
+        return data.toolDeps.subagentDefs.find((d) => d.type === type);
       },
     });
   });

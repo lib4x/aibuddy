@@ -65,4 +65,3 @@ export function TeamStatusInline({ part }: ToolInlineComponentProps) {
     />
   );
 }
-

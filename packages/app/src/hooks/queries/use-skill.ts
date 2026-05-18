@@ -3,10 +3,10 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tansta
 
 import type { Skill, SkillSource } from "@zapvol/common";
 
-import { useSkillService } from "../../context/service-context";
+import { useSkillClient } from "../../context/service-context";
 
 export function useSkillList() {
-  const skill = useSkillService();
+  const skill = useSkillClient();
   return useQuery({
     queryKey: ["skill", "list"],
     queryFn: () => skill.list(),
@@ -35,7 +35,7 @@ export function useAvailableSkills(): {
 }
 
 export function useSkillDetail(name: string | null, source: SkillSource = "system") {
-  const skill = useSkillService();
+  const skill = useSkillClient();
   return useQuery({
     queryKey: ["skill", "detail", name, source],
     queryFn: () => skill.getDetail(name!, source),
@@ -45,7 +45,7 @@ export function useSkillDetail(name: string | null, source: SkillSource = "syste
 }
 
 export function useSkillFile(name: string | null, source: SkillSource = "system", filePath: string | null) {
-  const skill = useSkillService();
+  const skill = useSkillClient();
   return useQuery({
     queryKey: ["skill", "file", name, source, filePath],
     queryFn: () => skill.getFile(name!, source, filePath!),
@@ -55,7 +55,7 @@ export function useSkillFile(name: string | null, source: SkillSource = "system"
 }
 
 export function useInstallSkill() {
-  const skill = useSkillService();
+  const skill = useSkillClient();
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: ({ name, source }: { name: string; source?: string }) => skill.install(name, source),
@@ -66,7 +66,7 @@ export function useInstallSkill() {
 }
 
 export function useUpdateSkill() {
-  const skill = useSkillService();
+  const skill = useSkillClient();
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: ({ name, data }: { name: string; data: { enabled?: boolean } }) => skill.update(name, data),
@@ -77,7 +77,7 @@ export function useUpdateSkill() {
 }
 
 export function useToggleSkill() {
-  const skill = useSkillService();
+  const skill = useSkillClient();
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (input: { name: string; source: SkillSource; enabled: boolean }) =>
@@ -90,7 +90,7 @@ export function useToggleSkill() {
 }
 
 export function useRemoveSkill() {
-  const skill = useSkillService();
+  const skill = useSkillClient();
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (input: { name: string; source?: SkillSource }) => skill.remove(input.name, input.source),
@@ -105,7 +105,7 @@ export function useRemoveSkill() {
  * invalidated so the new entry appears in `useSkillList`.
  */
 export function useUploadSkill() {
-  const skill = useSkillService();
+  const skill = useSkillClient();
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (file: File) => skill.uploadSkill(file),

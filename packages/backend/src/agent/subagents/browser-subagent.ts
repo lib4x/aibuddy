@@ -15,7 +15,7 @@
  * an isolated ZapvolContext (no inherited conversation history).
  *
  * Tier gating reuses the existing `allowedTools` field: if a tier's allowedTools
- * does not contain "browser", `resolveBrowserSubagent` returns null → the
+ * does not contain "browser", `createBrowserSubagent` returns null → the
  * subagent is not registered → users on that tier have no BUA access.
  */
 
@@ -93,6 +93,10 @@ export interface BrowserSubagentDeps {
   allowedTools: readonly string[];
   /** Model ID resolved from tier default — the subagent uses the same model as the main agent by default. */
   defaultModelId: string;
+  /** Context window of `defaultModelId` — fuels compaction thresholds inside runAgentLoop. */
+  defaultContextWindow: number;
+  /** Tier-level compaction (cheap) model — shared across all subagents on this tier. */
+  compactionModelId: string;
   /** Tier's max-steps budget; applied to the subagent's loop. */
   maxSteps?: number;
 }
@@ -102,7 +106,7 @@ export interface BrowserSubagentDeps {
  * include the `browser` tool in its allowlist — in which case the subagent is
  * not registered and users on that tier cannot delegate BUA work.
  */
-export function resolveBrowserSubagent(deps: BrowserSubagentDeps): SubagentDefinition | null {
+export function createBrowserSubagent(deps: BrowserSubagentDeps): SubagentDefinition | null {
   if (!deps.allowedTools.includes(TOOL_NAME_BROWSER)) return null;
   const maxSteps = deps.maxSteps ?? DEFAULT_BROWSER_MAX_STEPS;
   return {
@@ -112,9 +116,11 @@ export function resolveBrowserSubagent(deps: BrowserSubagentDeps): SubagentDefin
       "reading / filling forms, extracting data from lists, navigating dashboards, checking Gmail / Notion / banks. " +
       "Returns a plain-English summary (structured data is serialized inline; this subagent has no filesystem tool).",
     modelId: deps.defaultModelId,
+    contextWindow: deps.defaultContextWindow,
     maxSteps,
     stopConditions: [stopOnComplete(), stepCountIs(maxSteps)],
     toolKeys: [TOOL_NAME_BROWSER, TOOL_NAME_COMPLETE],
+    compactionModelId: deps.compactionModelId,
     instructions: BROWSER_SUBAGENT_INSTRUCTIONS,
   };
 }

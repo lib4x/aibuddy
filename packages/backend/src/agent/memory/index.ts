@@ -7,6 +7,6 @@
  *   memory-extraction.ts  — background auto-extraction from conversation (fire-and-forget)
  */
 
-export { createMemoryService, type MemoryServiceInstance } from "./memory-service";
+export { createMemoryService, type MemoryService } from "./memory-service";
 export { MEMORY_PARTIAL, MEMORY_TOOL_INSTRUCTIONS } from "./memory-prompts";
 export { extractMemories, type MemoryExtractionParams } from "./memory-extraction";

@@ -183,7 +183,7 @@ function PromptEvaluatorPanelInner() {
     api: EVALUATE_API,
     schema: promptEvaluationSchema,
     credentials: "include",
-    headers: () => {
+    headers: (): Record<string, string> => {
       const token = getAuthToken();
       return token ? { Authorization: `Bearer ${token}` } : {};
     },

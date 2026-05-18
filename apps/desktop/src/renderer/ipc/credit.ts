@@ -1,7 +1,7 @@
 import type { CreditBalance, CreditTransaction, Subscription } from "@zapvol/common";
-import type { CreditService } from "@zapvol/app";
+import type { CreditClient } from "@zapvol/app";
 
-export function createCreditService(): CreditService {
+export function createCreditClient(): CreditClient {
   return {
     getBalance: (): Promise<CreditBalance> => window.electron.invoke("credit:getBalance"),
     getHistory: (limit?: number): Promise<CreditTransaction[]> => window.electron.invoke("credit:getHistory", limit),

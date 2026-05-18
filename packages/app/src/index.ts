@@ -1,27 +1,27 @@
 // Contracts
-export type { AdminService } from "./contracts/admin.contract";
-export type { AgentService } from "./contracts/agent.contract";
-export type { AuthService } from "./contracts/auth.contract";
-export type { ChatService } from "./contracts/chat.contract";
-export type { UserService } from "./contracts/user.contract";
+export type { AdminClient } from "./contracts/admin.contract";
+export type { AgentClient } from "./contracts/agent.contract";
+export type { AuthClient } from "./contracts/auth.contract";
+export type { ChatClient } from "./contracts/chat.contract";
+export type { UserClient } from "./contracts/user.contract";
 export type { AgentTransport } from "./contracts/transport.contract";
-export type { ApiKeyService } from "./contracts/api-key.contract";
-export type { BrowserExtensionPairing, BrowserExtensionService } from "./contracts/browser-extension.contract";
-export type { CreditService } from "./contracts/credit.contract";
-export type { MessageService } from "./contracts/message.contract";
-export type { McpService } from "./contracts/mcp.contract";
-export type { ModelService } from "./contracts/model.contract";
-export type { KanbanService } from "./contracts/kanban.contract";
-export type { ProjectService } from "./contracts/project.contract";
+export type { ApiKeyClient } from "./contracts/api-key.contract";
+export type { BrowserExtensionPairing, BrowserExtensionClient } from "./contracts/browser-extension.contract";
+export type { CreditClient } from "./contracts/credit.contract";
+export type { MessageClient } from "./contracts/message.contract";
+export type { McpClient } from "./contracts/mcp.contract";
+export type { ModelClient, ModelLookupResult } from "./contracts/model.contract";
+export type { KanbanClient } from "./contracts/kanban.contract";
+export type { ProjectClient } from "./contracts/project.contract";
 export type {
   CreateScheduleData,
   PreviewCronData,
-  ScheduleService,
+  ScheduleClient,
   ToggleScheduleData,
   UpdateScheduleData,
 } from "./contracts/schedule.contract";
-export type { SkillService, SkillListData } from "./contracts/skill.contract";
-export type { TaskService } from "./contracts/task.contract";
+export type { SkillClient, SkillListData } from "./contracts/skill.contract";
+export type { TaskClient } from "./contracts/task.contract";
 
 // API Client
 export { createApiClient, type ApiClient } from "./api/client";
@@ -33,17 +33,17 @@ export { AppProviders } from "./context/app-providers";
 export { usePlatform } from "./context/platform-context";
 export { useTransport } from "./context/transport-context";
 export {
-  useAuthService,
-  useChatService,
-  useUserService,
-  useApiKeyService,
-  useProjectService,
-  useTaskService,
-  useModelService,
-  useMcpService,
-  useSkillService,
-  useCreditService,
-  useAdminService,
+  useAuthClient,
+  useChatClient,
+  useUserClient,
+  useApiKeyClient,
+  useProjectClient,
+  useTaskClient,
+  useModelClient,
+  useMcpClient,
+  useSkillClient,
+  useCreditClient,
+  useAdminClient,
 } from "./context/service-context";
 export { RouterProvider, useRouter, type RouterAdapter } from "./context/router-context";
 export { AppConfigProvider, useAppConfig, type AppConfig } from "./context/app-config";
