@@ -9,6 +9,7 @@ import { TOOL_INSTRUCTIONS_PARTIAL } from "./prompts/partials";
 import { TASK_INSTRUCTIONS } from "./prompts/task-instructions";
 import { TEAM_MEMBER_INSTRUCTIONS } from "./prompts/team-member-instructions";
 import { toolRegistry } from "./tools";
+import type { AgentKind } from "./types";
 
 /**
  * Core 系统提示按 agent 类型选择。三种 kind 对应不同 ReAct 节奏:
@@ -16,7 +17,7 @@ import { toolRegistry } from "./tools";
  *   subagent     — task 工具调起的子 agent,无澄清/确认,仅靠 `complete` 交付
  *   team-member  — 团队成员,通过 team_mail 协作,无 HITL 直接交付
  */
-const CORE_INSTRUCTIONS_BY_KIND = {
+const CORE_INSTRUCTIONS_BY_KIND: Record<AgentKind, string> = {
   main: MAIN_INSTRUCTIONS,
   subagent: TASK_INSTRUCTIONS,
   "team-member": TEAM_MEMBER_INSTRUCTIONS,
@@ -59,7 +60,7 @@ export interface BuildPromptParams {
    */
   extraInstructions?: string;
   /** 决定 [1] System Core 选用哪个 instructions。见 `CORE_INSTRUCTIONS_BY_KIND`。 */
-  kind?: "main" | "subagent" | "team-member";
+  kind?: AgentKind;
 }
 
 /**

@@ -48,9 +48,10 @@ import {
   describeContextLength,
   extractMemories,
   getMemoryWorkspace,
+  injectUserSkills,
   isContextLengthError,
   NodeSandbox,
-  startAgentRound,
+  runAgentLoop,
   toUIMessageStream,
   zapvolContextSchema,
   type CompactionCheckpoint,
@@ -207,7 +208,7 @@ export function createTaskOrchestrator(db: Database, jobQueue: JobQueue) {
 
     const aiMessage = lastMessage as Extract<ZapvolMessage, { role: "assistant" }>;
 
-    // Snapshot end-state immediately — releases the AgentRoundResult / StreamTextResult /
+    // Snapshot end-state immediately — releases the AgentLoopResult / StreamTextResult /
     // stepCompactor reference chain. After this call, only the plain local `endState`
     // is kept; the heavy stream objects can be GC'd.
     let endState: CompactionCheckpoint | undefined;
@@ -465,13 +466,22 @@ export function createTaskOrchestrator(db: Database, jobQueue: JobQueue) {
 
           attachToolDiscoveryPool(context, mcpTools, toolKeys, agentConfig.contextWindow);
 
+          // User-explicit skill activation (`/skill-name` protocol) —— validate names,
+          // produce directive reminder; model loads each via view_skill progressively.
+          // Failures surface as a reminder block, do not abort the round.
+          const skillResult = await injectUserSkills({
+            messages: uiMessages as ZapvolMessage[],
+            context,
+            log,
+          });
+
           // Run one agent round. Cross-tool routing / quality rules live in
           // each tool's own INSTRUCTIONS block (see task.tool.ts,
           // write-todos.tool.ts); no extraInstructions needed here.
-          const runResult = await startAgentRound({
+          const runResult = await runAgentLoop({
             context,
             config: { ...agentConfig, toolKeys },
-            messages: uiMessages as ZapvolMessage[],
+            messages: skillResult.messages,
             mcpTools,
             memory: memoryIndex || undefined,
             compactionMap,
@@ -623,7 +633,7 @@ export function createTaskOrchestrator(db: Database, jobQueue: JobQueue) {
      *    Throws on unauthorized access, preventing an attacker from enumerating
      *    taskIds to cancel other users' runs.
      * 2. `abortManager.abort(taskId)` fires the AbortSignal wired into the active
-     *    `startAgentRound`, interrupting the LLM request at its next await point.
+     *    `runAgentLoop`, interrupting the LLM request at its next await point.
      *
      * Used by both HTTP `/abort` and WS `task:stream:abort` so Stop behaves identically
      * across transports.

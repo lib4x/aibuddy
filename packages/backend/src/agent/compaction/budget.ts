@@ -14,7 +14,7 @@
  *
  * 渐进迁移：当前 BUDGET_RATIO = 0.2（结构重构起步）；设计目标 0.85，分阶段上调。
  *
- * W_system / W_tools 默认值用静态值；TODO: 在 start-agent-round.ts 起手实测后通过 `opts` 传入精确值。
+ * W_system / W_tools 默认值用静态值；TODO: 在 run-agent-loop.ts 起手实测后通过 `opts` 传入精确值。
  */
 
 import { BUDGET_RATIO, HYSTERESIS_TARGET_RATIO, W_OUTPUT } from "./config";

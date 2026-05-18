@@ -2,7 +2,7 @@
  * Team Execution Service — manages concurrent member agent streams.
  *
  * Completely independent of TaskOrchestrator. Reuses only the low-level
- * primitives: createAgent, ZapvolContext, createScopedSandbox.
+ * primitives: runAgentLoop, ZapvolContext, createScopedSandbox.
  *
  * Lifecycle:
  * 1. Lead agent calls team_create → team.tool calls execution.launchMember()
@@ -15,14 +15,15 @@
  */
 
 import path from "path";
-import { readUIMessageStream, type PrepareStepFunction, type ToolSet } from "ai";
+import { readUIMessageStream } from "ai";
 
 import { DataPartEvent, TEAM_ROLE_LEAD } from "@zapvol/common";
 import type { TeamMember, TeamMemberMessageTrigger } from "@zapvol/common";
 import { TEAM_MEMBER_EXCLUDED_TOOLS } from "@zapvol/common/ai/constants";
 
+import { buildKickoffMessage } from "../../agent/build-kickoff-message";
 import { zapvolContextSchema, type ZapvolContext } from "../../agent/context";
-import { createAgent } from "../../agent/create-agent";
+import { runAgentLoop } from "../../agent/run-agent-loop";
 import type { SubagentDefinition } from "../../agent/types";
 import { createScopedSandbox } from "../../infra/sandbox";
 import { noopLogger, type Logger } from "../../logger";
@@ -216,7 +217,7 @@ export function createTeamExecutionService(deps: TeamExecutionDeps) {
   }
 
   /**
-   * Build a prepareStep hook that:
+   * Build a beforeStep hook that:
    *  - injects member identity (teamId / memberId / yourName / Lead's id) every step.
    *    Without this, the LLM cannot call team tools (they all require teamId) and
    *    falls back to inventing UUIDs that fail with "Team not found".
@@ -226,19 +227,24 @@ export function createTeamExecutionService(deps: TeamExecutionDeps) {
    *
    * The identity block runs every step so the model can't forget — tests showed
    * static-system-prompt-only members lose teamId by ~5 steps in.
+   *
+   * 通过 `memberContext.addReminder()` 写入 reminder,runAgentLoop 的 compaction prepareStep 自动
+   * 在 cache control 之后追加。不直接改 messages —— 那是 compaction 的 owner。
    */
-  function buildMemberPrepareStep(
+  function buildMemberBeforeStep(
     teamId: string,
     memberId: string,
     memberName: string,
+    leadId: string | undefined,
     memberContext: ZapvolContext,
-  ): PrepareStepFunction<ToolSet> {
+  ): () => Promise<void> {
     return async () => {
       // 1. Identity (injected every step so the LLM can call team tools
       //    that all require teamId — static system prompts lose it within
       //    ~5 steps without this re-injection).
-      const allMembers = await coordinator.listMembers(teamId);
-      const lead = allMembers.find((m) => m.role === TEAM_ROLE_LEAD);
+      //    Note: leadId is hoisted to runMemberStream — Lead doesn't swap
+      //    mid-stream in practice. If team composition changes, the next
+      //    wake spawns a fresh stream with refreshed leadId.
 
       // 2. Consume pending mail (member's mailbox)
       const mails = await coordinator.consumeMail(teamId, memberId);
@@ -256,7 +262,7 @@ export function createTeamExecutionService(deps: TeamExecutionDeps) {
         `- teamId: \`${teamId}\``,
         `- yourMemberId: \`${memberId}\``,
         `- yourName: \`${memberName}\``,
-        ...(lead ? [`- leadMemberId: \`${lead.id}\` (use this when team_mail to: Lead)`] : []),
+        ...(leadId ? [`- leadMemberId: \`${leadId}\` (use this when team_mail to: Lead)`] : []),
         "",
         "Pass `teamId` and `taskId`/`memberId` exactly as shown above to every team tool. " +
           "Do NOT invent UUIDs — they will fail with `Team not found`.",
@@ -304,8 +310,6 @@ export function createTeamExecutionService(deps: TeamExecutionDeps) {
       }
 
       memberContext.addReminder(parts.join("\n"));
-
-      return {};
     };
   }
 
@@ -391,31 +395,43 @@ export function createTeamExecutionService(deps: TeamExecutionDeps) {
       // Stream-start: baseline alive-idle state is "idle". "working" is
       // derived at read time when the member holds an in_progress task.
       // First spawn: transitions from "spawning". Wake: already "idle", no-op.
-      await coordinator.updateMemberStatus(teamId, member.id, "idle");
+      // listMembers also resolves leadId once for the entire stream — Lead
+      // doesn't swap mid-stream; next wake reads fresh team composition.
+      const [, allMembers] = await Promise.all([
+        coordinator.updateMemberStatus(teamId, member.id, "idle"),
+        coordinator.listMembers(teamId),
+      ]);
+      const leadId = allMembers.find((m) => m.role === TEAM_ROLE_LEAD)?.id;
       rt.pushEvent({ teamId, type: "member", memberId: member.id, memberState: { status: "idle" } });
 
-      const { agent, effectiveToolKeys: memberEffectiveTools } = await createAgent({
-        type: rt.def.type,
-        kind: "team-member",
-        modelId: rt.def.modelId,
-        maxSteps: rt.def.maxSteps * 3, // Team members run longer than subagents
-        stopConditions: rt.def.stopConditions,
-        toolKeys: memberToolKeys,
-        extraInstructions: rt.def.instructions,
+      // 切到 runAgentLoop 获得三层 compaction —— team-member 是长 round(maxSteps × 3),
+      // 上下文窗口 OOM 风险更高。
+      //
+      // GC 纪律:只解构 agentStream;`stepUsages` / `captureCheckpoint` 不绑到任何局部,
+      // 出 runAgentLoop 即不可达。team-member 不需要 checkpoint —— team RT 状态由
+      // TeamCoordinator (DB) 管,不走 round-level checkpoint。
+      const { agentStream } = await runAgentLoop({
         context: rt.memberContext,
-        prepareStep: buildMemberPrepareStep(teamId, member.id, member.name, rt.memberContext),
-        logger: noopLogger,
-      });
-      rt.memberContext.toolKeys = memberEffectiveTools;
-
-      const stream = await agent.stream({
-        messages: [{ role: "user", content: initialPrompt }],
+        kind: "team-member",
+        config: {
+          modelId: rt.def.modelId,
+          maxSteps: rt.def.maxSteps * 3, // Team members run longer than subagents
+          toolKeys: memberToolKeys,
+          stopConditions: rt.def.stopConditions,
+          contextWindow: rt.def.contextWindow,
+          compactionModelId: rt.def.compactionModelId,
+          compactionFallbackModelId: rt.def.compactionFallbackModelId,
+        },
+        messages: [buildKickoffMessage({ id: rt.spawnToolCallId, text: initialPrompt, modelId: rt.def.modelId })],
+        extraInstructions: rt.def.instructions,
         abortSignal: abortController.signal,
+        logger: noopLogger,
+        beforeStep: buildMemberBeforeStep(teamId, member.id, member.name, leadId, rt.memberContext),
       });
 
       const convId = rt.memberContext.taskId;
 
-      const uiStream = stream.toUIMessageStream({
+      const uiStream = agentStream.toUIMessageStream({
         onError: (err) => {
           log.error("team.member.stream.error", {
             teamId,
@@ -445,25 +461,28 @@ export function createTeamExecutionService(deps: TeamExecutionDeps) {
       // for an N-chunk stream that's O(N²) bytes if we broadcast every yield.
       // Throttle to one broadcast per ~100ms (trailing edge), then flush the
       // final snapshot when the loop exits so the terminal state always lands.
+      //
+      // GC: clone parts only when actually broadcasting; reference-track the
+      // latest message in between so dropped chunks don't allocate copies.
       let lastBroadcastAt = 0;
-      let pendingParts: unknown[] | null = null;
+      let pendingMessage: { parts: unknown[] } | null = null;
       const THROTTLE_MS = 100;
       for await (const message of readUIMessageStream({ stream: uiStream })) {
-        pendingParts = [...message.parts];
+        pendingMessage = message;
         const now = Date.now();
         if (now - lastBroadcastAt >= THROTTLE_MS) {
-          broadcastMemberPart?.({ convId, teamId, memberId: member.id, parts: pendingParts });
+          broadcastMemberPart?.({ convId, teamId, memberId: member.id, parts: [...message.parts] });
           lastBroadcastAt = now;
-          pendingParts = null;
+          pendingMessage = null;
         }
       }
-      if (pendingParts) {
-        broadcastMemberPart?.({ convId, teamId, memberId: member.id, parts: pendingParts });
+      if (pendingMessage) {
+        broadcastMemberPart?.({ convId, teamId, memberId: member.id, parts: [...pendingMessage.parts] });
       }
 
-      const totalUsage = await stream.totalUsage;
-      const steps = await stream.steps;
-      const streamFinish = await stream.finishReason;
+      const totalUsage = await agentStream.totalUsage;
+      const steps = await agentStream.steps;
+      const streamFinish = await agentStream.finishReason;
       stepCount = steps.length;
       inputTokens = totalUsage.inputTokens ?? 0;
       outputTokens = totalUsage.outputTokens ?? 0;

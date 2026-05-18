@@ -1,7 +1,7 @@
 /**
  * Agent setup —— ZapvolContext baseline 的小颗粒 helper。
  *
- * streamAgentRound、task-orchestrator、agent-handler 三个 caller 各自跑 setup,
+ * streamAgentLoop、task-orchestrator、agent-handler 三个 caller 各自跑 setup,
  * 中间穿插 transport / phase 特定的 transient 事件,无法整段共享 wrapper。
  * 本文件抽出 3 个原子动作,各 caller 自由组合。
  */

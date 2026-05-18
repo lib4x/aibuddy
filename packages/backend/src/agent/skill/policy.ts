@@ -12,7 +12,7 @@ import type { TrustLevel } from "./types";
 /**
  * Skills declaring `allowed-tools` only appear in L1 when the agent has every
  * named tool. `agentToolKeys` is the post-capability-filter set from
- * create-agent.ts.
+ * run-agent-loop.ts.
  */
 export function filterByAllowedTools<T extends Pick<SkillMetadata, "allowedTools">>(
   skills: readonly T[],

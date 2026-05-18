@@ -2,22 +2,28 @@
  * Glue layer between the message stream and the skill subsystem.
  *
  * The skill module (`agent/skill/`) deliberately knows nothing about
- * `UIMessage` / `ZapvolMessagePart` — it just resolves skill names into
- * `<task_reminder>` content blocks. This file is the one place where the
- * two domains meet: it parses the user's first message text, hands names
- * to the resolver, and patches the resulting reminders back into that
- * message's text part.
+ * `UIMessage` / `ZapvolMessagePart` — it just validates a list of skill names
+ * and tells us which passed. This file is the one place where the two domains
+ * meet: it parses the user's first message text, hands names to the validator,
+ * strips the `/skill-name` tokens out of the visible prose, and patches a
+ * **directive reminder** back into that message asking the model to load each
+ * skill via `view_skill`.
+ *
+ * Progressive-load model:
+ *   `/skill-name` does NOT cause SKILL.md content to enter the user message.
+ *   Instead, a short `<task_reminder>` block tells the model which skills the
+ *   user requested. The model then calls `view_skill(skill_name)` to load each
+ *   on demand — same path as model-auto activation. Benefits:
+ *   - User message stays lean (no 10KB+ content blocks bloating every step's prompt)
+ *   - Single skill-load path (trust boundary / audit / LRU loop guard all live in
+ *     view-skill.tool.ts, not duplicated here)
+ *   - Compaction tiers can shrink view_skill tool results across rounds
+ *     (they cannot meaningfully shrink content embedded directly in user message)
  *
  * Idempotency:
- *   The DB stores the user's RAW input (with `/skill-name` tokens). Each
- *   round reparses that raw text and re-resolves to the same byte-identical
- *   prepended reminder blocks, so prompt-cache survives across rounds.
- *
- * One-shot per task:
- *   `context.userSkillsInjected` (set by this function) prevents the
- *   resolver — and its side effects (deps install, audit emission) — from
- *   re-running every round. The TEXT transformation still runs every round
- *   to keep the message shape stable; only the resolver IO is gated.
+ *   The DB stores the user's RAW input (with `/skill-name` tokens). Each round
+ *   reparses that raw text and re-builds the same byte-identical directive +
+ *   failure blocks, so prompt-cache survives across rounds.
  */
 
 import { parseSkillActivation, type ZapvolMessage, type ZapvolMessagePart } from "@zapvol/common";
@@ -26,17 +32,17 @@ import type { Logger } from "../logger";
 import { wrapTaskReminder } from "./compaction/utils/format";
 import type { ZapvolContext } from "./context";
 import {
-  computeActiveSkills,
   defaultSkillScopes,
   skillRegistry,
-  type ComputeActiveSkillsResult,
+  validateUserSkills,
   type UserActivationFailure,
+  type ValidateUserSkillsResult,
 } from "./skill";
 
 export interface InjectUserSkillsResult {
   messages: ZapvolMessage[];
   failures: UserActivationFailure[];
-  /** Skill names that were activated this call. Empty on cache hits. */
+  /** Skill names that passed validation this call. Empty on cache hits. */
   activated: string[];
 }
 
@@ -81,25 +87,41 @@ function replaceTextPart(
 }
 
 /**
- * Compose the final replacement text — reminders (one per resolved skill) +
- * an optional failure summary block + the user's clean task prose.
+ * Compose the final replacement text — a single directive reminder naming the
+ * validated skills + an optional failure block + the user's clean task prose.
+ *
+ * Stable byte-identical output across rounds: the directive lists names in the
+ * same order they appeared in the user's `/skill-name` tokens; failure block
+ * format mirrors the directive's structure.
  */
 function buildInjectedText(
-  reminders: readonly string[],
+  activated: readonly string[],
   failures: readonly UserActivationFailure[],
   cleanText: string,
 ): string {
-  const failureBlock =
-    failures.length > 0
-      ? wrapTaskReminder(
-          [
-            "[Skill activation failures — user requested skills that could not be activated]",
-            ...failures.map((f) => `- ${f.skillName}: ${f.reason}`),
-          ].join("\n"),
-        )
-      : null;
+  const blocks: string[] = [];
 
-  const blocks = [...reminders, ...(failureBlock ? [failureBlock] : [])];
+  if (activated.length > 0) {
+    blocks.push(
+      wrapTaskReminder(
+        `[User invoked skills: ${activated.join(", ")}]\n` +
+          `Load each via view_skill(skill_name=...) before acting on the user's task. ` +
+          `Once each SKILL.md is loaded, follow its instructions precisely.`,
+      ),
+    );
+  }
+
+  if (failures.length > 0) {
+    blocks.push(
+      wrapTaskReminder(
+        [
+          "[Skill activation failures — user requested skills that could not be activated]",
+          ...failures.map((f) => `- ${f.skillName}: ${f.reason}`),
+        ].join("\n"),
+      ),
+    );
+  }
+
   if (blocks.length === 0) return cleanText;
   return cleanText.length > 0 ? `${blocks.join("\n\n")}\n\n${cleanText}` : blocks.join("\n\n");
 }
@@ -107,29 +129,36 @@ function buildInjectedText(
 /**
  * Apply user-explicit skill activations to a `messages` array.
  *
- * Round 1: parses the first user message, computes skill activations (loads
- * files, emits audit, installs deps), patches the message text with reminder
- * blocks. `context.userSkillsInjected` flips to true.
+ * Round 1: parses the first user message, validates skill names (kill switch /
+ * not found / gate filter), patches the message text with a directive reminder.
+ * `context.userSkillsCache` stores the validation result keyed by skill list.
  *
- * Round 2+: the cached activations (`context.userSkillsCache`) are reused —
- * the same reminder strings are stitched into the same message position
- * without re-running `computeActiveSkills`. Same input → same output (byte
- * identical), so the prompt cache hits.
+ * Round 2+: the cached validation is reused — same byte-identical directive
+ * text gets stitched into the same message position without re-running
+ * `validateUserSkills`. Prompt cache hits.
+ *
+ * Emits a rollup `skill.user_activation_applied` log when activations or failures
+ * fire, so callers don't repeat the same conditional log block.
  */
 export async function injectUserSkills(params: {
   messages: ZapvolMessage[];
   context: ZapvolContext;
   log: Logger;
 }): Promise<InjectUserSkillsResult> {
-  const { messages, context, log } = params;
+  const { messages, context } = params;
+  const log = params.log.child({ module: "inject-user-skills" });
 
   const found = findFirstUserText(messages);
   if (!found) return { messages, failures: [], activated: [] };
 
+  // Fast path: no `/` in text → no possible skill activation, skip registry IO.
+  // Saves one async listMetasAcross + a Set allocation per round on the common case.
+  if (!found.text.includes("/")) return { messages, failures: [], activated: [] };
+
   // Registry-aware parse: unknown slash tokens (e.g. typos like `/xyz`) flow
-  // through as user content and never reach `computeActiveSkills` — no
-  // spurious `skill_not_found` failure block surfaces to the model.
-  // Activation-time failures (kill switch, gate filter, file IO) are unaffected.
+  // through as user content and never reach the validator — no spurious
+  // `skill_not_found` failure block surfaces to the model. Validation failures
+  // (kill switch, gate filter) are unaffected.
   //
   // Skill availability is independent of the sandbox — content flows through
   // SkillStorage (R2 / FS). Scope list is derived from userId via
@@ -145,35 +174,43 @@ export async function injectUserSkills(params: {
   const { skills, cleanText } = parseSkillActivation(found.text, { knownSkills });
   if (skills.length === 0) return { messages, failures: [], activated: [] };
 
-  // Cache key encodes the inputs to resolution: skill name list + kill-switch
+  // Cache key encodes the inputs to validation: skill name list + kill-switch
   // state. If either changes mid-task (admin removes a skill, user toggles
-  // kill switch), the cached reminder strings would be inconsistent with
-  // current state — invalidate and re-resolve to keep the prompt truthful.
+  // kill switch), the cached directive would be inconsistent with current
+  // state — invalidate and re-validate to keep the prompt truthful.
   const cacheKey = `${skills.join(",")}|kill=${Boolean(context.skillKillSwitch)}`;
 
-  let activations: ComputeActiveSkillsResult;
-  const cached = context.userSkillsCache as (ComputeActiveSkillsResult & { __cacheKey?: string }) | undefined;
-  if (cached && cached.__cacheKey === cacheKey) {
-    activations = cached;
+  // Cached value is narrowed to `ValidateUserSkillsResult` —— context schema
+  // can't reference the narrow type without introducing a cycle (skill/ → context/ → skill/),
+  // so the schema uses a loose `code: string` shape and we narrow on read.
+  const cached = context.userSkillsCache as { key: string; value: ValidateUserSkillsResult } | undefined;
+  let validation: ValidateUserSkillsResult;
+  if (cached && cached.key === cacheKey) {
+    validation = cached.value;
   } else {
-    activations = await computeActiveSkills({ skills, context, log });
-    // Stash the key on the cached object — single-property carrier, kept
-    // private via the leading `__`. Type-erased slot on context tolerates it.
-    Object.assign(activations, { __cacheKey: cacheKey });
-    context.userSkillsCache = activations;
+    validation = await validateUserSkills({ skills, context, log });
+    context.userSkillsCache = { key: cacheKey, value: validation };
   }
 
-  const { reminders, failures } = activations;
-  if (reminders.length === 0 && failures.length === 0) {
+  const { activated, failures } = validation;
+  if (activated.length === 0 && failures.length === 0) {
     return { messages, failures: [], activated: [] };
   }
 
-  const newText = buildInjectedText(reminders, failures, cleanText);
+  // Rollup log — once per round, both successes and failures so dashboards
+  // can correlate user requests with downstream view_skill loads.
+  log.info("skill.user_activation_applied", {
+    taskId: context.taskId,
+    activated,
+    failures: failures.map((f) => ({ skill: f.skillName, code: f.code })),
+  });
+
+  const newText = buildInjectedText(activated, failures, cleanText);
   const newMessages = replaceTextPart(messages, found.msgIndex, found.partIndex, newText);
 
   return {
     messages: newMessages,
     failures,
-    activated: skills.filter((name) => !failures.some((f) => f.skillName === name)),
+    activated,
   };
 }

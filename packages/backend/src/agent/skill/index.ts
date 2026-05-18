@@ -42,14 +42,16 @@ export {
 // Per-run state
 export { createSkillActivations } from "./activation";
 
-// User-explicit activation (`/skill-name` path) — name-list resolver only.
-// Message-level injection lives in `agent/inject-user-skills.ts` so the
-// skill module stays free of ZapvolMessage / part-array knowledge.
+// User-explicit activation (`/skill-name` path) — validate-only resolver.
+// Does NOT load SKILL.md content; the model loads each validated skill via the
+// standard `view_skill` tool path. Message-level reminder injection lives in
+// `agent/inject-user-skills.ts` so this module stays free of ZapvolMessage /
+// part-array knowledge.
 export {
-  computeActiveSkills,
+  validateUserSkills,
   type UserActivationFailure,
-  type ComputeActiveSkillsParams,
-  type ComputeActiveSkillsResult,
+  type ValidateUserSkillsParams,
+  type ValidateUserSkillsResult,
 } from "./user-activation";
 
 // Observability

@@ -30,9 +30,10 @@ import {
   extractMemories,
   getMemoryWorkspace,
   initToolRegistry,
+  injectUserSkills,
   isContextLengthError,
   NodeSandbox,
-  startAgentRound,
+  runAgentLoop,
   toUIMessageStream,
   zapvolContextSchema,
   type AgentConfigService,
@@ -161,7 +162,7 @@ export function registerAgentHandlers(
         let compactionDeps: CompactionDeps | undefined;
         let contextRef: Awaited<ReturnType<typeof zapvolContextSchema.parse>> | undefined;
         // Snapshot accessor — called once in onFinish to capture compaction checkpoint,
-        // releasing the AgentRoundResult / StreamTextResult / stepCompactor reference chain.
+        // releasing the AgentLoopResult / StreamTextResult / stepCompactor reference chain.
         let captureCheckpoint: (() => CompactionCheckpoint) | undefined;
         let endState: CompactionCheckpoint | undefined;
 
@@ -236,10 +237,18 @@ export function registerAgentHandlers(
               type: "progress",
             });
 
-            const runResult = await startAgentRound({
+            // User-explicit skill activation (`/skill-name` protocol) —— validate names,
+            // produce directive reminder; model loads each via view_skill progressively.
+            const skillResult = await injectUserSkills({
+              messages: uiMessages as ZapvolMessage[],
+              context,
+              log,
+            });
+
+            const runResult = await runAgentLoop({
               context,
               config: agentConfig,
-              messages: uiMessages as ZapvolMessage[],
+              messages: skillResult.messages,
               memory: memoryIndex || undefined,
               compactionMap,
               checkpoint,
@@ -280,7 +289,7 @@ export function registerAgentHandlers(
               const assistantMessage = lastMessage as ZapvolMessage;
               const contextUsage = stepUsagesRef[stepUsagesRef.length - 1]?.usage;
 
-              // Snapshot compaction checkpoint once — releases the AgentRoundResult / stream / compactor chain.
+              // Snapshot compaction checkpoint once — releases the AgentLoopResult / stream / compactor chain.
               if (captureCheckpoint) {
                 endState = captureCheckpoint();
                 captureCheckpoint = undefined;

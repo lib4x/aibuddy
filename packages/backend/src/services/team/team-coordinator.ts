@@ -6,7 +6,7 @@
  * and the team execution service interact with.
  *
  * Does NOT manage agent streams — that's the responsibility of
- * TeamExecutionService (which calls createAgent / startAgentRound).
+ * TeamExecutionService (which calls runAgentLoop).
  */
 
 import {

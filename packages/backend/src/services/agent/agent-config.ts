@@ -12,7 +12,7 @@ import { noopLogger } from "../../logger";
 import type { ModelService } from "../model-service";
 import type { AgentService } from "./agent-service";
 
-/** Resolved agent runtime config — everything needed to call startAgentRound */
+/** Resolved agent runtime config — everything needed to call runAgentLoop */
 export interface AgentRuntimeConfig {
   tier: ModelTier;
   modelId: string;
@@ -24,6 +24,17 @@ export interface AgentRuntimeConfig {
   compactionModelId: string;
   /** Provider key for BYOK model; undefined when using platform gateway */
   providerKey?: ProviderKey;
+}
+
+/** Default compaction (cheap) model when the tier config doesn't pin one. */
+export const DEFAULT_COMPACTION_MODEL_ID = "anthropic/claude-haiku-4.5";
+
+/** Resolve the compaction model for a tier — gateway-id wins, then slug, then platform default. */
+function pickCompactionModelId(tierCfg: {
+  compactionModelGatewayId?: string | null;
+  compactionModelSlug?: string | null;
+}): string {
+  return tierCfg.compactionModelGatewayId ?? tierCfg.compactionModelSlug ?? DEFAULT_COMPACTION_MODEL_ID;
 }
 
 export function createAgentConfigService(
@@ -47,8 +58,7 @@ export function createAgentConfigService(
 
       const resolved = await modelService.resolveModel(userId, tier, slug, provider);
 
-      const compactionModelId =
-        tierCfg.compactionModelGatewayId ?? tierCfg.compactionModelSlug ?? "anthropic/claude-haiku-4.5";
+      const compactionModelId = pickCompactionModelId(tierCfg);
 
       // Strip tools that are only loaded inside built-in subagents (e.g. `browser`
       // for the BUA subagent). Their presence in the tier's `allowedTools` still
@@ -97,8 +107,7 @@ export function createAgentConfigService(
       // so all rounds on a tier compress consistently. Subagents also need compaction
       // to avoid context-window OOM during long ReAct loops (e.g. browser subagent's
       // extract → click → wait chain).
-      const compactionModelId =
-        tierCfg.compactionModelGatewayId ?? tierCfg.compactionModelSlug ?? "anthropic/claude-haiku-4.5";
+      const compactionModelId = pickCompactionModelId(tierCfg);
 
       const builtIn = createBuiltInSubagents({
         allowedTools: tierCfg.allowedTools,

@@ -1,19 +1,26 @@
 /**
  * User-explicit skill activation — the `/skill-name` path.
  *
- * Symmetric to the model-auto path in `tools/view-skill.tool.ts`, but triggered
- * at task entry rather than mid-loop tool call. Loads each requested skill,
- * wraps content in the trust boundary, and produces `<task_reminder>` blocks
- * to be prepended to the user's first message.
+ * **Validate-only**: does NOT load SKILL.md. Just confirms each requested skill
+ * exists, passes the allowed-tools gate, and is not blocked by the kill switch.
+ * The actual content load happens later via the standard `view_skill` tool path,
+ * driven by the model after it sees the activation reminder in the user message.
  *
- * Lifecycle invariants (mirror view-skill.tool.ts):
- * - Kill switch suppresses **everything** — both list and activation.
+ * Why this is a directive, not a content injection:
+ *   Loading SKILL.md eagerly puts (potentially 10KB+) content in the user
+ *   message — present on every step's prompt, never compaction-eligible. The
+ *   model already has a `view_skill` channel that loads on demand; routing
+ *   `/skill-name` through that channel keeps the user message lean and
+ *   centralizes skill load semantics (trust boundary, audit, LRU loop guard)
+ *   in `view-skill.tool.ts`.
+ *
+ * Lifecycle invariants:
+ * - Kill switch suppresses **everything** — both list and activation directive.
  * - `allowed-tools` gating still applies; user cannot bypass tool capability.
  * - Failures NEVER throw — they bubble up as `failures[]` so the orchestrator
- *   can decide whether to abort the task or proceed with partial activation.
- * - Audit emits `skill_loaded` / `skill_load_failed` / `skill_kill_switched`
- *   with `triggeredBy: "user_explicit"`, distinguishing this path from
- *   model_auto in dashboards.
+ *   can decide whether to abort or proceed with partial activation.
+ * - Audit emits `skill_activation_requested` on success (not `skill_loaded`,
+ *   which is reserved for "content actually entered context via view_skill").
  *
  * No `SkillActivations` tracker is consulted here — user-explicit activations
  * happen once per task entry, before any agent round, so loop-guard / LRU
@@ -22,7 +29,6 @@
  */
 
 import type { Logger } from "../../logger";
-import { wrapTaskReminder } from "../compaction/utils/format";
 import type { ZapvolContext } from "../context";
 import {
   buildSkillAuditEvent,
@@ -32,40 +38,33 @@ import {
   findUnmetTools,
   isKillSwitchActive,
   skillRegistry,
-  trustLevelFor,
-  wrapWithTrustBoundary,
 } from "./index";
 
 export interface UserActivationFailure {
   skillName: string;
-  code:
-    | "kill_switch_active"
-    | "skill_not_found"
-    | "skill_gate_filtered"
-    | "skill_path_invalid"
-    | "skill_file_not_found";
+  code: "kill_switch_active" | "skill_not_found" | "skill_gate_filtered";
   reason: string;
 }
 
-export interface ComputeActiveSkillsParams {
+export interface ValidateUserSkillsParams {
   skills: string[];
   context: ZapvolContext;
   log: Logger;
 }
 
-export interface ComputeActiveSkillsResult {
-  /** `<task_reminder>` blocks, one per successfully loaded skill, in input order. */
-  reminders: string[];
-  /** Skills that could not be activated, with structured reason. */
+export interface ValidateUserSkillsResult {
+  /** Skill names that passed validation. Model will load each via `view_skill`. */
+  activated: string[];
+  /** Skills that failed validation (kill switch, not found, gate filter), with reason. */
   failures: UserActivationFailure[];
 }
 
-export async function computeActiveSkills(params: ComputeActiveSkillsParams): Promise<ComputeActiveSkillsResult> {
+export async function validateUserSkills(params: ValidateUserSkillsParams): Promise<ValidateUserSkillsResult> {
   const { skills, context, log } = params;
-  const reminders: string[] = [];
+  const activated: string[] = [];
   const failures: UserActivationFailure[] = [];
 
-  if (skills.length === 0) return { reminders, failures };
+  if (skills.length === 0) return { activated, failures };
 
   const baseAudit = {
     taskId: context.taskId,
@@ -75,7 +74,7 @@ export async function computeActiveSkills(params: ComputeActiveSkillsParams): Pr
   const audit = (event: Parameters<typeof buildSkillAuditEvent>[0]) =>
     emitSkillAuditEvent(log, buildSkillAuditEvent(event));
 
-  // Kill switch is task-wide — fail every requested skill at once, so the
+  // Kill switch is task-wide — fail every requested skill at once so the
   // orchestrator's failure surface lists them all instead of just the first.
   if (isKillSwitchActive(context)) {
     for (const skillName of skills) {
@@ -83,11 +82,9 @@ export async function computeActiveSkills(params: ComputeActiveSkillsParams): Pr
       audit({ type: "skill_kill_switched", ...baseAudit, skillName, reason });
       failures.push({ skillName, code: "kill_switch_active", reason });
     }
-    return { reminders, failures };
+    return { activated, failures };
   }
 
-  // No sandbox gate — skill content flows through `SkillStorage` (R2 / FS),
-  // not the sandbox filesystem. Kill switch above is the only off-switch.
   const scopes = defaultSkillScopes(context.userId);
 
   const toolKeys = context.toolKeys;
@@ -103,7 +100,7 @@ export async function computeActiveSkills(params: ComputeActiveSkillsParams): Pr
       failures.push({ skillName, code: "skill_not_found", reason });
       continue;
     }
-    const { meta, scope } = located;
+    const { meta } = located;
 
     if (toolKeySet) {
       const passed = filterByAllowedTools([meta], toolKeySet);
@@ -116,44 +113,16 @@ export async function computeActiveSkills(params: ComputeActiveSkillsParams): Pr
       }
     }
 
-    let result: { content: string; path: string } | null = null;
-    try {
-      result = await skillRegistry.readFile(scope, skillName, "SKILL.md");
-    } catch (err) {
-      const reason = err instanceof Error ? err.message : "Path validation failed.";
-      audit({ type: "skill_load_failed", ...baseAudit, skillName, source: meta.source, reason });
-      failures.push({ skillName, code: "skill_path_invalid", reason });
-      continue;
-    }
-
-    if (!result) {
-      const reason = `SKILL.md not found for "${skillName}".`;
-      audit({ type: "skill_load_failed", ...baseAudit, skillName, source: meta.source, reason });
-      failures.push({ skillName, code: "skill_file_not_found", reason });
-      continue;
-    }
-
-    // v1 no longer auto-installs dependencies: agent runtime reads skills via
-    // storage directly, not through a sandbox-mounted filesystem. Skills with
-    // declared deps still parse and load — they just don't get sandboxed pip
-    // installs. Reintroduce by calling a future `materializeToLocal` path on
-    // the storage before resolving.
-
-    const trust = trustLevelFor(meta.source);
-    const wrapped = wrapWithTrustBoundary(result.content, trust);
-    const block = wrapTaskReminder(`[User-activated skill: ${skillName}]\n${wrapped}`);
-    reminders.push(block);
-
+    // Validation passed — record the directive. SKILL.md will be loaded by
+    // the model via view_skill, which emits `skill_loaded` at that point.
+    activated.push(skillName);
     audit({
-      type: "skill_loaded",
+      type: "skill_activation_requested",
       ...baseAudit,
       skillName,
-      path: result.path,
       source: meta.source,
-      trustLevel: trust,
-      count: 1,
     });
   }
 
-  return { reminders, failures };
+  return { activated, failures };
 }

@@ -33,7 +33,7 @@ import {
   getMemoryWorkspace,
   isContextLengthError,
   NodeSandbox,
-  streamAgentRound,
+  streamAgentLoop,
   type AgentMemberInfo,
   type StepUsageData,
 } from "@zapvol/backend";
@@ -197,7 +197,7 @@ export function createChatExecutionService() {
       const uiStream = createUIMessageStream<ZapvolMessage>({
         generateId: () => assistantMessageId,
         execute: async ({ writer }) => {
-          const { stepUsages: usages } = await streamAgentRound({
+          const { stepUsages: usages } = await streamAgentLoop({
             taskId: convId,
             userId,
             assistantMessageId,

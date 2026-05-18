@@ -340,7 +340,7 @@ Full rule, reference projects, and anti-patterns: [`.claude/rules/readme.md`](.c
 | Mapper functions     | `to{TargetType}()`              | `toTask()`, `toMessage()`, `toNewTask()`                                                                                                                  |
 | DB row types         | `{Entity}Row` (mapper-internal) | `TaskRow`, `MessageRow`                                                                                                                                   |
 | DB insert types      | `New{Entity}` (mapper-internal) | `NewTask`, `NewMessage`                                                                                                                                   |
-| Function-input bags  | `{Name}Params`                  | `CreateAgentParams`, `AgentRoundParams`, `UIStreamParams` — required per-call input data; passed as the **primary** argument                              |
+| Function-input bags  | `{Name}Params`                  | `AgentLoopParams`, `UIStreamParams`, `ValidateUserSkillsParams` — required per-call input data; passed as the **primary** argument                        |
 | Optional-config bags | `{Name}Options`                 | `CacheControlOptions`, `JobEnqueueOptions`, `BrowserBridgePoolOptions` — optional behavioral knobs with defaults; passed as a **secondary** argument      |
 | Factory deps bags    | `{Name}Deps`                    | `CompactionDeps`, `WsServiceDeps`, `BrowserTaskEntrypointDeps` — injected services / infra; the input to `createXxx(deps)` factories                      |
 | Closure state bags   | `{Name}State`                   | `StepCompactorState` — mutable runtime state shared across calls within one factory closure; not Options (no defaults), not Params (not per-call payload) |
@@ -360,14 +360,14 @@ Pick the verb by what the function actually does, not by what feels neutral:
 | `createX` / `tryCreateX` / `instantiateX` | Runs a factory and returns a fresh instance — symmetric with project's `createXxxService()` pattern; `tryCreate` when nullable | `createBuiltInSubagents()` · `toolRegistry.instantiateTools()`     |
 | `pickX` / `selectX` / `chooseX`           | Selects one (or a subset) from multiple candidates based on rules — fails open when no candidate fits                          | `pickScheduleFireTarget()` · `pickWakeTargets()`                   |
 | `extractX` / `unpackX`                    | Pulls a few fields out of a larger input — pure projection, not composition                                                    | `extractModelAndPrompt(request)`                                   |
-| `computeX` / `deriveX`                    | Pure computation over inputs producing a structured/scalar answer (no IO, not just a projection)                               | `computeActiveSkills({ skills, context })`                         |
+| `computeX` / `deriveX`                    | Pure computation over inputs producing a structured/scalar answer (no IO, not just a projection)                               | `computeNextRun(cronExpr, timezone)` · `computeBudget(deps, opts)` |
 | `xFor(y)` (e.g. `trustLevelFor(source)`)  | Pure `Y → X` mapping with no IO — reads as "X for Y"                                                                           | `trustLevelFor(source)`                                            |
 | `toX(row)` / `fromX(row)`                 | Mapper between adjacent representations (DB row ↔ API type) — see Mapper Pattern in `.claude/rules/server.md`                  | `toTask(row)` · `toNewTask(input)`                                 |
 | `assertX` / `requireX` / `validateX`      | Throws if a precondition is violated; may return the validated value                                                           | `assertExists(userId, provider)` in `api-key-service`              |
 
 **`build` vs `compute` boundary** — `build` when the output is a structured composite assembled from heterogeneous
 sources; `compute` when the output is a derived single value / set computed from inputs of the same kind. `build` an
-`AgentConfig`; `compute` the active skill set.
+`AgentConfig`; `compute` a cron next-run timestamp.
 
 **`resolve` is reserved for canonical dereference** — `path.resolve`, DNS resolve, Promise.resolve, module resolution.
 Use `resolveX` **only** when the function performs that "given a reference, find the actual thing it points to" action.
@@ -375,9 +375,9 @@ Project-correct examples: `path.resolve`, `resolveSafely` (path), `mcpService.re
 config with decrypted credentials), `resolveModel` in `agent/ai.ts` (`provider:slug` → `LanguageModel` instance).
 
 **Rename the companions too** — when you change a function's verb, sweep its `{Name}Params` / `{Name}Result` / return-
-type interfaces in the same pass. `computeActiveSkills` → `ComputeActiveSkillsParams/Result`; `promptRegistry.build` →
-`BuildPromptParams`; `pickScheduleFireTarget` → `ScheduleFireTarget` (return-type interfaces drop the verb prefix — just
-the noun). Leaving the old verb on the type defeats the rename.
+type interfaces in the same pass. `computeActiveSkills` → `validateUserSkills` carried `ValidateUserSkillsParams/Result`
+across with it; `promptRegistry.build` → `BuildPromptParams`; `pickScheduleFireTarget` → `ScheduleFireTarget` (return-
+type interfaces drop the verb prefix — just the noun). Leaving the old verb on the type defeats the rename.
 
 ### Icon Conventions (Lucide)
 

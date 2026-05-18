@@ -2,7 +2,9 @@
  * Task tool — subagent spawning.
  *
  * Reads SubagentDefinition[] from context (resolved by business layer),
- * then calls createAgent() directly to construct subagents.
+ * then calls runAgentLoop() with kind: "subagent" to build + stream the
+ * subagent. Each subagent gets a fresh ZapvolContext + scoped sandbox so
+ * compaction state, tools, and filesystem view are isolated from the parent.
  *
  * Each subagent runs inside a `createScopedSandbox` chrooted to
  * `.tasks/{toolCallId}/`. It cannot read or write outside that scope,
@@ -19,13 +21,14 @@ import path from "path";
 import { tool, zodSchema, type LanguageModelUsage } from "ai";
 import { z } from "zod";
 
-import { DataPartEvent, type ZapvolMessage } from "@zapvol/common";
+import { DataPartEvent } from "@zapvol/common";
 import { TOOL_NAME_COMPLETE } from "@zapvol/common/ai/constants";
 import type { Artifact, CompleteOutput, SkippedPath } from "@zapvol/common/tools/complete.tool";
 import { taskBaseConfig, type TaskOutput } from "@zapvol/common/tools/task.tool";
 
 import { createScopedSandbox } from "../../infra/sandbox";
 import { noopLogger } from "../../logger";
+import { buildKickoffMessage } from "../build-kickoff-message";
 import { zapvolContextSchema, type ZapvolContext } from "../context";
 import { runAgentLoop } from "../run-agent-loop";
 import type { ServerToolConfig } from "./types";
@@ -232,20 +235,6 @@ export const taskServerConfig: ServerToolConfig<typeof taskInputSchema, TaskOutp
         const startedAt = Date.now();
         let status: "completed" | "error" | "aborted" = "completed";
 
-        // Synthetic kickoff UIMessage — subagent has no real user; metadata is
-        // type-compliance ballast (stripped during UIMessage → ModelMessage conversion).
-        const kickoffMessage: ZapvolMessage = {
-          id: toolCallId,
-          role: "user",
-          parts: [{ type: "text", text: prompt }],
-          metadata: {
-            modelId: def.modelId,
-            createdAt: startedAt,
-            modelProvider: "platform",
-            useMicrophone: false,
-          },
-        };
-
         try {
           // Run the subagent loop with compaction enabled — context-window OOM
           // protection is mandatory for long ReAct loops (browser subagent etc.).
@@ -257,6 +246,7 @@ export const taskServerConfig: ServerToolConfig<typeof taskInputSchema, TaskOutp
           // no cross-round state to persist, so captureCheckpoint is discarded.
           const { agentStream } = await runAgentLoop({
             context: subContext,
+            kind: "subagent",
             config: {
               modelId: def.modelId,
               maxSteps: def.maxSteps,
@@ -266,7 +256,7 @@ export const taskServerConfig: ServerToolConfig<typeof taskInputSchema, TaskOutp
               compactionModelId: def.compactionModelId,
               compactionFallbackModelId: def.compactionFallbackModelId,
             },
-            messages: [kickoffMessage],
+            messages: [buildKickoffMessage({ id: toolCallId, text: prompt, modelId: def.modelId })],
             extraInstructions: def.instructions,
             abortSignal,
             logger: noopLogger,

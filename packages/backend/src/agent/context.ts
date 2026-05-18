@@ -60,7 +60,7 @@ export interface TeamContext {
    * Per-run counter of `team_status` invocations.
    *
    * AI SDK keeps the same `tools` map across every step within one
-   * `streamAgentRound` / `streamText` call. Without a runtime cap the model can
+   * `streamAgentLoop` / `streamText` call. Without a runtime cap the model can
    * sit in a `status → step → status → step` loop until `stopWhen` fires —
    * observed in the wild as 30+ identical `team_status` cards in a single
    * Lead wake turn. The team_status execute increments this and throws on
@@ -80,13 +80,13 @@ export interface TeamContext {
  * Lives in the backend agent module (not common) because it contains behavior (methods).
  * Business layer creates via zapvolContextSchema.parse({ taskId, userId, sandbox, writer }).
  *
- * Used by: create-agent, start-agent-round, tools, prompt-registry.
+ * Used by: run-agent-loop, tools, prompt-registry.
  */
 /**
  * ToolDeps —— 各 tool 按需消费的注入能力。
  *
  * 与 `sandbox` 区分:sandbox 是基础设施(file ops / compaction storage / exec),
- * 全程被 createAgent / compaction / prompt assembly 使用;toolDeps 是 per-tool
+ * 全程被 runAgentLoop / compaction / prompt assembly 使用;toolDeps 是 per-tool
  * 能力,tier 不开某 tool 时对应字段就是 undefined,tool 在 capability filtering
  * 阶段被剔除。
  *
@@ -198,12 +198,19 @@ export const zapvolContextSchema = z
       .custom<readonly string[]>()
       .optional()
       .describe(
-        "Effective tool keys after capability filtering — set by create-agent for downstream gating decisions.",
+        "Effective tool keys after capability filtering — set by run-agent-loop for downstream gating decisions.",
       ),
     userSkillsCache: z
-      .custom<{ reminders: string[]; failures: { skillName: string; code: string; reason: string }[] }>()
+      .custom<{
+        key: string;
+        value: { activated: string[]; failures: { skillName: string; code: string; reason: string }[] };
+      }>()
       .optional()
-      .describe("Cached resolution of user-explicit `/skill-name` activations; populated on the first round only."),
+      .describe(
+        "Cached validation result of user-explicit `/skill-name` activations (key = skill list + kill-switch state, " +
+          "value = names + failure reasons, no content); populated on the first round only. SKILL.md content is NOT " +
+          "cached here — it's loaded by the model via view_skill.",
+      ),
 
     // ════════════════════════════════════════════════════════════════════════
     // ⑥ Feature surfaces / flags —— 按 tier 或 feature flag 启用。

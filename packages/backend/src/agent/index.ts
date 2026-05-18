@@ -6,15 +6,14 @@ export { createToolDiscovery } from "./tool-discovery";
 export type { ToolDiscoveryPool, DiscoverableToolEntry } from "./tool-discovery";
 
 // Agent setup helpers — small atomic context-baseline actions shared by
-// streamAgentRound / task-orchestrator / agent-handler.
+// streamAgentLoop / task-orchestrator / agent-handler.
 export { addBaselineReminder, applyContextWorkspace, attachToolDiscoveryPool } from "./agent-setup";
 
 // Agent
-export { createAgent, type CreateAgentResult } from "./create-agent";
-export { startAgentRound } from "./start-agent-round";
-export { runAgentLoop, type AgentRoundResult } from "./run-agent-loop";
+export { runAgentLoop, type AgentLoopResult } from "./run-agent-loop";
+export { injectUserSkills, type InjectUserSkillsResult } from "./inject-user-skills";
 export { toUIMessageStream } from "./agent-ui-stream";
-export { streamAgentRound, type StreamAgentRoundParams, type StreamAgentRoundResult } from "./stream-agent-round";
+export { streamAgentLoop, type StreamAgentLoopParams, type StreamAgentLoopResult } from "./stream-agent-loop";
 
 // Model
 export { createModel, createCachedInstructions, applyCacheControl, type ProviderKey } from "./model";
@@ -105,10 +104,8 @@ export {
 
 // Types
 export type {
-  AgentBaseParams,
-  CreateAgentParams,
   CompactionCheckpoint,
-  AgentRoundParams,
+  AgentLoopParams,
   UIStreamParams,
   StepUsageData,
   SubagentDefinition,

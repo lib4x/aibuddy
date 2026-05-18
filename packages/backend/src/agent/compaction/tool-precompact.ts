@@ -12,8 +12,8 @@
  * 下一步的 prepareStep → compactTools 对同一 toolCallId 命中缓存直接消费，
  * 不必在主模型关键路径上临时起一次 LLM。
  *
- * 只挂在 startAgentRound 主对话上：task subagent / TeamExecutionService 显式
- * 不做 compaction，不应使用此钩子。
+ * 由 runAgentLoop 统一挂载,main / subagent / team-member 三家都受益 —— 长 ReAct
+ * loop 越长越需要预压缩。
  */
 
 import type { OnToolCallFinishEvent } from "ai";

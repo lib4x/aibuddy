@@ -83,7 +83,13 @@ export type SkillAuditEventType =
   | "skill_load_failed"
   | "skill_loop_aborted"
   | "skill_kill_switched"
-  | "skill_gate_filtered";
+  | "skill_gate_filtered"
+  /**
+   * 用户 `/skill-name` 协议下发 —— 已校验但 SKILL.md 尚未加载,等模型走 view_skill 拿。
+   * 区分"用户请求激活"(本事件)与"模型实际加载"(`skill_loaded`),
+   * dashboard 可对照两者差异定位"用户请求了但模型未真用"的场景。
+   */
+  | "skill_activation_requested";
 
 export type SkillTriggerSource = "model_auto" | "user_explicit";
 

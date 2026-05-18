@@ -42,7 +42,7 @@ export interface CompactionDeps {
   /**
    * 上一步 LLM 调用的 `step.usage.totalTokens` 实测值。
    *
-   * 应用层闭包到 `ZapvolContext.lastStepTotalTokens`（start-agent-round 在 onStepFinish 写入），
+   * 应用层闭包到 `ZapvolContext.lastStepTotalTokens`（run-agent-loop 在 onStepFinish 写入），
    * 每次 compact() 读到最新值；compaction 不持有 ZapvolContext，单向解耦。
    * 未注入时（纯单测）回落到 `estimateTokens(messages)`。
    */
