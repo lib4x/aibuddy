@@ -12,9 +12,9 @@
  *   and knows how to assemble all the per-call services.
  */
 
-import { eq } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, ne, notInArray } from "drizzle-orm";
 
-import type { TeamMember } from "@zapvol/common";
+import { TEAM_ROLE_LEAD, type TeamMember } from "@zapvol/common";
 import { TOOL_NAME_TEAM } from "@zapvol/common/ai/constants";
 import {
   buildMemberContext,
@@ -41,10 +41,18 @@ import {
 
 import { injectCredentials } from "@/lib/inject-credentials";
 import { createLogger } from "@/lib/logger";
+import { getRedisClients } from "@/lib/redis";
+import { getWakeLocker } from "@/lib/wake-lock";
 import { wsHub } from "@/lib/ws-hub";
 import type { Database } from "@/db";
 import { db as dbInstance } from "@/db";
-import { chatConversation } from "@/db/schemas";
+import {
+  chatConversation,
+  teamMember as teamMemberTable,
+  team as teamTable,
+  teamTask as teamTaskTable,
+} from "@/db/schemas";
+import { createRedisTeamEventBus } from "@/infra/redis-team-event-bus";
 import { createServerMcpToolProvider } from "@/infra/server-mcp-tool-provider";
 import { createServerOAuthTokenRefresher } from "@/infra/server-oauth-refresher";
 import { createAgentRepository } from "@/repositories/agent-repository";
@@ -131,7 +139,16 @@ function ensureRegistered(db: Database): void {
   if (teamServicesRegistry.has()) return;
 
   const repo = createTeamRepository(db);
-  const bus = createInMemoryTeamEventBus();
+
+  // REDIS_URL 有就用 Redis pub/sub，事件跨节点 fan-out；dev / desktop 没 Redis
+  // 时回落到 in-memory。两种模式都是 fire-and-forget + at-most-once —— 跨节点
+  // 的 wake 正确性靠下面的 wakeLocker 把守，不归 bus 管。
+  const redisClients = getRedisClients();
+  const bus = redisClients
+    ? createRedisTeamEventBus({ publisher: redisClients.publisher, subscriber: redisClients.subscriber })
+    : createInMemoryTeamEventBus();
+  log.info("bus.selected", { kind: redisClients ? "redis" : "in-memory" });
+
   const coordinator = createTeamCoordinator(repo, bus, log);
   const creditService = createCreditService(createCreditRepository(db), log);
 
@@ -171,6 +188,10 @@ function ensureRegistered(db: Database): void {
     broadcastMemberPart: ({ convId, teamId, memberId, parts }) => {
       wsHub.broadcast(convId, { type: "team:member-part", teamId, memberId, parts });
     },
+    // 跟 chatExecution.wake 共用同一个 wakeLocker 单例，两条 wake 路径落在同一个
+    // 互斥命名空间里。key 走前缀区分：chat 用 `conv:<convId>`，team 用
+    // `member:<memberId>`，不会撞。
+    wakeLocker: getWakeLocker(),
   });
   teamServicesRegistry.register({ coordinator, execution, bus, log });
   log.info("team.services.initialized");
@@ -216,4 +237,135 @@ export function setupTeamForLead(
   context.team = { leadAgentId };
 
   log.info("team.enabled", { taskId: context.taskId, leadAgentId });
+}
+
+/**
+ * Server-restart recovery — re-spawn streams for members that held real
+ * unfinished work when the previous process died. Called once at boot,
+ * after team services are registered.
+ *
+ * Why this is needed: `team-execution.activeStreams` is an in-process Map of
+ * AbortControllers. It does NOT survive restart. Meanwhile `team_member.status`
+ * cannot tell apart "alive between turns" from "process died mid-stream" —
+ * both look like `idle` in DB. Without this scan, any member that was running
+ * at shutdown becomes a DB zombie: its task is `in_progress`, the member is
+ * `idle`, but no stream is driving it. A follow-up team event doesn't help
+ * either — wake-bridge only wakes members the event routes to, not the
+ * silent in-progress holders.
+ *
+ * What we filter on: a member is "had real work to resume" iff at least one
+ * task is assigned to it AND that task is in a non-terminal state
+ * (pending / blocked / claimable / in_progress). We deliberately skip
+ * members with NO open task — they were alive-idle waiting for an external
+ * event (incoming message, upstream completion, user action). The next
+ * legitimate event will wake them via the bus the same way it would have
+ * pre-restart; spawning a fresh stream just to immediately idle-exit wastes
+ * one step + one audit row per such member.
+ *
+ * Cases this still wakes (intended):
+ *  - status=idle + has in_progress task   → was actively working, must resume
+ *  - status=spawning + has in_progress    → launch died after createTask
+ *                                           promoted the task; wake unsticks
+ *  - status=idle + has claimable/blocked  → upstream may have completed
+ *                                           between shutdown and now and the
+ *                                           original event was lost
+ *
+ * Cases skipped (intended):
+ *  - terminal status (done/failed/cancelled) — work already resolved
+ *  - Lead row — has no team-execution stream
+ *  - member with no open task — alive-idle, harmless to skip
+ *  - team.status != "active" — team itself already dissolved/aborted
+ *
+ * Edge cases that self-heal:
+ *  - host conversation deleted → buildWakeRuntime returns null → warn, no stream
+ *  - agentType removed from tier → buildWakeRuntime returns null → warn, no stream
+ *  - referenced model deleted → stream starts, runAgentLoop throws,
+ *    reconcile marks member.failed (problem becomes explicit instead of latent)
+ *
+ * Idempotent + sequential by design — each wakeMember triggers
+ * buildWakeRuntime which does sandbox.ensureReady() (real disk IO), so
+ * serializing keeps boot-time IO predictable. Errors are per-member and
+ * do NOT abort the loop.
+ */
+export async function recoverActiveMemberStreams(db: Database = dbInstance): Promise<void> {
+  ensureRegistered(db);
+  const { coordinator, execution } = teamServicesRegistry.get();
+
+  // Step 0 — wipe every stale stream_run_id from active teams. By definition
+  // any non-null run_id at boot belongs to a process that's gone, so the
+  // CAS guard on heartbeat / release would otherwise block the new process
+  // until the reaper's 90s tick fires. Force-clearing here lets the new
+  // wake immediately claim a fresh runId.
+  const wiped = await coordinator.forceReleaseAllStreams();
+  if (wiped > 0) {
+    log.info("recover.cleared_stale_run_ids", { count: wiped });
+  }
+
+  // Step 1 — find every member that currently owns at least one open task
+  // within an active team. Two-step (open-task set → member rows) instead of
+  // a single join + DISTINCT so the intent reads top-down.
+  const openTaskRows = await db
+    .select({ assignedTo: teamTaskTable.assignedTo })
+    .from(teamTaskTable)
+    .innerJoin(teamTable, eq(teamTable.id, teamTaskTable.teamId))
+    .where(
+      and(
+        eq(teamTable.status, "active"),
+        isNotNull(teamTaskTable.assignedTo),
+        notInArray(teamTaskTable.status, ["completed", "failed", "cancelled"]),
+      ),
+    );
+
+  const memberIdsWithOpenWork = [...new Set(openTaskRows.map((r) => r.assignedTo).filter((id): id is string => !!id))];
+  if (memberIdsWithOpenWork.length === 0) {
+    log.info("recover.no_streams_to_rebuild");
+    return;
+  }
+
+  // Step 2 — filter to non-terminal, non-Lead members. The invariant
+  // "member.status terminal ⇒ no open task" holds when reconcile ran
+  // cleanly; the defensive notInArray guards against a partial reconcile
+  // (process died after failing a task but before flipping member.status).
+  const memberRows = await db
+    .select({
+      teamId: teamMemberTable.teamId,
+      memberId: teamMemberTable.id,
+      memberName: teamMemberTable.name,
+    })
+    .from(teamMemberTable)
+    .where(
+      and(
+        inArray(teamMemberTable.id, memberIdsWithOpenWork),
+        ne(teamMemberTable.role, TEAM_ROLE_LEAD),
+        notInArray(teamMemberTable.status, ["done", "failed", "cancelled"]),
+      ),
+    );
+
+  if (memberRows.length === 0) {
+    log.info("recover.no_streams_to_rebuild");
+    return;
+  }
+
+  log.info("recover.scan_found", { count: memberRows.length });
+
+  let recovered = 0;
+  for (const row of memberRows) {
+    try {
+      await execution.wakeMember(row.teamId, row.memberId, "Server restarted — resuming member stream");
+      recovered++;
+    } catch (err) {
+      log.error(
+        "recover.wake_failed",
+        {
+          teamId: row.teamId,
+          memberId: row.memberId,
+          memberName: row.memberName,
+          error: err instanceof Error ? err.message : String(err),
+        },
+        "Failed to re-spawn member stream during recovery",
+      );
+    }
+  }
+
+  log.info("recover.complete", { recovered, total: memberRows.length });
 }

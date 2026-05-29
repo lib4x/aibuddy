@@ -1,3 +1,4 @@
+import { sql } from "drizzle-orm";
 import { boolean, index, integer, jsonb, pgTable, text, timestamp, uuid, varchar } from "drizzle-orm/pg-core";
 
 // ============================================================================
@@ -44,8 +45,27 @@ export const teamMember = pgTable(
     status: varchar("status", { length: 20 }).notNull().default("spawning"),
     modelId: varchar("model_id", { length: 100 }).notNull(),
     createdAt: timestamp("created_at").defaultNow().notNull(),
+    // Stream liveness — both columns are written exclusively by runMemberStream.
+    //  - streamRunId: UUID generated at stream entry; cleared on graceful exit
+    //    (finally block) or by the reaper when claiming a stale row. Acts as
+    //    a CAS token so heartbeats / reaper writes can't step on each other
+    //    (e.g. an old stream resurrected after process restart gets its
+    //    heartbeat update silently dropped because the run_id no longer matches).
+    //  - heartbeatAt: bumped every prepareStep. Reaper considers a member
+    //    "zombie" when streamRunId IS NOT NULL AND heartbeatAt < now - 120s.
+    // NULL streamRunId = "no live stream right now"; the member is either
+    // alive-idle waiting for an event, or terminal.
+    streamRunId: uuid("stream_run_id"),
+    heartbeatAt: timestamp("heartbeat_at"),
   },
-  (t) => [index("team_member_team_id_idx").on(t.teamId)],
+  (t) => [
+    index("team_member_team_id_idx").on(t.teamId),
+    // Reaper scans by (heartbeat_at) for stale rows; partial index keeps it cheap
+    // by only covering rows with an active stream claim.
+    index("team_member_heartbeat_idx")
+      .on(t.heartbeatAt)
+      .where(sql`${t.streamRunId} IS NOT NULL`),
+  ],
 );
 
 // ============================================================================
@@ -76,16 +96,16 @@ export const teamTask = pgTable(
 );
 
 // ============================================================================
-// Team Mail (inter-member asynchronous communication)
+// Team Message (inter-member asynchronous communication)
 //
-// "Mail" semantics — from / to / readAt match the mailbox metaphor: each row
-// is a delivered piece of communication, readAt flips to non-null when the
+// Actor-model semantics — from / to / readAt match the messaging model: each
+// row is a delivered piece of communication, readAt flips to non-null when the
 // recipient's prepareStep consumes it. Broadcasts fan out to N rows (one per
 // non-sender member). Distinct from team_member_message (execution records).
 // ============================================================================
 
-export const teamMail = pgTable(
-  "team_mail",
+export const teamMessage = pgTable(
+  "team_message",
   {
     id: uuid("id").primaryKey().defaultRandom(),
     teamId: uuid("team_id")
@@ -98,8 +118,8 @@ export const teamMail = pgTable(
     readAt: timestamp("read_at"),
   },
   (t) => [
-    index("team_mail_team_unread_idx").on(t.teamId, t.readAt),
-    index("team_mail_to_unread_idx").on(t.toMemberId, t.readAt),
+    index("team_message_team_unread_idx").on(t.teamId, t.readAt),
+    index("team_message_to_unread_idx").on(t.toMemberId, t.readAt),
   ],
 );
 

@@ -2,7 +2,9 @@
  * Team Execution Service — manages concurrent member agent streams.
  *
  * Completely independent of TaskOrchestrator. Reuses only the low-level
- * primitives: runAgentLoop, ZapvolContext, createScopedSandbox.
+ * primitives: runAgentLoop, ZapvolContext. Member sandbox is the SAME
+ * sandbox as Lead's — see buildMemberContext for the path-coordinate
+ * unification rationale.
  *
  * Lifecycle:
  * 1. Lead agent calls team_create → team.tool calls execution.launchMember()
@@ -14,8 +16,8 @@
  * It only tracks active AbortControllers for running member streams.
  */
 
-import path from "path";
-import { readUIMessageStream } from "ai";
+import { randomUUID } from "crypto";
+import { readUIMessageStream, stepCountIs } from "ai";
 
 import { DataPartEvent, TEAM_ROLE_LEAD } from "@zapvol/common";
 import type { TeamMember, TeamMemberMessageTrigger } from "@zapvol/common";
@@ -25,7 +27,7 @@ import { buildKickoffMessage } from "../../agent/build-kickoff-message";
 import { zapvolContextSchema, type ZapvolContext } from "../../agent/context";
 import { runAgentLoop } from "../../agent/run-agent-loop";
 import type { SubagentDefinition } from "../../agent/types";
-import { createScopedSandbox } from "../../infra/sandbox";
+import { createInMemoryLocker, type Locker } from "../../infra/locker";
 import { noopLogger, type Logger } from "../../logger";
 import type { CreditService } from "../credit-service";
 import type { TeamCoordinator } from "./team-coordinator";
@@ -64,10 +66,29 @@ export interface MemberWakeRuntime {
 }
 
 /**
- * Build a member's ZapvolContext (sandbox-scoped + team identity). Shared
- * between the spawn path (parent stream provides the root sandbox) and the
- * wake path (server-side factory creates a fresh root sandbox). Keeps the
- * scope-prefix convention `.team/{teamId}/{memberName}/` in one place.
+ * Build a member's ZapvolContext.
+ *
+ * Sandbox model — all members of a team SHARE the Lead's sandbox and
+ * workspace path 1:1. There is no per-member sub-directory wrapping.
+ * From any member's view there's just one workspace (the same path Lead
+ * sees in its system prompt), so file references coordinate by FILENAME,
+ * not by path-prefix-per-member.
+ *
+ * Why not isolate each member into its own sub-dir:
+ *   - Common DAG shape: C dependsOn [A, B]. If A/B/C each had their own
+ *     sub-dir, C would have to juggle 2+ different UUID-bearing absolute
+ *     paths to read upstream artifacts. LLMs lose on this — paths get
+ *     mistyped, prompt-bloat grows with N members.
+ *   - Write conflicts are a prompt-engineering concern, not a sandbox
+ *     concern: when Lead writes the task brief it should specify the
+ *     output filename per member (e.g. "Researcher: write to
+ *     research.md", "Writer: write to draft.md"). LLMs respect this.
+ *
+ * The only per-call additions are team identity (memberId / teamId /
+ * memberName) so team tools can resolve them without LLM-visible UUIDs.
+ *
+ * Shared by spawn (parent stream provides root sandbox) and wake (server
+ * factory creates a fresh root sandbox).
  */
 export function buildMemberContext(params: {
   rootSandbox: ZapvolContext["sandbox"];
@@ -78,15 +99,17 @@ export function buildMemberContext(params: {
   kanbanService?: ZapvolContext["toolDeps"]["kanbanService"];
   timezone?: string;
 }): ZapvolContext {
-  const scopePrefix = path.posix.join(".team", params.teamId, params.member.name);
-  const scopedSandbox = createScopedSandbox(params.rootSandbox, scopePrefix);
   return zapvolContextSchema.parse({
     taskId: params.taskId,
     userId: params.userId,
-    sandbox: scopedSandbox,
-    workspace: scopedSandbox.workspace,
+    sandbox: params.rootSandbox,
+    workspace: params.rootSandbox.workspace,
     timezone: params.timezone,
-    team: { memberId: params.member.id, teamId: params.teamId },
+    team: {
+      memberId: params.member.id,
+      teamId: params.teamId,
+      memberName: params.member.name,
+    },
     toolDeps: {
       kanbanService: params.kanbanService,
     },
@@ -121,6 +144,16 @@ export interface TeamExecutionDeps {
    * (desktop) or when streaming visibility isn't wired.
    */
   broadcastMemberPart?: (event: BroadcastMemberPartEvent) => void;
+  /**
+   * wakeMember 的分布式锁。没有它的话，wake 事件经 Redis pub/sub fan-out
+   * 到每个节点，每个节点看到自己进程内 `activeStreams` 是空的，就都会起一份
+   * member 流 —— 同一 (teamId, memberId) 被 N 个节点并发执行。
+   * `acquire("member:<memberId>")` 把这次唤醒收敛到唯一一个节点，其他节点 silent skip。
+   *
+   * 不注入时默认 in-memory Locker —— desktop / 单节点部署本来就没有跨进程问题，
+   * 进程内 `activeStreams` 已经够用。server 侧 wiring 会注入 Redis-backed Locker。
+   */
+  wakeLocker?: Locker;
 }
 
 export interface BroadcastMemberPartEvent {
@@ -153,11 +186,22 @@ export interface TeamExecutionCallback {
    * time. Without it (e.g. desktop), wakeMember is a no-op log.
    */
   wakeMember(teamId: string, memberId: string, wakeReason: string): Promise<void>;
+  /**
+   * Abort a single member's stream by memberId. Used by team_replan's cancel
+   * path so that cascade-cancelled members stop emitting work / billing
+   * tokens immediately — without it, the stream keeps running until the next
+   * prepareStep observes the cancelled task and exits naturally (or hits
+   * maxSteps). No-op when the member has no active stream in this process.
+   */
+  stopMember(teamId: string, memberId: string): Promise<void>;
   stopAllMembers(teamId: string): Promise<void>;
 }
 
 export function createTeamExecutionService(deps: TeamExecutionDeps) {
   const { coordinator, creditService, log, buildWakeRuntime, broadcastMemberPart } = deps;
+  // 默认 in-memory —— 单节点 / desktop 场景下行为跟引入 Locker 之前一致
+  // （进程内 `activeStreams` Map 已经做了序列化）。server 侧 wiring 会覆盖为 Redis 版。
+  const wakeLocker: Locker = deps.wakeLocker ?? createInMemoryLocker({ defaultTtlSec: 90, defaultHeartbeatMs: 30_000 });
 
   /**
    * Charge the user for a member message's token usage. Idempotent via the
@@ -239,6 +283,13 @@ export function createTeamExecutionService(deps: TeamExecutionDeps) {
     memberContext: ZapvolContext,
   ): () => Promise<void> {
     return async () => {
+      // Heartbeat lives on a wall-clock timer started in runMemberStream —
+      // not here. Per-step heartbeat was the original design but a slow
+      // tool call (large write_file, slow API) would hold a step for
+      // minutes and the reaper would falsely declare the stream a zombie.
+      // The timer fires every 30s regardless of LLM pacing and aborts
+      // this controller if the CAS-by-runId check ever fails.
+
       // 1. Identity (injected every step so the LLM can call team tools
       //    that all require teamId — static system prompts lose it within
       //    ~5 steps without this re-injection).
@@ -246,66 +297,69 @@ export function createTeamExecutionService(deps: TeamExecutionDeps) {
       //    mid-stream in practice. If team composition changes, the next
       //    wake spawns a fresh stream with refreshed leadId.
 
-      // 2. Consume pending mail (member's mailbox)
-      const mails = await coordinator.consumeMail(teamId, memberId);
+      // 2. Consume pending messages (member's inbox)
+      const messages = await coordinator.consumeMessages(teamId, memberId);
 
       // 3. Open + claimable tasks
+      // Atomic transition: a pre-assigned claimable task is automatically promoted
+      // to in_progress when the member sees it — there's no separate "claim" action
+      // for the LLM to invoke. (All tasks are pre-assigned in the new model.)
       const [openMine, claimable] = await Promise.all([
         coordinator.listOpenTasksByAssignee(teamId, memberId),
         coordinator.getClaimableTasks(teamId),
       ]);
-      const myClaimable = claimable.filter((t) => !t.assignedTo || t.assignedTo === memberId);
+      const myClaimable = claimable.filter((t) => t.assignedTo === memberId);
 
-      // 4. Build reminder text
+      // Auto-promote any claimable tasks assigned to me → in_progress.
+      // This removes the need for the LLM to make a claim call; from its view it
+      // simply sees an in_progress task in the next reminder and executes.
+      const promoted: typeof openMine = [];
+      for (const t of myClaimable) {
+        try {
+          const updated = await coordinator.claimTask(teamId, t.id, memberId);
+          promoted.push(updated);
+        } catch {
+          // Race with another path — ignore; next prepareStep will see the truth.
+        }
+      }
+      const allOpen = [...openMine, ...promoted];
+
+      // 4. Build reminder text — uses member NAME as the only identifier.
+      // No UUIDs are surfaced to the LLM.
       const parts: string[] = [
         "## Your Identity",
-        `- teamId: \`${teamId}\``,
-        `- yourMemberId: \`${memberId}\``,
-        `- yourName: \`${memberName}\``,
-        ...(leadId ? [`- leadMemberId: \`${leadId}\` (use this when team_mail to: Lead)`] : []),
+        `- Your name: \`${memberName}\``,
+        ...(leadId ? [`- Lead: \`Lead\` (use this name when sending team_send_message to the Lead)`] : []),
         "",
-        "Pass `teamId` and `taskId`/`memberId` exactly as shown above to every team tool. " +
-          "Do NOT invent UUIDs — they will fail with `Team not found`.",
+        "You reference yourself by name only. The framework handles team / task IDs internally — " +
+          "never invent UUIDs or pass them to any tool.",
       ];
 
-      if (mails.length > 0) {
-        // LLM-facing prompt keeps "Messages" wording — the inter-member
-        // communication is presented as messages even though the internal
-        // model now calls them mails.
+      if (messages.length > 0) {
         parts.push("\n## Incoming Team Messages");
-        for (const mail of mails) {
-          const sender = mail.from === "system" ? "System" : mail.from;
-          parts.push(`**From ${sender}:** ${mail.content}`);
+        for (const message of messages) {
+          const sender = message.from === "system" ? "System" : message.from;
+          parts.push(`**From ${sender}:** ${message.content}`);
         }
       }
 
-      if (openMine.length > 0) {
-        parts.push("\n## Your Open Tasks (already assigned to you)");
-        for (const t of openMine) {
-          const verb = t.status === "in_progress" ? "execute and complete" : "claim then execute";
-          parts.push(`- \`${t.id}\` [${t.status}] — ${verb}: ${t.title}`);
+      if (allOpen.length > 0) {
+        parts.push("\n## Your Current Work");
+        for (const t of allOpen) {
+          parts.push(`**${t.title}**\n${t.prompt}`);
         }
         parts.push(
-          "\nYou MUST close each before your turn ends — call " +
-            "`team_task({ action: 'complete', taskId, summary, artifactPaths })` with absolute paths " +
-            "of files you produced. If blocked, `team_mail` to Lead first. " +
-            "Ending your turn with open tasks marks them `failed` and blocks downstream work.",
+          "\nWhen you're done, call `complete({ summary, paths })` with a brief summary and the " +
+            "absolute paths of any files you produced. End-of-turn without `complete` = task fails = " +
+            "downstream work blocks. If you're blocked, send a `team_send_message` to Lead before ending your turn.",
         );
-      }
-
-      if (myClaimable.length > 0) {
-        parts.push("\n## Other Claimable Tasks");
-        parts.push("Call `claim_task({ teamId, taskId })` to pick one up after closing current work:");
-        for (const task of myClaimable) {
-          parts.push(`- \`${task.id}\`: ${task.title} — ${task.prompt.slice(0, 200)}`);
-        }
-      }
-
-      if (openMine.length === 0 && myClaimable.length === 0) {
+      } else {
         parts.push(
-          "\n## All Assigned Work Done",
-          "No open or claimable tasks for you. Reply with a brief final status note (no tool calls) " +
-            "and your turn will end cleanly with status `done`.",
+          "\n## No Work Right Now",
+          "You have no in_progress or claimable task. Either your initial task is still gated on upstream " +
+            "members (you will be woken when they complete), or all your work is done. End your turn cleanly " +
+            "with a brief one-line status note (no tool calls). The framework keeps you alive and wakes you " +
+            "when a message arrives, a task unblocks, or the team dissolves.",
         );
       }
 
@@ -360,6 +414,59 @@ export function createTeamExecutionService(deps: TeamExecutionDeps) {
     const abortController = new AbortController();
     getTeamStreams(teamId).set(member.id, abortController);
 
+    // Per-stream identity for the heartbeat / reaper interlock. Generated
+    // up-front (before any await) so a concurrent recover / reaper can't
+    // pre-empt us between claim and first heartbeat — only one runId can
+    // win the claim; if a parallel recover gets there first, our claim
+    // overwrites (in single-instance) or our first heartbeat fails (in
+    // multi-instance, future) and we abort cleanly via beforeStep.
+    const runId = randomUUID();
+    await coordinator.claimMemberStream(member.id, runId);
+
+    // Independent heartbeat timer — runs on wall-clock cadence, decoupled
+    // from LLM step pacing. Critical reason: a single step's tool call
+    // (write_file on a large file, slow API request) can hold execution
+    // for minutes; per-step heartbeats via beforeStep would go stale and
+    // the reaper would falsely declare the stream a zombie, abort it
+    // mid-tool, and emit task_failed — exactly the bug this guards.
+    //
+    // Interval 30s vs reaper's 120s stale threshold gives 4× safety
+    // margin: a single missed write (DB blip) still leaves us with one
+    // more attempt before being declared stale.
+    //
+    // CAS-disowned (heartbeat returns false): the reaper has already
+    // claimed us as zombie. The stream's beforeStep / finally paths
+    // observe this on the next entry and abort cleanly — the timer
+    // itself just logs and continues; it shouldn't race the abort path.
+    const heartbeatTimer = setInterval(() => {
+      void coordinator
+        .heartbeatMember(member.id, runId)
+        .then((owned) => {
+          if (!owned) {
+            // CAS failed — the reaper has already declared this stream
+            // a zombie and cleared the run_id, or a replacement stream
+            // has taken over. Either way we have no business continuing.
+            log.warn("team.member.heartbeat.disowned", {
+              teamId,
+              memberId: member.id,
+              runId,
+            });
+            abortController.abort();
+          }
+        })
+        .catch((err) => {
+          // DB blip on a single tick — don't abort, the next tick has 90s
+          // of margin before the 120s stale threshold fires.
+          log.warn("team.member.heartbeat.timer_failed", {
+            teamId,
+            memberId: member.id,
+            runId,
+            error: err instanceof Error ? err.message : String(err),
+          });
+        });
+    }, 30_000);
+    if (typeof heartbeatTimer.unref === "function") heartbeatTimer.unref();
+
     // Filter tools: exclude Lead-only + task + user interaction tools, ensure "team" is present
     const memberToolKeys = [
       ...rt.def.toolKeys.filter((key) => !TEAM_MEMBER_EXCLUDED_TOOLS.has(key)),
@@ -410,14 +517,20 @@ export function createTeamExecutionService(deps: TeamExecutionDeps) {
       // GC 纪律:只解构 agentStream;`stepUsages` / `captureCheckpoint` 不绑到任何局部,
       // 出 runAgentLoop 即不可达。team-member 不需要 checkpoint —— team RT 状态由
       // TeamCoordinator (DB) 管,不走 round-level checkpoint。
+      // Team members do NOT inherit subagent stopConditions (which typically
+      // include stopOnComplete). For team usage `complete` notifies the coordinator
+      // but does NOT terminate the stream — the member may continue working on
+      // additional tasks (e.g. assigned via replan) or end the turn naturally
+      // when prepareStep signals "no work right now". Only step budget remains.
+      const memberMaxSteps = rt.def.maxSteps * 3;
       const { agentStream } = await runAgentLoop({
         context: rt.memberContext,
         kind: "team-member",
         config: {
           modelId: rt.def.modelId,
-          maxSteps: rt.def.maxSteps * 3, // Team members run longer than subagents
+          maxSteps: memberMaxSteps,
           toolKeys: memberToolKeys,
-          stopConditions: rt.def.stopConditions,
+          stopConditions: [stepCountIs(memberMaxSteps)],
           contextWindow: rt.def.contextWindow,
           compactionModelId: rt.def.compactionModelId,
           compactionFallbackModelId: rt.def.compactionFallbackModelId,
@@ -520,6 +633,11 @@ export function createTeamExecutionService(deps: TeamExecutionDeps) {
         log.error("team.member.error", { teamId, memberId: member.id, name: member.name, error: errorMessage });
       }
     } finally {
+      // Stop the heartbeat timer first so we don't race the release below —
+      // a tick firing after releaseMemberStream cleared the runId would just
+      // CAS-fail (harmless), but it's pointless work + log noise.
+      clearInterval(heartbeatTimer);
+
       // Single finalize for both success + error paths. chargeMemberMessage
       // is a no-op when totalTokens <= 0, so it's safe to call unconditionally.
       await coordinator
@@ -559,6 +677,19 @@ export function createTeamExecutionService(deps: TeamExecutionDeps) {
         streams.delete(member.id);
         if (streams.size === 0) activeStreams.delete(teamId);
       }
+
+      // Release the DB-level claim — CAS by runId so we don't accidentally
+      // wipe a replacement stream's claim if the reaper already cycled us out.
+      // Best-effort: failure here just leaves a stale row for the reaper to
+      // clean up on its next tick.
+      await coordinator.releaseMemberStream(member.id, runId).catch((err) => {
+        log.warn("team.member.release_failed", {
+          teamId,
+          memberId: member.id,
+          runId,
+          error: err instanceof Error ? err.message : String(err),
+        });
+      });
     }
   }
 
@@ -599,13 +730,15 @@ export function createTeamExecutionService(deps: TeamExecutionDeps) {
         log.warn("team.member.wake.member_not_found", { teamId, memberId });
         return;
       }
-      if (member.status === "done" || member.status === "failed") {
+      if (member.status === "done" || member.status === "failed" || member.status === "cancelled") {
         log.debug("team.member.wake.skip_terminal", { teamId, memberId, status: member.status });
         return;
       }
       if (activeStreams.get(teamId)?.has(memberId)) {
-        // A new stream is already running. The mailbox / event will be
-        // observed naturally on its next prepareStep; no new stream needed.
+        // Either a real stream is running OR a concurrent wake has already
+        // claimed the slot (placeholder set just below). Either way, the
+        // mailbox / event will be observed on the next prepareStep — no new
+        // stream needed.
         log.debug("team.member.wake.already_running", { teamId, memberId });
         return;
       }
@@ -616,8 +749,52 @@ export function createTeamExecutionService(deps: TeamExecutionDeps) {
         return;
       }
 
-      const wakeRt = await buildWakeRuntime(teamId, member);
+      // 跨节点 acquire —— 把进程内 activeStreams 的"只起一份"保证扩展到所有
+      // 共享 bus 的节点。否则一个 Redis pub/sub wake 事件会被每个节点收到，
+      // 每个节点看到自己的 activeStreams 是空的就都起一份流 —— 同一 member 多
+      // 节点并发跑。锁 key 走全局唯一的 memberId (UUID)。acquire 失败说明别的
+      // 节点已经拿到，silent skip；那边节点会在自己的 prepareStep 里看到 mailbox。
+      const lockHandle = await wakeLocker.acquire(`member:${memberId}`);
+      if (!lockHandle) {
+        log.debug("team.member.wake.lock_held_elsewhere", { teamId, memberId });
+        return;
+      }
+
+      // Reserve the activeStreams slot SYNCHRONOUSLY before any await so a
+      // concurrent wake (same member, near-simultaneous events) short-circuits
+      // at the `already_running` check above. Without this, both wakes would
+      // pass the check, both would await buildWakeRuntime (~hundreds of ms
+      // for sandbox.ensureReady), and both would call runMemberStream — two
+      // parallel team_member_message rows, double billing, racing complete().
+      //
+      // The placeholder is a real AbortController so stopMember can still
+      // abort us during the buildWakeRuntime window. runMemberStream
+      // overwrites the map entry with its own controller on entry; the
+      // placeholder's abort signal is dropped — acceptable because the
+      // window is short and a mid-buildWakeRuntime abort just causes that
+      // build to finish and then the stream to immediately observe terminal
+      // state on first prepareStep.
+      const placeholderController = new AbortController();
+      getTeamStreams(teamId).set(memberId, placeholderController);
+
+      let wakeRt: MemberWakeRuntime | null;
+      try {
+        wakeRt = await buildWakeRuntime(teamId, member);
+      } catch (err) {
+        // Roll back the reservation so a future wake can try again.
+        activeStreams.get(teamId)?.delete(memberId);
+        await lockHandle.release();
+        log.error("team.member.wake.runtime_build_failed", {
+          teamId,
+          memberId,
+          error: err instanceof Error ? err.message : String(err),
+        });
+        return;
+      }
+
       if (!wakeRt) {
+        activeStreams.get(teamId)?.delete(memberId);
+        await lockHandle.release();
         // Factory returned null — typically because the team's host
         // conversation has been deleted or its owner is gone. Treat as a
         // non-fatal skip; the team will fail open on dissolve eventually.
@@ -641,8 +818,26 @@ export function createTeamExecutionService(deps: TeamExecutionDeps) {
       // a reminder on the first step.
       const initialPrompt = `You have been woken by a team event: ${wakeReason}\n\nCheck your reminders for context and decide your next action.`;
 
+      // heartbeat 在 stream 运行期间持续续约 TTL。runMemberStream 的 promise
+      // 落定（成功或失败）时释放 —— 让后续 wake（无论同节点还是别的节点）能立刻
+      // 接手，不必等 TTL 自然过期。
+      const stopHeartbeat = lockHandle.startHeartbeat();
+
       log.info("team.member.wake.spawning", { teamId, memberId, name: member.name });
-      void runMemberStream(teamId, member, initialPrompt, "wake", wakeReason, rt);
+      void runMemberStream(teamId, member, initialPrompt, "wake", wakeReason, rt).finally(() => {
+        stopHeartbeat();
+        void lockHandle.release();
+      });
+    },
+
+    async stopMember(teamId: string, memberId: string): Promise<void> {
+      const controller = activeStreams.get(teamId)?.get(memberId);
+      if (!controller) return;
+      log.info("team.member.stopping", { teamId, memberId });
+      controller.abort();
+      // Brief grace so the runMemberStream finally block (reconcile + finalize)
+      // can land before the caller moves on.
+      await new Promise((resolve) => setTimeout(resolve, 50));
     },
 
     async stopAllMembers(teamId: string): Promise<void> {

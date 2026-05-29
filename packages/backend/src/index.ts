@@ -79,6 +79,8 @@ export { createBrowserBridgePool } from "./infra/browser-bridge-pool";
 export type { CredentialInjector } from "./services/mcp-service";
 export type { TaskLock } from "./infra/task-lock";
 export { createInMemoryTaskLock } from "./infra/task-lock";
+export type { Locker, LockHandle, InMemoryLockerOptions } from "./infra/locker";
+export { createInMemoryLocker } from "./infra/locker";
 export type { StreamBuffer, StreamStatus } from "./infra/stream-buffer";
 export { createNoOpStreamBuffer } from "./infra/stream-buffer";
 export type { AbortRegistry } from "./infra/abort-registry";

@@ -2,22 +2,23 @@
  * Agent Team tools — shared definitions (input schemas + output types).
  *
  * The "team" config key exposes 5 tool names, ALL visible to both Lead and Member:
- *   team_create    — Lead creates team + spawns initial members
- *   team_dissolve  — Lead tears down team + aborts member streams
- *   team_task      — task write operations (create / claim / complete)
- *   team_status    — read a snapshot of team-wide state (members + tasks +
- *                    pendingMessages). Snapshot-only on both roles —
- *                    members and Lead wake on cross-stream events via the
- *                    team-wake-bridge, not via in-stream long-poll.
- *   team_message   — DM to a member or broadcast
+ *   team_create        — Lead declares the entire DAG (members + dependsOn) in one shot
+ *   team_dissolve      — Lead tears down team + aborts member streams
+ *   team_replan        — Lead's failure-recovery: cancel members + add new ones
+ *   team_status        — Snapshot of team-wide state (member-centric, no UUIDs)
+ *   team_send_message  — Send to member name / "Lead" / "broadcast" (fire-and-forget)
  *
- * Why team_status is separate from team_task: its scope is the whole team
- * (members + tasks + messages), not a single task; and it's a read+blocking
- * action, which doesn't compose with team_task's three write actions. Keeping
- * them split makes each tool's purpose unambiguous.
+ * Design invariants for LLM-facing schemas:
+ *  1. **No UUIDs.** Lead/Member reference members by `name`. Task identifier is
+ *     implicit (each member has at most one in_progress task at a time).
+ *  2. **No `teamId`.** A conversation has one active team; framework infers from ctx.
+ *  3. **Single declaration site.** The DAG is set up in team_create, not assembled
+ *     across turns. team_replan replaces failed nodes; no incremental task creation.
+ *  4. **Delivery is the generic `complete` tool** (not a team-specific action).
  *
- * Role enforcement lives inside each tool's `execute` (throws on misuse),
- * NOT in the tool set — keeps the tool block stable across roles so prompt-cache structure doesn't drift between Lead and Member contexts.
+ * Role enforcement lives inside each tool's `execute` (throws on misuse), NOT in
+ * the tool set — keeps the tool block stable across roles so prompt-cache structure
+ * doesn't drift between Lead and Member contexts.
  */
 
 import { z } from "zod";
@@ -25,208 +26,228 @@ import { z } from "zod";
 import { TOOL_NAME_TEAM, TOOL_NAME_TEAM_CREATE } from "../ai/constants";
 import type { BaseToolConfig } from "../types/tool";
 
+// ── Shared sub-schemas ───────────────────────────────────────────
+
+/**
+ * Single member declaration — used by both team_create.members[] and
+ * team_replan.add[]. The schema is identical so Lead reuses one mental model.
+ */
+const memberDeclarationSchema = z.object({
+  name: z
+    .string()
+    .min(1)
+    .max(60)
+    .describe(
+      "Unique member name within this team (e.g. 'SecurityReviewer'). Used as identifier in dependsOn / " +
+        "team_send_message / team_replan.cancel. Must be unique across the team's ENTIRE history (including " +
+        "past cancelled / failed members) — names are never reused.",
+    ),
+  agentType: z
+    .string()
+    .describe("SubagentDefinition.type — which agent role to spawn (e.g. 'code-reviewer', 'browser')."),
+  title: z
+    .string()
+    .max(120)
+    .describe("Short label for this member's task — shown in UI / logs (e.g. 'Audit auth middleware')."),
+  prompt: z
+    .string()
+    .describe(
+      "Self-contained task brief. Member sees ONLY this text as its initial context (no conversation history). " +
+        "Pack role, goal, all required facts, expected deliverables (files), and scope boundaries.",
+    ),
+  dependsOn: z
+    .array(z.string())
+    .optional()
+    .describe(
+      "Other member names this member's task waits on. The member's stream still spawns immediately, but its task " +
+        "is `blocked` until ALL listed members complete their initial tasks; then it auto-transitions to `claimable` " +
+        "and the member is woken. Omit / empty for members whose work has no upstream dependency.",
+    ),
+});
+
 // ── team_create ──────────────────────────────────────────────────
 
 export const teamCreateInputSchema = z.object({
   name: z.string().max(100).describe("Team name for identification"),
   members: z
-    .array(
-      z.object({
-        name: z.string().describe("Member display name (e.g. 'SecurityReviewer')"),
-        agentType: z.string().describe("SubagentDefinition.type to use"),
-        title: z
-          .string()
-          .max(120)
-          .describe(
-            "Short title for this member's pre-assigned task — shown in team_status / completion events (e.g. 'Audit auth middleware')",
-          ),
-        initialPrompt: z
-          .string()
-          .describe(
-            "Self-contained work brief — used as BOTH the member's first message AND the prompt of the team_task auto-created for them. Pack role + goal + context + scope here.",
-          ),
-      }),
-    )
+    .array(memberDeclarationSchema)
     .min(1)
     .max(8)
-    .describe("Team members to spawn (1-8). Each gets a pre-assigned team_task in 'in_progress' status."),
+    .describe(
+      "Team roster + task graph in one declaration (1-8 members). Each member is automatically pre-assigned ONE " +
+        "task (its title + prompt). Use `dependsOn` to express ordering — the framework topologically sorts and " +
+        "rejects cycles. Members without dependsOn run in parallel.",
+    ),
 });
 
 export type TeamCreateInput = z.infer<typeof teamCreateInputSchema>;
 
 export interface TeamCreateOutput {
+  /**
+   * Framework-internal team identifier. **DO NOT reference this in any tool call** —
+   * all team_* tools resolve the active team from context. This field exists for
+   * the UI layer to key its live state store; treat it as bookkeeping.
+   */
   teamId: string;
   name: string;
   /**
-   * Each entry includes the member row AND the team_task auto-created for it.
-   * Lead receives taskId so it can reference the task in subsequent team_mail
-   * or team_task action=create (e.g. inserting a dependency on a member's task).
+   * Server-side team creation timestamp (epoch ms). Persisted as part of the
+   * tool output so that on cold-open of an old conversation the UI knows the
+   * team's real birth time instead of resetting "X ago" to mount-time. Live
+   * WS events still bump the store's `lastActivityAt` past this when actual
+   * activity occurs. Framework-internal — Lead never references it.
+   */
+  createdAt: number;
+  /**
+   * Per-member status snapshot at creation. `workStatus` is "in_progress" when the
+   * member has no dependsOn, "blocked" when it's waiting for upstream completion.
+   *
+   * The `id` field is framework-internal (UI store keying). Lead references members
+   * by `name` in all subsequent tool calls — never by `id`.
    */
   members: Array<{
+    /** Framework-internal member id. DO NOT pass this to any tool — always use `name`. */
     id: string;
     name: string;
     agentType: string;
     status: string;
-    taskId: string;
-    taskTitle: string;
+    workTitle: string;
+    workStatus: string;
+    dependsOn: string[];
   }>;
 }
 
 // ── team_dissolve ────────────────────────────────────────────────
 
-export const teamDissolveInputSchema = z.object({
-  teamId: z.string().describe("ID of the team to dissolve"),
-});
+export const teamDissolveInputSchema = z
+  .object({
+    reason: z.string().max(280).optional().describe("Optional short reason for dissolution. Logged for audit."),
+  })
+  .describe("Dissolve the current team. No teamId — there is at most one active team per conversation.");
 
 export type TeamDissolveInput = z.infer<typeof teamDissolveInputSchema>;
 
 export interface TeamDissolveOutput {
-  teamId: string;
   status: "completed";
 }
 
-// ── team_task — flat schema, action enum + per-action optional fields ──
-//
-// We avoid z.discriminatedUnion at the root because Anthropic / Bedrock /
-// Vertex require the JSON Schema top-level to be `{ type: "object", ... }`.
-// A root-level discriminated union serializes to `{ anyOf: [...] }` with no
-// top-level type and is rejected with:
-//   "tools.N.custom.input_schema.type: Field required"
-//
-// Trade-off: fields are loose (every field optional). Runtime validation in
-// `team.tool.ts`'s execute() switch enforces which fields are required for
-// each action — same guarantee, just enforced at runtime instead of by Zod.
+// ── team_replan ──────────────────────────────────────────────────
 
-export const teamTaskInputSchema = z
+export const teamReplanInputSchema = z
   .object({
-    action: z
-      .enum(["create", "claim", "complete"])
+    cancel: z
+      .array(z.string())
+      .optional()
       .describe(
-        "Which write operation. `create` — Lead or Member adds a task. `claim` — Member only, atomic. `complete` — Member only, submit deliverables.",
+        "Member names to remove. Cancels the member (status=cancelled), marks its open tasks cancelled, and " +
+          "recursively cancels every downstream task that depended on them. Use after a failure to clear the broken " +
+          "branch before reattaching with `add`.",
       ),
-
-    // Used by: create, claim. NOT required for complete (taskId is enough).
-    teamId: z.string().optional().describe("Team context. Required for action=create and action=claim."),
-
-    // Used by: claim, complete.
-    taskId: z.string().optional().describe("Existing task id. Required for action=claim and action=complete."),
-
-    // Used by: create.
-    title: z.string().max(120).optional().describe("Short task title. Required for action=create."),
-    prompt: z
-      .string()
+    add: z
+      .array(memberDeclarationSchema)
       .optional()
-      .describe("Task brief — what the assignee should do, with all required context. Required for action=create."),
-    dependencies: z
-      .array(z.string())
-      .optional()
-      .describe("Task ids that must complete first. Optional, action=create only."),
-    assignedTo: z.string().optional().describe("Member id to pre-assign. Optional, action=create only."),
-
-    // Used by: complete.
-    summary: z.string().optional().describe("1-3 sentence summary of deliverables. Required for action=complete."),
-    artifactPaths: z
-      .array(z.string())
-      .optional()
-      .describe("Absolute paths of files produced. Required for action=complete."),
+      .describe(
+        "New members to spawn — same schema as team_create.members[]. Names must NOT collide with any existing " +
+          "member name (including cancelled/failed). dependsOn may reference active members.",
+      ),
   })
   .describe(
-    "Team task write operations. `action` selects the operation; fields are validated at runtime according to action.",
+    "Atomic replan — failure-recovery for the Lead. Cancel + add in one shot; topological sort + cycle " +
+      "detection runs over the combined graph before any DB write.",
   );
 
-export type TeamTaskInput = z.infer<typeof teamTaskInputSchema>;
+export type TeamReplanInput = z.infer<typeof teamReplanInputSchema>;
 
-// Variant-specific output shapes (kept as TS types — AI SDK doesn't enforce output schemas).
-export type TeamTaskCreateOutput = {
-  action: "create";
-  taskId: string;
-  title: string;
-  status: string;
-};
-
-export type TeamTaskClaimOutput = {
-  action: "claim";
-  taskId: string;
-  title: string;
-  prompt: string;
-  status: "in_progress";
-};
-
-export type TeamTaskCompleteOutput = {
-  action: "complete";
-  taskId: string;
-  title: string;
-  status: "completed";
-};
-
-export type TeamTaskOutput = TeamTaskCreateOutput | TeamTaskClaimOutput | TeamTaskCompleteOutput;
+export interface TeamReplanOutput {
+  cancelled: string[];
+  added: string[];
+}
 
 // ── team_status — read team-wide state ───────────────────────────
 
-export const teamStatusInputSchema = z.object({
-  teamId: z.string().describe("Team to query"),
-});
+export const teamStatusInputSchema = z
+  .object({})
+  .describe(
+    "Snapshot of the current team. No parameters — there is at most one active team per conversation. " +
+      "Single call per turn; second call throws (snapshot is identical until the next wake event).",
+  );
 
 export type TeamStatusInput = z.infer<typeof teamStatusInputSchema>;
 
+/**
+ * Member-centric view: every task hangs under its assigned member as `work`.
+ *
+ * `name` is the only identifier Lead should reference in tool calls. The
+ * `teamId` / `id` / `taskId` fields are framework-internal (used by the UI
+ * layer to key its live state store and to match WS state-update events) —
+ * Lead must never pass them to any tool.
+ */
 export interface TeamStatusOutput {
+  /** Framework-internal. DO NOT reference. */
   teamId: string;
   name: string;
   status: string;
   members: Array<{
+    /** Framework-internal member id. DO NOT pass to any tool — always use `name`. */
     id: string;
     name: string;
-    status: string;
     agentType: string;
-    /** TeamTask.id currently in_progress for this member (if any) — drives Card "working on X" */
-    currentTaskId?: string;
-  }>;
-  tasks: Array<{
-    id: string;
-    title: string;
     status: string;
-    assignedTo?: string;
-    resultSummary?: string;
-    /** Populated when status === "failed" — surfaced to Lead so it can act */
-    failureReason?: string;
+    /** Current/most-recent task assigned to this member. */
+    work?: {
+      /** Framework-internal task id. DO NOT reference. */
+      taskId: string;
+      title: string;
+      status: string;
+      /** Other member names this work is gated on. */
+      dependsOn: string[];
+      /** Filled when work.status === "completed" — member's summary text. */
+      summary?: string;
+      /**
+       * Filled when work.status === "completed" — file paths in the parent
+       * workspace (already translated from member scope). Lead can read_file
+       * each directly.
+       */
+      artifactPaths?: string[];
+      /** Filled when work.status === "failed" — surfaced so Lead can replan. */
+      failureReason?: string;
+    };
   }>;
   pendingMessages: number;
 }
 
-// ── team_mail ────────────────────────────────────────────────────
+// ── team_send_message ────────────────────────────────────────────
 
-export const teamMailInputSchema = z.object({
-  teamId: z.string().describe("Team context"),
-  to: z.string().describe("Recipient member ID, member name, or 'broadcast'"),
-  content: z.string().describe("Message content — be concise and actionable"),
+export const teamSendMessageInputSchema = z.object({
+  to: z
+    .string()
+    .describe(
+      "Recipient — a member name (e.g. 'SecurityReviewer'), 'Lead' (alias for the lead), or 'broadcast' " +
+        "(every other member).",
+    ),
+  content: z
+    .string()
+    .max(4000)
+    .describe(
+      "Message content. Fire-and-forget: persisted to the recipient's inbox and delivered on their next " +
+        "prepareStep (or via wake if they're idle). Sender does NOT block; if you want a reply, end your turn " +
+        "and the wake-bridge will fire you again when one arrives.",
+    ),
 });
 
-export type TeamMailInput = z.infer<typeof teamMailInputSchema>;
+export type TeamSendMessageInput = z.infer<typeof teamSendMessageInputSchema>;
 
-export interface TeamMailOutput {
-  delivered: boolean;
+export interface TeamSendMessageOutput {
+  delivered: true;
   recipientCount: number;
 }
 
 // ── Base config (for ServerToolConfig spread) ────────────────────
 
-// The "team" config key spans 4 tool names; teamBaseConfig is just the
-// minimum BaseToolConfig the server registry needs (name + a placeholder
-// input schema — actual schemas are looked up per tool name at createTools).
-// The schema is typed as TeamCreateInputSchema purely so TS is happy; the
-// runtime cast lets us reuse the same BaseToolConfig generic across team_*
-// variants without inventing 4 separate base configs.
+// The "team" config key spans 5 tool names; teamBaseConfig is the minimum
+// BaseToolConfig the server registry needs (name + a placeholder input schema —
+// actual schemas are looked up per tool name at createTools).
 export const teamBaseConfig: BaseToolConfig<typeof teamCreateInputSchema> = {
   name: TOOL_NAME_TEAM as typeof TOOL_NAME_TEAM_CREATE,
   inputSchema: teamCreateInputSchema,
 };
-
-// Public name → schema lookup for any callsite that needs to round-trip
-// (e.g. compaction's switch in backend, UI rendering helpers).
-export const TEAM_TOOL_NAMES = {
-  TEAM_CREATE: "team_create",
-  TEAM_DISSOLVE: "team_dissolve",
-  TEAM_TASK: "team_task",
-  TEAM_STATUS: "team_status",
-  TEAM_MAIL: "team_mail",
-} as const;

@@ -87,15 +87,41 @@ export interface TeamState {
 
 interface TeamStoreState {
   teams: Record<string, TeamState>;
+  /**
+   * Per-team selected member for the workspace panel's drill-down view.
+   * Lives in the store (not local panel state) so the chat-stream inline
+   * card can preselect a member when the user clicks it there — the
+   * workspace then mounts directly into that member's stream instead of
+   * the list view. `undefined` value (or missing key) means "no selection,
+   * show list view".
+   */
+  selectedMember: Record<string, string | undefined>;
+}
+
+/**
+ * Options shared by hydration-aware mutations.
+ *
+ * `silent: true` skips the `lastActivityAt = Date.now()` bump. Hydration paths
+ * (seed from persisted tool output, cold-open snapshot fetch) pass `silent`
+ * so re-opening a 2-hour-old conversation doesn't reset the "X ago" indicator
+ * to "just now". WS handlers and live tool callbacks pass nothing — every
+ * real event bumps lastActivityAt.
+ *
+ * `activityAt` (initTeam only) sets the initial lastActivityAt explicitly —
+ * used when seeding from team_create output to anchor it at the team's
+ * server-side creation time, not the client's mount time.
+ */
+interface MutationOptions {
+  silent?: boolean;
 }
 
 interface TeamStoreActions {
-  /** Initialize a team (from team_create output). lastActivityAt is set inside. */
-  initTeam: (state: Omit<TeamState, "lastActivityAt" | "memberParts">) => void;
+  /** Initialize a team (from team_create output). `activityAt` overrides the initial lastActivityAt (defaults to Date.now()). */
+  initTeam: (state: Omit<TeamState, "lastActivityAt" | "memberParts">, activityAt?: number) => void;
   /** Full state refresh (from team_status output or backend push) */
-  updateTeam: (teamId: string, partial: Partial<TeamState>) => void;
+  updateTeam: (teamId: string, partial: Partial<TeamState>, opts?: MutationOptions) => void;
   /** Add a task to the team */
-  addTask: (teamId: string, task: TeamTaskState) => void;
+  addTask: (teamId: string, task: TeamTaskState, opts?: MutationOptions) => void;
   /** Update a specific task */
   updateTask: (teamId: string, taskId: string, partial: Partial<TeamTaskState>) => void;
   /** Update a specific member's status */
@@ -107,6 +133,11 @@ interface TeamStoreActions {
    * the snapshot hydration path on cold-open.
    */
   replaceMemberParts: (teamId: string, memberId: string, parts: unknown[]) => void;
+  /**
+   * Select / clear which member the workspace panel should drill into.
+   * Passing `undefined` returns the panel to the list-view fallback.
+   */
+  selectMember: (teamId: string, memberId: string | undefined) => void;
   /** Mark team as dissolved */
   dissolveTeam: (teamId: string) => void;
   /** Remove team from store (cleanup) */
@@ -117,8 +148,9 @@ type TeamStore = TeamStoreState & TeamStoreActions;
 
 export const useTeamStore = create<TeamStore>((set) => ({
   teams: {},
+  selectedMember: {},
 
-  initTeam: (state) =>
+  initTeam: (state, activityAt) =>
     set((s) => {
       // Preserve existing memberParts buffer if team is being re-initialized
       // (e.g. team_create card re-mounts) — losing in-flight parts on
@@ -130,22 +162,32 @@ export const useTeamStore = create<TeamStore>((set) => ({
           [state.teamId]: {
             ...state,
             memberParts: existing?.memberParts ?? {},
-            lastActivityAt: Date.now(),
+            // Prefer server-side timestamp (team_create output's createdAt)
+            // over client mount time. Falls back to Date.now() for legacy
+            // persisted outputs that pre-date the createdAt field.
+            lastActivityAt: activityAt ?? Date.now(),
           },
         },
       };
     }),
 
-  updateTeam: (teamId, partial) =>
+  updateTeam: (teamId, partial, opts) =>
     set((s) => {
       const existing = s.teams[teamId];
       if (!existing) return s;
+      // Priority for the bumped timestamp:
+      //   1. partial.lastActivityAt — caller wants explicit value (e.g. cold-
+      //      open hydration anchoring at server's team.completedAt)
+      //   2. opts.silent — caller wants to preserve existing (hydration that
+      //      isn't real activity)
+      //   3. default — Date.now() (live mutation from WS / tool callback)
+      const lastActivityAt = partial.lastActivityAt ?? (opts?.silent ? existing.lastActivityAt : Date.now());
       return {
-        teams: { ...s.teams, [teamId]: { ...existing, ...partial, lastActivityAt: Date.now() } },
+        teams: { ...s.teams, [teamId]: { ...existing, ...partial, lastActivityAt } },
       };
     }),
 
-  addTask: (teamId, task) =>
+  addTask: (teamId, task, opts) =>
     set((s) => {
       const existing = s.teams[teamId];
       if (!existing) return s;
@@ -154,7 +196,14 @@ export const useTeamStore = create<TeamStore>((set) => ({
         ? existing.tasks.map((t) => (t.id === task.id ? { ...t, ...task } : t))
         : [...existing.tasks, task];
       return {
-        teams: { ...s.teams, [teamId]: { ...existing, tasks, lastActivityAt: Date.now() } },
+        teams: {
+          ...s.teams,
+          [teamId]: {
+            ...existing,
+            tasks,
+            lastActivityAt: opts?.silent ? existing.lastActivityAt : Date.now(),
+          },
+        },
       };
     }),
 
@@ -201,6 +250,11 @@ export const useTeamStore = create<TeamStore>((set) => ({
       };
     }),
 
+  selectMember: (teamId, memberId) =>
+    set((s) => ({
+      selectedMember: { ...s.selectedMember, [teamId]: memberId },
+    })),
+
   dissolveTeam: (teamId) => {
     set((s) => {
       const existing = s.teams[teamId];
@@ -217,7 +271,8 @@ export const useTeamStore = create<TeamStore>((set) => ({
       () => {
         set((s) => {
           const { [teamId]: _, ...rest } = s.teams;
-          return { teams: rest };
+          const { [teamId]: _sel, ...restSel } = s.selectedMember;
+          return { teams: rest, selectedMember: restSel };
         });
       },
       5 * 60 * 1000,
@@ -227,7 +282,8 @@ export const useTeamStore = create<TeamStore>((set) => ({
   removeTeam: (teamId) =>
     set((s) => {
       const { [teamId]: _, ...rest } = s.teams;
-      return { teams: rest };
+      const { [teamId]: _sel, ...restSel } = s.selectedMember;
+      return { teams: rest, selectedMember: restSel };
     }),
 }));
 
@@ -236,6 +292,11 @@ export const useTeamStore = create<TeamStore>((set) => ({
 /** Get team state by ID (reactive) */
 export function useTeamState(teamId: string | undefined): TeamState | undefined {
   return useTeamStore((s) => (teamId ? s.teams[teamId] : undefined));
+}
+
+/** Get the currently-selected member id for a team's drill-down view */
+export function useSelectedMember(teamId: string | undefined): string | undefined {
+  return useTeamStore((s) => (teamId ? s.selectedMember[teamId] : undefined));
 }
 
 /** Get all active teams */
@@ -253,6 +314,7 @@ export function useTeamActions() {
       updateTask: s.updateTask,
       updateMember: s.updateMember,
       replaceMemberParts: s.replaceMemberParts,
+      selectMember: s.selectMember,
       dissolveTeam: s.dissolveTeam,
       removeTeam: s.removeTeam,
     })),

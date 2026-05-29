@@ -37,9 +37,9 @@ export const TEAM_ROLE_LEAD = "lead" as const;
 export const TEAM_ROLE_MEMBER = "member" as const;
 export type TeamMemberRole = typeof TEAM_ROLE_LEAD | typeof TEAM_ROLE_MEMBER;
 
-/** Sentinel `to` value for fan-out mails to every non-sender member. */
-export const TEAM_MAIL_BROADCAST = "broadcast" as const;
-/** Conventional Lead member name — also accepted as a mail `to` alias. */
+/** Sentinel `to` value for fan-out messages to every non-sender member. */
+export const TEAM_MESSAGE_BROADCAST = "broadcast" as const;
+/** Conventional Lead member name — also accepted as a message `to` alias. */
 export const TEAM_LEAD_MEMBER_NAME = "Lead" as const;
 
 /**
@@ -53,22 +53,26 @@ export const TEAM_LEAD_MEMBER_NAME = "Lead" as const;
  *               (not stored; computed by team_status from the task list)
  *  - idle:      alive-idle — covers both (a) stream alive between tasks AND
  *               (b) stream has ended, member persists waiting for the next
- *               wake (mail / event re-claim). A new stream is spun up via
+ *               wake (message / event re-claim). A new stream is spun up via
  *               team-execution.wakeMember when an external event fires.
  *  - done:      terminal — team dissolve / max-lifetime / member explicitly
  *               wrote "no further work expected" final note
  *  - failed:    terminal — stream exited (natural / maxSteps / abort /
  *               error) while open tasks remained
+ *  - cancelled: terminal — Lead explicitly removed via team_replan. Distinct
+ *               from `failed` (which signals work didn't deliver); `cancelled`
+ *               is a deliberate Lead decision and the member's open tasks are
+ *               also marked `cancelled` (not `failed`).
  *
  * Invariant (enforced by coordinator.reconcileMemberExit at every exit path):
  *   member.status === "done"  ⇒  no in_progress task has this member as assignee.
  */
-export type TeamMemberStatus = "spawning" | "working" | "idle" | "done" | "failed";
+export type TeamMemberStatus = "spawning" | "working" | "idle" | "done" | "failed" | "cancelled";
 
 export interface TeamMember {
   id: string;
   teamId: string;
-  /** Human-readable name (e.g. "SecurityReviewer") */
+  /** Human-readable name (e.g. "SecurityReviewer") — unique within a team's lifetime (including past cancelled/failed members). */
   name: string;
   /** References a SubagentDefinition.type */
   agentType: string;
@@ -82,7 +86,7 @@ export interface TeamMember {
 // Team Task (shared work item)
 // ============================================================================
 
-export type TeamTaskStatus = "pending" | "blocked" | "claimable" | "in_progress" | "completed" | "failed";
+export type TeamTaskStatus = "pending" | "blocked" | "claimable" | "in_progress" | "completed" | "failed" | "cancelled";
 
 /**
  * Why a task can be `failed`:
@@ -90,8 +94,8 @@ export type TeamTaskStatus = "pending" | "blocked" | "claimable" | "in_progress"
  *    abort, error) — coordinator.reconcileMemberExit closes it out
  *  - dissolve_team while task was in_progress
  *
- * Downstream of a failed task stays `blocked` — the framework does NOT auto-unblock;
- * Lead must explicitly respawn, edit deps, or accept the gap.
+ * Downstream of a failed or cancelled task stays `blocked` — the framework does NOT
+ * auto-unblock; Lead must explicitly replan or accept the gap.
  */
 export type TeamTaskFailureCause = "natural" | "maxSteps" | "aborted" | "errored" | "dissolved";
 
@@ -128,14 +132,14 @@ export interface TeamTaskResult {
 }
 
 // ============================================================================
-// Team Mail (inter-member asynchronous communication)
+// Team Message (inter-member asynchronous communication)
 //
 // Each row is one delivered piece of communication. Broadcasts fan out into
 // N rows (one per non-sender recipient). Recipient marks `readAt` on
 // consume. Distinct from TeamMemberMessage (member execution records).
 // ============================================================================
 
-export interface TeamMail {
+export interface TeamMessage {
   id: string;
   teamId: string;
   /** TeamMember.id or "system" */
@@ -175,7 +179,7 @@ export interface TeamMemberMessage {
   teamId: string;
   memberId: string;
   trigger: TeamMemberMessageTrigger;
-  /** What triggered this run — mail content / event description. Null for spawn. */
+  /** What triggered this run — message content / event description. Null for spawn. */
   wakeReason?: string;
   finishReason: TeamMemberMessageFinishReason;
   /**
@@ -225,7 +229,7 @@ export interface CompleteTeamTaskInput {
   artifactPaths: string[];
 }
 
-export interface SendTeamMailInput {
+export interface SendTeamMessageInput {
   /** TeamMember.id or "broadcast" */
   to: string;
   content: string;
@@ -239,8 +243,8 @@ export interface TeamStatusView {
   team: Team;
   members: TeamMember[];
   tasks: TeamTask[];
-  /** Count of unread mails across the team (was pendingMessages before mail rename). */
-  pendingMails: number;
+  /** Count of unread messages across the team. */
+  pendingMessages: number;
 }
 
 // ============================================================================
@@ -264,8 +268,9 @@ export type TeamChangeType =
   | "task_claimed"
   | "task_completed"
   | "task_failed"
+  | "task_cancelled"
   | "member_status_changed"
-  | "mail_sent"
+  | "message_sent"
   | "team_dissolved";
 
 export interface TeamMemberMessageParts {
@@ -281,7 +286,7 @@ export interface TeamSnapshot {
   team: Team;
   members: TeamMember[];
   tasks: TeamTask[];
-  pendingMails: number;
+  pendingMessages: number;
   /**
    * Per-member execution history. Multiple entries per member possible if it
    * was spawned + woken multiple times. Empty array for a brand-new team

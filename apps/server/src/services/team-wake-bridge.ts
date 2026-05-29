@@ -11,7 +11,7 @@
 
 import { eq } from "drizzle-orm";
 
-import { TEAM_MAIL_BROADCAST, TEAM_ROLE_LEAD, type TeamMember } from "@zapvol/common";
+import { TEAM_MESSAGE_BROADCAST, TEAM_ROLE_LEAD, type TeamMember } from "@zapvol/common";
 import type { WsTeamStateUpdate } from "@zapvol/common";
 import {
   teamServicesRegistry,
@@ -36,9 +36,10 @@ const log = createLogger("team-wake-bridge");
  * they're already running.
  */
 const WAKE_EVENT_TYPES: ReadonlySet<TeamChangeType> = new Set<TeamChangeType>([
-  "mail_sent",
+  "message_sent",
   "task_failed",
   "task_completed",
+  "task_cancelled",
   "team_dissolved",
 ]);
 
@@ -93,25 +94,52 @@ interface TeamChatContext {
  * team.task_id → chat_conversation.id is immutable for a team's lifetime; the
  * row never moves, only its status flips. Two subscribers on this bus (wake
  * trigger + state broadcast) both need this lookup on every event — caching
- * cuts the per-event DB cost in half. Negative cache (null) is intentional:
- * task-origin teams legitimately have no matching conversation row.
+ * cuts the per-event DB cost in half. Negative cache (null) covers two
+ * distinct cases (lookup is split below so the log line can tell them apart):
+ *   - team row missing entirely (deleted)
+ *   - team exists but its task_id points at no chat_conversation
+ *     (polymorphic host — task-origin team, see schemas/team.ts comment).
+ *     Wake bridge has no path to drive task-origin teams today: they emit
+ *     events, the bus broadcasts them, but there's no Lead chat to wake.
+ *     Surfacing this as a warn (vs. the old inner-join silently dropping it)
+ *     makes the gap visible if/when such a team is created.
  */
 const teamChatContextCache = new Map<string, TeamChatContext | null>();
 
 async function loadTeamChatContext(deps: TeamWakeBridgeDeps, teamId: string): Promise<TeamChatContext | null> {
   if (teamChatContextCache.has(teamId)) return teamChatContextCache.get(teamId) ?? null;
-  const [row] = await deps.db
-    .select({
-      convId: chatConversation.id,
-      createdBy: chatConversation.createdBy,
-      leadAgentId: team.leadAgentId,
-      teamName: team.name,
-    })
+
+  const [teamRow] = await deps.db
+    .select({ taskId: team.taskId, leadAgentId: team.leadAgentId, teamName: team.name })
     .from(team)
-    .innerJoin(chatConversation, eq(chatConversation.id, team.taskId))
     .where(eq(team.id, teamId))
     .limit(1);
-  const ctx = row ? { ...row } : null;
+  if (!teamRow) {
+    teamChatContextCache.set(teamId, null);
+    return null;
+  }
+
+  const [convRow] = await deps.db
+    .select({ id: chatConversation.id, createdBy: chatConversation.createdBy })
+    .from(chatConversation)
+    .where(eq(chatConversation.id, teamRow.taskId))
+    .limit(1);
+  if (!convRow) {
+    // Task-origin team (team.task_id points at task.id, not a chat row) —
+    // wake bridge currently cannot drive these. Cache null so we don't
+    // re-query, but log once per (process, teamId) so the omission is
+    // observable instead of silent.
+    log.warn("wake_bridge.no_chat_for_team", { teamId, hostId: teamRow.taskId });
+    teamChatContextCache.set(teamId, null);
+    return null;
+  }
+
+  const ctx: TeamChatContext = {
+    convId: convRow.id,
+    createdBy: convRow.createdBy,
+    leadAgentId: teamRow.leadAgentId,
+    teamName: teamRow.teamName,
+  };
   teamChatContextCache.set(teamId, ctx);
   return ctx;
 }
@@ -127,6 +155,7 @@ async function broadcastStateUpdate(deps: TeamWakeBridgeDeps, event: TeamChangeE
     switch (event.type) {
       case "task_completed":
       case "task_failed":
+      case "task_cancelled":
       case "task_claimed":
       case "task_created": {
         if (!event.taskId) return;
@@ -160,8 +189,8 @@ async function broadcastStateUpdate(deps: TeamWakeBridgeDeps, event: TeamChangeE
       case "team_dissolved":
         payload = { type: "team:state-update", teamId: event.teamId, kind: "team_dissolved", status: "completed" };
         break;
-      case "mail_sent":
-        payload = { type: "team:state-update", teamId: event.teamId, kind: "mail_sent" };
+      case "message_sent":
+        payload = { type: "team:state-update", teamId: event.teamId, kind: "message_sent" };
         break;
     }
 
@@ -205,7 +234,7 @@ async function handleEvent(
       return;
     }
 
-    const reminder = describeWakeReminder(event, ctx.teamName, members);
+    const reminder = await describeWakeReminder(event, ctx.teamName, members, coordinator);
 
     const work: Promise<unknown>[] = [];
 
@@ -246,11 +275,13 @@ function pickWakeTargets(
   leadMember: TeamMember | undefined,
 ): WakeTargets {
   switch (event.type) {
-    case "mail_sent": {
-      const to = event.mailTo;
-      if (to === TEAM_MAIL_BROADCAST) {
-        const recipients = members.filter((m) => m.role !== TEAM_ROLE_LEAD && m.id !== event.mailFrom).map((m) => m.id);
-        return { lead: leadMember?.id !== event.mailFrom, members: recipients };
+    case "message_sent": {
+      const to = event.messageTo;
+      if (to === TEAM_MESSAGE_BROADCAST) {
+        const recipients = members
+          .filter((m) => m.role !== TEAM_ROLE_LEAD && m.id !== event.messageFrom)
+          .map((m) => m.id);
+        return { lead: leadMember?.id !== event.messageFrom, members: recipients };
       }
       if (to && leadMember && to === leadMember.id) {
         return { lead: true, members: [] };
@@ -258,11 +289,11 @@ function pickWakeTargets(
       if (to) {
         return { lead: false, members: [to] };
       }
-      // missing mailTo — wake nobody, log will help diagnose
       return { lead: false, members: [] };
     }
     case "task_failed":
-      // Failed tasks need Lead's judgment (respawn / accept gap / re-scope)
+    case "task_cancelled":
+      // Failed / cancelled tasks need Lead's judgment (replan / accept gap)
       return { lead: true, members: [] };
     case "task_completed":
       // Lead synthesizes when work piles up; members may want to pick up a
@@ -272,33 +303,72 @@ function pickWakeTargets(
         members: members.filter((m) => m.role !== TEAM_ROLE_LEAD && m.id !== event.memberId).map((m) => m.id),
       };
     case "team_dissolved":
-      // Lead summarizes for user. Members are already aborted by stopAllMembers.
       return { lead: true, members: [] };
     default:
       return { lead: false, members: [] };
   }
 }
 
-function describeWakeReminder(event: TeamChangeEvent, teamName: string, members: TeamMember[]): string {
-  const fromName = (() => {
-    if (!event.mailFrom) return "a member";
-    const m = members.find((mm) => mm.id === event.mailFrom);
-    return m?.name ?? event.mailFrom;
-  })();
-
-  const eventDesc: Partial<Record<TeamChangeType, string>> = {
-    mail_sent: `${fromName} sent you a message`,
-    task_failed: "a team task failed",
-    task_completed: "a team task was completed",
-    team_dissolved: "the team was dissolved",
+/**
+ * Build the wake reminder shown to the woken agent.
+ *
+ * Carries enough context that the Lead can decide without immediately calling
+ * `team_status` for every wake — name + summary (when applicable) + which tasks
+ * unblocked. Reminder is short on purpose; full state is one tool call away.
+ */
+async function describeWakeReminder(
+  event: TeamChangeEvent,
+  teamName: string,
+  members: TeamMember[],
+  coordinator: {
+    getTask: (id: string) => Promise<{ title: string; result?: { summary: string }; failureReason?: string } | null>;
+  },
+): Promise<string> {
+  const memberNameOf = (id: string | undefined): string => {
+    if (!id) return "a member";
+    const m = members.find((mm) => mm.id === id);
+    return m?.name ?? "a member";
   };
-  const desc = eventDesc[event.type] ?? `event "${event.type}" occurred`;
 
-  return [
-    `[Team Event] Team "${teamName}": ${desc}.`,
-    "Call team_status (snapshot only) to see the current state, then decide:",
-    "  - send guidance via team_mail,",
-    "  - write a final report if all work is done,",
-    "  - or end your turn if no action is needed (the system will wake you again on the next event).",
-  ].join("\n");
+  switch (event.type) {
+    case "message_sent": {
+      const from = memberNameOf(event.messageFrom);
+      const target = event.messageTo === TEAM_MESSAGE_BROADCAST ? "broadcast to the team" : "to you";
+      return [
+        `[Team Event] ${from} sent a message ${target} (team "${teamName}").`,
+        "The message is in your reminder under '## Incoming Team Messages'. Read it, then decide " +
+          "whether to reply via team_send_message, take action, or end your turn.",
+      ].join("\n");
+    }
+    case "task_completed": {
+      const closer = memberNameOf(event.memberId);
+      const task = event.taskId ? await coordinator.getTask(event.taskId).catch(() => null) : null;
+      const summary = task?.result?.summary ? ` — summary: ${task.result.summary}` : "";
+      const title = task?.title ?? "a task";
+      return [
+        `[Team Event] ${closer} completed "${title}" (team "${teamName}")${summary}.`,
+        "Downstream members may have unblocked tasks. Decide: send guidance via team_send_message, " +
+          "wait for more completions, write a final report, or end your turn — the system wakes you on the next event.",
+      ].join("\n");
+    }
+    case "task_failed": {
+      const owner = memberNameOf(event.memberId);
+      const task = event.taskId ? await coordinator.getTask(event.taskId).catch(() => null) : null;
+      const reason = task?.failureReason ? ` Reason: ${task.failureReason}` : "";
+      const title = task?.title ?? "a task";
+      return [
+        `[Team Event] ${owner}'s task "${title}" failed (team "${teamName}").${reason}`,
+        "Downstream work is now blocked. Use team_replan to replace this member, or team_dissolve if the team can't continue.",
+      ].join("\n");
+    }
+    case "task_cancelled": {
+      const task = event.taskId ? await coordinator.getTask(event.taskId).catch(() => null) : null;
+      const title = task?.title ?? "a task";
+      return `[Team Event] Task "${title}" was cancelled (team "${teamName}"). Downstream tasks were also cancelled.`;
+    }
+    case "team_dissolved":
+      return `[Team Event] Team "${teamName}" was dissolved.`;
+    default:
+      return `[Team Event] Team "${teamName}": ${event.type}.`;
+  }
 }

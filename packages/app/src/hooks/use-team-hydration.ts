@@ -1,0 +1,164 @@
+import { useEffect, useRef } from "react";
+
+import type { TeamCreateOutput } from "@zapvol/common/tools/team.tool";
+
+import { useTeamClient } from "@/context/service-context";
+import { useTeamActions, useTeamStore, type TeamMemberState, type TeamTaskState } from "@/stores/team-store";
+
+/**
+ * Idempotent seed of the team store from team_create's `output`. Safe to
+ * call multiple times: when the team already exists, just refreshes
+ * `spawnToolCallId` if a different mount is now the active routing target.
+ *
+ * Status is seeded as `"active"` placeholder — the snapshot fetch in
+ * `useTeamHydration` is the authoritative correction path.
+ *
+ * Exported separately from the hook so the inline's transition effect can
+ * call it synchronously inside the loading→loaded boundary, closing the WS
+ * race window before the `expanded`-gated hydration effect re-fires.
+ */
+export function seedTeamFromOutput({
+  output,
+  toolCallId,
+}: {
+  output: TeamCreateOutput;
+  toolCallId: string | undefined;
+}) {
+  const store = useTeamStore.getState();
+  const existing = store.teams[output.teamId];
+  if (existing) {
+    if (existing.spawnToolCallId !== toolCallId) {
+      // Silent — re-pinning the routing target is bookkeeping, not activity.
+      store.updateTeam(output.teamId, { spawnToolCallId: toolCallId }, { silent: true });
+    }
+    return;
+  }
+  // Seed lastActivityAt from the team_create output's server-side createdAt
+  // when present (persisted with the tool call, so cold-open of an old
+  // conversation correctly reads the team's real birth time). Falls back to
+  // Date.now() for legacy outputs that pre-date the field.
+  store.initTeam(
+    {
+      teamId: output.teamId,
+      name: output.name,
+      status: "active",
+      members: output.members.map((m) => ({
+        id: m.id,
+        name: m.name,
+        agentType: m.agentType,
+        status: m.status as TeamMemberState["status"],
+      })),
+      tasks: [],
+      pendingMessages: 0,
+      spawnToolCallId: toolCallId,
+    },
+    output.createdAt,
+  );
+}
+
+/**
+ * Two-step team_create rehydration shared by inline and panel.
+ *
+ *   1. **Idempotent seed** via `seedTeamFromOutput` — synchronous, makes
+ *      `liveState` defined within the same render cycle so renderers that
+ *      need `team: TeamState` can mount.
+ *   2. **Snapshot fetch** (once per teamId per component instance) — pulls
+ *      authoritative status / tasks / memberParts from PG. The memberParts
+ *      apply skips members with existing WS data so mid-stream live feeds
+ *      aren't clobbered; members[] and tasks[] are replaced wholesale.
+ *
+ * `enabled` decouples WHEN from WHAT:
+ *
+ *   - **Panel** passes `enabled: !!output` — eager, opening the workspace
+ *     IS the signal that fresh data is wanted.
+ *   - **Inline** passes `enabled: expanded` — lazy, pay HTTP only when the
+ *     user expands. The inline also calls `seedTeamFromOutput` directly
+ *     from its loading→loaded transition effect; without that synchronous
+ *     seed, WS events arriving in the gap between tool-completion and
+ *     auto-pin propagation would no-op against an unseeded store.
+ */
+export function useTeamHydration({
+  enabled,
+  output,
+  toolCallId,
+}: {
+  enabled: boolean;
+  output: TeamCreateOutput | undefined;
+  toolCallId: string | undefined;
+}) {
+  const { updateTeam, addTask, replaceMemberParts } = useTeamActions();
+  const teamClient = useTeamClient();
+  const hydratedRef = useRef<Set<string>>(new Set());
+
+  useEffect(() => {
+    if (!enabled || !output) return;
+    const teamId = output.teamId;
+
+    seedTeamFromOutput({ output, toolCallId });
+
+    if (hydratedRef.current.has(teamId)) return;
+    hydratedRef.current.add(teamId);
+
+    void teamClient
+      .getSnapshot(teamId)
+      .then((snap) => {
+        if (!snap?.team) return;
+        // Cold-open hydration: write historical state without bumping
+        // lastActivityAt — re-opening an old conversation is not "activity",
+        // so "X ago" must keep reflecting the team's real last server-side
+        // event (anchored at output.createdAt by seedTeamFromOutput, then
+        // advanced by WS events once they start arriving). For completed
+        // teams the snapshot can advance it one last time to team.completedAt
+        // so "X ago" reads relative to the actual end, not the spawn time.
+        const settledAt = snap.team.status !== "active" ? snap.team.completedAt : undefined;
+
+        updateTeam(
+          teamId,
+          {
+            status: snap.team.status as "active" | "completed" | "aborted",
+            members: snap.members.map((m) => ({
+              id: m.id,
+              name: m.name,
+              agentType: m.agentType,
+              status: m.status as TeamMemberState["status"],
+            })),
+            pendingMessages: snap.pendingMessages,
+            ...(settledAt ? { lastActivityAt: settledAt } : {}),
+          },
+          { silent: true },
+        );
+        for (const task of snap.tasks) {
+          addTask(
+            teamId,
+            {
+              id: task.id,
+              title: task.title,
+              prompt: task.prompt,
+              status: task.status as TeamTaskState["status"],
+              assignedTo: task.assignedTo,
+              resultSummary: task.result?.summary,
+              failureReason: task.failureReason,
+            },
+            { silent: true },
+          );
+        }
+        const byMember = new Map<string, unknown[]>();
+        for (const mm of snap.memberMessages) {
+          const acc = byMember.get(mm.memberId) ?? [];
+          acc.push(...mm.parts);
+          byMember.set(mm.memberId, acc);
+        }
+        const currentMemberParts = useTeamStore.getState().teams[teamId]?.memberParts ?? {};
+        for (const [memberId, parts] of byMember) {
+          const liveCount = currentMemberParts[memberId]?.length ?? 0;
+          if (liveCount === 0 && parts.length > 0) {
+            replaceMemberParts(teamId, memberId, parts);
+          }
+        }
+      })
+      .catch((err) => {
+        // eslint-disable-next-line no-console
+        console.warn("team snapshot hydration failed", { teamId, err });
+      });
+  }, [enabled, output, toolCallId, updateTeam, addTask, replaceMemberParts, teamClient]);
+}

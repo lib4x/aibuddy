@@ -2,21 +2,21 @@
  * Team Repository — data access interface for Agent Team entities.
  *
  * Implementations: PG (server), SQLite (desktop), in-memory (tests).
- * Operates on the common Team / TeamMember / TeamTask / TeamMail /
+ * Operates on the common Team / TeamMember / TeamTask / TeamMessage /
  * TeamMemberMessage types.
  */
 
 import type {
   CreateTeamTaskInput,
-  SendTeamMailInput,
+  SendTeamMessageInput,
   SpawnMemberInput,
   Team,
-  TeamMail,
   TeamMember,
   TeamMemberMessage,
   TeamMemberMessageFinishReason,
   TeamMemberMessageTrigger,
   TeamMemberStatus,
+  TeamMessage,
   TeamStatus,
   TeamTask,
   TeamTaskFailureCause,
@@ -69,19 +69,87 @@ export interface TeamRepository {
   addMember(teamId: string, input: SpawnMemberInput, modelId: string, role: "lead" | "member"): Promise<TeamMember>;
   getMember(memberId: string): Promise<TeamMember | null>;
   getMemberByName(teamId: string, name: string): Promise<TeamMember | null>;
+  /**
+   * Existence check across the team's entire history (including cancelled / failed members).
+   * Used at replan-time to enforce: member names are never reused.
+   */
+  memberNameEverUsed(teamId: string, name: string): Promise<boolean>;
   listMembers(teamId: string): Promise<TeamMember[]>;
   updateMemberStatus(memberId: string, status: TeamMemberStatus): Promise<void>;
+
+  // ── Stream liveness (heartbeat / reaper) ──
+  //
+  // The next four methods own the (stream_run_id, heartbeat_at) columns on
+  // team_member. Application code never reads or writes them directly —
+  // they're a private contract between runMemberStream and the reaper.
+  //
+  // Lifecycle:
+  //   start  → claimMemberStream(memberId, runId) writes (runId, now)
+  //   step N → heartbeatMember(memberId, runId)   bumps heartbeat_at (CAS by runId)
+  //   end    → releaseMemberStream(memberId, runId) clears (NULL, NULL) (CAS by runId)
+  //   reaper → listStaleStreams() returns members where heartbeat is older than threshold
+  //
+  // CAS by runId is what makes this safe across multiple server instances:
+  // a heartbeat from instance A on a runId that the reaper on instance B
+  // has already cleared returns false → A knows it's been disowned and
+  // can abort itself.
+
+  /**
+   * Mark a member as having an active stream. Returns true if the claim
+   * succeeded; false if another stream already holds a (non-stale) claim.
+   * In the current single-instance design this rarely returns false (the
+   * in-process activeStreams map already serializes), but the CAS semantics
+   * are needed for the reaper-vs-stream interlock and for future multi-
+   * instance support.
+   */
+  claimMemberStream(memberId: string, runId: string): Promise<boolean>;
+
+  /**
+   * CAS-update heartbeat_at = now WHERE id=? AND stream_run_id=?. Returns
+   * true when the update landed (stream is still the rightful owner) and
+   * false when the runId no longer matches (reaper or another stream took
+   * over) — the caller should abort itself in the latter case.
+   */
+  heartbeatMember(memberId: string, runId: string): Promise<boolean>;
+
+  /**
+   * Release the stream claim — sets stream_run_id = NULL only if the runId
+   * still matches. Always silent on mismatch (the reaper / replacement
+   * stream already won, no work to do).
+   */
+  releaseMemberStream(memberId: string, runId: string): Promise<void>;
+
+  /**
+   * Reaper scan — find member rows that hold a claim whose last heartbeat
+   * is older than the given threshold. Returns the runId so the reaper can
+   * CAS-clear it without racing a replacement stream that may have already
+   * taken over.
+   */
+  listStaleStreams(staleBefore: Date): Promise<Array<{ teamId: string; memberId: string; runId: string }>>;
+
+  /**
+   * Force-clear every stream_run_id on active teams. Called at server boot
+   * before recovery wakes — the previous process's claims are guaranteed
+   * dead (the in-process AbortControllers are gone), so wiping the column
+   * unblocks the new process to claim fresh runIds without waiting on the
+   * reaper's 90s tick.
+   */
+  forceReleaseAllStreams(): Promise<number>;
 
   // ── Team Tasks ──
 
   createTask(teamId: string, input: CreateTeamTaskInput): Promise<TeamTask>;
   getTask(taskId: string): Promise<TeamTask | null>;
+  /** Lookup the in_progress task currently assigned to a member (at most one — invariant). */
+  getInProgressTaskByMember(teamId: string, memberId: string): Promise<TeamTask | null>;
   listTasks(teamId: string): Promise<TeamTask[]>;
   /** Update task status + optional timing fields. Uses row-level locking for claim atomicity. */
   updateTaskStatus(taskId: string, status: TeamTaskStatus, assignedTo?: string): Promise<TeamTask>;
   completeTask(taskId: string, result: TeamTaskResult): Promise<TeamTask>;
-  /** Mark a task failed with reason. Distinct from completeTask — no deliverable. */
+  /** Mark a task failed (stream-exit / abort path). Sets failureCause + failureReason + failedAt. */
   failTask(taskId: string, cause: TeamTaskFailureCause, reason: string): Promise<TeamTask>;
+  /** Mark a task cancelled (Lead-initiated via replan). Reason logged for audit; no cause field. */
+  cancelTask(taskId: string, reason: string): Promise<TeamTask>;
   /**
    * Open tasks (claimable or in_progress) currently held by a member.
    * Used by coordinator.reconcileMemberExit to surface what to fail on stream end.
@@ -90,15 +158,15 @@ export interface TeamRepository {
    */
   listOpenTasksByAssignee(teamId: string, memberId: string): Promise<TeamTask[]>;
 
-  // ── Mail (inter-member async communication) ──
+  // ── Messages (inter-member async communication) ──
 
-  sendMail(teamId: string, from: string, input: SendTeamMailInput): Promise<TeamMail>;
-  /** Consume unread mails for a member (marks readAt). Atomic. */
-  consumeMail(teamId: string, memberId: string): Promise<TeamMail[]>;
-  /** Count unread mails for a member (non-consuming) */
-  countPendingMail(teamId: string, memberId: string): Promise<number>;
-  /** Count all unread mails across the team */
-  countAllPendingMail(teamId: string): Promise<number>;
+  sendMessage(teamId: string, from: string, input: SendTeamMessageInput): Promise<TeamMessage>;
+  /** Consume unread messages for a member (marks readAt). Atomic. */
+  consumeMessages(teamId: string, memberId: string): Promise<TeamMessage[]>;
+  /** Count unread messages for a member (non-consuming) */
+  countPendingMessages(teamId: string, memberId: string): Promise<number>;
+  /** Count all unread messages across the team */
+  countAllPendingMessages(teamId: string): Promise<number>;
 
   // ── Member Messages (execution records) ──
 

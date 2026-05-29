@@ -17,11 +17,21 @@
   "completedTask": "完成 \"{{title}}\"",
   "teamDissolved": "团队已解散",
   "teamDissolvedDone": "团队已解散 — 所有工作已完成",
-  "active": "进行中",
-  "done": "完成",
+  "teamReplanning": "正在重新规划…",
+  "teamReplanNoop": "重新规划：无变更",
+  "teamReplanCancelled": "取消 {{names}}",
+  "teamReplanAdded": "新增 {{names}}",
   "memberActivity": "成员活动",
   "steps": "步",
   "noMemberActivity": "{{name}} 暂无活动",
+  "nowStarting": "刚开始",
+  "nowStepCounter_one": "第 {{count}} 步 · 流式输出中…",
+  "nowStepCounter_other": "已 {{count}} 步 · 流式输出中…",
+  "taskBlockedHint": "等待前置任务完成",
+  "taskFailedNoReason": "失败 —— 无错误详情",
+  "noTasksYet": "暂无任务",
+  "leadPlanning": "Lead 正在规划工作",
+  "backToList": "返回列表",
   "memberStatus": {
     "spawning": "启动中",
     "idle": "空闲",
@@ -29,12 +39,11 @@
     "done": "完成",
     "failed": "失败"
   },
-  "taskStatus": {
-    "pending": "等待",
-    "blocked": "阻塞",
-    "claimable": "可认领",
-    "in_progress": "进行中",
-    "completed": "完成",
-    "failed": "失败"
+  "relativeTime": {
+    "justNow": "刚刚",
+    "secondsAgo": "{{count}} 秒前",
+    "minutesAgo": "{{count}} 分钟前",
+    "hoursAgo": "{{count}} 小时前",
+    "daysAgo": "{{count}} 天前"
   }
 }

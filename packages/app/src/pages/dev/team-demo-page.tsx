@@ -14,7 +14,7 @@ import type { ToolComponentProps, ToolInlineComponentProps, ZapvolToolPart } fro
 
 import { ToolViewProvider } from "@/components/ai-elements/tool-view";
 import { useTeamActions, useTeamState } from "@/stores/team-store";
-import { TeamDissolveInline, TeamTaskInline } from "@/tools/components/team-inline";
+import { TeamDissolveInline } from "@/tools/components/team-inline";
 import { TeamCreateComponent, TeamCreateInline } from "@/tools/components/team-spawn";
 import { TeamStatusInline } from "@/tools/components/team-status";
 
@@ -221,12 +221,12 @@ export function TeamDemoPage() {
           <h1 className="text-foreground text-lg font-bold">Agent Team — Live Card Demo</h1>
           <p className="text-muted-foreground mt-1 text-sm">
             Click the button to simulate team lifecycle. Both views below subscribe to the same{" "}
-            <code className="bg-muted rounded px-1 py-0.5 text-[11px]">useTeamStore</code> and update in real-time. The
+            <code className="bg-muted text-2xs rounded px-1 py-0.5">useTeamStore</code> and update in real-time. The
             store is fed in production by tool outputs (
-            <code className="bg-muted rounded px-1 py-0.5 text-[11px]">team_create</code>,{" "}
-            <code className="bg-muted rounded px-1 py-0.5 text-[11px]">team_status</code>) and by{" "}
-            <code className="bg-muted rounded px-1 py-0.5 text-[11px]">TOOL_STREAM</code> pushes — the demo dispatches
-            the same store mutations directly.
+            <code className="bg-muted text-2xs rounded px-1 py-0.5">team_create</code>,{" "}
+            <code className="bg-muted text-2xs rounded px-1 py-0.5">team_status</code>) and by{" "}
+            <code className="bg-muted text-2xs rounded px-1 py-0.5">TOOL_STREAM</code> pushes — the demo dispatches the
+            same store mutations directly.
           </p>
         </div>
 
@@ -257,29 +257,10 @@ export function TeamDemoPage() {
               </ToolViewProvider>
             </div>
 
-            {/* team_task action=create inline (dispatched via TeamTaskInline) */}
-            {team && team.tasks.length > 0 && (
-              <div className="bg-card space-y-0.5 rounded-lg border px-3 py-2">
-                <ToolViewProvider displayMode="inline">
-                  {team.tasks.slice(0, 3).map((t) => (
-                    <TeamTaskInline
-                      key={t.id}
-                      part={
-                        mockPart(
-                          "team_task",
-                          "output-available",
-                          { action: "create", teamId: TEAM_ID, title: t.title, description: "" },
-                          { action: "create", taskId: t.id, title: t.title, status: t.status },
-                        ) as unknown as ToolInlineComponentProps["part"]
-                      }
-                    />
-                  ))}
-                  {team.tasks.length > 3 && (
-                    <div className="text-muted-foreground text-[10px]">+{team.tasks.length - 3} more tasks</div>
-                  )}
-                </ToolViewProvider>
-              </div>
-            )}
+            {/* team_task block removed — the team_task tool no longer exists in the new
+                member-centric design. Task state surfaces via team_status / WS state-update
+                instead. If you want to demo per-task rendering, hook directly into the
+                teamStateStore tasks array. */}
 
             {/* team_status (pure ack — matches production exactly) */}
             {team && team.tasks.length > 0 && (
@@ -330,7 +311,7 @@ export function TeamDemoPage() {
             <div className="lg:sticky lg:top-6">
               <h2 className="text-foreground mb-3 border-b pb-1 text-sm font-semibold">
                 Panel View
-                <span className="text-muted-foreground ml-2 text-[11px] font-normal">
+                <span className="text-muted-foreground text-2xs ml-2 font-normal">
                   (what the right sidebar shows when user clicks the live card)
                 </span>
               </h2>

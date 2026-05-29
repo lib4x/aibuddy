@@ -4,22 +4,22 @@
 
 import type {
   Team,
-  TeamMail,
   TeamMember,
   TeamMemberMessage,
   TeamMemberMessageFinishReason,
   TeamMemberMessageTrigger,
+  TeamMessage,
   TeamTask,
   TeamTaskFailureCause,
   TeamTaskResult,
 } from "@zapvol/common";
 
-import type { team, teamMail, teamMember, teamMemberMessage, teamTask } from "@/db/schemas";
+import type { team, teamMember, teamMemberMessage, teamMessage, teamTask } from "@/db/schemas";
 
 type TeamRow = typeof team.$inferSelect;
 type TeamMemberRow = typeof teamMember.$inferSelect;
 type TeamTaskRow = typeof teamTask.$inferSelect;
-type TeamMailRow = typeof teamMail.$inferSelect;
+type TeamMessageRow = typeof teamMessage.$inferSelect;
 type TeamMemberMessageRow = typeof teamMemberMessage.$inferSelect;
 
 export function toTeam(row: TeamRow): Team {
@@ -66,7 +66,7 @@ export function toTeamTask(row: TeamTaskRow): TeamTask {
   };
 }
 
-export function toTeamMail(row: TeamMailRow): TeamMail {
+export function toTeamMessage(row: TeamMessageRow): TeamMessage {
   return {
     id: row.id,
     teamId: row.teamId,

@@ -1,509 +1,677 @@
 /**
- * Agent Team tool — multi-agent collaboration.
+ * Agent Team tool — 5-tool config key implementing the member-centric DAG model.
  *
- * Config key: "team"
- * Tool names (5, shared by Lead and Member — role enforced inside each execute):
- *   team_create    — Lead creates team + spawns initial members
- *   team_dissolve  — Lead tears down team + aborts member streams
- *   team_task      — write actions: create / claim / complete
- *   team_status    — read a snapshot of team-wide state (snapshot-only on both
- *                    roles; the wake bridge fires the Lead when team events warrant)
- *   team_mail      — DM or broadcast (LLM-facing description still says
- *                    "send a message"; internal data model uses "mail")
+ * Tools exposed (all 5 visible to both Lead and Member; role enforcement in execute):
+ *   team_create        — Lead declares the entire DAG (members + dependsOn) in one shot
+ *   team_dissolve      — Lead tears down team
+ *   team_replan        — Lead's failure recovery: cancel members + add new ones
+ *   team_status        — Snapshot of team state (member-centric, no UUIDs)
+ *   team_send_message  — Lead or Member sends a message (name / "Lead" / "broadcast")
  *
- * The TeamCoordinator handles all state management; this file only
- * creates the AI SDK tool wrappers that bridge LLM calls to the coordinator.
- *
- * Team execution (spawning member agent streams) is NOT handled here —
- * that's the responsibility of TeamExecutionService, looked up from the
- * process-wide team-registry alongside the coordinator.
+ * Design principles (see common/tools/team.tool.ts for the contract):
+ *  1. No UUIDs surface to the LLM — Lead references everything by member name.
+ *  2. No teamId parameter on any tool — framework resolves from ctx (one active team per conversation).
+ *  3. DAG declared once; failures recovered by team_replan, not by incremental edits.
+ *  4. Member delivery uses the generic `complete` tool (branched on ctx.team?.memberId).
  */
 
 import { tool, zodSchema } from "ai";
 
-import { TEAM_LEAD_MEMBER_NAME, TEAM_MAIL_BROADCAST, TEAM_ROLE_LEAD } from "@zapvol/common";
 import {
+  TEAM_MESSAGE_BROADCAST,
+  TEAM_ROLE_LEAD,
   TOOL_NAME_TEAM,
   TOOL_NAME_TEAM_CREATE,
   TOOL_NAME_TEAM_DISSOLVE,
-  TOOL_NAME_TEAM_MAIL,
+  TOOL_NAME_TEAM_REPLAN,
+  TOOL_NAME_TEAM_SEND_MESSAGE,
   TOOL_NAME_TEAM_STATUS,
-  TOOL_NAME_TEAM_TASK,
-} from "@zapvol/common/ai/constants";
+} from "@zapvol/common";
+// Deep import — schemas + types defined in tools/team.tool.ts are NOT
+// re-exported via @zapvol/common's root index (deliberate: matches the rest
+// of the backend tool family which deep-imports e.g. @zapvol/common/tools/
+// filesystem.tool, ask-user-question.tool). Pulling them via root left them
+// as `undefined` at runtime → "Cannot use 'in' to search for '_zod' in
+// undefined" when AI SDK probed the tool's inputSchema.
 import {
   teamCreateInputSchema,
   teamDissolveInputSchema,
-  teamMailInputSchema,
+  teamReplanInputSchema,
+  teamSendMessageInputSchema,
   teamStatusInputSchema,
-  teamTaskInputSchema,
   type TeamCreateInput,
   type TeamCreateOutput,
   type TeamDissolveInput,
   type TeamDissolveOutput,
-  type TeamMailInput,
-  type TeamMailOutput,
+  type TeamReplanInput,
+  type TeamReplanOutput,
+  type TeamSendMessageInput,
+  type TeamSendMessageOutput,
   type TeamStatusInput,
   type TeamStatusOutput,
-  type TeamTaskClaimOutput,
-  type TeamTaskCompleteOutput,
-  type TeamTaskCreateOutput,
-  type TeamTaskInput,
-  type TeamTaskOutput,
 } from "@zapvol/common/tools/team.tool";
 
+import { AppError } from "../../app-error";
 import { teamServicesRegistry } from "../../services/team/team-registry";
 import type { TeamContext, ZapvolContext } from "../context";
 import type { CompactResult, ServerToolConfig } from "./types";
 
-function getTeam(ctx: ZapvolContext): TeamContext {
+// ──────────────────────────────────────────────────────────────────
+// Lead-facing constitution. Member instructions live in
+// agent/prompts/team-member-instructions.ts (separate system prompt).
+// ──────────────────────────────────────────────────────────────────
+
+const TEAM_TOOL_INSTRUCTIONS_LEAD = `### Agent Team — Lead Role
+
+You orchestrate a persistent team of cooperating agents. The team runs in a separate execution surface; you steer it
+via the 5 team tools below.
+
+**Reference everything by member name.** All tool INPUTS require names only — never UUIDs. Tool outputs may include
+fields like \`teamId\` / \`id\` / \`taskId\` for UI bookkeeping; these are framework-internal — never pass them back
+into any tool, never quote them to the user, never reason about them. Use \`name\` exclusively. Member names are unique
+across the team's entire history (including cancelled / failed) — never reuse a name.
+
+**Declare the full DAG at \`team_create\`.** Pack the entire task graph into one call: every member + its task brief +
+\`dependsOn\` references to upstream members. The framework topologically sorts and rejects cycles before any spawn.
+Members without \`dependsOn\` run in parallel; members with \`dependsOn\` wait (their stream still spawns immediately,
+but the task is \`blocked\` until upstream completes; then they auto-claim and execute).
+
+**Wake-driven, not poll-driven.** Tools return immediately. End your turn when you have nothing useful to add — your
+stream releases at zero cost and the system wakes you with a \`[Team Event]\` reminder when something changes
+(message arrives, task completes / fails / cancels, team dissolves). Do NOT poll \`team_status\` in a tight loop.
+
+**Failure recovery = \`team_replan\`.** When a member fails (its task ends with \`failed\` or \`cancelled\`),
+downstream stays \`blocked\` — the framework does NOT auto-unblock. Call \`team_replan\` to:
+- \`cancel\`: remove the broken member(s) by name. Their open tasks and every downstream task are marked cancelled.
+- \`add\`: spawn replacement members with new names + new dependsOn graph.
+Both fields are optional; one call atomically does both. If a replan isn't worth it, call \`team_dissolve\` and write
+a final report.
+
+**Messages are fire-and-forget.** \`team_send_message\` persists to the recipient's inbox and returns immediately.
+Don't expect a synchronous reply — if you want a response, end your turn after sending; the wake-bridge fires you
+again when one arrives. Use \`to: "broadcast"\` for cross-cutting announcements (wakes everyone except you), but
+prefer 1:1 by name for most coordination.
+
+**\`team_create\` and \`task\` are NOT interchangeable.** Use \`task\` for one-shot, fire-and-forget delegation
+(returns a single artifact set). Use \`team_create\` for persistent multi-member coordination with real dependencies
+(members react to each other's completions via the wake bridge). When in doubt: if work needs ≥3 specialists with
+a dependency between them, that's a team; one specialist with one delivery is a task.`;
+
+// Member-side prompt is delivered via the team-member system prompt (separate
+// file). The tool layer adds nothing for Members — the member-step reminder
+// already covers all the situational guidance they need.
+
+// ──────────────────────────────────────────────────────────────────
+// Helpers — Resolve team from ctx, cycle / name validation, topo sort
+// ──────────────────────────────────────────────────────────────────
+
+interface NewMemberDecl {
+  name: string;
+  agentType: string;
+  title: string;
+  prompt: string;
+  dependsOn?: string[];
+}
+
+function getTeamCtx(ctx: ZapvolContext): TeamContext {
   if (!ctx.team) throw new Error("Team feature not enabled in this context");
   return ctx.team;
 }
 
-/** Returns true when the calling agent is a team Member (has memberId in context). */
 function isMember(teamCtx: TeamContext): boolean {
   return Boolean(teamCtx.memberId);
 }
 
 /**
- * Surface the underlying DB driver error to the LLM-facing tool result.
- *
- * Drizzle wraps PG errors as `new Error("Failed query: ...", { cause: pgError })`.
- * The AI SDK tool wrapper only serializes `error.message`, dropping `cause` —
- * so the model and the tool card both see the SQL text and never the real
- * reason ("column does not exist" / "violates foreign-key constraint" / ...).
- * This helper hoists the cause's message and PG SQLSTATE code into the
- * thrown error so the failure is debuggable from the trace alone.
+ * Resolve the single active team for this conversation. Throws if none.
+ * Lead context: no teamId on ctx — look up by conversation (ctx.taskId).
+ * Member context: teamId is already on ctx.
  */
-function unwrapDbError(label: string, err: unknown): Error {
-  const e = err as { message?: string; cause?: { message?: string; code?: string } };
-  const cause = e.cause;
-  if (cause?.message) {
-    const code = cause.code ? ` [${cause.code}]` : "";
-    return new Error(`${label} failed${code}: ${cause.message}`);
+async function resolveTeamId(
+  ctx: ZapvolContext,
+  coordinator: ReturnType<typeof teamServicesRegistry.get>["coordinator"],
+): Promise<string> {
+  const teamCtx = getTeamCtx(ctx);
+  if (teamCtx.teamId) return teamCtx.teamId;
+
+  const team = await coordinator.getTeamByTaskId(ctx.taskId);
+  if (!team) {
+    throw AppError.notFound("No active team in this conversation. Call team_create first to spawn one.");
   }
-  return err instanceof Error ? err : new Error(String(err));
+  return team.id;
 }
 
-// ── Unified prompt — covers all 4 tools for both Lead and Member ──
-//
-// The tool block is identical across Lead/Member (cache-stable). What differs
-// is the operational emphasis here: Lead reads it as orchestration guidance,
-// Member reads it as a claim→complete loop guide. We split into two blocks
-// and emit the relevant one based on `context.team.memberId` at prompt time.
+/**
+ * Validate + topologically sort a set of member declarations.
+ * Returns the order to spawn them in (deps before dependents).
+ *
+ * `existingNames` — active member names already in the team (replan adds may
+ * reference these in dependsOn). For team_create this is empty.
+ *
+ * Throws AppError.validation on:
+ *  - duplicate name within the input
+ *  - dependsOn referencing an unknown name (not in input + not in existing)
+ *  - cycle
+ */
+function topoSortAndValidate(decls: NewMemberDecl[], existingNames: Set<string>): NewMemberDecl[] {
+  // Duplicate names within input
+  const seen = new Set<string>();
+  for (const d of decls) {
+    if (seen.has(d.name)) {
+      throw AppError.validation(`Duplicate member name "${d.name}" in input.`);
+    }
+    seen.add(d.name);
+  }
 
-const TEAM_TOOL_INSTRUCTIONS_LEAD = `### Agent Team — Lead Role
+  // dependsOn refs must resolve to either a sibling in input OR an existing active member
+  for (const d of decls) {
+    for (const dep of d.dependsOn ?? []) {
+      if (!seen.has(dep) && !existingNames.has(dep)) {
+        throw AppError.validation(
+          `Member "${d.name}" depends on unknown name "${dep}". Must be either another member in this same call ` +
+            "or an existing active member.",
+        );
+      }
+      if (dep === d.name) {
+        throw AppError.validation(`Member "${d.name}" cannot depend on itself.`);
+      }
+    }
+  }
 
-**Wake-driven, not poll-driven.** Tools fast-return. When you've nothing left to express, end the turn — your stream
-releases (zero compute) and the system wakes you with a \`[Team Event]\` reminder when a member mails you, completes /
-fails a task, or the team dissolves.
+  // Topological sort over input members only (existing members are already in DB).
+  const byName = new Map(decls.map((d) => [d.name, d]));
+  const visited = new Set<string>();
+  const visiting = new Set<string>();
+  const result: NewMemberDecl[] = [];
 
-**Delivery is structural.** Members deliver only through \`team_task\` action \`complete\` with \`artifactPaths\`. Mail is
-coordination, complete is delivery. If an \`initialPrompt\` asks members to "notify me when done", you've broken the
-contract — conflicting instructions strand the work as \`failed\`.
+  function visit(name: string, path: string[]): void {
+    if (visited.has(name)) return;
+    if (visiting.has(name)) {
+      throw AppError.validation(`Cycle detected in member dependencies: ${[...path, name].join(" → ")}`);
+    }
+    const d = byName.get(name);
+    if (!d) return; // existing member, not in input — already in DB, no recursion
+    visiting.add(name);
+    for (const dep of d.dependsOn ?? []) {
+      visit(dep, [...path, name]);
+    }
+    visiting.delete(name);
+    visited.add(name);
+    result.push(d);
+  }
 
-**Failed tasks are sticky.** Downstream stays blocked — no auto-unblock. Respond explicitly: respawn with corrected
-scope, edit deps, or accept the gap. (Failure happens when a member's stream ends with the task still open — natural
-turn-end without \`complete\`, maxSteps, abort, or dissolution.)
+  for (const d of decls) visit(d.name, []);
+  return result;
+}
 
-**Member context is isolated.** A member sees only its \`initialPrompt\` plus per-step identity reminders — no
-conversation history, no view of other members' streams. Pack role + goal + constraints + scope into the prompt itself;
-don't dictate tool sequences.
+// ──────────────────────────────────────────────────────────────────
+// ServerToolConfig
+// ──────────────────────────────────────────────────────────────────
 
-**Dependencies are real prerequisites.** Coordinator auto-promotes blocked → claimable when upstream completes; mails
-and task events flow on the same wake channel.
+const placeholderInputSchema = teamCreateInputSchema;
+type PlaceholderInputSchema = typeof placeholderInputSchema;
 
-**Delegation prompts must be self-contained.** A member's \`initialPrompt\` is its entire context. Pack role + goal +
-file paths + the specific change. If you'd write "based on the other member's findings" or "synthesize what X produced",
-synthesis is yours — do it in your thread after their \`complete\` lands, then spawn the next member with the concrete
-next step.
-
-**\`team_create\` / \`task\` / \`write_todos\` are not interchangeable.** \`team_create\` = persistent multi-member
-coordination with mid-flight mail and real dependency edges. \`task\` = one-shot subagent, fire-and-forget, returns one
-artifact set. \`write_todos\` = your own sequential checkpoint list — exactly ONE \`in_progress\` at a time. Never use
-multiple \`in_progress\` todos to express parallel work; for parallel work issue concurrent \`task\` calls or spawn a
-team.`;
-
-// Note: Member doesn't get a tool-layer instruction block. Everything a Member
-// needs to know about team_mail / team_task / team_status — recipients,
-// delivery contract, snapshot semantics, claim atomicity, auto-fail on turn-end
-// — already lives in TEAM_MEMBER_INSTRUCTIONS (the Member's system prompt).
-// A second tool-layer summary here would just duplicate invariants. The Lead
-// block below is the only role-specific tool-layer prompt because the Lead has
-// no separate team system prompt (it's the host chat agent).
-
-// ── ServerToolConfig ──
-
-export const teamServerConfig: ServerToolConfig<typeof teamCreateInputSchema, unknown> = {
+export const teamServerConfig: ServerToolConfig<PlaceholderInputSchema, unknown> = {
   name: TOOL_NAME_TEAM,
 
-  prompt: async (context: ZapvolContext) => {
-    // Only emit prompt if team feature is enabled and we have subagent defs
-    if (!context.team) return "";
-    if (context.toolDeps.subagentDefs.length === 0) return "";
+  prompt: async (ctx: ZapvolContext) => {
+    if (!ctx.team) return "";
+    if (ctx.toolDeps.subagentDefs.length === 0) return "";
 
-    // Member already gets TEAM_MEMBER_INSTRUCTIONS as its system prompt;
-    // adding a tool-layer summary here just duplicates invariants.
-    if (context.team.memberId) return "";
+    // Members get the team-member system prompt; no tool-layer block needed.
+    if (ctx.team.memberId) return "";
 
-    // Lead has no separate team system prompt — this block is the sole place
-    // wake / delivery / failure invariants and spawnable agent types land.
-    const agentDescriptions = context.toolDeps.subagentDefs.map((d) => `- "${d.type}": ${d.description}`).join("\n");
+    const agentDescriptions = ctx.toolDeps.subagentDefs.map((d) => `- "${d.type}": ${d.description}`).join("\n");
     return `${TEAM_TOOL_INSTRUCTIONS_LEAD}\n\nAvailable agent types for members:\n${agentDescriptions}`;
   },
 
-  createTools: async (context: ZapvolContext) => {
-    if (!context.team) return {};
+  createTools: async (ctx: ZapvolContext) => {
+    if (!ctx.team) return {};
 
     const { coordinator, execution, log } = teamServicesRegistry.get();
-    const tools: Record<string, unknown> = {};
 
-    // ── team_create — Lead only ──
+    return {
+      // ══════════════════════════════════════════════════════════
+      // team_create — Lead-only
+      // ══════════════════════════════════════════════════════════
 
-    tools[TOOL_NAME_TEAM_CREATE] = tool({
-      description:
-        "Create and spawn an Agent Team. Each `members[]` entry needs `name`, `agentType`, `title` " +
-        "(short label for the auto-created task), and `initialPrompt` (full work brief). One `team_task` " +
-        "is auto-created per member with status=in_progress and assignedTo=that member — you do NOT need " +
-        "to call `team_task action=create` after this for the initial workload. Each member runs in its own " +
-        "context + scoped sandbox. **Lead only** — throws if called by a Member.\n\n" +
-        "## When to reach for `team_create` over repeated `task` calls\n\n" +
-        "If you'd otherwise issue 3+ `task` calls on the same subject (multi-angle review, multi-stage analysis, " +
-        "parallel design exploration), spawn a team instead. Persistent coordination saves the fan-out/collect/" +
-        "re-prompt cycle and lets specialists react to each other's findings via `team_mail`.\n\n" +
-        "Concrete triggers:\n" +
-        '- "review module X for security, performance, and tests" → 3 reviewers\n' +
-        '- "design system with DB / API / frontend layers" → 3 designers + synthesis\n' +
-        '- "research → evaluate → write" → 3 staged roles with dependencies\n' +
-        '- "implement + review + test loop" → coordinated pair-programming pattern',
-      inputSchema: zodSchema(teamCreateInputSchema),
-      execute: async (input: TeamCreateInput, { experimental_context, toolCallId }): Promise<TeamCreateOutput> => {
-        const ctx = experimental_context as ZapvolContext;
-        const teamCtx = getTeam(ctx);
+      [TOOL_NAME_TEAM_CREATE]: tool({
+        description:
+          "Create the team and declare the entire DAG in one call. Each member gets a pre-assigned task (its title " +
+          "+ prompt). Members without `dependsOn` run in parallel; members with `dependsOn` start blocked and " +
+          "auto-claim when their upstream completes. The framework topologically sorts and rejects cycles before " +
+          "any spawn. Returns member names + initial work status. **Lead only**.",
+        inputSchema: zodSchema(teamCreateInputSchema),
+        execute: async (input: TeamCreateInput, { experimental_context, toolCallId }): Promise<TeamCreateOutput> => {
+          const innerCtx = experimental_context as ZapvolContext;
+          const teamCtx = getTeamCtx(innerCtx);
 
-        if (isMember(teamCtx)) {
-          throw new Error(
-            "team_create is Lead-only. As a Member you cannot spawn a new team — use team_mail to ask the Lead.",
-          );
-        }
-
-        // Pre-validate every member's agentType before any DB write or stream
-        // launch. Validating mid-loop strands the team half-built and blocks
-        // retry via createTeam's "task already has an active team" guard.
-        const plan = input.members.map((memberInput) => {
-          const def = ctx.getSubagentDef(memberInput.agentType);
-          if (!def) {
-            const available = ctx.toolDeps.subagentDefs.map((d) => d.type).join(", ");
-            throw new Error(`Unknown agent type "${memberInput.agentType}". Available: ${available}`);
-          }
-          return { memberInput, def };
-        });
-
-        // 1. Create the team row. Unwrap DB driver errors so the LLM-facing
-        // result carries the real reason instead of "Failed query: ...".
-        let team;
-        try {
-          team = await coordinator.createTeam(ctx.taskId, input.name, teamCtx.leadAgentId);
-        } catch (err) {
-          throw unwrapDbError("team_create", err);
-        }
-
-        // From here on the team row exists. Any subsequent throw must dissolve
-        // the team — otherwise the active-team guard locks every retry until
-        // someone manually deletes the row.
-        try {
-          teamCtx.spawnToolCallId = toolCallId;
-
-          // 2. Register the Lead as a member (ensures valid fromId for mail).
-          // leadDef reuse: the Lead's "model" is bookkeeping only; its actual
-          // stream is the parent chat agent. Picks first subagentDef as a stand-in.
-          const leadDef = ctx.toolDeps.subagentDefs[0];
-          const leadMember = await coordinator.spawnMember(
-            team.id,
-            { name: TEAM_LEAD_MEMBER_NAME, agentType: TEAM_ROLE_LEAD, initialPrompt: "" },
-            leadDef?.modelId ?? "unknown",
-            TEAM_ROLE_LEAD,
-          );
-          // Lead has no team-execution stream — its row's default "spawning"
-          // status never gets cleared by the normal lifecycle. Set to "idle"
-          // so team_status doesn't show "Lead: spawning" forever and mislead
-          // the LLM into polling for a state change that won't happen.
-          await coordinator.updateMemberStatus(team.id, leadMember.id, "idle");
-
-          // 3. Spawn each member + auto-create one in_progress team_task per
-          // member (assignedTo=member.id, no deps → preAssignedReady path in
-          // repo sets status to "in_progress" directly). Closes the lifecycle:
-          // member sees task in its prepareStep reminder → does work → calls
-          // team_task action=complete → emits task_completed → wakes Lead.
-          // Without this, team_create would just spawn streams with prompts
-          // and never produce any team_task event for Lead to react to.
-          const memberResults: TeamCreateOutput["members"] = [];
-          for (const { memberInput, def } of plan) {
-            const member = await coordinator.spawnMember(team.id, memberInput, def.modelId);
-            const task = await coordinator.createTask(team.id, {
-              title: memberInput.title,
-              prompt: memberInput.initialPrompt,
-              assignedTo: member.id,
-              dependencies: [],
-            });
-
-            memberResults.push({
-              id: member.id,
-              name: member.name,
-              agentType: member.agentType,
-              status: member.status,
-              taskId: task.id,
-              taskTitle: task.title,
-            });
-
-            // Fire-and-forget; .catch surfaces silent rejections so a stuck
-            // member is visible in logs instead of waiting forever in spawning.
-            execution.launchMember(team.id, member, def, memberInput.initialPrompt, ctx).catch((err) => {
-              log.error(
-                "team.member.launch_failed",
-                { teamId: team.id, memberId: member.id, err },
-                "Member stream launch rejected — member stuck in spawning",
-              );
-            });
-          }
-
-          return { teamId: team.id, name: team.name, members: memberResults };
-        } catch (err) {
-          // Compensating cleanup. Best-effort: surface the original error,
-          // but log if cleanup also fails so the lock is visible in trace.
-          try {
-            await coordinator.dissolveTeam(team.id);
-          } catch (cleanupErr) {
-            log.error(
-              "team.create.cleanup_failed",
-              { teamId: team.id, cleanupErr },
-              "Failed to dissolve partially-created team — task may be locked until row is deleted",
+          if (isMember(teamCtx)) {
+            throw new Error(
+              "team_create is Lead-only. Members cannot create new teams — use team_send_message to ask the Lead.",
             );
           }
-          throw err;
-        }
-      },
-    });
 
-    // ── team_dissolve — Lead only ──
-
-    tools[TOOL_NAME_TEAM_DISSOLVE] = tool({
-      description:
-        "Dissolve a running team. Stops all member streams and marks the team as completed. **Lead only** — " +
-        "throws if called by a Member.",
-      inputSchema: zodSchema(teamDissolveInputSchema),
-      execute: async (input: TeamDissolveInput, { experimental_context }): Promise<TeamDissolveOutput> => {
-        const ctx = experimental_context as ZapvolContext;
-        const teamCtx = getTeam(ctx);
-
-        if (isMember(teamCtx)) {
-          throw new Error(
-            "team_dissolve is Lead-only. As a Member you cannot dissolve the team — finish your tasks and let your turn end.",
-          );
-        }
-
-        // Stop all member streams
-        await execution.stopAllMembers(input.teamId);
-        // Clean up team state
-        await coordinator.dissolveTeam(input.teamId);
-
-        return { teamId: input.teamId, status: "completed" };
-      },
-    });
-
-    // ── team_task — write operations only: create / claim / complete ──
-
-    tools[TOOL_NAME_TEAM_TASK] = tool({
-      description:
-        "Team task write operations. `action` discriminator: " +
-        "`create` — add an EXTRA task beyond the initial spawn (mid-execution scope additions or follow-up work; " +
-        "Lead + Member; supports `dependencies` and optional `assignedTo`), " +
-        "`claim` (Member only — atomic), " +
-        "`complete` (Member only — submit deliverables). " +
-        "Note: team_create already creates one task per member; do not re-create those. " +
-        "For reading team state use `team_status`.",
-      inputSchema: zodSchema(teamTaskInputSchema),
-      execute: async (input: TeamTaskInput, { experimental_context }): Promise<TeamTaskOutput> => {
-        const ctx = experimental_context as ZapvolContext;
-        const teamCtx = getTeam(ctx);
-        const memberId = teamCtx.memberId;
-
-        // The schema is a flat object (no z.discriminatedUnion at root —
-        // Anthropic API rejects that shape). Per-action required-field
-        // validation lives here instead.
-        switch (input.action) {
-          case "create": {
-            if (!input.teamId) throw new Error("team_task action=create requires `teamId`.");
-            if (!input.title) throw new Error("team_task action=create requires `title`.");
-            if (!input.prompt) throw new Error("team_task action=create requires `prompt`.");
-            const task = await coordinator.createTask(input.teamId, {
-              title: input.title,
-              prompt: input.prompt,
-              dependencies: input.dependencies,
-              assignedTo: input.assignedTo,
-            });
-            const out: TeamTaskCreateOutput = {
-              action: "create",
-              taskId: task.id,
-              title: task.title,
-              status: task.status,
-            };
-            return out;
+          // Pre-validate every agentType
+          for (const m of input.members) {
+            const def = innerCtx.getSubagentDef(m.agentType);
+            if (!def) {
+              const available = innerCtx.toolDeps.subagentDefs.map((d) => d.type).join(", ");
+              throw AppError.validation(`Unknown agentType "${m.agentType}". Available: ${available}`);
+            }
           }
 
-          case "claim": {
-            if (!memberId) {
-              throw new Error(
-                "team_task action=claim is Member-only. As Lead you don't hold task assignments — use action=create with assignedTo to pre-assign.",
+          // Topo sort + cycle detection (over input only; team has no existing members yet)
+          const order = topoSortAndValidate(input.members, new Set());
+
+          // Create team row
+          let team;
+          try {
+            team = await coordinator.createTeam(innerCtx.taskId, input.name, teamCtx.leadAgentId);
+          } catch (err) {
+            throw err instanceof Error
+              ? new Error(`team_create failed: ${err.message}`)
+              : new Error(`team_create failed: ${String(err)}`);
+          }
+
+          // Spawn Lead row (bookkeeping — so messages have a valid fromId)
+          try {
+            teamCtx.spawnToolCallId = toolCallId;
+            const leadDef = innerCtx.toolDeps.subagentDefs[0];
+            const leadMember = await coordinator.spawnMember(
+              team.id,
+              { name: "Lead", agentType: TEAM_ROLE_LEAD, initialPrompt: "" },
+              leadDef?.modelId ?? "unknown",
+              TEAM_ROLE_LEAD,
+            );
+            // Lead has no team-execution stream; mark idle so status doesn't show "spawning" forever.
+            await coordinator.updateMemberStatus(team.id, leadMember.id, "idle");
+
+            // Spawn each declared member in topo order; map name → taskId for dependsOn resolution.
+            const nameToTaskId = new Map<string, string>();
+            const memberRows: TeamCreateOutput["members"] = [];
+
+            for (const decl of order) {
+              const def = innerCtx.getSubagentDef(decl.agentType)!;
+              const member = await coordinator.spawnMember(
+                team.id,
+                {
+                  name: decl.name,
+                  agentType: decl.agentType,
+                  initialPrompt: decl.prompt,
+                },
+                def.modelId,
+              );
+
+              const depTaskIds = (decl.dependsOn ?? []).map((depName) => {
+                const id = nameToTaskId.get(depName);
+                if (!id) {
+                  throw new Error(
+                    `Internal: dependsOn "${depName}" of "${decl.name}" not resolved despite topo sort. ` +
+                      "This is a bug.",
+                  );
+                }
+                return id;
+              });
+
+              const task = await coordinator.createTask(team.id, {
+                title: decl.title,
+                prompt: decl.prompt,
+                assignedTo: member.id,
+                dependencies: depTaskIds,
+              });
+              nameToTaskId.set(decl.name, task.id);
+
+              memberRows.push({
+                id: member.id,
+                name: member.name,
+                agentType: member.agentType,
+                status: member.status,
+                workTitle: task.title,
+                workStatus: task.status,
+                dependsOn: decl.dependsOn ?? [],
+              });
+
+              // Launch member stream regardless of task status (blocked members
+              // see "no work yet" in prepareStep and end turn; wake bridge resumes
+              // them when their upstream completes).
+              execution.launchMember(team.id, member, def, decl.prompt, innerCtx).catch((err) => {
+                log.error(
+                  "team.member.launch_failed",
+                  { teamId: team.id, memberId: member.id, err },
+                  "Member stream launch rejected — member stuck in spawning",
+                );
+              });
+            }
+
+            return { teamId: team.id, name: team.name, createdAt: team.createdAt, members: memberRows };
+          } catch (err) {
+            // Compensating cleanup. Abort any already-launched member streams
+            // before dissolving so they don't keep running against a team
+            // that's about to flip to "completed" (and racing reconcile writes).
+            try {
+              await execution.stopAllMembers(team.id);
+              await coordinator.dissolveTeam(team.id);
+            } catch (cleanupErr) {
+              log.error(
+                "team.create.cleanup_failed",
+                { teamId: team.id, cleanupErr },
+                "Failed to dissolve partially-created team",
               );
             }
-            if (!input.teamId) throw new Error("team_task action=claim requires `teamId`.");
-            if (!input.taskId) throw new Error("team_task action=claim requires `taskId`.");
-            const task = await coordinator.claimTask(input.teamId, input.taskId, memberId);
-            const out: TeamTaskClaimOutput = {
-              action: "claim",
-              taskId: task.id,
-              title: task.title,
-              prompt: task.prompt,
-              status: "in_progress",
-            };
-            return out;
+            throw err;
+          }
+        },
+      }),
+
+      // ══════════════════════════════════════════════════════════
+      // team_dissolve — Lead-only
+      // ══════════════════════════════════════════════════════════
+
+      [TOOL_NAME_TEAM_DISSOLVE]: tool({
+        description:
+          "Dissolve the active team. Stops all member streams and marks the team completed. Use when work is done " +
+          "(write a final summary first) or when failures can't be recovered. **Lead only**.",
+        inputSchema: zodSchema(teamDissolveInputSchema),
+        execute: async (_input: TeamDissolveInput, { experimental_context }): Promise<TeamDissolveOutput> => {
+          const innerCtx = experimental_context as ZapvolContext;
+          const teamCtx = getTeamCtx(innerCtx);
+
+          if (isMember(teamCtx)) {
+            throw new Error(
+              "team_dissolve is Lead-only. Members can't dissolve the team — finish your task and let your turn end.",
+            );
           }
 
-          case "complete": {
-            if (!memberId) {
-              throw new Error(
-                "team_task action=complete is Member-only. As Lead you don't complete team tasks — they're closed by the assigned member.",
+          const teamId = await resolveTeamId(innerCtx, coordinator);
+          await execution.stopAllMembers(teamId);
+          await coordinator.dissolveTeam(teamId);
+          return { status: "completed" };
+        },
+      }),
+
+      // ══════════════════════════════════════════════════════════
+      // team_replan — Lead-only
+      // ══════════════════════════════════════════════════════════
+
+      [TOOL_NAME_TEAM_REPLAN]: tool({
+        description:
+          "Failure recovery: cancel one or more members + add replacements in one atomic call. `cancel` lists " +
+          "member names to remove (their open + downstream tasks are marked cancelled). `add` lists new members " +
+          "using the same schema as team_create.members[] (names must be unique across team history). " +
+          "Topological sort + cycle detection runs over the combined graph. **Lead only**.",
+        inputSchema: zodSchema(teamReplanInputSchema),
+        execute: async (input: TeamReplanInput, { experimental_context }): Promise<TeamReplanOutput> => {
+          const innerCtx = experimental_context as ZapvolContext;
+          const teamCtx = getTeamCtx(innerCtx);
+
+          if (isMember(teamCtx)) {
+            throw new Error("team_replan is Lead-only. Members can't replan — message the Lead instead.");
+          }
+
+          const teamId = await resolveTeamId(innerCtx, coordinator);
+          const cancelNames = input.cancel ?? [];
+          const addDecls = input.add ?? [];
+
+          if (cancelNames.length === 0 && addDecls.length === 0) {
+            throw AppError.validation("team_replan requires at least one of `cancel` or `add`.");
+          }
+
+          // Validate cancel: every name must currently exist as an active member
+          const existingMembers = await coordinator.listMembers(teamId);
+          const activeMembersByName = new Map(
+            existingMembers
+              .filter(
+                (m) =>
+                  m.status !== "done" && m.status !== "failed" && m.status !== "cancelled" && m.role !== TEAM_ROLE_LEAD,
+              )
+              .map((m) => [m.name, m]),
+          );
+
+          for (const name of cancelNames) {
+            if (!activeMembersByName.has(name)) {
+              throw AppError.validation(
+                `Cannot cancel "${name}" — not an active member. Active: ` +
+                  ([...activeMembersByName.keys()].join(", ") || "(none)"),
               );
             }
-            if (!input.taskId) throw new Error("team_task action=complete requires `taskId`.");
-            if (!input.summary) throw new Error("team_task action=complete requires `summary`.");
-            if (!input.artifactPaths) {
-              throw new Error("team_task action=complete requires `artifactPaths`.");
+          }
+
+          // Validate add: agentTypes exist; names not used before
+          for (const decl of addDecls) {
+            const def = innerCtx.getSubagentDef(decl.agentType);
+            if (!def) {
+              const available = innerCtx.toolDeps.subagentDefs.map((d) => d.type).join(", ");
+              throw AppError.validation(`Unknown agentType "${decl.agentType}". Available: ${available}`);
             }
-            const task = await coordinator.completeTask(input.taskId, {
-              summary: input.summary,
-              artifactPaths: input.artifactPaths,
+            const used = await coordinator.getMemberByName(teamId, decl.name);
+            if (used) {
+              throw AppError.validation(
+                `Member name "${decl.name}" has already been used in this team. Pick a different name.`,
+              );
+            }
+          }
+
+          // Topo sort over add[], allowing dependsOn to reference active members
+          // that survive after the cancel step.
+          const survivingActiveNames = new Set([...activeMembersByName.keys()].filter((n) => !cancelNames.includes(n)));
+          const order = topoSortAndValidate(addDecls, survivingActiveNames);
+
+          // 1. Cancel (cascade), THEN abort the stream. Order matters:
+          //   - cascade first writes member.status = "cancelled" and marks
+          //     open + downstream tasks cancelled.
+          //   - abort second triggers the stream's catch + finally; the
+          //     reconcileMemberExit("aborted") call inside short-circuits
+          //     because member.status is already terminal, so it doesn't
+          //     overwrite "cancelled" with "failed".
+          // Doing it the other way around (abort first) lets the stream's
+          // reconcile run with member.status still "idle", flipping the row
+          // to "failed" and making the subsequent cascade no-op (its early
+          // return treats non-idle as terminal). End result there: member
+          // marked failed, downstream NOT cancelled.
+          const cancelledMembers: string[] = [];
+          for (const name of cancelNames) {
+            const m = activeMembersByName.get(name)!;
+            await coordinator.cancelMemberCascade(teamId, m.id, `Replan by Lead`);
+            await execution.stopMember(teamId, m.id);
+            cancelledMembers.push(name);
+          }
+
+          // 2. Add (in topo order)
+          // For add[].dependsOn pointing to other add[] members, use nameToTaskId.
+          // For dependsOn pointing to existing surviving active members, look up the member's in-progress
+          // (or any non-terminal) task id from DB.
+          const nameToTaskId = new Map<string, string>();
+          const addedNames: string[] = [];
+
+          // Pre-resolve existing-member dependsOn → their initial task ids
+          const allTasks = await coordinator.listTasks(teamId);
+          const existingMemberToTaskId = new Map<string, string>();
+          for (const m of activeMembersByName.values()) {
+            const t = allTasks.find(
+              (tt) =>
+                tt.assignedTo === m.id &&
+                (tt.status === "in_progress" ||
+                  tt.status === "blocked" ||
+                  tt.status === "claimable" ||
+                  tt.status === "pending"),
+            );
+            if (t) existingMemberToTaskId.set(m.name, t.id);
+          }
+
+          for (const decl of order) {
+            const def = innerCtx.getSubagentDef(decl.agentType)!;
+            const member = await coordinator.spawnMember(
+              teamId,
+              {
+                name: decl.name,
+                agentType: decl.agentType,
+                initialPrompt: decl.prompt,
+              },
+              def.modelId,
+            );
+
+            const depTaskIds: string[] = [];
+            for (const depName of decl.dependsOn ?? []) {
+              const fromAdd = nameToTaskId.get(depName);
+              if (fromAdd) {
+                depTaskIds.push(fromAdd);
+                continue;
+              }
+              const fromExisting = existingMemberToTaskId.get(depName);
+              if (fromExisting) {
+                depTaskIds.push(fromExisting);
+                continue;
+              }
+              throw new Error(`Internal: dependsOn "${depName}" of "${decl.name}" unresolved after validation. Bug.`);
+            }
+
+            const task = await coordinator.createTask(teamId, {
+              title: decl.title,
+              prompt: decl.prompt,
+              assignedTo: member.id,
+              dependencies: depTaskIds,
             });
-            const out: TeamTaskCompleteOutput = {
-              action: "complete",
-              taskId: task.id,
-              title: task.title,
-              status: "completed",
-            };
-            return out;
+            nameToTaskId.set(decl.name, task.id);
+            addedNames.push(decl.name);
+
+            execution.launchMember(teamId, member, def, decl.prompt, innerCtx).catch((err) => {
+              log.error(
+                "team.member.launch_failed",
+                { teamId, memberId: member.id, err },
+                "Member stream launch rejected (replan)",
+              );
+            });
           }
-        }
-      },
-    });
 
-    // ── team_status — read team-wide state (snapshot-only on both roles) ──
+          return { cancelled: cancelledMembers, added: addedNames };
+        },
+      }),
 
-    tools[TOOL_NAME_TEAM_STATUS] = tool({
-      description:
-        "Read a snapshot of team-wide state (members + tasks + pendingMessages). " +
-        "Returns immediately. The system wakes you with a [Team Event] reminder when a member " +
-        "sends a message, completes a task, fails a task, or the team dissolves — use this tool " +
-        "to check state after a wake, NOT to poll inside a single turn. **Hard limit: one call " +
-        "per run.** A second call in the same run throws — the snapshot is byte-identical until " +
-        "the next [Team Event] wake.",
-      inputSchema: zodSchema(teamStatusInputSchema),
-      execute: async (input: TeamStatusInput, { experimental_context }): Promise<TeamStatusOutput> => {
-        const ctx = experimental_context as ZapvolContext;
-        const teamCtx = getTeam(ctx);
+      // ══════════════════════════════════════════════════════════
+      // team_status — read snapshot (Lead + Member; one-call-per-turn cap)
+      // ══════════════════════════════════════════════════════════
 
-        // Hard cap: AI SDK can keep iterating tool calls until `stopWhen`
-        // fires. Without this throw a confused Lead will sit in a tight
-        // `team_status` loop (observed: 30+ identical calls in one wake turn).
-        // The error message is the only signal strong enough to break out.
-        const callIndex = (teamCtx.statusCallsThisRun ?? 0) + 1;
-        teamCtx.statusCallsThisRun = callIndex;
-        if (callIndex > 1) {
-          throw new Error(
-            "team_status already called this run — the snapshot is identical until you receive the next [Team Event] wake reminder. " +
-              "Take action via team_mail / team_task, or end your turn; the system will wake you on the next event.",
-          );
-        }
+      [TOOL_NAME_TEAM_STATUS]: tool({
+        description:
+          "Snapshot of the team's current state. Returns immediately. Member-centric: each member has a `work` " +
+          "object (current/most-recent task: title, status, dependsOn, summary, artifactPaths, failureReason). " +
+          "Call AFTER a [Team Event] wake, NOT to poll inside a single turn. **Hard limit: one call per run.**",
+        inputSchema: zodSchema(teamStatusInputSchema),
+        execute: async (_input: TeamStatusInput, { experimental_context }): Promise<TeamStatusOutput> => {
+          const innerCtx = experimental_context as ZapvolContext;
+          const teamCtx = getTeamCtx(innerCtx);
 
-        const view = await coordinator.getTeamStatus(input.teamId);
-
-        // Derive a `currentTaskId` per member from the task list, and flip
-        // stored `idle` → `working` whenever the member is actively holding
-        // a task. Storage only carries spawning/idle/done/failed; `working`
-        // is computed at read time so we don't pay a status-write on every
-        // claim/complete cycle.
-        const inProgressByMember = new Map<string, string>();
-        for (const t of view.tasks) {
-          if (t.status === "in_progress" && t.assignedTo) {
-            inProgressByMember.set(t.assignedTo, t.id);
+          const callIndex = (teamCtx.statusCallsThisRun ?? 0) + 1;
+          teamCtx.statusCallsThisRun = callIndex;
+          if (callIndex > 1) {
+            throw new Error(
+              "team_status already called this run — the snapshot is identical until the next [Team Event] wake. " +
+                "Take action via team_send_message / team_replan, or end your turn.",
+            );
           }
-        }
 
-        return {
-          teamId: view.team.id,
-          name: view.team.name,
-          status: view.team.status,
-          members: view.members.map((m) => {
-            const currentTaskId = inProgressByMember.get(m.id);
-            const status = currentTaskId && m.status === "idle" ? "working" : m.status;
-            return {
-              id: m.id,
-              name: m.name,
-              status,
-              agentType: m.agentType,
-              ...(currentTaskId && { currentTaskId }),
-            };
-          }),
-          tasks: view.tasks.map((t) => ({
-            id: t.id,
-            title: t.title,
-            status: t.status,
-            assignedTo: t.assignedTo,
-            resultSummary: t.result?.summary,
-            ...(t.failureReason && { failureReason: t.failureReason }),
-          })),
-          // LLM-facing field stays "pendingMessages" — internal data model
-          // uses "mail" but the tool surface keeps the more natural term.
-          pendingMessages: view.pendingMails,
-        };
-      },
-    });
+          const teamId = await resolveTeamId(innerCtx, coordinator);
+          const view = await coordinator.getTeamStatus(teamId);
 
-    // ── team_mail — shared (Lead + Member) ──
+          // Build memberId → name lookup for dependsOn translation (UUID → name)
+          const memberIdToName = new Map<string, string>();
+          for (const m of view.members) memberIdToName.set(m.id, m.name);
 
-    tools[TOOL_NAME_TEAM_MAIL] = tool({
-      description:
-        "Send a message to a team member or broadcast to all members. " +
-        '`to` accepts a member name (e.g. "Lead", "SecurityReviewer"), a memberId UUID, or "broadcast". ' +
-        "Unknown recipients throw a validation error listing known names — do NOT use this tool to " +
-        "submit deliverables, use team_task action=complete for that.",
-      inputSchema: zodSchema(teamMailInputSchema),
-      execute: async (input: TeamMailInput, { experimental_context }): Promise<TeamMailOutput> => {
-        const ctx = experimental_context as ZapvolContext;
-        const teamCtx = getTeam(ctx);
-        const members = await coordinator.listMembers(input.teamId);
+          // Build taskId → ownerName + status lookup for dependsOn translation
+          const taskIdToInfo = new Map<string, { ownerName?: string }>();
+          for (const t of view.tasks) {
+            const ownerName = t.assignedTo ? memberIdToName.get(t.assignedTo) : undefined;
+            taskIdToInfo.set(t.id, { ownerName });
+          }
 
-        // Sender id: member uses its own memberId; Lead uses the lead member's id.
-        let fromId: string;
-        if (teamCtx.memberId) {
-          fromId = teamCtx.memberId;
-        } else {
-          const lead = members.find((m) => m.role === TEAM_ROLE_LEAD);
-          fromId = lead?.id ?? TEAM_ROLE_LEAD;
-        }
+          // Group tasks by assignee member to build `work` per member.
+          const tasksByMember = new Map<string, typeof view.tasks>();
+          for (const t of view.tasks) {
+            if (!t.assignedTo) continue;
+            const list = tasksByMember.get(t.assignedTo) ?? [];
+            list.push(t);
+            tasksByMember.set(t.assignedTo, list);
+          }
 
-        const recipientCount = input.to === TEAM_MAIL_BROADCAST ? members.length - 1 : 1;
-        await coordinator.sendMail(input.teamId, fromId, { to: input.to, content: input.content });
-        return { delivered: true, recipientCount };
-      },
-    });
+          return {
+            teamId,
+            name: view.team.name,
+            status: view.team.status,
+            members: view.members
+              .filter((m) => m.role !== TEAM_ROLE_LEAD)
+              .map((m) => {
+                const myTasks = tasksByMember.get(m.id) ?? [];
+                // Pick most-recently-created active task; if none, most-recent terminal.
+                const sorted = [...myTasks].sort((a, b) => b.createdAt - a.createdAt);
+                const t = sorted[0];
 
-    return tools;
+                return {
+                  id: m.id,
+                  name: m.name,
+                  agentType: m.agentType,
+                  status: m.status,
+                  work: t
+                    ? {
+                        taskId: t.id,
+                        title: t.title,
+                        status: t.status,
+                        dependsOn: t.dependencies
+                          .map((depId) => taskIdToInfo.get(depId)?.ownerName)
+                          .filter((n): n is string => Boolean(n)),
+                        summary: t.result?.summary,
+                        artifactPaths: t.result?.artifactPaths,
+                        failureReason: t.failureReason,
+                      }
+                    : undefined,
+                };
+              }),
+            pendingMessages: view.pendingMessages,
+          };
+        },
+      }),
+
+      // ══════════════════════════════════════════════════════════
+      // team_send_message — Lead or Member
+      // ══════════════════════════════════════════════════════════
+
+      [TOOL_NAME_TEAM_SEND_MESSAGE]: tool({
+        description:
+          "Send a message to a member by name (e.g. 'SecurityReviewer'), to 'Lead', or 'broadcast' (everyone " +
+          "except yourself). Fire-and-forget: persisted to the recipient's inbox, delivered on next prepareStep " +
+          "or via wake if they're idle. Sender does NOT block — end your turn after sending if you want a reply.",
+        inputSchema: zodSchema(teamSendMessageInputSchema),
+        execute: async (input: TeamSendMessageInput, { experimental_context }): Promise<TeamSendMessageOutput> => {
+          const innerCtx = experimental_context as ZapvolContext;
+          const teamCtx = getTeamCtx(innerCtx);
+          const teamId = await resolveTeamId(innerCtx, coordinator);
+
+          // Resolve sender: member uses its own memberId; Lead uses its lead-member row id.
+          let fromId: string;
+          if (teamCtx.memberId) {
+            fromId = teamCtx.memberId;
+          } else {
+            const members = await coordinator.listMembers(teamId);
+            const leadRow = members.find((m) => m.role === TEAM_ROLE_LEAD);
+            fromId = leadRow?.id ?? TEAM_ROLE_LEAD;
+          }
+
+          // Normalize "Lead" alias — coordinator.sendMessage already accepts it,
+          // but pass through as-is.
+          const recipientCount =
+            input.to === TEAM_MESSAGE_BROADCAST ? Math.max(0, (await coordinator.listMembers(teamId)).length - 1) : 1;
+
+          await coordinator.sendMessage(teamId, fromId, { to: input.to, content: input.content });
+          return { delivered: true, recipientCount };
+        },
+      }),
+    };
   },
 
-  // Team tool outputs vary by tool/action. Compaction strips large text fields
-  // while preserving IDs and status the model needs. Failed-member/task data is
-  // preserved verbatim because it requires Lead action.
+  // ──────────────────────────────────────────────────────────────
+  // Compaction — strip large text from team_create / team_replan input
+  // and from team_status output (keep summary counts + failure flags).
+  // ──────────────────────────────────────────────────────────────
   compact: (toolName, input, output): CompactResult | undefined => {
     const inp = input as Record<string, unknown> | undefined;
     const out = output as Record<string, unknown> | undefined;
@@ -511,84 +679,61 @@ export const teamServerConfig: ServerToolConfig<typeof teamCreateInputSchema, un
 
     switch (toolName) {
       case TOOL_NAME_TEAM_CREATE: {
-        // Strip initialPrompt from each member (often 200+ words each)
         const members = inp?.members as Array<Record<string, unknown>> | undefined;
         return {
           input: members
-            ? { name: inp?.name, members: members.map((m) => ({ name: m.name, agentType: m.agentType })) }
+            ? {
+                name: inp?.name,
+                members: members.map((m) => ({ name: m.name, agentType: m.agentType, dependsOn: m.dependsOn })),
+              }
             : undefined,
           output: {
-            teamId: out.teamId,
             name: out.name,
             memberCount: (out.members as unknown[])?.length ?? 0,
           },
         };
       }
-
-      case TOOL_NAME_TEAM_TASK: {
-        const action = (inp?.action ?? out.action) as "create" | "claim" | "complete" | undefined;
-        switch (action) {
-          case "create":
-            // Strip prompt (can be large) from input
-            return { input: { action: "create", teamId: inp?.teamId, title: inp?.title }, output: out };
-          case "claim":
-            // Strip prompt from output (input is already small)
-            return {
-              output: { action: "claim", taskId: out.taskId, title: out.title, status: out.status },
-            };
-          case "complete":
-            // Already minimal
-            return undefined;
-          default:
-            return undefined;
-        }
+      case TOOL_NAME_TEAM_REPLAN: {
+        const add = inp?.add as Array<Record<string, unknown>> | undefined;
+        return {
+          input: {
+            cancel: inp?.cancel,
+            add: add?.map((m) => ({ name: m.name, agentType: m.agentType, dependsOn: m.dependsOn })),
+          },
+          output: out,
+        };
       }
-
       case TOOL_NAME_TEAM_STATUS: {
-        // Keep summary counts instead of full member/task arrays.
-        // Failed members + failed tasks (with reason) are preserved verbatim
-        // because they require Lead action — collapsing them to counts loses
-        // the actionable signal.
         const members = out.members as Array<Record<string, unknown>> | undefined;
-        const tasks = out.tasks as Array<Record<string, unknown>> | undefined;
-        const failedMembers = members?.filter((m) => m.status === "failed").map((m) => m.name) ?? [];
-        const failedTasks =
-          tasks
-            ?.filter((t) => t.status === "failed")
-            .map((t) => ({ id: t.id, title: t.title, failureReason: t.failureReason })) ?? [];
-        const tasksByStatus: Record<string, number> = {};
-        for (const t of tasks ?? []) {
-          const s = t.status as string;
-          tasksByStatus[s] = (tasksByStatus[s] ?? 0) + 1;
+        const failedMembers =
+          members?.filter((m) => m.status === "failed" || m.status === "cancelled").map((m) => m.name) ?? [];
+        const statusCounts: Record<string, number> = {};
+        for (const m of members ?? []) {
+          const s = m.status as string;
+          statusCounts[s] = (statusCounts[s] ?? 0) + 1;
         }
         return {
           output: {
-            teamId: out.teamId,
+            name: out.name,
             status: out.status,
             memberCount: members?.length ?? 0,
+            statusCounts,
             ...(failedMembers.length > 0 && { failedMembers }),
-            taskSummary: tasksByStatus,
-            ...(failedTasks.length > 0 && { failedTasks }),
             pendingMessages: out.pendingMessages,
           },
         };
       }
-
-      case TOOL_NAME_TEAM_MAIL: {
-        // Truncate message content in input
+      case TOOL_NAME_TEAM_SEND_MESSAGE: {
         const content = (inp?.content as string) ?? "";
         return {
           input: {
-            teamId: inp?.teamId,
             to: inp?.to,
             content: content.length > 80 ? content.slice(0, 77) + "..." : content,
           },
           output: out,
         };
       }
-
       default:
-        // team_dissolve — already minimal
         return undefined;
     }
   },

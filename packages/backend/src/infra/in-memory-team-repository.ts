@@ -9,13 +9,13 @@ import { randomUUID } from "crypto";
 
 import type {
   CreateTeamTaskInput,
-  SendTeamMailInput,
+  SendTeamMessageInput,
   SpawnMemberInput,
   Team,
-  TeamMail,
   TeamMember,
   TeamMemberMessage,
   TeamMemberStatus,
+  TeamMessage,
   TeamStatus,
   TeamTask,
   TeamTaskFailureCause,
@@ -33,15 +33,17 @@ export function createInMemoryTeamRepository(): TeamRepository {
   const teams = new Map<string, Team>();
   const members = new Map<string, TeamMember>();
   const tasks = new Map<string, TeamTask>();
-  const mails = new Map<string, TeamMail>();
+  const messages = new Map<string, TeamMessage>();
   const memberMessages = new Map<string, TeamMemberMessage>();
 
   // Secondary indexes
   const teamsByTaskId = new Map<string, string>(); // parent taskId → teamId
   const membersByTeam = new Map<string, Set<string>>(); // teamId → Set<memberId>
   const tasksByTeam = new Map<string, Set<string>>(); // teamId → Set<taskId>
-  const mailsByTeam = new Map<string, Set<string>>(); // teamId → Set<mailId>
+  const messagesByTeam = new Map<string, Set<string>>(); // teamId → Set<messageId>
   const memberMessagesByMember = new Map<string, Set<string>>(); // memberId → Set<memberMessageId>
+  // Sidecar for stream-liveness columns (not part of TeamMember API type).
+  const streamClaims = new Map<string, { runId: string; heartbeatAt: number }>();
 
   function getOrCreateSet<K>(map: Map<K, Set<string>>, key: K): Set<string> {
     let set = map.get(key);
@@ -122,6 +124,16 @@ export function createInMemoryTeamRepository(): TeamRepository {
       return null;
     },
 
+    async memberNameEverUsed(teamId: string, name: string): Promise<boolean> {
+      const ids = membersByTeam.get(teamId);
+      if (!ids) return false;
+      for (const id of ids) {
+        const m = members.get(id);
+        if (m && m.name === name) return true;
+      }
+      return false;
+    },
+
     async listMembers(teamId: string): Promise<TeamMember[]> {
       const ids = membersByTeam.get(teamId);
       if (!ids) return [];
@@ -134,27 +146,67 @@ export function createInMemoryTeamRepository(): TeamRepository {
       member.status = status;
     },
 
+    // ── Stream liveness ──
+    //
+    // Parallel state to the PG impl — not surfaced on the TeamMember type
+    // (it's a server-side runtime detail), kept in a sidecar Map keyed by
+    // memberId. Desktop / test environments where this repo is used are
+    // single-process and don't actually run a reaper, but the methods need
+    // to exist so the TeamRepository interface is satisfied uniformly.
+
+    async claimMemberStream(memberId: string, runId: string): Promise<boolean> {
+      if (!members.has(memberId)) return false;
+      streamClaims.set(memberId, { runId, heartbeatAt: Date.now() });
+      return true;
+    },
+
+    async heartbeatMember(memberId: string, runId: string): Promise<boolean> {
+      const claim = streamClaims.get(memberId);
+      if (!claim || claim.runId !== runId) return false;
+      claim.heartbeatAt = Date.now();
+      return true;
+    },
+
+    async releaseMemberStream(memberId: string, runId: string): Promise<void> {
+      const claim = streamClaims.get(memberId);
+      if (!claim || claim.runId !== runId) return;
+      streamClaims.delete(memberId);
+    },
+
+    async listStaleStreams(staleBefore: Date): Promise<Array<{ teamId: string; memberId: string; runId: string }>> {
+      const cutoff = staleBefore.getTime();
+      const out: Array<{ teamId: string; memberId: string; runId: string }> = [];
+      for (const [memberId, claim] of streamClaims) {
+        if (claim.heartbeatAt >= cutoff) continue;
+        const member = members.get(memberId);
+        if (!member) continue;
+        const t = teams.get(member.teamId);
+        if (!t || t.status !== "active") continue;
+        out.push({ teamId: member.teamId, memberId, runId: claim.runId });
+      }
+      return out;
+    },
+
+    async forceReleaseAllStreams(): Promise<number> {
+      const before = streamClaims.size;
+      streamClaims.clear();
+      return before;
+    },
+
     // ── Team Tasks ──
 
     async createTask(teamId: string, input: CreateTeamTaskInput): Promise<TeamTask> {
-      const hasDeps = input.dependencies && input.dependencies.length > 0;
-      // Pre-assigned + no deps → start in_progress directly. This skips the
-      // claim_task step entirely for pre-assigned work: the member just executes
-      // and calls complete_team_task. Reasoning: pre-assigning is already a
-      // commitment by Lead; the two-step (claimable → claim → in_progress)
-      // flow only matters for free-claim tasks where multiple members compete.
-      const preAssignedReady = !hasDeps && !!input.assignedTo;
-      const now = Date.now();
+      // Status is always provisional — coordinator calls refreshTaskStatuses
+      // right after createTask to compute the real status from dependencies.
       const task: TeamTask = {
         id: randomUUID(),
         teamId,
         title: input.title,
         prompt: input.prompt,
-        status: hasDeps ? "pending" : preAssignedReady ? "in_progress" : "claimable",
+        status: "pending",
         assignedTo: input.assignedTo,
         dependencies: input.dependencies ?? [],
-        createdAt: now,
-        ...(preAssignedReady && { claimedAt: now }),
+        createdAt: Date.now(),
       };
       tasks.set(task.id, task);
       getOrCreateSet(tasksByTeam, teamId).add(task.id);
@@ -163,6 +215,17 @@ export function createInMemoryTeamRepository(): TeamRepository {
 
     async getTask(taskId: string): Promise<TeamTask | null> {
       return tasks.get(taskId) ?? null;
+    },
+
+    async getInProgressTaskByMember(teamId: string, memberId: string): Promise<TeamTask | null> {
+      const ids = tasksByTeam.get(teamId);
+      if (!ids) return null;
+      for (const id of ids) {
+        const t = tasks.get(id);
+        if (!t) continue;
+        if (t.assignedTo === memberId && t.status === "in_progress") return { ...t };
+      }
+      return null;
     },
 
     async listTasks(teamId: string): Promise<TeamTask[]> {
@@ -205,6 +268,15 @@ export function createInMemoryTeamRepository(): TeamRepository {
       return { ...task };
     },
 
+    async cancelTask(taskId: string, reason: string): Promise<TeamTask> {
+      const task = tasks.get(taskId);
+      if (!task) throw new Error(`Team task "${taskId}" not found`);
+      task.status = "cancelled";
+      task.failureReason = reason;
+      task.failedAt = Date.now();
+      return { ...task };
+    },
+
     async listOpenTasksByAssignee(teamId: string, memberId: string): Promise<TeamTask[]> {
       const ids = tasksByTeam.get(teamId);
       if (!ids) return [];
@@ -220,10 +292,10 @@ export function createInMemoryTeamRepository(): TeamRepository {
       return open;
     },
 
-    // ── Mail (inter-member async communication) ──
+    // ── Messages (inter-member async communication) ──
 
-    async sendMail(teamId: string, from: string, input: SendTeamMailInput): Promise<TeamMail> {
-      const mail: TeamMail = {
+    async sendMessage(teamId: string, from: string, input: SendTeamMessageInput): Promise<TeamMessage> {
+      const message: TeamMessage = {
         id: randomUUID(),
         teamId,
         from,
@@ -231,49 +303,49 @@ export function createInMemoryTeamRepository(): TeamRepository {
         content: input.content,
         createdAt: Date.now(),
       };
-      mails.set(mail.id, mail);
-      getOrCreateSet(mailsByTeam, teamId).add(mail.id);
-      return mail;
+      messages.set(message.id, message);
+      getOrCreateSet(messagesByTeam, teamId).add(message.id);
+      return message;
     },
 
-    async consumeMail(teamId: string, memberId: string): Promise<TeamMail[]> {
-      const ids = mailsByTeam.get(teamId);
+    async consumeMessages(teamId: string, memberId: string): Promise<TeamMessage[]> {
+      const ids = messagesByTeam.get(teamId);
       if (!ids) return [];
 
-      // Coordinator already splits broadcasts into per-recipient mails,
-      // so we only match on mail.to === memberId.
-      const result: TeamMail[] = [];
+      // Coordinator already splits broadcasts into per-recipient messages,
+      // so we only match on message.to === memberId.
+      const result: TeamMessage[] = [];
       for (const id of ids) {
-        const mail = mails.get(id);
-        if (!mail) continue;
-        if (!mail.readAt && mail.to === memberId && mail.from !== memberId) {
-          mail.readAt = Date.now();
-          result.push({ ...mail });
+        const message = messages.get(id);
+        if (!message) continue;
+        if (!message.readAt && message.to === memberId && message.from !== memberId) {
+          message.readAt = Date.now();
+          result.push({ ...message });
         }
       }
       return result;
     },
 
-    async countPendingMail(teamId: string, memberId: string): Promise<number> {
-      const ids = mailsByTeam.get(teamId);
+    async countPendingMessages(teamId: string, memberId: string): Promise<number> {
+      const ids = messagesByTeam.get(teamId);
       if (!ids) return 0;
       let count = 0;
       for (const id of ids) {
-        const mail = mails.get(id);
-        if (mail && !mail.readAt && mail.to === memberId && mail.from !== memberId) {
+        const message = messages.get(id);
+        if (message && !message.readAt && message.to === memberId && message.from !== memberId) {
           count++;
         }
       }
       return count;
     },
 
-    async countAllPendingMail(teamId: string): Promise<number> {
-      const ids = mailsByTeam.get(teamId);
+    async countAllPendingMessages(teamId: string): Promise<number> {
+      const ids = messagesByTeam.get(teamId);
       if (!ids) return 0;
       let count = 0;
       for (const id of ids) {
-        const mail = mails.get(id);
-        if (mail && !mail.readAt) count++;
+        const message = messages.get(id);
+        if (message && !message.readAt) count++;
       }
       return count;
     },

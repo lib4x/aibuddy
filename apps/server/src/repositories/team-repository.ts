@@ -2,11 +2,11 @@
  * PG TeamRepository — PostgreSQL implementation of the TeamRepository interface.
  */
 
-import { and, count, desc, eq, inArray, isNull, or } from "drizzle-orm";
+import { and, count, desc, eq, inArray, isNotNull, isNull, lt, or } from "drizzle-orm";
 
 import type {
   CreateTeamTaskInput,
-  SendTeamMailInput,
+  SendTeamMessageInput,
   SpawnMemberInput,
   TeamMemberStatus,
   TeamStatus,
@@ -17,8 +17,8 @@ import type {
 import type { FinalizeMemberMessageInput, StartMemberMessageInput, TeamRepository } from "@zapvol/backend";
 
 import type { Database } from "@/db";
-import { team, teamMail, teamMember, teamMemberMessage, teamTask } from "@/db/schemas";
-import { toTeam, toTeamMail, toTeamMember, toTeamMemberMessage, toTeamTask } from "@/mappers/team-mapper";
+import { team, teamMember, teamMemberMessage, teamMessage, teamTask } from "@/db/schemas";
+import { toTeam, toTeamMember, toTeamMemberMessage, toTeamMessage, toTeamTask } from "@/mappers/team-mapper";
 
 export function createTeamRepository(db: Database): TeamRepository {
   return {
@@ -76,6 +76,14 @@ export function createTeamRepository(db: Database): TeamRepository {
       return row ? toTeamMember(row) : null;
     },
 
+    async memberNameEverUsed(teamId, name) {
+      const [row] = await db
+        .select({ value: count() })
+        .from(teamMember)
+        .where(and(eq(teamMember.teamId, teamId), eq(teamMember.name, name)));
+      return (row?.value ?? 0) > 0;
+    },
+
     async listMembers(teamId) {
       const rows = await db.query.teamMember.findMany({
         where: eq(teamMember.teamId, teamId),
@@ -88,23 +96,97 @@ export function createTeamRepository(db: Database): TeamRepository {
       await db.update(teamMember).set({ status }).where(eq(teamMember.id, memberId));
     },
 
+    // ── Stream liveness ──
+    //
+    // All four methods write/read the (stream_run_id, heartbeat_at) pair on
+    // team_member. Keep them isolated from the status-vocabulary methods
+    // above: status is "agent's work intent" (declared to the team); run_id +
+    // heartbeat are "process liveness" (declared by the runtime to itself).
+    // Conflating the two in earlier drafts produced confusing logic ("idle"
+    // covers both alive-between-turns and stream-ended-waiting; only run_id
+    // can tell them apart at the DB level).
+
+    async claimMemberStream(memberId, runId) {
+      // No CAS condition — the in-process activeStreams map is the primary
+      // reservation; this just persists the current owner so the reaper has
+      // something to match against. If there's a stale run_id from a dead
+      // process, we overwrite it: that process is gone by definition.
+      const result = await db
+        .update(teamMember)
+        .set({ streamRunId: runId, heartbeatAt: new Date() })
+        .where(eq(teamMember.id, memberId))
+        .returning({ id: teamMember.id });
+      return result.length > 0;
+    },
+
+    async heartbeatMember(memberId, runId) {
+      // CAS by runId — only the rightful owner can bump heartbeat. If the
+      // reaper has cleared run_id (treated the stream as zombie), or a new
+      // stream has taken over, this update touches zero rows → caller learns
+      // it's been disowned and aborts.
+      const result = await db
+        .update(teamMember)
+        .set({ heartbeatAt: new Date() })
+        .where(and(eq(teamMember.id, memberId), eq(teamMember.streamRunId, runId)))
+        .returning({ id: teamMember.id });
+      return result.length > 0;
+    },
+
+    async releaseMemberStream(memberId, runId) {
+      // CAS — only clear if we're still the owner. Silent on mismatch:
+      // someone (reaper / replacement) already won and we don't want to
+      // accidentally wipe their claim.
+      await db
+        .update(teamMember)
+        .set({ streamRunId: null, heartbeatAt: null })
+        .where(and(eq(teamMember.id, memberId), eq(teamMember.streamRunId, runId)));
+    },
+
+    async listStaleStreams(staleBefore) {
+      // Active teams only — historical / completed teams can't have living
+      // streams worth recovering. role filter skips Lead (no team-execution stream).
+      const rows = await db
+        .select({
+          teamId: teamMember.teamId,
+          memberId: teamMember.id,
+          runId: teamMember.streamRunId,
+        })
+        .from(teamMember)
+        .innerJoin(team, eq(team.id, teamMember.teamId))
+        .where(
+          and(eq(team.status, "active"), isNotNull(teamMember.streamRunId), lt(teamMember.heartbeatAt, staleBefore)),
+        );
+      return rows.filter((r): r is { teamId: string; memberId: string; runId: string } => r.runId !== null);
+    },
+
+    async forceReleaseAllStreams() {
+      // Boot-time cleanup — wipe every active claim. Safe because the only
+      // processes that could legitimately hold a claim are dead by the time
+      // this runs (server startup). Returns the row count for boot logs.
+      const result = await db
+        .update(teamMember)
+        .set({ streamRunId: null, heartbeatAt: null })
+        .from(team)
+        .where(and(eq(team.id, teamMember.teamId), eq(team.status, "active"), isNotNull(teamMember.streamRunId)))
+        .returning({ id: teamMember.id });
+      return result.length;
+    },
+
     // ── Team Tasks ──
 
     async createTask(teamId, input: CreateTeamTaskInput) {
-      const hasDeps = input.dependencies && input.dependencies.length > 0;
-      // Pre-assigned + no deps → in_progress directly. See in-memory repo for rationale.
-      const preAssignedReady = !hasDeps && !!input.assignedTo;
-      const status: TeamTaskStatus = hasDeps ? "pending" : preAssignedReady ? "in_progress" : "claimable";
+      // Status is always provisional — coordinator calls refreshTaskStatuses
+      // right after createTask to compute the real status from dependencies.
+      // Default "pending" lets refreshTaskStatuses do its job uniformly.
       const [row] = await db
         .insert(teamTask)
         .values({
           teamId,
           title: input.title,
           prompt: input.prompt,
-          status,
+          status: "pending",
           assignedTo: input.assignedTo ?? null,
           dependencies: input.dependencies ?? [],
-          ...(preAssignedReady && { claimedAt: new Date() }),
         })
         .returning();
       return toTeamTask(row);
@@ -112,6 +194,13 @@ export function createTeamRepository(db: Database): TeamRepository {
 
     async getTask(taskId) {
       const row = await db.query.teamTask.findFirst({ where: eq(teamTask.id, taskId) });
+      return row ? toTeamTask(row) : null;
+    },
+
+    async getInProgressTaskByMember(teamId, memberId) {
+      const row = await db.query.teamTask.findFirst({
+        where: and(eq(teamTask.teamId, teamId), eq(teamTask.assignedTo, memberId), eq(teamTask.status, "in_progress")),
+      });
       return row ? toTeamTask(row) : null;
     },
 
@@ -171,6 +260,20 @@ export function createTeamRepository(db: Database): TeamRepository {
       return toTeamTask(row);
     },
 
+    async cancelTask(taskId, reason: string) {
+      const [row] = await db
+        .update(teamTask)
+        .set({
+          status: "cancelled",
+          failureReason: reason,
+          failedAt: new Date(),
+        })
+        .where(eq(teamTask.id, taskId))
+        .returning();
+      if (!row) throw new Error(`Team task "${taskId}" not found`);
+      return toTeamTask(row);
+    },
+
     async listOpenTasksByAssignee(teamId, memberId) {
       const rows = await db.query.teamTask.findMany({
         where: and(
@@ -183,11 +286,11 @@ export function createTeamRepository(db: Database): TeamRepository {
       return rows.map(toTeamTask);
     },
 
-    // ── Mail (inter-member async communication) ──
+    // ── Messages (inter-member async communication) ──
 
-    async sendMail(teamId, from, input: SendTeamMailInput) {
+    async sendMessage(teamId, from, input: SendTeamMessageInput) {
       const [row] = await db
-        .insert(teamMail)
+        .insert(teamMessage)
         .values({
           teamId,
           fromMemberId: from,
@@ -195,42 +298,42 @@ export function createTeamRepository(db: Database): TeamRepository {
           content: input.content,
         })
         .returning();
-      return toTeamMail(row);
+      return toTeamMessage(row);
     },
 
-    async consumeMail(teamId, memberId) {
-      // Find unread mails addressed to this member (not from self).
-      // Coordinator already splits broadcasts into per-recipient mails,
+    async consumeMessages(teamId, memberId) {
+      // Find unread messages addressed to this member (not from self).
+      // Coordinator already splits broadcasts into per-recipient messages,
       // so we only need to match on toMemberId === memberId.
-      const rows = await db.query.teamMail.findMany({
-        where: and(eq(teamMail.teamId, teamId), eq(teamMail.toMemberId, memberId), isNull(teamMail.readAt)),
+      const rows = await db.query.teamMessage.findMany({
+        where: and(eq(teamMessage.teamId, teamId), eq(teamMessage.toMemberId, memberId), isNull(teamMessage.readAt)),
         orderBy: (m, { asc }) => asc(m.createdAt),
       });
 
-      // Exclude self-sent mails (edge case: lead sends to self)
+      // Exclude self-sent messages (edge case: lead sends to self)
       const forMe = rows.filter((r) => r.fromMemberId !== memberId);
       if (forMe.length === 0) return [];
 
       // Mark as read in a single UPDATE
       const ids = forMe.map((r) => r.id);
-      await db.update(teamMail).set({ readAt: new Date() }).where(inArray(teamMail.id, ids));
+      await db.update(teamMessage).set({ readAt: new Date() }).where(inArray(teamMessage.id, ids));
 
-      return forMe.map(toTeamMail);
+      return forMe.map(toTeamMessage);
     },
 
-    async countPendingMail(teamId, memberId) {
+    async countPendingMessages(teamId, memberId) {
       const [row] = await db
         .select({ value: count() })
-        .from(teamMail)
-        .where(and(eq(teamMail.teamId, teamId), eq(teamMail.toMemberId, memberId), isNull(teamMail.readAt)));
+        .from(teamMessage)
+        .where(and(eq(teamMessage.teamId, teamId), eq(teamMessage.toMemberId, memberId), isNull(teamMessage.readAt)));
       return row?.value ?? 0;
     },
 
-    async countAllPendingMail(teamId) {
+    async countAllPendingMessages(teamId) {
       const [row] = await db
         .select({ value: count() })
-        .from(teamMail)
-        .where(and(eq(teamMail.teamId, teamId), isNull(teamMail.readAt)));
+        .from(teamMessage)
+        .where(and(eq(teamMessage.teamId, teamId), isNull(teamMessage.readAt)));
       return row?.value ?? 0;
     },
 

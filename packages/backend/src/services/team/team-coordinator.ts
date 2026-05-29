@@ -10,16 +10,16 @@
  */
 
 import {
-  TEAM_MAIL_BROADCAST,
+  TEAM_MESSAGE_BROADCAST,
   TEAM_ROLE_LEAD,
   type CompleteTeamTaskInput,
   type CreateTeamTaskInput,
-  type SendTeamMailInput,
+  type SendTeamMessageInput,
   type SpawnMemberInput,
   type Team,
-  type TeamMail,
   type TeamMember,
   type TeamMemberRole,
+  type TeamMessage,
   type TeamStatusView,
   type TeamTask,
   type TeamTaskFailureCause,
@@ -32,17 +32,11 @@ import type { TeamChangeType, TeamEventBus } from "./team-event-bus";
 
 export function createTeamCoordinator(repo: TeamRepository, bus: TeamEventBus, log: Logger) {
   // ── Event publishing ──
-  //
-  // All state-changing methods below call emitChange after a successful
-  // mutation. `waitForChange` subscribes to the same bus, so the long-poll
-  // resolves as soon as ANY mutation touches this team. Transport is owned
-  // by the injected bus — see `team-event-bus.ts` for in-memory vs future
-  // cross-process implementations.
 
   function emitChange(
     teamId: string,
     type: TeamChangeType,
-    extras?: { mailFrom?: string; mailTo?: string; taskId?: string; memberId?: string },
+    extras?: { messageFrom?: string; messageTo?: string; taskId?: string; memberId?: string },
   ): void {
     void bus.emit({ teamId, type, at: Date.now(), ...extras });
   }
@@ -52,29 +46,34 @@ export function createTeamCoordinator(repo: TeamRepository, bus: TeamEventBus, l
   async function loadStatus(teamId: string): Promise<TeamStatusView> {
     const team = await repo.getTeam(teamId);
     if (!team) throw AppError.notFound("Team not found");
-    const [members, tasks, pendingMails] = await Promise.all([
+    const [members, tasks, pendingMessages] = await Promise.all([
       repo.listMembers(teamId),
       repo.listTasks(teamId),
-      repo.countAllPendingMail(teamId),
+      repo.countAllPendingMessages(teamId),
     ]);
-    return { team, members, tasks, pendingMails };
+    return { team, members, tasks, pendingMessages };
   }
 
   /**
    * Recalculate statuses of tasks whose dependencies may have changed.
-   *  - blocked / pending → claimable, when every dep is "completed"
-   *  - claimable → blocked, when any dep is missing (not completed)
+   *  - pending / blocked → claimable, when every dep is "completed"
+   *  - pending / blocked → blocked, when any dep is missing
+   *  - claimable → blocked, when any dep is no longer completed (rare; replan path)
    *
-   * `failed` and `completed` and `in_progress` are terminal-or-active: skipped.
-   * Crucially, a `failed` dep keeps downstream `blocked` forever — the framework
-   * does NOT auto-unblock. Lead must explicitly respawn, edit deps, or accept the gap.
+   * Terminal states (in_progress, completed, failed, cancelled) are skipped.
+   * Failed/cancelled deps keep downstream `blocked` forever — Lead must replan.
    */
   async function refreshTaskStatuses(teamId: string): Promise<void> {
     const tasks = await repo.listTasks(teamId);
     const completedIds = new Set(tasks.filter((t) => t.status === "completed").map((t) => t.id));
 
     for (const task of tasks) {
-      if (task.status === "completed" || task.status === "in_progress" || task.status === "failed") {
+      if (
+        task.status === "completed" ||
+        task.status === "in_progress" ||
+        task.status === "failed" ||
+        task.status === "cancelled"
+      ) {
         continue;
       }
 
@@ -83,6 +82,8 @@ export function createTeamCoordinator(repo: TeamRepository, bus: TeamEventBus, l
       if (allDepsComplete && (task.status === "blocked" || task.status === "pending")) {
         await repo.updateTaskStatus(task.id, "claimable");
       } else if (!allDepsComplete && task.status === "claimable") {
+        await repo.updateTaskStatus(task.id, "blocked");
+      } else if (!allDepsComplete && task.status === "pending") {
         await repo.updateTaskStatus(task.id, "blocked");
       }
     }
@@ -98,15 +99,8 @@ export function createTeamCoordinator(repo: TeamRepository, bus: TeamEventBus, l
    * Reconcile a member's exit at the stream-termination boundary.
    *
    * Closes any tasks the member was holding (claimable / in_progress) as `failed`
-   * with the given cause, then sets the member's own status:
-   *  - `done`   when no tasks needed closing
-   *  - `failed` otherwise (or when cause is "errored")
-   *
-   * This is the single enforcement point of the invariant
-   *   member.status === "done"  ⇒  no in_progress / claimable task assigned to them
-   *
-   * Returns the list of task ids that were forcibly failed, so the caller can log /
-   * emit per-task events.
+   * with the given cause, then sets the member's own status. Single enforcement
+   * point of the invariant: member.status === "done" ⇒ no open tasks.
    */
   async function reconcileMemberExitInternal(
     teamId: string,
@@ -114,12 +108,9 @@ export function createTeamCoordinator(repo: TeamRepository, bus: TeamEventBus, l
     cause: TeamTaskFailureCause,
     lastAssistantSnippet?: string,
   ): Promise<{ failedTaskIds: string[] }> {
-    // Idempotent: if the member is already in a terminal state (done/failed),
-    // skip. This handles the dissolve race where both stopAllMembers' catch and
-    // coordinator.dissolveTeam call reconcile for the same member.
     const current = await repo.getMember(memberId);
     if (!current) return { failedTaskIds: [] };
-    if (current.status === "done" || current.status === "failed") {
+    if (current.status === "done" || current.status === "failed" || current.status === "cancelled") {
       return { failedTaskIds: [] };
     }
 
@@ -131,26 +122,20 @@ export function createTeamCoordinator(repo: TeamRepository, bus: TeamEventBus, l
       for (const t of openTasks) {
         await repo.failTask(t.id, cause, reason);
         failedTaskIds.push(t.id);
+        // Emit per-task so broadcastStateUpdate can fetch+forward each row;
+        // its "task_failed" branch hard-requires event.taskId and silently
+        // drops events without it.
+        emitChange(teamId, "task_failed", { taskId: t.id, memberId });
       }
-      // Downstream of these tasks stays blocked — refreshTaskStatuses skips failed deps.
-      // We still call refresh so any sibling `claimable` tasks get re-evaluated.
       await refreshTaskStatuses(teamId);
     }
 
     const memberStatus = cause === "errored" || openTasks.length > 0 ? "failed" : "done";
     await repo.updateMemberStatus(memberId, memberStatus);
+    emitChange(teamId, "member_status_changed", { memberId });
 
     if (failedTaskIds.length > 0) {
-      emitChange(teamId, "task_failed");
-      log.info("team.member.reconciled", {
-        teamId,
-        memberId,
-        cause,
-        failedTaskIds,
-        memberStatus,
-      });
-    } else {
-      emitChange(teamId, "member_status_changed");
+      log.info("team.member.reconciled", { teamId, memberId, cause, failedTaskIds, memberStatus });
     }
 
     return { failedTaskIds };
@@ -158,14 +143,85 @@ export function createTeamCoordinator(repo: TeamRepository, bus: TeamEventBus, l
 
   function buildFailureReason(cause: TeamTaskFailureCause, snippet?: string): string {
     const base: Record<TeamTaskFailureCause, string> = {
-      natural: "Member ended its turn without calling complete_team_task. Task left unresolved.",
-      maxSteps: "Member hit its step budget before calling complete_team_task. Task left unresolved.",
+      natural: "Member ended its turn without calling complete. Task left unresolved.",
+      maxSteps: "Member hit its step budget before calling complete. Task left unresolved.",
       aborted: "Member stream was aborted (team dissolved or stop requested).",
       errored: "Member stream threw an error before completing the task.",
       dissolved: "Team was dissolved while the task was still in progress.",
     };
     const trimmed = snippet?.trim().slice(0, 280);
     return trimmed ? `${base[cause]} Last message: ${trimmed}` : base[cause];
+  }
+
+  /**
+   * Cancel a member: mark member.status = "cancelled", mark all open tasks
+   * assigned to it as "cancelled", then recursively cascade cancellation to
+   * every downstream task (not yet complete) that depends on a cancelled task.
+   *
+   * Used by replan and by team dissolve's cleanup. Distinct from failed exits —
+   * cancellation is a Lead decision, not a runtime failure.
+   */
+  async function cancelMemberCascadeInternal(
+    teamId: string,
+    memberId: string,
+    reason: string,
+  ): Promise<{ cancelledTaskIds: string[] }> {
+    const member = await repo.getMember(memberId);
+    if (!member) return { cancelledTaskIds: [] };
+    if (member.status === "done" || member.status === "failed" || member.status === "cancelled") {
+      return { cancelledTaskIds: [] };
+    }
+
+    const allTasks = await repo.listTasks(teamId);
+    const cancelledIds = new Set<string>();
+
+    // 1. Cancel this member's open tasks
+    for (const t of allTasks) {
+      if (
+        t.assignedTo === memberId &&
+        (t.status === "claimable" || t.status === "in_progress" || t.status === "blocked" || t.status === "pending")
+      ) {
+        await repo.cancelTask(t.id, reason);
+        cancelledIds.add(t.id);
+        emitChange(teamId, "task_cancelled", { taskId: t.id, memberId });
+      }
+    }
+
+    // 2. Walk downstream — repeatedly mark tasks whose deps include any
+    //    cancelled task as cancelled too, until no new cancellations.
+    let changed = true;
+    while (changed) {
+      changed = false;
+      const fresh = await repo.listTasks(teamId);
+      for (const t of fresh) {
+        if (
+          t.status === "completed" ||
+          t.status === "in_progress" ||
+          t.status === "failed" ||
+          t.status === "cancelled"
+        ) {
+          continue;
+        }
+        if (t.dependencies.some((depId) => cancelledIds.has(depId))) {
+          await repo.cancelTask(t.id, `Upstream cancelled: ${reason}`);
+          cancelledIds.add(t.id);
+          // Downstream tasks may belong to OTHER members — emit per-task so
+          // broadcastStateUpdate can route the right memberId from the task row.
+          emitChange(teamId, "task_cancelled", { taskId: t.id, memberId: t.assignedTo ?? undefined });
+          changed = true;
+        }
+      }
+    }
+
+    // 3. Set member status
+    await repo.updateMemberStatus(memberId, "cancelled");
+    emitChange(teamId, "member_status_changed", { memberId });
+
+    // 4. Refresh any remaining tasks whose deps may have changed
+    await refreshTaskStatuses(teamId);
+
+    log.info("team.member.cancelled", { teamId, memberId, name: member.name, cancelledTaskIds: [...cancelledIds] });
+    return { cancelledTaskIds: [...cancelledIds] };
   }
 
   // ── Public API ──
@@ -196,9 +252,13 @@ export function createTeamCoordinator(repo: TeamRepository, bus: TeamEventBus, l
       if (!team) throw AppError.notFound("Team not found");
       assertTeamActive(team);
 
-      const existing = await repo.getMemberByName(teamId, input.name);
-      if (existing) {
-        throw AppError.conflict(`Member "${input.name}" already exists in this team`);
+      // Names are unique across the team's entire history (including cancelled / failed).
+      // Prevents the ambiguity of "is this the Auditor before or after replan?"
+      const everUsed = await repo.memberNameEverUsed(teamId, input.name);
+      if (everUsed) {
+        throw AppError.conflict(
+          `Member name "${input.name}" has already been used in this team. Pick a different name.`,
+        );
       }
 
       const member = await repo.addMember(teamId, input, modelId, role);
@@ -217,13 +277,10 @@ export function createTeamCoordinator(repo: TeamRepository, bus: TeamEventBus, l
       if (!team) throw AppError.notFound("Team not found");
       if (team.status !== "active") return;
 
-      // For every non-terminal member, reconcile their open tasks as "dissolved"
-      // and set their status to done/failed accordingly. This keeps the invariant
-      // (no member.done with open tasks) at the team-level termination boundary too.
       const members = await repo.listMembers(teamId);
       for (const member of members) {
         if (member.role === TEAM_ROLE_LEAD) continue;
-        if (member.status === "done" || member.status === "failed") continue;
+        if (member.status === "done" || member.status === "failed" || member.status === "cancelled") continue;
         await reconcileMemberExitInternal(teamId, member.id, "dissolved");
       }
 
@@ -243,12 +300,35 @@ export function createTeamCoordinator(repo: TeamRepository, bus: TeamEventBus, l
 
       const task = await repo.createTask(teamId, input);
 
-      // Resolve initial status based on dependencies
+      // Resolve initial status (claimable / blocked / pending) based on deps + assignment.
       await refreshTaskStatuses(teamId);
       const updated = await repo.getTask(task.id);
 
-      emitChange(teamId, "task_created");
-      log.info("team.task.created", { teamId, taskId: task.id, title: input.title, deps: input.dependencies });
+      // Pre-assigned + no deps → repo created as "pending", refreshTaskStatuses
+      // promoted to "claimable". For pre-assigned tasks, transition further to
+      // in_progress so the member starts executing immediately (skip the redundant
+      // claim step that would just re-do what we already know: this member owns it).
+      if (updated && updated.status === "claimable" && input.assignedTo) {
+        const claimed = await repo.updateTaskStatus(task.id, "in_progress", input.assignedTo);
+        emitChange(teamId, "task_created", { taskId: task.id });
+        log.info("team.task.created", {
+          teamId,
+          taskId: task.id,
+          title: input.title,
+          deps: input.dependencies,
+          status: claimed.status,
+        });
+        return claimed;
+      }
+
+      emitChange(teamId, "task_created", { taskId: task.id });
+      log.info("team.task.created", {
+        teamId,
+        taskId: task.id,
+        title: input.title,
+        deps: input.dependencies,
+        status: updated?.status,
+      });
       return updated ?? task;
     },
 
@@ -256,13 +336,12 @@ export function createTeamCoordinator(repo: TeamRepository, bus: TeamEventBus, l
       const task = await repo.getTask(taskId);
       if (!task) throw AppError.notFound("Team task not found");
       if (task.teamId !== teamId) throw AppError.forbidden("Task does not belong to this team");
-
       if (task.status !== "claimable") {
         throw AppError.conflict(`Task "${task.title}" is ${task.status}, not claimable`);
       }
 
       const updated = await repo.updateTaskStatus(taskId, "in_progress", memberId);
-      emitChange(teamId, "task_claimed");
+      emitChange(teamId, "task_claimed", { taskId, memberId });
       log.info("team.task.claimed", { teamId, taskId, memberId });
       return updated;
     },
@@ -274,18 +353,14 @@ export function createTeamCoordinator(repo: TeamRepository, bus: TeamEventBus, l
         throw AppError.conflict(`Task "${task.title}" is ${task.status}, not in_progress`);
       }
 
-      const updated = await repo.completeTask(taskId, {
-        summary: input.summary,
-        artifactPaths: input.artifactPaths,
-      });
+      // artifactPaths arrives ALREADY translated to parent-workspace absolute paths
+      // (the complete tool's team branch does the translation before calling here).
+      const updated = await repo.completeTask(taskId, { summary: input.summary, artifactPaths: input.artifactPaths });
 
       // Refresh: tasks blocked by this one may now become claimable
       await refreshTaskStatuses(task.teamId);
 
-      emitChange(task.teamId, "task_completed", {
-        taskId,
-        memberId: task.assignedTo,
-      });
+      emitChange(task.teamId, "task_completed", { taskId, memberId: task.assignedTo });
       log.info("team.task.completed", { teamId: task.teamId, taskId, summary: input.summary });
       return updated;
     },
@@ -295,35 +370,40 @@ export function createTeamCoordinator(repo: TeamRepository, bus: TeamEventBus, l
       return tasks.filter((t) => t.status === "claimable");
     },
 
+    async getInProgressTaskForMember(teamId: string, memberId: string): Promise<TeamTask | null> {
+      return repo.getInProgressTaskByMember(teamId, memberId);
+    },
+
+    /**
+     * Cancel a member + their open tasks + cascade downstream. Lead-initiated
+     * (via replan). Distinct from reconcileMemberExit (stream-exit / failure).
+     */
+    async cancelMemberCascade(teamId: string, memberId: string, reason: string) {
+      return cancelMemberCascadeInternal(teamId, memberId, reason);
+    },
+
     // ════════════════════════════════════════════════════════════
-    // Mail routing (inter-member async communication)
+    // Messages (inter-member async communication)
     // ════════════════════════════════════════════════════════════
 
-    async sendMail(teamId: string, from: string, input: SendTeamMailInput): Promise<TeamMail> {
+    async sendMessage(teamId: string, from: string, input: SendTeamMessageInput): Promise<TeamMessage> {
       const team = await repo.getTeam(teamId);
       if (!team) throw AppError.notFound("Team not found");
       assertTeamActive(team);
 
       const members = await repo.listMembers(teamId);
 
-      if (input.to === TEAM_MAIL_BROADCAST) {
-        // Broadcast: create a mail for each member except the sender, in parallel.
+      if (input.to === TEAM_MESSAGE_BROADCAST) {
         const recipients = members.filter((m) => m.id !== from);
         const delivered = await Promise.all(
-          recipients.map((r) => repo.sendMail(teamId, from, { to: r.id, content: input.content })),
+          recipients.map((r) => repo.sendMessage(teamId, from, { to: r.id, content: input.content })),
         );
-        emitChange(teamId, "mail_sent", { mailFrom: from, mailTo: TEAM_MAIL_BROADCAST });
-        log.info("team.mail.broadcast", { teamId, from, recipientCount: recipients.length });
-        // Return the last delivered mail for caller compatibility; broadcasts
-        // don't have a single "the mail" object, this is just a token.
+        emitChange(teamId, "message_sent", { messageFrom: from, messageTo: TEAM_MESSAGE_BROADCAST });
+        log.info("team.message.broadcast", { teamId, from, recipientCount: recipients.length });
         return delivered[delivered.length - 1]!;
       }
 
       // Resolve `to` — accept memberId OR member name (case-insensitive).
-      // Lead's initialPrompts often write `to: "Lead"` or `to: "SecurityReviewer"`
-      // (the human-readable name), not the UUID. Before this resolution, those
-      // mails used to land in the DB with an unmatched `to` string and never
-      // get delivered — silent failure. Now we throw so the caller knows.
       const toRaw = input.to.trim();
       let recipient = members.find((m) => m.id === toRaw);
       if (!recipient) {
@@ -331,20 +411,20 @@ export function createTeamCoordinator(repo: TeamRepository, bus: TeamEventBus, l
         recipient = members.find((m) => m.name.toLowerCase() === lower);
       }
       if (!recipient) {
-        const known = members.map((m) => `${m.name} (${m.id})`).join(", ");
+        const known = members.map((m) => m.name).join(", ");
         throw AppError.validation(
-          `Unknown recipient "${toRaw}". Use a memberId, a member name, or "broadcast". ` + `Known members: ${known}`,
+          `Unknown recipient "${toRaw}". Use a member name, "Lead", or "broadcast". Known members: ${known}`,
         );
       }
 
-      const mail = await repo.sendMail(teamId, from, { to: recipient.id, content: input.content });
-      emitChange(teamId, "mail_sent", { mailFrom: from, mailTo: recipient.id });
-      log.info("team.mail.sent", { teamId, from, to: recipient.id, toName: recipient.name });
-      return mail;
+      const message = await repo.sendMessage(teamId, from, { to: recipient.id, content: input.content });
+      emitChange(teamId, "message_sent", { messageFrom: from, messageTo: recipient.id });
+      log.info("team.message.sent", { teamId, from, to: recipient.id, toName: recipient.name });
+      return message;
     },
 
-    async consumeMail(teamId: string, memberId: string): Promise<TeamMail[]> {
-      return repo.consumeMail(teamId, memberId);
+    async consumeMessages(teamId: string, memberId: string): Promise<TeamMessage[]> {
+      return repo.consumeMessages(teamId, memberId);
     },
 
     // ════════════════════════════════════════════════════════════
@@ -357,6 +437,10 @@ export function createTeamCoordinator(repo: TeamRepository, bus: TeamEventBus, l
 
     async getMember(memberId: string): Promise<TeamMember | null> {
       return repo.getMember(memberId);
+    },
+
+    async getMemberByName(teamId: string, name: string): Promise<TeamMember | null> {
+      return repo.getMemberByName(teamId, name);
     },
 
     async listMembers(teamId: string): Promise<TeamMember[]> {
@@ -377,13 +461,37 @@ export function createTeamCoordinator(repo: TeamRepository, bus: TeamEventBus, l
 
     async updateMemberStatus(teamId: string, memberId: string, status: TeamMember["status"]): Promise<void> {
       await repo.updateMemberStatus(memberId, status);
-      emitChange(teamId, "member_status_changed");
+      emitChange(teamId, "member_status_changed", { memberId });
     },
 
-    /**
-     * Reconcile a member's stream exit. Single enforcement point of the invariant
-     * that no member ends in "done" with open tasks. See reconcileMemberExitInternal.
-     */
+    // ── Stream liveness ──
+    //
+    // Thin pass-through to the repository. Coordinator owns the surface so
+    // runMemberStream / reaper / recover don't need a direct repo reference
+    // (the team-execution package only ever sees coordinator). No event
+    // emission — these are runtime liveness signals, not state changes the
+    // team needs to react to.
+
+    async claimMemberStream(memberId: string, runId: string): Promise<boolean> {
+      return repo.claimMemberStream(memberId, runId);
+    },
+
+    async heartbeatMember(memberId: string, runId: string): Promise<boolean> {
+      return repo.heartbeatMember(memberId, runId);
+    },
+
+    async releaseMemberStream(memberId: string, runId: string): Promise<void> {
+      await repo.releaseMemberStream(memberId, runId);
+    },
+
+    async listStaleStreams(staleBefore: Date): Promise<Array<{ teamId: string; memberId: string; runId: string }>> {
+      return repo.listStaleStreams(staleBefore);
+    },
+
+    async forceReleaseAllStreams(): Promise<number> {
+      return repo.forceReleaseAllStreams();
+    },
+
     async reconcileMemberExit(
       teamId: string,
       memberId: string,
@@ -405,43 +513,24 @@ export function createTeamCoordinator(repo: TeamRepository, bus: TeamEventBus, l
     // Member Messages (execution records)
     // ════════════════════════════════════════════════════════════
 
-    /** Open a team_member_message row at stream start. */
     async startMemberMessage(input: Parameters<TeamRepository["startMemberMessage"]>[0]) {
       return repo.startMemberMessage(input);
     },
 
-    /** Finalize a team_member_message row at stream end (usage + parts + finish reason). */
     async finalizeMemberMessage(input: Parameters<TeamRepository["finalizeMemberMessage"]>[0]) {
       return repo.finalizeMemberMessage(input);
     },
 
-    /** Mark a team_member_message row as billed (idempotent guard for credit). */
     async markMemberMessageCreditConsumed(messageId: string): Promise<void> {
       return repo.markMemberMessageCreditConsumed(messageId);
     },
 
-    /** List a member's execution history, newest first. */
     async listMemberMessages(memberId: string, limit?: number) {
       return repo.listMemberMessages(memberId, limit);
     },
 
-    /**
-     * Full historical snapshot — used by GET /api/teams/:teamId/snapshot to
-     * hydrate the frontend store when opening a past conversation or after a
-     * page refresh. Composes the live status view with each member's
-     * persisted execution parts (team_member_message.parts) so TeamPanel's
-     * MemberStreamsFeed has data to replay.
-     *
-     * In-flight parts are NOT in this response — only finalized streams have
-     * written their parts to PG. For truly live state, the WS team:member-part
-     * channel still drives real-time updates.
-     */
     async getTeamSnapshot(teamId: string) {
       const view = await loadStatus(teamId);
-      // Cap per-member message history so a long-running team can't blow the
-      // payload size. parts jsonb can be tens of KB; 10 messages × 5 members
-      // keeps the response under ~1 MB even for verbose runs. Older history
-      // is reachable later via a paginated endpoint (TODO).
       const SNAPSHOT_MESSAGES_PER_MEMBER = 10;
       const messagesByMember = await Promise.all(
         view.members.map(async (m) => {
@@ -459,7 +548,7 @@ export function createTeamCoordinator(repo: TeamRepository, bus: TeamEventBus, l
         team: view.team,
         members: view.members,
         tasks: view.tasks,
-        pendingMails: view.pendingMails,
+        pendingMessages: view.pendingMessages,
         memberMessages: messagesByMember.flat(),
       };
     },

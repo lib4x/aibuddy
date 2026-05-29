@@ -17,11 +17,21 @@
   "completedTask": "Completed \"{{title}}\"",
   "teamDissolved": "Team dissolved",
   "teamDissolvedDone": "Team dissolved — all work finished",
-  "active": "active",
-  "done": "done",
+  "teamReplanning": "Replanning…",
+  "teamReplanNoop": "Replan: no changes",
+  "teamReplanCancelled": "Cancelled {{names}}",
+  "teamReplanAdded": "Added {{names}}",
   "memberActivity": "Member Activity",
   "steps": "steps",
   "noMemberActivity": "No activity yet for {{name}}",
+  "nowStarting": "Just started",
+  "nowStepCounter_one": "Step {{count}} · streaming…",
+  "nowStepCounter_other": "{{count}} steps · streaming…",
+  "taskBlockedHint": "Waiting on prerequisite task",
+  "taskFailedNoReason": "Failed — no detail recorded",
+  "noTasksYet": "No tasks yet",
+  "leadPlanning": "Lead is planning the work",
+  "backToList": "Back to list",
   "memberStatus": {
     "spawning": "spawning",
     "idle": "idle",
@@ -29,12 +39,11 @@
     "done": "done",
     "failed": "failed"
   },
-  "taskStatus": {
-    "pending": "pending",
-    "blocked": "blocked",
-    "claimable": "claimable",
-    "in_progress": "in progress",
-    "completed": "completed",
-    "failed": "failed"
+  "relativeTime": {
+    "justNow": "just now",
+    "secondsAgo": "{{count}}s ago",
+    "minutesAgo": "{{count}}m ago",
+    "hoursAgo": "{{count}}h ago",
+    "daysAgo": "{{count}}d ago"
   }
 }

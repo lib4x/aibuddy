@@ -90,33 +90,37 @@ export const TOOL_NAME_DRAFT_SCHEDULE = "draft_schedule" as const;
 export const TOOL_NAME_TEAM = "team" as const;
 
 /**
- * Agent Team — 5 tools shared by Lead and Member.
+ * Agent Team — 5 tools shared by Lead and Member (role enforcement inside execute).
  *
- * Role enforcement is INSIDE each tool's execute (throws on misuse), not via
- * separate Lead/Member tool sets. This keeps the tool block stable across the
- * team lifecycle so prompt-cache structure doesn't drift between roles.
+ * Design goal: minimize the LLM-facing identifier set so any model (Opus, Haiku,
+ * Gemini Flash, open-source mid-size) can call these reliably. Concretely:
+ *   - **No UUIDs ever cross the tool boundary.** Lead references members by `name`
+ *     (the unique key it picked at team_create), tasks via the same `name` (1 member
+ *     = 1 task at a time, so the member name IS the task identifier from Lead's view).
+ *   - **No `teamId` parameter.** A conversation has at most one active team
+ *     (enforced by getTeamByTaskId uniqueness), so framework infers from context.
+ *   - **DAG is declared once at team_create**, not assembled across turns.
  *
- *   team_create   — create team + spawn initial members (Lead-only at runtime)
- *   team_dissolve — tear down team + abort member streams (Lead-only at runtime)
- *   team_task     — discriminated union overwrite actions: create / claim / complete
- *                   (claim/complete are member-only; create is shared)
- *   team_status   — read a snapshot of team-wide state (members + tasks +
- *                   pendingMessages). Snapshot-only on both Lead and Member;
- *                   the cross-stream team-wake-bridge wakes the Lead when
- *                   member events warrant attention, so the in-stream
- *                   long-poll pattern (waitForChangeMs) is deprecated.
- *                   Separate from team_task because its scope is the whole team,
- *                   not a single task.
- *   team_mail     — send to member / broadcast (shared). Maps onto the
- *                   team_mail data model (async delivered communication
- *                   with from/to/readAt). The tool description still uses
- *                   "send a message" wording for natural LLM phrasing.
+ *   team_create        — Lead declares the entire DAG (members + dependsOn) in one shot.
+ *                        Returns name/status only (no UUIDs).
+ *   team_dissolve      — Lead tears down team + aborts member streams.
+ *   team_replan        — Lead's failure-recovery action: cancel members + add new ones
+ *                        (same member-centric schema as team_create.members[]).
+ *   team_status        — Snapshot of member-centric team state (each member.work
+ *                        nested). Single call per turn — second call throws.
+ *   team_send_message  — Send to a member by name / "Lead" / "broadcast". Persisted,
+ *                        fire-and-forget; recipient sees it on next prepareStep or
+ *                        gets woken via wake-bridge.
+ *
+ * Member-facing delivery is the generic `complete` tool (no team-specific complete) —
+ * `complete` execute branches on ctx.team?.memberId. From the LLM's perspective the
+ * delivery surface is unified across task subagent and team member.
  */
 export const TOOL_NAME_TEAM_CREATE = "team_create" as const;
 export const TOOL_NAME_TEAM_DISSOLVE = "team_dissolve" as const;
-export const TOOL_NAME_TEAM_TASK = "team_task" as const;
+export const TOOL_NAME_TEAM_REPLAN = "team_replan" as const;
 export const TOOL_NAME_TEAM_STATUS = "team_status" as const;
-export const TOOL_NAME_TEAM_MAIL = "team_mail" as const;
+export const TOOL_NAME_TEAM_SEND_MESSAGE = "team_send_message" as const;
 
 // ============================================================
 // 工具名称联合类型
@@ -155,9 +159,9 @@ export type ToolName =
   | typeof TOOL_NAME_TEAM
   | typeof TOOL_NAME_TEAM_CREATE
   | typeof TOOL_NAME_TEAM_DISSOLVE
-  | typeof TOOL_NAME_TEAM_TASK
+  | typeof TOOL_NAME_TEAM_REPLAN
   | typeof TOOL_NAME_TEAM_STATUS
-  | typeof TOOL_NAME_TEAM_MAIL
+  | typeof TOOL_NAME_TEAM_SEND_MESSAGE
   | typeof TOOL_NAME_WAIT_AND_RESUME
   | typeof TOOL_NAME_DRAFT_SCHEDULE;
 
@@ -456,15 +460,15 @@ export const TOOL_KEY_TO_NAMES: Record<string, readonly string[]> = {
     TOOL_NAME_KANBAN_MOVE_CARD,
   ],
   // Agent Team — 5 tool names → 1 config key. Same set for Lead and Member;
-  // role enforcement is via throws inside each tool's execute. status is its
-  // own tool (not a team_task action) because its scope is team-wide and it's
-  // the only read+blocking action — splitting keeps team_task purely write.
+  // role enforcement is via throws inside each tool's execute. Member-facing
+  // delivery uses the generic `complete` tool (branched on ctx.team?.memberId),
+  // not a team-specific complete action — keeps the LLM's delivery surface unified.
   [TOOL_NAME_TEAM]: [
     TOOL_NAME_TEAM_CREATE,
     TOOL_NAME_TEAM_DISSOLVE,
-    TOOL_NAME_TEAM_TASK,
+    TOOL_NAME_TEAM_REPLAN,
     TOOL_NAME_TEAM_STATUS,
-    TOOL_NAME_TEAM_MAIL,
+    TOOL_NAME_TEAM_SEND_MESSAGE,
   ],
   [TOOL_NAME_WAIT_AND_RESUME]: [TOOL_NAME_WAIT_AND_RESUME],
   [TOOL_NAME_DRAFT_SCHEDULE]: [TOOL_NAME_DRAFT_SCHEDULE],
