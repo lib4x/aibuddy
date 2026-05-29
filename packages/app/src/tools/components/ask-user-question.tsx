@@ -16,12 +16,21 @@ import { cn } from "@/lib/utils";
 import { MessageContent, MessageResponse } from "@/components/ai-elements/message";
 import { Shimmer } from "@/components/ai-elements/shimmer";
 import { ToolContent, ToolFooter, ToolView } from "@/components/ai-elements/tool-view";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Textarea } from "@/components/ui/textarea";
+
+function pillClassName(isChecked: boolean, disabled?: boolean) {
+  return cn(
+    "flex items-center gap-1.5 rounded-full border border-transparent px-2.5 py-1 text-xs transition-colors select-none",
+    isChecked ? "bg-foreground/10 font-medium" : "bg-foreground/5",
+    disabled && "cursor-not-allowed opacity-60",
+    !disabled && "cursor-pointer",
+    !disabled && !isChecked && "hover:bg-foreground/10",
+  );
+}
 
 /**
  * Ask User Question 工具的输出类型
@@ -81,56 +90,55 @@ function CheckboxField({
     onChange(newValues);
   };
 
+  const normalOptions = (field.options ?? []).filter((o) => !o.allowCustomInput);
+  const customOptions = (field.options ?? []).filter((o) => o.allowCustomInput);
+
   return (
     <Field className={className}>
       <FieldLabel>{field.label}</FieldLabel>
       {field.description && <FieldDescription className="text-xs">{field.description}</FieldDescription>}
 
-      <div className="flex flex-col gap-1">
-        {field.options?.map((option: FormFieldOption) => {
-          const isChecked = selectedValues.includes(option.value);
-          const isRecommended = Array.isArray(field.defaultValue)
-            ? field.defaultValue.includes(option.value)
-            : option.value === field.defaultValue;
-          const customKey = `${field.id}::${option.value}`;
-
-          return (
-            <div
-              key={option.value}
-              className={cn(
-                "flex items-center gap-2 px-2.5 py-1.5",
-                disabled ? "cursor-not-allowed opacity-70" : "cursor-pointer",
-              )}
-            >
-              <Checkbox checked={isChecked} onCheckedChange={() => handleToggle(option.value)} disabled={disabled} />
-              {option.allowCustomInput ? (
-                <input
-                  type="text"
-                  placeholder={option.label}
-                  value={customInputs[customKey] ?? ""}
-                  onChange={(e) => onCustomInputChange(customKey, e.target.value)}
-                  onFocus={() => {
-                    if (!isChecked) handleToggle(option.value);
-                  }}
-                  disabled={disabled}
-                  className={cn(
-                    "placeholder:text-muted-foreground flex-1 border-b bg-transparent text-sm transition-colors outline-none",
-                    isChecked ? "border-primary text-primary font-medium" : "border-border",
-                  )}
-                />
-              ) : (
-                <label
-                  className={cn("flex-1 cursor-pointer text-sm leading-tight", isChecked && "text-primary font-medium")}
-                  onClick={() => handleToggle(option.value)}
-                >
-                  {option.label}
-                  {isRecommended && (
-                    <Badge variant="outline" className="ml-1.5 text-xs">
-                      推荐
-                    </Badge>
-                  )}
+      <div className="space-y-2">
+        {normalOptions.length > 0 && (
+          <div className="flex flex-wrap gap-2">
+            {normalOptions.map((option: FormFieldOption) => {
+              const isChecked = selectedValues.includes(option.value);
+              const optionId = `${field.id}-${option.value}`;
+              return (
+                <label key={option.value} htmlFor={optionId} className={pillClassName(isChecked, disabled)}>
+                  <Checkbox
+                    id={optionId}
+                    checked={isChecked}
+                    onCheckedChange={() => handleToggle(option.value)}
+                    disabled={disabled}
+                  />
+                  <span>{option.label}</span>
                 </label>
-              )}
+              );
+            })}
+          </div>
+        )}
+
+        {customOptions.map((option: FormFieldOption) => {
+          const isChecked = selectedValues.includes(option.value);
+          const customKey = `${field.id}::${option.value}`;
+          return (
+            <div key={option.value} className="flex items-center gap-2 px-1">
+              <Checkbox checked={isChecked} onCheckedChange={() => handleToggle(option.value)} disabled={disabled} />
+              <input
+                type="text"
+                placeholder={option.label}
+                value={customInputs[customKey] ?? ""}
+                onChange={(e) => onCustomInputChange(customKey, e.target.value)}
+                onFocus={() => {
+                  if (!isChecked) handleToggle(option.value);
+                }}
+                disabled={disabled}
+                className={cn(
+                  "placeholder:text-muted-foreground flex-1 border-b bg-transparent text-xs transition-colors outline-none",
+                  isChecked ? "border-foreground" : "border-border",
+                )}
+              />
             </div>
           );
         })}
@@ -180,50 +188,48 @@ function RadioField({
   disabled,
   className,
 }: FieldRendererProps) {
+  const normalOptions = (field.options ?? []).filter((o) => !o.allowCustomInput);
+  const customOptions = (field.options ?? []).filter((o) => o.allowCustomInput);
+
   return (
     <Field className={className}>
       <FieldLabel>{field.label}</FieldLabel>
       {field.description && <FieldDescription className="text-xs">{field.description}</FieldDescription>}
 
-      <RadioGroup value={value as string} onValueChange={onChange} disabled={disabled} className="flex flex-col gap-1">
-        {field.options?.map((option: FormFieldOption) => {
-          const isChecked = option.value === value;
-          const isRecommended = option.value === field.defaultValue;
-          const customKey = `${field.id}::${option.value}`;
-
-          return (
-            <div key={option.value} className="flex items-center gap-2 py-1">
-              <RadioGroupItem value={option.value} id={`${field.id}-${option.value}`} />
-              {option.allowCustomInput ? (
-                <input
-                  type="text"
-                  placeholder={option.label}
-                  value={customInputs[customKey] ?? ""}
-                  onChange={(e) => onCustomInputChange(customKey, e.target.value)}
-                  onFocus={() => onChange(option.value)}
-                  disabled={disabled}
-                  className={cn(
-                    "placeholder:text-muted-foreground flex-1 border-b bg-transparent text-sm transition-colors outline-none",
-                    isChecked ? "border-primary text-primary font-medium" : "border-border",
-                  )}
-                />
-              ) : (
-                <label
-                  htmlFor={`${field.id}-${option.value}`}
-                  className={cn(
-                    "flex-1 text-sm leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70",
-                    disabled ? "cursor-not-allowed" : "cursor-pointer",
-                    isChecked && "text-primary font-medium",
-                  )}
-                >
-                  {option.label}
-                  {isRecommended && (
-                    <Badge variant="outline" className="ml-1.5 text-xs">
-                      推荐
-                    </Badge>
-                  )}
+      <RadioGroup value={value as string} onValueChange={onChange} disabled={disabled} className="space-y-2">
+        {normalOptions.length > 0 && (
+          <div className="flex flex-wrap gap-2">
+            {normalOptions.map((option: FormFieldOption) => {
+              const isChecked = option.value === value;
+              const optionId = `${field.id}-${option.value}`;
+              return (
+                <label key={option.value} htmlFor={optionId} className={pillClassName(isChecked, disabled)}>
+                  <RadioGroupItem value={option.value} id={optionId} />
+                  <span>{option.label}</span>
                 </label>
-              )}
+              );
+            })}
+          </div>
+        )}
+
+        {customOptions.map((option: FormFieldOption) => {
+          const isChecked = option.value === value;
+          const customKey = `${field.id}::${option.value}`;
+          return (
+            <div key={option.value} className="flex items-center gap-2 px-1">
+              <RadioGroupItem value={option.value} id={`${field.id}-${option.value}`} />
+              <input
+                type="text"
+                placeholder={option.label}
+                value={customInputs[customKey] ?? ""}
+                onChange={(e) => onCustomInputChange(customKey, e.target.value)}
+                onFocus={() => onChange(option.value)}
+                disabled={disabled}
+                className={cn(
+                  "placeholder:text-muted-foreground flex-1 border-b bg-transparent text-xs transition-colors outline-none",
+                  isChecked ? "border-foreground" : "border-border",
+                )}
+              />
             </div>
           );
         })}

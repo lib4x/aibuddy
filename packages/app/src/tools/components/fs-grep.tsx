@@ -1,6 +1,6 @@
 "use client";
 
-import { FileSearch, FileText, SearchX } from "lucide-react";
+import { FileText, SearchX } from "lucide-react";
 
 import type { ToolComponentProps } from "@zapvol/common";
 import type { FsGrepInput, FsGrepOutput } from "@zapvol/common/tools/filesystem.tool";
@@ -8,6 +8,7 @@ import type { FsGrepInput, FsGrepOutput } from "@zapvol/common/tools/filesystem.
 import { cn } from "@/lib/utils";
 import {
   ToolBarHeader,
+  ToolErrorEmpty,
   ToolHeaderSearch,
   ToolRoot,
   ToolScrollArea,
@@ -24,7 +25,7 @@ export default function FsGrep({ part }: ToolComponentProps<FsGrepOutput>) {
   return (
     <ToolRoot>
       <ToolBarHeader state={part.state}>
-        <ToolHeaderSearch query={input?.pattern} mono icon={<FileSearch className="size-3.5" />} />
+        <ToolHeaderSearch query={input?.pattern} mono />
       </ToolBarHeader>
 
       <ToolScrollArea>
@@ -75,11 +76,7 @@ export default function FsGrep({ part }: ToolComponentProps<FsGrepOutput>) {
             </EmptyHeader>
           </Empty>
         ) : part.state === "output-error" ? (
-          <div className="p-4">
-            <div className="bg-destructive/10 text-destructive border-destructive/20 rounded-md border p-3 text-sm">
-              Search failed
-            </div>
-          </div>
+          <ToolErrorEmpty part={part} title="Grep failed" />
         ) : null}
       </ToolScrollArea>
 
@@ -131,14 +128,14 @@ function GrepContentResults({ matches, pattern }: { matches: GrepMatch[]; patter
           <div className="bg-muted/20 flex items-center gap-1.5 px-3 py-1.5">
             <FileText className="text-muted-foreground size-3.5 shrink-0" />
             <span className="min-w-0 truncate font-mono text-xs font-medium">{file}</span>
-            <span className="text-muted-foreground/60 ml-auto shrink-0 text-[10px]">
+            <span className="text-muted-foreground/60 text-2xs ml-auto shrink-0">
               {fileMatches.length} match{fileMatches.length > 1 ? "es" : ""}
             </span>
           </div>
           {/* Match lines */}
           {fileMatches.map((m, idx) => (
             <div key={idx} className="hover:bg-muted/20 flex transition-colors">
-              <span className="text-muted-foreground/40 w-12 shrink-0 py-0.5 pr-2 text-right font-mono text-[11px] select-none">
+              <span className="text-muted-foreground/40 text-2xs w-12 shrink-0 py-0.5 pr-2 text-right font-mono select-none">
                 {m.line}
               </span>
               <span className="min-w-0 flex-1 overflow-hidden py-0.5 pr-3 font-mono text-xs break-all whitespace-pre-wrap">

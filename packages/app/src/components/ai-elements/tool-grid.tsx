@@ -56,7 +56,7 @@ export function ToolGridBody({
   return (
     <div className={className}>
       <div className="grid grid-cols-2 gap-1.5">{cells}</div>
-      {summary && <p className="text-muted-foreground/70 mt-2 text-right text-[11px] leading-snug">{summary}</p>}
+      {summary && <p className="text-muted-foreground/70 text-2xs mt-2 text-right leading-snug">{summary}</p>}
     </div>
   );
 }

@@ -1,12 +1,11 @@
 "use client";
 
-import { File } from "lucide-react";
-
 import type { ToolComponentProps } from "@zapvol/common";
 import type { FsReadFileInput, FsReadFileOutput } from "@zapvol/common/tools/filesystem.tool";
 
-import { formatBytes, getLanguageByPath, isRenderablePath } from "@/lib/utils";
+import { cn, formatBytes, getLanguageByPath, isRenderablePath } from "@/lib/utils";
 import {
+  getPartErrorText,
   ToolBarHeader,
   ToolHeaderPath,
   ToolRoot,
@@ -16,6 +15,40 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 
 const SKELETON_WIDTHS = [72, 45, 85, 60, 38, 90, 55, 68];
+
+/**
+ * 行号 + 单行文本的统一渲染器。
+ * 所有状态（success / binary / error）共用同一个 line-numbered viewer 壳子，
+ * 只换"行内容"和文字 tone —— 容器形态保持一致，避免 error 飘成异类 pill。
+ */
+function LinedText({
+  lines,
+  startLine = 1,
+  tone = "default",
+}: {
+  lines: string[];
+  startLine?: number;
+  tone?: "default" | "muted" | "error";
+}) {
+  return (
+    <div className="font-mono text-xs leading-5">
+      {lines.map((line, i) => (
+        <div key={i} className="hover:bg-muted/30 flex">
+          <span className="text-muted-foreground/40 w-12 shrink-0 pr-3 text-right select-none">{startLine + i}</span>
+          <span
+            className={cn(
+              "min-w-0 flex-1 pr-4 break-all whitespace-pre-wrap",
+              tone === "error" && "text-destructive",
+              tone === "muted" && "text-muted-foreground/70 italic",
+            )}
+          >
+            {line || " "}
+          </span>
+        </div>
+      ))}
+    </div>
+  );
+}
 
 export const FsReadFileComponent = ({ part }: ToolComponentProps<FsReadFileOutput>) => {
   const input = part.input as FsReadFileInput | undefined;
@@ -45,28 +78,17 @@ export const FsReadFileComponent = ({ part }: ToolComponentProps<FsReadFileOutpu
             ))}
           </div>
         ) : data && isRenderablePath(data.path) ? (
-          <div className="font-mono text-xs leading-5">
-            {data.content.split("\n").map((line, i) => (
-              <div key={i} className="hover:bg-muted/30 flex">
-                <span className="text-muted-foreground/40 w-12 shrink-0 pr-3 text-right select-none">
-                  {startLine + i}
-                </span>
-                <span className="min-w-0 flex-1 pr-4 break-all whitespace-pre-wrap">{line || " "}</span>
-              </div>
-            ))}
-          </div>
+          <LinedText lines={data.content.split("\n")} startLine={startLine} />
         ) : data ? (
-          <div className="flex h-full flex-col items-center justify-center gap-2 p-10">
-            <File className="text-muted-foreground size-12 opacity-30" />
-            <span className="text-sm font-medium">{data.path?.split(".").pop()?.toUpperCase()} File</span>
-            <span className="text-muted-foreground text-xs">Binary content - direct preview not available</span>
-          </div>
+          <LinedText
+            lines={[
+              `Binary ${data.path?.split(".").pop()?.toUpperCase() ?? ""} file`,
+              "Preview not available — download or open externally to view.",
+            ]}
+            tone="muted"
+          />
         ) : part.state === "output-error" ? (
-          <div className="p-4">
-            <div className="bg-destructive/10 text-destructive border-destructive/20 rounded-md border p-3 text-sm">
-              Failed to read file
-            </div>
-          </div>
+          <LinedText lines={(getPartErrorText(part) ?? "Failed to read file").split("\n")} tone="error" />
         ) : null}
       </ToolScrollArea>
 

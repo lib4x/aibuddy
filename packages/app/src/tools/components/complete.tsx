@@ -11,6 +11,7 @@ import { cn } from "@/lib/utils";
 import type { AttachmentData } from "@/components/ai-elements/attachments";
 import { Attachment, AttachmentInfo, AttachmentPreview, Attachments } from "@/components/ai-elements/attachments";
 import { Shimmer } from "@/components/ai-elements/shimmer";
+import { getPartErrorText } from "@/components/ai-elements/tool-view";
 import { getAuthToken } from "@/api/auth-token";
 
 const EXT_MEDIA_TYPE_MAP: Record<string, string> = {
@@ -127,20 +128,6 @@ const PathSkeleton = ({ count }: { count: number }) => (
     ))}
   </Attachments>
 );
-
-/**
- * 从 part 中解析出可展示的错误文案（与 AI SDK 约定：output-error 时可能有 errorText）
- */
-function getPartErrorText(part: ToolInlineComponentProps["part"]): string | undefined {
-  const p = part as { errorText?: string; error?: unknown };
-  if (typeof p.errorText === "string" && p.errorText.trim()) return p.errorText.trim();
-  if (p.error != null) {
-    if (typeof p.error === "string") return p.error;
-    if (p.error instanceof Error) return p.error.message;
-    if (typeof (p.error as { message?: string })?.message === "string") return (p.error as { message: string }).message;
-  }
-  return undefined;
-}
 
 /**
  * Complete 错误反馈组件 - 用于 output-error / output-denied 状态，展示真实错误信息
@@ -261,8 +248,8 @@ export const CompleteInlineComponent = ({ part }: ToolInlineComponentProps) => {
                   >
                     <AttachmentPreview className="[&>svg]:text-muted-foreground! size-4 shrink-0 bg-transparent!" />
                     <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-                      <AttachmentInfo showMediaType={false} className="text-[12px] leading-tight font-medium" />
-                      <span className="text-muted-foreground text-[11px] leading-tight">
+                      <AttachmentInfo showMediaType={false} className="text-xs leading-tight font-medium" />
+                      <span className="text-muted-foreground text-2xs leading-tight">
                         {formatFileSize(artifact.size)}
                         {artifact.modifiedAt != null && (
                           <>

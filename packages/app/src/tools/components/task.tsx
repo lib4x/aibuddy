@@ -201,7 +201,7 @@ export const TaskComponent = ({
       {(isRunning || part.state === "output-available") && (
         <ToolStatusBar>
           {isRunning ? (
-            <Shimmer as="span" className="text-[11px]">
+            <Shimmer as="span" className="text-2xs">
               {t("tools.task.running")}
             </Shimmer>
           ) : (

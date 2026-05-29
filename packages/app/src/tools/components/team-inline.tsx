@@ -1,114 +1,19 @@
 "use client";
 
-import { useEffect } from "react";
-import { CheckCircle, ListPlus, MessageSquare, Square, Zap } from "lucide-react";
+import type React from "react";
+import { ClipboardPlus, MessageSquare, Square } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import type { ToolInlineComponentProps } from "@zapvol/common";
-import type {
-  TeamDissolveOutput,
-  TeamMailInput,
-  TeamTaskClaimOutput,
-  TeamTaskCompleteOutput,
-  TeamTaskCreateOutput,
-  TeamTaskInput,
-} from "@zapvol/common/tools/team.tool";
+import type { TeamReplanInput, TeamReplanOutput, TeamSendMessageInput } from "@zapvol/common/tools/team.tool";
 
 import { truncate } from "@/lib/utils";
 import { ToolCompactRow } from "@/components/ai-elements/tool-compact-row";
-import { useTeamActions } from "@/stores/team-store";
 
-// ── team_task action=create ──
-
-function TeamTaskCreateInline({ part }: ToolInlineComponentProps) {
-  const { t } = useTranslation("team");
-  const output = part.output as TeamTaskCreateOutput | undefined;
-  // TeamTaskInput is a flat object with `action: "create" | "claim" | "complete"`
-  // (NOT a discriminated union — Extract<...> on a flat type returns `never`).
-  // Dispatcher above already gated on action === "create", so cast directly.
-  const input = part.input as TeamTaskInput | undefined;
-  const title = output?.title ?? input?.title ?? "task";
-
-  const { addTask } = useTeamActions();
-  useEffect(() => {
-    if (!output || !input?.teamId) return;
-    addTask(input.teamId, {
-      id: output.taskId,
-      title: output.title,
-      status: output.status as "pending" | "blocked" | "claimable",
-    });
-  }, [output?.taskId, input?.teamId, addTask]);
-
-  return (
-    <ToolCompactRow
-      part={part}
-      icon={<ListPlus className="size-3.5" />}
-      primary={t("createdTask", { title })}
-      secondary={output?.status ? t(`taskStatus.${output.status}` as const) : undefined}
-    />
-  );
-}
-
-// ── team_task action=claim ──
-
-function TeamTaskClaimInline({ part }: ToolInlineComponentProps) {
-  const { t } = useTranslation("team");
-  const output = part.output as TeamTaskClaimOutput | undefined;
-  const title = output?.title ?? "task";
-
-  return (
-    <ToolCompactRow
-      part={part}
-      icon={<Zap className="size-3.5" />}
-      iconColor="text-amber-500"
-      primary={t("claimedTask", { title })}
-    />
-  );
-}
-
-// ── team_task action=complete ──
-
-function TeamTaskCompleteInline({ part }: ToolInlineComponentProps) {
-  const { t } = useTranslation("team");
-  const output = part.output as TeamTaskCompleteOutput | undefined;
-  const title = output?.title ?? "task";
-
-  return (
-    <ToolCompactRow
-      part={part}
-      icon={<CheckCircle className="size-3.5" />}
-      iconColor="text-emerald-500"
-      primary={t("completedTask", { title })}
-    />
-  );
-}
-
-// ── team_task (dispatcher) — switches on input.action ──
-//
-// All 3 write actions (create | claim | complete) share the same tool slot in
-// the model's tool block (cache-stable). Rendering branches here so each variant
-// gets its own visual treatment. Status is a separate tool (team_status) — not
-// in this dispatcher. When `input.action` is missing (e.g. mid-input-streaming,
-// before the action key has been parsed), fall back to a generic "team task" row.
-
-export function TeamTaskInline(props: ToolInlineComponentProps) {
-  const action = (props.part.input as { action?: string } | undefined)?.action;
-  switch (action) {
-    case "create":
-      return <TeamTaskCreateInline {...props} />;
-    case "claim":
-      return <TeamTaskClaimInline {...props} />;
-    case "complete":
-      return <TeamTaskCompleteInline {...props} />;
-    default:
-      return <ToolCompactRow part={props.part} icon={<ListPlus className="size-3.5" />} primary="team task" />;
-  }
-}
-
-// ── team_mail ──
+// ── team_send_message ──
 
 export function TeamMessageInline({ part }: ToolInlineComponentProps) {
-  const input = part.input as TeamMailInput | undefined;
+  const input = part.input as TeamSendMessageInput | undefined;
   const to = input?.to ?? "member";
   const content = input?.content ?? "";
   const target = to === "broadcast" ? "all" : to.slice(0, 8);
@@ -120,7 +25,7 @@ export function TeamMessageInline({ part }: ToolInlineComponentProps) {
       iconColor="text-blue-500"
       primary={
         <>
-          <span className="font-mono text-[10px]">{target}</span>
+          <span className="text-2xs font-mono">{target}</span>
           <span className="text-muted-foreground ml-1.5 italic">“{truncate(content, 60)}”</span>
         </>
       }
@@ -129,24 +34,72 @@ export function TeamMessageInline({ part }: ToolInlineComponentProps) {
 }
 
 // ── team_dissolve ──
+// Dissolve handling in the team store now fires from WS team:state-update events
+// rather than tool-card side-effects.
 
 export function TeamDissolveInline({ part }: ToolInlineComponentProps) {
   const { t } = useTranslation("team");
-  const input = part.input as { teamId?: string } | undefined;
-  const output = part.output as TeamDissolveOutput | undefined;
-
-  const { dissolveTeam } = useTeamActions();
-  useEffect(() => {
-    const teamId = output?.teamId ?? input?.teamId;
-    if (!teamId || part.state !== "output-available") return;
-    dissolveTeam(teamId);
-  }, [output?.teamId, input?.teamId, part.state, dissolveTeam]);
 
   return (
     <ToolCompactRow
       part={part}
       icon={<Square className="size-3.5" />}
-      primary={output?.status === "completed" ? t("teamDissolvedDone") : t("teamDissolved")}
+      primary={part.state === "output-available" ? t("teamDissolvedDone") : t("teamDissolved")}
+    />
+  );
+}
+
+// ── team_replan ──
+//
+// Lead's atomic "cancel some, add some" failure-recovery action. Renders a
+// single-line summary of the operation in three states:
+//   in-flight     → "Replanning…" (icon-only intent)
+//   completed     → "Cancelled A, B · Added C" (concrete counts + first names)
+//   nothing to do → "Replan: no-op" (defensive — coordinator rejects empty input
+//                    so this shouldn't fire, but the render path stays safe)
+//
+// We deliberately don't show the prompts / dependsOn of added members here —
+// inline is the compact surface (tier T1). The full cancel/add plan lives in
+// the parent team_create card's state which re-renders from WS events.
+
+function joinNames(names: string[] | undefined, max = 2): string | null {
+  if (!names || names.length === 0) return null;
+  if (names.length <= max) return names.join(", ");
+  return `${names.slice(0, max).join(", ")} +${names.length - max}`;
+}
+
+export function TeamReplanInline({ part }: ToolInlineComponentProps) {
+  const { t } = useTranslation("team");
+  const input = part.input as TeamReplanInput | undefined;
+  const output = part.state === "output-available" ? (part.output as TeamReplanOutput | undefined) : undefined;
+
+  // Prefer the output names (authoritative — coordinator may have normalized
+  // them) over input names while still streaming.
+  const cancelled = joinNames(output?.cancelled ?? input?.cancel);
+  const added = joinNames(output?.added ?? input?.add?.map((m) => m.name));
+
+  let primary: React.ReactNode;
+  if (part.state !== "output-available") {
+    primary = t("teamReplanning", { defaultValue: "Replanning…" });
+  } else if (!cancelled && !added) {
+    primary = t("teamReplanNoop", { defaultValue: "Replan: no changes" });
+  } else {
+    const segments: string[] = [];
+    if (cancelled) {
+      segments.push(t("teamReplanCancelled", { names: cancelled, defaultValue: "Cancelled {{names}}" }));
+    }
+    if (added) {
+      segments.push(t("teamReplanAdded", { names: added, defaultValue: "Added {{names}}" }));
+    }
+    primary = segments.join(" · ");
+  }
+
+  return (
+    <ToolCompactRow
+      part={part}
+      icon={<ClipboardPlus className="size-3.5" />}
+      iconColor="text-amber-500"
+      primary={primary}
     />
   );
 }

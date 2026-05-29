@@ -31,6 +31,11 @@ export function TeamStatusInline({ part }: ToolInlineComponentProps) {
   const isLoading = part.state === "input-streaming" || part.state === "input-available";
 
   // Side effect: refresh store with latest data (Team Card consumes this).
+  //
+  // Output shape is member-centric (each member.work nests its current/most-recent
+  // task). We flatten to the store's separate members[] + tasks[] for store
+  // continuity — UI components were written against that shape, and WS
+  // state-update events still arrive per-task.
   const { updateTeam } = useTeamActions();
   useEffect(() => {
     if (!output) return;
@@ -42,16 +47,18 @@ export function TeamStatusInline({ part }: ToolInlineComponentProps) {
         name: m.name,
         agentType: m.agentType,
         status: m.status as TeamMemberState["status"],
-        currentTaskId: m.currentTaskId,
+        currentTaskId: m.work?.status === "in_progress" ? m.work.taskId : undefined,
       })),
-      tasks: output.tasks.map((task) => ({
-        id: task.id,
-        title: task.title,
-        status: task.status as TeamTaskState["status"],
-        assignedTo: task.assignedTo,
-        resultSummary: task.resultSummary,
-        failureReason: task.failureReason,
-      })),
+      tasks: output.members
+        .filter((m) => m.work)
+        .map((m) => ({
+          id: m.work!.taskId,
+          title: m.work!.title,
+          status: m.work!.status as TeamTaskState["status"],
+          assignedTo: m.id,
+          resultSummary: m.work!.summary,
+          failureReason: m.work!.failureReason,
+        })),
       pendingMessages: output.pendingMessages,
     });
   }, [output?.teamId, output?.status, output?.pendingMessages, updateTeam]);

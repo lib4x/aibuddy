@@ -162,29 +162,5 @@ export function useTaskMessageParts(messages: ZapvolMessage[]): TaskMessagesResu
   );
 }
 
-// ─── 面板/弹窗流式 input 穿透 ─────────────────────────────────
-
-/**
- * �� input-streaming 期间获取最新的 part 引用。
- */
-export function resolveLivePart(
-  cachedPart: ZapvolToolPart | undefined,
-  messages: ZapvolMessage[],
-): ZapvolToolPart | undefined {
-  if (!cachedPart) return undefined;
-  if ((cachedPart as ToolPartWithState).state !== "input-streaming") return cachedPart;
-
-  const targetId = cachedPart.toolCallId;
-  for (let i = messages.length - 1; i >= 0; i--) {
-    const msg = messages[i];
-    if (msg.role !== "assistant") continue;
-    for (let j = msg.parts.length - 1; j >= 0; j--) {
-      const p = msg.parts[j];
-      if (isToolUIPart(p) && p.toolCallId === targetId) {
-        return p as ZapvolToolPart;
-      }
-    }
-    break;
-  }
-  return cachedPart;
-}
+// Re-export shared resolveLivePart for backward compat with task-side imports.
+export { resolveLivePart } from "@/hooks/use-tool-panel-entries";

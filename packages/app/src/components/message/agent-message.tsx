@@ -1,16 +1,14 @@
-import { Fragment, memo, useMemo } from "react";
-import { isReasoningUIPart, isTextUIPart } from "ai";
-import { AlertCircle } from "lucide-react";
+import { memo, useMemo } from "react";
 
 import type { MessageData, ToolComponentProps, ZapvolMessage, ZapvolMessagePart } from "@zapvol/common";
 
 import { Message, MessageBranch, MessageBranchContent } from "@/components/ai-elements/message";
-import { ChainBridge } from "@/components/ai-elements/queue";
-import { findStageChainStart, useAgentMessage } from "@/hooks/use-agent-message";
+import { findStageChainEnd, findStageChainStart, useAgentMessage } from "@/hooks/use-agent-message";
 
 import { AgentThinkingIndicator } from "./agent-thinking-indicator";
+import { MessageBody } from "./message-body";
 import { MessageFooter } from "./message-footer";
-import { MessagePart } from "./message-part";
+import { MessageStatusBlock } from "./message-status-block";
 
 // ============================================================================
 // AgentMessage — 渲染单条消息
@@ -89,31 +87,29 @@ function AgentMessageView({
   // 第一个 write_todos 之后的 text/reasoning 套 ChainBridge 补虚线，保持 stage chain 视觉连贯。
   // 不再判定 idx < last：会让流式中"紧贴当前 stage 之后的叙述"短暂没缩进，下一 stage 到达时突然跳。
   const chainStart = useMemo(() => findStageChainStart(parts), [parts]);
+  // 当最后一个 write_todos 全部 done 时，给 chain 收个尾——此后的 text/tool/text 是
+  // post-completion 内容（complete 工具 + 收尾感言），不再走 ChainBridge 视觉嵌套。
+  const chainEnd = useMemo(() => findStageChainEnd(parts), [parts]);
 
   return (
     <MessageBranch defaultBranch={0} key={message.id}>
       <MessageBranchContent>
         <Message from={message.role as "user" | "assistant"} key={message.id}>
           <div className="flex flex-col gap-1.5 px-1 py-1 text-sm">
-            {parts.map((part: ZapvolMessagePart, i: number) => {
-              const isNarrative = isTextUIPart(part) || isReasoningUIPart(part);
-              const inChain = isNarrative && chainStart !== -1 && i > chainStart;
-              const partNode = (
-                <MessagePart
-                  part={part}
-                  role={message.role as "user" | "assistant"}
-                  isStreaming={isActiveStream}
-                  addToolOutput={addToolOutput}
-                  addToolApprovalResponse={addToolApprovalResponse}
-                />
-              );
-              return inChain ? <ChainBridge key={i}>{partNode}</ChainBridge> : <Fragment key={i}>{partNode}</Fragment>;
-            })}
+            <MessageBody
+              parts={parts}
+              chainStart={chainStart}
+              chainEnd={chainEnd}
+              role={message.role as "user" | "assistant"}
+              isStreaming={isActiveStream}
+              addToolOutput={addToolOutput}
+              addToolApprovalResponse={addToolApprovalResponse}
+            />
             {message.role === "assistant" && thinkingBetween && (
               <AgentThinkingIndicator taskId={taskId ?? null} compact className="mt-1" />
             )}
             {message.role === "assistant" && errorValue !== undefined && errorValue !== null && (
-              <MessageErrorBlock error={errorValue} />
+              <MessageStatusBlock variant="error" detail={formatError(errorValue)} />
             )}
           </div>
           {message.role === "assistant" && <MessageFooter messageId={message.id} metadata={metadata} />}
@@ -132,11 +128,9 @@ function LegacyMessageView({ message }: { message: MessageData }) {
   return (
     <Message from={message.role}>
       <div className="flex flex-col gap-1.5 px-1 py-1 text-sm">
-        {message.parts.map((part: ZapvolMessagePart, index: number) => (
-          <MessagePart key={`${message.id}-${index}`} part={part} role={message.role} />
-        ))}
+        <MessageBody parts={message.parts as ZapvolMessagePart[]} chainStart={-1} role={message.role} />
         {message.role === "assistant" && errorValue !== undefined && errorValue !== null && (
-          <MessageErrorBlock error={errorValue} />
+          <MessageStatusBlock variant="error" detail={formatError(errorValue)} />
         )}
       </div>
     </Message>
@@ -144,19 +138,8 @@ function LegacyMessageView({ message }: { message: MessageData }) {
 }
 
 // ============================================================================
-// MessageErrorBlock — 渲染 assistant metadata.error
+// Error formatting helper
 // ============================================================================
-
-function MessageErrorBlock({ error }: { error: unknown }) {
-  const text = formatError(error);
-  if (!text) return null;
-  return (
-    <div className="border-destructive/20 bg-destructive/10 text-destructive flex items-start gap-2 rounded-lg border px-3 py-2 text-xs">
-      <AlertCircle className="mt-0.5 size-3.5 shrink-0" />
-      <div className="min-w-0 font-mono leading-relaxed break-words">{text}</div>
-    </div>
-  );
-}
 
 function formatError(err: unknown): string {
   if (err == null) return "";

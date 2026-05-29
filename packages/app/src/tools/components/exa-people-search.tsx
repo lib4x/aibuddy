@@ -1,12 +1,15 @@
 "use client";
 
 import { ExternalLink, Globe, MapPin, User } from "lucide-react";
+import { useTranslation } from "react-i18next";
 
 import type { ToolComponentProps } from "@zapvol/common";
 import type { SearchPeopleOutput, SearchPeopleResult } from "@zapvol/common/tools/exa-search.tool";
 
 import {
   ToolBarHeader,
+  ToolEmptyResult,
+  ToolErrorEmpty,
   ToolHeaderSearch,
   ToolRoot,
   ToolScrollArea,
@@ -35,7 +38,7 @@ function PersonResultItem({ result }: { result: SearchPeopleResult }) {
   const pastJobs = person?.workHistory?.filter((w) => w.dates?.to).slice(0, 2);
 
   return (
-    <div className="hover:bg-muted/30 rounded-lg border px-3.5 py-3 transition-colors">
+    <div className="px-4 py-3">
       <div className="flex gap-3">
         {/* Avatar */}
         <Avatar size="default" className="mt-0.5 shrink-0">
@@ -75,7 +78,7 @@ function PersonResultItem({ result }: { result: SearchPeopleResult }) {
           {/* Location */}
           {person?.location && (
             <div className="mt-1">
-              <Badge variant="secondary" className="h-5 gap-0.5 px-1.5 text-[10px] font-normal">
+              <Badge variant="secondary" className="text-2xs h-5 gap-0.5 px-1.5 font-normal">
                 <MapPin className="size-2.5" />
                 {person.location}
               </Badge>
@@ -93,7 +96,7 @@ function PersonResultItem({ result }: { result: SearchPeopleResult }) {
                     {i < pastJobs.length - 1 && <div className="bg-muted-foreground/15 mt-0.5 w-px flex-1" />}
                   </div>
                   {/* Entry */}
-                  <div className="text-muted-foreground min-w-0 pb-1.5 text-[11px] leading-tight">
+                  <div className="text-muted-foreground min-w-0 pb-1.5 text-xs leading-tight">
                     <span className="text-foreground/70 font-medium">{w.title}</span>
                     {w.company?.name && <span> · {w.company.name}</span>}
                     {w.dates?.from && (
@@ -110,7 +113,7 @@ function PersonResultItem({ result }: { result: SearchPeopleResult }) {
 
           {/* Summary */}
           {result.summary && (
-            <p className="text-muted-foreground/80 mt-1.5 line-clamp-2 text-[11px] leading-relaxed">{result.summary}</p>
+            <p className="text-muted-foreground/80 mt-1.5 line-clamp-2 text-xs leading-relaxed">{result.summary}</p>
           )}
         </div>
       </div>
@@ -122,9 +125,9 @@ function PersonResultItem({ result }: { result: SearchPeopleResult }) {
 
 function PeopleSearchSkeleton() {
   return (
-    <div className="flex flex-col gap-2 p-3">
+    <div>
       {Array.from({ length: 3 }, (_, i) => (
-        <div key={i} className="flex gap-3 rounded-lg border px-3.5 py-3">
+        <div key={i} className="flex gap-3 px-4 py-3">
           <Skeleton className="size-8 shrink-0 rounded-full" />
           <div className="flex-1 space-y-2">
             <Skeleton className="h-4 w-40" />
@@ -140,6 +143,7 @@ function PeopleSearchSkeleton() {
 // ── Main Component ──
 
 export function SearchPeopleComponent({ part }: ToolComponentProps<SearchPeopleOutput>) {
+  const { t } = useTranslation("common");
   const input = part.input as { query?: string } | undefined;
   const output = (part.state === "output-available" ? part.output : null) as SearchPeopleOutput | null;
   const isLoading = part.state === "input-streaming" || part.state === "input-available";
@@ -147,7 +151,7 @@ export function SearchPeopleComponent({ part }: ToolComponentProps<SearchPeopleO
   return (
     <ToolRoot>
       <ToolBarHeader state={part.state}>
-        <ToolHeaderSearch query={input?.query} placeholder="Searching people..." icon={<User className="size-3.5" />} />
+        <ToolHeaderSearch query={input?.query} placeholder="Searching people..." />
       </ToolBarHeader>
 
       <ToolScrollArea>
@@ -155,20 +159,16 @@ export function SearchPeopleComponent({ part }: ToolComponentProps<SearchPeopleO
           <PeopleSearchSkeleton />
         ) : output ? (
           output.results && output.results.length > 0 ? (
-            <div className="flex flex-col gap-2 p-3">
+            <div>
               {output.results.map((result, i) => (
                 <PersonResultItem key={i} result={result} />
               ))}
             </div>
           ) : (
-            <div className="text-muted-foreground py-12 text-center text-sm">No results found</div>
+            <ToolEmptyResult title={t("tools.search.noResults")} description={t("tools.search.emptyDescription")} />
           )
         ) : part.state === "output-error" ? (
-          <div className="p-4">
-            <div className="bg-destructive/10 text-destructive border-destructive/20 rounded-md border p-3 text-sm">
-              Search failed
-            </div>
-          </div>
+          <ToolErrorEmpty part={part} title="Search failed" />
         ) : null}
       </ToolScrollArea>
 

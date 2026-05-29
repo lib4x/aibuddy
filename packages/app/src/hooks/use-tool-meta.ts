@@ -1,0 +1,60 @@
+import { useMemo } from "react";
+import type { LucideIcon } from "lucide-react";
+import { useTranslation } from "react-i18next";
+
+import type { ToolConfigMeta, ToolGroup } from "@zapvol/common";
+import { TOOL_CONFIG_METAS, TOOL_GROUPS } from "@zapvol/common";
+
+import { TOOL_ICONS } from "@/tools/tool-icons";
+
+/**
+ * Localized + icon-bound view of TOOL_CONFIG_METAS.
+ *
+ * - `label` / `description` translated via the `tools` namespace, falling back
+ *   to the canonical English in @zapvol/common.
+ * - `Icon` resolved from TOOL_ICONS (capability-level lucide-react component).
+ *   `assertToolIconsConsistent()` guarantees every key has one at startup.
+ *
+ * Canonical English + raw icon-name strings stay the SSOT in `@zapvol/common`;
+ * UI surfaces consume this hook so admin / chat panels render in the user's
+ * locale with platform-agnostic icon components.
+ */
+export interface LocalizedToolMeta extends ToolConfigMeta {
+  Icon: LucideIcon;
+}
+
+export function useToolMetas(): readonly LocalizedToolMeta[] {
+  const { t } = useTranslation("tools");
+
+  return useMemo(
+    () =>
+      TOOL_CONFIG_METAS.map((meta) => {
+        const Icon = TOOL_ICONS[meta.icon as keyof typeof TOOL_ICONS];
+        return {
+          ...meta,
+          label: t(`items.${meta.key}.label`, { defaultValue: meta.label }),
+          description: t(`items.${meta.key}.description`, { defaultValue: meta.description }),
+          Icon,
+        };
+      }),
+    [t],
+  );
+}
+
+export function useToolGroupLabels(): Record<ToolGroup, string> {
+  const { t } = useTranslation("tools");
+
+  return useMemo(
+    () =>
+      Object.fromEntries(TOOL_GROUPS.map((group) => [group, t(`groups.${group}`, { defaultValue: group })])) as Record<
+        ToolGroup,
+        string
+      >,
+    [t],
+  );
+}
+
+export function useToolMetaMap(): Record<string, LocalizedToolMeta> {
+  const metas = useToolMetas();
+  return useMemo(() => Object.fromEntries(metas.map((m) => [m.key, m])), [metas]);
+}

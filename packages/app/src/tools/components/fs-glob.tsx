@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo } from "react";
-import { Search, SearchX } from "lucide-react";
+import { SearchX } from "lucide-react";
 
 import type { ToolComponentProps } from "@zapvol/common";
 import type { FsGlobInput, FsGlobOutput } from "@zapvol/common/tools/filesystem.tool";
@@ -9,6 +9,7 @@ import type { FsGlobInput, FsGlobOutput } from "@zapvol/common/tools/filesystem.
 import { FileTree, FileTreeFile, FileTreeFolder } from "@/components/ai-elements/file-tree";
 import {
   ToolBarHeader,
+  ToolErrorEmpty,
   ToolHeaderSearch,
   ToolRoot,
   ToolScrollArea,
@@ -106,7 +107,7 @@ export default function FsGlob({ part }: ToolComponentProps<FsGlobOutput>) {
   return (
     <ToolRoot>
       <ToolBarHeader state={part.state}>
-        <ToolHeaderSearch query={input?.pattern} mono icon={<Search className="size-3.5" />} />
+        <ToolHeaderSearch query={input?.pattern} mono />
       </ToolBarHeader>
 
       <ToolScrollArea>
@@ -136,11 +137,7 @@ export default function FsGlob({ part }: ToolComponentProps<FsGlobOutput>) {
             </EmptyHeader>
           </Empty>
         ) : part.state === "output-error" ? (
-          <div className="p-4">
-            <div className="bg-destructive/10 text-destructive border-destructive/20 rounded-md border p-3 text-sm">
-              Search failed
-            </div>
-          </div>
+          <ToolErrorEmpty part={part} title="Glob failed" />
         ) : null}
       </ToolScrollArea>
 

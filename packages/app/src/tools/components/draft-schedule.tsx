@@ -142,7 +142,7 @@ function DraftSummary({ input, agentSlot }: { input: DraftScheduleInput; agentSl
     <div className="space-y-1.5">
       <Field label="触发">
         <span className="text-foreground">{formatCronPreview(input)}</span>
-        <span className="text-muted-foreground/70 ml-2 text-[11px]">{input.timezone}</span>
+        <span className="text-muted-foreground/70 text-2xs ml-2">{input.timezone}</span>
       </Field>
       <Field label="Agent">{agentSlot}</Field>
       <Field label="提示">
@@ -244,7 +244,7 @@ function AgentPicker({
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div className="grid grid-cols-[56px_1fr] items-baseline gap-2 text-sm">
-      <div className="text-muted-foreground/70 text-[11px] font-medium">{label}</div>
+      <div className="text-muted-foreground/70 text-2xs font-medium">{label}</div>
       <div className="min-w-0">{children}</div>
     </div>
   );

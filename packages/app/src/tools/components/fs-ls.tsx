@@ -1,6 +1,7 @@
 "use client";
 
 import { FolderOpen, Link } from "lucide-react";
+import { useTranslation } from "react-i18next";
 
 import type { ToolComponentProps } from "@zapvol/common";
 import type { FsLsInput, FsLsOutput } from "@zapvol/common/tools/filesystem.tool";
@@ -9,12 +10,12 @@ import { formatBytes } from "@/lib/utils";
 import { FileTree, FileTreeFile, FileTreeFolder } from "@/components/ai-elements/file-tree";
 import {
   ToolBarHeader,
+  ToolEmptyResult,
   ToolHeaderPath,
   ToolRoot,
   ToolScrollArea,
   ToolStatusBar,
 } from "@/components/ai-elements/tool-view";
-import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import { Skeleton } from "@/components/ui/skeleton";
 
 // ===== 树结构构建 =====
@@ -100,6 +101,7 @@ function renderTree(nodes: Map<string, TreeNode>): React.ReactNode {
 // ===== 组件 =====
 
 export const FsLsComponent = ({ part }: ToolComponentProps<FsLsOutput>) => {
+  const { t } = useTranslation("common");
   const input = part.input as FsLsInput | undefined;
   const isSuccess = part.state === "output-available";
   const isLoading = part.state === "input-streaming" || part.state === "input-available";
@@ -131,9 +133,9 @@ export const FsLsComponent = ({ part }: ToolComponentProps<FsLsOutput>) => {
         ) : data && data.entries.length > 0 ? (
           <div className="p-2">
             {!isRecursive && (
-              <div className="text-muted-foreground mb-1 flex justify-between px-3 py-1 text-[11px] font-medium tracking-wider uppercase">
-                <span>Name</span>
-                <span>Size</span>
+              <div className="text-muted-foreground text-2xs mb-1 flex justify-between px-3 py-1 font-medium tracking-wider uppercase">
+                <span>{t("tools.fs.ls.colName")}</span>
+                <span>{t("tools.fs.ls.colSize")}</span>
               </div>
             )}
             <FileTree className="border-0">
@@ -169,19 +171,15 @@ export const FsLsComponent = ({ part }: ToolComponentProps<FsLsOutput>) => {
             </FileTree>
           </div>
         ) : data ? (
-          <Empty>
-            <EmptyHeader>
-              <EmptyMedia variant="icon" className="surface-elevated-soft bg-muted/60 size-14 rounded-2xl">
-                <FolderOpen className="text-muted-foreground/70 size-6" strokeWidth={1.5} />
-              </EmptyMedia>
-              <EmptyTitle>Directory is empty</EmptyTitle>
-              <EmptyDescription>This folder contains no files or subdirectories.</EmptyDescription>
-            </EmptyHeader>
-          </Empty>
+          <ToolEmptyResult
+            icon={<FolderOpen className="text-muted-foreground/50 size-5" strokeWidth={1.5} />}
+            title={t("tools.fs.ls.emptyTitle")}
+            description={t("tools.fs.ls.emptyDescription")}
+          />
         ) : part.state === "output-error" ? (
           <div className="p-4">
             <div className="bg-destructive/10 text-destructive border-destructive/20 rounded-md border p-3 text-sm">
-              Failed to list directory
+              {t("tools.fs.ls.errorTitle")}
             </div>
           </div>
         ) : null}
@@ -191,15 +189,15 @@ export const FsLsComponent = ({ part }: ToolComponentProps<FsLsOutput>) => {
         <div className="flex items-center gap-3">
           {data ? (
             <>
-              <span>{data.entries.length} items</span>
-              <span>{filesCount} files</span>
-              <span>{dirsCount} dirs</span>
+              <span>{t("tools.fs.ls.items", { count: data.entries.length })}</span>
+              <span>{t("tools.fs.ls.files", { count: filesCount })}</span>
+              <span>{t("tools.fs.ls.dirs", { count: dirsCount })}</span>
             </>
           ) : (
-            <span>Loading...</span>
+            <span>{t("tools.fs.ls.loading")}</span>
           )}
         </div>
-        {isRecursive && <span>Recursive</span>}
+        {isRecursive && <span>{t("tools.fs.ls.recursive")}</span>}
       </ToolStatusBar>
     </ToolRoot>
   );

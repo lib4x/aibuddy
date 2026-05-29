@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext, ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
-import { Inbox } from "lucide-react";
+import { CircleAlert, Inbox } from "lucide-react";
 import { createPortal } from "react-dom";
 
 import { extractToolName } from "@zapvol/common";
@@ -119,6 +119,13 @@ export function ToolRoot({ children, className }: ToolRootProps) {
     return <div className={cn("flex h-full min-h-0 w-full flex-col overflow-hidden", className)}>{children}</div>;
   }
 
+  if (displayMode === "inline-expanded") {
+    // T2 inline expand body: 不再画 bg / rounded —— 外层 message-part 的统一
+    // 容器已经把 row 头部 + body 包成一整块同色软底了。这里只做 layout 容器，
+    // 内容自然撑高（max-h cap 在 ToolScrollArea），不预占空间。
+    return <div className={cn("w-full", className)}>{children}</div>;
+  }
+
   // inline —— 聊天流中以卡片形式展示。chrome 跟 T2 ToolActivityCard 一致：
   // 透明 body + tinted header + `surface-elevated`（components.css 中的 component class，
   // 跟随 `data-card-skin` 二选一显现 border 或 shadow，shadow 模式横向 reach 3px 配父层
@@ -147,6 +154,11 @@ export function ToolHeader({ state, title, icon, description, className }: ToolH
 
   // Panel 模式下 Workspace Header 已承担身份 + 状态职责，不再渲染 ToolHeader
   if (displayMode === "panel") {
+    return null;
+  }
+
+  // inline-expanded 模式：身份由 message-part 上方的 T1 row 承担，header 不再画
+  if (displayMode === "inline-expanded") {
     return null;
   }
 
@@ -214,6 +226,7 @@ interface ToolScrollAreaProps {
 }
 
 export function ToolScrollArea({ children, className, hideScrollbar }: ToolScrollAreaProps) {
+  const { displayMode } = useToolViewContext();
   const viewportRef = useRef<HTMLDivElement>(null);
   const [userScrolledUp, setUserScrolledUp] = useState(false);
 
@@ -239,6 +252,33 @@ export function ToolScrollArea({ children, className, hideScrollbar }: ToolScrol
     },
     [],
   );
+
+  // inline-expanded：Root 走 content-sized（短内容自然 shrink），max-h-56 cap 放
+  // 在 Viewport 自身上而不是 Root —— Radix Viewport 默认 `size-full` 在 Root 只有
+  // max-h 没有 explicit height 时会塌成 0；max-h 直接挂 Viewport 才让 overflow
+  // 触发。这样跟 panel / inline 共用同一套 ScrollAreaShadow 的上下渐变阴影。
+  if (displayMode === "inline-expanded") {
+    return (
+      <ScrollAreaShadow
+        className={className}
+        viewportClassName="max-h-56 overscroll-contain"
+        // 外层 message-part 容器是 bg-sidebar，渐变阴影也用 from-sidebar 才能跟
+        // 周围色块无缝融合，不会在 14rem 触顶时出现 background-tinted 异色条带。
+        shadowFromClass="from-sidebar"
+        enableStartShadow
+        enableEndShadow
+        // 14rem 小框里 4px 默认条几乎看不见，给到 8px 才有"抓得到"的视觉份量；
+        // 跟 codex 那种感观一致 —— 比 panel/inline 的细条略粗一点点。
+        scrollBarSize={hideScrollbar ? 0 : 8}
+        onScrollStateChange={handleScrollStateChange}
+        ref={(root) => {
+          viewportRef.current = root?.querySelector<HTMLDivElement>("[data-slot='scroll-area-viewport']") ?? null;
+        }}
+      >
+        {children}
+      </ScrollAreaShadow>
+    );
+  }
 
   return (
     <ScrollAreaShadow
@@ -286,6 +326,12 @@ export function ToolBarHeader({ children, state, trailing, className }: ToolBarH
     );
   }
 
+  // inline-expanded 模式：身份由 T1 row 上方承担，path/command/query 之类的
+  // primary slot 不再需要在 body 顶部重复，整个 header 隐藏。
+  if (displayMode === "inline-expanded") {
+    return null;
+  }
+
   return (
     <div className={cn("bg-muted/30 flex h-9 shrink-0 items-center gap-2 border-b px-3", className)}>
       <div className="flex min-w-0 flex-1 items-center gap-1.5">{children}</div>
@@ -296,40 +342,28 @@ export function ToolBarHeader({ children, state, trailing, className }: ToolBarH
 }
 
 // ---------------------------------------------------------------------------
-// ToolHeaderSearch — 浏览器地址栏风格的查询胶囊
+// ToolHeaderSearch — 裸文本 query,family identity 由 ① ToolIcon 担当
 // ---------------------------------------------------------------------------
-// 给 search 类工具（tavily / exa_* / grep / glob）在 header 里渲染一个
-// 占据主要宽度的 input-field 胶囊：bg-muted/50 + ring-inset，无外 border，
-// 让查询字符串读起来像"被压进 toolbar 的搜索框"。
-//
-// - 默认 sans（自然语言查询：tavily / exa_*）
-// - mono prop 用于代码模式（grep / glob 的 regex / glob 表达式）
+// 自然语言 query (tavily / exa_*) 用引号包裹 + sans;代码 pattern (grep / glob)
+// 用 mono 不加引号——pattern 自身就是代码,引号反而是污染。
+// 移除原 pill (bg-muted/50 rounded-full ring) 让 portal content 跟 fs path /
+// task title 视觉规格统一,header chrome 不再嵌套 input-shape 容器。
 
 interface ToolHeaderSearchProps {
   query: string | undefined;
   placeholder?: string;
   /** Use mono font for code-pattern queries (grep regex, glob pattern) */
   mono?: boolean;
-  /** Leading icon inside the pill — replaces external chip for search-class tools */
-  icon?: ReactNode;
 }
 
-export function ToolHeaderSearch({ query, placeholder = "Searching...", mono = false, icon }: ToolHeaderSearchProps) {
-  const isEmpty = !query;
-  return (
-    <div className="bg-muted/50 ring-border/30 flex max-w-md min-w-0 flex-1 items-center gap-2.5 rounded-full px-4 py-1.5 ring-1 transition-colors ring-inset">
-      {icon && <span className="text-muted-foreground/70 shrink-0">{icon}</span>}
-      <span
-        className={cn(
-          "min-w-0 truncate text-sm",
-          mono && "font-mono text-xs",
-          isEmpty ? "text-muted-foreground/60" : "text-foreground/90",
-        )}
-      >
-        {query || placeholder}
-      </span>
-    </div>
-  );
+export function ToolHeaderSearch({ query, placeholder = "Searching...", mono = false }: ToolHeaderSearchProps) {
+  if (!query) {
+    return <span className="text-muted-foreground/60 min-w-0 truncate text-sm">{placeholder}</span>;
+  }
+  if (mono) {
+    return <span className="text-foreground/90 min-w-0 truncate font-mono text-xs">{query}</span>;
+  }
+  return <span className="text-foreground/90 min-w-0 truncate text-sm">{`"${query}"`}</span>;
 }
 
 // ---------------------------------------------------------------------------
@@ -358,8 +392,10 @@ export function ToolHeaderPath({ path }: ToolHeaderPathProps) {
 }
 
 // ---------------------------------------------------------------------------
-// ToolHeaderCommand — terminal block 风：bg-foreground/5 rounded-md + "$" 前缀
+// ToolHeaderCommand — 裸 mono,"$" 前缀标识 terminal 语境
 // ---------------------------------------------------------------------------
+// 跟 ToolHeaderPath 完全同字号同字族 (font-mono text-xs),靠 "$" 前缀做语义区分。
+// 移除原 block (bg-foreground/5 rounded-md ring) 跟 panel header chrome 形成扁平视觉层级。
 
 interface ToolHeaderCommandProps {
   command: string | undefined;
@@ -367,10 +403,10 @@ interface ToolHeaderCommandProps {
 
 export function ToolHeaderCommand({ command }: ToolHeaderCommandProps) {
   return (
-    <div className="bg-foreground/5 ring-border/30 flex max-w-lg min-w-0 flex-1 items-center gap-2 rounded-md px-3 py-1.5 ring-1 ring-inset">
-      <span className="text-muted-foreground/60 shrink-0 font-mono text-xs">$</span>
-      <span className="text-foreground/90 min-w-0 truncate font-mono text-xs">{command || "..."}</span>
-    </div>
+    <span className="min-w-0 truncate font-mono text-xs">
+      <span className="text-muted-foreground/60">$ </span>
+      <span className="text-foreground/90">{command || "..."}</span>
+    </span>
   );
 }
 
@@ -407,10 +443,7 @@ export function ToolHeaderBadge({ children, tone = "primary" }: ToolHeaderBadgeP
         : "bg-primary/10 text-primary";
   return (
     <span
-      className={cn(
-        "shrink-0 rounded-full px-2 py-0.5 font-mono text-[10px] tracking-wide whitespace-nowrap",
-        toneClass,
-      )}
+      className={cn("text-2xs shrink-0 rounded-full px-2 py-0.5 font-mono tracking-wide whitespace-nowrap", toneClass)}
     >
       {children}
     </span>
@@ -435,17 +468,30 @@ export function ToolStatusBar({ children, className }: ToolStatusBarProps) {
   if (displayMode === "panel") {
     if (!workspaceContext?.footerEl) return null;
     return createPortal(
-      <div className={cn("text-muted-foreground flex min-w-0 items-center gap-3 text-[11px]", className)}>
-        {children}
-      </div>,
+      <div className={cn("text-muted-foreground text-2xs flex min-w-0 items-center gap-3", className)}>{children}</div>,
       workspaceContext.footerEl,
+    );
+  }
+
+  // inline-expanded：footer 跟 body 同色（都在 bg-muted/30 root 里），不画 border-t,
+  // 用 padding + muted text 自然分层。状态内容右对齐，跟 Codex 截图 "✓ 成功" 一致。
+  if (displayMode === "inline-expanded") {
+    return (
+      <div
+        className={cn(
+          "text-muted-foreground/70 text-2xs flex shrink-0 items-center justify-between gap-3 px-3.5 pt-1 pb-2",
+          className,
+        )}
+      >
+        {children}
+      </div>
     );
   }
 
   return (
     <div
       className={cn(
-        "text-muted-foreground bg-muted/30 flex shrink-0 items-center justify-between border-t px-3 py-1 text-[11px]",
+        "text-muted-foreground bg-muted/30 text-2xs flex shrink-0 items-center justify-between border-t px-3 py-1",
         className,
       )}
     >
@@ -494,6 +540,16 @@ export function ToolContent({ children, className, stretch }: ToolContentProps) 
     return <div className={cn("flex min-h-0 flex-1 flex-col", className)}>{children}</div>;
   }
 
+  // inline-expanded: ToolScrollArea 自身在 inline-expanded 下走 max-h-56（content-sized
+  // 兜底，避免 flex-1 在父容器 content-sized 时塌成 0 高度），这里只负责 padding。
+  if (displayMode === "inline-expanded") {
+    return (
+      <ToolScrollArea className={className}>
+        <div className="px-3.5 pt-2.5 pb-1">{children}</div>
+      </ToolScrollArea>
+    );
+  }
+
   // panel + inline — 统一使用 ToolScrollArea
   return (
     <ToolScrollArea hideScrollbar={displayMode === "panel"} className={className}>
@@ -533,6 +589,13 @@ export function ToolFooter({ children, className }: ToolFooterProps) {
       return createPortal(children, workspaceContext.footerEl);
     }
     return null;
+  }
+
+  // inline-expanded: footer 跟 body 同色，不画 border-t，跟 ToolStatusBar 一致
+  if (displayMode === "inline-expanded") {
+    return (
+      <div className={cn("flex shrink-0 items-center justify-end gap-2 px-3.5 pt-1 pb-2", className)}>{children}</div>
+    );
   }
 
   // inline
@@ -642,5 +705,131 @@ export function ToolView({ part, title, icon, description, children, footer }: T
       {content}
       {footer && <ToolFooter>{footer}</ToolFooter>}
     </ToolRoot>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Error helpers — shared by all tools whose error state mirrors their empty state
+// ---------------------------------------------------------------------------
+// 原则：error 是一种"无实际数据"的状态，应该跟 empty 共享视觉容器，只换 icon
+// 和 tone —— 不要漂个红 pill 在空 card 里。AI SDK 的 errorText / error 字段从
+// part 上抽取（不同 transport 实现填法不同，三层 fallback 兜底）。
+
+export function getPartErrorText(part: unknown): string | undefined {
+  const p = part as { errorText?: string; error?: unknown };
+  if (typeof p.errorText === "string" && p.errorText.trim()) return p.errorText.trim();
+  if (p.error != null) {
+    if (typeof p.error === "string") return p.error;
+    if (p.error instanceof Error) return p.error.message;
+    const msg = (p.error as { message?: string })?.message;
+    if (typeof msg === "string") return msg;
+  }
+  return undefined;
+}
+
+interface ToolErrorEmptyProps {
+  /** Tool part — used to extract `errorText` / `error` for the description */
+  part: unknown;
+  /** Short statement of what failed, e.g. "Search failed" / "Edit failed". */
+  title: string;
+  /** Override the description; defaults to the extracted error text or a generic fallback. */
+  description?: string;
+}
+
+/**
+ * Error state for tools whose empty/no-data state uses `<Empty>`. Shares the
+ * same centered icon + title + description structure; only the icon tint
+ * shifts to `destructive` so empty and error are visually a family.
+ *
+ * inline-expanded mode 走紧凑版（小 icon + 单行 title + 可选 2-行 description），
+ * 配合 max-h-56 cap 不撑爆 inline body。
+ */
+export function ToolErrorEmpty({ part, title, description }: ToolErrorEmptyProps) {
+  const { displayMode } = useToolViewContext();
+  const detail = description ?? getPartErrorText(part) ?? "An unexpected error occurred.";
+
+  if (displayMode === "inline-expanded") {
+    return (
+      <ToolInlineEmptyCompact
+        icon={<CircleAlert className="text-destructive/70 size-5" strokeWidth={1.5} />}
+        title={title}
+        description={detail}
+      />
+    );
+  }
+
+  return (
+    <Empty>
+      <EmptyHeader>
+        <EmptyMedia variant="icon" className="surface-elevated-soft bg-destructive/10 size-14 rounded-2xl">
+          <CircleAlert className="text-destructive size-6" strokeWidth={1.5} />
+        </EmptyMedia>
+        <EmptyTitle>{title}</EmptyTitle>
+        <EmptyDescription>{detail}</EmptyDescription>
+      </EmptyHeader>
+    </Empty>
+  );
+}
+
+interface ToolEmptyResultProps {
+  /** Override the icon. Defaults to a muted Inbox. */
+  icon?: ReactNode;
+  /** Short headline, e.g. "No results found". */
+  title: ReactNode;
+  /** Optional second line, e.g. "Try a broader query." */
+  description?: ReactNode;
+}
+
+/**
+ * Shared no-result empty for tools that need to surface "operation completed
+ * but produced nothing meaningful." Switches automatically:
+ *   - inline-expanded → compact (small icon + tight text), tucked into max-h-56
+ *   - panel / modal   → full `<Empty>` card with title + description
+ *   - inline / hitl   → compact (same as inline-expanded)
+ */
+export function ToolEmptyResult({ icon, title, description }: ToolEmptyResultProps) {
+  const { displayMode } = useToolViewContext();
+  const resolvedIcon = icon ?? <Inbox className="text-muted-foreground/50 size-5" strokeWidth={1.5} />;
+
+  if (displayMode === "panel" || displayMode === "modal") {
+    return (
+      <Empty>
+        <EmptyHeader>
+          <EmptyMedia variant="icon" className="surface-elevated-soft bg-muted/60 size-14 rounded-2xl">
+            {icon ?? <Inbox className="text-muted-foreground/70 size-6" strokeWidth={1.5} />}
+          </EmptyMedia>
+          <EmptyTitle>{title}</EmptyTitle>
+          {description && <EmptyDescription>{description}</EmptyDescription>}
+        </EmptyHeader>
+      </Empty>
+    );
+  }
+
+  return <ToolInlineEmptyCompact icon={resolvedIcon} title={title} description={description} />;
+}
+
+/**
+ * 紧凑空态原子：小 icon + 单行 title + 可选 muted description。
+ * 不带 padding（由 ToolContent / 父容器决定），高度跟内容走，自然 ~60–80px。
+ */
+function ToolInlineEmptyCompact({
+  icon,
+  title,
+  description,
+}: {
+  icon: ReactNode;
+  title: ReactNode;
+  description?: ReactNode;
+}) {
+  return (
+    <div className="flex flex-col items-center justify-center gap-1 py-3">
+      {icon}
+      <span className="text-muted-foreground/80 text-xs font-medium">{title}</span>
+      {description && (
+        <span className="text-muted-foreground/60 text-2xs max-w-xs px-3 text-center leading-relaxed">
+          {description}
+        </span>
+      )}
+    </div>
   );
 }

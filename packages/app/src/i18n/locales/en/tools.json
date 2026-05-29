@@ -1,0 +1,89 @@
+{
+  "groups": {
+    "core": "Flow Control",
+    "system": "Environment Access",
+    "advanced": "Advanced Capabilities"
+  },
+  "card": {
+    "emptyResult": "No result",
+    "failed": "Execution failed"
+  },
+  "items": {
+    "ask_user_question": {
+      "label": "Ask User",
+      "description": "Ask the user a clarifying question during a task"
+    },
+    "write_todos": {
+      "label": "Todo Planning",
+      "description": "Create and maintain a structured plan of todo items"
+    },
+    "complete": {
+      "label": "Task Completion",
+      "description": "Signal that the current task is finished"
+    },
+    "confirm": {
+      "label": "User Confirmation",
+      "description": "Ask the user to approve a proposed action before executing"
+    },
+    "filesystem": {
+      "label": "File Access",
+      "description": "Read, write, list, and search files in the sandbox"
+    },
+    "execute": {
+      "label": "Shell Execution",
+      "description": "Run shell/terminal commands in the sandbox"
+    },
+    "tavily_search": {
+      "label": "Web Search",
+      "description": "Search the public web for up-to-date information"
+    },
+    "exa_people_search": {
+      "label": "People Search",
+      "description": "Look up profiles and bios of specific people"
+    },
+    "exa_company_search": {
+      "label": "Company Search",
+      "description": "Look up information about companies and organizations"
+    },
+    "tool_search": {
+      "label": "Tool Search",
+      "description": "Discover and activate MCP tools on demand to save context window"
+    },
+    "reflect": {
+      "label": "Self-Reflection",
+      "description": "Pause to evaluate the current approach and adjust the plan"
+    },
+    "task": {
+      "label": "Subagent",
+      "description": "Spawn subagents to handle isolated sub-tasks in parallel"
+    },
+    "view_skill": {
+      "label": "View Skill",
+      "description": "View skill documentation on demand when a task needs it"
+    },
+    "memory": {
+      "label": "Persistent Memory",
+      "description": "Save and recall memory across sessions"
+    },
+    "kanban": {
+      "label": "Kanban Boards",
+      "description": "Read and write typed-field kanban boards (e.g. HR Candidate Pipeline). Agent can list boards, read card schemas, create cards, update fields, and move cards across columns."
+    },
+    "browser": {
+      "label": "Browser Use (BUA)",
+      "description": "Enable BUA capability — agent can drive the user's logged-in Chrome via the built-in `browser` subagent (accessed via the `task` tool). Per-domain allowlist, time-scoped session, explicit consent required."
+    },
+    "team": {
+      "label": "Agent Team",
+      "description": "Spawn and coordinate a team of cooperating agents for complex multi-agent tasks"
+    },
+    "wait_and_resume": {
+      "label": "Wait and Resume",
+      "description": "Let the agent pause the current task for a delay (build/CI/external trigger) then automatically resume with a continuation prompt"
+    },
+    "draft_schedule": {
+      "label": "Draft Schedule",
+      "description": "Let the agent propose a recurring scheduled task; the user confirms in-chat before it is actually created"
+    }
+  }
+}

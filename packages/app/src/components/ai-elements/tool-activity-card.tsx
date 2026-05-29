@@ -1,11 +1,12 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { ChevronRight, Inbox, XCircle } from "lucide-react";
+import { ChevronRight, Inbox, ShieldX } from "lucide-react";
+import { useTranslation } from "react-i18next";
 
 import type { ZapvolToolPart } from "@zapvol/common";
 
-import { cn, getToolPhase } from "@/lib/utils";
+import { cn, getToolStatus } from "@/lib/utils";
 
 import { Shimmer } from "./shimmer";
 import { TOOL_STATE_LABELS } from "./tool-state-config";
@@ -126,7 +127,8 @@ export function ToolActivityCard({
   bodyExtra,
   footer,
 }: ToolActivityCardProps) {
-  const { isLoading, isError } = getToolPhase(part.state);
+  const { t } = useTranslation("tools");
+  const { isPending, isError, isDone } = getToolStatus(part.state);
   const palette = tonePalette[tone];
   // bodyExtra 通常自带容器（grid / 列表 / mini-diff），独占 body 时不需要外层 py 留白
   const bodyExtraAlone = !primary && !secondary && !pills && !!bodyExtra;
@@ -134,27 +136,28 @@ export function ToolActivityCard({
   // 让 surface-elevated 的 border/shadow 围住的是完整 card 形状，避免塌成 tinted 单条。
   // 多个 T2 在同一条 message stack 时宽度一致，视觉节奏稳定（empty 状态收缩会
   // 让 stack 出现宽窄不齐——破坏 T2 作为"structured event marker"的稳定感）。
-  // 工具完成但 body 全空 → 渲染 "No result" 占位，明确"已执行无产出"语义。
-  const isEmptyResult = part.state === "output-available" && !primary && !secondary && !pills && !bodyExtra;
+  // 终态 mini-pill：
+  //   - 已完成无产出 → "No result"（inbox 灰）
+  //   - 已失败 → "Failed"（xcircle destructive 弱化）
+  // 真正的错误详情留给 T3 panel 承接（fs-read-file LinedText / ToolErrorEmpty 等），
+  // T2 仅做"事件标记"密度的状态提示，跟 empty state 视觉对称。
+  const isEmptyResult = isDone && !primary && !secondary && !pills && !bodyExtra;
+  const isErrorEmpty = isError && !primary && !secondary && !pills && !bodyExtra;
   const showApproval = shouldShowApprovalBadge(part.state);
 
   return (
     <div className="surface-elevated w-full overflow-hidden rounded-lg">
-      <div className={cn("flex items-center gap-2 px-3 py-2", isError ? "bg-destructive/12" : palette.headerBg)}>
-        <span className={cn("shrink-0", isError ? "text-destructive" : palette.headerFg)}>
-          {isError ? <XCircle className="size-3.5" /> : icon}
-        </span>
-        {isLoading && typeof actionLabel === "string" ? (
+      <div className={cn("flex items-center gap-2 px-3 py-2", palette.headerBg)}>
+        <span className={cn("shrink-0", palette.headerFg)}>{icon}</span>
+        {isPending && typeof actionLabel === "string" ? (
           <Shimmer as="span" className="flex-1 truncate text-xs font-medium">
             {actionLabel}
           </Shimmer>
         ) : (
-          <span className={cn("flex-1 truncate text-xs font-medium", isError ? "text-destructive" : palette.headerFg)}>
-            {actionLabel}
-          </span>
+          <span className={cn("flex-1 truncate text-xs font-medium", palette.headerFg)}>{actionLabel}</span>
         )}
         {showApproval && (
-          <span className={cn("flex shrink-0 items-center gap-1 text-[10px] font-medium", palette.headerFg)}>
+          <span className={cn("text-2xs flex shrink-0 items-center gap-1 font-medium", palette.headerFg)}>
             <span className="size-1 rounded-full bg-current opacity-60" aria-hidden />
             <span className="opacity-80">{TOOL_STATE_LABELS[part.state]}</span>
           </span>
@@ -169,20 +172,24 @@ export function ToolActivityCard({
       </div>
 
       <div className={cn("space-y-1 px-3.5", bodyExtraAlone ? "py-1.5" : "py-2.5")}>
-        {primary && (
-          <p
-            className={cn("text-foreground truncate text-sm leading-snug font-semibold", isError && "text-destructive")}
-          >
-            {primary}
-          </p>
-        )}
+        {primary && <p className="text-foreground truncate text-sm leading-snug font-semibold">{primary}</p>}
         {secondary && <p className="text-muted-foreground truncate text-xs leading-snug">{secondary}</p>}
         {pills && <div className="flex flex-wrap items-center gap-1 pt-1">{pills}</div>}
         {bodyExtra && <div className={bodyExtraAlone ? undefined : "pt-2"}>{bodyExtra}</div>}
         {isEmptyResult && (
-          <div className="flex items-center justify-center gap-1.5 py-0.5">
-            <Inbox className="text-muted-foreground/40 size-3.5" strokeWidth={1.5} />
-            <span className="text-muted-foreground/60 text-xs">No result</span>
+          <div className="flex flex-col items-center justify-center gap-1 py-2">
+            <Inbox className="text-muted-foreground/40 size-5" strokeWidth={1.5} />
+            <span className="text-muted-foreground/60 text-xs">
+              {t("card.emptyResult", { defaultValue: "No result" })}
+            </span>
+          </div>
+        )}
+        {isErrorEmpty && (
+          <div className="flex flex-col items-center justify-center gap-1 py-2">
+            <ShieldX className="text-destructive/40 size-5" strokeWidth={1.5} />
+            <span className="text-destructive/60 text-xs">
+              {t("card.failed", { defaultValue: "Execution failed" })}
+            </span>
           </div>
         )}
       </div>
@@ -191,9 +198,7 @@ export function ToolActivityCard({
           surface-elevated border (border/40) so footer reads as "appended"
           to this card, not a second card. Tight vertical padding — metadata
           role, not primary content. */}
-      {footer && (
-        <div className="text-muted-foreground border-border/40 border-t px-3.5 py-1.5 text-[11px]">{footer}</div>
-      )}
+      {footer && <div className="text-muted-foreground border-border/40 text-2xs border-t px-3.5 py-1.5">{footer}</div>}
     </div>
   );
 }
@@ -224,7 +229,7 @@ export function ToolActivityFooter({ meta, actions }: { meta?: ReactNode; action
  */
 export function ToolActivityChip({ label, value, dotColor }: { label: string; value?: string; dotColor?: string }) {
   return (
-    <span className="bg-muted text-muted-foreground inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] leading-none font-medium">
+    <span className="bg-muted text-muted-foreground text-2xs inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 leading-none font-medium">
       {dotColor && <span className={cn("size-1.5 rounded-full", dotColor)} aria-hidden />}
       <span className="text-muted-foreground/70">{label}</span>
       {value !== undefined && <span className="text-foreground/85">{value}</span>}

@@ -55,7 +55,7 @@ export const ReflectComponent = ({ part }: ToolComponentProps<ReflectOutput>) =>
           <span className="text-foreground/90 min-w-0 truncate text-xs leading-normal font-medium">反思</span>
         </div>
         <div className="flex shrink-0 items-center gap-1.5 pl-3">
-          <span className="text-muted-foreground text-[11px] leading-none font-medium">
+          <span className="text-muted-foreground text-2xs leading-none font-medium">
             {isStreaming ? <Shimmer duration={1}>反思中…</Shimmer> : "已完成"}
           </span>
           <ChevronDown

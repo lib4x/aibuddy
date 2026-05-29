@@ -63,14 +63,14 @@ export const ToolInlineComponent = ({
           <div className="flex min-w-0 flex-1 items-center gap-2">
             <span className="text-foreground/90 min-w-0 truncate text-xs leading-normal font-medium">{title}</span>
             {description && (
-              <span className="text-muted-foreground truncate text-[11px] leading-normal">{description}</span>
+              <span className="text-muted-foreground truncate text-xs leading-normal">{description}</span>
             )}
           </div>
         </div>
 
         {/* Right side: State Label, Indicator */}
         <div className="flex shrink-0 items-center gap-1.5 pl-3">
-          <span className={cn("text-[11px] leading-none font-medium transition-colors", colors.text)}>
+          <span className={cn("text-2xs leading-none font-medium transition-colors", colors.text)}>
             {TOOL_STATE_LABELS_ZH[part.state]}
           </span>
           {Indicator && <Indicator isSelected={isSelected} />}

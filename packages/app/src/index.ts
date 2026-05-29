@@ -174,6 +174,7 @@ export { useToolStore, useActiveToolCallId, useToolStreamChunks, useToolActions 
 
 // Tool registry
 export { assertClientToolConfigsConsistent } from "./tools/client-tool-configs";
+export { TOOL_ICONS, type ToolIconName, getToolIcon, assertToolIconsConsistent } from "./tools/tool-icons";
 
 // Components
 export { AuthGuard } from "./components/auth-guard";

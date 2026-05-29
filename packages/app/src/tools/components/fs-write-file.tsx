@@ -44,7 +44,7 @@ export const FsWriteFileComponent = ({ part }: ToolComponentProps<FsWriteFileOut
         state={part.state}
         trailing={
           data && (
-            <Badge variant="outline" className="ml-1 text-[10px]">
+            <Badge variant="outline" className="text-2xs ml-1">
               {data.created ? "NEW" : "MODIFIED"}
             </Badge>
           )

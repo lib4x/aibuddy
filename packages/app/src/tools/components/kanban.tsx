@@ -169,7 +169,7 @@ export function KanbanCreateCardInline({ part }: ToolInlineComponentProps) {
             return <ToolActivityChip key={k} label={r.label} value={r.value} dotColor={r.dotColor} />;
           })}
         </div>
-        <p className="text-muted-foreground/70 mt-2 text-right text-[11px] leading-snug">
+        <p className="text-muted-foreground/70 text-2xs mt-2 text-right leading-snug">
           {isError ? t("tools.error", { message: errorMessage(part) }) : t("tools.addedCard")}
         </p>
       </div>
@@ -215,7 +215,7 @@ export function KanbanUpdateCardInline({ part }: ToolInlineComponentProps) {
               {r.dotColor && (
                 <span className={cn("size-1.5 shrink-0 self-center rounded-full", r.dotColor)} aria-hidden />
               )}
-              <span className="text-muted-foreground/80 shrink-0 text-[11px]">{r.label}</span>
+              <span className="text-muted-foreground/80 text-2xs shrink-0">{r.label}</span>
               <span className="text-foreground/90 min-w-0 flex-1 truncate font-medium">{r.value ?? "—"}</span>
             </div>
           );
@@ -261,7 +261,7 @@ export function KanbanMoveCardInline({ part }: ToolInlineComponentProps) {
 
   const bodyExtra =
     !isLoading && !isError ? (
-      <p className="text-muted-foreground/70 flex items-center justify-end gap-1.5 text-[11px] leading-snug">
+      <p className="text-muted-foreground/70 text-2xs flex items-center justify-end gap-1.5 leading-snug">
         <ArrowRight className="size-3" />
         <span className="text-foreground/85 font-medium">{columnLabel ?? t("tools.movedCard")}</span>
       </p>

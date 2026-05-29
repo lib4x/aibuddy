@@ -94,8 +94,10 @@ function ArtifactsList({ data }: { data: any }) {
 // ── Terminal output renderer ──
 
 function TerminalOutput({ output, isStreaming }: { output: string; isStreaming?: boolean }) {
+  // bg 跟容器一致（inline-expanded 时由 bg-sidebar 提供，panel 时由 Workspace 提供），
+  // 不再叠 bg-muted/30 形成双层；padding 用 px-4 py-2 跟项目 chrome 节奏对齐。
   return (
-    <div className="p-4 font-mono text-sm leading-relaxed">
+    <div className="px-4 py-2 font-mono text-sm leading-relaxed">
       <pre className="text-foreground break-words whitespace-pre-wrap">
         <Ansi>{output}</Ansi>
         {isStreaming && <span className="bg-foreground ml-0.5 inline-block h-4 w-2 animate-pulse" />}
@@ -106,15 +108,14 @@ function TerminalOutput({ output, isStreaming }: { output: string; isStreaming?:
 
 // ── Live streaming view ──
 
-function ShellLiveView({ chunks, command }: { chunks: ToolStreamChunk[]; command: string }) {
+function ShellLiveView({ chunks }: { chunks: ToolStreamChunk[] }) {
   const liveOutput = useMemo(() => {
     const lines = chunks.filter(
       (c): c is ShellStreamChunk & { type: "stdout" | "stderr" } =>
         c.kind === "shell" && (c.type === "stdout" || c.type === "stderr"),
     );
-    if (lines.length === 0) return `$ ${command}`;
-    return `$ ${command}\n${lines.map((c) => c.line).join("\n")}`;
-  }, [chunks, command]);
+    return lines.map((c) => c.line).join("\n");
+  }, [chunks]);
 
   return <TerminalOutput output={liveOutput} isStreaming />;
 }
@@ -138,10 +139,11 @@ export const ShellComponent = ({
     );
   }
 
-  const isStreaming = part.state === "input-streaming";
   const isExecuting = part.state === "input-available";
   const isDone = part.state === "output-available" || part.state === "output-error";
-  const terminalOutput = data?.result ? `$ ${input.command}\n${data.result}` : `$ ${input.command}`;
+  // body 只渲染纯结果（命令已经在 T1 row / panel header 里展示了）。
+  // result trim 尾部空行避免底部余白；空结果留给上层 footer 的"无输出"+ exit code。
+  const trimmedResult = data?.result?.replace(/\n+$/, "") ?? "";
 
   return (
     <ToolRoot>
@@ -150,11 +152,12 @@ export const ShellComponent = ({
       </ToolBarHeader>
 
       <ToolScrollArea>
-        {isStreaming && <TerminalOutput output={`$ ${input.command}`} isStreaming />}
-        {isExecuting && <ShellLiveView chunks={streamChunks} command={input.command} />}
+        {/* input-streaming（LLM 在拼参数）阶段不画 body —— row 上的 shimmer 已足够；
+            execute 真正开始（input-available）后才出现实时 stdout/stderr。 */}
+        {isExecuting && <ShellLiveView chunks={streamChunks} />}
         {isDone && (
           <>
-            <TerminalOutput output={terminalOutput} />
+            {trimmedResult && <TerminalOutput output={trimmedResult} />}
             {!!data?.artifacts && (
               <div className="shrink-0 space-y-2 border-t p-3">
                 <h3 className="text-muted-foreground flex items-center gap-1.5 text-xs font-medium tracking-wider uppercase">

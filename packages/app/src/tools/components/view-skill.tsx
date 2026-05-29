@@ -60,7 +60,16 @@ export function ViewSkillComponent({ part }: ToolComponentProps) {
       // 不显示 path/filename——保持 zero-leak（filename 是 internal IP）。
       t("tools.skill.resource", { defaultValue: "resource" });
 
+  const verb = t("tools.skill.viewAction", { defaultValue: "View skill" });
+  const primary = (
+    <>
+      <span>{verb}</span>
+      <span className="text-muted-foreground/50"> · </span>
+      <span className="text-muted-foreground/85 font-mono">{skillName}</span>
+    </>
+  );
+
   return (
-    <ToolCompactRow part={part} icon={<FileText className="size-3.5" />} primary={skillName} secondary={secondary} />
+    <ToolCompactRow part={part} icon={<FileText className="size-3.5" />} primary={primary} secondary={secondary} />
   );
 }

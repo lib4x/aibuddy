@@ -1,0 +1,89 @@
+{
+  "groups": {
+    "core": "流程控制",
+    "system": "环境访问",
+    "advanced": "高级能力"
+  },
+  "card": {
+    "emptyResult": "无结果",
+    "failed": "执行失败"
+  },
+  "items": {
+    "ask_user_question": {
+      "label": "Ask User",
+      "description": "在任务执行过程中向用户询问澄清问题"
+    },
+    "write_todos": {
+      "label": "Todo Planning",
+      "description": "创建并维护结构化的待办事项计划"
+    },
+    "complete": {
+      "label": "Task Completion",
+      "description": "标记当前任务已结束"
+    },
+    "confirm": {
+      "label": "User Confirmation",
+      "description": "在执行前请求用户批准建议的操作"
+    },
+    "filesystem": {
+      "label": "File Access",
+      "description": "在 sandbox 中读取、写入、列出和搜索文件"
+    },
+    "execute": {
+      "label": "Shell Execution",
+      "description": "在 sandbox 中运行 shell/终端命令"
+    },
+    "tavily_search": {
+      "label": "Web Search",
+      "description": "搜索公开网络以获取最新信息"
+    },
+    "exa_people_search": {
+      "label": "People Search",
+      "description": "查找特定人员的资料和简介"
+    },
+    "exa_company_search": {
+      "label": "Company Search",
+      "description": "查找公司和组织的相关信息"
+    },
+    "tool_search": {
+      "label": "Tool Search",
+      "description": "按需发现并激活 MCP 工具,节省上下文窗口"
+    },
+    "reflect": {
+      "label": "Self-Reflection",
+      "description": "暂停以评估当前思路并调整计划"
+    },
+    "task": {
+      "label": "Subagent",
+      "description": "派生 subagent 并行处理隔离的子任务"
+    },
+    "view_skill": {
+      "label": "View Skill",
+      "description": "当任务需要时按需查看 skill 文档"
+    },
+    "memory": {
+      "label": "Persistent Memory",
+      "description": "跨会话保存和召回记忆"
+    },
+    "kanban": {
+      "label": "Kanban Boards",
+      "description": "读写带字段类型的看板(如 HR 候选人 Pipeline)。Agent 可以列出看板、读取卡片 schema、创建卡片、更新字段以及在列之间移动卡片。"
+    },
+    "browser": {
+      "label": "Browser Use (BUA)",
+      "description": "启用 BUA 能力 —— agent 可以通过内置的 `browser` subagent(经由 `task` 工具调用)操控用户已登录的 Chrome。需按域名白名单、限时会话、显式同意。"
+    },
+    "team": {
+      "label": "Agent Team",
+      "description": "派生并协调一支协作的 agent 团队,处理复杂的多 agent 任务"
+    },
+    "wait_and_resume": {
+      "label": "Wait and Resume",
+      "description": "允许 agent 将当前任务暂停一段时间(等待构建/CI/外部触发),随后用续跑 prompt 自动恢复"
+    },
+    "draft_schedule": {
+      "label": "Draft Schedule",
+      "description": "允许 agent 提议一个周期性定时任务,由用户在对话内确认后才真正创建"
+    }
+  }
+}

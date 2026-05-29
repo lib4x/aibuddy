@@ -1,12 +1,15 @@
 "use client";
 
-import { Clock, ExternalLink, FileText, Globe, Search, Sparkles } from "lucide-react";
+import { Clock, ExternalLink, FileText, Globe, Sparkles } from "lucide-react";
+import { useTranslation } from "react-i18next";
 
 import type { ToolComponentProps } from "@zapvol/common";
 import type { TavilySearchInput, TavilySearchOutput } from "@zapvol/common/tools/tavily-search.tool";
 
 import {
   ToolBarHeader,
+  ToolEmptyResult,
+  ToolErrorEmpty,
   ToolHeaderSearch,
   ToolRoot,
   ToolScrollArea,
@@ -18,7 +21,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 
 function SearchResultItem({ result, index }: { result: any; index: number }) {
   return (
-    <div className="hover:bg-muted/30 border-b px-4 py-2.5 transition-colors last:border-b-0">
+    <div className="px-4 py-3">
       <a
         href={result.url}
         target="_blank"
@@ -35,10 +38,10 @@ function SearchResultItem({ result, index }: { result: any; index: number }) {
         </div>
         <ExternalLink className="size-3 shrink-0 opacity-40" />
       </a>
-      {result.url && <div className="text-muted-foreground/60 mt-0.5 truncate font-mono text-[11px]">{result.url}</div>}
-      <p className="text-muted-foreground mt-1 line-clamp-2 text-xs leading-relaxed">{result.content}</p>
+      {result.url && <div className="text-muted-foreground/60 text-2xs mt-0.5 truncate font-mono">{result.url}</div>}
+      <p className="text-muted-foreground mt-1.5 line-clamp-2 text-xs leading-relaxed">{result.content}</p>
       {result.score !== undefined && (
-        <span className="text-muted-foreground/50 mt-0.5 inline-block text-[10px]">
+        <span className="text-muted-foreground/50 text-2xs mt-1 inline-block">
           Relevance: {(result.score * 100).toFixed(0)}%
         </span>
       )}
@@ -49,6 +52,7 @@ function SearchResultItem({ result, index }: { result: any; index: number }) {
 // ── Main Component ──
 
 export const TavilySearchComponent = ({ part }: ToolComponentProps<TavilySearchOutput>) => {
+  const { t } = useTranslation("common");
   const input = part.input as TavilySearchInput | undefined;
   const output = (part.state === "output-available" ? part.output : null) as TavilySearchOutput | null;
   const isLoading = part.state === "input-streaming" || part.state === "input-available";
@@ -56,14 +60,14 @@ export const TavilySearchComponent = ({ part }: ToolComponentProps<TavilySearchO
   return (
     <ToolRoot>
       <ToolBarHeader state={part.state}>
-        <ToolHeaderSearch query={input?.query} icon={<Search className="size-3.5" />} />
+        <ToolHeaderSearch query={input?.query} />
       </ToolBarHeader>
 
       <ToolScrollArea>
         {isLoading ? (
           <div className="space-y-4 p-4">
             {/* AI Answer skeleton */}
-            <div className="border-border/60 rounded-lg border p-3">
+            <div className="bg-muted/30 rounded-lg p-3">
               <div className="mb-2 flex items-center gap-2">
                 <Skeleton className="size-4 rounded-full" />
                 <Skeleton className="h-4 w-24" />
@@ -84,7 +88,7 @@ export const TavilySearchComponent = ({ part }: ToolComponentProps<TavilySearchO
           <div>
             {/* AI Answer */}
             {output.answer && (
-              <div className="border-border/60 bg-muted/30 mx-4 mt-3 rounded-lg border p-3">
+              <div className="bg-muted/30 mx-4 mt-3 rounded-lg p-3">
                 <div className="flex items-start gap-2">
                   <Sparkles className="text-muted-foreground mt-0.5 size-4 shrink-0" />
                   <div className="text-foreground min-w-0 flex-1 text-xs leading-relaxed">
@@ -99,21 +103,17 @@ export const TavilySearchComponent = ({ part }: ToolComponentProps<TavilySearchO
             )}
             {/* Results */}
             {output.results && output.results.length > 0 ? (
-              <div className="mt-2">
+              <div className="mt-3">
                 {output.results.map((result: any, i: number) => (
                   <SearchResultItem key={i} result={result} index={i + 1} />
                 ))}
               </div>
             ) : (
-              <div className="text-muted-foreground py-12 text-center text-sm">No results found</div>
+              <ToolEmptyResult title={t("tools.search.noResults")} description={t("tools.search.emptyDescription")} />
             )}
           </div>
         ) : part.state === "output-error" ? (
-          <div className="p-4">
-            <div className="bg-destructive/10 text-destructive border-destructive/20 rounded-md border p-3 text-sm">
-              Search failed
-            </div>
-          </div>
+          <ToolErrorEmpty part={part} title="Search failed" />
         ) : null}
       </ToolScrollArea>
 

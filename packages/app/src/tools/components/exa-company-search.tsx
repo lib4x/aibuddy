@@ -2,12 +2,15 @@
 
 import type { ReactNode } from "react";
 import { Building2, Calendar, DollarSign, ExternalLink, Globe, MapPin, TrendingUp, Users } from "lucide-react";
+import { useTranslation } from "react-i18next";
 
 import type { ToolComponentProps } from "@zapvol/common";
 import type { SearchCompaniesOutput, SearchCompaniesResult } from "@zapvol/common/tools/exa-search.tool";
 
 import {
   ToolBarHeader,
+  ToolEmptyResult,
+  ToolErrorEmpty,
   ToolHeaderSearch,
   ToolRoot,
   ToolScrollArea,
@@ -40,7 +43,7 @@ function formatNumber(n: number): string {
 function StatCard({ icon, label, value }: { icon: ReactNode; label: string; value: string }) {
   return (
     <div className="bg-muted/50 flex flex-col gap-0.5 rounded-lg px-2.5 py-1.5">
-      <div className="text-muted-foreground flex items-center gap-1 text-[10px]">
+      <div className="text-muted-foreground text-2xs flex items-center gap-1">
         {icon}
         {label}
       </div>
@@ -81,7 +84,7 @@ function CompanyResultItem({ result }: { result: SearchCompaniesResult }) {
     });
 
   return (
-    <div className="hover:bg-muted/30 rounded-lg border px-3.5 py-3 transition-colors">
+    <div className="px-4 py-3">
       <div className="flex gap-3">
         {/* Company icon */}
         <Avatar size="default" className="mt-0.5 shrink-0">
@@ -103,7 +106,7 @@ function CompanyResultItem({ result }: { result: SearchCompaniesResult }) {
               {company?.name || result.title}
             </a>
             {company?.foundedYear && (
-              <Badge variant="outline" className="text-muted-foreground h-4.5 gap-0.5 px-1.5 text-[10px] font-normal">
+              <Badge variant="outline" className="text-muted-foreground text-2xs h-4.5 gap-0.5 px-1.5 font-normal">
                 <Calendar className="size-2.5" />
                 {company.foundedYear}
               </Badge>
@@ -128,7 +131,7 @@ function CompanyResultItem({ result }: { result: SearchCompaniesResult }) {
           {/* Latest funding round */}
           {company?.financials?.fundingLatestRound && (
             <div className="mt-2">
-              <Badge variant="secondary" className="h-5 gap-1 px-2 text-[10px] font-normal">
+              <Badge variant="secondary" className="text-2xs h-5 gap-1 px-2 font-normal">
                 <DollarSign className="size-2.5" />
                 {company.financials.fundingLatestRound.name || "Latest Round"}
                 {company.financials.fundingLatestRound.amount != null &&
@@ -140,7 +143,7 @@ function CompanyResultItem({ result }: { result: SearchCompaniesResult }) {
 
           {/* Fallback summary when no company entity */}
           {!company?.description && result.summary && (
-            <p className="text-muted-foreground/80 mt-1.5 line-clamp-2 text-[11px] leading-relaxed">{result.summary}</p>
+            <p className="text-muted-foreground/80 mt-1.5 line-clamp-2 text-xs leading-relaxed">{result.summary}</p>
           )}
         </div>
       </div>
@@ -152,9 +155,9 @@ function CompanyResultItem({ result }: { result: SearchCompaniesResult }) {
 
 function CompanySearchSkeleton() {
   return (
-    <div className="flex flex-col gap-2 p-3">
+    <div>
       {Array.from({ length: 3 }, (_, i) => (
-        <div key={i} className="flex gap-3 rounded-lg border px-3.5 py-3">
+        <div key={i} className="flex gap-3 px-4 py-3">
           <Skeleton className="size-8 shrink-0 rounded-full" />
           <div className="flex-1 space-y-2">
             <div className="flex items-center gap-2">
@@ -176,6 +179,7 @@ function CompanySearchSkeleton() {
 // ── Main Component ──
 
 export function SearchCompaniesComponent({ part }: ToolComponentProps<SearchCompaniesOutput>) {
+  const { t } = useTranslation("common");
   const input = part.input as { query?: string } | undefined;
   const output = (part.state === "output-available" ? part.output : null) as SearchCompaniesOutput | null;
   const isLoading = part.state === "input-streaming" || part.state === "input-available";
@@ -195,20 +199,16 @@ export function SearchCompaniesComponent({ part }: ToolComponentProps<SearchComp
           <CompanySearchSkeleton />
         ) : output ? (
           output.results && output.results.length > 0 ? (
-            <div className="flex flex-col gap-2 p-3">
+            <div>
               {output.results.map((result, i) => (
                 <CompanyResultItem key={i} result={result} />
               ))}
             </div>
           ) : (
-            <div className="text-muted-foreground py-12 text-center text-sm">No results found</div>
+            <ToolEmptyResult title={t("tools.search.noResults")} description={t("tools.search.emptyDescription")} />
           )
         ) : part.state === "output-error" ? (
-          <div className="p-4">
-            <div className="bg-destructive/10 text-destructive border-destructive/20 rounded-md border p-3 text-sm">
-              Search failed
-            </div>
-          </div>
+          <ToolErrorEmpty part={part} title="Search failed" />
         ) : null}
       </ToolScrollArea>
 

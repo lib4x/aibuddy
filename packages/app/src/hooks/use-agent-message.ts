@@ -47,6 +47,41 @@ export function findStageChainStart(parts: readonly ZapvolMessagePart[]): number
 }
 
 /**
+ * 找到 chain 的"封口"下标——如果 parts 末尾的最后一个 write_todos 已经全部 done
+ * （即模型本身宣告所有 stage 已完成），返回它的下标。否则返回 -1。
+ *
+ * 用法：MessageBody 用 `chainStart < i <= chainEnd` 判定 narrative 是否属于 chain。
+ *   - chainEnd === -1：chain 仍在进行（流式中 / 最后一个 stage 还没全 done）→ 所有
+ *     idx > chainStart 的 narrative 都属于 chain（保持旧行为，避免视觉跳）。
+ *   - chainEnd >= 0：chain 已收束 → idx > chainEnd 的 narrative 是 post-completion
+ *     内容（complete 工具的前后说明、收尾感言），独立于 chain 渲染，不加 ChainBridge
+ *     的虚线缩进。
+ *
+ * 这把"流式中要立刻归到 chain"和"全 done 后续要独立"两个相反的诉求拆开：
+ *  - 流式中：最后那个 write_todos 多半还在 in_progress，allDone=false → 返回 -1 →
+ *    narrative 落进 chain → 视觉粘连。
+ *  - 流式结束 + 全 done：返回 last 下标 → 之后到达的 text / reasoning 不再粘连。
+ *
+ * 注意：检查的是 input.todos 的 raw status（每一项都是 "done"），而不是
+ * statusOverride —— 因为流式还没结束时 statusOverride 会被合并逻辑兜底为
+ * "in_progress" 维持心跳，但底层 todos 其实已经全部 done。我们要的是模型语义上的
+ * "全 done"，不是 UI 上的 in_progress 心跳态。
+ */
+export function findStageChainEnd(parts: readonly ZapvolMessagePart[]): number {
+  let lastIdx = -1;
+  for (let i = parts.length - 1; i >= 0; i--) {
+    if (isWriteTodosPart(parts[i])) {
+      lastIdx = i;
+      break;
+    }
+  }
+  if (lastIdx === -1) return -1;
+  const todos = (parts[lastIdx] as ZapvolToolPart).input as WriteTodosInput | undefined;
+  const allDone = todos?.todos?.every((t) => t.status === "done") ?? false;
+  return allDone ? lastIdx : -1;
+}
+
+/**
  * 获取权威的任务项列表。
  * 优先使用 output.todos（经过服务端合并校正），回退到 input.todos（模型原始输出）。
  */

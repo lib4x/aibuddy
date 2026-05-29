@@ -32,11 +32,12 @@ export function humanDelay(seconds: number): string {
   return `${(seconds / 3600).toFixed(1)}h`;
 }
 
-/** Tool part phase derived from `state` — single source for the loading/error checks duplicated across mappers and primitives. */
-export function getToolPhase(state: ZapvolToolPart["state"]) {
+/** Tool part status flags derived from `state` — single source for the pending/error/done checks duplicated across mappers and primitives. */
+export function getToolStatus(state: ZapvolToolPart["state"]) {
   return {
-    isLoading: state === "input-streaming" || state === "input-available",
+    isPending: state === "input-streaming" || state === "input-available",
     isError: state === "output-error" || state === "output-denied",
+    isDone: state === "output-available",
   };
 }
 

@@ -2,12 +2,19 @@
  * 客户端工具配置注册表
  *
  * 将工具名映射到 (tier, family, expand, awaitsUser) 四轴 + 渲染入口
- * (toRow / toCard / component / panelComponent / inputControl)。
+ * (toRow / component / panelComponent / inputControl)。
  *
  * 三轴正交：
- *   tier   — 视觉密度（T1 单行 / T2 卡 / T3 自定义）
+ *   tier   — 视觉密度（T1 单行 / T2 row + 可展开 panel / T3 自定义）
  *   family — 9-enum 身份（fs / exec / search / memory / kanban / team / ...）
- *   expand — 点击行为（none / panel）
+ *   expand — 点击行为（none / inline / panel）
+ *     - none   不可点击
+ *     - inline 点击折叠/展开 inline 面板（T2 默认）—— body 嵌在 chat 流里
+ *     - panel  点击在 workspace 右栏打开 panelComponent（仅 T3 团队类工具）
+ *
+ * T2 共享同一种交互：折叠态 = T1 row（verb · target），展开态 = T1 row + inline
+ * panelComponent body。`toRow` 描述折叠态，`panelComponent` 复用渲染展开态 body
+ * （ToolRoot 切到 displayMode="inline-expanded" 自动改 chrome）。
  *
  * `awaitsUser=true` 是 HITL 标记，触发 AgentInput.headerSlot 桥接。
  */
@@ -16,7 +23,6 @@ import type { ComponentType, ReactElement, ReactNode } from "react";
 import type { TFunction } from "i18next";
 import {
   Activity,
-  Bot,
   Brain,
   Building2,
   Calendar,
@@ -24,22 +30,22 @@ import {
   CircleHelp,
   ClipboardPlus,
   Clock,
-  FileEdit,
-  FilePlus,
+  FileDiff,
+  FilePen,
   FileSearch,
   FileText,
   Flag,
-  FolderOpen,
+  Folders,
+  FolderSearch,
   Globe,
-  Inbox,
   LayoutDashboard,
   LayoutGrid,
   Lightbulb,
   ListTodo,
   MessageSquare,
   Move,
+  Network,
   PlusCircle,
-  Search,
   SearchCheck,
   SquarePen,
   Terminal,
@@ -51,9 +57,7 @@ import {
 import { TOOL_CONFIG_METAS, TOOL_KEY_TO_NAMES } from "@zapvol/common";
 import type { ToolComponentProps, ToolDisplayMode, ZapvolToolPart } from "@zapvol/common";
 
-import { cn, formatBytes, getToolPhase, humanDelay, truncate } from "@/lib/utils";
-import { type ToolActivityTone } from "@/components/ai-elements/tool-activity-card";
-import { ToolGridBody, ToolGridCell } from "@/components/ai-elements/tool-grid";
+import { cn, formatBytes, getToolStatus, humanDelay, truncate } from "@/lib/utils";
 import { AskUserQuestionFormPanel, AskUserQuestionInlineComponent } from "@/tools/components/ask-user-question";
 import { CompleteInlineComponent } from "@/tools/components/complete";
 import { ConfirmInlineComponent, ConfirmInputControl } from "@/tools/components/confirm";
@@ -77,98 +81,31 @@ import { ReflectComponent } from "@/tools/components/reflect";
 import { ShellComponent } from "@/tools/components/shell";
 import { TaskComponent } from "@/tools/components/task";
 import { TavilySearchComponent } from "@/tools/components/tavily-search";
-import { TeamDissolveInline, TeamMessageInline, TeamTaskInline } from "@/tools/components/team-inline";
+import { TeamDissolveInline, TeamMessageInline, TeamReplanInline } from "@/tools/components/team-inline";
 import { TeamCreateComponent, TeamCreateInline } from "@/tools/components/team-spawn";
 import { TeamStatusInline } from "@/tools/components/team-status";
 import { ViewSkillComponent } from "@/tools/components/view-skill";
 import { WriteTodosComponent } from "@/tools/components/write-todos";
 
-// ── Filesystem body bits ──────────────────────────────────────
-// 给 fs 类工具的 chat-stream 卡片补充内容预览/diff/匹配列表,
-// 让 agent 的 read/edit/write/grep/glob 操作在聊天流里"看得见做了什么",
-// 而不是只剩统计数字。
+// ── Row primary helper ────────────────────────────────────────
 
-function basename(p: string): string {
-  return p.split(/[\\/]/).filter(Boolean).pop() ?? p;
-}
-
-/** Mono code block preview — first N lines of content. */
-function CodePreview({ content, maxLines = 5 }: { content: string; maxLines?: number }) {
-  const lines = content.split("\n");
-  const visible = lines.slice(0, maxLines);
-  const truncated = lines.length > maxLines;
+/**
+ * T1 / T2-row primary 复合渲染：verb (继承 foreground/85) · target (mono · muted)。
+ * 中圆点用 muted/50, 弱于两侧主文本, 起分隔不抢戏。T2 折叠态跟 T1 视觉一致,
+ * 同一个 helper 复用。
+ */
+function buildVerbWithTarget(verb: string, target: ReactNode, opts?: { mono?: boolean }): ReactNode {
   return (
-    <div className="font-mono text-[11px] leading-snug">
-      {visible.map((line, i) => (
-        <div key={i} className="text-foreground/85 truncate">
-          {line || " "}
-        </div>
-      ))}
-      {truncated && <div className="text-muted-foreground/60">…</div>}
-    </div>
+    <>
+      <span>{verb}</span>
+      {target != null && target !== "" && (
+        <>
+          <span className="text-muted-foreground/50"> · </span>
+          <span className={cn("text-muted-foreground/85", opts?.mono && "font-mono")}>{target}</span>
+        </>
+      )}
+    </>
   );
-}
-
-/** Two-block mini diff: removed lines (red) + added lines (green), capped. */
-function MiniDiff({ oldStr, newStr, maxPerSide = 3 }: { oldStr: string; newStr: string; maxPerSide?: number }) {
-  const oldLines = oldStr.split("\n");
-  const newLines = newStr.split("\n");
-  const oldVisible = oldLines.slice(0, maxPerSide);
-  const newVisible = newLines.slice(0, maxPerSide);
-  const oldTruncated = oldLines.length > maxPerSide;
-  const newTruncated = newLines.length > maxPerSide;
-  return (
-    <div className="-mx-3.5 font-mono text-[11px] leading-snug">
-      {oldVisible.map((line, i) => (
-        <div key={`-${i}`} className="truncate bg-red-500/10 px-3.5 text-red-700 dark:text-red-400">
-          <span className="inline-block w-3 text-red-500/60 select-none">-</span>
-          {line || " "}
-        </div>
-      ))}
-      {oldTruncated && <div className="px-3.5 text-red-500/60 select-none"> …</div>}
-      {newVisible.map((line, i) => (
-        <div key={`+${i}`} className="truncate bg-green-500/10 px-3.5 text-green-700 dark:text-green-400">
-          <span className="inline-block w-3 text-green-500/60 select-none">+</span>
-          {line || " "}
-        </div>
-      ))}
-      {newTruncated && <div className="px-3.5 text-green-500/60 select-none"> …</div>}
-    </div>
-  );
-}
-
-/** Vertical list of `file:line  content` for grep matches. */
-function GrepMatchList({
-  matches,
-  maxCount = 4,
-}: {
-  matches: Array<{ file: string; line: number; content: string }>;
-  maxCount?: number;
-}) {
-  const visible = matches.slice(0, maxCount);
-  return (
-    <div className="space-y-0.5 font-mono text-[11px] leading-snug">
-      {visible.map((m, i) => (
-        <div key={i} className="flex min-w-0 items-baseline gap-2">
-          <span className="text-muted-foreground/70 shrink-0 truncate">
-            {basename(m.file)}:{m.line}
-          </span>
-          <span className="text-foreground/85 min-w-0 flex-1 truncate">{m.content}</span>
-        </div>
-      ))}
-    </div>
-  );
-}
-
-// ── Search-family helper ──────────────────────────────────────
-
-function getInitials(name: string): string {
-  return name
-    .split(/\s+/)
-    .slice(0, 2)
-    .map((w) => w[0])
-    .join("")
-    .toUpperCase();
 }
 
 // ── 客户端工具配置类型 ────────────────────────────────────────
@@ -189,24 +126,19 @@ export type ToolFamily =
   | "schedule"
   | "browser";
 
-/** Click-to-expand semantics. "none" = inline only. "panel" = workspace right side. */
-export type ToolExpand = "none" | "panel";
+/**
+ * Click-to-expand semantics.
+ *   - "none"   = not clickable
+ *   - "inline" = collapsible inline panel under the row (T2 default)
+ *   - "panel"  = opens in the workspace right-side panel (T3 long loops)
+ */
+export type ToolExpand = "none" | "inline" | "panel";
 
-/** Output of `toRow` — props passed to ToolCompactRow (T1). */
+/** Output of `toRow` — props passed to ToolCompactRow (T1 + T2 collapsed). */
 export interface ToolRowProps {
   primary: ReactNode;
   secondary?: ReactNode;
   iconColor?: string;
-}
-
-/** Output of `toCard` — props passed to ToolActivityCard (T2). */
-export interface ToolCardProps {
-  actionLabel: ReactNode;
-  tone?: ToolActivityTone;
-  primary?: ReactNode;
-  secondary?: ReactNode;
-  pills?: ReactNode;
-  bodyExtra?: ReactNode;
 }
 
 /**
@@ -232,34 +164,45 @@ export interface ToolMapperContext {
 export interface ClientToolConfig {
   name: string;
   icon: ComponentType<{ className?: string }>;
-  /** Tier — T1 row, T2 card, T3 custom component. Drives chat-side rendering. */
+  /**
+   * Tier — drives chat-side rendering:
+   *   T1 — single row, read-only zero-payload (memory, browser, list)
+   *   T2 — row collapsed + inline panel expanded (fs / exec / search / task)
+   *   T3 — custom component (flow control, HITL, multi-state long loops)
+   */
   tier: "T1" | "T2" | "T3";
   /** Functional family — drives Header microcomponent + identity styling. */
   family: ToolFamily;
-  /** Click-to-expand semantics. "none" = not clickable; "panel" = expands in workspace. */
+  /** Click-to-expand semantics. */
   expand: ToolExpand;
   /** Marks HITL — surfaces inputControl in AgentInput.headerSlot. */
   awaitsUser?: boolean;
-  /** T1 data mapper. Required when tier === "T1" and no `component` is provided. */
+  /** Row mapper. Required when tier === "T1" / "T2" and no `component` is provided. */
   toRow?: (part: ZapvolToolPart, ctx: ToolMapperContext) => ToolRowProps;
-  /** T2 data mapper. Required when tier === "T2" and no `component` is provided. */
-  toCard?: (part: ZapvolToolPart, ctx: ToolMapperContext) => ToolCardProps;
   /** Component-driven chat-side render. Used by T3 always; by T1/T2 when hooks are needed. */
   component?(props: ToolComponentProps): ReactElement | null;
-  /** Workspace/right-panel rich view. Required when expand === "panel". */
+  /**
+   * Rich expanded body. Required when expand === "inline" (rendered inline
+   * under the row) or expand === "panel" (rendered in workspace right side).
+   */
   panelComponent?(props: ToolComponentProps): ReactElement | null;
   /** HITL compact controls rendered into AgentInput.headerSlot. Used with awaitsUser=true. */
   inputControl?(props: ToolComponentProps): ReactElement | null;
 }
 
 /**
- * Derive the legacy `ToolDisplayMode` from the new orthogonal axes for
- * `ToolViewProvider`. Layout precedence: HITL banner takes priority over
- * panel/inline so that awaitsUser tools always get the primary banner.
+ * Derive the `ToolDisplayMode` from the new orthogonal axes for `ToolViewProvider`.
+ * Layout precedence: HITL banner takes priority over panel / inline-expand so that
+ * awaitsUser tools always get the primary banner.
+ *
+ * The `isInlineExpanded` flag is set by `message-part` only when a T2-row is
+ * currently expanded — it tells ToolRoot/ToolBarHeader/ToolStatusBar to switch
+ * to the codex-style soft body chrome.
  */
-export function deriveDisplayMode(config: ClientToolConfig): ToolDisplayMode {
+export function deriveDisplayMode(config: ClientToolConfig, isInlineExpanded = false): ToolDisplayMode {
   if (config.awaitsUser) return "hitl";
   if (config.expand === "panel") return "panel";
+  if (config.expand === "inline" && isInlineExpanded) return "inline-expanded";
   return "inline";
 }
 
@@ -307,16 +250,17 @@ export const clientToolConfigs: Record<string, ClientToolConfig> = {
   // ── System — filesystem (all T2 + expand="panel") ──
   ls: {
     name: "ls",
-    icon: FolderOpen,
-    tier: "T1",
+    icon: Folders,
+    tier: "T2",
     family: "fs",
-    expand: "panel",
+    expand: "inline",
     panelComponent: FsLsComponent,
     toRow: (part, { t }) => {
       const input = part.input as { path?: string; recursive?: boolean } | undefined;
       const output = part.output as { totalCount?: number } | undefined;
+      const verb = t("tools.fs.list", { defaultValue: "List files" });
       return {
-        primary: <span className="font-mono">{input?.path ?? "."}</span>,
+        primary: buildVerbWithTarget(verb, input?.path ?? ".", { mono: true }),
         secondary:
           output?.totalCount != null
             ? t("tools.fs.entries", { count: output.totalCount, defaultValue: "{{count}} entries" })
@@ -329,243 +273,134 @@ export const clientToolConfigs: Record<string, ClientToolConfig> = {
     icon: FileText,
     tier: "T2",
     family: "fs",
-    expand: "panel",
+    expand: "inline",
     panelComponent: FsReadFileComponent,
-    toCard: (part, { t }) => {
+    toRow: (part, { t }) => {
       const input = part.input as { path?: string } | undefined;
-      const output = part.output as { content?: string; linesRead?: number; totalLines?: number } | undefined;
-      const { isLoading, isError } = getToolPhase(part.state);
-      const summary =
-        output?.linesRead != null
+      const output = part.output as { linesRead?: number } | undefined;
+      const { isDone } = getToolStatus(part.state);
+      const secondary =
+        isDone && output?.linesRead != null
           ? t("tools.fs.lines", { count: output.linesRead, defaultValue: "{{count}} lines" })
           : undefined;
-      const bodyExtra =
-        !isLoading && !isError && output?.content ? (
-          <div>
-            <CodePreview content={output.content} maxLines={5} />
-            {summary && <p className="text-muted-foreground/70 mt-2 text-right text-[11px] leading-snug">{summary}</p>}
-          </div>
-        ) : !isLoading && !isError && summary ? (
-          <p className="text-muted-foreground/70 text-right text-[11px] leading-snug">{summary}</p>
-        ) : undefined;
       return {
-        actionLabel: <span className="font-mono">{input?.path ?? "..."}</span>,
-        tone: "neutral",
-        bodyExtra,
+        primary: buildVerbWithTarget(t("tools.fs.read", { defaultValue: "Read file" }), input?.path, { mono: true }),
+        secondary,
       };
     },
   },
   write_file: {
     name: "write_file",
-    icon: FilePlus,
+    icon: FilePen,
     tier: "T2",
     family: "fs",
-    expand: "panel",
+    expand: "inline",
     panelComponent: FsWriteFileComponent,
-    toCard: (part, { t }) => {
-      const input = part.input as { path?: string; content?: string } | undefined;
+    toRow: (part, { t }) => {
+      const input = part.input as { path?: string } | undefined;
       const output = part.output as { bytesWritten?: number; created?: boolean } | undefined;
-      const { isLoading, isError } = getToolPhase(part.state);
-      const sizeLabel = output?.bytesWritten != null ? formatBytes(output.bytesWritten) : undefined;
-      const summary = sizeLabel
+      const { isDone } = getToolStatus(part.state);
+      const sizeLabel = isDone && output?.bytesWritten != null ? formatBytes(output.bytesWritten) : undefined;
+      const secondary = sizeLabel
         ? output?.created
           ? t("tools.fs.created", { size: sizeLabel, defaultValue: "Created · {{size}}" })
           : t("tools.fs.overwritten", { size: sizeLabel, defaultValue: "Overwritten · {{size}}" })
         : undefined;
-
-      const bodyExtra =
-        !isLoading && !isError && input?.content ? (
-          <div>
-            <CodePreview content={input.content} maxLines={5} />
-            {summary && <p className="text-muted-foreground/70 mt-2 text-right text-[11px] leading-snug">{summary}</p>}
-          </div>
-        ) : !isLoading && !isError && summary ? (
-          <p className="text-muted-foreground/70 text-right text-[11px] leading-snug">{summary}</p>
-        ) : undefined;
-
       return {
-        actionLabel: <span className="font-mono">{input?.path ?? "..."}</span>,
-        tone: "neutral",
-        bodyExtra,
+        primary: buildVerbWithTarget(t("tools.fs.write", { defaultValue: "Write file" }), input?.path, { mono: true }),
+        secondary,
       };
     },
   },
   edit_file: {
     name: "edit_file",
-    icon: FileEdit,
+    icon: FileDiff,
     tier: "T2",
     family: "fs",
-    expand: "panel",
+    expand: "inline",
     panelComponent: FsEditFileComponent,
-    toCard: (part, { t }) => {
-      const input = part.input as { path?: string; old_string?: string; new_string?: string } | undefined;
+    toRow: (part, { t }) => {
+      const input = part.input as { path?: string } | undefined;
       const output = part.output as { operationsApplied?: number; linesChanged?: number } | undefined;
-      const { isLoading, isError } = getToolPhase(part.state);
+      const { isDone } = getToolStatus(part.state);
       const ops = output?.operationsApplied;
       const lines = output?.linesChanged;
-      const summary =
-        ops != null && lines != null
+      const secondary =
+        isDone && ops != null && lines != null
           ? t("tools.fs.editStats", {
               ops,
               lines,
               defaultValue: "{{ops}} edits · {{lines}} lines changed",
             })
           : undefined;
-
-      const bodyExtra =
-        !isLoading && !isError && (input?.old_string || input?.new_string) ? (
-          <div>
-            <MiniDiff oldStr={input.old_string ?? ""} newStr={input.new_string ?? ""} maxPerSide={3} />
-            {summary && <p className="text-muted-foreground/70 mt-2 text-right text-[11px] leading-snug">{summary}</p>}
-          </div>
-        ) : !isLoading && !isError && summary ? (
-          <p className="text-muted-foreground/70 text-right text-[11px] leading-snug">{summary}</p>
-        ) : undefined;
-
       return {
-        actionLabel: <span className="font-mono">{input?.path ?? "..."}</span>,
-        tone: "neutral",
-        bodyExtra,
+        primary: buildVerbWithTarget(t("tools.fs.edit", { defaultValue: "Edit file" }), input?.path, { mono: true }),
+        secondary,
       };
     },
   },
   grep: {
     name: "grep",
-    icon: FileSearch,
+    icon: FolderSearch,
     tier: "T2",
     family: "fs",
-    expand: "panel",
+    expand: "inline",
     panelComponent: FsGrep,
-    toCard: (part, { t }) => {
+    toRow: (part, { t }) => {
       const input = part.input as { pattern?: string } | undefined;
-      const output = part.output as
-        | {
-            matches?: Array<{ file: string; line: number; content: string }>;
-            files?: string[];
-            totalMatches?: number;
-            filesSearched?: number;
-          }
-        | undefined;
-      const { isLoading, isError } = getToolPhase(part.state);
-      const matches = output?.matches ?? [];
-      const files = output?.files ?? [];
-      const totalMatches = output?.totalMatches ?? 0;
-
-      const summary =
-        !isLoading && !isError && output
+      const output = part.output as { totalMatches?: number; filesSearched?: number } | undefined;
+      const { isDone } = getToolStatus(part.state);
+      const secondary =
+        isDone && output
           ? t("tools.fs.grepStats", {
-              matches: totalMatches,
+              matches: output.totalMatches ?? 0,
               files: output.filesSearched ?? 0,
               defaultValue: "{{matches}} matches in {{files}} files",
             })
           : undefined;
-
-      // Prefer match-content view; fall back to file list (files_with_matches mode);
-      // count-only mode → just summary.
-      const bodyExtra =
-        !isLoading && !isError && matches.length > 0 ? (
-          <div>
-            <GrepMatchList matches={matches} maxCount={4} />
-            {summary && <p className="text-muted-foreground/70 mt-2 text-right text-[11px] leading-snug">{summary}</p>}
-          </div>
-        ) : !isLoading && !isError && files.length > 0 ? (
-          <ToolGridBody
-            cells={files.slice(0, 4).map((f, i) => (
-              <ToolGridCell
-                key={i}
-                flat
-                icon={<FileText className="text-muted-foreground/60 size-3.5" />}
-                title={<span className="font-mono">{basename(f)}</span>}
-              />
-            ))}
-            summary={summary ?? ""}
-          />
-        ) : !isLoading && !isError && summary ? (
-          // 0 matches 空态：跟 kanban 0 cards、系统 inline empty 同款居中 Inbox + 文案
-          <div className="flex items-center justify-center gap-1.5 py-0.5">
-            <Inbox className="text-muted-foreground/40 size-3.5" strokeWidth={1.5} />
-            <span className="text-muted-foreground/60 text-xs">{summary}</span>
-          </div>
-        ) : undefined;
-
-      return {
-        actionLabel: input?.pattern ? (
-          <span className="font-mono">/{input.pattern}/</span>
-        ) : (
-          t("tools.fs.grep", { defaultValue: "Grep" })
-        ),
-        tone: "neutral",
-        bodyExtra,
-      };
+      const grepVerb = t("tools.fs.grep", { defaultValue: "Grep" });
+      const primary = input?.pattern ? (
+        <>
+          <span>{grepVerb}</span>
+          <span className="text-muted-foreground/50"> · </span>
+          <span className="text-muted-foreground/85 font-mono">/{input.pattern}/</span>
+        </>
+      ) : (
+        grepVerb
+      );
+      return { primary, secondary };
     },
   },
   glob: {
     name: "glob",
-    icon: Search,
+    icon: FileSearch,
     tier: "T2",
     family: "fs",
-    expand: "panel",
+    expand: "inline",
     panelComponent: FsGlob,
-    toCard: (part, { t }) => {
+    toRow: (part, { t }) => {
       const input = part.input as { pattern?: string } | undefined;
-      const output = part.output as
-        | {
-            matches?: Array<{ relativePath: string; type: "file" | "directory" }>;
-            totalMatches?: number;
-            truncated?: boolean;
-          }
-        | undefined;
-      const { isLoading, isError } = getToolPhase(part.state);
-      const matches = output?.matches ?? [];
-      const visible = matches.slice(0, 4);
-
-      const bodyExtra =
-        !isLoading && !isError && matches.length > 0 ? (
-          <ToolGridBody
-            cells={visible.map((m, i) => (
-              <ToolGridCell
-                key={i}
-                flat
-                icon={
-                  m.type === "directory" ? (
-                    <FolderOpen className="text-muted-foreground/60 size-3.5" />
-                  ) : (
-                    <FileText className="text-muted-foreground/60 size-3.5" />
-                  )
-                }
-                title={<span className="font-mono">{m.relativePath}</span>}
-              />
-            ))}
-            summary={t("tools.fs.globStats", {
-              count: output?.totalMatches ?? matches.length,
+      const output = part.output as { totalMatches?: number; truncated?: boolean } | undefined;
+      const { isDone } = getToolStatus(part.state);
+      const secondary =
+        isDone && output
+          ? t("tools.fs.globStats", {
+              count: output.totalMatches ?? 0,
               defaultValue: "{{count}} matches{{truncated}}",
-              truncated: output?.truncated ? " (truncated)" : "",
-            })}
-          />
-        ) : !isLoading && !isError && output ? (
-          // 0 matches 空态：显式语义 "0 matches" 而非系统兜底的 "No result"——
-          // glob 成功跑完、pattern 有效、只是没匹配到，是有意义的 0 结果。
-          <div className="flex items-center justify-center gap-1.5 py-0.5">
-            <Inbox className="text-muted-foreground/40 size-3.5" strokeWidth={1.5} />
-            <span className="text-muted-foreground/60 text-xs">
-              {t("tools.fs.globStats", {
-                count: 0,
-                defaultValue: "{{count}} matches{{truncated}}",
-                truncated: "",
-              })}
-            </span>
-          </div>
-        ) : undefined;
-
-      return {
-        actionLabel: input?.pattern ? (
-          <span className="font-mono">{input.pattern}</span>
-        ) : (
-          t("tools.fs.glob", { defaultValue: "Glob" })
-        ),
-        tone: "neutral",
-        bodyExtra,
-      };
+              truncated: output.truncated ? " (truncated)" : "",
+            })
+          : undefined;
+      const globVerb = t("tools.fs.glob", { defaultValue: "Glob" });
+      const primary = input?.pattern ? (
+        <>
+          <span>{globVerb}</span>
+          <span className="text-muted-foreground/50"> · </span>
+          <span className="text-muted-foreground/85 font-mono">{input.pattern}</span>
+        </>
+      ) : (
+        globVerb
+      );
+      return { primary, secondary };
     },
   },
 
@@ -575,56 +410,27 @@ export const clientToolConfigs: Record<string, ClientToolConfig> = {
     icon: Terminal,
     tier: "T2",
     family: "exec",
-    expand: "panel",
+    expand: "inline",
     panelComponent: ShellComponent,
-    toCard: (part, { t }) => {
+    toRow: (part, { t }) => {
       const input = part.input as { command?: string } | undefined;
-      const output = part.output as { exitCode?: number; executionTime?: number; result?: string } | undefined;
-      const { isLoading } = getToolPhase(part.state);
+      const output = part.output as { exitCode?: number; executionTime?: number } | undefined;
+      const { isPending, isError } = getToolStatus(part.state);
       const elapsed = output?.executionTime != null ? `${(output.executionTime / 1000).toFixed(1)}s` : undefined;
       const exitOk = output?.exitCode === 0;
-      const summary = (() => {
+      const secondary = (() => {
+        if (isPending) return undefined;
         if (!output || output.exitCode == null) return undefined;
         if (!exitOk) return t("tools.exec.exit", { code: output.exitCode, defaultValue: "Exit {{code}}" });
         if (elapsed) return t("tools.exec.okElapsed", { elapsed, defaultValue: "Completed · {{elapsed}}" });
         return t("tools.exec.ok", { defaultValue: "Completed" });
       })();
-
-      const trimmedResult = output?.result?.replace(/\n+$/, "") ?? "";
-      const hasOutput = trimmedResult.length > 0;
-
-      const bodyExtra =
-        !isLoading && hasOutput ? (
-          <div>
-            <CodePreview content={trimmedResult} maxLines={6} />
-            {summary && (
-              <p
-                className={cn(
-                  "mt-2 text-right text-[11px] leading-snug",
-                  !exitOk ? "text-warning" : "text-muted-foreground/70",
-                )}
-              >
-                {summary}
-              </p>
-            )}
-          </div>
-        ) : !isLoading && summary ? (
-          <p
-            className={cn("text-right text-[11px] leading-snug", !exitOk ? "text-warning" : "text-muted-foreground/70")}
-          >
-            {summary}
-          </p>
-        ) : undefined;
-
       return {
-        actionLabel: (
-          <span className="font-mono">
-            <span className="text-muted-foreground/60">$ </span>
-            {input?.command ?? "..."}
-          </span>
-        ),
-        tone: output && !exitOk ? "warning" : "neutral",
-        bodyExtra,
+        primary: buildVerbWithTarget(t("tools.exec.run", { defaultValue: "Run script" }), input?.command, {
+          mono: true,
+        }),
+        secondary,
+        iconColor: !isError && output && !exitOk ? "text-warning" : undefined,
       };
     },
   },
@@ -635,46 +441,27 @@ export const clientToolConfigs: Record<string, ClientToolConfig> = {
     icon: Globe,
     tier: "T2",
     family: "search",
-    expand: "panel",
+    expand: "inline",
     panelComponent: TavilySearchComponent,
-    toCard: (part, { t }) => {
+    toRow: (part, { t }) => {
       const input = part.input as { query?: string } | undefined;
-      const output = part.output as
-        | { results?: Array<{ title?: string; url?: string; favicon?: string }>; responseTime?: number }
-        | undefined;
-      const { isLoading, isError } = getToolPhase(part.state);
-      const results = output?.results ?? [];
-      const visible = results.slice(0, 4);
+      const output = part.output as { results?: unknown[] } | undefined;
+      const { isPending } = getToolStatus(part.state);
 
-      const actionLabel = input?.query
-        ? `“${input.query}”`
-        : isLoading
-          ? t("tools.search.searching", { defaultValue: "Searching…" })
-          : t("tools.search.web", { defaultValue: "Web search" });
+      if (isPending && !input?.query) {
+        return { primary: t("tools.search.searching", { defaultValue: "Searching…" }) };
+      }
 
-      const bodyExtra =
-        !isLoading && !isError && results.length > 0 ? (
-          <ToolGridBody
-            cells={visible.map((r, i) => {
-              const icon = r.favicon ? (
-                <img src={r.favicon} alt="" className="size-3.5 rounded-sm" />
-              ) : (
-                <Globe className="text-muted-foreground/60 size-3.5" />
-              );
-              return <ToolGridCell key={i} icon={icon} title={truncate(r.title ?? r.url ?? "—", 32)} />;
-            })}
-            summary={
-              output?.responseTime != null
-                ? `${t("tools.search.foundCount", { count: results.length, defaultValue: "{{count}} results" })} · ${output.responseTime.toFixed(2)}s`
-                : t("tools.search.foundCount", { count: results.length, defaultValue: "{{count}} results" })
-            }
-          />
-        ) : undefined;
-
+      const webVerb = t("tools.search.web", { defaultValue: "Web search" });
+      const target = input?.query ? `"${input.query}"` : undefined;
+      const count = output?.results?.length;
+      const secondary =
+        !isPending && count != null
+          ? t("tools.search.foundCount", { count, defaultValue: "{{count}} results" })
+          : undefined;
       return {
-        actionLabel,
-        tone: isError ? "warning" : "neutral",
-        bodyExtra,
+        primary: buildVerbWithTarget(webVerb, target),
+        secondary,
       };
     },
   },
@@ -684,41 +471,26 @@ export const clientToolConfigs: Record<string, ClientToolConfig> = {
     icon: User,
     tier: "T2",
     family: "search",
-    expand: "panel",
+    expand: "inline",
     panelComponent: SearchPeopleComponent,
-    toCard: (part, { t }) => {
+    toRow: (part, { t }) => {
       const input = part.input as { query?: string } | undefined;
-      const output = part.output as { results?: Array<{ title?: string; person?: { name?: string } }> } | undefined;
-      const { isLoading, isError } = getToolPhase(part.state);
-      const results = output?.results ?? [];
-      const visible = results.slice(0, 4);
+      const output = part.output as { results?: unknown[] } | undefined;
+      const { isPending } = getToolStatus(part.state);
 
-      const actionLabel = input?.query
-        ? `“${input.query}”`
-        : isLoading
-          ? t("tools.search.searching", { defaultValue: "Searching…" })
-          : t("tools.search.people", { defaultValue: "People search" });
-
-      const bodyExtra =
-        !isLoading && !isError && results.length > 0 ? (
-          <ToolGridBody
-            cells={visible.map((r, i) => {
-              const name = r.person?.name ?? r.title ?? "—";
-              const icon = (
-                <span className="bg-muted text-muted-foreground flex size-4 items-center justify-center rounded-full text-[8px] font-semibold">
-                  {getInitials(name)}
-                </span>
-              );
-              return <ToolGridCell key={i} icon={icon} title={truncate(name, 32)} />;
-            })}
-            summary={t("tools.search.foundPeople", { count: results.length, defaultValue: "{{count}} people" })}
-          />
-        ) : undefined;
-
+      if (isPending && !input?.query) {
+        return { primary: t("tools.search.searching", { defaultValue: "Searching…" }) };
+      }
+      const verb = t("tools.search.people", { defaultValue: "People search" });
+      const target = input?.query ? `"${input.query}"` : undefined;
+      const count = output?.results?.length;
+      const secondary =
+        !isPending && count != null
+          ? t("tools.search.foundPeople", { count, defaultValue: "{{count}} people" })
+          : undefined;
       return {
-        actionLabel,
-        tone: isError ? "warning" : "neutral",
-        bodyExtra,
+        primary: buildVerbWithTarget(verb, target),
+        secondary,
       };
     },
   },
@@ -727,41 +499,26 @@ export const clientToolConfigs: Record<string, ClientToolConfig> = {
     icon: Building2,
     tier: "T2",
     family: "search",
-    expand: "panel",
+    expand: "inline",
     panelComponent: SearchCompaniesComponent,
-    toCard: (part, { t }) => {
+    toRow: (part, { t }) => {
       const input = part.input as { query?: string } | undefined;
-      const output = part.output as { results?: Array<{ title?: string; company?: { name?: string } }> } | undefined;
-      const { isLoading, isError } = getToolPhase(part.state);
-      const results = output?.results ?? [];
-      const visible = results.slice(0, 4);
+      const output = part.output as { results?: unknown[] } | undefined;
+      const { isPending } = getToolStatus(part.state);
 
-      const actionLabel = input?.query
-        ? `“${input.query}”`
-        : isLoading
-          ? t("tools.search.searching", { defaultValue: "Searching…" })
-          : t("tools.search.companies", { defaultValue: "Company search" });
-
-      const bodyExtra =
-        !isLoading && !isError && results.length > 0 ? (
-          <ToolGridBody
-            cells={visible.map((r, i) => {
-              const name = r.company?.name ?? r.title ?? "—";
-              const icon = (
-                <span className="bg-muted text-muted-foreground flex size-4 items-center justify-center rounded-sm text-[8px] font-semibold">
-                  {getInitials(name)}
-                </span>
-              );
-              return <ToolGridCell key={i} icon={icon} title={truncate(name, 32)} />;
-            })}
-            summary={t("tools.search.foundCompanies", { count: results.length, defaultValue: "{{count}} companies" })}
-          />
-        ) : undefined;
-
+      if (isPending && !input?.query) {
+        return { primary: t("tools.search.searching", { defaultValue: "Searching…" }) };
+      }
+      const verb = t("tools.search.companies", { defaultValue: "Company search" });
+      const target = input?.query ? `"${input.query}"` : undefined;
+      const count = output?.results?.length;
+      const secondary =
+        !isPending && count != null
+          ? t("tools.search.foundCompanies", { count, defaultValue: "{{count}} companies" })
+          : undefined;
       return {
-        actionLabel,
-        tone: isError ? "warning" : "neutral",
-        bodyExtra,
+        primary: buildVerbWithTarget(verb, target),
+        secondary,
       };
     },
   },
@@ -776,9 +533,17 @@ export const clientToolConfigs: Record<string, ClientToolConfig> = {
     toRow: (part, { t }) => {
       const input = part.input as { query?: string } | undefined;
       const output = part.output as { tools?: Array<unknown> } | undefined;
+      const { isPending } = getToolStatus(part.state);
       const count = output?.tools?.length;
+
+      if (isPending && !input?.query) {
+        return { primary: t("tools.search.searching", { defaultValue: "Searching…" }) };
+      }
+
+      const verb = t("tools.toolSearch.title", { defaultValue: "Tool search" });
+      const target = input?.query ? `"${input.query}"` : undefined;
       return {
-        primary: input?.query ? `"${input.query}"` : t("tools.toolSearch.title", { defaultValue: "Tool search" }),
+        primary: buildVerbWithTarget(verb, target),
         secondary: count != null ? t("tools.toolSearch.found", { count, defaultValue: "{{count}} tools" }) : undefined,
       };
     },
@@ -795,33 +560,30 @@ export const clientToolConfigs: Record<string, ClientToolConfig> = {
   },
   task: {
     name: "task",
-    icon: Bot,
+    icon: Network,
     tier: "T2",
     family: "team",
-    expand: "panel",
+    expand: "inline",
     panelComponent: TaskComponent,
-    toCard: (part, { t }) => {
+    toRow: (part, { t }) => {
       const input = part.input as { subagent_type?: string; description?: string } | undefined;
       const output = part.output as { steps?: number; status?: "completed" | "aborted" | "error" } | undefined;
-      const { isLoading } = getToolPhase(part.state);
-      const isError = output?.status === "error" || output?.status === "aborted";
-      const actionLabel = input?.description
-        ? input.description
-        : isLoading
-          ? t("tools.task.title", { defaultValue: "Subagent task" })
-          : input?.subagent_type
-            ? t("tools.task.subagent", { type: input.subagent_type, defaultValue: "{{type}} subagent" })
-            : t("tools.task.title", { defaultValue: "Subagent task" });
-      const bodyExtra =
-        !isLoading && output?.steps != null ? (
-          <p className="text-muted-foreground/70 text-right text-[11px] leading-snug">
-            {t("tools.task.steps", { count: output.steps, defaultValue: "{{count}} steps" })}
-          </p>
-        ) : undefined;
+      const { isPending } = getToolStatus(part.state);
+      const taskWarn = output?.status === "error" || output?.status === "aborted";
+      const verb = isPending
+        ? t("tools.task.title", { defaultValue: "Subagent task" })
+        : input?.subagent_type
+          ? t("tools.task.subagent", { type: input.subagent_type, defaultValue: "{{type}} subagent" })
+          : t("tools.task.title", { defaultValue: "Subagent task" });
+      const target = input?.description ? truncate(input.description, 64) : undefined;
+      const secondary =
+        !isPending && output?.steps != null
+          ? t("tools.task.steps", { count: output.steps, defaultValue: "{{count}} steps" })
+          : undefined;
       return {
-        actionLabel,
-        tone: output && isError ? "warning" : "neutral",
-        bodyExtra,
+        primary: buildVerbWithTarget(verb, target),
+        secondary,
+        iconColor: taskWarn ? "text-warning" : undefined,
       };
     },
   },
@@ -856,19 +618,22 @@ export const clientToolConfigs: Record<string, ClientToolConfig> = {
     expand: "none",
     toRow: (part, { t }) => {
       const input = part.input as { name?: string; type?: "user" | "feedback" | "project" | "reference" } | undefined;
-      const { isLoading } = getToolPhase(part.state);
+      const { isPending } = getToolStatus(part.state);
 
-      const primary = input?.name
-        ? input.name
-        : isLoading
-          ? t("tools.memory.saving", { defaultValue: "Saving…" })
-          : t("tools.memory.saveAction", { defaultValue: "Save memory" });
+      // Loading-only with no input: 用字符串走 Shimmer 动画;一旦 input.name 到了就切到
+      // verb + target 复合 primary,信息密度优先于 shimmer。
+      if (isPending && !input?.name) {
+        return { primary: t("tools.memory.saving", { defaultValue: "Saving…" }) };
+      }
 
-      // Secondary: memory type as plain text — no chip, T1 only carries text
+      const verb = t("tools.memory.saveAction", { defaultValue: "Save memory" });
       const secondary =
-        !isLoading && input?.type ? t(`tools.memory.type.${input.type}`, { defaultValue: input.type }) : undefined;
+        !isPending && input?.type ? t(`tools.memory.type.${input.type}`, { defaultValue: input.type }) : undefined;
 
-      return { primary, secondary };
+      return {
+        primary: buildVerbWithTarget(verb, input?.name, { mono: true }),
+        secondary,
+      };
     },
   },
   recall_memory: {
@@ -880,27 +645,27 @@ export const clientToolConfigs: Record<string, ClientToolConfig> = {
     toRow: (part, { t }) => {
       const input = part.input as { query?: string } | undefined;
       const output = part.output as { memories?: Array<{ filename?: string; description?: string }> } | undefined;
-      const { isLoading } = getToolPhase(part.state);
+      const { isPending } = getToolStatus(part.state);
       const memories = output?.memories ?? [];
 
-      const primary = input?.query
-        ? `“${input.query}”`
-        : isLoading
-          ? t("tools.memory.searching", { defaultValue: "Searching…" })
-          : t("tools.memory.recallAction", { defaultValue: "Recall memory" });
+      if (isPending && !input?.query) {
+        return { primary: t("tools.memory.searching", { defaultValue: "Searching…" }) };
+      }
 
-      // Secondary: count summary. 0 results stays silent (no secondary) —
-      // primary alone conveys "searched, nothing matched" when paired with the
-      // "completed silently" T1 visual.
+      const verb = t("tools.memory.recallAction", { defaultValue: "Recall memory" });
+      const target = input?.query ? `“${input.query}”` : undefined;
       const secondary =
-        !isLoading && memories.length > 0
+        !isPending && memories.length > 0
           ? t("tools.memory.foundCount", {
               count: memories.length,
               defaultValue: "{{count}} memories",
             })
           : undefined;
 
-      return { primary, secondary };
+      return {
+        primary: buildVerbWithTarget(verb, target),
+        secondary,
+      };
     },
   },
 
@@ -926,7 +691,8 @@ export const clientToolConfigs: Record<string, ClientToolConfig> = {
           }
         | undefined;
       const a = input?.action;
-      const verb = a?.type ?? "browser";
+      const actionType = a?.type ?? "browser";
+      const verb = t(`tools.browser.${actionType}`, { defaultValue: actionType });
       const target = a?.url
         ? truncate(a.url, 48)
         : a?.uid
@@ -938,13 +704,16 @@ export const clientToolConfigs: Record<string, ClientToolConfig> = {
               : a?.text
                 ? `"${truncate(a.text, 32)}"`
                 : undefined;
+      const useMono = Boolean(a?.url || a?.uid || a?.selector);
       return {
-        primary: target ? `${verb} ${target}` : t(`tools.browser.${verb}`, { defaultValue: verb }),
+        primary: buildVerbWithTarget(verb, target, { mono: useMono }),
       };
     },
   },
 
-  // ── Advanced — Agent Team (4 unified tools, shared by Lead and Member) ──
+  // ── Advanced — Agent Team (5 unified tools, shared by Lead and Member) ──
+  // Member-centric design: no UUIDs surface to the LLM; Lead references members
+  // by name; one DAG declaration at team_create; failure recovery via team_replan.
   team_create: {
     name: "team_create",
     icon: Users,
@@ -962,21 +731,23 @@ export const clientToolConfigs: Record<string, ClientToolConfig> = {
     expand: "none",
     component: TeamDissolveInline,
   },
-  // team_task is a discriminated-union tool over write actions (create | claim | complete).
-  // The inline dispatcher branches on input.action and renders the variant-specific row;
-  // when input is still streaming and action hasn't arrived, it shows a generic placeholder.
-  team_task: {
-    name: "team_task",
+  // team_replan — Lead's failure-recovery action. Cancel members + add new
+  // ones in one atomic call. Inline renders a one-liner with concrete
+  // cancelled/added names. Panel view intentionally absent: the cancel/add
+  // plan is fully reflected in the parent team_create card's live state
+  // (re-rendered from WS team:state-update events), so a separate detail
+  // view would just duplicate that surface.
+  team_replan: {
+    name: "team_replan",
     icon: ClipboardPlus,
     tier: "T1",
     family: "team",
     expand: "none",
-    component: TeamTaskInline,
+    component: TeamReplanInline,
   },
-  // team_status is its own tool — separate from team_task because its scope is
-  // team-wide and it's the only read+blocking action. Inline renders a small ack
-  // (no detail surface) while writing fresh data into teamStateStore — the
-  // team_create live card consumes that and re-renders with full state.
+  // team_status — read-only snapshot. Inline renders a small ack (no detail
+  // surface) while writing fresh data into teamStateStore — the team_create
+  // live card consumes that and re-renders with full state.
   team_status: {
     name: "team_status",
     icon: Activity,
@@ -985,8 +756,8 @@ export const clientToolConfigs: Record<string, ClientToolConfig> = {
     expand: "none",
     component: TeamStatusInline,
   },
-  team_mail: {
-    name: "team_mail",
+  team_send_message: {
+    name: "team_send_message",
     icon: MessageSquare,
     tier: "T1",
     family: "team",
@@ -1112,20 +883,17 @@ export function assertClientToolConfigsConsistent(): void {
     if (config.tier === "T1" && !config.toRow && !config.component) {
       violations.push(`${name}: tier="T1" requires either \`toRow\` or \`component\``);
     }
-    if (config.tier === "T2" && !config.toCard && !config.component) {
-      violations.push(`${name}: tier="T2" requires either \`toCard\` or \`component\``);
+    if (config.tier === "T2" && !config.toRow && !config.component) {
+      violations.push(`${name}: tier="T2" requires either \`toRow\` or \`component\``);
     }
     if (config.tier === "T3" && !config.component) {
       violations.push(`${name}: tier="T3" requires \`component\``);
     }
+    if (config.expand === "inline" && !config.panelComponent) {
+      violations.push(`${name}: expand="inline" requires \`panelComponent\` for the expanded body`);
+    }
     if (config.expand === "panel" && !config.panelComponent) {
       violations.push(`${name}: expand="panel" requires \`panelComponent\``);
-    }
-    if (config.tier === "T1" && config.toCard) {
-      violations.push(`${name}: tier="T1" cannot define \`toCard\` (use \`toRow\` instead)`);
-    }
-    if (config.tier === "T2" && config.toRow) {
-      violations.push(`${name}: tier="T2" cannot define \`toRow\` (use \`toCard\` instead)`);
     }
   }
   if (violations.length > 0) {

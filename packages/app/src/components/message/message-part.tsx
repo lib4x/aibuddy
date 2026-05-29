@@ -6,16 +6,15 @@ import { useTranslation } from "react-i18next";
 import { extractToolName } from "@zapvol/common";
 import type { ToolComponentProps, ZapvolMessagePart } from "@zapvol/common";
 
-import { cn } from "@/lib/utils";
+import { cn, getToolStatus } from "@/lib/utils";
 import { Attachment, AttachmentInfo, AttachmentPreview, Attachments } from "@/components/ai-elements/attachments";
 import { MessageContent, MessageResponse } from "@/components/ai-elements/message";
 import { Reasoning, ReasoningContent, ReasoningTrigger } from "@/components/ai-elements/reasoning";
-import { ToolActivityCard } from "@/components/ai-elements/tool-activity-card";
 import { ToolCompactRow } from "@/components/ai-elements/tool-compact-row";
 import { UnknownToolComponent } from "@/components/ai-elements/tool-inline";
 import { ToolViewProvider } from "@/components/ai-elements/tool-view";
-import { useToolActions } from "@/stores/tool-store";
-import { clientToolConfigs, deriveDisplayMode } from "@/tools/client-tool-configs";
+import { useToolActions, useToolExpandOverride } from "@/stores/tool-store";
+import { clientToolConfigs, deriveDisplayMode, type ClientToolConfig } from "@/tools/client-tool-configs";
 import type { MessagePartRenderer } from "@/tools/components/write-todos";
 
 // ── 1. Text Part ──────────────────────────────────────────────
@@ -43,53 +42,113 @@ const SubpartRenderer: MessagePartRenderer = memo(
 
 // ── 3. Tool Part ──────────────────────────────────────────────
 
+/**
+ * Auto-policy for T2 inline-expand: the latest in-progress (input-streaming /
+ * input-available) tool defaults expanded; completed tools default collapsed.
+ * The user's manual click in `expandOverrides` always wins.
+ */
+function isInlineExpanded(
+  config: ClientToolConfig,
+  part: ToolComponentProps["part"],
+  override: boolean | undefined,
+): boolean {
+  if (config.expand !== "inline") return false;
+  if (override !== undefined) return override;
+  const { isPending } = getToolStatus(part.state);
+  return isPending;
+}
+
 const ToolPartComponent = ({ part, addToolOutput, addToolApprovalResponse }: ToolComponentProps) => {
-  const { setActiveToolCallId } = useToolActions();
+  const { setActiveToolCallId, toggleExpand } = useToolActions();
   const { t } = useTranslation();
 
   const toolName = extractToolName(part.type);
   const toolConfig = clientToolConfigs[toolName];
+  const expandOverride = useToolExpandOverride(part.toolCallId);
 
   if (!toolConfig) {
     return <UnknownToolComponent part={part} toolName={toolName} />;
   }
 
-  const renderTierNode = (): ReactNode => {
+  const expanded = isInlineExpanded(toolConfig, part, expandOverride);
+  const isInlineExpand = toolConfig.expand === "inline";
+  const isPanelExpand = toolConfig.expand === "panel";
+
+  const renderRow = (opts?: { embedded?: boolean }): ReactNode => {
+    if (!toolConfig.toRow) return null;
     const ctx = { t };
+    const rowProps = toolConfig.toRow(part, ctx);
+    const Icon = toolConfig.icon;
+    return (
+      <ToolCompactRow
+        part={part}
+        icon={<Icon className="size-3.5" />}
+        primary={rowProps.primary}
+        secondary={rowProps.secondary}
+        iconColor={rowProps.iconColor}
+        isExpanded={isInlineExpand ? expanded : undefined}
+        embedded={opts?.embedded}
+      />
+    );
+  };
 
-    if (toolConfig.tier === "T1" && toolConfig.toRow) {
-      const rowProps = toolConfig.toRow(part, ctx);
-      const Icon = toolConfig.icon;
+  const renderInlineExpandedPanel = (): ReactNode => {
+    if (!toolConfig.panelComponent) return null;
+    const PanelComponent = toolConfig.panelComponent;
+    return (
+      <ToolViewProvider displayMode={deriveDisplayMode(toolConfig, true)}>
+        <PanelComponent part={part} addToolOutput={addToolOutput} addToolApprovalResponse={addToolApprovalResponse} />
+      </ToolViewProvider>
+    );
+  };
+
+  // 横向 padding 由父层（agent-message.tsx 的 parts 容器）的 `px-1` 统一提供——
+  // 让 text / tool / reasoning 一起 4px 内缩，对齐一致。
+  // `mb-2` 给 tool 后面多一道 8px 空间——配合父容器 `gap-1.5`，连续两个 tool
+  // 的实际间距 14px。
+  const isCompactTier = toolConfig.tier === "T1";
+
+  // T2 inline-expand：row + body 是一个整体，包在同一个 rounded soft block 里。
+  // 用 bg-sidebar 跟独立 T1 chip / T2 neutral header 同色（项目统一 surface tone），
+  // 保证连续 T1/T2 在 chat 流里读起来像同一组语言，只是 T2 能向下展开 body。
+  // hover/active 不再额外 tint —— bg-sidebar 已是 muted 软底，再叠层会扰乱阅读节奏；
+  // chevron 旋转 + cursor-pointer 已经把 affordance 表达清楚。
+  if ((toolConfig.tier === "T1" || toolConfig.tier === "T2") && toolConfig.toRow) {
+    if (toolConfig.tier === "T2" && isInlineExpand) {
       return (
-        <ToolCompactRow
-          part={part}
-          icon={<Icon className="size-3.5" />}
-          primary={rowProps.primary}
-          secondary={rowProps.secondary}
-          iconColor={rowProps.iconColor}
-        />
+        <div className="mb-2 w-full">
+          <div className="bg-sidebar overflow-hidden rounded-lg">
+            <div className="group/tool cursor-pointer" onClick={() => toggleExpand(part.toolCallId)}>
+              {renderRow({ embedded: true })}
+            </div>
+            {expanded && renderInlineExpandedPanel()}
+          </div>
+        </div>
       );
     }
-    if (toolConfig.tier === "T2" && toolConfig.toCard) {
-      const cardProps = toolConfig.toCard(part, ctx);
-      const Icon = toolConfig.icon;
-      return (
-        <ToolActivityCard
-          part={part}
-          icon={<Icon className="size-3.5" />}
-          actionLabel={cardProps.actionLabel}
-          tone={cardProps.tone}
-          primary={cardProps.primary}
-          secondary={cardProps.secondary}
-          pills={cardProps.pills}
-          bodyExtra={cardProps.bodyExtra}
-        />
-      );
-    }
 
-    if (toolConfig.component) {
-      const Component = toolConfig.component;
-      return (
+    // T1 (或 T2 但 expand=none / panel)：独立式 row，跟原来一致。
+    // T1 inline-flex 宽度跟内容走——父 wrapper 必须一起 `w-fit`，否则 cursor-pointer
+    // 死区会响应点击。`max-w-full` 是关键上限——长 secondary 会撑过 chat 列宽 →
+    // truncate ellipsis 失效。
+    const widthClass = isCompactTier ? "w-fit max-w-full" : undefined;
+    const onRowClick = isPanelExpand ? () => setActiveToolCallId(part.toolCallId) : undefined;
+    const rowClickable = isPanelExpand;
+    return (
+      <div className={cn("mb-2", widthClass)}>
+        <div className={cn(rowClickable && "group/tool cursor-pointer")} onClick={onRowClick}>
+          {renderRow()}
+        </div>
+      </div>
+    );
+  }
+
+  // Component-driven (T3 + component-based T1/T2 like kanban).
+  if (toolConfig.component) {
+    const Component = toolConfig.component;
+    const onClick = isPanelExpand ? () => setActiveToolCallId(part.toolCallId) : undefined;
+    return (
+      <div className={cn("mb-2", isPanelExpand && "group/tool cursor-pointer")} onClick={onClick}>
         <ToolViewProvider displayMode={deriveDisplayMode(toolConfig)}>
           <Component
             part={part}
@@ -98,32 +157,11 @@ const ToolPartComponent = ({ part, addToolOutput, addToolApprovalResponse }: Too
             {...({ renderMessagePart: SubpartRenderer } as Record<string, unknown>)}
           />
         </ToolViewProvider>
-      );
-    }
-    return null;
-  };
+      </div>
+    );
+  }
 
-  const tierNode = renderTierNode();
-  if (!tierNode) return null;
-
-  // 横向 padding 由父层（agent-message.tsx 的 parts 容器）的 `px-1` 统一提供——
-  // 让 text / tool / reasoning 一起 4px 内缩，对齐一致，同时给 T2 卡片的
-  // shadow-sm 留出溢出空间（绕开 MessageBranchContent 的 overflow-hidden）。
-  // `mb-2` 给 tool 后面多一道 8px 空间——配合父容器 `gap-1.5`，连续两个 tool
-  // 的实际间距 14px，避免 T2 shadow 吃掉视觉间距导致两张卡贴在一起。
-  const isPanelExpand = toolConfig.expand === "panel";
-  // T1 是 inline-flex 宽度跟内容走——父 wrapper 必须一起 `w-fit`，否则
-  // wrapper 仍占满整行，cursor-pointer 区域在 T1 右侧"死区"里也响应点击，
-  // 跟 T1 视觉边界对不上。T2 维持默认 block（全宽），不动。
-  const isCompactTier = toolConfig.tier === "T1";
-  return (
-    <div
-      className={cn("mb-2", isCompactTier && "w-fit", isPanelExpand && "group/tool cursor-pointer")}
-      onClick={isPanelExpand ? () => setActiveToolCallId(part.toolCallId) : undefined}
-    >
-      {tierNode}
-    </div>
-  );
+  return null;
 };
 
 const ToolPart = memo(ToolPartComponent);

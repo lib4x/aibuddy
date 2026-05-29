@@ -12,12 +12,21 @@ interface ToolState {
   activeToolCallId: string | null;
   /** Accumulated stream chunks per toolCallId */
   streamChunks: Map<string, ToolStreamChunk[]>;
+  /**
+   * User-overridden inline-expand state per toolCallId. When absent, the row
+   * derives its expanded state from the auto-policy (latest streaming tool is
+   * expanded, completed tools collapse). When present, the explicit boolean
+   * wins until the user toggles it again.
+   */
+  expandOverrides: Map<string, boolean>;
 }
 
 interface ToolActions {
   setActiveToolCallId: (id: string | null) => void;
   appendStreamChunk: (toolCallId: string, chunk: ToolStreamChunk) => void;
   clearStreamChunks: (toolCallId: string) => void;
+  /** Toggle (or explicitly set) the user's inline-expand override for one tool. */
+  toggleExpand: (toolCallId: string, force?: boolean) => void;
   clearAll: () => void;
 }
 
@@ -30,6 +39,7 @@ type ToolStore = ToolState & ToolActions;
 export const useToolStore = create<ToolStore>((set) => ({
   activeToolCallId: null,
   streamChunks: new Map(),
+  expandOverrides: new Map(),
 
   setActiveToolCallId: (id) => set({ activeToolCallId: id }),
 
@@ -48,7 +58,21 @@ export const useToolStore = create<ToolStore>((set) => ({
       return { streamChunks: next };
     }),
 
-  clearAll: () => set({ activeToolCallId: null, streamChunks: new Map() }),
+  toggleExpand: (toolCallId, force) =>
+    set((s) => {
+      const next = new Map(s.expandOverrides);
+      if (force === undefined) {
+        // Toggle: if explicit override exists, flip it; else flip vs current
+        // implicit state by assuming "not expanded" so first user click expands.
+        const cur = next.get(toolCallId);
+        next.set(toolCallId, cur === undefined ? true : !cur);
+      } else {
+        next.set(toolCallId, force);
+      }
+      return { expandOverrides: next };
+    }),
+
+  clearAll: () => set({ activeToolCallId: null, streamChunks: new Map(), expandOverrides: new Map() }),
 }));
 
 // ============================================================================
@@ -60,12 +84,20 @@ export const useActiveToolCallId = () => useToolStore((s) => s.activeToolCallId)
 export const useToolStreamChunks = (toolCallId: string | null) =>
   useToolStore((s) => (toolCallId ? (s.streamChunks.get(toolCallId) ?? []) : []));
 
+/**
+ * Returns the user's explicit expand override for a tool call, or `undefined`
+ * if the user has not toggled it. Callers combine with auto-policy:
+ *   effective = override ?? (state in active phase)
+ */
+export const useToolExpandOverride = (toolCallId: string) => useToolStore((s) => s.expandOverrides.get(toolCallId));
+
 export const useToolActions = () =>
   useToolStore(
     useShallow((s) => ({
       setActiveToolCallId: s.setActiveToolCallId,
       appendStreamChunk: s.appendStreamChunk,
       clearStreamChunks: s.clearStreamChunks,
+      toggleExpand: s.toggleExpand,
       clearAll: s.clearAll,
     })),
   );

@@ -9,6 +9,7 @@ import type { FsEditFileInput, FsEditFileOutput } from "@zapvol/common/tools/fil
 import { cn, getLanguageByPath } from "@/lib/utils";
 import {
   ToolBarHeader,
+  ToolErrorEmpty,
   ToolHeaderPath,
   ToolRoot,
   ToolScrollArea,
@@ -110,9 +111,7 @@ function DiffLineRow({ line }: { line: DiffLine }) {
 
   return (
     <div className={cn("group flex border-l-2", styles.bg, styles.border)}>
-      <div
-        className={cn("flex shrink-0 gap-0.5 px-1.5 py-px font-mono text-[10px] leading-5 select-none", styles.lineNo)}
-      >
+      <div className={cn("text-2xs flex shrink-0 gap-0.5 px-1.5 py-px font-mono leading-5 select-none", styles.lineNo)}>
         <span className="w-5 text-right">{line.oldLineNo ?? ""}</span>
         <span className="w-5 text-right">{line.newLineNo ?? ""}</span>
       </div>
@@ -199,11 +198,7 @@ export const FsEditFileComponent = ({ part }: ToolComponentProps<FsEditFileOutpu
             </EmptyHeader>
           </Empty>
         ) : part.state === "output-error" ? (
-          <div className="p-4">
-            <div className="bg-destructive/10 text-destructive border-destructive/20 rounded-md border p-3 text-sm">
-              Edit operation failed
-            </div>
-          </div>
+          <ToolErrorEmpty part={part} title="Edit failed" />
         ) : null}
       </ToolScrollArea>
 
@@ -218,7 +213,7 @@ export const FsEditFileComponent = ({ part }: ToolComponentProps<FsEditFileOutpu
         </div>
         <div className="flex items-center gap-3">
           {input.replace_all && (
-            <Badge variant="outline" className="text-[10px]">
+            <Badge variant="outline" className="text-2xs">
               Replace All
             </Badge>
           )}

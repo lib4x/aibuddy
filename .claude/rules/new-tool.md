@@ -38,47 +38,64 @@ Example: adding the `memory` tool (exposing `save_memory` + `recall_memory` to t
 5. **`TOOL_KEY_TO_NAMES`** — add `[TOOL_NAME_XXX]: [TOOL_NAME_XXX_1, TOOL_NAME_XXX_2, ...]`. This is the **single source
    of truth** for config key ↔ tool names; backend registry and client-side assertion both derive from it.
 6. **`TOOL_CONFIG_METAS`** — add one entry keyed by **config key** (not tool name) with `label` / `description` /
-   `group` / `icon` (Iconify ID). This drives the Admin → Tiers checkbox list and the chat-detail tool badge.
+   `group` / `icon` (kebab-case lucide name, e.g. `"circle-help"`) / optional `riskLevel`. Drives Admin → Tiers checkbox
+   list, agent-edit tool chips, and chat-detail tool badges. `icon` is a string identifier — common can't import React
+   components, so the actual lucide-react import lives in `app/tools/tool-icons.ts` (Phase 4).
+7. **`tools.json` locales** — add per-key `label` / `description` to `packages/app/src/i18n/locales/{en,zh}/tools.json`
+   under `items.<key>`. Missing entries fall back to canonical English in TOOL_CONFIG_METAS, so this is recommended but
+   non-fatal. Tool **labels** stay English even in zh (project rule — see `feedback_tool_labels_english.md`); only
+   `description` is translated.
 
-> **Two startup assertions** will throw if anything is missed:
+> **Three startup assertions** will throw if anything is missed:
 >
 > - Backend: `assertToolRegistryConsistent()` in `init-tools.ts` — catches registry ↔ meta drift.
 > - Client: `assertClientToolConfigsConsistent()` in `apps/{web,desktop}/main.tsx` — catches meta ↔ `clientToolConfigs`
->   drift.
+>   drift (per-tool-name renderers).
+> - Client: `assertToolIconsConsistent()` in same file — catches `TOOL_CONFIG_METAS.icon` ↔ `TOOL_ICONS` drift
+>   (per-config-key lucide-react component).
 >
-> Do not silence either — fix the gap.
+> Do not silence any of them — fix the gap.
 
 ## Phase 4: App — Client Rendering
 
-6. **`packages/app/src/tools/client-tool-configs.ts`** — add one entry **per tool name** (not per config key):
-   - `icon` (lucide-react), `displayMode` (`"inline"` / `"panel"` / `"hitl"`), optional `component` / `inlineComponent`.
+8. **`packages/app/src/tools/client-tool-configs.tsx`** — add one entry **per tool name** (not per config key):
+   - `icon` (lucide-react component, **not** an Iconify string), `displayMode` (`"inline"` / `"panel"` / `"hitl"`),
+     optional `component` / `inlineComponent`.
    - Without this, message-stream rendering falls back to "Unknown tool".
-7. **(optional) Tool components** — `packages/app/src/tools/components/{name}.tsx` if you want rich rendering beyond the
-   default inline badge.
+9. **`packages/app/src/tools/tool-icons.ts`** — capability-level icon registry (per **config key**).
+   - Import the lucide-react component you named in `TOOL_CONFIG_METAS.icon` (Phase 3).
+   - Add `"<kebab-case-name>": ComponentName` to `TOOL_ICONS`.
+   - Used by admin tier panel / agent-edit / chat-detail tool list. Different from `client-tool-configs.tsx` — that's
+     per-tool-name (per action); this is per-config-key (per capability). When the action verb matches the capability
+     noun, leave `clientToolConfigs[name].icon` to default; only diverge when semantics genuinely differ.
+10. **(optional) Tool components** — `packages/app/src/tools/components/{name}.tsx` if you want rich rendering beyond
+    the default inline badge.
 
 ## Phase 5: Default Tier Enablement
 
-8. **`apps/server/scripts/db-seed.ts`** — add the **config key** to the relevant tier's `allowedTools` array (lite / pro
-   / ultra). New deployments won't have the tool otherwise, even if the UI allows opting in.
-9. **Existing deployments** — admin must tick the new tool in Admin → Tiers → Edit after deploy, or run a one-off
-   migration.
+11. **`apps/server/scripts/db-seed.ts`** — add the **config key** to the relevant tier's `allowedTools` array (lite /
+    pro / ultra). New deployments won't have the tool otherwise, even if the UI allows opting in.
+12. **Existing deployments** — admin must tick the new tool in Admin → Tiers → Edit after deploy, or run a one-off
+    migration.
 
 ## Phase 6: Documentation
 
-10. **Architecture doc** — if the tool introduces a new concept (new sandbox type, new context field, new subsystem),
+13. **Architecture doc** — if the tool introduces a new concept (new sandbox type, new context field, new subsystem),
     document it in `apps/marketing/src/content/docs/{en,zh-cn}/architecture/`. Simple additions don't need new docs.
 
 ## Files touched — quick checklist
 
-| File                                 | Action                                                               |
-| ------------------------------------ | -------------------------------------------------------------------- |
-| `common/schemas/{name}.ts`           | new input schemas                                                    |
-| `common/ai/constants.ts`             | `TOOL_NAME_*` constants, `ToolName` union, `TOOL_CONFIG_METAS` entry |
-| `backend/agent/tools/{name}.tool.ts` | new `ServerToolConfig`                                               |
-| `backend/agent/tools/init-tools.ts`  | `toolRegistry.register()` + (maybe) `ALL_TOOL_KEYS`                  |
-| `app/tools/client-tool-configs.ts`   | one entry per tool name                                              |
-| `app/tools/components/{name}.tsx`    | optional rich renderer                                               |
-| `server/scripts/db-seed.ts`          | `allowedTools` per tier                                              |
+| File                                  | Action                                                               |
+| ------------------------------------- | -------------------------------------------------------------------- |
+| `common/schemas/{name}.ts`            | new input schemas                                                    |
+| `common/ai/constants.ts`              | `TOOL_NAME_*` constants, `ToolName` union, `TOOL_CONFIG_METAS` entry |
+| `backend/agent/tools/{name}.tool.ts`  | new `ServerToolConfig`                                               |
+| `backend/agent/tools/init-tools.ts`   | `toolRegistry.register()` + (maybe) `ALL_TOOL_KEYS`                  |
+| `app/tools/client-tool-configs.tsx`   | one entry per tool name (per action)                                 |
+| `app/tools/tool-icons.ts`             | one entry per config key (lucide-react component)                    |
+| `app/i18n/locales/{en,zh}/tools.json` | `items.<key>.{label,description}` — label stays English in zh        |
+| `app/tools/components/{name}.tsx`     | optional rich renderer                                               |
+| `server/scripts/db-seed.ts`           | `allowedTools` per tier                                              |
 
 ## Common pitfalls
 

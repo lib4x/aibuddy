@@ -16,6 +16,7 @@ import enTask from "./locales/en/task.json";
 import enTeam from "./locales/en/team.json";
 import enTheme from "./locales/en/theme.json";
 import enToolkit from "./locales/en/toolkit.json";
+import enTools from "./locales/en/tools.json";
 import zhAdmin from "./locales/zh/admin.json";
 import zhAnalytics from "./locales/zh/analytics.json";
 import zhAuth from "./locales/zh/auth.json";
@@ -31,6 +32,7 @@ import zhTask from "./locales/zh/task.json";
 import zhTeam from "./locales/zh/team.json";
 import zhTheme from "./locales/zh/theme.json";
 import zhToolkit from "./locales/zh/toolkit.json";
+import zhTools from "./locales/zh/tools.json";
 
 export const namespaces = [
   "common",
@@ -42,6 +44,7 @@ export const namespaces = [
   "theme",
   "settings",
   "toolkit",
+  "tools",
   "admin",
   "kanban",
   "storage",
@@ -63,6 +66,7 @@ const resources = {
     theme: enTheme,
     settings: enSettings,
     toolkit: enToolkit,
+    tools: enTools,
     admin: enAdmin,
     kanban: enKanban,
     storage: enStorage,
@@ -80,6 +84,7 @@ const resources = {
     theme: zhTheme,
     settings: zhSettings,
     toolkit: zhToolkit,
+    tools: zhTools,
     admin: zhAdmin,
     kanban: zhKanban,
     storage: zhStorage,

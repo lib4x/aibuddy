@@ -231,7 +231,11 @@ export interface ToolConfigMeta {
   description: string;
   /** 分组 */
   group: ToolGroup;
-  /** Iconify icon ID（用于 UI 展示） */
+  /**
+   * Lucide icon 名称(kebab-case,如 "circle-help")。
+   * common 不能直接引 React 组件，所以这里只存字符串标识；
+   * app 层通过 `TOOL_ICONS` 映射到实际的 lucide-react 组件。
+   */
   icon: string;
   /** 风险等级 — 仅标注 high，UI 上提示 admin 谨慎启用 */
   riskLevel?: ToolRiskLevel;
@@ -249,35 +253,35 @@ export const TOOL_CONFIG_METAS: readonly ToolConfigMeta[] = [
     label: "Ask User",
     description: "Ask the user a clarifying question during a task",
     group: "core",
-    icon: "mdi:chat-question-outline",
+    icon: "circle-question-mark",
   },
   {
     key: TOOL_NAME_WRITE_TODOS,
     label: "Todo Planning",
     description: "Create and maintain a structured plan of todo items",
     group: "core",
-    icon: "mdi:format-list-checks",
+    icon: "list-checks",
   },
   {
     key: TOOL_NAME_COMPLETE,
     label: "Task Completion",
     description: "Signal that the current task is finished",
     group: "core",
-    icon: "mdi:check-circle-outline",
+    icon: "circle-check",
   },
   {
     key: TOOL_NAME_CONFIRM,
     label: "User Confirmation",
     description: "Ask the user to approve a proposed action before executing",
     group: "core",
-    icon: "mdi:shield-check-outline",
+    icon: "shield-check",
   },
   {
     key: TOOL_NAME_FILESYSTEM,
     label: "File Access",
     description: "Read, write, list, and search files in the sandbox",
     group: "system",
-    icon: "mdi:folder-outline",
+    icon: "folder",
     riskLevel: "high",
   },
   {
@@ -285,7 +289,7 @@ export const TOOL_CONFIG_METAS: readonly ToolConfigMeta[] = [
     label: "Shell Execution",
     description: "Run shell/terminal commands in the sandbox",
     group: "system",
-    icon: "mdi:console",
+    icon: "terminal",
     riskLevel: "high",
   },
   {
@@ -293,42 +297,42 @@ export const TOOL_CONFIG_METAS: readonly ToolConfigMeta[] = [
     label: "Web Search",
     description: "Search the public web for up-to-date information",
     group: "system",
-    icon: "mdi:search-web",
+    icon: "globe",
   },
   {
     key: TOOL_NAME_EXA_PEOPLE_SEARCH,
     label: "People Search",
     description: "Look up profiles and bios of specific people",
     group: "system",
-    icon: "mdi:account-search-outline",
+    icon: "user-search",
   },
   {
     key: TOOL_NAME_EXA_COMPANY_SEARCH,
     label: "Company Search",
     description: "Look up information about companies and organizations",
     group: "system",
-    icon: "mdi:briefcase-search-outline",
+    icon: "building-2",
   },
   {
     key: TOOL_NAME_TOOL_SEARCH,
     label: "Tool Search",
     description: "Discover and activate MCP tools on demand to save context window",
     group: "system",
-    icon: "lucide:search-check",
+    icon: "search-check",
   },
   {
     key: TOOL_NAME_REFLECT,
     label: "Self-Reflection",
     description: "Pause to evaluate the current approach and adjust the plan",
     group: "advanced",
-    icon: "mdi:head-lightbulb-outline",
+    icon: "lightbulb",
   },
   {
     key: TOOL_NAME_TASK,
     label: "Subagent",
     description: "Spawn subagents to handle isolated sub-tasks in parallel",
     group: "advanced",
-    icon: "mdi:sitemap-outline",
+    icon: "network",
     riskLevel: "high",
   },
   {
@@ -336,14 +340,14 @@ export const TOOL_CONFIG_METAS: readonly ToolConfigMeta[] = [
     label: "View Skill",
     description: "View skill documentation on demand when a task needs it",
     group: "advanced",
-    icon: "mdi:file-document-outline",
+    icon: "file-text",
   },
   {
     key: TOOL_NAME_MEMORY,
     label: "Persistent Memory",
     description: "Save and recall memory across sessions",
     group: "advanced",
-    icon: "mdi:brain",
+    icon: "brain",
   },
   {
     key: TOOL_NAME_KANBAN,
@@ -351,7 +355,7 @@ export const TOOL_CONFIG_METAS: readonly ToolConfigMeta[] = [
     description:
       "Read and write typed-field kanban boards (e.g. HR Candidate Pipeline). Agent can list boards, read card schemas, create cards, update fields, and move cards across columns.",
     group: "advanced",
-    icon: "mdi:view-column-outline",
+    icon: "kanban",
   },
   {
     key: TOOL_NAME_BROWSER,
@@ -359,7 +363,7 @@ export const TOOL_CONFIG_METAS: readonly ToolConfigMeta[] = [
     description:
       "Enable BUA capability — agent can drive the user's logged-in Chrome via the built-in `browser` subagent (accessed via the `task` tool). Per-domain allowlist, time-scoped session, explicit consent required.",
     group: "system",
-    icon: "mdi:web",
+    icon: "app-window",
     riskLevel: "high",
   },
   {
@@ -367,7 +371,7 @@ export const TOOL_CONFIG_METAS: readonly ToolConfigMeta[] = [
     label: "Agent Team",
     description: "Spawn and coordinate a team of cooperating agents for complex multi-agent tasks",
     group: "advanced",
-    icon: "mdi:account-group-outline",
+    icon: "users",
     riskLevel: "high",
   },
   {
@@ -376,7 +380,7 @@ export const TOOL_CONFIG_METAS: readonly ToolConfigMeta[] = [
     description:
       "Let the agent pause the current task for a delay (build/CI/external trigger) then automatically resume with a continuation prompt",
     group: "advanced",
-    icon: "mdi:clock-time-four-outline",
+    icon: "clock",
   },
   {
     key: TOOL_NAME_DRAFT_SCHEDULE,
@@ -384,7 +388,7 @@ export const TOOL_CONFIG_METAS: readonly ToolConfigMeta[] = [
     description:
       "Let the agent propose a recurring scheduled task; the user confirms in-chat before it is actually created",
     group: "advanced",
-    icon: "mdi:calendar-plus",
+    icon: "calendar-plus",
   },
 ] as const;
 
