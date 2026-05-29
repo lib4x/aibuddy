@@ -1,0 +1,96 @@
+{
+  "title": "Calendar",
+  "sidebar": {
+    "myCalendars": "My calendars",
+    "showAll": "Show all",
+    "sourceEvents": "Events",
+    "sourceSchedules": "Schedules"
+  },
+  "toolbar": {
+    "newEvent": "New event",
+    "today": "Today",
+    "previous": "Previous",
+    "next": "Next",
+    "filter": {
+      "label": "Filter",
+      "bySource": "Event",
+      "byCategory": "Category",
+      "clear": "Clear filter",
+      "selectAll": "Select all",
+      "deselectAll": "Deselect all"
+    },
+    "share": "Share",
+    "print": "Print",
+    "comingSoon": "Coming soon"
+  },
+  "view": {
+    "day": "Day",
+    "workWeek": "Work week",
+    "week": "Week",
+    "month": "Month",
+    "agenda": "Agenda"
+  },
+  "empty": {
+    "title": "No events yet",
+    "description": "Enable a schedule or create an event to see it here."
+  },
+  "weekday": {
+    "short": {
+      "mon": "M",
+      "tue": "T",
+      "wed": "W",
+      "thu": "T",
+      "fri": "F",
+      "sat": "S",
+      "sun": "S"
+    }
+  },
+  "dialog": {
+    "titles": {
+      "new": "New event",
+      "edit": "Edit event",
+      "view": "Event details"
+    },
+    "fields": {
+      "title": "Title",
+      "titlePlaceholder": "Event title",
+      "start": "Start",
+      "end": "End",
+      "description": "Description",
+      "descriptionPlaceholder": "Optional notes",
+      "color": "Color",
+      "type": "Type"
+    },
+    "types": {
+      "meeting": "Meeting",
+      "reminder": "Reminder",
+      "agenda": "Agenda"
+    },
+    "colors": {
+      "default": "Blue",
+      "green": "Green",
+      "amber": "Amber",
+      "red": "Red",
+      "purple": "Purple",
+      "gray": "Gray"
+    },
+    "submit": {
+      "new": "Create",
+      "edit": "Save"
+    },
+    "cancel": "Cancel",
+    "close": "Close",
+    "delete": "Delete",
+    "saving": "Saving…",
+    "errors": {
+      "titleRequired": "Title is required",
+      "endBeforeStart": "End must be after start",
+      "cannotCreatePast": "Cannot create events in the past"
+    },
+    "toast": {
+      "created": "Event created",
+      "updated": "Event updated",
+      "deleted": "Event deleted"
+    }
+  }
+}

@@ -4,6 +4,7 @@ import { initReactI18next } from "react-i18next";
 import enAdmin from "./locales/en/admin.json";
 import enAnalytics from "./locales/en/analytics.json";
 import enAuth from "./locales/en/auth.json";
+import enCalendar from "./locales/en/calendar.json";
 import enChat from "./locales/en/chat.json";
 import enCommon from "./locales/en/common.json";
 import enKanban from "./locales/en/kanban.json";
@@ -20,6 +21,7 @@ import enTools from "./locales/en/tools.json";
 import zhAdmin from "./locales/zh/admin.json";
 import zhAnalytics from "./locales/zh/analytics.json";
 import zhAuth from "./locales/zh/auth.json";
+import zhCalendar from "./locales/zh/calendar.json";
 import zhChat from "./locales/zh/chat.json";
 import zhCommon from "./locales/zh/common.json";
 import zhKanban from "./locales/zh/kanban.json";
@@ -51,6 +53,7 @@ export const namespaces = [
   "analytics",
   "model",
   "schedule",
+  "calendar",
 ] as const;
 
 export type Namespace = (typeof namespaces)[number];
@@ -73,6 +76,7 @@ const resources = {
     analytics: enAnalytics,
     model: enModel,
     schedule: enSchedule,
+    calendar: enCalendar,
   },
   zh: {
     common: zhCommon,
@@ -91,6 +95,7 @@ const resources = {
     analytics: zhAnalytics,
     model: zhModel,
     schedule: zhSchedule,
+    calendar: zhCalendar,
   },
 } as const;
 

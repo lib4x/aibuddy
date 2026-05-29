@@ -3,5 +3,13 @@
   "agent": "智能体",
   "files": "文件",
   "billing": "订阅",
-  "settings": "设置"
+  "settings": "设置",
+  "ai": "任务",
+  "chats": "智能体",
+  "kanban": "看板",
+  "calendar": "日历",
+  "toolkit": "工具",
+  "storage": "存储",
+  "analytics": "分析",
+  "admin": "管理"
 }

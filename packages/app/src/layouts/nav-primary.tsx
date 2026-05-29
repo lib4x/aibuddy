@@ -1,4 +1,4 @@
-import { BadgeCheck, Bell, CreditCard, LogOut, Sparkles } from "lucide-react";
+import { BadgeCheck, Bell, CreditCard, LogOut, Palette, Sparkles } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import { cn } from "@/lib/utils";
@@ -16,43 +16,43 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/comp
 import { ZapvolLogo } from "@/components/zapvol-logo";
 import { usePlatform } from "@/context/platform-context";
 import { useRouter } from "@/context/router-context";
+import { useSubscription } from "@/hooks/queries/use-credit";
 import { useLogout, useSession } from "@/hooks/use-auth";
-import { getModuleByPathname, getVisibleModules, type ModuleConfig } from "@/route-config";
+import { getModuleByPathname, getNavModules, type ModuleConfig } from "@/route-config";
 
 function NavItem({ config, isActive }: { config: ModuleConfig; isActive: boolean }) {
   const { Link } = useRouter();
+  const { t } = useTranslation("menu");
   const IconComponent = config.icon;
+  const label = t(config.id, config.label);
 
   return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <Link
-          to={config.href}
-          className={cn(
-            "relative flex h-8 w-8 items-center justify-center rounded-md transition-colors",
-            isActive
-              ? "bg-primary/90 text-primary-foreground shadow-sm"
-              : "text-sidebar-nav-muted hover:text-sidebar-nav-foreground hover:bg-sidebar-nav-active/10",
-          )}
-        >
-          <IconComponent className="size-4" />
-          <span className="sr-only">{config.label}</span>
-        </Link>
-      </TooltipTrigger>
-      <TooltipContent side="right" sideOffset={8}>
-        {config.label}
-      </TooltipContent>
-    </Tooltip>
+    <Link to={config.href} className="group relative flex w-full flex-col items-center justify-center gap-1 py-1.5">
+      <span
+        className={cn(
+          "flex size-8 items-center justify-center rounded-md transition-colors",
+          isActive
+            ? "bg-primary/90 text-primary-foreground shadow-sm"
+            : "text-sidebar-nav-muted group-hover:bg-sidebar-nav-active/10 group-hover:text-sidebar-nav-foreground",
+        )}
+      >
+        <IconComponent className="size-5" />
+      </span>
+      <span className="text-sidebar-nav-muted text-2xs leading-none font-medium">{label}</span>
+    </Link>
   );
 }
 
 function NavUserAvatar() {
   const { t } = useTranslation("common");
   const { data: user } = useSession();
-  const { navigate } = useRouter();
+  const { data: subscription } = useSubscription();
+  const { navigate, Link } = useRouter();
   const logout = useLogout();
 
   if (!user) return null;
+
+  const nextTierLabel = subscription?.tier === "lite" ? "Pro" : subscription?.tier === "pro" ? "Ultra" : null;
 
   const name = user.name || user.username || "User";
   const email = user.email ?? "";
@@ -99,26 +99,44 @@ function NavUserAvatar() {
             </div>
           </div>
         </DropdownMenuLabel>
+        {nextTierLabel && (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuGroup>
+              <DropdownMenuItem asChild>
+                <Link to="/settings/billing">
+                  <Sparkles className="mr-2 size-4" />
+                  {t("userMenu.upgrade", { tier: nextTierLabel, defaultValue: `Upgrade to ${nextTierLabel}` })}
+                </Link>
+              </DropdownMenuItem>
+            </DropdownMenuGroup>
+          </>
+        )}
         <DropdownMenuSeparator />
         <DropdownMenuGroup>
-          <DropdownMenuItem onClick={() => navigate("/settings/billing")}>
-            <Sparkles className="mr-2 size-4" />
-            {t("userMenu.upgrade", "Upgrade to Pro")}
+          <DropdownMenuItem asChild>
+            <Link to="/settings">
+              <BadgeCheck className="mr-2 size-4" />
+              {t("userMenu.account", "Account")}
+            </Link>
           </DropdownMenuItem>
-        </DropdownMenuGroup>
-        <DropdownMenuSeparator />
-        <DropdownMenuGroup>
-          <DropdownMenuItem onClick={() => navigate("/settings")}>
-            <BadgeCheck className="mr-2 size-4" />
-            {t("userMenu.account", "Account")}
+          <DropdownMenuItem asChild>
+            <Link to="/settings/appearance">
+              <Palette className="mr-2 size-4" />
+              {t("userMenu.appearance", "Appearance")}
+            </Link>
           </DropdownMenuItem>
-          <DropdownMenuItem onClick={() => navigate("/settings/billing")}>
-            <CreditCard className="mr-2 size-4" />
-            {t("userMenu.billing", "Billing")}
+          <DropdownMenuItem asChild>
+            <Link to="/settings/notifications">
+              <Bell className="mr-2 size-4" />
+              {t("userMenu.notifications", "Notifications")}
+            </Link>
           </DropdownMenuItem>
-          <DropdownMenuItem onClick={() => navigate("/settings/notifications")}>
-            <Bell className="mr-2 size-4" />
-            {t("userMenu.notifications", "Notifications")}
+          <DropdownMenuItem asChild>
+            <Link to="/settings/billing">
+              <CreditCard className="mr-2 size-4" />
+              {t("userMenu.billing", "Billing")}
+            </Link>
           </DropdownMenuItem>
         </DropdownMenuGroup>
         <DropdownMenuSeparator />
@@ -135,15 +153,15 @@ export function NavPrimary() {
   const { pathname } = useRouter();
   const platform = usePlatform();
   const activeModule = getModuleByPathname(pathname);
-  const visibleItems = getVisibleModules(platform);
+  const visibleItems = getNavModules(platform);
   const topItems = visibleItems.filter((m) => m.position === "top");
   const bottomItems = visibleItems.filter((m) => m.position === "bottom");
 
   return (
     <TooltipProvider delayDuration={300}>
-      <nav className="bg-sidebar-nav flex h-full w-10 flex-col items-center">
+      <nav className="bg-sidebar-nav flex h-full w-15 flex-col items-center px-2">
         <div className="flex h-14 w-full shrink-0 items-center justify-center pt-1">
-          <ZapvolLogo className="size-7" />
+          <ZapvolLogo className="size-8" />
         </div>
 
         <div className="flex flex-1 flex-col items-center gap-1 pt-1">

@@ -4,15 +4,16 @@ import {
   BarChart3,
   Bell,
   Boxes,
+  CalendarDays,
   Cloud,
   CreditCard,
   Globe,
+  LayoutDashboard,
+  ListTodo,
   Palette,
   Settings,
   ShieldCheck,
   SlidersHorizontal,
-  Sparkles,
-  SquareKanban,
   Users,
 } from "lucide-react";
 import { useParams } from "react-router-dom";
@@ -34,10 +35,12 @@ import { TiersPage } from "@/pages/admin/tiers-page";
 import { UsersPage } from "@/pages/admin/users-page";
 import { AnalyticsDashboard } from "@/pages/analytics/analytics-dashboard";
 import { RealtimePage } from "@/pages/analytics/realtime/realtime-page";
+import { CalendarPage } from "@/pages/calendar/calendar-page";
 import { ChatDetailPage } from "@/pages/chat/chat-detail-page";
 import { ChatLandingPage } from "@/pages/chat/chat-landing-page";
 import { TeamDemoPage } from "@/pages/dev/team-demo-page";
 import { KanbanPage } from "@/pages/kanban/kanban-page";
+import { ScheduleCalendarPage } from "@/pages/schedule/schedule-calendar-page";
 import { ScheduleDetailPage } from "@/pages/schedule/schedule-detail-page";
 import { ScheduleEditPage } from "@/pages/schedule/schedule-edit-page";
 import { ScheduleListPage } from "@/pages/schedule/schedule-list-page";
@@ -58,7 +61,16 @@ import { SkillsPage } from "@/pages/toolkit/skills-page";
 // Types
 // ============================================================================
 
-export type NavModule = "ai" | "toolkit" | "chats" | "kanban" | "analytics" | "storage" | "admin" | "settings";
+export type NavModule =
+  | "ai"
+  | "toolkit"
+  | "chats"
+  | "kanban"
+  | "calendar"
+  | "analytics"
+  | "storage"
+  | "admin"
+  | "settings";
 
 export interface RouteEntry {
   path: string;
@@ -84,6 +96,8 @@ export interface ModuleConfig {
   position: "top" | "bottom";
   /** 支持的平台，默认 "both" */
   platform?: Platform;
+  /** 路由保留但不在主导航渲染（入口由头像菜单等处提供） */
+  hideFromNav?: boolean;
   /** 该模块下所有路由 */
   routes: RouteEntry[];
 }
@@ -127,7 +141,7 @@ export const MODULE_CONFIG: ModuleConfig[] = [
   {
     id: "ai",
     label: "Tasks",
-    icon: Sparkles,
+    icon: ListTodo,
     href: "/tasks",
     pathPrefixes: ["/tasks", "/projects", "/artifacts", "/schedules"],
     position: "top",
@@ -135,6 +149,7 @@ export const MODULE_CONFIG: ModuleConfig[] = [
       { path: "/tasks", element: <TaskNewPage /> },
       { path: "/tasks/:id", element: <TaskDetailRoute /> },
       { path: "/schedules", element: <ScheduleListPage /> },
+      { path: "/schedules/calendar", element: <ScheduleCalendarPage /> },
       { path: "/schedules/new", element: <ScheduleEditPage /> },
       { path: "/schedules/:id", element: <ScheduleDetailPage /> },
       { path: "/schedules/:id/edit", element: <ScheduleEditPage /> },
@@ -157,11 +172,20 @@ export const MODULE_CONFIG: ModuleConfig[] = [
   {
     id: "kanban",
     label: "Kanban",
-    icon: SquareKanban,
+    icon: LayoutDashboard,
     href: "/kanban",
     pathPrefixes: ["/kanban"],
     position: "top",
     routes: [{ path: "/kanban", element: <KanbanPage /> }],
+  },
+  {
+    id: "calendar",
+    label: "Calendar",
+    icon: CalendarDays,
+    href: "/calendar",
+    pathPrefixes: ["/calendar"],
+    position: "top",
+    routes: [{ path: "/calendar", element: <CalendarPage /> }],
   },
   {
     id: "toolkit",
@@ -229,6 +253,7 @@ export const MODULE_CONFIG: ModuleConfig[] = [
     href: "/settings",
     pathPrefixes: ["/settings"],
     position: "bottom",
+    hideFromNav: true,
     routes: [
       {
         path: "/settings",
@@ -279,9 +304,14 @@ export function getModuleByPathname(pathname: string): ModuleConfig | null {
   return MODULE_CONFIG.find((m) => m.pathPrefixes.some((p) => pathname.startsWith(p))) ?? null;
 }
 
-/** 获取指定平台可见的模块列表 */
+/** 获取指定平台可见的模块列表（用于路由表注册，含 hideFromNav） */
 export function getVisibleModules(platform: "web" | "desktop"): ModuleConfig[] {
   return MODULE_CONFIG.filter((m) => isPlatformVisible(m.platform, platform));
+}
+
+/** 获取指定平台主导航应渲染的模块列表（剔除 hideFromNav） */
+export function getNavModules(platform: "web" | "desktop"): ModuleConfig[] {
+  return getVisibleModules(platform).filter((m) => !m.hideFromNav);
 }
 
 /** 获取模块中带 sidebar 元数据的可见路由 */

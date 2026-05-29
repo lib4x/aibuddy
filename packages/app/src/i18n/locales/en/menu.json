@@ -3,5 +3,13 @@
   "agent": "Agent",
   "files": "Files",
   "billing": "Billing",
-  "settings": "Settings"
+  "settings": "Settings",
+  "ai": "Tasks",
+  "chats": "Agents",
+  "kanban": "Kanban",
+  "calendar": "Calendar",
+  "toolkit": "Toolkit",
+  "storage": "Storage",
+  "analytics": "Analytics",
+  "admin": "Admin"
 }

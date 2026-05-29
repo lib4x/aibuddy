@@ -3,6 +3,15 @@
   "description": "Trigger agents on a recurring schedule.",
   "newSchedule": "New schedule",
   "triggeredBy": "Triggered by schedule: {{name}}",
+  "view": {
+    "list": "List",
+    "calendar": "Calendar"
+  },
+  "calendar": {
+    "empty": "No upcoming runs. Enable a schedule to see it on the calendar.",
+    "eventTitle": "{{name}}",
+    "noteSpike": "Plotting only each schedule's next fire — fuller cron expansion requires a backend extension."
+  },
   "detail": {
     "title": "Schedule details",
     "history": "Run history",

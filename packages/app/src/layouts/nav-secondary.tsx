@@ -23,6 +23,10 @@ export function NavSecondary() {
 
   if (!moduleId || !isPlatformVisible(activeModule?.platform, platform)) return null;
 
+  // The calendar module owns its own L2 sidebar inside the page so that the
+  // mini month picker can share controls state with the main grid.
+  if (moduleId === "calendar") return null;
+
   return (
     <div className="flex shrink-0 overflow-hidden">
       <SidebarProvider defaultOpen asContext>

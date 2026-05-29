@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { Calendar, EllipsisVertical, Eye, Loader2, Pencil, Play, Plus, Trash2 } from "lucide-react";
+import { Calendar, CalendarDays, EllipsisVertical, Eye, Loader2, Pencil, Play, Plus, Trash2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Link, useNavigate } from "react-router-dom";
 import { toast } from "sonner";
@@ -67,10 +67,18 @@ export function ScheduleListPage() {
       <NavPanelHeader
         left={<h1 className="text-sm font-semibold">{t("title")}</h1>}
         right={
-          <Button size="sm" onClick={() => navigate("/schedules/new")}>
-            <Plus />
-            {t("newSchedule")}
-          </Button>
+          <div className="flex items-center gap-1">
+            <Button size="sm" variant="ghost" asChild>
+              <Link to="/schedules/calendar">
+                <CalendarDays />
+                {t("view.calendar")}
+              </Link>
+            </Button>
+            <Button size="sm" onClick={() => navigate("/schedules/new")}>
+              <Plus />
+              {t("newSchedule")}
+            </Button>
+          </div>
         }
       />
 

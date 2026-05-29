@@ -2,7 +2,16 @@
   "title": "定时任务",
   "description": "按计划周期触发 agent。",
   "newSchedule": "新建定时",
-  "triggeredBy": "由定时触发:{{name}}",
+  "triggeredBy": "由定时触发：{{name}}",
+  "view": {
+    "list": "列表",
+    "calendar": "日历"
+  },
+  "calendar": {
+    "empty": "暂无即将触发的运行。启用一条定时任务即可在日历上看到。",
+    "eventTitle": "{{name}}",
+    "noteSpike": "目前仅展示每条定时任务的下一次触发；完整 cron 展开需要后端扩展。"
+  },
   "detail": {
     "title": "定时详情",
     "history": "运行历史",
