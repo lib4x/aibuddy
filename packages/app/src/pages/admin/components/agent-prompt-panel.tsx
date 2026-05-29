@@ -86,7 +86,7 @@ function VersionDropdown({
         <span className="font-medium">{label}</span>
         {selected && selected.id === activePromptId && <CircleDot className="text-primary size-3" />}
         {isNewMode && (
-          <Badge variant="secondary" className="h-4 px-1 text-[8px]">
+          <Badge variant="secondary" className="text-2xs h-4 px-1">
             {t("agents.promptDraft")}
           </Badge>
         )}
@@ -134,17 +134,17 @@ function VersionDropdown({
                     <span className="font-medium">{t("agents.promptVersion", { version: p.version })}</span>
                     <div className="flex items-center gap-1">
                       {isActive && (
-                        <Badge variant="default" className="h-4 px-1 text-[8px]">
+                        <Badge variant="default" className="text-2xs h-4 px-1">
                           {t("agents.promptActive")}
                         </Badge>
                       )}
                       {p.status === "draft" && (
-                        <Badge variant="secondary" className="h-4 px-1 text-[8px]">
+                        <Badge variant="secondary" className="text-2xs h-4 px-1">
                           {t("agents.promptDraft")}
                         </Badge>
                       )}
                     </div>
-                    {p.score !== null && <span className="text-muted-foreground ml-auto text-[10px]">{p.score}</span>}
+                    {p.score !== null && <span className="text-muted-foreground text-2xs ml-auto">{p.score}</span>}
                     {isCurrent && <Check className="ml-auto size-3" />}
                   </button>
                 );
@@ -452,28 +452,28 @@ export function AgentPromptPanel({
 
         {/* Status badges */}
         {isNewMode && (
-          <Badge variant="secondary" className="h-5 px-1.5 text-[10px]">
+          <Badge variant="secondary" className="text-2xs h-5 px-1.5">
             {t("agents.promptDraft")}
           </Badge>
         )}
         {selected && isSelectedActive && (
-          <Badge variant="default" className="h-5 px-1.5 text-[10px]">
+          <Badge variant="default" className="text-2xs h-5 px-1.5">
             <CircleDot className="mr-0.5 size-2.5" />
             {t("agents.promptActive")}
           </Badge>
         )}
         {selected && isDraft && (
-          <Badge variant="secondary" className="h-5 px-1.5 text-[10px]">
+          <Badge variant="secondary" className="text-2xs h-5 px-1.5">
             {t("agents.promptDraft")}
           </Badge>
         )}
         {selected && isPublished && !isSelectedActive && (
-          <Badge variant="outline" className="h-5 px-1.5 text-[10px]">
+          <Badge variant="outline" className="text-2xs h-5 px-1.5">
             {t("agents.promptPublished")}
           </Badge>
         )}
         {editorDirty && (
-          <Badge variant="secondary" className="h-5 px-1.5 text-[10px]">
+          <Badge variant="secondary" className="text-2xs h-5 px-1.5">
             {t("agents.unsaved")}
           </Badge>
         )}
@@ -506,7 +506,7 @@ export function AgentPromptPanel({
             <Sparkles className="size-3" />
           </Button>
         </div>
-        <p className="text-muted-foreground mt-1 px-0.5 text-[10px]">{t("agents.descriptionHint")}</p>
+        <p className="text-muted-foreground mt-1 px-0.5 text-xs">{t("agents.descriptionHint")}</p>
       </div>
 
       {/* ── Editor toggles ── */}
@@ -628,7 +628,7 @@ export function AgentPromptPanel({
               />
             ) : (
               selected?.note && (
-                <p className="text-muted-foreground min-w-0 flex-1 truncate text-[10px]">
+                <p className="text-muted-foreground min-w-0 flex-1 truncate text-xs">
                   {t("agents.promptNote")}: {selected.note}
                 </p>
               )

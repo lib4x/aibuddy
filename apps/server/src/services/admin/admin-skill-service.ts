@@ -1,33 +1,37 @@
 import {
   isTierAccessible,
+  type AdminSystemSkill,
   type ModelTier,
-  type Skill,
   type SkillDetail,
   type SkillFile,
   type SkillScope,
 } from "@zapvol/common";
-import { AppError, skillRegistry, type SkillRepository } from "@zapvol/backend";
+import { AppError, skillRegistry, type SkillRepository, type SystemSkillRecordInput } from "@zapvol/backend";
 
 import { createLogger } from "@/lib/logger";
 
 /**
  * Admin-only management of the **system** skill scope.
  *
- * System skills are vendored knowledge — admins curate them, end users
- * consume them. This service:
- *   - reads via `skillRegistry({ kind: "system" })`, same path the agent
- *     runtime takes (so admin sees exactly what users see)
- *   - **always reads fresh from storage** (`fresh: true`) — admins manage
- *     the library and must see ground truth, not cached data that could be
- *     up to 24h stale from out-of-band R2 mutations. The fresh read also
- *     incidentally refreshes the shared cache for everyone else.
- *   - **always includes globally-disabled skills** — admin needs to see them
- *     in order to flip them back on. The `excludeGloballyDisabled` filter
- *     is for end-user / agent paths, not this one.
- *   - writes via `skillRegistry.writeSkill / deleteSkill` so cache
- *     invalidation is automatic and consistent with the user-upload path
- *   - separately exposes `toggleSystemSkillEnabled` (publish/unpublish) and
- *     `refreshSystemSkillCache` (manual cache bust for out-of-band updates)
+ * Two storage planes, both authoritative for different things:
+ *   - **R2 / FS** (via `skillRegistry`): SKILL.md body + tree + file content.
+ *     Source of truth for "what the skill is".
+ *   - **`system_skill_setting` table** (via `repo`): publish flag + cached
+ *     metadata mirror + provenance (who uploaded, when). The admin list reads
+ *     this directly — fast, no R2 round-trip.
+ *
+ * Reconciliation: out-of-band R2 mutations (CI publish, manual rclone)
+ * eventually drift the mirror. The "refresh cache" button (and server boot)
+ * call `reconcileSystemSkills` which scans R2 and upserts the DB rows so
+ * the admin list catches up.
+ *
+ * Operations:
+ *   - `list()` — single DB query (with LEFT JOIN user for uploader name)
+ *   - `getDetail()` — R2 fetch for body/tree + DB row for enabled flag
+ *   - `upload()` — write R2, then upsert DB row with `uploadedBy` provenance
+ *   - `remove()` — delete R2, then delete DB row
+ *   - `toggleEnabled()` — flip DB flag only; R2 untouched
+ *   - `refreshCache()` — reconcile R2 → DB + invalidate the read-side cache
  */
 const SYSTEM_SCOPE: SkillScope = { kind: "system" };
 const ADMIN_TIER: ModelTier = "ultra";
@@ -36,23 +40,37 @@ const FRESH = { fresh: true } as const;
 const log = createLogger("admin-skill");
 
 export function createAdminSkillService(repo: SkillRepository) {
-  async function list(): Promise<Skill[]> {
-    const [metas, disabled] = await Promise.all([
-      skillRegistry.listMetas(SYSTEM_SCOPE, FRESH),
-      repo.listGloballyDisabledSystemSkills(),
-    ]);
+  /** Snapshot R2 in a shape `SkillRepository.reconcileSystemSkills` wants. */
+  async function buildR2Snapshot(): Promise<SystemSkillRecordInput[]> {
+    const metas = await skillRegistry.listMetas(SYSTEM_SCOPE, FRESH);
     return metas.map(
-      (m): Skill => ({
+      (m): SystemSkillRecordInput => ({
         name: m.name,
         description: m.description,
-        descriptionZh: m.descriptionZh,
+        descriptionZh: m.descriptionZh ?? null,
+        minTier: m.minTier ?? null,
+        // Reconcile fills `uploadedBy` only on rows it inserts (new in R2,
+        // missing in DB). The upsert preserves existing `uploadedBy`, so
+        // human-uploaded rows keep their provenance.
+        uploadedBy: null,
+      }),
+    );
+  }
+
+  async function list(): Promise<AdminSystemSkill[]> {
+    const rows = await repo.listSystemSkillRecords();
+    return rows.map(
+      (r): AdminSystemSkill => ({
+        name: r.name,
+        description: r.description ?? "",
+        descriptionZh: r.descriptionZh ?? undefined,
         source: "system",
-        // `enabled` here = global publish flag. Default `true` for any skill
-        // whose name isn't in the disabled set. End-user "enabled" semantics
-        // (per-user toggle) is a different surface — not relevant in admin.
-        enabled: !disabled.has(m.name),
-        accessible: isTierAccessible(ADMIN_TIER, m.minTier ?? "pro"),
-        minTier: m.minTier ?? "pro",
+        enabled: r.enabled,
+        accessible: isTierAccessible(ADMIN_TIER, r.minTier ?? "pro"),
+        minTier: r.minTier ?? "pro",
+        uploadedBy: r.uploadedBy,
+        uploaderName: r.uploaderName,
+        uploadedAt: r.uploadedAt.toISOString(),
       }),
     );
   }
@@ -64,21 +82,24 @@ export function createAdminSkillService(repo: SkillRepository) {
   }
 
   async function getDetail(name: string): Promise<SkillDetail> {
-    const [metas, content, tree, disabled] = await Promise.all([
+    // Detail goes to R2 for body + tree (DB only mirrors metadata). The
+    // enabled flag comes from the DB row.
+    const [metas, content, tree, rows] = await Promise.all([
       skillRegistry.listMetas(SYSTEM_SCOPE, FRESH),
       skillRegistry.readFile(SYSTEM_SCOPE, name, "SKILL.md"),
       skillRegistry.readTree(SYSTEM_SCOPE, name),
-      repo.listGloballyDisabledSystemSkills(),
+      repo.listSystemSkillRecords(),
     ]);
     const meta = metas.find((m) => m.name === name);
     if (!meta || !content) throw AppError.notFound("System skill not found");
+    const row = rows.find((r) => r.name === name);
 
     return {
       name: meta.name,
       description: meta.description,
       descriptionZh: meta.descriptionZh,
       source: "system",
-      enabled: !disabled.has(name),
+      enabled: row?.enabled ?? true,
       accessible: true,
       minTier: meta.minTier ?? "pro",
       content: content.content,
@@ -88,28 +109,55 @@ export function createAdminSkillService(repo: SkillRepository) {
     };
   }
 
-  async function upload(name: string, files: SkillFile[]): Promise<{ name: string }> {
+  async function upload(name: string, files: SkillFile[], uploadedBy: string): Promise<{ name: string }> {
+    // Write R2 first — registry validates the SKILL.md frontmatter and
+    // throws on shape errors. If R2 fails, DB is untouched.
     try {
       await skillRegistry.writeSkill(SYSTEM_SCOPE, name, files);
     } catch (err) {
       const message = err instanceof Error ? err.message : "Invalid skill payload";
       throw AppError.validation(message);
     }
-    log.info("admin.system_skill.uploaded", { name });
+
+    // Re-read the just-written meta (registry parsed + cached it on write
+    // via the invalidate path; the next listMetas call refetches from R2).
+    const metas = await skillRegistry.listMetas(SYSTEM_SCOPE, FRESH);
+    const meta = metas.find((m) => m.name === name);
+    if (!meta) {
+      // Shouldn't happen — writeSkill succeeded but we can't find it. Fall
+      // back to a minimal upsert so the row exists; reconcile will fill in
+      // metadata on next refresh.
+      log.warn("admin.system_skill.upload_meta_missing", { name });
+      await repo.upsertSystemSkillRecord({
+        name,
+        description: null,
+        descriptionZh: null,
+        minTier: null,
+        uploadedBy,
+      });
+    } else {
+      await repo.upsertSystemSkillRecord({
+        name: meta.name,
+        description: meta.description,
+        descriptionZh: meta.descriptionZh ?? null,
+        minTier: meta.minTier ?? null,
+        uploadedBy,
+      });
+    }
+
+    log.info("admin.system_skill.uploaded", { name, uploadedBy });
     return { name };
   }
 
   async function remove(name: string): Promise<void> {
     await skillRegistry.deleteSkill(SYSTEM_SCOPE, name);
+    await repo.deleteSystemSkillRecord(name);
     log.info("admin.system_skill.deleted", { name });
   }
 
   /**
    * Admin publish / unpublish. Doesn't touch storage — the SKILL.md remains
-   * in R2/FS so admin can flip it back without re-upload. The cache holds
-   * raw metas; the `excludeGloballyDisabled` filter at read time applies the
-   * flag, so no cache invalidation is strictly needed. We invalidate anyway
-   * to be safe across deployments where the filter might land late.
+   * in R2/FS so admin can flip it back without re-upload.
    */
   async function toggleEnabled(name: string, enabled: boolean): Promise<void> {
     await repo.setSystemSkillEnabled(name, enabled);
@@ -118,13 +166,17 @@ export function createAdminSkillService(repo: SkillRepository) {
   }
 
   /**
-   * Manual cache bust — for after out-of-band R2 mutations (CI publish,
-   * manual rclone) so end users don't have to wait for TTL. Admin's own list
-   * is always fresh; this affects what everyone else sees.
+   * Reconcile R2 → DB mirror. The "refresh" button in admin UI calls this
+   * after a CI/rclone publish so the admin list catches up + the read-side
+   * cache (used by end users) gets invalidated. Also invoked at server boot
+   * so a freshly-deployed server with new skills in R2 sees them on first
+   * admin page load without a manual click.
    */
   async function refreshCache(): Promise<void> {
+    const snapshot = await buildR2Snapshot();
+    await repo.reconcileSystemSkills(snapshot);
     await skillRegistry.invalidate(SYSTEM_SCOPE);
-    log.info("admin.system_skill.cache_refreshed");
+    log.info("admin.system_skill.cache_refreshed", { count: snapshot.length });
   }
 
   return {

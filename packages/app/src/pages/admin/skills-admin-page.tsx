@@ -2,7 +2,7 @@ import { useRef, useState } from "react";
 import { AlertCircle, FileText, Loader2, RefreshCw, Trash2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
-import type { Skill, SkillDetail } from "@zapvol/common";
+import type { AdminSystemSkill, SkillDetail } from "@zapvol/common";
 
 import { cn } from "@/lib/utils";
 import { NavPanelHeader } from "@/components/layout/nav-panel-header";
@@ -61,7 +61,7 @@ export function SkillsAdminPage() {
   const [uploadOpen, setUploadOpen] = useState(false);
   const [confirmDeleteName, setConfirmDeleteName] = useState<string | null>(null);
 
-  const skills = (data ?? []) as Skill[];
+  const skills = (data ?? []) as AdminSystemSkill[];
 
   const selectSkill = (name: string) => {
     setSelectedName(name);
@@ -157,7 +157,7 @@ function SkillList({
   onSelect,
   onOpenUpload,
 }: {
-  skills: Skill[];
+  skills: AdminSystemSkill[];
   isLoading: boolean;
   error: unknown;
   selectedName: string | null;
@@ -203,25 +203,51 @@ function SkillList({
       <div className="space-y-0.5 p-2">
         {skills.map((skill) => {
           const isActive = selectedName === skill.name;
+          const uploader = skill.uploaderName ?? t("skills.uploadedBy.system", "system");
+          const rel = relativeTimeKey(skill.uploadedAt);
+          const when = rel ? t(rel.key, rel.fallback, rel.params) : new Date(skill.uploadedAt).toLocaleDateString();
           return (
             <button
               key={skill.name}
               onClick={() => onSelect(skill.name)}
               className={cn(
-                "flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm transition-colors",
+                "flex w-full flex-col gap-0.5 rounded-md px-2 py-1.5 text-left text-sm transition-colors",
                 isActive ? "bg-accent text-accent-foreground" : "hover:bg-accent/50",
               )}
             >
-              <span className="min-w-0 flex-1 truncate">{skill.name}</span>
-              {!skill.enabled && (
-                <span className="text-muted-foreground text-[10px] tracking-wide uppercase opacity-70">off</span>
-              )}
+              <div className="flex w-full items-center gap-2">
+                <span className="min-w-0 flex-1 truncate">{skill.name}</span>
+                {!skill.enabled && (
+                  <span className="text-muted-foreground text-xs tracking-wide uppercase opacity-70">off</span>
+                )}
+              </div>
+              <span className="text-muted-foreground truncate text-xs">
+                {t("skills.uploadedBy.label", "by {{name}} · {{when}}", { name: uploader, when })}
+              </span>
             </button>
           );
         })}
       </div>
     </ScrollArea>
   );
+}
+
+/**
+ * Bucket an ISO timestamp into an i18n key + params for relative display.
+ * Returns null past 30 days so the caller falls back to an absolute date.
+ */
+function relativeTimeKey(iso: string): { key: string; fallback: string; params?: Record<string, unknown> } | null {
+  const then = new Date(iso).getTime();
+  if (Number.isNaN(then)) return { key: "skills.uploadedBy.unknown", fallback: "—" };
+  const diffSec = Math.max(0, Math.floor((Date.now() - then) / 1000));
+  if (diffSec < 60) return { key: "skills.uploadedBy.justNow", fallback: "just now" };
+  const diffMin = Math.floor(diffSec / 60);
+  if (diffMin < 60) return { key: "skills.uploadedBy.minutes", fallback: "{{n}}m ago", params: { n: diffMin } };
+  const diffHr = Math.floor(diffMin / 60);
+  if (diffHr < 24) return { key: "skills.uploadedBy.hours", fallback: "{{n}}h ago", params: { n: diffHr } };
+  const diffDay = Math.floor(diffHr / 24);
+  if (diffDay < 30) return { key: "skills.uploadedBy.days", fallback: "{{n}}d ago", params: { n: diffDay } };
+  return null;
 }
 
 // ============================================================================
@@ -309,7 +335,7 @@ function TopBar({
       <h2 className="min-w-0 flex-1 truncate text-sm font-semibold">{detail.name}</h2>
       <div className="flex items-center gap-2.5">
         {detail.minTier && (
-          <span className="bg-muted text-muted-foreground rounded px-1.5 py-0.5 text-[11px] capitalize">
+          <span className="bg-muted text-muted-foreground text-2xs rounded px-1.5 py-0.5 capitalize">
             {detail.minTier}
           </span>
         )}

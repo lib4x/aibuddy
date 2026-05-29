@@ -5,7 +5,6 @@ import { useTranslation } from "react-i18next";
 import type { AdminUserItem } from "@/contracts/admin.contract";
 
 import { CreatedAtCell, LastLoginCell, RolesCell, StatusCell, TierCell, UserCell } from "./users-cell-renderers";
-import { RowActions } from "./users-row-actions";
 
 export function useColumns(): ColumnDef<AdminUserItem>[] {
   const { t } = useTranslation("admin");
@@ -62,14 +61,6 @@ export function useColumns(): ColumnDef<AdminUserItem>[] {
         header: t("users.columnLastLogin"),
         cell: LastLoginCell,
         size: 160,
-      },
-      {
-        id: "actions",
-        header: "",
-        cell: RowActions,
-        size: 60,
-        enableSorting: false,
-        enableHiding: false,
       },
     ],
     [t],

@@ -47,6 +47,21 @@ export interface SkillListData {
   user: Skill[];
 }
 
+/**
+ * Admin-only view of a system skill — extends `Skill` with provenance from
+ * the DB mirror (`system_skill_setting`). The admin list renders these to
+ * show "who uploaded" + "when" alongside the publish toggle.
+ *
+ * `uploadedBy` / `uploaderName` may be null for skills that predate the
+ * provenance columns (legacy vendored uploads) or were synced from R2 by
+ * reconcile (no human uploader).
+ */
+export interface AdminSystemSkill extends Skill {
+  uploadedBy: string | null;
+  uploaderName: string | null;
+  uploadedAt: string;
+}
+
 // ============================================================================
 // SkillScope — logical ownership domain for a skill
 // ============================================================================

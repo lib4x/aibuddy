@@ -1,11 +1,14 @@
-import type { Skill, SkillDetail } from "@zapvol/common";
+import type { AdminSystemSkill, SkillDetail } from "@zapvol/common";
 
 import type {
+  AdminActivitySummary,
   AdminInvitationCode,
   AdminScheduleListItem,
   AdminScheduleRunsByDay,
   AdminSchedulesQuery,
   AdminScheduleStats,
+  AdminSessionItem,
+  AdminUserCredits,
   AdminUserItem,
   PaginatedResult,
 } from "@/contracts/admin.contract";
@@ -34,6 +37,21 @@ export function createAdminModule(request: RequestFn) {
 
     updateUser: (id: string, data: { name?: string; isVerified?: boolean; roles?: string[]; tier?: string }) =>
       request<void>(`/api/admin/users/${id}`, { method: "PATCH", body: JSON.stringify(data) }),
+    getUser: (id: string) => request<AdminUserItem>(`/api/admin/users/${id}`),
+
+    // User detail — sessions / credits / activity
+    listUserSessions: (id: string) => request<AdminSessionItem[]>(`/api/admin/users/${id}/sessions`),
+    revokeUserSession: (id: string, sessionId: string) =>
+      request<void>(`/api/admin/users/${id}/sessions/${sessionId}`, { method: "DELETE" }),
+    revokeAllUserSessions: (id: string) =>
+      request<{ revoked: number }>(`/api/admin/users/${id}/sessions`, { method: "DELETE" }),
+    getUserCredits: (id: string) => request<AdminUserCredits>(`/api/admin/users/${id}/credits`),
+    adjustUserCredits: (id: string, data: { amount: number; description: string }) =>
+      request<{ credits: number }>(`/api/admin/users/${id}/credits`, {
+        method: "POST",
+        body: JSON.stringify(data),
+      }),
+    getUserActivitySummary: (id: string) => request<AdminActivitySummary>(`/api/admin/users/${id}/activity-summary`),
 
     // Models
     listModels: () => request<unknown[]>("/api/admin/models"),
@@ -111,7 +129,7 @@ export function createAdminModule(request: RequestFn) {
       }),
 
     // System skills
-    listSystemSkills: () => request<Skill[]>("/api/admin/skills"),
+    listSystemSkills: () => request<AdminSystemSkill[]>("/api/admin/skills"),
     getSystemSkillDetail: (name: string) => request<SkillDetail>(`/api/admin/skills/${encodeURIComponent(name)}`),
     getSystemSkillFile: (name: string, filePath: string) =>
       request<{ path: string; content: string }>(

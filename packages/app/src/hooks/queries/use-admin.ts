@@ -16,9 +16,18 @@ export function useAdminUsers(params?: {
   sortOrder?: string;
 }) {
   const admin = useAdminClient();
+  const queryClient = useQueryClient();
   return useQuery({
     queryKey: ["admin", "users", params],
-    queryFn: () => admin.listUsers(params),
+    queryFn: async () => {
+      const page = await admin.listUsers(params);
+      // Pre-warm individual-user cache so clicking a row hits cache instantly
+      // instead of refiring GET /api/admin/users/:id.
+      for (const item of page.items) {
+        queryClient.setQueryData(["admin", "user", item.id], item);
+      }
+      return page;
+    },
   });
 }
 
@@ -33,9 +42,80 @@ export function useAdminUpdateUser() {
       id: string;
       data: { name?: string; isVerified?: boolean; roles?: string[]; tier?: string };
     }) => admin.updateUser(id, data),
-    onSuccess: () => {
+    onSuccess: (_data, vars) => {
       void queryClient.invalidateQueries({ queryKey: ["admin", "users"] });
+      void queryClient.invalidateQueries({ queryKey: ["admin", "user", vars.id] });
     },
+  });
+}
+
+// ---------------------------------------------------------------------------
+// User detail — sessions / credits / activity
+// ---------------------------------------------------------------------------
+
+export function useAdminUser(id: string) {
+  const admin = useAdminClient();
+  return useQuery({
+    queryKey: ["admin", "user", id],
+    queryFn: () => admin.getUser(id),
+  });
+}
+
+export function useAdminUserSessions(id: string) {
+  const admin = useAdminClient();
+  return useQuery({
+    queryKey: ["admin", "user", id, "sessions"],
+    queryFn: () => admin.listUserSessions(id),
+  });
+}
+
+export function useAdminRevokeUserSession() {
+  const admin = useAdminClient();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, sessionId }: { id: string; sessionId: string }) => admin.revokeUserSession(id, sessionId),
+    onSuccess: (_data, vars) => {
+      void queryClient.invalidateQueries({ queryKey: ["admin", "user", vars.id, "sessions"] });
+    },
+  });
+}
+
+export function useAdminRevokeAllUserSessions() {
+  const admin = useAdminClient();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => admin.revokeAllUserSessions(id),
+    onSuccess: (_data, id) => {
+      void queryClient.invalidateQueries({ queryKey: ["admin", "user", id, "sessions"] });
+    },
+  });
+}
+
+export function useAdminUserCredits(id: string) {
+  const admin = useAdminClient();
+  return useQuery({
+    queryKey: ["admin", "user", id, "credits"],
+    queryFn: () => admin.getUserCredits(id),
+  });
+}
+
+export function useAdminAdjustUserCredits() {
+  const admin = useAdminClient();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, amount, description }: { id: string; amount: number; description: string }) =>
+      admin.adjustUserCredits(id, { amount, description }),
+    onSuccess: (_data, vars) => {
+      void queryClient.invalidateQueries({ queryKey: ["admin", "user", vars.id, "credits"] });
+    },
+  });
+}
+
+export function useAdminUserActivitySummary(id: string) {
+  const admin = useAdminClient();
+  return useQuery({
+    queryKey: ["admin", "user", id, "activity"],
+    queryFn: () => admin.getUserActivitySummary(id),
   });
 }
 

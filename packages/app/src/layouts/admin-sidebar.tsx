@@ -1,26 +1,39 @@
-import { Icon } from "@iconify/react";
+import type { LucideIcon } from "lucide-react";
+import {
+  Bot,
+  BrainCircuit,
+  Cable,
+  CalendarClock,
+  ChartPie,
+  Folder,
+  GraduationCap,
+  Layers,
+  Puzzle,
+  Table2,
+  Users,
+} from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import { SidebarContent, SidebarGroup, SidebarMenu, SidebarMenuButton, SidebarMenuItem } from "@/components/ui/sidebar";
 import { useRouter } from "@/context/router-context";
 import { ModuleSidebar } from "@/layouts/module-sidebar";
 
-const ADMIN_ITEMS = [
-  { labelKey: "sidebar.users", icon: "mdi:account-group-outline", href: "/admin/users" },
-  { labelKey: "sidebar.agents", icon: "mdi:head-cog-outline", href: "/admin/agents" },
-  { labelKey: "sidebar.models", icon: "mdi:brain", href: "/admin/models" },
-  { labelKey: "sidebar.mcp", icon: "mdi:puzzle-outline", href: "/admin/mcp" },
-  { labelKey: "sidebar.skills", icon: "mdi:file-document-outline", href: "/admin/skills" },
-  { labelKey: "sidebar.tiers", icon: "mdi:tune-variant", href: "/admin/tiers" },
-  { labelKey: "sidebar.schedules", icon: "mdi:calendar-clock-outline", href: "/admin/schedules" },
-  { labelKey: "sidebar.reports", icon: "mdi:chart-box-outline", href: "/admin/reports" },
-  { labelKey: "sidebar.projects", icon: "mdi:folder-outline", href: "/admin/projects" },
-  { labelKey: "sidebar.tableUsers", icon: "mdi:table-account", href: "/admin/table-users" },
-  { labelKey: "sidebar.tableCourses", icon: "mdi:table-star", href: "/admin/table-courses" },
+const ADMIN_ITEMS: Array<{ labelKey: string; icon: LucideIcon; href: string }> = [
+  { labelKey: "sidebar.users", icon: Users, href: "/admin/users" },
+  { labelKey: "sidebar.agents", icon: Bot, href: "/admin/agents" },
+  { labelKey: "sidebar.models", icon: BrainCircuit, href: "/admin/models" },
+  { labelKey: "sidebar.mcp", icon: Cable, href: "/admin/mcp" },
+  { labelKey: "sidebar.skills", icon: Puzzle, href: "/admin/skills" },
+  { labelKey: "sidebar.tiers", icon: Layers, href: "/admin/tiers" },
+  { labelKey: "sidebar.schedules", icon: CalendarClock, href: "/admin/schedules" },
+  { labelKey: "sidebar.reports", icon: ChartPie, href: "/admin/reports" },
+  { labelKey: "sidebar.projects", icon: Folder, href: "/admin/projects" },
+  { labelKey: "sidebar.tableUsers", icon: Table2, href: "/admin/table-users" },
+  { labelKey: "sidebar.tableCourses", icon: GraduationCap, href: "/admin/table-courses" },
 ];
 
 export function AdminSidebar() {
-  const { pathname, navigate } = useRouter();
+  const { pathname, Link } = useRouter();
   const { t } = useTranslation("admin");
 
   return (
@@ -30,11 +43,14 @@ export function AdminSidebar() {
           <SidebarMenu>
             {ADMIN_ITEMS.map((item) => {
               const isActive = pathname.startsWith(item.href);
+              const IconComponent = item.icon;
               return (
                 <SidebarMenuItem key={item.href}>
-                  <SidebarMenuButton isActive={isActive} tooltip={t(item.labelKey)} onClick={() => navigate(item.href)}>
-                    <Icon icon={item.icon} className="size-4 shrink-0" />
-                    <span>{t(item.labelKey)}</span>
+                  <SidebarMenuButton asChild isActive={isActive} tooltip={t(item.labelKey)}>
+                    <Link to={item.href}>
+                      <IconComponent className="size-4 shrink-0" />
+                      <span>{t(item.labelKey)}</span>
+                    </Link>
                   </SidebarMenuButton>
                 </SidebarMenuItem>
               );

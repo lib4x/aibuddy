@@ -9,6 +9,11 @@ import { toAdminUser } from "@/mappers/admin-mapper";
 
 const log = createLogger("admin-user");
 
+const USER_DETAIL_WITH = {
+  roleMappings: { with: { role: true } },
+  subscription: true,
+} as const;
+
 export function createAdminUserService(db: Database) {
   return {
     async listUsers(query: { page: number; pageSize: number; search?: string; sortBy: string; sortOrder: string }) {
@@ -34,10 +39,7 @@ export function createAdminUserService(db: Database) {
         orderBy: orderFn(orderCol),
         limit: pageSize,
         offset,
-        with: {
-          roleMappings: { with: { role: true } },
-          subscription: true,
-        },
+        with: USER_DETAIL_WITH,
       });
 
       const [{ count }] = await db
@@ -51,6 +53,18 @@ export function createAdminUserService(db: Database) {
         page,
         pageSize,
       };
+    },
+
+    async getUser(id: string) {
+      const row = await db.query.user.findFirst({
+        where: eq(user.id, id),
+        with: USER_DETAIL_WITH,
+      });
+      if (!row) {
+        log.error("admin.user.notFound", { userId: id });
+        throw AppError.notFound("User not found");
+      }
+      return toAdminUser(row);
     },
 
     async updateUser(id: string, data: { name?: string; isVerified?: boolean; roles?: string[]; tier?: string }) {

@@ -45,6 +45,15 @@
     "preview": {
       "close": "关闭",
       "unavailable": "无法加载技能内容"
+    },
+    "uploadedBy": {
+      "label": "{{name}} 上传 · {{when}}",
+      "system": "系统",
+      "unknown": "—",
+      "justNow": "刚刚",
+      "minutes": "{{n}} 分钟前",
+      "hours": "{{n}} 小时前",
+      "days": "{{n}} 天前"
     }
   },
   "schedules": {
@@ -126,18 +135,104 @@
     "tierUltra": "Ultra",
     "export": "导出"
   },
-  "editUser": {
-    "title": "编辑用户",
-    "description": "正在编辑 {{name}}（{{email}}）",
-    "nameLabel": "姓名",
-    "namePlaceholder": "用户名称",
-    "roleLabel": "角色",
-    "tierLabel": "订阅套餐",
-    "emailVerified": "邮箱已验证",
-    "failedToUpdate": "更新用户失败",
-    "cancel": "取消",
+  "userDetail": {
+    "back": "返回",
     "save": "保存",
-    "edit": "编辑"
+    "saving": "保存中…",
+    "unsaved": "未保存",
+    "loading": "加载用户中…",
+    "notFound": "未找到用户",
+    "failedToUpdate": "更新用户失败",
+    "copyId": "复制 ID",
+    "copied": "已复制",
+    "joined": "{{date}} 加入",
+    "lastSeen": "最近活跃于 {{date}}",
+    "neverSeen": "用户尚未登录过",
+    "tabs": {
+      "overview": "概览",
+      "sessions": "会话",
+      "credits": "额度",
+      "activity": "活动"
+    },
+    "profile": {
+      "title": "个人资料",
+      "description": "该账号的展示信息。",
+      "name": "显示名",
+      "namePlaceholder": "用户名",
+      "email": "邮箱",
+      "username": "用户名（handle）",
+      "noUsername": "未设置",
+      "readOnlyHint": "邮箱和用户名归用户本人所有，管理员无法在此处修改。"
+    },
+    "access": {
+      "title": "访问权限与套餐",
+      "description": "用户能做什么、用的是哪个套餐。",
+      "role": "角色",
+      "roleHint": "管理员可访问 /admin 以及所有 admin 接口。",
+      "tier": "订阅套餐",
+      "tierHint": "保存后下次请求立即生效。"
+    },
+    "verification": {
+      "title": "邮箱验证",
+      "description": "用户是否已验证该邮箱归属。",
+      "label": "已验证",
+      "verified": "该用户已确认邮箱归属。",
+      "unverified": "该用户尚未确认邮箱归属。"
+    },
+    "sessions": {
+      "title": "活跃会话",
+      "description": "当前已登录该账号的所有设备。",
+      "empty": "暂无活跃会话。",
+      "revoke": "吊销",
+      "revokeAll": "全部吊销",
+      "revoking": "吊销中…",
+      "confirmRevokeAll": "确定要把该用户从所有设备登出吗？",
+      "lastSeen": "最近活跃",
+      "createdAt": "登录时间",
+      "expiresAt": "过期时间",
+      "ip": "IP",
+      "unknownDevice": "未知设备"
+    },
+    "credits": {
+      "title": "额度",
+      "description": "当前余额 + 最近账目流水。",
+      "balance": "当前余额",
+      "period": "周期",
+      "periodOpen": "未设置结束时间",
+      "adjust": "调整",
+      "adjustTitle": "调整额度",
+      "adjustHint": "正数发放，负数扣减，记入流水。",
+      "amount": "数量",
+      "amountPlaceholder": "例如 500 或 -100",
+      "reason": "原因",
+      "reasonPlaceholder": "原因 —— 会显示在流水中",
+      "submit": "应用",
+      "submitting": "提交中…",
+      "ledgerTitle": "最近流水",
+      "ledgerEmpty": "暂无流水记录。",
+      "colType": "类型",
+      "colAmount": "数量",
+      "colBalance": "余额",
+      "colDescription": "描述",
+      "colWhen": "时间"
+    },
+    "activity": {
+      "title": "活动",
+      "description": "用户的近期操作概览。",
+      "counts": {
+        "tasks": "任务",
+        "tasksHint": "活跃 {{active}}",
+        "schedules": "定时任务",
+        "schedulesHint": "启用中 {{enabled}}",
+        "chats": "创建会话数"
+      },
+      "recentTasksTitle": "最近任务",
+      "recentEmpty": "暂无任务。",
+      "untitled": "未命名任务",
+      "messages": "{{count}} 条消息",
+      "active": "进行中",
+      "completed": "已完成"
+    }
   },
   "agents": {
     "title": "智能体",
@@ -295,7 +390,24 @@
     "deleteDescription": "确定要删除 {{name}}（{{slug}}）吗？此操作无法撤销。引用此模型的套餐配置将出错。",
     "delete": "删除",
     "noModels": "暂无模型",
-    "refresh": "刷新"
+    "refresh": "刷新",
+    "enabled": "已启用",
+    "columnName": "模型",
+    "columnProvider": "供应商",
+    "columnTier": "套餐",
+    "columnContext": "上下文",
+    "columnPrice": "价格（输入 / 输出）",
+    "columnStatus": "状态",
+    "searchPlaceholder": "搜索模型...",
+    "filterProvider": "供应商",
+    "filterTier": "套餐",
+    "filterStatus": "状态",
+    "statusEnabled": "已启用",
+    "statusDisabled": "已禁用",
+    "resetFilters": "重置",
+    "tierLite": "Lite",
+    "tierPro": "Pro",
+    "tierUltra": "Ultra"
   },
   "mcp": {
     "description": "管理对所有用户可用的系统 MCP 服务器。",
@@ -315,7 +427,10 @@
     "mcpServers": "MCP 服务器",
     "noSystemMcpServers": "暂无系统 MCP 服务器",
     "cancel": "取消",
-    "save": "保存"
+    "save": "保存",
+    "required": "必需",
+    "coreHint": "Agent 运行时硬依赖 —— 不可禁用。",
+    "highRiskHint": "高风险能力 —— 在公开 / 低信任套餐启用前请审慎评估。"
   },
   "reports": {
     "today": "今日",

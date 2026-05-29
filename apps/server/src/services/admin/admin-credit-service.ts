@@ -1,10 +1,39 @@
-import { eq } from "drizzle-orm";
+import { desc, eq } from "drizzle-orm";
 
 import { createLogger } from "@/lib/logger";
 import type { Database } from "@/db";
 import { creditBalance, creditLedger } from "@/db/schemas";
 
 const log = createLogger("admin-credit");
+
+export interface AdminCreditLedgerEntry {
+  id: string;
+  type: string;
+  amount: number;
+  balanceAfter: number;
+  description: string | null;
+  createdAt: string;
+}
+
+export interface AdminUserCredits {
+  balance: number;
+  periodStart: string;
+  periodEnd: string | null;
+  recentLedger: AdminCreditLedgerEntry[];
+}
+
+const LEDGER_PREVIEW_LIMIT = 20;
+
+function toLedgerEntry(row: typeof creditLedger.$inferSelect): AdminCreditLedgerEntry {
+  return {
+    id: row.id,
+    type: row.type,
+    amount: row.amount,
+    balanceAfter: row.balanceAfter,
+    description: row.description,
+    createdAt: row.createdAt.toISOString(),
+  };
+}
 
 export function createAdminCreditService(db: Database) {
   return {
@@ -38,6 +67,24 @@ export function createAdminCreditService(db: Database) {
       log.info("admin.credit.adjusted", { userId: data.userId, amount: data.amount, balanceAfter: newCredits });
 
       return { credits: newCredits };
+    },
+
+    async getUserCredits(userId: string): Promise<AdminUserCredits> {
+      const [balance, ledgerRows] = await Promise.all([
+        db.query.creditBalance.findFirst({ where: eq(creditBalance.userId, userId) }),
+        db.query.creditLedger.findMany({
+          where: eq(creditLedger.userId, userId),
+          orderBy: desc(creditLedger.createdAt),
+          limit: LEDGER_PREVIEW_LIMIT,
+        }),
+      ]);
+
+      return {
+        balance: balance?.credits ?? 0,
+        periodStart: (balance?.periodStart ?? new Date()).toISOString(),
+        periodEnd: balance?.periodEnd?.toISOString() ?? null,
+        recentLedger: ledgerRows.map(toLedgerEntry),
+      };
     },
   };
 }

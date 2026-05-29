@@ -1,4 +1,4 @@
-import type { Skill, SkillDetail } from "@zapvol/common";
+import type { AdminSystemSkill, SkillDetail } from "@zapvol/common";
 
 export interface AdminUserItem {
   id: string;
@@ -69,6 +69,54 @@ export interface AdminSchedulesQuery {
   stuck?: boolean;
 }
 
+export interface AdminSessionItem {
+  id: string;
+  createdAt: string;
+  /** "Last seen" — better-auth bumps this on each authenticated request. */
+  lastSeenAt: string;
+  expiresAt: string;
+  ipAddress: string | null;
+  userAgent: string | null;
+}
+
+export interface AdminCreditLedgerEntry {
+  id: string;
+  type: string;
+  amount: number;
+  balanceAfter: number;
+  description: string | null;
+  createdAt: string;
+}
+
+export interface AdminUserCredits {
+  balance: number;
+  periodStart: string;
+  periodEnd: string | null;
+  recentLedger: AdminCreditLedgerEntry[];
+}
+
+export interface AdminActivityCounts {
+  tasks: number;
+  activeTasks: number;
+  schedules: number;
+  enabledSchedules: number;
+  chatsCreated: number;
+}
+
+export interface AdminRecentTask {
+  id: string;
+  title: string | null;
+  isActive: boolean;
+  messageCount: number;
+  createdAt: string;
+  lastMessageAt: string | null;
+}
+
+export interface AdminActivitySummary {
+  counts: AdminActivityCounts;
+  recentTasks: AdminRecentTask[];
+}
+
 export interface AdminInvitationCode {
   id: string;
   code: string;
@@ -92,6 +140,15 @@ export interface AdminClient {
     sortOrder?: string;
   }): Promise<PaginatedResult<AdminUserItem>>;
   updateUser(id: string, data: { name?: string; isVerified?: boolean; roles?: string[]; tier?: string }): Promise<void>;
+  getUser(id: string): Promise<AdminUserItem>;
+
+  // User detail — sessions / credits / activity
+  listUserSessions(id: string): Promise<AdminSessionItem[]>;
+  revokeUserSession(id: string, sessionId: string): Promise<void>;
+  revokeAllUserSessions(id: string): Promise<{ revoked: number }>;
+  getUserCredits(id: string): Promise<AdminUserCredits>;
+  adjustUserCredits(id: string, data: { amount: number; description: string }): Promise<{ credits: number }>;
+  getUserActivitySummary(id: string): Promise<AdminActivitySummary>;
 
   // Models
   listModels(): Promise<unknown[]>;
@@ -133,7 +190,7 @@ export interface AdminClient {
   forceDisableSchedule(id: string, reason?: string): Promise<void>;
 
   // System skills (admin-managed library — vendored knowledge, R2 / FS backed)
-  listSystemSkills(): Promise<Skill[]>;
+  listSystemSkills(): Promise<AdminSystemSkill[]>;
   getSystemSkillDetail(name: string): Promise<SkillDetail>;
   getSystemSkillFile(name: string, filePath: string): Promise<{ path: string; content: string }>;
   uploadSystemSkill(file: File): Promise<{ name: string }>;

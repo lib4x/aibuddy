@@ -2,6 +2,7 @@ import { Icon } from "@iconify/react";
 import { useTranslation } from "react-i18next";
 
 import { DataTable } from "@/components/table";
+import { useRouter } from "@/context/router-context";
 import type { AdminUserItem } from "@/contracts/admin.contract";
 import { useAdminUsers } from "@/hooks/queries/use-admin";
 
@@ -21,6 +22,7 @@ const fuzzyFilter = (row: any, _columnId: string, value: string) => {
 
 export function UsersDatatable() {
   const { t } = useTranslation("admin");
+  const { navigate } = useRouter();
   const columns = useColumns();
   const { data, isLoading, error, refetch } = useAdminUsers({ pageSize: 100 });
 
@@ -55,6 +57,7 @@ export function UsersDatatable() {
       globalFilterFn={fuzzyFilter}
       renderToolbar={(table) => <Toolbar table={table} />}
       onRefetch={() => void refetch()}
+      onRowClick={(row) => navigate(`/admin/users/${row.original.id}`)}
     />
   );
 }

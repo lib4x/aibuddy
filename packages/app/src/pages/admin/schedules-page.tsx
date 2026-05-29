@@ -409,7 +409,7 @@ export function AdminSchedulesPage() {
                   >
                     <span>{t(f.i18nKey)}</span>
                     {v !== undefined && (
-                      <span className="bg-muted-foreground/20 rounded px-1 text-[10px] tabular-nums">{v}</span>
+                      <span className="bg-muted-foreground/20 text-2xs rounded px-1 tabular-nums">{v}</span>
                     )}
                   </button>
                 );
@@ -480,7 +480,7 @@ export function AdminSchedulesPage() {
                           <div className="flex flex-col">
                             <span className="truncate text-xs">{s.user.email}</span>
                             {s.user.name && (
-                              <span className="text-muted-foreground truncate text-[10px]">{s.user.name}</span>
+                              <span className="text-muted-foreground text-2xs truncate">{s.user.name}</span>
                             )}
                           </div>
                         ) : (
@@ -491,7 +491,7 @@ export function AdminSchedulesPage() {
                       <TableCell className="text-xs">
                         <div className="flex flex-col">
                           <span>{formatCron(s, t)}</span>
-                          <span className="text-muted-foreground text-[10px]">{s.timezone}</span>
+                          <span className="text-muted-foreground text-2xs">{s.timezone}</span>
                         </div>
                       </TableCell>
                       <TableCell>
@@ -500,7 +500,7 @@ export function AdminSchedulesPage() {
                           {s.lastError && (
                             <Tooltip>
                               <TooltipTrigger asChild>
-                                <span className="text-destructive cursor-help text-[10px] underline">
+                                <span className="text-destructive text-2xs cursor-help underline">
                                   {t("schedules.viewError")}
                                 </span>
                               </TooltipTrigger>

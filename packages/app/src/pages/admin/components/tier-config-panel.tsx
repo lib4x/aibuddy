@@ -1,9 +1,9 @@
 import { useState } from "react";
 import { Icon } from "@iconify/react";
-import { SquarePen } from "lucide-react";
+import { SquarePen, TriangleAlert } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
-import { CORE_TOOL_NAMES, TOOL_CONFIG_METAS, TOOL_GROUP_LABELS, TOOL_GROUPS } from "@zapvol/common";
+import { CORE_TOOL_NAMES, TOOL_GROUPS } from "@zapvol/common";
 import type { ModelTier } from "@zapvol/common";
 
 import { Badge } from "@/components/ui/badge";
@@ -22,6 +22,7 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useAdminUpdateSystemMcpServer, useAdminUpdateTierConfig } from "@/hooks/queries/use-admin";
+import { useToolGroupLabels, useToolMetaMap, useToolMetas } from "@/hooks/use-tool-meta";
 
 // ============================================================================
 // Types (from admin API responses)
@@ -85,6 +86,10 @@ const NEXT_TIER: Record<string, string> = { lite: "pro", pro: "ultra" };
 // ============================================================================
 
 function ToolSelector({ selected, onChange }: { selected: string[]; onChange: (tools: string[]) => void }) {
+  const { t } = useTranslation("admin");
+  const toolMetas = useToolMetas();
+  const groupLabels = useToolGroupLabels();
+
   const toggle = (key: string) => {
     onChange(selected.includes(key) ? selected.filter((t) => t !== key) : [...selected, key]);
   };
@@ -92,11 +97,11 @@ function ToolSelector({ selected, onChange }: { selected: string[]; onChange: (t
   return (
     <div className="space-y-3">
       {TOOL_GROUPS.map((group) => {
-        const tools = TOOL_CONFIG_METAS.filter((t) => t.group === group);
+        const tools = toolMetas.filter((tm) => tm.group === group);
         return (
           <div key={group}>
-            <p className="text-muted-foreground mb-1.5 text-[10px] font-medium tracking-wide uppercase">
-              {TOOL_GROUP_LABELS[group]}
+            <p className="text-muted-foreground text-2xs mb-1.5 font-medium tracking-wide uppercase">
+              {groupLabels[group]}
             </p>
             <div className="grid grid-cols-2 gap-1.5">
               {tools.map((tool) => {
@@ -116,33 +121,26 @@ function ToolSelector({ selected, onChange }: { selected: string[]; onChange: (t
                           disabled={isCore}
                           onCheckedChange={isCore ? undefined : () => toggle(tool.key)}
                         />
-                        <Icon icon={tool.icon} className="text-muted-foreground size-4 shrink-0" />
+                        <tool.Icon className="text-muted-foreground size-4 shrink-0" />
                         <span className="truncate">{tool.label}</span>
                         {isHighRisk && (
-                          <Icon
-                            icon="mdi:alert-outline"
+                          <TriangleAlert
                             className="ml-auto size-3.5 shrink-0 text-amber-500 dark:text-amber-400"
                             aria-label="High-risk capability"
                           />
                         )}
                         {isCore && (
-                          <span className="text-muted-foreground ml-auto shrink-0 text-[9px] tracking-wide uppercase">
-                            Required
+                          <span className="text-muted-foreground text-2xs ml-auto shrink-0 tracking-wide uppercase">
+                            {t("tiers.required")}
                           </span>
                         )}
                       </label>
                     </TooltipTrigger>
                     <TooltipContent side="top" className="max-w-xs">
                       <p className="text-xs">{tool.description}</p>
-                      {isCore && (
-                        <p className="text-muted-foreground mt-1 text-[10px]">
-                          Required by the agent runtime — cannot be disabled.
-                        </p>
-                      )}
+                      {isCore && <p className="text-muted-foreground text-2xs mt-1">{t("tiers.coreHint")}</p>}
                       {isHighRisk && (
-                        <p className="mt-1 text-[10px] text-amber-600 dark:text-amber-400">
-                          High-risk capability — review before enabling on public / low-trust tiers.
-                        </p>
+                        <p className="text-2xs mt-1 text-amber-600 dark:text-amber-400">{t("tiers.highRiskHint")}</p>
                       )}
                     </TooltipContent>
                   </Tooltip>
@@ -392,6 +390,7 @@ function TierConfigRow({
 }) {
   const { t } = useTranslation("admin");
   const [editOpen, setEditOpen] = useState(false);
+  const toolMetaMap = useToolMetaMap();
 
   const modelName = (id: string) => models.find((m) => m.id === id)?.name ?? id;
   const accessibleMcps = mcpServers.filter((s) => s.enabled && isTierAccessible(config.tier, s.minTier));
@@ -410,16 +409,18 @@ function TierConfigRow({
             <div>
               <div className="flex items-center gap-2">
                 <p className="text-sm font-semibold">{config.displayName}</p>
-                <Badge variant="outline" className={`text-[10px] ${TIER_COLORS[config.tier] ?? ""}`}>
+                <Badge variant="outline" className={`text-2xs ${TIER_COLORS[config.tier] ?? ""}`}>
                   {config.tier}
                 </Badge>
                 {config.isDefault && (
-                  <Badge variant="secondary" className="text-[10px]">
+                  <Badge variant="secondary" className="text-2xs">
                     {t("tiers.default")}
                   </Badge>
                 )}
               </div>
-              {config.description && <p className="text-muted-foreground mt-0.5 text-xs">{config.description}</p>}
+              {config.description && (
+                <p className="text-muted-foreground mt-0.5 max-w-prose text-xs">{config.description}</p>
+              )}
             </div>
           </div>
           <Button variant="ghost" size="icon-sm" className="text-muted-foreground" onClick={() => setEditOpen(true)}>
@@ -446,10 +447,11 @@ function TierConfigRow({
         {/* Tools */}
         <div className="mt-3 ml-[3.375rem] flex flex-wrap gap-1">
           {config.allowedTools.map((tool) => {
-            const meta = TOOL_CONFIG_METAS.find((m) => m.key === tool);
+            const meta = toolMetaMap[tool];
+            const ToolIcon = meta?.Icon;
             return (
-              <Badge key={tool} variant="outline" className="font-mono text-[10px]">
-                {meta?.icon && <Icon icon={meta.icon} className="mr-1 size-3" />}
+              <Badge key={tool} variant="outline" className="text-2xs font-mono">
+                {ToolIcon && <ToolIcon className="mr-1 size-3" />}
                 {tool}
               </Badge>
             );
@@ -460,7 +462,7 @@ function TierConfigRow({
         {accessibleMcps.length > 0 && (
           <div className="mt-1.5 ml-[3.375rem] flex flex-wrap gap-1">
             {accessibleMcps.map((s) => (
-              <Badge key={s.id} variant="secondary" className="text-[10px]">
+              <Badge key={s.id} variant="secondary" className="text-2xs">
                 {s.icon && <Icon icon={s.icon} className="mr-1 size-3" />}
                 {s.displayName}
               </Badge>

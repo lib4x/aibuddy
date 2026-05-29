@@ -45,6 +45,15 @@
     "preview": {
       "close": "Close",
       "unavailable": "Unable to load skill content"
+    },
+    "uploadedBy": {
+      "label": "by {{name}} · {{when}}",
+      "system": "system",
+      "unknown": "—",
+      "justNow": "just now",
+      "minutes": "{{n}}m ago",
+      "hours": "{{n}}h ago",
+      "days": "{{n}}d ago"
     }
   },
   "schedules": {
@@ -126,18 +135,104 @@
     "tierUltra": "Ultra",
     "export": "Export"
   },
-  "editUser": {
-    "title": "Edit User",
-    "description": "Editing {{name}} ({{email}})",
-    "nameLabel": "Name",
-    "namePlaceholder": "User name",
-    "roleLabel": "Role",
-    "tierLabel": "Subscription Tier",
-    "emailVerified": "Email Verified",
-    "failedToUpdate": "Failed to update user",
-    "cancel": "Cancel",
+  "userDetail": {
+    "back": "Back",
     "save": "Save",
-    "edit": "Edit"
+    "saving": "Saving…",
+    "unsaved": "Unsaved",
+    "loading": "Loading user…",
+    "notFound": "User not found",
+    "failedToUpdate": "Failed to update user",
+    "copyId": "Copy ID",
+    "copied": "Copied",
+    "joined": "Joined {{date}}",
+    "lastSeen": "Last seen {{date}}",
+    "neverSeen": "Has not signed in yet",
+    "tabs": {
+      "overview": "Overview",
+      "sessions": "Sessions",
+      "credits": "Credits",
+      "activity": "Activity"
+    },
+    "profile": {
+      "title": "Profile",
+      "description": "Display info for this account.",
+      "name": "Display name",
+      "namePlaceholder": "Full name",
+      "email": "Email",
+      "username": "Username",
+      "noUsername": "Not set",
+      "readOnlyHint": "Email and username are owned by the user — admin cannot edit them here."
+    },
+    "access": {
+      "title": "Access & plan",
+      "description": "What this user can do, and which tier their account is on.",
+      "role": "Role",
+      "roleHint": "Admins can access /admin and all admin endpoints.",
+      "tier": "Subscription tier",
+      "tierHint": "Changes apply immediately to the next request."
+    },
+    "verification": {
+      "title": "Email verification",
+      "description": "Whether the user has confirmed ownership of their email.",
+      "label": "Verified",
+      "verified": "This user has confirmed their email address.",
+      "unverified": "This user has not confirmed their email address."
+    },
+    "sessions": {
+      "title": "Active sessions",
+      "description": "All currently signed-in devices for this account.",
+      "empty": "No active sessions.",
+      "revoke": "Revoke",
+      "revokeAll": "Revoke all",
+      "revoking": "Revoking…",
+      "confirmRevokeAll": "Sign this user out of every device?",
+      "lastSeen": "Last seen",
+      "createdAt": "Started",
+      "expiresAt": "Expires",
+      "ip": "IP",
+      "unknownDevice": "Unknown device"
+    },
+    "credits": {
+      "title": "Credits",
+      "description": "Current balance + recent ledger entries.",
+      "balance": "Current balance",
+      "period": "Period",
+      "periodOpen": "No period end set",
+      "adjust": "Adjust",
+      "adjustTitle": "Adjust credits",
+      "adjustHint": "Positive grants credits, negative deducts. Recorded in the ledger.",
+      "amount": "Amount",
+      "amountPlaceholder": "e.g. 500 or -100",
+      "reason": "Reason",
+      "reasonPlaceholder": "Reason — appears in the ledger",
+      "submit": "Apply",
+      "submitting": "Applying…",
+      "ledgerTitle": "Recent ledger",
+      "ledgerEmpty": "No ledger entries yet.",
+      "colType": "Type",
+      "colAmount": "Amount",
+      "colBalance": "Balance",
+      "colDescription": "Description",
+      "colWhen": "When"
+    },
+    "activity": {
+      "title": "Activity",
+      "description": "What this user has been doing.",
+      "counts": {
+        "tasks": "Tasks",
+        "tasksHint": "{{active}} active",
+        "schedules": "Schedules",
+        "schedulesHint": "{{enabled}} enabled",
+        "chats": "Chats created"
+      },
+      "recentTasksTitle": "Recent tasks",
+      "recentEmpty": "No tasks yet.",
+      "untitled": "Untitled task",
+      "messages": "{{count}} msg",
+      "active": "Active",
+      "completed": "Done"
+    }
   },
   "agents": {
     "title": "Agents",
@@ -295,7 +390,24 @@
     "deleteDescription": "Are you sure you want to delete {{name}} ({{slug}})? This action cannot be undone. Tier configs referencing this model will break.",
     "delete": "Delete",
     "noModels": "No models configured",
-    "refresh": "Refresh"
+    "refresh": "Refresh",
+    "enabled": "Enabled",
+    "columnName": "Model",
+    "columnProvider": "Provider",
+    "columnTier": "Tier",
+    "columnContext": "Context",
+    "columnPrice": "Price (in / out)",
+    "columnStatus": "Status",
+    "searchPlaceholder": "Search models...",
+    "filterProvider": "Provider",
+    "filterTier": "Tier",
+    "filterStatus": "Status",
+    "statusEnabled": "Enabled",
+    "statusDisabled": "Disabled",
+    "resetFilters": "Reset",
+    "tierLite": "Lite",
+    "tierPro": "Pro",
+    "tierUltra": "Ultra"
   },
   "mcp": {
     "description": "Manage system MCP servers available to all users.",
@@ -315,7 +427,10 @@
     "mcpServers": "MCP Servers",
     "noSystemMcpServers": "No system MCP servers",
     "cancel": "Cancel",
-    "save": "Save"
+    "save": "Save",
+    "required": "Required",
+    "coreHint": "Required by the agent runtime — cannot be disabled.",
+    "highRiskHint": "High-risk capability — review before enabling on public / low-trust tiers."
   },
   "reports": {
     "today": "Today",

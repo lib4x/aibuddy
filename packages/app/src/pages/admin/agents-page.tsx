@@ -7,14 +7,14 @@ import { PageBreadcrumb } from "@/components/layout/page-breadcrumb";
 import { DataTable } from "@/components/table";
 import { Button } from "@/components/ui/button";
 import { useRouter } from "@/context/router-context";
-import { useAgentList } from "@/hooks/queries/use-agent";
+import { useAllAgentList } from "@/hooks/queries/use-agent";
 
 import { AddAgentDialog, useAgentColumns } from "./components/agent-list-panel";
 
 export function AgentsPage() {
   const { t } = useTranslation("admin");
   const { navigate } = useRouter();
-  const { data: agents, isLoading, error } = useAgentList();
+  const { data: agents, isLoading, error } = useAllAgentList();
   const [addOpen, setAddOpen] = useState(false);
 
   const columns = useAgentColumns();

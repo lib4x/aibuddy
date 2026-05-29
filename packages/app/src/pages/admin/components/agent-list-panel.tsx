@@ -60,11 +60,11 @@ export function useAgentColumns(): ColumnDef<Agent>[] {
             <div className="flex items-center gap-2">
               <AgentAvatar size="sm" name={name} avatar={avatar} />
               <span className="text-foreground font-medium">{name}</span>
-              <Badge variant="secondary" className="h-4 px-1.5 font-mono text-[10px]">
+              <Badge variant="secondary" className="text-2xs h-4 px-1.5 font-mono">
                 {slug}
               </Badge>
               {isBuiltin && (
-                <Badge variant="outline" className="h-4 px-1.5 text-[10px]">
+                <Badge variant="outline" className="text-2xs h-4 px-1.5">
                   {t("agents.builtin")}
                 </Badge>
               )}

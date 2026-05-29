@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import { Icon } from "@iconify/react";
-import { ArrowLeft, Camera, Check, ChevronDown, Loader2, Plus, Save, Search, Sparkles, X } from "lucide-react";
+import { ArrowLeft, Camera, ChevronDown, Loader2, Plus, Save, Search, Sparkles, TriangleAlert, X } from "lucide-react";
+import type { LucideIcon } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import type { AgentConfig, AITextCapabilityRef, McpServer, Skill } from "@zapvol/common";
-import { TOOL_CONFIG_METAS, TOOL_GROUP_LABELS, TOOL_GROUPS } from "@zapvol/common";
+import { TOOL_CONFIG_METAS, TOOL_GROUPS } from "@zapvol/common";
 
 import { cn } from "@/lib/utils";
 import { getAgentInitials } from "@/components/agent-avatar";
@@ -12,28 +13,25 @@ import { NavPanelHeader } from "@/components/layout/nav-panel-header";
 import { PageBreadcrumb } from "@/components/layout/page-breadcrumb";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useRouter } from "@/context/router-context";
 import { useUploadClient } from "@/context/service-context";
 import { useAdminSystemMcpServers } from "@/hooks/queries/use-admin";
 import { useAgent, useUpdateAgent } from "@/hooks/queries/use-agent";
 import { useModelList } from "@/hooks/queries/use-model";
 import { useSkillList } from "@/hooks/queries/use-skill";
+import { useToolGroupLabels, useToolMetas } from "@/hooks/use-tool-meta";
 
 import { AgentPromptPanel, type AgentPromptPanelHandle } from "./components/agent-prompt-panel";
 
 // ---------------------------------------------------------------------------
-// Tool metadata
+// Shared layout constants
 // ---------------------------------------------------------------------------
-
-/** Tool groups derived from @zapvol/common — single source of truth */
-const TOOL_GROUP_ENTRIES = TOOL_GROUPS.map((group) => ({
-  label: TOOL_GROUP_LABELS[group],
-  tools: TOOL_CONFIG_METAS.filter((t) => t.group === group),
-}));
 
 /** Shared panel horizontal padding */
 const PANEL_PX = "px-2";
@@ -109,7 +107,7 @@ function AvatarUploader({
         {value ? (
           <img src={value} alt={name || "Agent"} className="size-full object-cover" />
         ) : (
-          <span className="text-primary text-[10px] leading-none font-medium">{getAgentInitials(name)}</span>
+          <span className="text-primary text-2xs leading-none font-medium">{getAgentInitials(name)}</span>
         )}
       </button>
       <div className="pointer-events-none absolute inset-0 hidden items-center justify-center rounded-md bg-black/45 group-hover:flex">
@@ -169,7 +167,7 @@ function Section({
       >
         <span className="text-foreground text-xs font-medium">{title}</span>
         {count !== undefined && count > 0 && (
-          <Badge variant="secondary" className="h-4 min-w-5 justify-center px-1 text-[9px]">
+          <Badge variant="secondary" className="text-2xs h-4 min-w-5 justify-center px-1">
             {count}
           </Badge>
         )}
@@ -192,36 +190,34 @@ function ToolChip({
   locked,
   onToggle,
 }: {
-  tool: { key: string; label: string; description: string; icon: string; riskLevel?: "high" };
+  tool: { key: string; label: string; description: string; Icon: LucideIcon; riskLevel?: "high" };
   on: boolean;
   locked: boolean;
   onToggle: () => void;
 }) {
   const isHighRisk = tool.riskLevel === "high";
-  const title = isHighRisk ? `${tool.description} — High-risk capability` : tool.description;
+  const ToolIcon = tool.Icon;
 
   return (
-    <button
-      type="button"
-      disabled={locked}
-      onClick={onToggle}
-      title={title}
-      className={cn(
-        "flex items-center gap-1.5 rounded-md px-2 py-1.5 text-left transition-colors",
-        on ? "bg-primary/10 text-primary" : "bg-muted/40 text-foreground/70 hover:bg-muted/70",
-        locked && "cursor-default",
-      )}
-    >
-      <Icon icon={tool.icon} className="size-3.5 shrink-0" />
-      <span className={cn("text-[11px]", on && "font-medium")}>{tool.label}</span>
-      {isHighRisk && (
-        <Icon
-          icon="mdi:alert-outline"
-          className="size-3 shrink-0 text-amber-500 dark:text-amber-400"
-          aria-label="High-risk capability"
-        />
-      )}
-    </button>
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <label className={cn("flex min-w-0 items-center gap-1.5 text-xs", locked && "cursor-not-allowed opacity-70")}>
+          <Checkbox checked={on} disabled={locked} onCheckedChange={locked ? undefined : () => onToggle()} />
+          <ToolIcon className="text-muted-foreground size-3.5 shrink-0" />
+          <span className="min-w-0 truncate">{tool.label}</span>
+          {isHighRisk && (
+            <TriangleAlert
+              className="ml-auto size-3 shrink-0 text-amber-500 dark:text-amber-400"
+              aria-label="High-risk capability"
+            />
+          )}
+        </label>
+      </TooltipTrigger>
+      <TooltipContent side="top" className="max-w-xs">
+        <p className="text-xs">{tool.description}</p>
+        {isHighRisk && <p className="text-2xs mt-1 text-amber-600 dark:text-amber-400">High-risk capability</p>}
+      </TooltipContent>
+    </Tooltip>
   );
 }
 
@@ -240,7 +236,7 @@ function McpChip({ server, on, onToggle }: { server: McpServer; on: boolean; onT
       )}
     >
       <Icon icon={server.icon || "mdi:puzzle-outline"} className="size-3.5 shrink-0" />
-      <span className={cn("text-[11px]", on && "font-medium")}>{server.displayName}</span>
+      <span className={cn("text-2xs", on && "font-medium")}>{server.displayName}</span>
     </button>
   );
 }
@@ -278,7 +274,7 @@ function SkillList({
   const toggleAll = () => onChange(allSelected ? [] : skills.map((s) => s.name));
 
   if (skills.length === 0) {
-    return <p className="text-muted-foreground py-2 text-center text-[10px]">{t("agents.noSkillsAvailable")}</p>;
+    return <p className="text-muted-foreground py-2 text-center text-xs">{t("agents.noSkillsAvailable")}</p>;
   }
 
   return (
@@ -290,10 +286,10 @@ function SkillList({
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder={t("agents.searchSkills")}
-            className="h-7 pl-7 text-[11px]"
+            className="text-2xs h-7 pl-7"
           />
         </div>
-        <Button variant="ghost" size="xs" onClick={toggleAll} className="text-muted-foreground shrink-0 text-[10px]">
+        <Button variant="ghost" size="xs" onClick={toggleAll} className="text-muted-foreground text-2xs shrink-0">
           {allSelected ? t("agents.deselectAll") : t("agents.selectAll")}
         </Button>
       </div>
@@ -301,30 +297,18 @@ function SkillList({
         {filtered.map((skill) => {
           const on = selected.includes(skill.name);
           return (
-            <button
+            <label
               key={skill.name}
-              type="button"
-              onClick={() => toggle(skill.name)}
-              className={cn(
-                "flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left transition-colors",
-                on ? "bg-primary/5" : "hover:bg-muted/50",
-              )}
+              className="hover:bg-muted/50 flex min-w-0 cursor-pointer items-start gap-2 rounded-md px-2 py-1.5 transition-colors"
             >
-              <div
-                className={cn(
-                  "flex size-4 shrink-0 items-center justify-center rounded transition-colors",
-                  on ? "bg-primary text-primary-foreground" : "bg-muted",
-                )}
-              >
-                {on && <Check className="size-2.5" />}
-              </div>
+              <Checkbox checked={on} onCheckedChange={() => toggle(skill.name)} className="mt-0.5 shrink-0" />
               <div className="min-w-0 flex-1">
-                <p className={cn("text-[11px]", on ? "text-foreground font-medium" : "text-foreground/80")}>
+                <p className={cn("truncate text-xs", on ? "text-foreground font-medium" : "text-foreground/80")}>
                   {skill.name}
                 </p>
-                <p className="text-muted-foreground truncate text-[10px]">{skill.description}</p>
+                <p className="text-muted-foreground truncate text-xs">{skill.description}</p>
               </div>
-            </button>
+            </label>
           );
         })}
       </div>
@@ -346,6 +330,12 @@ export function AgentEditPage({ id }: { id: string }) {
   const mcpServers = mcpServersRaw as McpServer[];
   const allSkills: Skill[] = [...(skillData?.system ?? []), ...(skillData?.user ?? [])];
   const updateAgent = useUpdateAgent();
+  const toolMetas = useToolMetas();
+  const toolGroupLabels = useToolGroupLabels();
+  const toolGroupEntries = TOOL_GROUPS.map((group) => ({
+    label: toolGroupLabels[group],
+    tools: toolMetas.filter((tm) => tm.group === group),
+  }));
 
   const [dirty, setDirty] = useState(false);
   const promptRef = useRef<AgentPromptPanelHandle | null>(null);
@@ -466,7 +456,7 @@ export function AgentEditPage({ id }: { id: string }) {
         right={
           <div className="flex items-center gap-2">
             {dirty && (
-              <Badge variant="secondary" className="text-[10px]">
+              <Badge variant="secondary" className="text-2xs">
                 {t("agents.unsaved")}
               </Badge>
             )}
@@ -538,14 +528,14 @@ export function AgentEditPage({ id }: { id: string }) {
                       <SelectItem key={m.slug} value={m.slug} className="text-xs">
                         <span className="flex items-center gap-2">
                           <span>{m.name}</span>
-                          <span className="text-muted-foreground text-[10px]">{m.provider}</span>
+                          <span className="text-muted-foreground text-2xs">{m.provider}</span>
                         </span>
                       </SelectItem>
                     ))}
                   </SelectContent>
                 </Select>
                 <div className="flex items-center justify-between">
-                  <Label className="text-[11px]">{t("agents.fieldMaxSteps")}</Label>
+                  <Label className="text-2xs">{t("agents.fieldMaxSteps")}</Label>
                   <Input
                     type="number"
                     value={maxSteps}
@@ -570,7 +560,7 @@ export function AgentEditPage({ id }: { id: string }) {
             >
               <div className="space-y-2.5">
                 <div className="flex items-center justify-between">
-                  <span className="text-muted-foreground text-[10px]">{t("agents.allTools")}</span>
+                  <span className="text-muted-foreground text-2xs">{t("agents.allTools")}</span>
                   <Switch
                     checked={allToolsEnabled}
                     onCheckedChange={(v) => {
@@ -580,12 +570,12 @@ export function AgentEditPage({ id }: { id: string }) {
                   />
                 </div>
 
-                {TOOL_GROUP_ENTRIES.map((group) => (
+                {toolGroupEntries.map((group) => (
                   <div key={group.label}>
-                    <p className="text-muted-foreground mb-1.5 text-[9px] font-medium tracking-wider uppercase">
+                    <p className="text-muted-foreground text-2xs mb-1.5 font-medium tracking-wide uppercase">
                       {group.label}
                     </p>
-                    <div className="flex flex-wrap gap-1">
+                    <div className="grid grid-cols-2 gap-1.5">
                       {group.tools.map((tool) => {
                         const on = allToolsEnabled || tools.includes(tool.key);
                         const locked = !allToolsEnabled && tool.key === "view_skill" && enabledSkills.length > 0;
@@ -629,7 +619,7 @@ export function AgentEditPage({ id }: { id: string }) {
               onToggle={() => toggleSection("mcp")}
             >
               {mcpServers.length === 0 ? (
-                <p className="text-muted-foreground py-2 text-center text-[10px]">{t("agents.noMcpServers")}</p>
+                <p className="text-muted-foreground text-2xs py-2 text-center">{t("agents.noMcpServers")}</p>
               ) : (
                 <div className="flex flex-wrap gap-1">
                   {mcpServers.map((server) => {
@@ -688,7 +678,7 @@ export function AgentEditPage({ id }: { id: string }) {
                         d();
                       }}
                       placeholder={t("agents.starterPlaceholder")}
-                      className="h-7 text-[11px]"
+                      className="text-2xs h-7"
                     />
                     <button
                       type="button"
@@ -709,7 +699,7 @@ export function AgentEditPage({ id }: { id: string }) {
                       setStarters((p) => [...p, ""]);
                       d();
                     }}
-                    className="text-muted-foreground hover:text-foreground flex items-center gap-1 text-[11px]"
+                    className="text-muted-foreground hover:text-foreground text-2xs flex items-center gap-1"
                   >
                     <Plus className="size-3" />
                     {t("agents.addStarter")}

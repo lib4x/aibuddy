@@ -7,8 +7,6 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import type { AdminUserItem } from "@/contracts/admin.contract";
 
-// ── Helpers ───────────────────────────────────────────────────────
-
 const ROLE_COLORS: Record<string, string> = {
   admin: "bg-red-100 text-red-800 dark:bg-red-900/40 dark:text-red-300",
   user: "bg-blue-100 text-blue-800 dark:bg-blue-900/40 dark:text-blue-300",
@@ -19,6 +17,41 @@ const TIER_COLORS: Record<string, string> = {
   pro: "bg-blue-100 text-blue-800 dark:bg-blue-900/40 dark:text-blue-300",
   ultra: "bg-purple-100 text-purple-800 dark:bg-purple-900/40 dark:text-purple-300",
 };
+
+function prettyEnum(value: string) {
+  return value.charAt(0).toUpperCase() + value.slice(1);
+}
+
+// ── Shared badges ───────────────────────────────────────────────
+
+export function RoleBadge({ role }: { role: string }) {
+  return (
+    <Badge variant="secondary" className={ROLE_COLORS[role] ?? ""}>
+      {prettyEnum(role)}
+    </Badge>
+  );
+}
+
+export function TierBadge({ tier }: { tier: string }) {
+  return (
+    <Badge variant="secondary" className={TIER_COLORS[tier] ?? ""}>
+      {prettyEnum(tier)}
+    </Badge>
+  );
+}
+
+export function VerifiedBadge({ isVerified }: { isVerified: boolean }) {
+  const { t } = useTranslation("admin");
+  return isVerified ? (
+    <Badge variant="secondary" className="bg-green-100 text-green-800 dark:bg-green-900/40 dark:text-green-300">
+      {t("users.verified")}
+    </Badge>
+  ) : (
+    <Badge variant="secondary" className="bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300">
+      {t("users.unverified")}
+    </Badge>
+  );
+}
 
 // ── Cell Components ─────────────────────────────────────────────
 
@@ -53,45 +86,25 @@ export function UserCell({ row }: { row: Row<AdminUserItem> }) {
 }
 
 export function RolesCell({ row }: { row: Row<AdminUserItem> }) {
-  const roles = row.original.roles;
-
   return (
     <div className="flex flex-wrap gap-1">
-      {roles.map((role) => (
-        <Badge key={role} variant="secondary" className={ROLE_COLORS[role] || ""}>
-          {role.charAt(0).toUpperCase() + role.slice(1)}
-        </Badge>
+      {row.original.roles.map((role) => (
+        <RoleBadge key={role} role={role} />
       ))}
     </div>
   );
 }
 
 export function StatusCell({ row }: { row: Row<AdminUserItem> }) {
-  const { t } = useTranslation("admin");
-  const { isVerified } = row.original;
-
   return (
     <div className="flex flex-wrap gap-1">
-      {isVerified ? (
-        <Badge variant="secondary" className="bg-green-100 text-green-800 dark:bg-green-900/40 dark:text-green-300">
-          {t("users.verified")}
-        </Badge>
-      ) : (
-        <Badge variant="secondary" className="bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300">
-          {t("users.unverified")}
-        </Badge>
-      )}
+      <VerifiedBadge isVerified={row.original.isVerified} />
     </div>
   );
 }
 
 export function TierCell({ row }: { row: Row<AdminUserItem> }) {
-  const tier = row.original.tier;
-  return (
-    <Badge variant="secondary" className={TIER_COLORS[tier] || ""}>
-      {tier.charAt(0).toUpperCase() + tier.slice(1)}
-    </Badge>
-  );
+  return <TierBadge tier={row.original.tier} />;
 }
 
 export function CreatedAtCell({ row }: { row: Row<AdminUserItem> }) {

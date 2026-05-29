@@ -109,6 +109,8 @@ export const adminAdjustCreditsSchema = z.object({
   description: z.string().trim().min(1, "Description is required"),
 });
 
+export const adminUserCreditsAdjustSchema = adminAdjustCreditsSchema.omit({ userId: true });
+
 // ============================================================================
 // Subscriptions
 // ============================================================================

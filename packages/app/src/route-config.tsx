@@ -32,6 +32,7 @@ import { SkillsAdminPage } from "@/pages/admin/skills-admin-page";
 import { TableCoursesPage } from "@/pages/admin/table-courses-page";
 import { TableUsersPage } from "@/pages/admin/table-users-page";
 import { TiersPage } from "@/pages/admin/tiers-page";
+import { UserEditPage } from "@/pages/admin/user-edit-page";
 import { UsersPage } from "@/pages/admin/users-page";
 import { AnalyticsDashboard } from "@/pages/analytics/analytics-dashboard";
 import { RealtimePage } from "@/pages/analytics/realtime/realtime-page";
@@ -133,6 +134,12 @@ function AgentEditRoute() {
   return <AgentEditPage id={id} />;
 }
 
+function UserEditRoute() {
+  const { id } = useParams<{ id: string }>();
+  if (!id) return null;
+  return <UserEditPage id={id} />;
+}
+
 // ============================================================================
 // 模块配置 — 单一数据源
 // ============================================================================
@@ -232,6 +239,7 @@ export const MODULE_CONFIG: ModuleConfig[] = [
     platform: "web",
     routes: [
       { path: "/admin/users", element: <UsersPage /> },
+      { path: "/admin/users/:id", element: <UserEditRoute /> },
       { path: "/admin/agents", element: <AgentsPage /> },
       { path: "/admin/agents/:id", element: <AgentEditRoute /> },
       { path: "/admin/models", element: <ModelsPage /> },

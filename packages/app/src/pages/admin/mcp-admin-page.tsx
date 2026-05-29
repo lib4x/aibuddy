@@ -44,8 +44,8 @@ export function McpAdminPage() {
           }
         />
         <ScrollArea className="flex-1">
-          <div className="px-5 py-2">
-            <div className="mx-auto w-full max-w-5xl">
+          <div className="px-4 pt-3 pb-2">
+            <div className="mx-auto w-full max-w-3xl">
               <McpAddServerForm
                 editingServer={editingServer}
                 onBack={() => setFormState(null)}
@@ -91,44 +91,42 @@ export function McpAdminPage() {
         }
       />
       <ScrollAreaShadow className="flex-1">
-        <div className="px-5 py-2">
-          <div className="mx-auto w-full max-w-5xl">
-            <p className="text-muted-foreground text-sm">{t("mcp.description")}</p>
+        <div className="px-4 pt-3 pb-2">
+          <p className="text-muted-foreground max-w-prose text-sm">{t("mcp.description")}</p>
 
-            <div className="mt-5">
-              {isLoading ? (
-                <div className="flex h-40 items-center justify-center">
-                  <Loader2 className="text-muted-foreground size-6 animate-spin" />
+          <div className="mt-4">
+            {isLoading ? (
+              <div className="flex h-40 items-center justify-center">
+                <Loader2 className="text-muted-foreground size-6 animate-spin" />
+              </div>
+            ) : error ? (
+              <div className="flex h-40 flex-col items-center justify-center gap-2">
+                <AlertCircle className="text-destructive size-8" />
+                <p className="text-destructive text-sm">{error.message}</p>
+              </div>
+            ) : serverList.length === 0 ? (
+              <div className="text-muted-foreground flex h-40 flex-col items-center justify-center rounded-xl border text-sm">
+                <Network className="mb-2 size-8 opacity-40" />
+                <p>{t("mcp.noSystemServers")}</p>
+                <Button variant="outline" size="sm" className="mt-3" onClick={showAddForm}>
+                  <Plus className="size-4" />
+                  {t("mcp.addServer")}
+                </Button>
+              </div>
+            ) : (
+              <div className="border-border rounded-xl border">
+                <div className="divide-border divide-y px-5">
+                  {serverList.map((server) => (
+                    <AdminMcpServerRow
+                      key={server.id}
+                      server={server}
+                      onEdit={() => showEditForm(server)}
+                      onToggleEnabled={(enabled) => updateServer.mutate({ id: server.id, data: { enabled } })}
+                    />
+                  ))}
                 </div>
-              ) : error ? (
-                <div className="flex h-40 flex-col items-center justify-center gap-2">
-                  <AlertCircle className="text-destructive size-8" />
-                  <p className="text-destructive text-sm">{error.message}</p>
-                </div>
-              ) : serverList.length === 0 ? (
-                <div className="text-muted-foreground flex h-40 flex-col items-center justify-center rounded-xl border text-sm">
-                  <Network className="mb-2 size-8 opacity-40" />
-                  <p>{t("mcp.noSystemServers")}</p>
-                  <Button variant="outline" size="sm" className="mt-3" onClick={showAddForm}>
-                    <Plus className="size-4" />
-                    {t("mcp.addServer")}
-                  </Button>
-                </div>
-              ) : (
-                <div className="border-border rounded-xl border">
-                  <div className="divide-border divide-y px-5">
-                    {serverList.map((server) => (
-                      <AdminMcpServerRow
-                        key={server.id}
-                        server={server}
-                        onEdit={() => showEditForm(server)}
-                        onToggleEnabled={(enabled) => updateServer.mutate({ id: server.id, data: { enabled } })}
-                      />
-                    ))}
-                  </div>
-                </div>
-              )}
-            </div>
+              </div>
+            )}
           </div>
         </div>
       </ScrollAreaShadow>
@@ -158,16 +156,18 @@ function AdminMcpServerRow({
         <div>
           <div className="flex items-center gap-2">
             <p className="text-sm font-semibold">{server.displayName}</p>
-            <Badge variant="outline" className="text-[10px]">
+            <Badge variant="outline" className="text-2xs">
               {server.transportType === "stdio" ? "Stdio" : server.transportType === "http" ? "HTTP" : "SSE"}
             </Badge>
             {server.minTier && (
-              <Badge variant="secondary" className="text-[10px]">
+              <Badge variant="secondary" className="text-2xs">
                 {server.minTier}
               </Badge>
             )}
           </div>
-          {server.description && <p className="text-muted-foreground mt-0.5 text-xs">{server.description}</p>}
+          {server.description && (
+            <p className="text-muted-foreground mt-0.5 max-w-prose text-xs">{server.description}</p>
+          )}
           {server.author && <p className="text-muted-foreground text-xs">by {server.author}</p>}
         </div>
       </div>

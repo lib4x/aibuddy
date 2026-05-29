@@ -16,18 +16,21 @@ import {
   adminUpdateModelSchema,
   adminUpdateTierConfigSchema,
   adminUpdateUserSchema,
+  adminUserCreditsAdjustSchema,
   adminUsersQuerySchema,
   err,
   ok,
 } from "@zapvol/common";
-import { UnzipError, unzipToSkillFiles } from "@zapvol/backend";
+import { createAgentService, UnzipError, unzipToSkillFiles } from "@zapvol/backend";
 
 import { h } from "@/lib/h";
+import { createLogger } from "@/lib/logger";
 import { getQueues, QUEUE_NAMES } from "@/lib/queues";
 import type { AppEnv } from "@/lib/types";
 import { db } from "@/db";
 import { requireAuth } from "@/middleware/auth";
 import { requireRoles } from "@/middleware/require-roles";
+import { createAgentRepository } from "@/repositories/agent-repository";
 import { createAdminService } from "@/services/admin";
 
 // Multipart upload cap for system skill zips. Matches the user-upload cap on
@@ -36,6 +39,7 @@ const MAX_SKILL_ZIP_BYTES = 1 * 1024 * 1024;
 
 const app = new Hono<AppEnv>();
 const adminService = createAdminService(db);
+const agentService = createAgentService(createAgentRepository(db), createLogger("agent"));
 
 // =========================================================================
 // Users
@@ -49,11 +53,80 @@ app.get(
   }),
 );
 
+// GET /api/admin/users/:id
+app.get(
+  "/users/:id",
+  h({ auth: ["admin"] }, async ({ params }) => {
+    return adminService.getUser(params.id);
+  }),
+);
+
 // PATCH /api/admin/users/:id
 app.patch(
   "/users/:id",
   h({ auth: ["admin"], body: adminUpdateUserSchema }, async ({ params, body }) => {
     return adminService.updateUser(params.id, body);
+  }),
+);
+
+// GET /api/admin/users/:id/sessions
+app.get(
+  "/users/:id/sessions",
+  h({ auth: ["admin"] }, async ({ params }) => {
+    return adminService.listUserSessions(params.id);
+  }),
+);
+
+// DELETE /api/admin/users/:id/sessions — revoke all sessions for this user
+app.delete(
+  "/users/:id/sessions",
+  h({ auth: ["admin"] }, async ({ params }) => {
+    return adminService.revokeAllUserSessions(params.id);
+  }),
+);
+
+// DELETE /api/admin/users/:id/sessions/:sessionId — revoke a single session
+app.delete(
+  "/users/:id/sessions/:sessionId",
+  h({ auth: ["admin"] }, async ({ params }) => {
+    await adminService.revokeUserSession(params.id, params.sessionId);
+    return { ok: true };
+  }),
+);
+
+// GET /api/admin/users/:id/credits — balance + recent ledger
+app.get(
+  "/users/:id/credits",
+  h({ auth: ["admin"] }, async ({ params }) => {
+    return adminService.getUserCredits(params.id);
+  }),
+);
+
+// POST /api/admin/users/:id/credits — adjust credits for this user
+app.post(
+  "/users/:id/credits",
+  h({ auth: ["admin"], body: adminUserCreditsAdjustSchema }, async ({ params, body }) => {
+    return adminService.adjustCredits({ userId: params.id, amount: body.amount, description: body.description });
+  }),
+);
+
+// GET /api/admin/users/:id/activity-summary — counts + recent tasks
+app.get(
+  "/users/:id/activity-summary",
+  h({ auth: ["admin"] }, async ({ params }) => {
+    return adminService.getUserActivitySummary(params.id);
+  }),
+);
+
+// =========================================================================
+// Agents — admin sees both active + inactive (regular /api/agents filters)
+// =========================================================================
+
+// GET /api/admin/agents
+app.get(
+  "/agents",
+  h({ auth: ["admin"] }, async () => {
+    return agentService.listAll();
   }),
 );
 
@@ -235,6 +308,7 @@ app.get(
 // h() can't access formData, so we use requireAuth + requireRoles + raw c
 // (same pattern as routes/upload.ts and routes/skills.ts upload).
 app.post("/skills/upload", requireAuth, requireRoles(["admin"]), async (c) => {
+  const sessionUser = c.get("user");
   const formData = await c.req.formData();
   const file = formData.get("file");
   if (!file || !(file instanceof File)) {
@@ -264,7 +338,7 @@ app.post("/skills/upload", requireAuth, requireRoles(["admin"]), async (c) => {
   const name = nameMatch?.[1]?.trim();
   if (!name) return c.json(err("NO_SKILL_NAME", "SKILL.md frontmatter must include `name:`"), 422);
 
-  const result = await adminService.uploadSystemSkill(name, files);
+  const result = await adminService.uploadSystemSkill(name, files, sessionUser.id);
   return c.json(ok(result), 201);
 });
 

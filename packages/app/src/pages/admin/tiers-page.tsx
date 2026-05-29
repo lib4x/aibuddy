@@ -30,28 +30,26 @@ export function TiersPage() {
         }
       />
       <ScrollAreaShadow className="flex-1">
-        <div className="px-5 py-2">
-          <div className="mx-auto w-full max-w-5xl">
-            <p className="text-muted-foreground text-sm">{t("tiers.description")}</p>
+        <div className="px-4 pt-3 pb-2">
+          <p className="text-muted-foreground max-w-prose text-sm">{t("tiers.description")}</p>
 
-            <div className="mt-5">
-              {isLoading ? (
-                <div className="flex h-40 items-center justify-center">
-                  <Loader2 className="text-muted-foreground size-6 animate-spin" />
-                </div>
-              ) : error ? (
-                <div className="flex h-40 flex-col items-center justify-center gap-2">
-                  <AlertCircle className="text-destructive size-8" />
-                  <p className="text-destructive text-sm">{error.message}</p>
-                </div>
-              ) : (
-                <TierConfigPanel
-                  tierConfigs={(tierConfigs ?? []) as never[]}
-                  models={(models ?? []) as never[]}
-                  mcpServers={(mcpServers ?? []) as never[]}
-                />
-              )}
-            </div>
+          <div className="mt-4">
+            {isLoading ? (
+              <div className="flex h-40 items-center justify-center">
+                <Loader2 className="text-muted-foreground size-6 animate-spin" />
+              </div>
+            ) : error ? (
+              <div className="flex h-40 flex-col items-center justify-center gap-2">
+                <AlertCircle className="text-destructive size-8" />
+                <p className="text-destructive text-sm">{error.message}</p>
+              </div>
+            ) : (
+              <TierConfigPanel
+                tierConfigs={(tierConfigs ?? []) as never[]}
+                models={(models ?? []) as never[]}
+                mcpServers={(mcpServers ?? []) as never[]}
+              />
+            )}
           </div>
         </div>
       </ScrollAreaShadow>
