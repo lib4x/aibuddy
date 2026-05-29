@@ -77,6 +77,8 @@ export function createKanbanRepository(db: DesktopDatabase): KanbanRepository {
     async updateBoard(boardId, patch) {
       const updates: Record<string, unknown> = { updatedAt: Date.now() };
       if (patch.name !== undefined) updates.name = patch.name;
+      if (patch.fields !== undefined) updates.fields = JSON.stringify(patch.fields);
+      if (patch.templateKey !== undefined) updates.templateKey = patch.templateKey;
 
       db.update(kanbanBoard).set(updates).where(eq(kanbanBoard.id, boardId)).run();
       const row = db.select().from(kanbanBoard).where(eq(kanbanBoard.id, boardId)).get();

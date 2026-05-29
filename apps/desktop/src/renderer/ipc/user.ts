@@ -1,4 +1,4 @@
-import type { UserProfile } from "@zapvol/common";
+import type { UserProfile, UserSearchResult } from "@zapvol/common";
 import type { UserClient } from "@zapvol/app";
 
 export function createUserClient(): UserClient {
@@ -17,6 +17,11 @@ export function createUserClient(): UserClient {
 
     async updateAvatar(avatar: string): Promise<{ avatar: string }> {
       return window.electron.invoke("user:updateAvatar", avatar);
+    },
+
+    async searchUsers(_query: string): Promise<UserSearchResult[]> {
+      // Desktop is single-user; no candidate pool to search.
+      return [];
     },
 
     async uploadAvatar(file: File): Promise<{ avatar: string }> {

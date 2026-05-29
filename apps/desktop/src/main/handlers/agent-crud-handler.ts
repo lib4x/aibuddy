@@ -7,6 +7,10 @@ export function registerAgentCrudHandlers(agentService: AgentService) {
     return agentService.list();
   });
 
+  ipcMain.handle("agent:list-all", async () => {
+    return agentService.listAll();
+  });
+
   ipcMain.handle("agent:get", async (_event, idOrSlug: string) => {
     return agentService.get(idOrSlug);
   });

@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gt } from "drizzle-orm";
+import { and, asc, desc, eq, gt, ne } from "drizzle-orm";
 
 import type { CreateTaskInput, MessageData, Task, TaskDetail } from "@zapvol/common";
 import type { TaskExecutionData, TaskRepository } from "@zapvol/backend";
@@ -55,7 +55,7 @@ function toMessage(row: typeof taskMessage.$inferSelect): MessageData {
   return {
     id: row.id,
     taskId: row.taskId,
-    role: row.role as "user" | "assistant",
+    role: row.role as MessageData["role"],
     parts: parseJson(row.parts) as MessageData["parts"],
     metadata: (parseJson(row.metadata) as MessageData["metadata"]) ?? undefined,
     compaction: (parseJson(row.compression) as MessageData["compaction"]) ?? null,
@@ -156,7 +156,9 @@ export function createTaskRepository(db: DesktopDatabase): TaskRepository {
     },
 
     async getMessages(taskId, options) {
-      const conditions = [eq(taskMessage.taskId, taskId)];
+      // UI 路径:过滤 meta message(压缩标记等内部记账,不展示给用户)。
+      // backend agent loop 走 loadAllMessages 拿全量(含压缩标记)。
+      const conditions = [eq(taskMessage.taskId, taskId), ne(taskMessage.role, "meta")];
       if (options?.afterSequence !== undefined) {
         conditions.push(gt(taskMessage.sequenceNumber, options.afterSequence));
       }
@@ -372,6 +374,25 @@ export function createTaskRepository(db: DesktopDatabase): TaskRepository {
         })
         .where(eq(task.id, taskId))
         .run();
+    },
+
+    async appendCompactBoundary(taskId, metadata, currentMessageCount) {
+      const nextSeq = currentMessageCount + 1;
+      const messageId = crypto.randomUUID();
+      db.insert(taskMessage)
+        .values({
+          id: messageId,
+          taskId,
+          role: "meta",
+          parts: JSON.stringify([]),
+          metadata: JSON.stringify(metadata),
+          totalUsage: null,
+          compression: null,
+          sequenceNumber: nextSeq,
+          createdAt: Date.now(),
+        })
+        .run();
+      return { messageId, messageCount: nextSeq };
     },
 
     async updateMessageCompaction(messageId, compaction) {

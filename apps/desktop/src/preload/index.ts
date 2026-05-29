@@ -6,6 +6,7 @@ const ALLOWED_INVOKE = [
   "agent:abort",
   // Agent (CRUD)
   "agent:list",
+  "agent:list-all",
   "agent:get",
   "agent:create",
   "agent:update",

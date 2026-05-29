@@ -66,5 +66,25 @@ export function createSkillRepository(db: DesktopDatabase): SkillRepository {
     async setSystemSkillEnabled(_name, _enabled) {
       // Intentionally a no-op on desktop — admin flow doesn't exist here.
     },
+
+    // The system skill mirror is server-only — desktop has no admin surface
+    // and bundles system skills as read-only assets. These stubs satisfy the
+    // shared interface; the desktop admin code path that would call them
+    // doesn't exist.
+    async listSystemSkillRecords() {
+      return [];
+    },
+
+    async upsertSystemSkillRecord(_input) {
+      // no-op
+    },
+
+    async reconcileSystemSkills(_snapshot) {
+      // no-op
+    },
+
+    async deleteSystemSkillRecord(_name) {
+      // no-op
+    },
   };
 }

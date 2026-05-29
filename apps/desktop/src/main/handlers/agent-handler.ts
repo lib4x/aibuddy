@@ -302,9 +302,8 @@ export function registerAgentHandlers(
                 abortController.signal.aborted || isAborted,
                 oldAssistantMessage,
                 contextUsage,
-                endState?.compactedRounds,
-                endState?.compactedToolIds,
-                endState?.compactedStageIds,
+                endState?.newBoundary,
+                endState?.inProgressRound,
               );
 
               // Compaction summary (background)
