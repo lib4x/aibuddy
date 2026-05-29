@@ -40,14 +40,14 @@ function ScoreBar({ label, value }: { label: string; value?: number }) {
   const color = resolved >= 80 ? "bg-green-500" : resolved >= 60 ? "bg-yellow-500" : "bg-red-500";
   return (
     <div className="flex items-center gap-2">
-      <span className="text-muted-foreground w-20 shrink-0 text-[10px]">{label}</span>
+      <span className="text-muted-foreground text-2xs w-20 shrink-0">{label}</span>
       <div className="bg-muted h-1.5 flex-1 rounded-full">
         <div
           className={cn("h-full rounded-full transition-all", hasValue ? color : "bg-muted-foreground/20")}
           style={{ width: `${resolved}%` }}
         />
       </div>
-      <span className="text-foreground w-6 shrink-0 text-right font-mono text-[10px]">{hasValue ? resolved : "—"}</span>
+      <span className="text-foreground text-2xs w-6 shrink-0 text-right font-mono">{hasValue ? resolved : "—"}</span>
     </div>
   );
 }
@@ -73,16 +73,16 @@ function DefectItem({ defect, t }: { defect: PromptDefect; t: (key: string) => s
     <div className={cn("rounded-md border p-2", SEVERITY_STYLES[defect.severity])}>
       <div className="mb-1 flex items-center gap-1.5">
         <TriangleAlert className="size-3 shrink-0 text-amber-500" />
-        <Badge variant={SEVERITY_BADGE[defect.severity]} className="h-4 px-1 text-[9px]">
+        <Badge variant={SEVERITY_BADGE[defect.severity]} className="text-2xs h-4 px-1">
           {t(`agents.aiSeverity${defect.severity[0].toUpperCase()}${defect.severity.slice(1)}`)}
         </Badge>
-        <Badge variant="outline" className="h-4 px-1 text-[9px]">
+        <Badge variant="outline" className="text-2xs h-4 px-1">
           {t(`agents.aiDefect${defect.type[0].toUpperCase()}${defect.type.slice(1)}`)}
         </Badge>
       </div>
-      <p className="text-foreground/80 text-[11px] leading-snug">{defect.description}</p>
+      <p className="text-foreground/80 text-xs leading-snug">{defect.description}</p>
       {defect.location && (
-        <p className="text-muted-foreground mt-1 border-l-2 pl-2 font-mono text-[10px] italic">{defect.location}</p>
+        <p className="text-muted-foreground text-2xs mt-1 border-l-2 pl-2 font-mono italic">{defect.location}</p>
       )}
     </div>
   );
@@ -116,17 +116,17 @@ function EvaluationResult({ data, t }: { data: EvalDisplayData; t: (key: string)
       </div>
 
       {/* Summary */}
-      {data.summary && <p className="text-muted-foreground text-[11px] leading-relaxed">{data.summary}</p>}
+      {data.summary && <p className="text-muted-foreground text-xs leading-relaxed">{data.summary}</p>}
 
       {/* Defects */}
       {hasDefects && (
         <div className="space-y-1.5">
           <div className="flex items-center gap-1.5">
             <AlertTriangle className="size-3 text-amber-500" />
-            <p className="text-muted-foreground text-[10px] font-medium tracking-wider uppercase">
+            <p className="text-muted-foreground text-2xs font-medium tracking-wider uppercase">
               {t("agents.aiDefects")}
             </p>
-            <Badge variant="secondary" className="h-4 px-1 text-[9px]">
+            <Badge variant="secondary" className="text-2xs h-4 px-1">
               {data.defects!.length}
             </Badge>
           </div>
@@ -141,13 +141,13 @@ function EvaluationResult({ data, t }: { data: EvalDisplayData; t: (key: string)
       {/* Suggestions */}
       {data.suggestions && data.suggestions.length > 0 && (
         <div className="space-y-1">
-          <p className="text-muted-foreground text-[10px] font-medium tracking-wider uppercase">
+          <p className="text-muted-foreground text-2xs font-medium tracking-wider uppercase">
             {t("agents.aiSuggestions")}
           </p>
           <ul className="space-y-1">
             {data.suggestions.map((s, i) =>
               s ? (
-                <li key={i} className="text-foreground/80 flex items-start gap-1.5 text-[11px] leading-snug">
+                <li key={i} className="text-foreground/80 text-2xs flex items-start gap-1.5 leading-snug">
                   <ArrowRight className="text-primary mt-0.5 size-3 shrink-0" />
                   <span>{s}</span>
                 </li>
@@ -268,7 +268,7 @@ function PromptEvaluatorPanelInner() {
           <ChartNoAxesColumn className="text-muted-foreground size-3.5" />
           <span className="text-foreground text-xs font-medium">{t("agents.aiEvaluate")}</span>
           {target.contextSummary && (
-            <span className="text-muted-foreground truncate text-[10px]">· {target.contextSummary}</span>
+            <span className="text-muted-foreground text-2xs truncate">· {target.contextSummary}</span>
           )}
           <div className="flex-1" />
           <Button variant="ghost" size="icon-sm" onClick={handleClose}>
@@ -282,7 +282,7 @@ function PromptEvaluatorPanelInner() {
               type="button"
               onClick={() => setContextExpanded((v) => !v)}
               className={cn(
-                "bg-muted/40 w-full rounded-md px-2 py-1.5 text-left text-[10px] transition-colors",
+                "bg-muted/40 text-2xs w-full rounded-md px-2 py-1.5 text-left transition-colors",
                 "text-muted-foreground hover:text-foreground",
                 !contextExpanded && "flex items-center gap-1.5",
               )}
@@ -306,7 +306,7 @@ function PromptEvaluatorPanelInner() {
         <div ref={contentRef}>
           {evalApi.error && (
             <div className="rounded-md border border-red-200 bg-red-50 p-2 dark:border-red-900 dark:bg-red-950">
-              <p className="text-destructive text-[11px]">{evalApi.error.message}</p>
+              <p className="text-destructive text-xs">{evalApi.error.message}</p>
             </div>
           )}
           {evalDisplay && <EvaluationResult data={evalDisplay} t={t} />}
@@ -335,7 +335,7 @@ function PromptEvaluatorPanelInner() {
           />
           <div className="flex items-center justify-end gap-1.5 px-2 pb-2">
             {isEvaluating ? (
-              <Button size="xs" variant="outline" className="h-7 text-[10px]" onClick={() => evalApi.stop()}>
+              <Button size="xs" variant="outline" className="text-2xs h-7" onClick={() => evalApi.stop()}>
                 <Square className="size-2.5" />
                 {t("common:aiAssistant.stop")}
               </Button>
@@ -343,7 +343,7 @@ function PromptEvaluatorPanelInner() {
               <Button
                 size="xs"
                 variant="outline"
-                className="h-7 text-[10px]"
+                className="text-2xs h-7"
                 onClick={handleEvaluate}
                 disabled={!target.content.trim()}
               >

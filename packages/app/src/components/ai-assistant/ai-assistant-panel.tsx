@@ -91,7 +91,7 @@ function AIAssistantPanelInner({ api }: { api: string }) {
           <Sparkles className="text-muted-foreground size-3.5" />
           <span className="text-foreground text-xs font-medium">{target.title || t("aiAssistant.title")}</span>
           {target.contextSummary && (
-            <span className="text-muted-foreground truncate text-[10px]">· {target.contextSummary}</span>
+            <span className="text-muted-foreground text-2xs truncate">· {target.contextSummary}</span>
           )}
           <div className="flex-1" />
           <Button variant="ghost" size="icon-sm" onClick={handleClose}>
@@ -105,7 +105,7 @@ function AIAssistantPanelInner({ api }: { api: string }) {
               type="button"
               onClick={() => setContextExpanded((v) => !v)}
               className={cn(
-                "bg-muted/40 w-full rounded-md px-2 py-1.5 text-left text-[10px] transition-colors",
+                "bg-muted/40 text-2xs w-full rounded-md px-2 py-1.5 text-left transition-colors",
                 "text-muted-foreground hover:text-foreground",
                 !contextExpanded && "flex items-center gap-1.5",
               )}
@@ -128,7 +128,7 @@ function AIAssistantPanelInner({ api }: { api: string }) {
       <ScrollAreaShadow className="min-h-0 flex-1 px-3" scrollBarSize={0}>
         {error && (
           <div className="rounded-md border border-red-200 bg-red-50 p-2 dark:border-red-900 dark:bg-red-950">
-            <p className="text-destructive text-[11px]">{error.message}</p>
+            <p className="text-destructive text-xs">{error.message}</p>
           </div>
         )}
         {(isLoading || completion) && (
@@ -166,7 +166,7 @@ function AIAssistantPanelInner({ api }: { api: string }) {
           />
           <div className="flex items-center justify-end gap-1.5 px-2 pb-2">
             {isLoading ? (
-              <Button size="xs" variant="outline" className="h-7 text-[10px]" onClick={stop}>
+              <Button size="xs" variant="outline" className="text-2xs h-7" onClick={stop}>
                 <Square className="size-2.5" />
                 {t("aiAssistant.stop")}
               </Button>
@@ -176,7 +176,7 @@ function AIAssistantPanelInner({ api }: { api: string }) {
                   key={action}
                   size="xs"
                   variant="outline"
-                  className="h-7 text-[10px]"
+                  className="text-2xs h-7"
                   onClick={() => handleAction(action)}
                   disabled={action !== "generate" && !target.content.trim()}
                 >
