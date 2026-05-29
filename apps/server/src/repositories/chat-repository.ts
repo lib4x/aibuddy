@@ -5,7 +5,12 @@ import type { ChannelMember, ChatRepository } from "@zapvol/backend";
 
 import type { Database } from "@/db";
 import { agent, chatConversation, chatMember, chatMessage } from "@/db/schemas";
-import { toChatMessage, toConversation, toConversationFromMembership } from "@/mappers/chat-mapper";
+import {
+  toChatMessage,
+  toConversation,
+  toConversationFromMembership,
+  toConversationSystem,
+} from "@/mappers/chat-mapper";
 
 export function createChatRepository(db: Database): ChatRepository {
   return {
@@ -110,6 +115,13 @@ export function createChatRepository(db: Database): ChatRepository {
       await db.delete(chatConversation).where(eq(chatConversation.id, conversationId));
     },
 
+    async findConversationById(conversationId) {
+      const conv = await db.query.chatConversation.findFirst({
+        where: eq(chatConversation.id, conversationId),
+      });
+      return conv ? toConversationSystem(conv) : null;
+    },
+
     async getMessages(conversationId, options) {
       const limit = options?.limit ?? 50;
       const rows = await db.query.chatMessage.findMany({
@@ -120,14 +132,21 @@ export function createChatRepository(db: Database): ChatRepository {
       return rows.map(toChatMessage);
     },
 
-    async sendMessage(conversationId, userId, content) {
+    async sendMessage(conversationId, userId, content, files) {
+      // Build parts: text (if present) + file parts (path-form, server-side
+      // agent loop's sanitizeFileParts inlines them as text references).
+      const parts: Array<Record<string, unknown>> = [];
+      if (content) parts.push({ type: "text", text: content });
+      for (const f of files ?? []) {
+        parts.push({ type: "file", path: f.path, filename: f.filename, mediaType: f.mediaType });
+      }
       const [msg] = await db
         .insert(chatMessage)
         .values({
           conversationId,
           senderType: "user",
           senderId: userId,
-          parts: [{ type: "text", text: content }],
+          parts,
           status: "completed",
         })
         .returning();
@@ -282,6 +301,8 @@ export function createChatRepository(db: Database): ChatRepository {
       if (data.description !== undefined) patch.description = data.description;
       if (data.topic !== undefined) patch.topic = data.topic;
       if (data.visibility !== undefined) patch.visibility = data.visibility;
+      if (data.defaultAgentId !== undefined) patch.defaultAgentId = data.defaultAgentId;
+      if (data.nudgeAgentId !== undefined) patch.nudgeAgentId = data.nudgeAgentId;
       await db.update(chatConversation).set(patch).where(eq(chatConversation.id, conversationId));
     },
 
@@ -301,6 +322,17 @@ export function createChatRepository(db: Database): ChatRepository {
         agentId: member.agentId ?? null,
         role: member.role ?? "member",
       });
+    },
+
+    async ensureAgentMember(conversationId, agentId) {
+      // Idempotent — chat_member has a unique index on (conversation_id, agent_id);
+      // onConflictDoNothing turns the duplicate insert into a silent no-op
+      // (needed for channel-slot binding where the same agent may already be
+      // a member from a prior manual add or a different slot).
+      await db
+        .insert(chatMember)
+        .values({ conversationId, memberType: "agent", agentId, role: "member" })
+        .onConflictDoNothing({ target: [chatMember.conversationId, chatMember.agentId] });
     },
 
     async removeMember(conversationId, member) {
@@ -339,6 +371,7 @@ export function createChatRepository(db: Database): ChatRepository {
           avatar: a.avatar ?? null,
           joinedAt: m.joinedAt.toISOString(),
           slug: a.slug,
+          description: a.description ?? null,
         };
       });
     },

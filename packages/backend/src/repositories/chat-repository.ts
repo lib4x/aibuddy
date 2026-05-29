@@ -42,6 +42,10 @@ export interface UpdateChannelInput {
   description?: string | null;
   topic?: string | null;
   visibility?: ChannelVisibility;
+  /** Default-agent slot — null clears the binding; undefined means no change. */
+  defaultAgentId?: string | null;
+  /** Nudge-agent slot — null clears the binding; undefined means no change. */
+  nudgeAgentId?: string | null;
 }
 
 export interface AddMemberInput {
@@ -63,10 +67,21 @@ export interface MembershipInfo {
 export interface ChatRepository {
   list(userId: string): Promise<ChatConversation[]>;
   get(userId: string, conversationId: string): Promise<(ChatConversation & { members?: ChatMemberInfo[] }) | null>;
+  /**
+   * System-actor read: load a conversation without the membership check.
+   * Used by background jobs (nudge fire, schedule fire) that act on behalf
+   * of the system rather than a specific user. Returns null if not found.
+   */
+  findConversationById(conversationId: string): Promise<ChatConversation | null>;
   create(userId: string, data: { type?: "direct" | "group"; name?: string; agentId?: string }): Promise<string>;
   remove(userId: string, conversationId: string): Promise<void>;
   getMessages(conversationId: string, options?: { limit?: number }): Promise<ChatMessageItem[]>;
-  sendMessage(conversationId: string, userId: string, content: string): Promise<ChatMessageItem>;
+  sendMessage(
+    conversationId: string,
+    userId: string,
+    content: string,
+    files?: Array<{ path: string; filename?: string; mediaType?: string }>,
+  ): Promise<ChatMessageItem>;
 
   // Agent execution support
   getAgentMembers(conversationId: string): Promise<AgentMemberInfo[]>;
@@ -95,6 +110,12 @@ export interface ChatRepository {
   updateChannelMeta(conversationId: string, data: UpdateChannelInput): Promise<void>;
   findChannelBySlug(slug: string): Promise<{ id: string } | null>;
   addMember(conversationId: string, member: AddMemberInput): Promise<void>;
+  /**
+   * Idempotent insert — used when binding an agent to a channel slot
+   * (defaultAgentId / nudgeAgentId) so the agent is also represented in the
+   * chatMember roster. Silently no-ops if the membership already exists.
+   */
+  ensureAgentMember(conversationId: string, agentId: string): Promise<void>;
   removeMember(conversationId: string, member: RemoveMemberInput): Promise<void>;
   listMembers(conversationId: string): Promise<ChannelMember[]>;
   getMembership(userId: string, conversationId: string): Promise<MembershipInfo | null>;

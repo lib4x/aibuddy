@@ -13,7 +13,7 @@
 
 import { createUIMessageStream } from "ai";
 
-import { AgentStateKey, type ChatConversation, type ZapvolMessage } from "@zapvol/common";
+import { AgentStateKey, type ChatConversation, type ZapvolMessage, type ZapvolUIMessage } from "@zapvol/common";
 import {
   AppError,
   createAgentConfigService,
@@ -35,11 +35,13 @@ import {
   NodeSandbox,
   streamAgentLoop,
   type AgentMemberInfo,
+  type NudgeScheduler,
   type StepUsageData,
 } from "@zapvol/backend";
 
 import { injectCredentials } from "@/lib/inject-credentials";
 import { createLogger } from "@/lib/logger";
+import { getWakeLocker } from "@/lib/wake-lock";
 import { wsHub } from "@/lib/ws-hub";
 import { db } from "@/db";
 import { browserBridgePool } from "@/infra/browser-bridge-pool";
@@ -59,8 +61,13 @@ const log = createLogger("chat-execution");
 /** Active agent streams per conversation (prevents concurrent execution) */
 const activeStreams = new Map<string, AbortController>();
 
-export function createChatExecutionService() {
-  const chatService = createChatService(createChatRepository(db), log);
+export interface ChatExecutionServiceDeps {
+  /** When set, every non-nudge write rearms the channel's idle countdown. */
+  nudgeScheduler: NudgeScheduler | null;
+}
+
+export function createChatExecutionService(deps: ChatExecutionServiceDeps = { nudgeScheduler: null }) {
+  const chatService = createChatService(createChatRepository(db), log, { nudgeScheduler: deps.nudgeScheduler });
   const creditService = createCreditService(createCreditRepository(db), log);
   const apiKeyService = createApiKeyService(createApiKeyRepository(db), createPlaintextKeyEncryption());
   const kanbanService = createKanbanService(createKanbanRepository(db), log);
@@ -194,7 +201,7 @@ export function createChatExecutionService() {
       let stepUsages: StepUsageData[] = [];
       let finalParts: unknown[] = [];
 
-      const uiStream = createUIMessageStream<ZapvolMessage>({
+      const uiStream = createUIMessageStream<ZapvolUIMessage>({
         generateId: () => assistantMessageId,
         execute: async ({ writer }) => {
           const { stepUsages: usages } = await streamAgentLoop({
@@ -361,12 +368,18 @@ export function createChatExecutionService() {
      * Execute an agent response in a chat conversation.
      * Broadcasts via WS room instead of returning a Response.
      */
-    async execute(userId: string, convId: string, content: string, targetAgentId?: string): Promise<void> {
+    async execute(
+      userId: string,
+      convId: string,
+      content: string,
+      targetAgentId?: string,
+      files?: Array<{ path: string; filename?: string; mediaType?: string }>,
+    ): Promise<void> {
       // 1. Verify access
       const conversation = await chatService.get(userId, convId);
 
       // 2. Persist user message + broadcast (always, even when no agent will respond)
-      const userMessage = await chatService.sendMessage(userId, convId, content);
+      const userMessage = await chatService.sendMessage(userId, convId, content, files);
       wsHub.broadcast(convId, {
         type: "message:new",
         conversationId: convId,
@@ -380,10 +393,13 @@ export function createChatExecutionService() {
         },
       });
 
-      // 3. Resolve target agent — channel-aware policy:
+      // 3. Resolve target agent:
       //   - explicit targetAgentId → that agent (404 if not a member)
-      //   - channel + no mention → silence (humans-only post; no agent invoked)
-      //   - direct/group + no mention → fall back to first agent (legacy 1-on-1 behavior)
+      //   - channel with conversation.defaultAgentId set → that agent
+      //   - else → first agent member (legacy behaviour for direct/group + un-
+      //     configured channels). nudgeAgentId is filtered out so a channel
+      //     that only has a Nudge bound doesn't end up dispatching user
+      //     messages to the Nudge agent.
       const agents = await chatService.getAgentMembers(convId);
       let targetAgent;
       if (targetAgentId) {
@@ -391,13 +407,14 @@ export function createChatExecutionService() {
         if (!targetAgent) {
           throw AppError.notFound("Mentioned agent is not a member of this conversation");
         }
+      } else if (conversation.defaultAgentId) {
+        targetAgent = agents.find((a) => a.id === conversation.defaultAgentId);
+        if (!targetAgent) {
+          throw AppError.notFound("Channel default agent is no longer a member of this conversation");
+        }
       } else {
-        // No explicit mention — fall back to the first agent member, regardless
-        // of conversation type. Both direct/group and channel follow the same
-        // contract: if you added an agent to the conversation, it handles
-        // unmentioned messages. Channels previously went silent here; that's
-        // been removed (the user's expectation is "the channel agent answers").
-        targetAgent = agents[0];
+        // Fall back to the first non-nudge agent member.
+        targetAgent = agents.find((a) => a.id !== conversation.nudgeAgentId);
         if (!targetAgent) {
           throw AppError.notFound("No agent found in this conversation");
         }
@@ -464,11 +481,24 @@ export function createChatExecutionService() {
      * nowhere to report execution failures.
      */
     async wake(userId: string, convId: string, agentId: string, reminder: string): Promise<void> {
+      // 进程内 fast-path：本节点已经在跑同一 conv 的 agent 就直接 skip，避免一次
+      // Redis 往返。`activeStreams` 是进程内 Map，单节点命中率最高的就是这条。
       if (activeStreams.has(convId)) {
         log.debug("chat.wake_skipped_active", { convId, agentId });
         return;
       }
 
+      // 跨节点 acquire —— bus pub/sub 把同一事件 fan-out 到所有节点，这里靠 Redis
+      // 锁选出唯一执行者。抢不到说明别的节点正在跑，silent skip。
+      // heartbeat 在 agent 跑期间持续续约；finally 中 release。
+      const wakeLocker = getWakeLocker();
+      const lockHandle = await wakeLocker.acquire(`conv:${convId}`);
+      if (!lockHandle) {
+        log.debug("chat.wake_lock_held_elsewhere", { convId, agentId });
+        return;
+      }
+
+      const stopHeartbeat = lockHandle.startHeartbeat();
       try {
         const conversation = await chatService.get(userId, convId);
         const agents = await chatService.getAgentMembers(convId);
@@ -489,6 +519,9 @@ export function createChatExecutionService() {
         });
       } catch (err) {
         log.error("chat.wake_failed", { convId, agentId, error: err });
+      } finally {
+        stopHeartbeat();
+        await lockHandle.release();
       }
     },
 

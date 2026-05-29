@@ -22,12 +22,14 @@ import {
 import { globalErrorHandler } from "@/lib/error-handler";
 import { h } from "@/lib/h";
 import { logger } from "@/lib/logger";
+import { getQueues } from "@/lib/queues";
 import { createR2Client } from "@/lib/r2";
 import { getRedisClient } from "@/lib/redis";
 import type { AppEnv } from "@/lib/types";
 import { db } from "@/db";
 import { browserBridgePool } from "@/infra/browser-bridge-pool";
 import { createDevBrowserPairingValidator } from "@/infra/browser-pairing";
+import { createBullMQNudgeScheduler } from "@/infra/bullmq-nudge-scheduler";
 import { createR2SkillStorage } from "@/infra/r2-skill-storage";
 import { createRedisSkillMetaCache } from "@/infra/redis-skill-meta-cache";
 import { pinoLogger } from "@/middleware/pino-logger";
@@ -44,7 +46,7 @@ import apiKeyRoute from "@/routes/api-keys";
 import authRoute from "@/routes/auth";
 import { createBrowserBridgeHandler } from "@/routes/browser-bridge";
 import browserExtensionRoute from "@/routes/browser-extension";
-import chatRoute from "@/routes/chats";
+import { createChatsRoute } from "@/routes/chats";
 import creditRoute from "@/routes/credits";
 import kanbanRoute from "@/routes/kanban";
 import mcpOAuthRoute from "@/routes/mcp-oauth";
@@ -60,9 +62,12 @@ import userRoute from "@/routes/users";
 import { createWsHandler } from "@/routes/ws";
 import { createBrowserTaskEntrypoint } from "@/services/browser-task-entrypoint";
 import { createChatExecutionService } from "@/services/chat-execution-service";
+import { buildNudgeSubsystem } from "@/services/nudge-wiring";
 import { buildScheduleSubsystem } from "@/services/schedule-wiring";
 import { createTaskReconciler } from "@/services/task-reconciliation";
+import { createTeamMemberReaper } from "@/services/team-member-reaper";
 import { installTeamWakeBridge } from "@/services/team-wake-bridge";
+import { recoverActiveMemberStreams } from "@/services/team-wiring";
 import { createWsService } from "@/services/ws-service";
 
 // Register core tools at startup (before any request handling)
@@ -126,10 +131,17 @@ app.use(
 // Global error handler — converts AppError to err() response
 app.onError(globalErrorHandler);
 
+// Nudge scheduler — debounced delayed-job timer for chat-channel Nudge agent.
+// Created up-front so both chatExecution (agent writes) and the chats route
+// (user writes) share the same scheduler instance; nudgeSubsystem boots its
+// worker later. Null when REDIS is unavailable — feature degrades cleanly.
+const queues = getQueues();
+const nudgeScheduler = queues ? createBullMQNudgeScheduler(queues.nudge) : null;
+
 // Chat execution — single instance shared by the WS service (user-message
 // path) and team-wake-bridge (team-event path). Both routes need the same
 // activeStreams map to enforce one-stream-per-conversation correctly.
-const chatExecution = createChatExecutionService();
+const chatExecution = createChatExecutionService({ nudgeScheduler });
 
 // WebSocket route — must be registered before other routes
 const wsService = createWsService({ taskOrchestrator, chatExecution });
@@ -142,6 +154,32 @@ app.get("/ws", wsHandler as any);
 // emit events (which requires team-services init). The bridge eagerly
 // initializes team services as a side effect.
 installTeamWakeBridge({ db, chatExecution });
+
+// Server-restart recovery — `activeStreams` is in-process state; any team
+// member running when the previous process died is a DB zombie until we
+// re-spawn it. Run AFTER installTeamWakeBridge so the bus already has its
+// state-broadcast subscriber attached (member events during recovery flow
+// to the frontend). Fire-and-forget: scan is sequential and may take
+// seconds for large teams, but it doesn't block HTTP boot — incoming
+// requests during recovery hit the same `activeStreams` map and find
+// either the in-flight rebuild or the just-installed entry.
+void recoverActiveMemberStreams(db).catch((err) => {
+  logger.error(
+    "team.recovery_failed",
+    { error: err instanceof Error ? err.message : String(err) },
+    "Team member stream recovery threw — zombie members may persist until next event",
+  );
+});
+
+// Team member reaper —— heartbeat-based zombie detection for team member
+// streams. Started after recovery + wake-bridge so its first tick (30s
+// later) doesn't compete with recover's claims. The reaper handles
+// post-recovery zombies (e.g. a stream that crashed mid-step but the
+// process didn't restart) and ongoing zombies in steady-state.
+const teamMemberReaper = createTeamMemberReaper({
+  log: logger.child({ scope: "team-member-reaper" }),
+});
+teamMemberReaper.start();
 
 // Browser Extension WS bridge — per-user, pairing-token authenticated
 const browserBridgeHandler = createBrowserBridgeHandler(
@@ -178,6 +216,11 @@ const scheduleSubsystem = buildScheduleSubsystem({
   },
 });
 void scheduleSubsystem.start();
+
+// Nudge subsystem — chat-channel idle analyser. armNudge debounce + worker.
+// Disabled silently when Redis is absent (chat works without nudge).
+const nudgeSubsystem = buildNudgeSubsystem({ chatExecutionService: chatExecution });
+void nudgeSubsystem.start();
 
 // Task reconciler —— 多实例环境下清理僵尸任务(进程死亡 / 滚动升级残留的 isActive=true 行)。
 // 60s 后跑首次,之后每 2 分钟扫一次。操作幂等,多实例并发跑无害。
@@ -224,7 +267,7 @@ app.get(
 // Routes — auth handled per-route via h() declarations
 app.route("/api/auth", authRoute);
 app.route("/api/tasks", taskRoute);
-app.route("/api/chats", chatRoute);
+app.route("/api/chats", createChatsRoute({ nudgeScheduler }));
 app.route("/api/users", userRoute);
 app.route("/api/api-keys", apiKeyRoute);
 app.route("/api/models", modelRoute);
@@ -271,7 +314,9 @@ async function shutdown(signal: string): Promise<void> {
 
   try {
     taskReconciler.stop();
+    teamMemberReaper.stop();
     await scheduleSubsystem.stop();
+    await nudgeSubsystem.stop();
     await new Promise<void>((resolve, reject) => {
       server.close((err) => (err ? reject(err) : resolve()));
     });

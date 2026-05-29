@@ -27,6 +27,16 @@ export interface ChatConversation {
   topic: string | null;
   /** Channel-only: "public" | "private". MVP only emits "private". */
   visibility: ChannelVisibility | null;
+  /** Channel-only: default agent that responds to user messages without explicit @-mention. */
+  defaultAgentId: string | null;
+  /** Channel-only: agent that analyses idle conversations 5 min after last activity. */
+  nudgeAgentId: string | null;
+  /**
+   * userId of the conversation creator — for channels this is also the
+   * "owner" chat member. Background flows (nudge fire, schedule fire) use it
+   * as the user context for credit attribution + tier resolution.
+   */
+  createdBy: string | null;
   lastMessageContent: string | null;
   lastMessageAt: string | null;
   lastMessageSenderType: MemberType | null;
@@ -78,4 +88,6 @@ export interface ChannelMember {
   username?: string | null;
   email?: string | null;
   slug?: string;
+  /** Agent description (one-line blurb). Only populated for type="agent". */
+  description?: string | null;
 }

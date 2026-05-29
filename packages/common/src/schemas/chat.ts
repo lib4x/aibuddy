@@ -13,9 +13,22 @@ export const createConversationSchema = z.object({
   agentId: z.string().optional(),
 });
 
-export const sendMessageSchema = z.object({
-  content: z.string().trim().min(1, "Message content is required"),
-});
+export const sendMessageSchema = z
+  .object({
+    content: z.string().trim(),
+    files: z
+      .array(
+        z.object({
+          path: z.string(),
+          filename: z.string().optional(),
+          mediaType: z.string().optional(),
+        }),
+      )
+      .optional(),
+  })
+  .refine((v) => v.content.length > 0 || (v.files && v.files.length > 0), {
+    message: "Message must have content or at least one file",
+  });
 
 export const chatMessagesQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(200).default(50),
@@ -49,6 +62,8 @@ export const updateChannelSchema = z
     description: z.string().trim().max(2000).nullable(),
     topic: z.string().trim().max(500).nullable(),
     visibility: z.enum(CHANNEL_VISIBILITIES),
+    defaultAgentId: z.uuid().nullable(),
+    nudgeAgentId: z.uuid().nullable(),
   })
   .partial();
 

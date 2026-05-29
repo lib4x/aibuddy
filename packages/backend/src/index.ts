@@ -58,6 +58,7 @@ export type {
 export type { JobQueue, JobEnqueueOptions } from "./infra/job-queue";
 export { createInlineJobQueue } from "./infra/job-queue";
 export type { Scheduler } from "./infra/scheduler";
+export type { NudgeScheduler } from "./infra/nudge-scheduler";
 export type { FileStorage, FileStorageResult } from "./infra/file-storage";
 export type { SkillStorage, SkillRawEntry } from "./infra/skill-storage";
 export type { SkillMetaCache } from "./infra/skill-meta-cache";

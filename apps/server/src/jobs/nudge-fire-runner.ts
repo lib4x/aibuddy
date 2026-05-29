@@ -1,0 +1,51 @@
+/**
+ * Nudge fire runner — boots a BullMQ Worker on the `nudge` queue and dispatches
+ * `chat.nudge.fire` jobs to the platform-agnostic nudge execution service.
+ *
+ * Hosted in the API-server process (NOT the worker process) because firing a
+ * nudge needs the full chat execution stack (db, agent service, wsHub) which
+ * is already wired here. Mirrors the schedule-fire-runner pattern.
+ */
+
+import { Worker, type Job } from "bullmq";
+import type Redis from "ioredis";
+
+import { createLogger } from "@/lib/logger";
+import type { NudgeExecutionService } from "@/services/nudge-execution-service";
+
+const log = createLogger("nudge-fire-runner");
+
+const FIRE_JOB_NAME = "chat.nudge.fire";
+
+export interface NudgeFirePayload {
+  conversationId: string;
+}
+
+export function startNudgeFireRunner(connection: Redis, service: NudgeExecutionService): Worker {
+  const worker = new Worker(
+    "nudge",
+    async (job: Job<NudgeFirePayload>) => {
+      if (job.name !== FIRE_JOB_NAME) {
+        log.warn("nudge.unknown_job", { name: job.name });
+        return;
+      }
+      await service.fire(job.data.conversationId);
+    },
+    { connection, concurrency: 2 },
+  );
+
+  worker.on("failed", (job, err) => {
+    log.error("nudge.fire_job_failed", {
+      jobId: job?.id,
+      conversationId: job?.data.conversationId,
+      error: err.message,
+    });
+  });
+
+  worker.on("error", (err) => {
+    log.error("nudge.worker_error", { error: err.message });
+  });
+
+  log.info("nudge.fire_runner_started", {});
+  return worker;
+}

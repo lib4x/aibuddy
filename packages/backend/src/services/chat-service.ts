@@ -2,6 +2,7 @@ import type { ChatConversation, ChatMessageItem } from "@zapvol/common";
 import { CHAT_ADMIN_ROLES } from "@zapvol/common";
 
 import { AppError } from "../app-error";
+import type { NudgeScheduler } from "../infra/nudge-scheduler";
 import type { Logger } from "../logger";
 import { noopLogger } from "../logger";
 import type {
@@ -19,7 +20,47 @@ function isUniqueViolation(err: unknown): boolean {
   return typeof err === "object" && err !== null && "code" in err && (err as { code: unknown }).code === "23505";
 }
 
-export function createChatService(repo: ChatRepository, log: Logger = noopLogger) {
+/**
+ * Default Nudge debounce window. Each non-nudge write to a watched channel
+ * cancels the prior arm and re-arms with this delay; if no new write arrives,
+ * the worker fires at this elapsed time.
+ */
+const NUDGE_DELAY_MS = 5 * 60 * 1000;
+
+export interface ChatServiceOptions {
+  /**
+   * Optional nudge scheduler. When provided, the service arms a debounced
+   * Nudge fire after every non-nudge write to a conversation whose
+   * `nudgeAgentId` is set. Pass null/undefined to disable the feature
+   * (desktop, dev without Redis, etc.).
+   */
+  nudgeScheduler?: NudgeScheduler | null;
+}
+
+export function createChatService(repo: ChatRepository, log: Logger = noopLogger, opts: ChatServiceOptions = {}) {
+  const nudgeScheduler = opts.nudgeScheduler ?? null;
+
+  /**
+   * Arm the Nudge debounce after write — except when the writer IS the
+   * conversation's nudge agent (would otherwise self-loop) or when the
+   * conversation has no nudge bound (feature off for this channel).
+   */
+  async function armNudgeIfNeeded(conversationId: string, senderId: string | null): Promise<void> {
+    if (!nudgeScheduler) return;
+    try {
+      const conv = await repo.findConversationById(conversationId);
+      if (!conv?.nudgeAgentId) return;
+      if (senderId && senderId === conv.nudgeAgentId) return;
+      await nudgeScheduler.armNudge(conversationId, NUDGE_DELAY_MS);
+    } catch (err) {
+      // Arming is best-effort — never let a scheduling hiccup turn a
+      // successful message write into a user-visible failure.
+      log.warn("nudge.arm_failed", {
+        conversationId,
+        error: err instanceof Error ? err.message : String(err),
+      });
+    }
+  }
   async function assertAccess(userId: string, conversationId: string) {
     const conv = await repo.get(userId, conversationId);
     if (!conv) throw AppError.notFound("Conversation not found");
@@ -71,10 +112,16 @@ export function createChatService(repo: ChatRepository, log: Logger = noopLogger
       return repo.getMessages(conversationId, options);
     },
 
-    async sendMessage(userId: string, conversationId: string, content: string): Promise<ChatMessageItem> {
+    async sendMessage(
+      userId: string,
+      conversationId: string,
+      content: string,
+      files?: Array<{ path: string; filename?: string; mediaType?: string }>,
+    ): Promise<ChatMessageItem> {
       await assertAccess(userId, conversationId);
-      const message = await repo.sendMessage(conversationId, userId, content);
-      log.info("chat.messageSent", { conversationId, userId });
+      const message = await repo.sendMessage(conversationId, userId, content, files);
+      log.info("chat.messageSent", { conversationId, userId, fileCount: files?.length ?? 0 });
+      await armNudgeIfNeeded(conversationId, userId);
       return message;
     },
 
@@ -94,7 +141,13 @@ export function createChatService(repo: ChatRepository, log: Logger = noopLogger
       parts: unknown[],
       status: "completed" | "error" | "cancelled",
     ): Promise<void> {
-      return repo.finalizeAgentMessage(messageId, conversationId, agentId, parts, status);
+      await repo.finalizeAgentMessage(messageId, conversationId, agentId, parts, status);
+      // Only completed agent messages count as "new activity" for nudge timing
+      // — cancelled / errored runs leave the conversation in the same state it
+      // was before the run; we don't want them to reset the idle clock.
+      if (status === "completed") {
+        await armNudgeIfNeeded(conversationId, agentId);
+      }
     },
 
     async getAgentHistory(conversationId: string) {
@@ -168,6 +221,11 @@ export function createChatService(repo: ChatRepository, log: Logger = noopLogger
       }
       await assertAdmin(userId, conversationId);
       await repo.updateChannelMeta(conversationId, data);
+      // Ensure agents bound to channel slots also appear in the member roster.
+      // Clearing a slot (null) leaves the agent as a normal member — admin can
+      // remove it via the member list if they want it gone entirely.
+      if (data.defaultAgentId) await repo.ensureAgentMember(conversationId, data.defaultAgentId);
+      if (data.nudgeAgentId) await repo.ensureAgentMember(conversationId, data.nudgeAgentId);
       log.info("channel.updated", { conversationId, userId });
     },
 

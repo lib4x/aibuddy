@@ -101,9 +101,15 @@ export function createChatRepository(db: DesktopDatabase): ChatRepository {
       return query.all().map(toMessageItem);
     },
 
-    async sendMessage(conversationId, userId, content) {
+    async sendMessage(conversationId, userId, content, files) {
       const now = Date.now();
       const id = crypto.randomUUID();
+
+      const parts: Array<Record<string, unknown>> = [];
+      if (content) parts.push({ type: "text", text: content });
+      for (const f of files ?? []) {
+        parts.push({ type: "file", path: f.path, filename: f.filename, mediaType: f.mediaType });
+      }
 
       db.insert(chatMessage)
         .values({
@@ -111,7 +117,7 @@ export function createChatRepository(db: DesktopDatabase): ChatRepository {
           conversationId,
           senderType: "user",
           senderId: userId,
-          parts: JSON.stringify([{ type: "text", text: content }]),
+          parts: JSON.stringify(parts),
           metadata: null,
           status: "completed",
           isDeleted: 0,

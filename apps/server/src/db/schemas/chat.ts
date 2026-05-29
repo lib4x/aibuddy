@@ -38,6 +38,10 @@ export const chatConversation = pgTable(
     description: text("description"),
     topic: text("topic"),
     visibility: varchar("visibility", { length: 20 }),
+    // Channel agent slots — no FK; service layer enforces referential integrity.
+    // Both are channel-only and NULL for direct/group conversations.
+    defaultAgentId: uuid("default_agent_id"),
+    nudgeAgentId: uuid("nudge_agent_id"),
     lastMessageContent: text("last_message_content"),
     lastMessageAt: timestamp("last_message_at"),
     lastMessageSenderType: varchar("last_message_sender_type", { length: 20 }),
@@ -110,6 +114,33 @@ export const chatMessage = pgTable(
     index("chat_msg_sender_idx").on(t.senderType, t.senderId),
     index("chat_msg_conv_created_idx").on(t.conversationId, t.createdAt),
     index("chat_msg_status_idx").on(t.status),
+  ],
+);
+
+// ============================================================================
+// Chat Nudge Run (audit log)
+// ============================================================================
+//
+// One row per Nudge fire. `verdict` carries the analysis outcome; `messageId`
+// is set when the Nudge wrote a chatMessage (suggest_user / continue_agent);
+// `consecutiveSinceUserOrPeerAgent` counts back-to-back nudge fires with no
+// intervening user / non-nudge-agent message — worker uses it to cap chains.
+
+export const chatNudgeRun = pgTable(
+  "chat_nudge_run",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    conversationId: uuid("conversation_id").notNull(),
+    nudgeAgentId: uuid("nudge_agent_id").notNull(),
+    firedAt: timestamp("fired_at").defaultNow().notNull(),
+    verdict: varchar("verdict", { length: 20 }).notNull(),
+    reason: text("reason").notNull(),
+    messageId: uuid("message_id"),
+    consecutiveSinceUserOrPeerAgent: integer("consecutive_since_user_or_peer_agent").default(0).notNull(),
+  },
+  (t) => [
+    index("chat_nudge_run_conv_idx").on(t.conversationId, t.firedAt),
+    index("chat_nudge_run_fired_at_idx").on(t.firedAt),
   ],
 );
 
