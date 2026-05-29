@@ -21,6 +21,10 @@ export function serializeEditorText(editor: Editor): string {
         const name = (node.attrs.id as string | null) ?? "";
         return `/${name} `;
       },
+      "agent-mention": ({ node }) => {
+        const slug = (node.attrs.id as string | null) ?? "";
+        return `@${slug} `;
+      },
     },
   });
 }

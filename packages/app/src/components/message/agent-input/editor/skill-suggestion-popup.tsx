@@ -37,7 +37,7 @@ function Kbd({ children, className }: { children: React.ReactNode; className?: s
     <kbd
       className={cn(
         "border-border/60 bg-background/40 text-muted-foreground inline-flex h-[18px] min-w-[18px] items-center justify-center",
-        "rounded-[3px] border px-1 font-mono text-[10px] leading-none",
+        "text-2xs rounded-[3px] border px-1 font-mono leading-none",
         className,
       )}
     >
@@ -51,7 +51,7 @@ function SourcePill({ source }: { source: Skill["source"] }) {
   return (
     <span
       className={cn(
-        "shrink-0 rounded-[3px] px-1 py-px font-mono text-[9px] leading-none uppercase",
+        "text-2xs shrink-0 rounded-[3px] px-1 py-px font-mono leading-none uppercase",
         source === "user" ? "bg-amber-500/10 text-amber-600 dark:text-amber-400" : "bg-violet-500/10 text-violet-500",
       )}
     >
@@ -140,11 +140,11 @@ export const SkillSuggestionPopup = forwardRef<SkillSuggestionPopupRef, SkillSug
       >
         <div className="border-primary/8 bg-background/60 flex items-center gap-2 border-b px-3 py-2.5">
           <Sparkles className="text-primary/70 size-3.5 shrink-0" aria-hidden />
-          <span className="text-muted-foreground/90 text-[11px] font-medium tracking-[0.08em] uppercase">
+          <span className="text-muted-foreground/90 text-2xs font-medium tracking-[0.08em] uppercase">
             {t("input.skillPicker.title")}
           </span>
           {matches.length > 0 && (
-            <span className="text-muted-foreground/60 ml-auto text-[11px] tabular-nums">
+            <span className="text-muted-foreground/60 text-2xs ml-auto tabular-nums">
               {hasQuery
                 ? t("input.skillPicker.matchCount", { count: matches.length })
                 : t("input.skillPicker.totalCount", { count: matches.length })}
@@ -157,7 +157,7 @@ export const SkillSuggestionPopup = forwardRef<SkillSuggestionPopupRef, SkillSug
             <div className="text-muted-foreground">
               {hasQuery ? t("input.skillPicker.noMatch", { query: `/${query}` }) : t("input.skillPicker.empty")}
             </div>
-            <div className="text-muted-foreground/60 mt-0.5 text-[11px]">{t("input.skillPicker.hint")}</div>
+            <div className="text-muted-foreground/60 mt-0.5 text-xs">{t("input.skillPicker.hint")}</div>
           </div>
         ) : (
           <ul
@@ -191,7 +191,7 @@ export const SkillSuggestionPopup = forwardRef<SkillSuggestionPopupRef, SkillSug
                   <div className="flex min-w-0 flex-1 items-baseline gap-2">
                     <span
                       className={cn(
-                        "shrink-0 font-mono text-[13px] tabular-nums transition-colors",
+                        "shrink-0 font-mono text-sm tabular-nums transition-colors",
                         selected ? "text-primary" : "text-primary/75",
                       )}
                     >
@@ -213,7 +213,7 @@ export const SkillSuggestionPopup = forwardRef<SkillSuggestionPopupRef, SkillSug
           </ul>
         )}
 
-        <div className="border-primary/10 text-muted-foreground/70 bg-background/40 flex items-center gap-3.5 border-t px-3 py-2 text-[11px]">
+        <div className="border-primary/10 text-muted-foreground/70 bg-background/40 text-2xs flex items-center gap-3.5 border-t px-3 py-2">
           <span className="flex items-center gap-1">
             <Kbd>↑</Kbd>
             <Kbd>↓</Kbd>

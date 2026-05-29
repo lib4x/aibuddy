@@ -46,9 +46,12 @@ import { useModelList, useUserModelList } from "@/hooks/queries/use-model";
 import { useSelectedModelId, useTaskUIActions, useTaskUIStore } from "@/stores/task-ui-store";
 
 import { EditorCore } from "./editor/editor-core";
+import type { MentionItem } from "./editor/mention-suggestion-popup";
+
+export type { MentionItem };
 
 // ─────────────────────────────────────────────
-// Upload constraints — copied verbatim from v1 agent-input
+// Upload constraints
 // ─────────────────────────────────────────────
 
 const UPLOAD_ALLOWED_EXTENSIONS = [
@@ -92,7 +95,7 @@ const UPLOAD_ALLOWED_EXTENSIONS = [
 const UPLOAD_MAX_FILE_SIZE = 10 * 1024 * 1024;
 
 // ─────────────────────────────────────────────
-// Tier gating helpers — copied verbatim from v1
+// Tier gating helpers
 // ─────────────────────────────────────────────
 
 const TIER_ORDER: Record<ModelTier, number> = { lite: 0, pro: 1, ultra: 2 };
@@ -112,7 +115,7 @@ const TIER_BADGE_STYLES: Record<ModelTier, string> = {
 };
 
 // ─────────────────────────────────────────────
-// Attachment display sub-component — copied verbatim from v1
+// Attachment display sub-component
 // ─────────────────────────────────────────────
 
 function AgentInputAttachmentsDisplay() {
@@ -132,11 +135,15 @@ function AgentInputAttachmentsDisplay() {
 }
 
 // ─────────────────────────────────────────────
-// Props — same shape as v1 AgentInputProps; drops `textareaOverlay`
-// because chips are baked into the editor itself.
+// AgentInput — shared agent compose surface (task & chat).
+//
+// NOTE (Phase 1 of input dedup): model selector + MCP server ids still come
+// from task-ui-store. Chat will pass its own selectedModelId or hide model
+// selector via a `showModelSelector` prop (Phase 2). For now task is the sole
+// consumer; the store dep is the smell to clean before chat integrates.
 // ─────────────────────────────────────────────
 
-export interface AgentInputV2Props {
+export interface AgentInputProps {
   taskId?: string;
   onSend: (message: {
     text: string;
@@ -151,20 +158,37 @@ export interface AgentInputV2Props {
   hitlActive?: boolean;
   extraTools?: ReactNode;
   placeholder?: string;
+  /**
+   * Render the model selector + read selected-model / MCP metadata from
+   * task-ui-store. Default `true` (task). Pass `false` for chat where the
+   * user doesn't pick model/MCP per-message — submission becomes metadata-
+   * minimal (createdAt + useMicrophone + attachmentCount only) and tier
+   * gating is skipped.
+   */
+  showModelSelector?: boolean;
+  /**
+   * When provided, enables `@mention` typeahead with these items. Pass
+   * undefined (default) to disable mention support — used by task. Chat
+   * passes the channel's agent members.
+   */
+  mentionables?: MentionItem[];
+  /**
+   * Render the attachment menu (paperclip → add files / paste-to-attach).
+   * Default `true`. Pass `false` when the consumer's send-path can't carry
+   * files yet (chat WS `send_message` only takes `{content, agentId}` — wire
+   * the protocol first before exposing the menu).
+   */
+  showAttachments?: boolean;
 }
 
-// ─────────────────────────────────────────────
-// AgentInputV2 main component
-//
 // State model:
 //   - `text` lives here (controlled). Editor → `text` via onTextChange.
 //   - `<input name="message" value={text}>` participates in FormData so the
 //     PromptInput's existing form submission read works unchanged.
 //   - On submit: handleSubmit clears `text`; PromptInput also calls
 //     `form.reset()` which we listen for to clear the editor instance.
-// ─────────────────────────────────────────────
 
-export function AgentInputV2({
+export function AgentInput({
   taskId,
   onSend,
   status,
@@ -174,7 +198,10 @@ export function AgentInputV2({
   hitlActive,
   extraTools,
   placeholder,
-}: AgentInputV2Props) {
+  showModelSelector = true,
+  mentionables,
+  showAttachments = true,
+}: AgentInputProps) {
   const { t } = useTranslation("task");
   const [hasUploading, setHasUploading] = useState(false);
   const [modelSelectorOpen, setModelSelectorOpen] = useState(false);
@@ -240,22 +267,28 @@ export function AgentInputV2({
         });
       }
 
-      const model = models.find((m) => m.id === selectedModelId);
-      if (model && !isModelAccessible(model, userTier)) {
-        toast.error(t("input.tierRequired"));
-        return;
+      // Task path: validate tier + build full UserMetadata (modelId / provider
+      // / MCP server ids) from task-ui-store.
+      // Chat path (showModelSelector=false): skip — chat doesn't pick model
+      // per-message and doesn't surface MCP toggles, so we send no metadata
+      // at all. The chat layer builds its own (agent routing, etc.) downstream.
+      let metadata: UserMetadata | undefined;
+      if (showModelSelector) {
+        const model = models.find((m) => m.id === selectedModelId);
+        if (model && !isModelAccessible(model, userTier)) {
+          toast.error(t("input.tierRequired"));
+          return;
+        }
+        const mcpServerIds = [...useTaskUIStore.getState().enabledMcpServerIds];
+        metadata = {
+          createdAt: Date.now(),
+          modelId: model?.slug ?? selectedModelId,
+          modelProvider: model?.source === "byok" ? model.provider : "platform",
+          useMicrophone: false,
+          attachmentCount: message.files?.length || 0,
+          ...(mcpServerIds.length > 0 && { mcpServerIds }),
+        };
       }
-
-      const mcpServerIds = [...useTaskUIStore.getState().enabledMcpServerIds];
-
-      const metadata: UserMetadata = {
-        createdAt: Date.now(),
-        modelId: model?.slug ?? selectedModelId,
-        modelProvider: model?.source === "byok" ? model.provider : "platform",
-        useMicrophone: false,
-        attachmentCount: message.files?.length || 0,
-        ...(mcpServerIds.length > 0 && { mcpServerIds }),
-      };
 
       onSend({
         text: message.text || "",
@@ -268,7 +301,7 @@ export function AgentInputV2({
       // wipe the editor. We just clear our local text mirror here.
       setText("");
     },
-    [onSend, userTier, models, selectedModelId, t],
+    [onSend, userTier, models, selectedModelId, showModelSelector, t],
   );
 
   // HITL takeover — when `replaceInputArea` is set, render it instead of
@@ -311,84 +344,91 @@ export function AgentInputV2({
               setText={setText}
               placeholder={hitlActive ? t("input.hitlActive", "请先回复上方请求") : (placeholder ?? "")}
               disabled={!!hitlActive}
+              mentionables={mentionables}
             />
           </PromptInputBody>
 
-          <PromptInputFooter>
+          <PromptInputFooter className="!py-1">
             <PromptInputTools>
-              <PromptInputActionMenu>
-                <PromptInputActionMenuTrigger />
-                <PromptInputActionMenuContent>
-                  <PromptInputActionAddAttachments />
-                </PromptInputActionMenuContent>
-              </PromptInputActionMenu>
+              {showAttachments && (
+                <PromptInputActionMenu>
+                  <PromptInputActionMenuTrigger />
+                  <PromptInputActionMenuContent>
+                    <PromptInputActionAddAttachments
+                      label={t("input.addAttachment", { defaultValue: "Add photos or files" })}
+                    />
+                  </PromptInputActionMenuContent>
+                </PromptInputActionMenu>
+              )}
 
               {extraTools}
 
-              <ModelSelector open={modelSelectorOpen} onOpenChange={setModelSelectorOpen}>
-                <ModelSelectorTrigger asChild>
-                  <PromptInputButton>
-                    {selectedModelData?.provider && (
-                      <ModelSelectorLogo
-                        className="size-4"
-                        height={16}
-                        provider={selectedModelData.provider}
-                        width={16}
-                      />
-                    )}
-                  </PromptInputButton>
-                </ModelSelectorTrigger>
-                <ModelSelectorContent>
-                  <ModelSelectorInput placeholder={t("model.search")} />
-                  <ModelSelectorList>
-                    <ModelSelectorEmpty>{t("model.empty")}</ModelSelectorEmpty>
-                    {sortedModels.map((m) => {
-                      const accessible = isModelAccessible(m, userTier);
-                      const isByok = m.source === "byok";
-                      const showTierBadge = !isByok && m.minTier !== "lite";
-                      const isSelected = selectedModelId === m.id;
-                      return (
-                        <ModelSelectorItem
-                          key={m.id}
-                          disabled={!accessible}
-                          onSelect={() => {
-                            if (!accessible) return;
-                            setSelectedModelId(m.id, taskId ?? null);
-                            setModelSelectorOpen(false);
-                          }}
-                          value={`${m.name} ${m.provider} ${m.slug}`}
-                          className={cn(!accessible && "opacity-50")}
-                        >
-                          <ModelSelectorLogo provider={m.provider} />
-                          <ModelSelectorName className={cn(isSelected && "text-primary font-medium")}>
-                            {m.name}
-                          </ModelSelectorName>
-                          {showTierBadge && (
-                            <span
-                              className={cn(
-                                "inline-flex shrink-0 items-center gap-1 rounded px-1.5 py-0.5 text-[10px] leading-none font-medium uppercase",
-                                TIER_BADGE_STYLES[m.minTier],
-                              )}
-                            >
-                              {!accessible && <Lock className="size-2.5 text-inherit" />}
-                              {m.minTier}
-                            </span>
-                          )}
-                          {isByok && (
-                            <span className="inline-flex shrink-0 items-center gap-1 rounded bg-amber-500/10 px-1.5 py-0.5 text-[10px] leading-none font-medium text-amber-600 dark:text-amber-400">
-                              <KeyRound className="size-2.5" />
-                              API
-                            </span>
-                          )}
-                          {isSelected && (
-                            <Check className="text-primary size-4 shrink-0" strokeWidth={2.5} aria-label="Selected" />
-                          )}
-                        </ModelSelectorItem>
-                      );
-                    })}
-                  </ModelSelectorList>
-                </ModelSelectorContent>
-              </ModelSelector>
+              {showModelSelector && (
+                <ModelSelector open={modelSelectorOpen} onOpenChange={setModelSelectorOpen}>
+                  <ModelSelectorTrigger asChild>
+                    <PromptInputButton>
+                      {selectedModelData?.provider && (
+                        <ModelSelectorLogo
+                          className="size-4"
+                          height={16}
+                          provider={selectedModelData.provider}
+                          width={16}
+                        />
+                      )}
+                    </PromptInputButton>
+                  </ModelSelectorTrigger>
+                  <ModelSelectorContent>
+                    <ModelSelectorInput placeholder={t("model.search")} />
+                    <ModelSelectorList>
+                      <ModelSelectorEmpty>{t("model.empty")}</ModelSelectorEmpty>
+                      {sortedModels.map((m) => {
+                        const accessible = isModelAccessible(m, userTier);
+                        const isByok = m.source === "byok";
+                        const showTierBadge = !isByok && m.minTier !== "lite";
+                        const isSelected = selectedModelId === m.id;
+                        return (
+                          <ModelSelectorItem
+                            key={m.id}
+                            disabled={!accessible}
+                            onSelect={() => {
+                              if (!accessible) return;
+                              setSelectedModelId(m.id, taskId ?? null);
+                              setModelSelectorOpen(false);
+                            }}
+                            value={`${m.name} ${m.provider} ${m.slug}`}
+                            className={cn(!accessible && "opacity-50")}
+                          >
+                            <ModelSelectorLogo provider={m.provider} />
+                            <ModelSelectorName className={cn(isSelected && "text-primary font-medium")}>
+                              {m.name}
+                            </ModelSelectorName>
+                            {showTierBadge && (
+                              <span
+                                className={cn(
+                                  "inline-flex shrink-0 items-center gap-1 rounded px-1.5 py-0.5 text-[10px] leading-none font-medium uppercase",
+                                  TIER_BADGE_STYLES[m.minTier],
+                                )}
+                              >
+                                {!accessible && <Lock className="size-2.5 text-inherit" />}
+                                {m.minTier}
+                              </span>
+                            )}
+                            {isByok && (
+                              <span className="inline-flex shrink-0 items-center gap-1 rounded bg-amber-500/10 px-1.5 py-0.5 text-[10px] leading-none font-medium text-amber-600 dark:text-amber-400">
+                                <KeyRound className="size-2.5" />
+                                API
+                              </span>
+                            )}
+                            {isSelected && (
+                              <Check className="text-primary size-4 shrink-0" strokeWidth={2.5} aria-label="Selected" />
+                            )}
+                          </ModelSelectorItem>
+                        );
+                      })}
+                    </ModelSelectorList>
+                  </ModelSelectorContent>
+                </ModelSelector>
+              )}
             </PromptInputTools>
 
             <PromptInputSubmit
@@ -417,11 +457,13 @@ function EditorBridge({
   setText,
   placeholder,
   disabled,
+  mentionables,
 }: {
   text: string;
   setText: (text: string) => void;
   placeholder: string;
   disabled: boolean;
+  mentionables?: MentionItem[];
 }) {
   const editorRef = useRef<Editor | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
@@ -459,6 +501,7 @@ function EditorBridge({
         onTextChange={setText}
         onSubmitRequest={handleSubmitRequest}
         onReady={handleReady}
+        mentionables={mentionables}
       />
     </>
   );

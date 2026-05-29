@@ -138,7 +138,28 @@ export type QueueSectionProps = ComponentProps<typeof Collapsible> & {
 export const QueueSection = ({ className, showLine, children, defaultOpen = true, ...props }: QueueSectionProps) => (
   <Collapsible className={cn("relative", className)} defaultOpen={defaultOpen} {...props}>
     {showLine && (
-      <div className="border-muted-foreground/20 absolute top-[24px] bottom-[-14px] left-[7.5px] z-0 w-px border-l border-dashed" />
+      // 几何说明（配合 QueueSectionLabel 的 size-4 bg-card chip）：
+      //
+      // **bottom: -24 关键**：相邻两个 write_todos 之间的物理 gap = 14px，
+      // 不是 flex-gap-1.5 的 6px。每个 tool 在 message-part.tsx 里被外层
+      // `<div className="mb-2">` 包了一层 margin-bottom: 8px（intentional —
+      // tool-to-tool 呼吸感），叠加父容器的 gap-1.5 (6px) 共 14px。
+      //
+      //   tail 末端 = A_bottom + 24
+      //   下个 chip top = A_bottom + 14 (mb-2 + flex-gap) + 8 (py-2) = 22
+      //   → tail 末端伸进下个 chip 区域 2px，被 chip bg 遮住，无 gap。
+      //
+      // 之前 -16 是按 6px gap 算的，所以 tail 末端 = A_bottom + 16 <
+      // A_bottom + 22 → 6px 可见空隙，line "很短就断了"。这就是不对称感的
+      // 根源 —— 上下两侧其实都有 6px 空隙，但眼睛追上方长 line 的方向时不
+      // 注意末端，盯下方 line 末端时空隙就明显。
+      //
+      // ChainBridge 不需要改：它没 mb-2，到下个 write_todos 只有 6px gap，
+      // `bottom: -16` 刚好。
+      //
+      // 横向：line 在 x=7.5~8.5，chip 在 x=0~16，两者中心都在 x=8（icon 也
+      // 在 x=8）—— chip / icon / line 三者完全水平居中对齐。
+      <div className="border-muted-foreground/20 absolute top-[22px] bottom-[-24px] left-[7.5px] z-0 w-px border-l border-dashed" />
     )}
     <div className="relative z-10">{children}</div>
   </Collapsible>
@@ -170,7 +191,21 @@ export type QueueSectionLabelProps = ComponentProps<"span"> & {
 
 export const QueueSectionLabel = ({ label, icon, hideArrow, className, ...props }: QueueSectionLabelProps) => (
   <span className={cn("flex items-start gap-2", className)} {...props}>
-    <span className="flex h-5 shrink-0 items-center">{icon}</span>
+    {/*
+     * Icon "chip" — opaque tile that masks the dashed connector line passing
+     * behind it. Without this, the line at left:7.5 inside the icon's bbox
+     * shows through the icon's transparent SVG canvas, causing the line-to-
+     * icon junction to look misaligned even at pixel-perfect geometry.
+     *
+     * Size MUST be size-4 (= icon's own size) so chip horizontal center
+     * stays at x=8, matching the connector line at left:7.5px. Using a
+     * larger chip (size-5 = 20px) pushes the icon to chip center x=10 but
+     * line stays at x=8 — icon appears 2px right of the line.
+     *
+     * `rounded-sm` keeps a subtle tile feel without dominating; `relative
+     * z-10` ensures the chip renders above the absolutely-positioned line.
+     */}
+    <span className="bg-card relative z-10 flex size-4 shrink-0 items-center justify-center rounded-sm">{icon}</span>
     <span className="min-w-0 flex-1">{label}</span>
     {!hideArrow && (
       <span className="flex h-5 shrink-0 items-center">
@@ -208,12 +243,16 @@ export const Queue = ({ className, ...props }: QueueProps) => (
  * 在左侧 `7.5px` 处补一段虚线（与 QueueSection 的 connector line 同列同样式），
  * 上下各延伸到与相邻 section 的 line 重叠，让整个 chain 看起来连贯。
  * 内容用 `pl-6` 缩进，与 QueueSection 内的 subparts 缩进保持一致。
+ *
+ * ChainBridge **没有 mb-2**（只有 write_todos 这种 tool 才有），所以到下个
+ * write_todos 的 gap 只有 6px（flex-gap-1.5），`bottom: -16` 刚好伸进对方
+ * chip 区 2px。不要照搬 QueueSection 的 -24。
  */
 export type ChainBridgeProps = ComponentProps<"div">;
 
 export const ChainBridge = ({ className, children, ...props }: ChainBridgeProps) => (
   <div className={cn("relative", className)} {...props}>
-    <div className="border-muted-foreground/20 absolute top-[-8px] bottom-[-14px] left-[7.5px] z-0 w-px border-l border-dashed" />
+    <div className="border-muted-foreground/20 absolute top-[-8px] bottom-[-16px] left-[7.5px] z-0 w-px border-l border-dashed" />
     <div className="relative z-10 pl-6">{children}</div>
   </div>
 );

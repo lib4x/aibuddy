@@ -285,12 +285,20 @@ export const PromptInputActionAddAttachments = ({
 }: PromptInputActionAddAttachmentsProps) => {
   const attachments = usePromptInputAttachments();
 
+  // Programmatic click on the hidden file input. Avoids the Radix DropdownMenu
+  // + `<label htmlFor>` race condition where the menu's pointer handlers
+  // consume the click before the label's native default action fires. onSelect
+  // runs synchronously inside the user-gesture event loop, so the browser
+  // still permits opening the file dialog.
   return (
-    <DropdownMenuItem asChild>
-      <label className="flex cursor-pointer items-center outline-none" htmlFor={attachments.fileInputId}>
-        <Image className="mr-2 size-4" />
-        {label}
-      </label>
+    <DropdownMenuItem
+      onSelect={() => {
+        attachments.openFileDialog();
+      }}
+      {...props}
+    >
+      <Image className="mr-2 size-4" />
+      {label}
     </DropdownMenuItem>
   );
 };
@@ -975,10 +983,11 @@ export type PromptInputButtonProps = ComponentProps<typeof InputGroupButton>;
 
 export const PromptInputButton = ({ variant = "ghost", className, size, ...props }: PromptInputButtonProps) => {
   const newSize = size ?? (Children.count(props.children) > 1 ? "sm" : "icon-sm");
+  const isIcon = newSize === "icon-xs" || newSize === "icon-sm";
 
   return (
     <InputGroupButton
-      className={cn("cursor-pointer", className)}
+      className={cn("cursor-pointer", isIcon && "rounded-full", className)}
       size={newSize}
       type="button"
       variant={variant}
