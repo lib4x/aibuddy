@@ -157,11 +157,24 @@ export interface CacheControlOptions {
   /**
    * 由上游（step-compactor）提供的稳定压缩前缀终点下标。
    *
-   * 当提供且 >= 0 时，替代原本基于 `Math.floor(length / 2)` 的启发式中点断点。
-   * 该位置跨 step byte-identical（round 摘要条数稳定），是命中率最高的 mid-prefix
-   * 断点。若未提供或为 -1，回退到长对话中点启发式。
+   * 当提供且 >= 0 时，标记此处为 mid-prefix cache breakpoint。该位置跨 step
+   * byte-identical（round 摘要条数稳定），是命中率最高的断点。
+   *
+   * **v2 设计**：当此值在跨步间从 `priorExtraBreakpointAt` 变到 `extraBreakpointAt`
+   * （C3/C4 触发激活了新的 Cr），同时放旧位置 + 新位置两个 breakpoint —— 旧 cache
+   * 仍存活,本步至少 hit 到旧位置;新位置为下一步 hit 铺垫。
    */
   extraBreakpointAt?: number;
+  /**
+   * 上一步的 `extraBreakpointAt`。当 `extraBreakpointAt !== priorExtraBreakpointAt`
+   * 且两者都 >= 0 时，触发"双 breakpoint"优化 —— 同时标记新旧两个位置。
+   */
+  priorExtraBreakpointAt?: number;
+  /**
+   * 当前 step 索引（0-based）。step 0 是 round 内第一次 LLM 调用，cache 还未建立 →
+   * 跳过 mid-prefix breakpoint（写无人读，纯亏 25%）。
+   */
+  stepIndex?: number;
   /**
    * 可选 logger — 若提供，`applyCacheControl` 会在 Anthropic 路径完成打点后
    * 直接发出 `cache.breakpoints_placed` debug 事件（主缓存命中率 dashboard 的数据源）。
@@ -175,12 +188,24 @@ export interface CacheControlOptions {
 /**
  * Add cache control breakpoints to messages.
  *
- * Follows Anthropic best practices:
- * 1. Always cache the last message (hit rate on next turn)
- * 2. Cache last user message if last isn't user (stable context during tool calls)
- * 3. Mid-prefix checkpoint:
- *    - If `extraBreakpointAt` provided (compaction boundary) → use it
- *    - Else for long conversations (>20 messages) → fall back to length/2 heuristic
+ * **v2 设计：按 expected reads ≥ 2 决定放不放**。
+ *
+ * Anthropic cache_write = 1.25× input, cache_read = 0.10× input。盈亏平衡 N ≈ 1.28
+ * （prefix 被读 ≥ 2 次才不亏）。每个 breakpoint 都要算预期 reads:
+ *
+ * 1. **mid-prefix**（compactedPrefixEnd）—— 整 loop 内每步都读，N≫2，**正 ROI**。
+ *    条件:`stepIndex >= 1` 且 `extraBreakpointAt >= 0`。Step 0 跳过（无后续 read）。
+ *
+ * 2. **last user** —— 长 ReAct 内多次读。条件:消息中存在 tool_use（暗示进入多 step loop）。
+ *    无 tool 的简单单轮对话不放（N≈1 边缘亏）。
+ *
+ * 3. **last message** —— 只下一步读一次，N≈1 边缘负 ROI。**v2 默认不放**。
+ *
+ * 4. **double breakpoint**（C3/C4 触发的那一步）—— 当 `extraBreakpointAt` 从
+ *    `priorExtraBreakpointAt` 移动，同时标记新旧两位置:旧 cache 仍存活 hit 到旧点,
+ *    新点为下一步铺垫。几乎零额外成本（marker 是位置标记，不重算 write）。
+ *
+ * 跨轮 cache 不投入（TTL 5min 大概率过期，write 钱白花）。
  */
 export function applyCacheControl(
   messages: ModelMessage[],
@@ -211,12 +236,27 @@ export function applyCacheControl(
     marked.add(index);
   };
 
-  // 1. Always cache last message
-  addCache(lastIndex);
+  const { extraBreakpointAt, priorExtraBreakpointAt, stepIndex = 0 } = opts;
+  const extraBreakpointValid = typeof extraBreakpointAt === "number" && extraBreakpointAt >= 0;
+  const priorBreakpointValid = typeof priorExtraBreakpointAt === "number" && priorExtraBreakpointAt >= 0;
+  const hasToolUse = detectToolUse(result);
 
-  // 2. If last message is not user, cache last user message too
-  if (result[lastIndex].role !== "user") {
-    for (let i = lastIndex - 1; i >= 0; i--) {
+  // 1. mid-prefix —— 仅 step >= 1 且 extraBreakpointAt 有效时放
+  //    Step 0 跳过：cache 还未建立，写无人读 → 纯亏
+  if (stepIndex >= 1 && extraBreakpointValid) {
+    addCache(extraBreakpointAt);
+  }
+
+  // 2. double breakpoint —— extraBreakpointAt 跨步移动时同时放旧位置
+  //    旧 cache 仍存活，本步至少 hit 到旧点 → 减少触发那步的 cache miss tokens
+  if (stepIndex >= 1 && extraBreakpointValid && priorBreakpointValid && priorExtraBreakpointAt !== extraBreakpointAt) {
+    addCache(priorExtraBreakpointAt);
+  }
+
+  // 3. last user —— 仅有 tool_use（多 step ReAct）时放
+  //    简单单轮无工具对话跳过，N≈1 亏 25%
+  if (hasToolUse) {
+    for (let i = lastIndex; i >= 0; i--) {
       if (result[i].role === "user") {
         addCache(i);
         break;
@@ -224,16 +264,7 @@ export function applyCacheControl(
     }
   }
 
-  // 3. Mid-prefix checkpoint — prefer the semantic compaction boundary over
-  //    the length/2 heuristic. The boundary is stable across steps; length/2
-  //    drifts as the tail grows.
-  const { extraBreakpointAt } = opts;
-  const extraBreakpointUsed = typeof extraBreakpointAt === "number" && extraBreakpointAt >= 0;
-  if (extraBreakpointUsed) {
-    addCache(extraBreakpointAt);
-  } else if (result.length > 20) {
-    addCache(Math.floor(result.length / 2));
-  }
+  // 注意:v1 的"always cache last message"已删除 —— N≈1 边缘负 ROI。
 
   // Telemetry — emit directly from here so the event is derived from the
   // authoritative `marked` set instead of re-scanning `providerOptions` in
@@ -244,11 +275,34 @@ export function applyCacheControl(
       ...opts.logContext,
       messagesCount: result.length,
       compactedPrefixEnd: extraBreakpointAt,
-      extraBreakpointUsed,
+      priorCompactedPrefixEnd: priorExtraBreakpointAt,
+      stepIndex,
+      hasToolUse,
+      midPrefixPlaced: stepIndex >= 1 && extraBreakpointValid,
+      doubleBreakpoint:
+        stepIndex >= 1 && extraBreakpointValid && priorBreakpointValid && priorExtraBreakpointAt !== extraBreakpointAt,
       placedAt: [...marked].sort((a, b) => a - b),
       lastRole: result[lastIndex].role,
     });
   }
 
   return result;
+}
+
+/**
+ * 检测 messages 中是否含 tool-use（多 step ReAct 信号）。
+ *
+ * 扫 assistant 消息的 content 是否含 type=tool-call 的 part。
+ * 浅扫，命中即返回（多数对话 tool-use 在前几条 assistant 就出现）。
+ */
+function detectToolUse(messages: ModelMessage[]): boolean {
+  for (const msg of messages) {
+    if (msg.role !== "assistant") continue;
+    if (typeof msg.content === "string") continue;
+    if (!Array.isArray(msg.content)) continue;
+    for (const part of msg.content) {
+      if ((part as { type?: string }).type === "tool-call") return true;
+    }
+  }
+  return false;
 }

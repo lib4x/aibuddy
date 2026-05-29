@@ -8,15 +8,36 @@
 import type { Job } from "bullmq";
 
 import type { ZapvolMessage } from "@zapvol/common";
-import { createCompactionDeps, createModel, createTaskService, NodeSandbox } from "@zapvol/backend";
+import {
+  createCompactionAuditService,
+  createCompactionDeps,
+  createModel,
+  createTaskService,
+  NodeSandbox,
+} from "@zapvol/backend";
 
 import { createLogger } from "@/lib/logger";
 import { db } from "@/db";
+import { createCompactionApplicationRepository } from "@/repositories/compaction-application-repository";
+import { createCompactionProductionRepository } from "@/repositories/compaction-production-repository";
 import { createTaskRepository } from "@/repositories/task-repository";
 
 const log = createLogger("job:compaction");
 const taskRepo = createTaskRepository(db);
 const taskService = createTaskService(taskRepo, log);
+// Audit service for background round-summary production events.
+// Module-level singleton — worker.ts shutdown handler must call closeCompactionWorkerAudit()
+// to flush in-memory batch buffer before process exit.
+const compactionAuditService = createCompactionAuditService({
+  productionRepo: createCompactionProductionRepository(db),
+  applicationRepo: createCompactionApplicationRepository(db),
+  logger: log,
+});
+
+/** Flush worker-side audit buffer. Called by worker.ts SIGTERM handler. */
+export async function closeCompactionWorkerAudit(): Promise<void> {
+  await compactionAuditService.close();
+}
 
 export interface CompactionSummaryPayload {
   taskId: string;
@@ -41,6 +62,7 @@ export async function processCompactionSummary(job: Job<CompactionSummaryPayload
     contextWindow,
     compactionModelId,
     logger: log,
+    auditService: compactionAuditService,
   });
 
   // Load messages from DB — find the specific assistant message by ID

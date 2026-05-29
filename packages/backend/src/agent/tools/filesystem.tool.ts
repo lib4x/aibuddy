@@ -122,4 +122,34 @@ export const filesystemServerConfig: ServerToolConfig<
   // 结构化字段（path / 行数 / 大小 / 计数）永远保留做回读锚点；
   // LLM 失败会自动降级到纯结构化输出（等价于旧版行为）。
   compact: (toolName, input, output, hint, ctx) => compactFilesystemOutput(toolName, input, output, hint, ctx),
+
+  /**
+   * Tier C1 资源去重钩子。按 toolName 分发:
+   *
+   * - `read_file`:`file:${path}:${offset}-${limit}`(offset/limit 影响输出,必须入 key)
+   * - `ls`:`ls:${path}:${recursive}`(recursive 改变输出维度)
+   * - `glob`:`glob:${pattern}:${maxResults}`
+   * - `grep`:不参与(查询结果会因文件改动变化,且 maxMatches 上限可能截断)
+   * - `write_file` / `edit_file`:不参与(写操作有副作用,绝对不能 dedup)
+   *
+   * key 完全决定"这次 call 的输出语义";不同 key 视为不同资源,各自独立去重。
+   */
+  resourceKey: (toolName, input) => {
+    if (toolName === TOOL_NAME_READ_FILE) {
+      const { path, offset = 0, limit = 500 } = input as { path: string; offset?: number; limit?: number };
+      if (!path) return null;
+      return `file:${path}:${offset}-${limit}`;
+    }
+    if (toolName === TOOL_NAME_LS) {
+      const { path, recursive = false } = input as { path: string; recursive?: boolean };
+      if (!path) return null;
+      return `ls:${path}:${recursive ? "R" : ""}`;
+    }
+    if (toolName === TOOL_NAME_GLOB) {
+      const { pattern, maxResults = 1000 } = input as { pattern: string; maxResults?: number };
+      if (!pattern) return null;
+      return `glob:${pattern}:${maxResults}`;
+    }
+    return null;
+  },
 };

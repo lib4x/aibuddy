@@ -1,9 +1,9 @@
 import { isToolUIPart } from "ai";
 import { describe, expect, it } from "vitest";
 
-import type { ZapvolMessage } from "@zapvol/common";
+import type { ZapvolMessage, ZapvolUIMessage } from "@zapvol/common";
 
-import { compactTools, dropTools } from "../tiers/tool";
+import { compactTools, dropTools } from "../tool-compact";
 import type { CompactionDeps, ToolCompaction } from "../types";
 
 // ============================================================================
@@ -32,12 +32,12 @@ function createDeps(): CompactionDeps {
 }
 
 function createState(): ToolCompaction {
-  return { applied: new Set(), totalReduction: 0 };
+  return { compactedParts: new Map(), totalReduction: 0 };
 }
 
-/** 创建一条带 tool parts 的 assistant ZapvolMessage */
-function assistantWithTools(toolCount: number, dataSize = 100): ZapvolMessage {
-  const parts: ZapvolMessage["parts"] = [];
+/** 创建一条带 tool parts 的 assistant message(测试用 —— 类型严格收窄到 ZapvolUIMessage,不带 meta) */
+function assistantWithTools(toolCount: number, dataSize = 100): ZapvolUIMessage {
+  const parts: ZapvolUIMessage["parts"] = [];
   for (let i = 0; i < toolCount; i++) {
     parts.push({
       type: `tool-test_tool`,
@@ -46,14 +46,14 @@ function assistantWithTools(toolCount: number, dataSize = 100): ZapvolMessage {
       state: "output-available",
       input: { data: "x".repeat(dataSize) },
       output: "y".repeat(dataSize),
-    } as unknown as ZapvolMessage["parts"][number]);
+    } as unknown as ZapvolUIMessage["parts"][number]);
   }
-  return { id: `asst_${Date.now()}`, role: "assistant", parts } as ZapvolMessage;
+  return { id: `asst_${Date.now()}`, role: "assistant", parts } as ZapvolUIMessage;
 }
 
-/** 创建一条 user ZapvolMessage */
-function userMsg(text = "hello"): ZapvolMessage {
-  return { id: `user_${Date.now()}`, role: "user", parts: [{ type: "text", text }] } as ZapvolMessage;
+/** 创建一条 user message */
+function userMsg(text = "hello"): ZapvolUIMessage {
+  return { id: `user_${Date.now()}`, role: "user", parts: [{ type: "text", text }] } as ZapvolUIMessage;
 }
 
 // ============================================================================
@@ -103,7 +103,7 @@ describe("compactTools", () => {
     const state = createState();
     const deps = createDeps();
 
-    const { result, tokensAfter } = await compactTools(messages, deps, state, 1000, 800);
+    const { result, tokensAfter } = await compactTools(messages, deps, state, 1000, 800, 568);
 
     expect(result).toBe(messages); // 同一引用
     expect(tokensAfter).toBe(1000); // 未变化
@@ -116,7 +116,7 @@ describe("compactTools", () => {
     const state = createState();
     const deps = createDeps();
 
-    const { result, tokensAfter } = await compactTools(messages, deps, state, 1000, 800);
+    const { result, tokensAfter } = await compactTools(messages, deps, state, 1000, 800, 568);
 
     // test_tool 没有 compact 钩子，默认兜底当前返回 undefined 不压缩
     expect(result).toBe(messages);
@@ -128,7 +128,7 @@ describe("compactTools", () => {
     const state = createState();
     const deps = createDeps();
 
-    const { result } = await compactTools(messages, deps, state, 50000, 40000);
+    const { result } = await compactTools(messages, deps, state, 50000, 40000, 28400);
 
     // 占位期默认兜底返回 undefined，与"无钩子"等价 → 不压缩
     expect(result.length).toBe(1);
@@ -142,11 +142,11 @@ describe("compactTools", () => {
     // 预先标记所有 toolCallId 为已处理
     for (const part of messages[0].parts) {
       if (isToolUIPart(part)) {
-        state.applied.add(part.toolCallId);
+        state.compactedParts.set(part.toolCallId, { _stub: true });
       }
     }
 
-    const { result, tokensAfter } = await compactTools(messages, deps, state, 50000, 40000);
+    const { result, tokensAfter } = await compactTools(messages, deps, state, 50000, 40000, 28400);
 
     expect(result).toBe(messages); // 全部跳过，返回原消息
     expect(tokensAfter).toBe(50000);
@@ -158,12 +158,12 @@ describe("compactTools", () => {
     const state = createState();
     const deps = createDeps();
 
-    const { result, tokensAfter } = await compactTools(messages, deps, state, 100000, 10000);
+    const { result, tokensAfter } = await compactTools(messages, deps, state, 100000, 10000, 7100);
 
     // 无压缩发生，返回原消息
     expect(result).toBe(messages);
     expect(tokensAfter).toBe(100000);
-    expect(state.applied.size).toBe(0);
+    expect(state.compactedParts.size).toBe(0);
     expect(state.totalReduction).toBe(0);
   });
 
@@ -177,7 +177,7 @@ describe("compactTools", () => {
     const state = createState();
     const deps = createDeps();
 
-    const { result } = await compactTools(messages, deps, state, 100000, 10000);
+    const { result } = await compactTools(messages, deps, state, 100000, 10000, 7100);
 
     // 结果保持 4 条消息
     expect(result.length).toBe(4);
@@ -197,11 +197,11 @@ describe("compactTools", () => {
     const state = createState();
     const deps = createDeps();
 
-    const { result } = await compactTools(messages, deps, state, 100000, 10000);
+    const { result } = await compactTools(messages, deps, state, 100000, 10000, 7100);
 
-    // 全部小工具被 TOOL_MIN_TOKENS 过滤，state.applied 仍空
+    // 全部小工具被 TOOL_MIN_TOKENS 过滤，state.compactedParts 仍空
     expect(result).toBe(messages);
-    expect(state.applied.size).toBe(0);
+    expect(state.compactedParts.size).toBe(0);
   });
 
   it("size >= TOOL_MIN_TOKENS 的大工具进候选（仍受 compact 钩子可用性约束）", async () => {
@@ -210,12 +210,12 @@ describe("compactTools", () => {
     const state = createState();
     const deps = createDeps();
 
-    const { result } = await compactTools(messages, deps, state, 100000, 10000);
+    const { result } = await compactTools(messages, deps, state, 100000, 10000, 7100);
 
     // test_tool 仍无 compact 钩子，所以不会真压缩；但已通过 TOOL_MIN_TOKENS 候选过滤
     // （此用例验证大工具进入候选路径，进一步行为由 compactor 可用性决定）
     expect(result).toBe(messages); // 无压缩
-    expect(state.applied.size).toBe(0);
+    expect(state.compactedParts.size).toBe(0);
   });
 });
 
@@ -234,7 +234,7 @@ describe("dropTools — D1 batched drop", () => {
     expect(result).toBe(messages);
     expect(tokensAfter).toBe(50_000);
     expect(droppedCount).toBe(0);
-    expect(state.applied.size).toBe(0);
+    expect(state.compactedParts.size).toBe(0);
   });
 
   it("size < TOOL_MIN_TOKENS 的小工具不进候选（避免 placeholder 反而比原文大）", async () => {
@@ -246,15 +246,15 @@ describe("dropTools — D1 batched drop", () => {
 
     expect(result).toBe(messages);
     expect(droppedCount).toBe(0);
-    expect(state.applied.size).toBe(0);
+    expect(state.compactedParts.size).toBe(0);
   });
 
-  it("已在 state.applied 的 tool 跳过（避免重复 drop）", async () => {
+  it("已在 state.compactedParts 的 tool 跳过（避免重复 drop）", async () => {
     const messages = [assistantWithTools(2, 10_000)];
     const state = createState();
     // 把所有 tool 预先标记已处理
     for (const part of messages[0].parts) {
-      if ("toolCallId" in part) state.applied.add(part.toolCallId);
+      if ("toolCallId" in part) state.compactedParts.set(part.toolCallId, { _stub: true });
     }
     const deps = createDeps();
 
@@ -262,11 +262,11 @@ describe("dropTools — D1 batched drop", () => {
 
     expect(result).toBe(messages);
     expect(droppedCount).toBe(0);
-    // state.applied 数量不变（仅原本就在的 2 个）
-    expect(state.applied.size).toBe(2);
+    // state.compactedParts 数量不变（仅原本就在的 2 个）
+    expect(state.compactedParts.size).toBe(2);
   });
 
-  it("大工具被 drop：input/output 替换为 placeholder + state.applied 加入 ID", async () => {
+  it("大工具被 drop：input/output 替换为 placeholder + state.compactedParts 加入 ID", async () => {
     const messages = [assistantWithTools(2, 10_000)]; // 每个 ~20K chars > TOOL_MIN_TOKENS
     const state = createState();
     const deps = createDeps();
@@ -274,7 +274,7 @@ describe("dropTools — D1 batched drop", () => {
     const { result, droppedCount } = await dropTools(messages, deps, state, 100_000, 10_000);
 
     expect(droppedCount).toBeGreaterThan(0);
-    expect(state.applied.size).toBe(droppedCount);
+    expect(state.compactedParts.size).toBe(droppedCount);
 
     // 替换后的 part 应有 _truncated/_dropped marker
     const droppedPart = (result[0].parts as unknown as Array<Record<string, unknown>>)[0];

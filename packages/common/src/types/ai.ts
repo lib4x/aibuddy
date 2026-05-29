@@ -48,11 +48,44 @@ const assistantMetadataSchema = baseMetadataSchema.extend({
   error: z.any().optional(),
 });
 
-export const messageMetadataSchema = z.union([userMetadataSchema, assistantMetadataSchema]);
+/**
+ * Meta role 消息 metadata —— 压缩标记(compact_boundary)专用。
+ *
+ * `meta` role 不是给模型的 system prompt,而是 zapvol 内部记账(压缩标记等)。
+ * 这类消息不进入 LLM 入参,prepareRoundMessages 的 splitRoundsAndTail 会跳过。
+ *
+ * subtype 作 discriminator(目前只有 `compact_boundary`,未来可加其他内部 marker)。
+ * rounds[] 是累积分区(从旧到新),由 finalizeRound 一次写完;后续 prepareRoundMessages
+ * 始终只读最近一条压缩标记即拿全压缩态。
+ */
+const compactBoundaryMetadataSchema = z.object({
+  createdAt: z.number(),
+  subtype: z.literal("compact_boundary"),
+  /** 此压缩标记之前所有被压缩 round 的累积分区(从旧到新)。assistantId 关联 MessageCompaction(summary 内容仓库)。 */
+  rounds: z.array(
+    z.object({
+      assistantId: z.string(),
+      status: z.enum(["summary", "dropped"]),
+      originalTokens: z.number(),
+      summaryTokens: z.number(),
+    }),
+  ),
+  /** 触发链路:setup phase / 步内 C3/C4/C5 折叠。 */
+  triggeredBy: z.enum(["setup", "C3", "C4", "C5"]),
+  /** 触发当时的 input tokens(精确,来自 onStepFinish 末步 usage)。观测用,不参与决策。 */
+  preTokens: z.number(),
+});
+
+/** Meta role 的 metadata —— 目前只有压缩标记一种 subtype,未来扩展靠 union。 */
+const metaMetadataSchema = compactBoundaryMetadataSchema;
+
+export const messageMetadataSchema = z.union([userMetadataSchema, assistantMetadataSchema, metaMetadataSchema]);
 
 export type UserMetadata = z.infer<typeof userMetadataSchema>;
 export type AssistantMetadata = z.infer<typeof assistantMetadataSchema>;
-export type MessageMetadata = UserMetadata | AssistantMetadata;
+export type CompactBoundaryMetadata = z.infer<typeof compactBoundaryMetadataSchema>;
+export type MetaMetadata = z.infer<typeof metaMetadataSchema>;
+export type MessageMetadata = UserMetadata | AssistantMetadata | MetaMetadata;
 
 // ============================================================================
 // Agent State Keys（状态标识符，前端通过 i18n 翻译显示）
@@ -132,9 +165,47 @@ type BaseZapvolMessage<Role, Meta> = Omit<UIMessage<Meta, DataParts>, "role"> & 
   role: Role;
 };
 
-export type ZapvolMessage = BaseZapvolMessage<"user", UserMetadata> | BaseZapvolMessage<"assistant", AssistantMetadata>;
+/**
+ * Zapvol message union — 三种 role:
+ *   user        — 用户输入
+ *   assistant   — 模型响应(含 tool calls)
+ *   meta        — zapvol 内部记账(目前唯一用途:压缩标记 compact_boundary)。
+ *                 不是 LLM 的 system prompt —— prepareRoundMessages 在 splitRoundsAndTail
+ *                 跳过 meta role,从不进 LLM 入参。
+ */
+export type ZapvolMessage =
+  | BaseZapvolMessage<"user", UserMetadata>
+  | BaseZapvolMessage<"assistant", AssistantMetadata>
+  | BaseZapvolMessage<"meta", MetaMetadata>;
 
-export type ZapvolMessageStreamWriter = UIMessageStreamWriter<ZapvolMessage>;
+/** 类型守卫 — 是否为压缩标记(compact_boundary)。其它 meta message(若未来出现)return false。 */
+export function isCompactBoundaryMessage(
+  msg: ZapvolMessage,
+): msg is BaseZapvolMessage<"meta", CompactBoundaryMetadata> {
+  return msg.role === "meta" && msg.metadata?.subtype === "compact_boundary";
+}
+
+/**
+ * ZapvolMessage 的 AI-SDK 兼容子集 —— 仅 user / assistant 变体(role 类型在
+ * UIMessage 接受的 `system | user | assistant` 内)。
+ *
+ * 用途:所有跟 AI SDK 类型(UIMessageStreamWriter / ChatAddToolOutputFunction /
+ * toUIMessageStream / toModelMessages)对接的地方,声明 ZapvolUIMessage 而不是
+ * 完整 ZapvolMessage —— 后者含 meta role,不被 AI SDK 接受。
+ *
+ * meta 是 zapvol 内部 marker,LLM 路径在 splitRoundsAndTail 已经过滤,
+ * 到 AI SDK 边界时数组里不会有 meta。`asUIMessages` 用作运行时 narrow + 类型 cast。
+ */
+export type ZapvolUIMessage =
+  | BaseZapvolMessage<"user", UserMetadata>
+  | BaseZapvolMessage<"assistant", AssistantMetadata>;
+
+/** Narrow ZapvolMessage[] 到 AI SDK 兼容子集,运行时过滤 meta + 类型 cast。 */
+export function asUIMessages(messages: readonly ZapvolMessage[]): ZapvolUIMessage[] {
+  return messages.filter((m): m is ZapvolUIMessage => m.role !== "meta");
+}
+
+export type ZapvolMessageStreamWriter = UIMessageStreamWriter<ZapvolUIMessage>;
 
 export type ToolStreamChunk = DataParts[typeof DataPartEvent.TOOL_STREAM]["chunk"];
 export type ShellStreamChunk = Extract<ToolStreamChunk, { kind: "shell" }>;

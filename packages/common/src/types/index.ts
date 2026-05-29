@@ -35,6 +35,15 @@ export interface PublicUser {
   avatar: string | null;
 }
 
+/** Lightweight user shape for invite-candidate search results. */
+export interface UserSearchResult {
+  id: string;
+  name: string;
+  email: string;
+  username: string | null;
+  avatar: string | null;
+}
+
 export interface JWTPayload {
   userId: string;
   email?: string;
@@ -76,3 +85,4 @@ export * from "./ws";
 export * from "./resource";
 export * from "./team";
 export * from "./schedule";
+export * from "./compaction-audit";

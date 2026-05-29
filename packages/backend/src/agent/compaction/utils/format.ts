@@ -80,9 +80,9 @@ export function wrapTaskReminder(body: string): string {
  * - `round`  —— Cr 整轮折叠，承载在 **assistant-role** UIMessage 内；
  *   第一人称回顾我自己之前的工作。disclaimer 用 "not a verbatim model utterance"
  *   告诉模型这不是它真的逐字说过的话，而是框架重建的浓缩。
- * - `rounds` —— Cs linear cutoff，承载在 **user-role** UIMessage 内；多轮整体摘要。
- * - `stage`  —— Cs stage summary，inline 在 **assistant.parts** 的 text part 内；
- *   单 stage 总结。
+ *
+ * 注：`rounds` / `stage` 两个 kind 是 v1 设计(Cs 段摘要)残留,当前生产代码只调 `kind: "round"`。
+ * 保留 union 是为了类型层不破坏既有 import；未来若确认彻底不需要可一并删除。
  */
 export function frameworkSummaryPreamble(
   scope: { kind: "round" } | { kind: "rounds" } | { kind: "stage"; stageName: string },

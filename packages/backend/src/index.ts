@@ -28,7 +28,12 @@ export type {
   RawResolvedServer,
 } from "./repositories/mcp-repository";
 export type { CreditRepository, CreditBalance, LedgerEntry, Subscription } from "./repositories/credit-repository";
-export type { SkillRepository, SkillEnabledRecord } from "./repositories/skill-repository";
+export type {
+  SkillRepository,
+  SkillEnabledRecord,
+  SystemSkillRecord,
+  SystemSkillRecordInput,
+} from "./repositories/skill-repository";
 export type { AgentPromptRepository } from "./repositories/agent-prompt-repository";
 export type { UploadRepository, UploadInsert, UploadRecord } from "./repositories/upload-repository";
 export type { ResourceRepository } from "./repositories/resource-repository";
@@ -52,6 +57,8 @@ export type {
   UpdateCardPatch,
   CardPositionUpdate,
 } from "./repositories/kanban-repository";
+export type { CompactionProductionRepository } from "./repositories/compaction-production-repository";
+export type { CompactionApplicationRepository } from "./repositories/compaction-application-repository";
 
 // ── Infrastructure interfaces ──
 
@@ -118,6 +125,17 @@ export type {
 export { createTaskService, type TaskService } from "./services/task-service";
 export { createKanbanService, type KanbanService } from "./services/kanban-service";
 export {
+  createBoardHooksRegistry,
+  spawnAgentTask,
+  type BoardHooks,
+  type BoardHooksRegistry,
+  type CardMoveContext,
+  type HookDeps,
+  type SpawnAgentTaskInput,
+} from "./services/kanban-hooks";
+export { registerSalesHooks } from "./services/kanban-hooks-sales";
+export { registerHrHooks } from "./services/kanban-hooks-hr";
+export {
   createScheduleService,
   type ScheduleService,
   type ContinuationGuardrails,
@@ -149,6 +167,11 @@ export {
 export { createModelService, type ModelService } from "./services/model-service";
 export { createMcpService, type McpService } from "./services/mcp-service";
 export { createCreditService, type CreditService } from "./services/credit-service";
+export {
+  createCompactionAuditService,
+  createNoopCompactionAuditService,
+  type CompactionAuditService,
+} from "./services/compaction-audit-service";
 export { createSkillService, type SkillService } from "./services/skill-service";
 export { createAgentPromptService, type AgentPromptService } from "./services/agent/agent-prompt";
 export { createUploadService, type UploadService, type UploadResult } from "./services/upload-service";

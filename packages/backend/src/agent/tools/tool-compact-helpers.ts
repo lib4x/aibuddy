@@ -6,7 +6,7 @@
  *   1. `llmCompactOutput` —— 调压缩 LLM 做结构化输出，dual-model fallback
  *   2. `buildCompactSystemPrompt` —— 统一调性的 system prompt 骨架
  *
- * 被 `compaction/tiers/tool.ts` 间接触发——它调各 tool 的 compact 钩子，钩子内部
+ * 被 `compaction/tool-compact.ts` 间接触发——它调各 tool 的 compact 钩子，钩子内部
  * 再调这两个原语。本文件**不**由 compaction 模块直接引用，属于工具侧实现细节。
  */
 

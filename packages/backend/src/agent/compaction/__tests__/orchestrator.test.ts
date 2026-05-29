@@ -5,25 +5,17 @@ import type { ZapvolMessage } from "@zapvol/common";
 import type { CompactionCheckpoint } from "../../types";
 import { computeBudget } from "../budget";
 import { K_RECENT_ROUNDS_RAW } from "../config";
-import { prepareInitialMessages } from "../orchestrator";
+import { prepareRoundMessages } from "../orchestrator";
 import type { CompactionDeps, MessageCompaction } from "../types";
 
 /** Build a checkpoint with only lastStepTotalTokens set (common test pattern). */
 function checkpoint(lastStepTotalTokens: number): CompactionCheckpoint {
-  return {
-    compactedRounds: { summarized: 0, dropped: 0 },
-    compactedToolIds: [],
-    compactedStageIds: [],
-    lastStepTotalTokens,
-  };
+  return { lastStepTotalTokens };
 }
 
-/**
- * 根据 contextWindow 计算触发阈值（trigger）budget。
- * 状态机 §1.3：budget = (W - W_system - W_tools - W_OUTPUT) × BUDGET_RATIO
- */
-function budgetOf(contextWindow: number) {
-  return computeBudget({ contextWindow } as CompactionDeps).budget;
+/** 根据 contextWindow 计算触发阈值:trigger = wEff - BUFFER */
+function triggerOf(contextWindow: number) {
+  return computeBudget({ contextWindow } as CompactionDeps).trigger;
 }
 
 // ============================================================================
@@ -103,7 +95,7 @@ function createDeps(contextWindow = 100_000): CompactionDeps {
 // Tests
 // ============================================================================
 
-describe("prepareInitialMessages", () => {
+describe("prepareRoundMessages", () => {
   describe("未超阈值 — 全量原始", () => {
     it("所有轮次保持 raw，summarizedRoundCount = 0", async () => {
       // 8 rounds：状态机 §8.4.4.2 K_RECENT 保护后 (totalRounds - K) 个非保护 raw round
@@ -112,19 +104,18 @@ describe("prepareInitialMessages", () => {
       const compactionMap = createCompactionMap(totalRounds);
       const deps = createDeps(200_000); // budget 远超消息大小
 
-      const result = await prepareInitialMessages(messages, compactionMap, deps);
+      const result = await prepareRoundMessages(messages, compactionMap, deps);
 
       expect(result.summarizedRoundCount).toBe(0);
-      expect(result.initialModelMessages.length).toBeGreaterThan(0);
-      // 仅非保护 raw round 有 fallback（最新 K_RECENT_ROUNDS_RAW 轮不入 fallback 队列）
-      const compactableCount = totalRounds - K_RECENT_ROUNDS_RAW;
-      expect(result.roundReplacements.length).toBe(compactableCount);
+      expect(result.modelMessages.length).toBeGreaterThan(0);
+      // v2: 所有 raw round 都进 roundReplacements,protectedFromIndex 标 K_RECENT 边界
+      expect(result.roundReplacements.length).toBe(totalRounds);
+      expect(result.protectedFromIndex).toBe(totalRounds - K_RECENT_ROUNDS_RAW);
       // candidates 从旧到新排列（按 UIMessage 索引）
       expect(result.roundReplacements[0].roundStart).toBeLessThan(result.roundReplacements[1].roundStart);
-      // 不应包含最新 K_RECENT_ROUNDS_RAW 个（idx >= total - K）；R_1 (idx=0) 现在也是候选
       for (const fb of result.roundReplacements) {
         expect(fb.roundIndex).toBeGreaterThanOrEqual(0);
-        expect(fb.roundIndex).toBeLessThan(totalRounds - K_RECENT_ROUNDS_RAW);
+        expect(fb.roundIndex).toBeLessThan(totalRounds);
       }
     });
 
@@ -133,11 +124,11 @@ describe("prepareInitialMessages", () => {
       const compactionMap = new Map<string, MessageCompaction>();
       const deps = createDeps(100_000);
 
-      const result = await prepareInitialMessages(messages, compactionMap, deps);
+      const result = await prepareRoundMessages(messages, compactionMap, deps);
 
       expect(result.summarizedRoundCount).toBe(0);
       expect(result.roundReplacements.length).toBe(0);
-      expect(result.initialModelMessages.length).toBe(1); // 1 条 user ModelMessage
+      expect(result.modelMessages.length).toBe(1); // 1 条 user ModelMessage
     });
   });
 
@@ -151,28 +142,27 @@ describe("prepareInitialMessages", () => {
       const compactionMap = createCompactionMap(totalRounds, originalTokens, summaryTokens);
       const contextWindow = 200_000;
       const deps = createDeps(contextWindow);
-      const budget = budgetOf(contextWindow);
+      const trigger = triggerOf(contextWindow);
       const reductionPerRound = originalTokens - summaryTokens; // 4800
-      // 需要替换 2 轮即可降到 target
-      const lastStepTotalTokens = budget + reductionPerRound * 2;
+      // 需要替换 2 轮即可降到 stop
+      const lastStepTotalTokens = trigger + reductionPerRound * 2;
 
-      const result = await prepareInitialMessages(messages, compactionMap, deps, checkpoint(lastStepTotalTokens));
+      const result = await prepareRoundMessages(messages, compactionMap, deps, checkpoint(lastStepTotalTokens));
 
       // 应该有一些轮次被 summary 替换
       expect(result.summarizedRoundCount).toBeGreaterThan(0);
-      // 仅非保护 raw round 才有 fallback；候选中部分被 summarize，剩余可能仍有 fallback
+      // v2: roundReplacements 含所有 raw round(被 summarize 的扣除掉)
       expect(result.roundReplacements.length).toBeGreaterThanOrEqual(0);
-      expect(result.roundReplacements.length).toBeLessThan(totalRounds);
-      // 不应包含最新 K_RECENT_ROUNDS_RAW 个
+      expect(result.roundReplacements.length).toBeLessThanOrEqual(totalRounds);
       for (const fb of result.roundReplacements) {
         expect(fb.roundIndex).toBeGreaterThanOrEqual(0);
-        expect(fb.roundIndex).toBeLessThan(totalRounds - K_RECENT_ROUNDS_RAW);
+        expect(fb.roundIndex).toBeLessThan(totalRounds);
       }
     });
 
     it("所有可压缩轮次都被替换时（K_RECENT 保护剩余 raw，Phase 2 不触发）", async () => {
       // 状态机 §8.4.4.2：8 rounds 中可压缩 (total-K) 个，最新 K 个保护
-      // lastStepTotalTokens 调到 Phase 1 后落在 [target, budget] 区间，Phase 2 drop 不触发
+      // lastStepTotalTokens 调到 Phase 1 后落在 [stop, trigger] 区间，Phase 2 drop 不触发
       const totalRounds = 8;
       const messages = createMessages(totalRounds);
       const originalTokens = 5000;
@@ -180,20 +170,19 @@ describe("prepareInitialMessages", () => {
       const compactionMap = createCompactionMap(totalRounds, originalTokens, summaryTokens);
       const contextWindow = 200_000;
       const deps = createDeps(contextWindow);
-      const budget = budgetOf(contextWindow); // ≈35.4K
+      const trigger = triggerOf(contextWindow); // ≈35.4K
       const reductionPerRound = originalTokens - summaryTokens; // 4800
       const compactableCount = totalRounds - K_RECENT_ROUNDS_RAW;
       // 选择 lastStepTotalTokens 使所有 summary 后 < budget（Phase 2 不触发，summary 全保留）
-      const lastStepTotalTokens = budget + reductionPerRound * (compactableCount - 1);
+      const lastStepTotalTokens = trigger + reductionPerRound * (compactableCount - 1);
 
-      const result = await prepareInitialMessages(messages, compactionMap, deps, checkpoint(lastStepTotalTokens));
+      const result = await prepareRoundMessages(messages, compactionMap, deps, checkpoint(lastStepTotalTokens));
 
       // 所有可压缩轮次被 summary 替换；受保护轮保持 raw
       expect(result.summarizedRoundCount).toBe(compactableCount);
-      // 受保护 raw 轮**不创建 fallback**（即使有 RoundSummary），
-      // 防止 consumeMoreFallbacks 折叠最新 K 个 round
-      // 候选全部 summarized → 没有非保护 raw round → fallbacks.length = 0
-      expect(result.roundReplacements.length).toBe(0);
+      // v2: K_RECENT 保护 raw 轮**进 roundReplacements**(给 C4 用),但 protectedFromIndex=0
+      expect(result.roundReplacements.length).toBe(K_RECENT_ROUNDS_RAW);
+      expect(result.protectedFromIndex).toBe(0); // 全部入池的 raw round 都是 K_RECENT 保护的
     });
 
     it("极端超预算时，summary 后仍超预算 → 最旧（非保护）summary 被 dropped", async () => {
@@ -203,9 +192,9 @@ describe("prepareInitialMessages", () => {
       const compactionMap = createCompactionMap(totalRounds, 5000, 200);
       // 用 200K context window 但 lastStepTotalTokens 极大 → 触发 Phase 1 全压 + Phase 2 drop
       const deps = createDeps(200_000);
-      const lastStepTotalTokens = 500_000; // 远超 budget≈35K
+      const lastStepTotalTokens = 500_000; // 远超 trigger≈35K
 
-      const result = await prepareInitialMessages(messages, compactionMap, deps, checkpoint(lastStepTotalTokens));
+      const result = await prepareRoundMessages(messages, compactionMap, deps, checkpoint(lastStepTotalTokens));
 
       // 部分 summary 被 dropped，summarizedRoundCount < 候选总数
       const compactableCount = totalRounds - K_RECENT_ROUNDS_RAW;
@@ -224,7 +213,7 @@ describe("prepareInitialMessages", () => {
       const deps = createDeps(8_000);
       const lastStepTotalTokens = 15000;
 
-      const result = await prepareInitialMessages(messages, compactionMap, deps, checkpoint(lastStepTotalTokens));
+      const result = await prepareRoundMessages(messages, compactionMap, deps, checkpoint(lastStepTotalTokens));
 
       // R1 可以被 summary 替换，R2 R3 无 compaction 只能保持 raw
       expect(result.summarizedRoundCount).toBeLessThanOrEqual(1);
@@ -239,7 +228,7 @@ describe("prepareInitialMessages", () => {
       const deps = createDeps(500);
       const lastStepTotalTokens = 30000;
 
-      const result = await prepareInitialMessages(messages, compactionMap, deps, checkpoint(lastStepTotalTokens));
+      const result = await prepareRoundMessages(messages, compactionMap, deps, checkpoint(lastStepTotalTokens));
 
       // 部分或全部 summary 被 dropped，summarizedRoundCount < 5
       // 被 dropped 的不输出，所以 modelMessages 更短
@@ -254,11 +243,11 @@ describe("prepareInitialMessages", () => {
       const compactionMap = createCompactionMap(totalRounds, 5000, 200);
       const contextWindow = 200_000;
       const deps = createDeps(contextWindow);
-      const budget = budgetOf(contextWindow);
+      const trigger = triggerOf(contextWindow);
       // 调小 lastStepTotalTokens：仅需压 1 个候选即可，不让 Phase 2 触发
-      const lastStepTotalTokens = budget + 4500;
+      const lastStepTotalTokens = trigger + 4500;
 
-      const result = await prepareInitialMessages(messages, compactionMap, deps, checkpoint(lastStepTotalTokens));
+      const result = await prepareRoundMessages(messages, compactionMap, deps, checkpoint(lastStepTotalTokens));
 
       const candidateCount = totalRounds - K_RECENT_ROUNDS_RAW;
       // candidate 轮可压缩，根据 lastStepTotalTokens 决定压几个
@@ -268,7 +257,7 @@ describe("prepareInitialMessages", () => {
     });
 
     it("Phase 1 替换后仍超预算，Phase 2 丢弃最旧的 summary 直到低于阈值", async () => {
-      // 状态机 §8.4.4.2：8 rounds 候选 (total-K) 个；用极超 budget 触发 Phase 2 drop
+      // 状态机 §8.4.4.2：8 rounds 候选 (total-K) 个；用极超 trigger 触发 Phase 2 drop
       const totalRounds = 8;
       const messages = createMessages(totalRounds);
       const originalTokens = 5000;
@@ -276,14 +265,14 @@ describe("prepareInitialMessages", () => {
       const compactionMap = createCompactionMap(totalRounds, originalTokens, summaryTokens);
       const contextWindow = 200_000;
       const deps = createDeps(contextWindow);
-      const budget = budgetOf(contextWindow);
+      const trigger = triggerOf(contextWindow);
       const reductionPerRound = originalTokens - summaryTokens; // 4800
       const compactableCount = totalRounds - K_RECENT_ROUNDS_RAW;
 
       // Phase 1 替换全部候选；lastStepTotalTokens 设到再 drop 2 轮 summary 才能降到 budget 下
-      const lastStepTotalTokens = budget + reductionPerRound * compactableCount + summaryTokens * 2;
+      const lastStepTotalTokens = trigger + reductionPerRound * compactableCount + summaryTokens * 2;
 
-      const result = await prepareInitialMessages(messages, compactionMap, deps, checkpoint(lastStepTotalTokens));
+      const result = await prepareRoundMessages(messages, compactionMap, deps, checkpoint(lastStepTotalTokens));
 
       // 至少有部分被 dropped（受保护轮不会 drop）
       expect(result.summarizedRoundCount).toBeLessThan(compactableCount);
@@ -292,17 +281,17 @@ describe("prepareInitialMessages", () => {
   });
 
   describe("roundReplacements", () => {
-    it("从旧到新排列", async () => {
-      // 8 rounds → (total-K) 个非保护候选有 fallback
+    it("从旧到新排列(含 K_RECENT 保护轮,protectedFromIndex 标边界)", async () => {
+      // v2: 8 rounds 全部入 roundReplacements;protectedFromIndex=total-K
       const totalRounds = 8;
       const messages = createMessages(totalRounds);
       const compactionMap = createCompactionMap(totalRounds);
       const deps = createDeps(200_000);
 
-      const result = await prepareInitialMessages(messages, compactionMap, deps);
+      const result = await prepareRoundMessages(messages, compactionMap, deps);
 
-      const compactableCount = totalRounds - K_RECENT_ROUNDS_RAW;
-      expect(result.roundReplacements.length).toBe(compactableCount);
+      expect(result.roundReplacements.length).toBe(totalRounds);
+      expect(result.protectedFromIndex).toBe(totalRounds - K_RECENT_ROUNDS_RAW);
       for (let i = 1; i < result.roundReplacements.length; i++) {
         expect(result.roundReplacements[i].roundStart).toBeGreaterThan(result.roundReplacements[i - 1].roundStart);
       }
@@ -316,7 +305,7 @@ describe("prepareInitialMessages", () => {
       const compactionMap = createCompactionMap(3);
       const deps = createDeps(100_000);
 
-      const result = await prepareInitialMessages(messages, compactionMap, deps);
+      const result = await prepareRoundMessages(messages, compactionMap, deps);
 
       for (const pc of result.roundReplacements) {
         expect(pc.roundStart).toBeGreaterThanOrEqual(0);
@@ -331,9 +320,9 @@ describe("prepareInitialMessages", () => {
       const compactionMap = createCompactionMap(5, 5000, 200);
       const contextWindow = 20_000;
       const deps = createDeps(contextWindow);
-      const lastStepTotalTokens = budgetOf(contextWindow) + 10000; // 超 budget
+      const lastStepTotalTokens = triggerOf(contextWindow) + 10000; // 超 trigger
 
-      const result = await prepareInitialMessages(messages, compactionMap, deps, checkpoint(lastStepTotalTokens));
+      const result = await prepareRoundMessages(messages, compactionMap, deps, checkpoint(lastStepTotalTokens));
 
       // 被 summary 替换的轮次 + raw 轮次的 fallback = 总轮次
       // fallback 只有 raw 轮次的
@@ -350,17 +339,17 @@ describe("prepareInitialMessages", () => {
       const messages = createMessages(totalRounds);
       const compactionMap = createCompactionMap(totalRounds, 5000, 200);
       const deps = createDeps(200_000);
-      const budget = budgetOf(200_000); // ≈35K
+      const trigger = triggerOf(200_000); // ≈35K
 
       // lastStepTotalTokens 很小 → 不触发压缩
-      const result1 = await prepareInitialMessages(messages, compactionMap, deps, checkpoint(1000));
+      const result1 = await prepareRoundMessages(messages, compactionMap, deps, checkpoint(1000));
       expect(result1.summarizedRoundCount).toBe(0);
 
-      // lastStepTotalTokens 超 budget → 触发压缩（summary 或 dropped）
+      // lastStepTotalTokens 超 trigger → 触发压缩（summary 或 dropped）
       // state-machine §8.5.1：summary 形态保留 raw user，仅替换 raw assistant，所以
-      // initialModelMessages 的条数不会因 summary 而减少（仅 dropped 才减少）。
+      // modelMessages 的条数不会因 summary 而减少（仅 dropped 才减少）。
       // 改为校验 summarizedRoundCount > 0，反映"压缩决策已做"的语义。
-      const result2 = await prepareInitialMessages(messages, compactionMap, deps, checkpoint(budget + 20_000));
+      const result2 = await prepareRoundMessages(messages, compactionMap, deps, checkpoint(trigger + 20_000));
       expect(result2.summarizedRoundCount).toBeGreaterThan(0);
     });
 
@@ -369,7 +358,7 @@ describe("prepareInitialMessages", () => {
       const compactionMap = createCompactionMap(2);
       const deps = createDeps(100_000);
 
-      const result = await prepareInitialMessages(messages, compactionMap, deps);
+      const result = await prepareRoundMessages(messages, compactionMap, deps);
 
       expect(result.summarizedRoundCount).toBe(0);
     });
@@ -390,10 +379,10 @@ describe("prepareInitialMessages", () => {
         });
       }
       const deps = createDeps(200_000);
-      const budget = budgetOf(200_000);
-      const lastStepTotalTokens = budget + 10000;
+      const trigger = triggerOf(200_000);
+      const lastStepTotalTokens = trigger + 10000;
 
-      const result = await prepareInitialMessages(messages, compactionMap, deps, checkpoint(lastStepTotalTokens));
+      const result = await prepareRoundMessages(messages, compactionMap, deps, checkpoint(lastStepTotalTokens));
 
       // 有 compaction 且在可压缩区的被 summary 替换
       expect(result.summarizedRoundCount).toBeGreaterThan(0);
@@ -407,7 +396,7 @@ describe("prepareInitialMessages", () => {
       const deps = createDeps(1_000);
       const lastStepTotalTokens = 2000;
 
-      const result = await prepareInitialMessages(messages, compactionMap, deps, checkpoint(lastStepTotalTokens));
+      const result = await prepareRoundMessages(messages, compactionMap, deps, checkpoint(lastStepTotalTokens));
 
       // tokenReduction = 100 - 500 = -400 → 不应替换
       // 但由于 computeRoundStatuses 检查 reduction > 0，这些轮次保持 raw
@@ -439,7 +428,7 @@ describe("prepareInitialMessages", () => {
       ];
       const compactionMap = createCompactionMap(1);
 
-      const result = await prepareInitialMessages(messages, compactionMap, deps);
+      const result = await prepareRoundMessages(messages, compactionMap, deps);
 
       // 沙箱写入发生了，路径格式为 user-input-{msgId}-{partIdx}.txt
       expect(writes.length).toBeGreaterThanOrEqual(1);
@@ -447,8 +436,8 @@ describe("prepareInitialMessages", () => {
       expect(tailWrite).toBeDefined();
       expect(tailWrite?.content).toBe(hugeText);
 
-      // initialModelMessages 中不再包含原文 —— 最后一条 user 消息的 text 改为占位符
-      const rendered = JSON.stringify(result.initialModelMessages);
+      // modelMessages 中不再包含原文 —— 最后一条 user 消息的 text 改为占位符
+      const rendered = JSON.stringify(result.modelMessages);
       expect(rendered).not.toContain(hugeText);
       expect(rendered).toContain("offloaded to sandbox file");
     }, 30_000);
@@ -468,7 +457,7 @@ describe("prepareInitialMessages", () => {
       const messages = createMessages(2); // tail 是普通短 user 消息
       const compactionMap = createCompactionMap(2);
 
-      await prepareInitialMessages(messages, compactionMap, deps);
+      await prepareRoundMessages(messages, compactionMap, deps);
 
       // 不应产生 user-input offload 文件
       const userInputWrites = writes.filter((w) => w.path.includes("user-input-"));

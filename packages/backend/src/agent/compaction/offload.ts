@@ -1,16 +1,22 @@
 /**
- * 对话历史落盘工具
+ * 沙箱落盘工具
  *
- * 历史落盘：追加写入单文件 {OFFLOAD_DIR}/{taskId}.md，供模型 read_file 回溯完整历史。
- * 工具数据落盘：完整工具数据写入独立文件，供模型按需 read_file 检索。
- * Compact 缓存：压缩结果写入 .compact.json，避免重复压缩。
+ * **v2 设计**：沙箱仅作为"agent `read_file` 回溯数据源"，**不再参与 step replay**。
+ *
+ * - 历史落盘 (`{OFFLOAD_DIR}/{taskId}.md`)：round-precompact 调用，供 agent 回溯完整历史
+ * - 工具数据落盘 (`{TOOL_DATA_OFFLOAD_DIR}/{taskId}/{toolCallId}.json`)：raw input/output，
+ *   供 agent `read_file` 取回原始数据
+ * - 用户超大输入落盘 (`...user-input-{partKey}.txt`)：C0 sanitizeOversizeTail 用
+ *
+ * Compact / Stage 缓存（`.compact.json` / `.stage.json`）已删除（v1 路径）：
+ * step replay 数据源改为 stepCompactor 闭包内存 toolMap；HITL pause 跨 loop 通过
+ * task.metadata.inProgressRound 持久化；跨轮 cache 5min TTL 大概率过期不投入。
  */
 
 import { type ModelMessage } from "ai";
 
-import type { CompactResult } from "../tools/types";
 import { OFFLOAD_DIR, TOOL_DATA_OFFLOAD_DIR } from "./config";
-import type { CachedStageSummary, CompactionDeps, CompactionStorage } from "./types";
+import type { CompactionDeps, CompactionStorage } from "./types";
 
 /**
  * 将消息列表追加写入单个任务级文件 {OFFLOAD_DIR}/{taskId}.md。
@@ -79,92 +85,5 @@ export async function offloadUserInput(deps: CompactionDeps, partKey: string, te
   } catch (error) {
     deps.logger.warn("offload.user_input_failed", { taskId: deps.taskId, partKey, error });
     return null;
-  }
-}
-
-// ============================================================================
-// Compact 缓存
-// ============================================================================
-
-function compactCachePath(taskId: string, toolCallId: string): string {
-  return `${TOOL_DATA_OFFLOAD_DIR}/${taskId}/${toolCallId}.compact.json`;
-}
-
-/** 缓存中存储的 CompactResult，附带落盘路径 */
-export type CachedCompactResult = CompactResult & { _offloadPath?: string };
-
-/**
- * 读取工具压缩缓存。
- *
- * @returns 缓存的 CompactResult（含 _offloadPath），未命中或读取失败返回 null
- */
-export async function readCompactCache(deps: CompactionDeps, toolCallId: string): Promise<CachedCompactResult | null> {
-  try {
-    const raw = await deps.storage.read(compactCachePath(deps.taskId, toolCallId));
-    if (!raw) return null;
-    return JSON.parse(raw) as CachedCompactResult;
-  } catch (error) {
-    deps.logger.warn("offload.cache_read_failed", { taskId: deps.taskId, toolCallId, error });
-    return null;
-  }
-}
-
-/**
- * 写入工具压缩缓存。
- */
-export async function writeCompactCache(
-  deps: CompactionDeps,
-  toolCallId: string,
-  result: CachedCompactResult,
-): Promise<void> {
-  try {
-    await deps.storage.write(compactCachePath(deps.taskId, toolCallId), JSON.stringify(result));
-  } catch (error) {
-    deps.logger.debug("offload.cache_write_failed", { taskId: deps.taskId, toolCallId, error });
-  }
-}
-
-// ============================================================================
-// Stage Summary 缓存
-// ============================================================================
-
-function stageCachePath(taskId: string, toolCallId: string): string {
-  return `${TOOL_DATA_OFFLOAD_DIR}/${taskId}/${toolCallId}.stage.json`;
-}
-
-/**
- * 读取已完成阶段的摘要缓存。
- *
- * @param deps
- * @param toolCallId 该阶段最后一个 write_todos 的 toolCallId（缓存键）
- * @returns 缓存命中时返回 CachedStageSummary，未命中或读取失败返回 null
- */
-export async function readStageCache(deps: CompactionDeps, toolCallId: string): Promise<CachedStageSummary | null> {
-  try {
-    const raw = await deps.storage.read(stageCachePath(deps.taskId, toolCallId));
-    if (!raw) return null;
-    return JSON.parse(raw) as CachedStageSummary;
-  } catch (error) {
-    deps.logger.warn("offload.stage_cache_read_failed", { taskId: deps.taskId, toolCallId, error });
-    return null;
-  }
-}
-
-/**
- * 写入已完成阶段的摘要缓存。
- *
- * @param deps
- * @param toolCallId 该阶段最后一个 write_todos 的 toolCallId（缓存键）
- * @param summary
- */
-export async function writeStageCache(
-  deps: CompactionDeps,
-  toolCallId: string,
-  summary: CachedStageSummary,
-): Promise<void> {
-  try {
-    await deps.storage.write(stageCachePath(deps.taskId, toolCallId), JSON.stringify(summary));
-  } catch (error) {
-    deps.logger.debug("offload.stage_cache_write_failed", { taskId: deps.taskId, toolCallId, error });
   }
 }

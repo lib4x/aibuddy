@@ -13,6 +13,7 @@ import { createUIMessageStream, createUIMessageStreamResponse } from "ai";
 
 import {
   AgentStateKey,
+  asUIMessages,
   DataPartEvent,
   extractContentForTitle,
   TOOL_NAME_TEAM,
@@ -20,6 +21,7 @@ import {
   type UserMetadata,
   type WsServerMessage,
   type ZapvolMessage,
+  type ZapvolUIMessage,
 } from "@zapvol/common";
 // NOTE: TOOL_NAME_TEAM is imported above only to filter it out of toolKeys —
 // task-orchestrator never exposes the team toolkit to agents. Team is a
@@ -35,6 +37,7 @@ import {
   createAgentService,
   createApiKeyService,
   createBrowserBridgeFromPool,
+  createCompactionAuditService,
   createCompactionDeps,
   createCreditService,
   createKanbanService,
@@ -54,6 +57,7 @@ import {
   runAgentLoop,
   toUIMessageStream,
   zapvolContextSchema,
+  type CompactionAuditService,
   type CompactionCheckpoint,
   type CompactionDeps,
   type JobQueue,
@@ -81,6 +85,8 @@ import { createServerMcpToolProvider } from "@/infra/server-mcp-tool-provider";
 import { createServerOAuthTokenRefresher } from "@/infra/server-oauth-refresher";
 import { createAgentRepository } from "@/repositories/agent-repository";
 import { createApiKeyRepository } from "@/repositories/api-key-repository";
+import { createCompactionApplicationRepository } from "@/repositories/compaction-application-repository";
+import { createCompactionProductionRepository } from "@/repositories/compaction-production-repository";
 import { createCreditRepository } from "@/repositories/credit-repository";
 import { createKanbanRepository } from "@/repositories/kanban-repository";
 import { createMcpRepository } from "@/repositories/mcp-repository";
@@ -158,6 +164,12 @@ export function createTaskOrchestrator(db: Database, jobQueue: JobQueue) {
     createServerMcpToolProvider(mcpService),
     log,
   );
+  // Compaction audit:fire-and-forget audit trail for observability(详见 marketing doc § 整体执行模型 → 压缩审计)
+  const compactionAuditService: CompactionAuditService = createCompactionAuditService({
+    productionRepo: createCompactionProductionRepository(db),
+    applicationRepo: createCompactionApplicationRepository(db),
+    logger: log,
+  });
 
   // ── Private helpers ──
 
@@ -243,9 +255,8 @@ export function createTaskOrchestrator(db: Database, jobQueue: JobQueue) {
       abortController.signal.aborted || isAborted,
       oldAssistantMessage,
       contextUsage,
-      endState?.compactedRounds,
-      endState?.compactedToolIds,
-      endState?.compactedStageIds,
+      endState?.newBoundary,
+      endState?.inProgressRound,
     );
 
     // 从 lifecycle 派生事件 kind ——
@@ -385,9 +396,9 @@ export function createTaskOrchestrator(db: Database, jobQueue: JobQueue) {
       const modelSlug = userMeta?.modelId;
       const modelProvider = userMeta?.modelProvider;
 
-      // 4. Stream
-      return createUIMessageStream<ZapvolMessage>({
-        originalMessages: uiMessages,
+      // 4. Stream —— meta role(压缩标记)不进 AI SDK 的 originalMessages
+      return createUIMessageStream<ZapvolUIMessage>({
+        originalMessages: asUIMessages(uiMessages),
         generateId: () => assistantMessageId,
         execute: async ({ writer }) => {
           const context = zapvolContextSchema.parse({
@@ -488,6 +499,7 @@ export function createTaskOrchestrator(db: Database, jobQueue: JobQueue) {
             checkpoint,
             logger: log,
             abortSignal: session.abortController.signal,
+            auditService: compactionAuditService,
           });
           session.stepUsages = runResult.stepUsages;
           // Store ONLY the snapshot accessor — not the full runResult. Once
@@ -681,6 +693,15 @@ export function createTaskOrchestrator(db: Database, jobQueue: JobQueue) {
     setWaitAndResumeFactory(factory: WaitAndResumeFactory): void {
       waitAndResumeFactory = factory;
       log.info("wait_and_resume.factory_bound", {});
+    },
+
+    /**
+     * Graceful shutdown — flush pending audit events to DB before process exit.
+     * Called from server bootstrap SIGTERM/SIGINT handler. Safe to call multiple times.
+     */
+    async shutdown(): Promise<void> {
+      await compactionAuditService.close();
+      log.info("task_orchestrator.shutdown_complete", {});
     },
   };
 }

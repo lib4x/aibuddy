@@ -52,7 +52,7 @@ export {
 // Compaction
 export {
   createStepCompactor,
-  prepareInitialMessages,
+  prepareRoundMessages,
   createCompactionDeps,
   generateRoundSummary,
   estimateTokens,

@@ -31,7 +31,11 @@ export function makeCompactContext(deps: CompactionDeps): CompactContext {
  * 沙箱上传的文件只有 path，会导致 data: undefined，模型报错。
  * 转为 text 后，模型可通过 read_file 工具按需访问文件。
  */
-export function sanitizeFileParts(message: ZapvolMessage): ZapvolMessage {
+/**
+ * Generic 保留输入 narrow 类型 —— 调用方 `sanitizeFileParts(round.user)` 时返回类型仍是
+ * `Round["user"]`(而不是 broad `ZapvolMessage`),让后续 toModelMessages 类型契合。
+ */
+export function sanitizeFileParts<T extends ZapvolMessage>(message: T): T {
   if (message.role !== "user" || !Array.isArray(message.parts)) return message;
   // ZapvolMessage.parts 包含自定义 file part（带 path），无法用标准 UIMessagePart 精确表示
   const newParts = message.parts.flatMap((part: any) => {
@@ -40,7 +44,7 @@ export function sanitizeFileParts(message: ZapvolMessage): ZapvolMessage {
     }
     return [part];
   });
-  return { ...message, parts: newParts };
+  return { ...message, parts: newParts } as T;
 }
 
 /**

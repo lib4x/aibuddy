@@ -1,6 +1,6 @@
 import type { LanguageModelUsage, StopCondition, ToolSet } from "ai";
 
-import type { ZapvolMessage } from "@zapvol/common";
+import type { CompactBoundaryMetadata, ZapvolMessage } from "@zapvol/common";
 
 import type { BrowserBridge } from "../infra/browser-bridge";
 import type { ISandbox } from "../infra/sandbox";
@@ -11,52 +11,81 @@ import type { ZapvolContext } from "./context";
 import type { ProviderKey } from "./model";
 
 /**
- * Three-layer compaction checkpoint — the complete compression state at a
- * point in time.
+ * Compaction checkpoint —— 跨轮 / 跨 HITL loop 的 token + in-progress 内存快照。
  *
- * Captured after the agent stream drains (via `captureCheckpoint()`), persisted
- * atomically into `TaskMetadata` by `finalizeRound`, and loaded at the start
- * of the next round so `prepareInitialMessages` can eagerly restore state.
+ * 压缩 round 的分区信息已迁移到 message 流中的 `CompactBoundaryMessage`(system role,
+ * metadata.subtype="compact_boundary"),`prepareRoundMessages` 直接从 messages 找最近
+ * 压缩标记派生压缩态,无需从 checkpoint 传入。本类型只保留压缩标记无法承载的事:
  *
- * `lastStepTotalTokens` is the LLM-measured `step.usage.totalTokens` from the last step
- * of the prior round (the moment the checkpoint was taken). Optional because `undefined`
- * means "first round, no prior measurement — estimate from full message history".
+ * 1. `lastStepTotalTokens` —— 上一步 LLM 调用的实测 totalTokens(step-level 锚点)。
+ * 2. `inProgressRound` —— HITL pause 期间 in-progress round 的内存状态序列化
+ *    (round 自然完成即清空)。
+ * 3. `lastRoundToolMap` —— Path A 跨轮 Ct 继承(最近一轮且其 RoundSummary 未 ready)。
  */
 export interface CompactionCheckpoint {
-  /** Round layer — { summarized, dropped } partition at end of Rn (cumulative) */
-  compactedRounds: { summarized: number; dropped: number };
   /**
-   * Tool layer — toolCallIds truncated cumulatively across all rounds up to end of Rn.
+   * 上一步 LLM 调用的 `step.usage.totalTokens` 快照(含 input + cache + output + system + tools)。
+   * undefined ⇒ 首轮(无上次实测)。
    *
-   * Cumulative semantics: `createCheckpointCapture` unions the prior round's checkpoint
-   * with this round's runtime `state.toolCompaction.applied`. Without this union,
-   * Rn's compressions would overwrite Rn-1's ids and the per-round restoration in Rn+1
-   * would lose them for any round that's still raw, making those tools reappear
-   * uncompacted to the LLM.
-   */
-  compactedToolIds: string[];
-  /**
-   * Stage layer — anchorToolCallIds with stage summary applied cumulatively up to end of Rn.
+   * 用途(Path A 后):跨轮 token 估算用 `max(estimateTokens(modelMessages), lastStepTotalTokens + tail)`,
+   * 取较大值。`estimateTokens` 反映当前 messages 形态(已套 toolMap),但漏算 system + tools
+   * 开销;`lastStepTotalTokens` 含 system + tools,但反映上一步压缩态(不是当前 prefix)。
+   * 两者取 max 保安全偏保守。
    *
-   * Same cumulative semantics as compactedToolIds.
-   */
-  compactedStageIds: string[];
-  /**
-   * Snapshot of `step.usage.totalTokens` from the last LLM call of Rn.
-   * Undefined ⇒ first round (no prior measurement).
+   * 旧公式 `lastStepTotalTokens + estimateTokens(tail)` 单用本字段会跨轮低估(因 messages 是
+   * raw 而本字段是压缩态),详见 walkthrough §1.5。
    */
   lastStepTotalTokens?: number;
+  /**
+   * 仅 HITL pause 期间存在的 in-progress round 内存状态快照。
+   *
+   * HITL pause/resume 同 round 间隔短(秒-分钟级),大概率 < 5min cache TTL,
+   * 跨 loop 持久化 byte-identical 重建是正 ROI。
+   *
+   * Round 自然完成 → 清空(由 lastRoundToolMap 接力跨轮承载)。
+   *
+   * - `toolCompactions`: stepCompactor 内存 toolMap 序列化(toolCallId → 压缩后的 ToolUIPart)
+   * - `activatedExtraRounds`: step 内额外激活的 Cr round 数(超出 setup 决策的部分)
+   */
+  inProgressRound?: {
+    toolCompactions: Record<string, unknown>;
+    activatedExtraRounds: number;
+  };
+  /**
+   * Path A: 跨轮 Ct 压缩态(最近一轮且其 RoundSummary 仍未 ready 时存在)。
+   *
+   * 设计动机:R_{n+1} 起手时若 R_n 的 generateRoundSummary 后台 job 未完成(race B/C),
+   * Cr 路径不可用 → R_n 内 raw tool calls 会以 raw 形态进 prefix,K_RECENT 保护一旦被击穿
+   * 就只剩 D1 整轮 drop —— **用户刚发的指令 / agent 刚找到的事实丢失**。
+   * 继承上一轮 toolMap 让 R_n 以 Ct 压缩态进 prefix,信息**质量降级**而非**丢失**。
+   *
+   * 生命周期:
+   * - 写入:finalizeRound 时若本轮 toolMap.size > 0 且 RoundSummary 未当场 ready
+   * - 失效:R_{n+1} 起手发现 compactionMap[assistantId].roundSummary 已 ready → 不传给
+   *   prepareRoundMessages / createStepCompactor,本轮 finalizeRound 自然不重写(被覆盖)
+   * - 覆盖:每个 R 收尾用自己的 toolMap 覆盖(最多累积 1 轮,不堆积)
+   *
+   * 与 inProgressRound 互斥(同一 round 不会同时在两个字段)。
+   *
+   * 详见 .claude/design/compaction-cross-round-walkthrough.md §6-§9。
+   */
+  lastRoundToolMap?: {
+    assistantId: string;
+    toolCompactions: Record<string, unknown>;
+  };
+  /**
+   * 本轮收尾(natural completion 或 HITL pause)应该 append 到消息流的压缩标记
+   * (compact_boundary)metadata。`null` ⇒ 本轮没新增压缩,不必写;非空 ⇒ finalizeRound
+   * 写入一条 meta role message。
+   *
+   * 累积写入语义:本字段含已有压缩标记记录的 rounds[] + 本轮 setup phase + step-time 新增的 round。
+   * 始终只读"最近一条压缩标记",所以累积写不需要 delta 合并。
+   */
+  newBoundary?: CompactBoundaryMetadata | null;
 }
 
-/**
- * Default checkpoint for the first round of a conversation.
- * All fields at zero/empty, lastStepTotalTokens undefined (no prior measurement).
- */
-export const EMPTY_COMPACTION_CHECKPOINT: CompactionCheckpoint = {
-  compactedRounds: { summarized: 0, dropped: 0 },
-  compactedToolIds: [],
-  compactedStageIds: [],
-};
+/** Default checkpoint for the first round of a conversation. */
+export const EMPTY_COMPACTION_CHECKPOINT: CompactionCheckpoint = {};
 
 /**
  * Agent round 类型 —— 决定 [1] System Core 选用哪个 instructions(prompt-registry 消费),
@@ -105,6 +134,15 @@ export interface AgentLoopParams {
    * 收窄逻辑冲突。需要 reminder 走 context.addReminder(),compaction 的 prepareStep 自动读取。
    */
   beforeStep?: () => Promise<void> | void;
+  /**
+   * 可选 compaction audit service —— 用于记录压缩生产 + 应用事件到 DB(observability)。
+   *
+   * 由 caller 注入(server 端走 PG repo,desktop 端可不传 → noop)。fire-and-forget,
+   * 不阻塞 hot path。未注入时所有 producer 跳过 audit 调用。
+   *
+   * 详见 marketing doc § 整体执行模型 → 压缩审计。
+   */
+  auditService?: import("../services/compaction-audit-service").CompactionAuditService;
 }
 
 /**

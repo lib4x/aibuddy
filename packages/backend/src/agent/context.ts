@@ -33,20 +33,39 @@ export interface StreamWriter {
  * Per-call team identity carried on ZapvolContext.
  *
  * Existence of `ctx.team` ⇔ team feature is enabled for this agent run.
- *   Lead context: `{}` (no memberId/teamId yet)
- *   Member context: `{ memberId, teamId }`
+ *   Lead context: `{}` (no memberId/teamId yet; leadAgentId may be set)
+ *   Member context: `{ memberId, teamId, memberName }`
  *   After Lead invokes team_create: `spawnToolCallId` is set so team-execution can
  *   route per-member status events back to the same client card.
  *
  * Service instances (coordinator, execution) are NOT here — they're process-wide
  * singletons resolved via `teamServicesRegistry.get()` from the team-registry. Mixing
  * per-call identity with singleton service references was the old design's mistake.
+ *
+ * Note on workspace: all members of a team share the Lead's sandbox and
+ * workspace path 1:1 — no per-member sub-directory wrapping. Coordination
+ * happens by filename (the Lead's task brief should specify the output
+ * filename for each member). Cross-member reads work directly: any
+ * artifact path emitted by `complete` is a workspace-absolute path the
+ * receiving member can read_file verbatim, with no translation hop.
+ *
+ * Rationale: when C dependsOn [A, B], C needs to read both upstream
+ * deliverables. Per-member sub-directories would force C to juggle two
+ * different UUID-bearing paths just to do its work — LLMs lose on this
+ * (mistyped paths, prompt-bloat with N members). Flat workspace +
+ * filename discipline is simpler for the LLM to reason about.
  */
 export interface TeamContext {
   /** Member ID — set for member agents, absent for Lead */
   memberId?: string;
   /** Team ID — set for member agents, absent for Lead */
   teamId?: string;
+  /**
+   * Member name — set for member agents. Used by prompt injection and as the
+   * human-readable identifier in messages / audit. Distinct from memberId
+   * which is the DB UUID.
+   */
+  memberName?: string;
   /**
    * Lead agent ID — set for Lead context only. Carried into team_create so
    * the team row records which conversation agent is the Lead, enabling the

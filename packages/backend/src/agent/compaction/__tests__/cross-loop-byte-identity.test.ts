@@ -1,24 +1,23 @@
 /**
  * Cross-loop byte-identity 不变量测试
  *
- * 目标：Rn 末 Phase 5 Cr 激活的 candidate 和 Rn+1 入口 prepareInitialMessages 的 case "summary"
+ * 目标：Rn 末 Phase 5 Cr 激活的 candidate 和 Rn+1 入口 prepareRoundMessages 的 case "summary"
  * 输出必须在所有共享层级上字节相等：
  *   1. UIMessage 层：assistantSummary 由同一 helper 构造，parts 内容完全一致（除 id 字段）
  *   2. ModelMessage 出口层：两条路径走同样的 toModelMessages + mergeConsecutiveSameRole
  *      → wire bytes 一致 → Anthropic prompt cache 跨 loop 命中
  *
- * 这是 Path A (Phase 5 fallback splice) 与 Path B (prepareInitialMessages case "summary") 字节相等的根本保证。
+ * 这是 Path A (Phase 5 fallback splice) 与 Path B (prepareRoundMessages case "summary") 字节相等的根本保证。
  */
 
 import { describe, expect, it } from "vitest";
 
 import type { ZapvolMessage } from "@zapvol/common";
 
-import type { CompactionCheckpoint } from "../../types";
-import { toUIMessages } from "../model-to-ui";
-import { buildRoundSummary, prepareInitialMessages } from "../orchestrator";
+import { buildRoundSummary, prepareRoundMessages } from "../orchestrator";
 import { applyRoundReplacements } from "../step-compactor";
 import type { CompactionDeps, MessageCompaction } from "../types";
+import { toUIMessages } from "../utils/model-to-ui";
 
 // ============================================================================
 // Test helpers
@@ -40,6 +39,32 @@ function createMessages(roundCount: number): ZapvolMessage[] {
   }
   messages.push(userMsg(`u${roundCount + 1}`, "new question"));
   return messages;
+}
+
+/**
+ * 插入一条压缩标记(compact_boundary meta message)到 messages 数组中(模拟上一轮收尾写的压缩标记)。
+ *
+ * 跨轮场景:R_{n+1} 起手时,messages 包含 R_1..R_n 全部消息 + 压缩标记。prepareRoundMessages
+ * 倒序找最近一条派生压缩态。
+ */
+function insertBoundary(
+  messages: ZapvolMessage[],
+  rounds: Array<{ assistantId: string; status: "summary" | "dropped" }>,
+): ZapvolMessage[] {
+  const boundary = {
+    id: `b-${Math.random().toString(36).slice(2)}`,
+    role: "meta" as const,
+    parts: [] as const,
+    metadata: {
+      createdAt: Date.now(),
+      subtype: "compact_boundary" as const,
+      rounds: rounds.map((r) => ({ ...r, originalTokens: 5000, summaryTokens: 200 })),
+      triggeredBy: "setup" as const,
+      preTokens: 50_000,
+    },
+  } as unknown as ZapvolMessage;
+  // 插在 tail user 之前 —— 模拟"上一轮收尾"
+  return [...messages.slice(0, -1), boundary, messages[messages.length - 1]];
 }
 
 function createCompactionMap(roundCount: number): Map<string, MessageCompaction> {
@@ -116,7 +141,7 @@ describe("cross-loop byte-identity 不变量", () => {
     expectUISummaryEqual(a, b);
   });
 
-  it("RoundReplacement.assistantSummary ≡ 后续轮 prepareInitialMessages case 'summary' emit 的 UIMessage（结构性相等）", async () => {
+  it("RoundReplacement.assistantSummary ≡ 后续轮 prepareRoundMessages case 'summary' emit 的 UIMessage（结构性相等）", async () => {
     // 场景：5 rounds，R1 是最旧 raw round（有 summaryTokens）。
     //   call1 (Rn 视角)：empty checkpoint → R1 raw → candidate.assistantSummary 持 R1 摘要
     //   call2 (Rn+1 视角)：checkpoint.compactedRounds.summarized = 1 → R1 是 "summary" 状态
@@ -126,7 +151,7 @@ describe("cross-loop byte-identity 不变量", () => {
     const compactionMap = createCompactionMap(5);
     const deps = createDeps(100_000);
 
-    const call1 = await prepareInitialMessages(messages, compactionMap, deps);
+    const call1 = await prepareRoundMessages(messages, compactionMap, deps);
     const r1Cand = call1.roundReplacements.find((c) => c.roundIndex === 0);
     expect(r1Cand).toBeDefined();
 
@@ -189,7 +214,7 @@ describe("cross-loop byte-identity 不变量", () => {
     const compactionMap = createCompactionMap(5);
     const deps = createDeps(100_000);
 
-    const result = await prepareInitialMessages(messages, compactionMap, deps);
+    const result = await prepareRoundMessages(messages, compactionMap, deps);
     expect(result.roundReplacements.length).toBeGreaterThan(0);
     for (const pc of result.roundReplacements) {
       expect(typeof pc.roundIndex).toBe("number");
@@ -206,7 +231,7 @@ describe("cross-loop byte-identity 不变量", () => {
     const compactionMap = createCompactionMap(3);
     const deps = createDeps(100_000);
 
-    const result = await prepareInitialMessages(messages, compactionMap, deps);
+    const result = await prepareRoundMessages(messages, compactionMap, deps);
     expect(result.roundReplacements.length).toBeGreaterThan(0);
 
     for (const cand of result.roundReplacements) {
@@ -226,7 +251,7 @@ describe("cross-loop byte-identity 不变量", () => {
     const compactionMap = createCompactionMap(5);
     const deps = createDeps(100_000);
 
-    const result = await prepareInitialMessages(messages, compactionMap, deps);
+    const result = await prepareRoundMessages(messages, compactionMap, deps);
     expect(result.roundReplacements.length).toBeGreaterThanOrEqual(2);
 
     const r1 = result.roundReplacements.find((c) => c.roundIndex === 0)!;
@@ -248,19 +273,15 @@ describe("cross-loop byte-identity 不变量", () => {
     const deps = createDeps(100_000);
 
     // Path A: empty checkpoint → R1 走 case "raw" → 产出 candidate
-    const callA = await prepareInitialMessages(messages, compactionMap, deps);
+    const callA = await prepareRoundMessages(messages, compactionMap, deps);
     const r1Candidate = callA.roundReplacements.find((c) => c.roundIndex === 0)!;
 
     // Path B: checkpoint.summarized=1 → R1 走 case "summary"。
     // 但 case "summary" 直接 push 到 uiMessages，没单独暴露这条 UIMessage。
     // 用 buildRoundSummaryUI 模拟（case "summary" 内部就是调它）
-    const checkpoint: CompactionCheckpoint = {
-      compactedRounds: { summarized: 1, dropped: 0 },
-      compactedToolIds: [],
-      compactedStageIds: [],
-      lastStepTotalTokens: 100,
-    };
-    await prepareInitialMessages(messages, compactionMap, deps, checkpoint);
+    // R1 已 summary 在压缩标记中 → R_{n+1} 起手 prepareRoundMessages 应把它走 case "summary"
+    const messagesWithBoundary = insertBoundary(messages, [{ assistantId: "a1", status: "summary" }]);
+    await prepareRoundMessages(messagesWithBoundary, compactionMap, deps, { lastStepTotalTokens: 100 });
     const refSummary = buildRoundSummary(compactionMap.get("a1")!);
 
     // 不变量：candidate.assistantSummary 和 case "summary" 走的 buildRoundSummaryUI 输出结构相等
@@ -279,19 +300,16 @@ describe("cross-loop byte-identity 不变量", () => {
     const compactionMap = createCompactionMap(4);
     const deps = createDeps(100_000);
 
-    // checkpoint.summarized=1 → R1 是 summary，R2-R4 raw
-    const checkpoint: CompactionCheckpoint = {
-      compactedRounds: { summarized: 1, dropped: 0 },
-      compactedToolIds: [],
-      compactedStageIds: [],
+    // 压缩标记记录 R1 已 summary → R2-R4 raw
+    const messagesWithBoundary = insertBoundary(messages, [{ assistantId: "a1", status: "summary" }]);
+    const result = await prepareRoundMessages(messagesWithBoundary, compactionMap, deps, {
       lastStepTotalTokens: 100,
-    };
-    const result = await prepareInitialMessages(messages, compactionMap, deps, checkpoint);
+    });
 
     // 不变量：相邻 ModelMessage role 严格交替（user/assistant/user/assistant/...）
-    for (let i = 0; i < result.initialModelMessages.length - 1; i++) {
-      const cur = result.initialModelMessages[i].role;
-      const next = result.initialModelMessages[i + 1].role;
+    for (let i = 0; i < result.modelMessages.length - 1; i++) {
+      const cur = result.modelMessages[i].role;
+      const next = result.modelMessages[i + 1].role;
       // 跳过 system / tool（本测试场景无 tool）
       if ((cur === "user" || cur === "assistant") && (next === "user" || next === "assistant")) {
         expect(cur).not.toBe(next);
@@ -301,32 +319,24 @@ describe("cross-loop byte-identity 不变量", () => {
 
   it("Cr applyRoundReplacements 在 toModelMessages roundtrip 后仍正确对齐 roundStart", async () => {
     // 关键回归（解决 #1 critical bug）：模拟 step-compactor.replayAllUI 的入口链路 ——
-    //   prepareInitialMessages → toModelMessages（伪 wire）→ toUIMessages → applyRoundReplacements
+    //   prepareRoundMessages → toModelMessages（伪 wire）→ toUIMessages → applyRoundReplacements
     // 验证替换的是目标 round 的 raw assistant（位置 roundStart+1），保留 raw user（位置 roundStart），
     // tail 消息不丢，长度不变。
     const messages = createMessages(4); // R1-R4 + tail "new question"
     const compactionMap = createCompactionMap(4);
     const deps = createDeps(100_000);
 
-    const checkpoint: CompactionCheckpoint = {
-      compactedRounds: { summarized: 1, dropped: 0 }, // R1 summary
-      compactedToolIds: [],
-      compactedStageIds: [],
+    const messagesWithBoundary = insertBoundary(messages, [{ assistantId: "a1", status: "summary" }]);
+    const { modelMessages, roundReplacements } = await prepareRoundMessages(messagesWithBoundary, compactionMap, deps, {
       lastStepTotalTokens: 100,
-    };
-    const { initialModelMessages, roundReplacements } = await prepareInitialMessages(
-      messages,
-      compactionMap,
-      deps,
-      checkpoint,
-    );
+    });
 
     // R2 应有 candidate（R3 也可能；R4 受 K_RECENT 保护）
     const r2Cand = roundReplacements.find((c) => c.roundIndex === 1);
     expect(r2Cand).toBeDefined();
 
     // 模拟 replayAllUI 入口：raw stepMessages → UIMessage[]
-    const ui = toUIMessages(initialModelMessages);
+    const ui = toUIMessages(modelMessages);
     const beforeLen = ui.length;
 
     // 应用 R2 candidate
@@ -359,21 +369,13 @@ describe("cross-loop byte-identity 不变量", () => {
     const compactionMap = createCompactionMap(5);
     const deps = createDeps(100_000);
 
-    const checkpoint: CompactionCheckpoint = {
-      compactedRounds: { summarized: 1, dropped: 0 }, // R1 summary
-      compactedToolIds: [],
-      compactedStageIds: [],
+    const messagesWithBoundary = insertBoundary(messages, [{ assistantId: "a1", status: "summary" }]);
+    const { modelMessages, roundReplacements } = await prepareRoundMessages(messagesWithBoundary, compactionMap, deps, {
       lastStepTotalTokens: 100,
-    };
-    const { initialModelMessages, roundReplacements } = await prepareInitialMessages(
-      messages,
-      compactionMap,
-      deps,
-      checkpoint,
-    );
+    });
     expect(roundReplacements.length).toBeGreaterThanOrEqual(2); // 至少 R2, R3 可压
 
-    const ui = toUIMessages(initialModelMessages);
+    const ui = toUIMessages(modelMessages);
     const after = applyRoundReplacements(ui, roundReplacements, roundReplacements.length);
 
     // 长度不变（每个 candidate 都 1:1 替换，不挤压数组）

@@ -1,6 +1,6 @@
 import type { StreamTextResult, TextStreamPart, ToolSet } from "ai";
 
-import { AgentStateKey, DataPartEvent, type AssistantMetadata } from "@zapvol/common";
+import { AgentStateKey, asUIMessages, DataPartEvent, type AssistantMetadata } from "@zapvol/common";
 
 import type { UIStreamParams } from "./types";
 
@@ -20,7 +20,8 @@ export function toUIMessageStream(
   let firstTokenAt: number | undefined;
 
   return agentStream.toUIMessageStream({
-    originalMessages: messages,
+    // meta role(压缩标记 compact_boundary)是 zapvol 内部记账,不进 AI SDK 的 originalMessages
+    originalMessages: asUIMessages(messages),
     generateMessageId: () => assistantMessageId,
     messageMetadata: ({ part }: { part: TextStreamPart<ToolSet> }): AssistantMetadata | undefined => {
       // Track first model output (text, reasoning, or tool call)

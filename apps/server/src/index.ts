@@ -39,6 +39,7 @@ import { createCreditRepository } from "@/repositories/credit-repository";
 import { createSkillRepository } from "@/repositories/skill-repository";
 import { createTaskRepository } from "@/repositories/task-repository";
 import adminRoute from "@/routes/admin";
+import adminCompactionRoute from "@/routes/admin-compaction";
 import adminQueuesRoute from "@/routes/admin-queues";
 import agentRoute from "@/routes/agents";
 import aiTextRoute from "@/routes/ai-text";
@@ -109,8 +110,33 @@ skillRegistry.configure({
   logger,
 });
 
-// Pre-warm system skills so the first agent round doesn't pay R2 latency.
-void skillRegistry.init({ kind: "system" });
+// Pre-warm system skills so the first agent round doesn't pay R2 latency,
+// then reconcile R2 → `system_skill_setting` so the admin list (which reads
+// the DB mirror) catches up to anything CI / rclone published out-of-band
+// since the last boot. Failures are swallowed — admin can always click
+// "Refresh" in the UI to retry.
+void (async () => {
+  await skillRegistry.init({ kind: "system" });
+  try {
+    const metas = await skillRegistry.listMetas({ kind: "system" }, { fresh: true });
+    await skillRepoForFlags.reconcileSystemSkills(
+      metas.map((m) => ({
+        name: m.name,
+        description: m.description,
+        descriptionZh: m.descriptionZh ?? null,
+        minTier: m.minTier ?? null,
+        uploadedBy: null,
+      })),
+    );
+    logger.info("skill.boot_reconciled", { count: metas.length });
+  } catch (err) {
+    logger.warn(
+      "skill.boot_reconcile_failed",
+      { error: err instanceof Error ? err.message : String(err) },
+      "system skill mirror reconcile failed at boot",
+    );
+  }
+})();
 
 const app = new Hono<AppEnv>();
 const { injectWebSocket, upgradeWebSocket } = createNodeWebSocket({ app });
@@ -280,6 +306,7 @@ app.route("/api/upload", uploadRoute);
 app.route("/api/agents", agentRoute);
 app.route("/api/ai", aiTextRoute);
 app.route("/api/admin", adminRoute);
+app.route("/api/admin/compaction", adminCompactionRoute);
 app.route("/api/browser-extension", browserExtensionRoute);
 app.route("/api/kanban", kanbanRoute);
 app.route(
@@ -317,6 +344,9 @@ async function shutdown(signal: string): Promise<void> {
     teamMemberReaper.stop();
     await scheduleSubsystem.stop();
     await nudgeSubsystem.stop();
+    // Flush in-memory compaction audit buffer to DB before exit.
+    // Without this, pending events accumulated in the < 200ms flush window are lost.
+    await taskOrchestrator.shutdown();
     await new Promise<void>((resolve, reject) => {
       server.close((err) => (err ? reject(err) : resolve()));
     });

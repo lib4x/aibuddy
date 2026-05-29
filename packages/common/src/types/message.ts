@@ -23,12 +23,17 @@ export interface MessageCompaction {
 }
 
 /**
- * 消息返回数据（API 返回）
+ * 消息返回数据(API 返回)
+ *
+ * role:
+ *   user / assistant —— 对话流主体
+ *   meta             —— zapvol 内部记账(目前只有压缩标记 compact_boundary subtype);不进 LLM 入参,
+ *                       UI 路径默认在 repository 层过滤;backend agent loop 走 loadAllMessages 拿全量
  */
 export interface MessageData {
   id: string;
   taskId: string;
-  role: "user" | "assistant";
+  role: "user" | "assistant" | "meta";
   parts: any[];
   metadata?: any;
   compaction?: MessageCompaction | null;

@@ -42,7 +42,7 @@ export interface CompactResult {
 }
 
 /**
- * compact 钩子的上下文——由压缩层（tiers/tool / round-precompact）从 CompactionDeps 拼装后传入。
+ * compact 钩子的上下文 —— 由压缩层(tool-compact / round-precompact)从 CompactionDeps 拼装后传入。
  *
  * 允许 compactor 调用 LLM（createModel + compactionModelId + 可选 fallback）或落日志。
  * 工具可选择忽略 ctx，做纯结构化压缩（向后兼容）。
@@ -86,4 +86,25 @@ export interface ServerToolConfig<TInput extends z.ZodTypeAny = z.ZodTypeAny, TO
     hint: CompactHint,
     ctx: CompactContext,
   ) => Promise<CompactResult | undefined> | CompactResult | undefined;
+  /**
+   * 资源去重(Tier C1)钩子 —— 声明这次 tool call 操作的资源标识。
+   *
+   * 同 round 内对同一 resourceKey 的多次调用,旧 raw 被新的覆盖,旧 entry 替换为
+   * `SUPERSEDED_TOOL_OUTPUT` 占位。**信息零损失**(旧版本已被新版本完全替代),
+   * 节省比远高于 LLM 压缩。
+   *
+   * - 返回 string  → 参与去重(同 key 旧 entry 全 placeholder 化)
+   * - 返回 null    → 不参与(默认行为,跳过 C1)
+   *
+   * 工具组(一个 config 多个 tool,如 filesystem)按 `toolName` 分发即可:
+   * `(toolName, input) => toolName === "read_file" ? \`file:${input.path}\` : null`。
+   *
+   * 适合的工具:read_file / ls / glob —— 同 input 后调结果覆盖前调。
+   * 不适合:write_file / edit_file(有副作用)、grep / web_search(查询语义重要,
+   *        结果不可幂等)、HITL 工具(每次都是新交互)、subagent(每次任务不同)。
+   *
+   * key 设计要点:必须包含**所有影响输出的字段**。read_file 带 offset/limit 时
+   * `file:${path}:${offset}-${limit}` 才正确 —— 不同范围不是同一份内容。
+   */
+  resourceKey?: (toolName: string, input: z.infer<TInput>) => string | null;
 }
