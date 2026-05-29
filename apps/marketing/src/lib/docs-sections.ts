@@ -6,7 +6,7 @@
 //   - layouts/DocsLayout.astro                — header tabs, sidebar filter
 
 export type Lang = "en" | "zh-cn";
-export type TabKey = "app" | "bua" | "harness" | "ai-sdk" | "skills" | "business" | "practices";
+export type TabKey = "app" | "bua" | "harness" | "ai-sdk" | "skills" | "business" | "practices" | "research";
 
 export interface TabMeta {
   key: TabKey;
@@ -28,10 +28,12 @@ export interface TabMeta {
  *   [Universals cluster — applies to any project]
  *     - business:  commercialization concerns applicable to any LLM agent product
  *     - practices: industry coding practices Zapvol follows
+ *     - research:  interpretations of external LLM-agent publications, mapped back to system decisions
  *
  * Rationale: most readers enter via the product (app + bua), then either drill down into foundations
- * (harness → ai-sdk → skills, abstract to concrete) or step out to cross-cutting universals (business, practices).
- * Foundations are abstract-first (harness theory before the specific framework that implements it) — architect mindset.
+ * (harness → ai-sdk → skills, abstract to concrete) or step out to cross-cutting universals (business, practices,
+ * research). Foundations are abstract-first (harness theory before the specific framework that implements it) —
+ * architect mindset.
  */
 export const DOCS_TABS: TabMeta[] = [
   { key: "app", label: { en: "App", "zh-cn": "App" } },
@@ -41,6 +43,7 @@ export const DOCS_TABS: TabMeta[] = [
   { key: "skills", label: { en: "Skills", "zh-cn": "Skills" } },
   { key: "business", label: { en: "Business", "zh-cn": "商业" } },
   { key: "practices", label: { en: "Practices", "zh-cn": "实践" } },
+  { key: "research", label: { en: "Research", "zh-cn": "智能体研究" } },
 ];
 
 export interface SectionMeta {
@@ -278,6 +281,101 @@ export const DOCS_SECTIONS: SectionMeta[] = [
     },
     iconInner:
       '<rect width="18" height="18" x="3" y="3" rx="2"/><path d="M3 9h18"/><path d="M3 15h18"/><path d="M9 3v18"/><path d="M15 3v18"/>',
+  },
+  {
+    key: "overview",
+    tab: "research",
+    order: 19,
+    label: { en: "Overview & Paradigms", "zh-cn": "演化与范式概览" },
+    description: {
+      en: "Planned — agent definition, history survey, paradigm map across the LLM-agent research field.",
+      "zh-cn": "规划中 —— agent 定义演化、history survey、paradigm 全景图。",
+    },
+    iconInner:
+      '<path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/>',
+  },
+  {
+    key: "paradigms",
+    tab: "research",
+    order: 20,
+    label: { en: "Execution Paradigms", "zh-cn": "执行范式" },
+    description: {
+      en: "Papers on agent execution paradigms — ReAct, Pre-Act, Reflexion, Tree-of-Thought, Plan-and-Solve.",
+      "zh-cn": "Agent 执行范式相关论文 —— ReAct、Pre-Act、Reflexion、Tree-of-Thought、Plan-and-Solve。",
+    },
+    iconInner:
+      '<rect width="8" height="8" x="3" y="3" rx="2"/><path d="M7 11v4a2 2 0 0 0 2 2h4"/><rect width="8" height="8" x="13" y="13" rx="2"/>',
+  },
+  {
+    key: "memory",
+    tab: "research",
+    order: 21,
+    label: { en: "Memory & Retrieval", "zh-cn": "记忆与检索" },
+    description: {
+      en: "Planned — papers on memory architectures and retrieval for LLM agents (RAG, MemGPT, episodic memory).",
+      "zh-cn": "规划中 —— LLM agent 记忆架构与检索相关论文（RAG、MemGPT、episodic memory）。",
+    },
+    iconInner:
+      '<path d="M12 5a3 3 0 1 0-5.997.125 4 4 0 0 0-2.526 5.77 4 4 0 0 0 .556 6.588A4 4 0 1 0 12 18Z"/><path d="M12 5a3 3 0 1 1 5.997.125 4 4 0 0 1 2.526 5.77 4 4 0 0 1-.556 6.588A4 4 0 1 1 12 18Z"/>',
+  },
+  {
+    key: "context",
+    tab: "research",
+    order: 22,
+    label: { en: "Context Engineering", "zh-cn": "上下文工程" },
+    description: {
+      en: "Papers on context engineering for LLM agents — compression, attention limits, lost-in-the-middle.",
+      "zh-cn": "LLM agent 上下文工程相关论文 —— context compression、attention 上限、Lost in the Middle。",
+    },
+    iconInner:
+      '<path d="m15 15 6 6"/><path d="m15 9 6-6"/><path d="M21 16.2V21h-4.8"/><path d="M21 7.8V3h-4.8"/><path d="M3 16.2V21h4.8"/><path d="m3 21 6-6"/><path d="M3 7.8V3h4.8"/><path d="m9 9-6-6"/>',
+  },
+  {
+    key: "tool-use",
+    tab: "research",
+    order: 23,
+    label: { en: "Tool Use", "zh-cn": "工具使用" },
+    description: {
+      en: "Planned — papers on tool selection, tool learning, and tool composition (Toolformer, Gorilla).",
+      "zh-cn": "规划中 —— LLM agent 工具选择、工具学习、工具组合相关论文（Toolformer、Gorilla）。",
+    },
+    iconInner:
+      '<path d="M19.439 7.85c-.049.322.059.648.289.878l1.568 1.568c.47.47.706 1.087.706 1.704s-.235 1.233-.706 1.704l-1.611 1.611a.98.98 0 0 1-.837.276c-.47-.07-.802-.48-.968-.925a2.501 2.501 0 1 0-3.214 3.214c.446.166.855.497.925.968a.979.979 0 0 1-.276.837l-1.61 1.61a2.404 2.404 0 0 1-1.705.707 2.402 2.402 0 0 1-1.704-.706l-1.568-1.568a1.026 1.026 0 0 0-.877-.29c-.493.074-.84.504-1.02.968a2.5 2.5 0 1 1-3.237-3.237c.464-.18.894-.527.967-1.02a1.026 1.026 0 0 0-.289-.877l-1.568-1.568A2.402 2.402 0 0 1 2 12c0-.617.236-1.234.706-1.704L4.23 8.77a.98.98 0 0 1 .837-.276c.47.07.802.48.968.925a2.501 2.501 0 1 0 3.214-3.214c-.446-.166-.855-.497-.925-.968a.979.979 0 0 1 .276-.837l1.61-1.61a2.402 2.402 0 0 1 1.705-.707c.617 0 1.234.236 1.704.706l1.568 1.568c.23.23.556.338.877.29.493-.074.84-.504 1.02-.968a2.5 2.5 0 1 1 3.237 3.237c-.464.18-.894.527-.967 1.02Z"/>',
+  },
+  {
+    key: "protocols",
+    tab: "research",
+    order: 24,
+    label: { en: "Communication Protocols", "zh-cn": "通信协议" },
+    description: {
+      en: "Planned — papers on agent communication protocols (MCP, A2A, function calling evolution).",
+      "zh-cn": "规划中 —— agent 通信协议相关论文（MCP、A2A、function calling 演化）。",
+    },
+    iconInner:
+      '<rect x="16" y="16" width="6" height="6" rx="1"/><rect x="2" y="16" width="6" height="6" rx="1"/><rect x="9" y="2" width="6" height="6" rx="1"/><path d="M5 16v-3a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v3"/><path d="M12 12V8"/>',
+  },
+  {
+    key: "training",
+    tab: "research",
+    order: 25,
+    label: { en: "Training & RL", "zh-cn": "训练方法" },
+    description: {
+      en: "Planned — papers on training methods for LLM agents (RLHF, DPO, Agentic-RL, process reward models).",
+      "zh-cn": "规划中 —— LLM agent 训练方法相关论文（RLHF、DPO、Agentic-RL、process reward model）。",
+    },
+    iconInner:
+      '<path d="M21.42 10.922a1 1 0 0 0-.019-1.838L12.83 5.18a2 2 0 0 0-1.66 0L2.6 9.08a1 1 0 0 0 0 1.832l8.57 3.908a2 2 0 0 0 1.66 0z"/><path d="M22 10v6"/><path d="M6 12.5V16a6 3 0 0 0 12 0v-3.5"/>',
+  },
+  {
+    key: "evaluation",
+    tab: "research",
+    order: 26,
+    label: { en: "Evaluation", "zh-cn": "评估" },
+    description: {
+      en: "Planned — papers on agent evaluation methodology and benchmarks (SWE-bench, WebArena, GAIA).",
+      "zh-cn": "规划中 —— agent 评估方法与 benchmark 相关论文（SWE-bench、WebArena、GAIA）。",
+    },
+    iconInner: '<path d="m12 14 4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/>',
   },
 ];
 

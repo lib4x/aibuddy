@@ -47,20 +47,22 @@ resume buffer (Redis-hosted, phase ⑤ writes, later requests read).
 Key objects that flow between phases. Understanding what they contain and why they exist makes the phase breakdown
 easier to follow.
 
-#### `CompactionCheckpoint` — compression save point
+#### `CompactionCheckpoint` — cross-round token + in-progress snapshot
 
-The complete three-layer compression state at a point in time, 4 fields that must move together:
+Two fields that survive across rounds (round-level compaction state itself moved into a `compact_boundary` meta message
+inline in the message stream — see [compaction](/docs/en/agent/compaction)):
 
-- `compactedRounds` — round-layer partition `{ summarized, dropped }` (counted from oldest)
-- `compactedToolIds` — tool-layer truncated `toolCallId` list
-- `compactedStageIds` — stage-layer applied `anchorToolCallId` list
-- `lastStepTotalTokens?` — LLM-measured total context tokens (`undefined` on first round, meaning "no prior
-  measurement")
+- `lastStepTotalTokens?` — LLM-measured `step.usage.totalTokens` from the last step (`undefined` on first round). Anchor
+  for next round's inputTokens estimation.
+- `inProgressRound?` — `{ toolCompactions, activatedExtraRounds }` — present only during HITL pause to preserve
+  in-progress tool-map and Cr activation count across loop boundaries. Cleared on natural round completion.
 
-**Lifecycle**: at round end, `captureCheckpoint()` captures the 3 indices, then the orchestrator adds
-`lastStepTotalTokens` (from the last step's `usage.totalTokens`). All 4 fields are written atomically to `TaskMetadata`
-by `finalizeRound`. At the start of the next round, `loadTaskData` loads it so `prepareInitialMessages` can eagerly
-restore state. First-round tasks use the frozen `EMPTY_COMPACTION_CHECKPOINT`.
+**Lifecycle**: at stream `onFinish`, `captureCheckpoint()` produces a snapshot containing `inProgressRound` (always) and
+`newBoundary` (when the round added new compactions vs the previous boundary). `finalizeRound` then writes
+`lastStepTotalTokens` + `inProgressRound` into `task.metadata` and appends a new `compact_boundary` meta message into
+`task_message` when `newBoundary` is non-null. The next round's `loadTaskData` reconstructs the checkpoint from
+`task.metadata`; `prepareRoundMessages` derives prefix shape by scanning the message stream backward for the most recent
+compact boundary. First-round tasks use `EMPTY_COMPACTION_CHECKPOINT` (both fields undefined).
 
 #### `ExecutionSession` — cross-callback mutable state
 
@@ -101,7 +103,7 @@ server or desktop. Context encapsulates platform differences (sandbox type, writ
 
 #### `CompactionDeps` — compression infrastructure
 
-Shared dependency bundle for three-layer compression (round / tool / stage):
+Shared dependency bundle for C0-C6 compaction stages:
 
 - `taskId` + `storage` (sandbox read/write cache)
 - `createModel` (builds the compression LLM)
@@ -150,8 +152,8 @@ Hand-off to phase ③:
 - **`uiMessages`** — full conversation history from DB, the context the agent reasons over
 - **`compactionMap`** — `Map<assistantMsgId, MessageCompaction>`: per-round compression artifacts (round summaries,
   token counts, offload paths) that enable round degradation
-- **`checkpoint`** — previous round's end-state snapshot (context tokens + three compaction indices); lets
-  `prepareInitialMessages` eagerly restore the exact compression state before the new round begins
+- **`checkpoint`** — previous round's end-state snapshot (context tokens + the compaction state snapshot); lets
+  `prepareRoundMessages` eagerly restore the exact compression state before the new round begins
 - **root `sandbox`** — filesystem + shell execution environment for agent tools; kept as a local, not on session
 - **empty `ExecutionSession`** — cross-callback mutable state carrier; populated by phase ③, read by phase ④
 
@@ -186,14 +188,14 @@ Runs inside `onFinish` after the SSE stream fully drains.
 1. **Snapshot end-state** — call the stored accessor exactly once, collapsing live compactor state into a plain
    `CompactionCheckpoint` object. Clear the accessor immediately (makes the streaming object graph GC-eligible).
 2. **Destructure session** — copy fields into locals so each background-job closure captures only what it uses.
-3. **Persist round** — `finalizeRound` writes the assistant message + round metadata + three compaction indices.
+3. **Persist round** — `finalizeRound` writes the assistant message + round metadata + the compaction state snapshot.
 4. **Enqueue background jobs** — compaction summary, credit consumption, resource indexing, memory extraction.
 5. **Save execution records** — written inline (not background) because the admin UI needs them immediately.
 
 Hand-off to phase ⑤:
 
-- **`CompactionCheckpoint` snapshot persisted** — three compaction indices + `lastStepTotalTokens` written atomically to
-  `TaskMetadata`; next round's `prepareInitialMessages` uses them to restore state
+- **`CompactionCheckpoint` snapshot persisted** — the compaction state snapshot + `lastStepTotalTokens` written
+  atomically to `TaskMetadata`; next round's `prepareRoundMessages` uses them to restore state
 - **4 background jobs enqueued** — fire-and-forget via JobQueue
 
 #### ⑤ Cleanup & resume

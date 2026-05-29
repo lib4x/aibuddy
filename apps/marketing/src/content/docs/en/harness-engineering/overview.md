@@ -1,10 +1,9 @@
 ---
 title: Overview
-description:
-  ? Anthropic's engineering writings from 2024–2026 keep pointing at one judgment — an agent's performance bottleneck
-    isn't the model, it's the harness around it. This piece traces that thesis, and how it evolved from a broad
-    "everything outside the model" into three decoupled components
-  : Session, Harness, Sandbox.
+description: >-
+  Anthropic's engineering writings from 2024–2026 keep pointing at one judgment — an agent's performance bottleneck
+  isn't the model, it's the harness around it. This piece traces that thesis, and how it evolved from a broad
+  "everything outside the model" into three decoupled components — Session, Harness, Sandbox.
 lang: en
 order: 1
 ---

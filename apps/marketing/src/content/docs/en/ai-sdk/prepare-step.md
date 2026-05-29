@@ -301,6 +301,6 @@ perceptible latency — a 20-step task adds 4+ seconds.
 
 **Zapvol landing reference**
 
-- [Context Compaction](/docs/en/agent/compaction) — three-tier compaction built on `prepareStep`
+- [Context Compaction](/docs/en/agent/compaction) — C0-C6 ladder compaction built on `prepareStep`
 - [Tool Search](/docs/en/agent/tool-search) — dynamic `activeTools` filtering via `prepareStep`
 - `packages/backend/src/agent/agent-stream.ts` — assembly location for the `prepareStep` implementation

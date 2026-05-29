@@ -42,18 +42,21 @@ resume buffer（Redis 托管，阶段 ⑤ 写入、后续请求读取）。
 
 阶段间流动的关键对象。先了解它们"是什么 + 里面有什么"，再看各阶段如何构建和消费它们。
 
-#### `CompactionCheckpoint` — 压缩存档点
+#### `CompactionCheckpoint` — 跨轮 token + 进行中快照
 
-三层压缩的完整状态，4 个字段原子描述同一个时间点：
+仅保留两个跨轮字段（round 层压缩态本身已迁移到消息流中的 `compact_boundary` meta 消息 —— 详见
+[压缩系统](/docs/zh-cn/agent/compaction)）：
 
-- `compactedRounds` — round 层分区 `{ summarized, dropped }`（从最旧起连续计数）
-- `compactedToolIds` — tool 层实际截断的 `toolCallId` 列表
-- `compactedStageIds` — stage 层实际应用摘要的 `anchorToolCallId` 列表
-- `lastStepTotalTokens?` — LLM 实测的上下文 token 总量（首轮为 `undefined`，表示无先前测量值）
+- `lastStepTotalTokens?` — 上一步 LLM 实测的 `step.usage.totalTokens`（首轮为
+  `undefined`）。下一轮 inputTokens 估算的精确锚点。
+- `inProgressRound?` — `{ toolCompactions, activatedExtraRounds }` —— 仅 HITL
+  pause 期间存在，跨 loop 保留在途的 tool-map 和 Cr 激活数。round 自然完成时清空。
 
-**生命周期**：每轮结束时由 `captureCheckpoint()` 捕获 3 个 index，再由 orchestrator 补上 `lastStepTotalTokens`
-（从最后一步 `usage.totalTokens` 读取），4 个字段原子写入 `TaskMetadata`。下一轮开头由 `loadTaskData` 内部加载，供
-`prepareInitialMessages` eager 还原。首轮使用冻结的 `EMPTY_COMPACTION_CHECKPOINT`。
+**生命周期**：stream `onFinish` 时由 `captureCheckpoint()` 产生快照，包含 `inProgressRound`（始终）和
+`newBoundary`（当本轮相比上次压缩标记有新增压缩时）。`finalizeRound` 将 `lastStepTotalTokens` + `inProgressRound` 写入
+`task.metadata`，并在 `newBoundary` 非空时 append 一条 `compact_boundary` meta 消息到 `task_message`。下一轮
+`loadTaskData` 从 `task.metadata` 重建 checkpoint；`prepareRoundMessages`
+通过倒序扫描消息流找到最近的压缩标记派生 prefix 形态。首轮使用 `EMPTY_COMPACTION_CHECKPOINT`（两个字段都 undefined）。
 
 #### `ExecutionSession` — 跨回调可变状态
 
@@ -93,7 +96,7 @@ Agent 执行期间的 per-call 环境，由 `zapvolContextSchema.parse()` 创建
 
 #### `CompactionDeps` — 压缩基础设施
 
-三层压缩（round / tool / stage）共用的依赖包：
+C0-C6 压缩各级共用的依赖包：
 
 - `taskId` + `storage`（sandbox 读写缓存）
 - `createModel`（构建压缩用 LLM）
@@ -130,7 +133,7 @@ Agent 执行期间的 per-call 环境，由 `zapvolContextSchema.parse()` 创建
    接收阶段 ①② 已获取的 metadata，避免冗余 DB 查询。返回对话历史、压缩工件映射、新 assistant message
    ID、续传句柄、以及完整构建好的 `CompactionCheckpoint`。
 2. **构建 `CompactionCheckpoint`** —— 封装在 `loadTaskData` 内部。四个必须同生共死的字段（context
-   token 数 + 三层压缩 index）。首轮任务使用冻结的 `EMPTY_COMPACTION_CHECKPOINT` 常量。
+   token 数 + 压缩状态快照）。首轮任务使用冻结的 `EMPTY_COMPACTION_CHECKPOINT` 常量。
 3. **创建根沙箱** —— `new NodeSandbox(taskId)`，作为局部变量（不放 session）。
 4. **初始化 `ExecutionSession`** —— 字段极少：`abortController`、`streamStartedAt`、空
    `stepUsages`。不放 sandbox、不放 runResult、不放任何还没发生的状态。
@@ -140,7 +143,7 @@ Agent 执行期间的 per-call 环境，由 `zapvolContextSchema.parse()` 创建
 - **`uiMessages`** —— DB 中的完整对话历史，Agent 推理的上下文
 - **`compactionMap`** —— `Map<assistantMsgId, MessageCompaction>`：每轮的压缩工件（round
   summary、token 数、offload 路径），供轮次降级使用
-- **`checkpoint`** —— 上一轮末态快照（context token 数 + 三层压缩 index）；让 `prepareInitialMessages`
+- **`checkpoint`** —— 上一轮末态快照（context token 数 + 压缩状态快照）；让 `prepareRoundMessages`
   在新轮次开始前精确还原上一轮的压缩状态
 - **根 `sandbox`** —— Agent 工具的文件系统 + shell 执行环境；作为局部变量，不放 session
 - **空 `ExecutionSession`** —— 跨回调的可变状态载体；阶段 ③ 填充、阶段 ④ 读取
@@ -165,7 +168,7 @@ Agent 执行期间的 per-call 环境，由 `zapvolContextSchema.parse()` 创建
 
 - **`ZapvolContext` 已装配** ——
   per-call 运行时环境，打包 writer、sandbox、memory、subagent 定义、team 身份、todos、reminders
-- **`session.captureCheckpoint` 已设** —— 一个方法引用（不是完整 `runResult`），快照三层压缩 index
+- **`session.captureCheckpoint` 已设** —— 一个方法引用（不是完整 `runResult`），快照压缩状态快照
 - **`session.stepUsages` 已累积** —— 每步的 token 用量数据
 
 #### ④ 收尾
@@ -175,14 +178,14 @@ Agent 执行期间的 per-call 环境，由 `zapvolContextSchema.parse()` 创建
 1. **快照末态** —— 调用存下的访问器**一次**，把活的 compactor 状态塌缩成普通 `CompactionCheckpoint`
    对象。立即清空访问器引用（整条流对象图变成 GC 可回收）。
 2. **解构 session** —— 字段复制到局部变量，让每个后台任务闭包只捕获它实际用到的字段。
-3. **持久化本轮** —— `finalizeRound` 写入 assistant message + round metadata + 三层压缩 index。
+3. **持久化本轮** —— `finalizeRound` 写入 assistant message + round metadata + 压缩状态快照。
 4. **派发后台任务** —— compaction summary、credit consume、resource index、memory extract。
 5. **保存执行记录** —— 同步写入（**不**走后台）—— admin UI 需要立刻展示。
 
 交接给阶段 ⑤：
 
-- **`CompactionCheckpoint` 快照已持久化** —— 三层压缩 index + `lastStepTotalTokens` 原子写入 `TaskMetadata`；下一轮的
-  `prepareInitialMessages` 据此还原状态
+- **`CompactionCheckpoint` 快照已持久化** —— 压缩状态快照 + `lastStepTotalTokens` 原子写入 `TaskMetadata`；下一轮的
+  `prepareRoundMessages` 据此还原状态
 - **4 个后台任务已派发** —— 通过 JobQueue fire-and-forget
 
 #### ⑤ 清理与恢复

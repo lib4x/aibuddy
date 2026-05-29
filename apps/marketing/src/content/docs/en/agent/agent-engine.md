@@ -23,19 +23,19 @@ layer.
 
 The agent engine is composed of several subsystems, each documented in its own page:
 
-| Subsystem              | Description                                                                                    | Deep Dive                                            |
-| ---------------------- | ---------------------------------------------------------------------------------------------- | ---------------------------------------------------- |
-| Sandbox                | Multi-provider execution environment — Node / Daytona / E2B + capability filtering             | [Sandbox →](/docs/en/agent/sandbox)                  |
-| Prompt System          | 4-layer prompt assembly (policy → memory → tools → environment)                                | [Prompt System →](/docs/en/agent/prompt-system)      |
-| Tool Registry          | Self-describing tool configs with capability filtering, compaction hooks, dynamic MCP dispatch | [Tool Registry →](/docs/en/agent/tools)              |
-| MCP Integration        | Model Context Protocol runtime tool bridging + credential scoping                              | [MCP Integration →](/docs/en/agent/mcp)              |
-| Context Compaction     | Three-tier progressive compression (round degradation → tool truncation → LLM summarization)   | [Context Compaction →](/docs/en/agent/compaction)    |
-| Memory System          | Cross-session persistent memory — explicit save + background auto-extraction                   | [Memory System →](/docs/en/agent/memory-system)      |
-| Streaming Architecture | Data part protocol + dual transport (SSE default / WebSocket opt-in) + Redis-backed SSE resume | [Streaming Architecture →](/docs/en/agent/streaming) |
-| Planning               | `write_todos` planning tool with server-side invariant enforcement                             | [Planning →](/docs/en/agent/write-todos)             |
-| Skill Loading          | `view_skill(name, path?)` on-demand SKILL.md / L3 resource loading per agentskills.io spec     | [Skill Loading →](/docs/en/agent/load-skill)         |
-| Subagents              | `task` tool spawning isolated subagents for parallel delegation                                | [Subagents →](/docs/en/agent/task)                   |
-| Agent Team             | Multi-agent collaboration — shared todo list, member messaging, Team Card UI                   | [Agent Team →](/docs/en/agent/agent-team)            |
+| Subsystem              | Description                                                                                              | Deep Dive                                            |
+| ---------------------- | -------------------------------------------------------------------------------------------------------- | ---------------------------------------------------- |
+| Sandbox                | Multi-provider execution environment — Node / Daytona / E2B + capability filtering                       | [Sandbox →](/docs/en/agent/sandbox)                  |
+| Prompt System          | 4-layer prompt assembly (policy → memory → tools → environment)                                          | [Prompt System →](/docs/en/agent/prompt-system)      |
+| Tool Registry          | Self-describing tool configs with capability filtering, compaction hooks, dynamic MCP dispatch           | [Tool Registry →](/docs/en/agent/tools)              |
+| MCP Integration        | Model Context Protocol runtime tool bridging + credential scoping                                        | [MCP Integration →](/docs/en/agent/mcp)              |
+| Context Compaction     | C0-C6 progressive degradation ladder (resource dedup → tool compression → round summary → drop fallback) | [Context Compaction →](/docs/en/agent/compaction)    |
+| Memory System          | Cross-session persistent memory — explicit save + background auto-extraction                             | [Memory System →](/docs/en/agent/memory-system)      |
+| Streaming Architecture | Data part protocol + dual transport (SSE default / WebSocket opt-in) + Redis-backed SSE resume           | [Streaming Architecture →](/docs/en/agent/streaming) |
+| Planning               | `write_todos` planning tool with server-side invariant enforcement                                       | [Planning →](/docs/en/agent/write-todos)             |
+| Skill Loading          | `view_skill(name, path?)` on-demand SKILL.md / L3 resource loading per agentskills.io spec               | [Skill Loading →](/docs/en/agent/load-skill)         |
+| Subagents              | `task` tool spawning isolated subagents for parallel delegation                                          | [Subagents →](/docs/en/agent/task)                   |
+| Agent Team             | Multi-agent collaboration — shared todo list, member messaging, Team Card UI                             | [Agent Team →](/docs/en/agent/agent-team)            |
 
 The sections that follow are organized in three groups: **inputs to the model** (prompt, tools, MCP, skills), **state
 management** (memory, compaction), and **output** (streaming).
@@ -62,12 +62,13 @@ a stream.
 
 Four internal steps:
 
-1. **Prepare initial messages** (`prepareInitialMessages`) — Based on the `CompactionCheckpoint`, performs three-layer
-   eager restoration (round status recovery → tool truncation restoration → stage summary restoration), outputting
-   LLM-ready `ModelMessage[]` + runtime Cr candidate pool `roundReplacements`.
+1. **Round entry message prep** (`prepareRoundMessages`) — Scans backward for the most recent `compact_boundary` marker,
+   derives each round's raw/summary/dropped status via `deriveFromBoundary`, and when over the trigger appends new
+   compaction via `applyCompressionPolicy`. Outputs `ModelMessage[]` + Cr runtime candidate pool `roundReplacements` +
+   `setupCompactedRounds` (used at round end to write the new boundary).
 2. **Build agent** (`agentFactory.create`) — Assembles model + [4-layer system prompt](/docs/en/agent/prompt-system) +
    tool set + `prepareStep` callback. `prepareStep` runs before each LLM call: executes
-   [three-tier compaction](/docs/en/agent/compaction), injects reminders, sets cache control.
+   [C0-C6 ladder compaction](/docs/en/agent/compaction), injects reminders, sets cache control.
 3. **Stream execution** (`agent.stream`) — Vercel AI SDK's `ToolLoopAgent` drives the ReAct loop: LLM generates → tool
    executes → result appended → generation continues, until the model calls `complete` or hits the step limit.
    `onStepFinish` accumulates token usage after each step.
@@ -77,7 +78,7 @@ Four internal steps:
 > [AI SDK → Runtime Lifecycle](/docs/en/ai-sdk/lifecycle) and
 > [Message Reference Model](/docs/en/ai-sdk/message-model). 4. **Return result** —
 > `AgentRunResult { agentStream, stepUsages, captureCheckpoint() }`. `captureCheckpoint()` is a module-level closure
-> that snapshots the three compaction indices without pinning the stream object graph.
+> that snapshots the the compaction state snapshot without pinning the stream object graph.
 
 ### State machine
 
@@ -196,20 +197,23 @@ parameters, extraction flow, and security.
 
 ## Context Compaction
 
-![Context Compaction](/docs/images/agent-compaction.svg)
+![C0-C6 compaction ladder](/docs/images/agent-compaction-ladder.svg)
 
-A 20-step agent run can easily reach 100K+ tokens. The compaction system manages this through **three-tier progressive
-compression**:
+A 20-step agent run can easily reach 100K+ tokens. The compaction system manages this through the **C0-C6 ladder**
+(ordered by information loss):
 
-| Tier       | Strategy                                           | Cost                  |
-| ---------- | -------------------------------------------------- | --------------------- |
-| **Tier 0** | Swap raw rounds for pre-computed `RoundSummary`    | O(1) — zero LLM cost  |
-| **Tier 1** | Per-tool semantic truncation via `compact()` hooks | O(n) — per-tool hooks |
-| **Tier 2** | LLM-generated structured summary + R2 offload      | O(n) + LLM call       |
+| Level       | Class                                      | Operation                                                                                                        | Cost               |
+| ----------- | ------------------------------------------ | ---------------------------------------------------------------------------------------------------------------- | ------------------ |
+| **C0**      | User-input sandbox                         | Oversized paste → sandbox file, placeholder substitution                                                         | O(1) — no LLM      |
+| **C1**      | Resource dedup (zero-loss)                 | Older tool output with same `resourceKey` replaced by SUPERSEDED placeholder                                     | O(1) — no LLM      |
+| **C2**      | Tool LLM compression                       | Single tool over threshold → tool's own compactor extracts summary                                               | LLM (cheap model)  |
+| **C3 / C4** | Round primary release / K_RECENT downgrade | Whole round replaced by precomputed `RoundSummary`; K_RECENT-protected rounds only touched after C3 is exhausted | O(1) — precomputed |
+| **C5 / C6** | Drop fallback / throw                      | Oldest tool → placeholder / `ContextLengthError` raised to the main loop                                         | O(1) — terminal    |
 
-Each tier engages only if the previous one freed insufficient tokens. The last tool output is always preserved intact.
-See [Context Compaction](/docs/en/agent/compaction) for the algorithm walkthrough, per-tool truncation strategies, and
-offloading mechanics.
+Only C2 calls an LLM; everything else is O(1) substitution. Each level engages only when the previous one freed
+insufficient tokens. Sandbox files remain accessible via `read_file`. See
+[Context Compaction](/docs/en/agent/compaction) for BUFFER hysteresis, the compaction-boundary mechanism, cache
+strategy, and more.
 
 ---
 

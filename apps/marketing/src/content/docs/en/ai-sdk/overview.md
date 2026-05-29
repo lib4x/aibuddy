@@ -102,6 +102,6 @@ Vercel's docs cover "how to use"; this chapter covers "why this way works". A pr
 ## Further reading
 
 - [Zapvol Agent Engine](/docs/en/agent/agent-engine) — how Zapvol composes AI SDK into its own agent loop
-- [Context Compaction](/docs/en/agent/compaction) — three-tier compression built on `prepareStep`
+- [Context Compaction](/docs/en/agent/compaction) — C0-C6 ladder compaction built on `prepareStep`
 - [Tool Search](/docs/en/agent/tool-search) — dynamic `activeTools` filtering via `prepareStep`
 - [Vercel AI SDK docs](https://ai-sdk.dev/docs) — external reference

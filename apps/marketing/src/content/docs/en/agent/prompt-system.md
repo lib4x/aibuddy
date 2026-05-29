@@ -150,8 +150,11 @@ The four layers compete for the same context window. The budget strategy ensures
 | ----- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | L1    | Fixed size — prompt is static, budget is known at design time                                                                                                                      |
 | L2    | Proportional — grows with enabled tool count but bounded by the tool set size; [Tool Search](/docs/en/agent/tool-search) defers MCP schemas when they exceed 10% of context window |
-| L3    | Elastic — starts small, grows with conversation, compressed by [compaction](/docs/en/agent/compaction) when exceeding 80% of context window                                        |
+| L3    | Elastic — starts small, grows with conversation, compressed by [compaction](/docs/en/agent/compaction) when input approaches the context limit (BUFFER-based trigger)              |
 | L4    | Negligible — always < 500 tokens                                                                                                                                                   |
 
-The compaction system's 80% budget threshold (`BUDGET_RATIO`) leaves 20% headroom for L1 + L2 + L4 + the LLM's output
-generation. This ensures the model always has room to reason and produce tool calls or text output.
+The compaction system uses an explicit BUFFER = `MIN_STEPS_BETWEEN_TRIGGERS × MAX_POST_PRECOMPACT_TOOL_TOKENS` (5 × 8K =
+40K by default). `trigger = W_eff - BUFFER`, leaving room for L1 + L2 + L4 + the LLM's output generation. With a 200K
+window, `trigger ≈ 137K` (~68%); with a 1M window, `trigger ≈ 937K` (~94%). The threshold is no longer a fixed
+percentage — it scales with window size while reserving a "survive N more steps" headroom. See
+[compaction](/docs/en/agent/compaction) for the full budget formula.

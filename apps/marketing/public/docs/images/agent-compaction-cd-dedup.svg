@@ -1,0 +1,116 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 540" font-family="'DM Mono', ui-monospace, monospace">
+  <style>
+    .bg { fill: transparent }
+    .text-primary { fill: #1f2937 }
+    .text-secondary { fill: #6b7280 }
+    .arrow { stroke: #9ca3af }
+    .arrow-head { fill: #9ca3af }
+    .spread { stroke: #d1d5db }
+    .box-tool { fill: #ccfbf1 }
+    .box-warn { fill: #fef3c7 }
+    .box-coord { fill: #fecdd3 }
+    .box-neutral { fill: #f9fafb; stroke: #d1d5db; stroke-width: 0.5 }
+
+    @media (prefers-color-scheme: dark) {
+      .text-primary { fill: #f3f4f6 }
+      .text-secondary { fill: #9ca3af }
+      .arrow { stroke: #6b7280 }
+      .arrow-head { fill: #6b7280 }
+      .spread { stroke: #4b5563 }
+      .box-tool { fill: #042f2e }
+      .box-warn { fill: #451a03 }
+      .box-coord { fill: #4c0519 }
+      .box-neutral { fill: #111827; stroke: #374151 }
+    }
+    [data-theme="dark"] .text-primary { fill: #f3f4f6 }
+    [data-theme="dark"] .text-secondary { fill: #9ca3af }
+    [data-theme="dark"] .arrow { stroke: #6b7280 }
+    [data-theme="dark"] .arrow-head { fill: #6b7280 }
+    [data-theme="dark"] .spread { stroke: #4b5563 }
+    [data-theme="dark"] .box-tool { fill: #042f2e }
+    [data-theme="dark"] .box-warn { fill: #451a03 }
+    [data-theme="dark"] .box-coord { fill: #4c0519 }
+    [data-theme="dark"] .box-neutral { fill: #111827; stroke: #374151 }
+    [data-theme="light"] .text-primary { fill: #1f2937 }
+    [data-theme="light"] .text-secondary { fill: #6b7280 }
+    [data-theme="light"] .arrow { stroke: #9ca3af }
+    [data-theme="light"] .arrow-head { fill: #9ca3af }
+    [data-theme="light"] .spread { stroke: #d1d5db }
+    [data-theme="light"] .box-tool { fill: #ccfbf1 }
+    [data-theme="light"] .box-warn { fill: #fef3c7 }
+    [data-theme="light"] .box-coord { fill: #fecdd3 }
+    [data-theme="light"] .box-neutral { fill: #f9fafb; stroke: #d1d5db; stroke-width: 0.5 }
+  </style>
+
+  <defs>
+    <marker id="arr" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 0 1 L 7 4 L 0 7 z" class="arrow-head"/>
+    </marker>
+  </defs>
+
+  <rect width="900" height="540" class="bg"/>
+
+  <text x="450" y="32" text-anchor="middle" dominant-baseline="central" font-size="16" font-weight="700" class="text-primary">Tier C1 — Resource Dedup (Before / After)</text>
+  <text x="450" y="54" text-anchor="middle" dominant-baseline="central" font-size="11" class="text-secondary">When read_file is called again on the same path, the older toolMap entry's output is replaced with a SUPERSEDED placeholder · zero information loss · O(1)</text>
+
+  <!-- ─────── LEFT: Before step 10 ─────── -->
+  <text x="225" y="92" text-anchor="middle" dominant-baseline="central" font-size="13" font-weight="700" class="text-primary">Before — toolMap after step 7</text>
+
+  <!-- step 3 raw -->
+  <rect x="60" y="116" width="340" height="80" rx="8" class="box-tool"/>
+  <text x="76" y="134" dominant-baseline="central" font-size="11" font-weight="700" class="text-primary">step 3 · toolCallId = "id_3"</text>
+  <text x="76" y="152" dominant-baseline="central" font-size="10" class="text-secondary">type = "tool-read_file"</text>
+  <text x="76" y="168" dominant-baseline="central" font-size="10" class="text-secondary">input = { path: "auth.ts" }</text>
+  <text x="76" y="184" dominant-baseline="central" font-size="10" class="text-secondary">output = { content: "…5 KB raw…" }</text>
+
+  <!-- step 7 edit -->
+  <rect x="60" y="208" width="340" height="60" rx="8" class="box-coord"/>
+  <text x="76" y="226" dominant-baseline="central" font-size="11" font-weight="700" class="text-primary">step 7 · toolCallId = "id_7"</text>
+  <text x="76" y="244" dominant-baseline="central" font-size="10" class="text-secondary">type = "tool-edit_file"  ·  changes auth.ts</text>
+  <text x="76" y="260" dominant-baseline="central" font-size="10" class="text-secondary">resourceKey = null  (write op, not C1)</text>
+
+  <!-- step 10 about to fire -->
+  <rect x="60" y="280" width="340" height="80" rx="8" class="box-warn"/>
+  <text x="76" y="298" dominant-baseline="central" font-size="11" font-weight="700" class="text-primary">step 10 · onToolCallFinish fires</text>
+  <text x="76" y="316" dominant-baseline="central" font-size="10" class="text-secondary">type = "tool-read_file"</text>
+  <text x="76" y="332" dominant-baseline="central" font-size="10" class="text-secondary">input = { path: "auth.ts" }  ←  same path</text>
+  <text x="76" y="348" dominant-baseline="central" font-size="10" class="text-secondary">newKey = "file:auth.ts:0-500"</text>
+
+  <!-- ─── arrow across ─── -->
+  <line x1="410" y1="265" x2="495" y2="265" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
+  <text x="452" y="252" text-anchor="middle" dominant-baseline="central" font-size="10" font-weight="700" class="text-primary">C1 scan</text>
+  <text x="452" y="278" text-anchor="middle" dominant-baseline="central" font-size="9" class="text-secondary">match by resourceKey</text>
+
+  <!-- ─────── RIGHT: After step 10 ─────── -->
+  <text x="685" y="92" text-anchor="middle" dominant-baseline="central" font-size="13" font-weight="700" class="text-primary">After — toolMap after step 10</text>
+
+  <!-- step 3 placeholder -->
+  <rect x="510" y="116" width="340" height="80" rx="8" class="box-neutral"/>
+  <text x="526" y="134" dominant-baseline="central" font-size="11" font-weight="700" class="text-primary">step 3 · id_3  →  SUPERSEDED</text>
+  <text x="526" y="152" dominant-baseline="central" font-size="10" class="text-secondary">type = "tool-read_file"  (unchanged)</text>
+  <text x="526" y="168" dominant-baseline="central" font-size="10" class="text-secondary">input = { path: "auth.ts" }  (preserved)</text>
+  <text x="526" y="184" dominant-baseline="central" font-size="10" class="text-secondary">output = { superseded: true, text: "[…]" }</text>
+
+  <!-- step 7 unchanged -->
+  <rect x="510" y="208" width="340" height="60" rx="8" class="box-coord"/>
+  <text x="526" y="226" dominant-baseline="central" font-size="11" font-weight="700" class="text-primary">step 7 · id_7  (unchanged)</text>
+  <text x="526" y="244" dominant-baseline="central" font-size="10" class="text-secondary">edit_file is write op; out of C1 scope</text>
+  <text x="526" y="260" dominant-baseline="central" font-size="10" class="text-secondary">no dedup possible (resourceKey = null)</text>
+
+  <!-- step 10 raw -->
+  <rect x="510" y="280" width="340" height="80" rx="8" class="box-tool"/>
+  <text x="526" y="298" dominant-baseline="central" font-size="11" font-weight="700" class="text-primary">step 10 · id_10  →  raw (new)</text>
+  <text x="526" y="316" dominant-baseline="central" font-size="10" class="text-secondary">type = "tool-read_file"</text>
+  <text x="526" y="332" dominant-baseline="central" font-size="10" class="text-secondary">input = { path: "auth.ts" }</text>
+  <text x="526" y="348" dominant-baseline="central" font-size="10" class="text-secondary">output = { content: "…5 KB new version…" }</text>
+
+  <!-- Savings band -->
+  <rect x="60" y="392" width="790" height="60" rx="8" class="box-tool"/>
+  <text x="80" y="410" dominant-baseline="central" font-size="11" font-weight="700" class="text-primary">Net savings</text>
+  <text x="80" y="430" dominant-baseline="central" font-size="10" class="text-secondary">step 3 raw  ~5 KB  →  placeholder  ~50 B  ≈  99% saved · no LLM call · input preserved so LLM still knows what was queried.</text>
+  <text x="80" y="446" dominant-baseline="central" font-size="9" class="text-secondary">For comparison: C2 LLM compression of the same 5 KB → ~1.5 KB ≈ 70% saved.  C1 saves ~10× more, at zero LLM cost.</text>
+
+  <text x="450" y="478" text-anchor="middle" dominant-baseline="central" font-size="10" class="text-secondary">resourceKey is per-tool declared:  read_file → `file:${path}:${offset}-${limit}`  ·  ls → `ls:${path}:${recursive}`  ·  glob → `glob:${pattern}:${maxResults}`</text>
+  <text x="450" y="498" text-anchor="middle" dominant-baseline="central" font-size="10" class="text-secondary">write_file / edit_file / grep / shell / HITL → resourceKey returns null → not dedup'd (side-effects or query-time-dependent)</text>
+  <text x="450" y="520" text-anchor="middle" dominant-baseline="central" font-size="9" class="text-secondary">Phase R replay needs zero changes — `applyToolRestoration` consumes toolMap; placeholder entries surface naturally in the prefix.</text>
+</svg>

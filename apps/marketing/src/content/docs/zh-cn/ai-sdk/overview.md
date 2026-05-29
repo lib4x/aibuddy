@@ -91,6 +91,6 @@ Vercel 官方文档覆盖"怎么用"，本章覆盖"为什么这样用才对"。
 ## 延伸阅读
 
 - [Zapvol Agent Engine](/docs/zh-cn/agent/agent-engine) — Zapvol 如何组合 AI SDK 构建自己的 agent 循环
-- [Context Compaction](/docs/zh-cn/agent/compaction) — 基于 `prepareStep` 实现的三级压缩
+- [Context Compaction](/docs/zh-cn/agent/compaction) — 基于 `prepareStep` 实现的C0-C6 阶梯压缩
 - [Tool Search](/docs/zh-cn/agent/tool-search) — 基于 `prepareStep` 的 `activeTools` 动态过滤
 - [AI SDK 官方文档](https://ai-sdk.dev/docs) — 外部参考

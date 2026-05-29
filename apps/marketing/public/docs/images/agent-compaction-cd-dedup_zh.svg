@@ -1,0 +1,110 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 540" font-family="'DM Mono', ui-monospace, monospace">
+  <style>
+    .bg { fill: transparent }
+    .text-primary { fill: #1f2937 }
+    .text-secondary { fill: #6b7280 }
+    .arrow { stroke: #9ca3af }
+    .arrow-head { fill: #9ca3af }
+    .spread { stroke: #d1d5db }
+    .box-tool { fill: #ccfbf1 }
+    .box-warn { fill: #fef3c7 }
+    .box-coord { fill: #fecdd3 }
+    .box-neutral { fill: #f9fafb; stroke: #d1d5db; stroke-width: 0.5 }
+
+    @media (prefers-color-scheme: dark) {
+      .text-primary { fill: #f3f4f6 }
+      .text-secondary { fill: #9ca3af }
+      .arrow { stroke: #6b7280 }
+      .arrow-head { fill: #6b7280 }
+      .spread { stroke: #4b5563 }
+      .box-tool { fill: #042f2e }
+      .box-warn { fill: #451a03 }
+      .box-coord { fill: #4c0519 }
+      .box-neutral { fill: #111827; stroke: #374151 }
+    }
+    [data-theme="dark"] .text-primary { fill: #f3f4f6 }
+    [data-theme="dark"] .text-secondary { fill: #9ca3af }
+    [data-theme="dark"] .arrow { stroke: #6b7280 }
+    [data-theme="dark"] .arrow-head { fill: #6b7280 }
+    [data-theme="dark"] .spread { stroke: #4b5563 }
+    [data-theme="dark"] .box-tool { fill: #042f2e }
+    [data-theme="dark"] .box-warn { fill: #451a03 }
+    [data-theme="dark"] .box-coord { fill: #4c0519 }
+    [data-theme="dark"] .box-neutral { fill: #111827; stroke: #374151 }
+    [data-theme="light"] .text-primary { fill: #1f2937 }
+    [data-theme="light"] .text-secondary { fill: #6b7280 }
+    [data-theme="light"] .arrow { stroke: #9ca3af }
+    [data-theme="light"] .arrow-head { fill: #9ca3af }
+    [data-theme="light"] .spread { stroke: #d1d5db }
+    [data-theme="light"] .box-tool { fill: #ccfbf1 }
+    [data-theme="light"] .box-warn { fill: #fef3c7 }
+    [data-theme="light"] .box-coord { fill: #fecdd3 }
+    [data-theme="light"] .box-neutral { fill: #f9fafb; stroke: #d1d5db; stroke-width: 0.5 }
+  </style>
+
+  <defs>
+    <marker id="arr" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 0 1 L 7 4 L 0 7 z" class="arrow-head"/>
+    </marker>
+  </defs>
+
+  <rect width="900" height="540" class="bg"/>
+
+  <text x="450" y="32" text-anchor="middle" dominant-baseline="central" font-size="16" font-weight="700" class="text-primary">Tier C1 —— 资源去重 (before / after)</text>
+  <text x="450" y="54" text-anchor="middle" dominant-baseline="central" font-size="11" class="text-secondary">同 path 再次 read_file 时,旧 toolMap entry 的 output 替换为 SUPERSEDED 占位 · 信息零损失 · O(1)</text>
+
+  <!-- LEFT -->
+  <text x="225" y="92" text-anchor="middle" dominant-baseline="central" font-size="13" font-weight="700" class="text-primary">Before —— step 7 之后的 toolMap</text>
+
+  <rect x="60" y="116" width="340" height="80" rx="8" class="box-tool"/>
+  <text x="76" y="134" dominant-baseline="central" font-size="11" font-weight="700" class="text-primary">step 3 · toolCallId = "id_3"</text>
+  <text x="76" y="152" dominant-baseline="central" font-size="10" class="text-secondary">type = "tool-read_file"</text>
+  <text x="76" y="168" dominant-baseline="central" font-size="10" class="text-secondary">input = &#123; path: "auth.ts" &#125;</text>
+  <text x="76" y="184" dominant-baseline="central" font-size="10" class="text-secondary">output = &#123; content: "…5 KB raw…" &#125;</text>
+
+  <rect x="60" y="208" width="340" height="60" rx="8" class="box-coord"/>
+  <text x="76" y="226" dominant-baseline="central" font-size="11" font-weight="700" class="text-primary">step 7 · toolCallId = "id_7"</text>
+  <text x="76" y="244" dominant-baseline="central" font-size="10" class="text-secondary">type = "tool-edit_file"  ·  改了 auth.ts</text>
+  <text x="76" y="260" dominant-baseline="central" font-size="10" class="text-secondary">resourceKey = null (写操作,不参与 C1)</text>
+
+  <rect x="60" y="280" width="340" height="80" rx="8" class="box-warn"/>
+  <text x="76" y="298" dominant-baseline="central" font-size="11" font-weight="700" class="text-primary">step 10 · onToolCallFinish 触发</text>
+  <text x="76" y="316" dominant-baseline="central" font-size="10" class="text-secondary">type = "tool-read_file"</text>
+  <text x="76" y="332" dominant-baseline="central" font-size="10" class="text-secondary">input = &#123; path: "auth.ts" &#125;  ← 相同 path</text>
+  <text x="76" y="348" dominant-baseline="central" font-size="10" class="text-secondary">newKey = "file:auth.ts:0-500"</text>
+
+  <!-- arrow -->
+  <line x1="410" y1="265" x2="495" y2="265" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
+  <text x="452" y="252" text-anchor="middle" dominant-baseline="central" font-size="10" font-weight="700" class="text-primary">C1 扫描</text>
+  <text x="452" y="278" text-anchor="middle" dominant-baseline="central" font-size="9" class="text-secondary">按 resourceKey 匹配</text>
+
+  <!-- RIGHT -->
+  <text x="685" y="92" text-anchor="middle" dominant-baseline="central" font-size="13" font-weight="700" class="text-primary">After —— step 10 之后的 toolMap</text>
+
+  <rect x="510" y="116" width="340" height="80" rx="8" class="box-neutral"/>
+  <text x="526" y="134" dominant-baseline="central" font-size="11" font-weight="700" class="text-primary">step 3 · id_3  →  SUPERSEDED</text>
+  <text x="526" y="152" dominant-baseline="central" font-size="10" class="text-secondary">type = "tool-read_file"  (不变)</text>
+  <text x="526" y="168" dominant-baseline="central" font-size="10" class="text-secondary">input = &#123; path: "auth.ts" &#125;  (保留)</text>
+  <text x="526" y="184" dominant-baseline="central" font-size="10" class="text-secondary">output = &#123; superseded: true, text: "[…]" &#125;</text>
+
+  <rect x="510" y="208" width="340" height="60" rx="8" class="box-coord"/>
+  <text x="526" y="226" dominant-baseline="central" font-size="11" font-weight="700" class="text-primary">step 7 · id_7  (不变)</text>
+  <text x="526" y="244" dominant-baseline="central" font-size="10" class="text-secondary">edit_file 是写操作,C1 范围之外</text>
+  <text x="526" y="260" dominant-baseline="central" font-size="10" class="text-secondary">不参与去重 (resourceKey = null)</text>
+
+  <rect x="510" y="280" width="340" height="80" rx="8" class="box-tool"/>
+  <text x="526" y="298" dominant-baseline="central" font-size="11" font-weight="700" class="text-primary">step 10 · id_10  →  raw (新)</text>
+  <text x="526" y="316" dominant-baseline="central" font-size="10" class="text-secondary">type = "tool-read_file"</text>
+  <text x="526" y="332" dominant-baseline="central" font-size="10" class="text-secondary">input = &#123; path: "auth.ts" &#125;</text>
+  <text x="526" y="348" dominant-baseline="central" font-size="10" class="text-secondary">output = &#123; content: "…5 KB 新版本…" &#125;</text>
+
+  <!-- 节省说明 -->
+  <rect x="60" y="392" width="790" height="60" rx="8" class="box-tool"/>
+  <text x="80" y="410" dominant-baseline="central" font-size="11" font-weight="700" class="text-primary">净节省</text>
+  <text x="80" y="430" dominant-baseline="central" font-size="10" class="text-secondary">step 3 raw  ~5 KB  →  placeholder  ~50 B  ≈ 99% 节省 · 无 LLM 调用 · input 保留,LLM 仍知曾经查过什么</text>
+  <text x="80" y="446" dominant-baseline="central" font-size="9" class="text-secondary">对比:同 5 KB 走 C2 LLM 压缩 → ~1.5 KB ≈ 70% 节省。C1 节约约 10×,零 LLM 成本。</text>
+
+  <text x="450" y="478" text-anchor="middle" dominant-baseline="central" font-size="10" class="text-secondary">resourceKey 由工具自身声明:  read_file → `file:$&#123;path&#125;:$&#123;offset&#125;-$&#123;limit&#125;`  ·  ls → `ls:$&#123;path&#125;:$&#123;recursive&#125;`  ·  glob → `glob:$&#123;pattern&#125;:$&#123;maxResults&#125;`</text>
+  <text x="450" y="498" text-anchor="middle" dominant-baseline="central" font-size="10" class="text-secondary">write_file / edit_file / grep / shell / HITL → resourceKey 返回 null → 不参与 (有副作用或结果会变)</text>
+  <text x="450" y="520" text-anchor="middle" dominant-baseline="central" font-size="9" class="text-secondary">Phase R replay 零改动 —— `applyToolRestoration` 拿 toolMap 套用,placeholder 自然透过到 prefix。</text>
+</svg>

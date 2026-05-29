@@ -286,6 +286,6 @@ sequenceDiagram
 
 **Zapvol 落地参考**
 
-- [Context Compaction](/docs/zh-cn/agent/compaction) — 基于 `prepareStep` 的三级压缩系统
+- [Context Compaction](/docs/zh-cn/agent/compaction) — 基于 `prepareStep` 的C0-C6 阶梯压缩系统
 - [Tool Search](/docs/zh-cn/agent/tool-search) — 基于 `prepareStep` 的 `activeTools` 动态过滤
 - `packages/backend/src/agent/agent-stream.ts` — `prepareStep` 实装的组装位置

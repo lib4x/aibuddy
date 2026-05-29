@@ -18,19 +18,19 @@ Agent 架构中成熟的模式，模型在推理当前状态和通过工具调�
 
 Agent 引擎由多个子系统组成，每个子系统都有独立的文档页面：
 
-| 子系统       | 描述                                                                          | 详细文档                                        |
-| ------------ | ----------------------------------------------------------------------------- | ----------------------------------------------- |
-| 沙箱         | 多提供商执行环境 — Node / Daytona / E2B + 能力过滤                            | [沙箱 →](/docs/zh-cn/agent/sandbox)             |
-| 提示词系统   | 四层提示词组装（策略 → 记忆 → 工具 → 环境）                                   | [提示词系统 →](/docs/zh-cn/agent/prompt-system) |
-| 工具系统     | 自描述工具配置，含能力过滤、压缩钩子、动态 MCP 分发                           | [工具系统 →](/docs/zh-cn/agent/tools)           |
-| MCP 集成     | Model Context Protocol 运行时工具桥接 + 凭证作用域                            | [MCP 集成 →](/docs/zh-cn/agent/mcp)             |
-| 上下文压缩   | 三级渐进式压缩（轮次降级 → 工具截断 → LLM 摘要）                              | [上下文压缩 →](/docs/zh-cn/agent/compaction)    |
-| 记忆系统     | 跨会话持久记忆 — 显式保存 + 后台自动提取                                      | [记忆系统 →](/docs/zh-cn/agent/memory-system)   |
-| 流式传输架构 | Data part 协议 + 双传输层（SSE 默认 / WebSocket 可选）+ Redis 支持的 SSE 续传 | [流式传输架构 →](/docs/zh-cn/agent/streaming)   |
-| 任务规划     | write_todos 服务端不变量强制的规划工具                                        | [任务规划 →](/docs/zh-cn/agent/write-todos)     |
-| Skill 加载   | view_skill(name, path?) 按需加载 SKILL.md / L3 资源，遵循 agentskills.io 规范 | [Skill 加载 →](/docs/zh-cn/agent/load-skill)    |
-| 子代理       | task 工具生成隔离子代理，支持并行子任务委派                                   | [子代理 →](/docs/zh-cn/agent/task)              |
-| Agent 团队   | 多代理协作 — 共享任务列表、成员通信、Team Card UI                             | [Agent 团队 →](/docs/zh-cn/agent/agent-team)    |
+| 子系统       | 描述                                                                            | 详细文档                                        |
+| ------------ | ------------------------------------------------------------------------------- | ----------------------------------------------- |
+| 沙箱         | 多提供商执行环境 — Node / Daytona / E2B + 能力过滤                              | [沙箱 →](/docs/zh-cn/agent/sandbox)             |
+| 提示词系统   | 四层提示词组装（策略 → 记忆 → 工具 → 环境）                                     | [提示词系统 →](/docs/zh-cn/agent/prompt-system) |
+| 工具系统     | 自描述工具配置，含能力过滤、压缩钩子、动态 MCP 分发                             | [工具系统 →](/docs/zh-cn/agent/tools)           |
+| MCP 集成     | Model Context Protocol 运行时工具桥接 + 凭证作用域                              | [MCP 集成 →](/docs/zh-cn/agent/mcp)             |
+| 上下文压缩   | C0-C6 阶梯式压缩 — 按信息损失递增（资源去重 → 工具压缩 → 轮次摘要 → drop 兜底） | [上下文压缩 →](/docs/zh-cn/agent/compaction)    |
+| 记忆系统     | 跨会话持久记忆 — 显式保存 + 后台自动提取                                        | [记忆系统 →](/docs/zh-cn/agent/memory-system)   |
+| 流式传输架构 | Data part 协议 + 双传输层（SSE 默认 / WebSocket 可选）+ Redis 支持的 SSE 续传   | [流式传输架构 →](/docs/zh-cn/agent/streaming)   |
+| 任务规划     | write_todos 服务端不变量强制的规划工具                                          | [任务规划 →](/docs/zh-cn/agent/write-todos)     |
+| Skill 加载   | view_skill(name, path?) 按需加载 SKILL.md / L3 资源，遵循 agentskills.io 规范   | [Skill 加载 →](/docs/zh-cn/agent/load-skill)    |
+| 子代理       | task 工具生成隔离子代理，支持并行子任务委派                                     | [子代理 →](/docs/zh-cn/agent/task)              |
+| Agent 团队   | 多代理协作 — 共享任务列表、成员通信、Team Card UI                               | [Agent 团队 →](/docs/zh-cn/agent/agent-team)    |
 
 后续章节按三组语义组织：**输入到模型的内容**（提示词、工具、MCP、Skills）、**状态管理**（记忆、压缩）、**输出**（流式架构）。
 
@@ -52,11 +52,12 @@ handler）负责组装参数（消息历史、`CompactionCheckpoint`、sandbox�
 
 引擎内部四步：
 
-1. **初始消息准备** (`prepareInitialMessages`) — 基于 `CompactionCheckpoint` 做三层前置还原（round 状态恢复 →
-   tool 截断还原 → stage 摘要还原），输出 LLM 可直接使用的 `ModelMessage[]` + 运行时 Cr 候选池 `roundReplacements`。
+1. **Round 起手消息准备** (`prepareRoundMessages`) — 倒序找最近一条 `compact_boundary` 压缩标记,通过
+   `deriveFromBoundary` 派生每 round 的 raw/summary/dropped 状态,超阈值时由 `applyCompressionPolicy` 追加新压缩; 输出
+   `ModelMessage[]` + Cr 运行时候选池 `roundReplacements` + `setupCompactedRounds`(给收尾时写 boundary 用)。
 2. **构建 Agent** (`agentFactory.create`) — 组装 model + [四层系统提示词](/docs/zh-cn/agent/prompt-system) + 工具集 +
-   `prepareStep` 回调。`prepareStep` 在每步 LLM 调用前执行：运行
-   [三级压缩](/docs/zh-cn/agent/compaction)、注入 reminders、设置 cache control。
+   `prepareStep` 回调。`prepareStep` 在每步 LLM 调用前执行:运行
+   [C0-C6 阶梯压缩](/docs/zh-cn/agent/compaction)、注入 reminders、设置 cache control。
 3. **流式执行** (`agent.stream`) — Vercel AI SDK 的 `ToolLoopAgent`
    驱动 ReAct 循环：LLM 生成 → 工具执行 → 追加结果 → 继续生成，直到模型调用 `complete` 工具或达到步数上限。每步结束时
    `onStepFinish` 累积 token 用量。
@@ -65,7 +66,7 @@ handler）负责组装参数（消息历史、`CompactionCheckpoint`、sandbox�
 > 的默认值兜底等反直觉点，详见 [AI SDK → 运行生命周期](/docs/zh-cn/ai-sdk/lifecycle) 和
 > [消息引用模型](/docs/zh-cn/ai-sdk/message-model)。4. **返回结果** —
 > `AgentRunResult { agentStream, stepUsages, captureCheckpoint() }`。 `captureCheckpoint()`
-> 是 module-level 闭包，快照三层压缩 index 而不钉住流对象图。
+> 是 module-level 闭包，快照压缩状态快照 而不钉住流对象图。
 
 ### 状态机
 
@@ -168,17 +169,20 @@ frontmatter 存储在 `~/zapvol-sandbox/.memory/{userId}/`，通过 `ISandbox` �
 
 ## 上下文压缩
 
-![上下文压缩](/docs/images/agent-compaction_zh.svg)
+![C0-C6 压缩阶梯](/docs/images/agent-compaction-ladder_zh.svg)
 
-20 步的 Agent 运行很容易达到 100K+ token。压缩系统通过 **三级渐进式压缩** 管理：
+20 步的 Agent 运行很容易达到 100K+ token。压缩系统通过 **C0-C6 阶梯**(按信息损失递增)管理:
 
-| 级别        | 策略                                   | 开销               |
-| ----------- | -------------------------------------- | ------------------ |
-| **第 0 级** | 用预计算的 `RoundSummary` 交换原始轮次 | O(1) — 零 LLM 开销 |
-| **第 1 级** | 通过 `compact()` 钩子进行工具语义截断  | O(n) — 按工具      |
-| **第 2 级** | LLM 生成结构化摘要 + R2 卸载           | O(n) + LLM 调用    |
+| 级别        | 类别                       | 操作                                                           | 开销                 |
+| ----------- | -------------------------- | -------------------------------------------------------------- | -------------------- |
+| **C0**      | 用户输入沙箱化             | 超大粘贴文本写沙箱、占位符替换                                 | O(1) — 无 LLM        |
+| **C1**      | 资源去重(零损失)           | 同 `resourceKey` 的旧 tool 输出替换为 SUPERSEDED placeholder   | O(1) — 无 LLM        |
+| **C2**      | 工具 LLM 压缩              | 单 tool 超阈值时调工具自身 compactor 提炼                      | LLM(便宜模型)        |
+| **C3 / C4** | 轮次主释放 / K_RECENT 降级 | 整 round 替换为预计算 `RoundSummary`,K_RECENT 用尽后才动保护轮 | O(1) — 已 precompute |
+| **C5 / C6** | drop 兜底 / throw          | 最旧 tool placeholder 化 / `ContextLengthError` 抛主循环       | O(1) — 终态          |
 
-每级仅在前一级释放 token 不足时启动。最后一个工具输出始终完整保留。详见[上下文压缩](/docs/zh-cn/agent/compaction)了解算法细节、工具截断策略和卸载机制。
+只有 C2 调 LLM,其余都是 O(1) 替换。每级仅在前一级释放不足时启动;沙箱仍可 `read_file`
+回收。详见[上下文压缩](/docs/zh-cn/agent/compaction)了解 BUFFER hysteresis、压缩标记机制、cache 策略等。
 
 ---
 

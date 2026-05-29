@@ -127,7 +127,7 @@
   <text x="696" y="516" text-anchor="end" dominant-baseline="central" font-size="10" class="text-secondary">finalizeExecution</text>
   <text x="56" y="538" dominant-baseline="central" font-size="10" class="text-primary">captureCheckpoint() 快照 → 释放 agentStream / stepCompactor / roundReplacements</text>
   <text x="56" y="556" dominant-baseline="central" font-size="10" class="text-primary">session 字段解构到局部（闭包隔离，避免 GC 延迟）</text>
-  <text x="56" y="574" dominant-baseline="central" font-size="10" class="text-primary">finalizeRound → 持久化 aiMessage + lastStepTotalTokens + 三层压缩 index</text>
+  <text x="56" y="574" dominant-baseline="central" font-size="10" class="text-primary">finalizeRound → 持久化 aiMessage + lastStepTotalTokens + compact_boundary 消息 + inProgressRound?</text>
   <text x="56" y="592" dominant-baseline="central" font-size="10" class="text-primary">派发 4 个 job：compaction.summary / credit.consume / resource.index / memory.extract</text>
 
   <line x1="380" y1="616" x2="380" y2="632" class="arrow" stroke-width="1" marker-end="url(#arr)"/>

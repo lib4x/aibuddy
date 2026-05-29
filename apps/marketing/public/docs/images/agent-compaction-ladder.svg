@@ -1,0 +1,107 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 600" font-family="'DM Mono', ui-monospace, monospace">
+  <style>
+    .bg { fill: transparent }
+    .text-primary { fill: #1f2937 }
+    .text-secondary { fill: #6b7280 }
+    .arrow { stroke: #9ca3af }
+    .arrow-head { fill: #9ca3af }
+    .spread { stroke: #d1d5db }
+    .box-data { fill: #bfdbfe }
+    .box-tool { fill: #ccfbf1 }
+    .box-ai { fill: #c7d2fe }
+    .box-coord { fill: #fecdd3 }
+    .box-warn { fill: #fef3c7 }
+    .box-neutral { fill: #f9fafb; stroke: #d1d5db; stroke-width: 0.5 }
+
+    @media (prefers-color-scheme: dark) {
+      .text-primary { fill: #f3f4f6 }
+      .text-secondary { fill: #9ca3af }
+      .arrow { stroke: #6b7280 }
+      .arrow-head { fill: #6b7280 }
+      .spread { stroke: #4b5563 }
+      .box-data { fill: #1e3a5f }
+      .box-tool { fill: #042f2e }
+      .box-ai { fill: #1e1b4b }
+      .box-coord { fill: #4c0519 }
+      .box-warn { fill: #451a03 }
+      .box-neutral { fill: #111827; stroke: #374151 }
+    }
+    [data-theme="dark"] .text-primary { fill: #f3f4f6 }
+    [data-theme="dark"] .text-secondary { fill: #9ca3af }
+    [data-theme="dark"] .arrow { stroke: #6b7280 }
+    [data-theme="dark"] .arrow-head { fill: #6b7280 }
+    [data-theme="dark"] .spread { stroke: #4b5563 }
+    [data-theme="dark"] .box-data { fill: #1e3a5f }
+    [data-theme="dark"] .box-tool { fill: #042f2e }
+    [data-theme="dark"] .box-ai { fill: #1e1b4b }
+    [data-theme="dark"] .box-coord { fill: #4c0519 }
+    [data-theme="dark"] .box-warn { fill: #451a03 }
+    [data-theme="dark"] .box-neutral { fill: #111827; stroke: #374151 }
+    [data-theme="light"] .text-primary { fill: #1f2937 }
+    [data-theme="light"] .text-secondary { fill: #6b7280 }
+    [data-theme="light"] .arrow { stroke: #9ca3af }
+    [data-theme="light"] .arrow-head { fill: #9ca3af }
+    [data-theme="light"] .spread { stroke: #d1d5db }
+    [data-theme="light"] .box-data { fill: #bfdbfe }
+    [data-theme="light"] .box-tool { fill: #ccfbf1 }
+    [data-theme="light"] .box-ai { fill: #c7d2fe }
+    [data-theme="light"] .box-coord { fill: #fecdd3 }
+    [data-theme="light"] .box-warn { fill: #fef3c7 }
+    [data-theme="light"] .box-neutral { fill: #f9fafb; stroke: #d1d5db; stroke-width: 0.5 }
+  </style>
+
+  <rect width="880" height="600" class="bg"/>
+
+  <text x="440" y="32" text-anchor="middle" dominant-baseline="central" font-size="16" font-weight="700" class="text-primary">C0-C6 Compaction Ladder</text>
+  <text x="440" y="54" text-anchor="middle" dominant-baseline="central" font-size="11" class="text-secondary">Information loss increases top → bottom · only C2 calls an LLM · D series is fallback</text>
+
+  <!-- C0: user-input layer  width 760 -->
+  <rect x="60" y="86" width="760" height="56" rx="8" class="box-data"/>
+  <text x="80" y="106" dominant-baseline="central" font-size="13" font-weight="700" class="text-primary">C0  ·  sanitizeOversizeTail</text>
+  <text x="80" y="126" dominant-baseline="central" font-size="10" class="text-secondary">User-input compression — oversized text part → sandbox file, placeholder. Triggers in prepareRoundMessages.</text>
+  <text x="800" y="116" text-anchor="end" dominant-baseline="central" font-size="9" class="text-secondary">no LLM · O(1) · zero loss</text>
+
+  <!-- C1: tool-layer dedup  width 700 -->
+  <rect x="90" y="152" width="700" height="56" rx="8" class="box-tool"/>
+  <text x="110" y="172" dominant-baseline="central" font-size="13" font-weight="700" class="text-primary">C1  ·  resource dedup</text>
+  <text x="110" y="192" dominant-baseline="central" font-size="10" class="text-secondary">Same resourceKey: older entry's output → SUPERSEDED placeholder. Fires in onToolCallFinish entry.</text>
+  <text x="770" y="182" text-anchor="end" dominant-baseline="central" font-size="9" class="text-secondary">no LLM · O(1) · zero loss</text>
+
+  <!-- C2: tool-layer LLM  width 640 -->
+  <rect x="120" y="218" width="640" height="56" rx="8" class="box-tool"/>
+  <text x="140" y="238" dominant-baseline="central" font-size="13" font-weight="700" class="text-primary">C2  ·  Ct tool LLM compression</text>
+  <text x="140" y="258" dominant-baseline="central" font-size="10" class="text-secondary">Single tool > PRECOMPACT_TRIGGER → tool's own compactor (cheap model) → toolMap.</text>
+  <text x="740" y="248" text-anchor="end" dominant-baseline="central" font-size="9" class="text-secondary">LLM · O(1) per tool · low loss</text>
+
+  <!-- C3: round-layer primary  width 580 -->
+  <rect x="150" y="284" width="580" height="56" rx="8" class="box-ai"/>
+  <text x="170" y="304" dominant-baseline="central" font-size="13" font-weight="700" class="text-primary">C3  ·  Cr primary release</text>
+  <text x="170" y="324" dominant-baseline="central" font-size="10" class="text-secondary">Activate non-protected RoundSummary (precomputed). stepCompactor Phase 4.</text>
+  <text x="710" y="314" text-anchor="end" dominant-baseline="central" font-size="9" class="text-secondary">no LLM (precomputed) · medium loss</text>
+
+  <!-- C4: round-layer downgrade  width 520 -->
+  <rect x="180" y="350" width="520" height="56" rx="8" class="box-ai"/>
+  <text x="200" y="370" dominant-baseline="central" font-size="13" font-weight="700" class="text-primary">C4  ·  K_RECENT downgrade</text>
+  <text x="200" y="390" dominant-baseline="central" font-size="10" class="text-secondary">After C3 exhausted: fold K_RECENT-protected round + inject task_reminder. Phase 4.5.</text>
+  <text x="680" y="380" text-anchor="end" dominant-baseline="central" font-size="9" class="text-secondary">no LLM · medium-high loss</text>
+
+  <!-- C5: D1 drop  width 460 -->
+  <rect x="210" y="416" width="460" height="56" rx="8" class="box-warn"/>
+  <text x="230" y="436" dominant-baseline="central" font-size="13" font-weight="700" class="text-primary">C5 (D1)  ·  drop oldest tool</text>
+  <text x="230" y="456" dominant-baseline="central" font-size="10" class="text-secondary">Replace oldest tool with placeholder. Sandbox still readable. Phase 5.</text>
+  <text x="650" y="446" text-anchor="end" dominant-baseline="central" font-size="9" class="text-secondary">no LLM · high loss</text>
+
+  <!-- C6: D2 throw  width 400 -->
+  <rect x="240" y="482" width="400" height="56" rx="8" class="box-warn"/>
+  <text x="260" y="502" dominant-baseline="central" font-size="13" font-weight="700" class="text-primary">C6 (D2)  ·  ContextLengthError</text>
+  <text x="260" y="522" dominant-baseline="central" font-size="10" class="text-secondary">All fallback exhausted → throw to main loop (switch larger window or abort). Phase 6.</text>
+  <text x="620" y="512" text-anchor="end" dominant-baseline="central" font-size="9" class="text-secondary">— · terminal</text>
+
+  <!-- Bottom legend: tier ↔ code mapping -->
+  <text x="80" y="566" dominant-baseline="central" font-size="10" font-weight="700" class="text-primary">Code naming  ·</text>
+  <text x="180" y="566" dominant-baseline="central" font-size="10" class="text-secondary">C1 = compact-deduplicate</text>
+  <text x="360" y="566" dominant-baseline="central" font-size="10" class="text-secondary">Ct = compact tool</text>
+  <text x="490" y="566" dominant-baseline="central" font-size="10" class="text-secondary">Cr = compact round</text>
+  <text x="630" y="566" dominant-baseline="central" font-size="10" class="text-secondary">D = drop fallback</text>
+  <text x="440" y="586" text-anchor="middle" dominant-baseline="central" font-size="9" class="text-secondary">stepCompactor.apply orchestrates C2-C6 as Phase 0..6; C0 / C1 happen outside the main step loop</text>
+</svg>

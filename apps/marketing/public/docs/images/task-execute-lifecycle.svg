@@ -127,7 +127,7 @@
   <text x="696" y="516" text-anchor="end" dominant-baseline="central" font-size="10" class="text-secondary">finalizeExecution</text>
   <text x="56" y="538" dominant-baseline="central" font-size="10" class="text-primary">captureCheckpoint() snapshot → release agentStream / stepCompactor / roundReplacements</text>
   <text x="56" y="556" dominant-baseline="central" font-size="10" class="text-primary">destructure session fields into locals (closure isolation for GC)</text>
-  <text x="56" y="574" dominant-baseline="central" font-size="10" class="text-primary">finalizeRound → persist aiMessage + lastStepTotalTokens + 3 compaction indices</text>
+  <text x="56" y="574" dominant-baseline="central" font-size="10" class="text-primary">finalizeRound → persist aiMessage + lastStepTotalTokens + compact_boundary msg + inProgressRound?</text>
   <text x="56" y="592" dominant-baseline="central" font-size="10" class="text-primary">enqueue 4 jobs: compaction.summary / credit.consume / resource.index / memory.extract</text>
 
   <line x1="380" y1="616" x2="380" y2="632" class="arrow" stroke-width="1" marker-end="url(#arr)"/>
