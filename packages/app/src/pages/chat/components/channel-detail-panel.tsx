@@ -1,50 +1,51 @@
-import { useState } from "react";
-import { Icon } from "@iconify/react";
-import { Bot, Calendar, Copy, Globe, Lock, LogOut, Trash2, User, UserPlus } from "lucide-react";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { AgentAvatar } from "@/components/agent-avatar";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Separator } from "@/components/ui/separator";
+import type { ChannelMember } from "@zapvol/common";
+
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import { ScrollArea } from "@/components/ui/scroll-area";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useChannelMembers, useRemoveChannelMember } from "@/hooks/queries/use-chat";
 import { useSession } from "@/hooks/use-auth";
-import { formatRelativeTime } from "@/pages/schedule/components/relative-time";
 
 import { useChatContext } from "../chat-context";
+import { AboutTab } from "./channel-detail/about-tab";
+import { IntegrationsTab } from "./channel-detail/integrations-tab";
+import { MembersTab } from "./channel-detail/members-tab";
+import { SettingsTab } from "./channel-detail/settings-tab";
 import { InviteChannelMemberDialog } from "./invite-channel-member-dialog";
 
+type TabValue = "about" | "members" | "integrations" | "settings";
+
 /**
- * Channel info dialog — keeps the right-side panel slot available for tool
- * panels (team_create etc.). Open state lives in chat context as `showProfile`.
+ * Channel detail dialog — Slack-style 4-tab modal.
+ * Open state lives in chat context as `showProfile`; right-side panel slot
+ * stays free for tool panels (team_create etc.).
  */
 export function ChannelDetailPanel() {
-  const { t, i18n } = useTranslation("chat");
+  const { t } = useTranslation("chat");
   const { showProfile, conversation, conversationId, setShowProfile } = useChatContext();
   const { data: session } = useSession();
   const { data: members = [] } = useChannelMembers(conversationId);
   const removeMember = useRemoveChannelMember();
 
+  const [tab, setTab] = useState<TabValue>("about");
   const [inviteOpen, setInviteOpen] = useState(false);
+
+  // Reset tab when dialog reopens — opening a different channel shouldn't
+  // land the user mid-settings of a previous one.
+  useEffect(() => {
+    if (showProfile) setTab("about");
+  }, [showProfile, conversationId]);
 
   if (!conversationId || !conversation) return null;
 
   const myMembership = members.find((m) => m.type === "user" && m.id === session?.id);
-  const isAdmin = myMembership?.role === "admin" || myMembership?.role === "owner";
-  const isPrivate = conversation.visibility === "private";
+  const isOwner = myMembership?.role === "owner";
+  const isAdmin = isOwner || myMembership?.role === "admin";
 
-  // Composition stats — split humans vs agents and tally roles so the dialog
-  // gives a useful at-a-glance picture instead of just a flat member list.
-  const humanCount = members.filter((m) => m.type === "user").length;
-  const agentCount = members.filter((m) => m.type === "agent").length;
-  const ownerCount = members.filter((m) => m.role === "owner").length;
-  const adminCount = members.filter((m) => m.role === "admin").length;
-
-  const createdAtMs = Date.parse(conversation.createdAt);
-  const createdRelative = Number.isFinite(createdAtMs) ? formatRelativeTime(createdAtMs, i18n.language || "en") : null;
-
-  const handleRemove = (member: (typeof members)[number]) => {
+  const handleRemove = (member: ChannelMember) => {
     removeMember.mutate({
       channelId: conversationId,
       target: member.type === "user" ? { userId: member.id } : { agentId: member.id },
@@ -53,208 +54,82 @@ export function ChannelDetailPanel() {
 
   const handleLeave = () => {
     if (!session) return;
-    removeMember.mutate({ channelId: conversationId, target: { userId: session.id } });
+    removeMember.mutate(
+      { channelId: conversationId, target: { userId: session.id } },
+      { onSuccess: () => setShowProfile(false) },
+    );
   };
 
-  const handleCopySlug = () => {
-    if (conversation.slug) {
-      void navigator.clipboard.writeText(conversation.slug);
-    }
+  const handleEditField = () => {
+    setTab("settings");
   };
 
   return (
     <>
       <Dialog open={showProfile} onOpenChange={(open) => !open && setShowProfile(false)}>
-        <DialogContent className="max-h-[85vh] gap-0 overflow-hidden p-0 sm:max-w-lg">
-          <DialogHeader className="border-b px-5 py-3">
-            <DialogTitle className="text-sm font-medium">{t("channel.detailTitle")}</DialogTitle>
-          </DialogHeader>
-
-          <div className="flex min-h-0 flex-col overflow-y-auto">
-            {/* ── Identity strip ──────────────────────────────────────── */}
-            {/* Compact horizontal layout — drops the giant icon hero (no info
-                value) and keeps name + slug + visibility inline. Most of the
-                visual budget goes to the stats strip below where there's
-                actual data to scan. */}
-            <div className="flex items-start gap-3 px-5 pt-4 pb-3">
-              <div className="bg-secondary text-muted-foreground flex size-9 shrink-0 items-center justify-center rounded-lg">
-                <Icon icon="mdi:pound" className="size-4" />
-              </div>
-              <div className="min-w-0 flex-1">
-                <h3 className="text-foreground truncate text-sm leading-tight font-semibold">
-                  {conversation.name ?? `#${conversation.slug}`}
-                </h3>
-                <div className="mt-1 flex items-center gap-1.5">
-                  {conversation.slug && (
-                    <button
-                      type="button"
-                      onClick={handleCopySlug}
-                      className="text-muted-foreground hover:text-foreground inline-flex items-center gap-1 text-[11px] transition-colors"
-                      title={t("channel.copySlug")}
-                    >
-                      #{conversation.slug}
-                      <Copy className="size-2.5" />
-                    </button>
-                  )}
-                  <Badge variant="secondary" className="gap-1 px-1.5 py-0 text-[10px]">
-                    {isPrivate ? <Lock className="size-2.5" /> : <Globe className="size-2.5" />}
-                    {t(`channel.visibility.${conversation.visibility ?? "private"}`)}
-                  </Badge>
-                </div>
-              </div>
-            </div>
-
-            {/* ── Stat strip — composition + creation time ────────────── */}
-            <div className="bg-muted/30 border-y px-5 py-3">
-              <div className="grid grid-cols-3 gap-2 text-center">
-                <div className="flex flex-col items-center gap-0.5">
-                  <span className="text-foreground text-lg leading-none font-semibold tabular-nums">
-                    {members.length}
-                  </span>
-                  <span className="text-muted-foreground text-[10px] tracking-wide uppercase">
-                    {t("channel.stats.totalMembers")}
-                  </span>
-                </div>
-                <div className="flex flex-col items-center gap-0.5">
-                  <span className="text-foreground inline-flex items-center gap-1 text-lg leading-none font-semibold tabular-nums">
-                    <User className="text-muted-foreground size-3.5" />
-                    {humanCount}
-                  </span>
-                  <span className="text-muted-foreground text-[10px] tracking-wide uppercase">
-                    {t("channel.stats.humans")}
-                  </span>
-                </div>
-                <div className="flex flex-col items-center gap-0.5">
-                  <span className="text-foreground inline-flex items-center gap-1 text-lg leading-none font-semibold tabular-nums">
-                    <Bot className="text-muted-foreground size-3.5" />
-                    {agentCount}
-                  </span>
-                  <span className="text-muted-foreground text-[10px] tracking-wide uppercase">
-                    {t("channel.stats.agents")}
-                  </span>
-                </div>
-              </div>
-              {createdRelative && (
-                <div className="text-muted-foreground mt-3 flex items-center justify-center gap-1.5 text-[11px]">
-                  <Calendar className="size-3" />
-                  {t("channel.stats.created", { time: createdRelative })}
-                </div>
-              )}
-            </div>
-
-            {/* ── Sectioned body ──────────────────────────────────────── */}
-            <div className="flex flex-col px-5 pb-5">
-              {/* Description */}
-              {conversation.description && (
-                <section className="mt-5">
-                  <p className="text-muted-foreground mb-1.5 text-[10px] font-medium tracking-wider uppercase">
-                    {t("channel.about")}
-                  </p>
-                  <p className="text-foreground/80 text-xs leading-relaxed whitespace-pre-wrap">
-                    {conversation.description}
-                  </p>
-                </section>
-              )}
-
-              {/* Topic */}
-              {conversation.topic && (
-                <section className="mt-4">
-                  <p className="text-muted-foreground mb-1.5 text-[10px] font-medium tracking-wider uppercase">
-                    {t("channel.topic")}
-                  </p>
-                  <p className="text-foreground/80 text-xs leading-relaxed">{conversation.topic}</p>
-                </section>
-              )}
-
-              {/* Members */}
-              <section className="mt-5">
-                <div className="flex items-center justify-between">
-                  <p className="text-muted-foreground text-[10px] font-medium tracking-wider uppercase">
-                    {t("channel.members", { count: members.length })}
-                    {(ownerCount > 0 || adminCount > 0) && (
-                      <span className="text-muted-foreground/70 ml-2 tracking-normal normal-case">
-                        ·{" "}
-                        {t("channel.stats.rolesSummary", {
-                          owners: ownerCount,
-                          admins: adminCount,
-                        })}
-                      </span>
-                    )}
-                  </p>
-                  {isAdmin && (
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      className="h-6 gap-1 px-2 text-xs"
-                      onClick={() => setInviteOpen(true)}
-                    >
-                      <UserPlus className="size-3.5" />
-                      {t("channel.invite")}
-                    </Button>
-                  )}
-                </div>
-
-                <ul className="mt-2 flex flex-col gap-0.5">
-                  {members.map((member) => (
-                    <li
-                      key={`${member.type}-${member.id}`}
-                      className="hover:bg-muted/60 group flex items-center gap-2 rounded-md px-2 py-1.5"
-                    >
-                      <AgentAvatar size="sm" name={member.name ?? "?"} avatar={member.avatar} />
-                      <div className="flex min-w-0 flex-1 flex-col">
-                        <div className="flex items-center gap-1.5">
-                          <span className="truncate text-xs font-medium">{member.name ?? member.username ?? "—"}</span>
-                          {member.role !== "member" && (
-                            <Badge
-                              variant={member.role === "owner" ? "default" : "secondary"}
-                              className="px-1 py-0 text-[9px] leading-tight"
-                            >
-                              {t(`channel.roles.${member.role}`)}
-                            </Badge>
-                          )}
-                        </div>
-                        <span className="text-muted-foreground truncate text-[11px]">
-                          {member.type === "agent"
-                            ? `@${member.slug}`
-                            : member.username
-                              ? `@${member.username}`
-                              : member.email}
-                        </span>
-                      </div>
-                      {isAdmin && member.id !== session?.id && (
-                        <button
-                          type="button"
-                          onClick={() => handleRemove(member)}
-                          disabled={removeMember.isPending}
-                          className="text-muted-foreground hover:text-destructive shrink-0 opacity-0 transition-opacity group-hover:opacity-100"
-                          title={t("channel.remove")}
-                        >
-                          <Trash2 className="size-3.5" />
-                        </button>
-                      )}
-                    </li>
-                  ))}
-                </ul>
-              </section>
-
-              {/* Danger zone — leave action separated visually so it isn't
-                  one click away from the invite button. */}
-              {myMembership && myMembership.role !== "owner" && (
-                <>
-                  <Separator className="my-5" />
-                  <Button
-                    variant="ghost"
-                    className="text-destructive hover:text-destructive hover:bg-destructive/10 justify-start gap-2"
-                    onClick={handleLeave}
-                    disabled={removeMember.isPending}
-                  >
-                    <LogOut className="size-4" />
-                    {t("channel.leave")}
-                  </Button>
-                </>
-              )}
-            </div>
+        <DialogContent className="flex h-[640px] max-h-[85vh] flex-col gap-0 overflow-hidden p-0 sm:max-w-2xl">
+          <div className="px-6 pt-5 pb-3">
+            <DialogTitle className="text-foreground flex items-center gap-1.5 text-2xl leading-tight font-bold">
+              <span className="text-muted-foreground">#</span>
+              <span className="truncate">{conversation.name ?? conversation.slug ?? ""}</span>
+            </DialogTitle>
           </div>
+
+          <Tabs value={tab} onValueChange={(v) => setTab(v as TabValue)} className="flex min-h-0 flex-1 flex-col gap-0">
+            <div className="px-6 pb-3">
+              <TabsList className="h-8 gap-1">
+                <TabsTrigger value="about" className="cursor-pointer">
+                  {t("channel.tabs.about")}
+                </TabsTrigger>
+                <TabsTrigger value="members" className="cursor-pointer">
+                  {t("channel.tabs.members")}
+                  <span className="text-muted-foreground ml-1 text-xs tabular-nums">{members.length}</span>
+                </TabsTrigger>
+                <TabsTrigger value="integrations" className="cursor-pointer">
+                  {t("channel.tabs.integrations")}
+                </TabsTrigger>
+                <TabsTrigger value="settings" className="cursor-pointer">
+                  {t("channel.tabs.settings")}
+                </TabsTrigger>
+              </TabsList>
+            </div>
+
+            <ScrollArea className="min-h-0 flex-1 [&>[data-radix-scroll-area-viewport]>div]:!block">
+              <div className="w-full min-w-0 px-6 py-4">
+                <TabsContent value="about" className="m-0">
+                  <AboutTab
+                    conversation={conversation}
+                    members={members}
+                    isAdmin={!!isAdmin}
+                    isOwner={!!isOwner}
+                    onEditField={handleEditField}
+                    onLeave={handleLeave}
+                  />
+                </TabsContent>
+                <TabsContent value="members" className="m-0">
+                  <MembersTab
+                    members={members}
+                    isAdmin={!!isAdmin}
+                    currentUserId={session?.id}
+                    onAddPeople={() => setInviteOpen(true)}
+                    onRemove={handleRemove}
+                    isRemoving={removeMember.isPending}
+                  />
+                </TabsContent>
+                <TabsContent value="integrations" className="m-0">
+                  <IntegrationsTab />
+                </TabsContent>
+                <TabsContent value="settings" className="m-0">
+                  <SettingsTab
+                    conversation={conversation}
+                    isAdmin={!!isAdmin}
+                    isOwner={!!isOwner}
+                    onClose={() => setShowProfile(false)}
+                  />
+                </TabsContent>
+              </div>
+            </ScrollArea>
+          </Tabs>
         </DialogContent>
       </Dialog>
 

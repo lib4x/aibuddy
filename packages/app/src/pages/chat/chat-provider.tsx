@@ -54,8 +54,16 @@ export interface ChatContextValue {
   agentMembers: ChatSender[];
   /** Merged message list: history + live + streaming */
   messages: ChatMessageItem[];
-  /** Send a message via WS. Optional `agentId` targets a specific agent (used by channel @-mentions). */
-  sendMessage: (content: string, agentId?: string) => void;
+  /**
+   * Send a message via WS. Optional `agentId` targets a specific agent (used
+   * by channel @-mentions). Optional `files` carries uploaded attachments —
+   * each entry must have the sandbox `path` returned by `/api/upload`.
+   */
+  sendMessage: (
+    content: string,
+    agentId?: string,
+    files?: Array<{ path: string; filename?: string; mediaType?: string }>,
+  ) => void;
   /** HITL: submit tool output (e.g. `ask_user_question` form) for a pending tool call. */
   addToolOutput: (messageId: string, toolCallId: string, output: unknown) => void;
   /**

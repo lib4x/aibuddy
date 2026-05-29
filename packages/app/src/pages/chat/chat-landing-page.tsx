@@ -112,7 +112,7 @@ export function ChatLandingPage() {
           {/* Recent activity — borderless, denser, no card chrome */}
           {recentChats.length > 0 && (
             <section className="mb-10">
-              <p className="text-muted-foreground mb-3 text-[11px] font-semibold tracking-wider uppercase">
+              <p className="text-muted-foreground text-2xs mb-3 font-semibold tracking-wider uppercase">
                 {t("landing.recent")}
               </p>
               <ul className="flex flex-col">
@@ -158,7 +158,7 @@ export function ChatLandingPage() {
           {/* Suggested agents — visual cards, distinct from recent rows */}
           {suggestedAgents.length > 0 && (
             <section id="suggested-agents">
-              <p className="text-muted-foreground mb-3 text-[11px] font-semibold tracking-wider uppercase">
+              <p className="text-muted-foreground text-2xs mb-3 font-semibold tracking-wider uppercase">
                 {t("landing.suggestedAgents")}
               </p>
               <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">

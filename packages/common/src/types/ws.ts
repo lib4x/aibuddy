@@ -29,6 +29,13 @@ export interface WsSendMessage {
   content: string;
   /** Optional: target a specific agent in a group chat */
   agentId?: string;
+  /** File attachments — uploaded via /api/upload before send. Each entry
+   *  carries the sandbox `path` returned by the upload endpoint. */
+  files?: Array<{
+    path: string;
+    filename?: string;
+    mediaType?: string;
+  }>;
 }
 
 export interface WsTyping {
@@ -280,10 +287,10 @@ export interface WsTeamMemberPart {
  * member-part stream only updates `memberParts`, not task/member rows.
  *
  * Frontend routes each `kind` to the matching teamStore action:
- *   task_completed / task_failed / task_claimed / task_created → updateTask
- *   member_status_changed                                      → updateMember
- *   team_dissolved                                             → updateTeam
- *   mail_sent                                                  → pendingMessages bump
+ *   task_completed / task_failed / task_canceled / task_claimed / task_created → updateTask
+ *   member_status_changed                                                       → updateMember
+ *   team_dissolved                                                              → updateTeam
+ *   message_sent                                                                → pendingMessages bump
  */
 export interface WsTeamStateUpdate {
   type: "team:state-update";

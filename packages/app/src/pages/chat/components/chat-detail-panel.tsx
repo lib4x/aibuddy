@@ -1,14 +1,15 @@
 import { useEffect, useState } from "react";
 import { Icon } from "@iconify/react";
+import { Puzzle } from "lucide-react";
+import type { LucideIcon } from "lucide-react";
 import { useTranslation } from "react-i18next";
-
-import { TOOL_CONFIG_METAS, type AgentToolInfo } from "@zapvol/common";
 
 import { cn } from "@/lib/utils";
 import { AgentAvatar } from "@/components/agent-avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { useAgent, useUpdateAgent } from "@/hooks/queries/use-agent";
+import { useToolGroupLabels, useToolMetaMap, type LocalizedToolMeta } from "@/hooks/use-tool-meta";
 
 import { useChatContext } from "../chat-context";
 
@@ -18,24 +19,23 @@ import { useChatContext } from "../chat-context";
 
 type DetailTab = "prompt" | "tools";
 
-const TOOL_INFO_MAP = Object.fromEntries(TOOL_CONFIG_METAS.map((m) => [m.key, m]));
+interface ResolvedToolInfo {
+  key: string;
+  label: string;
+  group: string;
+  Icon: LucideIcon;
+}
 
-const GROUP_LABELS: Record<string, string> = {
-  core: "Core",
-  system: "System",
-  advanced: "Advanced",
-};
-
-function resolveTools(toolKeys: string[] | null): AgentToolInfo[] {
+function resolveTools(toolKeys: string[] | null, infoMap: Record<string, LocalizedToolMeta>): ResolvedToolInfo[] {
   if (!toolKeys) return [];
-  const keys = toolKeys.includes("*") ? Object.keys(TOOL_INFO_MAP) : toolKeys;
+  const keys = toolKeys.includes("*") ? Object.keys(infoMap) : toolKeys;
   return keys.map((key) => {
-    const info = TOOL_INFO_MAP[key];
+    const info = infoMap[key];
     return {
       key,
       label: info?.label ?? key,
       group: info?.group ?? "other",
-      icon: info?.icon ?? "mdi:puzzle-outline",
+      Icon: info?.Icon ?? Puzzle,
     };
   });
 }
@@ -58,6 +58,10 @@ export function ChatDetailPanel() {
   const [editingPrompt, setEditingPrompt] = useState(false);
   const [promptDraft, setPromptDraft] = useState("");
 
+  // Tool metadata (hooks — must run before any early return)
+  const toolInfoMap = useToolMetaMap();
+  const groupLabels = useToolGroupLabels();
+
   // Sync prompt draft when agent data loads
   useEffect(() => {
     if (agentDetail?.instructions) {
@@ -75,8 +79,8 @@ export function ChatDetailPanel() {
   ];
 
   // Resolve tools for display
-  const tools = resolveTools(agentDetail?.tools ?? null);
-  const toolsByGroup = tools.reduce<Record<string, AgentToolInfo[]>>((acc, tool) => {
+  const tools = resolveTools(agentDetail?.tools ?? null, toolInfoMap);
+  const toolsByGroup = tools.reduce<Record<string, ResolvedToolInfo[]>>((acc, tool) => {
     (acc[tool.group] ??= []).push(tool);
     return acc;
   }, {});
@@ -180,7 +184,7 @@ export function ChatDetailPanel() {
                         {agentDetail?.instructions || t("detail.noPrompt")}
                       </p>
                     </div>
-                    <p className="text-muted-foreground text-[10px]">{t("detail.promptHint")}</p>
+                    <p className="text-muted-foreground text-2xs">{t("detail.promptHint")}</p>
                   </>
                 )}
               </div>
@@ -194,8 +198,8 @@ export function ChatDetailPanel() {
                 ) : (
                   Object.entries(toolsByGroup).map(([group, groupTools]) => (
                     <div key={group}>
-                      <p className="text-muted-foreground mb-2 text-[10px] font-medium tracking-wider uppercase">
-                        {GROUP_LABELS[group] ?? group}
+                      <p className="text-muted-foreground text-2xs mb-2 font-medium tracking-wider uppercase">
+                        {groupLabels[group as keyof typeof groupLabels] ?? group}
                       </p>
                       <div className="flex flex-col gap-1">
                         {groupTools.map((tool) => (
@@ -204,7 +208,7 @@ export function ChatDetailPanel() {
                             className="hover:bg-muted/50 flex items-center gap-2.5 rounded-md px-2 py-1.5 transition-colors"
                           >
                             <div className="bg-muted flex size-7 shrink-0 items-center justify-center rounded-md">
-                              <Icon icon={tool.icon} className="text-foreground/70 size-3.5" />
+                              <tool.Icon className="text-foreground/70 size-3.5" />
                             </div>
                             <span className="text-foreground text-xs font-medium">{tool.label}</span>
                           </div>

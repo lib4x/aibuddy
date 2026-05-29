@@ -28,9 +28,10 @@ export function createWsService(deps: WsServiceDeps) {
     conversationId: string,
     content: string,
     agentId?: string,
+    files?: Array<{ path: string; filename?: string; mediaType?: string }>,
   ): Promise<void> {
     try {
-      await chatExecution.execute(userId, conversationId, content, agentId);
+      await chatExecution.execute(userId, conversationId, content, agentId, files);
     } catch (err) {
       const message = err instanceof Error ? err.message : "Failed to process message";
       wsHub.send(connectionId, {
@@ -143,7 +144,7 @@ export function createWsService(deps: WsServiceDeps) {
           break;
 
         case "send_message":
-          void handleSendMessage(connectionId, userId, msg.conversationId, msg.content, msg.agentId);
+          void handleSendMessage(connectionId, userId, msg.conversationId, msg.content, msg.agentId, msg.files);
           break;
 
         case "chat:tool:output":

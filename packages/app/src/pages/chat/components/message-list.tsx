@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useMemo, type ReactNode } from "react";
 import { useStickToBottom } from "use-stick-to-bottom";
 
 import type { ChatMessageItem } from "@zapvol/common";
@@ -36,7 +36,7 @@ function computeGroupings(messages: ChatMessageItem[]): { isFirst: boolean; isLa
   });
 }
 
-export function MessageList() {
+export function MessageList({ footer }: { footer?: ReactNode }) {
   const { messages, conversationId, conversation } = useChatContext();
 
   // Library auto-scrolls when content height changes AND user is at bottom.
@@ -52,26 +52,33 @@ export function MessageList() {
   // history rows stay identical, so MessageRow.memo skips re-render for them.
   const groupings = useMemo(() => computeGroupings(messages), [messages]);
 
+  // Plan-C structural alignment: messages + footer share a single
+  // `mx-auto max-w-4xl` container. The scroll lives on the outer div so the
+  // scrollbar's width reservation reduces the same content-box for both
+  // children — no compensation hack needed (was scrollbar-gutter).
   return (
     <div
       ref={scrollRef}
       data-conversation-panel
       data-conversation-panel-id={conversationId}
-      className="grow overflow-y-auto py-3 [&::-webkit-scrollbar]:w-2 [&::-webkit-scrollbar-thumb]:rounded"
+      className="grow overflow-y-auto [&::-webkit-scrollbar]:w-2 [&::-webkit-scrollbar-thumb]:rounded"
     >
-      <div ref={contentRef} className="font-prose mx-auto max-w-5xl">
-        {messages.length === 0 && conversation?.type === "channel" ? (
-          <ChannelEmptyState />
-        ) : (
-          messages.map((message, i) => (
-            <MessageRow
-              key={message.id}
-              message={message}
-              isFirst={groupings[i].isFirst}
-              isLast={groupings[i].isLast}
-            />
-          ))
-        )}
+      <div ref={contentRef} className="font-prose mx-auto flex min-h-full max-w-4xl flex-col">
+        <div className="grow py-3">
+          {messages.length === 0 && conversation?.type === "channel" ? (
+            <ChannelEmptyState />
+          ) : (
+            messages.map((message, i) => (
+              <MessageRow
+                key={message.id}
+                message={message}
+                isFirst={groupings[i].isFirst}
+                isLast={groupings[i].isLast}
+              />
+            ))
+          )}
+        </div>
+        {footer && <div className="bg-background sticky bottom-0 z-10 pt-2">{footer}</div>}
       </div>
     </div>
   );

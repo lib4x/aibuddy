@@ -425,6 +425,7 @@ export function useChatStream(conversationId: string | undefined) {
               case "task_claimed":
               case "task_completed":
               case "task_failed":
+              case "task_cancelled":
                 if (taskId && status) {
                   updateTask(teamId, taskId, {
                     status: status as Parameters<typeof updateTask>[2]["status"],
@@ -444,9 +445,9 @@ export function useChatStream(conversationId: string | undefined) {
               case "team_dissolved":
                 updateTeam(teamId, { status: "completed" });
                 break;
-              case "mail_sent":
+              case "message_sent":
                 // Frontend tracks this via pendingMessages snapshot from
-                // team_status; no per-mail counter here yet. Could be added
+                // team_status; no per-message counter here yet. Could be added
                 // by incrementing a numeric in store.
                 break;
             }
@@ -466,13 +467,14 @@ export function useChatStream(conversationId: string | undefined) {
 
   // Actions
   const sendMessage = useCallback(
-    (content: string, agentId?: string) => {
+    (content: string, agentId?: string, files?: Array<{ path: string; filename?: string; mediaType?: string }>) => {
       if (!conversationId) return;
       send({
         type: "send_message",
         conversationId,
         content,
         agentId,
+        files,
       });
     },
     [conversationId, send],

@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
-import { Icon } from "@iconify/react";
-import { Plus } from "lucide-react";
+import type { LucideIcon } from "lucide-react";
+import { Hash, MessageSquare, MessagesSquare, Plus, Search, SlidersHorizontal } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import type { ChatConversation } from "@zapvol/common";
@@ -44,11 +44,11 @@ function matchesQuery(text: string | null, query: string) {
 // Sub-components
 // ---------------------------------------------------------------------------
 
-function EmptyState({ icon, messageKey }: { icon: string; messageKey: string }) {
+function EmptyState({ icon: IconComponent, messageKey }: { icon: LucideIcon; messageKey: string }) {
   const { t } = useTranslation("chat");
   return (
     <div className="flex flex-col items-center justify-center gap-2 py-12">
-      <Icon icon={icon} className="text-muted-foreground/40 size-8" />
+      <IconComponent className="text-muted-foreground/40 size-8" />
       <p className="text-muted-foreground text-xs">{t(messageKey)}</p>
     </div>
   );
@@ -57,15 +57,8 @@ function EmptyState({ icon, messageKey }: { icon: string; messageKey: string }) 
 // Channel "#topic" vs. DM "Alice" diverge only on leading glyph + tooltip
 // prefix + name fallback chain — the rest (unread badge, font-weight, mute
 // styling, sidebar collapse behavior) is identical.
-function ChatListItem({
-  chat,
-  isActive,
-  onSelect,
-}: {
-  chat: ChatConversation;
-  isActive: boolean;
-  onSelect: () => void;
-}) {
+function ChatListItem({ chat, isActive }: { chat: ChatConversation; isActive: boolean }) {
+  const { Link } = useRouter();
   const isChannel = chat.type === "channel";
   const displayName = isChannel
     ? (chat.name ?? chat.slug ?? "channel")
@@ -75,40 +68,37 @@ function ChatListItem({
 
   return (
     <SidebarMenuItem className="min-w-0">
-      <SidebarMenuButton
-        size="sm"
-        isActive={isActive}
-        onClick={onSelect}
-        className={cn(COLLAPSED_BUTTON_CLS)}
-        tooltip={tooltip}
-      >
-        {isChannel ? (
-          <Icon icon="mdi:pound" className="text-muted-foreground size-4 shrink-0" />
-        ) : (
-          <AgentAvatar
-            size="sm"
-            name={displayName}
-            avatar={chat.avatar ?? chat.otherMember?.avatar ?? null}
-            flat
-            className="shrink-0"
-          />
-        )}
-        <span
-          className={cn(
-            "min-w-0 flex-1 truncate text-xs group-data-[collapsible=icon]:hidden",
-            showUnread && !chat.isMuted ? "font-semibold" : "font-normal",
+      <SidebarMenuButton asChild size="sm" isActive={isActive} className={cn(COLLAPSED_BUTTON_CLS)} tooltip={tooltip}>
+        <Link to={`/chats/${chat.id}`}>
+          {isChannel ? (
+            <Hash className="text-muted-foreground size-4 shrink-0" />
+          ) : (
+            <AgentAvatar
+              size="sm"
+              shape="circle"
+              name={displayName}
+              avatar={chat.avatar ?? chat.otherMember?.avatar ?? null}
+              flat
+              className="shrink-0"
+            />
           )}
-        >
-          {displayName}
-        </span>
-        {showUnread && (
-          <Badge
-            variant={chat.isMuted ? "secondary" : "default"}
-            className="h-4 min-w-4 shrink-0 rounded-full px-1 text-[10px] group-data-[collapsible=icon]:hidden"
+          <span
+            className={cn(
+              "min-w-0 flex-1 truncate text-xs group-data-[collapsible=icon]:hidden",
+              showUnread && !chat.isMuted ? "font-semibold" : "font-normal",
+            )}
           >
-            {chat.unreadCount}
-          </Badge>
-        )}
+            {displayName}
+          </span>
+          {showUnread && (
+            <Badge
+              variant={chat.isMuted ? "secondary" : "default"}
+              className="text-2xs h-4 min-w-4 shrink-0 rounded-full px-1 group-data-[collapsible=icon]:hidden"
+            >
+              {chat.unreadCount}
+            </Badge>
+          )}
+        </Link>
       </SidebarMenuButton>
     </SidebarMenuItem>
   );
@@ -117,10 +107,21 @@ function ChatListItem({
 // Section header — Slack-style: 12px semibold uppercase with modest tracking.
 // Bigger than the 10px shadcn default so users actually anchor on "Channels" /
 // "Direct messages" as nav landmarks instead of scanning past them.
-function SectionHeader({ label, action }: { label: string; action?: React.ReactNode }) {
+function SectionHeader({
+  icon: IconComponent,
+  label,
+  action,
+}: {
+  icon: LucideIcon;
+  label: string;
+  action?: React.ReactNode;
+}) {
   return (
-    <div className="text-muted-foreground flex items-center justify-between px-4 pb-1 text-xs font-semibold tracking-wide uppercase group-data-[collapsible=icon]:hidden">
-      <span>{label}</span>
+    <div className="text-muted-foreground flex items-center justify-between px-2 pb-1 text-xs font-semibold tracking-wide uppercase group-data-[collapsible=icon]:hidden">
+      <span className="flex items-center gap-1.5">
+        <IconComponent className="size-3.5" />
+        {label}
+      </span>
       {action}
     </div>
   );
@@ -132,7 +133,7 @@ function SectionHeader({ label, action }: { label: string; action?: React.ReactN
 
 export function ChatSidebar() {
   const { t } = useTranslation("chat");
-  const { pathname, navigate } = useRouter();
+  const { pathname } = useRouter();
   const platform = usePlatform();
   const channelsEnabled = platform === "web";
   const [query, setQuery] = useState("");
@@ -151,10 +152,6 @@ export function ChatSidebar() {
     };
   }, [chatList, query]);
 
-  const handleSelect = (chatId: string) => {
-    navigate(`/chats/${chatId}`);
-  };
-
   const totalCount = channels.length + directs.length;
 
   return (
@@ -164,7 +161,7 @@ export function ChatSidebar() {
         <div className="flex gap-1.5 px-2 pt-1 pb-1 group-data-[collapsible=icon]:hidden">
           <InputGroup className="bg-background h-8 min-w-0 flex-1">
             <InputGroupAddon>
-              <Icon icon="mdi:magnify" className="size-4" />
+              <Search className="size-4" />
             </InputGroupAddon>
             <InputGroupInput
               value={query}
@@ -174,12 +171,12 @@ export function ChatSidebar() {
             />
           </InputGroup>
           <Button variant="ghost" size="icon-sm">
-            <Icon icon="mdi:tune" className="size-4" />
+            <SlidersHorizontal className="size-4" />
           </Button>
         </div>
 
         {totalCount === 0 ? (
-          <EmptyState icon="mdi:message-outline" messageKey="sidebar.noChats" />
+          <EmptyState icon={MessageSquare} messageKey="sidebar.noChats" />
         ) : (
           <>
             {/* Channels — SidebarGroup wrapper gives the same vertical rhythm
@@ -188,6 +185,7 @@ export function ChatSidebar() {
             {channelsEnabled && (
               <SidebarGroup className="py-1">
                 <SectionHeader
+                  icon={Hash}
                   label={t("sidebar.channels")}
                   action={
                     <button
@@ -204,12 +202,7 @@ export function ChatSidebar() {
                   {channels.length > 0 ? (
                     <SidebarMenu className="gap-0.5">
                       {channels.map((chat) => (
-                        <ChatListItem
-                          key={chat.id}
-                          chat={chat}
-                          isActive={pathname === `/chats/${chat.id}`}
-                          onSelect={() => handleSelect(chat.id)}
-                        />
+                        <ChatListItem key={chat.id} chat={chat} isActive={pathname === `/chats/${chat.id}`} />
                       ))}
                     </SidebarMenu>
                   ) : (
@@ -224,16 +217,11 @@ export function ChatSidebar() {
             {/* Direct messages */}
             {directs.length > 0 && (
               <SidebarGroup className="py-1">
-                <SectionHeader label={t("sidebar.directMessages")} />
+                <SectionHeader icon={MessagesSquare} label={t("sidebar.directMessages")} />
                 <SidebarGroupContent>
                   <SidebarMenu className="gap-0.5">
                     {directs.map((chat) => (
-                      <ChatListItem
-                        key={chat.id}
-                        chat={chat}
-                        isActive={pathname === `/chats/${chat.id}`}
-                        onSelect={() => handleSelect(chat.id)}
-                      />
+                      <ChatListItem key={chat.id} chat={chat} isActive={pathname === `/chats/${chat.id}`} />
                     ))}
                   </SidebarMenu>
                 </SidebarGroupContent>

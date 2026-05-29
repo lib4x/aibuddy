@@ -1,38 +1,17 @@
-import { Fragment, memo, useCallback, useMemo } from "react";
-import { isReasoningUIPart, isTextUIPart, type ChatAddToolOutputFunction } from "ai";
-import { AlertCircle, BanIcon } from "lucide-react";
-import { useTranslation } from "react-i18next";
+import { memo, useCallback, useMemo } from "react";
+import { isTextUIPart, type ChatAddToolOutputFunction } from "ai";
 
 import type { ChatMessageItem, ZapvolMessage, ZapvolMessagePart } from "@zapvol/common";
 
 import { cn } from "@/lib/utils";
 import { AgentAvatar } from "@/components/agent-avatar";
-import { ChainBridge } from "@/components/ai-elements/queue";
-import { MessagePart } from "@/components/message/message-part";
-import { findStageChainStart, useAgentMessage } from "@/hooks/use-agent-message";
+import { MessageBody } from "@/components/message/message-body";
+import { MessageStatusBlock } from "@/components/message/message-status-block";
+import { findStageChainEnd, findStageChainStart, useAgentMessage } from "@/hooks/use-agent-message";
 import { useSession } from "@/hooks/use-auth";
 
 import { useChatContext } from "../chat-context";
 import { hasMention, MentionText } from "./mention-text";
-
-/** Compact terminal-state badge — error or cancelled (parallels AgentMessage's MessageErrorBlock). */
-function MessageStatusBlock({ variant }: { variant: "error" | "cancelled" }) {
-  const { t } = useTranslation("chat");
-  if (variant === "error") {
-    return (
-      <div className="border-destructive/20 bg-destructive/10 text-destructive flex items-start gap-2 rounded-lg border px-3 py-2 text-xs">
-        <AlertCircle className="mt-0.5 size-3.5 shrink-0" />
-        <span>{t("status.error")}</span>
-      </div>
-    );
-  }
-  return (
-    <div className="text-muted-foreground bg-muted/40 flex items-center gap-2 rounded-lg px-3 py-2 text-xs">
-      <BanIcon className="size-3.5 shrink-0" />
-      <span>{t("status.cancelled")}</span>
-    </div>
-  );
-}
 
 export interface MessageRowProps {
   message: ChatMessageItem;
@@ -45,14 +24,19 @@ function formatTime(iso: string): string {
 }
 
 /**
- * Hybrid message row:
- *   - Agent (other): Slack-style — full-width left, avatar + name + time
- *     header, no bubble, markdown/code render at full column width
- *   - Self (user):   ChatGPT-style — right-aligned, narrow, soft bubble
- *     gives a visual anchor without WhatsApp-heavy cushioning
+ * ChatGPT-style hybrid row:
+ *   - Self (user):   right-aligned soft bubble (`bg-primary/8`, max-w-[75%]),
+ *                    avatar on the right — visual anchor for "this is me"
+ *                    without going full WhatsApp-bubble heaviness
+ *   - Agent (other): left avatar + name/time header, no bubble, content fills
+ *                    the column up to a phantom right slot that mirrors the
+ *                    user avatar column — both senders' content stops at the
+ *                    same right-side column line
  *
- * The asymmetry matches reality: agent output is long-form (needs width),
- * user messages are typically short prompts (need identity, not width).
+ * The asymmetry matches reality: agent output is long-form (markdown / code /
+ * tool results — needs width); user messages are typically short prompts
+ * (need identity, not width). Mainstream agent products (ChatGPT, Claude,
+ * Cursor) all use this layout.
  */
 function MessageRowComponent({ message, isFirst, isLast }: MessageRowProps) {
   const isAgent = message.senderType === "agent";
@@ -95,30 +79,38 @@ function MessageRowComponent({ message, isFirst, isLast }: MessageRowProps) {
   // (matches AgentMessage in task pipeline — see components/message/agent-message.tsx).
   const mergedParts = useAgentMessage(zapvolMessage, isStreaming);
   const parts = isAgent ? mergedParts : ((message.parts ?? []) as ZapvolMessagePart[]);
+  // User-side never enters a write_todos chain — gate the computation so user
+  // text never gets ChainBridge-wrapped.
   const chainStart = useMemo(() => (isAgent ? findStageChainStart(parts) : -1), [parts, isAgent]);
+  // Chain conclusion: when the LAST write_todos has all todos done, close
+  // out the chain so post-completion narrative renders standalone instead
+  // of nested under the visual chain (avoids the bug where complete + closing
+  // text get indented as if subparts of the final write_todos card).
+  const chainEnd = useMemo(() => (isAgent ? findStageChainEnd(parts) : -1), [parts, isAgent]);
 
   const isError = message.status === "error";
   const isCancelled = message.status === "cancelled";
 
+  // Custom renderer: substitute MentionText for text parts containing @mentions.
+  // Falls back to default MessagePart for everything else.
+  const renderPart = useCallback(
+    (part: ZapvolMessagePart) =>
+      isTextUIPart(part) && hasMention(part.text) ? <MentionText text={part.text} /> : null,
+    [],
+  );
+
   const renderedBody =
     parts.length > 0 ? (
       <div className="flex flex-col gap-1.5 text-sm">
-        {parts.map((part, idx) => {
-          const isNarrative = isTextUIPart(part) || isReasoningUIPart(part);
-          const inChain = isAgent && isNarrative && chainStart !== -1 && idx > chainStart;
-          const partNode =
-            isTextUIPart(part) && hasMention(part.text) ? (
-              <MentionText text={part.text} />
-            ) : (
-              <MessagePart
-                part={part}
-                role={isAgent ? "assistant" : "user"}
-                isStreaming={isStreaming}
-                addToolOutput={addToolOutput}
-              />
-            );
-          return inChain ? <ChainBridge key={idx}>{partNode}</ChainBridge> : <Fragment key={idx}>{partNode}</Fragment>;
-        })}
+        <MessageBody
+          parts={parts}
+          chainStart={chainStart}
+          chainEnd={chainEnd}
+          role={isAgent ? "assistant" : "user"}
+          isStreaming={isStreaming}
+          addToolOutput={addToolOutput}
+          renderPart={renderPart}
+        />
         {isError && <MessageStatusBlock variant="error" />}
         {isCancelled && <MessageStatusBlock variant="cancelled" />}
       </div>
@@ -149,9 +141,9 @@ function MessageRowComponent({ message, isFirst, isLast }: MessageRowProps) {
         </div>
         <div className="w-9 shrink-0 pt-0.5">
           {isFirst ? (
-            <AgentAvatar size="default" name={senderName} avatar={senderAvatar} />
+            <AgentAvatar size="default" shape="circle" name={senderName} avatar={senderAvatar} />
           ) : (
-            <span className="text-muted-foreground/0 group-hover:text-muted-foreground/60 block text-left text-[10px] tabular-nums transition-colors">
+            <span className="text-muted-foreground/0 group-hover:text-muted-foreground/60 text-2xs block text-left tabular-nums transition-colors">
               {formatTime(message.createdAt)}
             </span>
           )}
@@ -160,14 +152,17 @@ function MessageRowComponent({ message, isFirst, isLast }: MessageRowProps) {
     );
   }
 
-  // ─── Agent (other) — full-width left, Slack-style ──────────────────────
+  // ─── Agent (other) — left avatar, right phantom slot mirrors user avatar
+  //     column so agent content's right boundary lines up with where user
+  //     avatars sit. Without the phantom, agent text extends ~48px past that
+  //     column line and the two-column visual frame breaks. ────────────────
   return (
     <div className={cn("group flex gap-3 px-4 py-0.5", isFirst && "mt-4", isLast && "mb-1")}>
       <div className="w-9 shrink-0 pt-0.5">
         {isFirst ? (
-          <AgentAvatar size="default" name={senderName} avatar={senderAvatar} />
+          <AgentAvatar size="default" shape="circle" name={senderName} avatar={senderAvatar} />
         ) : (
-          <span className="text-muted-foreground/0 group-hover:text-muted-foreground/60 block text-right text-[10px] tabular-nums transition-colors">
+          <span className="text-muted-foreground/0 group-hover:text-muted-foreground/60 text-2xs block text-right tabular-nums transition-colors">
             {formatTime(message.createdAt)}
           </span>
         )}
@@ -182,6 +177,8 @@ function MessageRowComponent({ message, isFirst, isLast }: MessageRowProps) {
         )}
         {renderedBody}
       </div>
+
+      <div aria-hidden className="w-9 shrink-0" />
     </div>
   );
 }
