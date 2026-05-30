@@ -1,7 +1,36 @@
-import type { User } from "@zapvol/common";
-import type { AuthClient } from "@zapvol/app";
+import { jwtClient } from "better-auth/client/plugins";
+import { createAuthClient as createBetterAuthClient } from "better-auth/react";
 
-import { authClient } from "../lib/auth-client";
+import type { User } from "@zapvol/common";
+import { getAuthToken, setAuthToken, type AuthClient } from "@zapvol/app";
+
+// ── better-auth library client (module-level singleton) ──────────────
+//
+// fetch hooks must register exactly once, so this lives at module scope —
+// `createAuthClient()` below uses it without re-instantiating.
+
+const betterAuthClient = createBetterAuthClient({
+  baseURL: typeof window !== "undefined" ? window.location.origin : "http://localhost:8001",
+  plugins: [jwtClient()],
+  fetchOptions: {
+    // /api/auth/get-session 响应里 jwt 插件会写 set-auth-jwt (用 JWKS 私钥签的真 JWT),
+    // 业务路由的鉴权凭证就是它。登录 / 注册成功后会触发 useSession 重新拉,
+    // 这条 onResponse 就把 JWT 落到 localStorage。
+    onResponse(ctx) {
+      const token = ctx.response.headers.get("set-auth-jwt");
+      if (token) setAuthToken(token);
+    },
+    // /api/auth/* 走 cookie(better-auth 内部 session middleware),
+    // 这里给 authClient 自己的请求带上 Bearer 主要是为了未来 /api/auth/token 等
+    // 需要鉴权的端点也能 work;cookie 同时存在不冲突。
+    onRequest(ctx) {
+      const token = getAuthToken();
+      if (token) ctx.headers.set("Authorization", `Bearer ${token}`);
+    },
+  },
+});
+
+// ── Project AuthClient adapter ──────────────────────────────────────
 
 function mapUser(u: { id: string; email: string; name: string | null; image?: string | null }): User {
   return {
@@ -20,47 +49,47 @@ function mapUser(u: { id: string; email: string; name: string | null; image?: st
 export function createAuthClient(): AuthClient {
   return {
     async login(credentials) {
-      const { data, error } = await authClient.signIn.email(credentials);
+      const { data, error } = await betterAuthClient.signIn.email(credentials);
       if (error || !data) throw new Error(error?.message || "Login failed");
       // signIn 响应没有 set-auth-jwt(jwt 插件 after-hook 只匹配 /get-session)。
       // 必须显式跑一次 getSession 让 JWT 落进 localStorage,否则后续 API 没 Bearer 一律 401。
-      await authClient.getSession();
+      await betterAuthClient.getSession();
       return mapUser(data.user);
     },
 
     async register(input) {
-      const { data, error } = await authClient.signUp.email({
+      const { data, error } = await betterAuthClient.signUp.email({
         email: input.email,
         password: input.password,
         name: input.name || input.email.split("@")[0],
       });
       if (error || !data) throw new Error(error?.message || "Registration failed");
-      await authClient.getSession();
+      await betterAuthClient.getSession();
       return mapUser(data.user);
     },
 
     async logout() {
-      await authClient.signOut();
+      await betterAuthClient.signOut();
     },
 
     async getSession() {
-      const { data } = await authClient.getSession();
+      const { data } = await betterAuthClient.getSession();
       if (!data?.user) return null;
       return mapUser(data.user);
     },
 
     async forgotPassword(email) {
-      const { error } = await authClient.forgetPassword({ email, redirectTo: "/reset-password" });
+      const { error } = await betterAuthClient.forgetPassword({ email, redirectTo: "/reset-password" });
       if (error) throw new Error(error.message || "Failed to send reset email");
     },
 
     async resetPassword(token, password) {
-      const { error } = await authClient.resetPassword({ newPassword: password, token });
+      const { error } = await betterAuthClient.resetPassword({ newPassword: password, token });
       if (error) throw new Error(error.message || "Failed to reset password");
     },
 
     async loginWithOAuth(provider) {
-      await authClient.signIn.social({ provider, callbackURL: "/tasks" });
+      await betterAuthClient.signIn.social({ provider, callbackURL: "/tasks" });
     },
   };
 }
