@@ -1,17 +1,18 @@
-import type { SkillSource } from "@zapvol/common";
+import type { ModelTier, SkillSource } from "@zapvol/common";
 
 /**
- * SkillRepository — DB-only persistence for the skill subsystem.
+ * SkillRepository — DB persistence for the skill subsystem.
  *
- * After the storage refactor, file IO moved to `SkillStorage` (R2 / FS).
- * The DB now tracks ONLY the enabled-state map — "user X has skill Y of
- * source S toggled on/off" — which is the only piece of skill state that
- * doesn't live with the bytes.
+ * Two surfaces:
+ *   1. Per-user enable map (`user_skill_setting`) — "user X has skill Y of
+ *      source S toggled on/off". Per-user preference, no entity meaning.
+ *   2. System skill mirror (`system_skill_setting`) — one row per skill in
+ *      the system R2 prefix, holding the publish flag + cached metadata +
+ *      provenance. Admin list reads this; detail still goes to R2.
  *
- * Note: enabled rows are always keyed by `userId`, even for system skills,
- * because the toggle is a per-user preference (user X can disable a system
- * skill just for themselves). The `source` column records WHICH skill is
- * being toggled, not the toggle's owner.
+ * File IO lives in `SkillStorage`. R2 stays source of truth for content;
+ * the system mirror is reconciled from R2 by the admin service (on boot
+ * + on demand via the "refresh" button).
  *
  * Server implementation: PG via Drizzle (`apps/server/src/repositories/skill-repository.ts`).
  * Desktop implementation: SQLite (`apps/desktop/src/main/repositories/skill-repository.ts`).
@@ -20,6 +21,32 @@ export interface SkillEnabledRecord {
   name: string;
   source: SkillSource;
   enabled: boolean;
+}
+
+/**
+ * Mirror row + joined uploader display. Returned by `listSystemSkillRecords`
+ * so the admin list can render "uploaded by Alice · 3 days ago" without a
+ * second query.
+ */
+export interface SystemSkillRecord {
+  name: string;
+  enabled: boolean;
+  description: string | null;
+  descriptionZh: string | null;
+  minTier: ModelTier | null;
+  uploadedBy: string | null;
+  uploaderName: string | null;
+  uploadedAt: Date;
+}
+
+/** Upsert payload — write-side mirror of `SystemSkillRecord` minus the join. */
+export interface SystemSkillRecordInput {
+  name: string;
+  description: string | null;
+  descriptionZh: string | null;
+  minTier: ModelTier | null;
+  /** Null when the row comes from boot/reconcile (no human uploader). */
+  uploadedBy: string | null;
 }
 
 export interface SkillRepository {
@@ -59,4 +86,31 @@ export interface SkillRepository {
    * (no behavior difference, useful as an audit trail of admin intent).
    */
   setSystemSkillEnabled(name: string, enabled: boolean): Promise<void>;
+
+  // ──────────────────────────────────────────────────────────────────────
+  // System skill mirror (admin list reads this; R2 stays source of truth)
+  // ──────────────────────────────────────────────────────────────────────
+
+  /**
+   * Full mirror rows joined with `user.name` for uploader display. Sorted
+   * by uploadedAt desc by convention so the most recent uploads bubble up.
+   */
+  listSystemSkillRecords(): Promise<SystemSkillRecord[]>;
+
+  /**
+   * Upsert a row from an upload. Preserves `uploadedAt` + `uploadedBy` on
+   * re-upload (the row remembers its first uploader); refreshes the cached
+   * metadata columns + bumps `updatedAt`.
+   */
+  upsertSystemSkillRecord(input: SystemSkillRecordInput): Promise<void>;
+
+  /**
+   * Reconcile a snapshot from storage into the mirror. Inserts rows missing
+   * from DB; refreshes metadata for existing rows; deletes orphan rows whose
+   * name no longer exists in storage. Used at boot + by "refresh cache".
+   */
+  reconcileSystemSkills(snapshot: SystemSkillRecordInput[]): Promise<void>;
+
+  /** Delete one mirror row (paired with `SkillStorage.deleteSkill`). */
+  deleteSystemSkillRecord(name: string): Promise<void>;
 }

@@ -150,11 +150,11 @@ function TopBar({ detail, showViewToggle }: { detail: SkillDetail; showViewToggl
       <h2 className="min-w-0 flex-1 truncate text-sm font-semibold">{detail.name}</h2>
 
       <div className="flex items-center gap-2.5">
-        <span className="bg-muted text-muted-foreground rounded px-1.5 py-0.5 text-[11px]">
+        <span className="bg-muted text-muted-foreground text-2xs rounded px-1.5 py-0.5">
           {detail.source === "user" ? t("skills.user") : t("skills.systemSource")}
         </span>
         {detail.minTier && (
-          <span className="bg-muted text-muted-foreground rounded px-1.5 py-0.5 text-[11px] capitalize">
+          <span className="bg-muted text-muted-foreground text-2xs rounded px-1.5 py-0.5 capitalize">
             {detail.minTier}
           </span>
         )}

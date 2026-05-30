@@ -1,6 +1,6 @@
 "use client";
 
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import { ChevronRight, Inbox, ShieldX } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
@@ -224,13 +224,27 @@ export function ToolActivityFooter({ meta, actions }: { meta?: ReactNode; action
 
 /**
  * ToolActivityChip — small pill for the card's chip row. Domain components
- * pass localized label/value and an optional colored dot for badge-like
- * semantics (e.g., HR seniority HIGH = green dot).
+ * pass localized label/value and an optional inline-style for a colored dot
+ * (badge-like semantics, e.g., HR seniority HIGH = green dot).
+ *
+ * Why `dotStyle` (inline CSSProperties) not `dotColor` (className) — Tailwind
+ * v4 dev cache intermittently fails to emit per-record-lookup color utilities
+ * (`bg-success` / `bg-warning` etc.), so callers compute the style via the
+ * `fieldDotStyle` helper in `kanban/colors.ts` and pass it through. See that
+ * file for the full rationale.
  */
-export function ToolActivityChip({ label, value, dotColor }: { label: string; value?: string; dotColor?: string }) {
+export function ToolActivityChip({
+  label,
+  value,
+  dotStyle,
+}: {
+  label: string;
+  value?: string;
+  dotStyle?: CSSProperties;
+}) {
   return (
     <span className="bg-muted text-muted-foreground text-2xs inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 leading-none font-medium">
-      {dotColor && <span className={cn("size-1.5 rounded-full", dotColor)} aria-hidden />}
+      {dotStyle && <span className="size-1.5 rounded-full" style={dotStyle} aria-hidden />}
       <span className="text-muted-foreground/70">{label}</span>
       {value !== undefined && <span className="text-foreground/85">{value}</span>}
     </span>

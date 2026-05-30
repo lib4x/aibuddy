@@ -78,7 +78,7 @@ export function RunningTasksTable() {
                       <TableCell>
                         <span
                           className={cn(
-                            "inline-flex rounded-full px-2 py-0.5 text-[11px] font-medium capitalize",
+                            "text-2xs inline-flex rounded-full px-2 py-0.5 font-medium capitalize",
                             TIER_TONE[task.tier],
                           )}
                         >

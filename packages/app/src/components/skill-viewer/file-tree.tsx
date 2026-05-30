@@ -81,7 +81,7 @@ function FileTreeNode({
   const button = (
     <button
       className={cn(
-        "flex w-full items-center gap-1 rounded-md py-[3px] text-left text-[13px] transition-colors",
+        "flex w-full items-center gap-1 rounded-md py-[3px] text-left text-sm transition-colors",
         !canInteract && "cursor-default opacity-30",
         isActive ? "bg-accent text-accent-foreground" : canInteract && "hover:bg-accent/50",
       )}
@@ -106,7 +106,7 @@ function FileTreeNode({
     <div className="flex flex-col gap-0.5">
       <Tooltip delayDuration={400}>
         <TooltipTrigger asChild>{button}</TooltipTrigger>
-        <TooltipContent side="right" sideOffset={8} className="max-w-xs font-mono text-[11px] break-all">
+        <TooltipContent side="right" sideOffset={8} className="text-2xs max-w-xs font-mono break-all">
           {node.name}
         </TooltipContent>
       </Tooltip>

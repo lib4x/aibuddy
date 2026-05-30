@@ -10,6 +10,14 @@ export function useAgentList() {
   });
 }
 
+export function useAllAgentList() {
+  const agent = useAgentClient();
+  return useQuery({
+    queryKey: ["agent", "list", "all"],
+    queryFn: () => agent.listAllAgents(),
+  });
+}
+
 export function useAgent(idOrSlug: string) {
   const agent = useAgentClient();
   return useQuery({

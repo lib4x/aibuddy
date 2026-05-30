@@ -145,14 +145,6 @@ html.dark[data-card-skin="shadow"] .group\/tool:hover .surface-elevated-soft {
     border-color: var(--elevated-border-color);
     box-shadow: var(--elevated-shadow-soft);
   }
-
-  /* 品牌闪电 Logo：底层走 currentColor + drop-shadow 使用 --zapvol-lightning；
-     前景高光路径走 --zapvol-lightning-highlight，在组件 markup 内显式设置 */
-  .zapvol-logo {
-    color: var(--zapvol-lightning);
-    /* 允许 drop-shadow 高斯光晕外溢出 SVG viewport，避免小尺寸下被裁成方块。 */
-    overflow: visible;
-  }
 }
 
 /* ========================================
@@ -190,23 +182,16 @@ body[data-layout="sidebar-layout"] {
 }
 
 /* ── 二级菜单（NavSecondary）响应式宽度 ── */
-/* 通过 CSS 覆盖 sidebar.tsx 的 JS 内联 --sidebar-width（16rem fallback） */
+/* 通过 CSS 覆盖 sidebar.tsx 的 JS 内联 --sidebar-width（默认 17rem） */
 /* 断点阶梯：小屏收窄、大屏适当放宽，避免比例缩放 */
 @media (max-width: 1280px) {
-  [data-slot="sidebar-wrapper"],
-  [data-slot="sidebar"][data-variant="sidebar"] {
-    --sidebar-width: 13rem !important;
-  }
-}
-
-@media (min-width: 1281px) and (max-width: 1600px) {
   [data-slot="sidebar-wrapper"],
   [data-slot="sidebar"][data-variant="sidebar"] {
     --sidebar-width: 15rem !important;
   }
 }
 
-/* 1601–1920: 保持默认 16rem */
+/* 1281–1920: 保持默认 17rem（无覆盖） */
 
 @media (min-width: 1921px) {
   [data-slot="sidebar-wrapper"],

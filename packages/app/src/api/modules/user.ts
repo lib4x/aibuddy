@@ -1,4 +1,4 @@
-import type { UserProfile } from "@zapvol/common";
+import type { UserProfile, UserSearchResult } from "@zapvol/common";
 
 import type { RequestFn } from "../request";
 
@@ -23,6 +23,8 @@ export function createUserModule(request: RequestFn) {
         method: "PATCH",
         body: JSON.stringify({ avatar }),
       }),
+
+    searchUsers: (query: string) => request<UserSearchResult[]>(`/api/users/search?q=${encodeURIComponent(query)}`),
 
     uploadAvatar: async (file: File) => {
       const form = new FormData();

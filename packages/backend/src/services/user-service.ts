@@ -1,4 +1,4 @@
-import type { UserProfile } from "@zapvol/common";
+import type { UserProfile, UserSearchResult } from "@zapvol/common";
 
 import { AppError } from "../app-error";
 import type { Logger } from "../logger";
@@ -32,6 +32,12 @@ export function createUserService(repo: UserRepository, log: Logger = noopLogger
       const result = await repo.updateAvatar(userId, avatar);
       log.info("user.avatarUpdated", { userId });
       return result;
+    },
+
+    async searchUsers(currentUserId: string, query: string): Promise<UserSearchResult[]> {
+      const q = query.trim();
+      if (q.length < 2) return [];
+      return repo.searchUsers(q, 20, currentUserId);
     },
   };
 }

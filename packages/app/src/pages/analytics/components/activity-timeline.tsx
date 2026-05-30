@@ -40,11 +40,11 @@ export function ActivityTimeline() {
               <TimelineContent>
                 <TimelineTitle>{event.title}</TimelineTitle>
                 <TimelineDescription>{event.description}</TimelineDescription>
-                <p className="text-muted-foreground mt-1 text-[11px]">{event.time}</p>
+                <p className="text-muted-foreground text-2xs mt-1">{event.time}</p>
                 {event.tags && (
                   <div className="mt-2 flex flex-wrap gap-1">
                     {event.tags.map((tag) => (
-                      <Badge key={tag} variant="secondary" className="text-[10px]">
+                      <Badge key={tag} variant="secondary" className="text-2xs">
                         {tag}
                       </Badge>
                     ))}

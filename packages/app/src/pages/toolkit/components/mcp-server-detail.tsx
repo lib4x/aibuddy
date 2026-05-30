@@ -94,7 +94,7 @@ function ServerHeader({
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2">
             <h2 className="text-lg font-semibold">{server.displayName || server.name}</h2>
-            <Badge variant={isOnline ? "default" : "secondary"} className="text-[10px] font-normal">
+            <Badge variant={isOnline ? "default" : "secondary"} className="text-2xs font-normal">
               {isOnline ? t("mcpServer.connected", "Connected") : t("mcpServer.disconnected", "Disconnected")}
             </Badge>
           </div>

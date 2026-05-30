@@ -96,6 +96,7 @@
     "toolAwaiting": "Tool awaiting input...",
     "thinking": "Thinking...",
     "hitlActive": "Please respond to the request above first",
+    "addAttachment": "Add photos or files",
     "skillPicker": {
       "title": "Activate skill",
       "empty": "No skills available",

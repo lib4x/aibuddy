@@ -177,7 +177,7 @@ function FileItemGrid({ file, onRemove, className }: { file: File; onRemove: () 
       ) : (
         <div className="bg-muted flex size-full flex-col items-center justify-center gap-1 p-1 text-center">
           <FileText className="text-muted-foreground size-6" />
-          <span className="line-clamp-2 text-[10px]">{file.name}</span>
+          <span className="line-clamp-2 text-xs">{file.name}</span>
         </div>
       )}
       <Button

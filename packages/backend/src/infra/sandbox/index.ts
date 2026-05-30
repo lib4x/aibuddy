@@ -14,7 +14,7 @@ export type {
 // Node adapter
 export { NodeSandbox } from "./node/node-sandbox";
 
-// Scoped wrapper (used by task tool for subagent isolation)
+// Scoped wrapper (used by task tool for subagent isolation — chroot semantics)
 export { createScopedSandbox } from "./scoped-sandbox";
 
 // Utils

@@ -20,7 +20,7 @@ import { getTaskGroups, mockFiles } from "@/pages/storage/data";
 
 export function StorageSidebar() {
   const { t } = useTranslation("storage");
-  const { navigate } = useRouter();
+  const { Link } = useRouter();
   const taskGroups = getTaskGroups(mockFiles);
   const totalFiles = mockFiles.length;
 
@@ -31,12 +31,14 @@ export function StorageSidebar() {
         <SidebarGroup>
           <SidebarMenu>
             <SidebarMenuItem>
-              <SidebarMenuButton tooltip={t("sidebar.allFiles")} onClick={() => navigate("/storage")}>
-                <Folders className="size-4 shrink-0" />
-                <span>{t("sidebar.allFiles")}</span>
+              <SidebarMenuButton asChild tooltip={t("sidebar.allFiles")}>
+                <Link to="/storage">
+                  <Folders className="size-4 shrink-0" />
+                  <span>{t("sidebar.allFiles")}</span>
+                </Link>
               </SidebarMenuButton>
               <SidebarMenuBadge>
-                <Badge variant="secondary" className="h-5 px-1.5 text-[10px]">
+                <Badge variant="secondary" className="text-2xs h-5 px-1.5">
                   {totalFiles}
                 </Badge>
               </SidebarMenuBadge>
@@ -52,12 +54,14 @@ export function StorageSidebar() {
           <SidebarMenu>
             {taskGroups.map((group) => (
               <SidebarMenuItem key={group.taskId}>
-                <SidebarMenuButton tooltip={group.taskName} onClick={() => navigate(`/storage?task=${group.taskId}`)}>
-                  <FileEdit className="size-4 shrink-0" />
-                  <span className="truncate">{group.taskName}</span>
+                <SidebarMenuButton asChild tooltip={group.taskName}>
+                  <Link to={`/storage?task=${group.taskId}`}>
+                    <FileEdit className="size-4 shrink-0" />
+                    <span className="truncate">{group.taskName}</span>
+                  </Link>
                 </SidebarMenuButton>
                 <SidebarMenuBadge>
-                  <Badge variant="secondary" className="h-5 px-1.5 text-[10px]">
+                  <Badge variant="secondary" className="text-2xs h-5 px-1.5">
                     {group.fileCount}
                   </Badge>
                 </SidebarMenuBadge>
@@ -74,12 +78,9 @@ export function StorageSidebar() {
             <p>
               <span className="font-medium">620 GB</span> {t("sidebar.usageOf")} 1 TB
             </p>
-            <button
-              onClick={() => navigate("/settings/billing")}
-              className="text-primary text-xs font-medium hover:underline"
-            >
+            <Link to="/settings/billing" className="text-primary text-xs font-medium hover:underline">
               {t("sidebar.upgrade")}
-            </button>
+            </Link>
           </div>
           <Progress value={62} className="h-1.5" />
         </div>

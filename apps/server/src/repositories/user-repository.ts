@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { and, asc, eq, ilike, ne, or } from "drizzle-orm";
 
 import type { UserRepository } from "@zapvol/backend";
 
@@ -47,6 +47,28 @@ export function createUserRepository(db: Database): UserRepository {
         .where(eq(user.id, userId))
         .returning();
       return { avatar: updated.image! };
+    },
+
+    async searchUsers(query, limit, excludeUserId) {
+      const like = `%${query}%`;
+      const rows = await db
+        .select({
+          id: user.id,
+          name: user.name,
+          email: user.email,
+          username: user.username,
+          avatar: user.image,
+        })
+        .from(user)
+        .where(
+          and(
+            ne(user.id, excludeUserId),
+            or(ilike(user.name, like), ilike(user.email, like), ilike(user.username, like)),
+          ),
+        )
+        .orderBy(asc(user.name))
+        .limit(limit);
+      return rows;
     },
   };
 }

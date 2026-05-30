@@ -84,7 +84,9 @@ export function createBrowserTaskEntrypoint(deps: BrowserTaskEntrypointDeps): Br
   };
 }
 
-function composeInitialMessage(event: UserTaskTriggerEvent): ZapvolMessage {
+type UserZapvolMessage = Extract<ZapvolMessage, { role: "user" }>;
+
+function composeInitialMessage(event: UserTaskTriggerEvent): UserZapvolMessage {
   const lines: string[] = [
     `[Triggered from ${event.pageDomain} — ${event.pageUrl}]`,
     `[Page title: ${event.pageTitle || "(untitled)"}]`,
@@ -99,5 +101,5 @@ function composeInitialMessage(event: UserTaskTriggerEvent): ZapvolMessage {
     id: crypto.randomUUID(),
     role: "user",
     parts: [{ type: "text", text: lines.join("\n") }],
-  } as ZapvolMessage;
+  } as UserZapvolMessage;
 }

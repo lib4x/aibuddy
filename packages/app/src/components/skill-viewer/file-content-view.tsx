@@ -27,7 +27,7 @@ export function FileContentView({ filePath, data, isLoading, viewMode, emptyLabe
           isMarkdown ? (
             <SkillContentViewer content={data.content} viewMode={viewMode} />
           ) : (
-            <pre className="text-foreground/80 font-mono text-[13px] leading-relaxed break-words whitespace-pre-wrap">
+            <pre className="text-foreground/80 font-mono text-sm leading-relaxed break-words whitespace-pre-wrap">
               {data.content}
             </pre>
           )

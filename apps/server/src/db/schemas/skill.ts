@@ -28,13 +28,20 @@ export const userSkillSetting = pgTable(
 );
 
 // ============================================================================
-// System Skill Setting — admin-controlled global publish/unpublish
+// System Skill Setting — admin-managed mirror of the system skill library
 //
-// One row per system skill name. Existence + `enabled = false` means admin
-// has hidden this skill from users; absence means published (default-on).
-// Admin UI flips this; user-facing skillService.list and the agent runtime
-// filter by it. Storage (R2/FS) is untouched — the underlying SKILL.md
-// remains so admin can re-publish without re-uploading.
+// One row per system skill in R2 — this is the DB-side mirror of what lives
+// in storage. Admin list reads this table directly (fast, no R2 round-trip);
+// click-to-detail still goes to R2 for SKILL.md body + tree.
+//
+// `enabled` is the publish flag (default true). `uploadedBy` / `uploadedAt`
+// capture who/when first uploaded the skill; repeated upload of the same
+// name keeps the original `uploadedAt` and refreshes the cached metadata
+// columns. `updatedAt` tracks any row mutation (toggle or re-upload).
+//
+// Out-of-band R2 mutations (CI publish, manual rclone) are reconciled into
+// this table by `adminService.refreshSystemSkillCache()` and at server boot
+// — R2 stays source of truth for content, DB is the searchable index.
 // ============================================================================
 
 export const systemSkillSetting = pgTable(
@@ -43,6 +50,17 @@ export const systemSkillSetting = pgTable(
     id: uuid("id").primaryKey().defaultRandom(),
     name: varchar("name", { length: 64 }).notNull(),
     enabled: boolean("enabled").default(true).notNull(),
+    // Cached metadata mirror — avoids R2 round-trip on list. Re-populated on
+    // upload and on reconcile. Nullable so a freshly-migrated row (pre-
+    // reconcile) is still valid even before backfill runs.
+    description: text("description"),
+    descriptionZh: text("description_zh"),
+    minTier: varchar("min_tier", { length: 16 }),
+    // Provenance. `uploadedBy` is a plain text reference (no FK — code-
+    // enforced integrity per project rules). Null = legacy / vendored
+    // upload predating this column.
+    uploadedBy: text("uploaded_by"),
+    uploadedAt: timestamp("uploaded_at").defaultNow().notNull(),
     updatedAt: timestamp("updated_at").defaultNow().notNull(),
   },
   (t) => [uniqueIndex("system_skill_setting_name_idx").on(t.name)],

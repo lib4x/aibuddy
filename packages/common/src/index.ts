@@ -5,5 +5,7 @@ export * from "./utils";
 export * from "./ai/utils";
 export * from "./ai/constants";
 export * from "./kanban/templates";
+export * from "./kanban/hydrate-from-template";
+export * from "./kanban/validate-schema";
 export * from "./kanban/validate-values";
 export * from "./kanban/date-bounds";

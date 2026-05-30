@@ -3,7 +3,7 @@
   "tools": {
     "memory": {
       "saveAction": "保存记忆",
-      "recallAction": "回忆记忆",
+      "recallAction": "检索记忆",
       "saving": "正在保存…",
       "saved": "已保存",
       "savedAs": "已保存为 {{filename}}",
@@ -24,6 +24,7 @@
       "companies": "公司搜索",
       "searching": "正在搜索…",
       "noResults": "无结果",
+      "emptyDescription": "试试更换搜索关键词。",
       "error": "搜索失败",
       "foundCount": "{{count}} 条结果",
       "foundPeople": "{{count}} 人",
@@ -42,10 +43,22 @@
       "overwritten": "已覆盖 · {{size}}",
       "editStats": "{{ops}} 处编辑 · {{lines}} 行变更",
       "grepStats": "在 {{files}} 个文件中匹配 {{matches}} 处",
-      "globStats": "{{count}} 处匹配{{truncated}}"
+      "globStats": "{{count}} 处匹配{{truncated}}",
+      "ls": {
+        "colName": "名称",
+        "colSize": "大小",
+        "emptyTitle": "目录为空",
+        "emptyDescription": "此文件夹不包含任何文件或子目录。",
+        "errorTitle": "读取目录失败",
+        "items": "{{count}} 项",
+        "files": "{{count}} 个文件",
+        "dirs": "{{count}} 个目录",
+        "loading": "加载中…",
+        "recursive": "递归"
+      }
     },
     "exec": {
-      "run": "执行命令",
+      "run": "执行脚本",
       "ok": "已完成",
       "okElapsed": "已完成 · {{elapsed}}",
       "exit": "退出码 {{code}}"
@@ -67,6 +80,7 @@
       "willResume": "{{delay}} 后继续"
     },
     "skill": {
+      "viewAction": "查看技能",
       "resource": "资源"
     },
     "browser": {
@@ -117,10 +131,11 @@
     }
   },
   "userMenu": {
-    "upgrade": "升级到 Pro",
+    "upgrade": "升级到 {{tier}}",
     "account": "账户",
-    "billing": "账单",
+    "appearance": "外观",
     "notifications": "通知",
+    "billing": "账单",
     "logout": "退出登录",
     "loggingOut": "正在退出..."
   }

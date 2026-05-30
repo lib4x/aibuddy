@@ -25,7 +25,7 @@ export function FileList({ files, selectedFileId, onSelectFile }: FileListProps)
   return (
     <div>
       {/* Column labels */}
-      <div className="text-muted-foreground flex items-center gap-3 px-2 pb-2 text-[11px] font-medium tracking-wider uppercase">
+      <div className="text-muted-foreground text-2xs flex items-center gap-3 px-2 pb-2 font-medium tracking-wider uppercase">
         <span className="min-w-0 flex-1">{t("fileList.name")}</span>
         <span className="w-20 shrink-0 text-right">{t("fileList.size")}</span>
         <span className="w-24 shrink-0 text-right">{t("fileList.modified")}</span>

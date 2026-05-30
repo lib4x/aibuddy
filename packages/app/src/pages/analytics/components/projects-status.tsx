@@ -42,7 +42,7 @@ function ProjectCard({ project }: { project: Project }) {
       <div>
         <p className="text-foreground text-sm font-medium">{project.name}</p>
         <p className="text-muted-foreground mt-0.5 text-xs">{project.description}</p>
-        <Badge variant="outline" className="mt-2 text-[10px]">
+        <Badge variant="outline" className="text-2xs mt-2">
           {project.category}
         </Badge>
       </div>
@@ -58,7 +58,7 @@ function ProjectCard({ project }: { project: Project }) {
           {project.teamMembers.map((member) => (
             <Avatar key={member.uid} size="sm">
               {member.avatar ? <AvatarImage src={member.avatar} alt={member.name} /> : null}
-              <AvatarFallback className="text-[10px]">{member.name.charAt(0)}</AvatarFallback>
+              <AvatarFallback className="text-2xs">{member.name.charAt(0)}</AvatarFallback>
             </Avatar>
           ))}
         </AvatarGroup>

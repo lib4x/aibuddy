@@ -1,15 +1,18 @@
-import { and, eq } from "drizzle-orm";
+import { and, desc, eq, notInArray } from "drizzle-orm";
 
-import type { SkillSource } from "@zapvol/common";
-import type { SkillEnabledRecord, SkillRepository } from "@zapvol/backend";
+import type { ModelTier, SkillSource } from "@zapvol/common";
+import type { SkillEnabledRecord, SkillRepository, SystemSkillRecord, SystemSkillRecordInput } from "@zapvol/backend";
 
 import type { Database } from "@/db";
-import { systemSkillSetting, userSkillSetting } from "@/db/schemas";
+import { systemSkillSetting, user, userSkillSetting } from "@/db/schemas";
 
 /**
- * PG implementation of the DB-only `SkillRepository` — stores the enabled
- * flag per `(userId, name, source)` row and the system-level publish flag in
- * `system_skill_setting`. File IO lives in `R2SkillStorage`.
+ * PG implementation of `SkillRepository`. File IO lives in `R2SkillStorage`;
+ * this layer owns:
+ *   - per-user enable map (`user_skill_setting`)
+ *   - system skill mirror (`system_skill_setting`) — publish flag, cached
+ *     metadata, provenance. The mirror is reconciled from R2 by
+ *     `adminService.refreshSystemSkillCache()` and at server boot.
  */
 export function createSkillRepository(db: Database): SkillRepository {
   return {
@@ -66,6 +69,103 @@ export function createSkillRepository(db: Database): SkillRepository {
           target: systemSkillSetting.name,
           set: { enabled, updatedAt: new Date() },
         });
+    },
+
+    async listSystemSkillRecords(): Promise<SystemSkillRecord[]> {
+      // LEFT JOIN — uploadedBy may be null (reconcile-created rows) or point
+      // at a deleted user. Either case returns null `uploaderName`; the UI
+      // falls back to "system" / "—".
+      const rows = await db
+        .select({
+          name: systemSkillSetting.name,
+          enabled: systemSkillSetting.enabled,
+          description: systemSkillSetting.description,
+          descriptionZh: systemSkillSetting.descriptionZh,
+          minTier: systemSkillSetting.minTier,
+          uploadedBy: systemSkillSetting.uploadedBy,
+          uploaderName: user.name,
+          uploadedAt: systemSkillSetting.uploadedAt,
+        })
+        .from(systemSkillSetting)
+        .leftJoin(user, eq(systemSkillSetting.uploadedBy, user.id))
+        .orderBy(desc(systemSkillSetting.uploadedAt));
+
+      return rows.map((r) => ({
+        name: r.name,
+        enabled: r.enabled,
+        description: r.description,
+        descriptionZh: r.descriptionZh,
+        minTier: (r.minTier as ModelTier | null) ?? null,
+        uploadedBy: r.uploadedBy,
+        uploaderName: r.uploaderName,
+        uploadedAt: r.uploadedAt,
+      }));
+    },
+
+    async upsertSystemSkillRecord(input: SystemSkillRecordInput) {
+      // Preserve `uploadedAt` + `uploadedBy` on re-upload — the row remembers
+      // its first uploader. Only metadata + `updatedAt` are refreshed.
+      await db
+        .insert(systemSkillSetting)
+        .values({
+          name: input.name,
+          enabled: true,
+          description: input.description,
+          descriptionZh: input.descriptionZh,
+          minTier: input.minTier,
+          uploadedBy: input.uploadedBy,
+        })
+        .onConflictDoUpdate({
+          target: systemSkillSetting.name,
+          set: {
+            description: input.description,
+            descriptionZh: input.descriptionZh,
+            minTier: input.minTier,
+            updatedAt: new Date(),
+          },
+        });
+    },
+
+    async reconcileSystemSkills(snapshot: SystemSkillRecordInput[]) {
+      const names = snapshot.map((s) => s.name);
+
+      // Upsert in chunks via a single VALUES expression would be ideal; for a
+      // small library (< 1000 skills) a per-row upsert is simpler and the
+      // round-trip cost is negligible at this volume.
+      for (const input of snapshot) {
+        await db
+          .insert(systemSkillSetting)
+          .values({
+            name: input.name,
+            enabled: true,
+            description: input.description,
+            descriptionZh: input.descriptionZh,
+            minTier: input.minTier,
+            uploadedBy: input.uploadedBy,
+          })
+          .onConflictDoUpdate({
+            target: systemSkillSetting.name,
+            set: {
+              description: input.description,
+              descriptionZh: input.descriptionZh,
+              minTier: input.minTier,
+              // Don't touch enabled / uploadedAt / uploadedBy on reconcile —
+              // admin's publish state and original provenance survive.
+              updatedAt: new Date(),
+            },
+          });
+      }
+
+      // Delete orphan rows — name no longer present in R2. If snapshot is
+      // empty (R2 scan failed or genuinely empty), skip the delete to avoid
+      // wiping the table on a transient outage.
+      if (names.length > 0) {
+        await db.delete(systemSkillSetting).where(notInArray(systemSkillSetting.name, names));
+      }
+    },
+
+    async deleteSystemSkillRecord(name) {
+      await db.delete(systemSkillSetting).where(eq(systemSkillSetting.name, name));
     },
   };
 }

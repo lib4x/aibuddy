@@ -40,3 +40,15 @@ export function useUpdateAvatar() {
     },
   });
 }
+
+export function useUserSearch(query: string) {
+  const user = useUserClient();
+  const trimmed = query.trim();
+  return useQuery({
+    queryKey: ["user", "search", trimmed],
+    queryFn: () => user.searchUsers(trimmed),
+    enabled: trimmed.length >= 2,
+    staleTime: 30_000,
+    placeholderData: (prev) => prev,
+  });
+}

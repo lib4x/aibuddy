@@ -1,4 +1,4 @@
-import type { UserProfile } from "@zapvol/common";
+import type { UserProfile, UserSearchResult } from "@zapvol/common";
 
 export interface UserClient {
   /** 获取当前用户资料 */
@@ -15,4 +15,7 @@ export interface UserClient {
 
   /** 上传并更新头像 */
   uploadAvatar(file: File): Promise<{ avatar: string }>;
+
+  /** 邀请候选人搜索 —— 至少 2 字符才返回结果；空查询返回 []。 */
+  searchUsers(query: string): Promise<UserSearchResult[]>;
 }

@@ -39,7 +39,7 @@ export interface TaskSidebarProps {
 
 export function TaskSidebar({ tasks = [], isLoading = false, taskListRenderer }: TaskSidebarProps) {
   const { t } = useTranslation("task");
-  const { pathname, navigate } = useRouter();
+  const { pathname, Link } = useRouter();
   const activeView = useMemo(() => resolveView(pathname), [pathname]);
 
   return (
@@ -51,22 +51,26 @@ export function TaskSidebar({ tasks = [], isLoading = false, taskListRenderer }:
               <SidebarMenu>
                 <SidebarMenuItem>
                   <SidebarMenuButton
-                    onClick={() => navigate("/tasks")}
+                    asChild
                     tooltip={t("newTask")}
                     isActive={pathname === "/tasks" || pathname === "/"}
                   >
-                    <FileEdit className="size-4 shrink-0" />
-                    <span>{t("newTask")}</span>
+                    <Link to="/tasks">
+                      <FileEdit className="size-4 shrink-0" />
+                      <span>{t("newTask")}</span>
+                    </Link>
                   </SidebarMenuButton>
                 </SidebarMenuItem>
                 <SidebarMenuItem>
                   <SidebarMenuButton
-                    onClick={() => navigate("/schedules")}
+                    asChild
                     tooltip={t("sidebar.schedules")}
                     isActive={pathname.startsWith("/schedules")}
                   >
-                    <Calendar className="size-4 shrink-0" />
-                    <span>{t("sidebar.schedules")}</span>
+                    <Link to="/schedules">
+                      <Calendar className="size-4 shrink-0" />
+                      <span>{t("sidebar.schedules")}</span>
+                    </Link>
                   </SidebarMenuButton>
                 </SidebarMenuItem>
               </SidebarMenu>
@@ -92,23 +96,35 @@ export function TaskSidebar({ tasks = [], isLoading = false, taskListRenderer }:
       </SidebarContent>
 
       <SidebarFooter className="p-0 group-data-[collapsible=icon]:hidden">
-        <div className="bg-secondary mx-2 mb-2 flex rounded-lg p-1">
-          {VIEW_TABS.map((tab) => (
-            <button
-              key={tab.view}
-              onClick={() => navigate(tab.href)}
-              className={cn(
-                "flex flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-md px-2 py-1.5 text-xs font-medium transition-all",
-                activeView === tab.view
-                  ? "bg-popover text-popover-foreground shadow-sm"
-                  : "text-muted-foreground hover:text-foreground",
-              )}
-              title={t(tab.i18nKey)}
-            >
-              <tab.icon className="size-3.5" />
-              <span>{t(tab.i18nKey)}</span>
-            </button>
-          ))}
+        <div className="bg-secondary mx-2 mb-2 flex gap-1 rounded-lg p-1 select-none">
+          {VIEW_TABS.map((tab) => {
+            const isActive = activeView === tab.view;
+            return (
+              <Link
+                key={tab.view}
+                to={tab.href}
+                className={cn(
+                  "flex items-center justify-center rounded-md px-2 py-1.5 text-xs font-medium",
+                  "transition-[flex-grow,background-color,color,box-shadow] duration-300 ease-[cubic-bezier(0.32,0.72,0,1)]",
+                  isActive
+                    ? "bg-popover text-popover-foreground flex-1 shadow-sm"
+                    : "text-muted-foreground hover:text-foreground hover:bg-muted/40 flex-none",
+                )}
+                title={t(tab.i18nKey)}
+                aria-label={t(tab.i18nKey)}
+              >
+                <tab.icon className="size-3.5 shrink-0" />
+                <span
+                  className={cn(
+                    "grid overflow-hidden transition-[grid-template-columns,margin-left] duration-300 ease-[cubic-bezier(0.32,0.72,0,1)]",
+                    isActive ? "ml-1.5 grid-cols-[1fr]" : "ml-0 grid-cols-[0fr]",
+                  )}
+                >
+                  <span className="min-w-0 overflow-hidden whitespace-nowrap">{t(tab.i18nKey)}</span>
+                </span>
+              </Link>
+            );
+          })}
         </div>
       </SidebarFooter>
     </ModuleSidebar>
@@ -122,7 +138,7 @@ function DefaultTaskList({
   tasks: Array<{ id: string; title: string; isPinned: boolean }>;
   isLoading: boolean;
 }) {
-  const { pathname, navigate } = useRouter();
+  const { pathname } = useRouter();
   const currentTaskId = pathname.match(/\/tasks\/(.+)/)?.[1];
   const pinnedTasks = tasks.filter((t) => t.isPinned);
   const otherTasks = tasks.filter((t) => !t.isPinned);
@@ -158,22 +174,8 @@ function DefaultTaskList({
 
   return (
     <>
-      {pinnedTasks.length > 0 && (
-        <TaskGroup
-          label="Pinned"
-          tasks={pinnedTasks}
-          currentTaskId={currentTaskId}
-          onSelect={(id) => navigate(`/tasks/${id}`)}
-        />
-      )}
-      {otherTasks.length > 0 && (
-        <TaskGroup
-          label="Recent"
-          tasks={otherTasks}
-          currentTaskId={currentTaskId}
-          onSelect={(id) => navigate(`/tasks/${id}`)}
-        />
-      )}
+      {pinnedTasks.length > 0 && <TaskGroup label="Pinned" tasks={pinnedTasks} currentTaskId={currentTaskId} />}
+      {otherTasks.length > 0 && <TaskGroup label="Recent" tasks={otherTasks} currentTaskId={currentTaskId} />}
     </>
   );
 }
@@ -182,24 +184,25 @@ function TaskGroup({
   label,
   tasks,
   currentTaskId,
-  onSelect,
 }: {
   label: string;
   tasks: Array<{ id: string; title: string | null }>;
   currentTaskId?: string;
-  onSelect: (id: string) => void;
 }) {
   const { t } = useTranslation("task");
+  const { Link } = useRouter();
   return (
     <SidebarGroup className="py-1">
-      <div className="text-muted-foreground px-4 pb-1 text-[10px] font-medium tracking-wider uppercase">{label}</div>
+      <div className="text-muted-foreground text-2xs px-4 pb-1 font-medium tracking-wider uppercase">{label}</div>
       <SidebarGroupContent>
         <SidebarMenu className="gap-0">
           {tasks.map((task) => (
             <SidebarMenuItem key={task.id}>
-              <SidebarMenuButton size="sm" isActive={task.id === currentTaskId} onClick={() => onSelect(task.id)}>
-                <MessageSquareText className="size-3.5 shrink-0 opacity-50" />
-                <span className="truncate">{task.title || t("untitled")}</span>
+              <SidebarMenuButton asChild size="sm" isActive={task.id === currentTaskId}>
+                <Link to={`/tasks/${task.id}`}>
+                  <MessageSquareText className="size-3.5 shrink-0 opacity-50" />
+                  <span className="truncate">{task.title || t("untitled")}</span>
+                </Link>
               </SidebarMenuButton>
             </SidebarMenuItem>
           ))}

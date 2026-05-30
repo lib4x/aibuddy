@@ -1,14 +1,15 @@
-import { Icon } from "@iconify/react";
+import type { LucideIcon } from "lucide-react";
+import { Activity, BarChart3, FileText } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import { SidebarContent, SidebarGroup, SidebarMenu, SidebarMenuButton, SidebarMenuItem } from "@/components/ui/sidebar";
 import { useRouter } from "@/context/router-context";
 import { ModuleSidebar } from "@/layouts/module-sidebar";
 
-const ANALYTICS_ITEMS = [
-  { labelKey: "sidebar.dashboard", icon: "mdi:chart-bar", href: "/analytics" },
-  { labelKey: "sidebar.reports", icon: "mdi:text-box-outline", href: "/analytics/reports" },
-  { labelKey: "sidebar.realtime", icon: "mdi:pulse", href: "/analytics/realtime" },
+const ANALYTICS_ITEMS: Array<{ labelKey: string; icon: LucideIcon; href: string }> = [
+  { labelKey: "sidebar.dashboard", icon: BarChart3, href: "/analytics" },
+  { labelKey: "sidebar.reports", icon: FileText, href: "/analytics/reports" },
+  { labelKey: "sidebar.realtime", icon: Activity, href: "/analytics/realtime" },
 ];
 
 export function AnalyticsSidebar() {
@@ -22,11 +23,12 @@ export function AnalyticsSidebar() {
           <SidebarMenu>
             {ANALYTICS_ITEMS.map((item) => {
               const isActive = pathname === item.href;
+              const IconComponent = item.icon;
               return (
                 <SidebarMenuItem key={item.href}>
                   <SidebarMenuButton asChild isActive={isActive} tooltip={t(item.labelKey)}>
                     <Link to={item.href}>
-                      <Icon icon={item.icon} className="size-4 shrink-0" />
+                      <IconComponent className="size-4 shrink-0" />
                       <span>{t(item.labelKey)}</span>
                     </Link>
                   </SidebarMenuButton>

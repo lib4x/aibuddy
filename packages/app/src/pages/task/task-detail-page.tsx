@@ -17,16 +17,19 @@ import type {
 import { buildReconnectToStreamRequest, buildSendMessagesRequest } from "@zapvol/common/ai/transport";
 import { shouldSendAutomatically } from "@zapvol/common/ai/utils";
 
+import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/components/ui/resizable";
 import { getAuthToken } from "@/api/auth-token";
 import { createWsFetch } from "@/api/ws-fetch-adapter";
 import { useTransport } from "@/context/transport-context";
 import { useAbortTask, useTask, useTaskMessages } from "@/hooks/queries/use-task";
 import { useDocumentTitle } from "@/hooks/use-document-title";
+import { usePersistedLayout } from "@/hooks/use-persisted-layout";
 import { useTaskUIActions } from "@/stores/task-ui-store";
+import { useActiveToolCallId } from "@/stores/tool-store";
 
 import { TaskConversation } from "./components/task-conversation";
 import { TaskHeader, type ScheduleTriggerInfo } from "./components/task-header";
-import { TaskInputV2 as TaskInput } from "./components/task-input-v2";
+import { TaskInput } from "./components/task-input";
 import { TaskToolModal } from "./components/task-tool-modal";
 import { TaskToolWorkspace } from "./components/task-tool-workspace";
 import { useTaskActivityPhase } from "./hooks/use-task-activity-phase";
@@ -234,19 +237,38 @@ function TaskDetailContent({
   // 有一条完成时返回聚合结果，否则 undefined（让 header 显示空态）。
   const taskUsage = useMemo<AggregatedUsage | undefined>(() => aggregateAssistantUsage(messages), [messages]);
 
-  // Wrap sendMessage: mark pending before send, pass metadata through
+  // Wrap sendMessage: mark pending before send, build parts array carrying
+  // both text and file uploads. Server-side `sanitizeFileParts` reads
+  // `{ type: "file", path, filename, mediaType }` shape — keep it exact.
   const handleSendMessage = useCallback(
     (message?: unknown) => {
       markPending(id);
-      const msg = message as { text?: string; files?: unknown[]; metadata?: Record<string, unknown> } | undefined;
-      if (msg?.metadata) {
-        sendMessage({
-          parts: [{ type: "text" as const, text: msg.text || "" }],
-          metadata: msg.metadata,
-        } as Parameters<typeof sendMessage>[0]);
-      } else {
-        sendMessage(msg as Parameters<typeof sendMessage>[0]);
+      const msg = message as
+        | {
+            text?: string;
+            files?: Array<{ path?: string; filename?: string; mediaType?: string }>;
+            metadata?: Record<string, unknown>;
+          }
+        | undefined;
+
+      const parts: Array<Record<string, unknown>> = [];
+      if (msg?.text) parts.push({ type: "text" as const, text: msg.text });
+      for (const f of msg?.files ?? []) {
+        if (f.path) {
+          parts.push({
+            type: "file" as const,
+            path: f.path,
+            filename: f.filename,
+            mediaType: f.mediaType,
+          });
+        }
       }
+      if (parts.length === 0) return;
+
+      sendMessage({
+        parts,
+        ...(msg?.metadata ? { metadata: msg.metadata } : {}),
+      } as Parameters<typeof sendMessage>[0]);
     },
     [id, sendMessage],
   );
@@ -296,43 +318,82 @@ function TaskDetailContent({
     void abortTask.mutateAsync(id);
   }, [abortTask, id]);
 
-  return (
-    <div className="flex min-w-0 flex-1 flex-row overflow-hidden">
-      {/* 左侧：对话区 */}
-      <div className="flex min-w-0 flex-1 flex-col">
-        <TaskHeader
-          taskId={id}
-          title={title}
-          isActive={isActive}
-          isStreaming={isStreaming}
-          usage={taskUsage}
-          scheduleTrigger={scheduleTrigger}
-        />
-        <TaskConversation
-          messages={messages}
-          status={status}
-          addToolOutput={addToolOutput}
-          activityPhase={activityPhase}
-          taskId={id}
-        />
-        <div className="shrink-0 px-6 pt-2">
-          <div className="mx-auto w-full max-w-3xl">
-            <TaskInput
-              taskId={id}
-              onSend={handleSendMessage}
-              status={status}
-              onStop={handleStop}
-              hitlToolPart={hitlToolPart}
-              addToolOutput={addToolOutput}
-              addToolApprovalResponse={addToolApprovalResponse}
-              activityPhase={activityPhase}
-            />
-          </div>
+  // Tool panel mount drives the split — when no tool is active the workspace
+  // returns null internally; instead of leaving a stranded ResizableHandle next
+  // to a 0-px panel, conditionally swap to a single-column layout.
+  //
+  // activeToolCallId is GLOBAL (tool-store), so it leaks across routes — a
+  // tool opened in chat would otherwise paint an empty workspace here. Check
+  // panelIndexById to confirm the active id actually belongs to THIS task.
+  const activeToolCallId = useActiveToolCallId();
+  const hasWorkspace = activeToolCallId !== null && panelIndexById.has(activeToolCallId);
+  const { defaultLayout, onLayoutChanged } = usePersistedLayout("task-workspace-layout");
+
+  // Conversation column extracted once so both branches share the same JSX
+  // (avoids two-way drift between resizable and single-column layouts).
+  const conversation = (
+    <div className="flex h-full min-w-0 flex-1 flex-col">
+      <TaskHeader
+        taskId={id}
+        title={title}
+        isActive={isActive}
+        isStreaming={isStreaming}
+        usage={taskUsage}
+        scheduleTrigger={scheduleTrigger}
+      />
+      <TaskConversation
+        messages={messages}
+        status={status}
+        addToolOutput={addToolOutput}
+        activityPhase={activityPhase}
+        taskId={id}
+      />
+      <div className="shrink-0 px-6 pt-2">
+        <div className="mx-auto w-full max-w-3xl">
+          <TaskInput
+            taskId={id}
+            onSend={handleSendMessage}
+            status={status}
+            onStop={handleStop}
+            hitlToolPart={hitlToolPart}
+            addToolOutput={addToolOutput}
+            addToolApprovalResponse={addToolApprovalResponse}
+            activityPhase={activityPhase}
+          />
         </div>
-        <TaskToolModal toolParts={modalToolParts} toolIndexById={modalIndexById} messages={messages} />
       </div>
-      {/* 右侧：Workspace（内部分栏） */}
-      <TaskToolWorkspace toolParts={panelToolParts} toolIndexById={panelIndexById} messages={messages} />
+      <TaskToolModal toolParts={modalToolParts} toolIndexById={modalIndexById} messages={messages} />
+    </div>
+  );
+
+  return (
+    // ResizablePanelGroup is rendered UNCONDITIONALLY so the conversation
+    // panel stays at the same tree position whether the workspace is open
+    // or not. Toggling the workspace was previously causing the conversation
+    // subtree to remount (parent went from <div> → <ResizablePanel>), which
+    // re-fired its mount-time "scroll to bottom" effect and visibly jumped
+    // the chat to the bottom. Keep conversation mounted; only the handle +
+    // workspace panel mount/unmount when `hasWorkspace` flips.
+    //
+    // Persistence: usePersistedLayout reads localStorage once at mount and
+    // writes back on every layout-settled event. The split ratio is shared
+    // across tasks (one key) — switching tasks doesn't reset it.
+    <div className="flex min-w-0 flex-1 flex-row overflow-hidden">
+      <ResizablePanelGroup orientation="horizontal" defaultLayout={defaultLayout} onLayoutChanged={onLayoutChanged}>
+        {/* v4 quirk: numeric size values are PIXELS. Use "%" suffix strings
+            for percentages (so "55" → 55% not 55px). */}
+        <ResizablePanel id="conversation" defaultSize={hasWorkspace ? "55%" : "100%"} minSize="30%">
+          {conversation}
+        </ResizablePanel>
+        {hasWorkspace && (
+          <>
+            <ResizableHandle withHandle />
+            <ResizablePanel id="workspace" defaultSize="45%" minSize="25%" maxSize="70%">
+              <TaskToolWorkspace toolParts={panelToolParts} toolIndexById={panelIndexById} messages={messages} />
+            </ResizablePanel>
+          </>
+        )}
+      </ResizablePanelGroup>
     </div>
   );
 }

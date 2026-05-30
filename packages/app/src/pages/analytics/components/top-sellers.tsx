@@ -68,7 +68,7 @@ function SellerCard({ seller }: { seller: Seller }) {
               </Button>
               {seller.messages ? (
                 <span
-                  className="bg-primary pointer-events-none absolute -top-1 -right-1 flex size-4 items-center justify-center rounded-full text-[10px] font-medium text-white"
+                  className="bg-primary text-2xs pointer-events-none absolute -top-1 -right-1 flex size-4 items-center justify-center rounded-full font-medium text-white"
                   aria-label={t("topSellers.unreadMessages", { count: seller.messages })}
                 >
                   {seller.messages}
@@ -81,7 +81,7 @@ function SellerCard({ seller }: { seller: Seller }) {
               </Button>
               {seller.mails ? (
                 <span
-                  className="bg-primary pointer-events-none absolute -top-1 -right-1 flex size-4 items-center justify-center rounded-full text-[10px] font-medium text-white"
+                  className="bg-primary text-2xs pointer-events-none absolute -top-1 -right-1 flex size-4 items-center justify-center rounded-full font-medium text-white"
                   aria-label={t("topSellers.unreadMails", { count: seller.mails })}
                 >
                   {seller.mails}
@@ -95,15 +95,15 @@ function SellerCard({ seller }: { seller: Seller }) {
         <div className="bg-muted/50 flex justify-between gap-2 rounded-lg p-3">
           <div className="text-center">
             <p className="text-foreground text-lg font-semibold">{seller.sells}</p>
-            <p className="text-muted-foreground text-[10px]">{t("topSellers.sells")}</p>
+            <p className="text-muted-foreground text-2xs">{t("topSellers.sells")}</p>
           </div>
           <div className="text-center">
             <p className="text-foreground text-lg font-semibold">{seller.target}</p>
-            <p className="text-muted-foreground text-[10px]">{t("topSellers.target")}</p>
+            <p className="text-muted-foreground text-2xs">{t("topSellers.target")}</p>
           </div>
           <div className="text-center">
             <p className="text-foreground text-lg font-semibold">{seller.clients}</p>
-            <p className="text-muted-foreground text-[10px]">{t("topSellers.clients")}</p>
+            <p className="text-muted-foreground text-2xs">{t("topSellers.clients")}</p>
           </div>
         </div>
 
@@ -125,7 +125,7 @@ function SellerCard({ seller }: { seller: Seller }) {
           </div>
           <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1">
             {seller.relations.calls > 0 && (
-              <div className="flex items-center gap-1 text-[11px]">
+              <div className="text-2xs flex items-center gap-1">
                 <div className="size-1.5 rounded-full bg-blue-500" />
                 <span className="text-muted-foreground">
                   {t("topSellers.calls")} {(seller.relations.calls * 100).toFixed(0)}%
@@ -133,7 +133,7 @@ function SellerCard({ seller }: { seller: Seller }) {
               </div>
             )}
             {seller.relations.chatMessages > 0 && (
-              <div className="flex items-center gap-1 text-[11px]">
+              <div className="text-2xs flex items-center gap-1">
                 <div className="size-1.5 rounded-full bg-emerald-500" />
                 <span className="text-muted-foreground">
                   {t("topSellers.chat")} {(seller.relations.chatMessages * 100).toFixed(0)}%
@@ -141,7 +141,7 @@ function SellerCard({ seller }: { seller: Seller }) {
               </div>
             )}
             {seller.relations.emails > 0 && (
-              <div className="flex items-center gap-1 text-[11px]">
+              <div className="text-2xs flex items-center gap-1">
                 <div className="size-1.5 rounded-full bg-cyan-500" />
                 <span className="text-muted-foreground">
                   {t("topSellers.emails")} {(seller.relations.emails * 100).toFixed(0)}%

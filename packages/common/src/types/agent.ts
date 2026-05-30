@@ -41,12 +41,3 @@ export interface AgentConfig {
   /** Custom metadata */
   [key: string]: unknown;
 }
-
-/** Tool definition for UI display */
-export interface AgentToolInfo {
-  key: string;
-  label: string;
-  description?: string;
-  group: string;
-  icon: string;
-}

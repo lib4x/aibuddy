@@ -70,7 +70,7 @@ export function ProviderCard({
                     <span className="text-sm">{m.name}</span>
                     <span className="text-muted-foreground ml-2 font-mono text-xs">{m.slug}</span>
                   </div>
-                  <span className="text-muted-foreground text-[11px]">{formatTokenCount(m.contextWindow)} ctx</span>
+                  <span className="text-muted-foreground text-2xs">{formatTokenCount(m.contextWindow)} ctx</span>
                 </div>
                 <div className="flex items-center gap-0.5">
                   <Button variant="ghost" size="sm" className="size-6" onClick={() => onEditModel(m)}>

@@ -74,8 +74,8 @@ function CredentialForm({
           )}
         </div>
         <div>
-          <p className="text-[13px] font-medium">{server.displayName}</p>
-          <p className="text-muted-foreground text-[11px]">Enter credentials to connect</p>
+          <p className="text-sm font-medium">{server.displayName}</p>
+          <p className="text-muted-foreground text-2xs">Enter credentials to connect</p>
         </div>
       </div>
 
@@ -100,7 +100,7 @@ function CredentialForm({
                 href={field.helpUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="text-primary text-[11px] hover:underline"
+                className="text-primary text-2xs hover:underline"
               >
                 How to get this?
               </a>
@@ -158,12 +158,12 @@ function McpServerItem({
         />
       </div>
 
-      <p className="min-w-0 flex-1 truncate text-[13px] leading-none font-medium">{server.displayName}</p>
+      <p className="min-w-0 flex-1 truncate text-sm leading-none font-medium">{server.displayName}</p>
 
       {status === "ready" ? (
         <Switch checked={enabled} onCheckedChange={onToggle} className="scale-90" />
       ) : status === "needs-auth" ? (
-        <Button variant="outline" size="sm" onClick={onAction} className="h-6 shrink-0 px-2 text-[11px]">
+        <Button variant="outline" size="sm" onClick={onAction} className="text-2xs h-6 shrink-0 px-2">
           <Key className="size-3" />
           Authorize
         </Button>
@@ -173,7 +173,7 @@ function McpServerItem({
           size="sm"
           onClick={onAction}
           disabled={installing}
-          className="h-6 shrink-0 px-2 text-[11px]"
+          className="text-2xs h-6 shrink-0 px-2"
         >
           {installing ? <Loader2 className="size-3 animate-spin" /> : <Plus className="size-3" />}
           Install
@@ -301,11 +301,11 @@ export function McpSelector() {
                 + right-aligned count / action). */}
             <div className="flex items-center gap-2 border-b px-3 py-2.5">
               <Cable className="text-primary/70 size-3.5 shrink-0" aria-hidden />
-              <span className="text-muted-foreground/90 text-[11px] font-medium tracking-[0.08em] uppercase">
+              <span className="text-muted-foreground/90 text-2xs font-medium tracking-[0.08em] uppercase">
                 MCP Servers
               </span>
               {totalReady > 0 && (
-                <span className="text-muted-foreground/60 text-[11px] tabular-nums">
+                <span className="text-muted-foreground/60 text-2xs tabular-nums">
                   {enabledCount}/{totalReady}
                 </span>
               )}
@@ -313,7 +313,7 @@ export function McpSelector() {
                 <Button
                   variant="ghost"
                   size="sm"
-                  className="text-muted-foreground ml-auto h-6 px-1.5 text-[11px]"
+                  className="text-muted-foreground text-2xs ml-auto h-6 px-1.5"
                   onClick={() => {
                     const allEnabled = installedServers.filter((s) => s.authorized).every((s) => enabledIds.has(s.id));
                     for (const s of installedServers.filter((s) => s.authorized)) {
@@ -356,7 +356,7 @@ export function McpSelector() {
                 <div className="px-3 py-6 text-center">
                   <Cable className="text-muted-foreground/40 mx-auto mb-1.5 size-6" />
                   <p className="text-muted-foreground text-xs">No MCP servers configured</p>
-                  <p className="text-muted-foreground/60 mt-0.5 text-[11px]">
+                  <p className="text-muted-foreground/60 text-2xs mt-0.5">
                     Add servers in settings to extend agent capabilities
                   </p>
                 </div>
@@ -370,7 +370,7 @@ export function McpSelector() {
                   setOpen(false);
                   navigate("/toolkit/mcp");
                 }}
-                className="text-muted-foreground hover:text-foreground flex items-center gap-1.5 text-[11px] transition-colors"
+                className="text-muted-foreground hover:text-foreground text-2xs flex items-center gap-1.5 transition-colors"
               >
                 <Settings className="size-3" />
                 Manage MCP servers

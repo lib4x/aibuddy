@@ -49,7 +49,7 @@ export function MaskScrollArea({ children, className, fadeSize = "40px", thresho
   return (
     <div
       ref={ref}
-      className={cn("overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden", className)}
+      className={cn("[scrollbar-width:none] overflow-y-auto [&::-webkit-scrollbar]:hidden", className)}
       style={
         {
           "--fade-top-stop": topStop,

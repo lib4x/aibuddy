@@ -25,6 +25,22 @@ interface ScrollAreaShadowProps extends React.ComponentProps<typeof ScrollAreaPr
   showNavButtons?: boolean;
   navButtonClassName?: string;
   scrollStep?: number;
+  /**
+   * Classes applied to the inner Radix Viewport. Use this when the Root
+   * is content-sized (e.g. only has `max-height`, no explicit `height`) —
+   * Radix's default `size-full` on the Viewport collapses to 0 in that
+   * scenario; passing `max-h-56` here bounds the Viewport directly so its
+   * overflow engages even with an auto-height Root.
+   */
+  viewportClassName?: string;
+  /**
+   * Override the gradient origin color of the start/end fade shadows.
+   * Defaults to `bg-background`. Use this when the scroll area sits on a
+   * non-default surface — e.g. `bg-sidebar` for T2 inline-expand bodies —
+   * so the fade blends with the surrounding container instead of showing
+   * a foreign color band at the edges.
+   */
+  shadowFromClass?: string;
 }
 
 const ScrollAreaShadow = React.forwardRef<React.ComponentRef<typeof ScrollAreaPrimitive.Root>, ScrollAreaShadowProps>(
@@ -42,6 +58,8 @@ const ScrollAreaShadow = React.forwardRef<React.ComponentRef<typeof ScrollAreaPr
       showNavButtons = false,
       navButtonClassName,
       scrollStep = 300,
+      viewportClassName,
+      shadowFromClass = "from-background",
       ...props
     },
     ref,
@@ -148,7 +166,11 @@ const ScrollAreaShadow = React.forwardRef<React.ComponentRef<typeof ScrollAreaPr
         <ScrollAreaPrimitive.Viewport
           ref={viewportRef}
           data-slot="scroll-area-viewport"
-          className={cn("size-full rounded-[inherit] outline-none", !isHorizontal && "[&>div]:!block")}
+          className={cn(
+            "size-full rounded-[inherit] outline-none",
+            !isHorizontal && "[&>div]:!block",
+            viewportClassName,
+          )}
         >
           {children}
         </ScrollAreaPrimitive.Viewport>
@@ -157,7 +179,8 @@ const ScrollAreaShadow = React.forwardRef<React.ComponentRef<typeof ScrollAreaPr
         {isVertical && enableStartShadow && (
           <div
             className={cn(
-              "from-background pointer-events-none absolute inset-x-0 top-0 h-[var(--shadow-size)] bg-gradient-to-b to-transparent transition-opacity duration-300",
+              shadowFromClass,
+              "pointer-events-none absolute inset-x-0 top-0 h-[var(--shadow-size)] bg-gradient-to-b to-transparent transition-opacity duration-300",
               showStartShadow ? "opacity-100" : "opacity-0",
             )}
           />
@@ -165,7 +188,8 @@ const ScrollAreaShadow = React.forwardRef<React.ComponentRef<typeof ScrollAreaPr
         {isVertical && enableEndShadow && (
           <div
             className={cn(
-              "from-background pointer-events-none absolute inset-x-0 bottom-0 h-[var(--shadow-size)] bg-gradient-to-t to-transparent transition-opacity duration-300",
+              shadowFromClass,
+              "pointer-events-none absolute inset-x-0 bottom-0 h-[var(--shadow-size)] bg-gradient-to-t to-transparent transition-opacity duration-300",
               showEndShadow ? "opacity-100" : "opacity-0",
             )}
           />
@@ -175,7 +199,8 @@ const ScrollAreaShadow = React.forwardRef<React.ComponentRef<typeof ScrollAreaPr
         {isHorizontal && enableStartShadow && (
           <div
             className={cn(
-              "from-background pointer-events-none absolute inset-y-0 left-0 w-[var(--shadow-size)] bg-gradient-to-r to-transparent transition-opacity duration-300",
+              shadowFromClass,
+              "pointer-events-none absolute inset-y-0 left-0 w-[var(--shadow-size)] bg-gradient-to-r to-transparent transition-opacity duration-300",
               showStartShadow ? "opacity-100" : "opacity-0",
             )}
           />
@@ -183,7 +208,8 @@ const ScrollAreaShadow = React.forwardRef<React.ComponentRef<typeof ScrollAreaPr
         {isHorizontal && enableEndShadow && (
           <div
             className={cn(
-              "from-background pointer-events-none absolute inset-y-0 right-0 w-[var(--shadow-size)] bg-gradient-to-l to-transparent transition-opacity duration-300",
+              shadowFromClass,
+              "pointer-events-none absolute inset-y-0 right-0 w-[var(--shadow-size)] bg-gradient-to-l to-transparent transition-opacity duration-300",
               showEndShadow ? "opacity-100" : "opacity-0",
             )}
           />

@@ -1,8 +1,40 @@
+import { execSync } from "node:child_process";
 import pino from "pino";
+import pretty from "pino-pretty";
 
 import { RequestContext } from "./request-context";
 
 const isDev = process.env.NODE_ENV !== "production";
+
+// ============================================================================
+// Windows console UTF-8 — chcp 65001
+// ============================================================================
+//
+// Windows default console code page is often 936 (GBK) or 437 (US-ASCII).
+// Node writes UTF-8 bytes; the console reinterprets them against its code
+// page, so Chinese log messages / emoji render as `锟斤拷` or `???`. Setting
+// the active console's output code page to 65001 (UTF-8) fixes it. No-op on
+// POSIX. The call is sync (~10–30 ms at boot) and intentionally swallows
+// errors — when Node isn't attached to a real console (spawned from a service
+// or under a non-cmd parent), `chcp` is unavailable and there's nothing to fix.
+//
+// Side note: this changes the parent console window's code page for the rest
+// of its lifetime, not just our process. Harmless in practice — other tools
+// in the same shell will benefit from UTF-8 too.
+// ============================================================================
+
+if (process.platform === "win32") {
+  try {
+    execSync("chcp 65001", { stdio: "ignore" });
+  } catch {
+    // not attached to a console — ignore
+  }
+}
+
+// Gate ANSI color on TTY. When stdout is piped (CI, file redirect, log
+// aggregator), raw `\x1b[31m` codes are noise. pino-pretty doesn't auto-
+// detect — it honors `colorize` literally.
+const colorize = process.stdout.isTTY;
 
 // ============================================================================
 // Loki shipping gate — opt-in via LOG_LOKI_ENABLED
@@ -42,72 +74,115 @@ function parseExtraLabels(raw: string | undefined): Record<string, string> {
   );
 }
 
-const targets: pino.TransportTargetOptions[] = [
-  // Terminal — dev uses pretty (colored), prod writes JSON to stdout
-  isDev
-    ? {
-        target: "pino-pretty",
-        level: process.env.LOG_LEVEL || "debug",
-        options: { colorize: true, translateTime: "HH:MM:ss", ignore: "pid,hostname" },
-      }
-    : {
-        target: "pino/file",
-        level: process.env.LOG_LEVEL || "info",
-        options: { destination: 1 }, // 1 = stdout
-      },
-];
+const level = process.env.LOG_LEVEL || (isDev ? "debug" : "info");
 
-// File sink — opt-in via LOG_FILE=/abs/or/relative/path. Dev writes
-// pino-pretty text (color stripped) so the file is grep-friendly; prod
-// writes JSON for downstream tools. `mkdir: true` lets you point at a
-// nested path without manually creating directories.
-if (process.env.LOG_FILE) {
-  targets.push(
-    isDev
-      ? {
-          target: "pino-pretty",
-          level: process.env.LOG_LEVEL || "debug",
-          options: {
-            colorize: false,
-            translateTime: "HH:MM:ss",
-            ignore: "pid,hostname",
-            destination: process.env.LOG_FILE,
-            mkdir: true,
+// ============================================================================
+// Stream wiring — main-thread streams in dev (no Loki) vs. worker transport
+// ============================================================================
+//
+// `pino.transport({ targets })` spawns a worker_thread for log formatting and
+// shipping. The worker inherits `--inspect` / `--inspect-brk`, which makes
+// VSCode "Auto Attach" attach to both threads, fights for the debug port, and
+// can hang the process on detach. So in the common dev path (terminal pretty,
+// optional file sink, no Loki) we wire pino-pretty as an in-process stream and
+// skip the worker entirely. Loki shipping still requires the worker transport
+// (pino-loki is a transport package), and prod always uses workers because
+// breakpoints aren't a concern and async multi-destination is desirable.
+// ============================================================================
+
+function createPinoLogger(): pino.Logger {
+  const useWorker = lokiEnabled || !isDev;
+
+  if (useWorker) {
+    const targets: pino.TransportTargetOptions[] = [
+      isDev
+        ? {
+            target: "pino-pretty",
+            level,
+            options: { colorize, translateTime: "HH:MM:ss", ignore: "pid,hostname" },
+          }
+        : {
+            target: "pino/file",
+            level,
+            options: { destination: 1 }, // 1 = stdout
           },
-        }
-      : {
-          target: "pino/file",
-          level: process.env.LOG_LEVEL || "info",
-          options: { destination: process.env.LOG_FILE, mkdir: true },
+    ];
+
+    if (process.env.LOG_FILE) {
+      targets.push(
+        isDev
+          ? {
+              target: "pino-pretty",
+              level,
+              options: {
+                colorize: false,
+                translateTime: "HH:MM:ss",
+                ignore: "pid,hostname",
+                destination: process.env.LOG_FILE,
+                mkdir: true,
+              },
+            }
+          : {
+              target: "pino/file",
+              level,
+              options: { destination: process.env.LOG_FILE, mkdir: true },
+            },
+      );
+    }
+
+    if (lokiEnabled) {
+      targets.push({
+        target: "pino-loki",
+        // Always ship at info+ regardless of LOG_LEVEL — debug-level events can be
+        // voluminous (per-step cache.breakpoints_placed etc.) and would burn the
+        // Grafana Cloud free-tier quota.
+        level: "info",
+        options: {
+          host: process.env.LOG_LOKI_URL,
+          basicAuth: {
+            username: process.env.LOG_LOKI_USER,
+            password: process.env.LOG_LOKI_TOKEN,
+          },
+          labels: {
+            app: "zapvol-server",
+            env: isDev ? "dev" : "prod",
+            ...parseExtraLabels(process.env.LOG_LOKI_LABELS_EXTRA),
+          },
+          batching: true,
+          interval: 5, // seconds
         },
+      });
+    }
+
+    return pino({ level }, pino.transport({ targets }));
+  }
+
+  // Main-thread streams (dev, no Loki). `pino-pretty` doesn't manage file
+  // lifecycle, so the LOG_FILE sink wraps its destination with
+  // `pino.destination({ mkdir: true })` to get sonic-boom + auto-mkdir.
+  const terminalStream = pretty({ colorize, translateTime: "HH:MM:ss", ignore: "pid,hostname" });
+
+  if (!process.env.LOG_FILE) {
+    return pino({ level }, terminalStream);
+  }
+
+  const fileStream = pretty({
+    colorize: false,
+    translateTime: "HH:MM:ss",
+    ignore: "pid,hostname",
+    destination: pino.destination({ dest: process.env.LOG_FILE, mkdir: true, sync: false }),
+  });
+
+  return pino(
+    { level },
+    pino.multistream([
+      { level, stream: terminalStream },
+      { level, stream: fileStream },
+    ]),
   );
 }
 
-if (lokiEnabled) {
-  targets.push({
-    target: "pino-loki",
-    // Always ship at info+ regardless of LOG_LEVEL — debug-level events can be
-    // voluminous (per-step cache.breakpoints_placed etc.) and would burn the
-    // Grafana Cloud free-tier quota.
-    level: "info",
-    options: {
-      host: process.env.LOG_LOKI_URL,
-      basicAuth: {
-        username: process.env.LOG_LOKI_USER,
-        password: process.env.LOG_LOKI_TOKEN,
-      },
-      labels: {
-        app: "zapvol-server",
-        env: isDev ? "dev" : "prod",
-        ...parseExtraLabels(process.env.LOG_LOKI_LABELS_EXTRA),
-      },
-      batching: true,
-      interval: 5, // seconds
-    },
-  });
-}
-
-const pinoLogger = pino({ level: process.env.LOG_LEVEL || (isDev ? "debug" : "info") }, pino.transport({ targets }));
+const pinoLogger = createPinoLogger();
 
 // ============================================================================
 // Types

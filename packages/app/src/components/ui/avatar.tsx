@@ -27,7 +27,13 @@ function Avatar({
 
 function AvatarImage({ className, ...props }: React.ComponentProps<typeof AvatarPrimitive.Image>) {
   return (
-    <AvatarPrimitive.Image data-slot="avatar-image" className={cn("aspect-square size-full", className)} {...props} />
+    <AvatarPrimitive.Image
+      data-slot="avatar-image"
+      // object-cover (not the browser default `fill`) so non-square uploads center-crop
+      // rather than stretch — applies to every avatar in the app, not just AgentAvatar.
+      className={cn("aspect-square size-full object-cover", className)}
+      {...props}
+    />
   );
 }
 
@@ -61,11 +67,14 @@ function AvatarBadge({ className, ...props }: React.ComponentProps<"span">) {
 }
 
 function AvatarGroup({ className, ...props }: React.ComponentProps<"div">) {
+  // Stacked avatars need an opaque backdrop on each child — fallbacks with
+  // alpha (e.g. bg-primary/15) and PNGs with transparency would otherwise
+  // reveal the avatar beneath through the overlap.
   return (
     <div
       data-slot="avatar-group"
       className={cn(
-        "*:data-[slot=avatar]:ring-background group/avatar-group flex -space-x-2 *:data-[slot=avatar]:ring-2",
+        "*:data-[slot=avatar]:ring-background *:data-[slot=avatar]:bg-background group/avatar-group flex -space-x-2 *:data-[slot=avatar]:ring-2",
         className,
       )}
       {...props}

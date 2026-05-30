@@ -71,7 +71,7 @@ export function FileGrid({ files, selectedFileId, onSelectFile }: FileGridProps)
                   )}
                   {/* Hover overlay with name */}
                   <div className="absolute inset-x-0 bottom-0 bg-black/60 px-1.5 py-1 opacity-0 transition-opacity group-hover:opacity-100">
-                    <p className="truncate text-[10px] text-white">{file.name}</p>
+                    <p className="text-2xs truncate text-white">{file.name}</p>
                   </div>
                 </button>
               ))}

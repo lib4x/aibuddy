@@ -6,12 +6,19 @@ import type { ChatAddToolApproveResponseFunction, ChatAddToolOutputFunction, Dyn
 import type { z } from "zod";
 
 import type { ToolName } from "../ai/constants";
-import type { ZapvolMessage } from "./ai";
+import type { ZapvolUIMessage } from "./ai";
 
 /**
  * 工具展示模式
+ *
+ *   inline           — T1/T3 inline render (single row or component body in chat)
+ *   inline-expanded  — T2 expanded body inline under its T1 row (no header band,
+ *                      max-h scroll area, sticky footer status). Codex-style.
+ *   hitl             — HITL banner above AgentInput
+ *   panel            — Workspace right-side panel (T3 only after T2 migration)
+ *   modal            — Modal dialog
  */
-export type ToolDisplayMode = "inline" | "hitl" | "panel" | "modal";
+export type ToolDisplayMode = "inline" | "inline-expanded" | "hitl" | "panel" | "modal";
 
 /**
  * Tool Part 类型 — ToolUIPart 和 DynamicToolUIPart 的联合
@@ -25,7 +32,7 @@ export type ZapvolToolPart = ToolUIPart | DynamicToolUIPart;
  */
 export interface ToolComponentProps<TOutput = unknown> {
   part: ZapvolToolPart & { output?: TOutput };
-  addToolOutput?: ChatAddToolOutputFunction<ZapvolMessage>;
+  addToolOutput?: ChatAddToolOutputFunction<ZapvolUIMessage>;
   addToolApprovalResponse?: ChatAddToolApproveResponseFunction;
 }
 

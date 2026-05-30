@@ -1,6 +1,6 @@
 import { Icon as IconifyIcon } from "@iconify/react";
 import type { LucideIcon } from "lucide-react";
-import { Key, LayoutGrid, Network, Notebook, Unplug } from "lucide-react";
+import { Cable, Key, LayoutGrid, Network, Puzzle, Unplug } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import type { McpServer } from "@zapvol/common";
@@ -17,10 +17,10 @@ import { ModuleSidebar } from "@/layouts/module-sidebar";
 import { SkillSidebarContent } from "@/pages/toolkit/components/skill-sidebar-nav";
 import { useToolkitStore } from "@/pages/toolkit/store/toolkit-store";
 
-const TOOLKIT_TABS: Array<{ id: string; labelKey: string; icon: LucideIcon | string; href: string }> = [
-  { id: "skills", labelKey: "sidebar.skills", icon: Notebook, href: "/toolkit/skills" },
+const TOOLKIT_TABS: Array<{ id: string; labelKey: string; icon: LucideIcon; href: string }> = [
+  { id: "skills", labelKey: "sidebar.skills", icon: Puzzle, href: "/toolkit/skills" },
   { id: "api-keys", labelKey: "sidebar.keys", icon: Key, href: "/toolkit/api-keys" },
-  { id: "mcp", labelKey: "sidebar.mcp", icon: "mdi:puzzle-outline", href: "/toolkit/mcp" },
+  { id: "mcp", labelKey: "sidebar.mcp", icon: Cable, href: "/toolkit/mcp" },
 ];
 
 function getActiveTab(pathname: string) {
@@ -29,7 +29,7 @@ function getActiveTab(pathname: string) {
 
 export function ToolkitSidebar() {
   const { t } = useTranslation("toolkit");
-  const { pathname, navigate } = useRouter();
+  const { pathname, Link } = useRouter();
   const activeTab = getActiveTab(pathname);
 
   return (
@@ -46,9 +46,9 @@ export function ToolkitSidebar() {
         <div className="px-2 py-2 group-data-[collapsible=icon]:px-1">
           <div className="bg-secondary flex rounded-lg p-1 group-data-[collapsible=icon]:flex-col">
             {TOOLKIT_TABS.map((tab) => (
-              <button
+              <Link
                 key={tab.id}
-                onClick={() => navigate(tab.href)}
+                to={tab.href}
                 className={cn(
                   "flex flex-1 items-center justify-center gap-1.5 rounded-md px-2 py-1.5 text-xs font-medium transition-all",
                   "group-data-[collapsible=icon]:py-2",
@@ -58,13 +58,9 @@ export function ToolkitSidebar() {
                 )}
                 title={t(tab.labelKey)}
               >
-                {typeof tab.icon === "string" ? (
-                  <IconifyIcon icon={tab.icon} className="size-3.5 shrink-0 group-data-[collapsible=icon]:size-4" />
-                ) : (
-                  <tab.icon className="size-3.5 shrink-0 group-data-[collapsible=icon]:size-4" />
-                )}
+                <tab.icon className="size-3.5 shrink-0 group-data-[collapsible=icon]:size-4" />
                 <span className="group-data-[collapsible=icon]:hidden">{t(tab.labelKey)}</span>
-              </button>
+              </Link>
             ))}
           </div>
         </div>
@@ -122,7 +118,7 @@ function ApiKeysSidebarContent() {
               {/* Configured */}
               {configured.length > 0 && (
                 <div>
-                  <p className="text-muted-foreground px-2.5 pb-1 text-[10px] font-medium tracking-wide uppercase">
+                  <p className="text-muted-foreground text-2xs px-2.5 pb-1 font-medium tracking-wide uppercase">
                     {t("sidebar.configured")}
                   </p>
                   {configured.map((p) => {
@@ -157,7 +153,7 @@ function ApiKeysSidebarContent() {
               {/* Available */}
               {unconfigured.length > 0 && (
                 <div>
-                  <p className="text-muted-foreground px-2.5 pb-1 text-[10px] font-medium tracking-wide uppercase">
+                  <p className="text-muted-foreground text-2xs px-2.5 pb-1 font-medium tracking-wide uppercase">
                     {t("sidebar.available")}
                   </p>
                   {unconfigured.map((p) => (
@@ -235,7 +231,7 @@ function McpSidebarContent() {
               {/* Custom */}
               {userServers.length > 0 && (
                 <div>
-                  <p className="text-muted-foreground px-2.5 pb-1 text-[10px] font-medium tracking-wide uppercase">
+                  <p className="text-muted-foreground text-2xs px-2.5 pb-1 font-medium tracking-wide uppercase">
                     {t("sidebar.custom")}
                   </p>
                   {userServers.map((server) => (
@@ -252,7 +248,7 @@ function McpSidebarContent() {
               {/* System */}
               {systemServers.length > 0 && (
                 <div>
-                  <p className="text-muted-foreground px-2.5 pb-1 text-[10px] font-medium tracking-wide uppercase">
+                  <p className="text-muted-foreground text-2xs px-2.5 pb-1 font-medium tracking-wide uppercase">
                     {t("sidebar.system")}
                   </p>
                   {systemServers.map((server) => (

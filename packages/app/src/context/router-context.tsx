@@ -1,4 +1,4 @@
-import { createContext, useContext, type ComponentType, type ReactNode } from "react";
+import { createContext, useContext, type AnchorHTMLAttributes, type ComponentType, type ReactNode } from "react";
 
 /**
  * 路由适配器接口
@@ -13,7 +13,7 @@ export interface RouterAdapter {
   /** 导航到指定路径 */
   navigate: (to: string) => void;
   /** 链接组件 */
-  Link: ComponentType<{ to: string; className?: string; title?: string; children: ReactNode }>;
+  Link: ComponentType<AnchorHTMLAttributes<HTMLAnchorElement> & { to: string }>;
 }
 
 const RouterContext = createContext<RouterAdapter | null>(null);

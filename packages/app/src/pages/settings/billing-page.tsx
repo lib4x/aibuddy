@@ -228,7 +228,7 @@ function PlanSection() {
             <p className="text-muted-foreground text-xs">{t("billing.noExpiration", "No expiration")}</p>
           </div>
         </div>
-        <span className={cn("rounded-full px-2.5 py-1 text-[11px] font-medium", meta.badgeBg)}>
+        <span className={cn("text-2xs rounded-full px-2.5 py-1 font-medium", meta.badgeBg)}>
           {t("billing.currentPlan", "Current Plan")}
         </span>
       </div>

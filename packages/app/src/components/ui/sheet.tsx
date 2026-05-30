@@ -39,13 +39,21 @@ function SheetContent({
   className,
   children,
   side = "right",
+  hideOverlay = false,
   ...props
 }: React.ComponentProps<typeof SheetPrimitive.Content> & {
   side?: "top" | "right" | "bottom" | "left";
+  /**
+   * When true, skip the dark `SheetOverlay` backdrop. Pair with
+   * `<Sheet modal={false}>` to get a non-blocking floating panel where the
+   * page underneath stays visible and interactive (clicking outside still
+   * closes via Radix's `onPointerDownOutside`).
+   */
+  hideOverlay?: boolean;
 }) {
   return (
     <SheetPortal>
-      <SheetOverlay />
+      {!hideOverlay && <SheetOverlay />}
       <SheetPrimitive.Content
         data-slot="sheet-content"
         className={cn(

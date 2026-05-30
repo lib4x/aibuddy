@@ -2,6 +2,7 @@ import type { Agent, AgentDetail } from "@zapvol/common";
 
 export interface AgentClient {
   listAgents(): Promise<Agent[]>;
+  listAllAgents(): Promise<Agent[]>;
   getAgent(idOrSlug: string): Promise<AgentDetail>;
   createAgent(data: {
     slug: string;

@@ -10,7 +10,7 @@ import { useCreateTask } from "@/hooks/queries/use-task";
 import { useTaskUIActions } from "@/stores/task-ui-store";
 
 import { TaskGuidance } from "./components/task-guidance";
-import { TaskInputV2 as TaskInput } from "./components/task-input-v2";
+import { TaskInput } from "./components/task-input";
 
 export function TaskNewPage() {
   const { navigate } = useRouter();
@@ -27,13 +27,36 @@ export function TaskNewPage() {
   }, [setCurrentTaskId]);
 
   const handleSend = useCallback(
-    async (message?: { text: string; files?: FileList | unknown[]; metadata?: UserMetadata; messageId?: string }) => {
+    async (message?: {
+      text: string;
+      files?: Array<{ path?: string; filename?: string; mediaType?: string }> | FileList | unknown[];
+      metadata?: UserMetadata;
+      messageId?: string;
+    }) => {
       const content = message?.text ?? "";
+      const parts: Array<Record<string, unknown>> = [];
+      if (content) parts.push({ type: "text" as const, text: content });
+      // Build file parts (path-form for sandbox uploads). FileList path goes
+      // unused — uploads happen client-side via /api/upload which gives us
+      // path + filename + mediaType in the structured array form.
+      const files = Array.isArray(message?.files) ? message.files : [];
+      for (const f of files as Array<{ path?: string; filename?: string; mediaType?: string }>) {
+        if (f.path) {
+          parts.push({
+            type: "file" as const,
+            path: f.path,
+            filename: f.filename,
+            mediaType: f.mediaType,
+          });
+        }
+      }
+      if (parts.length === 0) return;
+
       const result = await createTask.mutateAsync({
         message: {
           id: crypto.randomUUID(),
           role: "user",
-          parts: [{ type: "text", text: content }],
+          parts: parts as never,
           ...(message?.metadata ? { metadata: message.metadata } : {}),
         },
       });

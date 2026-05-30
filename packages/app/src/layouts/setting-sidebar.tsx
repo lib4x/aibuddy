@@ -52,7 +52,7 @@ function ThemeModeToggle() {
 }
 
 export function SettingSidebar() {
-  const { pathname, navigate } = useRouter();
+  const { pathname, Link } = useRouter();
   const { excludeSettingItems = [] } = useAppConfig();
   const { t } = useTranslation("settings");
   const platform = usePlatform();
@@ -72,9 +72,11 @@ export function SettingSidebar() {
               const label = t(item.i18nKey, item.id);
               return (
                 <SidebarMenuItem key={item.href}>
-                  <SidebarMenuButton isActive={isActive} tooltip={label} onClick={() => navigate(item.href)}>
-                    <IconComponent className="size-4 shrink-0" />
-                    <span>{label}</span>
+                  <SidebarMenuButton asChild isActive={isActive} tooltip={label}>
+                    <Link to={item.href}>
+                      <IconComponent className="size-4 shrink-0" />
+                      <span>{label}</span>
+                    </Link>
                   </SidebarMenuButton>
                 </SidebarMenuItem>
               );

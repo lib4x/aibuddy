@@ -8,6 +8,7 @@ import {
   type SkippedPath,
 } from "@zapvol/common/tools/complete.tool";
 
+import { teamServicesRegistry } from "../../services/team/team-registry";
 import type { ZapvolContext } from "../context";
 import type { ServerToolConfig } from "./types";
 
@@ -44,6 +45,14 @@ After creating files with \`write_file\`:
 
 /**
  * Complete tool — delivers artifacts with sandbox file validation.
+ *
+ * Two execution branches:
+ *   1. Generic subagent / main agent  — validate files against the local sandbox,
+ *      return CompleteOutput as the stop-tool result.
+ *   2. Team member (ctx.team?.memberId set) — members share the Lead's
+ *      sandbox 1:1, so FileEntry.path returned by getFileInfo is already
+ *      a workspace-absolute path that any teammate or the Lead can
+ *      read_file verbatim. We store it as-is in artifactPaths.
  */
 export const completeServerConfig: ServerToolConfig<typeof completeInputSchema, CompleteOutput> = {
   ...completeBaseConfig,
@@ -52,10 +61,75 @@ export const completeServerConfig: ServerToolConfig<typeof completeInputSchema, 
     [completeBaseConfig.name]: tool({
       description: COMPLETE_TOOL_DESCRIPTION,
       inputSchema: zodSchema(completeInputSchema),
-      execute: async ({ paths }, { experimental_context }): Promise<CompleteOutput> => {
+      execute: async ({ summary, paths }, { experimental_context }): Promise<CompleteOutput> => {
         const ctx = experimental_context as ZapvolContext | undefined;
         const taskId = ctx?.taskId ?? "";
         const sandbox = ctx?.sandbox;
+
+        // ── Team member branch ─────────────────────────────────────
+        // Path translation + coordinator notification. The member's stream
+        // continues afterwards (prepareStep decides whether to end the turn);
+        // this is NOT a stop-tool in the team context.
+        const memberId = ctx?.team?.memberId;
+        const memberName = ctx?.team?.memberName;
+        const teamId = ctx?.team?.teamId;
+
+        if (memberId && memberName && teamId && sandbox) {
+          const { coordinator } = teamServicesRegistry.get();
+
+          const task = await coordinator.getInProgressTaskForMember(teamId, memberId);
+          if (!task) {
+            // Member called complete without an in_progress task. Surface clearly so
+            // the LLM can correct itself (end the turn instead of retrying).
+            return {
+              taskId,
+              blocked:
+                "You called `complete` but have no in_progress task. Either your task is still blocked on an " +
+                "upstream member, or you already completed it. End your turn with a brief status note.",
+            };
+          }
+
+          // Validate each path through the shared sandbox. FileEntry.path
+          // is the workspace-absolute path of the actual file — that's
+          // exactly what we store so the Lead / other members can
+          // read_file it verbatim.
+          const artifacts: Artifact[] = [];
+          const skipped: SkippedPath[] = [];
+          await Promise.all(
+            (paths ?? []).map(async (p) => {
+              try {
+                const info = await sandbox.getFileInfo(p);
+                if (info) {
+                  artifacts.push({
+                    path: info.path,
+                    size: info.size ?? 0,
+                    fsType: info.type,
+                    modifiedAt: info.modifiedAt?.toISOString(),
+                  });
+                } else {
+                  skipped.push({ path: p, reason: "file not found" });
+                }
+              } catch {
+                skipped.push({ path: p, reason: "cannot stat file" });
+              }
+            }),
+          );
+
+          // Record completion in coordinator — emits task_completed, refreshes
+          // downstream task statuses, wakes downstream members via wake-bridge.
+          await coordinator.completeTask(task.id, {
+            summary,
+            artifactPaths: artifacts.map((a) => a.path),
+          });
+
+          return {
+            taskId,
+            ...(artifacts.length > 0 && { artifacts }),
+            ...(skipped.length > 0 && { skipped }),
+          };
+        }
+
+        // ── Generic subagent / main agent branch ───────────────────
 
         // Block delivery if todos exist and not all are done
         if (ctx?.todos?.some((t) => t.status !== "done")) {

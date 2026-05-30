@@ -51,20 +51,20 @@ export function FilePreviewPanel({ file, onClose }: FilePreviewPanelProps) {
           <div className="mt-4 px-4">
             <p className="text-foreground truncate text-sm font-medium">{file.name}</p>
             <div className="mt-1.5 flex items-center gap-2">
-              <Badge variant="secondary" className="h-5 gap-1 px-1.5 text-[10px]">
+              <Badge variant="secondary" className="text-2xs h-5 gap-1 px-1.5">
                 <config.icon className={cn("size-3", config.className)} />
                 {config.label}
               </Badge>
-              <Badge variant="outline" className="h-5 px-1.5 text-[10px]">
+              <Badge variant="outline" className="text-2xs h-5 px-1.5">
                 {file.category === "input" ? t("preview.input") : t("preview.output")}
               </Badge>
-              <span className="text-muted-foreground text-[11px]">{formatBytes(file.size)}</span>
+              <span className="text-muted-foreground text-2xs">{formatBytes(file.size)}</span>
             </div>
           </div>
 
           {/* Metadata section */}
           <div className="mt-4 px-4">
-            <p className="text-muted-foreground mb-2 text-[10px] font-medium tracking-wider uppercase">
+            <p className="text-muted-foreground text-2xs mb-2 font-medium tracking-wider uppercase">
               {t("preview.details")}
             </p>
             <div className="bg-secondary/50 divide-border/60 flex flex-col divide-y rounded-lg">
@@ -75,7 +75,7 @@ export function FilePreviewPanel({ file, onClose }: FilePreviewPanelProps) {
 
           {/* Source section */}
           <div className="mt-4 px-4 pb-4">
-            <p className="text-muted-foreground mb-2 text-[10px] font-medium tracking-wider uppercase">
+            <p className="text-muted-foreground text-2xs mb-2 font-medium tracking-wider uppercase">
               {t("preview.source")}
             </p>
             <div className="bg-secondary/50 divide-border/60 flex flex-col divide-y rounded-lg">

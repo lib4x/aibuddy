@@ -1,4 +1,5 @@
 import { Hono } from "hono";
+import { z } from "zod";
 
 import { changePasswordSchema, updateAvatarSchema, updateProfileSchema } from "@zapvol/common";
 import { createUserService } from "@zapvol/backend";
@@ -41,6 +42,15 @@ app.patch(
   "/me/avatar",
   h({ auth: true, body: updateAvatarSchema }, async ({ user, body }) => {
     return userService.updateAvatar(user.id, body.avatar);
+  }),
+);
+
+// GET /api/users/search?q=xxx — invite-candidate lookup; returns up to 20 matches,
+// excludes the caller. Empty query (< 2 chars) returns [].
+app.get(
+  "/search",
+  h({ auth: true, query: z.object({ q: z.string().optional() }) }, async ({ user, validQuery }) => {
+    return userService.searchUsers(user.id, validQuery.q ?? "");
   }),
 );
 

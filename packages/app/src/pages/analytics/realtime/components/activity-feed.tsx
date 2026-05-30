@@ -42,15 +42,13 @@ export function ActivityFeed() {
                       <Icon icon={style.icon} className={cn("size-4", style.tone)} />
                     </div>
                     <div className="min-w-0 flex-1">
-                      <p className="text-muted-foreground text-[11px] font-medium tracking-wide uppercase">
+                      <p className="text-muted-foreground text-2xs font-medium tracking-wide uppercase">
                         {t(`realtime.feed.${event.kind}`)}
                       </p>
                       <p className="text-foreground mt-0.5 truncate text-sm">{event.primary}</p>
                       <p className="text-muted-foreground mt-0.5 truncate text-xs">{event.secondary}</p>
                     </div>
-                    <span className="text-muted-foreground shrink-0 text-[11px] tabular-nums">
-                      {event.relativeTime}
-                    </span>
+                    <span className="text-muted-foreground text-2xs shrink-0 tabular-nums">{event.relativeTime}</span>
                   </li>
                 );
               })}

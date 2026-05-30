@@ -363,7 +363,7 @@ function ColorSwatch({
       </div>
       <span
         className={cn(
-          "text-[10px] font-medium transition-colors",
+          "text-2xs font-medium transition-colors",
           active ? "text-foreground" : "text-muted-foreground group-hover:text-foreground",
         )}
       >

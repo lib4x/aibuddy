@@ -30,9 +30,7 @@ function SkillNavItem({ skill }: { skill: Skill }) {
       onClick={() => selectSkill(skill.name, skill.source)}
     >
       <span className="min-w-0 flex-1 truncate">{skill.name}</span>
-      {!skill.enabled && (
-        <span className="text-muted-foreground text-[10px] tracking-wide uppercase opacity-70">off</span>
-      )}
+      {!skill.enabled && <span className="text-muted-foreground text-2xs tracking-wide uppercase opacity-70">off</span>}
     </button>
   );
 }
@@ -87,7 +85,7 @@ function CollapsibleGroup({
       >
         {expanded ? <ChevronDown className="size-4 shrink-0" /> : <ChevronRight className="size-4 shrink-0" />}
         <span>{title}</span>
-        {count !== undefined && <span className="ml-auto text-[10px] opacity-60">{count}</span>}
+        {count !== undefined && <span className="text-2xs ml-auto opacity-60">{count}</span>}
       </button>
       {expanded && <div className="mt-0.5 pl-4">{children}</div>}
     </div>

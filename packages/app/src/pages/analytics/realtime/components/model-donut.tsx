@@ -50,7 +50,7 @@ export function ModelDonut() {
                     <div className="size-2.5 shrink-0 rounded-full" style={{ backgroundColor: item.color }} />
                     <span className="text-foreground truncate text-xs">{item.model}</span>
                   </div>
-                  <div className="text-muted-foreground flex shrink-0 items-center gap-2 text-[11px] tabular-nums">
+                  <div className="text-muted-foreground text-2xs flex shrink-0 items-center gap-2 tabular-nums">
                     <span>{formatTokens(item.tokens)}</span>
                     <span className="text-foreground font-medium">{pct}%</span>
                   </div>

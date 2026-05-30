@@ -33,6 +33,7 @@
       "companies": "Company search",
       "searching": "Searching…",
       "noResults": "No results",
+      "emptyDescription": "Try a different search query.",
       "error": "Search failed",
       "foundCount": "{{count}} result",
       "foundCount_other": "{{count}} results",
@@ -56,10 +57,25 @@
       "overwritten": "Overwritten · {{size}}",
       "editStats": "{{ops}} edits · {{lines}} lines changed",
       "grepStats": "{{matches}} matches in {{files}} files",
-      "globStats": "{{count}} matches{{truncated}}"
+      "globStats": "{{count}} matches{{truncated}}",
+      "ls": {
+        "colName": "Name",
+        "colSize": "Size",
+        "emptyTitle": "Directory is empty",
+        "emptyDescription": "This folder contains no files or subdirectories.",
+        "errorTitle": "Failed to list directory",
+        "items": "{{count}} item",
+        "items_other": "{{count}} items",
+        "files": "{{count}} file",
+        "files_other": "{{count}} files",
+        "dirs": "{{count}} dir",
+        "dirs_other": "{{count}} dirs",
+        "loading": "Loading...",
+        "recursive": "Recursive"
+      }
     },
     "exec": {
-      "run": "Run command",
+      "run": "Run script",
       "ok": "Completed",
       "okElapsed": "Completed · {{elapsed}}",
       "exit": "Exit {{code}}"
@@ -84,6 +100,7 @@
       "willResume": "Resume in {{delay}}"
     },
     "skill": {
+      "viewAction": "View skill",
       "resource": "resource"
     },
     "browser": {
@@ -126,10 +143,11 @@
     "backHome": "Back to Home"
   },
   "userMenu": {
-    "upgrade": "Upgrade to Pro",
+    "upgrade": "Upgrade to {{tier}}",
     "account": "Account",
-    "billing": "Billing",
+    "appearance": "Appearance",
     "notifications": "Notifications",
+    "billing": "Billing",
     "logout": "Log out",
     "loggingOut": "Logging out..."
   }
