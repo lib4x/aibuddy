@@ -10,7 +10,7 @@ import {
 } from "@zapvol/app";
 
 import App from "./app";
-import { createAuthClient } from "./services/auth-service";
+import { createAuthClient } from "./client/auth-client";
 import { createAgentTransport } from "./transport/agent-transport";
 
 import "./globals.css";
