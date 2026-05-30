@@ -79,7 +79,11 @@ export function createAuthClient(): AuthClient {
     },
 
     async forgotPassword(email) {
-      const { error } = await betterAuthClient.forgetPassword({ email, redirectTo: "/reset-password" });
+      // better-auth 的客户端方法名是 `requestPasswordReset`(对应 POST /request-password-reset)。
+      // 不是 `forgetPassword` —— 那个名字只在 email-otp plugin 下作为
+      // `authClient.forgetPassword.emailOtp` 存在,核心包没有。
+      // 项目 AuthClient 契约保持 `forgotPassword`(语义合规英文),这一层做映射。
+      const { error } = await betterAuthClient.requestPasswordReset({ email, redirectTo: "/reset-password" });
       if (error) throw new Error(error.message || "Failed to send reset email");
     },
 
