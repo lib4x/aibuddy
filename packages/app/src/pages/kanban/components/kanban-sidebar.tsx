@@ -1,6 +1,8 @@
 import { useState } from "react";
-import { ChevronDown, Plus, Puzzle } from "lucide-react";
+import { ChevronDown, LayoutDashboard, Plus } from "lucide-react";
 import { useTranslation } from "react-i18next";
+
+import { getBoardTemplate, type KanbanBoardSummary } from "@zapvol/common";
 
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -8,8 +10,22 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/component
 import { ScrollAreaShadow } from "@/components/ui/scroll-area-shadow";
 import { useBoardList } from "@/hooks/queries/use-kanban";
 
+import { boardDisplayName } from "../i18n-helpers";
+import { resolveStageIcon } from "../stage-icons";
 import { useKanbanUIStore } from "../store/kanban-store";
 import { AddBoardDialog } from "./add-board-dialog";
+
+/**
+ * Per-board icon resolution. Template-driven boards show the template's icon
+ * (`users` for HR, `handshake` for Sales); user-customized boards (templateKey
+ * is null) fall back to `LayoutDashboard` — same icon used in the main nav, so
+ * "this is a board" reads consistently everywhere.
+ */
+function boardIcon(board: KanbanBoardSummary) {
+  if (!board.templateKey) return LayoutDashboard;
+  const tpl = getBoardTemplate(board.templateKey);
+  return tpl?.icon ? resolveStageIcon(tpl.icon) : LayoutDashboard;
+}
 
 /**
  * Sidebar for the kanban module — board list + new-board action.
@@ -27,7 +43,7 @@ export function KanbanSidebar() {
     <div className="flex h-full flex-col">
       <div className="flex h-14 items-center gap-3 px-4">
         <div className="bg-success/10 flex size-9 items-center justify-center rounded-lg">
-          <Puzzle className="text-success size-4" />
+          <LayoutDashboard className="text-success size-4" />
         </div>
         <span className="text-foreground text-base font-medium tracking-wider">{t("sidebar.title")}</span>
       </div>
@@ -47,21 +63,24 @@ export function KanbanSidebar() {
             </CollapsibleTrigger>
             <CollapsibleContent>
               <div className="mt-1 space-y-0.5">
-                {boards.map((board) => (
-                  <Button
-                    key={board.id}
-                    variant="ghost"
-                    size="sm"
-                    className={cn(
-                      "w-full justify-start gap-2",
-                      activeBoardId === board.id && "bg-accent text-accent-foreground",
-                    )}
-                    onClick={() => setActiveBoardId(board.id)}
-                  >
-                    <Puzzle className="size-4" />
-                    <span className="truncate">{board.name}</span>
-                  </Button>
-                ))}
+                {boards.map((board) => {
+                  const Icon = boardIcon(board);
+                  return (
+                    <Button
+                      key={board.id}
+                      variant="ghost"
+                      size="sm"
+                      className={cn(
+                        "w-full justify-start gap-2",
+                        activeBoardId === board.id && "bg-accent text-accent-foreground",
+                      )}
+                      onClick={() => setActiveBoardId(board.id)}
+                    >
+                      <Icon className="size-4" />
+                      <span className="truncate">{boardDisplayName(board, t)}</span>
+                    </Button>
+                  );
+                })}
                 {boards.length === 0 && <p className="text-muted-foreground px-2 py-1 text-xs">{t("sidebar.empty")}</p>}
               </div>
             </CollapsibleContent>

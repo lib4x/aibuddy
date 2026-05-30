@@ -41,12 +41,25 @@ export interface CardPositionUpdate {
   position: number;
 }
 
+/**
+ * Patch shape for `updateBoard`. Repos write whatever the service hands them
+ * — schema validation + orphan-card detection happen at the service layer.
+ *
+ * `templateKey` is included because the service flips it to `null` whenever
+ * `fields` is changed (the board has diverged from its source template).
+ */
+export interface UpdateBoardPatch {
+  name?: string;
+  fields?: FieldDef[];
+  templateKey?: string | null;
+}
+
 export interface KanbanRepository {
   // ── Boards ──
   listBoards(userId: string): Promise<KanbanBoardSummary[]>;
   getBoard(boardId: string): Promise<KanbanBoard | null>;
   createBoard(data: NewBoardData): Promise<KanbanBoard>;
-  updateBoard(boardId: string, patch: { name?: string }): Promise<KanbanBoard>;
+  updateBoard(boardId: string, patch: UpdateBoardPatch): Promise<KanbanBoard>;
   removeBoard(boardId: string): Promise<void>;
 
   // ── Cards ──

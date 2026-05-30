@@ -1,4 +1,12 @@
-import type { BadgeOption, BoardTemplate, FieldDef, SelectOption } from "@zapvol/common";
+import {
+  BOARD_TEMPLATES,
+  getBoardTemplate,
+  type BadgeOption,
+  type BoardTemplate,
+  type FieldDef,
+  type KanbanBoard,
+  type SelectOption,
+} from "@zapvol/common";
 
 /**
  * Convention-based i18n lookup helpers for kanban templates / fields / options.
@@ -38,4 +46,36 @@ export function templateName(tpl: BoardTemplate, t: TranslateFn): string {
 
 export function templateDescription(tpl: BoardTemplate, t: TranslateFn): string {
   return t(`templates.${tpl.key}.description`, { defaultValue: tpl.description });
+}
+
+/**
+ * Board display name with template-default localization.
+ *
+ * Persisted board names are user content — if the user typed a custom name,
+ * that wins regardless of locale. But for boards that still carry a known
+ * template's English `defaultName` in DB, re-localize on read so a Chinese
+ * user doesn't see "Candidate Pipeline" in their sidebar.
+ *
+ * Resolution path:
+ * 1. Primary: `templateKey` link is intact AND name matches that template's
+ *    defaultName → use that template's i18n.
+ * 2. Fallback: `templateKey` is null (lost to an earlier service-side flip
+ *    that no longer happens, OR to a legitimate field edit), but the name
+ *    still matches SOME template's defaultName — scan registry, use match.
+ *
+ * The string-equality comparison is fragile by design: a user who explicitly
+ * renames a board BACK to the English default and expects it to stay
+ * English is an edge case acceptable to break.
+ */
+export function boardDisplayName(board: KanbanBoard, t: TranslateFn): string {
+  if (board.templateKey) {
+    const tpl = getBoardTemplate(board.templateKey);
+    if (tpl && board.name === tpl.defaultName) return templateName(tpl, t);
+    return board.name;
+  }
+  // Fallback scan — find any template whose defaultName matches.
+  for (const tpl of Object.values(BOARD_TEMPLATES)) {
+    if (board.name === tpl.defaultName) return templateName(tpl, t);
+  }
+  return board.name;
 }

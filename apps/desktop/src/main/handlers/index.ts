@@ -6,6 +6,7 @@ import {
   createAgentConfigService,
   createAgentService,
   createApiKeyService,
+  createBoardHooksRegistry,
   createBrowserBridgePool,
   createChatService,
   createCreditService,
@@ -20,6 +21,8 @@ import {
   createTaskService,
   createTitleService,
   createUserService,
+  registerHrHooks,
+  registerSalesHooks,
   skillRegistry,
   type SkillMetadata,
 } from "@zapvol/backend";
@@ -111,7 +114,15 @@ export function registerAllHandlers(db: DesktopDatabase, getWindow: () => Browse
   const mcpService = createMcpService(mcpRepo);
   const modelService = createModelService(modelRepo, apiKeyService);
   const skillService = createSkillService(skillRepo);
-  const kanbanService = createKanbanService(kanbanRepo, log);
+  // Kanban — `onCardMoved` hooks. Composition root for per-template side
+  // effects:
+  // - Sales: closed_won spawns onboarding agent task; closed_lost logs only
+  // - HR: placed spawns placement-closeout agent task; declined logs only
+  // Mirror server-side: `apps/server/src/routes/kanban.ts`.
+  const kanbanHooks = createBoardHooksRegistry(log);
+  registerSalesHooks(kanbanHooks, { log, taskService });
+  registerHrHooks(kanbanHooks, { log, taskService });
+  const kanbanService = createKanbanService(kanbanRepo, log, kanbanHooks);
   const agentConfigService = createAgentConfigService(modelService, agentService, createNoOpMcpToolProvider(), log);
 
   // Browser Extension bridge — local WS server on loopback, pairing-token authenticated.

@@ -1,9 +1,13 @@
 import {
+  findOrphanedCardValues,
   getBoardTemplate,
+  hydrateBoardFromTemplate,
+  validateBoardSchema,
   validateCardValues,
   withDefaultValues,
   type CreateBoardInput,
   type CreateCardInput,
+  type FieldDef,
   type FieldValue,
   type KanbanBoard,
   type KanbanBoardDetail,
@@ -17,7 +21,8 @@ import {
 import { AppError } from "../app-error";
 import type { Logger } from "../logger";
 import { noopLogger } from "../logger";
-import type { CardPositionUpdate, KanbanRepository } from "../repositories/kanban-repository";
+import type { CardPositionUpdate, KanbanRepository, UpdateBoardPatch } from "../repositories/kanban-repository";
+import type { BoardHooksRegistry } from "./kanban-hooks";
 
 /**
  * Orchestrates kanban CRUD on top of a `KanbanRepository`.
@@ -33,7 +38,22 @@ import type { CardPositionUpdate, KanbanRepository } from "../repositories/kanba
  * the target column on move. Concurrent moves on the same column may race; v2
  * will switch to lexorank or row-level locks.
  */
-export function createKanbanService(repo: KanbanRepository, log: Logger = noopLogger) {
+
+/**
+ * Structural equality check for FieldDef[] — `JSON.stringify` is sufficient
+ * because FieldDef is a flat, ordered, serializable shape (no functions, no
+ * circular refs). Property order is stable between client and server because
+ * both build options via `{ ...opt, label, icon, color }` spread.
+ */
+function sameFields(a: FieldDef[], b: FieldDef[]): boolean {
+  return JSON.stringify(a) === JSON.stringify(b);
+}
+
+export function createKanbanService(
+  repo: KanbanRepository,
+  log: Logger = noopLogger,
+  hooksRegistry?: BoardHooksRegistry,
+) {
   // ── Closure helpers (need repo / log) ──
 
   async function loadBoardOwnedBy(userId: string, boardId: string): Promise<KanbanBoard> {
@@ -85,13 +105,17 @@ export function createKanbanService(repo: KanbanRepository, log: Logger = noopLo
     // ── Boards ──
 
     async listBoards(userId: string): Promise<KanbanBoardSummary[]> {
-      return repo.listBoards(userId);
+      const boards = await repo.listBoards(userId);
+      // Soft-hydrate icon/color from the live template for boards still
+      // pinned to a templateKey — old DB rows pre-dating template visual
+      // defaults pick up the latest without a migration.
+      return boards.map(hydrateBoardFromTemplate);
     },
 
     async getBoardDetail(userId: string, boardId: string): Promise<KanbanBoardDetail> {
       const board = await loadBoardOwnedBy(userId, boardId);
       const cards = await repo.listCardsByBoard(boardId);
-      return { board, cards };
+      return { board: hydrateBoardFromTemplate(board), cards };
     },
 
     async createBoard(userId: string, input: CreateBoardInput): Promise<KanbanBoard> {
@@ -106,14 +130,57 @@ export function createKanbanService(repo: KanbanRepository, log: Logger = noopLo
         columnFieldKey: template.columnFieldKey,
       });
       log.info("kanban.board.created", { boardId: board.id, userId, templateKey: template.key });
-      return board;
+      return hydrateBoardFromTemplate(board);
     },
 
     async updateBoard(userId: string, boardId: string, input: UpdateBoardInput): Promise<KanbanBoard> {
-      await loadBoardOwnedBy(userId, boardId);
-      const board = await repo.updateBoard(boardId, input);
-      log.info("kanban.board.updated", { boardId, userId });
-      return board;
+      const board = await loadBoardOwnedBy(userId, boardId);
+
+      const patch: UpdateBoardPatch = {};
+      if (input.name !== undefined) patch.name = input.name.trim();
+
+      // Field-schema edits: validate shape, then check existing cards for orphans.
+      // We don't allow `columnFieldKey` swaps in this revision — only edits to the
+      // current column field's options (and other field definitions) are accepted.
+      //
+      // Defensive no-op detection — if the client sent back fields identical to
+      // what's persisted (e.g. user opened the editor and clicked Save without
+      // changing anything), skip the validation pass AND the `templateKey` flip.
+      // Otherwise the localized `name` would lose its template-i18n fallback
+      // (`boardDisplayName` falls back via templateKey to the template's
+      // localized name) for no real reason.
+      if (input.fields !== undefined && !sameFields(board.fields, input.fields)) {
+        const newFields: FieldDef[] = input.fields;
+        const schemaErrors = validateBoardSchema(newFields, board.columnFieldKey);
+        if (schemaErrors.length > 0) {
+          throw AppError.validation(`Invalid board schema — ${schemaErrors.map((e) => e.message).join("; ")}`);
+        }
+
+        const cards = await repo.listCardsByBoard(boardId);
+        const orphans = findOrphanedCardValues(newFields, cards);
+        if (orphans.length > 0) {
+          const sample = orphans
+            .slice(0, 5)
+            .map((o) => `${o.fieldKey}="${String(o.orphanedValue)}" (${o.reason})`)
+            .join(", ");
+          throw AppError.conflict(
+            `Schema change would orphan ${orphans.length} card value(s). Migrate or clear cards first. Sample: ${sample}`,
+          );
+        }
+
+        patch.fields = newFields;
+        // Once a user-derived schema diverges from its source template, mark as customized.
+        if (board.templateKey !== null) patch.templateKey = null;
+      }
+
+      const updated = await repo.updateBoard(boardId, patch);
+      log.info("kanban.board.updated", {
+        boardId,
+        userId,
+        schemaChanged: input.fields !== undefined,
+        renamed: input.name !== undefined,
+      });
+      return hydrateBoardFromTemplate(updated);
     },
 
     async removeBoard(userId: string, boardId: string): Promise<void> {
@@ -170,6 +237,11 @@ export function createKanbanService(repo: KanbanRepository, log: Logger = noopLo
     async moveCard(userId: string, cardId: string, input: MoveCardInput): Promise<KanbanCard> {
       const { card, board } = await loadCardOwnedBy(userId, cardId);
 
+      // Capture the previous column value BEFORE the merge so the hook gets
+      // accurate `from`. Same-column moves (reorder within column) keep
+      // `from === to` — the hook is allowed to filter on that.
+      const prevColumnValue = (card.values[board.columnFieldKey] as string | null) ?? null;
+
       // The moving card's column value is changing to `input.columnValue`.
       const mergedValues = { ...card.values, [board.columnFieldKey]: input.columnValue };
       assertValuesValid(board, mergedValues);
@@ -189,6 +261,19 @@ export function createKanbanService(repo: KanbanRepository, log: Logger = noopLo
       if (otherUpdates.length > 0) await repo.setCardPositions(otherUpdates);
 
       log.info("kanban.card.moved", { cardId, boardId: board.id, userId, columnValue: input.columnValue });
+
+      // Fire per-template side effects AFTER persist. Registry catches +
+      // logs all errors — hook failures never propagate back to the caller.
+      if (hooksRegistry) {
+        hooksRegistry.fireCardMoved({
+          board,
+          card: updated,
+          from: prevColumnValue,
+          to: input.columnValue,
+          userId,
+        });
+      }
+
       return updated;
     },
 

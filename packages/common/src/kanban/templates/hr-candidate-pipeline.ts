@@ -19,21 +19,28 @@ export const HR_CANDIDATE_PIPELINE_TEMPLATE: BoardTemplate = {
   key: "hr.candidate_pipeline",
   defaultName: "Candidate Pipeline",
   description: "Track candidates through an executive search engagement (intake → mapping → submission → close).",
+  // Cards on this board ARE people — `users` is the most direct vertical signifier.
+  icon: "users",
   columnFieldKey: "status",
   fields: [
     {
       key: "status",
       label: "Status",
       type: "single_select",
+      // Icons chosen for shape diversity so columns are scannable at a glance:
+      // sparkles (radial) → phone-call (waveform) → clipboard-check (vertical) →
+      // file-text (vertical/lined) → message-square (square/tail) →
+      // handshake (paired) → party-popper (burst) → user-x (single + cross).
+      // Colors trace a temperature arc: muted → primary → warning → success / destructive.
       options: [
-        { value: "identified", label: "Identified" },
-        { value: "first_touch", label: "1st Touch" },
-        { value: "evaluated", label: "Evaluated" },
-        { value: "submitted", label: "Submitted" },
-        { value: "interviewing", label: "Interviewing" },
-        { value: "offered", label: "Offered" },
-        { value: "placed", label: "Placed" },
-        { value: "declined", label: "Declined" },
+        { value: "identified", label: "Identified", icon: "sparkles", color: "muted" },
+        { value: "first_touch", label: "1st Touch", icon: "phone-call", color: "primary" },
+        { value: "evaluated", label: "Evaluated", icon: "clipboard-check", color: "primary" },
+        { value: "submitted", label: "Submitted", icon: "file-text", color: "warning" },
+        { value: "interviewing", label: "Interviewing", icon: "message-square", color: "warning" },
+        { value: "offered", label: "Offered", icon: "handshake", color: "success" },
+        { value: "placed", label: "Placed", icon: "party-popper", color: "success" },
+        { value: "declined", label: "Declined", icon: "user-x", color: "destructive" },
       ],
     },
     { key: "current_company", label: "Current Company", type: "text", maxLen: 120 },

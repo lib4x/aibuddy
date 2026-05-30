@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { LayoutDashboard } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import type { BoardTemplate } from "@zapvol/common";
@@ -11,6 +12,7 @@ import { Label } from "@/components/ui/label";
 import { useBoardTemplateList, useCreateBoard } from "@/hooks/queries/use-kanban";
 
 import { templateDescription, templateName } from "../i18n-helpers";
+import { resolveStageIcon } from "../stage-icons";
 import { useKanbanUIStore } from "../store/kanban-store";
 
 interface AddBoardDialogProps {
@@ -77,23 +79,37 @@ export function AddBoardDialog({ open, onOpenChange }: AddBoardDialogProps) {
           <div className="space-y-2">
             <Label>{t("addBoard.template")}</Label>
             <div className="space-y-2">
-              {templates?.map((tpl) => (
-                <button
-                  key={tpl.key}
-                  type="button"
-                  onClick={() => handleSelect(tpl)}
-                  className={cn(
-                    "border-border w-full rounded-md border p-3 text-left transition-colors",
-                    selectedKey === tpl.key ? "border-primary bg-primary/5" : "hover:bg-muted",
-                  )}
-                >
-                  <div className="text-sm font-medium">{templateName(tpl, t)}</div>
-                  <div className="text-muted-foreground mt-1 text-xs">{templateDescription(tpl, t)}</div>
-                  <div className="text-muted-foreground mt-1 text-[10px]">
-                    {t("addBoard.fieldsCount", { count: tpl.fields.length })}
-                  </div>
-                </button>
-              ))}
+              {templates?.map((tpl) => {
+                const Icon = tpl.icon ? resolveStageIcon(tpl.icon) : LayoutDashboard;
+                const active = selectedKey === tpl.key;
+                return (
+                  <button
+                    key={tpl.key}
+                    type="button"
+                    onClick={() => handleSelect(tpl)}
+                    className={cn(
+                      "border-border flex w-full items-start gap-3 rounded-md border p-3 text-left transition-colors",
+                      active ? "border-primary bg-primary/5" : "hover:bg-muted",
+                    )}
+                  >
+                    <div
+                      className={cn(
+                        "flex size-9 shrink-0 items-center justify-center rounded-lg",
+                        active ? "bg-primary/10 text-primary" : "bg-muted text-muted-foreground",
+                      )}
+                    >
+                      <Icon className="size-4" />
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <div className="text-sm font-medium">{templateName(tpl, t)}</div>
+                      <div className="text-muted-foreground mt-1 text-xs">{templateDescription(tpl, t)}</div>
+                      <div className="text-muted-foreground text-2xs mt-1">
+                        {t("addBoard.fieldsCount", { count: tpl.fields.length })}
+                      </div>
+                    </div>
+                  </button>
+                );
+              })}
               {!templates && <div className="text-muted-foreground text-xs">{t("addBoard.loadingTemplates")}</div>}
               {templates && templates.length === 0 && (
                 <div className="text-muted-foreground text-xs">{t("addBoard.noTemplates")}</div>

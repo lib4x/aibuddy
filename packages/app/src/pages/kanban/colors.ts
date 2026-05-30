@@ -1,24 +1,58 @@
+import type { CSSProperties } from "react";
+
 import type { FieldColor } from "@zapvol/common";
 
 /**
- * Tailwind class maps for kanban field color tokens. Single source for the
- * three visual treatments badge fields use:
- *   - `chip`: full chip pill (bg + text) — used in dropdown items
- *   - `dot`:  small colored dot — used inside select triggers
- *   - `solid`: solid bg + dimmed text — used for card-level badges
+ * Inline-style helpers for the 5 kanban field color tokens (primary / success
+ * / warning / destructive / muted).
+ *
+ * Why inline `style` instead of Tailwind utility classes — under some dev-mode
+ * incremental caches, `bg-success` / `bg-warning` (referenced only via
+ * record-literal lookups, not as JSX-inlined class strings) intermittently
+ * fail to make it into the generated CSS. Green / orange surfaces then render
+ * as transparent, looking broken. Writing CSS variables directly via these
+ * helpers bypasses the utility-generation pipeline entirely and is therefore
+ * deterministic regardless of dev cache state.
+ *
+ * Use:
+ *   <span style={fieldDotStyle("success")} className="size-2 rounded-full" />
+ *   <Badge style={fieldChipStyle(option.color)} className="text-xs">…</Badge>
  */
-export const badgeChipClasses: Record<FieldColor, string> = {
-  primary: "bg-primary/10 text-primary",
-  success: "bg-success/10 text-success",
-  warning: "bg-warning/10 text-warning",
-  destructive: "bg-destructive/10 text-destructive",
-  muted: "bg-muted text-muted-foreground",
+
+const fieldColorVar: Record<FieldColor, string> = {
+  primary: "var(--primary)",
+  success: "var(--success)",
+  warning: "var(--warning)",
+  destructive: "var(--destructive)",
+  muted: "var(--muted-foreground)",
 };
 
-export const badgeDotClasses: Record<FieldColor, string> = {
-  primary: "bg-primary",
-  success: "bg-success",
-  warning: "bg-warning",
-  destructive: "bg-destructive",
-  muted: "bg-muted-foreground/40",
-};
+/**
+ * Solid filled dot (color-picker swatch / stage indicator). `muted` dims to
+ * 60% so it reads as a neutral choice rather than a strong gray dot.
+ */
+export function fieldDotStyle(color: FieldColor): CSSProperties {
+  return {
+    backgroundColor: fieldColorVar[color],
+    opacity: color === "muted" ? 0.6 : 1,
+  };
+}
+
+/**
+ * Soft tinted chip (column-header avatar + stage icon trigger + badge field
+ * rendering). Uses `color-mix` to produce ~18% alpha background while keeping
+ * the foreground at full strength — equivalent to the Tailwind
+ * `bg-{color}/15 text-{color}` pattern, but works deterministically.
+ */
+export function fieldChipStyle(color: FieldColor): CSSProperties {
+  if (color === "muted") {
+    return {
+      backgroundColor: "var(--muted)",
+      color: "var(--muted-foreground)",
+    };
+  }
+  return {
+    backgroundColor: `color-mix(in oklch, ${fieldColorVar[color]} 18%, transparent)`,
+    color: fieldColorVar[color],
+  };
+}

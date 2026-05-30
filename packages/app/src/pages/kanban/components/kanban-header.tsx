@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Settings, Trash2 } from "lucide-react";
+import { Settings, SquarePen, Trash2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import { NavPanelHeader } from "@/components/layout/nav-panel-header";
@@ -16,11 +16,14 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { useBoardList, useRemoveBoard } from "@/hooks/queries/use-kanban";
+import { useBoardDetail, useBoardList, useRemoveBoard } from "@/hooks/queries/use-kanban";
 
+import { boardDisplayName } from "../i18n-helpers";
 import { useKanbanUIStore } from "../store/kanban-store";
+import { EditBoardDialog } from "./edit-board-dialog";
 
 /**
  * Header for the kanban view. v1 scope:
@@ -38,15 +41,21 @@ export function KanbanHeader() {
   const setActiveBoardId = useKanbanUIStore((s) => s.setActiveBoardId);
   const currentBoard = (activeBoardId && boards?.find((b) => b.id === activeBoardId)) || boards?.[0] || null;
 
+  // Need the full board (with `fields`) for the schema editor; the summary
+  // list also carries fields but going through the by-id query keeps cache
+  // invalidation consistent with the rest of the page.
+  const { data: boardDetail } = useBoardDetail(currentBoard?.id);
+
   const removeBoard = useRemoveBoard();
   const [deleteOpen, setDeleteOpen] = useState(false);
+  const [editOpen, setEditOpen] = useState(false);
 
   return (
     <>
       <NavPanelHeader
         left={
           currentBoard ? (
-            <span className="text-foreground truncate text-sm font-semibold">{currentBoard.name}</span>
+            <span className="text-foreground truncate text-sm font-semibold">{boardDisplayName(currentBoard, t)}</span>
           ) : (
             <span className="text-sm font-semibold">{t("sidebar.title")}</span>
           )
@@ -60,6 +69,11 @@ export function KanbanHeader() {
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">
+                <DropdownMenuItem onClick={() => setEditOpen(true)}>
+                  <SquarePen className="size-4" />
+                  <span>{t("header.editBoard")}</span>
+                </DropdownMenuItem>
+                <DropdownMenuSeparator />
                 <DropdownMenuItem variant="destructive" onClick={() => setDeleteOpen(true)}>
                   <Trash2 className="size-4" />
                   <span>{t("header.deleteBoard")}</span>
@@ -69,6 +83,8 @@ export function KanbanHeader() {
           ) : undefined
         }
       />
+
+      {boardDetail?.board && <EditBoardDialog board={boardDetail.board} open={editOpen} onOpenChange={setEditOpen} />}
 
       {currentBoard && (
         <Dialog open={deleteOpen} onOpenChange={setDeleteOpen}>

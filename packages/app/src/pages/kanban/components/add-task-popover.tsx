@@ -1,5 +1,4 @@
-import { useEffect, useState } from "react";
-import { Plus } from "lucide-react";
+import { useEffect, useState, type ReactElement } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Button } from "@/components/ui/button";
@@ -13,32 +12,25 @@ import { useKanbanUIStore } from "../store/kanban-store";
 interface AddTaskPopoverProps {
   /** The single_select option value for this column (e.g. "identified"). */
   columnValue: string;
-  scrollToBottom: () => void;
+  scrollToBottom?: () => void;
+  /**
+   * The trigger element — caller controls visual (an icon button in the
+   * column header, a wide ghost button at column bottom, etc). The popover
+   * anchors to whatever you pass.
+   */
+  children: ReactElement;
 }
 
-export function AddTaskPopover({ columnValue, scrollToBottom }: AddTaskPopoverProps) {
-  const { t } = useTranslation("kanban");
+export function AddTaskPopover({ columnValue, scrollToBottom, children }: AddTaskPopoverProps) {
   const [open, setOpen] = useState(false);
 
   return (
-    <div className="py-1.5">
-      <Popover open={open} onOpenChange={setOpen}>
-        <PopoverTrigger asChild>
-          <Button variant="ghost" className="w-full gap-2">
-            <Plus className="size-4" />
-            <span>{t("task.addNewTask")}</span>
-          </Button>
-        </PopoverTrigger>
-        <PopoverContent
-          className="p-2"
-          align="start"
-          side="top"
-          style={{ width: "var(--radix-popover-trigger-width)" }}
-        >
-          <AddTaskForm columnValue={columnValue} scrollToBottom={scrollToBottom} onClose={() => setOpen(false)} />
-        </PopoverContent>
-      </Popover>
-    </div>
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>{children}</PopoverTrigger>
+      <PopoverContent className="w-72 p-2" align="end" side="bottom">
+        <AddTaskForm columnValue={columnValue} scrollToBottom={scrollToBottom} onClose={() => setOpen(false)} />
+      </PopoverContent>
+    </Popover>
   );
 }
 
@@ -48,7 +40,7 @@ function AddTaskForm({
   onClose,
 }: {
   columnValue: string;
-  scrollToBottom: () => void;
+  scrollToBottom?: () => void;
   onClose: () => void;
 }) {
   const { t } = useTranslation("kanban");
@@ -71,7 +63,7 @@ function AddTaskForm({
       {
         onSuccess: () => {
           setTitle("");
-          scrollToBottom();
+          scrollToBottom?.();
           onClose();
         },
       },

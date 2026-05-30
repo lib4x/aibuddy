@@ -1,15 +1,15 @@
 "use client";
 
+import type { CSSProperties } from "react";
 import { ArrowRight, Inbox, LayoutGrid, Move, PlusCircle, SquareKanban, SquarePen } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import type { FieldDef, KanbanBoardSummary, KanbanCard, ToolInlineComponentProps } from "@zapvol/common";
 
-import { cn } from "@/lib/utils";
 import { ToolActivityCard, ToolActivityChip, ToolActivityFooter } from "@/components/ai-elements/tool-activity-card";
 import { ToolGridBody, ToolGridCell } from "@/components/ai-elements/tool-grid";
 import { useBoardDetail } from "@/hooks/queries/use-kanban";
-import { badgeDotClasses } from "@/pages/kanban/colors";
+import { fieldDotStyle } from "@/pages/kanban/colors";
 import { fieldLabel, optionLabel } from "@/pages/kanban/i18n-helpers";
 
 /**
@@ -23,7 +23,7 @@ import { fieldLabel, optionLabel } from "@/pages/kanban/i18n-helpers";
  * 预览前 N 项 + summary 行展示总数。zero-payload 的 T1 不适合这里。
  *
  * Vertical-agnostic: chip rendering reads board.fields via React Query and
- * uses `fieldLabel` / `optionLabel` / `badgeDotClasses`. New verticals (Sales /
+ * uses `fieldLabel` / `optionLabel` / `fieldDotStyle`. New verticals (Sales /
  * Support) plug in with template + i18n keys, no changes here.
  */
 
@@ -99,7 +99,10 @@ export function KanbanGetBoardInline({ part }: ToolInlineComponentProps) {
             <ToolGridCell
               key={c.id}
               icon={
-                <span className={cn("size-1.5 shrink-0 rounded-full", statusDotClass(c, fields, columnFieldKey))} />
+                <span
+                  className="bg-muted-foreground/30 size-1.5 shrink-0 rounded-full"
+                  style={statusDotStyle(c, fields, columnFieldKey)}
+                />
               }
               title={c.title}
             />
@@ -129,16 +132,23 @@ export function KanbanGetBoardInline({ part }: ToolInlineComponentProps) {
   );
 }
 
-/** 取卡片在 column field（status）的值，映射到 badgeDotClasses；只有 badge 字段有 color，其它返回 muted 色。 */
-function statusDotClass(card: KanbanCard, fields: FieldDef[], columnFieldKey: string | undefined): string {
-  const fallback = "bg-muted-foreground/30";
-  if (!columnFieldKey) return fallback;
+/**
+ * Inline-style version of stage-color dot. Returns undefined when there's
+ * no badge field / no match — caller's `bg-muted-foreground/30` fallback
+ * className shows through. See `fieldDotStyle` rationale in kanban/colors.ts.
+ */
+function statusDotStyle(
+  card: KanbanCard,
+  fields: FieldDef[],
+  columnFieldKey: string | undefined,
+): CSSProperties | undefined {
+  if (!columnFieldKey) return undefined;
   const value = card.values?.[columnFieldKey];
-  if (typeof value !== "string") return fallback;
+  if (typeof value !== "string") return undefined;
   const def = fields.find((f) => f.key === columnFieldKey);
-  if (!def || def.type !== "badge") return fallback;
+  if (!def || def.type !== "badge") return undefined;
   const opt = def.options.find((o) => o.value === value);
-  return opt ? badgeDotClasses[opt.color] : fallback;
+  return opt ? fieldDotStyle(opt.color) : undefined;
 }
 
 // ── kanban_create_card (T2) ──
@@ -166,7 +176,7 @@ export function KanbanCreateCardInline({ part }: ToolInlineComponentProps) {
           {fieldEntries.map(([k, v]) => {
             const r = resolveField(k, v, fields, lang, t);
             if (!r) return null;
-            return <ToolActivityChip key={k} label={r.label} value={r.value} dotColor={r.dotColor} />;
+            return <ToolActivityChip key={k} label={r.label} value={r.value} dotStyle={r.dotStyle} />;
           })}
         </div>
         <p className="text-muted-foreground/70 text-2xs mt-2 text-right leading-snug">
@@ -212,8 +222,8 @@ export function KanbanUpdateCardInline({ part }: ToolInlineComponentProps) {
           if (!r) return null;
           return (
             <div key={k} className="flex items-baseline gap-2 text-xs leading-snug">
-              {r.dotColor && (
-                <span className={cn("size-1.5 shrink-0 self-center rounded-full", r.dotColor)} aria-hidden />
+              {r.dotStyle && (
+                <span className="size-1.5 shrink-0 self-center rounded-full" style={r.dotStyle} aria-hidden />
               )}
               <span className="text-muted-foreground/80 text-2xs shrink-0">{r.label}</span>
               <span className="text-foreground/90 min-w-0 flex-1 truncate font-medium">{r.value ?? "—"}</span>
@@ -282,7 +292,7 @@ export function KanbanMoveCardInline({ part }: ToolInlineComponentProps) {
 
 /**
  * Resolve a typed-field key/value into display-ready bits:
- * { label, value, dotColor }. Falls back to raw key/value when board.fields
+ * { label, value, dotStyle }. Falls back to raw key/value when board.fields
  * isn't in cache yet.
  */
 function resolveField(
@@ -291,7 +301,7 @@ function resolveField(
   fields: FieldDef[],
   lang: string,
   t: ReturnType<typeof useTranslation>["t"],
-): { label: string; value: string | undefined; dotColor?: string } | null {
+): { label: string; value: string | undefined; dotStyle?: CSSProperties } | null {
   const def = fields.find((f) => f.key === fieldKey);
   if (!def) return { label: fieldKey, value: String(value) };
   const label = fieldLabel(def, t);
@@ -310,7 +320,7 @@ function resolveField(
       return {
         label,
         value: opt ? optionLabel(def.key, opt, t) : value,
-        dotColor: opt ? badgeDotClasses[opt.color] : undefined,
+        dotStyle: opt ? fieldDotStyle(opt.color) : undefined,
       };
     }
     case "date": {

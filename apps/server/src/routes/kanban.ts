@@ -8,17 +8,34 @@ import {
   updateBoardSchema,
   updateCardSchema,
 } from "@zapvol/common";
-import { createKanbanService } from "@zapvol/backend";
+import {
+  createBoardHooksRegistry,
+  createKanbanService,
+  createTaskService,
+  registerHrHooks,
+  registerSalesHooks,
+} from "@zapvol/backend";
 
 import { h } from "@/lib/h";
 import { createLogger } from "@/lib/logger";
 import type { AppEnv } from "@/lib/types";
 import { db } from "@/db";
 import { createKanbanRepository } from "@/repositories/kanban-repository";
+import { createTaskRepository } from "@/repositories/task-repository";
 
 const log = createLogger("kanban");
 const app = new Hono<AppEnv>();
-const kanbanService = createKanbanService(createKanbanRepository(db), log);
+
+// Per-template `onCardMoved` hooks — composition root. Add new vertical
+// hooks here (one register{Vertical}Hooks call each).
+// - Sales: closed_won spawns onboarding agent task; closed_lost logs only
+// - HR: placed spawns placement-closeout agent task; declined logs only
+const hooksRegistry = createBoardHooksRegistry(log);
+const taskService = createTaskService(createTaskRepository(db), log);
+registerSalesHooks(hooksRegistry, { log, taskService });
+registerHrHooks(hooksRegistry, { log, taskService });
+
+const kanbanService = createKanbanService(createKanbanRepository(db), log, hooksRegistry);
 
 // ── Templates ──
 

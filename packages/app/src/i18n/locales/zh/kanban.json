@@ -41,7 +41,26 @@
     "addColumn": "添加列",
     "privateBoard": "私有面板",
     "cancel": "取消",
-    "updateBoard": "更新面板"
+    "updateBoard": "更新面板",
+    "saving": "保存中…"
+  },
+  "editStages": {
+    "title": "阶段",
+    "addStage": "添加阶段",
+    "removeStage": "删除阶段",
+    "dragHandle": "拖动重排",
+    "labelPlaceholder": "阶段名称",
+    "pickIcon": "选择图标",
+    "pickColor": "选择颜色",
+    "moreActions": "更多操作",
+    "empty": "还没有阶段，添加一个开始使用。",
+    "newStageDefaultLabel": "新阶段"
+  },
+  "contact": {
+    "searchPlaceholder": "搜索或添加联系人…",
+    "addNew": "添加",
+    "emptyHint": "暂无联系人，输入即可添加。",
+    "clear": "清除"
   },
   "addColumn": {
     "title": "添加列",
@@ -92,9 +111,19 @@
     "delete": "删除",
     "cancel": "取消",
     "updateTask": "更新任务",
+    "saveChanges": "保存修改",
+    "properties": "属性",
     "editTaskTitle": "编辑「{{title}}」",
     "today": "今天",
     "clear": "清空"
+  },
+  "dialog": {
+    "moreActions": "更多操作",
+    "deleteCard": "删除卡片",
+    "duplicateCard": "复制卡片",
+    "duplicateSuffix": "（副本）",
+    "createdAt": "创建于 {{date}}",
+    "updatedRelative": "更新于 {{relative}}"
   },
   "noBoards": {
     "title": "构建你的面板",
@@ -102,7 +131,8 @@
     "createNewBoard": "创建新面板"
   },
   "card": {
-    "noDetails": "无详细信息"
+    "noDetails": "无详细信息",
+    "updated": "更新于 {{relative}}"
   },
   "tools": {
     "listBoards": "面板列表",
@@ -131,7 +161,14 @@
     "seniority": "资历",
     "intent": "求职意向",
     "is_honeybee": "线人",
-    "last_call": "最近通话"
+    "last_call": "最近通话",
+    "stage": "阶段",
+    "account": "客户",
+    "contact": "对接人",
+    "deal_value": "金额",
+    "close_date": "预计成交",
+    "source": "来源",
+    "last_activity": "最近动作"
   },
   "options": {
     "status": {
@@ -153,6 +190,20 @@
       "high": "高",
       "medium": "中",
       "low": "低"
+    },
+    "stage": {
+      "lead": "线索",
+      "qualified": "已确认",
+      "proposal": "已报价",
+      "negotiation": "谈判中",
+      "closed_won": "成交",
+      "closed_lost": "丢单"
+    },
+    "source": {
+      "inbound": "自然流入",
+      "outbound": "主动触达",
+      "referral": "转介绍",
+      "event": "活动"
     }
   },
   "templates": {
@@ -160,6 +211,12 @@
       "candidate_pipeline": {
         "name": "候选人流水线",
         "description": "跟踪一次执行猎头搜寻委托内的候选人(初筛 → 映射 → 推荐 → 关闭)。"
+      }
+    },
+    "sales": {
+      "deal_pipeline": {
+        "name": "销售流水线",
+        "description": "按标准漏斗跟踪 B2B 商机 —— 线索、确认、报价、谈判、成交。"
       }
     }
   }

@@ -7,6 +7,8 @@ const fieldColorSchema = z.enum(["primary", "success", "warning", "destructive",
 const selectOptionSchema = z.object({
   value: z.string().min(1).max(60),
   label: z.string().min(1).max(120),
+  icon: z.string().min(1).max(40).optional(),
+  color: fieldColorSchema.optional(),
 });
 
 const badgeOptionSchema = selectOptionSchema.extend({
@@ -33,6 +35,18 @@ export const fieldDefSchema = z.discriminatedUnion("type", [
     maxDate: z.string().optional(),
   }),
   z.object({ ...fieldDefBase, type: z.literal("checkbox") }),
+  z.object({
+    ...fieldDefBase,
+    type: z.literal("number"),
+    format: z.enum(["plain", "currency"]).optional(),
+    min: z.number().int().optional(),
+    max: z.number().int().optional(),
+  }),
+  z.object({
+    ...fieldDefBase,
+    type: z.literal("contact"),
+    maxLen: z.number().int().positive().max(255).optional(),
+  }),
 ]);
 
 export const fieldValueSchema = z.union([z.string().max(10_000), z.number(), z.boolean(), z.null()]);
@@ -48,6 +62,12 @@ export const createBoardSchema = z.object({
 
 export const updateBoardSchema = z.object({
   name: z.string().min(1).max(120).optional(),
+  /**
+   * Replace the board's field schema wholesale. Service validates the new
+   * shape against existing cards and rejects updates that would orphan
+   * single_select / badge values (caller must migrate cards first).
+   */
+  fields: z.array(fieldDefSchema).min(1).max(50).optional(),
 });
 
 export const createCardSchema = z.object({

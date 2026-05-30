@@ -83,6 +83,37 @@ export function validateCardValues(fields: FieldDef[], values: Record<string, Fi
         }
         break;
       }
+      case "number": {
+        if (typeof value !== "number") {
+          errors.push({ fieldKey: key, message: `Expected number, got ${typeof value}` });
+          break;
+        }
+        if (!Number.isFinite(value)) {
+          errors.push({ fieldKey: key, message: `Number must be finite` });
+          break;
+        }
+        // Storage is always integer — currency stores minor units (cents),
+        // plain stores the literal integer. Float values are a client bug.
+        if (!Number.isInteger(value)) {
+          errors.push({ fieldKey: key, message: `Number must be an integer` });
+          break;
+        }
+        if (def.min !== undefined && value < def.min) {
+          errors.push({ fieldKey: key, message: `Value must be >= ${def.min}` });
+        }
+        if (def.max !== undefined && value > def.max) {
+          errors.push({ fieldKey: key, message: `Value must be <= ${def.max}` });
+        }
+        break;
+      }
+      case "contact": {
+        if (typeof value !== "string") {
+          errors.push({ fieldKey: key, message: `Expected contact name (string), got ${typeof value}` });
+        } else if (def.maxLen !== undefined && value.length > def.maxLen) {
+          errors.push({ fieldKey: key, message: `Exceeds max length ${def.maxLen}` });
+        }
+        break;
+      }
     }
   }
 

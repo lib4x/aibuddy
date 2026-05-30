@@ -21,6 +21,11 @@ interface KanbanCardProps {
  * Sortable wrapper around `CardPrimitive`. Click → open edit dialog. Memoized
  * to skip re-rendering all cards on every parent state change (e.g. typing in
  * EditCardDialog) — props are referentially stable per card.
+ *
+ * Visual: subtle border + shadow defines the card edge against the column's
+ * muted bg. Stage color identity lives in the column header (color dot), not
+ * on the card itself. Hover lifts shadow + nudges card up 1px. Drag adds a
+ * primary ring so the moving card stays visible against destination columns.
  */
 export const KanbanCard = memo(function KanbanCard({ card, fields, sortableId, columnValue }: KanbanCardProps) {
   const setEditingCardId = useKanbanUIStore((s) => s.setEditingCardId);
@@ -42,8 +47,11 @@ export const KanbanCard = memo(function KanbanCard({ card, fields, sortableId, c
       onClick={() => !isDragging && setEditingCardId(card.id)}
       role="button"
       className={cn(
-        "bg-card border-border cursor-pointer rounded-lg border shadow-xs transition-shadow hover:shadow-md",
-        isDragging && "opacity-50",
+        // Hover only changes shadow — no transform/translate (any movement
+        // reads as the card "jumping" 1px under the cursor and feels jittery).
+        "bg-card border-border/60 cursor-pointer rounded-xl border shadow-sm transition-shadow",
+        "hover:shadow-md",
+        isDragging && "ring-primary/40 opacity-70 ring-2 ring-offset-1",
       )}
     >
       <CardPrimitive card={card} fields={fields} />

@@ -41,7 +41,26 @@
     "addColumn": "Add Column",
     "privateBoard": "Private Board",
     "cancel": "Cancel",
-    "updateBoard": "Update Board"
+    "updateBoard": "Update Board",
+    "saving": "Saving…"
+  },
+  "editStages": {
+    "title": "Stages",
+    "addStage": "Add Stage",
+    "removeStage": "Remove stage",
+    "dragHandle": "Drag to reorder",
+    "labelPlaceholder": "Stage label",
+    "pickIcon": "Pick icon",
+    "pickColor": "Pick color",
+    "moreActions": "More actions",
+    "empty": "No stages yet. Add one to get started.",
+    "newStageDefaultLabel": "New Stage"
+  },
+  "contact": {
+    "searchPlaceholder": "Search or add a person…",
+    "addNew": "Add",
+    "emptyHint": "No contacts yet. Type to add.",
+    "clear": "Clear"
   },
   "addColumn": {
     "title": "Add Column",
@@ -92,9 +111,19 @@
     "delete": "Delete",
     "cancel": "Cancel",
     "updateTask": "Update Task",
+    "saveChanges": "Save Changes",
+    "properties": "Properties",
     "editTaskTitle": "Edit \"{{title}}\"",
     "today": "Today",
     "clear": "Clear"
+  },
+  "dialog": {
+    "moreActions": "More actions",
+    "deleteCard": "Delete card",
+    "duplicateCard": "Duplicate card",
+    "duplicateSuffix": " (copy)",
+    "createdAt": "Created {{date}}",
+    "updatedRelative": "Updated {{relative}}"
   },
   "noBoards": {
     "title": "Build Your Board",
@@ -102,7 +131,8 @@
     "createNewBoard": "Create New Board"
   },
   "card": {
-    "noDetails": "no details"
+    "noDetails": "no details",
+    "updated": "Updated {{relative}}"
   },
   "tools": {
     "listBoards": "Boards",
@@ -134,7 +164,14 @@
     "seniority": "Seniority",
     "intent": "Intent",
     "is_honeybee": "Honeybee",
-    "last_call": "Last Call"
+    "last_call": "Last Call",
+    "stage": "Stage",
+    "account": "Account",
+    "contact": "Contact",
+    "deal_value": "Deal Value",
+    "close_date": "Close Date",
+    "source": "Source",
+    "last_activity": "Last Activity"
   },
   "options": {
     "status": {
@@ -156,6 +193,20 @@
       "high": "HIGH",
       "medium": "MEDIUM",
       "low": "LOW"
+    },
+    "stage": {
+      "lead": "Lead",
+      "qualified": "Qualified",
+      "proposal": "Proposal",
+      "negotiation": "Negotiation",
+      "closed_won": "Closed Won",
+      "closed_lost": "Closed Lost"
+    },
+    "source": {
+      "inbound": "Inbound",
+      "outbound": "Outbound",
+      "referral": "Referral",
+      "event": "Event"
     }
   },
   "templates": {
@@ -163,6 +214,12 @@
       "candidate_pipeline": {
         "name": "Candidate Pipeline",
         "description": "Track candidates through an executive search engagement (intake → mapping → submission → close)."
+      }
+    },
+    "sales": {
+      "deal_pipeline": {
+        "name": "Deal Pipeline",
+        "description": "Track B2B deals through standard funnel stages — lead, qualified, proposal, negotiation, close."
       }
     }
   }

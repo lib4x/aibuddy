@@ -4,11 +4,11 @@ import { useTranslation } from "react-i18next";
 
 import type { FieldDef, FieldValue } from "@zapvol/common";
 
-import { cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 
-import { badgeChipClasses } from "../colors";
+import { fieldChipStyle } from "../colors";
 import { fieldLabel, optionLabel } from "../i18n-helpers";
+import { ContactChip } from "./contact-chip";
 
 /**
  * Render a single field's value on a card. Returns null when the value is
@@ -36,8 +36,8 @@ export function FieldDisplay({ def, value }: { def: FieldDef; value: FieldValue 
       const opt = def.options.find((o) => o.value === value);
       if (!opt) return null;
       return (
-        <Badge className={cn("text-xs", badgeChipClasses[opt.color])}>
-          <span className="text-muted-foreground mr-1 text-[10px]">{fieldLabel(def, t)}</span>
+        <Badge className="text-xs" style={fieldChipStyle(opt.color)}>
+          <span className="text-muted-foreground text-2xs mr-1">{fieldLabel(def, t)}</span>
           {optionLabel(def.key, opt, t)}
         </Badge>
       );
@@ -57,6 +57,24 @@ export function FieldDisplay({ def, value }: { def: FieldDef; value: FieldValue 
           {fieldLabel(def, t)}
         </Badge>
       ) : null;
+
+    case "number": {
+      if (typeof value !== "number") return null;
+      const display =
+        def.format === "currency"
+          ? (value / 100).toLocaleString("en-US", { style: "currency", currency: "USD" })
+          : value.toLocaleString();
+      return (
+        <span className="text-muted-foreground text-xs">
+          {fieldLabel(def, t)}: {display}
+        </span>
+      );
+    }
+
+    case "contact": {
+      if (typeof value !== "string" || !value) return null;
+      return <ContactChip name={value} className="text-muted-foreground text-xs" />;
+    }
 
     default:
       return null;

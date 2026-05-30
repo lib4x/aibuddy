@@ -138,7 +138,7 @@ export function KanbanBoard() {
         onDragStart={handleDragStart}
         onDragEnd={handleDragEnd}
       >
-        <div className="scrollbar-thin flex h-full w-full items-start gap-x-4 overflow-x-auto overflow-y-hidden px-4 pt-4 sm:px-6">
+        <div className="flex h-full w-full scrollbar-thin items-start gap-x-4 overflow-x-auto overflow-y-hidden px-4 pt-4 sm:px-6">
           {columnField.options.map((option: SelectOption) => (
             <KanbanColumn
               key={option.value}
@@ -152,7 +152,7 @@ export function KanbanBoard() {
 
         <DragOverlay>
           {activeDrag && (
-            <div className="bg-card w-72 rounded-lg border shadow-lg backdrop-blur-sm">
+            <div className="bg-card w-72 rounded-xl border shadow-2xl">
               <CardPrimitive card={activeDrag.card} fields={activeDrag.fields} />
             </div>
           )}
