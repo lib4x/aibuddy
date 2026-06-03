@@ -99,10 +99,10 @@ boundary。
 | Event 名                                                                                          | 发生位置                          | 业务含义                               |
 | ------------------------------------------------------------------------------------------------- | --------------------------------- | -------------------------------------- |
 | `task.created` / `task.completed`                                                                 | `apps/server/src/routes/tasks.ts` | 任务生命周期                           |
-| `stream.messages_prepared`                                                                        | `agent-round.ts`                  | 一轮启动时 prepareRoundMessages 的结果 |
+| `stream.messages_prepared`                                                                        | `agent-round.ts`                  | 一轮启动时 buildLoopInput 的结果 |
 | `stream.step_finished`                                                                            | `agent-round.ts` `onStepFinish`   | 每步 usage + cache 详情                |
 | `cache.breakpoints_placed`                                                                        | `agent-round.ts` `prepareStep`    | Anthropic cache 断点实际落点           |
-| `compaction.step_triggered` / `.round_degraded` / `.tools_compacted` / `.llm_summarize_triggered` | `compaction/step-compactor.ts`    | C0-C6 阶梯各级触发                     |
+| `compaction.step_triggered` / `.round_degraded` / `.tools_compacted` / `.llm_summarize_triggered` | `compaction/runner.ts`    | C0-C6 阶梯各级触发                     |
 | `agent.created`                                                                                   | `create-agent.ts`                 | ToolLoopAgent 装配完成                 |
 
 **Dashboard 建模时，把这些 event 当 primary key**。
@@ -233,7 +233,7 @@ Loki 的存储成本几乎全部由 **label 组合数（cardinality）** 决定�
 
 Traces 适合**一次请求跨多个服务**的场景。Zapvol 的 agent 执行流程横跨：
 
-- Server 端 `task-orchestrator.ts`
+- Server 端 `task-loop-input.ts`
 - Agent engine 的 20+ step 循环
 - Tool 调用穿 sandbox
 - BUA session 穿 WebSocket

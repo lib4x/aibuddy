@@ -273,11 +273,11 @@ harness 里再没有哪一块"每行代码改动能撬动的缓存收益"比压�
 blocks"规则的**保守代理** —— 到这个阈值触发时，尾部实际上已经远超 20
 block 了。用更紧的代理会更早触发，代价是短对话里提前吃掉一个断点。
 
-**调用方（`agent-round.ts`）把压缩 epoch 的 `compactedPrefixEnd`
+**调用方（`agent-round.ts`）把压缩 epoch 的 `stablePrefixEnd`
 穿到 cache 层**，**让动作 4、5、6 协同**：**压缩器生产稳定边界，cache 层在该精确位置锚住槽位 2，被压缩过的前缀在 epoch 的每一步里字节级一致**。
 
 **遥测**：**`applyCacheControl` emit `cache.breakpoints_placed`**，字段
-`messagesCount`、`compactedPrefixEnd`、`extraBreakpointUsed`、`placedAt`、`lastRole`。**运维 dashboard 把这份 shape 作为命中率主数据源查**
+`messagesCount`、`stablePrefixEnd`、`extraBreakpointUsed`、`placedAt`、`lastRole`。**运维 dashboard 把这份 shape 作为命中率主数据源查**
 —— **不要在不同时更新 dashboard 的情况下改它**。
 
 ![压缩边界成为槽位 2 —— epoch 的每一步上都是同一个稳定位置](/docs/images/ce-cache-anchor_zh.svg)

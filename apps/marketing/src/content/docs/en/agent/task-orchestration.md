@@ -17,7 +17,7 @@ This page is organised around two questions:
 1. **What does each phase do, and how do adjacent phases hand off to each other?**
 2. **For every node/entity on the diagram, when is it born, what is it used for, and when is it released?**
 
-Orchestrator source: `apps/server/src/services/task-orchestrator.ts`. Desktop has a parallel shell at
+Orchestrator source: `apps/server/src/services/task-loop-input.ts`. Desktop has a parallel shell at
 `apps/desktop/src/main/handlers/agent-handler.ts` — same phases minus the lock / Redis / credit concerns.
 
 ---
@@ -61,7 +61,7 @@ inline in the message stream — see [compaction](/docs/en/agent/compaction)):
 `newBoundary` (when the round added new compactions vs the previous boundary). `finalizeRound` then writes
 `lastStepTotalTokens` + `inProgressRound` into `task.metadata` and appends a new `compact_boundary` meta message into
 `task_message` when `newBoundary` is non-null. The next round's `loadTaskData` reconstructs the checkpoint from
-`task.metadata`; `prepareRoundMessages` derives prefix shape by scanning the message stream backward for the most recent
+`task.metadata`; `buildLoopInput` derives prefix shape by scanning the message stream backward for the most recent
 compact boundary. First-round tasks use `EMPTY_COMPACTION_CHECKPOINT` (both fields undefined).
 
 #### `ExecutionSession` — cross-callback mutable state
@@ -153,7 +153,7 @@ Hand-off to phase ③:
 - **`compactionMap`** — `Map<assistantMsgId, MessageCompaction>`: per-round compression artifacts (round summaries,
   token counts, offload paths) that enable round degradation
 - **`checkpoint`** — previous round's end-state snapshot (context tokens + the compaction state snapshot); lets
-  `prepareRoundMessages` eagerly restore the exact compression state before the new round begins
+  `buildLoopInput` eagerly restore the exact compression state before the new round begins
 - **root `sandbox`** — filesystem + shell execution environment for agent tools; kept as a local, not on session
 - **empty `ExecutionSession`** — cross-callback mutable state carrier; populated by phase ③, read by phase ④
 
@@ -195,7 +195,7 @@ Runs inside `onFinish` after the SSE stream fully drains.
 Hand-off to phase ⑤:
 
 - **`CompactionCheckpoint` snapshot persisted** — the compaction state snapshot + `lastStepTotalTokens` written
-  atomically to `TaskMetadata`; next round's `prepareRoundMessages` uses them to restore state
+  atomically to `TaskMetadata`; next round's `buildLoopInput` uses them to restore state
 - **4 background jobs enqueued** — fire-and-forget via JobQueue
 
 #### ⑤ Cleanup & resume

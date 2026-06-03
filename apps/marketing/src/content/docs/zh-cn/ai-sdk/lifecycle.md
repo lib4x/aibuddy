@@ -243,4 +243,4 @@ AB 实验动态改写）。如果你的 agent 是每个请求重新构造的（o
 - `packages/backend/src/agent/agent-stream.ts` — 所有层回调的组装点（L1/L2 settings、L3 `toUIMessageStream`
   参数、stepUsages 收集模式）
 - `packages/backend/src/agent/agent-factory.ts` — `stopConditions` 数组的构造方式
-- `apps/server/src/services/task-orchestrator.ts` — L3 `onFinish` 做 assistant message 持久化
+- `apps/server/src/services/task-loop-input.ts` — L3 `onFinish` 做 assistant message 持久化

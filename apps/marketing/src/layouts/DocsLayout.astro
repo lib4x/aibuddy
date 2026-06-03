@@ -245,9 +245,12 @@ const canonicalUrl = new URL(Astro.url.pathname, Astro.site ?? Astro.url.origin)
     <!-- Nav -->
     <nav class="fixed top-0 z-50 w-full border-b border-border-subtle bg-surface/80 backdrop-blur-xl">
       <div class="mx-auto flex h-14 max-w-[1536px] items-center">
-        <!-- Left zone: matches sidebar width (w-64) on md+ so the vertical
-             sidebar/border line extends straight up through the header. -->
-        <div class="flex flex-1 items-center gap-3 px-4 md:w-64 md:flex-none md:border-r md:border-border-subtle md:px-3">
+        <!-- Left zone: content-width on md+, no divider. The previous design pinned this to
+             w-64 + right border so the line extended visually from the sidebar's right border
+             below — but that grid trick only registers if you're looking for it, and most
+             readers perceive the line as an extra cut between logo and the tab menu. Modern
+             docs (Tailwind / Vercel / Resend / Anthropic / Linear) drop this divider. -->
+        <div class="flex flex-1 items-center gap-3 px-4 md:flex-none md:px-3">
           <button
             id="sidebar-toggle"
             aria-label="Toggle navigation"
@@ -265,9 +268,9 @@ const canonicalUrl = new URL(Astro.url.pathname, Astro.site ?? Astro.url.origin)
               <line x1="6" y1="18" x2="18" y2="6"></line>
             </svg>
           </button>
-          <a href="/" aria-label="Zapvol home" class="flex items-center gap-2 font-sans text-base font-bold tracking-tight text-text-primary">
+          <a href="/" aria-label="Zapvol home" class="flex items-center gap-2 font-mono text-base font-bold tracking-tight lowercase text-text-primary">
             <img class="logo-icon" src="/zapvol.svg" width="26" height="26" alt="" aria-hidden="true"/>
-            <span>ZAPVOL</span>
+            <span>zapvol</span>
           </a>
         </div>
 
@@ -609,7 +612,7 @@ const canonicalUrl = new URL(Astro.url.pathname, Astro.site ?? Astro.url.origin)
                   href={`/docs/${prev.slug}`}
                   class="group flex flex-1 flex-col rounded-lg border border-border-subtle px-4 py-3 transition-all hover:border-accent/30 hover:bg-surface-overlay"
                 >
-                  <span class="text-[10px] text-text-tertiary">
+                  <span class="text-2xs text-text-tertiary">
                     {lang === 'zh-cn' ? '上一篇' : 'Previous'}
                   </span>
                   <span class="mt-0.5 text-xs font-medium text-text-secondary transition-colors group-hover:text-text-primary">
@@ -622,7 +625,7 @@ const canonicalUrl = new URL(Astro.url.pathname, Astro.site ?? Astro.url.origin)
                   href={`/docs/${next.slug}`}
                   class="group flex flex-1 flex-col items-end rounded-lg border border-border-subtle px-4 py-3 text-right transition-all hover:border-accent/30 hover:bg-surface-overlay"
                 >
-                  <span class="text-[10px] text-text-tertiary">
+                  <span class="text-2xs text-text-tertiary">
                     {lang === 'zh-cn' ? '下一篇' : 'Next'}
                   </span>
                   <span class="mt-0.5 text-xs font-medium text-text-secondary transition-colors group-hover:text-text-primary">
@@ -649,7 +652,7 @@ const canonicalUrl = new URL(Astro.url.pathname, Astro.site ?? Astro.url.origin)
                   data-toc-slug={heading.slug}
                   title={heading.text}
                   class:list={[
-                    "block truncate py-[3px] text-[13px] leading-snug transition-colors hover:text-text-primary",
+                    "block truncate py-[3px] text-sm leading-snug transition-colors hover:text-text-primary",
                     heading.depth === 3 ? "pl-3 text-text-tertiary" : "text-text-secondary",
                   ]}
                 >
@@ -1013,7 +1016,7 @@ const canonicalUrl = new URL(Astro.url.pathname, Astro.site ?? Astro.url.origin)
                 lineColor: '#6b7280',
                 secondaryColor: '#1f2937',
                 tertiaryColor: '#111827',
-                fontFamily: "'DM Mono', ui-monospace, monospace",
+                fontFamily: "'Geist Mono Variable', ui-monospace, monospace",
                 fontSize: '13px',
                 // Sequence diagram — match hand-SVG flat style (neutral actor fill,
                 // no border; tier color comes from `box` groupings in the diagram source)
@@ -1043,7 +1046,7 @@ const canonicalUrl = new URL(Astro.url.pathname, Astro.site ?? Astro.url.origin)
                 lineColor: '#9ca3af',
                 secondaryColor: '#f3f4f6',
                 tertiaryColor: '#f9fafb',
-                fontFamily: "'DM Mono', ui-monospace, monospace",
+                fontFamily: "'Geist Mono Variable', ui-monospace, monospace",
                 fontSize: '13px',
                 // Sequence diagram — match hand-SVG flat style (neutral actor fill,
                 // no border). Off-white (not pure white) so actor box stays visible on
@@ -1122,11 +1125,11 @@ const canonicalUrl = new URL(Astro.url.pathname, Astro.site ?? Astro.url.origin)
             //   (Mermaid defaults would give w=150 h=65 actorMargin=50 messageFontSize=16 —
             //    all too bulky for flat-modern style.)
             sequence: {
-              actorFontFamily: "'DM Mono', ui-monospace, monospace",
+              actorFontFamily: "'Geist Mono Variable', ui-monospace, monospace",
               actorFontSize: 12,
-              messageFontFamily: "'DM Mono', ui-monospace, monospace",
+              messageFontFamily: "'Geist Mono Variable', ui-monospace, monospace",
               messageFontSize: 10,
-              noteFontFamily: "'DM Mono', ui-monospace, monospace",
+              noteFontFamily: "'Geist Mono Variable', ui-monospace, monospace",
               noteFontSize: 9,
               width: 110,
               height: 44,

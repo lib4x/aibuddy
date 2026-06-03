@@ -19,7 +19,7 @@ export default defineConfig({
   markdown: {
     // remark plugins (run before Shiki):
     // - remarkInlineSvg: replace ![](/docs/images/xxx.svg) with the inlined <svg> so the
-    //   page-level @font-face (DM Mono) reaches SVG <text>. `<img>`-loaded SVGs run in a
+    //   page-level @font-face (Geist Mono) reaches SVG <text>. `<img>`-loaded SVGs run in a
     //   restricted context where @font-face url() requests are blocked.
     // - remarkMermaidRaw: bypass syntax highlighting on ```mermaid fences and emit
     //   <div class="mermaid"> blocks the client-side runtime picks up (see DocsLayout).

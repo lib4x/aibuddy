@@ -186,7 +186,7 @@ save_memory({
 每轮对话结束后，在 `onFinish` 回调中 fire-and-forget 触发。与 compaction summary 同级：
 
 ```typescript
-// task-orchestrator.ts / chat-execution-service.ts / agent-handler.ts
+// task-loop-input.ts / chat-execution-service.ts / agent-handler.ts
 defer(
   extractMemories({
     messages, // 完整消息历史
@@ -258,7 +258,7 @@ recall_memory({ query: "测试" });
 
 | 入口        | 文件                        | fire-and-forget 方式          |
 | ----------- | --------------------------- | ----------------------------- |
-| Server Task | `task-orchestrator.ts`      | `defer(extractMemories(...))` |
+| Server Task | `task-loop-input.ts`      | `defer(extractMemories(...))` |
 | Server Chat | `chat-execution-service.ts` | `void extractMemories(...)`   |
 | Desktop     | `agent-handler.ts`          | `void extractMemories(...)`   |
 

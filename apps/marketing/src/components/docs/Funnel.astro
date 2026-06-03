@@ -126,7 +126,7 @@ if (footer) {
   body += `<text x="${centerX}" y="${textY}" class="funnel-text-secondary" text-anchor="middle" dominant-baseline="central" font-size="10">${footer}</text>`;
 }
 
-const svgContent = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${viewBoxWidth} ${totalHeight}" font-family="'DM Mono', ui-monospace, monospace"><style>${styles}</style><rect width="${viewBoxWidth}" height="${totalHeight}" class="funnel-bg"/>${body}</svg>`;
+const svgContent = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${viewBoxWidth} ${totalHeight}" font-family="'Geist Mono Variable', ui-monospace, monospace"><style>${styles}</style><rect width="${viewBoxWidth}" height="${totalHeight}" class="funnel-bg"/>${body}</svg>`;
 ---
 
 <Fragment set:html={svgContent} />

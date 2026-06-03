@@ -2,13 +2,13 @@
  * remark-inline-svg — replace `![alt](/docs/images/xxx.svg)` with the inlined SVG content.
  *
  * Why: `<img>`-loaded SVGs are rendered in a restricted context where `@font-face url(...)`
- * requests are blocked by Chrome/Safari. The docs SVGs declare `font-family: 'DM Mono'` but
- * do not embed their own `@font-face` (fontsource ships the woff2 from `node_modules`, not
- * `/public/fonts/`, so a self-contained reference would be brittle). Inlining the SVG into
- * the page's document — where the page-level `@font-face` (loaded via fontsource in
- * `globals.css`) is already registered — makes `<text>` pick up DM Mono correctly. SVGs
- * opened directly (outside the docs page) fall back to `ui-monospace, monospace` — readable
- * but not the branded face.
+ * requests are blocked by Chrome/Safari. The docs SVGs declare `font-family:
+ * 'Geist Mono Variable'` but do not embed their own `@font-face` (fontsource ships the
+ * woff2 from `node_modules`, not `/public/fonts/`, so a self-contained reference would be
+ * brittle). Inlining the SVG into the page's document — where the page-level `@font-face`
+ * (loaded via fontsource in `globals.css`) is already registered — makes `<text>` pick up
+ * Geist Mono correctly. SVGs opened directly (outside the docs page) fall back to
+ * `ui-monospace, monospace` — readable but not the branded face.
  *
  * Only absolute `/docs/images/...` paths are handled; any other image is left as-is.
  * Alt text is promoted to `role="img"` + `aria-label=` on the inlined `<svg>` for a11y.

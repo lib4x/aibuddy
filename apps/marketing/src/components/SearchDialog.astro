@@ -47,7 +47,7 @@ const { lang, sections } = Astro.props;
             placeholder={lang === 'zh-cn' ? '搜索所有公开文档…' : 'Search all public docs…'}
             class="h-full min-w-0 flex-1 bg-transparent text-base text-text-primary placeholder:text-text-tertiary focus:outline-none sm:text-sm"
           />
-          <kbd class="hidden h-5 select-none items-center rounded border border-border-subtle bg-surface px-1.5 font-mono text-[10px] text-text-tertiary sm:inline-flex">ESC</kbd>
+          <kbd class="hidden h-5 select-none items-center rounded border border-border-subtle bg-surface px-1.5 font-mono text-2xs text-text-tertiary sm:inline-flex">ESC</kbd>
           <button
             id="search-close"
             type="button"
@@ -69,7 +69,7 @@ const { lang, sections } = Astro.props;
         <div id="search-results" class="min-h-0 flex-1 overflow-y-auto px-2 pb-2 toc-scrollbar"></div>
         <!-- Keyboard hint footer — desktop only (mobile has no physical keyboard).
              Soft bg tint provides visual grouping without an explicit border. -->
-        <div class="hidden shrink-0 items-center gap-4 bg-surface-raised/60 px-4 py-2 text-[11px] text-text-tertiary sm:flex">
+        <div class="hidden shrink-0 items-center gap-4 bg-surface-raised/60 px-4 py-2 text-xs text-text-tertiary sm:flex">
           <span class="flex items-center gap-1">
             <kbd class="rounded border border-border-subtle bg-surface px-1 font-mono">↑↓</kbd>
             {lang === 'zh-cn' ? '切换' : 'navigate'}

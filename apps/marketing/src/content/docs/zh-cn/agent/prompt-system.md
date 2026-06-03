@@ -143,7 +143,7 @@ control。对于非 Anthropic 模型，指令按原样传递。
 | L3   | 弹性伸缩 — 初始较小，随对话增长，当输入接近上下文上限时由[压缩系统](/docs/zh-cn/agent/compaction)压缩（基于 BUFFER 触发）               |
 | L4   | 可忽略 — 始终 < 500 个 token                                                                                                            |
 
-压缩系统采用显式 BUFFER = `MIN_STEPS_BETWEEN_TRIGGERS × MAX_POST_PRECOMPACT_TOOL_TOKENS`（默认 5 × 8K =
+压缩系统采用显式 BUFFER = `STEP_BUFFER_COUNT × POST_PRECOMPACT_TOOL_CAP`（默认 5 × 8K =
 40K）。`trigger = W_eff - BUFFER`，为 L1 + L2 + L4 + LLM 的输出生成留出空间。200K 窗口下
 `trigger ≈ 137K`（约 68%）；1M 窗口下
 `trigger ≈ 937K`（约 94%）。阈值不再是固定百分比 —— 它随窗口大小变化，同时保留"再撑 N 步"的余量。完整预算公式见[压缩系统](/docs/zh-cn/agent/compaction)。

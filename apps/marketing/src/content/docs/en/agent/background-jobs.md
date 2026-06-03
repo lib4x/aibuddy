@@ -67,7 +67,7 @@ The key design: `enqueue` takes **both** a serializable `payload` **and** an `ex
 | `createInlineJobQueue()` | Ignored             | Called directly (fire-and-forget)          |
 
 The caller provides everything; the implementation picks what it needs. Both paths work from the same call site in
-`task-orchestrator.ts`.
+`task-loop-input.ts`.
 
 ### Injection
 

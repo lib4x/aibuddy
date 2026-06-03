@@ -243,7 +243,7 @@ and unawaited child Promises inside execute are the two cases you must handle yo
 ### Overall shape
 
 ```ts
-// apps/server/src/services/task-orchestrator.ts
+// apps/server/src/services/task-loop-input.ts
 return createUIMessageStream<ZapvolMessage>({
   originalMessages: uiMessages,
   generateId: () => assistantMessageId,
@@ -402,4 +402,4 @@ The SDK sends the `type` field to the frontend as a discriminator. Use kebab-cas
 
 - [Task Orchestration](/docs/en/agent/task-orchestration) — how the pieces wire together
 - `packages/backend/src/agent/context.ts` — `StreamWriter` interface definition
-- `apps/server/src/services/task-orchestrator.ts` — production implementation of the execute-driven path
+- `apps/server/src/services/task-loop-input.ts` — production implementation of the execute-driven path

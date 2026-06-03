@@ -1,107 +1,123 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 600" font-family="'DM Mono', ui-monospace, monospace">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 560" font-family="'Geist Mono Variable', ui-monospace, monospace">
   <style>
     .bg { fill: transparent }
     .text-primary { fill: #1f2937 }
     .text-secondary { fill: #6b7280 }
-    .arrow { stroke: #9ca3af }
-    .arrow-head { fill: #9ca3af }
-    .spread { stroke: #d1d5db }
-    .box-data { fill: #bfdbfe }
-    .box-tool { fill: #ccfbf1 }
     .box-ai { fill: #c7d2fe }
-    .box-coord { fill: #fecdd3 }
+    .box-tool { fill: #ccfbf1 }
+    .box-user { fill: #bbf7d0 }
     .box-warn { fill: #fef3c7 }
     .box-neutral { fill: #f9fafb; stroke: #d1d5db; stroke-width: 0.5 }
 
     @media (prefers-color-scheme: dark) {
       .text-primary { fill: #f3f4f6 }
       .text-secondary { fill: #9ca3af }
-      .arrow { stroke: #6b7280 }
-      .arrow-head { fill: #6b7280 }
-      .spread { stroke: #4b5563 }
-      .box-data { fill: #1e3a5f }
-      .box-tool { fill: #042f2e }
       .box-ai { fill: #1e1b4b }
-      .box-coord { fill: #4c0519 }
+      .box-tool { fill: #042f2e }
+      .box-user { fill: #052e16 }
       .box-warn { fill: #451a03 }
       .box-neutral { fill: #111827; stroke: #374151 }
     }
+
     [data-theme="dark"] .text-primary { fill: #f3f4f6 }
     [data-theme="dark"] .text-secondary { fill: #9ca3af }
-    [data-theme="dark"] .arrow { stroke: #6b7280 }
-    [data-theme="dark"] .arrow-head { fill: #6b7280 }
-    [data-theme="dark"] .spread { stroke: #4b5563 }
-    [data-theme="dark"] .box-data { fill: #1e3a5f }
-    [data-theme="dark"] .box-tool { fill: #042f2e }
     [data-theme="dark"] .box-ai { fill: #1e1b4b }
-    [data-theme="dark"] .box-coord { fill: #4c0519 }
+    [data-theme="dark"] .box-tool { fill: #042f2e }
+    [data-theme="dark"] .box-user { fill: #052e16 }
     [data-theme="dark"] .box-warn { fill: #451a03 }
     [data-theme="dark"] .box-neutral { fill: #111827; stroke: #374151 }
     [data-theme="light"] .text-primary { fill: #1f2937 }
     [data-theme="light"] .text-secondary { fill: #6b7280 }
-    [data-theme="light"] .arrow { stroke: #9ca3af }
-    [data-theme="light"] .arrow-head { fill: #9ca3af }
-    [data-theme="light"] .spread { stroke: #d1d5db }
-    [data-theme="light"] .box-data { fill: #bfdbfe }
-    [data-theme="light"] .box-tool { fill: #ccfbf1 }
     [data-theme="light"] .box-ai { fill: #c7d2fe }
-    [data-theme="light"] .box-coord { fill: #fecdd3 }
+    [data-theme="light"] .box-tool { fill: #ccfbf1 }
+    [data-theme="light"] .box-user { fill: #bbf7d0 }
     [data-theme="light"] .box-warn { fill: #fef3c7 }
     [data-theme="light"] .box-neutral { fill: #f9fafb; stroke: #d1d5db; stroke-width: 0.5 }
   </style>
 
-  <rect width="880" height="600" class="bg"/>
+  <rect width="880" height="560" class="bg"/>
 
-  <text x="440" y="32" text-anchor="middle" dominant-baseline="central" font-size="16" font-weight="700" class="text-primary">C0-C6 压缩阶梯 (Compaction Ladder)</text>
-  <text x="440" y="54" text-anchor="middle" dominant-baseline="central" font-size="11" class="text-secondary">信息损失从上至下递增 · 只有 C2 调用 LLM · D 系列是降级兜底</text>
+  <!-- Title -->
+  <text x="440" y="28" text-anchor="middle" dominant-baseline="central" class="text-primary" font-size="16" font-weight="700">压缩操作网格 ·(对象 × 阶段 × 动作)</text>
+  <text x="440" y="50" text-anchor="middle" dominant-baseline="central" class="text-secondary" font-size="11">LLM 调用集中在 precompute · hot path 全是 O(1) 替换</text>
 
-  <!-- C0 -->
-  <rect x="60" y="86" width="760" height="56" rx="8" class="box-data"/>
-  <text x="80" y="106" dominant-baseline="central" font-size="13" font-weight="700" class="text-primary">C0  ·  sanitizeOversizeTail</text>
-  <text x="80" y="126" dominant-baseline="central" font-size="10" class="text-secondary">用户输入级压缩 —— 超大 text part 写沙箱,占位符替换。prepareRoundMessages 预检触发。</text>
-  <text x="800" y="116" text-anchor="end" dominant-baseline="central" font-size="9" class="text-secondary">无 LLM · O(1) · 零损失</text>
+  <!-- Column headers (stage) -->
+  <text x="245" y="92" text-anchor="middle" dominant-baseline="central" class="text-primary" font-size="13" font-weight="700">precompute</text>
+  <text x="245" y="108" text-anchor="middle" dominant-baseline="central" class="text-secondary" font-size="10">后台,完成时</text>
 
-  <!-- C1 -->
-  <rect x="90" y="152" width="700" height="56" rx="8" class="box-tool"/>
-  <text x="110" y="172" dominant-baseline="central" font-size="13" font-weight="700" class="text-primary">C1  ·  资源去重 (resource dedup)</text>
-  <text x="110" y="192" dominant-baseline="central" font-size="10" class="text-secondary">同 resourceKey 的旧 entry 的 output 替换为 SUPERSEDED 占位。onToolCallFinish 入口触发。</text>
-  <text x="770" y="182" text-anchor="end" dominant-baseline="central" font-size="9" class="text-secondary">无 LLM · O(1) · 零损失</text>
+  <text x="425" y="92" text-anchor="middle" dominant-baseline="central" class="text-primary" font-size="13" font-weight="700">setup-time</text>
+  <text x="425" y="108" text-anchor="middle" dominant-baseline="central" class="text-secondary" font-size="10">round 起手一次性</text>
 
-  <!-- C2 -->
-  <rect x="120" y="218" width="640" height="56" rx="8" class="box-tool"/>
-  <text x="140" y="238" dominant-baseline="central" font-size="13" font-weight="700" class="text-primary">C2  ·  Ct 工具 LLM 压缩</text>
-  <text x="140" y="258" dominant-baseline="central" font-size="10" class="text-secondary">单 tool &gt; PRECOMPACT_TRIGGER → 工具自身 compactor (便宜模型) → 写 toolMap。</text>
-  <text x="740" y="248" text-anchor="end" dominant-baseline="central" font-size="9" class="text-secondary">调 LLM · O(1) 单 tool · 低损失</text>
+  <text x="605" y="92" text-anchor="middle" dominant-baseline="central" class="text-primary" font-size="13" font-weight="700">step-time</text>
+  <text x="605" y="108" text-anchor="middle" dominant-baseline="central" class="text-secondary" font-size="10">每步反应式</text>
 
-  <!-- C3 -->
-  <rect x="150" y="284" width="580" height="56" rx="8" class="box-ai"/>
-  <text x="170" y="304" dominant-baseline="central" font-size="13" font-weight="700" class="text-primary">C3  ·  Cr 主释放 (Round summary)</text>
-  <text x="170" y="324" dominant-baseline="central" font-size="10" class="text-secondary">激活非保护 round 的 RoundSummary (precompute)。stepCompactor Phase 4。</text>
-  <text x="710" y="314" text-anchor="end" dominant-baseline="central" font-size="9" class="text-secondary">无 LLM (已 precompute) · 中等损失</text>
+  <text x="785" y="92" text-anchor="middle" dominant-baseline="central" class="text-primary" font-size="13" font-weight="700">last-resort</text>
+  <text x="785" y="108" text-anchor="middle" dominant-baseline="central" class="text-secondary" font-size="10">穷尽兜底</text>
 
-  <!-- C4 -->
-  <rect x="180" y="350" width="520" height="56" rx="8" class="box-ai"/>
-  <text x="200" y="370" dominant-baseline="central" font-size="13" font-weight="700" class="text-primary">C4  ·  K_RECENT 降级</text>
-  <text x="200" y="390" dominant-baseline="central" font-size="10" class="text-secondary">C3 用尽后:折叠 K_RECENT 保护的 round + 注入 task_reminder。Phase 4.5。</text>
-  <text x="680" y="380" text-anchor="end" dominant-baseline="central" font-size="9" class="text-secondary">无 LLM · 中高损失</text>
+  <!-- Row 1: user -->
+  <text x="70" y="175" text-anchor="middle" dominant-baseline="central" class="text-primary" font-size="14" font-weight="700">user</text>
+  <rect x="160" y="135" width="170" height="80" rx="8" class="box-neutral"/>
+  <text x="245" y="175" text-anchor="middle" dominant-baseline="central" class="text-secondary" font-size="14">—</text>
+  <rect x="340" y="135" width="170" height="80" rx="8" class="box-user"/>
+  <text x="425" y="167" text-anchor="middle" dominant-baseline="central" class="text-primary" font-size="12" font-weight="700">offload-tail</text>
+  <text x="425" y="186" text-anchor="middle" dominant-baseline="central" class="text-secondary" font-size="9">超长 text part → 沙箱</text>
+  <text x="425" y="200" text-anchor="middle" dominant-baseline="central" class="text-secondary" font-size="9">user-input/offload-tail.ts</text>
+  <rect x="520" y="135" width="170" height="80" rx="8" class="box-neutral"/>
+  <text x="605" y="175" text-anchor="middle" dominant-baseline="central" class="text-secondary" font-size="14">—</text>
+  <rect x="700" y="135" width="170" height="80" rx="8" class="box-neutral"/>
+  <text x="785" y="175" text-anchor="middle" dominant-baseline="central" class="text-secondary" font-size="14">—</text>
 
-  <!-- C5 -->
-  <rect x="210" y="416" width="460" height="56" rx="8" class="box-warn"/>
-  <text x="230" y="436" dominant-baseline="central" font-size="13" font-weight="700" class="text-primary">C5 (D1)  ·  drop 最旧 tool</text>
-  <text x="230" y="456" dominant-baseline="central" font-size="10" class="text-secondary">最旧 tool 替换为 placeholder。沙箱仍可 read_file 回收。Phase 5。</text>
-  <text x="650" y="446" text-anchor="end" dominant-baseline="central" font-size="9" class="text-secondary">无 LLM · 高损失</text>
+  <!-- Row 2: tool -->
+  <text x="70" y="270" text-anchor="middle" dominant-baseline="central" class="text-primary" font-size="14" font-weight="700">tool</text>
+  <rect x="160" y="230" width="170" height="80" rx="8" class="box-tool"/>
+  <text x="245" y="252" text-anchor="middle" dominant-baseline="central" class="text-primary" font-size="12" font-weight="700">dedupe + LLM</text>
+  <text x="245" y="268" text-anchor="middle" dominant-baseline="central" class="text-primary" font-size="12" font-weight="700">precompact</text>
+  <text x="245" y="287" text-anchor="middle" dominant-baseline="central" class="text-secondary" font-size="9">onToolCallFinish</text>
+  <text x="245" y="300" text-anchor="middle" dominant-baseline="central" class="text-secondary" font-size="9">tool/precompact.ts</text>
+  <rect x="340" y="230" width="170" height="80" rx="8" class="box-neutral"/>
+  <text x="425" y="270" text-anchor="middle" dominant-baseline="central" class="text-secondary" font-size="14">—</text>
+  <rect x="520" y="230" width="170" height="80" rx="8" class="box-tool"/>
+  <text x="605" y="252" text-anchor="middle" dominant-baseline="central" class="text-primary" font-size="12" font-weight="700">compact + restore</text>
+  <text x="605" y="272" text-anchor="middle" dominant-baseline="central" class="text-secondary" font-size="9">Phase 3 + Phase 1 重放</text>
+  <text x="605" y="287" text-anchor="middle" dominant-baseline="central" class="text-secondary" font-size="9">tool/compact.ts</text>
+  <text x="605" y="300" text-anchor="middle" dominant-baseline="central" class="text-secondary" font-size="9">tool/restore.ts</text>
+  <rect x="700" y="230" width="170" height="80" rx="8" class="box-warn"/>
+  <text x="785" y="262" text-anchor="middle" dominant-baseline="central" class="text-primary" font-size="12" font-weight="700">drop</text>
+  <text x="785" y="280" text-anchor="middle" dominant-baseline="central" class="text-secondary" font-size="9">Phase 5 占位</text>
+  <text x="785" y="295" text-anchor="middle" dominant-baseline="central" class="text-secondary" font-size="9">tool/drop.ts</text>
 
-  <!-- C6 -->
-  <rect x="240" y="482" width="400" height="56" rx="8" class="box-warn"/>
-  <text x="260" y="502" dominant-baseline="central" font-size="13" font-weight="700" class="text-primary">C6 (D2)  ·  ContextLengthError</text>
-  <text x="260" y="522" dominant-baseline="central" font-size="10" class="text-secondary">所有兜底用尽 → 抛给主循环 (切大窗口或终止)。Phase 6。</text>
-  <text x="620" y="512" text-anchor="end" dominant-baseline="central" font-size="9" class="text-secondary">— · 终态</text>
+  <!-- Row 3: round -->
+  <text x="70" y="365" text-anchor="middle" dominant-baseline="central" class="text-primary" font-size="14" font-weight="700">round</text>
+  <rect x="160" y="325" width="170" height="80" rx="8" class="box-ai"/>
+  <text x="245" y="347" text-anchor="middle" dominant-baseline="central" class="text-primary" font-size="12" font-weight="700">summarize</text>
+  <text x="245" y="365" text-anchor="middle" dominant-baseline="central" class="text-secondary" font-size="9">LLM + 启发式兜底</text>
+  <text x="245" y="380" text-anchor="middle" dominant-baseline="central" class="text-secondary" font-size="9">后台 job</text>
+  <text x="245" y="395" text-anchor="middle" dominant-baseline="central" class="text-secondary" font-size="9">round/summarize.ts</text>
+  <rect x="340" y="325" width="170" height="80" rx="8" class="box-ai"/>
+  <text x="425" y="357" text-anchor="middle" dominant-baseline="central" class="text-primary" font-size="12" font-weight="700">replaceRounds</text>
+  <text x="425" y="375" text-anchor="middle" dominant-baseline="central" class="text-secondary" font-size="9">buildLoopInput 内</text>
+  <text x="425" y="390" text-anchor="middle" dominant-baseline="central" class="text-secondary" font-size="9">round/apply.ts</text>
+  <rect x="520" y="325" width="170" height="80" rx="8" class="box-ai"/>
+  <text x="605" y="347" text-anchor="middle" dominant-baseline="central" class="text-primary" font-size="12" font-weight="700">activate + degrade</text>
+  <text x="605" y="365" text-anchor="middle" dominant-baseline="central" class="text-secondary" font-size="9">Phase 4 主释放</text>
+  <text x="605" y="378" text-anchor="middle" dominant-baseline="central" class="text-secondary" font-size="9">Phase 4.5 K_RECENT</text>
+  <text x="605" y="395" text-anchor="middle" dominant-baseline="central" class="text-secondary" font-size="9">round/activate.ts</text>
+  <rect x="700" y="325" width="170" height="80" rx="8" class="box-neutral"/>
+  <text x="785" y="365" text-anchor="middle" dominant-baseline="central" class="text-secondary" font-size="14">—</text>
 
-  <!-- Legend -->
-  <text x="80" y="566" dominant-baseline="central" font-size="10" font-weight="700" class="text-primary">代码命名  ·</text>
-  <text x="180" y="566" dominant-baseline="central" font-size="10" class="text-secondary">C1 = compact-deduplicate</text>
-  <text x="360" y="566" dominant-baseline="central" font-size="10" class="text-secondary">Ct = compact tool</text>
-  <text x="490" y="566" dominant-baseline="central" font-size="10" class="text-secondary">Cr = compact round</text>
-  <text x="630" y="566" dominant-baseline="central" font-size="10" class="text-secondary">D = drop fallback</text>
-  <text x="440" y="586" text-anchor="middle" dominant-baseline="central" font-size="9" class="text-secondary">stepCompactor.apply 编排 C2-C6 为 Phase 0..6;C0 / C1 在主步循环之外触发</text>
+  <!-- Row 4: context -->
+  <text x="70" y="460" text-anchor="middle" dominant-baseline="central" class="text-primary" font-size="14" font-weight="700">context</text>
+  <rect x="160" y="420" width="170" height="80" rx="8" class="box-neutral"/>
+  <text x="245" y="460" text-anchor="middle" dominant-baseline="central" class="text-secondary" font-size="14">—</text>
+  <rect x="340" y="420" width="170" height="80" rx="8" class="box-neutral"/>
+  <text x="425" y="460" text-anchor="middle" dominant-baseline="central" class="text-secondary" font-size="14">—</text>
+  <rect x="520" y="420" width="170" height="80" rx="8" class="box-neutral"/>
+  <text x="605" y="460" text-anchor="middle" dominant-baseline="central" class="text-secondary" font-size="14">—</text>
+  <rect x="700" y="420" width="170" height="80" rx="8" class="box-warn"/>
+  <text x="785" y="452" text-anchor="middle" dominant-baseline="central" class="text-primary" font-size="12" font-weight="700">throw</text>
+  <text x="785" y="470" text-anchor="middle" dominant-baseline="central" class="text-secondary" font-size="9">Phase 6</text>
+  <text x="785" y="485" text-anchor="middle" dominant-baseline="central" class="text-secondary" font-size="9">ContextLengthError</text>
+
+  <!-- Bottom legend -->
+  <text x="440" y="530" text-anchor="middle" dominant-baseline="central" class="text-secondary" font-size="10">单元格填色 = 压缩对象 · LLM 仅 precompute · 其余全是 O(1) 替换</text>
 </svg>

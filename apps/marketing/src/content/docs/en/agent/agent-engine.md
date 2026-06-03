@@ -62,10 +62,10 @@ a stream.
 
 Four internal steps:
 
-1. **Round entry message prep** (`prepareRoundMessages`) — Scans backward for the most recent `compact_boundary` marker,
+1. **Round entry message prep** (`buildLoopInput`) — Scans backward for the most recent `compact_boundary` marker,
    derives each round's raw/summary/dropped status via `deriveFromBoundary`, and when over the trigger appends new
-   compaction via `applyCompressionPolicy`. Outputs `ModelMessage[]` + Cr runtime candidate pool `roundReplacements` +
-   `setupCompactedRounds` (used at round end to write the new boundary).
+   compaction via `applyCompressionPolicy`. Outputs `ModelMessage[]` + Cr runtime candidate pool `folds` +
+   `setupDecisions` (used at round end to write the new boundary).
 2. **Build agent** (`agentFactory.create`) — Assembles model + [4-layer system prompt](/docs/en/agent/prompt-system) +
    tool set + `prepareStep` callback. `prepareStep` runs before each LLM call: executes
    [C0-C6 ladder compaction](/docs/en/agent/compaction), injects reminders, sets cache control.

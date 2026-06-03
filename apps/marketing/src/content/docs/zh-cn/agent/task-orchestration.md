@@ -15,7 +15,7 @@ Task Orchestrator 是 [Agent Engine](/docs/zh-cn/agent/agent-engine) 在 HTTP �
 1. **每个阶段做什么，相邻阶段之间如何交接？**
 2. **图上每个节点 / 实体：何时诞生、用来做什么、何时释放？**
 
-Orchestrator 源码：`apps/server/src/services/task-orchestrator.ts`。Desktop 的对应外壳是
+Orchestrator 源码：`apps/server/src/services/task-loop-input.ts`。Desktop 的对应外壳是
 `apps/desktop/src/main/handlers/agent-handler.ts` —— 同样的阶段划分，只是去掉了锁 / Redis / 额度这些 server 关注点。
 
 ---
@@ -55,7 +55,7 @@ resume buffer（Redis 托管，阶段 ⑤ 写入、后续请求读取）。
 **生命周期**：stream `onFinish` 时由 `captureCheckpoint()` 产生快照，包含 `inProgressRound`（始终）和
 `newBoundary`（当本轮相比上次压缩标记有新增压缩时）。`finalizeRound` 将 `lastStepTotalTokens` + `inProgressRound` 写入
 `task.metadata`，并在 `newBoundary` 非空时 append 一条 `compact_boundary` meta 消息到 `task_message`。下一轮
-`loadTaskData` 从 `task.metadata` 重建 checkpoint；`prepareRoundMessages`
+`loadTaskData` 从 `task.metadata` 重建 checkpoint；`buildLoopInput`
 通过倒序扫描消息流找到最近的压缩标记派生 prefix 形态。首轮使用 `EMPTY_COMPACTION_CHECKPOINT`（两个字段都 undefined）。
 
 #### `ExecutionSession` — 跨回调可变状态
@@ -143,7 +143,7 @@ C0-C6 压缩各级共用的依赖包：
 - **`uiMessages`** —— DB 中的完整对话历史，Agent 推理的上下文
 - **`compactionMap`** —— `Map<assistantMsgId, MessageCompaction>`：每轮的压缩工件（round
   summary、token 数、offload 路径），供轮次降级使用
-- **`checkpoint`** —— 上一轮末态快照（context token 数 + 压缩状态快照）；让 `prepareRoundMessages`
+- **`checkpoint`** —— 上一轮末态快照（context token 数 + 压缩状态快照）；让 `buildLoopInput`
   在新轮次开始前精确还原上一轮的压缩状态
 - **根 `sandbox`** —— Agent 工具的文件系统 + shell 执行环境；作为局部变量，不放 session
 - **空 `ExecutionSession`** —— 跨回调的可变状态载体；阶段 ③ 填充、阶段 ④ 读取
@@ -185,7 +185,7 @@ C0-C6 压缩各级共用的依赖包：
 交接给阶段 ⑤：
 
 - **`CompactionCheckpoint` 快照已持久化** —— 压缩状态快照 + `lastStepTotalTokens` 原子写入 `TaskMetadata`；下一轮的
-  `prepareRoundMessages` 据此还原状态
+  `buildLoopInput` 据此还原状态
 - **4 个后台任务已派发** —— 通过 JobQueue fire-and-forget
 
 #### ⑤ 清理与恢复

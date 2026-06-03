@@ -29,14 +29,14 @@ const { chapters } = Astro.props
             data-accent={ch.accent}
             aria-selected="false"
           >
-            <span class="timeline-years block text-[10px] font-mono text-text-tertiary transition-colors">
+            <span class="timeline-years block text-2xs font-mono text-text-tertiary transition-colors">
               {ch.startYear} – {ch.endYear}
             </span>
             <span
               class="timeline-dot relative mx-auto mt-2 block h-3.5 w-3.5 rounded-full border-2 transition-all"
               style={`--accent:${ch.accent}`}
             />
-            <span class="timeline-label mt-3 block truncate text-[11px] font-semibold text-text-secondary transition-colors sm:text-xs">
+            <span class="timeline-label mt-3 block truncate text-xs font-semibold text-text-secondary transition-colors sm:text-xs">
               {ch.company}
             </span>
           </button>

@@ -230,7 +230,7 @@ Promise 可能会分别从 execute 和某个被 merge 的源流各触发一次 o
 ### 整体形态
 
 ```ts
-// apps/server/src/services/task-orchestrator.ts
+// apps/server/src/services/task-loop-input.ts
 return createUIMessageStream<ZapvolMessage>({
   originalMessages: uiMessages,
   generateId: () => assistantMessageId,
@@ -381,4 +381,4 @@ SDK 直接把 `type` 字段发给前端当 discriminator。保持 kebab-case（`
 
 - [Task Orchestration](/docs/zh-cn/agent/task-orchestration) —— 整套如何串起来
 - `packages/backend/src/agent/context.ts` —— `StreamWriter` 接口定义
-- `apps/server/src/services/task-orchestrator.ts` —— execute-driven 路径的生产实现
+- `apps/server/src/services/task-loop-input.ts` —— execute-driven 路径的生产实现

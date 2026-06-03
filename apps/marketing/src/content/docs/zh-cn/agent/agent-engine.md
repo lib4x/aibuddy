@@ -52,9 +52,9 @@ handler）负责组装参数（消息历史、`CompactionCheckpoint`、sandbox�
 
 引擎内部四步：
 
-1. **Round 起手消息准备** (`prepareRoundMessages`) — 倒序找最近一条 `compact_boundary` 压缩标记,通过
+1. **Round 起手消息准备** (`buildLoopInput`) — 倒序找最近一条 `compact_boundary` 压缩标记,通过
    `deriveFromBoundary` 派生每 round 的 raw/summary/dropped 状态,超阈值时由 `applyCompressionPolicy` 追加新压缩; 输出
-   `ModelMessage[]` + Cr 运行时候选池 `roundReplacements` + `setupCompactedRounds`(给收尾时写 boundary 用)。
+   `ModelMessage[]` + Cr 运行时候选池 `folds` + `setupDecisions`(给收尾时写 boundary 用)。
 2. **构建 Agent** (`agentFactory.create`) — 组装 model + [四层系统提示词](/docs/zh-cn/agent/prompt-system) + 工具集 +
    `prepareStep` 回调。`prepareStep` 在每步 LLM 调用前执行:运行
    [C0-C6 阶梯压缩](/docs/zh-cn/agent/compaction)、注入 reminders、设置 cache control。

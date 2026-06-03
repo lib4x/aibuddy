@@ -108,10 +108,10 @@ retrieve all logs for one request — across services, across async boundaries.
 | Event name                                                                                        | Location                          | Business meaning                            |
 | ------------------------------------------------------------------------------------------------- | --------------------------------- | ------------------------------------------- |
 | `task.created` / `task.completed`                                                                 | `apps/server/src/routes/tasks.ts` | Task lifecycle                              |
-| `stream.messages_prepared`                                                                        | `agent-round.ts`                  | prepareRoundMessages output at round start  |
+| `stream.messages_prepared`                                                                        | `agent-round.ts`                  | buildLoopInput output at round start  |
 | `stream.step_finished`                                                                            | `agent-round.ts` `onStepFinish`   | Per-step usage + cache details              |
 | `cache.breakpoints_placed`                                                                        | `agent-round.ts` `prepareStep`    | Actual Anthropic cache breakpoint positions |
-| `compaction.step_triggered` / `.round_degraded` / `.tools_compacted` / `.llm_summarize_triggered` | `compaction/step-compactor.ts`    | Each of the three compaction tiers firing   |
+| `compaction.step_triggered` / `.round_degraded` / `.tools_compacted` / `.llm_summarize_triggered` | `compaction/runner.ts`    | Each of the three compaction tiers firing   |
 | `agent.created`                                                                                   | `create-agent.ts`                 | ToolLoopAgent assembled                     |
 
 **When building a Dashboard, treat these events as primary keys.**
@@ -245,7 +245,7 @@ Escalation path: **no change to Alloy**. Alloy supports both `prometheus.scrape`
 
 Traces are best for **"one request spans many services"**. Zapvol's agent execution crosses:
 
-- Server-side `task-orchestrator.ts`
+- Server-side `task-loop-input.ts`
 - The 20+ step loop inside the agent engine
 - Tool calls reaching into sandbox
 - BUA sessions crossing WebSocket

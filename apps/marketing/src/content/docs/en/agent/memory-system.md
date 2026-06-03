@@ -190,7 +190,7 @@ save_memory({
 Fires in the `onFinish` callback after each conversation turn, fire-and-forget alongside compaction summary:
 
 ```typescript
-// task-orchestrator.ts / chat-execution-service.ts / agent-handler.ts
+// task-loop-input.ts / chat-execution-service.ts / agent-handler.ts
 defer(
   extractMemories({
     messages, // Full message history
@@ -263,7 +263,7 @@ All three entry points (Server Task / Server Chat / Desktop) follow the same pat
 
 | Entry Point | File                        | Fire-and-forget Method        |
 | ----------- | --------------------------- | ----------------------------- |
-| Server Task | `task-orchestrator.ts`      | `defer(extractMemories(...))` |
+| Server Task | `task-loop-input.ts`      | `defer(extractMemories(...))` |
 | Server Chat | `chat-execution-service.ts` | `void extractMemories(...)`   |
 | Desktop     | `agent-handler.ts`          | `void extractMemories(...)`   |
 

@@ -258,4 +258,4 @@ use the former; for "step initialization" use the latter.
 - `packages/backend/src/agent/agent-stream.ts` — the assembly point for all-layer callbacks (L1/L2 settings, L3
   `toUIMessageStream` params, `stepUsages` incremental-collection pattern)
 - `packages/backend/src/agent/agent-factory.ts` — how the `stopConditions` array is constructed
-- `apps/server/src/services/task-orchestrator.ts` — L3 `onFinish` used for assistant message persistence
+- `apps/server/src/services/task-loop-input.ts` — L3 `onFinish` used for assistant message persistence

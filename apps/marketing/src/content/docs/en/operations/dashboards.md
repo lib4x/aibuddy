@@ -98,7 +98,7 @@ Anthropic allows 4 `cache_control` breakpoints per request (system prompt is sep
 
 - Rule 1 (last message)
 - Rule 2 (last user, only when last != user)
-- Rule 3 extraBreakpointAt (`compactedPrefixEnd` or length/2 fallback)
+- Rule 3 extraBreakpointAt (`stablePrefixEnd` or length/2 fallback)
 
 Expected `placed_count` distribution:
 
@@ -115,7 +115,7 @@ Expected `placed_count` distribution:
 | Symptom                                                                              | Likely cause                                                                                                                                     | Investigation entry                                                                                            |
 | ------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------- |
 | `placed_count = 1` exceeds 30%                                                       | In Branch B (last=tool_result) scenarios, Rule 2 is fooled by the pseudo-user — `applyCacheControl` is being called **after** reminder injection | Check `agent-round.ts` prepareStep: `applyCacheControl` must run **before** reminder injection                 |
-| `extraBreakpointUsed: false` persistently true when compaction should have triggered | `compactedPrefixEnd = -1` is wrong — `appliedCrCount` wasn't incremented in `activateMoreRoundReplacements`                                      | Check if `compaction.step_triggered` events appear; then verify `compaction.round_degraded`'s `activatedCount` |
+| `extraBreakpointUsed: false` persistently true when compaction should have triggered | `stablePrefixEnd = -1` is wrong — `appliedCrCount` wasn't incremented in `activateMoreReplacements`                                      | Check if `compaction.step_triggered` events appear; then verify `compaction.round_degraded`'s `activatedCount` |
 | Distribution skewed low (mostly = 1)                                                 | `applyCacheControl` isn't being called at all, or `isAnthropicModel()` returns false                                                             | Inspect provider config; Gemini / OpenAI paths intentionally don't hit this                                    |
 
 ### Related events

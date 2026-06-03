@@ -2,12 +2,34 @@
 title: Context Compaction
 description:
   Compaction and prompt cache are two independent levers on the same axis — the objective minimizes the sum of both
-  costs. The C0-C6 ladder is ordered by information loss; only C2 calls an LLM. Compaction position persists as a
+  costs. Operations are organized along a three-axis grid (object, stage, action); LLM calls only appear on background precompute paths, the hot path is all O(1) substitution. Compaction position persists as a
   meta-role message (compact_boundary) inline in the message stream — cross-round derivation is one reverse scan to the
   latest boundary.
 lang: en
 order: 9
 ---
+
+## Design Principle: Eager Compute, Lazy Apply
+
+> **Every piece of information injected into the prompt must influence the next decision.**
+
+Compression = information loss. "Recent information is more valuable; don't compress unless necessary" is the skeleton:
+
+- **Tool compaction**: `onToolCallFinish` precompacts when a tool returns (cheap-model LLM call hidden in the
+  tool-execute gap) → writes to `pendingByCallId`. **Raw stays in messages; not in prefix.** Phase 1.5 promote on
+  `currentTokens > stop` incrementally upgrades pending entries in insertion order (oldest first) into
+  `appliedByCallId` (offloading raw at that moment); stops at `currentTokens <= stop` — preserving the most recent raw.
+- **Turn compaction**: at turn end, `onFinish` generates a structured `RunSummary` (results / fileChanges / facts /
+  keyDecisions) written to DB `task_message.compaction`. **No raw is offloaded to sandbox.** Turn compaction is a
+  denoising mechanism (LLM attention quality > information completeness); the summary is the LLM's sole window, raw
+  data's home is DB `task_message` (operator/debug path, not agent path).
+- **Tool raw storage abstraction**: `ToolDataStore { write, read }` interface (default sandbox impl, swappable to DB /
+  R2 / in-memory). `write` is invoked at promote / Phase 3 lazy compact / Phase 5 drop.
+
+The historical `Compaction.offloadPath` field and `offloadToSandbox` (`conversation_history/{taskId}.md`) have been
+removed. The 6 LLM-review scenarios (passive prefix reading / active fact reference / convention continuity /
+cross-turn continuity / error reflection / avoiding repetition) are all covered by the summary's structured fields;
+the LLM does not need to `read_file` a 50K raw turn (which would blow the budget on retrieval).
 
 ## Why Compaction
 
@@ -44,23 +66,23 @@ table below lays out each role's "reads + writes" — the data flow emerges natu
 
 | Role                         | Type                      | When                          | Reads (consumes)                                                                                                                            | Writes (produces)                                                                                                                               |
 | ---------------------------- | ------------------------- | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
-| `onToolCallFinish`           | **producer**              | Each tool completion          | `toolMap` (self-check to avoid re-compacting)                                                                                               | In-memory `toolMap` (C1 SUPERSEDED placeholder + C2 per-tool LLM precompact) + sandbox `{toolCallId}.json` raw backup                           |
-| `stepCompactor.apply`        | **producer + consumer**   | Before each LLM call          | In-memory `toolMap` (replay historical Ct/D1) + `roundReplacements` pool (produced by prepareRoundMessages) + messages for token estimation | In-memory `toolMap` (Phase 3 Ct + Phase 5 D1) + `activatedExtraRounds` counter (Phase 4 Cr)                                                     |
-| `prepareRoundMessages`       | **pure consumer**         | Once per round startup        | DB `messages` (with boundaries) + DB `compactionMap` + `checkpoint` (`lastStepTotalTokens` + `inProgressRound` + `lastRoundToolMap`)        | (Writes no persisted state) — only produces `modelMessages` + `roundReplacements` pool + `setupCompactedRounds` for finalization                |
-| `finalizeRound` / `onFinish` | **producer**              | After stream drain each round | `captureCheckpoint()` snapshot (with stepCompactor's in-memory state)                                                                       | DB `task.metadata.{lastStepTotalTokens, inProgressRound, lastRoundToolMap}` + DB `compact_boundary` meta msg + enqueue `compaction.summary` job |
-| `generateRoundSummary`       | **producer** (background) | 5-30s after each round end    | Round messages + sandbox tool data                                                                                                          | DB `assistant_message.compression` (`MessageCompaction`) + sandbox `{taskId}.md` complete round dump                                            |
+| `onToolCallFinish`           | **producer**              | Each tool completion          | `toolMap` (self-check to avoid re-compacting)                                                                                               | In-memory `toolMap` (dedupe SUPERSEDED placeholder + per-tool LLM precompact) + sandbox `{toolCallId}.json` raw backup                           |
+| `stepRunner.apply`        | **producer + consumer**   | Before each LLM call          | In-memory `toolMap` (replay historical tool-compact/drop) + `replacements` pool (produced by buildLoopInput) + messages for token estimation | In-memory `toolMap` (Phase 3 Compact + Phase 5 Drop) + `activatedExtraRounds` counter (Phase 4 Round replace)                                                     |
+| `buildLoopInput`       | **pure consumer**         | Once per round startup        | DB `messages` (with boundaries) + DB `compactionMap` + `checkpoint` (`lastStepTotalTokens` + `inProgressRound` + `lastRoundToolMap`)        | (Writes no persisted state) — only produces `modelMessages` + `replacements` pool + `setupDecisions` for finalization                |
+| `finalizeRound` / `onFinish` | **producer**              | After stream drain each round | `captureCheckpoint()` snapshot (with stepRunner's in-memory state)                                                                       | DB `task.metadata.{lastStepTotalTokens, inProgressRound, lastRoundToolMap}` + DB `compact_boundary` meta msg + enqueue `compaction.summary` job |
+| `summarizeRound`       | **producer** (background) | 5-30s after each round end    | Round messages + sandbox tool data                                                                                                          | DB `assistant_message.compression` (`MessageCompaction`) + sandbox `{taskId}.md` complete round dump                                            |
 
 **Key observations**:
 
-- **`prepareRoundMessages` is a pure consumer** — it **writes no persisted state**, just reads DB + checkpoint and
-  decides each completed round's prefix shape (Cr / Ct / raw / dropped). This is the essence of "rebuild prefix":
+- **`buildLoopInput` is a pure consumer** — it **writes no persisted state**, just reads DB + checkpoint and
+  decides each completed round's prefix shape (round summary / tool compact / raw / dropped). This is the essence of "rebuild prefix":
   assemble persisted artifacts, don't write new state
-- **`stepCompactor.apply` plays both producer + consumer roles** — replay historical decisions (consume toolMap /
-  roundReplacements) + add new Ct/Cr/D1 if needed (produce to in-memory toolMap). **All step-time decisions write to
+- **`stepRunner.apply` plays both producer + consumer roles** — replay historical decisions (consume toolMap /
+  replacements) + add new tool compact / round replace / drop if needed (produce to in-memory toolMap). **All step-time decisions write to
   memory**, serialized to DB by `finalizeRound` at round end
 - **`onToolCallFinish` runs on hot path** but only writes in-memory toolMap, **never directly hits DB** — this is the
   key to "zero critical-path DB IO" for within-round compaction
-- **`generateRoundSummary` is an async producer**, artifacts appear in DB 5-30s later. At R\_{n+1} startup it may be
+- **`summarizeRound` is an async producer**, artifacts appear in DB 5-30s later. At R\_{n+1} startup it may be
   ready or not — Path A handles this race
 
 ### Three time scales
@@ -69,18 +91,18 @@ Ordered by trigger frequency, higher-frequency layers do lighter work:
 
 | Scale                         | Entry                  | Frequency                     | Decision scope                                                |
 | ----------------------------- | ---------------------- | ----------------------------- | ------------------------------------------------------------- |
-| **Cross-tool** (call-level)   | `onToolCallFinish`     | Each tool completion, M times | C1 resource dedup + C2 per-tool LLM precompact                |
-| **Cross-step** (loop-level)   | `stepCompactor.apply`  | N times before each LLM call  | Replay historical + add Ct / Cr / D1 / D2 if needed           |
-| **Cross-round** (round-level) | `prepareRoundMessages` | Once at R\_{n+1} startup      | Prefix shape for each completed round (whole-round decisions) |
+| **Cross-tool** (call-level)   | `onToolCallFinish`     | Each tool completion, M times | dedupe + per-tool LLM precompact                |
+| **Cross-step** (loop-level)   | `stepRunner.apply`  | N times before each LLM call  | Replay historical + add compact / round replace / drop / throw if needed           |
+| **Cross-round** (round-level) | `buildLoopInput` | Once at R\_{n+1} startup      | Prefix shape for each completed round (whole-round decisions) |
 
 **Two extra layers** (not on hot path, but produce critical persisted artifacts):
 
 | Layer                           | Entry                                         | Trigger                                                        |
 | ------------------------------- | --------------------------------------------- | -------------------------------------------------------------- |
 | **Round-end persistence**       | `finalizeRound` (called by stream `onFinish`) | After stream drain each round, serialize in-memory state to DB |
-| **Background async generation** | `generateRoundSummary` (jobQueue enqueue)     | 5-30s LLM call after each round end                            |
+| **Background async generation** | `summarizeRound` (jobQueue enqueue)     | 5-30s LLM call after each round end                            |
 
-The C0-C6 ladder (next section) answers "how to degrade within a single step"; this section answers "how data flows
+The three-axis grid (next section) answers "how to degrade within a single step"; this section answers "how data flows
 across rounds". They are complementary.
 
 ### Four data states (by lifetime)
@@ -90,10 +112,10 @@ responsibilities:
 
 | Data                    | Location                           | Lifetime                             | Written by                                         | Read by                                       |
 | ----------------------- | ---------------------------------- | ------------------------------------ | -------------------------------------------------- | --------------------------------------------- |
-| `messages`              | DB `task_message`                  | **Append-only, raw never rewritten** | `upsertAssistantMessage` / `appendCompactBoundary` | `prepareRoundMessages.splitRoundsAndTail`     |
-| `compactionMap`         | DB `assistant_message.compression` | **Append, async-filled**             | Background `generateRoundSummary` (5-30s)          | `prepareRoundMessages.applyCompressionPolicy` |
+| `messages`              | DB `task_message`                  | **Append-only, raw never rewritten** | `upsertAssistantMessage` / `appendCompactBoundary` | `buildLoopInput.splitRoundsAndTail`     |
+| `compactionMap`         | DB `assistant_message.compression` | **Append, async-filled**             | Background `summarizeRound` (5-30s)          | `buildLoopInput.applyCompressionPolicy` |
 | `task.metadata`         | DB `task` row                      | **Overwrite per round**              | `finalizeRound`                                    | `loadCompactionCheckpoint`                    |
-| `stepCompactor.toolMap` | Memory (closure)                   | **Lives and dies within a round**    | `onToolCallFinish` / `compactTools` / `dropTools`  | `stepCompactor.apply` Phase R replay          |
+| `stepRunner.toolMap` | Memory (closure)                   | **Lives and dies within a round**    | `onToolCallFinish` / `compactTools` / `dropTools`  | `stepRunner.apply` Phase R replay          |
 
 **Key insights**:
 
@@ -106,20 +128,20 @@ responsibilities:
 
 ### Rebuild vs Restore — two boundary-crossing semantics
 
-There are two semantics for crossing boundaries — the core distinction is **whether Cr can take over Ct**:
+There are two semantics for crossing boundaries — the core distinction is **whether round summary can take over tool compact**:
 
 | Scenario                                    | Persisted vs in-memory                                                                                                                                                                                                                      | Semantics                           | Term      |
 | ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------- | --------- |
 | **HITL pause / resume** (within same round) | **Fully aligned** — toolMap before pause is serialized to `inProgressRound.toolCompactions`; resume rebuilds byte-identically, prefix byte stream matches pre-pause → cache hits                                                            | **Full restore**                    | "restore" |
-| **Cross-round R*n → R*{n+1}**               | **Mostly aligned + one possible replacement** — R*n's end toolMap is written to `lastRoundToolMap`; at R*{n+1} startup, Cr may or may not be ready (background async) — if ready, takes over the whole round; if not, Ct continues to apply | **Rebuild with possible carryover** | "rebuild" |
+| **Cross-round R*n → R*{n+1}**               | **Mostly aligned + one possible replacement** — R*n's end toolMap is written to `lastRoundToolMap`; at R*{n+1} startup, round summary may or may not be ready (background async) — if ready, takes over the whole round; if not, tool compact continues to apply | **Rebuild with possible carryover** | "rebuild" |
 
 **Core difference**:
 
-- **HITL case**: R_n hasn't ended, `generateRoundSummary(R_n)` hasn't been enqueued → Cr cannot be ready → what's
+- **HITL case**: R_n hasn't ended, `summarizeRound(R_n)` hasn't been enqueued → round summary cannot be ready → what's
   persisted is what gets resumed → **full restore**
-- **Cross-round case**: R*n has ended, `generateRoundSummary(R_n)` has been running in background for 5-30s, may or may
-  not be ready at R*{n+1} startup → if ready, R_n goes through Cr (whole round folded); if not, goes through Ct
-  (inheriting previous round's toolMap) → **rebuild with the possibility of Cr replacing Ct**
+- **Cross-round case**: R*n has ended, `summarizeRound(R_n)` has been running in background for 5-30s, may or may
+  not be ready at R*{n+1} startup → if ready, R_n goes through round summary (whole round replaceed); if not, goes through tool compact
+  (inheriting previous round's toolMap) → **rebuild with the possibility of round summary replacing tool compact**
 
 **Both persistence fields share the same data shape**:
 
@@ -131,17 +153,17 @@ There are two semantics for crossing boundaries — the core distinction is **wh
 The two fields' `toolCompactions` have **identical data shape** (both `Record<toolCallId, ToolUIPart>`); only the field
 name + semantics differ:
 
-- `inProgressRound` has an extra `activatedExtraRounds` (count of C3/C4 already-activated rounds), no `assistantId`
+- `inProgressRound` has an extra `activatedExtraRounds` (count of replacements already activated), no `assistantId`
   (same round)
 - `lastRoundToolMap` has an extra `assistantId` (points to previous round's A_n), no `activatedExtraRounds` (new round's
-  roundReplacements pool is fresh)
+  replacements pool is fresh)
 
-`createStepCompactor` seed priority handles both cases: `inProgressRound` (HITL, highest) > `lastRoundToolMap`
-(cross-round when Cr not ready) > `undefined`.
+`createStepRunner` seed priority handles both cases: `inProgressRound` (HITL, highest) > `lastRoundToolMap`
+(cross-round when round summary not ready) > `undefined`.
 
 ### Cross-round unified mental model — rebuild
 
-Each R\_{n+1} startup `prepareRoundMessages` does NOT "restore the previous round's compaction state machine". It does 5
+Each R\_{n+1} startup `buildLoopInput` does NOT "restore the previous round's compaction state machine". It does 5
 steps:
 
 ```
@@ -151,14 +173,14 @@ Step 1 · Load three DB artifacts
    checkpoint = {
      lastStepTotalTokens,    // last step's measurement (includes system + tools)
      inProgressRound?,        // only present during HITL pause
-     lastRoundToolMap?,       // previous round's Ct toolMap (if Cr not ready)
+     lastRoundToolMap?,       // previous round&apos;s tool compact toolMap (if round summary not ready)
    }
    ↓
 Step 2 · Determine which artifacts are "active"
-   findLastCompactBoundary(messages)  →  which rounds are summary / dropped
+   findLastBoundary(messages)  →  which rounds are summary / dropped
    effectiveLastRoundToolMap =
-      Cr(R_n) already ready → undefined (discard)
-      Cr(R_n) not yet ready → lastRoundToolMap
+      round summary(R_n) already ready → undefined (discard)
+      round summary(R_n) not yet ready → lastRoundToolMap
    ↓
 Step 3 · First buildResult (based on initial status + apply toolMap)
    For each round, determine prefix shape by data source (see table below)
@@ -176,38 +198,38 @@ Step 5 · Still over trigger? Then append "new compaction"
 ```
 
 "Rebuild" (Steps 1-3) is a free pure-memory operation. "New compaction" (Step 5) only triggers when over trigger — and
-only changes round-level status (no LLM call; Cr/dropped just consult compactionMap).
+only changes round-level status (no LLM call; round-summary/dropped just consult compactionMap).
 
 ### Same-round three-source decision
 
 For each **completed** round, prefix shape is determined by data-source availability. **Carriers are mutually
-exclusive** (the same round cannot have Ct + Cr both applied):
+exclusive** (the same round cannot have tool compact + round summary both applied):
 
 | Data availability                                                                             | Prefix shape                                   | When                                                                   |
 | --------------------------------------------------------------------------------------------- | ---------------------------------------------- | ---------------------------------------------------------------------- |
 | boundary marker = `"dropped"`                                                                 | **Round dropped entirely**                     | Historical Phase 2 decision, or oldest round evicted                   |
-| boundary marker = `"summary"` + `compactionMap` has entry                                     | **Cr** (whole A replaced by RoundSummary text) | Historical Phase 1 decision                                            |
-| no boundary + `compactionMap` has entry (R_n background ready)                                | **Cr** (decided in this round's Phase 1)       | R_n only, race A scenario                                              |
-| no boundary + `compactionMap` missing (R_n background not ready) + `lastRoundToolMap` present | **Ct** (toolMap applied to A.parts)            | R_n only, **Path A race B/C fallback**                                 |
+| boundary marker = `"summary"` + `compactionMap` has entry                                     | **Round summary** (whole A replaced by RoundSummary text) | Historical Phase 1 decision                                            |
+| no boundary + `compactionMap` has entry (R_n background ready)                                | **Round summary** (decided in this round's Phase 1)       | R_n only, race A scenario                                              |
+| no boundary + `compactionMap` missing (R_n background not ready) + `lastRoundToolMap` present | **Tool compact** (toolMap applied to A.parts)            | R_n only, **Path A race B/C fallback**                                 |
 | Nothing                                                                                       | **raw**                                        | R_n has no large tools, or older round has neither summary nor toolMap |
 
 **`lastRoundToolMap` can only match R_n (the most recent round)**: each round's finalizeRound overwrites the previous
-round's entry with its own toolMap, so at most 1 round accumulates. All rounds before R_n can only be Cr / dropped / raw
-— no Ct.
+round's entry with its own toolMap, so at most 1 round accumulates. All rounds before R_n can only be round summary / dropped / raw
+— no tool compact.
 
 ### Within-round unified pattern — cross-step follows the same "replay + new compact"
 
-`stepCompactor.apply` is called per step within a round, with a pattern symmetric to cross-round startup:
+`stepRunner.apply` is called per step within a round, with a pattern symmetric to cross-round startup:
 
 ```
 Per step:
-  1. Replay historical decisions  (apply all toolMap writes, apply all activated roundReplacements)
+  1. Replay historical decisions  (apply all toolMap writes, apply all activated replacements)
   2. Estimate current step token usage
   3. Over trigger? Then append new compaction:
-       Phase 3 Ct  compress large tools in uiPending (per-tool LLM)
-       Phase 4 Cr  activate more from roundReplacements pool
-       Phase 5 D1  placeholder replacement
-       Phase 6 D2  throw
+       Phase 3 Compact  compress large tools in uiPending (per-tool LLM)
+       Phase 4 Round replace  activate more from replacements pool
+       Phase 5 Drop  placeholder replacement
+       Phase 6 Throw  throw
 ```
 
 "Replay + new compact" is the unified pattern of the compaction system — both cross-round and cross-step follow this
@@ -215,52 +237,67 @@ rhythm, only differing in data source (DB vs memory) and decision scope (round s
 
 ---
 
-## Mental Model — C0-C6 Ladder
+## Mental Model — (object, stage, action) three-axis grid
 
-Ordered by information loss. Each level offloads data before degrading — Drop never destroys, it removes references from
-the prompt and leaves a `read_file` recovery path.
+Compaction actions live on three axes: **what object** (user / tool / round / context) × **what stage** (precompute / setup-time / step-time / last-resort) × **what action** (offload / dedupe / compact / drop / replace / throw). Each operation lands in one grid cell, with a 1-to-1 code mapping.
 
-![C0-C6 compaction ladder](/docs/images/agent-compaction-ladder.svg)
+![Compaction three-axis grid](/docs/images/agent-compaction-ladder.svg)
 
-### Naming convention
 
-The ladder splits into two families:
+| object \\ stage | precompute (background)         | setup-time (round entry) | step-time (reactive per-step)    | last-resort (exhaustion fallback) |
+| --------------- | ------------------------------- | ------------------------ | --------------------------------- | --------------------------------- |
+| **user**        | —                               | offload-tail             | —                                 | —                                 |
+| **tool**        | dedupe + LLM precompact         | —                        | compact + restore                 | drop (placeholder)                |
+| **round**       | summarize (LLM + heuristic fallback) | apply (replace)        | activate-replacements + degrade-protected | —                                 |
+| **context**     | —                               | —                        | —                                 | throw (ContextLengthError)        |
 
-- **C series (Compress)** — C0 / C1 / C2 / C3 / C4: **still recoverable**. The compressed data either stays in memory
-  (toolMap), is sandbox-readable via `read_file`, or the round summary preserves semantics. The agent's reasoning path
-  sees the compressed form, but details can be fetched on demand.
-- **D series (Drop)** — C5 (D1) and C6 (D2): **degradation fallback**. C5 replaces the oldest tool with a placeholder
-  (sandbox still readable); C6 throws `ContextLengthError` (all degradation exhausted, main loop handles it).
+### Cell-by-cell
 
-The code uses a parallel naming based on "what gets compressed": `C1` = compact-deduplicate (resource dedup, sits
-between C0 and C2), `Ct` = compact tool (tool layer, maps to C2), `Cr` = compact round (round layer, maps to C3/C4), `D`
-= drop (maps to C5/C6). Internally stepCompactor splits these into Phase 0..6 execution stages.
+| Cell                                                                                | Trigger site                          | Operation                                                                                                                                          | LLM            | State layer                                          |
+| ----------------------------------------------------------------------------------- | ------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- | -------------- | ---------------------------------------------------- |
+| **user / setup-time / offload-tail** (`user-input/offload-tail.ts`)                 | `buildLoopInput` pre-flight           | Intercept oversized text part → sandbox file, placeholder substitution                                                                             | No             | Sandbox                                              |
+| **tool / precompute / dedupe** (`tool/precompact.ts:dedupeByResourceKey`)            | `onToolCallFinish` entry              | Tool declares `resourceKey`; same-key older entries' `output` is replaced with `SUPERSEDED_PLACEHOLDER`. **Zero information loss**.                | No             | In-memory toolMap                                    |
+| **tool / precompute / LLM precompact** (`tool/precompact.ts:createPrecompactHook`)   | `onToolCallFinish` (after dedupe)     | Single tool > `TOOL_PRECOMPACT_THRESHOLD` → call tool's own compactor hook (cheap model)                                                            | Yes (bg)       | In-memory toolMap + sandbox raw backup               |
+| **tool / step-time / compact** (`tool/compact.ts:compactTools`)                     | `stepRunner.apply` Phase 3            | MCP / un-precompacted tool gets in-step compaction (fallback for the precompact hook)                                                              | Yes            | In-memory toolMap                                    |
+| **tool / step-time / restore** (`tool/restore.ts:restoreFromMap`)                   | `stepRunner.apply` Phase 1 replay     | Re-apply prior compact state onto AI SDK's per-step reset of stepMessages (cross-step byte identity)                                               | No             | In-memory toolMap                                    |
+| **tool / last-resort / drop** (`tool/drop.ts:dropTools`)                            | `stepRunner.apply` Phase 5            | Replace oldest tool with fixed placeholder ToolPart (sandbox still readable)                                                                       | No             | In-memory toolMap                                    |
+| **round / precompute / summarize** (`round/summarize.ts:summarizeRound`)            | Round-end background job              | LLM produces structured summary `{ results, fileChanges, facts, keyDecisions }`; **falls back to deterministic heuristic when both LLMs fail**     | Yes (bg)       | DB `MessageCompaction`                               |
+| **round / setup-time / apply** (`round/apply.ts:replaceRounds`)                        | Inside `buildLoopInput`                | Replace selected rounds' assistant message with the precomputed RoundSummary (raw user kept)                                                       | No             | `setupDecisions` + boundary                          |
+| **round / step-time / activate** (`round/activate.ts:activateMoreReplacements`)            | `stepRunner.apply` Phase 4            | Primary release: activate non-protected rounds (`[0, protectedStart)`)                                                                             | No (precomputed) | `activatedReplacements` + accumulated into `compact_boundary` |
+| **round / step-time / degrade-protected** (same)                                    | `stepRunner.apply` Phase 4.5          | K_RECENT downgrade, two levels: **soft warning** (> stop && ≤ trigger: inject reminder only, once per round) / **hard degrade** (> trigger: replace K_RECENT-protected round) | No | Same + one-shot reminder |
+| **context / last-resort / throw** (`runner.ts`)                                     | `stepRunner.apply` Phase 6            | All degradation exhausted, throw `ContextLengthError` to main loop (switch larger window or abort)                                                 | —              | Main loop handles                                    |
 
-### The full table
+### Design principles
 
-| Level | Meaning                                                                                                                                                                     | Trigger Site                                                                                              | Operation                                                                                                        | LLM              | State Layer                                                                                 |
-| ----- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- | ---------------- | ------------------------------------------------------------------------------------------- |
-| C0    | User-input compression — intercept oversized text pasted in one go (LLM compression cannot touch the user side)                                                             | `prepareRoundMessages` pre-flight (`sanitizeOversizeTail`)                                                | text part → sandbox file, placeholder substitution                                                               | No               | Sandbox                                                                                     |
-| C1    | Resource dedup — when the same resource (e.g. same-path read_file) is called multiple times, the older call is fully superseded by the newer one. **Zero information loss** | `onToolCallFinish` entry (before C2)                                                                      | Tool declares `resourceKey`; same-key older entries' `output` replaced with `SUPERSEDED_TOOL_OUTPUT` placeholder | No               | stepCompactor.toolMap (memory, placeholder entry)                                           |
-| C2    | Tool-data compression (Ct) — when single tool input/output is too big, extract a summary                                                                                    | (a) `onToolCallFinish` per-tool precompact (after C1); (b) `stepCompactor.apply` Phase 3 in-step backfill | Single tool > `PRECOMPACT_TRIGGER_TOKENS` → call tool's own compactor hook                                       | Yes (background) | stepCompactor.toolMap (memory) + sandbox raw backup                                         |
-| C3    | Round-level primary release (Cr) — replace a whole round with its precomputed RoundSummary (semantics preserved, details removed)                                           | `stepCompactor.apply` Phase 4                                                                             | Oldest-first activate non-protected RoundSummary                                                                 | No (precomputed) | `activatedRoundReplacements` (in-memory) + accumulated into `compact_boundary` at round end |
-| C4    | K_RECENT downgrade — also fold the most-recent (normally protected) round into summary; injects a reminder so the agent knows to `read_file` for specifics                  | `stepCompactor.apply` Phase 4.5                                                                           | After C3 exhausted, activate K_RECENT-protected round + inject `<task_reminder>`                                 | No               | Same as C3 + one-shot reminder                                                              |
-| C5    | D1 drop — no more compression; drop oldest tool as placeholder (sandbox still readable)                                                                                     | `stepCompactor.apply` Phase 5                                                                             | Replace oldest tool with fixed placeholder ToolPart                                                              | No               | toolMap placeholder entry                                                                   |
-| C6    | D2 throw — all degradation exhausted, throw `ContextLengthError` to the main loop (switch larger window or abort)                                                           | `stepCompactor.apply` Phase 6                                                                             | throw                                                                                                            | —                | Handled by main loop                                                                        |
+- **LLM-calling cells concentrate in precompute** (tool LLM precompact + round summarize) — all background paths, no hot-path blocking. Step-time tool/compact is a fallback path (for MCP / unregistered precompact tools) and also calls LLM but rarely.
+- **dedupe precedes precompact**: same-key older entry replaced with a fixed placeholder is zero-loss and far cheaper than an LLM summary of a read already superseded.
+- **round replace never destroys data**: the replaced assistant message has a full sandbox dump (`{taskId}.md`); the summary carries `offloadPath` for `read_file` recovery. Drop is the same — placeholder text embeds the read_file path.
+- **K_RECENT is a soft priority**: `PROTECTED_RECENT_ROUNDS=1` shields the most recent closed round, but under budget pressure the soft → hard two-level escalation avoids breaking the recent context prematurely.
+- **summarize never returns null**: when both LLM attempts fail, the deterministic heuristic fallback fires, guaranteeing `MessageCompaction.summaryTokens` is always populated. The round-replace path can't collapse just because the compaction LLM is down.
 
-Only C2 calls an LLM; everything else (C0 / C1 / C3 / C4 / C5 / C6) is O(1) substitution. C1 runs **before** C2 inside
-`onToolCallFinish` precisely because it's zero-loss — once a read has been superseded by a newer read, there's no point
-spending an LLM call to compact it.
+### Runtime phase ordering (inside `stepRunner.apply`)
 
-The ladder covers only step-time degradation. **Long-conversation overflow has an additional setup-time round drop**,
-operating at round granularity rather than single tool — see the next section.
+The three-axis grid classifies operations; at runtime the stepRunner threads them in a fixed order, Phase 0..6:
+
+```
+Phase 0    Fast path    No replay state + under budget → pass raw
+Phase 1    Replay       restoreFromMap + replaceRounds (historical decisions)
+Phase 2    Budget       current_step_input vs trigger
+Phase 3    Compact      tool/compact.ts:compactTools
+Phase 4    Replace         round/activate.ts:activateMoreReplacements (primary-release area)
+Phase 4.5  Degrade      K_RECENT soft warning / hard degrade
+Phase 5    Drop         tool/drop.ts:dropTools
+Phase 6    Throw        ContextLengthError
+```
+
+This covers only step-time reactive degradation. **Long-conversation overflow has an additional setup-time round drop**, operating at round granularity rather than single tool — see the next section.
 
 ---
 
 ## Long-Conversation Fallback — Setup-Time Round Drop
 
-The C0-C6 ladder is the step-time degradation path, scoped to **R_n's interior**. Cross-round accumulation (50+ rounds
-in a conversation, all already summarized but still taking too many tokens) is handled by `prepareRoundMessages` via a
+The three-axis grid is the step-time degradation path, scoped to **R_n's interior**. Cross-round accumulation (50+ rounds
+in a conversation, all already summarized but still taking too many tokens) is handled by `buildLoopInput` via a
 two-phase compression:
 
 ```
@@ -275,26 +312,26 @@ conversation reaches roughly the 50th round, Phase 1 cannot bring inputTokens be
 round → Phase 2 kicks in and converts the oldest summaries to dropped.
 
 A `dropped` round produces 0 UIMessage in `buildResult`; the prefix removes it entirely. **Data is not lost** —
-`RoundSummary.offloadPath` points to a complete round dump in sandbox (`{OFFLOAD_DIR}/{taskId}.md`), and the agent can
+`RoundSummary.offloadPath` points to a complete round dump in sandbox (`{OFFLOAD_DIR_ROUND}/{taskId}.md`), and the agent can
 retrieve it via `read_file`.
 
 Dropped and summarized partitioning is recorded in a `compact_boundary` meta-role message inline in the message stream
 (see [Compaction Position — boundary marker](#compaction-position--boundary-marker)). At the next round's start,
-`prepareRoundMessages` scans backward once via `findLastCompactBoundary(messages)` to obtain the current full partition,
+`buildLoopInput` scans backward once via `findLastBoundary(messages)` to obtain the current full partition,
 then derives initial state by direct `assistantId → status` lookup.
 
-Why isn't there a corresponding round-drop at step time? stepCompactor's main job is handling R_n's interior
-accumulation (new tool output), which C5 D1 covers. The "too many old summaries" scenario is cross-round accumulation,
+Why isn't there a corresponding round-drop at step time? stepRunner's main job is handling R_n's interior
+accumulation (new tool output), which Phase 5 drop covers. The "too many old summaries" scenario is cross-round accumulation,
 naturally handled by setup-time Phase 2 at the next round's start — step-time doesn't duplicate round-level drop logic.
 
 ---
 
-## Tier C1 — Resource Dedup (Later Call Supersedes Earlier)
+## Tool dedupe — Resource Dedup (Later Call Supersedes Earlier)
 
-Within the C0-C6 ladder, C1 is the **zero-loss** tier — tools self-declare a `resourceKey`, enabling "later call on the
+Within the tool dimension, dedupe is the **zero-loss** tier — tools self-declare a `resourceKey`, enabling "later call on the
 same resource fully supersedes earlier".
 
-![Tier C1 resource dedup before / after](/docs/images/agent-compaction-cd-dedup.svg)
+![Tool dedupe before / after](/docs/images/agent-compaction-cd-dedup.svg)
 
 ### Scenario
 
@@ -307,10 +344,10 @@ step 10: read_file("auth.ts") → 5 KB raw (new version)
 ```
 
 The step-3 read result is fully obsolete, yet still occupies 5 KB and may mislead the LLM into using the old version.
-**C1, on completion of step 10, immediately replaces the step-3 entry with a placeholder** (~50 bytes, **~99%
+**dedupe, on completion of step 10, immediately replaces the step-3 entry with a placeholder** (~50 bytes, **~99%
 savings**), with zero information loss — the old version was completely superseded by the new one anyway.
 
-Compared to C2 LLM compression (5 KB → 1.5 KB ≈ 70% savings), **C1 saves ~10× more, calls no LLM**, and is an O(1)
+Compared to LLM precompact (5 KB → 1.5 KB ≈ 70% savings), **dedupe saves ~10× more, calls no LLM**, and is an O(1)
 substitution.
 
 ### Tools declare resourceKey
@@ -341,7 +378,7 @@ Different keys are treated as different resources, each deduped independently.
 
 ### Which tools participate / don't
 
-| Class           | Tool                      | C1 participates | Reason                                                                                                                  |
+| Class           | Tool                      | dedupe participates | Reason                                                                                                                  |
 | --------------- | ------------------------- | --------------- | ----------------------------------------------------------------------------------------------------------------------- |
 | Idempotent read | read_file / ls / glob     | ✓               | Same input on later call fully supersedes earlier                                                                       |
 | Query           | grep / web_search         | ✗               | Results may change as files mutate or web content updates; often subject to maxMatches truncation                       |
@@ -356,28 +393,28 @@ Different keys are treated as different resources, each deduped independently.
 ```
 tool execute returns → onToolCallFinish entry:
 
-  ① Tier C1 — resource dedup (BEFORE the new tool enters toolMap)
+  ① dedupe — resource dedup (BEFORE the new tool enters toolMap)
      newKey = config.resourceKey(toolName, input)
-     if newKey === null → skip C1
+     if newKey === null → skip dedupe
      else scan toolMap.entries():
         for each (oldId, oldPart):
            already-superseded placeholder → skip (idempotent)
            non-`tool-*` type → skip (dynamic-tool and other dynamic forms)
            oldKey = resourceKeyOf(oldTool, oldPart.input)
            if oldKey === newKey:
-              toolMap.set(oldId, { ...oldPart, output: SUPERSEDED_TOOL_OUTPUT })
+              toolMap.set(oldId, { ...oldPart, output: SUPERSEDED_PLACEHOLDER })
 
-  ② Tier C2 — LLM compression of the current tool (existing path)
-     if tokens >= PRECOMPACT_TRIGGER_TOKENS → compactor LLM → toolMap.set(thisId, ...)
+  ② precompact — LLM compression of the current tool (existing path)
+     if tokens >= TOOL_PRECOMPACT_THRESHOLD → compactor LLM → toolMap.set(thisId, ...)
 ```
 
-C1 handles **historic entries** (placeholder-ing other toolCallIds); C2 handles **the current tool** (whether this
+dedupe handles **historic entries** (placeholder-ing other toolCallIds); precompact handles **the current tool** (whether this
 toolCallId itself needs compression). They run serially as independent decisions.
 
 ### Placeholder shape
 
 ```ts
-SUPERSEDED_TOOL_OUTPUT = {
+SUPERSEDED_PLACEHOLDER = {
   superseded: true,
   text: "[Superseded by a later call with the same target. See the most recent call below.]",
 };
@@ -390,10 +427,10 @@ Replaces the ToolUIPart's `output` field, **preserving input** — the LLM still
 
 | Mechanism               | Relationship                                                                                                                                                               |
 | ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Phase R replay          | **No change** — `applyToolRestoration` applies the toolMap; if an entry is a placeholder, the prefix shows the placeholder. Effect propagates naturally.                   |
+| Phase R replay          | **No change** — `restoreFromMap` applies the toolMap; if an entry is a placeholder, the prefix shows the placeholder. Effect propagates naturally.                   |
 | HITL pause / resume     | Placeholder entries are serialized the same way as raw entries via `task.metadata.inProgressRound.toolCompactions` and restored on resume.                                 |
-| Cr primary release (C3) | No conflict — at round end the whole round folds into a RoundSummary and C1's transient state vanishes; the compaction LLM sees the `superseded` flag and skips that tool. |
-| Compaction boundary     | **Unrelated** — C1 mutates the in-memory toolMap; it does not write into boundary metadata. Boundaries record only round-level compaction.                                 |
+| round replace primary release | No conflict — at round end the whole round replaces into a RoundSummary and dedupe's transient state vanishes; the compaction LLM sees the `superseded` flag and skips that tool. |
+| Compaction boundary     | **Unrelated** — dedupe mutates the in-memory toolMap; it does not write into boundary metadata. Boundaries record only round-level compaction.                                 |
 
 ### Performance
 
@@ -403,8 +440,8 @@ Replaces the ToolUIPart's `output` field, **preserving input** — the LLM still
 
 ### Configuration
 
-`@zapvol/backend/src/agent/compaction/config.ts` defines `SUPERSEDED_TOOL_OUTPUT` as the only C1-related constant.
-There's no C1 threshold — it's a semantic decision based on `resourceKey`, independent of token volume.
+`@zapvol/backend/src/agent/compaction/config.ts` defines `SUPERSEDED_PLACEHOLDER` as the only dedupe-related constant.
+There's no dedupe threshold — it's a semantic decision based on `resourceKey`, independent of token volume.
 
 ---
 
@@ -428,8 +465,8 @@ A round corresponds to N `agent.stream()` calls — HITL pause/resume splits one
 Budget uses an explicit "survive N steps without re-triggering" parameterization:
 
 ```ts
-W_eff   = contextWindow - W_system - W_tools - W_OUTPUT
-BUFFER  = MIN_STEPS_BETWEEN_TRIGGERS × MAX_POST_PRECOMPACT_TOOL_TOKENS
+W_eff   = contextWindow - W_system - W_tools - OUTPUT_RESERVED_TOKENS
+BUFFER  = STEP_BUFFER_COUNT × POST_PRECOMPACT_TOOL_CAP
         = 5 × 8000 = 40K
 trigger = W_eff - BUFFER
 stop    = trigger - BUFFER
@@ -441,7 +478,7 @@ stop    = trigger - BUFFER
 | 1M (Sonnet 4.6 [1M] / Gemini 2.5) | 977K  | 937K    | 897K | 94%         |
 
 After each trigger, BUFFER leaves a 5 × 8K headroom — the next 5 steps stay below trigger provided each adds no more
-than one max-tool output. Changing `MIN_STEPS_BETWEEN_TRIGGERS` or `MAX_POST_PRECOMPACT_TOOL_TOKENS` recalibrates BUFFER
+than one max-tool output. Changing `STEP_BUFFER_COUNT` or `POST_PRECOMPACT_TOOL_CAP` recalibrates BUFFER
 automatically.
 
 ---
@@ -455,12 +492,12 @@ section below is the code-level zoom-in; this section is the overview.
 sequenceDiagram
     actor C as caller · task-orchestrator
     participant R as runAgentLoop
-    participant P as prepareRoundMessages · orchestrator
-    participant S as stepCompactor
+    participant P as buildLoopInput · orchestrator
+    participant S as stepRunner
     participant A as agent.stream · AI SDK
     participant F as finalizeRound · task-service
     participant D as DB / sandbox
-    participant B as background · generateRoundSummary
+    participant B as background · summarizeRound
 
     rect rgba(96, 165, 250, 0.18)
         Note over C,D: ① Round entry
@@ -468,14 +505,14 @@ sequenceDiagram
         D-->>C: messages (incl. boundary) · checkpoint
         C->>R: runAgentLoop(messages, checkpoint)
         R->>R: seed context.lastStepTotalTokens
-        R->>P: prepareRoundMessages(messages, compactionMap)
+        R->>P: buildLoopInput(messages, compactionMap)
         P->>P: splitRoundsAndTail (skip meta role)
-        P->>P: sanitizeOversizeTail (C0) · sandbox offload
-        P->>P: findLastCompactBoundary · deriveFromBoundary
+        P->>P: offloadHugeUserTexts (offload-tail) · sandbox offload
+        P->>P: findLastBoundary · deriveFromBoundary
         P->>P: applyCompressionPolicy (if &gt; trigger)
-        P-->>R: modelMessages · roundReplacements · setupCompactedRounds
-        R->>R: findLastCompactBoundary (lock prevBoundary)
-        R->>S: createStepCompactor(deps, inProgressSeed?)
+        P-->>R: modelMessages · replacements · setupDecisions
+        R->>R: findLastBoundary (lock prevBoundary)
+        R->>S: createStepRunner(deps, inProgressSeed?)
     end
 
     rect rgba(251, 191, 36, 0.18)
@@ -485,9 +522,9 @@ sequenceDiagram
             A->>S: prepareStep (before each step)
             S->>S: Phase R replay · toolMap + appliedCount
             S->>S: Phase 2 budget check
-            S->>S: C2/C3/C4 compact · C5 drop / C6 throw (per budget pressure)
+            S->>S: compact / round replace · drop / throw (per budget pressure)
             A->>A: LLM call · model response
-            A->>S: onToolCallFinish · C1 dedup + C2 compactor → toolMap
+            A->>S: onToolCallFinish · dedupe + precompact compactor → toolMap
             A->>D: offloadToolData (async raw → sandbox)
             A->>R: onStepFinish · overwrite context.lastStepTotalTokens
         end
@@ -508,7 +545,7 @@ sequenceDiagram
         Note over F,B: ④ Background async (only on natural round completion)
         F->>B: enqueue compaction.summary job
         B->>B: compactToolParts (pre-compact internal tool data)
-        B->>D: offloadRound → sandbox · OFFLOAD_DIR/taskId.md
+        B->>D: offloadRound → sandbox · OFFLOAD_DIR_ROUND/taskId.md
         B->>D: updateMessageCompaction → assistant.compression
     end
 ```
@@ -519,20 +556,20 @@ In chronological order:
 
 | #    | When                                                                | To                                                                  | Content                                                                                        | Lifetime                                     |
 | ---- | ------------------------------------------------------------------- | ------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- | -------------------------------------------- |
-| 1    | Round start C0 (sanitizeOversizeTail)                               | Sandbox `{TOOL_DATA_OFFLOAD_DIR}/{taskId}/user-input-{partKey}.txt` | User's oversized text                                                                          | Task lifetime                                |
-| 1.5  | Step C1 resource dedup (onToolCallFinish entry)                     | `stepCompactor.toolMap` (memory, **mutates existing entry**)        | Older same-resourceKey entry's `output` replaced with SUPERSEDED placeholder (input preserved) | Current runAgentLoop loop                    |
-| 2    | Step C2 sync (onToolCallFinish)                                     | `stepCompactor.toolMap` (memory)                                    | Compacted ToolUIPart                                                                           | Current runAgentLoop loop                    |
-| 3    | Step C2 async (onToolCallFinish)                                    | Sandbox `{TOOL_DATA_OFFLOAD_DIR}/{taskId}/{toolCallId}.json`        | Raw tool input/output                                                                          | Task lifetime                                |
-| 4    | Step C3/C4 (stepCompactor.apply)                                    | `roundCompaction.appliedCount` (memory)                             | Counter increment                                                                              | Current runAgentLoop loop                    |
-| 5    | Step C5 D1 (stepCompactor.apply)                                    | `stepCompactor.toolMap` (memory)                                    | Placeholder ToolPart                                                                           | Current runAgentLoop loop                    |
+| 1    | Round start offload-tail (user-input)                               | Sandbox `{OFFLOAD_DIR_TOOL}/{taskId}/user-input-{partKey}.txt` | User's oversized text                                                                          | Task lifetime                                |
+| 1.5  | Step dedupe (onToolCallFinish entry)                     | `stepRunner.toolMap` (memory, **mutates existing entry**)        | Older same-resourceKey entry's `output` replaced with SUPERSEDED placeholder (input preserved) | Current runAgentLoop loop                    |
+| 2    | Step precompact sync (onToolCallFinish)                                     | `stepRunner.toolMap` (memory)                                    | Compacted ToolUIPart                                                                           | Current runAgentLoop loop                    |
+| 3    | Step precompact async (onToolCallFinish)                                    | Sandbox `{OFFLOAD_DIR_TOOL}/{taskId}/{toolCallId}.json`        | Raw tool input/output                                                                          | Task lifetime                                |
+| 4    | Step replace (stepRunner.apply)                                    | `roundCompaction.appliedCount` (memory)                             | Counter increment                                                                              | Current runAgentLoop loop                    |
+| 5    | Step drop (stepRunner.apply)                                    | `stepRunner.toolMap` (memory)                                    | Placeholder ToolPart                                                                           | Current runAgentLoop loop                    |
 | 6    | Step onStepFinish                                                   | `context.lastStepTotalTokens` (memory, overwrite)                   | Step's measured `usage.totalTokens`                                                            | Current round                                |
 | 7    | Round end upsertAssistantMessage                                    | DB `task_message` (role=assistant)                                  | `parts` + `metadata` + `totalUsage`                                                            | Persistent                                   |
 | 8    | Round end appendCompactBoundary (if new)                            | DB `task_message` (role=meta)                                       | `CompactBoundaryMetadata` (accumulated rounds[] + triggeredBy + preTokens)                     | Persistent                                   |
 | 9    | Round end updateTaskMetadata                                        | DB `task.metadata.lastStepTotalTokens`                              | This round's final measured totalTokens                                                        | Persistent (overwrite per round)             |
 | 10   | Round end updateTaskMetadata (HITL pause)                           | DB `task.metadata.inProgressRound`                                  | `toolCompactions` + `activatedExtraRounds`                                                     | Until round completes / cleared              |
-| 10.5 | Round end updateTaskMetadata (natural complete + toolMap non-empty) | DB `task.metadata.lastRoundToolMap`                                 | `assistantId` + `toolCompactions` (Path A cross-round Ct carryover)                            | Until next round's Cr is ready / overwritten |
-| 11   | Background offloadRound                                             | Sandbox `{OFFLOAD_DIR}/{taskId}.md`                                 | Complete round content                                                                         | Task lifetime                                |
-| 12   | Background generateRoundSummary complete                            | DB `assistant_message.compression` (jsonb col)                      | `MessageCompaction` (roundSummary + offloadPath + tokens)                                      | Persistent                                   |
+| 10.5 | Round end updateTaskMetadata (natural complete + toolMap non-empty) | DB `task.metadata.lastRoundToolMap`                                 | `assistantId` + `toolCompactions` (Path A cross-round tool compact carryover)                            | Until next round's round summary is ready / overwritten |
+| 11   | Background offloadRound                                             | Sandbox `{OFFLOAD_DIR_ROUND}/{taskId}.md`                                 | Complete round content                                                                         | Task lifetime                                |
+| 12   | Background summarizeRound complete                            | DB `assistant_message.compression` (jsonb col)                      | `MessageCompaction` (roundSummary + offloadPath + tokens)                                      | Persistent                                   |
 
 ### Consumption in the Next Round
 
@@ -540,11 +577,11 @@ How these persisted artifacts are consumed at the next round's start:
 
 | Field                                                            | Consumer                                                                       | Usage                                                                                          |
 | ---------------------------------------------------------------- | ------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------- |
-| `task_message` role=meta (boundary)                              | `prepareRoundMessages` → `findLastCompactBoundary`                             | Derives prefix shape (assistantId → status lookup)                                             |
-| `task_message.compression` (per assistant row) → `compactionMap` | `prepareRoundMessages` → `buildResult`                                         | Use RoundSummary text to replace raw assistant                                                 |
+| `task_message` role=meta (boundary)                              | `buildLoopInput` → `findLastBoundary`                             | Derives prefix shape (assistantId → status lookup)                                             |
+| `task_message.compression` (per assistant row) → `compactionMap` | `buildLoopInput` → `buildResult`                                         | Use RoundSummary text to replace raw assistant                                                 |
 | `task.metadata.lastStepTotalTokens`                              | `runAgentLoop` → seed `context.lastStepTotalTokens`                            | One of two anchors for next round's `inputTokens` estimation (carries system + tools overhead) |
-| `task.metadata.inProgressRound`                                  | `createStepCompactor` (`inProgressSeed` param, highest priority)               | HITL resume rebuilds toolMap + appliedCount (within-round continuity)                          |
-| `task.metadata.lastRoundToolMap`                                 | `prepareRoundMessages` applies to prefix + `createStepCompactor` seed (Path A) | Cross-round Ct carryover: race fallback when previous Cr isn't ready                           |
+| `task.metadata.inProgressRound`                                  | `createStepRunner` (`inProgressSeed` param, highest priority)               | HITL resume rebuilds toolMap + appliedCount (within-round continuity)                          |
+| `task.metadata.lastRoundToolMap`                                 | `buildLoopInput` applies to prefix + `createStepRunner` seed (Path A) | Cross-round tool compact carryover: race fallback when previous round summary isn't ready                           |
 | Sandbox `{toolCallId}.json` / `{taskId}.md`                      | Agent's own `read_file` tool calls                                             | Recover dropped or summarized originals                                                        |
 
 Note: sandbox files **do not participate in replay** (replay sources are the in-memory toolMap + DB compactionMap). The
@@ -556,24 +593,24 @@ sandbox is an "agent-readable" side channel only. All replay data sources live i
 
 | Entry                  | Trigger               | File                  |
 | ---------------------- | --------------------- | --------------------- |
-| `prepareRoundMessages` | Round start, one-shot | `orchestrator.ts`     |
-| `stepCompactor.apply`  | Every prepareStep     | `step-compactor.ts`   |
+| `buildLoopInput` | Round start, one-shot | `loop-input.ts`     |
+| `stepRunner.apply`  | Every prepareStep     | `runner.ts`   |
 | `onToolCallFinish`     | Each tool completion  | `tool-precompact.ts`  |
-| `generateRoundSummary` | Round end, background | `round-precompact.ts` |
+| `summarizeRound` | Round end, background | `round-summarize.ts` |
 
-### `prepareRoundMessages` — round start
+### `buildLoopInput` — round start
 
 ```
 splitRoundsAndTail(messages)
    skips role="meta" boundary messages
    → { rounds: [R_1..R_n-1], tail: [U_n] }
 ↓
-sanitizeOversizeTail(tail, trigger × TAIL_CEILING_RATIO)               // C0
+offloadHugeUserTexts(tail, trigger × TAIL_OFFLOAD_RATIO)              // offload-tail
 ↓
-findLastCompactBoundary(messages)                                      // reverse scan once
+findLastBoundary(messages)                                      // reverse scan once
    → CompactBoundaryMetadata | null
 ↓
-effectiveLastRoundToolMap = checkpoint.lastRoundToolMap (if Cr not ready)
+effectiveLastRoundToolMap = checkpoint.lastRoundToolMap (if round summary not ready)
                           | undefined (if compactionMap[assistantId].roundSummary already ready)
 ↓
 buildResult(rounds, deriveFromBoundary, ..., effectiveLastRoundToolMap)  // apply toolMap to matching round's prefix
@@ -596,17 +633,17 @@ if inputTokens > trigger:
    ├── dropped round: ∅                     (0 UIMessage)
    └── raw round:     [U_raw, A_raw_maybe_with_Ct]  (2 UIMessage)
                       + apply lastRoundToolMap to assistant.parts if assistantId matches
-                      + push RoundReplacement to Cr precompute pool
-                      + K_RECENT-protected rounds also pushed (protectedFromIndex marks the boundary))
+                      + push RoundReplacement to round replacement precompute pool
+                      + K_RECENT-protected rounds also pushed (protectedStart marks the boundary))
 ↓
 toModelMessages(uiMessages)
 ```
 
-R\_{n-1} enters the new round's prefix in Ct-compacted shape if `lastRoundToolMap` applies (Path A — race fallback when
-its RoundSummary isn't yet ready); otherwise raw. If still over trigger, stepCompactor's C3/C4 folds it during step
-time. See [Path A — Cross-round Ct carryover](#path-a--cross-round-ct-carryover).
+R\_{n-1} enters the new round's prefix in tool-compacted shape if `lastRoundToolMap` applies (Path A — race fallback when
+its RoundSummary isn't yet ready); otherwise raw. If still over trigger, stepRunner's replace path acts on it during step
+time. See [Path A — Cross-round tool compact carryover](#path-a--cross-round-tool-compact-carryover).
 
-### `stepCompactor.apply` — per-step
+### `stepRunner.apply` — per-step
 
 ```
 Phase 0 fast path
@@ -614,44 +651,50 @@ Phase 0 fast path
 
 Phase 1 Replay (byte-identical reconstruction of previous step's end state)
    ui = toUIMessages(allMessages)
-   ui = applyRoundReplacements(ui, replacements, activatedExtraRounds)
-   uiPending = applyToolRestoration(uiPending, toolMap)              // in-memory Map
+   ui = replaceRounds(ui, replacements, activatedExtraRounds)
+   uiPending = restoreFromMap(uiPending, toolMap)              // in-memory Map
 
 Phase 2 Budget
    currentTokens = lastStepTotalTokens + tokens(tail-after-assistant)
    if < trigger → return replayed result
 
-Phase 3 Ct  compactTools
+Phase 3 Compact  compactTools
    trigger drives the protection ratio, stop is the hysteresis stop threshold
-   oldest-first → planToolCompaction → LLM compactor → write toolMap
+   oldest-first → planToolPrecompactState → LLM compactor → write toolMap
 
-Phase 4 Cr C3  primary release
-   while appliedCount < protectedFromIndex && tokens > stop:
+Phase 4 Round replace primary release
+   while appliedCount < protectedStart && tokens > stop:
      tokens -= replacement.tokenReduction
      appliedCount++
 
-Phase 4.5 Cr C4  K_RECENT downgrade
-   if tokens > stop && appliedCount < length:
-     extend up to length, activating K_RECENT rounds
-     deps.addReminder("[Context degraded] Recent round(s) R_n folded ...")
+Phase 4.5 Degrade K_RECENT downgrade — two levels
+   if tokens > stop && applied < replacements.length:
+     if tokens <= trigger:    # soft warning: drop tier still has headroom
+       addReminder("[Budget tight] ...")  // once per round, in-memory state.softWarningSent prevents repeat
+     else:                     # hard degrade: tokens > trigger, actually replace the K_RECENT round
+       activateMoreReplacements(maxIndex = replacements.length)
+       // no reminder — RunSummary (with offloadPath) is already in the prefix; notifying the model would be redundant meta-narration
 
-Phase 5 D1  dropTools
+Phase 5 Drop  dropTools
    if tokens > trigger:
      drop oldest tool as placeholder, write toolMap
 
-Phase 6 D2
+Phase 6 Throw
    if tokens > trigger: throw ContextLengthError(currentTokens, trigger, stop)
 ```
 
-A `cache.loop_compaction_event` log fires on every C3/C4/C5 trigger. `stepsSinceLastTrigger` is the core metric for
-BUFFER sizing — target ≥ 5.
+A `cache.loop_compaction_event` log fires on every round replace / drop trigger. `stepsSinceLastTrigger` is the core metric for BUFFER sizing — target ≥ 5.
 
-### `onToolCallFinish` — per-tool precompact (C2)
+**Soft warning vs hard degrade in Phase 4.5** — round replacement a K_RECENT round is irreversible and shifts the mid-prefix cache breakpoint (cost ~1.25× the saved tokens). When `currentTokens` is still far from `trigger`, it's not worth disturbing K_RECENT; let the agent finish naturally or let Phase 5 drop tier handle it (drop loses tool detail across many rounds; replace loses an entire round — when the choice can be avoided, pick the path with higher information retention). Only when `> trigger` (entering drop territory) is the K_RECENT round actually replaced.
+
+The soft-warning idempotency lives **only in stepRunner memory** (`state.softWarningSent`); it is **not** persisted across HITL pause/resume. On resume, if budget is still tight, the warning fires once more — by design: during a HITL pause the user may have edited messages or added new instructions, so giving the model a fresh budget signal on resume is the correct decision input (cost: ~60 tokens). Single-step idempotency within a turn is enforced by stepRunnerState mutation.
+
+### `onToolCallFinish` — per-tool precompact (tool / precompute)
 
 ```
 Tool execute returns → estimate { input, output } tokens
 ↓
-tokens < PRECOMPACT_TRIGGER_TOKENS (2500) → skip
+tokens < TOOL_PRECOMPACT_THRESHOLD (2500) → skip
 ↓
 toolMap.has(toolCallId) → skip (idempotent; HITL resume's seed entries are not re-pressed)
 ↓
@@ -667,25 +710,35 @@ buildCompactedToolPart → toolMap.set(toolCallId, compactedPart)     // synchro
 The synchronous `toolMap.set` is the Phase R data source; the async `offloadToolData` is only for `read_file` recovery.
 Separating the two write paths avoids a race between fire-and-forget sandbox writes and the next step's replay.
 
-### `generateRoundSummary` — round end, background
+### `summarizeRound` — round end, background
 
 ```
 finalizeRound
    if awaitingHitl: write task.metadata.inProgressRound, skip enqueue
-   else: clear inProgressRound, enqueue generateRoundSummary
+   else: clear inProgressRound, enqueue summarizeRound
 ↓
-generateRoundSummary (background)
+summarizeRound (background, never returns null)
    compactToolParts(assistant)              // pre-compact internal tool data
    offloadRound(complete round → sandbox)
-   tryStructuredWithFallback                // compaction LLM extracts RoundSummary (JSON schema)
+   extractSummary(messages)
+     ├── tryStructuredWithFallback         // primary + fallback compaction LLM extract RoundSummary
+     └── both fail → buildHeuristicSummary  // deterministic heuristic fallback (no LLM)
    write assistant.metadata.MessageCompaction = {
      roundSummary: { results, fileChanges, facts, keyDecisions },
      originalTokens, summaryTokens, offloadPath
    }
 ```
 
-The next round's `prepareRoundMessages` reads MessageCompaction from DB and decides whether to convert that round to
-summary.
+The next round's `buildLoopInput` reads MessageCompaction from DB and decides whether to convert that round to summary.
+
+**Heuristic fallback** (`buildHeuristicSummary`): fires when both primary and fallback compaction LLMs fail. Mechanically extracts from the ModelMessage structure:
+
+- `tool-call.toolName` → `results[]` (`Executed N tool calls across M distinct tools: ...`)
+- `tool-call.input.path` → `fileChanges[]` (marked `touched (heuristic; details lost)`)
+- short text parts → `keyDecisions[]`
+- `tool-result.error-text` → `facts[]`
+
+Outputs ~200–400 tokens — far less than raw, quality well below LLM, but guarantees `MessageCompaction.summaryTokens` is always populated. **This is the resilience guarantee for the round-replace path — when the compaction LLM is fully down, K_RECENT can still be replaced once breached, avoiding a context-overflow throw.**
 
 ---
 
@@ -695,10 +748,10 @@ Each compaction decision lives at the layer matching its lifetime.
 
 ### Cross-step (loop interior, ms scale)
 
-Data source is stepCompactor's closure memory.
+Data source is stepRunner's closure memory.
 
 ```ts
-toolCompaction.compactedParts: Map<toolCallId, ToolPart>
+toolCompaction.byCallId: Map<toolCallId, ToolPart>
 roundCompaction.appliedCount: number
 ```
 
@@ -717,7 +770,7 @@ inProgressRound: {
 ```
 
 `finalizeRound` writes this when `awaitingHitl` is true; round completion clears it. The HITL resume call seeds the new
-stepCompactor closure from this field.
+stepRunner closure from this field.
 
 ### Cross-round (minutes to days)
 
@@ -729,54 +782,54 @@ quickly compare what crosses rounds vs what doesn't:
 Data source is DB:
 
 - **`task_message` rows with role="meta" and `compact_boundary` subtype** — the sole authoritative source of compaction
-  position; accumulated partition (`rounds[] = { assistantId, status, tokens }`). `findLastCompactBoundary` scans
+  position; accumulated partition (`rounds[] = { assistantId, status, tokens }`). `findLastBoundary` scans
   backward once to retrieve the full state.
-- `assistant_message.metadata.compaction.roundSummary` — Cr canonical record (summary text storage; the boundary
+- `assistant_message.metadata.compaction.roundSummary` — round summary canonical record (summary text storage; the boundary
   references it via `assistantId`).
 - `task.metadata.lastStepTotalTokens` — token budget estimation anchor (carries `system + tools` overhead).
-- `task.metadata.lastRoundToolMap` — **Path A cross-round Ct carryover**: present when the most recent round's
-  RoundSummary is not yet ready; carries the Ct-compacted ToolPart map from that round.
+- `task.metadata.lastRoundToolMap` — **Path A cross-round tool compact carryover**: present when the most recent round's
+  RoundSummary is not yet ready; carries the tool-compacted ToolPart map from that round.
 
-`prepareRoundMessages` performs a single reverse scan for the boundary, then derives round prefix shape directly via
+`buildLoopInput` performs a single reverse scan for the boundary, then derives round prefix shape directly via
 `assistantId → status` lookup. When a round end adds new compaction, `finalizeRound` appends a new accumulating boundary
 (see [Compaction Position — boundary marker](#compaction-position--boundary-marker)).
 
 The sandbox holds only raw tool data (`{toolCallId}.json`) and complete round dumps (`{taskId}.md`) for agent
 `read_file` recovery. It does not participate in replay. All replay data sources live in memory or DB.
 
-### Path A — Cross-round Ct carryover
+### Path A — Cross-round tool compact carryover
 
-Round end fires `generateRoundSummary` as an async background job (LLM 5-30s). If the user sends R\_{n+1} immediately
-after R_n completes (race condition), R_n's RoundSummary may not be ready at the next round start — the Cr path is
+Round end fires `summarizeRound` as an async background job (LLM 5-30s). If the user sends R\_{n+1} immediately
+after R_n completes (race condition), R_n's RoundSummary may not be ready at the next round start — the round summary path is
 unavailable.
 
 The cost of not carrying state forward is **information loss**:
 
 - R_n's raw tool calls enter the prefix in raw form
-- If token usage exceeds trigger and K_RECENT protection is breached → only D1 whole-round drop remains
+- If token usage exceeds trigger and K_RECENT protection is breached → only the drop tier remains
 - **The user's most recent instruction / agent's freshly-discovered facts are lost**
 
-`lastRoundToolMap` persists the previous round's Ct toolMap to `task.metadata`, and R\_{n+1} startup applies it at two
+`lastRoundToolMap` persists the previous round&apos;s tool compact toolMap to `task.metadata`, and R\_{n+1} startup applies it at two
 layers:
 
-1. **`prepareRoundMessages` prefix construction**: apply toolMap to R_n's assistant.parts → R_n enters the prefix in
-   Ct-compacted shape (each tool output replaced by its compressed placeholder)
-2. **`createStepCompactor` seed**: feed the toolMap to stepCompactor so step replay also reflects the compacted shape
+1. **`buildLoopInput` prefix construction**: apply toolMap to R_n's assistant.parts → R_n enters the prefix in
+   tool-compacted shape (each tool output replaced by its compressed placeholder)
+2. **`createStepRunner` seed**: feed the toolMap to stepRunner so step replay also reflects the compacted shape
 
-R\_{n+1}'s one-shot decision (made only inside prepareRoundMessages, never switched within the round):
+R\_{n+1}'s one-shot decision (made only inside buildLoopInput, never switched within the round):
 
 ```
 if compactionMap[R_n].roundSummary ready:
-    use Cr (replace whole round with summary), discard toolMap
+    use round summary (replace whole round with summary), discard toolMap
     → lastRoundToolMap entries' toolCallIds don't exist in the new prefix, auto-invalidated
 elif lastRoundToolMap present:
-    use Ct (apply toolMap to R_n.assistant.parts)
+    use tool compact (apply toolMap to R_n.assistant.parts)
     → information quality degrades, not lost
 else:
-    raw enters the prefix (R_n had no large tools, or no Ct compaction)
+    raw enters the prefix (R_n had no large tools, or no tool compact compaction)
 ```
 
-**At most 1 round accumulates**: R*{n+1}'s `finalizeRound` overwrites R_n's entry with its own toolMap; if R_n's Cr is
+**At most 1 round accumulates**: R*{n+1}'s `finalizeRound` overwrites R_n's entry with its own toolMap; if R_n's round summary is
 ready at R*{n+1} startup it's cleared (no stale entries retained).
 
 Detailed in `.claude/design/compaction-cross-round-walkthrough.md` §6-§9.
@@ -800,7 +853,7 @@ Neither value alone is sufficient — take the max as a safety floor:
   R_n end's compacted state (not the current prefix)
 
 The old formula `lastStepTotalTokens + estimateTokens(tail)` used alone underestimates cross-round (messages are raw but
-the number reflects compacted state, ~30K drift) — this is the root cause of K_RECENT protection being breached by D1 in
+the number reflects compacted state, ~30K drift) — this is the root cause of K_RECENT protection being breached by drop in
 race B/C (see walkthrough §1.5).
 
 ---
@@ -830,13 +883,13 @@ naming confusion.
     originalTokens: number,
     summaryTokens: number,
   }>,
-  triggeredBy: "setup" | "C3" | "C4" | "C5",
+  triggeredBy: "setup" | "round_replace" | "k_recent" | "drop",
   preTokens: number,                 // input tokens at trigger time (observation only)
 }
 ```
 
 `rounds[]` is **accumulative**, not delta — every boundary contains all previously recorded rounds plus this round's
-additions. `prepareRoundMessages` only reads the most recent one; no history merge needed.
+additions. `buildLoopInput` only reads the most recent one; no history merge needed.
 
 ### When to write
 
@@ -845,14 +898,14 @@ compared to the previous boundary. Predicate:
 
 ```
 prevCount    = prevBoundary?.rounds.length ?? 0
-currentCount = setupCompactedRounds.summarized.length
-             + setupCompactedRounds.dropped.length
-             + stepCompactor.activatedRoundReplacements.length
+currentCount = setupDecisions.summarized.length
+             + setupDecisions.dropped.length
+             + stepRunner.activatedReplacements.length
 
 currentCount > prevCount → repo.appendCompactBoundary(...)
 ```
 
-Step-time C3/C4/C5 decisions do not immediately write a boundary — they are transient within-round state. Persistence
+Step-time round replace / drop decisions do not immediately write a boundary — they are transient within-round state. Persistence
 consolidates at natural round completion or HITL pause.
 
 ### Which nodes shape newBoundary
@@ -865,7 +918,7 @@ consolidates at natural round completion or HITL pause.
    prevBoundary.rounds[]            ← Source 1: the previously written boundary
               │
               ▼  Used as the lookup table in deriveFromBoundary
-   prepareRoundMessages:
+   buildLoopInput:
      deriveFromBoundary → initial roundStatus (boundary's recorded rounds get summary/dropped)
               │
               ▼  Source 2: setup phase appends (if inputTokens > trigger)
@@ -874,17 +927,17 @@ consolidates at natural round completion or HITL pause.
        Phase 2: summary → dropped appended (long-conversation fallback)
               │
               ▼  tallyStatus produces
-     setupCompactedRounds.{summarized: string[], dropped: string[]}
+     setupDecisions.{summarized: string[], dropped: string[]}
 
-   (round enters step loop — multiple steps, Cr may activate multiple times)
+   (round enters step loop — multiple steps, round summary may activate multiple times)
               │
-              ▼  Source 3: step time, appended inside stepCompactor
-   stepCompactor.apply runs repeatedly, within which:
-     Phase 4 C3: activate non-protected round replacement → appliedCount++
-     Phase 4.5 C4: same (K_RECENT-protected replacements)
+              ▼  Source 3: step time, appended inside stepRunner
+   stepRunner.apply runs repeatedly, within which:
+     Phase 4 Round replace: activate non-protected round replacement → appliedCount++
+     Phase 4.5 K_RECENT: same (K_RECENT-protected replacements)
               │
               ▼  step loop closes
-     stepCompactor.activatedRoundReplacements ← [r1, r2, ...]
+     stepRunner.activatedReplacements ← [r1, r2, ...]
               │
               ▼  round end
    captureCheckpoint → buildNewBoundary:
@@ -899,8 +952,8 @@ consolidates at natural round completion or HITL pause.
 | Source                                        | When produced                             | Position in newBoundary.rounds[]                   |
 | --------------------------------------------- | ----------------------------------------- | -------------------------------------------------- |
 | 1. `prevBoundary.rounds[]`                    | Previous round end                        | Full prefix (restored via deriveFromBoundary)      |
-| 2. `setupCompactedRounds` (Phase 1/2 appends) | This round's `prepareRoundMessages` entry | Appended after 1 (same dropped → summarized order) |
-| 3. `stepCompactor.activatedRoundReplacements` | This round's step loop (C3/C4 triggers)   | Appended after 2                                   |
+| 2. `setupDecisions` (Phase 1/2 appends) | This round's `buildLoopInput` entry | Appended after 1 (same dropped → summarized order) |
+| 3. `stepRunner.activatedReplacements` | This round's step loop (round replace / k_recent triggers)   | Appended after 2                                   |
 
 **Key invariant**: round indices across the three sources are strictly increasing — never roll back. Setup-phase rounds
 have indices > prev-boundary rounds (which got handled first); step-time rounds have indices > setup-phase rounds (since
@@ -962,12 +1015,12 @@ When debugging "why didn't this message appear in the LLM context", the boundary
 
 | Position                               | Expected reads                    | Placement condition                                                                          | Long loop (20 step) | Short loop (2 step) | 1-step round |
 | -------------------------------------- | --------------------------------- | -------------------------------------------------------------------------------------------- | ------------------- | ------------------- | ------------ |
-| `mid-prefix` (`compactedPrefixEnd`)    | Every step in loop                | `stepIndex >= 1 && extraBreakpointAt >= 0`                                                   | N≈19                | N≈1                 | N=0          |
+| `mid-prefix` (`stablePrefixEnd`)    | Every step in loop                | `stepIndex >= 1 && extraBreakpointAt >= 0`                                                   | N≈19                | N≈1                 | N=0          |
 | `last_user`                            | Multi-step ReAct reads            | `hasToolUse` (scan messages)                                                                 | N≈19                | N≈1                 | N=0          |
-| Double breakpoint (C3/C4 trigger step) | Old cache still alive, hit-on-old | `stepIndex >= 1` && both breakpoints valid && `priorExtraBreakpointAt !== extraBreakpointAt` | near-zero cost      | —                   | —            |
+| Double breakpoint (round replace / k_recent trigger step) | Old cache still alive, hit-on-old | `stepIndex >= 1` && both breakpoints valid && `priorExtraBreakpointAt !== extraBreakpointAt` | near-zero cost      | —                   | —            |
 | `last_message`                         | N≈1 borderline negative ROI       | Skipped by default                                                                           | —                   | —                   | —            |
 
-Double breakpoint handles cache breakpoint drift. On the step where C3/C4 triggers and `extraBreakpointAt` moves to a
+Double breakpoint handles cache breakpoint drift. On the step where round replace / k_recent triggers and `extraBreakpointAt` moves to a
 new position, both the old and new positions are marked. The old cache is still alive so this step still hits the old
 breakpoint; the new one warms the next step. Markers do not trigger duplicate writes, so the cost is close to zero.
 Exact predicate (`applyCacheControl`): `stepIndex >= 1` AND both `extraBreakpointAt` / `priorExtraBreakpointAt` are
@@ -992,28 +1045,28 @@ A single round can span multiple `agent.stream()` loops — each HITL pause is a
               │                       │
               ↓                       ↓
    write inProgressRound to DB     clear inProgressRound
-   skip enqueue round summary      enqueue generateRoundSummary
+   skip enqueue round summary      enqueue summarizeRound
               │                       │
    wait for user → new runAgentLoop  next round
               ↓
    Loop K+1 start:
-   inProgressRound seeds stepCompactor closure
+   inProgressRound seeds stepRunner closure
    (toolMap + activatedExtraRounds reconstructed)
 ```
 
 `splitRoundsAndTail` treats A_n with an `input-available` tool as a complete assistant; R_n appears at the end of
-`rounds[]`, and `K_RECENT_ROUNDS_RAW=1` auto-protects R_n. During HITL pause R_n has no RoundSummary —
-`generateRoundSummary` runs only on natural round completion, pause skips it — so even removing K_RECENT would not allow
-Cr to fold it. K_RECENT here is redundant defense, kept for semantic clarity.
+`rounds[]`, and `PROTECTED_RECENT_ROUNDS=1` auto-protects R_n. During HITL pause R_n has no RoundSummary —
+`summarizeRound` runs only on natural round completion, pause skips it — so even removing K_RECENT would not allow
+round replace to handle it. K_RECENT here is redundant defense, kept for semantic clarity.
 
 ### Decision Matrix
 
-| Scenario                         | rounds[]                             | K_RECENT protects | Cr candidates                     | Fallback                     |
+| Scenario                         | rounds[]                             | K_RECENT protects | replacement candidates                     | Fallback                     |
 | -------------------------------- | ------------------------------------ | ----------------- | --------------------------------- | ---------------------------- |
-| R_1 first round (no prior round) | `[]`                                 | none              | empty                             | C2 + C5 + throw              |
-| R_1 HITL resume (no prior)       | `[{U_1, A_1_partial}]`               | R_1               | empty (R_1 has no summary)        | inProgressRound + D1 + throw |
-| R_n normal start (n ≥ 2)         | `[R_1..R_{n-1}]`, tail=[U_n]         | R\_{n-1}          | R*1..R*{n-2} (C3) + R\_{n-1} (C4) | Cr activation or D1          |
-| R_n HITL resume (n ≥ 2)          | `[R_1..R_{n-1}, {U_n, A_n_partial}]` | R_n               | R*1..R*{n-2} (C3) + R\_{n-1} (C4) | inProgressRound + Cr         |
+| R_1 first round (no prior round) | `[]`                                 | none              | empty                             | precompact + drop + throw              |
+| R_1 HITL resume (no prior)       | `[{U_1, A_1_partial}]`               | R_1               | empty (R_1 has no summary)        | inProgressRound + drop + throw |
+| R_n normal start (n ≥ 2)         | `[R_1..R_{n-1}]`, tail=[U_n]         | R\_{n-1}          | R*1..R*{n-2} (replace) + R\_{n-1} (k_recent) | round replacement activation or drop          |
+| R_n HITL resume (n ≥ 2)          | `[R_1..R_{n-1}, {U_n, A_n_partial}]` | R_n               | R*1..R*{n-2} (replace) + R\_{n-1} (k_recent) | inProgressRound + round replacement         |
 
 ---
 
@@ -1023,22 +1076,22 @@ Cr to fold it. K_RECENT here is redundant defense, kept for semantic clarity.
 
 | Constant                          | Default                | Meaning                                                                   |
 | --------------------------------- | ---------------------- | ------------------------------------------------------------------------- |
-| `MIN_STEPS_BETWEEN_TRIGGERS`      | 5                      | Design target: N steps without re-triggering after each trigger           |
-| `MAX_POST_PRECOMPACT_TOOL_TOKENS` | 8_000                  | Single-tool size ceiling after onToolCallFinish precompact                |
-| `W_OUTPUT`                        | 8_000                  | Output budget reserved per round start                                    |
-| `K_RECENT_ROUNDS_RAW`             | 1                      | Most recent N completed rounds skipped at setup-phase Cr                  |
-| `ROUND_UI_SPAN`                   | 2                      | A round occupies 2 UIMessage rows (U+A)                                   |
-| `TOOL_TARGET_TOKENS`              | 1_500                  | Ct compressed-tool target token count                                     |
-| `TOOL_MIN_TOKENS`                 | 4_500                  | Ct candidate min size (3× target ROI threshold)                           |
-| `TOOL_TRUNCATE_TOKENS`            | 250                    | Ct hint.budget; size guard threshold rawTokens ≥ × 1.2                    |
-| `TOOL_KEEP_BUDGET_RATIO`          | 0.3                    | Ct volume protection: tail tools within `trigger × this` exempt           |
-| `TOOL_HARD_CEILING_RATIO`         | 0.5                    | Ct hard ceiling: single tool > `trigger × this` forced into candidate set |
-| `PRECOMPACT_TRIGGER_TOKENS`       | 2_500                  | C2 onToolCallFinish trigger threshold                                     |
-| `ROUND_TARGET_TOKENS`             | 3_000                  | Cr round-summary target token count                                       |
-| `ROUND_TOOL_OUTPUT_TOKENS`        | 500                    | Cr internal tool size guard                                               |
-| `TAIL_CEILING_RATIO`              | 0.5                    | C0 user tail text > `trigger × this` → file                               |
-| `OFFLOAD_DIR`                     | `conversation_history` | Sandbox path for complete round dumps                                     |
-| `TOOL_DATA_OFFLOAD_DIR`           | `compacted_outputs`    | Sandbox path for tool raw and oversized user input                        |
+| `STEP_BUFFER_COUNT`      | 5                      | Design target: N steps without re-triggering after each trigger           |
+| `POST_PRECOMPACT_TOOL_CAP` | 8_000                  | Single-tool size ceiling after onToolCallFinish precompact                |
+| `OUTPUT_RESERVED_TOKENS`                        | 8_000                  | Output budget reserved per round start                                    |
+| `PROTECTED_RECENT_ROUNDS`             | 1                      | Most recent N completed rounds skipped at setup-phase round summary                  |
+| `MESSAGES_PER_ROUND`                   | 2                      | A round occupies 2 UIMessage rows (U+A)                                   |
+| `TOOL_COMPACT_TARGET`              | 1_500                  | Tool-compact compressed-tool target token count                                     |
+| `TOOL_COMPACT_MIN`                 | 4_500                  | Tool-compact candidate min size (3× target ROI threshold)                           |
+| `TOOL_TRUNCATE_BUDGET`            | 250                    | Tool-compact hint.budget; size guard threshold rawTokens ≥ × 1.2                    |
+| `TOOL_PROTECT_RATIO`          | 0.3                    | Tool-compact volume protection: tail tools within `trigger × this` exempt           |
+| `TOOL_HARD_CEILING_RATIO`         | 0.5                    | Tool-compact hard ceiling: single tool > `trigger × this` forced into candidate set |
+| `TOOL_PRECOMPACT_THRESHOLD`       | 2_500                  | per-tool precompact trigger threshold                                     |
+| `ROUND_SUMMARY_TARGET`             | 3_000                  | Round-summary target token count                                       |
+| `ROUND_TOOL_COMPACT_THRESHOLD`        | 500                    | Round summary internal tool size guard                                               |
+| `TAIL_OFFLOAD_RATIO`              | 0.5                    | user-input offload tail text > `trigger × this` → file                               |
+| `OFFLOAD_DIR_ROUND`                     | `conversation_history` | Sandbox path for complete round dumps                                     |
+| `OFFLOAD_DIR_TOOL`           | `compacted_outputs`    | Sandbox path for tool raw and oversized user input                        |
 
 ---
 
@@ -1057,7 +1110,7 @@ Cr to fold it. K_RECENT here is redundant defense, kept for semantic clarity.
     originalTokens: number,
     summaryTokens: number,
   }>,
-  triggeredBy: "setup" | "C3" | "C4" | "C5",
+  triggeredBy: "setup" | "round_replace" | "k_recent" | "drop",
   preTokens: number,
 }
 ```
@@ -1071,7 +1124,7 @@ Cr to fold it. K_RECENT here is redundant defense, kept for semantic clarity.
     toolCompactions: Record<string, unknown>,
     activatedExtraRounds: number,
   },
-  lastRoundToolMap?: {                   // Path A cross-round Ct carryover (previous Cr not yet ready)
+  lastRoundToolMap?: {                   // Path A cross-round tool compact carryover (previous round summary not yet ready)
     assistantId: string,                 // matches some round's assistantId in the prefix
     toolCompactions: Record<string, unknown>,  // previous round's serialized toolMap
   },
@@ -1082,7 +1135,7 @@ The three fields have mutually-exclusive semantics:
 
 - `inProgressRound`: HITL pause/resume continuity within the same round (current round unfinished)
 - `lastRoundToolMap`: previous round complete, but RoundSummary not yet generated → R\_{n+1} race fallback
-- Neither present: cold start / previous round wound down cleanly (Cr is ready)
+- Neither present: cold start / previous round wound down cleanly (round summary is ready)
 
 `assistant_message.metadata.compaction` (`MessageCompaction`, `@zapvol/common`):
 
@@ -1105,192 +1158,89 @@ Clean field separation: **boundary messages** record compaction position; **Mess
 
 ---
 
-## Compaction Audit — `compaction_production` + `compaction_application`
-
-The five states above (messages / boundary / compactionMap / task.metadata / sandbox) are **runtime data required by hot
-path**. To **observe / tune / monitor** compaction behavior (race B frequency, Ct vs Cr trigger distribution, artifact
-reuse count, raw vs compacted diff), an independent **audit layer** is needed.
-
-Two independent audit tables, 1:N relation, append-only, **fully decoupled from hot path** (fire-and-forget, failure
-does not block main flow):
-
-| Table                    | Purpose                                                                                                                                                       | Written by                                                            |
-| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------- |
-| `compaction_production`  | Records compaction-artifact creation events: C2 Ct LLM precompact / C1 dedup placeholder / D1 drop placeholder / Cr round summary                             | `onToolCallFinish` / `stepCompactor` Phase 5 / `generateRoundSummary` |
-| `compaction_application` | Records when an artifact is applied to a prefix: setup phase decisions (setup_cr / setup_dropped / setup_path_a_ct) + stepCompactor Phase 4/4.5/5 activations | `prepareRoundMessages` / `stepCompactor.apply`                        |
-
-**One production can be applied N times** (a C2 artifact is applied during Phase R replay in every subsequent step — but
-**Phase R replay does NOT record application** because it's "continuation of past decision", not a new action).
-
-**Core fields** (see `packages/common/src/types/compaction-audit.ts`):
-
-```ts
-// compaction_production
-{
-  id, task_id, assistant_id,
-  production_type: 'ct_llm_precompact' | 'cd_dedup_supersede' | 'd1_drop_placeholder' | 'cr_round_summary',
-  triggered_by: 'onToolCallFinish' | 'stepCompactor' | 'generateRoundSummary',
-  raw_data_ref: { type: 'sandbox' | 'message', path? | messageId? },  // reference, not a copy
-  raw_size_bytes, compacted_size_bytes,
-  compacted_data: JSONB,                                              // inline compacted content (< 5K typically)
-  tool_call_id, tool_name, metadata,
-  created_at,
-}
-
-// compaction_application
-{
-  id, task_id, assistant_id,
-  application_type: 'setup_cr' | 'setup_dropped' | 'setup_path_a_ct'
-                  | 'step_cr_activate' | 'step_d1_apply',
-  triggered_by: 'prepareRoundMessages' | 'stepCompactor',
-  step_index, phase, seq_in_step,            // time-series coordinates
-  production_id,                              // FK, nullable (some applications don't point to one production)
-  tokens_before, tokens_after,
-  metadata, applied_at,
-}
-```
-
-### Typical queries
-
-```sql
--- 1. Full compaction history for task X (production + application)
-SELECT * FROM compaction_production WHERE task_id = 'X' ORDER BY created_at;
-SELECT * FROM compaction_application WHERE task_id = 'X' ORDER BY applied_at;
-
--- 2. What did a step actually apply (ORDER BY seq_in_step)
-SELECT application_type, phase, tokens_before, tokens_after, metadata
-FROM compaction_application
-WHERE task_id = 'X' AND assistant_id = 'A_n' AND step_index = 5
-ORDER BY seq_in_step;
-
--- 3. Path A race-engagement frequency (setup_path_a_ct trigger count)
-SELECT COUNT(*) FROM compaction_application WHERE application_type = 'setup_path_a_ct';
-
--- 4. Per-artifact reuse count + savings
-SELECT p.id, p.production_type, p.tool_name,
-       (p.raw_size_bytes - p.compacted_size_bytes) AS bytes_saved,
-       COUNT(a.id) AS applied_count
-FROM compaction_production p
-LEFT JOIN compaction_application a ON a.production_id = p.id
-WHERE p.task_id = 'X'
-GROUP BY p.id
-ORDER BY applied_count DESC;
-
--- 5. Step-level aggregate (can be materialized as v_compaction_step VIEW)
-SELECT step_index, phase,
-       COUNT(*) FILTER (WHERE application_type = 'step_cr_activate') AS cr_count,
-       COUNT(*) FILTER (WHERE application_type = 'step_d1_apply') AS d1_count,
-       MIN(tokens_before) AS step_start_tokens,
-       MAX(tokens_after) AS step_end_tokens
-FROM compaction_application
-WHERE task_id = 'X' AND assistant_id = 'A_n' AND step_index IS NOT NULL
-GROUP BY step_index, phase
-ORDER BY step_index;
-```
-
-### Admin API
-
-`/api/admin/compaction/tasks/:taskId/history` — list full production + application audit
-`/api/admin/compaction/tasks/:taskId/metrics` — aggregate metrics `/api/admin/compaction/productions/:id/diff` — single
-production's raw (read from sandbox) vs compacted diff
-
-### Write semantics — non-blocking, batched + graceful
-
-`CompactionAuditService.recordProduction` / `recordApplication` are **fire-and-forget** (return `void`, not Promise).
-Caller pushes to in-memory buffer and returns immediately — **0 ms hot-path blocking** (< 1 µs).
-
-**Flush triggers** (whichever fires first):
-
-| Condition   | Default                     | Description                                                                                   |
-| ----------- | --------------------------- | --------------------------------------------------------------------------------------------- |
-| Buffer full | `FLUSH_BATCH_SIZE = 50`     | When production + application total reaches threshold, flush immediately (cancels setTimeout) |
-| Timer       | `FLUSH_INTERVAL_MS = 200ms` | Fallback for low-frequency scenarios                                                          |
-
-On flush, production / application repos run concurrently via `safePromise` with batch insert (`recordBatch`) — **single
-SQL statement, multiple rows** — significantly reducing PG roundtrips.
-
-**Why `safePromise` over `Promise.all`**:
-
-- `Promise.all` first-rejection short-circuit — one table failure would make the other batch count as "failed" too
-- `safePromise` (`@zapvol/common`) catches each independently + 5s timeout, **always resolves**
-- Result: production failure doesn't affect application, and vice versa; one table hung doesn't deadlock the audit flush
-
-**Failure handling**: `safePromise` returns `SafeResult[]`, **logged independently per side**:
-
-- `audit.production_flush_failed { count, err }`
-- `audit.application_flush_failed { count, err }`
-
-**No retry** — audit is best-effort; lost is fine, no unbounded queue.
-
-**Graceful shutdown**:
-
-```ts
-// server bootstrap (apps/server/src/index.ts):
-process.on("SIGTERM", async () => {
-  await taskOrchestrator.shutdown(); // internally calls compactionAuditService.close()
-  // close() = clear timer + await in-flight flush + final flush to drain buffer
-  server.close();
-  process.exit(0);
-});
-```
-
-Without this, events in the buffer (< 200ms window) are lost on SIGTERM. Worker (BullMQ) side similar: `worker.ts`
-SIGTERM handler calls `closeCompactionWorkerAudit()`.
-
-**Performance**: single round 5-15 events × 100 rounds = 500-1500 events per task. Batched ↓ DB INSERTs to ~10-30
-(10-50x savings).
-
-See walkthrough doc §11 + unit tests at `packages/backend/src/services/__tests__/compaction-audit-service.test.ts` (9
-test cases verifying fire-and-forget contract / batched flush timing / graceful shutdown / failure isolation).
-
----
-
 ## File Structure
+
+Reorganized by "object × stage × action" — the directory path itself encodes "what is compacted × when":
 
 ```
 @zapvol/backend/src/agent/compaction/
-├── index.ts                # barrel + mental model doc
-├── types.ts                # CompactionDeps + factory + state types
+├── index.ts                # barrel API
+├── types.ts                # CompactionDeps + RoundReplacement + StepRunnerState etc.
 ├── config.ts               # constants (BUFFER thresholds)
-├── budget.ts               # BudgetPolicy + computeBudget
+├── budget.ts               # BudgetPolicy + computeBudget (systemTokens/toolsTokens via deps fallback)
+├── loop-input.ts           # buildLoopInput + isRoundProtected + applyCompressionPolicy
+├── runner.ts               # createStepRunner (per-step Phase 0..6 main loop)
+├── input-tokens.ts         # countCurrentStepInputTokens
+├── boundary.ts             # findLastBoundary + deriveFromBoundary + RoundStatus type
+├── offload.ts              # sandbox offload IO (offloadToSandbox / offloadToolData / offloadUserInput)
 │
-├── orchestrator.ts         # prepareRoundMessages + isRoundProtected
-├── step-compactor.ts       # createStepCompactor (per-step C0-C6 main loop)
+├── tool/                   # object: tool data
+│   ├── precompact.ts       # createPrecompactHook + dedupeByResourceKey (onToolCallFinish hook)
+│   ├── compact.ts          # compactTools (step-time LLM compression)
+│   ├── drop.ts             # dropTools + makeDropToolCacheEntry (placeholder fallback)
+│   ├── restore.ts          # restoreFromMap (cross-step replay leaf)
+│   ├── plan.ts             # planToolCompaction (shared between step-time and summarize)
+│   ├── build-part.ts       # buildCompactedToolPart + ToolPart/CompactWithPath types
+│   └── candidates.ts       # internal helpers (collectToolPartRefs / selectCandidatesByBudget etc.)
 │
-├── tool-compact.ts         # Ct main path + planToolCompaction (Ct/Cr shared planner)
-├── tool-precompact.ts      # C2 hook (onToolCallFinish per-tool)
-├── round-precompact.ts     # Cr offline producer (generateRoundSummary)
+├── round/                  # object: whole round
+│   ├── summarize.ts        # summarizeRound background producer + buildHeuristicSummary fallback
+│   ├── apply.ts            # replaceRounds (idempotent leaf)
+│   ├── activate.ts         # activateMoreReplacements (step-time reactive)
+│   └── build-summary.ts    # buildRoundSummary (round summary UIMessage leaf)
 │
-├── step-input.ts           # countCurrentStepInputTokens
-├── offload.ts              # sandbox offload utilities
+├── user-input/             # object: user input
+│   └── offload-tail.ts     # offloadHugeUserTexts (huge user text part → sandbox file)
 │
 └── utils/
-    ├── format.ts           # wrapTaskReminder
+    ├── format.ts           # wrapTaskReminder + frameworkSummaryPreamble
     ├── llm.ts              # tryStructuredWithFallback
-    ├── messages.ts         # toModelMessages + mergeConsecutiveSameRole
+    ├── messages.ts         # toModelMessages + mergeConsecutiveSameRole + estimateTokens
     ├── model-to-ui.ts      # ModelMessage → UIMessage reverse conversion
     └── text.ts             # stringifyValue / truncateHead
 ```
 
-Entry signatures:
+~24 .ts files total. New cells (e.g. future user precompute, context setup fallback) drop into the corresponding subdirectory without needing a global reorganization.
+
+### Entry signatures
 
 ```ts
-prepareRoundMessages(messages, compactionMap, deps, checkpoint?) → PrepareRoundMessagesResult
-   PrepareRoundMessagesResult.setupCompactedRounds: { summarized: string[]; dropped: string[] }
-   (assistantId lists used by finalizeRound to write the boundary)
+buildLoopInput(messages, compactionMap, deps, checkpoint?) → LoopInput
+   LoopInput = {
+     modelMessages: ModelMessage[];        // fed to agent.stream({ messages })
+     replacedCount: number;                  // already-replaced round count (for stepRunner prefix math)
+     replacements: readonly RoundReplacement[];          // Round replace precompute pool for all raw rounds
+     protectedStart: number;               // K_RECENT protected zone start
+     setupDecisions: {
+       replaced: string[];                   // assistantIds replaced during setup
+       dropped: string[];                  // assistantIds dropped during setup
+     };
+   }
 
-findLastCompactBoundary(messages) → CompactBoundaryMetadata | null
-   reverse scan returning the most recent meta=compact_boundary message's metadata
+findLastBoundary(messages) → CompactBoundaryMetadata | null
+   Reverse-scan returning the latest meta=compact_boundary message's metadata
 
-createStepCompactor(deps, summarizedRoundCount, roundReplacements, protectedFromIndex?, inProgressSeed?)
-  → { apply, toolMap, roundCompactedCount, activatedExtraRounds,
-      activatedRoundReplacements, compactedToolIds, serializedToolCompactions }
+createStepRunner(deps, replacedCount, replacements, protectedStart?, inProgressSeed?)
+  → {
+      apply(messages) → Promise<CompactResult>;
+      readonly toolMap: Map<toolCallId, CompactedToolPart>;
+      readonly replacedRoundCount: number;
+      readonly extraReplacements: number;                  // replacements activated within this step (wire key remains activatedExtraRounds)
+      readonly activatedReplacements: readonly RoundReplacement[];
+      readonly precompactedIds: string[];
+      readonly serializedPrecompactMap: Record<toolCallId, ToolPart>;
+    }
 
-createOnToolCallFinish(deps, toolMap) → (event: OnToolCallFinishEvent) => Promise<void>
+  InProgressSeed = {                                // HITL pause/resume wire format
+    toolCompactions: Record<string, unknown>;       // wire key unchanged (= serializedPrecompactMap)
+    activatedExtraRounds: number;                   // wire key unchanged (= extraReplacements)
+  }
 
-generateRoundSummary(deps, round) → MessageCompaction | null
+createPrecompactHook(deps, toolMap) → (event: OnToolCallFinishEvent) => Promise<void>
+   AI SDK experimental_onToolCallFinish callback — dedupeByResourceKey + single-tool LLM precompact
+
+summarizeRound(deps, round) → Promise<MessageCompaction>
+   Never returns null — when both LLM attempts fail, falls back to buildHeuristicSummary deterministic path.
 ```
 
-Repository layer adds `appendCompactBoundary(taskId, metadata, currentMessageCount)`, invoked by `finalizeRound` at
-round end when `newBoundary` is non-null. `getMessages` (UI path) defaults to `WHERE role != 'meta'`; `loadAllMessages`
-(backend path) returns the full set.
+Repository layer adds `appendCompactBoundary(taskId, metadata, currentMessageCount)`, invoked by `finalizeRound` at round end when `newBoundary` is non-null. `getMessages` (UI path) defaults to `WHERE role != 'meta'`; `loadAllMessages` (backend path) returns the full set.

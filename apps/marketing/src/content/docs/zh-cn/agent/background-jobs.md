@@ -65,7 +65,7 @@ export interface JobQueue {
 | `createBullMQJobQueue()` | 序列化到 Redis | 忽略（Worker 从 payload 重建） |
 | `createInlineJobQueue()` | 忽略           | 直接调用（fire-and-forget）    |
 
-调用方提供全部信息，实现方按需选取。两条路径共用 `task-orchestrator.ts` 中的同一调用点。
+调用方提供全部信息，实现方按需选取。两条路径共用 `task-loop-input.ts` 中的同一调用点。
 
 ### 注入
 

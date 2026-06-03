@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 640" font-family="'DM Mono', ui-monospace, monospace">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 640" font-family="'Geist Mono Variable', ui-monospace, monospace">
   <style>
     .bg { fill: transparent }
     .text-primary { fill: #1f2937 }
@@ -75,10 +75,10 @@
 
   <text x="170" y="252" text-anchor="middle" dominant-baseline="central" font-size="9" class="text-secondary">prevCount = 3</text>
 
-  <!-- ── Source 2: setupCompactedRounds ── -->
+  <!-- ── Source 2: setupDecisions ── -->
   <rect x="330" y="92" width="260" height="180" rx="8" class="box-tool"/>
-  <text x="460" y="116" text-anchor="middle" dominant-baseline="central" font-size="13" font-weight="700" class="text-primary">② setupCompactedRounds</text>
-  <text x="460" y="136" text-anchor="middle" dominant-baseline="central" font-size="10" class="text-secondary">prepareRoundMessages this round (Phase 1/2)</text>
+  <text x="460" y="116" text-anchor="middle" dominant-baseline="central" font-size="13" font-weight="700" class="text-primary">② setupDecisions</text>
+  <text x="460" y="136" text-anchor="middle" dominant-baseline="central" font-size="10" class="text-secondary">buildLoopInput this round (Phase 1/2)</text>
 
   <rect x="350" y="156" width="220" height="20" rx="6" class="box-neutral"/>
   <text x="460" y="166" text-anchor="middle" dominant-baseline="central" font-size="10" class="text-primary">a_4 · summary  (newly added)</text>
@@ -87,10 +87,10 @@
 
   <text x="460" y="226" text-anchor="middle" dominant-baseline="central" font-size="9" class="text-secondary">setup adds 2 rounds (input &gt; trigger)</text>
 
-  <!-- ── Source 3: stepCompactor.activatedRoundReplacements ── -->
+  <!-- ── Source 3: stepRunner.activatedReplacements ── -->
   <rect x="620" y="92" width="260" height="180" rx="8" class="box-ai"/>
-  <text x="750" y="116" text-anchor="middle" dominant-baseline="central" font-size="13" font-weight="700" class="text-primary">③ activatedRoundReplacements</text>
-  <text x="750" y="136" text-anchor="middle" dominant-baseline="central" font-size="10" class="text-secondary">stepCompactor during step loop (C3/C4)</text>
+  <text x="750" y="116" text-anchor="middle" dominant-baseline="central" font-size="13" font-weight="700" class="text-primary">③ activatedReplacements</text>
+  <text x="750" y="136" text-anchor="middle" dominant-baseline="central" font-size="10" class="text-secondary">stepRunner during step loop (C3/C4)</text>
 
   <rect x="640" y="156" width="220" height="20" rx="6" class="box-neutral"/>
   <text x="750" y="166" text-anchor="middle" dominant-baseline="central" font-size="10" class="text-primary">a_6 · summary  (step-time C3)</text>

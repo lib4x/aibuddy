@@ -23,7 +23,8 @@ interface DropdownItem {
 }
 
 interface DropdownGroup {
-  title: string
+  /** Optional. Omit on single-group menus (the top-level menu label already labels the panel). */
+  title?: string
   items: DropdownItem[]
 }
 
@@ -37,6 +38,7 @@ interface FeaturedCard {
   illustration: "agents" | "products" | "docs"
 }
 
+
 interface TopMenu {
   label: string
   /**
@@ -48,7 +50,8 @@ interface TopMenu {
    */
   pathPrefix: string
   groups: DropdownGroup[]
-  featured: FeaturedCard
+  /** Optional marketing card on the panel's right side (illustration + CTA). */
+  featured?: FeaturedCard
 }
 
 const productsMenu: TopMenu = {
@@ -61,13 +64,13 @@ const productsMenu: TopMenu = {
         {
           label: "Web",
           href: "/products/web",
-          desc: "Chat with agents in your browser",
+          desc: "Run agents in your browser",
           icon: "lucide:globe",
         },
         {
           label: "Desktop",
           href: "/products/desktop",
-          desc: "Native Electron with local isolation",
+          desc: "Native app with local sandbox",
           icon: "lucide:monitor",
         },
       ],
@@ -105,125 +108,42 @@ const communityMenu: TopMenu = {
   pathPrefix: "/community",
   groups: [
     {
-      title: "Marketplace",
+      // Title omitted — single-group menu, the trigger "Community" already labels the panel.
+      // Count fields also omitted — no real numbers to surface yet, and "—" placeholders
+      // read as broken UI rather than informative.
       items: [
         {
           label: "Agents",
           href: "/community/agents",
-          desc: "Build with your favorite framework",
-          count: "—",
+          desc: "Drop-in agents, MIT-licensed. Fork and ship.",
           icon: "lucide:bot",
         },
         {
-          label: "MCP",
+          label: "MCP Servers",
           href: "/community/mcp",
-          desc: "Connect tools & APIs via MCP",
-          count: "—",
+          desc: "Connect to your tools and APIs via MCP.",
           icon: "lucide:cable",
         },
         {
           label: "Skills",
           href: "/community/skills",
-          desc: "Extend agents with SKILL.md",
-          count: "—",
+          desc: "SKILL.md capability bundles, one-click install.",
           icon: "lucide:puzzle",
         },
       ],
     },
-    {
-      title: "Social",
-      items: [
-        {
-          label: "GitHub",
-          href: "https://github.com/zapvol/zapvol",
-          desc: "Star, fork, contribute",
-          external: true,
-          iconName: "brand/github",
-        },
-        {
-          label: "Discord",
-          href: "https://discord.gg/zapvol",
-          desc: "Join the community chat",
-          external: true,
-          iconName: "brand/discord",
-        },
-        {
-          label: "X",
-          href: "https://x.com/zapvol",
-          desc: "Follow product updates",
-          external: true,
-          iconName: "brand/x",
-        },
-        {
-          label: "YouTube",
-          href: "https://youtube.com/@zapvol",
-          desc: "Demos and tutorials",
-          external: true,
-          iconName: "brand/youtube",
-        },
-      ],
-    },
   ],
   featured: {
-    eyebrow: "Featured",
-    title: "Top skills this week",
-    desc: "Hand-picked SKILL.md bundles trending across the community. Run any with one click.",
-    cta: "Browse skills",
-    href: "/community/skills",
+    eyebrow: "Contribute",
+    title: "Build for the community",
+    desc: "Open-source your agent, MCP server, or skill bundle. MIT by default, reuse what's already there.",
+    cta: "Submit yours",
+    href: "/community/contribute",
     illustration: "agents",
   },
 }
 
-const resourcesMenu: TopMenu = {
-  label: "Resources",
-  pathPrefix: "/resources",
-  groups: [
-    {
-      title: "Docs",
-      items: [
-        {
-          label: "Documentation",
-          href: "/docs",
-          desc: "Concepts, guides, references",
-          icon: "lucide:book-open",
-        },
-        {
-          label: "Self-hosting",
-          href: "/docs/self-hosting",
-          desc: "Run on your own infra",
-          icon: "lucide:server",
-        },
-      ],
-    },
-    {
-      title: "Updates",
-      items: [
-        {
-          label: "Changelog",
-          href: "/changelog",
-          desc: "What shipped recently",
-          icon: "lucide:git-commit-horizontal",
-        },
-        {
-          label: "Blog",
-          href: "/blog",
-          desc: "Stories from the team",
-          icon: "lucide:newspaper",
-        },
-      ],
-    },
-  ],
-  featured: {
-    eyebrow: "Quickstart",
-    title: "5-minute setup",
-    desc: "Spin up your first agent locally with the CLI. No backend required.",
-    cta: "Read the guide",
-    href: "/docs/getting-started",
-    illustration: "docs",
-  },
-}
-
-const topMenus = [productsMenu, communityMenu, resourcesMenu]
+const topMenus = [productsMenu, communityMenu]
 
 function isMenuActive(menu: TopMenu): boolean {
   return pathname.startsWith(menu.pathPrefix + "/")
@@ -235,62 +155,92 @@ function isActive(href: string): boolean {
   return pathname === href || pathname.startsWith(href + "/")
 }
 
-const githubStarCount = "—"
 ---
 
-<nav class="fixed top-0 z-50 w-full bg-surface/85 backdrop-blur-xl">
-  <!-- Mobile: flex with justify-between so logo sits at the left edge and actions at the right.
-       Desktop (≥md): 3-column grid — logo col + auto-width menu (true center) + actions col.
-       The mobile branch cannot use the grid: middle column is empty (menu is md:flex) so a
-       `1fr auto 1fr` grid pushes the logo to the *center of the left half*, not the page edge,
-       which makes the whole bar look unbalanced. Inline style is desktop-only for the same reason. -->
-  <div class="mx-auto flex h-16 max-w-[1280px] items-center justify-between px-6 md:grid md:grid-cols-[1fr_auto_1fr]">
-    <!-- Left: Logo. Mobile = natural left edge via flex; desktop = pinned to right of col 1, adjacent to the center nav. -->
+<nav id="site-nav" class="fixed top-0 z-50 w-full bg-surface/85 backdrop-blur-xl">
+  <!-- Single flex layout for both mobile and desktop. Logo + nav are a left-clustered group
+       (logo at left edge, nav adjacent via ml-6). Actions float to the right edge via `ml-auto`
+       on the actions container. This is the Vercel / Linear / Resend pattern — both ends carry
+       content, the empty space is in the middle, and nothing has to be "geometrically centered".
+       Container width is 1200px to match the rest of marketing (Features / Footer / Showcase /
+       CTA all use max-w-[1200px]); the previous 1280px made the bar visibly wider than its
+       page content, which read as "too wide". -->
+  <div class="mx-auto flex h-14 max-w-[1200px] items-center px-6">
+    <!-- Logo + wordmark. 24px icon (proportional to 56px bar) paired with the Zapvol wordmark —
+         brand presence is a marketing-nav baseline; icon-only loses recognition. Wordmark uses
+         text-base font-semibold tracking-tight to read as identity, not as a nav link. -->
     <a
       href="/"
-      class="flex shrink-0 items-center text-text-primary md:mr-6 md:justify-self-end"
+      class="flex shrink-0 items-center gap-2 text-text-primary"
       aria-label="Zapvol home"
     >
-      <img src="/zapvol.svg" width="30" height="30" alt="" aria-hidden="true"/>
+      <img src="/zapvol.svg" width="24" height="24" alt="" aria-hidden="true"/>
+      <span class="font-mono text-base font-bold tracking-tight lowercase">zapvol</span>
     </a>
 
-    <!-- Center: plain text nav, naturally centered by the auto grid column -->
-    <ul class="hidden h-full items-center gap-1 md:flex">
+    <!-- Nav clustered immediately after the logo (hidden on mobile) -->
+    <ul class="hidden h-full items-center gap-1 md:ml-6 md:flex">
       {topMenus.map((menu) => (
         <li class="nav-dropdown relative flex h-full items-center">
           <button
             type="button"
             aria-haspopup="menu"
             class:list={[
-              "inline-flex cursor-pointer items-center gap-1 rounded-lg bg-transparent px-3 py-1.5 text-sm font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-text-primary/30",
+              "inline-flex cursor-pointer items-center gap-1 rounded-lg bg-transparent px-2.5 py-1.5 text-sm font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-text-primary/30",
               isMenuActive(menu)
                 ? "text-text-primary"
                 : "text-text-secondary hover:text-text-primary"
             ]}
           >
             {menu.label}
-            <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" class="nav-caret opacity-50">
+            <svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" class="nav-caret opacity-50">
               <polyline points="6 9 12 15 18 9"></polyline>
             </svg>
           </button>
 
-          <!-- Panel is `absolute` anchored to this <li> so it centers under its own trigger (not viewport).
-               `<li>` stretches to full nav height (h-full), so `top-full` lands the panel right at the nav's bottom edge with no hover dead-zone between trigger and panel. CSS in <style is:global> handles the -50% x-translate. -->
-          <div class="nav-dropdown-panel absolute left-1/2 top-full pt-3">
-            <div class="grid w-[920px] grid-cols-3 gap-0 overflow-hidden rounded-2xl border border-border-subtle bg-surface shadow-[0_16px_40px_-12px_rgba(0,0,0,0.12)] dark:shadow-[0_16px_40px_-12px_rgba(0,0,0,0.55)]">
+          <!-- Panel is `absolute` anchored to this <li>. Left-anchored (`left-0`) because the nav
+               is left-clustered now — center-anchoring (`left-1/2 + translate(-50%)`) would push
+               every panel off the LEFT edge of the viewport since triggers sit in the left half.
+               `<li>` stretches to full nav height (h-full), so `top-full` lands the panel right at
+               the nav's bottom edge with no hover dead-zone between trigger and panel.
+
+               Width / cols scale with menu shape (cols = groups + 1 if featured present):
+                 • No featured, 1 group  → 1 col / 380px (focused rich list)
+                 • 1 group + featured    → 2 cols / 700px, `1fr 280px` →
+                                            left list 420px / featured locked at 280px.
+                                            The 280px right col MATCHES Products/Resources'
+                                            featured col exactly (840 / 3 = 280), so the
+                                            Featured card renders identically across all
+                                            menus — only the left list's width varies with
+                                            the menu's content shape (Community).
+                 • 2 groups + featured   → 3 cols / 840px (Products, Resources) — each col 280px
+               Avoids forcing a layout that doesn't match the actual content shape. -->
+          <div class="nav-dropdown-panel absolute left-0 top-full pt-3">
+            <div
+              class:list={[
+                "grid gap-0 overflow-hidden rounded-2xl border border-border-subtle bg-surface shadow-[0_16px_40px_-12px_rgba(0,0,0,0.12)] dark:shadow-[0_16px_40px_-12px_rgba(0,0,0,0.55)]",
+                !menu.featured && menu.groups.length === 1
+                  ? "w-[380px] grid-cols-1"
+                  : menu.groups.length === 1
+                    ? "w-[700px] grid-cols-[1fr_280px]"
+                    : "w-[840px] grid-cols-3",
+              ]}
+            >
               <!-- Two list columns -->
               {menu.groups.map((group) => (
-                <div class="flex flex-col gap-1 p-5">
-                  <span class="px-3 pb-2 text-[10px] font-semibold uppercase tracking-[0.14em] text-text-tertiary">{group.title}</span>
+                <div class="flex flex-col gap-1 px-3 py-5">
+                  {group.title && (
+                    <span class="px-3 pb-2 text-2xs font-semibold uppercase tracking-[0.14em] text-text-tertiary">{group.title}</span>
+                  )}
                   <ul class="flex flex-col gap-0.5">
                     {group.items.map((item) => (
                       <li>
                         <a
                           href={item.href}
                           {...(item.external ? { target: "_blank", rel: "noopener noreferrer" } : {})}
-                          class="group/card flex items-start gap-3 rounded-lg p-3 transition-colors hover:bg-surface-overlay"
+                          class="group/card flex items-start gap-3 rounded-lg p-2.5 transition-colors hover:bg-surface-overlay"
                         >
-                          <span class="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-text-secondary transition-colors group-hover/card:text-text-primary">
+                          <span class="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-surface-raised text-text-secondary transition-colors group-hover/card:bg-surface-overlay group-hover/card:text-text-primary">
                             {item.icon ? (
                               <Icon name={item.icon} class="h-[18px] w-[18px]" />
                             ) : item.iconName ? (
@@ -299,7 +249,7 @@ const githubStarCount = "—"
                           </span>
                           <span class="min-w-0 flex-1">
                             <span class="flex items-center justify-between gap-2">
-                              <span class="inline-flex items-center gap-1 text-[14px] font-semibold leading-none text-text-primary">
+                              <span class="inline-flex items-center gap-1 text-sm font-semibold leading-none text-text-primary">
                                 {item.label}
                                 {item.external && (
                                   <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" class="opacity-40">
@@ -308,10 +258,10 @@ const githubStarCount = "—"
                                 )}
                               </span>
                               {item.count && (
-                                <span class="font-mono text-[11px] tabular-nums text-text-tertiary">{item.count}</span>
+                                <span class="font-mono text-xs tabular-nums text-text-tertiary">{item.count}</span>
                               )}
                             </span>
-                            <span class="mt-1 block text-[12px] leading-relaxed text-text-tertiary">{item.desc}</span>
+                            <span class="mt-1 block text-xs leading-relaxed text-text-tertiary">{item.desc}</span>
                           </span>
                         </a>
                       </li>
@@ -320,7 +270,9 @@ const githubStarCount = "—"
                 </div>
               ))}
 
-              <!-- Featured card column -->
+              <!-- Featured card column — only rendered when `menu.featured` is defined.
+                   Menus without a featured (e.g. Community) collapse to a single rich list. -->
+              {menu.featured && (
               <a
                 href={menu.featured.href}
                 class="group/featured relative flex flex-col justify-between gap-4 overflow-hidden bg-surface-raised p-5 transition-colors hover:bg-surface-overlay"
@@ -375,11 +327,11 @@ const githubStarCount = "—"
                   )}
                 </div>
                 <div class="flex flex-col gap-1">
-                  <span class="text-[10px] font-semibold uppercase tracking-[0.14em] text-emerald-600 dark:text-emerald-400">{menu.featured.eyebrow}</span>
-                  <span class="text-[15px] font-semibold leading-tight text-text-primary">{menu.featured.title}</span>
-                  <span class="text-[12px] leading-relaxed text-text-tertiary">{menu.featured.desc}</span>
+                  <span class="text-2xs font-semibold uppercase tracking-[0.14em] text-emerald-600 dark:text-emerald-400">{menu.featured.eyebrow}</span>
+                  <span class="text-base font-semibold leading-tight text-text-primary">{menu.featured.title}</span>
+                  <span class="text-xs leading-relaxed text-text-tertiary">{menu.featured.desc}</span>
                 </div>
-                <span class="inline-flex items-center gap-1 text-[13px] font-medium text-text-primary transition-transform group-hover/featured:translate-x-0.5">
+                <span class="inline-flex items-center gap-1 text-sm font-medium text-text-primary transition-transform group-hover/featured:translate-x-0.5">
                   {menu.featured.cta}
                   <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round">
                     <line x1="5" y1="12" x2="19" y2="12"></line>
@@ -387,6 +339,7 @@ const githubStarCount = "—"
                   </svg>
                 </span>
               </a>
+              )}
             </div>
           </div>
         </li>
@@ -394,9 +347,23 @@ const githubStarCount = "—"
 
       <li>
         <a
+          href="/docs"
+          class:list={[
+            "rounded-lg px-2.5 py-1.5 text-sm font-medium transition-colors",
+            isActive("/docs")
+              ? "text-text-primary"
+              : "text-text-secondary hover:text-text-primary"
+          ]}
+        >
+          Docs
+        </a>
+      </li>
+
+      <li>
+        <a
           href="/pricing"
           class:list={[
-            "rounded-lg px-3 py-1.5 text-sm font-medium transition-colors",
+            "rounded-lg px-2.5 py-1.5 text-sm font-medium transition-colors",
             isActive("/pricing")
               ? "text-text-primary"
               : "text-text-secondary hover:text-text-primary"
@@ -405,20 +372,36 @@ const githubStarCount = "—"
           Pricing
         </a>
       </li>
+
+      <li>
+        <a
+          href="/about"
+          class:list={[
+            "rounded-lg px-2.5 py-1.5 text-sm font-medium transition-colors",
+            isActive("/about")
+              ? "text-text-primary"
+              : "text-text-secondary hover:text-text-primary"
+          ]}
+        >
+          About us
+        </a>
+      </li>
     </ul>
 
-    <!-- Right: GitHub + Theme + Get started. `justify-self-end` only matters in the desktop grid;
-         in the mobile flex branch, `justify-between` on the container already handles alignment. -->
-    <div class="flex items-center gap-1 md:justify-self-end">
+    <!-- Right: GitHub + Theme + Get started. `ml-auto` pushes the actions to the right edge,
+         balancing the left-clustered logo + nav. Works uniformly on mobile and desktop. -->
+    <div class="ml-auto flex items-center gap-1">
+      <!-- GitHub collapsed to icon-only: pairs visually with the theme toggle (same h-9 w-9
+           circular hover treatment) and avoids the "—" star-count placeholder that read as
+           a broken UI. Star count belongs on the dedicated /community/* page, not the nav. -->
       <a
         href="https://github.com/zapvol/zapvol"
         target="_blank"
         rel="noopener noreferrer"
         aria-label="GitHub repository"
-        class="hidden h-9 items-center gap-1.5 rounded-full px-3 text-sm font-medium text-text-secondary transition-colors hover:bg-surface-overlay hover:text-text-primary md:inline-flex"
+        class="hidden h-9 w-9 items-center justify-center rounded-full text-text-secondary transition-colors hover:bg-surface-overlay hover:text-text-primary md:inline-flex"
       >
         <LocalIcon name="brand/github" size={16} />
-        <span class="font-mono text-[12px] tabular-nums">{githubStarCount}</span>
       </a>
 
       <button
@@ -430,11 +413,14 @@ const githubStarCount = "—"
         <span class="theme-icon-moon hidden h-5 w-5"></span>
       </button>
 
+      <!-- Primary CTA: shorter copy ("Sign up" vs "Get started"), tighter padding (px-3.5 vs px-4).
+           "Get started" is a hero-section CTA; in a dense nav, "Sign up" is the SaaS convention
+           (Vercel / Linear / Resend) and reads as the action it actually is. -->
       <a
         href="/sign-up"
-        class="ml-1 inline-flex h-9 items-center rounded-full bg-text-primary px-4 text-sm font-semibold text-surface transition-opacity hover:opacity-90"
+        class="ml-1 inline-flex h-9 items-center rounded-full bg-text-primary px-3.5 text-sm font-semibold text-surface transition-opacity hover:opacity-90"
       >
-        Get started
+        Sign up
       </a>
 
       <!-- Mobile hamburger -->
@@ -463,7 +449,7 @@ const githubStarCount = "—"
     id="mobile-menu"
     class="hidden border-t border-border-subtle bg-surface/95 backdrop-blur-xl md:hidden"
   >
-    <div class="mx-auto flex max-w-[1280px] flex-col gap-1 px-6 py-4">
+    <div class="mx-auto flex max-w-[1200px] flex-col gap-1 px-6 py-4">
       {topMenus.map((menu) => (
         <details class="group">
           <summary
@@ -482,7 +468,9 @@ const githubStarCount = "—"
           <div class="ml-2 mt-1 flex flex-col gap-3 border-l border-border-subtle pl-3 pb-2">
             {menu.groups.map((group) => (
               <div class="flex flex-col">
-                <span class="px-3 pb-1 pt-2 text-[10px] font-semibold uppercase tracking-[0.14em] text-text-tertiary">{group.title}</span>
+                {group.title && (
+                  <span class="px-3 pb-1 pt-2 text-2xs font-semibold uppercase tracking-[0.14em] text-text-tertiary">{group.title}</span>
+                )}
                 {group.items.map((item) => (
                   <a
                     href={item.href}
@@ -497,11 +485,12 @@ const githubStarCount = "—"
                         </svg>
                       )}
                     </span>
-                    {item.count && <span class="font-mono text-[11px] tabular-nums text-text-tertiary">{item.count}</span>}
+                    {item.count && <span class="font-mono text-xs tabular-nums text-text-tertiary">{item.count}</span>}
                   </a>
                 ))}
               </div>
             ))}
+            {menu.featured && (
             <a
               href={menu.featured.href}
               class="mx-3 mt-1 rounded-lg bg-surface-raised px-3 py-2 text-xs text-text-secondary"
@@ -509,9 +498,22 @@ const githubStarCount = "—"
               <span class="block font-semibold text-text-primary">{menu.featured.title}</span>
               <span class="mt-0.5 block text-text-tertiary">{menu.featured.desc}</span>
             </a>
+            )}
           </div>
         </details>
       ))}
+
+      <a
+        href="/docs"
+        class:list={[
+          "rounded-lg px-3 py-3 text-sm font-medium transition-colors",
+          isActive("/docs")
+            ? "bg-accent/10 text-accent"
+            : "text-text-secondary hover:bg-surface-overlay hover:text-text-primary"
+        ]}
+      >
+        Docs
+      </a>
 
       <a
         href="/pricing"
@@ -525,6 +527,18 @@ const githubStarCount = "—"
         Pricing
       </a>
 
+      <a
+        href="/about"
+        class:list={[
+          "rounded-lg px-3 py-3 text-sm font-medium transition-colors",
+          isActive("/about")
+            ? "bg-accent/10 text-accent"
+            : "text-text-secondary hover:bg-surface-overlay hover:text-text-primary"
+        ]}
+      >
+        About us
+      </a>
+
       <div class="mt-3 flex flex-col gap-2 border-t border-border-subtle pt-4">
         <a
           href="https://github.com/zapvol/zapvol"
@@ -533,13 +547,13 @@ const githubStarCount = "—"
           class="flex items-center justify-center gap-2 rounded-full bg-surface-raised px-4 py-2.5 text-sm font-medium text-text-primary"
         >
           <LocalIcon name="brand/github" size={18} />
-          GitHub · <span class="font-mono tabular-nums">{githubStarCount}</span>
+          GitHub
         </a>
         <a
           href="/sign-up"
           class="rounded-full bg-text-primary px-4 py-2.5 text-center text-sm font-semibold text-surface"
         >
-          Get started
+          Sign up
         </a>
       </div>
     </div>
@@ -573,14 +587,16 @@ const githubStarCount = "—"
   [data-theme="dark"] .il-circle-faint { fill: rgba(255, 255, 255, 0.04) }
   [data-theme="dark"] .il-stroke { stroke: rgba(255, 255, 255, 0.22) }
 
-  /* CSS-only mega menu — hover + focus-within.
+  /* CSS-only mega menu — hover + focus-within. Left-anchored to trigger (`left-0` on the
+     panel HTML), so transform carries only the Y offset; the prior `translate(-50%, …)` was
+     paired with `left: 50%` for center-anchoring and is no longer correct.
      Close has an 80ms delay so quick diagonal moves between trigger and panel,
      or hops between adjacent triggers, don't cause a flicker.
      Open is instant (no delay) so the panel feels responsive. */
   .nav-dropdown-panel {
     visibility: hidden;
     opacity: 0;
-    transform: translate(-50%, -4px);
+    transform: translateY(-4px);
     transition:
       opacity 140ms ease 80ms,
       transform 140ms ease 80ms,
@@ -591,7 +607,7 @@ const githubStarCount = "—"
   .nav-dropdown:focus-within .nav-dropdown-panel {
     visibility: visible;
     opacity: 1;
-    transform: translate(-50%, 0);
+    transform: translateY(0);
     transition:
       opacity 160ms ease,
       transform 160ms ease;
@@ -600,6 +616,23 @@ const githubStarCount = "—"
   .nav-caret { transition: transform 160ms ease }
   .nav-dropdown:hover .nav-caret,
   .nav-dropdown:focus-within .nav-caret { transform: rotate(180deg) }
+
+  /* Scroll-aware chrome — at scroll = 0 the nav blends into the page (just bg-surface/85 +
+     backdrop-blur). Once the user scrolls past ~8px, a subtle bottom border + soft drop
+     shadow appear, signalling "nav floats above content". Industry default (Stripe / Linear
+     / Vercel / Apple). Dark mode uses a deeper shadow opacity since light shadows disappear
+     on dark backgrounds. 200ms transition keeps the change perceptible but not abrupt. */
+  #site-nav {
+    border-bottom: 1px solid transparent;
+    transition: border-color 200ms ease, box-shadow 200ms ease;
+  }
+  #site-nav[data-scrolled="true"] {
+    border-bottom-color: var(--t-border-subtle);
+    box-shadow: 0 4px 12px -6px rgba(0, 0, 0, 0.04);
+  }
+  [data-theme="dark"] #site-nav[data-scrolled="true"] {
+    box-shadow: 0 4px 12px -6px rgba(0, 0, 0, 0.2);
+  }
 </style>
 
 <script is:inline>
@@ -647,5 +680,16 @@ const githubStarCount = "—"
     menu.querySelectorAll('a').forEach(function(a) {
       a.addEventListener('click', function() { setMenu(false); });
     });
+
+    // Scroll-aware chrome — toggle data-scrolled on the nav. Passive listener so it doesn't
+    // block the main thread on long scroll gestures. 8px threshold avoids flicker for tiny
+    // overscroll / momentum bounces. Initial call covers the page-load-while-already-scrolled
+    // case (back-navigation, anchor links).
+    var siteNav = document.getElementById('site-nav');
+    function updateScrollState() {
+      siteNav.dataset.scrolled = window.scrollY > 8 ? 'true' : 'false';
+    }
+    updateScrollState();
+    window.addEventListener('scroll', updateScrollState, { passive: true });
   })();
 </script>

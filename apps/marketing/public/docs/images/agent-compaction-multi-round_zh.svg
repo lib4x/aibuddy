@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1100 745" font-family="'DM Mono', ui-monospace, monospace">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1100 745" font-family="'Geist Mono Variable', ui-monospace, monospace">
   <style>
     .bg { fill: transparent }
     .text-primary { fill: #1f2937 }
@@ -134,7 +134,7 @@
 
   <rect x="720" y="125" width="280" height="62" rx="8" class="box-data"/>
   <text x="860" y="144" text-anchor="middle" dominant-baseline="central" font-size="11" class="text-primary">+ U_{n+2}、A_{n+2}(raw)</text>
-  <text x="860" y="160" text-anchor="middle" dominant-baseline="central" font-size="9" class="text-secondary">findLastCompactBoundary</text>
+  <text x="860" y="160" text-anchor="middle" dominant-baseline="central" font-size="9" class="text-secondary">findLastBoundary</text>
   <text x="860" y="174" text-anchor="middle" dominant-baseline="central" font-size="9" class="text-secondary">每轮起手反向扫一次</text>
 
   <!-- messages 列间箭头 -->
@@ -176,7 +176,7 @@
 
   <rect x="100" y="297" width="280" height="62" rx="8" class="box-tool"/>
   <text x="240" y="316" text-anchor="middle" dominant-baseline="central" font-size="11" class="text-primary">enqueue 摘要 job</text>
-  <text x="240" y="332" text-anchor="middle" dominant-baseline="central" font-size="9" class="text-secondary">generateRoundSummary(A_n)</text>
+  <text x="240" y="332" text-anchor="middle" dominant-baseline="central" font-size="9" class="text-secondary">summarizeRound(A_n)</text>
   <text x="240" y="346" text-anchor="middle" dominant-baseline="central" font-size="9" class="text-secondary">后台,5-30s LLM 调用</text>
 
   <rect x="410" y="297" width="280" height="62" rx="8" class="box-tool"/>
@@ -197,13 +197,13 @@
   <!-- Lane 4: in-memory toolMap (round 内生灭) -->
   <!-- 从 y=415 下移 25px 到 y=440,给 Path A 箭头 20px 下钻段的呼吸空间 -->
   <text x="90" y="463" text-anchor="end" dominant-baseline="central" font-size="11" font-weight="600" class="text-primary">in-mem toolMap</text>
-  <text x="90" y="477" text-anchor="end" dominant-baseline="central" font-size="9" class="text-secondary">(stepCompactor)</text>
+  <text x="90" y="477" text-anchor="end" dominant-baseline="central" font-size="9" class="text-secondary">(stepRunner)</text>
   <text x="90" y="491" text-anchor="end" dominant-baseline="central" font-size="9" class="text-secondary">(round 内生灭)</text>
 
   <rect x="100" y="440" width="280" height="76" rx="8" class="box-neutral"/>
   <text x="240" y="459" text-anchor="middle" dominant-baseline="central" font-size="11" class="text-primary">R_n.toolMap(live)</text>
   <text x="240" y="475" text-anchor="middle" dominant-baseline="central" font-size="9" class="text-secondary">onToolCallFinish 写</text>
-  <text x="240" y="489" text-anchor="middle" dominant-baseline="central" font-size="9" class="text-secondary">stepCompactor.apply 用</text>
+  <text x="240" y="489" text-anchor="middle" dominant-baseline="central" font-size="9" class="text-secondary">stepRunner.apply 用</text>
   <text x="240" y="503" text-anchor="middle" dominant-baseline="central" font-size="9" class="text-warn">→ 轮末 GC</text>
 
   <rect x="410" y="440" width="280" height="76" rx="8" class="box-neutral"/>
@@ -242,7 +242,7 @@
   <text x="135" y="607" dominant-baseline="central" font-size="9" class="text-secondary"><tspan font-weight="600" class="text-primary">messages</tspan> —— DB 追加(永远是 raw;boundary 标记累积压缩状态)</text>
   <text x="135" y="621" dominant-baseline="central" font-size="9" class="text-secondary"><tspan font-weight="600" class="text-primary">lastRoundToolMap</tspan> —— DB 覆盖,最多保留上一轮(Path A 跨轮 Ct 继承)</text>
   <text x="135" y="635" dominant-baseline="central" font-size="9" class="text-secondary"><tspan font-weight="600" class="text-primary">compactionMap</tspan> —— DB,由后台 job 异步填充(每轮末 5-30s 后)</text>
-  <text x="135" y="649" dominant-baseline="central" font-size="9" class="text-secondary"><tspan font-weight="600" class="text-primary">in-mem toolMap</tspan> —— stepCompactor 闭包;轮末 GC,下轮起手 re-seed</text>
+  <text x="135" y="649" dominant-baseline="central" font-size="9" class="text-secondary"><tspan font-weight="600" class="text-primary">in-mem toolMap</tspan> —— stepRunner 闭包;轮末 GC,下轮起手 re-seed</text>
 
   <text x="116" y="673" dominant-baseline="central" font-size="10" class="text-primary">· <tspan font-weight="600">每个 R_{n+1} 起手 = "重建 prefix",不是"恢复内存态"</tspan>:读三份 DB 产物</text>
   <text x="116" y="687" dominant-baseline="central" font-size="10" class="text-primary">  + lastRoundToolMap;装配 prefix 形态;仅在估算 &gt; trigger 时追加新压缩</text>
