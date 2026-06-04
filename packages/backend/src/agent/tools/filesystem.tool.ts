@@ -42,10 +42,8 @@ format shown in the **Execution Environment** section.
 - glob: find files matching a relative pattern (e.g., \`**/*.py\`)
 - grep: search for text within files`;
 
-function getSandbox(experimental_context: unknown, toolName: string) {
-  const ctx = experimental_context as ZapvolContext | undefined;
-  if (!ctx?.sandbox) throw new Error(`Sandbox is required for ${toolName}`);
-  return ctx.sandbox;
+function getSandbox(experimental_context: unknown) {
+  return (experimental_context as ZapvolContext).sandbox;
 }
 
 export const filesystemServerConfig: ServerToolConfig<
@@ -53,16 +51,15 @@ export const filesystemServerConfig: ServerToolConfig<
   Record<string, unknown>
 > = {
   name: TOOL_NAME_FILESYSTEM,
-  requiredCapabilities: ["fileOps"],
   prompt: async () => FILESYSTEM_INSTRUCTIONS,
 
   createTools: async () => ({
     [TOOL_NAME_LS]: tool({
       description: "Lists files and directories. Use absolute paths. Useful before read_file/edit_file.",
       inputSchema: zodSchema(fsLsInputSchema),
-      execute: async ({ path, recursive = false }, { experimental_context }) => {
-        const sandbox = getSandbox(experimental_context, TOOL_NAME_LS);
-        return sandbox.ls({ path, recursive });
+      execute: async ({ path, recursive = false }, { abortSignal, experimental_context }) => {
+        const sandbox = getSandbox(experimental_context);
+        return sandbox.ls({ path, recursive, signal: abortSignal });
       },
     }),
 
@@ -70,18 +67,21 @@ export const filesystemServerConfig: ServerToolConfig<
       description:
         "Read a text file and return its contents. Not for binary files (images, PDFs, archives) — binary content cannot be decoded as text and will return garbled output.",
       inputSchema: zodSchema(fsReadFileInputSchema),
-      execute: async ({ path, offset = 0, limit = 500, encoding = "utf8" }, { experimental_context }) => {
-        const sandbox = getSandbox(experimental_context, TOOL_NAME_READ_FILE);
-        return sandbox.readFile({ path, offset, limit, encoding });
+      execute: async ({ path, offset = 0, limit = 500, encoding = "utf8" }, { abortSignal, experimental_context }) => {
+        const sandbox = getSandbox(experimental_context);
+        return sandbox.readFile({ path, offset, limit, encoding, signal: abortSignal });
       },
     }),
 
     [TOOL_NAME_WRITE_FILE]: tool({
       description: "Write content to a file. Path must be absolute. Parent directories created automatically.",
       inputSchema: zodSchema(fsWriteFileInputSchema),
-      execute: async ({ path, content, encoding = "utf8", createDirs = true }, { experimental_context }) => {
-        const sandbox = getSandbox(experimental_context, TOOL_NAME_WRITE_FILE);
-        return sandbox.writeFile({ path, content, encoding, createDirs });
+      execute: async (
+        { path, content, encoding = "utf8", createDirs = true },
+        { abortSignal, experimental_context },
+      ) => {
+        const sandbox = getSandbox(experimental_context);
+        return sandbox.writeFile({ path, content, encoding, createDirs, signal: abortSignal });
       },
     }),
 
@@ -89,9 +89,13 @@ export const filesystemServerConfig: ServerToolConfig<
       description:
         "Exact string replacement in files. old_string must match exactly one location in the file — if it matches multiple locations, the edit is ambiguous and will fail. Read the file first to verify the exact text to replace.",
       inputSchema: zodSchema(fsEditFileInputSchema),
-      execute: async ({ path, old_string, new_string, replace_all = false }, { experimental_context }) => {
-        const sandbox = getSandbox(experimental_context, TOOL_NAME_EDIT_FILE);
-        return sandbox.editFile({ path, operations: [{ search: old_string, replace: new_string, all: replace_all }] });
+      execute: async ({ path, old_string, new_string, replace_all = false }, { abortSignal, experimental_context }) => {
+        const sandbox = getSandbox(experimental_context);
+        return sandbox.editFile({
+          path,
+          operations: [{ search: old_string, replace: new_string, all: replace_all }],
+          signal: abortSignal,
+        });
       },
     }),
 
@@ -101,19 +105,27 @@ export const filesystemServerConfig: ServerToolConfig<
       inputSchema: zodSchema(fsGrepInputSchema),
       execute: async (
         { pattern, path, glob, output_mode = "files_with_matches", ignoreCase, maxMatches = 1000 },
-        { experimental_context },
+        { abortSignal, experimental_context },
       ) => {
-        const sandbox = getSandbox(experimental_context, TOOL_NAME_GREP);
-        return sandbox.grep({ pattern, path, glob, outputMode: output_mode, ignoreCase, maxMatches });
+        const sandbox = getSandbox(experimental_context);
+        return sandbox.grep({
+          pattern,
+          path,
+          glob,
+          outputMode: output_mode,
+          ignoreCase,
+          maxMatches,
+          signal: abortSignal,
+        });
       },
     }),
 
     [TOOL_NAME_GLOB]: tool({
       description: "Find files matching a glob pattern. Patterns are relative to workspace root.",
       inputSchema: zodSchema(fsGlobInputSchema),
-      execute: async ({ pattern, maxResults = 1000 }, { experimental_context }) => {
-        const sandbox = getSandbox(experimental_context, TOOL_NAME_GLOB);
-        return sandbox.glob({ pattern, maxResults });
+      execute: async ({ pattern, maxResults = 1000 }, { abortSignal, experimental_context }) => {
+        const sandbox = getSandbox(experimental_context);
+        return sandbox.glob({ pattern, maxResults, signal: abortSignal });
       },
     }),
   }),
@@ -124,7 +136,7 @@ export const filesystemServerConfig: ServerToolConfig<
   compact: (toolName, input, output, hint, ctx) => compactFilesystemOutput(toolName, input, output, hint, ctx),
 
   /**
-   * Tier C1 资源去重钩子。按 toolName 分发:
+   * 资源去重(tool dedupe)钩子。按 toolName 分发:
    *
    * - `read_file`:`file:${path}:${offset}-${limit}`(offset/limit 影响输出,必须入 key)
    * - `ls`:`ls:${path}:${recursive}`(recursive 改变输出维度)

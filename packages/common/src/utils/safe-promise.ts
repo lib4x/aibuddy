@@ -7,11 +7,108 @@ export interface SafePromiseOptions {
   throwOnTimeout?: boolean;
 }
 
-function withTimeout<T>(p: Promise<T>, ms: number, label?: string): Promise<T> {
-  const timer = new Promise<never>((_, reject) =>
-    setTimeout(() => reject(new Error(`Timeout after ${ms}ms${label ? ` [${label}]` : ""}`)), ms),
-  );
-  return Promise.race([p, timer]);
+/**
+ * 给一个 promise 套上自决的固定 ms 预算:到时间未完成就 reject。
+ *
+ * 单一职责:**只**响应自己的时钟,不响应外部信号。要响应外部 AbortSignal 用 `withAbort`;
+ * 两者都要用 `withDeadline`(combo sugar)。
+ *
+ * 实现要点:不论 promise 先完成还是 timer 先触发,timer 都会被 clearTimeout —— 避免
+ * 高并发下大量未到期 setTimeout 挂在 event loop 上累积内存。
+ */
+export function withTimeout<T>(p: Promise<T>, ms: number, label?: string): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timerId = setTimeout(
+      () => reject(new Error(`Timeout after ${ms}ms${label ? ` [${label}]` : ""}`)),
+      ms,
+    );
+    p.then(
+      (v) => {
+        clearTimeout(timerId);
+        resolve(v);
+      },
+      (e) => {
+        clearTimeout(timerId);
+        reject(e);
+      },
+    );
+  });
+}
+
+/**
+ * 让一个不接受 AbortSignal 的 Promise 在 signal abort 时立刻 reject AbortError。
+ *
+ * 与 `withTimeout` 的关系:都是"提前 reject"的接缝,但触发源不同 ——
+ *   - `withTimeout`:caller 自决的固定 ms
+ *   - `withAbort`:外部派发的 AbortSignal(streamText 的 stepMs / 用户 Stop / parent agent 取消)
+ *
+ * 两者都想要:`withDeadline({ ms, signal })`(combo sugar)。
+ *
+ * 注意:reject 后底层 HTTP/SDK 调用并不会真停,只是 caller 立刻解锁,栈往上推进。
+ * GC 会在 onAbort 解除监听 + Promise 落地后随后清掉。完整的 abort propagation 需要
+ * 下游 SDK 自己也支持 signal —— 这里只是"上游有 signal,下游 API 没 signal"的接缝。
+ *
+ * 何时用:
+ *   - tool.execute 拿到 AI SDK 的 abortSignal,但内部调了不支持 signal 的 SDK(Exa / Tavily / 老 HTTP client)
+ *   - service / hook 收到 request abort signal,想给某个不支持 signal 的内部 op 加响应
+ *
+ * 何时不用:
+ *   - 你只想设固定 timeout,跟外部信号无关 → 用 `withTimeout` / `safePromise`
+ *   - 下游 SDK 原生支持 `{ signal }` → 直接传,别套壳(套了会有两个监听点,徒增开销)
+ *
+ * 与 `fireAndForget` 不同:`withAbort` reject 会向上传播,**不 swallow**;tool 上游 catch
+ * 才能生成 tool-error 喂给模型。要静默兜底用 fireAndForget,要响应取消用 withAbort。
+ */
+export function withAbort<T>(promise: Promise<T>, signal: AbortSignal | undefined): Promise<T> {
+  if (!signal) return promise;
+  if (signal.aborted) return Promise.reject(new DOMException("Aborted", "AbortError"));
+  return new Promise<T>((resolve, reject) => {
+    const onAbort = () => reject(new DOMException("Aborted", "AbortError"));
+    signal.addEventListener("abort", onAbort, { once: true });
+    promise.then(
+      (v) => {
+        signal.removeEventListener("abort", onAbort);
+        resolve(v);
+      },
+      (e) => {
+        signal.removeEventListener("abort", onAbort);
+        reject(e);
+      },
+    );
+  });
+}
+
+export interface WithDeadlineOptions {
+  /** 自决的预算 ms。不传 = 无 self-timeout,只看 signal。 */
+  ms?: number;
+  /** 上游 AbortSignal。不传 = 不响应外部取消。 */
+  signal?: AbortSignal;
+  /** 用于 `withTimeout` 抛错时的 label:`Timeout after Nms [label]`。 */
+  label?: string;
+}
+
+/**
+ * 组合 `withTimeout` + `withAbort` —— 给一个 promise 同时挂"自己的预算"和"上游 signal"。
+ *
+ * 推荐用法是 tool.execute 调外部 SDK / sandbox 时:
+ * ```ts
+ * await withDeadline(getExa().search(q), { ms: 30_000, signal: abortSignal, label: "exa.people" });
+ * ```
+ *
+ * 任一触发:
+ *   - ms 到 → 抛 `Error("Timeout after Nms [label]")`(谁先到谁赢)
+ *   - signal abort → 抛 `DOMException("Aborted", "AbortError")`
+ *
+ * 两者都不传:返回原 promise,无副作用(便于调用方在 options 由配置驱动时不必判空)。
+ * 单一场景请直接走 `withTimeout` / `withAbort`,语义更明确。
+ *
+ * 实现是薄链式包装 —— 零额外 Promise 层,继承底层两个原子的清理保证。
+ */
+export function withDeadline<T>(promise: Promise<T>, options: WithDeadlineOptions): Promise<T> {
+  let p = promise;
+  if (options.ms != null && options.ms > 0) p = withTimeout(p, options.ms, options.label);
+  if (options.signal) p = withAbort(p, options.signal);
+  return p;
 }
 
 /**

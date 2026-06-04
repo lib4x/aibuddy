@@ -23,7 +23,6 @@ import type {
   LsResult,
   ReadFileOptions,
   ReadFileResult,
-  SandboxCapabilities,
   TextMatch,
   WriteFileOptions,
   WriteFileResult,
@@ -63,10 +62,6 @@ export class NodeSandbox implements ISandbox {
   }
   get skillsDir(): string | undefined {
     return getNodeSkillsDir() || undefined;
-  }
-
-  get capabilities(): SandboxCapabilities {
-    return { runCode: false, shell: true, fileOps: true };
   }
 
   get summary(): SandboxSummary {
@@ -111,7 +106,7 @@ export class NodeSandbox implements ISandbox {
   // File operations
   // ============================================================================
 
-  async ls(options: LsOptions): Promise<LsResult> {
+  async ls(options: LsOptions & { signal?: AbortSignal }): Promise<LsResult> {
     const resolved = this.resolvePath(options.path || "");
     try {
       await fsp.access(resolved);
@@ -122,6 +117,7 @@ export class NodeSandbox implements ISandbox {
     const entries: FileEntry[] = [];
     const names = await fsp.readdir(resolved);
     for (const name of names) {
+      options.signal?.throwIfAborted();
       const full = path.join(resolved, name);
       try {
         const stat = await fsp.stat(full);
@@ -134,7 +130,7 @@ export class NodeSandbox implements ISandbox {
           isHidden: name.startsWith("."),
         });
         if (options.recursive && stat.isDirectory()) {
-          const sub = await this.ls({ path: full, recursive: true });
+          const sub = await this.ls({ path: full, recursive: true, signal: options.signal });
           entries.push(...sub.entries);
         }
       } catch {
@@ -151,9 +147,14 @@ export class NodeSandbox implements ISandbox {
     };
   }
 
-  async readFile(options: ReadFileOptions): Promise<ReadFileResult> {
+  async readFile(options: ReadFileOptions & { signal?: AbortSignal }): Promise<ReadFileResult> {
     const resolved = this.resolvePath(options.path);
-    const content = await fsp.readFile(resolved, (options.encoding as BufferEncoding) || "utf8");
+    // fsp.readFile 原生支持 `{ signal }`(Node 16+),abort 时抛 AbortError,正好被
+    // tool 层 catch → executeToolCall 转 tool-error,step 推进。
+    const content = await fsp.readFile(resolved, {
+      encoding: (options.encoding as BufferEncoding) || "utf8",
+      signal: options.signal,
+    });
     const lines = content.split("\n");
     const offset = options.offset ?? 0;
     const limit = options.limit ?? 500;
@@ -171,14 +172,17 @@ export class NodeSandbox implements ISandbox {
     };
   }
 
-  async writeFile(options: WriteFileOptions): Promise<WriteFileResult> {
+  async writeFile(options: WriteFileOptions & { signal?: AbortSignal }): Promise<WriteFileResult> {
     const resolved = this.resolvePath(options.path);
     if (options.createDirs !== false) {
       await fsp.mkdir(path.dirname(resolved), { recursive: true });
     }
     const existed = fs.existsSync(resolved);
     const content = typeof options.content === "string" ? options.content : options.content;
-    await fsp.writeFile(resolved, content, (options.encoding as BufferEncoding) || "utf8");
+    await fsp.writeFile(resolved, content, {
+      encoding: (options.encoding as BufferEncoding) || "utf8",
+      signal: options.signal,
+    });
 
     return {
       path: resolved,
@@ -187,13 +191,14 @@ export class NodeSandbox implements ISandbox {
     };
   }
 
-  async editFile(options: EditFileOptions): Promise<EditFileResult> {
+  async editFile(options: EditFileOptions & { signal?: AbortSignal }): Promise<EditFileResult> {
     const resolved = this.resolvePath(options.path);
-    let content = await fsp.readFile(resolved, "utf8");
+    let content = await fsp.readFile(resolved, { encoding: "utf8", signal: options.signal });
     let totalChanges = 0;
     const originalLines = content.split("\n").length;
 
     for (const op of options.operations) {
+      options.signal?.throwIfAborted();
       const searchStr = typeof op.search === "string" ? op.search : op.search.source;
       if (op.all) {
         const before = content;
@@ -207,7 +212,7 @@ export class NodeSandbox implements ISandbox {
       }
     }
 
-    await fsp.writeFile(resolved, content, "utf8");
+    await fsp.writeFile(resolved, content, { encoding: "utf8", signal: options.signal });
     const newLines = content.split("\n").length;
 
     return {
@@ -219,18 +224,22 @@ export class NodeSandbox implements ISandbox {
   }
 
   async glob(
-    options: GlobOptions,
+    options: GlobOptions & { signal?: AbortSignal },
   ): Promise<{ pattern: string; cwd: string; matches: FileMatch[]; totalMatches: number; truncated: boolean }> {
     const fg = (await import("fast-glob")).default;
     const cwd = options.workspace || this.workspacePath;
     const limit = options.maxResults ?? 1000;
+    // fast-glob 没有 signal 选项;主要风险在巨型 tree 上的扫描时间,signal 用于
+    // 后置 stat 循环的 abort 检查(及让 caller 提前从 await 解锁)。
     const rawMatches = await fg(options.pattern, { cwd, absolute: true, onlyFiles: false, dot: true });
+    options.signal?.throwIfAborted();
 
     const truncated = rawMatches.length > limit;
     const candidates = rawMatches.slice(0, limit);
     const matches: FileMatch[] = [];
 
     for (const m of candidates) {
+      options.signal?.throwIfAborted();
       try {
         const stat = await fsp.stat(m);
         matches.push({
@@ -246,11 +255,12 @@ export class NodeSandbox implements ISandbox {
     return { pattern: options.pattern, cwd, matches, totalMatches: rawMatches.length, truncated };
   }
 
-  async grep(options: GrepOptions): Promise<GrepResult> {
+  async grep(options: GrepOptions & { signal?: AbortSignal }): Promise<GrepResult> {
     const searchPath = this.resolvePath(options.path || "");
     const ignoreCase = options.ignoreCase ?? false;
     const maxMatches = options.maxMatches ?? 1000;
     const outputMode = options.outputMode ?? "files_with_matches";
+    const signal = options.signal;
 
     const escaped = options.pattern.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
     const regex = new RegExp(escaped, ignoreCase ? "gi" : "g");
@@ -262,7 +272,7 @@ export class NodeSandbox implements ISandbox {
 
     const processFile = async (filePath: string) => {
       try {
-        const content = await fsp.readFile(filePath, "utf8");
+        const content = await fsp.readFile(filePath, { encoding: "utf8", signal });
         const lines = content.split("\n");
         filesSearched++;
         let fileCount = 0;
@@ -288,6 +298,7 @@ export class NodeSandbox implements ISandbox {
       try {
         const names = await fsp.readdir(dir);
         for (const name of names) {
+          signal?.throwIfAborted();
           if (name.startsWith(".") || name === "node_modules") continue;
           const full = path.join(dir, name);
           const stat = await fsp.lstat(full);
@@ -312,7 +323,8 @@ export class NodeSandbox implements ISandbox {
     return { ...base, outputMode: "content", matches };
   }
 
-  async getFileInfo(inputPath: string): Promise<FileEntry | null> {
+  async getFileInfo(inputPath: string, _options?: { signal?: AbortSignal }): Promise<FileEntry | null> {
+    // fsp.stat 是单次系统调用,毫秒级;signal 仅为接口对齐,实际不需要插桩。
     const resolved = this.resolvePath(inputPath);
     try {
       const stat = await fsp.stat(resolved);
@@ -337,6 +349,7 @@ export class NodeSandbox implements ISandbox {
     command: string;
     timeout?: number;
     cwd?: string;
+    signal?: AbortSignal;
     onStdout?: (line: string) => void;
     onStderr?: (line: string) => void;
   }): Promise<ExecutionResult> {
@@ -346,6 +359,7 @@ export class NodeSandbox implements ISandbox {
     return this.spawnWithStreaming(cmd, args, {
       cwd: options.cwd ?? this.workspacePath,
       timeoutMs: options.timeout ? options.timeout * 1000 : 30000,
+      signal: options.signal,
       onStdout: options.onStdout,
       onStderr: options.onStderr,
     });
@@ -358,6 +372,7 @@ export class NodeSandbox implements ISandbox {
   async runCode(options: {
     code: string;
     language?: string;
+    signal?: AbortSignal;
     onStdout?: (line: string) => void;
     onStderr?: (line: string) => void;
     onArtifact?: (artifact: unknown) => void;
@@ -365,6 +380,7 @@ export class NodeSandbox implements ISandbox {
     const result = await this.execute({
       command: `python -c ${JSON.stringify(options.code)}`,
       timeout: 30,
+      signal: options.signal,
       onStdout: options.onStdout,
       onStderr: options.onStderr,
     });
@@ -383,10 +399,22 @@ export class NodeSandbox implements ISandbox {
   private spawnWithStreaming(
     cmd: string,
     args: string[],
-    opts: { cwd: string; timeoutMs?: number; onStdout?: (line: string) => void; onStderr?: (line: string) => void },
+    opts: {
+      cwd: string;
+      timeoutMs?: number;
+      signal?: AbortSignal;
+      onStdout?: (line: string) => void;
+      onStderr?: (line: string) => void;
+    },
   ): Promise<ExecutionResult> {
-    return new Promise((resolve) => {
-      const child = spawn(cmd, args, { cwd: opts.cwd, env: process.env });
+    return new Promise((resolve, reject) => {
+      // 上游 signal 已 abort:不要 spawn,立即 reject。spawn 之后再 abort 由
+      // child_process 的 `{ signal }` 自动 SIGTERM 处理。
+      if (opts.signal?.aborted) {
+        reject(new DOMException("Aborted", "AbortError"));
+        return;
+      }
+      const child = spawn(cmd, args, { cwd: opts.cwd, env: process.env, signal: opts.signal });
       let stdout = "";
       let stderr = "";
       let stdoutBuf = "";
@@ -411,6 +439,13 @@ export class NodeSandbox implements ISandbox {
       });
 
       const timer = opts.timeoutMs ? setTimeout(() => child.kill("SIGTERM"), opts.timeoutMs) : undefined;
+
+      // child_process 的 `{ signal }` abort 时会触发 'error' 事件(AbortError);
+      // 不传 'error' 处理器会 unhandled。
+      child.on("error", (err) => {
+        if (timer) clearTimeout(timer);
+        reject(err);
+      });
 
       child.on("close", (code) => {
         if (timer) clearTimeout(timer);

@@ -8,6 +8,7 @@
 import { tool, zodSchema } from "ai";
 import Exa from "exa-js";
 
+import { withDeadline } from "@zapvol/common";
 import type {
   SearchCompaniesOutput,
   SearchCompaniesResult,
@@ -33,6 +34,9 @@ function getExa() {
 }
 
 const DEFAULT_NUM_RESULTS = 10;
+
+/** Exa 搜索的预算 ms。30s 没回基本是上游 / 网络故障,等下去对模型无价值。 */
+const EXA_SEARCH_TIMEOUT_MS = 30_000;
 
 // ── Raw result → typed output mappers ──
 
@@ -133,12 +137,17 @@ export const exaPeopleSearchServerConfig: ServerToolConfig<typeof searchPeopleIn
     [exaPeopleSearchBaseConfig.name]: tool({
       description: EXA_PEOPLE_SEARCH_DESCRIPTION,
       inputSchema: zodSchema(searchPeopleInputSchema),
-      execute: async ({ query, numResults }): Promise<SearchPeopleOutput> => {
-        const results = await getExa().search(query, {
-          numResults: numResults ?? DEFAULT_NUM_RESULTS,
-          category: "people",
-          contents: { highlights: true, summary: true },
-        });
+      execute: async ({ query, numResults }, { abortSignal }): Promise<SearchPeopleOutput> => {
+        // exa-js 不支持 AbortSignal:withDeadline 同时挂自己的 30s 预算 + 上游 signal,
+        // 任一触发都会让 executeToolCall 解锁,step 推进。底层 HTTP 仍会跑完但 orphan。
+        const results = await withDeadline(
+          getExa().search(query, {
+            numResults: numResults ?? DEFAULT_NUM_RESULTS,
+            category: "people",
+            contents: { highlights: true, summary: true },
+          }),
+          { ms: EXA_SEARCH_TIMEOUT_MS, signal: abortSignal, label: "exa.people" },
+        );
         return { results: results.results?.map(mapPersonResult), query };
       },
     }),
@@ -179,12 +188,15 @@ export const exaCompanySearchServerConfig: ServerToolConfig<typeof searchCompani
       [exaCompanySearchBaseConfig.name]: tool({
         description: EXA_COMPANY_SEARCH_DESCRIPTION,
         inputSchema: zodSchema(searchCompaniesInputSchema),
-        execute: async ({ query, numResults }): Promise<SearchCompaniesOutput> => {
-          const results = await getExa().search(query, {
-            numResults: numResults ?? DEFAULT_NUM_RESULTS,
-            category: "company",
-            contents: { highlights: true, summary: true },
-          });
+        execute: async ({ query, numResults }, { abortSignal }): Promise<SearchCompaniesOutput> => {
+          const results = await withDeadline(
+            getExa().search(query, {
+              numResults: numResults ?? DEFAULT_NUM_RESULTS,
+              category: "company",
+              contents: { highlights: true, summary: true },
+            }),
+            { ms: EXA_SEARCH_TIMEOUT_MS, signal: abortSignal, label: "exa.company" },
+          );
           return { results: results.results?.map(mapCompanyResult), query };
         },
       }),

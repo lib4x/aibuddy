@@ -70,9 +70,6 @@ export function createScopedSandbox(parent: ISandbox, prefix: string): ISandbox 
     get workspace() {
       return "/";
     },
-    get capabilities() {
-      return parent.capabilities;
-    },
     get summary() {
       return parent.summary;
     },
@@ -137,8 +134,8 @@ export function createScopedSandbox(parent: ISandbox, prefix: string): ISandbox 
       return { ...base, matches: base.matches.map((m) => ({ ...m, file: fromReal(m.file) })) };
     },
 
-    async getFileInfo(p) {
-      const result = await parent.getFileInfo(toReal(p));
+    async getFileInfo(p, options) {
+      const result = await parent.getFileInfo(toReal(p), options);
       return result ? translateEntry(result) : null;
     },
 

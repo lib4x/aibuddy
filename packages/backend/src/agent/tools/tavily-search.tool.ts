@@ -6,6 +6,7 @@
 import { tavily } from "@tavily/core";
 import { tool, zodSchema } from "ai";
 
+import { withDeadline } from "@zapvol/common";
 import type { TavilySearchOutput } from "@zapvol/common/tools/tavily-search.tool";
 import { tavilySearchBaseConfig, tavilySearchInputSchema } from "@zapvol/common/tools/tavily-search.tool";
 
@@ -36,6 +37,9 @@ function getTavily() {
   return tvily;
 }
 
+/** Tavily 搜索的预算 ms。30s 没回基本是上游 / 网络故障。 */
+const TAVILY_SEARCH_TIMEOUT_MS = 30_000;
+
 const TAVILY_SEARCH_CONFIG = {
   includeAnswer: true,
   maxResults: 5,
@@ -53,13 +57,18 @@ export const tavilySearchServerConfig: ServerToolConfig<typeof tavilySearchInput
     [tavilySearchBaseConfig.name]: tool({
       description: TAVILY_SEARCH_DESCRIPTION,
       inputSchema: zodSchema(tavilySearchInputSchema),
-      execute: async ({ query, searchDepth, topic, maxResults }): Promise<TavilySearchOutput> => {
-        const results = await getTavily().search(query, {
-          ...TAVILY_SEARCH_CONFIG,
-          searchDepth,
-          topic,
-          maxResults,
-        });
+      execute: async ({ query, searchDepth, topic, maxResults }, { abortSignal }): Promise<TavilySearchOutput> => {
+        // @tavily/core 不支持 AbortSignal:withDeadline 同时挂自己的 30s 预算 + 上游 signal,
+        // 任一触发都会让 executeToolCall 解锁,step 推进。底层 HTTP 仍会跑完但 orphan。
+        const results = await withDeadline(
+          getTavily().search(query, {
+            ...TAVILY_SEARCH_CONFIG,
+            searchDepth,
+            topic,
+            maxResults,
+          }),
+          { ms: TAVILY_SEARCH_TIMEOUT_MS, signal: abortSignal, label: "tavily.search" },
+        );
 
         return {
           results: results.results?.map((result) => ({
