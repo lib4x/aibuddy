@@ -77,21 +77,26 @@ function parseExtraLabels(raw: string | undefined): Record<string, string> {
 const level = process.env.LOG_LEVEL || (isDev ? "debug" : "info");
 
 // ============================================================================
-// Stream wiring — main-thread streams in dev (no Loki) vs. worker transport
+// Stream wiring — dev: main-thread streams always; prod: worker transport
 // ============================================================================
 //
 // `pino.transport({ targets })` spawns a worker_thread for log formatting and
 // shipping. The worker inherits `--inspect` / `--inspect-brk`, which makes
-// VSCode "Auto Attach" attach to both threads, fights for the debug port, and
-// can hang the process on detach. So in the common dev path (terminal pretty,
-// optional file sink, no Loki) we wire pino-pretty as an in-process stream and
-// skip the worker entirely. Loki shipping still requires the worker transport
-// (pino-loki is a transport package), and prod always uses workers because
-// breakpoints aren't a concern and async multi-destination is desirable.
+// debuggers attach to both threads, fight for the debug port, and can hang
+// the process on detach. So dev ALWAYS uses in-process streams — even when
+// Loki is requested, we ignore it in dev (Loki is a production shipping
+// concern; running it alongside a debugger is rarely intentional and always
+// confusing). Prod uses the transport pipeline as before: breakpoints aren't
+// a concern there and async multi-destination is desirable.
 // ============================================================================
 
+if (isDev && lokiEnabled) {
+  // eslint-disable-next-line no-console
+  console.warn("[logger] LOG_LOKI_ENABLED=true ignored in dev — Loki shipping is prod-only to keep --inspect clean");
+}
+
 function createPinoLogger(): pino.Logger {
-  const useWorker = lokiEnabled || !isDev;
+  const useWorker = !isDev;
 
   if (useWorker) {
     const targets: pino.TransportTargetOptions[] = [

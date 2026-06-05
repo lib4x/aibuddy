@@ -29,18 +29,6 @@ export interface TextMatch {
 }
 
 // ============================================================
-// 沙箱能力类型
-// ============================================================
-
-export type SandboxCapabilityKey = "runCode" | "shell" | "fileOps";
-
-export interface SandboxCapabilities extends Record<SandboxCapabilityKey, boolean> {
-  runCode: boolean;
-  shell: boolean;
-  fileOps: boolean;
-}
-
-// ============================================================
 // 通用执行类型
 // ============================================================
 

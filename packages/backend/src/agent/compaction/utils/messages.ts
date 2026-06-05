@@ -32,8 +32,8 @@ export function makeCompactContext(deps: CompactionDeps): CompactContext {
  * 转为 text 后，模型可通过 read_file 工具按需访问文件。
  */
 /**
- * Generic 保留输入 narrow 类型 —— 调用方 `sanitizeFileParts(round.user)` 时返回类型仍是
- * `Round["user"]`(而不是 broad `ZapvolMessage`),让后续 toModelMessages 类型契合。
+ * Generic 保留输入 narrow 类型 —— 调用方 `sanitizeFileParts(turn.user)` 时返回类型仍是
+ * `Turn["user"]`(而不是 broad `ZapvolMessage`),让后续 toModelMessages 类型契合。
  */
 export function sanitizeFileParts<T extends ZapvolMessage>(message: T): T {
   if (message.role !== "user" || !Array.isArray(message.parts)) return message;
@@ -52,7 +52,7 @@ export function sanitizeFileParts<T extends ZapvolMessage>(message: T): T {
  * 合并连续同 role messages（alternation 修复）。
  *
  * AI SDK `convertToModelMessages` 每遇 `step-start` emit 一条独立 ModelMessage——
- * Cs 文本替换 / Cr 整轮折叠后会产生连续同 role，Anthropic API 拒绝（issue #2420）。
+ * Cs 文本替换 / turn 整轮替换后会产生连续同 role，Anthropic API 拒绝（issue #2420）。
  * 后处理 `mergeConsecutiveSameRole` 是 apply 流水线的最后一步，统一收口。
  */
 export async function toModelMessages<T extends UIMessage>(messages: T[]): Promise<ModelMessage[]> {
@@ -67,8 +67,8 @@ export async function toModelMessages<T extends UIMessage>(messages: T[]): Promi
  *   - Cs 把 ToolUIPart 替换为 text part 后，转 ModelMessage 可能产生连续 assistant
  *     （e.g. 一个 assistant.parts 内含 [step-start, text-summary, step-start, tool_use_Y]
  *      被 AI SDK 拆成两条 assistant ModelMessage）
- *   - Cr 把 (user, assistant) 对替换为 user UIMessage 后，可能产生连续 user
- *     （Cr summary 紧邻下一 R 的 user_R{k+1}）
+ *   - turn replace 把 (user, assistant) 对替换为 user UIMessage 后，可能产生连续 user
+ *     （turn summary 紧邻下一 R 的 user_R{k+1}）
  *
  * Anthropic API 拒绝连续同 role messages（issue #2420）。本函数在 apply 末尾合并。
  *
@@ -98,7 +98,7 @@ export function mergeConsecutiveSameRole(modelMsgs: ModelMessage[]): ModelMessag
       const msgContent = Array.isArray(msg.content) ? msg.content : [{ type: "text" as const, text: msg.content }];
 
       // providerOptions 合并：消息级 providerOptions（如 cacheControl）
-      // 在 SDK 层 fold 到该 message 最后一个 content block。合并后新 content 末尾来自 msg，
+      // AI SDK 把消息级 providerOptions 应用到该 message 最后一个 content block。合并后新 content 末尾来自 msg,
       // 所以 msg.providerOptions（如设）才是对新末尾正确的 metadata，优先；否则用 last.providerOptions
       // 作为 fallback（兼容只有 last 有 PO 的场景）。
       const mergedProviderOptions = msg.providerOptions ?? last.providerOptions;

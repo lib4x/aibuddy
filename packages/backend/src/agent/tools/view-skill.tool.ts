@@ -17,7 +17,7 @@
  * context (and the registry being configured at startup).
  *
  * Failure mode: every error path returns a `ViewSkillOutput` with `error` set.
- * `execute` never throws — throwing breaks the agent round and leaves a stale
+ * `execute` never throws — throwing breaks the agent turn and leaves a stale
  * tool call the compaction tier can't reduce.
  */
 
@@ -162,7 +162,7 @@ export const viewSkillServerConfig: ServerToolConfig<typeof viewSkillBaseConfig.
         ),
     });
 
-    // Tracker scope = one createTools invocation = one agent round, matching
+    // Tracker scope = one createTools invocation = one agent turn, matching
     // the spec's "max 20 same-skill activations per ReAct loop" intent.
     const tracker = createSkillActivations();
     const log = skillRegistry.getLogger();
@@ -198,7 +198,7 @@ export const viewSkillServerConfig: ServerToolConfig<typeof viewSkillBaseConfig.
         // Check guard BEFORE recording so the (max+1)-th attempt aborts.
         const guard = tracker.checkLoopGuard(skill_name);
         if (guard.aborted) {
-          const reason = `Skill loaded ${guard.count} times in this round — aborting to break a possible loop`;
+          const reason = `Skill loaded ${guard.count} times in this turn — aborting to break a possible loop`;
           audit({ type: "skill_loop_aborted", ...baseAudit, count: guard.count, reason });
           return buildErrorOutput(skill_name, path, { code: "skill_loop_aborted", message: reason });
         }

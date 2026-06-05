@@ -1,7 +1,7 @@
 import type { ModelMessage } from "ai";
 import { describe, expect, it } from "vitest";
 
-import { countCurrentStepInputTokens, countNextStepInputTokens } from "../step-input";
+import { countCurrentStepInputTokens, countNextStepInputTokens } from "../input-tokens";
 import { estimateTokens } from "../utils/messages";
 
 function userMsg(text = "q"): ModelMessage {
@@ -67,25 +67,25 @@ describe("countPendingInputTokens — 统计 tail 未送 LLM 消息", () => {
 });
 
 describe("countCurrentStepInput — 状态机 §5 token 估算", () => {
-  it("S_1（首步无 lastStepTotalTokens）→ 全量 estimateTokens", () => {
+  it("S_1（首步无 prevStepTotalTokens）→ 全量 estimateTokens", () => {
     const msgs = [userMsg("hello")];
     const result = countCurrentStepInputTokens(msgs, null);
     expect(result).toBe(estimateTokens(msgs));
   });
 
-  it("非首步：lastStepTotalTokens + tail 增量", () => {
+  it("非首步：prevStepTotalTokens + tail 增量", () => {
     const msgs = [userMsg("q"), assistantMsg("a"), toolMsg("tc_1")];
-    const lastStepTotalTokens = 1000;
+    const prevStepTotalTokens = 1000;
     const tail = estimateTokens(msgs[2]);
-    expect(countCurrentStepInputTokens(msgs, lastStepTotalTokens)).toBe(lastStepTotalTokens + tail);
+    expect(countCurrentStepInputTokens(msgs, prevStepTotalTokens)).toBe(prevStepTotalTokens + tail);
   });
 
-  it("空 rawMsgs + 非空 lastStepTotalTokens → 等于 lastStepTotalTokens（无新 tail）", () => {
+  it("空 rawMsgs + 非空 prevStepTotalTokens → 等于 prevStepTotalTokens（无新 tail）", () => {
     const result = countCurrentStepInputTokens([], 5000);
     expect(result).toBe(5000);
   });
 
-  it("仅 assistant 末尾 → 等于 lastStepTotalTokens（无 tail 增量）", () => {
+  it("仅 assistant 末尾 → 等于 prevStepTotalTokens（无 tail 增量）", () => {
     const msgs = [userMsg("q"), assistantMsg("a")];
     const result = countCurrentStepInputTokens(msgs, 1000);
     expect(result).toBe(1000);
@@ -93,8 +93,8 @@ describe("countCurrentStepInput — 状态机 §5 token 估算", () => {
 
   it("S_1 边界保守：单 user 消息算全量", () => {
     const msgs = [userMsg("user task")];
-    const lastStepTotalTokens = null;
-    const result = countCurrentStepInputTokens(msgs, lastStepTotalTokens);
+    const prevStepTotalTokens = null;
+    const result = countCurrentStepInputTokens(msgs, prevStepTotalTokens);
     expect(result).toBeGreaterThan(0);
     expect(result).toBe(estimateTokens(msgs));
   });

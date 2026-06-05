@@ -14,4 +14,4 @@ export * from "./resource";
 export * from "./team";
 export * from "./schedule";
 export * from "./kanban";
-export * from "./compaction-audit";
+export * from "./compaction";

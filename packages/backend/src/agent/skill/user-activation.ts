@@ -23,8 +23,8 @@
  *   which is reserved for "content actually entered context via view_skill").
  *
  * No `SkillActivations` tracker is consulted here — user-explicit activations
- * happen once per task entry, before any agent round, so loop-guard / LRU
- * bookkeeping does not apply. The model_auto tracker (per-round scope) is
+ * happen once per task entry, before any agent turn, so loop-guard / LRU
+ * bookkeeping does not apply. The model_auto tracker (per-turn scope) is
  * untouched.
  */
 

@@ -1,30 +1,15 @@
-import { stepCountIs, type StopCondition, type ToolSet } from "ai";
+import { stepCountIs, type ToolSet } from "ai";
 
 import { SUBAGENT_EXCLUDED_TOOLS, type ModelTier } from "@zapvol/common";
 
-import type { ProviderKey } from "../../agent/model";
 import { BUILT_IN_SUBAGENT_TYPES, createBuiltInSubagents, internalOnlyToolsForMainAgent } from "../../agent/subagents";
 import { stopOnComplete } from "../../agent/tools/stop-conditions";
-import type { SubagentDefinition } from "../../agent/types";
+import type { AgentRunConfig, SubagentDefinition } from "../../agent/types";
 import type { McpToolProvider } from "../../infra/mcp-tool-provider";
 import type { Logger } from "../../logger";
 import { noopLogger } from "../../logger";
 import type { ModelService } from "../model-service";
 import type { AgentService } from "./agent-service";
-
-/** Resolved agent runtime config — everything needed to call runAgentLoop */
-export interface AgentRuntimeConfig {
-  tier: ModelTier;
-  modelId: string;
-  contextWindow: number;
-  isUserKey: boolean;
-  maxSteps: number;
-  toolKeys: string[];
-  stopConditions: StopCondition<ToolSet>[];
-  compactionModelId: string;
-  /** Provider key for BYOK model; undefined when using platform gateway */
-  providerKey?: ProviderKey;
-}
 
 /** Default compaction (cheap) model when the tier config doesn't pin one. */
 export const DEFAULT_COMPACTION_MODEL_ID = "anthropic/claude-haiku-4.5";
@@ -49,7 +34,7 @@ export function createAgentConfigService(
       tier: ModelTier,
       modelSlug?: string,
       modelProvider?: string,
-    ): Promise<AgentRuntimeConfig> {
+    ): Promise<AgentRunConfig> {
       const tierCfg = await modelService.getTierConfig(tier);
 
       const slug = modelSlug ?? tierCfg.defaultModelSlug;
@@ -81,10 +66,8 @@ export function createAgentConfigService(
       });
 
       return {
-        tier,
         modelId: resolved.gatewayModelId,
         contextWindow: resolved.contextWindow,
-        isUserKey: resolved.isUserKey,
         maxSteps: tierCfg.maxSteps,
         toolKeys: mainToolKeys,
         stopConditions: [stopOnComplete(), stepCountIs(tierCfg.maxSteps)],

@@ -5,7 +5,7 @@
  *   - Hard cap on per-skill activations within one tracker, surfaced as
  *     `skill_loop_aborted` to break ReAct loops.
  *
- * Tracker lives one agent round; a new round resets counts.
+ * Tracker lives one agent turn; a new turn resets counts.
  */
 
 import type { ActivationRecord, CreateSkillActivationsOptions, SkillActivations } from "./types";

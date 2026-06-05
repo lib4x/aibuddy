@@ -49,7 +49,7 @@ export function formatSections(header: string, sections: SummarySection[], foote
 // Framework-injected summary 标记
 // ---------------------------------------------------------------------------
 //
-// 三类摘要 preamble（round Cr / step Cs cutoff / stage Cs inline）共享同一短语
+// 三类摘要 preamble（turn summary / legacy cutoff variants）共享同一短语
 // `compacted to save context`，让 `isFrameworkSummaryText` 可一次识别 / 跳过 ——
 // `filterExistingSummaries` 据此防止"对摘要再摘要"。
 //
@@ -77,18 +77,18 @@ export function wrapTaskReminder(body: string): string {
 /**
  * 三类 framework summary 的统一 preamble 工厂。
  *
- * - `round`  —— Cr 整轮折叠，承载在 **assistant-role** UIMessage 内；
+ * - `turn`  —— turn 整轮替换，承载在 **assistant-role** UIMessage 内；
  *   第一人称回顾我自己之前的工作。disclaimer 用 "not a verbatim model utterance"
  *   告诉模型这不是它真的逐字说过的话，而是框架重建的浓缩。
  *
- * 注：`rounds` / `stage` 两个 kind 是 v1 设计(Cs 段摘要)残留,当前生产代码只调 `kind: "round"`。
+ * 注：`rounds` / `stage` 两个 kind 是 v1 设计(Cs 段摘要)残留,当前生产代码只调 `kind: "turn"`。
  * 保留 union 是为了类型层不破坏既有 import；未来若确认彻底不需要可一并删除。
  */
 export function frameworkSummaryPreamble(
-  scope: { kind: "round" } | { kind: "rounds" } | { kind: "stage"; stageName: string },
+  scope: { kind: "turn" } | { kind: "rounds" } | { kind: "stage"; stageName: string },
 ): string {
-  if (scope.kind === "round") {
-    return `Framework-reconstructed summary of my earlier work in this round (${FRAMEWORK_MARKER_PHRASE} — not a verbatim model utterance):`;
+  if (scope.kind === "turn") {
+    return `Framework-reconstructed summary of my earlier work in this turn (${FRAMEWORK_MARKER_PHRASE} — not a verbatim model utterance):`;
   }
   const subject =
     scope.kind === "rounds" ? "earlier completed conversation rounds" : `completed stage "${scope.stageName}"`;

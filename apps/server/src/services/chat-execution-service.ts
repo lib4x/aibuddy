@@ -212,7 +212,7 @@ export function createChatExecutionService(deps: ChatExecutionServiceDeps = { nu
             // toolKeys 在此 override(tier ∩ agent.tools)
             config: { ...agentConfig, toolKeys },
 
-            runtime: {
+            deps: {
               sandbox,
               memorySandbox,
               browserBridge: createBrowserBridgeFromPool(browserBridgePool, userId),

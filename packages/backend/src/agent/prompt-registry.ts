@@ -100,12 +100,12 @@ export const promptRegistry = {
     }
 
     if (params.toolKeys.length > 0) {
-      const toolInstructionsText = await toolRegistry.buildInstructionsText(params.toolKeys, context);
-      if (toolInstructionsText.trim()) {
+      const toolInstructions = await toolRegistry.buildInstructions(params.toolKeys, context);
+      if (toolInstructions.trim()) {
         sections.push(
           interpolatePrompt(TOOL_INSTRUCTIONS_PARTIAL, {
             ...variables,
-            TOOL_LIST: toolInstructionsText,
+            TOOL_LIST: toolInstructions,
           }),
         );
       }

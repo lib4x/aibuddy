@@ -73,7 +73,6 @@ export interface TaskRepository {
     currentMessageCount: number,
   ): Promise<{ isNew: boolean; messageCount: number }>;
   updateTaskMetadata(taskId: string, metadata: Record<string, unknown>, messageCount: number): Promise<void>;
-  updateMessageCompaction(messageId: string, compaction: unknown): Promise<void>;
   saveTokenUsage(taskId: string, messageId: string, stepUsages: StepUsageData[]): Promise<void>;
   saveSubagentExecutions(
     taskId: string,

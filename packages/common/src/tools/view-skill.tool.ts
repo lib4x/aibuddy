@@ -16,7 +16,7 @@ export type ViewSkillInput = z.infer<typeof viewSkillInputSchema>;
 
 /**
  * Failures surface here as a tool result rather than a thrown error — the
- * agent round must keep going so compaction / next-step planning can react.
+ * agent turn must keep going so compaction / next-step planning can react.
  */
 export type ViewSkillErrorCode =
   | "skill_not_found"

@@ -158,10 +158,10 @@ export interface CacheControlOptions {
    * 由上游（step-compactor）提供的稳定压缩前缀终点下标。
    *
    * 当提供且 >= 0 时，标记此处为 mid-prefix cache breakpoint。该位置跨 step
-   * byte-identical（round 摘要条数稳定），是命中率最高的断点。
+   * byte-identical（turn 摘要条数稳定），是命中率最高的断点。
    *
    * **v2 设计**：当此值在跨步间从 `priorExtraBreakpointAt` 变到 `extraBreakpointAt`
-   * （C3/C4 触发激活了新的 Cr），同时放旧位置 + 新位置两个 breakpoint —— 旧 cache
+   * （turn replace / K_RECENT 触发激活了新的 turn summary），同时放旧位置 + 新位置两个 breakpoint —— 旧 cache
    * 仍存活,本步至少 hit 到旧位置;新位置为下一步 hit 铺垫。
    */
   extraBreakpointAt?: number;
@@ -171,7 +171,7 @@ export interface CacheControlOptions {
    */
   priorExtraBreakpointAt?: number;
   /**
-   * 当前 step 索引（0-based）。step 0 是 round 内第一次 LLM 调用，cache 还未建立 →
+   * 当前 step 索引（0-based）。step 0 是 turn 内第一次 LLM 调用，cache 还未建立 →
    * 跳过 mid-prefix breakpoint（写无人读，纯亏 25%）。
    */
   stepIndex?: number;
@@ -193,7 +193,7 @@ export interface CacheControlOptions {
  * Anthropic cache_write = 1.25× input, cache_read = 0.10× input。盈亏平衡 N ≈ 1.28
  * （prefix 被读 ≥ 2 次才不亏）。每个 breakpoint 都要算预期 reads:
  *
- * 1. **mid-prefix**（compactedPrefixEnd）—— 整 loop 内每步都读，N≫2，**正 ROI**。
+ * 1. **mid-prefix**（stablePrefixEnd）—— 整 loop 内每步都读，N≫2，**正 ROI**。
  *    条件:`stepIndex >= 1` 且 `extraBreakpointAt >= 0`。Step 0 跳过（无后续 read）。
  *
  * 2. **last user** —— 长 ReAct 内多次读。条件:消息中存在 tool_use（暗示进入多 step loop）。
@@ -201,7 +201,7 @@ export interface CacheControlOptions {
  *
  * 3. **last message** —— 只下一步读一次，N≈1 边缘负 ROI。**v2 默认不放**。
  *
- * 4. **double breakpoint**（C3/C4 触发的那一步）—— 当 `extraBreakpointAt` 从
+ * 4. **double breakpoint**（turn replace / K_RECENT 触发的那一步）—— 当 `extraBreakpointAt` 从
  *    `priorExtraBreakpointAt` 移动，同时标记新旧两位置:旧 cache 仍存活 hit 到旧点,
  *    新点为下一步铺垫。几乎零额外成本（marker 是位置标记，不重算 write）。
  *

@@ -159,7 +159,7 @@ export function createChatService(repo: ChatRepository, log: Logger = noopLogger
     /**
      * Apply a structured output to a pending tool call on an existing
      * assistant message. Returns the updated message + the senderId (used by
-     * the caller to identify which agent should run the next round).
+     * the caller to identify which agent should run the next turn).
      */
     async applyToolOutput(
       userId: string,

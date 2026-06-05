@@ -25,7 +25,6 @@ export const taskMessage = sqliteTable(
     role: text("role").notNull(),
     parts: text("parts"),
     metadata: text("metadata"),
-    compression: text("compression"),
     totalUsage: text("total_usage"),
     sequenceNumber: integer("sequence_number").notNull(),
     createdAt: integer("created_at").notNull(),

@@ -56,7 +56,6 @@ export const taskMessage = pgTable(
     role: varchar("role", { length: 50 }).notNull(),
     parts: jsonb("parts").notNull(),
     metadata: jsonb("metadata"),
-    compression: jsonb("compression"),
     totalUsage: jsonb("total_usage"),
     sequenceNumber: integer("sequence_number").notNull(),
     createdAt: timestamp("created_at").defaultNow().notNull(),

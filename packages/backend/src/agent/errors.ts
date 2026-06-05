@@ -11,7 +11,7 @@
  * 处理路径单一。
  */
 
-/** Context length 超限：agent 主循环必须捕获 → 终止 round / 切大窗口模型 / 提示用户。 */
+/** Context length 超限：agent 主循环必须捕获 → 终止 turn / 切大窗口模型 / 提示用户。 */
 export class ContextLengthError extends Error {
   readonly estimatedTokens: number;
   readonly budget: number;
@@ -20,7 +20,7 @@ export class ContextLengthError extends Error {
   constructor(estimatedTokens: number, budget: number, target: number) {
     super(
       `Context length exceeded: ${estimatedTokens} > ${budget} after compaction exhausted all fallbacks ` +
-        `(target=${target}). Agent main loop must handle: terminate round / switch to larger model.`,
+        `(target=${target}). Agent main loop must handle: terminate turn / switch to larger model.`,
     );
     this.name = "ContextLengthError";
     this.estimatedTokens = estimatedTokens;

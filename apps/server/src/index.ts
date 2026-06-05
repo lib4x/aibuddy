@@ -39,7 +39,6 @@ import { createCreditRepository } from "@/repositories/credit-repository";
 import { createSkillRepository } from "@/repositories/skill-repository";
 import { createTaskRepository } from "@/repositories/task-repository";
 import adminRoute from "@/routes/admin";
-import adminCompactionRoute from "@/routes/admin-compaction";
 import adminQueuesRoute from "@/routes/admin-queues";
 import agentRoute from "@/routes/agents";
 import aiTextRoute from "@/routes/ai-text";
@@ -306,7 +305,6 @@ app.route("/api/upload", uploadRoute);
 app.route("/api/agents", agentRoute);
 app.route("/api/ai", aiTextRoute);
 app.route("/api/admin", adminRoute);
-app.route("/api/admin/compaction", adminCompactionRoute);
 app.route("/api/browser-extension", browserExtensionRoute);
 app.route("/api/kanban", kanbanRoute);
 app.route(
@@ -344,9 +342,6 @@ async function shutdown(signal: string): Promise<void> {
     teamMemberReaper.stop();
     await scheduleSubsystem.stop();
     await nudgeSubsystem.stop();
-    // Flush in-memory compaction audit buffer to DB before exit.
-    // Without this, pending events accumulated in the < 200ms flush window are lost.
-    await taskOrchestrator.shutdown();
     await new Promise<void>((resolve, reject) => {
       server.close((err) => (err ? reject(err) : resolve()));
     });

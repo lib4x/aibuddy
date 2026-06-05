@@ -4,11 +4,11 @@
  * Hard invariants enforced across this module (kept in one place for review):
  *
  * 1. L1-only baseline — full SKILL.md body NEVER lives in the system prompt;
- *    only metadata (name + description) is injected every round.
+ *    only metadata (name + description) is injected every turn.
  * 2. Namespace isolation — file paths are always relative to `<skillsDir>/<name>/`;
  *    `..`, absolute paths and symlinks must be rejected by the registry.
  * 3. Failure ≠ throw — `view_skill` execute returns `{ error }` tool result on
- *    every failure path; throwing would break the agent round and leave a stale
+ *    every failure path; throwing would break the agent turn and leave a stale
  *    tool call in the transcript that compaction can't reduce.
  * 4. Trust at registry time — source → trustLevel is fixed when the directory is
  *    scanned; runtime cannot elevate trust.
@@ -19,7 +19,7 @@
  *    `view_skill` tool are absent from the model's view (not "present but
  *    erroring"). This prevents the model from learning to retry.
  * 7. Activation lifecycle is harness-owned — the agent cannot call unload/reload;
- *    LRU bookkeeping is observability-only in this round (proactive downgrade
+ *    LRU bookkeeping is observability-only in this turn (proactive downgrade
  *    deferred — existing compaction tier already drops body on context pressure).
  * 8. Audit is append-only — events are emitted via logger and never amended.
  */

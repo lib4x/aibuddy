@@ -160,7 +160,7 @@ export function createSkillRegistry(): SkillRegistry {
   }
 
   /** Cache → storage fallback. Cache backfill happens even when `fresh: true`
-   * — admins paying the round-trip refresh the shared cache as a side effect. */
+   * — admins paying the turn-trip refresh the shared cache as a side effect. */
   async function listMetas(scope: SkillScope, options?: SkillListOptions): Promise<SkillMetadata[]> {
     const { cache, storage } = ensureState();
     let metas: SkillMetadata[] | null = null;

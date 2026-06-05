@@ -1,15 +1,15 @@
 import { describe, expect, it } from "vitest";
 
-import { computeBudget, W_SYSTEM_DEFAULT, W_TOOLS_DEFAULT } from "../budget";
-import { MAX_POST_PRECOMPACT_TOOL_TOKENS, MIN_STEPS_BETWEEN_TRIGGERS, W_OUTPUT } from "../config";
+import { computeBudget, SYSTEM_TOKENS_DEFAULT, TOOLS_TOKENS_DEFAULT } from "../budget";
+import { OUTPUT_RESERVED_TOKENS, POST_PRECOMPACT_TOOL_CAP, STEP_BUFFER_COUNT } from "../config";
 import type { CompactionDeps } from "../types";
 
 const dummyDeps = (contextWindow: number): CompactionDeps => ({ contextWindow }) as CompactionDeps;
 
-const BUFFER = MIN_STEPS_BETWEEN_TRIGGERS * MAX_POST_PRECOMPACT_TOOL_TOKENS;
+const BUFFER = STEP_BUFFER_COUNT * POST_PRECOMPACT_TOOL_CAP;
 
 describe("computeBudget — BUFFER 显式语义 + hysteresis", () => {
-  it("默认 W_system / W_tools：W_eff = contextWindow - 10K - 5K - 8K", () => {
+  it("默认 systemTokens / toolsTokens:W_eff = contextWindow - 10K - 5K - 8K", () => {
     const ctx = computeBudget(dummyDeps(200_000));
     // W_eff = 200000 - 10000 - 5000 - 8000 = 177000
     expect(ctx.wEff).toBe(177_000);
@@ -20,17 +20,17 @@ describe("computeBudget — BUFFER 显式语义 + hysteresis", () => {
     expect(ctx.stop).toBe(ctx.trigger - BUFFER);
   });
 
-  it("自定义 W_system / W_tools 通过 opts 注入", () => {
-    const ctx = computeBudget(dummyDeps(200_000), { wSystem: 12_000, wTools: 8_000 });
+  it("自定义 systemTokens / toolsTokens 通过 opts 注入", () => {
+    const ctx = computeBudget(dummyDeps(200_000), { systemTokens: 12_000, toolsTokens: 8_000 });
     // W_eff = 200000 - 12000 - 8000 - 8000 = 172000
     expect(ctx.wEff).toBe(172_000);
     expect(ctx.trigger).toBe(172_000 - BUFFER);
     expect(ctx.stop).toBe(ctx.trigger - BUFFER);
   });
 
-  it("1M contextWindow：算式整体放大", () => {
+  it("1M contextWindow:算式整体放大", () => {
     const ctx = computeBudget(dummyDeps(1_000_000));
-    expect(ctx.wEff).toBe(1_000_000 - W_SYSTEM_DEFAULT - W_TOOLS_DEFAULT - W_OUTPUT);
+    expect(ctx.wEff).toBe(1_000_000 - SYSTEM_TOKENS_DEFAULT - TOOLS_TOKENS_DEFAULT - OUTPUT_RESERVED_TOKENS);
     expect(ctx.trigger).toBe(ctx.wEff - BUFFER);
     expect(ctx.stop).toBeLessThan(ctx.trigger); // stop 严格小于 trigger（hysteresis）
   });
@@ -42,7 +42,7 @@ describe("computeBudget — BUFFER 显式语义 + hysteresis", () => {
     expect(large.trigger - large.stop).toBe(BUFFER);
   });
 
-  it("contextWindow 极小（< 2 × BUFFER + W_overhead）：trigger / stop 被 clamp 到 0", () => {
+  it("contextWindow 极小（< 2 × BUFFER + W_overhead）:trigger / stop 被 clamp 到 0", () => {
     const ctx = computeBudget(dummyDeps(10_000));
     // 10K - 23K = -13K → wEff 负
     expect(ctx.wEff).toBeLessThan(0);

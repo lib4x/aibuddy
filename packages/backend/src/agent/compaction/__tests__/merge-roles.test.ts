@@ -72,8 +72,8 @@ describe("mergeConsecutiveSameRole — alternation 修复", () => {
     ]);
   });
 
-  it("场景 4: Cr user 摘要 + 后续 user_R{k+1} → 合并为单 user", () => {
-    // Cr 把 (user_R3, assistant_R3) 折叠为 user-role summaryMessage，
+  it("场景 4: turn user 摘要 + 后续 user_R{k+1} → 合并为单 user", () => {
+    // turn replace 把 (user_R3, assistant_R3) 替换为 user-role summaryMessage，
     // 紧邻下一 R 的 user_R4 起手
     const input: ModelMessage[] = [
       {

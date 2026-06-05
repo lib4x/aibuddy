@@ -7,285 +7,382 @@ import * as schema from "./schemas";
 import { seedModels } from "./seed";
 
 export function initDatabase() {
-  const dbPath = path.join(app.getPath("userData"), "zapvol.db");
-  const sqlite = new Database(dbPath);
+ const dbPath = path.join(app.getPath("userData"), "zapvol.db");
+ const sqlite = new Database(dbPath);
 
-  // Enable WAL mode for better concurrent performance
-  sqlite.pragma("journal_mode = WAL");
+ // Enable WAL mode for better concurrent performance
+ sqlite.pragma("journal_mode = WAL");
 
-  // Create tables
-  sqlite.exec(`
-    CREATE TABLE IF NOT EXISTS agent (
-      id TEXT PRIMARY KEY,
-      slug TEXT NOT NULL UNIQUE,
-      name TEXT NOT NULL,
-      description TEXT,
-      avatar TEXT,
-      model_id TEXT,
-      instructions TEXT,
-      tools TEXT,
-      config TEXT,
-      is_builtin INTEGER NOT NULL DEFAULT 0,
-      is_active INTEGER NOT NULL DEFAULT 1,
-      created_at INTEGER NOT NULL,
-      updated_at INTEGER NOT NULL
-    );
+ // Create tables
+ sqlite.exec(`
+ CREATE TABLE IF NOT EXISTS agent (
+ id TEXT PRIMARY KEY,
+ slug TEXT NOT NULL UNIQUE,
+ name TEXT NOT NULL,
+ description TEXT,
+ avatar TEXT,
+ model_id TEXT,
+ instructions TEXT,
+ tools TEXT,
+ config TEXT,
+ is_builtin INTEGER NOT NULL DEFAULT 0,
+ is_active INTEGER NOT NULL DEFAULT 1,
+ created_at INTEGER NOT NULL,
+ updated_at INTEGER NOT NULL
+ );
 
-    CREATE TABLE IF NOT EXISTS chat_conversation (
-      id TEXT PRIMARY KEY,
-      type TEXT NOT NULL DEFAULT 'direct',
-      name TEXT,
-      avatar TEXT,
-      agent_id TEXT,
-      last_message_content TEXT,
-      last_message_at INTEGER,
-      last_message_sender_type TEXT,
-      last_message_sender_id TEXT,
-      is_pinned INTEGER NOT NULL DEFAULT 0,
-      is_archived INTEGER NOT NULL DEFAULT 0,
-      created_at INTEGER NOT NULL,
-      updated_at INTEGER NOT NULL
-    );
+ CREATE TABLE IF NOT EXISTS chat_conversation (
+ id TEXT PRIMARY KEY,
+ type TEXT NOT NULL DEFAULT 'direct',
+ name TEXT,
+ avatar TEXT,
+ agent_id TEXT,
+ last_message_content TEXT,
+ last_message_at INTEGER,
+ last_message_sender_type TEXT,
+ last_message_sender_id TEXT,
+ is_pinned INTEGER NOT NULL DEFAULT 0,
+ is_archived INTEGER NOT NULL DEFAULT 0,
+ created_at INTEGER NOT NULL,
+ updated_at INTEGER NOT NULL
+ );
 
-    CREATE TABLE IF NOT EXISTS chat_message (
-      id TEXT PRIMARY KEY,
-      conversation_id TEXT NOT NULL,
-      sender_type TEXT NOT NULL,
-      sender_id TEXT,
-      parts TEXT,
-      metadata TEXT,
-      status TEXT NOT NULL DEFAULT 'completed',
-      is_deleted INTEGER NOT NULL DEFAULT 0,
-      created_at INTEGER NOT NULL
-    );
+ CREATE TABLE IF NOT EXISTS chat_message (
+ id TEXT PRIMARY KEY,
+ conversation_id TEXT NOT NULL,
+ sender_type TEXT NOT NULL,
+ sender_id TEXT,
+ parts TEXT,
+ metadata TEXT,
+ status TEXT NOT NULL DEFAULT 'completed',
+ is_deleted INTEGER NOT NULL DEFAULT 0,
+ created_at INTEGER NOT NULL
+ );
 
-    CREATE INDEX IF NOT EXISTS chat_message_conversation_idx ON chat_message (conversation_id, created_at);
+ CREATE INDEX IF NOT EXISTS chat_message_conversation_idx ON chat_message (conversation_id, created_at);
 
-    CREATE TABLE IF NOT EXISTS project (
-      id TEXT PRIMARY KEY,
-      name TEXT NOT NULL,
-      description TEXT,
-      color TEXT,
-      icon TEXT,
-      is_archived INTEGER NOT NULL DEFAULT 0,
-      created_at INTEGER NOT NULL,
-      updated_at INTEGER NOT NULL
-    );
+ CREATE TABLE IF NOT EXISTS project (
+ id TEXT PRIMARY KEY,
+ name TEXT NOT NULL,
+ description TEXT,
+ color TEXT,
+ icon TEXT,
+ is_archived INTEGER NOT NULL DEFAULT 0,
+ created_at INTEGER NOT NULL,
+ updated_at INTEGER NOT NULL
+ );
 
-    CREATE TABLE IF NOT EXISTS user_profile (
-      id TEXT PRIMARY KEY,
-      email TEXT NOT NULL,
-      username TEXT,
-      name TEXT,
-      avatar TEXT,
-      created_at INTEGER NOT NULL,
-      updated_at INTEGER NOT NULL
-    );
+ CREATE TABLE IF NOT EXISTS user_profile (
+ id TEXT PRIMARY KEY,
+ email TEXT NOT NULL,
+ username TEXT,
+ name TEXT,
+ avatar TEXT,
+ created_at INTEGER NOT NULL,
+ updated_at INTEGER NOT NULL
+ );
 
-    CREATE TABLE IF NOT EXISTS mcp_server (
-      id TEXT PRIMARY KEY,
-      name TEXT NOT NULL UNIQUE,
-      display_name TEXT NOT NULL,
-      description TEXT,
-      icon TEXT,
-      transport_type TEXT NOT NULL,
-      transport TEXT,
-      scope TEXT NOT NULL DEFAULT 'user',
-      enabled INTEGER NOT NULL DEFAULT 1,
-      sort_order INTEGER NOT NULL DEFAULT 0,
-      created_at INTEGER NOT NULL,
-      updated_at INTEGER NOT NULL
-    );
+ CREATE TABLE IF NOT EXISTS mcp_server (
+ id TEXT PRIMARY KEY,
+ name TEXT NOT NULL UNIQUE,
+ display_name TEXT NOT NULL,
+ description TEXT,
+ icon TEXT,
+ transport_type TEXT NOT NULL,
+ transport TEXT,
+ scope TEXT NOT NULL DEFAULT 'user',
+ enabled INTEGER NOT NULL DEFAULT 1,
+ sort_order INTEGER NOT NULL DEFAULT 0,
+ created_at INTEGER NOT NULL,
+ updated_at INTEGER NOT NULL
+ );
 
-    CREATE TABLE IF NOT EXISTS mcp_server_tool (
-      id TEXT PRIMARY KEY,
-      server_id TEXT NOT NULL,
-      name TEXT NOT NULL,
-      description TEXT,
-      input_schema TEXT,
-      category TEXT,
-      discovered_at INTEGER NOT NULL
-    );
+ CREATE TABLE IF NOT EXISTS mcp_server_tool (
+ id TEXT PRIMARY KEY,
+ server_id TEXT NOT NULL,
+ name TEXT NOT NULL,
+ description TEXT,
+ input_schema TEXT,
+ category TEXT,
+ discovered_at INTEGER NOT NULL
+ );
 
-    CREATE INDEX IF NOT EXISTS mcp_server_tool_server_idx ON mcp_server_tool (server_id);
+ CREATE INDEX IF NOT EXISTS mcp_server_tool_server_idx ON mcp_server_tool (server_id);
 
-    CREATE TABLE IF NOT EXISTS mcp_tool_setting (
-      id TEXT PRIMARY KEY,
-      server_id TEXT NOT NULL,
-      tool_name TEXT NOT NULL,
-      permission TEXT NOT NULL DEFAULT 'ask',
-      created_at INTEGER NOT NULL,
-      updated_at INTEGER NOT NULL
-    );
+ CREATE TABLE IF NOT EXISTS mcp_tool_setting (
+ id TEXT PRIMARY KEY,
+ server_id TEXT NOT NULL,
+ tool_name TEXT NOT NULL,
+ permission TEXT NOT NULL DEFAULT 'ask',
+ created_at INTEGER NOT NULL,
+ updated_at INTEGER NOT NULL
+ );
 
-    CREATE INDEX IF NOT EXISTS mcp_tool_setting_server_idx ON mcp_tool_setting (server_id, tool_name);
+ CREATE INDEX IF NOT EXISTS mcp_tool_setting_server_idx ON mcp_tool_setting (server_id, tool_name);
 
-    CREATE TABLE IF NOT EXISTS api_key (
-      id TEXT PRIMARY KEY,
-      provider TEXT NOT NULL UNIQUE,
-      encrypted_key TEXT NOT NULL,
-      base_url TEXT,
-      enabled INTEGER NOT NULL DEFAULT 1,
-      created_at INTEGER NOT NULL,
-      updated_at INTEGER NOT NULL
-    );
+ CREATE TABLE IF NOT EXISTS api_key (
+ id TEXT PRIMARY KEY,
+ provider TEXT NOT NULL UNIQUE,
+ encrypted_key TEXT NOT NULL,
+ base_url TEXT,
+ enabled INTEGER NOT NULL DEFAULT 1,
+ created_at INTEGER NOT NULL,
+ updated_at INTEGER NOT NULL
+ );
 
-    CREATE TABLE IF NOT EXISTS task (
-      id TEXT PRIMARY KEY,
-      title TEXT,
-      message_count INTEGER NOT NULL DEFAULT 0,
-      is_active INTEGER NOT NULL DEFAULT 1,
-      is_pinned INTEGER NOT NULL DEFAULT 0,
-      created_at INTEGER NOT NULL,
-      updated_at INTEGER NOT NULL,
-      last_message_at INTEGER,
-      project_id TEXT
-    );
+ CREATE TABLE IF NOT EXISTS task (
+ id TEXT PRIMARY KEY,
+ title TEXT,
+ message_count INTEGER NOT NULL DEFAULT 0,
+ is_active INTEGER NOT NULL DEFAULT 1,
+ is_pinned INTEGER NOT NULL DEFAULT 0,
+ created_at INTEGER NOT NULL,
+ updated_at INTEGER NOT NULL,
+ last_message_at INTEGER,
+ project_id TEXT
+ );
 
-    CREATE TABLE IF NOT EXISTS message (
-      id TEXT PRIMARY KEY,
-      task_id TEXT NOT NULL,
-      role TEXT NOT NULL,
-      parts TEXT,
-      metadata TEXT,
-      compression TEXT,
-      sequence_number INTEGER NOT NULL,
-      created_at INTEGER NOT NULL
-    );
+ CREATE TABLE IF NOT EXISTS message (
+ id TEXT PRIMARY KEY,
+ task_id TEXT NOT NULL,
+ role TEXT NOT NULL,
+ parts TEXT,
+ metadata TEXT,
+ sequence_number INTEGER NOT NULL,
+ created_at INTEGER NOT NULL
+ );
 
-    CREATE INDEX IF NOT EXISTS message_task_sequence_idx ON message (task_id, sequence_number);
+ CREATE INDEX IF NOT EXISTS message_task_sequence_idx ON message (task_id, sequence_number);
 
-    CREATE TABLE IF NOT EXISTS schedule (
-      id TEXT PRIMARY KEY,
-      user_id TEXT NOT NULL,
-      project_id TEXT,
-      name TEXT NOT NULL,
-      kind TEXT NOT NULL DEFAULT 'new_task',
-      agent_id TEXT NOT NULL,
-      prompt TEXT NOT NULL,
-      model_id TEXT,
-      cron_expr TEXT NOT NULL,
-      cron_preset TEXT NOT NULL,
-      cron_preset_data TEXT,
-      timezone TEXT NOT NULL,
-      enabled INTEGER NOT NULL DEFAULT 1,
-      next_run_at INTEGER NOT NULL,
-      last_run_at INTEGER,
-      last_status TEXT,
-      last_task_id TEXT,
-      last_error TEXT,
-      failure_count INTEGER NOT NULL DEFAULT 0,
-      created_at INTEGER NOT NULL,
-      updated_at INTEGER NOT NULL
-    );
+ CREATE TABLE IF NOT EXISTS schedule (
+ id TEXT PRIMARY KEY,
+ user_id TEXT NOT NULL,
+ project_id TEXT,
+ name TEXT NOT NULL,
+ kind TEXT NOT NULL DEFAULT 'new_task',
+ agent_id TEXT NOT NULL,
+ prompt TEXT NOT NULL,
+ model_id TEXT,
+ cron_expr TEXT NOT NULL,
+ cron_preset TEXT NOT NULL,
+ cron_preset_data TEXT,
+ timezone TEXT NOT NULL,
+ enabled INTEGER NOT NULL DEFAULT 1,
+ next_run_at INTEGER NOT NULL,
+ last_run_at INTEGER,
+ last_status TEXT,
+ last_task_id TEXT,
+ last_error TEXT,
+ failure_count INTEGER NOT NULL DEFAULT 0,
+ created_at INTEGER NOT NULL,
+ updated_at INTEGER NOT NULL
+ );
 
-    CREATE INDEX IF NOT EXISTS schedule_enabled_next_run_at_idx ON schedule (enabled, next_run_at);
+ CREATE INDEX IF NOT EXISTS schedule_enabled_next_run_at_idx ON schedule (enabled, next_run_at);
 
-    CREATE TABLE IF NOT EXISTS schedule_run (
-      id TEXT PRIMARY KEY,
-      schedule_id TEXT NOT NULL,
-      ran_at INTEGER NOT NULL,
-      status TEXT NOT NULL,
-      task_id TEXT,
-      error_message TEXT
-    );
+ CREATE TABLE IF NOT EXISTS schedule_run (
+ id TEXT PRIMARY KEY,
+ schedule_id TEXT NOT NULL,
+ ran_at INTEGER NOT NULL,
+ status TEXT NOT NULL,
+ task_id TEXT,
+ error_message TEXT
+ );
 
-    CREATE INDEX IF NOT EXISTS schedule_run_schedule_id_ran_at_idx ON schedule_run (schedule_id, ran_at);
+ CREATE INDEX IF NOT EXISTS schedule_run_schedule_id_ran_at_idx ON schedule_run (schedule_id, ran_at);
 
-    CREATE TABLE IF NOT EXISTS user_skill_setting (
-      id TEXT PRIMARY KEY,
-      name TEXT NOT NULL,
-      source TEXT NOT NULL DEFAULT 'user',
-      enabled INTEGER NOT NULL DEFAULT 1,
-      created_at INTEGER NOT NULL,
-      updated_at INTEGER NOT NULL
-    );
+ CREATE TABLE IF NOT EXISTS user_skill_setting (
+ id TEXT PRIMARY KEY,
+ name TEXT NOT NULL,
+ source TEXT NOT NULL DEFAULT 'user',
+ enabled INTEGER NOT NULL DEFAULT 1,
+ created_at INTEGER NOT NULL,
+ updated_at INTEGER NOT NULL
+ );
 
-    CREATE INDEX IF NOT EXISTS user_skill_setting_name_source_idx ON user_skill_setting (name, source);
+ CREATE INDEX IF NOT EXISTS user_skill_setting_name_source_idx ON user_skill_setting (name, source);
 
-    CREATE TABLE IF NOT EXISTS kanban_board (
-      id TEXT PRIMARY KEY,
-      owner_id TEXT NOT NULL,
-      name TEXT NOT NULL,
-      template_key TEXT,
-      fields TEXT NOT NULL,
-      column_field_key TEXT NOT NULL,
-      created_at INTEGER NOT NULL,
-      updated_at INTEGER NOT NULL
-    );
+ CREATE TABLE IF NOT EXISTS kanban_board (
+ id TEXT PRIMARY KEY,
+ owner_id TEXT NOT NULL,
+ name TEXT NOT NULL,
+ template_key TEXT,
+ fields TEXT NOT NULL,
+ column_field_key TEXT NOT NULL,
+ created_at INTEGER NOT NULL,
+ updated_at INTEGER NOT NULL
+ );
 
-    CREATE INDEX IF NOT EXISTS kanban_board_owner_id_idx ON kanban_board (owner_id);
+ CREATE INDEX IF NOT EXISTS kanban_board_owner_id_idx ON kanban_board (owner_id);
 
-    CREATE TABLE IF NOT EXISTS kanban_card (
-      id TEXT PRIMARY KEY,
-      board_id TEXT NOT NULL,
-      title TEXT NOT NULL,
-      description TEXT,
-      field_values TEXT NOT NULL,
-      position INTEGER NOT NULL DEFAULT 0,
-      created_at INTEGER NOT NULL,
-      updated_at INTEGER NOT NULL
-    );
+ CREATE TABLE IF NOT EXISTS kanban_card (
+ id TEXT PRIMARY KEY,
+ board_id TEXT NOT NULL,
+ title TEXT NOT NULL,
+ description TEXT,
+ field_values TEXT NOT NULL,
+ position INTEGER NOT NULL DEFAULT 0,
+ created_at INTEGER NOT NULL,
+ updated_at INTEGER NOT NULL
+ );
 
-    CREATE INDEX IF NOT EXISTS kanban_card_board_id_idx ON kanban_card (board_id);
-    CREATE INDEX IF NOT EXISTS kanban_card_board_position_idx ON kanban_card (board_id, position);
+ CREATE INDEX IF NOT EXISTS kanban_card_board_id_idx ON kanban_card (board_id);
+ CREATE INDEX IF NOT EXISTS kanban_card_board_position_idx ON kanban_card (board_id, position);
 
-    CREATE TABLE IF NOT EXISTS model (
-      id TEXT PRIMARY KEY,
-      slug TEXT NOT NULL UNIQUE,
-      name TEXT NOT NULL,
-      description TEXT,
-      provider TEXT NOT NULL,
-      providers TEXT NOT NULL DEFAULT '[]',
-      context_window INTEGER NOT NULL DEFAULT 128000,
-      max_output INTEGER NOT NULL DEFAULT 4096,
-      input_price REAL NOT NULL DEFAULT 0,
-      output_price REAL NOT NULL DEFAULT 0,
-      threshold REAL NOT NULL DEFAULT 0.8,
-      min_tier TEXT NOT NULL DEFAULT 'pro',
-      capabilities TEXT NOT NULL DEFAULT '{}',
-      enabled INTEGER NOT NULL DEFAULT 1,
-      sort_order INTEGER NOT NULL DEFAULT 0
-    );
-  `);
+ -- compaction: data table + extraction-job state + tool audit (see .claude/design/compaction-decision-log.md)
+ CREATE TABLE IF NOT EXISTS task_compaction (
+ id INTEGER PRIMARY KEY AUTOINCREMENT,
+ task_id TEXT NOT NULL,
+ assistant_id TEXT NOT NULL,
+ entry_type TEXT NOT NULL,
+ content TEXT NOT NULL,
+ confidence TEXT NOT NULL DEFAULT 'high',
+ added_at INTEGER NOT NULL,
+ superseded_by_entry_id INTEGER,
+ superseded_at INTEGER,
+ superseded_reason TEXT
+ );
 
-  // Migrations — add columns that may not exist in older databases
-  try {
-    sqlite.exec(`ALTER TABLE task ADD COLUMN metadata TEXT`);
-  } catch {
-    // Column already exists
-  }
+ -- Partial index: hot path is "active entries for a task" — every prefix build hits this.
+ -- Filter on superseded_at (authoritative retirement signal) to match findActiveEntries.
+ CREATE INDEX IF NOT EXISTS task_compaction_active_idx
+ ON task_compaction (task_id, id)
+ WHERE superseded_at IS NULL;
+ CREATE INDEX IF NOT EXISTS task_compaction_by_type_idx
+ ON task_compaction (task_id, entry_type, added_at);
 
-  try {
-    sqlite.exec(`ALTER TABLE schedule ADD COLUMN last_error TEXT`);
-  } catch {
-    // Column already exists
-  }
+ CREATE TABLE IF NOT EXISTS task_compaction_log (
+ task_id TEXT NOT NULL,
+ assistant_id TEXT NOT NULL,
+ status TEXT NOT NULL,
+ fallback_tier TEXT,
+ enqueued_at INTEGER NOT NULL,
+ processing_at INTEGER,
+ completed_at INTEGER,
+ attempt_count INTEGER NOT NULL DEFAULT 0,
+ error TEXT,
+ added_entry_count INTEGER,
+ superseded_entry_count INTEGER
+ );
 
-  try {
-    sqlite.exec(`ALTER TABLE task ADD COLUMN awaiting_user_input_at INTEGER`);
-  } catch {
-    // Column already exists
-  }
+ -- Composite uniqueness = idempotency lock — backs upsertJob's ON CONFLICT DO NOTHING.
+ CREATE UNIQUE INDEX IF NOT EXISTS task_compaction_log_pk
+ ON task_compaction_log (task_id, assistant_id);
+ -- Ops queries only — partial index avoids bloating the table.
+ CREATE INDEX IF NOT EXISTS task_compaction_log_audit_idx
+ ON task_compaction_log (status, processing_at)
+ WHERE status IN ('processing','failed');
 
-  // Drop legacy agent.emoji column if present (icon presets removed in favor of image avatars)
-  try {
-    sqlite.exec(`ALTER TABLE agent DROP COLUMN emoji`);
-  } catch {
-    // Column already absent
-  }
+ CREATE TABLE IF NOT EXISTS task_tool_compaction (
+ id INTEGER PRIMARY KEY AUTOINCREMENT,
+ task_id TEXT NOT NULL,
+ assistant_id TEXT,
+ tool_call_id TEXT NOT NULL,
+ tool_name TEXT NOT NULL,
+ phase TEXT NOT NULL,
+ fallback_tier TEXT,
+ raw_token_count INTEGER,
+ compacted_token_count INTEGER,
+ offload_ref TEXT,
+ occurred_at INTEGER NOT NULL
+ );
 
-  // Rename legacy user_skill → user_skill_setting (idempotent)
-  try {
-    sqlite.exec(`ALTER TABLE user_skill RENAME TO user_skill_setting`);
-    sqlite.exec(`DROP INDEX IF EXISTS user_skill_name_source_idx`);
-    sqlite.exec(`CREATE INDEX IF NOT EXISTS user_skill_setting_name_source_idx ON user_skill_setting (name, source)`);
-  } catch {
-    // Already renamed
-  }
+ -- UNIQUE (task_id, tool_call_id, phase) absorbs duplicate phase per tool call on retry.
+ CREATE UNIQUE INDEX IF NOT EXISTS task_tool_compaction_dedupe_idx
+ ON task_tool_compaction (task_id, tool_call_id, phase);
+ CREATE INDEX IF NOT EXISTS task_tool_compaction_by_task_idx
+ ON task_tool_compaction (task_id, occurred_at);
+ CREATE INDEX IF NOT EXISTS task_tool_compaction_by_phase_idx
+ ON task_tool_compaction (phase, occurred_at);
 
-  // Seed default models
-  seedModels(sqlite);
+ CREATE TABLE IF NOT EXISTS model (
+ id TEXT PRIMARY KEY,
+ slug TEXT NOT NULL UNIQUE,
+ name TEXT NOT NULL,
+ description TEXT,
+ provider TEXT NOT NULL,
+ providers TEXT NOT NULL DEFAULT '[]',
+ context_window INTEGER NOT NULL DEFAULT 128000,
+ max_output INTEGER NOT NULL DEFAULT 4096,
+ input_price REAL NOT NULL DEFAULT 0,
+ output_price REAL NOT NULL DEFAULT 0,
+ threshold REAL NOT NULL DEFAULT 0.8,
+ min_tier TEXT NOT NULL DEFAULT 'pro',
+ capabilities TEXT NOT NULL DEFAULT '{}',
+ enabled INTEGER NOT NULL DEFAULT 1,
+ sort_order INTEGER NOT NULL DEFAULT 0
+ );
+ `);
 
-  return drizzle(sqlite, { schema });
+ // Migrations — add columns that may not exist in older databases
+ try {
+ sqlite.exec(`ALTER TABLE task ADD COLUMN metadata TEXT`);
+ } catch {
+ // Column already exists
+ }
+
+ try {
+ sqlite.exec(`ALTER TABLE schedule ADD COLUMN last_error TEXT`);
+ } catch {
+ // Column already exists
+ }
+
+ try {
+ sqlite.exec(`ALTER TABLE task ADD COLUMN awaiting_user_input_at INTEGER`);
+ } catch {
+ // Column already exists
+ }
+
+ // Drop legacy agent.emoji column if present (icon presets removed in favor of image avatars)
+ try {
+ sqlite.exec(`ALTER TABLE agent DROP COLUMN emoji`);
+ } catch {
+ // Column already absent
+ }
+
+ // Rename legacy user_skill → user_skill_setting (idempotent)
+ try {
+ sqlite.exec(`ALTER TABLE user_skill RENAME TO user_skill_setting`);
+ sqlite.exec(`DROP INDEX IF EXISTS user_skill_name_source_idx`);
+ sqlite.exec(`CREATE INDEX IF NOT EXISTS user_skill_setting_name_source_idx ON user_skill_setting (name, source)`);
+ } catch {
+ // Already renamed
+ }
+
+ // Migrate task_compaction_active_idx to the correct partial-WHERE clause,
+ // and rename the PK column from entry_id → id if necessary. Cheap on SQLite
+ // for an empty / small task_compaction table; safe to re-run.
+ try {
+ sqlite.exec(`ALTER TABLE task_compaction RENAME COLUMN entry_id TO id`);
+ } catch {
+ // Column already named id (or table doesn't exist yet)
+ }
+ try {
+ sqlite.exec(`DROP INDEX IF EXISTS task_compaction_active_idx`);
+ sqlite.exec(`CREATE INDEX IF NOT EXISTS task_compaction_active_idx
+ ON task_compaction (task_id, id)
+ WHERE superseded_at IS NULL`);
+ } catch {
+ // task_compaction table doesn't exist yet (will be created above)
+ }
+ try {
+ sqlite.exec(`ALTER TABLE task_compaction_log RENAME COLUMN entries_added TO added_entry_count`);
+ } catch {
+ // Already renamed (or table doesn't exist yet)
+ }
+ try {
+ sqlite.exec(`ALTER TABLE task_compaction_log RENAME COLUMN entries_superseded TO superseded_entry_count`);
+ } catch {
+ // Already renamed
+ }
+ try {
+ sqlite.exec(`ALTER TABLE task_tool_compaction RENAME COLUMN event_id TO id`);
+ } catch {
+ // Already renamed (or table doesn't exist yet)
+ }
+
+ // Seed default models
+ seedModels(sqlite);
+
+ return drizzle(sqlite, { schema });
 }

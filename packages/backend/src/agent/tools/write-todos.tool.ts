@@ -245,7 +245,7 @@ function enforceStatusOrder(todos: TodoItem[], corrections: TodoCorrection[]): v
 
 /**
  * Auto-promote the first pending item to in_progress if no item is currently active.
- * Prevents wasted round-trips when the model marks one stage done but forgets to advance.
+ * Prevents wasted turn-trips when the model marks one stage done but forgets to advance.
  */
 function autoPromote(todos: TodoItem[], corrections: TodoCorrection[]): void {
   const hasInProgress = todos.some((t) => t.status === "in_progress");

@@ -10,44 +10,22 @@ import { z } from "zod";
 
 export const taskMetadataSchema = z.object({
   /**
-   * 上一步 LLM 调用的 `step.usage.totalTokens` 快照（= inputTokens + outputTokens）。
-   *
-   * 用途：next round 启动时由 prepareInitialMessages 读取作为预算判断的输入；
-   *       与下面三个 index 字段成对，共同描述上一轮末的压缩状态。
-   *
-   * 不是严格的 "context size" / "prompt size"——值含 output tokens 但不含本步新产生的
-   * tool results。详见 `ZapvolContext.lastStepTotalTokens` 的 docstring。
+   * 上一步 LLM 调用的 `step.usage.totalTokens` 快照(= inputTokens + outputTokens)。
+   * 用途:next turn 启动时由 prepareInitialMessages 读取作为预算判断的输入。
    */
-  lastStepTotalTokens: z.number().optional(),
+  prevStepTotalTokens: z.number().optional(),
   /**
-   * 上一轮末处于压缩态的 compactable 轮次分区。
+   * In-flight turn(已开始未完成的 turn)内存状态 —— 跨 `agent.stream()` 调用续命用。
    *
-   * summarized — 被替换为 RoundSummary 的轮次数（从最旧起连续计数）
-   * dropped    — 被完全丢弃的轮次数（dropped 是 summarized 的前缀子集）
+   * 触发场景:HITL pause / abort+resume / crash 重启 / 进程迁移。turn 自然完成 → 清空。
    *
-   * 与 lastStepTotalTokens 成对持久化：三个 index 字段（round / tool / stage）共同
-   * 描述 lastStepTotalTokens 对应的压缩快照，次轮前置还原时精确匹配该快照。
+   * `toolCompactions`: stepRunner 内存 appliedByCallId 序列化(toolCallId → 压缩后的 ToolUIPart)。
    */
-  compactedRounds: z
+  inFlightTurn: z
     .object({
-      summarized: z.number(),
-      dropped: z.number(),
+      toolCompactions: z.record(z.string(), z.unknown()),
     })
     .optional(),
-  /**
-   * 上一轮末实际应用过工具截断的 toolCallId 列表（Tier 1 的压缩决策 index）。
-   *
-   * 注意与 {toolCallId}.compact.json 缓存文件的区别：缓存是"潜在可压缩的内容"，
-   * 这个列表是"本轮实际生效的工具截断"。前置还原时只对此列表中的 id 查缓存 + 套用。
-   */
-  compactedToolIds: z.array(z.string()).optional(),
-  /**
-   * 上一轮末实际应用过 stage 摘要的 anchorToolCallId 列表（Tier 2 stage-aware 的压缩决策 index）。
-   *
-   * 与 compactedToolIds 同理：区别于 {anchorToolCallId}.stage.json 缓存，
-   * 这个列表是"本轮实际生效的 stage 摘要"。
-   */
-  compactedStageIds: z.array(z.string()).optional(),
 });
 
 export type TaskMetadata = z.infer<typeof taskMetadataSchema>;

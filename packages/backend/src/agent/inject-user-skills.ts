@@ -21,7 +21,7 @@
  *     (they cannot meaningfully shrink content embedded directly in user message)
  *
  * Idempotency:
- *   The DB stores the user's RAW input (with `/skill-name` tokens). Each round
+ *   The DB stores the user's RAW input (with `/skill-name` tokens). Each turn
  *   reparses that raw text and re-builds the same byte-identical directive +
  *   failure blocks, so prompt-cache survives across rounds.
  */
@@ -129,11 +129,11 @@ function buildInjectedText(
 /**
  * Apply user-explicit skill activations to a `messages` array.
  *
- * Round 1: parses the first user message, validates skill names (kill switch /
+ * Turn 1: parses the first user message, validates skill names (kill switch /
  * not found / gate filter), patches the message text with a directive reminder.
  * `context.userSkillsCache` stores the validation result keyed by skill list.
  *
- * Round 2+: the cached validation is reused — same byte-identical directive
+ * Turn 2+: the cached validation is reused — same byte-identical directive
  * text gets stitched into the same message position without re-running
  * `validateUserSkills`. Prompt cache hits.
  *
@@ -152,7 +152,7 @@ export async function injectUserSkills(params: {
   if (!found) return { messages, failures: [], activated: [] };
 
   // Fast path: no `/` in text → no possible skill activation, skip registry IO.
-  // Saves one async listMetasAcross + a Set allocation per round on the common case.
+  // Saves one async listMetasAcross + a Set allocation per turn on the common case.
   if (!found.text.includes("/")) return { messages, failures: [], activated: [] };
 
   // Registry-aware parse: unknown slash tokens (e.g. typos like `/xyz`) flow
@@ -197,7 +197,7 @@ export async function injectUserSkills(params: {
     return { messages, failures: [], activated: [] };
   }
 
-  // Rollup log — once per round, both successes and failures so dashboards
+  // Rollup log — once per turn, both successes and failures so dashboards
   // can correlate user requests with downstream view_skill loads.
   log.info("skill.user_activation_applied", {
     taskId: context.taskId,

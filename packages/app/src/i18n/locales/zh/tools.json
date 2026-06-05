@@ -61,6 +61,10 @@
       "label": "View Skill",
       "description": "当任务需要时按需查看 skill 文档"
     },
+    "view_turn": {
+      "label": "View Turn",
+      "description": "压缩摘要不够用时回看某一轮原始消息"
+    },
     "memory": {
       "label": "Persistent Memory",
       "description": "跨会话保存和召回记忆"

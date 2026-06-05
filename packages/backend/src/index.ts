@@ -57,8 +57,9 @@ export type {
   UpdateCardPatch,
   CardPositionUpdate,
 } from "./repositories/kanban-repository";
-export type { CompactionProductionRepository } from "./repositories/compaction-production-repository";
-export type { CompactionApplicationRepository } from "./repositories/compaction-application-repository";
+export type { CompactionRepository } from "./repositories/compaction-repository";
+export type { ExtractionJobRepository } from "./repositories/extraction-job-repository";
+export type { CompactionAuditRepository } from "./repositories/compaction-audit-repository";
 
 // ── Infrastructure interfaces ──
 
@@ -167,11 +168,6 @@ export {
 export { createModelService, type ModelService } from "./services/model-service";
 export { createMcpService, type McpService } from "./services/mcp-service";
 export { createCreditService, type CreditService } from "./services/credit-service";
-export {
-  createCompactionAuditService,
-  createNoopCompactionAuditService,
-  type CompactionAuditService,
-} from "./services/compaction-audit-service";
 export { createSkillService, type SkillService } from "./services/skill-service";
 export { createAgentPromptService, type AgentPromptService } from "./services/agent/agent-prompt";
 export { createUploadService, type UploadService, type UploadResult } from "./services/upload-service";
@@ -198,11 +194,7 @@ export {
 export { teamServicesRegistry, type TeamServices } from "./services/team/team-registry";
 // Note: createMemoryService lives in agent/memory/ (not services/) because it's
 // an agent-internal module operating on ISandbox, not a business service with a repo.
-export {
-  createAgentConfigService,
-  type AgentConfigService,
-  type AgentRuntimeConfig,
-} from "./services/agent/agent-config";
+export { createAgentConfigService, type AgentConfigService } from "./services/agent/agent-config";
 
 // Infrastructure — MCP
 export type { McpToolProvider } from "./infra/mcp-tool-provider";

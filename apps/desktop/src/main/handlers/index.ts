@@ -194,6 +194,7 @@ export function registerAllHandlers(db: DesktopDatabase, getWindow: () => Browse
     kanbanService,
     log,
     getWindow,
+    db,
   );
   registerApiKeyHandlers(apiKeyService);
   registerChatHandlers(chatService);

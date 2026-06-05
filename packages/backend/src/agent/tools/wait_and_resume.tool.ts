@@ -11,7 +11,7 @@
  *   - Tool resolves a one-shot Schedule of kind=continuation pointing at the
  *     current taskId, fires after `delaySeconds`.
  *   - On fire, the existing task is resumed with `prompt` as the new user
- *     message. The agent state is whatever was persisted at end of this round.
+ *     message. The agent state is whatever was persisted at end of this turn.
  *   - One-shot by design (`runsRemaining=1`); call again on next wake to keep
  *     waiting. Avoids accidentally creating recurring loops.
  *

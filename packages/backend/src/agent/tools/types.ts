@@ -10,8 +10,6 @@
 import type { LanguageModel } from "ai";
 import type { z } from "zod";
 
-import type { SandboxCapabilityKey } from "@zapvol/common";
-
 import type { ZapvolContext } from "../context";
 
 // ============================================================
@@ -42,7 +40,7 @@ export interface CompactResult {
 }
 
 /**
- * compact 钩子的上下文 —— 由压缩层(tool-compact / round-precompact)从 CompactionDeps 拼装后传入。
+ * compact 钩子的上下文 —— 由压缩层(tool-compact / turn-precompact)从 CompactionDeps 拼装后传入。
  *
  * 允许 compactor 调用 LLM（createModel + compactionModelId + 可选 fallback）或落日志。
  * 工具可选择忽略 ctx，做纯结构化压缩（向后兼容）。
@@ -63,9 +61,8 @@ export interface ServerToolConfig<TInput extends z.ZodTypeAny = z.ZodTypeAny, TO
   name: string;
   /** 单工具配置才需要；工具组在 createTools() 里给每个 tool({ inputSchema }) 各自声明。 */
   inputSchema?: TInput;
-  requiredCapabilities?: SandboxCapabilityKey[];
 
-  // ── Per-round exposure (called every agent round) ───────────
+  // ── Per-turn exposure (called every agent turn) ───────────
   prompt: (context: ZapvolContext) => Promise<string>;
   createTools: (context: ZapvolContext) => Promise<Record<string, unknown>>;
 
@@ -87,14 +84,14 @@ export interface ServerToolConfig<TInput extends z.ZodTypeAny = z.ZodTypeAny, TO
     ctx: CompactContext,
   ) => Promise<CompactResult | undefined> | CompactResult | undefined;
   /**
-   * 资源去重(Tier C1)钩子 —— 声明这次 tool call 操作的资源标识。
+   * 资源去重(tool dedupe)钩子 —— 声明这次 tool call 操作的资源标识。
    *
-   * 同 round 内对同一 resourceKey 的多次调用,旧 raw 被新的覆盖,旧 entry 替换为
-   * `SUPERSEDED_TOOL_OUTPUT` 占位。**信息零损失**(旧版本已被新版本完全替代),
+   * 同 turn 内对同一 resourceKey 的多次调用,旧 raw 被新的覆盖,旧 entry 替换为
+   * `SUPERSEDED_PLACEHOLDER` 占位。**信息零损失**(旧版本已被新版本完全替代),
    * 节省比远高于 LLM 压缩。
    *
    * - 返回 string  → 参与去重(同 key 旧 entry 全 placeholder 化)
-   * - 返回 null    → 不参与(默认行为,跳过 C1)
+   * - 返回 null    → 不参与(默认行为,跳过 tool dedupe)
    *
    * 工具组(一个 config 多个 tool,如 filesystem)按 `toolName` 分发即可:
    * `(toolName, input) => toolName === "read_file" ? \`file:${input.path}\` : null`。

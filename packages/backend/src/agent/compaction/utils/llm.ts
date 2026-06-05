@@ -3,8 +3,17 @@
 import { type LanguageModelUsage, type ModelMessage } from "ai";
 import type { ZodType } from "zod";
 
+import type { FallbackTier } from "@zapvol/common";
+
 import { aiGenerateStructured } from "../../ai";
 import type { CompactionDeps } from "../types";
+
+/**
+ * Which model tier this helper can surface. Subset of `FallbackTier` in
+ * `@zapvol/common` — no "heuristic" here (Tier 3 is applied by `extract.ts`
+ * outside this function).
+ */
+export type LlmTier = Exclude<FallbackTier, "heuristic">;
 
 /**
  * 用 `[primary, fallback]` 顺序的模型尝试结构化 LLM 调用。
@@ -38,11 +47,13 @@ export async function tryStructuredWithFallback<T>(
     successEvent?: string;
     validate?: (output: T) => boolean;
   },
-): Promise<{ output: T; usage: LanguageModelUsage } | null> {
+): Promise<{ output: T; usage: LanguageModelUsage; tier: LlmTier } | null> {
   const log = deps.logger.child({ module: args.logModule });
-  const models = [deps.compactionModelId, deps.compactionFallbackModelId].filter(Boolean) as string[];
+  const models: { modelId: string; tier: LlmTier }[] = [];
+  if (deps.compactionModelId) models.push({ modelId: deps.compactionModelId, tier: "primary" });
+  if (deps.compactionFallbackModelId) models.push({ modelId: deps.compactionFallbackModelId, tier: "fallback" });
 
-  for (const modelId of models) {
+  for (const { modelId, tier } of models) {
     try {
       const { output, usage } = await aiGenerateStructured({
         model: deps.createModel(modelId),
@@ -52,20 +63,21 @@ export async function tryStructuredWithFallback<T>(
       });
       if (!output) continue; // null output: 静默跳过（与历史 `if (!output) continue` 行为一致）
       if (args.validate && !args.validate(output)) {
-        log.warn(args.failureEvent, { taskId: deps.taskId, modelId, reason: "validation_failed" });
+        log.warn(args.failureEvent, { taskId: deps.taskId, modelId, tier, reason: "validation_failed" });
         continue;
       }
       if (args.successEvent) {
         log.info(args.successEvent, {
           taskId: deps.taskId,
           modelId,
+          tier,
           inputTokens: usage.inputTokens,
           outputTokens: usage.outputTokens,
         });
       }
-      return { output, usage };
+      return { output, usage, tier };
     } catch (error) {
-      log.warn(args.failureEvent, { taskId: deps.taskId, modelId, reason: "exception", error });
+      log.warn(args.failureEvent, { taskId: deps.taskId, modelId, tier, reason: "exception", error });
     }
   }
   return null;

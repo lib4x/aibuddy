@@ -44,10 +44,9 @@ export function toMessage(row: MessageRow): MessageData {
   return {
     id: row.id,
     taskId: row.taskId,
-    role: row.role as "user" | "assistant",
+    role: row.role as MessageData["role"],
     parts: row.parts as MessageData["parts"],
     metadata: (row.metadata as MessageData["metadata"]) ?? undefined,
-    compaction: (row.compression as MessageData["compaction"]) ?? null,
     totalUsage: (row.totalUsage as MessageData["totalUsage"]) ?? null,
     sequenceNumber: row.sequenceNumber,
     createdAt: row.createdAt.getTime(),
@@ -71,3 +70,6 @@ export function toCreateTaskData(taskRow: TaskRow, messageRow: MessageRow): Crea
     },
   };
 }
+
+// 注:`toCreateTaskData.message.role` 仍是 `"user" | "assistant"` —— 该函数仅用于"创建 task 时
+// 返回首条消息",首条消息必然是 user(create flow);不会是 meta role 压缩标记。

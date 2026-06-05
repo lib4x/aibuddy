@@ -307,7 +307,7 @@ function TaskDetailContent({
   }, [status, id]);
 
   // 当前任务进入/退出 HITL 等待态时刷新侧边栏列表 ——
-  // 服务端在 finalizeRound / updateToolInvocations 已写好 awaitingUserInputAt;
+  // 服务端在 finalizeTurn / updateToolInvocations 已写好 awaitingUserInputAt;
   // 这里只触发客户端的 task list 重取,让"等待回复"徽章实时跟上。
   const isAwaitingInput = !!hitlToolPart;
   useEffect(() => {

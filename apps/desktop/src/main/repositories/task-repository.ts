@@ -58,7 +58,6 @@ function toMessage(row: typeof taskMessage.$inferSelect): MessageData {
     role: row.role as MessageData["role"],
     parts: parseJson(row.parts) as MessageData["parts"],
     metadata: (parseJson(row.metadata) as MessageData["metadata"]) ?? undefined,
-    compaction: (parseJson(row.compression) as MessageData["compaction"]) ?? null,
     totalUsage: (parseJson(row.totalUsage) as MessageData["totalUsage"]) ?? null,
     sequenceNumber: row.sequenceNumber,
     createdAt: row.createdAt,
@@ -112,7 +111,6 @@ export function createTaskRepository(db: DesktopDatabase): TaskRepository {
           role: data.message.role,
           parts: JSON.stringify(data.message.parts),
           metadata: data.message.metadata ? JSON.stringify(data.message.metadata) : null,
-          compression: null,
           sequenceNumber: 1,
           createdAt: now,
         })
@@ -187,7 +185,6 @@ export function createTaskRepository(db: DesktopDatabase): TaskRepository {
           role: "user",
           parts: JSON.stringify([{ type: "text", text: content }]),
           metadata: null,
-          compression: null,
           sequenceNumber,
           createdAt: now,
         })
@@ -219,7 +216,6 @@ export function createTaskRepository(db: DesktopDatabase): TaskRepository {
           role: "assistant",
           parts: JSON.stringify([{ type: "text", text }]),
           metadata: null,
-          compression: null,
           sequenceNumber,
           createdAt: now,
         })
@@ -289,7 +285,6 @@ export function createTaskRepository(db: DesktopDatabase): TaskRepository {
             role: msg.role,
             parts: JSON.stringify(msg.parts),
             metadata: msg.metadata ? JSON.stringify(msg.metadata) : null,
-            compression: null,
             sequenceNumber: nextSeq,
             createdAt: now,
           })
@@ -345,7 +340,6 @@ export function createTaskRepository(db: DesktopDatabase): TaskRepository {
             parts: JSON.stringify(parts),
             metadata: JSON.stringify(metadata),
             totalUsage: totalUsage ? JSON.stringify(totalUsage) : null,
-            compression: null,
             sequenceNumber: nextSeq,
             createdAt: Date.now(),
           })
@@ -373,32 +367,6 @@ export function createTaskRepository(db: DesktopDatabase): TaskRepository {
           updatedAt: now,
         })
         .where(eq(task.id, taskId))
-        .run();
-    },
-
-    async appendCompactBoundary(taskId, metadata, currentMessageCount) {
-      const nextSeq = currentMessageCount + 1;
-      const messageId = crypto.randomUUID();
-      db.insert(taskMessage)
-        .values({
-          id: messageId,
-          taskId,
-          role: "meta",
-          parts: JSON.stringify([]),
-          metadata: JSON.stringify(metadata),
-          totalUsage: null,
-          compression: null,
-          sequenceNumber: nextSeq,
-          createdAt: Date.now(),
-        })
-        .run();
-      return { messageId, messageCount: nextSeq };
-    },
-
-    async updateMessageCompaction(messageId, compaction) {
-      db.update(taskMessage)
-        .set({ compression: JSON.stringify(compaction) })
-        .where(eq(taskMessage.id, messageId))
         .run();
     },
 

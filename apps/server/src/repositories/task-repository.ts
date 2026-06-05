@@ -1,4 +1,4 @@
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, ne, sql } from "drizzle-orm";
 
 import type { CreateTaskInput } from "@zapvol/common";
 import type { TaskRepository } from "@zapvol/backend";
@@ -99,9 +99,12 @@ export function createTaskRepository(db: Database): TaskRepository {
       const limit = options?.limit ?? 50;
       const afterSequence = options?.afterSequence ?? 0;
 
+      // UI 路径:过滤 meta message(压缩标记等内部记账,不展示给用户)。
+      // backend agent loop 走 loadAllMessages 拿全量(含压缩标记)。
       const rows = await db.query.taskMessage.findMany({
         where: and(
           eq(taskMessage.taskId, taskId),
+          ne(taskMessage.role, "meta"),
           afterSequence > 0 ? sql`${taskMessage.sequenceNumber} > ${afterSequence}` : undefined,
         ),
         orderBy: (m, { asc }) => asc(m.sequenceNumber),
@@ -257,10 +260,6 @@ export function createTaskRepository(db: Database): TaskRepository {
         .update(task)
         .set({ messageCount, metadata, lastMessageAt: now, updatedAt: now })
         .where(eq(task.id, taskId));
-    },
-
-    async updateMessageCompaction(messageId, compaction) {
-      await db.update(taskMessage).set({ compression: compaction }).where(eq(taskMessage.id, messageId));
     },
 
     async saveTokenUsage(taskId, messageId, stepUsages) {

@@ -1,17 +1,17 @@
 import { describe, expect, it } from "vitest";
 
 import { CONTEXT_LENGTH_CODE, ContextLengthError, describeContextLength, isContextLengthError } from "../../errors";
-import { makeDropToolCacheEntry } from "../tool-compact";
+import { makeDropToolCacheEntry } from "../tool/drop";
 
-// 仅保留 Ct(makeDropToolCacheEntry)和 D2(ContextLengthError)。
-// makeRoundDropPlaceholder 已删 —— 跨轮 cache replay 路径不存在(v2),Cr drop 场景由
+// 仅保留 tool drop placeholder (makeDropToolCacheEntry) 和 ContextLengthError(ContextLengthError)。
+// makeRoundDropPlaceholder 已删 —— 跨轮 cache replay 路径不存在(v2),turn drop 场景由
 // stepCompactor 直接抛 ContextLengthError 兜底。
 
 // ============================================================================
-// ContextLengthError(D2)
+// ContextLengthError
 // ============================================================================
 
-describe("ContextLengthError — D2 硬失败", () => {
+describe("ContextLengthError — 硬失败", () => {
   it("是 Error 子类，可被 instanceof 识别", () => {
     const err = new ContextLengthError(50000, 35400, 30090);
     expect(err).toBeInstanceOf(Error);
@@ -84,7 +84,7 @@ describe("describeContextLength — 转结构化描述", () => {
 });
 
 // ============================================================================
-// makeDropToolCacheEntry — D1 顶层 expandWithDrop 缓存条目
+// makeDropToolCacheEntry — drop 顶层 expandWithDrop 缓存条目
 // ============================================================================
 
 describe("makeDropToolCacheEntry — 工具部件 drop 缓存", () => {

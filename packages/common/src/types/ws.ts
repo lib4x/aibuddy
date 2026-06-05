@@ -52,7 +52,7 @@ export interface WsAbort {
 /**
  * HITL — submit a structured tool output for an existing assistant message's
  * pending tool call. After server resolves the tool part, it broadcasts
- * `message:updated` and triggers a fresh agent round.
+ * `message:updated` and triggers a fresh agent turn.
  */
 export interface WsChatToolOutput {
   type: "chat:tool:output";

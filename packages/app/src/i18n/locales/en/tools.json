@@ -61,6 +61,10 @@
       "label": "View Skill",
       "description": "View skill documentation on demand when a task needs it"
     },
+    "view_turn": {
+      "label": "View Turn",
+      "description": "Recall a past turn's raw messages when the compaction summary lacks detail"
+    },
     "memory": {
       "label": "Persistent Memory",
       "description": "Save and recall memory across sessions"

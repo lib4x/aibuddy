@@ -52,17 +52,17 @@ const assistantMetadataSchema = baseMetadataSchema.extend({
  * Meta role 消息 metadata —— 压缩标记(compact_boundary)专用。
  *
  * `meta` role 不是给模型的 system prompt,而是 zapvol 内部记账(压缩标记等)。
- * 这类消息不进入 LLM 入参,prepareRoundMessages 的 splitRoundsAndTail 会跳过。
+ * 这类消息不进入 LLM 入参,buildLoopInput 的 splitTurnsAndTail 会跳过。
  *
  * subtype 作 discriminator(目前只有 `compact_boundary`,未来可加其他内部 marker)。
- * rounds[] 是累积分区(从旧到新),由 finalizeRound 一次写完;后续 prepareRoundMessages
+ * rounds[] 是累积分区(从旧到新),由 finalizeTurn 一次写完;后续 buildLoopInput
  * 始终只读最近一条压缩标记即拿全压缩态。
  */
 const compactBoundaryMetadataSchema = z.object({
   createdAt: z.number(),
   subtype: z.literal("compact_boundary"),
-  /** 此压缩标记之前所有被压缩 round 的累积分区(从旧到新)。assistantId 关联 MessageCompaction(summary 内容仓库)。 */
-  rounds: z.array(
+  /** 此压缩标记之前所有被压缩 turn 的累积分区(从旧到新)。assistantId 关联 Compaction(summary 内容仓库)。 */
+  turns: z.array(
     z.object({
       assistantId: z.string(),
       status: z.enum(["summary", "dropped"]),
@@ -70,8 +70,8 @@ const compactBoundaryMetadataSchema = z.object({
       summaryTokens: z.number(),
     }),
   ),
-  /** 触发链路:setup phase / 步内 C3/C4/C5 折叠。 */
-  triggeredBy: z.enum(["setup", "C3", "C4", "C5"]),
+  /** 触发链路:setup phase / 步内 turn replace / K_RECENT 降级 / tool drop。 */
+  triggeredBy: z.enum(["setup", "turn_replace", "k_recent_degrade", "tool_drop"]),
   /** 触发当时的 input tokens(精确,来自 onStepFinish 末步 usage)。观测用,不参与决策。 */
   preTokens: z.number(),
 });
@@ -170,7 +170,7 @@ type BaseZapvolMessage<Role, Meta> = Omit<UIMessage<Meta, DataParts>, "role"> & 
  *   user        — 用户输入
  *   assistant   — 模型响应(含 tool calls)
  *   meta        — zapvol 内部记账(目前唯一用途:压缩标记 compact_boundary)。
- *                 不是 LLM 的 system prompt —— prepareRoundMessages 在 splitRoundsAndTail
+ *                 不是 LLM 的 system prompt —— buildLoopInput 在 splitTurnsAndTail
  *                 跳过 meta role,从不进 LLM 入参。
  */
 export type ZapvolMessage =
@@ -193,7 +193,7 @@ export function isCompactBoundaryMessage(
  * toUIMessageStream / toModelMessages)对接的地方,声明 ZapvolUIMessage 而不是
  * 完整 ZapvolMessage —— 后者含 meta role,不被 AI SDK 接受。
  *
- * meta 是 zapvol 内部 marker,LLM 路径在 splitRoundsAndTail 已经过滤,
+ * meta 是 zapvol 内部 marker,LLM 路径在 splitTurnsAndTail 已经过滤,
  * 到 AI SDK 边界时数组里不会有 meta。`asUIMessages` 用作运行时 narrow + 类型 cast。
  */
 export type ZapvolUIMessage =

@@ -14,7 +14,7 @@
  *   - files / matches / entries 这种结构化列表 → 直接 top-N 截断（列表本身就是摘要形式，
  *     让 LLM 挑哪 N 个的边际价值低；未来想升级为 LLM 排序再切，也不破坏 shape）
  *
- * 小数据的跳过判断在框架层统一做（compaction/tool-compact.ts + compaction/round-precompact.ts），本文件不重复。
+ * 小数据的跳过判断在框架层统一做（compaction/tool-compact.ts + compaction/turn-precompact.ts），本文件不重复。
  */
 
 import { z } from "zod";

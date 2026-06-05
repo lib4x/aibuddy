@@ -1,7 +1,7 @@
 /**
  * Memory Extraction — automatic background extraction of memories from conversation.
  *
- * Runs fire-and-forget in onFinish callbacks (same pattern as round-precompact).
+ * Runs fire-and-forget in onFinish callbacks (same pattern as turn-precompact).
  * Uses a lightweight model (compaction-grade, e.g. Haiku) to analyze recent messages
  * and extract durable memories.
  *

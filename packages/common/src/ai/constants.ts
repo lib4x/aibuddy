@@ -16,6 +16,7 @@ export const TOOL_NAME_COMPLETE = "complete" as const;
 export const TOOL_NAME_TASK = "task" as const;
 export const TOOL_NAME_CONFIRM = "confirm" as const;
 export const TOOL_NAME_VIEW_SKILL = "view_skill" as const;
+export const TOOL_NAME_VIEW_TURN = "view_turn" as const;
 
 // ============================================================
 // 沙箱工具（Sandbox Tools）
@@ -94,23 +95,23 @@ export const TOOL_NAME_TEAM = "team" as const;
  *
  * Design goal: minimize the LLM-facing identifier set so any model (Opus, Haiku,
  * Gemini Flash, open-source mid-size) can call these reliably. Concretely:
- *   - **No UUIDs ever cross the tool boundary.** Lead references members by `name`
- *     (the unique key it picked at team_create), tasks via the same `name` (1 member
- *     = 1 task at a time, so the member name IS the task identifier from Lead's view).
- *   - **No `teamId` parameter.** A conversation has at most one active team
- *     (enforced by getTeamByTaskId uniqueness), so framework infers from context.
- *   - **DAG is declared once at team_create**, not assembled across turns.
+ * - **No UUIDs ever cross the tool boundary.** Lead references members by `name`
+ * (the unique key it picked at team_create), tasks via the same `name` (1 member
+ * = 1 task at a time, so the member name IS the task identifier from Lead's view).
+ * - **No `teamId` parameter.** A conversation has at most one active team
+ * (enforced by getTeamByTaskId uniqueness), so framework infers from context.
+ * - **DAG is declared once at team_create**, not assembled across turns.
  *
- *   team_create        — Lead declares the entire DAG (members + dependsOn) in one shot.
- *                        Returns name/status only (no UUIDs).
- *   team_dissolve      — Lead tears down team + aborts member streams.
- *   team_replan        — Lead's failure-recovery action: cancel members + add new ones
- *                        (same member-centric schema as team_create.members[]).
- *   team_status        — Snapshot of member-centric team state (each member.work
- *                        nested). Single call per turn — second call throws.
- *   team_send_message  — Send to a member by name / "Lead" / "broadcast". Persisted,
- *                        fire-and-forget; recipient sees it on next prepareStep or
- *                        gets woken via wake-bridge.
+ * team_create — Lead declares the entire DAG (members + dependsOn) in one shot.
+ * Returns name/status only (no UUIDs).
+ * team_dissolve — Lead tears down team + aborts member streams.
+ * team_replan — Lead's failure-recovery action: cancel members + add new ones
+ * (same member-centric schema as team_create.members[]).
+ * team_status — Snapshot of member-centric team state (each member.work
+ * nested). Single call per turn — second call throws.
+ * team_send_message — Send to a member by name / "Lead" / "broadcast". Persisted,
+ * fire-and-forget; recipient sees it on next prepareStep or
+ * gets woken via wake-bridge.
  *
  * Member-facing delivery is the generic `complete` tool (no team-specific complete) —
  * `complete` execute branches on ctx.team?.memberId. From the LLM's perspective the
@@ -127,43 +128,44 @@ export const TOOL_NAME_TEAM_SEND_MESSAGE = "team_send_message" as const;
 // ============================================================
 
 export type ToolName =
-  | typeof TOOL_NAME_ASK_USER_QUESTION
-  | typeof TOOL_NAME_WRITE_TODOS
-  | typeof TOOL_NAME_REFLECT
-  | typeof TOOL_NAME_COMPLETE
-  | typeof TOOL_NAME_TASK
-  | typeof TOOL_NAME_CONFIRM
-  | typeof TOOL_NAME_VIEW_SKILL
-  | typeof TOOL_NAME_LS
-  | typeof TOOL_NAME_READ_FILE
-  | typeof TOOL_NAME_WRITE_FILE
-  | typeof TOOL_NAME_EDIT_FILE
-  | typeof TOOL_NAME_GLOB
-  | typeof TOOL_NAME_GREP
-  | typeof TOOL_NAME_FILESYSTEM
-  | typeof TOOL_NAME_EXECUTE
-  | typeof TOOL_NAME_TAVILY_SEARCH
-  | typeof TOOL_NAME_EXA_PEOPLE_SEARCH
-  | typeof TOOL_NAME_EXA_COMPANY_SEARCH
-  | typeof TOOL_NAME_TOOL_SEARCH
-  | typeof TOOL_NAME_MEMORY
-  | typeof TOOL_NAME_SAVE_MEMORY
-  | typeof TOOL_NAME_RECALL_MEMORY
-  | typeof TOOL_NAME_BROWSER
-  | typeof TOOL_NAME_KANBAN
-  | typeof TOOL_NAME_KANBAN_LIST_BOARDS
-  | typeof TOOL_NAME_KANBAN_GET_BOARD
-  | typeof TOOL_NAME_KANBAN_CREATE_CARD
-  | typeof TOOL_NAME_KANBAN_UPDATE_CARD
-  | typeof TOOL_NAME_KANBAN_MOVE_CARD
-  | typeof TOOL_NAME_TEAM
-  | typeof TOOL_NAME_TEAM_CREATE
-  | typeof TOOL_NAME_TEAM_DISSOLVE
-  | typeof TOOL_NAME_TEAM_REPLAN
-  | typeof TOOL_NAME_TEAM_STATUS
-  | typeof TOOL_NAME_TEAM_SEND_MESSAGE
-  | typeof TOOL_NAME_WAIT_AND_RESUME
-  | typeof TOOL_NAME_DRAFT_SCHEDULE;
+ | typeof TOOL_NAME_ASK_USER_QUESTION
+ | typeof TOOL_NAME_WRITE_TODOS
+ | typeof TOOL_NAME_REFLECT
+ | typeof TOOL_NAME_COMPLETE
+ | typeof TOOL_NAME_TASK
+ | typeof TOOL_NAME_CONFIRM
+ | typeof TOOL_NAME_VIEW_SKILL
+ | typeof TOOL_NAME_VIEW_TURN
+ | typeof TOOL_NAME_LS
+ | typeof TOOL_NAME_READ_FILE
+ | typeof TOOL_NAME_WRITE_FILE
+ | typeof TOOL_NAME_EDIT_FILE
+ | typeof TOOL_NAME_GLOB
+ | typeof TOOL_NAME_GREP
+ | typeof TOOL_NAME_FILESYSTEM
+ | typeof TOOL_NAME_EXECUTE
+ | typeof TOOL_NAME_TAVILY_SEARCH
+ | typeof TOOL_NAME_EXA_PEOPLE_SEARCH
+ | typeof TOOL_NAME_EXA_COMPANY_SEARCH
+ | typeof TOOL_NAME_TOOL_SEARCH
+ | typeof TOOL_NAME_MEMORY
+ | typeof TOOL_NAME_SAVE_MEMORY
+ | typeof TOOL_NAME_RECALL_MEMORY
+ | typeof TOOL_NAME_BROWSER
+ | typeof TOOL_NAME_KANBAN
+ | typeof TOOL_NAME_KANBAN_LIST_BOARDS
+ | typeof TOOL_NAME_KANBAN_GET_BOARD
+ | typeof TOOL_NAME_KANBAN_CREATE_CARD
+ | typeof TOOL_NAME_KANBAN_UPDATE_CARD
+ | typeof TOOL_NAME_KANBAN_MOVE_CARD
+ | typeof TOOL_NAME_TEAM
+ | typeof TOOL_NAME_TEAM_CREATE
+ | typeof TOOL_NAME_TEAM_DISSOLVE
+ | typeof TOOL_NAME_TEAM_REPLAN
+ | typeof TOOL_NAME_TEAM_STATUS
+ | typeof TOOL_NAME_TEAM_SEND_MESSAGE
+ | typeof TOOL_NAME_WAIT_AND_RESUME
+ | typeof TOOL_NAME_DRAFT_SCHEDULE;
 
 // ============================================================
 // 工具名称数组（用于验证和迭代）
@@ -179,10 +181,10 @@ export const STOP_TOOL_NAMES: readonly ToolName[] = [TOOL_NAME_COMPLETE] as cons
  * 每个 tier 的工具集必须包含全部核心工具，否则系统提示词的行为指令将无法被执行。
  */
 export const CORE_TOOL_NAMES = [
-  TOOL_NAME_CONFIRM,
-  TOOL_NAME_ASK_USER_QUESTION,
-  TOOL_NAME_WRITE_TODOS,
-  TOOL_NAME_COMPLETE,
+ TOOL_NAME_CONFIRM,
+ TOOL_NAME_ASK_USER_QUESTION,
+ TOOL_NAME_WRITE_TODOS,
+ TOOL_NAME_COMPLETE,
 ] as const;
 
 export type CoreToolName = (typeof CORE_TOOL_NAMES)[number];
@@ -194,9 +196,9 @@ export type CoreToolName = (typeof CORE_TOOL_NAMES)[number];
  * - confirm: subagent 不需要确认
  */
 export const SUBAGENT_EXCLUDED_TOOLS: ReadonlySet<string> = new Set([
-  TOOL_NAME_TASK,
-  TOOL_NAME_ASK_USER_QUESTION,
-  TOOL_NAME_CONFIRM,
+ TOOL_NAME_TASK,
+ TOOL_NAME_ASK_USER_QUESTION,
+ TOOL_NAME_CONFIRM,
 ]);
 
 /**
@@ -205,13 +207,13 @@ export const SUBAGENT_EXCLUDED_TOOLS: ReadonlySet<string> = new Set([
  * 注意:Lead-only 的 team 操作(create/dissolve、long-poll status)不在这里排除——
  * `team` config key 给到 member,然后由 team 工具内部按角色 throws 拦截(同一份工具集,
  * 保证 tool block 缓存稳定)。这里只排除"member 用了会出问题"的能力:
- *   - task: 防止 member 嵌套 spawn subagent
- *   - ask_user_question / confirm: member 没有用户对话通道
+ * - task: 防止 member 嵌套 spawn subagent
+ * - ask_user_question / confirm: member 没有用户对话通道
  */
 export const TEAM_MEMBER_EXCLUDED_TOOLS: ReadonlySet<string> = new Set([
-  TOOL_NAME_TASK,
-  TOOL_NAME_ASK_USER_QUESTION,
-  TOOL_NAME_CONFIRM,
+ TOOL_NAME_TASK,
+ TOOL_NAME_ASK_USER_QUESTION,
+ TOOL_NAME_CONFIRM,
 ]);
 
 // ============================================================
@@ -227,22 +229,22 @@ export type ToolGroup = "core" | "system" | "advanced";
 export type ToolRiskLevel = "high";
 
 export interface ToolConfigMeta {
-  /** config key（对应 serverToolConfigs 的 key 和 tier_configs.allowed_tools 中的值） */
-  key: string;
-  /** 显示名称 */
-  label: string;
-  /** 简要描述 */
-  description: string;
-  /** 分组 */
-  group: ToolGroup;
-  /**
-   * Lucide icon 名称(kebab-case,如 "circle-help")。
-   * common 不能直接引 React 组件，所以这里只存字符串标识；
-   * app 层通过 `TOOL_ICONS` 映射到实际的 lucide-react 组件。
-   */
-  icon: string;
-  /** 风险等级 — 仅标注 high，UI 上提示 admin 谨慎启用 */
-  riskLevel?: ToolRiskLevel;
+ /** config key（对应 serverToolConfigs 的 key 和 tier_configs.allowed_tools 中的值） */
+ key: string;
+ /** 显示名称 */
+ label: string;
+ /** 简要描述 */
+ description: string;
+ /** 分组 */
+ group: ToolGroup;
+ /**
+ * Lucide icon 名称(kebab-case,如 "circle-help")。
+ * common 不能直接引 React 组件，所以这里只存字符串标识；
+ * app 层通过 `TOOL_ICONS` 映射到实际的 lucide-react 组件。
+ */
+ icon: string;
+ /** 风险等级 — 仅标注 high，UI 上提示 admin 谨慎启用 */
+ riskLevel?: ToolRiskLevel;
 }
 
 /**
@@ -252,148 +254,155 @@ export interface ToolConfigMeta {
  * 用于 Settings > Tier Config 的工具选择 UI。
  */
 export const TOOL_CONFIG_METAS: readonly ToolConfigMeta[] = [
-  {
-    key: TOOL_NAME_ASK_USER_QUESTION,
-    label: "Ask User",
-    description: "Ask the user a clarifying question during a task",
-    group: "core",
-    icon: "circle-question-mark",
-  },
-  {
-    key: TOOL_NAME_WRITE_TODOS,
-    label: "Todo Planning",
-    description: "Create and maintain a structured plan of todo items",
-    group: "core",
-    icon: "list-checks",
-  },
-  {
-    key: TOOL_NAME_COMPLETE,
-    label: "Task Completion",
-    description: "Signal that the current task is finished",
-    group: "core",
-    icon: "circle-check",
-  },
-  {
-    key: TOOL_NAME_CONFIRM,
-    label: "User Confirmation",
-    description: "Ask the user to approve a proposed action before executing",
-    group: "core",
-    icon: "shield-check",
-  },
-  {
-    key: TOOL_NAME_FILESYSTEM,
-    label: "File Access",
-    description: "Read, write, list, and search files in the sandbox",
-    group: "system",
-    icon: "folder",
-    riskLevel: "high",
-  },
-  {
-    key: TOOL_NAME_EXECUTE,
-    label: "Shell Execution",
-    description: "Run shell/terminal commands in the sandbox",
-    group: "system",
-    icon: "terminal",
-    riskLevel: "high",
-  },
-  {
-    key: TOOL_NAME_TAVILY_SEARCH,
-    label: "Web Search",
-    description: "Search the public web for up-to-date information",
-    group: "system",
-    icon: "globe",
-  },
-  {
-    key: TOOL_NAME_EXA_PEOPLE_SEARCH,
-    label: "People Search",
-    description: "Look up profiles and bios of specific people",
-    group: "system",
-    icon: "user-search",
-  },
-  {
-    key: TOOL_NAME_EXA_COMPANY_SEARCH,
-    label: "Company Search",
-    description: "Look up information about companies and organizations",
-    group: "system",
-    icon: "building-2",
-  },
-  {
-    key: TOOL_NAME_TOOL_SEARCH,
-    label: "Tool Search",
-    description: "Discover and activate MCP tools on demand to save context window",
-    group: "system",
-    icon: "search-check",
-  },
-  {
-    key: TOOL_NAME_REFLECT,
-    label: "Self-Reflection",
-    description: "Pause to evaluate the current approach and adjust the plan",
-    group: "advanced",
-    icon: "lightbulb",
-  },
-  {
-    key: TOOL_NAME_TASK,
-    label: "Subagent",
-    description: "Spawn subagents to handle isolated sub-tasks in parallel",
-    group: "advanced",
-    icon: "network",
-    riskLevel: "high",
-  },
-  {
-    key: TOOL_NAME_VIEW_SKILL,
-    label: "View Skill",
-    description: "View skill documentation on demand when a task needs it",
-    group: "advanced",
-    icon: "file-text",
-  },
-  {
-    key: TOOL_NAME_MEMORY,
-    label: "Persistent Memory",
-    description: "Save and recall memory across sessions",
-    group: "advanced",
-    icon: "brain",
-  },
-  {
-    key: TOOL_NAME_KANBAN,
-    label: "Kanban Boards",
-    description:
-      "Read and write typed-field kanban boards (e.g. HR Candidate Pipeline). Agent can list boards, read card schemas, create cards, update fields, and move cards across columns.",
-    group: "advanced",
-    icon: "kanban",
-  },
-  {
-    key: TOOL_NAME_BROWSER,
-    label: "Browser Use (BUA)",
-    description:
-      "Enable BUA capability — agent can drive the user's logged-in Chrome via the built-in `browser` subagent (accessed via the `task` tool). Per-domain allowlist, time-scoped session, explicit consent required.",
-    group: "system",
-    icon: "app-window",
-    riskLevel: "high",
-  },
-  {
-    key: TOOL_NAME_TEAM,
-    label: "Agent Team",
-    description: "Spawn and coordinate a team of cooperating agents for complex multi-agent tasks",
-    group: "advanced",
-    icon: "users",
-    riskLevel: "high",
-  },
-  {
-    key: TOOL_NAME_WAIT_AND_RESUME,
-    label: "Wait and Resume",
-    description:
-      "Let the agent pause the current task for a delay (build/CI/external trigger) then automatically resume with a continuation prompt",
-    group: "advanced",
-    icon: "clock",
-  },
-  {
-    key: TOOL_NAME_DRAFT_SCHEDULE,
-    label: "Draft Schedule",
-    description:
-      "Let the agent propose a recurring scheduled task; the user confirms in-chat before it is actually created",
-    group: "advanced",
-    icon: "calendar-plus",
-  },
+ {
+ key: TOOL_NAME_ASK_USER_QUESTION,
+ label: "Ask User",
+ description: "Ask the user a clarifying question during a task",
+ group: "core",
+ icon: "circle-question-mark",
+ },
+ {
+ key: TOOL_NAME_WRITE_TODOS,
+ label: "Todo Planning",
+ description: "Create and maintain a structured plan of todo items",
+ group: "core",
+ icon: "list-checks",
+ },
+ {
+ key: TOOL_NAME_COMPLETE,
+ label: "Task Completion",
+ description: "Signal that the current task is finished",
+ group: "core",
+ icon: "circle-check",
+ },
+ {
+ key: TOOL_NAME_CONFIRM,
+ label: "User Confirmation",
+ description: "Ask the user to approve a proposed action before executing",
+ group: "core",
+ icon: "shield-check",
+ },
+ {
+ key: TOOL_NAME_FILESYSTEM,
+ label: "File Access",
+ description: "Read, write, list, and search files in the sandbox",
+ group: "system",
+ icon: "folder",
+ riskLevel: "high",
+ },
+ {
+ key: TOOL_NAME_EXECUTE,
+ label: "Shell Execution",
+ description: "Run shell/terminal commands in the sandbox",
+ group: "system",
+ icon: "terminal",
+ riskLevel: "high",
+ },
+ {
+ key: TOOL_NAME_TAVILY_SEARCH,
+ label: "Web Search",
+ description: "Search the public web for up-to-date information",
+ group: "system",
+ icon: "globe",
+ },
+ {
+ key: TOOL_NAME_EXA_PEOPLE_SEARCH,
+ label: "People Search",
+ description: "Look up profiles and bios of specific people",
+ group: "system",
+ icon: "user-search",
+ },
+ {
+ key: TOOL_NAME_EXA_COMPANY_SEARCH,
+ label: "Company Search",
+ description: "Look up information about companies and organizations",
+ group: "system",
+ icon: "building-2",
+ },
+ {
+ key: TOOL_NAME_TOOL_SEARCH,
+ label: "Tool Search",
+ description: "Discover and activate MCP tools on demand to save context window",
+ group: "system",
+ icon: "search-check",
+ },
+ {
+ key: TOOL_NAME_REFLECT,
+ label: "Self-Reflection",
+ description: "Pause to evaluate the current approach and adjust the plan",
+ group: "advanced",
+ icon: "lightbulb",
+ },
+ {
+ key: TOOL_NAME_TASK,
+ label: "Subagent",
+ description: "Spawn subagents to handle isolated sub-tasks in parallel",
+ group: "advanced",
+ icon: "network",
+ riskLevel: "high",
+ },
+ {
+ key: TOOL_NAME_VIEW_SKILL,
+ label: "View Skill",
+ description: "View skill documentation on demand when a task needs it",
+ group: "advanced",
+ icon: "file-text",
+ },
+ {
+ key: TOOL_NAME_VIEW_TURN,
+ label: "View Turn",
+ description: "Recall a past turn's raw messages when the decision-log decision-context summary lacks detail",
+ group: "advanced",
+ icon: "history",
+ },
+ {
+ key: TOOL_NAME_MEMORY,
+ label: "Persistent Memory",
+ description: "Save and recall memory across sessions",
+ group: "advanced",
+ icon: "brain",
+ },
+ {
+ key: TOOL_NAME_KANBAN,
+ label: "Kanban Boards",
+ description:
+ "Read and write typed-field kanban boards (e.g. HR Candidate Pipeline). Agent can list boards, read card schemas, create cards, update fields, and move cards across columns.",
+ group: "advanced",
+ icon: "kanban",
+ },
+ {
+ key: TOOL_NAME_BROWSER,
+ label: "Browser Use (BUA)",
+ description:
+ "Enable BUA capability — agent can drive the user's logged-in Chrome via the built-in `browser` subagent (accessed via the `task` tool). Per-domain allowlist, time-scoped session, explicit consent required.",
+ group: "system",
+ icon: "app-window",
+ riskLevel: "high",
+ },
+ {
+ key: TOOL_NAME_TEAM,
+ label: "Agent Team",
+ description: "Spawn and coordinate a team of cooperating agents for complex multi-agent tasks",
+ group: "advanced",
+ icon: "users",
+ riskLevel: "high",
+ },
+ {
+ key: TOOL_NAME_WAIT_AND_RESUME,
+ label: "Wait and Resume",
+ description:
+ "Let the agent pause the current task for a delay (build/CI/external trigger) then automatically resume with a continuation prompt",
+ group: "advanced",
+ icon: "clock",
+ },
+ {
+ key: TOOL_NAME_DRAFT_SCHEDULE,
+ label: "Draft Schedule",
+ description:
+ "Let the agent propose a recurring scheduled task; the user confirms in-chat before it is actually created",
+ group: "advanced",
+ icon: "calendar-plus",
+ },
 ] as const;
 
 export const TOOL_GROUPS: readonly ToolGroup[] = ["core", "system", "advanced"] as const;
@@ -403,9 +412,9 @@ export const TOOL_GROUPS: readonly ToolGroup[] = ["core", "system", "advanced"] 
  * 用"能力视角"命名而不是工程师分类词。
  */
 export const TOOL_GROUP_LABELS: Record<ToolGroup, string> = {
-  core: "Flow Control",
-  system: "Environment Access",
-  advanced: "Advanced Capabilities",
+ core: "Flow Control",
+ system: "Environment Access",
+ advanced: "Advanced Capabilities",
 };
 
 // ============================================================
@@ -426,57 +435,58 @@ export const TOOL_GROUP_LABELS: Record<ToolGroup, string> = {
  * 新增 tool 时，key 必须在 TOOL_CONFIG_METAS 中有对应条目（启动期断言会校验）。
  */
 export const TOOL_KEY_TO_NAMES: Record<string, readonly string[]> = {
-  // Core
-  [TOOL_NAME_ASK_USER_QUESTION]: [TOOL_NAME_ASK_USER_QUESTION],
-  [TOOL_NAME_WRITE_TODOS]: [TOOL_NAME_WRITE_TODOS],
-  [TOOL_NAME_COMPLETE]: [TOOL_NAME_COMPLETE],
-  [TOOL_NAME_CONFIRM]: [TOOL_NAME_CONFIRM],
-  // System — filesystem group: 6 tools → 1 config
-  [TOOL_NAME_FILESYSTEM]: [
-    TOOL_NAME_LS,
-    TOOL_NAME_READ_FILE,
-    TOOL_NAME_WRITE_FILE,
-    TOOL_NAME_EDIT_FILE,
-    TOOL_NAME_GREP,
-    TOOL_NAME_GLOB,
-  ],
-  [TOOL_NAME_EXECUTE]: [TOOL_NAME_EXECUTE],
-  [TOOL_NAME_TAVILY_SEARCH]: [TOOL_NAME_TAVILY_SEARCH],
-  [TOOL_NAME_EXA_PEOPLE_SEARCH]: [TOOL_NAME_EXA_PEOPLE_SEARCH],
-  [TOOL_NAME_EXA_COMPANY_SEARCH]: [TOOL_NAME_EXA_COMPANY_SEARCH],
-  [TOOL_NAME_TOOL_SEARCH]: [TOOL_NAME_TOOL_SEARCH],
-  // Advanced
-  [TOOL_NAME_REFLECT]: [TOOL_NAME_REFLECT],
-  [TOOL_NAME_TASK]: [TOOL_NAME_TASK],
-  [TOOL_NAME_VIEW_SKILL]: [TOOL_NAME_VIEW_SKILL],
-  [TOOL_NAME_MEMORY]: [TOOL_NAME_SAVE_MEMORY, TOOL_NAME_RECALL_MEMORY],
-  [TOOL_NAME_BROWSER]: [TOOL_NAME_BROWSER],
-  // Kanban — 5 tool names → 1 config key
-  [TOOL_NAME_KANBAN]: [
-    TOOL_NAME_KANBAN_LIST_BOARDS,
-    TOOL_NAME_KANBAN_GET_BOARD,
-    TOOL_NAME_KANBAN_CREATE_CARD,
-    TOOL_NAME_KANBAN_UPDATE_CARD,
-    TOOL_NAME_KANBAN_MOVE_CARD,
-  ],
-  // Agent Team — 5 tool names → 1 config key. Same set for Lead and Member;
-  // role enforcement is via throws inside each tool's execute. Member-facing
-  // delivery uses the generic `complete` tool (branched on ctx.team?.memberId),
-  // not a team-specific complete action — keeps the LLM's delivery surface unified.
-  [TOOL_NAME_TEAM]: [
-    TOOL_NAME_TEAM_CREATE,
-    TOOL_NAME_TEAM_DISSOLVE,
-    TOOL_NAME_TEAM_REPLAN,
-    TOOL_NAME_TEAM_STATUS,
-    TOOL_NAME_TEAM_SEND_MESSAGE,
-  ],
-  [TOOL_NAME_WAIT_AND_RESUME]: [TOOL_NAME_WAIT_AND_RESUME],
-  [TOOL_NAME_DRAFT_SCHEDULE]: [TOOL_NAME_DRAFT_SCHEDULE],
+ // Core
+ [TOOL_NAME_ASK_USER_QUESTION]: [TOOL_NAME_ASK_USER_QUESTION],
+ [TOOL_NAME_WRITE_TODOS]: [TOOL_NAME_WRITE_TODOS],
+ [TOOL_NAME_COMPLETE]: [TOOL_NAME_COMPLETE],
+ [TOOL_NAME_CONFIRM]: [TOOL_NAME_CONFIRM],
+ // System — filesystem group: 6 tools → 1 config
+ [TOOL_NAME_FILESYSTEM]: [
+ TOOL_NAME_LS,
+ TOOL_NAME_READ_FILE,
+ TOOL_NAME_WRITE_FILE,
+ TOOL_NAME_EDIT_FILE,
+ TOOL_NAME_GREP,
+ TOOL_NAME_GLOB,
+ ],
+ [TOOL_NAME_EXECUTE]: [TOOL_NAME_EXECUTE],
+ [TOOL_NAME_TAVILY_SEARCH]: [TOOL_NAME_TAVILY_SEARCH],
+ [TOOL_NAME_EXA_PEOPLE_SEARCH]: [TOOL_NAME_EXA_PEOPLE_SEARCH],
+ [TOOL_NAME_EXA_COMPANY_SEARCH]: [TOOL_NAME_EXA_COMPANY_SEARCH],
+ [TOOL_NAME_TOOL_SEARCH]: [TOOL_NAME_TOOL_SEARCH],
+ // Advanced
+ [TOOL_NAME_REFLECT]: [TOOL_NAME_REFLECT],
+ [TOOL_NAME_TASK]: [TOOL_NAME_TASK],
+ [TOOL_NAME_VIEW_SKILL]: [TOOL_NAME_VIEW_SKILL],
+ [TOOL_NAME_VIEW_TURN]: [TOOL_NAME_VIEW_TURN],
+ [TOOL_NAME_MEMORY]: [TOOL_NAME_SAVE_MEMORY, TOOL_NAME_RECALL_MEMORY],
+ [TOOL_NAME_BROWSER]: [TOOL_NAME_BROWSER],
+ // Kanban — 5 tool names → 1 config key
+ [TOOL_NAME_KANBAN]: [
+ TOOL_NAME_KANBAN_LIST_BOARDS,
+ TOOL_NAME_KANBAN_GET_BOARD,
+ TOOL_NAME_KANBAN_CREATE_CARD,
+ TOOL_NAME_KANBAN_UPDATE_CARD,
+ TOOL_NAME_KANBAN_MOVE_CARD,
+ ],
+ // Agent Team — 5 tool names → 1 config key. Same set for Lead and Member;
+ // role enforcement is via throws inside each tool's execute. Member-facing
+ // delivery uses the generic `complete` tool (branched on ctx.team?.memberId),
+ // not a team-specific complete action — keeps the LLM's delivery surface unified.
+ [TOOL_NAME_TEAM]: [
+ TOOL_NAME_TEAM_CREATE,
+ TOOL_NAME_TEAM_DISSOLVE,
+ TOOL_NAME_TEAM_REPLAN,
+ TOOL_NAME_TEAM_STATUS,
+ TOOL_NAME_TEAM_SEND_MESSAGE,
+ ],
+ [TOOL_NAME_WAIT_AND_RESUME]: [TOOL_NAME_WAIT_AND_RESUME],
+ [TOOL_NAME_DRAFT_SCHEDULE]: [TOOL_NAME_DRAFT_SCHEDULE],
 };
 
 /**
  * 反向映射：tool name → config key。从 TOOL_KEY_TO_NAMES 派生，不要手写。
  */
 export const TOOL_NAME_TO_KEY: Record<string, string> = Object.fromEntries(
-  Object.entries(TOOL_KEY_TO_NAMES).flatMap(([key, names]) => names.map((name) => [name, key])),
+ Object.entries(TOOL_KEY_TO_NAMES).flatMap(([key, names]) => names.map((name) => [name, key])),
 );

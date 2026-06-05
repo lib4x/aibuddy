@@ -3,7 +3,7 @@
  *
  * A Team is a group of cooperating agent sessions spawned by a Lead agent.
  * Members communicate via messages and coordinate through a shared task list.
- * Completely independent from the single-subagent `task` tool.
+ * Completely independent of the single-subagent `task` tool.
  */
 
 // ============================================================================

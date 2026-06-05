@@ -243,7 +243,7 @@ export const taskServerConfig: ServerToolConfig<typeof taskInputSchema, TaskOutp
           // `stepUsages` (mutable array) and `captureCheckpoint` (closure over
           // stepCompactor + prevCheckpoint) are intentionally NOT bound to a local
           // — they go unreachable the moment runAgentLoop resolves. Subagent has
-          // no cross-round state to persist, so captureCheckpoint is discarded.
+          // no cross-turn state to persist, so captureCheckpoint is discarded.
           const { agentStream } = await runAgentLoop({
             context: subContext,
             kind: "subagent",

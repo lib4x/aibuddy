@@ -17,11 +17,6 @@
  *   3. image / file part 用固定 IMAGE_TOKEN_ESTIMATE 兜底，不论真实尺寸
  *
  * 因此函数命名为 `estimateTokens` 而非 `countTokens`。
- *
- * 改造历史：曾经是整体 stripBinary + JSON.stringify + tokenize 一次性算，对 tool-heavy
- * 对话场景次级误差 ~20%（tool-call JSON 结构、tool-result content 嵌套都被算入文本量）。
- * Path A token 估算修复（详见 .claude/design/compaction-cross-round-walkthrough.md §12.9）
- * 改为 per-block 分发，将次级误差降至 ~5%。
  */
 
 import type { ModelMessage, UIMessage } from "ai";
@@ -75,7 +70,7 @@ type MessagePart = ZapvolMessagePart | UIMessage["parts"][number];
  *
  * 主用例（消息形态，走 per-block 分发）：
  *   - 单条 message：ZapvolMessage / UIMessage / ModelMessage
- *   - message 数组（含 null/undefined 是 round-pair 折叠的常见 shape）
+ *   - message 数组（含 null/undefined 是 turn-pair 替换的常见 shape）
  *   - 单个 part
  *
  * 兜底（其他可 stringify 的输入）：

@@ -20,11 +20,10 @@ import { AgentStateKey, DataPartEvent, ZapvolMessageStreamWriter, type ZapvolMes
 import type { Logger } from "../logger";
 import { addBaselineReminder, applyContextWorkspace, attachToolDiscoveryPool } from "./agent-setup";
 import { toUIMessageStream } from "./agent-ui-stream";
-import type { MessageCompaction } from "./compaction";
 import { zapvolContextSchema, type ZapvolContext } from "./context";
 import { injectUserSkills } from "./inject-user-skills";
 import { runAgentLoop } from "./run-agent-loop";
-import type { AgentExecutionConfig, AgentRuntimeDeps, CompactionCheckpoint, StepUsageData } from "./types";
+import type { AgentRunConfig, AgentRunDeps, CompactionCheckpoint, StepUsageData } from "./types";
 
 export interface StreamAgentLoopParams {
   // ── Identity ──
@@ -33,10 +32,10 @@ export interface StreamAgentLoopParams {
   assistantMessageId: string;
 
   // ── 解析后的 agent config(通常是 agentConfigService.buildAgentConfig 的返回值)──
-  config: AgentExecutionConfig;
+  config: AgentRunConfig;
 
-  // ── Host 注入的 runtime ──
-  runtime: AgentRuntimeDeps;
+  // ── Host 注入的能力依赖 ──
+  deps: AgentRunDeps;
 
   // ── Per-turn 输入 ──
   messages: ZapvolMessage[];
@@ -45,7 +44,6 @@ export interface StreamAgentLoopParams {
   /** 轮内 reminders,用来把唤醒原因(team event、cron 等)带进 LLM context;不持久化。 */
   extraReminders?: string[];
   memory?: string;
-  compactionMap?: Map<string, MessageCompaction>;
   checkpoint?: CompactionCheckpoint;
 
   // ── Stream 接线 ──
@@ -66,30 +64,30 @@ export interface StreamAgentLoopResult {
   context: ZapvolContext;
   stepUsages: StepUsageData[];
   /** 在 stream 完全 drain 后调用 —— 见 AgentLoopResult.captureCheckpoint。 */
-  captureCheckpoint: () => CompactionCheckpoint;
+  captureCheckpoint: (opts?: { assistantParts?: readonly unknown[] }) => Promise<CompactionCheckpoint>;
 }
 
 export async function streamAgentLoop(params: StreamAgentLoopParams): Promise<StreamAgentLoopResult> {
-  const { config, runtime, writer } = params;
+  const { config, deps, writer } = params;
 
   const context = zapvolContextSchema.parse({
     taskId: params.taskId,
     userId: params.userId,
-    sandbox: runtime.sandbox,
+    sandbox: deps.sandbox,
     toolDeps: {
-      memorySandbox: runtime.memorySandbox,
-      browserBridge: runtime.browserBridge,
-      kanbanService: runtime.kanbanService,
-      waitAndResume: runtime.waitAndResume,
-      subagentDefs: runtime.subagentDefs,
+      memorySandbox: deps.memorySandbox,
+      browserBridge: deps.browserBridge,
+      kanbanService: deps.kanbanService,
+      waitAndResume: deps.waitAndResume,
+      subagentDefs: deps.subagentDefs,
     },
-    timezone: runtime.timezone,
+    timezone: deps.timezone,
     writer: params.writer,
   });
 
   addBaselineReminder(context, params.extraReminders);
   // sandbox.workspace 仅在 sandbox.ensureReady() 之后有意义 —— caller 必须先 await。
-  applyContextWorkspace(context, runtime.sandbox);
+  applyContextWorkspace(context, deps.sandbox);
 
   if (params.onContextReady) {
     await params.onContextReady(context);
@@ -111,7 +109,6 @@ export async function streamAgentLoop(params: StreamAgentLoopParams): Promise<St
     mcpTools: params.mcpTools,
     extraInstructions: params.extraInstructions,
     memory: params.memory,
-    compactionMap: params.compactionMap,
     checkpoint: params.checkpoint,
     logger: params.logger,
     abortSignal: params.abortSignal,

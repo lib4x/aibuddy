@@ -9,7 +9,7 @@
  *   - **Redis 可用**:zombie ⇔ isActive=true 且 isTaskLocked=false。锁的 heartbeat
  *     由 task-orchestrator 维护,进程死了 90s 内 lock 自然过期。
  *   - **Redis 不可用**(纯本地开发):zombie ⇔ isActive=true 且 updatedAt 早于
- *     `STALE_FALLBACK_MS`。每轮 finalizeRound / saveUserMessage 都会刷 updatedAt,
+ *     `STALE_FALLBACK_MS`。每轮 finalizeTurn / saveUserMessage 都会刷 updatedAt,
  *     一个真正在跑的任务 5 分钟内一定有更新。
  *
  * 操作幂等 —— 多实例并发跑同一次 reconcile,最终态一致。无需分布式锁互斥。

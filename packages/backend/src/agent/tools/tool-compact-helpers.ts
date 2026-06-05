@@ -31,7 +31,7 @@ export interface LlmCompactParams<T> {
  * 调压缩 LLM 生成结构化输出，primary 失败降级到 fallback。
  * 两个模型都失败返回 null——调用方必须据此降级到纯结构化压缩。
  *
- * 参照 round-precompact.ts:extractSummary 的双模型 try 模式。
+ * 参照 turn-precompact.ts:extractSummary 的双模型 try 模式。
  */
 export async function llmCompactOutput<T>(params: LlmCompactParams<T>): Promise<T | null> {
   const { ctx, schema, systemPrompt, userContent } = params;
@@ -70,7 +70,7 @@ export interface BuildCompactSystemPromptParams {
    * 会被嵌入 scaffold 的 "What to extract" 段落。
    */
   extractionGoal: string;
-  /** 压缩等级：truncate（runtime，窄预算）/ summary（round 末，宽预算）。 */
+  /** 压缩等级：truncate（runtime，窄预算）/ summary（turn 末，宽预算）。 */
   level: CompactHint["level"];
 }
 

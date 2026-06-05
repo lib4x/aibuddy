@@ -511,12 +511,12 @@ export function createTeamExecutionService(deps: TeamExecutionDeps) {
       const leadId = allMembers.find((m) => m.role === TEAM_ROLE_LEAD)?.id;
       rt.pushEvent({ teamId, type: "member", memberId: member.id, memberState: { status: "idle" } });
 
-      // 切到 runAgentLoop 获得三层 compaction —— team-member 是长 round(maxSteps × 3),
+      // 切到 runAgentLoop 获得三层 compaction —— team-member 是长 turn(maxSteps × 3),
       // 上下文窗口 OOM 风险更高。
       //
       // GC 纪律:只解构 agentStream;`stepUsages` / `captureCheckpoint` 不绑到任何局部,
       // 出 runAgentLoop 即不可达。team-member 不需要 checkpoint —— team RT 状态由
-      // TeamCoordinator (DB) 管,不走 round-level checkpoint。
+      // TeamCoordinator (DB) 管,不走 turn-level checkpoint。
       // Team members do NOT inherit subagent stopConditions (which typically
       // include stopOnComplete). For team usage `complete` notifies the coordinator
       // but does NOT terminate the stream — the member may continue working on

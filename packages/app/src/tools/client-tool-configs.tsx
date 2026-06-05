@@ -38,6 +38,7 @@ import {
   Folders,
   FolderSearch,
   Globe,
+  History,
   LayoutDashboard,
   LayoutGrid,
   Lightbulb,
@@ -601,6 +602,23 @@ export const clientToolConfigs: Record<string, ClientToolConfig> = {
     family: "skill",
     expand: "none",
     component: ViewSkillComponent,
+  },
+  // view_turn — V4 compaction escape hatch. T1 inline (single-line: "View turn
+  // a5_id"); the actual messages body isn't surfaced (it's only re-context for
+  // the model, identical to data the user can already see in chat history).
+  view_turn: {
+    name: "view_turn",
+    icon: History,
+    tier: "T1",
+    family: "compaction",
+    expand: "none",
+    toRow: (part, { t }) => {
+      const input = part.input as { assistantId?: string } | undefined;
+      const verb = t("tools.view_turn.verb", { defaultValue: "View turn" });
+      return {
+        primary: buildVerbWithTarget(verb, input?.assistantId, { mono: true }),
+      };
+    },
   },
   // Memory tools are T1 (compact single-line), NOT T2 cards. Frequency is high
   // (multiple saves/recalls per session) and per-call information density is low

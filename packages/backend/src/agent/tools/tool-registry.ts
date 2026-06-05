@@ -9,8 +9,6 @@
 
 import type { ToolSet } from "ai";
 
-import type { SandboxCapabilities } from "@zapvol/common";
-
 import type { ZapvolContext } from "../context";
 import type { CompactContext, CompactHint, CompactResult, ServerToolConfig } from "./types";
 
@@ -68,35 +66,13 @@ export function createToolRegistry() {
     return undefined;
   }
 
-  // ── Capability filtering ────────────────────────────────────
-
-  function satisfiesCapabilities(config: ServerToolConfig, capabilities: SandboxCapabilities): boolean {
-    const required = config.requiredCapabilities;
-    if (!required?.length) return true;
-    return required.every((key) => capabilities[key]);
-  }
-
-  function filterByCapabilities(toolKeys: readonly string[], capabilities: SandboxCapabilities): string[] {
-    const result: string[] = [];
-    for (const key of toolKeys) {
-      const config = configs[key];
-      if (config && satisfiesCapabilities(config, capabilities)) result.push(key);
-    }
-    return result;
-  }
-
   // ── Tool operations ─────────────────────────────────────────
 
-  async function instantiateTools(
-    toolKeys: readonly string[],
-    context: ZapvolContext,
-    capabilities: SandboxCapabilities,
-  ): Promise<ToolSet> {
+  async function instantiateTools(toolKeys: readonly string[], context: ZapvolContext): Promise<ToolSet> {
     const tools: ToolSet = {};
     for (const key of toolKeys) {
       const config = configs[key];
       if (!config) continue;
-      if (!satisfiesCapabilities(config, capabilities)) continue;
       const result = await config.createTools(context);
       assertToolInputSchemas(key, result);
       Object.assign(tools, result);
@@ -107,7 +83,7 @@ export function createToolRegistry() {
   /**
    * Fail-fast shape check before the tools ever reach the model provider. Anthropic
    * / Bedrock / Vertex all require the tool input_schema to be a top-level JSON Schema
-   * `{"type":"object"…}`; a raw `z.discriminatedUnion` or `z.union` serialises to
+   * `{"type":"object"…}`; a raw `z.discriminatedUnion` or `z.union` serializes to
    * `{"anyOf":[…]}` with no top-level `type` and gets rejected with a cryptic
    * `tools.N.custom.input_schema.type: Field required`. Catching it here points
    * straight at the misconfigured tool.
@@ -127,7 +103,7 @@ export function createToolRegistry() {
     }
   }
 
-  async function buildInstructionsText(toolKeys: readonly string[], context: ZapvolContext): Promise<string> {
+  async function buildInstructions(toolKeys: readonly string[], context: ZapvolContext): Promise<string> {
     const parts: string[] = [];
     for (const key of toolKeys) {
       const config = configs[key];
@@ -240,9 +216,8 @@ export function createToolRegistry() {
     registerNameMappings,
     getConfigByKey,
     getConfigByName,
-    filterByCapabilities,
     instantiateTools,
-    buildInstructionsText,
+    buildInstructions,
     assertConsistent,
     getOutputReducers,
     getCompactors,

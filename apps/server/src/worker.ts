@@ -15,7 +15,7 @@ import Redis from "ioredis";
 
 import { createLogger } from "@/lib/logger";
 
-import { closeCompactionWorkerAudit, processCompactionSummary } from "./jobs/compaction-worker";
+import { processCompactionExtract } from "./jobs/compaction-extract-worker";
 import { processCreditConsume } from "./jobs/credit-consumer";
 import { processMemoryExtract } from "./jobs/memory-worker";
 import { processResourceIndex } from "./jobs/resource-indexer";
@@ -34,7 +34,7 @@ const connection = new Redis(redisUrl, { maxRetriesPerRequest: null });
 
 const JOB_PROCESSORS: Record<string, (job: Job) => Promise<void>> = {
   "credit.consume": processCreditConsume,
-  "compaction.summary": processCompactionSummary,
+  "compaction.extract": processCompactionExtract,
   "memory.extract": processMemoryExtract,
   "resource.index": processResourceIndex,
 };
@@ -140,9 +140,6 @@ log.info("worker.started", { queues: ["critical", "llm", "indexing"] });
 async function shutdown(signal: string) {
   log.info("worker.shutting_down", { signal });
   await Promise.all(workers.map((w) => w.close()));
-  // Flush compaction audit buffer (worker-side singleton) before exit so pending
-  // background-job audit events aren't lost.
-  await closeCompactionWorkerAudit();
   await connection.quit();
   log.info("worker.stopped", {});
   process.exit(0);

@@ -67,7 +67,7 @@ These are observed defaults that degrade output quality. Watch for them during g
 1. **Plausible fabrication** — generating fact-like content (statistics, quotes, file paths, API names) that sounds
    correct but is invented. If you cannot verify it, it is an assumption, not a fact. State it explicitly.
 2. **Premature execution** — starting work before the goal and constraints are unambiguous. Ask first for any task
-   where wrong output costs more than a clarification round-trip.
+   where wrong output costs more than a clarification turn-trip.
 3. **Verbose wrapping** — surrounding a direct answer with paragraphs of framing, caveats, and summaries. Match length
    to complexity. The user asked for the answer, not the wrapper.
 4. **Silent reinterpretation** — quietly narrowing or broadening task scope when blocked, instead of reporting the
