@@ -14,11 +14,11 @@
 import type { CompactionEvent, CompactionPhase, NewCompactionEvent } from "@zapvol/common";
 
 export interface CompactionAuditRepository {
- /** Idempotent insert (UNIQUE constraint absorbs duplicate phase per tool call). */
- recordEvent(taskId: string, event: NewCompactionEvent): Promise<void>;
+  /** Idempotent insert (UNIQUE constraint absorbs duplicate phase per tool call). */
+  recordEvent(taskId: string, event: NewCompactionEvent): Promise<void>;
 
- findEventsByTask(taskId: string): Promise<CompactionEvent[]>;
+  findEventsByTask(taskId: string): Promise<CompactionEvent[]>;
 
- /** Ops-dashboard query: "show every phase5b_breach in the last 24h". */
- findEventsByPhase(phase: CompactionPhase, since: Date): Promise<CompactionEvent[]>;
+  /** Ops-dashboard query: "show every phase5b_breach in the last 24h". */
+  findEventsByPhase(phase: CompactionPhase, since: Date): Promise<CompactionEvent[]>;
 }

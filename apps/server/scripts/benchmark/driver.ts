@@ -13,13 +13,7 @@ import { randomUUID } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-import type {
-  AgentRunner,
-  BenchmarkCase,
-  QualityMetrics,
-  RunSummary,
-  Variant,
-} from "./types";
+import type { AgentRunner, BenchmarkCase, QualityMetrics, RunSummary, Variant } from "./types";
 import { ALL_VARIANTS } from "./types";
 import { getVariantConfig } from "./variants";
 
@@ -29,11 +23,7 @@ const RESULTS_DIR = join(__dirname, "results");
 // Public entry
 // ============================================================================
 
-export async function runCase(
-  testCase: BenchmarkCase,
-  variant: Variant,
-  runner: AgentRunner,
-): Promise<QualityMetrics> {
+export async function runCase(testCase: BenchmarkCase, variant: Variant, runner: AgentRunner): Promise<QualityMetrics> {
   ensureResultsDir();
 
   const runId = `${testCase.caseId}__${variant}__${shortId()}`;

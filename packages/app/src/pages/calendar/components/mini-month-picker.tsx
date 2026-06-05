@@ -91,7 +91,7 @@ export function MiniMonthPicker({ selected, onSelect, className }: MiniMonthPick
   return (
     <div className={cn("px-2 py-2 text-sm select-none", className)}>
       <div className="mb-2 flex items-center gap-1 px-1">
-        <span className="flex-1 text-[0.8125rem] font-semibold">{monthHeader}</span>
+        <span className="flex-1 text-sm font-semibold">{monthHeader}</span>
         <button
           type="button"
           onClick={() => setDisplayedMonth((m) => subMonths(m, 1))}
@@ -110,7 +110,7 @@ export function MiniMonthPicker({ selected, onSelect, className }: MiniMonthPick
         </button>
       </div>
 
-      <div className="text-muted-foreground mb-1 grid grid-cols-7 gap-0.5 text-center text-[0.6875rem] font-medium">
+      <div className="text-muted-foreground mb-1 grid grid-cols-7 gap-0.5 text-center text-xs font-medium">
         {weekdayLabels.map((label, i) => (
           <div key={i} className="flex h-6 items-center justify-center">
             {label}
@@ -131,7 +131,7 @@ export function MiniMonthPicker({ selected, onSelect, className }: MiniMonthPick
               type="button"
               onClick={() => onSelect(day)}
               className={cn(
-                "flex h-7 items-center justify-center rounded-md text-[0.75rem] transition-colors",
+                "flex h-7 items-center justify-center rounded-md text-xs transition-colors",
                 "hover:bg-sidebar-accent",
                 // Out-of-month days fade out.
                 !isCurrentMonth && "text-muted-foreground/40",

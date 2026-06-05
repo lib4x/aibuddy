@@ -19,14 +19,15 @@ export function containsText(needle: string): (input: GroundTruthInput) => {
   const lower = needle.toLowerCase();
   return (input) => ({
     pass: input.finalAssistantText.toLowerCase().includes(lower),
-    detail: input.finalAssistantText.toLowerCase().includes(lower)
-      ? undefined
-      : `missing "${needle}" in final answer`,
+    detail: input.finalAssistantText.toLowerCase().includes(lower) ? undefined : `missing "${needle}" in final answer`,
   });
 }
 
 /** At least N of the given substrings appear in the final answer. */
-export function containsAtLeast(needles: readonly string[], min: number): (input: GroundTruthInput) => {
+export function containsAtLeast(
+  needles: readonly string[],
+  min: number,
+): (input: GroundTruthInput) => {
   pass: boolean;
   detail?: string;
 } {
@@ -69,7 +70,10 @@ export function toolCalledMatching(
 }
 
 /** Tool was called at least `min` times across the whole run. */
-export function toolCalledAtLeast(toolName: string, min: number): (input: GroundTruthInput) => {
+export function toolCalledAtLeast(
+  toolName: string,
+  min: number,
+): (input: GroundTruthInput) => {
   pass: boolean;
   detail?: string;
 } {

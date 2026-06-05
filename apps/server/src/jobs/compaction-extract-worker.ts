@@ -9,12 +9,7 @@
 
 import type { Job } from "bullmq";
 
-import {
-  createCompactionDeps,
-  createModel,
-  NodeSandbox,
-  runCompactionExtraction,
-} from "@zapvol/backend";
+import { createCompactionDeps, createModel, NodeSandbox, runCompactionExtraction } from "@zapvol/backend";
 
 import { createLogger } from "@/lib/logger";
 import { db } from "@/db";

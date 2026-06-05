@@ -13,8 +13,8 @@ import { describe, expect, it } from "vitest";
 
 import type { NewCompactionEvent } from "@zapvol/common";
 
-import { dropTools } from "../tool/drop";
 import type { CompactionAuditRepository } from "../../../repositories/compaction-audit-repository";
+import { dropTools } from "../tool/drop";
 import type { CompactionDeps, ToolPrecompactState } from "../types";
 
 // ---------------------------------------------------------------------------
@@ -109,14 +109,9 @@ describe("dropTools — Phase 5a/5b split + audit", () => {
     const state = createState();
     const deps = createDeps();
 
-    const { droppedCount, droppedToolCallIds, breached } = await dropTools(
-      messages,
-      deps,
-      state,
-      40_000,
-      30_000,
-      { protectedRecentN: 5 },
-    );
+    const { droppedCount, droppedToolCallIds, breached } = await dropTools(messages, deps, state, 40_000, 30_000, {
+      protectedRecentN: 5,
+    });
 
     expect(droppedCount).toBeGreaterThan(0);
     expect(droppedCount).toBeLessThanOrEqual(3); // only 3 are unprotected

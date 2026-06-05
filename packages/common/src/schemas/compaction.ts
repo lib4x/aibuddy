@@ -25,12 +25,7 @@ export const extractionStatusSchema = z.enum(["pending", "processing", "ready", 
 
 export const fallbackTierSchema = z.enum(["primary", "fallback", "heuristic"]);
 
-export const compactionPhaseSchema = z.enum([
-  "phase3_lazy_compact",
-  "phase5a_drop",
-  "phase5b_breach",
-  "supersession",
-]);
+export const compactionPhaseSchema = z.enum(["phase3_lazy_compact", "phase5a_drop", "phase5b_breach", "supersession"]);
 
 // ---------------------------------------------------------------------------
 // Per-type content schemas
@@ -122,10 +117,10 @@ export const newCompactionEntrySchema = z
     confidence: entryConfidenceSchema,
     assistantId: z.string().min(1),
   })
-  .refine(
-    (e) => contentSchemaByEntryType[e.entryType].safeParse(e.content).success,
-    { message: "content shape does not match entryType", path: ["content"] },
-  );
+  .refine((e) => contentSchemaByEntryType[e.entryType].safeParse(e.content).success, {
+    message: "content shape does not match entryType",
+    path: ["content"],
+  });
 
 /** DB shape — byEntryId nullable because some supersessions have no known replacer. */
 export const compactionSupersessionSchema = z.object({

@@ -35,10 +35,7 @@ export function createTaskCompactionLogRepository(db: Database): ExtractionJobRe
     },
 
     async markPending(row) {
-      await db
-        .update(taskCompactionLog)
-        .set({ status: "pending", processingAt: null })
-        .where(rowMatch(row));
+      await db.update(taskCompactionLog).set({ status: "pending", processingAt: null }).where(rowMatch(row));
     },
 
     async markProcessing(row) {

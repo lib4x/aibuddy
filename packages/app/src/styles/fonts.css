@@ -4,19 +4,19 @@
  * Replaces Google Fonts CDN links to avoid network dependency
  * and accessibility issues in regions where Google is blocked.
  *
- * Stack (unified with marketing site — final, do not change without product approval):
- * - DM Sans Variable — UI body / headings (Latin)
- * - DM Mono          — code, kbd, pre
- * - Noto Sans SC     — Simplified Chinese fallback (system PingFang / YaHei
- *   wins via the fallback chain when present)
+ * Stack (unified with marketing site):
+ * - Geist Variable      — UI body / headings (Latin); Vercel's open-source family,
+ *                         designed alongside Geist Mono with matched metrics
+ * - Geist Mono Variable — code, kbd, pre (and SVG diagrams on the marketing site)
+ * - Noto Sans SC        — Simplified Chinese fallback (system PingFang / YaHei
+ *                         wins via the fallback chain when present)
  */
 
-/* DM Sans Variable — full variable axis */
-@import "@fontsource-variable/dm-sans";
+/* Geist Variable — full variable axis */
+@import "@fontsource-variable/geist";
 
-/* DM Mono — 400, 500 (matches marketing) */
-@import "@fontsource/dm-mono/400.css";
-@import "@fontsource/dm-mono/500.css";
+/* Geist Mono Variable — full variable axis */
+@import "@fontsource-variable/geist-mono";
 
 /* Noto Sans SC — Simplified Chinese (400, 500, 700) */
 @import "@fontsource/noto-sans-sc/400.css";

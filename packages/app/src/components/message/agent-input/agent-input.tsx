@@ -405,7 +405,7 @@ export function AgentInput({
                             {showTierBadge && (
                               <span
                                 className={cn(
-                                  "inline-flex shrink-0 items-center gap-1 rounded px-1.5 py-0.5 text-[10px] leading-none font-medium uppercase",
+                                  "text-2xs inline-flex shrink-0 items-center gap-1 rounded px-1.5 py-0.5 leading-none font-medium uppercase",
                                   TIER_BADGE_STYLES[m.minTier],
                                 )}
                               >
@@ -414,7 +414,7 @@ export function AgentInput({
                               </span>
                             )}
                             {isByok && (
-                              <span className="inline-flex shrink-0 items-center gap-1 rounded bg-amber-500/10 px-1.5 py-0.5 text-[10px] leading-none font-medium text-amber-600 dark:text-amber-400">
+                              <span className="text-2xs inline-flex shrink-0 items-center gap-1 rounded bg-amber-500/10 px-1.5 py-0.5 leading-none font-medium text-amber-600 dark:text-amber-400">
                                 <KeyRound className="size-2.5" />
                                 API
                               </span>

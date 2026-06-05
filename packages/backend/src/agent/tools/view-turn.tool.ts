@@ -63,21 +63,21 @@ Treat this as an escape hatch, not a default. Most decisions should be made from
 // ============================================================================
 
 const viewTurnInputSchema = z.object({
- assistantId: z
- .string()
- .min(1)
- .describe(
- "The assistant message id of the turn to view — taken from a decision context anchor like 'view_turn(a5_id)'.",
- ),
+  assistantId: z
+    .string()
+    .min(1)
+    .describe(
+      "The assistant message id of the turn to view — taken from a decision context anchor like 'view_turn(a5_id)'.",
+    ),
 });
 
 type ViewTurnInput = z.infer<typeof viewTurnInputSchema>;
 
 interface ViewTurnSuccess {
- messages: unknown[]; // ZapvolMessage[] — leaving as unknown[] at the boundary so the LLM-facing JSON shape is stable
+  messages: unknown[]; // ZapvolMessage[] — leaving as unknown[] at the boundary so the LLM-facing JSON shape is stable
 }
 interface ViewTurnError {
- error: string;
+  error: string;
 }
 type ViewTurnOutput = ViewTurnSuccess | ViewTurnError;
 
@@ -86,42 +86,42 @@ type ViewTurnOutput = ViewTurnSuccess | ViewTurnError;
 // ============================================================================
 
 export const viewTurnServerConfig: ServerToolConfig<typeof viewTurnInputSchema, ViewTurnOutput> = {
- name: "view_turn",
- inputSchema: viewTurnInputSchema,
+  name: "view_turn",
+  inputSchema: viewTurnInputSchema,
 
- prompt: async (context: ZapvolContext) => {
- // Only inject the partial when the tool is actually available — keeps the
- // system prompt symmetric with the tool surface.
- if (!context.toolDeps.compactionRepo) return "";
- return VIEW_TURN_PARTIAL_INSTRUCTIONS;
- },
+  prompt: async (context: ZapvolContext) => {
+    // Only inject the partial when the tool is actually available — keeps the
+    // system prompt symmetric with the tool surface.
+    if (!context.toolDeps.compactionRepo) return "";
+    return VIEW_TURN_PARTIAL_INSTRUCTIONS;
+  },
 
- createTools: async (context: ZapvolContext) => {
- const repo = context.toolDeps.compactionRepo;
- if (!repo) return {};
+  createTools: async (context: ZapvolContext) => {
+    const repo = context.toolDeps.compactionRepo;
+    if (!repo) return {};
 
- const t = tool({
- description: VIEW_TURN_TOOL_DESCRIPTION,
- inputSchema: zodSchema(viewTurnInputSchema),
- execute: async (input: ViewTurnInput): Promise<ViewTurnOutput> => {
- const { assistantId } = input;
- try {
- const messages = await repo.findTurnMessages(context.taskId, assistantId);
- if (!messages) {
- return {
- error: `Turn with assistantId="${assistantId}" not found. It may have been deleted, or the id is stale — check the decision context anchors for valid ids.`,
- };
- }
- return { messages };
- } catch (err) {
- // Tool execute never throws — agent loop breaks otherwise. Surface
- // failures as an error result so compaction can reduce the call.
- const message = err instanceof Error ? err.message : String(err);
- return { error: `view_turn failed: ${message}` };
- }
- },
- });
+    const t = tool({
+      description: VIEW_TURN_TOOL_DESCRIPTION,
+      inputSchema: zodSchema(viewTurnInputSchema),
+      execute: async (input: ViewTurnInput): Promise<ViewTurnOutput> => {
+        const { assistantId } = input;
+        try {
+          const messages = await repo.findTurnMessages(context.taskId, assistantId);
+          if (!messages) {
+            return {
+              error: `Turn with assistantId="${assistantId}" not found. It may have been deleted, or the id is stale — check the decision context anchors for valid ids.`,
+            };
+          }
+          return { messages };
+        } catch (err) {
+          // Tool execute never throws — agent loop breaks otherwise. Surface
+          // failures as an error result so compaction can reduce the call.
+          const message = err instanceof Error ? err.message : String(err);
+          return { error: `view_turn failed: ${message}` };
+        }
+      },
+    });
 
- return { view_turn: t };
- },
+    return { view_turn: t };
+  },
 };

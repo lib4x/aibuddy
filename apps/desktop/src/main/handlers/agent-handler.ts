@@ -19,36 +19,36 @@ import { ipcMain, type BrowserWindow } from "electron";
 import type { ReceivedMessageInput, ZapvolMessage } from "@zapvol/common";
 import { AgentStateKey, DataPartEvent, extractContentForTitle, receivedMessageSchema } from "@zapvol/common";
 import {
- addBaselineReminder,
- applyContextWorkspace,
- createBrowserBridgeFromPool,
- createCompactionDeps,
- createInlineJobQueue,
- createMemoryService,
- createModel,
- describeContextLength,
- extractMemories,
- getMemoryWorkspace,
- initToolRegistry,
- injectUserSkills,
- isContextLengthError,
- NodeSandbox,
- runAgentLoop,
- runCompactionExtraction,
- toUIMessageStream,
- zapvolContextSchema,
- type AgentConfigService,
- type ApiKeyService,
- type BrowserBridgePool,
- type CompactionCheckpoint,
- type CompactionDeps,
- type JobQueue,
- type KanbanService,
- type Logger,
- type StepUsageData,
- type StreamWriter,
- type TaskService,
- type TitleService,
+  addBaselineReminder,
+  applyContextWorkspace,
+  createBrowserBridgeFromPool,
+  createCompactionDeps,
+  createInlineJobQueue,
+  createMemoryService,
+  createModel,
+  describeContextLength,
+  extractMemories,
+  getMemoryWorkspace,
+  initToolRegistry,
+  injectUserSkills,
+  isContextLengthError,
+  NodeSandbox,
+  runAgentLoop,
+  runCompactionExtraction,
+  toUIMessageStream,
+  zapvolContextSchema,
+  type AgentConfigService,
+  type ApiKeyService,
+  type BrowserBridgePool,
+  type CompactionCheckpoint,
+  type CompactionDeps,
+  type JobQueue,
+  type KanbanService,
+  type Logger,
+  type StepUsageData,
+  type StreamWriter,
+  type TaskService,
+  type TitleService,
 } from "@zapvol/backend";
 
 import type { DesktopDatabase } from "../db";
@@ -63,9 +63,9 @@ const activeRuns = new Map<string, AbortController>();
 
 let toolsRegistered = false;
 function ensureToolsRegistered() {
- if (toolsRegistered) return;
- initToolRegistry();
- toolsRegistered = true;
+  if (toolsRegistered) return;
+  initToolRegistry();
+  toolsRegistered = true;
 }
 
 /**
@@ -76,11 +76,11 @@ function ensureToolsRegistered() {
  * no extra IPC channel needed.
  */
 function toStreamWriter(writer: UIMessageStreamWriter): StreamWriter {
- return {
- write(event) {
- writer.write(event);
- },
- };
+  return {
+    write(event) {
+      writer.write(event);
+    },
+  };
 }
 
 /**
@@ -92,332 +92,329 @@ function toStreamWriter(writer: UIMessageStreamWriter): StreamWriter {
  * may arrive well after the agent stream has already finished.
  */
 function emitTitleWhenReady(titlePromise: Promise<string | null>, taskId: string, writer: StreamWriter): void {
- void titlePromise.then((title) => {
- if (!title) return;
- writer.write({ type: `data-${DataPartEvent.TITLE_UPDATED}`, data: { taskId, title }, transient: true });
- });
+  void titlePromise.then((title) => {
+    if (!title) return;
+    writer.write({ type: `data-${DataPartEvent.TITLE_UPDATED}`, data: { taskId, title }, transient: true });
+  });
 }
 
 /** Read SSE byte stream and pipe chunks to renderer via IPC */
 async function pipeStreamToRenderer(stream: ReadableStream<Uint8Array>, win: BrowserWindow, taskId: string) {
- const reader = stream.getReader();
- const decoder = new TextDecoder();
+  const reader = stream.getReader();
+  const decoder = new TextDecoder();
 
- try {
- while (true) {
- const { done, value } = await reader.read();
- if (done) break;
- win.webContents.send("agent:chunk", decoder.decode(value, { stream: true }));
- }
- win.webContents.send("agent:done", { taskId });
- } catch (error) {
- const message = error instanceof Error ? error.message : "Agent stream failed";
- win.webContents.send("agent:error", { error: message, taskId });
- } finally {
- reader.releaseLock();
- activeRuns.delete(taskId);
- }
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      win.webContents.send("agent:chunk", decoder.decode(value, { stream: true }));
+    }
+    win.webContents.send("agent:done", { taskId });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Agent stream failed";
+    win.webContents.send("agent:error", { error: message, taskId });
+  } finally {
+    reader.releaseLock();
+    activeRuns.delete(taskId);
+  }
 }
 
 export function registerAgentHandlers(
- taskService: TaskService,
- titleService: TitleService,
- apiKeyService: ApiKeyService,
- agentConfigService: AgentConfigService,
- browserBridgePool: BrowserBridgePool,
- kanbanService: KanbanService,
- log: Logger,
- getWindow: () => BrowserWindow | null,
- db: DesktopDatabase,
+  taskService: TaskService,
+  titleService: TitleService,
+  apiKeyService: ApiKeyService,
+  agentConfigService: AgentConfigService,
+  browserBridgePool: BrowserBridgePool,
+  kanbanService: KanbanService,
+  log: Logger,
+  getWindow: () => BrowserWindow | null,
+  db: DesktopDatabase,
 ) {
- // decision-log repos — constructed once per handler registration.
- // Consumed by createCompactionDeps below; .
- const compactionRepo = createTaskCompactionRepository(db);
- const extractionJobRepo = createTaskCompactionLogRepository(db);
- const compactionAuditRepo = createTaskToolCompactionRepository(db);
- const jobQueue: JobQueue = createInlineJobQueue(log);
- ensureToolsRegistered();
+  // decision-log repos — constructed once per handler registration.
+  // Consumed by createCompactionDeps below; .
+  const compactionRepo = createTaskCompactionRepository(db);
+  const extractionJobRepo = createTaskCompactionLogRepository(db);
+  const compactionAuditRepo = createTaskToolCompactionRepository(db);
+  const jobQueue: JobQueue = createInlineJobQueue(log);
+  ensureToolsRegistered();
 
- ipcMain.handle(
- "agent:run",
- async (_event, params: { message: ReceivedMessageInput; chatId: string; modelId?: string }) => {
- const win = getWindow();
- if (!win) return;
+  ipcMain.handle(
+    "agent:run",
+    async (_event, params: { message: ReceivedMessageInput; chatId: string; modelId?: string }) => {
+      const win = getWindow();
+      if (!win) return;
 
- const { message: body, chatId: taskId } = params;
+      const { message: body, chatId: taskId } = params;
 
- // Abort any existing run for this task
- const existing = activeRuns.get(taskId);
- if (existing) {
- existing.abort();
- activeRuns.delete(taskId);
- }
+      // Abort any existing run for this task
+      const existing = activeRuns.get(taskId);
+      if (existing) {
+        existing.abort();
+        activeRuns.delete(taskId);
+      }
 
- const abortController = new AbortController();
- activeRuns.set(taskId, abortController);
+      const abortController = new AbortController();
+      activeRuns.set(taskId, abortController);
 
- try {
- // 1. Persist inbound message (like server does before streaming)
- const taskDetail = await taskService.get(LOCAL_USER, taskId);
- await taskService.saveReceivedMessage(taskId, body, taskDetail.messageCount);
+      try {
+        // 1. Persist inbound message (like server does before streaming)
+        const taskDetail = await taskService.get(LOCAL_USER, taskId);
+        await taskService.saveReceivedMessage(taskId, body, taskDetail.messageCount);
 
- // 2. Load task data from DB (messages, checkpoint, resume detection)
- const { uiMessages, assistantMessageId, oldAssistantMessage, checkpoint } =
- await taskService.loadTaskData(taskId);
+        // 2. Load task data from DB (messages, checkpoint, resume detection)
+        const { uiMessages, assistantMessageId, oldAssistantMessage, checkpoint } =
+          await taskService.loadTaskData(taskId);
 
- log.info("stream.starting", { taskId, msgCount: uiMessages.length });
+        log.info("stream.starting", { taskId, msgCount: uiMessages.length });
 
- // 3. Shared mutable refs — written inside execute, read in onFinish
- const streamStartedAt = Date.now();
- const sandbox = new NodeSandbox(taskId);
- let stepUsagesRef: StepUsageData[] = [];
- let compactionDeps: CompactionDeps | undefined;
- let contextRef: Awaited<ReturnType<typeof zapvolContextSchema.parse>> | undefined;
- // Snapshot accessor — called once in onFinish to capture compaction checkpoint,
- // releasing the AgentLoopResult / StreamTextResult / stepCompactor reference chain.
- // Takes `assistantParts` so the closure can promote pending → applied on natural completion.
- let captureCheckpoint:
- | ((opts?: { assistantParts?: readonly unknown[] }) => Promise<CompactionCheckpoint>)
- | undefined;
- let endState: CompactionCheckpoint | undefined;
+        // 3. Shared mutable refs — written inside execute, read in onFinish
+        const streamStartedAt = Date.now();
+        const sandbox = new NodeSandbox(taskId);
+        let stepUsagesRef: StepUsageData[] = [];
+        let compactionDeps: CompactionDeps | undefined;
+        let contextRef: Awaited<ReturnType<typeof zapvolContextSchema.parse>> | undefined;
+        // Snapshot accessor — called once in onFinish to capture compaction checkpoint,
+        // releasing the AgentLoopResult / StreamTextResult / stepCompactor reference chain.
+        // Takes `assistantParts` so the closure can promote pending → applied on natural completion.
+        let captureCheckpoint:
+          | ((opts?: { assistantParts?: readonly unknown[] }) => Promise<CompactionCheckpoint>)
+          | undefined;
+        let endState: CompactionCheckpoint | undefined;
 
- // 4. Resolve agent config
- // Extract model + source from last user message in DB (same as server task-orchestrator)
- const lastUserMsg = uiMessages.filter((m) => m.role === "user").pop();
- const userMeta = lastUserMsg?.metadata as { modelId?: string; modelProvider?: string } | undefined;
- const modelSlug = userMeta?.modelId;
- const modelProvider = userMeta?.modelProvider;
+        // 4. Resolve agent config
+        // Extract model + source from last user message in DB (same as server task-orchestrator)
+        const lastUserMsg = uiMessages.filter((m) => m.role === "user").pop();
+        const userMeta = lastUserMsg?.metadata as { modelId?: string; modelProvider?: string } | undefined;
+        const modelSlug = userMeta?.modelId;
+        const modelProvider = userMeta?.modelProvider;
 
- // Desktop tier: "pro" if user has any API key, "lite" otherwise
- const allKeys = await apiKeyService.loadProviderKeys(LOCAL_USER);
- const desktopTier = Object.keys(allKeys).length > 0 ? "pro" : "lite";
+        // Desktop tier: "pro" if user has any API key, "lite" otherwise
+        const allKeys = await apiKeyService.loadProviderKeys(LOCAL_USER);
+        const desktopTier = Object.keys(allKeys).length > 0 ? "pro" : "lite";
 
- const memorySandbox = new NodeSandbox(undefined, getMemoryWorkspace(LOCAL_USER));
- const [agentConfig] = await Promise.all([
- agentConfigService.buildAgentConfig(LOCAL_USER, desktopTier, modelSlug, modelProvider),
- sandbox.ensureReady(),
- memorySandbox.ensureReady(),
- ]);
+        const memorySandbox = new NodeSandbox(undefined, getMemoryWorkspace(LOCAL_USER));
+        const [agentConfig] = await Promise.all([
+          agentConfigService.buildAgentConfig(LOCAL_USER, desktopTier, modelSlug, modelProvider),
+          sandbox.ensureReady(),
+          memorySandbox.ensureReady(),
+        ]);
 
- const memoryIndex = await createMemoryService({ sandbox: memorySandbox, log }).loadIndex();
+        const memoryIndex = await createMemoryService({ sandbox: memorySandbox, log }).loadIndex();
 
- // 5. createUIMessageStream — same pattern as server
- const uiStream = createUIMessageStream<ZapvolMessage>({
- originalMessages: uiMessages as ZapvolMessage[],
- generateId: () => assistantMessageId,
+        // 5. createUIMessageStream — same pattern as server
+        const uiStream = createUIMessageStream<ZapvolMessage>({
+          originalMessages: uiMessages as ZapvolMessage[],
+          generateId: () => assistantMessageId,
 
- execute: async ({ writer }) => {
- // Wrap UIMessageStreamWriter → StreamWriter once; reuse for context + title emitter
- const streamWriter = toStreamWriter(writer);
- const context = zapvolContextSchema.parse({
- taskId,
- userId: LOCAL_USER,
- sandbox,
- writer: streamWriter,
- toolDeps: {
- memorySandbox,
- browserBridge: createBrowserBridgeFromPool(browserBridgePool, LOCAL_USER),
- kanbanService,
- },
- });
- contextRef = context;
- // Transient — same reasoning as task-orchestrator.ts: no client consumer,
- // and persisting it materializes an empty assistant bubble that pushes
- // the thinking indicator's position around. See server-side comment for details.
- context.writeTransient(DataPartEvent.AGENT_INIT, {});
- addBaselineReminder(context);
+          execute: async ({ writer }) => {
+            // Wrap UIMessageStreamWriter → StreamWriter once; reuse for context + title emitter
+            const streamWriter = toStreamWriter(writer);
+            const context = zapvolContextSchema.parse({
+              taskId,
+              userId: LOCAL_USER,
+              sandbox,
+              writer: streamWriter,
+              toolDeps: {
+                memorySandbox,
+                browserBridge: createBrowserBridgeFromPool(browserBridgePool, LOCAL_USER),
+                kanbanService,
+              },
+            });
+            contextRef = context;
+            // Transient — same reasoning as task-orchestrator.ts: no client consumer,
+            // and persisting it materializes an empty assistant bubble that pushes
+            // the thinking indicator's position around. See server-side comment for details.
+            context.writeTransient(DataPartEvent.AGENT_INIT, {});
+            addBaselineReminder(context);
 
- // Title generation (fire-and-forget, first message only) — module-level
- // emitter ensures the Promise callback can't pin context / uiMessages.
- if (uiMessages.length <= 1) {
- const firstText = extractContentForTitle(uiMessages[0]?.parts ?? []);
- emitTitleWhenReady(titleService.generateTitle(taskId, firstText), taskId, streamWriter);
- }
+            // Title generation (fire-and-forget, first message only) — module-level
+            // emitter ensures the Promise callback can't pin context / uiMessages.
+            if (uiMessages.length <= 1) {
+              const firstText = extractContentForTitle(uiMessages[0]?.parts ?? []);
+              emitTitleWhenReady(titleService.generateTitle(taskId, firstText), taskId, streamWriter);
+            }
 
- applyContextWorkspace(context, sandbox);
+            applyContextWorkspace(context, sandbox);
 
- // Build compaction deps
- compactionDeps = createCompactionDeps({
- taskId,
- sandbox,
- createModel: (modelId: string) => createModel(modelId, agentConfig.providerKey),
- contextWindow: agentConfig.contextWindow,
- compactionModelId: agentConfig.compactionModelId,
- logger: log,
- // decision-log repos .
- compactionRepo,
- extractionJobRepo,
- compactionAuditRepo,
- });
+            // Build compaction deps
+            compactionDeps = createCompactionDeps({
+              taskId,
+              sandbox,
+              createModel: (modelId: string) => createModel(modelId, agentConfig.providerKey),
+              contextWindow: agentConfig.contextWindow,
+              compactionModelId: agentConfig.compactionModelId,
+              logger: log,
+              // decision-log repos .
+              compactionRepo,
+              extractionJobRepo,
+              compactionAuditRepo,
+            });
 
- // view_turn tool reads from compactionRepo via toolDeps (default).
- context.toolDeps.compactionRepo = compactionRepo;
+            // view_turn tool reads from compactionRepo via toolDeps (default).
+            context.toolDeps.compactionRepo = compactionRepo;
 
- // Build agent stream and merge into writer
- context.writeTransient(DataPartEvent.AGENT_STATE, {
- text: AgentStateKey.AGENT_BUILDING,
- type: "progress",
- });
+            // Build agent stream and merge into writer
+            context.writeTransient(DataPartEvent.AGENT_STATE, {
+              text: AgentStateKey.AGENT_BUILDING,
+              type: "progress",
+            });
 
- // User-explicit skill activation (`/skill-name` protocol) —— validate names,
- // produce directive reminder; model loads each via view_skill progressively.
- const skillResult = await injectUserSkills({
- messages: uiMessages as ZapvolMessage[],
- context,
- log,
- });
+            // User-explicit skill activation (`/skill-name` protocol) —— validate names,
+            // produce directive reminder; model loads each via view_skill progressively.
+            const skillResult = await injectUserSkills({
+              messages: uiMessages as ZapvolMessage[],
+              context,
+              log,
+            });
 
- const runResult = await runAgentLoop({
- context,
- config: agentConfig,
- messages: skillResult.messages,
- memory: memoryIndex || undefined,
- checkpoint,
- logger: log,
- abortSignal: abortController.signal,
- });
- stepUsagesRef = runResult.stepUsages;
- // Capture only the snapshot accessor — once finalize calls it and clears the
- // ref, runResult / StreamTextResult / stepCompactor become unreachable and
- // can be GC'd.
- captureCheckpoint = runResult.captureCheckpoint;
+            const runResult = await runAgentLoop({
+              context,
+              config: agentConfig,
+              messages: skillResult.messages,
+              memory: memoryIndex || undefined,
+              checkpoint,
+              logger: log,
+              abortSignal: abortController.signal,
+            });
+            stepUsagesRef = runResult.stepUsages;
+            // Capture only the snapshot accessor — once finalize calls it and clears the
+            // ref, runResult / StreamTextResult / stepCompactor become unreachable and
+            // can be GC'd.
+            captureCheckpoint = runResult.captureCheckpoint;
 
- // agent.stream() 已发起,等 LLM 首字节。
- context.writeTransient(DataPartEvent.AGENT_STATE, {
- text: AgentStateKey.AGENT_RUNNING,
- type: "progress",
- });
+            // agent.stream() 已发起,等 LLM 首字节。
+            context.writeTransient(DataPartEvent.AGENT_STATE, {
+              text: AgentStateKey.AGENT_RUNNING,
+              type: "progress",
+            });
 
- const uiStream = toUIMessageStream(runResult.agentStream, {
- context,
- modelId: agentConfig.modelId,
- assistantMessageId,
- createdAt: streamStartedAt,
- messages: uiMessages as ZapvolMessage[],
- });
- writer.merge(uiStream);
- },
+            const uiStream = toUIMessageStream(runResult.agentStream, {
+              context,
+              modelId: agentConfig.modelId,
+              assistantMessageId,
+              createdAt: streamStartedAt,
+              messages: uiMessages as ZapvolMessage[],
+            });
+            writer.merge(uiStream);
+          },
 
- // onFinish — receives finalized messages with ALL parts
- onFinish: async ({ messages, isAborted }) => {
- try {
- const lastMessage = messages?.[messages.length - 1];
- if (!lastMessage || lastMessage.role !== "assistant") {
- log.warn("assistant.no_message_on_finish", { taskId });
- return;
- }
+          // onFinish — receives finalized messages with ALL parts
+          onFinish: async ({ messages, isAborted }) => {
+            try {
+              const lastMessage = messages?.[messages.length - 1];
+              if (!lastMessage || lastMessage.role !== "assistant") {
+                log.warn("assistant.no_message_on_finish", { taskId });
+                return;
+              }
 
- const assistantMessage = lastMessage as ZapvolMessage;
- const contextUsage = stepUsagesRef[stepUsagesRef.length - 1]?.usage;
+              const assistantMessage = lastMessage as ZapvolMessage;
+              const contextUsage = stepUsagesRef[stepUsagesRef.length - 1]?.usage;
 
- // Snapshot compaction checkpoint once — releases the AgentLoopResult / stream / compactor chain.
- // 传入 assistantParts 让 captureCheckpoint 在非 HITL pause 路径统一 promote 剩余 pending。
- if (captureCheckpoint) {
- endState = await captureCheckpoint({ assistantParts: assistantMessage.parts });
- captureCheckpoint = undefined;
- }
+              // Snapshot compaction checkpoint once — releases the AgentLoopResult / stream / compactor chain.
+              // 传入 assistantParts 让 captureCheckpoint 在非 HITL pause 路径统一 promote 剩余 pending。
+              if (captureCheckpoint) {
+                endState = await captureCheckpoint({ assistantParts: assistantMessage.parts });
+                captureCheckpoint = undefined;
+              }
 
- // Finalize round: persist message, accumulate usage, update task metadata
- await taskService.finalizeTurn(
- taskId,
- assistantMessage,
- abortController.signal.aborted || isAborted,
- oldAssistantMessage,
- contextUsage,
- endState?.inFlightTurn,
- );
+              // Finalize round: persist message, accumulate usage, update task metadata
+              await taskService.finalizeTurn(
+                taskId,
+                assistantMessage,
+                abortController.signal.aborted || isAborted,
+                oldAssistantMessage,
+                contextUsage,
+                endState?.inFlightTurn,
+              );
 
- // compaction extraction (background). Inline queue runs the
- // closure directly — DeferredExtractionError from the ordering
- // check is logged + dropped (single-process desktop has
- // stronger natural ordering than BullMQ).
- if (compactionDeps) {
- jobQueue.enqueue(
- "compaction.extract",
- { taskId, assistantId: assistantMessage.id },
- () =>
- runCompactionExtraction({
- taskId,
- assistantId: assistantMessage.id,
- deps: compactionDeps!,
- }),
- );
- }
+              // compaction extraction (background). Inline queue runs the
+              // closure directly — DeferredExtractionError from the ordering
+              // check is logged + dropped (single-process desktop has
+              // stronger natural ordering than BullMQ).
+              if (compactionDeps) {
+                jobQueue.enqueue("compaction.extract", { taskId, assistantId: assistantMessage.id }, () =>
+                  runCompactionExtraction({
+                    taskId,
+                    assistantId: assistantMessage.id,
+                    deps: compactionDeps!,
+                  }),
+                );
+              }
 
- // Save execution records (token usage + subagent)
- const subagentExecs = contextRef?.subagentExecutions ?? [];
- await taskService.saveExecutionRecords(
- taskId,
- LOCAL_USER,
- assistantMessage.id,
- stepUsagesRef,
- subagentExecs,
- );
+              // Save execution records (token usage + subagent)
+              const subagentExecs = contextRef?.subagentExecutions ?? [];
+              await taskService.saveExecutionRecords(
+                taskId,
+                LOCAL_USER,
+                assistantMessage.id,
+                stepUsagesRef,
+                subagentExecs,
+              );
 
- // Memory extraction (background)
- if (contextRef?.toolDeps.memorySandbox && compactionDeps) {
- jobQueue.enqueue(
- "memory.extract",
- { taskId, userId: LOCAL_USER, assistantMessageId: assistantMessage.id },
- () =>
- extractMemories({
- messages: messages as ZapvolMessage[],
- memorySandbox: contextRef!.toolDeps.memorySandbox!,
- createModel: compactionDeps!.createModel,
- compactionModelId: compactionDeps!.compactionModelId,
- log,
- }),
- );
- }
+              // Memory extraction (background)
+              if (contextRef?.toolDeps.memorySandbox && compactionDeps) {
+                jobQueue.enqueue(
+                  "memory.extract",
+                  { taskId, userId: LOCAL_USER, assistantMessageId: assistantMessage.id },
+                  () =>
+                    extractMemories({
+                      messages: messages as ZapvolMessage[],
+                      memorySandbox: contextRef!.toolDeps.memorySandbox!,
+                      createModel: compactionDeps!.createModel,
+                      compactionModelId: compactionDeps!.compactionModelId,
+                      log,
+                    }),
+                );
+              }
 
- log.info("assistant.persisted", {
- taskId,
- messageId: assistantMessage.id,
- steps: stepUsagesRef.length,
- });
- } catch (error) {
- log.error("assistant.persist_failed", { taskId, error });
- } finally {
- activeRuns.delete(taskId);
- }
- },
+              log.info("assistant.persisted", {
+                taskId,
+                messageId: assistantMessage.id,
+                steps: stepUsagesRef.length,
+              });
+            } catch (error) {
+              log.error("assistant.persist_failed", { taskId, error });
+            } finally {
+              activeRuns.delete(taskId);
+            }
+          },
 
- onError: (error) => {
- // 状态机 §8.4.5 D2：context length 超限给用户友好提示，避免 raw stack
- if (isContextLengthError(error)) {
- const description = describeContextLength(error);
- log.error("compaction.context_length_exceeded", { taskId, ...description.logContext });
- activeRuns.delete(taskId);
- return description.userMessage;
- }
- log.error("stream.error", { taskId, error });
- activeRuns.delete(taskId);
- return error instanceof Error ? error.message : "An unexpected error occurred";
- },
- });
+          onError: (error) => {
+            // 状态机 §8.4.5 D2：context length 超限给用户友好提示，避免 raw stack
+            if (isContextLengthError(error)) {
+              const description = describeContextLength(error);
+              log.error("compaction.context_length_exceeded", { taskId, ...description.logContext });
+              activeRuns.delete(taskId);
+              return description.userMessage;
+            }
+            log.error("stream.error", { taskId, error });
+            activeRuns.delete(taskId);
+            return error instanceof Error ? error.message : "An unexpected error occurred";
+          },
+        });
 
- // 6. Convert protocol stream → SSE bytes, then pipe via IPC
- const sseResponse = createUIMessageStreamResponse({ stream: uiStream });
- if (sseResponse.body) {
- void pipeStreamToRenderer(sseResponse.body, win, taskId);
- } else {
- win.webContents.send("agent:error", { error: "Empty stream response", taskId });
- activeRuns.delete(taskId);
- }
- } catch (error) {
- const errorMessage = error instanceof Error ? error.message : "Failed to start agent";
- log.error("agent.run_failed", { taskId, error });
- win.webContents.send("agent:error", { error: errorMessage, taskId });
- activeRuns.delete(taskId);
- }
- },
- );
+        // 6. Convert protocol stream → SSE bytes, then pipe via IPC
+        const sseResponse = createUIMessageStreamResponse({ stream: uiStream });
+        if (sseResponse.body) {
+          void pipeStreamToRenderer(sseResponse.body, win, taskId);
+        } else {
+          win.webContents.send("agent:error", { error: "Empty stream response", taskId });
+          activeRuns.delete(taskId);
+        }
+      } catch (error) {
+        const errorMessage = error instanceof Error ? error.message : "Failed to start agent";
+        log.error("agent.run_failed", { taskId, error });
+        win.webContents.send("agent:error", { error: errorMessage, taskId });
+        activeRuns.delete(taskId);
+      }
+    },
+  );
 
- ipcMain.handle("agent:abort", async (_event, chatId: string) => {
- const controller = activeRuns.get(chatId);
- if (controller) {
- controller.abort();
- activeRuns.delete(chatId);
- }
- });
+  ipcMain.handle("agent:abort", async (_event, chatId: string) => {
+    const controller = activeRuns.get(chatId);
+    if (controller) {
+      controller.abort();
+      activeRuns.delete(chatId);
+    }
+  });
 }

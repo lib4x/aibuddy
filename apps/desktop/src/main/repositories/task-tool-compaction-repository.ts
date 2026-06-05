@@ -1,10 +1,6 @@
 import { and, desc, eq, gte } from "drizzle-orm";
 
-import type {
-  CompactionEvent,
-  CompactionPhase,
-  FallbackTier,
-} from "@zapvol/common";
+import type { CompactionEvent, CompactionPhase, FallbackTier } from "@zapvol/common";
 import type { CompactionAuditRepository } from "@zapvol/backend";
 
 import type { DesktopDatabase } from "../db";

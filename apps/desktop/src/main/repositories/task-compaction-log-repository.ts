@@ -1,11 +1,6 @@
 import { and, eq, inArray, sql } from "drizzle-orm";
 
-import type {
-  ExtractionResult,
-  ExtractionRow,
-  ExtractionStatus,
-  FallbackTier,
-} from "@zapvol/common";
+import type { ExtractionResult, ExtractionRow, ExtractionStatus, FallbackTier } from "@zapvol/common";
 import type { ExtractionJobRepository } from "@zapvol/backend";
 
 import type { DesktopDatabase } from "../db";
@@ -75,10 +70,7 @@ export function createTaskCompactionLogRepository(db: DesktopDatabase): Extracti
     },
 
     async markPending(row) {
-      await db
-        .update(taskCompactionLog)
-        .set({ status: "pending", processingAt: null })
-        .where(rowMatch(row));
+      await db.update(taskCompactionLog).set({ status: "pending", processingAt: null }).where(rowMatch(row));
     },
 
     async markProcessing(row) {

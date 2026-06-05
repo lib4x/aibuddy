@@ -7,14 +7,14 @@ import * as schema from "./schemas";
 import { seedModels } from "./seed";
 
 export function initDatabase() {
- const dbPath = path.join(app.getPath("userData"), "zapvol.db");
- const sqlite = new Database(dbPath);
+  const dbPath = path.join(app.getPath("userData"), "zapvol.db");
+  const sqlite = new Database(dbPath);
 
- // Enable WAL mode for better concurrent performance
- sqlite.pragma("journal_mode = WAL");
+  // Enable WAL mode for better concurrent performance
+  sqlite.pragma("journal_mode = WAL");
 
- // Create tables
- sqlite.exec(`
+  // Create tables
+  sqlite.exec(`
  CREATE TABLE IF NOT EXISTS agent (
  id TEXT PRIMARY KEY,
  slug TEXT NOT NULL UNIQUE,
@@ -314,75 +314,75 @@ export function initDatabase() {
  );
  `);
 
- // Migrations — add columns that may not exist in older databases
- try {
- sqlite.exec(`ALTER TABLE task ADD COLUMN metadata TEXT`);
- } catch {
- // Column already exists
- }
+  // Migrations — add columns that may not exist in older databases
+  try {
+    sqlite.exec(`ALTER TABLE task ADD COLUMN metadata TEXT`);
+  } catch {
+    // Column already exists
+  }
 
- try {
- sqlite.exec(`ALTER TABLE schedule ADD COLUMN last_error TEXT`);
- } catch {
- // Column already exists
- }
+  try {
+    sqlite.exec(`ALTER TABLE schedule ADD COLUMN last_error TEXT`);
+  } catch {
+    // Column already exists
+  }
 
- try {
- sqlite.exec(`ALTER TABLE task ADD COLUMN awaiting_user_input_at INTEGER`);
- } catch {
- // Column already exists
- }
+  try {
+    sqlite.exec(`ALTER TABLE task ADD COLUMN awaiting_user_input_at INTEGER`);
+  } catch {
+    // Column already exists
+  }
 
- // Drop legacy agent.emoji column if present (icon presets removed in favor of image avatars)
- try {
- sqlite.exec(`ALTER TABLE agent DROP COLUMN emoji`);
- } catch {
- // Column already absent
- }
+  // Drop legacy agent.emoji column if present (icon presets removed in favor of image avatars)
+  try {
+    sqlite.exec(`ALTER TABLE agent DROP COLUMN emoji`);
+  } catch {
+    // Column already absent
+  }
 
- // Rename legacy user_skill → user_skill_setting (idempotent)
- try {
- sqlite.exec(`ALTER TABLE user_skill RENAME TO user_skill_setting`);
- sqlite.exec(`DROP INDEX IF EXISTS user_skill_name_source_idx`);
- sqlite.exec(`CREATE INDEX IF NOT EXISTS user_skill_setting_name_source_idx ON user_skill_setting (name, source)`);
- } catch {
- // Already renamed
- }
+  // Rename legacy user_skill → user_skill_setting (idempotent)
+  try {
+    sqlite.exec(`ALTER TABLE user_skill RENAME TO user_skill_setting`);
+    sqlite.exec(`DROP INDEX IF EXISTS user_skill_name_source_idx`);
+    sqlite.exec(`CREATE INDEX IF NOT EXISTS user_skill_setting_name_source_idx ON user_skill_setting (name, source)`);
+  } catch {
+    // Already renamed
+  }
 
- // Migrate task_compaction_active_idx to the correct partial-WHERE clause,
- // and rename the PK column from entry_id → id if necessary. Cheap on SQLite
- // for an empty / small task_compaction table; safe to re-run.
- try {
- sqlite.exec(`ALTER TABLE task_compaction RENAME COLUMN entry_id TO id`);
- } catch {
- // Column already named id (or table doesn't exist yet)
- }
- try {
- sqlite.exec(`DROP INDEX IF EXISTS task_compaction_active_idx`);
- sqlite.exec(`CREATE INDEX IF NOT EXISTS task_compaction_active_idx
+  // Migrate task_compaction_active_idx to the correct partial-WHERE clause,
+  // and rename the PK column from entry_id → id if necessary. Cheap on SQLite
+  // for an empty / small task_compaction table; safe to re-run.
+  try {
+    sqlite.exec(`ALTER TABLE task_compaction RENAME COLUMN entry_id TO id`);
+  } catch {
+    // Column already named id (or table doesn't exist yet)
+  }
+  try {
+    sqlite.exec(`DROP INDEX IF EXISTS task_compaction_active_idx`);
+    sqlite.exec(`CREATE INDEX IF NOT EXISTS task_compaction_active_idx
  ON task_compaction (task_id, id)
  WHERE superseded_at IS NULL`);
- } catch {
- // task_compaction table doesn't exist yet (will be created above)
- }
- try {
- sqlite.exec(`ALTER TABLE task_compaction_log RENAME COLUMN entries_added TO added_entry_count`);
- } catch {
- // Already renamed (or table doesn't exist yet)
- }
- try {
- sqlite.exec(`ALTER TABLE task_compaction_log RENAME COLUMN entries_superseded TO superseded_entry_count`);
- } catch {
- // Already renamed
- }
- try {
- sqlite.exec(`ALTER TABLE task_tool_compaction RENAME COLUMN event_id TO id`);
- } catch {
- // Already renamed (or table doesn't exist yet)
- }
+  } catch {
+    // task_compaction table doesn't exist yet (will be created above)
+  }
+  try {
+    sqlite.exec(`ALTER TABLE task_compaction_log RENAME COLUMN entries_added TO added_entry_count`);
+  } catch {
+    // Already renamed (or table doesn't exist yet)
+  }
+  try {
+    sqlite.exec(`ALTER TABLE task_compaction_log RENAME COLUMN entries_superseded TO superseded_entry_count`);
+  } catch {
+    // Already renamed
+  }
+  try {
+    sqlite.exec(`ALTER TABLE task_tool_compaction RENAME COLUMN event_id TO id`);
+  } catch {
+    // Already renamed (or table doesn't exist yet)
+  }
 
- // Seed default models
- seedModels(sqlite);
+  // Seed default models
+  seedModels(sqlite);
 
- return drizzle(sqlite, { schema });
+  return drizzle(sqlite, { schema });
 }

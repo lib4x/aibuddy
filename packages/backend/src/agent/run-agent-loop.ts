@@ -1,31 +1,31 @@
 import {
- isToolUIPart,
- ToolLoopAgent,
- type LanguageModel,
- type PrepareStepFunction,
- type StreamTextResult,
- type ToolLoopAgentOnStepFinishCallback,
- type ToolSet,
+  isToolUIPart,
+  ToolLoopAgent,
+  type LanguageModel,
+  type PrepareStepFunction,
+  type StreamTextResult,
+  type ToolLoopAgentOnStepFinishCallback,
+  type ToolSet,
 } from "ai";
 
 import { noopLogger, type Logger } from "../logger";
 import {
- buildLoopInput,
- createCompactionDeps,
- createStepRunner,
- createToolPrecompactHook,
- estimateTokens,
- pickInFlightTurnState,
+  buildLoopInput,
+  createCompactionDeps,
+  createStepRunner,
+  createToolPrecompactHook,
+  estimateTokens,
+  pickInFlightTurnState,
 } from "./compaction";
 import type { ZapvolContext } from "./context";
 import { applyCacheControl, createModel } from "./model";
 import { promptRegistry } from "./prompt-registry";
 import { toolRegistry } from "./tools";
 import {
- EMPTY_COMPACTION_CHECKPOINT,
- type AgentLoopParams,
- type CompactionCheckpoint,
- type StepUsageData,
+  EMPTY_COMPACTION_CHECKPOINT,
+  type AgentLoopParams,
+  type CompactionCheckpoint,
+  type StepUsageData,
 } from "./types";
 
 /** 默认超时值——业务层未指定时兜底 */
@@ -50,27 +50,27 @@ type StepRunner = ReturnType<typeof createStepRunner>;
  * 一律 await。任一工具 schema 解析失败走兜底,不阻断整体估算。
  */
 async function estimateToolsTokens(tools: ToolSet, log: Logger): Promise<number> {
- let total = 0;
- for (const [name, tool] of Object.entries(tools)) {
- total += estimateTokens(name) + TOOL_WIRE_FRAMING_TOKENS;
- const description = (tool as { description?: unknown }).description;
- if (typeof description === "string") {
- total += estimateTokens(description);
- }
- try {
- const schemaWrapper = (tool as { inputSchema?: { jsonSchema?: unknown | PromiseLike<unknown> } }).inputSchema;
- const jsonSchema = await schemaWrapper?.jsonSchema;
- if (jsonSchema !== undefined && jsonSchema !== null) {
- total += estimateTokens(JSON.stringify(jsonSchema));
- } else {
- total += TOOL_SCHEMA_FALLBACK_TOKENS;
- }
- } catch (err) {
- log.warn("compaction.tool_schema_tokenize_failed", { toolName: name, err });
- total += TOOL_SCHEMA_FALLBACK_TOKENS;
- }
- }
- return total;
+  let total = 0;
+  for (const [name, tool] of Object.entries(tools)) {
+    total += estimateTokens(name) + TOOL_WIRE_FRAMING_TOKENS;
+    const description = (tool as { description?: unknown }).description;
+    if (typeof description === "string") {
+      total += estimateTokens(description);
+    }
+    try {
+      const schemaWrapper = (tool as { inputSchema?: { jsonSchema?: unknown | PromiseLike<unknown> } }).inputSchema;
+      const jsonSchema = await schemaWrapper?.jsonSchema;
+      if (jsonSchema !== undefined && jsonSchema !== null) {
+        total += estimateTokens(JSON.stringify(jsonSchema));
+      } else {
+        total += TOOL_SCHEMA_FALLBACK_TOKENS;
+      }
+    } catch (err) {
+      log.warn("compaction.tool_schema_tokenize_failed", { toolName: name, err });
+      total += TOOL_SCHEMA_FALLBACK_TOKENS;
+    }
+  }
+  return total;
 }
 
 /**
@@ -84,57 +84,57 @@ async function estimateToolsTokens(tools: ToolSet, log: Logger): Promise<number>
  * 默认的 length/2 任意切分。
  */
 function createPrepareStep(
- stepRunner: StepRunner,
- log: Logger,
- taskId: string,
- beforeStep: (() => Promise<void> | void) | undefined,
+  stepRunner: StepRunner,
+  log: Logger,
+  taskId: string,
+  beforeStep: (() => Promise<void> | void) | undefined,
 ): PrepareStepFunction<ToolSet> {
- return async ({ messages: stepMessages, steps, model, experimental_context }) => {
- const ctx = experimental_context as ZapvolContext;
+  return async ({ messages: stepMessages, steps, model, experimental_context }) => {
+    const ctx = experimental_context as ZapvolContext;
 
- // Caller-provided side-effect hook (team-member 注入身份 / 邮件 / 任务,主流程不用)。
- if (beforeStep) await beforeStep();
+    // Caller-provided side-effect hook (team-member 注入身份 / 邮件 / 任务,主流程不用)。
+    if (beforeStep) await beforeStep();
 
- const { messages: compactedMessages, stablePrefixEnd } = await stepRunner.apply(stepMessages);
+    const { messages: compactedMessages, stablePrefixEnd } = await stepRunner.apply(stepMessages);
 
- // 当前路径下 stablePrefixEnd 恒为 -1(没有 turn-replace 形成的稳定前缀);
- // applyCacheControl 在 -1 时走默认 length/2 切分,行为正确。
- const preparedMessages = applyCacheControl(compactedMessages, model as LanguageModel, {
- extraBreakpointAt: stablePrefixEnd,
- priorExtraBreakpointAt: -1,
- stepIndex: steps.length,
- logger: log,
- logContext: { taskId, step: steps.length },
- });
+    // 当前路径下 stablePrefixEnd 恒为 -1(没有 turn-replace 形成的稳定前缀);
+    // applyCacheControl 在 -1 时走默认 length/2 切分,行为正确。
+    const preparedMessages = applyCacheControl(compactedMessages, model as LanguageModel, {
+      extraBreakpointAt: stablePrefixEnd,
+      priorExtraBreakpointAt: -1,
+      stepIndex: steps.length,
+      logger: log,
+      logContext: { taskId, step: steps.length },
+    });
 
- // Reminders 作为额外的 user-role message 追加在 cache control 之后(瞬态, 必须在断点外)。
- // AI SDK 的 anthropic adapter 会把它和前序同 role 消息合并(mergeConsecutiveSameRole),
- // 最终模型看到的是单条 user message:
- // [...tool_result blocks, <task_reminder> text block]。
- //
- // 不再加 `[system directive ...]` 前缀:这种字面量会触发 Claude 训练里"疑似 prompt injection" 的反射弧。
- // `<task_reminder>` 是应用协议(在三大 system prompt 里声明),模型从指令里学到它的权威性,
- // 不依赖 Anthropic 训练里的 system 通道权重。
- //
- // **one-shot 语义**:reminder 是瞬态通知,推入本步 messages 后立即 clear 掉。
- // 不 clear 会导致跨步累积(K_RECENT 降级 fired 一次后,后续每步都重复 push 同一条),
- // 既污染预算又破坏字节相等(cache breakpoint 后区段每步内容不同 → cache 失效)。
- if (ctx.reminders.length > 0) {
- preparedMessages.push({
- role: "user",
- content: ctx.getRemindersText(),
- });
- ctx.clearReminders();
- }
+    // Reminders 作为额外的 user-role message 追加在 cache control 之后(瞬态, 必须在断点外)。
+    // AI SDK 的 anthropic adapter 会把它和前序同 role 消息合并(mergeConsecutiveSameRole),
+    // 最终模型看到的是单条 user message:
+    // [...tool_result blocks, <task_reminder> text block]。
+    //
+    // 不再加 `[system directive ...]` 前缀:这种字面量会触发 Claude 训练里"疑似 prompt injection" 的反射弧。
+    // `<task_reminder>` 是应用协议(在三大 system prompt 里声明),模型从指令里学到它的权威性,
+    // 不依赖 Anthropic 训练里的 system 通道权重。
+    //
+    // **one-shot 语义**:reminder 是瞬态通知,推入本步 messages 后立即 clear 掉。
+    // 不 clear 会导致跨步累积(K_RECENT 降级 fired 一次后,后续每步都重复 push 同一条),
+    // 既污染预算又破坏字节相等(cache breakpoint 后区段每步内容不同 → cache 失效)。
+    if (ctx.reminders.length > 0) {
+      preparedMessages.push({
+        role: "user",
+        content: ctx.getRemindersText(),
+      });
+      ctx.clearReminders();
+    }
 
- const pool = ctx.toolDiscovery;
- const activeTools = pool?.active ? pool.getActiveToolNames() : undefined;
+    const pool = ctx.toolDiscovery;
+    const activeTools = pool?.active ? pool.getActiveToolNames() : undefined;
 
- return {
- messages: preparedMessages,
- ...(activeTools && { activeTools }),
- };
- };
+    return {
+      messages: preparedMessages,
+      ...(activeTools && { activeTools }),
+    };
+  };
 }
 
 /**
@@ -155,34 +155,34 @@ function createPrepareStep(
  * `stepCounter` 留在闭包内，runAgentLoop 从不外部读取。
  */
 function createOnStepFinish(
- context: ZapvolContext,
- stepUsages: StepUsageData[],
- log: Logger,
+  context: ZapvolContext,
+  stepUsages: StepUsageData[],
+  log: Logger,
 ): ToolLoopAgentOnStepFinishCallback<ToolSet> {
- let stepCounter = 0;
- return (step) => {
- if (step.usage) {
- stepUsages.push({
- stepIndex: stepCounter,
- usage: step.usage,
- finishReason: step.finishReason || "unknown",
- });
- if (typeof step.usage.totalTokens === "number") {
- context.prevStepTotalTokens = step.usage.totalTokens;
- }
- // AI SDK 6 把 Anthropic 的 cache_creation/cache_read 归一化进 inputTokenDetails。
- log.debug("stream.step_finished", {
- taskId: context.taskId,
- step: stepCounter,
- inputDetails: step.usage.inputTokenDetails,
- finishReason: step.finishReason,
- inputTokens: step.usage.inputTokens,
- outputTokens: step.usage.outputTokens,
- totalTokens: step.usage.totalTokens,
- });
- }
- stepCounter++;
- };
+  let stepCounter = 0;
+  return (step) => {
+    if (step.usage) {
+      stepUsages.push({
+        stepIndex: stepCounter,
+        usage: step.usage,
+        finishReason: step.finishReason || "unknown",
+      });
+      if (typeof step.usage.totalTokens === "number") {
+        context.prevStepTotalTokens = step.usage.totalTokens;
+      }
+      // AI SDK 6 把 Anthropic 的 cache_creation/cache_read 归一化进 inputTokenDetails。
+      log.debug("stream.step_finished", {
+        taskId: context.taskId,
+        step: stepCounter,
+        inputDetails: step.usage.inputTokenDetails,
+        finishReason: step.finishReason,
+        inputTokens: step.usage.inputTokens,
+        outputTokens: step.usage.outputTokens,
+        totalTokens: step.usage.totalTokens,
+      });
+    }
+    stepCounter++;
+  };
 }
 
 /**
@@ -196,43 +196,43 @@ function createOnStepFinish(
  */
 /** @internal 暴露给单测使用,不属于模块公共 API。 */
 export function createCheckpointCapture(
- stepRunner: StepRunner,
- logger: Logger = noopLogger,
- taskId?: string,
+  stepRunner: StepRunner,
+  logger: Logger = noopLogger,
+  taskId?: string,
 ): (opts?: { assistantParts?: readonly unknown[] }) => Promise<CompactionCheckpoint> {
- return async (opts) => {
- // Turn 末 promote 所有剩余 pending → applied(若非 HITL pause):
- // - 自然完成 → 全量 promote + 落盘 raw
- // - HITL pause → 跳过 promote;pending 不持久化,resume 后 raw 仍在 messages
- const awaitingHitl = opts?.assistantParts ? hasUnresolvedHitlParts(opts.assistantParts) : false;
- if (!awaitingHitl && opts?.assistantParts) {
- try {
- await stepRunner.promoteAllPending(opts.assistantParts);
- } catch (error) {
- logger.warn("compaction.promote_all_pending_failed", {
- taskId,
- error,
- note: "checkpoint snapshot continues with partial promote; pending raw remains in DB",
- });
- }
- }
+  return async (opts) => {
+    // Turn 末 promote 所有剩余 pending → applied(若非 HITL pause):
+    // - 自然完成 → 全量 promote + 落盘 raw
+    // - HITL pause → 跳过 promote;pending 不持久化,resume 后 raw 仍在 messages
+    const awaitingHitl = opts?.assistantParts ? hasUnresolvedHitlParts(opts.assistantParts) : false;
+    if (!awaitingHitl && opts?.assistantParts) {
+      try {
+        await stepRunner.promoteAllPending(opts.assistantParts);
+      } catch (error) {
+        logger.warn("compaction.promote_all_pending_failed", {
+          taskId,
+          error,
+          note: "checkpoint snapshot continues with partial promote; pending raw remains in DB",
+        });
+      }
+    }
 
- return {
- // inFlightTurn 始终在 capture 时刻 snapshot;finalizeTurn 据 awaitingHitl 决定是否持久化。
- inFlightTurn: {
- toolCompactions: stepRunner.serializedPrecompactMap,
- },
- };
- };
+    return {
+      // inFlightTurn 始终在 capture 时刻 snapshot;finalizeTurn 据 awaitingHitl 决定是否持久化。
+      inFlightTurn: {
+        toolCompactions: stepRunner.serializedPrecompactMap,
+      },
+    };
+  };
 }
 
 /** 本地 HITL 检测 —— 跟 task-service.hasUnresolvedHitl 同语义,独立避免循环依赖。 */
 function hasUnresolvedHitlParts(parts: readonly unknown[]): boolean {
- for (const part of parts) {
- if (!isToolUIPart(part as never)) continue;
- if ((part as { state?: string }).state === "input-available") return true;
- }
- return false;
+  for (const part of parts) {
+    if (!isToolUIPart(part as never)) continue;
+    if ((part as { state?: string }).state === "input-available") return true;
+  }
+  return false;
 }
 
 /**
@@ -245,23 +245,23 @@ function hasUnresolvedHitlParts(parts: readonly unknown[]): boolean {
  * subagent / team-member 短命无前史，可以忽略该返回；main 必须落库给下一轮还原。
  */
 export interface AgentLoopResult {
- agentStream: StreamTextResult<ToolSet, never>;
- stepUsages: StepUsageData[];
- /**
- * 把压缩状态快照成纯对象。
- *
- * 必须在流完全 drain 之后调用。三个索引描述 Rn 的最终压缩态，需由 finalizeTurn 与
- * prevStepTotalTokens 一同落库。下一轮的 buildLoopInput 用它们做 per-turn 前置还原,
- * 使初始态匹配 ZapvolContext.prevStepTotalTokens。
- */
- /**
- * 三层压缩索引快照,且**turn 末**统一 promote 所有剩余 pending → applied(若 assistantParts 提示
- * 非 HITL pause)。是异步:promote 调 toolDataStore.write 落 raw 沙箱。
- *
- * @param opts.assistantParts 最终 assistant 消息的 parts —— 用于 HITL 检测 + raw 输入输出查找。
- * 不传 → 不做 promote,纯快照(单测路径)。
- */
- captureCheckpoint(opts?: { assistantParts?: readonly unknown[] }): Promise<CompactionCheckpoint>;
+  agentStream: StreamTextResult<ToolSet, never>;
+  stepUsages: StepUsageData[];
+  /**
+   * 把压缩状态快照成纯对象。
+   *
+   * 必须在流完全 drain 之后调用。三个索引描述 Rn 的最终压缩态，需由 finalizeTurn 与
+   * prevStepTotalTokens 一同落库。下一轮的 buildLoopInput 用它们做 per-turn 前置还原,
+   * 使初始态匹配 ZapvolContext.prevStepTotalTokens。
+   */
+  /**
+   * 三层压缩索引快照,且**turn 末**统一 promote 所有剩余 pending → applied(若 assistantParts 提示
+   * 非 HITL pause)。是异步:promote 调 toolDataStore.write 落 raw 沙箱。
+   *
+   * @param opts.assistantParts 最终 assistant 消息的 parts —— 用于 HITL 检测 + raw 输入输出查找。
+   * 不传 → 不做 promote,纯快照(单测路径)。
+   */
+  captureCheckpoint(opts?: { assistantParts?: readonly unknown[] }): Promise<CompactionCheckpoint>;
 }
 
 /**
@@ -288,159 +288,159 @@ export interface AgentLoopResult {
  * runAgentLoop 只负责压缩与还原,不做任何消息内容层面的语义改写。
  */
 export async function runAgentLoop(params: AgentLoopParams): Promise<AgentLoopResult> {
- const {
- context,
- config,
- kind,
- messages,
- mcpTools,
- extraInstructions,
- memory,
- abortSignal,
- timeout,
- checkpoint = EMPTY_COMPACTION_CHECKPOINT,
- logger,
- beforeStep,
- } = params;
- const log = logger.child({ module: "run-agent-loop" });
+  const {
+    context,
+    config,
+    kind,
+    messages,
+    mcpTools,
+    extraInstructions,
+    memory,
+    abortSignal,
+    timeout,
+    checkpoint = EMPTY_COMPACTION_CHECKPOINT,
+    logger,
+    beforeStep,
+  } = params;
+  const log = logger.child({ module: "run-agent-loop" });
 
- // 1. 轮次起点：把 checkpoint 里"上一轮末的上下文 tokens"播进 ctx。
- // onStepFinish 会在每步后覆盖写这个字段，prepareStep 的 compact() 通过
- // compactionDeps.getPrevStepTotalTokens 读到的永远是最新值。
- context.prevStepTotalTokens = checkpoint.prevStepTotalTokens;
+  // 1. 轮次起点：把 checkpoint 里"上一轮末的上下文 tokens"播进 ctx。
+  // onStepFinish 会在每步后覆盖写这个字段，prepareStep 的 compact() 通过
+  // compactionDeps.getPrevStepTotalTokens 读到的永远是最新值。
+  context.prevStepTotalTokens = checkpoint.prevStepTotalTokens;
 
- // 2. 先 build model + instructions + tools —— 顺序上挪到 compactionDeps 之前,
- // 为了能实测 W_system / W_tools 并喂给 computeBudget(否则默认 10K+5K 误差很大)。
- const model = createModel(config.modelId, config.providerKey);
+  // 2. 先 build model + instructions + tools —— 顺序上挪到 compactionDeps 之前,
+  // 为了能实测 W_system / W_tools 并喂给 computeBudget(否则默认 10K+5K 误差很大)。
+  const model = createModel(config.modelId, config.providerKey);
 
- const instructions = await promptRegistry.build(
- {
- context,
- toolKeys: config.toolKeys,
- memory,
- extraInstructions,
- kind,
- },
- model,
- );
+  const instructions = await promptRegistry.build(
+    {
+      context,
+      toolKeys: config.toolKeys,
+      memory,
+      extraInstructions,
+      kind,
+    },
+    model,
+  );
 
- const coreTools = await toolRegistry.instantiateTools(config.toolKeys, context);
- const tools = mcpTools ? { ...coreTools, ...mcpTools } : coreTools;
+  const coreTools = await toolRegistry.instantiateTools(config.toolKeys, context);
+  const tools = mcpTools ? { ...coreTools, ...mcpTools } : coreTools;
 
- // 实测 system prompt + tools 定义的 token 数。`computeBudget` 优先用这里实测的值,
- // 不再走 SYSTEM_TOKENS_DEFAULT(10K)/ TOOLS_TOKENS_DEFAULT(5K) 兜底 —— 大 tier
- // (BUA + filesystem + kanban + MCP)实际 system+tools 可达 30-60K,默认值高估 W_eff 后
- // trigger 偏迟,极端情况下 throw 直接抛错。
- //
- // estimateTokens(tools) 直接走 JSON.stringify 是错的:`tool.execute` 是函数(丢弃),
- // `tool.inputSchema` 是 AI SDK `Schema<T>` wrapper(包含 Zod 实例的不透明 `_def`),
- // 序列化后大小与真实 wire format 偏差几十 K。走 `Schema.jsonSchema` 取真实 JSON Schema。
- const systemTokens = estimateTokens(instructions);
- const toolsTokens = await estimateToolsTokens(tools, log);
+  // 实测 system prompt + tools 定义的 token 数。`computeBudget` 优先用这里实测的值,
+  // 不再走 SYSTEM_TOKENS_DEFAULT(10K)/ TOOLS_TOKENS_DEFAULT(5K) 兜底 —— 大 tier
+  // (BUA + filesystem + kanban + MCP)实际 system+tools 可达 30-60K,默认值高估 W_eff 后
+  // trigger 偏迟,极端情况下 throw 直接抛错。
+  //
+  // estimateTokens(tools) 直接走 JSON.stringify 是错的:`tool.execute` 是函数(丢弃),
+  // `tool.inputSchema` 是 AI SDK `Schema<T>` wrapper(包含 Zod 实例的不透明 `_def`),
+  // 序列化后大小与真实 wire format 偏差几十 K。走 `Schema.jsonSchema` 取真实 JSON Schema。
+  const systemTokens = estimateTokens(instructions);
+  const toolsTokens = await estimateToolsTokens(tools, log);
 
- // 3. logger 传 parent（不是 log child）—— compaction 子模块各自 .child({ module: "step-compactor" | ... })，
- // 给 parent 才能让它们的标签平级，而不是嵌套成 "run-agent-loop/step-compactor"。
- // getPrevStepTotalTokens 闭包惰性读 context.prevStepTotalTokens —— onStepFinish 每步覆盖该字段,
- // 让每次 compact() 见到最新值,且 compaction 模块无需持有 ZapvolContext 引用。
- const compactionDeps = createCompactionDeps({
- taskId: context.taskId,
- sandbox: context.sandbox,
- createModel: (modelId: string) => createModel(modelId, config.providerKey),
- contextWindow: config.contextWindow,
- compactionModelId: config.compactionModelId,
- compactionFallbackModelId: config.compactionFallbackModelId,
- logger,
- getPrevStepTotalTokens: () => context.prevStepTotalTokens,
- // K_RECENT 软警告通过此回调通知 agent 主动收尾(forward-looking 行为信号);
- // 硬降级不通知 —— 替换结果已在 prefix 的 RunSummary 里。
- addReminder: (text) => context.addReminder(text),
- // Tool dedupe —— 按 toolName 查 config.resourceKey,工具自己声明 dedup 语义。
- // ServerToolConfig 可能是工具组(filesystem 含 read_file/ls/...),钩子内部按 toolName 分发。
- resourceKeyOf: (toolName, input) => toolRegistry.getConfigByName(toolName)?.resourceKey?.(toolName, input) ?? null,
- // 实测 W_system / W_tools —— computeBudget 读 deps,opts 不传时走真实值
- systemTokens,
- toolsTokens,
- });
+  // 3. logger 传 parent（不是 log child）—— compaction 子模块各自 .child({ module: "step-compactor" | ... })，
+  // 给 parent 才能让它们的标签平级，而不是嵌套成 "run-agent-loop/step-compactor"。
+  // getPrevStepTotalTokens 闭包惰性读 context.prevStepTotalTokens —— onStepFinish 每步覆盖该字段,
+  // 让每次 compact() 见到最新值,且 compaction 模块无需持有 ZapvolContext 引用。
+  const compactionDeps = createCompactionDeps({
+    taskId: context.taskId,
+    sandbox: context.sandbox,
+    createModel: (modelId: string) => createModel(modelId, config.providerKey),
+    contextWindow: config.contextWindow,
+    compactionModelId: config.compactionModelId,
+    compactionFallbackModelId: config.compactionFallbackModelId,
+    logger,
+    getPrevStepTotalTokens: () => context.prevStepTotalTokens,
+    // K_RECENT 软警告通过此回调通知 agent 主动收尾(forward-looking 行为信号);
+    // 硬降级不通知 —— 替换结果已在 prefix 的 RunSummary 里。
+    addReminder: (text) => context.addReminder(text),
+    // Tool dedupe —— 按 toolName 查 config.resourceKey,工具自己声明 dedup 语义。
+    // ServerToolConfig 可能是工具组(filesystem 含 read_file/ls/...),钩子内部按 toolName 分发。
+    resourceKeyOf: (toolName, input) => toolRegistry.getConfigByName(toolName)?.resourceKey?.(toolName, input) ?? null,
+    // 实测 W_system / W_tools —— computeBudget 读 deps,opts 不传时走真实值
+    systemTokens,
+    toolsTokens,
+  });
 
- log.info("compaction.budget_inputs_measured", {
- taskId: context.taskId,
- systemTokens,
- toolsTokens,
- contextWindow: config.contextWindow,
- });
+  log.info("compaction.budget_inputs_measured", {
+    taskId: context.taskId,
+    systemTokens,
+    toolsTokens,
+    contextWindow: config.contextWindow,
+  });
 
- // 2. Turn 起手消息准备 —— prefix:
- // [system: decision context] + [R_{n-1} raw] + [R_n in-progress]
- // R_{n-2} 及更老完全不进 prefix,agent 走 view_turn 工具取。
- const { modelMessages } = await buildLoopInput(messages, compactionDeps);
+  // 2. Turn 起手消息准备 —— prefix:
+  // [system: decision context] + [R_{n-1} raw] + [R_n in-progress]
+  // R_{n-2} 及更老完全不进 prefix,agent 走 view_turn 工具取。
+  const { modelMessages } = await buildLoopInput(messages, compactionDeps);
 
- log.info("stream.messages_prepared", {
- taskId: context.taskId,
- inputMessages: messages.length,
- modelMessages: modelMessages.length,
- checkpoint,
- });
+  log.info("stream.messages_prepared", {
+    taskId: context.taskId,
+    inputMessages: messages.length,
+    modelMessages: modelMessages.length,
+    checkpoint,
+  });
 
- // 3. 创建 step compactor。HITL pause / abort 续命时 checkpoint.inFlightTurn
- // 带回上一次 stream() 末序列化的 precompact map。
- const inFlightTurnState = pickInFlightTurnState(checkpoint);
- const stepRunner = createStepRunner(compactionDeps, inFlightTurnState);
+  // 3. 创建 step compactor。HITL pause / abort 续命时 checkpoint.inFlightTurn
+  // 带回上一次 stream() 末序列化的 precompact map。
+  const inFlightTurnState = pickInFlightTurnState(checkpoint);
+  const stepRunner = createStepRunner(compactionDeps, inFlightTurnState);
 
- // 装 ToolLoopAgent —— model / tools / instructions 已在前面 build,
- // 仅在这里组装到 agent。没有"策略决策":model / tools / stop conditions / kind 都由 caller
- // 通过 config + params 决定。
- log.info("agent.created", {
- taskId: context.taskId,
- modelId: config.modelId,
- maxSteps: config.maxSteps,
- kind: kind ?? "main",
- toolCount: Object.keys(tools).length,
- coreToolCount: Object.keys(coreTools).length,
- mcpToolCount: mcpTools ? Object.keys(mcpTools).length : 0,
- toolKeyCount: config.toolKeys.length,
- stopConditions: config.stopConditions.length,
- });
+  // 装 ToolLoopAgent —— model / tools / instructions 已在前面 build,
+  // 仅在这里组装到 agent。没有"策略决策":model / tools / stop conditions / kind 都由 caller
+  // 通过 config + params 决定。
+  log.info("agent.created", {
+    taskId: context.taskId,
+    modelId: config.modelId,
+    maxSteps: config.maxSteps,
+    kind: kind ?? "main",
+    toolCount: Object.keys(tools).length,
+    coreToolCount: Object.keys(coreTools).length,
+    mcpToolCount: mcpTools ? Object.keys(mcpTools).length : 0,
+    toolKeyCount: config.toolKeys.length,
+    stopConditions: config.stopConditions.length,
+  });
 
- const agent = new ToolLoopAgent({
- id: context.taskId,
- model,
- instructions,
- tools,
- stopWhen: config.stopConditions,
- prepareStep: createPrepareStep(stepRunner, log, context.taskId, beforeStep),
- experimental_context: context,
- });
- // 暴露给下游 skill gating(view-skill.tool.ts / user-activation.ts)读取。
- context.toolKeys = [...config.toolKeys];
+  const agent = new ToolLoopAgent({
+    id: context.taskId,
+    model,
+    instructions,
+    tools,
+    stopWhen: config.stopConditions,
+    prepareStep: createPrepareStep(stepRunner, log, context.taskId, beforeStep),
+    experimental_context: context,
+  });
+  // 暴露给下游 skill gating(view-skill.tool.ts / user-activation.ts)读取。
+  context.toolKeys = [...config.toolKeys];
 
- const stepUsages: StepUsageData[] = [];
+  const stepUsages: StepUsageData[] = [];
 
- // 5. 启动 agent stream(modelMessages 已是 Rn 末状态 ≡ 继承 + 新 tail)
- const agentStream = await agent.stream({
- messages: modelMessages,
- abortSignal,
- onStepFinish: createOnStepFinish(context, stepUsages, log),
- // LLM 预压钩子(per-tool):工具完成即压并写 stepRunner 内存 toolCompactions,
- // 下一 prepareStep 的 Phase R 直接套用。SDK 类型签名未列出此字段,但
- // ToolLoopAgent.stream 内部 `...options` rest pattern 透传给 streamText
- // (`node_modules/ai/dist/index.mjs:8286-8300`),runtime callback 正常调用。
- // 类型层 @ts-expect-error 标注此漏列;若 SDK 升级补全签名,删此行注释即可。
- // @ts-expect-error - experimental_onToolCallFinish 在 AgentStreamParameters 类型上未列,但 runtime 透传到 streamText
- experimental_onToolCallFinish: createToolPrecompactHook(
- compactionDeps,
- stepRunner.toolCompactions, // pendingByCallId(写入目标 + supersession 扫描)
- stepRunner.appliedToolCompactions, // appliedByCallId(幂等检查 + supersession 扫描)
- ),
- timeout: {
- chunkMs: timeout?.chunkMs ?? DEFAULT_CHUNK_TIMEOUT_MS,
- stepMs: timeout?.stepMs ?? DEFAULT_STEP_TIMEOUT_MS,
- },
- });
+  // 5. 启动 agent stream(modelMessages 已是 Rn 末状态 ≡ 继承 + 新 tail)
+  const agentStream = await agent.stream({
+    messages: modelMessages,
+    abortSignal,
+    onStepFinish: createOnStepFinish(context, stepUsages, log),
+    // LLM 预压钩子(per-tool):工具完成即压并写 stepRunner 内存 toolCompactions,
+    // 下一 prepareStep 的 Phase R 直接套用。SDK 类型签名未列出此字段,但
+    // ToolLoopAgent.stream 内部 `...options` rest pattern 透传给 streamText
+    // (`node_modules/ai/dist/index.mjs:8286-8300`),runtime callback 正常调用。
+    // 类型层 @ts-expect-error 标注此漏列;若 SDK 升级补全签名,删此行注释即可。
+    // @ts-expect-error - experimental_onToolCallFinish 在 AgentStreamParameters 类型上未列,但 runtime 透传到 streamText
+    experimental_onToolCallFinish: createToolPrecompactHook(
+      compactionDeps,
+      stepRunner.toolCompactions, // pendingByCallId(写入目标 + supersession 扫描)
+      stepRunner.appliedToolCompactions, // appliedByCallId(幂等检查 + supersession 扫描)
+    ),
+    timeout: {
+      chunkMs: timeout?.chunkMs ?? DEFAULT_CHUNK_TIMEOUT_MS,
+      stepMs: timeout?.stepMs ?? DEFAULT_STEP_TIMEOUT_MS,
+    },
+  });
 
- return {
- agentStream,
- stepUsages,
- // 走模块级工厂,避免闭包钉住 runAgentLoop 的局部。
- captureCheckpoint: createCheckpointCapture(stepRunner, logger, context.taskId),
- };
+  return {
+    agentStream,
+    stepUsages,
+    // 走模块级工厂,避免闭包钉住 runAgentLoop 的局部。
+    captureCheckpoint: createCheckpointCapture(stepRunner, logger, context.taskId),
+  };
 }

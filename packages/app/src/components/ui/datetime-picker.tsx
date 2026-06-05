@@ -244,5 +244,5 @@ function quantize(minute: number, step: number): number {
  */
 const CALENDAR_LARGE_CELLS: Partial<Record<string, string>> = {
   day_button: cn(buttonVariants({ variant: "ghost" }), "size-8 p-0 font-normal aria-selected:opacity-100"),
-  weekday: "text-muted-foreground rounded-md w-8 font-normal text-[0.8rem]",
+  weekday: "text-muted-foreground rounded-md w-8 font-normal text-xs",
 };

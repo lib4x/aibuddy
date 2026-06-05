@@ -183,7 +183,6 @@ export const OFFLOAD_DIR_TOOL = "compacted_outputs";
  * 推理时不会重复同样的查询。
  */
 export const SUPERSEDED_PLACEHOLDER = {
- superseded: true as const,
- text: "[Superseded by a later call with the same target. See the most recent call below.]",
+  superseded: true as const,
+  text: "[Superseded by a later call with the same target. See the most recent call below.]",
 };
-

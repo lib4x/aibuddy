@@ -133,9 +133,7 @@ describe("formatDecisionContext", () => {
   });
 
   it("constraint includes source tag", () => {
-    const out = formatDecisionContext([
-      makeEntry("constraint", { statement: "rate limit 100/min", source: "user" }),
-    ]);
+    const out = formatDecisionContext([makeEntry("constraint", { statement: "rate limit 100/min", source: "user" })]);
     expect(out).toContain("Constraint [user]");
     expect(out).toContain("rate limit 100/min");
   });

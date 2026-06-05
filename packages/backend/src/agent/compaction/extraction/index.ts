@@ -5,8 +5,4 @@ export { EXTRACTION_SYSTEM_PROMPT, buildExtractionUserPrompt } from "./extract-p
 export { pickTurnUserAndAssistant, resolveSupersessions } from "./worker-helpers";
 export { formatDecisionContext } from "./format-context";
 export { buildLoopInput } from "./build-loop-input";
-export {
-  runCompactionExtraction,
-  DeferredExtractionError,
-  type RunCompactionExtractionParams,
-} from "./run";
+export { runCompactionExtraction, DeferredExtractionError, type RunCompactionExtractionParams } from "./run";

@@ -77,11 +77,7 @@ export function createTaskCompactionRepository(db: Database): CompactionReposito
     async findTurnMessages(taskId, assistantId) {
       // 1) The assistant message itself.
       const assistant = await db.query.taskMessage.findFirst({
-        where: and(
-          eq(taskMessage.taskId, taskId),
-          eq(taskMessage.id, assistantId),
-          eq(taskMessage.role, "assistant"),
-        ),
+        where: and(eq(taskMessage.taskId, taskId), eq(taskMessage.id, assistantId), eq(taskMessage.role, "assistant")),
       });
       if (!assistant) return null;
 
@@ -172,11 +168,7 @@ export function createTaskCompactionRepository(db: Database): CompactionReposito
     async findPrevAssistantId(taskId, assistantId) {
       // Look up sequence number of the target assistant message.
       const current = await db.query.taskMessage.findFirst({
-        where: and(
-          eq(taskMessage.taskId, taskId),
-          eq(taskMessage.id, assistantId),
-          eq(taskMessage.role, "assistant"),
-        ),
+        where: and(eq(taskMessage.taskId, taskId), eq(taskMessage.id, assistantId), eq(taskMessage.role, "assistant")),
       });
       if (!current) return null;
 

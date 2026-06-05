@@ -110,7 +110,7 @@ Anthropic 允许每请求 4 个 `cache_control` 断点（system prompt 不占此
 | 现象                                                  | 可能原因                                                                                                   | 排查入口                                                                                          |
 | ----------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
 | `placed_count = 1` 占比 > 30%                         | Branch B 场景（last=tool_result）里 Rule 2 被伪 user 骗过 → `applyCacheControl` 在 reminder 注入之后被调用 | 查 `agent-round.ts` prepareStep 里 `applyCacheControl` 是否在 reminder 注入**之前**               |
-| `extraBreakpointUsed: false` 持续 true 但压缩本应触发 | `stablePrefixEnd = -1` 异常——`appliedCrCount` 没在 `activateMoreReplacements` 里递增               | 查 `compaction.step_triggered` 事件是否正常，再查 `compaction.round_degraded` 的 `activatedCount` |
+| `extraBreakpointUsed: false` 持续 true 但压缩本应触发 | `stablePrefixEnd = -1` 异常——`appliedCrCount` 没在 `activateMoreReplacements` 里递增                       | 查 `compaction.step_triggered` 事件是否正常，再查 `compaction.round_degraded` 的 `activatedCount` |
 | 分布整体偏低（大部分 = 1）                            | `applyCacheControl` 压根没被调用，或 `isAnthropicModel()` 返回 false                                       | 检查 provider 配置；Gemini / OpenAI 路径本来就不走这里                                            |
 
 ### 关联事件

@@ -1,9 +1,9 @@
 ---
 title: 上下文压缩
 description:
-  压缩和 prompt cache 是同一根坐标轴上的两个独立杠杆 —— 目标是把两者成本之和最小化。压缩动作沿(对象, 阶段, 动作)三轴展开,LLM
-  仅出现在 precompute 后台路径上,hot path 全是 O(1) 替换。压缩位置以 meta-role 消息(compact_boundary)形式内联在消息流里持久化 —— 跨轮次推导是一次反向扫描到最近的
-  boundary。
+  压缩和 prompt cache 是同一根坐标轴上的两个独立杠杆 —— 目标是把两者成本之和最小化。压缩动作沿(对象, 阶段,
+  动作)三轴展开,LLM 仅出现在 precompute 后台路径上,hot path 全是 O(1) 替换。压缩位置以 meta-role
+  消息(compact_boundary)形式内联在消息流里持久化 —— 跨轮次推导是一次反向扫描到最近的 boundary。
 lang: zh-cn
 order: 9
 ---
@@ -14,20 +14,18 @@ order: 9
 
 压缩 = 信息损失。"近期信息更宝贵,除非必要不压缩" 是设计骨架:
 
-- **Tool 压缩**:onToolCallFinish 在工具回返时**预压**(便宜模型 LLM 调用 hidden 在 tool execute 间隙) →
-  写入 `pendingByCallId`,**raw 仍在 messages、不入 prefix**。Phase 1.5 promote 在 currentTokens > stop 时
-  按 insertion order(oldest first)增量提升到 `appliedByCallId`(此时才 offload raw),
-  `currentTokens <= stop` 立即停 —— 保留最近 raw。
-- **Turn 压缩**:turn 末 onFinish 生成 `RunSummary`(structured results/fileChanges/facts/keyDecisions),
-  写 DB `task_message.compaction`。**不再落 raw 到沙箱** —— turn 压缩是降噪机制(让 LLM 注意力质量
-  > 信息完整度),summary 是 LLM 唯一可见面,raw 数据的家在 DB `task_message` 表(操作员调试路径,
-  不是 agent 路径)。
-- **Tool raw 存储抽象**:`ToolDataStore { write, read }` 接口(默认 sandbox 实现,可换 DB / R2 / 内存)。
-  write 在 promote / Phase 3 lazy compact / Phase 5 drop 三处调用。
+- **Tool 压缩**:onToolCallFinish 在工具回返时**预压**(便宜模型 LLM 调用 hidden 在 tool execute 间隙) → 写入
+  `pendingByCallId`,**raw 仍在 messages、不入 prefix**。Phase 1.5 promote 在 currentTokens > stop 时按 insertion
+  order(oldest first)增量提升到 `appliedByCallId`(此时才 offload raw), `currentTokens <= stop` 立即停 —— 保留最近 raw。
+- **Turn 压缩**:turn 末 onFinish 生成 `RunSummary`(structured results/fileChanges/facts/keyDecisions), 写 DB
+  `task_message.compaction`。**不再落 raw 到沙箱** —— turn 压缩是降噪机制(让 LLM 注意力质量
+  > 信息完整度),summary 是 LLM 唯一可见面,raw 数据的家在 DB `task_message` 表(操作员调试路径, 不是 agent 路径)。
+- **Tool raw 存储抽象**:`ToolDataStore { write, read }` 接口(默认 sandbox 实现,可换 DB / R2 / 内存)。write 在 promote /
+  Phase 3 lazy compact / Phase 5 drop 三处调用。
 
 历史的 `Compaction.offloadPath` 字段和 `offloadToSandbox`(`conversation_history/{taskId}.md`)已删除 ——
-6 类 LLM 回顾场景(被动扫读 / 主动事实引用 / 约定延续 / 跨 turn 连续性 / 错误回溯 / 防止重复)都靠
-summary 结构化字段覆盖,LLM 不需要 read_file 回溯 50K raw turn(拉回反而破预算)。
+6 类 LLM 回顾场景(被动扫读 / 主动事实引用 / 约定延续 / 跨 turn 连续性 / 错误回溯 / 防止重复)都靠 summary 结构化字段覆盖,LLM 不需要 read_file 回溯 50K
+raw turn(拉回反而破预算)。
 
 ## 为什么需要压缩
 
@@ -59,11 +57,11 @@ compactionMap / metadata），供后续 round 起手时消费。下表把每个�
 
 | 角色                         | 类型                    | 触发时机             | 读（消费）                                                                                                                        | 写（产出）                                                                                                                                      |
 | ---------------------------- | ----------------------- | -------------------- | --------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
-| `onToolCallFinish`           | **producer**            | 每个 tool 完成       | `toolMap`（自查避免重压）                                                                                                         | 内存 `toolMap`（dedupe SUPERSEDED 占位 + 单 tool LLM 预压）+ 沙箱 `{toolCallId}.json` 原始备份                                                   |
-| `stepRunner.apply`        | **producer + consumer** | 每个 LLM 调用前      | 内存 `toolMap`（replay 历史 tool 压缩/drop） + `replacements` 池（buildLoopInput 产）+ messages 估算 token                      | 内存 `toolMap`（Phase 3 Compact + Phase 5 Drop） + `activatedExtraRounds` 计数（Phase 4 Round replace）                                                           |
-| `buildLoopInput`       | **纯 consumer**         | 每轮起手一次         | DB `messages`（含 boundary）+ DB `compactionMap` + `checkpoint`（`lastStepTotalTokens` + `inProgressRound` + `lastRoundToolMap`） | （不写任何持久化）—— 只产 `modelMessages` + `replacements` 池 + `setupDecisions` 给收尾用                                            |
-| `finalizeRound` / `onFinish` | **producer**            | 每轮 stream drain 后 | `captureCheckpoint()` 快照（含 stepRunner 内存状态）                                                                           | DB `task.metadata.{lastStepTotalTokens, inProgressRound, lastRoundToolMap}` + DB `compact_boundary` meta msg + enqueue `compaction.summary` job |
-| `summarizeRound`       | **producer**（后台）    | 每轮收尾后 5-30s     | round 内 messages + 沙箱 tool data                                                                                                | DB `assistant_message.compression`（`MessageCompaction`） + 沙箱 `{taskId}.md` 完整 round dump                                                  |
+| `onToolCallFinish`           | **producer**            | 每个 tool 完成       | `toolMap`（自查避免重压）                                                                                                         | 内存 `toolMap`（dedupe SUPERSEDED 占位 + 单 tool LLM 预压）+ 沙箱 `{toolCallId}.json` 原始备份                                                  |
+| `stepRunner.apply`           | **producer + consumer** | 每个 LLM 调用前      | 内存 `toolMap`（replay 历史 tool 压缩/drop） + `replacements` 池（buildLoopInput 产）+ messages 估算 token                        | 内存 `toolMap`（Phase 3 Compact + Phase 5 Drop） + `activatedExtraRounds` 计数（Phase 4 Round replace）                                         |
+| `buildLoopInput`             | **纯 consumer**         | 每轮起手一次         | DB `messages`（含 boundary）+ DB `compactionMap` + `checkpoint`（`lastStepTotalTokens` + `inProgressRound` + `lastRoundToolMap`） | （不写任何持久化）—— 只产 `modelMessages` + `replacements` 池 + `setupDecisions` 给收尾用                                                       |
+| `finalizeRound` / `onFinish` | **producer**            | 每轮 stream drain 后 | `captureCheckpoint()` 快照（含 stepRunner 内存状态）                                                                              | DB `task.metadata.{lastStepTotalTokens, inProgressRound, lastRoundToolMap}` + DB `compact_boundary` meta msg + enqueue `compaction.summary` job |
+| `summarizeRound`             | **producer**（后台）    | 每轮收尾后 5-30s     | round 内 messages + 沙箱 tool data                                                                                                | DB `assistant_message.compression`（`MessageCompaction`） + 沙箱 `{taskId}.md` 完整 round dump                                                  |
 
 **关键观察**：
 
@@ -71,28 +69,28 @@ compactionMap / metadata），供后续 round 起手时消费。下表把每个�
   checkpoint，决策每个已结束 round 的 prefix 形态（round summary / tool compact / raw /
   dropped）。这就是"重建 prefix"的本质：组装持久化产物，不写新状态
 - **`stepRunner.apply` 是 producer + consumer 双重角色** —— replay 历史决策（消费 toolMap /
-  replacements）+ 必要时新增 tool 压缩 / round replace / drop（产出到内存 toolMap）。**所有 step-time 决策都写在内存**，由 `finalizeRound`
-  在收尾时序列化到 DB
+  replacements）+ 必要时新增 tool 压缩 / round replace /
+  drop（产出到内存 toolMap）。**所有 step-time 决策都写在内存**，由 `finalizeRound` 在收尾时序列化到 DB
 - **`onToolCallFinish` 跑在 hot path**，但只写内存 toolMap，**不直接写 DB** —— 这是 round 内压缩"零关键路径 DB IO"的关键
-- **`summarizeRound` 是异步 producer**，5-30s 后才在 DB 出现产物。R\_{n+1} 起手时它可能 ready，可能没 ready ——
-  Path A 处理这个 race
+- **`summarizeRound` 是异步 producer**，5-30s 后才在 DB 出现产物。R\_{n+1} 起手时它可能 ready，可能没 ready —— Path
+  A 处理这个 race
 
 ### 三层时间尺度
 
 按触发频率排序，频率越高的层做越轻的工作：
 
-| 尺度                      | 入口                   | 频率                  | 决策范围                                    |
-| ------------------------- | ---------------------- | --------------------- | ------------------------------------------- |
-| **跨 tool**（call-level） | `onToolCallFinish`     | 每 tool 完成，M 次    | dedupe 资源去重 + 单 tool LLM 预压           |
-| **跨 step**（loop-level） | `stepRunner.apply`  | 每个 LLM 调用前，N 次 | replay 历史 + 必要时 compact / round replace / drop / throw      |
-| **跨轮**（round-level）   | `buildLoopInput` | R\_{n+1} 起手一次     | 每个已结束 round 的 prefix 形态（整轮决策） |
+| 尺度                      | 入口               | 频率                  | 决策范围                                                    |
+| ------------------------- | ------------------ | --------------------- | ----------------------------------------------------------- |
+| **跨 tool**（call-level） | `onToolCallFinish` | 每 tool 完成，M 次    | dedupe 资源去重 + 单 tool LLM 预压                          |
+| **跨 step**（loop-level） | `stepRunner.apply` | 每个 LLM 调用前，N 次 | replay 历史 + 必要时 compact / round replace / drop / throw |
+| **跨轮**（round-level）   | `buildLoopInput`   | R\_{n+1} 起手一次     | 每个已结束 round 的 prefix 形态（整轮决策）                 |
 
 **额外两层**（不在 hot path，但产出关键持久化产物）：
 
 | 层               | 入口                                       | 触发                                    |
 | ---------------- | ------------------------------------------ | --------------------------------------- |
 | **轮收尾持久化** | `finalizeRound`（由 stream `onFinish` 调） | 每轮 stream drain 后，序列化内存态到 DB |
-| **后台异步生成** | `summarizeRound`（jobQueue enqueue） | 每轮收尾后 5-30s LLM 调用               |
+| **后台异步生成** | `summarizeRound`（jobQueue enqueue）       | 每轮收尾后 5-30s LLM 调用               |
 
 下面的 三维网格（下一节）回答"在某一个 step 内具体怎么降级"；本节回答"多轮之间数据怎么流转"。两者是补充关系。
 
@@ -100,12 +98,12 @@ compactionMap / metadata），供后续 round 起手时消费。下表把每个�
 
 不同状态用不同生命周期管理 —— 让 round 内 vs 跨轮的责任清晰分离：
 
-| 数据                    | 位置                               | 生命周期               | 写入方                                             | 读取方                                        |
-| ----------------------- | ---------------------------------- | ---------------------- | -------------------------------------------------- | --------------------------------------------- |
-| `messages`              | DB `task_message`                  | **追加，raw 永不重写** | `upsertAssistantMessage` / `appendCompactBoundary` | `buildLoopInput.splitRoundsAndTail`     |
-| `compactionMap`         | DB `assistant_message.compression` | **追加，异步填充**     | 后台 `summarizeRound`（5-30s）               | `buildLoopInput.applyCompressionPolicy` |
-| `task.metadata`         | DB `task` 行                       | **每轮覆盖**           | `finalizeRound`                                    | `loadCompactionCheckpoint`                    |
-| `stepRunner.toolMap` | 内存（闭包）                       | **round 内生灭**       | `onToolCallFinish` / `compactTools` / `dropTools`  | `stepRunner.apply` Phase R replay          |
+| 数据                 | 位置                               | 生命周期               | 写入方                                             | 读取方                                  |
+| -------------------- | ---------------------------------- | ---------------------- | -------------------------------------------------- | --------------------------------------- |
+| `messages`           | DB `task_message`                  | **追加，raw 永不重写** | `upsertAssistantMessage` / `appendCompactBoundary` | `buildLoopInput.splitRoundsAndTail`     |
+| `compactionMap`      | DB `assistant_message.compression` | **追加，异步填充**     | 后台 `summarizeRound`（5-30s）                     | `buildLoopInput.applyCompressionPolicy` |
+| `task.metadata`      | DB `task` 行                       | **每轮覆盖**           | `finalizeRound`                                    | `loadCompactionCheckpoint`              |
+| `stepRunner.toolMap` | 内存（闭包）                       | **round 内生灭**       | `onToolCallFinish` / `compactTools` / `dropTools`  | `stepRunner.apply` Phase R replay       |
 
 **关键洞察**：
 
@@ -118,18 +116,18 @@ compactionMap / metadata），供后续 round 起手时消费。下表把每个�
 
 跨边界续接有两种语义，区分核心是 **round summary 是否可能接管 tool compact**：
 
-| 场景                                   | 持久化 vs 内存态                                                                                                                                          | 语义                                                   | 用语   |
-| -------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------ | ------ |
-| **HITL pause / resume**（同 round 内） | **完全对齐** —— pause 前 toolMap 全部序列化到 `inProgressRound.toolCompactions`，resume 后 byte-identical 重建，prefix 字节流跟 pause 前一致 → cache 命中 | **完全恢复**（restore）                                | "恢复" |
-| **跨轮 R*n → R*{n+1}**                 | **大部分对齐 + 一种可能的替换** —— R*n 末 toolMap 写到 `lastRoundToolMap`；R*{n+1} 起手时 round summary 可能 ready 接管整轮，可能不 ready 继续用 tool compact                  | **重建 + 可能继承**（rebuild with possible carryover） | "重建" |
+| 场景                                   | 持久化 vs 内存态                                                                                                                                              | 语义                                                   | 用语   |
+| -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------ | ------ |
+| **HITL pause / resume**（同 round 内） | **完全对齐** —— pause 前 toolMap 全部序列化到 `inProgressRound.toolCompactions`，resume 后 byte-identical 重建，prefix 字节流跟 pause 前一致 → cache 命中     | **完全恢复**（restore）                                | "恢复" |
+| **跨轮 R*n → R*{n+1}**                 | **大部分对齐 + 一种可能的替换** —— R*n 末 toolMap 写到 `lastRoundToolMap`；R*{n+1} 起手时 round summary 可能 ready 接管整轮，可能不 ready 继续用 tool compact | **重建 + 可能继承**（rebuild with possible carryover） | "重建" |
 
 **核心差异**：
 
 - **HITL 时**：R_n 还没结束，`summarizeRound(R_n)` 还没被 enqueue → round summary 不可能 ready
   → 持久化什么样，resume 就是什么样 → **完全恢复**
 - **跨轮时**：R*n 已结束，`summarizeRound(R_n)`
-  后台跑了 5-30s，R*{n+1} 起手时可能 ready 也可能没 → 如果 ready，R_n 走 round summary（整轮替换）；如果没，走 tool compact（继承上轮 toolMap） →
-  **重建，带 round summary 接管 tool compact 的可能性**
+  后台跑了 5-30s，R*{n+1} 起手时可能 ready 也可能没 → 如果 ready，R_n 走 round summary（整轮替换）；如果没，走 tool
+  compact（继承上轮 toolMap） → **重建，带 round summary 接管 tool compact 的可能性**
 
 **持久化字段共享数据格式**：
 
@@ -141,11 +139,10 @@ compactionMap / metadata），供后续 round 起手时消费。下表把每个�
 两个字段的 `toolCompactions` 数据格式**完全相同**（都是 `Record<toolCallId, ToolUIPart>`），只是字段名 + 语义不同：
 
 - `inProgressRound` 多一个 `activatedExtraRounds`（已激活的 round replacement 数），无 `assistantId`（因为同 round）
-- `lastRoundToolMap` 多一个 `assistantId`（指向上一轮 A_n），无
-  `activatedExtraRounds`（跨轮起手 replacements 池是新的）
+- `lastRoundToolMap` 多一个 `assistantId`（指向上一轮 A_n），无 `activatedExtraRounds`（跨轮起手 replacements 池是新的）
 
-`createStepRunner` seed 优先级处理两种 case：`inProgressRound`（HITL，最高） >
-`lastRoundToolMap`（跨轮 round summary 未 ready） > `undefined`。
+`createStepRunner` seed 优先级处理两种 case：`inProgressRound`（HITL，最高） > `lastRoundToolMap`（跨轮 round
+summary 未 ready） > `undefined`。
 
 ### 跨轮统一心智 —— 重建
 
@@ -187,19 +184,20 @@ Step 5 · 还超 trigger？才追加"新压缩"
 
 ### 同 round 三数据源决策
 
-对每个**已结束**的 round，prefix 形态由三类数据可用性决定。**载体互斥**（同一 round 不能 tool compact + round summary 同时套用）：
+对每个**已结束**的 round，prefix 形态由三类数据可用性决定。**载体互斥**（同一 round 不能 tool compact + round
+summary 同时套用）：
 
-| 数据可用性                                                                    | prefix 形态                             | 何时                                                |
-| ----------------------------------------------------------------------------- | --------------------------------------- | --------------------------------------------------- |
-| boundary 标记 = `"dropped"`                                                   | **整 round 丢弃**                       | 历史 Phase 2 决策，或老 round 被踢出                |
+| 数据可用性                                                                    | prefix 形态                                        | 何时                                                |
+| ----------------------------------------------------------------------------- | -------------------------------------------------- | --------------------------------------------------- |
+| boundary 标记 = `"dropped"`                                                   | **整 round 丢弃**                                  | 历史 Phase 2 决策，或老 round 被踢出                |
 | boundary 标记 = `"summary"` + `compactionMap` 有                              | **Round summary**（整 A 替换为 RoundSummary text） | 历史 Phase 1 决策                                   |
 | boundary 没标 + `compactionMap` 有（R_n 后台 ready）                          | **Round summary**（本轮 Phase 1 决策中）           | 仅 R_n，race A 场景                                 |
-| boundary 没标 + `compactionMap` 没（R_n 后台未 ready）+ `lastRoundToolMap` 在 | **Tool compact**（toolMap 套用 A.parts）          | 仅 R_n，**Path A race B/C fallback**                |
-| 都没                                                                          | **raw**                                 | R_n 无大 tool，或更老的 round 无 summary 无 toolMap |
+| boundary 没标 + `compactionMap` 没（R_n 后台未 ready）+ `lastRoundToolMap` 在 | **Tool compact**（toolMap 套用 A.parts）           | 仅 R_n，**Path A race B/C fallback**                |
+| 都没                                                                          | **raw**                                            | R_n 无大 tool，或更老的 round 无 summary 无 toolMap |
 
 **`lastRoundToolMap`
-只可能匹配 R_n（最近一轮）**：finalizeRound 每轮用自己的 toolMap 覆盖上一轮的，最多累积 1 轮。R_n 之前的所有 round 都只能 round summary
-/ dropped / raw 三选一。
+只可能匹配 R_n（最近一轮）**：finalizeRound 每轮用自己的 toolMap 覆盖上一轮的，最多累积 1 轮。R_n 之前的所有 round 都只能 round
+summary / dropped / raw 三选一。
 
 ### Round 内的统一模式 —— 跨 step 同样是 "replay + 新压"
 
@@ -223,41 +221,46 @@ uiPending tool）不同。
 
 ## 心智模型 ——(对象, 阶段, 动作)三维网格
 
-压缩动作沿三根坐标轴展开:**压什么对象**(user / tool / round / context)× **什么阶段执行**(precompute / setup-time / step-time / last-resort)× **做什么动作**(offload / dedupe / compact / drop / replace / throw)。每个具体操作落在网格一格里,代码位置与之一一对应。
+压缩动作沿三根坐标轴展开:**压什么对象**(user / tool / round / context)× **什么阶段执行**(precompute / setup-time /
+step-time / last-resort)× **做什么动作**(offload / dedupe / compact / drop / replace /
+throw)。每个具体操作落在网格一格里,代码位置与之一一对应。
 
 ![压缩操作三维网格](/docs/images/agent-compaction-ladder_zh.svg)
 
-
-| 对象 \\ 阶段 | precompute(完成时后台)      | setup-time(round 起手判) | step-time(每步反应式)              | last-resort(穷尽兜底)     |
-| ------------ | ---------------------------- | ------------------------- | ----------------------------------- | -------------------------- |
-| **user**     | ——                           | offload-tail              | ——                                  | ——                         |
-| **tool**     | dedupe + LLM precompact      | ——                        | compact + restore                   | drop(占位)                |
-| **round**    | summarize(LLM + 启发式兜底) | apply(replace)              | activate-replacements + degrade-protected  | ——                         |
-| **context**  | ——                           | ——                        | ——                                  | throw(ContextLengthError) |
+| 对象 \\ 阶段 | precompute(完成时后台)      | setup-time(round 起手判) | step-time(每步反应式)                     | last-resort(穷尽兜底)     |
+| ------------ | --------------------------- | ------------------------ | ----------------------------------------- | ------------------------- |
+| **user**     | ——                          | offload-tail             | ——                                        | ——                        |
+| **tool**     | dedupe + LLM precompact     | ——                       | compact + restore                         | drop(占位)                |
+| **round**    | summarize(LLM + 启发式兜底) | apply(replace)           | activate-replacements + degrade-protected | ——                        |
+| **context**  | ——                          | ——                       | ——                                        | throw(ContextLengthError) |
 
 ### 各格说明
 
-| 格                                                                                       | 触发位置                            | 操作                                                                                                                              | LLM         | 状态层                                              |
-| ----------------------------------------------------------------------------------------- | ----------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- | ----------- | --------------------------------------------------- |
-| **user / setup-time / offload-tail**(`user-input/offload-tail.ts`)                       | `buildLoopInput` 入口前置           | 拦截一次性粘贴的超长 text part → 沙箱文件,占位替换                                                                              | 否          | 沙箱                                                |
-| **tool / precompute / dedupe**(`tool/precompact.ts:dedupeByResourceKey`)                 | `onToolCallFinish` 入口             | 工具声明 `resourceKey`;同 key 的旧条目 `output` 替换为 `SUPERSEDED_PLACEHOLDER`。**零信息损失**                                  | 否          | 内存 toolMap                                        |
-| **tool / precompute / LLM precompact**(`tool/precompact.ts:createPrecompactHook`)        | `onToolCallFinish`(dedupe 之后)    | 单 tool > `TOOL_PRECOMPACT_THRESHOLD` → 调工具自带 compactor 钩子(便宜模型)                                                     | 是(后台)   | 内存 toolMap + 沙箱原始备份                         |
-| **tool / step-time / compact**(`tool/compact.ts:compactTools`)                           | `stepRunner.apply` Phase 3          | MCP / 未预压的 tool 在 step 内补压(预压钩子的兜底)                                                                              | 是          | 内存 toolMap                                        |
-| **tool / step-time / restore**(`tool/restore.ts:restoreFromMap`)                         | `stepRunner.apply` Phase 1 重放     | 把 AI SDK 每步重置回 raw 的 stepMessages 套回上一步压缩态(跨步字节相等)                                                          | 否          | 内存 toolMap                                        |
-| **tool / last-resort / drop**(`tool/drop.ts:dropTools`)                                  | `stepRunner.apply` Phase 5          | 把最旧工具替换为固定占位 ToolPart(沙箱仍可读)                                                                                    | 否          | 内存 toolMap                                        |
-| **round / precompute / summarize**(`round/summarize.ts:summarizeRound`)                  | round 收尾后台 job                  | LLM 生成结构化摘要 `{ results, fileChanges, facts, keyDecisions }`;**LLM 双 fallback 都失败时走启发式 deterministic 兜底**     | 是(后台)   | DB `MessageCompaction`                              |
-| **round / setup-time / apply**(`round/apply.ts:replaceRounds`)                              | `buildLoopInput` 内                 | 用预生成的 RoundSummary 替换被选中 round 的整 assistant message(保留 raw user)                                                  | 否          | `setupDecisions` + boundary                         |
-| **round / step-time / activate**(`round/activate.ts:activateMoreReplacements`)                  | `stepRunner.apply` Phase 4          | 主释放:激活非保护 round(`[0, protectedStart)`)                                                                                  | 否(预生成) | `activatedReplacements` + 轮末累积进 `compact_boundary`    |
-| **round / step-time / degrade-protected**(同上)                                           | `stepRunner.apply` Phase 4.5        | K_RECENT 降级两档:**软警告**(> stop && ≤ trigger:仅注入 reminder,同 round 一次)/**硬降级**(> trigger:替换 K_RECENT round)  | 否          | 同上 + 一次性 reminder                              |
-| **context / last-resort / throw**(`runner.ts`)                                           | `stepRunner.apply` Phase 6          | 所有降级耗尽,向主循环抛 `ContextLengthError`(切更大窗口或终止)                                                                  | ——          | 主循环处理                                          |
+| 格                                                                                | 触发位置                        | 操作                                                                                                                       | LLM        | 状态层                                                  |
+| --------------------------------------------------------------------------------- | ------------------------------- | -------------------------------------------------------------------------------------------------------------------------- | ---------- | ------------------------------------------------------- |
+| **user / setup-time / offload-tail**(`user-input/offload-tail.ts`)                | `buildLoopInput` 入口前置       | 拦截一次性粘贴的超长 text part → 沙箱文件,占位替换                                                                         | 否         | 沙箱                                                    |
+| **tool / precompute / dedupe**(`tool/precompact.ts:dedupeByResourceKey`)          | `onToolCallFinish` 入口         | 工具声明 `resourceKey`;同 key 的旧条目 `output` 替换为 `SUPERSEDED_PLACEHOLDER`。**零信息损失**                            | 否         | 内存 toolMap                                            |
+| **tool / precompute / LLM precompact**(`tool/precompact.ts:createPrecompactHook`) | `onToolCallFinish`(dedupe 之后) | 单 tool > `TOOL_PRECOMPACT_THRESHOLD` → 调工具自带 compactor 钩子(便宜模型)                                                | 是(后台)   | 内存 toolMap + 沙箱原始备份                             |
+| **tool / step-time / compact**(`tool/compact.ts:compactTools`)                    | `stepRunner.apply` Phase 3      | MCP / 未预压的 tool 在 step 内补压(预压钩子的兜底)                                                                         | 是         | 内存 toolMap                                            |
+| **tool / step-time / restore**(`tool/restore.ts:restoreFromMap`)                  | `stepRunner.apply` Phase 1 重放 | 把 AI SDK 每步重置回 raw 的 stepMessages 套回上一步压缩态(跨步字节相等)                                                    | 否         | 内存 toolMap                                            |
+| **tool / last-resort / drop**(`tool/drop.ts:dropTools`)                           | `stepRunner.apply` Phase 5      | 把最旧工具替换为固定占位 ToolPart(沙箱仍可读)                                                                              | 否         | 内存 toolMap                                            |
+| **round / precompute / summarize**(`round/summarize.ts:summarizeRound`)           | round 收尾后台 job              | LLM 生成结构化摘要 `{ results, fileChanges, facts, keyDecisions }`;**LLM 双 fallback 都失败时走启发式 deterministic 兜底** | 是(后台)   | DB `MessageCompaction`                                  |
+| **round / setup-time / apply**(`round/apply.ts:replaceRounds`)                    | `buildLoopInput` 内             | 用预生成的 RoundSummary 替换被选中 round 的整 assistant message(保留 raw user)                                             | 否         | `setupDecisions` + boundary                             |
+| **round / step-time / activate**(`round/activate.ts:activateMoreReplacements`)    | `stepRunner.apply` Phase 4      | 主释放:激活非保护 round(`[0, protectedStart)`)                                                                             | 否(预生成) | `activatedReplacements` + 轮末累积进 `compact_boundary` |
+| **round / step-time / degrade-protected**(同上)                                   | `stepRunner.apply` Phase 4.5    | K_RECENT 降级两档:**软警告**(> stop && ≤ trigger:仅注入 reminder,同 round 一次)/**硬降级**(> trigger:替换 K_RECENT round)  | 否         | 同上 + 一次性 reminder                                  |
+| **context / last-resort / throw**(`runner.ts`)                                    | `stepRunner.apply` Phase 6      | 所有降级耗尽,向主循环抛 `ContextLengthError`(切更大窗口或终止)                                                             | ——         | 主循环处理                                              |
 
 ### 设计原则
 
-- **调 LLM 的格集中在 precompute**(tool LLM precompact + round summarize),都是后台路径,不阻塞 hot path。step-time 的 tool/compact 是补救路径(MCP / 未注册预压工具的兜底),也调 LLM 但少见。
+- **调 LLM 的格集中在 precompute**(tool LLM precompact + round summarize),都是后台路径,不阻塞 hot
+  path。step-time 的 tool/compact 是补救路径(MCP / 未注册预压工具的兜底),也调 LLM 但少见。
 - **dedupe 优先于 precompact**:同 key 的旧 entry 直接占位替换零信息损失,远好于花一次 LLM 调用去摘要一个已被新调用取代的 read。
-- **round replace 永不销毁数据**:被替换的 assistant message 在沙箱有完整 dump(`{taskId}.md`),summary 携带 `offloadPath` 引导 agent `read_file` 取回。drop 同理,占位文本带 read_file 路径。
-- **K_RECENT soft 优先级**:`PROTECTED_RECENT_ROUNDS=1` 保护最近 1 个已结束 round,但预算压力下软警告 → 硬降级两档递进,避免一上来就破坏最近上下文。
-- **summarize 永不返回 null**:LLM 双 fallback 都失败时走启发式 deterministic 兜底,确保 `MessageCompaction.summaryTokens` 一定有值,round summary 路径不因压缩 LLM 单点故障集体失效。
+- **round replace 永不销毁数据**:被替换的 assistant message 在沙箱有完整 dump(`{taskId}.md`),summary 携带 `offloadPath`
+  引导 agent `read_file` 取回。drop 同理,占位文本带 read_file 路径。
+- **K_RECENT soft 优先级**:`PROTECTED_RECENT_ROUNDS=1`
+  保护最近 1 个已结束 round,但预算压力下软警告 → 硬降级两档递进,避免一上来就破坏最近上下文。
+- **summarize 永不返回 null**:LLM 双 fallback 都失败时走启发式 deterministic 兜底,确保 `MessageCompaction.summaryTokens`
+  一定有值,round summary 路径不因压缩 LLM 单点故障集体失效。
 
 ### 运行时 Phase 顺序(stepRunner.apply 内)
 
@@ -280,9 +283,8 @@ Phase 6    Throw     ContextLengthError
 
 ## 长对话兜底 —— Setup 时的 Round Drop
 
-三维网格是 step 时的降级路径，作用域是
-**R_n 内部**。跨轮次累积（一次对话攒了 50+ 轮，全部已摘要但还是占太多 tokens）由 `buildLoopInput`
-通过两阶段压缩处理：
+三维网格是 step 时的降级路径，作用域是 **R_n 内部**。跨轮次累积（一次对话攒了 50+ 轮，全部已摘要但还是占太多 tokens）由
+`buildLoopInput` 通过两阶段压缩处理：
 
 ```
 applyCompressionPolicy(if inputTokens > trigger):
@@ -300,12 +302,10 @@ applyCompressionPolicy(if inputTokens > trigger):
 
 Dropped 和 summary 的分区记录在内联于消息流的 `compact_boundary`
 meta-role 消息里（见[压缩位置 —— boundary 标记](#压缩位置--boundary-标记)）。下一轮起手时，`buildLoopInput` 通过
-`findLastBoundary(messages)` 做一次反向扫描，拿到当前完整分区，然后直接通过 `assistantId → status`
-查表派生初始状态。
+`findLastBoundary(messages)` 做一次反向扫描，拿到当前完整分区，然后直接通过 `assistantId → status` 查表派生初始状态。
 
-为什么 step 时没有对应的 round-drop？stepRunner 的主要工作是处理 R_n 内部的累积（新的工具输出），这由 drop
-覆盖。"老 summary 堆太多"是跨轮次累积，自然由下一轮起手时的 setup 阶段 setup-time round drop 处理 ——
-step 时不重复 round 级的 drop 逻辑。
+为什么 step 时没有对应的 round-drop？stepRunner 的主要工作是处理 R_n 内部的累积（新的工具输出），这由 drop 覆盖。"老 summary 堆太多"是跨轮次累积，自然由下一轮起手时的 setup 阶段 setup-time
+round drop 处理 —— step 时不重复 round 级的 drop 逻辑。
 
 ---
 
@@ -357,15 +357,15 @@ resourceKey: (toolName, input) => {
 
 ### 哪些工具参与 / 不参与
 
-| 类别   | 工具                      | dedupe 参与    | 原因                                                                           |
-| ------ | ------------------------- | ---------- | ------------------------------------------------------------------------------ |
-| 幂等读 | read_file / ls / glob     | 是         | 同输入的后调完全覆盖前调                                                       |
-| 查询   | grep / web_search         | 否         | 结果可能随文件变化或网页内容更新而改变；常受 maxMatches 截断                   |
-| 写操作 | write_file / edit_file    | 否         | 有副作用，不能被"取代"                                                         |
-| 命令   | shell                     | 否         | 副作用 + 每次状态都不同                                                        |
-| 交互   | askUserQuestion / confirm | 否         | 每次调用都是新的交互                                                           |
-| 委派   | task (subagent)           | 否         | 每个 task 都不一样                                                             |
-| MCP    | （取决于 server）         | 否（默认） | Server 未实现 `resourceKey` → 跳过；DynamicToolUIPart 类型在覆盖扫描中自然跳过 |
+| 类别   | 工具                      | dedupe 参与 | 原因                                                                           |
+| ------ | ------------------------- | ----------- | ------------------------------------------------------------------------------ |
+| 幂等读 | read_file / ls / glob     | 是          | 同输入的后调完全覆盖前调                                                       |
+| 查询   | grep / web_search         | 否          | 结果可能随文件变化或网页内容更新而改变；常受 maxMatches 截断                   |
+| 写操作 | write_file / edit_file    | 否          | 有副作用，不能被"取代"                                                         |
+| 命令   | shell                     | 否          | 副作用 + 每次状态都不同                                                        |
+| 交互   | askUserQuestion / confirm | 否          | 每次调用都是新的交互                                                           |
+| 委派   | task (subagent)           | 否          | 每个 task 都不一样                                                             |
+| MCP    | （取决于 server）         | 否（默认）  | Server 未实现 `resourceKey` → 跳过；DynamicToolUIPart 类型在覆盖扫描中自然跳过 |
 
 ### 触发流程
 
@@ -403,12 +403,12 @@ SUPERSEDED_PLACEHOLDER = {
 
 ### 与其他机制的互动
 
-| 机制             | 关系                                                                                                                  |
-| ---------------- | --------------------------------------------------------------------------------------------------------------------- |
-| Phase R 回放     | **不变** —— `restoreFromMap` 应用 toolMap；若某条目是占位，前缀就显示占位。效果自然传递。                       |
-| HITL 暂停 / 恢复 | 占位条目和原始条目走完全相同的序列化路径，通过 `task.metadata.inProgressRound.toolCompactions` 持久化并在恢复时还原。 |
-| round replace 主释放  | 无冲突 —— 轮末整轮替换成 RoundSummary，dedupe 的瞬态状态消散；压缩 LLM 看到 `superseded` 标志后跳过那个工具。             |
-| 压缩 boundary    | **无关** —— dedupe 改的是内存 toolMap，不写入 boundary 元数据。Boundary 只记录轮次级压缩。                                |
+| 机制                 | 关系                                                                                                                  |
+| -------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| Phase R 回放         | **不变** —— `restoreFromMap` 应用 toolMap；若某条目是占位，前缀就显示占位。效果自然传递。                             |
+| HITL 暂停 / 恢复     | 占位条目和原始条目走完全相同的序列化路径，通过 `task.metadata.inProgressRound.toolCompactions` 持久化并在恢复时还原。 |
+| round replace 主释放 | 无冲突 —— 轮末整轮替换成 RoundSummary，dedupe 的瞬态状态消散；压缩 LLM 看到 `superseded` 标志后跳过那个工具。         |
+| 压缩 boundary        | **无关** —— dedupe 改的是内存 toolMap，不写入 boundary 元数据。Boundary 只记录轮次级压缩。                            |
 
 ### 性能
 
@@ -530,35 +530,35 @@ sequenceDiagram
 
 按时间顺序：
 
-| #    | 时机                                                    | 写入位置                                                         | 内容                                                                  | 生命周期                            |
-| ---- | ------------------------------------------------------- | ---------------------------------------------------------------- | --------------------------------------------------------------------- | ----------------------------------- |
-| 1    | Round 起手 offload-tail (user-input)                    | 沙箱 `{OFFLOAD_DIR_TOOL}/{taskId}/user-input-{partKey}.txt` | 用户超大文本                                                          | Task 生命周期                       |
-| 1.5  | Step dedupe 资源去重 (onToolCallFinish 入口)                | `stepRunner.toolMap`（内存，**修改已有条目**）                | 同 resourceKey 的旧条目 `output` 替换为 SUPERSEDED 占位（input 保留） | 当前 runAgentLoop 循环              |
-| 2    | Step precompact 同步 (onToolCallFinish)                         | `stepRunner.toolMap`（内存）                                  | 压缩后的 ToolUIPart                                                   | 当前 runAgentLoop 循环              |
-| 3    | Step precompact 异步 (onToolCallFinish)                         | 沙箱 `{OFFLOAD_DIR_TOOL}/{taskId}/{toolCallId}.json`        | 工具原始 input/output                                                 | Task 生命周期                       |
-| 4    | Step replace (stepRunner.apply)                        | `roundCompaction.appliedCount`（内存）                           | 计数器自增                                                            | 当前 runAgentLoop 循环              |
-| 5    | Step drop (stepRunner.apply)                        | `stepRunner.toolMap`（内存）                                  | 占位 ToolPart                                                         | 当前 runAgentLoop 循环              |
-| 6    | Step onStepFinish                                       | `context.lastStepTotalTokens`（内存，覆写）                      | 该 step 实测的 `usage.totalTokens`                                    | 当前 round                          |
-| 7    | Round 收尾 upsertAssistantMessage                       | DB `task_message` (role=assistant)                               | `parts` + `metadata` + `totalUsage`                                   | 持久                                |
-| 8    | Round 收尾 appendCompactBoundary (新增时)               | DB `task_message` (role=meta)                                    | `CompactBoundaryMetadata`（累积 rounds[] + triggeredBy + preTokens）  | 持久                                |
-| 9    | Round 收尾 updateTaskMetadata                           | DB `task.metadata.lastStepTotalTokens`                           | 本轮最终实测 totalTokens                                              | 持久（每轮覆写）                    |
-| 10   | Round 收尾 updateTaskMetadata (HITL 暂停)               | DB `task.metadata.inProgressRound`                               | `toolCompactions` + `activatedExtraRounds`                            | 直到 round 完成 / 清除              |
-| 10.5 | Round 收尾 updateTaskMetadata (自然完成 + toolMap 非空) | DB `task.metadata.lastRoundToolMap`                              | `assistantId` + `toolCompactions`（Path A 跨轮 tool compact 继承）              | 直到下一轮 round summary ready 时清空 / 被覆盖 |
-| 11   | 后台 offloadRound                                       | 沙箱 `{OFFLOAD_DIR_ROUND}/{taskId}.md`                                 | 完整轮次内容                                                          | Task 生命周期                       |
-| 12   | 后台 summarizeRound 完成                          | DB `assistant_message.compression`（jsonb 列）                   | `MessageCompaction`（roundSummary + offloadPath + tokens）            | 持久                                |
+| #    | 时机                                                    | 写入位置                                                    | 内容                                                                  | 生命周期                                       |
+| ---- | ------------------------------------------------------- | ----------------------------------------------------------- | --------------------------------------------------------------------- | ---------------------------------------------- |
+| 1    | Round 起手 offload-tail (user-input)                    | 沙箱 `{OFFLOAD_DIR_TOOL}/{taskId}/user-input-{partKey}.txt` | 用户超大文本                                                          | Task 生命周期                                  |
+| 1.5  | Step dedupe 资源去重 (onToolCallFinish 入口)            | `stepRunner.toolMap`（内存，**修改已有条目**）              | 同 resourceKey 的旧条目 `output` 替换为 SUPERSEDED 占位（input 保留） | 当前 runAgentLoop 循环                         |
+| 2    | Step precompact 同步 (onToolCallFinish)                 | `stepRunner.toolMap`（内存）                                | 压缩后的 ToolUIPart                                                   | 当前 runAgentLoop 循环                         |
+| 3    | Step precompact 异步 (onToolCallFinish)                 | 沙箱 `{OFFLOAD_DIR_TOOL}/{taskId}/{toolCallId}.json`        | 工具原始 input/output                                                 | Task 生命周期                                  |
+| 4    | Step replace (stepRunner.apply)                         | `roundCompaction.appliedCount`（内存）                      | 计数器自增                                                            | 当前 runAgentLoop 循环                         |
+| 5    | Step drop (stepRunner.apply)                            | `stepRunner.toolMap`（内存）                                | 占位 ToolPart                                                         | 当前 runAgentLoop 循环                         |
+| 6    | Step onStepFinish                                       | `context.lastStepTotalTokens`（内存，覆写）                 | 该 step 实测的 `usage.totalTokens`                                    | 当前 round                                     |
+| 7    | Round 收尾 upsertAssistantMessage                       | DB `task_message` (role=assistant)                          | `parts` + `metadata` + `totalUsage`                                   | 持久                                           |
+| 8    | Round 收尾 appendCompactBoundary (新增时)               | DB `task_message` (role=meta)                               | `CompactBoundaryMetadata`（累积 rounds[] + triggeredBy + preTokens）  | 持久                                           |
+| 9    | Round 收尾 updateTaskMetadata                           | DB `task.metadata.lastStepTotalTokens`                      | 本轮最终实测 totalTokens                                              | 持久（每轮覆写）                               |
+| 10   | Round 收尾 updateTaskMetadata (HITL 暂停)               | DB `task.metadata.inProgressRound`                          | `toolCompactions` + `activatedExtraRounds`                            | 直到 round 完成 / 清除                         |
+| 10.5 | Round 收尾 updateTaskMetadata (自然完成 + toolMap 非空) | DB `task.metadata.lastRoundToolMap`                         | `assistantId` + `toolCompactions`（Path A 跨轮 tool compact 继承）    | 直到下一轮 round summary ready 时清空 / 被覆盖 |
+| 11   | 后台 offloadRound                                       | 沙箱 `{OFFLOAD_DIR_ROUND}/{taskId}.md`                      | 完整轮次内容                                                          | Task 生命周期                                  |
+| 12   | 后台 summarizeRound 完成                                | DB `assistant_message.compression`（jsonb 列）              | `MessageCompaction`（roundSummary + offloadPath + tokens）            | 持久                                           |
 
 ### 下一轮的消费
 
 下一轮起手时如何消费这些持久化产物：
 
-| 字段                                                          | 消费方                                                                      | 用途                                                        |
-| ------------------------------------------------------------- | --------------------------------------------------------------------------- | ----------------------------------------------------------- |
-| `task_message` role=meta (boundary)                           | `buildLoopInput` → `findLastBoundary`                          | 派生前缀形态（assistantId → status 查表）                   |
-| `task_message.compression`（每行 assistant）→ `compactionMap` | `buildLoopInput` → `buildResult`                                      | 用 RoundSummary 文本替换原 assistant                        |
-| `task.metadata.lastStepTotalTokens`                           | `runAgentLoop` → seed `context.lastStepTotalTokens`                         | 下一轮 `inputTokens` 估算双轨之一（含 system + tools 开销） |
-| `task.metadata.inProgressRound`                               | `createStepRunner`（`inProgressSeed` 参数，最高优先级）                  | HITL 恢复重建 toolMap + appliedCount（同 round 续命）       |
-| `task.metadata.lastRoundToolMap`                              | `buildLoopInput` 套用到 prefix + `createStepRunner` seed（Path A） | 跨轮 tool compact 继承：上一轮 round summary 未 ready 时承接（race fallback）    |
-| 沙箱 `{toolCallId}.json` / `{taskId}.md`                      | Agent 自己的 `read_file` 工具调用                                           | 取回已 drop 或已 summary 的原始数据                         |
+| 字段                                                          | 消费方                                                             | 用途                                                                          |
+| ------------------------------------------------------------- | ------------------------------------------------------------------ | ----------------------------------------------------------------------------- |
+| `task_message` role=meta (boundary)                           | `buildLoopInput` → `findLastBoundary`                              | 派生前缀形态（assistantId → status 查表）                                     |
+| `task_message.compression`（每行 assistant）→ `compactionMap` | `buildLoopInput` → `buildResult`                                   | 用 RoundSummary 文本替换原 assistant                                          |
+| `task.metadata.lastStepTotalTokens`                           | `runAgentLoop` → seed `context.lastStepTotalTokens`                | 下一轮 `inputTokens` 估算双轨之一（含 system + tools 开销）                   |
+| `task.metadata.inProgressRound`                               | `createStepRunner`（`inProgressSeed` 参数，最高优先级）            | HITL 恢复重建 toolMap + appliedCount（同 round 续命）                         |
+| `task.metadata.lastRoundToolMap`                              | `buildLoopInput` 套用到 prefix + `createStepRunner` seed（Path A） | 跨轮 tool compact 继承：上一轮 round summary 未 ready 时承接（race fallback） |
+| 沙箱 `{toolCallId}.json` / `{taskId}.md`                      | Agent 自己的 `read_file` 工具调用                                  | 取回已 drop 或已 summary 的原始数据                                           |
 
 注意：沙箱文件**不参与回放**（回放数据源是内存里的 toolMap +
 DB 里的 compactionMap）。沙箱只是"agent 可读"的旁路。所有回放数据源都活在内存或 DB 里。
@@ -567,12 +567,12 @@ DB 里的 compactionMap）。沙箱只是"agent 可读"的旁路。所有回放�
 
 ## 四个入口
 
-| 入口                   | 触发             | 文件                  |
-| ---------------------- | ---------------- | --------------------- |
-| `buildLoopInput` | Round 起手，单次 | `loop-input.ts`     |
-| `stepRunner.apply`  | 每个 prepareStep | `runner.ts`   |
-| `onToolCallFinish`     | 每次工具完成     | `tool-precompact.ts`  |
-| `summarizeRound` | Round 收尾，后台 | `round-summarize.ts` |
+| 入口               | 触发             | 文件                 |
+| ------------------ | ---------------- | -------------------- |
+| `buildLoopInput`   | Round 起手，单次 | `loop-input.ts`      |
+| `stepRunner.apply` | 每个 prepareStep | `runner.ts`          |
+| `onToolCallFinish` | 每次工具完成     | `tool-precompact.ts` |
+| `summarizeRound`   | Round 收尾，后台 | `round-summarize.ts` |
 
 ### `buildLoopInput` —— Round 起手
 
@@ -615,8 +615,8 @@ toModelMessages(uiMessages)
 ```
 
 如果 `lastRoundToolMap` 命中（Path A —— 上一轮 RoundSummary 还没 ready 时的 race
-fallback），R\_{n-1} 以 tool 压缩态进入新一轮前缀；否则以 raw 形态进入。如果仍超过 trigger，stepRunner 的 round replace 会在 step 时把它替换。详见
-[Path A —— 跨轮 tool compact 继承](#path-a--跨轮-tool-compact-继承)。
+fallback），R\_{n-1} 以 tool 压缩态进入新一轮前缀；否则以 raw 形态进入。如果仍超过 trigger，stepRunner 的 round
+replace 会在 step 时把它替换。详见 [Path A —— 跨轮 tool compact 继承](#path-a--跨轮-tool-compact-继承)。
 
 ### `stepRunner.apply` —— 每步
 
@@ -660,9 +660,15 @@ Phase 6  Throw     if tokens > trigger: throw ContextLengthError
 每次 replace / drop 触发都会写一条 `cache.loop_compaction_event` 日志。`stepsSinceLastTrigger`
 是 BUFFER 大小校准的核心指标 —— 目标 ≥ 5。
 
-**Phase 4.5 软警告 vs 硬降级**——替换 K_RECENT round 不可逆且会使 mid-prefix cache breakpoint 位移(成本约 1.25× 节省量)。`currentTokens` 离 `trigger` 还远时,不值得动 K_RECENT;先让 agent 自然收尾,或让 Phase 5 drop tier 兜底(drop 损失多 round tool 细节,replace 损失整 round —— 在还能避免的时候选信息保全度高的)。只在 `> trigger` 真要进 drop 时才动 K_RECENT。
+**Phase 4.5 软警告 vs 硬降级**——替换 K_RECENT round 不可逆且会使 mid-prefix cache
+breakpoint 位移(成本约 1.25× 节省量)。`currentTokens` 离 `trigger`
+还远时,不值得动 K_RECENT;先让 agent 自然收尾,或让 Phase 5 drop tier 兜底(drop 损失多 round
+tool 细节,replace 损失整 round —— 在还能避免的时候选信息保全度高的)。只在 `> trigger` 真要进 drop 时才动 K_RECENT。
 
-软警告幂等仅在**单步 stepRunner 内存**层面生效(`state.softWarningSent`),**不**跨 HITL pause/resume 持久化。resume 后如果预算仍紧张会重新 push 一次 —— 这是设计选择:HITL pause 期间 user 可能编辑消息或加新指令,resume 时给模型一次 fresh 的预算信号是正确的决策输入,代价仅 ~60 tokens。同 turn 内单步幂等由 stepRunnerState mutation 保证。
+软警告幂等仅在**单步 stepRunner 内存**层面生效(`state.softWarningSent`),**不**跨 HITL
+pause/resume 持久化。resume 后如果预算仍紧张会重新 push 一次 —— 这是设计选择:HITL
+pause 期间 user 可能编辑消息或加新指令,resume 时给模型一次 fresh 的预算信号是正确的决策输入,代价仅 ~60
+tokens。同 turn 内单步幂等由 stepRunnerState mutation 保证。
 
 ### `onToolCallFinish` —— 每工具预压(tool / precompute)
 
@@ -713,7 +719,8 @@ summarizeRound(后台,永不返回 null)
 - 短 text part 列入 `keyDecisions[]`
 - `tool-result.error-text` 列入 `facts[]`
 
-输出 ~200-400 token,远低于 raw,质量远不如 LLM,但保证 `MessageCompaction.summaryTokens` 一定有值。**这是 round 替换路径的韧性保证 —— 压缩 LLM 全挂时 K_RECENT 被击穿后仍能替换,避免 throw**。
+输出 ~200-400 token,远低于 raw,质量远不如 LLM,但保证 `MessageCompaction.summaryTokens`
+一定有值。**这是 round 替换路径的韧性保证 —— 压缩 LLM 全挂时 K_RECENT 被击穿后仍能替换,避免 throw**。
 
 ---
 
@@ -756,11 +763,11 @@ inProgressRound: {
 - **`task_message` 行，role="meta" 且 `compact_boundary` subtype**
   —— 压缩位置的唯一权威源；累积分区（`rounds[] = { assistantId, status, tokens }`）。`findLastBoundary`
   一次反向扫描取回完整状态。
-- `assistant_message.metadata.compaction.roundSummary` —— round summary 的权威记录（summary 文本存储；boundary 通过 `assistantId`
-  引用它）。
+- `assistant_message.metadata.compaction.roundSummary` —— round summary 的权威记录（summary 文本存储；boundary 通过
+  `assistantId` 引用它）。
 - `task.metadata.lastStepTotalTokens` —— token 预算估算锚点（含 system + tools 开销）。
-- `task.metadata.lastRoundToolMap` —— **Path
-  A 跨轮 tool compact 继承**：最近一轮且其 RoundSummary 仍未 ready 时存在，承载该轮内 tool 压缩后的 ToolPart map。
+- `task.metadata.lastRoundToolMap` —— **Path A 跨轮 tool
+  compact 继承**：最近一轮且其 RoundSummary 仍未 ready 时存在，承载该轮内 tool 压缩后的 ToolPart map。
 
 `buildLoopInput` 对 boundary 做一次反向扫描，然后直接通过 `assistantId → status`
 查表派生轮次前缀形态。当某一轮收尾新增压缩，`finalizeRound`
@@ -782,8 +789,8 @@ condition），起手时 R_n 的 RoundSummary 可能还没生成 —— round �
 
 `lastRoundToolMap` 把上一轮的 tool compact toolMap 持久化到 `task.metadata`，R\_{n+1} 起手两层同时套用：
 
-1. **`buildLoopInput` prefix 构造**：套用 toolMap 到 R_n 的 assistant.parts →
-   R_n 进 prefix 时是 tool 压缩态（每 tool output 被压缩 placeholder 替换）
+1. **`buildLoopInput` prefix 构造**：套用 toolMap 到 R_n 的 assistant.parts → R_n 进 prefix 时是 tool 压缩态（每 tool
+   output 被压缩 placeholder 替换）
 2. **`createStepRunner` seed**：把 toolMap 喂给 stepRunner，step replay 时仍套用压缩形态
 
 R\_{n+1} 起手的 one-shot 决策（仅在 buildLoopInput 内决定，本轮内不切换）：
@@ -916,11 +923,11 @@ Step 时的 round replace / drop 决策不立即写 boundary —— 它们是轮
      repo.appendCompactBoundary(newBoundary) → DB ← task_message (role=meta)
 ```
 
-| 数据源                                        | 何时产生                         | 在 newBoundary.rounds[] 中的位置                |
-| --------------------------------------------- | -------------------------------- | ----------------------------------------------- |
-| 1. `prevBoundary.rounds[]`                    | 上一轮收尾                       | 完整前缀（通过 deriveFromBoundary 还原）        |
-| 2. `setupDecisions`（Phase 1/2 追加）   | 本轮 `buildLoopInput` 入口 | 接在 1 之后（同样的 dropped → summarized 顺序） |
-| 3. `stepRunner.activatedReplacements` | 本轮 step loop（round replace / k_recent 触发）     | 接在 2 之后                                     |
+| 数据源                                | 何时产生                                        | 在 newBoundary.rounds[] 中的位置                |
+| ------------------------------------- | ----------------------------------------------- | ----------------------------------------------- |
+| 1. `prevBoundary.rounds[]`            | 上一轮收尾                                      | 完整前缀（通过 deriveFromBoundary 还原）        |
+| 2. `setupDecisions`（Phase 1/2 追加） | 本轮 `buildLoopInput` 入口                      | 接在 1 之后（同样的 dropped → summarized 顺序） |
+| 3. `stepRunner.activatedReplacements` | 本轮 step loop（round replace / k_recent 触发） | 接在 2 之后                                     |
 
 **关键不变量**：三个数据源的轮次索引严格递增 —— 永不回卷。Setup 阶段的轮次索引 > 上个 boundary 的轮次（后者已先处理过）；step 时的轮次索引 >
 setup 阶段（因为 setup 已经"把能压的都压了"，step 时只处理 K_RECENT 保护的或进一步预算压力下的）。
@@ -976,12 +983,12 @@ ORDER BY sequence_number;
 
 `applyCacheControl` 根据期望 read 次数放置 breakpoint。每个 breakpoint 必须满足 N ≥ 2 才能净收益为正。
 
-| 位置                                | 期望 read 次数              | 放置条件                                                                                   | 长 loop (20 step) | 短 loop (2 step) | 1-step round |
-| ----------------------------------- | --------------------------- | ------------------------------------------------------------------------------------------ | ----------------- | ---------------- | ------------ |
-| `mid-prefix` (`stablePrefixEnd`) | Loop 内每个 step            | `stepIndex >= 1 && extraBreakpointAt >= 0`                                                 | N≈19              | N≈1              | N=0          |
-| `last_user`                         | 多 step ReAct 读取          | `hasToolUse`（扫消息）                                                                     | N≈19              | N≈1              | N=0          |
-| 双 breakpoint（round replace / k_recent 触发那一步）   | 旧 cache 仍存活，hit-on-old | `stepIndex >= 1` && 双 breakpoint 都有效 && `priorExtraBreakpointAt !== extraBreakpointAt` | 近零成本          | ——               | ——           |
-| `last_message`                      | N≈1 边界负收益              | 默认跳过                                                                                   | ——                | ——               | ——           |
+| 位置                                                 | 期望 read 次数              | 放置条件                                                                                   | 长 loop (20 step) | 短 loop (2 step) | 1-step round |
+| ---------------------------------------------------- | --------------------------- | ------------------------------------------------------------------------------------------ | ----------------- | ---------------- | ------------ |
+| `mid-prefix` (`stablePrefixEnd`)                     | Loop 内每个 step            | `stepIndex >= 1 && extraBreakpointAt >= 0`                                                 | N≈19              | N≈1              | N=0          |
+| `last_user`                                          | 多 step ReAct 读取          | `hasToolUse`（扫消息）                                                                     | N≈19              | N≈1              | N=0          |
+| 双 breakpoint（round replace / k_recent 触发那一步） | 旧 cache 仍存活，hit-on-old | `stepIndex >= 1` && 双 breakpoint 都有效 && `priorExtraBreakpointAt !== extraBreakpointAt` | 近零成本          | ——               | ——           |
+| `last_message`                                       | N≈1 边界负收益              | 默认跳过                                                                                   | ——                | ——               | ——           |
 
 双 breakpoint 处理 cache breakpoint 漂移。在 round replace / k_recent 触发那一步，`extraBreakpointAt`
 移到新位置时，新旧位置都打标记。旧 cache 仍存活，所以这一步仍命中旧 breakpoint；新的为下一步预热。打标记不触发重复写，所以成本近零。精确判定（`applyCacheControl`）：`stepIndex >= 1`
@@ -1022,12 +1029,12 @@ HITL 工具（`ask_user_question`、`confirm` 等）没有 `execute`；工具停
 
 ### 决策矩阵
 
-| 场景                       | rounds[]                             | K_RECENT 保护 | replacement 候选                            | 兜底                         |
-| -------------------------- | ------------------------------------ | ------------- | ---------------------------------- | ---------------------------- |
-| R_1 首轮（无 prior round） | `[]`                                 | 无            | 空                                 | precompact + drop + throw              |
-| R_1 HITL 恢复（无 prior）  | `[{U_1, A_1_partial}]`               | R_1           | 空（R_1 无 summary）               | inProgressRound + drop + throw |
-| R_n 正常起手（n ≥ 2）      | `[R_1..R_{n-1}]`，tail=[U_n]         | R\_{n-1}      | R*1..R*{n-2}（round replace）+ R\_{n-1}（k_recent） | round 激活或 drop                 |
-| R_n HITL 恢复（n ≥ 2）     | `[R_1..R_{n-1}, {U_n, A_n_partial}]` | R_n           | R*1..R*{n-2}（round replace）+ R\_{n-1}（k_recent） | inProgressRound + round 激活         |
+| 场景                       | rounds[]                             | K_RECENT 保护 | replacement 候选                                    | 兜底                           |
+| -------------------------- | ------------------------------------ | ------------- | --------------------------------------------------- | ------------------------------ |
+| R_1 首轮（无 prior round） | `[]`                                 | 无            | 空                                                  | precompact + drop + throw      |
+| R_1 HITL 恢复（无 prior）  | `[{U_1, A_1_partial}]`               | R_1           | 空（R_1 无 summary）                                | inProgressRound + drop + throw |
+| R_n 正常起手（n ≥ 2）      | `[R_1..R_{n-1}]`，tail=[U_n]         | R\_{n-1}      | R*1..R*{n-2}（round replace）+ R\_{n-1}（k_recent） | round 激活或 drop              |
+| R_n HITL 恢复（n ≥ 2）     | `[R_1..R_{n-1}, {U_n, A_n_partial}]` | R_n           | R*1..R*{n-2}（round replace）+ R\_{n-1}（k_recent） | inProgressRound + round 激活   |
 
 ---
 
@@ -1035,24 +1042,24 @@ HITL 工具（`ask_user_question`、`confirm` 等）没有 `execute`；工具停
 
 `@zapvol/backend/src/agent/compaction/config.ts`：
 
-| 常量                              | 默认                   | 含义                                              |
-| --------------------------------- | ---------------------- | ------------------------------------------------- |
-| `STEP_BUFFER_COUNT`      | 5                      | 设计目标：每次触发后 N 个 step 不再触发           |
-| `POST_PRECOMPACT_TOOL_CAP` | 8_000                  | onToolCallFinish 预压后单工具大小上限             |
-| `OUTPUT_RESERVED_TOKENS`                        | 8_000                  | 每轮起手保留的输出预算                            |
-| `PROTECTED_RECENT_ROUNDS`             | 1                      | Setup 阶段 round 替换候选跳过最近 N 个已完成轮次             |
-| `MESSAGES_PER_ROUND`                   | 2                      | 一轮占 2 行 UIMessage（U+A）                      |
-| `TOOL_COMPACT_TARGET`              | 1_500                  | Tool compact 压缩工具目标 token 数                          |
-| `TOOL_COMPACT_MIN`                 | 4_500                  | Tool compact 候选最小大小（3× target ROI 门槛）             |
-| `TOOL_TRUNCATE_BUDGET`            | 250                    | Tool compact hint.budget；体积守卫阈值 rawTokens ≥ × 1.2    |
-| `TOOL_PROTECT_RATIO`          | 0.3                    | Tool compact 体积保护：尾部工具在 `trigger × 此值` 之内免压 |
-| `TOOL_HARD_CEILING_RATIO`         | 0.5                    | Tool compact 硬顶：单工具 > `trigger × 此值` 强制进候选集   |
-| `TOOL_PRECOMPACT_THRESHOLD`       | 2_500                  | 单 tool precompact 触发阈值                      |
-| `ROUND_SUMMARY_TARGET`             | 3_000                  | Round-summary 目标 token 数                    |
-| `ROUND_TOOL_COMPACT_THRESHOLD`        | 500                    | Round summary 内部工具大小守卫                               |
-| `TAIL_OFFLOAD_RATIO`              | 0.5                    | user-input offload 用户尾部文本 > `trigger × 此值` → 落盘         |
-| `OFFLOAD_DIR_ROUND`                     | `conversation_history` | 沙箱完整轮次 dump 路径                            |
-| `OFFLOAD_DIR_TOOL`           | `compacted_outputs`    | 沙箱工具 raw 和超长用户输入路径                   |
+| 常量                           | 默认                   | 含义                                                        |
+| ------------------------------ | ---------------------- | ----------------------------------------------------------- |
+| `STEP_BUFFER_COUNT`            | 5                      | 设计目标：每次触发后 N 个 step 不再触发                     |
+| `POST_PRECOMPACT_TOOL_CAP`     | 8_000                  | onToolCallFinish 预压后单工具大小上限                       |
+| `OUTPUT_RESERVED_TOKENS`       | 8_000                  | 每轮起手保留的输出预算                                      |
+| `PROTECTED_RECENT_ROUNDS`      | 1                      | Setup 阶段 round 替换候选跳过最近 N 个已完成轮次            |
+| `MESSAGES_PER_ROUND`           | 2                      | 一轮占 2 行 UIMessage（U+A）                                |
+| `TOOL_COMPACT_TARGET`          | 1_500                  | Tool compact 压缩工具目标 token 数                          |
+| `TOOL_COMPACT_MIN`             | 4_500                  | Tool compact 候选最小大小（3× target ROI 门槛）             |
+| `TOOL_TRUNCATE_BUDGET`         | 250                    | Tool compact hint.budget；体积守卫阈值 rawTokens ≥ × 1.2    |
+| `TOOL_PROTECT_RATIO`           | 0.3                    | Tool compact 体积保护：尾部工具在 `trigger × 此值` 之内免压 |
+| `TOOL_HARD_CEILING_RATIO`      | 0.5                    | Tool compact 硬顶：单工具 > `trigger × 此值` 强制进候选集   |
+| `TOOL_PRECOMPACT_THRESHOLD`    | 2_500                  | 单 tool precompact 触发阈值                                 |
+| `ROUND_SUMMARY_TARGET`         | 3_000                  | Round-summary 目标 token 数                                 |
+| `ROUND_TOOL_COMPACT_THRESHOLD` | 500                    | Round summary 内部工具大小守卫                              |
+| `TAIL_OFFLOAD_RATIO`           | 0.5                    | user-input offload 用户尾部文本 > `trigger × 此值` → 落盘   |
+| `OFFLOAD_DIR_ROUND`            | `conversation_history` | 沙箱完整轮次 dump 路径                                      |
+| `OFFLOAD_DIR_TOOL`             | `compacted_outputs`    | 沙箱工具 raw 和超长用户输入路径                             |
 
 ---
 
@@ -1119,7 +1126,6 @@ HITL 工具（`ask_user_question`、`confirm` 等）没有 `execute`；工具停
 
 ---
 
-
 ## 文件结构
 
 按"对象 × 阶段 × 动作"重组,目录路径本身表达"压什么 × 何时压":
@@ -1162,7 +1168,8 @@ HITL 工具（`ask_user_question`、`confirm` 等）没有 `execute`；工具停
     └── text.ts             # stringifyValue / truncateHead
 ```
 
-总计 ~24 个 ts 文件;按对象/阶段分目录后,未来新增格(如 user precompute、context setup 兜底)放进对应子目录即可,不需全局重组。
+总计 ~24 个 ts 文件;按对象/阶段分目录后,未来新增格(如 user precompute、context
+setup 兜底)放进对应子目录即可,不需全局重组。
 
 ### 入口签名
 

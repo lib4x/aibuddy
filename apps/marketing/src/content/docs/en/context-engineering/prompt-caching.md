@@ -319,8 +319,8 @@ threshold above is measured in **messages** (20 messages). One message typically
 has usually grown well past 20 blocks. A tighter proxy would kick in earlier at the cost of burning a breakpoint on
 short conversations where it isn't yet needed.
 
-The caller (`agent-round.ts`) threads the compaction epoch's `stablePrefixEnd` into the cache layer so Moves 4, 5,
-and 6 compose: the compactor produces a stable boundary, the cache layer anchors slot 2 on that exact position, and the
+The caller (`agent-round.ts`) threads the compaction epoch's `stablePrefixEnd` into the cache layer so Moves 4, 5, and 6
+compose: the compactor produces a stable boundary, the cache layer anchors slot 2 on that exact position, and the
 compacted prefix stays byte-identical across every step of the epoch.
 
 Telemetry: `applyCacheControl` emits `cache.breakpoints_placed` with `messagesCount`, `stablePrefixEnd`,

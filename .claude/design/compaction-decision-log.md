@@ -1,10 +1,9 @@
 # Compaction V4 设计:Decision Log + view_turn Escape Hatch
 
-> 状态:**Design Draft**(待 review,未实施)
-> 替代:[V3 Rolling Summary](./compaction-v3-rolling.md)(已 SUPERSEDED)
-> 目标:压缩**不让下游决策质量退化**,而非"保留信息"
-> 验收:Benchmark suite(M0)对比 outcome / turn count / repeat work / 失败重试,通过门槛才发布
-> 目标 release:M0-M5,~8.5 days(其中 M0 benchmark 2-3 days,实现 5-6 days)
+> 状态:**Design
+> Draft**(待 review,未实施) 替代:[V3 Rolling Summary](./compaction-v3-rolling.md)(已 SUPERSEDED) 目标:压缩**不让下游决策质量退化**,而非"保留信息" 验收:Benchmark
+> suite(M0)对比 outcome / turn count / repeat work / 失败重试,通过门槛才发布目标 release:M0-M5,~8.5 days(其中 M0
+> benchmark 2-3 days,实现 5-6 days)
 
 ---
 
@@ -16,25 +15,25 @@
 
 ### 1.1 跟 V3 的根本分歧
 
-| 维度 | V3 评估法 | V4 评估法 |
-|---|---|---|
-| 压缩"成功"的标准 | rolling 含 4 个结构化字段 | agent 决策 outcome 跟 raw baseline 差 ≤ 5% |
-| 评估对象 | 中间产物(摘要质量) | 下游行为(决策质量) |
-| 有 benchmark suite? | 提了但 open question | **M0 前置必做** |
-| 失败尝试如何保留? | prompt 寄望 LLM 记得 | first-class entry type,强制结构 |
-| Tier 3 heuristic 兜底 | 全字段都 generate,质量塌方但当 ready 用 | 只 generate 简单类型,标 confidence='low' |
+| 维度                  | V3 评估法                               | V4 评估法                                  |
+| --------------------- | --------------------------------------- | ------------------------------------------ |
+| 压缩"成功"的标准      | rolling 含 4 个结构化字段               | agent 决策 outcome 跟 raw baseline 差 ≤ 5% |
+| 评估对象              | 中间产物(摘要质量)                      | 下游行为(决策质量)                         |
+| 有 benchmark suite?   | 提了但 open question                    | **M0 前置必做**                            |
+| 失败尝试如何保留?     | prompt 寄望 LLM 记得                    | first-class entry type,强制结构            |
+| Tier 3 heuristic 兜底 | 全字段都 generate,质量塌方但当 ready 用 | 只 generate 简单类型,标 confidence='low'   |
 
 ### 1.2 决策类型 + 各自的关键上下文
 
 ReAct loop 里 agent 的实际决策类型,每种的 critical context 不同:
 
-| 决策 | 例子 | Critical context |
-|---|---|---|
-| Tactical | "下一步调哪个 tool?" | R_{n-1} raw + 当前 turn 已 tool calls |
-| Strategic | "这条路走不通,要不要换思路?" | **已尝试 + 已失败 + 失败原因** |
-| Recall | "之前查过这个文件吗?" | **已 read / grep 过的资源清单** |
-| Synthesis | "把 N 个 tool 结果组合出结论" | 相关 tool 的具体输出(可按需 view_turn 取回) |
-| Completion check | "任务完成了吗?" | **当前状态 vs 目标** |
+| 决策             | 例子                          | Critical context                            |
+| ---------------- | ----------------------------- | ------------------------------------------- |
+| Tactical         | "下一步调哪个 tool?"          | R\_{n-1} raw + 当前 turn 已 tool calls      |
+| Strategic        | "这条路走不通,要不要换思路?"  | **已尝试 + 已失败 + 失败原因**              |
+| Recall           | "之前查过这个文件吗?"         | **已 read / grep 过的资源清单**             |
+| Synthesis        | "把 N 个 tool 结果组合出结论" | 相关 tool 的具体输出(可按需 view_turn 取回) |
+| Completion check | "任务完成了吗?"               | **当前状态 vs 目标**                        |
 
 V4 把这些**显式落到 entry type**,而不是寄望 narrative 摘要"碰巧"覆盖。
 
@@ -87,12 +86,12 @@ Step-level 压缩(R_n 内 working set 管理):
 
 ### 2.2 两层保护(对决策的真正保护)
 
-| 层 | 对象 | 保护什么决策 | 实现 |
-|---|---|---|---|
-| Turn-level: R_{n-1} raw | 最近完成 turn | **Tactical**(紧邻上下文) | 结构性 raw(不可击穿) |
-| Step-level: S_{n-5} | 当前 turn 最近 5 tools | **Tactical**(本步推理依赖) | 配置化保护(可击穿,last resort) |
-| **(新)Decision Log** | 跨 turn 累积知识 | **Strategic / Recall / Completion** | typed append-only entries |
-| **(新)view_turn 工具** | 任意历史 turn raw | **Synthesis**(需要精确数值时) | escape hatch |
+| 层                       | 对象                   | 保护什么决策                        | 实现                           |
+| ------------------------ | ---------------------- | ----------------------------------- | ------------------------------ |
+| Turn-level: R\_{n-1} raw | 最近完成 turn          | **Tactical**(紧邻上下文)            | 结构性 raw(不可击穿)           |
+| Step-level: S\_{n-5}     | 当前 turn 最近 5 tools | **Tactical**(本步推理依赖)          | 配置化保护(可击穿,last resort) |
+| **(新)Decision Log**     | 跨 turn 累积知识       | **Strategic / Recall / Completion** | typed append-only entries      |
+| **(新)view_turn 工具**   | 任意历史 turn raw      | **Synthesis**(需要精确数值时)       | escape hatch                   |
 
 ---
 
@@ -104,16 +103,17 @@ Step-level 压缩(R_n 内 working set 管理):
 
 ```typescript
 type EntryType =
-  | "fact"              // 不变事实("Auth 在 /src/auth.ts,基于 OAuth")
-  | "constraint"        // 必须遵守("rate limit 100 req/min")
-  | "approach_success"  // 成功路径("用 token-bucket 实现")
-  | "approach_failure"  // 失败路径("尝试 middleware,因 CORS 失败")   ⭐ first-class
-  | "state_change"      // 状态突变("/lib/limiter.ts 已创建")
-  | "goal_update"       // 目标演化("用户改要 200 req/min")
+  | "fact" // 不变事实("Auth 在 /src/auth.ts,基于 OAuth")
+  | "constraint" // 必须遵守("rate limit 100 req/min")
+  | "approach_success" // 成功路径("用 token-bucket 实现")
+  | "approach_failure" // 失败路径("尝试 middleware,因 CORS 失败")   ⭐ first-class
+  | "state_change" // 状态突变("/lib/limiter.ts 已创建")
+  | "goal_update" // 目标演化("用户改要 200 req/min")
   | "resource_touched"; // 已访问的资源("read /src/auth.ts:1-100")  ⭐ first-class
 ```
 
 `approach_failure` 和 `resource_touched` 是 first-class type:
+
 - 前者防"重蹈失败"决策错误
 - 后者防"重复探索"决策错误
 
@@ -124,6 +124,7 @@ V3 把这两类信息留给 narrative 摘要的"prompt 工程",V4 强制结构�
 **Anchor = 一条 entry 的来源 turn 的 assistant id**。
 
 承担:
+
 - **Provenance**:这条 entry 是从哪个 turn extract 出来的
 - **Recall hook**:agent 看到 `(turn R_5 → view_turn(a5_id))` 可以追回 raw
 - **Idempotency**:`(task_id, assistant_id)` 唯一约束 extraction job 不重跑
@@ -153,6 +154,7 @@ const viewTurnTool = tool({
 ```
 
 **关键设计**:
+
 - Agent **自主**判断需要,不依赖 placeholder 暗示
 - decision context 段里明确告诉 agent 哪些 turn 可 view
 - `view_*` 跟 `view_skill` 同 pattern,reader 一眼知道是"取已存内容"
@@ -181,17 +183,20 @@ const viewTurnTool = tool({
    └────────────────────────┘       └────────────────────────┘
 ```
 
-**MVP 只实现 task 三张表**。Chat 版本是 future work(M6+),只需新增三张同结构的 `chat_*` 表 + 新 repo 实现,共享 logic 层零改动。
+**MVP 只实现 task 三张表**。Chat 版本是 future work(M6+),只需新增三张同结构的 `chat_*`
+表 + 新 repo 实现,共享 logic 层零改动。
 
 ### 4.1 `task_compaction`(数据,append-only compacted context entries)
 
-> 表名走 **umbrella(compaction)** 而非 **strategy(decision)** 命名 —— schema 是 long-lived API surface,strategy 可能随版本演化(V4 是 decision-log,未来可能换形态),表名锁在 umbrella 上让 strategy 演化只动 JSONB shape + TS 类型,DB 稳定。当前 strategy 下,`content` JSONB 是 CompactionEntry 形态。
+> 表名走 **umbrella(compaction)** 而非 **strategy(decision)** 命名 —— schema 是 long-lived API
+> surface,strategy 可能随版本演化(V4 是 decision-log,未来可能换形态),表名锁在 umbrella 上让 strategy 演化只动 JSONB
+> shape + TS 类型,DB 稳定。当前 strategy 下,`content` JSONB 是 CompactionEntry 形态。
 
 ```sql
 CREATE TABLE task_compaction (
   entry_id              BIGSERIAL PRIMARY KEY,
   task_id               TEXT NOT NULL REFERENCES task(id) ON DELETE CASCADE,
-  
+
   entry_type            TEXT NOT NULL CHECK (entry_type IN (
                           'fact','constraint','approach_success',
                           'approach_failure','state_change','goal_update',
@@ -200,11 +205,11 @@ CREATE TABLE task_compaction (
   content               JSONB NOT NULL,
   confidence            TEXT NOT NULL DEFAULT 'high'
                         CHECK (confidence IN ('high','low')),
-  
+
   -- Provenance:来源 turn 的 assistant message id
   assistant_id          TEXT NOT NULL,
   added_at              TIMESTAMPTZ NOT NULL DEFAULT now(),
-  
+
   -- Supersession(显式失效)
   superseded_by_entry_id BIGINT REFERENCES task_compaction(entry_id),
   superseded_at          TIMESTAMPTZ,
@@ -230,20 +235,20 @@ CREATE INDEX idx_task_compaction_by_type
 CREATE TABLE task_compaction_log (
   task_id           TEXT NOT NULL REFERENCES task(id) ON DELETE CASCADE,
   assistant_id      TEXT NOT NULL,                  -- 处理哪个 turn 的 extraction
-  
+
   status            TEXT NOT NULL CHECK (status IN ('pending','processing','ready','failed')),
   fallback_tier     TEXT CHECK (fallback_tier IN ('primary','fallback','heuristic')),
-  
+
   enqueued_at       TIMESTAMPTZ NOT NULL DEFAULT now(),
   processing_at     TIMESTAMPTZ,
   completed_at      TIMESTAMPTZ,
   attempt_count     INTEGER NOT NULL DEFAULT 0,
   error             TEXT,
-  
+
   -- 产出统计(运维可观测)
   entries_added       INTEGER,
   entries_superseded  INTEGER,
-  
+
   PRIMARY KEY (task_id, assistant_id)
 );
 
@@ -263,12 +268,12 @@ step-level 压缩**事件审计**。**append-only,选择性记录关键 phase**,
 CREATE TABLE task_tool_compaction (
   event_id              BIGSERIAL PRIMARY KEY,
   task_id               TEXT NOT NULL REFERENCES task(id) ON DELETE CASCADE,
-  
+
   -- 压缩对象
   tool_call_id          TEXT NOT NULL,
   tool_name             TEXT NOT NULL,
   assistant_id          TEXT,                       -- 发生在哪个 turn 内(in-flight 时可能 null)
-  
+
   -- 压缩动作
   phase                 TEXT NOT NULL CHECK (phase IN (
                           'phase3_lazy_compact',    -- step-time LLM 补压
@@ -277,16 +282,16 @@ CREATE TABLE task_tool_compaction (
                           'supersession'            -- 资源去重
                         )),
   fallback_tier         TEXT CHECK (fallback_tier IN ('primary','fallback','heuristic')),
-  
+
   -- 度量(因 phase 而异)
   raw_token_count       INTEGER,
   compacted_token_count INTEGER,
-  
+
   -- 跟 ToolDataStore 的连接
   offload_ref           TEXT,                       -- 沙箱 path 或 db URI
-  
+
   occurred_at           TIMESTAMPTZ NOT NULL DEFAULT now(),
-  
+
   -- Idempotency:同 tool 同 phase 不重复
   UNIQUE (task_id, tool_call_id, phase)
 );
@@ -302,7 +307,9 @@ CREATE INDEX idx_task_tool_compaction_by_phase
 ```
 
 **选择性记录原则**:
-- ✓ 记录:`phase3_lazy_compact`(critical path LLM 调用) / `phase5a_drop` / `phase5b_breach` / `supersession`(信息损失 / dedupe 事件)
+
+- ✓ 记录:`phase3_lazy_compact`(critical path LLM 调用) / `phase5a_drop` / `phase5b_breach` / `supersession`(信息损失 /
+  dedupe 事件)
 - ✗ 不记:`precompact`(eager,常规,日志足够) / `phase1_5_promote`(只移动不损失)
 - **核心**:**audit 信号密度**(罕见 + 信息损失大的事件值得入库,routine 走日志)
 
@@ -322,15 +329,18 @@ task_compaction_log    ────────  task_compaction
 task_tool_compaction                        |
   (compaction events)                  |
         │                              |
-        │ assistant_id ─── 同 turn id 关联(各表独立) 
+        │ assistant_id ─── 同 turn id 关联(各表独立)
 ```
 
 **三表互不加 FK** —— 沿用 4 条理由(同 V3 doc 描述,这里收一下):
 
-1. **Lifecycle 不同**:`task_compaction`/`task_tool_compaction` 永久(CASCADE on task delete);`task_compaction_log` 是 process 元数据,**可单独 TTL cleanup**
-2. **Hot/cold path 不同**:`task_compaction` 每次 prefix build 都读(🔥);`task_compaction_log` 只 worker + ops 看(❄️);`task_tool_compaction` 仅 ops dashboard / debug(❄️)
+1. **Lifecycle 不同**:`task_compaction`/`task_tool_compaction` 永久(CASCADE on task delete);`task_compaction_log`
+   是 process 元数据,**可单独 TTL cleanup**
+2. **Hot/cold path 不同**:`task_compaction` 每次 prefix build 都读(🔥);`task_compaction_log` 只 worker +
+   ops 看(❄️);`task_tool_compaction` 仅 ops dashboard / debug(❄️)
 3. **Schema 演化轴不同**:数据 / process / audit 各自有独立增改演化
-4. **应用层 single writer + 事务一致性**:`processExtractionJob` 单事务写 decision + log;`dropTools` 单事务写 decision(可能)+ compaction event
+4. **应用层 single writer + 事务一致性**:`processExtractionJob` 单事务写 decision + log;`dropTools`
+   单事务写 decision(可能)+ compaction event
 
 **跨表 JOIN 只在 ops / debug 路径上发生**(via `assistant_id` 关联):
 
@@ -358,7 +368,7 @@ export interface CompactionEntry {
   entryType: EntryType;
   content: EntryContent;
   confidence: "high" | "low";
-  assistantId: string;                        // ← 简化,去 addedAt_ 前缀
+  assistantId: string; // ← 简化,去 addedAt_ 前缀
   addedAt: Date;
   supersededByEntryId: number | null;
   supersededAt: Date | null;
@@ -368,7 +378,7 @@ export interface CompactionEntry {
 // Extraction job 状态行
 export interface ExtractionRow {
   taskId: string;
-  assistantId: string;                        // ← 简化,去 for_ 前缀
+  assistantId: string; // ← 简化,去 for_ 前缀
   status: "pending" | "processing" | "ready" | "failed";
   fallbackTier: "primary" | "fallback" | "heuristic" | null;
   enqueuedAt: Date;
@@ -445,7 +455,7 @@ export interface CompactionRepo {
     taskId: string,
     supersessions: { entryId: number; byEntryId: number; reason?: string }[],
   ): Promise<void>;
-  
+
   // view_turn 用
   getTurnMessages(taskId: string, assistantId: string): Promise<ZapvolMessage[] | null>;
 }
@@ -496,11 +506,11 @@ export function createTaskToolCompactionRepo(db): CompactionAuditRepo {
 ```typescript
 export interface CompactionDeps {
   taskId: string;
-  
+
   compactionRepo: CompactionRepo;
   extractionJobRepo: ExtractionJobRepo;
   compactionAuditRepo: CompactionAuditRepo;
-  
+
   // ... 其它字段(toolDataStore / logger / createModel / etc.)
 }
 ```
@@ -519,7 +529,7 @@ const compactionDeps = createCompactionDeps({
 
 // Chat 路径(future M6+,接口相同)
 const compactionDeps = createCompactionDeps({
-  taskId: chatId,  // 这里参数名可重命名为更通用,e.g. scopeId
+  taskId: chatId, // 这里参数名可重命名为更通用,e.g. scopeId
   compactionRepo: createChatCompactionRepo(db),
   extractionJobRepo: createChatCompactionLogRepo(db),
   compactionAuditRepo: createChatToolCompactionRepo(db),
@@ -528,17 +538,18 @@ const compactionDeps = createCompactionDeps({
 
 ### 4.7 删除的字段 / 类型(跟 V2/V3 对比)
 
-| 删除项 | 原用途 | V4 替代 |
-|---|---|---|
-| `task_message.compaction` 列 | per-turn Compaction | `task_compaction`(entry-level) |
-| `task_rolling_summary`(V3 提议过) | rolling narrative | 不要 —— V4 没有 rolling 概念 |
-| `task.metadata.prevTurn` | 跨轮 tool 接力 | 不需要(R_{n-1} raw 在 messages 里) |
-| `task.metadata.compactBoundary` + `compact_boundary` meta message | turn replace 边界 | 不需要(decision log 没"边界") |
-| `Compaction` 类型 | per-turn 摘要 | 删 |
-| `TurnReplacement` 类型 | turn-level swap 单元 | 删 |
-| Phase 4 / 4.5 | turn replace | 删(decision log 已处理 turn-level) |
+| 删除项                                                            | 原用途               | V4 替代                             |
+| ----------------------------------------------------------------- | -------------------- | ----------------------------------- |
+| `task_message.compaction` 列                                      | per-turn Compaction  | `task_compaction`(entry-level)      |
+| `task_rolling_summary`(V3 提议过)                                 | rolling narrative    | 不要 —— V4 没有 rolling 概念        |
+| `task.metadata.prevTurn`                                          | 跨轮 tool 接力       | 不需要(R\_{n-1} raw 在 messages 里) |
+| `task.metadata.compactBoundary` + `compact_boundary` meta message | turn replace 边界    | 不需要(decision log 没"边界")       |
+| `Compaction` 类型                                                 | per-turn 摘要        | 删                                  |
+| `TurnReplacement` 类型                                            | turn-level swap 单元 | 删                                  |
+| Phase 4 / 4.5                                                     | turn replace         | 删(decision log 已处理 turn-level)  |
 
 **保留**:
+
 - `task.metadata.inFlightTurn.toolCompactions`(HITL pause step-level 续命)
 - `ToolDataStore`(raw 沙箱)
 - Tool precompact / promote / drop(step-level,P1-P11 fixes 不动;现在加 audit event 写入 `task_tool_compaction`)
@@ -553,13 +564,17 @@ const compactionDeps = createCompactionDeps({
 Turn N 结束 → onFinish background job 入队:
 
 ```typescript
-jobQueue.enqueue("compaction.extract", {
-  taskId,
-  assistantId: completedTurn.assistant.id,
-}, {
-  groupId: `task:${taskId}`,  // 同 task 串行
-  fifoOrder: true,
-});
+jobQueue.enqueue(
+  "compaction.extract",
+  {
+    taskId,
+    assistantId: completedTurn.assistant.id,
+  },
+  {
+    groupId: `task:${taskId}`, // 同 task 串行
+    fifoOrder: true,
+  },
+);
 ```
 
 ### 5.2 Extraction LLM Pipeline
@@ -572,16 +587,16 @@ async function extractCompactionEntries(
   newTurn: Turn,
   deps: CompactionDeps,
 ): Promise<ExtractionResult> {
-  const safeTurn = sanitizeForLLM(newTurn);  // 防 JSON.stringify 抛错(沿用 V3)
-  
+  const safeTurn = sanitizeForLLM(newTurn); // 防 JSON.stringify 抛错(沿用 V3)
+
   // Tier 1: primary LLM
   const t1 = await tryExtractLLM(deps.compactionModelId, prevActiveEntries, safeTurn);
   if (t1) return { ...t1, fallbackTier: "primary" };
-  
+
   // Tier 2: fallback model
   const t2 = await tryExtractLLM(deps.compactionFallbackModelId, prevActiveEntries, safeTurn);
   if (t2) return { ...t2, fallbackTier: "fallback" };
-  
+
   // Tier 3: heuristic(只 extract 简单类型 + confidence='low')
   return { ...extractHeuristic(newTurn), fallbackTier: "heuristic" };
 }
@@ -594,13 +609,13 @@ async function extractCompactionEntries(
 ```typescript
 function extractHeuristic(turn: Turn): ExtractionResult {
   const adds: NewEntry[] = [];
-  
+
   // 1. resource_touched ── 纯结构提取,高准确
   for (const part of turn.assistant.parts) {
     if (isToolUIPart(part) && part.toolName === "read_file") {
       adds.push({
         entryType: "resource_touched",
-        confidence: "low",  // 标低置信
+        confidence: "low", // 标低置信
         content: {
           resourceType: "file",
           identifier: extractPath(part.input),
@@ -611,16 +626,17 @@ function extractHeuristic(turn: Turn): ExtractionResult {
     }
     // ... ls / grep / glob 同模式
   }
-  
+
   // 2. approach_success ── 仅当 tool call 全部 success-tier(无 errors)时记录"完成了 N tool calls"
   //    不 extract approach_failure(失败的 reason 需要语义理解,heuristic 做不来)
   //    不 extract fact / constraint(需要 LLM 抽象)
-  
+
   return { add: adds, supersede: [] };
 }
 ```
 
-**关键**:Tier 3 产物**只补 resource_touched**(防重复 grep / read),其它字段宁可不写 —— Tier 1/2 恢复后下次 extraction 可以补全。
+**关键**:Tier 3 产物**只补 resource_touched**(防重复 grep / read),其它字段宁可不写 —— Tier
+1/2 恢复后下次 extraction 可以补全。
 
 ### 5.4 Supersession Detection
 
@@ -635,6 +651,7 @@ interface ExtractionResult {
 ```
 
 典型 supersession 场景:
+
 - `goal_update` 新 entry 覆盖旧 goal_update(用户改了需求)
 - `approach_failure` 旧 entry 被 `approach_success` 新 entry 解决(同 problem 后来跑通了)
 - `fact` 被新 `fact` 覆盖(原以为 X,实测发现 Y)
@@ -660,7 +677,7 @@ CRITICAL RULES:
   This prevents re-exploration.
 - Be precise. Statements should be verifiable, not inferred.
 - Brevity. State changes succinctly; don't narrate.
-- For supersession: only mark when there's an EXPLICIT contradiction or 
+- For supersession: only mark when there's an EXPLICIT contradiction or
   replacement (e.g., user changed goal, an approach previously failed now works).
 
 Output format:
@@ -676,8 +693,8 @@ Output format:
 async function processExtractionJob(taskId, assistantId, deps) {
   // 1. 抢锁:UNIQUE (task_id, assistant_id) 约束 + ON CONFLICT DO NOTHING
   const row = await extractionJobRepo.upsertJob(taskId, assistantId);
-  if (row.status === "ready") return;  // 已完成
-  
+  if (row.status === "ready") return; // 已完成
+
   // 2. Ordering check:prev turn 的 extraction 必须先 ready
   const expectedPrevAssistantId = await findPrevAssistantId(taskId, assistantId);
   if (expectedPrevAssistantId) {
@@ -689,13 +706,13 @@ async function processExtractionJob(taskId, assistantId, deps) {
       return;
     }
   }
-  
+
   // 3. 标记 processing + 运行 extraction
   await extractionJobRepo.markProcessing(row);
   const prevActive = await compactionRepo.findActiveEntries(taskId);
   const turn = await compactionRepo.getTurnMessages(taskId, assistantId);
   const result = await extractCompactionEntries(taskId, assistantId, prevActive, turn, deps);
-  
+
   // 4. 单事务:append entries + supersession + mark ready
   await db.transaction(async () => {
     await compactionRepo.appendEntries(taskId, result.newEntries);
@@ -719,57 +736,55 @@ export async function buildLoopInput(
 ): Promise<LoopInput> {
   // 1. Decision context(从 active entries 渲染)
   const activeEntries = await decisionLogRepo.findActiveEntries(deps.taskId);
-  const decisionContext = activeEntries.length > 0
-    ? formatDecisionContext(activeEntries)
-    : null;
-  
+  const decisionContext = activeEntries.length > 0 ? formatDecisionContext(activeEntries) : null;
+
   // 2. R_{n-1} raw + R_n in-progress 切分
   const { recentTurns, currentTurn } = splitRecentAndCurrent(messages);
-  
+
   // 3. user-input offload(超大粘贴文本)沿用现有逻辑
   const offloadedTurns = await offloadHugeUserTexts([...recentTurns, ...currentTurn], deps);
-  
+
   const modelMessages = await toModelMessages([
     ...(decisionContext ? [buildDecisionContextUIMessage(decisionContext)] : []),
     ...offloadedTurns,
   ]);
-  
+
   return { modelMessages };
 }
 ```
 
-`historicalMessages`(R_{n-2} 及更老)**完全不进 prefix** —— agent 需要时走 `view_turn` 工具。
+`historicalMessages`(R\_{n-2} 及更老)**完全不进 prefix** —— agent 需要时走 `view_turn` 工具。
 
 ### 6.2 formatDecisionContext
 
 ```typescript
 export function formatDecisionContext(entries: CompactionEntry[]): string {
-  const grouped = groupBy(entries, e => e.entryType);
-  
+  const grouped = groupBy(entries, (e) => e.entryType);
+
   const sections: string[] = [];
-  
+
   // ## Goal
   const goal = grouped.goal_update?.[grouped.goal_update.length - 1];
   if (goal) sections.push(formatGoalSection(goal));
-  
+
   // ## Current State
   if (grouped.state_change?.length) sections.push(formatStateSection(grouped.state_change));
-  
+
   // ## Knowledge
   if (grouped.fact?.length || grouped.constraint?.length) {
     sections.push(formatKnowledgeSection(grouped.fact, grouped.constraint));
   }
-  
+
   // ## Approaches
   if (grouped.approach_success?.length || grouped.approach_failure?.length) {
     sections.push(formatApproachesSection(grouped.approach_success, grouped.approach_failure));
   }
-  
+
   // ## Resources Already Examined
   if (grouped.resource_touched?.length) {
     sections.push(formatResourcesSection(grouped.resource_touched));
   }
-  
+
   return sections.join("\n\n");
 }
 ```
@@ -782,19 +797,19 @@ export function formatDecisionContext(entries: CompactionEntry[]): string {
 
 ### 7.1 保留 / 删除的 Phase
 
-| Phase | 行为 | 改动 |
-|---|---|---|
-| Phase 0 fast path | 无 state + 未超 → 透传 raw | 无 |
-| Phase 1 replay | 套用 appliedByCallId | 无 |
-| Phase 1.5 promote | pending → applied | 无 |
-| Phase 2 budget check | estimate tokens | 无 |
-| Phase 3 lazy compactTools | 预算紧补压 | `collectToolPartRefs` 加 S_{n-5} 排除 |
-| **Phase 4 / 4.5** | turn replace | **删除**(decision log 已处理 turn-level) |
-| **Phase 5a drop** | drop 非保护工具最远 | 候选用 S_{n-5} 切分 |
-| **Phase 5b breach** ⭐ | 击穿 S_{n-5},last resort | **新增**(Phase 5b WARN log,不发 reminder) |
-| Phase 6 throw | ContextLengthError | 无 |
+| Phase                     | 行为                       | 改动                                      |
+| ------------------------- | -------------------------- | ----------------------------------------- |
+| Phase 0 fast path         | 无 state + 未超 → 透传 raw | 无                                        |
+| Phase 1 replay            | 套用 appliedByCallId       | 无                                        |
+| Phase 1.5 promote         | pending → applied          | 无                                        |
+| Phase 2 budget check      | estimate tokens            | 无                                        |
+| Phase 3 lazy compactTools | 预算紧补压                 | `collectToolPartRefs` 加 S\_{n-5} 排除    |
+| **Phase 4 / 4.5**         | turn replace               | **删除**(decision log 已处理 turn-level)  |
+| **Phase 5a drop**         | drop 非保护工具最远        | 候选用 S\_{n-5} 切分                      |
+| **Phase 5b breach** ⭐    | 击穿 S\_{n-5},last resort  | **新增**(Phase 5b WARN log,不发 reminder) |
+| Phase 6 throw             | ContextLengthError         | 无                                        |
 
-### 7.2 S_{n-5} 配置化
+### 7.2 S\_{n-5} 配置化
 
 ```typescript
 // compaction/config.ts
@@ -810,7 +825,9 @@ export interface CompactionDeps {
 
 ### 7.3 Phase 5b breach(沿用 V3 设计)
 
-`collectToolPartRefs` 返回 `{ droppable, protected }` 两段。dropTools 先 5a(drop droppable from oldest)→ 5b(breach protected from oldest)。击穿仅 `log.warn("compaction.s_recent_breach", ...)`,**不发 agent reminder**(已发生事实,prefix placeholder 自带信号)。
+`collectToolPartRefs` 返回 `{ droppable, protected }` 两段。dropTools 先 5a(drop droppable from oldest)→ 5b(breach
+protected from oldest)。击穿仅 `log.warn("compaction.s_recent_breach", ...)`,**不发 agent reminder**(已发生事实,prefix
+placeholder 自带信号)。
 
 ---
 
@@ -860,44 +877,46 @@ extractCompactionEntries(
 └─────────────────────────────────────────────────────┘
 ```
 
-调用方(`run-agent-loop.ts`)按 conversation scope 在 composition root 选 repo 实现注入到 `CompactionDeps`。Logic 层不知道也不关心后面是 PG/SQLite/task/chat。
+调用方(`run-agent-loop.ts`)按 conversation scope 在 composition root 选 repo 实现注入到
+`CompactionDeps`。Logic 层不知道也不关心后面是 PG/SQLite/task/chat。
 
 ### 8.3 命名修订(对比 V3)
 
-| V3 命名 | V4 命名 | 理由 |
-|---|---|---|
-| `recall_raw_turn` (agent tool) | **`view_turn`** | 对齐 `view_skill`;去 `recall`/`raw` 冗余 |
-| `task_rolling_summary` (table) | **`task_compaction`** | DB 走 umbrella(compaction)而非 strategy(decision)命名;schema 锁在子系统层,strategy 可随版本演化 |
-| `task_decision` (中间方案) | **`task_compaction`** | 同上:DB 是 long-lived API surface,**TS 仍叫 `CompactionEntry`** —— 层分离 |
-| `task_decision_log` (中间方案) | **`task_compaction_log`** | 同上;process metadata 也属 compaction 范畴 |
-| 新增 audit 表 | **`task_tool_compaction`** | 选择性记录 step-level 压缩事件(Phase 3/5a/5b/supersession),routine 走日志 |
-| `getRawTurnMessages` (service method) | **`getTurnMessages`** | "raw" 是默认形态,不写在名字里 |
-| `foldTurnIntoRolling` (function) | `extractCompactionEntries` | V4 不 fold,而是 extract typed entries |
-| `RollingSummary` (type) | **`CompactionEntry[]`** | 多条 entry 不是单 summary;去 `Log` 冗余 |
-| `added_at_assistant_id` / `for_assistant_id` (column) | **`assistant_id`** | 表名 + COMMENT 已经表意,字段名只保留语义噪音;统一为 `assistant_id` |
-| `DecisionLogEntry` (TS type) | **`CompactionEntry`** | 同上,去 `Log` 冗余 |
-| `addedAtAssistantId` (TS field) | **`assistantId`** | 同上 |
+| V3 命名                                               | V4 命名                    | 理由                                                                                            |
+| ----------------------------------------------------- | -------------------------- | ----------------------------------------------------------------------------------------------- |
+| `recall_raw_turn` (agent tool)                        | **`view_turn`**            | 对齐 `view_skill`;去 `recall`/`raw` 冗余                                                        |
+| `task_rolling_summary` (table)                        | **`task_compaction`**      | DB 走 umbrella(compaction)而非 strategy(decision)命名;schema 锁在子系统层,strategy 可随版本演化 |
+| `task_decision` (中间方案)                            | **`task_compaction`**      | 同上:DB 是 long-lived API surface,**TS 仍叫 `CompactionEntry`** —— 层分离                       |
+| `task_decision_log` (中间方案)                        | **`task_compaction_log`**  | 同上;process metadata 也属 compaction 范畴                                                      |
+| 新增 audit 表                                         | **`task_tool_compaction`** | 选择性记录 step-level 压缩事件(Phase 3/5a/5b/supersession),routine 走日志                       |
+| `getRawTurnMessages` (service method)                 | **`getTurnMessages`**      | "raw" 是默认形态,不写在名字里                                                                   |
+| `foldTurnIntoRolling` (function)                      | `extractCompactionEntries` | V4 不 fold,而是 extract typed entries                                                           |
+| `RollingSummary` (type)                               | **`CompactionEntry[]`**    | 多条 entry 不是单 summary;去 `Log` 冗余                                                         |
+| `added_at_assistant_id` / `for_assistant_id` (column) | **`assistant_id`**         | 表名 + COMMENT 已经表意,字段名只保留语义噪音;统一为 `assistant_id`                              |
+| `DecisionLogEntry` (TS type)                          | **`CompactionEntry`**      | 同上,去 `Log` 冗余                                                                              |
+| `addedAtAssistantId` (TS field)                       | **`assistantId`**          | 同上                                                                                            |
 
 ---
 
 ## 9. 配置
 
-| 配置项 | 默认 | 来源 |
-|---|---|---|
-| `PROTECTED_RECENT_TOOLS` | 5 | `CompactionDeps.protectedRecentTools` 注入 |
-| `compactionModelId` | tier | 现有 |
-| `compactionFallbackModelId` | tier | 现有 |
-| extraction 触发频率 | 每 turn 末(不可配) | 设计选择 |
-| Decision context cap | active entries > 80 触发 consolidation | 见 §15 Q2 |
+| 配置项                      | 默认                                   | 来源                                       |
+| --------------------------- | -------------------------------------- | ------------------------------------------ |
+| `PROTECTED_RECENT_TOOLS`    | 5                                      | `CompactionDeps.protectedRecentTools` 注入 |
+| `compactionModelId`         | tier                                   | 现有                                       |
+| `compactionFallbackModelId` | tier                                   | 现有                                       |
+| extraction 触发频率         | 每 turn 末(不可配)                     | 设计选择                                   |
+| Decision context cap        | active entries > 80 触发 consolidation | 见 §15 Q2                                  |
 
 ---
 
 ## 10. HITL Pause 兼容
 
 V4 的 decision log 跟 HITL pause 是**正交关注点**:
+
 - decision log 在 onFinish 后台 extract,只跟"已完成 turn"打交道
 - HITL pause 发生时 R_n 还在 in-progress,extraction 也还没跑
-- resume 时直接读 active entries(可能 fold 进 R_{n-1} 也可能没,fallback 都自愈)
+- resume 时直接读 active entries(可能 fold 进 R\_{n-1} 也可能没,fallback 都自愈)
 
 **不需要新增持久化字段**。`task.metadata.inFlightTurn` 保留作 step-level tool 状态续命。
 
@@ -907,13 +926,13 @@ V4 的 decision log 跟 HITL pause 是**正交关注点**:
 
 ### 11.1 失败分类(沿用 V3)
 
-| 类型 | 责任方 | 处理 |
-|---|---|---|
-| LLM API 5xx / 超时 | 外部 | 三层 fallback chain |
-| Schema 校验失败 | 外部 + prompt | 同上,log warn 含原文 |
-| JSON.stringify 抛错(循环引用 / BigInt) | **代码 bug** | `sanitizeForLLM` 预处理 |
-| Heuristic 抛错 | **代码 bug** | 修代码 + 单测覆盖 |
-| 基础设施(OOM / 进程死) | 运维 | Job queue 重试 |
+| 类型                                   | 责任方        | 处理                    |
+| -------------------------------------- | ------------- | ----------------------- |
+| LLM API 5xx / 超时                     | 外部          | 三层 fallback chain     |
+| Schema 校验失败                        | 外部 + prompt | 同上,log warn 含原文    |
+| JSON.stringify 抛错(循环引用 / BigInt) | **代码 bug**  | `sanitizeForLLM` 预处理 |
+| Heuristic 抛错                         | **代码 bug**  | 修代码 + 单测覆盖       |
+| 基础设施(OOM / 进程死)                 | 运维          | Job queue 重试          |
 
 ### 11.2 不变量
 
@@ -943,31 +962,31 @@ benchmark/compaction-quality/
 
 ### 12.2 三组对照
 
-| 对照 | 描述 |
-|---|---|
-| **A. Baseline** | 全 raw,无 compaction(理论决策上限) |
-| **B. V2 per-turn** | 现状 TurnReplacement(对比基线) |
-| **C. V4 decision log** | 本次设计 |
+| 对照                   | 描述                               |
+| ---------------------- | ---------------------------------- |
+| **A. Baseline**        | 全 raw,无 compaction(理论决策上限) |
+| **B. V2 per-turn**     | 现状 TurnReplacement(对比基线)     |
+| **C. V4 decision log** | 本次设计                           |
 
 ### 12.3 指标
 
 ```typescript
 interface QualityMetrics {
   // Outcome
-  outcomeCorrect: boolean;           // ground truth 达成
+  outcomeCorrect: boolean; // ground truth 达成
   turnsToCompletion: number;
   totalTokens: number;
   totalCost: number;
-  
+
   // 决策质量代理
-  repeatToolCalls: number;            // 同 resourceKey 重复调用次数
-  retriedFailedApproaches: number;   // 检测 approach_failure 已记录的方案再次尝试
-  recallToolUsage: number;            // view_turn 使用次数
-  contextLengthErrors: number;        // Phase 6 throw
-  
+  repeatToolCalls: number; // 同 resourceKey 重复调用次数
+  retriedFailedApproaches: number; // 检测 approach_failure 已记录的方案再次尝试
+  recallToolUsage: number; // view_turn 使用次数
+  contextLengthErrors: number; // Phase 6 throw
+
   // 效率
   prefixTokensAvg: number;
-  decisionContextTokens: number;     // V4 独有
+  decisionContextTokens: number; // V4 独有
 }
 ```
 
@@ -996,18 +1015,22 @@ ops dashboard:
 ## 13. 迁移计划
 
 ### M0:Benchmark Suite(2-3 days,⭐ 前置)
+
 - 选 / 编 5-10 个 multi-turn 任务
 - ground truth + 自动评分脚本
 - 跑 V2 baseline 数据收集
 
 ### M1:Schema + Type(1 day,task-only)
+
 - `task_compaction` + `task_compaction_log` + `task_tool_compaction` 三表 + Drizzle schema
 - `CompactionEntry` / `ExtractionRow` / `CompactionEvent` types + per-type content schemas in `@zapvol/common`
 - Shared `CompactionRepo` / `ExtractionJobRepo` / `CompactionAuditRepo` 接口 in `@zapvol/backend`
-- Drizzle mapper + 三个 task-scoped repo(`createTaskCompactionRepo` / `createTaskCompactionLogRepo` / `createTaskToolCompactionRepo`)
+- Drizzle mapper + 三个 task-scoped repo(`createTaskCompactionRepo` / `createTaskCompactionLogRepo` /
+  `createTaskToolCompactionRepo`)
 - Mig SQL 文件(server PG + desktop SQLite 各一份)
 
 ### M2:Extraction Job(2-3 days)
+
 - `extractCompactionEntries` LLM 函数(依赖 `CompactionRepo` 接口,不知道底层是 task 还是 chat)
 - 三层 fallback chain + sanitize helper + 限制版 heuristic
 - onFinish 入队 `compaction.extract` job
@@ -1015,11 +1038,13 @@ ops dashboard:
 - 单测:每个 entry_type 各覆盖 + supersession 检测
 
 ### M3:Prefix Builder(1 day)
+
 - `formatDecisionContext` 渲染(纯函数,scope-agnostic)
-- `buildLoopInput` 改用 decision context + R_{n-1} raw
+- `buildLoopInput` 改用 decision context + R\_{n-1} raw
 - Feature flag `COMPACTION_USE_DECISION_LOG=true|false`
 
-### M4:view_turn 工具 + S_{n-5} 改造 + Compaction audit 接入(1.5 day)
+### M4:view*turn 工具 + S*{n-5} 改造 + Compaction audit 接入(1.5 day)
+
 - `view_turn` tool 注册到 toolRegistry(走 `CompactionRepo.getTurnMessages`)
 - Prompt 模板告知 agent 用法
 - `collectToolPartRefs` 加 protectedN 参数
@@ -1028,12 +1053,14 @@ ops dashboard:
 - 删 `TOOL_PROTECT_RATIO` / `TOOL_HARD_CEILING_RATIO`
 
 ### M5:Benchmark 验证 + 切换(2 days)
+
 - 跑 benchmark suite,对比 V2 baseline
 - 验收门槛检查
 - 通过则 flag 默认 true + 删除 V2 代码(`TurnReplacement` / Phase 4-4.5 / prevTurn / `task_message.compaction` 列等)
 - 不通过则回炉调 prompt / entry schema / heuristic
 
 ### M6+:Chat 扩展(future work,**不在 MVP 范围**)
+
 - 新建 `chat_compaction` / `chat_compaction_log` / `chat_tool_compaction` 三张同结构表
 - 新建 `createChatCompactionRepo` / `createChatCompactionLogRepo` / `createChatToolCompactionRepo`
 - composition root 按 conversation scope wire 不同 repo —— **shared logic 层零改动**
@@ -1067,7 +1094,7 @@ ops dashboard:
 
 ### 14.2 集成测试(composition)
 
-- `buildLoopInput` —— decision context 存在 / 不存在 / R_{n-1} 切分
+- `buildLoopInput` —— decision context 存在 / 不存在 / R\_{n-1} 切分
 - `processExtractionJob` worker —— idempotency / ordering defer / stuck 兜底 / failed mark
 - `extractCompactionEntries` 端到端 —— mock LLM,验 entries delta 正确应用
 
@@ -1088,24 +1115,28 @@ ops dashboard:
 ### Q1: Entry type 体系够吗?
 
 7 种 entry type 覆盖了 §1.2 的 5 类决策。还有要加的吗?
+
 - `external_dependency`?(依赖外部服务版本)
 - `time_observation`?(测试慢 / API 慢)
 
 ### Q2: Decision context 体积控制
 
 active entries 没上限 → 长任务可能涨。机制:
+
 - 触发 consolidation LLM(merge 相似 facts / drop 边缘 entries)
 - 触发条件:active entries 数 > 80 或 prefix decision context > 5K tokens
 
 ### Q3: Supersession 准确性
 
 LLM 检测 supersession 难免出错。漏检 → active 中有矛盾。是否需要:
+
 - 定期一致性检查(consolidation 顺带做)
 - Agent prompt 告知"有矛盾时偏新"
 
 ### Q4: view_turn 使用上限
 
 `view_turn` 返回的 raw turn 可能极大。Agent 反复 recall → context 膨胀。
+
 - 是否限制每 turn 最多 N 次?
 - 是否对返回值做截断?(可能损失精度,违反"escape hatch 应给完整 raw"原则)
 
@@ -1124,6 +1155,7 @@ agent 看到能否正确使用?
 ### Q7: HITL 中 long pause + 多个 turn 拼装的 extraction
 
 如果 worker 因为 ordering check 一直 defer,等几个 turn 后 prev finally ready:
+
 - backlog 处理顺序是否有保障?
 - 是否需要 fast-path "catch up" extraction?
 
@@ -1131,15 +1163,15 @@ agent 看到能否正确使用?
 
 ## 16. 风险与缓解
 
-| 风险 | 影响 | 缓解 |
-|---|---|---|
-| **决策质量退化不可测** | 上线后 silent 退化 | M0 benchmark + 持续生产监控 |
-| Extraction LLM cost ↑ | 长会话 compaction 成本上升 | 主模型 prefix 节省抵消(预计净便宜) |
-| Heuristic Tier 3 质量差 | 长期 LLM 故障 → 低 confidence entries 累积 | 显式 `confidence='low'`,LLM 恢复后 reclassify |
-| Supersession 漏检 | active 中矛盾 entries | consolidation LLM 周期清理 |
-| view_turn 滥用 | context 膨胀 | prompt 引导 + 上限(Q4) |
-| Worker ordering 失败 | extraction backlog 堆积 | Job queue grouped sequential + worker check + stuck cleanup |
-| Feature flag 切换 risk | cache miss 集中 | 双轨期足够长,逐步 rollout |
+| 风险                    | 影响                                       | 缓解                                                        |
+| ----------------------- | ------------------------------------------ | ----------------------------------------------------------- |
+| **决策质量退化不可测**  | 上线后 silent 退化                         | M0 benchmark + 持续生产监控                                 |
+| Extraction LLM cost ↑   | 长会话 compaction 成本上升                 | 主模型 prefix 节省抵消(预计净便宜)                          |
+| Heuristic Tier 3 质量差 | 长期 LLM 故障 → 低 confidence entries 累积 | 显式 `confidence='low'`,LLM 恢复后 reclassify               |
+| Supersession 漏检       | active 中矛盾 entries                      | consolidation LLM 周期清理                                  |
+| view_turn 滥用          | context 膨胀                               | prompt 引导 + 上限(Q4)                                      |
+| Worker ordering 失败    | extraction backlog 堆积                    | Job queue grouped sequential + worker check + stuck cleanup |
+| Feature flag 切换 risk  | cache miss 集中                            | 双轨期足够长,逐步 rollout                                   |
 
 ---
 
@@ -1147,82 +1179,85 @@ agent 看到能否正确使用?
 
 ### 17.1 形态 / 评估
 
-| 决策点 | V4 选择 | 跟 V3 差异 |
-|---|---|---|
-| 压缩**目标** | 保护下游决策质量 | V3 是保护信息(proxy) |
-| 评估方式 | M0 benchmark suite + 验收门槛 | V3 没有验证闭环 |
-| 形态 | 多条 typed entry,append-only | V3 是单一 narrative |
-| `approach_failure` | first-class entry type,强制结构 | V3 寄望 prompt |
-| `resource_touched` | first-class entry type | V3 散落 narrative |
-| Supersession | 显式,带 audit | V3 implicit(rewrite) |
-| Heuristic Tier 3 | **只 extract 简单类型**,标 `confidence='low'` | V3 全字段兜底 |
-| Recall 机制 | **`view_turn` agent 工具** | V3 被动 placeholder |
-| R_{n-1} 保护 | 保留(tactical 关键) | 同 V3 |
-| S_{n-5} 保护 | 保留,默认 5,可配 | 同 V3 |
-| Phase 5b 击穿 | 不发 reminder,仅 log.warn + 写 audit | 同 V3 + audit 表 |
-| HITL pause | inFlightTurn 保留 | 同 V3 |
+| 决策点             | V4 选择                                       | 跟 V3 差异           |
+| ------------------ | --------------------------------------------- | -------------------- |
+| 压缩**目标**       | 保护下游决策质量                              | V3 是保护信息(proxy) |
+| 评估方式           | M0 benchmark suite + 验收门槛                 | V3 没有验证闭环      |
+| 形态               | 多条 typed entry,append-only                  | V3 是单一 narrative  |
+| `approach_failure` | first-class entry type,强制结构               | V3 寄望 prompt       |
+| `resource_touched` | first-class entry type                        | V3 散落 narrative    |
+| Supersession       | 显式,带 audit                                 | V3 implicit(rewrite) |
+| Heuristic Tier 3   | **只 extract 简单类型**,标 `confidence='low'` | V3 全字段兜底        |
+| Recall 机制        | **`view_turn` agent 工具**                    | V3 被动 placeholder  |
+| R\_{n-1} 保护      | 保留(tactical 关键)                           | 同 V3                |
+| S\_{n-5} 保护      | 保留,默认 5,可配                              | 同 V3                |
+| Phase 5b 击穿      | 不发 reminder,仅 log.warn + 写 audit          | 同 V3 + audit 表     |
+| HITL pause         | inFlightTurn 保留                             | 同 V3                |
 
 ### 17.2 存储架构(per-type tables + shared logic)
 
-| 决策点 | V4 选择 | 理由 |
-|---|---|---|
-| 数据存储 | per-type 表(`task_compaction` / 未来 `chat_compaction`) | task 与 chat lifecycle / retention / ID 类型不同 |
-| Logic 层 | 跨 type 共享一份 | 只依赖接口 `CompactionRepo` 等,不感知底层是哪种 scope |
-| 接口 | `CompactionRepo` / `ExtractionJobRepo` / `CompactionAuditRepo` | 每个 scope 自实现 3 个 repo,接口稳定 |
-| Audit 表 | **新增 `task_tool_compaction`** | 替代之前砍掉的 compaction-audit 子系统,但更轻 |
-| Audit 记录策略 | **选择性**:Phase 3 / 5a / 5b / supersession | precompact / promote 走日志,不入表 |
-| Audit idempotency | `UNIQUE (task_id, tool_call_id, phase)` | 同 tool 同 phase 不重复 |
-| MVP 范围 | **只交付 task 一组表** | chat 在 M6+,M1-M5 不实现 |
+| 决策点            | V4 选择                                                        | 理由                                                  |
+| ----------------- | -------------------------------------------------------------- | ----------------------------------------------------- |
+| 数据存储          | per-type 表(`task_compaction` / 未来 `chat_compaction`)        | task 与 chat lifecycle / retention / ID 类型不同      |
+| Logic 层          | 跨 type 共享一份                                               | 只依赖接口 `CompactionRepo` 等,不感知底层是哪种 scope |
+| 接口              | `CompactionRepo` / `ExtractionJobRepo` / `CompactionAuditRepo` | 每个 scope 自实现 3 个 repo,接口稳定                  |
+| Audit 表          | **新增 `task_tool_compaction`**                                | 替代之前砍掉的 compaction-audit 子系统,但更轻         |
+| Audit 记录策略    | **选择性**:Phase 3 / 5a / 5b / supersession                    | precompact / promote 走日志,不入表                    |
+| Audit idempotency | `UNIQUE (task_id, tool_call_id, phase)`                        | 同 tool 同 phase 不重复                               |
+| MVP 范围          | **只交付 task 一组表**                                         | chat 在 M6+,M1-M5 不实现                              |
 
 ### 17.3 命名
 
-**核心原则 —— compaction 在所有层一致**:DB / TS 类型 / repo 接口 / 函数 / 字段 / 文件 全用 compaction 前缀;**唯一例外是 LLM 面向的 prompt 文本**(`EXTRACTION_SYSTEM_PROMPT` 里"decision log"是给 LLM 的认知框,改成 "compaction log" 会让 LLM 误以为是压缩存储,损害理解)。
+**核心原则 —— compaction 在所有层一致**:DB / TS 类型 /
+repo 接口 / 函数 / 字段 / 文件 全用 compaction 前缀;**唯一例外是 LLM 面向的 prompt 文本**(`EXTRACTION_SYSTEM_PROMPT`
+里"decision log"是给 LLM 的认知框,改成 "compaction log" 会让 LLM 误以为是压缩存储,损害理解)。
 
-| 决策点 | V4 选择 | 理由 |
-|---|---|---|
-| 主表(数据) | **`task_compaction`** | umbrella 命名 —— schema 是 long-lived API surface,strategy 演化不动表名 |
-| 过程表(extraction job) | **`task_compaction_log`** | 同上 prefix,process metadata 也归属 compaction 子系统 |
-| Audit 表 | **`task_tool_compaction`** | tool-scoped 压缩事件审计 |
-| TS 类型 | **`CompactionEntry`** / **`NewCompactionEntry`** / **`CompactionSupersession`** / **`ExtractionRow`** / **`CompactionEvent`** | 全 compaction 前缀;表名 ↔ TS 类型一一对应 |
-| Repo 接口 | **`CompactionRepository`** / **`ExtractionJobRepository`** / **`CompactionAuditRepository`** | 同上 |
-| Repo 方法 | **`findActiveEntries`** / **`appendEntries`** / **`supersedeEntries`** / **`commitExtraction`** | 在 `CompactionRepository` 上下文里 `Entries` 不需要再 `Compaction` 前缀(项目 concise rule) |
-| Repo 文件 / factory | `task-compaction-repository.ts` / `createTaskCompactionRepository` | 跟表名走(项目惯例) |
-| CompactionDeps 字段 | **`compactionRepo`** / **`extractionJobRepo`** / **`compactionAuditRepo`** | 同上 |
-| 抽取函数 | **`extractCompactionEntries`** / **`runCompactionExtraction`** | compaction 命名一致 |
-| Job queue 名 | **`compaction.extract`** | 跟 `compaction.summary` 同 prefix |
-| Log event 名 | **`compaction.extract_*`** | 同上 prefix |
-| Tool 名 | **`view_turn`** | 对齐 `view_skill`;去 `recall`/`raw` 冗余 |
-| Service 方法 | **`getTurnMessages`** | "raw" 是默认形态,不写在名字里 |
-| 列名(provenance / target) | **统一 `assistant_id`** | 表名 + COMMENT 已表意,前缀(`added_at_` / `for_`)只是噪音 |
-| **唯一保留 "decision" 框** | LLM extraction prompt 文本里"decision log"概念 | LLM 认知层:agent 用 entries 做"下一步决策";"compaction log" 会让 LLM 误以为是压缩存储,损害理解 |
+| 决策点                     | V4 选择                                                                                                                       | 理由                                                                                           |
+| -------------------------- | ----------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| 主表(数据)                 | **`task_compaction`**                                                                                                         | umbrella 命名 —— schema 是 long-lived API surface,strategy 演化不动表名                        |
+| 过程表(extraction job)     | **`task_compaction_log`**                                                                                                     | 同上 prefix,process metadata 也归属 compaction 子系统                                          |
+| Audit 表                   | **`task_tool_compaction`**                                                                                                    | tool-scoped 压缩事件审计                                                                       |
+| TS 类型                    | **`CompactionEntry`** / **`NewCompactionEntry`** / **`CompactionSupersession`** / **`ExtractionRow`** / **`CompactionEvent`** | 全 compaction 前缀;表名 ↔ TS 类型一一对应                                                      |
+| Repo 接口                  | **`CompactionRepository`** / **`ExtractionJobRepository`** / **`CompactionAuditRepository`**                                  | 同上                                                                                           |
+| Repo 方法                  | **`findActiveEntries`** / **`appendEntries`** / **`supersedeEntries`** / **`commitExtraction`**                               | 在 `CompactionRepository` 上下文里 `Entries` 不需要再 `Compaction` 前缀(项目 concise rule)     |
+| Repo 文件 / factory        | `task-compaction-repository.ts` / `createTaskCompactionRepository`                                                            | 跟表名走(项目惯例)                                                                             |
+| CompactionDeps 字段        | **`compactionRepo`** / **`extractionJobRepo`** / **`compactionAuditRepo`**                                                    | 同上                                                                                           |
+| 抽取函数                   | **`extractCompactionEntries`** / **`runCompactionExtraction`**                                                                | compaction 命名一致                                                                            |
+| Job queue 名               | **`compaction.extract`**                                                                                                      | 跟 `compaction.summary` 同 prefix                                                              |
+| Log event 名               | **`compaction.extract_*`**                                                                                                    | 同上 prefix                                                                                    |
+| Tool 名                    | **`view_turn`**                                                                                                               | 对齐 `view_skill`;去 `recall`/`raw` 冗余                                                       |
+| Service 方法               | **`getTurnMessages`**                                                                                                         | "raw" 是默认形态,不写在名字里                                                                  |
+| 列名(provenance / target)  | **统一 `assistant_id`**                                                                                                       | 表名 + COMMENT 已表意,前缀(`added_at_` / `for_`)只是噪音                                       |
+| **唯一保留 "decision" 框** | LLM extraction prompt 文本里"decision log"概念                                                                                | LLM 认知层:agent 用 entries 做"下一步决策";"compaction log" 会让 LLM 误以为是压缩存储,损害理解 |
 
 ### 17.4 数据迁移 / Cleanup
 
-| 决策点 | V4 选择 | 跟 V3 差异 |
-|---|---|---|
-| 删除 V2 字段 | `task_message.compaction` / `prevTurn` / `compactBoundary` | 同 V3 |
-| Phase 4 / 4.5 | 删除 | 同 V3 |
-| 历史数据 | 不迁移,几 turn 自然过渡;`task_tool_compaction` 不回填老数据 | 比 V3 多一项 audit 表说明 |
-| Cleanup | `task_compaction` + `task_tool_compaction` 永久(CASCADE on task delete);`task_compaction_log` 未来可单独 TTL | 同 V3 + 利用三表 lifecycle 解耦 |
+| 决策点        | V4 选择                                                                                                      | 跟 V3 差异                      |
+| ------------- | ------------------------------------------------------------------------------------------------------------ | ------------------------------- |
+| 删除 V2 字段  | `task_message.compaction` / `prevTurn` / `compactBoundary`                                                   | 同 V3                           |
+| Phase 4 / 4.5 | 删除                                                                                                         | 同 V3                           |
+| 历史数据      | 不迁移,几 turn 自然过渡;`task_tool_compaction` 不回填老数据                                                  | 比 V3 多一项 audit 表说明       |
+| Cleanup       | `task_compaction` + `task_tool_compaction` 永久(CASCADE on task delete);`task_compaction_log` 未来可单独 TTL | 同 V3 + 利用三表 lifecycle 解耦 |
 
 ---
 
 ## 17.5 实施进度(2026-06-05)
 
-| 阶段 | 状态 | 说明 |
-|---|---|---|
-| **M1.A-G** | ✅ 已完成 | 三表 schema + repo 接口 + per-env(PG / SQLite)实现 + composition root 接线 + 命名统一(`Decision*` → `Compaction*`)|
-| **M2.A** | ✅ 已完成 | extractCompactionEntries 三层 fallback(primary / fallback LLM + 限制版 heuristic)+ sanitizeForLLM + supersession ID 防幻觉 |
-| **M2.B + M2.C** | ✅ 已完成 | Server BullMQ worker + Desktop inline worker;共享 `runCompactionExtraction` body;`commitExtraction` 原子提交(单事务跨 `task_compaction` + `task_compaction_log`)|
-| **M0.A** | ✅ 已完成 | benchmark harness 骨架(types / driver / variants / scoring / CLI)|
-| **M3** | ✅ 已完成 | `buildLoopInputV4`(decision context + R_{n-1} raw + tail);`formatDecisionContext` 7 个 entry type 渲染;`isCompactionV4Enabled` env flag dispatcher |
-| **M4.A** | ✅ 已完成 | `view_turn` tool 注册 + toolDeps.compactionRepo 注入(V4-flag gated)+ i18n + 客户端 renderer |
-| **M4.B** | ✅ 已完成 | S_{n-5} 配置化(`protectedRecentTools`)+ Phase 5a/5b split(`breached: boolean`)+ drop audit 记录 |
-| **M4.C** | ✅ 已完成 | Phase 3 lazy_compact audit + supersession audit;统一 `recordCompactionAudit` helper |
-| **M0.B** | 🟡 scaffolding | driver 通过 `AgentRunner` 接口消费;dry-run 实现可用;real runner 待 case 列表敲定后接 runAgentLoop |
-| **M5** | ⏳ 待 baseline | V2 cleanup(删 `task_message.compaction` / `TurnReplacement` / Phase 4-4.5)—— 必须 M0 baseline 跑完 + V4 通过 §12 验收门槛后进 |
+| 阶段            | 状态           | 说明                                                                                                                                                             |
+| --------------- | -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **M1.A-G**      | ✅ 已完成      | 三表 schema + repo 接口 + per-env(PG / SQLite)实现 + composition root 接线 + 命名统一(`Decision*` → `Compaction*`)                                               |
+| **M2.A**        | ✅ 已完成      | extractCompactionEntries 三层 fallback(primary / fallback LLM + 限制版 heuristic)+ sanitizeForLLM + supersession ID 防幻觉                                       |
+| **M2.B + M2.C** | ✅ 已完成      | Server BullMQ worker + Desktop inline worker;共享 `runCompactionExtraction` body;`commitExtraction` 原子提交(单事务跨 `task_compaction` + `task_compaction_log`) |
+| **M0.A**        | ✅ 已完成      | benchmark harness 骨架(types / driver / variants / scoring / CLI)                                                                                                |
+| **M3**          | ✅ 已完成      | `buildLoopInputV4`(decision context + R\_{n-1} raw + tail);`formatDecisionContext` 7 个 entry type 渲染;`isCompactionV4Enabled` env flag dispatcher              |
+| **M4.A**        | ✅ 已完成      | `view_turn` tool 注册 + toolDeps.compactionRepo 注入(V4-flag gated)+ i18n + 客户端 renderer                                                                      |
+| **M4.B**        | ✅ 已完成      | S\_{n-5} 配置化(`protectedRecentTools`)+ Phase 5a/5b split(`breached: boolean`)+ drop audit 记录                                                                 |
+| **M4.C**        | ✅ 已完成      | Phase 3 lazy_compact audit + supersession audit;统一 `recordCompactionAudit` helper                                                                              |
+| **M0.B**        | 🟡 scaffolding | driver 通过 `AgentRunner` 接口消费;dry-run 实现可用;real runner 待 case 列表敲定后接 runAgentLoop                                                                |
+| **M5**          | ⏳ 待 baseline | V2 cleanup(删 `task_message.compaction` / `TurnReplacement` / Phase 4-4.5)—— 必须 M0 baseline 跑完 + V4 通过 §12 验收门槛后进                                    |
 
 **Open user input**:
+
 1. 8 个 benchmark case 列表(blocker for M0.B real runner)
 2. baseline runner 用哪个 tier / model(影响 M0.B real wiring)
 

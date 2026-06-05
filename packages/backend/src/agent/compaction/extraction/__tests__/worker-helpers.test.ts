@@ -8,11 +8,7 @@
 
 import { describe, expect, it } from "vitest";
 
-import type {
-  CompactionEntry,
-  RawSupersession,
-  ZapvolMessage,
-} from "@zapvol/common";
+import type { CompactionEntry, RawSupersession, ZapvolMessage } from "@zapvol/common";
 
 import { pickTurnUserAndAssistant, resolveSupersessions } from "../worker-helpers";
 

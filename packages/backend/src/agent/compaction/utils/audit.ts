@@ -18,18 +18,18 @@ import type { CompactionPhase, NewCompactionEvent } from "@zapvol/common";
 import type { CompactionDeps } from "../types";
 
 export async function recordCompactionAudit(
- deps: CompactionDeps,
- event: NewCompactionEvent & { phase: CompactionPhase },
+  deps: CompactionDeps,
+  event: NewCompactionEvent & { phase: CompactionPhase },
 ): Promise<void> {
- if (!deps.compactionAuditRepo) return;
- try {
- await deps.compactionAuditRepo.recordEvent(deps.taskId, event);
- } catch (err) {
- deps.logger.warn("compaction.audit_record_failed", {
- taskId: deps.taskId,
- phase: event.phase,
- toolCallId: event.toolCallId,
- error: err,
- });
- }
+  if (!deps.compactionAuditRepo) return;
+  try {
+    await deps.compactionAuditRepo.recordEvent(deps.taskId, event);
+  } catch (err) {
+    deps.logger.warn("compaction.audit_record_failed", {
+      taskId: deps.taskId,
+      phase: event.phase,
+      toolCallId: event.toolCallId,
+      error: err,
+    });
+  }
 }

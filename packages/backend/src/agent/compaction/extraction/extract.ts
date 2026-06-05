@@ -11,17 +11,16 @@
 
 import type { CompactionEntry, ExtractionResult } from "@zapvol/common";
 
-import type { Turn } from "../types";
-import type { CompactionDeps } from "../types";
+import type { CompactionDeps, Turn } from "../types";
 import { extractHeuristic } from "./extract-heuristic";
 import { tryLlmExtract } from "./extract-llm";
 import { sanitizeForLLM } from "./sanitize";
 
 export interface ExtractCompactionEntriesParams {
- deps: CompactionDeps;
- assistantId: string;
- prevActiveEntries: readonly CompactionEntry[];
- newTurn: Turn;
+  deps: CompactionDeps;
+  assistantId: string;
+  prevActiveEntries: readonly CompactionEntry[];
+  newTurn: Turn;
 }
 
 /**
@@ -31,35 +30,33 @@ export interface ExtractCompactionEntriesParams {
  * The first non-null result wins. Heuristic is the floor — its output is
  * always defined, even if empty.
  */
-export async function extractCompactionEntries(
- params: ExtractCompactionEntriesParams,
-): Promise<ExtractionResult> {
- // Sanitize once — both LLM tiers and the heuristic receive the same payload.
- // Heuristic doesn't need it for safety (no JSON.stringify), but keeping a
- // single sanitized turn keeps the contract simple.
- const safeTurn = sanitizeForLLM(params.newTurn);
+export async function extractCompactionEntries(params: ExtractCompactionEntriesParams): Promise<ExtractionResult> {
+  // Sanitize once — both LLM tiers and the heuristic receive the same payload.
+  // Heuristic doesn't need it for safety (no JSON.stringify), but keeping a
+  // single sanitized turn keeps the contract simple.
+  const safeTurn = sanitizeForLLM(params.newTurn);
 
- try {
- // Tier 1 + Tier 2 are folded into tryLlmExtract (primary → fallback model).
- const llmResult = await tryLlmExtract({
- deps: params.deps,
- assistantId: params.assistantId,
- prevActiveEntries: params.prevActiveEntries,
- newTurn: safeTurn,
- });
- if (llmResult) return llmResult;
- } catch (error) {
- // tryLlmExtract is supposed to swallow exceptions and return null. Any
- // exception escaping this far is a code bug — log and continue to heuristic
- // so the agent isn't blocked.
- params.deps.logger.warn("compaction.extract_llm_threw", {
- taskId: params.deps.taskId,
- assistantId: params.assistantId,
- error,
- });
- }
+  try {
+    // Tier 1 + Tier 2 are folded into tryLlmExtract (primary → fallback model).
+    const llmResult = await tryLlmExtract({
+      deps: params.deps,
+      assistantId: params.assistantId,
+      prevActiveEntries: params.prevActiveEntries,
+      newTurn: safeTurn,
+    });
+    if (llmResult) return llmResult;
+  } catch (error) {
+    // tryLlmExtract is supposed to swallow exceptions and return null. Any
+    // exception escaping this far is a code bug — log and continue to heuristic
+    // so the agent isn't blocked.
+    params.deps.logger.warn("compaction.extract_llm_threw", {
+      taskId: params.deps.taskId,
+      assistantId: params.assistantId,
+      error,
+    });
+  }
 
- // Tier 3 — heuristic. Never throws by construction; if it does, the bug is
- // in extractHeuristic itself and should not be masked here.
- return extractHeuristic(safeTurn);
+  // Tier 3 — heuristic. Never throws by construction; if it does, the bug is
+  // in extractHeuristic itself and should not be masked here.
+  return extractHeuristic(safeTurn);
 }

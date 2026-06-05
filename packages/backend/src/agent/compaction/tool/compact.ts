@@ -22,84 +22,80 @@ import { toolRegistry, type ToolCompactFn } from "../../tools";
 import type { CompactContext } from "../../tools/types";
 import { TOOL_TRUNCATE_BUDGET } from "../config";
 import type { CompactionDeps, ToolPrecompactState } from "../types";
+import { recordCompactionAudit } from "../utils/audit";
 import { makeCompactContext } from "../utils/messages";
 import { stringifyValue } from "../utils/text";
+import { buildCompactedToolPart, type CompactWithPath, type ToolPart } from "./build-part";
 import {
- buildCompactedToolPart,
- type CompactWithPath,
- type ToolPart,
-} from "./build-part";
-import {
- applyPartReplacements,
- collectToolPartRefs,
- extractOffloadPath,
- extractToolName,
- measurePartSize,
- refKey,
- selectCandidatesByBudget,
+  applyPartReplacements,
+  collectToolPartRefs,
+  extractOffloadPath,
+  extractToolName,
+  measurePartSize,
+  refKey,
+  selectCandidatesByBudget,
 } from "./candidates";
-import { recordCompactionAudit } from "../utils/audit";
 import { planToolCompaction } from "./plan";
 
 /** LLM 压缩并发上限——防 N 大时 rate limit / 成本尖峰。4 是延迟与安全的折中。*/
 const COMPACT_CONCURRENCY = 4;
 
 export async function compactTools(
- messages: UIMessage[],
- deps: CompactionDeps,
- state: ToolPrecompactState,
- currentTokens: number,
- trigger: number,
- stop: number,
+  messages: UIMessage[],
+  deps: CompactionDeps,
+  state: ToolPrecompactState,
+  currentTokens: number,
+  trigger: number,
+  stop: number,
 ): Promise<{ result: UIMessage[]; tokensAfter: number }> {
- // collectToolPartRefs 跳过已在 byCallId 的(避免重复压);改成"既不在 applied 也不在 pending 的才考虑"
- // Phase 1.5 promote 已把 pending 全升级到 applied 了的情况下 pending 为空;若 promote 未升完
- // (oldest-first 增量,达到 stop 就停),剩余 pending 也得跳过 —— 它们的预压已经在 pending 里,
- // Phase 3 不应在 prep 关键路径上重复调 compact LLM。
- const refs = collectToolPartRefs(messages, state.appliedByCallId, state.pendingByCallId);
- if (refs.length === 0) return { result: messages, tokensAfter: currentTokens };
+  // collectToolPartRefs 跳过已在 byCallId 的(避免重复压);改成"既不在 applied 也不在 pending 的才考虑"
+  // Phase 1.5 promote 已把 pending 全升级到 applied 了的情况下 pending 为空;若 promote 未升完
+  // (oldest-first 增量,达到 stop 就停),剩余 pending 也得跳过 —— 它们的预压已经在 pending 里,
+  // Phase 3 不应在 prep 关键路径上重复调 compact LLM。
+  const refs = collectToolPartRefs(messages, state.appliedByCallId, state.pendingByCallId);
+  if (refs.length === 0) return { result: messages, tokensAfter: currentTokens };
 
- // 体积圈选(硬顶 / 保护比例用 trigger;停止条件用 stop,hysteresis)
- const candidates = selectCandidatesByBudget(refs, messages, trigger);
- if (candidates.length === 0) return { result: messages, tokensAfter: currentTokens };
+  // 体积圈选(硬顶 / 保护比例用 trigger;停止条件用 stop,hysteresis)
+  const candidates = selectCandidatesByBudget(refs, messages, trigger);
+  if (candidates.length === 0) return { result: messages, tokensAfter: currentTokens };
 
- const compactors = toolRegistry.getCompactors();
- const ctx = makeCompactContext(deps);
- const replacements = new Map<string, ToolPart>();
- let tokens = currentTokens;
+  const compactors = toolRegistry.getCompactors();
+  const ctx = makeCompactContext(deps);
+  const replacements = new Map<string, ToolPart>();
+  let tokens = currentTokens;
 
- const parts = candidates.map((ref) => messages[ref.msgIdx].parts[ref.partIdx] as ToolPart);
- const compactedAll = await compactPartsLimitedConcurrency(parts, compactors, deps, ctx, COMPACT_CONCURRENCY);
+  const parts = candidates.map((ref) => messages[ref.msgIdx].parts[ref.partIdx] as ToolPart);
+  const compactedAll = await compactPartsLimitedConcurrency(parts, compactors, deps, ctx, COMPACT_CONCURRENCY);
 
- for (let i = 0; i < candidates.length; i++) {
- if (tokens <= stop) break;
+  for (let i = 0; i < candidates.length; i++) {
+    if (tokens <= stop) break;
 
- const ref = candidates[i];
- const part = parts[i];
- const { part: compacted, tokenReduction } = compactedAll[i];
- if (compacted === part) continue;
+    const ref = candidates[i];
+    const part = parts[i];
+    const { part: compacted, tokenReduction } = compactedAll[i];
+    if (compacted === part) continue;
 
- replacements.set(refKey(ref), compacted);
- // Phase 3 是预算触发的 lazy fallback,直接写 applied(立即生效 + sticky)
- state.appliedByCallId.set(part.toolCallId, compacted);
- state.savedTokens += tokenReduction;
- tokens -= tokenReduction;
+    replacements.set(refKey(ref), compacted);
+    // Phase 3 是预算触发的 lazy fallback,直接写 applied(立即生效 + sticky)
+    state.appliedByCallId.set(part.toolCallId, compacted);
+    state.savedTokens += tokenReduction;
+    tokens -= tokenReduction;
 
- // compaction audit (best-effort) — record the LLM-driven compact event so the
- // audit table can answer "what got compacted by Phase 3 vs dropped by 5a/5b".
- await recordCompactionAudit(deps, {
- toolCallId: part.toolCallId,
- toolName: extractToolName(part),
- assistantId: null,
- phase: "phase3_lazy_compact",
- rawTokenCount: Math.floor(measurePartSize(part) / 4),
- compactedTokenCount: Math.floor(measurePartSize(compacted) / 4),
- offloadRef: extractOffloadPath(compacted),
- });
- }
+    // compaction audit (best-effort) — record the LLM-driven compact event so the
+    // audit table can answer "what got compacted by Phase 3 vs dropped by 5a/5b".
+    await recordCompactionAudit(deps, {
+      toolCallId: part.toolCallId,
+      toolName: extractToolName(part),
+      assistantId: null,
+      phase: "phase3_lazy_compact",
+      rawTokenCount: Math.floor(measurePartSize(part) / 4),
+      compactedTokenCount: Math.floor(measurePartSize(compacted) / 4),
+      offloadRef: extractOffloadPath(compacted),
+    });
+  }
 
- if (replacements.size === 0) return { result: messages, tokensAfter: tokens };
- return { result: applyPartReplacements(messages, replacements), tokensAfter: tokens };
+  if (replacements.size === 0) return { result: messages, tokensAfter: tokens };
+  return { result: applyPartReplacements(messages, replacements), tokensAfter: tokens };
 }
 
 /**
@@ -107,25 +103,25 @@ export async function compactTools(
  * 完成后取下一个,直到全部完成。返回结果按 parts 输入顺序排列(保 oldest-first)。
  */
 async function compactPartsLimitedConcurrency(
- parts: readonly ToolPart[],
- compactors: Record<string, ToolCompactFn>,
- deps: CompactionDeps,
- ctx: CompactContext,
- concurrency: number,
+  parts: readonly ToolPart[],
+  compactors: Record<string, ToolCompactFn>,
+  deps: CompactionDeps,
+  ctx: CompactContext,
+  concurrency: number,
 ): Promise<Array<{ part: ToolPart; tokenReduction: number }>> {
- const results: Array<{ part: ToolPart; tokenReduction: number }> = new Array(parts.length);
- let nextIdx = 0;
+  const results: Array<{ part: ToolPart; tokenReduction: number }> = new Array(parts.length);
+  let nextIdx = 0;
 
- async function worker() {
- while (nextIdx < parts.length) {
- const i = nextIdx++;
- results[i] = await compactToolPart(parts[i], compactors, deps, ctx);
- }
- }
+  async function worker() {
+    while (nextIdx < parts.length) {
+      const i = nextIdx++;
+      results[i] = await compactToolPart(parts[i], compactors, deps, ctx);
+    }
+  }
 
- const workers = Array.from({ length: Math.min(concurrency, parts.length) }, () => worker());
- await Promise.all(workers);
- return results;
+  const workers = Array.from({ length: Math.min(concurrency, parts.length) }, () => worker());
+  await Promise.all(workers);
+  return results;
 }
 
 /**
@@ -137,24 +133,24 @@ async function compactPartsLimitedConcurrency(
  * 压缩结果(CompactResult)由调用方写入 state.appliedByCallId Map(in-memory)。
  */
 async function compactToolPart(
- part: ToolPart,
- compactors: Record<string, ToolCompactFn>,
- deps: CompactionDeps,
- ctx: CompactContext,
+  part: ToolPart,
+  compactors: Record<string, ToolCompactFn>,
+  deps: CompactionDeps,
+  ctx: CompactContext,
 ): Promise<{ part: ToolPart; tokenReduction: number }> {
- const plan = planToolCompaction(part, compactors, TOOL_TRUNCATE_BUDGET, "truncate", deps.logger);
- if (!plan) return { part, tokenReduction: 0 };
- const { compactor, input, output, hint } = plan;
+  const plan = planToolCompaction(part, compactors, TOOL_TRUNCATE_BUDGET, "truncate", deps.logger);
+  if (!plan) return { part, tokenReduction: 0 };
+  const { compactor, input, output, hint } = plan;
 
- // raw input/output 通过 ToolDataStore 持久化,供 agent 后续 read_file 回溯
- const ref = await deps.toolDataStore.write(part.toolCallId, JSON.stringify({ input, output }, null, 2));
- if (!ref) return { part, tokenReduction: 0 };
+  // raw input/output 通过 ToolDataStore 持久化,供 agent 后续 read_file 回溯
+  const ref = await deps.toolDataStore.write(part.toolCallId, JSON.stringify({ input, output }, null, 2));
+  if (!ref) return { part, tokenReduction: 0 };
 
- const compactResult = await compactor(input, output, hint, ctx);
- if (!compactResult) return { part, tokenReduction: 0 };
+  const compactResult = await compactor(input, output, hint, ctx);
+  if (!compactResult) return { part, tokenReduction: 0 };
 
- const resultWithPath: CompactWithPath = { ...compactResult, _offloadPath: ref };
- return applyCompactToPart(part, resultWithPath);
+  const resultWithPath: CompactWithPath = { ...compactResult, _offloadPath: ref };
+  return applyCompactToPart(part, resultWithPath);
 }
 
 /**
@@ -164,16 +160,16 @@ async function compactToolPart(
  * state !== output-available 时 raw output 为 undefined → 0 chars,避免被空对象 "{}" 算成 2 chars。
  */
 function applyCompactToPart(part: ToolPart, result: CompactWithPath): { part: ToolPart; tokenReduction: number } {
- const compactedPart = buildCompactedToolPart(part, result);
+  const compactedPart = buildCompactedToolPart(part, result);
 
- const hasOutput = part.state === "output-available";
- const rawInput = "input" in part ? part.input : undefined;
- const rawOutput = hasOutput ? part.output : undefined;
- const beforeSize =
- (rawInput !== undefined ? stringifyValue(rawInput).length : 0) +
- (rawOutput !== undefined ? stringifyValue(rawOutput).length : 0);
- const afterSize = measurePartSize(compactedPart);
- const tokenReduction = result.tokenReduction ?? Math.max(0, Math.floor((beforeSize - afterSize) / 4));
+  const hasOutput = part.state === "output-available";
+  const rawInput = "input" in part ? part.input : undefined;
+  const rawOutput = hasOutput ? part.output : undefined;
+  const beforeSize =
+    (rawInput !== undefined ? stringifyValue(rawInput).length : 0) +
+    (rawOutput !== undefined ? stringifyValue(rawOutput).length : 0);
+  const afterSize = measurePartSize(compactedPart);
+  const tokenReduction = result.tokenReduction ?? Math.max(0, Math.floor((beforeSize - afterSize) / 4));
 
- return { part: compactedPart, tokenReduction };
+  return { part: compactedPart, tokenReduction };
 }

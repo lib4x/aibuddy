@@ -13,22 +13,22 @@
  * 走 loadAllMessages 拿全量。
  */
 export interface MessageData {
- id: string;
- taskId: string;
- role: "user" | "assistant" | "meta";
- parts: any[];
- metadata?: any;
- totalUsage?: unknown;
- sequenceNumber: number;
- createdAt: number;
+  id: string;
+  taskId: string;
+  role: "user" | "assistant" | "meta";
+  parts: any[];
+  metadata?: any;
+  totalUsage?: unknown;
+  sequenceNumber: number;
+  createdAt: number;
 }
 
 /**
  * 消息查询选项
  */
 export interface MessageQueryOptions {
- limit?: number;
- offset?: number;
- afterSequence?: number;
- beforeSequence?: number;
+  limit?: number;
+  offset?: number;
+  afterSequence?: number;
+  beforeSequence?: number;
 }

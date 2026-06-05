@@ -16,7 +16,8 @@
   --font-sans:
     "Geist Variable", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, "PingFang SC",
     "Microsoft YaHei", "Noto Sans SC", sans-serif;
-  --font-mono: "Geist Mono Variable", ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+  --font-mono:
+    "Geist Mono Variable", ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
 
   /* Project standard token — badges / counts / chips / ALL-CAPS eyebrow only. Mirrors the
      `--text-2xs` defined in packages/app/src/styles/tailwind-theme.css so app and marketing

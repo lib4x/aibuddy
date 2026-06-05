@@ -14,9 +14,9 @@ import type { ZapvolMessage } from "@zapvol/common";
 // ============================================================================
 
 export type Variant =
-  | "baseline"  // A — no compaction at all (decision-quality ceiling)
-  | "v2"        // B — V2 per-turn TurnReplacement (current production)
-  | "v4";       // C — V4 decision-log
+  | "baseline" // A — no compaction at all (decision-quality ceiling)
+  | "v2" // B — V2 per-turn TurnReplacement (current production)
+  | "v4"; // C — V4 decision-log
 
 export const ALL_VARIANTS: readonly Variant[] = ["baseline", "v2", "v4"] as const;
 
@@ -53,12 +53,7 @@ export interface BenchmarkCase {
   checkGroundTruth: GroundTruthChecker;
 }
 
-export type DecisionType =
-  | "tactical"
-  | "strategic"
-  | "recall"
-  | "synthesis"
-  | "completion";
+export type DecisionType = "tactical" | "strategic" | "recall" | "synthesis" | "completion";
 
 // ============================================================================
 // Ground truth checker
@@ -104,7 +99,7 @@ export interface QualityMetrics {
   caseId: string;
   variant: Variant;
   runId: string;
-  startedAt: string;     // ISO
+  startedAt: string; // ISO
   durationMs: number;
 
   // -- Outcome --

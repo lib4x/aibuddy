@@ -1,12 +1,6 @@
 import { and, asc, desc, eq, isNull, lt, ne } from "drizzle-orm";
 
-import type {
-  CompactionEntry,
-  EntryConfidence,
-  EntryContent,
-  EntryType,
-  ZapvolMessage,
-} from "@zapvol/common";
+import type { CompactionEntry, EntryConfidence, EntryContent, EntryType, ZapvolMessage } from "@zapvol/common";
 import type { CompactionRepository } from "@zapvol/backend";
 
 import type { DesktopDatabase } from "../db";
@@ -110,13 +104,7 @@ export function createTaskCompactionRepository(db: DesktopDatabase): CompactionR
       const assistant = await db
         .select()
         .from(taskMessage)
-        .where(
-          and(
-            eq(taskMessage.taskId, taskId),
-            eq(taskMessage.id, assistantId),
-            eq(taskMessage.role, "assistant"),
-          ),
-        )
+        .where(and(eq(taskMessage.taskId, taskId), eq(taskMessage.id, assistantId), eq(taskMessage.role, "assistant")))
         .limit(1)
         .then((r) => r[0]);
       if (!assistant) return null;
@@ -216,13 +204,7 @@ export function createTaskCompactionRepository(db: DesktopDatabase): CompactionR
       const current = await db
         .select()
         .from(taskMessage)
-        .where(
-          and(
-            eq(taskMessage.taskId, taskId),
-            eq(taskMessage.id, assistantId),
-            eq(taskMessage.role, "assistant"),
-          ),
-        )
+        .where(and(eq(taskMessage.taskId, taskId), eq(taskMessage.id, assistantId), eq(taskMessage.role, "assistant")))
         .limit(1)
         .then((r) => r[0]);
       if (!current) return null;

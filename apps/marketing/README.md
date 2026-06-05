@@ -9,7 +9,8 @@ Zapvol 产品营销站点 + 技术文档，基于 [Astro](https://astro.build) �
 - **样式**: Tailwind CSS 4
 - **组件**: React 19 (岛屿架构)
 - **文档**: MDX + Mermaid (序列图)
-- **字体**: Geist Variable + Geist Mono Variable（Vercel 开源,Sans + Mono 同家族同设计师,metrics 完全匹配）+ Noto Sans SC 400/700（CJK fallback）
+- **字体**: Geist Variable + Geist Mono Variable（Vercel 开源,Sans + Mono 同家族同设计师,metrics 完全匹配）+ Noto Sans
+  SC 400/700（CJK fallback）
 - **部署**: Cloudflare Pages
 
 ## 本地开发

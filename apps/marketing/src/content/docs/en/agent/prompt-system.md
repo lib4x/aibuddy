@@ -153,8 +153,8 @@ The four layers compete for the same context window. The budget strategy ensures
 | L3    | Elastic — starts small, grows with conversation, compressed by [compaction](/docs/en/agent/compaction) when input approaches the context limit (BUFFER-based trigger)              |
 | L4    | Negligible — always < 500 tokens                                                                                                                                                   |
 
-The compaction system uses an explicit BUFFER = `STEP_BUFFER_COUNT × POST_PRECOMPACT_TOOL_CAP` (5 × 8K =
-40K by default). `trigger = W_eff - BUFFER`, leaving room for L1 + L2 + L4 + the LLM's output generation. With a 200K
-window, `trigger ≈ 137K` (~68%); with a 1M window, `trigger ≈ 937K` (~94%). The threshold is no longer a fixed
-percentage — it scales with window size while reserving a "survive N more steps" headroom. See
-[compaction](/docs/en/agent/compaction) for the full budget formula.
+The compaction system uses an explicit BUFFER = `STEP_BUFFER_COUNT × POST_PRECOMPACT_TOOL_CAP` (5 × 8K = 40K by
+default). `trigger = W_eff - BUFFER`, leaving room for L1 + L2 + L4 + the LLM's output generation. With a 200K window,
+`trigger ≈ 137K` (~68%); with a 1M window, `trigger ≈ 937K` (~94%). The threshold is no longer a fixed percentage — it
+scales with window size while reserving a "survive N more steps" headroom. See [compaction](/docs/en/agent/compaction)
+for the full budget formula.

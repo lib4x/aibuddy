@@ -14,8 +14,8 @@ cases/
 
 ```ts
 // cases/c4-bug-investigation/case.ts
-import type { BenchmarkCase } from "../../types";
 import { allOf, containsAtLeast, fileExists } from "../../scoring";
+import type { BenchmarkCase } from "../../types";
 
 const c4: BenchmarkCase = {
   caseId: "c4-bug-investigation",
@@ -44,19 +44,24 @@ export default c4;
 Then register in `cases/index.ts`:
 
 ```ts
-export const CASES: readonly BenchmarkCase[] = [
-  (await import("./c4-bug-investigation/case")).default,
-];
+export const CASES: readonly BenchmarkCase[] = [(await import("./c4-bug-investigation/case")).default];
 ```
 
 ## Case design rules
 
-1. **Stable identifier** — `caseId` is the directory name and shows up in `results/` filenames. Renaming breaks historical comparison.
-2. **Decision types** — pick the 1-3 decision types the case primarily stresses (`tactical` / `strategic` / `recall` / `synthesis` / `completion`). Drives report breakdowns.
-3. **Max turns** — cap based on observation. A 10-turn case that runs 30 turns is signal (something went wrong) but the cap exists to bound cost. Recommend 1.5-2x the expected turn count.
-4. **Ground truth must be deterministic** — `containsText` over LLM output is fragile; prefer `fileExists` / `toolCalledMatching` / regex-on-output. If you must check natural-language content, use `containsAtLeast` with redundant terms (≥ 3 of 5 keywords) so one phrasing variation doesn't fail the run.
-5. **Setup must be variant-symmetric** — `buildSeedMessages()` returns the same messages regardless of variant. Variant only affects compaction; cases are baseline-blind.
-6. **No live external state** — cases must be reproducible. No real Slack sends, no MCP calls to live services, no GitHub mutations. Use the workspace sandbox and local fixtures.
+1. **Stable identifier** — `caseId` is the directory name and shows up in `results/` filenames. Renaming breaks
+   historical comparison.
+2. **Decision types** — pick the 1-3 decision types the case primarily stresses (`tactical` / `strategic` / `recall` /
+   `synthesis` / `completion`). Drives report breakdowns.
+3. **Max turns** — cap based on observation. A 10-turn case that runs 30 turns is signal (something went wrong) but the
+   cap exists to bound cost. Recommend 1.5-2x the expected turn count.
+4. **Ground truth must be deterministic** — `containsText` over LLM output is fragile; prefer `fileExists` /
+   `toolCalledMatching` / regex-on-output. If you must check natural-language content, use `containsAtLeast` with
+   redundant terms (≥ 3 of 5 keywords) so one phrasing variation doesn't fail the run.
+5. **Setup must be variant-symmetric** — `buildSeedMessages()` returns the same messages regardless of variant. Variant
+   only affects compaction; cases are baseline-blind.
+6. **No live external state** — cases must be reproducible. No real Slack sends, no MCP calls to live services, no
+   GitHub mutations. Use the workspace sandbox and local fixtures.
 
 ## Running
 

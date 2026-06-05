@@ -116,7 +116,7 @@ export const MentionSuggestionPopup = forwardRef<MentionSuggestionPopupRef, Ment
                 <AgentAvatar size="sm" name={m.name} avatar={m.avatar ?? null} />
                 <div className="flex min-w-0 flex-1 flex-col leading-tight">
                   <span className="truncate text-xs font-medium">{m.name}</span>
-                  <span className="text-muted-foreground truncate text-[11px]">@{m.slug}</span>
+                  <span className="text-muted-foreground truncate text-xs">@{m.slug}</span>
                 </div>
               </li>
             );

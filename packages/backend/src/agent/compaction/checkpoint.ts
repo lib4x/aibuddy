@@ -13,5 +13,5 @@ import type { InFlightTurnState } from "./runner";
  * 同 turn 续命 → checkpoint.inFlightTurn。
  */
 export function pickInFlightTurnState(checkpoint: CompactionCheckpoint): InFlightTurnState | undefined {
- return checkpoint.inFlightTurn;
+  return checkpoint.inFlightTurn;
 }

@@ -263,7 +263,7 @@ All three entry points (Server Task / Server Chat / Desktop) follow the same pat
 
 | Entry Point | File                        | Fire-and-forget Method        |
 | ----------- | --------------------------- | ----------------------------- |
-| Server Task | `task-loop-input.ts`      | `defer(extractMemories(...))` |
+| Server Task | `task-loop-input.ts`        | `defer(extractMemories(...))` |
 | Server Chat | `chat-execution-service.ts` | `void extractMemories(...)`   |
 | Desktop     | `agent-handler.ts`          | `void extractMemories(...)`   |
 

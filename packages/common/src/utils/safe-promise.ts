@@ -18,10 +18,7 @@ export interface SafePromiseOptions {
  */
 export function withTimeout<T>(p: Promise<T>, ms: number, label?: string): Promise<T> {
   return new Promise<T>((resolve, reject) => {
-    const timerId = setTimeout(
-      () => reject(new Error(`Timeout after ${ms}ms${label ? ` [${label}]` : ""}`)),
-      ms,
-    );
+    const timerId = setTimeout(() => reject(new Error(`Timeout after ${ms}ms${label ? ` [${label}]` : ""}`)), ms);
     p.then(
       (v) => {
         clearTimeout(timerId);

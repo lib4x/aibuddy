@@ -258,7 +258,7 @@ recall_memory({ query: "测试" });
 
 | 入口        | 文件                        | fire-and-forget 方式          |
 | ----------- | --------------------------- | ----------------------------- |
-| Server Task | `task-loop-input.ts`      | `defer(extractMemories(...))` |
+| Server Task | `task-loop-input.ts`        | `defer(extractMemories(...))` |
 | Server Chat | `chat-execution-service.ts` | `void extractMemories(...)`   |
 | Desktop     | `agent-handler.ts`          | `void extractMemories(...)`   |
 
