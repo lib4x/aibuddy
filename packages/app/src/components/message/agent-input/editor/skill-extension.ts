@@ -32,14 +32,13 @@ export const Skill = Mention.extend({
   },
 
   /**
-   * Backspace on a chip: delete the chip in one keystroke AND insert `/`
-   * at the same position. The leftover `/` re-triggers the suggestion
-   * plugin so the user can immediately pick a different skill — common
-   * "change my mind" path.
+   * Backspace on a chip: delete the chip outright. We deliberately do NOT
+   * re-insert a `/` — a leftover slash would immediately re-open the picker,
+   * which reads as "delete didn't work". Deselecting a skill should just
+   * remove it; the user re-types `/` if they want a different one.
    *
-   * Returns false to fall through when the chip is NOT directly before
-   * the caret (e.g. cursor in middle of regular text), so plain backspace
-   * still works normally.
+   * Returns false to fall through when the chip is NOT directly before the
+   * caret (e.g. cursor mid-text), so plain backspace still works normally.
    */
   addKeyboardShortcuts() {
     return {
@@ -53,7 +52,7 @@ export const Skill = Mention.extend({
         if (!nodeBefore || nodeBefore.type.name !== this.name) return false;
 
         const pos = $from.pos - nodeBefore.nodeSize;
-        return editor.chain().focus().insertContentAt({ from: pos, to: $from.pos }, "/").run();
+        return editor.chain().focus().deleteRange({ from: pos, to: $from.pos }).run();
       },
     };
   },

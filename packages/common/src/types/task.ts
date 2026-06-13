@@ -51,6 +51,34 @@ export interface AggregatedUsage {
 export type TaskStatus = "submitted" | "streaming" | "ready" | "error";
 
 /**
+ * 批准模式 —— 控制 agent loadout 里"问人"工具的注入,按任务绑定(创建时定,之后不可变,
+ * 和 model 同理:工具集是 prompt cache 前缀的一部分,中途增删会让缓存失效)。
+ *
+ * - `ask`  请求批准 —— 注入 `confirm` + `ask_user_question`:动手前确认 + 不清楚就追问。
+ * - `auto` 替我审批 —— 只注入 `confirm`:仅在动手前确认,不主动追问澄清。
+ * - `full` 完全访问 —— 都不注入:agent 永不暂停。
+ *
+ * null / 缺省(legacy task)按 `ask` 处理 —— 保持本特性之前的行为(两个工具都在 CORE_TOOL_KEYS)。
+ */
+export type TaskApprovalMode = "ask" | "auto" | "full";
+
+/** 默认批准模式 —— 新任务与 legacy(null)都落到这里。 */
+export const DEFAULT_APPROVAL_MODE: TaskApprovalMode = "ask";
+
+/**
+ * 任务终态(terminal verdict)—— 一轮 agent 执行落地时由 finalizeTurn 写入 task.lastFinishReason。
+ * 只有任务不再 active 时才有值;active(运行中 / 等用户输入)期间为 null。
+ *
+ * - `completed` 自然完成(本轮结束且无未决 HITL)
+ * - `failed`    本轮以 error 结束(AI SDK finishReason === "error")
+ * - `aborted`   被用户 / admin 中止
+ *
+ * 派生用法见 admin task dashboard:active 期间的 running / awaiting_input 由
+ * isActive + awaitingUserInputAt 现算,terminal 三态由本字段提供。
+ */
+export type TaskFinishReason = "completed" | "failed" | "aborted";
+
+/**
  * 任务项信息
  */
 export interface Task {
@@ -67,6 +95,13 @@ export interface Task {
   /** Epoch ms set when the task is parked in a HITL prompt waiting for user input.
    *  Drives the sidebar "needs input" badge. Null when not waiting. */
   awaitingUserInputAt?: number | null;
+  /** Model (slug) the task is bound to — captured from the first message, then
+   *  immutable. Drives the locked model selector in the composer. */
+  modelSlug?: string | null;
+  /** Approval mode the task is bound to — captured at create, then immutable.
+   *  Drives the locked approval-mode selector in the composer. Null ⇒ default
+   *  (`ask`). See {@link TaskApprovalMode}. */
+  approvalMode?: TaskApprovalMode | null;
 }
 
 /**
@@ -120,4 +155,17 @@ export interface TaskDetail {
   scheduleId?: string | null;
   /** Epoch ms when the task entered HITL waiting state. Null when not waiting. */
   awaitingUserInputAt?: number | null;
+  /** Model the task is bound to (slug + provider) — captured at create, then
+   *  immutable. modelSlug drives the locked composer; both drive run-time
+   *  resolution (desktop reads them here, server via TaskExecutionData). */
+  modelSlug?: string | null;
+  modelProvider?: string | null;
+  /** Approval mode the task is bound to — captured at create, then immutable.
+   *  Drives the loadout filter at run time (which "ask the human" tools get
+   *  injected) and the locked composer selector. Null ⇒ default (`ask`). */
+  approvalMode?: TaskApprovalMode | null;
+  /** Terminal verdict written when the task lands in an inactive state
+   *  (completed / failed / aborted). Null while the task is still active or for
+   *  legacy rows that terminated before this column existed. See {@link TaskFinishReason}. */
+  lastFinishReason?: TaskFinishReason | null;
 }

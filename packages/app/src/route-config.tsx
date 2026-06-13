@@ -14,6 +14,7 @@ import {
   Settings,
   ShieldCheck,
   SlidersHorizontal,
+  Sparkles,
   Users,
 } from "lucide-react";
 import { useParams } from "react-router-dom";
@@ -31,6 +32,8 @@ import { AdminSchedulesPage } from "@/pages/admin/schedules-page";
 import { SkillsAdminPage } from "@/pages/admin/skills-admin-page";
 import { TableCoursesPage } from "@/pages/admin/table-courses-page";
 import { TableUsersPage } from "@/pages/admin/table-users-page";
+import { AdminTaskDetailPage } from "@/pages/admin/task-detail-page";
+import { AdminTasksPage } from "@/pages/admin/tasks-page";
 import { TiersPage } from "@/pages/admin/tiers-page";
 import { UserEditPage } from "@/pages/admin/user-edit-page";
 import { UsersPage } from "@/pages/admin/users-page";
@@ -50,6 +53,7 @@ import { BillingPage } from "@/pages/settings/billing-page";
 import { BrowserExtensionPage } from "@/pages/settings/browser-extension-page";
 import { GeneralPage } from "@/pages/settings/general-page";
 import { NotificationsPage } from "@/pages/settings/notifications-page";
+import { PreferencesPage } from "@/pages/settings/preferences-page";
 import { SessionsPage } from "@/pages/settings/sessions-page";
 import { StoragePage } from "@/pages/storage/storage-page";
 import { TaskDetailPage } from "@/pages/task/task-detail-page";
@@ -140,6 +144,12 @@ function UserEditRoute() {
   return <UserEditPage id={id} />;
 }
 
+function AdminTaskDetailRoute() {
+  const { id } = useParams<{ id: string }>();
+  if (!id) return null;
+  return <AdminTaskDetailPage id={id} />;
+}
+
 // ============================================================================
 // 模块配置 — 单一数据源
 // ============================================================================
@@ -166,7 +176,7 @@ export const MODULE_CONFIG: ModuleConfig[] = [
   },
   {
     id: "chats",
-    label: "Agents",
+    label: "Chats",
     icon: Users,
     href: "/chats",
     pathPrefixes: ["/chats"],
@@ -214,6 +224,8 @@ export const MODULE_CONFIG: ModuleConfig[] = [
     href: "/storage",
     pathPrefixes: ["/storage"],
     position: "top",
+    // Surfaced as a tab inside the Toolkit drill panel, not a top-level nav item.
+    hideFromNav: true,
     routes: [{ path: "/storage", element: <StoragePage /> }],
   },
   {
@@ -224,6 +236,9 @@ export const MODULE_CONFIG: ModuleConfig[] = [
     pathPrefixes: ["/analytics"],
     position: "top",
     platform: "web",
+    // Relocated into the Admin section menu — an operator/ops view, not a
+    // day-to-day user nav item.
+    hideFromNav: true,
     routes: [
       { path: "/analytics", element: <AnalyticsDashboard /> },
       { path: "/analytics/realtime", element: <RealtimePage /> },
@@ -247,6 +262,8 @@ export const MODULE_CONFIG: ModuleConfig[] = [
       { path: "/admin/skills", element: <SkillsAdminPage /> },
       { path: "/admin/tiers", element: <TiersPage /> },
       { path: "/admin/schedules", element: <AdminSchedulesPage /> },
+      { path: "/admin/tasks", element: <AdminTasksPage /> },
+      { path: "/admin/tasks/:id", element: <AdminTaskDetailRoute /> },
       { path: "/admin/projects", element: <ProjectsPage /> },
       { path: "/admin/reports", element: <ReportsPage /> },
       { path: "/admin/table-users", element: <TableUsersPage /> },
@@ -267,6 +284,11 @@ export const MODULE_CONFIG: ModuleConfig[] = [
         path: "/settings",
         element: <GeneralPage />,
         sidebar: { id: "general", icon: Settings, i18nKey: "sidebar.general" },
+      },
+      {
+        path: "/settings/preferences",
+        element: <PreferencesPage />,
+        sidebar: { id: "preferences", icon: Sparkles, i18nKey: "sidebar.preferences" },
       },
       {
         path: "/settings/appearance",

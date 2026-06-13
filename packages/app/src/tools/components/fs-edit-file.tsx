@@ -1,23 +1,21 @@
 "use client";
 
 import { useMemo } from "react";
-import { FileCheck2, MinusCircle, PlusCircle } from "lucide-react";
+import { FileCheck2, FileDiff } from "lucide-react";
+import { useTranslation } from "react-i18next";
 
 import type { ToolComponentProps } from "@zapvol/common";
 import type { FsEditFileInput, FsEditFileOutput } from "@zapvol/common/tools/filesystem.tool";
 
-import { cn, getLanguageByPath } from "@/lib/utils";
-import {
-  ToolBarHeader,
-  ToolErrorEmpty,
-  ToolHeaderPath,
-  ToolRoot,
-  ToolScrollArea,
-  ToolStatusBar,
-} from "@/components/ai-elements/tool-view";
-import { Badge } from "@/components/ui/badge";
-import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
-import { Skeleton } from "@/components/ui/skeleton";
+import { cn, getLanguageByPath, getToolStatus, toDisplayPath } from "@/lib/utils";
+import { buildVerbWithTarget } from "@/components/ai-elements/tool-compact-row";
+import { ToolEmptyResult, ToolErrorEmpty } from "@/components/ai-elements/tool-view";
+import { CollapsibleToolLine } from "@/tools/components/collapsible-tool-line";
+import { OutputCell, OutputCellHeader, OutputMeta, OutputSkeleton } from "@/tools/components/notebook-code";
+
+// edit_file 折叠行 = 「Edit file · leaf」(mono),secondary = 「N edits · M lines changed」;
+// 详情 = OutputCell:header(文件名)+ 行级 diff(LCS,绿增红删)+ footer(+N -M · 语言)。
+// 与 read_file / write_file 同一条 reasoning 行轨道(CollapsibleToolLine + OutputCell)。
 
 // ---------------------------------------------------------------------------
 // Diff computation utilities
@@ -119,7 +117,7 @@ function DiffLineRow({ line }: { line: DiffLine }) {
         {prefix}
       </span>
       <span className={cn("min-w-0 flex-1 font-mono text-xs leading-5 break-all whitespace-pre-wrap", styles.text)}>
-        {line.content || "\u00A0"}
+        {line.content || " "}
       </span>
     </div>
   );
@@ -129,15 +127,15 @@ function DiffLineRow({ line }: { line: DiffLine }) {
 // Main Component
 // ---------------------------------------------------------------------------
 
-const SKELETON_WIDTHS = [72, 55, 85, 40, 60, 90];
-
 export const FsEditFileComponent = ({ part }: ToolComponentProps<FsEditFileOutput>) => {
+  const { t } = useTranslation("common");
   const input = (part.input ?? {}) as Partial<FsEditFileInput>;
   const data = part.output as FsEditFileOutput | undefined;
-  const isPending = part.state === "input-available" || part.state === "input-streaming";
+  const { isPending, isDone } = getToolStatus(part.state);
 
-  const path = input.path ?? "";
-  const language = path ? getLanguageByPath(path) : "";
+  const filePath = input.path ?? "";
+  const leaf = filePath.split(/[/\\]/).pop() || filePath;
+  const language = filePath ? getLanguageByPath(filePath) : "";
 
   const diffLines = useMemo(() => {
     if (!input.old_string && !input.new_string) return [];
@@ -147,79 +145,66 @@ export const FsEditFileComponent = ({ part }: ToolComponentProps<FsEditFileOutpu
   const addedCount = diffLines.filter((l) => l.type === "added").length;
   const removedCount = diffLines.filter((l) => l.type === "removed").length;
 
-  return (
-    <ToolRoot>
-      <ToolBarHeader
-        state={part.state}
-        trailing={
-          diffLines.length > 0 ? (
-            <div className="flex items-center gap-1.5 text-xs">
-              {addedCount > 0 && (
-                <span className="flex items-center gap-0.5 text-green-600 dark:text-green-400">
-                  <PlusCircle className="size-3" />
-                  {addedCount}
-                </span>
-              )}
-              {removedCount > 0 && (
-                <span className="flex items-center gap-0.5 text-red-600 dark:text-red-400">
-                  <MinusCircle className="size-3" />
-                  {removedCount}
-                </span>
-              )}
-            </div>
-          ) : undefined
-        }
-      >
-        <ToolHeaderPath path={path} />
-      </ToolBarHeader>
+  const primary = isPending
+    ? t("tools.fs.edit", { defaultValue: "Edit file" })
+    : buildVerbWithTarget(t("tools.fs.edit", { defaultValue: "Edit file" }), leaf, { mono: true });
+  const secondary =
+    isDone && data?.operationsApplied != null && data?.linesChanged != null
+      ? t("tools.fs.editStats", {
+          ops: data.operationsApplied,
+          lines: data.linesChanged,
+          defaultValue: "{{ops}} edits · {{lines}} lines changed",
+        })
+      : undefined;
 
-      <ToolScrollArea>
-        {diffLines.length > 0 ? (
-          diffLines.map((line, idx) => <DiffLineRow key={idx} line={line} />)
-        ) : isPending && !input.old_string ? (
-          <div className="space-y-1 py-2">
-            {SKELETON_WIDTHS.map((w, i) => (
-              <div key={i} className="flex items-center">
-                <span className="text-muted-foreground/20 w-12 shrink-0 pr-3 text-right font-mono text-xs">
-                  {i + 1}
-                </span>
-                <Skeleton className="h-4" style={{ width: `${w}%` }} />
-              </div>
+  const header = filePath ? <OutputCellHeader title={leaf} titleAttr={toDisplayPath(filePath)} /> : undefined;
+  const footer =
+    diffLines.length > 0 ? (
+      <OutputMeta
+        left={
+          <span className="font-medium">
+            {addedCount > 0 && <span className="text-success">+{addedCount}</span>}
+            {removedCount > 0 && <span className="text-destructive"> -{removedCount}</span>}
+          </span>
+        }
+        right={
+          <span className="flex items-center gap-3">
+            {input.replace_all && <span>Replace all</span>}
+            {language && <span>{language}</span>}
+          </span>
+        }
+      />
+    ) : undefined;
+
+  return (
+    <CollapsibleToolLine
+      part={part}
+      icon={<FileDiff className="size-3.5" />}
+      primary={primary}
+      secondary={secondary}
+      scrollBody={false}
+    >
+      {diffLines.length > 0 ? (
+        <OutputCell header={header} footer={footer}>
+          <div className="py-1.5">
+            {diffLines.map((line, idx) => (
+              <DiffLineRow key={idx} line={line} />
             ))}
           </div>
-        ) : data && diffLines.length === 0 ? (
-          <Empty>
-            <EmptyHeader>
-              <EmptyMedia variant="icon" className="surface-elevated-soft bg-muted/60 size-14 rounded-2xl">
-                <FileCheck2 className="text-muted-foreground/70 size-6" strokeWidth={1.5} />
-              </EmptyMedia>
-              <EmptyTitle>No changes to display</EmptyTitle>
-              <EmptyDescription>The edit completed without producing visible diff lines.</EmptyDescription>
-            </EmptyHeader>
-          </Empty>
-        ) : part.state === "output-error" ? (
-          <ToolErrorEmpty part={part} title="Edit failed" />
-        ) : null}
-      </ToolScrollArea>
-
-      <ToolStatusBar>
-        <div className="flex items-center gap-3">
-          {data && (
-            <span>
-              {data.operationsApplied} op{data.operationsApplied > 1 ? "s" : ""}
-            </span>
-          )}
-          {language && <span>{language}</span>}
-        </div>
-        <div className="flex items-center gap-3">
-          {input.replace_all && (
-            <Badge variant="outline" className="text-2xs">
-              Replace All
-            </Badge>
-          )}
-          {isPending && <span>Editing...</span>}
-        </div>
-      </ToolStatusBar>
-    </ToolRoot>
+        </OutputCell>
+      ) : isPending ? (
+        <OutputCell>
+          <OutputSkeleton />
+        </OutputCell>
+      ) : data ? (
+        <ToolEmptyResult
+          icon={<FileCheck2 className="text-muted-foreground/50 size-5" strokeWidth={1.5} />}
+          title="No changes to display"
+          description="The edit completed without producing visible diff lines."
+        />
+      ) : part.state === "output-error" ? (
+        <ToolErrorEmpty part={part} title="Edit failed" />
+      ) : null}
+    </CollapsibleToolLine>
   );
 };

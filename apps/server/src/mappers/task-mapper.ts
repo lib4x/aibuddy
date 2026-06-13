@@ -1,4 +1,4 @@
-import type { CreateTaskData, MessageData, Task, TaskDetail } from "@zapvol/common";
+import type { CreateTaskData, MessageData, Task, TaskApprovalMode, TaskDetail, TaskFinishReason } from "@zapvol/common";
 
 import type { task, taskMessage } from "@/db/schemas";
 
@@ -20,6 +20,8 @@ export function toTask(row: TaskRow): Task {
     updatedAt: row.updatedAt.getTime(),
     scheduleId: row.scheduleId ?? null,
     awaitingUserInputAt: row.awaitingUserInputAt?.getTime() ?? null,
+    modelSlug: row.modelSlug ?? null,
+    approvalMode: (row.approvalMode as TaskApprovalMode | null) ?? null,
   };
 }
 
@@ -37,6 +39,10 @@ export function toTaskDetail(row: TaskRow): TaskDetail {
     lastMessageAt: row.lastMessageAt?.getTime(),
     scheduleId: row.scheduleId ?? null,
     awaitingUserInputAt: row.awaitingUserInputAt?.getTime() ?? null,
+    modelSlug: row.modelSlug ?? null,
+    modelProvider: row.modelProvider ?? null,
+    approvalMode: (row.approvalMode as TaskApprovalMode | null) ?? null,
+    lastFinishReason: (row.lastFinishReason as TaskFinishReason | null) ?? null,
   };
 }
 

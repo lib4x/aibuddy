@@ -10,6 +10,7 @@ import type {
   AggregatedUsage,
   AssistantMetadata,
   MessageData,
+  TaskApprovalMode,
   TaskStreamStatus,
   ToolComponentProps,
   ZapvolMessage,
@@ -77,6 +78,8 @@ export function TaskDetailPage({ id }: TaskDetailPageProps) {
       id={id}
       title={task.title}
       isActive={task.isActive}
+      modelSlug={task.modelSlug ?? null}
+      approvalMode={task.approvalMode ?? null}
       historicMessages={messagesResult?.messages ?? []}
       streamStatus={messagesResult?.streamStatus ?? "not_found"}
       scheduleTrigger={readScheduleTrigger(messagesResult?.messages ?? [])}
@@ -135,6 +138,10 @@ interface TaskDetailContentProps {
   id: string;
   title: string | null;
   isActive: boolean;
+  /** Model the task is locked to (null for legacy tasks created before the field). */
+  modelSlug: string | null;
+  /** Approval mode the task is locked to (null for legacy tasks). */
+  approvalMode: TaskApprovalMode | null;
   historicMessages: MessageData[];
   streamStatus: TaskStreamStatus;
   scheduleTrigger: ScheduleTriggerInfo | null;
@@ -144,6 +151,8 @@ function TaskDetailContent({
   id,
   title,
   isActive,
+  modelSlug,
+  approvalMode,
   historicMessages,
   streamStatus,
   scheduleTrigger,
@@ -352,6 +361,8 @@ function TaskDetailContent({
         <div className="mx-auto w-full max-w-3xl">
           <TaskInput
             taskId={id}
+            lockedModelSlug={modelSlug}
+            lockedApprovalMode={approvalMode}
             onSend={handleSendMessage}
             status={status}
             onStop={handleStop}

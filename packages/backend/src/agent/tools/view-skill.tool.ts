@@ -13,7 +13,7 @@
  * Storage path: reads flow through `skillRegistry.readFile(scope, ...)` which
  * delegates to the configured `SkillStorage`. On the server this is R2; on
  * desktop this is the local FS. The sandbox is no longer involved in skill
- * discovery or retrieval — the only off-switch is `skillKillSwitch` on the
+ * discovery or retrieval — the only off-switch is `skillsDisabled` on the
  * context (and the registry being configured at startup).
  *
  * Failure mode: every error path returns a `ViewSkillOutput` with `error` set.
@@ -39,7 +39,7 @@ import {
   defaultSkillScopes,
   emitSkillAuditEvent,
   filterByAllowedTools,
-  isKillSwitchActive,
+  areSkillsDisabled,
   skillRegistry,
   trustLevelFor,
   wrapWithTrustBoundary,
@@ -100,7 +100,7 @@ function buildErrorOutput(skillName: string, path: string, error: ViewSkillError
  *
  * Skill availability is no longer gated by `sandbox.skillsDir` — content
  * flows through `SkillStorage` (R2 / FS), which is independent of the
- * sandbox. The only off-switch is `isKillSwitchActive(context)`, checked by
+ * sandbox. The only off-switch is `areSkillsDisabled(context)`, checked by
  * the caller. An empty scope (no skills) is the natural quiet path.
  */
 async function getGatedSkills(context: ZapvolContext): Promise<SkillMetadata[]> {
@@ -126,10 +126,10 @@ export const viewSkillServerConfig: ServerToolConfig<typeof viewSkillBaseConfig.
   ...viewSkillBaseConfig,
 
   prompt: async (context: ZapvolContext) => {
-    // 3.3 — kill switch hides the L1 list entirely. Model never learns there's
+    // 3.3 — disabling hides the L1 list entirely. Model never learns there's
     // a skills surface to begin with, which prevents "skill" mentions in the
     // user's prompt from triggering hallucinated tool calls.
-    if (isKillSwitchActive(context)) return "";
+    if (areSkillsDisabled(context)) return "";
 
     const skills = await getGatedSkills(context);
     if (skills.length === 0) return "";
@@ -139,9 +139,9 @@ export const viewSkillServerConfig: ServerToolConfig<typeof viewSkillBaseConfig.
   },
 
   createTools: async (context: ZapvolContext) => {
-    // 3.3 — kill switch removes the tool entirely (constraint #6: "mutually
+    // 3.3 — disabling removes the tool entirely (constraint #6: "mutually
     // visible" — L1 absent above, tool absent here).
-    if (isKillSwitchActive(context)) return {};
+    if (areSkillsDisabled(context)) return {};
 
     const gated = await getGatedSkills(context);
     if (gated.length === 0) return {};

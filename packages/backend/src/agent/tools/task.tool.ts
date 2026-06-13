@@ -2,7 +2,7 @@
  * Task tool — subagent spawning.
  *
  * Reads SubagentDefinition[] from context (resolved by business layer),
- * then calls runAgentLoop() with kind: "subagent" to build + stream the
+ * then calls agentLoop() with kind: "subagent" to build + stream the
  * subagent. Each subagent gets a fresh ZapvolContext + scoped sandbox so
  * compaction state, tools, and filesystem view are isolated from the parent.
  *
@@ -28,9 +28,8 @@ import { taskBaseConfig, type TaskOutput } from "@zapvol/common/tools/task.tool"
 
 import { createScopedSandbox } from "../../infra/sandbox";
 import { noopLogger } from "../../logger";
-import { buildKickoffMessage } from "../build-kickoff-message";
+import { buildKickoffMessage, runAgentLoop } from "../agent-loop";
 import { zapvolContextSchema, type ZapvolContext } from "../context";
-import { runAgentLoop } from "../run-agent-loop";
 import type { ServerToolConfig } from "./types";
 
 // INSTRUCTIONS — system-prompt segment: invariants + boundaries only.
@@ -240,10 +239,8 @@ export const taskServerConfig: ServerToolConfig<typeof taskInputSchema, TaskOutp
           // protection is mandatory for long ReAct loops (browser subagent etc.).
           //
           // GC discipline: destructure ONLY agentStream out of the return value.
-          // `stepUsages` (mutable array) and `captureCheckpoint` (closure over
-          // stepCompactor + prevCheckpoint) are intentionally NOT bound to a local
-          // — they go unreachable the moment runAgentLoop resolves. Subagent has
-          // no cross-turn state to persist, so captureCheckpoint is discarded.
+          // `stepUsages` is intentionally NOT bound to a local — it goes unreachable
+          // the moment agentLoop resolves. Subagent has no cross-turn state to persist.
           const { agentStream } = await runAgentLoop({
             context: subContext,
             kind: "subagent",
@@ -256,7 +253,7 @@ export const taskServerConfig: ServerToolConfig<typeof taskInputSchema, TaskOutp
               compactionModelId: def.compactionModelId,
               compactionFallbackModelId: def.compactionFallbackModelId,
             },
-            messages: [buildKickoffMessage({ id: toolCallId, text: prompt, modelId: def.modelId })],
+            messages: [buildKickoffMessage({ id: toolCallId, text: prompt })],
             extraInstructions: def.instructions,
             abortSignal,
             logger: noopLogger,

@@ -13,10 +13,20 @@
 
 import { createUIMessageStream } from "ai";
 
-import { AgentStateKey, type ChatConversation, type ZapvolMessage, type ZapvolUIMessage } from "@zapvol/common";
 import {
+  AgentStateKey,
+  DataPartEvent,
+  type ChatConversation,
+  type ZapvolMessage,
+  type ZapvolUIMessage,
+} from "@zapvol/common";
+import {
+  addBaselineReminder,
   AppError,
+  applyContextWorkspace,
+  attachToolDiscoveryPool,
   createAgentConfigService,
+  createAgentContext,
   createAgentService,
   createApiKeyService,
   createBrowserBridgeFromPool,
@@ -25,15 +35,19 @@ import {
   createKanbanService,
   createMcpService,
   createMemoryService,
+  createSandboxMemoryStore,
   createModel,
   createModelService,
   createPlaintextKeyEncryption,
+  createPreferenceService,
+  createSandbox,
   describeContextLength,
   extractMemories,
   getMemoryWorkspace,
+  injectUserSkills,
   isContextLengthError,
-  NodeSandbox,
-  streamAgentLoop,
+  runAgentLoop,
+  toUIMessageStream,
   type AgentMemberInfo,
   type NudgeScheduler,
   type StepUsageData,
@@ -54,6 +68,7 @@ import { createCreditRepository } from "@/repositories/credit-repository";
 import { createKanbanRepository } from "@/repositories/kanban-repository";
 import { createMcpRepository } from "@/repositories/mcp-repository";
 import { createModelRepository } from "@/repositories/model-repository";
+import { createPreferenceRepository } from "@/repositories/preference-repository";
 import { setupTeamForLead } from "@/services/team-wiring";
 
 const log = createLogger("chat-execution");
@@ -68,6 +83,7 @@ export interface ChatExecutionServiceDeps {
 
 export function createChatExecutionService(deps: ChatExecutionServiceDeps = { nudgeScheduler: null }) {
   const chatService = createChatService(createChatRepository(db), log, { nudgeScheduler: deps.nudgeScheduler });
+  const preferenceService = createPreferenceService(createPreferenceRepository(db));
   const creditService = createCreditService(createCreditRepository(db), log);
   const apiKeyService = createApiKeyService(createApiKeyRepository(db), createPlaintextKeyEncryption());
   const kanbanService = createKanbanService(createKanbanRepository(db), log);
@@ -180,12 +196,13 @@ export function createChatExecutionService(deps: ChatExecutionServiceDeps = { nu
 
       await creditService.checkQuota(userId);
 
-      const sandbox = new NodeSandbox(convId);
+      const sandbox = createSandbox({ id: convId });
       await sandbox.ensureReady();
 
-      const memorySandbox = new NodeSandbox(undefined, getMemoryWorkspace(userId));
+      const memorySandbox = createSandbox({ workspace: getMemoryWorkspace(userId) });
       await memorySandbox.ensureReady();
-      const memoryIndex = await createMemoryService({ sandbox: memorySandbox, log }).loadIndex();
+      const memoryStore = createSandboxMemoryStore(memorySandbox);
+      const memoryIndex = await createMemoryService({ store: memoryStore, log }).loadIndex();
 
       const mcpTools = await agentConfigService.connectMcpTools(userId, convId);
 
@@ -194,7 +211,18 @@ export function createChatExecutionService(deps: ChatExecutionServiceDeps = { nu
       // INSTRUCTIONS block (system-prompt segment) — see task.tool.ts,
       // team.tool.ts, write-todos.tool.ts.
       const charter = buildChannelCharter(conversation);
-      const extraInstructions = [charter, targetAgent.instructions].filter(Boolean).join("\n\n") || undefined;
+      // Per-conversation override → P3 "User Preference" charter ("" if unset).
+      // Channels are shared: do NOT inherit the triggering member's personal
+      // global default (it would make the agent behave differently per sender).
+      // The channel override is the standing contract; direct chats still
+      // inherit the operator's global default.
+      const prefsCharter = await preferenceService.buildCharter({
+        userId,
+        conversationId: convId,
+        inheritGlobalDefault: conversation.type !== "channel",
+      });
+      const extraInstructions =
+        [charter, prefsCharter, targetAgent.instructions].filter(Boolean).join("\n\n") || undefined;
 
       const streamStartedAt = Date.now();
       const assistantMessageId = agentMessageId;
@@ -204,40 +232,62 @@ export function createChatExecutionService(deps: ChatExecutionServiceDeps = { nu
       const uiStream = createUIMessageStream<ZapvolUIMessage>({
         generateId: () => assistantMessageId,
         execute: async ({ writer }) => {
-          const { stepUsages: usages } = await streamAgentLoop({
+          const context = createAgentContext({
             taskId: convId,
             userId,
-            assistantMessageId,
-
-            // toolKeys 在此 override(tier ∩ agent.tools)
-            config: { ...agentConfig, toolKeys },
-
-            deps: {
-              sandbox,
-              memorySandbox,
+            sandbox,
+            writer,
+            toolDeps: {
+              memoryStore,
               browserBridge: createBrowserBridgeFromPool(browserBridgePool, userId),
               kanbanService,
               subagentDefs,
             },
+          });
+          addBaselineReminder(context, extraReminders);
+          applyContextWorkspace(context, sandbox);
 
-            messages: agentMessages,
+          // App-layer wiring that backend doesn't know about:
+          // team-wiring depends on the PG database which lives here.
+          setupTeamForLead(context, toolKeys, db, targetAgent.id);
+
+          attachToolDiscoveryPool(context, mcpTools, toolKeys, agentConfig.contextWindow);
+
+          context.writeTransient(DataPartEvent.AGENT_STATE, {
+            text: AgentStateKey.AGENT_BUILDING,
+            type: "progress",
+          });
+
+          const injectedMessages = await injectUserSkills({ messages: agentMessages, context, log });
+
+          const runResult = await runAgentLoop({
+            context,
+            // toolKeys 在此 override(tier ∩ agent.tools)
+            config: { ...agentConfig, toolKeys },
+            messages: injectedMessages,
             mcpTools,
             extraInstructions,
-            extraReminders,
             memory: memoryIndex || undefined,
-
-            writer,
-            abortSignal: abortController.signal,
             logger: log,
-            createdAt: streamStartedAt,
-
-            // App-layer wiring that backend doesn't know about:
-            // team-wiring depends on the PG database which lives here.
-            onContextReady: (context) => {
-              setupTeamForLead(context, toolKeys, db, targetAgent.id);
-            },
+            abortSignal: abortController.signal,
           });
-          stepUsages = usages;
+
+          context.writeTransient(DataPartEvent.AGENT_STATE, {
+            text: AgentStateKey.AGENT_RUNNING,
+            type: "progress",
+          });
+
+          writer.merge(
+            toUIMessageStream(runResult.agentStream, {
+              context,
+              modelId: agentConfig.modelId,
+              assistantMessageId,
+              createdAt: streamStartedAt,
+              messages: agentMessages,
+            }),
+          );
+
+          stepUsages = runResult.stepUsages;
         },
         onFinish: async ({ messages }) => {
           const lastAssistant = messages.findLast((m) => m.role === "assistant");
@@ -290,11 +340,13 @@ export function createChatExecutionService(deps: ChatExecutionServiceDeps = { nu
         });
       }
 
-      if (memorySandbox) {
+      if (memoryStore) {
         void extractMemories({
           messages: agentMessages,
-          memorySandbox,
-          createModel: (id: string) => createModel(id, agentConfig.providerKey),
+          memoryStore,
+          // 记忆模型走 gateway，不透传主模型的 BYOK providerKey —— compactionModelId
+          // 可能是另一个 provider，透传会把它发到 key 的 baseURL 上而 400。与 worker 一致。
+          createModel: (id: string) => createModel(id),
           compactionModelId: agentConfig.compactionModelId,
           log,
         });

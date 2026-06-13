@@ -60,7 +60,7 @@ compactionMap / metadata），供后续 round 起手时消费。下表把每个�
 | `onToolCallFinish`           | **producer**            | 每个 tool 完成       | `toolMap`（自查避免重压）                                                                                                         | 内存 `toolMap`（dedupe SUPERSEDED 占位 + 单 tool LLM 预压）+ 沙箱 `{toolCallId}.json` 原始备份                                                  |
 | `stepRunner.apply`           | **producer + consumer** | 每个 LLM 调用前      | 内存 `toolMap`（replay 历史 tool 压缩/drop） + `replacements` 池（buildLoopInput 产）+ messages 估算 token                        | 内存 `toolMap`（Phase 3 Compact + Phase 5 Drop） + `activatedExtraRounds` 计数（Phase 4 Round replace）                                         |
 | `buildLoopInput`             | **纯 consumer**         | 每轮起手一次         | DB `messages`（含 boundary）+ DB `compactionMap` + `checkpoint`（`lastStepTotalTokens` + `inProgressRound` + `lastRoundToolMap`） | （不写任何持久化）—— 只产 `modelMessages` + `replacements` 池 + `setupDecisions` 给收尾用                                                       |
-| `finalizeRound` / `onFinish` | **producer**            | 每轮 stream drain 后 | `captureCheckpoint()` 快照（含 stepRunner 内存状态）                                                                              | DB `task.metadata.{lastStepTotalTokens, inProgressRound, lastRoundToolMap}` + DB `compact_boundary` meta msg + enqueue `compaction.summary` job |
+| `finalizeRound` / `onFinish` | **producer**            | 每轮 stream drain 后 | `afterTurnCheckpoint()` 快照（含 stepRunner 内存状态）                                                                              | DB `task.metadata.{lastStepTotalTokens, inProgressRound, lastRoundToolMap}` + DB `compact_boundary` meta msg + enqueue `compaction.summary` job |
 | `summarizeRound`             | **producer**（后台）    | 每轮收尾后 5-30s     | round 内 messages + 沙箱 tool data                                                                                                | DB `assistant_message.compression`（`MessageCompaction`） + 沙箱 `{taskId}.md` 完整 round dump                                                  |
 
 **关键观察**：
@@ -467,7 +467,7 @@ stop    = trigger - BUFFER
 ```mermaid
 sequenceDiagram
     actor C as caller · task-orchestrator
-    participant R as runAgentLoop
+    participant R as agentLoop
     participant P as buildLoopInput · orchestrator
     participant S as stepRunner
     participant A as agent.stream · AI SDK
@@ -479,7 +479,7 @@ sequenceDiagram
         Note over C,D: ① Round 起手
         C->>D: loadAllMessages + compactionMap + task.metadata
         D-->>C: messages (含 boundary) · checkpoint
-        C->>R: runAgentLoop(messages, checkpoint)
+        C->>R: agentLoop(messages, checkpoint)
         R->>R: seed context.lastStepTotalTokens
         R->>P: buildLoopInput(messages, compactionMap)
         P->>P: splitRoundsAndTail (跳过 meta role)
@@ -509,7 +509,7 @@ sequenceDiagram
 
     rect rgba(52, 211, 153, 0.18)
         Note over R,D: ③ Round 收尾
-        R->>R: captureCheckpoint · buildNewBoundary
+        R->>R: afterTurnCheckpoint · buildNewBoundary
         R->>F: finalizeRound(aiMessage, newBoundary, inProgressRound)
         F->>D: upsertAssistantMessage → task_message (assistant)
         F->>D: appendCompactBoundary (if newBoundary 非空)
@@ -533,11 +533,11 @@ sequenceDiagram
 | #    | 时机                                                    | 写入位置                                                    | 内容                                                                  | 生命周期                                       |
 | ---- | ------------------------------------------------------- | ----------------------------------------------------------- | --------------------------------------------------------------------- | ---------------------------------------------- |
 | 1    | Round 起手 offload-tail (user-input)                    | 沙箱 `{OFFLOAD_DIR_TOOL}/{taskId}/user-input-{partKey}.txt` | 用户超大文本                                                          | Task 生命周期                                  |
-| 1.5  | Step dedupe 资源去重 (onToolCallFinish 入口)            | `stepRunner.toolMap`（内存，**修改已有条目**）              | 同 resourceKey 的旧条目 `output` 替换为 SUPERSEDED 占位（input 保留） | 当前 runAgentLoop 循环                         |
-| 2    | Step precompact 同步 (onToolCallFinish)                 | `stepRunner.toolMap`（内存）                                | 压缩后的 ToolUIPart                                                   | 当前 runAgentLoop 循环                         |
+| 1.5  | Step dedupe 资源去重 (onToolCallFinish 入口)            | `stepRunner.toolMap`（内存，**修改已有条目**）              | 同 resourceKey 的旧条目 `output` 替换为 SUPERSEDED 占位（input 保留） | 当前 agentLoop 循环                         |
+| 2    | Step precompact 同步 (onToolCallFinish)                 | `stepRunner.toolMap`（内存）                                | 压缩后的 ToolUIPart                                                   | 当前 agentLoop 循环                         |
 | 3    | Step precompact 异步 (onToolCallFinish)                 | 沙箱 `{OFFLOAD_DIR_TOOL}/{taskId}/{toolCallId}.json`        | 工具原始 input/output                                                 | Task 生命周期                                  |
-| 4    | Step replace (stepRunner.apply)                         | `roundCompaction.appliedCount`（内存）                      | 计数器自增                                                            | 当前 runAgentLoop 循环                         |
-| 5    | Step drop (stepRunner.apply)                            | `stepRunner.toolMap`（内存）                                | 占位 ToolPart                                                         | 当前 runAgentLoop 循环                         |
+| 4    | Step replace (stepRunner.apply)                         | `roundCompaction.appliedCount`（内存）                      | 计数器自增                                                            | 当前 agentLoop 循环                         |
+| 5    | Step drop (stepRunner.apply)                            | `stepRunner.toolMap`（内存）                                | 占位 ToolPart                                                         | 当前 agentLoop 循环                         |
 | 6    | Step onStepFinish                                       | `context.lastStepTotalTokens`（内存，覆写）                 | 该 step 实测的 `usage.totalTokens`                                    | 当前 round                                     |
 | 7    | Round 收尾 upsertAssistantMessage                       | DB `task_message` (role=assistant)                          | `parts` + `metadata` + `totalUsage`                                   | 持久                                           |
 | 8    | Round 收尾 appendCompactBoundary (新增时)               | DB `task_message` (role=meta)                               | `CompactBoundaryMetadata`（累积 rounds[] + triggeredBy + preTokens）  | 持久                                           |
@@ -555,7 +555,7 @@ sequenceDiagram
 | ------------------------------------------------------------- | ------------------------------------------------------------------ | ----------------------------------------------------------------------------- |
 | `task_message` role=meta (boundary)                           | `buildLoopInput` → `findLastBoundary`                              | 派生前缀形态（assistantId → status 查表）                                     |
 | `task_message.compression`（每行 assistant）→ `compactionMap` | `buildLoopInput` → `buildResult`                                   | 用 RoundSummary 文本替换原 assistant                                          |
-| `task.metadata.lastStepTotalTokens`                           | `runAgentLoop` → seed `context.lastStepTotalTokens`                | 下一轮 `inputTokens` 估算双轨之一（含 system + tools 开销）                   |
+| `task.metadata.lastStepTotalTokens`                           | `agentLoop` → seed `context.lastStepTotalTokens`                | 下一轮 `inputTokens` 估算双轨之一（含 system + tools 开销）                   |
 | `task.metadata.inProgressRound`                               | `createStepRunner`（`inProgressSeed` 参数，最高优先级）            | HITL 恢复重建 toolMap + appliedCount（同 round 续命）                         |
 | `task.metadata.lastRoundToolMap`                              | `buildLoopInput` 套用到 prefix + `createStepRunner` seed（Path A） | 跨轮 tool compact 继承：上一轮 round summary 未 ready 时承接（race fallback） |
 | 沙箱 `{toolCallId}.json` / `{taskId}.md`                      | Agent 自己的 `read_file` 工具调用                                  | 取回已 drop 或已 summary 的原始数据                                           |
@@ -914,7 +914,7 @@ Step 时的 round replace / drop 决策不立即写 boundary —— 它们是轮
      stepRunner.activatedReplacements ← [r1, r2, ...]
               │
               ▼  round 收尾
-   captureCheckpoint → buildNewBoundary:
+   afterTurnCheckpoint → buildNewBoundary:
      拼接 dropped(setup) + summarized(setup) + activated(step time)
      if currentCount > prevCount → newBoundary
               │
@@ -1001,7 +1001,7 @@ ORDER BY sequence_number;
 
 HITL 工具（`ask_user_question`、`confirm` 等）没有 `execute`；工具停在 `state="input-available"`。`agent.stream`
 自然结束；task 进入 `awaitingUserInputAt`。用户响应后，`chat-service.applyToolOutput` 就地修改 A_n.tool，然后一次新的
-`runAgentLoop` 调用启动。
+`agentLoop` 调用启动。
 
 单一 round 可以横跨多次 `agent.stream()` loop —— 每次 HITL 暂停都是一道边界。
 
@@ -1016,7 +1016,7 @@ HITL 工具（`ask_user_question`、`confirm` 等）没有 `execute`；工具停
    写 inProgressRound 到 DB         清除 inProgressRound
    跳过 enqueue round summary       enqueue summarizeRound
               │                       │
-   等用户 → 新的 runAgentLoop        下一轮
+   等用户 → 新的 agentLoop        下一轮
               ↓
    Loop K+1 起手:
    inProgressRound seed stepRunner 闭包
@@ -1161,7 +1161,7 @@ HITL 工具（`ask_user_question`、`confirm` 等）没有 `execute`；工具停
 │   └── offload-tail.ts     # offloadHugeUserTexts(超长 user text part 转沙箱文件)
 │
 └── utils/
-    ├── format.ts           # wrapTaskReminder + frameworkSummaryPreamble
+    ├── format.ts           # frameworkSummaryPreamble + isFrameworkSummaryText
     ├── llm.ts              # tryStructuredWithFallback
     ├── messages.ts         # toModelMessages + mergeConsecutiveSameRole + estimateTokens
     ├── model-to-ui.ts      # ModelMessage → UIMessage 反向转换

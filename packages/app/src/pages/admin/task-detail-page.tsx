@@ -1,0 +1,148 @@
+import { useState } from "react";
+import { ArrowLeft, Ban, Check, Copy, Loader2 } from "lucide-react";
+import { useTranslation } from "react-i18next";
+
+import { cn } from "@/lib/utils";
+import { NavPanelHeader } from "@/components/layout/nav-panel-header";
+import { PageBreadcrumb } from "@/components/layout/page-breadcrumb";
+import { Button } from "@/components/ui/button";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { useRouter } from "@/context/router-context";
+import { useAdminTask, useAdminTaskSteps, useAdminTaskSubagents } from "@/hooks/queries/use-admin";
+
+import { ForceAbortTaskDialog, type ForceAbortTarget } from "./components/force-abort-task-dialog";
+import { OverviewPanel } from "./components/task-detail/overview-panel";
+import { StepsPanel } from "./components/task-detail/steps-panel";
+import { SubagentsPanel } from "./components/task-detail/subagents-panel";
+import { TaskHero } from "./components/task-detail/task-hero";
+
+export function AdminTaskDetailPage({ id }: { id: string }) {
+  const { t } = useTranslation("admin");
+  const { navigate } = useRouter();
+  const { data: task, isLoading } = useAdminTask(id);
+
+  const [tab, setTab] = useState("overview");
+
+  // Lazy per-tab data — only fetched once the tab opens (enabled), and kept live
+  // (poll) only while that tab is open AND the task is still active.
+  const steps = useAdminTaskSteps(id, { enabled: tab === "steps", poll: task?.isActive });
+  const subagents = useAdminTaskSubagents(id, { enabled: tab === "subagents", poll: task?.isActive });
+  const [copied, setCopied] = useState(false);
+  const [abortTarget, setAbortTarget] = useState<ForceAbortTarget | null>(null);
+
+  function copyId() {
+    void navigator.clipboard.writeText(id).then(() => {
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1500);
+    });
+  }
+
+  if (isLoading || !task) {
+    return (
+      <div className="flex flex-1 flex-col overflow-hidden">
+        <NavPanelHeader
+          left={
+            <PageBreadcrumb
+              items={[
+                { label: t("sidebar.title"), href: "/admin/users" },
+                { label: t("sidebar.tasks"), href: "/admin/tasks" },
+                { label: isLoading ? t("tasks.detail.loading") : t("tasks.detail.notFound") },
+              ]}
+            />
+          }
+        />
+        <div className="flex flex-1 items-center justify-center">
+          {isLoading ? (
+            <Loader2 className="text-muted-foreground size-6 animate-spin" />
+          ) : (
+            <p className="text-muted-foreground text-sm">{t("tasks.detail.notFound")}</p>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex flex-1 flex-col overflow-hidden">
+      <NavPanelHeader
+        left={
+          <PageBreadcrumb
+            items={[
+              { label: t("sidebar.title"), href: "/admin/users" },
+              { label: t("sidebar.tasks"), href: "/admin/tasks" },
+              { label: task.title || t("tasks.untitled") },
+            ]}
+          />
+        }
+        right={
+          <div className="flex items-center gap-2">
+            <Button variant="ghost" size="sm" className="h-8" onClick={copyId}>
+              {copied ? <Check className="size-4 text-emerald-500" /> : <Copy className="size-4" />}
+              {t("tasks.detail.copyId")}
+            </Button>
+            {task.isActive && (
+              <Button
+                variant="ghost"
+                size="sm"
+                className="text-destructive hover:text-destructive h-8"
+                onClick={() => setAbortTarget({ id: task.id, title: task.title, ownerEmail: task.user?.email ?? null })}
+              >
+                <Ban className="size-4" />
+                {t("tasks.forceAbortShort")}
+              </Button>
+            )}
+            <Button variant="ghost" size="sm" className="h-8" onClick={() => navigate("/admin/tasks")}>
+              <ArrowLeft className="size-4" />
+              {t("tasks.detail.back")}
+            </Button>
+          </div>
+        }
+      />
+
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        <div className="w-full space-y-6 px-8 py-6">
+          <TaskHero task={task} />
+
+          <Tabs value={tab} onValueChange={setTab} className="gap-6">
+            <TabsList className="gap-1">
+              <TabsTrigger value="overview" className="px-4">
+                {t("tasks.detail.tabs.overview")}
+              </TabsTrigger>
+              <TabsTrigger value="steps" className={cn("px-4", task.stepCount === 0 && "text-muted-foreground")}>
+                {t("tasks.detail.tabs.steps")}
+                {task.stepCount > 0 && (
+                  <span className="bg-muted-foreground/20 text-2xs ml-1.5 rounded px-1 tabular-nums">
+                    {task.stepCount}
+                  </span>
+                )}
+              </TabsTrigger>
+              <TabsTrigger
+                value="subagents"
+                className={cn("px-4", task.subagentCount === 0 && "text-muted-foreground")}
+              >
+                {t("tasks.detail.tabs.subagents")}
+                {task.subagentCount > 0 && (
+                  <span className="bg-muted-foreground/20 text-2xs ml-1.5 rounded px-1 tabular-nums">
+                    {task.subagentCount}
+                  </span>
+                )}
+              </TabsTrigger>
+            </TabsList>
+
+            <TabsContent value="overview" forceMount className="data-[state=inactive]:hidden">
+              <OverviewPanel task={task} />
+            </TabsContent>
+            <TabsContent value="steps" forceMount className="data-[state=inactive]:hidden">
+              <StepsPanel steps={steps.data} loading={steps.isLoading} />
+            </TabsContent>
+            <TabsContent value="subagents" forceMount className="data-[state=inactive]:hidden">
+              <SubagentsPanel subagents={subagents.data} loading={subagents.isLoading} />
+            </TabsContent>
+          </Tabs>
+        </div>
+      </div>
+
+      <ForceAbortTaskDialog target={abortTarget} onClose={() => setAbortTarget(null)} />
+    </div>
+  );
+}

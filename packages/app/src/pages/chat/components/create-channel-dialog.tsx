@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { Check, Search } from "lucide-react";
+import { Check, ChevronsUpDown } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import { CHANNEL_SLUG_MAX_LENGTH, CHANNEL_SLUG_PATTERN } from "@zapvol/common";
@@ -8,6 +8,7 @@ import { cn } from "@/lib/utils";
 import { AgentAvatar } from "@/components/agent-avatar";
 import { AgentSelectItem, NoAgentSelectItem } from "@/components/agent-option-row";
 import { Button } from "@/components/ui/button";
+import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
 import {
   Dialog,
   DialogContent,
@@ -17,8 +18,8 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { FieldInput, FieldTextarea } from "@/components/ui/field-input";
-import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
 import { Label } from "@/components/ui/label";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Select, SelectContent, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useRouter } from "@/context/router-context";
 import { useChatClient } from "@/context/service-context";
@@ -43,8 +44,8 @@ export function CreateChannelDialog({ open, onOpenChange }: CreateChannelDialogP
   const [slug, setSlug] = useState("");
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
-  const [agentQuery, setAgentQuery] = useState("");
   const [selectedAgentIds, setSelectedAgentIds] = useState<Set<string>>(new Set());
+  const [pickerOpen, setPickerOpen] = useState(false);
   const [defaultAgentId, setDefaultAgentId] = useState<string | null>(null);
   const [nudgeAgentId, setNudgeAgentId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -54,23 +55,19 @@ export function CreateChannelDialog({ open, onOpenChange }: CreateChannelDialogP
     setSlug("");
     setName("");
     setDescription("");
-    setAgentQuery("");
     setSelectedAgentIds(new Set());
+    setPickerOpen(false);
     setDefaultAgentId(null);
     setNudgeAgentId(null);
     setError(null);
     setSubmitting(false);
   };
 
-  const visibleAgents = useMemo(() => {
-    const q = agentQuery.trim().toLowerCase();
-    return agents
-      .filter((a) => a.isActive)
-      .filter((a) => {
-        if (!q) return true;
-        return a.name.toLowerCase().includes(q) || a.slug.toLowerCase().includes(q);
-      });
-  }, [agents, agentQuery]);
+  const activeAgents = useMemo(() => agents.filter((a) => a.isActive), [agents]);
+  const selectedAgents = useMemo(
+    () => activeAgents.filter((a) => selectedAgentIds.has(a.id)),
+    [activeAgents, selectedAgentIds],
+  );
 
   const toggleAgent = (id: string) => {
     setSelectedAgentIds((prev) => {
@@ -175,7 +172,9 @@ export function CreateChannelDialog({ open, onOpenChange }: CreateChannelDialogP
             maxLength={2000}
           />
 
-          {/* Agent picker */}
+          {/* Agent invite — collapsed multi-select. Stays compact regardless of
+              how many agents exist: a trigger + selected avatar chips; the
+              searchable list lives in a popover, not inline. */}
           <div className="flex flex-col gap-2">
             <div className="flex items-baseline justify-between">
               <p className="text-foreground text-xs font-medium">{t("channel.addAgentsLabel")}</p>
@@ -183,56 +182,79 @@ export function CreateChannelDialog({ open, onOpenChange }: CreateChannelDialogP
                 {t("channel.selectedCount", { count: selectedAgentIds.size })}
               </span>
             </div>
-            <InputGroup className="bg-background h-8">
-              <InputGroupAddon>
-                <Search className="size-3.5" />
-              </InputGroupAddon>
-              <InputGroupInput
-                value={agentQuery}
-                onChange={(e) => setAgentQuery(e.target.value)}
-                placeholder={t("channel.searchAgents")}
-                className="h-8 text-xs"
-              />
-            </InputGroup>
-            <div className="bg-secondary/30 max-h-44 overflow-y-auto rounded-md border">
-              {visibleAgents.length === 0 ? (
-                <p className="text-muted-foreground py-6 text-center text-xs">{t("channel.noAgentsToShow")}</p>
-              ) : (
-                <ul className="flex flex-col">
-                  {visibleAgents.map((agent) => {
-                    const selected = selectedAgentIds.has(agent.id);
-                    return (
-                      <li key={agent.id}>
-                        <button
-                          type="button"
-                          onClick={() => toggleAgent(agent.id)}
-                          className={cn(
-                            "hover:bg-muted flex w-full items-center gap-2 px-2 py-1.5 text-left transition-colors",
-                            selected && "bg-muted/60",
-                          )}
-                        >
-                          <AgentAvatar size="sm" name={agent.name} avatar={agent.avatar} />
-                          <div className="flex min-w-0 flex-1 flex-col">
-                            <span className="truncate text-xs font-medium">{agent.name}</span>
-                            <span className="text-muted-foreground text-2xs truncate">@{agent.slug}</span>
-                          </div>
-                          <div
-                            className={cn(
-                              "flex size-4 shrink-0 items-center justify-center rounded-sm border",
-                              selected
-                                ? "bg-primary border-primary text-primary-foreground"
-                                : "border-muted-foreground/30",
-                            )}
+
+            <Popover open={pickerOpen} onOpenChange={setPickerOpen}>
+              <PopoverTrigger asChild>
+                <Button
+                  type="button"
+                  variant="outline"
+                  role="combobox"
+                  aria-expanded={pickerOpen}
+                  className="h-8 w-full justify-between font-normal"
+                >
+                  {selectedAgents.length === 0 ? (
+                    <span className="text-muted-foreground text-xs">{t("channel.searchAgents")}</span>
+                  ) : (
+                    // Selected shown as an overlapping avatar stack — fixed height,
+                    // so picking more agents never grows the dialog.
+                    <span className="flex min-w-0 items-center gap-1.5">
+                      <span className="flex -space-x-2">
+                        {selectedAgents.slice(0, 6).map((a) => (
+                          <AgentAvatar
+                            key={a.id}
+                            size="sm"
+                            shape="circle"
+                            name={a.name}
+                            avatar={a.avatar}
+                            className="ring-background ring-2"
+                          />
+                        ))}
+                      </span>
+                      {selectedAgents.length > 6 && (
+                        <span className="text-muted-foreground text-2xs">+{selectedAgents.length - 6}</span>
+                      )}
+                    </span>
+                  )}
+                  <ChevronsUpDown className="text-muted-foreground size-4 shrink-0 opacity-50" />
+                </Button>
+              </PopoverTrigger>
+              <PopoverContent className="w-[var(--radix-popover-trigger-width)] p-0" align="start" sideOffset={4}>
+                <Command>
+                  <CommandInput placeholder={t("channel.searchAgents")} className="text-xs" />
+                  <CommandList className="max-h-56">
+                    <CommandEmpty className="text-muted-foreground py-6 text-center text-xs">
+                      {t("channel.noAgentsToShow")}
+                    </CommandEmpty>
+                    <CommandGroup>
+                      {activeAgents.map((agent) => {
+                        const selected = selectedAgentIds.has(agent.id);
+                        return (
+                          <CommandItem
+                            key={agent.id}
+                            value={`${agent.name} ${agent.slug}`}
+                            onSelect={() => toggleAgent(agent.id)}
+                            className="gap-2"
                           >
-                            {selected && <Check className="size-3" />}
-                          </div>
-                        </button>
-                      </li>
-                    );
-                  })}
-                </ul>
-              )}
-            </div>
+                            <AgentAvatar size="sm" shape="circle" name={agent.name} avatar={agent.avatar} />
+                            {/* avatar + name + description on a single truncated line */}
+                            <span className="min-w-0 flex-1 truncate text-xs">
+                              <span className="text-foreground font-medium">{agent.name}</span>
+                              {agent.description && (
+                                <span className="text-muted-foreground"> · {agent.description}</span>
+                              )}
+                            </span>
+                            <Check
+                              className={cn("size-4 shrink-0", selected ? "text-primary opacity-100" : "opacity-0")}
+                            />
+                          </CommandItem>
+                        );
+                      })}
+                    </CommandGroup>
+                  </CommandList>
+                </Command>
+              </PopoverContent>
+            </Popover>
+
             <p className="text-muted-foreground text-2xs">{t("channel.addAgentsHint")}</p>
           </div>
 
@@ -249,11 +271,9 @@ export function CreateChannelDialog({ open, onOpenChange }: CreateChannelDialogP
                 </SelectTrigger>
                 <SelectContent matchTriggerWidth>
                   <NoAgentSelectItem value={NO_AGENT_VALUE} label={t("channel.settingsTab.agentNone")} />
-                  {agents
-                    .filter((a) => a.isActive)
-                    .map((a) => (
-                      <AgentSelectItem key={a.id} agent={a} />
-                    ))}
+                  {activeAgents.map((a) => (
+                    <AgentSelectItem key={a.id} agent={a} />
+                  ))}
                 </SelectContent>
               </Select>
               <span className="text-muted-foreground text-xs leading-snug">
@@ -272,11 +292,9 @@ export function CreateChannelDialog({ open, onOpenChange }: CreateChannelDialogP
                 </SelectTrigger>
                 <SelectContent matchTriggerWidth>
                   <NoAgentSelectItem value={NO_AGENT_VALUE} label={t("channel.settingsTab.agentNone")} />
-                  {agents
-                    .filter((a) => a.isActive)
-                    .map((a) => (
-                      <AgentSelectItem key={a.id} agent={a} />
-                    ))}
+                  {activeAgents.map((a) => (
+                    <AgentSelectItem key={a.id} agent={a} />
+                  ))}
                 </SelectContent>
               </Select>
               <span className="text-muted-foreground text-xs leading-snug">
@@ -287,11 +305,11 @@ export function CreateChannelDialog({ open, onOpenChange }: CreateChannelDialogP
 
           {error && <p className="text-destructive text-xs">{error}</p>}
         </div>
-        <DialogFooter className="border-border/60 flex-none border-t px-6 py-4">
-          <Button variant="ghost" onClick={() => onOpenChange(false)} disabled={submitting}>
+        <DialogFooter className="border-border/60 flex-none border-t px-6 py-3">
+          <Button size="sm" variant="ghost" onClick={() => onOpenChange(false)} disabled={submitting}>
             {t("channel.cancel")}
           </Button>
-          <Button onClick={handleSubmit} disabled={submitting || !slug.trim()}>
+          <Button size="sm" onClick={handleSubmit} disabled={submitting || !slug.trim()}>
             {submitting ? t("channel.creating") : t("channel.create")}
           </Button>
         </DialogFooter>

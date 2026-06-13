@@ -50,11 +50,11 @@ For how the agent system maps to the conceptual framework in
 
 ---
 
-## Engine entry point: `runAgentStream`
+## Engine entry point: `runAgentLoop`
 
 ![Agent Execution Flow](/docs/images/agent-execution-flow.svg)
 
-The engine's sole entry point is `runAgentStream(params)`. The caller — the server's
+The engine's sole entry point is `runAgentLoop(params)`. The caller — the server's
 [Task Orchestrator](/docs/en/agent/task-orchestration) or the desktop agent handler — is responsible for assembling
 parameters (message history, `CompactionCheckpoint`, sandbox, MCP tools, etc.) and consuming the result. The engine
 itself never touches the DB, locks, credits, or SSE transport — it only takes messages, runs the ReAct loop, and returns
@@ -77,8 +77,8 @@ Four internal steps:
 > `stopWhen` default fallback — for the counter-intuitive details, see
 > [AI SDK → Runtime Lifecycle](/docs/en/ai-sdk/lifecycle) and
 > [Message Reference Model](/docs/en/ai-sdk/message-model). 4. **Return result** —
-> `AgentRunResult { agentStream, stepUsages, captureCheckpoint() }`. `captureCheckpoint()` is a module-level closure
-> that snapshots the the compaction state snapshot without pinning the stream object graph.
+> `AgentLoopResult { agentStream, stepUsages, afterTurnCheckpoint() }`. `afterTurnCheckpoint()` is a module-level
+> closure that snapshots the the compaction state snapshot without pinning the stream object graph.
 
 ### State machine
 

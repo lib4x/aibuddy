@@ -11,13 +11,12 @@ import { useRouter } from "@/context/router-context";
 import { useAIAssistantStore } from "@/stores/ai-assistant-store";
 import { usePromptEvaluatorStore } from "@/stores/prompt-evaluator-store";
 
-import { NavPrimary } from "./nav-primary";
-import { NavSecondary } from "./nav-secondary";
+import { NavSidebar } from "./nav-sidebar";
 
 /**
  * 主布局：
- * - Desktop: DesktopTitleBar（自定义标题栏） + NavPrimary + NavSecondary + 内容区
- * - Web: NavPrimary + NavSecondary + 内容区
+ * - Desktop: DesktopTitleBar（自定义标题栏） + NavSidebar（单栏钻入式导航） + 内容区
+ * - Web: NavSidebar + 内容区
  */
 export function MainLayout() {
   const platform = usePlatform();
@@ -37,11 +36,14 @@ export function MainLayout() {
     <AuthGuard>
       <div className="flex h-svh w-full flex-col overflow-hidden">
         {platform === "desktop" && <DesktopTitleBar />}
-        <div className="bg-sidebar-nav flex flex-1 overflow-hidden">
-          <NavPrimary />
+        <div className="bg-sidebar flex flex-1 overflow-hidden">
+          {/* Nav is part of the frame: same bg-sidebar color, full height, flush
+              left, no rounding. The content floats as a rounded card — its
+              rounded-left corner reveals the frame color, which matches the nav,
+              so the seam is seamless (the old L1 + card relationship). */}
+          <NavSidebar />
           <div className="flex flex-1 gap-0.5 overflow-hidden py-1 pr-1">
-            <div className="bg-background flex flex-1 overflow-hidden rounded-md">
-              <NavSecondary />
+            <div className="bg-background border-border/60 flex flex-1 overflow-hidden rounded-md border">
               <Outlet />
             </div>
             {isEvalOpen && <PromptEvaluatorPanel />}

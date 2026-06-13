@@ -1,6 +1,13 @@
 import { and, asc, desc, eq, gt, ne } from "drizzle-orm";
 
-import type { CreateTaskInput, MessageData, Task, TaskDetail } from "@zapvol/common";
+import type {
+  CreateTaskInput,
+  MessageData,
+  Task,
+  TaskApprovalMode,
+  TaskDetail,
+  TaskFinishReason,
+} from "@zapvol/common";
 import type { TaskExecutionData, TaskRepository } from "@zapvol/backend";
 
 import type { DesktopDatabase } from "../db";
@@ -31,6 +38,8 @@ function toTask(row: typeof task.$inferSelect): Task {
     updatedAt: row.updatedAt,
     scheduleId: row.scheduleId ?? null,
     awaitingUserInputAt: row.awaitingUserInputAt ?? null,
+    modelSlug: row.modelSlug ?? null,
+    approvalMode: (row.approvalMode as TaskApprovalMode | null) ?? null,
   };
 }
 
@@ -48,6 +57,10 @@ function toTaskDetail(row: typeof task.$inferSelect): TaskDetail {
     lastMessageAt: row.lastMessageAt ?? undefined,
     scheduleId: row.scheduleId ?? null,
     awaitingUserInputAt: row.awaitingUserInputAt ?? null,
+    modelSlug: row.modelSlug ?? null,
+    modelProvider: row.modelProvider ?? null,
+    approvalMode: (row.approvalMode as TaskApprovalMode | null) ?? null,
+    lastFinishReason: (row.lastFinishReason as TaskFinishReason | null) ?? null,
   };
 }
 
@@ -88,7 +101,6 @@ export function createTaskRepository(db: DesktopDatabase): TaskRepository {
       const now = Date.now();
       const taskId = crypto.randomUUID();
       const title = extractText(data.message.parts).slice(0, 100) || "New Task";
-
       db.insert(task)
         .values({
           id: taskId,
@@ -101,6 +113,11 @@ export function createTaskRepository(db: DesktopDatabase): TaskRepository {
           lastMessageAt: now,
           projectId: data.projectId ?? null,
           scheduleId: extras?.scheduleId ?? null,
+          // Model bound at create from the explicit create params (not message content).
+          modelSlug: data.modelSlug ?? null,
+          modelProvider: data.modelProvider ?? null,
+          // Approval mode bound at create, same immutability contract as model.
+          approvalMode: data.approvalMode ?? null,
         })
         .run();
 
@@ -138,6 +155,7 @@ export function createTaskRepository(db: DesktopDatabase): TaskRepository {
               ? data.awaitingUserInputAt.getTime()
               : data.awaitingUserInputAt;
       }
+      if (data.lastFinishReason !== undefined) updates.lastFinishReason = data.lastFinishReason;
 
       db.update(task)
         .set(updates as typeof task.$inferInsert)
@@ -242,6 +260,9 @@ export function createTaskRepository(db: DesktopDatabase): TaskRepository {
         userId: "local-user",
         messageCount: row.messageCount,
         metadata: row.metadata ? (JSON.parse(row.metadata) as Record<string, unknown>) : null,
+        modelSlug: row.modelSlug ?? null,
+        modelProvider: row.modelProvider ?? null,
+        approvalMode: (row.approvalMode as TaskApprovalMode | null) ?? null,
       };
     },
 
@@ -253,6 +274,9 @@ export function createTaskRepository(db: DesktopDatabase): TaskRepository {
         userId: "local-user",
         messageCount: row.messageCount,
         metadata: row.metadata ? (JSON.parse(row.metadata) as Record<string, unknown>) : null,
+        modelSlug: row.modelSlug ?? null,
+        modelProvider: row.modelProvider ?? null,
+        approvalMode: (row.approvalMode as TaskApprovalMode | null) ?? null,
       };
     },
 
@@ -277,30 +301,33 @@ export function createTaskRepository(db: DesktopDatabase): TaskRepository {
           .set({ parts: JSON.stringify(msg.parts), metadata: msg.metadata ? JSON.stringify(msg.metadata) : null })
           .where(eq(taskMessage.id, msg.id))
           .run();
-      } else {
-        db.insert(taskMessage)
-          .values({
-            id: msg.id,
-            taskId,
-            role: msg.role,
-            parts: JSON.stringify(msg.parts),
-            metadata: msg.metadata ? JSON.stringify(msg.metadata) : null,
-            sequenceNumber: nextSeq,
-            createdAt: now,
-          })
-          .run();
-        // 新一轮开始 → 清掉 HITL 等待标记
-        db.update(task)
-          .set({
-            messageCount: nextSeq,
-            isActive: 1,
-            awaitingUserInputAt: null,
-            lastMessageAt: now,
-            updatedAt: now,
-          })
-          .where(eq(task.id, taskId))
-          .run();
+        // 原地更新 → 不推进 sequence / messageCount,回报 isNew:false。
+        return { isNew: false, messageCount: currentMessageCount };
       }
+
+      db.insert(taskMessage)
+        .values({
+          id: msg.id,
+          taskId,
+          role: msg.role,
+          parts: JSON.stringify(msg.parts),
+          metadata: msg.metadata ? JSON.stringify(msg.metadata) : null,
+          sequenceNumber: nextSeq,
+          createdAt: now,
+        })
+        .run();
+      // 新一轮开始 → 清掉 HITL 等待标记
+      db.update(task)
+        .set({
+          messageCount: nextSeq,
+          isActive: 1,
+          awaitingUserInputAt: null,
+          lastMessageAt: now,
+          updatedAt: now,
+        })
+        .where(eq(task.id, taskId))
+        .run();
+      return { isNew: true, messageCount: nextSeq };
     },
 
     async updateToolInvocations(taskId, messageId, toolInvocations) {
@@ -370,8 +397,10 @@ export function createTaskRepository(db: DesktopDatabase): TaskRepository {
         .run();
     },
 
-    // Desktop: no token tracking needed
+    // Desktop: no token / step telemetry tracking needed (single-user local app,
+    // no admin oversight surface — the web/server side owns observability).
     async saveTokenUsage() {},
+    async saveStepInfo() {},
     async saveSubagentExecutions() {},
   };
 }

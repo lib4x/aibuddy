@@ -1,5 +1,5 @@
 /**
- * Real AgentRunner — wires runAgentLoop to a fresh sandboxed task for each
+ * Real AgentRunner — wires agentLoop to a fresh sandboxed task for each
  * benchmark case run. NOT YET IMPLEMENTED.
  *
  * Why deferred:
@@ -15,7 +15,7 @@
  *   2. Build NodeSandbox + CompactionDeps (with all 3 V4 repos)
  *   3. Build ZapvolContext with toolDeps.compactionRepo (V4 view_turn)
  *   4. Build agentConfig (hardcoded tier / model for the bench)
- *   5. Drive runAgentLoop in a loop until completion / maxTurns / error
+ *   5. Drive agentLoop in a loop until completion / maxTurns / error
  *   6. Collect per-step metrics from `stepUsages`, tool calls from message parts
  *   7. Diff fs after vs before for `fsChanges`
  *   8. Query `task_tool_compaction` for `contextLengthErrors` audit count

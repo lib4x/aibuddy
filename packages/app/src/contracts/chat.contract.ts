@@ -7,6 +7,7 @@ import type {
   ChatConversationDetail,
   ChatMessageItem,
   createChannelSchema,
+  Preferences,
   updateChannelSchema,
 } from "@zapvol/common";
 
@@ -30,4 +31,8 @@ export interface ChatClient {
   addMember(channelId: string, data: AddChannelMemberData): Promise<void>;
   removeUserMember(channelId: string, userId: string): Promise<void>;
   removeAgentMember(channelId: string, agentId: string): Promise<void>;
+
+  // Per-conversation preference override (latest revision; null = inherit defaults)
+  getConversationPreferences(conversationId: string): Promise<Preferences | null>;
+  saveConversationPreferences(conversationId: string, preferences: Preferences): Promise<void>;
 }

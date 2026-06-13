@@ -12,9 +12,20 @@ export const task = sqliteTable("task", {
   projectId: text("project_id"),
   metadata: text("metadata"),
   scheduleId: text("schedule_id"),
+  /** Model the task is bound to (slug + provider) — captured at create, then
+   *  immutable. Drives the locked selector + run-time model resolution. */
+  modelSlug: text("model_slug"),
+  modelProvider: text("model_provider"),
+  /** Approval mode the task is bound to (`ask` / `auto` / `full`) — captured at
+   *  create, immutable. Drives the run-time loadout filter + locked selector.
+   *  Null ⇒ `ask`. Parity with PG schema. */
+  approvalMode: text("approval_mode"),
   /** Set when this task is parked in a HITL prompt (epoch ms). Cleared at next round /
    *  terminal state. Drives sidebar "needs input" badge — parity with PG schema. */
   awaitingUserInputAt: integer("awaiting_user_input_at"),
+  /** Terminal verdict (`completed` / `failed` / `aborted`) written when the task
+   *  lands inactive. Null while active / for legacy rows. Parity with PG schema. */
+  lastFinishReason: text("last_finish_reason"),
 });
 
 export const taskMessage = sqliteTable(

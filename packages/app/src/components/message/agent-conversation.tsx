@@ -8,6 +8,7 @@ import { useStickToBottom } from "use-stick-to-bottom";
 import type { MessageData, ToolComponentProps, ZapvolMessage } from "@zapvol/common";
 
 import { ConversationEmptyState } from "@/components/ai-elements/conversation";
+import { ReleaseAutoScrollProvider } from "@/components/message/auto-scroll-control";
 import { Button } from "@/components/ui/button";
 import { ScrollAreaShadow } from "@/components/ui/scroll-area-shadow";
 import { isVisiblePart, type TaskActivityPhase } from "@/pages/task/hooks/use-task-activity-phase";
@@ -48,7 +49,7 @@ export function AgentConversation({
 }: AgentConversationProps) {
   const { t } = useTranslation("task");
   const scrollAreaRootRef = useRef<HTMLDivElement>(null);
-  const { scrollRef, contentRef, scrollToBottom, isAtBottom } = useStickToBottom({
+  const { scrollRef, contentRef, scrollToBottom, isAtBottom, stopScroll } = useStickToBottom({
     initial: "smooth",
     resize: "smooth",
   });
@@ -84,54 +85,56 @@ export function AgentConversation({
   }
 
   return (
-    <div className="relative flex min-h-0 flex-1 flex-col">
-      <ScrollAreaShadow ref={scrollAreaRootRef} className="flex-1" scrollBarSize={0}>
-        <div className="px-6 py-4 pb-8">
-          <div ref={contentRef} className="font-prose mx-auto flex w-full max-w-3xl flex-col gap-8">
-            {hasMessages
-              ? messages.map((msg, index) => {
-                  const isLast = index === messages.length - 1;
-                  const isActiveStream = isChatStreaming && isLast && msg.role === "assistant";
-                  // Hide the active-streaming assistant bubble until it has at least
-                  // one visible part. AI SDK calls `write()` on its "start" event,
-                  // which materializes an empty `parts: []` assistant message before
-                  // any text/tool/reasoning arrives. Rendering that empty bubble
-                  // would push the outer thinking indicator down by the bubble's
-                  // padding (~10-20px) at the moment "start" fires. With this gate,
-                  // the outer indicator keeps its slot through the entire setup +
-                  // pre-content phase; the bubble materializes only when it has real
-                  // content to show.
-                  if (isActiveStream && !msg.parts?.some(isVisiblePart)) return null;
-                  const thinkingBetween = activityPhase === "thinking-between" && isLast && msg.role === "assistant";
-                  return (
-                    <AgentMessage
-                      key={msg.id}
-                      message={msg}
-                      isActiveStream={isActiveStream}
-                      thinkingBetween={thinkingBetween}
-                      taskId={taskId ?? null}
-                      addToolOutput={addToolOutput}
-                      addToolApprovalResponse={addToolApprovalResponse}
-                    />
-                  );
-                })
-              : legacyMessages?.map((msg) => <AgentMessage key={msg.id} legacyMessage={msg} />)}
-            {activityPhase === "thinking-pre" && <AgentThinkingIndicator taskId={taskId ?? null} className="px-1" />}
+    <ReleaseAutoScrollProvider value={stopScroll}>
+      <div className="relative flex min-h-0 flex-1 flex-col">
+        <ScrollAreaShadow ref={scrollAreaRootRef} className="flex-1" scrollBarSize={0}>
+          <div className="px-6 py-4 pb-8">
+            <div ref={contentRef} className="font-prose mx-auto flex w-full max-w-3xl flex-col gap-8">
+              {hasMessages
+                ? messages.map((msg, index) => {
+                    const isLast = index === messages.length - 1;
+                    const isActiveStream = isChatStreaming && isLast && msg.role === "assistant";
+                    // Hide the active-streaming assistant bubble until it has at least
+                    // one visible part. AI SDK calls `write()` on its "start" event,
+                    // which materializes an empty `parts: []` assistant message before
+                    // any text/tool/reasoning arrives. Rendering that empty bubble
+                    // would push the outer thinking indicator down by the bubble's
+                    // padding (~10-20px) at the moment "start" fires. With this gate,
+                    // the outer indicator keeps its slot through the entire setup +
+                    // pre-content phase; the bubble materializes only when it has real
+                    // content to show.
+                    if (isActiveStream && !msg.parts?.some(isVisiblePart)) return null;
+                    const thinkingBetween = activityPhase === "thinking-between" && isLast && msg.role === "assistant";
+                    return (
+                      <AgentMessage
+                        key={msg.id}
+                        message={msg}
+                        isActiveStream={isActiveStream}
+                        thinkingBetween={thinkingBetween}
+                        taskId={taskId ?? null}
+                        addToolOutput={addToolOutput}
+                        addToolApprovalResponse={addToolApprovalResponse}
+                      />
+                    );
+                  })
+                : legacyMessages?.map((msg) => <AgentMessage key={msg.id} legacyMessage={msg} />)}
+              {activityPhase === "thinking-pre" && <AgentThinkingIndicator taskId={taskId ?? null} className="px-1" />}
+            </div>
           </div>
-        </div>
-      </ScrollAreaShadow>
+        </ScrollAreaShadow>
 
-      {debouncedShowScrollButton && (
-        <Button
-          className="absolute right-4 bottom-4 z-20 size-8 rounded-full shadow-lg"
-          onClick={() => scrollToBottom()}
-          size="sm"
-          type="button"
-          variant="outline"
-        >
-          <ArrowDown className="size-4" />
-        </Button>
-      )}
-    </div>
+        {debouncedShowScrollButton && (
+          <Button
+            className="absolute right-4 bottom-4 z-20 size-8 rounded-full shadow-lg"
+            onClick={() => scrollToBottom()}
+            size="sm"
+            type="button"
+            variant="outline"
+          >
+            <ArrowDown className="size-4" />
+          </Button>
+        )}
+      </div>
+    </ReleaseAutoScrollProvider>
   );
 }

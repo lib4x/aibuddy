@@ -39,15 +39,16 @@ import {
   FolderSearch,
   Globe,
   History,
-  LayoutDashboard,
   LayoutGrid,
   Lightbulb,
   ListTodo,
   MessageSquare,
   Move,
   Network,
+  NotebookText,
   PlusCircle,
   SearchCheck,
+  SquareKanban,
   SquarePen,
   Terminal,
   User,
@@ -59,6 +60,7 @@ import { TOOL_CONFIG_METAS, TOOL_KEY_TO_NAMES } from "@zapvol/common";
 import type { ToolComponentProps, ToolDisplayMode, ZapvolToolPart } from "@zapvol/common";
 
 import { cn, formatBytes, getToolStatus, humanDelay, truncate } from "@/lib/utils";
+import { buildVerbWithTarget } from "@/components/ai-elements/tool-compact-row";
 import { AskUserQuestionFormPanel, AskUserQuestionInlineComponent } from "@/tools/components/ask-user-question";
 import { CompleteInlineComponent } from "@/tools/components/complete";
 import { ConfirmInlineComponent, ConfirmInputControl } from "@/tools/components/confirm";
@@ -87,27 +89,6 @@ import { TeamCreateComponent, TeamCreateInline } from "@/tools/components/team-s
 import { TeamStatusInline } from "@/tools/components/team-status";
 import { ViewSkillComponent } from "@/tools/components/view-skill";
 import { WriteTodosComponent } from "@/tools/components/write-todos";
-
-// ── Row primary helper ────────────────────────────────────────
-
-/**
- * T1 / T2-row primary 复合渲染：verb (继承 foreground/85) · target (mono · muted)。
- * 中圆点用 muted/50, 弱于两侧主文本, 起分隔不抢戏。T2 折叠态跟 T1 视觉一致,
- * 同一个 helper 复用。
- */
-function buildVerbWithTarget(verb: string, target: ReactNode, opts?: { mono?: boolean }): ReactNode {
-  return (
-    <>
-      <span>{verb}</span>
-      {target != null && target !== "" && (
-        <>
-          <span className="text-muted-foreground/50"> · </span>
-          <span className={cn("text-muted-foreground/85", opts?.mono && "font-mono")}>{target}</span>
-        </>
-      )}
-    </>
-  );
-}
 
 // ── 客户端工具配置类型 ────────────────────────────────────────
 
@@ -248,280 +229,109 @@ export const clientToolConfigs: Record<string, ClientToolConfig> = {
     inputControl: ConfirmInputControl,
   },
 
-  // ── System — filesystem (all T2 + expand="panel") ──
+  // ── System — filesystem ──
+  // 全部走 reasoning/search 展示语域(component-driven, tier T1):折叠成一行
+  // borderless 旁白(verb · target · count),点击下钻展开 OutputCell 详情(文件树 /
+  // 命中行 / diff,复用共享 notebook-code.tsx)。read_file / write_file / ls / grep /
+  // glob / edit_file 同一条轨道,不再走 toRow + panelComponent 的 T2 bg-sidebar chip。
   ls: {
     name: "ls",
     icon: Folders,
-    tier: "T2",
+    tier: "T1",
     family: "fs",
-    expand: "inline",
-    panelComponent: FsLsComponent,
-    toRow: (part, { t }) => {
-      const input = part.input as { path?: string; recursive?: boolean } | undefined;
-      const output = part.output as { totalCount?: number } | undefined;
-      const verb = t("tools.fs.list", { defaultValue: "List files" });
-      return {
-        primary: buildVerbWithTarget(verb, input?.path ?? ".", { mono: true }),
-        secondary:
-          output?.totalCount != null
-            ? t("tools.fs.entries", { count: output.totalCount, defaultValue: "{{count}} entries" })
-            : undefined,
-      };
-    },
+    expand: "none",
+    component: FsLsComponent,
   },
+  // read_file — 走 reasoning/search 展示语域(component-driven, tier T1):折叠成
+  // 一行 borderless 旁白「Read file · path · N lines」,点击下钻展开 notebook 代码
+  // 单元(Shiki 高亮 + 行号 gutter + meta 条)。组件内自管折叠/展开状态(复用
+  // CollapsibleToolLine),不再走 toRow + panelComponent 的 T2 bg-sidebar 轨道。
   read_file: {
     name: "read_file",
     icon: FileText,
-    tier: "T2",
+    tier: "T1",
     family: "fs",
-    expand: "inline",
-    panelComponent: FsReadFileComponent,
-    toRow: (part, { t }) => {
-      const input = part.input as { path?: string } | undefined;
-      const output = part.output as { linesRead?: number } | undefined;
-      const { isDone } = getToolStatus(part.state);
-      const secondary =
-        isDone && output?.linesRead != null
-          ? t("tools.fs.lines", { count: output.linesRead, defaultValue: "{{count}} lines" })
-          : undefined;
-      return {
-        primary: buildVerbWithTarget(t("tools.fs.read", { defaultValue: "Read file" }), input?.path, { mono: true }),
-        secondary,
-      };
-    },
+    expand: "none",
+    component: FsReadFileComponent,
   },
+  // write_file — 同 read_file,走 reasoning/search 语域(component-driven, tier T1):
+  // 折叠一行旁白,点击展开 notebook 代码单元(复用共享 notebook-code.tsx)。
   write_file: {
     name: "write_file",
     icon: FilePen,
-    tier: "T2",
+    tier: "T1",
     family: "fs",
-    expand: "inline",
-    panelComponent: FsWriteFileComponent,
-    toRow: (part, { t }) => {
-      const input = part.input as { path?: string } | undefined;
-      const output = part.output as { bytesWritten?: number; created?: boolean } | undefined;
-      const { isDone } = getToolStatus(part.state);
-      const sizeLabel = isDone && output?.bytesWritten != null ? formatBytes(output.bytesWritten) : undefined;
-      const secondary = sizeLabel
-        ? output?.created
-          ? t("tools.fs.created", { size: sizeLabel, defaultValue: "Created · {{size}}" })
-          : t("tools.fs.overwritten", { size: sizeLabel, defaultValue: "Overwritten · {{size}}" })
-        : undefined;
-      return {
-        primary: buildVerbWithTarget(t("tools.fs.write", { defaultValue: "Write file" }), input?.path, { mono: true }),
-        secondary,
-      };
-    },
+    expand: "none",
+    component: FsWriteFileComponent,
   },
   edit_file: {
     name: "edit_file",
     icon: FileDiff,
-    tier: "T2",
+    tier: "T1",
     family: "fs",
-    expand: "inline",
-    panelComponent: FsEditFileComponent,
-    toRow: (part, { t }) => {
-      const input = part.input as { path?: string } | undefined;
-      const output = part.output as { operationsApplied?: number; linesChanged?: number } | undefined;
-      const { isDone } = getToolStatus(part.state);
-      const ops = output?.operationsApplied;
-      const lines = output?.linesChanged;
-      const secondary =
-        isDone && ops != null && lines != null
-          ? t("tools.fs.editStats", {
-              ops,
-              lines,
-              defaultValue: "{{ops}} edits · {{lines}} lines changed",
-            })
-          : undefined;
-      return {
-        primary: buildVerbWithTarget(t("tools.fs.edit", { defaultValue: "Edit file" }), input?.path, { mono: true }),
-        secondary,
-      };
-    },
+    expand: "none",
+    component: FsEditFileComponent,
   },
   grep: {
     name: "grep",
     icon: FolderSearch,
-    tier: "T2",
+    tier: "T1",
     family: "fs",
-    expand: "inline",
-    panelComponent: FsGrep,
-    toRow: (part, { t }) => {
-      const input = part.input as { pattern?: string } | undefined;
-      const output = part.output as { totalMatches?: number; filesSearched?: number } | undefined;
-      const { isDone } = getToolStatus(part.state);
-      const secondary =
-        isDone && output
-          ? t("tools.fs.grepStats", {
-              matches: output.totalMatches ?? 0,
-              files: output.filesSearched ?? 0,
-              defaultValue: "{{matches}} matches in {{files}} files",
-            })
-          : undefined;
-      const grepVerb = t("tools.fs.grep", { defaultValue: "Grep" });
-      const primary = input?.pattern ? (
-        <>
-          <span>{grepVerb}</span>
-          <span className="text-muted-foreground/50"> · </span>
-          <span className="text-muted-foreground/85 font-mono">/{input.pattern}/</span>
-        </>
-      ) : (
-        grepVerb
-      );
-      return { primary, secondary };
-    },
+    expand: "none",
+    component: FsGrep,
   },
   glob: {
     name: "glob",
     icon: FileSearch,
-    tier: "T2",
+    tier: "T1",
     family: "fs",
-    expand: "inline",
-    panelComponent: FsGlob,
-    toRow: (part, { t }) => {
-      const input = part.input as { pattern?: string } | undefined;
-      const output = part.output as { totalMatches?: number; truncated?: boolean } | undefined;
-      const { isDone } = getToolStatus(part.state);
-      const secondary =
-        isDone && output
-          ? t("tools.fs.globStats", {
-              count: output.totalMatches ?? 0,
-              defaultValue: "{{count}} matches{{truncated}}",
-              truncated: output.truncated ? " (truncated)" : "",
-            })
-          : undefined;
-      const globVerb = t("tools.fs.glob", { defaultValue: "Glob" });
-      const primary = input?.pattern ? (
-        <>
-          <span>{globVerb}</span>
-          <span className="text-muted-foreground/50"> · </span>
-          <span className="text-muted-foreground/85 font-mono">{input.pattern}</span>
-        </>
-      ) : (
-        globVerb
-      );
-      return { primary, secondary };
-    },
+    expand: "none",
+    component: FsGlob,
   },
 
   // ── System — execute ──
+  // 同 read/write,走 reasoning/search 语域(component-driven, tier T1):折叠一行
+  // 旁白「Run script · command · Completed/Exit」,点击展开终端 cell(ANSI 输出 +
+  // artifacts,复用共享 OutputCell 外壳)。非零退出码 → warning 染色 icon。
   execute: {
     name: "execute",
     icon: Terminal,
-    tier: "T2",
+    tier: "T1",
     family: "exec",
-    expand: "inline",
-    panelComponent: ShellComponent,
-    toRow: (part, { t }) => {
-      const input = part.input as { command?: string } | undefined;
-      const output = part.output as { exitCode?: number; executionTime?: number } | undefined;
-      const { isPending, isError } = getToolStatus(part.state);
-      const elapsed = output?.executionTime != null ? `${(output.executionTime / 1000).toFixed(1)}s` : undefined;
-      const exitOk = output?.exitCode === 0;
-      const secondary = (() => {
-        if (isPending) return undefined;
-        if (!output || output.exitCode == null) return undefined;
-        if (!exitOk) return t("tools.exec.exit", { code: output.exitCode, defaultValue: "Exit {{code}}" });
-        if (elapsed) return t("tools.exec.okElapsed", { elapsed, defaultValue: "Completed · {{elapsed}}" });
-        return t("tools.exec.ok", { defaultValue: "Completed" });
-      })();
-      return {
-        primary: buildVerbWithTarget(t("tools.exec.run", { defaultValue: "Run script" }), input?.command, {
-          mono: true,
-        }),
-        secondary,
-        iconColor: !isError && output && !exitOk ? "text-warning" : undefined,
-      };
-    },
+    expand: "none",
+    component: ShellComponent,
   },
 
   // ── System — search ──
+  // 三个 search 工具走 reasoning 展示语域(component-driven,非 toRow+panel):
+  // 默认折叠成一行旁白文本(icon · verb · "query" · count),点击下钻富结果。
+  // tier T1 = 无盒旁白单行,跟 reasoning / view_skill 同一垂直节奏(component-driven
+  // T1 不叠 mb-2,间距纯由 parts 容器 gap-1.5 提供);搜索是「过程」不是「卡片式
+  // 交付物」—— 详见 search-reasoning.tsx 头注。
   tavily_search: {
     name: "tavily_search",
     icon: Globe,
-    tier: "T2",
+    tier: "T1",
     family: "search",
-    expand: "inline",
-    panelComponent: TavilySearchComponent,
-    toRow: (part, { t }) => {
-      const input = part.input as { query?: string } | undefined;
-      const output = part.output as { results?: unknown[] } | undefined;
-      const { isPending } = getToolStatus(part.state);
-
-      if (isPending && !input?.query) {
-        return { primary: t("tools.search.searching", { defaultValue: "Searching…" }) };
-      }
-
-      const webVerb = t("tools.search.web", { defaultValue: "Web search" });
-      const target = input?.query ? `"${input.query}"` : undefined;
-      const count = output?.results?.length;
-      const secondary =
-        !isPending && count != null
-          ? t("tools.search.foundCount", { count, defaultValue: "{{count}} results" })
-          : undefined;
-      return {
-        primary: buildVerbWithTarget(webVerb, target),
-        secondary,
-      };
-    },
+    expand: "none",
+    component: TavilySearchComponent,
   },
 
   exa_people_search: {
     name: "exa_people_search",
     icon: User,
-    tier: "T2",
+    tier: "T1",
     family: "search",
-    expand: "inline",
-    panelComponent: SearchPeopleComponent,
-    toRow: (part, { t }) => {
-      const input = part.input as { query?: string } | undefined;
-      const output = part.output as { results?: unknown[] } | undefined;
-      const { isPending } = getToolStatus(part.state);
-
-      if (isPending && !input?.query) {
-        return { primary: t("tools.search.searching", { defaultValue: "Searching…" }) };
-      }
-      const verb = t("tools.search.people", { defaultValue: "People search" });
-      const target = input?.query ? `"${input.query}"` : undefined;
-      const count = output?.results?.length;
-      const secondary =
-        !isPending && count != null
-          ? t("tools.search.foundPeople", { count, defaultValue: "{{count}} people" })
-          : undefined;
-      return {
-        primary: buildVerbWithTarget(verb, target),
-        secondary,
-      };
-    },
+    expand: "none",
+    component: SearchPeopleComponent,
   },
   exa_company_search: {
     name: "exa_company_search",
     icon: Building2,
-    tier: "T2",
+    tier: "T1",
     family: "search",
-    expand: "inline",
-    panelComponent: SearchCompaniesComponent,
-    toRow: (part, { t }) => {
-      const input = part.input as { query?: string } | undefined;
-      const output = part.output as { results?: unknown[] } | undefined;
-      const { isPending } = getToolStatus(part.state);
-
-      if (isPending && !input?.query) {
-        return { primary: t("tools.search.searching", { defaultValue: "Searching…" }) };
-      }
-      const verb = t("tools.search.companies", { defaultValue: "Company search" });
-      const target = input?.query ? `"${input.query}"` : undefined;
-      const count = output?.results?.length;
-      const secondary =
-        !isPending && count != null
-          ? t("tools.search.foundCompanies", { count, defaultValue: "{{count}} companies" })
-          : undefined;
-      return {
-        primary: buildVerbWithTarget(verb, target),
-        secondary,
-      };
-    },
+    expand: "none",
+    component: SearchCompaniesComponent,
   },
 
   // ── System — tool search ──
@@ -542,7 +352,7 @@ export const clientToolConfigs: Record<string, ClientToolConfig> = {
       }
 
       const verb = t("tools.toolSearch.title", { defaultValue: "Tool search" });
-      const target = input?.query ? `"${input.query}"` : undefined;
+      const target = input?.query;
       return {
         primary: buildVerbWithTarget(verb, target),
         secondary: count != null ? t("tools.toolSearch.found", { count, defaultValue: "{{count}} tools" }) : undefined,
@@ -597,7 +407,7 @@ export const clientToolConfigs: Record<string, ClientToolConfig> = {
   // 那才是 confidential IP，description / filename 是 metadata 可以露。
   view_skill: {
     name: "view_skill",
-    icon: FileText,
+    icon: NotebookText,
     tier: "T1",
     family: "skill",
     expand: "none",
@@ -671,7 +481,7 @@ export const clientToolConfigs: Record<string, ClientToolConfig> = {
       }
 
       const verb = t("tools.memory.recallAction", { defaultValue: "Recall memory" });
-      const target = input?.query ? `“${input.query}”` : undefined;
+      const target = input?.query;
       const secondary =
         !isPending && memories.length > 0
           ? t("tools.memory.foundCount", {
@@ -732,10 +542,17 @@ export const clientToolConfigs: Record<string, ClientToolConfig> = {
   // ── Advanced — Agent Team (5 unified tools, shared by Lead and Member) ──
   // Member-centric design: no UUIDs surface to the LLM; Lead references members
   // by name; one DAG declaration at team_create; failure recovery via team_replan.
+  // team_create — collapsible inline, EXACTLY like search (tavily/exa). Main
+  // view = single narrative line "Team X · N members · 2/6 tasks · 8s ago";
+  // click expands the member roster INLINE in the stream (TeamCreateInline
+  // reuses SearchReasoning). `expand: "panel"` is kept SOLELY so the tool is
+  // panel-eligible (useToolPanelEntries) — clicking a member row drills into
+  // that member's full stream in the workspace panel (too heavy for inline).
+  // The component stopPropagations so the LINE click toggles inline, not panel.
   team_create: {
     name: "team_create",
     icon: Users,
-    tier: "T3",
+    tier: "T1",
     family: "team",
     expand: "panel",
     component: TeamCreateInline,
@@ -825,8 +642,10 @@ export const clientToolConfigs: Record<string, ClientToolConfig> = {
   },
   kanban_get_board: {
     name: "kanban_get_board",
-    icon: LayoutDashboard,
-    tier: "T1",
+    // T2 read：返回 board + cards payload，渲染整张 ToolActivityCard（grid 预览）。
+    // icon 跟组件内 header 用同一个 SquareKanban，避免 config / 渲染图标不一致。
+    icon: SquareKanban,
+    tier: "T2",
     family: "kanban",
     expand: "none",
     component: KanbanGetBoardInline,

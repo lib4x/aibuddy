@@ -6,7 +6,7 @@
  * and the team execution service interact with.
  *
  * Does NOT manage agent streams — that's the responsibility of
- * TeamExecutionService (which calls runAgentLoop).
+ * TeamExecutionService (which calls agentLoop).
  */
 
 import {
@@ -529,19 +529,44 @@ export function createTeamCoordinator(repo: TeamRepository, bus: TeamEventBus, l
       return repo.listMemberMessages(memberId, limit);
     },
 
+    /** Cumulative token + step usage across all of a member's runs. Used for
+     *  the live `member_status_changed` WS payload and any per-member rollup. */
+    async getMemberUsage(memberId: string): Promise<{ totalTokens: number; stepCount: number }> {
+      const msgs = await repo.listMemberMessages(memberId, 1000);
+      let totalTokens = 0;
+      let stepCount = 0;
+      for (const msg of msgs) {
+        totalTokens += msg.totalTokens;
+        stepCount += msg.stepCount;
+      }
+      return { totalTokens, stepCount };
+    },
+
     async getTeamSnapshot(teamId: string) {
       const view = await loadStatus(teamId);
-      const SNAPSHOT_MESSAGES_PER_MEMBER = 10;
-      const messagesByMember = await Promise.all(
+      const PARTS_PER_MEMBER = 10;
+      // One fetch per member (most-recent first): the capped tail feeds the
+      // parts feed; the FULL set feeds the exact token / step rollup.
+      const perMember = await Promise.all(
         view.members.map(async (m) => {
-          const msgs = await repo.listMemberMessages(m.id, SNAPSHOT_MESSAGES_PER_MEMBER);
-          return msgs.reverse().map((msg) => ({
-            memberId: m.id,
-            parts: msg.parts ?? [],
-            startedAt: msg.startedAt,
-            endedAt: msg.endedAt,
-            finishReason: msg.finishReason,
-          }));
+          const all = await repo.listMemberMessages(m.id, 1000);
+          let totalTokens = 0;
+          let stepCount = 0;
+          for (const msg of all) {
+            totalTokens += msg.totalTokens;
+            stepCount += msg.stepCount;
+          }
+          const messages = all
+            .slice(0, PARTS_PER_MEMBER)
+            .reverse()
+            .map((msg) => ({
+              memberId: m.id,
+              parts: msg.parts ?? [],
+              startedAt: msg.startedAt,
+              endedAt: msg.endedAt,
+              finishReason: msg.finishReason,
+            }));
+          return { messages, usage: { memberId: m.id, totalTokens, stepCount } };
         }),
       );
       return {
@@ -549,7 +574,8 @@ export function createTeamCoordinator(repo: TeamRepository, bus: TeamEventBus, l
         members: view.members,
         tasks: view.tasks,
         pendingMessages: view.pendingMessages,
-        memberMessages: messagesByMember.flat(),
+        memberMessages: perMember.flatMap((p) => p.messages),
+        memberUsage: perMember.map((p) => p.usage),
       };
     },
   };

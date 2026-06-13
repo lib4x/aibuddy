@@ -6,6 +6,7 @@ import { toast } from "sonner";
 
 import type { ScheduleLastStatus } from "@zapvol/common";
 
+import { formatRelativeTime } from "@/lib/relative-time";
 import { cn } from "@/lib/utils";
 import { NavPanelHeader } from "@/components/layout/nav-panel-header";
 import { Button } from "@/components/ui/button";
@@ -31,7 +32,6 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { useRemoveSchedule, useRunScheduleNow, useScheduleList, useToggleSchedule } from "@/hooks/queries/use-schedule";
 
 import { getCronSummary } from "./components/cron-summary";
-import { formatRelativeTime } from "./components/relative-time";
 
 export function ScheduleListPage() {
   const { t, i18n } = useTranslation("schedule");

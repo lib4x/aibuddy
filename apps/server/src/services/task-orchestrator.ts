@@ -18,7 +18,7 @@ import {
   extractContentForTitle,
   TOOL_NAME_TEAM,
   type ReceivedMessageInput,
-  type UserMetadata,
+  type TaskApprovalMode,
   type WsServerMessage,
   type ZapvolMessage,
   type ZapvolUIMessage,
@@ -34,10 +34,12 @@ import {
   applyContextWorkspace,
   attachToolDiscoveryPool,
   createAgentConfigService,
+  createAgentContext,
   createAgentService,
   createApiKeyService,
   createBrowserBridgeFromPool,
   createCompactionDeps,
+  createCompactionEngine,
   createCreditService,
   createKanbanService,
   createMcpService,
@@ -45,6 +47,9 @@ import {
   createModel,
   createModelService,
   createPlaintextKeyEncryption,
+  createPreferenceService,
+  createSandbox,
+  createSandboxMemoryStore,
   createTaskService,
   createTitleService,
   describeContextLength,
@@ -52,13 +57,10 @@ import {
   getMemoryWorkspace,
   injectUserSkills,
   isContextLengthError,
-  NodeSandbox,
   runAgentLoop,
-  runCompactionExtraction,
   toUIMessageStream,
-  zapvolContextSchema,
-  type CompactionCheckpoint,
   type CompactionDeps,
+  type ISandbox,
   type JobQueue,
   type StepUsageData,
   type StreamWriter,
@@ -88,6 +90,7 @@ import { createCreditRepository } from "@/repositories/credit-repository";
 import { createKanbanRepository } from "@/repositories/kanban-repository";
 import { createMcpRepository } from "@/repositories/mcp-repository";
 import { createModelRepository } from "@/repositories/model-repository";
+import { createPreferenceRepository } from "@/repositories/preference-repository";
 import { createResourceRepository } from "@/repositories/resource-repository";
 import { createTaskCompactionLogRepository } from "@/repositories/task-compaction-log-repository";
 import { createTaskCompactionRepository } from "@/repositories/task-compaction-repository";
@@ -126,13 +129,6 @@ interface ExecutionSession {
   context?: ZapvolContext;
   resolvedModelId?: string;
   error?: string;
-  /**
-   * Holds runResult.captureCheckpoint — called once at the start of finalizeExecution, then cleared.
-   * Takes optional `assistantParts` so the closure can promote any remaining `pendingByCallId` →
-   * `appliedByCallId` (offloading raw via ToolDataStore) on natural completion. HITL pause path
-   * skips promote internally based on parts containing `state: "input-available"` tool calls.
-   */
-  captureCheckpoint?: (opts?: { assistantParts?: readonly unknown[] }) => Promise<CompactionCheckpoint>;
 }
 
 /**
@@ -151,6 +147,7 @@ export function createTaskOrchestrator(db: Database, jobQueue: JobQueue) {
   const taskRepo = createTaskRepository(db);
   const taskService = createTaskService(taskRepo, log);
   const titleService = createTitleService(taskRepo, log);
+  const preferenceService = createPreferenceService(createPreferenceRepository(db));
   const creditService = createCreditService(createCreditRepository(db), log);
   const agentService = createAgentService(createAgentRepository(db), log);
   const apiKeyService = createApiKeyService(createApiKeyRepository(db), createPlaintextKeyEncryption());
@@ -190,11 +187,17 @@ export function createTaskOrchestrator(db: Database, jobQueue: JobQueue) {
   }
 
   /** Parallel resolution: user tier, agent config (with provider key), subagent defs, sandbox readiness. */
-  async function buildAgentSetup(userId: string, sandbox: NodeSandbox, modelSlug?: string, modelProvider?: string) {
+  async function buildAgentSetup(
+    userId: string,
+    sandbox: ISandbox,
+    modelSlug?: string,
+    modelProvider?: string,
+    approvalMode?: TaskApprovalMode | null,
+  ) {
     const userTier = await creditService.getUserTier(userId);
 
     const [agentConfig, subagentDefs] = await Promise.all([
-      agentConfigService.buildAgentConfig(userId, userTier, modelSlug, modelProvider),
+      agentConfigService.buildAgentConfig(userId, userTier, modelSlug, modelProvider, approvalMode),
       agentConfigService.buildSubagentDefs(userId, userTier),
       sandbox.ensureReady(),
     ]);
@@ -202,7 +205,15 @@ export function createTaskOrchestrator(db: Database, jobQueue: JobQueue) {
     return { agentConfig, subagentDefs };
   }
 
-  /** Finalize a completed stream: persist message, save records, consume credits, schedule background work. */
+  /**
+   *
+   * @param taskId
+   * @param userId
+   * @param session
+   * @param messages
+   * @param isAborted
+   * @param oldAssistantMessage
+   */
   async function finalizeExecution(
     taskId: string,
     userId: string,
@@ -223,19 +234,13 @@ export function createTaskOrchestrator(db: Database, jobQueue: JobQueue) {
     // stepCompactor reference chain. After this call, only the plain local `endState`
     // is kept; the heavy stream objects can be GC'd.
     //
-    // 传入 assistantParts 让 captureCheckpoint 在非 HITL pause 路径统一 promote 剩余
+    // 传入 assistantParts 让 afterTurnCheckpoint 在非 HITL pause 路径统一 promote 剩余
     // pending → applied(turn 末 raw 落沙箱供 prevTurn 跨轮使用)。
-    let endState: CompactionCheckpoint | undefined;
-    if (session.captureCheckpoint) {
-      endState = await session.captureCheckpoint({ assistantParts: aiMessage.parts });
-      session.captureCheckpoint = undefined;
-    }
-
     // Destructure into locals so background-job closures don't transitively capture the
     // entire ExecutionSession. Matters in inline JobQueue mode (desktop/dev) where the
     // execute closure lives until the job resolves.
     const { error, resolvedModelId, streamStartedAt, stepUsages, abortController, compactionDeps, context } = session;
-    const memorySandbox = context?.toolDeps.memorySandbox;
+    const memoryStore = context?.toolDeps.memoryStore;
     const subagentExecs = context?.subagentExecutions ?? [];
 
     // Merge error info into metadata if stream errored
@@ -250,14 +255,11 @@ export function createTaskOrchestrator(db: Database, jobQueue: JobQueue) {
     }
 
     // Persist message, accumulate usage, update task metadata
-    const contextUsage = stepUsages[stepUsages.length - 1]?.usage;
     const { roundUsage, lifecycle } = await taskService.finalizeTurn(
       taskId,
       aiMessage,
       abortController.signal.aborted || isAborted,
       oldAssistantMessage,
-      contextUsage,
-      endState?.inFlightTurn,
     );
 
     // 从 lifecycle 派生事件 kind ——
@@ -281,35 +283,17 @@ export function createTaskOrchestrator(db: Database, jobQueue: JobQueue) {
       ...(errored && session.error ? { errorMessage: session.error } : {}),
     });
 
-    // compaction extraction (background) — turn-end LLM extracts decision
-    // entries into `task_compaction`.
+    // Turn-end compaction (background): the rolling engine enqueues the fold job
+    // that writes task_compaction. It NEVER writes task_message — no persist.
+    // Failure is logged, never fatal.
     if (compactionDeps) {
-      // BullMQ path: `payload` is serialized; the BullMQ worker process
-      // picks it up and runs processCompactionExtract.
-      // Inline path: `payload` ignored; the closure invokes the shared
-      // worker logic directly with the live compactionDeps.
-      // Same shape as desktop's enqueue site — both call runCompactionExtraction
-      // with deps that already have the decision-log repos wired.
-      jobQueue.enqueue(
-        "compaction.extract",
-        {
-          taskId,
+      await createCompactionEngine(compactionDeps)
+        .finalizeTurn({
           assistantId: aiMessage.id,
           modelId: resolvedModelId ?? "unknown",
-          contextWindow: compactionDeps.contextWindow,
-          compactionModelId: compactionDeps.compactionModelId,
-          ...(compactionDeps.compactionFallbackModelId
-            ? { compactionFallbackModelId: compactionDeps.compactionFallbackModelId }
-            : {}),
-        },
-        () =>
-          runCompactionExtraction({
-            taskId,
-            assistantId: aiMessage.id,
-            deps: compactionDeps,
-          }),
-        { jobId: `compaction:${taskId}:${aiMessage.id}` },
-      );
+          jobQueue,
+        })
+        .catch((err) => log.error("compaction.finalize_turn_failed", { taskId, err }));
     }
 
     // Save execution records (token usage + subagent executions)
@@ -338,7 +322,7 @@ export function createTaskOrchestrator(db: Database, jobQueue: JobQueue) {
     );
 
     // Memory extraction (background)
-    if (memorySandbox && compactionDeps) {
+    if (memoryStore && compactionDeps) {
       const { createModel: compactionCreateModel, compactionModelId } = compactionDeps;
       jobQueue.enqueue(
         "memory.extract",
@@ -351,7 +335,7 @@ export function createTaskOrchestrator(db: Database, jobQueue: JobQueue) {
         () =>
           extractMemories({
             messages,
-            memorySandbox,
+            memoryStore,
             createModel: compactionCreateModel,
             compactionModelId,
             log,
@@ -392,35 +376,39 @@ export function createTaskOrchestrator(db: Database, jobQueue: JobQueue) {
       await taskService.saveReceivedMessage(taskId, body, taskData.messageCount);
       await creditService.checkQuota(userId);
 
-      // 2. Load task data (pass already-loaded metadata to avoid redundant DB query)
-      const { uiMessages, assistantMessageId, oldAssistantMessage, checkpoint } = await taskService.loadTaskData(
-        taskId,
-        taskData.metadata,
-      );
+      // 2. Load task data (raw message stream; prefix is rebuilt by buildTurnInput)
+      const { uiMessages, assistantMessageId, oldAssistantMessage } = await taskService.loadTaskData(taskId);
 
       log.info("stream.starting", { taskId, msgCount: uiMessages.length });
 
       // 3. Execution session — shared mutable state across callbacks.
-      const sandbox = new NodeSandbox(taskId);
+      const sandbox = createSandbox({ id: taskId });
       const session: ExecutionSession = {
         abortController: abortManager.create(taskId),
         streamStartedAt: Date.now(),
         stepUsages: [],
       };
 
-      const lastUserMsg = uiMessages.filter((m) => m.role === "user").pop();
-      const userMeta = lastUserMsg?.metadata as UserMetadata | undefined;
-      const modelSlug = userMeta?.modelId;
-      const modelProvider = userMeta?.modelProvider;
+      // Model is bound to the task (slug + provider), captured at create and
+      // immutable — the sole source of truth at run time. Never read per-message
+      // metadata, so the model can't change across a task's turns (which would
+      // break replayed history / prompt cache / context-window assumptions).
+      // buildAgentConfig falls back to the tier default when null.
+      const modelSlug = taskData.modelSlug ?? undefined;
+      const modelProvider = taskData.modelProvider ?? undefined;
+      // Approval mode is task-bound too (captured at create, immutable) — same
+      // rationale as the model: the tool loadout is part of the cached prompt
+      // prefix, so it must not change across a task's turns.
+      const approvalMode = taskData.approvalMode ?? undefined;
 
       // 4. Stream —— meta role(压缩标记)不进 AI SDK 的 originalMessages
       return createUIMessageStream<ZapvolUIMessage>({
         originalMessages: asUIMessages(uiMessages),
         generateId: () => assistantMessageId,
         execute: async ({ writer }) => {
-          const context = zapvolContextSchema.parse({
+          const context = createAgentContext({
             taskId,
-            userId: userId,
+            userId,
             sandbox,
             writer,
             toolDeps: {
@@ -452,7 +440,13 @@ export function createTaskOrchestrator(db: Database, jobQueue: JobQueue) {
             text: AgentStateKey.AGENT_BUILDING,
             type: "general",
           });
-          const { agentConfig, subagentDefs } = await buildAgentSetup(userId, sandbox, modelSlug, modelProvider);
+          const { agentConfig, subagentDefs } = await buildAgentSetup(
+            userId,
+            sandbox,
+            modelSlug,
+            modelProvider,
+            approvalMode,
+          );
 
           session.resolvedModelId = agentConfig.modelId;
           applyContextWorkspace(context, sandbox);
@@ -473,24 +467,30 @@ export function createTaskOrchestrator(db: Database, jobQueue: JobQueue) {
           session.compactionDeps = createCompactionDeps({
             taskId,
             sandbox,
-            createModel: (modelId: string) => createModel(modelId, agentConfig.providerKey),
+            // 压缩/记忆模型走 gateway，不透传主模型的 BYOK providerKey —— compactionModelId
+            // 可能是另一个 provider，透传会把它发到 key 的 baseURL 上而 400。与 worker 一致。
+            createModel: (modelId: string) => createModel(modelId),
             contextWindow: agentConfig.contextWindow,
             compactionModelId: agentConfig.compactionModelId,
             logger: log,
-            // decision-log repos .
+            // compaction repos.
             compactionRepo: createTaskCompactionRepository(db),
-            extractionJobRepo: createTaskCompactionLogRepository(db),
-            compactionAuditRepo: createTaskToolCompactionRepository(db),
+            compactionJobRepo: createTaskCompactionLogRepository(db),
+            toolCompactionRepo: createTaskToolCompactionRepository(db),
           });
 
-          // view_turn tool reads from compactionRepo via toolDeps (default).
+          // view_turn tool reads from compactionRepo via toolDeps; agent-loop also
+          // pulls both repos off context.toolDeps to build its in-loop compactionDeps
+          // (buildTurnInput decision context + the tool-compaction store).
           context.toolDeps.compactionRepo = session.compactionDeps.compactionRepo;
+          context.toolDeps.toolCompactionRepo = session.compactionDeps.toolCompactionRepo;
 
-          // Memory sandbox (persistent, cross-session)
-          const memorySandbox = new NodeSandbox(undefined, getMemoryWorkspace(userId));
+          // Memory store (persistent, cross-session; sandbox-backed by default)
+          const memorySandbox = createSandbox({ workspace: getMemoryWorkspace(userId) });
           await memorySandbox.ensureReady();
-          const memoryIndex = await createMemoryService({ sandbox: memorySandbox, log }).loadIndex();
-          context.toolDeps.memorySandbox = memorySandbox;
+          const memoryStore = createSandboxMemoryStore(memorySandbox);
+          const memoryIndex = await createMemoryService({ store: memoryStore, log }).loadIndex();
+          context.toolDeps.memoryStore = memoryStore;
 
           // Connect MCP servers
           context.writeTransient(DataPartEvent.AGENT_STATE, {
@@ -504,7 +504,7 @@ export function createTaskOrchestrator(db: Database, jobQueue: JobQueue) {
           // User-explicit skill activation (`/skill-name` protocol) —— validate names,
           // produce directive reminder; model loads each via view_skill progressively.
           // Failures surface as a reminder block, do not abort the round.
-          const skillResult = await injectUserSkills({
+          const injectedMessages = await injectUserSkills({
             messages: uiMessages as ZapvolMessage[],
             context,
             log,
@@ -512,22 +512,23 @@ export function createTaskOrchestrator(db: Database, jobQueue: JobQueue) {
 
           // Run one agent round. Cross-tool routing / quality rules live in
           // each tool's own INSTRUCTIONS block (see task.tool.ts,
-          // write-todos.tool.ts); no extraInstructions needed here.
+          // write-todos.tool.ts). The only extraInstructions is the operator's
+          // global default preference charter ("" if unset); tasks have no
+          // per-conversation override surface yet.
+          const prefsCharter = await preferenceService.buildCharter({ userId });
           const runResult = await runAgentLoop({
             context,
             config: { ...agentConfig, toolKeys },
-            messages: skillResult.messages,
+            // 完整历史交给压缩引擎(v2 引擎 buildTurnInput 内部切到最后 boundary 之后;
+            // v1 buildTurnInput 自己切)。
+            messages: injectedMessages,
             mcpTools,
             memory: memoryIndex || undefined,
-            checkpoint,
+            extraInstructions: prefsCharter || undefined,
             logger: log,
             abortSignal: session.abortController.signal,
           });
           session.stepUsages = runResult.stepUsages;
-          // Store ONLY the snapshot accessor — not the full runResult. Once
-          // finalizeExecution calls captureCheckpoint() and clears it,
-          // the StreamTextResult and stepCompactor become unreachable and can be GC'd.
-          session.captureCheckpoint = runResult.captureCheckpoint;
 
           // agent.stream() 已发起,等 LLM 首字节。
           context.writeTransient(DataPartEvent.AGENT_STATE, {
@@ -667,7 +668,7 @@ export function createTaskOrchestrator(db: Database, jobQueue: JobQueue) {
      * Throws on unauthorized access, preventing an attacker from enumerating
      * taskIds to cancel other users' runs.
      * 2. `abortManager.abort(taskId)` fires the AbortSignal wired into the active
-     * `runAgentLoop`, interrupting the LLM request at its next await point.
+     * `agentLoop`, interrupting the LLM request at its next await point.
      *
      * Used by both HTTP `/abort` and WS `task:stream:abort` so Stop behaves identically
      * across transports.

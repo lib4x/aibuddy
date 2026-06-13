@@ -27,7 +27,7 @@ vi.mock("../index", () => ({
     skills.filter((s) => !s.allowedTools || s.allowedTools.length === 0 || s.allowedTools.every((t) => keys.has(t))),
   findUnmetTools: (skill: { allowedTools?: string[] }, keys: ReadonlySet<string>) =>
     skill.allowedTools?.filter((t) => !keys.has(t)) ?? [],
-  isKillSwitchActive: (context: { skillKillSwitch?: boolean }) => context.skillKillSwitch === true,
+  areSkillsDisabled: (context: { skillsDisabled?: boolean }) => context.skillsDisabled === true,
 }));
 
 // ─────────────────────────────────────────────
@@ -53,7 +53,7 @@ function makeLog(): CapturedLog {
   return { log, events };
 }
 
-function makeContext(opts: Partial<{ killSwitch: boolean; toolKeys: string[] }> = {}): ZapvolContext {
+function makeContext(opts: Partial<{ disabled: boolean; toolKeys: string[] }> = {}): ZapvolContext {
   const sandbox = {
     type: "node" as const,
     capabilities: { shell: true },
@@ -61,7 +61,7 @@ function makeContext(opts: Partial<{ killSwitch: boolean; toolKeys: string[] }> 
   return {
     taskId: "T1",
     userId: "U1",
-    skillKillSwitch: opts.killSwitch ?? false,
+    skillsDisabled: opts.disabled ?? false,
     toolKeys: opts.toolKeys,
     sandbox,
     reminders: [],
@@ -104,20 +104,20 @@ describe("validateUserSkills", () => {
     expect(skillRegistry.findInScopes).not.toHaveBeenCalled();
   });
 
-  it("kill switch active → every skill fails with kill_switch_active, no registry lookups", async () => {
+  it("skills disabled → every skill fails with skills_disabled, no registry lookups", async () => {
     const { log, events } = makeLog();
     const r = await validateUserSkills({
       skills: ["a", "b"],
-      context: makeContext({ killSwitch: true }),
+      context: makeContext({ disabled: true }),
       log,
     });
 
     expect(r.activated).toEqual([]);
     expect(r.failures).toEqual([
-      { skillName: "a", code: "kill_switch_active", reason: expect.stringContaining("kill switch") },
-      { skillName: "b", code: "kill_switch_active", reason: expect.stringContaining("kill switch") },
+      { skillName: "a", code: "skills_disabled", reason: expect.stringContaining("disabled") },
+      { skillName: "b", code: "skills_disabled", reason: expect.stringContaining("disabled") },
     ]);
-    expect(events.filter((e) => e.event === "audit.skill_kill_switched")).toHaveLength(2);
+    expect(events.filter((e) => e.event === "audit.skills_disabled")).toHaveLength(2);
     expect(skillRegistry.findInScopes).not.toHaveBeenCalled();
   });
 

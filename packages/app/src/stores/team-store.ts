@@ -28,6 +28,27 @@ export interface TeamMemberState {
   status: "spawning" | "idle" | "working" | "done" | "failed";
   /** TeamTask.id this member is actively working on (when status === "working") */
   currentTaskId?: string;
+  /**
+   * The member's task title, surfaced as the roster row's secondary. Seeded
+   * from team_create output's `workTitle` so the row reads `name · task`
+   * immediately — BEFORE the snapshot hydrates the full `tasks` array. The
+   * roster prefers the live task title from `tasks` when present, falling back
+   * to this. Avoids the row collapsing to name-only during the hydration gap.
+   */
+  taskTitle?: string;
+  /**
+   * Cumulative token usage across all of this member's runs. Set from the
+   * snapshot's `memberUsage` rollup (cold-open / hydration) and refreshed live
+   * by `team:state-update` (member_status_changed). Undefined until first
+   * known; the roster shows it only when > 0 (no "0 tokens" placeholder).
+   */
+  totalTokens?: number;
+  /**
+   * Cumulative model step count across all of this member's runs. Same source
+   * + lifecycle as `totalTokens`. Surfaced as the roster's "{{n}} steps" metric;
+   * shown only when > 0.
+   */
+  stepCount?: number;
 }
 
 export interface TeamTaskState {
@@ -57,6 +78,13 @@ export interface TeamState {
   pendingMessages: number;
   /** team_create toolCallId — routing target for stream events. */
   spawnToolCallId?: string;
+  /**
+   * Server-side team creation time (ms). Stable — set once on initTeam from the
+   * team_create output's createdAt (or snapshot's team.createdAt) and never
+   * bumped afterwards. Drives the roster's "running Xm" age, distinct from
+   * lastActivityAt (which IS bumped and drives the "active Xs ago" freshness).
+   */
+  createdAt: number;
   /**
    * Timestamp (ms) of the last mutation touching this team — bumped by every
    * write below. Drives "active 8s ago" indicators so users distinguish
@@ -116,8 +144,8 @@ interface MutationOptions {
 }
 
 interface TeamStoreActions {
-  /** Initialize a team (from team_create output). `activityAt` overrides the initial lastActivityAt (defaults to Date.now()). */
-  initTeam: (state: Omit<TeamState, "lastActivityAt" | "memberParts">, activityAt?: number) => void;
+  /** Initialize a team (from team_create output). `activityAt` overrides the initial lastActivityAt + createdAt (defaults to Date.now()). */
+  initTeam: (state: Omit<TeamState, "lastActivityAt" | "memberParts" | "createdAt">, activityAt?: number) => void;
   /** Full state refresh (from team_status output or backend push) */
   updateTeam: (teamId: string, partial: Partial<TeamState>, opts?: MutationOptions) => void;
   /** Add a task to the team */
@@ -162,6 +190,9 @@ export const useTeamStore = create<TeamStore>((set) => ({
           [state.teamId]: {
             ...state,
             memberParts: existing?.memberParts ?? {},
+            // createdAt is anchored once and preserved across re-init (card
+            // re-mounts) — losing it would reset the team's "running Xm" age.
+            createdAt: existing?.createdAt ?? activityAt ?? Date.now(),
             // Prefer server-side timestamp (team_create output's createdAt)
             // over client mount time. Falls back to Date.now() for legacy
             // persisted outputs that pre-date the createdAt field.

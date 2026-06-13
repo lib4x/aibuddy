@@ -1,24 +1,18 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { Building2, Calendar, DollarSign, ExternalLink, Globe, MapPin, TrendingUp, Users } from "lucide-react";
+import { Building2, Calendar, DollarSign, ExternalLink, MapPin, TrendingUp, Users } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import type { ToolComponentProps } from "@zapvol/common";
 import type { SearchCompaniesOutput, SearchCompaniesResult } from "@zapvol/common/tools/exa-search.tool";
 
-import {
-  ToolBarHeader,
-  ToolEmptyResult,
-  ToolErrorEmpty,
-  ToolHeaderSearch,
-  ToolRoot,
-  ToolScrollArea,
-  ToolStatusBar,
-} from "@/components/ai-elements/tool-view";
+import { buildVerbWithTarget } from "@/components/ai-elements/tool-compact-row";
+import { ToolEmptyResult, ToolErrorEmpty } from "@/components/ai-elements/tool-view";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
+import { CollapsibleToolLine } from "@/tools/components/collapsible-tool-line";
 
 // ── Helpers ──
 
@@ -84,7 +78,7 @@ function CompanyResultItem({ result }: { result: SearchCompaniesResult }) {
     });
 
   return (
-    <div className="px-4 py-3">
+    <div className="px-2 py-2.5">
       <div className="flex gap-3">
         {/* Company icon */}
         <Avatar size="default" className="mt-0.5 shrink-0">
@@ -101,7 +95,7 @@ function CompanyResultItem({ result }: { result: SearchCompaniesResult }) {
               href={result.url}
               target="_blank"
               rel="noreferrer"
-              className="text-foreground truncate text-sm font-semibold hover:underline"
+              className="text-foreground truncate text-sm font-semibold"
             >
               {company?.name || result.title}
             </a>
@@ -157,7 +151,7 @@ function CompanySearchSkeleton() {
   return (
     <div>
       {Array.from({ length: 3 }, (_, i) => (
-        <div key={i} className="flex gap-3 px-4 py-3">
+        <div key={i} className="flex gap-3 px-2 py-2.5">
           <Skeleton className="size-8 shrink-0 rounded-full" />
           <div className="flex-1 space-y-2">
             <div className="flex items-center gap-2">
@@ -184,49 +178,36 @@ export function SearchCompaniesComponent({ part }: ToolComponentProps<SearchComp
   const output = (part.state === "output-available" ? part.output : null) as SearchCompaniesOutput | null;
   const isLoading = part.state === "input-streaming" || part.state === "input-available";
 
+  const query = input?.query;
+  const verb = t("tools.search.companies", { defaultValue: "Company search" });
+  const count = output?.results?.length;
+  const primary = isLoading
+    ? query
+      ? `${verb} · ${query}`
+      : t("tools.search.searching", { defaultValue: "Searching…" })
+    : buildVerbWithTarget(verb, query);
+  const secondary =
+    !isLoading && count != null
+      ? t("tools.search.foundCompanies", { count, defaultValue: "{{count}} companies" })
+      : undefined;
+
   return (
-    <ToolRoot>
-      <ToolBarHeader state={part.state}>
-        <ToolHeaderSearch
-          query={input?.query}
-          placeholder="Searching companies..."
-          icon={<Building2 className="size-3.5" />}
-        />
-      </ToolBarHeader>
-
-      <ToolScrollArea>
-        {isLoading ? (
-          <CompanySearchSkeleton />
-        ) : output ? (
-          output.results && output.results.length > 0 ? (
-            <div>
-              {output.results.map((result, i) => (
-                <CompanyResultItem key={i} result={result} />
-              ))}
-            </div>
-          ) : (
-            <ToolEmptyResult title={t("tools.search.noResults")} description={t("tools.search.emptyDescription")} />
-          )
-        ) : part.state === "output-error" ? (
-          <ToolErrorEmpty part={part} title="Search failed" />
-        ) : null}
-      </ToolScrollArea>
-
-      <ToolStatusBar>
-        <div className="flex items-center gap-3">
-          {output?.results && (
-            <span className="flex items-center gap-1">
-              <Building2 className="size-3" />
-              {output.results.length} companies
-            </span>
-          )}
-          {!output && <span>Loading...</span>}
-        </div>
-        <span className="flex items-center gap-1">
-          <Globe className="size-3" />
-          Exa
-        </span>
-      </ToolStatusBar>
-    </ToolRoot>
+    <CollapsibleToolLine part={part} icon={<Building2 className="size-3.5" />} primary={primary} secondary={secondary}>
+      {isLoading ? (
+        <CompanySearchSkeleton />
+      ) : output ? (
+        output.results && output.results.length > 0 ? (
+          <div>
+            {output.results.map((result, i) => (
+              <CompanyResultItem key={i} result={result} />
+            ))}
+          </div>
+        ) : (
+          <ToolEmptyResult title={t("tools.search.noResults")} description={t("tools.search.emptyDescription")} />
+        )
+      ) : part.state === "output-error" ? (
+        <ToolErrorEmpty part={part} title={t("tools.search.error", { defaultValue: "Search failed" })} />
+      ) : null}
+    </CollapsibleToolLine>
   );
 }

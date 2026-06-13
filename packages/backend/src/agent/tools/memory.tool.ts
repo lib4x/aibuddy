@@ -4,7 +4,7 @@
  * Provides save_memory and recall_memory tools for persistent cross-session memory.
  * Memory files are .md with YAML frontmatter, stored in a dedicated Memory Sandbox.
  *
- * If memorySandbox is not available on context, both tools and prompt are omitted.
+ * If memoryStore is not available on context, both tools and prompt are omitted.
  */
 
 import { tool, zodSchema } from "ai";
@@ -19,14 +19,14 @@ export const memoryServerConfig: ServerToolConfig = {
   name: "memory",
 
   prompt: async (context: ZapvolContext) => {
-    if (!context.toolDeps.memorySandbox) return "";
+    if (!context.toolDeps.memoryStore) return "";
     return MEMORY_TOOL_INSTRUCTIONS;
   },
 
   createTools: async (context: ZapvolContext) => {
-    if (!context.toolDeps.memorySandbox) return {};
+    if (!context.toolDeps.memoryStore) return {};
 
-    const memoryService = createMemoryService({ sandbox: context.toolDeps.memorySandbox });
+    const memoryService = createMemoryService({ store: context.toolDeps.memoryStore });
 
     const saveMemory = tool({
       description: [

@@ -110,3 +110,34 @@ export function isRenderablePath(path: string | undefined): boolean {
   const ext = path.split(".").pop()?.toLowerCase() || "";
   return RENDERABLE_EXTENSIONS.includes(ext);
 }
+
+/** 已知 sandbox workspace root 前缀,按特异性排序。命中即剥成 workspace 相对路径。 */
+const SANDBOX_ROOT_PATTERNS: RegExp[] = [
+  /^.*?\/zapvol-sandbox\/[^/]+\//, // Node: <home>/zapvol-sandbox/<sandboxId>/
+  /^\/home\/user\//, // E2B 默认 workspace
+  /^\/workspace\/user\//, // Daytona 默认 workspace
+];
+
+/**
+ * 展示用路径缩短 —— 把 sandbox 绝对路径剥成 workspace 相对路径,供旁白行 / 工具头展示。
+ *
+ * **纯展示层,纯客户端启发式。** 不碰 tool output 里的 `data.path`:那是模型的回读锚点
+ * (compaction 永久保留),必须保持绝对。这里只决定 operator 在 UI 看到什么 —— workspace
+ * root(sandbox 挂载点)对 operator 是引擎噪声,剥掉;workspace 内的目录结构是有用信息,保留
+ * (不退到 basename,否则 src/a.md 与 tests/a.md 撞名)。
+ *
+ *   C:\Users\me\zapvol-sandbox\<id>\src\a.md → src/a.md
+ *   /home/user/report.md                      → report.md
+ *   /workspace/user/a/b.md                     → a/b.md
+ *   /report.md (subagent scoped 根视角)        → report.md
+ *   自定义 NODE_SANDBOX_WORKSPACE 绝对路径      → 原样(不猜该剥多少,只去前导斜杠)
+ */
+export function toDisplayPath(path: string | undefined): string {
+  if (!path) return "";
+  const posix = path.replace(/\\/g, "/");
+  for (const re of SANDBOX_ROOT_PATTERNS) {
+    if (re.test(posix)) return posix.replace(re, "");
+  }
+  // 未命中已知 root 的绝对路径(含 subagent 的 "/x" 视角根):去前导斜杠呈现为相对。
+  return posix.replace(/^\/+/, "");
+}

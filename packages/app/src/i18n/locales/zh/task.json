@@ -1,8 +1,8 @@
 {
   "triggeredBySchedule": "由定时任务触发",
   "newTask": "新任务",
-  "welcome": "有什么可以帮助你的？",
-  "welcomeDescription": "在下方输入消息来创建新任务。",
+  "welcome": "今天要完成些什么？",
+  "welcomeDescription": "描述一个任务，交给你的 agent 团队去完成。",
   "send": "发送",
   "stop": "停止",
   "placeholder": "描述你的任务...",
@@ -51,25 +51,59 @@
     "explain": "解释一下这是怎么工作的..."
   },
   "guidance": {
-    "explain": "解释",
-    "explainLabel": "量子物理",
-    "explainPrompt": "你能用简单的术语解释量子纠缠吗？我很好奇它与计算的关系。",
-    "code": "调试",
-    "codeLabel": "React 组件",
-    "codePrompt": "我有一个 React 组件在 props 变化时没有重新渲染，你能帮我调试吗？",
-    "draft": "起草",
-    "draftLabel": "专业邮件",
-    "draftPrompt": "起草一封专业邮件给客户，解释由于意外的技术挑战导致项目延期。",
-    "brainstorm": "头脑风暴",
-    "brainstormLabel": "科技创意",
-    "brainstormPrompt": "头脑风暴 5 个将人工智能与可再生能源解决方案相结合的创新创业想法。"
+    "research": "公司简报",
+    "researchDesc": "调研一家公司并整理成简报",
+    "researchPrompt": "调研 Anthropic —— 把它的业务、融资、团队规模和近期动态整理成一份简报。",
+    "market": "市场速览",
+    "marketDesc": "扫描行业最新趋势与机会",
+    "marketPrompt": "扫描 AI agent 领域的最新市场趋势，总结出最值得关注的机会与风险。",
+    "draft": "起草邮件",
+    "draftDesc": "写一封专业的外联邮件",
+    "draftPrompt": "起草一封专业的外联邮件，向潜在客户介绍我们的服务。",
+    "analyze": "分析表格",
+    "analyzeDesc": "提炼表格里的关键趋势",
+    "analyzePrompt": "分析附件中的表格，提炼出最重要的 3 个趋势并附上简要总结。",
+    "report": "写报告",
+    "reportDesc": "把近期活动整理成一份周报",
+    "reportPrompt": "根据我近期的任务活动，写一份简洁的周报。",
+    "automate": "定时任务",
+    "automateDesc": "设置一条周期性的自动任务",
+    "automatePrompt": "设置一条每周一早上汇总我的任务进展的定时任务。"
   },
   "toolViewPlaceholder": "工具视图即将上线",
   "model": {
     "select": "选择模型",
     "search": "搜索模型...",
     "empty": "未找到模型",
-    "byok": "自有密钥"
+    "byok": "自有密钥",
+    "locked": "本任务模型已锁定"
+  },
+  "addMenu": {
+    "comingSoon": "即将支持",
+    "planMode": "计划模式",
+    "pursueGoal": "追求目标",
+    "plugins": "插件",
+    "pluginsInstalled": "{{count}} 个已安装插件",
+    "pluginsEmpty": "暂无可用插件",
+    "managePlugins": "管理插件",
+    "skills": "技能",
+    "skillsAvailable": "{{count}} 个可用技能",
+    "skillsEmpty": "暂无可用技能"
+  },
+  "approval": {
+    "locked": "本任务审批方式已锁定",
+    "ask": {
+      "title": "请求批准",
+      "desc": "编辑外部文件和使用互联网时始终询问"
+    },
+    "auto": {
+      "title": "替我审批",
+      "desc": "仅对风险操作请求批准"
+    },
+    "full": {
+      "title": "完全访问权限",
+      "desc": "可不受限制地访问互联网和您电脑上的任何文件"
+    }
   },
   "sidebar": {
     "tasks": "任务",
@@ -98,12 +132,17 @@
     "hitlActive": "请先回复上方请求",
     "addAttachment": "上传图片或文件",
     "skillPicker": {
-      "title": "激活技能",
+      "title": "技能",
       "empty": "暂无可用技能",
       "noMatch": "未找到匹配 {{query}} 的技能",
       "hint": "在 / 后输入技能名进行筛选",
       "matchCount": "{{count}} 个匹配",
       "totalCount": "共 {{count}} 个",
+      "source": {
+        "user": "个人",
+        "system": "系统",
+        "marketplace": "市场"
+      },
       "kbd": {
         "navigate": "切换",
         "select": "选择",

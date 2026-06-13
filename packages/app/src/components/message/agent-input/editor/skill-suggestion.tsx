@@ -30,7 +30,8 @@ export const SkillSuggestionPluginKey = new PluginKey("skill-suggestion");
  *     down on exit.
  *
  *   - `command()` runs when the user picks a skill. Inserts a SkillNode
- *     (atomic) followed by a trailing space, replacing the typed `/<query>`.
+ *     (atomic, rendered as an inline chip inside the input) + trailing space,
+ *     replacing the typed `/<query>`. Reference: agent-input-skill1.png.
  */
 export function createSkillSuggestion(): Omit<SuggestionOptions, "editor"> {
   return {
@@ -49,8 +50,7 @@ export function createSkillSuggestion(): Omit<SuggestionOptions, "editor"> {
 
     command: ({ editor, range, props }) => {
       const name = (props as { name: string }).name;
-
-      // Replace the `/query` range with: SkillNode + space.
+      // Replace the `/query` range with the inline SkillNode + a trailing space.
       editor
         .chain()
         .focus()

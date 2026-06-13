@@ -1,18 +1,18 @@
 import { and, eq, inArray, sql } from "drizzle-orm";
 
-import type { ExtractionResult, ExtractionRow, ExtractionStatus, FallbackTier } from "@zapvol/common";
-import type { ExtractionJobRepository } from "@zapvol/backend";
+import type { CompactionJobRow, CompactionJobStatus, FallbackTier } from "@zapvol/common";
+import type { CompactionJobRepository } from "@zapvol/backend";
 
 import type { DesktopDatabase } from "../db";
 import { taskCompactionLog } from "../db/schemas";
 
 type TaskCompactionLogRow = typeof taskCompactionLog.$inferSelect;
 
-function toExtractionRow(row: TaskCompactionLogRow): ExtractionRow {
+function toCompactionJobRow(row: TaskCompactionLogRow): CompactionJobRow {
   return {
     taskId: row.taskId,
     assistantId: row.assistantId,
-    status: row.status as ExtractionStatus,
+    status: row.status as CompactionJobStatus,
     fallbackTier: (row.fallbackTier as FallbackTier | null) ?? null,
     enqueuedAt: new Date(row.enqueuedAt),
     processingAt: row.processingAt != null ? new Date(row.processingAt) : null,
@@ -29,11 +29,11 @@ function truncateError(error: Error): string {
   return msg.length > 2000 ? msg.slice(0, 2000) : msg;
 }
 
-function rowMatch(row: ExtractionRow) {
+function rowMatch(row: CompactionJobRow) {
   return and(eq(taskCompactionLog.taskId, row.taskId), eq(taskCompactionLog.assistantId, row.assistantId));
 }
 
-export function createTaskCompactionLogRepository(db: DesktopDatabase): ExtractionJobRepository {
+export function createTaskCompactionLogRepository(db: DesktopDatabase): CompactionJobRepository {
   return {
     async upsertJob(taskId, assistantId) {
       const inserted = await db
@@ -47,7 +47,7 @@ export function createTaskCompactionLogRepository(db: DesktopDatabase): Extracti
         .onConflictDoNothing()
         .returning();
 
-      if (inserted[0]) return toExtractionRow(inserted[0]);
+      if (inserted[0]) return toCompactionJobRow(inserted[0]);
 
       const existing = await db
         .select()
@@ -56,7 +56,7 @@ export function createTaskCompactionLogRepository(db: DesktopDatabase): Extracti
         .limit(1)
         .then((r) => r[0]);
       if (!existing) throw new Error("upsertJob: row missing after conflict");
-      return toExtractionRow(existing);
+      return toCompactionJobRow(existing);
     },
 
     async findJobByAssistantId(taskId, assistantId) {
@@ -66,7 +66,7 @@ export function createTaskCompactionLogRepository(db: DesktopDatabase): Extracti
         .where(and(eq(taskCompactionLog.taskId, taskId), eq(taskCompactionLog.assistantId, assistantId)))
         .limit(1)
         .then((r) => r[0]);
-      return row ? toExtractionRow(row) : null;
+      return row ? toCompactionJobRow(row) : null;
     },
 
     async markPending(row) {
@@ -89,17 +89,10 @@ export function createTaskCompactionLogRepository(db: DesktopDatabase): Extracti
       return claimed.length > 0;
     },
 
-    async markReady(row, result: ExtractionResult) {
+    async markReady(row, fallbackTier) {
       await db
         .update(taskCompactionLog)
-        .set({
-          status: "ready",
-          completedAt: Date.now(),
-          fallbackTier: result.fallbackTier,
-          addedEntryCount: result.newEntries.length,
-          supersededEntryCount: result.supersessions.length,
-          error: null,
-        })
+        .set({ status: "ready", completedAt: Date.now(), fallbackTier, error: null })
         .where(rowMatch(row));
     },
 

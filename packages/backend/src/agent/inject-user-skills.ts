@@ -29,8 +29,7 @@
 import { parseSkillActivation, type ZapvolMessage, type ZapvolMessagePart } from "@zapvol/common";
 
 import type { Logger } from "../logger";
-import { wrapTaskReminder } from "./compaction/utils/format";
-import type { ZapvolContext } from "./context";
+import { wrapTaskReminder, type ZapvolContext } from "./context";
 import {
   defaultSkillScopes,
   skillRegistry,
@@ -38,13 +37,6 @@ import {
   type UserActivationFailure,
   type ValidateUserSkillsResult,
 } from "./skill";
-
-export interface InjectUserSkillsResult {
-  messages: ZapvolMessage[];
-  failures: UserActivationFailure[];
-  /** Skill names that passed validation this call. Empty on cache hits. */
-  activated: string[];
-}
 
 /**
  * Find the first user message and the index of its first text part.
@@ -129,7 +121,7 @@ function buildInjectedText(
 /**
  * Apply user-explicit skill activations to a `messages` array.
  *
- * Turn 1: parses the first user message, validates skill names (kill switch /
+ * Turn 1: parses the first user message, validates skill names (skills disabled /
  * not found / gate filter), patches the message text with a directive reminder.
  * `context.userSkillsCache` stores the validation result keyed by skill list.
  *
@@ -144,21 +136,21 @@ export async function injectUserSkills(params: {
   messages: ZapvolMessage[];
   context: ZapvolContext;
   log: Logger;
-}): Promise<InjectUserSkillsResult> {
+}): Promise<ZapvolMessage[]> {
   const { messages, context } = params;
   const log = params.log.child({ module: "inject-user-skills" });
 
   const found = findFirstUserText(messages);
-  if (!found) return { messages, failures: [], activated: [] };
+  if (!found) return messages;
 
   // Fast path: no `/` in text → no possible skill activation, skip registry IO.
   // Saves one async listMetasAcross + a Set allocation per turn on the common case.
-  if (!found.text.includes("/")) return { messages, failures: [], activated: [] };
+  if (!found.text.includes("/")) return messages;
 
   // Registry-aware parse: unknown slash tokens (e.g. typos like `/xyz`) flow
   // through as user content and never reach the validator — no spurious
   // `skill_not_found` failure block surfaces to the model. Validation failures
-  // (kill switch, gate filter) are unaffected.
+  // (skills disabled, gate filter) are unaffected.
   //
   // Skill availability is independent of the sandbox — content flows through
   // SkillStorage (R2 / FS). Scope list is derived from userId via
@@ -172,13 +164,13 @@ export async function injectUserSkills(params: {
   );
 
   const { skills, cleanText } = parseSkillActivation(found.text, { knownSkills });
-  if (skills.length === 0) return { messages, failures: [], activated: [] };
+  if (skills.length === 0) return messages;
 
-  // Cache key encodes the inputs to validation: skill name list + kill-switch
-  // state. If either changes mid-task (admin removes a skill, user toggles
-  // kill switch), the cached directive would be inconsistent with current
+  // Cache key encodes the inputs to validation: skill name list + skills-disabled
+  // state. If either changes mid-task (admin removes a skill, user toggles the
+  // disable switch), the cached directive would be inconsistent with current
   // state — invalidate and re-validate to keep the prompt truthful.
-  const cacheKey = `${skills.join(",")}|kill=${Boolean(context.skillKillSwitch)}`;
+  const cacheKey = `${skills.join(",")}|disabled=${Boolean(context.skillsDisabled)}`;
 
   // Cached value is narrowed to `ValidateUserSkillsResult` —— context schema
   // can't reference the narrow type without introducing a cycle (skill/ → context/ → skill/),
@@ -194,7 +186,7 @@ export async function injectUserSkills(params: {
 
   const { activated, failures } = validation;
   if (activated.length === 0 && failures.length === 0) {
-    return { messages, failures: [], activated: [] };
+    return messages;
   }
 
   // Rollup log — once per turn, both successes and failures so dashboards
@@ -206,11 +198,5 @@ export async function injectUserSkills(params: {
   });
 
   const newText = buildInjectedText(activated, failures, cleanText);
-  const newMessages = replaceTextPart(messages, found.msgIndex, found.partIndex, newText);
-
-  return {
-    messages: newMessages,
-    failures,
-    activated,
-  };
+  return replaceTextPart(messages, found.msgIndex, found.partIndex, newText);
 }

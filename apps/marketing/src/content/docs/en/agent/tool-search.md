@@ -45,7 +45,7 @@ in `activeTools` at each step.
 
 ### 1. Threshold check
 
-At `runAgentStream` setup, [task-orchestrator](/docs/en/agent/task-orchestration) calls:
+At `runAgentLoop` setup, [task-orchestrator](/docs/en/agent/task-orchestration) calls:
 
 ```typescript
 const pool = createToolDiscovery(mcpTools, coreToolNames, agentConfig.contextWindow);
@@ -156,7 +156,7 @@ discovered tail. This matters because `prepareStep` runs inside the hot path of 
 
 ## Ephemerality
 
-Pool state lives inside a single `runAgentStream` invocation:
+Pool state lives inside a single `runAgentLoop` invocation:
 
 - It is **not** persisted to the task record.
 - It is **not** shared across rounds. A new round (next user message on the same task) creates a fresh pool.

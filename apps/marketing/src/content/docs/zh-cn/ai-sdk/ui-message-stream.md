@@ -86,7 +86,7 @@ writer.write({
 ### 2. `writer.merge(stream)` —— 把另一个 ReadableStream 折进来
 
 ```ts
-const agentResult = await runAgentStream(params);
+const agentResult = await runAgentLoop(params);
 writer.merge(agentResult.toUIMessageStream({ ... }));
 ```
 
@@ -256,7 +256,7 @@ return createUIMessageStream<ZapvolMessage>({
     // ... MCP 连接 ...
 
     // 4. 最终构造 agent 并把它的 UI 流 merge 进来
-    const agentResult = await runAgentStream(...);
+    const agentResult = await runAgentLoop(...);
     writer.merge(toUIMessageStream(agentResult.agentStream, {
       context, modelId, assistantMessageId, createdAt, messages: uiMessages,
     }));

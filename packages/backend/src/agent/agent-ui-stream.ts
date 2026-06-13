@@ -7,7 +7,7 @@ import type { UIStreamParams } from "./types";
 /**
  * Convert an agent stream to a UI-consumable ReadableStream (SSE format).
  *
- * Pure adapter: takes the StreamTextResult produced by `runAgentLoop` and maps
+ * Pure adapter: takes the StreamTextResult produced by `agentLoop` and maps
  * it to the wire format consumed by web/desktop. No compaction, no context
  * mutation beyond writing transient `AGENT_STATE` progress events.
  */

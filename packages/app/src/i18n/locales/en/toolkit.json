@@ -171,6 +171,8 @@
     "unableToLoad": "Unable to load file content",
     "mySkills": "My skills",
     "systemSkills": "System",
+    "sourceMine": "Mine",
+    "sourceSystem": "System",
     "noCustomSkills": "No custom skills yet",
     "uploadCta": "Upload your first skill",
     "search": "Search...",

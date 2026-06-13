@@ -12,7 +12,7 @@ import type { TrustLevel } from "./types";
 /**
  * Skills declaring `allowed-tools` only appear in L1 when the agent has every
  * named tool. `agentToolKeys` is the post-capability-filter set from
- * run-agent-loop.ts.
+ * agent-loop.ts.
  */
 export function filterByAllowedTools<T extends Pick<SkillMetadata, "allowedTools">>(
   skills: readonly T[],
@@ -59,6 +59,6 @@ export function wrapWithTrustBoundary(content: string, trust: TrustLevel): strin
   return TRUST_BOUNDARY_BEGIN(trust) + content + TRUST_BOUNDARY_END;
 }
 
-export function isKillSwitchActive(context: ZapvolContext): boolean {
-  return context.skillKillSwitch === true;
+export function areSkillsDisabled(context: ZapvolContext): boolean {
+  return context.skillsDisabled === true;
 }

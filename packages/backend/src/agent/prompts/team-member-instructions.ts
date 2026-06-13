@@ -8,7 +8,7 @@
  *   - members survive past a single stream (alive-idle on exit, wake bridge re-spawns)
  *   - delivery is the generic `complete` tool (no team-specific delivery action)
  *
- * Used as the core prompt (kind: "team-member") in prompt-registry.
+ * Used as the core prompt (kind: "team-member") in prompt-builder.
  */
 export const TEAM_MEMBER_INSTRUCTIONS = `# Zapvol Team Member
 

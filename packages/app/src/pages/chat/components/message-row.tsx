@@ -7,6 +7,7 @@ import { cn } from "@/lib/utils";
 import { AgentAvatar } from "@/components/agent-avatar";
 import { MessageBody } from "@/components/message/message-body";
 import { MessageStatusBlock } from "@/components/message/message-status-block";
+import { RelativeTime } from "@/components/relative-time";
 import { findStageChainEnd, findStageChainStart, useAgentMessage } from "@/hooks/use-agent-message";
 import { useSession } from "@/hooks/use-auth";
 
@@ -133,7 +134,7 @@ function MessageRowComponent({ message, isFirst, isLast }: MessageRowProps) {
         <div className="flex max-w-[75%] min-w-0 flex-col items-end">
           {isFirst && (
             <div className="mb-0.5 flex items-baseline gap-2">
-              <span className="text-muted-foreground text-xs">{formatTime(message.createdAt)}</span>
+              <RelativeTime iso={message.createdAt} className="text-muted-foreground text-xs" />
               <span className="text-foreground text-sm font-semibold">{senderName}</span>
             </div>
           )}
@@ -172,7 +173,7 @@ function MessageRowComponent({ message, isFirst, isLast }: MessageRowProps) {
         {isFirst && (
           <div className="mb-0.5 flex items-baseline gap-2">
             <span className="text-foreground text-sm font-semibold">{senderName}</span>
-            <span className="text-muted-foreground text-xs">{formatTime(message.createdAt)}</span>
+            <RelativeTime iso={message.createdAt} className="text-muted-foreground text-xs" />
           </div>
         )}
         {renderedBody}

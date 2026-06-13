@@ -177,12 +177,18 @@ async function broadcastStateUpdate(deps: TeamWakeBridgeDeps, event: TeamChangeE
         if (!event.memberId) return;
         const member = await coordinator.getMember(event.memberId);
         if (!member) return;
+        // A status change coincides with a run finalizing, so tokens are now
+        // known — push the member's cumulative usage so the roster updates
+        // live without a snapshot re-fetch.
+        const usage = await coordinator.getMemberUsage(member.id);
         payload = {
           type: "team:state-update",
           teamId: event.teamId,
           kind: "member_status_changed",
           memberId: member.id,
           status: member.status,
+          totalTokens: usage.totalTokens,
+          stepCount: usage.stepCount,
         };
         break;
       }

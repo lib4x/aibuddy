@@ -1,22 +1,22 @@
 "use client";
 
-import { FolderOpen, Link } from "lucide-react";
+import { FolderOpen, Folders, Link } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import type { ToolComponentProps } from "@zapvol/common";
 import type { FsLsInput, FsLsOutput } from "@zapvol/common/tools/filesystem.tool";
 
-import { formatBytes } from "@/lib/utils";
+import { formatBytes, getToolStatus, toDisplayPath } from "@/lib/utils";
+import { buildVerbWithTarget } from "@/components/ai-elements/tool-compact-row";
 import { FileTree, FileTreeFile, FileTreeFolder } from "@/components/ai-elements/file-tree";
-import {
-  ToolBarHeader,
-  ToolEmptyResult,
-  ToolHeaderPath,
-  ToolRoot,
-  ToolScrollArea,
-  ToolStatusBar,
-} from "@/components/ai-elements/tool-view";
-import { Skeleton } from "@/components/ui/skeleton";
+import { ToolEmptyResult, ToolErrorEmpty } from "@/components/ai-elements/tool-view";
+import { CollapsibleToolLine } from "@/tools/components/collapsible-tool-line";
+import { OutputCell, OutputCellHeader, OutputMeta, OutputSkeleton } from "@/tools/components/notebook-code";
+
+// ls 折叠行 = 「List files · path」(verb · 目录,mono),secondary = 「N entries」;
+// 详情 = OutputCell:header(目录路径)+ 文件树(递归)/平铺列表 + footer(items/files/dirs)。
+// 走 read_file / write_file 同一条 reasoning 行轨道(CollapsibleToolLine + OutputCell),
+// 而非旧 T2 bg-sidebar chip。
 
 // ===== 树结构构建 =====
 
@@ -103,9 +103,8 @@ function renderTree(nodes: Map<string, TreeNode>): React.ReactNode {
 export const FsLsComponent = ({ part }: ToolComponentProps<FsLsOutput>) => {
   const { t } = useTranslation("common");
   const input = part.input as FsLsInput | undefined;
-  const isSuccess = part.state === "output-available";
-  const isLoading = part.state === "input-streaming" || part.state === "input-available";
-  const data = isSuccess ? (part.output as FsLsOutput) : undefined;
+  const data = part.output as FsLsOutput | undefined;
+  const { isPending } = getToolStatus(part.state);
 
   const isRecursive = input?.recursive;
   const filesCount = data?.entries.filter((e) => e.type === "file").length || 0;
@@ -114,23 +113,41 @@ export const FsLsComponent = ({ part }: ToolComponentProps<FsLsOutput>) => {
 
   const tree = data && isRecursive ? buildTree(data.path, data.entries) : null;
 
-  return (
-    <ToolRoot>
-      <ToolBarHeader state={part.state}>
-        <ToolHeaderPath path={displayPath} />
-      </ToolBarHeader>
+  const primary = buildVerbWithTarget(t("tools.fs.list", { defaultValue: "List files" }), toDisplayPath(displayPath), {
+    mono: true,
+  });
+  const secondary =
+    data != null
+      ? t("tools.fs.entries", { count: data.entries.length, defaultValue: "{{count}} entries" })
+      : undefined;
 
-      <ToolScrollArea>
-        {isLoading ? (
-          <div className="space-y-1 p-3">
-            {Array.from({ length: 8 }, (_, i) => (
-              <div key={i} className="flex items-center gap-2">
-                <Skeleton className="size-4 shrink-0 rounded" />
-                <Skeleton className="h-4 flex-1" style={{ width: `${40 + ((i * 17) % 40)}%` }} />
-              </div>
-            ))}
-          </div>
-        ) : data && data.entries.length > 0 ? (
+  const header = data ? <OutputCellHeader title={toDisplayPath(displayPath)} /> : undefined;
+  const footer = data ? (
+    <OutputMeta
+      left={
+        <span className="flex items-center gap-3">
+          <span>{t("tools.fs.ls.files", { count: filesCount })}</span>
+          <span>{t("tools.fs.ls.dirs", { count: dirsCount })}</span>
+        </span>
+      }
+      right={isRecursive ? <span>{t("tools.fs.ls.recursive")}</span> : undefined}
+    />
+  ) : undefined;
+
+  return (
+    <CollapsibleToolLine
+      part={part}
+      icon={<Folders className="size-3.5" />}
+      primary={primary}
+      secondary={secondary}
+      scrollBody={false}
+    >
+      {isPending ? (
+        <OutputCell>
+          <OutputSkeleton />
+        </OutputCell>
+      ) : data && data.entries.length > 0 ? (
+        <OutputCell header={header} footer={footer}>
           <div className="p-2">
             {!isRecursive && (
               <div className="text-muted-foreground text-2xs mb-1 flex justify-between px-3 py-1 font-medium tracking-wider uppercase">
@@ -170,35 +187,16 @@ export const FsLsComponent = ({ part }: ToolComponentProps<FsLsOutput>) => {
                     ))}
             </FileTree>
           </div>
-        ) : data ? (
-          <ToolEmptyResult
-            icon={<FolderOpen className="text-muted-foreground/50 size-5" strokeWidth={1.5} />}
-            title={t("tools.fs.ls.emptyTitle")}
-            description={t("tools.fs.ls.emptyDescription")}
-          />
-        ) : part.state === "output-error" ? (
-          <div className="p-4">
-            <div className="bg-destructive/10 text-destructive border-destructive/20 rounded-md border p-3 text-sm">
-              {t("tools.fs.ls.errorTitle")}
-            </div>
-          </div>
-        ) : null}
-      </ToolScrollArea>
-
-      <ToolStatusBar>
-        <div className="flex items-center gap-3">
-          {data ? (
-            <>
-              <span>{t("tools.fs.ls.items", { count: data.entries.length })}</span>
-              <span>{t("tools.fs.ls.files", { count: filesCount })}</span>
-              <span>{t("tools.fs.ls.dirs", { count: dirsCount })}</span>
-            </>
-          ) : (
-            <span>{t("tools.fs.ls.loading")}</span>
-          )}
-        </div>
-        {isRecursive && <span>{t("tools.fs.ls.recursive")}</span>}
-      </ToolStatusBar>
-    </ToolRoot>
+        </OutputCell>
+      ) : data ? (
+        <ToolEmptyResult
+          icon={<FolderOpen className="text-muted-foreground/50 size-5" strokeWidth={1.5} />}
+          title={t("tools.fs.ls.emptyTitle")}
+          description={t("tools.fs.ls.emptyDescription")}
+        />
+      ) : part.state === "output-error" ? (
+        <ToolErrorEmpty part={part} title={t("tools.fs.ls.errorTitle")} />
+      ) : null}
+    </CollapsibleToolLine>
   );
 };

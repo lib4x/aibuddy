@@ -8,7 +8,7 @@ import {
   type WriteTodosOutput,
 } from "@zapvol/common/tools/write-todos.tool";
 
-import type { ZapvolContext } from "../context";
+import { wrapTaskReminder, type ZapvolContext } from "../context";
 import type { ServerToolConfig } from "./types";
 
 const WRITE_TODOS_TOOL_INSTRUCTIONS = `### Planning: \`write_todos\`
@@ -289,7 +289,7 @@ function buildStageReminder(todos: TodoItem[]): string {
     body = `[Stage ${done + 1}/${total}] No active stage — mark the first pending item as in_progress to begin.`;
   }
 
-  return `<task_reminder>\n${body}\n</task_reminder>`;
+  return wrapTaskReminder(body);
 }
 
 export const writeTodosServerConfig: ServerToolConfig<typeof writeTodosInputSchema, WriteTodosOutput> = {

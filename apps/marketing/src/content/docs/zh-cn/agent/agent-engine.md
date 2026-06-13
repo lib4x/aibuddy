@@ -42,11 +42,11 @@ Agent 系统与 [Harness 工程](/docs/zh-cn/harness-engineering/overview) 概�
 
 ---
 
-## 引擎入口：`runAgentStream`
+## 引擎入口：`runAgentLoop`
 
 ![Agent 执行流程](/docs/images/agent-execution-flow_zh.svg)
 
-引擎的唯一入口是 `runAgentStream(params)`。调用方（server 的 [Task Orchestrator](/docs/zh-cn/agent/task-orchestration)
+引擎的唯一入口是 `runAgentLoop(params)`。调用方（server 的 [Task Orchestrator](/docs/zh-cn/agent/task-orchestration)
 或 desktop 的 agent
 handler）负责组装参数（消息历史、`CompactionCheckpoint`、sandbox、MCP 工具等）和消费结果。引擎本身不触碰 DB、锁、额度或 SSE传输——它只做"拿到消息，跑 ReAct 循环，返回流"。
 
@@ -65,7 +65,7 @@ handler）负责组装参数（消息历史、`CompactionCheckpoint`、sandbox�
 > **AI SDK 底层机制**：`prepareStep` 的消息引用语义、`onStepFinish` / `onFinish` 的双层触发、`stopWhen`
 > 的默认值兜底等反直觉点，详见 [AI SDK → 运行生命周期](/docs/zh-cn/ai-sdk/lifecycle) 和
 > [消息引用模型](/docs/zh-cn/ai-sdk/message-model)。4. **返回结果** —
-> `AgentRunResult { agentStream, stepUsages, captureCheckpoint() }`。 `captureCheckpoint()`
+> `AgentLoopResult { agentStream, stepUsages, afterTurnCheckpoint() }`。 `afterTurnCheckpoint()`
 > 是 module-level 闭包，快照压缩状态快照 而不钉住流对象图。
 
 ### 状态机

@@ -8,6 +8,7 @@
     "skills": "技能",
     "tiers": "套餐",
     "schedules": "定时任务",
+    "tasks": "任务",
     "projects": "项目",
     "tableUsers": "用户表格",
     "tableCourses": "课程表格",
@@ -108,6 +109,109 @@
     "chart": {
       "title": "每日触发次数",
       "subtitle": "成功 {{success}} · 失败 {{failed}} · 跳过 {{skipped}}",
+      "range": "{{days}} 天"
+    }
+  },
+  "pagination": {
+    "show": "每页",
+    "entries": "条",
+    "summary": "{{start}}–{{end}} / 共 {{total}} 条"
+  },
+  "tasks": {
+    "searchPlaceholder": "按标题搜索...",
+    "empty": "当前筛选下没有任务。",
+    "untitled": "未命名任务",
+    "forceAbortShort": "强制中止",
+    "filter": {
+      "all": "全部",
+      "running": "运行中",
+      "awaiting": "等待输入",
+      "failed": "失败",
+      "scheduled": "定时触发"
+    },
+    "stats": {
+      "total": "总数",
+      "running": "运行中",
+      "awaitingInput": "等待输入",
+      "failed24h": "失败 (24h)",
+      "scheduled": "定时触发",
+      "tokens24h": "Token (24h)"
+    },
+    "status": {
+      "running": "运行中",
+      "awaiting_input": "等待输入",
+      "completed": "已完成",
+      "failed": "失败",
+      "aborted": "已中止"
+    },
+    "col": {
+      "title": "标题",
+      "user": "归属用户",
+      "status": "状态",
+      "model": "模型",
+      "tokens": "Token",
+      "messages": "消息数",
+      "updated": "更新时间"
+    },
+    "forceAbort": {
+      "title": "强制中止任务",
+      "description": "立即停止「{{name}}」。正在执行的回合会被中断，并通知归属用户。",
+      "owner": "归属用户",
+      "reasonPlaceholder": "可选原因 —— 写入审计日志。",
+      "cancel": "取消",
+      "confirm": "强制中止"
+    },
+    "approval": {
+      "ask": "请求批准",
+      "auto": "替我审批",
+      "full": "完全访问"
+    },
+    "detail": {
+      "loading": "加载中…",
+      "notFound": "任务不存在",
+      "back": "返回",
+      "copyId": "复制 ID",
+      "createdAt": "创建于 {{time}}",
+      "updatedAt": "更新于 {{time}}",
+      "scheduled": "定时触发",
+      "derived": "{{duration}} · {{steps}} 个模型步骤 · 平均 ~{{avg}} tok/步 · 缓存命中 {{cacheHit}}%",
+      "tabs": {
+        "overview": "概览",
+        "steps": "步骤",
+        "subagents": "子智能体"
+      },
+      "tiles": {
+        "total": "总计",
+        "input": "输入",
+        "output": "输出",
+        "cached": "缓存",
+        "reasoning": "推理",
+        "messages": "消息数"
+      },
+      "steps": {
+        "empty": "该任务暂无逐步遥测记录。",
+        "summary": "{{steps}} 个模型步骤 · 共 {{duration}}",
+        "cacheHint": "缓存读取 / 写入 token",
+        "col": {
+          "step": "#",
+          "finish": "结束",
+          "cache": "缓存",
+          "tools": "工具",
+          "estErr": "估算误差",
+          "duration": "耗时"
+        }
+      },
+      "subagents": {
+        "empty": "该任务未派生子智能体。",
+        "type": "类型",
+        "steps": "步数",
+        "status": "状态",
+        "duration": "耗时"
+      }
+    },
+    "chart": {
+      "title": "每日新建任务",
+      "subtitle": "完成 {{completed}} · 失败 {{failed}} · 进行中 {{active}}",
       "range": "{{days}} 天"
     }
   },

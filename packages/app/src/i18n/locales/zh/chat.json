@@ -5,7 +5,7 @@
   "history": "聊天记录",
   "empty": "暂无消息",
   "sidebar": {
-    "title": "智能体",
+    "title": "对话",
     "allChats": "所有聊天",
     "agents": "智能体",
     "muted": "已静音",
@@ -82,15 +82,39 @@
       "rolesSummary": "{{owners}} 所有者 · {{admins}} 管理员"
     },
     "emptyTitle": "欢迎来到 #{{slug}}",
-    "emptyHintNoAgents": "频道用来让团队和智能体协作。先邀请几个智能体让这里跑起来吧。",
-    "emptyHintWithAgents": "输入 @ 召唤智能体。不带 @ 时频道里只有人类发言，智能体不会响应。",
-    "emptyMentionExample": "试试: @{{slug}}",
+    "emptyHintNoAgents": "频道因智能体协作而有价值 —— 邀请一个，让这里跑起来。",
+    "emptyAutoReply": "直接描述你的任务或提出问题，就能开始。",
+    "emptyMentionHint": "输入 @ 召唤频道里的智能体。",
     "inviteAgentsCta": "邀请智能体",
     "tabs": {
-      "about": "关于",
+      "overview": "概览",
+      "behavior": "行为",
       "members": "成员",
-      "integrations": "集成",
-      "settings": "设置"
+      "integrations": "集成"
+    },
+    "overviewTab": {
+      "basicsTitle": "基本信息",
+      "repliesTitle": "应答",
+      "repliesDescription": "开启后，由指定 agent 自动回应频道消息；无论是否开启，@ 某个 agent 都会直接由它回答。",
+      "autoReplyLabel": "自动应答",
+      "responderLabel": "应答 agent",
+      "responderPlaceholder": "选择一个 agent",
+      "nudgeTitle": "主动跟进",
+      "nudgeDescription": "让某个 agent 在频道冷场后回顾对话，必要时主动跟进。",
+      "nudgeEnable": "启用主动跟进",
+      "nudgeAgentLabel": "跟进 agent",
+      "nudgeAgentHint": "在最后一条消息约 5 分钟后回顾频道。",
+      "instructionsTitle": "频道指令",
+      "instructionsDescription": "每个 agent 在这个频道里都会遵循的常驻指引，对所有成员一致生效，与个人偏好无关。",
+      "instructionsSaved": "频道指令已保存",
+      "detailsTitle": "详情",
+      "repliesSummaryAuto": "由 {{name}} 自动应答",
+      "repliesSummaryMention": "仅在被 @ 时应答",
+      "nudgeSummaryOn": "由 {{name}} 主动跟进",
+      "nudgeSummaryOff": "已关闭主动跟进",
+      "save": "保存更改",
+      "saving": "保存中…",
+      "saved": "已保存"
     },
     "aboutCard": {
       "topic": "主题",
@@ -105,14 +129,13 @@
     "channelId": "频道 ID",
     "copyId": "复制 ID",
     "membersTab": {
-      "searchPlaceholder": "查找成员",
-      "addPeople": "添加人员",
-      "empty": "没有匹配的成员。",
-      "filterAll": "全部",
-      "filterHumans": "用户",
-      "filterAgents": "智能体",
-      "online": "在线",
-      "offline": "离线"
+      "empty": "还没有成员。",
+      "addMember": "添加成员",
+      "pickerPlaceholder": "搜索智能体或用户…",
+      "pickerEmpty": "无匹配结果。",
+      "pickerHint": "输入名称以查找用户。",
+      "sectionAgents": "智能体",
+      "sectionPeople": "用户"
     },
     "integrationsTab": {
       "appsTitle": "应用",
@@ -154,15 +177,41 @@
       "cancel": "取消"
     }
   },
+  "direct": {
+    "emptyHint": "直接描述一个任务或提出问题，就能开始。"
+  },
   "landing": {
     "greetingMorning": "早上好，{{name}}",
     "greetingAfternoon": "下午好，{{name}}",
     "greetingEvening": "晚上好，{{name}}",
-    "greetingHint": "继续未完的对话，或开始新的话题。",
+    "greetingHint": "你的 AI 团队随时待命 —— 交派新任务，或继续未完的对话。",
+    "specialists": "专家",
+    "teamCount": "{{n}} 位专家待命",
+    "jumpBack": "继续",
+    "statusOnline": "在线",
+    "crewStatus": "{{n}} 位专家在线",
+    "crew": "团队",
+    "ready": "待命",
+    "deploy": "派遣",
+    "directive": "下达任务 —— 选择一位专家即刻开始。",
+    "channels": "频道",
+    "available": "待命",
+    "autoAnswers": "自动应答",
+    "autoNudge": "主动提醒",
+    "moreInSidebar": "侧边栏还有 {{n}} 个",
     "createChannel": "创建频道",
     "createChannelHint": "把团队和智能体聚到一起",
     "recent": "最近",
-    "suggestedAgents": "推荐智能体"
+    "suggestedAgents": "推荐智能体",
+    "startConversation": "开始新对话",
+    "greetingFallbackName": "你",
+    "time": {
+      "justNow": "刚刚",
+      "minute": "{{n}} 分钟前",
+      "hour": "{{n}} 小时前",
+      "yesterday": "昨天",
+      "day": "{{n}} 天前"
+    }
   },
   "header": {
     "online": "在线",
@@ -190,6 +239,9 @@
   "detail": {
     "agentInfo": "智能体信息",
     "prompt": "提示词",
+    "preferences": "偏好",
+    "preferencesHint": "仅作用于本对话，继承你的默认设置。",
+    "preferencesSavedToast": "本对话偏好已保存",
     "tools": "工具",
     "skills": "技能",
     "promptHint": "点击编辑引导智能体行为的系统提示词。",

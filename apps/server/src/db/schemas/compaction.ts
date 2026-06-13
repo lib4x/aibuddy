@@ -1,28 +1,18 @@
-import { isNull, relations, sql } from "drizzle-orm";
-import {
-  bigint,
-  bigserial,
-  index,
-  integer,
-  jsonb,
-  pgTable,
-  text,
-  timestamp,
-  uniqueIndex,
-  uuid,
-} from "drizzle-orm/pg-core";
+import { relations, sql } from "drizzle-orm";
+import { bigserial, index, integer, jsonb, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 
 import { task } from "./task";
 
 // ============================================================================
-// task_compaction —— compacted conversation context (decision-log data table)
+// task_compaction —— rolling summary (V6 data table)
 //
-// Schema is umbrella-level (compaction); the JSONB content carries the
-// current strategy (decision-log: CompactionEntry rows with entry_type
-// discriminator). Future strategies can change the content shape without
-// renaming the table.
+// One row per fold = one cumulative rolling-summary generation, anchored at the
+// last folded assistant message. Append-only — the latest row (highest `id`) is
+// the current summary. The JSONB `payload` is `RollingSummaryPayload`:
+// { summary (CC-style narrative), touched[] (deterministic recovery map) } (§3.1).
 //
-// See `.claude/design/compaction-decision-log.md` §4.1.
+// Reshaped from the decision-log entry table (entry_type/content/supersession
+// dropped). See `.claude/design/compaction-v6-rolling.md` §3, §3.1.
 // ============================================================================
 
 export const taskCompaction = pgTable(
@@ -33,30 +23,19 @@ export const taskCompaction = pgTable(
     taskId: uuid("task_id")
       .notNull()
       .references(() => task.id, { onDelete: "cascade" }),
-    /** Provenance: assistant message id of the turn this entry was extracted from. */
+    /** The assistant turn this rolling generation covers through (inclusive). */
     assistantId: text("assistant_id").notNull(),
 
     // ─── Payload ─────────────────────────────────────────────────────────
-    /** EntryType union — validated at the application layer + raw-SQL CHECK constraint. */
-    entryType: text("entry_type").notNull(),
-    /** EntryContent — shape narrowed by entryType, validated by Zod on read. */
-    content: jsonb("content").notNull(),
-    confidence: text("confidence").notNull().default("high"),
-    addedAt: timestamp("added_at").defaultNow().notNull(),
-
-    // ─── Supersession (explicit invalidation; never deleted) ─────────────
-    // FK column name keeps the `entry_id` suffix — describes "which entry
-    // superseded this one", points at task_compaction.id.
-    supersededByEntryId: bigint("superseded_by_entry_id", { mode: "number" }),
-    supersededAt: timestamp("superseded_at"),
-    supersededReason: text("superseded_reason"),
+    /** RollingSummaryPayload — validated by Zod (rollingSummaryPayloadSchema) on read. */
+    payload: jsonb("payload").notNull(),
+    /** Which fallback tier produced this fold (primary | fallback | heuristic). */
+    fallbackTier: text("fallback_tier"),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
   },
   (t) => [
-    // Hot path: every prefix build hits this — partial index keeps it lean.
-    // Filter on supersededAt (authoritative retirement signal) so the partial
-    // index matches findActiveEntries' query predicate. See migration 0010.
-    index("task_compaction_active_idx").on(t.taskId, t.id).where(isNull(t.supersededAt)),
-    index("task_compaction_by_type_idx").on(t.taskId, t.entryType, t.addedAt),
+    // Hot path: findLatestReadySummary reads the highest id per task.
+    index("task_compaction_latest_idx").on(t.taskId, t.id),
   ],
 );
 
@@ -66,7 +45,7 @@ export const taskCompaction = pgTable(
 // One row per (taskId, assistantId) representing the extraction worker's
 // progress on a completed turn. Lifecycle: pending → processing → ready|failed.
 //
-// See `.claude/design/compaction-decision-log.md` §4.2.
+// See `.claude/design/compaction-v6-rolling.md` §4.2.
 // ============================================================================
 
 export const taskCompactionLog = pgTable(
@@ -101,14 +80,16 @@ export const taskCompactionLog = pgTable(
 );
 
 // ============================================================================
-// task_tool_compaction —— step-level tool compaction audit trail
+// task_tool_compaction —— durable per-toolCallId compacted-tool-part store
 //
-// Every recorded phase is tool-scoped (carries tool_call_id + tool_name).
-// Selective recording: phase3_lazy_compact / phase5a_drop / phase5b_breach /
-// supersession only. UNIQUE(task_id, tool_call_id, phase) ensures the same
-// tool + phase never double-records on retry.
+// One row per compacted tool call, keyed by (task_id, tool_call_id). Backs
+// `createToolCompactor`: the JSONB `payload` holds the compacted ToolPart written
+// verbatim, so the in-loop layer reads it back instead of holding in-memory
+// pending/applied Maps that need serialize()/inFlightTurn to survive crash/HITL.
 //
-// See `.claude/design/compaction-decision-log.md` §4.3.
+// Reshaped from the old selective audit trail (phase / occurred_at dropped); the
+// store key is now (task_id, tool_call_id) with upsert semantics — re-compacting the
+// same call overwrites. See `.claude/design/compaction-v6-rolling.md`.
 // ============================================================================
 
 export const taskToolCompaction = pgTable(
@@ -119,23 +100,20 @@ export const taskToolCompaction = pgTable(
     taskId: uuid("task_id")
       .notNull()
       .references(() => task.id, { onDelete: "cascade" }),
-    /** Null when event fires inside an in-flight turn (no assistant id yet). */
-    assistantId: text("assistant_id"),
     toolCallId: text("tool_call_id").notNull(),
 
     // ─── Payload ─────────────────────────────────────────────────────────
     toolName: text("tool_name").notNull(),
-    phase: text("phase").notNull(),
-    fallbackTier: text("fallback_tier"),
+    /** The compacted ToolPart, stored verbatim. Read back as-is by createToolCompactor. */
+    payload: jsonb("payload").notNull(),
     rawTokenCount: integer("raw_token_count"),
     compactedTokenCount: integer("compacted_token_count"),
     offloadRef: text("offload_ref"),
-    occurredAt: timestamp("occurred_at").defaultNow().notNull(),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
   },
   (t) => [
-    uniqueIndex("task_tool_compaction_dedupe_idx").on(t.taskId, t.toolCallId, t.phase),
-    index("task_tool_compaction_by_task_idx").on(t.taskId, t.occurredAt),
-    index("task_tool_compaction_by_phase_idx").on(t.phase, t.occurredAt),
+    // Store key — upsert lands here (ON CONFLICT DO UPDATE).
+    uniqueIndex("task_tool_compaction_key_idx").on(t.taskId, t.toolCallId),
   ],
 );
 

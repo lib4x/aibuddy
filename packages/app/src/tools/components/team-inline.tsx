@@ -21,12 +21,13 @@ export function TeamMessageInline({ part }: ToolInlineComponentProps) {
   return (
     <ToolCompactRow
       part={part}
+      borderless
       icon={<MessageSquare className="size-3.5" />}
       iconColor="text-blue-500"
       primary={
         <>
-          <span className="text-2xs font-mono">{target}</span>
-          <span className="text-muted-foreground ml-1.5 italic">“{truncate(content, 60)}”</span>
+          <span className="font-mono">{target}</span>
+          <span className="ml-1.5">“{truncate(content, 60)}”</span>
         </>
       }
     />
@@ -43,6 +44,7 @@ export function TeamDissolveInline({ part }: ToolInlineComponentProps) {
   return (
     <ToolCompactRow
       part={part}
+      borderless
       icon={<Square className="size-3.5" />}
       primary={part.state === "output-available" ? t("teamDissolvedDone") : t("teamDissolved")}
     />
@@ -97,6 +99,7 @@ export function TeamReplanInline({ part }: ToolInlineComponentProps) {
   return (
     <ToolCompactRow
       part={part}
+      borderless
       icon={<ClipboardPlus className="size-3.5" />}
       iconColor="text-amber-500"
       primary={primary}

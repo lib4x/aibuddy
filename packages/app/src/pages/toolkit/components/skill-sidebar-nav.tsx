@@ -6,7 +6,6 @@ import type { Skill } from "@zapvol/common";
 import { cn } from "@/lib/utils";
 import { Input } from "@/components/ui/input";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { SidebarContent } from "@/components/ui/sidebar";
 import { Skeleton } from "@/components/ui/skeleton";
 import { usePlatform } from "@/context/platform-context";
 import { useSkillList } from "@/hooks/queries/use-skill";
@@ -113,7 +112,7 @@ export function SkillSidebarContent() {
         </div>
       </div>
 
-      <SidebarContent>
+      <div className="min-h-0 flex-1 overflow-hidden">
         {isLoading ? (
           <div className="space-y-1.5 p-2">
             {Array.from({ length: 8 }).map((_, i) => (
@@ -149,7 +148,7 @@ export function SkillSidebarContent() {
             </div>
           </ScrollArea>
         )}
-      </SidebarContent>
+      </div>
     </div>
   );
 }

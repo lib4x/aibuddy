@@ -6,7 +6,9 @@ import type { TodoItem } from "@zapvol/common/tools/write-todos.tool";
 import type { BrowserBridge } from "../infra/browser-bridge";
 import type { ISandbox } from "../infra/sandbox";
 import type { CompactionRepository } from "../repositories/compaction-repository";
+import type { ToolCompactionRepository } from "../repositories/tool-compaction-repository";
 import type { KanbanService } from "../services/kanban-service";
+import type { MemoryStore } from "./memory";
 import type { ToolDiscoveryPool } from "./tool-discovery";
 import type { SubagentDefinition, SubagentExecution } from "./types";
 
@@ -24,6 +26,22 @@ import type { SubagentDefinition, SubagentExecution } from "./types";
  */
 export interface StreamWriter {
   write(event: { type: `data-${string}`; data: unknown; transient?: boolean }): void;
+}
+
+// ============================================================================
+// Task reminder protocol — `<task_reminder>` 序列化(单一来源)
+// ============================================================================
+
+/**
+ * 把 `body` 包进 `<task_reminder>...</task_reminder>` —— agent 级 runtime-authoritative
+ * 提示协议的唯一序列化点。标签字面量在三大 system prompt 里声明,模型视其为权威,不触发
+ * "疑似 prompt injection"反射。
+ *
+ * 不是 compaction 专属。consumer:`getRemindersText`(本文件,per-step reminders)、
+ * `inject-user-skills`(skill 激活回执)、`write-todos.tool`(阶段提示)、compaction framework summary。
+ */
+export function wrapTaskReminder(body: string): string {
+  return `<task_reminder>\n${body}\n</task_reminder>`;
 }
 
 // ============================================================================
@@ -80,7 +98,7 @@ export interface TeamContext {
    * Per-run counter of `team_status` invocations.
    *
    * AI SDK keeps the same `tools` map across every step within one
-   * `streamAgentLoop` / `streamText` call. Without a runtime cap the model can
+   * `runAgentLoop` / `streamText` call. Without a runtime cap the model can
    * sit in a `status → step → status → step` loop until `stopWhen` fires —
    * observed in the wild as 30+ identical `team_status` cards in a single
    * Lead wake turn. The team_status execute increments this and throws on
@@ -100,23 +118,23 @@ export interface TeamContext {
  * Lives in the backend agent module (not common) because it contains behavior (methods).
  * Business layer creates via zapvolContextSchema.parse({ taskId, userId, sandbox, writer }).
  *
- * Used by: run-agent-loop, tools, prompt-registry.
+ * Used by: agent-loop, tools, prompt-builder.
  */
 /**
  * ToolDeps —— 各 tool 按需消费的注入能力。
  *
  * 与 `sandbox` 区分:sandbox 是基础设施(file ops / compaction storage / exec),
- * 全程被 runAgentLoop / compaction / prompt assembly 使用;toolDeps 是 per-tool
+ * 全程被 agentLoop / compaction / prompt assembly 使用;toolDeps 是 per-tool
  * 能力,tier 不开某 tool 时对应字段就是 undefined,tool 在 capability filtering
  * 阶段被剔除。
  *
  * "presence enables the X tool" 是这一组的统一语义。
  */
 const toolDepsSchema = z.object({
-  memorySandbox: z
-    .custom<ISandbox>()
+  memoryStore: z
+    .custom<MemoryStore>()
     .optional()
-    .describe("Persistent memory sandbox; presence enables the memory tool group"),
+    .describe("Persistent memory store (sandbox/R2/DB backend); presence enables the memory tool group"),
   browserBridge: z
     .custom<BrowserBridge>()
     .optional()
@@ -137,6 +155,10 @@ const toolDepsSchema = z.object({
     .custom<CompactionRepository>()
     .optional()
     .describe("compaction repo (per-env PG/SQLite); presence enables the `view_turn` tool"),
+  toolCompactionRepo: z
+    .custom<ToolCompactionRepository>()
+    .optional()
+    .describe("durable per-toolCallId compacted-tool-part store; backs createToolCompactor"),
 });
 
 export const zapvolContextSchema = z
@@ -181,35 +203,6 @@ export const zapvolContextSchema = z
       .custom<TodoItem[]>()
       .optional()
       .describe("Active todo items from write_todos tool, blocks premature completion"),
-    /**
-     * Snapshot of `step.usage.totalTokens` from the last LLM call (= inputTokens +
-     * outputTokens). Single source of truth for compaction budget decisions.
-     *
-     * **Not strictly "context size" or "prompt size"** — value includes the assistant's
-     * output tokens (which become next prompt's input) but does NOT include new tool
-     * results produced this step (they lag by one step, picked up via next step's
-     * `step.usage`). Used as a fast estimate of next prompt size; undershoots by
-     * the new tool results, which is acceptable.
-     *
-     * Why totalTokens and not inputTokens:
-     * Next step's prompt ≈ current step's input + current step's output +
-     * tool results from this step.
-     * `totalTokens` covers the first two terms; only tool results lag.
-     * Using `inputTokens` alone would systematically miss output tokens that
-     * become part of the next prompt.
-     *
-     * Seeded at turn start from `CompactionCheckpoint.prevStepTotalTokens` (prior
-     * turn's final value — checkpoint is a frozen snapshot of this live field at
-     * turn boundary). Updated by `onStepFinish` with `step.usage.totalTokens` after
-     * every LLM call. Read by:
-     * - `compact()` via `CompactionDeps.getPrevStepTotalTokens()` — primary budget input
-     * - `experimental_onToolCallFinish` tool-precompact hooks — for step-level triggers
-     * - UI telemetry — live context gauge
-     */
-    prevStepTotalTokens: z
-      .number()
-      .optional()
-      .describe("step.usage.totalTokens from last LLM call; updated each step via onStepFinish"),
     subagentExecutions: z
       .custom<SubagentExecution[]>()
       .default([])
@@ -221,9 +214,7 @@ export const zapvolContextSchema = z
     toolKeys: z
       .custom<readonly string[]>()
       .optional()
-      .describe(
-        "Effective tool keys after capability filtering — set by run-agent-loop for downstream gating decisions.",
-      ),
+      .describe("Effective tool keys after capability filtering — set by agent-loop for downstream gating decisions."),
     userSkillsCache: z
       .custom<{
         key: string;
@@ -231,7 +222,7 @@ export const zapvolContextSchema = z
       }>()
       .optional()
       .describe(
-        "Cached validation result of user-explicit `/skill-name` activations (key = skill list + kill-switch state, " +
+        "Cached validation result of user-explicit `/skill-name` activations (key = skill list + skills-disabled state, " +
           "value = names + failure reasons, no content); populated on the first turn only. SKILL.md content is NOT " +
           "cached here — it's loaded by the model via view_skill.",
       ),
@@ -251,19 +242,21 @@ export const zapvolContextSchema = z
         "Agent Team feature — coordinator, execution callback, member identity. Absent unless team tier is enabled.",
       ),
     /**
-     * Vision stub: global kill switch for the skill subsystem. When true,
+     * Vision stub: global off-switch for the skill subsystem. When true,
      * `view_skill.prompt()` returns "" and `createTools()` returns {}; user-explicit
-     * `/skill-name` activations all fail with `kill_switch_active`. Final tripwire —
-     * overrides every other skill policy decision.
+     * `/skill-name` activations all fail with `skills_disabled`. Emergency override —
+     * the final tripwire that overrides every other skill policy decision.
      *
      * **Not currently wired** — no production code sets this field; all reads fall
-     * back to `false` (skill subsystem always on). Reserved for future per-user
-     * kill switch via admin setting / feature flag.
+     * back to `false` (skill subsystem always on). Reserved for a future per-user
+     * disable via admin setting / feature flag.
      */
-    skillKillSwitch: z
+    skillsDisabled: z
       .boolean()
       .optional()
-      .describe("Global skill kill switch — when true, hide L1 list and remove view_skill tool from the agent's view."),
+      .describe(
+        "When true, disable the skill subsystem — hide the L1 list and remove view_skill from the agent's view.",
+      ),
   })
   .transform((data) => {
     // Mutate data directly — avoids spread copy so field writes (e.g. ctx.todos = ...)
@@ -278,9 +271,7 @@ export const zapvolContextSchema = z
       },
 
       getRemindersText(): string {
-        return data.reminders.length > 0
-          ? data.reminders.map((r) => `<task_reminder>\n${r}\n</task_reminder>`).join("\n")
-          : "";
+        return data.reminders.length > 0 ? data.reminders.map((r) => wrapTaskReminder(r)).join("\n") : "";
       },
 
       write<T extends DataPartEventType>(event: T, eventData: DataParts[T], transient: boolean = false) {

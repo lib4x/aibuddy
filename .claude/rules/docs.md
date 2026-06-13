@@ -84,8 +84,8 @@ sequenceDiagram
   participant Orch as Task Orchestrator
   participant Engine as Agent Engine
   Client->>Orch: POST /task/execute
-  Orch->>Engine: runAgentStream(params)
-  Engine-->>Orch: AgentRunResult
+  Orch->>Engine: runAgentLoop(params)
+  Engine-->>Orch: AgentLoopResult
   Orch-->>Client: SSE stream
 ```
 ````

@@ -9,7 +9,7 @@ order: 5
 
 ## Overview
 
-The agent's system prompt is not a monolithic string — it is assembled from four layers by the `promptRegistry`, each
+The agent's system prompt is not a monolithic string — it is assembled from four layers by the `promptBuilder`, each
 with a distinct owner, lifecycle, and token budget strategy. This design enables:
 
 - **Separation of concerns** — Policy is immutable, tools are dynamic, environment is regenerated per-execution
@@ -17,7 +17,7 @@ with a distinct owner, lifecycle, and token budget strategy. This design enables
 - **Cache optimization** — Anthropic ephemeral cache breakpoints reduce costs across multi-step runs
 - **Transparent extension** — Agent-specific instructions and user memory slot in without modifying the core prompt
 
-All prompt assembly logic resides in `@zapvol/backend/src/agent/prompts/` and `prompt-registry.ts`.
+All prompt assembly logic resides in `@zapvol/backend/src/agent/prompts/` and `prompt-builder.ts`.
 
 ---
 
@@ -95,7 +95,7 @@ automatically adapt to different sandbox providers.
 
 ## Assembly Pipeline
 
-The `promptRegistry.build()` method orchestrates assembly in strict order:
+The `promptBuilder.build()` method orchestrates assembly in strict order:
 
 ```
 [1] MAIN_PROMPT or TASK_PROMPT (L1 — selected by `kind`)

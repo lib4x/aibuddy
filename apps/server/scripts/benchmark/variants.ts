@@ -3,9 +3,9 @@
  *
  * Three configs, one per `Variant`. Each describes how to set up the compaction
  * stack for a run. The driver feeds these into the compaction deps it builds
- * before calling `runAgentLoop`.
+ * before calling `agentLoop`.
  *
- * NOTE: V4-specific flag plumbing into runAgentLoop is added in M3 (prefix
+ * NOTE: V4-specific flag plumbing into agentLoop is added in M3 (prefix
  * builder swap). Until then, the `v4` variant has the repos wired (M1.E) but
  * the prefix is still V2 — running v4 today produces identical metrics to v2.
  * This is expected; the harness is forward-compatible.
@@ -17,7 +17,7 @@ export interface VariantConfig {
   variant: Variant;
   /** Human label for reports. */
   label: string;
-  /** Switch passed into the agent loop — see `runAgentLoop` integration in M3. */
+  /** Switch passed into the agent loop — see `agentLoop` integration in M3. */
   prefixMode: "raw" | "v2-turn-replacement" | "v4-decision-log";
   /** Whether step-level compaction (precompact / promote / drop) runs at all. */
   stepCompactionEnabled: boolean;

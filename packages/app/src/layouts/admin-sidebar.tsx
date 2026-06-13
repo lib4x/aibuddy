@@ -1,5 +1,6 @@
 import type { LucideIcon } from "lucide-react";
 import {
+  BarChart3,
   Bot,
   BrainCircuit,
   Cable,
@@ -8,6 +9,7 @@ import {
   Folder,
   GraduationCap,
   Layers,
+  ListChecks,
   Puzzle,
   Table2,
   Users,
@@ -18,38 +20,48 @@ import { SidebarContent, SidebarGroup, SidebarMenu, SidebarMenuButton, SidebarMe
 import { useRouter } from "@/context/router-context";
 import { ModuleSidebar } from "@/layouts/module-sidebar";
 
-const ADMIN_ITEMS: Array<{ labelKey: string; icon: LucideIcon; href: string }> = [
-  { labelKey: "sidebar.users", icon: Users, href: "/admin/users" },
-  { labelKey: "sidebar.agents", icon: Bot, href: "/admin/agents" },
-  { labelKey: "sidebar.models", icon: BrainCircuit, href: "/admin/models" },
-  { labelKey: "sidebar.mcp", icon: Cable, href: "/admin/mcp" },
-  { labelKey: "sidebar.skills", icon: Puzzle, href: "/admin/skills" },
-  { labelKey: "sidebar.tiers", icon: Layers, href: "/admin/tiers" },
-  { labelKey: "sidebar.schedules", icon: CalendarClock, href: "/admin/schedules" },
-  { labelKey: "sidebar.reports", icon: ChartPie, href: "/admin/reports" },
-  { labelKey: "sidebar.projects", icon: Folder, href: "/admin/projects" },
-  { labelKey: "sidebar.tableUsers", icon: Table2, href: "/admin/table-users" },
-  { labelKey: "sidebar.tableCourses", icon: GraduationCap, href: "/admin/table-courses" },
+const ADMIN_ITEMS: Array<{ labelKey: string; defaultLabel: string; icon: LucideIcon; href: string }> = [
+  { labelKey: "sidebar.users", defaultLabel: "Users", icon: Users, href: "/admin/users" },
+  // Analytics relocated from the user-facing nav into the admin menu — it is an
+  // operator / ops view, not part of the day-to-day user navigation.
+  { labelKey: "sidebar.analytics", defaultLabel: "Analytics", icon: BarChart3, href: "/analytics" },
+  { labelKey: "sidebar.agents", defaultLabel: "Agents", icon: Bot, href: "/admin/agents" },
+  { labelKey: "sidebar.models", defaultLabel: "Models", icon: BrainCircuit, href: "/admin/models" },
+  { labelKey: "sidebar.mcp", defaultLabel: "MCP", icon: Cable, href: "/admin/mcp" },
+  { labelKey: "sidebar.skills", defaultLabel: "Skills", icon: Puzzle, href: "/admin/skills" },
+  { labelKey: "sidebar.tiers", defaultLabel: "Tiers", icon: Layers, href: "/admin/tiers" },
+  { labelKey: "sidebar.schedules", defaultLabel: "Schedules", icon: CalendarClock, href: "/admin/schedules" },
+  { labelKey: "sidebar.tasks", defaultLabel: "Tasks", icon: ListChecks, href: "/admin/tasks" },
+  { labelKey: "sidebar.reports", defaultLabel: "Reports", icon: ChartPie, href: "/admin/reports" },
+  { labelKey: "sidebar.projects", defaultLabel: "Projects", icon: Folder, href: "/admin/projects" },
+  { labelKey: "sidebar.tableUsers", defaultLabel: "Table Users", icon: Table2, href: "/admin/table-users" },
+  {
+    labelKey: "sidebar.tableCourses",
+    defaultLabel: "Table Courses",
+    icon: GraduationCap,
+    href: "/admin/table-courses",
+  },
 ];
 
-export function AdminSidebar() {
+export function AdminSidebar({ onBack }: { onBack?: () => void }) {
   const { pathname, Link } = useRouter();
   const { t } = useTranslation("admin");
 
   return (
-    <ModuleSidebar title={t("sidebar.title")}>
+    <ModuleSidebar title={t("sidebar.title")} onBack={onBack}>
       <SidebarContent>
         <SidebarGroup>
           <SidebarMenu>
             {ADMIN_ITEMS.map((item) => {
               const isActive = pathname.startsWith(item.href);
               const IconComponent = item.icon;
+              const label = t(item.labelKey, item.defaultLabel);
               return (
                 <SidebarMenuItem key={item.href}>
-                  <SidebarMenuButton asChild isActive={isActive} tooltip={t(item.labelKey)}>
+                  <SidebarMenuButton asChild isActive={isActive} tooltip={label}>
                     <Link to={item.href}>
                       <IconComponent className="size-4 shrink-0" />
-                      <span>{t(item.labelKey)}</span>
+                      <span>{label}</span>
                     </Link>
                   </SidebarMenuButton>
                 </SidebarMenuItem>

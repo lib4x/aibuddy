@@ -1,5 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
+import type { Preferences } from "@zapvol/common";
+
 import { useUserClient } from "../../context/service-context";
 
 export function useUserProfile() {
@@ -37,6 +39,25 @@ export function useUpdateAvatar() {
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["user", "profile"] });
       void queryClient.invalidateQueries({ queryKey: ["auth", "session"] });
+    },
+  });
+}
+
+export function useUserPreferences() {
+  const user = useUserClient();
+  return useQuery({
+    queryKey: ["user", "preferences"],
+    queryFn: () => user.getPreferences(),
+  });
+}
+
+export function useSaveUserPreferences() {
+  const user = useUserClient();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (preferences: Preferences) => user.savePreferences(preferences),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["user", "preferences"] });
     },
   });
 }

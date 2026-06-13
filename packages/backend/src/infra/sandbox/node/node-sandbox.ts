@@ -36,6 +36,27 @@ const log: Logger = noopLogger; // TODO: inject via constructor
 
 const isWin = process.platform === "win32";
 
+/**
+ * Windows 下解析使用哪个 PowerShell 可执行文件，进程级缓存一次（运行期不变）。
+ *
+ * - `pwsh`       —— PowerShell 7+（跨平台版，单独安装），优先；语义与 Linux sandbox 更一致。
+ * - `powershell` —— Windows PowerShell 5.1（系统自带，一定存在），回退兜底。
+ *
+ * 注意：`powershell` 和 `pwsh` 是两个不同的 exe，并存。`spawn("powershell")` 永远是 5.1，
+ * 即使机器上装了 7.x —— 必须显式探测 `pwsh` 才能用上新版。`;` 链式分隔符在两版本下都成立，
+ * 所以 shell prompt 无需关心最终解析到哪个版本。
+ */
+let winShellPromise: Promise<string> | null = null;
+function resolveWinShell(): Promise<string> {
+  if (winShellPromise) return winShellPromise;
+  winShellPromise = new Promise<string>((resolve) => {
+    const probe = spawn("pwsh", ["-NoProfile", "-Command", "exit 0"]);
+    probe.on("error", () => resolve("powershell")); // ENOENT → 没装 7.x，回退 5.1
+    probe.on("close", (code) => resolve(code === 0 ? "pwsh" : "powershell"));
+  });
+  return winShellPromise;
+}
+
 /** 判断路径是否在给定根目录（含自身）之下；Windows 下使用大小写不敏感比较 */
 function isUnderRoot(normalized: string, root: string): boolean {
   const n = isWin ? normalized.toLowerCase() : normalized;
@@ -353,8 +374,12 @@ export class NodeSandbox implements ISandbox {
     onStdout?: (line: string) => void;
     onStderr?: (line: string) => void;
   }): Promise<ExecutionResult> {
-    const cmd = isWin ? "cmd" : "sh";
-    const args = isWin ? ["/c", options.command] : ["-c", options.command];
+    // Windows 下用 PowerShell 当 shell（而非 cmd.exe），这样 PowerShell cmdlet
+    // （Remove-Item / Get-ChildItem 等）能直接执行，调用方无需再套 `powershell -Command "..."` 壳。
+    // 优先解析到 pwsh(7+)，没装才回退 powershell(5.1)。-NoProfile 跳过用户 profile
+    // （更快、无副作用）；-Command 后接整条命令，与 `cmd /c` 一一对应。
+    const cmd = isWin ? await resolveWinShell() : "sh";
+    const args = isWin ? ["-NoProfile", "-Command", options.command] : ["-c", options.command];
 
     return this.spawnWithStreaming(cmd, args, {
       cwd: options.cwd ?? this.workspacePath,

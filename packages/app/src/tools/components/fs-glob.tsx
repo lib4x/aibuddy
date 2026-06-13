@@ -1,22 +1,21 @@
 "use client";
 
 import { useMemo } from "react";
-import { SearchX } from "lucide-react";
+import { FileSearch, SearchX } from "lucide-react";
+import { useTranslation } from "react-i18next";
 
 import type { ToolComponentProps } from "@zapvol/common";
 import type { FsGlobInput, FsGlobOutput } from "@zapvol/common/tools/filesystem.tool";
 
+import { getToolStatus } from "@/lib/utils";
 import { FileTree, FileTreeFile, FileTreeFolder } from "@/components/ai-elements/file-tree";
-import {
-  ToolBarHeader,
-  ToolErrorEmpty,
-  ToolHeaderSearch,
-  ToolRoot,
-  ToolScrollArea,
-  ToolStatusBar,
-} from "@/components/ai-elements/tool-view";
-import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
-import { Skeleton } from "@/components/ui/skeleton";
+import { ToolEmptyResult, ToolErrorEmpty } from "@/components/ai-elements/tool-view";
+import { CollapsibleToolLine } from "@/tools/components/collapsible-tool-line";
+import { OutputCell, OutputMeta, OutputSkeleton } from "@/tools/components/notebook-code";
+
+// glob 折叠行 = 「Glob · pattern」(mono),secondary = 「N matches」;详情 =
+// OutputCell:匹配文件树 + footer(总数 / 截断 / max)。与 read_file / write_file
+// 同一条 reasoning 行轨道(CollapsibleToolLine + OutputCell)。
 
 // ===== Tree Building =====
 
@@ -91,69 +90,80 @@ function TreeRenderer({ nodes }: { nodes: TreeNode[] }) {
 // ===== Main Component =====
 
 export default function FsGlob({ part }: ToolComponentProps<FsGlobOutput>) {
-  const input = part.input as FsGlobInput;
+  const { t } = useTranslation("common");
+  const input = part.input as FsGlobInput | undefined;
   const data = part.output as FsGlobOutput | undefined;
-  const isLoading = part.state === "input-streaming" || part.state === "input-available";
+  const { isPending, isDone } = getToolStatus(part.state);
 
   const fileTree = useMemo(() => {
     if (!data?.matches) return [];
-    return buildTree(data.matches.map((m) => m.path));
+    // relativePath 是后端按 cwd 算好的相对路径,直接用 —— 比剥绝对前缀更准,零启发式。
+    return buildTree(data.matches.map((m) => m.relativePath));
   }, [data?.matches]);
 
   const defaultExpanded = useMemo(() => {
     return new Set(fileTree.map((n) => n.path));
   }, [fileTree]);
 
-  return (
-    <ToolRoot>
-      <ToolBarHeader state={part.state}>
-        <ToolHeaderSearch query={input?.pattern} mono />
-      </ToolBarHeader>
+  const globVerb = t("tools.fs.glob", { defaultValue: "Glob" });
+  const primary = input?.pattern ? (
+    <>
+      <span>{globVerb}</span>
+      <span className="text-muted-foreground/50"> · </span>
+      <span className="text-muted-foreground/85 font-mono">{input.pattern}</span>
+    </>
+  ) : (
+    globVerb
+  );
+  const secondary =
+    isDone && data
+      ? t("tools.fs.globStats", {
+          count: data.totalMatches ?? 0,
+          truncated: data.truncated ? " (truncated)" : "",
+          defaultValue: "{{count}} matches{{truncated}}",
+        })
+      : undefined;
 
-      <ToolScrollArea>
-        {isLoading ? (
-          <div className="space-y-1 p-3">
-            {Array.from({ length: 8 }, (_, i) => (
-              <div key={i} className="flex items-center gap-2">
-                <Skeleton className="size-4 shrink-0 rounded" />
-                <Skeleton className="h-4 flex-1" style={{ width: `${40 + ((i * 17) % 40)}%` }} />
-              </div>
-            ))}
-          </div>
-        ) : data && data.matches.length > 0 ? (
+  const footer = data ? (
+    <OutputMeta
+      left={
+        <span className="flex items-center gap-3">
+          {data.truncated && <span className="text-warning font-medium">Truncated</span>}
+        </span>
+      }
+      right={input?.maxResults ? <span>Max: {input.maxResults}</span> : undefined}
+    />
+  ) : undefined;
+
+  return (
+    <CollapsibleToolLine
+      part={part}
+      icon={<FileSearch className="size-3.5" />}
+      primary={primary}
+      secondary={secondary}
+      scrollBody={false}
+    >
+      {isPending ? (
+        <OutputCell>
+          <OutputSkeleton />
+        </OutputCell>
+      ) : data && data.matches.length > 0 ? (
+        <OutputCell footer={footer}>
           <div className="p-2">
             <FileTree defaultExpanded={defaultExpanded} className="border-0">
               <TreeRenderer nodes={fileTree} />
             </FileTree>
           </div>
-        ) : data ? (
-          <Empty>
-            <EmptyHeader>
-              <EmptyMedia variant="icon" className="surface-elevated-soft bg-muted/60 size-14 rounded-2xl">
-                <SearchX className="text-muted-foreground/70 size-6" strokeWidth={1.5} />
-              </EmptyMedia>
-              <EmptyTitle>No matches found</EmptyTitle>
-              <EmptyDescription>No files matched the glob pattern in the searched paths.</EmptyDescription>
-            </EmptyHeader>
-          </Empty>
-        ) : part.state === "output-error" ? (
-          <ToolErrorEmpty part={part} title="Glob failed" />
-        ) : null}
-      </ToolScrollArea>
-
-      <ToolStatusBar>
-        <div className="flex items-center gap-3">
-          {data ? (
-            <>
-              <span>{data.totalMatches} matches</span>
-              {data.truncated && <span className="font-medium text-amber-500">Truncated</span>}
-            </>
-          ) : (
-            <span>Searching...</span>
-          )}
-        </div>
-        {input?.maxResults && <span>Max: {input.maxResults}</span>}
-      </ToolStatusBar>
-    </ToolRoot>
+        </OutputCell>
+      ) : data ? (
+        <ToolEmptyResult
+          icon={<SearchX className="text-muted-foreground/50 size-5" strokeWidth={1.5} />}
+          title="No matches found"
+          description="No files matched the glob pattern in the searched paths."
+        />
+      ) : part.state === "output-error" ? (
+        <ToolErrorEmpty part={part} title="Glob failed" />
+      ) : null}
+    </CollapsibleToolLine>
   );
 }

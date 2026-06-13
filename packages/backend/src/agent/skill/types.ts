@@ -15,8 +15,8 @@
  * 5. Gating filters L1, never blocks L2 — skills whose `allowed-tools` are not
  *    satisfied by the agent's effective tool keys are hidden from the model
  *    upfront. The model never sees an "unavailable" skill it might try to load.
- * 6. Kill switch is mutually visible — when active, both L1 list and the
- *    `view_skill` tool are absent from the model's view (not "present but
+ * 6. Disabling is mutually visible — when skills are disabled, both the L1 list
+ *    and the `view_skill` tool are absent from the model's view (not "present but
  *    erroring"). This prevents the model from learning to retry.
  * 7. Activation lifecycle is harness-owned — the agent cannot call unload/reload;
  *    LRU bookkeeping is observability-only in this turn (proactive downgrade
@@ -82,7 +82,7 @@ export type SkillAuditEventType =
   | "skill_loaded"
   | "skill_load_failed"
   | "skill_loop_aborted"
-  | "skill_kill_switched"
+  | "skills_disabled"
   | "skill_gate_filtered"
   /**
    * 用户 `/skill-name` 协议下发 —— 已校验但 SKILL.md 尚未加载,等模型走 view_skill 拿。

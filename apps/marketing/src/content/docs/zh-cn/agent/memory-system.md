@@ -38,10 +38,10 @@ Sandbox 中，通过 `ISandbox` 接口操作，Web 和 Desktop 共享同一套�
       └── team/{projectId}/    # 团队共享记忆（计划中）
 ```
 
-Memory Sandbox 通过 `getMemoryWorkspace(userId)` 解析路径，使用 `NodeSandbox` 的 workspace 参数绕过 per-task 隔离：
+Memory Sandbox 通过 `getMemoryWorkspace(userId)` 解析路径，传入 `createSandbox` 的 `workspace` 参数绕过 per-task 隔离：
 
 ```typescript
-const memorySandbox = new NodeSandbox(undefined, getMemoryWorkspace(userId));
+const memorySandbox = createSandbox({ workspace: getMemoryWorkspace(userId) });
 await memorySandbox.ensureReady();
 ```
 
@@ -218,7 +218,7 @@ defer(
 ### 启动时：MEMORY.md 索引注入
 
 每次 agent 执行前，`memoryService.loadIndex()` 读取 MEMORY.md（截断至 200 行 / 25KB），通过
-`promptRegistry.build({ memory })` 注入 system prompt：
+`promptBuilder.build({ memory })` 注入 system prompt：
 
 ```
 [System Prompt]
@@ -252,7 +252,7 @@ recall_memory({ query: "测试" });
 [2] 创建 memory sandbox（per-user，持久）
 [3] loadIndex() → 读取 MEMORY.md
 [4] 设置 context.memorySandbox（供 memory 工具使用）
-[5] runAgentStream({ memory: memoryIndex })（注入 system prompt）
+[5] runAgentLoop({ memory: memoryIndex })（注入 system prompt）
 [6] onFinish → defer(extractMemories(...))（后台自动提取）
 ```
 

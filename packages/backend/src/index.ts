@@ -58,12 +58,18 @@ export type {
   CardPositionUpdate,
 } from "./repositories/kanban-repository";
 export type { CompactionRepository } from "./repositories/compaction-repository";
-export type { ExtractionJobRepository } from "./repositories/extraction-job-repository";
-export type { CompactionAuditRepository } from "./repositories/compaction-audit-repository";
+export type { CompactionJobRepository } from "./repositories/compaction-job-repository";
+export type {
+  ToolCompactionRepository,
+  StoredToolCompaction,
+} from "./repositories/tool-compaction-repository";
+export { createToolCompactor } from "./agent/compaction/tool-compactor";
+export type { ToolCompactor } from "./agent/compaction/tool-compactor";
+export type { PreferenceRepository } from "./repositories/preference-repository";
 
 // ── Infrastructure interfaces ──
 
-export type { JobQueue, JobEnqueueOptions } from "./infra/job-queue";
+export type { JobQueue, JobEnqueueOptions, JobPayloadMap, JobName } from "./infra/job-queue";
 export { createInlineJobQueue } from "./infra/job-queue";
 export type { Scheduler } from "./infra/scheduler";
 export type { NudgeScheduler } from "./infra/nudge-scheduler";
@@ -96,7 +102,7 @@ export type { AbortRegistry } from "./infra/abort-registry";
 export { createInMemoryAbortRegistry } from "./infra/abort-registry";
 export { createInMemoryTeamRepository } from "./infra/in-memory-team-repository";
 export {
-  NodeSandbox,
+  createSandbox,
   DEFAULT_BASE_CONFIG,
   getDefaultSandboxType,
   resolvePath,
@@ -119,6 +125,7 @@ export type {
   DaytonaSandboxConfig,
   E2BSandboxConfig,
   NodeSandboxConfig,
+  CreateSandboxOptions,
 } from "./infra/sandbox";
 
 // ── Services ──
@@ -156,6 +163,7 @@ export {
 export { mergeUsage, mergeAdjacentUserMessages } from "./utils/message-utils";
 export { computeNextRun, previewNextRuns, validateCron } from "./utils/cron-next";
 export { createProjectService, type ProjectService } from "./services/project-service";
+export { createPreferenceService, type PreferenceService } from "./services/preference-service";
 export { createAgentService, type AgentService } from "./services/agent/agent-service";
 export { createChatService, type ChatService } from "./services/chat-service";
 export { createUserService, type UserService } from "./services/user-service";
@@ -193,7 +201,7 @@ export {
 } from "./services/team/team-execution";
 export { teamServicesRegistry, type TeamServices } from "./services/team/team-registry";
 // Note: createMemoryService lives in agent/memory/ (not services/) because it's
-// an agent-internal module operating on ISandbox, not a business service with a repo.
+// an agent-internal module operating on a MemoryStore port, not a business service with a repo.
 export { createAgentConfigService, type AgentConfigService } from "./services/agent/agent-config";
 
 // Infrastructure — MCP

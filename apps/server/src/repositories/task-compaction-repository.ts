@@ -1,77 +1,23 @@
-import { and, eq, isNull, lt, ne } from "drizzle-orm";
+import { and, eq, lt, ne } from "drizzle-orm";
 
 import type { ZapvolMessage } from "@zapvol/common";
 import type { CompactionRepository } from "@zapvol/backend";
 
 import type { Database } from "@/db";
 import { taskCompaction, taskCompactionLog, taskMessage } from "@/db/schemas";
-import { toCompactionEntry } from "@/mappers/compaction-mapper";
+import { toRollingSummary } from "@/mappers/compaction-mapper";
 
 export function createTaskCompactionRepository(db: Database): CompactionRepository {
   return {
-    async findActiveEntries(taskId) {
-      // "Active" = not yet superseded. Filter on `supersededAt` (authoritative
-      // retirement timestamp) rather than `supersededByEntryId` — the latter
-      // can be null for valid supersessions that have no replacement entry
-      // (e.g., pure goal-abandonment turns where extraction produces a
-      // supersession without inserting new entries).
-      const rows = await db.query.taskCompaction.findMany({
-        where: and(eq(taskCompaction.taskId, taskId), isNull(taskCompaction.supersededAt)),
-        orderBy: (d, { asc }) => asc(d.id),
+    async findLatestReadySummary(taskId) {
+      // task_compaction only ever holds READY folds (a row is inserted only on
+      // commitSummary success); pending/processing/failed live in task_compaction_log.
+      // So "latest ready" = the row with the highest id for this task.
+      const row = await db.query.taskCompaction.findFirst({
+        where: eq(taskCompaction.taskId, taskId),
+        orderBy: (d, { desc }) => desc(d.id),
       });
-      return rows.map(toCompactionEntry);
-    },
-
-    async findEntriesByType(taskId, entryType) {
-      const rows = await db.query.taskCompaction.findMany({
-        where: and(
-          eq(taskCompaction.taskId, taskId),
-          eq(taskCompaction.entryType, entryType),
-          isNull(taskCompaction.supersededAt),
-        ),
-        orderBy: (d, { asc }) => asc(d.addedAt),
-      });
-      return rows.map(toCompactionEntry);
-    },
-
-    async appendEntries(taskId, entries) {
-      if (entries.length === 0) return [];
-      const rows = await db
-        .insert(taskCompaction)
-        .values(
-          entries.map((e) => ({
-            taskId,
-            entryType: e.entryType,
-            content: e.content,
-            confidence: e.confidence,
-            assistantId: e.assistantId,
-          })),
-        )
-        .returning();
-      return rows.map(toCompactionEntry);
-    },
-
-    async supersedeEntries(taskId, supersessions) {
-      if (supersessions.length === 0) return;
-      const now = new Date();
-      await db.transaction(async (tx) => {
-        for (const s of supersessions) {
-          await tx
-            .update(taskCompaction)
-            .set({
-              supersededByEntryId: s.byEntryId,
-              supersededAt: now,
-              supersededReason: s.reason ?? null,
-            })
-            .where(
-              and(
-                eq(taskCompaction.taskId, taskId),
-                eq(taskCompaction.id, s.entryId),
-                isNull(taskCompaction.supersededAt),
-              ),
-            );
-        }
-      });
+      return row ? toRollingSummary(row) : null;
     },
 
     async findTurnMessages(taskId, assistantId) {
@@ -103,65 +49,37 @@ export function createTaskCompactionRepository(db: Database): CompactionReposito
       })) as ZapvolMessage[];
     },
 
-    async commitExtraction(taskId, params) {
+    async commitSummary(taskId, params) {
       const now = new Date();
       return await db.transaction(async (tx) => {
-        // 1. INSERT new entries — returns assigned entry_ids.
-        const insertedRows =
-          params.newEntries.length === 0
-            ? []
-            : await tx
-                .insert(taskCompaction)
-                .values(
-                  params.newEntries.map((e) => ({
-                    taskId,
-                    entryType: e.entryType,
-                    content: e.content,
-                    confidence: e.confidence,
-                    assistantId: e.assistantId,
-                  })),
-                )
-                .returning();
-        const insertedEntries = insertedRows.map(toCompactionEntry);
+        // 1. INSERT the new rolling-summary generation (append-only).
+        const [row] = await tx
+          .insert(taskCompaction)
+          .values({
+            taskId,
+            assistantId: params.summary.assistantId,
+            payload: params.summary.payload,
+            fallbackTier: params.summary.fallbackTier,
+          })
+          .returning();
 
-        // 2. Resolve supersession byEntryId from the just-inserted entries, then UPDATE.
-        const resolved = params.resolveSupersessions(params.rawSupersessions, insertedEntries);
-        for (const s of resolved) {
-          await tx
-            .update(taskCompaction)
-            .set({
-              supersededByEntryId: s.byEntryId,
-              supersededAt: now,
-              supersededReason: s.reason ?? null,
-            })
-            .where(
-              and(
-                eq(taskCompaction.taskId, taskId),
-                eq(taskCompaction.id, s.entryId),
-                isNull(taskCompaction.supersededAt),
-              ),
-            );
-        }
-
-        // 3. Mark extraction job ready.
+        // 2. Mark the fold job ready.
         await tx
           .update(taskCompactionLog)
           .set({
             status: "ready",
             completedAt: now,
-            fallbackTier: params.fallbackTier,
-            addedEntryCount: insertedEntries.length,
-            supersededEntryCount: resolved.length,
+            fallbackTier: params.summary.fallbackTier,
             error: null,
           })
           .where(
             and(
-              eq(taskCompactionLog.taskId, params.extractionRow.taskId),
-              eq(taskCompactionLog.assistantId, params.extractionRow.assistantId),
+              eq(taskCompactionLog.taskId, params.jobRow.taskId),
+              eq(taskCompactionLog.assistantId, params.jobRow.assistantId),
             ),
           );
 
-        return { insertedEntries };
+        return { summary: toRollingSummary(row) };
       });
     },
 

@@ -1,4 +1,4 @@
-import type { ChatConversation, ChatConversationDetail, ChatMessageItem } from "@zapvol/common";
+import type { ChatConversation, ChatConversationDetail, ChatMessageItem, Preferences } from "@zapvol/common";
 import type { ChatClient } from "@zapvol/app";
 
 const channelsUnsupported = () => Promise.reject(new Error("Channels are not supported on desktop"));
@@ -21,5 +21,11 @@ export function createChatClient(): ChatClient {
     addMember: () => channelsUnsupported(),
     removeUserMember: () => channelsUnsupported(),
     removeAgentMember: () => channelsUnsupported(),
+
+    // Per-conversation preferences: web-only persistence for now. Desktop returns
+    // defaults (null) + no-op save until a SQLite-backed handler lands, so the
+    // shared chat detail panel renders without crashing.
+    getConversationPreferences: (): Promise<Preferences | null> => Promise.resolve(null),
+    saveConversationPreferences: (): Promise<void> => Promise.resolve(),
   };
 }

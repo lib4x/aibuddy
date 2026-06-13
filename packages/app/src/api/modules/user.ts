@@ -1,4 +1,4 @@
-import type { UserProfile, UserSearchResult } from "@zapvol/common";
+import type { Preferences, UserProfile, UserSearchResult } from "@zapvol/common";
 
 import type { RequestFn } from "../request";
 
@@ -38,5 +38,13 @@ export function createUserModule(request: RequestFn) {
         body: JSON.stringify({ avatar: url }),
       });
     },
+
+    getPreferences: () => request<Preferences | null>("/api/users/me/preferences"),
+
+    savePreferences: (preferences: Preferences) =>
+      request<void>("/api/users/me/preferences", {
+        method: "PUT",
+        body: JSON.stringify(preferences),
+      }),
   };
 }

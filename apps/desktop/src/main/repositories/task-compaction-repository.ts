@@ -1,6 +1,6 @@
-import { and, asc, desc, eq, isNull, lt, ne } from "drizzle-orm";
+import { and, desc, eq, lt, ne } from "drizzle-orm";
 
-import type { CompactionEntry, EntryConfidence, EntryContent, EntryType, ZapvolMessage } from "@zapvol/common";
+import type { FallbackTier, RollingSummary, RollingSummaryPayload, ZapvolMessage } from "@zapvol/common";
 import type { CompactionRepository } from "@zapvol/backend";
 
 import type { DesktopDatabase } from "../db";
@@ -8,18 +8,14 @@ import { taskCompaction, taskCompactionLog, taskMessage } from "../db/schemas";
 
 type TaskCompactionRow = typeof taskCompaction.$inferSelect;
 
-function toCompactionEntry(row: TaskCompactionRow): CompactionEntry {
+function toRollingSummary(row: TaskCompactionRow): RollingSummary {
   return {
     id: row.id,
     taskId: row.taskId,
     assistantId: row.assistantId,
-    entryType: row.entryType as EntryType,
-    content: JSON.parse(row.content) as EntryContent,
-    confidence: row.confidence as EntryConfidence,
-    addedAt: new Date(row.addedAt),
-    supersededByEntryId: row.supersededByEntryId ?? null,
-    supersededAt: row.supersededAt != null ? new Date(row.supersededAt) : null,
-    supersededReason: row.supersededReason ?? null,
+    payload: JSON.parse(row.payload) as RollingSummaryPayload,
+    fallbackTier: (row.fallbackTier as FallbackTier | null) ?? null,
+    createdAt: new Date(row.createdAt),
   };
 }
 
@@ -29,75 +25,18 @@ function parseJsonOrNull(v: string | null | undefined): unknown {
 
 export function createTaskCompactionRepository(db: DesktopDatabase): CompactionRepository {
   return {
-    async findActiveEntries(taskId) {
-      // Filter on supersededAt (authoritative retirement timestamp), not
-      // supersededByEntryId — the latter can be null for valid pure-abandonment
-      // supersessions that have no replacement entry.
-      const rows = await db
+    async findLatestReadySummary(taskId) {
+      // task_compaction only holds READY folds (inserted on commitSummary success);
+      // pending/processing/failed live in task_compaction_log. So "latest ready"
+      // = the highest-id row for this task.
+      const row = await db
         .select()
         .from(taskCompaction)
-        .where(and(eq(taskCompaction.taskId, taskId), isNull(taskCompaction.supersededAt)))
-        .orderBy(asc(taskCompaction.id));
-      return rows.map(toCompactionEntry);
-    },
-
-    async findEntriesByType(taskId, entryType) {
-      const rows = await db
-        .select()
-        .from(taskCompaction)
-        .where(
-          and(
-            eq(taskCompaction.taskId, taskId),
-            eq(taskCompaction.entryType, entryType),
-            isNull(taskCompaction.supersededAt),
-          ),
-        )
-        .orderBy(asc(taskCompaction.addedAt));
-      return rows.map(toCompactionEntry);
-    },
-
-    async appendEntries(taskId, entries) {
-      if (entries.length === 0) return [];
-      const now = Date.now();
-      const rows = await db
-        .insert(taskCompaction)
-        .values(
-          entries.map((e) => ({
-            taskId,
-            entryType: e.entryType,
-            content: JSON.stringify(e.content),
-            confidence: e.confidence,
-            assistantId: e.assistantId,
-            addedAt: now,
-          })),
-        )
-        .returning();
-      return rows.map(toCompactionEntry);
-    },
-
-    async supersedeEntries(taskId, supersessions) {
-      if (supersessions.length === 0) return;
-      const now = Date.now();
-      // All-or-nothing: a partial batch would leave the active-entries view in
-      // an inconsistent state (some entries supersede, others still active).
-      await db.transaction(async (tx) => {
-        for (const s of supersessions) {
-          await tx
-            .update(taskCompaction)
-            .set({
-              supersededByEntryId: s.byEntryId,
-              supersededAt: now,
-              supersededReason: s.reason ?? null,
-            })
-            .where(
-              and(
-                eq(taskCompaction.taskId, taskId),
-                eq(taskCompaction.id, s.entryId),
-                isNull(taskCompaction.supersededAt),
-              ),
-            );
-        }
-      });
+        .where(eq(taskCompaction.taskId, taskId))
+        .orderBy(desc(taskCompaction.id))
+        .limit(1)
+        .then((r) => r[0]);
+      return row ? toRollingSummary(row) : null;
     },
 
     async findTurnMessages(taskId, assistantId) {
@@ -135,68 +74,38 @@ export function createTaskCompactionRepository(db: DesktopDatabase): CompactionR
       })) as ZapvolMessage[];
     },
 
-    async commitExtraction(taskId, params) {
+    async commitSummary(taskId, params) {
       const now = Date.now();
-      // better-sqlite3 drizzle: db.transaction is synchronous internally but
-      // wraps an async callback. Same shape as PG impl.
       return await db.transaction(async (tx) => {
-        // 1. INSERT new entries.
-        const insertedRows =
-          params.newEntries.length === 0
-            ? []
-            : await tx
-                .insert(taskCompaction)
-                .values(
-                  params.newEntries.map((e) => ({
-                    taskId,
-                    entryType: e.entryType,
-                    content: JSON.stringify(e.content),
-                    confidence: e.confidence,
-                    assistantId: e.assistantId,
-                    addedAt: now,
-                  })),
-                )
-                .returning();
-        const insertedEntries = insertedRows.map(toCompactionEntry);
+        // 1. INSERT the new rolling-summary generation (append-only).
+        const [row] = await tx
+          .insert(taskCompaction)
+          .values({
+            taskId,
+            assistantId: params.summary.assistantId,
+            payload: JSON.stringify(params.summary.payload),
+            fallbackTier: params.summary.fallbackTier,
+            createdAt: now,
+          })
+          .returning();
 
-        // 2. Resolve + UPDATE supersessions.
-        const resolved = params.resolveSupersessions(params.rawSupersessions, insertedEntries);
-        for (const s of resolved) {
-          await tx
-            .update(taskCompaction)
-            .set({
-              supersededByEntryId: s.byEntryId,
-              supersededAt: now,
-              supersededReason: s.reason ?? null,
-            })
-            .where(
-              and(
-                eq(taskCompaction.taskId, taskId),
-                eq(taskCompaction.id, s.entryId),
-                isNull(taskCompaction.supersededAt),
-              ),
-            );
-        }
-
-        // 3. Mark extraction job ready.
+        // 2. Mark the fold job ready.
         await tx
           .update(taskCompactionLog)
           .set({
             status: "ready",
             completedAt: now,
-            fallbackTier: params.fallbackTier,
-            addedEntryCount: insertedEntries.length,
-            supersededEntryCount: resolved.length,
+            fallbackTier: params.summary.fallbackTier,
             error: null,
           })
           .where(
             and(
-              eq(taskCompactionLog.taskId, params.extractionRow.taskId),
-              eq(taskCompactionLog.assistantId, params.extractionRow.assistantId),
+              eq(taskCompactionLog.taskId, params.jobRow.taskId),
+              eq(taskCompactionLog.assistantId, params.jobRow.assistantId),
             ),
           );
 
-        return { insertedEntries };
+        return { summary: toRollingSummary(row) };
       });
     },
 

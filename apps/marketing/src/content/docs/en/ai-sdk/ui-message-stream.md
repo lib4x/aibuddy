@@ -88,7 +88,7 @@ state.
 ### 2. `writer.merge(stream)` — fold another ReadableStream in
 
 ```ts
-const agentResult = await runAgentStream(params);
+const agentResult = await runAgentLoop(params);
 writer.merge(agentResult.toUIMessageStream({ ... }));
 ```
 
@@ -269,7 +269,7 @@ return createUIMessageStream<ZapvolMessage>({
     // ... MCP connection ...
 
     // 4. Finally construct the agent and merge its UI stream in
-    const agentResult = await runAgentStream(...);
+    const agentResult = await runAgentLoop(...);
     writer.merge(toUIMessageStream(agentResult.agentStream, {
       context, modelId, assistantMessageId, createdAt, messages: uiMessages,
     }));

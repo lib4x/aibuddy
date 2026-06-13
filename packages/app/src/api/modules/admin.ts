@@ -8,6 +8,13 @@ import type {
   AdminSchedulesQuery,
   AdminScheduleStats,
   AdminSessionItem,
+  AdminSubagentRun,
+  AdminTaskDetail,
+  AdminTaskListItem,
+  AdminTaskRunsByDay,
+  AdminTasksQuery,
+  AdminTaskStats,
+  AdminTaskStep,
   AdminUserCredits,
   AdminUserItem,
   PaginatedResult,
@@ -124,6 +131,28 @@ export function createAdminModule(request: RequestFn) {
       request<AdminScheduleRunsByDay[]>(`/api/admin/schedules/runs-by-day?days=${days}`),
     forceDisableSchedule: (id: string, reason?: string) =>
       request<void>(`/api/admin/schedules/${id}/force-disable`, {
+        method: "POST",
+        body: JSON.stringify({ reason }),
+      }),
+
+    // Tasks (oversight)
+    listTasks: (params?: AdminTasksQuery) => {
+      const qs = new URLSearchParams();
+      if (params?.page) qs.set("page", String(params.page));
+      if (params?.pageSize) qs.set("pageSize", String(params.pageSize));
+      if (params?.search) qs.set("search", params.search);
+      if (params?.status) qs.set("status", params.status);
+      if (params?.scheduled) qs.set("scheduled", "true");
+      const query = qs.toString() ? `?${qs}` : "";
+      return request<PaginatedResult<AdminTaskListItem>>(`/api/admin/tasks${query}`);
+    },
+    getTaskStats: () => request<AdminTaskStats>("/api/admin/tasks/stats"),
+    getTaskRunsByDay: (days: number) => request<AdminTaskRunsByDay[]>(`/api/admin/tasks/runs-by-day?days=${days}`),
+    getTaskDetail: (id: string) => request<AdminTaskDetail>(`/api/admin/tasks/${id}`),
+    getTaskSteps: (id: string) => request<AdminTaskStep[]>(`/api/admin/tasks/${id}/steps`),
+    getTaskSubagents: (id: string) => request<AdminSubagentRun[]>(`/api/admin/tasks/${id}/subagents`),
+    forceAbortTask: (id: string, reason?: string) =>
+      request<void>(`/api/admin/tasks/${id}/force-abort`, {
         method: "POST",
         body: JSON.stringify({ reason }),
       }),

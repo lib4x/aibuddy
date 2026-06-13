@@ -1,8 +1,8 @@
 {
   "triggeredBySchedule": "Triggered by schedule",
   "newTask": "New Task",
-  "welcome": "What can I help you with?",
-  "welcomeDescription": "Start a new task by typing a message below.",
+  "welcome": "What should we get done today?",
+  "welcomeDescription": "Describe a task — your agents take it from there.",
   "send": "Send",
   "stop": "Stop",
   "placeholder": "Describe your task...",
@@ -51,25 +51,59 @@
     "explain": "Explain how this works..."
   },
   "guidance": {
-    "explain": "Explain",
-    "explainLabel": "Quantum Physics",
-    "explainPrompt": "Can you explain quantum entanglement in simple terms? I'm curious about its relationship to computing.",
-    "code": "Debug",
-    "codeLabel": "React Component",
-    "codePrompt": "I have a React component that isn't re-rendering when props change. Can you help me debug it?",
-    "draft": "Draft",
-    "draftLabel": "Professional Email",
-    "draftPrompt": "Draft a professional email to a client explaining a project delay due to unexpected technical challenges.",
-    "brainstorm": "Brainstorm",
-    "brainstormLabel": "Tech Ideas",
-    "brainstormPrompt": "Brainstorm 5 innovative startup ideas that combine artificial intelligence with renewable energy solutions."
+    "research": "Company brief",
+    "researchDesc": "Research a company into a sourced brief",
+    "researchPrompt": "Research Anthropic — summarize their business, funding, headcount, and recent news into a short brief.",
+    "market": "Market scan",
+    "marketDesc": "Spot the latest trends and opportunities",
+    "marketPrompt": "Scan the latest market trends in AI agents and summarize the top opportunities and risks.",
+    "draft": "Draft email",
+    "draftDesc": "Write a professional outreach email",
+    "draftPrompt": "Draft a professional outreach email introducing our service to a prospective client.",
+    "analyze": "Analyze sheet",
+    "analyzeDesc": "Surface key trends in a spreadsheet",
+    "analyzePrompt": "Analyze the attached spreadsheet and surface the top 3 trends with a short summary.",
+    "report": "Write report",
+    "reportDesc": "Turn recent activity into a status report",
+    "reportPrompt": "Write a concise weekly status report from my recent task activity.",
+    "automate": "Schedule",
+    "automateDesc": "Set up a recurring automated task",
+    "automatePrompt": "Set up a recurring summary of my task pipeline every Monday morning."
   },
   "toolViewPlaceholder": "Tool view coming soon",
   "model": {
     "select": "Select model",
     "search": "Search models...",
     "empty": "No models found.",
-    "byok": "Your API Key"
+    "byok": "Your API Key",
+    "locked": "Model is fixed for this task"
+  },
+  "addMenu": {
+    "comingSoon": "Coming soon",
+    "planMode": "Plan mode",
+    "pursueGoal": "Pursue goal",
+    "plugins": "Plugins",
+    "pluginsInstalled": "{{count}} installed",
+    "pluginsEmpty": "No plugins available",
+    "managePlugins": "Manage plugins",
+    "skills": "Skills",
+    "skillsAvailable": "{{count}} available",
+    "skillsEmpty": "No skills available"
+  },
+  "approval": {
+    "locked": "Approval mode is fixed for this task",
+    "ask": {
+      "title": "Ask to approve",
+      "desc": "Always ask before editing external files or using the internet"
+    },
+    "auto": {
+      "title": "Approve for me",
+      "desc": "Only ask for approval on risky operations"
+    },
+    "full": {
+      "title": "Full access",
+      "desc": "Unrestricted access to the internet and any file on your computer"
+    }
   },
   "sidebar": {
     "tasks": "Tasks",
@@ -98,7 +132,7 @@
     "hitlActive": "Please respond to the request above first",
     "addAttachment": "Add photos or files",
     "skillPicker": {
-      "title": "Activate skill",
+      "title": "Skills",
       "empty": "No skills available",
       "noMatch": "No skills match {{query}}",
       "hint": "Type a skill name after / to filter",
@@ -106,6 +140,11 @@
       "matchCount_other": "{{count}} matches",
       "totalCount": "{{count}} skill",
       "totalCount_other": "{{count}} skills",
+      "source": {
+        "user": "Personal",
+        "system": "System",
+        "marketplace": "Marketplace"
+      },
       "kbd": {
         "navigate": "navigate",
         "select": "select",

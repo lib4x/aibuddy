@@ -5,16 +5,18 @@ import {
   chatMessagesQuerySchema,
   createChannelSchema,
   createConversationSchema,
+  preferencesSchema,
   sendMessageSchema,
   updateChannelSchema,
 } from "@zapvol/common";
-import { createChatService, type NudgeScheduler } from "@zapvol/backend";
+import { createChatService, createPreferenceService, type NudgeScheduler } from "@zapvol/backend";
 
 import { h } from "@/lib/h";
 import { createLogger } from "@/lib/logger";
 import type { AppEnv } from "@/lib/types";
 import { db } from "@/db";
 import { createChatRepository } from "@/repositories/chat-repository";
+import { createPreferenceRepository } from "@/repositories/preference-repository";
 
 export interface ChatsRouteDeps {
   /** Pass the BullMQ-backed scheduler when Redis is configured; null disables nudge arming on REST writes. */
@@ -26,6 +28,7 @@ export function createChatsRoute(deps: ChatsRouteDeps) {
   const chatService = createChatService(createChatRepository(db), createLogger("chat"), {
     nudgeScheduler: deps.nudgeScheduler,
   });
+  const preferenceService = createPreferenceService(createPreferenceRepository(db));
 
   // GET /api/chats
   app.get(
@@ -50,6 +53,25 @@ export function createChatsRoute(deps: ChatsRouteDeps) {
     "/channels",
     h({ auth: true, body: createChannelSchema, status: 201 }, async ({ user, body }) => {
       return chatService.createChannel(user.id, body);
+    }),
+  );
+
+  // GET /api/chats/:id/preferences — this conversation's preference override (latest), null if unset
+  app.get(
+    "/:id/preferences",
+    h({ auth: true }, async ({ user, params }) => {
+      await chatService.get(user.id, params.id); // authorize: throws if not a member
+      return preferenceService.findConversationOverride(params.id);
+    }),
+  );
+
+  // PUT /api/chats/:id/preferences — append a new conversation override revision
+  app.put(
+    "/:id/preferences",
+    h({ auth: true, body: preferencesSchema }, async ({ user, params, body }) => {
+      await chatService.get(user.id, params.id); // authorize: throws if not a member
+      await preferenceService.saveConversationOverride(user.id, params.id, body);
+      return { ok: true };
     }),
   );
 

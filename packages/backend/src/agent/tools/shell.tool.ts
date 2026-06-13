@@ -22,11 +22,26 @@ import type { ServerToolConfig } from "./types";
  *  不用等 stepMs 5 分钟。 */
 const SHELL_NETWORK_GRACE_MS = 30_000;
 
-const SHELL_INSTRUCTIONS = `### Execute Tool \`execute\`
+/**
+ * Shell 指令随 sandbox 平台变化 —— 这是 prompt 里唯一会变的部分。模型必须知道自己
+ * 跑在 PowerShell(Windows)还是 POSIX sh(Linux/macOS)下，否则会拼出错误语法
+ * （例：在 PowerShell 下用 bash 的 `rm -rf`/`$VAR`，或反过来）。
+ * platform === sandbox.summary.platform === process.platform。
+ */
+function buildShellInstructions(platform: string): string {
+  const shellLine =
+    platform === "win32"
+      ? `**Shell**: PowerShell — write PowerShell syntax, not bash/cmd. You are already inside PowerShell, so do NOT wrap commands in \`powershell -Command "..."\`. Chain dependent commands with \`;\`.`
+      : `**Shell**: POSIX sh (Linux/macOS) — write bash syntax; chain with \`&&\` / \`;\`.`;
+
+  return `### Execute Tool \`execute\`
 
 Run shell commands in the sandbox workspace. Prefer dedicated tools (\`read_file\`, \`glob\`, \`grep\`) over shell equivalents.
 
+${shellLine}
+
 **Complexity rule**: inline only simple one-liners (≤3 chained commands, <200 chars). Anything more complex — loops, conditionals, heredocs, nested substitutions，multi-step pipelines — \`write_file\` first, then execute.`;
+}
 
 const SHELL_DESCRIPTION = `Execute a shell command in the sandbox. Returns exit code and stdout/stderr output.
 
@@ -37,12 +52,12 @@ const SHELL_DESCRIPTION = `Execute a shell command in the sandbox. Returns exit 
 
 ## Constraints
 - Default timeout: ${SHELL_DEFAULT_TIMEOUT_SEC} seconds per call. Raise via \`timeout\` param up to ${SHELL_MAX_TIMEOUT_SEC}s for builds / installs / test suites. For longer jobs run them in the background (\`nohup ... &\`) and use \`wait_and_resume\` to poll.
-- Stateless: the shell does not persist state between calls — chain dependent commands with \`&&\` or \`;\`
+- Stateless: the shell does not persist state between calls — chain dependent commands in a single call using the shell-specific separator noted in the instructions
 - No multiline: inline commands must be a single line (no newlines)`;
 
 export const shellServerConfig: ServerToolConfig<typeof shellInputSchema, ShellOutput> = {
   ...shellBaseConfig,
-  prompt: async () => SHELL_INSTRUCTIONS,
+  prompt: async (ctx) => buildShellInstructions(ctx.sandbox.summary.platform),
 
   createTools: async () => ({
     [shellBaseConfig.name]: tool({

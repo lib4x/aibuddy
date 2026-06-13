@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import type { LucideIcon } from "lucide-react";
-import { Hash, MessageSquare, MessagesSquare, Plus, Search, SlidersHorizontal } from "lucide-react";
+import { Hash, MessageSquare, MessagesSquare, Plus } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import type { ChatConversation } from "@zapvol/common";
@@ -8,8 +8,6 @@ import type { ChatConversation } from "@zapvol/common";
 import { cn } from "@/lib/utils";
 import { AgentAvatar } from "@/components/agent-avatar";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
 import {
   SidebarContent,
   SidebarGroup,
@@ -30,15 +28,6 @@ import { CreateChannelDialog } from "@/pages/chat/components/create-channel-dial
 
 const COLLAPSED_BUTTON_CLS =
   "group-data-[collapsible=icon]:items-center group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:rounded-full";
-
-// ---------------------------------------------------------------------------
-// Helpers
-// ---------------------------------------------------------------------------
-
-function matchesQuery(text: string | null, query: string) {
-  if (!text) return false;
-  return text.toLowerCase().replace(/\s+/g, "").includes(query.toLowerCase().replace(/\s+/g, ""));
-}
 
 // ---------------------------------------------------------------------------
 // Sub-components
@@ -131,50 +120,28 @@ function SectionHeader({
 // Main
 // ---------------------------------------------------------------------------
 
-export function ChatSidebar() {
+export function ChatSidebar({ onBack }: { onBack?: () => void }) {
   const { t } = useTranslation("chat");
   const { pathname } = useRouter();
   const platform = usePlatform();
   const channelsEnabled = platform === "web";
-  const [query, setQuery] = useState("");
   const [createOpen, setCreateOpen] = useState(false);
 
   const { data: chatList = [] } = useChatList();
 
   const { channels, directs } = useMemo(() => {
-    let base = chatList.filter((c) => !c.isArchived);
-    if (query) {
-      base = base.filter((c) => matchesQuery(c.name, query) || matchesQuery(c.slug, query));
-    }
+    const base = chatList.filter((c) => !c.isArchived);
     return {
       channels: base.filter((c) => c.type === "channel"),
       directs: base.filter((c) => c.type !== "channel"),
     };
-  }, [chatList, query]);
+  }, [chatList]);
 
   const totalCount = channels.length + directs.length;
 
   return (
-    <ModuleSidebar title={t("sidebar.title")}>
+    <ModuleSidebar title={t("sidebar.title")} onBack={onBack}>
       <SidebarContent className="gap-0">
-        {/* Search */}
-        <div className="flex gap-1.5 px-2 pt-1 pb-1 group-data-[collapsible=icon]:hidden">
-          <InputGroup className="bg-background h-8 min-w-0 flex-1">
-            <InputGroupAddon>
-              <Search className="size-4" />
-            </InputGroupAddon>
-            <InputGroupInput
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder={t("sidebar.searchChats")}
-              className="h-8 text-xs"
-            />
-          </InputGroup>
-          <Button variant="ghost" size="icon-sm">
-            <SlidersHorizontal className="size-4" />
-          </Button>
-        </div>
-
         {totalCount === 0 ? (
           <EmptyState icon={MessageSquare} messageKey="sidebar.noChats" />
         ) : (

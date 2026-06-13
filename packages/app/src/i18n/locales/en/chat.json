@@ -5,7 +5,7 @@
   "history": "Chat History",
   "empty": "No messages yet",
   "sidebar": {
-    "title": "Agents",
+    "title": "Chats",
     "allChats": "All chats",
     "agents": "Agents",
     "muted": "Muted",
@@ -82,15 +82,39 @@
       "rolesSummary": "{{owners}} owner · {{admins}} admin"
     },
     "emptyTitle": "Welcome to #{{slug}}",
-    "emptyHintNoAgents": "Channels are where your team and agents collaborate. Invite agents to get this channel started.",
-    "emptyHintWithAgents": "Type @ to call an agent. Without a mention, channel messages stay quiet — humans only.",
-    "emptyMentionExample": "Try: @{{slug}}",
+    "emptyHintNoAgents": "Channels come alive with agents — invite one to start collaborating.",
+    "emptyAutoReply": "Describe a task or ask a question to get started.",
+    "emptyMentionHint": "Type @ to summon an agent in this channel.",
     "inviteAgentsCta": "Invite agents",
     "tabs": {
-      "about": "About",
+      "overview": "Overview",
+      "behavior": "Behavior",
       "members": "Members",
-      "integrations": "Integrations",
-      "settings": "Settings"
+      "integrations": "Integrations"
+    },
+    "overviewTab": {
+      "basicsTitle": "Basics",
+      "repliesTitle": "Replies",
+      "repliesDescription": "When on, a chosen agent answers channel messages automatically. Either way, @-mentioning an agent always routes directly to it.",
+      "autoReplyLabel": "Auto-reply",
+      "responderLabel": "Responding agent",
+      "responderPlaceholder": "Choose an agent",
+      "nudgeTitle": "Proactive nudges",
+      "nudgeDescription": "Let an agent review the channel after it goes quiet and nudge if it helps.",
+      "nudgeEnable": "Enable nudges",
+      "nudgeAgentLabel": "Nudging agent",
+      "nudgeAgentHint": "Reviews the channel about 5 minutes after the last message.",
+      "instructionsTitle": "Channel instructions",
+      "instructionsDescription": "Standing guidance every agent follows in this channel. Applies to everyone here, independent of personal preferences.",
+      "instructionsSaved": "Channel instructions saved",
+      "detailsTitle": "Details",
+      "repliesSummaryAuto": "Replies automatically via {{name}}",
+      "repliesSummaryMention": "Replies only when @-mentioned",
+      "nudgeSummaryOn": "Nudges via {{name}}",
+      "nudgeSummaryOff": "Nudges off",
+      "save": "Save changes",
+      "saving": "Saving…",
+      "saved": "Saved"
     },
     "aboutCard": {
       "topic": "Topic",
@@ -105,14 +129,13 @@
     "channelId": "Channel ID",
     "copyId": "Copy ID",
     "membersTab": {
-      "searchPlaceholder": "Find members",
-      "addPeople": "Add people",
-      "empty": "No matching members.",
-      "filterAll": "All",
-      "filterHumans": "People",
-      "filterAgents": "Agents",
-      "online": "Online",
-      "offline": "Offline"
+      "empty": "No members yet.",
+      "addMember": "Add member",
+      "pickerPlaceholder": "Search agents or people…",
+      "pickerEmpty": "No matches.",
+      "pickerHint": "Type a name to find people.",
+      "sectionAgents": "Agents",
+      "sectionPeople": "People"
     },
     "integrationsTab": {
       "appsTitle": "Apps",
@@ -154,15 +177,41 @@
       "cancel": "Cancel"
     }
   },
+  "direct": {
+    "emptyHint": "Describe a task or ask a question to get started."
+  },
   "landing": {
     "greetingMorning": "Good morning, {{name}}",
     "greetingAfternoon": "Good afternoon, {{name}}",
     "greetingEvening": "Good evening, {{name}}",
-    "greetingHint": "Pick up where you left off, or start something new.",
+    "greetingHint": "Your AI team is standing by — hand off work or pick up where you left off.",
+    "specialists": "Specialists",
+    "teamCount": "{{n}} specialists ready",
+    "jumpBack": "Jump back in",
+    "statusOnline": "Online",
+    "crewStatus": "{{n}} specialists online",
+    "crew": "Crew",
+    "ready": "Ready",
+    "deploy": "Deploy",
+    "directive": "Assign a mission — pick a specialist to begin.",
+    "channels": "Channels",
+    "available": "Available",
+    "autoAnswers": "Auto-answers",
+    "autoNudge": "Proactive nudges",
+    "moreInSidebar": "+{{n}} more in the sidebar",
     "createChannel": "Create a channel",
     "createChannelHint": "Bring a team and agents together",
     "recent": "Recent",
-    "suggestedAgents": "Suggested agents"
+    "suggestedAgents": "Suggested agents",
+    "startConversation": "Start a conversation",
+    "greetingFallbackName": "there",
+    "time": {
+      "justNow": "just now",
+      "minute": "{{n}}m",
+      "hour": "{{n}}h",
+      "yesterday": "yesterday",
+      "day": "{{n}}d"
+    }
   },
   "header": {
     "online": "Online",
@@ -190,6 +239,9 @@
   "detail": {
     "agentInfo": "Agent Info",
     "prompt": "Prompt",
+    "preferences": "Preferences",
+    "preferencesHint": "Applies only to this conversation; inherits your defaults.",
+    "preferencesSavedToast": "Preferences saved for this conversation",
     "tools": "Tools",
     "skills": "Skills",
     "promptHint": "Click to edit the system prompt that guides the agent's behavior.",

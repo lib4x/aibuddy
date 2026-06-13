@@ -10,6 +10,7 @@ import { createAdminScheduleService } from "./admin-schedule-service";
 import { createAdminSessionService } from "./admin-session-service";
 import { createAdminSkillService } from "./admin-skill-service";
 import { createAdminSubscriptionService } from "./admin-subscription-service";
+import { createAdminTaskService } from "./admin-task-service";
 import { createAdminTierConfigService } from "./admin-tier-config-service";
 import { createAdminUserService } from "./admin-user-service";
 
@@ -23,6 +24,7 @@ export function createAdminService(db: Database) {
     ...createAdminSubscriptionService(db),
     ...createAdminMcpServerService(db),
     ...createAdminScheduleService(db),
+    ...createAdminTaskService(db),
     ...createAdminSessionService(db),
     ...createAdminActivityService(db),
     // System skills — talks to skillRegistry (file IO) + SkillRepository

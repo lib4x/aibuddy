@@ -20,6 +20,15 @@ export const task = pgTable(
     messageCount: integer("message_count").default(0).notNull(),
     isActive: boolean("is_active").default(true).notNull(),
     isPinned: boolean("is_pinned").default(false).notNull(),
+    /** Model the task is bound to — captured from the first message, then
+     *  immutable. Drives the locked composer selector + authoritative model
+     *  resolution at run time (the orchestrator ignores per-message modelId). */
+    modelSlug: varchar("model_slug", { length: 255 }),
+    modelProvider: varchar("model_provider", { length: 64 }),
+    /** Approval mode the task is bound to (`ask` / `auto` / `full`) — captured
+     *  at create, immutable. Drives the run-time loadout filter (which "ask the
+     *  human" tools get injected) + the locked composer selector. Null ⇒ `ask`. */
+    approvalMode: varchar("approval_mode", { length: 16 }),
     metadata: jsonb("metadata"),
     /** Denormalized: when set, this task was created by a fire of this Schedule.
      *  FK without `references()` to break circular dep with schedule.lastTaskId. */
@@ -28,6 +37,11 @@ export const task = pgTable(
      *  Drives the sidebar "needs input" badge and (future) idle notifications.
      *  Cleared at next round start and at terminal states (abort/error/finish-without-HITL). */
     awaitingUserInputAt: timestamp("awaiting_user_input_at"),
+    /** Terminal verdict (`completed` / `failed` / `aborted`) written by finalizeTurn
+     *  when the task lands inactive. Null while active or for legacy rows. Lets the
+     *  admin dashboard distinguish succeeded-vs-failed instead of collapsing every
+     *  `isActive=false` task into one bucket. */
+    lastFinishReason: varchar("last_finish_reason", { length: 16 }),
     createdAt: timestamp("created_at").defaultNow().notNull(),
     updatedAt: timestamp("updated_at").defaultNow().notNull(),
     lastMessageAt: timestamp("last_message_at"),
@@ -39,6 +53,7 @@ export const task = pgTable(
     index("task_updated_at_idx").on(t.updatedAt),
     index("task_schedule_id_idx").on(t.scheduleId),
     index("task_awaiting_user_input_at_idx").on(t.awaitingUserInputAt),
+    index("task_last_finish_reason_idx").on(t.lastFinishReason),
   ],
 );
 
@@ -94,6 +109,52 @@ export const taskTokenUsage = pgTable(
 );
 
 // ============================================================================
+// Task Step Info — per-LLM-step process telemetry for agent observability.
+// One row per step within a turn. Pairs prepareStep's "plan" (predicted tokens,
+// active tools, compaction savings, reminder) with onStepFinish's "reality"
+// (actual usage, cache split, tool calls, finish reason). Metrics only — never
+// message/prompt content. Written fire-and-forget at turn end.
+// ============================================================================
+
+export const taskStepInfo = pgTable(
+  "task_step_info",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    taskId: uuid("task_id")
+      .notNull()
+      .references(() => task.id, { onDelete: "cascade" }),
+    messageId: text("message_id"),
+    stepIndex: integer("step_index").notNull(),
+    startedAt: timestamp("started_at"),
+    durationMs: integer("duration_ms"),
+    model: varchar("model", { length: 100 }),
+    finishReason: varchar("finish_reason", { length: 32 }),
+    // Cost (from onStepFinish usage)
+    inputTokens: integer("input_tokens"),
+    outputTokens: integer("output_tokens"),
+    totalTokens: integer("total_tokens"),
+    reasoningTokens: integer("reasoning_tokens"),
+    cacheReadTokens: integer("cache_read_tokens"),
+    cacheCreationTokens: integer("cache_creation_tokens"),
+    // Estimator calibration — predicted is a raw measurement; the err% is derived
+    // on read from (predicted − input)/input, not stored.
+    predictedInputTokens: integer("predicted_input_tokens"),
+    // Context-engineering effect
+    compactionSavedTokens: integer("compaction_saved_tokens"),
+    reminderFired: boolean("reminder_fired").default(false).notNull(),
+    // Tool face
+    activeToolCount: integer("active_tool_count"),
+    toolCallCount: integer("tool_call_count"),
+    toolNames: jsonb("tool_names"),
+    // Diagnostics
+    warnings: jsonb("warnings"),
+    responseId: text("response_id"),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+  },
+  (t) => [index("task_step_info_task_id_idx").on(t.taskId, t.stepIndex)],
+);
+
+// ============================================================================
 // Relations
 // ============================================================================
 
@@ -102,6 +163,7 @@ export const taskRelations = relations(task, ({ one, many }) => ({
   project: one(project, { fields: [task.projectId], references: [project.id] }),
   messages: many(taskMessage),
   tokenUsages: many(taskTokenUsage),
+  stepInfos: many(taskStepInfo),
 }));
 
 export const taskMessageRelations = relations(taskMessage, ({ one }) => ({
@@ -110,4 +172,8 @@ export const taskMessageRelations = relations(taskMessage, ({ one }) => ({
 
 export const taskTokenUsageRelations = relations(taskTokenUsage, ({ one }) => ({
   task: one(task, { fields: [taskTokenUsage.taskId], references: [task.id] }),
+}));
+
+export const taskStepInfoRelations = relations(taskStepInfo, ({ one }) => ({
+  task: one(task, { fields: [taskStepInfo.taskId], references: [task.id] }),
 }));

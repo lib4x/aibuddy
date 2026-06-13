@@ -229,27 +229,19 @@ export function initDatabase() {
  CREATE INDEX IF NOT EXISTS kanban_card_board_id_idx ON kanban_card (board_id);
  CREATE INDEX IF NOT EXISTS kanban_card_board_position_idx ON kanban_card (board_id, position);
 
- -- compaction: data table + extraction-job state + tool audit (see .claude/design/compaction-decision-log.md)
+ -- compaction: data table + extraction-job state + tool audit (see .claude/design/compaction-v6-rolling.md)
  CREATE TABLE IF NOT EXISTS task_compaction (
  id INTEGER PRIMARY KEY AUTOINCREMENT,
  task_id TEXT NOT NULL,
  assistant_id TEXT NOT NULL,
- entry_type TEXT NOT NULL,
- content TEXT NOT NULL,
- confidence TEXT NOT NULL DEFAULT 'high',
- added_at INTEGER NOT NULL,
- superseded_by_entry_id INTEGER,
- superseded_at INTEGER,
- superseded_reason TEXT
+ payload TEXT NOT NULL,
+ fallback_tier TEXT,
+ created_at INTEGER NOT NULL
  );
 
- -- Partial index: hot path is "active entries for a task" — every prefix build hits this.
- -- Filter on superseded_at (authoritative retirement signal) to match findActiveEntries.
- CREATE INDEX IF NOT EXISTS task_compaction_active_idx
- ON task_compaction (task_id, id)
- WHERE superseded_at IS NULL;
- CREATE INDEX IF NOT EXISTS task_compaction_by_type_idx
- ON task_compaction (task_id, entry_type, added_at);
+ -- Hot path: findLatestReadySummary reads the highest id per task.
+ CREATE INDEX IF NOT EXISTS task_compaction_latest_idx
+ ON task_compaction (task_id, id);
 
  CREATE TABLE IF NOT EXISTS task_compaction_log (
  task_id TEXT NOT NULL,
@@ -276,24 +268,18 @@ export function initDatabase() {
  CREATE TABLE IF NOT EXISTS task_tool_compaction (
  id INTEGER PRIMARY KEY AUTOINCREMENT,
  task_id TEXT NOT NULL,
- assistant_id TEXT,
  tool_call_id TEXT NOT NULL,
  tool_name TEXT NOT NULL,
- phase TEXT NOT NULL,
- fallback_tier TEXT,
+ payload TEXT NOT NULL,
  raw_token_count INTEGER,
  compacted_token_count INTEGER,
  offload_ref TEXT,
- occurred_at INTEGER NOT NULL
+ created_at INTEGER NOT NULL
  );
 
- -- UNIQUE (task_id, tool_call_id, phase) absorbs duplicate phase per tool call on retry.
- CREATE UNIQUE INDEX IF NOT EXISTS task_tool_compaction_dedupe_idx
- ON task_tool_compaction (task_id, tool_call_id, phase);
- CREATE INDEX IF NOT EXISTS task_tool_compaction_by_task_idx
- ON task_tool_compaction (task_id, occurred_at);
- CREATE INDEX IF NOT EXISTS task_tool_compaction_by_phase_idx
- ON task_tool_compaction (phase, occurred_at);
+ -- Store key (task_id, tool_call_id) — upsert lands here (ON CONFLICT DO UPDATE).
+ CREATE UNIQUE INDEX IF NOT EXISTS task_tool_compaction_key_idx
+ ON task_tool_compaction (task_id, tool_call_id);
 
  CREATE TABLE IF NOT EXISTS model (
  id TEXT PRIMARY KEY,
@@ -329,6 +315,30 @@ export function initDatabase() {
 
   try {
     sqlite.exec(`ALTER TABLE task ADD COLUMN awaiting_user_input_at INTEGER`);
+  } catch {
+    // Column already exists
+  }
+
+  try {
+    sqlite.exec(`ALTER TABLE task ADD COLUMN model_slug TEXT`);
+  } catch {
+    // Column already exists
+  }
+
+  try {
+    sqlite.exec(`ALTER TABLE task ADD COLUMN model_provider TEXT`);
+  } catch {
+    // Column already exists
+  }
+
+  try {
+    sqlite.exec(`ALTER TABLE task ADD COLUMN approval_mode TEXT`);
+  } catch {
+    // Column already exists
+  }
+
+  try {
+    sqlite.exec(`ALTER TABLE task ADD COLUMN last_finish_reason TEXT`);
   } catch {
     // Column already exists
   }

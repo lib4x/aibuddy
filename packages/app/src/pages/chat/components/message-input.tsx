@@ -8,7 +8,6 @@ import { AgentInput, type MentionItem } from "@/components/message/agent-input";
 import { useChannelMembers } from "@/hooks/queries/use-chat";
 import { clientToolConfigs } from "@/tools/client-tool-configs";
 
-import { McpSelector } from "../../task/components/mcp-selector";
 import { useChatContext } from "../chat-context";
 
 // `(start | whitespace) + @ + slug` — picks the first agent mention from the
@@ -93,7 +92,7 @@ export function MessageInput() {
         hitlActive={hitlActive}
         mentionables={mentionables}
         showModelSelector={false}
-        extraTools={<McpSelector />}
+        showMcp
       />
     </div>
   );

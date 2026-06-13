@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
-import type { AdminSchedulesQuery } from "@/contracts/admin.contract";
+import type { AdminSchedulesQuery, AdminTasksQuery } from "@/contracts/admin.contract";
 
 import { useAdminClient } from "../../context/service-context";
 
@@ -326,6 +326,84 @@ export function useAdminForceDisableSchedule() {
     mutationFn: ({ id, reason }: { id: string; reason?: string }) => admin.forceDisableSchedule(id, reason),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["admin", "schedules"] });
+    },
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Tasks (oversight)
+// ---------------------------------------------------------------------------
+
+export function useAdminTasks(params?: AdminTasksQuery) {
+  const admin = useAdminClient();
+  return useQuery({
+    queryKey: ["admin", "tasks", params],
+    queryFn: () => admin.listTasks(params),
+  });
+}
+
+export function useAdminTaskStats() {
+  const admin = useAdminClient();
+  return useQuery({
+    queryKey: ["admin", "tasks", "stats"],
+    queryFn: () => admin.getTaskStats(),
+    refetchInterval: 30_000,
+  });
+}
+
+export function useAdminTaskRunsByDay(days: number) {
+  const admin = useAdminClient();
+  return useQuery({
+    queryKey: ["admin", "tasks", "runsByDay", days],
+    queryFn: () => admin.getTaskRunsByDay(days),
+    refetchInterval: 60_000,
+    // Keep the previous range visible while the new one fetches — avoids the
+    // chart blank-flash + height jump when toggling 7d/14d/30d.
+    placeholderData: (prev) => prev,
+  });
+}
+
+/** Single-task base detail (hero + overview tiles + tab-badge counts). Polls
+ *  every 5s while the task is still active; stops once it lands terminal. */
+export function useAdminTask(id: string) {
+  const admin = useAdminClient();
+  return useQuery({
+    queryKey: ["admin", "tasks", "detail", id],
+    queryFn: () => admin.getTaskDetail(id),
+    refetchInterval: (q) => (q.state.data?.isActive ? 5_000 : false),
+  });
+}
+
+/** Lazy per-step telemetry — only fires when `enabled` (the Steps tab is open).
+ *  `poll` keeps it live (5s) while the tab is open AND the task is still active. */
+export function useAdminTaskSteps(id: string, opts: { enabled: boolean; poll?: boolean }) {
+  const admin = useAdminClient();
+  return useQuery({
+    queryKey: ["admin", "tasks", "steps", id],
+    queryFn: () => admin.getTaskSteps(id),
+    enabled: opts.enabled,
+    refetchInterval: opts.enabled && opts.poll ? 5_000 : false,
+  });
+}
+
+/** Lazy subagent runs — only fires when the Subagents tab is open. */
+export function useAdminTaskSubagents(id: string, opts: { enabled: boolean; poll?: boolean }) {
+  const admin = useAdminClient();
+  return useQuery({
+    queryKey: ["admin", "tasks", "subagents", id],
+    queryFn: () => admin.getTaskSubagents(id),
+    enabled: opts.enabled,
+    refetchInterval: opts.enabled && opts.poll ? 5_000 : false,
+  });
+}
+
+export function useAdminForceAbortTask() {
+  const admin = useAdminClient();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, reason }: { id: string; reason?: string }) => admin.forceAbortTask(id, reason),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["admin", "tasks"] });
     },
   });
 }

@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 
 import { cronToPreset, presetToCron, type CronPreset, type CronPresetData } from "@zapvol/common";
 
+import { formatRelativeTime } from "@/lib/relative-time";
 import { cn } from "@/lib/utils";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -10,7 +11,6 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { usePreviewCron } from "@/hooks/queries/use-schedule";
 
 import { getCronSummary } from "./cron-summary";
-import { formatRelativeTime } from "./relative-time";
 import { TimeField } from "./time-field";
 
 export interface CronPickerValue {

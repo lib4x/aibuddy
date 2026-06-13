@@ -9,6 +9,7 @@
 
 import type { Job } from "bullmq";
 
+import type { JobPayloadMap } from "@zapvol/backend";
 import { createCreditService } from "@zapvol/backend";
 
 import { createLogger } from "@/lib/logger";
@@ -18,12 +19,8 @@ import { createCreditRepository } from "@/repositories/credit-repository";
 const log = createLogger("job:credit");
 const creditService = createCreditService(createCreditRepository(db), log);
 
-export interface CreditConsumePayload {
-  userId: string;
-  taskId: string;
-  messageId: string;
-  totalTokens: number;
-}
+/** Derived from the single source of truth in `@zapvol/backend`'s `JobPayloadMap`. */
+export type CreditConsumePayload = JobPayloadMap["credit.consume"];
 
 export async function processCreditConsume(job: Job<CreditConsumePayload>): Promise<void> {
   const { userId, taskId, messageId, totalTokens } = job.data;

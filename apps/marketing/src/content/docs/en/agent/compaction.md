@@ -69,7 +69,7 @@ table below lays out each role's "reads + writes" — the data flow emerges natu
 | `onToolCallFinish`           | **producer**              | Each tool completion          | `toolMap` (self-check to avoid re-compacting)                                                                                                | In-memory `toolMap` (dedupe SUPERSEDED placeholder + per-tool LLM precompact) + sandbox `{toolCallId}.json` raw backup                          |
 | `stepRunner.apply`           | **producer + consumer**   | Before each LLM call          | In-memory `toolMap` (replay historical tool-compact/drop) + `replacements` pool (produced by buildLoopInput) + messages for token estimation | In-memory `toolMap` (Phase 3 Compact + Phase 5 Drop) + `activatedExtraRounds` counter (Phase 4 Round replace)                                   |
 | `buildLoopInput`             | **pure consumer**         | Once per round startup        | DB `messages` (with boundaries) + DB `compactionMap` + `checkpoint` (`lastStepTotalTokens` + `inProgressRound` + `lastRoundToolMap`)         | (Writes no persisted state) — only produces `modelMessages` + `replacements` pool + `setupDecisions` for finalization                           |
-| `finalizeRound` / `onFinish` | **producer**              | After stream drain each round | `captureCheckpoint()` snapshot (with stepRunner's in-memory state)                                                                           | DB `task.metadata.{lastStepTotalTokens, inProgressRound, lastRoundToolMap}` + DB `compact_boundary` meta msg + enqueue `compaction.summary` job |
+| `finalizeRound` / `onFinish` | **producer**              | After stream drain each round | `afterTurnCheckpoint()` snapshot (with stepRunner's in-memory state)                                                                           | DB `task.metadata.{lastStepTotalTokens, inProgressRound, lastRoundToolMap}` + DB `compact_boundary` meta msg + enqueue `compaction.summary` job |
 | `summarizeRound`             | **producer** (background) | 5-30s after each round end    | Round messages + sandbox tool data                                                                                                           | DB `assistant_message.compression` (`MessageCompaction`) + sandbox `{taskId}.md` complete round dump                                            |
 
 **Key observations**:
@@ -501,7 +501,7 @@ section below is the code-level zoom-in; this section is the overview.
 ```mermaid
 sequenceDiagram
     actor C as caller · task-orchestrator
-    participant R as runAgentLoop
+    participant R as agentLoop
     participant P as buildLoopInput · orchestrator
     participant S as stepRunner
     participant A as agent.stream · AI SDK
@@ -513,7 +513,7 @@ sequenceDiagram
         Note over C,D: ① Round entry
         C->>D: loadAllMessages + compactionMap + task.metadata
         D-->>C: messages (incl. boundary) · checkpoint
-        C->>R: runAgentLoop(messages, checkpoint)
+        C->>R: agentLoop(messages, checkpoint)
         R->>R: seed context.lastStepTotalTokens
         R->>P: buildLoopInput(messages, compactionMap)
         P->>P: splitRoundsAndTail (skip meta role)
@@ -543,7 +543,7 @@ sequenceDiagram
 
     rect rgba(52, 211, 153, 0.18)
         Note over R,D: ③ Round end
-        R->>R: captureCheckpoint · buildNewBoundary
+        R->>R: afterTurnCheckpoint · buildNewBoundary
         R->>F: finalizeRound(aiMessage, newBoundary, inProgressRound)
         F->>D: upsertAssistantMessage → task_message (assistant)
         F->>D: appendCompactBoundary (if newBoundary non-null)
@@ -567,11 +567,11 @@ In chronological order:
 | #    | When                                                                | To                                                             | Content                                                                                        | Lifetime                                                |
 | ---- | ------------------------------------------------------------------- | -------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- | ------------------------------------------------------- |
 | 1    | Round start offload-tail (user-input)                               | Sandbox `{OFFLOAD_DIR_TOOL}/{taskId}/user-input-{partKey}.txt` | User's oversized text                                                                          | Task lifetime                                           |
-| 1.5  | Step dedupe (onToolCallFinish entry)                                | `stepRunner.toolMap` (memory, **mutates existing entry**)      | Older same-resourceKey entry's `output` replaced with SUPERSEDED placeholder (input preserved) | Current runAgentLoop loop                               |
-| 2    | Step precompact sync (onToolCallFinish)                             | `stepRunner.toolMap` (memory)                                  | Compacted ToolUIPart                                                                           | Current runAgentLoop loop                               |
+| 1.5  | Step dedupe (onToolCallFinish entry)                                | `stepRunner.toolMap` (memory, **mutates existing entry**)      | Older same-resourceKey entry's `output` replaced with SUPERSEDED placeholder (input preserved) | Current agentLoop loop                               |
+| 2    | Step precompact sync (onToolCallFinish)                             | `stepRunner.toolMap` (memory)                                  | Compacted ToolUIPart                                                                           | Current agentLoop loop                               |
 | 3    | Step precompact async (onToolCallFinish)                            | Sandbox `{OFFLOAD_DIR_TOOL}/{taskId}/{toolCallId}.json`        | Raw tool input/output                                                                          | Task lifetime                                           |
-| 4    | Step replace (stepRunner.apply)                                     | `roundCompaction.appliedCount` (memory)                        | Counter increment                                                                              | Current runAgentLoop loop                               |
-| 5    | Step drop (stepRunner.apply)                                        | `stepRunner.toolMap` (memory)                                  | Placeholder ToolPart                                                                           | Current runAgentLoop loop                               |
+| 4    | Step replace (stepRunner.apply)                                     | `roundCompaction.appliedCount` (memory)                        | Counter increment                                                                              | Current agentLoop loop                               |
+| 5    | Step drop (stepRunner.apply)                                        | `stepRunner.toolMap` (memory)                                  | Placeholder ToolPart                                                                           | Current agentLoop loop                               |
 | 6    | Step onStepFinish                                                   | `context.lastStepTotalTokens` (memory, overwrite)              | Step's measured `usage.totalTokens`                                                            | Current round                                           |
 | 7    | Round end upsertAssistantMessage                                    | DB `task_message` (role=assistant)                             | `parts` + `metadata` + `totalUsage`                                                            | Persistent                                              |
 | 8    | Round end appendCompactBoundary (if new)                            | DB `task_message` (role=meta)                                  | `CompactBoundaryMetadata` (accumulated rounds[] + triggeredBy + preTokens)                     | Persistent                                              |
@@ -589,7 +589,7 @@ How these persisted artifacts are consumed at the next round's start:
 | ---------------------------------------------------------------- | --------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
 | `task_message` role=meta (boundary)                              | `buildLoopInput` → `findLastBoundary`                                 | Derives prefix shape (assistantId → status lookup)                                             |
 | `task_message.compression` (per assistant row) → `compactionMap` | `buildLoopInput` → `buildResult`                                      | Use RoundSummary text to replace raw assistant                                                 |
-| `task.metadata.lastStepTotalTokens`                              | `runAgentLoop` → seed `context.lastStepTotalTokens`                   | One of two anchors for next round's `inputTokens` estimation (carries system + tools overhead) |
+| `task.metadata.lastStepTotalTokens`                              | `agentLoop` → seed `context.lastStepTotalTokens`                   | One of two anchors for next round's `inputTokens` estimation (carries system + tools overhead) |
 | `task.metadata.inProgressRound`                                  | `createStepRunner` (`inProgressSeed` param, highest priority)         | HITL resume rebuilds toolMap + appliedCount (within-round continuity)                          |
 | `task.metadata.lastRoundToolMap`                                 | `buildLoopInput` applies to prefix + `createStepRunner` seed (Path A) | Cross-round tool compact carryover: race fallback when previous round summary isn't ready      |
 | Sandbox `{toolCallId}.json` / `{taskId}.md`                      | Agent's own `read_file` tool calls                                    | Recover dropped or summarized originals                                                        |
@@ -962,7 +962,7 @@ Persistence consolidates at natural round completion or HITL pause.
      stepRunner.activatedReplacements ← [r1, r2, ...]
               │
               ▼  round end
-   captureCheckpoint → buildNewBoundary:
+   afterTurnCheckpoint → buildNewBoundary:
      concatenate dropped(setup) + summarized(setup) + activated(step time)
      if currentCount > prevCount → newBoundary
               │
@@ -1055,7 +1055,7 @@ double breakpoint.
 
 HITL tools (`ask_user_question`, `confirm`, etc.) have no `execute`; the tool stops at `state="input-available"`.
 `agent.stream` ends naturally; the task enters `awaitingUserInputAt`. After the user responds,
-`chat-service.applyToolOutput` mutates A_n.tool in place, then a fresh `runAgentLoop` invocation runs.
+`chat-service.applyToolOutput` mutates A_n.tool in place, then a fresh `agentLoop` invocation runs.
 
 A single round can span multiple `agent.stream()` loops — each HITL pause is a boundary.
 
@@ -1070,7 +1070,7 @@ A single round can span multiple `agent.stream()` loops — each HITL pause is a
    write inProgressRound to DB     clear inProgressRound
    skip enqueue round summary      enqueue summarizeRound
               │                       │
-   wait for user → new runAgentLoop  next round
+   wait for user → new agentLoop  next round
               ↓
    Loop K+1 start:
    inProgressRound seeds stepRunner closure
@@ -1216,7 +1216,7 @@ Reorganized by "object × stage × action" — the directory path itself encodes
 │   └── offload-tail.ts     # offloadHugeUserTexts (huge user text part → sandbox file)
 │
 └── utils/
-    ├── format.ts           # wrapTaskReminder + frameworkSummaryPreamble
+    ├── format.ts           # frameworkSummaryPreamble + isFrameworkSummaryText
     ├── llm.ts              # tryStructuredWithFallback
     ├── messages.ts         # toModelMessages + mergeConsecutiveSameRole + estimateTokens
     ├── model-to-ui.ts      # ModelMessage → UIMessage reverse conversion

@@ -2,7 +2,7 @@
  * Team Execution Service — manages concurrent member agent streams.
  *
  * Completely independent of TaskOrchestrator. Reuses only the low-level
- * primitives: runAgentLoop, ZapvolContext. Member sandbox is the SAME
+ * primitives: agentLoop, ZapvolContext. Member sandbox is the SAME
  * sandbox as Lead's — see buildMemberContext for the path-coordinate
  * unification rationale.
  *
@@ -23,9 +23,8 @@ import { DataPartEvent, TEAM_ROLE_LEAD } from "@zapvol/common";
 import type { TeamMember, TeamMemberMessageTrigger } from "@zapvol/common";
 import { TEAM_MEMBER_EXCLUDED_TOOLS } from "@zapvol/common/ai/constants";
 
-import { buildKickoffMessage } from "../../agent/build-kickoff-message";
+import { buildKickoffMessage, runAgentLoop } from "../../agent/agent-loop";
 import { zapvolContextSchema, type ZapvolContext } from "../../agent/context";
-import { runAgentLoop } from "../../agent/run-agent-loop";
 import type { SubagentDefinition } from "../../agent/types";
 import { createInMemoryLocker, type Locker } from "../../infra/locker";
 import { noopLogger, type Logger } from "../../logger";
@@ -272,7 +271,7 @@ export function createTeamExecutionService(deps: TeamExecutionDeps) {
    * The identity block runs every step so the model can't forget — tests showed
    * static-system-prompt-only members lose teamId by ~5 steps in.
    *
-   * 通过 `memberContext.addReminder()` 写入 reminder,runAgentLoop 的 compaction prepareStep 自动
+   * 通过 `memberContext.addReminder()` 写入 reminder,agentLoop 的 compaction prepareStep 自动
    * 在 cache control 之后追加。不直接改 messages —— 那是 compaction 的 owner。
    */
   function buildMemberBeforeStep(
@@ -511,12 +510,11 @@ export function createTeamExecutionService(deps: TeamExecutionDeps) {
       const leadId = allMembers.find((m) => m.role === TEAM_ROLE_LEAD)?.id;
       rt.pushEvent({ teamId, type: "member", memberId: member.id, memberState: { status: "idle" } });
 
-      // 切到 runAgentLoop 获得三层 compaction —— team-member 是长 turn(maxSteps × 3),
+      // 切到 agentLoop 获得三层 compaction —— team-member 是长 turn(maxSteps × 3),
       // 上下文窗口 OOM 风险更高。
       //
-      // GC 纪律:只解构 agentStream;`stepUsages` / `captureCheckpoint` 不绑到任何局部,
-      // 出 runAgentLoop 即不可达。team-member 不需要 checkpoint —— team RT 状态由
-      // TeamCoordinator (DB) 管,不走 turn-level checkpoint。
+      // GC 纪律:只解构 agentStream;`stepUsages` 不绑到任何局部,出 agentLoop 即不可达。
+      // team-member 无 turn-level checkpoint —— team RT 状态由 TeamCoordinator (DB) 管。
       // Team members do NOT inherit subagent stopConditions (which typically
       // include stopOnComplete). For team usage `complete` notifies the coordinator
       // but does NOT terminate the stream — the member may continue working on
@@ -535,7 +533,7 @@ export function createTeamExecutionService(deps: TeamExecutionDeps) {
           compactionModelId: rt.def.compactionModelId,
           compactionFallbackModelId: rt.def.compactionFallbackModelId,
         },
-        messages: [buildKickoffMessage({ id: rt.spawnToolCallId, text: initialPrompt, modelId: rt.def.modelId })],
+        messages: [buildKickoffMessage({ id: rt.spawnToolCallId, text: initialPrompt })],
         extraInstructions: rt.def.instructions,
         abortSignal: abortController.signal,
         logger: noopLogger,

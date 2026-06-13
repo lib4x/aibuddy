@@ -1,5 +1,5 @@
 import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
-import { CornerDownLeft, Sparkles } from "lucide-react";
+import { Box } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import type { Skill } from "@zapvol/common";
@@ -8,56 +8,24 @@ import { cn } from "@/lib/utils";
 import { useAvailableSkills } from "@/hooks/queries/use-skill";
 
 // ─────────────────────────────────────────────
-// Filtering — replicates `rankSkills` from v1's skill-slash-picker.
-// Kept inline to honour the "zero modification of existing v1 code" rule;
-// migrate to a shared util only if a third consumer appears.
+// Filtering — no query shows the full alphabetical list (scrollable); a query
+// ranks exact > prefix > contains. Matches the reference picker (image 1).
 // ─────────────────────────────────────────────
 
 function rankSkills(skills: readonly Skill[], query: string): Skill[] {
-  if (!query) return skills.slice(0, 8);
+  const sorted = [...skills].sort((a, b) => a.name.localeCompare(b.name));
+  if (!query) return sorted;
   const q = query.toLowerCase();
   const exact: Skill[] = [];
   const prefix: Skill[] = [];
   const contains: Skill[] = [];
-  for (const s of skills) {
+  for (const s of sorted) {
     const n = s.name.toLowerCase();
     if (n === q) exact.push(s);
     else if (n.startsWith(q)) prefix.push(s);
     else if (n.includes(q)) contains.push(s);
   }
-  return [...exact, ...prefix, ...contains].slice(0, 8);
-}
-
-// ─────────────────────────────────────────────
-// Inline pieces — kept close to the popup since they have no other consumer
-// ─────────────────────────────────────────────
-
-function Kbd({ children, className }: { children: React.ReactNode; className?: string }) {
-  return (
-    <kbd
-      className={cn(
-        "border-border/60 bg-background/40 text-muted-foreground inline-flex h-[18px] min-w-[18px] items-center justify-center",
-        "text-2xs rounded-[3px] border px-1 font-mono leading-none",
-        className,
-      )}
-    >
-      {children}
-    </kbd>
-  );
-}
-
-function SourcePill({ source }: { source: Skill["source"] }) {
-  if (source === "system") return null;
-  return (
-    <span
-      className={cn(
-        "text-2xs shrink-0 rounded-[3px] px-1 py-px font-mono leading-none uppercase",
-        source === "user" ? "bg-amber-500/10 text-amber-600 dark:text-amber-400" : "bg-violet-500/10 text-violet-500",
-      )}
-    >
-      {source}
-    </span>
-  );
+  return [...exact, ...prefix, ...contains];
 }
 
 // ─────────────────────────────────────────────
@@ -78,8 +46,9 @@ export interface SkillSuggestionPopupProps {
 
 export const SkillSuggestionPopup = forwardRef<SkillSuggestionPopupRef, SkillSuggestionPopupProps>(
   function SkillSuggestionPopup({ query, onCommand }, ref) {
-    const { t } = useTranslation("task");
+    const { t, i18n } = useTranslation("task");
     const { list: skills } = useAvailableSkills();
+    const isZh = i18n.language.startsWith("zh");
 
     const matches = useMemo(() => rankSkills(skills, query), [skills, query]);
 
@@ -98,9 +67,8 @@ export const SkillSuggestionPopup = forwardRef<SkillSuggestionPopupRef, SkillSug
       (list.children[highlight] as HTMLElement | undefined)?.scrollIntoView({ block: "nearest" });
     }, [highlight]);
 
-    // Imperative handle for suggestion onKeyDown — TipTap suggestion plugin
-    // forwards editor keystrokes here so the popup can claim Arrow/Enter
-    // without us needing a document-level capture listener.
+    // Imperative handle for suggestion onKeyDown — TipTap forwards editor
+    // keystrokes here so the popup can claim Arrow/Enter.
     useImperativeHandle(
       ref,
       () => ({
@@ -118,11 +86,6 @@ export const SkillSuggestionPopup = forwardRef<SkillSuggestionPopupRef, SkillSug
             onCommand(picked.name);
             return true;
           }
-          if (event.key === "Escape") {
-            // Suggestion plugin closes itself on Escape; return false so the
-            // editor still sees the key (it'll just clear the `/` query).
-            return false;
-          }
           return false;
         },
       }),
@@ -134,37 +97,24 @@ export const SkillSuggestionPopup = forwardRef<SkillSuggestionPopupRef, SkillSug
     return (
       <div
         className={cn(
-          "border-primary/10 bg-popover text-popover-foreground w-72 max-w-[calc(100vw-2rem)]",
-          "overflow-hidden rounded-md border p-0 shadow-lg",
+          "bg-popover text-popover-foreground w-[34rem] max-w-[calc(100vw-2rem)]",
+          "overflow-hidden rounded-xl border shadow-lg",
         )}
       >
-        <div className="border-primary/8 bg-background/60 flex items-center gap-2 border-b px-3 py-2.5">
-          <Sparkles className="text-primary/70 size-3.5 shrink-0" aria-hidden />
-          <span className="text-muted-foreground/90 text-2xs font-medium tracking-[0.08em] uppercase">
-            {t("input.skillPicker.title")}
-          </span>
-          {matches.length > 0 && (
-            <span className="text-muted-foreground/60 text-2xs ml-auto tabular-nums">
-              {hasQuery
-                ? t("input.skillPicker.matchCount", { count: matches.length })
-                : t("input.skillPicker.totalCount", { count: matches.length })}
-            </span>
-          )}
-        </div>
+        <div className="text-muted-foreground px-3 pt-3 pb-1 text-sm">{t("input.skillPicker.title")}</div>
 
         {matches.length === 0 ? (
           <div className="px-3 py-3 text-xs">
             <div className="text-muted-foreground">
               {hasQuery ? t("input.skillPicker.noMatch", { query: `/${query}` }) : t("input.skillPicker.empty")}
             </div>
-            <div className="text-muted-foreground/60 mt-0.5 text-xs">{t("input.skillPicker.hint")}</div>
           </div>
         ) : (
           <ul
             ref={listRef}
             role="listbox"
             aria-label={t("input.skillPicker.title")}
-            className="max-h-64 overflow-y-auto py-1"
+            className="max-h-80 overflow-y-auto p-1"
           >
             {matches.map((s, i) => {
               const selected = i === highlight;
@@ -174,62 +124,27 @@ export const SkillSuggestionPopup = forwardRef<SkillSuggestionPopupRef, SkillSug
                   role="option"
                   aria-selected={selected}
                   onMouseEnter={() => setHighlight(i)}
-                  // Use onMouseDown so we commit BEFORE the editor blurs —
-                  // onClick fires after the row receives focus, which can
-                  // dismiss the suggestion plugin prematurely.
+                  // onMouseDown so we commit BEFORE the editor blurs.
                   onMouseDown={(e) => {
                     e.preventDefault();
                     onCommand(s.name);
                   }}
                   className={cn(
-                    "group flex cursor-pointer items-center gap-3 px-3 py-2 transition-colors",
-                    selected
-                      ? "bg-primary/8 text-foreground"
-                      : "text-foreground/85 hover:bg-primary/5 hover:text-foreground",
+                    "flex cursor-pointer items-center gap-3 rounded-lg px-3 py-2 transition-colors",
+                    selected ? "bg-muted" : "hover:bg-muted/60",
                   )}
                 >
-                  <div className="flex min-w-0 flex-1 items-baseline gap-2">
-                    <span
-                      className={cn(
-                        "shrink-0 font-mono text-sm tabular-nums transition-colors",
-                        selected ? "text-primary" : "text-primary/75",
-                      )}
-                    >
-                      /{s.name}
-                    </span>
-                    <span className="text-muted-foreground/80 line-clamp-1 text-xs">{s.description}</span>
-                  </div>
-
-                  {selected ? (
-                    <Kbd className="bg-primary/10 border-primary/25 text-primary/80 shrink-0">
-                      <CornerDownLeft className="size-2.5" />
-                    </Kbd>
-                  ) : (
-                    <SourcePill source={s.source} />
-                  )}
+                  <Box className="text-muted-foreground size-4 shrink-0" aria-hidden />
+                  <span className="text-foreground shrink-0 text-sm font-medium">{s.name}</span>
+                  <span className="text-muted-foreground min-w-0 flex-1 truncate text-sm">{s.description}</span>
+                  <span className="text-muted-foreground/70 shrink-0 text-xs">
+                    {t(`input.skillPicker.source.${s.source}`, { defaultValue: s.source })}
+                  </span>
                 </li>
               );
             })}
           </ul>
         )}
-
-        <div className="border-primary/10 text-muted-foreground/70 bg-background/40 text-2xs flex items-center gap-3.5 border-t px-3 py-2">
-          <span className="flex items-center gap-1">
-            <Kbd>↑</Kbd>
-            <Kbd>↓</Kbd>
-            <span>{t("input.skillPicker.kbd.navigate")}</span>
-          </span>
-          <span className="flex items-center gap-1">
-            <Kbd>
-              <CornerDownLeft className="size-3" />
-            </Kbd>
-            <span>{t("input.skillPicker.kbd.select")}</span>
-          </span>
-          <span className="flex items-center gap-1">
-            <Kbd>esc</Kbd>
-            <span>{t("input.skillPicker.kbd.cancel")}</span>
-          </span>
-        </div>
       </div>
     );
   },

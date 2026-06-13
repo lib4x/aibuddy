@@ -282,6 +282,18 @@ export interface TeamMemberMessageParts {
   finishReason: TeamMemberMessageFinishReason;
 }
 
+/**
+ * Per-member cumulative usage rollup — summed across ALL of a member's runs
+ * (not just the capped parts list), so token / step totals are exact. Surfaced
+ * in the roster's right-side overview. Kept separate from TeamMember (the DB
+ * entity) since usage is derived from team_member_message rows, not a column.
+ */
+export interface TeamMemberUsage {
+  memberId: string;
+  totalTokens: number;
+  stepCount: number;
+}
+
 export interface TeamSnapshot {
   team: Team;
   members: TeamMember[];
@@ -293,4 +305,6 @@ export interface TeamSnapshot {
    * whose members haven't ended any stream yet (in that case use WS).
    */
   memberMessages: TeamMemberMessageParts[];
+  /** Per-member cumulative token / step usage (exact — summed over all runs). */
+  memberUsage: TeamMemberUsage[];
 }

@@ -27,7 +27,7 @@ Orchestrator source: `apps/server/src/services/task-loop-input.ts`. Desktop has 
 ![Architecture Boundary](/docs/images/task-orchestration-boundary.svg)
 
 The orchestrator never touches LLM mechanics. It assembles the `ZapvolContext`, injects dependencies, hands control to
-`runAgentStream`, and persists the result. Everything inside the agent stream is documented separately in
+`runAgentLoop`, and persists the result. Everything inside the agent stream is documented separately in
 [Agent Engine](/docs/en/agent/agent-engine) and its subsystem pages.
 
 ---
@@ -57,8 +57,8 @@ inline in the message stream — see [compaction](/docs/en/agent/compaction)):
 - `inProgressRound?` — `{ toolCompactions, activatedExtraRounds }` — present only during HITL pause to preserve
   in-progress tool-map and Cr activation count across loop boundaries. Cleared on natural round completion.
 
-**Lifecycle**: at stream `onFinish`, `captureCheckpoint()` produces a snapshot containing `inProgressRound` (always) and
-`newBoundary` (when the round added new compactions vs the previous boundary). `finalizeRound` then writes
+**Lifecycle**: at stream `onFinish`, `afterTurnCheckpoint()` produces a snapshot containing `inProgressRound` (always)
+and `newBoundary` (when the round added new compactions vs the previous boundary). `finalizeRound` then writes
 `lastStepTotalTokens` + `inProgressRound` into `task.metadata` and appends a new `compact_boundary` meta message into
 `task_message` when `newBoundary` is non-null. The next round's `loadTaskData` reconstructs the checkpoint from
 `task.metadata`; `buildLoopInput` derives prefix shape by scanning the message stream backward for the most recent
@@ -72,7 +72,7 @@ The sole communication channel between `createUIMessageStream`'s `execute` / `on
 - `resolvedModelId` / `compactionDeps` / `context` — produced by execute, consumed by onFinish (`compactionDeps` for
   background jobs only)
 - `stepUsages` — per-step token usage, accumulated during execute, persisted in onFinish
-- `captureCheckpoint` — method reference (not the full `runResult`), called once then cleared in onFinish
+- `afterTurnCheckpoint` — method reference (not the full `runResult`), called once then cleared in onFinish
 - `error` — written by onError, read by onFinish
 
 **Why it exists**: Vercel AI SDK's `createUIMessageStream` is callback-driven with no return-value passing between
@@ -143,7 +143,7 @@ Produces everything the agent stream will need.
 2. **Build `CompactionCheckpoint`** — encapsulated inside `loadTaskData`. Four fields that must move together (context
    tokens + round/tool/stage compaction indices). First-round tasks use the frozen `EMPTY_COMPACTION_CHECKPOINT`
    constant.
-3. **Create root sandbox** — `new NodeSandbox(taskId)`, kept as a local (not on session).
+3. **Create root sandbox** — `createSandbox({ id: taskId })`, kept as a local (not on session).
 4. **Initialise `ExecutionSession`** — minimal fields: `abortController`, `streamStartedAt`, empty `stepUsages`. No
    sandbox, no runResult, no captured state yet.
 
@@ -169,15 +169,15 @@ environment and hands control to the agent engine.
 5. **Build compaction deps** — `createCompactionDeps` for background job use (the engine builds its own internally).
 6. **Stand up memory sandbox** — persistent cross-session `NodeSandbox` + load memory index.
 7. **Connect MCP** — `connectMcpTools(userId, taskId)`.
-8. **Run agent stream** — `runAgentStream(params)` with flat compaction config (`contextWindow`, `compactionModelId`).
-   Store only `captureCheckpoint` on session (not the full `runResult`).
+8. **Run agent stream** — `runAgentLoop(params)` with flat compaction config (`contextWindow`, `compactionModelId`).
+   Store only `afterTurnCheckpoint` on session (not the full `runResult`).
 9. **Merge into writer** — `writer.merge(toUIMessageStream(...))`. SSE bytes start flowing to the client.
 
 Hand-off to phase ④ (after the SSE stream fully drains, `onFinish` fires):
 
 - **`ZapvolContext` populated** — per-call runtime environment bundling writer, sandbox, memory, subagent definitions,
   team identity, todos, and reminders
-- **`session.captureCheckpoint` set** — a method reference (not the full `runResult`) that snapshots the three-layer
+- **`session.afterTurnCheckpoint` set** — a method reference (not the full `runResult`) that snapshots the three-layer
   compaction indices
 - **`session.stepUsages` accumulated** — per-step token usage data
 
@@ -231,8 +231,8 @@ Only the outermost framing differs. See
 
 1. **`taskService.abort`** — ownership check + `isActive=false`. Throws on unauthorized access, so an attacker cannot
    enumerate taskIds to cancel other users' runs.
-2. **`abortManager.abort(taskId)`** — fires the `AbortSignal` threaded into `runAgentStream`. The agent interrupts at
-   its next await point (mid-LLM call, mid-tool execution).
+2. **`abortManager.abort(taskId)`** — fires the `AbortSignal` threaded into `runAgentLoop`. The agent interrupts at its
+   next await point (mid-LLM call, mid-tool execution).
 
 Ownership check runs first on purpose: an unauthorized caller never reaches step 2.
 
@@ -250,7 +250,7 @@ Each node listed by phase: when it appears, who consumes it, when it is released
 #### Message data (`uiMessages` + `compactionMap`)
 
 - **② Born** — `loadTaskData` loads from DB
-- **③ Used** — as `runAgentStream` input
+- **③ Used** — as `runAgentLoop` input
 - **④ Used** — derives `oldAssistantMessage` merging on resume
 - **④ Released** — unreferenced once finalize returns
 - **Role** — conversation history the agent reasons over + restorable compaction artifacts
@@ -258,8 +258,8 @@ Each node listed by phase: when it appears, who consumes it, when it is released
 #### `CompactionCheckpoint`
 
 - **② Loaded** — `loadTaskData` reconstructs from DB; first-round uses `EMPTY_COMPACTION_CHECKPOINT`
-- **③ Input** — passed as `checkpoint` to `runAgentStream`, consumed exactly once
-- **④ Captured** — `captureCheckpoint()` snapshots 3 indices, orchestrator adds `lastStepTotalTokens`
+- **③ Input** — passed as `checkpoint` to `runAgentLoop`, consumed exactly once
+- **④ Captured** — `afterTurnCheckpoint()` snapshots 3 indices, orchestrator adds `lastStepTotalTokens`
 - **④ Persisted** — `finalizeRound` writes atomically to `TaskMetadata`, becomes next round's input
 - **Role** — compression save point, passed across rounds to ensure each starts from the correct state
 
@@ -267,7 +267,7 @@ Each node listed by phase: when it appears, who consumes it, when it is released
 
 - **② Born** — empty fields (`abortController`, `streamStartedAt`, empty `stepUsages`)
 - **③ Populated** — writes `resolvedModelId`, `compactionDeps` (for background jobs), `context`, `stepUsages`,
-  `captureCheckpoint`
+  `afterTurnCheckpoint`
 - **③ Written** — `onError` writes `error`
 - **④ Read** — `finalizeExecution` consumes all fields
 - **⑤ Released** — unreachable once `onFinish` returns
@@ -275,7 +275,7 @@ Each node listed by phase: when it appears, who consumes it, when it is released
 
 #### `sandbox` (task)
 
-- **② Born** — local `const sandbox = new NodeSandbox(taskId)`, **not** a session field
+- **② Born** — local `const sandbox = createSandbox({ id: taskId })`, **not** a session field
 - **③ Used** — passed into `ZapvolContext`, `buildAgentSetup`, `createCompactionDeps`; engine derives its own storage
   from `context.sandbox`
 - **③ Released** — orchestrator drops reference; still reachable via `context.sandbox` for agent stream and background
@@ -293,7 +293,7 @@ Each node listed by phase: when it appears, who consumes it, when it is released
 #### `memorySandbox` + `compactionDeps`
 
 - **③ Born** — created during setup
-- **③ Used** — `memorySandbox` consumed by `runAgentStream` (via context); `compactionDeps` stored on session for
+- **③ Used** — `memorySandbox` consumed by `runAgentLoop` (via context); `compactionDeps` stored on session for
   background jobs (the engine builds its own internally from flat params)
 - **④ Used** — consumed by `memory.extract` and `compaction.summary` background jobs
 - **Released after last background job resolves**
@@ -302,20 +302,20 @@ Each node listed by phase: when it appears, who consumes it, when it is released
 
 #### `runResult` / agent stream / step compactor
 
-- **③ Born** — returned from `runAgentStream`
+- **③ Born** — returned from `runAgentLoop`
 - **③ Used** — stream merged into writer, drains gradually
-- **④ Snapshot** — `captureCheckpoint()` snapshots compactor end-state
-- **④ Released** — the moment `session.captureCheckpoint = undefined` runs
+- **④ Snapshot** — `afterTurnCheckpoint()` snapshots compactor end-state
+- **④ Released** — the moment `session.afterTurnCheckpoint = undefined` runs
 - **Role** — heaviest streaming object graph (stream buffers, compactor state, round fallbacks). Snapshot-and-release
   pattern is the key to bounded GC
 
-#### `captureCheckpoint` accessor
+#### `afterTurnCheckpoint` accessor
 
-- **③ Born** — `session.captureCheckpoint = runResult.captureCheckpoint`
+- **③ Born** — `session.afterTurnCheckpoint = runResult.afterTurnCheckpoint`
 - **④ Used** — called exactly once
 - **④ Released** — cleared to `undefined` immediately after calling
 - **Role** — a method reference, not the full `runResult`. Dropping it releases the entire streaming object graph. Built
-  via module-level `createCheckpointCapture`, whose closure cannot reach `runAgentStream`'s locals
+  via module-level `createAfterTurnCheckpoint`, whose closure cannot reach `runAgentLoop`'s locals
 
 #### Background jobs (×4)
 
@@ -346,11 +346,11 @@ Each node listed by phase: when it appears, who consumes it, when it is released
 Three patterns keep the per-request object graph small enough to GC promptly. Core principle: **physically isolate the
 capture scope of long-lived closures**.
 
-| Pattern                                              | Where it applies                                | Effect                                                                      |
-| ---------------------------------------------------- | ----------------------------------------------- | --------------------------------------------------------------------------- |
-| Keep `ExecutionSession` fields minimal               | Session shape                                   | Anything not read in `onFinish` stays a local in `execute` (`sandbox`)      |
-| Snapshot live state once, drop the accessor          | `captureCheckpoint` in phase ④                  | Releases the entire `runResult` + stream + compactor chain at phase ④ start |
-| Build long-lived closures via module-level factories | `emitTitleWhenReady`, `createCheckpointCapture` | Closure scope can't reach the enclosing function's locals                   |
+| Pattern                                              | Where it applies                                  | Effect                                                                      |
+| ---------------------------------------------------- | ------------------------------------------------- | --------------------------------------------------------------------------- |
+| Keep `ExecutionSession` fields minimal               | Session shape                                     | Anything not read in `onFinish` stays a local in `execute` (`sandbox`)      |
+| Snapshot live state once, drop the accessor          | `afterTurnCheckpoint` in phase ④                  | Releases the entire `runResult` + stream + compactor chain at phase ④ start |
+| Build long-lived closures via module-level factories | `emitTitleWhenReady`, `createAfterTurnCheckpoint` | Closure scope can't reach the enclosing function's locals                   |
 
 Under inline-mode job queues (desktop, dev fallback), the combination means: once the stream ends and background-job
 closures are enqueued referencing only the specific fields they need, `ExecutionSession` becomes unreachable the moment

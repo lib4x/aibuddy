@@ -11,8 +11,9 @@ export type {
   NodeSandboxConfig,
 } from "./interfaces";
 
-// Node adapter
-export { NodeSandbox } from "./node/node-sandbox";
+// Factory — the only supported construction path (dispatches on SANDBOX_TYPE)
+export { createSandbox } from "./factory";
+export type { CreateSandboxOptions } from "./factory";
 
 // Scoped wrapper (used by task tool for subagent isolation — chroot semantics)
 export { createScopedSandbox } from "./scoped-sandbox";

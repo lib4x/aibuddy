@@ -120,7 +120,7 @@
   <text x="480" y="334" text-anchor="middle" dominant-baseline="central" font-size="9" class="text-secondary">单数字 · 每轮覆盖</text>
 
   <rect x="630" y="284" width="290" height="64" rx="8" class="box-neutral"/>
-  <text x="646" y="302" dominant-baseline="central" font-size="11" font-weight="700" class="text-primary">runAgentLoop 入口 seed:</text>
+  <text x="646" y="302" dominant-baseline="central" font-size="11" font-weight="700" class="text-primary">agentLoop 入口 seed:</text>
   <text x="646" y="321" dominant-baseline="central" font-size="9" class="text-secondary">context.lastStepTotalTokens = checkpoint.…</text>
   <text x="646" y="336" dominant-baseline="central" font-size="9" class="text-secondary">→ 下轮 inputTokens 估算锚点</text>
 

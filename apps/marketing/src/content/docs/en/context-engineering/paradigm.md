@@ -5,7 +5,7 @@ description:
   can replicate — a 10-step design method distilled from the case, then the lift from monolithic prompt to composed
   architecture. **Same invariants, different assembly.**
 lang: en
-order: 8
+order: 9
 ---
 
 ## From Observation to Action

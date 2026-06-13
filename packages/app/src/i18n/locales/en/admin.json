@@ -8,6 +8,7 @@
     "skills": "Skills",
     "tiers": "Tiers",
     "schedules": "Schedules",
+    "tasks": "Tasks",
     "projects": "Projects",
     "tableUsers": "Table Users",
     "tableCourses": "Table Courses",
@@ -108,6 +109,109 @@
     "chart": {
       "title": "Fires by day",
       "subtitle": "{{success}} success · {{failed}} failed · {{skipped}} skipped",
+      "range": "{{days}}d"
+    }
+  },
+  "pagination": {
+    "show": "Show",
+    "entries": "entries",
+    "summary": "{{start}}–{{end}} of {{total}}"
+  },
+  "tasks": {
+    "searchPlaceholder": "Search by title...",
+    "empty": "No tasks match the current filter.",
+    "untitled": "Untitled task",
+    "forceAbortShort": "Force abort",
+    "filter": {
+      "all": "All",
+      "running": "Running",
+      "awaiting": "Awaiting input",
+      "failed": "Failed",
+      "scheduled": "Scheduled"
+    },
+    "stats": {
+      "total": "Total",
+      "running": "Running",
+      "awaitingInput": "Awaiting input",
+      "failed24h": "Failed (24h)",
+      "scheduled": "Scheduled",
+      "tokens24h": "Tokens (24h)"
+    },
+    "status": {
+      "running": "Running",
+      "awaiting_input": "Awaiting input",
+      "completed": "Completed",
+      "failed": "Failed",
+      "aborted": "Aborted"
+    },
+    "col": {
+      "title": "Title",
+      "user": "Owner",
+      "status": "Status",
+      "model": "Model",
+      "tokens": "Tokens",
+      "messages": "Messages",
+      "updated": "Updated"
+    },
+    "forceAbort": {
+      "title": "Force-abort task",
+      "description": "Stop \"{{name}}\" immediately. The running turn is aborted and the owner is notified.",
+      "owner": "Owner",
+      "reasonPlaceholder": "Optional reason — recorded in the audit log.",
+      "cancel": "Cancel",
+      "confirm": "Force abort"
+    },
+    "approval": {
+      "ask": "Ask",
+      "auto": "Auto",
+      "full": "Full access"
+    },
+    "detail": {
+      "loading": "Loading…",
+      "notFound": "Task not found",
+      "back": "Back",
+      "copyId": "Copy ID",
+      "createdAt": "created {{time}}",
+      "updatedAt": "updated {{time}}",
+      "scheduled": "Scheduled",
+      "derived": "{{duration}} · {{steps}} model steps · ~{{avg}} tok/step avg · {{cacheHit}}% cache hit",
+      "tabs": {
+        "overview": "Overview",
+        "steps": "Steps",
+        "subagents": "Subagents"
+      },
+      "tiles": {
+        "total": "Total",
+        "input": "Input",
+        "output": "Output",
+        "cached": "Cached",
+        "reasoning": "Reasoning",
+        "messages": "Messages"
+      },
+      "steps": {
+        "empty": "No step telemetry recorded for this task yet.",
+        "summary": "{{steps}} model steps · {{duration}} total",
+        "cacheHint": "cache read / write tokens",
+        "col": {
+          "step": "#",
+          "finish": "Finish",
+          "cache": "Cache",
+          "tools": "Tools",
+          "estErr": "Est. err",
+          "duration": "Duration"
+        }
+      },
+      "subagents": {
+        "empty": "This task spawned no subagents.",
+        "type": "Type",
+        "steps": "Steps",
+        "status": "Status",
+        "duration": "Duration"
+      }
+    },
+    "chart": {
+      "title": "Tasks created by day",
+      "subtitle": "{{completed}} completed · {{failed}} failed · {{active}} active",
       "range": "{{days}}d"
     }
   },

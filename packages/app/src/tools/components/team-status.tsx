@@ -66,6 +66,7 @@ export function TeamStatusInline({ part }: ToolInlineComponentProps) {
   return (
     <ToolCompactRow
       part={part}
+      borderless
       icon={<Activity className="size-3.5" />}
       iconColor="text-muted-foreground"
       primary={isLoading ? t("checkingStatus") : t("statusRefreshed")}

@@ -22,7 +22,7 @@ import {
   type RefObject,
 } from "react";
 import type { ChatStatus, FileUIPart, SourceDocumentUIPart } from "ai";
-import { ArrowUp, Image, Loader2, PlusCircle, Square, XCircle } from "lucide-react";
+import { ArrowUp, Image, Loader2, Plus, Square, XCircle } from "lucide-react";
 import { nanoid } from "nanoid";
 import { toast } from "sonner";
 
@@ -985,9 +985,14 @@ export const PromptInputButton = ({ variant = "ghost", className, size, ...props
   const newSize = size ?? (Children.count(props.children) > 1 ? "sm" : "icon-sm");
   const isIcon = newSize === "icon-xs" || newSize === "icon-sm";
 
+  // Flat, borderless ghost controls — the composer footer reads as a single
+  // surface with the submit button (a filled circle) as the only grounded
+  // affordance. Icon triggers rely on hover, not an outline; their hover halo
+  // is a soft *circle* (rounded-full), not a rounded square. Soften the ghost
+  // hover from the default solid `bg-accent` so it doesn't read as too dark.
   return (
     <InputGroupButton
-      className={cn("cursor-pointer", isIcon && "rounded-full", className)}
+      className={cn("hover:bg-accent/50 cursor-pointer", isIcon && "rounded-full", className)}
       size={newSize}
       type="button"
       variant={variant}
@@ -1004,7 +1009,7 @@ export type PromptInputActionMenuTriggerProps = PromptInputButtonProps;
 export const PromptInputActionMenuTrigger = ({ className, children, ...props }: PromptInputActionMenuTriggerProps) => (
   <DropdownMenuTrigger asChild>
     <PromptInputButton className={className} {...props}>
-      {children ?? <PlusCircle className="size-4" />}
+      {children ?? <Plus className="size-4" />}
     </PromptInputButton>
   </DropdownMenuTrigger>
 );

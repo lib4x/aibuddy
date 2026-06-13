@@ -88,6 +88,7 @@ const ToolPartComponent = ({ part, addToolOutput, addToolApprovalResponse }: Too
         iconColor={rowProps.iconColor}
         isExpanded={isInlineExpand ? expanded : undefined}
         embedded={opts?.embedded}
+        borderless={!opts?.embedded && toolConfig.tier === "T1"}
       />
     );
   };
@@ -134,8 +135,10 @@ const ToolPartComponent = ({ part, addToolOutput, addToolApprovalResponse }: Too
     const widthClass = isCompactTier ? "w-fit max-w-full" : undefined;
     const onRowClick = isPanelExpand ? () => setActiveToolCallId(part.toolCallId) : undefined;
     const rowClickable = isPanelExpand;
+    // T1 borderless 旁白行不叠自己的 mb——间距只由父容器 gap-1.5 提供，跟 text /
+    // reasoning 同为 6px，保持旁白语域统一节奏；独立 chip 的 T2 才加 mb-2 多留白。
     return (
-      <div className={cn("mb-2", widthClass)}>
+      <div className={cn(isCompactTier ? undefined : "mb-2", widthClass)}>
         <div className={cn(rowClickable && "group/tool cursor-pointer")} onClick={onRowClick}>
           {renderRow()}
         </div>
@@ -147,8 +150,19 @@ const ToolPartComponent = ({ part, addToolOutput, addToolApprovalResponse }: Too
   if (toolConfig.component) {
     const Component = toolConfig.component;
     const onClick = isPanelExpand ? () => setActiveToolCallId(part.toolCallId) : undefined;
+    // mb 规则：
+    // - 组件型 T1（仅 view_skill）跟 borderless 旁白行一样不叠 mb，间距交给容器 gap-1.5。
+    // - write_todos 是「链式自管间距」组件：连续 todo 由 QueueSection 的虚线 connector
+    //   串成一条连续清单，再叠 mb-2 会把相邻 todo 推到 14px，读起来像两个不相干的工具。
+    //   去掉 mb-2 → 间距只剩 gap-1.5 的 6px，与 T1 旁白行同节奏；connector 的 bottom
+    //   也对应调成 -16（见 queue.tsx）。
+    // - 其余组件型 T3 保持 mb-2（14px tool-to-tool 呼吸感）。
+    const isChainTool = toolName === "write_todos";
     return (
-      <div className={cn("mb-2", isPanelExpand && "group/tool cursor-pointer")} onClick={onClick}>
+      <div
+        className={cn(isCompactTier || isChainTool ? undefined : "mb-2", isPanelExpand && "group/tool cursor-pointer")}
+        onClick={onClick}
+      >
         <ToolViewProvider displayMode={deriveDisplayMode(toolConfig)}>
           <Component
             part={part}
@@ -207,10 +221,14 @@ const MessagePartComponent = ({
   addToolOutput,
   addToolApprovalResponse,
 }: MessagePartProps) => {
-  // 推理过程
+  // 推理过程：每段 reasoning 用它自己的 part.state 判定是否还在思考，而不是整轮的
+  // isStreaming —— 否则 MiniMax 这种多段 reasoning 的模型，每一段结束后视图仍显示
+  // “思考中”，要等整轮结束才一起收起。part.state 缺失时（历史消息 / 不报 state 的
+  // provider）回退到整轮 isStreaming。
   if (isReasoningUIPart(part)) {
+    const reasoningStreaming = part.state ? part.state === "streaming" : isStreaming;
     return (
-      <Reasoning isStreaming={isStreaming}>
+      <Reasoning isStreaming={reasoningStreaming}>
         <ReasoningTrigger />
         <ReasoningContent>{part.text || "思考中…"}</ReasoningContent>
       </Reasoning>

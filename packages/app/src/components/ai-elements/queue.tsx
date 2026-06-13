@@ -1,7 +1,7 @@
 "use client";
 
 import type { ComponentProps, ReactNode } from "react";
-import { ChevronDown, Paperclip } from "lucide-react";
+import { ChevronDown, ChevronRight, Paperclip } from "lucide-react";
 
 import { cn } from "@/lib/utils";
 
@@ -138,28 +138,21 @@ export type QueueSectionProps = ComponentProps<typeof Collapsible> & {
 export const QueueSection = ({ className, showLine, children, defaultOpen = true, ...props }: QueueSectionProps) => (
   <Collapsible className={cn("relative", className)} defaultOpen={defaultOpen} {...props}>
     {showLine && (
-      // 几何说明（配合 QueueSectionLabel 的 size-4 bg-card chip）：
+      // 几何说明（配合 QueueSectionLabel 的 w-4 bg-card chip）：
       //
-      // **bottom: -24 关键**：相邻两个 write_todos 之间的物理 gap = 14px，
-      // 不是 flex-gap-1.5 的 6px。每个 tool 在 message-part.tsx 里被外层
-      // `<div className="mb-2">` 包了一层 margin-bottom: 8px（intentional —
-      // tool-to-tool 呼吸感），叠加父容器的 gap-1.5 (6px) 共 14px。
+      // write_todos 不再叠 mb-2（见 message-part.tsx 的 isChainTool）——相邻两个
+      // todo 的物理 gap 只剩父容器 flex-gap-1.5 的 6px，跟 ChainBridge 一致。
       //
-      //   tail 末端 = A_bottom + 24
-      //   下个 chip top = A_bottom + 14 (mb-2 + flex-gap) + 8 (py-2) = 22
-      //   → tail 末端伸进下个 chip 区域 2px，被 chip bg 遮住，无 gap。
+      //   下个 chip top = A_bottom + 6 (flex-gap) + 8 (py-2) = 14
+      //   tail 末端 = A_bottom + 16  → 伸进下个 chip 区域 2px，被 chip bg 遮住，无 gap。
       //
-      // 之前 -16 是按 6px gap 算的，所以 tail 末端 = A_bottom + 16 <
-      // A_bottom + 22 → 6px 可见空隙，line "很短就断了"。这就是不对称感的
-      // 根源 —— 上下两侧其实都有 6px 空隙，但眼睛追上方长 line 的方向时不
-      // 注意末端，盯下方 line 末端时空隙就明显。
+      // 所以 QueueSection 与 ChainBridge 现在都用 `bottom: -16`，对齐 6px gap。
+      // （历史：曾叠 mb-2 → 14px gap → 这里要 -24；mb-2 去掉后回到 -16。）
       //
-      // ChainBridge 不需要改：它没 mb-2，到下个 write_todos 只有 6px gap，
-      // `bottom: -16` 刚好。
-      //
-      // 横向：line 在 x=7.5~8.5，chip 在 x=0~16，两者中心都在 x=8（icon 也
-      // 在 x=8）—— chip / icon / line 三者完全水平居中对齐。
-      <div className="border-muted-foreground/20 absolute top-[22px] bottom-[-24px] left-[7.5px] z-0 w-px border-l border-dashed" />
+      // 横向：用 `left-2 -translate-x-1/2` 自居中——left-2 = 8px = chip 宽 (w-4) 的
+      // 一半，再回退元素自身宽度的一半，把 1px line 的中心落在 x=8，与 chip / icon
+      // 中心对齐。不再写死 7.5px（= 8 − 0.5 的预算结果），chip 宽变了也自动跟随。
+      <div className="border-muted-foreground/20 absolute top-[22px] bottom-[-16px] left-2 z-0 w-px -translate-x-1/2 border-l border-dashed" />
     )}
     <div className="relative z-10">{children}</div>
   </Collapsible>
@@ -197,19 +190,30 @@ export const QueueSectionLabel = ({ label, icon, hideArrow, className, ...props 
      * shows through the icon's transparent SVG canvas, causing the line-to-
      * icon junction to look misaligned even at pixel-perfect geometry.
      *
-     * Size MUST be size-4 (= icon's own size) so chip horizontal center
-     * stays at x=8, matching the connector line at left:7.5px. Using a
-     * larger chip (size-5 = 20px) pushes the icon to chip center x=10 but
-     * line stays at x=8 — icon appears 2px right of the line.
+     * Width MUST be w-4 (= icon's own size) so chip horizontal center stays
+     * at x=8, matching the connector line at left:7.5px. A wider chip (w-5 =
+     * 20px) pushes the icon to x=10 while the line stays at x=8 — icon appears
+     * 2px right of the line.
+     *
+     * Height is h-5 (= text-sm line-height 20px), NOT h-4. The row uses
+     * `items-start` (icon pinned to the FIRST line when the label wraps), so a
+     * 16px-tall chip top-aligns and its center lands ~2px ABOVE the text's
+     * line-box center → icon reads "too high / 靠上". h-5 gives the chip the
+     * same line-box as the text and centers the icon within it — identical to
+     * the chevron's `h-5 items-center` wrapper below.
      *
      * `rounded-sm` keeps a subtle tile feel without dominating; `relative
      * z-10` ensures the chip renders above the absolutely-positioned line.
      */}
-    <span className="bg-card relative z-10 flex size-4 shrink-0 items-center justify-center rounded-sm">{icon}</span>
+    <span className="bg-card relative z-10 flex h-5 w-4 shrink-0 items-center justify-center rounded-sm">{icon}</span>
     <span className="min-w-0 flex-1">{label}</span>
     {!hideArrow && (
-      <span className="flex h-5 shrink-0 items-center">
-        <ChevronDown className="size-4 rotate-180 transition-transform group-data-[state=closed]:rotate-0" />
+      // 展开 affordance 对齐 narration 行(ToolCompactRow / reasoning):size-3.5 + muted/40 +
+      // 「右→下」交换式(非旋转)。状态走 trigger 上的 group-data-[state] —— 折叠 ChevronRight,
+      // 展开 ChevronDown。full-width chip 行,箭头靠 flex-1 label 推到最右(与 T2 卡片头部一致)。
+      <span className="text-muted-foreground/40 flex h-5 shrink-0 items-center">
+        <ChevronRight className="size-3.5 group-data-[state=open]:hidden" />
+        <ChevronDown className="hidden size-3.5 group-data-[state=open]:block" />
       </span>
     )}
   </span>
@@ -252,7 +256,7 @@ export type ChainBridgeProps = ComponentProps<"div">;
 
 export const ChainBridge = ({ className, children, ...props }: ChainBridgeProps) => (
   <div className={cn("relative", className)} {...props}>
-    <div className="border-muted-foreground/20 absolute top-[-8px] bottom-[-16px] left-[7.5px] z-0 w-px border-l border-dashed" />
+    <div className="border-muted-foreground/20 absolute top-[-8px] bottom-[-16px] left-2 z-0 w-px -translate-x-1/2 border-l border-dashed" />
     <div className="relative z-10 pl-6">{children}</div>
   </div>
 );

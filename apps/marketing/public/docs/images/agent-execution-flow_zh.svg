@@ -62,7 +62,7 @@
   <rect width="760" height="750" class="bg"/>
 
   <!-- 标题 -->
-  <text x="380" y="28" text-anchor="middle" dominant-baseline="central" font-size="16" font-weight="700" class="text-primary">Agent Engine — runAgentStream()</text>
+  <text x="380" y="28" text-anchor="middle" dominant-baseline="central" font-size="16" font-weight="700" class="text-primary">Agent Engine — runAgentLoop()</text>
   <text x="380" y="48" text-anchor="middle" dominant-baseline="central" font-size="9" class="text-secondary">@zapvol/backend/agent/ 中的平台无关 ReAct 循环</text>
 
   <!-- 输入 pill -->
@@ -87,7 +87,7 @@
   <text x="250" y="240" dominant-baseline="central" font-size="9" class="text-secondary">createModel(modelId, providerKeys)</text>
 
   <text x="136" y="258" dominant-baseline="central" font-size="10" font-weight="600" class="text-primary">instructions</text>
-  <text x="250" y="258" dominant-baseline="central" font-size="9" class="text-secondary">promptRegistry.build — 四层提示词 (策略 → 记忆 → 工具 → 环境)</text>
+  <text x="250" y="258" dominant-baseline="central" font-size="9" class="text-secondary">promptBuilder.build — 四层提示词 (策略 → 记忆 → 工具 → 环境)</text>
 
   <text x="136" y="276" dominant-baseline="central" font-size="10" font-weight="600" class="text-primary">tools</text>
   <text x="250" y="276" dominant-baseline="central" font-size="9" class="text-secondary">coreTools（注册表 + 能力过滤）∪ mcpTools</text>
@@ -147,8 +147,8 @@
 
   <!-- 输出 pill -->
   <rect x="220" y="584" width="320" height="30" rx="15" class="box-neutral"/>
-  <text x="380" y="599" text-anchor="middle" dominant-baseline="central" font-size="10" font-weight="600" class="text-primary">AgentRunResult</text>
-  <text x="380" y="626" text-anchor="middle" dominant-baseline="central" font-size="8" class="text-secondary">agentStream · stepUsages · captureCheckpoint()</text>
+  <text x="380" y="599" text-anchor="middle" dominant-baseline="central" font-size="10" font-weight="600" class="text-primary">AgentLoopResult</text>
+  <text x="380" y="626" text-anchor="middle" dominant-baseline="central" font-size="8" class="text-secondary">agentStream · stepUsages · afterTurnCheckpoint()</text>
 
   <!-- 状态机 -->
   <rect x="40" y="648" width="680" height="78" rx="8" class="box-neutral"/>

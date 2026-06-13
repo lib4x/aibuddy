@@ -310,15 +310,15 @@ _怎么做_（具体实现）。
 Zapvol 实现了 [Managed Agents](/docs/zh-cn/harness-engineering/managed-agents) 中描述的三组件分解 — 将**大脑**（编排）、
 **手脚**（执行）和**会话**（状态）分离：
 
-| Anthropic 概念              | Zapvol 实现  | 关键文件                                                                       |
-| --------------------------- | ------------ | ------------------------------------------------------------------------------ |
-| **Session**（持久事件日志） | 消息仓储     | `@zapvol/backend/repositories/` 中的 `MessageRepository`                       |
-| **Harness**（编排循环）     | 任务编排器   | `apps/server/` 的 `execute()` → `@zapvol/backend/agent/` 的 `runAgentStream()` |
-| **Sandbox**（执行环境）     | 多提供者沙箱 | `ISandbox`（Node / Daytona / E2B）                                             |
+| Anthropic 概念              | Zapvol 实现  | 关键文件                                                                     |
+| --------------------------- | ------------ | ---------------------------------------------------------------------------- |
+| **Session**（持久事件日志） | 消息仓储     | `@zapvol/backend/repositories/` 中的 `MessageRepository`                     |
+| **Harness**（编排循环）     | 任务编排器   | `apps/server/` 的 `execute()` → `@zapvol/backend/agent/` 的 `runAgentLoop()` |
+| **Sandbox**（执行环境）     | 多提供者沙箱 | `ISandbox`（Node / Daytona / E2B）                                           |
 
 Harness 概念映射为双层实现：[Task Orchestrator](/docs/zh-cn/agent/task-orchestration)（server-only 外壳，处理锁、额度、持久化）调用
 [Agent Engine](/docs/zh-cn/agent/agent-engine) 的
-`runAgentStream()`（平台无关的 ReAct 循环）。同样的结构性保证自然涌现：编排器不持有持久状态（崩溃恢复），沙箱永远不直接接触凭证（通过
+`runAgentLoop()`（平台无关的 ReAct 循环）。同样的结构性保证自然涌现：编排器不持有持久状态（崩溃恢复），沙箱永远不直接接触凭证（通过
 `KeyEncryption` 实现安全隔离），三个可互换的沙箱提供者支持不同的部署模式（部署灵活性）。
 
 ### 上下文策略映射
@@ -336,7 +336,7 @@ Harness 概念映射为双层实现：[Task Orchestrator](/docs/zh-cn/agent/task
 ### Augmented LLM 作为原子单元
 
 [Workflow 与 Agent](/docs/zh-cn/harness-engineering/agent-patterns)
-中定义的基本构建块 — 检索 + 工具 + 记忆包裹在推理循环中— 正是单次 `runAgentStream()` 调用所产出的：
+中定义的基本构建块 — 检索 + 工具 + 记忆包裹在推理循环中— 正是单次 `runAgentLoop()` 调用所产出的：
 
 - **检索**：记忆系统读取 + MCP 资源获取
 - **工具**：[工具注册表](/docs/zh-cn/agent/tools)中的自描述工具 + MCP 桥接工具

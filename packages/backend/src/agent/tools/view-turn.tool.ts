@@ -15,7 +15,7 @@
  * (active). When compactionRepo is absent, this tool is
  * absent from the agent's view entirely.
  *
- * See `.claude/design/compaction-decision-log.md` §3.3.
+ * See `.claude/design/compaction-log.md` §3.3.
  */
 
 import { tool, zodSchema } from "ai";
@@ -33,19 +33,19 @@ Retrieve the full raw messages of a specific past turn (the user message + assis
 
 ## When to use
 
-- The decision context summary mentions a turn (e.g. \`turn R_5 → view_turn(a5_id)\`) and you need the EXACT tool output value, reasoning step, or message content — not the summary's gist.
-- You need to verify a fact from the decision log against the original source.
-- An entry's anchor (\`view_turn(...)\`) points to a turn whose context would help your next step.
+- The Task Context summary's "Resources Already Examined" lists a resource with an anchor (e.g. \`file:/src/auth.ts (view_turn(a5_id))\`) and you need the EXACT tool output value or message content from that turn — not the summary's gist.
+- You need to verify a fact in the Task Context against the original source.
+- An anchor (\`view_turn(...)\`) points to a turn whose full content would help your next step.
 
 ## When NOT to use
 
-- For information that's already in the decision context block at the head of the prefix — re-read that block, don't re-fetch.
+- For information already in the Task Context block at the head of the prefix — re-read that block, don't re-fetch.
 - For files / resources — use \`read_file\` (or its equivalent in your tool set), not view_turn.
-- Speculatively — only call view_turn when the decision context is genuinely insufficient. Most decisions should be made from the summary; this tool is an escape hatch.
+- Speculatively — only call view_turn when the Task Context is genuinely insufficient. Most decisions should be made from the summary; this tool is an escape hatch.
 
 ## Input
 
-- \`assistantId\` — the assistant message id of the turn to view. Decision context lists these ids alongside its entries (e.g. \`turn R_5 → view_turn(a5_id)\`).
+- \`assistantId\` — the assistant message id of the turn to view. The Task Context's "Resources Already Examined" lists these ids as \`view_turn(<assistantId>)\` anchors.
 
 ## Output
 
@@ -54,9 +54,9 @@ Or \`error\` — when the turn doesn't exist (e.g. assistant message was deleted
 
 const VIEW_TURN_PARTIAL_INSTRUCTIONS = `### Turn recall: \`view_turn\`
 
-The decision context block above summarizes past turns. Each entry includes its source anchor (e.g. \`(turn R_3 → view_turn(a3_id))\`). When the summary is insufficient — you need an exact tool result, the precise wording of a fact, or the reasoning chain that led to a conclusion — call \`view_turn(assistantId)\` with the anchor id.
+The Task Context block above summarizes past turns. Its "Resources Already Examined" entries carry a \`view_turn(<assistantId>)\` anchor. When the summary is insufficient — you need an exact tool result or the precise content of a turn that was folded away — call \`view_turn(assistantId)\` with that anchor id.
 
-Treat this as an escape hatch, not a default. Most decisions should be made from the decision context alone.`;
+Treat this as an escape hatch, not a default. Most decisions should be made from the Task Context alone.`;
 
 // ============================================================================
 // Tool input/output schemas
@@ -67,7 +67,7 @@ const viewTurnInputSchema = z.object({
     .string()
     .min(1)
     .describe(
-      "The assistant message id of the turn to view — taken from a decision context anchor like 'view_turn(a5_id)'.",
+      "The assistant message id of the turn to view — taken from a Task Context anchor like 'view_turn(a5_id)'.",
     ),
 });
 

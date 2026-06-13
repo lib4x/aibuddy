@@ -101,5 +101,5 @@
   <text x="110" y="590" dominant-baseline="central" font-size="13" font-weight="700" class="text-primary">5. Next step — discovered tools become callable</text>
   <text x="110" y="612" dominant-baseline="central" font-size="10" class="text-secondary">next prepareStep recomputes activeTools with the new entries  =&gt;  model invokes them directly</text>
   <text x="110" y="630" dominant-baseline="central" font-size="10" class="text-secondary">no further tool_search needed for the same tool within this round</text>
-  <text x="110" y="644" dominant-baseline="central" font-size="10" class="text-secondary">pool state is per-runAgentStream; next round re-discovers (often auto, via prior tool_call history)</text>
+  <text x="110" y="644" dominant-baseline="central" font-size="10" class="text-secondary">pool state is per-runAgentLoop; next round re-discovers (often auto, via prior tool_call history)</text>
 </svg>

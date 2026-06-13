@@ -419,7 +419,8 @@ export function useChatStream(conversationId: string | undefined) {
             // This is the realtime sync channel that fills the gap between
             // team_status calls (rate-limited per Lead's per-run cap), so
             // task/member status in the panel reflects DB without waiting.
-            const { teamId, kind, taskId, memberId, status, resultSummary, failureReason } = msg;
+            const { teamId, kind, taskId, memberId, status, resultSummary, failureReason, totalTokens, stepCount } =
+              msg;
             switch (kind) {
               case "task_created":
               case "task_claimed":
@@ -439,6 +440,8 @@ export function useChatStream(conversationId: string | undefined) {
                 if (memberId && status) {
                   updateMember(teamId, memberId, {
                     status: status as Parameters<typeof updateMember>[2]["status"],
+                    ...(typeof totalTokens === "number" && { totalTokens }),
+                    ...(typeof stepCount === "number" && { stepCount }),
                   });
                 }
                 break;

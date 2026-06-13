@@ -35,6 +35,7 @@
       "noResults": "No results",
       "emptyDescription": "Try a different search query.",
       "error": "Search failed",
+      "sources": "Sources",
       "foundCount": "{{count}} result",
       "foundCount_other": "{{count}} results",
       "foundPeople": "{{count}} person",
@@ -58,6 +59,14 @@
       "editStats": "{{ops}} edits · {{lines}} lines changed",
       "grepStats": "{{matches}} matches in {{files}} files",
       "globStats": "{{count}} matches{{truncated}}",
+      "reading": "Reading file…",
+      "readVerb": "Read",
+      "writing": "Writing file…",
+      "createdVerb": "Created",
+      "overwroteVerb": "Overwrote",
+      "binaryPreview": "Binary {{ext}} file — preview unavailable. Download or open externally to view.",
+      "readError": "Failed to read file",
+      "writeError": "Failed to write file",
       "ls": {
         "colName": "Name",
         "colSize": "Size",
@@ -78,7 +87,13 @@
       "run": "Run script",
       "ok": "Completed",
       "okElapsed": "Completed · {{elapsed}}",
-      "exit": "Exit {{code}}"
+      "exit": "Exit {{code}}",
+      "creatingScript": "Creating script…",
+      "runningCmd": "Running {{command}}",
+      "ran": "Ran",
+      "succeeded": "Success",
+      "noOutput": "No output",
+      "artifacts": "Artifacts"
     },
     "task": {
       "title": "Subagent task",
@@ -148,6 +163,8 @@
     "appearance": "Appearance",
     "notifications": "Notifications",
     "billing": "Billing",
+    "admin": "Admin",
+    "more": "More",
     "logout": "Log out",
     "loggingOut": "Logging out..."
   }

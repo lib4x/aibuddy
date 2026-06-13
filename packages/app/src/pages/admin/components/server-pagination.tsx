@@ -1,0 +1,104 @@
+import { useMemo } from "react";
+import { ChevronLeft, ChevronRight } from "lucide-react";
+import { useTranslation } from "react-i18next";
+
+import { cn } from "@/lib/utils";
+import { Button } from "@/components/ui/button";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+
+export const PAGE_SIZE_OPTIONS = [10, 20, 50, 100] as const;
+export const DEFAULT_PAGE_SIZE = 20;
+
+/**
+ * Page numbers with ellipsis around current. Mirrors DataTablePagination's
+ * `getPageRange` so server-paginated admin views match the client-paginated ones.
+ */
+export function getPageRange(current: number, total: number): (number | "...")[] {
+  if (total <= 7) return Array.from({ length: total }, (_, i) => i + 1);
+  const pages: (number | "...")[] = [];
+  const siblings = 1;
+  const start = Math.max(2, current - siblings);
+  const end = Math.min(total - 1, current + siblings);
+  pages.push(1);
+  if (start > 2) pages.push("...");
+  for (let i = start; i <= end; i++) pages.push(i);
+  if (end < total - 1) pages.push("...");
+  pages.push(total);
+  return pages;
+}
+
+interface ServerPaginationProps {
+  page: number;
+  pageSize: number;
+  total: number;
+  onPageChange: (p: number) => void;
+  onPageSizeChange: (s: number) => void;
+}
+
+/**
+ * Shared server-side pagination footer for admin oversight tables (schedules,
+ * tasks, …). Reads neutral `pagination.*` keys from the `admin` namespace.
+ */
+export function ServerPagination({ page, pageSize, total, onPageChange, onPageSizeChange }: ServerPaginationProps) {
+  const { t } = useTranslation("admin");
+  const pageCount = Math.max(1, Math.ceil(total / pageSize));
+  const from = total === 0 ? 0 : (page - 1) * pageSize + 1;
+  const to = Math.min(page * pageSize, total);
+  const pages = useMemo(() => getPageRange(page, pageCount), [page, pageCount]);
+
+  return (
+    <div className="flex items-center justify-between gap-4">
+      {/* Page size selector */}
+      <div className="flex items-center gap-2">
+        <span className="text-muted-foreground text-xs">{t("pagination.show")}</span>
+        <Select value={`${pageSize}`} onValueChange={(v) => onPageSizeChange(Number(v))}>
+          <SelectTrigger size="sm" className="w-20">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent matchTriggerWidth side="top" align="center">
+            {PAGE_SIZE_OPTIONS.map((s) => (
+              <SelectItem key={s} value={`${s}`}>
+                {s}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        <span className="text-muted-foreground text-xs">{t("pagination.entries")}</span>
+      </div>
+
+      {/* Page numbers */}
+      {pageCount > 1 && (
+        <div className="flex items-center gap-1">
+          <Button variant="ghost" size="icon-sm" onClick={() => onPageChange(page - 1)} disabled={page <= 1}>
+            <ChevronLeft className="size-4" />
+          </Button>
+          {pages.map((p, i) =>
+            p === "..." ? (
+              <span key={`dots-${i}`} className="text-muted-foreground px-1 text-xs">
+                ...
+              </span>
+            ) : (
+              <Button
+                key={p}
+                variant={p === page ? "default" : "ghost"}
+                size="icon-sm"
+                className={cn("tabular-nums", p === page && "pointer-events-none")}
+                onClick={() => onPageChange(p as number)}
+              >
+                {p}
+              </Button>
+            ),
+          )}
+          <Button variant="ghost" size="icon-sm" onClick={() => onPageChange(page + 1)} disabled={page >= pageCount}>
+            <ChevronRight className="size-4" />
+          </Button>
+        </div>
+      )}
+
+      {/* Range counter */}
+      <p className="text-muted-foreground text-xs tabular-nums">
+        {t("pagination.summary", { start: from, end: to, total })}
+      </p>
+    </div>
+  );
+}

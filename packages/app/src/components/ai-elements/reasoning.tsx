@@ -7,7 +7,7 @@ import { cjk } from "@streamdown/cjk";
 import { code } from "@streamdown/code";
 import { math } from "@streamdown/math";
 import { mermaid } from "@streamdown/mermaid";
-import { Brain, ChevronDown } from "lucide-react";
+import { Brain, ChevronDown, ChevronRight } from "lucide-react";
 import { Streamdown } from "streamdown";
 
 import { cn } from "@/lib/utils";
@@ -127,16 +127,24 @@ export const ReasoningTrigger = memo(
     return (
       <CollapsibleTrigger
         className={cn(
-          "text-muted-foreground hover:text-foreground flex w-full items-center gap-2 text-sm transition-colors",
+          // py-1 + size-3.5 icon 与 narration 行(ToolCompactRow borderless)同一套度量——
+          // reasoning 与 search / memory / skill 等旁白行在 chat 流里读起来是同一种语言。
+          "text-muted-foreground hover:text-foreground flex w-full items-center gap-2 py-1 text-sm transition-colors",
           className,
         )}
         {...props}
       >
         {children ?? (
           <>
-            <Brain className="size-4" />
+            <Brain className="size-3.5" />
             {getThinkingMessage(isStreaming, duration)}
-            <ChevronDown className={cn("size-4 transition-transform", isOpen ? "rotate-180" : "rotate-0")} />
+            {/* 展开 affordance 复用 narration 行的「右→下」交换式(非旋转),size-3.5 +
+                muted/40,跟 ToolCompactRow 的 chevron 同字形同faintness。 */}
+            {isOpen ? (
+              <ChevronDown className="text-muted-foreground/40 size-3.5" />
+            ) : (
+              <ChevronRight className="text-muted-foreground/40 size-3.5" />
+            )}
           </>
         )}
       </CollapsibleTrigger>

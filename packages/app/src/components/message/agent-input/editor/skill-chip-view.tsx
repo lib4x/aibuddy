@@ -1,5 +1,5 @@
 import { NodeViewWrapper, type NodeViewProps } from "@tiptap/react";
-import { Sparkles } from "lucide-react";
+import { Box } from "lucide-react";
 
 /**
  * Inline chip rendered in place of the atomic SkillNode.
@@ -24,9 +24,9 @@ export function SkillChipView({ node }: NodeViewProps) {
     <NodeViewWrapper as="span" className="inline-block align-middle" data-type="skill">
       <span
         contentEditable={false}
-        className="bg-primary/10 text-primary inline-flex cursor-default items-center gap-1 rounded-md px-1.5 py-0.5 leading-none font-medium select-none"
+        className="text-primary inline-flex cursor-default items-center gap-1.5 leading-none font-medium select-none"
       >
-        <Sparkles className="text-primary/60 size-3" aria-hidden />
+        <Box className="size-4 shrink-0" aria-hidden />
         <span>{name}</span>
       </span>
     </NodeViewWrapper>

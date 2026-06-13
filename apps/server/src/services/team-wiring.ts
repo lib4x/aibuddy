@@ -27,9 +27,9 @@ import {
   createMcpService,
   createModelService,
   createPlaintextKeyEncryption,
+  createSandbox,
   createTeamCoordinator,
   createTeamExecutionService,
-  NodeSandbox,
   teamServicesRegistry,
   type AgentConfigService,
   type CreditService,
@@ -120,7 +120,7 @@ function buildWakeRuntimeFactory(deps: {
 
     // Re-create the per-conversation sandbox; member-context assembly is
     // shared with the spawn path via buildMemberContext.
-    const rootSandbox = new NodeSandbox(taskId);
+    const rootSandbox = createSandbox({ id: taskId });
     await rootSandbox.ensureReady();
     const memberContext = buildMemberContext({
       rootSandbox,
@@ -279,7 +279,7 @@ export function setupTeamForLead(
  * Edge cases that self-heal:
  *  - host conversation deleted → buildWakeRuntime returns null → warn, no stream
  *  - agentType removed from tier → buildWakeRuntime returns null → warn, no stream
- *  - referenced model deleted → stream starts, runAgentLoop throws,
+ *  - referenced model deleted → stream starts, agentLoop throws,
  *    reconcile marks member.failed (problem becomes explicit instead of latent)
  *
  * Idempotent + sequential by design — each wakeMember triggers

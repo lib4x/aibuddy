@@ -1,14 +1,14 @@
-import { isNull } from "drizzle-orm";
 import { index, integer, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 
 // ============================================================================
-// task_compaction —— compacted conversation context (decision-log data table)
+// task_compaction —— rolling summary (V6 data table)
 //
 // SQLite mirror of the PG table. `id` is INTEGER PK (rowid); epoch-ms
-// timestamps as INTEGER. Schema is umbrella-level (compaction); content JSONB
-// carries the current strategy (decision-log: CompactionEntry rows).
+// timestamps as INTEGER; `payload` is a JSON-encoded RollingSummaryPayload
+// (§3.1), parsed + Zod-validated on read. One row per fold; latest = current.
 //
-// See `.claude/design/compaction-decision-log.md` §4.1.
+// Reshaped from the decision-log entry table. See
+// `.claude/design/compaction-v6-rolling.md` §3, §3.1.
 // ============================================================================
 
 export const taskCompaction = sqliteTable(
@@ -17,29 +17,20 @@ export const taskCompaction = sqliteTable(
     // ─── Scope keys ──────────────────────────────────────────────────────
     id: integer("id").primaryKey({ autoIncrement: true }),
     taskId: text("task_id").notNull(),
-    /** Provenance: assistant message id of the turn this entry was extracted from. */
+    /** The assistant turn this rolling generation covers through (inclusive). */
     assistantId: text("assistant_id").notNull(),
 
     // ─── Payload ─────────────────────────────────────────────────────────
-    entryType: text("entry_type").notNull(),
-    /** JSON-encoded EntryContent; validated by Zod on read. */
-    content: text("content").notNull(),
-    confidence: text("confidence").notNull().default("high"),
+    /** JSON-encoded RollingSummaryPayload; parsed + Zod-validated on read. */
+    payload: text("payload").notNull(),
+    /** primary | fallback | heuristic. */
+    fallbackTier: text("fallback_tier"),
     /** Epoch ms. */
-    addedAt: integer("added_at").notNull(),
-
-    // ─── Supersession ────────────────────────────────────────────────────
-    // FK column name keeps the `entry_id` suffix — describes "which entry
-    // superseded this one", points at task_compaction.id.
-    supersededByEntryId: integer("superseded_by_entry_id"),
-    supersededAt: integer("superseded_at"),
-    supersededReason: text("superseded_reason"),
+    createdAt: integer("created_at").notNull(),
   },
   (t) => [
-    // Hot path: every prefix build hits this — partial index on supersededAt
-    // (authoritative retirement signal) keeps it lean.
-    index("task_compaction_active_idx").on(t.taskId, t.id).where(isNull(t.supersededAt)),
-    index("task_compaction_by_type_idx").on(t.taskId, t.entryType, t.addedAt),
+    // Hot path: findLatestReadySummary reads the highest id per task.
+    index("task_compaction_latest_idx").on(t.taskId, t.id),
   ],
 );
 
@@ -70,7 +61,12 @@ export const taskCompactionLog = sqliteTable(
 );
 
 // ============================================================================
-// task_tool_compaction —— step-level tool compaction audit trail
+// task_tool_compaction —— durable per-toolCallId compacted-tool-part store
+//
+// SQLite mirror of the PG store. Keyed by (task_id, tool_call_id); `payload` is a
+// JSON-encoded compacted ToolPart. Backs createToolCompactor — reshaped from the old
+// selective audit trail (phase / occurred_at dropped). See
+// `.claude/design/compaction-v6-rolling.md`.
 // ============================================================================
 
 export const taskToolCompaction = sqliteTable(
@@ -79,22 +75,20 @@ export const taskToolCompaction = sqliteTable(
     // ─── Scope keys ──────────────────────────────────────────────────────
     id: integer("id").primaryKey({ autoIncrement: true }),
     taskId: text("task_id").notNull(),
-    /** Null when event fires inside an in-flight turn (no assistant id yet). */
-    assistantId: text("assistant_id"),
     toolCallId: text("tool_call_id").notNull(),
 
     // ─── Payload ─────────────────────────────────────────────────────────
     toolName: text("tool_name").notNull(),
-    phase: text("phase").notNull(),
-    fallbackTier: text("fallback_tier"),
+    /** JSON-encoded compacted ToolPart; parsed on read. */
+    payload: text("payload").notNull(),
     rawTokenCount: integer("raw_token_count"),
     compactedTokenCount: integer("compacted_token_count"),
     offloadRef: text("offload_ref"),
-    occurredAt: integer("occurred_at").notNull(),
+    /** Epoch ms. */
+    createdAt: integer("created_at").notNull(),
   },
   (t) => [
-    uniqueIndex("task_tool_compaction_dedupe_idx").on(t.taskId, t.toolCallId, t.phase),
-    index("task_tool_compaction_by_task_idx").on(t.taskId, t.occurredAt),
-    index("task_tool_compaction_by_phase_idx").on(t.phase, t.occurredAt),
+    // Store key — upsert lands here (ON CONFLICT DO UPDATE).
+    uniqueIndex("task_tool_compaction_key_idx").on(t.taskId, t.toolCallId),
   ],
 );

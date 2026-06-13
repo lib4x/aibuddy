@@ -1,20 +1,58 @@
 /**
  * Agent setup —— ZapvolContext baseline 的小颗粒 helper。
  *
- * streamAgentLoop、task-orchestrator、agent-handler 三个 caller 各自跑 setup,
- * 中间穿插 transport / phase 特定的 transient 事件,无法整段共享 wrapper。
- * 本文件抽出 3 个原子动作,各 caller 自由组合。
+ * task-orchestrator、agent-handler、chat-execution-service 三个 main-flow caller
+ * 各自跑 setup,中间穿插 transport / phase 特定的 transient 事件,无法整段共享 wrapper。
+ * 本文件抽出原子动作(context 构造 + reminder + workspace + tool-discovery),各 caller 自由组合。
  */
 
 import type { ToolSet } from "ai";
 
-import { TOOL_KEY_TO_NAMES } from "@zapvol/common";
+import { TOOL_KEY_TO_NAMES, type ZapvolMessageStreamWriter } from "@zapvol/common";
 
 import type { ISandbox } from "../infra/sandbox";
-import type { ZapvolContext } from "./context";
+import { zapvolContextSchema, type StreamWriter, type ZapvolContext } from "./context";
 import { createToolDiscovery } from "./tool-discovery";
 
 const BASELINE_REMINDER = "Never use emojis or special symbols in the output.";
+
+/** {@link createAgentContext} 入参 —— per-run 身份 + 构造时刻已就绪的能力。 */
+export interface CreateAgentContextParams {
+  taskId: string;
+  userId: string;
+  sandbox: ISandbox;
+  /**
+   * Transport writer(SSE / WS / IPC);缺省时 context 的 write* 静默 no-op。
+   *
+   * 接受两种形态:已适配的 `StreamWriter`(desktop IPC),或 AI SDK 的
+   * `ZapvolMessageStreamWriter`(SSE / WS —— caller 同时用它 `.merge()` agent stream)。
+   * 后者结构上是 `StreamWriter` 的超集,schema 只取 `.write` 那一面。
+   */
+  writer?: StreamWriter | ZapvolMessageStreamWriter;
+  /**
+   * 构造时刻已就绪的 per-tool 能力。caller 可在构造后继续 backfill(如 subagentDefs /
+   * memoryStore / compactionRepo 在 setup 解析完才有),所以这里是 Partial。
+   */
+  toolDeps?: Partial<ZapvolContext["toolDeps"]>;
+  timezone?: string;
+}
+
+/**
+ * 构造 `ZapvolContext` —— 三个 main-flow caller 唯一相同、又 fiddly 的一步,集中到此。
+ *
+ * 只封装 `zapvolContextSchema.parse` 的入参拼装;不做 reminder / workspace / tool-discovery
+ * (那几步各 caller 时机不同,用同文件的独立 helper 各自接线)。
+ */
+export function createAgentContext(params: CreateAgentContextParams): ZapvolContext {
+  return zapvolContextSchema.parse({
+    taskId: params.taskId,
+    userId: params.userId,
+    sandbox: params.sandbox,
+    writer: params.writer,
+    toolDeps: params.toolDeps ?? {},
+    ...(params.timezone !== undefined ? { timezone: params.timezone } : {}),
+  });
+}
 
 /**
  * 注入 baseline reminder + caller 提供的额外 reminders。

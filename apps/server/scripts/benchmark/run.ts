@@ -10,7 +10,7 @@
  * `--runner` choices:
  *   - `dry`  (default) — deterministic empty metrics; exercises case registry +
  *                         ground-truth scoring + output writing without LLM/DB.
- *   - `real`            — invokes runAgentLoop end-to-end. Not yet implemented;
+ *   - `real`            — invokes agentLoop end-to-end. Not yet implemented;
  *                         throws with the roadmap location. See runners/real.ts.
  */
 

@@ -1,6 +1,6 @@
 export type SafeResult<T> = { ok: true; value: T } | { ok: false; error: unknown };
 
-export interface SafePromiseOptions {
+export interface SettleAllOptions {
   /** 单个 Promise 的超时毫秒，默认 5000 */
   timeout?: number;
   /** 超时时抛出还是返回 error，默认 false（返回 error）*/
@@ -12,6 +12,14 @@ export interface SafePromiseOptions {
  *
  * 单一职责:**只**响应自己的时钟,不响应外部信号。要响应外部 AbortSignal 用 `withAbort`;
  * 两者都要用 `withDeadline`(combo sugar)。
+ *
+ * 何时用:
+ *   - 给一个不支持 signal 的单次 op 设纯粹的固定 ms 上限,跟外部取消无关
+ *     (单次 DB/网络/沙箱调用兜底、健康检查、retry backoff 的硬上限)
+ *
+ * 何时不用:
+ *   - 要响应用户 Stop / parent agent 取消 → `withAbort`;两者都要 → `withDeadline`
+ *   - 多路并发、每项各自超时 → `settleAll`(每项已自带 timeout,别在外面再套一层)
  *
  * 实现要点:不论 promise 先完成还是 timer 先触发,timer 都会被 clearTimeout —— 避免
  * 高并发下大量未到期 setTimeout 挂在 event loop 上累积内存。
@@ -50,7 +58,7 @@ export function withTimeout<T>(p: Promise<T>, ms: number, label?: string): Promi
  *   - service / hook 收到 request abort signal,想给某个不支持 signal 的内部 op 加响应
  *
  * 何时不用:
- *   - 你只想设固定 timeout,跟外部信号无关 → 用 `withTimeout` / `safePromise`
+ *   - 你只想设固定 timeout,跟外部信号无关 → 用 `withTimeout` / `settleAll`
  *   - 下游 SDK 原生支持 `{ signal }` → 直接传,别套壳(套了会有两个监听点,徒增开销)
  *
  * 与 `fireAndForget` 不同:`withAbort` reject 会向上传播,**不 swallow**;tool 上游 catch
@@ -109,14 +117,20 @@ export function withDeadline<T>(promise: Promise<T>, options: WithDeadlineOption
 }
 
 /**
- * Promise.all 的安全版：
- * - 每项独立 catch，不因单个失败/挂起而阻塞整体
- * - 每项带超时保护
- * - 总是 resolve，结果数组与入参等长
+ * `Promise.allSettled` 的加料版 —— 同一语义(全部跑到终态、逐项给结局、整体不 reject),
+ * 但补了三样原生没有的:
+ * - **per-item timeout**:原生 allSettled 对永久挂起的 promise 无限等(挂起不算 settle);
+ *   这里超时后把该项判为 `{ ok: false }`,其余照常返回
+ * - **SafeResult**:`{ ok, value/error }` 带判别式,配 `unwrap()`,比原生 `PromiseSettledResult`
+ *   的 `{ status, value/reason }` 用起来顺
+ * - **tuple 类型**:入参是 tuple 时返回类型逐位对齐
+ *
+ * 用在 best-effort fan-out:多路并发、每路可独立降级、partial success 有意义(如多源检索聚合)。
+ * all-or-nothing 的硬前置不要用它 —— 那种该 fail-fast,用 `Promise.all` + `withDeadline`。
  */
-export async function safePromise<T extends readonly unknown[]>(
+export async function settleAll<T extends readonly unknown[]>(
   promises: readonly [...{ [K in keyof T]: Promise<T[K]> }],
-  options: SafePromiseOptions = {},
+  options: SettleAllOptions = {},
 ): Promise<{ [K in keyof T]: SafeResult<T[K]> }> {
   const { timeout = 5_000 } = options;
 
@@ -126,11 +140,22 @@ export async function safePromise<T extends readonly unknown[]>(
       .catch((error): SafeResult<unknown> => ({ ok: false, error })),
   );
 
-  return Promise.all(wrapped) as Promise<any>;
+  const settled = await Promise.all(wrapped);
+  return settled as { [K in keyof T]: SafeResult<T[K]> };
 }
 
-/** 从 SafeResult 中解包，失败时抛出 */
-export function unwrap<T>(r: SafeResult<T>, label = "safePromise"): T {
+/**
+ * 从 SafeResult 中解包，失败时抛出。
+ *
+ * 典型配 `settleAll` —— 对**必须成功**的项 unwrap(失败即抛、fail-fast);
+ * 可降级的项保留 SafeResult,自行判 `.ok` 走 fallback:
+ * ```ts
+ * const [primary, optional] = await settleAll([loadCritical(), loadNiceToHave()]);
+ * const data = unwrap(primary, "loadCritical");      // 失败就抛
+ * const extra = optional.ok ? optional.value : [];   // 可降级,不抛
+ * ```
+ */
+export function unwrap<T>(r: SafeResult<T>, label = "settleAll"): T {
   if (r.ok) return r.value;
   throw r.error ?? new Error(`${label}: unknown error`);
 }
@@ -168,7 +193,7 @@ export interface FireAndForgetOptions {
  *   - hot path 上不能阻塞 caller,但仍要确保 unhandled rejection 不污染主流程
  *
  * **何时不用**:
- *   - 多个并发 Promise 需要逐项独立结果 → 用 `safePromise([...])` 拿 SafeResult[]
+ *   - 多个并发 Promise 需要逐项独立结果 → 用 `settleAll([...])` 拿 SafeResult[]
  *   - caller 要 await 结果 → 直接 `await p` 不需要 helper
  *   - Promise 失败是业务错误必须 propagate → 不要吞,正常 await + throw
  *

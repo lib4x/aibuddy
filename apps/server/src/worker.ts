@@ -13,9 +13,11 @@ import "dotenv/config";
 import { Worker, type Job } from "bullmq";
 import Redis from "ioredis";
 
+import type { JobName, JobPayloadMap } from "@zapvol/backend";
+
 import { createLogger } from "@/lib/logger";
 
-import { processCompactionExtract } from "./jobs/compaction-extract-worker";
+import { processCompactionFold } from "./jobs/compaction-fold-worker";
 import { processCreditConsume } from "./jobs/credit-consumer";
 import { processMemoryExtract } from "./jobs/memory-worker";
 import { processResourceIndex } from "./jobs/resource-indexer";
@@ -31,10 +33,15 @@ if (!redisUrl) {
 const connection = new Redis(redisUrl, { maxRetriesPerRequest: null });
 
 // ── Job name → processor mapping ──
+//
+// Mapped over `JobName`: exhaustive (a new job in JobPayloadMap forces an entry
+// here) and each processor's payload type is checked against the map — the
+// worker can't drift from what the enqueue sites serialize.
+type JobProcessors = { [K in JobName]: (job: Job<JobPayloadMap[K]>) => Promise<void> };
 
-const JOB_PROCESSORS: Record<string, (job: Job) => Promise<void>> = {
+const JOB_PROCESSORS: JobProcessors = {
   "credit.consume": processCreditConsume,
-  "compaction.extract": processCompactionExtract,
+  "compaction.fold": processCompactionFold,
   "memory.extract": processMemoryExtract,
   "resource.index": processResourceIndex,
 };
@@ -72,7 +79,11 @@ function createQueueWorker(queueName: string, concurrency: number): Worker {
   const worker = new Worker(
     queueName,
     async (job) => {
-      const processor = JOB_PROCESSORS[job.name];
+      // Heterogeneous dispatch boundary: job.name is a runtime string and
+      // job.data is unknown, so the precise per-job typing in JOB_PROCESSORS
+      // can't carry through here — one localized cast. The type safety lives at
+      // the definition site (each handler checked against its payload).
+      const processor = (JOB_PROCESSORS as Record<string, ((job: Job) => Promise<void>) | undefined>)[job.name];
       if (!processor) {
         log.error("worker.unknown_job", { queue: queueName, jobName: job.name });
         return;

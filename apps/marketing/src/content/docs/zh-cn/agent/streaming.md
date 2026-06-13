@@ -105,7 +105,7 @@ SSE 仍是推荐默认，因为它支持续传。WebSocket 适合将来的双向
 客户端 Stop 按钮始终走 `POST /api/tasks/:id/abort`。该 handler 调用 `taskOrchestrator.abort`，顺序执行两步：
 
 1. `taskService.abort(userId, taskId)` —— 校验归属 + 置 `isActive=false`。未授权调用抛错。
-2. `abortManager.abort(taskId)` —— 触发 `runAgentStream` 持有的 `AbortSignal`，LLM 在下一个 await 点被打断。
+2. `abortManager.abort(taskId)` —— 触发 `runAgentLoop` 持有的 `AbortSignal`，LLM 在下一个 await 点被打断。
 
 WS 的 `task:stream:abort` 走同一个 orchestrator 方法，所以两条路径 Stop 行为完全一致。（客户端侧，useChat 内部 signal
 abort 只会断开本地消费端，**不会**向服务端发 abort —— 匹配 SSE 断 HTTP 时的行为。）

@@ -1,125 +1,25 @@
 // ============================================================================
-// Decision Log — compaction: typed append-only decision entries
+// Compaction types — V6 rolling.
 //
-// Stored per-scope; MVP is task-only (`task_decision` / `task_decision_log` /
-// `task_compaction`). Chat extension is future work — when introduced, the
-// `taskId` field here may be renamed to a more generic `scopeId`. Until then
-// the type, DB column, and CompactionDeps parameter all read `taskId`.
+// `task_compaction` stores rolling-summary generations (see RollingSummary
+// below); `task_compaction_log` tracks the async fold job; `task_tool_compaction`
+// is the step-level tool-compaction audit. Scope is task-only for now (`taskId`);
+// a future chat extension may generalize to `scopeId`.
 //
-// See `.claude/design/compaction-decision-log.md`.
+// See `.claude/design/compaction-v6-rolling.md`.
 // ============================================================================
 
-export type EntryType =
-  | "fact"
-  | "constraint"
-  | "approach_success"
-  | "approach_failure"
-  | "state_change"
-  | "goal_update"
-  | "resource_touched";
-
-export interface FactContent {
-  statement: string;
-  evidence?: { toolCallIds: string[] };
-}
-
-export interface ConstraintContent {
-  statement: string;
-  source: "user" | "system" | "tool_observation";
-  evidence?: { toolCallIds: string[] };
-}
-
-export interface ApproachSuccessContent {
-  did: string;
-  outcome: string;
-  filesAffected: string[];
-  evidence?: { toolCallIds: string[] };
-}
-
-export interface ApproachFailureContent {
-  tried: string;
-  failureReason: string;
-  evidence: { toolCallIds: string[] };
-  blockedByEntryId?: number;
-}
-
-export interface StateChangeContent {
-  what: string;
-  from?: string;
-  to: string;
-  evidence?: { toolCallIds: string[] };
-}
-
-export interface GoalUpdateContent {
-  goal: string;
-  status: "active" | "achieved" | "abandoned";
-  evidence?: { toolCallIds: string[] };
-}
-
-/** Resource the agent has read/searched/visited — first-class to prevent re-exploration. */
-export interface ResourceTouchedContent {
-  resourceType: "file" | "grep" | "search" | "url" | "tool_result";
-  identifier: string;
-  lastReadTurn: string;
-  toolCallIds: string[];
-}
-
-export type EntryContent =
-  | FactContent
-  | ConstraintContent
-  | ApproachSuccessContent
-  | ApproachFailureContent
-  | StateChangeContent
-  | GoalUpdateContent
-  | ResourceTouchedContent;
-
-/** Confidence level — `low` is reserved for heuristic-tier extraction (LLM all failed). */
-export type EntryConfidence = "high" | "low";
-
-/**
- * One row of the decision data table.
- *
- * Append-only — superseded entries stay in place with `superseded_*` populated,
- * so the audit trail of "what we believed when" is preserved.
- */
-export interface CompactionEntry {
-  // ─── Scope keys ──────────────────────────────────────────────────────
-  id: number;
-  taskId: string;
-  assistantId: string;
-
-  // ─── Payload ─────────────────────────────────────────────────────────
-  entryType: EntryType;
-  content: EntryContent;
-  confidence: EntryConfidence;
-  addedAt: Date;
-
-  // ─── Supersession ────────────────────────────────────────────────────
-  /** FK to another entry's id (the one that superseded this row); null = pure abandonment. */
-  supersededByEntryId: number | null;
-  supersededAt: Date | null;
-  supersededReason: string | null;
-}
-
-/** Input shape for `compactionRepo.appendEntries` — id/timestamps assigned on insert. */
-export interface NewCompactionEntry {
-  entryType: EntryType;
-  content: EntryContent;
-  confidence: EntryConfidence;
-  assistantId: string;
-}
-
 // ============================================================================
-// Extraction job (task_decision_log)
+// Compaction job (task_compaction_log)
 // ============================================================================
 
-export type ExtractionStatus = "pending" | "processing" | "ready" | "failed";
+export type CompactionJobStatus = "pending" | "processing" | "ready" | "failed";
 export type FallbackTier = "primary" | "fallback" | "heuristic";
 
-export interface ExtractionRow {
+export interface CompactionJobRow {
   taskId: string;
   assistantId: string;
-  status: ExtractionStatus;
+  status: CompactionJobStatus;
   fallbackTier: FallbackTier | null;
   enqueuedAt: Date;
   processingAt: Date | null;
@@ -133,8 +33,8 @@ export interface ExtractionRow {
 // ============================================================================
 // Compaction audit (task_compaction)
 //
-// Selective recording — only phase 3 / 5a / 5b / supersession. Routine
-// precompact / promote stay in the logger.
+// Selective recording — step-level tool phases 3 / 5a / 5b + tool-output
+// supersession. Routine precompact / promote stay in the logger.
 // ============================================================================
 
 export type CompactionPhase = "phase3_lazy_compact" | "phase5a_drop" | "phase5b_breach" | "supersession";
@@ -168,33 +68,65 @@ export interface NewCompactionEvent {
 }
 
 // ============================================================================
-// Extraction worker result
+// Rolling Summary (V6) — replaces the decision-log entry shape above
+//
+// One row per fold = one cumulative rolling-summary generation, anchored at the
+// last folded assistant message. Latest row (highest id) = current summary.
+//
+// Payload has two legs (§3.1):
+//   - `summary`: a narrative digest (the CC-style 9-section summary), produced
+//     incrementally by the LLM (prev summary + new turn). The information-density
+//     leg.
+//   - `touched`: a deterministically-extracted resource map (drift-free), each
+//     entry carrying a `view_turn(assistantId)` recovery anchor. The
+//     anti-re-exploration / recoverable-tool leg.
+//
+// NOTE: the decision-log types above (EntryType/EntryContent/CompactionEntry/…)
+// are retiring in V6 M7. They stay until the v1 engine consumers are rewired.
+// See `.claude/design/compaction-v6-rolling.md` §3.1.
 // ============================================================================
 
-/**
- * Supersession as written to DB — the worker resolves `byEntryId` from the
- * just-inserted new-entry batch, or leaves it null when the supersession has
- * no known replacement (e.g. goal abandoned).
- */
-export interface CompactionSupersession {
-  entryId: number;
-  byEntryId: number | null;
-  reason?: string;
+/** A resource the agent already read/searched — the deterministic anti-re-exploration map. */
+export interface TouchedResource {
+  kind: "file" | "grep" | "search" | "url" | "tool_result";
+  identifier: string;
+  toolCallIds: string[];
+  /** Assistant id of the (most recent) turn that touched it — the `view_turn(assistantId)` recovery anchor. */
+  assistantId: string;
 }
 
 /**
- * Supersession as produced by extraction (LLM or heuristic) — the extractor
- * names which old entry to mark superseded but cannot know `byEntryId`
- * (the new entries haven't been inserted yet). The worker resolves this.
+ * The fold content contract (§3.1). `summary` is the LLM-authored narrative
+ * digest (cumulative — each fold folds the new turn into the prior summary).
+ * `touched` is the deterministically-extracted, drift-free recovery map.
  */
-export interface RawSupersession {
-  entryId: number;
-  reason?: string;
+export interface RollingSummaryPayload {
+  summary: string;
+  touched: TouchedResource[];
 }
 
-/** Output of one `extractCompactionEntries` call — applied in one transaction. */
-export interface ExtractionResult {
+/**
+ * One rolling-summary generation (the reshaped `task_compaction` row).
+ * Append-only — each fold inserts a new row; the latest (highest `id`) is current.
+ */
+export interface RollingSummary {
+  id: number;
+  taskId: string;
+  /**
+   * The assistant turn this rolling generation covers through (inclusive).
+   * NOTE: due to the read-side one-turn delay it's written one turn late, so it
+   * does NOT line up with `task_compaction_log.assistant_id` (the job key) for
+   * the same fold event — don't blind-join the two tables on assistant_id.
+   */
+  assistantId: string;
+  payload: RollingSummaryPayload;
+  fallbackTier: FallbackTier | null;
+  createdAt: Date;
+}
+
+/** Input to `appendFold` — `id`/`createdAt` assigned on insert. */
+export interface NewRollingSummary {
+  assistantId: string;
+  payload: RollingSummaryPayload;
   fallbackTier: FallbackTier;
-  newEntries: NewCompactionEntry[];
-  supersessions: RawSupersession[];
 }

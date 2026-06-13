@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ChevronDown, LayoutDashboard, Plus } from "lucide-react";
+import { ChevronDown, ChevronLeft, LayoutDashboard, Plus } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import { getBoardTemplate, type KanbanBoardSummary } from "@zapvol/common";
@@ -29,9 +29,9 @@ function boardIcon(board: KanbanBoardSummary) {
 
 /**
  * Sidebar for the kanban module — board list + new-board action.
- * Wired into the main layout via `nav-secondary.tsx`.
+ * Rendered as the kanban drill panel by `nav-sidebar.tsx`.
  */
-export function KanbanSidebar() {
+export function KanbanSidebar({ onBack }: { onBack?: () => void }) {
   const { t } = useTranslation("kanban");
   const { data: boards = [] } = useBoardList();
   const activeBoardId = useKanbanUIStore((s) => s.activeBoardId);
@@ -41,11 +41,23 @@ export function KanbanSidebar() {
 
   return (
     <div className="flex h-full flex-col">
-      <div className="flex h-14 items-center gap-3 px-4">
-        <div className="bg-success/10 flex size-9 items-center justify-center rounded-lg">
-          <LayoutDashboard className="text-success size-4" />
-        </div>
-        <span className="text-foreground text-base font-medium tracking-wider">{t("sidebar.title")}</span>
+      {/* Compact drill header — matches ModuleSidebar: full-row back control
+          (‹ title), only the back chevron, no other icon. */}
+      <div className="px-2 py-1">
+        {onBack ? (
+          <button
+            type="button"
+            onClick={onBack}
+            className="text-sidebar-foreground hover:bg-sidebar-accent flex h-8 w-full cursor-pointer items-center gap-2 rounded-md px-2 text-left outline-none transition-colors"
+          >
+            <ChevronLeft className="text-muted-foreground size-4 shrink-0" />
+            <span className="flex-1 truncate text-sm font-semibold">{t("sidebar.title")}</span>
+          </button>
+        ) : (
+          <div className="flex h-8 items-center gap-2 px-2">
+            <span className="flex-1 truncate text-sm font-semibold">{t("sidebar.title")}</span>
+          </div>
+        )}
       </div>
 
       <ScrollAreaShadow className="flex-1">

@@ -4,19 +4,22 @@
  * Replaces Google Fonts CDN links to avoid network dependency
  * and accessibility issues in regions where Google is blocked.
  *
- * Stack (unified with marketing site):
- * - Geist Variable      — UI body / headings (Latin); Vercel's open-source family,
- *                         designed alongside Geist Mono with matched metrics
- * - Geist Mono Variable — code, kbd, pre (and SVG diagrams on the marketing site)
- * - Noto Sans SC        — Simplified Chinese fallback (system PingFang / YaHei
- *                         wins via the fallback chain when present)
+ * Stack (Adobe Source family — three roles, three faces):
+ * - Source Sans 3 Variable   — UI chrome / menus / nav / controls (Latin); --font-sans
+ * - Source Serif 4 Variable  — long-form reading content (chat messages); --font-prose
+ * - Source Code Pro Variable — code, kbd, pre; --font-mono
+ * - Noto Sans SC             — Simplified Chinese fallback (system PingFang / YaHei
+ *                              wins via the fallback chain when present)
  */
 
-/* Geist Variable — full variable axis */
-@import "@fontsource-variable/geist";
+/* Source Sans 3 Variable — full wght axis */
+@import "@fontsource-variable/source-sans-3";
 
-/* Geist Mono Variable — full variable axis */
-@import "@fontsource-variable/geist-mono";
+/* Source Serif 4 Variable — full wght axis */
+@import "@fontsource-variable/source-serif-4";
+
+/* Source Code Pro Variable — full wght axis */
+@import "@fontsource-variable/source-code-pro";
 
 /* Noto Sans SC — Simplified Chinese (400, 500, 700) */
 @import "@fontsource/noto-sans-sc/400.css";

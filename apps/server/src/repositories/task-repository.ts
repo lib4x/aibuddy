@@ -1,11 +1,11 @@
 import { and, eq, ne, sql } from "drizzle-orm";
 
-import type { CreateTaskInput } from "@zapvol/common";
+import type { CreateTaskInput, TaskApprovalMode } from "@zapvol/common";
 import type { TaskRepository } from "@zapvol/backend";
 
 import { createLogger } from "@/lib/logger";
 import type { Database } from "@/db";
-import { agentExecution, task, taskMessage, taskTokenUsage } from "@/db/schemas";
+import { agentExecution, task, taskMessage, taskStepInfo, taskTokenUsage } from "@/db/schemas";
 import { toCreateTaskData, toMessage, toTask, toTaskDetail } from "@/mappers/task-mapper";
 
 const log = createLogger("task-repository");
@@ -52,6 +52,12 @@ export function createTaskRepository(db: Database): TaskRepository {
             messageCount: 1,
             lastMessageAt: new Date(),
             scheduleId: extras?.scheduleId ?? null,
+            // Model bound at create from the explicit create params (not message
+            // content). Immutable after — see task-orchestrator.
+            modelSlug: data.modelSlug ?? null,
+            modelProvider: data.modelProvider ?? null,
+            // Approval mode bound at create, same immutability contract as model.
+            approvalMode: data.approvalMode ?? null,
           })
           .returning();
 
@@ -86,6 +92,7 @@ export function createTaskRepository(db: Database): TaskRepository {
               ? data.awaitingUserInputAt
               : new Date(data.awaitingUserInputAt);
       }
+      if (data.lastFinishReason !== undefined) updates.lastFinishReason = data.lastFinishReason;
 
       const [updated] = await db.update(task).set(updates).where(eq(task.id, taskId)).returning();
       return toTaskDetail(updated);
@@ -171,6 +178,9 @@ export function createTaskRepository(db: Database): TaskRepository {
         userId: row.userId,
         messageCount: row.messageCount,
         metadata: row.metadata as Record<string, unknown> | null,
+        modelSlug: row.modelSlug ?? null,
+        modelProvider: row.modelProvider ?? null,
+        approvalMode: (row.approvalMode as TaskApprovalMode | null) ?? null,
       };
     },
 
@@ -182,6 +192,9 @@ export function createTaskRepository(db: Database): TaskRepository {
         userId: row.userId,
         messageCount: row.messageCount,
         metadata: row.metadata as Record<string, unknown> | null,
+        modelSlug: row.modelSlug ?? null,
+        modelProvider: row.modelProvider ?? null,
+        approvalMode: (row.approvalMode as TaskApprovalMode | null) ?? null,
       };
     },
 
@@ -194,18 +207,29 @@ export function createTaskRepository(db: Database): TaskRepository {
     },
 
     async saveUserMessage(taskId, msg, currentMessageCount) {
+      // 仅当真正插入新行时才推进 sequence / messageCount。同一条 message 被重提
+      //（新建任务首条消息会被详情页 auto-send 二次提交，或刷新重发）时走更新分支 ——
+      // 不能再 +1，否则 sequenceNumber 跳号（1,3,5…）且 messageCount 比真实行数永久偏大。
+      // 对齐 desktop SQLite 实现与同文件 upsertAssistantMessage 的 isNew 守卫。
+      const existing = await db.query.taskMessage.findFirst({ where: eq(taskMessage.id, msg.id) });
+      if (existing) {
+        await db
+          .update(taskMessage)
+          .set({ parts: msg.parts, metadata: msg.metadata ?? null })
+          .where(eq(taskMessage.id, msg.id));
+        // 原地更新 → 不推进 sequence / messageCount,回报 isNew:false 让批量追加方原样保持 count。
+        return { isNew: false, messageCount: currentMessageCount };
+      }
+
       const nextSeq = currentMessageCount + 1;
-      await db
-        .insert(taskMessage)
-        .values({
-          id: msg.id,
-          taskId,
-          role: msg.role,
-          parts: msg.parts,
-          metadata: msg.metadata ?? null,
-          sequenceNumber: nextSeq,
-        })
-        .onConflictDoUpdate({ target: taskMessage.id, set: { parts: msg.parts, metadata: msg.metadata ?? null } });
+      await db.insert(taskMessage).values({
+        id: msg.id,
+        taskId,
+        role: msg.role,
+        parts: msg.parts,
+        metadata: msg.metadata ?? null,
+        sequenceNumber: nextSeq,
+      });
       // 新一轮开始 → 清掉 HITL 等待标记
       await db
         .update(task)
@@ -217,6 +241,7 @@ export function createTaskRepository(db: Database): TaskRepository {
           updatedAt: new Date(),
         })
         .where(eq(task.id, taskId));
+      return { isNew: true, messageCount: nextSeq };
     },
 
     async updateToolInvocations(taskId, messageId, toolInvocations) {
@@ -279,6 +304,40 @@ export function createTaskRepository(db: Database): TaskRepository {
         );
       } catch (error) {
         log.error("token_usage.save_failed", { taskId, error });
+      }
+    },
+
+    async saveStepInfo(taskId, messageId, steps) {
+      if (steps.length === 0) return;
+      try {
+        await db.insert(taskStepInfo).values(
+          steps.map((s) => ({
+            taskId,
+            messageId,
+            stepIndex: s.stepIndex,
+            startedAt: s.startedAt != null ? new Date(s.startedAt) : null,
+            durationMs: s.durationMs ?? null,
+            model: s.model ?? null,
+            finishReason: s.finishReason,
+            inputTokens: s.usage.inputTokens ?? null,
+            outputTokens: s.usage.outputTokens ?? null,
+            totalTokens: s.usage.totalTokens ?? null,
+            reasoningTokens: s.usage.outputTokenDetails?.reasoningTokens ?? s.usage.reasoningTokens ?? null,
+            cacheReadTokens: s.cacheReadTokens ?? null,
+            cacheCreationTokens: s.cacheCreationTokens ?? null,
+            predictedInputTokens: s.predictedInputTokens ?? null,
+            compactionSavedTokens: s.compactionSavedTokens ?? null,
+            reminderFired: s.reminderFired ?? false,
+            activeToolCount: s.activeToolCount ?? null,
+            toolCallCount: s.toolCallCount ?? null,
+            toolNames: s.toolNames ?? null,
+            warnings: s.warnings ?? null,
+            responseId: s.responseId ?? null,
+          })),
+        );
+      } catch (error) {
+        // Telemetry — never propagate; a failed insert must not break the turn.
+        log.error("step_info.save_failed", { taskId, error });
       }
     },
 

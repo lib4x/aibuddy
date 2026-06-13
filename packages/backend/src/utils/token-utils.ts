@@ -44,6 +44,23 @@ function getEncoder(): Tiktoken | null {
  */
 const IMAGE_TOKEN_ESTIMATE = 2000;
 
+/**
+ * Wire framing 常量 —— Anthropic API 对每条 message / 每个 content block 都有
+ * 固定 envelope 开销(role marker / type wrapper / boundary)。raw text tokenize
+ * 算不到这部分,实测靠 count_tokens 反推:
+ *
+ *   - MESSAGE_FRAMING_TOKENS: 每条 message 的 role 前缀 + content 边界
+ *   - TEXT_BLOCK_FRAMING_TOKENS: 每个 text / reasoning block 的 type wrapper
+ *   - TOOL_USE_FRAMING_TOKENS: tool_use block 的 id/name/input 三字段 wrapper
+ *   - TOOL_RESULT_FRAMING_TOKENS: tool_result block 的 tool_use_id + content wrapper
+ *
+ * 这些常量是经验值,跟模型版本可能漂移。回归保护见 `__tests__/token-utils.real-data.test.ts`。
+ */
+const MESSAGE_FRAMING_TOKENS = 4;
+const TEXT_BLOCK_FRAMING_TOKENS = 5;
+const TOOL_USE_FRAMING_TOKENS = 30;
+const TOOL_RESULT_FRAMING_TOKENS = 25;
+
 /** AI SDK ImagePart / FilePart 与 token 估算相关的子集 */
 type BinaryPart = {
   type?: "image" | "file";
@@ -184,18 +201,19 @@ export function estimateTokens(data: TokenEstimateInput): number {
  */
 function estimateMessageTokens(msg: Record<string, unknown>): number {
   const content = msg.content;
-  if (typeof content === "string") return tokenizeText(content);
+  if (typeof content === "string") return MESSAGE_FRAMING_TOKENS + tokenizeText(content);
   if (Array.isArray(content)) {
-    let sum = 0;
+    let sum = MESSAGE_FRAMING_TOKENS;
     for (const part of content) sum += estimateBlockTokens(part);
     return sum;
   }
   const parts = msg.parts;
   if (Array.isArray(parts)) {
-    let sum = 0;
+    let sum = MESSAGE_FRAMING_TOKENS;
     for (const part of parts) sum += estimateBlockTokens(part);
     return sum;
   }
+  // 空 message(无 content / 无 parts)—— 不计 framing,这种 message 不会真上 wire
   return 0;
 }
 
@@ -222,26 +240,29 @@ function estimateBlockTokens(block: unknown): number {
   const type = b.type;
 
   // 优先 image / file 识别(type-based 或 mediaType-based)
+  // IMAGE_TOKEN_ESTIMATE = 2000 已经覆盖 envelope,不再加 block framing
   if (looksLikeImagePart(b)) return IMAGE_TOKEN_ESTIMATE;
 
   if (type === "text" || type === "reasoning") {
-    return tokenizeText(typeof b.text === "string" ? b.text : "");
+    return TEXT_BLOCK_FRAMING_TOKENS + tokenizeText(typeof b.text === "string" ? b.text : "");
   }
 
   // ModelMessage tool-call
   if (type === "tool-call") {
     const toolName = typeof b.toolName === "string" ? b.toolName : "";
-    return tokenizeText(toolName) + tokenizeText(JSON.stringify(b.input ?? null));
+    return TOOL_USE_FRAMING_TOKENS + tokenizeText(toolName) + tokenizeText(JSON.stringify(b.input ?? null));
   }
 
   // ModelMessage tool-result
   if (type === "tool-result") {
-    return estimateOutputTokens(b.output);
+    return TOOL_RESULT_FRAMING_TOKENS + estimateOutputTokens(b.output);
   }
 
   // UIMessage tool-* parts (e.g. "tool-read_file") + "dynamic-tool"
+  // UI tool part 在 wire 层会被 AI SDK 拆成 tool_use(assistant)+ tool_result(user)
+  // 两个 block,所以加两段 framing
   if (typeof type === "string" && (type.startsWith("tool-") || type === "dynamic-tool")) {
-    let sum = 0;
+    let sum = TOOL_USE_FRAMING_TOKENS + TOOL_RESULT_FRAMING_TOKENS;
     if (typeof b.toolName === "string") sum += tokenizeText(b.toolName);
     if (b.input !== undefined) sum += tokenizeText(JSON.stringify(b.input));
     if (b.output !== undefined) sum += estimateOutputTokens(b.output);

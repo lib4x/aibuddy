@@ -1,7 +1,7 @@
 import { useCallback, useEffect } from "react";
 import { useTranslation } from "react-i18next";
 
-import type { UserMetadata } from "@zapvol/common";
+import type { TaskApprovalMode, UserMetadata } from "@zapvol/common";
 
 import { NavPanelHeader } from "@/components/layout/nav-panel-header";
 import { AgentThinkingIndicator } from "@/components/message/agent-thinking-indicator";
@@ -31,6 +31,8 @@ export function TaskNewPage() {
       text: string;
       files?: Array<{ path?: string; filename?: string; mediaType?: string }> | FileList | unknown[];
       metadata?: UserMetadata;
+      model?: { slug: string; provider: string };
+      approvalMode?: TaskApprovalMode;
       messageId?: string;
     }) => {
       const content = message?.text ?? "";
@@ -59,6 +61,10 @@ export function TaskNewPage() {
           parts: parts as never,
           ...(message?.metadata ? { metadata: message.metadata } : {}),
         },
+        // Model is a task-level binding, captured once here from the composer.
+        ...(message?.model && { modelSlug: message.model.slug, modelProvider: message.model.provider }),
+        // Approval mode is a task-level binding too, captured once at create.
+        ...(message?.approvalMode && { approvalMode: message.approvalMode }),
       });
       navigate(`/tasks/${result.task.id}`);
     },
@@ -75,17 +81,18 @@ export function TaskNewPage() {
   return (
     <div className="relative flex flex-1 flex-col overflow-hidden">
       <NavPanelHeader />
-      <TaskGuidance onSelect={handleSuggestionSelect} />
+      <div className="flex min-h-0 flex-1 flex-col items-center justify-center overflow-y-auto px-6 py-10">
+        <div className="w-full max-w-3xl">
+          <TaskGuidance onSelect={handleSuggestionSelect}>
+            <TaskInput onSend={handleSend} status={createTask.isPending ? "submitted" : "ready"} />
+          </TaskGuidance>
+        </div>
+      </div>
       {createTask.isPending && (
         <div className="bg-background/60 pointer-events-none absolute inset-0 top-14 z-10 flex items-center justify-center backdrop-blur-sm">
           <AgentThinkingIndicator taskId={null} text={t("agentState.creating_task")} />
         </div>
       )}
-      <div className="shrink-0 px-6 pt-2">
-        <div className="mx-auto w-full max-w-3xl">
-          <TaskInput onSend={handleSend} status={createTask.isPending ? "submitted" : "ready"} />
-        </div>
-      </div>
     </div>
   );
 }

@@ -47,6 +47,9 @@ export function seedTeamFromOutput({
         name: m.name,
         agentType: m.agentType,
         status: m.status as TeamMemberState["status"],
+        // Carry the initial task title so the roster shows `name · task`
+        // immediately, before the snapshot populates the full tasks array.
+        taskTitle: m.workTitle,
       })),
       tasks: [],
       pendingMessages: 0,
@@ -112,6 +115,26 @@ export function useTeamHydration({
         // so "X ago" reads relative to the actual end, not the spawn time.
         const settledAt = snap.team.status !== "active" ? snap.team.completedAt : undefined;
 
+        // Per-member cumulative token total (exact — summed over all runs
+        // server-side in `memberUsage`, not the capped parts list).
+        const tokensByMember = new Map<string, number>();
+        const stepsByMember = new Map<string, number>();
+        for (const u of snap.memberUsage) {
+          tokensByMember.set(u.memberId, u.totalTokens);
+          stepsByMember.set(u.memberId, u.stepCount);
+        }
+
+        // Per-member task title (in-progress task wins, else first) — preserves
+        // the roster's `name · task` across the members-array replace below,
+        // matching the seed-from-output value.
+        const taskTitleByMember = new Map<string, string>();
+        for (const tk of snap.tasks) {
+          if (!tk.assignedTo) continue;
+          if (tk.status === "in_progress" || !taskTitleByMember.has(tk.assignedTo)) {
+            taskTitleByMember.set(tk.assignedTo, tk.title);
+          }
+        }
+
         updateTeam(
           teamId,
           {
@@ -121,6 +144,9 @@ export function useTeamHydration({
               name: m.name,
               agentType: m.agentType,
               status: m.status as TeamMemberState["status"],
+              totalTokens: tokensByMember.get(m.id) ?? 0,
+              stepCount: stepsByMember.get(m.id) ?? 0,
+              taskTitle: taskTitleByMember.get(m.id),
             })),
             pendingMessages: snap.pendingMessages,
             ...(settledAt ? { lastActivityAt: settledAt } : {}),

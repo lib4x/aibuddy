@@ -1,27 +1,32 @@
 import { useEffect, useState } from "react";
+import { X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import type { ChannelMember } from "@zapvol/common";
 
-import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useChannelMembers, useRemoveChannelMember } from "@/hooks/queries/use-chat";
 import { useSession } from "@/hooks/use-auth";
 
 import { useChatContext } from "../chat-context";
-import { AboutTab } from "./channel-detail/about-tab";
+import { BehaviorTab } from "./channel-detail/behavior-tab";
 import { IntegrationsTab } from "./channel-detail/integrations-tab";
 import { MembersTab } from "./channel-detail/members-tab";
-import { SettingsTab } from "./channel-detail/settings-tab";
-import { InviteChannelMemberDialog } from "./invite-channel-member-dialog";
+import { OverviewTab } from "./channel-detail/overview-tab";
+import { ChatDetailOverlay } from "./chat-detail-overlay";
 
-type TabValue = "about" | "members" | "integrations" | "settings";
+type TabValue = "overview" | "behavior" | "members" | "integrations";
 
 /**
- * Channel detail dialog — Slack-style 4-tab modal.
- * Open state lives in chat context as `showProfile`; right-side panel slot
- * stays free for tool panels (team_create etc.).
+ * Channel detail — a right-side overlay (`ChatDetailOverlay`) that floats over
+ * the conversation / tool panel rather than consuming the resizable workspace
+ * slot, so channels keep that slot free for collaborative tool streams. Tabs
+ * are cut by concern: Overview (what this channel is — identity, details,
+ * lifecycle), Behavior (how agents act here — replies, nudges, instructions),
+ * Members, Integrations. Closes via the X, Escape, or an outside click. Open
+ * state lives in chat context as `showProfile`.
  */
 export function ChannelDetailPanel() {
   const { t } = useTranslation("chat");
@@ -30,13 +35,12 @@ export function ChannelDetailPanel() {
   const { data: members = [] } = useChannelMembers(conversationId);
   const removeMember = useRemoveChannelMember();
 
-  const [tab, setTab] = useState<TabValue>("about");
-  const [inviteOpen, setInviteOpen] = useState(false);
+  const [tab, setTab] = useState<TabValue>("overview");
 
-  // Reset tab when dialog reopens — opening a different channel shouldn't
-  // land the user mid-settings of a previous one.
+  // Reset tab when the panel reopens — opening a different channel shouldn't
+  // land the user mid-edit of a previous one.
   useEffect(() => {
-    if (showProfile) setTab("about");
+    if (showProfile) setTab("overview");
   }, [showProfile, conversationId]);
 
   if (!conversationId || !conversation) return null;
@@ -60,85 +64,77 @@ export function ChannelDetailPanel() {
     );
   };
 
-  const handleEditField = () => {
-    setTab("settings");
-  };
-
   return (
-    <>
-      <Dialog open={showProfile} onOpenChange={(open) => !open && setShowProfile(false)}>
-        <DialogContent className="flex h-[640px] max-h-[85vh] flex-col gap-0 overflow-hidden p-0 sm:max-w-2xl">
-          <div className="px-6 pt-5 pb-3">
-            <DialogTitle className="text-foreground flex items-center gap-1.5 text-2xl leading-tight font-bold">
-              <span className="text-muted-foreground">#</span>
-              <span className="truncate">{conversation.name ?? conversation.slug ?? ""}</span>
-            </DialogTitle>
+    <ChatDetailOverlay
+      open={showProfile}
+      onClose={() => setShowProfile(false)}
+      className="w-[34rem] max-w-[calc(100%-1rem)]"
+    >
+      <div className="flex items-start justify-between px-6 pt-5 pb-3">
+        <h2 className="text-foreground flex min-w-0 items-center gap-1.5 text-2xl leading-tight font-bold">
+          <span className="text-muted-foreground">#</span>
+          <span className="truncate">{conversation.name ?? conversation.slug ?? ""}</span>
+        </h2>
+        <Button
+          variant="ghost"
+          size="icon"
+          onClick={() => setShowProfile(false)}
+          className="hover:text-foreground -mr-1 h-7 w-7 shrink-0 hover:bg-transparent"
+        >
+          <X className="size-4" />
+        </Button>
+      </div>
+
+      <Tabs value={tab} onValueChange={(v) => setTab(v as TabValue)} className="flex min-h-0 flex-1 flex-col gap-0">
+        <div className="px-6 pb-3">
+          <TabsList className="h-8 gap-1">
+            <TabsTrigger value="overview" className="cursor-pointer">
+              {t("channel.tabs.overview")}
+            </TabsTrigger>
+            <TabsTrigger value="behavior" className="cursor-pointer">
+              {t("channel.tabs.behavior")}
+            </TabsTrigger>
+            <TabsTrigger value="members" className="cursor-pointer">
+              {t("channel.tabs.members")}
+              <span className="text-muted-foreground ml-1 text-xs tabular-nums">{members.length}</span>
+            </TabsTrigger>
+            <TabsTrigger value="integrations" className="cursor-pointer">
+              {t("channel.tabs.integrations")}
+            </TabsTrigger>
+          </TabsList>
+        </div>
+
+        <ScrollArea className="min-h-0 flex-1 [&>[data-radix-scroll-area-viewport]>div]:!block">
+          <div className="w-full min-w-0 px-6 py-4">
+            <TabsContent value="overview" className="m-0">
+              <OverviewTab
+                conversation={conversation}
+                members={members}
+                isAdmin={!!isAdmin}
+                isOwner={!!isOwner}
+                onClose={() => setShowProfile(false)}
+                onLeave={handleLeave}
+              />
+            </TabsContent>
+            <TabsContent value="behavior" className="m-0">
+              <BehaviorTab conversation={conversation} members={members} isAdmin={!!isAdmin} />
+            </TabsContent>
+            <TabsContent value="members" className="m-0">
+              <MembersTab
+                channelId={conversationId}
+                members={members}
+                isAdmin={!!isAdmin}
+                currentUserId={session?.id}
+                onRemove={handleRemove}
+                isRemoving={removeMember.isPending}
+              />
+            </TabsContent>
+            <TabsContent value="integrations" className="m-0">
+              <IntegrationsTab />
+            </TabsContent>
           </div>
-
-          <Tabs value={tab} onValueChange={(v) => setTab(v as TabValue)} className="flex min-h-0 flex-1 flex-col gap-0">
-            <div className="px-6 pb-3">
-              <TabsList className="h-8 gap-1">
-                <TabsTrigger value="about" className="cursor-pointer">
-                  {t("channel.tabs.about")}
-                </TabsTrigger>
-                <TabsTrigger value="members" className="cursor-pointer">
-                  {t("channel.tabs.members")}
-                  <span className="text-muted-foreground ml-1 text-xs tabular-nums">{members.length}</span>
-                </TabsTrigger>
-                <TabsTrigger value="integrations" className="cursor-pointer">
-                  {t("channel.tabs.integrations")}
-                </TabsTrigger>
-                <TabsTrigger value="settings" className="cursor-pointer">
-                  {t("channel.tabs.settings")}
-                </TabsTrigger>
-              </TabsList>
-            </div>
-
-            <ScrollArea className="min-h-0 flex-1 [&>[data-radix-scroll-area-viewport]>div]:!block">
-              <div className="w-full min-w-0 px-6 py-4">
-                <TabsContent value="about" className="m-0">
-                  <AboutTab
-                    conversation={conversation}
-                    members={members}
-                    isAdmin={!!isAdmin}
-                    isOwner={!!isOwner}
-                    onEditField={handleEditField}
-                    onLeave={handleLeave}
-                  />
-                </TabsContent>
-                <TabsContent value="members" className="m-0">
-                  <MembersTab
-                    members={members}
-                    isAdmin={!!isAdmin}
-                    currentUserId={session?.id}
-                    onAddPeople={() => setInviteOpen(true)}
-                    onRemove={handleRemove}
-                    isRemoving={removeMember.isPending}
-                  />
-                </TabsContent>
-                <TabsContent value="integrations" className="m-0">
-                  <IntegrationsTab />
-                </TabsContent>
-                <TabsContent value="settings" className="m-0">
-                  <SettingsTab
-                    conversation={conversation}
-                    isAdmin={!!isAdmin}
-                    isOwner={!!isOwner}
-                    onClose={() => setShowProfile(false)}
-                  />
-                </TabsContent>
-              </div>
-            </ScrollArea>
-          </Tabs>
-        </DialogContent>
-      </Dialog>
-
-      <InviteChannelMemberDialog
-        channelId={conversationId}
-        existingMembers={members}
-        open={inviteOpen}
-        onOpenChange={setInviteOpen}
-      />
-    </>
+        </ScrollArea>
+      </Tabs>
+    </ChatDetailOverlay>
   );
 }

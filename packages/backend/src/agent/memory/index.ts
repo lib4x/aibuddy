@@ -2,11 +2,13 @@
  * Memory module — persistent cross-session memory for AI agents.
  *
  * Structure mirrors agent/compaction/:
- *   memory-service.ts     — core CRUD via ISandbox (scan/read/save/delete/index)
+ *   memory-store.ts       — 存储后端 port(Sandbox/R2/DB)+ 默认 sandbox 实现
+ *   memory-service.ts     — 记忆逻辑(scan/read/save/delete/index),依赖 MemoryStore port
  *   memory-prompts.ts     — behavioral instructions + system prompt partial
  *   memory-extraction.ts  — background auto-extraction from conversation (fire-and-forget)
  */
 
+export { createSandboxMemoryStore, type MemoryStore, type MemoryStoreEntry } from "./memory-store";
 export { createMemoryService, type MemoryService } from "./memory-service";
 export { MEMORY_PARTIAL, MEMORY_TOOL_INSTRUCTIONS } from "./memory-prompts";
 export { extractMemories, type MemoryExtractionParams } from "./memory-extraction";

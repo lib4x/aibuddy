@@ -150,6 +150,25 @@ export const adminRunsByDayQuerySchema = z.object({
 });
 
 // ============================================================================
+// Tasks (Admin)
+// ============================================================================
+
+export const adminTasksQuerySchema = z.object({
+  page: z.coerce.number().int().min(1).default(1),
+  pageSize: z.coerce.number().int().min(1).max(100).default(20),
+  search: z.string().optional(),
+  /** Derived admin status: running / awaiting_input come from isActive + awaitingUserInputAt;
+   *  completed / failed / aborted come from the lastFinishReason column. */
+  status: z.enum(["running", "awaiting_input", "completed", "failed", "aborted"]).optional(),
+  /** Only tasks born from a schedule fire (scheduleId is not null). */
+  scheduled: z.coerce.boolean().optional(),
+});
+
+export const adminForceAbortTaskSchema = z.object({
+  reason: z.string().trim().max(500).optional(),
+});
+
+// ============================================================================
 // MCP Servers (Admin)
 // ============================================================================
 

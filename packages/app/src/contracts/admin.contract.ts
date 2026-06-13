@@ -69,6 +69,113 @@ export interface AdminSchedulesQuery {
   stuck?: boolean;
 }
 
+export type AdminTaskStatus = "running" | "awaiting_input" | "completed" | "failed" | "aborted";
+
+export interface AdminTaskListItem {
+  id: string;
+  title: string | null;
+  status: AdminTaskStatus;
+  isActive: boolean;
+  messageCount: number;
+  totalTokens: number;
+  modelSlug: string | null;
+  approvalMode: "ask" | "auto" | "full" | null;
+  scheduleId: string | null;
+  createdAt: number;
+  updatedAt: number;
+  awaitingUserInputAt: number | null;
+  user: { id: string; email: string; name: string | null } | null;
+}
+
+export interface AdminTaskStats {
+  total: number;
+  running: number;
+  awaitingInput: number;
+  failed24h: number;
+  scheduled: number;
+  tokens24h: number;
+}
+
+export interface AdminTaskRunsByDay {
+  /** UTC-bucketed YYYY-MM-DD */
+  day: string;
+  completed: number;
+  failed: number;
+  aborted: number;
+  active: number;
+  total: number;
+}
+
+export interface AdminTasksQuery {
+  page?: number;
+  pageSize?: number;
+  search?: string;
+  status?: AdminTaskStatus;
+  scheduled?: boolean;
+}
+
+export interface AdminTaskUsage {
+  inputTokens: number;
+  outputTokens: number;
+  totalTokens: number;
+  cachedInputTokens: number;
+  reasoningTokens: number;
+}
+
+export interface AdminTaskStep {
+  stepIndex: number;
+  model: string | null;
+  finishReason: string | null;
+  inputTokens: number;
+  outputTokens: number;
+  totalTokens: number;
+  reasoningTokens: number;
+  cacheReadTokens: number;
+  cacheCreationTokens: number;
+  predictedInputTokens: number | null;
+  compactionSavedTokens: number;
+  reminderFired: boolean;
+  activeToolCount: number | null;
+  toolCallCount: number;
+  toolNames: string[];
+  durationMs: number | null;
+  createdAt: number;
+}
+
+export interface AdminSubagentRun {
+  id: string;
+  agentType: string;
+  modelId: string;
+  steps: number;
+  totalTokens: number;
+  status: string;
+  startedAt: number | null;
+  completedAt: number | null;
+  createdAt: number;
+}
+
+export interface AdminTaskDetail {
+  id: string;
+  title: string | null;
+  status: AdminTaskStatus;
+  isActive: boolean;
+  messageCount: number;
+  modelSlug: string | null;
+  modelProvider: string | null;
+  approvalMode: "ask" | "auto" | "full" | null;
+  scheduleId: string | null;
+  lastFinishReason: "completed" | "failed" | "aborted" | null;
+  createdAt: number;
+  updatedAt: number;
+  lastMessageAt: number | null;
+  awaitingUserInputAt: number | null;
+  user: { id: string; email: string; name: string | null } | null;
+  usage: AdminTaskUsage;
+  /** Counts only — step / subagent rows are fetched lazily per-tab. */
+  stepCount: number;
+  subagentCount: number;
+}
+
 export interface AdminSessionItem {
   id: string;
   createdAt: string;
@@ -188,6 +295,17 @@ export interface AdminClient {
   getScheduleStats(): Promise<AdminScheduleStats>;
   getScheduleRunsByDay(days: number): Promise<AdminScheduleRunsByDay[]>;
   forceDisableSchedule(id: string, reason?: string): Promise<void>;
+
+  // Tasks (oversight only — metadata + token metrics, never message content)
+  listTasks(params?: AdminTasksQuery): Promise<PaginatedResult<AdminTaskListItem>>;
+  getTaskStats(): Promise<AdminTaskStats>;
+  getTaskRunsByDay(days: number): Promise<AdminTaskRunsByDay[]>;
+  getTaskDetail(id: string): Promise<AdminTaskDetail>;
+  /** Lazy — fetched when the Steps tab opens. */
+  getTaskSteps(id: string): Promise<AdminTaskStep[]>;
+  /** Lazy — fetched when the Subagents tab opens. */
+  getTaskSubagents(id: string): Promise<AdminSubagentRun[]>;
+  forceAbortTask(id: string, reason?: string): Promise<void>;
 
   // System skills (admin-managed library — vendored knowledge, R2 / FS backed)
   listSystemSkills(): Promise<AdminSystemSkill[]>;

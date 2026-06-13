@@ -1,24 +1,15 @@
 "use client";
 
-import { AlertTriangle, CheckCircle, RefreshCcw, XCircle } from "lucide-react";
+import { AlertTriangle, CheckCircle, XCircle } from "lucide-react";
 
 import { extractToolName } from "@zapvol/common";
 import type { ToolComponentProps, ToolInlineComponentProps, ToolName, ZapvolToolPart } from "@zapvol/common";
 import type { ConfirmInput, ConfirmOutput } from "@zapvol/common/tools/confirm.tool";
 
-import { cn } from "@/lib/utils";
 import { Shimmer } from "@/components/ai-elements/shimmer";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 
-// ---------------------------------------------------------------------------
-// 常量
-// ---------------------------------------------------------------------------
-
-const CONFIRM_TITLE = "操作审批";
 const CONFIRM_DEFAULT_MESSAGE = "危险操作确认";
-const CONFIRM_STREAMING_PLACEHOLDER = "等待输入...";
 
 // ---------------------------------------------------------------------------
 // 共享逻辑
@@ -37,79 +28,14 @@ function createConfirmHandlers(
 }
 
 // ---------------------------------------------------------------------------
-// 内联卡片 - 展示层抽象
-// ---------------------------------------------------------------------------
-
-interface ConfirmInlineCardProps {
-  title?: string;
-  icon?: React.ReactNode;
-  message: React.ReactNode;
-  messageClassName?: string;
-  headerTrailing?: React.ReactNode;
-  actions?: React.ReactNode;
-}
-
-function ConfirmInlineCard({
-  title = CONFIRM_TITLE,
-  icon = <AlertTriangle className="text-warning size-4 shrink-0" />,
-  message,
-  messageClassName,
-  headerTrailing,
-  actions,
-}: ConfirmInlineCardProps) {
-  return (
-    <Card className="gap-0 overflow-hidden py-0">
-      <CardHeader className="bg-muted/30 flex flex-row items-center justify-between gap-1.5 border-b px-3 py-2 !pb-2">
-        <CardTitle className="flex items-center gap-1.5 text-sm font-semibold">
-          {icon}
-          {title}
-        </CardTitle>
-        {headerTrailing}
-      </CardHeader>
-      <CardContent className="px-3 py-2.5">
-        <p className={cn("text-sm leading-snug", messageClassName)}>{message}</p>
-        {actions && <div className="mt-3 flex items-center justify-end gap-2">{actions}</div>}
-      </CardContent>
-    </Card>
-  );
-}
-
-// ---------------------------------------------------------------------------
-// 结果徽章
-// ---------------------------------------------------------------------------
-
-function ConfirmResultBadge({ confirmed }: { confirmed: boolean }) {
-  return (
-    <Badge
-      variant="outline"
-      className={
-        confirmed
-          ? "border-primary/50 bg-primary/15 text-primary shrink-0"
-          : "border-border bg-muted/80 text-muted-foreground shrink-0"
-      }
-    >
-      {confirmed ? (
-        <>
-          <CheckCircle className="mr-1 size-3.5" />
-          已通过
-        </>
-      ) : (
-        <>
-          <XCircle className="mr-1 size-3.5" />
-          已拒绝
-        </>
-      )}
-    </Badge>
-  );
-}
-
-// ---------------------------------------------------------------------------
 // Confirm Input Control — overlays AgentInput area (Claude Code style)
 // ---------------------------------------------------------------------------
 
 /**
- * 渲染到 AgentInput.replaceInputArea 的紧凑控件：⚠️ + 操作描述 + Cancel/Approve。
- * 替换整个 textarea + submit 区域，让用户的下一步动作只能是回应。
+ * 渲染到 AgentInput 区域的紧凑控件：⚠️ + 操作描述 + 拒绝/同意。
+ * 这是 confirm 的**唯一交互入口**——主视图(ConfirmInlineComponent)在等待态只显
+ * 被动「正在等待确认」,不重复按钮/卡片(对齐问题澄清:表单只在输入框,主视图只显
+ * 「正在等待用户回答」)。
  */
 export function ConfirmInputControl({ part, addToolOutput }: ToolComponentProps<ConfirmOutput>) {
   const input = part.input as ConfirmInput | undefined;
@@ -121,11 +47,12 @@ export function ConfirmInputControl({ part, addToolOutput }: ToolComponentProps<
       <AlertTriangle className="text-warning size-4 shrink-0" />
       <span className="text-foreground min-w-0 flex-1 truncate text-sm">{message}</span>
       <div className="flex shrink-0 items-center gap-2">
+        {/* 拒绝 = 安全/中性(outline);同意 = 批准危险操作,本身是危险动作 → destructive 红。 */}
         <Button size="sm" variant="outline" onClick={handleCancel}>
           <XCircle className="size-3.5" />
           拒绝
         </Button>
-        <Button size="sm" onClick={handleConfirm}>
+        <Button size="sm" variant="destructive" onClick={handleConfirm}>
           <CheckCircle className="size-3.5" />
           同意并发送
         </Button>
@@ -135,55 +62,44 @@ export function ConfirmInputControl({ part, addToolOutput }: ToolComponentProps<
 }
 
 // ---------------------------------------------------------------------------
-// Confirm 内联组件
+// Confirm 内联组件（消息流主视图）
 // ---------------------------------------------------------------------------
 
 /**
- * Confirm 消息流内联组件
- * 简洁卡片展示：要执行的操作 + 通过/拒绝 审核结果
+ * 主视图按 state 渲染——交互按钮在 `ConfirmInputControl`(输入框上方),这里不重复:
+ *   input-streaming                          → 「确认请求生成中」shimmer
+ *   input-available / approval-requested/responded → 「正在等待确认」shimmer(被动等待)
+ *   output-*                                 → 一行只读摘要(操作描述 + 通过/拒绝徽章)
+ * 与问题澄清(ask_user_question)主视图的轻量节奏一致。
  */
 export function ConfirmInlineComponent({ part }: ToolInlineComponentProps) {
-  const state = part.state;
   const input = part.input as ConfirmInput | undefined;
-
   const message = input?.message ?? CONFIRM_DEFAULT_MESSAGE;
 
-  switch (state) {
+  switch (part.state) {
     case "input-streaming":
-      return (
-        <ConfirmInlineCard
-          message={
-            message ? (
-              message
-            ) : (
-              <span className="inline-flex items-center gap-1.5">
-                <RefreshCcw className="text-muted-foreground size-3.5 shrink-0 animate-spin" />
-                <Shimmer className="text-sm">{CONFIRM_STREAMING_PLACEHOLDER}</Shimmer>
-              </span>
-            )
-          }
-          messageClassName="text-muted-foreground"
-        />
-      );
+      return <Shimmer className="text-sm">确认请求生成中</Shimmer>;
 
     case "input-available":
     case "approval-requested":
     case "approval-responded":
-      // Buttons live in `ConfirmInputControl` (overlay AgentInput area).
-      // Chat card shows context only.
-      return <ConfirmInlineCard message={message} messageClassName="text-foreground" />;
+      return <Shimmer className="text-sm">正在等待确认</Shimmer>;
 
     case "output-available":
     case "output-error":
     case "output-denied": {
       const confirmed = (part.output as ConfirmOutput | undefined)?.confirmed ?? false;
+      // 已决议:同款 borderless 叙述行(muted icon + 操作描述 · 结果),右侧用纯 muted 文字
+      // 而非彩色胶囊,跟 read/write/execute 等行视觉一致。
       return (
-        <ConfirmInlineCard
-          icon={<AlertTriangle className="size-4 shrink-0" />}
-          message={message}
-          messageClassName="text-muted-foreground"
-          headerTrailing={<ConfirmResultBadge confirmed={confirmed} />}
-        />
+        <div className="text-muted-foreground inline-flex max-w-full items-center gap-2 py-0.5 text-sm">
+          <AlertTriangle className="size-3.5 shrink-0" />
+          <span className="min-w-0 truncate">{message}</span>
+          <span className="shrink-0 whitespace-nowrap">
+            <span className="text-muted-foreground/50"> · </span>
+            {confirmed ? "已通过" : "已拒绝"}
+          </span>
+        </div>
       );
     }
 

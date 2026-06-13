@@ -101,5 +101,5 @@
   <text x="110" y="590" dominant-baseline="central" font-size="13" font-weight="700" class="text-primary">5. 下一步 — 已发现工具变为可调用</text>
   <text x="110" y="612" dominant-baseline="central" font-size="10" class="text-secondary">下一次 prepareStep 将新条目纳入 activeTools  =&gt;  模型直接调用</text>
   <text x="110" y="630" dominant-baseline="central" font-size="10" class="text-secondary">同一轮 (round) 内无需再次 tool_search 同一工具</text>
-  <text x="110" y="644" dominant-baseline="central" font-size="10" class="text-secondary">pool 状态仅存活于一次 runAgentStream；下一轮通常借助 tool_call 历史自动重新发现</text>
+  <text x="110" y="644" dominant-baseline="central" font-size="10" class="text-secondary">pool 状态仅存活于一次 runAgentLoop；下一轮通常借助 tool_call 历史自动重新发现</text>
 </svg>

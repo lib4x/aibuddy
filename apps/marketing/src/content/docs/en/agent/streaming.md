@@ -116,7 +116,7 @@ The client's Stop button always goes through `POST /api/tasks/:id/abort`. That h
 which runs two steps in order:
 
 1. `taskService.abort(userId, taskId)` — ownership check + `isActive=false`. Throws on unauthorized access.
-2. `abortManager.abort(taskId)` — fires the `AbortSignal` passed into `runAgentStream`, interrupting the LLM at its next
+2. `abortManager.abort(taskId)` — fires the `AbortSignal` passed into `runAgentLoop`, interrupting the LLM at its next
    await point.
 
 The WS `task:stream:abort` message routes to the same orchestrator method, so the two transports have byte-identical

@@ -171,6 +171,8 @@
     "unableToLoad": "无法加载文件内容",
     "mySkills": "我的技能",
     "systemSkills": "系统",
+    "sourceMine": "我的",
+    "sourceSystem": "系统",
     "noCustomSkills": "暂无自定义技能",
     "uploadCta": "上传你的第一个技能",
     "search": "搜索...",

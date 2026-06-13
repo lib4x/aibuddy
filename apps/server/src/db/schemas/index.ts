@@ -15,3 +15,4 @@ export * from "./team";
 export * from "./schedule";
 export * from "./kanban";
 export * from "./compaction";
+export * from "./preference";

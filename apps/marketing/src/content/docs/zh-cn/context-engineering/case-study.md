@@ -4,7 +4,7 @@ description:
   Anthropic Claude 设计 Agent 的系统提示词约 340 行 —
   公开流通里最长的生产级提示词之一。精读分七个设计领域，逐条点名值得学的设计动作。
 lang: zh-cn
-order: 7
+order: 8
 ---
 
 ## 为什么读这份提示词

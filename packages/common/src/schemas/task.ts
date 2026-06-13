@@ -53,9 +53,21 @@ export const toolInvocationsSchema = messageBaseSchema.extend({
  */
 export const receivedMessageSchema = z.union([userMessageSchema, toolInvocationsSchema]);
 
+/** Approval mode — see {@link TaskApprovalMode} in types/task.ts. */
+export const taskApprovalModeSchema = z.enum(["ask", "auto", "full"]);
+
 export const createTaskSchema = z.object({
   message: messageSchema,
   projectId: z.uuid().nullable().optional(),
+  /** Model the task binds to (slug + provider), captured once at create. The
+   *  model is a task property, not message content — the orchestrator resolves
+   *  from task.model_slug and never reads per-message metadata. */
+  modelSlug: z.string().optional(),
+  modelProvider: z.string().optional(),
+  /** Approval mode the task binds to, captured once at create. Like the model,
+   *  it's a task property the orchestrator resolves from the task row — never
+   *  per-message metadata — so the tool loadout stays stable across turns. */
+  approvalMode: taskApprovalModeSchema.optional(),
 });
 
 export const updateTaskSchema = z.object({

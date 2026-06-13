@@ -1,13 +1,10 @@
+import type { StoredToolCompaction } from "@zapvol/backend";
 import type {
-  CompactionEntry,
-  CompactionEvent,
-  CompactionPhase,
-  EntryConfidence,
-  EntryContent,
-  EntryType,
-  ExtractionRow,
-  ExtractionStatus,
+  CompactionJobRow,
+  CompactionJobStatus,
   FallbackTier,
+  RollingSummary,
+  RollingSummaryPayload,
 } from "@zapvol/common";
 
 import type { taskCompaction, taskCompactionLog, taskToolCompaction } from "@/db/schemas";
@@ -18,26 +15,22 @@ type TaskToolCompactionRow = typeof taskToolCompaction.$inferSelect;
 
 // ---- DB → API ----
 
-export function toCompactionEntry(row: TaskCompactionRow): CompactionEntry {
+export function toRollingSummary(row: TaskCompactionRow): RollingSummary {
   return {
     id: row.id,
     taskId: row.taskId,
     assistantId: row.assistantId,
-    entryType: row.entryType as EntryType,
-    content: row.content as EntryContent,
-    confidence: row.confidence as EntryConfidence,
-    addedAt: row.addedAt,
-    supersededByEntryId: row.supersededByEntryId ?? null,
-    supersededAt: row.supersededAt ?? null,
-    supersededReason: row.supersededReason ?? null,
+    payload: row.payload as RollingSummaryPayload,
+    fallbackTier: (row.fallbackTier as FallbackTier | null) ?? null,
+    createdAt: row.createdAt,
   };
 }
 
-export function toExtractionRow(row: TaskCompactionLogRow): ExtractionRow {
+export function toCompactionJobRow(row: TaskCompactionLogRow): CompactionJobRow {
   return {
     taskId: row.taskId,
     assistantId: row.assistantId,
-    status: row.status as ExtractionStatus,
+    status: row.status as CompactionJobStatus,
     fallbackTier: (row.fallbackTier as FallbackTier | null) ?? null,
     enqueuedAt: row.enqueuedAt,
     processingAt: row.processingAt ?? null,
@@ -49,18 +42,13 @@ export function toExtractionRow(row: TaskCompactionLogRow): ExtractionRow {
   };
 }
 
-export function toCompactionEvent(row: TaskToolCompactionRow): CompactionEvent {
+export function toStoredToolCompaction(row: TaskToolCompactionRow): StoredToolCompaction {
   return {
-    id: row.id,
-    taskId: row.taskId,
-    assistantId: row.assistantId ?? null,
     toolCallId: row.toolCallId,
     toolName: row.toolName,
-    phase: row.phase as CompactionPhase,
-    fallbackTier: (row.fallbackTier as FallbackTier | null) ?? null,
+    payload: row.payload,
     rawTokenCount: row.rawTokenCount ?? null,
     compactedTokenCount: row.compactedTokenCount ?? null,
     offloadRef: row.offloadRef ?? null,
-    occurredAt: row.occurredAt,
   };
 }

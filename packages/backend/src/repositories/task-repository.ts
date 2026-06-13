@@ -6,7 +6,9 @@ import type {
   CreateTaskInput,
   MessageData,
   Task,
+  TaskApprovalMode,
   TaskDetail,
+  TaskFinishReason,
   UpdateTaskInput,
   ZapvolMessagePart,
 } from "@zapvol/common";
@@ -18,6 +20,16 @@ export interface TaskExecutionData {
   userId: string;
   messageCount: number;
   metadata: Record<string, unknown> | null;
+  /** Model the task is bound to (slug + provider), captured at create. The
+   *  orchestrator resolves the model from these — NOT from per-message metadata
+   *  — so the model can't change across a task's turns. Null for legacy tasks. */
+  modelSlug: string | null;
+  modelProvider: string | null;
+  /** Approval mode the task is bound to, captured at create. The orchestrator
+   *  resolves the tool-loadout filter from this — NOT per-message metadata — so
+   *  the injected "ask the human" tools can't change across turns. Null ⇒
+   *  default (`ask`) in buildAgentConfig. */
+  approvalMode: TaskApprovalMode | null;
 }
 
 export interface TaskCreateExtras {
@@ -46,6 +58,9 @@ export interface TaskRepository {
       isActive?: boolean;
       /** Set to a Date / epoch ms to mark task as waiting for user input. Set to null to clear. */
       awaitingUserInputAt?: Date | number | null;
+      /** Terminal verdict written when the task lands inactive. Pass null to clear
+       *  (e.g. a task going back to active). Omit to leave unchanged. */
+      lastFinishReason?: TaskFinishReason | null;
     },
   ): Promise<TaskDetail>;
   remove(taskId: string): Promise<void>;
@@ -58,11 +73,18 @@ export interface TaskRepository {
   getTaskForExecution(userId: string, taskId: string): Promise<TaskExecutionData | null>;
   getTaskById(taskId: string): Promise<TaskExecutionData | null>;
   loadAllMessages(taskId: string): Promise<MessageData[]>;
+  /**
+   * Upsert by `msg.id`. Returns `isNew: true` + the advanced `messageCount` when a
+   * row was inserted; `isNew: false` + the unchanged count when an existing id was
+   * updated in place. Callers appending multiple messages MUST advance their running
+   * count only on `isNew` — otherwise updates-in-place inflate the count and leak gaps
+   * into `sequenceNumber` (mirrors `upsertAssistantMessage`).
+   */
   saveUserMessage(
     taskId: string,
     msg: { id: string; role: string; parts: ZapvolMessagePart[]; metadata?: Record<string, unknown> },
     currentMessageCount: number,
-  ): Promise<void>;
+  ): Promise<{ isNew: boolean; messageCount: number }>;
   updateToolInvocations(taskId: string, messageId: string, toolInvocations: UIToolInvocation<UITool>[]): Promise<void>;
   upsertAssistantMessage(
     taskId: string,
@@ -74,6 +96,9 @@ export interface TaskRepository {
   ): Promise<{ isNew: boolean; messageCount: number }>;
   updateTaskMetadata(taskId: string, metadata: Record<string, unknown>, messageCount: number): Promise<void>;
   saveTokenUsage(taskId: string, messageId: string, stepUsages: StepUsageData[]): Promise<void>;
+  /** Persist per-step process telemetry to task_step_info. Fire-and-forget:
+   *  implementations swallow + log errors so collection never breaks a turn. */
+  saveStepInfo(taskId: string, messageId: string, steps: StepUsageData[]): Promise<void>;
   saveSubagentExecutions(
     taskId: string,
     userId: string,

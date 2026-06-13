@@ -1,4 +1,4 @@
-import type { UserProfile, UserSearchResult } from "@zapvol/common";
+import type { Preferences, UserProfile, UserSearchResult } from "@zapvol/common";
 import type { UserClient } from "@zapvol/app";
 
 export function createUserClient(): UserClient {
@@ -33,6 +33,16 @@ export function createUserClient(): UserClient {
         reader.readAsDataURL(file);
       });
       return window.electron.invoke("user:updateAvatar", dataUrl);
+    },
+
+    // Global default preferences: web-only persistence for now. Desktop returns
+    // null (system defaults) + no-op save until a SQLite handler lands.
+    async getPreferences(): Promise<Preferences | null> {
+      return null;
+    },
+
+    async savePreferences(): Promise<void> {
+      // no-op
     },
   };
 }

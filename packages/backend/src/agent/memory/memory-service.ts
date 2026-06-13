@@ -1,16 +1,17 @@
 /**
- * Memory Service — persistent cross-session memory for AI agents.
+ * Memory Service — AI agent 跨会话持久记忆的**逻辑层**。
  *
- * Operates entirely through ISandbox interface (platform-agnostic).
- * Memory files are .md with YAML frontmatter, stored in a dedicated Memory Sandbox.
+ * 负责记忆领域逻辑:.md + YAML frontmatter 解析、MEMORY.md 索引、类型校验、manifest、
+ * 各种 cap。存储经 `MemoryStore` port(list/read/write/delete)—— 后端可为 Sandbox /
+ * R2 / DB,本层与之无关。作用域(谁的记忆)由 store 实现负责。
  */
 
 import matter from "gray-matter";
 
 import type { MemoryFile, MemoryHeader, MemoryType } from "@zapvol/common";
 
-import type { ISandbox } from "../../infra/sandbox";
 import { noopLogger, type Logger } from "../../logger";
+import type { MemoryStore } from "./memory-store";
 
 const INDEX_FILE = "MEMORY.md";
 const MAX_FILES = 200;
@@ -52,38 +53,30 @@ function parseHeader(filename: string, raw: string, mtimeMs: number): MemoryHead
   }
 }
 
-export function createMemoryService(deps: { sandbox: ISandbox; log?: Logger }) {
-  const { sandbox, log = noopLogger } = deps;
+export function createMemoryService(deps: { store: MemoryStore; log?: Logger }) {
+  const { store, log = noopLogger } = deps;
 
   /**
-   * Scan all .md files (except MEMORY.md), parse frontmatter headers.
-   * Returns sorted by mtime descending, capped at MAX_FILES.
+   * 列出全部记忆文件(除 MEMORY.md),解析 frontmatter header。
+   * 按 mtime 倒序,cap 在 MAX_FILES。
    */
   async function scanMemories(): Promise<MemoryHeader[]> {
-    try {
-      const globResult = await sandbox.glob({ pattern: "*.md" });
-      const entries = globResult.matches.filter((m) => m.type === "file" && m.relativePath !== INDEX_FILE);
+    const entries = (await store.list())
+      .filter((e) => e.filename !== INDEX_FILE)
+      .sort((a, b) => b.mtimeMs - a.mtimeMs)
+      .slice(0, MAX_FILES);
 
-      const headers: MemoryHeader[] = [];
+    const headers: MemoryHeader[] = [];
+    await Promise.all(
+      entries.map(async (entry) => {
+        const raw = await store.read(entry.filename, { maxLines: FRONTMATTER_MAX_LINES });
+        if (raw === null) return;
+        const header = parseHeader(entry.filename, raw, entry.mtimeMs);
+        if (header) headers.push(header);
+      }),
+    );
 
-      for (const entry of entries.slice(0, MAX_FILES)) {
-        try {
-          const [result, info] = await Promise.all([
-            sandbox.readFile({ path: entry.relativePath, limit: FRONTMATTER_MAX_LINES }),
-            sandbox.getFileInfo(entry.relativePath),
-          ]);
-          const mtimeMs = info?.modifiedAt?.getTime() ?? Date.now();
-          const header = parseHeader(entry.relativePath, result.content, mtimeMs);
-          if (header) headers.push(header);
-        } catch {
-          // Skip unreadable files
-        }
-      }
-
-      return headers.sort((a, b) => b.mtimeMs - a.mtimeMs);
-    } catch {
-      return [];
-    }
+    return headers.sort((a, b) => b.mtimeMs - a.mtimeMs);
   }
 
   async function rebuildIndex(): Promise<void> {
@@ -92,7 +85,7 @@ export function createMemoryService(deps: { sandbox: ISandbox; log?: Logger }) {
       .filter((h) => h.name && h.description)
       .map((h) => `- [${h.name}](${h.filename}) — ${h.description}`);
     const indexContent = lines.slice(0, MAX_INDEX_LINES).join("\n");
-    await sandbox.writeFile({ path: INDEX_FILE, content: indexContent, createDirs: true });
+    await store.write(INDEX_FILE, indexContent);
   }
 
   return {
@@ -100,9 +93,10 @@ export function createMemoryService(deps: { sandbox: ISandbox; log?: Logger }) {
 
     /** Read a full memory file. */
     async readMemory(filename: string): Promise<MemoryFile | null> {
+      const raw = await store.read(filename);
+      if (raw === null) return null;
       try {
-        const result = await sandbox.readFile({ path: filename });
-        const { data, content } = matter(result.content);
+        const { data, content } = matter(raw);
         const type = data.type as string;
         if (!data.name || !VALID_TYPES.includes(type as MemoryType)) return null;
         return {
@@ -121,7 +115,7 @@ export function createMemoryService(deps: { sandbox: ISandbox; log?: Logger }) {
     async saveMemory(file: MemoryFile): Promise<{ filename: string }> {
       const filename = ensureMdExtension(file.filename);
       const content = buildFileContent({ ...file, filename });
-      await sandbox.writeFile({ path: filename, content, createDirs: true });
+      await store.write(filename, content);
       await rebuildIndex();
       log.info("memory.saved", { filename, type: file.type });
       return { filename };
@@ -129,32 +123,23 @@ export function createMemoryService(deps: { sandbox: ISandbox; log?: Logger }) {
 
     /** Delete a memory file + rebuild MEMORY.md index. */
     async deleteMemory(filename: string): Promise<void> {
-      try {
-        const isWin = process.platform === "win32";
-        const cmd = isWin ? `del /f "${filename}"` : `rm -f "${filename}"`;
-        await sandbox.execute({ command: cmd });
-      } catch {
-        // File may not exist — ignore
-      }
+      await store.delete(filename);
       await rebuildIndex();
       log.info("memory.deleted", { filename });
     },
 
     /** Read MEMORY.md index, truncated to caps. */
     async loadIndex(): Promise<string> {
-      try {
-        const result = await sandbox.readFile({ path: INDEX_FILE, limit: MAX_INDEX_LINES });
-        let content = result.content;
-        const byteLength = Buffer.byteLength(content, "utf-8");
-        if (byteLength > MAX_INDEX_BYTES) {
-          const truncated = Buffer.from(content, "utf-8").subarray(0, MAX_INDEX_BYTES).toString("utf-8");
-          const lastNewline = truncated.lastIndexOf("\n");
-          content = lastNewline > 0 ? truncated.slice(0, lastNewline) : truncated;
-        }
-        return content;
-      } catch {
-        return "";
+      const raw = await store.read(INDEX_FILE, { maxLines: MAX_INDEX_LINES });
+      if (raw === null) return "";
+      let content = raw;
+      const byteLength = Buffer.byteLength(content, "utf-8");
+      if (byteLength > MAX_INDEX_BYTES) {
+        const truncated = Buffer.from(content, "utf-8").subarray(0, MAX_INDEX_BYTES).toString("utf-8");
+        const lastNewline = truncated.lastIndexOf("\n");
+        content = lastNewline > 0 ? truncated.slice(0, lastNewline) : truncated;
       }
+      return content;
     },
 
     /** Rebuild MEMORY.md from all scanned headers. */

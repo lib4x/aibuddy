@@ -324,7 +324,7 @@ export const TOOL_CONFIG_METAS: readonly ToolConfigMeta[] = [
     label: "Tool Search",
     description: "Discover and activate MCP tools on demand to save context window",
     group: "system",
-    icon: "search-check",
+    icon: "scan-search",
   },
   {
     key: TOOL_NAME_REFLECT,
@@ -346,7 +346,7 @@ export const TOOL_CONFIG_METAS: readonly ToolConfigMeta[] = [
     label: "View Skill",
     description: "View skill documentation on demand when a task needs it",
     group: "advanced",
-    icon: "file-text",
+    icon: "notebook-text",
   },
   {
     key: TOOL_NAME_VIEW_TURN,

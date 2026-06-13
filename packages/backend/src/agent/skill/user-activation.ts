@@ -2,7 +2,7 @@
  * User-explicit skill activation — the `/skill-name` path.
  *
  * **Validate-only**: does NOT load SKILL.md. Just confirms each requested skill
- * exists, passes the allowed-tools gate, and is not blocked by the kill switch.
+ * exists, passes the allowed-tools gate, and is not blocked by the disable switch.
  * The actual content load happens later via the standard `view_skill` tool path,
  * driven by the model after it sees the activation reminder in the user message.
  *
@@ -15,7 +15,7 @@
  *   in `view-skill.tool.ts`.
  *
  * Lifecycle invariants:
- * - Kill switch suppresses **everything** — both list and activation directive.
+ * - Disabling suppresses **everything** — both list and activation directive.
  * - `allowed-tools` gating still applies; user cannot bypass tool capability.
  * - Failures NEVER throw — they bubble up as `failures[]` so the orchestrator
  *   can decide whether to abort or proceed with partial activation.
@@ -36,13 +36,13 @@ import {
   emitSkillAuditEvent,
   filterByAllowedTools,
   findUnmetTools,
-  isKillSwitchActive,
+  areSkillsDisabled,
   skillRegistry,
 } from "./index";
 
 export interface UserActivationFailure {
   skillName: string;
-  code: "kill_switch_active" | "skill_not_found" | "skill_gate_filtered";
+  code: "skills_disabled" | "skill_not_found" | "skill_gate_filtered";
   reason: string;
 }
 
@@ -55,7 +55,7 @@ export interface ValidateUserSkillsParams {
 export interface ValidateUserSkillsResult {
   /** Skill names that passed validation. Model will load each via `view_skill`. */
   activated: string[];
-  /** Skills that failed validation (kill switch, not found, gate filter), with reason. */
+  /** Skills that failed validation (disabled, not found, gate filter), with reason. */
   failures: UserActivationFailure[];
 }
 
@@ -74,13 +74,13 @@ export async function validateUserSkills(params: ValidateUserSkillsParams): Prom
   const audit = (event: Parameters<typeof buildSkillAuditEvent>[0]) =>
     emitSkillAuditEvent(log, buildSkillAuditEvent(event));
 
-  // Kill switch is task-wide — fail every requested skill at once so the
+  // The disable switch is task-wide — fail every requested skill at once so the
   // orchestrator's failure surface lists them all instead of just the first.
-  if (isKillSwitchActive(context)) {
+  if (areSkillsDisabled(context)) {
     for (const skillName of skills) {
-      const reason = "Skills are disabled (kill switch active).";
-      audit({ type: "skill_kill_switched", ...baseAudit, skillName, reason });
-      failures.push({ skillName, code: "kill_switch_active", reason });
+      const reason = "Skills are disabled for this agent.";
+      audit({ type: "skills_disabled", ...baseAudit, skillName, reason });
+      failures.push({ skillName, code: "skills_disabled", reason });
     }
     return { activated, failures };
   }

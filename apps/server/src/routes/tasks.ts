@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import { UI_MESSAGE_STREAM_HEADERS } from "ai";
 import { Hono } from "hono";
 
@@ -9,7 +10,7 @@ import {
   taskMessagesQuerySchema,
   updateTaskSchema,
 } from "@zapvol/common";
-import { createInlineJobQueue, createTaskService } from "@zapvol/backend";
+import { createInlineJobQueue, createSandbox, createTaskService } from "@zapvol/backend";
 
 import { h } from "@/lib/h";
 import { createLogger } from "@/lib/logger";
@@ -97,6 +98,37 @@ app.get(
     return { messages, streamStatus };
   }),
 );
+
+// GET /api/tasks/:id/artifact?path=... — 下载 complete 工具交付的产物文件
+// 裸响应(原始字节流 + Content-Disposition),不能走 h()(会被 c.json(ok()) 包裹),与 /:id/stream 同理。
+// AppError(任务不存在 / 越权)由全局 onError 兜底转成标准错误响应。
+app.get("/:id/artifact", requireAuth, async (c) => {
+  const user = c.get("user");
+  const taskId = c.req.param("id");
+  const filePath = c.req.query("path");
+  if (!filePath) return c.json(err("VALIDATION", "path query param required"), 422);
+
+  // 鉴权 + 越权拦截:不属于该用户的任务抛 NOT_FOUND。
+  await taskService.get(user.id, taskId);
+
+  // 按 SANDBOX_TYPE 重建任务沙箱;node 下文件已落盘,可直接读回。
+  const sandbox = await createSandbox({ id: taskId }).ensureReady();
+  const info = await sandbox.getFileInfo(filePath);
+  // 越界路径会被 resolvePath 静默回退到 workspace 根(目录),type !== "file" 拦掉。
+  if (!info || info.type !== "file") {
+    return c.json(err("NOT_FOUND", "Artifact not found"), 404);
+  }
+
+  // 读原始字节 —— 不能用 sandbox.readFile(它按行切片 + 文本编码,会损坏 xlsx/pdf/图片)。
+  const data = await readFile(info.path);
+  return new Response(new Uint8Array(data), {
+    headers: {
+      "Content-Type": "application/octet-stream",
+      "Content-Disposition": `attachment; filename*=UTF-8''${encodeURIComponent(info.name)}`,
+      "Content-Length": String(info.size ?? data.byteLength),
+    },
+  });
+});
 
 // POST /api/tasks/:id/abort
 app.post(

@@ -14,10 +14,10 @@ import { z } from "zod";
 import type { ZapvolMessage } from "@zapvol/common";
 import { memoryTypeSchema } from "@zapvol/common";
 
-import type { ISandbox } from "../../infra/sandbox";
 import { noopLogger, type Logger } from "../../logger";
 import { aiGenerateStructured } from "../ai";
 import { createMemoryService } from "./memory-service";
+import type { MemoryStore } from "./memory-store";
 
 // ============================================================================
 // Types
@@ -26,8 +26,8 @@ import { createMemoryService } from "./memory-service";
 export interface MemoryExtractionParams {
   /** Full message history from onFinish */
   messages: ZapvolMessage[];
-  /** Persistent memory sandbox */
-  memorySandbox: ISandbox;
+  /** Persistent memory store (sandbox / R2 / DB backend) */
+  memoryStore: MemoryStore;
   /** Model factory from compactionDeps */
   createModel: (modelId: string) => LanguageModel;
   /** Lightweight model ID (e.g. haiku) */
@@ -124,7 +124,7 @@ function extractRecentText(messages: ZapvolMessage[], maxPairs: number = 2): str
 // ============================================================================
 
 export async function extractMemories(params: MemoryExtractionParams): Promise<void> {
-  const { messages, memorySandbox, createModel, compactionModelId, log = noopLogger } = params;
+  const { messages, memoryStore, createModel, compactionModelId, log = noopLogger } = params;
 
   try {
     // 1. Mutual exclusion: skip if agent already saved memories explicitly
@@ -141,7 +141,7 @@ export async function extractMemories(params: MemoryExtractionParams): Promise<v
     }
 
     // 3. Get existing memory manifest to avoid duplicates
-    const memoryService = createMemoryService({ sandbox: memorySandbox, log });
+    const memoryService = createMemoryService({ store: memoryStore, log });
     const headers = await memoryService.scanMemories();
     const manifest = memoryService.formatManifest(headers);
 

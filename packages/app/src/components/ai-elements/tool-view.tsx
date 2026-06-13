@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext, ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
-import { CircleAlert, Inbox } from "lucide-react";
+import { CircleX, Inbox } from "lucide-react";
 import { createPortal } from "react-dom";
 
 import { extractToolName } from "@zapvol/common";
@@ -748,26 +748,30 @@ export function ToolErrorEmpty({ part, title, description }: ToolErrorEmptyProps
   const { displayMode } = useToolViewContext();
   const detail = description ?? getPartErrorText(part) ?? "An unexpected error occurred.";
 
-  if (displayMode === "inline-expanded") {
+  // 跟 ToolEmptyResult 同一套 displayMode 分支 —— error 与 empty 是同一视觉家族,
+  // 只有 panel/modal 用大 Empty 卡,其余(inline / inline-expanded / hitl)一律走紧凑原子。
+  // 之前 error 只特判 inline-expanded,导致 inline 模式(搜索家族 T1)退回大卡,跟
+  // 同模式下的空态高度严重失衡(大红 size-14 chip vs 小 size-5 行)。
+  if (displayMode === "panel" || displayMode === "modal") {
     return (
-      <ToolInlineEmptyCompact
-        icon={<CircleAlert className="text-destructive/70 size-5" strokeWidth={1.5} />}
-        title={title}
-        description={detail}
-      />
+      <Empty>
+        <EmptyHeader>
+          <EmptyMedia variant="icon" className="surface-elevated-soft bg-destructive/10 size-14 rounded-2xl">
+            <CircleX className="text-destructive size-6" strokeWidth={1.5} />
+          </EmptyMedia>
+          <EmptyTitle>{title}</EmptyTitle>
+          <EmptyDescription>{detail}</EmptyDescription>
+        </EmptyHeader>
+      </Empty>
     );
   }
 
   return (
-    <Empty>
-      <EmptyHeader>
-        <EmptyMedia variant="icon" className="surface-elevated-soft bg-destructive/10 size-14 rounded-2xl">
-          <CircleAlert className="text-destructive size-6" strokeWidth={1.5} />
-        </EmptyMedia>
-        <EmptyTitle>{title}</EmptyTitle>
-        <EmptyDescription>{detail}</EmptyDescription>
-      </EmptyHeader>
-    </Empty>
+    <ToolInlineEmptyCompact
+      icon={<CircleX className="text-destructive/70 size-5" strokeWidth={1.5} />}
+      title={title}
+      description={detail}
+    />
   );
 }
 

@@ -1,6 +1,8 @@
 import { create } from "zustand";
 import { useShallow } from "zustand/react/shallow";
 
+import { DEFAULT_APPROVAL_MODE, type TaskApprovalMode } from "@zapvol/common";
+
 // ============================================================================
 // Types
 // ============================================================================
@@ -20,6 +22,10 @@ interface TaskUIState {
   inputText: string;
   agentStatuses: Record<string, AgentStatus>;
   enabledMcpServerIds: Set<string>;
+  /** Default approval mode for a brand-new task (= most recently picked). Bound
+   *  to the task at create, then immutable — existing tasks read their locked
+   *  mode from the server, not from here. */
+  selectedApprovalMode: TaskApprovalMode;
 }
 
 interface TaskUIActions {
@@ -38,6 +44,7 @@ interface TaskUIActions {
   toggleMcpServer: (serverId: string) => void;
   setMcpServerEnabled: (serverId: string, enabled: boolean) => void;
   syncMcpServers: (authorizedServerIds: string[]) => void;
+  setSelectedApprovalMode: (mode: TaskApprovalMode) => void;
 }
 
 type TaskUIStore = TaskUIState & TaskUIActions;
@@ -49,6 +56,15 @@ type TaskUIStore = TaskUIState & TaskUIActions;
 const STORAGE_KEY = "zapvol:selectedModelId";
 const PER_TASK_STORAGE_KEY = "zapvol:selectedModelByTaskId";
 const MCP_STORAGE_KEY = "zapvol:enabledMcpServerIds";
+const APPROVAL_MODE_STORAGE_KEY = "zapvol:selectedApprovalMode";
+
+const APPROVAL_MODES: readonly TaskApprovalMode[] = ["ask", "auto", "full"];
+
+function loadSelectedApprovalMode(): TaskApprovalMode {
+  if (typeof window === "undefined") return DEFAULT_APPROVAL_MODE;
+  const raw = localStorage.getItem(APPROVAL_MODE_STORAGE_KEY);
+  return raw && (APPROVAL_MODES as readonly string[]).includes(raw) ? (raw as TaskApprovalMode) : DEFAULT_APPROVAL_MODE;
+}
 
 function loadSelectedModelId(): string {
   if (typeof window === "undefined") return "";
@@ -97,6 +113,7 @@ export const useTaskUIStore = create<TaskUIStore>((set) => ({
   inputText: "",
   agentStatuses: {},
   enabledMcpServerIds: loadMcpServerIds(),
+  selectedApprovalMode: loadSelectedApprovalMode(),
 
   // Switching the task identity discards any in-flight `inputText` draft —
   // a draft typed for task A doesn't belong on task B (or on the new-task
@@ -155,6 +172,11 @@ export const useTaskUIStore = create<TaskUIStore>((set) => ({
       persistMcpServerIds(next);
       return { enabledMcpServerIds: next };
     }),
+
+  setSelectedApprovalMode: (mode) => {
+    localStorage.setItem(APPROVAL_MODE_STORAGE_KEY, mode);
+    set({ selectedApprovalMode: mode });
+  },
 }));
 
 // ============================================================================
@@ -177,6 +199,8 @@ export const useAgentStatus = (taskId: string | null) =>
 
 export const useEnabledMcpServerIds = () => useTaskUIStore((s) => s.enabledMcpServerIds);
 
+export const useSelectedApprovalMode = () => useTaskUIStore((s) => s.selectedApprovalMode);
+
 export const useTaskUIActions = () =>
   useTaskUIStore(
     useShallow((s) => ({
@@ -189,5 +213,6 @@ export const useTaskUIActions = () =>
       toggleMcpServer: s.toggleMcpServer,
       setMcpServerEnabled: s.setMcpServerEnabled,
       syncMcpServers: s.syncMcpServers,
+      setSelectedApprovalMode: s.setSelectedApprovalMode,
     })),
   );

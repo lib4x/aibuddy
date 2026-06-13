@@ -1,5 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
+import type { Preferences } from "@zapvol/common";
+
 import type { AddChannelMemberData, CreateChannelData, UpdateChannelData } from "@/contracts/chat.contract";
 
 import { useChatClient } from "../../context/service-context";
@@ -18,6 +20,26 @@ export function useChat(id: string) {
     queryKey: ["chat", "detail", id],
     queryFn: () => chat.getChat(id),
     enabled: !!id,
+  });
+}
+
+export function useConversationPreferences(conversationId: string) {
+  const chat = useChatClient();
+  return useQuery({
+    queryKey: ["chat", "preferences", conversationId],
+    queryFn: () => chat.getConversationPreferences(conversationId),
+    enabled: !!conversationId,
+  });
+}
+
+export function useSaveConversationPreferences(conversationId: string) {
+  const chat = useChatClient();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (preferences: Preferences) => chat.saveConversationPreferences(conversationId, preferences),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["chat", "preferences", conversationId] });
+    },
   });
 }
 

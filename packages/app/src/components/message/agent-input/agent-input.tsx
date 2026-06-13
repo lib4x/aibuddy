@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { Editor } from "@tiptap/react";
 import type { ChatStatus } from "ai";
-import { Check, KeyRound, Lock } from "lucide-react";
+import { CheckCheck, ChevronDown, KeyRound, Lock } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 
-import type { Model, ModelTier, UserMetadata } from "@zapvol/common";
+import type { Model, ModelTier, TaskApprovalMode, UserMetadata } from "@zapvol/common";
 
 import { cn } from "@/lib/utils";
 import {
@@ -19,6 +19,7 @@ import {
   ModelSelector,
   ModelSelectorContent,
   ModelSelectorEmpty,
+  ModelSelectorGroup,
   ModelSelectorInput,
   ModelSelectorItem,
   ModelSelectorList,
@@ -28,10 +29,6 @@ import {
 } from "@/components/ai-elements/model-selector";
 import {
   PromptInput,
-  PromptInputActionAddAttachments,
-  PromptInputActionMenu,
-  PromptInputActionMenuContent,
-  PromptInputActionMenuTrigger,
   PromptInputBody,
   PromptInputButton,
   PromptInputFooter,
@@ -45,6 +42,8 @@ import { useSubscription } from "@/hooks/queries/use-credit";
 import { useModelList, useUserModelList } from "@/hooks/queries/use-model";
 import { useSelectedModelId, useTaskUIActions, useTaskUIStore } from "@/stores/task-ui-store";
 
+import { AgentInputAddMenu } from "./add-menu";
+import { ApprovalModeSelector } from "./approval-mode-selector";
 import { EditorCore } from "./editor/editor-core";
 import type { MentionItem } from "./editor/mention-suggestion-popup";
 
@@ -108,6 +107,14 @@ function isModelAccessible(model: Model, userTier: ModelTier): boolean {
   return isTierAccessible(userTier, model.minTier);
 }
 
+// Model names are stored as "Provider: Model" (e.g. "OpenAI: GPT-5.4"). The
+// provider is already conveyed by the group heading / logo / locked-chip logo,
+// so the visible label drops the redundant "Provider: " prefix.
+function modelDisplayName(name: string): string {
+  const idx = name.indexOf(": ");
+  return idx >= 0 ? name.slice(idx + 2) : name;
+}
+
 const TIER_BADGE_STYLES: Record<ModelTier, string> = {
   lite: "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400",
   pro: "bg-blue-500/10 text-blue-600 dark:text-blue-400",
@@ -149,6 +156,12 @@ export interface AgentInputProps {
     text: string;
     files?: FileList | unknown[];
     metadata?: UserMetadata;
+    /** Selected model — used only by the new-task create path to seed the
+     *  task's bound model. Ignored on existing tasks (model is fixed) and chat. */
+    model?: { slug: string; provider: string };
+    /** Selected approval mode — like `model`, only the new-task create path uses
+     *  it to seed the task's bound mode. Ignored on existing tasks and chat. */
+    approvalMode?: TaskApprovalMode;
     messageId?: string;
   }) => void | Promise<void>;
   status: ChatStatus;
@@ -156,7 +169,6 @@ export interface AgentInputProps {
   headerSlot?: ReactNode;
   replaceInputArea?: ReactNode;
   hitlActive?: boolean;
-  extraTools?: ReactNode;
   placeholder?: string;
   /**
    * Render the model selector + read selected-model / MCP metadata from
@@ -166,6 +178,36 @@ export interface AgentInputProps {
    * gating is skipped.
    */
   showModelSelector?: boolean;
+  /**
+   * When set, the task is bound to this model (slug) and the selector renders
+   * locked (static chip, no dropdown) — submissions reuse this model. Null/
+   * undefined → selectable (new task, before the first send fixes the model).
+   */
+  lockedModelSlug?: string | null;
+  /**
+   * Render the approval-mode selector (left group, next to attachments). Default
+   * `false` — only task surfaces expose it (chat has no per-task loadout). When
+   * the task is bound, pass `lockedApprovalMode` to render it as a static chip.
+   */
+  showApprovalMode?: boolean;
+  /**
+   * When set, the task is bound to this approval mode and the selector renders
+   * locked (static chip). Null/undefined → selectable (new task). Mirrors
+   * `lockedModelSlug`.
+   */
+  lockedApprovalMode?: TaskApprovalMode | null;
+  /**
+   * Render the "插件 (Plugins)" submenu inside the `+` menu — quick enable/
+   * disable of installed MCP servers. Default `false`. Task and chat pass
+   * `true`; surfaces without MCP leave it off.
+   */
+  showMcp?: boolean;
+  /**
+   * Render the "技能 (Skills)" submenu inside the `+` menu — picking a skill
+   * inserts its `/skill` chip into the editor (same activation as typing `/`).
+   * Default `false`. Task passes `true`.
+   */
+  showSkills?: boolean;
   /**
    * When provided, enables `@mention` typeahead with these items. Pass
    * undefined (default) to disable mention support — used by task. Chat
@@ -196,15 +238,22 @@ export function AgentInput({
   headerSlot,
   replaceInputArea,
   hitlActive,
-  extraTools,
   placeholder,
   showModelSelector = true,
+  lockedModelSlug,
+  showApprovalMode = false,
+  lockedApprovalMode,
+  showMcp = false,
+  showSkills = false,
   mentionables,
   showAttachments = true,
 }: AgentInputProps) {
   const { t } = useTranslation("task");
   const [hasUploading, setHasUploading] = useState(false);
   const [modelSelectorOpen, setModelSelectorOpen] = useState(false);
+  // Editor instance is lifted here so the `+` menu's Skills submenu can toggle
+  // the inline skill chips. State (not ref) so children re-render once ready.
+  const [editor, setEditor] = useState<Editor | null>(null);
   const [text, setText] = useState("");
 
   const selectedModelId = useSelectedModelId(taskId);
@@ -226,33 +275,52 @@ export function AgentInput({
     return models.find((m) => m.id === selectedModelId) ?? null;
   }, [models, selectedModelId]);
 
+  // When the task is bound to a model, resolve it by SLUG (metadata stores the
+  // slug, not the row id). `lockedModel` may be null if the bound model isn't
+  // in the user's list anymore — we still lock and show the slug as a fallback.
+  const lockedModel = useMemo(
+    () => (lockedModelSlug ? (models.find((m) => m.slug === lockedModelSlug) ?? null) : null),
+    [models, lockedModelSlug],
+  );
+  const isLocked = !!lockedModelSlug;
+
+  // Default-selection effects only matter while the model is still selectable.
   useEffect(() => {
-    if (!modelsLoaded || models.length === 0) return;
+    if (isLocked || !modelsLoaded || models.length === 0) return;
     const ids = new Set(models.map((m) => m.id));
     if (!selectedModelId || !ids.has(selectedModelId)) {
       setSelectedModelId(models[0].id, taskId ?? null);
     }
-  }, [modelsLoaded, models, selectedModelId, taskId, setSelectedModelId]);
+  }, [isLocked, modelsLoaded, models, selectedModelId, taskId, setSelectedModelId]);
 
   useEffect(() => {
-    if (!selectedModelData || models.length === 0) return;
+    if (isLocked || !selectedModelData || models.length === 0) return;
     if (!isModelAccessible(selectedModelData, userTier)) {
       const fallback = models.find((m) => isModelAccessible(m, userTier));
       if (fallback) setSelectedModelId(fallback.id, taskId ?? null);
     }
-  }, [userTier, selectedModelData, models, taskId, setSelectedModelId]);
+  }, [isLocked, userTier, selectedModelData, models, taskId, setSelectedModelId]);
 
-  const sortedModels = useMemo(() => {
+  // Group by provider so the provider identity (logo) is shown once per group
+  // heading instead of repeated on every row. Within a provider: BYOK last,
+  // then tier, then name. Provider groups themselves are alpha-ordered.
+  const modelGroups = useMemo(() => {
     const cmp = (a: Model, b: Model) => {
-      const sourceDiff = (a.source === "byok" ? 1 : 0) - (b.source === "byok" ? 1 : 0);
-      if (sourceDiff !== 0) return sourceDiff;
       const providerDiff = a.provider.localeCompare(b.provider);
       if (providerDiff !== 0) return providerDiff;
+      const sourceDiff = (a.source === "byok" ? 1 : 0) - (b.source === "byok" ? 1 : 0);
+      if (sourceDiff !== 0) return sourceDiff;
       const tierDiff = TIER_ORDER[a.minTier] - TIER_ORDER[b.minTier];
       if (tierDiff !== 0) return tierDiff;
       return a.name.localeCompare(b.name);
     };
-    return [...models].sort(cmp);
+    const groups: { provider: string; models: Model[] }[] = [];
+    for (const m of [...models].sort(cmp)) {
+      const last = groups[groups.length - 1];
+      if (last && last.provider === m.provider) last.models.push(m);
+      else groups.push({ provider: m.provider, models: [m] });
+    }
+    return groups;
   }, [models]);
 
   const handleSubmit = useCallback(
@@ -272,36 +340,72 @@ export function AgentInput({
       // Chat path (showModelSelector=false): skip — chat doesn't pick model
       // per-message and doesn't surface MCP toggles, so we send no metadata
       // at all. The chat layer builds its own (agent routing, etc.) downstream.
+      // Metadata no longer carries the model — the model is a task-level binding
+      // passed via `model` below (seeds task.model_slug at create). Metadata only
+      // carries per-send context (mcp toggles, attachment count, …).
       let metadata: UserMetadata | undefined;
+      let model: { slug: string; provider: string } | undefined;
       if (showModelSelector) {
-        const model = models.find((m) => m.id === selectedModelId);
-        if (model && !isModelAccessible(model, userTier)) {
-          toast.error(t("input.tierRequired"));
-          return;
-        }
         const mcpServerIds = [...useTaskUIStore.getState().enabledMcpServerIds];
         metadata = {
           createdAt: Date.now(),
-          modelId: model?.slug ?? selectedModelId,
-          modelProvider: model?.source === "byok" ? model.provider : "platform",
           useMicrophone: false,
           attachmentCount: message.files?.length || 0,
           ...(mcpServerIds.length > 0 && { mcpServerIds }),
         };
+        if (isLocked && lockedModelSlug) {
+          // Model is fixed for this task (no tier gate — validated at create).
+          model = {
+            slug: lockedModelSlug,
+            provider: lockedModel?.source === "byok" ? lockedModel.provider : "platform",
+          };
+        } else {
+          const selected = models.find((m) => m.id === selectedModelId);
+          if (selected && !isModelAccessible(selected, userTier)) {
+            toast.error(t("input.tierRequired"));
+            return;
+          }
+          model = {
+            slug: selected?.slug ?? selectedModelId,
+            provider: selected?.source === "byok" ? selected.provider : "platform",
+          };
+        }
+      }
+
+      // Approval mode — task-bound like the model, so only the new-task create
+      // path consumes it (existing tasks read their locked mode server-side).
+      // Locked → reuse the bound mode; otherwise read the current store pick.
+      let approvalMode: TaskApprovalMode | undefined;
+      if (showApprovalMode) {
+        approvalMode = lockedApprovalMode ?? useTaskUIStore.getState().selectedApprovalMode;
       }
 
       onSend({
         text: message.text || "",
         files: message.files,
         metadata,
+        model,
+        approvalMode,
       });
 
       // PromptInput's onSubmit handler calls form.reset() right after this
       // — that fires the `reset` event which EditorBridge listens for to
-      // wipe the editor. We just clear our local text mirror here.
+      // wipe the editor (skill chips included). We just clear our text mirror.
       setText("");
     },
-    [onSend, userTier, models, selectedModelId, showModelSelector, t],
+    [
+      onSend,
+      userTier,
+      models,
+      selectedModelId,
+      showModelSelector,
+      isLocked,
+      lockedModelSlug,
+      lockedModel,
+      showApprovalMode,
+      lockedApprovalMode,
+      t,
+    ],
   );
 
   // HITL takeover — when `replaceInputArea` is set, render it instead of
@@ -345,99 +449,131 @@ export function AgentInput({
               placeholder={hitlActive ? t("input.hitlActive", "请先回复上方请求") : (placeholder ?? "")}
               disabled={!!hitlActive}
               mentionables={mentionables}
+              skillsEnabled={showSkills}
+              onEditorReady={setEditor}
             />
           </PromptInputBody>
 
           <PromptInputFooter className="!py-1">
             <PromptInputTools>
-              {showAttachments && (
-                <PromptInputActionMenu>
-                  <PromptInputActionMenuTrigger />
-                  <PromptInputActionMenuContent>
-                    <PromptInputActionAddAttachments
-                      label={t("input.addAttachment", { defaultValue: "Add photos or files" })}
-                    />
-                  </PromptInputActionMenuContent>
-                </PromptInputActionMenu>
+              {(showAttachments || showMcp || showSkills) && (
+                <AgentInputAddMenu
+                  showAttachments={showAttachments}
+                  showMcp={showMcp}
+                  showSkills={showSkills}
+                  editor={editor}
+                  attachmentLabel={t("input.addAttachment", { defaultValue: "Add photos or files" })}
+                />
               )}
 
-              {extraTools}
+              {showApprovalMode && <ApprovalModeSelector lockedMode={lockedApprovalMode} />}
+            </PromptInputTools>
 
-              {showModelSelector && (
+            {/* Right group — model selector sits next to Submit (industry
+                convention: the model is a per-send parameter, grouped with the
+                send action, not with the left-side attachment tools). */}
+            <PromptInputTools>
+              {showModelSelector && isLocked && (
+                // Model bound to this task — static, non-interactive.
+                <span
+                  className="text-muted-foreground inline-flex items-center gap-1.5 px-1.5 text-xs"
+                  title={t("model.locked")}
+                >
+                  {lockedModel?.provider && (
+                    <ModelSelectorLogo className="size-4" height={16} provider={lockedModel.provider} width={16} />
+                  )}
+                  <span className="max-w-40 truncate">
+                    {lockedModel ? modelDisplayName(lockedModel.name) : lockedModelSlug}
+                  </span>
+                  <Lock className="size-3 shrink-0" />
+                </span>
+              )}
+
+              {showModelSelector && !isLocked && (
                 <ModelSelector open={modelSelectorOpen} onOpenChange={setModelSelectorOpen}>
                   <ModelSelectorTrigger asChild>
-                    <PromptInputButton>
-                      {selectedModelData?.provider && (
-                        <ModelSelectorLogo
-                          className="size-4"
-                          height={16}
-                          provider={selectedModelData.provider}
-                          width={16}
-                        />
+                    <PromptInputButton className="text-muted-foreground gap-1.5">
+                      {selectedModelData && (
+                        <ModelSelectorLogo className="size-4" provider={selectedModelData.provider} />
                       )}
+                      <span className="max-w-40 truncate text-xs">
+                        {selectedModelData ? modelDisplayName(selectedModelData.name) : t("model.select")}
+                      </span>
+                      <ChevronDown className="size-3 shrink-0 opacity-60" />
                     </PromptInputButton>
                   </ModelSelectorTrigger>
-                  <ModelSelectorContent>
+                  <ModelSelectorContent align="end">
                     <ModelSelectorInput placeholder={t("model.search")} />
                     <ModelSelectorList>
                       <ModelSelectorEmpty>{t("model.empty")}</ModelSelectorEmpty>
-                      {sortedModels.map((m) => {
-                        const accessible = isModelAccessible(m, userTier);
-                        const isByok = m.source === "byok";
-                        const showTierBadge = !isByok && m.minTier !== "lite";
-                        const isSelected = selectedModelId === m.id;
-                        return (
-                          <ModelSelectorItem
-                            key={m.id}
-                            disabled={!accessible}
-                            onSelect={() => {
-                              if (!accessible) return;
-                              setSelectedModelId(m.id, taskId ?? null);
-                              setModelSelectorOpen(false);
-                            }}
-                            value={`${m.name} ${m.provider} ${m.slug}`}
-                            className={cn(!accessible && "opacity-50")}
-                          >
-                            <ModelSelectorLogo provider={m.provider} />
-                            <ModelSelectorName className={cn(isSelected && "text-primary font-medium")}>
-                              {m.name}
-                            </ModelSelectorName>
-                            {showTierBadge && (
-                              <span
-                                className={cn(
-                                  "text-2xs inline-flex shrink-0 items-center gap-1 rounded px-1.5 py-0.5 leading-none font-medium uppercase",
-                                  TIER_BADGE_STYLES[m.minTier],
-                                )}
+                      {modelGroups.map(({ provider, models: groupModels }) => (
+                        <ModelSelectorGroup
+                          key={provider}
+                          heading={
+                            <span className="flex items-center gap-1.5">
+                              <ModelSelectorLogo provider={provider} className="size-3.5" />
+                              <span className="capitalize">{provider}</span>
+                            </span>
+                          }
+                        >
+                          {groupModels.map((m) => {
+                            const accessible = isModelAccessible(m, userTier);
+                            const isByok = m.source === "byok";
+                            const showTierBadge = !isByok && m.minTier !== "lite";
+                            const isSelected = selectedModelId === m.id;
+                            return (
+                              <ModelSelectorItem
+                                key={m.id}
+                                disabled={!accessible}
+                                onSelect={() => {
+                                  if (!accessible) return;
+                                  setSelectedModelId(m.id, taskId ?? null);
+                                  setModelSelectorOpen(false);
+                                }}
+                                value={`${m.name} ${m.provider} ${m.slug}`}
+                                className={cn(!accessible && "opacity-50", isSelected && "bg-primary/5")}
                               >
-                                {!accessible && <Lock className="size-2.5 text-inherit" />}
-                                {m.minTier}
-                              </span>
-                            )}
-                            {isByok && (
-                              <span className="text-2xs inline-flex shrink-0 items-center gap-1 rounded bg-amber-500/10 px-1.5 py-0.5 leading-none font-medium text-amber-600 dark:text-amber-400">
-                                <KeyRound className="size-2.5" />
-                                API
-                              </span>
-                            )}
-                            {isSelected && (
-                              <Check className="text-primary size-4 shrink-0" strokeWidth={2.5} aria-label="Selected" />
-                            )}
-                          </ModelSelectorItem>
-                        );
-                      })}
+                                <ModelSelectorName className={cn(isSelected && "text-primary font-medium")}>
+                                  {modelDisplayName(m.name)}
+                                </ModelSelectorName>
+                                {showTierBadge && (
+                                  <span
+                                    className={cn(
+                                      "text-2xs inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 leading-none font-medium capitalize",
+                                      TIER_BADGE_STYLES[m.minTier],
+                                    )}
+                                  >
+                                    {!accessible && <Lock className="size-2.5 text-inherit" />}
+                                    {m.minTier}
+                                  </span>
+                                )}
+                                {isByok && (
+                                  <KeyRound
+                                    className="size-3 shrink-0 text-amber-600 dark:text-amber-400"
+                                    aria-label="BYOK · your API key"
+                                  />
+                                )}
+                                {isSelected && (
+                                  <CheckCheck className="text-primary size-4 shrink-0" aria-label="Selected" />
+                                )}
+                              </ModelSelectorItem>
+                            );
+                          })}
+                        </ModelSelectorGroup>
+                      ))}
                     </ModelSelectorList>
                   </ModelSelectorContent>
                 </ModelSelector>
               )}
-            </PromptInputTools>
 
-            <PromptInputSubmit
-              disabled={
-                hitlActive || status === "submitted" || hasUploading || (status !== "streaming" && !text.trim())
-              }
-              status={status}
-              onStop={onStop}
-            />
+              <PromptInputSubmit
+                disabled={
+                  hitlActive || status === "submitted" || hasUploading || (status !== "streaming" && !text.trim())
+                }
+                status={status}
+                onStop={onStop}
+              />
+            </PromptInputTools>
           </PromptInputFooter>
         </PromptInput>
       </div>
@@ -458,12 +594,18 @@ function EditorBridge({
   placeholder,
   disabled,
   mentionables,
+  skillsEnabled,
+  onEditorReady,
 }: {
   text: string;
   setText: (text: string) => void;
   placeholder: string;
   disabled: boolean;
   mentionables?: MentionItem[];
+  /** Gates the `/skill` trigger — mirrors AgentInput's `showSkills`. */
+  skillsEnabled: boolean;
+  /** Lifts the editor instance to the parent (for the Skills submenu). */
+  onEditorReady?: (editor: Editor) => void;
 }) {
   const editorRef = useRef<Editor | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
@@ -476,9 +618,13 @@ function EditorBridge({
     form.requestSubmit();
   }, []);
 
-  const handleReady = useCallback((editor: Editor) => {
-    editorRef.current = editor;
-  }, []);
+  const handleReady = useCallback(
+    (editor: Editor) => {
+      editorRef.current = editor;
+      onEditorReady?.(editor);
+    },
+    [onEditorReady],
+  );
 
   useEffect(() => {
     const input = inputRef.current;
@@ -502,6 +648,7 @@ function EditorBridge({
         onSubmitRequest={handleSubmitRequest}
         onReady={handleReady}
         mentionables={mentionables}
+        skillsEnabled={skillsEnabled}
       />
     </>
   );

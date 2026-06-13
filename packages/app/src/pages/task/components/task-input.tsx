@@ -1,14 +1,13 @@
 import { ChatAddToolApproveResponseFunction, ChatAddToolOutputFunction, ChatStatus } from "ai";
 
 import { extractToolName, ZapvolToolPart, type ZapvolMessage } from "@zapvol/common";
-import type { UserMetadata } from "@zapvol/common";
+import type { TaskApprovalMode, UserMetadata } from "@zapvol/common";
 
 import { ToolViewProvider } from "@/components/ai-elements/tool-view";
 import { AgentInput } from "@/components/message/agent-input";
 import { clientToolConfigs } from "@/tools/client-tool-configs";
 
 import type { TaskActivityPhase } from "../hooks/use-task-activity-phase";
-import { McpSelector } from "./mcp-selector";
 
 // ─────────────────────────────────────────────
 // Props — task-specific shell over the shared AgentInput.
@@ -17,10 +16,18 @@ import { McpSelector } from "./mcp-selector";
 
 export interface TaskInputProps {
   taskId?: string;
+  /** When set, the task is bound to this model (slug) — the selector renders
+   *  locked. Null/undefined → selectable (new task). */
+  lockedModelSlug?: string | null;
+  /** When set, the task is bound to this approval mode — the selector renders
+   *  locked. Null/undefined → selectable (new task). */
+  lockedApprovalMode?: TaskApprovalMode | null;
   onSend: (message?: {
     text: string;
     files?: FileList | unknown[];
     metadata?: UserMetadata;
+    model?: { slug: string; provider: string };
+    approvalMode?: TaskApprovalMode;
     messageId?: string;
   }) => void | Promise<void>;
   status: ChatStatus;
@@ -91,12 +98,16 @@ export function TaskInput(props: TaskInputProps) {
   return (
     <AgentInput
       taskId={props.taskId}
+      lockedModelSlug={props.lockedModelSlug}
+      showApprovalMode
+      lockedApprovalMode={props.lockedApprovalMode}
+      showMcp
+      showSkills
       onSend={onSend}
       status={status}
       onStop={onStop}
       replaceInputArea={replaceInputArea}
       hitlActive={hitlActive}
-      extraTools={<McpSelector />}
     />
   );
 }

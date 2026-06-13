@@ -14,7 +14,8 @@
   "scripts": {
     "build": "tsup",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "test:real-tokens": "vitest run src/utils/__tests__/token-utils.real-data.test.ts --reporter=verbose"
   },
   "dependencies": {
     "@ai-sdk/anthropic": "^3.0.62",

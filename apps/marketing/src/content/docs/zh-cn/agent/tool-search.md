@@ -40,7 +40,7 @@ SDK 中，但通过 `activeTools` 过滤从每次发出的 API 请求里隐藏�
 
 ### 1. 阈值检查
 
-在 `runAgentStream` 启动阶段，[任务编排器 (Task Orchestrator)](/docs/zh-cn/agent/task-orchestration) 调用：
+在 `runAgentLoop` 启动阶段，[任务编排器 (Task Orchestrator)](/docs/zh-cn/agent/task-orchestration) 调用：
 
 ```typescript
 const pool = createToolDiscovery(mcpTools, coreToolNames, agentConfig.contextWindow);
@@ -147,7 +147,7 @@ discover(names: string[]) {
 
 ## 临时性 (Ephemerality)
 
-池状态只存活于一次 `runAgentStream` 调用内：
+池状态只存活于一次 `runAgentLoop` 调用内：
 
 - **不**持久化到 task 记录。
 - **不**跨轮次共享。同一 task 的下一轮 (新用户消息) 会创建一个全新的池。

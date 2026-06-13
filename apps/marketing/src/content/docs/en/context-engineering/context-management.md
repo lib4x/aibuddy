@@ -5,7 +5,7 @@ description:
   all that, every turn still asks what should be in the window right now. This piece walks the runtime discipline —
   attention budget, just-in-time loading, progressive disclosure, sub-agent delegation.
 lang: en
-order: 6
+order: 7
 ---
 
 ## The Runtime Problem

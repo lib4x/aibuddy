@@ -306,6 +306,12 @@ export interface WsTeamStateUpdate {
   resultSummary?: string;
   /** Failure reason for task_failed. */
   failureReason?: string;
+  /** Cumulative token usage for the member, sent on `member_status_changed`
+   *  (a run just finalized, so tokens are known). Lets the roster show live
+   *  per-member token totals without a snapshot re-fetch. */
+  totalTokens?: number;
+  /** Cumulative model step count for the member, sent alongside totalTokens. */
+  stepCount?: number;
 }
 
 export type WsServerMessage =

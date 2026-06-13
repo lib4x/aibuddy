@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Blocks, CircleChevronLeft, CircleChevronRight, Clock, X } from "lucide-react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { Blocks, Clock, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import type { ToolComponentProps, ToolEntry, ZapvolMessage } from "@zapvol/common";
@@ -27,10 +27,14 @@ interface ToolWorkspaceProps {
  * are produced — both sources go through `useToolPanelEntries` so the shape
  * matches here.
  *
- * Single-card layout. Workspace owns the chrome (identity / state / nav / close);
+ * Single-card layout. Workspace owns the chrome (identity / state / close);
  * tool components render flat into the body and project per-tool dynamic info
  * (filename, encoding, command, match count, …) into Header/Footer slots via
  * ToolWorkspaceProvider portals.
+ *
+ * No prev/next nav and no auto-advance: the panel shows whatever entity the
+ * user clicked (direct-select), not a homogeneous tool list to page through —
+ * paging / auto-switching ("联动") was removed as meaningless under that model.
  */
 export function ToolWorkspace({
   toolParts,
@@ -42,9 +46,6 @@ export function ToolWorkspace({
   const { t } = useTranslation("task");
   const activeToolCallId = useActiveToolCallId();
   const { setActiveToolCallId } = useToolActions();
-
-  const prevToolCountRef = useRef(toolParts.length);
-  const pendingSwitchRef = useRef<string | null>(null);
 
   // Portal slot anchors — callback refs + state so context updates trigger child re-renders
   const [headerSlotEl, setHeaderSlotEl] = useState<HTMLDivElement | null>(null);
@@ -62,12 +63,11 @@ export function ToolWorkspace({
     return () => obs.disconnect();
   }, [headerSlotEl]);
 
-  // Current selection — O(1) lookup
-  const { currentPartWrapper, currentIndex, totalCount } = useMemo(() => {
-    if (!activeToolCallId) return { currentPartWrapper: null, currentIndex: -1, totalCount: toolParts.length };
+  // Current selection — O(1) lookup. No index/count needed (no nav).
+  const currentPartWrapper = useMemo(() => {
+    if (!activeToolCallId) return null;
     const index = toolIndexById.get(activeToolCallId) ?? -1;
-    const wrapper = index !== -1 ? toolParts[index] : null;
-    return { currentPartWrapper: wrapper, currentIndex: index, totalCount: toolParts.length };
+    return index !== -1 ? toolParts[index] : null;
   }, [activeToolCallId, toolParts, toolIndexById]);
 
   // Resolve live part for input-streaming
@@ -80,38 +80,9 @@ export function ToolWorkspace({
   const ToolComponent = toolConfig?.panelComponent;
   const ToolIcon = toolConfig?.icon ?? Clock;
 
-  // Auto-advance on new tool added
-  useEffect(() => {
-    const prevCount = prevToolCountRef.current;
-    const currentCount = toolParts.length;
-    if (currentCount > prevCount && activeToolCallId && currentIndex === prevCount - 1) {
-      pendingSwitchRef.current = toolParts[currentCount - 1].part.toolCallId;
-    }
-    prevToolCountRef.current = currentCount;
-  }, [toolParts, activeToolCallId, currentIndex]);
-
-  useEffect(() => {
-    if (pendingSwitchRef.current && toolParts.length > 0) {
-      const lastTool = toolParts[toolParts.length - 1];
-      if (lastTool.part.toolCallId === pendingSwitchRef.current && lastTool.part.input) {
-        setActiveToolCallId(pendingSwitchRef.current);
-        pendingSwitchRef.current = null;
-      }
-    }
-  }, [toolParts, setActiveToolCallId]);
-
-  // Navigation
   const handleClose = useCallback(() => setActiveToolCallId(null), [setActiveToolCallId]);
 
-  const handlePrev = useCallback(() => {
-    if (currentIndex > 0) setActiveToolCallId(toolParts[currentIndex - 1].part.toolCallId);
-  }, [currentIndex, toolParts, setActiveToolCallId]);
-
-  const handleNext = useCallback(() => {
-    if (currentIndex < toolParts.length - 1) setActiveToolCallId(toolParts[currentIndex + 1].part.toolCallId);
-  }, [currentIndex, toolParts, setActiveToolCallId]);
-
-  if (!activeToolCallId || currentIndex === -1) return null;
+  if (!activeToolCallId || !currentPartWrapper) return null;
 
   return (
     // Flat panel — no "island" card chrome (bg-muted padding + rounded-xl border)
@@ -173,34 +144,9 @@ export function ToolWorkspace({
         )}
       </div>
 
-      {/* Footer: per-tool dynamic info | navigation */}
-      <div className="border-border/40 flex h-10 shrink-0 items-center justify-between gap-4 border-t px-5">
+      {/* Footer: per-tool dynamic info only — no nav (direct-select model). */}
+      <div className="border-border/40 flex h-10 shrink-0 items-center border-t px-5">
         <div ref={setFooterSlotEl} className="flex min-w-0 flex-1 items-center gap-3" />
-        <div className="bg-background border-border/30 flex shrink-0 items-center rounded-md border">
-          <button
-            type="button"
-            aria-label={t("workspace.prev", { defaultValue: "Previous tool" })}
-            className="text-muted-foreground hover:text-foreground flex h-7 w-7 cursor-pointer items-center justify-center transition-colors disabled:cursor-not-allowed disabled:opacity-30"
-            disabled={currentIndex <= 0}
-            onClick={handlePrev}
-          >
-            <CircleChevronLeft className="size-4" />
-          </button>
-          <span className="text-foreground/80 min-w-10 px-1 text-center font-mono text-xs tabular-nums select-none">
-            {currentIndex + 1}
-            <span className="text-muted-foreground/40"> / </span>
-            {totalCount}
-          </span>
-          <button
-            type="button"
-            aria-label={t("workspace.next", { defaultValue: "Next tool" })}
-            className="text-muted-foreground hover:text-foreground flex h-7 w-7 cursor-pointer items-center justify-center transition-colors disabled:cursor-not-allowed disabled:opacity-30"
-            disabled={currentIndex >= totalCount - 1}
-            onClick={handleNext}
-          >
-            <CircleChevronRight className="size-4" />
-          </button>
-        </div>
       </div>
     </div>
   );

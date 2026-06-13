@@ -27,7 +27,7 @@ export { BROWSER_SUBAGENT_TYPE, BROWSER_SUBAGENT_INSTRUCTIONS } from "./browser-
 export interface BuiltInSubagentDeps {
   allowedTools: readonly string[];
   defaultModelId: string;
-  /** Context window of `defaultModelId` — runAgentLoop needs it for compaction thresholds. */
+  /** Context window of `defaultModelId` — agentLoop needs it for compaction thresholds. */
   defaultContextWindow: number;
   /** Tier-level compaction (cheap) model — shared across all subagents on this tier. */
   compactionModelId: string;

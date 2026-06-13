@@ -1,56 +1,87 @@
 "use client";
 
-import { FileText, SearchX } from "lucide-react";
+import { FileText, FolderSearch, SearchX } from "lucide-react";
+import { useTranslation } from "react-i18next";
 
 import type { ToolComponentProps } from "@zapvol/common";
 import type { FsGrepInput, FsGrepOutput } from "@zapvol/common/tools/filesystem.tool";
 
-import { cn } from "@/lib/utils";
-import {
-  ToolBarHeader,
-  ToolErrorEmpty,
-  ToolHeaderSearch,
-  ToolRoot,
-  ToolScrollArea,
-  ToolStatusBar,
-} from "@/components/ai-elements/tool-view";
-import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
-import { Skeleton } from "@/components/ui/skeleton";
+import { getToolStatus, toDisplayPath } from "@/lib/utils";
+import { ToolEmptyResult, ToolErrorEmpty } from "@/components/ai-elements/tool-view";
+import { CollapsibleToolLine } from "@/tools/components/collapsible-tool-line";
+import { OutputCell, OutputMeta, OutputSkeleton } from "@/tools/components/notebook-code";
+
+// grep 折叠行 = 「Grep · /pattern/」,secondary = 「N matches in M files」;详情 =
+// OutputCell:按文件分组的命中行(IDE 风格,高亮匹配)+ footer(范围 / outputMode / 截断)。
+// 与 read_file / write_file 同一条 reasoning 行轨道(CollapsibleToolLine + OutputCell)。
 
 export default function FsGrep({ part }: ToolComponentProps<FsGrepOutput>) {
-  const input = part.input as FsGrepInput;
+  const { t } = useTranslation("common");
+  const input = part.input as FsGrepInput | undefined;
   const data = part.output as FsGrepOutput | undefined;
-  const isLoading = part.state === "input-streaming" || part.state === "input-available";
+  const { isPending, isDone } = getToolStatus(part.state);
+
+  const grepVerb = t("tools.fs.grep", { defaultValue: "Grep" });
+  const primary = input?.pattern ? (
+    <>
+      <span>{grepVerb}</span>
+      <span className="text-muted-foreground/50"> · </span>
+      <span className="text-muted-foreground/85 font-mono">/{input.pattern}/</span>
+    </>
+  ) : (
+    grepVerb
+  );
+  const secondary =
+    isDone && data
+      ? t("tools.fs.grepStats", {
+          matches: data.totalMatches ?? 0,
+          files: data.filesSearched ?? 0,
+          defaultValue: "{{matches}} matches in {{files}} files",
+        })
+      : undefined;
+
+  const footer = data ? (
+    <OutputMeta
+      left={
+        <span className="flex items-center gap-3">
+          {input?.path && <span className="font-mono">in {toDisplayPath(input.path)}</span>}
+          {input?.glob && <span className="font-mono">{input.glob}</span>}
+          {data.truncated && <span className="text-warning font-medium">Truncated</span>}
+        </span>
+      }
+      right={data.outputMode ? <span className="capitalize">{data.outputMode.replace(/_/g, " ")}</span> : undefined}
+    />
+  ) : undefined;
 
   return (
-    <ToolRoot>
-      <ToolBarHeader state={part.state}>
-        <ToolHeaderSearch query={input?.pattern} mono />
-      </ToolBarHeader>
-
-      <ToolScrollArea>
-        {isLoading ? (
-          <div className="space-y-3 p-3">
-            {Array.from({ length: 3 }, (_, g) => (
-              <div key={g} className="space-y-1">
-                <Skeleton className="h-4 w-48" />
-                <Skeleton className="ml-4 h-3.5 w-3/4" />
-                <Skeleton className="ml-4 h-3.5 w-1/2" />
-              </div>
-            ))}
-          </div>
-        ) : data && isGrepContent(data) && data.matches && data.matches.length > 0 ? (
+    <CollapsibleToolLine
+      part={part}
+      icon={<FolderSearch className="size-3.5" />}
+      primary={primary}
+      secondary={secondary}
+      scrollBody={false}
+    >
+      {isPending ? (
+        <OutputCell>
+          <OutputSkeleton />
+        </OutputCell>
+      ) : data && isGrepContent(data) && data.matches && data.matches.length > 0 ? (
+        <OutputCell footer={footer}>
           <GrepContentResults matches={data.matches} pattern={data.pattern} />
-        ) : data && isGrepFiles(data) && data.files && data.files.length > 0 ? (
+        </OutputCell>
+      ) : data && isGrepFiles(data) && data.files && data.files.length > 0 ? (
+        <OutputCell footer={footer}>
           <div className="divide-y">
             {data.files.map((file, idx) => (
               <div key={idx} className="hover:bg-muted/30 flex items-center gap-2 px-3 py-1.5 transition-colors">
                 <FileText className="text-muted-foreground size-3.5 shrink-0" />
-                <span className="min-w-0 truncate font-mono text-xs">{file}</span>
+                <span className="min-w-0 truncate font-mono text-xs">{toDisplayPath(file)}</span>
               </div>
             ))}
           </div>
-        ) : data && isGrepCount(data) && data.counts && data.counts.length > 0 ? (
+        </OutputCell>
+      ) : data && isGrepCount(data) && data.counts && data.counts.length > 0 ? (
+        <OutputCell footer={footer}>
           <div className="divide-y">
             {data.counts.map((item, idx) => (
               <div
@@ -59,44 +90,23 @@ export default function FsGrep({ part }: ToolComponentProps<FsGrepOutput>) {
               >
                 <div className="flex min-w-0 items-center gap-2">
                   <FileText className="text-muted-foreground size-3.5 shrink-0" />
-                  <span className="min-w-0 truncate font-mono text-xs">{item.file}</span>
+                  <span className="min-w-0 truncate font-mono text-xs">{toDisplayPath(item.file)}</span>
                 </div>
                 <span className="text-muted-foreground shrink-0 font-mono text-xs">{item.count}</span>
               </div>
             ))}
           </div>
-        ) : data ? (
-          <Empty>
-            <EmptyHeader>
-              <EmptyMedia variant="icon" className="surface-elevated-soft bg-muted/60 size-14 rounded-2xl">
-                <SearchX className="text-muted-foreground/70 size-6" strokeWidth={1.5} />
-              </EmptyMedia>
-              <EmptyTitle>No matches found</EmptyTitle>
-              <EmptyDescription>The pattern did not match any lines in the searched files.</EmptyDescription>
-            </EmptyHeader>
-          </Empty>
-        ) : part.state === "output-error" ? (
-          <ToolErrorEmpty part={part} title="Grep failed" />
-        ) : null}
-      </ToolScrollArea>
-
-      <ToolStatusBar>
-        <div className="flex items-center gap-3">
-          {input?.path && <span className="font-mono">in {input.path}</span>}
-          {input?.glob && <span className="font-mono">{input.glob}</span>}
-          {data ? (
-            <>
-              <span>{data.totalMatches} results</span>
-              <span>{data.filesSearched} files searched</span>
-              {data.truncated && <span className="font-medium text-amber-500">Truncated</span>}
-            </>
-          ) : (
-            <span>Searching...</span>
-          )}
-        </div>
-        {data?.outputMode && <span className="capitalize">{data.outputMode.replace(/_/g, " ")}</span>}
-      </ToolStatusBar>
-    </ToolRoot>
+        </OutputCell>
+      ) : data ? (
+        <ToolEmptyResult
+          icon={<SearchX className="text-muted-foreground/50 size-5" strokeWidth={1.5} />}
+          title="No matches found"
+          description="The pattern did not match any lines in the searched files."
+        />
+      ) : part.state === "output-error" ? (
+        <ToolErrorEmpty part={part} title="Grep failed" />
+      ) : null}
+    </CollapsibleToolLine>
   );
 }
 
@@ -127,7 +137,7 @@ function GrepContentResults({ matches, pattern }: { matches: GrepMatch[]; patter
           {/* File header */}
           <div className="bg-muted/20 flex items-center gap-1.5 px-3 py-1.5">
             <FileText className="text-muted-foreground size-3.5 shrink-0" />
-            <span className="min-w-0 truncate font-mono text-xs font-medium">{file}</span>
+            <span className="min-w-0 truncate font-mono text-xs font-medium">{toDisplayPath(file)}</span>
             <span className="text-muted-foreground/60 text-2xs ml-auto shrink-0">
               {fileMatches.length} match{fileMatches.length > 1 ? "es" : ""}
             </span>

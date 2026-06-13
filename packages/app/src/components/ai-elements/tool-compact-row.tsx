@@ -10,23 +10,51 @@ import { cn, getToolStatus } from "@/lib/utils";
 import { Shimmer } from "./shimmer";
 
 /**
- * ToolCompactRow — Tier 1 tool view primitive (single inline row).
+ * T1 / T2-row primary 复合渲染:verb · target,二者**同色调**(都继承 row 基色),
+ * 仅靠中圆点 muted/50 分隔。颜色编码重要性/状态,不编码语法角色 —— verb 和 target
+ * 在旁白里同等重要,不该用颜色分。target 是代码标识符(路径 / slug)时传 mono,
+ * 这是「这是代码」的正交信号,不用引号。
  *
- * Design intent: T1 IS the row that T2 pins at the top of its card. Both
- * share the same height (32px via py-2) AND the same bg-sidebar tone — T2 just
- * adds a body region below. Tier promotion is purely additive: "T1 + body" = T2.
+ * ToolCompactRow primary 的单一来源 —— memory / fs / skill 的 toRow、以及搜索行
+ * (SearchReasoning)都用它构造 primary,保证 verb · target 的字色/间距/分隔一致。
+ */
+export function buildVerbWithTarget(
+  verb: string,
+  target: ReactNode,
+  opts?: { mono?: boolean; separator?: "dot" | "space" },
+): ReactNode {
+  return (
+    <>
+      <span>{verb}</span>
+      {target != null && target !== "" && (
+        <>
+          {/* separator="space":单词 verb + 直接宾语(Read config.ts / Ran cmd),读成一句话,
+              target 的 mono 本身已划清边界,中点会把短语切割得割裂。
+              默认 "dot":多词 verb(Save memory / Web search)与 target 之间需要中点分界。 */}
+          {opts?.separator === "space" ? " " : <span className="text-muted-foreground/50"> · </span>}
+          <span className={cn(opts?.mono && "font-mono")}>{target}</span>
+        </>
+      )}
+    </>
+  );
+}
+
+/**
+ * ToolCompactRow — compact single-line tool view primitive.
  *
- * What makes T1 lighter than T2 is NOT smaller chrome but absence of body —
- * no border, no drop shadow, no body section. Just a tinted single-line row
- * matching T2's header band 1:1. This way:
- *   - T1 + T2 stacked in the same message stream share vertical rhythm
- *   - The bg-sidebar tone unifies sidebar nav / T1 / T2 neutral header into
- *     one app-wide surface tone family
- *   - Industry sweet spot (Claude.ai / ChatGPT / Cursor land at 28–32px) is
- *     hit at the median, not the lower bound
+ * 三种呈现（由 `embedded` / `borderless` 控制）：
  *
- * For read-only zero-payload tools where the user only needs "agent called
- * X with Y" — memory ops, search/recall, browser actions, list-style ops.
+ *   1. borderless (T1)  — 旁白语域：无 bg / border / rounded，icon + 文本直接排进
+ *      内容流，左边缘与 text / reasoning 对齐。T1 工具都是只读零产物的「agent 做了
+ *      X」叙述（memory / recall / browser / team_* / view_*），语义上跟 reasoning
+ *      同类，所以视觉上也归入旁白，不抢眼。
+ *   2. chip (default)   — expand≠inline 的独立 T2（如 kanban_*）：rounded-md +
+ *      bg-sidebar 的 chip 形态，表示「这是一个有存在感的动作」。
+ *   3. embedded         — T2 inline-expand 卡片的头部：去掉自身 chrome，由外层
+ *      容器统一承载 bg / rounded，row 仅画文字 + chevron，与下方 body 同属一块。
+ *
+ * 产物语域（T2 chip / 卡片、T3 组件）才有边框/背景；旁白语域（T1 + reasoning）没有。
+ * 这样 operator 一眼能分清「agent 在叙述」vs「这里产出了要审的东西」。
  *
  * Layout:
  *
@@ -55,6 +83,13 @@ interface ToolCompactRowProps {
    * 让 row 跟下方 body 视觉上是同一个块，不是分开的两层。
    */
   embedded?: boolean;
+  /**
+   * Borderless 旁白模式（T1 独立式）：去掉 chip 的 bg / rounded / 横向 padding，
+   * icon + 文本直接排进内容流，左边缘与 text / reasoning 对齐——T1 是「过程旁白」
+   * 语域，不该有 chip chrome。与 embedded 互斥：embedded 是 T2 卡片头部（外层承载
+   * chrome），borderless 是 T1 无 chrome。
+   */
+  borderless?: boolean;
 }
 
 export function ToolCompactRow({
@@ -65,6 +100,7 @@ export function ToolCompactRow({
   iconColor,
   isExpanded,
   embedded,
+  borderless,
 }: ToolCompactRowProps) {
   const { isPending, isError } = getToolStatus(part.state);
 
@@ -75,43 +111,66 @@ export function ToolCompactRow({
           ? // 嵌入式：占满外层宽度，无独立 bg / rounded，由外层统一容器承担视觉。
             // padding 保持 px-3 py-2 给文字 + chevron 留出 row chrome 的呼吸感。
             "flex w-full items-center gap-2 px-3 py-2"
-          : cn(
-              // 独立式：inline-flex + max-w-full 跟内容走宽度，rounded-md 给自己一个 chip 形态。
-              "inline-flex max-w-full items-center gap-2 rounded-md px-2.5 py-2",
-              isError ? "bg-destructive/10" : "bg-sidebar",
-            ),
+          : borderless
+            ? // 旁白：无 bg / border / rounded，py-0.5 给行高最小呼吸（连续工具调用要紧凑：
+              // 行自带 py 比容器 gap 更占间距，py-0.5 让相邻行文字间距 ~10px 而非 ~14px）；
+              // 横向不缩进，由父层 px-1 统一内缩，左边缘与 text / reasoning 对齐——T1 与
+              // reasoning 同属「过程旁白」语域。错误态靠 XCircle + text-destructive 表达，无需 bg。
+              "inline-flex max-w-full items-center gap-2 py-0.5"
+            : cn(
+                // 独立 chip（expand≠inline 的 T2，如 kanban_*）：rounded-md + bg 给 chip 形态。
+                "inline-flex max-w-full items-center gap-2 rounded-md px-2.5 py-2",
+                isError ? "bg-destructive/10" : "bg-sidebar",
+              ),
       )}
     >
       <span
         className={cn(
           "shrink-0 transition-colors",
-          isError ? "text-destructive" : (iconColor ?? "text-muted-foreground"),
+          isError ? "text-destructive" : cn(iconColor ?? "text-muted-foreground", "group-hover/tool:text-foreground"),
         )}
       >
         {isError ? <XCircle className="size-3.5" /> : icon}
       </span>
-      {/* primary + secondary 合并进同一个 truncate 容器,作为一段 left→right 自然文本。
-          这样 ellipsis 只在最右端出现一次,先吃掉 secondary 尾部,再到 primary;
-          避免 flexbox 按比例缩,把 primary 中段(skill name / file path 的身份标识)也切掉。
-          shimmer 仍只在 primary 为纯字符串时启用——loading-only 兜底分支返回 string 走 shimmer,
-          input 已可见时返回组合 JSX 走 truncate。*/}
-      {isPending && typeof primary === "string" ? (
-        <Shimmer as="span" className="min-w-0 truncate text-xs font-medium">
-          {primary}
-        </Shimmer>
-      ) : (
-        <span
-          className={cn("min-w-0 truncate text-xs font-medium", isError ? "text-destructive" : "text-foreground/85")}
-        >
-          {primary}
-          {secondary && (
-            <>
-              <span className="text-muted-foreground/50"> · </span>
+      {/* primary 独立 truncate;secondary 独立 shrink-0 常驻 —— 右侧度量(时长 / Exit /
+          行数 / size)不因左侧长内容(命令 / 文件名)消失:primary 在自身右端出 ellipsis,
+          secondary 始终完整。两者包在同一 min-w-0 文本组,组内靠 " · " 分隔(不占 row 的 gap-2)。
+          字号:borderless（T1 旁白）text-sm 普通字重 muted（跟 reasoning 同语域);chip / embedded
+          的 T2 产物 text-xs font-medium foreground/85（小一号、更有存在感,有意为之)。
+          shimmer 仅在 primary / secondary 为纯字符串且 pending 时启用。 */}
+      <div className="flex min-w-0 items-baseline">
+        {isPending && typeof primary === "string" ? (
+          <Shimmer as="span" className={cn("min-w-0 truncate", borderless ? "text-sm" : "text-xs font-medium")}>
+            {primary}
+          </Shimmer>
+        ) : (
+          <span
+            className={cn(
+              "min-w-0 truncate transition-colors",
+              borderless ? "text-sm" : "text-xs font-medium",
+              isError
+                ? "text-destructive"
+                : borderless
+                  ? "text-muted-foreground group-hover/tool:text-foreground"
+                  : "text-foreground/85 group-hover/tool:text-foreground",
+            )}
+          >
+            {primary}
+          </span>
+        )}
+        {secondary && (
+          <span className={cn("shrink-0 whitespace-nowrap", borderless ? "text-sm" : "text-xs font-medium")}>
+            <span className="text-muted-foreground/50"> · </span>
+            {isPending && typeof secondary === "string" ? (
+              <Shimmer as="span" className="text-muted-foreground/70 font-normal">
+                {secondary}
+              </Shimmer>
+            ) : (
               <span className="text-muted-foreground/70 font-normal">{secondary}</span>
-            </>
-          )}
-        </span>
-      )}
+            )}
+          </span>
+        )}
+      </div>
       {/* "可展开" affordance：仅在 group/tool 父级存在时显形（clickable tools）。
           T2 inline 展开后切到 ChevronDown，跟整体高度无关，只交换图标语义。 */}
       {isExpanded ? (

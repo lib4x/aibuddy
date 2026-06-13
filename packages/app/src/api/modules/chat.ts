@@ -1,4 +1,10 @@
-import type { ChannelMember, ChatConversation, ChatConversationDetail, ChatMessageItem } from "@zapvol/common";
+import type {
+  ChannelMember,
+  ChatConversation,
+  ChatConversationDetail,
+  ChatMessageItem,
+  Preferences,
+} from "@zapvol/common";
 
 import type { AddChannelMemberData, CreateChannelData, UpdateChannelData } from "@/contracts/chat.contract";
 
@@ -55,5 +61,14 @@ export function createChatModule(request: RequestFn) {
 
     removeAgentMember: (channelId: string, agentId: string) =>
       request<void>(`/api/chats/${channelId}/members/agents/${agentId}`, { method: "DELETE" }),
+
+    getConversationPreferences: (conversationId: string) =>
+      request<Preferences | null>(`/api/chats/${conversationId}/preferences`),
+
+    saveConversationPreferences: (conversationId: string, preferences: Preferences) =>
+      request<void>(`/api/chats/${conversationId}/preferences`, {
+        method: "PUT",
+        body: JSON.stringify(preferences),
+      }),
   };
 }

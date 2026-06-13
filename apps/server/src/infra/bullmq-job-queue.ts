@@ -7,7 +7,7 @@
 
 import type { Queue } from "bullmq";
 
-import type { JobEnqueueOptions, JobQueue } from "@zapvol/backend";
+import type { JobEnqueueOptions, JobName, JobPayloadMap, JobQueue } from "@zapvol/backend";
 
 import { createLogger } from "@/lib/logger";
 import type { QueueName } from "@/lib/queues";
@@ -20,22 +20,23 @@ interface QueueConfig {
   backoff: { type: "exponential" | "fixed"; delay: number };
 }
 
-/** Per-job-name defaults — maps job name to queue + retry strategy */
-const JOB_DEFAULTS: Record<string, QueueConfig> = {
+/** Per-job-name defaults — maps job name to queue + retry strategy. Keyed by
+ *  `JobName` so a new job in `JobPayloadMap` must declare its queue + retry here. */
+const JOB_DEFAULTS: Record<JobName, QueueConfig> = {
   "credit.consume": { queue: "critical", attempts: 5, backoff: { type: "exponential", delay: 1000 } },
   "memory.extract": { queue: "llm", attempts: 3, backoff: { type: "exponential", delay: 5000 } },
-  // decision-log extraction — ordering check throws DeferredExtractionError
+  // decision-log extraction — ordering check throws DeferredFoldError
   // when prev turn isn't ready yet; attempts: 5 + exponential backoff gives ~30 min
   // of headroom for the previous turn's job to finish (typical extraction is < 10 s).
-  "compaction.extract": { queue: "llm", attempts: 5, backoff: { type: "exponential", delay: 5000 } },
+  "compaction.fold": { queue: "llm", attempts: 5, backoff: { type: "exponential", delay: 5000 } },
   "resource.index": { queue: "indexing", attempts: 3, backoff: { type: "fixed", delay: 2000 } },
 };
 
 export function createBullMQJobQueue(queues: Record<QueueName, Queue>): JobQueue {
   return {
-    enqueue(
-      jobName: string,
-      payload: Record<string, unknown>,
+    enqueue<K extends JobName>(
+      jobName: K,
+      payload: JobPayloadMap[K],
       _execute: () => Promise<void>,
       options?: JobEnqueueOptions,
     ) {

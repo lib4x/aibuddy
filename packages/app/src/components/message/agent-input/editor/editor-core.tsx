@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Placeholder from "@tiptap/extension-placeholder";
-import { EditorContent, useEditor, type Editor } from "@tiptap/react";
+import { EditorContent, useEditor, type Editor, type Extensions } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 
 import { cn } from "@/lib/utils";
@@ -35,11 +35,20 @@ export interface EditorCoreProps {
   /** Exposes the editor instance for external reset / focus. */
   onReady?: (editor: Editor) => void;
   /**
-   * When provided, enables `@mention` typeahead alongside `/skill`. Items
-   * are read live from `mentionables` via an internal ref so updates flow
-   * through without rebuilding the editor.
+   * When provided, enables `@mention` typeahead. Items are read live from
+   * `mentionables` via an internal ref so updates flow through without
+   * rebuilding the editor. `undefined` (default) → `@` disabled entirely
+   * (extension not registered). Chat (channels) passes agent members; task
+   * leaves it undefined.
    */
   mentionables?: MentionItem[];
+  /**
+   * Enables the `/skill` trigger (slash typeahead + inline skill chips).
+   * Default `true`. Pass `false` to drop the Skill extension entirely so `/`
+   * is inert — symmetric with `mentionables`. Mirrors AgentInput's `showSkills`
+   * so the `+`-menu Skills submenu and the `/` trigger toggle together.
+   */
+  skillsEnabled?: boolean;
 }
 
 // ─────────────────────────────────────────────
@@ -54,6 +63,7 @@ export function EditorCore({
   onSubmitRequest,
   onReady,
   mentionables,
+  skillsEnabled = true,
 }: EditorCoreProps) {
   const attachments = usePromptInputAttachments();
   const [isComposing, setIsComposing] = useState(false);
@@ -77,7 +87,7 @@ export function EditorCore({
   // disable mid-session is rare (chat vs task is decided at mount) so the
   // cost of re-instantiating the editor on this flag flip is acceptable.
   const extensions = useMemo(() => {
-    const base = [
+    const base: Extensions = [
       // StarterKit pulled in but stripped of every formatting/list/heading
       // extension — chat input is plain prose + atomic skill chips.
       // Keep: Document / Paragraph / Text / HardBreak / UndoRedo / GapCursor /
@@ -100,15 +110,19 @@ export function EditorCore({
         trailingNode: false,
       }),
       Placeholder.configure({ placeholder: () => placeholder }),
-      Skill.configure({
-        HTMLAttributes: { "data-type": "skill" },
-        renderText({ node }) {
-          return `/${node.attrs.id} `;
-        },
-        deleteTriggerWithBackspace: true,
-        suggestion: createSkillSuggestion(),
-      }),
     ];
+    if (skillsEnabled) {
+      base.push(
+        Skill.configure({
+          HTMLAttributes: { "data-type": "skill" },
+          renderText({ node }) {
+            return `/${node.attrs.id} `;
+          },
+          deleteTriggerWithBackspace: true,
+          suggestion: createSkillSuggestion(),
+        }),
+      );
+    }
     if (mentionEnabled) {
       base.push(
         AgentMention.configure({
@@ -123,7 +137,7 @@ export function EditorCore({
     }
     return base;
     // eslint-disable-next-line react-hooks/exhaustive-deps -- placeholder is read via fn ref, mentionablesRef is mutable
-  }, [mentionEnabled]);
+  }, [mentionEnabled, skillsEnabled]);
 
   const editor = useEditor(
     {
@@ -209,11 +223,13 @@ export function EditorCore({
       // SSR-safe: defer DOM-binding until effect.
       immediatelyRender: false,
     },
-    [mentionEnabled],
+    [mentionEnabled, skillsEnabled],
   );
-  // ^ deps — recreate editor when mention support flips on/off. Channel data
-  // loads async; without this the editor created during conversation-undefined
-  // would stay mentionless even after `mentionables` becomes available.
+  // ^ deps — recreate editor when mention / skill support flips on/off. Channel
+  // data loads async; without this the editor created during conversation-
+  // undefined would stay mentionless even after `mentionables` becomes
+  // available. `skillsEnabled` is fixed at mount per surface (chat vs task) but
+  // is listed for symmetry / correctness if a caller ever toggles it.
 
   // Sync disabled state if it changes.
   useEffect(() => {

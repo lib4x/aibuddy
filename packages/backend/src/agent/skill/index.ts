@@ -36,7 +36,7 @@ export {
   findUnmetTools,
   trustLevelFor,
   wrapWithTrustBoundary,
-  isKillSwitchActive,
+  areSkillsDisabled,
 } from "./policy";
 
 // Per-run state

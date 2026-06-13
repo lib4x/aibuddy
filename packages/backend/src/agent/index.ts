@@ -5,15 +5,20 @@ export { zapvolContextSchema, type ZapvolContext, type StreamWriter, type TeamCo
 export { createToolDiscovery } from "./tool-discovery";
 export type { ToolDiscoveryPool, DiscoverableToolEntry } from "./tool-discovery";
 
-// Agent setup helpers — small atomic context-baseline actions shared by
-// streamAgentLoop / task-orchestrator / agent-handler.
-export { addBaselineReminder, applyContextWorkspace, attachToolDiscoveryPool } from "./agent-setup";
+// Agent setup helpers — small atomic context-baseline actions shared by the
+// three main-flow callers (task-orchestrator / agent-handler / chat-execution-service).
+export {
+  createAgentContext,
+  addBaselineReminder,
+  applyContextWorkspace,
+  attachToolDiscoveryPool,
+  type CreateAgentContextParams,
+} from "./agent-setup";
 
 // Agent
-export { runAgentLoop, type AgentLoopResult } from "./run-agent-loop";
-export { injectUserSkills, type InjectUserSkillsResult } from "./inject-user-skills";
+export { runAgentLoop, type AgentLoopResult } from "./agent-loop";
+export { injectUserSkills } from "./inject-user-skills";
 export { toUIMessageStream } from "./agent-ui-stream";
-export { streamAgentLoop, type StreamAgentLoopParams, type StreamAgentLoopResult } from "./stream-agent-loop";
 
 // Model
 export { createModel, createCachedInstructions, applyCacheControl, type ProviderKey } from "./model";
@@ -23,7 +28,7 @@ export { aiGenerateText, aiStreamText, aiGenerateStructured, aiStreamStructured 
 export type { AIGenerateTextParams, AIGenerateTextResult, AIStructuredParams, AIStructuredResult } from "./ai";
 
 // Instructions (system-level guidance — stable, cache-friendly)
-export { promptRegistry } from "./prompt-registry";
+export { promptBuilder } from "./prompt-builder";
 export { MAIN_INSTRUCTIONS } from "./prompts/main-instructions";
 export { TASK_INSTRUCTIONS } from "./prompts/task-instructions";
 export { TEAM_MEMBER_INSTRUCTIONS } from "./prompts/team-member-instructions";
@@ -52,22 +57,23 @@ export {
 // Compaction
 export {
   createStepRunner,
-  buildLoopInput,
+  buildTurnInput,
   createCompactionDeps,
   estimateTokens,
-  // turn-end extraction
-  extractCompactionEntries,
-  extractHeuristic,
+  // turn-end rolling fold
   pickTurnUserAndAssistant,
-  resolveSupersessions,
-  runCompactionExtraction,
-  DeferredExtractionError,
+  runCompactionJob,
+  DeferredFoldError,
   sanitizeForLLM,
-  EXTRACTION_SYSTEM_PROMPT,
-  buildExtractionUserPrompt,
-  formatDecisionContext,
+  renderRollingSummary,
 } from "./compaction";
-export type { CompactionDeps, CompactionStorage, ExtractCompactionEntriesParams } from "./compaction";
+export type { CompactionDeps, CompactionStorage } from "./compaction";
+
+// Compaction engine — single flag-gated selection point for v1/v2 (in-loop + turn-end).
+// The v1/v2 internals (deps adapters, turn-end fold, flag reader) are deliberately
+// not re-exported: callers only ever touch the engine interface.
+export { createCompactionEngine } from "./compaction/engine";
+export type { CompactionEngine, StepCompactor, TurnEndContext } from "./compaction/engine";
 
 // Agent main-loop boundary errors
 export { isContextLengthError, describeContextLength } from "./errors";
@@ -75,6 +81,7 @@ export { isContextLengthError, describeContextLength } from "./errors";
 // Sandbox
 
 // Memory
+export { createSandboxMemoryStore, type MemoryStore, type MemoryStoreEntry } from "./memory";
 export { createMemoryService, type MemoryService } from "./memory";
 export { MEMORY_PARTIAL, MEMORY_TOOL_INSTRUCTIONS } from "./memory";
 export { extractMemories, type MemoryExtractionParams } from "./memory";
@@ -92,7 +99,7 @@ export {
   findUnmetTools,
   trustLevelFor,
   wrapWithTrustBoundary,
-  isKillSwitchActive,
+  areSkillsDisabled,
   createSkillActivations,
   emitSkillAuditEvent,
   buildSkillAuditEvent,
@@ -114,14 +121,11 @@ export {
 
 // Types
 export type {
-  CompactionCheckpoint,
   AgentLoopParams,
   UIStreamParams,
   StepUsageData,
   SubagentDefinition,
   SubagentExecution,
   AgentRunConfig,
-  AgentRunDeps,
   ContextWaitAndResume,
 } from "./types";
-export { EMPTY_COMPACTION_CHECKPOINT } from "./types";

@@ -114,9 +114,10 @@ describe("estimateTokens — per-block 分发", () => {
       output: { type: "text", value: "hello world from file" },
     };
     const tokens = estimateTokens(part);
-    // 只算 "hello world from file" 字符串本身,不算 type / toolCallId / toolName
+    // 只算 "hello world from file" 字符串本身(~5 token)+ TOOL_RESULT_FRAMING_TOKENS(25)
+    // 不算 type / toolCallId / toolName。toolCallId 长度若被错误计入会增加 ~3 token。
     expect(tokens).toBeGreaterThan(2);
-    expect(tokens).toBeLessThan(20);
+    expect(tokens).toBeLessThan(40);
   });
 
   it("ModelMessage tool-result json output: stringify value", () => {
@@ -204,8 +205,9 @@ describe("estimateTokens — per-block 分发", () => {
       input: { a: 1 },
     };
     const tokens = estimateTokens(part);
-    // toolCallId 长度 73 但不计;只 "x" + '{"a":1}' = ~5 tokens
-    expect(tokens).toBeLessThan(15);
+    // toolCallId 长度 73 但不计;只 "x" + '{"a":1}' = ~5 tokens + TOOL_USE_FRAMING_TOKENS(30) = ~35。
+    // 若 toolCallId 被错误计入会变 ~53(73 字符约 18 token),所以 <45 仍能验证 stripped。
+    expect(tokens).toBeLessThan(45);
   });
 
   it("tool-result 内 ToolUIPart-shaped output(无 discriminated type): stringify 兜底", () => {

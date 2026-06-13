@@ -20,21 +20,24 @@ export type ModelTier = (typeof MODEL_TIERS)[number];
 // ============================================================================
 
 const baseMetadataSchema = z.object({
-  modelId: z.string(),
   createdAt: z.number(),
 });
 
+// User-message metadata no longer carries the model — the model is a task-level
+// binding (task.model_slug), set as an explicit create param, not message
+// content. See task-orchestrator / createTaskSchema.
 const userMetadataSchema = baseMetadataSchema.extend({
-  modelProvider: z.string().default("platform"),
   useMicrophone: z.boolean().default(false),
   inputMethod: z.enum(["keyboard", "voice", "paste"]).default("keyboard").optional(),
   attachmentCount: z.number().default(0).optional(),
   mcpServerIds: z.array(z.string()).optional(),
 });
 
-// Extends baseMetadataSchema (inherits modelId, createdAt)
+// Assistant metadata keeps `modelId` — the per-message provenance of what
+// actually generated the answer (read by the message footer).
 // Timestamp timeline: createdAt → streamCreatedAt → firstTokenAt → completedAt
 const assistantMetadataSchema = baseMetadataSchema.extend({
+  modelId: z.string(),
   streamCreatedAt: z.number().optional(),
   firstTokenAt: z.number().optional(),
   completedAt: z.number().optional(),
@@ -52,10 +55,10 @@ const assistantMetadataSchema = baseMetadataSchema.extend({
  * Meta role 消息 metadata —— 压缩标记(compact_boundary)专用。
  *
  * `meta` role 不是给模型的 system prompt,而是 zapvol 内部记账(压缩标记等)。
- * 这类消息不进入 LLM 入参,buildLoopInput 的 splitTurnsAndTail 会跳过。
+ * 这类消息不进入 LLM 入参,buildTurnInput 的 splitTurnsAndTail 会跳过。
  *
  * subtype 作 discriminator(目前只有 `compact_boundary`,未来可加其他内部 marker)。
- * rounds[] 是累积分区(从旧到新),由 finalizeTurn 一次写完;后续 buildLoopInput
+ * rounds[] 是累积分区(从旧到新),由 finalizeTurn 一次写完;后续 buildTurnInput
  * 始终只读最近一条压缩标记即拿全压缩态。
  */
 const compactBoundaryMetadataSchema = z.object({
@@ -170,7 +173,7 @@ type BaseZapvolMessage<Role, Meta> = Omit<UIMessage<Meta, DataParts>, "role"> & 
  *   user        — 用户输入
  *   assistant   — 模型响应(含 tool calls)
  *   meta        — zapvol 内部记账(目前唯一用途:压缩标记 compact_boundary)。
- *                 不是 LLM 的 system prompt —— buildLoopInput 在 splitTurnsAndTail
+ *                 不是 LLM 的 system prompt —— buildTurnInput 在 splitTurnsAndTail
  *                 跳过 meta role,从不进 LLM 入参。
  */
 export type ZapvolMessage =

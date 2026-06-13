@@ -39,11 +39,11 @@ Task sandboxes are per-task (`~/zapvol-sandbox/{taskId}/`), but memory needs cro
       +-- team/{projectId}/    # Team shared memories (planned)
 ```
 
-Memory Sandbox path is resolved via `getMemoryWorkspace(userId)`, using `NodeSandbox`'s workspace parameter to bypass
-per-task isolation:
+Memory Sandbox path is resolved via `getMemoryWorkspace(userId)`, passing `createSandbox`'s `workspace` parameter to
+bypass per-task isolation:
 
 ```typescript
-const memorySandbox = new NodeSandbox(undefined, getMemoryWorkspace(userId));
+const memorySandbox = createSandbox({ workspace: getMemoryWorkspace(userId) });
 await memorySandbox.ensureReady();
 ```
 
@@ -222,7 +222,7 @@ defer(
 ### Startup: MEMORY.md Index Injection
 
 Before each agent execution, `memoryService.loadIndex()` reads MEMORY.md (truncated to 200 lines / 25KB), injected into
-the system prompt via `promptRegistry.build({ memory })`:
+the system prompt via `promptBuilder.build({ memory })`:
 
 ```
 [System Prompt]
@@ -257,7 +257,7 @@ All three entry points (Server Task / Server Chat / Desktop) follow the same pat
 [2] Create memory sandbox (per-user, persistent)
 [3] loadIndex() -> read MEMORY.md
 [4] Set context.memorySandbox (for memory tools)
-[5] runAgentStream({ memory: memoryIndex }) (inject into system prompt)
+[5] runAgentLoop({ memory: memoryIndex }) (inject into system prompt)
 [6] onFinish -> defer(extractMemories(...)) (background auto-extraction)
 ```
 

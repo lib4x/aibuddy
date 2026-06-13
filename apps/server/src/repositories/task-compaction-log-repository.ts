@@ -1,13 +1,13 @@
 import { and, eq, inArray, sql } from "drizzle-orm";
 
-import type { ExtractionResult, ExtractionRow } from "@zapvol/common";
-import type { ExtractionJobRepository } from "@zapvol/backend";
+import type { CompactionJobRow } from "@zapvol/common";
+import type { CompactionJobRepository } from "@zapvol/backend";
 
 import type { Database } from "@/db";
 import { taskCompactionLog } from "@/db/schemas";
-import { toExtractionRow } from "@/mappers/compaction-mapper";
+import { toCompactionJobRow } from "@/mappers/compaction-mapper";
 
-export function createTaskCompactionLogRepository(db: Database): ExtractionJobRepository {
+export function createTaskCompactionLogRepository(db: Database): CompactionJobRepository {
   return {
     async upsertJob(taskId, assistantId) {
       // ON CONFLICT DO NOTHING returns nothing on conflict — fall back to SELECT
@@ -18,20 +18,20 @@ export function createTaskCompactionLogRepository(db: Database): ExtractionJobRe
         .onConflictDoNothing()
         .returning();
 
-      if (inserted[0]) return toExtractionRow(inserted[0]);
+      if (inserted[0]) return toCompactionJobRow(inserted[0]);
 
       const existing = await db.query.taskCompactionLog.findFirst({
         where: and(eq(taskCompactionLog.taskId, taskId), eq(taskCompactionLog.assistantId, assistantId)),
       });
       if (!existing) throw new Error("upsertJob: row missing after conflict");
-      return toExtractionRow(existing);
+      return toCompactionJobRow(existing);
     },
 
     async findJobByAssistantId(taskId, assistantId) {
       const row = await db.query.taskCompactionLog.findFirst({
         where: and(eq(taskCompactionLog.taskId, taskId), eq(taskCompactionLog.assistantId, assistantId)),
       });
-      return row ? toExtractionRow(row) : null;
+      return row ? toCompactionJobRow(row) : null;
     },
 
     async markPending(row) {
@@ -41,7 +41,7 @@ export function createTaskCompactionLogRepository(db: Database): ExtractionJobRe
     async markProcessing(row) {
       // CAS: only flip to `processing` if status is still claimable. Concurrent
       // workers that lose the race get an empty `.returning()` result and the
-      // caller short-circuits in runCompactionExtraction.
+      // caller short-circuits in runCompactionJob.
       const claimed = await db
         .update(taskCompactionLog)
         .set({
@@ -54,17 +54,10 @@ export function createTaskCompactionLogRepository(db: Database): ExtractionJobRe
       return claimed.length > 0;
     },
 
-    async markReady(row, result: ExtractionResult) {
+    async markReady(row, fallbackTier) {
       await db
         .update(taskCompactionLog)
-        .set({
-          status: "ready",
-          completedAt: new Date(),
-          fallbackTier: result.fallbackTier,
-          addedEntryCount: result.newEntries.length,
-          supersededEntryCount: result.supersessions.length,
-          error: null,
-        })
+        .set({ status: "ready", completedAt: new Date(), fallbackTier, error: null })
         .where(rowMatch(row));
     },
 
@@ -81,7 +74,7 @@ export function createTaskCompactionLogRepository(db: Database): ExtractionJobRe
   };
 }
 
-function rowMatch(row: ExtractionRow) {
+function rowMatch(row: CompactionJobRow) {
   return and(eq(taskCompactionLog.taskId, row.taskId), eq(taskCompactionLog.assistantId, row.assistantId));
 }
 

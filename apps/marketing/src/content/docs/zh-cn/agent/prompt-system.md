@@ -7,7 +7,7 @@ order: 5
 
 ## 概述
 
-Agent 的系统提示词并非一段整体字符串，而是由 `promptRegistry`
+Agent 的系统提示词并非一段整体字符串，而是由 `promptBuilder`
 从四个层级组装而成，每个层级都有各自的职责归属、生命周期和 token 预算策略。这一设计带来以下优势：
 
 - **关注点分离** — 策略层不可变，工具层动态生成，环境层每次执行时重新生成
@@ -15,7 +15,7 @@ Agent 的系统提示词并非一段整体字符串，而是由 `promptRegistry`
 - **缓存优化** — Anthropic ephemeral cache 断点可降低多步运行的成本
 - **透明扩展** — Agent 自定义指令和用户记忆无需修改核心提示词即可接入
 
-所有提示词组装逻辑位于 `@zapvol/backend/src/agent/prompts/` 和 `prompt-registry.ts` 中。
+所有提示词组装逻辑位于 `@zapvol/backend/src/agent/prompts/` 和 `prompt-builder.ts` 中。
 
 ---
 
@@ -85,7 +85,7 @@ L2 的 token 消耗与启用的工具数量成正比 — 一个包含内置工�
 
 ## 组装管线
 
-`promptRegistry.build()` 方法按照严格顺序编排组装过程：
+`promptBuilder.build()` 方法按照严格顺序编排组装过程：
 
 ```
 [1] MAIN_PROMPT 或 TASK_PROMPT（L1 — 由 `kind` 选择）

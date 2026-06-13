@@ -54,8 +54,10 @@ const addKeysToTokens = (lines: ThemedToken[][]): KeyedLine[] =>
     })),
   }));
 
-// Token rendering component
-const TokenSpan = ({ token }: { token: ThemedToken }) => (
+// Token rendering component — exported so dense tool views (e.g. the read_file
+// notebook cell) can reuse the exact Shiki token styling incl. dark-mode vars,
+// while rendering their own line gutter (absolute line numbers w/ offset).
+export const TokenSpan = ({ token }: { token: ThemedToken }) => (
   <span
     className="dark:!bg-[var(--shiki-dark-bg)] dark:!text-[var(--shiki-dark)]"
     style={

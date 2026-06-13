@@ -6,11 +6,13 @@ import {
   adminCreateInvitationCodesSchema,
   adminCreateMcpServerSchema,
   adminCreateModelSchema,
+  adminForceAbortTaskSchema,
   adminForceDisableScheduleSchema,
   adminModelLookupQuerySchema,
   adminRunsByDayQuerySchema,
   adminSchedulesQuerySchema,
   adminSetSubscriptionSchema,
+  adminTasksQuerySchema,
   adminUpdateInvitationCodeSchema,
   adminUpdateMcpServerSchema,
   adminUpdateModelSchema,
@@ -23,10 +25,12 @@ import {
 } from "@zapvol/common";
 import { createAgentService, UnzipError, unzipToSkillFiles } from "@zapvol/backend";
 
+import { abortManager } from "@/lib/abort-manager";
 import { h } from "@/lib/h";
 import { createLogger } from "@/lib/logger";
 import { getQueues, QUEUE_NAMES } from "@/lib/queues";
 import type { AppEnv } from "@/lib/types";
+import { wsHub } from "@/lib/ws-hub";
 import { db } from "@/db";
 import { requireAuth } from "@/middleware/auth";
 import { requireRoles } from "@/middleware/require-roles";
@@ -439,6 +443,73 @@ app.post(
   "/schedules/:id/force-disable",
   h({ auth: ["admin"], body: adminForceDisableScheduleSchema }, async ({ params, body }) => {
     await adminService.forceDisableSchedule(params.id, body.reason);
+    return { ok: true };
+  }),
+);
+
+// =========================================================================
+// Tasks — read-mostly oversight + emergency force-abort
+// =========================================================================
+
+// GET /api/admin/tasks — paginated cross-user list (metadata + token totals, no content)
+app.get(
+  "/tasks",
+  h({ auth: ["admin"], query: adminTasksQuerySchema }, async ({ validQuery }) => {
+    return adminService.listTasks(validQuery);
+  }),
+);
+
+// GET /api/admin/tasks/stats — running / awaiting / failed(24h) / scheduled / token(24h) totals
+app.get(
+  "/tasks/stats",
+  h({ auth: ["admin"] }, async () => {
+    return adminService.getTaskStats();
+  }),
+);
+
+// GET /api/admin/tasks/runs-by-day?days=7 — per-day created counts bucketed by status
+app.get(
+  "/tasks/runs-by-day",
+  h({ auth: ["admin"], query: adminRunsByDayQuerySchema }, async ({ validQuery }) => {
+    return adminService.getTasksByDay(validQuery.days);
+  }),
+);
+
+// GET /api/admin/tasks/:id — base metadata + usage tiles + step/subagent counts (no content)
+app.get(
+  "/tasks/:id",
+  h({ auth: ["admin"] }, async ({ params }) => {
+    return adminService.getTaskDetail(params.id);
+  }),
+);
+
+// GET /api/admin/tasks/:id/steps — lazy per-step telemetry (Steps tab)
+app.get(
+  "/tasks/:id/steps",
+  h({ auth: ["admin"] }, async ({ params }) => {
+    return adminService.getTaskSteps(params.id);
+  }),
+);
+
+// GET /api/admin/tasks/:id/subagents — lazy subagent runs (Subagents tab)
+app.get(
+  "/tasks/:id/subagents",
+  h({ auth: ["admin"] }, async ({ params }) => {
+    return adminService.getTaskSubagents(params.id);
+  }),
+);
+
+// POST /api/admin/tasks/:id/force-abort — emergency stop for a runaway task.
+// Service writes the durable verdict; here we additionally deliver the in-flight
+// AbortSignal and notify the owner over WS, mirroring taskOrchestrator.abort.
+app.post(
+  "/tasks/:id/force-abort",
+  h({ auth: ["admin"], body: adminForceAbortTaskSchema }, async ({ params, body }) => {
+    const { ownerId } = await adminService.forceAbortTask(params.id, body.reason);
+    if (ownerId) {
+      abortManager.abort(params.id);
+      wsHub.sendToUser(ownerId, { type: "task:event", taskId: params.id, kind: "aborted", finishReason: "abort" });
+    }
     return { ok: true };
   }),
 );

@@ -1,5 +1,6 @@
 export * from "./admin";
 export * from "./agent";
+export * from "./preferences";
 export * from "./agent-prompt";
 export * from "./ai-text";
 export * from "./api-key";

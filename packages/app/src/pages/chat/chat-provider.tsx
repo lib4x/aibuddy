@@ -1,4 +1,4 @@
-import { useMemo, useState, type Dispatch, type ReactNode, type SetStateAction } from "react";
+import { useEffect, useMemo, useState, type Dispatch, type ReactNode, type SetStateAction } from "react";
 import { isToolUIPart } from "ai";
 
 import { extractToolName } from "@zapvol/common";
@@ -98,6 +98,13 @@ interface ChatProviderProps {
 
 export function ChatProvider({ chatId, children }: ChatProviderProps) {
   const [showProfile, setShowProfile] = useState(false);
+
+  // Close the detail overlay when switching conversations — the provider isn't
+  // remounted on a route-param change, so showProfile would otherwise persist
+  // and the panel would stay open (showing the new conversation's detail).
+  useEffect(() => {
+    setShowProfile(false);
+  }, [chatId]);
 
   // 0. Load conversation detail (includes agent members)
   const { data: conversation } = useChat(chatId);

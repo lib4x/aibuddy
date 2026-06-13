@@ -1,0 +1,56 @@
+import { compilePreferencesCharter, DEFAULT_PREFERENCES, mergePreferences, type Preferences } from "@zapvol/common";
+
+import type { PreferenceRepository } from "../repositories/preference-repository";
+
+/**
+ * Preference service — semantic scoping over the polymorphic append-only log.
+ * Saving appends a revision; reading returns the latest per source. Merge +
+ * charter compilation live in @zapvol/common (`mergePreferences` /
+ * `compilePreferencesCharter`) and are applied by the prompt-build call site.
+ *
+ * Adding a new scope (e.g. task) = one wrapper here; the repo/table are generic.
+ */
+export function createPreferenceService(repo: PreferenceRepository) {
+  return {
+    findGlobalDefault(userId: string): Promise<Preferences | null> {
+      return repo.findLatest({ type: "user", id: userId });
+    },
+    findConversationOverride(conversationId: string): Promise<Preferences | null> {
+      return repo.findLatest({ type: "conversation", id: conversationId });
+    },
+    saveGlobalDefault(userId: string, preferences: Preferences): Promise<void> {
+      return repo.insert({ userId, source: { type: "user", id: userId }, preferences });
+    },
+    saveConversationOverride(userId: string, conversationId: string, preferences: Preferences): Promise<void> {
+      return repo.insert({ userId, source: { type: "conversation", id: conversationId }, preferences });
+    },
+
+    /**
+     * Resolve the effective preference charter for a prompt build: global
+     * default as base, optional conversation override on top. Returns "" when
+     * nothing has been set (so we never inject default directives the operator
+     * didn't choose, and callers can `filter(Boolean)`). Shared by chat + task.
+     *
+     * `inheritGlobalDefault` (default true) gates the personal-global base. In a
+     * shared conversation (channel) it must be `false`: inheriting the triggering
+     * member's personal preferences would make the agent behave differently per
+     * sender in the same room. There, the conversation override IS the contract —
+     * merged over neutral defaults, applied to everyone consistently.
+     */
+    async buildCharter(scope: {
+      userId: string;
+      conversationId?: string;
+      inheritGlobalDefault?: boolean;
+    }): Promise<string> {
+      const globalDefault =
+        (scope.inheritGlobalDefault ?? true) ? await repo.findLatest({ type: "user", id: scope.userId }) : null;
+      const override = scope.conversationId
+        ? await repo.findLatest({ type: "conversation", id: scope.conversationId })
+        : null;
+      if (!globalDefault && !override) return "";
+      return compilePreferencesCharter(mergePreferences(globalDefault ?? DEFAULT_PREFERENCES, override));
+    },
+  };
+}
+
+export type PreferenceService = ReturnType<typeof createPreferenceService>;

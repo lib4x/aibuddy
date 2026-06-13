@@ -93,7 +93,7 @@ export interface BrowserSubagentDeps {
   allowedTools: readonly string[];
   /** Model ID resolved from tier default — the subagent uses the same model as the main agent by default. */
   defaultModelId: string;
-  /** Context window of `defaultModelId` — fuels compaction thresholds inside runAgentLoop. */
+  /** Context window of `defaultModelId` — fuels compaction thresholds inside agentLoop. */
   defaultContextWindow: number;
   /** Tier-level compaction (cheap) model — shared across all subagents on this tier. */
   compactionModelId: string;

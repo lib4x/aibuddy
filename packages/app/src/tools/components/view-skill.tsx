@@ -1,38 +1,28 @@
 "use client";
 
-import { useMemo } from "react";
-import { FileText } from "lucide-react";
+import { NotebookText } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import type { ToolComponentProps } from "@zapvol/common";
 
-import { ToolCompactRow } from "@/components/ai-elements/tool-compact-row";
-import { useSkillList } from "@/hooks/queries/use-skill";
+import { buildVerbWithTarget, ToolCompactRow } from "@/components/ai-elements/tool-compact-row";
 
 /**
- * Chat-stream renderer for `view_skill` — both SKILL.md activation and
- * resource reads render as T1 (unified visual). Secondary 内容策略：
+ * Chat-stream renderer for `view_skill` — T1 旁白行。
  *
- *   SKILL.md 读取 → primary = skillName, secondary = 真实 description 文本
- *                   （useSkillList 元数据，zh 优先 descriptionZh）
- *   资源读取      → primary = skillName, secondary = SKILL.md files: manifest
- *                   中 path 对应的 curated title（未来）；manifest 未实现时
- *                   回落到通用 "资源" / "resource"
+ *   SKILL.md 读取 → `查看技能 · {skillName}`(slug 已足够标识,跟 memory 显示 name
+ *                   slug 同构,primary 复用 buildVerbWithTarget 保证字色/分隔一致)
+ *   资源读取      → 追加通用 secondary "资源" / "resource"
  *
- * 安全模型：
- *   - skill 正文（SKILL.md prose / 资源文件 body）永远不下发——confidential IP
- *   - description 是 metadata（已在 skill listing 中公开），下发 chat 流 OK
- *   - 资源 path / filename 属于 internal IP，**不**下发；仅下发 manifest 中
- *     skill 作者主动声明的 curated title。manifest 缺失时显示通用 "资源"
- *     而非 path——保持 zero-leak
+ * 不把 SKILL.md 的整段 description 塞进行内:它是长句,挤进单行旁白会触发边缘省略号、
+ * 显得拥挤,也破坏「其它工具行 secondary 都是短词(类型/数量)」的一致性。需要完整
+ * 描述去技能页看(那里有空间)。这也让本组件不再依赖 useSkillList —— 纯 part → row。
  *
- * component-driven 是必要的：description 由 useSkillList() 查表得到，
- * 不在 tool output 中携带（避免 LLM 输出冗余 + 减小 token），mapper 函数
- * 拿不到 hook。
+ * 安全模型:skill 正文(SKILL.md prose / 资源文件 body)永不下发(confidential IP);
+ * 资源 path / filename 也属 internal IP 不下发,resource 读只显示通用 "资源"。
  */
 export function ViewSkillComponent({ part }: ToolComponentProps) {
-  const { t, i18n } = useTranslation("common");
-  const { data } = useSkillList();
+  const { t } = useTranslation("common");
 
   const input = part.input as { skill_name?: string; path?: string } | undefined;
   const output = part.output as { skillName?: string; path?: string } | undefined;
@@ -40,36 +30,16 @@ export function ViewSkillComponent({ part }: ToolComponentProps) {
   const path = output?.path ?? input?.path ?? "SKILL.md";
   const isSkillRoot = path === "SKILL.md";
 
-  const skill = useMemo(() => {
-    if (!data) return null;
-    return [...data.system, ...data.user].find((s) => s.name === skillName) ?? null;
-  }, [data, skillName]);
-
-  const isZh = (i18n.language ?? "en").startsWith("zh");
-
-  const secondary: string | undefined = isSkillRoot
-    ? // SKILL.md：真实描述（zh 优先 descriptionZh，缺则回 en description；
-      // skill 不在缓存时 undefined，T1 只显示 skillName）
-      skill
-      ? isZh && skill.descriptionZh
-        ? skill.descriptionZh
-        : skill.description
-      : undefined
-    : // 资源读：未来从 SKILL.md files: manifest 查 path 的 curated title；
-      // 当前 manifest 未实现 → 通用 fallback "资源" / "resource"。
-      // 不显示 path/filename——保持 zero-leak（filename 是 internal IP）。
-      t("tools.skill.resource", { defaultValue: "resource" });
-
   const verb = t("tools.skill.viewAction", { defaultValue: "View skill" });
-  const primary = (
-    <>
-      <span>{verb}</span>
-      <span className="text-muted-foreground/50"> · </span>
-      <span className="text-muted-foreground/85 font-mono">{skillName}</span>
-    </>
-  );
+  const secondary = isSkillRoot ? undefined : t("tools.skill.resource", { defaultValue: "resource" });
 
   return (
-    <ToolCompactRow part={part} icon={<FileText className="size-3.5" />} primary={primary} secondary={secondary} />
+    <ToolCompactRow
+      part={part}
+      icon={<NotebookText className="size-3.5" />}
+      primary={buildVerbWithTarget(verb, skillName, { mono: true })}
+      secondary={secondary}
+      borderless
+    />
   );
 }

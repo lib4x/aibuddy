@@ -91,7 +91,7 @@
 
   <rect x="420" y="148" width="260" height="50" rx="8" class="box-ai"/>
   <text x="436" y="167" dominant-baseline="central" font-size="11" font-weight="700" class="text-primary">Task Orchestrator</text>
-  <text x="436" y="183" dominant-baseline="central" font-size="8" class="text-secondary">execute() → runAgentStream()</text>
+  <text x="436" y="183" dominant-baseline="central" font-size="8" class="text-secondary">execute() → runAgentLoop()</text>
 
   <!-- Row 3: Sandbox ↔ ISandbox -->
   <rect x="40" y="212" width="260" height="50" rx="8" class="box-tool"/>

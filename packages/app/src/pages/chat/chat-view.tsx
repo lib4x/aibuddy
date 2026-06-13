@@ -18,12 +18,11 @@ import { MessageList } from "./components/message-list";
 export function ChatView() {
   const { conversation, messages } = useChatContext();
   const isChannel = conversation?.type === "channel";
-  // Right-side slot rules:
-  //   - tool active in THIS conversation → ChatToolPanel (collaborative,
-  //     side-by-side with chat so users can watch member streams)
-  //   - direct chat → ChatDetailPanel (agent profile)
-  //   - channel → ChannelDetailPanel is a Dialog (modal), NOT in this slot.
-  //     Rendered always so it can open from anywhere; gated by showProfile.
+  // Right-side resizable slot is owned solely by ChatToolPanel (active tool in
+  // THIS conversation — collaborative, side-by-side so users can watch member
+  // streams). The detail surface (channel or direct) is a right-side overlay
+  // that floats over this layout rather than consuming the slot, so it can
+  // open even while a tool streams. Both are internally gated by showProfile.
   const activeToolCallId = useActiveToolCallId();
   const { defaultLayout, onLayoutChanged } = usePersistedLayout("chat-workspace-layout");
 
@@ -61,10 +60,10 @@ export function ChatView() {
     // re-fired MessageList's mount-time scroll-to-bottom and visibly jumped
     // the chat. Now only the handle + workspace panel mount/unmount on flip.
     //
-    // ChatDetailPanel (agent profile) is a separate non-resizable sidebar
-    // shown when no tool is active — sits OUTSIDE the panel group so its
-    // mount/unmount doesn't affect conversation scroll either.
-    <div className="flex min-w-0 flex-1 flex-row overflow-hidden">
+    // `relative` so the detail overlay (channel or direct) can position itself
+    // absolutely within this card — aligning to the same inset/rounded frame as
+    // the conversation / tool panels instead of a viewport-fixed Sheet.
+    <div className="relative flex min-w-0 flex-1 flex-row overflow-hidden">
       <ResizablePanelGroup orientation="horizontal" defaultLayout={defaultLayout} onLayoutChanged={onLayoutChanged}>
         {/* v4 quirk: numeric size values are PIXELS. Use "%" suffix strings
             for percentages (so "55" → 55% not 55px). */}
@@ -80,10 +79,10 @@ export function ChatView() {
           </>
         )}
       </ResizablePanelGroup>
-      {!isOwnedHere && !isChannel && <ChatDetailPanel />}
-      {/* Modal — visibility controlled internally via showProfile. Renders
-          for channels only; non-channels skip this entire subtree. */}
-      {isChannel && <ChannelDetailPanel />}
+      {/* Right-side detail overlay, internally gated by showProfile. Floats
+          over the layout (incl. an active tool panel) instead of taking the
+          slot; closes on outside click. */}
+      {isChannel ? <ChannelDetailPanel /> : <ChatDetailPanel />}
     </div>
   );
 }
