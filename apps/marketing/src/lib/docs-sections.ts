@@ -6,7 +6,16 @@
 //   - layouts/DocsLayout.astro                — header tabs, sidebar filter
 
 export type Lang = "en" | "zh-cn";
-export type TabKey = "app" | "bua" | "harness" | "ai-sdk" | "skills" | "business" | "practices" | "research";
+export type TabKey =
+  | "app"
+  | "scenarios"
+  | "bua"
+  | "harness"
+  | "ai-sdk"
+  | "skills"
+  | "business"
+  | "practices"
+  | "research";
 
 export interface TabMeta {
   key: TabKey;
@@ -14,10 +23,13 @@ export interface TabMeta {
 }
 
 /**
- * Seven top-level tabs, grouped into three clusters:
+ * Eight top-level tabs, grouped into three clusters:
  *
  *   [Product cluster — what Zapvol is]
- *     - app:       product implementation (install, scenarios, concepts, agent internals, operations) — multi-section tab
+ *     - app:       product implementation — install, concepts, agent internals, platform, operations (the engine)
+ *     - scenarios: concrete end-to-end product use cases (operator's "what work can I offload") — its own
+ *                  top-level tab right after App, so the value showcase (show, don't tell) is separated from
+ *                  the engine internals rather than buried as a section inside App
  *     - bua:       Browser Use Agent extension — Zapvol's own browser-control product
  *
  *   [Foundations cluster — what Zapvol is built on, abstract → concrete]
@@ -30,19 +42,21 @@ export interface TabMeta {
  *     - practices: industry coding practices Zapvol follows
  *     - research:  interpretations of external LLM-agent publications, mapped back to system decisions
  *
- * Rationale: most readers enter via the product (app + bua), then either drill down into foundations
- * (harness → ai-sdk → skills, abstract to concrete) or step out to cross-cutting universals (business, practices,
- * research). Foundations are abstract-first (harness theory before the specific framework that implements it) —
- * architect mindset.
+ * Rationale: App is the product home; Scenarios sits immediately after it as a first-class showcase
+ * (operators evaluate by "what can it do for me"), kept distinct from App's engine (install + internals).
+ * Readers then either drill down into foundations (harness → ai-sdk → skills, abstract to concrete) or step
+ * out to cross-cutting universals (business, practices, research). Foundations are abstract-first (harness
+ * theory before the specific framework that implements it) — architect mindset.
  */
 export const DOCS_TABS: TabMeta[] = [
   { key: "app", label: { en: "App", "zh-cn": "App" } },
+  { key: "scenarios", label: { en: "Scenarios", "zh-cn": "场景" } },
   { key: "bua", label: { en: "BUA", "zh-cn": "BUA" } },
   { key: "harness", label: { en: "Harness", "zh-cn": "Harness" } },
   { key: "ai-sdk", label: { en: "AI SDK", "zh-cn": "AI SDK" } },
   { key: "skills", label: { en: "Skills", "zh-cn": "Skills" } },
   { key: "business", label: { en: "Business", "zh-cn": "商业" } },
-  { key: "practices", label: { en: "Practices", "zh-cn": "实践" } },
+  { key: "practices", label: { en: "Practices", "zh-cn": "工程实践" } },
   { key: "research", label: { en: "Research", "zh-cn": "智能体研究" } },
 ];
 
@@ -70,7 +84,7 @@ export const DOCS_SECTIONS: SectionMeta[] = [
   },
   {
     key: "scenarios",
-    tab: "app",
+    tab: "scenarios",
     order: 1,
     label: { en: "Scenarios", "zh-cn": "场景" },
     description: {
@@ -274,7 +288,7 @@ export const DOCS_SECTIONS: SectionMeta[] = [
     key: "practices",
     tab: "practices",
     order: 18,
-    label: { en: "Practices", "zh-cn": "实践" },
+    label: { en: "Practices", "zh-cn": "工程实践" },
     description: {
       en: "Engineering practices the Zapvol codebase follows — code conventions, testing approach, Git workflow, and other industry practices we adopt.",
       "zh-cn": "Zapvol 代码库遵循的工程实践——代码约定、测试方法、Git 工作流,以及其他我们采用的行业实践。",

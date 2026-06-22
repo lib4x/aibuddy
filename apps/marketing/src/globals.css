@@ -1,23 +1,24 @@
 @import "tailwindcss";
 @plugin "@tailwindcss/typography";
 
-/* Fonts — Geist family (Sans + Mono, both variable). Vercel's open-source pairing,
-   designed as a single system: matched x-height / baseline / weight curves between
-   Sans and Mono. Geist Sans for body + UI chrome, Geist Mono for code blocks, all
-   SVG diagrams, AND the brand wordmark (font-mono class on Nav logo span). No serif:
-   docs are technical-reference, not essays. CJK fallback: Noto Sans SC at 400/700
-   only (system PingFang / YaHei wins via the fallback chain when present). */
-@import "@fontsource-variable/geist";
-@import "@fontsource-variable/geist-mono";
+/* Fonts — Adobe Source family, mirroring the app (packages/app/src/styles/fonts.css):
+   Source Sans 3 for body + UI chrome, Source Code Pro for code blocks, all SVG diagrams,
+   AND the brand wordmark (font-mono class on Nav logo span — matches the app's
+   --font-logo). No serif: marketing docs are technical-reference, not essays, so the
+   app's Source Serif 4 prose face is intentionally not pulled in here. CJK fallback:
+   Noto Sans SC at 400/700 only (system PingFang / YaHei wins via the fallback chain when
+   present). Font stacks below are copied verbatim from the app's tailwind-theme.css. */
+@import "@fontsource-variable/source-sans-3";
+@import "@fontsource-variable/source-code-pro";
 @import "@fontsource/noto-sans-sc/400.css";
 @import "@fontsource/noto-sans-sc/700.css";
 
 @theme {
   --font-sans:
-    "Geist Variable", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, "PingFang SC",
-    "Microsoft YaHei", "Noto Sans SC", sans-serif;
+    "Source Sans 3 Variable", "Noto Sans SC", "PingFang SC", "Microsoft YaHei", -apple-system, BlinkMacSystemFont,
+    "Segoe UI", Roboto, "Helvetica Neue", Arial, ui-sans-serif, system-ui, sans-serif;
   --font-mono:
-    "Geist Mono Variable", ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+    "Source Code Pro Variable", ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
 
   /* Project standard token — badges / counts / chips / ALL-CAPS eyebrow only. Mirrors the
      `--text-2xs` defined in packages/app/src/styles/tailwind-theme.css so app and marketing

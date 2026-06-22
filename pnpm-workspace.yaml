@@ -5,7 +5,10 @@ allowBuilds:
   better-sqlite3: true
   electron: true
   esbuild: true
+  msgpackr-extract: true
   sharp: true
+  spawn-sync: false
+  workerd: true
 overrides:
   react: ^19.0.0
   react-dom: ^19.0.0
