@@ -195,9 +195,6 @@ importers:
       '@iconify-json/ph':
         specifier: ^1.2.2
         version: 1.2.2
-      '@zapvol/common':
-        specifier: workspace:*
-        version: link:../../packages/common
       astro:
         specifier: ^6.3.5
         version: 6.3.5(@types/node@24.12.4)(ioredis@5.10.1)(jiti@2.7.0)(lightningcss@1.32.0)(rollup@4.60.4)(tsx@4.22.1)
