@@ -37,7 +37,6 @@ apps/
   web/               Web frontend (Vite + React, port 8000)
   server/            @zapvol/server   API server (Hono + Node, port 8001)
   desktop/           @zapvol/desktop  Electron app (electron-vite, port 8002)
-  marketing/         Marketing site (Astro, port 8004)
   bua/               @zapvol/bua  Chrome MV3 extension (WXT + React) — Browser Use Agent (BUA): agent's remote-control appendage inside the employee's already-logged-in browser. Internal-only tool, UX-first (no consent UI; audit + kill switch + clean lifecycle instead)
 ```
 
@@ -82,8 +81,8 @@ packages/app/src/
 - `@zapvol/common` — depended on by EVERYTHING
 - `@zapvol/backend` — server and desktop only. **Web/app must NEVER depend on this.**
 - `@zapvol/app` — web and desktop ONLY. **Server must NEVER depend on this.**
-- `apps/marketing` — may depend on `@zapvol/common` ONLY (brand constants, shared schemas). **NEVER** depend on
-  `@zapvol/app`, `@zapvol/backend`, or other apps — marketing deploys separately to Cloudflare Pages
+- The marketing site + docs now live in a **separate repo** (`zapvol-marketing`, co-located at `../zapvol-marketing`),
+  not in this monorepo. It depends on nothing here and deploys independently to Cloudflare Pages.
 - `apps/bua` — may depend on `@zapvol/common` ONLY. **NEVER** depend on `@zapvol/app`, `@zapvol/backend`, or other apps.
   Runs inside the Chrome MV3 sandbox (service worker + content scripts) with no Node.js APIs
 
@@ -117,7 +116,7 @@ packages/app/src/
 | Extension MV3 entrypoints     | `apps/bua/src/entrypoints/`                | `background/` `content/` `popup/` `options/` — WXT auto-wires the manifest via `srcDir: "src"`  |
 | Extension shared modules      | `apps/bua/src/`                            | Contracts, services, context, hooks, CDP + WS clients — mirrors `@zapvol/app`'s 5-layer pattern |
 | Browser-bridge protocol       | `@zapvol/common/schemas/browser-bridge.ts` | Zod schemas + types shared by extension and server/desktop                                      |
-| Documentation (Markdown)      | `apps/marketing/src/content/docs/`         | Rendered on marketing site, i18n supported                                                      |
+| Documentation (Markdown)      | `zapvol-marketing` repo (separate)         | Marketing site + docs; deploys independently to Cloudflare Pages                                |
 
 ### Keep Code-Coupled Docs in Sync (anti-rot)
 
@@ -125,8 +124,8 @@ Some docs **describe live code** and rot when that code's behavior changes. The 
 (not next to the code), so this rule is the agreed mitigation: when you materially change behavior in a mapped code
 area, update the matching doc **in the same session**, **both `en` and `zh-cn`**.
 
-`…/docs/` below = `apps/marketing/src/content/docs/` today (becomes `zapvol-marketing/src/content/docs/` once the
-marketing site is split out).
+`…/docs/` below = `../zapvol-marketing/src/content/docs/` — the marketing site is now a separate repo, checked out
+alongside this one in a co-located workspace.
 
 | Code area (behavior change)                                                                                            | Doc to update (both langs)                                   |
 | ---------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------ |
@@ -145,153 +144,19 @@ context-engineering, claude-code, agent-skills, scenarios) are NOT code-coupled 
 
 ### Documentation Conventions
 
-All project documentation (architecture guides, design docs, technical references) goes in
-`apps/marketing/src/content/docs/{lang}/{section}/`. **NEVER** place `.md` files in the repo root `docs/` directory.
-
-**File structure**: `{lang}/{section}/{slug}.md` — e.g., `zh-cn/architecture/factory-functions.md`
-
-**Required frontmatter**:
-
-```yaml
----
-title: Document Title
-description: One-line summary
-lang: en # "en" or "zh-cn"
-order: 1 # Sort order within section
----
-```
-
-**Section ordering** is defined in `apps/marketing/src/pages/docs/[...slug].astro` via `SECTION_ORDER`. Add new sections
-there when needed.
-
-**Images**: Place in `apps/marketing/public/docs/images/`, reference as `/docs/images/xxx.svg` in markdown. SVGs
-**MUST** support dark mode — see `.claude/rules/docs.md` for template and color palette.
-
-**Bilingual SVG pairs**: Every diagram has two files — `xxx.svg` (English, used by en docs) and `xxx_zh.svg` (Chinese,
-used by zh-cn docs), placed side-by-side in the same directory. en markdown references `xxx.svg`, zh-cn markdown
-references `xxx_zh.svg`. When adding/modifying a diagram, **always update both variants** to stay in sync.
-
-**Sequence diagrams — Mermaid is the default; hand-SVG is the fallback.** Mermaid `sequenceDiagram` is fine up to a
-point; past that, its uniform layout engine starts to fight the flat-modern aesthetic. Site-level config in
-`apps/marketing/src/layouts/DocsLayout.astro` already sets `sequence.rightAngles: true` (self-messages become
-right-angle hooks, not bezier curves), removes actor border, and tightens the dimension knobs. Authors follow these
-rules; full detail in `.claude/rules/docs.md` → "Sequence diagram authoring rules":
-
-1. **Participant alias — single line with `·` subtitle**: `participant L1 as ToolLoopAgent · settings`. **Never use
-   `<br/>` in an alias** — v11's parser can silently fail to render the entire diagram (observed: `lifecycle.md`
-   vanished when L1/L2/L3 used `<br/>` aliases).
-2. **Tier / phase coloring — use `rect rgba(R,G,B,0.15–0.20) ... end`, NOT `box rgb(...)`.** `box` paints a full-height
-   vertical stripe that dominates visually even at low opacity; `rect` is horizontal time-slice shading wrapping a
-   subset of messages. Pair each rect with a `Note over A,B: ① Phase name` header using enclosed alphanumerics (`①②③…⑳`)
-   for unambiguous phase order. No compound CSS `opacity` is applied — the markdown alpha is authoritative.
-3. **Generic type notation in labels — no `<T>`**: `ReadableStream<Uint8Array>` in a message label is parsed as an
-   unclosed HTML tag by Mermaid's `<foreignObject>` renderer and swallows the rest of the label. Use `(T)`, `of T`, or
-   reword (`ReadableStream(Uint8Array)`, `byte stream`). Self-closed `<br/>` is fine.
-4. **Complexity ceiling — fall back to hand-SVG** when a diagram has **all three**: ≥5 participants, ≥20 messages,
-   nested `loop`/`opt` blocks combined with multi-line `<br/>` notes. `end-to-end.md` (9 actors · 26 messages) and
-   `lifecycle.md` (4 actors · 29 messages · nested loops · 9 multi-line notes) are documented SVG fallbacks; the Mermaid
-   source is preserved in git history and backup SVG files live in `public/docs/images/`.
-
-**Charts — hand-write Astro components, not React chart libraries.** Recharts / Nivo / Tremor / Victory all assume
-client DOM measurement and won't render under Astro static SSR (validated with `recharts@^3.8.0`: wrapper div ships, SVG
-body empty). The fix is NOT `client:load` / `client:visible` — that ships 80 KB+ of React + chart-lib JS per page for a
-single static diagram. Follow the `Funnel.astro` pattern: typed props + computed SVG output via `<Fragment set:html>`.
-Full reasoning and component author checklist in `.claude/rules/docs.md` → "Data-driven chart components".
-
-**Translation — DO NOT translate these to Chinese** (keep English in both text and SVG):
-
-1. **Code identifiers** — function/variable/type names, package names, file paths (`createXxx()`, `@zapvol/common`)
-2. **Technology names** — React, TypeScript, PostgreSQL, SQLite, Electron, Hono, Redis, Zod, Vite, Turborepo, etc.
-3. **Spec-defined proper nouns** — terms defined by an external specification:
-   - **agentskills.io patterns**: `Tool Wrapper`, `Generator`, `Reviewer`, `Inversion`, `Pipeline`, `Meta Skill`,
-     `Progressive Disclosure`
-   - **Skill spec levels**: `L1 Metadata`, `L2 Instructions`, `L3 Resources`, `Skill Metadata`
-
-**Rule of thumb**: if a term is defined by an external spec or is a proper pattern/concept name, keep it English even in
-Chinese text. A word's generic sense may still be translated (e.g., "file metadata" → "文件元数据"), but **the same word
-as a spec level name stays English** (e.g., "L1 Metadata" stays "L1 Metadata", not "L1 元数据").
-
-**Bilingual annotation for industry-standard technical terms**: Translating architectural/technical terms to Chinese
-alone often loses precision — the English original is what developers recognize. Use the format `中文 (English)` for
-these headings/labels in zh-cn SVGs and headings:
-
-- Architectural layers: `界面层 (UI Layer)`, `服务层 (Service Layer)`, `仓储层 (Repository Layer)`, etc.
-- Well-known design patterns/concepts: `依赖注入 (Dependency Injection)`, `闭包 (Closure)`, `组合根 (Composition Root)`
-- When in doubt: if the English term is what a developer would search for, include it in parentheses
-
-This applies to **headings and labels**, not prose. Running text should flow naturally in Chinese without repeating the
-English on every mention.
-
-**Bilingual density rules** (avoid visual crowding):
-
-1. **One bilingual per term per SVG** — once `闭包 (Closure)` appears, subsequent mentions in the same SVG are just
-   `闭包`
-2. **Don't chain bilinguals** — `闭包 (Closure) 词法绑定 (Lexical Binding)` in one label is too dense; keep at most one
-   bilingual per short label
-3. **Don't repeat across parallel elements** — 3 side-by-side boxes labeled "A/B/C" only need the English annotation on
-   the first one (e.g., `闭包 (Closure) A`, `闭包 B`, `闭包 C`)
-4. **Check vertical spacing after adding bilinguals** — Chinese + English is denser than English alone; a layout that
-   was spacious in the English original may become crowded. When in doubt, extend box heights / canvas height rather
-   than letting text crowd edges. Target minimum gaps: 16px between boxes, 20px around multi-line text blocks.
-5. **Skip when text would overflow** — for small pills/boxes (< 120px wide) and state labels, prefer Chinese-only. The
-   English state identifier is usually visible elsewhere in the diagram's English counterpart.
-
-**Chinese punctuation — Chinese docs MUST use full-width Chinese punctuation, NOT half-width Western punctuation.**
-
-Applies to every `.md` under `apps/marketing/src/content/docs/zh-cn/`, every Chinese `<text>` in SVGs under
-`apps/marketing/public/docs/images/*_zh.svg`, and every Mermaid label in zh-cn diagrams. Half-width punctuation in
-Chinese prose looks like a translation artifact and breaks visual rhythm with surrounding CJK characters.
-
-Mapping — replace LEFT with RIGHT in Chinese contexts:
-
-| Half-width (wrong in Chinese) | Full-width (correct)                               | Unicode         |
-| ----------------------------- | -------------------------------------------------- | --------------- |
-| `,`                           | `，`                                               | U+FF0C          |
-| `.` (sentence end)            | `。`                                               | U+3002          |
-| `:`                           | `：`                                               | U+FF1A          |
-| `;`                           | `；`                                               | U+FF1B          |
-| `?`                           | `？`                                               | U+FF1F          |
-| `!`                           | `！`                                               | U+FF01          |
-| `(...)` around Chinese        | `（...）`                                          | U+FF08 / U+FF09 |
-| `"..."` quotes                | `"..."` (curly U+201C/U+201D — project convention) |
-
-**Keep half-width** in these contexts even inside zh-cn docs:
-
-- Inside fenced code blocks and inline `code spans`
-- Inside URLs, file paths, and identifiers (`@zapvol/common`, `src/foo.ts`)
-- Inside pure English phrases / proper nouns (`Load when …`, `Chrome MV3`)
-- Around numbers (`~100 tokens`, `3–5 个 skill`) — keep half-width digits + ASCII range dashes
-- Bilingual annotation parens around English term, per existing rule (`闭包 (Closure)` uses half-width parens to wrap
-  the English term — this is the documented exception)
-
-**Em-dash**: project convention is single `—` (U+2014) with surrounding spaces, used as a parenthetical break
-(`Skill —— 这是 ...`). Both single `—` and double `——` are acceptable; pick one and stay consistent within a document.
-Do NOT use hyphen-minus `--` as a substitute.
-
-**Self-check before commit**: search the zh-cn file for `[,.?!:;]` followed by a CJK character — almost always a bug.
-Common slip: writing the file in an editor that auto-substitutes ASCII commas inside paragraphs that started in English.
-
-### Description & Body Openings
-
-Frontmatter `description` is rendered as a visible subtitle under H1 (`DocsLayout.astro:521-522`), not just SEO meta —
-so duplicating it in the body's first paragraph creates a double-print at the top of the page. 8 hard rules: (1) no
-audience-label prefix (`Agent 系统作者：` / `All readers —` / `Skill authors —`); (2) description carries the hook, body
-goes straight to `## 第一节` — don't paraphrase description in a pre-H2 lead paragraph; (3) for judgment-type docs
-(practices/, harness-engineering/), follow the 4-beat cadence — 定位 → 代价 → 命名 → 范围; (4) reference docs
-(claude-code/, agent/) can keep TOC-style descriptions if specific enough (named modules, concrete numbers); (5) lead
-with counterintuitive claim or concrete number, not meta-description ("本篇讨论 X 的设计与判断" is wrong); (6) section
-headings are claims, not abstract nouns (`## 每次会话都从零开始`, not `## 核心挑战`); (7) no `## 这篇文档解决什么`
-meta-sections; (8) en `description` avoids `: ` (half-width colon + space) — YAML parses it as key/value separator.
-Reader test: "然后呢？" = hook landed; "所以呢？" = meta-description, rewrite.
-
-Full rule, reference exemplars, and anti-pattern checklist: [`.claude/rules/doc-prose.md`](.claude/rules/doc-prose.md).
+Project documentation (architecture guides, technical references) lives in the separate **`zapvol-marketing`** repo
+(co-located at `../zapvol-marketing`), under `src/content/docs/{lang}/{section}/`. The doc-authoring conventions —
+diagram tool choice (Mermaid for sequence diagrams, hand-SVG otherwise), flat-modern SVG standards, dark-mode SVG,
+the no-emoji rule, translation / bilingual / Chinese-punctuation rules, and frontmatter `description` openings — live
+in that repo's `.claude/rules/docs.md` and `.claude/rules/doc-prose.md`. When a code change is doc-visible, update the
+matching doc there (see the "Keep Code-Coupled Docs in Sync" rule above).
 
 ### README Conventions
 
 Every `README.md` — root, `apps/*/README.md`, `packages/*/README.md` — follows 7 hard rules: (1) 30-second pitch with a
 one-line positioning + key-numbers table; (2) Why → What → How order; (3) architecture visualization required (text
 timing diagram or component graph — file trees alone don't count); (4) one end-to-end scenario beats a dictionary of
-features; (5) README is a 5-minute overview — deep content lives in `apps/marketing/src/content/docs/` and README links
+features; (5) README is a 5-minute overview — deep content lives in the `zapvol-marketing` repo's docs and README links
 out; (6) a "does NOT do" section is mandatory; (7) concrete numbers over vague adjectives.
 
 Full rule, reference projects, and anti-patterns: [`.claude/rules/readme.md`](.claude/rules/readme.md).
