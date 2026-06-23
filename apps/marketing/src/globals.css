@@ -1,6 +1,14 @@
 @import "tailwindcss";
 @plugin "@tailwindcss/typography";
 
+/* The site themes via a `data-theme` attribute on <html> (set by the nav toggle +
+   localStorage), NOT the OS `prefers-color-scheme`. Re-point Tailwind's `dark:`
+   variant at that attribute so every `dark:` utility tracks the site toggle. Without
+   this, `dark:` defaults to `@media (prefers-color-scheme: dark)` and mis-fires
+   whenever the OS preference differs from the site toggle — e.g. OS dark + site light
+   rendered light-on-light (invisible) text in the BUA debug bar. */
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
 /* Fonts — Adobe Source family, mirroring the app (packages/app/src/styles/fonts.css):
    Source Sans 3 for body + UI chrome, Source Code Pro for code blocks, all SVG diagrams,
    AND the brand wordmark (font-mono class on Nav logo span — matches the app's

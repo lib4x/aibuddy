@@ -6,16 +6,7 @@
 //   - layouts/DocsLayout.astro                — header tabs, sidebar filter
 
 export type Lang = "en" | "zh-cn";
-export type TabKey =
-  | "app"
-  | "scenarios"
-  | "bua"
-  | "harness"
-  | "ai-sdk"
-  | "skills"
-  | "business"
-  | "practices"
-  | "research";
+export type TabKey = "app" | "bua" | "harness" | "ai-sdk" | "skills" | "business" | "practices" | "research";
 
 export interface TabMeta {
   key: TabKey;
@@ -26,10 +17,8 @@ export interface TabMeta {
  * Eight top-level tabs, grouped into three clusters:
  *
  *   [Product cluster — what Zapvol is]
- *     - app:       product implementation — install, concepts, agent internals, platform, operations (the engine)
- *     - scenarios: concrete end-to-end product use cases (operator's "what work can I offload") — its own
- *                  top-level tab right after App, so the value showcase (show, don't tell) is separated from
- *                  the engine internals rather than buried as a section inside App
+ *     - app:       the product — getting started, concepts, the agent engine internals, platform, operations,
+ *                  and Scenarios (operator use cases) as the closing supplement section
  *     - bua:       Browser Use Agent extension — Zapvol's own browser-control product
  *
  *   [Foundations cluster — what Zapvol is built on, abstract → concrete]
@@ -42,15 +31,15 @@ export interface TabMeta {
  *     - practices: industry coding practices Zapvol follows
  *     - research:  interpretations of external LLM-agent publications, mapped back to system decisions
  *
- * Rationale: App is the product home; Scenarios sits immediately after it as a first-class showcase
- * (operators evaluate by "what can it do for me"), kept distinct from App's engine (install + internals).
- * Readers then either drill down into foundations (harness → ai-sdk → skills, abstract to concrete) or step
- * out to cross-cutting universals (business, practices, research). Foundations are abstract-first (harness
- * theory before the specific framework that implements it) — architect mindset.
+ * Rationale: App is the product home, ordered shallow → deep. Getting Started and the coordination Concepts
+ * come first, then the agent engine internals (an 18-doc section broken into Core Engine / Tools & Sandbox /
+ * Memory·Skills·Multi-agent / Runtime sidebar sub-groups so it reads as a few themed clusters, not one wall),
+ * then Platform and Operations, and finally Scenarios as a supplementary "see it in real end-to-end work"
+ * capstone — deliberately the last section, away from Concepts. Readers then drill into foundations
+ * (harness → ai-sdk → skills, abstract to concrete) or step out to universals (business, practices, research).
  */
 export const DOCS_TABS: TabMeta[] = [
   { key: "app", label: { en: "App", "zh-cn": "App" } },
-  { key: "scenarios", label: { en: "Scenarios", "zh-cn": "场景" } },
   { key: "bua", label: { en: "BUA", "zh-cn": "BUA" } },
   { key: "harness", label: { en: "Harness", "zh-cn": "Harness" } },
   { key: "ai-sdk", label: { en: "AI SDK", "zh-cn": "AI SDK" } },
@@ -84,8 +73,8 @@ export const DOCS_SECTIONS: SectionMeta[] = [
   },
   {
     key: "scenarios",
-    tab: "scenarios",
-    order: 1,
+    tab: "app",
+    order: 5,
     label: { en: "Scenarios", "zh-cn": "场景" },
     description: {
       en: "Concrete product use cases — HR operator scenarios showing what Zapvol does end-to-end.",
@@ -97,7 +86,7 @@ export const DOCS_SECTIONS: SectionMeta[] = [
   {
     key: "concepts",
     tab: "app",
-    order: 2,
+    order: 1,
     label: { en: "Concepts", "zh-cn": "概念" },
     description: {
       en: "Zapvol's coordination primitives and decision framework — delegation patterns, agent team architecture, mailbox semantics.",
@@ -109,7 +98,7 @@ export const DOCS_SECTIONS: SectionMeta[] = [
   {
     key: "agent",
     tab: "app",
-    order: 3,
+    order: 2,
     label: { en: "Agent", "zh-cn": "Agent 系统" },
     description: {
       en: "Agent system internals — engine, prompt assembly, compaction, tools, memory, sandbox, streaming, and subsystem integrations (BUA, MCP).",
@@ -121,7 +110,7 @@ export const DOCS_SECTIONS: SectionMeta[] = [
   {
     key: "platform",
     tab: "app",
-    order: 4,
+    order: 3,
     label: { en: "Platform", "zh-cn": "平台基础" },
     description: {
       en: "Cross-cutting platform concerns shared by every subsystem — authentication, storage, secrets, networking.",
@@ -133,7 +122,7 @@ export const DOCS_SECTIONS: SectionMeta[] = [
   {
     key: "operations",
     tab: "app",
-    order: 5,
+    order: 4,
     label: { en: "Operations", "zh-cn": "运维与可观测性" },
     description: {
       en: "Observability stack, log pipeline, dashboards — how to run and monitor Zapvol in production.",
@@ -426,12 +415,51 @@ export interface SidebarItem {
   slug: string;
 }
 
+export interface SidebarSubGroup {
+  /** Sub-header label; empty string renders the items with no sub-header. */
+  label: string;
+  items: SidebarItem[];
+}
+
 export interface SidebarGroup {
   label: string;
   iconInner?: string;
   order: number;
   items: SidebarItem[];
+  /** Optional sidebar sub-grouping for oversized sections. When set, the
+   *  template renders these labeled clusters instead of the flat `items`. */
+  subGroups?: SidebarSubGroup[];
 }
+
+/**
+ * Sidebar sub-groups for oversized sections — keyed by section key, then an
+ * ordered list of { label, slugs }, where each slug is a doc's final path
+ * segment. Files do NOT move (URLs stay /docs/{lang}/{section}/{slug} and every
+ * existing cross-link keeps resolving); this only partitions the section's
+ * sidebar list into labeled clusters so a long section (Agent = 18 docs) reads
+ * as a few themed groups instead of one wall. Any doc whose slug isn't listed
+ * falls into a trailing unlabeled cluster, so adding a doc never hides it.
+ */
+const SECTION_SUBGROUPS: Record<string, { label: Record<Lang, string>; slugs: string[] }[]> = {
+  agent: [
+    {
+      label: { en: "Core Engine", "zh-cn": "核心引擎" },
+      slugs: ["overview", "agent-engine", "task-orchestration", "prompt-system", "compaction", "streaming", "write-todos"],
+    },
+    {
+      label: { en: "Tools & Sandbox", "zh-cn": "工具与沙箱" },
+      slugs: ["sandbox", "tools", "mcp", "tool-search"],
+    },
+    {
+      label: { en: "Memory, Skills & Multi-agent", "zh-cn": "记忆 · 技能 · 多智能体" },
+      slugs: ["memory-system", "load-skill", "task", "agent-team", "agent-team-adaptation", "bua"],
+    },
+    {
+      label: { en: "Runtime", "zh-cn": "运行时" },
+      slugs: ["realtime", "background-jobs"],
+    },
+  ],
+};
 
 /** Minimal shape of an Astro content-collection entry we need. */
 export interface SidebarDocEntry {
@@ -478,6 +506,24 @@ export function buildSidebar(
       });
     }
     sections.get(key)!.items.push({ title: doc.data.title, slug: doc.id });
+  }
+
+  // Partition oversized sections (e.g. Agent) into labeled sidebar sub-groups.
+  // Items stay order-sorted within each cluster; unlisted slugs trail unlabeled.
+  for (const [key, group] of sections) {
+    const defs = SECTION_SUBGROUPS[key];
+    if (!defs) continue;
+    const slugOf = (it: SidebarItem) => it.slug.split("/").pop() ?? "";
+    const used = new Set<string>();
+    const subGroups: SidebarSubGroup[] = [];
+    for (const def of defs) {
+      const items = group.items.filter((it) => def.slugs.includes(slugOf(it)));
+      for (const it of items) used.add(it.slug);
+      if (items.length > 0) subGroups.push({ label: def.label[lang], items });
+    }
+    const leftovers = group.items.filter((it) => !used.has(it.slug));
+    if (leftovers.length > 0) subGroups.push({ label: "", items: leftovers });
+    if (subGroups.length > 0) group.subGroups = subGroups;
   }
 
   return [...sections.values()].sort((a, b) => a.order - b.order);

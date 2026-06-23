@@ -13,6 +13,15 @@ export default defineConfig({
   // Required for sitemap + canonical URLs + absolute OG meta.
   // Override via SITE_URL env if deploying to a different domain.
   site: process.env.SITE_URL ?? "https://zapvol.com",
+  // Bilingual site: English at the root (`/products/web`), Simplified Chinese under a
+  // `/zh-cn` prefix (`/zh-cn/products/web`). `prefixDefaultLocale: false` keeps English
+  // un-prefixed. Chinese pages live in `src/pages/zh-cn/**`; both render the same
+  // bilingual page components (a `lang` prop selects the copy), so markup stays single-source.
+  i18n: {
+    locales: ["en", "zh-cn"],
+    defaultLocale: "en",
+    routing: { prefixDefaultLocale: false },
+  },
   // inlineSvgWatch: close the dep-tracking gap so SVG edits under
   // public/docs/images/ trigger HMR for MD files that inline them.
   integrations: [mdx(), react(), icon(), sitemap(), inlineSvgWatch()],

@@ -1,5 +1,11 @@
 ---
 // Final call-to-action section
+interface Props {
+  lang?: "en" | "zh-cn"
+}
+const { lang = "en" } = Astro.props
+const tr = (en: string, zh: string): string => (lang === "zh-cn" ? zh : en)
+const docsHref = lang === "zh-cn" ? "/docs/zh-cn" : "/docs"
 ---
 
 <section class="relative">
@@ -10,17 +16,17 @@
       <div class="float-dot h-2 w-2 bg-[#00B8D9]" style="bottom: 20%; right: 12%;"></div>
 
       <h2 class="text-3xl font-extrabold tracking-tight text-text-primary sm:text-4xl">
-        Ready to build?
+        {tr("Ready to build?", "准备好开始了吗？")}
       </h2>
       <p class="mt-4 text-text-secondary">
-        Get started with Zapvol in minutes. Free and open source.
+        {tr("Get started with Zapvol in minutes. Free and open source.", "几分钟即可上手 Zapvol。免费且开源。")}
       </p>
       <div class="mt-10 flex flex-col items-center justify-center gap-4 sm:flex-row">
         <a href="https://github.com/zapvol/zapvol" class="btn-primary">
-          View on GitHub
+          {tr("View on GitHub", "在 GitHub 查看")}
         </a>
-        <a href="/docs" class="btn-outline">
-          Read the Docs
+        <a href={docsHref} class="btn-outline">
+          {tr("Read the Docs", "阅读文档")}
         </a>
       </div>
     </div>

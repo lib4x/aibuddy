@@ -17,7 +17,7 @@ This page is organised around two questions:
 1. **What does each phase do, and how do adjacent phases hand off to each other?**
 2. **For every node/entity on the diagram, when is it born, what is it used for, and when is it released?**
 
-Orchestrator source: `apps/server/src/services/task-loop-input.ts`. Desktop has a parallel shell at
+Orchestrator source: `apps/server/src/services/task-orchestrator.ts`. Desktop has a parallel shell at
 `apps/desktop/src/main/handlers/agent-handler.ts` — same phases minus the lock / Redis / credit concerns.
 
 ---
@@ -47,22 +47,13 @@ resume buffer (Redis-hosted, phase ⑤ writes, later requests read).
 Key objects that flow between phases. Understanding what they contain and why they exist makes the phase breakdown
 easier to follow.
 
-#### `CompactionCheckpoint` — cross-round token + in-progress snapshot
+#### No cross-turn compaction state
 
-Two fields that survive across rounds (round-level compaction state itself moved into a `compact_boundary` meta message
-inline in the message stream — see [compaction](/docs/en/agent/compaction)):
-
-- `lastStepTotalTokens?` — LLM-measured `step.usage.totalTokens` from the last step (`undefined` on first round). Anchor
-  for next round's inputTokens estimation.
-- `inProgressRound?` — `{ toolCompactions, activatedExtraRounds }` — present only during HITL pause to preserve
-  in-progress tool-map and Cr activation count across loop boundaries. Cleared on natural round completion.
-
-**Lifecycle**: at stream `onFinish`, `afterTurnCheckpoint()` produces a snapshot containing `inProgressRound` (always)
-and `newBoundary` (when the round added new compactions vs the previous boundary). `finalizeRound` then writes
-`lastStepTotalTokens` + `inProgressRound` into `task.metadata` and appends a new `compact_boundary` meta message into
-`task_message` when `newBoundary` is non-null. The next round's `loadTaskData` reconstructs the checkpoint from
-`task.metadata`; `buildLoopInput` derives prefix shape by scanning the message stream backward for the most recent
-compact boundary. First-round tasks use `EMPTY_COMPACTION_CHECKPOINT` (both fields undefined).
+Earlier versions threaded a `CompactionCheckpoint` (a token anchor + in-progress snapshot) across rounds. **V6 removed
+it.** The message stream is append-only raw, and each turn's prefix is rebuilt from scratch by `buildTurnInput`, which
+reads the rolling summary from the `task_compaction` table. So the orchestrator carries **no compaction save-point**
+between turns: `loadTaskData` returns only the raw message history, and the engine reconstructs everything it needs from
+that plus `task_compaction`. See [Context Compaction](/docs/en/agent/compaction).
 
 #### `ExecutionSession` — cross-callback mutable state
 
@@ -72,7 +63,6 @@ The sole communication channel between `createUIMessageStream`'s `execute` / `on
 - `resolvedModelId` / `compactionDeps` / `context` — produced by execute, consumed by onFinish (`compactionDeps` for
   background jobs only)
 - `stepUsages` — per-step token usage, accumulated during execute, persisted in onFinish
-- `afterTurnCheckpoint` — method reference (not the full `runResult`), called once then cleared in onFinish
 - `error` — written by onError, read by onFinish
 
 **Why it exists**: Vercel AI SDK's `createUIMessageStream` is callback-driven with no return-value passing between
@@ -103,7 +93,7 @@ server or desktop. Context encapsulates platform differences (sandbox type, writ
 
 #### `CompactionDeps` — compression infrastructure
 
-Shared dependency bundle for C0-C6 compaction stages:
+Shared dependency bundle for the compaction engine (the rolling turn-end fold + in-loop tool compaction):
 
 - `taskId` + `storage` (sandbox read/write cache)
 - `createModel` (builds the compression LLM)
@@ -131,29 +121,24 @@ Hand-off to phase ②:
 - **lock held** — Redis distributed lock preventing concurrent execution of the same task
 - **user message persisted** — inbound message in DB, resume-safe even if the stream dies later
 - **credit quota confirmed** — user has sufficient balance to proceed
-- **task metadata loaded** — `messageCount` + persisted compaction state from prior rounds
+- **task metadata loaded** — `messageCount` + ownership metadata (no compaction state — the prefix is rebuilt from the
+  raw stream each turn)
 
 #### ② Load & prepare
 
 Produces everything the agent stream will need.
 
-1. **Load task data** — `loadTaskData(taskId, metadata)` receives the metadata already fetched in phase ①② to avoid a
-   redundant DB query. Returns conversation history, compaction artifact map, a fresh assistant message ID, an
-   `oldAssistantMessage` handle (on resume), and a fully constructed `CompactionCheckpoint`.
-2. **Build `CompactionCheckpoint`** — encapsulated inside `loadTaskData`. Four fields that must move together (context
-   tokens + round/tool/stage compaction indices). First-round tasks use the frozen `EMPTY_COMPACTION_CHECKPOINT`
-   constant.
-3. **Create root sandbox** — `createSandbox({ id: taskId })`, kept as a local (not on session).
-4. **Initialise `ExecutionSession`** — minimal fields: `abortController`, `streamStartedAt`, empty `stepUsages`. No
+1. **Load task data** — `loadTaskData(taskId)` returns the raw conversation history (`uiMessages`), a fresh assistant
+   message ID, and an `oldAssistantMessage` handle (on resume). Turn start needs only the raw stream — the prefix is
+   rebuilt by `buildTurnInput` inside the engine.
+2. **Create root sandbox** — `createSandbox({ id: taskId })`, kept as a local (not on session).
+3. **Initialise `ExecutionSession`** — minimal fields: `abortController`, `streamStartedAt`, empty `stepUsages`. No
    sandbox, no runResult, no captured state yet.
 
 Hand-off to phase ③:
 
-- **`uiMessages`** — full conversation history from DB, the context the agent reasons over
-- **`compactionMap`** — `Map<assistantMsgId, MessageCompaction>`: per-round compression artifacts (round summaries,
-  token counts, offload paths) that enable round degradation
-- **`checkpoint`** — previous round's end-state snapshot (context tokens + the compaction state snapshot); lets
-  `buildLoopInput` eagerly restore the exact compression state before the new round begins
+- **`uiMessages`** — full raw conversation history from DB, the context the agent reasons over; the engine's
+  `buildTurnInput` rebuilds the compacted prefix from it (plus `task_compaction`) every turn
 - **root `sandbox`** — filesystem + shell execution environment for agent tools; kept as a local, not on session
 - **empty `ExecutionSession`** — cross-callback mutable state carrier; populated by phase ③, read by phase ④
 
@@ -169,34 +154,37 @@ environment and hands control to the agent engine.
 5. **Build compaction deps** — `createCompactionDeps` for background job use (the engine builds its own internally).
 6. **Stand up memory sandbox** — persistent cross-session `NodeSandbox` + load memory index.
 7. **Connect MCP** — `connectMcpTools(userId, taskId)`.
-8. **Run agent stream** — `runAgentLoop(params)` with flat compaction config (`contextWindow`, `compactionModelId`).
-   Store only `afterTurnCheckpoint` on session (not the full `runResult`).
+8. **Run agent stream** — `runAgentLoop(params)` with the raw message history + flat compaction config (`contextWindow`,
+   `compactionModelId`). It returns a plain `AgentLoopResult { agentStream, stepUsages }`; the orchestrator copies
+   `stepUsages` onto the session and never retains the `runResult` past the stream merge.
 9. **Merge into writer** — `writer.merge(toUIMessageStream(...))`. SSE bytes start flowing to the client.
 
 Hand-off to phase ④ (after the SSE stream fully drains, `onFinish` fires):
 
 - **`ZapvolContext` populated** — per-call runtime environment bundling writer, sandbox, memory, subagent definitions,
   team identity, todos, and reminders
-- **`session.afterTurnCheckpoint` set** — a method reference (not the full `runResult`) that snapshots the three-layer
-  compaction indices
-- **`session.stepUsages` accumulated** — per-step token usage data
+- **`session.stepUsages` accumulated** — per-step token usage copied off the `runResult`; the streaming object graph
+  itself is not retained on the session
 
 #### ④ Finalization
 
 Runs inside `onFinish` after the SSE stream fully drains.
 
-1. **Snapshot end-state** — call the stored accessor exactly once, collapsing live compactor state into a plain
-   `CompactionCheckpoint` object. Clear the accessor immediately (makes the streaming object graph GC-eligible).
-2. **Destructure session** — copy fields into locals so each background-job closure captures only what it uses.
-3. **Persist round** — `finalizeRound` writes the assistant message + round metadata + the compaction state snapshot.
-4. **Enqueue background jobs** — compaction summary, credit consumption, resource indexing, memory extraction.
+1. **Destructure session** — copy fields into locals so each background-job closure captures only what it uses, then
+   drop the `runResult` reference so the streaming object graph (stream buffers + step runner) becomes GC-eligible.
+2. **Persist the turn** — `taskService.finalizeTurn(taskId, aiMessage, aborted, oldAssistantMessage)` writes the
+   assistant message, accumulates usage, and updates task metadata; returns `{ roundUsage, lifecycle }`.
+3. **Enqueue the rolling fold** —
+   `createCompactionEngine(compactionDeps).finalizeTurn({ assistantId, modelId, jobQueue })` enqueues the background
+   fold job that writes `task_compaction`. It never writes `task_message`.
+4. **Enqueue background jobs** — credit consumption, resource indexing, memory extraction.
 5. **Save execution records** — written inline (not background) because the admin UI needs them immediately.
 
 Hand-off to phase ⑤:
 
-- **`CompactionCheckpoint` snapshot persisted** — the compaction state snapshot + `lastStepTotalTokens` written
-  atomically to `TaskMetadata`; next round's `buildLoopInput` uses them to restore state
-- **4 background jobs enqueued** — fire-and-forget via JobQueue
+- **turn persisted** — assistant message + accumulated usage + task metadata written by `finalizeTurn`
+- **rolling fold + background jobs enqueued** — the `compaction.fold` job plus credit / resource / memory jobs,
+  fire-and-forget via JobQueue
 
 #### ⑤ Cleanup & resume
 
@@ -247,27 +235,18 @@ Each node listed by phase: when it appears, who consumes it, when it is released
 - **⑤ Released** — `finally` block, unconditional
 - **Role** — prevents concurrent execution of the same task. Failure short-circuits with HTTP 409
 
-#### Message data (`uiMessages` + `compactionMap`)
+#### Message data (`uiMessages`)
 
-- **② Born** — `loadTaskData` loads from DB
-- **③ Used** — as `runAgentLoop` input
+- **② Born** — `loadTaskData` loads the raw stream from DB
+- **③ Used** — as `runAgentLoop` input (the engine rebuilds the compacted prefix from it each turn)
 - **④ Used** — derives `oldAssistantMessage` merging on resume
 - **④ Released** — unreferenced once finalize returns
-- **Role** — conversation history the agent reasons over + restorable compaction artifacts
-
-#### `CompactionCheckpoint`
-
-- **② Loaded** — `loadTaskData` reconstructs from DB; first-round uses `EMPTY_COMPACTION_CHECKPOINT`
-- **③ Input** — passed as `checkpoint` to `runAgentLoop`, consumed exactly once
-- **④ Captured** — `afterTurnCheckpoint()` snapshots 3 indices, orchestrator adds `lastStepTotalTokens`
-- **④ Persisted** — `finalizeRound` writes atomically to `TaskMetadata`, becomes next round's input
-- **Role** — compression save point, passed across rounds to ensure each starts from the correct state
+- **Role** — raw conversation history the agent reasons over; there is no separate compaction-artifact map at this layer
 
 #### `ExecutionSession`
 
 - **② Born** — empty fields (`abortController`, `streamStartedAt`, empty `stepUsages`)
-- **③ Populated** — writes `resolvedModelId`, `compactionDeps` (for background jobs), `context`, `stepUsages`,
-  `afterTurnCheckpoint`
+- **③ Populated** — writes `resolvedModelId`, `compactionDeps` (for background jobs), `context`, `stepUsages`
 - **③ Written** — `onError` writes `error`
 - **④ Read** — `finalizeExecution` consumes all fields
 - **⑤ Released** — unreachable once `onFinish` returns
@@ -300,29 +279,21 @@ Each node listed by phase: when it appears, who consumes it, when it is released
 - **Role** — cross-session memory storage + compaction dependency bundle (`createModel`, `contextWindow`,
   `compactionModelId`)
 
-#### `runResult` / agent stream / step compactor
+#### `runResult` / agent stream / step runner
 
-- **③ Born** — returned from `runAgentLoop`
-- **③ Used** — stream merged into writer, drains gradually
-- **④ Snapshot** — `afterTurnCheckpoint()` snapshots compactor end-state
-- **④ Released** — the moment `session.afterTurnCheckpoint = undefined` runs
-- **Role** — heaviest streaming object graph (stream buffers, compactor state, round fallbacks). Snapshot-and-release
-  pattern is the key to bounded GC
-
-#### `afterTurnCheckpoint` accessor
-
-- **③ Born** — `session.afterTurnCheckpoint = runResult.afterTurnCheckpoint`
-- **④ Used** — called exactly once
-- **④ Released** — cleared to `undefined` immediately after calling
-- **Role** — a method reference, not the full `runResult`. Dropping it releases the entire streaming object graph. Built
-  via module-level `createAfterTurnCheckpoint`, whose closure cannot reach `runAgentLoop`'s locals
+- **③ Born** — returned from `runAgentLoop` as a plain `{ agentStream, stepUsages }` object
+- **③ Used** — `stepUsages` copied onto the session; `agentStream` merged into the writer, drains gradually
+- **④ Released** — the orchestrator holds no accessor into the stream graph, so once the merge completes and the locals
+  fall out of scope the `StreamTextResult` + step runner are GC-eligible
+- **Role** — heaviest streaming object graph (stream buffers, step-runner state). Returning a plain data object rather
+  than a closure over the run is what keeps it from being pinned
 
 #### Background jobs (×4)
 
 - **④ Born** — enqueued fire-and-forget
 - **Async execution** — BullMQ on worker side; inline fallback in-process
 - **Released when each Promise resolves**
-- **Role** — non-blocking post-processing: round summary, credit deduction, resource indexing, memory extraction
+- **Role** — non-blocking post-processing: rolling-summary fold, credit deduction, resource indexing, memory extraction
 
 #### `scheduleTitle` Promise
 
@@ -346,17 +317,17 @@ Each node listed by phase: when it appears, who consumes it, when it is released
 Three patterns keep the per-request object graph small enough to GC promptly. Core principle: **physically isolate the
 capture scope of long-lived closures**.
 
-| Pattern                                              | Where it applies                                  | Effect                                                                      |
-| ---------------------------------------------------- | ------------------------------------------------- | --------------------------------------------------------------------------- |
-| Keep `ExecutionSession` fields minimal               | Session shape                                     | Anything not read in `onFinish` stays a local in `execute` (`sandbox`)      |
-| Snapshot live state once, drop the accessor          | `afterTurnCheckpoint` in phase ④                  | Releases the entire `runResult` + stream + compactor chain at phase ④ start |
-| Build long-lived closures via module-level factories | `emitTitleWhenReady`, `createAfterTurnCheckpoint` | Closure scope can't reach the enclosing function's locals                   |
+| Pattern                                                  | Where it applies                              | Effect                                                                                                                         |
+| -------------------------------------------------------- | --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| Keep `ExecutionSession` fields minimal                   | Session shape                                 | Anything not read in `onFinish` stays a local in `execute` (`sandbox`)                                                         |
+| Return a plain result object, not a closure over the run | `AgentLoopResult { agentStream, stepUsages }` | The orchestrator never holds an accessor into the run; dropping the locals releases the `StreamTextResult` + step-runner chain |
+| Build long-lived closures via module-level factories     | `emitTitleWhenReady`                          | Closure scope can't reach the enclosing function's locals — only the values it's handed                                        |
 
 Under inline-mode job queues (desktop, dev fallback), the combination means: once the stream ends and background-job
 closures are enqueued referencing only the specific fields they need, `ExecutionSession` becomes unreachable the moment
-`onFinish` returns. The full `runResult` + step compactor + agent stream + message history chain all drop together.
-Under BullMQ (production), background-job closures are discarded immediately because the payload is serialised to Redis
-and the worker rebuilds its deps — the patterns are kept anyway because they're cheap, self-documenting, and
+`onFinish` returns. The full `runResult` + step runner + agent stream + message history chain all drop together. Under
+BullMQ (production), background-job closures are discarded immediately because the payload is serialised to Redis and
+the worker rebuilds its deps — the patterns are kept anyway because they're cheap, self-documenting, and
 regression-proof if the deploy mode ever changes.
 
 ---
@@ -382,8 +353,7 @@ desktop, where inline jobs make the cost of retention most visible.
 ## Related docs
 
 - [Agent Engine](/docs/en/agent/agent-engine) — ReAct loop, subsystems, architectural mapping
-- [Context Compaction](/docs/en/agent/compaction) — how `checkpoint` is used + how `endState` indices are persisted and
-  restored
+- [Context Compaction](/docs/en/agent/compaction) — the rolling summary, eager fold-self at turn end, and lagged read
 - [Streaming Architecture](/docs/en/agent/streaming) — resumable SSE protocol
 - [Background Job Queue](/docs/en/agent/background-jobs) — BullMQ vs inline, closure semantics
 - [Agent Team](/docs/en/agent/agent-team) — the registry-based service lookup pattern

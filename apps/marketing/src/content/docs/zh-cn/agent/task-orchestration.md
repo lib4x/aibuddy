@@ -15,7 +15,7 @@ Task Orchestrator 是 [Agent Engine](/docs/zh-cn/agent/agent-engine) 在 HTTP �
 1. **每个阶段做什么，相邻阶段之间如何交接？**
 2. **图上每个节点 / 实体：何时诞生、用来做什么、何时释放？**
 
-Orchestrator 源码：`apps/server/src/services/task-loop-input.ts`。Desktop 的对应外壳是
+Orchestrator 源码：`apps/server/src/services/task-orchestrator.ts`。Desktop 的对应外壳是
 `apps/desktop/src/main/handlers/agent-handler.ts` —— 同样的阶段划分，只是去掉了锁 / Redis / 额度这些 server 关注点。
 
 ---
@@ -42,21 +42,12 @@ resume buffer（Redis 托管，阶段 ⑤ 写入、后续请求读取）。
 
 阶段间流动的关键对象。先了解它们"是什么 + 里面有什么"，再看各阶段如何构建和消费它们。
 
-#### `CompactionCheckpoint` — 跨轮 token + 进行中快照
+#### 没有跨 turn 压缩态
 
-仅保留两个跨轮字段（round 层压缩态本身已迁移到消息流中的 `compact_boundary` meta 消息 —— 详见
-[压缩系统](/docs/zh-cn/agent/compaction)）：
-
-- `lastStepTotalTokens?` — 上一步 LLM 实测的 `step.usage.totalTokens`（首轮为
-  `undefined`）。下一轮 inputTokens 估算的精确锚点。
-- `inProgressRound?` — `{ toolCompactions, activatedExtraRounds }` —— 仅 HITL
-  pause 期间存在，跨 loop 保留在途的 tool-map 和 Cr 激活数。round 自然完成时清空。
-
-**生命周期**：stream `onFinish` 时由 `afterTurnCheckpoint()` 产生快照，包含 `inProgressRound`（始终）和
-`newBoundary`（当本轮相比上次压缩标记有新增压缩时）。`finalizeRound` 将 `lastStepTotalTokens` + `inProgressRound` 写入
-`task.metadata`，并在 `newBoundary` 非空时 append 一条 `compact_boundary` meta 消息到 `task_message`。下一轮
-`loadTaskData` 从 `task.metadata` 重建 checkpoint；`buildLoopInput`
-通过倒序扫描消息流找到最近的压缩标记派生 prefix 形态。首轮使用 `EMPTY_COMPACTION_CHECKPOINT`（两个字段都 undefined）。
+早期版本会把一个 `CompactionCheckpoint`（token 锚 + 进行中快照）跨轮传递。**V6 删除了它。**
+消息流只追加纯 raw，每个 turn 的 prefix 由 `buildTurnInput` 从头重建 —— 它读 `task_compaction` 表里的 rolling
+summary。所以 orchestrator 在 turn 之间**不携带任何压缩存档点**：`loadTaskData` 只返回 raw 消息历史，引擎从它加上
+`task_compaction` 重建一切所需。详见 [压缩系统](/docs/zh-cn/agent/compaction)。
 
 #### `ExecutionSession` — 跨回调可变状态
 
@@ -66,7 +57,6 @@ resume buffer（Redis 托管，阶段 ⑤ 写入、后续请求读取）。
 - `resolvedModelId` / `compactionDeps` / `context` — execute 阶段产出，onFinish 消费（`compactionDeps`
   仅供后台任务使用）
 - `stepUsages` — 每步 token 用量，execute 累积，onFinish 持久化
-- `afterTurnCheckpoint` — 方法引用（不是完整 `runResult`），onFinish 调用一次后清空
 - `error` — onError 写入，onFinish 读取
 
 **为什么需要**：Vercel AI SDK 的 `createUIMessageStream`
@@ -96,7 +86,7 @@ Agent 执行期间的 per-call 环境，由 `zapvolContextSchema.parse()` 创建
 
 #### `CompactionDeps` — 压缩基础设施
 
-C0-C6 压缩各级共用的依赖包：
+压缩引擎（轮末 rolling fold + in-loop 工具压缩）共用的依赖包：
 
 - `taskId` + `storage`（sandbox 读写缓存）
 - `createModel`（构建压缩用 LLM）
@@ -123,28 +113,22 @@ C0-C6 压缩各级共用的依赖包：
 - **锁已持有** —— Redis 分布式锁，防止同一任务被并发执行
 - **用户消息已持久化** —— 入站消息已入库，断点续传安全
 - **额度已确认** —— 用户余额充足，可以继续
-- **任务 metadata 已加载** —— `messageCount` + 上一轮持久化的压缩状态
+- **任务 metadata 已加载** —— `messageCount` + 归属 metadata（无压缩状态 —— prefix 每轮从 raw 流重建）
 
 #### ② 加载与准备
 
 产出 Agent 流需要的一切。
 
-1. **加载任务数据** —— `loadTaskData(taskId, metadata)`
-   接收阶段 ①② 已获取的 metadata，避免冗余 DB 查询。返回对话历史、压缩工件映射、新 assistant message
-   ID、续传句柄、以及完整构建好的 `CompactionCheckpoint`。
-2. **构建 `CompactionCheckpoint`** —— 封装在 `loadTaskData` 内部。四个必须同生共死的字段（context
-   token 数 + 压缩状态快照）。首轮任务使用冻结的 `EMPTY_COMPACTION_CHECKPOINT` 常量。
-3. **创建根沙箱** —— `createSandbox({ id: taskId })`，作为局部变量（不放 session）。
-4. **初始化 `ExecutionSession`** —— 字段极少：`abortController`、`streamStartedAt`、空
+1. **加载任务数据** —— `loadTaskData(taskId)` 返回 raw 对话历史（`uiMessages`）、新 assistant message
+   ID、续传句柄（resume 时）。turn 起手只需要 raw 流 —— prefix 由引擎内的 `buildTurnInput` 重建。
+2. **创建根沙箱** —— `createSandbox({ id: taskId })`，作为局部变量（不放 session）。
+3. **初始化 `ExecutionSession`** —— 字段极少：`abortController`、`streamStartedAt`、空
    `stepUsages`。不放 sandbox、不放 runResult、不放任何还没发生的状态。
 
 交接给阶段 ③：
 
-- **`uiMessages`** —— DB 中的完整对话历史，Agent 推理的上下文
-- **`compactionMap`** —— `Map<assistantMsgId, MessageCompaction>`：每轮的压缩工件（round
-  summary、token 数、offload 路径），供轮次降级使用
-- **`checkpoint`** —— 上一轮末态快照（context token 数 + 压缩状态快照）；让 `buildLoopInput`
-  在新轮次开始前精确还原上一轮的压缩状态
+- **`uiMessages`** —— DB 中的完整 raw 对话历史，Agent 推理的上下文；引擎的 `buildTurnInput` 每轮从它（加上
+  `task_compaction`）重建压缩后的 prefix
 - **根 `sandbox`** —— Agent 工具的文件系统 + shell 执行环境；作为局部变量，不放 session
 - **空 `ExecutionSession`** —— 跨回调的可变状态载体；阶段 ③ 填充、阶段 ④ 读取
 
@@ -160,33 +144,35 @@ C0-C6 压缩各级共用的依赖包：
 6. **建立 Memory sandbox** —— 跨会话持久化的 `NodeSandbox` + 加载 memory index。
 7. **连接 MCP** —— `connectMcpTools(userId, taskId)`。
 8. **运行 Agent 流** ——
-   `runAgentLoop(params)`，传入扁平压缩配置（`contextWindow`、`compactionModelId`）。session 上**只**存
-   `afterTurnCheckpoint`（不是完整 `runResult`）。
+   `runAgentLoop(params)`，传入 raw 消息历史 + 扁平压缩配置（`contextWindow`、`compactionModelId`）。它返回一个普通对象
+   `AgentLoopResult { agentStream, stepUsages }`；orchestrator 把 `stepUsages` 复制到 session，流 merge 之后绝不保留
+   `runResult`。
 9. **合并进 writer** —— `writer.merge(toUIMessageStream(...))`。SSE 字节开始流向客户端。
 
 交接给阶段 ④（SSE 流耗尽后 `onFinish` 触发）：
 
 - **`ZapvolContext` 已装配** ——
   per-call 运行时环境，打包 writer、sandbox、memory、subagent 定义、team 身份、todos、reminders
-- **`session.afterTurnCheckpoint` 已设** —— 一个方法引用（不是完整 `runResult`），快照压缩状态快照
-- **`session.stepUsages` 已累积** —— 每步的 token 用量数据
+- **`session.stepUsages` 已累积** —— 从 `runResult` 复制的每步 token 用量；流对象图本身不留在 session 上
 
 #### ④ 收尾
 
 在 `onFinish` 里跑（SSE 流完全耗尽后触发）。
 
-1. **快照末态** —— 调用存下的访问器**一次**，把活的 compactor 状态塌缩成普通 `CompactionCheckpoint`
-   对象。立即清空访问器引用（整条流对象图变成 GC 可回收）。
-2. **解构 session** —— 字段复制到局部变量，让每个后台任务闭包只捕获它实际用到的字段。
-3. **持久化本轮** —— `finalizeRound` 写入 assistant message + round metadata + 压缩状态快照。
-4. **派发后台任务** —— compaction summary、credit consume、resource index、memory extract。
+1. **解构 session** —— 字段复制到局部变量，让每个后台任务闭包只捕获它实际用到的字段，然后丢掉 `runResult`
+   引用，让流对象图（stream buffer + step runner）变成 GC 可回收。
+2. **持久化本轮** —— `taskService.finalizeTurn(taskId, aiMessage, aborted, oldAssistantMessage)` 写入 assistant
+   message、累积 usage、更新 task metadata；返回 `{ roundUsage, lifecycle }`。
+3. **派发 rolling fold** —— `createCompactionEngine(compactionDeps).finalizeTurn({ assistantId, modelId, jobQueue })`
+   派发写 `task_compaction` 的后台 fold job。它绝不写 `task_message`。
+4. **派发后台任务** —— credit consume、resource index、memory extract。
 5. **保存执行记录** —— 同步写入（**不**走后台）—— admin UI 需要立刻展示。
 
 交接给阶段 ⑤：
 
-- **`CompactionCheckpoint` 快照已持久化** —— 压缩状态快照 + `lastStepTotalTokens` 原子写入 `TaskMetadata`；下一轮的
-  `buildLoopInput` 据此还原状态
-- **4 个后台任务已派发** —— 通过 JobQueue fire-and-forget
+- **本轮已持久化** —— assistant message + 累积 usage + task metadata 由 `finalizeTurn` 写入
+- **rolling fold + 后台任务已派发** —— `compaction.fold` job 加上 credit / resource / memory job，通过 JobQueue
+  fire-and-forget
 
 #### ⑤ 清理与恢复
 
@@ -234,26 +220,18 @@ C0-C6 压缩各级共用的依赖包：
 - **⑤ 释放** —— `finally` 块无条件释放
 - **角色** —— 防止两个 server 节点并发执行同一任务。获取失败以 HTTP 409 短路
 
-#### 消息数据 (`uiMessages` + `compactionMap`)
+#### 消息数据 (`uiMessages`)
 
-- **② 诞生** —— `loadTaskData` 从 DB 加载
-- **③ 使用** —— 作为 `runAgentLoop` 的输入
+- **② 诞生** —— `loadTaskData` 从 DB 加载 raw 流
+- **③ 使用** —— 作为 `runAgentLoop` 的输入（引擎每轮从它重建压缩后的 prefix）
 - **④ 使用** —— 断点续传场景下派生 `oldAssistantMessage` 合并
 - **④ 释放** —— finalize 返回后不再被引用
-- **角色** —— Agent 推理的对话历史 + 可还原的压缩工件
-
-#### `CompactionCheckpoint`
-
-- **② 加载** —— `loadTaskData` 从 DB 重建上一轮末态；首轮用 `EMPTY_COMPACTION_CHECKPOINT`
-- **③ 输入** —— 作为 `runAgentLoop` 的 `checkpoint` 参数，恰好消费一次
-- **④ 捕获** —— `afterTurnCheckpoint()` 快照本轮 3 个 index，orchestrator 补上 `lastStepTotalTokens`
-- **④ 持久化** —— `finalizeRound` 原子写入 `TaskMetadata`，成为下一轮的输入
-- **角色** —— 压缩状态的存档点，跨轮次传递，保证每轮从正确的压缩状态继续
+- **角色** —— Agent 推理的 raw 对话历史；这一层没有单独的压缩工件映射
 
 #### `ExecutionSession`
 
 - **② 诞生** —— 字段为空（`abortController`、`streamStartedAt`、空 `stepUsages`）
-- **③ 填充** —— 写入 `resolvedModelId`、`compactionDeps`（供后台任务）、`context`、`stepUsages`、`afterTurnCheckpoint`
+- **③ 填充** —— 写入 `resolvedModelId`、`compactionDeps`（供后台任务）、`context`、`stepUsages`
 - **③ 写入** —— `onError` 写入 `error`
 - **④ 读取** —— `finalizeExecution` 消费全部字段
 - **⑤ 释放** —— `onFinish` 返回后即不可达
@@ -284,28 +262,21 @@ C0-C6 压缩各级共用的依赖包：
 - **后台任务完成后释放**
 - **角色** —— 跨会话记忆存储 + 压缩依赖包（`createModel` 工厂、`contextWindow`、`compactionModelId`）
 
-#### `runResult` / agent stream / step compactor
+#### `runResult` / agent stream / step runner
 
-- **③ 诞生** —— `runAgentLoop` 返回
-- **③ 使用** —— 流合并进 writer，逐步耗尽
-- **④ 快照** —— `afterTurnCheckpoint()` 对 compactor 末态做快照
-- **④ 释放** —— `session.afterTurnCheckpoint = undefined` 执行的那一刻
-- **角色** —— 最沉重的流对象图（stream buffer、compactor 状态、round fallbacks）。快照即释放范式是控制 GC 负担的关键
-
-#### `afterTurnCheckpoint` 访问器
-
-- **③ 诞生** —— `session.afterTurnCheckpoint = runResult.afterTurnCheckpoint`
-- **④ 使用** —— 恰好调用一次
-- **④ 释放** —— 调用后立即置 `undefined`
-- **角色** —— 一个方法引用，不是完整 `runResult`。丢引用的瞬间整条流对象图都释放。由 module-level
-  `createAfterTurnCheckpoint` 构造，闭包够不到 `runAgentLoop` 的 locals
+- **③ 诞生** —— `runAgentLoop` 返回一个普通对象 `{ agentStream, stepUsages }`
+- **③ 使用** —— `stepUsages` 复制到 session；`agentStream` 合并进 writer，逐步耗尽
+- **④ 释放** —— orchestrator 不持有任何进入流对象图的访问器，所以 merge 完成、局部变量出作用域后，`StreamTextResult` +
+  step runner 即 GC 可回收
+- **角色** —— 最沉重的流对象图（stream buffer、step
+  runner 状态）。返回一个普通数据对象（而非闭包套住整个 run）正是它不被钉住的原因
 
 #### 后台任务 (×4)
 
 - **④ 诞生** —— 入队即 fire-and-forget
 - **异步执行** —— BullMQ 模式在 worker 侧；inline fallback 在当前进程
 - **Promise resolve 后释放**
-- **角色** —— 不阻塞响应的后处理：round summary、扣除额度、索引 artifact、提取记忆
+- **角色** —— 不阻塞响应的后处理：rolling-summary fold、扣除额度、索引 artifact、提取记忆
 
 #### `scheduleTitle` Promise
 
@@ -327,15 +298,15 @@ C0-C6 压缩各级共用的依赖包：
 
 三个范式合力让 per-request 对象图在请求结束后能及时 GC。核心原则：**物理隔离长寿闭包的捕获范围**。
 
-| 范式                               | 应用点                                            | 效果                                                                 |
-| ---------------------------------- | ------------------------------------------------- | -------------------------------------------------------------------- |
-| `ExecutionSession` 字段最小化      | Session 形状                                      | `onFinish` 读不到的东西一律放 `execute` 的局部 const（如 `sandbox`） |
-| 活状态一次性快照、立即清访问器     | 阶段 ④ 的 `afterTurnCheckpoint`                   | 在阶段 ④ 开头就释放整条 `runResult` + stream + compactor 引用链      |
-| 长寿闭包通过 module-level 工厂构造 | `emitTitleWhenReady`、`createAfterTurnCheckpoint` | 闭包作用域物理上看不到调用方函数的 locals                            |
+| 范式                                      | 应用点                                        | 效果                                                                                                 |
+| ----------------------------------------- | --------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| `ExecutionSession` 字段最小化             | Session 形状                                  | `onFinish` 读不到的东西一律放 `execute` 的局部 const（如 `sandbox`）                                 |
+| 返回普通结果对象，而非套住整个 run 的闭包 | `AgentLoopResult { agentStream, stepUsages }` | orchestrator 不持有任何进入 run 的访问器；丢掉局部变量即释放 `StreamTextResult` + step runner 引用链 |
+| 长寿闭包通过 module-level 工厂构造        | `emitTitleWhenReady`                          | 闭包作用域物理上看不到调用方函数的 locals —— 只拿到被交给它的少数值                                  |
 
 inline 模式 JobQueue（desktop / dev
 fallback）下，三者合力意味着：流结束、后台任务带着只引用各自必需字段的闭包入队之后，`ExecutionSession` 在 `onFinish`
-返回瞬间就不可达，整条 `runResult` + step compactor + agent
+返回瞬间就不可达，整条 `runResult` + step runner + agent
 stream + 消息历史随之一起丢弃。BullMQ 模式（生产服务器）下，后台任务闭包被立即丢弃（payload 序列化到 Redis、worker 重建 deps）——范式依然值得保留：它们便宜、可自说明、并且在部署模式变化时预防回归。
 
 ---
@@ -360,7 +331,7 @@ Desktop 的 `agent-handler.ts` 与本文形状一致，只是去掉了 HTTP 相�
 ## 相关文档
 
 - [Agent Engine](/docs/zh-cn/agent/agent-engine) —— ReAct 循环、子系统、架构映射
-- [Context Compaction](/docs/zh-cn/agent/compaction) —— `checkpoint` 如何使用 + `endState` 三层 index 的持久化与还原
+- [Context Compaction](/docs/zh-cn/agent/compaction) —— rolling summary、轮末急切 fold-self、滞后读
 - [Streaming Architecture](/docs/zh-cn/agent/streaming) —— 可恢复 SSE 协议
 - [Background Job Queue](/docs/zh-cn/agent/background-jobs) —— BullMQ vs inline，闭包语义
 - [Agent Team](/docs/zh-cn/agent/agent-team) —— 基于注册表的服务查找范式

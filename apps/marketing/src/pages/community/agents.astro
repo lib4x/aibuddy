@@ -2,6 +2,16 @@
 import { Icon } from "astro-icon/components"
 import Layout from "../../layouts/Layout.astro"
 
+// Bilingual: EN route directly; imported by /zh-cn/community/agents with lang="zh-cn".
+// Framework names, vendors, languages stay English; descriptions/styles use zh maps.
+interface Props {
+  lang?: "en" | "zh-cn"
+}
+const { lang = "en" } = Astro.props
+const zh = lang === "zh-cn"
+const tr = (en: string, zhText: string): string => (zh ? zhText : en)
+const altHref = zh ? "/community/agents" : "/zh-cn/community/agents"
+
 /**
  * Framework registry — the actually-mainstream agent libraries developers reach
  * for in 2025–2026. Each card here is meant to support a "which one fits my
@@ -124,22 +134,49 @@ interface Category {
 }
 
 const categories: Category[] = [
-  { slug: "home",         label: "Home",                icon: "lucide:house",         count: 0,                  },
-  { slug: "all",          label: "All frameworks",      icon: "lucide:layout-grid",   count: 1_240, active: true },
-  { slug: "production",   label: "Production-ready",    icon: "lucide:rocket",        count: 240,                },
-  { slug: "multi-agent",  label: "Multi-agent",         icon: "lucide:users",         count: 180,                },
-  { slug: "rag",          label: "RAG & Retrieval",     icon: "lucide:database",      count: 320,                },
-  { slug: "streaming",    label: "Streaming UI",        icon: "lucide:zap",           count: 95,                 },
-  { slug: "typed",        label: "Typed / Declarative", icon: "lucide:shield-check",  count: 110,                },
-  { slug: "lightweight",  label: "Lightweight",         icon: "lucide:feather",       count: 260,                },
+  { slug: "home",         label: tr("Home", "首页"),                    icon: "lucide:house",         count: 0,                  },
+  { slug: "all",          label: tr("All frameworks", "全部框架"),          icon: "lucide:layout-grid",   count: 1_240, active: true },
+  { slug: "production",   label: tr("Production-ready", "生产就绪"),        icon: "lucide:rocket",        count: 240,                },
+  { slug: "multi-agent",  label: tr("Multi-agent", "多智能体"),            icon: "lucide:users",         count: 180,                },
+  { slug: "rag",          label: tr("RAG & Retrieval", "RAG 与检索"),      icon: "lucide:database",      count: 320,                },
+  { slug: "streaming",    label: tr("Streaming UI", "流式 UI"),           icon: "lucide:zap",           count: 95,                 },
+  { slug: "typed",        label: tr("Typed / Declarative", "类型化 / 声明式"), icon: "lucide:shield-check",  count: 110,                },
+  { slug: "lightweight",  label: tr("Lightweight", "轻量"),               icon: "lucide:feather",       count: 260,                },
 ]
 
 const sortOptions = [
-  { value: "recommended", label: "Recommended" },
-  { value: "stars",       label: "Most starred" },
-  { value: "newest",      label: "Newest"       },
-  { value: "name",        label: "Name (A-Z)"   },
+  { value: "recommended", label: tr("Recommended", "推荐") },
+  { value: "stars",       label: tr("Most starred", "最多 star") },
+  { value: "newest",      label: tr("Newest", "最新") },
+  { value: "name",        label: tr("Name (A-Z)", "名称（A-Z）") },
 ]
+
+// Per-framework Chinese descriptions + style-tag labels, applied at render. The English
+// `frameworks` array stays the source of truth (names/vendors/languages are English).
+const descZh: Record<string, string> = {
+  langchain: "最常用的智能体框架。工具、记忆、链式调用 —— Python 和 TypeScript 开箱即用。",
+  langgraph: "有状态的图式智能体运行时。循环、重试、人类介入的检查点。",
+  crewai: "角色扮演式的多智能体编排。由各有专长的智能体组成小队协作完成任务。",
+  autogen: "微软研究院的多智能体对话框架。可对话的智能体、代码执行。",
+  "claude-agent-sdk": "Anthropic 官方 SDK，面向有状态、会用工具的 Claude 智能体。流式、记忆、原生 MCP。",
+  "openai-agents": "OpenAI 官方智能体框架。工具调用、任务移交、护栏 —— Python 与 TypeScript。",
+  "vercel-ai-sdk": "面向智能体应用的流式 UI 原语。React hooks、结构化输出、边缘就绪的传输层。",
+  mastra: "TypeScript 优先的框架。工作流、记忆、RAG、部署 —— 全套电池，完全类型化。",
+  "pydantic-ai": "类型优先的智能体。用 Pydantic 的类型系统做结构化输出、重试与校验。",
+  llamaindex: "RAG 优先的智能体框架。对你的私有数据做检索、索引与智能体式查询。",
+  dspy: "声明式 LLM 编程。像写代码一样组合、训练、优化流水线 —— 研究级。",
+  smolagents: "极简、代码优先的智能体框架。直接写原生运行 Python 代码的智能体，无需编排。",
+}
+const styleZh: Record<string, string> = {
+  Production: "生产级",
+  "Multi-agent": "多智能体",
+  Stateful: "有状态",
+  Streaming: "流式",
+  RAG: "RAG",
+  Typed: "类型化",
+  Lightweight: "轻量",
+  Official: "官方",
+}
 
 /** Tone classes for the brand-mark square on each framework tile. */
 const toneClasses: Record<Framework["tone"], string> = {
@@ -158,20 +195,22 @@ function fmtCount(n: number): string {
 }
 
 /**
- * "Bring your own framework" code snippet rendered into the hero card. Same JSX-brace
- * dodge as the MCP page — string + set:html. The point is to show that an existing
- * LangChain agent runs on Zapvol without rewrites — positioning Zapvol as the
- * framework-agnostic runtime, not a competing framework.
+ * Example agent snippet rendered into the hero card. Same JSX-brace dodge as the MCP
+ * page — string + set:html. Purely illustrative: shows what a tool-using agent looks
+ * like with the Vercel AI SDK. No Zapvol-runtime claim — this is a framework catalog,
+ * not a pitch for Zapvol as a serving layer.
  */
-const adoptHtml = `<span class="text-text-tertiary"># Bring your own framework — no rewrites</span>
-<span class="text-rose-600 dark:text-rose-400">from</span> langchain.agents <span class="text-rose-600 dark:text-rose-400">import</span> AgentExecutor
-<span class="text-rose-600 dark:text-rose-400">from</span> zapvol <span class="text-rose-600 dark:text-rose-400">import</span> serve
+const exampleHtml = `<span class="text-rose-600 dark:text-rose-400">import</span> { generateText, tool } <span class="text-rose-600 dark:text-rose-400">from</span> <span class="text-emerald-600 dark:text-emerald-400">'ai'</span>
+<span class="text-rose-600 dark:text-rose-400">import</span> { anthropic } <span class="text-rose-600 dark:text-rose-400">from</span> <span class="text-emerald-600 dark:text-emerald-400">'@ai-sdk/anthropic'</span>
 
-agent = AgentExecutor(...)
-serve(agent)  <span class="text-text-tertiary"># observable + scalable + billable</span>`
+<span class="text-rose-600 dark:text-rose-400">const</span> { text } = <span class="text-rose-600 dark:text-rose-400">await</span> generateText({
+  model: anthropic(<span class="text-emerald-600 dark:text-emerald-400">'claude-opus-4-8'</span>),
+  tools: { search, browse },
+  prompt: <span class="text-emerald-600 dark:text-emerald-400">'Research and summarize…'</span>,
+})`
 ---
 
-<Layout title="Agents · Zapvol">
+<Layout title="Agents · Zapvol" lang={lang} altHref={altHref}>
   <!-- Hero — amber top-right glow, matching the "framework/foundation" semantic
        (the warm "building block" hue). Right card shows the adoption snippet
        instead of mirroring the catalog-prompt pattern. Color values + dark variant
@@ -183,38 +222,50 @@ serve(agent)  <span class="text-text-tertiary"># observable + scalable + billabl
         <div class="max-w-2xl">
           <span class="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.16em] text-text-tertiary">
             <Icon name="lucide:layers" class="h-3.5 w-3.5" />
-            <span>Framework-agnostic</span>
+            <span>{tr("Framework-agnostic", "框架无关")}</span>
             <span>·</span>
-            <span>Bring your stack</span>
+            <span>{tr("Bring your stack", "沿用你的技术栈")}</span>
           </span>
           <h1 class="mt-4 text-4xl font-extrabold leading-tight tracking-tight text-text-primary sm:text-5xl">
-            Use any agent<br class="hidden sm:block"/> framework
+            {tr("Use any agent", "使用任意")}<br class="hidden sm:block"/> {tr("framework", "智能体框架")}
           </h1>
           <p class="mt-5 max-w-xl text-base leading-relaxed text-text-secondary">
-            <span class="font-semibold text-text-primary">12</span> mainstream frameworks —
-            Python and TypeScript, single-agent and multi-agent. Zapvol's runtime
-            <span class="font-medium text-text-primary">deploys, observes, and scales</span>
-            them all without forcing a rewrite.
+            {zh ? (
+              <Fragment>
+                <span class="font-semibold text-text-primary">12</span> 个主流框架 ——
+                Python 与 TypeScript，单智能体与多智能体。挑一个开始，或
+                <span class="font-medium text-text-primary">浏览全部</span>。
+              </Fragment>
+            ) : (
+              <Fragment>
+                <span class="font-semibold text-text-primary">12</span> mainstream frameworks —
+                Python and TypeScript, single-agent and multi-agent. Pick one to start, or
+                <span class="font-medium text-text-primary">browse them all</span>.
+              </Fragment>
+            )}
           </p>
         </div>
 
-        <!-- Adoption code card — show, don't tell. Drops the catalog/config metaphor
-             in favor of a 5-line snippet that says "your existing agent runs here". -->
+        <!-- Example code card — show, don't tell. A short Vercel AI SDK snippet that
+             illustrates what a tool-using agent looks like; no Zapvol-runtime pitch. -->
         <div class="w-full lg:max-w-sm">
           <div class="rounded-2xl bg-surface-overlay p-5">
             <div class="mb-4 inline-flex items-center gap-2 rounded-md bg-surface px-2.5 py-1 text-xs font-semibold uppercase tracking-[0.1em] text-text-secondary">
-              <Icon name="lucide:package" class="h-3 w-3" />
-              <span>Drop-in adoption</span>
+              <Icon name="lucide:code-2" class="h-3 w-3" />
+              <span>{tr("Example", "代码示例")}</span>
             </div>
             <p class="text-sm leading-relaxed text-text-secondary">
-              Wrap your existing agent with <span class="font-mono text-xs text-text-primary">zapvol.serve</span> —
-              keep your framework, gain a runtime:
+              {zh ? (
+                <Fragment>用 <span class="font-mono text-xs text-text-primary">Vercel AI SDK</span> 几行写出一个会用工具的智能体：</Fragment>
+              ) : (
+                <Fragment>A tool-using agent in a few lines with the <span class="font-mono text-xs text-text-primary">Vercel AI SDK</span>:</Fragment>
+              )}
             </p>
-            <pre id="agent-prompt" class="mt-3 whitespace-pre-wrap [overflow-wrap:anywhere] rounded-lg bg-surface px-3 py-2.5 font-mono text-xs leading-relaxed text-text-primary"><code set:html={adoptHtml}/></pre>
+            <pre id="agent-prompt" class="mt-3 whitespace-pre-wrap [overflow-wrap:anywhere] rounded-lg bg-surface px-3 py-2.5 font-mono text-xs leading-relaxed text-text-primary"><code set:html={exampleHtml}/></pre>
             <button id="copy-prompt" type="button" class="mt-3 inline-flex h-8 items-center gap-1.5 rounded-md px-2 text-xs font-medium text-text-secondary transition-colors hover:bg-surface hover:text-text-primary">
               <Icon name="lucide:copy" class="copy-idle h-3.5 w-3.5" />
               <Icon name="lucide:check" class="copy-done hidden h-3.5 w-3.5 text-emerald-500" />
-              <span class="copy-label">Copy</span>
+              <span class="copy-label">{tr("Copy", "复制")}</span>
             </button>
           </div>
         </div>
@@ -236,7 +287,7 @@ serve(agent)  <span class="text-text-tertiary"># observable + scalable + billabl
         >
           <span class="inline-flex items-center gap-2">
             <Icon name="lucide:arrow-up-down" class="h-3.5 w-3.5 text-text-tertiary" />
-            <span data-sort-label>Recommended</span>
+            <span data-sort-label>{tr("Recommended", "推荐")}</span>
           </span>
           <Icon name="lucide:chevron-down" class="h-3.5 w-3.5 text-text-tertiary transition-transform" data-sort-caret />
         </button>
@@ -267,7 +318,7 @@ serve(agent)  <span class="text-text-tertiary"># observable + scalable + billabl
         <input
           id="agents-search"
           type="text"
-          placeholder="Search frameworks by name, vendor, or language…"
+          placeholder={tr("Search frameworks by name, vendor, or language…", "按名称、厂商或语言搜索框架……")}
           class="h-11 w-full rounded-xl bg-surface-overlay pl-10 pr-16 text-base sm:text-sm text-text-primary placeholder:text-text-tertiary transition-colors focus:bg-surface-raised focus:outline-none"
         />
         <span class="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 rounded-md bg-surface px-1.5 py-0.5 font-mono text-2xs text-text-tertiary">Ctrl K</span>
@@ -278,7 +329,7 @@ serve(agent)  <span class="text-text-tertiary"># observable + scalable + billabl
         class="inline-flex h-11 shrink-0 items-center gap-1.5 rounded-xl bg-surface-overlay px-4 text-sm font-medium text-text-primary transition-colors hover:bg-surface-raised"
       >
         <Icon name="lucide:upload" class="h-3.5 w-3.5" />
-        Submit framework
+        {tr("Submit framework", "提交框架")}
       </a>
     </div>
 
@@ -311,7 +362,7 @@ serve(agent)  <span class="text-text-tertiary"># observable + scalable + billabl
            because choice requires comparing description + languages + stars. -->
       <div>
         <h2 class="mb-4 text-base font-semibold text-text-primary">
-          Mainstream frameworks
+          {tr("Mainstream frameworks", "主流框架")}
           <span data-result-count class="ml-2 font-mono text-xs font-normal tabular-nums text-text-tertiary">{frameworks.length}</span>
         </h2>
 
@@ -347,7 +398,7 @@ serve(agent)  <span class="text-text-tertiary"># observable + scalable + billabl
                 </div>
 
                 <p class="line-clamp-2 text-xs leading-relaxed text-text-secondary">
-                  {fw.desc}
+                  {zh ? descZh[fw.slug] : fw.desc}
                 </p>
 
                 <div class="mt-auto flex flex-wrap items-center gap-1.5 pt-1">
@@ -357,7 +408,7 @@ serve(agent)  <span class="text-text-tertiary"># observable + scalable + billabl
                     </span>
                   ))}
                   <span class="rounded-full bg-surface px-2 py-0.5 text-2xs font-medium text-text-secondary">
-                    {fw.style}
+                    {zh ? styleZh[fw.style] : fw.style}
                   </span>
                   <span class="ml-auto inline-flex items-center gap-1 text-xs text-text-tertiary">
                     <Icon name="lucide:star" class="h-3 w-3" />
@@ -374,14 +425,14 @@ serve(agent)  <span class="text-text-tertiary"># observable + scalable + billabl
           class="hidden flex-col items-center gap-2 py-16 text-center"
         >
           <Icon name="lucide:search-x" class="h-6 w-6 text-text-tertiary" />
-          <p class="text-sm font-medium text-text-primary">No frameworks match</p>
-          <p class="text-xs text-text-tertiary">Try clearing the filter or searching for a different keyword.</p>
+          <p class="text-sm font-medium text-text-primary">{tr("No frameworks match", "没有匹配的框架")}</p>
+          <p class="text-xs text-text-tertiary">{tr("Try clearing the filter or searching for a different keyword.", "试试清除筛选，或换个关键词。")}</p>
           <button
             type="button"
             data-clear-filters
             class="mt-2 inline-flex items-center gap-1 rounded-lg bg-surface-overlay px-3 py-1.5 text-xs font-medium text-text-primary transition-colors hover:bg-surface-raised"
           >
-            Clear filters
+            {tr("Clear filters", "清除筛选")}
           </button>
         </div>
       </div>
@@ -397,7 +448,7 @@ serve(agent)  <span class="text-text-tertiary"># observable + scalable + billabl
     <span class="inline-flex h-5 w-5 items-center justify-center rounded-full bg-surface/15">
       <Icon name="lucide:rocket" class="h-3 w-3" />
     </span>
-    Deploy any agent
+    {tr("Deploy any agent", "部署任意智能体")}
   </a>
 </Layout>
 

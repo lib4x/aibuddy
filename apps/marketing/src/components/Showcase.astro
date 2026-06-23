@@ -1,17 +1,25 @@
 ---
-// Showcase — a slow-motion walkthrough of ONE real template run
-// (the "Scaffold an API squad" from the Templates section above).
-// Four steps instead of four primitives: the reader watches a task unfold,
-// and every step surfaces a different primitive (skills → teams → tools → memory).
+// Showcase — a slow-motion walkthrough of ONE real agent run: a deep-research
+// task ("should we enter the EU market?") run by a lead + three parallel researchers.
+// Four phases instead of four primitives: the reader watches the run unfold,
+// and every phase surfaces a different primitive (skills → teams → tools → memory).
+// The header links out to the full write-up at /docs/{lang}/scenarios/deep-research.
 
 import { Icon } from "astro-icon/components";
 
+interface Props {
+  lang?: "en" | "zh-cn"
+}
+const { lang = "en" } = Astro.props
+const zh = lang === "zh-cn"
+const tr = (en: string, zhText: string): string => (zh ? zhText : en)
+
 // Left-column step selector (icon maps to the primitive featured in that step)
 const steps = [
-  { id: "plan",    icon: "lucide:sparkles",         name: "Plan",    detail: "Load a skill, write a typed todo list" },
-  { id: "spawn",   icon: "lucide:users",     name: "Spawn",   detail: "A lead commissions three members" },
-  { id: "execute", icon: "lucide:square-terminal", name: "Execute", detail: "Parallel tool calls, DAG-ordered" },
-  { id: "deliver", icon: "lucide:package",         name: "Deliver", detail: "Recall a past pattern, open the PR" },
+  { id: "plan",    icon: "lucide:sparkles",        name: tr("Plan", "规划"),    detail: tr("Load a research skill, split into angles", "加载研究 skill，拆解为多个角度") },
+  { id: "spawn",   icon: "lucide:users",           name: tr("Spawn", "组队"),   detail: tr("A lead commissions three researchers", "lead 委派三名 researcher") },
+  { id: "execute", icon: "lucide:square-terminal", name: tr("Execute", "执行"), detail: tr("Parallel searches, findings cross-fed", "并行检索，发现交叉回流") },
+  { id: "deliver", icon: "lucide:package",         name: tr("Deliver", "交付"), detail: tr("Recall a past finding, ship the cited brief", "召回过往发现，交付带引用的简报") },
 ]
 ---
 
@@ -22,42 +30,48 @@ const steps = [
     <!-- Section header -->
     <div class="mx-auto max-w-2xl text-center">
       <p class="mb-3 text-xs font-semibold uppercase tracking-[0.2em] text-text-tertiary">
-        One run, four phases
+        {tr("One run, four phases", "一次运行，四个阶段")}
       </p>
       <h2 class="text-3xl font-extrabold tracking-tight text-text-primary sm:text-4xl">
-        Watch the API squad <span class="text-gradient">actually run</span>
+        {tr("Watch the research squad", "看研究小队")} <span class="text-gradient">{tr("actually run", "真正跑起来")}</span>
       </h2>
       <p class="mx-auto mt-4 max-w-xl text-base leading-relaxed text-text-secondary">
-        Same UI the agent renders in production — stepped through phase by phase.
-        Click a phase to see the message stream and the tools fired at that moment.
+        {tr(
+          "Same UI the agent renders in production — stepped through phase by phase. Click a phase to see the message stream and the tools fired at that moment.",
+          "和智能体在生产环境渲染的同一套界面 —— 按阶段逐步呈现。点击某个阶段，查看那一刻的消息流和触发的工具。",
+        )}
       </p>
+      <a href="/docs?to=scenarios/deep-research" class="showcase-scenario-link mt-5 inline-flex items-center gap-1.5">
+        {tr("Read the full scenario", "读完整场景")}
+        <span aria-hidden="true">→</span>
+      </a>
     </div>
 
     <div class="mt-12 grid grid-cols-1 gap-10 lg:grid-cols-[5fr_7fr] lg:gap-16">
       <!-- Left: run stats + step selector + DAG -->
       <div class="run-left">
         <div class="run-header">
-          <span class="run-header-title">Scaffold an API from a spec</span>
-          <span class="run-header-sub font-mono">task #t_42af · lead + 3 members</span>
+          <span class="run-header-title">{tr("Should we enter the EU market?", "我们该进军欧盟市场吗?")}</span>
+          <span class="run-header-sub font-mono">{tr("task #t_42af · lead + 3 researchers", "task #t_42af · lead + 3 名 researcher")}</span>
         </div>
 
         <!-- Layer 1: run KPIs — 4 orthogonal facts (time · cost · team · env) -->
         <div class="run-kpis mt-4">
           <div class="kpi-cell">
-            <span class="kpi-num">0:47</span>
-            <span class="kpi-label">elapsed</span>
+            <span class="kpi-num">2:18</span>
+            <span class="kpi-label">{tr("elapsed", "已用时")}</span>
           </div>
           <div class="kpi-cell">
-            <span class="kpi-num">$0.14</span>
-            <span class="kpi-label">cost</span>
+            <span class="kpi-num">$0.58</span>
+            <span class="kpi-label">{tr("cost", "成本")}</span>
           </div>
           <div class="kpi-cell">
             <span class="kpi-num">3</span>
-            <span class="kpi-label">members</span>
+            <span class="kpi-label">{tr("members", "成员")}</span>
           </div>
           <div class="kpi-cell">
             <span class="kpi-num">e2b</span>
-            <span class="kpi-label">sandbox</span>
+            <span class="kpi-label">{tr("sandbox", "沙箱")}</span>
           </div>
         </div>
 
@@ -87,8 +101,8 @@ const steps = [
         <!-- Layer 3a: primitives breakdown of the 14 tool calls -->
         <div class="run-primitives mt-6">
           <div class="run-prim-head">
-            <span class="run-prim-title">Primitives</span>
-            <span class="run-prim-total font-mono">14 calls</span>
+            <span class="run-prim-title">{tr("Primitives", "原语")}</span>
+            <span class="run-prim-total font-mono">{tr("16 calls", "16 次调用")}</span>
           </div>
           <div class="run-prim-grid">
             <div class="prim-cell">
@@ -102,7 +116,7 @@ const steps = [
               <span class="prim-icon-wrap">
                 <Icon name="lucide:wrench" class="h-3.5 w-3.5" />
               </span>
-              <span class="prim-count">7</span>
+              <span class="prim-count">9</span>
               <span class="prim-name">Tools</span>
             </div>
             <div class="prim-cell">
@@ -125,13 +139,13 @@ const steps = [
         <!-- Layer 3b: context window gauge -->
         <div class="run-context mt-4">
           <div class="run-ctx-head">
-            <span class="run-ctx-title">Context window</span>
-            <span class="run-ctx-total font-mono">42K / 128K</span>
+            <span class="run-ctx-title">{tr("Context window", "上下文窗口")}</span>
+            <span class="run-ctx-total font-mono">96K / 128K</span>
           </div>
           <div class="run-ctx-bar">
-            <div class="run-ctx-bar-fill" style="width: 33%"></div>
+            <div class="run-ctx-bar-fill" style="width: 75%"></div>
           </div>
-          <div class="run-ctx-note">33% used — compaction hasn't fired yet.</div>
+          <div class="run-ctx-note">{tr("75% used — compaction folded the raw search dumps once.", "已用 75% —— 原始检索结果已被压缩过一次。")}</div>
         </div>
       </div>
 
@@ -146,10 +160,10 @@ const steps = [
               </span>
               <div class="panel-header-title">
                 <span class="primary">phase ①</span>
-                <span class="secondary">· plan</span>
+                <span class="secondary">{tr("· plan", "· 规划")}</span>
               </div>
               <span class="panel-header-meta">
-                <span class="font-mono text-text-tertiary">0:04 elapsed</span>
+                <span class="font-mono text-text-tertiary">{tr("0:06 elapsed", "已用 0:06")}</span>
               </span>
             </div>
 
@@ -157,8 +171,11 @@ const steps = [
               <!-- user turn -->
               <div class="chat-turn turn-user">
                 <div class="user-bubble">
-                  Scaffold a REST API for <span class="font-mono">/api/auth</span> from this OpenAPI spec.
-                  Include migration, tests, and README.
+                  {zh ? (
+                    <Fragment>我们该进军<span class="font-mono">欧盟</span>市场吗?研究市场规模、主要竞争对手和监管风险 —— 每个结论都要给出处。</Fragment>
+                  ) : (
+                    <Fragment>Should we enter the <span class="font-mono">EU</span> market? Research market size, the main competitors, and regulatory risk — cite every claim.</Fragment>
+                  )}
                 </div>
               </div>
 
@@ -168,12 +185,14 @@ const steps = [
                   <details class="turn-reasoning">
                     <summary>
                       <Icon name="lucide:brain" class="h-3.5 w-3.5" />
-                      <span>reasoning</span>
-                      <span class="text-text-tertiary">· 4 thoughts</span>
+                      <span>{tr("reasoning", "推理")}</span>
+                      <span class="text-text-tertiary">{tr("· 4 thoughts", "· 4 条思考")}</span>
                     </summary>
                     <div class="reasoning-inner">
-                      Four independent lanes let the team work in parallel.
-                      Schema first, migration + tests pivot off it, README trails.
+                      {tr(
+                        "Three angles run in parallel, but they cross-feed — a regulatory limit reshapes the market estimate. Synthesis waits on all three.",
+                        "三个角度并行，但彼此交叉影响 —— 一条监管限制会改写市场估算。汇总要等三个角度都回来。",
+                      )}
                     </div>
                   </details>
 
@@ -181,26 +200,26 @@ const steps = [
                   <div class="tool-pill">
                     <Icon name="lucide:sparkles" class="h-3.5 w-3.5 text-accent" />
                     <span class="tool-label"><span class="cat">Skills</span> · <span class="name">view_skill</span></span>
-                    <span class="tool-arg">rest-api</span>
-                    <span class="tool-meta"><span class="dot-ok"></span>loaded · 1,284 tokens</span>
+                    <span class="tool-arg">market-research</span>
+                    <span class="tool-meta"><span class="dot-ok"></span>{tr("loaded · 1,540 tokens", "已加载 · 1,540 tokens")}</span>
                   </div>
 
                   <div class="turn-text">
-                    Four stages — each with an explicit dependency:
+                    {tr("Three angles in parallel, then a synthesis that joins them:", "三个角度并行，再加一个汇总把它们 join 起来：")}
                   </div>
 
                   <!-- tool pill: write_todos + expanded checklist -->
                   <div class="tool-pill">
                     <Icon name="lucide:list-checks" class="h-3.5 w-3.5 text-accent" />
                     <span class="tool-label"><span class="cat">Plan</span> · <span class="name">write_todos</span></span>
-                    <span class="tool-meta">4 items</span>
+                    <span class="tool-meta">{tr("4 items", "4 项")}</span>
                   </div>
 
                   <div class="turn-expand todos-expand">
-                    <div class="todo-row"><span class="todo-box"></span><span class="todo-label">fetch-schema</span><span class="todo-dep">—</span></div>
-                    <div class="todo-row"><span class="todo-box"></span><span class="todo-label">write-migrations</span><span class="todo-dep">after <span class="font-mono">fetch-schema</span></span></div>
-                    <div class="todo-row"><span class="todo-box"></span><span class="todo-label">generate-tests</span><span class="todo-dep">after <span class="font-mono">write-migrations</span></span></div>
-                    <div class="todo-row"><span class="todo-box"></span><span class="todo-label">draft-readme</span><span class="todo-dep">after <span class="font-mono">write-migrations</span></span></div>
+                    <div class="todo-row"><span class="todo-box"></span><span class="todo-label">market-sizing</span><span class="todo-dep">—</span></div>
+                    <div class="todo-row"><span class="todo-box"></span><span class="todo-label">rival-teardown</span><span class="todo-dep">—</span></div>
+                    <div class="todo-row"><span class="todo-box"></span><span class="todo-label">regulatory-risk</span><span class="todo-dep">—</span></div>
+                    <div class="todo-row"><span class="todo-box"></span><span class="todo-label">synthesize-brief</span><span class="todo-dep">{tr("after all 3", "依赖三个角度")}</span></div>
                   </div>
                 </div>
               </div>
@@ -213,18 +232,19 @@ const steps = [
               </div>
               <div class="source-card-body">
                 <div class="source-panel is-active" data-source-panel="plan-skill">
-                  <pre><code><span class="code-keyword">await</span> <span class="code-fn">view_skill</span>(&#123;
-  skill_name: <span class="code-string">'rest-api'</span>,
-  version: <span class="code-string">'&gt;=1.0'</span>,
-  if_missing: <span class="code-string">'skip'</span>,
+                  <pre><code><span class="code-keyword">await</span> <span class="code-fn">view_skill</span>(&#123; name: <span class="code-string">'market-research'</span> &#125;)
+<span class="code-dim">// L3 refs pulled on demand:</span>
+<span class="code-keyword">await</span> <span class="code-fn">view_skill</span>(&#123;
+  name: <span class="code-string">'market-research'</span>,
+  path: <span class="code-string">'references/eu.md'</span>,
 &#125;)</code></pre>
                 </div>
                 <div class="source-panel" data-source-panel="plan-todos">
                   <pre><code><span class="code-keyword">await</span> <span class="code-fn">write_todos</span>(&#123;
   todos: [
-    &#123; id: <span class="code-string">'fetch-schema'</span>,     deps: [] &#125;,
-    &#123; id: <span class="code-string">'write-migrations'</span>, deps: [<span class="code-string">'fetch-schema'</span>] &#125;,
-    <span class="code-dim">// …</span>
+    &#123; id: <span class="code-string">'market-sizing'</span>,    deps: [] &#125;,
+    &#123; id: <span class="code-string">'rival-teardown'</span>,   deps: [] &#125;,
+    &#123; id: <span class="code-string">'synthesize-brief'</span>, deps: [<span class="code-string">'market-sizing'</span>, <span class="code-dim">/* … */</span>] &#125;,
   ],
 &#125;)</code></pre>
                 </div>
@@ -232,8 +252,8 @@ const steps = [
             </div>
 
             <div class="panel-shell-ctas">
-              <a href="/docs?to=agent/load-skill" class="btn-primary">Skills primitive</a>
-              <a href="/docs?to=agent/tools" class="btn-outline">write_todos ref</a>
+              <a href="/docs?to=agent/load-skill" class="btn-primary">{tr("Skills primitive", "Skills 原语")}</a>
+              <a href="/docs?to=agent/write-todos" class="btn-outline">{tr("write_todos ref", "write_todos 参考")}</a>
             </div>
           </div>
         </div>
@@ -247,10 +267,10 @@ const steps = [
               </span>
               <div class="panel-header-title">
                 <span class="primary">phase ②</span>
-                <span class="secondary">· spawn</span>
+                <span class="secondary">{tr("· spawn", "· 组队")}</span>
               </div>
               <span class="panel-header-meta">
-                <span class="font-mono text-text-tertiary">0:11 elapsed</span>
+                <span class="font-mono text-text-tertiary">{tr("0:14 elapsed", "已用 0:14")}</span>
               </span>
             </div>
 
@@ -258,65 +278,67 @@ const steps = [
               <div class="chat-turn turn-agent">
                 <div class="turn-body">
                   <div class="turn-text">
-                    Spawning three members. The DAG handles ordering —
-                    <span class="font-mono text-text-primary">schema-sync</span> ships
-                    first, the rest fan out from it.
+                    {zh ? (
+                      <Fragment>正在派生三名 researcher，每人一个角度。三人并行跑，都回报后由 <span class="font-mono text-text-primary">lead</span> join 成简报。</Fragment>
+                    ) : (
+                      <Fragment>Spawning three researchers, one per angle. All three run in parallel; the <span class="font-mono text-text-primary">lead</span> joins them once each reports.</Fragment>
+                    )}
                   </div>
 
                   <div class="tool-pill">
                     <Icon name="lucide:users" class="h-3.5 w-3.5 text-accent" />
                     <span class="tool-label"><span class="cat">Team</span> · <span class="name">team_create</span></span>
-                    <span class="tool-arg">build_api</span>
-                    <span class="tool-meta">3 members</span>
+                    <span class="tool-arg">eu_market</span>
+                    <span class="tool-meta">{tr("3 researchers", "3 名 researcher")}</span>
                   </div>
 
                   <div class="turn-expand team-expand">
                     <div class="team-lead">
                       <Icon name="lucide:crown" class="h-3.5 w-3.5" />
-                      <span>lead · you</span>
+                      <span>{tr("lead · you", "lead · 你")}</span>
                     </div>
                     <div class="team-members">
                       <div class="team-row m-code">
-                        <Icon name="lucide:code" class="h-3.5 w-3.5 shrink-0" />
+                        <Icon name="lucide:trending-up" class="h-3.5 w-3.5 shrink-0" />
                         <div class="team-row-body">
                           <div class="team-row-top">
-                            <span class="team-name">schema-sync</span>
-                            <span class="team-type">agentType: code</span>
+                            <span class="team-name">market-sizer</span>
+                            <span class="team-type">agentType: research</span>
                           </div>
                           <div class="team-row-sub">
-                            tasks: <span class="font-mono text-text-secondary">fetch-schema</span>
-                            → <span class="font-mono text-text-secondary">write-migrations</span>
+                            {tr("task:", "任务：")} <span class="font-mono text-text-secondary">market-sizing</span>
+                            {tr("· feeds synthesis", "· 汇入 synthesis")}
                           </div>
                         </div>
-                        <span class="team-badge ok"><span class="dot-ok"></span>active</span>
+                        <span class="team-badge ok"><span class="dot-ok"></span>{tr("active", "进行中")}</span>
                       </div>
                       <div class="team-row m-test">
-                        <Icon name="lucide:flask-conical" class="h-3.5 w-3.5 shrink-0" />
+                        <Icon name="lucide:search" class="h-3.5 w-3.5 shrink-0" />
                         <div class="team-row-body">
                           <div class="team-row-top">
-                            <span class="team-name">test-runner</span>
-                            <span class="team-type">agentType: test</span>
+                            <span class="team-name">rival-scout</span>
+                            <span class="team-type">agentType: research</span>
                           </div>
                           <div class="team-row-sub">
-                            task: <span class="font-mono text-text-secondary">generate-tests</span>
-                            · waits on <span class="font-mono">write-migrations</span>
+                            {tr("task:", "任务：")} <span class="font-mono text-text-secondary">rival-teardown</span>
+                            {tr("· feeds synthesis", "· 汇入 synthesis")}
                           </div>
                         </div>
-                        <span class="team-badge idle">blocked</span>
+                        <span class="team-badge ok"><span class="dot-ok"></span>{tr("active", "进行中")}</span>
                       </div>
                       <div class="team-row m-docs">
-                        <Icon name="lucide:book" class="h-3.5 w-3.5 shrink-0" />
+                        <Icon name="lucide:scale" class="h-3.5 w-3.5 shrink-0" />
                         <div class="team-row-body">
                           <div class="team-row-top">
-                            <span class="team-name">doc-writer</span>
-                            <span class="team-type">agentType: docs</span>
+                            <span class="team-name">risk-analyst</span>
+                            <span class="team-type">agentType: research</span>
                           </div>
                           <div class="team-row-sub">
-                            task: <span class="font-mono text-text-secondary">draft-readme</span>
-                            · waits on <span class="font-mono">write-migrations</span>
+                            {tr("task:", "任务：")} <span class="font-mono text-text-secondary">regulatory-risk</span>
+                            {tr("· feeds synthesis", "· 汇入 synthesis")}
                           </div>
                         </div>
-                        <span class="team-badge idle">blocked</span>
+                        <span class="team-badge ok"><span class="dot-ok"></span>{tr("active", "进行中")}</span>
                       </div>
                     </div>
                   </div>
@@ -332,10 +354,10 @@ const steps = [
               <div class="source-card-body">
                 <div class="source-panel is-active" data-source-panel="spawn-call">
                   <pre><code><span class="code-keyword">await</span> <span class="code-fn">team_create</span>(&#123;
-  name: <span class="code-string">'build_api'</span>,
+  name: <span class="code-string">'eu_market'</span>,
   members: [
-    &#123; name: <span class="code-string">'schema-sync'</span>, agentType: <span class="code-string">'code'</span> &#125;,
-    &#123; name: <span class="code-string">'test-runner'</span>, agentType: <span class="code-string">'test'</span> &#125;,
+    &#123; name: <span class="code-string">'market-sizer'</span>, agentType: <span class="code-string">'research'</span> &#125;,
+    &#123; name: <span class="code-string">'rival-scout'</span>,  agentType: <span class="code-string">'research'</span> &#125;,
     <span class="code-dim">// …</span>
   ],
 &#125;)</code></pre>
@@ -343,9 +365,9 @@ const steps = [
                 <div class="source-panel" data-source-panel="spawn-task">
                   <pre><code><span class="code-keyword">await</span> <span class="code-fn">team_task</span>(&#123;
   action: <span class="code-string">'create'</span>,
-  title: <span class="code-string">'fetch-schema'</span>,
-  assignedTo: <span class="code-string">'schema-sync'</span>,
-  description: <span class="code-string">'Parse OpenAPI, emit schema.ts + migration.sql'</span>,
+  title: <span class="code-string">'market-sizing'</span>,
+  assignedTo: <span class="code-string">'market-sizer'</span>,
+  description: <span class="code-string">'Estimate EU TAM/SAM; cite demand signals'</span>,
   dependencies: [],
 &#125;)</code></pre>
                 </div>
@@ -353,8 +375,8 @@ const steps = [
             </div>
 
             <div class="panel-shell-ctas">
-              <a href="/docs?to=agent/agent-team" class="btn-primary">Agent teams</a>
-              <a href="/docs?to=agent/task-orchestration" class="btn-outline">Task DAG</a>
+              <a href="/docs?to=agent/agent-team" class="btn-primary">{tr("Agent teams", "智能体团队")}</a>
+              <a href="/docs?to=agent/task-orchestration" class="btn-outline">{tr("Task DAG", "任务 DAG")}</a>
             </div>
           </div>
         </div>
@@ -368,61 +390,60 @@ const steps = [
               </span>
               <div class="panel-header-title">
                 <span class="primary">phase ③</span>
-                <span class="secondary">· execute</span>
+                <span class="secondary">{tr("· execute", "· 执行")}</span>
               </div>
               <span class="panel-header-meta">
                 <span class="live-pulse"></span>
-                <span class="font-mono text-accent">streaming</span>
+                <span class="font-mono text-accent">{tr("streaming", "流式中")}</span>
               </span>
             </div>
 
             <div class="run-body">
-              <!-- Member-originated turn: schema-sync finishes -->
+              <!-- Member-originated turn: risk-analyst reports + cross-feeds market-sizer -->
               <div class="chat-turn turn-member">
                 <div class="turn-body">
-                  <div class="member-caption">from <span class="font-mono text-text-primary">schema-sync</span> · 19s</div>
+                  <div class="member-caption">{tr("from", "来自")} <span class="font-mono text-text-primary">risk-analyst</span> · 22s</div>
 
                   <div class="tool-pill">
-                    <Icon name="lucide:file-plus" class="h-3.5 w-3.5 text-accent" />
-                    <span class="tool-label"><span class="cat">文件系统</span> · <span class="name">write_file</span></span>
-                    <span class="tool-arg font-mono">migration.sql</span>
-                    <span class="tool-meta">+142</span>
+                    <Icon name="lucide:globe" class="h-3.5 w-3.5 text-accent" />
+                    <span class="tool-label"><span class="cat">{tr("Search", "检索")}</span> · <span class="name">tavily_search</span></span>
+                    <span class="tool-arg font-mono">EU GDPR data residency</span>
+                    <span class="tool-meta">{tr("5 sources", "5 条来源")}</span>
                   </div>
 
-                  <!-- Hero artifact: live file preview -->
+                  <!-- Hero artifact: live findings preview -->
                   <div class="turn-expand file-preview">
                     <div class="file-preview-head">
                       <Icon name="lucide:file-text" class="h-3 w-3" />
-                      <span>migrations/001_auth.sql</span>
-                      <span class="file-preview-badge">+142</span>
+                      <span>findings/risk.md</span>
+                      <span class="file-preview-badge">+64</span>
                     </div>
                     <div class="file-preview-body">
-                      <div><span class="fp-kw">CREATE TABLE</span> users (</div>
-                      <div>  id <span class="fp-kw">UUID PRIMARY KEY</span>,</div>
-                      <div>  email <span class="fp-kw">TEXT UNIQUE NOT NULL</span>,</div>
-                      <div>  password_hash <span class="fp-kw">TEXT NOT NULL</span></div>
-                      <div>);</div>
+                      <div><span class="fp-kw">## Regulatory risk: HIGH</span></div>
+                      <div>- GDPR data residency for EU PII <span class="fp-kw">[1]</span></div>
+                      <div>- VAT registration per member state <span class="fp-kw">[2]</span></div>
+                      <div><span class="fp-dim">[1] eur-lex.europa.eu/eli/reg/2016/679</span></div>
                     </div>
                   </div>
 
                   <div class="tool-pill">
                     <Icon name="lucide:message-circle" class="h-3.5 w-3.5 text-accent" />
                     <span class="tool-label"><span class="cat">Team</span> · <span class="name">team_message</span></span>
-                    <span class="tool-arg">→ test-runner</span>
+                    <span class="tool-arg">→ market-sizer</span>
                   </div>
                 </div>
               </div>
 
-              <!-- Member turn: test-runner picks up -->
+              <!-- Member turn: market-sizer re-scopes on the cross-fed limit -->
               <div class="chat-turn turn-member">
                 <div class="turn-body">
-                  <div class="member-caption">from <span class="font-mono text-text-primary">test-runner</span> · claimed 0.1s ago</div>
+                  <div class="member-caption">{tr("from", "来自")} <span class="font-mono text-text-primary">market-sizer</span> {tr("· got that 0.1s ago", "· 0.1s 前收到")}</div>
 
                   <div class="tool-pill">
                     <Icon name="lucide:file-plus" class="h-3.5 w-3.5 text-accent" />
-                    <span class="tool-label"><span class="cat">文件系统</span> · <span class="name">write_file</span></span>
-                    <span class="tool-arg font-mono">auth.spec.ts</span>
-                    <span class="tool-meta">writing…<span class="caret-blink"></span></span>
+                    <span class="tool-label"><span class="cat">{tr("Filesystem", "文件系统")}</span> · <span class="name">write_file</span></span>
+                    <span class="tool-arg font-mono">findings/market.md</span>
+                    <span class="tool-meta">{tr("re-scoping…", "重算中…")}<span class="caret-blink"></span></span>
                   </div>
                 </div>
               </div>
@@ -430,35 +451,35 @@ const steps = [
 
             <div class="panel-shell-source">
               <div class="source-card-tabs">
-                <button type="button" class="source-card-tab is-active" data-source-tab="exec-bash">execute</button>
+                <button type="button" class="source-card-tab is-active" data-source-tab="exec-search">tavily_search</button>
                 <button type="button" class="source-card-tab" data-source-tab="exec-write">write_file</button>
                 <button type="button" class="source-card-tab" data-source-tab="exec-msg">team_message</button>
               </div>
               <div class="source-card-body">
-                <div class="source-panel is-active" data-source-panel="exec-bash">
-                  <pre><code><span class="code-keyword">const</span> result = <span class="code-keyword">await</span> <span class="code-fn">execute</span>(&#123;
-  command: <span class="code-string">'pnpm prisma generate'</span>,
-  timeout: <span class="code-string">30_000</span>,
+                <div class="source-panel is-active" data-source-panel="exec-search">
+                  <pre><code><span class="code-keyword">const</span> hits = <span class="code-keyword">await</span> <span class="code-fn">tavily_search</span>(&#123;
+  query: <span class="code-string">'EU GDPR data residency SaaS'</span>,
+  searchDepth: <span class="code-string">'advanced'</span>,
 &#125;)</code></pre>
                 </div>
                 <div class="source-panel" data-source-panel="exec-write">
                   <pre><code><span class="code-keyword">await</span> <span class="code-fn">write_file</span>(&#123;
-  path: <span class="code-string">'migrations/001_auth.sql'</span>,
-  content: migration,
+  path: <span class="code-string">'findings/risk.md'</span>,
+  content: notes,
 &#125;)</code></pre>
                 </div>
                 <div class="source-panel" data-source-panel="exec-msg">
                   <pre><code><span class="code-keyword">await</span> <span class="code-fn">team_message</span>(&#123;
-  to: <span class="code-string">'test-runner'</span>,
-  content: <span class="code-string">'schema.ts ready at /tmp/out/schema.ts'</span>,
+  to: <span class="code-string">'market-sizer'</span>,
+  content: <span class="code-string">'GDPR data residency — exclude non-EU-hosted segment'</span>,
 &#125;)</code></pre>
                 </div>
               </div>
             </div>
 
             <div class="panel-shell-ctas">
-              <a href="/docs?to=agent/tools" class="btn-primary">Tool system</a>
-              <a href="/docs?to=agent/sandbox" class="btn-outline">Sandbox providers</a>
+              <a href="/docs?to=agent/tools" class="btn-primary">{tr("Tool system", "工具系统")}</a>
+              <a href="/docs?to=agent/sandbox" class="btn-outline">{tr("Sandbox providers", "沙箱提供方")}</a>
             </div>
           </div>
         </div>
@@ -472,10 +493,10 @@ const steps = [
               </span>
               <div class="panel-header-title">
                 <span class="primary">phase ④</span>
-                <span class="secondary">· deliver</span>
+                <span class="secondary">{tr("· deliver", "· 交付")}</span>
               </div>
               <span class="panel-header-meta">
-                <span class="font-mono text-text-tertiary">0:47 total</span>
+                <span class="font-mono text-text-tertiary">{tr("2:18 total", "共 2:18")}</span>
               </span>
             </div>
 
@@ -486,43 +507,51 @@ const steps = [
                   <div class="tool-pill">
                     <Icon name="lucide:archive" class="h-3.5 w-3.5 text-accent" />
                     <span class="tool-label"><span class="cat">Memory</span> · <span class="name">recall_memory</span></span>
-                    <span class="tool-arg">auth-service pattern</span>
-                    <span class="tool-meta">1 hit</span>
+                    <span class="tool-arg">EU market priors</span>
+                    <span class="tool-meta">{tr("1 hit", "命中 1 条")}</span>
                   </div>
 
                   <div class="turn-expand memory-expand-compact">
-                    <span class="mem-badge">PROJECT</span>
+                    <span class="mem-badge">{tr("PROJECT", "项目")}</span>
                     <span class="mem-body-compact">
-                      Auth endpoints return <span class="font-mono">401 + WWW-Authenticate: Bearer</span> — README must cite the token header.
+                      {zh ? (
+                        <Fragment>欧盟市场简报固定要 <span class="font-mono">go/no-go</span> 结论 + 置信度 —— 每条结论必须可溯源到出处。</Fragment>
+                      ) : (
+                        <Fragment>EU briefs always need a <span class="font-mono">go/no-go</span> verdict + confidence — every claim must trace to a source.</Fragment>
+                      )}
                     </span>
                     <span class="mem-meta-compact font-mono">8× · 3d</span>
                   </div>
 
                   <div class="turn-text">
-                    Pattern applied — opened PR <span class="font-mono text-text-primary">#42</span>:
+                    {zh ? (
+                      <Fragment>已套用该惯例 —— 交付简报 <span class="font-mono text-text-primary">brief.md</span>：</Fragment>
+                    ) : (
+                      <Fragment>Convention applied — delivered <span class="font-mono text-text-primary">brief.md</span>:</Fragment>
+                    )}
                   </div>
 
                   <!-- complete tool pill + deliver card -->
                   <div class="tool-pill tool-pill-hero">
                     <Icon name="lucide:package" class="h-3.5 w-3.5 text-accent" />
                     <span class="tool-label"><span class="name">complete</span></span>
-                    <span class="tool-meta"><span class="dot-ok"></span>delivered</span>
+                    <span class="tool-meta"><span class="dot-ok"></span>{tr("delivered", "已交付")}</span>
                   </div>
 
                   <div class="turn-expand deliver-expand">
                     <div class="deliver-title">
-                      <Icon name="lucide:git-pull-request" class="h-4 w-4" />
-                      <span>PR #42 · Scaffold <span class="font-mono">/api/auth</span></span>
+                      <Icon name="lucide:file-check" class="h-4 w-4" />
+                      <span>{tr("Brief · EU market", "简报 · 欧盟市场")} <span class="font-mono">go / no-go</span></span>
                     </div>
                     <div class="deliver-files">
-                      <div class="deliver-row"><span class="font-mono">migrations/001_auth.sql</span><span class="deliver-diff">+142</span></div>
-                      <div class="deliver-row"><span class="font-mono">tests/auth.spec.ts</span><span class="deliver-diff">+98</span></div>
-                      <div class="deliver-row"><span class="font-mono">docs/auth.md</span><span class="deliver-diff">+37</span></div>
+                      <div class="deliver-row"><span class="font-mono">brief.md</span><span class="deliver-diff">+112</span></div>
+                      <div class="deliver-row"><span class="font-mono">findings/ (3 angles)</span><span class="deliver-diff">+311</span></div>
+                      <div class="deliver-row"><span class="font-mono">sources.md</span><span class="deliver-diff">+24</span></div>
                     </div>
                     <div class="deliver-footer">
-                      <span class="deliver-stat"><span class="dot-ok"></span>12 / 12 tests passing</span>
+                      <span class="deliver-stat"><span class="dot-ok"></span>{tr("23 sources cited", "引用 23 条来源")}</span>
                       <span class="deliver-stat">·</span>
-                      <span class="deliver-stat">47 seconds wall-time</span>
+                      <span class="deliver-stat">{tr("2m 18s wall-time", "2 分 18 秒墙钟时间")}</span>
                     </div>
                   </div>
                 </div>
@@ -538,15 +567,15 @@ const steps = [
                 <div class="source-panel is-active" data-source-panel="deliver-recall">
                   <pre><code><span class="code-keyword">const</span> hits = <span class="code-keyword">await</span> <span class="code-fn">recall_memory</span>(&#123;
   types: [<span class="code-string">'project'</span>],
-  query: <span class="code-string">'auth header convention'</span>,
+  query: <span class="code-string">'EU market brief format'</span>,
   limit: <span class="code-string">3</span>,
 &#125;)</code></pre>
                 </div>
                 <div class="source-panel" data-source-panel="deliver-complete">
                   <pre><code><span class="code-keyword">await</span> <span class="code-fn">complete</span>(&#123;
-  summary: <span class="code-string">'Scaffolded /api/auth · 3 files · 12 tests pass'</span>,
+  summary: <span class="code-string">'EU market: GO (medium) · 23 sources · 3 angles'</span>,
   artifacts: [
-    &#123; kind: <span class="code-string">'pr'</span>, url: <span class="code-string">'github.com/acme/api/pull/42'</span> &#125;,
+    &#123; kind: <span class="code-string">'file'</span>, path: <span class="code-string">'brief.md'</span> &#125;,
   ],
 &#125;)</code></pre>
                 </div>
@@ -554,8 +583,8 @@ const steps = [
             </div>
 
             <div class="panel-shell-ctas">
-              <a href="/docs?to=agent/memory-system" class="btn-primary">Memory primitive</a>
-              <a href="/docs?to=agent/compaction" class="btn-outline">Compaction</a>
+              <a href="/docs?to=agent/memory-system" class="btn-primary">{tr("Memory primitive", "Memory 原语")}</a>
+              <a href="/docs?to=agent/compaction" class="btn-outline">{tr("Compaction", "压缩")}</a>
             </div>
           </div>
         </div>
@@ -579,6 +608,18 @@ const steps = [
   .team-row.m-code > svg { color: var(--m-code); }
   .team-row.m-test > svg { color: var(--m-test); }
   .team-row.m-docs > svg { color: var(--m-docs); }
+
+  /* ── Section-level "read the full scenario" link (under the header copy) ── */
+  .showcase-scenario-link {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--color-accent);
+    text-decoration: none;
+    transition: color 0.2s ease;
+  }
+  .showcase-scenario-link:hover { color: var(--color-accent-hover); }
+  .showcase-scenario-link > span { display: inline-block; transition: transform 0.2s ease; }
+  .showcase-scenario-link:hover > span { transform: translateX(3px); }
 
   /* ── Left-column container ── */
   .run-left {
@@ -1281,6 +1322,7 @@ const steps = [
     color: #c9d1d9;
   }
   .file-preview-body .fp-kw { color: #ff7b72; }
+  .file-preview-body .fp-dim { color: #6e7681; }
 
   /* Compact memory recall — single-row pill so deliver-card stays the hero */
   .memory-expand-compact {

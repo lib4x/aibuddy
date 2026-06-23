@@ -105,14 +105,14 @@ retrieve all logs for one request — across services, across async boundaries.
 
 ### Existing key events (excerpt)
 
-| Event name                                                                                        | Location                          | Business meaning                            |
-| ------------------------------------------------------------------------------------------------- | --------------------------------- | ------------------------------------------- |
-| `task.created` / `task.completed`                                                                 | `apps/server/src/routes/tasks.ts` | Task lifecycle                              |
-| `stream.messages_prepared`                                                                        | `agent-round.ts`                  | buildLoopInput output at round start        |
-| `stream.step_finished`                                                                            | `agent-round.ts` `onStepFinish`   | Per-step usage + cache details              |
-| `cache.breakpoints_placed`                                                                        | `agent-round.ts` `prepareStep`    | Actual Anthropic cache breakpoint positions |
-| `compaction.step_triggered` / `.round_degraded` / `.tools_compacted` / `.llm_summarize_triggered` | `compaction/runner.ts`            | Each of the three compaction tiers firing   |
-| `agent.created`                                                                                   | `create-agent.ts`                 | ToolLoopAgent assembled                     |
+| Event name                                                       | Location                          | Business meaning                            |
+| ---------------------------------------------------------------- | --------------------------------- | ------------------------------------------- |
+| `task.created` / `task.completed`                                | `apps/server/src/routes/tasks.ts` | Task lifecycle                              |
+| `stream.messages_prepared`                                       | `agent-loop.ts`                   | buildTurnInput prefix output at turn start  |
+| `stream.step_finished`                                           | `agent-round.ts` `onStepFinish`   | Per-step usage + cache details              |
+| `cache.breakpoints_placed`                                       | `agent-round.ts` `prepareStep`    | Actual Anthropic cache breakpoint positions |
+| `compaction.step_triggered` / `.applied_stored` / `.unrecovered` | `compaction/v1/runner.ts`         | In-loop step compaction firing              |
+| `agent.created`                                                  | `create-agent.ts`                 | ToolLoopAgent assembled                     |
 
 **When building a Dashboard, treat these events as primary keys.**
 

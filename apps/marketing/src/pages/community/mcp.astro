@@ -2,6 +2,16 @@
 import { Icon } from "astro-icon/components"
 import Layout from "../../layouts/Layout.astro"
 
+// Bilingual: rendered as the EN route directly (no props → lang "en"), and imported
+// by /zh-cn/community/mcp with lang="zh-cn". Server names/authors + code stay English.
+interface Props {
+  lang?: "en" | "zh-cn"
+}
+const { lang = "en" } = Astro.props
+const zh = lang === "zh-cn"
+const tr = (en: string, zhText: string): string => (zh ? zhText : en)
+const altHref = zh ? "/community/mcp" : "/zh-cn/community/mcp"
+
 interface Server {
   slug: string
   name: string
@@ -45,21 +55,21 @@ interface Category {
 }
 
 const categories: Category[] = [
-  { slug: "home",         label: "Home",                icon: "lucide:house",        count: 0,                  },
-  { slug: "all",          label: "All",                 icon: "lucide:layout-grid",  count: 4_832, active: true },
-  { slug: "dev-tools",    label: "Developer Tools",     icon: "lucide:code",         count: 1_240,              },
-  { slug: "databases",    label: "Databases & Data",    icon: "lucide:database",     count: 412,                },
-  { slug: "productivity", label: "Productivity",        icon: "lucide:list-checks",  count: 2_180,              },
-  { slug: "cloud",        label: "Cloud Platforms",     icon: "lucide:cloud",        count: 386,                },
-  { slug: "files",        label: "Files & Storage",     icon: "lucide:folder",       count: 224,                },
-  { slug: "search",       label: "Search & Knowledge",  icon: "lucide:search",       count: 390,                },
+  { slug: "home",         label: tr("Home", "首页"),               icon: "lucide:house",        count: 0,                  },
+  { slug: "all",          label: tr("All", "全部"),                icon: "lucide:layout-grid",  count: 4_832, active: true },
+  { slug: "dev-tools",    label: tr("Developer Tools", "开发者工具"),     icon: "lucide:code",         count: 1_240,              },
+  { slug: "databases",    label: tr("Databases & Data", "数据库与数据"),   icon: "lucide:database",     count: 412,                },
+  { slug: "productivity", label: tr("Productivity", "生产力"),         icon: "lucide:list-checks",  count: 2_180,              },
+  { slug: "cloud",        label: tr("Cloud Platforms", "云平台"),       icon: "lucide:cloud",        count: 386,                },
+  { slug: "files",        label: tr("Files & Storage", "文件与存储"),     icon: "lucide:folder",       count: 224,                },
+  { slug: "search",       label: tr("Search & Knowledge", "搜索与知识"),  icon: "lucide:search",       count: 390,                },
 ]
 
 const sortOptions = [
-  { value: "recommended", label: "Recommended" },
-  { value: "newest",      label: "Newest"      },
-  { value: "popular",     label: "Most popular" },
-  { value: "name",        label: "Name (A-Z)"  },
+  { value: "recommended", label: tr("Recommended", "推荐") },
+  { value: "newest",      label: tr("Newest", "最新") },
+  { value: "popular",     label: tr("Most popular", "最热门") },
+  { value: "name",        label: tr("Name (A-Z)", "名称（A-Z）") },
 ]
 
 /** Tone classes for the brand-mark square on each server tile. */
@@ -96,7 +106,7 @@ const mcpConfigHtml = `{
 }`
 ---
 
-<Layout title="MCP · Zapvol">
+<Layout title="MCP · Zapvol" lang={lang} altHref={altHref}>
   <!-- Hero — sky/cyan top-right glow, matching the cable/wire semantic. Gradient
        in a pointer-events-none absolute layer; section uses `relative overflow-hidden`
        to clip. Color values + dark variant in the <style> block below. -->
@@ -109,17 +119,27 @@ const mcpConfigHtml = `{
             <Icon name="lucide:cable" class="h-3.5 w-3.5" />
             <span>Model Context Protocol</span>
             <span>·</span>
-            <span>Open standard from Anthropic</span>
+            <span>{tr("Open standard from Anthropic", "Anthropic 的开放标准")}</span>
           </span>
           <h1 class="mt-4 text-4xl font-extrabold leading-tight tracking-tight text-text-primary sm:text-5xl">
-            Plug any tool<br class="hidden sm:block"/> into any agent
+            {tr("Plug any tool", "把任意工具")}<br class="hidden sm:block"/> {tr("into any agent", "接入任意智能体")}
           </h1>
           <p class="mt-5 max-w-xl text-base leading-relaxed text-text-secondary">
-            Think <span class="font-semibold text-text-primary">USB-C for AI agents</span> —
-            <span class="font-mono text-sm">MCP</span> is one open protocol that connects
-            every API, database, and SaaS to your agent through the same interface. Browse
-            <span class="font-semibold text-text-primary">4,832</span> ready-to-wire servers;
-            no custom glue per tool, no vendor wrapper.
+            {zh ? (
+              <Fragment>
+                把它想成 <span class="font-semibold text-text-primary">AI 智能体的 USB-C</span> ——
+                <span class="font-mono text-sm">MCP</span> 是一个开放协议，用同一套接口把每个 API、数据库和 SaaS 接到你的智能体上。浏览
+                <span class="font-semibold text-text-primary">4,832</span> 个即插即用的服务器；无需为每个工具写胶水代码，也没有厂商封装。
+              </Fragment>
+            ) : (
+              <Fragment>
+                Think <span class="font-semibold text-text-primary">USB-C for AI agents</span> —
+                <span class="font-mono text-sm">MCP</span> is one open protocol that connects
+                every API, database, and SaaS to your agent through the same interface. Browse
+                <span class="font-semibold text-text-primary">4,832</span> ready-to-wire servers;
+                no custom glue per tool, no vendor wrapper.
+              </Fragment>
+            )}
           </p>
         </div>
 
@@ -131,17 +151,20 @@ const mcpConfigHtml = `{
           <div class="rounded-2xl bg-surface-overlay p-5">
             <div class="mb-4 inline-flex items-center gap-2 rounded-md bg-surface px-2.5 py-1 text-xs font-semibold uppercase tracking-[0.1em] text-text-secondary">
               <Icon name="lucide:terminal" class="h-3 w-3" />
-              <span>Quick install</span>
+              <span>{tr("Quick install", "快速安装")}</span>
             </div>
             <p class="text-sm leading-relaxed text-text-secondary">
-              Drop this into your agent's <span class="font-mono text-xs text-text-primary">mcp.json</span>
-              to wire in a server:
+              {zh ? (
+                <Fragment>把这段放进智能体的 <span class="font-mono text-xs text-text-primary">mcp.json</span>，即可接入一个服务器：</Fragment>
+              ) : (
+                <Fragment>Drop this into your agent's <span class="font-mono text-xs text-text-primary">mcp.json</span> to wire in a server:</Fragment>
+              )}
             </p>
             <pre id="agent-prompt" class="mt-3 whitespace-pre-wrap [overflow-wrap:anywhere] rounded-lg bg-surface px-3 py-2.5 font-mono text-xs leading-relaxed text-text-primary"><code set:html={mcpConfigHtml}/></pre>
             <button id="copy-prompt" type="button" class="mt-3 inline-flex h-8 items-center gap-1.5 rounded-md px-2 text-xs font-medium text-text-secondary transition-colors hover:bg-surface hover:text-text-primary">
               <Icon name="lucide:copy" class="copy-idle h-3.5 w-3.5" />
               <Icon name="lucide:check" class="copy-done hidden h-3.5 w-3.5 text-emerald-500" />
-              <span class="copy-label">Copy config</span>
+              <span class="copy-label">{tr("Copy config", "复制配置")}</span>
             </button>
           </div>
         </div>
@@ -160,35 +183,40 @@ const mcpConfigHtml = `{
         <div>
           <div class="mb-2 inline-flex items-center gap-2 text-xs font-semibold text-text-primary">
             <Icon name="lucide:radio-tower" class="h-3.5 w-3.5 text-text-tertiary" />
-            <span>What it is</span>
+            <span>{tr("What it is", "是什么")}</span>
           </div>
           <p class="text-sm leading-relaxed text-text-secondary">
-            An <span class="font-medium text-text-primary">open protocol</span> released by
-            Anthropic in 2024. Any agent that speaks MCP can talk to any server that speaks
-            MCP — no per-tool SDK.
+            {zh ? (
+              <Fragment>Anthropic 在 2024 年发布的 <span class="font-medium text-text-primary">开放协议</span>。任何会说 MCP 的智能体，都能和任何会说 MCP 的服务器通信 —— 无需为每个工具单独写 SDK。</Fragment>
+            ) : (
+              <Fragment>An <span class="font-medium text-text-primary">open protocol</span> released by Anthropic in 2024. Any agent that speaks MCP can talk to any server that speaks MCP — no per-tool SDK.</Fragment>
+            )}
           </p>
         </div>
         <div>
           <div class="mb-2 inline-flex items-center gap-2 text-xs font-semibold text-text-primary">
             <Icon name="lucide:cable" class="h-3.5 w-3.5 text-text-tertiary" />
-            <span>Why it matters</span>
+            <span>{tr("Why it matters", "为何重要")}</span>
           </div>
           <p class="text-sm leading-relaxed text-text-secondary">
-            One wire fits all. Wire GitHub, Postgres, Slack, Stripe, or your own internal API
-            into your agent through the <span class="font-medium text-text-primary">same
-            interface</span> — switch frameworks without rewriting integrations.
+            {zh ? (
+              <Fragment>一根线通吃。用 <span class="font-medium text-text-primary">同一套接口</span> 把 GitHub、Postgres、Slack、Stripe 或你自己的内部 API 接到智能体上 —— 换框架也不必重写集成。</Fragment>
+            ) : (
+              <Fragment>One wire fits all. Wire GitHub, Postgres, Slack, Stripe, or your own internal API into your agent through the <span class="font-medium text-text-primary">same interface</span> — switch frameworks without rewriting integrations.</Fragment>
+            )}
           </p>
         </div>
         <div>
           <div class="mb-2 inline-flex items-center gap-2 text-xs font-semibold text-text-primary">
             <Icon name="lucide:terminal" class="h-3.5 w-3.5 text-text-tertiary" />
-            <span>How to add one</span>
+            <span>{tr("How to add one", "如何添加")}</span>
           </div>
           <p class="text-sm leading-relaxed text-text-secondary">
-            Drop a JSON entry into your agent's
-            <span class="font-mono text-xs text-text-primary">mcp.json</span> pointing at
-            the server's package. <span class="font-medium text-text-primary">No code
-            changes</span>; restart the agent, the tool shows up.
+            {zh ? (
+              <Fragment>在智能体的 <span class="font-mono text-xs text-text-primary">mcp.json</span> 里加一条指向服务器包的 JSON 条目。<span class="font-medium text-text-primary">无需改代码</span>；重启智能体，工具就出现了。</Fragment>
+            ) : (
+              <Fragment>Drop a JSON entry into your agent's <span class="font-mono text-xs text-text-primary">mcp.json</span> pointing at the server's package. <span class="font-medium text-text-primary">No code changes</span>; restart the agent, the tool shows up.</Fragment>
+            )}
           </p>
         </div>
       </div>
@@ -209,7 +237,7 @@ const mcpConfigHtml = `{
         >
           <span class="inline-flex items-center gap-2">
             <Icon name="lucide:arrow-up-down" class="h-3.5 w-3.5 text-text-tertiary" />
-            <span data-sort-label>Recommended</span>
+            <span data-sort-label>{tr("Recommended", "推荐")}</span>
           </span>
           <Icon name="lucide:chevron-down" class="h-3.5 w-3.5 text-text-tertiary transition-transform" data-sort-caret />
         </button>
@@ -240,7 +268,7 @@ const mcpConfigHtml = `{
         <input
           id="mcp-search"
           type="text"
-          placeholder="Search MCP servers by name, vendor, or capability…"
+          placeholder={tr("Search MCP servers by name, vendor, or capability…", "按名称、厂商或能力搜索 MCP 服务器……")}
           class="h-11 w-full rounded-xl bg-surface-overlay pl-10 pr-16 text-base sm:text-sm text-text-primary placeholder:text-text-tertiary transition-colors focus:bg-surface-raised focus:outline-none"
         />
         <span class="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 rounded-md bg-surface px-1.5 py-0.5 font-mono text-2xs text-text-tertiary">Ctrl K</span>
@@ -251,7 +279,7 @@ const mcpConfigHtml = `{
         class="inline-flex h-11 shrink-0 items-center gap-1.5 rounded-xl bg-surface-overlay px-4 text-sm font-medium text-text-primary transition-colors hover:bg-surface-raised"
       >
         <Icon name="lucide:upload" class="h-3.5 w-3.5" />
-        Submit Server
+        {tr("Submit Server", "提交服务器")}
       </a>
     </div>
 
@@ -282,7 +310,7 @@ const mcpConfigHtml = `{
 
       <div>
         <h2 class="mb-4 text-base font-semibold text-text-primary">
-          Curated servers
+          {tr("Curated servers", "精选服务器")}
           <span data-result-count class="ml-2 font-mono text-xs font-normal tabular-nums text-text-tertiary">{servers.length}</span>
         </h2>
 
@@ -323,14 +351,14 @@ const mcpConfigHtml = `{
           class="hidden flex-col items-center gap-2 py-16 text-center"
         >
           <Icon name="lucide:search-x" class="h-6 w-6 text-text-tertiary" />
-          <p class="text-sm font-medium text-text-primary">No servers match</p>
-          <p class="text-xs text-text-tertiary">Try clearing the filter or searching for a different keyword.</p>
+          <p class="text-sm font-medium text-text-primary">{tr("No servers match", "没有匹配的服务器")}</p>
+          <p class="text-xs text-text-tertiary">{tr("Try clearing the filter or searching for a different keyword.", "试试清除筛选，或换个关键词。")}</p>
           <button
             type="button"
             data-clear-filters
             class="mt-2 inline-flex items-center gap-1 rounded-lg bg-surface-overlay px-3 py-1.5 text-xs font-medium text-text-primary transition-colors hover:bg-surface-raised"
           >
-            Clear filters
+            {tr("Clear filters", "清除筛选")}
           </button>
         </div>
       </div>
@@ -345,7 +373,7 @@ const mcpConfigHtml = `{
     <span class="inline-flex h-5 w-5 items-center justify-center rounded-full bg-surface/15">
       <Icon name="lucide:cable" class="h-3 w-3" />
     </span>
-    Connect a tool
+    {tr("Connect a tool", "接入一个工具")}
   </a>
 </Layout>
 

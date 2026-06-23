@@ -143,7 +143,7 @@ const canonicalUrl = new URL(Astro.url.pathname, Astro.site ?? Astro.url.origin)
     <meta name="twitter:title" content={title} />
     {description && <meta name="twitter:description" content={description} />}
     <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
-    <title>{title} - Zapvol Docs</title>
+    <title>{title} · Zapvol Docs</title>
     <style is:global>
       #toc-list a.toc-active {
         color: var(--color-accent-hover);
@@ -416,28 +416,64 @@ const canonicalUrl = new URL(Astro.url.pathname, Astro.site ?? Astro.url.origin)
                   </svg>
                 </button>
                 <div class="sidebar-items grid transition-[grid-template-rows] duration-200" style="grid-template-rows: 1fr">
-                  <ul class="overflow-hidden space-y-0.5 pt-0.5">
-                    {group.items.map((item) => {
-                      const href = `/docs/${item.slug}`
-                      const isActive = item.slug === currentSlug
-                      return (
-                        <li>
-                          <a
-                            href={href}
-                            aria-current={isActive ? "page" : undefined}
-                            class:list={[
-                              "block rounded-lg px-3 py-1 text-sm leading-snug transition-colors",
-                              isActive
-                                ? "bg-surface-overlay font-semibold text-text-primary"
-                                : "font-medium text-text-secondary hover:bg-surface-overlay hover:text-text-primary"
-                            ]}
-                          >
-                            {item.title}
-                          </a>
-                        </li>
-                      )
-                    })}
-                  </ul>
+                  <div class="overflow-hidden pt-0.5">
+                    {group.subGroups ? (
+                      group.subGroups.map((sg) => (
+                        <div class="mb-1 last:mb-0">
+                          {sg.label && (
+                            <div class="px-3 pb-0.5 pt-2 text-2xs font-semibold uppercase tracking-wider text-text-tertiary/80">
+                              {sg.label}
+                            </div>
+                          )}
+                          <ul class="space-y-0.5">
+                            {sg.items.map((item) => {
+                              const href = `/docs/${item.slug}`
+                              const isActive = item.slug === currentSlug
+                              return (
+                                <li>
+                                  <a
+                                    href={href}
+                                    aria-current={isActive ? "page" : undefined}
+                                    class:list={[
+                                      "block rounded-lg px-3 py-1 text-sm leading-snug transition-colors",
+                                      isActive
+                                        ? "bg-surface-overlay font-semibold text-text-primary"
+                                        : "font-medium text-text-secondary hover:bg-surface-overlay hover:text-text-primary"
+                                    ]}
+                                  >
+                                    {item.title}
+                                  </a>
+                                </li>
+                              )
+                            })}
+                          </ul>
+                        </div>
+                      ))
+                    ) : (
+                      <ul class="space-y-0.5">
+                        {group.items.map((item) => {
+                          const href = `/docs/${item.slug}`
+                          const isActive = item.slug === currentSlug
+                          return (
+                            <li>
+                              <a
+                                href={href}
+                                aria-current={isActive ? "page" : undefined}
+                                class:list={[
+                                  "block rounded-lg px-3 py-1 text-sm leading-snug transition-colors",
+                                  isActive
+                                    ? "bg-surface-overlay font-semibold text-text-primary"
+                                    : "font-medium text-text-secondary hover:bg-surface-overlay hover:text-text-primary"
+                                ]}
+                              >
+                                {item.title}
+                              </a>
+                            </li>
+                          )
+                        })}
+                      </ul>
+                    )}
+                  </div>
                 </div>
               </div>
             )
@@ -638,8 +674,12 @@ const canonicalUrl = new URL(Astro.url.pathname, Astro.site ?? Astro.url.origin)
         </article>
       </main>
 
-      <!-- TOC (right side) -->
-      {tocItems.length > 0 && (
+      <!-- TOC (right side). When the page has headings, render the table of
+           contents. When it doesn't (e.g. the hub / homepage, which passes
+           headings=[]), still reserve the same w-64 column so <main> keeps the
+           identical width on every docs route — otherwise flex-1 lets the
+           centered content drift far from the sidebar on TOC-less pages. -->
+      {tocItems.length > 0 ? (
         <aside class="sticky top-14 hidden h-[calc(100vh-3.5rem)] w-64 shrink-0 overflow-y-auto overscroll-contain p-6 xl:block toc-scrollbar">
           <h4 class="mb-3 text-xs font-semibold uppercase tracking-wider text-text-tertiary">
             {lang === 'zh-cn' ? '本页目录' : 'On this page'}
@@ -662,6 +702,8 @@ const canonicalUrl = new URL(Astro.url.pathname, Astro.site ?? Astro.url.origin)
             ))}
           </ul>
         </aside>
+      ) : (
+        <div class="hidden w-64 shrink-0 xl:block" aria-hidden="true"></div>
       )}
     </div>
 

@@ -3,24 +3,31 @@ import { Icon } from "astro-icon/components";
 
 // "Ship Anywhere" — the operational half of the page.
 // Left column: surfaces the user sees. Right column: sandboxes where tools run.
+interface Props {
+  lang?: "en" | "zh-cn"
+}
+const { lang = "en" } = Astro.props
+const zh = lang === "zh-cn"
+const tr = (en: string, zhText: string): string => (zh ? zhText : en)
+
 const surfaces = [
   {
     icon: "lucide:globe",
-    name: "Web app",
+    name: tr("Web app", "Web 应用"),
     stack: "Hono + React 19",
-    detail: "PostgreSQL-backed, streaming SSE, resumable mid-run.",
+    detail: tr("PostgreSQL-backed, streaming SSE, resumable mid-run.", "PostgreSQL 支撑，SSE 流式，运行中可恢复。"),
   },
   {
     icon: "lucide:monitor",
-    name: "Desktop app",
+    name: tr("Desktop app", "桌面应用"),
     stack: "Electron + SQLite",
-    detail: "Local-first, keys encrypted via safeStorage, offline-capable.",
+    detail: tr("Local-first, keys encrypted via safeStorage, offline-capable.", "本地优先，密钥经 safeStorage 加密，可离线使用。"),
   },
   {
     icon: "lucide:puzzle",
-    name: "Chrome extension",
+    name: tr("Chrome extension", "Chrome 扩展"),
     stack: "MV3 + WXT",
-    detail: "BUA drives your already-logged-in browser via CDP.",
+    detail: tr("BUA drives your already-logged-in browser via CDP.", "BUA 通过 CDP 驱动你已登录的浏览器。"),
   },
 ]
 
@@ -28,20 +35,20 @@ const sandboxes = [
   {
     icon: "lucide:square-terminal",
     name: "Node",
-    stack: "local dev",
-    detail: "Zero-setup loop — tools run in-process for fastest iteration.",
+    stack: tr("local dev", "本地开发"),
+    detail: tr("Zero-setup loop — tools run in-process for fastest iteration.", "零配置循环 —— 工具在进程内运行，迭代最快。"),
   },
   {
     icon: "lucide:cloud",
     name: "Daytona",
-    stack: "managed VM",
-    detail: "Persistent Linux workspace per task, stateful across rounds.",
+    stack: tr("managed VM", "托管 VM"),
+    detail: tr("Persistent Linux workspace per task, stateful across rounds.", "每个任务一个持久 Linux 工作区，跨轮次保持状态。"),
   },
   {
     icon: "lucide:zap",
     name: "E2B",
     stack: "firecracker",
-    detail: "Fresh micro-VM per task, ~200ms cold start, ephemeral.",
+    detail: tr("Fresh micro-VM per task, ~200ms cold start, ephemeral.", "每个任务一个全新微型 VM，约 200ms 冷启动，用完即弃。"),
   },
 ]
 ---
@@ -52,14 +59,16 @@ const sandboxes = [
   <div class="relative mx-auto max-w-[1200px] px-6 py-24 sm:py-32">
     <div class="mx-auto max-w-2xl text-center">
       <p class="mb-3 text-xs font-semibold uppercase tracking-[0.2em] text-text-tertiary">
-        Ship anywhere
+        {tr("Ship anywhere", "随处部署")}
       </p>
       <h2 class="text-3xl font-extrabold tracking-tight text-text-primary sm:text-4xl">
-        One codebase, <span class="text-gradient">everywhere the work happens</span>
+        {tr("One codebase,", "同一套代码，")} <span class="text-gradient">{tr("everywhere the work happens", "工作发生在哪就部署到哪")}</span>
       </h2>
       <p class="mt-4 text-base leading-relaxed text-text-secondary">
-        Same agent behavior across three surfaces and three sandbox providers.
-        The only thing that changes is where data lives and where tools run.
+        {tr(
+          "Same agent behavior across three surfaces and three sandbox providers. The only thing that changes is where data lives and where tools run.",
+          "三种界面、三种沙箱提供方，智能体行为完全一致。唯一变化的是数据存在哪、工具在哪运行。",
+        )}
       </p>
     </div>
 
@@ -68,8 +77,8 @@ const sandboxes = [
       <div>
         <div class="ship-col-head">
           <span class="ship-col-marker">①</span>
-          <span class="ship-col-eyebrow">Surfaces</span>
-          <span class="ship-col-sub">where the user meets the agent</span>
+          <span class="ship-col-eyebrow">{tr("Surfaces", "界面")}</span>
+          <span class="ship-col-sub">{tr("where the user meets the agent", "用户与智能体相遇的地方")}</span>
         </div>
 
         <div class="mt-5 space-y-3">
@@ -96,8 +105,8 @@ const sandboxes = [
       <div>
         <div class="ship-col-head">
           <span class="ship-col-marker">②</span>
-          <span class="ship-col-eyebrow">Sandboxes</span>
-          <span class="ship-col-sub">where the tools actually run</span>
+          <span class="ship-col-eyebrow">{tr("Sandboxes", "沙箱")}</span>
+          <span class="ship-col-sub">{tr("where the tools actually run", "工具真正运行的地方")}</span>
         </div>
 
         <div class="mt-5 space-y-3">
@@ -125,8 +134,17 @@ const sandboxes = [
     <div class="mx-auto mt-12 flex max-w-2xl items-center gap-3 rounded-xl border border-border-subtle bg-surface-overlay/40 px-5 py-4 text-sm">
       <Icon name="lucide:shuffle" class="h-4 w-4 shrink-0 text-accent" />
       <span class="text-text-secondary">
-        <span class="font-semibold text-text-primary">Dependency-inverted</span> —
-        swap a sandbox provider without touching agent code. Capability-gated tools hide what a sandbox can't do.
+        {zh ? (
+          <Fragment>
+            <span class="font-semibold text-text-primary">依赖倒置</span> ——
+            更换沙箱提供方无需改动智能体代码。按能力门控的工具会隐藏沙箱做不到的事。
+          </Fragment>
+        ) : (
+          <Fragment>
+            <span class="font-semibold text-text-primary">Dependency-inverted</span> —
+            swap a sandbox provider without touching agent code. Capability-gated tools hide what a sandbox can't do.
+          </Fragment>
+        )}
       </span>
     </div>
   </div>

@@ -1,0 +1,30 @@
+---
+// Sign-up is a pure hand-off to the web app's real /signup. The marketing site (static Astro,
+// @zapvol/common only) cannot run better-auth, and the app stores its JWT in localStorage keyed
+// to the app origin — so a session created here would never reach app.zapvol.com. We keep the
+// /sign-up route (all marketing CTAs point at it) but it just redirects; the real form,
+// validation, and OAuth all live in the app. See chat decision 2026-06-23.
+const APP_URL =
+  import.meta.env.PUBLIC_APP_URL ??
+  (import.meta.env.DEV ? "http://localhost:8000" : "https://app.zapvol.com")
+const target = `${APP_URL}/signup`
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Redirecting…</title>
+    <meta name="robots" content="noindex" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=5" />
+    <link rel="alternate icon" href="/favicon.ico?v=5" />
+    <link rel="canonical" href={target} />
+    <script is:inline define:vars={{ target }}>
+      location.replace(target);
+    </script>
+    <meta http-equiv="refresh" content={`0; url=${target}`} />
+  </head>
+  <body>
+    <p>Redirecting to <a href={target}>sign up</a>…</p>
+  </body>
+</html>

@@ -1,6 +1,6 @@
 ---
 title: 场景总览
-description: HR operator 视角的四个 Zapvol 标杆场景 —— 从一封简历筛选到六周寻访，展示 task 和 team 在真实工作里如何落地
+description: 五个 Zapvol 标杆场景 —— 四个 HR operator 案例加一个跨角色深度研究 —— 展示 task 和 team 在真实工作里如何落地，从一封简历筛选到一份带引用的市场简报
 lang: zh-cn
 order: 0
 ---
@@ -8,10 +8,10 @@ order: 0
 ## 概念章节给框架，这里给案例
 
 [委派模式](../concepts/delegation-patterns)给出 `task` vs `team`
-的**抽象决策框架**(两个问题、模糊地带规则)。本章节给出**这个框架在 HR operator 真实工作里的四个标杆案例**
-—— 每个案例完整地走一遍触发、意图、工具选择、失败模式、设计启示。
+的**抽象决策框架**(两个问题、模糊地带规则)。本章节给出**这个框架在真实 operator 工作里的五个标杆案例**
+—— 前四个落在 HR operator，第五个（深度研究）落在任何要做决策的 operator —— 每个案例完整地走一遍触发、意图、工具选择、失败模式、设计启示。
 
-四个场景一起，覆盖了 Zapvol 当前面向 HR operator 的产品边界。它们也是
+前四个场景覆盖了 Zapvol 当前面向 HR operator 的产品边界；第五个深度研究是第一个跨角色案例。它们也是
 [Agent Team 架构](../concepts/agent-team)那套协调模型(mailbox / idle member / 依赖图)在具体工作上的落点。
 
 读理论的可以从 [概念章节](../concepts/delegation-patterns)
@@ -19,7 +19,7 @@ order: 0
 
 ---
 
-## 四个场景一句话索引
+## 五个场景一句话索引
 
 | #   | 场景                                   | 工具   | 决定性属性                         |
 | --- | -------------------------------------- | ------ | ---------------------------------- |
@@ -27,6 +27,7 @@ order: 0
 | 2   | [多角度笔试评估](./multi-angle-review) | `task` | Worker 之间独立性本身就是交付物    |
 | 3   | [六周寻访](./long-range-sourcing)      | `team` | 操作员会话生命周期 < 工作时长      |
 | 4   | [5 人入职批次](./onboarding-batch)     | `team` | 跨阶段依赖，操作员从执行者变监督者 |
+| 5   | [深度研究简报](./deep-research)         | `team` | 交付物是需要对齐的 join，不是各自独立的备忘 |
 
 ---
 
@@ -66,7 +67,7 @@ worker 独立(问题 2 说 task)。时长约 30 分钟——operator 可以等�
 
 ## 这些场景未来怎么演化
 
-四个场景定型当前 HR 域。未来 Zapvol 扩展到其他 operator 角色(销售 SDR、客服 CSM、运营 OPS)，场景会扩展但**两条边界判断不变**
+前四个场景定型当前 HR 域；深度研究（场景 5）是第一个走出 HR 的。未来 Zapvol 扩展到其他 operator 角色(销售 SDR、客服 CSM、运营 OPS)，场景会扩展但**两条边界判断不变**
 —— task / team 的分水岭是工作形状，不是行业。
 
 新场景文档落到本章节即可，边界判断逻辑继续引用 [委派模式](../concepts/delegation-patterns)。

@@ -4,35 +4,57 @@ import { Icon } from "astro-icon/components";
 // The agent's workflow protocol, as defined in main-prompt.ts:
 //   Assess → [Clarify] → [Plan] → Execute → Deliver
 // Clarify and Plan are conditional — entered only when triage rules demand.
+interface Props {
+  lang?: "en" | "zh-cn"
+}
+const { lang = "en" } = Astro.props
+const zh = lang === "zh-cn"
+const tr = (en: string, zhText: string): string => (zh ? zhText : en)
+
 const steps = [
   {
-    title: 'Assess',
-    desc: 'Triage against P0-P3 policies — direct answer, confirmation required, clarification needed, or plan first.',
-    icon: 'lucide:scale',
+    title: tr("Assess", "评估"),
+    desc: tr(
+      "Triage against P0-P3 policies — direct answer, confirmation required, clarification needed, or plan first.",
+      "对照 P0–P3 策略分流 —— 直接回答、需要确认、需要澄清，或先规划。",
+    ),
+    icon: "lucide:scale",
     optional: false,
   },
   {
-    title: 'Clarify',
-    desc: 'When context, goal, or constraints materially affect the outcome, ask the user before acting.',
-    icon: 'lucide:circle-help',
+    title: tr("Clarify", "澄清"),
+    desc: tr(
+      "When context, goal, or constraints materially affect the outcome, ask the user before acting.",
+      "当上下文、目标或约束会实质影响结果时，先问用户再行动。",
+    ),
+    icon: "lucide:circle-help",
     optional: true,
   },
   {
-    title: 'Plan',
-    desc: 'Emit an explicit todo list — execution stages only, each with verifiable output and a delivery spec.',
-    icon: 'lucide:list-checks',
+    title: tr("Plan", "规划"),
+    desc: tr(
+      "Emit an explicit todo list — execution stages only, each with verifiable output and a delivery spec.",
+      "产出一份明确的待办清单 —— 只列执行阶段，每项都有可验证的产出和交付规格。",
+    ),
+    icon: "lucide:list-checks",
     optional: true,
   },
   {
-    title: 'Execute',
-    desc: 'Run stages linearly, parallelize independent tool calls when safe, recover from errors openly.',
-    icon: 'lucide:circle-play',
+    title: tr("Execute", "执行"),
+    desc: tr(
+      "Run stages linearly, parallelize independent tool calls when safe, recover from errors openly.",
+      "线性推进各阶段，安全时并行独立的工具调用，出错时坦诚恢复。",
+    ),
+    icon: "lucide:circle-play",
     optional: false,
   },
   {
-    title: 'Deliver',
-    desc: 'Synthesize outputs, verify against the delivery spec, return a direct response or persisted files.',
-    icon: 'lucide:send',
+    title: tr("Deliver", "交付"),
+    desc: tr(
+      "Synthesize outputs, verify against the delivery spec, return a direct response or persisted files.",
+      "综合输出、对照交付规格验证，返回直接回答或落盘文件。",
+    ),
+    icon: "lucide:send",
     optional: false,
   },
 ]
@@ -44,14 +66,16 @@ const steps = [
   <div class="relative mx-auto max-w-[1200px] px-6 py-24 sm:py-32">
     <div class="text-center">
       <p class="mb-3 text-xs font-semibold uppercase tracking-[0.2em] text-text-tertiary">
-        How it works
+        {tr("How it works", "工作原理")}
       </p>
       <h2 class="text-3xl font-extrabold tracking-tight text-text-primary sm:text-4xl">
-        Autonomous by default, <span class="text-gradient">shaped by protocol</span>
+        {tr("Autonomous by default,", "默认自主，")} <span class="text-gradient">{tr("shaped by protocol", "由协议塑形")}</span>
       </h2>
       <p class="mx-auto mt-4 max-w-xl text-text-secondary">
-        The same protocol — from a one-line answer to a multi-file refactor.
-        Clarify and Plan activate only when Assess flags them as needed.
+        {tr(
+          "The same protocol — from a one-line answer to a multi-file refactor. Clarify and Plan activate only when Assess flags them as needed.",
+          "同一套协议 —— 从一行回答到跨文件重构。澄清与规划只在评估判定需要时才启用。",
+        )}
       </p>
     </div>
 
@@ -75,7 +99,7 @@ const steps = [
               <div class="timeline-title">
                 <h3 class="text-base font-bold text-text-primary">{step.title}</h3>
                 {step.optional && (
-                  <span class="font-mono text-2xs text-text-tertiary">optional</span>
+                  <span class="font-mono text-2xs text-text-tertiary">{tr("optional", "可选")}</span>
                 )}
               </div>
               <p class="mt-1 text-sm leading-relaxed text-text-secondary">
