@@ -119,6 +119,30 @@ packages/app/src/
 | Browser-bridge protocol       | `@zapvol/common/schemas/browser-bridge.ts` | Zod schemas + types shared by extension and server/desktop                                      |
 | Documentation (Markdown)      | `apps/marketing/src/content/docs/`         | Rendered on marketing site, i18n supported                                                      |
 
+### Keep Code-Coupled Docs in Sync (anti-rot)
+
+Some docs **describe live code** and rot when that code's behavior changes. The docs live with the marketing site
+(not next to the code), so this rule is the agreed mitigation: when you materially change behavior in a mapped code
+area, update the matching doc **in the same session**, **both `en` and `zh-cn`**.
+
+`…/docs/` below = `apps/marketing/src/content/docs/` today (becomes `zapvol-marketing/src/content/docs/` once the
+marketing site is split out).
+
+| Code area (behavior change)                                                                                            | Doc to update (both langs)                                   |
+| ---------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------ |
+| `packages/backend/src/agent/**` — engine, compaction, tools, subagents, prompts, memory, sandbox, streaming, task loop | `…/docs/{en,zh-cn}/agent/**`                                 |
+| `apps/bua/**`, `@zapvol/common/schemas/browser-bridge.ts`, `browser.tool.ts`                                           | `…/docs/{en,zh-cn}/bua/**`                                   |
+| auth wiring (better-auth, sessions, JWT)                                                                                | `…/docs/{en,zh-cn}/platform/auth.md`                         |
+| dev / deploy / env / ops scripts                                                                                       | `…/docs/{en,zh-cn}/operations/{local-dev,production-deployment}.md` |
+
+**Scope — only doc-visible behavior/interface changes**: new/removed tools, changed schemas, renamed config keys,
+altered lifecycle, new error codes. Pure refactors and renames with no doc-visible effect do NOT trigger this. The
+conceptual / product docs (economics, growth, metrics, pricing, playbooks, concepts, harness-engineering,
+context-engineering, claude-code, agent-skills, scenarios) are NOT code-coupled — don't touch them from code changes.
+
+**Cross-repo caveat**: after the split, this only fires when the marketing repo is checked out alongside the code
+(co-located workspace). If the docs aren't in the working tree, state in your summary that a doc update is owed.
+
 ### Documentation Conventions
 
 All project documentation (architecture guides, design docs, technical references) goes in
