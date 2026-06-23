@@ -37,6 +37,7 @@
     "@tailwindcss/vite": "^4.2.2",
     "pagefind": "^1.5.2",
     "png-to-ico": "^3.0.1",
-    "tailwindcss": "^4.2.2"
+    "tailwindcss": "^4.2.2",
+    "vite": "^7.3.2"
   }
 }

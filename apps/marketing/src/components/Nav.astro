@@ -2,7 +2,33 @@
 import { Icon } from "astro-icon/components"
 import LocalIcon from "./Icon.astro"
 
+interface Props {
+  lang?: "en" | "zh-cn"
+  altHref?: string
+}
+const { lang = "en", altHref } = Astro.props
+
+// Language switcher target. Pages with a real translation pass `altHref` (their exact
+// counterpart). Pages not yet translated fall back to the other locale's home, so the
+// switcher is always present and never 404s.
+const switchHref = altHref ?? (lang === "zh-cn" ? "/" : "/zh-cn/")
+// Language the switcher targets. Written to the `pref-lang` cookie on click so the
+// root edge middleware (functions/_middleware.ts) stops auto-detecting Accept-Language
+// and honors the user's explicit choice on subsequent bare-root "/" visits.
+const switchToLang = lang === "zh-cn" ? "en" : "zh-cn"
+
 const pathname = Astro.url.pathname
+
+// Inline translation helper — `tr(en, zh)`. The marketing nav is small enough that a
+// per-string dict file isn't worth it; co-locating both languages keeps it readable.
+const tr = (en: string, zh: string): string => (lang === "zh-cn" ? zh : en)
+// Locale-aware path for pages that HAVE a Chinese version (currently products). English
+// stays un-prefixed; zh gets the `/zh-cn` prefix. Links without a zh page keep en paths.
+const lp = (path: string): string => (lang === "zh-cn" ? `/zh-cn${path}` : path)
+// Home + Docs both have Chinese versions (docs live at /docs/zh-cn), so they're
+// locale-aware. Pricing / About / Community have no zh page yet → keep English.
+const homeHref = lang === "zh-cn" ? "/zh-cn/" : "/"
+const docsHref = lang === "zh-cn" ? "/docs/zh-cn" : "/docs"
 
 interface DropdownItem {
   label: string
@@ -55,56 +81,59 @@ interface TopMenu {
 }
 
 const productsMenu: TopMenu = {
-  label: "Products",
+  label: tr("Products", "产品"),
   pathPrefix: "/products",
   groups: [
     {
-      title: "Apps",
+      title: tr("Apps", "应用"),
       items: [
         {
-          label: "Web",
-          href: "/products/web",
-          desc: "Run agents in your browser",
+          label: tr("Web", "Web 应用"),
+          href: lp("/products/web"),
+          desc: tr("Run agents in your browser", "在浏览器里运行智能体"),
           icon: "lucide:globe",
         },
         {
-          label: "Desktop",
-          href: "/products/desktop",
-          desc: "Native app with local sandbox",
+          label: tr("Desktop", "桌面应用"),
+          href: lp("/products/desktop"),
+          desc: tr("Native app with local sandbox", "本地沙箱的原生应用"),
           icon: "lucide:monitor",
         },
       ],
     },
     {
-      title: "Capabilities",
+      title: tr("Capabilities", "能力"),
       items: [
         {
-          label: "Browser Agent",
-          href: "/products/bua",
-          desc: "Borrow your logged-in Chrome",
+          label: tr("Browser Agent", "浏览器智能体"),
+          href: lp("/products/bua"),
+          desc: tr("Borrow your logged-in Chrome", "借用你已登录的 Chrome"),
           icon: "lucide:mouse-pointer-click",
         },
         {
-          label: "Schedule",
-          href: "/products/schedule",
-          desc: "Cron-driven autonomous runs",
+          label: tr("Schedule", "定时任务"),
+          href: lp("/products/schedule"),
+          desc: tr("Cron-driven autonomous runs", "Cron 驱动的自主运行"),
           icon: "lucide:clock",
         },
       ],
     },
   ],
   featured: {
-    eyebrow: "Try it free",
-    title: "Run your first agent",
-    desc: "No credit card. Start with the Web app and migrate to Desktop later — your data stays portable.",
-    cta: "Get started",
+    eyebrow: tr("Try it free", "免费试用"),
+    title: tr("Run your first agent", "运行你的第一个智能体"),
+    desc: tr(
+      "No credit card. Start with the Web app and migrate to Desktop later — your data stays portable.",
+      "无需信用卡。先从 Web 应用开始，之后可迁移到桌面端 —— 数据始终可携带。",
+    ),
+    cta: tr("Get started", "开始使用"),
     href: "/sign-up",
     illustration: "products",
   },
 }
 
 const communityMenu: TopMenu = {
-  label: "Community",
+  label: tr("Community", "社区"),
   pathPrefix: "/community",
   groups: [
     {
@@ -114,30 +143,33 @@ const communityMenu: TopMenu = {
       items: [
         {
           label: "Agents",
-          href: "/community/agents",
-          desc: "Drop-in agents, MIT-licensed. Fork and ship.",
+          href: lp("/community/agents"),
+          desc: tr("Drop-in agents, MIT-licensed. Fork and ship.", "开箱即用的智能体，MIT 许可，fork 即可上线。"),
           icon: "lucide:bot",
         },
         {
-          label: "MCP Servers",
-          href: "/community/mcp",
-          desc: "Connect to your tools and APIs via MCP.",
+          label: tr("MCP Servers", "MCP 服务器"),
+          href: lp("/community/mcp"),
+          desc: tr("Connect to your tools and APIs via MCP.", "通过 MCP 连接你的工具与 API。"),
           icon: "lucide:cable",
         },
         {
           label: "Skills",
-          href: "/community/skills",
-          desc: "SKILL.md capability bundles, one-click install.",
+          href: lp("/community/skills"),
+          desc: tr("SKILL.md capability bundles, one-click install.", "SKILL.md 能力包，一键安装。"),
           icon: "lucide:puzzle",
         },
       ],
     },
   ],
   featured: {
-    eyebrow: "Contribute",
-    title: "Build for the community",
-    desc: "Open-source your agent, MCP server, or skill bundle. MIT by default, reuse what's already there.",
-    cta: "Submit yours",
+    eyebrow: tr("Contribute", "参与贡献"),
+    title: tr("Build for the community", "为社区构建"),
+    desc: tr(
+      "Open-source your agent, MCP server, or skill bundle. MIT by default, reuse what's already there.",
+      "开源你的智能体、MCP 服务器或 skill 包。默认 MIT，复用已有成果。",
+    ),
+    cta: tr("Submit yours", "提交你的作品"),
     href: "/community/contribute",
     illustration: "agents",
   },
@@ -170,7 +202,7 @@ function isActive(href: string): boolean {
          brand presence is a marketing-nav baseline; icon-only loses recognition. Wordmark uses
          text-base font-semibold tracking-tight to read as identity, not as a nav link. -->
     <a
-      href="/"
+      href={homeHref}
       class="flex shrink-0 items-center gap-2 text-text-primary"
       aria-label="Zapvol home"
     >
@@ -347,7 +379,9 @@ function isActive(href: string): boolean {
 
       <li>
         <a
-          href="/docs"
+          href={docsHref}
+          target="_blank"
+          rel="noopener noreferrer"
           class:list={[
             "rounded-lg px-2.5 py-1.5 text-sm font-medium transition-colors",
             isActive("/docs")
@@ -355,13 +389,13 @@ function isActive(href: string): boolean {
               : "text-text-secondary hover:text-text-primary"
           ]}
         >
-          Docs
+          {tr("Docs", "文档")}
         </a>
       </li>
 
       <li>
         <a
-          href="/pricing"
+          href={lp("/pricing")}
           class:list={[
             "rounded-lg px-2.5 py-1.5 text-sm font-medium transition-colors",
             isActive("/pricing")
@@ -369,13 +403,13 @@ function isActive(href: string): boolean {
               : "text-text-secondary hover:text-text-primary"
           ]}
         >
-          Pricing
+          {tr("Pricing", "定价")}
         </a>
       </li>
 
       <li>
         <a
-          href="/about"
+          href={lp("/about")}
           class:list={[
             "rounded-lg px-2.5 py-1.5 text-sm font-medium transition-colors",
             isActive("/about")
@@ -383,7 +417,7 @@ function isActive(href: string): boolean {
               : "text-text-secondary hover:text-text-primary"
           ]}
         >
-          About us
+          {tr("About us", "关于我们")}
         </a>
       </li>
     </ul>
@@ -398,10 +432,23 @@ function isActive(href: string): boolean {
         href="https://github.com/zapvol/zapvol"
         target="_blank"
         rel="noopener noreferrer"
-        aria-label="GitHub repository"
+        aria-label={tr("GitHub repository", "GitHub 仓库")}
         class="hidden h-9 w-9 items-center justify-center rounded-full text-text-secondary transition-colors hover:bg-surface-overlay hover:text-text-primary md:inline-flex"
       >
         <LocalIcon name="brand/github" size={16} />
+      </a>
+
+      {/* Language switcher — icon-only, matching the docs site (lucide:languages) and the
+          adjacent GitHub / theme icon buttons. Always present: translated pages jump to their
+          exact counterpart; untranslated pages fall back to the other locale's home. */}
+      <a
+        href={switchHref}
+        data-lang-switch={switchToLang}
+        aria-label={tr("Switch to Chinese", "切换为 English")}
+        title={tr("Switch to Chinese", "切换为 English")}
+        class="hidden h-9 w-9 items-center justify-center rounded-full text-text-secondary transition-colors hover:bg-surface-overlay hover:text-text-primary md:inline-flex"
+      >
+        <Icon name="lucide:languages" class="h-4 w-4" />
       </a>
 
       <button
@@ -420,7 +467,7 @@ function isActive(href: string): boolean {
         href="/sign-up"
         class="ml-1 inline-flex h-9 items-center rounded-full bg-text-primary px-3.5 text-sm font-semibold text-surface transition-opacity hover:opacity-90"
       >
-        Sign up
+        {tr("Sign up", "注册")}
       </a>
 
       <!-- Mobile hamburger -->
@@ -504,7 +551,9 @@ function isActive(href: string): boolean {
       ))}
 
       <a
-        href="/docs"
+        href={docsHref}
+        target="_blank"
+        rel="noopener noreferrer"
         class:list={[
           "rounded-lg px-3 py-3 text-sm font-medium transition-colors",
           isActive("/docs")
@@ -512,11 +561,11 @@ function isActive(href: string): boolean {
             : "text-text-secondary hover:bg-surface-overlay hover:text-text-primary"
         ]}
       >
-        Docs
+        {tr("Docs", "文档")}
       </a>
 
       <a
-        href="/pricing"
+        href={lp("/pricing")}
         class:list={[
           "rounded-lg px-3 py-3 text-sm font-medium transition-colors",
           isActive("/pricing")
@@ -524,11 +573,11 @@ function isActive(href: string): boolean {
             : "text-text-secondary hover:bg-surface-overlay hover:text-text-primary"
         ]}
       >
-        Pricing
+        {tr("Pricing", "定价")}
       </a>
 
       <a
-        href="/about"
+        href={lp("/about")}
         class:list={[
           "rounded-lg px-3 py-3 text-sm font-medium transition-colors",
           isActive("/about")
@@ -536,10 +585,18 @@ function isActive(href: string): boolean {
             : "text-text-secondary hover:bg-surface-overlay hover:text-text-primary"
         ]}
       >
-        About us
+        {tr("About us", "关于我们")}
       </a>
 
       <div class="mt-3 flex flex-col gap-2 border-t border-border-subtle pt-4">
+        <a
+          href={switchHref}
+          data-lang-switch={switchToLang}
+          class="flex items-center justify-center gap-2 rounded-full bg-surface-raised px-4 py-2.5 text-center text-sm font-medium text-text-primary"
+        >
+          <Icon name="lucide:languages" size={18} />
+          {tr("中文", "EN")}
+        </a>
         <a
           href="https://github.com/zapvol/zapvol"
           target="_blank"
@@ -553,7 +610,7 @@ function isActive(href: string): boolean {
           href="/sign-up"
           class="rounded-full bg-text-primary px-4 py-2.5 text-center text-sm font-semibold text-surface"
         >
-          Sign up
+          {tr("Sign up", "注册")}
         </a>
       </div>
     </div>
@@ -657,6 +714,16 @@ function isActive(href: string): boolean {
       document.documentElement.style.colorScheme = next;
       localStorage.setItem('docs-theme', next);
       updateIcons();
+    });
+
+    // Language switcher — record the explicit choice so the root edge middleware
+    // (functions/_middleware.ts) stops auto-detecting Accept-Language and honors it.
+    // 1-year cookie, lax so it survives the same-site switcher navigation.
+    document.querySelectorAll('[data-lang-switch]').forEach(function(el) {
+      el.addEventListener('click', function() {
+        var to = el.getAttribute('data-lang-switch');
+        document.cookie = 'pref-lang=' + to + '; path=/; max-age=31536000; samesite=lax';
+      });
     });
 
     // Mobile menu toggle

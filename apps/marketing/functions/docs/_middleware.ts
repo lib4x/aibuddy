@@ -35,7 +35,10 @@ export async function onRequest(context: PagesFunctionContext): Promise<Response
     return next();
   }
 
-  const gateUrl = new URL("/docs-gate", url.origin);
+  // Send zh docs to the Chinese gate, en docs to the English gate — the gate is a
+  // static page and can't pick its own language from the `next` param at runtime.
+  const gatePath = url.pathname.startsWith("/docs/zh-cn/") ? "/zh-cn/docs-gate" : "/docs-gate";
+  const gateUrl = new URL(gatePath, url.origin);
   gateUrl.searchParams.set("next", url.pathname + url.search);
   return Response.redirect(gateUrl.toString(), 302);
 }

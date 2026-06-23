@@ -1,0 +1,95 @@
+---
+import Layout from "../layouts/Layout.astro"
+
+// Docs access-code gate. Rendered as TWO static pages — /docs-gate (en) and
+// /zh-cn/docs-gate (zh) — because this is a static site: a single page cannot
+// read the request's `next` query param at build time to pick a language.
+// functions/docs/_middleware.ts redirects to the gate matching the gated doc's
+// language, so the page text is correct with no client-side flash.
+//
+// `next` (where to go after auth) and `error` (wrong-code flag) DO depend on the
+// request URL, which a static page only sees at runtime — so they're resolved
+// client-side from location.search by the inline script below.
+
+interface Props {
+  lang?: "en" | "zh-cn"
+}
+const { lang = "en" } = Astro.props
+const isZh = lang === "zh-cn"
+
+const t = isZh
+  ? {
+      title: "Zapvol 内部文档",
+      subtitle:
+        "这部分是 Zapvol 内部文档，需要访问码。其他 section（Harness / Skills / BUA / Patterns）无需验证。",
+      back: "返回公开文档",
+      label: "访问码",
+      hint: "提示：作者的英文名。",
+      submit: "进入",
+      error: "访问码不正确，请重试。",
+    }
+  : {
+      title: "Zapvol internal docs",
+      subtitle:
+        "This section is Zapvol internal documentation and requires an access code. Other sections (Harness / Skills / BUA / Patterns) are public.",
+      back: "Back to public docs",
+      label: "Access code",
+      hint: "Hint: the author's English first name.",
+      submit: "Enter",
+      error: "Incorrect access code. Please try again.",
+    }
+
+const backHref = `/docs/${isZh ? "zh-cn" : "en"}/`
+const defaultNext = `/docs/${isZh ? "zh-cn" : "en"}/getting-started/introduction`
+// Language switcher target — the counterpart-locale gate.
+const altHref = isZh ? "/docs-gate" : "/zh-cn/docs-gate"
+---
+
+<Layout title={`${t.title} · Zapvol`} lang={lang} altHref={altHref}>
+  <div class="flex flex-col items-center px-6 py-16 sm:py-24">
+    <div class="w-full max-w-sm">
+      <a
+        href={backHref}
+        class="mb-6 inline-flex items-center gap-1 text-xs text-text-secondary transition-colors hover:text-text-primary"
+      >
+        <span aria-hidden="true">←</span>
+        {t.back}
+      </a>
+      <h1 class="text-2xl font-semibold tracking-tight text-text-primary">{t.title}</h1>
+      <p class="mt-2 text-sm text-text-secondary">{t.subtitle}</p>
+
+      <form method="POST" action="/api/docs-auth" class="mt-6 flex flex-col gap-3" autocomplete="off">
+        <input type="hidden" name="next" value={defaultNext} />
+        <label class="flex flex-col gap-1.5">
+          <span class="text-xs font-medium text-text-secondary">{t.label}</span>
+          <input
+            type="password"
+            name="code"
+            required
+            class="h-10 rounded-lg border border-border-subtle bg-surface-overlay px-3 text-base text-text-primary outline-none transition-colors focus:border-accent sm:text-sm"
+          />
+          <span class="text-xs text-text-tertiary">{t.hint}</span>
+        </label>
+        <p id="gate-error" hidden class="text-xs text-red-500">{t.error}</p>
+        <button type="submit" class="btn-primary mt-2 justify-center">{t.submit}</button>
+      </form>
+    </div>
+  </div>
+
+  <script is:inline>
+    // Static page — resolve runtime-only params from the URL the client landed on.
+    ;(function () {
+      var p = new URLSearchParams(location.search)
+      var next = p.get("next") || ""
+      // Same-origin /docs/ paths only (mirrors sanitizeNext in functions/api/docs-auth.ts).
+      if (next.indexOf("/docs/") === 0 && next.indexOf("//") !== 0) {
+        var input = document.querySelector('input[name="next"]')
+        if (input) input.value = next
+      }
+      if (p.get("error") === "1") {
+        var err = document.getElementById("gate-error")
+        if (err) err.hidden = false
+      }
+    })()
+  </script>
+</Layout>

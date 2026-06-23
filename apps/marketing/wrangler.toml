@@ -1,9 +1,12 @@
 name = "zapvol-marketing"
 compatibility_date = "2025-04-01"
 
-# Cloudflare Pages static site deployment
-# Build: pnpm --filter marketing build
-# Output: apps/marketing/dist
-
-[site]
-bucket = "./dist"
+# Cloudflare Pages static site deployment.
+#   Build:  pnpm --filter marketing build   → outputs to ./dist
+#   Deploy: pnpm --filter marketing deploy:cf
+#
+# `pages_build_output_dir` is the Pages-native field (replaces the old Workers
+# Sites `[site].bucket`). With it set, wrangler reads this file instead of
+# ignoring it, and the compatibility_date above applies to the Pages Functions
+# under ./functions (root language redirect + docs gate).
+pages_build_output_dir = "./dist"
