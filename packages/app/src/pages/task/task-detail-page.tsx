@@ -255,7 +255,7 @@ function TaskDetailContent({
       const msg = message as
         | {
             text?: string;
-            files?: Array<{ path?: string; filename?: string; mediaType?: string }>;
+            files?: Array<{ path?: string; filename?: string; mediaType?: string; uploadId?: string }>;
             metadata?: Record<string, unknown>;
           }
         | undefined;
@@ -269,6 +269,8 @@ function TaskDetailContent({
             path: f.path,
             filename: f.filename,
             mediaType: f.mediaType,
+            // uploadId lets the run-start seed locate the staged bytes.
+            ...(f.uploadId && { uploadId: f.uploadId }),
           });
         }
       }

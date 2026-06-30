@@ -159,6 +159,13 @@ function buildMergedPart(
     // 仍在活跃流式中（isStreaming=true）→ 保持 in_progress，让心跳延续到 finishReason 写入
     // 含 allDone 场景：模型把最后一项 done 后还会跑 tool-complete + 交付文本，
     // 这段时间 hasNext=false、finishReason=undefined、isStreaming=true，应继续显示心跳。
+    //
+    // ⚠️ 乐观渲染不变式（勿破坏）：所有终态（done / dropped / aborted / error）只由
+    // output / 流完成信号触发 —— hasNextGroup、finishReason、或 allDone && !isStreaming，
+    // 全是 output 驱动。流式期间（无 next、无 finishReason、isStreaming=true）必然落这条
+    // else 分支，卡片只显示 in_progress 心跳。这保证了即使 partial input 把所有项标成
+    // done，也绝不会拿未经 server 合并的生 input 抢画一个（可能错误的）终态。改动上面任何
+    // 分支前，先确认这条仍成立，否则 write-todos.tsx 的乐观渲染会闪出错误终态。
     statusOverride = "in_progress";
   }
 
@@ -362,10 +369,15 @@ function computeMergedParts(
     // ── write_todos part ──
     const toolPart = part as ZapvolToolPart;
 
-    // 流式中：input 尚未完整，仅更新当前 group（不触发 displayTodo 比较）
+    // 流式中：input 尚未完整 —— 乐观渲染，让卡片随 input 逐字成形，不等 output 回程。
+    // - 无 currentGroup（首个 write_todos）→ 立刻立起 group，模型一开口规划卡片就出现；
+    // - 同一 toolCallId 的后续 delta → 更新 group。
+    // 故意不在流式阶段对「另一个 toolCallId」做 displayTodo 比较 / flush：此刻 input 是
+    // partial JSON，displayTodo 不可靠，stage 切换一律留到 input-available 才判定（见下方非流式分支）。
+    // 正确性依赖 buildMergedPart 的不变式：流式期间 statusOverride 恒为 in_progress，绝不拿生 input 抢画终态。
     if (isStreamingPart(toolPart)) {
       const group = currentGroup as ToolPartWithState | null;
-      if (group && toolPart.toolCallId === group.toolCallId) {
+      if (!group || toolPart.toolCallId === group.toolCallId) {
         setCurrentGroup(toolPart);
       }
       continue;

@@ -38,6 +38,9 @@
   "taskFailedNoReason": "Failed — no detail recorded",
   "noTasksYet": "No tasks yet",
   "leadPlanning": "Lead is planning the work",
+  "agentTypeLabel": "agentType: {{type}}",
+  "taskLabel": "task:",
+  "dependsOnLabel": "depends on {{names}}",
   "memberStatus": {
     "spawning": "spawning",
     "idle": "idle",

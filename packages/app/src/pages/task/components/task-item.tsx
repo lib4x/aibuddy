@@ -69,6 +69,10 @@ export function TaskItem({ task }: TaskItemProps) {
 
   const handleDeleteConfirm = () => {
     removeTask.mutate(task.id);
+    // 删除的若是当前打开的 task,页面仍停在 /tasks/{deletedId}(已不存在),跳回列表页。
+    if (isActive) {
+      navigate("/tasks");
+    }
     setDeleteOpen(false);
   };
 
@@ -174,7 +178,7 @@ export function TaskItem({ task }: TaskItemProps) {
             <div className="flex flex-col gap-1">
               <p className="text-base font-semibold">{t("deleteTitle")}</p>
               <p className="text-muted-foreground text-sm">
-                {t("deleteConfirm", { title: task.title || t("untitled") })}
+                {t("deleteConfirm")}
                 <br />
                 {t("deleteWarning")}
               </p>

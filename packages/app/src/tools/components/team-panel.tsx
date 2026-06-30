@@ -2,18 +2,21 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { isToolUIPart } from "ai";
-import { CheckCircle, Circle, ShieldAlert } from "lucide-react";
+import { CheckCircle, Circle, CornerDownRight, ShieldAlert } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import type { ZapvolMessage, ZapvolMessagePart } from "@zapvol/common";
 
 import { cn } from "@/lib/utils";
+import { AgentAvatar } from "@/components/agent-avatar";
 import { Message, MessageContent } from "@/components/ai-elements/message";
+import { Shimmer } from "@/components/ai-elements/shimmer";
 import { MessageBody } from "@/components/message/message-body";
 import { MaskScrollArea } from "@/components/ui/mask-scroll-area";
 import { findStageChainEnd, findStageChainStart, useAgentMessage } from "@/hooks/use-agent-message";
 import { useSelectedMember } from "@/stores/team-store";
 import type { TeamMemberState, TeamState, TeamTaskState } from "@/stores/team-store";
+import { iconForAgentType, memberTint } from "@/tools/member-identity";
 
 // ════════════════════════════════════════════════════════════════════
 // Shared atoms — canonical home for status icons / time / status logic.
@@ -138,26 +141,210 @@ const TOKEN_FORMAT = new Intl.NumberFormat("en", { notation: "compact", maximumF
 // for message bookkeeping (so team_send_message has a valid fromId), but it
 // has no stream and no work product — surfacing it would just add noise.
 
+// Join member names for the "waits on X" relation — cap at 2 then "+N".
+function joinDependsOn(names: string[], max = 2): string {
+  if (names.length <= max) return names.join(", ");
+  return `${names.slice(0, max).join(", ")} +${names.length - max}`;
+}
+
+// ── Member status badge (roster row right-column, top) ───────────────
+// Word + glyph, color reserved for the states that need attention: working
+// gets the live heartbeat, failed gets destructive. done/idle recede (muted).
+// spawning shimmers — it's the pre-stream placeholder with no metrics yet.
+
+function MemberStatusBadge({ status }: { status: TeamMemberState["status"] }) {
+  const { t } = useTranslation("team");
+  if (status === "working") {
+    return (
+      <span className="text-foreground/80 text-2xs inline-flex items-center gap-1 font-medium">
+        <HeartbeatDot className="size-3" />
+        {t("memberStatus.working")}
+      </span>
+    );
+  }
+  if (status === "failed") {
+    return (
+      <span className="text-destructive text-2xs inline-flex items-center gap-1 font-medium">
+        <ShieldAlert className="size-3" />
+        {t("memberStatus.failed")}
+      </span>
+    );
+  }
+  if (status === "done") {
+    return (
+      <span className="text-muted-foreground text-2xs inline-flex items-center gap-1">
+        <CheckCircle className="size-3" />
+        {t("memberStatus.done")}
+      </span>
+    );
+  }
+  if (status === "spawning") {
+    return <Shimmer className="text-2xs">{t("memberStatus.spawning")}</Shimmer>;
+  }
+  return (
+    <span className="text-muted-foreground/70 text-2xs inline-flex items-center gap-1">
+      <Circle className="size-3" />
+      {t("memberStatus.idle")}
+    </span>
+  );
+}
+
+// ════════════════════════════════════════════════════════════════════
+// MemberCard — the two-line member row (shared presentational unit)
+// ════════════════════════════════════════════════════════════════════
+// A team member is an entity (a running agent), not an action — so the card
+// departs from the monochrome tool-row register and carries 4 information
+// layers like the marketing showcase's `.team-row`:
+//   [role icon·tinted]  name   agentType: …            status badge
+//                       task: …                        steps·tools·tokens
+//                       ↳ depends on X
+//
+// LEFT  = identity: a per-role lucide icon tinted by roster index, plus name +
+//         "agentType: …" label on line 1, "task: …" on line 2, and the
+//         "depends on X" relation on its own line 3 (a structural fact, not a
+//         live status). RIGHT = liveness: status badge over runtime metrics.
+//         Fields are plain labeled text — no chip, no border.
+//
+// `onSelect` makes the card a nav trigger (drills into MemberStreamPane) — the
+// project's documented exception to the no-arrow-on-buttons rule. Spawning
+// cards (no stream yet) omit it and render as a non-interactive div.
+
+export function MemberCard({
+  index,
+  name,
+  agentType,
+  avatar,
+  taskTitle,
+  dependsOn,
+  status,
+  steps = 0,
+  uses = 0,
+  tokens = 0,
+  moreCount = 0,
+  onSelect,
+}: {
+  index: number;
+  name: string;
+  agentType: string;
+  /** The agent's avatar URL (resolved from agentType → agent slug). When present
+   *  it replaces the role icon; null/undefined falls back to the tinted glyph. */
+  avatar?: string | null;
+  taskTitle?: string;
+  dependsOn?: string[];
+  status: TeamMemberState["status"];
+  steps?: number;
+  uses?: number;
+  tokens?: number;
+  moreCount?: number;
+  onSelect?: () => void;
+}) {
+  const { t } = useTranslation("team");
+  const tint = memberTint(index);
+  const Icon = iconForAgentType(agentType);
+  const waits = dependsOn && dependsOn.length > 0 ? dependsOn : undefined;
+  const hasMetrics = steps > 0 || uses > 0 || tokens > 0 || moreCount > 0;
+
+  const inner = (
+    <>
+      {/* LEFT — identity glyph: the agent's real avatar when its agentType
+          resolves to an agent with one, else the per-role lucide icon tinted by
+          roster index. Working members get a heartbeat micro-dot pinned to the
+          glyph so liveness reads from the identity slot too. */}
+      <span className="relative mt-px shrink-0">
+        {avatar ? (
+          <AgentAvatar avatar={avatar} name={name} size="sm" shape="circle" />
+        ) : (
+          <span className={cn("flex size-6 items-center justify-center rounded-full", tint.bg)}>
+            <Icon className={cn("size-3.5", tint.icon)} />
+          </span>
+        )}
+        {status === "working" && (
+          <span className="border-background bg-background absolute -right-0.5 -bottom-0.5 flex size-2.5 items-center justify-center rounded-full border">
+            <span className="bg-foreground/70 size-1 animate-[var(--animate-heartbeat)] rounded-full" />
+          </span>
+        )}
+      </span>
+
+      {/* MIDDLE — identity + assignment, each field on its own line. Fields are
+          plain labeled text ("agentType: …" / "task: …"), no chip/border — the
+          label IS the structure, and the fixed-width icon slot keeps every
+          row's body left edge aligned. The dependency is a STRUCTURAL fact (its
+          task depends on X), not a live status — so it reads "depends on X" and
+          stays shown regardless of whether the member is waiting / working /
+          done. */}
+      <div className="min-w-0 flex-1">
+        <div className="flex items-baseline gap-2">
+          <span className="text-foreground shrink-0 text-xs font-semibold">{name}</span>
+          <span className="text-muted-foreground/80 text-2xs truncate font-mono">
+            {t("agentTypeLabel", { type: agentType })}
+          </span>
+        </div>
+        {taskTitle && (
+          <div className="text-muted-foreground text-2xs mt-0.5 truncate">
+            <span className="text-muted-foreground/50">{t("taskLabel")} </span>
+            {taskTitle}
+          </div>
+        )}
+        {waits && (
+          <div className="text-muted-foreground/80 text-2xs mt-0.5 flex min-w-0 items-center gap-1">
+            <CornerDownRight className="size-3 shrink-0" />
+            <span className="truncate">{t("dependsOnLabel", { names: joinDependsOn(waits) })}</span>
+          </div>
+        )}
+      </div>
+
+      {/* RIGHT — liveness: status badge over runtime metrics. Zero metrics are
+          omitted entirely (no "0 tools" / "0 tokens" placeholder). */}
+      <div className="flex shrink-0 flex-col items-end gap-1 pt-px">
+        <MemberStatusBadge status={status} />
+        {hasMetrics && (
+          <span className="text-muted-foreground/80 text-2xs flex items-center gap-1.5 tabular-nums">
+            {steps > 0 && <span>{t("stepCount", { count: steps })}</span>}
+            {uses > 0 && <span>{t("toolUses", { count: uses })}</span>}
+            {tokens > 0 && <span>{t("tokens", { value: TOKEN_FORMAT.format(tokens) })}</span>}
+            {moreCount > 0 && <span>{t("moreCount", { count: moreCount })}</span>}
+          </span>
+        )}
+      </div>
+    </>
+  );
+
+  // Each member is its own soft-filled block (no border, per the roster's
+  // borderless register) so members read as distinct cards rather than a flat
+  // list. Clickable rows deepen the fill on hover to signal the nav affordance.
+  const className = cn(
+    "flex w-full items-start gap-2.5 rounded-md bg-muted px-2.5 py-2 text-left transition-colors",
+    onSelect && "hover:bg-accent cursor-pointer",
+  );
+
+  return onSelect ? (
+    <button type="button" onClick={onSelect} className={className}>
+      {inner}
+    </button>
+  ) : (
+    <div className={className}>{inner}</div>
+  );
+}
+
 // ── Member roster row (default-view primary unit) ────────────────────
-// One line, CLI line-1 shape:
-//   [status] name · task ………………… N tools · +k more
-// LEFT = identity + assignment (name + the active/first task title); RIGHT =
-// activity overview (tool-use count, future: tokens). Each right-side metric
-// is dropped when zero — no "0 tools" placeholder. The live tool-by-tool
-// detail lives in the drill-down panel. Whole row clickable → MemberStreamPane.
+// Smart wrapper: derives live status + task title + runtime metrics from the
+// team state, then renders the shared MemberCard. Whole row drills into
+// MemberStreamPane.
 
 export function MemberRosterRow({
   member,
   team,
+  index,
+  avatar,
   onSelect,
 }: {
   member: TeamMemberState;
   team: TeamState;
+  index: number;
+  avatar?: string | null;
   onSelect: () => void;
 }) {
-  const { t } = useTranslation("team");
   const status = deriveMemberDisplayStatus(member, team.tasks);
-  const isDone = status === "done";
   const tasks = team.tasks.filter((tt) => tt.assignedTo === member.id);
 
   const task = tasks.find((tt) => tt.status === "in_progress") ?? tasks[0];
@@ -165,45 +352,22 @@ export function MemberRosterRow({
   // output) so the row reads `name · task` before the snapshot loads `tasks`.
   const taskTitle = task?.title ?? member.taskTitle;
   const moreCount = tasks.length > 1 ? tasks.length - 1 : 0;
-  const steps = member.stepCount ?? 0;
-  const uses = countToolUses(team.memberParts[member.id] ?? []);
-  const tokens = member.totalTokens ?? 0;
 
   return (
-    <button
-      type="button"
-      onClick={onSelect}
-      // cursor-pointer — roster row is a nav trigger (drills into
-      // MemberStreamPane), the project's documented exception to the
-      // default arrow-on-buttons rule.
-      className="hover:bg-accent/40 flex w-full cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-left transition-colors"
-    >
-      {/* LEFT — status glyph · name · task. No avatar (identity is the name,
-          matching the monochrome tool-row register). Done members render flush
-          — no glyph, no leading slot — so active members lead and done ones
-          recede. Name + task sit in the foreground family; separator faintest. */}
-      {isDone ? null : (
-        <span className="flex size-3 shrink-0 items-center justify-center">
-          <MemberStatusIcon status={status} />
-        </span>
-      )}
-      <span className="text-foreground shrink-0 text-xs font-semibold">{member.name}</span>
-      {taskTitle && (
-        <>
-          <span className="text-muted-foreground/40 shrink-0 text-xs">·</span>
-          <span className="text-foreground/90 min-w-0 flex-1 truncate text-xs">{taskTitle}</span>
-        </>
-      )}
-      {/* RIGHT — activity overview, muted. Zero metrics are omitted entirely
-          (no "0 tools" / "0 tokens" placeholder). Tokens are the per-member
-          cumulative total (snapshot rollup + live member_status_changed). */}
-      <span className="text-muted-foreground text-2xs ml-auto flex shrink-0 items-center gap-1.5 tabular-nums">
-        {steps > 0 && <span>{t("stepCount", { count: steps })}</span>}
-        {uses > 0 && <span>{t("toolUses", { count: uses })}</span>}
-        {tokens > 0 && <span>{t("tokens", { value: TOKEN_FORMAT.format(tokens) })}</span>}
-        {moreCount > 0 && <span>{t("moreCount", { count: moreCount })}</span>}
-      </span>
-    </button>
+    <MemberCard
+      index={index}
+      name={member.name}
+      agentType={member.agentType}
+      avatar={avatar}
+      taskTitle={taskTitle}
+      dependsOn={member.dependsOn}
+      status={status}
+      steps={member.stepCount ?? 0}
+      uses={countToolUses(team.memberParts[member.id] ?? [])}
+      tokens={member.totalTokens ?? 0}
+      moreCount={moreCount}
+      onSelect={onSelect}
+    />
   );
 }
 

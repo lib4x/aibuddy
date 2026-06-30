@@ -50,6 +50,9 @@ export function seedTeamFromOutput({
         // Carry the initial task title so the roster shows `name · task`
         // immediately, before the snapshot populates the full tasks array.
         taskTitle: m.workTitle,
+        // Name-based dependsOn from the team_create declaration — drives the
+        // roster's "waits on X" relation without any reverse lookup.
+        dependsOn: m.dependsOn,
       })),
       tasks: [],
       pendingMessages: 0,
@@ -135,6 +138,25 @@ export function useTeamHydration({
           }
         }
 
+        // Recompute name-based dependsOn from the task graph. Snapshot tasks
+        // carry id-based `dependencies`; map each dependency task → its assignee
+        // member name so the roster can show "waits on X" the same as the
+        // seed-from-output path (which had names directly). The members-array
+        // replace below would otherwise wipe the seeded dependsOn.
+        const memberIdToName = new Map(snap.members.map((m) => [m.id, m.name]));
+        const taskById = new Map(snap.tasks.map((tk) => [tk.id, tk]));
+        const dependsOnByMember = new Map<string, string[]>();
+        for (const tk of snap.tasks) {
+          if (!tk.assignedTo) continue;
+          const names = (tk.dependencies ?? [])
+            .map((depId) => taskById.get(depId)?.assignedTo)
+            .map((depMemberId) => (depMemberId ? memberIdToName.get(depMemberId) : undefined))
+            .filter((n): n is string => !!n);
+          if (names.length === 0) continue;
+          const merged = new Set([...(dependsOnByMember.get(tk.assignedTo) ?? []), ...names]);
+          dependsOnByMember.set(tk.assignedTo, [...merged]);
+        }
+
         updateTeam(
           teamId,
           {
@@ -147,6 +169,7 @@ export function useTeamHydration({
               totalTokens: tokensByMember.get(m.id) ?? 0,
               stepCount: stepsByMember.get(m.id) ?? 0,
               taskTitle: taskTitleByMember.get(m.id),
+              dependsOn: dependsOnByMember.get(m.id),
             })),
             pendingMessages: snap.pendingMessages,
             ...(settledAt ? { lastActivityAt: settledAt } : {}),

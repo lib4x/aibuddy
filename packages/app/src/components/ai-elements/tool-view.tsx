@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext, ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
-import { CircleX, Inbox } from "lucide-react";
+import { CircleX, Inbox, type LucideIcon } from "lucide-react";
 import { createPortal } from "react-dom";
 
 import { extractToolName } from "@zapvol/common";
@@ -387,6 +387,47 @@ export function ToolHeaderPath({ path }: ToolHeaderPathProps) {
     <span className="min-w-0 truncate font-mono text-xs">
       {dir && <span className="text-muted-foreground/60">{dir}</span>}
       <span className="text-foreground/90">{leaf}</span>
+    </span>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// ToolHeaderFile — OS 文件窗口风(Finder / Explorer):file-type 图标 + 文件名(sans)
+// ---------------------------------------------------------------------------
+// 与 ToolHeaderPath(IDE 等宽路径)是两种语域:Path 表达"agent 碰了某代码路径",
+// File 表达"这是一份文档"。区别即原生文件窗口的三个标志——
+//   ① 随扩展名变化的 file-type 图标(最强的"这是文件"信号)
+//   ② 文件名走 sans + medium(等宽=代码,sans=文档),是唯一被强调的主体(核心)
+//   ③ 目录整体塌成单个 "…" —— 沙箱目录常是 UUID 等噪声,具体目录名展示价值低于干扰,
+//      所以不保留任何一级,只用 "›" 把 "…" 连到文件名。完整原始路径留在 hover title。
+// 图标由调用方解析后传入(fileTypeIcon),保持本原子不依赖 artifact 领域逻辑。
+
+interface ToolHeaderFileProps {
+  path: string | undefined;
+  icon: LucideIcon;
+  /** hover 显示的完整原始路径;默认回退到 path。 */
+  title?: string;
+}
+
+export function ToolHeaderFile({ path, icon: Icon, title }: ToolHeaderFileProps) {
+  if (!path) {
+    return (
+      <span className="text-muted-foreground/60 flex min-w-0 items-center gap-1.5 truncate text-sm">
+        <Icon className="size-4 shrink-0" />
+        ...
+      </span>
+    );
+  }
+  // 去掉尾分隔符 → 拆段:最后一段是文件名;只要还有上级目录,就统一塌成单个 "…"。兼容 / 与 \\。
+  const cleaned = path.replace(/[/\\]+$/, "");
+  const segments = cleaned.split(/[/\\]+/).filter(Boolean);
+  const leaf = segments.pop() ?? cleaned;
+  const hasDir = segments.length > 0;
+  return (
+    <span className="flex min-w-0 items-center gap-1.5 text-sm" title={title ?? path}>
+      <Icon className="text-muted-foreground size-4 shrink-0" />
+      {hasDir && <span className="text-muted-foreground/50 shrink-0">… ›</span>}
+      <span className="text-foreground min-w-0 truncate font-medium">{leaf}</span>
     </span>
   );
 }

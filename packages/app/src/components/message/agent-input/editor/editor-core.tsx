@@ -49,6 +49,21 @@ export interface EditorCoreProps {
    * so the `+`-menu Skills submenu and the `/` trigger toggle together.
    */
   skillsEnabled?: boolean;
+  /**
+   * Plain-text pastes longer than this many characters are diverted to a
+   * synthetic `.txt` attachment (mirrors Claude/ChatGPT large-paste behavior)
+   * instead of being inserted inline — reusing the standard attachment upload
+   * pipeline. Shorter pastes fall through to TipTap's default insert.
+   * Default 2000.
+   */
+  pasteToFileThreshold?: number;
+}
+
+// Plain-text paste over the threshold becomes this synthetic file before it's
+// handed to the attachment pipeline. `.txt` + `text/plain` clears the editor's
+// accept filter and the 10 MB size cap without any extra config.
+function makePastedTextFile(text: string): File {
+  return new File([text], "pasted-text.txt", { type: "text/plain" });
 }
 
 // ─────────────────────────────────────────────
@@ -64,14 +79,15 @@ export function EditorCore({
   onReady,
   mentionables,
   skillsEnabled = true,
+  pasteToFileThreshold = 2000,
 }: EditorCoreProps) {
   const attachments = usePromptInputAttachments();
   const [isComposing, setIsComposing] = useState(false);
 
   // Latest callbacks via ref — extensions/editorProps are stable across
   // re-renders, so they MUST read from refs to see fresh callbacks.
-  const cbRef = useRef({ onSubmitRequest, attachments });
-  cbRef.current = { onSubmitRequest, attachments };
+  const cbRef = useRef({ onSubmitRequest, attachments, pasteToFileThreshold });
+  cbRef.current = { onSubmitRequest, attachments, pasteToFileThreshold };
   const composingRef = useRef(isComposing);
   composingRef.current = isComposing;
 
@@ -206,6 +222,15 @@ export function EditorCore({
           if (files.length > 0) {
             event.preventDefault();
             cbRef.current.attachments.add(files);
+            return true;
+          }
+          // Large plain-text paste → synthesize a `.txt` attachment instead of
+          // inserting inline (mirrors Claude/ChatGPT). Reuses the attachment
+          // upload pipeline; short pastes fall through to TipTap's default.
+          const text = event.clipboardData?.getData("text/plain") ?? "";
+          if (text.length > cbRef.current.pasteToFileThreshold) {
+            event.preventDefault();
+            cbRef.current.attachments.add([makePastedTextFile(text)]);
             return true;
           }
           return false;

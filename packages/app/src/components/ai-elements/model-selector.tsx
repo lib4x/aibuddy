@@ -26,9 +26,11 @@ export type ModelSelectorContentProps = ComponentProps<typeof PopoverContent>;
 
 export const ModelSelectorContent = ({ className, children, ...props }: ModelSelectorContentProps) => (
   <PopoverContent
-    className={cn("w-[340px] p-0", className)}
+    className={cn("w-72 p-0", className)}
     side="top"
     align="start"
+    sideOffset={8}
+    collisionPadding={8}
     onOpenAutoFocus={(e) => e.preventDefault()}
     {...props}
   >

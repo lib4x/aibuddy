@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Ban, CheckCircle, Users } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
@@ -16,6 +16,7 @@ import {
   ToolRoot,
   ToolStatusBar,
 } from "@/components/ai-elements/tool-view";
+import { useAgentList } from "@/hooks/queries/use-agent";
 import { seedTeamFromOutput, useTeamHydration } from "@/hooks/use-team-hydration";
 import { useSelectedMember, useTeamActions, useTeamState } from "@/stores/team-store";
 import { useToolActions } from "@/stores/tool-store";
@@ -23,6 +24,7 @@ import { CollapsibleToolLine } from "@/tools/components/collapsible-tool-line";
 
 import {
   HeartbeatDot,
+  MemberCard,
   MemberFooterStats,
   MemberHeaderContent,
   MemberRosterRow,
@@ -251,6 +253,19 @@ export function TeamCreateInline({ part }: ToolComponentProps<TeamCreateOutput>)
   // Live members (need a TeamState for tasks/parts → only when hydrated).
   const liveMembers = (liveState?.members ?? []).filter((m) => m.agentType !== "lead");
 
+  // Resolve each member's leading glyph to its agent's real avatar. agentType
+  // IS the agent slug (SubagentDefinition.type), so look it up in the cached,
+  // app-wide agents list (shared React Query — one fetch regardless of how many
+  // team cards are on screen). Members whose agentType has no avatar (built-in
+  // subagents, or agents without an uploaded image) fall back to the tinted
+  // role icon inside MemberCard.
+  const { data: agents } = useAgentList();
+  const avatarBySlug = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const a of agents ?? []) if (a.avatar) map.set(a.slug, a.avatar);
+    return map;
+  }, [agents]);
+
   return (
     <div onClick={(e) => e.stopPropagation()}>
       <CollapsibleToolLine
@@ -272,26 +287,37 @@ export function TeamCreateInline({ part }: ToolComponentProps<TeamCreateOutput>)
             bg-background 上对比清晰。 */}
         <div className="border-border bg-background rounded-md border p-1">
           {isPending ? (
-            <div className="space-y-0.5">
+            // Spawning roster — the planning view. No runtime data yet, so the
+            // cards lean on the declared plan: role icon + agentType chip + task
+            // title + "waits on X" relation. Non-interactive (no stream yet).
+            <div className="space-y-1">
               {(input?.members ?? []).map((m, i) => (
-                <div
+                <MemberCard
                   key={i}
-                  className="text-2xs flex animate-pulse items-center gap-2 px-2 py-1"
-                  style={{ animationDelay: `${i * 200}ms` }}
-                >
-                  <span className="bg-muted-foreground/40 size-1.5 shrink-0 rounded-full" />
-                  <span className="text-foreground truncate font-medium">{m.name}</span>
-                  <span className="text-muted-foreground/70 text-2xs truncate font-mono">{m.agentType}</span>
-                </div>
+                  index={i}
+                  name={m.name}
+                  agentType={m.agentType}
+                  avatar={avatarBySlug.get(m.agentType) ?? null}
+                  taskTitle={m.title}
+                  dependsOn={m.dependsOn}
+                  status="spawning"
+                />
               ))}
             </div>
           ) : liveState && liveMembers.length > 0 ? (
-            // Roster only — no aggregate strip. With ≤8 fully-visible rows (each
-            // showing status glyph + name·task + steps·tools·tokens), the rows ARE
-            // the overview; a re-aggregated counts band would just be redundant.
-            <div className="space-y-0.5">
-              {liveMembers.map((m) => (
-                <MemberRosterRow key={m.id} member={m} team={liveState} onSelect={() => handleSelectMember(m.id)} />
+            // Roster only — no aggregate strip. With ≤8 fully-visible cards (each
+            // showing role icon + name·task·deps + status + steps·tools·tokens),
+            // the rows ARE the overview; a re-aggregated counts band is redundant.
+            <div className="space-y-1">
+              {liveMembers.map((m, i) => (
+                <MemberRosterRow
+                  key={m.id}
+                  member={m}
+                  team={liveState}
+                  index={i}
+                  avatar={avatarBySlug.get(m.agentType) ?? null}
+                  onSelect={() => handleSelectMember(m.id)}
+                />
               ))}
             </div>
           ) : (

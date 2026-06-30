@@ -1,5 +1,8 @@
 {
   "loading": "Loading...",
+  "attachments": {
+    "count": "{{count}} files"
+  },
   "save": "Save",
   "cancel": "Cancel",
   "delete": "Delete",

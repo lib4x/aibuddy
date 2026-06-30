@@ -29,7 +29,7 @@ export function TaskNewPage() {
   const handleSend = useCallback(
     async (message?: {
       text: string;
-      files?: Array<{ path?: string; filename?: string; mediaType?: string }> | FileList | unknown[];
+      files?: Array<{ path?: string; filename?: string; mediaType?: string; uploadId?: string }> | FileList | unknown[];
       metadata?: UserMetadata;
       model?: { slug: string; provider: string };
       approvalMode?: TaskApprovalMode;
@@ -42,13 +42,16 @@ export function TaskNewPage() {
       // unused — uploads happen client-side via /api/upload which gives us
       // path + filename + mediaType in the structured array form.
       const files = Array.isArray(message?.files) ? message.files : [];
-      for (const f of files as Array<{ path?: string; filename?: string; mediaType?: string }>) {
+      for (const f of files as Array<{ path?: string; filename?: string; mediaType?: string; uploadId?: string }>) {
         if (f.path) {
           parts.push({
             type: "file" as const,
             path: f.path,
             filename: f.filename,
             mediaType: f.mediaType,
+            // uploadId lets the run-start seed locate the staged bytes to copy
+            // into the sandbox; without it the file reference would be dangling.
+            ...(f.uploadId && { uploadId: f.uploadId }),
           });
         }
       }

@@ -38,6 +38,9 @@
   "taskFailedNoReason": "失败 —— 无错误详情",
   "noTasksYet": "暂无任务",
   "leadPlanning": "Lead 正在规划工作",
+  "agentTypeLabel": "agentType: {{type}}",
+  "taskLabel": "任务：",
+  "dependsOnLabel": "依赖 {{names}}",
   "memberStatus": {
     "spawning": "启动中",
     "idle": "空闲",

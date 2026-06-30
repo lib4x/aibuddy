@@ -470,7 +470,11 @@ export function useChatStream(conversationId: string | undefined) {
 
   // Actions
   const sendMessage = useCallback(
-    (content: string, agentId?: string, files?: Array<{ path: string; filename?: string; mediaType?: string }>) => {
+    (
+      content: string,
+      agentId?: string,
+      files?: Array<{ path: string; filename?: string; mediaType?: string; uploadId?: string }>,
+    ) => {
       if (!conversationId) return;
       send({
         type: "send_message",

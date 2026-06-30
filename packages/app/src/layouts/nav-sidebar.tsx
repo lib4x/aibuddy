@@ -75,8 +75,8 @@ export function NavSidebar() {
             {/* Persistent brand header — fixed across panel switches so the logo
                 never flickers when drilling in/out (mirrors the fixed footer). */}
             <div className="flex h-14 shrink-0 items-center gap-2 px-4">
-              <ZapvolLogo className="size-7" />
-              <span className="text-sm font-semibold tracking-tight">zapvol</span>
+              <ZapvolLogo className="h-6 w-auto" />
+              <span className="font-sans text-xl font-bold tracking-tight">zapvol</span>
             </div>
             <div className="min-h-0 flex-1 overflow-hidden">
               {panel.kind === "root" && <NavRoot onDrill={drillTo} />}

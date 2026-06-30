@@ -4,7 +4,7 @@ import { Globe } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import type { ToolComponentProps } from "@zapvol/common";
-import type { TavilySearchInput, TavilySearchOutput } from "@zapvol/common/tools/tavily-search.tool";
+import type { TavilySearchInput, TavilySearchOutput, TavilySearchResult } from "@zapvol/common/tools/tavily-search.tool";
 
 import { buildVerbWithTarget } from "@/components/ai-elements/tool-compact-row";
 import { ToolEmptyResult, ToolErrorEmpty } from "@/components/ai-elements/tool-view";
@@ -28,7 +28,7 @@ function hostnameOf(url: string): string {
 // 不再渲染 SERP 式的正文摘要 / 相关度 —— 那是给 agent 读的原料(引擎),
 // operator 只需要「我查了哪几个网页」用于核实(产品/问责)。
 
-function SourceRow({ result }: { result: any }) {
+function SourceRow({ result }: { result: TavilySearchResult }) {
   const domain = result.url ? hostnameOf(result.url) : undefined;
   return (
     <a
@@ -127,7 +127,7 @@ export const TavilySearchComponent = ({ part }: ToolComponentProps<TavilySearchO
                 )}
                 <ScrollAreaShadow viewportClassName="max-h-44 overscroll-contain" scrollBarSize={6}>
                   <div className="flex flex-col gap-0.5 pr-2.5">
-                    {output.results!.map((result: any, i: number) => (
+                    {output.results!.map((result, i) => (
                       <SourceRow key={i} result={result} />
                     ))}
                   </div>

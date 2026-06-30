@@ -1,11 +1,12 @@
 import { Fragment, type ReactNode } from "react";
-import { isReasoningUIPart, isTextUIPart } from "ai";
+import type { FileUIPart } from "ai";
+import { isFileUIPart, isReasoningUIPart, isTextUIPart } from "ai";
 
 import type { ToolComponentProps, ZapvolMessagePart } from "@zapvol/common";
 
 import { ChainBridge } from "@/components/ai-elements/queue";
 
-import { MessagePart } from "./message-part";
+import { FilePartGroup, MessagePart } from "./message-part";
 
 export interface MessageBodyProps {
   /** Parts already merged by `useAgentMessage` (or raw user parts) */
@@ -60,26 +61,44 @@ export function MessageBody({
   addToolApprovalResponse,
   renderPart,
 }: MessageBodyProps) {
-  return (
-    <>
-      {parts.map((part, i) => {
-        const isNarrative = isTextUIPart(part) || isReasoningUIPart(part);
-        // chainEnd === -1: chain still open (streaming or last stage not all-done)
-        // → 旧行为，idx > chainStart 都进 chain，避免视觉跳。
-        // chainEnd >= 0: chain 已收束 → 只有 chainStart < i <= chainEnd 才进 chain。
-        const inChain = isNarrative && chainStart !== -1 && i > chainStart && (chainEnd === -1 || i <= chainEnd);
-        const customNode = renderPart?.(part, i);
-        const partNode = customNode ?? (
-          <MessagePart
-            part={part}
-            role={role}
-            isStreaming={isStreaming}
-            addToolOutput={addToolOutput}
-            addToolApprovalResponse={addToolApprovalResponse}
-          />
-        );
-        return inChain ? <ChainBridge key={i}>{partNode}</ChainBridge> : <Fragment key={i}>{partNode}</Fragment>;
-      })}
-    </>
-  );
+  const nodes: ReactNode[] = [];
+  for (let i = 0; i < parts.length; i++) {
+    const part = parts[i];
+
+    // Group a consecutive run of file parts into ONE inline-pill row, so N
+    // attachments wrap on a single line instead of stacking as separate rows.
+    // File parts are never narrative / never in a write_todos chain, so they
+    // sit outside the chain-bridge logic below. `renderPart` only customizes
+    // text (chat @mentions), so files skip it.
+    if (isFileUIPart(part)) {
+      const group: FileUIPart[] = [];
+      let j = i;
+      while (j < parts.length && isFileUIPart(parts[j])) {
+        group.push(parts[j] as FileUIPart);
+        j++;
+      }
+      nodes.push(<FilePartGroup key={i} parts={group} role={role} />);
+      i = j - 1;
+      continue;
+    }
+
+    const isNarrative = isTextUIPart(part) || isReasoningUIPart(part);
+    // chainEnd === -1: chain still open (streaming or last stage not all-done)
+    // → 旧行为，idx > chainStart 都进 chain，避免视觉跳。
+    // chainEnd >= 0: chain 已收束 → 只有 chainStart < i <= chainEnd 才进 chain。
+    const inChain = isNarrative && chainStart !== -1 && i > chainStart && (chainEnd === -1 || i <= chainEnd);
+    const customNode = renderPart?.(part, i);
+    const partNode = customNode ?? (
+      <MessagePart
+        part={part}
+        role={role}
+        isStreaming={isStreaming}
+        addToolOutput={addToolOutput}
+        addToolApprovalResponse={addToolApprovalResponse}
+      />
+    );
+    nodes.push(inChain ? <ChainBridge key={i}>{partNode}</ChainBridge> : <Fragment key={i}>{partNode}</Fragment>);
+  }
+
+  return <>{nodes}</>;
 }

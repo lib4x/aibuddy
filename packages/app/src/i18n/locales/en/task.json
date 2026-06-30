@@ -39,7 +39,7 @@
   "renameTitle": "Rename Task",
   "delete": "Delete task",
   "deleteTitle": "Delete Task",
-  "deleteConfirm": "Are you sure you want to delete \"{{title}}\"?",
+  "deleteConfirm": "Are you sure you want to delete this task?",
   "deleteWarning": "This action cannot be undone.",
   "cancel": "Cancel",
   "confirm": "Confirm",
@@ -82,10 +82,10 @@
     "comingSoon": "Coming soon",
     "planMode": "Plan mode",
     "pursueGoal": "Pursue goal",
-    "plugins": "Plugins",
-    "pluginsInstalled": "{{count}} installed",
-    "pluginsEmpty": "No plugins available",
-    "managePlugins": "Manage plugins",
+    "mcp": "MCP",
+    "mcpAvailable": "{{count}} available",
+    "mcpEmpty": "No MCP servers available",
+    "manageMcp": "Manage MCP servers",
     "skills": "Skills",
     "skillsAvailable": "{{count}} available",
     "skillsEmpty": "No skills available"
@@ -121,7 +121,20 @@
     "last": "Last",
     "live": "Live",
     "jumpToLatest": "Jump to latest",
-    "noActiveTool": "No active tool selected"
+    "noActiveTool": "No active tool selected",
+    "artifact": {
+      "empty": "No deliverables to preview",
+      "loading": "Loading preview…",
+      "loadFailed": "Failed to load file",
+      "unsupported": "Preview not yet supported for this file type",
+      "truncated": "Preview truncated — download the file to see the full content",
+      "download": "Download",
+      "downloadFailed": "Download failed",
+      "viewMode": {
+        "preview": "Preview",
+        "source": "Source"
+      }
+    }
   },
   "input": {
     "filesAttached": "Files attached",

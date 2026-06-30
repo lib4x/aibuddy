@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useMemo } from "react";
 import type { ComponentType } from "react";
 import { AlertTriangle, CheckCircle, Square, XCircle } from "lucide-react";
 
@@ -11,6 +11,8 @@ import {
 } from "@zapvol/common/tools/write-todos.tool";
 
 import { cn } from "@/lib/utils";
+import { useToolActions, useToolExpandOverride } from "@/stores/tool-store";
+import { Shimmer } from "@/components/ai-elements/shimmer";
 import {
   QueueItemContent,
   QueueSection,
@@ -70,14 +72,25 @@ export const WriteTodosComponent = (
   const showHeartbeat = !isTerminal && input.isStreaming !== false;
   const isMuted = isTerminal || !showHeartbeat;
 
-  const [open, setOpen] = useState(!isTerminal);
+  // 展开态按 toolCallId 派生，不用 instance-local state。
+  //
+  // 为什么不用 useState：合并后的 parts 数组每次 render 从头重建，长度/顺序会因 skipped
+  // 占位、re-plan 静默丢弃、前导叙述空→有内容而漂移；而 message-body 以数组下标 key={i}
+  // 渲染，下标漂移时 React 会把某个槽位的 component 实例复用给“另一个逻辑 todo”，instance
+  // 本地的 open 就被错配过去（active 的后续 stage 继承到已折叠实例 → 打不开）。第一个 stage
+  // 位置稳定不受影响，后续 stage 在易变区之后才暴露——这就是“第一个没问题第二个出问题”。
+  //
+  // 改成「override ?? !isTerminal」后：active 自动展开、终态自动折叠，且无 instance 状态
+  // 可被错配；用户手动切换写进按 toolCallId 键的 override，下标怎么漂都跟对。
+  const expandOverride = useToolExpandOverride(part.toolCallId);
+  const { toggleExpand } = useToolActions();
+  const open = expandOverride ?? !isTerminal;
 
-  // Auto-collapse when todo enters any terminal state
-  useEffect(() => {
-    if (isTerminal) setOpen(false);
-  }, [isTerminal]);
-
-  if (!data || (!input.todos?.length && !isTerminal)) {
+  // 乐观渲染：不等 output（server 合并结果）。input.todos 一旦有内容就渲染，output 到达后
+  // 由 useAgentMessage 的 authoritativeTodos（output ?? input）自动 reconcile。data 仅用于
+  // corrections 徽章，是增强信息，缺失不阻塞渲染。终态安全性由 statusOverride 不变式保证
+  // （见 use-agent-message.ts buildMergedPart）：流式期间恒为 in_progress，不会抢画错误终态。
+  if (!input.todos?.length && !isTerminal) {
     return null;
   }
 
@@ -85,7 +98,11 @@ export const WriteTodosComponent = (
   const hasCorrection = !!correction;
 
   return (
-    <QueueSection showLine={input.hasNext} open={open} onOpenChange={setOpen}>
+    <QueueSection
+      showLine={input.hasNext}
+      open={open}
+      onOpenChange={(next) => toggleExpand(part.toolCallId, next)}
+    >
       <QueueSectionTrigger
         className={cn(
           "bg-transparent px-0 hover:bg-transparent focus:ring-0",
@@ -98,15 +115,15 @@ export const WriteTodosComponent = (
           hideArrow={!hasSubparts}
           icon={
             isDropped ? (
-              <AlertTriangle className="text-warning size-4" />
+              <AlertTriangle className="text-warning size-3.5" />
             ) : isError ? (
-              <XCircle className="text-destructive size-4" />
+              <XCircle className="text-destructive size-3.5" />
             ) : isAborted ? (
-              <Square className="text-muted-foreground size-4" />
+              <Square className="text-muted-foreground size-3.5" />
             ) : isDone ? (
-              <CheckCircle className="text-muted-foreground size-4" />
+              <CheckCircle className="text-muted-foreground size-3.5" />
             ) : hasCorrection ? (
-              <AlertTriangle className="text-warning size-4" />
+              <AlertTriangle className="text-warning size-3.5" />
             ) : showHeartbeat ? (
               <span className="flex size-4 items-center justify-center">
                 <span className="bg-muted-foreground size-2 animate-[var(--animate-heartbeat)] rounded-full" />
@@ -119,7 +136,18 @@ export const WriteTodosComponent = (
           }
           label={
             <QueueItemContent className={isMuted && !hasSubparts ? "text-muted-foreground" : "text-foreground"}>
-              {displayTodo?.content || "所有待办已完成"}
+              {/* 内容优先于一切。流式早期 input 半解析、content 尚未到达时，displayTodo?.content
+                  为空：非终态显示「规划中…」shimmer（与 reasoning/工具流式同语域），绝不回落到
+                  「所有待办已完成」——那是终态语义，流式期误报会让用户以为任务已结束。 */}
+              {displayTodo?.content ? (
+                displayTodo.content
+              ) : isTerminal ? (
+                "所有待办已完成"
+              ) : (
+                <Shimmer as="span" className="text-muted-foreground">
+                  规划中…
+                </Shimmer>
+              )}
               {hasCorrection && (
                 <span
                   className={cn(

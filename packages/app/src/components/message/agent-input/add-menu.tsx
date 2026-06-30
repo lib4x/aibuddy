@@ -1,6 +1,6 @@
 import { Icon } from "@iconify/react";
 import type { Editor } from "@tiptap/react";
-import { Box, CheckCheck, ListChecks, Puzzle, Settings, Target } from "lucide-react";
+import { Box, Cable, CheckCheck, ListChecks, Settings, Target } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import { cn } from "@/lib/utils";
@@ -27,12 +27,12 @@ import { useEnabledMcpServerIds, useTaskUIActions } from "@/stores/task-ui-store
 import { getActiveSkillNames, toggleSkill } from "./editor/skill-commands";
 
 // ─────────────────────────────────────────────
-// PluginsSubmenu — the "插件 (Plugins)" flyout. Quick enable/disable of
-// installed + authorized MCP servers; install / authorize live on the manage
-// page (kept out of the composer to keep this a lightweight toggle list).
+// McpSubmenu — the "MCP" flyout. Quick enable/disable of installed +
+// authorized MCP servers; install / authorize live on the manage page (kept
+// out of the composer to keep this a lightweight toggle list).
 // ─────────────────────────────────────────────
 
-function PluginsSubmenu() {
+function McpSubmenu() {
   const { t } = useTranslation("task");
   const { navigate } = useRouter();
   const { data } = useMcpServerList();
@@ -45,13 +45,15 @@ function PluginsSubmenu() {
   return (
     <DropdownMenuSub>
       <DropdownMenuSubTrigger>
-        <Puzzle className="size-4" />
-        {t("addMenu.plugins")}
+        <Cable className="size-4" />
+        {t("addMenu.mcp")}
       </DropdownMenuSubTrigger>
       <DropdownMenuSubContent className="w-64 p-1">
-        <DropdownMenuLabel className="text-muted-foreground/90 text-2xs font-medium tracking-[0.04em]">
-          {t("addMenu.pluginsInstalled", { count: ready.length })}
-        </DropdownMenuLabel>
+        {ready.length > 0 && (
+          <DropdownMenuLabel className="text-muted-foreground/90 text-2xs font-medium tracking-[0.04em]">
+            {t("addMenu.mcpAvailable", { count: ready.length })}
+          </DropdownMenuLabel>
+        )}
 
         {ready.map((server) => (
           <div
@@ -65,7 +67,7 @@ function PluginsSubmenu() {
               {server.icon ? (
                 <Icon icon={server.icon} className="size-3" />
               ) : (
-                <Puzzle className="text-muted-foreground size-3" />
+                <Cable className="text-muted-foreground size-3" />
               )}
             </span>
             <span className="min-w-0 flex-1 truncate text-sm">{server.displayName}</span>
@@ -74,13 +76,13 @@ function PluginsSubmenu() {
         ))}
 
         {ready.length === 0 && (
-          <p className="text-muted-foreground px-2 py-3 text-center text-xs">{t("addMenu.pluginsEmpty")}</p>
+          <p className="text-muted-foreground px-2 py-3 text-center text-xs">{t("addMenu.mcpEmpty")}</p>
         )}
 
         <DropdownMenuSeparator />
         <DropdownMenuItem onClick={() => navigate("/toolkit/mcp")}>
           <Settings className="size-4" />
-          {t("addMenu.managePlugins")}
+          {t("addMenu.manageMcp")}
         </DropdownMenuItem>
       </DropdownMenuSubContent>
     </DropdownMenuSub>
@@ -108,10 +110,12 @@ function SkillsSubmenu({ editor }: { editor: Editor }) {
         <Box className="size-4" />
         {t("addMenu.skills")}
       </DropdownMenuSubTrigger>
-      <DropdownMenuSubContent className="max-h-80 w-72 overflow-y-auto p-1">
-        <DropdownMenuLabel className="text-muted-foreground/90 text-2xs font-medium tracking-[0.04em]">
-          {t("addMenu.skillsAvailable", { count: list.length })}
-        </DropdownMenuLabel>
+      <DropdownMenuSubContent className="max-h-80 w-64 overflow-y-auto p-1">
+        {list.length > 0 && (
+          <DropdownMenuLabel className="text-muted-foreground/90 text-2xs font-medium tracking-[0.04em]">
+            {t("addMenu.skillsAvailable", { count: list.length })}
+          </DropdownMenuLabel>
+        )}
 
         {list.map((skill) => {
           const isSelected = active.has(skill.name);
@@ -143,7 +147,7 @@ function SkillsSubmenu({ editor }: { editor: Editor }) {
 
 // ─────────────────────────────────────────────
 // AgentInputAddMenu — the consolidated `+` menu (attachments · capability
-// toggles · skills + plugins submenus). Mirrors the ChatGPT/Codex composer
+// toggles · skills + MCP submenus). Mirrors the ChatGPT/Codex composer
 // pattern so secondary capabilities live behind one entry point instead of
 // separate footer buttons. Approval mode stays a footer pill (separate control).
 // ─────────────────────────────────────────────
@@ -168,7 +172,7 @@ export function AgentInputAddMenu({
   return (
     <PromptInputActionMenu>
       <PromptInputActionMenuTrigger />
-      <PromptInputActionMenuContent className="w-56">
+      <PromptInputActionMenuContent className="w-56" side="top" sideOffset={8}>
         {showAttachments && (
           <>
             <PromptInputActionAddAttachments label={attachmentLabel} />
@@ -195,7 +199,7 @@ export function AgentInputAddMenu({
 
         {(showSkills && editor) || showMcp ? <DropdownMenuSeparator /> : null}
         {showSkills && editor && <SkillsSubmenu editor={editor} />}
-        {showMcp && <PluginsSubmenu />}
+        {showMcp && <McpSubmenu />}
       </PromptInputActionMenuContent>
     </PromptInputActionMenu>
   );

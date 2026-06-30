@@ -57,12 +57,12 @@ export interface ChatContextValue {
   /**
    * Send a message via WS. Optional `agentId` targets a specific agent (used
    * by channel @-mentions). Optional `files` carries uploaded attachments —
-   * each entry must have the sandbox `path` returned by `/api/upload`.
+   * each entry must have the sandbox `path` + `uploadId` from `/api/attachments`.
    */
   sendMessage: (
     content: string,
     agentId?: string,
-    files?: Array<{ path: string; filename?: string; mediaType?: string }>,
+    files?: Array<{ path: string; filename?: string; mediaType?: string; uploadId?: string }>,
   ) => void;
   /** HITL: submit tool output (e.g. `ask_user_question` form) for a pending tool call. */
   addToolOutput: (messageId: string, toolCallId: string, output: unknown) => void;

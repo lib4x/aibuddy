@@ -1,5 +1,8 @@
 {
   "loading": "加载中...",
+  "attachments": {
+    "count": "{{count}} 个文件"
+  },
   "tools": {
     "memory": {
       "saveAction": "保存记忆",

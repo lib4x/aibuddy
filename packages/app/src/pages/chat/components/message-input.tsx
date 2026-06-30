@@ -77,10 +77,10 @@ export function MessageInput() {
           const trimmed = text.trim();
           // AgentInput widens files to FileList | unknown[]; PromptInput
           // actually delivers `PromptInputFilePart[]` with path/filename/mediaType.
-          type FilePartLike = { path?: string; filename?: string; mediaType?: string };
+          type FilePartLike = { path?: string; filename?: string; mediaType?: string; uploadId?: string };
           const rawFiles = Array.isArray(files) ? (files as FilePartLike[]) : [];
           const fileList = rawFiles
-            .map((f) => ({ path: f.path ?? "", filename: f.filename, mediaType: f.mediaType }))
+            .map((f) => ({ path: f.path ?? "", filename: f.filename, mediaType: f.mediaType, uploadId: f.uploadId }))
             .filter((f) => f.path.length > 0);
           if (!trimmed && fileList.length === 0) return;
           const agentId = isChannel ? extractMentionedAgentId(trimmed, members) : undefined;

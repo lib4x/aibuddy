@@ -208,7 +208,7 @@ export function TaskHeader({ taskId, title, isActive, isStreaming, usage, schedu
             <div className="flex flex-col gap-1">
               <p className="text-base font-semibold">{t("deleteTitle")}</p>
               <p className="text-muted-foreground text-sm">
-                {t("deleteConfirm", { title: title || t("untitled") })}
+                {t("deleteConfirm")}
                 <br />
                 {t("deleteWarning")}
               </p>

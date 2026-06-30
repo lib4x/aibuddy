@@ -1,6 +1,7 @@
-import { memo, type ReactNode } from "react";
+import { Fragment, memo, useState, type ReactNode } from "react";
 import type { FileUIPart, TextUIPart } from "ai";
 import { isDataUIPart, isFileUIPart, isReasoningUIPart, isTextUIPart, isToolUIPart } from "ai";
+import { ChevronDown, ChevronUp, Paperclip } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import { extractToolName } from "@zapvol/common";
@@ -13,6 +14,7 @@ import { Reasoning, ReasoningContent, ReasoningTrigger } from "@/components/ai-e
 import { ToolCompactRow } from "@/components/ai-elements/tool-compact-row";
 import { UnknownToolComponent } from "@/components/ai-elements/tool-inline";
 import { ToolViewProvider } from "@/components/ai-elements/tool-view";
+import { getAuthToken } from "@/api/auth-token";
 import { useToolActions, useToolExpandOverride } from "@/stores/tool-store";
 import { clientToolConfigs, deriveDisplayMode, type ClientToolConfig } from "@/tools/client-tool-configs";
 import type { MessagePartRenderer } from "@/tools/components/write-todos";
@@ -182,27 +184,118 @@ const ToolPart = memo(ToolPartComponent);
 
 // ── 3. File Part ──────────────────────────────────────────────
 
-const FilePartComponent = ({ part, role }: { part: FileUIPart; role?: "user" | "assistant" }) => {
-  const attachmentData = {
-    ...part,
-    id: (part as any).uploadId,
-  };
+// Stored file parts carry `{ path, uploadId }` but no `url` (bytes live in the
+// sandbox / staging, not a public URL). Point the attachment at the serving
+// endpoint so preview/download works. Bearer auth can't ride an <img src>
+// header, so the token goes in the query (internal tool — acceptable).
+function uploadUrlFor(uploadId: string | undefined): string | undefined {
+  if (!uploadId) return undefined;
+  const token = getAuthToken();
+  return `/api/attachments/${uploadId}${token ? `?token=${encodeURIComponent(token)}` : ""}`;
+}
 
+/** FileUIPart → Attachment data (resolves the serving URL + a stable id). */
+function attachmentDataFor(part: FileUIPart, fallbackId: string) {
+  const uploadId = (part as { uploadId?: string }).uploadId;
+  return {
+    ...part,
+    id: uploadId ?? fallbackId,
+    url: part.url ?? uploadUrlFor(uploadId),
+  };
+}
+
+// ≥ this many files in one group → fold to a single summary chip by default
+// (keeps the chat stream one-line-per-part, matching the tool-row textlike
+// posture). Below it, files render flat — no fold worth the extra click.
+const FILE_COLLAPSE_THRESHOLD = 3;
+
+// Render files as compact inline pills (h-8: icon + name) that open the file in
+// a new tab on click. `data.url` is the token-bearing serving endpoint (images
+// inline, docs download per Content-Disposition). Pure — shared by the flat and
+// expanded states below.
+function renderFilePills(parts: FileUIPart[]): ReactNode[] {
+  return parts.map((part, i) => {
+    const data = attachmentDataFor(part, String(i));
+    const pill = (
+      <Attachment data={data}>
+        <AttachmentPreview />
+        <AttachmentInfo />
+      </Attachment>
+    );
+    return data.url ? (
+      <a href={data.url} key={data.id || i} rel="noopener noreferrer" target="_blank">
+        {pill}
+      </a>
+    ) : (
+      <Fragment key={data.id || i}>{pill}</Fragment>
+    );
+  });
+}
+
+// Render a run of attached files, mirroring the composer's inline chips so the
+// pre-send and post-send views match. Grouping into a single `Attachments`
+// container is what lets them wrap on one row instead of stacking as fat
+// full-width rows (the old per-part `variant="list"`). Right-aligned for user
+// messages to sit under the right-aligned bubble. ≥3 files fold behind a toggle
+// chip (click to expand); ≤2 render flat.
+const FilePartGroupComponent = ({ parts, role }: { parts: FileUIPart[]; role?: "user" | "assistant" }) => {
+  const { t } = useTranslation("common");
+  const [expanded, setExpanded] = useState(false);
+  const collapsible = parts.length >= FILE_COLLAPSE_THRESHOLD;
+  const isUser = role === "user";
+
+  // `w-full` + `justify-end` (on the flex container itself, not an outer
+  // wrapper) is what right-aligns EACH wrapped row of pills under the user's
+  // right-aligned bubble — a content-width wrapper can't, since once the pills
+  // wrap it spans the full column and the inner rows stay left-aligned.
+  const pills = (
+    <Attachments variant="inline" className={cn("w-full", isUser && "justify-end")}>
+      {renderFilePills(parts)}
+    </Attachments>
+  );
+
+  // ≤2 files: flat pills, no toggle.
+  if (!collapsible) return pills;
+
+  // ≥3 files: a FIXED first-row toggle (expand AND collapse both live here, so
+  // toggling never moves the control → no layout flicker). Pills reveal in rows
+  // BELOW the toggle when expanded. `items-end` keeps the toggle + pill block
+  // hugging the right edge under the user bubble.
   return (
-    <div className={role === "user" ? "flex justify-end" : undefined}>
-      <Attachments variant="list">
-        <Attachment data={attachmentData}>
-          <AttachmentPreview />
-          <AttachmentInfo />
-        </Attachment>
-      </Attachments>
+    <div className={cn("flex w-full flex-col gap-2", isUser && "items-end")}>
+      <button
+        type="button"
+        onClick={() => setExpanded((v) => !v)}
+        className={cn(
+          "border-border flex h-8 cursor-pointer items-center gap-1.5 rounded-md border px-2 select-none",
+          "text-sm font-medium transition-all",
+          "hover:bg-accent hover:text-accent-foreground dark:hover:bg-accent/50",
+        )}
+      >
+        <Paperclip className="text-muted-foreground size-3.5" />
+        <span>{t("attachments.count", { count: parts.length })}</span>
+        {expanded ? (
+          <ChevronUp className="text-muted-foreground size-3.5" />
+        ) : (
+          <ChevronDown className="text-muted-foreground size-3.5" />
+        )}
+      </button>
+      {expanded && pills}
     </div>
   );
 };
 
-const FilePart = memo(FilePartComponent, (prev, next) => {
-  return prev.part.url === next.part.url && prev.role === next.role;
+export const FilePartGroup = memo(FilePartGroupComponent, (prev, next) => {
+  if (prev.role !== next.role || prev.parts.length !== next.parts.length) return false;
+  return prev.parts.every((p, i) => p.url === next.parts[i].url);
 });
+
+// Single-part fallback — the MessagePart switch still renders one file part at a
+// time (e.g. write_todos subparts). Delegates to the group so styling stays in
+// one place. MessageBody groups consecutive file parts before they reach here.
+const FilePart = ({ part, role }: { part: FileUIPart; role?: "user" | "assistant" }) => (
+  <FilePartGroup parts={[part]} role={role} />
+);
 
 // ── 4. Main Message Part Switch ───────────────────────────────
 

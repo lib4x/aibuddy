@@ -40,7 +40,7 @@ import {
 } from "@/components/ai-elements/prompt-input";
 import { useSubscription } from "@/hooks/queries/use-credit";
 import { useModelList, useUserModelList } from "@/hooks/queries/use-model";
-import { useSelectedModelId, useTaskUIActions, useTaskUIStore } from "@/stores/task-ui-store";
+import { useInputText, useSelectedModelId, useTaskUIActions, useTaskUIStore } from "@/stores/task-ui-store";
 
 import { AgentInputAddMenu } from "./add-menu";
 import { ApprovalModeSelector } from "./approval-mode-selector";
@@ -92,6 +92,11 @@ const UPLOAD_ALLOWED_EXTENSIONS = [
   ".xlsx",
 ];
 const UPLOAD_MAX_FILE_SIZE = 10 * 1024 * 1024;
+
+// Plain-text pastes longer than this many characters are auto-converted to a
+// `.txt` attachment (Claude/ChatGPT-style) rather than dumped inline into the
+// editor. Tunable; the editor falls through to a normal inline insert below it.
+const PASTE_TO_FILE_THRESHOLD_CHARS = 2000;
 
 // ─────────────────────────────────────────────
 // Tier gating helpers
@@ -197,7 +202,7 @@ export interface AgentInputProps {
    */
   lockedApprovalMode?: TaskApprovalMode | null;
   /**
-   * Render the "插件 (Plugins)" submenu inside the `+` menu — quick enable/
+   * Render the "MCP" submenu inside the `+` menu — quick enable/
    * disable of installed MCP servers. Default `false`. Task and chat pass
    * `true`; surfaces without MCP leave it off.
    */
@@ -269,7 +274,27 @@ export function AgentInput({
   const { data: subscription } = useSubscription();
   const userTier: ModelTier = subscription?.tier ?? "pro";
 
-  const { setSelectedModelId } = useTaskUIActions();
+  const { setSelectedModelId, resetInput } = useTaskUIActions();
+
+  // External seed → editor. The new-task landing's starter cards write their
+  // prompt to the store's `inputText` (they have no editor handle of their
+  // own); apply it into the TipTap instance once it arrives, focus the caret
+  // at the end, then clear the store so a remount / re-render doesn't re-inject
+  // a stale draft. Replaces current content — matches "drop this prompt into
+  // the composer" semantics.
+  const seedText = useInputText();
+  useEffect(() => {
+    if (!editor || !seedText) return;
+    const paragraphs = seedText.split("\n").map((line) =>
+      line.length > 0
+        ? { type: "paragraph", content: [{ type: "text", text: line }] }
+        : { type: "paragraph" },
+    );
+    editor.commands.setContent({ type: "doc", content: paragraphs });
+    editor.commands.focus("end");
+    setText(seedText);
+    resetInput();
+  }, [editor, seedText, resetInput]);
 
   const selectedModelData = useMemo(() => {
     return models.find((m) => m.id === selectedModelId) ?? null;
@@ -436,7 +461,7 @@ export function AgentInput({
           multiple
           onUploadingChange={setHasUploading}
           onSubmit={handleSubmit}
-          uploadUrl="/api/upload"
+          uploadUrl="/api/attachments"
         >
           <PromptInputHeader>
             <AgentInputAttachmentsDisplay />
@@ -450,6 +475,7 @@ export function AgentInput({
               disabled={!!hitlActive}
               mentionables={mentionables}
               skillsEnabled={showSkills}
+              pasteToFileThreshold={PASTE_TO_FILE_THRESHOLD_CHARS}
               onEditorReady={setEditor}
             />
           </PromptInputBody>
@@ -595,6 +621,7 @@ function EditorBridge({
   disabled,
   mentionables,
   skillsEnabled,
+  pasteToFileThreshold,
   onEditorReady,
 }: {
   text: string;
@@ -604,6 +631,8 @@ function EditorBridge({
   mentionables?: MentionItem[];
   /** Gates the `/skill` trigger — mirrors AgentInput's `showSkills`. */
   skillsEnabled: boolean;
+  /** Char threshold above which a plain-text paste becomes a `.txt` attachment. */
+  pasteToFileThreshold: number;
   /** Lifts the editor instance to the parent (for the Skills submenu). */
   onEditorReady?: (editor: Editor) => void;
 }) {
@@ -649,6 +678,7 @@ function EditorBridge({
         onReady={handleReady}
         mentionables={mentionables}
         skillsEnabled={skillsEnabled}
+        pasteToFileThreshold={pasteToFileThreshold}
       />
     </>
   );

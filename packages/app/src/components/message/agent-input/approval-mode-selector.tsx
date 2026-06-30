@@ -67,7 +67,14 @@ export function ApprovalModeSelector({ lockedMode }: { lockedMode?: TaskApproval
           <ChevronDown className="size-3 shrink-0 opacity-60" />
         </PromptInputButton>
       </PopoverTrigger>
-      <PopoverContent side="top" align="start" className="w-80 p-1" onOpenAutoFocus={(e) => e.preventDefault()}>
+      <PopoverContent
+        side="top"
+        align="start"
+        sideOffset={8}
+        collisionPadding={8}
+        className="w-80 p-1"
+        onOpenAutoFocus={(e) => e.preventDefault()}
+      >
         {APPROVAL_MODE_METAS.map(({ mode, icon: Icon }) => {
           const isSelected = mode === selected;
           return (

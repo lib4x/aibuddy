@@ -447,6 +447,9 @@ export const PromptInput = ({
           type: "file" as const,
           filename: file.name,
           mediaType: file.type,
+          // Local blob URL for compose-time preview (thumbnail) only. Submit uses
+          // `path` (sandbox), not this url; cleanup revokes it on remove/unmount.
+          url: URL.createObjectURL(file),
           uploading: true,
         }));
         setItems((prev) => prev.concat(placeholders));

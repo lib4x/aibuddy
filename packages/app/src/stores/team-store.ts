@@ -49,6 +49,14 @@ export interface TeamMemberState {
    * shown only when > 0.
    */
   stepCount?: number;
+  /**
+   * Member names this member's task waits on — the DAG edge surfaced as the
+   * roster row's "waits on X" relation. Seeded directly from team_create
+   * output's name-based `dependsOn`; on cold-open it's recomputed from the
+   * snapshot's task graph (task.dependencies are task ids → mapped back to the
+   * assignee member names). Empty / undefined for members with no upstream.
+   */
+  dependsOn?: string[];
 }
 
 export interface TeamTaskState {

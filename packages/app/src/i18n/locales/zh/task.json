@@ -39,7 +39,7 @@
   "renameTitle": "重命名任务",
   "delete": "删除任务",
   "deleteTitle": "删除任务",
-  "deleteConfirm": "确定要删除「{{title}}」吗？",
+  "deleteConfirm": "确定要删除此任务吗？",
   "deleteWarning": "此操作无法撤销。",
   "cancel": "取消",
   "confirm": "确认",
@@ -82,10 +82,10 @@
     "comingSoon": "即将支持",
     "planMode": "计划模式",
     "pursueGoal": "追求目标",
-    "plugins": "插件",
-    "pluginsInstalled": "{{count}} 个已安装插件",
-    "pluginsEmpty": "暂无可用插件",
-    "managePlugins": "管理插件",
+    "mcp": "MCP",
+    "mcpAvailable": "{{count}} 个可用 MCP 服务器",
+    "mcpEmpty": "暂无可用 MCP 服务器",
+    "manageMcp": "管理 MCP 服务器",
     "skills": "技能",
     "skillsAvailable": "{{count}} 个可用技能",
     "skillsEmpty": "暂无可用技能"
@@ -121,7 +121,20 @@
     "last": "最后一个",
     "live": "实时",
     "jumpToLatest": "跳转到最新",
-    "noActiveTool": "暂无活跃工具"
+    "noActiveTool": "暂无活跃工具",
+    "artifact": {
+      "empty": "暂无可预览的交付物",
+      "loading": "正在加载预览…",
+      "loadFailed": "文件加载失败",
+      "unsupported": "暂不支持预览此类型文件",
+      "truncated": "预览已截断 —— 下载文件查看完整内容",
+      "download": "下载",
+      "downloadFailed": "下载失败",
+      "viewMode": {
+        "preview": "预览",
+        "source": "源码"
+      }
+    }
   },
   "input": {
     "filesAttached": "文件已附加",
