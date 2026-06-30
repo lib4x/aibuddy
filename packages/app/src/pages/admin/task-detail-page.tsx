@@ -11,10 +11,12 @@ import { useRouter } from "@/context/router-context";
 import { useAdminTask, useAdminTaskSteps, useAdminTaskSubagents } from "@/hooks/queries/use-admin";
 
 import { ForceAbortTaskDialog, type ForceAbortTarget } from "./components/force-abort-task-dialog";
+import { BudgetPanel } from "./components/task-detail/budget-panel";
 import { OverviewPanel } from "./components/task-detail/overview-panel";
 import { StepsPanel } from "./components/task-detail/steps-panel";
 import { SubagentsPanel } from "./components/task-detail/subagents-panel";
 import { TaskHero } from "./components/task-detail/task-hero";
+import { TokenTrendChart } from "./components/task-detail/token-trend-chart";
 
 export function AdminTaskDetailPage({ id }: { id: string }) {
   const { t } = useTranslation("admin");
@@ -25,7 +27,9 @@ export function AdminTaskDetailPage({ id }: { id: string }) {
 
   // Lazy per-tab data — only fetched once the tab opens (enabled), and kept live
   // (poll) only while that tab is open AND the task is still active.
-  const steps = useAdminTaskSteps(id, { enabled: tab === "steps", poll: task?.isActive });
+  // Steps power both the Steps tab table and the Overview token-trend chart, so
+  // fetch them whenever either tab is open (the query is shared/cached).
+  const steps = useAdminTaskSteps(id, { enabled: tab === "steps" || tab === "overview", poll: task?.isActive });
   const subagents = useAdminTaskSubagents(id, { enabled: tab === "subagents", poll: task?.isActive });
   const [copied, setCopied] = useState(false);
   const [abortTarget, setAbortTarget] = useState<ForceAbortTarget | null>(null);
@@ -130,7 +134,11 @@ export function AdminTaskDetailPage({ id }: { id: string }) {
             </TabsList>
 
             <TabsContent value="overview" forceMount className="data-[state=inactive]:hidden">
-              <OverviewPanel task={task} />
+              <div className="space-y-6">
+                <OverviewPanel task={task} />
+                <BudgetPanel task={task} steps={steps.data} />
+                <TokenTrendChart steps={steps.data} loading={steps.isLoading} budget={task.budget} />
+              </div>
             </TabsContent>
             <TabsContent value="steps" forceMount className="data-[state=inactive]:hidden">
               <StepsPanel steps={steps.data} loading={steps.isLoading} />

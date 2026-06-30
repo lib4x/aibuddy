@@ -175,6 +175,31 @@
       "updatedAt": "更新于 {{time}}",
       "scheduled": "定时触发",
       "derived": "{{duration}} · {{steps}} 个模型步骤 · 平均 ~{{avg}} tok/步 · 缓存命中 {{cacheHit}}%",
+      "chart": {
+        "title": "每步 Token 用量",
+        "subtitle": "上下文随步骤的增长趋势——缓存命中之上的差额即本步新处理的输入。",
+        "step": "第 {{n}} 步",
+        "input": "输入",
+        "cacheRead": "缓存命中",
+        "output": "输出",
+        "compactionLine": "压缩线"
+      },
+      "budget": {
+        "title": "上下文预算",
+        "subtitle": "最新输入对照模型窗口——虚线即触发压缩的位置。",
+        "none": "该任务无预算快照(运行于上下文预算遥测上线之前)。",
+        "latest": "最新输入 {{tokens}}",
+        "peak": "峰值 {{tokens}}",
+        "window": "上下文窗口",
+        "compactAt": "压缩阈值",
+        "compactAtHint": "输入越过此线即触发压缩。等于 trigger 阈值加上实测的 system + 工具开销。",
+        "overhead": "固定开销",
+        "overheadHint": "每步固定的 prompt 成本:{{system}} system prompt + {{tools}} 工具定义。",
+        "compactions": "压缩次数",
+        "compactionsValue": "{{count}} 次 · 省 {{saved}}",
+        "markCompaction": "压缩",
+        "markStop": "恢复"
+      },
       "tabs": {
         "overview": "概览",
         "steps": "步骤",
@@ -196,6 +221,7 @@
           "step": "#",
           "finish": "结束",
           "cache": "缓存",
+          "saved": "已压缩",
           "tools": "工具",
           "estErr": "估算误差",
           "duration": "耗时"

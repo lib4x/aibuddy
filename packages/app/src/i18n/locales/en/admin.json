@@ -175,6 +175,31 @@
       "updatedAt": "updated {{time}}",
       "scheduled": "Scheduled",
       "derived": "{{duration}} · {{steps}} model steps · ~{{avg}} tok/step avg · {{cacheHit}}% cache hit",
+      "chart": {
+        "title": "Tokens per step",
+        "subtitle": "How context grows across steps — the gap above cache hits is freshly-processed input.",
+        "step": "Step #{{n}}",
+        "input": "Input",
+        "cacheRead": "Cache hits",
+        "output": "Output",
+        "compactionLine": "Compaction"
+      },
+      "budget": {
+        "title": "Context budget",
+        "subtitle": "Latest input vs. the model window — the dashed lines are where compaction kicks in.",
+        "none": "No budget snapshot for this task (it ran before context-budget telemetry).",
+        "latest": "{{tokens}} latest input",
+        "peak": "peak {{tokens}}",
+        "window": "Context window",
+        "compactAt": "Compaction at",
+        "compactAtHint": "Compaction triggers once input crosses this line. Equals the trigger threshold plus the measured system + tool overhead.",
+        "overhead": "Overhead",
+        "overheadHint": "Fixed prompt cost every step: {{system}} system prompt + {{tools}} tool definitions.",
+        "compactions": "Compactions",
+        "compactionsValue": "{{count}} · saved {{saved}}",
+        "markCompaction": "compaction",
+        "markStop": "resume"
+      },
       "tabs": {
         "overview": "Overview",
         "steps": "Steps",
@@ -196,6 +221,7 @@
           "step": "#",
           "finish": "Finish",
           "cache": "Cache",
+          "saved": "Compacted",
           "tools": "Tools",
           "estErr": "Est. err",
           "duration": "Duration"

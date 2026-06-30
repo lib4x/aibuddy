@@ -25,7 +25,9 @@ export function TaskHero({ task }: { task: AdminTaskDetail }) {
   return (
     <div className="border-border bg-card rounded-xl border p-5">
       <div className="flex items-start gap-3">
-        <div className="mt-1.5">
+        {/* h-7 matches the text-lg title's line-height (1.75rem) so the dot —
+            and its running ping ring — centers against the title's first line. */}
+        <div className="flex h-7 items-center">
           <TaskStatusDot status={task.status} />
         </div>
         <div className="min-w-0 flex-1">

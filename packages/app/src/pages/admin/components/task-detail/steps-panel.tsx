@@ -95,22 +95,25 @@ export function StepsPanel({ steps, loading }: { steps: AdminTaskStep[] | undefi
               <TableHead className="text-right">{t("tasks.detail.tiles.output")}</TableHead>
               <TableHead className="text-right">{t("tasks.detail.tiles.total")}</TableHead>
               <TableHead className="text-right">{t("tasks.detail.steps.col.cache")}</TableHead>
+              <TableHead className="text-right">{t("tasks.detail.steps.col.saved")}</TableHead>
               <TableHead>{t("tasks.detail.steps.col.tools")}</TableHead>
               <TableHead className="text-right">{t("tasks.detail.steps.col.estErr")}</TableHead>
               <TableHead className="text-right">{t("tasks.detail.steps.col.duration")}</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
-            {rows.map((s) => {
+            {rows.map((s, i) => {
               // Derived on read from the two raw columns — not stored.
               const errPct =
                 s.predictedInputTokens != null && s.inputTokens > 0
                   ? Math.round(((s.predictedInputTokens - s.inputTokens) / s.inputTokens) * 1000) / 10
                   : null;
               const outlier = errPct != null && Math.abs(errPct) > 25;
+              // `stepIndex` resets per turn, so it's neither unique (bad React key)
+              // nor monotonic. Use the chronological render position instead.
               return (
-                <TableRow key={s.stepIndex}>
-                  <TableCell className="text-muted-foreground tabular-nums">{s.stepIndex + 1}</TableCell>
+                <TableRow key={`${s.createdAt}-${s.stepIndex}`}>
+                  <TableCell className="text-muted-foreground tabular-nums">{i + 1}</TableCell>
                   <TableCell>
                     <span className={cn("inline-flex items-center gap-1.5 text-xs", finishColor(s.finishReason))}>
                       <span className={cn("size-2 rounded-full", dotColor(s.finishReason))} />
@@ -135,6 +138,15 @@ export function StepsPanel({ steps, loading }: { steps: AdminTaskStep[] | undefi
                       </Tooltip>
                     ) : (
                       "—"
+                    )}
+                  </TableCell>
+                  <TableCell className="text-right text-xs tabular-nums">
+                    {s.compactionSavedTokens > 0 ? (
+                      <span className="text-violet-600 dark:text-violet-400">
+                        −{formatTokens(s.compactionSavedTokens)}
+                      </span>
+                    ) : (
+                      <span className="text-muted-foreground">—</span>
                     )}
                   </TableCell>
                   <TableCell className="max-w-[10rem] text-xs">

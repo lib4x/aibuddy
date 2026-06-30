@@ -1,4 +1,4 @@
-import type { AdminSystemSkill, SkillDetail } from "@zapvol/common";
+import type { AdminSystemSkill, SkillDetail, TaskBudgetSnapshot } from "@zapvol/common";
 
 export interface AdminUserItem {
   id: string;
@@ -174,6 +174,9 @@ export interface AdminTaskDetail {
   /** Counts only — step / subagent rows are fetched lazily per-tab. */
   stepCount: number;
   subagentCount: number;
+  /** Latest compaction-budget snapshot (context window + trigger line). Null for
+   *  legacy tasks recorded before this telemetry existed. */
+  budget: TaskBudgetSnapshot | null;
 }
 
 export interface AdminSessionItem {
