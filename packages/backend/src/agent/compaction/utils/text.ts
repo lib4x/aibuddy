@@ -14,7 +14,16 @@ export function truncateHead(s: string, keepChars: number, suffix: string): stri
   return `${s.slice(0, keepChars)}...[truncated${suffix}]`;
 }
 
-/** 将 unknown 值序列化为字符串（已经是 string 则直接返回） */
+/**
+ * 将 unknown 值序列化为字符串（已经是 string 则直接返回；不可序列化 —— 循环引用 /
+ * BigInt 等 —— 回退占位符而非抛出）。compaction 各处的"序列化未知值"统一走这里,
+ * 避免 transcript / tool-compactor 各自维护一份 try/catch 副本而行为漂移。
+ */
 export function stringifyValue(value: unknown): string {
-  return typeof value === "string" ? value : JSON.stringify(value);
+  if (typeof value === "string") return value;
+  try {
+    return JSON.stringify(value);
+  } catch {
+    return "[unserializable]";
+  }
 }

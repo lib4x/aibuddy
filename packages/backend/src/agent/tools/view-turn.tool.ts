@@ -14,8 +14,6 @@
  * Gating: only registered when `context.toolDeps.compactionRepo` is wired
  * (active). When compactionRepo is absent, this tool is
  * absent from the agent's view entirely.
- *
- * See `.claude/design/compaction-log.md` §3.3.
  */
 
 import { tool, zodSchema } from "ai";
@@ -54,7 +52,7 @@ Or \`error\` — when the turn doesn't exist (e.g. assistant message was deleted
 
 const VIEW_TURN_PARTIAL_INSTRUCTIONS = `### Turn recall: \`view_turn\`
 
-The Task Context block above summarizes past turns. Its "Resources Already Examined" entries carry a \`view_turn(<assistantId>)\` anchor. When the summary is insufficient — you need an exact tool result or the precise content of a turn that was folded away — call \`view_turn(assistantId)\` with that anchor id.
+The Task Context block above summarizes past turns. Its "Resources Already Examined" entries carry a \`view_turn(<assistantId>)\` anchor. When the summary is insufficient — you need an exact tool result or the precise content of a turn that was summarized away — call \`view_turn(assistantId)\` with that anchor id.
 
 Treat this as an escape hatch, not a default. Most decisions should be made from the Task Context alone.`;
 

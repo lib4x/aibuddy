@@ -1,6 +1,9 @@
+import { readFile } from "node:fs/promises";
 import { isToolUIPart } from "ai";
 
+import { isPathFilePart } from "@zapvol/common";
 import type {
+  ArtifactContent,
   AssistantMetadata,
   CreateTaskData,
   CreateTaskInput,
@@ -9,17 +12,24 @@ import type {
   Task,
   TaskDetail,
   UpdateTaskInput,
+  ZapvolFilePart,
   ZapvolMessage,
   ZapvolMessagePart,
   ZapvolToolPart,
 } from "@zapvol/common";
 
-import type { StepUsageData, SubagentExecution } from "../agent/types";
+import type { StepUsageData, SubagentExecution } from "../agent";
 import { AppError } from "../app-error";
+import { createSandbox } from "../infra/sandbox";
 import type { Logger } from "../logger";
 import { noopLogger } from "../logger";
 import type { TaskRepository } from "../repositories/task-repository";
 import { mergeUsage, splitAssistantMetadata } from "../utils/message-utils";
+
+/**
+ * 文本类产物预览的读取行数上限 —— 防止巨型 deliverable 撑爆响应 / IPC payload。
+ */
+const ARTIFACT_PREVIEW_MAX_LINES = 5000;
 
 /**
  * 检测 assistant 消息末尾是否有未消化的 HITL 工具调用。
@@ -34,6 +44,32 @@ function hasUnresolvedHitl(parts: readonly ZapvolMessagePart[]): boolean {
     if ((part as ZapvolToolPart & { state?: string }).state === "input-available") return true;
   }
   return false;
+}
+
+/**
+ * 入站 user 消息落库前的 part 白名单：仅保留 text + path 型 file part。
+ *
+ * step-start / transient data part 不进库；file part 必须保留 `path`（+ 可选 uploadId），
+ * 这样 agent-loop 的 `sanitizeFileParts` 能把它内联成 text 引用、沙箱里 seed 的字节也能被
+ * `read_file` 读到。丢掉 file part 正是"任务附件上传成功却进不了模型"的根因。
+ */
+function pickPersistableUserParts(parts: readonly ZapvolMessagePart[]): ZapvolMessagePart[] {
+  const picked = parts.flatMap((p): (ZapvolFilePart | { type: "text"; text: string })[] => {
+    if (p.type === "text") return [{ type: "text", text: p.text ?? "" }];
+    if (isPathFilePart(p)) {
+      return [
+        {
+          type: "file",
+          path: p.path,
+          filename: p.filename,
+          mediaType: p.mediaType,
+          ...(p.uploadId && { uploadId: p.uploadId }),
+        },
+      ];
+    }
+    return [];
+  });
+  return picked as ZapvolMessagePart[];
 }
 
 export function createTaskService(repo: TaskRepository, log: Logger = noopLogger) {
@@ -52,6 +88,41 @@ export function createTaskService(repo: TaskRepository, log: Logger = noopLogger
 
     async get(userId: string, taskId: string): Promise<TaskDetail> {
       return assertOwnership(userId, taskId);
+    },
+
+    /**
+     * 读 `complete` 交付物的文本内容用于面板预览(md / txt / code)。二进制类型
+     * (xlsx / pdf / 图片)走下载路由,不走这里。鉴权 + 越权拦截 → 重建任务沙箱 →
+     * getFileInfo 定位真实路径(越界路径被 resolvePath 回退到目录,type !== "file" 拦掉)
+     * → node fs 读已解析路径 → 按行截断。server 路由与 desktop handler 共用此一份实现。
+     */
+    async readArtifactContent(userId: string, taskId: string, path: string): Promise<ArtifactContent> {
+      await assertOwnership(userId, taskId);
+
+      const sandbox = await createSandbox({ id: taskId }).ensureReady();
+      const info = await sandbox.getFileInfo(path);
+      log.info("artifact.read", {
+        taskId,
+        requestedPath: path,
+        workspace: sandbox.workspace,
+        found: !!info,
+        resolvedPath: info?.path,
+        type: info?.type,
+      });
+      if (!info || info.type !== "file") {
+        throw AppError.notFound("Artifact not found");
+      }
+
+      // 读已解析的真实路径(info.path),用 node fs(utf8)而非 sandbox.readFile
+      // (后者按行切片会损坏内容);按行截断防止巨型产物撑爆响应。
+      const raw = await readFile(info.path, "utf8");
+      const lines = raw.split("\n");
+      const truncated = lines.length > ARTIFACT_PREVIEW_MAX_LINES;
+      return {
+        path,
+        content: truncated ? lines.slice(0, ARTIFACT_PREVIEW_MAX_LINES).join("\n") : raw,
+        truncated,
+      };
     },
 
     async create(userId: string, data: CreateTaskInput, extras?: { scheduleId?: string }): Promise<CreateTaskData> {
@@ -132,10 +203,7 @@ export function createTaskService(repo: TaskRepository, log: Logger = noopLogger
     async saveReceivedMessage(taskId: string, body: ReceivedMessageInput, currentMessageCount: number) {
       if ("message" in body) {
         const { message } = body;
-        const parts = message.parts
-          .filter((p): p is { type: "text"; text: string } => p.type === "text")
-          .map((p) => ({ type: "text" as const, text: p.text ?? "" }));
-
+        const parts = pickPersistableUserParts(message.parts);
         await repo.saveUserMessage(
           taskId,
           { ...message, parts: parts.length > 0 ? parts : [{ type: "text", text: "" }] },
@@ -225,18 +293,12 @@ export function createTaskService(repo: TaskRepository, log: Logger = noopLogger
       const parts = (assistantMessage.parts ?? []) as ZapvolMessagePart[];
       const awaitingHitl = !aborted && !errored && hasUnresolvedHitl(parts);
 
-      // 跨轮 metadata 不再承载压缩状态:工具压缩态在 durable store(task_tool_compaction),
-      // prefix 每 turn 由 buildTurnInput 重建,token 锚点也不再跨 turn 传。这里只清掉历史残留字段。
-      const existingMeta = (taskData?.metadata ?? {}) as Record<string, unknown>;
-      const updatedMeta: Record<string, unknown> = { ...existingMeta };
-      delete updatedMeta.compactedToolIds;
-      delete updatedMeta.compactedStageIds;
-      delete updatedMeta.compactedRounds;
-      delete updatedMeta.currentTurn;
-      delete updatedMeta.prevTurn;
-      delete updatedMeta.inFlightTurn; // legacy — tool compaction state now in the durable store
-      delete updatedMeta.prevStepTotalTokens; // legacy — token anchor no longer carried across turns
-      await repo.updateTaskMetadata(taskId, updatedMeta, runningMsgCount);
+      // 跨轮 metadata 不再承载任何 compaction 状态:工具压缩态在 durable store
+      // (task_tool_compaction),prefix 每 turn 由 buildTurnInput 重建,token 锚点也不
+      // 跨 turn 传。但这里只更新 messageCount,不能把整列清成 {}——那会连带抹掉本路径
+      // 不拥有的字段(将来若有非 compaction 的 task.metadata 字段就被静默丢失)。保留
+      // 既有 metadata(与 appendMessages 一致);废弃的旧 compaction 残留键无人读取,留着无害。
+      await repo.updateTaskMetadata(taskId, (taskData?.metadata ?? {}) as Record<string, unknown>, runningMsgCount);
 
       // 终结态判定 —— 一次回合结束时,任务要么"仍在运行/等用户回复"(active),要么"已落地"(inactive)
       // - aborted/errored:终态,isActive=false

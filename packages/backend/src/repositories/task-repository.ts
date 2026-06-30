@@ -2,6 +2,7 @@ import type { LanguageModelUsage, UITool, UIToolInvocation } from "ai";
 
 import type {
   AssistantMetadata,
+  CompactionEngineKind,
   CreateTaskData,
   CreateTaskInput,
   MessageData,
@@ -30,6 +31,11 @@ export interface TaskExecutionData {
    *  the injected "ask the human" tools can't change across turns. Null ⇒
    *  default (`ask`) in buildAgentConfig. */
   approvalMode: TaskApprovalMode | null;
+  /** Compaction engine the task is bound to, captured at create. The orchestrator
+   *  resolves the engine from this — NOT per-message metadata — so the read/write
+   *  paths can't diverge across turns. Null ⇒ default (`rolling`) in
+   *  buildAgentConfig. */
+  compactionEngine: CompactionEngineKind | null;
 }
 
 export interface TaskCreateExtras {

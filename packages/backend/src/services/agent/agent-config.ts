@@ -2,16 +2,20 @@ import { stepCountIs, type ToolSet } from "ai";
 
 import {
   DEFAULT_APPROVAL_MODE,
+  DEFAULT_COMPACTION_ENGINE,
   SUBAGENT_EXCLUDED_TOOLS,
   TOOL_NAME_ASK_USER_QUESTION,
   TOOL_NAME_CONFIRM,
+  type CompactionEngineKind,
+  type ModelRef,
   type ModelTier,
   type TaskApprovalMode,
 } from "@zapvol/common";
 
+import { DEFAULT_COMPACTION_CONTEXT_WINDOW } from "../../agent/compaction/config";
 import { BUILT_IN_SUBAGENT_TYPES, createBuiltInSubagents, internalOnlyToolsForMainAgent } from "../../agent/subagents";
-import { stopOnComplete } from "../../agent/tools/stop-conditions";
-import type { AgentRunConfig, SubagentDefinition } from "../../agent/types";
+import { stopOnComplete } from "../../agent";
+import type { AgentRunConfig, SubagentDefinition } from "../../agent";
 import type { McpToolProvider } from "../../infra/mcp-tool-provider";
 import type { Logger } from "../../logger";
 import { noopLogger } from "../../logger";
@@ -42,6 +46,26 @@ function pickCompactionModelId(tierCfg: {
   return tierCfg.compactionModelGatewayId ?? tierCfg.compactionModelSlug ?? DEFAULT_COMPACTION_MODEL_ID;
 }
 
+/**
+ * Bundle the tier's platform compaction model id with its context window. Both come from
+ * the tier config (the `compaction_model_id` catalog FK is JOINed in `getTierConfig`), so
+ * the window is DB-truthful. {@link DEFAULT_COMPACTION_CONTEXT_WINDOW} is the last-resort
+ * floor only when a tier has no compaction model configured at all.
+ *
+ * Used for PLATFORM runs only — BYOK runs use the user's main model (see buildAgentConfig).
+ */
+function resolveCompactionModel(tierCfg: {
+  compactionModelGatewayId?: string | null;
+  compactionModelSlug?: string | null;
+  compactionModelContextWindow?: number | null;
+}): ModelRef {
+  return {
+    id: pickCompactionModelId(tierCfg),
+    slug: tierCfg.compactionModelSlug ?? undefined,
+    contextWindow: tierCfg.compactionModelContextWindow ?? DEFAULT_COMPACTION_CONTEXT_WINDOW,
+  };
+}
+
 export function createAgentConfigService(
   modelService: ModelService,
   agentService: AgentService,
@@ -55,6 +79,7 @@ export function createAgentConfigService(
       modelSlug?: string,
       modelProvider?: string,
       approvalMode?: TaskApprovalMode | null,
+      compactionEngine?: CompactionEngineKind | null,
     ): Promise<AgentRunConfig> {
       const tierCfg = await modelService.getTierConfig(tier);
 
@@ -64,7 +89,20 @@ export function createAgentConfigService(
 
       const resolved = await modelService.resolveModel(userId, tier, slug, provider);
 
-      const compactionModelId = pickCompactionModelId(tierCfg);
+      // Compaction model + credential:
+      //   - platform main model → OUR tier-configured compaction model, via gateway (we pay).
+      //   - BYOK main model → the user's OWN main model on their key (they pay; data stays on
+      //     their provider; the provider always matches the key, so no cross-provider hole).
+      const useByokCompaction = resolved.isUserKey && !!resolved.providerKey;
+      const compactionModel: ModelRef = useByokCompaction
+        ? { id: resolved.gatewayModelId, slug: resolved.slug, contextWindow: resolved.contextWindow }
+        : resolveCompactionModel(tierCfg);
+      // Single-entry map (main provider → main key) — the only key compaction can need,
+      // since BYOK compaction IS the main model. Undefined for platform → gateway.
+      const compactionUserKeys =
+        useByokCompaction && resolved.providerKey
+          ? { [resolved.gatewayModelId.split("/")[0]]: resolved.providerKey }
+          : undefined;
 
       // Strip tools that are only loaded inside built-in subagents (e.g. `browser`
       // for the BUA subagent). Their presence in the tier's `allowedTools` still
@@ -84,6 +122,12 @@ export function createAgentConfigService(
         mainToolKeys = mainToolKeys.filter((t) => !gatedSet.has(t));
       }
 
+      // Compaction engine is task-bound (captured at create, immutable) — same
+      // contract as the model: the read path and write path must agree on one
+      // engine, so it can't change across a task's turns. Null/legacy falls back
+      // to the default (`rolling`).
+      const resolvedCompactionEngine = compactionEngine ?? DEFAULT_COMPACTION_ENGINE;
+
       log.info("agent.config_resolved", {
         tier,
         requestedModel: modelSlug,
@@ -94,6 +138,7 @@ export function createAgentConfigService(
         toolCount: mainToolKeys.length,
         internalOnlyCount: tierCfg.allowedTools.length - mainToolKeys.length,
         approvalMode: resolvedApprovalMode,
+        compactionEngine: resolvedCompactionEngine,
       });
 
       return {
@@ -102,7 +147,9 @@ export function createAgentConfigService(
         maxSteps: tierCfg.maxSteps,
         toolKeys: mainToolKeys,
         stopConditions: [stopOnComplete(), stepCountIs(tierCfg.maxSteps)],
-        compactionModelId,
+        compactionModel,
+        compactionUserKeys,
+        compactionEngine: resolvedCompactionEngine,
         providerKey: resolved.providerKey,
       };
     },
@@ -121,13 +168,13 @@ export function createAgentConfigService(
       // so all rounds on a tier compress consistently. Subagents also need compaction
       // to avoid context-window OOM during long ReAct loops (e.g. browser subagent's
       // extract → click → wait chain).
-      const compactionModelId = pickCompactionModelId(tierCfg);
+      const compactionModel = resolveCompactionModel(tierCfg);
 
       const builtIn = createBuiltInSubagents({
         allowedTools: tierCfg.allowedTools,
         defaultModelId: resolvedDefault.gatewayModelId,
         defaultContextWindow: resolvedDefault.contextWindow,
-        compactionModelId,
+        compactionModel,
         maxSteps: tierCfg.maxSteps,
       });
 
@@ -157,7 +204,7 @@ export function createAgentConfigService(
             maxSteps: agentMaxSteps,
             stopConditions: [stopOnComplete(), stepCountIs(agentMaxSteps)],
             toolKeys,
-            compactionModelId,
+            compactionModel,
             instructions: a.instructions ?? undefined,
           };
         }),

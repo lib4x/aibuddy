@@ -4,15 +4,22 @@ import { bigserial, index, integer, jsonb, pgTable, text, timestamp, uniqueIndex
 import { task } from "./task";
 
 // ============================================================================
-// task_compaction —— rolling summary (V6 data table)
+// task_compaction —— rolling summary data table
 //
-// One row per fold = one cumulative rolling-summary generation, anchored at the
-// last folded assistant message. Append-only — the latest row (highest `id`) is
+// One row per summarization = one cumulative rolling-summary generation, anchored at the
+// last summarized assistant message. Append-only — the latest row (highest `id`) is
 // the current summary. The JSONB `payload` is `RollingSummaryPayload`:
-// { summary (CC-style narrative), touched[] (deterministic recovery map) } (§3.1).
+// { summary (CC-style narrative), visited[] (deterministic recovery map) }.
 //
-// Reshaped from the decision-log entry table (entry_type/content/supersession
-// dropped). See `.claude/design/compaction-v6-rolling.md` §3, §3.1.
+// INVARIANT — one taskId, one engine for life. Rows carry NO engine marker: a
+// row's meaning is decided entirely by the ACTIVE engine's read strategy
+// (rolling reads ONE cumulative row via findSummaryAtOrBefore; segmented reads a
+// WINDOW of per-turn rows via findSummariesUpTo). NEVER switch a task's engine
+// mid-life — the new read path would silently misread the old rows (rolling
+// reading segmented rows → loses history; segmented reading rolling rows → renders
+// every cumulative row as if per-turn → redundancy blowup). Engine kind is fixed
+// when the task starts; read and write always use the same one.
+//
 // ============================================================================
 
 export const taskCompaction = pgTable(
@@ -24,17 +31,24 @@ export const taskCompaction = pgTable(
       .notNull()
       .references(() => task.id, { onDelete: "cascade" }),
     /** The assistant turn this rolling generation covers through (inclusive). */
-    assistantId: text("assistant_id").notNull(),
+    assistantId: uuid("assistant_id").notNull(),
 
     // ─── Payload ─────────────────────────────────────────────────────────
     /** RollingSummaryPayload — validated by Zod (rollingSummaryPayloadSchema) on read. */
     payload: jsonb("payload").notNull(),
-    /** Which fallback tier produced this fold (primary | fallback | heuristic). */
+    /** Which fallback tier produced this summarize (primary | fallback | heuristic). */
     fallbackTier: text("fallback_tier"),
+    // ─── Compaction-model usage (cost accounting; raw tokens, cost derived on read) ─────
+    // All null on the heuristic floor (no LLM call). `cachedInputTokens` stored separately
+    // (cached input ≈ 0.1× price). `modelId` because per-model price differs.
+    inputTokens: integer("input_tokens"),
+    outputTokens: integer("output_tokens"),
+    cachedInputTokens: integer("cached_input_tokens"),
+    modelId: text("model_id"),
     createdAt: timestamp("created_at").defaultNow().notNull(),
   },
   (t) => [
-    // Hot path: findLatestReadySummary reads the highest id per task.
+    // Hot path: findLatestSummary reads the highest id per task.
     index("task_compaction_latest_idx").on(t.taskId, t.id),
   ],
 );
@@ -44,8 +58,6 @@ export const taskCompaction = pgTable(
 //
 // One row per (taskId, assistantId) representing the extraction worker's
 // progress on a completed turn. Lifecycle: pending → processing → ready|failed.
-//
-// See `.claude/design/compaction-v6-rolling.md` §4.2.
 // ============================================================================
 
 export const taskCompactionLog = pgTable(
@@ -55,7 +67,7 @@ export const taskCompactionLog = pgTable(
       .notNull()
       .references(() => task.id, { onDelete: "cascade" }),
     /** Which turn's extraction this row represents. */
-    assistantId: text("assistant_id").notNull(),
+    assistantId: uuid("assistant_id").notNull(),
 
     status: text("status").notNull(),
     fallbackTier: text("fallback_tier"),
@@ -65,9 +77,6 @@ export const taskCompactionLog = pgTable(
     completedAt: timestamp("completed_at"),
     attemptCount: integer("attempt_count").default(0).notNull(),
     error: text("error"),
-
-    addedEntryCount: integer("added_entry_count"),
-    supersededEntryCount: integer("superseded_entry_count"),
   },
   (t) => [
     // Composite PK = the idempotency lock — backs upsertJob's ON CONFLICT DO NOTHING.
@@ -87,9 +96,8 @@ export const taskCompactionLog = pgTable(
 // verbatim, so the in-loop layer reads it back instead of holding in-memory
 // pending/applied Maps that need serialize()/inFlightTurn to survive crash/HITL.
 //
-// Reshaped from the old selective audit trail (phase / occurred_at dropped); the
-// store key is now (task_id, tool_call_id) with upsert semantics — re-compacting the
-// same call overwrites. See `.claude/design/compaction-v6-rolling.md`.
+// The store key is (task_id, tool_call_id) with upsert semantics — re-compacting
+// the same call overwrites.
 // ============================================================================
 
 export const taskToolCompaction = pgTable(

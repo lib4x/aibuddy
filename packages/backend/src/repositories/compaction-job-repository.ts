@@ -4,8 +4,6 @@
  *
  * One row per (taskId, assistantId) pair representing "extract entries for this
  * completed turn". Lifecycle: pending → processing → ready | failed.
- *
- * See `.claude/design/compaction-log.md` §4.2, §5.6.
  */
 
 import type { CompactionJobRow, FallbackTier } from "@zapvol/common";
@@ -39,9 +37,12 @@ export interface CompactionJobRepository {
   markProcessing(row: CompactionJobRow): Promise<boolean>;
 
   /**
-   * Finalize success — stamp `completed_at` + tier. Used by the no-fold first
-   * turn; the normal fold success path commits via `compactionRepo.commitSummary`
-   * (which marks the log ready inline).
+   * Finalize success WITHOUT a summary commit — stamp `completed_at` + tier.
+   * The normal summarize path commits via `compactionRepo.commitSummary` (which marks
+   * the log ready inline, in the same transaction). This standalone primitive
+   * covers any "job done, no new generation written" transition; with eager
+   * summarize-self every turn commits a generation, so the driver no longer calls it
+   * (kept as a valid state-machine primitive — e.g. future skip/no-op summarizes).
    */
   markReady(row: CompactionJobRow, fallbackTier: FallbackTier): Promise<void>;
 

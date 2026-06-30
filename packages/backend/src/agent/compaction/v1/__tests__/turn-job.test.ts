@@ -1,9 +1,10 @@
 /**
- * turn-job (rolling fold driver) unit tests.
+ * turn-job (rolling summarization driver) unit tests.
  *
  * - `pickTurnUserAndAssistant`: pure turn reconstruction (position-strict).
- * - `runCompactionJob`: the one-turn-delay driver — no-op first turn, ordering
- *   deferral, and the happy-path commit. LLM call is mocked.
+ * - `runCompactionJob`: the eager summarize-self driver — first turn summarizes R_1 from an
+ *   empty summary, ordering deferral on the predecessor, and the happy-path commit
+ *   anchored at the just-completed turn. LLM call is mocked.
  */
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -12,11 +13,13 @@ import type { CompactionJobRow, ZapvolMessage } from "@zapvol/common";
 
 import type { CompactionJobRepository } from "../../../../repositories/compaction-job-repository";
 import type { CompactionRepository } from "../../../../repositories/compaction-repository";
+import { aiGenerateText } from "../../../ai";
+import { pickTurnUserAndAssistant } from "../../turn";
 import type { CompactionDeps } from "../../types";
-import { DeferredFoldError, pickTurnUserAndAssistant, runCompactionJob } from "../turn-job";
+import { DeferredSummarizeError, runCompactionJob } from "../turn-job";
 
 vi.mock("../../../ai", () => ({ aiGenerateText: vi.fn() }));
-import { aiGenerateText } from "../../../ai";
+
 const mockedGenerate = vi.mocked(aiGenerateText);
 
 // ---------------------------------------------------------------------------
@@ -52,7 +55,7 @@ describe("pickTurnUserAndAssistant", () => {
 });
 
 // ---------------------------------------------------------------------------
-// runCompactionJob — fold driver
+// runCompactionJob — summarize driver
 // ---------------------------------------------------------------------------
 
 function jobRow(over: Partial<CompactionJobRow> = {}): CompactionJobRow {
@@ -66,8 +69,6 @@ function jobRow(over: Partial<CompactionJobRow> = {}): CompactionJobRow {
     completedAt: null,
     attemptCount: 0,
     error: null,
-    addedEntryCount: null,
-    supersededEntryCount: null,
     ...over,
   };
 }
@@ -93,7 +94,9 @@ function makeJobRepo(over: Partial<CompactionJobRepository> = {}): CompactionJob
 
 function makeRepo(over: Partial<CompactionRepository> = {}): CompactionRepository {
   return {
-    findLatestReadySummary: vi.fn().mockResolvedValue(null),
+    findLatestSummary: vi.fn().mockResolvedValue(null),
+    findSummaryAtOrBefore: vi.fn().mockResolvedValue(null),
+    findSummariesUpTo: vi.fn().mockResolvedValue([]),
     findTurnMessages: vi.fn().mockResolvedValue([userMsg("u1"), asstMsg("a1")]),
     findPrevAssistantId: vi.fn().mockResolvedValue("a1"),
     commitSummary: vi.fn().mockResolvedValue({ summary: null }),
@@ -108,8 +111,16 @@ function makeDeps(repo: CompactionRepository, jobRepo: CompactionJobRepository):
     toolDataStore: { write: async (id) => `mock://${id}`, read: async () => null },
     createModel: () => ({}) as never,
     contextWindow: 100_000,
-    compactionModelId: "test-model",
-    logger: { debug() {}, info() {}, warn() {}, error() {}, child() { return this; } },
+    compactionModel: { id: "test-model", contextWindow: 200_000 },
+    logger: {
+      debug() {},
+      info() {},
+      warn() {},
+      error() {},
+      child() {
+        return this;
+      },
+    },
     compactionRepo: repo,
     compactionJobRepo: jobRepo,
   };
@@ -118,42 +129,65 @@ function makeDeps(repo: CompactionRepository, jobRepo: CompactionJobRepository):
 describe("runCompactionJob", () => {
   beforeEach(() => mockedGenerate.mockReset());
 
-  it("first turn (no prior turn to fold) → markReady no-op, no commit", async () => {
+  it("first turn (prev=null) → summarizes R_1 from empty summary, commits anchored at it, no ordering dep", async () => {
+    mockedGenerate.mockResolvedValue({ text: "<summary>first turn summarized</summary>", usage: { inputTokens: 10, outputTokens: 5 } } as never);
     const repo = makeRepo({ findPrevAssistantId: vi.fn().mockResolvedValue(null) });
     const jobRepo = makeJobRepo();
     await runCompactionJob({ taskId: "t1", assistantId: "a1", deps: makeDeps(repo, jobRepo) });
 
-    expect(jobRepo.markReady).toHaveBeenCalledWith(expect.anything(), "heuristic");
-    expect(repo.commitSummary).not.toHaveBeenCalled();
+    // No predecessor → ordering check skipped entirely → still summarizes + commits.
+    expect(jobRepo.findJobByAssistantId).not.toHaveBeenCalled();
+    expect(repo.commitSummary).toHaveBeenCalledTimes(1);
+    const arg = (repo.commitSummary as ReturnType<typeof vi.fn>).mock.calls[0][1];
+    expect(arg.summary.assistantId).toBe("a1");
   });
 
-  it("prev fold not ready → markPending + throws DeferredFoldError, no commit", async () => {
+  it("prev summarize not ready → markPending + throws DeferredSummarizeError, no commit", async () => {
     const repo = makeRepo();
     const jobRepo = makeJobRepo({
       findJobByAssistantId: vi.fn().mockResolvedValue(jobRow({ assistantId: "a1", status: "processing" })),
     });
     await expect(
       runCompactionJob({ taskId: "t1", assistantId: "a2", deps: makeDeps(repo, jobRepo) }),
-    ).rejects.toBeInstanceOf(DeferredFoldError);
+    ).rejects.toBeInstanceOf(DeferredSummarizeError);
 
     expect(jobRepo.markPending).toHaveBeenCalled();
     expect(repo.commitSummary).not.toHaveBeenCalled();
   });
 
-  it("happy path → folds R_{n-1} and commits the summary anchored at it", async () => {
-    mockedGenerate.mockResolvedValue({ text: "<summary>folded narrative</summary>" } as never);
+  it("prev summarize FAILED → does not block, summarizes against latest summary + commits (no DeferredSummarizeError)", async () => {
+    // A `failed` predecessor never becomes `ready`; blocking on it would freeze the
+    // whole downstream chain forever. The driver must proceed, summarizing R_n onto the
+    // latest committed generation (a gap over the failed turn), not defer.
+    mockedGenerate.mockResolvedValue({ text: "<summary>summarized past the gap</summary>", usage: { inputTokens: 10, outputTokens: 5 } } as never);
+    const repo = makeRepo();
+    const jobRepo = makeJobRepo({
+      findJobByAssistantId: vi.fn().mockResolvedValue(jobRow({ assistantId: "a1", status: "failed" })),
+    });
+    await runCompactionJob({ taskId: "t1", assistantId: "a2", deps: makeDeps(repo, jobRepo) });
+
+    expect(jobRepo.markPending).not.toHaveBeenCalled();
+    expect(repo.commitSummary).toHaveBeenCalledTimes(1);
+    const arg = (repo.commitSummary as ReturnType<typeof vi.fn>).mock.calls[0][1];
+    expect(arg.summary.assistantId).toBe("a2");
+  });
+
+  it("happy path → summarizes the just-completed turn (self) and commits anchored at it", async () => {
+    mockedGenerate.mockResolvedValue({ text: "<summary>summarized narrative</summary>", usage: { inputTokens: 10, outputTokens: 5 } } as never);
     const repo = makeRepo();
     const jobRepo = makeJobRepo();
     await runCompactionJob({ taskId: "t1", assistantId: "a2", deps: makeDeps(repo, jobRepo) });
 
+    // Reconstructs the just-completed turn (a2), not its predecessor.
+    expect(repo.findTurnMessages).toHaveBeenCalledWith("t1", "a2");
     expect(repo.commitSummary).toHaveBeenCalledTimes(1);
     const arg = (repo.commitSummary as ReturnType<typeof vi.fn>).mock.calls[0][1];
-    expect(arg.summary.assistantId).toBe("a1"); // anchored at the folded turn (one-turn delay)
-    expect(arg.summary.payload.summary).toContain("folded narrative");
+    expect(arg.summary.assistantId).toBe("a2"); // anchored at the just-completed turn (eager summarize-self)
+    expect(arg.summary.payload.summary).toContain("summarized narrative");
     expect(arg.summary.fallbackTier).toBe("primary");
   });
 
-  it("already-ready job → early return, no fold", async () => {
+  it("already-ready job → early return, no summarize", async () => {
     const repo = makeRepo();
     const jobRepo = makeJobRepo({ upsertJob: vi.fn().mockResolvedValue(jobRow({ status: "ready" })) });
     await runCompactionJob({ taskId: "t1", assistantId: "a2", deps: makeDeps(repo, jobRepo) });

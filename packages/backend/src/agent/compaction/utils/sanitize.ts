@@ -13,7 +13,7 @@
  * `…[truncated N chars]` so the model can detect the elision.
  *
  * The sanitizer is **pure** — does not touch deps / IO / logger. Failure to
- * sanitize is treated as a code bug per `.claude/design/compaction-v6-rolling.md` §11.
+ * sanitize is treated as a code bug.
  */
 
 const MAX_STRING_LEN = 50_000;

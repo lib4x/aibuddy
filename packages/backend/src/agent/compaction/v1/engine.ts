@@ -1,17 +1,18 @@
 /**
  * Rolling 引擎适配 —— 把 `buildTurnInput` / `createStepRunner` /
  * `runCompactionJob` 包成统一的 `CompactionEngine` 接口(tool 预压钩子已移出,见 `createOnToolCallFinish`)。
- * (目录名 `v1/` 为历史遗留;内容是 V6 rolling。)
+ * (目录名 `v1/` 为历史遗留;内容是 rolling 引擎。)
  */
 
 import type { CompactionEngine, StepCompactor, TurnEndContext } from "../engine";
+import { createStepRunner } from "../step-runner";
 import type { ToolCompactor } from "../tool-compactor";
 import type { CompactionDeps } from "../types";
 import { buildTurnInput } from "./build-turn-input";
-import { createStepRunner } from "./runner";
 import { runCompactionJob } from "./turn-job";
 
 export function createEngine(deps: CompactionDeps): CompactionEngine {
+  const summarize = (assistantId: string) => runCompactionJob({ taskId: deps.taskId, assistantId, deps });
   return {
     buildTurnInput: (messages) => buildTurnInput(messages, deps),
     createStepCompactor: (toolCompactor: ToolCompactor): StepCompactor => {
@@ -22,24 +23,30 @@ export function createEngine(deps: CompactionDeps): CompactionEngine {
         apply: (messages) => runner.apply(messages),
       };
     },
-    // turn 末:enqueue background rolling fold job。
+    summarize,
+    // turn 末:enqueue background rolling summarization job。
     //   - BullMQ(server):序列化 payload,worker 进程从 payload 重建依赖跑
-    //     `processCompactionFold`;`execute` 闭包被忽略。
+    //     `processCompactionSummarize`;`execute` 闭包被忽略。
     //   - inline(desktop/dev):忽略 payload,直接跑闭包(闭包持有 live deps)。
-    //     ordering 检查的 DeferredFoldError 由 inline 队列吞掉(单进程天然有序)。
+    //     ordering 检查的 DeferredSummarizeError 由 inline 队列吞掉(单进程天然有序)。
     // enqueue 同步 fire-and-forget,从不 reject。`jobId` 在 inline 实现里被忽略,故两端统一传。
     finalizeTurn: async (ctx: TurnEndContext): Promise<void> => {
+      // 无 compactionRepo(隔离路径:subagent / chat / benchmark)→ 无处可折,
+      // runCompactionJob 会直接抛。不入队。
+      if (!deps.compactionRepo) return;
       ctx.jobQueue.enqueue(
-        "compaction.fold",
+        "compaction.summarize",
         {
           taskId: deps.taskId,
+          ...(deps.userId ? { userId: deps.userId } : {}),
           assistantId: ctx.assistantId,
           modelId: ctx.modelId,
           contextWindow: deps.contextWindow,
-          compactionModelId: deps.compactionModelId,
+          compactionModel: deps.compactionModel,
           ...(deps.compactionFallbackModelId ? { compactionFallbackModelId: deps.compactionFallbackModelId } : {}),
+          engine: "rolling",
         },
-        () => runCompactionJob({ taskId: deps.taskId, assistantId: ctx.assistantId, deps }),
+        () => summarize(ctx.assistantId),
         { jobId: `compaction:${deps.taskId}:${ctx.assistantId}` },
       );
     },

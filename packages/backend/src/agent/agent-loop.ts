@@ -7,9 +7,9 @@ import {
   type ToolSet,
 } from "ai";
 
-import type { ZapvolMessage } from "@zapvol/common";
 
 import type { Logger } from "../logger";
+import { estimateToolsTokens } from "../utils/token-utils";
 import {
   createCompactionDeps,
   createCompactionEngine,
@@ -18,8 +18,9 @@ import {
   estimateTokens,
   type StepCompactor,
 } from "./compaction";
+import { computeBudgetPolicy } from "./compaction/budget";
 import type { ZapvolContext } from "./context";
-import { applyCacheControl, createModel } from "./model";
+import { createCompactionModelFactory, createModel, markPrefixCacheBoundary } from "./model";
 import { promptBuilder } from "./prompt-builder";
 import { toolRegistry } from "./tools";
 import { type AgentLoopParams, type StepUsageData } from "./types";
@@ -28,72 +29,6 @@ import { type AgentLoopParams, type StepUsageData } from "./types";
 const DEFAULT_CHUNK_TIMEOUT_MS = 120_000;
 const DEFAULT_STEP_TIMEOUT_MS = 300_000;
 
-/**
- * Per-tool / tools-mode wire-format overhead 估算。
- *
- * Anthropic 在 `tools[]` 非空时,会注入一段固定的 "tool-use preamble" 到 system 段
- * (告诉模型 tool calling 的协议),且每个 tool schema 用比 raw JSON 远更冗长的格式
- * (含 type / properties / required / description 多重 wrapper)。实测靠 count_tokens
- * 反推:
- *   - TOOLS_MODE_BASE_OVERHEAD: tools 数组非空时的一次性 preamble
- *   - TOOL_WIRE_FRAMING_TOKENS: 每个 tool 信封(name 之外的字段 wrapper)
- *   - TOOL_SCHEMA_WIRE_MULTIPLIER: jsonSchema 真实占位是 JSON.stringify 的倍数
- *
- * 回归保护见 `utils/__tests__/token-utils.real-data.test.ts`。
- */
-const TOOLS_MODE_BASE_OVERHEAD = 200;
-const TOOL_WIRE_FRAMING_TOKENS = 50;
-const TOOL_SCHEMA_WIRE_MULTIPLIER = 2.0;
-
-/** Tool schema 取不到 jsonSchema 时的兜底 token 数(保守偏高,避免 W_eff 高估)。*/
-const TOOL_SCHEMA_FALLBACK_TOKENS = 500;
-
-/**
- * 估算 ToolSet 序列化后真实占用的 token 数 —— 给 `computeBudget` 用,准确算 W_eff。
- *
- * 走 AI SDK `Schema<T>.jsonSchema`(真实 wire-format JSON Schema)而不是 `JSON.stringify(tool)`
- * (后者丢 execute fn + 序列化 Zod 实例的不透明 `_def` 结构,与 wire format 偏差几十 K)。
- *
- * `Schema.jsonSchema` 可能是 `JSONSchema7 | PromiseLike<JSONSchema7>`(lazy schemas),
- * 一律 await。任一工具 schema 解析失败走兜底,不阻断整体估算。
- */
-async function estimateToolsTokens(tools: ToolSet, log: Logger): Promise<number> {
-  const entries = Object.entries(tools);
-  if (entries.length === 0) return 0;
-  // 非空 tools[] 触发 Anthropic 注入 tool-use preamble,一次性开销
-  let total = TOOLS_MODE_BASE_OVERHEAD;
-  for (const [name, tool] of entries) {
-    total += estimateTokens(name) + TOOL_WIRE_FRAMING_TOKENS;
-    const description = (tool as { description?: unknown }).description;
-    if (typeof description === "string") {
-      total += estimateTokens(description);
-    }
-    try {
-      const schemaWrapper = (tool as { inputSchema?: { jsonSchema?: unknown | PromiseLike<unknown> } }).inputSchema;
-      const jsonSchema = await schemaWrapper?.jsonSchema;
-      if (jsonSchema !== undefined && jsonSchema !== null) {
-        total += Math.ceil(estimateTokens(JSON.stringify(jsonSchema)) * TOOL_SCHEMA_WIRE_MULTIPLIER);
-      } else {
-        total += TOOL_SCHEMA_FALLBACK_TOKENS;
-      }
-    } catch (err) {
-      log.warn("compaction.tool_schema_tokenize_failed", { toolName: name, err });
-      total += TOOL_SCHEMA_FALLBACK_TOKENS;
-    }
-  }
-  return total;
-}
-
-/**
- * 构建 `agent.stream` 的 prepareStep 回调。
- *
- * 流水线：tool compact / turn replace / drop → 在稳定的压缩前缀上放 cache 断点 → 在 cache control
- * 之后追加 reminders（瞬态，必须在断点外）
- * → 通过 `activeTools` 收窄 MCP 工具面。
- *
- * `stablePrefixEnd` 是压缩器给出的 byte-identical 前缀中点——替代 `applyCacheControl`
- * 默认的 length/2 任意切分。
- */
 /**
  * 跨 prepareStep / onStepFinish 共享的本步 telemetry scratch。
  *
@@ -114,6 +49,15 @@ interface StepTelemetryScratch {
   reminderFired?: boolean;
 }
 
+/**
+ * 构建 `agent.stream` 的 prepareStep 回调。
+ *
+ * 流水线：tool compact / drop → 在稳定尾块（reminder 前）放单个 cache 断点 → 追加瞬态 reminders（落在断点外）
+ * → 通过 `activeTools` 收窄 MCP 工具面。
+ *
+ * cache 断点是 block 级、恒落在"reminder 之前的最后一块"，覆盖 system + tools + 全历史前缀（写一次、步步读）。
+ * 详见 `markPrefixCacheBoundary`。
+ */
 function createPrepareStep(
   stepCompactor: StepCompactor,
   log: Logger,
@@ -132,33 +76,26 @@ function createPrepareStep(
     // Caller-provided side-effect hook (team-member 注入身份 / 邮件 / 任务,主流程不用)。
     if (beforeStep) await beforeStep();
 
-    const { messages: compactedMessages, stablePrefixEnd } = await stepCompactor.apply(stepMessages);
+    const { messages: compactedMessages } = await stepCompactor.apply(stepMessages);
 
     // 本步 prepare-time 压缩省下的 token(pre − post 估算)—— 遥测信号,衡量压缩 ROI。
     telemetry.compactionSavedTokens = Math.max(0, estimateTokens(stepMessages) - estimateTokens(compactedMessages));
 
-    // 当前路径下 stablePrefixEnd 恒为 -1(没有 turn-replace 形成的稳定前缀);
-    // applyCacheControl 在 -1 时走默认 length/2 切分,行为正确。
-    const preparedMessages = applyCacheControl(compactedMessages, model as LanguageModel, {
-      extraBreakpointAt: stablePrefixEnd,
-      priorExtraBreakpointAt: -1,
-      stepIndex: steps.length,
+    // 在追加 reminder **之前**放 cache 断点:此刻尾块是稳定历史,断点据此落在 reminder 前,
+    // 覆盖 system + tools + 全历史(写一次、后续步步读)。block 级,合并后仍稳停在 reminder 前。
+    const preparedMessages = markPrefixCacheBoundary(compactedMessages, model as LanguageModel, {
       logger: log,
       logContext: { taskId, step: steps.length },
+      stepIndex: steps.length,
     });
 
-    // Reminders 作为额外的 user-role message 追加在 cache control 之后(瞬态, 必须在断点外)。
-    // AI SDK 的 anthropic adapter 会把它和前序同 role 消息合并(mergeConsecutiveSameRole),
-    // 最终模型看到的是单条 user message:
-    // [...tool_result blocks, <task_reminder> text block]。
+    // Reminders 作为尾部 user-role message 追加在 cache 断点之后(瞬态,落在缓存前缀之外)。
+    // AI SDK 的 anthropic adapter 会把它和前序同 role 消息合并,最终模型看到单条 user message:
+    // [...stable blocks(末块已带 block 级断点), <task_reminder> text block]。reminder 每步内容/位置
+    // 都在变,必须排除在缓存前缀外,否则下一步前缀在 reminder 处分叉 → 本步写永远读不回。
     //
-    // 不再加 `[system directive ...]` 前缀:这种字面量会触发 Claude 训练里"疑似 prompt injection" 的反射弧。
-    // `<task_reminder>` 是应用协议(在三大 system prompt 里声明),模型从指令里学到它的权威性,
-    // 不依赖 Anthropic 训练里的 system 通道权重。
-    //
-    // **one-shot 语义**:reminder 是瞬态通知,推入本步 messages 后立即 clear 掉。
-    // 不 clear 会导致跨步累积(K_RECENT 降级 fired 一次后,后续每步都重复 push 同一条),
-    // 既污染预算又破坏字节相等(cache breakpoint 后区段每步内容不同 → cache 失效)。
+    // 不加 `[system directive ...]` 前缀:这种字面量会触发 Claude 训练里"疑似 prompt injection"的反射弧。
+    // `<task_reminder>` 是应用协议(在三大 system prompt 里声明),模型从指令里学到它的权威性。
     telemetry.reminderFired = ctx.reminders.length > 0;
     if (ctx.reminders.length > 0) {
       preparedMessages.push({
@@ -196,9 +133,7 @@ function createPrepareStep(
  * `stepCounter` 留在闭包内，agentLoop 从不外部读取。
  */
 function createOnStepFinish(
-  context: ZapvolContext,
   stepUsages: StepUsageData[],
-  log: Logger,
   telemetry: StepTelemetryScratch,
 ): ToolLoopAgentOnStepFinishCallback<ToolSet> {
   let stepCounter = 0;
@@ -256,22 +191,6 @@ function createOnStepFinish(
 export interface AgentLoopResult {
   agentStream: StreamTextResult<ToolSet, never>;
   stepUsages: StepUsageData[];
-}
-
-/**
- * 用于构建 xx 的 消息
- * @param params
- */
-export function buildKickoffMessage(params: { id: string; text: string }): ZapvolMessage {
-  return {
-    id: params.id,
-    role: "user",
-    parts: [{ type: "text", text: params.text }],
-    metadata: {
-      createdAt: Date.now(),
-      useMicrophone: false,
-    },
-  };
 }
 
 /**
@@ -334,10 +253,6 @@ export async function runAgentLoop(params: AgentLoopParams): Promise<AgentLoopRe
   // 不再走 SYSTEM_TOKENS_DEFAULT(10K)/ TOOLS_TOKENS_DEFAULT(5K) 兜底 —— 大 tier
   // (BUA + filesystem + kanban + MCP)实际 system+tools 可达 30-60K,默认值高估 W_eff 后
   // trigger 偏迟,极端情况下 throw 直接抛错。
-  //
-  // estimateTokens(tools) 直接走 JSON.stringify 是错的:`tool.execute` 是函数(丢弃),
-  // `tool.inputSchema` 是 AI SDK `Schema<T>` wrapper(包含 Zod 实例的不透明 `_def`),
-  // 序列化后大小与真实 wire format 偏差几十 K。走 `Schema.jsonSchema` 取真实 JSON Schema。
   const systemTokens = estimateTokens(instructions);
   const toolsTokens = await estimateToolsTokens(tools, log);
 
@@ -345,30 +260,27 @@ export async function runAgentLoop(params: AgentLoopParams): Promise<AgentLoopRe
   // 给 parent 才能让它们的标签平级，而不是嵌套成 "agent-loop/step-compactor"。
   const compactionDeps = createCompactionDeps({
     taskId: context.taskId,
+    // userId only when BYOK compaction is active — it's the worker's signal to re-resolve
+    // the user's key. Undefined (platform) → summarize runs via gateway.
+    userId: config.compactionUserKeys ? context.userId : undefined,
     sandbox: context.sandbox,
-    // 压缩/记忆模型不透传主模型的 BYOK providerKey —— 它可能是另一个 provider
-    // （e.g. 主模型 deepseek BYOK，compactionModelId = xai/grok-4.3），透传会把
-    // 该 modelId 发到 key 的 baseURL 上（grok-4.3 → api.deepseek.com → 400）。
-    // 走 gateway，和 memory-worker / compaction-fold-worker 保持一致。
-    createModel: (modelId: string) => createModel(modelId),
+    createModel: createCompactionModelFactory({ userKeys: config.compactionUserKeys }),
     contextWindow: config.contextWindow,
-    compactionModelId: config.compactionModelId,
+    compactionModel: config.compactionModel,
     compactionFallbackModelId: config.compactionFallbackModelId,
+    compactionEngine: config.compactionEngine,
     logger,
-    // K_RECENT 软警告通过此回调通知 agent 主动收尾(forward-looking 行为信号);
-    // 硬降级不通知 —— 替换结果已在 prefix 的 RunSummary 里。
-    addReminder: (text) => context.addReminder(text),
     // Tool dedupe —— 按 toolName 查 config.resourceKey,工具自己声明 dedup 语义。
     // ServerToolConfig 可能是工具组(filesystem 含 read_file/ls/...),钩子内部按 toolName 分发。
     resourceKeyOf: (toolName, input) => toolRegistry.getConfigByName(toolName)?.resourceKey?.(toolName, input) ?? null,
     // 实测 W_system / W_tools —— computeBudget 读 deps,opts 不传时走真实值
     systemTokens,
     toolsTokens,
-    // Decision-log repos —— 主 agent 在 composition root 把它们挂到 context.toolDeps
-    // （task-orchestrator / desktop handler）。从 context 取回,否则 buildTurnInput
-    // 拿不到 compactionRepo、in-loop tool-compaction audit 也写不进库。
+    // Compaction repos —— 主 agent 在 composition root 把它们挂到 context.toolDeps
+    // (task-orchestrator / desktop handler)。从 context 取回,否则 buildTurnInput
+    // 拿不到 compactionRepo、in-loop tool-compaction 也写不进 store。
     // 隔离路径(subagent / chat / benchmark / 单测)这两项为 undefined —— buildTurnInput
-    // 据此降级为无 decision context,audit 直接 no-op。
+    // 据此降级为无 Task Context,summarize 不入队。
     compactionRepo: context.toolDeps.compactionRepo,
     toolCompactionRepo: context.toolDeps.toolCompactionRepo,
   });
@@ -380,11 +292,32 @@ export async function runAgentLoop(params: AgentLoopParams): Promise<AgentLoopRe
     contextWindow: config.contextWindow,
   });
 
-  // 2. 选定压缩引擎(一处按 flag:v1 decision-log / v2 CC 对齐),loop 只认接口。
+  // Persist the compaction-budget snapshot for admin oversight. Server-only: the repo
+  // is undefined on desktop / isolated paths (subagent / chat / benchmark) → skipped.
+  // Append-on-change keeps one row per (model, toolset); admin reads the latest to draw
+  // the trigger line against per-step input tokens. Fire-and-forget — never block the turn.
+  const taskBudgetRepo = context.toolDeps.taskBudgetRepo;
+  if (taskBudgetRepo) {
+    const policy = computeBudgetPolicy(compactionDeps);
+    void taskBudgetRepo
+      .saveIfChanged({
+        taskId: context.taskId,
+        contextWindow: config.contextWindow,
+        systemTokens,
+        toolsTokens,
+        wEff: policy.wEff,
+        trigger: policy.trigger,
+        stop: policy.stop,
+        modelId: config.modelId,
+      })
+      .catch((err: unknown) => log.warn("task_budget.snapshot_failed", { taskId: context.taskId, err }));
+  }
+
+  // 2. 选定压缩引擎(rolling 默认 / segmented 实验,按 deps.compactionEngine),loop 只认接口。
   const compactionEngine = createCompactionEngine(compactionDeps);
 
-  // Turn 起手消息准备 —— prefix(具体形态由引擎决定:
-  // v1 = decision context + R_{n-1} raw + tail;v2 = 最后一条 boundary 之后的消息)。
+  // Turn 起手消息准备 —— prefix:[user: Task Context] + [raw 窗口] + [tail]
+  // (rolling 渲染一条累计摘要,segmented 渲染逐轮摘要窗口 + dropped-index)。
   const { modelMessages } = await compactionEngine.buildTurnInput(messages);
 
   log.info("stream.messages_prepared", {
@@ -443,7 +376,7 @@ export async function runAgentLoop(params: AgentLoopParams): Promise<AgentLoopRe
   const agentStream = await agent.stream({
     messages: modelMessages,
     abortSignal,
-    onStepFinish: createOnStepFinish(context, stepUsages, log, telemetry),
+    onStepFinish: createOnStepFinish(stepUsages, telemetry),
     // per-tool 预压钩子:工具完成超阈值即 `compact()` 写 durable store(按 toolCallId),
     // 下一 prepareStep 的 runner 按预算 `findCompactedPart` 读回 —— 不再有内存 Map / 续命。
     // SDK 类型签名未列出 experimental_onToolCallFinish,但 ToolLoopAgent.stream 内部

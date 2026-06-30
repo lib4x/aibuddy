@@ -23,9 +23,11 @@
  *   AI_GATEWAY_API_KEY=...  pnpm --filter @zapvol/backend test src/utils/__tests__/token-utils.real-data.test.ts -- --reporter=verbose
  */
 
+import type { ToolSet } from "ai";
 import { describe, expect, it } from "vitest";
 
-import { estimateTokens, type TokenEstimateInput } from "../token-utils";
+import { noopLogger } from "../../logger";
+import { estimateTokens, estimateToolsTokens, type TokenEstimateInput } from "../token-utils";
 
 const ANTHROPIC_API_KEY = process.env.ANTHROPIC_API_KEY;
 const AI_GATEWAY_API_KEY = process.env.AI_GATEWAY_API_KEY;
@@ -365,24 +367,16 @@ const REAL_FULL_REQUEST_TOOLS: AnthropicTool[] = [
 ];
 
 /**
- * 估算 tools 数组的 token 数,mirror agent-loop.ts 的 `estimateToolsTokens`:
- *   tools 非空: + TOOLS_MODE_BASE_OVERHEAD(一次性 preamble)
- *   per-tool: name + description + JSON.stringify(input_schema) × wire-multiplier + framing
- *
- * 常量必须跟 agent-loop.ts 保持一致(那边改了这里也得改)。
+ * 把测试用的 Anthropic wire tools(`{ name, description, input_schema }`)适配成 AI SDK
+ * `ToolSet` 形状,直接喂给生产函数 `estimateToolsTokens`。这样本测试守护的是**真实实现 +
+ * 真实常量**,而不是另抄一份会漂移的公式。`estimateToolsTokens` 按结构读
+ * `inputSchema.jsonSchema`,所以一个最小 plain object 即可。
  */
-function estimateToolsTokensLocal(tools: AnthropicTool[]): number {
-  if (tools.length === 0) return 0;
-  const TOOLS_MODE_BASE_OVERHEAD = 200;
-  const TOOL_WIRE_FRAMING_TOKENS = 50;
-  const TOOL_SCHEMA_WIRE_MULTIPLIER = 2.0;
-  let total = TOOLS_MODE_BASE_OVERHEAD;
-  for (const tool of tools) {
-    total += estimateTokens(tool.name) + TOOL_WIRE_FRAMING_TOKENS;
-    total += estimateTokens(tool.description);
-    total += Math.ceil(estimateTokens(JSON.stringify(tool.input_schema)) * TOOL_SCHEMA_WIRE_MULTIPLIER);
-  }
-  return total;
+function estimateToolsTokensFor(tools: AnthropicTool[]): Promise<number> {
+  const toolSet = Object.fromEntries(
+    tools.map((t) => [t.name, { description: t.description, inputSchema: { jsonSchema: t.input_schema } }]),
+  );
+  return estimateToolsTokens(toolSet as unknown as ToolSet, noopLogger);
 }
 
 // ============================================================================
@@ -391,8 +385,8 @@ function estimateToolsTokensLocal(tools: AnthropicTool[]): number {
 
 interface Sample {
   name: string;
-  /** 调用 estimateTokens 算出的本地估算 token 总数 */
-  estimate: () => number;
+  /** 调用 estimateTokens 算出的本地估算 token 总数(带 tools 的样本是 async)。 */
+  estimate: () => number | Promise<number>;
   /** 等价的 count_tokens 请求 */
   anthropic: CountTokensRequest;
 }
@@ -422,14 +416,14 @@ const samples: Sample[] = [
     name: "Real agent turn (text + tool-call + result)",
     // 必须把 tools schema 加进估算,因为 anthropic 一侧也带 tools。agent-loop 里
     // toolsTokens 是单独算的,这里 mirror 同样的求和方式。
-    estimate: () => estimateToolsTokensLocal(REAL_TURN_TOOLS) + estimateTokens(REAL_TURN_INPUT),
+    estimate: async () => (await estimateToolsTokensFor(REAL_TURN_TOOLS)) + estimateTokens(REAL_TURN_INPUT),
     anthropic: { messages: REAL_TURN_ANTHROPIC, tools: REAL_TURN_TOOLS },
   },
   {
     name: "Full request (system + tools + messages)",
-    estimate: () =>
+    estimate: async () =>
       estimateTokens(REAL_SYSTEM_PROMPT) +
-      estimateToolsTokensLocal(REAL_FULL_REQUEST_TOOLS) +
+      (await estimateToolsTokensFor(REAL_FULL_REQUEST_TOOLS)) +
       estimateTokens(REAL_FULL_REQUEST_MESSAGES_INPUT),
     anthropic: {
       system: REAL_SYSTEM_PROMPT,
@@ -456,7 +450,7 @@ describe.skipIf(!COUNT_TOKENS_API_KEY)("estimateTokens — 真实数据 vs Anthr
   // 单点测试:每条样本一个 it,失败定位清晰。
   for (const sample of samples) {
     it(`${sample.name} — 单点 abs err < ${(PER_SAMPLE_ABS_ERROR_LIMIT * 100).toFixed(0)}%`, async () => {
-      const estimated = sample.estimate();
+      const estimated = await sample.estimate();
       const actual = await anthropicCountTokens(sample.anthropic);
       const signedErr = (estimated - actual) / actual;
       // eslint-disable-next-line no-console
@@ -475,7 +469,7 @@ describe.skipIf(!COUNT_TOKENS_API_KEY)("estimateTokens — 真实数据 vs Anthr
     let totalActual = 0;
 
     for (const sample of samples) {
-      const estimated = sample.estimate();
+      const estimated = await sample.estimate();
       const actual = await anthropicCountTokens(sample.anthropic);
       totalEstimated += estimated;
       totalActual += actual;

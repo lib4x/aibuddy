@@ -17,7 +17,7 @@ import type { JobName, JobPayloadMap } from "@zapvol/backend";
 
 import { createLogger } from "@/lib/logger";
 
-import { processCompactionFold } from "./jobs/compaction-fold-worker";
+import { processCompactionSummarize } from "./jobs/compaction-summarize-worker";
 import { processCreditConsume } from "./jobs/credit-consumer";
 import { processMemoryExtract } from "./jobs/memory-worker";
 import { processResourceIndex } from "./jobs/resource-indexer";
@@ -41,7 +41,7 @@ type JobProcessors = { [K in JobName]: (job: Job<JobPayloadMap[K]>) => Promise<v
 
 const JOB_PROCESSORS: JobProcessors = {
   "credit.consume": processCreditConsume,
-  "compaction.fold": processCompactionFold,
+  "compaction.summarize": processCompactionSummarize,
   "memory.extract": processMemoryExtract,
   "resource.index": processResourceIndex,
 };

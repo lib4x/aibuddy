@@ -8,7 +8,7 @@
 
 import type { ToolSet } from "ai";
 
-import { TOOL_KEY_TO_NAMES, type ZapvolMessageStreamWriter } from "@zapvol/common";
+import { TOOL_KEY_TO_NAMES, type ZapvolMessage, type ZapvolMessageStreamWriter } from "@zapvol/common";
 
 import type { ISandbox } from "../infra/sandbox";
 import { zapvolContextSchema, type StreamWriter, type ZapvolContext } from "./context";
@@ -52,6 +52,23 @@ export function createAgentContext(params: CreateAgentContextParams): ZapvolCont
     toolDeps: params.toolDeps ?? {},
     ...(params.timezone !== undefined ? { timezone: params.timezone } : {}),
   });
+}
+
+/**
+ * 构造新 agent run 的起手消息 —— 一条 user-role `ZapvolMessage`,作为 fresh `ZapvolContext`
+ * 的初始 `messages`。subagent(task 工具)与 team member 各自 spawn 时用它填第一条 prompt;
+ * `id` 取 spawn 的 toolCallId,使消息可追溯到触发它的那次工具调用。
+ */
+export function buildKickoffMessage(params: { id: string; text: string }): ZapvolMessage {
+  return {
+    id: params.id,
+    role: "user",
+    parts: [{ type: "text", text: params.text }],
+    metadata: {
+      createdAt: Date.now(),
+      useMicrophone: false,
+    },
+  };
 }
 
 /**

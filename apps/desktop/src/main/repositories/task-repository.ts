@@ -1,6 +1,7 @@
 import { and, asc, desc, eq, gt, ne } from "drizzle-orm";
 
 import type {
+  CompactionEngineKind,
   CreateTaskInput,
   MessageData,
   Task,
@@ -40,6 +41,7 @@ function toTask(row: typeof task.$inferSelect): Task {
     awaitingUserInputAt: row.awaitingUserInputAt ?? null,
     modelSlug: row.modelSlug ?? null,
     approvalMode: (row.approvalMode as TaskApprovalMode | null) ?? null,
+    compactionEngine: (row.compactionEngine as CompactionEngineKind | null) ?? null,
   };
 }
 
@@ -60,6 +62,7 @@ function toTaskDetail(row: typeof task.$inferSelect): TaskDetail {
     modelSlug: row.modelSlug ?? null,
     modelProvider: row.modelProvider ?? null,
     approvalMode: (row.approvalMode as TaskApprovalMode | null) ?? null,
+    compactionEngine: (row.compactionEngine as CompactionEngineKind | null) ?? null,
     lastFinishReason: (row.lastFinishReason as TaskFinishReason | null) ?? null,
   };
 }
@@ -118,6 +121,8 @@ export function createTaskRepository(db: DesktopDatabase): TaskRepository {
           modelProvider: data.modelProvider ?? null,
           // Approval mode bound at create, same immutability contract as model.
           approvalMode: data.approvalMode ?? null,
+          // Compaction engine bound at create, same immutability contract as model.
+          compactionEngine: data.compactionEngine ?? null,
         })
         .run();
 
@@ -263,6 +268,7 @@ export function createTaskRepository(db: DesktopDatabase): TaskRepository {
         modelSlug: row.modelSlug ?? null,
         modelProvider: row.modelProvider ?? null,
         approvalMode: (row.approvalMode as TaskApprovalMode | null) ?? null,
+        compactionEngine: (row.compactionEngine as CompactionEngineKind | null) ?? null,
       };
     },
 
@@ -277,6 +283,7 @@ export function createTaskRepository(db: DesktopDatabase): TaskRepository {
         modelSlug: row.modelSlug ?? null,
         modelProvider: row.modelProvider ?? null,
         approvalMode: (row.approvalMode as TaskApprovalMode | null) ?? null,
+        compactionEngine: (row.compactionEngine as CompactionEngineKind | null) ?? null,
       };
     },
 

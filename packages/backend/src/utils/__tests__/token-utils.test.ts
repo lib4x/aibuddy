@@ -17,6 +17,38 @@ describe("estimateTokens — 基础", () => {
   });
 });
 
+describe("estimateTokens — CJK 感知 char 启发式", () => {
+  it("ASCII 文本 ≈ chars/4 ceiling", () => {
+    const s = "a".repeat(4000);
+    // 纯 ASCII,非 JSON → 全走 LATIN_CHARS_PER_TOKEN=4
+    expect(estimateTokens(s)).toBe(Math.ceil(s.length / 4));
+  });
+
+  it("短串靠 ceiling 不被算成 0", () => {
+    expect(estimateTokens("ab")).toBe(1); // ceil(2/4)=1,不是 0
+  });
+
+  it("CJK 比同长度 ASCII 稠密得多(纯 chars/4 会严重低估)", () => {
+    const cjk = "上下文压缩与缓存".repeat(50); // 400 个汉字
+    const ascii = "a".repeat(400);
+    // CJK /1.5 ≈ 267 token,ASCII /4 = 100 token → CJK 必须明显更多
+    expect(estimateTokens(cjk)).toBeGreaterThan(estimateTokens(ascii) * 2);
+  });
+
+  it("JSON 文本比同长度散文稠密(/2 vs /4)", () => {
+    const json = JSON.stringify({ a: 1, b: 2, c: 3, d: 4, e: 5, f: 6, g: 7, h: 8 });
+    const prose = "x".repeat(json.length); // 同长度纯文本
+    // looksLikeJson 命中 → /2;散文 → /4 → JSON 约 2×
+    expect(estimateTokens(json)).toBeGreaterThan(estimateTokens(prose) * 1.5);
+  });
+
+  it("嵌套结构里 CJK 同样稠密(递归走叶子)", () => {
+    const cjk = estimateTokens([{ role: "user", content: "上下文压缩".repeat(200) }]);
+    const ascii = estimateTokens([{ role: "user", content: "a".repeat(1000) }]);
+    expect(cjk).toBeGreaterThan(ascii);
+  });
+});
+
 // PR 9 Bug A 修复：image / file part 不应按 base64 长度 tokenize
 describe("estimateTokens — 多模态预处理（PR 9 Bug A 修复）", () => {
   it("image part 含大型 base64 → 不按字节 tokenize（替换 placeholder + 固定 ~2000 开销）", () => {
@@ -233,8 +265,7 @@ describe("estimateTokens — per-block 分发", () => {
   it("数组形态: 递归相加,过滤 null/undefined", () => {
     const messages = [{ role: "user", content: "hello" }, null, undefined, { role: "assistant", content: "world" }];
     const tokens = estimateTokens(messages);
-    // "hello" + "world" = 2 tokens in o200k_base; allow >= because chars/4 fallback
-    // would give 3 instead. Either path stays < 20.
+    // 两条 message-shaped:各 MESSAGE_FRAMING(4) + ceil(5/4)=2 → 共 ~12,稳在 [2,20)。
     expect(tokens).toBeGreaterThanOrEqual(2);
     expect(tokens).toBeLessThan(20);
   });

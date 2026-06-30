@@ -17,4 +17,3 @@ export * from "./skill";
 export * from "./schedule";
 export * from "./task";
 export * from "./user";
-export * from "./compaction";

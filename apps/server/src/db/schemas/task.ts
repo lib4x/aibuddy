@@ -29,6 +29,10 @@ export const task = pgTable(
      *  at create, immutable. Drives the run-time loadout filter (which "ask the
      *  human" tools get injected) + the locked composer selector. Null ⇒ `ask`. */
     approvalMode: varchar("approval_mode", { length: 16 }),
+    /** Compaction engine the task is bound to (`rolling` / `segmented`) — captured
+     *  at create, immutable. The read path (buildTurnInput) and write path (summarize)
+     *  must agree on one engine, so it can't change across turns. Null ⇒ `rolling`. */
+    compactionEngine: varchar("compaction_engine", { length: 16 }),
     metadata: jsonb("metadata"),
     /** Denormalized: when set, this task was created by a fire of this Schedule.
      *  FK without `references()` to break circular dep with schedule.lastTaskId. */
@@ -155,6 +159,35 @@ export const taskStepInfo = pgTable(
 );
 
 // ============================================================================
+// Task Budget — per-task compaction-budget snapshot for admin oversight.
+// Written by agentLoop at turn start (computeBudget over the measured system +
+// tools tokens and the model's context window). Append-on-change: a new row only
+// when the budget inputs (window / system / tools / model) differ from the latest,
+// so a stable task keeps one row and a mid-life model change leaves a trail. The
+// admin detail page reads the latest row to draw the trigger line against per-step
+// input tokens. Metrics only — never message/prompt content.
+// ============================================================================
+
+export const taskBudget = pgTable(
+  "task_budget",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    taskId: uuid("task_id")
+      .notNull()
+      .references(() => task.id, { onDelete: "cascade" }),
+    contextWindow: integer("context_window").notNull(),
+    systemTokens: integer("system_tokens").notNull(),
+    toolsTokens: integer("tools_tokens").notNull(),
+    wEff: integer("w_eff").notNull(),
+    trigger: integer("trigger").notNull(),
+    stop: integer("stop").notNull(),
+    modelId: varchar("model_id", { length: 255 }),
+    measuredAt: timestamp("measured_at").defaultNow().notNull(),
+  },
+  (t) => [index("task_budget_task_id_idx").on(t.taskId, t.measuredAt)],
+);
+
+// ============================================================================
 // Relations
 // ============================================================================
 
@@ -164,6 +197,11 @@ export const taskRelations = relations(task, ({ one, many }) => ({
   messages: many(taskMessage),
   tokenUsages: many(taskTokenUsage),
   stepInfos: many(taskStepInfo),
+  budgets: many(taskBudget),
+}));
+
+export const taskBudgetRelations = relations(taskBudget, ({ one }) => ({
+  task: one(task, { fields: [taskBudget.taskId], references: [task.id] }),
 }));
 
 export const taskMessageRelations = relations(taskMessage, ({ one }) => ({

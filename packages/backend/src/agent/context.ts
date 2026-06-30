@@ -6,6 +6,7 @@ import type { TodoItem } from "@zapvol/common/tools/write-todos.tool";
 import type { BrowserBridge } from "../infra/browser-bridge";
 import type { ISandbox } from "../infra/sandbox";
 import type { CompactionRepository } from "../repositories/compaction-repository";
+import type { TaskBudgetRepository } from "../repositories/task-budget-repository";
 import type { ToolCompactionRepository } from "../repositories/tool-compaction-repository";
 import type { KanbanService } from "../services/kanban-service";
 import type { MemoryStore } from "./memory";
@@ -159,6 +160,13 @@ const toolDepsSchema = z.object({
     .custom<ToolCompactionRepository>()
     .optional()
     .describe("durable per-toolCallId compacted-tool-part store; backs createToolCompactor"),
+  taskBudgetRepo: z
+    .custom<TaskBudgetRepository>()
+    .optional()
+    .describe(
+      "per-task compaction-budget snapshot writer (server-only admin telemetry); undefined on desktop / " +
+        "isolated paths → snapshot write skipped",
+    ),
 });
 
 export const zapvolContextSchema = z

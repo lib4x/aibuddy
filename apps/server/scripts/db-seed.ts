@@ -16,7 +16,7 @@
 import "dotenv/config";
 
 import { hashPassword } from "better-auth/crypto";
-import { eq, or } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 
 import { db } from "../src/db";
 import { account, agent, invitationCode, mcpServer, model, role, tierConfig, user, userRole } from "../src/db/schemas";
@@ -551,6 +551,6 @@ async function main() {
   }
 }
 
-main().then((r) => {
+main().then(() => {
   console.log("");
 });

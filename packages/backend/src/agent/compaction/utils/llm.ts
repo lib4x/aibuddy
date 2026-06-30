@@ -10,8 +10,8 @@ import type { CompactionDeps } from "../types";
 
 /**
  * Which model tier this helper can surface. Subset of `FallbackTier` in
- * `@zapvol/common` — no "heuristic" here (Tier 3 is applied by `extract.ts`
- * outside this function).
+ * `@zapvol/common` — no "heuristic" here; the heuristic tier is applied outside
+ * this helper (the summarization's heuristic floor in `turn/summarize.ts`).
  */
 export type LlmTier = Exclude<FallbackTier, "heuristic">;
 
@@ -50,7 +50,7 @@ export async function tryStructuredWithFallback<T>(
 ): Promise<{ output: T; usage: LanguageModelUsage; tier: LlmTier } | null> {
   const log = deps.logger.child({ module: args.logModule });
   const models: { modelId: string; tier: LlmTier }[] = [];
-  if (deps.compactionModelId) models.push({ modelId: deps.compactionModelId, tier: "primary" });
+  models.push({ modelId: deps.compactionModel.id, tier: "primary" });
   if (deps.compactionFallbackModelId) models.push({ modelId: deps.compactionFallbackModelId, tier: "fallback" });
 
   for (const { modelId, tier } of models) {

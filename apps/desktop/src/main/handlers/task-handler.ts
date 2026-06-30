@@ -41,4 +41,10 @@ export function registerTaskHandlers(taskService: TaskService) {
   ipcMain.handle("task:abort", async (_event, id: string) => {
     return taskService.abort(LOCAL_USER, id);
   });
+
+  // 读 complete 交付物的文本内容用于面板预览(md / txt / code)。鉴权 + 沙箱读取 +
+  // 截断逻辑与 server 的 /artifact-content 路由共用 taskService.readArtifactContent。
+  ipcMain.handle("task:readArtifact", async (_event, id: string, path: string) => {
+    return taskService.readArtifactContent(LOCAL_USER, id, path);
+  });
 }

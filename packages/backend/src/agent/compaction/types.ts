@@ -4,18 +4,21 @@
 
 import type { LanguageModel, ModelMessage } from "ai";
 
-import type { ZapvolUIMessage } from "@zapvol/common";
+import type { CompactionEngineKind, ModelRef, ZapvolUIMessage } from "@zapvol/common";
 
 import type { ISandbox } from "../../infra/sandbox";
 import type { Logger } from "../../logger";
 import type { CompactionJobRepository } from "../../repositories/compaction-job-repository";
 import type { CompactionRepository } from "../../repositories/compaction-repository";
 import type { ToolCompactionRepository } from "../../repositories/tool-compaction-repository";
-import { getCompactionContextWindow } from "./context-window";
+import { getCompactionContextWindow } from "./config";
 import { createSandboxToolDataStore, type ToolDataStore } from "./data-store";
 
-// 从 @zapvol/common 重导出
-export type { TaskMetadata } from "@zapvol/common";
+/**
+ * 压缩引擎种类 —— 已迁至 `@zapvol/common`(Task 类型需要它,common 不能依赖 backend)。
+ * 此处保留 back-compat re-export,既有深层 import 仍可用。完整不变式注释见 common 定义。
+ */
+export type { CompactionEngineKind };
 
 // Tool data store 抽象再导出(单测 / app 层注入用)
 export type { ToolDataStore } from "./data-store";
@@ -35,10 +38,16 @@ export interface CompactionStorage {
 export interface CompactionDeps {
   /** 任务 ID（落盘路径前缀） */
   taskId: string;
+  /**
+   * 任务所属用户 id —— 仅用于 ENABLE_BYOK_COMPACTION 开启时,worker / 进程重解析用户
+   * provider key(`compactionModel.id` 的 provider 在用户金库里有 key 就走 BYOK)。
+   * 不设(纯单测 / 不需要 BYOK)→ 压缩走 gateway。从不参与 secret 序列化。
+   */
+  userId?: string;
   /** 文件存储 */
   storage: CompactionStorage;
   /**
-   * 工具 raw I/O 存储 —— promote / lazy compact / drop 写入,agent 通过 `read_file` 回取。
+   * 工具 raw I/O 存储 —— tool-compactor 预压工具输出时写入,agent 通过 `read_file` 回取。
    *
    * 默认 sandbox 实现(`createSandboxToolDataStore`),可注入 DB / R2 / 内存替代实现。
    * 接口对称 (`write` + `read`) 但当前 `read_file` 工具仍直接走 sandbox.readFile —— 沙箱
@@ -49,26 +58,15 @@ export interface CompactionDeps {
   createModel: (modelId: string) => LanguageModel;
   /** 主模型的上下文窗口大小（token 数） */
   contextWindow: number;
-  /** 压缩 LLM 的模型 ID */
-  compactionModelId: string;
-  /** 压缩 LLM 的 fallback 模型 ID */
+  /**
+   * 压缩模型 + 其上下文窗口(choice A:tier 配死、platform 解析)。压缩模型 identity(`.id`)
+   * 与窗口的单一来源 —— summarize 用它的窗口算 input 预算,而非主模型 `contextWindow`。
+   */
+  compactionModel: ModelRef;
+  /** 压缩 LLM 的 fallback 模型 ID(裸 id,无解析窗口 —— 预算只看 primary 窗口) */
   compactionFallbackModelId?: string;
   /** Logger instance (injected by host, use noopLogger as default) */
   logger: Logger;
-  /**
-   * 注入 task_reminder 到下一 prepareStep 的回调(应用层闭包到 ZapvolContext.addReminder)。
-   *
-   * 用于 K_RECENT **软警告**(Phase 4.5 ≤ trigger):告知 agent 预算逼近 stop 阈值,
-   * 让它主动收尾、缩短 tool input。这是 forward-looking 行为信号 —— prefix 里
-   * 没有运行时预算数字,模型必须靠 reminder 才能感知到。
-   *
-   * **硬降级不走此回调**:K_RECENT 真替换发生时,RunSummary 已经在 prefix 里(含
-   * results/fileChanges/facts/keyDecisions 自给自足),再发 reminder 是冗余元叙述。
-   * 模型读消息流自然知道,不需要额外通知。
-   *
-   * 未注入时(纯单测)软警告路径仍执行,但不发 reminder。
-   */
-  addReminder?: (text: string) => void;
   /**
    * 资源去重(dedupe)key 提取器 —— 按 toolName 找对应 ServerToolConfig 的 resourceKey 钩子。
    *
@@ -97,10 +95,9 @@ export interface CompactionDeps {
   toolsTokens?: number;
 
   // --------------------------------------------------------------------------
-  // compaction repos Optional —
-  // M2+ extraction worker / M3+ prefix-builder / M4+ audit recording do.
-  //
-  // See `.claude/design/compaction-v6-rolling.md` §4.6.
+  // Compaction repos — optional; wired at the composition root. Absent on the
+  // isolated paths (subagent / chat / benchmark / unit tests), which degrade to a
+  // raw-only prefix.
   // --------------------------------------------------------------------------
 
   /** Append-only compaction entries (data table) — wired in composition root. */
@@ -109,24 +106,28 @@ export interface CompactionDeps {
   compactionJobRepo?: CompactionJobRepository;
   /** Durable per-toolCallId compacted-tool-part store (backs `createToolCompactor`) — wired in composition root. */
   toolCompactionRepo?: ToolCompactionRepository;
+
+  /** Which compaction engine to build (`createCompactionEngine`). Default `rolling`. */
+  compactionEngine?: CompactionEngineKind;
 }
 
 /** Create CompactionDeps from sandbox + agent config */
 export function createCompactionDeps(options: {
   taskId: string;
+  userId?: string;
   sandbox: ISandbox;
   createModel: CompactionDeps["createModel"];
   contextWindow: number;
-  compactionModelId: string;
+  compactionModel: ModelRef;
   compactionFallbackModelId?: string;
   logger: Logger;
-  addReminder?: (text: string) => void;
   resourceKeyOf?: (toolName: string, input: unknown) => string | null;
   systemTokens?: number;
   toolsTokens?: number;
   compactionRepo?: CompactionRepository;
   compactionJobRepo?: CompactionJobRepository;
   toolCompactionRepo?: ToolCompactionRepository;
+  compactionEngine?: CompactionEngineKind;
 }): CompactionDeps {
   const storage: CompactionStorage = {
     async read(path: string) {
@@ -142,21 +143,21 @@ export function createCompactionDeps(options: {
   };
   return {
     taskId: options.taskId,
+    userId: options.userId,
     storage,
     toolDataStore: createSandboxToolDataStore({ storage, taskId: options.taskId, logger: options.logger }),
     createModel: options.createModel,
-    // 统一旋钮:COMPACTION_CONTEXT_WINDOW 设了就覆盖(测试 / lab),否则用配置值。
     contextWindow: getCompactionContextWindow(options.contextWindow),
-    compactionModelId: options.compactionModelId,
+    compactionModel: options.compactionModel,
     compactionFallbackModelId: options.compactionFallbackModelId,
     logger: options.logger,
-    addReminder: options.addReminder,
     resourceKeyOf: options.resourceKeyOf,
     systemTokens: options.systemTokens,
     toolsTokens: options.toolsTokens,
     compactionRepo: options.compactionRepo,
     compactionJobRepo: options.compactionJobRepo,
     toolCompactionRepo: options.toolCompactionRepo,
+    compactionEngine: options.compactionEngine,
   };
 }
 
@@ -175,8 +176,7 @@ export interface Turn {
 // ============================================================================
 
 /**
- * prefix builder 输出:[system: decision context] + [R_{n-1} raw] + [R_n in-progress]。
- * 仅含 modelMessages,不再有 的 replacements / protectedStart / setupDecisions 概念。
+ * prefix builder 输出:`[user: Task Context] + [raw 窗口] + [tail]`,仅含 modelMessages。
  */
 export interface TurnInput {
   modelMessages: ModelMessage[];
@@ -187,12 +187,11 @@ export interface TurnInput {
 // ============================================================================
 
 /**
- * step-runner 每步输出:压缩后的消息 + 稳定前缀边界。
+ * step-runner 每步输出:压缩后的消息。
  *
- * `stablePrefixEnd` 是稳定前缀最后一条的下标,调用方据此放 Anthropic cacheControl 断点。
- * 特殊值 `-1` = 无压缩前缀(prefix 由 buildTurnInput 一次产出,step-level 不贡献边界)。
+ * cache 断点不再由 step-runner 贡献下标 —— 调用方(agent-loop)统一在追加 reminder 前,
+ * 把 block 级 cache 断点打在稳定尾块上(见 `markPrefixCacheBoundary`)。
  */
 export interface CompactResult {
   messages: ModelMessage[];
-  stablePrefixEnd: number;
 }

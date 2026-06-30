@@ -11,6 +11,8 @@
  * - Inline impl: calls `execute` directly, ignores `payload`
  */
 
+import type { CompactionEngineKind, ModelRef } from "@zapvol/common";
+
 import type { Logger } from "../logger";
 
 /**
@@ -28,14 +30,25 @@ import type { Logger } from "../logger";
  * stays honest about what a BullMQ worker would need to do the same job.
  */
 export interface JobPayloadMap {
-  "compaction.fold": {
+  "compaction.summarize": {
     taskId: string;
+    /** Task owner — present only when ENABLE_BYOK_COMPACTION is on; lets the worker
+     * re-resolve the user's provider key. Absent → worker summarizes via gateway. */
+    userId?: string;
     assistantId: string;
     /** Parent run's model id — passed through so extraction reuses the same createModel setup. */
     modelId: string;
     contextWindow: number;
-    compactionModelId: string;
+    /**
+     * Compaction model + its context window (secret-free `ModelRef`, choice A). Single
+     * source of truth for the compaction model's identity + window; the worker's summarize sizes
+     * its input budget against it. NEVER carries a providerKey (BYOK key routing is
+     * re-resolved worker-side).
+     */
+    compactionModel: ModelRef;
     compactionFallbackModelId?: string;
+    /** Which summarize to run on the BullMQ worker. Default `rolling`; `segmented` runs the V2 driver. */
+    engine?: CompactionEngineKind;
   };
   "credit.consume": {
     userId: string;
@@ -48,6 +61,9 @@ export interface JobPayloadMap {
     userId: string;
     assistantMessageId: string;
     compactionModelId: string;
+    /** BYOK run → re-resolve the user's key for the memory (compaction) model. `userId` here
+     * is the workspace owner (always present), so this boolean is the BYOK signal. */
+    compactionUseUserKey?: boolean;
   };
   "resource.index": {
     taskId: string;

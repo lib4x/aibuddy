@@ -31,12 +31,12 @@ import {
   createApiKeyService,
   createBrowserBridgeFromPool,
   createChatService,
+  createCompactionModelFactory,
   createCreditService,
   createKanbanService,
   createMcpService,
   createMemoryService,
   createSandboxMemoryStore,
-  createModel,
   createModelService,
   createPlaintextKeyEncryption,
   createPreferenceService,
@@ -44,6 +44,7 @@ import {
   describeContextLength,
   extractMemories,
   getMemoryWorkspace,
+  seedUploadsIntoSandbox,
   injectUserSkills,
   isContextLengthError,
   runAgentLoop,
@@ -59,6 +60,7 @@ import { getWakeLocker } from "@/lib/wake-lock";
 import { wsHub } from "@/lib/ws-hub";
 import { db } from "@/db";
 import { browserBridgePool } from "@/infra/browser-bridge-pool";
+import { uploadStaging } from "@/infra/upload-staging";
 import { createServerMcpToolProvider } from "@/infra/server-mcp-tool-provider";
 import { createServerOAuthTokenRefresher } from "@/infra/server-oauth-refresher";
 import { createAgentRepository } from "@/repositories/agent-repository";
@@ -182,6 +184,10 @@ export function createChatExecutionService(deps: ChatExecutionServiceDeps = { nu
         agentConfigService.buildSubagentDefs(userId, userTier),
       ]);
 
+      // Compaction credential is decided in buildAgentConfig (BYOK → main model's key;
+      // platform → gateway), and flows to agent-loop via config. Reuse it for memory.
+      const compactionUserKeys = agentConfig.compactionUserKeys;
+
       // Narrow tools to this agent's configured subset (intersect with tier).
       // `agent.tools` is jsonb; three shapes the seed/admin currently produce:
       //   - null    → inherit the full tier toolset
@@ -198,6 +204,14 @@ export function createChatExecutionService(deps: ChatExecutionServiceDeps = { nu
 
       const sandbox = createSandbox({ id: convId });
       await sandbox.ensureReady();
+
+      // Seed uploads referenced by the newest user message into the sandbox, so
+      // `read_file` / shell can reach attachments staged at compose time. Mirrors
+      // task-orchestrator; idempotent + best-effort.
+      const lastUserMsg = [...agentMessages].reverse().find((m) => m.role === "user");
+      if (lastUserMsg && Array.isArray(lastUserMsg.parts)) {
+        await seedUploadsIntoSandbox({ sandbox, staging: uploadStaging, userId, parts: lastUserMsg.parts, log });
+      }
 
       const memorySandbox = createSandbox({ workspace: getMemoryWorkspace(userId) });
       await memorySandbox.ensureReady();
@@ -344,10 +358,8 @@ export function createChatExecutionService(deps: ChatExecutionServiceDeps = { nu
         void extractMemories({
           messages: agentMessages,
           memoryStore,
-          // 记忆模型走 gateway，不透传主模型的 BYOK providerKey —— compactionModelId
-          // 可能是另一个 provider，透传会把它发到 key 的 baseURL 上而 400。与 worker 一致。
-          createModel: (id: string) => createModel(id),
-          compactionModelId: agentConfig.compactionModelId,
+          createModel: createCompactionModelFactory({ userKeys: compactionUserKeys }),
+          compactionModelId: agentConfig.compactionModel.id,
           log,
         });
       }

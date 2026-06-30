@@ -7,6 +7,8 @@ export interface TierConfigData {
   defaultModelContextWindow: number | null;
   compactionModelSlug: string | null;
   compactionModelGatewayId: string | null;
+  /** Context window of the tier's compaction model (from the catalog FK) — null if unset. */
+  compactionModelContextWindow: number | null;
   // Execution config
   maxSteps: number;
   allowedTools: string[];

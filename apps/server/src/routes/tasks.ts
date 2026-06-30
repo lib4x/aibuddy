@@ -3,6 +3,7 @@ import { UI_MESSAGE_STREAM_HEADERS } from "ai";
 import { Hono } from "hono";
 
 import {
+  artifactContentQuerySchema,
   createTaskSchema,
   err,
   receivedMessageSchema,
@@ -10,7 +11,8 @@ import {
   taskMessagesQuerySchema,
   updateTaskSchema,
 } from "@zapvol/common";
-import { createInlineJobQueue, createSandbox, createTaskService } from "@zapvol/backend";
+import type { ArtifactContent } from "@zapvol/common";
+import { createInlineJobQueue, createSandbox, createTaskService, pickCompactionEngine } from "@zapvol/backend";
 
 import { h } from "@/lib/h";
 import { createLogger } from "@/lib/logger";
@@ -26,6 +28,13 @@ import { createTaskOrchestrator } from "@/services/task-orchestrator";
 const log = createLogger("task");
 const app = new Hono<AppEnv>();
 const taskService = createTaskService(createTaskRepository(db), log);
+
+// Compaction-engine A/B rollout — % of NEW tasks bucketed to the `segmented` engine
+// (rest stay `rolling`). Read once at module load. Default 0 ⇒ all rolling (prod-safe;
+// turning the experiment on is an ops env change). The picked value is persisted on
+// the task at create and is immutable for its life (one task, one engine).
+const SEGMENTED_ROLLOUT_PCT = Number(process.env.COMPACTION_SEGMENTED_ROLLOUT_PCT ?? "0");
+log.info("compaction.rollout", { segmentedPct: SEGMENTED_ROLLOUT_PCT });
 
 // Job queue backend selection.
 //   auto   — BullMQ when REDIS_URL is set, otherwise inline (default)
@@ -52,7 +61,12 @@ app.get(
 app.post(
   "/",
   h({ auth: true, body: createTaskSchema, status: 201 }, async ({ user, body }) => {
-    const result = await taskService.create(user.id, body);
+    // A/B bucket the compaction engine at create (explicit body value wins; else rollout %).
+    const compactionEngine = pickCompactionEngine({
+      explicit: body.compactionEngine,
+      rolloutPct: SEGMENTED_ROLLOUT_PCT,
+    });
+    const result = await taskService.create(user.id, { ...body, compactionEngine });
     // 推 WS:让该用户所有 tab 的 sidebar 立刻看到新任务
     wsHub.sendToUser(user.id, {
       type: "task:event",
@@ -129,6 +143,19 @@ app.get("/:id/artifact", requireAuth, async (c) => {
     },
   });
 });
+
+// GET /api/tasks/:id/artifact-content?path=... — 读 complete 交付物的文本内容用于面板预览。
+// 仅文本类(md / txt / code);二进制(xlsx / pdf / 图片)走 /artifact 下载。
+// 走 h()(返回 JSON Result),与裸字节流的 /artifact 不同。沙箱重建 + 越权拦截同 /artifact。
+app.get(
+  "/:id/artifact-content",
+  h(
+    { auth: true, query: artifactContentQuerySchema },
+    async ({ user, params, validQuery }): Promise<ArtifactContent> => {
+      return taskService.readArtifactContent(user.id, params.id, validQuery.path);
+    },
+  ),
+);
 
 // POST /api/tasks/:id/abort
 app.post(

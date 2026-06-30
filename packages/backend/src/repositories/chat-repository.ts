@@ -80,7 +80,7 @@ export interface ChatRepository {
     conversationId: string,
     userId: string,
     content: string,
-    files?: Array<{ path: string; filename?: string; mediaType?: string }>,
+    files?: Array<{ path: string; filename?: string; mediaType?: string; uploadId?: string }>,
   ): Promise<ChatMessageItem>;
 
   // Agent execution support

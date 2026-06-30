@@ -42,6 +42,7 @@ export function createModelRepository(db: Database): ModelRepository {
         defaultModelContextWindow: row.defaultModel?.contextWindow ?? null,
         compactionModelSlug: row.compactionModel?.slug ?? null,
         compactionModelGatewayId: row.compactionModel?.gatewayModelId ?? null,
+        compactionModelContextWindow: row.compactionModel?.contextWindow ?? null,
         maxSteps: row.maxSteps,
         allowedTools: row.allowedTools as string[],
         creditRate: row.creditRate,

@@ -9,8 +9,8 @@
 
 import { describe, expect, it } from "vitest";
 
+import { dropTools } from "../../tool/drop";
 import type { CompactionDeps } from "../../types";
-import { dropTools } from "../tool/drop";
 
 function createDeps(): CompactionDeps {
   return {
@@ -24,7 +24,7 @@ function createDeps(): CompactionDeps {
       throw new Error("should not be called");
     },
     contextWindow: 100_000,
-    compactionModelId: "test-model",
+    compactionModel: { id: "test-model", contextWindow: 200_000 },
     logger: {
       debug() {},
       info() {},

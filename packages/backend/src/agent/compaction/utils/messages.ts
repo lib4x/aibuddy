@@ -2,12 +2,41 @@
 
 import { convertToModelMessages, type ModelMessage, type UIMessage } from "ai";
 
-import type { ZapvolMessage } from "@zapvol/common";
+import { isPathFilePart, type ZapvolMessage } from "@zapvol/common";
 
-import type { CompactContext } from "../../tools/types";
+import type { Logger } from "../../../logger";
+import type { CompactContext } from "../../tools";
 import type { CompactionDeps } from "../types";
 
 export { estimateTokens } from "../../../utils/token-utils";
+
+/**
+ * Slice the raw window — all non-meta messages AFTER `anchor` (the turn the
+ * summary covers through). Shared by both engines' read paths (rolling +
+ * segmented), so the meta-filtering + dangling-anchor handling lives in one place.
+ *
+ * - `anchor === null` → all non-meta (no summary yet / cold start).
+ * - anchor found → everything strictly after it (the anchor turn is summarized).
+ * - anchor not found → all non-meta + warn (dangling; append-only means this
+ *   shouldn't happen). `eventKey` lets each caller keep its own log event name.
+ */
+export function sliceRawWindow(
+  messages: readonly ZapvolMessage[],
+  anchor: string | null,
+  taskId: string,
+  log: Logger,
+  eventKey = "compaction.raw_anchor_missing",
+): ZapvolMessage[] {
+  const nonMeta = messages.filter((m) => m.role !== "meta");
+  if (!anchor) return nonMeta;
+
+  const idx = messages.findIndex((m) => m.id === anchor);
+  if (idx === -1) {
+    log.warn(eventKey, { taskId, anchor });
+    return nonMeta;
+  }
+  return messages.slice(idx + 1).filter((m) => m.role !== "meta");
+}
 
 /**
  * 从 CompactionDeps 中抽出工具 compact 钩子需要的最小上下文。
@@ -18,7 +47,7 @@ export { estimateTokens } from "../../../utils/token-utils";
 export function makeCompactContext(deps: CompactionDeps): CompactContext {
   return {
     createModel: deps.createModel,
-    compactionModelId: deps.compactionModelId,
+    compactionModelId: deps.compactionModel.id,
     compactionFallbackModelId: deps.compactionFallbackModelId,
     logger: deps.logger,
   };
@@ -37,10 +66,19 @@ export function makeCompactContext(deps: CompactionDeps): CompactContext {
  */
 export function sanitizeFileParts<T extends ZapvolMessage>(message: T): T {
   if (message.role !== "user" || !Array.isArray(message.parts)) return message;
-  // ZapvolMessage.parts 包含自定义 file part（带 path），无法用标准 UIMessagePart 精确表示
-  const newParts = message.parts.flatMap((part: any) => {
-    if (part.type === "file" && typeof part.path === "string") {
-      return [{ type: "text" as const, text: `[Attached file: ${part.filename || part.path} (path: ${part.path})]` }];
+  // path 型 file part 是项目对标准 UIMessagePart 联合的扩展（见 @zapvol/common 的
+  // ZapvolFilePart）—— isPathFilePart 收口了判定，避免在此处再裸碰 part 字段。
+  const newParts = message.parts.flatMap((part) => {
+    if (isPathFilePart(part)) {
+      // `path` is workspace-relative (e.g. `uploads/<id>/<name>`); the agent
+      // reads it with `read_file` (relative resolves under the workspace root).
+      const name = part.filename || part.path;
+      return [
+        {
+          type: "text" as const,
+          text: `[Attached file: ${name} — in your workspace at \`${part.path}\`. Use read_file (or shell) to open it.]`,
+        },
+      ];
     }
     return [part];
   });
@@ -78,7 +116,7 @@ export async function toModelMessages<T extends UIMessage>(messages: T[]): Promi
  * 副作用约定：
  *   - 合并时保留 last.providerOptions（cache_control 等元数据），丢弃 msg.providerOptions
  *   - 对压缩内部使用合理（emitted summary 通常不带 providerOptions）；
- *     applyCacheControl 在此之后运行，不受影响
+ *     markPrefixCacheBoundary 在此之后运行，不受影响
  *
  * 性能：单遍 O(n)，无昂贵操作。
  *

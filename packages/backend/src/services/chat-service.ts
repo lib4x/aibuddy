@@ -116,7 +116,7 @@ export function createChatService(repo: ChatRepository, log: Logger = noopLogger
       userId: string,
       conversationId: string,
       content: string,
-      files?: Array<{ path: string; filename?: string; mediaType?: string }>,
+      files?: Array<{ path: string; filename?: string; mediaType?: string; uploadId?: string }>,
     ): Promise<ChatMessageItem> {
       await assertAccess(userId, conversationId);
       const message = await repo.sendMessage(conversationId, userId, content, files);

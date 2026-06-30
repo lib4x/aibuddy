@@ -15,12 +15,12 @@
 
 import { and, asc, count, desc, eq, gte, ilike, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
 
-import type { TaskApprovalMode, TaskFinishReason } from "@zapvol/common";
+import type { TaskApprovalMode, TaskBudgetSnapshot, TaskFinishReason } from "@zapvol/common";
 import { AppError } from "@zapvol/backend";
 
 import { createLogger } from "@/lib/logger";
 import type { Database } from "@/db";
-import { agentExecution, task, taskMessage, taskStepInfo, taskTokenUsage, user } from "@/db/schemas";
+import { agentExecution, task, taskBudget, taskMessage, taskStepInfo, taskTokenUsage, user } from "@/db/schemas";
 
 const log = createLogger("admin-task");
 
@@ -155,6 +155,9 @@ export interface AdminTaskDetail {
    *  badges + Overview chips. */
   stepCount: number;
   subagentCount: number;
+  /** Latest compaction-budget snapshot (context window + trigger line). Null for
+   *  legacy tasks that ran before the snapshot was recorded. */
+  budget: TaskBudgetSnapshot | null;
 }
 
 // Shape of taskMessage.total_usage JSONB — AI SDK LanguageModelUsage subset.
@@ -330,14 +333,33 @@ export function createAdminTaskService(db: Database) {
 
       // Base payload only — usage tiles + the two cheap counts for tab badges.
       // The step / subagent rows are NOT loaded here; their tabs fetch them lazily.
-      const [msgRows, [stepCountRow], [subagentCountRow]] = await Promise.all([
+      const [msgRows, [stepCountRow], [subagentCountRow], [budgetRow]] = await Promise.all([
         db
           .select({ totalUsage: taskMessage.totalUsage })
           .from(taskMessage)
           .where(and(eq(taskMessage.taskId, id), eq(taskMessage.role, "assistant"))),
         db.select({ c: count() }).from(taskStepInfo).where(eq(taskStepInfo.taskId, id)),
         db.select({ c: count() }).from(agentExecution).where(eq(agentExecution.taskId, id)),
+        db
+          .select()
+          .from(taskBudget)
+          .where(eq(taskBudget.taskId, id))
+          .orderBy(desc(taskBudget.measuredAt))
+          .limit(1),
       ]);
+
+      const budget: TaskBudgetSnapshot | null = budgetRow
+        ? {
+            contextWindow: budgetRow.contextWindow,
+            systemTokens: budgetRow.systemTokens,
+            toolsTokens: budgetRow.toolsTokens,
+            wEff: budgetRow.wEff,
+            trigger: budgetRow.trigger,
+            stop: budgetRow.stop,
+            modelId: budgetRow.modelId ?? null,
+            measuredAt: budgetRow.measuredAt.getTime(),
+          }
+        : null;
 
       // Usage tiles aggregate from per-message total_usage (present for ALL tasks,
       // incl. those predating step telemetry).
@@ -382,16 +404,21 @@ export function createAdminTaskService(db: Database) {
         usage,
         stepCount: stepCountRow.c,
         subagentCount: subagentCountRow.c,
+        budget,
       };
     },
 
     /** Lazy — per-step process telemetry for the detail page's Steps tab. */
     async getTaskSteps(id: string): Promise<AdminTaskStep[]> {
+      // Chronological order: `stepIndex` resets to 0 every turn (per-message), so
+      // sorting by it first interleaves turns. `createdAt` is batch-uniform per
+      // turn-end insert and distinct across turns → groups turns in execution
+      // order, with `stepIndex` ordering the steps within each turn.
       const rows = await db
         .select()
         .from(taskStepInfo)
         .where(eq(taskStepInfo.taskId, id))
-        .orderBy(asc(taskStepInfo.stepIndex), asc(taskStepInfo.createdAt));
+        .orderBy(asc(taskStepInfo.createdAt), asc(taskStepInfo.stepIndex));
       return rows.map((s) => ({
         stepIndex: s.stepIndex,
         model: s.model ?? null,

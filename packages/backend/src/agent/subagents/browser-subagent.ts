@@ -22,6 +22,7 @@
 import { stepCountIs } from "ai";
 
 import { TOOL_NAME_BROWSER, TOOL_NAME_COMPLETE } from "@zapvol/common";
+import type { ModelRef } from "@zapvol/common";
 
 import { stopOnComplete } from "../tools/stop-conditions";
 import type { SubagentDefinition } from "../types";
@@ -95,8 +96,8 @@ export interface BrowserSubagentDeps {
   defaultModelId: string;
   /** Context window of `defaultModelId` — fuels compaction thresholds inside agentLoop. */
   defaultContextWindow: number;
-  /** Tier-level compaction (cheap) model — shared across all subagents on this tier. */
-  compactionModelId: string;
+  /** Tier-level compaction (cheap) model + window — shared across all subagents on this tier. */
+  compactionModel: ModelRef;
   /** Tier's max-steps budget; applied to the subagent's loop. */
   maxSteps?: number;
 }
@@ -120,7 +121,7 @@ export function createBrowserSubagent(deps: BrowserSubagentDeps): SubagentDefini
     maxSteps,
     stopConditions: [stopOnComplete(), stepCountIs(maxSteps)],
     toolKeys: [TOOL_NAME_BROWSER, TOOL_NAME_COMPLETE],
-    compactionModelId: deps.compactionModelId,
+    compactionModel: deps.compactionModel,
     instructions: BROWSER_SUBAGENT_INSTRUCTIONS,
   };
 }

@@ -17,6 +17,7 @@ import {
   DataPartEvent,
   extractContentForTitle,
   TOOL_NAME_TEAM,
+  type CompactionEngineKind,
   type ReceivedMessageInput,
   type TaskApprovalMode,
   type WsServerMessage,
@@ -44,13 +45,14 @@ import {
   createKanbanService,
   createMcpService,
   createMemoryService,
-  createModel,
+  createCompactionModelFactory,
   createModelService,
   createPlaintextKeyEncryption,
   createPreferenceService,
   createSandbox,
   createSandboxMemoryStore,
   createTaskService,
+  seedUploadsIntoSandbox,
   createTitleService,
   describeContextLength,
   extractMemories,
@@ -82,6 +84,7 @@ import type { AuthUser } from "@/lib/types";
 import { wsHub } from "@/lib/ws-hub";
 import type { Database } from "@/db";
 import { browserBridgePool } from "@/infra/browser-bridge-pool";
+import { uploadStaging } from "@/infra/upload-staging";
 import { createServerMcpToolProvider } from "@/infra/server-mcp-tool-provider";
 import { createServerOAuthTokenRefresher } from "@/infra/server-oauth-refresher";
 import { createAgentRepository } from "@/repositories/agent-repository";
@@ -92,6 +95,7 @@ import { createMcpRepository } from "@/repositories/mcp-repository";
 import { createModelRepository } from "@/repositories/model-repository";
 import { createPreferenceRepository } from "@/repositories/preference-repository";
 import { createResourceRepository } from "@/repositories/resource-repository";
+import { createTaskBudgetRepository } from "@/repositories/task-budget-repository";
 import { createTaskCompactionLogRepository } from "@/repositories/task-compaction-log-repository";
 import { createTaskCompactionRepository } from "@/repositories/task-compaction-repository";
 import { createTaskRepository } from "@/repositories/task-repository";
@@ -193,11 +197,12 @@ export function createTaskOrchestrator(db: Database, jobQueue: JobQueue) {
     modelSlug?: string,
     modelProvider?: string,
     approvalMode?: TaskApprovalMode | null,
+    compactionEngine?: CompactionEngineKind | null,
   ) {
     const userTier = await creditService.getUserTier(userId);
 
     const [agentConfig, subagentDefs] = await Promise.all([
-      agentConfigService.buildAgentConfig(userId, userTier, modelSlug, modelProvider, approvalMode),
+      agentConfigService.buildAgentConfig(userId, userTier, modelSlug, modelProvider, approvalMode, compactionEngine),
       agentConfigService.buildSubagentDefs(userId, userTier),
       sandbox.ensureReady(),
     ]);
@@ -283,7 +288,7 @@ export function createTaskOrchestrator(db: Database, jobQueue: JobQueue) {
       ...(errored && session.error ? { errorMessage: session.error } : {}),
     });
 
-    // Turn-end compaction (background): the rolling engine enqueues the fold job
+    // Turn-end compaction (background): the rolling engine enqueues the summarization job
     // that writes task_compaction. It NEVER writes task_message — no persist.
     // Failure is logged, never fatal.
     if (compactionDeps) {
@@ -323,7 +328,8 @@ export function createTaskOrchestrator(db: Database, jobQueue: JobQueue) {
 
     // Memory extraction (background)
     if (memoryStore && compactionDeps) {
-      const { createModel: compactionCreateModel, compactionModelId } = compactionDeps;
+      const { createModel: compactionCreateModel, compactionModel } = compactionDeps;
+      const compactionModelId = compactionModel.id;
       jobQueue.enqueue(
         "memory.extract",
         {
@@ -331,6 +337,8 @@ export function createTaskOrchestrator(db: Database, jobQueue: JobQueue) {
           userId,
           assistantMessageId: aiMessage.id,
           compactionModelId,
+          // BYOK ⟺ compactionDeps.userId is set (the worker re-resolves the key then).
+          compactionUseUserKey: !!compactionDeps.userId,
         },
         () =>
           extractMemories({
@@ -383,6 +391,14 @@ export function createTaskOrchestrator(db: Database, jobQueue: JobQueue) {
 
       // 3. Execution session — shared mutable state across callbacks.
       const sandbox = createSandbox({ id: taskId });
+
+      // Seed any files the user attached on THIS turn into the sandbox before the
+      // agent loop, so `read_file` / shell can reach them at the part's `path`.
+      // Uploads were staged at compose time (before the task/sandbox existed);
+      // this is where they materialize. Idempotent + best-effort (never aborts).
+      if ("message" in body && Array.isArray(body.message.parts)) {
+        await seedUploadsIntoSandbox({ sandbox, staging: uploadStaging, userId, parts: body.message.parts, log });
+      }
       const session: ExecutionSession = {
         abortController: abortManager.create(taskId),
         streamStartedAt: Date.now(),
@@ -400,6 +416,11 @@ export function createTaskOrchestrator(db: Database, jobQueue: JobQueue) {
       // rationale as the model: the tool loadout is part of the cached prompt
       // prefix, so it must not change across a task's turns.
       const approvalMode = taskData.approvalMode ?? undefined;
+      // Compaction engine is task-bound too (captured at create, immutable) — the
+      // read path and write path must agree on one engine, so it can't change
+      // across a task's turns (rolling reading segmented rows loses history; the
+      // reverse blows up context).
+      const compactionEngine = taskData.compactionEngine ?? undefined;
 
       // 4. Stream —— meta role(压缩标记)不进 AI SDK 的 originalMessages
       return createUIMessageStream<ZapvolUIMessage>({
@@ -446,6 +467,7 @@ export function createTaskOrchestrator(db: Database, jobQueue: JobQueue) {
             modelSlug,
             modelProvider,
             approvalMode,
+            compactionEngine,
           );
 
           session.resolvedModelId = agentConfig.modelId;
@@ -464,14 +486,22 @@ export function createTaskOrchestrator(db: Database, jobQueue: JobQueue) {
             text: AgentStateKey.CONTEXT_BUILDING,
             type: "general",
           });
+          // Compaction credential: `agentConfig.compactionUserKeys` is set by buildAgentConfig
+          // (BYOK → main provider's key; platform → undefined → gateway). userId only when
+          // BYOK, so the summarization worker knows to re-resolve.
+          const compactionUserKeys = agentConfig.compactionUserKeys;
           session.compactionDeps = createCompactionDeps({
             taskId,
+            userId: compactionUserKeys ? userId : undefined,
             sandbox,
-            // 压缩/记忆模型走 gateway，不透传主模型的 BYOK providerKey —— compactionModelId
-            // 可能是另一个 provider，透传会把它发到 key 的 baseURL 上而 400。与 worker 一致。
-            createModel: (modelId: string) => createModel(modelId),
+            // Task-bound engine (captured at create, immutable). MUST match the read
+            // path (agent-loop's createCompactionDeps) — otherwise an segmented task
+            // reads with the segmented engine but summarizes with rolling, corrupting context
+            // and invalidating the A/B. See compaction/engine.ts.
+            compactionEngine,
+            createModel: createCompactionModelFactory({ userKeys: compactionUserKeys }),
             contextWindow: agentConfig.contextWindow,
-            compactionModelId: agentConfig.compactionModelId,
+            compactionModel: agentConfig.compactionModel,
             logger: log,
             // compaction repos.
             compactionRepo: createTaskCompactionRepository(db),
@@ -484,6 +514,10 @@ export function createTaskOrchestrator(db: Database, jobQueue: JobQueue) {
           // (buildTurnInput decision context + the tool-compaction store).
           context.toolDeps.compactionRepo = session.compactionDeps.compactionRepo;
           context.toolDeps.toolCompactionRepo = session.compactionDeps.toolCompactionRepo;
+
+          // Compaction-budget snapshot writer (admin oversight). Server-only — agent-loop
+          // calls saveIfChanged at turn start; undefined elsewhere skips the write.
+          context.toolDeps.taskBudgetRepo = createTaskBudgetRepository(db);
 
           // Memory store (persistent, cross-session; sandbox-backed by default)
           const memorySandbox = createSandbox({ workspace: getMemoryWorkspace(userId) });

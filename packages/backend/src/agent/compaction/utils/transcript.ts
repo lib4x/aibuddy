@@ -1,7 +1,7 @@
 /**
  * Transcript serialization + summary-block extraction — shared compaction utils.
  *
- * Relocated from the (removed) v2 engine; used by the rolling fold to (a) render
+ * Relocated from the (removed) v2 engine; used by the rolling summarization to (a) render
  * a turn into a plain-text transcript for the summary LLM, and (b) pull the
  * `<summary>` block out of the model's `<analysis>`/`<summary>` response.
  */
@@ -10,10 +10,12 @@ import { isToolUIPart } from "ai";
 
 import type { ZapvolMessagePart, ZapvolUIMessage } from "@zapvol/common";
 
-// Tool I/O caps for the fold transcript. The fold needs the gist of a tool
+import { stringifyValue } from "./text";
+
+// Tool I/O caps for the summarization transcript. The summarize needs the gist of a tool
 // call (what ran + the essential result), not its full bytes — and the raw
 // stays recoverable via view_turn. Capping the bulky tool phase here bounds the
-// fold INPUT (the other half of the Σ-cap, alongside the prev-summary budget),
+// summarize INPUT (the other half of the Σ-cap, alongside the prev-summary budget),
 // so a turn with huge tool outputs can't blow the compaction model's window.
 const MAX_TOOL_OUTPUT_CHARS = 4000;
 const MAX_TOOL_INPUT_CHARS = 2000;
@@ -38,7 +40,7 @@ export function extractSummaryBlock(text: string): string {
 /**
  * Serialize messages into a plain-text transcript for the summary call.
  * Text parts render as-is; tool parts render as `[tool NAME] input → output`
- * (microcompacted outputs show their placeholder — the summarizer should not
+ * (micro-compacted outputs show their placeholder — the summarizer should not
  * re-expand cleared bulk). reasoning / data / file / step parts are dropped as
  * process noise.
  */
@@ -66,21 +68,12 @@ function renderPart(part: ZapvolMessagePart): string | null {
     const toolName = type.slice("tool-".length);
     const input = (part as { input?: unknown }).input;
     const output = (part as { output?: unknown }).output;
-    const inputStr = cap(safeStringify(input), MAX_TOOL_INPUT_CHARS);
+    const inputStr = cap(stringifyValue(input), MAX_TOOL_INPUT_CHARS);
     if ((part as { state?: unknown }).state === "output-available") {
-      return `[tool ${toolName}] input: ${inputStr} → output: ${cap(safeStringify(output), MAX_TOOL_OUTPUT_CHARS)}`;
+      return `[tool ${toolName}] input: ${inputStr} → output: ${cap(stringifyValue(output), MAX_TOOL_OUTPUT_CHARS)}`;
     }
     return `[tool ${toolName}] input: ${inputStr} (no output)`;
   }
 
   return null;
-}
-
-function safeStringify(value: unknown): string {
-  if (typeof value === "string") return value;
-  try {
-    return JSON.stringify(value);
-  } catch {
-    return "[unserializable]";
-  }
 }

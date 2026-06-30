@@ -28,7 +28,8 @@ import { taskBaseConfig, type TaskOutput } from "@zapvol/common/tools/task.tool"
 
 import { createScopedSandbox } from "../../infra/sandbox";
 import { noopLogger } from "../../logger";
-import { buildKickoffMessage, runAgentLoop } from "../agent-loop";
+import { runAgentLoop } from "../agent-loop";
+import { buildKickoffMessage } from "../agent-setup";
 import { zapvolContextSchema, type ZapvolContext } from "../context";
 import type { ServerToolConfig } from "./types";
 
@@ -250,7 +251,7 @@ export const taskServerConfig: ServerToolConfig<typeof taskInputSchema, TaskOutp
               toolKeys: def.toolKeys,
               stopConditions: def.stopConditions,
               contextWindow: def.contextWindow,
-              compactionModelId: def.compactionModelId,
+              compactionModel: def.compactionModel,
               compactionFallbackModelId: def.compactionFallbackModelId,
             },
             messages: [buildKickoffMessage({ id: toolCallId, text: prompt })],

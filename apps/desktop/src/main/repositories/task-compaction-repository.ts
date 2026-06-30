@@ -1,4 +1,4 @@
-import { and, desc, eq, lt, ne } from "drizzle-orm";
+import { and, asc, desc, eq, lt, lte, ne } from "drizzle-orm";
 
 import type { FallbackTier, RollingSummary, RollingSummaryPayload, ZapvolMessage } from "@zapvol/common";
 import type { CompactionRepository } from "@zapvol/backend";
@@ -15,6 +15,10 @@ function toRollingSummary(row: TaskCompactionRow): RollingSummary {
     assistantId: row.assistantId,
     payload: JSON.parse(row.payload) as RollingSummaryPayload,
     fallbackTier: (row.fallbackTier as FallbackTier | null) ?? null,
+    inputTokens: row.inputTokens ?? null,
+    outputTokens: row.outputTokens ?? null,
+    cachedInputTokens: row.cachedInputTokens ?? null,
+    modelId: row.modelId ?? null,
     createdAt: new Date(row.createdAt),
   };
 }
@@ -24,10 +28,37 @@ function parseJsonOrNull(v: string | null | undefined): unknown {
 }
 
 export function createTaskCompactionRepository(db: DesktopDatabase): CompactionRepository {
+  // Shared boundary lookup + join for both at-or-before reads (rolling floor via
+  // {newestFirst,limit:1}; per-turn list via {newestFirst:false}). Only orderBy/limit differ.
+  async function summariesAtOrBefore(
+    taskId: string,
+    beforeAssistantId: string,
+    opts: { newestFirst: boolean; limit?: number },
+  ): Promise<RollingSummary[]> {
+    const boundary = await db
+      .select()
+      .from(taskMessage)
+      .where(and(eq(taskMessage.taskId, taskId), eq(taskMessage.id, beforeAssistantId)))
+      .limit(1)
+      .then((r) => r[0]);
+    if (!boundary) return [];
+    const base = db
+      .select({ c: taskCompaction })
+      .from(taskCompaction)
+      .innerJoin(
+        taskMessage,
+        and(eq(taskMessage.taskId, taskCompaction.taskId), eq(taskMessage.id, taskCompaction.assistantId)),
+      )
+      .where(and(eq(taskCompaction.taskId, taskId), lte(taskMessage.sequenceNumber, boundary.sequenceNumber)))
+      .orderBy(opts.newestFirst ? desc(taskMessage.sequenceNumber) : asc(taskMessage.sequenceNumber));
+    const rows = opts.limit !== undefined ? await base.limit(opts.limit) : await base;
+    return rows.map((r) => toRollingSummary(r.c));
+  }
+
   return {
-    async findLatestReadySummary(taskId) {
-      // task_compaction only holds READY folds (inserted on commitSummary success);
-      // pending/processing/failed live in task_compaction_log. So "latest ready"
+    async findLatestSummary(taskId) {
+      // task_compaction only holds committed summarizes (inserted on commitSummary success);
+      // pending/processing/failed live in task_compaction_log. So the latest summary
       // = the highest-id row for this task.
       const row = await db
         .select()
@@ -37,6 +68,17 @@ export function createTaskCompactionRepository(db: DesktopDatabase): CompactionR
         .limit(1)
         .then((r) => r[0]);
       return row ? toRollingSummary(row) : null;
+    },
+
+    async findSummaryAtOrBefore(taskId, beforeAssistantId) {
+      // Floor: committed summary whose anchor sits closest at or before the boundary.
+      const rows = await summariesAtOrBefore(taskId, beforeAssistantId, { newestFirst: true, limit: 1 });
+      return rows[0] ?? null;
+    },
+
+    async findSummariesUpTo(taskId, beforeAssistantId) {
+      // All committed generations with anchor turn ≤ boundary, oldest→newest (V2 per-turn read).
+      return summariesAtOrBefore(taskId, beforeAssistantId, { newestFirst: false });
     },
 
     async findTurnMessages(taskId, assistantId) {
@@ -85,11 +127,15 @@ export function createTaskCompactionRepository(db: DesktopDatabase): CompactionR
             assistantId: params.summary.assistantId,
             payload: JSON.stringify(params.summary.payload),
             fallbackTier: params.summary.fallbackTier,
+            inputTokens: params.summary.inputTokens ?? null,
+            outputTokens: params.summary.outputTokens ?? null,
+            cachedInputTokens: params.summary.cachedInputTokens ?? null,
+            modelId: params.summary.modelId ?? null,
             createdAt: now,
           })
           .returning();
 
-        // 2. Mark the fold job ready.
+        // 2. Mark the summarization job ready.
         await tx
           .update(taskCompactionLog)
           .set({

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { CONTEXT_LENGTH_CODE, ContextLengthError, describeContextLength, isContextLengthError } from "../../../errors";
-import { makeDropToolCacheEntry } from "../tool/drop";
+import { makeDropToolCacheEntry } from "../../tool/drop";
 
 // 仅保留 tool drop placeholder (makeDropToolCacheEntry) 和 ContextLengthError(ContextLengthError)。
 // makeRoundDropPlaceholder 已删 —— 跨轮 cache replay 路径不存在(v2),turn drop 场景由

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 
-import { getCompactionContextWindow } from "../context-window";
+import { getCompactionContextWindow } from "../config";
 
 describe("resolveCompactionContextWindow", () => {
   const original = process.env.COMPACTION_CONTEXT_WINDOW;

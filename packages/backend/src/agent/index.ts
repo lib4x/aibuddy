@@ -21,7 +21,13 @@ export { injectUserSkills } from "./inject-user-skills";
 export { toUIMessageStream } from "./agent-ui-stream";
 
 // Model
-export { createModel, createCachedInstructions, applyCacheControl, type ProviderKey } from "./model";
+export {
+  createModel,
+  createCompactionModelFactory,
+  createCachedInstructions,
+  markPrefixCacheBoundary,
+  type ProviderKey,
+} from "./model";
 
 // AI utilities
 export { aiGenerateText, aiStreamText, aiGenerateStructured, aiStreamStructured } from "./ai";
@@ -58,21 +64,29 @@ export {
 export {
   createStepRunner,
   buildTurnInput,
+  pickReadAnchor,
+  countKeptRawTurns,
   createCompactionDeps,
   estimateTokens,
-  // turn-end rolling fold
+  // turn-end rolling summarize
   pickTurnUserAndAssistant,
   runCompactionJob,
-  DeferredFoldError,
+  // turn-end per-turn compaction (V2 experiment)
+  runSegmentedCompactionJob,
+  DeferredSummarizeError,
   sanitizeForLLM,
   renderRollingSummary,
 } from "./compaction";
 export type { CompactionDeps, CompactionStorage } from "./compaction";
 
 // Compaction engine — single flag-gated selection point for v1/v2 (in-loop + turn-end).
-// The v1/v2 internals (deps adapters, turn-end fold, flag reader) are deliberately
+// The v1/v2 internals (deps adapters, turn-end summarize, flag reader) are deliberately
 // not re-exported: callers only ever touch the engine interface.
 export { createCompactionEngine } from "./compaction/engine";
+
+// Production A/B bucketing — pick the engine at task-create (server route calls it).
+export { pickCompactionEngine } from "./compaction/assign-engine";
+export type { PickCompactionEngineOptions } from "./compaction/assign-engine";
 export type { CompactionEngine, StepCompactor, TurnEndContext } from "./compaction/engine";
 
 // Agent main-loop boundary errors

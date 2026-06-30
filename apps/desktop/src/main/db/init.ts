@@ -229,17 +229,21 @@ export function initDatabase() {
  CREATE INDEX IF NOT EXISTS kanban_card_board_id_idx ON kanban_card (board_id);
  CREATE INDEX IF NOT EXISTS kanban_card_board_position_idx ON kanban_card (board_id, position);
 
- -- compaction: data table + extraction-job state + tool audit (see .claude/design/compaction-v6-rolling.md)
+ -- compaction: data table + extraction-job state + tool audit
  CREATE TABLE IF NOT EXISTS task_compaction (
  id INTEGER PRIMARY KEY AUTOINCREMENT,
  task_id TEXT NOT NULL,
  assistant_id TEXT NOT NULL,
  payload TEXT NOT NULL,
  fallback_tier TEXT,
+ input_tokens INTEGER,
+ output_tokens INTEGER,
+ cached_input_tokens INTEGER,
+ model_id TEXT,
  created_at INTEGER NOT NULL
  );
 
- -- Hot path: findLatestReadySummary reads the highest id per task.
+ -- Hot path: findLatestSummary reads the highest id per task.
  CREATE INDEX IF NOT EXISTS task_compaction_latest_idx
  ON task_compaction (task_id, id);
 
@@ -252,9 +256,7 @@ export function initDatabase() {
  processing_at INTEGER,
  completed_at INTEGER,
  attempt_count INTEGER NOT NULL DEFAULT 0,
- error TEXT,
- added_entry_count INTEGER,
- superseded_entry_count INTEGER
+ error TEXT
  );
 
  -- Composite uniqueness = idempotency lock — backs upsertJob's ON CONFLICT DO NOTHING.
@@ -338,6 +340,12 @@ export function initDatabase() {
   }
 
   try {
+    sqlite.exec(`ALTER TABLE task ADD COLUMN compaction_engine TEXT`);
+  } catch {
+    // Column already exists
+  }
+
+  try {
     sqlite.exec(`ALTER TABLE task ADD COLUMN last_finish_reason TEXT`);
   } catch {
     // Column already exists
@@ -375,20 +383,41 @@ export function initDatabase() {
   } catch {
     // task_compaction table doesn't exist yet (will be created above)
   }
-  try {
-    sqlite.exec(`ALTER TABLE task_compaction_log RENAME COLUMN entries_added TO added_entry_count`);
-  } catch {
-    // Already renamed (or table doesn't exist yet)
-  }
-  try {
-    sqlite.exec(`ALTER TABLE task_compaction_log RENAME COLUMN entries_superseded TO superseded_entry_count`);
-  } catch {
-    // Already renamed
+  // Drop the per-summarization entry counters from task_compaction_log — a decision-log-era
+  // vestige (rolling commits one cumulative summary per summarization, never add/superseded
+  // "entries"; the columns were only ever NULL). Cover every name an existing DB may
+  // hold: the renamed form and the pre-rename `entries_*` form.
+  for (const col of ["added_entry_count", "superseded_entry_count", "entries_added", "entries_superseded"]) {
+    try {
+      sqlite.exec(`ALTER TABLE task_compaction_log DROP COLUMN ${col}`);
+    } catch {
+      // Column doesn't exist (already dropped / never existed / table absent)
+    }
   }
   try {
     sqlite.exec(`ALTER TABLE task_tool_compaction RENAME COLUMN event_id TO id`);
   } catch {
     // Already renamed (or table doesn't exist yet)
+  }
+
+  // Compaction usage columns (cost accounting) — added to existing DBs. Idempotent:
+  // ADD COLUMN throws if the column already exists; swallow per-column.
+  for (const col of ["input_tokens INTEGER", "output_tokens INTEGER", "cached_input_tokens INTEGER", "model_id TEXT"]) {
+    try {
+      sqlite.exec(`ALTER TABLE task_compaction ADD COLUMN ${col}`);
+    } catch {
+      // Column already exists (or table absent on a fresh DB — CREATE TABLE above has it)
+    }
+  }
+
+  // Concept rename: compaction engine "isolated" → "segmented". The value is bound at
+  // task creation and drives the read/write path; a stale 'isolated' would fall back to
+  // the rolling read path and mis-read per-turn summary rows. Idempotent; no-op on a
+  // fresh DB or when no task used the per-turn engine.
+  try {
+    sqlite.exec(`UPDATE task SET compaction_engine = 'segmented' WHERE compaction_engine = 'isolated'`);
+  } catch {
+    // task table / column absent — nothing to migrate
   }
 
   // Seed default models

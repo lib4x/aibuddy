@@ -138,7 +138,13 @@ export function createChatRepository(db: Database): ChatRepository {
       const parts: Array<Record<string, unknown>> = [];
       if (content) parts.push({ type: "text", text: content });
       for (const f of files ?? []) {
-        parts.push({ type: "file", path: f.path, filename: f.filename, mediaType: f.mediaType });
+        parts.push({
+          type: "file",
+          path: f.path,
+          filename: f.filename,
+          mediaType: f.mediaType,
+          ...(f.uploadId && { uploadId: f.uploadId }),
+        });
       }
       const [msg] = await db
         .insert(chatMessage)

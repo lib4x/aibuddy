@@ -11,7 +11,8 @@
  * 不进本接口。User-input offload 走独立 `offloadUserInput` 路径,也不进本接口。
  *
  * **生命周期**:
- *  - write 在 promote (Phase 1.5) / lazy compact (Phase 3) / drop (Phase 5) 三处调用
+ *  - write 两处调用:tool-compactor 预压工具输出时(eager precompact)、drop 兜底丢弃
+ *    工具输出前先转储 raw(供 read_file 回取)
  *  - read 由 agent 通过 `read_file` 工具间接调用(沙箱实现下 ref 就是沙箱 path,
  *    read_file 直接走 sandbox.readFile 即可,无需 dispatch;DB / R2 实现需要 dispatch)
  *
@@ -26,7 +27,7 @@ export const OFFLOAD_DIR_TOOL = "compacted_outputs";
 export interface ToolDataStore {
   /**
    * 写入工具 raw I/O。返回给 agent 用于回取的 retrieval URI(透传到 `_compacted` 提示文本)。
-   * 失败返回 null,调用方静默降级(promote 仍完成,只是丢失 raw 回取能力)。
+   * 失败返回 null,调用方静默降级(压缩仍完成,只是丢失 raw 回取能力)。
    */
   write(toolCallId: string, data: string): Promise<string | null>;
 

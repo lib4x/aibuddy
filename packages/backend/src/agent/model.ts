@@ -81,6 +81,39 @@ export function createModel(modelId: string, providerKey?: ProviderKey): Languag
   return wrapDevTools(gateway(fullId));
 }
 
+// ============================================================================
+// Compaction credential factory — the single point where platform vs BYOK dissolves
+// ============================================================================
+
+/**
+ * Build the `(modelId) => LanguageModel` factory the compaction layer injects as
+ * `CompactionDeps.createModel`. This is THE seam where the platform/BYOK difference is
+ * dissolved: it returns a model regardless of credential source.
+ *
+ * - No `userKeys` (platform) → the compaction call goes through the platform gateway
+ *   (`createModel(id)`, no key).
+ * - `userKeys` present (BYOK) → a compaction model whose provider matches a user key is
+ *   routed through that key; no match → gateway. `provider` is parsed from the model id,
+ *   same rule `createModel` uses internally. (In practice the BYOK compaction model IS
+ *   the user's main model, so the provider always matches.)
+ *
+ * `userKeys` (`provider → ProviderKey`) is secret material: callers preload it per-process
+ * and NEVER serialize it into a job payload — the out-of-process worker re-resolves from
+ * its own vault access.
+ */
+export function createCompactionModelFactory(opts: {
+  userKeys?: Record<string, ProviderKey>;
+  /** Injectable for tests; defaults to the module `createModel`. */
+  createModel?: (modelId: string, providerKey?: ProviderKey) => LanguageModel;
+}): (modelId: string) => LanguageModel {
+  const make = opts.createModel ?? createModel;
+  const keys = opts.userKeys;
+  if (!keys) {
+    return (modelId) => make(modelId);
+  }
+  return (modelId) => make(modelId, keys[parseModelId(modelId).prefix]);
+}
+
 /**
  * Wrap a gateway model with devtools middleware in development only.
  */
@@ -153,156 +186,196 @@ export function createCachedInstructions(
   };
 }
 
-export interface CacheControlOptions {
+export interface PrefixCacheOptions {
   /**
-   * 由上游（step-compactor）提供的稳定压缩前缀终点下标。
-   *
-   * 当提供且 >= 0 时，标记此处为 mid-prefix cache breakpoint。该位置跨 step
-   * byte-identical（turn 摘要条数稳定），是命中率最高的断点。
-   *
-   * **v2 设计**：当此值在跨步间从 `priorExtraBreakpointAt` 变到 `extraBreakpointAt`
-   * （turn replace / K_RECENT 触发激活了新的 turn summary），同时放旧位置 + 新位置两个 breakpoint —— 旧 cache
-   * 仍存活,本步至少 hit 到旧位置;新位置为下一步 hit 铺垫。
-   */
-  extraBreakpointAt?: number;
-  /**
-   * 上一步的 `extraBreakpointAt`。当 `extraBreakpointAt !== priorExtraBreakpointAt`
-   * 且两者都 >= 0 时，触发"双 breakpoint"优化 —— 同时标记新旧两个位置。
-   */
-  priorExtraBreakpointAt?: number;
-  /**
-   * 当前 step 索引（0-based）。step 0 是 turn 内第一次 LLM 调用，cache 还未建立 →
-   * 跳过 mid-prefix breakpoint（写无人读，纯亏 25%）。
-   */
-  stepIndex?: number;
-  /**
-   * 可选 logger — 若提供，`applyCacheControl` 会在 Anthropic 路径完成打点后
-   * 直接发出 `cache.breakpoints_placed` debug 事件（主缓存命中率 dashboard 的数据源）。
-   * 非 Anthropic 路径不 emit——文档里明确该 event 不应来自 Gemini / OpenAI 分支。
+   * 可选 logger —— 提供时在 Anthropic 路径发 `cache.breakpoints_placed` debug 事件
+   * （主缓存命中率 dashboard 的数据源）。非 Anthropic 路径不 emit。
    */
   logger?: Logger;
   /** 合并进 `cache.breakpoints_placed` event 的额外字段（如 `taskId`、`step`）。 */
   logContext?: Record<string, unknown>;
+  /** 当前 step 索引（纯遥测维度）。 */
+  stepIndex?: number;
 }
 
 /**
- * Add cache control breakpoints to messages.
+ * 把 Anthropic ephemeral cacheControl 打在该消息**最后一个 content block** 上（block 级，非 message 级）。
  *
- * **v2 设计：按 expected reads ≥ 2 决定放不放**。
+ * 为什么 block 级:每步会有一条瞬态 reminder 作为新的尾部 user message 追加,wire 层 anthropic adapter
+ * 会把它合并进前一条同 role 消息。message 级 cacheControl 会被挪到合并后的最后一块（reminder）上 → 断点
+ * 落到易变内容上、每步失效。block 级 providerOptions 随该 block 穿过合并,断点稳定停在 reminder 之前。
  *
- * Anthropic cache_write = 1.25× input, cache_read = 0.10× input。盈亏平衡 N ≈ 1.28
- * （prefix 被读 ≥ 2 次才不亏）。每个 breakpoint 都要算预期 reads:
+ * `as ModelMessage`:content 是按 role 区分的判别联合,改写 content 后 TS 无法把新对象收敛回联合 ——
+ * 仅补 providerOptions（每个 part / message 本就允许），运行期类型不变。
  *
- * 1. **mid-prefix**（stablePrefixEnd）—— 整 loop 内每步都读，N≫2，**正 ROI**。
- *    条件:`stepIndex >= 1` 且 `extraBreakpointAt >= 0`。Step 0 跳过（无后续 read）。
- *
- * 2. **last user** —— 长 ReAct 内多次读。条件:消息中存在 tool_use（暗示进入多 step loop）。
- *    无 tool 的简单单轮对话不放（N≈1 边缘亏）。
- *
- * 3. **last message** —— 只下一步读一次，N≈1 边缘负 ROI。**v2 默认不放**。
- *
- * 4. **double breakpoint**（turn replace / K_RECENT 触发的那一步）—— 当 `extraBreakpointAt` 从
- *    `priorExtraBreakpointAt` 移动，同时标记新旧两位置:旧 cache 仍存活 hit 到旧点,
- *    新点为下一步铺垫。几乎零额外成本（marker 是位置标记，不重算 write）。
- *
- * 跨轮 cache 不投入（TTL 5min 大概率过期，write 钱白花）。
+ * **只对非 system 消息调用**(由 `markCache` 按 role 路由保证):system 的 content 只能是 string、
+ * 不能改写成 part 数组,故 system 走 `withMessageCache`,永不到这里。
  */
-export function applyCacheControl(
+function withTrailingBlockCache(msg: ModelMessage): ModelMessage {
+  const { content } = msg;
+  const cacheControl = { type: "ephemeral" as const };
+
+  // string content → 单 text block 承载断点（user / assistant;system 不会到这里,见上）。
+  if (typeof content === "string") {
+    return {
+      ...msg,
+      content: [{ type: "text", text: content, providerOptions: { anthropic: { cacheControl } } }],
+    } as ModelMessage;
+  }
+
+  if (Array.isArray(content) && content.length > 0) {
+    const parts = content.slice();
+    const last = parts[parts.length - 1];
+    // 部分 part 类型(ToolApprovalRequest/Response)无 `providerOptions` 字段,故结构化取/写。
+    const prevOpts = (last as { providerOptions?: Record<string, Record<string, unknown>> }).providerOptions;
+    parts[parts.length - 1] = {
+      ...last,
+      providerOptions: { ...prevOpts, anthropic: { ...(prevOpts?.anthropic ?? {}), cacheControl } },
+    } as typeof last;
+    return { ...msg, content: parts } as ModelMessage;
+  }
+
+  return msg;
+}
+
+/**
+ * 在某条消息上打 **message 级** Anthropic cacheControl。
+ *
+ * **仅用于 system 锚点**（②,以及退化情形下的 system tail）—— `SystemModelMessage.content` 只允许
+ * string,不能像 block 级那样改写成 part 数组;且 adapter 会把 system 消息提升进顶层 system 字段、
+ * 按 message-级 providerOptions 读 cacheControl,所以 message 级对 system 是正确且必要的。
+ * 非 system 锚点一律走 block 级 `withTrailingBlockCache`(见 `markCache`)。
+ */
+function withMessageCache(msg: ModelMessage): ModelMessage {
+  const prev = (msg.providerOptions as Record<string, unknown> | undefined)?.anthropic as
+    | Record<string, unknown>
+    | undefined;
+  return {
+    ...msg,
+    providerOptions: { ...msg.providerOptions, anthropic: { ...(prev ?? {}), cacheControl: { type: "ephemeral" } } },
+  };
+}
+
+/**
+ * 内部 provider 命名空间 —— 不被任何 provider adapter 读取(anthropic adapter 只看 `.anthropic`),
+ * 仅供本进程在 `prepareStep` 里识别缓存锚点。`standardizePrompt` 保留 `providerOptions`,故标记
+ * 能穿过 `agent.stream({messages})` → SDK → `prepareStep({messages})` 的往返活到这里。
+ */
+const ZAPVOL_PROVIDER_NS = "zapvol";
+
+/**
+ * 给 Task Context(② turn 压缩点)那条消息打锚点标记。compaction 的 `buildTurnInput` 渲染完
+ * Task Context **user** 消息后调用;`computeInnerAnchors` 据此(而非 role)定位摘要块 —— Task
+ * Context 不再是 system 消息,无法再靠"开头连续 system"识别。标记不影响 wire(provider 忽略
+ * `zapvol` 命名空间),仅作进程内的缓存锚点信号。
+ */
+export function markTaskContextAnchor<T extends ModelMessage>(msg: T): T {
+  const prev = msg.providerOptions as Record<string, unknown> | undefined;
+  return { ...msg, providerOptions: { ...prev, [ZAPVOL_PROVIDER_NS]: { taskContext: true } } };
+}
+
+function isTaskContextAnchor(msg: ModelMessage): boolean {
+  const ns = (msg.providerOptions as Record<string, Record<string, unknown>> | undefined)?.[ZAPVOL_PROVIDER_NS];
+  return ns?.taskContext === true;
+}
+
+/**
+ * 算出两个**可选**的内部锚点下标（升序、各 < tailIdx）—— 全部从消息结构推导,无需上游喂边界:
+ *
+ *   ② turn 压缩点 —— 带 `zapvol.taskContext` 标记的 Task Context 消息（v2/v1 摘要块,user role）。
+ *      摘要稳定时跨轮命中。
+ *   ③ 当前轮边界 —— 最后一条 user 消息（=本轮触发)之前一条,即"所有已完成轮"的末尾。本轮 step 在它
+ *      之后增长,故它在整轮内 byte-stable,缓存到 Task Context + 全部已完成轮。
+ *
+ * 二者按需出现(没有摘要 / 没有更早轮就不放),自然退化:冷启动只剩 ④(+①)。`evictToBudget` 的
+ * 工具压缩是**就地散点替换**、不形成连续前缀,故没有独立的"step 压缩点"可锚 —— ③(当前轮起点)就是
+ * in-loop 增长所对的稳定锚。
+ */
+function computeInnerAnchors(messages: ModelMessage[], tailIdx: number): number[] {
+  const out: number[] = [];
+
+  // ② Task Context 摘要块(由 buildTurnInput 打 zapvol.taskContext 标记;user role,块级缓存)
+  const summaryIdx = messages.findIndex(isTaskContextAnchor);
+  if (summaryIdx >= 0 && summaryIdx < tailIdx) out.push(summaryIdx);
+
+  // ③ 最后一条 user 之前一条（已完成轮的末尾）。Task Context 现也是 user,但从尾部回扫只会命中
+  //    本轮触发 user,不受影响。
+  let lastUser = -1;
+  for (let i = tailIdx; i >= 0; i--) {
+    if (messages[i].role === "user") {
+      lastUser = i;
+      break;
+    }
+  }
+  const priorIdx = lastUser - 1;
+  if (priorIdx > summaryIdx && priorIdx < tailIdx) out.push(priorIdx);
+
+  return out;
+}
+
+/**
+ * 按 role 选 cache 打法:**system → message 级**(`withMessageCache`),**其余(user/assistant/tool)
+ * → block 级**(`withTrailingBlockCache`)。
+ *
+ * compaction 路径下 messages 数组里**已无 system**(constitution 走顶层 `instructions`、① 由
+ * `createCachedInstructions` 单独放;Task Context ② 现为 user)。故 system 分支是**防御性兜底**,当前
+ * 所有锚(② user、③ tool/assistant、④ tail)都走 block 级:
+ *   - 非 system 锚一律 block 级 —— block 级 providerOptions 随该 part 穿过 adapter 的"同 role 合并"
+ *     (尾部 reminder 合并、或 tool 消息折进相邻 user 块),断点不丢。③ 若是 tool 消息,message 级会被
+ *     合并挪走/丢弃,故必须 block 级;
+ *   - system(若将来出现)content 必须是 string、不能改写成 part 数组,且 adapter 把它提升进顶层、按
+ *     message 级读 cacheControl,故唯独 system 走 message 级。
+ */
+function markCache(msg: ModelMessage): ModelMessage {
+  return msg.role === "system" ? withMessageCache(msg) : withTrailingBlockCache(msg);
+}
+
+/**
+ * 放 Anthropic cache 断点 —— 最多 4 个（含 `createCachedInstructions` 独立放的 ① system）:
+ *
+ *   ① system          —— tools + system,`createCachedInstructions` 放,恒在(不在此函数)。
+ *   ② turn 压缩点      —— Task Context 摘要块(可选;user → block 级,靠 `zapvol.taskContext` 标记定位)。
+ *   ③ 当前轮边界       —— 已完成轮末尾 / 本轮起点(可选;非 system → block 级,挺过 tool/user 合并)。
+ *   ④ tail            —— reminder 之前的最后一块(恒放;非 system → block 级,挺过 reminder 合并)。
+ *
+ * 打法由 `markCache` 按 role 统一裁决(system→message 级,其余→block 级),不在此特判。
+ *
+ * ②③ 是稳定的中途锚:tail(④)随 step 前移、靠 Anthropic 20-block lookback 链式命中,但一旦压缩重写
+ * 前缀或单步跨度 >20 block,lookback 断链 —— 中途锚让读仍能命中一长段前缀(②⊂③⊂④ 嵌套,逐层兜底)。
+ * 全部从消息结构推导,无稳定边界(冷启动/无摘要)就不放,退化回 ①④。
+ *
+ * **调用约定**:必须在追加每步 reminder **之前**调用 —— 尾块是稳定历史,④ 据此落在 reminder 前。
+ */
+export function markPrefixCacheBoundary(
   messages: ModelMessage[],
   model: LanguageModel,
-  opts: CacheControlOptions = {},
+  opts: PrefixCacheOptions = {},
 ): ModelMessage[] {
   if (!isAnthropicModel(model) || messages.length === 0) {
     return messages;
   }
 
-  const result = [...messages];
-  const lastIndex = result.length - 1;
-  const marked = new Set<number>();
+  const result = messages.slice();
+  const tailIdx = result.length - 1;
 
-  const addCache = (index: number) => {
-    if (index < 0 || index >= result.length || marked.has(index)) return;
-    const msg = result[index];
-    result[index] = {
-      ...msg,
-      providerOptions: {
-        ...msg.providerOptions,
-        anthropic: {
-          ...(((msg.providerOptions as Record<string, unknown>)?.anthropic as Record<string, unknown>) || {}),
-          cacheControl: { type: "ephemeral" as const },
-        },
-      },
-    };
-    marked.add(index);
-  };
+  // 内部锚点 ②③。最多 2 个 → 加上 ④ 是 3,再加独立的 ① system 恰好 ≤ 4 上限。
+  // 打法按 role 裁决(见 `markCache`):compaction 路径无 system,② user / ③ tool/assistant 均走 block 级。
+  const inner = computeInnerAnchors(result, tailIdx);
+  for (const i of inner) result[i] = markCache(result[i]);
 
-  const { extraBreakpointAt, priorExtraBreakpointAt, stepIndex = 0 } = opts;
-  const extraBreakpointValid = typeof extraBreakpointAt === "number" && extraBreakpointAt >= 0;
-  const priorBreakpointValid = typeof priorExtraBreakpointAt === "number" && priorExtraBreakpointAt >= 0;
-  const hasToolUse = detectToolUse(result);
+  // ④ 尾块。非 system → block 级(挺过 reminder 合并);system tail(退化情形)→ message 级,不崩。
+  result[tailIdx] = markCache(result[tailIdx]);
 
-  // 1. mid-prefix —— 仅 step >= 1 且 extraBreakpointAt 有效时放
-  //    Step 0 跳过：cache 还未建立，写无人读 → 纯亏
-  if (stepIndex >= 1 && extraBreakpointValid) {
-    addCache(extraBreakpointAt);
-  }
-
-  // 2. double breakpoint —— extraBreakpointAt 跨步移动时同时放旧位置
-  //    旧 cache 仍存活，本步至少 hit 到旧点 → 减少触发那步的 cache miss tokens
-  if (stepIndex >= 1 && extraBreakpointValid && priorBreakpointValid && priorExtraBreakpointAt !== extraBreakpointAt) {
-    addCache(priorExtraBreakpointAt);
-  }
-
-  // 3. last user —— 仅有 tool_use（多 step ReAct）时放
-  //    简单单轮无工具对话跳过，N≈1 亏 25%
-  if (hasToolUse) {
-    for (let i = lastIndex; i >= 0; i--) {
-      if (result[i].role === "user") {
-        addCache(i);
-        break;
-      }
-    }
-  }
-
-  // 注意:v1 的"always cache last message"已删除 —— N≈1 边缘负 ROI。
-
-  // Telemetry — emit directly from here so the event is derived from the
-  // authoritative `marked` set instead of re-scanning `providerOptions` in
-  // the caller. Shape is load-bearing: `operations/dashboards.md` queries it
-  // as the primary cache-hit-ratio data source.
+  // Telemetry —— 命中率 dashboard 数据源（operations/dashboards.md）。
   if (opts.logger) {
     opts.logger.debug("cache.breakpoints_placed", {
       ...opts.logContext,
       messagesCount: result.length,
-      compactedPrefixEnd: extraBreakpointAt,
-      priorCompactedPrefixEnd: priorExtraBreakpointAt,
-      stepIndex,
-      hasToolUse,
-      midPrefixPlaced: stepIndex >= 1 && extraBreakpointValid,
-      doubleBreakpoint:
-        stepIndex >= 1 && extraBreakpointValid && priorBreakpointValid && priorExtraBreakpointAt !== extraBreakpointAt,
-      placedAt: [...marked].sort((a, b) => a - b),
-      lastRole: result[lastIndex].role,
+      stepIndex: opts.stepIndex,
+      placedAt: [...inner, tailIdx],
+      lastRole: result[tailIdx].role,
     });
   }
 
   return result;
-}
-
-/**
- * 检测 messages 中是否含 tool-use（多 step ReAct 信号）。
- *
- * 扫 assistant 消息的 content 是否含 type=tool-call 的 part。
- * 浅扫，命中即返回（多数对话 tool-use 在前几条 assistant 就出现）。
- */
-function detectToolUse(messages: ModelMessage[]): boolean {
-  for (const msg of messages) {
-    if (msg.role !== "assistant") continue;
-    if (typeof msg.content === "string") continue;
-    if (!Array.isArray(msg.content)) continue;
-    for (const part of msg.content) {
-      if ((part as { type?: string }).type === "tool-call") return true;
-    }
-  }
-  return false;
 }

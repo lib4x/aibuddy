@@ -7,6 +7,23 @@ import type { OverageStrategy } from "./credit";
 
 export type ModelSource = "platform" | "byok";
 
+/**
+ * Slim, serializable model descriptor — pairs the id used to instantiate the
+ * model with its context window. Unlike {@link Model} (the full catalog row) it
+ * carries no pricing / capabilities, and unlike `ResolvedModel` (service layer)
+ * it carries NO `providerKey`, so it is safe to thread across layers and to
+ * serialize into job payloads. Used for both the conversation model and the
+ * compaction model so each knows its own window.
+ */
+export interface ModelRef {
+  /** Model id passed to `createModel` (gateway id for platform models). */
+  id: string;
+  /** Catalog slug, when known — for logging / re-resolution. */
+  slug?: string;
+  /** The model's context window, in tokens. */
+  contextWindow: number;
+}
+
 export interface Model {
   id: string;
   slug: string;

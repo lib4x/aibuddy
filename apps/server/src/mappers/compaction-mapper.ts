@@ -1,4 +1,3 @@
-import type { StoredToolCompaction } from "@zapvol/backend";
 import type {
   CompactionJobRow,
   CompactionJobStatus,
@@ -6,6 +5,7 @@ import type {
   RollingSummary,
   RollingSummaryPayload,
 } from "@zapvol/common";
+import type { StoredToolCompaction } from "@zapvol/backend";
 
 import type { taskCompaction, taskCompactionLog, taskToolCompaction } from "@/db/schemas";
 
@@ -22,6 +22,10 @@ export function toRollingSummary(row: TaskCompactionRow): RollingSummary {
     assistantId: row.assistantId,
     payload: row.payload as RollingSummaryPayload,
     fallbackTier: (row.fallbackTier as FallbackTier | null) ?? null,
+    inputTokens: row.inputTokens ?? null,
+    outputTokens: row.outputTokens ?? null,
+    cachedInputTokens: row.cachedInputTokens ?? null,
+    modelId: row.modelId ?? null,
     createdAt: row.createdAt,
   };
 }
@@ -37,8 +41,6 @@ export function toCompactionJobRow(row: TaskCompactionLogRow): CompactionJobRow 
     completedAt: row.completedAt ?? null,
     attemptCount: row.attemptCount,
     error: row.error ?? null,
-    addedEntryCount: row.addedEntryCount ?? null,
-    supersededEntryCount: row.supersededEntryCount ?? null,
   };
 }
 

@@ -4,8 +4,8 @@
  * Pure MECHANISM, zero policy. It knows HOW to compact one tool output and HOW to
  * retrieve a previously compacted one, keyed by the stable `toolCallId`. It does NOT
  * decide WHEN to compact or WHETHER to apply a compacted form — that is entirely the
- * caller's budget judgment. There is no S_{n-5} protection, no escalation ladder, and
- * no agent-loop lifecycle coupling in here.
+ * caller's budget judgment. No recency carve-out, no escalation ladder, and no
+ * agent-loop lifecycle coupling in here.
  *
  * Why the tool layer CAN be durable + independent while step/turn compaction can't:
  * the tool granularity has a stable key available IN-LOOP — `toolCallId` lives in
@@ -22,19 +22,18 @@
  * `createOnToolCallFinish` (bottom of this file) is the eager-write DRIVER of the same
  * compactor: the `experimental_onToolCallFinish` callback that calls `compact()` when a
  * tool finishes over the size threshold. Mechanism + its tool-finish trigger live together.
- *
- * See `.claude/design/compaction-v6-rolling.md`.
  */
 
 import { isToolUIPart, type OnToolCallFinishEvent } from "ai";
 
 import { toolRegistry } from "../tools";
-import type { CompactHint } from "../tools/types";
-import type { ToolPart } from "./v1/tool/build-part";
-import { buildCompactedToolPart } from "./v1/tool/build-part";
-import { TOOL_PRECOMPACT_THRESHOLD, TOOL_PRECOMPACT_THRESHOLD_DEFAULT, TOOL_TRUNCATE_BUDGET } from "./v1/config";
-import { estimateTokens, makeCompactContext } from "./utils/messages";
+import type { CompactHint } from "../tools";
+import { TOOL_PRECOMPACT_THRESHOLD, TOOL_PRECOMPACT_THRESHOLD_DEFAULT, TOOL_TRUNCATE_BUDGET } from "./config";
+import type { ToolPart } from "./tool/build-part";
+import { buildCompactedToolPart } from "./tool/build-part";
 import type { CompactionDeps } from "./types";
+import { estimateTokens, makeCompactContext } from "./utils/messages";
+import { stringifyValue } from "./utils/text";
 
 export interface ToolCompactor {
   /**
@@ -45,14 +44,6 @@ export interface ToolCompactor {
   compact(toolCallId: string, rawPart: ToolPart): Promise<ToolPart | null>;
   /** Retrieve the stored compacted part for a tool call; `null` if never compacted. */
   findCompactedPart(toolCallId: string): Promise<ToolPart | null>;
-}
-
-function safeStringify(value: unknown): string {
-  try {
-    return JSON.stringify(value);
-  } catch {
-    return "[unserializable]";
-  }
 }
 
 function toolNameOf(part: ToolPart): string | null {
@@ -103,7 +94,7 @@ export function createToolCompactor(deps: CompactionDeps): ToolCompactor {
 
       // Offload the raw I/O so the compacted placeholder can point at it for recovery.
       // Best-effort: a null ref just means no per-tool recovery hint (degrades gracefully).
-      const offloadRef = await deps.toolDataStore.write(toolCallId, safeStringify({ input, output }));
+      const offloadRef = await deps.toolDataStore.write(toolCallId, stringifyValue({ input, output }));
 
       const compactedPart = buildCompactedToolPart(rawPart, { ...result, _offloadPath: offloadRef ?? undefined });
       const compactedTokens = estimateTokens({ input: result.input, output: result.output });
@@ -220,7 +211,7 @@ export function createOnToolCallFinish(
   };
 }
 
-/** Resolve undefined on abort so a cancelled task doesn't wait on the compact LLM. */
+/** Resolve undefined on abort so a canceled task doesn't wait on the compact LLM. */
 function raceAbort<T>(promise: Promise<T>, signal: AbortSignal | undefined): Promise<T | undefined> {
   if (!signal) return promise;
   if (signal.aborted) return Promise.resolve(undefined);

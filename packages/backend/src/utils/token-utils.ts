@@ -1,7 +1,7 @@
 /**
  * Token estimation utilities.
  *
- * 设计哲学（参考 Claude Code services/tokenEstimation.ts，per-block 分发）：
+ * 设计哲学（参考 Claude Code services/tokenEstimation.ts，per-block 分发 + char 启发式）：
  *
  *   - 入口 `estimateTokens(data)` 是 polymorphic dispatcher：
  *     数组 → 递归相加；string → tokenize；message-shaped → estimateMessageTokens；
@@ -10,31 +10,64 @@
  *     避免整体 JSON.stringify 一坨大括号高估 tool-call、低估文本
  *   - image / file part 固定 IMAGE_TOKEN_ESTIMATE，跟 Anthropic 实际计费对齐
  *
- * NOTE: 永远是估算，不是精确值——
- *   1. tokenizer 用 GPT-4o 的 o200k_base，项目跑 Claude（Anthropic 未公开自家 tokenizer），
- *      跨模型分词存在系统性偏差
- *   2. tokenizer 初始化失败时回退 chars/4 启发式
- *   3. image / file part 用固定 IMAGE_TOKEN_ESTIMATE 兜底，不论真实尺寸
+ * 叶子 `tokenizeText` 是 **CJK 感知的 char 启发式**（不再用 tiktoken）：
+ *   - 历史上用 js-tiktoken 的 `o200k_base`，但那是 GPT-4o 的 BPE，对 Claude 本就有
+ *     系统性偏差（"精确"是对错模型的精确），且对"长串重复字节"有平方级最坏情况
+ *     （实测 20K 相同字符 ≈ 47s）。Claude Code / Hermes 都直接用 `chars/N`，够做
+ *     compaction 阈值决策。这里跟进，换成 O(n) 线性启发式：
+ *       · 非 CJK 文本 ~4 chars/token，JSON ~2 chars/token（结构字符更密）
+ *       · CJK ~1.5 chars/token（Claude 对中日韩分词远比拉丁稠密；纯 /4 会低估 ~65%，
+ *         对双语产品不可接受——这是相对 Claude Code/Hermes 的一处必要改进）
+ *       · ceiling 取整：短 tool result 不被算成 0（借鉴 Hermes 的 `(len+3)//4`）
+ *
+ * NOTE: 永远是估算，不是精确值——char 启发式跨语言有偏差，framing 常量是经验值（靠
+ * real-data 测试校准），image 用固定 IMAGE_TOKEN_ESTIMATE。响应 usage **替代不了**本
+ * 估算器：决策都在请求发出前做、测的是从没上过 wire 的假设集，usage 只反映已压缩的实发
+ * payload，仅作事后校准 oracle。离线基准见 `__tests__/token-utils.real-data.test.ts`。
  *
  * 因此函数命名为 `estimateTokens` 而非 `countTokens`。
  */
 
-import type { ModelMessage, UIMessage } from "ai";
-import { getEncoding, type Tiktoken } from "js-tiktoken";
+import type { ModelMessage, ToolSet, UIMessage } from "ai";
 
 import type { ZapvolMessage, ZapvolMessagePart } from "@zapvol/common";
 
-/** 懒加载 tokenizer，首次调用初始化后缓存。失败返回 null（caller 走 chars/4 回退）。*/
-let encoder: Tiktoken | null = null;
+import type { Logger } from "../logger";
 
-function getEncoder(): Tiktoken | null {
-  if (encoder) return encoder;
-  try {
-    encoder = getEncoding("o200k_base");
-    return encoder;
-  } catch {
-    return null;
-  }
+/**
+ * char→token 比率。叶子按字符类别分桶估算：CJK 远比拉丁稠密，JSON 比散文稠密。
+ * 这三个值是主要校准旋钮——换 tokenizer / 修偏差只动这里。回归保护见 real-data 测试。
+ */
+const LATIN_CHARS_PER_TOKEN = 4;
+const JSON_CHARS_PER_TOKEN = 2;
+const CJK_CHARS_PER_TOKEN = 1.5;
+
+/**
+ * 判断一个 UTF-16 code unit 是否落在 CJK / 假名 / 谚文 / 全角区段。覆盖 BMP 常见区段，
+ * 不处理补充平面（CJK Ext B+，代理对，罕见）——按非 CJK 计，误差可忽略。
+ */
+function isCjkCharCode(c: number): boolean {
+  return (
+    (c >= 0x3000 && c <= 0x303f) || // CJK 标点
+    (c >= 0x3040 && c <= 0x30ff) || // 平假名 + 片假名
+    (c >= 0x3400 && c <= 0x4dbf) || // CJK 扩展 A
+    (c >= 0x4e00 && c <= 0x9fff) || // CJK 统一表意
+    (c >= 0xac00 && c <= 0xd7af) || // 谚文（韩文）
+    (c >= 0xf900 && c <= 0xfaff) || // CJK 兼容表意
+    (c >= 0xff00 && c <= 0xffef) //   全角 / 半角
+  );
+}
+
+/**
+ * 裸字符串无法从结构判断是否 JSON（tool IO 走 object 分支会显式标 JSON，这里只兜
+ * "直接传进来的 JSON 文本"，如配置文件）。廉价判断：trim 后首尾是 {} 或 []，不 parse。
+ */
+function looksLikeJson(s: string): boolean {
+  const t = s.trim();
+  if (t.length < 2) return false;
+  const a = t[0];
+  const b = t[t.length - 1];
+  return (a === "{" && b === "}") || (a === "[" && b === "]");
 }
 
 /**
@@ -143,11 +176,27 @@ function countImageParts(value: unknown): number {
   return 0;
 }
 
-/** 纯文本 tokenize：encoder ok 用真分词，否则 chars/4 启发式。空串返回 0。*/
-function tokenizeText(s: string): number {
+/**
+ * 文本 tokenize —— CJK 感知的 char 启发式，O(n) 线性，空串返回 0。
+ *
+ * 单趟扫描分出 CJK / 非 CJK 两桶：CJK 始终按 CJK_CHARS_PER_TOKEN（稠密），非 CJK 按
+ * `isJson ? JSON : LATIN`。`isJson` 只影响非 CJK 桶——JSON 里的中文值仍按 CJK 计。
+ * ceiling 取整，短串不被算成 0。
+ */
+function tokenizeText(s: string, isJson: boolean): number {
   if (!s) return 0;
-  const enc = getEncoder();
-  return enc ? enc.encode(s).length : Math.ceil(s.length / 4);
+  let cjk = 0;
+  for (let i = 0; i < s.length; i++) {
+    if (isCjkCharCode(s.charCodeAt(i))) cjk++;
+  }
+  const rest = s.length - cjk;
+  const restPerToken = isJson ? JSON_CHARS_PER_TOKEN : LATIN_CHARS_PER_TOKEN;
+  return Math.ceil(cjk / CJK_CHARS_PER_TOKEN + rest / restPerToken);
+}
+
+/** 估算一个值 JSON 序列化后的 token 数（tool input / json output / 兜底 stringify 共用）。*/
+function tokenizeJson(value: unknown): number {
+  return tokenizeText(JSON.stringify(value), true);
 }
 
 /**
@@ -170,7 +219,7 @@ export function estimateTokens(data: TokenEstimateInput): number {
     return sum;
   }
 
-  if (typeof data === "string") return tokenizeText(data);
+  if (typeof data === "string") return tokenizeText(data, looksLikeJson(data));
 
   if (!data || typeof data !== "object") return 0;
 
@@ -189,7 +238,7 @@ export function estimateTokens(data: TokenEstimateInput): number {
   // 阶段被 per-block 路径精确处理,不需要二次扫。
   const imageCount = countImageParts(obj);
   const stripped = imageCount > 0 ? stripBinaryData(obj) : obj;
-  return tokenizeText(JSON.stringify(stripped)) + imageCount * IMAGE_TOKEN_ESTIMATE;
+  return tokenizeJson(stripped) + imageCount * IMAGE_TOKEN_ESTIMATE;
 }
 
 /**
@@ -201,7 +250,7 @@ export function estimateTokens(data: TokenEstimateInput): number {
  */
 function estimateMessageTokens(msg: Record<string, unknown>): number {
   const content = msg.content;
-  if (typeof content === "string") return MESSAGE_FRAMING_TOKENS + tokenizeText(content);
+  if (typeof content === "string") return MESSAGE_FRAMING_TOKENS + tokenizeText(content, false);
   if (Array.isArray(content)) {
     let sum = MESSAGE_FRAMING_TOKENS;
     for (const part of content) sum += estimateBlockTokens(part);
@@ -244,13 +293,13 @@ function estimateBlockTokens(block: unknown): number {
   if (looksLikeImagePart(b)) return IMAGE_TOKEN_ESTIMATE;
 
   if (type === "text" || type === "reasoning") {
-    return TEXT_BLOCK_FRAMING_TOKENS + tokenizeText(typeof b.text === "string" ? b.text : "");
+    return TEXT_BLOCK_FRAMING_TOKENS + tokenizeText(typeof b.text === "string" ? b.text : "", false);
   }
 
   // ModelMessage tool-call
   if (type === "tool-call") {
     const toolName = typeof b.toolName === "string" ? b.toolName : "";
-    return TOOL_USE_FRAMING_TOKENS + tokenizeText(toolName) + tokenizeText(JSON.stringify(b.input ?? null));
+    return TOOL_USE_FRAMING_TOKENS + tokenizeText(toolName, false) + tokenizeJson(b.input ?? null);
   }
 
   // ModelMessage tool-result
@@ -263,10 +312,10 @@ function estimateBlockTokens(block: unknown): number {
   // 两个 block,所以加两段 framing
   if (typeof type === "string" && (type.startsWith("tool-") || type === "dynamic-tool")) {
     let sum = TOOL_USE_FRAMING_TOKENS + TOOL_RESULT_FRAMING_TOKENS;
-    if (typeof b.toolName === "string") sum += tokenizeText(b.toolName);
-    if (b.input !== undefined) sum += tokenizeText(JSON.stringify(b.input));
+    if (typeof b.toolName === "string") sum += tokenizeText(b.toolName, false);
+    if (b.input !== undefined) sum += tokenizeJson(b.input);
     if (b.output !== undefined) sum += estimateOutputTokens(b.output);
-    if (typeof b.errorText === "string") sum += tokenizeText(b.errorText);
+    if (typeof b.errorText === "string") sum += tokenizeText(b.errorText, false);
     return sum;
   }
 
@@ -275,7 +324,7 @@ function estimateBlockTokens(block: unknown): number {
 
   // Custom / unknown — strip binary + stringify
   const stripped = stripBinaryData(b);
-  return tokenizeText(JSON.stringify(stripped));
+  return tokenizeJson(stripped);
 }
 
 /**
@@ -291,20 +340,20 @@ function estimateBlockTokens(block: unknown): number {
  */
 function estimateOutputTokens(output: unknown): number {
   if (output == null) return 0;
-  if (typeof output === "string") return tokenizeText(output);
-  if (typeof output !== "object") return tokenizeText(String(output));
+  if (typeof output === "string") return tokenizeText(output, looksLikeJson(output));
+  if (typeof output !== "object") return tokenizeText(String(output), false);
 
   const o = output as Record<string, unknown>;
   const type = o.type;
 
   if (type === "text" || type === "error-text") {
-    return tokenizeText(typeof o.value === "string" ? o.value : "");
+    return tokenizeText(typeof o.value === "string" ? o.value : "", false);
   }
   if (type === "json" || type === "error-json") {
-    return tokenizeText(JSON.stringify(o.value ?? null));
+    return tokenizeJson(o.value ?? null);
   }
   if (type === "execution-denied") {
-    return tokenizeText(typeof o.reason === "string" ? o.reason : "");
+    return tokenizeText(typeof o.reason === "string" ? o.reason : "", false);
   }
   if (type === "content" && Array.isArray(o.value)) {
     let sum = 0;
@@ -313,7 +362,7 @@ function estimateOutputTokens(output: unknown): number {
       const p = part as Record<string, unknown>;
       const pt = p.type;
       if (pt === "text") {
-        sum += tokenizeText(typeof p.text === "string" ? p.text : "");
+        sum += tokenizeText(typeof p.text === "string" ? p.text : "", false);
       } else if (
         pt === "media" ||
         pt === "image-data" ||
@@ -325,7 +374,7 @@ function estimateOutputTokens(output: unknown): number {
       ) {
         sum += IMAGE_TOKEN_ESTIMATE;
       } else {
-        sum += tokenizeText(JSON.stringify(p));
+        sum += tokenizeJson(p);
       }
     }
     return sum;
@@ -333,5 +382,65 @@ function estimateOutputTokens(output: unknown): number {
 
   // Unknown output shape — preserve safety with stripBinaryData
   const stripped = stripBinaryData(o);
-  return tokenizeText(JSON.stringify(stripped));
+  return tokenizeJson(stripped);
+}
+
+// ============================================================================
+// Tools-mode wire-format overhead 估算
+// ============================================================================
+
+/**
+ * Per-tool / tools-mode wire-format overhead 估算常量。
+ *
+ * Anthropic 在 `tools[]` 非空时,会注入一段固定的 "tool-use preamble" 到 system 段
+ * (告诉模型 tool calling 的协议),且每个 tool schema 用比 raw JSON 远更冗长的格式
+ * (含 type / properties / required / description 多重 wrapper)。实测靠 count_tokens
+ * 反推:
+ *   - TOOLS_MODE_BASE_OVERHEAD: tools 数组非空时的一次性 preamble
+ *   - TOOL_WIRE_FRAMING_TOKENS: 每个 tool 信封(name 之外的字段 wrapper)
+ *   - TOOL_SCHEMA_WIRE_MULTIPLIER: jsonSchema 真实占位是 JSON.stringify 的倍数
+ *
+ * 回归保护见 `__tests__/token-utils.real-data.test.ts`。
+ */
+export const TOOLS_MODE_BASE_OVERHEAD = 200;
+export const TOOL_WIRE_FRAMING_TOKENS = 50;
+export const TOOL_SCHEMA_WIRE_MULTIPLIER = 2.0;
+
+/** Tool schema 取不到 jsonSchema 时的兜底 token 数(保守偏高,避免 W_eff 高估)。*/
+export const TOOL_SCHEMA_FALLBACK_TOKENS = 500;
+
+/**
+ * 估算 ToolSet 序列化后真实占用的 token 数 —— 给 `computeBudget` 用,准确算 W_eff。
+ *
+ * 走 AI SDK `Schema<T>.jsonSchema`(真实 wire-format JSON Schema)而不是 `JSON.stringify(tool)`
+ * (后者丢 execute fn + 序列化 Zod 实例的不透明 `_def` 结构,与 wire format 偏差几十 K)。
+ *
+ * `Schema.jsonSchema` 可能是 `JSONSchema7 | PromiseLike<JSONSchema7>`(lazy schemas),
+ * 一律 await。任一工具 schema 解析失败走兜底,不阻断整体估算。
+ */
+export async function estimateToolsTokens(tools: ToolSet, log: Logger): Promise<number> {
+  const entries = Object.entries(tools);
+  if (entries.length === 0) return 0;
+  // 非空 tools[] 触发 Anthropic 注入 tool-use preamble,一次性开销
+  let total = TOOLS_MODE_BASE_OVERHEAD;
+  for (const [name, tool] of entries) {
+    total += estimateTokens(name) + TOOL_WIRE_FRAMING_TOKENS;
+    const description = (tool as { description?: unknown }).description;
+    if (typeof description === "string") {
+      total += estimateTokens(description);
+    }
+    try {
+      const schemaWrapper = (tool as { inputSchema?: { jsonSchema?: unknown | PromiseLike<unknown> } }).inputSchema;
+      const jsonSchema = await schemaWrapper?.jsonSchema;
+      if (jsonSchema !== undefined && jsonSchema !== null) {
+        total += Math.ceil(estimateTokens(JSON.stringify(jsonSchema)) * TOOL_SCHEMA_WIRE_MULTIPLIER);
+      } else {
+        total += TOOL_SCHEMA_FALLBACK_TOKENS;
+      }
+    } catch (err) {
+      log.warn("compaction.tool_schema_tokenize_failed", { toolName: name, err });
+      total += TOOL_SCHEMA_FALLBACK_TOKENS;
+    }
+  }
+  return total;
 }

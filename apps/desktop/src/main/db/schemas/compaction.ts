@@ -1,14 +1,17 @@
 import { index, integer, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 
 // ============================================================================
-// task_compaction —— rolling summary (V6 data table)
+// task_compaction —— rolling summary data table
 //
 // SQLite mirror of the PG table. `id` is INTEGER PK (rowid); epoch-ms
-// timestamps as INTEGER; `payload` is a JSON-encoded RollingSummaryPayload
-// (§3.1), parsed + Zod-validated on read. One row per fold; latest = current.
+// timestamps as INTEGER; `payload` is a JSON-encoded RollingSummaryPayload.
+// One row per summarization; latest = current.
 //
-// Reshaped from the decision-log entry table. See
-// `.claude/design/compaction-v6-rolling.md` §3, §3.1.
+// INVARIANT — one taskId, one engine for life. Rows carry NO engine marker; the
+// active engine's read strategy decides a row's meaning (rolling reads ONE
+// cumulative row; segmented reads a WINDOW of per-turn rows). NEVER switch a
+// task's engine mid-life — the new read path silently misreads the old rows.
+// See the PG schema comment for the full rationale.
 // ============================================================================
 
 export const taskCompaction = sqliteTable(
@@ -25,11 +28,18 @@ export const taskCompaction = sqliteTable(
     payload: text("payload").notNull(),
     /** primary | fallback | heuristic. */
     fallbackTier: text("fallback_tier"),
+    // ─── Compaction-model usage (cost accounting; raw tokens, cost derived on read) ─────
+    // All null on the heuristic floor. `cached_input_tokens` separate (≈0.1× price); `model_id`
+    // because per-model price differs.
+    inputTokens: integer("input_tokens"),
+    outputTokens: integer("output_tokens"),
+    cachedInputTokens: integer("cached_input_tokens"),
+    modelId: text("model_id"),
     /** Epoch ms. */
     createdAt: integer("created_at").notNull(),
   },
   (t) => [
-    // Hot path: findLatestReadySummary reads the highest id per task.
+    // Hot path: findLatestSummary reads the highest id per task.
     index("task_compaction_latest_idx").on(t.taskId, t.id),
   ],
 );
@@ -51,8 +61,6 @@ export const taskCompactionLog = sqliteTable(
     completedAt: integer("completed_at"),
     attemptCount: integer("attempt_count").notNull().default(0),
     error: text("error"),
-    addedEntryCount: integer("added_entry_count"),
-    supersededEntryCount: integer("superseded_entry_count"),
   },
   (t) => [
     uniqueIndex("task_compaction_log_pk").on(t.taskId, t.assistantId),
@@ -64,9 +72,7 @@ export const taskCompactionLog = sqliteTable(
 // task_tool_compaction —— durable per-toolCallId compacted-tool-part store
 //
 // SQLite mirror of the PG store. Keyed by (task_id, tool_call_id); `payload` is a
-// JSON-encoded compacted ToolPart. Backs createToolCompactor — reshaped from the old
-// selective audit trail (phase / occurred_at dropped). See
-// `.claude/design/compaction-v6-rolling.md`.
+// JSON-encoded compacted ToolPart. Backs createToolCompactor.
 // ============================================================================
 
 export const taskToolCompaction = sqliteTable(

@@ -19,8 +19,6 @@ function toCompactionJobRow(row: TaskCompactionLogRow): CompactionJobRow {
     completedAt: row.completedAt != null ? new Date(row.completedAt) : null,
     attemptCount: row.attemptCount,
     error: row.error ?? null,
-    addedEntryCount: row.addedEntryCount ?? null,
-    supersededEntryCount: row.supersededEntryCount ?? null,
   };
 }
 

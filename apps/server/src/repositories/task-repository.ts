@@ -1,6 +1,6 @@
 import { and, eq, ne, sql } from "drizzle-orm";
 
-import type { CreateTaskInput, TaskApprovalMode } from "@zapvol/common";
+import type { CompactionEngineKind, CreateTaskInput, TaskApprovalMode } from "@zapvol/common";
 import type { TaskRepository } from "@zapvol/backend";
 
 import { createLogger } from "@/lib/logger";
@@ -58,6 +58,8 @@ export function createTaskRepository(db: Database): TaskRepository {
             modelProvider: data.modelProvider ?? null,
             // Approval mode bound at create, same immutability contract as model.
             approvalMode: data.approvalMode ?? null,
+            // Compaction engine bound at create, same immutability contract as model.
+            compactionEngine: data.compactionEngine ?? null,
           })
           .returning();
 
@@ -181,6 +183,7 @@ export function createTaskRepository(db: Database): TaskRepository {
         modelSlug: row.modelSlug ?? null,
         modelProvider: row.modelProvider ?? null,
         approvalMode: (row.approvalMode as TaskApprovalMode | null) ?? null,
+        compactionEngine: (row.compactionEngine as CompactionEngineKind | null) ?? null,
       };
     },
 
@@ -195,6 +198,7 @@ export function createTaskRepository(db: Database): TaskRepository {
         modelSlug: row.modelSlug ?? null,
         modelProvider: row.modelProvider ?? null,
         approvalMode: (row.approvalMode as TaskApprovalMode | null) ?? null,
+        compactionEngine: (row.compactionEngine as CompactionEngineKind | null) ?? null,
       };
     },
 

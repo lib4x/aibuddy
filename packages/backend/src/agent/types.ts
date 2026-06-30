@@ -1,6 +1,6 @@
 import type { LanguageModelUsage, StopCondition, ToolSet } from "ai";
 
-import type { ZapvolMessage } from "@zapvol/common";
+import type { CompactionEngineKind, ModelRef, ZapvolMessage } from "@zapvol/common";
 
 import type { Logger } from "../logger";
 import type { ZapvolContext } from "./context";
@@ -91,10 +91,11 @@ export interface SubagentDefinition {
   /** Tool config keys available to this subagent */
   toolKeys: string[];
   /**
-   * Compaction LLM (cheap model) — inherited from the tier so all rounds on a tier compress with the same model.
-   * Required because subagents also need compaction to avoid context-window OOM during long ReAct loops.
+   * Compaction LLM (cheap model) + its window — inherited from the tier so all rounds on a
+   * tier compress with the same model. Required because subagents also need compaction to
+   * avoid context-window OOM during long ReAct loops. Same `ModelRef` shape as AgentRunConfig.
    */
-  compactionModelId: string;
+  compactionModel: ModelRef;
   /** Optional fallback compaction model — propagated from tier. */
   compactionFallbackModelId?: string;
   /** Agent-specific instructions (from DB agent record) */
@@ -183,8 +184,25 @@ export interface AgentRunConfig {
   stopConditions: StopCondition<ToolSet>[];
   providerKey?: ProviderKey;
   contextWindow: number;
-  compactionModelId: string;
+  /**
+   * Compaction model bundled with its context window (choice A: tier/admin-fixed,
+   * platform-resolved). The single source of truth for the compaction model's identity
+   * (`.id`) AND window — lets the summarize size its input budget against the compaction
+   * model's window. The fallback below is a bare id (no resolved window — only the
+   * primary's window drives the budget).
+   */
+  compactionModel: ModelRef;
   compactionFallbackModelId?: string;
+  /**
+   * Preloaded user provider keys (`provider → ProviderKey`) for routing the compaction
+   * model through the user's BYOK credential. Populated by composition roots ONLY when
+   * `ENABLE_BYOK_COMPACTION` is on; undefined → compaction uses the platform gateway.
+   * In-process secret (like `providerKey`); NEVER serialized — the worker re-resolves
+   * from `userId` in the job payload. Consumed via `createCompactionModelFactory`.
+   */
+  compactionUserKeys?: Record<string, ProviderKey>;
+  /** Which compaction engine to use. Default `rolling`; benchmark sets `segmented`. */
+  compactionEngine?: CompactionEngineKind;
 }
 
 /** wait-and-resume 闭包,对应 ZapvolContext.waitAndResume。 */

@@ -1,13 +1,13 @@
 /**
- * 压缩引擎接口 —— agent loop 与编排器只认这个接口。唯一引擎是 rolling
- * (`./v1/engine`):turn 起手 read `task_compaction`、每 step working-set 管理、
- * turn 末 enqueue 后台 fold job。**绝不向消息流写入压缩产物**(那是已移除的 v2 的死法)。
+ * 压缩引擎接口 —— agent loop 与编排器只认这个接口。默认 rolling(`./v1/engine`);
+ * 实验性 segmented(`./v2/engine`)经 `deps.compactionEngine` 切换。两者都:turn 起手
+ * read `task_compaction`、每 step 管理 working-set、turn 末 enqueue 后台 summarize job,
+ * **绝不向消息流写入压缩产物**(铁律 1)。
  *
- * 三个生命周期点:
+ * 生命周期点:
  *   - **in-loop**:turn 起手 prefix(`buildTurnInput`)+ 每 step 压缩(`createStepCompactor`)。
- *   - **turn-end**:`finalizeTurn` —— enqueue rolling fold job(写 task_compaction)。
- *
- * 详见 `.claude/design/compaction-v6-rolling.md`。
+ *   - **turn-end**:`finalizeTurn` —— enqueue summarize job(写 task_compaction)。
+ *   - **summarize**:`summarize` —— 后台 job 本体(见下方接口注释)。
  */
 
 import type { ModelMessage } from "ai";
@@ -18,6 +18,7 @@ import type { JobQueue } from "../../infra/job-queue";
 import type { ToolCompactor } from "./tool-compactor";
 import type { CompactionDeps, CompactResult, TurnInput } from "./types";
 import { createEngine as createRollingEngine } from "./v1/engine";
+import { createEngine as createSegmentedEngine } from "./v2/engine";
 
 /**
  * 每轮的 step 压缩器 —— 只做 prepareStep 的压缩。per-tool 预压钩子(`createOnToolCallFinish`)
@@ -31,15 +32,15 @@ export interface StepCompactor {
 /**
  * turn 末所需的编排器原语 —— 由调用方(server / desktop 编排器)注入。
  *
- * 只有 `jobQueue`(enqueue rolling fold job)+ 折叠所需的标识。**没有 `persist`** ——
+ * 只有 `jobQueue`(enqueue rolling summarization job)+ 折叠所需的标识。**没有 `persist`** ——
  * 压缩从结构上不可能写入 task_message(铁律 1 由类型保证,而非纪律)。
  */
 export interface TurnEndContext {
-  /** 刚结束这轮的 assistant 消息 id(fold job 的 key + ordering 基准)。 */
+  /** 刚结束这轮的 assistant 消息 id(summarize job 的 key + ordering 基准)。 */
   assistantId: string;
-  /** 父 run 解析后的 model id(喂给 fold job 的 payload)。 */
+  /** 父 run 解析后的 model id(喂给 summarize job 的 payload)。 */
   modelId: string;
-  /** 后台任务派发(server BullMQ / desktop inline)。用它 enqueue rolling fold job。 */
+  /** 后台任务派发(server BullMQ / desktop inline)。用它 enqueue rolling summarization job。 */
   jobQueue: JobQueue;
 }
 
@@ -57,9 +58,23 @@ export interface CompactionEngine {
    * 失败永不致命 —— 调用方包 `.catch`。
    */
   finalizeTurn(ctx: TurnEndContext): Promise<void>;
+  /**
+   * 跑 turn 末 summarize job 的本体(rolling: `runCompactionJob` / segmented:
+   * `runSegmentedCompactionJob`)。BullMQ worker 从 payload 重建 deps 后调用,
+   * 使 engine→summarize-body 的绑定只活在工厂里(见 `createCompactionEngine`),
+   * 而不是 worker 里再写一遍 `engine === "segmented"` 分支。inline 队列的
+   * `finalizeTurn` 闭包也复用它,两端共用同一派发点。
+   */
+  summarize(assistantId: string): Promise<void>;
 }
 
-/** 构造 rolling 压缩引擎(唯一引擎;v2 已移除)。 */
+/**
+ * 构造压缩引擎。默认 rolling;`deps.compactionEngine === "segmented"` 切到 segmented 逐轮压缩引擎
+ * —— 用于在 benchmark / online-gate 上对照 long-horizon 效果(两引擎共用 step runner +
+ * 工具压缩 + view_turn + task_compaction 表,只差 turn 末 summarize 与 turn 起手 read)。
+ *
+ * 引擎种类经 composition root → config → deps 注入,**不读全局 env**(见`CompactionEngineKind` 注释:全局 env 会跨任务串引擎且不可测)。
+ */
 export function createCompactionEngine(deps: CompactionDeps): CompactionEngine {
-  return createRollingEngine(deps);
+  return deps.compactionEngine === "segmented" ? createSegmentedEngine(deps) : createRollingEngine(deps);
 }

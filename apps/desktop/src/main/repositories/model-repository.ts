@@ -57,6 +57,7 @@ export function createModelRepository(db: DesktopDatabase): ModelRepository {
         defaultModelContextWindow: defaultModel.contextWindow,
         compactionModelSlug: defaultModel.slug,
         compactionModelGatewayId: defaultModel.slug,
+        compactionModelContextWindow: defaultModel.contextWindow,
         maxSteps: 30,
         allowedTools: [
           "ask_user_question",

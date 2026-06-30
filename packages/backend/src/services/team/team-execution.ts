@@ -23,7 +23,8 @@ import { DataPartEvent, TEAM_ROLE_LEAD } from "@zapvol/common";
 import type { TeamMember, TeamMemberMessageTrigger } from "@zapvol/common";
 import { TEAM_MEMBER_EXCLUDED_TOOLS } from "@zapvol/common/ai/constants";
 
-import { buildKickoffMessage, runAgentLoop } from "../../agent/agent-loop";
+import { runAgentLoop } from "../../agent/agent-loop";
+import { buildKickoffMessage } from "../../agent/agent-setup";
 import { zapvolContextSchema, type ZapvolContext } from "../../agent/context";
 import type { SubagentDefinition } from "../../agent/types";
 import { createInMemoryLocker, type Locker } from "../../infra/locker";
@@ -530,7 +531,7 @@ export function createTeamExecutionService(deps: TeamExecutionDeps) {
           toolKeys: memberToolKeys,
           stopConditions: [stepCountIs(memberMaxSteps)],
           contextWindow: rt.def.contextWindow,
-          compactionModelId: rt.def.compactionModelId,
+          compactionModel: rt.def.compactionModel,
           compactionFallbackModelId: rt.def.compactionFallbackModelId,
         },
         messages: [buildKickoffMessage({ id: rt.spawnToolCallId, text: initialPrompt })],

@@ -18,6 +18,8 @@
  * clean and lets the inner loop run in an isolated ZapvolContext.
  */
 
+import type { ModelRef } from "@zapvol/common";
+
 import type { SubagentDefinition } from "../types";
 import { BROWSER_SUBAGENT_TYPE, createBrowserSubagent } from "./browser-subagent";
 
@@ -29,8 +31,8 @@ export interface BuiltInSubagentDeps {
   defaultModelId: string;
   /** Context window of `defaultModelId` — agentLoop needs it for compaction thresholds. */
   defaultContextWindow: number;
-  /** Tier-level compaction (cheap) model — shared across all subagents on this tier. */
-  compactionModelId: string;
+  /** Tier-level compaction (cheap) model + window — shared across all subagents on this tier. */
+  compactionModel: ModelRef;
   maxSteps?: number;
 }
 

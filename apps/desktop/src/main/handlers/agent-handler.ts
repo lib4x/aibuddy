@@ -24,15 +24,15 @@ import {
   createAgentContext,
   createBrowserBridgeFromPool,
   createCompactionDeps,
+  createCompactionEngine,
+  createCompactionModelFactory,
   createInlineJobQueue,
   createMemoryService,
-  createSandboxMemoryStore,
-  createModel,
   createSandbox,
+  createSandboxMemoryStore,
   describeContextLength,
   extractMemories,
   getMemoryWorkspace,
-  createCompactionEngine,
   initToolRegistry,
   injectUserSkills,
   isContextLengthError,
@@ -182,6 +182,9 @@ export function registerAgentHandlers(
         // Approval mode is task-bound too (captured at create, immutable) — the
         // loadout filter resolves from the task, not per-message metadata.
         const approvalMode = taskDetail.approvalMode ?? undefined;
+        // Compaction engine is task-bound too (captured at create, immutable) — the
+        // read/write paths must agree on one engine, so it resolves from the task.
+        const compactionEngine = taskDetail.compactionEngine ?? undefined;
 
         // Desktop tier: "pro" if user has any API key, "lite" otherwise
         const allKeys = await apiKeyService.loadProviderKeys(LOCAL_USER);
@@ -189,10 +192,21 @@ export function registerAgentHandlers(
 
         const memorySandbox = createSandbox({ workspace: getMemoryWorkspace(LOCAL_USER) });
         const [agentConfig] = await Promise.all([
-          agentConfigService.buildAgentConfig(LOCAL_USER, desktopTier, modelSlug, modelProvider, approvalMode),
+          agentConfigService.buildAgentConfig(
+            LOCAL_USER,
+            desktopTier,
+            modelSlug,
+            modelProvider,
+            approvalMode,
+            compactionEngine,
+          ),
           sandbox.ensureReady(),
           memorySandbox.ensureReady(),
         ]);
+
+        // Compaction credential is decided in buildAgentConfig (BYOK → main model's key;
+        // platform → gateway). Reuse it here for the session compaction deps.
+        const compactionUserKeys = agentConfig.compactionUserKeys;
 
         const memoryStore = createSandboxMemoryStore(memorySandbox);
         const memoryIndex = await createMemoryService({ store: memoryStore, log }).loadIndex();
@@ -236,11 +250,15 @@ export function registerAgentHandlers(
             compactionDeps = createCompactionDeps({
               taskId,
               sandbox,
-              // 压缩/记忆模型走 gateway，不透传主模型的 BYOK providerKey —— compactionModelId
-              // 可能是另一个 provider，透传会把它发到 key 的 baseURL 上而 400。与 worker 一致。
-              createModel: (modelId: string) => createModel(modelId),
+              // Task-bound engine (captured at create, immutable). MUST match the read
+              // path (agent-loop's createCompactionDeps) — otherwise an segmented task
+              // reads with the segmented engine but summarizes with rolling, corrupting context
+              // and invalidating the A/B. See compaction/engine.ts.
+              compactionEngine,
+              createModel: createCompactionModelFactory({ userKeys: compactionUserKeys }),
               contextWindow: agentConfig.contextWindow,
-              compactionModelId: agentConfig.compactionModelId,
+              userId: compactionUserKeys ? LOCAL_USER : undefined,
+              compactionModel: agentConfig.compactionModel,
               logger: log,
               // compaction repos.
               compactionRepo,
@@ -313,11 +331,10 @@ export function registerAgentHandlers(
                 oldAssistantMessage,
               );
 
-              // Turn-end compaction (background). The engine (flag-selected in one
-              // place) owns the strategy: v1 enqueues the decision-log extraction
-              // job (inline queue runs the closure directly — ordering-deferral
-              // errors are logged + dropped). The rolling fold writes
-              // task_compaction; it NEVER writes task_message. Mirrors the server site.
+              // Turn-end compaction (background). The engine enqueues the summarization job
+              // (inline queue runs the closure directly — ordering-deferral errors are
+              // logged + dropped). The summarize writes task_compaction; it NEVER writes
+              // task_message. No compactionRepo → finalizeTurn no-ops. Mirrors the server.
               if (compactionDeps) {
                 await createCompactionEngine(compactionDeps)
                   .finalizeTurn({
@@ -346,14 +363,14 @@ export function registerAgentHandlers(
                     taskId,
                     userId: LOCAL_USER,
                     assistantMessageId: assistantMessage.id,
-                    compactionModelId: compactionDeps.compactionModelId,
+                    compactionModelId: compactionDeps.compactionModel.id,
                   },
                   () =>
                     extractMemories({
                       messages: messages as ZapvolMessage[],
                       memoryStore: contextRef!.toolDeps.memoryStore!,
                       createModel: compactionDeps!.createModel,
-                      compactionModelId: compactionDeps!.compactionModelId,
+                      compactionModelId: compactionDeps!.compactionModel.id,
                       log,
                     }),
                 );

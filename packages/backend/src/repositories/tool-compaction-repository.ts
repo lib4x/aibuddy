@@ -14,8 +14,6 @@
  *
  * Upsert semantics on (taskId, toolCallId) — compact once, read many; re-compacting
  * the same call overwrites.
- *
- * See `.claude/design/compaction-v6-rolling.md`.
  */
 
 /** A stored compacted tool output. `payload` is the compacted ToolPart, written verbatim. */

@@ -20,7 +20,7 @@ import type { ServerToolConfig } from "./types";
 
 // Anthropic/Bedrock/Vertex all require the tool input_schema to be a top-level
 // JSON-Schema object (i.e. `type: "object"`). `browserActionSchema` is a
-// discriminated union, which serialises as `{"anyOf":[…]}` with no top-level
+// discriminated union, which serializes as `{"anyOf":[…]}` with no top-level
 // `type`. Wrap it in a thin envelope so the shape that hits the model is:
 //   { "type": "object", "properties": { "action": { "anyOf": [...] } } }
 const browserToolInputSchema = z.object({
@@ -211,7 +211,7 @@ export const browserServerConfig: ServerToolConfig = {
       return { ok: true, action, dataUrl: result.dataUrl };
     }
     if (action === "extract" && isExtractResult(result)) {
-      // Client side (sidepanel / chat view) gets markdown + a compact elements preview
+      // Client side (sidepanel / chat view) gets Markdown + a compact elements preview
       // for audit. dataUrl-sized payloads are reserved for screenshot.
       const out: Record<string, unknown> = {
         ok: true,

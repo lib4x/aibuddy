@@ -1,6 +1,6 @@
-import { and, eq, lt, ne } from "drizzle-orm";
+import { and, asc, desc, eq, lt, lte, ne } from "drizzle-orm";
 
-import type { ZapvolMessage } from "@zapvol/common";
+import type { RollingSummary, ZapvolMessage } from "@zapvol/common";
 import type { CompactionRepository } from "@zapvol/backend";
 
 import type { Database } from "@/db";
@@ -8,16 +8,53 @@ import { taskCompaction, taskCompactionLog, taskMessage } from "@/db/schemas";
 import { toRollingSummary } from "@/mappers/compaction-mapper";
 
 export function createTaskCompactionRepository(db: Database): CompactionRepository {
+  // Shared boundary lookup + join, used by both at-or-before reads (the rolling
+  // floor via {newestFirst,limit:1} and the per-turn list via {newestFirst:false}).
+  // Only orderBy/limit differ — the boundary/join/where predicate lives here once.
+  async function summariesAtOrBefore(
+    taskId: string,
+    beforeAssistantId: string,
+    opts: { newestFirst: boolean; limit?: number },
+  ): Promise<RollingSummary[]> {
+    const boundary = await db.query.taskMessage.findFirst({
+      where: and(eq(taskMessage.taskId, taskId), eq(taskMessage.id, beforeAssistantId)),
+    });
+    if (!boundary) return [];
+    const base = db
+      .select({ c: taskCompaction })
+      .from(taskCompaction)
+      .innerJoin(
+        taskMessage,
+        and(eq(taskMessage.taskId, taskCompaction.taskId), eq(taskMessage.id, taskCompaction.assistantId)),
+      )
+      .where(and(eq(taskCompaction.taskId, taskId), lte(taskMessage.sequenceNumber, boundary.sequenceNumber)))
+      .orderBy(opts.newestFirst ? desc(taskMessage.sequenceNumber) : asc(taskMessage.sequenceNumber));
+    const rows = opts.limit !== undefined ? await base.limit(opts.limit) : await base;
+    return rows.map((r) => toRollingSummary(r.c));
+  }
+
   return {
-    async findLatestReadySummary(taskId) {
-      // task_compaction only ever holds READY folds (a row is inserted only on
+    async findLatestSummary(taskId) {
+      // task_compaction only ever holds committed summarizes (a row is inserted only on
       // commitSummary success); pending/processing/failed live in task_compaction_log.
-      // So "latest ready" = the row with the highest id for this task.
+      // So the latest summary = the row with the highest id for this task.
       const row = await db.query.taskCompaction.findFirst({
         where: eq(taskCompaction.taskId, taskId),
         orderBy: (d, { desc }) => desc(d.id),
       });
       return row ? toRollingSummary(row) : null;
+    },
+
+    async findSummaryAtOrBefore(taskId, beforeAssistantId) {
+      // Floor: the committed summary whose anchor turn sits closest at or before the
+      // boundary (newest-first, limit 1). An uncommitted target yields an older one.
+      const rows = await summariesAtOrBefore(taskId, beforeAssistantId, { newestFirst: true, limit: 1 });
+      return rows[0] ?? null;
+    },
+
+    async findSummariesUpTo(taskId, beforeAssistantId) {
+      // All committed generations with anchor turn ≤ boundary, oldest→newest (V2 per-turn read).
+      return summariesAtOrBefore(taskId, beforeAssistantId, { newestFirst: false });
     },
 
     async findTurnMessages(taskId, assistantId) {
@@ -60,10 +97,14 @@ export function createTaskCompactionRepository(db: Database): CompactionReposito
             assistantId: params.summary.assistantId,
             payload: params.summary.payload,
             fallbackTier: params.summary.fallbackTier,
+            inputTokens: params.summary.inputTokens ?? null,
+            outputTokens: params.summary.outputTokens ?? null,
+            cachedInputTokens: params.summary.cachedInputTokens ?? null,
+            modelId: params.summary.modelId ?? null,
           })
           .returning();
 
-        // 2. Mark the fold job ready.
+        // 2. Mark the summarization job ready.
         await tx
           .update(taskCompactionLog)
           .set({

@@ -2,33 +2,7 @@
  * Task 类型定义
  */
 
-import { z } from "zod";
-
-// ============================================================================
-// Task Metadata（DB task.metadata jsonb 列）
-// ============================================================================
-
-export const taskMetadataSchema = z.object({
-  /**
-   * 上一步 LLM 调用的 `step.usage.totalTokens` 快照(= inputTokens + outputTokens)。
-   * 用途:next turn 启动时由 prepareInitialMessages 读取作为预算判断的输入。
-   */
-  prevStepTotalTokens: z.number().optional(),
-  /**
-   * In-flight turn(已开始未完成的 turn)内存状态 —— 跨 `agent.stream()` 调用续命用。
-   *
-   * 触发场景:HITL pause / abort+resume / crash 重启 / 进程迁移。turn 自然完成 → 清空。
-   *
-   * `toolCompactions`: stepRunner 内存 appliedByCallId 序列化(toolCallId → 压缩后的 ToolUIPart)。
-   */
-  inFlightTurn: z
-    .object({
-      toolCompactions: z.record(z.string(), z.unknown()),
-    })
-    .optional(),
-});
-
-export type TaskMetadata = z.infer<typeof taskMetadataSchema>;
+import type { CompactionEngineKind } from "./compaction";
 
 // ============================================================================
 // Token 使用量
@@ -43,6 +17,33 @@ export interface AggregatedUsage {
   totalTokens: number;
   cachedInputTokens: number;
   reasoningTokens: number;
+}
+
+/**
+ * 任务的压缩预算快照 —— agentLoop 起手实测 system / tools token + 模型窗口后,经
+ * `computeBudget` 得到的本任务阈值线。append-on-change(模型 / 工具集变化才追加新行),
+ * admin 详情页取**最新一条**,把每步 inputTokens 对照 `trigger` 线,判断任务是否在
+ * "逼近压缩 / 频繁压缩"的不健康路径上。
+ *
+ * legacy 任务(本特性落地前结束的)无快照 → 详情页 `budget` 为 null。
+ */
+export interface TaskBudgetSnapshot {
+  /** 模型上下文窗口 (tokens) —— 天花板。 */
+  contextWindow: number;
+  /** 实测 system prompt 开销 (tokens)。 */
+  systemTokens: number;
+  /** 实测工具定义开销 (tokens)。 */
+  toolsTokens: number;
+  /** 有效可用空间 = contextWindow − systemTokens − toolsTokens − OUTPUT_RESERVED。 */
+  wEff: number;
+  /** 触发压缩阈值 (tokens) —— 步输入越过即压缩。 */
+  trigger: number;
+  /** 压缩停止线 (tokens, < trigger;hysteresis 防颠簸)。 */
+  stop: number;
+  /** 快照时绑定的模型 id(`provider:slug` / gateway id)。null ⇒ 未知。 */
+  modelId: string | null;
+  /** 实测时间 (epoch ms)。 */
+  measuredAt: number;
 }
 
 /**
@@ -102,6 +103,25 @@ export interface Task {
    *  Drives the locked approval-mode selector in the composer. Null ⇒ default
    *  (`ask`). See {@link TaskApprovalMode}. */
   approvalMode?: TaskApprovalMode | null;
+  /** Compaction engine the task is bound to — captured at create, then immutable.
+   *  The read path (`buildTurnInput`) and write path (fold) must always agree on
+   *  the engine, so it can't change across a task's turns. Null ⇒ default
+   *  (`rolling`). See {@link CompactionEngineKind}. */
+  compactionEngine?: CompactionEngineKind | null;
+}
+
+/**
+ * Artifact 文本内容 —— `complete` 工具交付物的预览读取结果。
+ * 仅用于可文本化的产物(md / txt / code);二进制(xlsx / pdf / 图片)走 /artifact
+ * 下载,不走这里。`truncated` 在文件超过读取上限时为 true,UI 据此提示"仅预览前 N 行"。
+ */
+export interface ArtifactContent {
+  /** workspace-absolute 路径,回显请求路径 */
+  path: string;
+  /** 文件文本内容(UTF-8) */
+  content: string;
+  /** content 是否因超限被截断 */
+  truncated: boolean;
 }
 
 /**
@@ -164,6 +184,12 @@ export interface TaskDetail {
    *  Drives the loadout filter at run time (which "ask the human" tools get
    *  injected) and the locked composer selector. Null ⇒ default (`ask`). */
   approvalMode?: TaskApprovalMode | null;
+  /** Compaction engine the task is bound to — captured at create, then immutable.
+   *  Drives which compaction engine the run-time read/write paths use; read and
+   *  write must agree, so it can't change across turns (desktop reads it here,
+   *  server via TaskExecutionData). Null ⇒ default (`rolling`). See
+   *  {@link CompactionEngineKind}. */
+  compactionEngine?: CompactionEngineKind | null;
   /** Terminal verdict written when the task lands in an inactive state
    *  (completed / failed / aborted). Null while the task is still active or for
    *  legacy rows that terminated before this column existed. See {@link TaskFinishReason}. */
