@@ -1,87 +1,45 @@
-# V4 Compaction Quality Benchmark
+# Compaction benchmarks (V6 rolling)
 
-> Validates V4's "preserve decision quality, not information" thesis with measurable gates. Without this, M5 acceptance
-> is "feels better" — uncheckable.
+Two tools that calibrate and validate the read-path raw-window knob `RAW_WINDOW_BUDGET_RATIO` — they answer different
+questions and run independently.
 
-| Variants under test                                  |
-| ---------------------------------------------------- |
-| A — Baseline (no compaction, decision ceiling)       |
-| B — V2 per-turn TurnReplacement (current production) |
-| C — V4 decision-log                                  |
+| Tool                      | Question                                                                                      | Cost                                                            |
+| ------------------------- | --------------------------------------------------------------------------------------------- | --------------------------------------------------------------- |
+| `calibrate-raw-budget.ts` | What ratio balances prompt-cache hits vs. raw-window size, while keeping recency?             | Offline, deterministic, **free** (no model, no DB)              |
+| `online-gate/`            | Does rolling compression at the chosen ratio hurt the agent's answers vs. an all-raw ceiling? | Online, **needs a provider API key** (runs the real agent loop) |
 
-See [`.claude/design/compaction-v4-decision-log.md` §12](../../../../.claude/design/compaction-v4-decision-log.md) for
-the design rationale, full metric definitions, and acceptance thresholds.
+The split mirrors the compaction architecture: the ratio is a pure **read-side** selection knob (offline-computable from
+per-turn token sizes), while answer quality depends on the **write-side** lossy fold (only measurable by running the
+model). Calibrate the ratio offline; confirm it once online at the chosen value.
 
-## 30-second overview
-
-```
-cases/<caseId>/case.ts     →  driver.runCase(case, variant)  →  results/<runId>.json
-                                       ↓
-                              runMatrix(cases) → results/summary__<id>.json (aggregate)
-```
-
-One case = one multi-turn agent task with deterministic ground-truth verification. Each case runs against all 3
-variants; their metrics are then compared.
-
-## Acceptance gates (V4 ships only if all pass)
-
-| Metric                    | Threshold                                        |
-| ------------------------- | ------------------------------------------------ |
-| `outcomeCorrect` rate     | ≥ baseline × 0.95                                |
-| `turnsToCompletion`       | ≤ baseline × 1.2                                 |
-| `repeatToolCalls`         | ≤ baseline × 1.3                                 |
-| `retriedFailedApproaches` | **= 0** (first-class `approach_failure` entries) |
-| `prefixTokensAvg`         | ≤ baseline × 0.4                                 |
-
-## Status
-
-- ✅ Harness scaffold (types / variants / driver / scoring / CLI)
-- ⏳ Case authoring (see `cases/README.md`)
-- ⏳ M0.B: real agent-loop integration (driver `runCase` currently returns placeholder metrics — see TODO in
-  `driver.ts`)
-- ⏳ M0.C: V2 baseline runs captured before any V4 code lands
-
-## Add a case
-
-See [`cases/README.md`](cases/README.md).
-
-## Run
+## Offline calibrator
 
 ```bash
-# Full matrix (all cases × all variants)
-pnpm tsx apps/server/scripts/benchmark/run.ts
-
-# One case, all variants
-pnpm tsx apps/server/scripts/benchmark/run.ts --case c4-bug-investigation
-
-# One case, one variant
-pnpm tsx apps/server/scripts/benchmark/run.ts --case c4-bug-investigation --variant v4
+pnpm --filter @zapvol/server exec tsx scripts/benchmark/calibrate-raw-budget.ts
+pnpm --filter @zapvol/server exec tsx scripts/benchmark/calibrate-raw-budget.ts --window 200000 --ratios 0.2,0.25,0.3
+pnpm --filter @zapvol/server exec tsx scripts/benchmark/calibrate-raw-budget.ts --corpus ./real-turns.json
 ```
 
-## Layout
+Replays the production selection core (`countKeptRawTurns`) over per-turn token sequences — synthetic profiles by
+default, or real transcript token-arrays (`number[][]`) via `--corpus`. Reports, per ratio: Σ-change rate (= cross-turn
+cache-boundary miss rate), raw-window tokens (p50/p95), and recency fidelity.
 
+## Online outcome gate
+
+```bash
+pnpm --filter @zapvol/server exec tsx scripts/benchmark/online-gate/run.ts
+pnpm --filter @zapvol/server exec tsx scripts/benchmark/online-gate/run.ts --case recall-fact --variant v6
 ```
-benchmark/
-  README.md         ← you are here
-  run.ts            ← CLI entry
-  driver.ts         ← runCase + runMatrix + aggregation
-  variants.ts       ← 3 variant configs (baseline / v2 / v4)
-  scoring.ts        ← reusable ground-truth criterion builders
-  types.ts          ← BenchmarkCase / QualityMetrics / RunSummary
-  cases/
-    README.md       ← authoring guide
-    index.ts        ← case registry (import + export array)
-    <caseId>/
-      case.ts       ← default-exports a BenchmarkCase
-      fixtures/     ← optional
-  results/          ← gitignored output (.json per run)
-```
+
+Runs scripted multi-turn cases under `baseline` (rolling off, all-raw ceiling) and `v6` (rolling at the production
+ratio), with in-memory repos + the real agent loop, and reports the gate: `v6.outcomeRate ≥ baseline × 0.95` **and**
+`v6.contextLengthErrors == 0`. The agent model comes from the inline `TIER` constant in `runner.ts`; its provider key
+must be in env.
 
 ## Does NOT do
 
-- **Run live external integrations** — no real Slack/Linear/GitHub calls. Cases use the workspace sandbox and local
-  fixtures only.
-- **Replace unit tests** — this measures end-to-end decision quality across long agent runs. Use unit tests for
-  individual function correctness.
-- **Tune prompts** — that's M2. Benchmark just measures; tuning happens elsewhere and is then re-measured here.
-- **Estimate cost in real money** — `totalCost` field is informational; gating decisions are token/outcome based.
+- **No DB / Redis / BullMQ** — in-memory repos + inline-awaited fold.
+- **No ratio sweep online** — outcome is ratio-insensitive; sweep offline, confirm online.
+- **No real external integrations** — sandbox + local fixtures only.
+
+> Type-checked by the server's `typecheck` script (`tsconfig.scripts.json`).
