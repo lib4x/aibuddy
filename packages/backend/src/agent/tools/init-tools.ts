@@ -11,7 +11,7 @@ import { askUserQuestionServerConfig } from "./ask-user-question.tool";
 import { browserServerConfig } from "./browser.tool";
 import { completeServerConfig } from "./complete.tool";
 import { confirmServerConfig } from "./confirm.tool";
-import { draftScheduleServerConfig } from "./draft_schedule.tool";
+import { draftScheduleServerConfig } from "./draft-schedule.tool";
 import { exaCompanySearchServerConfig, exaPeopleSearchServerConfig } from "./exa-search.tool";
 import { filesystemServerConfig } from "./filesystem.tool";
 import { kanbanServerConfig } from "./kanban.tool";
@@ -25,7 +25,7 @@ import { toolRegistry } from "./tool-registry";
 import { toolSearchServerConfig } from "./tool-search.tool";
 import { viewSkillServerConfig } from "./view-skill.tool";
 import { viewTurnServerConfig } from "./view-turn.tool";
-import { waitAndResumeServerConfig } from "./wait_and_resume.tool";
+import { waitAndResumeServerConfig } from "./wait-and-resume.tool";
 import { writeTodosServerConfig } from "./write-todos.tool";
 
 /**

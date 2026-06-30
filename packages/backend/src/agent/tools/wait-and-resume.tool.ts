@@ -53,12 +53,10 @@ Failure modes you should know:
 
 export const waitAndResumeServerConfig: ServerToolConfig = {
   name: "wait_and_resume",
-
   prompt: async (context: ZapvolContext) => {
     if (!context.toolDeps.waitAndResume) return "";
     return WAIT_AND_RESUME_INSTRUCTIONS;
   },
-
   createTools: async (context: ZapvolContext) => {
     if (!context.toolDeps.waitAndResume) return {};
     const waitAndResume = context.toolDeps.waitAndResume;
