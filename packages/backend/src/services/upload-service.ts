@@ -10,6 +10,11 @@ export interface UploadResult {
   filename: string;
 }
 
+/**
+ * General/public upload service (R2-backed) — agent avatars and similar assets
+ * that need a durable public URL. Task/chat attachments do NOT use this; they go
+ * through `createAttachmentService` (sandbox-staged, no R2).
+ */
 export function createUploadService(repo: UploadRepository, storage: FileStorage, log: Logger = noopLogger) {
   return {
     async upload(userId: string, file: File, options?: { prefix?: string }): Promise<UploadResult> {

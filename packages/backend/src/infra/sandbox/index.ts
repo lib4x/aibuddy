@@ -24,6 +24,7 @@ export {
   getNodeWorkspace,
   getNodeSkillsDir,
   getMemoryWorkspace,
+  getUploadStagingDir,
   getE2BWorkspace,
   getE2BSkillsDir,
   getDaytonaWorkspace,

@@ -24,8 +24,8 @@ const uploadService = createUploadService(
 const UPLOAD_DIR = join(process.cwd(), "uploads");
 
 // POST /api/upload — multipart file upload (auth required)
+// 通用/公开上传(agent 头像等),返回持久 URL。任务/聊天附件走 /api/attachments。
 // h() 的 handler 只拿 ctx,拿不到 c.req.formData(),所以走 requireAuth 中间件 + 裸 c。
-// auth + RequestContext + 错误兜底都在 requireAuth / globalErrorHandler 里,这里只剩业务。
 app.post("/", requireAuth, async (c) => {
   const user = c.get("user");
   const formData = await c.req.formData();

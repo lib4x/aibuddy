@@ -160,6 +160,32 @@ type UIToolsPlaceholder = UITools;
 export type ZapvolMessagePart = UIMessagePart<DataParts, UIToolsPlaceholder>;
 
 /**
+ * Path 型 file part —— 沙箱上传的附件。
+ *
+ * 标准 AI SDK `FileUIPart` 用 `url`（data/blob URL）承载字节；Zapvol 的附件在 compose 时
+ * 已 staged 到沙箱，part 只带 workspace-relative `path`（+ `uploadId` 供 run-start
+ * `seedUploadsIntoSandbox` 定位 staged 字节）。run 时 `sanitizeFileParts` 把它内联成 text
+ * 引用喂给模型；字节经 seeding 落沙箱，agent 用 `read_file` 按需读取。
+ *
+ * 这是项目对标准 `UIMessagePart` 联合的扩展，无法用标准类型精确表示 —— 故在此显式声明，
+ * 让落库 / 转换 / 校验各处共用同一事实来源，而不是各自 `as any`。
+ */
+export const zapvolFilePartSchema = z.object({
+  type: z.literal("file"),
+  path: z.string(),
+  filename: z.string().optional(),
+  mediaType: z.string().optional(),
+  uploadId: z.string().optional(),
+});
+
+export type ZapvolFilePart = z.infer<typeof zapvolFilePartSchema>;
+
+/** 是否为 path 型 file part（沙箱上传），区别于标准 url 型 `FileUIPart`。 */
+export function isPathFilePart(part: { type?: string }): part is ZapvolFilePart {
+  return part.type === "file" && typeof (part as { path?: unknown }).path === "string";
+}
+
+/**
  * Zapvol 应用的完整消息类型
  *
  * 基于 UIMessage 扩展，按 role 关联对应的 Metadata 类型。

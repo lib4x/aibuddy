@@ -39,10 +39,25 @@ export function getNodeSkillsDir(): string {
  * Path: {sandbox-base}/.memory/{sanitized-userId}/
  */
 export function getMemoryWorkspace(userId: string): string {
+  return path.join(getNodeSandboxBase(), ".memory", String(userId).replace(/[/\\]/g, "-"));
+}
+
+/**
+ * Upload staging dir: per-user holding area for task/chat attachments uploaded
+ * BEFORE a task (and thus its sandbox) exists. Files land here at upload time
+ * (`/api/upload`), then `seedUploadsIntoSandbox` copies the referenced ones into
+ * the task's sandbox at run start so `read_file` can reach them. Not the sandbox
+ * itself — durable across runs, keyed by uploadId; serves UI preview too.
+ * Path: {sandbox-base}/.uploads/{sanitized-userId}/
+ */
+export function getUploadStagingDir(userId: string): string {
+  return path.join(getNodeSandboxBase(), ".uploads", String(userId).replace(/[/\\]/g, "-"));
+}
+
+/** Shared base-dir resolution for node-local sandbox-adjacent dirs (memory, uploads). */
+function getNodeSandboxBase(): string {
   const raw = process.env.NODE_SANDBOX_WORKSPACE?.trim();
-  const base =
-    raw && path.isAbsolute(raw) ? path.normalize(raw) : path.join(os.homedir(), raw || NODE_DEFAULT_WORKSPACE);
-  return path.join(base, ".memory", String(userId).replace(/[/\\]/g, "-"));
+  return raw && path.isAbsolute(raw) ? path.normalize(raw) : path.join(os.homedir(), raw || NODE_DEFAULT_WORKSPACE);
 }
 
 // ============================================================================

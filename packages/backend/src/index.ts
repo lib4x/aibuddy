@@ -58,6 +58,7 @@ export type {
   CardPositionUpdate,
 } from "./repositories/kanban-repository";
 export type { CompactionRepository } from "./repositories/compaction-repository";
+export type { TaskBudgetRepository, TaskBudgetWrite } from "./repositories/task-budget-repository";
 export type { CompactionJobRepository } from "./repositories/compaction-job-repository";
 export type {
   ToolCompactionRepository,
@@ -109,12 +110,20 @@ export {
   getNodeWorkspace,
   getNodeSkillsDir,
   getMemoryWorkspace,
+  getUploadStagingDir,
   getE2BWorkspace,
   getE2BSkillsDir,
   getDaytonaWorkspace,
   getDaytonaSkillsDir,
   createScopedSandbox,
 } from "./infra/sandbox";
+export {
+  createLocalUploadStaging,
+  sandboxUploadPath,
+  seedUploadsIntoSandbox,
+  type UploadStaging,
+  type StagingRef,
+} from "./infra/upload-staging";
 export type {
   ISandbox,
   SandboxType,
@@ -179,6 +188,7 @@ export { createCreditService, type CreditService } from "./services/credit-servi
 export { createSkillService, type SkillService } from "./services/skill-service";
 export { createAgentPromptService, type AgentPromptService } from "./services/agent/agent-prompt";
 export { createUploadService, type UploadService, type UploadResult } from "./services/upload-service";
+export { createAttachmentService, type AttachmentService, type AttachmentResult } from "./services/attachment-service";
 export { createTitleService, type TitleService } from "./services/title-service";
 export { createTeamCoordinator, type TeamCoordinator } from "./services/team/team-coordinator";
 export {

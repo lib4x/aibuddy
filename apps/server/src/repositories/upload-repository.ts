@@ -19,7 +19,7 @@ export function createUploadRepository(db: Database): UploadRepository {
           sizeBytes: data.sizeBytes,
           url: data.url,
           storageType: data.storageType,
-          bucket: data.bucket,
+          bucket: data.bucket ?? null,
         })
         .returning();
 

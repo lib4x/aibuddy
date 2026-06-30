@@ -29,12 +29,14 @@ export interface WsSendMessage {
   content: string;
   /** Optional: target a specific agent in a group chat */
   agentId?: string;
-  /** File attachments — uploaded via /api/upload before send. Each entry
-   *  carries the sandbox `path` returned by the upload endpoint. */
+  /** File attachments — staged via /api/attachments before send. Each entry
+   *  carries the sandbox `path` + `uploadId` returned by the endpoint; the
+   *  uploadId lets the run-start seed locate the staged bytes. */
   files?: Array<{
     path: string;
     filename?: string;
     mediaType?: string;
+    uploadId?: string;
   }>;
 }
 
