@@ -63,6 +63,7 @@ import { cn, formatBytes, getToolStatus, humanDelay, truncate } from "@/lib/util
 import { buildVerbWithTarget } from "@/components/ai-elements/tool-compact-row";
 import { AskUserQuestionFormPanel, AskUserQuestionInlineComponent } from "@/tools/components/ask-user-question";
 import { CompleteInlineComponent } from "@/tools/components/complete";
+import { CompleteArtifactPanel } from "@/tools/components/complete-panel";
 import { ConfirmInlineComponent, ConfirmInputControl } from "@/tools/components/confirm";
 import { DraftScheduleInlineComponent } from "@/tools/components/draft-schedule";
 import { SearchCompaniesComponent } from "@/tools/components/exa-company-search";
@@ -147,6 +148,11 @@ export interface ClientToolConfig {
   name: string;
   icon: ComponentType<{ className?: string }>;
   /**
+   * Panel 模式下工具自己在 header 槽位渲染身份图标(如 complete 的 file-type 图标),
+   * 此时 Workspace 不再画通用的 tool 图标 chip —— 否则两个图标并排显得重复。
+   */
+  panelOwnsHeaderIcon?: boolean;
+  /**
    * Tier — drives chat-side rendering:
    *   T1 — single row, read-only zero-payload (memory, browser, list)
    *   T2 — row collapsed + inline panel expanded (fs / exec / search / task)
@@ -210,13 +216,20 @@ export const clientToolConfigs: Record<string, ClientToolConfig> = {
     expand: "none",
     component: WriteTodosComponent,
   },
+  // complete — 交付物卡片。inline 卡(CompleteInlineComponent)在聊天流里展示
+  // summary + 产物 chip;`expand: "panel"` 让卡片可点击(message-part 的 panel-expand
+  // 包装整卡 → setActiveToolCallId),在 workspace 右栏用 CompleteArtifactPanel
+  // 预览交付物(当前 md 走 Streamdown 富文本,其余回退下载)。
   complete: {
     name: "complete",
     icon: Flag,
     tier: "T3",
     family: "flow",
-    expand: "none",
+    expand: "panel",
+    // 文件预览面板自带 file-type 图标(ToolHeaderFile),Workspace 不再画通用 chip。
+    panelOwnsHeaderIcon: true,
     component: CompleteInlineComponent,
+    panelComponent: CompleteArtifactPanel,
   },
   confirm: {
     name: "confirm",

@@ -1,4 +1,5 @@
 import type {
+  ArtifactContent,
   CreateTaskData,
   CreateTaskInput,
   MessageData,
@@ -22,4 +23,7 @@ export interface TaskClient {
   getMessages(id: string, options?: { limit?: number; afterSequence?: number }): Promise<TaskMessagesResult>;
   abort(id: string): Promise<void>;
   stream(id: string, content: string): Promise<{ status: string; sequenceNumber: number }>;
+  /** Read a `complete` deliverable's text content for panel preview (md / txt / code).
+   *  Binary artifacts are not readable here — download them instead. */
+  readArtifact(id: string, path: string): Promise<ArtifactContent>;
 }

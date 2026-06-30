@@ -24,6 +24,21 @@ export function useTask(id: string) {
   });
 }
 
+/**
+ * Read a `complete` deliverable's text content for panel preview. Enabled only
+ * when both taskId + path are present (the panel passes path=null when no md
+ * artifact is selected). Content is immutable once delivered, so cache long.
+ */
+export function useArtifactContent(taskId: string | undefined, path: string | null) {
+  const task = useTaskClient();
+  return useQuery({
+    queryKey: ["task", "artifact", taskId, path],
+    queryFn: () => task.readArtifact(taskId!, path!),
+    enabled: !!taskId && !!path,
+    staleTime: Infinity,
+  });
+}
+
 export function useTaskMessages(id: string, options?: { limit?: number; afterSequence?: number }) {
   const task = useTaskClient();
   return useQuery({

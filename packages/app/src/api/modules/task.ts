@@ -1,4 +1,5 @@
 import type {
+  ArtifactContent,
   CreateTaskData,
   CreateTaskInput,
   MessageData,
@@ -49,5 +50,8 @@ export function createTaskModule(request: RequestFn) {
         method: "POST",
         body: JSON.stringify({ content }),
       }),
+
+    readArtifact: (id: string, path: string) =>
+      request<ArtifactContent>(`/api/tasks/${id}/artifact-content?path=${encodeURIComponent(path)}`),
   };
 }

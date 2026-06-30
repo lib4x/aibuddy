@@ -20,6 +20,7 @@ const ALLOWED_INVOKE = [
   "task:getMessages",
   "task:abort",
   "task:stream",
+  "task:readArtifact",
   // Chat
   "chat:list",
   "chat:get",

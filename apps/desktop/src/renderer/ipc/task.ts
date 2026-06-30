@@ -10,5 +10,6 @@ export function createTaskClient(): TaskClient {
     getMessages: (id, options) => window.electron.invoke("task:getMessages", id, options),
     abort: (id) => window.electron.invoke("task:abort", id),
     stream: (id, content) => window.electron.invoke("task:stream", id, content),
+    readArtifact: (id, path) => window.electron.invoke("task:readArtifact", id, path),
   };
 }

@@ -2,6 +2,7 @@
 
 import { useCallback, useMemo, useState } from "react";
 import { Download, Package } from "lucide-react";
+import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 
 import type { ToolInlineComponentProps } from "@zapvol/common";
@@ -12,7 +13,7 @@ import type { AttachmentData } from "@/components/ai-elements/attachments";
 import { Attachment, AttachmentInfo, AttachmentPreview, Attachments } from "@/components/ai-elements/attachments";
 import { Shimmer } from "@/components/ai-elements/shimmer";
 import { getPartErrorText } from "@/components/ai-elements/tool-view";
-import { getAuthToken } from "@/api/auth-token";
+import { artifactBasename, downloadArtifact, formatArtifactSize } from "@/tools/components/artifact-utils";
 
 const EXT_MEDIA_TYPE_MAP: Record<string, string> = {
   // 图片
@@ -64,36 +65,6 @@ function toAttachment(path: string, index: number): AttachmentData {
     mediaType: (ext && EXT_MEDIA_TYPE_MAP[ext]) || "application/octet-stream",
     filename,
   };
-}
-
-/** 将字节数格式化为可读大小 */
-function formatFileSize(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-}
-
-/**
- * 从沙箱路径下载文件：请求任务 artifact 接口并触发浏览器下载
- */
-async function downloadArtifact(taskId: string, path: string, filename: string): Promise<void> {
-  const url = `/api/tasks/${taskId}/artifact?path=${encodeURIComponent(path)}`;
-  const token = getAuthToken();
-  const headers: Record<string, string> = {};
-  if (token) headers["Authorization"] = `Bearer ${token}`;
-
-  const response = await fetch(url, { headers });
-  if (!response.ok) {
-    const message = response.status === 404 ? "文件不存在或无权访问" : "下载失败";
-    throw new Error(message);
-  }
-
-  const blob = await response.blob();
-  const a = document.createElement("a");
-  a.href = URL.createObjectURL(blob);
-  a.download = filename;
-  a.click();
-  URL.revokeObjectURL(a.href);
 }
 
 /**
@@ -154,6 +125,7 @@ const CompleteErrorComponent = ({ error }: { error?: string }) => {
  * - paths：input 阶段始终骨架态，output-available 后用完整 artifact 元数据渲染
  */
 export const CompleteInlineComponent = ({ part }: ToolInlineComponentProps) => {
+  const { t } = useTranslation("task");
   const input = useMemo(() => {
     if (part.input) return part.input as CompleteInput;
 
@@ -176,19 +148,16 @@ export const CompleteInlineComponent = ({ part }: ToolInlineComponentProps) => {
   const handleDownload = useCallback(
     async (path: string) => {
       if (!output?.taskId) return;
-      const segments = path.replace(/\\/g, "/").split("/").filter(Boolean);
-      const filename = segments[segments.length - 1] || path;
       setDownloadingPath(path);
       try {
-        await downloadArtifact(output.taskId, path, filename);
-      } catch (err) {
-        const msg = err instanceof Error ? err.message : "下载失败";
-        toast.error(msg);
+        await downloadArtifact(output.taskId, path, artifactBasename(path));
+      } catch {
+        toast.error(t("workspace.artifact.downloadFailed"));
       } finally {
         setDownloadingPath(null);
       }
     },
-    [output?.taskId],
+    [output?.taskId, t],
   );
 
   // 错误状态 — 早返回
@@ -232,25 +201,24 @@ export const CompleteInlineComponent = ({ part }: ToolInlineComponentProps) => {
               {(output.artifacts ?? []).map((artifact, index) => {
                 const attachmentData = toAttachment(artifact.path, index);
                 return (
+                  // 整张 complete 卡片由 message-part 的 panel-expand 包装成可点击
+                  // (点击打开 workspace 预览面板),所以 chip 本体不再自带 onClick;
+                  // 下载是悬停出现的次级动作,stopPropagation 避免连带打开面板。
                   <Attachment
                     key={index}
                     data={attachmentData}
                     className={cn(
-                      "group/artifact relative cursor-pointer overflow-hidden rounded-lg border transition-all duration-200",
-                      "border-border/60 bg-muted/30 hover:bg-accent/60 active:bg-accent/80",
+                      "group/artifact relative overflow-hidden rounded-lg border transition-all duration-200",
+                      "border-border/60 bg-muted/30 hover:bg-accent/60",
                       "flex min-h-[40px] items-center gap-2.5 px-2.5 py-2",
-                      downloadingPath === artifact.path && "pointer-events-none opacity-70",
+                      downloadingPath === artifact.path && "opacity-70",
                     )}
-                    onClick={() => {
-                      if (downloadingPath === artifact.path) return;
-                      void handleDownload(artifact.path);
-                    }}
                   >
                     <AttachmentPreview className="[&>svg]:text-muted-foreground! size-4 shrink-0 bg-transparent!" />
                     <div className="flex min-w-0 flex-1 flex-col gap-0.5">
                       <AttachmentInfo showMediaType={false} className="text-xs leading-tight font-medium" />
                       <span className="text-muted-foreground text-2xs leading-tight">
-                        {formatFileSize(artifact.size)}
+                        {formatArtifactSize(artifact.size)}
                         {artifact.modifiedAt != null && (
                           <>
                             {" · "}
@@ -262,9 +230,19 @@ export const CompleteInlineComponent = ({ part }: ToolInlineComponentProps) => {
                         )}
                       </span>
                     </div>
-                    <div className="pointer-events-none flex shrink-0 translate-x-1 items-center opacity-0 transition-all duration-200 group-hover/artifact:translate-x-0 group-hover/artifact:opacity-60">
+                    <button
+                      type="button"
+                      aria-label={t("workspace.artifact.download")}
+                      disabled={downloadingPath === artifact.path}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        if (downloadingPath === artifact.path) return;
+                        void handleDownload(artifact.path);
+                      }}
+                      className="text-muted-foreground hover:text-foreground flex shrink-0 translate-x-1 cursor-pointer items-center opacity-0 transition-all duration-200 group-hover/artifact:translate-x-0 group-hover/artifact:opacity-70"
+                    >
                       <Download className="size-3.5" />
-                    </div>
+                    </button>
                   </Attachment>
                 );
               })}

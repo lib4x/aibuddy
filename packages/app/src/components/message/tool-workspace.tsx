@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 import type { ToolComponentProps, ToolEntry, ZapvolMessage } from "@zapvol/common";
 import { extractToolName } from "@zapvol/common/ai/utils";
 
+import { cn } from "@/lib/utils";
 import { ToolViewProvider, ToolWorkspaceProvider } from "@/components/ai-elements/tool-view";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { resolveLivePart } from "@/hooks/use-tool-panel-entries";
@@ -79,6 +80,9 @@ export function ToolWorkspace({
 
   const ToolComponent = toolConfig?.panelComponent;
   const ToolIcon = toolConfig?.icon ?? Clock;
+  // 工具自己在 header 槽位渲染身份图标(如 complete 的 file-type 图标)时,
+  // 不再画通用 chip,避免两个图标并排重复。
+  const ownsHeaderIcon = toolConfig?.panelOwnsHeaderIcon ?? false;
 
   const handleClose = useCallback(() => setActiveToolCallId(null), [setActiveToolCallId]);
 
@@ -96,15 +100,22 @@ export function ToolWorkspace({
           没有 chip / pill / block 包裹,跟 portal content 形成扁平视觉系统。
           h-workspace-header 见 tailwind-theme.css 中的令牌定义,自动跟随 spacing scale。 */}
       <div className="border-border/40 h-workspace-header flex shrink-0 items-center justify-between gap-2 border-b pr-2 pl-5">
-        <div className="bg-background border-border/30 flex h-8 min-w-0 flex-1 items-center gap-2 rounded-lg border pr-3 pl-1.5">
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <span className="text-muted-foreground hover:text-foreground bg-muted/60 hover:bg-muted flex size-6 shrink-0 cursor-help items-center justify-center rounded-full transition-colors">
-                <ToolIcon className="size-4" />
-              </span>
-            </TooltipTrigger>
-            <TooltipContent>{toolConfig?.name ?? toolName ?? t("workspace.processing")}</TooltipContent>
-          </Tooltip>
+        <div
+          className={cn(
+            "bg-background border-border/30 flex h-8 min-w-0 flex-1 items-center gap-2 rounded-lg border pr-3",
+            ownsHeaderIcon ? "pl-3" : "pl-1.5",
+          )}
+        >
+          {!ownsHeaderIcon && (
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <span className="text-muted-foreground hover:text-foreground bg-muted/60 hover:bg-muted flex size-6 shrink-0 cursor-help items-center justify-center rounded-full transition-colors">
+                  <ToolIcon className="size-4" />
+                </span>
+              </TooltipTrigger>
+              <TooltipContent>{toolConfig?.name ?? toolName ?? t("workspace.processing")}</TooltipContent>
+            </Tooltip>
+          )}
           {/* Per-tool primary slot — ToolHeaderPath / ToolHeaderSearch / ToolHeaderCommand / ToolHeaderAgent 全部裸文本 */}
           <div ref={setHeaderSlotEl} className="flex min-w-0 flex-1 items-center gap-2" />
           {/* Fallback when tool didn't project anything: show its name so header isn't lonely */}
