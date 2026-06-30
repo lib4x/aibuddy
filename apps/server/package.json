@@ -14,7 +14,8 @@
     "db:reset": "tsx scripts/db-reset.ts",
     "db:setup": "pnpm db:push && pnpm db:seed",
     "worker": "tsx src/worker.ts",
-    "worker:dev": "tsx watch src/worker.ts"
+    "worker:dev": "tsx watch src/worker.ts",
+    "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.scripts.json"
   },
   "dependencies": {
     "@ai-sdk/mcp": "^1.0.30",

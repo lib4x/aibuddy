@@ -675,9 +675,6 @@ importers:
       gray-matter:
         specifier: ^4.0.3
         version: 4.0.3
-      js-tiktoken:
-        specifier: ^1.0.21
-        version: 1.0.21
       zod:
         specifier: ^4.0.0
         version: 4.4.3
