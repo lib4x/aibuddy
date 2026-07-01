@@ -282,10 +282,9 @@ export function TeamCreateInline({ part }: ToolComponentProps<TeamCreateOutput>)
         }}
       >
         {/* roster 成组卡片:跟 read_file/write_file 的 OutputCell 同一套 chrome
-            (bg-background + border + rounded-md)—— 靠边框区分,所有可展开工具 body
-            一致。p-1 给圆角行 pill 在卡片内留一圈边;hover 的 bg-accent/40 在
-            bg-background 上对比清晰。 */}
-        <div className="border-border bg-background rounded-md border p-1">
+            (surface-elevated + rounded-lg,随 card-skin 二选一显 border/shadow,透明 body)
+            —— 所有可展开工具 body 一致。p-1 给圆角行 pill 在卡片内留一圈边。 */}
+        <div className="surface-elevated overflow-hidden rounded-lg p-1">
           {isPending ? (
             // Spawning roster — the planning view. No runtime data yet, so the
             // cards lean on the declared plan: role icon + agentType chip + task

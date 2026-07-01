@@ -42,6 +42,9 @@ interface CollapsibleToolLineProps {
    * 表达状态的工具才染色。
    */
   iconColor?: string;
+  /** 可选:done 态下 secondary 值的颜色类(如 shell 非零退出码 → text-warning)。
+   *  把状态信号落在 secondary 文字上,icon 保持中性身份色。 */
+  secondaryColor?: string;
   /** 富结果 body:逐条结果项 / skeleton / 空态 / 错误态,由调用方按 state 渲染 */
   children: ReactNode;
   /**
@@ -71,6 +74,7 @@ export function CollapsibleToolLine({
   primary,
   secondary,
   iconColor,
+  secondaryColor,
   children,
   scrollBody = true,
   bodyClassName = "mt-1.5",
@@ -104,6 +108,7 @@ export function CollapsibleToolLine({
           primary={primary}
           secondary={secondary}
           iconColor={iconColor}
+          secondaryColor={secondaryColor}
           isExpanded={open}
           borderless
         />

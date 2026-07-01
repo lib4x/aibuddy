@@ -153,7 +153,7 @@ export const FsLsComponent = ({ part }: ToolComponentProps<FsLsOutput>) => {
                 <span>{t("tools.fs.ls.colSize")}</span>
               </div>
             )}
-            <FileTree className="border-0">
+            <FileTree className="border-0 bg-transparent font-sans">
               {tree
                 ? renderTree(tree)
                 : data.entries
