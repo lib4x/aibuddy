@@ -16,11 +16,7 @@
     "breadcrumbToolkit": "Toolkit",
     "description": "Add your own API keys to use models directly. No credits will be consumed.",
     "availableProviders": "Available Providers",
-    "clickToConfigure": "Click to configure",
     "noProvidersAvailable": "No providers available.",
-    "openaiCompatible": "OpenAI-compatible provider",
-    "gatewayProvider": "Unified gateway — access Anthropic, OpenAI, and more with one key",
-    "enterKeyToStart": "Enter your API key to get started",
     "addModelTitle": "Add Model",
     "addModelDescription": "Enter the model ID as specified by the provider.",
     "editModelTitle": "Edit Model",
@@ -60,10 +56,27 @@
     "usdPerMillion": "USD per 1M tokens",
     "addModel": "Add Model"
   },
+  "providerDescriptions": {
+    "_fallback": "Add your API key to use this provider.",
+    "ai-gateway": "Unified gateway — reach Anthropic, OpenAI, and more with one key.",
+    "anthropic": "Claude models — strong reasoning, long context, agentic tool use.",
+    "openai": "GPT and o-series models — broad capabilities and tooling.",
+    "xai": "Grok models from xAI, with real-time knowledge.",
+    "deepseek": "DeepSeek V and R series — high performance at low cost.",
+    "minimax": "MiniMax — long-context and multimodal models.",
+    "moonshotai": "Moonshot Kimi — ultra-long context models.",
+    "doubao": "ByteDance Doubao models, served via Volcengine Ark."
+  },
   "providerCard": {
     "models": "Models",
     "add": "Add",
-    "addModelForProvider": "Add a model for this provider"
+    "addModelForProvider": "Add a model for this provider",
+    "enabled": "Enabled",
+    "disabled": "Disabled",
+    "colModel": "Model",
+    "colContext": "Context",
+    "colMaxOut": "Max out",
+    "colPrice": "$/1M"
   },
   "mcp": {
     "title": "MCP Servers",

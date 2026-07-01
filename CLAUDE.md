@@ -175,6 +175,7 @@ Full rule, reference projects, and anti-patterns: [`.claude/rules/readme.md`](.c
 - **NEVER** put infrastructure logic (encryption, file storage, OAuth) in repositories — use infra interfaces
 - **NEVER** call `ok()`/`err()` manually in route handlers — handled by `h()` and `globalErrorHandler`
 - **NEVER** use `as any` or explicit `any` type — find the correct type or use `unknown` with type narrowing
+- **NEVER** use `!!` for boolean coercion — use `Boolean(x)`, or `x ?? false` when defaulting an optional (`!!map.get(k)?.flag` → `map.get(k)?.flag ?? false`); `!!` hides intent
 - **NEVER** pick a function name whose verb hides what the function actually does — `resolveXxx` is reserved for
   canonical dereference; for fetching / construction / selection / mapping use the matching verb from
   [Function Verb Choice](#function-verb-choice--names-must-speak-the-real-action) below

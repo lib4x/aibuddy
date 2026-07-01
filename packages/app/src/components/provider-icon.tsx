@@ -2,7 +2,7 @@
  * Provider brand icon — renders logo from models.dev with tinted background.
  */
 
-import { getProviderBrand } from "@zapvol/common";
+import { getProviderBrand, getProviderLogoSlug } from "@zapvol/common";
 
 import { cn } from "@/lib/utils";
 
@@ -29,7 +29,7 @@ export function ProviderIcon({ provider, size = "default", className }: Provider
       <img
         alt={`${provider} logo`}
         className={cn(config.img, "dark:invert")}
-        src={`https://models.dev/logos/${provider}.svg`}
+        src={`https://models.dev/logos/${getProviderLogoSlug(provider)}.svg`}
       />
     </div>
   );

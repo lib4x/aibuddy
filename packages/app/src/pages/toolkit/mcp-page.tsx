@@ -177,7 +177,7 @@ export function McpPanel({ mode = "user" }: { mode?: "admin" | "user" }) {
     return (
       <ScrollArea className="h-full w-full">
         <div className="px-8 py-10">
-          <div className="mx-auto w-full max-w-3xl">
+          <div className="mx-auto w-full max-w-4xl">
             <McpAddServerForm
               editingServer={editingServer}
               readOnly={editingServer?.scope === "system"}

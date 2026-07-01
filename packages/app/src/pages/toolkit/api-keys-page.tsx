@@ -67,19 +67,28 @@ export function ApiKeysPage() {
       <NavPanelHeader
         left={
           <PageBreadcrumb
-            items={[{ label: t("apiKeys.breadcrumbToolkit"), href: "/toolkit/skills" }, { label: t("apiKeys.title") }]}
+            items={[
+              { label: t("apiKeys.breadcrumbToolkit"), href: "/toolkit/skills" },
+              // When drilled into a provider, "API Keys" becomes the way back to the overview.
+              selectedProvider
+                ? { label: t("apiKeys.title"), onClick: () => setActiveProvider(null) }
+                : { label: t("apiKeys.title") },
+              ...(selectedProvider ? [{ label: selectedProvider.name }] : []),
+            ]}
           />
         }
       />
       <ScrollArea className="flex-1">
         <div className="px-8 py-6">
-          <div className="mx-auto w-full max-w-3xl">
-            <div>
-              <h2 className="text-xl font-bold">{t("apiKeys.title")}</h2>
-              <p className="text-muted-foreground mt-1 text-sm">{t("apiKeys.description")}</p>
-            </div>
+          <div className="mx-auto w-full max-w-4xl">
+            {!selectedProvider && (
+              <div>
+                <h2 className="text-xl font-bold">{t("apiKeys.title")}</h2>
+                <p className="text-muted-foreground mt-1 text-sm">{t("apiKeys.description")}</p>
+              </div>
+            )}
 
-            <div className="mt-6">
+            <div className={selectedProvider ? undefined : "mt-6"}>
               {isLoading ? (
                 <div className="flex h-40 items-center justify-center">
                   <Loader2 className="text-muted-foreground size-6 animate-spin" />
@@ -303,7 +312,7 @@ function ConfiguredProviderSummary({
   const { t } = useTranslation("toolkit");
 
   return (
-    <div className="border-border hover:border-foreground/15 bg-card group rounded-lg border transition-colors">
+    <div className="surface-elevated bg-card group hover:bg-muted/20 rounded-lg transition-colors">
       <div
         role="button"
         tabIndex={0}
@@ -319,7 +328,7 @@ function ConfiguredProviderSummary({
         <ProviderIcon provider={provider.id} />
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2">
-            <span className="truncate text-sm font-medium">{provider.name}</span>
+            <span className="font-prose truncate text-sm font-medium">{provider.name}</span>
             <span
               className={cn(
                 "size-1.5 shrink-0 rounded-full",
@@ -327,6 +336,7 @@ function ConfiguredProviderSummary({
               )}
             />
           </div>
+          <p className="text-muted-foreground mt-0.5 truncate text-xs">{t(`providerDescriptions.${provider.id}`, { defaultValue: t("providerDescriptions._fallback") })}</p>
           <p className="text-muted-foreground mt-0.5 truncate font-mono text-xs">{apiKey.maskedKey}</p>
         </div>
         <div onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
@@ -359,18 +369,12 @@ function UnconfiguredProviderSummary({ provider, onSelect }: { provider: Provide
   return (
     <button
       onClick={onSelect}
-      className="border-border hover:border-foreground/15 hover:bg-muted/30 flex items-center gap-3 rounded-lg border px-4 py-3 text-left transition-colors"
+      className="surface-elevated hover:bg-muted/30 flex items-center gap-3 rounded-lg px-4 py-3 text-left transition-colors"
     >
       <ProviderIcon provider={provider.id} />
       <div className="min-w-0 flex-1">
-        <p className="truncate text-sm font-medium">{provider.name}</p>
-        <p className="text-muted-foreground truncate text-xs">
-          {provider.compatMode === "openai-compatible"
-            ? t("apiKeys.openaiCompatible")
-            : provider.compatMode === "gateway"
-              ? t("apiKeys.gatewayProvider")
-              : t("apiKeys.clickToConfigure")}
-        </p>
+        <p className="font-prose truncate text-sm font-medium">{provider.name}</p>
+        <p className="text-muted-foreground truncate text-xs">{t(`providerDescriptions.${provider.id}`, { defaultValue: t("providerDescriptions._fallback") })}</p>
       </div>
     </button>
   );
@@ -421,18 +425,12 @@ function ProviderTab({
   }
 
   return (
-    <div className="border-border rounded-xl border p-6">
+    <div className="surface-elevated rounded-xl p-6">
       <div className="mb-5 flex items-center gap-3">
         <ProviderIcon provider={provider.id} size="lg" />
         <div>
-          <h3 className="text-sm font-semibold">{provider.name}</h3>
-          <p className="text-muted-foreground text-xs">
-            {provider.compatMode === "openai-compatible"
-              ? t("apiKeys.openaiCompatible")
-              : provider.compatMode === "gateway"
-                ? t("apiKeys.gatewayProvider")
-                : t("apiKeys.enterKeyToStart")}
-          </p>
+          <h3 className="font-prose text-sm font-semibold">{provider.name}</h3>
+          <p className="text-muted-foreground text-xs">{t(`providerDescriptions.${provider.id}`, { defaultValue: t("providerDescriptions._fallback") })}</p>
         </div>
       </div>
 
