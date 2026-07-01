@@ -67,7 +67,7 @@ export function buildDesktopScheduleSubsystem(
     log,
   });
 
-  const service = createScheduleService(repo, scheduler, log);
+  const service = createScheduleService(repo, scheduler);
 
   fireHandler = createScheduleFireHandler({
     repo,

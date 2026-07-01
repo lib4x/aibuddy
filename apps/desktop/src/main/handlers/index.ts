@@ -129,7 +129,7 @@ export function registerAllHandlers(db: DesktopDatabase, getWindow: () => Browse
   registerSalesHooks(kanbanHooks, { log, taskService });
   registerHrHooks(kanbanHooks, { log, taskService });
   const kanbanService = createKanbanService(kanbanRepo, kanbanHooks);
-  const agentConfigService = createAgentConfigService(modelService, agentService, createNoOpMcpToolProvider(), log);
+  const agentConfigService = createAgentConfigService(modelService, agentService, createNoOpMcpToolProvider());
 
   // Browser Extension bridge — local WS server on loopback, pairing-token authenticated.
   // Pool creation is sync; ws-server listen + pairing token read are async and run in background.

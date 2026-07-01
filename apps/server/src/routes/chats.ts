@@ -12,7 +12,6 @@ import {
 import { createChatService, createPreferenceService, type NudgeScheduler } from "@zapvol/backend";
 
 import { h } from "@/lib/h";
-import { createLogger } from "@/lib/logger";
 import type { AppEnv } from "@/lib/types";
 import { db } from "@/db";
 import { createChatRepository } from "@/repositories/chat-repository";
@@ -25,7 +24,7 @@ export interface ChatsRouteDeps {
 
 export function createChatsRoute(deps: ChatsRouteDeps) {
   const app = new Hono<AppEnv>();
-  const chatService = createChatService(createChatRepository(db), createLogger("chat"), {
+  const chatService = createChatService(createChatRepository(db), {
     nudgeScheduler: deps.nudgeScheduler,
   });
   const preferenceService = createPreferenceService(createPreferenceRepository(db));

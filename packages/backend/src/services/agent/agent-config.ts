@@ -17,8 +17,7 @@ import type { AgentRunConfig, ReasoningEffort, SubagentDefinition } from "../../
 import { DEFAULT_COMPACTION_CONTEXT_WINDOW } from "../../agent/compaction/config";
 import { BUILT_IN_SUBAGENT_TYPES, createBuiltInSubagents, internalOnlyToolsForMainAgent } from "../../agent/subagents";
 import type { McpToolProvider } from "../../infra/mcp-tool-provider";
-import type { Logger } from "../../logger";
-import { noopLogger } from "../../logger";
+import { getLogger } from "../../logger";
 import type { ModelService } from "../model-service";
 import type { AgentService } from "./agent-service";
 
@@ -66,11 +65,12 @@ function resolveCompactionModel(tierCfg: {
   };
 }
 
+const log = getLogger("agent-config-service");
+
 export function createAgentConfigService(
   modelService: ModelService,
   agentService: AgentService,
   mcpToolProvider: McpToolProvider,
-  log: Logger = noopLogger,
 ) {
   return {
     async buildAgentConfig(

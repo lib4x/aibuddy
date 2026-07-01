@@ -157,18 +157,12 @@ export function createTaskOrchestrator(db: Database, jobQueue: JobQueue) {
   const apiKeyService = createApiKeyService(createApiKeyRepository(db), createPlaintextKeyEncryption());
   const kanbanService = createKanbanService(createKanbanRepository(db));
   const modelService = createModelService(createModelRepository(db), apiKeyService);
-  const mcpService = createMcpService(
-    createMcpRepository(db),
-    createServerOAuthTokenRefresher(),
-    injectCredentials,
-    log,
-  );
+  const mcpService = createMcpService(createMcpRepository(db), createServerOAuthTokenRefresher(), injectCredentials);
   const resourceRepo = createResourceRepository(db);
   const agentConfigService = createAgentConfigService(
     modelService,
     agentService,
     createServerMcpToolProvider(mcpService),
-    log,
   );
 
   // ── Private helpers ──

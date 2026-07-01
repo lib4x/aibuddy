@@ -82,24 +82,18 @@ export interface ChatExecutionServiceDeps {
 }
 
 export function createChatExecutionService(deps: ChatExecutionServiceDeps = { nudgeScheduler: null }) {
-  const chatService = createChatService(createChatRepository(db), log, { nudgeScheduler: deps.nudgeScheduler });
+  const chatService = createChatService(createChatRepository(db), { nudgeScheduler: deps.nudgeScheduler });
   const preferenceService = createPreferenceService(createPreferenceRepository(db));
   const creditService = createCreditService(createCreditRepository(db));
   const apiKeyService = createApiKeyService(createApiKeyRepository(db), createPlaintextKeyEncryption());
   const kanbanService = createKanbanService(createKanbanRepository(db));
   const modelService = createModelService(createModelRepository(db), apiKeyService);
-  const mcpService = createMcpService(
-    createMcpRepository(db),
-    createServerOAuthTokenRefresher(),
-    injectCredentials,
-    log,
-  );
+  const mcpService = createMcpService(createMcpRepository(db), createServerOAuthTokenRefresher(), injectCredentials);
   const agentService = createAgentService(createAgentRepository(db));
   const agentConfigService = createAgentConfigService(
     modelService,
     agentService,
     createServerMcpToolProvider(mcpService),
-    log,
   );
 
   /**

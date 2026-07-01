@@ -104,7 +104,7 @@ describe("createContinuation guardrails", () => {
   it("custom guardrails override defaults", async () => {
     // With totalCap = 2, just 2 existing continuations should reject.
     const repo = makeRepoWithCount((options) => (options?.sinceMs == null ? 2 : 0));
-    const service = createScheduleService(repo, makeScheduler(), undefined, {
+    const service = createScheduleService(repo, makeScheduler(), {
       totalCap: 2,
       rateLimit: { windowMs: 60_000, maxInWindow: 100 },
     });

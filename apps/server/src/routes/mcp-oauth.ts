@@ -17,12 +17,7 @@ import { createMcpRepository } from "@/repositories/mcp-repository";
 const log = createLogger("mcp-oauth");
 
 const app = new Hono<AppEnv>();
-const mcpService = createMcpService(
-  createMcpRepository(db),
-  createServerOAuthTokenRefresher(),
-  injectCredentials,
-  createLogger("mcp-oauth"),
-);
+const mcpService = createMcpService(createMcpRepository(db), createServerOAuthTokenRefresher(), injectCredentials);
 
 // ============================================================================
 // HMAC state signing — prevents CSRF / state tampering

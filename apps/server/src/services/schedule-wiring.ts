@@ -72,7 +72,7 @@ export function buildScheduleSubsystem(deps: BuildDeps): ScheduleSubsystem {
 
   const repo = createScheduleRepository(deps.db);
   const scheduler: Scheduler = queues ? createBullMQScheduler(queues.scheduling) : createNoopScheduler();
-  const service = createScheduleService(repo, scheduler, log);
+  const service = createScheduleService(repo, scheduler);
 
   const fireHandler = createScheduleFireHandler({
     repo,

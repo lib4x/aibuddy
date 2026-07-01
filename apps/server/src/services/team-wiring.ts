@@ -157,18 +157,12 @@ function ensureRegistered(db: Database): void {
   // passed to methods directly.
   const apiKeyService = createApiKeyService(createApiKeyRepository(db), createPlaintextKeyEncryption());
   const modelService = createModelService(createModelRepository(db), apiKeyService);
-  const mcpService = createMcpService(
-    createMcpRepository(db),
-    createServerOAuthTokenRefresher(),
-    injectCredentials,
-    log,
-  );
+  const mcpService = createMcpService(createMcpRepository(db), createServerOAuthTokenRefresher(), injectCredentials);
   const agentService = createAgentService(createAgentRepository(db));
   const agentConfigService = createAgentConfigService(
     modelService,
     agentService,
     createServerMcpToolProvider(mcpService),
-    log,
   );
   const kanbanService = createKanbanService(createKanbanRepository(db));
 

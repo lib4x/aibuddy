@@ -2,8 +2,7 @@ import type { CreateScheduleInput, Schedule, UpdateScheduleInput } from "@zapvol
 
 import { AppError } from "../../app-error";
 import type { Scheduler } from "../../infra/scheduler";
-import type { Logger } from "../../logger";
-import { noopLogger } from "../../logger";
+import { getLogger } from "../../logger";
 import type { ScheduleRepository } from "../../repositories/schedule-repository";
 import { computeNextRun, validateCron } from "../../utils/cron-next";
 
@@ -28,10 +27,11 @@ export interface ContinuationGuardrails {
   rateLimit: { windowMs: number; maxInWindow: number };
 }
 
+const log = getLogger("schedule-service");
+
 export function createScheduleService(
   repo: ScheduleRepository,
   scheduler: Scheduler,
-  log: Logger = noopLogger,
   guardrails: ContinuationGuardrails = DEFAULT_CONTINUATION_GUARDRAILS,
 ) {
   async function assertOwnership(userId: string, id: string): Promise<Schedule> {
