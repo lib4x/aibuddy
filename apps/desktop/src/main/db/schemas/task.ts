@@ -41,6 +41,9 @@ export const taskMessage = sqliteTable(
     parts: text("parts"),
     metadata: text("metadata"),
     totalUsage: text("total_usage"),
+    /** User's 👍/👎 rating on this (assistant) message. `up` / `down` / null.
+     *  Parity with PG schema. */
+    feedback: text("feedback"),
     sequenceNumber: integer("sequence_number").notNull(),
     createdAt: integer("created_at").notNull(),
   },

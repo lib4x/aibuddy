@@ -6,6 +6,7 @@ import type {
   CreateTaskData,
   CreateTaskInput,
   MessageData,
+  MessageFeedback,
   Task,
   TaskApprovalMode,
   TaskDetail,
@@ -71,6 +72,9 @@ export interface TaskRepository {
   ): Promise<TaskDetail>;
   remove(taskId: string): Promise<void>;
   getMessages(taskId: string, options?: { limit?: number; afterSequence?: number }): Promise<MessageData[]>;
+  /** Set or clear (`null`) the 👍/👎 feedback on a single message. Scoped by
+   *  taskId so a caller can't touch another task's message row. */
+  setMessageFeedback(taskId: string, messageId: string, feedback: MessageFeedback | null): Promise<void>;
   insertUserMessage(taskId: string, content: string, currentMessageCount: number): Promise<{ sequenceNumber: number }>;
   persistAssistantMessage(taskId: string, messageId: string, text: string, currentMessageCount: number): Promise<void>;
   updateTitle(taskId: string, title: string): Promise<void>;

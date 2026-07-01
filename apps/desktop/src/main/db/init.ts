@@ -148,6 +148,7 @@ export function initDatabase() {
  role TEXT NOT NULL,
  parts TEXT,
  metadata TEXT,
+ feedback TEXT,
  sequence_number INTEGER NOT NULL,
  created_at INTEGER NOT NULL
  );
@@ -349,6 +350,20 @@ export function initDatabase() {
     sqlite.exec(`ALTER TABLE task ADD COLUMN last_finish_reason TEXT`);
   } catch {
     // Column already exists
+  }
+
+  // Add 👍/👎 feedback column to the message table (parity with PG task_message.feedback).
+  // Cover both historical table names — the drizzle schema targets `task_message`,
+  // while older DBs may still hold the legacy `message` table.
+  try {
+    sqlite.exec(`ALTER TABLE message ADD COLUMN feedback TEXT`);
+  } catch {
+    // Column already exists or table absent under this name
+  }
+  try {
+    sqlite.exec(`ALTER TABLE task_message ADD COLUMN feedback TEXT`);
+  } catch {
+    // Column already exists or table absent under this name
   }
 
   // Drop legacy agent.emoji column if present (icon presets removed in favor of image avatars)

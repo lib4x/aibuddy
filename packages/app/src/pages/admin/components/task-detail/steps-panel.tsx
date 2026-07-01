@@ -152,13 +152,20 @@ export function StepsPanel({ steps, loading }: { steps: AdminTaskStep[] | undefi
                   <TableCell className="max-w-[10rem] text-xs">
                     <ToolCell step={s} />
                   </TableCell>
-                  <TableCell
-                    className={cn(
-                      "text-right text-xs tabular-nums",
-                      outlier ? "text-rose-500" : "text-muted-foreground",
+                  <TableCell className="text-right text-xs tabular-nums">
+                    {s.predictedInputTokens != null ? (
+                      <span className="inline-flex items-baseline gap-1.5">
+                        <span className="text-muted-foreground">{formatTokens(s.predictedInputTokens)}</span>
+                        {errPct != null && (
+                          <span className={outlier ? "text-rose-500" : "text-muted-foreground/60"}>
+                            {errPct > 0 ? "+" : ""}
+                            {errPct}%
+                          </span>
+                        )}
+                      </span>
+                    ) : (
+                      <span className="text-muted-foreground">—</span>
                     )}
-                  >
-                    {errPct != null ? `${errPct > 0 ? "+" : ""}${errPct}%` : "—"}
                   </TableCell>
                   <TableCell className="text-muted-foreground text-right text-xs tabular-nums">
                     {s.durationMs != null ? formatDuration(0, s.durationMs) : "—"}

@@ -178,5 +178,9 @@
     "aborted": "Aborted",
     "creating_task": "Creating task..."
   },
-  "export": "Export as Markdown"
+  "export": "Export as Markdown",
+  "feedback": {
+    "good": "Good response",
+    "bad": "Bad response"
+  }
 }

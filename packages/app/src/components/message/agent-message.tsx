@@ -112,7 +112,9 @@ function AgentMessageView({
               <MessageStatusBlock variant="error" detail={formatError(errorValue)} />
             )}
           </div>
-          {message.role === "assistant" && <MessageFooter messageId={message.id} metadata={metadata} />}
+          {message.role === "assistant" && (
+            <MessageFooter messageId={message.id} taskId={taskId} metadata={metadata} />
+          )}
         </Message>
       </MessageBranchContent>
     </MessageBranch>

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ArrowLeft, Ban, Check, Copy, Loader2 } from "lucide-react";
+import { Ban, Check, Copy, Loader2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import { cn } from "@/lib/utils";
@@ -7,7 +7,6 @@ import { NavPanelHeader } from "@/components/layout/nav-panel-header";
 import { PageBreadcrumb } from "@/components/layout/page-breadcrumb";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { useRouter } from "@/context/router-context";
 import { useAdminTask, useAdminTaskSteps, useAdminTaskSubagents } from "@/hooks/queries/use-admin";
 
 import { ForceAbortTaskDialog, type ForceAbortTarget } from "./components/force-abort-task-dialog";
@@ -20,7 +19,6 @@ import { TokenTrendChart } from "./components/task-detail/token-trend-chart";
 
 export function AdminTaskDetailPage({ id }: { id: string }) {
   const { t } = useTranslation("admin");
-  const { navigate } = useRouter();
   const { data: task, isLoading } = useAdminTask(id);
 
   const [tab, setTab] = useState("overview");
@@ -95,10 +93,6 @@ export function AdminTaskDetailPage({ id }: { id: string }) {
                 {t("tasks.forceAbortShort")}
               </Button>
             )}
-            <Button variant="ghost" size="sm" className="h-8" onClick={() => navigate("/admin/tasks")}>
-              <ArrowLeft className="size-4" />
-              {t("tasks.detail.back")}
-            </Button>
           </div>
         }
       />

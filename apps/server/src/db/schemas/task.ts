@@ -76,6 +76,9 @@ export const taskMessage = pgTable(
     parts: jsonb("parts").notNull(),
     metadata: jsonb("metadata"),
     totalUsage: jsonb("total_usage"),
+    /** User's 👍/👎 rating on this (assistant) message. `up` / `down` / null.
+     *  Written post-hoc by the operator; queryable for response-quality metrics. */
+    feedback: varchar("feedback", { length: 8 }),
     sequenceNumber: integer("sequence_number").notNull(),
     createdAt: timestamp("created_at").defaultNow().notNull(),
   },

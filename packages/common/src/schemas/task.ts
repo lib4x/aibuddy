@@ -96,6 +96,12 @@ export const taskListQuerySchema = z.object({
   projectId: z.uuid().optional(),
 });
 
+/** Body for PATCH /api/tasks/:id/messages/:messageId/feedback — set or clear
+ *  the 👍/👎 rating on an assistant message. `null` clears it. */
+export const setMessageFeedbackSchema = z.object({
+  feedback: z.enum(["up", "down"]).nullable(),
+});
+
 /** Query for GET /api/tasks/:id/artifact-content — the workspace-absolute path
  *  of a `complete` deliverable to read as text for panel preview. */
 export const artifactContentQuerySchema = z.object({
@@ -109,3 +115,4 @@ export type StreamTaskInput = z.infer<typeof streamTaskSchema>;
 export type UserMessageInput = z.infer<typeof userMessageSchema>;
 export type ToolInvocationsInput = z.infer<typeof toolInvocationsSchema>;
 export type ReceivedMessageInput = z.infer<typeof receivedMessageSchema>;
+export type SetMessageFeedbackInput = z.infer<typeof setMessageFeedbackSchema>;

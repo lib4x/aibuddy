@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Gauge } from "lucide-react";
 
@@ -56,13 +57,10 @@ export function BudgetPanel({ task, steps }: { task: AdminTaskDetail; steps: Adm
   return (
     <Card>
       <CardHeader>
-        <div className="flex items-center justify-between gap-2">
-          <CardTitle className="flex items-center gap-2 text-base">
-            <Gauge className="text-muted-foreground size-4" />
-            {t("tasks.detail.budget.title")}
-          </CardTitle>
-          {b.modelId && <span className="text-muted-foreground font-mono text-xs">{b.modelId}</span>}
-        </div>
+        <CardTitle className="flex items-center gap-2 text-base">
+          <Gauge className="text-muted-foreground size-4" />
+          {t("tasks.detail.budget.title")}
+        </CardTitle>
         <CardDescription>{t("tasks.detail.budget.subtitle")}</CardDescription>
       </CardHeader>
       <CardContent className="space-y-5">
@@ -72,20 +70,28 @@ export function BudgetPanel({ task, steps }: { task: AdminTaskDetail; steps: Adm
             <span className={cn("font-medium tabular-nums", zoneText)}>
               {t("tasks.detail.budget.latest", { tokens: formatTokens(latestInput) })}
             </span>
-            <span className="text-muted-foreground tabular-nums">{formatTokens(b.contextWindow)}</span>
+            <span className="bg-muted text-muted-foreground rounded-full px-2 py-0.5 tabular-nums">
+              {formatTokens(b.contextWindow)}
+            </span>
           </div>
           <div className="bg-muted relative h-3 w-full overflow-hidden rounded-full">
             <div className={cn("absolute inset-y-0 left-0 rounded-full", fillColor)} style={{ width: fillPct }} />
+            {/* fixed-overhead floor (system instructions + tool defs) — always consumed */}
+            <div
+              className="absolute inset-y-0 left-0 border-r border-background/70 bg-foreground/15"
+              style={{ width: pct(overhead) }}
+            />
             {/* stop marker (entering hysteresis band) */}
             <Marker leftPct={pct(stopLine)} className="bg-amber-500/60" />
             {/* compaction trigger marker */}
             <Marker leftPct={pct(compactionLine)} className="bg-rose-500" />
           </div>
           <div className="text-muted-foreground mt-1.5 flex items-center gap-3 text-2xs">
+            <Legend className="bg-foreground/15" label={t("tasks.detail.budget.markOverhead")} />
             <Legend className="bg-rose-500" label={t("tasks.detail.budget.markCompaction")} />
             <Legend className="bg-amber-500/60" label={t("tasks.detail.budget.markStop")} />
             {peakInput > latestInput && (
-              <span className="ml-auto tabular-nums">
+              <span className="bg-muted ml-auto rounded-full px-2 py-0.5 tabular-nums">
                 {t("tasks.detail.budget.peak", { tokens: formatTokens(peakInput) })}
               </span>
             )}
@@ -98,15 +104,22 @@ export function BudgetPanel({ task, steps }: { task: AdminTaskDetail; steps: Adm
           <Stat
             label={t("tasks.detail.budget.compactAt")}
             value={formatTokens(compactionLine)}
-            hint={t("tasks.detail.budget.compactAtHint")}
+            hint={<span className="block text-center text-balance">{t("tasks.detail.budget.compactAtHint")}</span>}
           />
           <Stat
             label={t("tasks.detail.budget.overhead")}
             value={formatTokens(overhead)}
-            hint={t("tasks.detail.budget.overheadHint", {
-              system: formatTokens(b.instructionsTokens),
-              tools: formatTokens(b.toolsTokens),
-            })}
+            hint={
+              <span className="block space-y-0.5 text-center">
+                <span className="block">{t("tasks.detail.budget.overheadHint")}</span>
+                <span className="block whitespace-nowrap">
+                  {t("tasks.detail.budget.overheadHintDetail", {
+                    system: formatTokens(b.instructionsTokens),
+                    tools: formatTokens(b.toolsTokens),
+                  })}
+                </span>
+              </span>
+            }
           />
           <Stat
             label={t("tasks.detail.budget.compactions")}
@@ -138,23 +151,23 @@ function Legend({ className, label }: { className: string; label: string }) {
   );
 }
 
-function Stat({ label, value, hint }: { label: string; value: string; hint?: string }) {
+function Stat({ label, value, hint }: { label: string; value: string; hint?: ReactNode }) {
   const labelEl = (
-    <p className={cn("text-muted-foreground text-xs", hint && "decoration-muted-foreground/40 underline decoration-dotted underline-offset-2")}>
+    <p className={cn("text-muted-foreground text-xs", hint && "w-fit decoration-muted-foreground/40 underline decoration-dotted underline-offset-2")}>
       {label}
     </p>
   );
   return (
     <div className="min-w-0">
-      <p className="text-foreground text-sm font-semibold tabular-nums">{value}</p>
       {hint ? (
         <Tooltip>
           <TooltipTrigger asChild>{labelEl}</TooltipTrigger>
-          <TooltipContent className="max-w-xs">{hint}</TooltipContent>
+          <TooltipContent className="max-w-sm">{hint}</TooltipContent>
         </Tooltip>
       ) : (
         labelEl
       )}
+      <p className="text-foreground text-sm font-semibold tabular-nums">{value}</p>
     </div>
   );
 }

@@ -7,6 +7,7 @@ import {
   createTaskSchema,
   err,
   receivedMessageSchema,
+  setMessageFeedbackSchema,
   taskListQuerySchema,
   taskMessagesQuerySchema,
   updateTaskSchema,
@@ -110,6 +111,14 @@ app.get(
       taskOrchestrator.getStreamStatus(params.id),
     ]);
     return { messages, streamStatus };
+  }),
+);
+
+// PATCH /api/tasks/:id/messages/:messageId/feedback — 设置/清除某条回复的 👍/👎 评价
+app.patch(
+  "/:id/messages/:messageId/feedback",
+  h({ auth: true, body: setMessageFeedbackSchema }, async ({ user, params, body }) => {
+    await taskService.setMessageFeedback(user.id, params.id, params.messageId, body.feedback);
   }),
 );
 

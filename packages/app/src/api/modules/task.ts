@@ -3,6 +3,7 @@ import type {
   CreateTaskData,
   CreateTaskInput,
   MessageData,
+  MessageFeedback,
   Task,
   TaskDetail,
   TaskStreamStatus,
@@ -42,6 +43,12 @@ export function createTaskModule(request: RequestFn) {
       const query = params.toString() ? `?${params}` : "";
       return request<TaskMessagesResult>(`/api/tasks/${id}/messages${query}`);
     },
+
+    setMessageFeedback: (id: string, messageId: string, feedback: MessageFeedback | null) =>
+      request<void>(`/api/tasks/${id}/messages/${messageId}/feedback`, {
+        method: "PATCH",
+        body: JSON.stringify({ feedback }),
+      }),
 
     abort: (id: string) => request<void>(`/api/tasks/${id}/abort`, { method: "POST" }),
 
