@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { Icon as IconifyIcon } from "@iconify/react";
 import type { LucideIcon } from "lucide-react";
-import { Cable, ChevronDown, ChevronRight, Cloud, Key, Network, Puzzle } from "lucide-react";
+import { Box, Cable, ChevronDown, ChevronRight, Cloud, Key, Network } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import type { McpServer } from "@zapvol/common";
@@ -43,7 +43,7 @@ export function ToolkitSidebar({ onBack }: { onBack?: () => void }) {
     <ModuleSidebar title={t("sidebar.title")} onBack={onBack}>
       <SidebarContent>
         <div className="space-y-0.5 p-2">
-          <ToolkitGroup icon={Puzzle} label={t("sidebar.skills", "Skills")} open={open.skills} onToggle={() => toggle("skills")}>
+          <ToolkitGroup icon={Box} label={t("sidebar.skills", "Skills")} open={open.skills} onToggle={() => toggle("skills")}>
             <SkillsList onNavigate={() => navigate("/toolkit/skills")} />
           </ToolkitGroup>
 

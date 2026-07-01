@@ -8,7 +8,7 @@
  *
  * Access: /admin/team-demo
  */
-import { useCallback, useRef } from "react";
+import { useCallback, useRef, type ComponentProps } from "react";
 
 import type { ToolComponentProps, ToolInlineComponentProps, ZapvolToolPart } from "@zapvol/common";
 
@@ -251,7 +251,7 @@ export function TeamDemoPage() {
                       "output-available",
                       SPAWN_INPUT,
                       SPAWN_OUTPUT,
-                    ) as unknown as ToolInlineComponentProps["part"]
+                    ) as unknown as ComponentProps<typeof TeamCreateInline>["part"]
                   }
                 />
               </ToolViewProvider>
@@ -316,7 +316,16 @@ export function TeamDemoPage() {
                 </span>
               </h2>
               <ToolViewProvider displayMode="panel">
-                <TeamCreateComponent part={mockPart("team_create", "output-available", SPAWN_INPUT, SPAWN_OUTPUT)} />
+                <TeamCreateComponent
+                  part={
+                    mockPart(
+                      "team_create",
+                      "output-available",
+                      SPAWN_INPUT,
+                      SPAWN_OUTPUT,
+                    ) as unknown as ComponentProps<typeof TeamCreateComponent>["part"]
+                  }
+                />
               </ToolViewProvider>
             </div>
           </section>

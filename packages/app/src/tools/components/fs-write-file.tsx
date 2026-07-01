@@ -44,7 +44,7 @@ export const FsWriteFileComponent = ({ part }: ToolComponentProps<FsWriteFileOut
           ? t("tools.fs.createdVerb", { defaultValue: "Created" })
           : t("tools.fs.overwroteVerb", { defaultValue: "Overwrote" }),
         leaf,
-        { mono: true, separator: "space" },
+        { separator: "space" },
       );
 
   const header = (

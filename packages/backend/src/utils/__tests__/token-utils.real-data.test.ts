@@ -265,7 +265,7 @@ const REAL_TURN_TOOLS: AnthropicTool[] = [
 // ============================================================================
 // 真实"全量 agent 请求"样本: system + tools + messages
 // 模拟 agent-loop.ts 一步 LLM 调用的完整形态。estimateTokens 在生产里也是
-// 分别算三块再求和(systemTokens / toolsTokens / messages tokens)。
+// 分别算三块再求和(instructionsTokens / toolsTokens / messages tokens)。
 // ============================================================================
 
 const REAL_SYSTEM_PROMPT = `You are Zapvol, an AI agent that helps users accomplish work in their browser, filesystem, and codebase.

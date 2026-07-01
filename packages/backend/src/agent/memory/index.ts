@@ -8,7 +8,9 @@
  *   memory-extraction.ts  — background auto-extraction from conversation (fire-and-forget)
  */
 
-export { createSandboxMemoryStore, type MemoryStore, type MemoryStoreEntry } from "./memory-store";
-export { createMemoryService, type MemoryService } from "./memory-service";
+// Store internals — kept module-scoped (fs/R2/DB backends). Not part of the public
+// backend surface; callers work through MemoryService only.
+export { createFsMemoryStore, openUserMemoryStore, type MemoryStore, type MemoryStoreEntry } from "./memory-store";
+export { createMemoryService, createUserMemoryService, type MemoryService } from "./memory-service";
 export { MEMORY_PARTIAL, MEMORY_TOOL_INSTRUCTIONS } from "./memory-prompts";
 export { extractMemories, type MemoryExtractionParams } from "./memory-extraction";

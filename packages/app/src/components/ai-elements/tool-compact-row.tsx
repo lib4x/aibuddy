@@ -10,10 +10,10 @@ import { cn, getToolStatus } from "@/lib/utils";
 import { Shimmer } from "./shimmer";
 
 /**
- * T1 / T2-row primary 复合渲染:verb · target,二者**同色调**(都继承 row 基色),
- * 仅靠中圆点 muted/50 分隔。颜色编码重要性/状态,不编码语法角色 —— verb 和 target
- * 在旁白里同等重要,不该用颜色分。target 是代码标识符(路径 / slug)时传 mono,
- * 这是「这是代码」的正交信号,不用引号。
+ * T1 / T2-row primary 复合渲染:verb · target,二者**同色调同字体**(都继承 row 基色
+ * 与主体字体),仅靠中圆点 muted/50 分隔。颜色 / 字体都不编码语法角色 —— verb 和 target
+ * 在旁白里同等重要,target(路径 / slug / 命令 / pattern)也用主体字体而非 mono,
+ * 让整行读成一句连贯旁白、跟 text / reasoning 有整体感,不因等宽字体割裂。
  *
  * ToolCompactRow primary 的单一来源 —— memory / fs / skill 的 toRow、以及搜索行
  * (SearchReasoning)都用它构造 primary,保证 verb · target 的字色/间距/分隔一致。
@@ -21,18 +21,17 @@ import { Shimmer } from "./shimmer";
 export function buildVerbWithTarget(
   verb: string,
   target: ReactNode,
-  opts?: { mono?: boolean; separator?: "dot" | "space" },
+  opts?: { separator?: "dot" | "space" },
 ): ReactNode {
   return (
     <>
       <span>{verb}</span>
       {target != null && target !== "" && (
         <>
-          {/* separator="space":单词 verb + 直接宾语(Read config.ts / Ran cmd),读成一句话,
-              target 的 mono 本身已划清边界,中点会把短语切割得割裂。
-              默认 "dot":多词 verb(Save memory / Web search)与 target 之间需要中点分界。 */}
-          {opts?.separator === "space" ? " " : <span className="text-muted-foreground/50"> · </span>}
-          <span className={cn(opts?.mono && "font-mono")}>{target}</span>
+          {/* separator="space":单词 verb + 直接宾语(Read config.ts / Ran cmd),读成一句话;
+              默认 "dot":多词 verb(Save memory / Web search)与 target 之间用中点分界。 */}
+          {opts?.separator === "space" ? " " : <span className="text-muted-foreground/50 mx-1">·</span>}
+          <span>{target}</span>
         </>
       )}
     </>
@@ -160,7 +159,7 @@ export function ToolCompactRow({
         )}
         {secondary && (
           <span className={cn("shrink-0 whitespace-nowrap", borderless ? "text-sm" : "text-xs font-medium")}>
-            <span className="text-muted-foreground/50"> · </span>
+            <span className="text-muted-foreground/50 mx-1">·</span>
             {isPending && typeof secondary === "string" ? (
               <Shimmer as="span" className="text-muted-foreground/70 font-normal">
                 {secondary}

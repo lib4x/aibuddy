@@ -138,21 +138,20 @@ export type QueueSectionProps = ComponentProps<typeof Collapsible> & {
 export const QueueSection = ({ className, showLine, children, defaultOpen = true, ...props }: QueueSectionProps) => (
   <Collapsible className={cn("relative", className)} defaultOpen={defaultOpen} {...props}>
     {showLine && (
-      // 几何说明（配合 QueueSectionLabel 的 w-4 bg-card chip）：
+      // 几何说明（配合 QueueSectionLabel 的 h-5 w-4 bg-card chip）：
       //
-      // write_todos 不再叠 mb-2（见 message-part.tsx 的 isChainTool）——相邻两个
-      // todo 的物理 gap 只剩父容器 flex-gap-1.5 的 6px，跟 ChainBridge 一致。
+      // trigger 现为 py-0.5（见 write-todos.tsx），chip 落在 y=[2,22]、section 高 ~24。
+      // write_todos 不叠 mb-2（见 message-part.tsx 的 isChainTool）——相邻 todo 的 gap
+      // 只剩父容器 flex-gap-1.5 的 6px。
       //
-      //   下个 chip top = A_bottom + 6 (flex-gap) + 8 (py-2) = 14
-      //   tail 末端 = A_bottom + 16  → 伸进下个 chip 区域 2px，被 chip bg 遮住，无 gap。
-      //
-      // 所以 QueueSection 与 ChainBridge 现在都用 `bottom: -16`，对齐 6px gap。
-      // （历史：曾叠 mb-2 → 14px gap → 这里要 -24；mb-2 去掉后回到 -16。）
+      //   本行 chip 底 = 22（line 从 top-14 起、被 chip z-10 遮到 22 才可见）
+      //   下个 chip top = A_bottom(24) + 6 (flex-gap) + 2 (py-0.5) = A_bottom + 8
+      //   tail 末端 = A_bottom + 12 → 伸进下个 chip ~4px，被 chip bg 遮住，无 gap。
       //
       // 横向：用 `left-2 -translate-x-1/2` 自居中——left-2 = 8px = chip 宽 (w-4) 的
       // 一半，再回退元素自身宽度的一半，把 1px line 的中心落在 x=8，与 chip / icon
-      // 中心对齐。不再写死 7.5px（= 8 − 0.5 的预算结果），chip 宽变了也自动跟随。
-      <div className="border-muted-foreground/20 absolute top-[22px] bottom-[-16px] left-2 z-0 w-px -translate-x-1/2 border-l border-dashed" />
+      // 中心对齐。
+      <div className="border-muted-foreground/20 absolute top-[14px] bottom-[-12px] left-2 z-0 w-px -translate-x-1/2 border-l border-dashed" />
     )}
     <div className="relative z-10">{children}</div>
   </Collapsible>

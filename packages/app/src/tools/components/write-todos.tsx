@@ -105,7 +105,9 @@ export const WriteTodosComponent = (
     >
       <QueueSectionTrigger
         className={cn(
-          "bg-transparent px-0 hover:bg-transparent focus:ring-0",
+          // py-0.5(而非 base 的 py-2)——让相邻 todo 的行距对齐 T1 工具旁白行的节奏:
+          // 单行 py + 父容器 gap-1.5 ≈ 10px,而不是 py-2 带来的 ~22px「两个不相干工具」感。
+          "bg-transparent px-0 py-0.5 hover:bg-transparent focus:ring-0",
           hasSubparts ? "cursor-pointer" : "cursor-default",
           isMuted && !hasSubparts ? "text-muted-foreground" : "text-foreground",
         )}
@@ -121,7 +123,9 @@ export const WriteTodosComponent = (
             ) : isAborted ? (
               <Square className="text-muted-foreground size-3.5" />
             ) : isDone ? (
-              <CheckCircle className="text-muted-foreground size-3.5" />
+              // 无显式颜色 —— 继承 trigger 的字色(见下方 isMuted 逻辑),让完成态的
+              // 勾选图标与其标题文字同色:有 subparts 时同为 foreground,否则同为 muted。
+              <CheckCircle className="size-3.5" />
             ) : hasCorrection ? (
               <AlertTriangle className="text-warning size-3.5" />
             ) : showHeartbeat ? (

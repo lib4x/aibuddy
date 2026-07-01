@@ -19,12 +19,12 @@
  * subagent is not registered → users on that tier have no BUA access.
  */
 
-import { stepCountIs } from "ai";
+import { isStepCount } from "ai";
 
 import { TOOL_NAME_BROWSER, TOOL_NAME_COMPLETE } from "@zapvol/common";
 import type { ModelRef } from "@zapvol/common";
 
-import { stopOnComplete } from "../tools/stop-conditions";
+import { stopOnComplete } from "../tools";
 import type { SubagentDefinition } from "../types";
 
 export const BROWSER_SUBAGENT_TYPE = "browser" as const;
@@ -119,7 +119,7 @@ export function createBrowserSubagent(deps: BrowserSubagentDeps): SubagentDefini
     modelId: deps.defaultModelId,
     contextWindow: deps.defaultContextWindow,
     maxSteps,
-    stopConditions: [stopOnComplete(), stepCountIs(maxSteps)],
+    stopConditions: [stopOnComplete(), isStepCount(maxSteps)],
     toolKeys: [TOOL_NAME_BROWSER, TOOL_NAME_COMPLETE],
     compactionModel: deps.compactionModel,
     instructions: BROWSER_SUBAGENT_INSTRUCTIONS,

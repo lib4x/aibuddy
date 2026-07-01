@@ -11,7 +11,6 @@ import type { Logger } from "../../logger";
 import type { CompactionJobRepository } from "../../repositories/compaction-job-repository";
 import type { CompactionRepository } from "../../repositories/compaction-repository";
 import type { ToolCompactionRepository } from "../../repositories/tool-compaction-repository";
-import { getCompactionContextWindow } from "./config";
 import { createSandboxToolDataStore, type ToolDataStore } from "./data-store";
 
 /**
@@ -79,11 +78,11 @@ export interface CompactionDeps {
    * System prompt 的实测 token 数。
    *
    * agentLoop 起手 build instructions 之后 `estimateTokens(instructions)` 测得;
-   * 让 `computeBudget` 用真实值算 W_eff,不再走 SYSTEM_TOKENS_DEFAULT (10K)。
+   * 让 `computeBudget` 用真实值算 W_eff,不再走 INSTRUCTIONS_TOKENS_DEFAULT (10K)。
    *
-   * 未注入时(纯单测)`computeBudget` 回落到 SYSTEM_TOKENS_DEFAULT。
+   * 未注入时(纯单测)`computeBudget` 回落到 INSTRUCTIONS_TOKENS_DEFAULT。
    */
-  systemTokens?: number;
+  instructionsTokens?: number;
   /**
    * Tools 定义的实测 token 数。
    *
@@ -122,7 +121,7 @@ export function createCompactionDeps(options: {
   compactionFallbackModelId?: string;
   logger: Logger;
   resourceKeyOf?: (toolName: string, input: unknown) => string | null;
-  systemTokens?: number;
+  instructionsTokens?: number;
   toolsTokens?: number;
   compactionRepo?: CompactionRepository;
   compactionJobRepo?: CompactionJobRepository;
@@ -147,12 +146,12 @@ export function createCompactionDeps(options: {
     storage,
     toolDataStore: createSandboxToolDataStore({ storage, taskId: options.taskId, logger: options.logger }),
     createModel: options.createModel,
-    contextWindow: getCompactionContextWindow(options.contextWindow),
+    contextWindow: options.contextWindow,
     compactionModel: options.compactionModel,
     compactionFallbackModelId: options.compactionFallbackModelId,
     logger: options.logger,
     resourceKeyOf: options.resourceKeyOf,
-    systemTokens: options.systemTokens,
+    instructionsTokens: options.instructionsTokens,
     toolsTokens: options.toolsTokens,
     compactionRepo: options.compactionRepo,
     compactionJobRepo: options.compactionJobRepo,

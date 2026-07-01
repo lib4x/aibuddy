@@ -1,6 +1,6 @@
 import type { LanguageModelUsage, StopCondition, ToolSet } from "ai";
 
-import type { CompactionEngineKind, ModelRef, ZapvolMessage } from "@zapvol/common";
+import type { CompactionEngineKind, ModelRef, ReasoningEffort, ZapvolMessage } from "@zapvol/common";
 
 import type { Logger } from "../logger";
 import type { ZapvolContext } from "./context";
@@ -12,29 +12,40 @@ import type { ProviderKey } from "./model";
  */
 export type AgentKind = "main" | "subagent" | "team-member";
 
-/** agentLoop 的入参。 */
+/**
+ * agentLoop 的入参,按角色分组:
+ *   context  —— 本轮 runtime 状态        config —— 解析后的配置
+ *   logger   —— run-scoped 注入依赖       input  —— 要跑什么(turn 内容)
+ *   control  —— 可选执行旋钮(取消 / 超时 / 每步前 hook)
+ */
 export interface AgentLoopParams {
-  // ── Identity ──
-  /** 已构造的 ZapvolContext */
+  /** 已构造的 ZapvolContext —— 本轮 runtime 状态(sandbox / services / reminders…)。 */
   context: ZapvolContext;
-
-  // ── 解析后的 agent 配置(model / tools / limits / compaction)──
+  /** 解析后的 agent 配置(model / tools / limits / compaction)。 */
   config: AgentRunConfig;
+  /** 日志器(run-scoped 注入依赖)。 */
+  logger: Logger;
+  /** 本轮输入 —— 要跑什么。 */
+  input: AgentTurnInput;
+  /** 可选执行控制;省略则全走默认。 */
+  control?: AgentRunControl;
+}
 
+/** 本轮要跑什么 —— `messages` 必填,其余为可选的内容注入 / 选段。 */
+export interface AgentTurnInput {
+  messages: ZapvolMessage[];
   /**
    * 选择系统 prompt 的核心段(`CORE_INSTRUCTIONS_BY_KIND`)。默认 `"main"`。
    * 详细语义见 `AgentKind` 定义。
    */
   kind?: AgentKind;
-
-  // ── Per-turn 输入 ──
-  messages: ZapvolMessage[];
   mcpTools?: ToolSet;
   extraInstructions?: string;
   memory?: string;
+}
 
-  // ── Execution control ──
-  logger: Logger;
+/** 可选的执行控制旋钮 —— 全部 optional;调用方按需传。 */
+export interface AgentRunControl {
   abortSignal?: AbortSignal;
   /** 流超时;不传则用模块级默认(120s chunk / 300s step)。 */
   timeout?: { chunkMs?: number; stepMs?: number };
@@ -63,7 +74,7 @@ export interface UIStreamParams {
   assistantMessageId: string;
   /** Message creation timestamp */
   createdAt: number;
-  /** Original UI messages (passed to toUIMessageStream) */
+  /** Original UI messages (passed to toAgentUIMessageStream) */
   messages: ZapvolMessage[];
 }
 
@@ -123,7 +134,7 @@ export interface StepUsageData {
   finishReason: string;
 
   /**
-   * Per-step process telemetry — the "reality" half from onStepFinish merged with
+   * Per-step process telemetry — the "reality" half from onStepEnd merged with
    * the "plan" half stashed by prepareStep. Every field is optional: a step that
    * finishes without a paired prepareStep (SDK edge) just omits the plan-side ones.
    *
@@ -136,7 +147,7 @@ export interface StepUsageData {
   model?: string;
   /** epoch ms when prepareStep entered for this step. */
   startedAt?: number;
-  /** Wall-clock of the step: onStepFinish time − startedAt. */
+  /** Wall-clock of the step: onStepEnd time − startedAt. */
   durationMs?: number;
   /** prepareStep's predicted input-token size (system + tools + messages). The
    *  estimate error % is derived on read from this + actual inputTokens — not stored. */
@@ -177,6 +188,14 @@ export interface StepUsageData {
  * service 层共享同一份定义,避免双向"超集 / 子集"维护成本。agent 层是更底层(被 service
  * 依赖,不依赖 service),所以 canonical 定义放这里。
  */
+/**
+ * 思考模式档位 —— canonical 定义在 `@zapvol/common`(pure type + zod schema,composer /
+ * message metadata 复用)。这里 re-export 让 agent 层 consumers 无需感知来源,依赖方向仍是
+ * backend → common。语义:`"none"` = 关;其余为开启并指定 effort;`"provider-default"` = 跟
+ * 随模型默认(新 Claude 默认 adaptive thinking,即升级后"思考模式看起来开了"的来源)。
+ */
+export type { ReasoningEffort };
+
 export interface AgentRunConfig {
   modelId: string;
   maxSteps: number;
@@ -203,6 +222,13 @@ export interface AgentRunConfig {
   compactionUserKeys?: Record<string, ProviderKey>;
   /** Which compaction engine to use. Default `rolling`; benchmark sets `segmented`. */
   compactionEngine?: CompactionEngineKind;
+  /**
+   * 思考模式档位。默认 `"none"`(关)—— 否则新 Claude 会 adaptive thinking、产出 reasoning part,
+   * 前端 v7 默认 `sendReasoning=true` 会展示(display 若为 omitted 则是空块,毫无意义)。
+   * per-message:调用方从本轮用户消息 metadata.reasoning 解析后传入(可安全逐轮变化,不像
+   * model / approval 需 task-bound)。
+   */
+  reasoning?: ReasoningEffort;
 }
 
 /** wait-and-resume 闭包,对应 ZapvolContext.waitAndResume。 */

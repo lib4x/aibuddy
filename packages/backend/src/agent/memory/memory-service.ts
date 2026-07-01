@@ -2,7 +2,7 @@
  * Memory Service — AI agent 跨会话持久记忆的**逻辑层**。
  *
  * 负责记忆领域逻辑:.md + YAML frontmatter 解析、MEMORY.md 索引、类型校验、manifest、
- * 各种 cap。存储经 `MemoryStore` port(list/read/write/delete)—— 后端可为 Sandbox /
+ * 各种 cap。存储经 `MemoryStore` port(list/read/write/delete)—— 后端可为 fs /
  * R2 / DB,本层与之无关。作用域(谁的记忆)由 store 实现负责。
  */
 
@@ -11,7 +11,7 @@ import matter from "gray-matter";
 import type { MemoryFile, MemoryHeader, MemoryType } from "@zapvol/common";
 
 import { noopLogger, type Logger } from "../../logger";
-import type { MemoryStore } from "./memory-store";
+import { openUserMemoryStore, type MemoryStore } from "./memory-store";
 
 const INDEX_FILE = "MEMORY.md";
 const MAX_FILES = 200;
@@ -153,3 +153,12 @@ export function createMemoryService(deps: { store: MemoryStore; log?: Logger }) 
 }
 
 export type MemoryService = ReturnType<typeof createMemoryService>;
+
+/**
+ * App-facing factory —— 给定 userId 直接拿到 `MemoryService`,内部自行打开该 user 的
+ * 记忆 store(默认 fs)。调用方(执行路径 / 后台任务)只跟 `MemoryService` 打交道,
+ * `MemoryStore` 后端细节不外泄。换后端(R2/DB)只改 `openUserMemoryStore`。
+ */
+export function createUserMemoryService(deps: { userId: string; log?: Logger }): MemoryService {
+  return createMemoryService({ store: openUserMemoryStore({ userId: deps.userId }), log: deps.log });
+}

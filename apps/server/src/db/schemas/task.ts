@@ -115,7 +115,7 @@ export const taskTokenUsage = pgTable(
 // ============================================================================
 // Task Step Info — per-LLM-step process telemetry for agent observability.
 // One row per step within a turn. Pairs prepareStep's "plan" (predicted tokens,
-// active tools, compaction savings, reminder) with onStepFinish's "reality"
+// active tools, compaction savings, reminder) with onStepEnd's "reality"
 // (actual usage, cache split, tool calls, finish reason). Metrics only — never
 // message/prompt content. Written fire-and-forget at turn end.
 // ============================================================================
@@ -133,7 +133,7 @@ export const taskStepInfo = pgTable(
     durationMs: integer("duration_ms"),
     model: varchar("model", { length: 100 }),
     finishReason: varchar("finish_reason", { length: 32 }),
-    // Cost (from onStepFinish usage)
+    // Cost (from onStepEnd usage)
     inputTokens: integer("input_tokens"),
     outputTokens: integer("output_tokens"),
     totalTokens: integer("total_tokens"),
@@ -176,7 +176,8 @@ export const taskBudget = pgTable(
       .notNull()
       .references(() => task.id, { onDelete: "cascade" }),
     contextWindow: integer("context_window").notNull(),
-    systemTokens: integer("system_tokens").notNull(),
+    // 字段随 `system`→`instructions` 改名;物理列保留 `system_tokens` —— 不为 cosmetic rename 动迁移。
+    instructionsTokens: integer("system_tokens").notNull(),
     toolsTokens: integer("tools_tokens").notNull(),
     wEff: integer("w_eff").notNull(),
     trigger: integer("trigger").notNull(),

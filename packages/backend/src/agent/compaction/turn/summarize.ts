@@ -80,7 +80,7 @@ export async function summarizeTurn(params: SummarizeParams): Promise<SummarizeR
         fallbackTier: llm.tier,
         inputTokens: llm.usage.inputTokens ?? null,
         outputTokens: llm.usage.outputTokens ?? null,
-        cachedInputTokens: llm.usage.cachedInputTokens ?? null,
+        cachedInputTokens: llm.usage.inputTokenDetails?.cacheReadTokens ?? null,
         modelId: llm.modelId,
       };
     }

@@ -201,14 +201,13 @@ export const ShellComponent = ({
   // 折叠行(参考 shell.png / shell-streaming.png):命令显示在行里(跟 read/write 显文件名对齐)。
   //   input-streaming → 创建脚本中…(命令还在拼,shimmer)
   //   input-available → 正在运行 {command}(string primary,整句 shimmer,匹配 streaming 图)
-  //   done            → 已运行 · {command} · 1.2s(verb · 命令 mono · 时长;失败显 Exit N)
+  //   done            → 已运行 · {command} · 1.2s(verb · 命令 · 时长;失败显 Exit N)
   const primary =
     part.state === "input-streaming"
       ? t("tools.exec.creatingScript", { defaultValue: "Creating script…" })
       : part.state === "input-available"
         ? t("tools.exec.runningCmd", { command: commandPreview, defaultValue: "Running {{command}}" })
         : buildVerbWithTarget(t("tools.exec.ran", { defaultValue: "Ran" }), commandPreview, {
-            mono: true,
             separator: "space",
           });
   const secondary =

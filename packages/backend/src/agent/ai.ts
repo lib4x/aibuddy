@@ -61,7 +61,7 @@ function resolveModel(params: AIBaseParams): LanguageModel {
 export async function aiGenerateText(params: AIGenerateTextParams): Promise<AIGenerateTextResult> {
   const result = await generateText({
     model: resolveModel(params),
-    system: params.system,
+    instructions: params.system,
     prompt: params.prompt,
   });
 
@@ -79,7 +79,7 @@ export async function aiGenerateText(params: AIGenerateTextParams): Promise<AIGe
 export async function aiGenerateStructured<T>(params: AIStructuredParams<T>): Promise<AIStructuredResult<T>> {
   const result = await generateText({
     model: resolveModel(params),
-    system: params.system,
+    instructions: params.system,
     prompt: params.prompt,
     output: Output.object({ schema: params.schema }),
   });
@@ -99,7 +99,7 @@ export async function aiGenerateStructured<T>(params: AIStructuredParams<T>): Pr
 export function aiStreamText(params: AIGenerateTextParams) {
   return streamText({
     model: resolveModel(params),
-    system: params.system,
+    instructions: params.system,
     prompt: params.prompt,
   });
 }
@@ -113,7 +113,7 @@ export function aiStreamText(params: AIGenerateTextParams) {
 export function aiStreamStructured<T>(params: AIStructuredParams<T>) {
   return streamText({
     model: resolveModel(params),
-    system: params.system,
+    instructions: params.system,
     prompt: params.prompt,
     output: Output.object({ schema: params.schema }),
   });

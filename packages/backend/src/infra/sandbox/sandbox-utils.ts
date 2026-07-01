@@ -35,10 +35,12 @@ export function getNodeSkillsDir(): string {
 }
 
 /**
- * Memory sandbox workspace: persistent per-user directory for cross-session memories.
- * Path: {sandbox-base}/.memory/{sanitized-userId}/
+ * Memory dir: per-user persistent directory for cross-session memories. A plain local
+ * directory read/written with `fs` (via `createMemoryStore`) — NOT a sandbox workspace;
+ * it just lives under the same node-local base, sibling to uploads (see `getUploadStagingDir`).
+ * Path: {node-local-base}/.memory/{sanitized-userId}/
  */
-export function getMemoryWorkspace(userId: string): string {
+export function getMemoryDir(userId: string): string {
   return path.join(getNodeSandboxBase(), ".memory", String(userId).replace(/[/\\]/g, "-"));
 }
 

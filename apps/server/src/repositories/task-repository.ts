@@ -326,7 +326,7 @@ export function createTaskRepository(db: Database): TaskRepository {
             inputTokens: s.usage.inputTokens ?? null,
             outputTokens: s.usage.outputTokens ?? null,
             totalTokens: s.usage.totalTokens ?? null,
-            reasoningTokens: s.usage.outputTokenDetails?.reasoningTokens ?? s.usage.reasoningTokens ?? null,
+            reasoningTokens: s.usage.outputTokenDetails?.reasoningTokens ?? null,
             cacheReadTokens: s.cacheReadTokens ?? null,
             cacheCreationTokens: s.cacheCreationTokens ?? null,
             predictedInputTokens: s.predictedInputTokens ?? null,

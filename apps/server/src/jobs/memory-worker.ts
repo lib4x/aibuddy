@@ -13,11 +13,9 @@ import {
   createApiKeyService,
   createCompactionModelFactory,
   createPlaintextKeyEncryption,
-  createSandbox,
-  createSandboxMemoryStore,
   createTaskService,
+  createUserMemoryService,
   extractMemories,
-  getMemoryWorkspace,
 } from "@zapvol/backend";
 
 import { createLogger } from "@/lib/logger";
@@ -34,10 +32,9 @@ export type MemoryExtractPayload = JobPayloadMap["memory.extract"];
 export async function processMemoryExtract(job: Job<MemoryExtractPayload>): Promise<void> {
   const { taskId, userId, compactionModelId, compactionUseUserKey } = job.data;
 
-  // Reconstruct dependencies
-  const memorySandbox = createSandbox({ workspace: getMemoryWorkspace(userId) });
-  await memorySandbox.ensureReady();
-  const memoryStore = createSandboxMemoryStore(memorySandbox);
+  // Reconstruct dependencies — background job has no task sandbox; the memory service
+  // opens the user's persistent (fs-backed) store internally.
+  const memoryService = createUserMemoryService({ userId, log });
 
   // Load messages from DB
   const { uiMessages } = await taskService.loadTaskData(taskId);
@@ -52,7 +49,7 @@ export async function processMemoryExtract(job: Job<MemoryExtractPayload>): Prom
 
   await extractMemories({
     messages: uiMessages as ZapvolMessage[],
-    memoryStore,
+    memoryService,
     createModel: createCompactionModelFactory({ userKeys }),
     compactionModelId,
     log,

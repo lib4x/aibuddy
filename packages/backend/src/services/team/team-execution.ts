@@ -17,7 +17,7 @@
  */
 
 import { randomUUID } from "crypto";
-import { readUIMessageStream, stepCountIs } from "ai";
+import { isStepCount, readUIMessageStream, toUIMessageStream } from "ai";
 
 import { DataPartEvent, TEAM_ROLE_LEAD } from "@zapvol/common";
 import type { TeamMember, TeamMemberMessageTrigger } from "@zapvol/common";
@@ -524,26 +524,31 @@ export function createTeamExecutionService(deps: TeamExecutionDeps) {
       const memberMaxSteps = rt.def.maxSteps * 3;
       const { agentStream } = await runAgentLoop({
         context: rt.memberContext,
-        kind: "team-member",
         config: {
           modelId: rt.def.modelId,
           maxSteps: memberMaxSteps,
           toolKeys: memberToolKeys,
-          stopConditions: [stepCountIs(memberMaxSteps)],
+          stopConditions: [isStepCount(memberMaxSteps)],
           contextWindow: rt.def.contextWindow,
           compactionModel: rt.def.compactionModel,
           compactionFallbackModelId: rt.def.compactionFallbackModelId,
         },
-        messages: [buildKickoffMessage({ id: rt.spawnToolCallId, text: initialPrompt })],
-        extraInstructions: rt.def.instructions,
-        abortSignal: abortController.signal,
         logger: noopLogger,
-        beforeStep: buildMemberBeforeStep(teamId, member.id, member.name, leadId, rt.memberContext),
+        input: {
+          kind: "team-member",
+          messages: [buildKickoffMessage({ id: rt.spawnToolCallId, text: initialPrompt })],
+          extraInstructions: rt.def.instructions,
+        },
+        control: {
+          abortSignal: abortController.signal,
+          beforeStep: buildMemberBeforeStep(teamId, member.id, member.name, leadId, rt.memberContext),
+        },
       });
 
       const convId = rt.memberContext.taskId;
 
-      const uiStream = agentStream.toUIMessageStream({
+      const uiStream = toUIMessageStream({
+        stream: agentStream.stream,
         onError: (err) => {
           log.error("team.member.stream.error", {
             teamId,
@@ -552,7 +557,7 @@ export function createTeamExecutionService(deps: TeamExecutionDeps) {
           });
           return err instanceof Error ? err.message : "Member stream failed";
         },
-        onFinish: ({ messages }) => {
+        onEnd: ({ messages }) => {
           // Take the last assistant message — its `parts` is the assembled
           // UIMessagePart[] that team_member_message.parts wants.
           const last = messages.findLast((m) => m.role === "assistant");
@@ -592,7 +597,7 @@ export function createTeamExecutionService(deps: TeamExecutionDeps) {
         broadcastMemberPart?.({ convId, teamId, memberId: member.id, parts: [...pendingMessage.parts] });
       }
 
-      const totalUsage = await agentStream.totalUsage;
+      const totalUsage = await agentStream.usage;
       const steps = await agentStream.steps;
       const streamFinish = await agentStream.finishReason;
       stepCount = steps.length;

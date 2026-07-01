@@ -43,7 +43,7 @@ export function TokenTrendChart({
   // Only drawn once usage gets within range of it — a far-off line at ~150k would squash
   // the input series to the floor and bury the actual trend.
   const maxInput = data.reduce((m, d) => Math.max(m, d.input), 0);
-  const compactionLine = budget ? budget.trigger + budget.systemTokens + budget.toolsTokens : null;
+  const compactionLine = budget ? budget.trigger + budget.instructionsTokens + budget.toolsTokens : null;
   const showCompactionLine = compactionLine != null && maxInput >= compactionLine * 0.4;
 
   return (

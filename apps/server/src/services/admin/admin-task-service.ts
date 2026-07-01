@@ -351,7 +351,7 @@ export function createAdminTaskService(db: Database) {
       const budget: TaskBudgetSnapshot | null = budgetRow
         ? {
             contextWindow: budgetRow.contextWindow,
-            systemTokens: budgetRow.systemTokens,
+            instructionsTokens: budgetRow.instructionsTokens,
             toolsTokens: budgetRow.toolsTokens,
             wEff: budgetRow.wEff,
             trigger: budgetRow.trigger,

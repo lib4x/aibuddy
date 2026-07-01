@@ -1,7 +1,8 @@
-import type { StreamTextResult, TextStreamPart, ToolSet } from "ai";
+import { toUIMessageStream, type StreamTextResult, type TextStreamPart, type ToolSet } from "ai";
 
 import { AgentStateKey, asUIMessages, DataPartEvent, type AssistantMetadata } from "@zapvol/common";
 
+import type { ZapvolContext } from "./context";
 import type { UIStreamParams } from "./types";
 
 /**
@@ -11,15 +12,16 @@ import type { UIStreamParams } from "./types";
  * it to the wire format consumed by web/desktop. No compaction, no context
  * mutation beyond writing transient `AGENT_STATE` progress events.
  */
-export function toUIMessageStream(
-  agentStream: StreamTextResult<ToolSet, never>,
+export function toAgentUIMessageStream(
+  agentStream: StreamTextResult<ToolSet, ZapvolContext, never>,
   params: UIStreamParams,
 ): ReadableStream {
   const { context, modelId, assistantMessageId, createdAt, messages } = params;
   const streamCreatedAt = Date.now();
   let firstTokenAt: number | undefined;
 
-  return agentStream.toUIMessageStream({
+  return toUIMessageStream({
+    stream: agentStream.stream,
     // meta role(压缩标记 compact_boundary)是 zapvol 内部记账,不进 AI SDK 的 originalMessages
     originalMessages: asUIMessages(messages),
     generateMessageId: () => assistantMessageId,
@@ -77,7 +79,7 @@ export function toUIMessageStream(
           return undefined;
       }
     },
-    onFinish: async () => {
+    onEnd: async () => {
       // Stream-level finish — persistence handled by task-execution-service
     },
     onError: (error) => {

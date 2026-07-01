@@ -80,6 +80,7 @@
   },
   "addMenu": {
     "comingSoon": "Coming soon",
+    "thinkingMode": "Thinking mode",
     "planMode": "Plan mode",
     "pursueGoal": "Pursue goal",
     "mcp": "MCP",
@@ -143,7 +144,7 @@
     "toolAwaiting": "Tool awaiting input...",
     "thinking": "Thinking...",
     "hitlActive": "Please respond to the request above first",
-    "addAttachment": "Add photos or files",
+    "addAttachment": "Add files",
     "skillPicker": {
       "title": "Skills",
       "empty": "No skills available",

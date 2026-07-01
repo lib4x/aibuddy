@@ -37,7 +37,7 @@ export const FsReadFileComponent = ({ part }: ToolComponentProps<FsReadFileOutpu
 
   const primary = isPending
     ? t("tools.fs.reading", { defaultValue: "Reading file…" })
-    : buildVerbWithTarget(t("tools.fs.readVerb", { defaultValue: "Read" }), leaf, { mono: true, separator: "space" });
+    : buildVerbWithTarget(t("tools.fs.readVerb", { defaultValue: "Read" }), leaf, { separator: "space" });
 
   const header = data ? (
     <OutputCellHeader

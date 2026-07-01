@@ -6,14 +6,15 @@
  */
 
 // ============================================================================
-// TEST-ONLY 阈值覆盖
+// env 覆盖读取(压缩阈值旋钮,prod + test 同一套)
 // ============================================================================
 //
-// 仅本地手动验证压缩链路用:生产阈值很大,短会话触发不了 step 压缩。临时调小即可用普通会话走完
-// 整条路径。生产与单测都不设。模块加载时读一次,改值需重启。窗口收缩统一走这一个旋钮:
-//   COMPACTION_CONTEXT_WINDOW         压低压缩窗口(经 getCompactionContextWindow 落到 deps.contextWindow)
+// trigger / stop 都是 wEff 的比例(见下),模块加载时读一次,改值需重启。生产用默认值;本地要在
+// 短会话上走通 step 压缩,把两个比例调小即可(比例随真实窗口缩放,不再假造窗口,永不钳 0)。
+//   COMPACTION_TRIGGER_RATIO          到 wEff 的多少比例开始压缩(默认 0.65)
+//   COMPACTION_STOP_RATIO             压到 wEff 的多少比例停(默认 0.5,须 < trigger)
 //   COMPACTION_TEST_PRECOMPACT_TOKENS 单工具 precompact 阈值
-// 推荐组合:CONTEXT_WINDOW=120000 PRECOMPACT_TOKENS=300 → wEff≈97K trigger≈57K stop≈17K。
+// 本地示例:TRIGGER_RATIO=0.05 STOP_RATIO=0.02 PRECOMPACT_TOKENS=300 → 普通会话即可触发全链路。
 
 /** 读一个非负整数 env 覆盖;未设 / 非法 → undefined(走默认)。 */
 export function readCompactionEnvOverride(envName: string): number | undefined {
@@ -23,38 +24,43 @@ export function readCompactionEnvOverride(envName: string): number | undefined {
   return Number.isFinite(n) && n >= 0 ? Math.floor(n) : undefined;
 }
 
-/**
- * 取生效的压缩窗口:`COMPACTION_CONTEXT_WINDOW`(正整数)优先,否则用 `configured`。
- * 纯测试 / lab 旋钮 —— 压低窗口免堆超长对话即可触发压缩,两引擎共用同值便于对比;生产不设,零影响。
- */
-export function getCompactionContextWindow(configured: number): number {
-  const o = readCompactionEnvOverride("COMPACTION_CONTEXT_WINDOW");
-  return o && o > 0 ? o : configured;
+/** 读一个 (0,1] 区间的比例 env 覆盖;未设 / 非法 → undefined(走默认)。 */
+function readCompactionRatioOverride(envName: string): number | undefined {
+  const raw = process.env[envName];
+  if (raw == null || raw === "") return undefined;
+  const n = Number(raw);
+  return Number.isFinite(n) && n > 0 && n <= 1 ? n : undefined;
 }
 
 // ============================================================================
 // 预算(computeBudgetPolicy 用;逻辑在 budget.ts)
 // ============================================================================
 //
-//   W_eff   = W − W_system − W_tools − OUTPUT_RESERVED_TOKENS   (W 由 deps 注入)
-//   BUFFER  = STEP_BUFFER_COUNT × POST_PRECOMPACT_TOOL_CAP
-//   trigger = W_eff − BUFFER      (超过即触发压缩)
-//   stop    = trigger − BUFFER    (压到这停,< trigger,留 buffer 防颠簸)
+//   W_eff   = W − W_instructions − W_tools − OUTPUT_RESERVED_TOKENS   (W 由 deps 注入)
+//   trigger = W_eff × COMPACTION_TRIGGER_RATIO   (超过即触发压缩)
+//   stop    = W_eff × COMPACTION_STOP_RATIO      (压到这停,< trigger,中间是死区防颠簸)
 //
-// 语义:每次触发后 N 步内不再触发(每步增量 ≤ 1 个 max-tool 输出)。用 N×max-tool 而非
-// 旧的 ratio×wEff —— max-tool 变了 BUFFER 自动联动。
+// trigger / stop 都相对真实 wEff:死区宽度 = (trigger−stop) 随窗口缩放,不像固定 buffer 那样
+// 在小窗口被钳到 0(那是旧 COMPACTION_CONTEXT_WINDOW 假窗口方案会崩的根因)。
 
-/** hysteresis 的 buffer = N × POST_PRECOMPACT_TOOL_CAP。N 越大触发越稀、cache 摊销越久。 */
-export const STEP_BUFFER_COUNT = 5;
+/**
+ * 到 wEff 的多少比例开始压缩;env `COMPACTION_TRIGGER_RATIO` 覆盖(本地测试调小)。
+ * 经验值:实测 ~0.8 时上下文质量已开始变差,故取更保守的 0.65(别再往上调)。
+ */
+export const COMPACTION_TRIGGER_RATIO_DEFAULT = 0.65;
+export const COMPACTION_TRIGGER_RATIO =
+  readCompactionRatioOverride("COMPACTION_TRIGGER_RATIO") ?? COMPACTION_TRIGGER_RATIO_DEFAULT;
 
-/** 单工具输出 precompact 后的体积上限(多数稳定 5-8K;更大的走 drop 而非进 buffer)。 */
-export const POST_PRECOMPACT_TOOL_CAP = 8_000;
+/** 压到 wEff 的多少比例停(须 < trigger,中间是 hysteresis 死区);env `COMPACTION_STOP_RATIO` 覆盖。 */
+export const COMPACTION_STOP_RATIO_DEFAULT = 0.5;
+export const COMPACTION_STOP_RATIO =
+  readCompactionRatioOverride("COMPACTION_STOP_RATIO") ?? COMPACTION_STOP_RATIO_DEFAULT;
 
 /** 计算 W_eff 时为模型输出预留的 tokens。 */
 export const OUTPUT_RESERVED_TOKENS = 8000;
 
-/** W_system 默认值;实测由 deps.systemTokens / opts 覆盖,纯单测才回落到此。 */
-export const SYSTEM_TOKENS_DEFAULT = 10_000;
+/** W_instructions 默认值;实测由 deps.instructionsTokens / opts 覆盖,纯单测才回落到此。 */
+export const INSTRUCTIONS_TOKENS_DEFAULT = 10_000;
 
 /** W_tools 默认值;实测由 deps.toolsTokens / opts 覆盖,纯单测才回落到此。 */
 export const TOOLS_TOKENS_DEFAULT = 5_000;

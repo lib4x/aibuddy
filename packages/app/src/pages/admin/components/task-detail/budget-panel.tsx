@@ -16,7 +16,7 @@ import { formatTokens } from "../task-format";
  * table, and the token-trend chart all use): the full prompt the provider counted, incl.
  * system + tool definitions. The engine computes its `trigger` in history-only space, so
  * we map it onto the input axis by adding the measured overhead back:
- *   compaction line (input space) = trigger + systemTokens + toolsTokens
+ *   compaction line (input space) = trigger + instructionsTokens + toolsTokens
  * which equals `contextWindow − outputReserve − buffer`. The gauge fill is the latest
  * step's input; its color is the health zone (green safe · amber in the hysteresis band ·
  * red past the compaction line).
@@ -29,7 +29,7 @@ export function BudgetPanel({ task, steps }: { task: AdminTaskDetail; steps: Adm
     return <p className="text-muted-foreground text-xs">{t("tasks.detail.budget.none")}</p>;
   }
 
-  const overhead = b.systemTokens + b.toolsTokens;
+  const overhead = b.instructionsTokens + b.toolsTokens;
   // Map the engine's history-space thresholds onto the model-input axis.
   const compactionLine = b.trigger + overhead;
   const stopLine = b.stop + overhead;
@@ -104,7 +104,7 @@ export function BudgetPanel({ task, steps }: { task: AdminTaskDetail; steps: Adm
             label={t("tasks.detail.budget.overhead")}
             value={formatTokens(overhead)}
             hint={t("tasks.detail.budget.overheadHint", {
-              system: formatTokens(b.systemTokens),
+              system: formatTokens(b.instructionsTokens),
               tools: formatTokens(b.toolsTokens),
             })}
           />

@@ -14,6 +14,7 @@ import type {
   TaskStreamStatus,
   ToolComponentProps,
   ZapvolMessage,
+  ZapvolUIMessage,
 } from "@zapvol/common";
 import { buildReconnectToStreamRequest, buildSendMessagesRequest } from "@zapvol/common/ai/transport";
 import { shouldSendAutomatically } from "@zapvol/common/ai/utils";
@@ -421,13 +422,13 @@ function TaskDetailContent({
  * Mirrors myna: parts are passed through as-is — DB stores AI SDK format directly,
  * no conversion needed. useChat + MessagePart handle rendering.
  */
-function toZapvolMessages(messages: MessageData[]): ZapvolMessage[] {
+function toZapvolMessages(messages: MessageData[]): ZapvolUIMessage[] {
   return messages.map((msg) => ({
     id: msg.id,
     role: msg.role,
     parts: msg.parts,
     metadata: msg.metadata,
-  })) as ZapvolMessage[];
+  })) as unknown as ZapvolUIMessage[];
 }
 
 /**

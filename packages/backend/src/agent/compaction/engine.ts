@@ -21,7 +21,7 @@ import { createEngine as createRollingEngine } from "./v1/engine";
 import { createEngine as createSegmentedEngine } from "./v2/engine";
 
 /**
- * 每轮的 step 压缩器 —— 只做 prepareStep 的压缩。per-tool 预压钩子(`createOnToolCallFinish`)
+ * 每轮的 step 压缩器 —— 只做 prepareStep 的压缩。per-tool 预压钩子(`createOnToolExecutionEnd`)
  * 是引擎无关的通用件,由 agent-loop 直接构造,不经过此接口。
  */
 export interface StepCompactor {

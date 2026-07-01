@@ -1,9 +1,9 @@
 /**
  * Desktop agent handler — mirrors server task-orchestrator.ts
  *
- * Uses createUIMessageStream({ execute, onFinish }) pattern:
+ * Uses createUIMessageStream({ execute, onEnd }) pattern:
  * - execute: sandbox init, build agent stream → writer.merge()
- * - onFinish: receives finalized messages with ALL parts → persist to DB
+ * - onEnd: receives finalized messages with ALL parts → persist to DB
  *
  * Desktop-specific: no distributed lock, no Redis resume, no credit check.
  * Stream is piped via IPC instead of HTTP SSE.
@@ -16,8 +16,14 @@
 import { createUIMessageStream, createUIMessageStreamResponse, type UIMessageStreamWriter } from "ai";
 import { ipcMain, type BrowserWindow } from "electron";
 
-import type { ReceivedMessageInput, ZapvolMessage } from "@zapvol/common";
-import { AgentStateKey, DataPartEvent, extractContentForTitle, receivedMessageSchema } from "@zapvol/common";
+import type { ReasoningEffort, ReceivedMessageInput, ZapvolMessage } from "@zapvol/common";
+import {
+  AgentStateKey,
+  DataPartEvent,
+  extractContentForTitle,
+  isReasoningEffort,
+  receivedMessageSchema,
+} from "@zapvol/common";
 import {
   addBaselineReminder,
   applyContextWorkspace,
@@ -27,17 +33,15 @@ import {
   createCompactionEngine,
   createCompactionModelFactory,
   createInlineJobQueue,
-  createMemoryService,
   createSandbox,
-  createSandboxMemoryStore,
+  createUserMemoryService,
   describeContextLength,
   extractMemories,
-  getMemoryWorkspace,
   initToolRegistry,
   injectUserSkills,
   isContextLengthError,
   runAgentLoop,
-  toUIMessageStream,
+  toAgentUIMessageStream,
   type AgentConfigService,
   type ApiKeyService,
   type BrowserBridgePool,
@@ -185,12 +189,17 @@ export function registerAgentHandlers(
         // Compaction engine is task-bound too (captured at create, immutable) — the
         // read/write paths must agree on one engine, so it resolves from the task.
         const compactionEngine = taskDetail.compactionEngine ?? undefined;
+        // 思考模式是 per-message(不像 model / approval 需 task-bound):从本轮用户消息的
+        // metadata.reasoning 读取。缺失 / tool-result 回传 → undefined → 默认 "none"。
+        const rawReasoning = "message" in body ? body.message.metadata?.reasoning : undefined;
+        const reasoning: ReasoningEffort | undefined = isReasoningEffort(rawReasoning) ? rawReasoning : undefined;
 
         // Desktop tier: "pro" if user has any API key, "lite" otherwise
         const allKeys = await apiKeyService.loadProviderKeys(LOCAL_USER);
         const desktopTier = Object.keys(allKeys).length > 0 ? "pro" : "lite";
 
-        const memorySandbox = createSandbox({ workspace: getMemoryWorkspace(LOCAL_USER) });
+        // Memory service: per-user persistent (fs-backed) store owned internally.
+        const memoryService = createUserMemoryService({ userId: LOCAL_USER, log });
         const [agentConfig] = await Promise.all([
           agentConfigService.buildAgentConfig(
             LOCAL_USER,
@@ -199,17 +208,16 @@ export function registerAgentHandlers(
             modelProvider,
             approvalMode,
             compactionEngine,
+            reasoning,
           ),
           sandbox.ensureReady(),
-          memorySandbox.ensureReady(),
         ]);
 
         // Compaction credential is decided in buildAgentConfig (BYOK → main model's key;
         // platform → gateway). Reuse it here for the session compaction deps.
         const compactionUserKeys = agentConfig.compactionUserKeys;
 
-        const memoryStore = createSandboxMemoryStore(memorySandbox);
-        const memoryIndex = await createMemoryService({ store: memoryStore, log }).loadIndex();
+        const memoryIndex = await memoryService.loadIndex();
 
         // 5. createUIMessageStream — same pattern as server
         const uiStream = createUIMessageStream<ZapvolMessage>({
@@ -225,7 +233,7 @@ export function registerAgentHandlers(
               sandbox,
               writer: streamWriter,
               toolDeps: {
-                memoryStore,
+                memoryService,
                 browserBridge: createBrowserBridgeFromPool(browserBridgePool, LOCAL_USER),
                 kanbanService,
               },
@@ -289,10 +297,12 @@ export function registerAgentHandlers(
             const runResult = await runAgentLoop({
               context,
               config: agentConfig,
-              messages: injectedMessages,
-              memory: memoryIndex || undefined,
               logger: log,
-              abortSignal: abortController.signal,
+              input: {
+                messages: injectedMessages,
+                memory: memoryIndex || undefined,
+              },
+              control: { abortSignal: abortController.signal },
             });
             stepUsagesRef = runResult.stepUsages;
 
@@ -302,7 +312,7 @@ export function registerAgentHandlers(
               type: "progress",
             });
 
-            const uiStream = toUIMessageStream(runResult.agentStream, {
+            const uiStream = toAgentUIMessageStream(runResult.agentStream, {
               context,
               modelId: agentConfig.modelId,
               assistantMessageId,
@@ -312,8 +322,8 @@ export function registerAgentHandlers(
             writer.merge(uiStream);
           },
 
-          // onFinish — receives finalized messages with ALL parts
-          onFinish: async ({ messages, isAborted }) => {
+          // onEnd — receives finalized messages with ALL parts
+          onEnd: async ({ messages, isAborted }) => {
             try {
               const lastMessage = messages?.[messages.length - 1];
               if (!lastMessage || lastMessage.role !== "assistant") {
@@ -356,7 +366,7 @@ export function registerAgentHandlers(
               );
 
               // Memory extraction (background)
-              if (contextRef?.toolDeps.memoryStore && compactionDeps) {
+              if (contextRef?.toolDeps.memoryService && compactionDeps) {
                 jobQueue.enqueue(
                   "memory.extract",
                   {
@@ -368,7 +378,7 @@ export function registerAgentHandlers(
                   () =>
                     extractMemories({
                       messages: messages as ZapvolMessage[],
-                      memoryStore: contextRef!.toolDeps.memoryStore!,
+                      memoryService: contextRef!.toolDeps.memoryService!,
                       createModel: compactionDeps!.createModel,
                       compactionModelId: compactionDeps!.compactionModel.id,
                       log,

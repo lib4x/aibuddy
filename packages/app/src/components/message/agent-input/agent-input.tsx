@@ -285,11 +285,11 @@ export function AgentInput({
   const seedText = useInputText();
   useEffect(() => {
     if (!editor || !seedText) return;
-    const paragraphs = seedText.split("\n").map((line) =>
-      line.length > 0
-        ? { type: "paragraph", content: [{ type: "text", text: line }] }
-        : { type: "paragraph" },
-    );
+    const paragraphs = seedText
+      .split("\n")
+      .map((line) =>
+        line.length > 0 ? { type: "paragraph", content: [{ type: "text", text: line }] } : { type: "paragraph" },
+      );
     editor.commands.setContent({ type: "doc", content: paragraphs });
     editor.commands.focus("end");
     setText(seedText);
@@ -372,11 +372,14 @@ export function AgentInput({
       let model: { slug: string; provider: string } | undefined;
       if (showModelSelector) {
         const mcpServerIds = [...useTaskUIStore.getState().enabledMcpServerIds];
+        // 思考模式是 per-message:开 → 本轮 reasoning="medium",关 → 省略(后端默认 "none")。
+        const thinkingEnabled = useTaskUIStore.getState().thinkingEnabled;
         metadata = {
           createdAt: Date.now(),
           useMicrophone: false,
           attachmentCount: message.files?.length || 0,
           ...(mcpServerIds.length > 0 && { mcpServerIds }),
+          ...(thinkingEnabled && { reasoning: "medium" as const }),
         };
         if (isLocked && lockedModelSlug) {
           // Model is fixed for this task (no tier gate — validated at create).

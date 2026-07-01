@@ -155,7 +155,7 @@ describe("summarizeTurn — rolling fold + extraction", () => {
   it("records compaction-model usage + modelId on success; all null on the heuristic floor", async () => {
     mockedGenerate.mockResolvedValue({
       text: "<summary>x</summary>",
-      usage: { inputTokens: 42, outputTokens: 7, cachedInputTokens: 3 },
+      usage: { inputTokens: 42, outputTokens: 7, inputTokenDetails: { cacheReadTokens: 3 } },
     } as never);
     const ok = await summarizeTurn({ deps: makeDeps(), assistantId: "a1", prevPayload: null, newTurn: turn("q") });
     expect(ok.inputTokens).toBe(42);

@@ -242,8 +242,8 @@ export const teamServerConfig: ServerToolConfig<PlaceholderInputSchema, unknown>
           "auto-claim when their upstream completes. The framework topologically sorts and rejects cycles before " +
           "any spawn. Returns member names + initial work status. **Lead only**.",
         inputSchema: zodSchema(teamCreateInputSchema),
-        execute: async (input: TeamCreateInput, { experimental_context, toolCallId }): Promise<TeamCreateOutput> => {
-          const innerCtx = experimental_context as ZapvolContext;
+        execute: async (input: TeamCreateInput, { toolCallId }): Promise<TeamCreateOutput> => {
+          const innerCtx = ctx;
           const teamCtx = getTeamCtx(innerCtx);
 
           if (isMember(teamCtx)) {
@@ -373,8 +373,8 @@ export const teamServerConfig: ServerToolConfig<PlaceholderInputSchema, unknown>
           "Dissolve the active team. Stops all member streams and marks the team completed. Use when work is done " +
           "(write a final summary first) or when failures can't be recovered. **Lead only**.",
         inputSchema: zodSchema(teamDissolveInputSchema),
-        execute: async (_input: TeamDissolveInput, { experimental_context }): Promise<TeamDissolveOutput> => {
-          const innerCtx = experimental_context as ZapvolContext;
+        execute: async (_input: TeamDissolveInput): Promise<TeamDissolveOutput> => {
+          const innerCtx = ctx;
           const teamCtx = getTeamCtx(innerCtx);
 
           if (isMember(teamCtx)) {
@@ -401,8 +401,8 @@ export const teamServerConfig: ServerToolConfig<PlaceholderInputSchema, unknown>
           "using the same schema as team_create.members[] (names must be unique across team history). " +
           "Topological sort + cycle detection runs over the combined graph. **Lead only**.",
         inputSchema: zodSchema(teamReplanInputSchema),
-        execute: async (input: TeamReplanInput, { experimental_context }): Promise<TeamReplanOutput> => {
-          const innerCtx = experimental_context as ZapvolContext;
+        execute: async (input: TeamReplanInput): Promise<TeamReplanOutput> => {
+          const innerCtx = ctx;
           const teamCtx = getTeamCtx(innerCtx);
 
           if (isMember(teamCtx)) {
@@ -558,8 +558,8 @@ export const teamServerConfig: ServerToolConfig<PlaceholderInputSchema, unknown>
           "object (current/most-recent task: title, status, dependsOn, summary, artifactPaths, failureReason). " +
           "Call AFTER a [Team Event] wake, NOT to poll inside a single turn. **Hard limit: one call per run.**",
         inputSchema: zodSchema(teamStatusInputSchema),
-        execute: async (_input: TeamStatusInput, { experimental_context }): Promise<TeamStatusOutput> => {
-          const innerCtx = experimental_context as ZapvolContext;
+        execute: async (_input: TeamStatusInput): Promise<TeamStatusOutput> => {
+          const innerCtx = ctx;
           const teamCtx = getTeamCtx(innerCtx);
 
           const callIndex = (teamCtx.statusCallsThisRun ?? 0) + 1;
@@ -641,8 +641,8 @@ export const teamServerConfig: ServerToolConfig<PlaceholderInputSchema, unknown>
           "except yourself). Fire-and-forget: persisted to the recipient's inbox, delivered on next prepareStep " +
           "or via wake if they're idle. Sender does NOT block — end your turn after sending if you want a reply.",
         inputSchema: zodSchema(teamSendMessageInputSchema),
-        execute: async (input: TeamSendMessageInput, { experimental_context }): Promise<TeamSendMessageOutput> => {
-          const innerCtx = experimental_context as ZapvolContext;
+        execute: async (input: TeamSendMessageInput): Promise<TeamSendMessageOutput> => {
+          const innerCtx = ctx;
           const teamCtx = getTeamCtx(innerCtx);
           const teamId = await resolveTeamId(innerCtx, coordinator);
 

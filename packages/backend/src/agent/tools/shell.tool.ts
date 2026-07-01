@@ -14,7 +14,6 @@ import {
   type ShellOutput,
 } from "@zapvol/common/tools/shell.tool";
 
-import type { ZapvolContext } from "../context";
 import type { ServerToolConfig } from "./types";
 
 /** sandbox 内 bash 的 timeout 加多少给网络往返 / sandbox 调度,作为 JS-side hard wall。
@@ -59,15 +58,15 @@ export const shellServerConfig: ServerToolConfig<typeof shellInputSchema, ShellO
   ...shellBaseConfig,
   prompt: async (ctx) => buildShellInstructions(ctx.sandbox.summary.platform),
 
-  createTools: async () => ({
+  createTools: async (context) => ({
     [shellBaseConfig.name]: tool({
       description: SHELL_DESCRIPTION,
       inputSchema: zodSchema(shellInputSchema),
       execute: async (
         { command, timeout },
-        { abortSignal, experimental_context, toolCallId },
+        { abortSignal, toolCallId },
       ): Promise<ShellOutput> => {
-        const ctx = experimental_context as ZapvolContext;
+        const ctx = context;
         const timeoutSec = timeout ?? SHELL_DEFAULT_TIMEOUT_SEC;
         // JS-side hard wall = sandbox-side budget + 网络余量。Node sandbox 永远不触发
         // (本地 spawn 跟 sandbox 内 bash 等价);远程 sandbox (e2b/daytona) HTTP/WS 卡死时

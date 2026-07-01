@@ -7,6 +7,7 @@ import type { ToolComponentProps } from "@zapvol/common";
 import type { FsGrepInput, FsGrepOutput } from "@zapvol/common/tools/filesystem.tool";
 
 import { getToolStatus, toDisplayPath } from "@/lib/utils";
+import { buildVerbWithTarget } from "@/components/ai-elements/tool-compact-row";
 import { ToolEmptyResult, ToolErrorEmpty } from "@/components/ai-elements/tool-view";
 import { CollapsibleToolLine } from "@/tools/components/collapsible-tool-line";
 import { OutputCell, OutputMeta, OutputSkeleton } from "@/tools/components/notebook-code";
@@ -22,15 +23,7 @@ export default function FsGrep({ part }: ToolComponentProps<FsGrepOutput>) {
   const { isPending, isDone } = getToolStatus(part.state);
 
   const grepVerb = t("tools.fs.grep", { defaultValue: "Grep" });
-  const primary = input?.pattern ? (
-    <>
-      <span>{grepVerb}</span>
-      <span className="text-muted-foreground/50"> · </span>
-      <span className="text-muted-foreground/85 font-mono">/{input.pattern}/</span>
-    </>
-  ) : (
-    grepVerb
-  );
+  const primary = buildVerbWithTarget(grepVerb, input?.pattern ? `/${input.pattern}/` : "");
   const secondary =
     isDone && data
       ? t("tools.fs.grepStats", {

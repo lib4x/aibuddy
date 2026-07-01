@@ -1,6 +1,6 @@
 import { ChatAddToolApproveResponseFunction, ChatAddToolOutputFunction, ChatStatus } from "ai";
 
-import { extractToolName, ZapvolToolPart, type ZapvolMessage } from "@zapvol/common";
+import { extractToolName, ZapvolToolPart, type ZapvolMessage, type ZapvolUIMessage } from "@zapvol/common";
 import type { TaskApprovalMode, UserMetadata } from "@zapvol/common";
 
 import { ToolViewProvider } from "@/components/ai-elements/tool-view";
@@ -33,7 +33,7 @@ export interface TaskInputProps {
   status: ChatStatus;
   onStop?: () => void;
   hitlToolPart?: ZapvolToolPart | null;
-  addToolOutput?: ChatAddToolOutputFunction<ZapvolMessage>;
+  addToolOutput?: ChatAddToolOutputFunction<ZapvolUIMessage>;
   addToolApprovalResponse?: ChatAddToolApproveResponseFunction;
   activityPhase?: TaskActivityPhase;
 }
@@ -49,7 +49,7 @@ function TaskInputHITLPanel({
   addToolApprovalResponse,
 }: {
   part: ZapvolToolPart;
-  addToolOutput?: ChatAddToolOutputFunction<ZapvolMessage>;
+  addToolOutput?: ChatAddToolOutputFunction<ZapvolUIMessage>;
   addToolApprovalResponse?: ChatAddToolApproveResponseFunction;
 }) {
   const toolName = extractToolName(part.type);

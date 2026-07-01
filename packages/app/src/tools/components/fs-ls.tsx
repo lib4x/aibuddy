@@ -13,7 +13,7 @@ import { ToolEmptyResult, ToolErrorEmpty } from "@/components/ai-elements/tool-v
 import { CollapsibleToolLine } from "@/tools/components/collapsible-tool-line";
 import { OutputCell, OutputCellHeader, OutputMeta, OutputSkeleton } from "@/tools/components/notebook-code";
 
-// ls 折叠行 = 「List files · path」(verb · 目录,mono),secondary = 「N entries」;
+// ls 折叠行 = 「List files · path」(verb · 目录),secondary = 「N entries」;
 // 详情 = OutputCell:header(目录路径)+ 文件树(递归)/平铺列表 + footer(items/files/dirs)。
 // 走 read_file / write_file 同一条 reasoning 行轨道(CollapsibleToolLine + OutputCell),
 // 而非旧 T2 bg-sidebar chip。
@@ -113,9 +113,7 @@ export const FsLsComponent = ({ part }: ToolComponentProps<FsLsOutput>) => {
 
   const tree = data && isRecursive ? buildTree(data.path, data.entries) : null;
 
-  const primary = buildVerbWithTarget(t("tools.fs.list", { defaultValue: "List files" }), toDisplayPath(displayPath), {
-    mono: true,
-  });
+  const primary = buildVerbWithTarget(t("tools.fs.list", { defaultValue: "List files" }), toDisplayPath(displayPath));
   const secondary =
     data != null
       ? t("tools.fs.entries", { count: data.entries.length, defaultValue: "{{count}} entries" })

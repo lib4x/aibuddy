@@ -31,10 +31,10 @@ export interface TaskBudgetSnapshot {
   /** 模型上下文窗口 (tokens) —— 天花板。 */
   contextWindow: number;
   /** 实测 system prompt 开销 (tokens)。 */
-  systemTokens: number;
+  instructionsTokens: number;
   /** 实测工具定义开销 (tokens)。 */
   toolsTokens: number;
-  /** 有效可用空间 = contextWindow − systemTokens − toolsTokens − OUTPUT_RESERVED。 */
+  /** 有效可用空间 = contextWindow − instructionsTokens − toolsTokens − OUTPUT_RESERVED。 */
   wEff: number;
   /** 触发压缩阈值 (tokens) —— 步输入越过即压缩。 */
   trigger: number;

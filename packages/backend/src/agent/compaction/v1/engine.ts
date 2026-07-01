@@ -1,6 +1,6 @@
 /**
  * Rolling 引擎适配 —— 把 `buildTurnInput` / `createStepRunner` /
- * `runCompactionJob` 包成统一的 `CompactionEngine` 接口(tool 预压钩子已移出,见 `createOnToolCallFinish`)。
+ * `runCompactionJob` 包成统一的 `CompactionEngine` 接口(tool 预压钩子已移出,见 `createOnToolExecutionEnd`)。
  * (目录名 `v1/` 为历史遗留;内容是 rolling 引擎。)
  */
 
