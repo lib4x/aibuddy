@@ -439,7 +439,7 @@ export const clientToolConfigs: Record<string, ClientToolConfig> = {
       const input = part.input as { assistantId?: string } | undefined;
       const verb = t("tools.view_turn.verb", { defaultValue: "View turn" });
       return {
-        primary: buildVerbWithTarget(verb, input?.assistantId, { mono: true }),
+        primary: buildVerbWithTarget(verb, input?.assistantId),
       };
     },
   },
@@ -472,7 +472,7 @@ export const clientToolConfigs: Record<string, ClientToolConfig> = {
         !isPending && input?.type ? t(`tools.memory.type.${input.type}`, { defaultValue: input.type }) : undefined;
 
       return {
-        primary: buildVerbWithTarget(verb, input?.name, { mono: true }),
+        primary: buildVerbWithTarget(verb, input?.name),
         secondary,
       };
     },
@@ -545,9 +545,8 @@ export const clientToolConfigs: Record<string, ClientToolConfig> = {
               : a?.text
                 ? `"${truncate(a.text, 32)}"`
                 : undefined;
-      const useMono = Boolean(a?.url || a?.uid || a?.selector);
       return {
-        primary: buildVerbWithTarget(verb, target, { mono: useMono }),
+        primary: buildVerbWithTarget(verb, target),
       };
     },
   },

@@ -37,7 +37,7 @@ export function ViewSkillComponent({ part }: ToolComponentProps) {
     <ToolCompactRow
       part={part}
       icon={<NotebookText className="size-3.5" />}
-      primary={buildVerbWithTarget(verb, skillName, { mono: true })}
+      primary={buildVerbWithTarget(verb, skillName)}
       secondary={secondary}
       borderless
     />

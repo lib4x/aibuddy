@@ -14,7 +14,7 @@ import { ToolEmptyResult, ToolErrorEmpty } from "@/components/ai-elements/tool-v
 import { CollapsibleToolLine } from "@/tools/components/collapsible-tool-line";
 import { OutputCell, OutputMeta, OutputSkeleton } from "@/tools/components/notebook-code";
 
-// glob 折叠行 = 「Glob · pattern」(mono),secondary = 「N matches」;详情 =
+// glob 折叠行 = 「Glob · pattern」,secondary = 「N matches」;详情 =
 // OutputCell:匹配文件树 + footer(总数 / 截断 / max)。与 read_file / write_file
 // 同一条 reasoning 行轨道(CollapsibleToolLine + OutputCell)。
 
@@ -107,7 +107,7 @@ export default function FsGlob({ part }: ToolComponentProps<FsGlobOutput>) {
   }, [fileTree]);
 
   const globVerb = t("tools.fs.glob", { defaultValue: "Glob" });
-  const primary = buildVerbWithTarget(globVerb, input?.pattern ?? "", { mono: true });
+  const primary = buildVerbWithTarget(globVerb, input?.pattern ?? "");
   const secondary =
     isDone && data
       ? t("tools.fs.globStats", {

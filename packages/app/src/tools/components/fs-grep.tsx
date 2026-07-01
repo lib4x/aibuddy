@@ -23,7 +23,7 @@ export default function FsGrep({ part }: ToolComponentProps<FsGrepOutput>) {
   const { isPending, isDone } = getToolStatus(part.state);
 
   const grepVerb = t("tools.fs.grep", { defaultValue: "Grep" });
-  const primary = buildVerbWithTarget(grepVerb, input?.pattern ? `/${input.pattern}/` : "", { mono: true });
+  const primary = buildVerbWithTarget(grepVerb, input?.pattern ? `/${input.pattern}/` : "");
   const secondary =
     isDone && data
       ? t("tools.fs.grepStats", {

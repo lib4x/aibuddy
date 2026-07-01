@@ -13,7 +13,7 @@ import { ToolEmptyResult, ToolErrorEmpty } from "@/components/ai-elements/tool-v
 import { CollapsibleToolLine } from "@/tools/components/collapsible-tool-line";
 import { OutputCell, OutputCellHeader, OutputMeta, OutputSkeleton } from "@/tools/components/notebook-code";
 
-// edit_file 折叠行 = 「Edit file · leaf」(mono),secondary = 「N edits · M lines changed」;
+// edit_file 折叠行 = 「Edit file · leaf」,secondary = 「N edits · M lines changed」;
 // 详情 = OutputCell:header(文件名)+ 行级 diff(LCS,绿增红删)+ footer(+N -M · 语言)。
 // 与 read_file / write_file 同一条 reasoning 行轨道(CollapsibleToolLine + OutputCell)。
 
@@ -147,7 +147,7 @@ export const FsEditFileComponent = ({ part }: ToolComponentProps<FsEditFileOutpu
 
   const primary = isPending
     ? t("tools.fs.edit", { defaultValue: "Edit file" })
-    : buildVerbWithTarget(t("tools.fs.edit", { defaultValue: "Edit file" }), leaf, { mono: true });
+    : buildVerbWithTarget(t("tools.fs.edit", { defaultValue: "Edit file" }), leaf);
   const secondary =
     isDone && data?.operationsApplied != null && data?.linesChanged != null
       ? t("tools.fs.editStats", {
