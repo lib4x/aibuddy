@@ -68,6 +68,15 @@ export function AddApiKeyForm({ provider, onSubmit, isSubmitting }: AddApiKeyFor
   return (
     <div className="space-y-5">
       <div className="space-y-1.5">
+        <Label className="text-sm font-medium">{t("apiKeyForm.baseUrlLabel")}</Label>
+        <Input
+          placeholder={meta?.defaultBaseUrl ?? "https://api.example.com/v1"}
+          value={baseUrl}
+          onChange={(e) => handleBaseUrlChange(e.target.value)}
+        />
+      </div>
+
+      <div className="space-y-1.5">
         <Label className="text-sm font-medium">{t("apiKeyForm.apiKeyLabel")}</Label>
         <div className="relative">
           <Input
@@ -84,15 +93,6 @@ export function AddApiKeyForm({ provider, onSubmit, isSubmitting }: AddApiKeyFor
             </div>
           )}
         </div>
-      </div>
-
-      <div className="space-y-1.5">
-        <Label className="text-sm font-medium">{t("apiKeyForm.baseUrlLabel")}</Label>
-        <Input
-          placeholder={meta?.defaultBaseUrl ?? "https://api.example.com/v1"}
-          value={baseUrl}
-          onChange={(e) => handleBaseUrlChange(e.target.value)}
-        />
       </div>
 
       {validateMutation.data && !validateMutation.data.valid && (

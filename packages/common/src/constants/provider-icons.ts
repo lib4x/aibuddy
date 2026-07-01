@@ -10,6 +10,8 @@ export interface ProviderBrand {
   color: string;
   /** Light background color (Tailwind class) */
   bg: string;
+  /** models.dev logo slug when it differs from the provider id (e.g. ai-gateway is a Vercel product → "vercel"). */
+  logo?: string;
 }
 
 /**
@@ -37,7 +39,7 @@ export const PROVIDER_BRANDS: Record<string, ProviderBrand> = {
   meta: { color: "#0668E1", bg: "bg-[#0668E1]/10" },
 
   // ── Gateways / Platforms ──
-  "ai-gateway": { color: "#000000", bg: "bg-[#000000]/8" },
+  "ai-gateway": { color: "#000000", bg: "bg-[#000000]/8", logo: "vercel" },
   openrouter: { color: "#6366F1", bg: "bg-[#6366F1]/10" },
 
   // ── MCP / Third-party services ──
@@ -56,4 +58,9 @@ export function getProviderBrand(providerId: string): ProviderBrand {
       bg: "bg-muted",
     }
   );
+}
+
+/** models.dev logo slug for a provider — the brand's `logo` override, or the id itself. */
+export function getProviderLogoSlug(providerId: string): string {
+  return PROVIDER_BRANDS[providerId]?.logo ?? providerId;
 }

@@ -16,11 +16,7 @@
     "breadcrumbToolkit": "工具箱",
     "description": "添加你自己的 API 密钥来直接使用模型，不消耗积分。",
     "availableProviders": "可用供应商",
-    "clickToConfigure": "点击配置",
     "noProvidersAvailable": "暂无可用供应商。",
-    "openaiCompatible": "OpenAI 兼容供应商",
-    "gatewayProvider": "统一网关 — 用一个密钥访问 Anthropic、OpenAI 等多个提供商",
-    "enterKeyToStart": "输入 API 密钥以开始使用",
     "addModelTitle": "添加模型",
     "addModelDescription": "输入供应商指定的模型 ID。",
     "editModelTitle": "编辑模型",
@@ -60,10 +56,27 @@
     "usdPerMillion": "美元 / 百万 Token",
     "addModel": "添加模型"
   },
+  "providerDescriptions": {
+    "_fallback": "添加你自己的 API 密钥以使用该供应商。",
+    "ai-gateway": "统一网关 —— 一个密钥直连 Anthropic、OpenAI 等。",
+    "anthropic": "Claude 系列 —— 强推理、长上下文、擅长工具调用。",
+    "openai": "GPT 与 o 系列 —— 能力全面、生态成熟。",
+    "xai": "xAI 的 Grok 模型，具备实时信息能力。",
+    "deepseek": "DeepSeek V / R 系列 —— 高性价比、性能强劲。",
+    "minimax": "MiniMax —— 长上下文与多模态模型。",
+    "moonshotai": "Moonshot Kimi —— 超长上下文模型。",
+    "doubao": "字节跳动豆包模型，经火山方舟接入。"
+  },
   "providerCard": {
     "models": "模型",
     "add": "添加",
-    "addModelForProvider": "为此供应商添加模型"
+    "addModelForProvider": "为此供应商添加模型",
+    "enabled": "已启用",
+    "disabled": "已停用",
+    "colModel": "模型",
+    "colContext": "上下文",
+    "colMaxOut": "最大输出",
+    "colPrice": "$/1M"
   },
   "mcp": {
     "title": "MCP 服务器",

@@ -1,11 +1,11 @@
 import { useState, type ReactNode } from "react";
 import { Icon as IconifyIcon } from "@iconify/react";
 import type { LucideIcon } from "lucide-react";
-import { Box, Cable, ChevronDown, ChevronRight, Cloud, Key, Network } from "lucide-react";
+import { Box, Cable, ChevronDown, ChevronRight, Cloud, FileText, Network, UserKey } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import type { McpServer } from "@zapvol/common";
-import { SUPPORTED_PROVIDERS } from "@zapvol/common";
+import { getProviderLogoSlug, SUPPORTED_PROVIDERS } from "@zapvol/common";
 
 import { cn } from "@/lib/utils";
 import { SidebarContent } from "@/components/ui/sidebar";
@@ -47,7 +47,7 @@ export function ToolkitSidebar({ onBack }: { onBack?: () => void }) {
             <SkillsList onNavigate={() => navigate("/toolkit/skills")} />
           </ToolkitGroup>
 
-          <ToolkitGroup icon={Key} label={t("sidebar.keys", "Keys")} open={open.keys} onToggle={() => toggle("keys")}>
+          <ToolkitGroup icon={UserKey} label={t("sidebar.keys", "Keys")} open={open.keys} onToggle={() => toggle("keys")}>
             <ProvidersList onNavigate={() => navigate("/toolkit/api-keys")} />
           </ToolkitGroup>
 
@@ -60,7 +60,7 @@ export function ToolkitSidebar({ onBack }: { onBack?: () => void }) {
             type="button"
             onClick={() => navigate("/storage")}
             className={cn(
-              "flex h-8 w-full items-center gap-2 rounded-md px-2 text-left text-sm font-semibold transition-colors",
+              "flex h-8 w-full items-center gap-2 rounded-md px-2 text-left text-sm font-medium transition-colors",
               pathname.startsWith("/storage") ? "bg-sidebar-accent" : "hover:bg-sidebar-accent",
             )}
           >
@@ -95,7 +95,7 @@ function ToolkitGroup({
       <button
         type="button"
         onClick={onToggle}
-        className="hover:bg-sidebar-accent flex h-8 w-full items-center gap-2 rounded-md px-2 text-left text-sm font-semibold transition-colors"
+        className="hover:bg-sidebar-accent flex h-8 w-full items-center gap-2 rounded-md px-2 text-left text-sm font-medium transition-colors"
       >
         <Icon className="size-4 shrink-0" />
         <span className="flex-1 truncate">{label}</span>
@@ -139,12 +139,6 @@ function SubItem({
   );
 }
 
-function SourceLabel({ children }: { children: ReactNode }) {
-  return (
-    <span className="text-muted-foreground text-2xs shrink-0 tracking-wide uppercase opacity-70">{children}</span>
-  );
-}
-
 function StatusDot({ on }: { on: boolean }) {
   return <span className={cn("size-1.5 shrink-0 rounded-full", on ? "bg-green-500" : "bg-muted-foreground/40")} />;
 }
@@ -180,21 +174,20 @@ function SkillsList({ onNavigate }: { onNavigate: () => void }) {
 
   if (isLoading) return <ListSkeleton />;
 
-  // Flat list; source shown as a trailing label instead of separate groups.
-  const items = [
-    ...(data?.user ?? []).map((skill) => ({ skill, sourceLabel: t("skills.sourceMine", "Mine") })),
-    ...(data?.system ?? []).map((skill) => ({ skill, sourceLabel: t("skills.sourceSystem", "System") })),
-  ];
-  if (items.length === 0) return <EmptyHint text={t("skills.noCustomSkills")} />;
+  // Flat list (user then system). Row anatomy matches keys/mcp: leading icon +
+  // label + status dot — no differently-sized trailing tag.
+  const skills = [...(data?.user ?? []), ...(data?.system ?? [])];
+  if (skills.length === 0) return <EmptyHint text={t("skills.noCustomSkills")} />;
 
   return (
     <>
-      {items.map(({ skill, sourceLabel }) => (
+      {skills.map((skill) => (
         <SubItem
           key={`${skill.source}:${skill.name}`}
           active={selectedSkill?.name === skill.name && selectedSkill?.source === skill.source}
+          leading={<FileText className="text-muted-foreground size-4 shrink-0" />}
           label={skill.name}
-          trailing={<SourceLabel>{sourceLabel}</SourceLabel>}
+          trailing={<StatusDot on={skill.enabled} />}
           onClick={() => {
             selectSkill(skill.name, skill.source);
             onNavigate();
@@ -217,10 +210,14 @@ function ProvidersList({ onNavigate }: { onNavigate: () => void }) {
           key={p.id}
           active={activeProvider === p.id}
           leading={
-            <img alt={p.name} src={`https://models.dev/logos/${p.id}.svg`} className="size-4 shrink-0 dark:invert" />
+            <img
+              alt={p.name}
+              src={`https://models.dev/logos/${getProviderLogoSlug(p.id)}.svg`}
+              className="size-4 shrink-0 dark:invert"
+            />
           }
           label={p.name}
-          trailing={<StatusDot on={!!keyMap.get(p.id)?.enabled} />}
+          trailing={<StatusDot on={keyMap.get(p.id)?.enabled ?? false} />}
           onClick={() => {
             setActiveProvider(p.id);
             onNavigate();
