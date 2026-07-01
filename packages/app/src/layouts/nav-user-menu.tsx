@@ -5,6 +5,7 @@ import {
   Check,
   ChevronsUpDown,
   CreditCard,
+  Globe,
   LogOut,
   Monitor,
   Moon,
@@ -15,6 +16,9 @@ import {
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
+import chinaFlag from "@/assets/flags/china.svg";
+import usaFlag from "@/assets/flags/usa.svg";
+import { supportedLanguages, type Language } from "@/i18n/i18n";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import {
   DropdownMenu,
@@ -40,8 +44,13 @@ import { useTheme } from "@/theme/theme-provider";
  * it navigates into the admin section, which the shell's route-derived panel
  * picks up and renders as the admin menu.
  */
+const FLAGS: Record<string, string> = {
+  en: usaFlag,
+  zh: chinaFlag,
+};
+
 export function NavUserMenu() {
-  const { t } = useTranslation("common");
+  const { t, i18n } = useTranslation("common");
   const { t: tSettings } = useTranslation("settings");
   const { data: user } = useSession();
   const { data: subscription } = useSubscription();
@@ -61,6 +70,8 @@ export function NavUserMenu() {
   const name = user.name || user.username || "User";
   const email = user.email ?? "";
   const initials = name.slice(0, 1).toUpperCase();
+
+  const currentLang = i18n.language as Language;
 
   const themeOptions = [
     { value: "light" as const, icon: Sun, label: tSettings("theme.light", "Light") },
@@ -136,6 +147,25 @@ export function NavUserMenu() {
                     <ArrowRight className="size-4" />
                   </Link>
                 </DropdownMenuItem>
+              </DropdownMenuSubContent>
+            </DropdownMenuSub>
+            <DropdownMenuSub>
+              <DropdownMenuSubTrigger>
+                <Globe className="mr-2 size-4" />
+                {t("language", "Language")}
+              </DropdownMenuSubTrigger>
+              <DropdownMenuSubContent sideOffset={6} className="min-w-40">
+                {supportedLanguages.map(({ code, label }) => (
+                  <DropdownMenuItem key={code} onClick={() => void i18n.changeLanguage(code)}>
+                    {FLAGS[code] ? (
+                      <img src={FLAGS[code]} alt={label} width={16} height={16} className="mr-2 rounded-full" />
+                    ) : (
+                      <Globe className="mr-2 size-4" />
+                    )}
+                    <span className="flex-1">{label}</span>
+                    {currentLang === code && <Check className="size-4" />}
+                  </DropdownMenuItem>
+                ))}
               </DropdownMenuSubContent>
             </DropdownMenuSub>
             <DropdownMenuItem asChild>
