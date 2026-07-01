@@ -141,5 +141,6 @@ export type {
   SubagentDefinition,
   SubagentExecution,
   AgentRunConfig,
+  ReasoningEffort,
   ContextWaitAndResume,
 } from "./types";

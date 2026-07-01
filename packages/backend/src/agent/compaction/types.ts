@@ -11,7 +11,6 @@ import type { Logger } from "../../logger";
 import type { CompactionJobRepository } from "../../repositories/compaction-job-repository";
 import type { CompactionRepository } from "../../repositories/compaction-repository";
 import type { ToolCompactionRepository } from "../../repositories/tool-compaction-repository";
-import { getCompactionContextWindow } from "./config";
 import { createSandboxToolDataStore, type ToolDataStore } from "./data-store";
 
 /**
@@ -147,7 +146,7 @@ export function createCompactionDeps(options: {
     storage,
     toolDataStore: createSandboxToolDataStore({ storage, taskId: options.taskId, logger: options.logger }),
     createModel: options.createModel,
-    contextWindow: getCompactionContextWindow(options.contextWindow),
+    contextWindow: options.contextWindow,
     compactionModel: options.compactionModel,
     compactionFallbackModelId: options.compactionFallbackModelId,
     logger: options.logger,

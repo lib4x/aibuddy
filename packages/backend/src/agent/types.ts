@@ -1,6 +1,6 @@
 import type { LanguageModelUsage, StopCondition, ToolSet } from "ai";
 
-import type { CompactionEngineKind, ModelRef, ZapvolMessage } from "@zapvol/common";
+import type { CompactionEngineKind, ModelRef, ReasoningEffort, ZapvolMessage } from "@zapvol/common";
 
 import type { Logger } from "../logger";
 import type { ZapvolContext } from "./context";
@@ -188,6 +188,14 @@ export interface StepUsageData {
  * service 层共享同一份定义,避免双向"超集 / 子集"维护成本。agent 层是更底层(被 service
  * 依赖,不依赖 service),所以 canonical 定义放这里。
  */
+/**
+ * 思考模式档位 —— canonical 定义在 `@zapvol/common`(pure type + zod schema,composer /
+ * message metadata 复用)。这里 re-export 让 agent 层 consumers 无需感知来源,依赖方向仍是
+ * backend → common。语义:`"none"` = 关;其余为开启并指定 effort;`"provider-default"` = 跟
+ * 随模型默认(新 Claude 默认 adaptive thinking,即升级后"思考模式看起来开了"的来源)。
+ */
+export type { ReasoningEffort };
+
 export interface AgentRunConfig {
   modelId: string;
   maxSteps: number;
@@ -214,6 +222,13 @@ export interface AgentRunConfig {
   compactionUserKeys?: Record<string, ProviderKey>;
   /** Which compaction engine to use. Default `rolling`; benchmark sets `segmented`. */
   compactionEngine?: CompactionEngineKind;
+  /**
+   * 思考模式档位。默认 `"none"`(关)—— 否则新 Claude 会 adaptive thinking、产出 reasoning part,
+   * 前端 v7 默认 `sendReasoning=true` 会展示(display 若为 omitted 则是空块,毫无意义)。
+   * per-message:调用方从本轮用户消息 metadata.reasoning 解析后传入(可安全逐轮变化,不像
+   * model / approval 需 task-bound)。
+   */
+  reasoning?: ReasoningEffort;
 }
 
 /** wait-and-resume 闭包,对应 ZapvolContext.waitAndResume。 */

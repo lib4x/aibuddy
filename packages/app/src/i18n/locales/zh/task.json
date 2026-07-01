@@ -80,6 +80,7 @@
   },
   "addMenu": {
     "comingSoon": "即将支持",
+    "thinkingMode": "思考模式",
     "planMode": "计划模式",
     "pursueGoal": "追求目标",
     "mcp": "MCP",
@@ -143,7 +144,7 @@
     "toolAwaiting": "工具等待输入...",
     "thinking": "思考中...",
     "hitlActive": "请先回复上方请求",
-    "addAttachment": "上传图片或文件",
+    "addAttachment": "上传文件",
     "skillPicker": {
       "title": "技能",
       "empty": "暂无可用技能",

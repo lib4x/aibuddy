@@ -1,7 +1,7 @@
 "use client";
 
 import type { ComponentProps, ReactNode } from "react";
-import { createContext, memo, useContext, useEffect, useState } from "react";
+import { Children, createContext, isValidElement, memo, useContext, useEffect, useState } from "react";
 import { useControllableState } from "@radix-ui/react-use-controllable-state";
 import { cjk } from "@streamdown/cjk";
 import { code } from "@streamdown/code";
@@ -42,6 +42,22 @@ export type ReasoningProps = ComponentProps<typeof Collapsible> & {
 
 const AUTO_CLOSE_DELAY = 1000;
 const MS_IN_S = 1000;
+
+/**
+ * 从 compound children 里取出 ReasoningContent 的文本(其 `children` 声明即 string)。
+ * 用于让 Reasoning 自持判空:没有真正的思考文本就整块不渲染,不冒"思考中…/思考已完成"空壳。
+ * 引用了下方声明的 ReasoningContent —— 仅在运行时(render 时)调用,此时已初始化,安全。
+ */
+function reasoningTextOf(children: ReactNode): string {
+  let text = "";
+  Children.forEach(children, (child) => {
+    if (isValidElement(child) && child.type === ReasoningContent) {
+      const inner = (child.props as { children?: string }).children;
+      if (typeof inner === "string") text += inner;
+    }
+  });
+  return text;
+}
 
 export const Reasoning = memo(
   ({
@@ -96,6 +112,12 @@ export const Reasoning = memo(
       setIsOpen(newOpen);
     };
 
+    // 组件自持:无思考文本(Claude opus-4.7+ 的 display:"omitted"、或模型没产出可见思考)
+    // 就整块不渲染 —— 连"思考中…"外壳都不出。任何调用方无需在外面判空。即使 isStreaming
+    // 也照样隐藏:omitted 时文本永不到来,summarized 时首 token 一到即出现,不闪空壳。
+    // 注:置于所有 hooks 之后,不违反 hooks 顺序规则。
+    if (!reasoningTextOf(children).trim()) return null;
+
     return (
       <ReasoningContext.Provider value={{ isStreaming, isOpen, setIsOpen, duration }}>
         <Collapsible className={cn("not-prose", className)} onOpenChange={handleOpenChange} open={isOpen} {...props}>
@@ -129,7 +151,8 @@ export const ReasoningTrigger = memo(
         className={cn(
           // py-1 + size-3.5 icon 与 narration 行(ToolCompactRow borderless)同一套度量——
           // reasoning 与 search / memory / skill 等旁白行在 chat 流里读起来是同一种语言。
-          "text-muted-foreground hover:text-foreground flex w-full items-center gap-2 py-1 text-sm transition-colors",
+          // cursor-pointer:该 trigger 可点(展开/收起),与其它可点工具行的小手保持一致。
+          "text-muted-foreground hover:text-foreground flex w-full cursor-pointer items-center gap-2 py-1 text-sm transition-colors",
           className,
         )}
         {...props}

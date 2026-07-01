@@ -16,8 +16,14 @@
 import { createUIMessageStream, createUIMessageStreamResponse, type UIMessageStreamWriter } from "ai";
 import { ipcMain, type BrowserWindow } from "electron";
 
-import type { ReceivedMessageInput, ZapvolMessage } from "@zapvol/common";
-import { AgentStateKey, DataPartEvent, extractContentForTitle, receivedMessageSchema } from "@zapvol/common";
+import type { ReasoningEffort, ReceivedMessageInput, ZapvolMessage } from "@zapvol/common";
+import {
+  AgentStateKey,
+  DataPartEvent,
+  extractContentForTitle,
+  isReasoningEffort,
+  receivedMessageSchema,
+} from "@zapvol/common";
 import {
   addBaselineReminder,
   applyContextWorkspace,
@@ -27,8 +33,8 @@ import {
   createCompactionEngine,
   createCompactionModelFactory,
   createInlineJobQueue,
-  createUserMemoryService,
   createSandbox,
+  createUserMemoryService,
   describeContextLength,
   extractMemories,
   initToolRegistry,
@@ -183,6 +189,10 @@ export function registerAgentHandlers(
         // Compaction engine is task-bound too (captured at create, immutable) — the
         // read/write paths must agree on one engine, so it resolves from the task.
         const compactionEngine = taskDetail.compactionEngine ?? undefined;
+        // 思考模式是 per-message(不像 model / approval 需 task-bound):从本轮用户消息的
+        // metadata.reasoning 读取。缺失 / tool-result 回传 → undefined → 默认 "none"。
+        const rawReasoning = "message" in body ? body.message.metadata?.reasoning : undefined;
+        const reasoning: ReasoningEffort | undefined = isReasoningEffort(rawReasoning) ? rawReasoning : undefined;
 
         // Desktop tier: "pro" if user has any API key, "lite" otherwise
         const allKeys = await apiKeyService.loadProviderKeys(LOCAL_USER);
@@ -198,6 +208,7 @@ export function registerAgentHandlers(
             modelProvider,
             approvalMode,
             compactionEngine,
+            reasoning,
           ),
           sandbox.ensureReady(),
         ]);

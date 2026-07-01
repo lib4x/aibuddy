@@ -43,11 +43,12 @@ import { countKeptRawTurns } from "@zapvol/backend";
 const INSTRUCTIONS_TOKENS_DEFAULT = 10_000;
 const TOOLS_TOKENS_DEFAULT = 5_000;
 const OUTPUT_RESERVED_TOKENS = 8_000;
-const BUFFER = 5 * 8_000; // STEP_BUFFER_COUNT × POST_PRECOMPACT_TOOL_CAP
+const COMPACTION_TRIGGER_RATIO = 0.65; // wEff 的触发比例(见 config.ts)
 const RAW_WINDOW_KEEP_TURNS_DEFAULT = 1;
 
 function triggerFor(window: number): number {
-  return Math.max(0, window - INSTRUCTIONS_TOKENS_DEFAULT - TOOLS_TOKENS_DEFAULT - OUTPUT_RESERVED_TOKENS - BUFFER);
+  const wEff = window - INSTRUCTIONS_TOKENS_DEFAULT - TOOLS_TOKENS_DEFAULT - OUTPUT_RESERVED_TOKENS;
+  return Math.max(0, Math.floor(wEff * COMPACTION_TRIGGER_RATIO));
 }
 
 const RESULTS_DIR = join(__dirname, "results");

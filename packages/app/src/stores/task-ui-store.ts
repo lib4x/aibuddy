@@ -26,6 +26,10 @@ interface TaskUIState {
    *  to the task at create, then immutable — existing tasks read their locked
    *  mode from the server, not from here. */
   selectedApprovalMode: TaskApprovalMode;
+  /** 思考模式开关。与 model / approval 不同,思考模式是 per-message(每轮可变):
+   *  composer 把它写进本轮用户消息的 metadata.reasoning,orchestrator 逐轮读取。
+   *  这里只是 composer 的当前选择(记住上次,localStorage 持久化)。 */
+  thinkingEnabled: boolean;
 }
 
 interface TaskUIActions {
@@ -45,6 +49,7 @@ interface TaskUIActions {
   setMcpServerEnabled: (serverId: string, enabled: boolean) => void;
   syncMcpServers: (authorizedServerIds: string[]) => void;
   setSelectedApprovalMode: (mode: TaskApprovalMode) => void;
+  setThinkingEnabled: (enabled: boolean) => void;
 }
 
 type TaskUIStore = TaskUIState & TaskUIActions;
@@ -57,6 +62,7 @@ const STORAGE_KEY = "zapvol:selectedModelId";
 const PER_TASK_STORAGE_KEY = "zapvol:selectedModelByTaskId";
 const MCP_STORAGE_KEY = "zapvol:enabledMcpServerIds";
 const APPROVAL_MODE_STORAGE_KEY = "zapvol:selectedApprovalMode";
+const THINKING_ENABLED_STORAGE_KEY = "zapvol:thinkingEnabled";
 
 const APPROVAL_MODES: readonly TaskApprovalMode[] = ["ask", "auto", "full"];
 
@@ -64,6 +70,11 @@ function loadSelectedApprovalMode(): TaskApprovalMode {
   if (typeof window === "undefined") return DEFAULT_APPROVAL_MODE;
   const raw = localStorage.getItem(APPROVAL_MODE_STORAGE_KEY);
   return raw && (APPROVAL_MODES as readonly string[]).includes(raw) ? (raw as TaskApprovalMode) : DEFAULT_APPROVAL_MODE;
+}
+
+function loadThinkingEnabled(): boolean {
+  if (typeof window === "undefined") return false;
+  return localStorage.getItem(THINKING_ENABLED_STORAGE_KEY) === "1";
 }
 
 function loadSelectedModelId(): string {
@@ -114,6 +125,7 @@ export const useTaskUIStore = create<TaskUIStore>((set) => ({
   agentStatuses: {},
   enabledMcpServerIds: loadMcpServerIds(),
   selectedApprovalMode: loadSelectedApprovalMode(),
+  thinkingEnabled: loadThinkingEnabled(),
 
   // Switching the task identity discards any in-flight `inputText` draft —
   // a draft typed for task A doesn't belong on task B (or on the new-task
@@ -177,6 +189,11 @@ export const useTaskUIStore = create<TaskUIStore>((set) => ({
     localStorage.setItem(APPROVAL_MODE_STORAGE_KEY, mode);
     set({ selectedApprovalMode: mode });
   },
+
+  setThinkingEnabled: (enabled) => {
+    localStorage.setItem(THINKING_ENABLED_STORAGE_KEY, enabled ? "1" : "0");
+    set({ thinkingEnabled: enabled });
+  },
 }));
 
 // ============================================================================
@@ -201,6 +218,8 @@ export const useEnabledMcpServerIds = () => useTaskUIStore((s) => s.enabledMcpSe
 
 export const useSelectedApprovalMode = () => useTaskUIStore((s) => s.selectedApprovalMode);
 
+export const useThinkingEnabled = () => useTaskUIStore((s) => s.thinkingEnabled);
+
 export const useTaskUIActions = () =>
   useTaskUIStore(
     useShallow((s) => ({
@@ -214,5 +233,6 @@ export const useTaskUIActions = () =>
       setMcpServerEnabled: s.setMcpServerEnabled,
       syncMcpServers: s.syncMcpServers,
       setSelectedApprovalMode: s.setSelectedApprovalMode,
+      setThinkingEnabled: s.setThinkingEnabled,
     })),
   );

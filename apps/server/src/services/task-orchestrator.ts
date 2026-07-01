@@ -16,8 +16,10 @@ import {
   asUIMessages,
   DataPartEvent,
   extractContentForTitle,
+  isReasoningEffort,
   TOOL_NAME_TEAM,
   type CompactionEngineKind,
+  type ReasoningEffort,
   type ReceivedMessageInput,
   type TaskApprovalMode,
   type WsServerMessage,
@@ -41,23 +43,23 @@ import {
   createBrowserBridgeFromPool,
   createCompactionDeps,
   createCompactionEngine,
+  createCompactionModelFactory,
   createCreditService,
   createKanbanService,
   createMcpService,
-  createUserMemoryService,
-  createCompactionModelFactory,
   createModelService,
   createPlaintextKeyEncryption,
   createPreferenceService,
   createSandbox,
   createTaskService,
-  seedUploadsIntoSandbox,
   createTitleService,
+  createUserMemoryService,
   describeContextLength,
   extractMemories,
   injectUserSkills,
   isContextLengthError,
   runAgentLoop,
+  seedUploadsIntoSandbox,
   toAgentUIMessageStream,
   type CompactionDeps,
   type ISandbox,
@@ -82,9 +84,9 @@ import type { AuthUser } from "@/lib/types";
 import { wsHub } from "@/lib/ws-hub";
 import type { Database } from "@/db";
 import { browserBridgePool } from "@/infra/browser-bridge-pool";
-import { uploadStaging } from "@/infra/upload-staging";
 import { createServerMcpToolProvider } from "@/infra/server-mcp-tool-provider";
 import { createServerOAuthTokenRefresher } from "@/infra/server-oauth-refresher";
+import { uploadStaging } from "@/infra/upload-staging";
 import { createAgentRepository } from "@/repositories/agent-repository";
 import { createApiKeyRepository } from "@/repositories/api-key-repository";
 import { createCreditRepository } from "@/repositories/credit-repository";
@@ -196,11 +198,20 @@ export function createTaskOrchestrator(db: Database, jobQueue: JobQueue) {
     modelProvider?: string,
     approvalMode?: TaskApprovalMode | null,
     compactionEngine?: CompactionEngineKind | null,
+    reasoning?: ReasoningEffort | null,
   ) {
     const userTier = await creditService.getUserTier(userId);
 
     const [agentConfig, subagentDefs] = await Promise.all([
-      agentConfigService.buildAgentConfig(userId, userTier, modelSlug, modelProvider, approvalMode, compactionEngine),
+      agentConfigService.buildAgentConfig(
+        userId,
+        userTier,
+        modelSlug,
+        modelProvider,
+        approvalMode,
+        compactionEngine,
+        reasoning,
+      ),
       agentConfigService.buildSubagentDefs(userId, userTier),
       sandbox.ensureReady(),
     ]);
@@ -419,6 +430,10 @@ export function createTaskOrchestrator(db: Database, jobQueue: JobQueue) {
       // across a task's turns (rolling reading segmented rows loses history; the
       // reverse blows up context).
       const compactionEngine = taskData.compactionEngine ?? undefined;
+      // 思考模式是 per-message(不像 model / approval 需 task-bound):从本轮用户消息的
+      // metadata.reasoning 读取。tool-result 回传或缺失 → undefined → buildAgentConfig 默认 "none"。
+      const rawReasoning = "message" in body ? body.message.metadata?.reasoning : undefined;
+      const reasoning: ReasoningEffort | undefined = isReasoningEffort(rawReasoning) ? rawReasoning : undefined;
 
       // 4. Stream —— meta role(压缩标记)不进 AI SDK 的 originalMessages
       return createUIMessageStream<ZapvolUIMessage>({
@@ -466,6 +481,7 @@ export function createTaskOrchestrator(db: Database, jobQueue: JobQueue) {
             modelProvider,
             approvalMode,
             compactionEngine,
+            reasoning,
           );
 
           session.resolvedModelId = agentConfig.modelId;

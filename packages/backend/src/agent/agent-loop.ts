@@ -9,7 +9,6 @@ import {
   type ToolSet,
 } from "ai";
 
-
 import type { Logger } from "../logger";
 import { estimateToolsTokens } from "../utils/token-utils";
 import {
@@ -236,7 +235,11 @@ interface CompactionSetup {
  *
  * `compactionEngine` 是函数局部、不挂返回值 —— 返回后即可 GC。
  */
-async function buildCompactionSetup(params: AgentLoopParams, inputs: AgentInputs, log: Logger): Promise<CompactionSetup> {
+async function buildCompactionSetup(
+  params: AgentLoopParams,
+  inputs: AgentInputs,
+  log: Logger,
+): Promise<CompactionSetup> {
   const { context, config, logger, input } = params;
   const { messages } = input;
 
@@ -403,12 +406,24 @@ export async function runAgentLoop(params: AgentLoopParams): Promise<AgentLoopRe
   // prepareStep 在 agent 构造时绑定)
   const telemetry: StepTelemetryScratch = {};
 
+  // 思考模式:标准化 reasoning setting 负责"开不开 / effort 多大"(provider 按模型映射
+  // adaptive/enabled effort)。但 Claude opus-4.7+ 的思考 display 默认 "omitted" —— 思考块存在
+  // 但文本为空(即用户反馈的"think 了却没有思考文本")。要拿到可见的思考文本,必须额外通过
+  // provider 专属旋钮请求 display:"summarized"(见 @ai-sdk/anthropic 文档)。故开启时补一条
+  // call-level providerOptions;关闭时不设,reasoning:"none" 已干净关停。非 anthropic provider
+  // 忽略该键,安全。
+  const thinkingOn = (config.reasoning ?? "none") !== "none";
+
   const agent = new ToolLoopAgent<never, ToolSet, ZapvolContext>({
     id: context.taskId,
     model: inputs.model,
     instructions: inputs.instructions,
     tools: inputs.tools,
     stopWhen: config.stopConditions,
+    reasoning: config.reasoning ?? "none",
+    ...(thinkingOn && {
+      providerOptions: { anthropic: { thinking: { type: "adaptive", display: "summarized" } } },
+    }),
     prepareStep: createPrepareStep(
       setup.stepCompactor,
       log,

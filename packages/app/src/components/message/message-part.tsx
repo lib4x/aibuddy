@@ -320,10 +320,12 @@ const MessagePartComponent = ({
   // provider）回退到整轮 isStreaming。
   if (isReasoningUIPart(part)) {
     const reasoningStreaming = part.state ? part.state === "streaming" : isStreaming;
+    // 空思考块(display:"omitted" / 模型没产出可见思考)不显示任何外壳 —— 由 Reasoning
+    // 组件自持判空(见 reasoning.tsx),这里无需再判空,照常传入 part.text 即可。
     return (
       <Reasoning isStreaming={reasoningStreaming}>
         <ReasoningTrigger />
-        <ReasoningContent>{part.text || "思考中…"}</ReasoningContent>
+        <ReasoningContent>{part.text}</ReasoningContent>
       </Reasoning>
     );
   }

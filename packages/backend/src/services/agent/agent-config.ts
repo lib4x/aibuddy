@@ -12,10 +12,10 @@ import {
   type TaskApprovalMode,
 } from "@zapvol/common";
 
+import { stopOnComplete } from "../../agent";
+import type { AgentRunConfig, ReasoningEffort, SubagentDefinition } from "../../agent";
 import { DEFAULT_COMPACTION_CONTEXT_WINDOW } from "../../agent/compaction/config";
 import { BUILT_IN_SUBAGENT_TYPES, createBuiltInSubagents, internalOnlyToolsForMainAgent } from "../../agent/subagents";
-import { stopOnComplete } from "../../agent";
-import type { AgentRunConfig, SubagentDefinition } from "../../agent";
 import type { McpToolProvider } from "../../infra/mcp-tool-provider";
 import type { Logger } from "../../logger";
 import { noopLogger } from "../../logger";
@@ -80,6 +80,7 @@ export function createAgentConfigService(
       modelProvider?: string,
       approvalMode?: TaskApprovalMode | null,
       compactionEngine?: CompactionEngineKind | null,
+      reasoning?: ReasoningEffort | null,
     ): Promise<AgentRunConfig> {
       const tierCfg = await modelService.getTierConfig(tier);
 
@@ -150,6 +151,9 @@ export function createAgentConfigService(
         compactionModel,
         compactionUserKeys,
         compactionEngine: resolvedCompactionEngine,
+        // 思考模式:per-message。调用方从本轮用户消息 metadata.reasoning 读入并传进来;
+        // 缺省(null / 未开启)→ "none"(见 AgentRunConfig.reasoning)。
+        reasoning: reasoning ?? "none",
         providerKey: resolved.providerKey,
       };
     },

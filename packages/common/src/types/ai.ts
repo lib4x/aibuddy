@@ -23,6 +23,22 @@ const baseMetadataSchema = z.object({
   createdAt: z.number(),
 });
 
+/**
+ * 思考模式档位 —— 映射到 AI SDK 标准化的 `reasoning` call setting(provider 按模型自动映射:
+ * 新 Claude → adaptive thinking、老 Claude → enabled+budget、OpenAI → o-series effort)。
+ * `"none"` = 关(模型不 think);其余为开启并指定 effort;`"provider-default"` = 跟随模型默认。
+ *
+ * canonical 定义在此(pure type + schema);`@zapvol/backend` 的 agent 层从这里 re-export,
+ * 保持依赖方向(backend → common)。
+ */
+export const reasoningEffortSchema = z.enum(["provider-default", "none", "minimal", "low", "medium", "high", "xhigh"]);
+export type ReasoningEffort = z.infer<typeof reasoningEffortSchema>;
+
+/** Narrow an unknown (per-message metadata field) to a {@link ReasoningEffort}. */
+export function isReasoningEffort(x: unknown): x is ReasoningEffort {
+  return reasoningEffortSchema.safeParse(x).success;
+}
+
 // User-message metadata no longer carries the model — the model is a task-level
 // binding (task.model_slug), set as an explicit create param, not message
 // content. See task-orchestrator / createTaskSchema.
@@ -31,6 +47,12 @@ const userMetadataSchema = baseMetadataSchema.extend({
   inputMethod: z.enum(["keyboard", "voice", "paste"]).default("keyboard").optional(),
   attachmentCount: z.number().default(0).optional(),
   mcpServerIds: z.array(z.string()).optional(),
+  /**
+   * 本轮思考模式档位(per-message)。省略 / `"none"` = 关。orchestrator 从收到的用户消息
+   * metadata 读它 → 传给 buildAgentConfig。思考模式可安全逐轮变化(不像 model / approval 需
+   * task-bound),故走 per-message metadata 而非 task 列。
+   */
+  reasoning: reasoningEffortSchema.optional(),
 });
 
 // Assistant metadata keeps `modelId` — the per-message provenance of what
