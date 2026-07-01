@@ -123,6 +123,13 @@ export function createTaskRepository(db: Database): TaskRepository {
       return rows.map(toMessage);
     },
 
+    async setMessageFeedback(taskId, messageId, feedback) {
+      await db
+        .update(taskMessage)
+        .set({ feedback })
+        .where(and(eq(taskMessage.id, messageId), eq(taskMessage.taskId, taskId)));
+    },
+
     async insertUserMessage(taskId, content, currentMessageCount) {
       const nextSeq = currentMessageCount + 1;
       await db.insert(taskMessage).values({

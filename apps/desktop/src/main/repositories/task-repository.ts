@@ -75,6 +75,7 @@ function toMessage(row: typeof taskMessage.$inferSelect): MessageData {
     parts: parseJson(row.parts) as MessageData["parts"],
     metadata: (parseJson(row.metadata) as MessageData["metadata"]) ?? undefined,
     totalUsage: (parseJson(row.totalUsage) as MessageData["totalUsage"]) ?? null,
+    feedback: (row.feedback as MessageData["feedback"]) ?? null,
     sequenceNumber: row.sequenceNumber,
     createdAt: row.createdAt,
   };
@@ -195,6 +196,13 @@ export function createTaskRepository(db: DesktopDatabase): TaskRepository {
       }
 
       return query.all().map(toMessage);
+    },
+
+    async setMessageFeedback(taskId, messageId, feedback) {
+      db.update(taskMessage)
+        .set({ feedback })
+        .where(and(eq(taskMessage.id, messageId), eq(taskMessage.taskId, taskId)))
+        .run();
     },
 
     async insertUserMessage(taskId, content, currentMessageCount) {

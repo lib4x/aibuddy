@@ -18,6 +18,7 @@ const ALLOWED_INVOKE = [
   "task:update",
   "task:remove",
   "task:getMessages",
+  "task:setMessageFeedback",
   "task:abort",
   "task:stream",
   "task:readArtifact",

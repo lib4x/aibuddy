@@ -1,6 +1,6 @@
 import { ipcMain } from "electron";
 
-import type { CreateTaskInput, UpdateTaskInput } from "@zapvol/common";
+import type { CreateTaskInput, MessageFeedback, UpdateTaskInput } from "@zapvol/common";
 import type { TaskService } from "@zapvol/backend";
 
 const LOCAL_USER = "local-user";
@@ -31,6 +31,13 @@ export function registerTaskHandlers(taskService: TaskService) {
     async (_event, id: string, options?: { limit?: number; afterSequence?: number }) => {
       const messages = await taskService.getMessages(LOCAL_USER, id, options);
       return { messages, streamStatus: "not_found" as const };
+    },
+  );
+
+  ipcMain.handle(
+    "task:setMessageFeedback",
+    async (_event, id: string, messageId: string, feedback: MessageFeedback | null) => {
+      return taskService.setMessageFeedback(LOCAL_USER, id, messageId, feedback);
     },
   );
 

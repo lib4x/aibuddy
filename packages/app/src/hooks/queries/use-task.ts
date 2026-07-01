@@ -1,7 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
-import type { CreateTaskInput, UpdateTaskInput } from "@zapvol/common";
+import type { CreateTaskInput, MessageFeedback, UpdateTaskInput } from "@zapvol/common";
 
+import type { TaskMessagesResult } from "../../contracts/task.contract";
 import { useTaskClient } from "../../context/service-context";
 
 export function useTaskList(projectId?: string) {
@@ -47,6 +48,29 @@ export function useTaskMessages(id: string, options?: { limit?: number; afterSeq
     enabled: !!id,
     // gcTime: 0 — ensure fresh streamStatus on every mount (SPA navigation / refresh)
     gcTime: 0,
+  });
+}
+
+/**
+ * Persist a 👍/👎 rating on an assistant message. The message footer drives the
+ * instant visual toggle from its own local state; this hook writes it through
+ * and patches the cached `getMessages` result so a remount (SPA navigation)
+ * reflects the saved value without a refetch. The live useChat view holds its
+ * own message copy, so we deliberately do NOT invalidate — no jarring reload.
+ */
+export function useSetMessageFeedback(taskId: string) {
+  const task = useTaskClient();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ messageId, feedback }: { messageId: string; feedback: MessageFeedback | null }) =>
+      task.setMessageFeedback(taskId, messageId, feedback),
+    onSuccess: (_, { messageId, feedback }) => {
+      queryClient.setQueriesData<TaskMessagesResult>({ queryKey: ["task", "messages", taskId] }, (prev) =>
+        prev
+          ? { ...prev, messages: prev.messages.map((m) => (m.id === messageId ? { ...m, feedback } : m)) }
+          : prev,
+      );
+    },
   });
 }
 

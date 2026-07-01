@@ -176,5 +176,9 @@
     "aborted": "已中断",
     "creating_task": "正在创建任务..."
   },
-  "export": "导出为 Markdown"
+  "export": "导出为 Markdown",
+  "feedback": {
+    "good": "回答不错",
+    "bad": "回答欠佳"
+  }
 }

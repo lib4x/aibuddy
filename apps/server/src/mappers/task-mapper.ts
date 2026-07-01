@@ -64,6 +64,7 @@ export function toMessage(row: MessageRow): MessageData {
     parts: row.parts as MessageData["parts"],
     metadata: (row.metadata as MessageData["metadata"]) ?? undefined,
     totalUsage: (row.totalUsage as MessageData["totalUsage"]) ?? null,
+    feedback: (row.feedback as MessageData["feedback"]) ?? null,
     sequenceNumber: row.sequenceNumber,
     createdAt: row.createdAt.getTime(),
   };

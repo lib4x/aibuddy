@@ -1,9 +1,11 @@
 import { memo, useState } from "react";
+import { useTranslation } from "react-i18next";
 import type { LanguageModelUsage } from "ai";
 import { ThumbsDown, ThumbsUp } from "lucide-react";
 
-import type { AggregatedUsage, AssistantMetadata } from "@zapvol/common";
+import type { AggregatedUsage, AssistantMetadata, MessageFeedback } from "@zapvol/common";
 
+import { useSetMessageFeedback } from "@/hooks/queries/use-task";
 import { cn } from "@/lib/utils";
 import {
   Context,
@@ -79,30 +81,30 @@ function UsageTrigger({ usage, modelId }: UsageTriggerProps) {
 // 反馈按钮
 // ============================================================================
 
-type Feedback = "up" | "down" | null;
+type Feedback = MessageFeedback | null;
 
 interface FeedbackActionsProps {
-  messageId: string;
   feedback: Feedback;
   onFeedback: (feedback: Feedback) => void;
 }
 
 function FeedbackActions({ feedback, onFeedback }: FeedbackActionsProps) {
-  const toggle = (value: "up" | "down") => {
+  const { t } = useTranslation("task");
+  const toggle = (value: MessageFeedback) => {
     onFeedback(feedback === value ? null : value);
   };
 
   return (
     <MessageActions>
       <MessageAction
-        tooltip="Good response"
+        tooltip={t("feedback.good")}
         onClick={() => toggle("up")}
         className={cn("text-muted-foreground/60 hover:text-foreground size-7", feedback === "up" && "text-foreground")}
       >
         <ThumbsUp className="size-3.5" />
       </MessageAction>
       <MessageAction
-        tooltip="Bad response"
+        tooltip={t("feedback.bad")}
         onClick={() => toggle("down")}
         className={cn(
           "text-muted-foreground/60 hover:text-foreground size-7",
@@ -121,11 +123,21 @@ function FeedbackActions({ feedback, onFeedback }: FeedbackActionsProps) {
 
 interface MessageFooterProps {
   messageId: string;
+  /** Owning task — required to persist feedback. Feedback actions render only when set. */
+  taskId?: string | null;
   metadata?: Record<string, unknown>;
 }
 
-function MessageFooterComponent({ messageId, metadata }: MessageFooterProps) {
-  const [feedback, setFeedback] = useState<Feedback>(null);
+function readFeedback(metadata?: Record<string, unknown>): Feedback {
+  const raw = metadata?.feedback;
+  return raw === "up" || raw === "down" ? raw : null;
+}
+
+function MessageFooterComponent({ messageId, taskId, metadata }: MessageFooterProps) {
+  // Seed from the persisted value folded into metadata at hydration; the local
+  // state then drives the instant toggle while the mutation writes it through.
+  const [feedback, setFeedback] = useState<Feedback>(() => readFeedback(metadata));
+  const setMessageFeedback = useSetMessageFeedback(taskId ?? "");
 
   const assistantMeta = metadata as AssistantMetadata | undefined;
   const totalUsage = assistantMeta?.totalUsage as LanguageModelUsage | undefined;
@@ -134,10 +146,25 @@ function MessageFooterComponent({ messageId, metadata }: MessageFooterProps) {
   // 流式过程中或无 metadata 时不显示
   if (!assistantMeta?.completedAt) return null;
 
+  const handleFeedback = (next: Feedback) => {
+    if (!taskId) return;
+    const prev = feedback;
+    setFeedback(next); // optimistic
+    setMessageFeedback.mutate(
+      { messageId, feedback: next },
+      {
+        // Only revert if a newer click hasn't already superseded this value —
+        // otherwise a failed earlier request would clobber the value a later
+        // (successful) click just set.
+        onError: () => setFeedback((cur) => (cur === next ? prev : cur)),
+      },
+    );
+  };
+
   return (
     <MessageToolbar className="mt-1 justify-start opacity-0 transition-opacity group-hover:opacity-100">
       {totalUsage && <UsageTrigger usage={totalUsage} modelId={modelId} />}
-      <FeedbackActions messageId={messageId} feedback={feedback} onFeedback={setFeedback} />
+      {taskId && <FeedbackActions feedback={feedback} onFeedback={handleFeedback} />}
     </MessageToolbar>
   );
 }

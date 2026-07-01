@@ -426,8 +426,13 @@ function toZapvolMessages(messages: MessageData[]): ZapvolUIMessage[] {
   return messages.map((msg) => ({
     id: msg.id,
     role: msg.role,
+    // Fold the persisted 👍/👎 into metadata so the message footer can seed its
+    // toggle from it — useChat's live message copy carries only id/role/parts/
+    // metadata, so top-level MessageData.feedback would otherwise be lost on
+    // hydration. Client-only; never round-trips to the server (the stream path
+    // sends content, not messages).
+    metadata: msg.feedback != null ? { ...msg.metadata, feedback: msg.feedback } : msg.metadata,
     parts: msg.parts,
-    metadata: msg.metadata,
   })) as unknown as ZapvolUIMessage[];
 }
 

@@ -8,6 +8,7 @@ import type {
   CreateTaskData,
   CreateTaskInput,
   MessageData,
+  MessageFeedback,
   ReceivedMessageInput,
   Task,
   TaskDetail,
@@ -151,6 +152,17 @@ export function createTaskService(repo: TaskRepository, log: Logger = noopLogger
     ): Promise<MessageData[]> {
       await assertOwnership(userId, taskId);
       return repo.getMessages(taskId, options);
+    },
+
+    async setMessageFeedback(
+      userId: string,
+      taskId: string,
+      messageId: string,
+      feedback: MessageFeedback | null,
+    ): Promise<void> {
+      await assertOwnership(userId, taskId);
+      await repo.setMessageFeedback(taskId, messageId, feedback);
+      log.info("task.message.feedback", { taskId, messageId, feedback });
     },
 
     async abort(userId: string, taskId: string): Promise<void> {

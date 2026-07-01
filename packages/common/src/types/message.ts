@@ -3,6 +3,12 @@
  */
 
 /**
+ * 用户对某条 assistant 回复的反馈。
+ * up = 有用（👍），down = 无用（👎）。null / undefined = 未评价。
+ */
+export type MessageFeedback = "up" | "down";
+
+/**
  * 消息返回数据(API 返回)
  *
  * role:
@@ -19,6 +25,8 @@ export interface MessageData {
   parts: any[];
   metadata?: any;
   totalUsage?: unknown;
+  /** 用户对该条回复的 👍/👎 评价；仅 assistant 消息可有，null = 未评价。 */
+  feedback?: MessageFeedback | null;
   sequenceNumber: number;
   createdAt: number;
 }
