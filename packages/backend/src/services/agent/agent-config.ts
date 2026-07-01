@@ -1,4 +1,4 @@
-import { stepCountIs, type ToolSet } from "ai";
+import { isStepCount, type ToolSet } from "ai";
 
 import {
   DEFAULT_APPROVAL_MODE,
@@ -146,7 +146,7 @@ export function createAgentConfigService(
         contextWindow: resolved.contextWindow,
         maxSteps: tierCfg.maxSteps,
         toolKeys: mainToolKeys,
-        stopConditions: [stopOnComplete(), stepCountIs(tierCfg.maxSteps)],
+        stopConditions: [stopOnComplete(), isStepCount(tierCfg.maxSteps)],
         compactionModel,
         compactionUserKeys,
         compactionEngine: resolvedCompactionEngine,
@@ -202,7 +202,7 @@ export function createAgentConfigService(
             modelId: resolved.gatewayModelId,
             contextWindow: resolved.contextWindow,
             maxSteps: agentMaxSteps,
-            stopConditions: [stopOnComplete(), stepCountIs(agentMaxSteps)],
+            stopConditions: [stopOnComplete(), isStepCount(agentMaxSteps)],
             toolKeys,
             compactionModel,
             instructions: a.instructions ?? undefined,

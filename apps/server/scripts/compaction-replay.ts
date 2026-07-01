@@ -117,12 +117,12 @@ async function main(): Promise<void> {
     WHERE task_id = ${taskId}
     ORDER BY sequence_number
   `);
-  const msgs: ZapvolMessage[] = [...rows].map((r) => ({
+  const msgs = [...rows].map((r) => ({
     id: r.id,
     role: r.role as ZapvolMessage["role"],
     parts: r.parts as ZapvolMessage["parts"],
     metadata: r.metadata as ZapvolMessage["metadata"],
-  }));
+  })) as unknown as ZapvolMessage[];
 
   // Stored generations, for a side-by-side length compare.
   const stored = await db.execute<{ assistant_id: string; payload: RollingSummaryPayload }>(sql`

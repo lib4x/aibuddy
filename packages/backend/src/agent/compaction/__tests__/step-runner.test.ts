@@ -6,7 +6,7 @@
  *   - reducible → swap/drop and return the re-projected messages, no throw.
  *   - apply() error policy: ContextLengthError propagates; any other error degrades to raw.
  *
- * Budget is driven purely by deps: with systemTokens/toolsTokens = 0,
+ * Budget is driven purely by deps: with instructionsTokens/toolsTokens = 0,
  *   trigger = max(0, contextWindow − OUTPUT_RESERVED(8000) − buffer(5×8000=40000))
  *           = max(0, contextWindow − 48000).
  * So contextWindow 1_000_000 → trigger ~952k (fast path); 10_000 → trigger 0 (irreducible);
@@ -33,7 +33,7 @@ function createDeps(contextWindow: number): CompactionDeps {
     },
     contextWindow,
     compactionModel: { id: "test-model", contextWindow: 200_000 },
-    systemTokens: 0,
+    instructionsTokens: 0,
     toolsTokens: 0,
     logger: { debug() {}, info() {}, warn() {}, error() {}, child() { return this; } },
   };

@@ -22,7 +22,7 @@
  */
 
 import { randomUUID } from "node:crypto";
-import { createUIMessageStream, createUIMessageStreamResponse, isToolUIPart, stepCountIs } from "ai";
+import { createUIMessageStream, createUIMessageStreamResponse, isToolUIPart, isStepCount } from "ai";
 
 import { asUIMessages, type ZapvolMessage, type ZapvolMessagePart, type ZapvolUIMessage } from "@zapvol/common";
 import {
@@ -34,7 +34,7 @@ import {
   runAgentLoop,
   runCompactionJob,
   runSegmentedCompactionJob,
-  toUIMessageStream,
+  toAgentUIMessageStream,
   type AgentRunConfig,
   type Logger,
 } from "@zapvol/backend";
@@ -63,7 +63,7 @@ function buildConfig(compactionEngine: "rolling" | "segmented"): AgentRunConfig 
     modelId: TIER.modelId,
     maxSteps: TIER.maxSteps,
     toolKeys: TIER.toolKeys,
-    stopConditions: [stepCountIs(TIER.maxSteps)],
+    stopConditions: [isStepCount(TIER.maxSteps)],
     contextWindow: TIER.contextWindow,
     compactionModel: { id: TIER.compactionModelId, contextWindow: TIER.contextWindow },
     compactionEngine,
@@ -151,12 +151,12 @@ export async function runOnlineCase(testCase: OnlineCase, variant: Variant, log:
         const runResult = await runAgentLoop({
           context,
           config,
-          messages,
           logger: log,
-          abortSignal: abort.signal,
+          input: { messages },
+          control: { abortSignal: abort.signal },
         });
 
-        const ui = toUIMessageStream(runResult.agentStream, {
+        const ui = toAgentUIMessageStream(runResult.agentStream, {
           context,
           modelId: config.modelId,
           assistantMessageId,
@@ -165,7 +165,7 @@ export async function runOnlineCase(testCase: OnlineCase, variant: Variant, log:
         });
         writer.merge(ui);
       },
-      onFinish: ({ messages: finalized }) => {
+      onEnd: ({ messages: finalized }) => {
         const last = finalized?.[finalized.length - 1];
         if (last && last.role === "assistant") captured.message = last;
       },

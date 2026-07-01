@@ -26,7 +26,7 @@
  *   节点 B：wake() 看到本地 activeStreams 空 → 抢 wakeLocker（空的）→ 拿到
  *           → 重复跑同一个 conv 的 agent
  *
- * 修法是把锁下沉到 `runAgentRoundForChat` / `runMemberStream` 入口，让所有
+ * 修法是把锁下沉到 `runChatAgent` / `runMemberStream` 入口，让所有
  * caller（execute / submitToolOutput / wake / launchMember）都走同一把锁。
  * 当前 PR 只做"准备"阶段，没改 execute / launchMember 的契约（UX 与抛错语义
  * 都会变），单独 follow-up PR 完成。**单节点部署本身不受影响**，因为没有跨进程 race。

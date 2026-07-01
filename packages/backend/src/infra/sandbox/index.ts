@@ -23,7 +23,7 @@ export {
   resolvePath,
   getNodeWorkspace,
   getNodeSkillsDir,
-  getMemoryWorkspace,
+  getMemoryDir,
   getUploadStagingDir,
   getE2BWorkspace,
   getE2BSkillsDir,

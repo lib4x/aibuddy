@@ -1,9 +1,11 @@
 import {
   ToolLoopAgent,
+  type GenerateTextOnStepEndCallback,
+  type Instructions,
   type LanguageModel,
+  type ModelMessage,
   type PrepareStepFunction,
   type StreamTextResult,
-  type ToolLoopAgentOnStepFinishCallback,
   type ToolSet,
 } from "ai";
 
@@ -13,10 +15,12 @@ import { estimateToolsTokens } from "../utils/token-utils";
 import {
   createCompactionDeps,
   createCompactionEngine,
-  createOnToolCallFinish,
+  createOnToolExecutionEnd,
   createToolCompactor,
   estimateTokens,
+  type CompactionDeps,
   type StepCompactor,
+  type ToolCompactor,
 } from "./compaction";
 import { computeBudgetPolicy } from "./compaction/budget";
 import type { ZapvolContext } from "./context";
@@ -30,16 +34,16 @@ const DEFAULT_CHUNK_TIMEOUT_MS = 120_000;
 const DEFAULT_STEP_TIMEOUT_MS = 300_000;
 
 /**
- * 跨 prepareStep / onStepFinish 共享的本步 telemetry scratch。
+ * 跨 prepareStep / onStepEnd 共享的本步 telemetry scratch。
  *
  * prepareStep 算出"我们预测本步将消耗 X input tokens"后写入;
- * onStepFinish 拿到 Anthropic 实测 inputTokens 后读出来作对比,emit telemetry event。
+ * onStepEnd 拿到 Anthropic 实测 inputTokens 后读出来作对比,emit telemetry event。
  *
  * 单一字段 + 单一所有者(agentLoop 闭包),避免污染 ZapvolContext schema。
  */
 interface StepTelemetryScratch {
   predictedInputTokens?: number;
-  /** epoch ms at prepareStep entry — onStepFinish reads it to derive durationMs. */
+  /** epoch ms at prepareStep entry — onStepEnd reads it to derive durationMs. */
   stepStartedAt?: number;
   /** Tools active this step after MCP narrowing (undefined ⇒ no narrowing). */
   activeToolCount?: number;
@@ -63,14 +67,14 @@ function createPrepareStep(
   log: Logger,
   taskId: string,
   beforeStep: (() => Promise<void> | void) | undefined,
-  systemTokens: number,
+  instructionsTokens: number,
   toolsTokens: number,
   telemetry: StepTelemetryScratch,
-): PrepareStepFunction<ToolSet> {
-  return async ({ messages: stepMessages, steps, model, experimental_context }) => {
-    const ctx = experimental_context as ZapvolContext;
+): PrepareStepFunction<ToolSet, ZapvolContext> {
+  return async ({ messages: stepMessages, steps, model, runtimeContext }) => {
+    const ctx = runtimeContext;
 
-    // 本步起点掐表 —— onStepFinish 据此算 durationMs(纯遥测,不影响流程)。
+    // 本步起点掐表 —— onStepEnd 据此算 durationMs(纯遥测,不影响流程)。
     telemetry.stepStartedAt = Date.now();
 
     // Caller-provided side-effect hook (team-member 注入身份 / 邮件 / 任务,主流程不用)。
@@ -108,10 +112,10 @@ function createPrepareStep(
     const activeTools = pool?.active ? pool.getActiveToolNames() : undefined;
     telemetry.activeToolCount = activeTools?.length;
 
-    // 算"本步预测 input tokens" = systemTokens + toolsTokens + messages 估算。
-    // 写到 telemetry scratch 给 onStepFinish 跟 Anthropic 实测对比。
+    // 算"本步预测 input tokens" = instructionsTokens + toolsTokens + messages 估算。
+    // 写到 telemetry scratch 给 onStepEnd 跟 Anthropic 实测对比。
     // 注意:reminders 已 push 进 preparedMessages,所以这里 estimateTokens 自动覆盖。
-    telemetry.predictedInputTokens = systemTokens + toolsTokens + estimateTokens(preparedMessages);
+    telemetry.predictedInputTokens = instructionsTokens + toolsTokens + estimateTokens(preparedMessages);
 
     return {
       messages: preparedMessages,
@@ -121,21 +125,19 @@ function createPrepareStep(
 }
 
 /**
- * 构建 `agent.stream` 的 onStepFinish 回调。
+ * 构建 `agent.stream` 的 onStepEnd 回调。
  *
  * 副作用:把 StepUsageData 推入 `stepUsages`(返给调用方用于计费/遥测)+ emit 本步遥测。
  *
- * per-tool LLM 预压不在 onStepFinish 内做 —— 改用 `experimental_onToolCallFinish`(per-tool,
- * 时机更精确,错误隔离更好)。SDK 类型签名未暴露此 callback,但 ToolLoopAgent.stream
- * 内部 `...options` rest pattern 透传到 streamText(`index.mjs:8286-8300`),runtime 行为
- * 正确。调用点用 `@ts-expect-error` 标注此 SDK 类型漏列。
+ * per-tool LLM 预压不在 onStepEnd 内做 —— 改用 `onToolExecutionEnd`(per-tool,
+ * 时机更精确,错误隔离更好)。
  *
  * `stepCounter` 留在闭包内，agentLoop 从不外部读取。
  */
-function createOnStepFinish(
+function createOnStepEnd(
   stepUsages: StepUsageData[],
   telemetry: StepTelemetryScratch,
-): ToolLoopAgentOnStepFinishCallback<ToolSet> {
+): GenerateTextOnStepEndCallback<ToolSet> {
   let stepCounter = 0;
   return (step) => {
     if (step.usage) {
@@ -179,84 +181,72 @@ function createOnStepFinish(
   };
 }
 
-/**
- * agentLoop 的结果——main / subagent / team-member 三类 consumer 共同消费。
- *
- * `agentStream` / `stepUsages`：流式输出，在活动流中消费。返回纯对象,以便调用方释放
- * runResult 引用,让底层 StreamTextResult + stepRunner 被 GC。
- *
- * 工具压缩态活在 durable store(按 toolCallId),无跨 stream / 跨 turn 续命快照 —— 故不再有
- * `captureTurnCheckpoint`,也不再跨 turn 传 token 锚点(每 turn 由 buildTurnInput 重建 prefix)。
- */
-export interface AgentLoopResult {
-  agentStream: StreamTextResult<ToolSet, never>;
-  stepUsages: StepUsageData[];
+/** `buildAgentInputs` 的产物:喂给 `new ToolLoopAgent` 的 model / instructions / toolset + 日志用的 core 工具数。 */
+interface AgentInputs {
+  model: LanguageModel;
+  instructions: Instructions;
+  tools: ToolSet;
+  /** core(非 MCP)工具数 —— merge 前精确计数,给 agent.created 日志用(避免 total − mcp 减法在命名冲突时失真)。 */
+  coreToolCount: number;
 }
 
 /**
- * Agent turn 的不变编排:buildTurnInput → 构建 ToolLoopAgent → 启动流。
+ * 实例化 agent 的调用输入(model / instructions / tools)。
  *
- * 这是 main / subagent / team-member 三类 turn 共享的 kernel —— 它们的差异(skill 是否激活、
- * stream 怎么消费、prepareStep 是否要叠 RT 事件)由各自的 consumer 处理,本函数不关心。
+ * `instructions` 与 `tools` 互不依赖(前者只需 model、后者只需 context),并行构建省一次串行往返
+ * —— promptBuilder.build 在大 tier 上不便宜。
  *
- * 一次调用 = 一次 `agent.stream(...)`,内部由 ToolLoopAgent 的 step 循环驱动多次 LLM 往返。
- * 一个 DB 层的 turn(user/assistant 消息对)通常由一次本函数调用覆盖,断点续传等场景下同一 turn
- * 可能跨多次调用。
- *
- * 函数 return 时,raw stream 尚未被消费 —— 调用方拿到 handle 后自行驱动消费;
- * `stepUsages` 是 caller 共享的可变数组,onStepFinish 在消费过程中填充。
- *
- * 流程:
- * 1. buildTurnInput —— 读 task_compaction 渲染 prefix
- * 2. createToolCompactor + createStepCompactor —— 构建运行时压缩器
- * 3. 装 ToolLoopAgent —— model + sandbox-capability-filtered tools + prompt(由 kind 选段) + prepareStep
- * 4. agent.stream —— 启动;prepareStep 每步用 stepCompactor 做工具截断 + cache control
- *
- * 入参的 `messages` 应该是 caller 已经完成了所有"轮次外预处理"的版本(例如 main 流程的 skill 注入)。
- * agentLoop 只负责压缩与还原,不做任何消息内容层面的语义改写。
+ * 纯实例化:不做 token 度量、不碰压缩。度量挪到 `buildCompactionSetup`(其唯一消费者 computeBudget 同处),
+ * 避免"度量和喂给 agent 的 artifact 不同源"的漂移。
  */
-export async function runAgentLoop(params: AgentLoopParams): Promise<AgentLoopResult> {
-  const {
-    context,
-    config,
-    kind,
-    messages,
-    mcpTools,
-    extraInstructions,
-    memory,
-    abortSignal,
-    timeout,
-    logger,
-    beforeStep,
-  } = params;
-  const log = logger.child({ module: "agent-loop" });
+async function buildAgentInputs(params: AgentLoopParams): Promise<AgentInputs> {
+  const { context, config, input } = params;
+  const { kind, mcpTools, extraInstructions, memory } = input;
 
-  // 1. 先 build model + instructions + tools —— 顺序上挪到 compactionDeps 之前,
-  // 为了能实测 W_system / W_tools 并喂给 computeBudget(否则默认 10K+5K 误差很大)。
   const model = createModel(config.modelId, config.providerKey);
-
-  const instructions = await promptBuilder.build(
-    {
-      context,
-      toolKeys: config.toolKeys,
-      memory,
-      extraInstructions,
-      kind,
-    },
-    model,
-  );
-
-  const coreTools = await toolRegistry.instantiateTools(config.toolKeys, context);
+  const [instructions, coreTools] = await Promise.all([
+    promptBuilder.build({ context, toolKeys: config.toolKeys, memory, extraInstructions, kind }, model),
+    toolRegistry.buildToolSet(config.toolKeys, context),
+  ]);
   const tools = mcpTools ? { ...coreTools, ...mcpTools } : coreTools;
 
-  // 实测 system prompt + tools 定义的 token 数。`computeBudget` 优先用这里实测的值,
-  // 不再走 SYSTEM_TOKENS_DEFAULT(10K)/ TOOLS_TOKENS_DEFAULT(5K) 兜底 —— 大 tier
-  // (BUA + filesystem + kanban + MCP)实际 system+tools 可达 30-60K,默认值高估 W_eff 后
-  // trigger 偏迟,极端情况下 throw 直接抛错。
-  const systemTokens = estimateTokens(instructions);
-  const toolsTokens = await estimateToolsTokens(tools, log);
+  return { model, instructions, tools, coreToolCount: Object.keys(coreTools).length };
+}
 
-  // 2. logger 传 parent（不是 log child）—— compaction 子模块各自 .child({ module: "step-compactor" | ... })，
+/** `buildCompactionSetup` 的产物:压缩运行时件 + turn 起手消息 + 实测预算尺寸。 */
+interface CompactionSetup {
+  compactionDeps: CompactionDeps;
+  stepCompactor: StepCompactor;
+  toolCompactor: ToolCompactor;
+  modelMessages: ModelMessage[];
+  /** 实测 W_instructions —— prepareStep 预测 + budget 快照都要读。 */
+  instructionsTokens: number;
+  /** 实测 W_tools —— 同上。 */
+  toolsTokens: number;
+}
+
+/**
+ * 压缩接线 + turn 起手消息渲染。
+ *
+ * 顺序由数据依赖锁死:实测 W_instructions / W_tools(来自 inputs)→ createCompactionDeps(computeBudget 要实测值)
+ * → 选引擎 → buildTurnInput 渲染 prefix → tool / step compactor。
+ *
+ * 度量放这里而不是 buildAgentInputs:`instructionsTokens` 必须是**喂给 agent 的那份** instructions 量出来的,
+ * 与其唯一消费者(budget)同处,杜绝跨层传旧值的漂移。
+ *
+ * `compactionEngine` 是函数局部、不挂返回值 —— 返回后即可 GC。
+ */
+async function buildCompactionSetup(params: AgentLoopParams, inputs: AgentInputs, log: Logger): Promise<CompactionSetup> {
+  const { context, config, logger, input } = params;
+  const { messages } = input;
+
+  // 实测 system prompt + tools 定义的 token 数。computeBudget 优先用实测值,不走 INSTRUCTIONS_TOKENS_DEFAULT(10K)/
+  // TOOLS_TOKENS_DEFAULT(5K) 兜底 —— 大 tier(BUA + filesystem + kanban + MCP)实际 system+tools 可达
+  // 30-60K,默认值高估 W_eff 后 trigger 偏迟,极端情况下 throw 直接抛错。
+  const instructionsTokens = estimateTokens(inputs.instructions);
+  const toolsTokens = await estimateToolsTokens(inputs.tools, log);
+
+  // logger 传 parent（不是 log child）—— compaction 子模块各自 .child({ module: "step-compactor" | ... })，
   // 给 parent 才能让它们的标签平级，而不是嵌套成 "agent-loop/step-compactor"。
   const compactionDeps = createCompactionDeps({
     taskId: context.taskId,
@@ -273,8 +263,8 @@ export async function runAgentLoop(params: AgentLoopParams): Promise<AgentLoopRe
     // Tool dedupe —— 按 toolName 查 config.resourceKey,工具自己声明 dedup 语义。
     // ServerToolConfig 可能是工具组(filesystem 含 read_file/ls/...),钩子内部按 toolName 分发。
     resourceKeyOf: (toolName, input) => toolRegistry.getConfigByName(toolName)?.resourceKey?.(toolName, input) ?? null,
-    // 实测 W_system / W_tools —— computeBudget 读 deps,opts 不传时走真实值
-    systemTokens,
+    // 实测 W_instructions / W_tools —— computeBudget 读 deps,opts 不传时走真实值
+    instructionsTokens,
     toolsTokens,
     // Compaction repos —— 主 agent 在 composition root 把它们挂到 context.toolDeps
     // (task-orchestrator / desktop handler)。从 context 取回,否则 buildTurnInput
@@ -287,33 +277,12 @@ export async function runAgentLoop(params: AgentLoopParams): Promise<AgentLoopRe
 
   log.info("compaction.budget_inputs_measured", {
     taskId: context.taskId,
-    systemTokens,
+    instructionsTokens,
     toolsTokens,
     contextWindow: config.contextWindow,
   });
 
-  // Persist the compaction-budget snapshot for admin oversight. Server-only: the repo
-  // is undefined on desktop / isolated paths (subagent / chat / benchmark) → skipped.
-  // Append-on-change keeps one row per (model, toolset); admin reads the latest to draw
-  // the trigger line against per-step input tokens. Fire-and-forget — never block the turn.
-  const taskBudgetRepo = context.toolDeps.taskBudgetRepo;
-  if (taskBudgetRepo) {
-    const policy = computeBudgetPolicy(compactionDeps);
-    void taskBudgetRepo
-      .saveIfChanged({
-        taskId: context.taskId,
-        contextWindow: config.contextWindow,
-        systemTokens,
-        toolsTokens,
-        wEff: policy.wEff,
-        trigger: policy.trigger,
-        stop: policy.stop,
-        modelId: config.modelId,
-      })
-      .catch((err: unknown) => log.warn("task_budget.snapshot_failed", { taskId: context.taskId, err }));
-  }
-
-  // 2. 选定压缩引擎(rolling 默认 / segmented 实验,按 deps.compactionEngine),loop 只认接口。
+  // 选定压缩引擎(rolling 默认 / segmented 实验,按 deps.compactionEngine),loop 只认接口。
   const compactionEngine = createCompactionEngine(compactionDeps);
 
   // Turn 起手消息准备 —— prefix:[user: Task Context] + [raw 窗口] + [tail]
@@ -326,46 +295,130 @@ export async function runAgentLoop(params: AgentLoopParams): Promise<AgentLoopRe
     modelMessages: modelMessages.length,
   });
 
-  // 3. 工具压缩:通用 store 工厂(引擎无关)。hook 写 store、runner 读 store —— 共享同一
-  //    toolCompactor 实例(write-through 缓存一致)。onToolCallFinish 钩子在 stream 处内联构造。
+  // 工具压缩:通用 store 工厂(引擎无关)。hook 写 store、runner 读 store —— 共享同一
+  // toolCompactor 实例(write-through 缓存一致)。
   const toolCompactor = createToolCompactor(compactionDeps);
   const stepCompactor = compactionEngine.createStepCompactor(toolCompactor);
 
-  // 装 ToolLoopAgent —— model / tools / instructions 已在前面 build,
-  // 仅在这里组装到 agent。没有"策略决策":model / tools / stop conditions / kind 都由 caller
-  // 通过 config + params 决定。
+  return { compactionDeps, stepCompactor, toolCompactor, modelMessages, instructionsTokens, toolsTokens };
+}
+
+/**
+ * Append-on-change 的 compaction-budget 快照,给 admin 画"触发线 vs 每步 input tokens"。
+ *
+ * Server-only:repo 在 desktop / 隔离路径(subagent / chat / benchmark)为 undefined → 跳过。
+ * 纯观测副作用,fire-and-forget —— 绝不阻塞 turn,故从 runAgentLoop 读路径里抽出来单列。
+ */
+function saveBudgetSnapshot(
+  compactionDeps: CompactionDeps,
+  params: AgentLoopParams,
+  sizes: { instructionsTokens: number; toolsTokens: number },
+  log: Logger,
+): void {
+  const { context, config } = params;
+  const repo = context.toolDeps.taskBudgetRepo;
+  if (!repo) return;
+
+  const policy = computeBudgetPolicy(compactionDeps);
+  void repo
+    .saveIfChanged({
+      taskId: context.taskId,
+      contextWindow: config.contextWindow,
+      instructionsTokens: sizes.instructionsTokens,
+      toolsTokens: sizes.toolsTokens,
+      wEff: policy.wEff,
+      trigger: policy.trigger,
+      stop: policy.stop,
+      modelId: config.modelId,
+    })
+    .catch((err: unknown) => log.warn("task_budget.snapshot_failed", { taskId: context.taskId, err }));
+}
+
+/**
+ * agentLoop 的结果——main / subagent / team-member 三类 consumer 共同消费。
+ *
+ * `agentStream` / `stepUsages`：流式输出，在活动流中消费。返回纯对象,以便调用方释放
+ * runResult 引用,让底层 StreamTextResult + stepRunner 被 GC。
+ *
+ * 工具压缩态活在 durable store(按 toolCallId),无跨 stream / 跨 turn 续命快照 —— 故不再有
+ * `captureTurnCheckpoint`,也不再跨 turn 传 token 锚点(每 turn 由 buildTurnInput 重建 prefix)。
+ */
+export interface AgentLoopResult {
+  agentStream: StreamTextResult<ToolSet, ZapvolContext, never>;
+  stepUsages: StepUsageData[];
+}
+
+/**
+ * Agent turn 的不变编排:inputs → compaction → 启流。
+ *
+ * 这是 main / subagent / team-member 三类 turn 共享的 kernel —— 它们的差异(skill 是否激活、
+ * stream 怎么消费、prepareStep 是否要叠 RT 事件)由各自的 consumer 处理,本函数不关心。
+ *
+ * 一次调用 = 一次 `agent.stream(...)`,内部由 ToolLoopAgent 的 step 循环驱动多次 LLM 往返。
+ * 一个 DB 层的 turn(user/assistant 消息对)通常由一次本函数调用覆盖,断点续传等场景下同一 turn
+ * 可能跨多次调用。
+ *
+ * 函数 return 时,raw stream 尚未被消费 —— 调用方拿到 handle 后自行驱动消费;
+ * `stepUsages` 是 caller 共享的可变数组,onStepEnd 在消费过程中填充。
+ *
+ * 编排(数据依赖锁死的顺序):
+ * 1. buildAgentInputs —— model + instructions + tools(纯实例化,instructions∥tools 并行)
+ * 2. buildCompactionSetup —— 实测预算 → deps → 选引擎 → 渲染 prefix → tool/step compactor
+ * 3. saveBudgetSnapshot —— admin 观测快照(fire-and-forget,server-only)
+ * 4. new ToolLoopAgent + agent.stream —— 装配并启流
+ *
+ * 入参的 `messages` 应该是 caller 已经完成了所有"轮次外预处理"的版本(例如 main 流程的 skill 注入)。
+ * agentLoop 只负责压缩与还原,不做任何消息内容层面的语义改写。
+ */
+export async function runAgentLoop(params: AgentLoopParams): Promise<AgentLoopResult> {
+  const { context, config, logger, input, control } = params;
+  const log = logger.child({ module: "agent-loop" });
+
+  // 1. Inputs —— model / instructions / tools。
+  const inputs = await buildAgentInputs(params);
+
+  // 2. Compaction —— 实测预算 + 接线 + turn 起手消息(度量与 budget 同处)。
+  const setup = await buildCompactionSetup(params, inputs, log);
+
+  // 3. Admin 预算快照(fire-and-forget,server-only;隔离路径自动跳过)。
+  saveBudgetSnapshot(setup.compactionDeps, params, setup, log);
+
+  // 4. 装 ToolLoopAgent —— 没有"策略决策":model / tools / stop conditions / kind 都由 caller
+  //    通过 config + params 决定。
+  const toolCount = Object.keys(inputs.tools).length;
+  const mcpToolCount = input.mcpTools ? Object.keys(input.mcpTools).length : 0;
   log.info("agent.created", {
     taskId: context.taskId,
     modelId: config.modelId,
     maxSteps: config.maxSteps,
-    kind: kind ?? "main",
-    toolCount: Object.keys(tools).length,
-    coreToolCount: Object.keys(coreTools).length,
-    mcpToolCount: mcpTools ? Object.keys(mcpTools).length : 0,
+    kind: input.kind ?? "main",
+    toolCount,
+    coreToolCount: inputs.coreToolCount,
+    mcpToolCount,
     toolKeyCount: config.toolKeys.length,
     stopConditions: config.stopConditions.length,
   });
 
-  // 跨 prepareStep / onStepFinish 共享的本步遥测 scratch(必须早于 new ToolLoopAgent —
+  // 跨 prepareStep / onStepEnd 共享的本步遥测 scratch(必须早于 new ToolLoopAgent —
   // prepareStep 在 agent 构造时绑定)
   const telemetry: StepTelemetryScratch = {};
 
-  const agent = new ToolLoopAgent({
+  const agent = new ToolLoopAgent<never, ToolSet, ZapvolContext>({
     id: context.taskId,
-    model,
-    instructions,
-    tools,
+    model: inputs.model,
+    instructions: inputs.instructions,
+    tools: inputs.tools,
     stopWhen: config.stopConditions,
     prepareStep: createPrepareStep(
-      stepCompactor,
+      setup.stepCompactor,
       log,
       context.taskId,
-      beforeStep,
-      systemTokens,
-      toolsTokens,
+      control?.beforeStep,
+      setup.instructionsTokens,
+      setup.toolsTokens,
       telemetry,
     ),
-    experimental_context: context,
+    runtimeContext: context,
   });
   // 暴露给下游 skill gating(view-skill.tool.ts / user-activation.ts)读取。
   context.toolKeys = [...config.toolKeys];
@@ -374,19 +427,15 @@ export async function runAgentLoop(params: AgentLoopParams): Promise<AgentLoopRe
 
   // 5. 启动 agent stream(modelMessages 已是 Rn 末状态 ≡ 继承 + 新 tail)
   const agentStream = await agent.stream({
-    messages: modelMessages,
-    abortSignal,
-    onStepFinish: createOnStepFinish(stepUsages, telemetry),
+    messages: setup.modelMessages,
+    abortSignal: control?.abortSignal,
+    onStepEnd: createOnStepEnd(stepUsages, telemetry),
     // per-tool 预压钩子:工具完成超阈值即 `compact()` 写 durable store(按 toolCallId),
     // 下一 prepareStep 的 runner 按预算 `findCompactedPart` 读回 —— 不再有内存 Map / 续命。
-    // SDK 类型签名未列出 experimental_onToolCallFinish,但 ToolLoopAgent.stream 内部
-    // `...options` rest pattern 透传给 streamText(`node_modules/ai/dist/index.mjs:8286-8300`),
-    // runtime callback 正常调用;@ts-expect-error 仅标注此参数漏列(值本身已正确类型化)。
-    // @ts-expect-error - experimental_onToolCallFinish 在 AgentStreamParameters 类型上未列,但 runtime 透传到 streamText
-    experimental_onToolCallFinish: createOnToolCallFinish(compactionDeps, toolCompactor),
+    onToolExecutionEnd: createOnToolExecutionEnd(setup.compactionDeps, setup.toolCompactor, control?.abortSignal),
     timeout: {
-      chunkMs: timeout?.chunkMs ?? DEFAULT_CHUNK_TIMEOUT_MS,
-      stepMs: timeout?.stepMs ?? DEFAULT_STEP_TIMEOUT_MS,
+      chunkMs: control?.timeout?.chunkMs ?? DEFAULT_CHUNK_TIMEOUT_MS,
+      stepMs: control?.timeout?.stepMs ?? DEFAULT_STEP_TIMEOUT_MS,
     },
   });
 

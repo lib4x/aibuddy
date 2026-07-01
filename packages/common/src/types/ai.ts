@@ -75,7 +75,7 @@ const compactBoundaryMetadataSchema = z.object({
   ),
   /** 触发链路:setup phase / 步内 turn replace / K_RECENT 降级 / tool drop。 */
   triggeredBy: z.enum(["setup", "turn_replace", "k_recent_degrade", "tool_drop"]),
-  /** 触发当时的 input tokens(精确,来自 onStepFinish 末步 usage)。观测用,不参与决策。 */
+  /** 触发当时的 input tokens(精确,来自 onStepEnd 末步 usage)。观测用,不参与决策。 */
   preTokens: z.number(),
 });
 

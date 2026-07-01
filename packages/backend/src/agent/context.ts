@@ -9,7 +9,7 @@ import type { CompactionRepository } from "../repositories/compaction-repository
 import type { TaskBudgetRepository } from "../repositories/task-budget-repository";
 import type { ToolCompactionRepository } from "../repositories/tool-compaction-repository";
 import type { KanbanService } from "../services/kanban-service";
-import type { MemoryStore } from "./memory";
+import type { MemoryService } from "./memory";
 import type { ToolDiscoveryPool } from "./tool-discovery";
 import type { SubagentDefinition, SubagentExecution } from "./types";
 
@@ -63,14 +63,14 @@ export function wrapTaskReminder(body: string): string {
  * per-call identity with singleton service references was the old design's mistake.
  *
  * Note on workspace: all members of a team share the Lead's sandbox and
- * workspace path 1:1 — no per-member sub-directory wrapping. Coordination
+ * workspace path 1:1 — no per-member subdirectory wrapping. Coordination
  * happens by filename (the Lead's task brief should specify the output
  * filename for each member). Cross-member reads work directly: any
  * artifact path emitted by `complete` is a workspace-absolute path the
  * receiving member can read_file verbatim, with no translation hop.
  *
  * Rationale: when C dependsOn [A, B], C needs to read both upstream
- * deliverables. Per-member sub-directories would force C to juggle two
+ * deliverables. Per-member subdirectories would force C to juggle two
  * different UUID-bearing paths just to do its work — LLMs lose on this
  * (mistyped paths, prompt-bloat with N members). Flat workspace +
  * filename discipline is simpler for the LLM to reason about.
@@ -132,10 +132,10 @@ export interface TeamContext {
  * "presence enables the X tool" 是这一组的统一语义。
  */
 const toolDepsSchema = z.object({
-  memoryStore: z
-    .custom<MemoryStore>()
+  memoryService: z
+    .custom<MemoryService>()
     .optional()
-    .describe("Persistent memory store (sandbox/R2/DB backend); presence enables the memory tool group"),
+    .describe("Cross-session memory logic layer (owns its storage backend); presence enables the memory tool group"),
   browserBridge: z
     .custom<BrowserBridge>()
     .optional()
@@ -203,7 +203,7 @@ export const zapvolContextSchema = z
     writer: z.custom<StreamWriter>().optional().describe("Stream writer for pushing events to client (SSE/WS/IPC)"),
 
     // ════════════════════════════════════════════════════════════════════════
-    // ⑤ Runtime scratch —— Phase 3 / Phase 5 由 prepareStep / onStepFinish / tool
+    // ⑤ Runtime scratch —— Phase 3 / Phase 5 由 prepareStep / onStepEnd / tool
     // runtime mutate;setup-time 可为空,跑起来后才有意义。
     // ════════════════════════════════════════════════════════════════════════
     reminders: z.array(z.string()).default([]).describe("System reminders injected into last user message each step"),

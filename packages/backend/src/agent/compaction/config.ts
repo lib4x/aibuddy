@@ -36,7 +36,7 @@ export function getCompactionContextWindow(configured: number): number {
 // 预算(computeBudgetPolicy 用;逻辑在 budget.ts)
 // ============================================================================
 //
-//   W_eff   = W − W_system − W_tools − OUTPUT_RESERVED_TOKENS   (W 由 deps 注入)
+//   W_eff   = W − W_instructions − W_tools − OUTPUT_RESERVED_TOKENS   (W 由 deps 注入)
 //   BUFFER  = STEP_BUFFER_COUNT × POST_PRECOMPACT_TOOL_CAP
 //   trigger = W_eff − BUFFER      (超过即触发压缩)
 //   stop    = trigger − BUFFER    (压到这停,< trigger,留 buffer 防颠簸)
@@ -53,8 +53,8 @@ export const POST_PRECOMPACT_TOOL_CAP = 8_000;
 /** 计算 W_eff 时为模型输出预留的 tokens。 */
 export const OUTPUT_RESERVED_TOKENS = 8000;
 
-/** W_system 默认值;实测由 deps.systemTokens / opts 覆盖,纯单测才回落到此。 */
-export const SYSTEM_TOKENS_DEFAULT = 10_000;
+/** W_instructions 默认值;实测由 deps.instructionsTokens / opts 覆盖,纯单测才回落到此。 */
+export const INSTRUCTIONS_TOKENS_DEFAULT = 10_000;
 
 /** W_tools 默认值;实测由 deps.toolsTokens / opts 覆盖,纯单测才回落到此。 */
 export const TOOLS_TOKENS_DEFAULT = 5_000;

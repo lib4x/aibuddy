@@ -57,12 +57,12 @@ After creating files with \`write_file\`:
 export const completeServerConfig: ServerToolConfig<typeof completeInputSchema, CompleteOutput> = {
   ...completeBaseConfig,
   prompt: async () => COMPLETE_TOOL_INSTRUCTIONS,
-  createTools: async () => ({
+  createTools: async (context) => ({
     [completeBaseConfig.name]: tool({
       description: COMPLETE_TOOL_DESCRIPTION,
       inputSchema: zodSchema(completeInputSchema),
-      execute: async ({ summary, paths }, { experimental_context }): Promise<CompleteOutput> => {
-        const ctx = experimental_context as ZapvolContext | undefined;
+      execute: async ({ summary, paths }): Promise<CompleteOutput> => {
+        const ctx: ZapvolContext | undefined = context;
         const taskId = ctx?.taskId ?? "";
         const sandbox = ctx?.sandbox;
 

@@ -17,7 +17,7 @@ export function stopOnComplete(): StopCondition<ToolSet> {
     if (!hasComplete) return false;
 
     // If write_todos was used, block completion until all todos are done
-    const ctx = lastStep.experimental_context as ZapvolContext;
+    const ctx = lastStep.runtimeContext as ZapvolContext;
     return !ctx.todos?.some((t) => t.status !== "done");
   };
 }

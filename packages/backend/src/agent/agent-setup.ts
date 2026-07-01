@@ -31,7 +31,7 @@ export interface CreateAgentContextParams {
   writer?: StreamWriter | ZapvolMessageStreamWriter;
   /**
    * 构造时刻已就绪的 per-tool 能力。caller 可在构造后继续 backfill(如 subagentDefs /
-   * memoryStore / compactionRepo 在 setup 解析完才有),所以这里是 Partial。
+   * memoryService / compactionRepo 在 setup 解析完才有),所以这里是 Partial。
    */
   toolDeps?: Partial<ZapvolContext["toolDeps"]>;
   timezone?: string;

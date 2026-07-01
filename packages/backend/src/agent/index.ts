@@ -18,7 +18,7 @@ export {
 // Agent
 export { runAgentLoop, type AgentLoopResult } from "./agent-loop";
 export { injectUserSkills } from "./inject-user-skills";
-export { toUIMessageStream } from "./agent-ui-stream";
+export { toAgentUIMessageStream } from "./agent-ui-stream";
 
 // Model
 export {
@@ -94,9 +94,9 @@ export { isContextLengthError, describeContextLength } from "./errors";
 
 // Sandbox
 
-// Memory
-export { createSandboxMemoryStore, type MemoryStore, type MemoryStoreEntry } from "./memory";
-export { createMemoryService, type MemoryService } from "./memory";
+// Memory — public surface is MemoryService only; MemoryStore + its backends stay
+// internal to the memory module (callers never touch storage details).
+export { createUserMemoryService, type MemoryService } from "./memory";
 export { MEMORY_PARTIAL, MEMORY_TOOL_INSTRUCTIONS } from "./memory";
 export { extractMemories, type MemoryExtractionParams } from "./memory";
 

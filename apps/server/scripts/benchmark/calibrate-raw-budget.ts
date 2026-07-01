@@ -40,14 +40,14 @@ import { countKeptRawTurns } from "@zapvol/backend";
 // {config.ts, budget.ts} defaults. Kept inline so the calibrator has zero deps
 // on a running stack; if those defaults change, update here (or pass --trigger).
 // ============================================================================
-const SYSTEM_TOKENS_DEFAULT = 10_000;
+const INSTRUCTIONS_TOKENS_DEFAULT = 10_000;
 const TOOLS_TOKENS_DEFAULT = 5_000;
 const OUTPUT_RESERVED_TOKENS = 8_000;
 const BUFFER = 5 * 8_000; // STEP_BUFFER_COUNT × POST_PRECOMPACT_TOOL_CAP
 const RAW_WINDOW_KEEP_TURNS_DEFAULT = 1;
 
 function triggerFor(window: number): number {
-  return Math.max(0, window - SYSTEM_TOKENS_DEFAULT - TOOLS_TOKENS_DEFAULT - OUTPUT_RESERVED_TOKENS - BUFFER);
+  return Math.max(0, window - INSTRUCTIONS_TOKENS_DEFAULT - TOOLS_TOKENS_DEFAULT - OUTPUT_RESERVED_TOKENS - BUFFER);
 }
 
 const RESULTS_DIR = join(__dirname, "results");

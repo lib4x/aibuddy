@@ -12,29 +12,40 @@ import type { ProviderKey } from "./model";
  */
 export type AgentKind = "main" | "subagent" | "team-member";
 
-/** agentLoop 的入参。 */
+/**
+ * agentLoop 的入参,按角色分组:
+ *   context  —— 本轮 runtime 状态        config —— 解析后的配置
+ *   logger   —— run-scoped 注入依赖       input  —— 要跑什么(turn 内容)
+ *   control  —— 可选执行旋钮(取消 / 超时 / 每步前 hook)
+ */
 export interface AgentLoopParams {
-  // ── Identity ──
-  /** 已构造的 ZapvolContext */
+  /** 已构造的 ZapvolContext —— 本轮 runtime 状态(sandbox / services / reminders…)。 */
   context: ZapvolContext;
-
-  // ── 解析后的 agent 配置(model / tools / limits / compaction)──
+  /** 解析后的 agent 配置(model / tools / limits / compaction)。 */
   config: AgentRunConfig;
+  /** 日志器(run-scoped 注入依赖)。 */
+  logger: Logger;
+  /** 本轮输入 —— 要跑什么。 */
+  input: AgentTurnInput;
+  /** 可选执行控制;省略则全走默认。 */
+  control?: AgentRunControl;
+}
 
+/** 本轮要跑什么 —— `messages` 必填,其余为可选的内容注入 / 选段。 */
+export interface AgentTurnInput {
+  messages: ZapvolMessage[];
   /**
    * 选择系统 prompt 的核心段(`CORE_INSTRUCTIONS_BY_KIND`)。默认 `"main"`。
    * 详细语义见 `AgentKind` 定义。
    */
   kind?: AgentKind;
-
-  // ── Per-turn 输入 ──
-  messages: ZapvolMessage[];
   mcpTools?: ToolSet;
   extraInstructions?: string;
   memory?: string;
+}
 
-  // ── Execution control ──
-  logger: Logger;
+/** 可选的执行控制旋钮 —— 全部 optional;调用方按需传。 */
+export interface AgentRunControl {
   abortSignal?: AbortSignal;
   /** 流超时;不传则用模块级默认(120s chunk / 300s step)。 */
   timeout?: { chunkMs?: number; stepMs?: number };
@@ -63,7 +74,7 @@ export interface UIStreamParams {
   assistantMessageId: string;
   /** Message creation timestamp */
   createdAt: number;
-  /** Original UI messages (passed to toUIMessageStream) */
+  /** Original UI messages (passed to toAgentUIMessageStream) */
   messages: ZapvolMessage[];
 }
 
@@ -123,7 +134,7 @@ export interface StepUsageData {
   finishReason: string;
 
   /**
-   * Per-step process telemetry — the "reality" half from onStepFinish merged with
+   * Per-step process telemetry — the "reality" half from onStepEnd merged with
    * the "plan" half stashed by prepareStep. Every field is optional: a step that
    * finishes without a paired prepareStep (SDK edge) just omits the plan-side ones.
    *
@@ -136,7 +147,7 @@ export interface StepUsageData {
   model?: string;
   /** epoch ms when prepareStep entered for this step. */
   startedAt?: number;
-  /** Wall-clock of the step: onStepFinish time − startedAt. */
+  /** Wall-clock of the step: onStepEnd time − startedAt. */
   durationMs?: number;
   /** prepareStep's predicted input-token size (system + tools + messages). The
    *  estimate error % is derived on read from this + actual inputTokens — not stored. */

@@ -29,7 +29,7 @@ import { toUIMessages } from "./utils/model-to-ui";
 /**
  * 创建 prepareStep 用的步骤内压缩函数。
  *
- * `toolCompactor` 与 `createOnToolCallFinish` 共享同一实例 —— hook 在工具完成时
+ * `toolCompactor` 与 `createOnToolExecutionEnd` 共享同一实例 —— hook 在工具完成时
  * `compact()` 写 store(+ 暖内存缓存),本 runner 每步 `findCompactedPart()` 读回。
  */
 export function createStepRunner(deps: CompactionDeps, toolCompactor: ToolCompactor) {

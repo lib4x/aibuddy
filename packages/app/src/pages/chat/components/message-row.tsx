@@ -1,7 +1,7 @@
 import { memo, useCallback, useMemo } from "react";
 import { isTextUIPart, type ChatAddToolOutputFunction } from "ai";
 
-import type { ChatMessageItem, ZapvolMessage, ZapvolMessagePart } from "@zapvol/common";
+import type { ChatMessageItem, ZapvolMessage, ZapvolMessagePart, ZapvolUIMessage } from "@zapvol/common";
 
 import { cn } from "@/lib/utils";
 import { AgentAvatar } from "@/components/agent-avatar";
@@ -49,7 +49,7 @@ function MessageRowComponent({ message, isFirst, isLast }: MessageRowProps) {
   // Adapter: tool components call AI SDK's `({ tool, toolCallId, output })`
   // signature, but our chat hook signature is `(messageId, toolCallId, output)`
   // so we curry messageId from the row's message.
-  const addToolOutput = useCallback<ChatAddToolOutputFunction<ZapvolMessage>>(
+  const addToolOutput = useCallback<ChatAddToolOutputFunction<ZapvolUIMessage>>(
     ({ toolCallId, output }) => {
       chatAddToolOutput(message.id, toolCallId, output);
     },

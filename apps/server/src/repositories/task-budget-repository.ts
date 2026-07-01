@@ -16,7 +16,7 @@ export function createTaskBudgetRepository(db: Database): TaskBudgetRepository {
       const [latest] = await db
         .select({
           contextWindow: taskBudget.contextWindow,
-          systemTokens: taskBudget.systemTokens,
+          instructionsTokens: taskBudget.instructionsTokens,
           toolsTokens: taskBudget.toolsTokens,
           modelId: taskBudget.modelId,
         })
@@ -30,7 +30,7 @@ export function createTaskBudgetRepository(db: Database): TaskBudgetRepository {
       if (
         latest &&
         latest.contextWindow === s.contextWindow &&
-        latest.systemTokens === s.systemTokens &&
+        latest.instructionsTokens === s.instructionsTokens &&
         latest.toolsTokens === s.toolsTokens &&
         latest.modelId === s.modelId
       ) {
@@ -40,7 +40,7 @@ export function createTaskBudgetRepository(db: Database): TaskBudgetRepository {
       await db.insert(taskBudget).values({
         taskId: s.taskId,
         contextWindow: s.contextWindow,
-        systemTokens: s.systemTokens,
+        instructionsTokens: s.instructionsTokens,
         toolsTokens: s.toolsTokens,
         wEff: s.wEff,
         trigger: s.trigger,

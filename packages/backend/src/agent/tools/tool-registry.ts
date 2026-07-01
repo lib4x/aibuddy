@@ -68,7 +68,7 @@ export function createToolRegistry() {
 
   // ── Tool operations ─────────────────────────────────────────
 
-  async function instantiateTools(toolKeys: readonly string[], context: ZapvolContext): Promise<ToolSet> {
+  async function buildToolSet(toolKeys: readonly string[], context: ZapvolContext): Promise<ToolSet> {
     const tools: ToolSet = {};
     for (const key of toolKeys) {
       const config = configs[key];
@@ -216,7 +216,7 @@ export function createToolRegistry() {
     registerNameMappings,
     getConfigByKey,
     getConfigByName,
-    instantiateTools,
+    buildToolSet,
     buildInstructions,
     assertConsistent,
     getOutputReducers,

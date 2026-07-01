@@ -13,7 +13,7 @@
     "@zapvol/app": "workspace:*",
     "@zapvol/backend": "workspace:*",
     "@zapvol/common": "workspace:*",
-    "ai": "^6.0.134",
+    "ai": "^7.0.8",
     "better-sqlite3": "^12.8.0",
     "drizzle-orm": "^0.45.2",
     "gray-matter": "^4.0.3",

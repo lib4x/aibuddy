@@ -126,9 +126,9 @@ function AgentMessageView({
 function LegacyMessageView({ message }: { message: MessageData }) {
   const errorValue = (message.metadata as Record<string, unknown> | undefined)?.error;
   return (
-    <Message from={message.role}>
+    <Message from={message.role as "user" | "assistant"}>
       <div className="flex flex-col gap-1.5 px-1 py-1 text-sm">
-        <MessageBody parts={message.parts as ZapvolMessagePart[]} chainStart={-1} role={message.role} />
+        <MessageBody parts={message.parts as ZapvolMessagePart[]} chainStart={-1} role={message.role as "user" | "assistant"} />
         {message.role === "assistant" && errorValue !== undefined && errorValue !== null && (
           <MessageStatusBlock variant="error" detail={formatError(errorValue)} />
         )}

@@ -18,7 +18,7 @@
  */
 
 import path from "path";
-import { tool, zodSchema, type LanguageModelUsage } from "ai";
+import { tool, toUIMessageStream, zodSchema, type LanguageModelUsage, type UIMessageChunk } from "ai";
 import { z } from "zod";
 
 import { DataPartEvent } from "@zapvol/common";
@@ -198,9 +198,9 @@ export const taskServerConfig: ServerToolConfig<typeof taskInputSchema, TaskOutp
       inputSchema: zodSchema(dynamicTaskInputSchema),
       execute: async (
         { subagent_type, description, prompt }: { subagent_type: string; description: string; prompt: string },
-        { abortSignal, experimental_context, toolCallId },
+        { abortSignal, toolCallId },
       ): Promise<TaskOutput> => {
-        const ctx = experimental_context as ZapvolContext;
+        const ctx = context;
 
         const def = ctx.getSubagentDef(subagent_type);
         if (!def) {
@@ -244,7 +244,6 @@ export const taskServerConfig: ServerToolConfig<typeof taskInputSchema, TaskOutp
           // the moment agentLoop resolves. Subagent has no cross-turn state to persist.
           const { agentStream } = await runAgentLoop({
             context: subContext,
-            kind: "subagent",
             config: {
               modelId: def.modelId,
               maxSteps: def.maxSteps,
@@ -254,15 +253,20 @@ export const taskServerConfig: ServerToolConfig<typeof taskInputSchema, TaskOutp
               compactionModel: def.compactionModel,
               compactionFallbackModelId: def.compactionFallbackModelId,
             },
-            messages: [buildKickoffMessage({ id: toolCallId, text: prompt })],
-            extraInstructions: def.instructions,
-            abortSignal,
             logger: noopLogger,
+            input: {
+              kind: "subagent",
+              messages: [buildKickoffMessage({ id: toolCallId, text: prompt })],
+              extraInstructions: def.instructions,
+            },
+            control: { abortSignal },
           });
 
           // Forward each UIMessageChunk to the client so the UI can render live progress
-          const uiStream = agentStream.toUIMessageStream();
-          for await (const part of uiStream) {
+          const uiStream = toUIMessageStream({ stream: agentStream.stream });
+          // `toUIMessageStream` returns a ReadableStream that IS async-iterable at runtime (Node 22+);
+          // the cast only bridges the DOM-lib `ReadableStream` type, which omits `Symbol.asyncIterator`.
+          for await (const part of uiStream as unknown as AsyncIterable<UIMessageChunk>) {
             ctx.writeTransient(DataPartEvent.TOOL_STREAM, {
               toolCallId,
               chunk: { kind: "agent", type: "step", data: part },
@@ -271,7 +275,7 @@ export const taskServerConfig: ServerToolConfig<typeof taskInputSchema, TaskOutp
 
           // Collect results + usage after stream completes
           const fallbackText = await agentStream.text;
-          const totalUsage = await agentStream.totalUsage;
+          const totalUsage = await agentStream.usage;
           const steps = await agentStream.steps;
 
           ctx.subagentExecutions.push({

@@ -44,23 +44,21 @@ import {
   createCreditService,
   createKanbanService,
   createMcpService,
-  createMemoryService,
+  createUserMemoryService,
   createCompactionModelFactory,
   createModelService,
   createPlaintextKeyEncryption,
   createPreferenceService,
   createSandbox,
-  createSandboxMemoryStore,
   createTaskService,
   seedUploadsIntoSandbox,
   createTitleService,
   describeContextLength,
   extractMemories,
-  getMemoryWorkspace,
   injectUserSkills,
   isContextLengthError,
   runAgentLoop,
-  toUIMessageStream,
+  toAgentUIMessageStream,
   type CompactionDeps,
   type ISandbox,
   type JobQueue,
@@ -245,7 +243,7 @@ export function createTaskOrchestrator(db: Database, jobQueue: JobQueue) {
     // entire ExecutionSession. Matters in inline JobQueue mode (desktop/dev) where the
     // execute closure lives until the job resolves.
     const { error, resolvedModelId, streamStartedAt, stepUsages, abortController, compactionDeps, context } = session;
-    const memoryStore = context?.toolDeps.memoryStore;
+    const memoryService = context?.toolDeps.memoryService;
     const subagentExecs = context?.subagentExecutions ?? [];
 
     // Merge error info into metadata if stream errored
@@ -327,7 +325,7 @@ export function createTaskOrchestrator(db: Database, jobQueue: JobQueue) {
     );
 
     // Memory extraction (background)
-    if (memoryStore && compactionDeps) {
+    if (memoryService && compactionDeps) {
       const { createModel: compactionCreateModel, compactionModel } = compactionDeps;
       const compactionModelId = compactionModel.id;
       jobQueue.enqueue(
@@ -343,7 +341,7 @@ export function createTaskOrchestrator(db: Database, jobQueue: JobQueue) {
         () =>
           extractMemories({
             messages,
-            memoryStore,
+            memoryService,
             createModel: compactionCreateModel,
             compactionModelId,
             log,
@@ -519,12 +517,11 @@ export function createTaskOrchestrator(db: Database, jobQueue: JobQueue) {
           // calls saveIfChanged at turn start; undefined elsewhere skips the write.
           context.toolDeps.taskBudgetRepo = createTaskBudgetRepository(db);
 
-          // Memory store (persistent, cross-session; sandbox-backed by default)
-          const memorySandbox = createSandbox({ workspace: getMemoryWorkspace(userId) });
-          await memorySandbox.ensureReady();
-          const memoryStore = createSandboxMemoryStore(memorySandbox);
-          const memoryIndex = await createMemoryService({ store: memoryStore, log }).loadIndex();
-          context.toolDeps.memoryStore = memoryStore;
+          // Memory service (persistent, cross-session; per-user, fs-backed store owned
+          // internally — callers only touch the service, never the storage backend).
+          const memoryService = createUserMemoryService({ userId, log });
+          const memoryIndex = await memoryService.loadIndex();
+          context.toolDeps.memoryService = memoryService;
 
           // Connect MCP servers
           context.writeTransient(DataPartEvent.AGENT_STATE, {
@@ -553,14 +550,16 @@ export function createTaskOrchestrator(db: Database, jobQueue: JobQueue) {
           const runResult = await runAgentLoop({
             context,
             config: { ...agentConfig, toolKeys },
-            // 完整历史交给压缩引擎(v2 引擎 buildTurnInput 内部切到最后 boundary 之后;
-            // v1 buildTurnInput 自己切)。
-            messages: injectedMessages,
-            mcpTools,
-            memory: memoryIndex || undefined,
-            extraInstructions: prefsCharter || undefined,
             logger: log,
-            abortSignal: session.abortController.signal,
+            input: {
+              // 完整历史交给压缩引擎(v2 引擎 buildTurnInput 内部切到最后 boundary 之后;
+              // v1 buildTurnInput 自己切)。
+              messages: injectedMessages,
+              mcpTools,
+              memory: memoryIndex || undefined,
+              extraInstructions: prefsCharter || undefined,
+            },
+            control: { abortSignal: session.abortController.signal },
           });
           session.stepUsages = runResult.stepUsages;
 
@@ -571,7 +570,7 @@ export function createTaskOrchestrator(db: Database, jobQueue: JobQueue) {
           });
 
           writer.merge(
-            toUIMessageStream(runResult.agentStream, {
+            toAgentUIMessageStream(runResult.agentStream, {
               context,
               modelId: agentConfig.modelId,
               assistantMessageId,
@@ -581,7 +580,7 @@ export function createTaskOrchestrator(db: Database, jobQueue: JobQueue) {
           );
         },
 
-        onFinish: async ({ messages, isAborted }) => {
+        onEnd: async ({ messages, isAborted }) => {
           try {
             await finalizeExecution(
               taskId,

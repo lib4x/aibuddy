@@ -5,7 +5,7 @@ import {
   OUTPUT_RESERVED_TOKENS,
   POST_PRECOMPACT_TOOL_CAP,
   STEP_BUFFER_COUNT,
-  SYSTEM_TOKENS_DEFAULT,
+  INSTRUCTIONS_TOKENS_DEFAULT,
   TOOLS_TOKENS_DEFAULT,
 } from "../../config";
 import type { CompactionDeps } from "../../types";
@@ -15,7 +15,7 @@ const dummyDeps = (contextWindow: number): CompactionDeps => ({ contextWindow })
 const BUFFER = STEP_BUFFER_COUNT * POST_PRECOMPACT_TOOL_CAP;
 
 describe("computeBudget — BUFFER 显式语义 + hysteresis", () => {
-  it("默认 systemTokens / toolsTokens:W_eff = contextWindow - 10K - 5K - 8K", () => {
+  it("默认 instructionsTokens / toolsTokens:W_eff = contextWindow - 10K - 5K - 8K", () => {
     const ctx = computeBudgetPolicy(dummyDeps(200_000));
     // W_eff = 200000 - 10000 - 5000 - 8000 = 177000
     expect(ctx.wEff).toBe(177_000);
@@ -26,8 +26,8 @@ describe("computeBudget — BUFFER 显式语义 + hysteresis", () => {
     expect(ctx.stop).toBe(ctx.trigger - BUFFER);
   });
 
-  it("自定义 systemTokens / toolsTokens 通过 opts 注入", () => {
-    const ctx = computeBudgetPolicy(dummyDeps(200_000), { systemTokens: 12_000, toolsTokens: 8_000 });
+  it("自定义 instructionsTokens / toolsTokens 通过 opts 注入", () => {
+    const ctx = computeBudgetPolicy(dummyDeps(200_000), { instructionsTokens: 12_000, toolsTokens: 8_000 });
     // W_eff = 200000 - 12000 - 8000 - 8000 = 172000
     expect(ctx.wEff).toBe(172_000);
     expect(ctx.trigger).toBe(172_000 - BUFFER);
@@ -36,7 +36,7 @@ describe("computeBudget — BUFFER 显式语义 + hysteresis", () => {
 
   it("1M contextWindow:算式整体放大", () => {
     const ctx = computeBudgetPolicy(dummyDeps(1_000_000));
-    expect(ctx.wEff).toBe(1_000_000 - SYSTEM_TOKENS_DEFAULT - TOOLS_TOKENS_DEFAULT - OUTPUT_RESERVED_TOKENS);
+    expect(ctx.wEff).toBe(1_000_000 - INSTRUCTIONS_TOKENS_DEFAULT - TOOLS_TOKENS_DEFAULT - OUTPUT_RESERVED_TOKENS);
     expect(ctx.trigger).toBe(ctx.wEff - BUFFER);
     expect(ctx.stop).toBeLessThan(ctx.trigger); // stop 严格小于 trigger（hysteresis）
   });

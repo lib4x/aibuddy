@@ -35,20 +35,18 @@ import {
   createCreditService,
   createKanbanService,
   createMcpService,
-  createMemoryService,
-  createSandboxMemoryStore,
+  createUserMemoryService,
   createModelService,
   createPlaintextKeyEncryption,
   createPreferenceService,
   createSandbox,
   describeContextLength,
   extractMemories,
-  getMemoryWorkspace,
   seedUploadsIntoSandbox,
   injectUserSkills,
   isContextLengthError,
   runAgentLoop,
-  toUIMessageStream,
+  toAgentUIMessageStream,
   type AgentMemberInfo,
   type NudgeScheduler,
   type StepUsageData,
@@ -116,7 +114,7 @@ export function createChatExecutionService(deps: ChatExecutionServiceDeps = { nu
    * Concurrency: takes ownership of `activeStreams[convId]` for
    * the duration of the run; reused by `abort()` to interrupt.
    */
-  async function runAgentRoundForChat(args: {
+  async function runChatAgent(args: {
     userId: string;
     convId: string;
     conversation: ChatConversation;
@@ -213,10 +211,10 @@ export function createChatExecutionService(deps: ChatExecutionServiceDeps = { nu
         await seedUploadsIntoSandbox({ sandbox, staging: uploadStaging, userId, parts: lastUserMsg.parts, log });
       }
 
-      const memorySandbox = createSandbox({ workspace: getMemoryWorkspace(userId) });
-      await memorySandbox.ensureReady();
-      const memoryStore = createSandboxMemoryStore(memorySandbox);
-      const memoryIndex = await createMemoryService({ store: memoryStore, log }).loadIndex();
+      // Memory service: per-user persistent store (fs-backed) owned internally — callers
+      // only touch the service, never the storage backend.
+      const memoryService = createUserMemoryService({ userId, log });
+      const memoryIndex = await memoryService.loadIndex();
 
       const mcpTools = await agentConfigService.connectMcpTools(userId, convId);
 
@@ -252,7 +250,7 @@ export function createChatExecutionService(deps: ChatExecutionServiceDeps = { nu
             sandbox,
             writer,
             toolDeps: {
-              memoryStore,
+              memoryService,
               browserBridge: createBrowserBridgeFromPool(browserBridgePool, userId),
               kanbanService,
               subagentDefs,
@@ -278,12 +276,14 @@ export function createChatExecutionService(deps: ChatExecutionServiceDeps = { nu
             context,
             // toolKeys 在此 override(tier ∩ agent.tools)
             config: { ...agentConfig, toolKeys },
-            messages: injectedMessages,
-            mcpTools,
-            extraInstructions,
-            memory: memoryIndex || undefined,
             logger: log,
-            abortSignal: abortController.signal,
+            input: {
+              messages: injectedMessages,
+              mcpTools,
+              extraInstructions,
+              memory: memoryIndex || undefined,
+            },
+            control: { abortSignal: abortController.signal },
           });
 
           context.writeTransient(DataPartEvent.AGENT_STATE, {
@@ -292,7 +292,7 @@ export function createChatExecutionService(deps: ChatExecutionServiceDeps = { nu
           });
 
           writer.merge(
-            toUIMessageStream(runResult.agentStream, {
+            toAgentUIMessageStream(runResult.agentStream, {
               context,
               modelId: agentConfig.modelId,
               assistantMessageId,
@@ -303,7 +303,7 @@ export function createChatExecutionService(deps: ChatExecutionServiceDeps = { nu
 
           stepUsages = runResult.stepUsages;
         },
-        onFinish: async ({ messages }) => {
+        onEnd: async ({ messages }) => {
           const lastAssistant = messages.findLast((m) => m.role === "assistant");
           finalParts = (lastAssistant?.parts ?? []) as unknown[];
         },
@@ -354,10 +354,10 @@ export function createChatExecutionService(deps: ChatExecutionServiceDeps = { nu
         });
       }
 
-      if (memoryStore) {
+      if (memoryService) {
         void extractMemories({
           messages: agentMessages,
-          memoryStore,
+          memoryService,
           createModel: createCompactionModelFactory({ userKeys: compactionUserKeys }),
           compactionModelId: agentConfig.compactionModel.id,
           log,
@@ -485,7 +485,7 @@ export function createChatExecutionService(deps: ChatExecutionServiceDeps = { nu
       }
 
       // 4. Run agent (delegates to shared helper — same path used by submitToolOutput)
-      await runAgentRoundForChat({ userId, convId, conversation, targetAgent });
+      await runChatAgent({ userId, convId, conversation, targetAgent });
     },
 
     /**
@@ -526,7 +526,7 @@ export function createChatExecutionService(deps: ChatExecutionServiceDeps = { nu
         throw AppError.notFound("Agent that issued the tool call is no longer a member of this conversation");
       }
 
-      await runAgentRoundForChat({ userId, convId, conversation, targetAgent });
+      await runChatAgent({ userId, convId, conversation, targetAgent });
     },
 
     /**
@@ -574,7 +574,7 @@ export function createChatExecutionService(deps: ChatExecutionServiceDeps = { nu
 
         log.info("chat.woken", { convId, agentId });
 
-        await runAgentRoundForChat({
+        await runChatAgent({
           userId,
           convId,
           conversation,

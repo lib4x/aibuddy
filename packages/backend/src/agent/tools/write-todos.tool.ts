@@ -8,7 +8,7 @@ import {
   type WriteTodosOutput,
 } from "@zapvol/common/tools/write-todos.tool";
 
-import { wrapTaskReminder, type ZapvolContext } from "../context";
+import { wrapTaskReminder } from "../context";
 import type { ServerToolConfig } from "./types";
 
 const WRITE_TODOS_TOOL_INSTRUCTIONS = `### Planning: \`write_todos\`
@@ -295,13 +295,11 @@ function buildStageReminder(todos: TodoItem[]): string {
 export const writeTodosServerConfig: ServerToolConfig<typeof writeTodosInputSchema, WriteTodosOutput> = {
   ...writeTodosBaseConfig,
   prompt: async () => WRITE_TODOS_TOOL_INSTRUCTIONS,
-  createTools: async () => ({
+  createTools: async (context) => ({
     [writeTodosBaseConfig.name]: tool({
       description: WRITE_TODOS_TOOL_DESCRIPTION,
       inputSchema: zodSchema(writeTodosInputSchema),
-      execute: async ({ todos }, { experimental_context }): Promise<WriteTodosOutput> => {
-        const context = experimental_context as ZapvolContext;
-
+      execute: async ({ todos }): Promise<WriteTodosOutput> => {
         if (!todos || !Array.isArray(todos)) {
           throw new Error("Invalid input: todos must be an array.");
         }

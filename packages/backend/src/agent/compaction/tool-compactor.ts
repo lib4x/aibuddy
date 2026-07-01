@@ -19,12 +19,12 @@
  * `compact()` / `findCompactedPart()`. The cache is a pure write-through speedup —
  * the repo is the source of truth, so the cache is disposable and rebuilt on read.
  *
- * `createOnToolCallFinish` (bottom of this file) is the eager-write DRIVER of the same
- * compactor: the `experimental_onToolCallFinish` callback that calls `compact()` when a
+ * `createOnToolExecutionEnd` (bottom of this file) is the eager-write DRIVER of the same
+ * compactor: the `onToolExecutionEnd` callback that calls `compact()` when a
  * tool finishes over the size threshold. Mechanism + its tool-finish trigger live together.
  */
 
-import { isToolUIPart, type OnToolCallFinishEvent } from "ai";
+import { isToolUIPart, type ToolExecutionEndEvent } from "ai";
 
 import { toolRegistry } from "../tools";
 import type { CompactHint } from "../tools";
@@ -139,17 +139,17 @@ export function createToolCompactor(deps: CompactionDeps): ToolCompactor {
 }
 
 // ============================================================================
-// experimental_onToolCallFinish hook —— eager-write driver
+// onToolExecutionEnd hook —— eager-write driver
 // ============================================================================
 
 /** Loud-once guard for a left-on precompact-threshold test override. */
 let warnedPrecompactOverride = false;
 
 /**
- * Build the `experimental_onToolCallFinish` callback —— per-tool eager precompaction.
+ * Build the `onToolExecutionEnd` callback —— per-tool eager precompaction.
  *
- * Naming mirrors agent-loop's `createOnStepFinish` / `createPrepareStep` (named after the
- * SDK callback slot, `experimental_` prefix dropped), NOT after its job.
+ * Naming mirrors agent-loop's `createOnStepEnd` / `createPrepareStep` (named after the
+ * SDK callback slot), NOT after its job.
  *
  * On tool finish, if the output is over the size threshold, call `toolCompactor.compact()`
  * (cheap model) → write the durable store (by toolCallId) + warm the cache. The next
@@ -160,15 +160,12 @@ let warnedPrecompactOverride = false;
  *
  * Missing compactor / empty result are handled inside the compactor (returns null); this
  * only owns the size gate ("big enough to bother") + abort unlock.
- *
- * **SDK type caveat**: `experimental_onToolCallFinish` isn't on `ToolLoopAgent.stream()`'s
- * type, but the internal `...options` rest forwards it to streamText — runtime is correct;
- * the call site uses `@ts-expect-error`.
  */
-export function createOnToolCallFinish(
+export function createOnToolExecutionEnd(
   deps: CompactionDeps,
   toolCompactor: ToolCompactor,
-): (event: OnToolCallFinishEvent) => Promise<void> {
+  abortSignal?: AbortSignal,
+): (event: ToolExecutionEndEvent) => Promise<void> {
   const log = deps.logger.child({ module: "tool-precompact" });
 
   if (TOOL_PRECOMPACT_THRESHOLD !== TOOL_PRECOMPACT_THRESHOLD_DEFAULT && !warnedPrecompactOverride) {
@@ -180,10 +177,10 @@ export function createOnToolCallFinish(
   }
 
   return async function onToolCallFinish(event) {
-    if (!event.success) return;
+    // v7: result vs error is a discriminated union on `toolOutput.type`.
+    if (event.toolOutput.type !== "tool-result") return;
 
-    const { toolCall, output, abortSignal } = event;
-    const { toolCallId, toolName, input } = toolCall;
+    const { toolCallId, toolName, input, output } = event.toolOutput;
 
     // 体积门槛:小工具不预压(findCompactedPart 自然 miss,runner 用 raw)。
     const tokens = estimateTokens({ input, output });

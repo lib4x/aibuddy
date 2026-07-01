@@ -12,7 +12,7 @@
 export interface TaskBudgetWrite {
   taskId: string;
   contextWindow: number;
-  systemTokens: number;
+  instructionsTokens: number;
   toolsTokens: number;
   wEff: number;
   trigger: number;
@@ -23,7 +23,7 @@ export interface TaskBudgetWrite {
 
 export interface TaskBudgetRepository {
   /**
-   * 仅当预算输入(contextWindow / systemTokens / toolsTokens / modelId)与最新一条不同时
+   * 仅当预算输入(contextWindow / instructionsTokens / toolsTokens / modelId)与最新一条不同时
    * 追加新快照;相同则 no-op。每轮 agentLoop 起手调用,故必须自带"变了才写"语义,避免
    * 稳定任务每轮堆一行噪声。
    */

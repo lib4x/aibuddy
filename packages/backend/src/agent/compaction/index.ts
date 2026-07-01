@@ -13,7 +13,7 @@
  * 入口:
  *   - buildTurnInput              turn 起手产出 modelMessages(读 task_compaction)
  *   - createToolCompactor         引擎无关:工具压缩 store 工厂(compact / findCompactedPart)
- *   - createOnToolCallFinish      引擎无关:experimental_onToolCallFinish 钩子(工具完成 → compact() 写 store)
+ *   - createOnToolExecutionEnd      引擎无关:onToolExecutionEnd 钩子(工具完成 → compact() 写 store)
  *   - createStepRunner            per-step 编排器(从 store 重投影)
  *   - runCompactionJob            turn 末 background summarize job 入口(see v1/turn-job.ts)
  */
@@ -37,8 +37,8 @@ export { renderRollingSummary } from "./v1/format-context";
 export { pickReadAnchor, countKeptRawTurns } from "./read-window";
 export { createStepRunner } from "./step-runner";
 
-// Tool 压缩 store 工厂 + experimental_onToolCallFinish 钩子(引擎无关,agent-loop 直接构造)
-export { createToolCompactor, createOnToolCallFinish } from "./tool-compactor";
+// Tool 压缩 store 工厂 + onToolExecutionEnd 钩子(引擎无关,agent-loop 直接构造)
+export { createToolCompactor, createOnToolExecutionEnd } from "./tool-compactor";
 export type { ToolCompactor } from "./tool-compactor";
 
 // 工厂(共享:deps 契约,两个引擎的 caller 都用)
