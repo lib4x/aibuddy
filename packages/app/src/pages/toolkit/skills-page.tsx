@@ -1,4 +1,4 @@
-import { FileText } from "lucide-react";
+import { Upload } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import { NavPanelHeader } from "@/components/layout/nav-panel-header";
@@ -32,7 +32,7 @@ export function SkillsPage() {
         right={
           showUpload ? (
             <Button size="sm" variant="outline" onClick={() => setUploadOpen(true)}>
-              <FileText className="size-3.5" />
+              <Upload className="size-3.5" />
               {t("skills.upload.action")}
             </Button>
           ) : undefined

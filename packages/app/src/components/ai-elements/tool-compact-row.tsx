@@ -31,7 +31,7 @@ export function buildVerbWithTarget(
           {/* separator="space":单词 verb + 直接宾语(Read config.ts / Ran cmd),读成一句话,
               target 的 mono 本身已划清边界,中点会把短语切割得割裂。
               默认 "dot":多词 verb(Save memory / Web search)与 target 之间需要中点分界。 */}
-          {opts?.separator === "space" ? " " : <span className="text-muted-foreground/50"> · </span>}
+          {opts?.separator === "space" ? " " : <span className="text-muted-foreground/50 mx-1">·</span>}
           <span className={cn(opts?.mono && "font-mono")}>{target}</span>
         </>
       )}
@@ -160,7 +160,7 @@ export function ToolCompactRow({
         )}
         {secondary && (
           <span className={cn("shrink-0 whitespace-nowrap", borderless ? "text-sm" : "text-xs font-medium")}>
-            <span className="text-muted-foreground/50"> · </span>
+            <span className="text-muted-foreground/50 mx-1">·</span>
             {isPending && typeof secondary === "string" ? (
               <Shimmer as="span" className="text-muted-foreground/70 font-normal">
                 {secondary}

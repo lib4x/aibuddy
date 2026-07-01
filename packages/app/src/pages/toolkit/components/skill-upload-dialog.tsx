@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { FileText } from "lucide-react";
+import { CloudUpload } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import { Button } from "@/components/ui/button";
@@ -89,7 +89,7 @@ export function SkillUploadDialog({ open, onOpenChange }: SkillUploadDialogProps
             onClick={onSelectClick}
             className="border-input hover:border-foreground/30 hover:bg-accent/30 flex w-full flex-col items-center justify-center gap-2 rounded-md border border-dashed px-4 py-8 text-sm transition-colors"
           >
-            <FileText className="text-muted-foreground size-6" />
+            <CloudUpload className="text-muted-foreground size-6" />
             <span className="text-foreground/80">{file ? file.name : t("skills.upload.choose")}</span>
             {file && <span className="text-muted-foreground text-xs">{(file.size / 1024).toFixed(1)} KB</span>}
           </button>

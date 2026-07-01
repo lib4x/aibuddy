@@ -9,6 +9,7 @@ import type { FsGlobInput, FsGlobOutput } from "@zapvol/common/tools/filesystem.
 
 import { getToolStatus } from "@/lib/utils";
 import { FileTree, FileTreeFile, FileTreeFolder } from "@/components/ai-elements/file-tree";
+import { buildVerbWithTarget } from "@/components/ai-elements/tool-compact-row";
 import { ToolEmptyResult, ToolErrorEmpty } from "@/components/ai-elements/tool-view";
 import { CollapsibleToolLine } from "@/tools/components/collapsible-tool-line";
 import { OutputCell, OutputMeta, OutputSkeleton } from "@/tools/components/notebook-code";
@@ -106,15 +107,7 @@ export default function FsGlob({ part }: ToolComponentProps<FsGlobOutput>) {
   }, [fileTree]);
 
   const globVerb = t("tools.fs.glob", { defaultValue: "Glob" });
-  const primary = input?.pattern ? (
-    <>
-      <span>{globVerb}</span>
-      <span className="text-muted-foreground/50"> · </span>
-      <span className="text-muted-foreground/85 font-mono">{input.pattern}</span>
-    </>
-  ) : (
-    globVerb
-  );
+  const primary = buildVerbWithTarget(globVerb, input?.pattern ?? "", { mono: true });
   const secondary =
     isDone && data
       ? t("tools.fs.globStats", {

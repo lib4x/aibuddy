@@ -96,7 +96,7 @@ export function ConfirmInlineComponent({ part }: ToolInlineComponentProps) {
           <AlertTriangle className="size-3.5 shrink-0" />
           <span className="min-w-0 truncate">{message}</span>
           <span className="shrink-0 whitespace-nowrap">
-            <span className="text-muted-foreground/50"> · </span>
+            <span className="text-muted-foreground/50 mx-1">·</span>
             {confirmed ? "已通过" : "已拒绝"}
           </span>
         </div>
