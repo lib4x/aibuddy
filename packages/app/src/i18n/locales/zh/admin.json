@@ -192,11 +192,13 @@
         "peak": "峰值 {{tokens}}",
         "window": "上下文窗口",
         "compactAt": "压缩阈值",
-        "compactAtHint": "输入越过此线即触发压缩。等于 trigger 阈值加上实测的 system + 工具开销。",
+        "compactAtHint": "输入越过此线即触发压缩。等于 trigger 阈值加上实测的 instructions + 工具开销。",
         "overhead": "固定开销",
-        "overheadHint": "每步固定的 prompt 成本:{{system}} system prompt + {{tools}} 工具定义。",
+        "overheadHint": "每步固定的 prompt 成本:",
+        "overheadHintDetail": "{{system}} instructions + {{tools}} 工具定义",
         "compactions": "压缩次数",
         "compactionsValue": "{{count}} 次 · 省 {{saved}}",
+        "markOverhead": "固定开销",
         "markCompaction": "压缩",
         "markStop": "恢复"
       },
@@ -223,7 +225,7 @@
           "cache": "缓存",
           "saved": "已压缩",
           "tools": "工具",
-          "estErr": "估算误差",
+          "estErr": "预估输入",
           "duration": "耗时"
         }
       },

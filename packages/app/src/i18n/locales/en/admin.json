@@ -192,11 +192,13 @@
         "peak": "peak {{tokens}}",
         "window": "Context window",
         "compactAt": "Compaction at",
-        "compactAtHint": "Compaction triggers once input crosses this line. Equals the trigger threshold plus the measured system + tool overhead.",
+        "compactAtHint": "Compaction triggers once input crosses this line. Equals the trigger threshold plus the measured instructions + tool overhead.",
         "overhead": "Overhead",
-        "overheadHint": "Fixed prompt cost every step: {{system}} system prompt + {{tools}} tool definitions.",
+        "overheadHint": "Fixed prompt cost every step:",
+        "overheadHintDetail": "{{system}} instructions + {{tools}} tool definitions",
         "compactions": "Compactions",
         "compactionsValue": "{{count}} · saved {{saved}}",
+        "markOverhead": "fixed overhead",
         "markCompaction": "compaction",
         "markStop": "resume"
       },
@@ -223,7 +225,7 @@
           "cache": "Cache",
           "saved": "Compacted",
           "tools": "Tools",
-          "estErr": "Est. err",
+          "estErr": "Est. input",
           "duration": "Duration"
         }
       },
