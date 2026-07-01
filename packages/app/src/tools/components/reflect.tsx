@@ -39,15 +39,11 @@ export const ReflectComponent = ({ part }: ToolComponentProps<ReflectOutput>) =>
 
   return (
     <Collapsible
-      className={cn(
-        "not-prose overflow-hidden rounded-md border transition-all",
-        "bg-muted/40 !border-border",
-        "hover:bg-muted/60",
-      )}
+      className={cn("not-prose surface-elevated overflow-hidden rounded-lg transition-all")}
       open={isOpen}
       onOpenChange={setIsOpen}
     >
-      <CollapsibleTrigger className="flex w-full items-center justify-between px-2 py-1 text-sm">
+      <CollapsibleTrigger className="bg-sidebar flex w-full cursor-pointer items-center justify-between px-3 py-2 text-sm">
         <div className="flex min-w-0 flex-1 items-center gap-2">
           <div className="flex size-5 shrink-0 items-center justify-center">
             <Brain className="text-muted-foreground size-4" />
@@ -69,7 +65,7 @@ export const ReflectComponent = ({ part }: ToolComponentProps<ReflectOutput>) =>
           "data-[state=closed]:fade-out-0 data-[state=closed]:slide-out-to-top-2 data-[state=open]:slide-in-from-top-2 data-[state=closed]:animate-out data-[state=open]:animate-in outline-none",
         )}
       >
-        <div className="border-t px-3 py-2">
+        <div className="border-border/40 border-t px-3 py-2">
           <Streamdown>{input.thoughts}</Streamdown>
         </div>
       </CollapsibleContent>

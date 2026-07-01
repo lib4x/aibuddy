@@ -68,7 +68,7 @@ export default function FsGrep({ part }: ToolComponentProps<FsGrepOutput>) {
             {data.files.map((file, idx) => (
               <div key={idx} className="hover:bg-muted/30 flex items-center gap-2 px-3 py-1.5 transition-colors">
                 <FileText className="text-muted-foreground size-3.5 shrink-0" />
-                <span className="min-w-0 truncate font-mono text-xs">{toDisplayPath(file)}</span>
+                <span className="min-w-0 truncate text-xs">{toDisplayPath(file)}</span>
               </div>
             ))}
           </div>
@@ -83,7 +83,7 @@ export default function FsGrep({ part }: ToolComponentProps<FsGrepOutput>) {
               >
                 <div className="flex min-w-0 items-center gap-2">
                   <FileText className="text-muted-foreground size-3.5 shrink-0" />
-                  <span className="min-w-0 truncate font-mono text-xs">{toDisplayPath(item.file)}</span>
+                  <span className="min-w-0 truncate text-xs">{toDisplayPath(item.file)}</span>
                 </div>
                 <span className="text-muted-foreground shrink-0 font-mono text-xs">{item.count}</span>
               </div>
@@ -128,9 +128,9 @@ function GrepContentResults({ matches, pattern }: { matches: GrepMatch[]; patter
       {[...grouped.entries()].map(([file, fileMatches]) => (
         <div key={file}>
           {/* File header */}
-          <div className="bg-muted/20 flex items-center gap-1.5 px-3 py-1.5">
+          <div className="bg-sidebar flex items-center gap-1.5 px-3 py-1.5">
             <FileText className="text-muted-foreground size-3.5 shrink-0" />
-            <span className="min-w-0 truncate font-mono text-xs font-medium">{toDisplayPath(file)}</span>
+            <span className="min-w-0 truncate text-xs font-medium">{toDisplayPath(file)}</span>
             <span className="text-muted-foreground/60 text-2xs ml-auto shrink-0">
               {fileMatches.length} match{fileMatches.length > 1 ? "es" : ""}
             </span>

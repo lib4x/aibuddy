@@ -71,6 +71,13 @@ interface ToolCompactRowProps {
   /** Tailwind color class for the action icon when state is "done". */
   iconColor?: string;
   /**
+   * Tailwind color class for the secondary value (e.g. shell's "Exit N" in
+   * text-warning). Puts the status signal on the informative token instead of
+   * overloading the identity icon — icon stays a stable "which tool" marker.
+   * Ignored while pending (the metric isn't known yet).
+   */
+  secondaryColor?: string;
+  /**
    * When the row is the header of a T2 inline-expand block, pass `true` to
    * flip the chevron from "▸" (collapsed) to "▾" (expanded). Pass undefined
    * for non-expandable rows — the chevron stays hidden via the CSS selector.
@@ -97,6 +104,7 @@ export function ToolCompactRow({
   primary,
   secondary,
   iconColor,
+  secondaryColor,
   isExpanded,
   embedded,
   borderless,
@@ -165,7 +173,7 @@ export function ToolCompactRow({
                 {secondary}
               </Shimmer>
             ) : (
-              <span className="text-muted-foreground/70 font-normal">{secondary}</span>
+              <span className={cn("font-normal", secondaryColor ?? "text-muted-foreground/70")}>{secondary}</span>
             )}
           </span>
         )}

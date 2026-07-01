@@ -143,7 +143,7 @@ export default function FsGlob({ part }: ToolComponentProps<FsGlobOutput>) {
       ) : data && data.matches.length > 0 ? (
         <OutputCell footer={footer}>
           <div className="p-2">
-            <FileTree defaultExpanded={defaultExpanded} className="border-0">
+            <FileTree defaultExpanded={defaultExpanded} className="border-0 bg-transparent font-sans">
               <TreeRenderer nodes={fileTree} />
             </FileTree>
           </div>

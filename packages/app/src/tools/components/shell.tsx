@@ -16,9 +16,10 @@ import { CollapsibleToolLine } from "@/tools/components/collapsible-tool-line";
 // execute 走 reasoning 展示语域(component-driven, tier T1)。
 //   折叠行 = 概况「已执行 1 条命令」(流式中「创建脚本中…」/ 执行中「执行脚本中…」shimmer)
 //            —— 命令本体下沉详情(跟 read/write 一致的"概况上行、身份下沉")。
-//   详情   = 「真实终端」面板(走 bg-sidebar 表面色,跟工具卡 / 菜单一致、随主题协调):
+//   详情   = 「真实终端」面板(跟 read/write 的 OutputCell 同套 chrome:surface-elevated
+//            外壳 + bg-sidebar 头栏 + 透明 body + 软 footer):
 //            `Shell` 标签 + `$ command` 提示行 + ANSI 输出 + 右下角状态(✓ 成功 / ✗ Exit)。
-// 折叠行跟其它工具保持一致;详情按"终端"这一工具本性分化,这是允许的。
+// 折叠行跟其它工具保持一致;详情结构也跟 OutputCell 对齐,只是 body 承载终端输出。
 
 // ── Artifact renderers (rendered below the terminal panel, on the normal surface) ──
 
@@ -93,9 +94,8 @@ function ArtifactsList({ data }: { data: any }) {
 }
 
 // ── Terminal output ──
-// 走主题 token(bg-sidebar 面板 + foreground 文字 —— 跟工具卡 / 菜单同表面色),随主题
-// 自适应、跟全局色相协调。普通输出走继承色,ANSI 着色段是固定终端配色,两个主题都可读。
-// output 与 `$ command` 间留一行。
+// 走主题 token(透明 body + foreground 文字),随主题自适应、跟全局色相协调。普通输出走
+// 继承色,ANSI 着色段是固定终端配色,两个主题都可读。output 与 `$ command` 间留一行。
 
 function TerminalOutput({ output, isStreaming }: { output: string; isStreaming?: boolean }) {
   return (
@@ -150,8 +150,8 @@ function ShellPanel({
   children: React.ReactNode;
 }) {
   return (
-    <div className="group/term bg-sidebar border-border overflow-hidden rounded-md border">
-      <div className="flex items-center justify-between px-3 pt-2">
+    <div className="group/term surface-elevated overflow-hidden rounded-lg">
+      <div className="bg-sidebar flex items-center justify-between px-3 py-2">
         {/* "Shell" 是技术名,中英文都保留英文 */}
         <span className="text-muted-foreground text-xs font-medium">Shell</span>
         {copyText ? <TermCopyButton text={copyText} /> : null}
@@ -159,9 +159,9 @@ function ShellPanel({
       <ScrollAreaShadow
         viewportClassName="max-h-64 overscroll-contain"
         scrollBarSize={6}
-        shadowFromClass="from-sidebar"
+        shadowFromClass="from-background"
       >
-        <div className="px-3 pt-1.5 pb-2 font-mono text-xs">
+        <div className="px-3 py-2 font-mono text-xs">
           {command && (
             <div className="text-foreground break-all whitespace-pre-wrap">
               <span className="text-muted-foreground/60 select-none">$ </span>
@@ -171,7 +171,7 @@ function ShellPanel({
           {children}
         </div>
       </ScrollAreaShadow>
-      {status ? <div className="flex justify-end px-3 pt-1 pb-2">{status}</div> : null}
+      {status ? <div className="border-border/40 flex justify-end border-t px-3 py-1.5">{status}</div> : null}
     </div>
   );
 }
@@ -216,8 +216,10 @@ export const ShellComponent = ({
         ? elapsed
         : t("tools.exec.exit", { code: data.exitCode, defaultValue: "Exit {{code}}" })
       : undefined;
-  // 命令失败(非零退出码,非工具报错)→ icon 转 warning;工具报错走 XCircle。
-  const iconColor = !isError && data && !exitOk ? "text-warning" : undefined;
+  // 命令失败(非零退出码,非工具报错)→ 把 warning 落在「Exit N」secondary 文字上,
+  // icon 保持中性身份色(SquareTerminal 是「哪个工具」标识,不兼作状态通道);
+  // 真正的工具报错才由 ToolCompactRow 换成 XCircle + destructive。
+  const secondaryColor = !isError && data && !exitOk ? "text-warning" : undefined;
 
   // 终端右下角状态:仅在有退出码时显(工具级报错无退出码,靠 icon 表达)。
   const status =
@@ -241,7 +243,7 @@ export const ShellComponent = ({
       icon={<SquareTerminal className="size-3.5" />}
       primary={primary}
       secondary={secondary}
-      iconColor={iconColor}
+      secondaryColor={secondaryColor}
       scrollBody={false}
     >
       {isExecuting ? (

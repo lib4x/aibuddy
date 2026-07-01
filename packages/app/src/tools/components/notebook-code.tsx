@@ -77,8 +77,10 @@ export function NotebookCode({
 }
 
 // ── Cell shell ──
-// bg-background 卡 + hairline border;头栏由 border-b 与内容分隔(参考图的成熟头栏,
-// 不是之前那条孤零零的薄 muted 条)。内容区自管 max-h-64 截断滚动(对齐
+// 跟 T2 ToolActivityCard / draft-schedule 同一套 elevation 语言:`surface-elevated`
+// 按 data-card-skin 二选一(shadow ring+drop / bordered 1px),透明 body 让 chat bg 透上来,
+// 卡片的「形」由外壳阴影/边框勾出,而不是手搓一道 hairline。头栏靠 bg-sidebar 色块自分隔、
+// 底栏靠软 border-t——不再三道 hairline 叠盒子。内容区自管 max-h-64 截断滚动(对齐
 // CollapsibleToolLine 默认上限,所有消费者展开高度统一)。
 export function OutputCell({
   header,
@@ -90,7 +92,7 @@ export function OutputCell({
   footer?: ReactNode;
 }) {
   return (
-    <div className="bg-background border-border overflow-hidden rounded-md border">
+    <div className="surface-elevated overflow-hidden rounded-lg">
       {header}
       <ScrollAreaShadow
         viewportClassName="max-h-64 overscroll-contain"
@@ -105,8 +107,9 @@ export function OutputCell({
 }
 
 // ── Cell header ──
-// 头栏:左 = 文件名(只显 leaf,完整路径走 titleAttr hover),右 = copy。bg-muted/40
-// + border-b,跟下方 footer 一起把内容上下"框"起来。度量(行数 / size / diff)放 footer。
+// 头栏:左 = 文件名(只显 leaf,完整路径走 titleAttr hover),右 = copy。bg-sidebar
+// 中性色块自成分隔(跟 T2 ToolActivityCard 头栏同色同做法),不再叠 border-b。
+// 度量(行数 / size / diff)放 footer。
 export function OutputCellHeader({
   title,
   titleAttr,
@@ -117,8 +120,8 @@ export function OutputCellHeader({
   copyText?: string;
 }) {
   return (
-    <div className="bg-muted/40 border-border flex items-center justify-between gap-3 border-b px-3 py-2">
-      <span className="text-foreground/90 min-w-0 flex-1 truncate font-mono text-sm" title={titleAttr}>
+    <div className="bg-sidebar flex items-center justify-between gap-3 px-3 py-2">
+      <span className="text-foreground/90 min-w-0 flex-1 truncate text-sm" title={titleAttr}>
         {title}
       </span>
       {copyText != null && copyText !== "" && <CopyButton text={copyText} />}
@@ -148,11 +151,12 @@ function CopyButton({ text }: { text: string }) {
 }
 
 // ── Meta footer ──
-// 底栏:跟 header 同 bg-muted/40 + border-t,把内容上下框起来。承载度量
+// 底栏:透明 + 一道软 border-t(border/40,比外壳 elevation 更弱),读作「附在卡片下的
+// 元信息」而非第二条色带(对齐 ToolActivityCard footer 做法)。承载度量
 // (read: 行范围/总数 · size;write: `+N -0` diff · size)。
 export function OutputMeta({ left, right }: { left?: ReactNode; right?: ReactNode }) {
   return (
-    <div className="text-muted-foreground/70 text-2xs bg-muted/40 border-border flex items-center justify-between gap-3 border-t px-3 py-1.5">
+    <div className="text-muted-foreground/70 text-2xs border-border/40 flex items-center justify-between gap-3 border-t px-3 py-1.5">
       <div className="flex items-center gap-3">{left}</div>
       {right && <div className="flex items-center gap-3">{right}</div>}
     </div>

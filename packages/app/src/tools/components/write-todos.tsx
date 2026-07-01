@@ -107,7 +107,9 @@ export const WriteTodosComponent = (
         className={cn(
           // py-0.5(而非 base 的 py-2)——让相邻 todo 的行距对齐 T1 工具旁白行的节奏:
           // 单行 py + 父容器 gap-1.5 ≈ 10px,而不是 py-2 带来的 ~22px「两个不相干工具」感。
-          "bg-transparent px-0 py-0.5 hover:bg-transparent focus:ring-0",
+          // font-normal 覆盖 QueueSectionTrigger 基类的 font-medium —— 字重也对齐 T1 旁白行
+          //(常规字重),待办的「是个待办」语义由行首状态图标表达,不靠字重喊。
+          "bg-transparent px-0 py-0.5 font-normal hover:bg-transparent focus:ring-0",
           hasSubparts ? "cursor-pointer" : "cursor-default",
           isMuted && !hasSubparts ? "text-muted-foreground" : "text-foreground",
         )}
