@@ -17,7 +17,7 @@ import { db } from "@/db";
 import { createCreditRepository } from "@/repositories/credit-repository";
 
 const log = createLogger("job:credit");
-const creditService = createCreditService(createCreditRepository(db), log);
+const creditService = createCreditService(createCreditRepository(db));
 
 /** Derived from the single source of truth in `@zapvol/backend`'s `JobPayloadMap`. */
 export type CreditConsumePayload = JobPayloadMap["credit.consume"];

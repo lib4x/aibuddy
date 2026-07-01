@@ -1,11 +1,12 @@
 import type { Project } from "@zapvol/common";
 
 import { AppError } from "../app-error";
-import type { Logger } from "../logger";
-import { noopLogger } from "../logger";
+import { getLogger } from "../logger";
 import type { ProjectRepository } from "../repositories/project-repository";
 
-export function createProjectService(repo: ProjectRepository, log: Logger = noopLogger) {
+const log = getLogger("project-service");
+
+export function createProjectService(repo: ProjectRepository) {
   async function assertOwnership(userId: string, projectId: string): Promise<Project> {
     const row = await repo.get(userId, projectId);
     if (!row) throw AppError.notFound("Project not found");

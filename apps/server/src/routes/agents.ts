@@ -4,7 +4,6 @@ import { createAgentSchema, updateAgentSchema } from "@zapvol/common";
 import { createAgentService } from "@zapvol/backend";
 
 import { h } from "@/lib/h";
-import { createLogger } from "@/lib/logger";
 import type { AppEnv } from "@/lib/types";
 import { db } from "@/db";
 import { createAgentRepository } from "@/repositories/agent-repository";
@@ -12,7 +11,7 @@ import { createAgentRepository } from "@/repositories/agent-repository";
 import agentPromptRoute from "./agent-prompts";
 
 const app = new Hono<AppEnv>();
-const agentService = createAgentService(createAgentRepository(db), createLogger("agent"));
+const agentService = createAgentService(createAgentRepository(db));
 
 // GET /api/agents — list active agents (all authenticated users)
 app.get(

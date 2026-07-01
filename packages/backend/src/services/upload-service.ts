@@ -1,7 +1,6 @@
 import { AppError } from "../app-error";
 import type { FileStorage } from "../infra/file-storage";
-import type { Logger } from "../logger";
-import { noopLogger } from "../logger";
+import { getLogger } from "../logger";
 import type { UploadRecord, UploadRepository } from "../repositories/upload-repository";
 
 export interface UploadResult {
@@ -15,7 +14,9 @@ export interface UploadResult {
  * that need a durable public URL. Task/chat attachments do NOT use this; they go
  * through `createAttachmentService` (sandbox-staged, no R2).
  */
-export function createUploadService(repo: UploadRepository, storage: FileStorage, log: Logger = noopLogger) {
+const log = getLogger("upload-service");
+
+export function createUploadService(repo: UploadRepository, storage: FileStorage) {
   return {
     async upload(userId: string, file: File, options?: { prefix?: string }): Promise<UploadResult> {
       const id = crypto.randomUUID();

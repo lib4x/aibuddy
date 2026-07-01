@@ -5,14 +5,13 @@ import type { SkillSource } from "@zapvol/common";
 import { createSkillService, UnzipError, unzipToSkillFiles } from "@zapvol/backend";
 
 import { h } from "@/lib/h";
-import { createLogger } from "@/lib/logger";
 import type { AppEnv } from "@/lib/types";
 import { db } from "@/db";
 import { requireAuth } from "@/middleware/auth";
 import { createSkillRepository } from "@/repositories/skill-repository";
 
 const app = new Hono<AppEnv>();
-const skillService = createSkillService(createSkillRepository(db), createLogger("skill"));
+const skillService = createSkillService(createSkillRepository(db));
 
 // Multipart upload size cap — fail fast before reading body into memory. Zip
 // must be ≤ 1 MiB; the unzip layer enforces the uncompressed-size budget.

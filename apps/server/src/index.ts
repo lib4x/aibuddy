@@ -13,6 +13,7 @@ import {
   createInMemorySkillMetaCache,
   createTaskService,
   initToolRegistry,
+  setLogger,
   skillRegistry,
   type SkillMetaCache,
   type SkillMetadata,
@@ -25,6 +26,7 @@ import { logger } from "@/lib/logger";
 import { getQueues } from "@/lib/queues";
 import { createR2Client } from "@/lib/r2";
 import { getRedisClient } from "@/lib/redis";
+import { RequestContext } from "@/lib/request-context";
 import type { AppEnv } from "@/lib/types";
 import { db } from "@/db";
 import { browserBridgePool } from "@/infra/browser-bridge-pool";
@@ -43,6 +45,7 @@ import adminQueuesRoute from "@/routes/admin-queues";
 import agentRoute from "@/routes/agents";
 import aiTextRoute from "@/routes/ai-text";
 import apiKeyRoute from "@/routes/api-keys";
+import attachmentsRoute from "@/routes/attachments";
 import authRoute from "@/routes/auth";
 import { createBrowserBridgeHandler } from "@/routes/browser-bridge";
 import browserExtensionRoute from "@/routes/browser-extension";
@@ -57,7 +60,6 @@ import { createSchedulesRoute } from "@/routes/schedules";
 import skillRoute from "@/routes/skills";
 import taskRoute, { taskOrchestrator } from "@/routes/tasks";
 import { createTeamsRoute } from "@/routes/teams";
-import attachmentsRoute from "@/routes/attachments";
 import uploadRoute from "@/routes/upload";
 import userRoute from "@/routes/users";
 import { createWsHandler } from "@/routes/ws";
@@ -70,6 +72,11 @@ import { createTeamMemberReaper } from "@/services/team-member-reaper";
 import { installTeamWakeBridge } from "@/services/team-wake-bridge";
 import { recoverActiveMemberStreams } from "@/services/team-wiring";
 import { createWsService } from "@/services/ws-service";
+
+// Install the ambient logger for @zapvol/backend before any backend code runs.
+// Backend modules take their logger via getLogger("module") instead of a
+// threaded `log` param; this hands them the pino + AsyncLocalStorage impl.
+setLogger(logger);
 
 // Register core tools at startup (before any request handling)
 initToolRegistry();
@@ -217,21 +224,26 @@ app.get("/ws/browser", browserBridgeHandler as any);
 
 // Page-triggered task entrypoint (Cmd+K inside extension → backend task).
 // Late-bound because the pool singleton loads before taskOrchestrator is ready.
-const browserTaskEntrypointLog = logger.child({ scope: "browser-task-entrypoint" });
+const browserTaskEntrypointLog = logger.child({ module: "browser-task-entrypoint" });
 const browserTaskEntrypoint = createBrowserTaskEntrypoint({
   pool: browserBridgePool,
   taskOrchestrator,
-  taskService: createTaskService(createTaskRepository(db), browserTaskEntrypointLog),
+  taskService: createTaskService(createTaskRepository(db)),
   log: browserTaskEntrypointLog,
 });
 browserBridgePool.setOnUserTaskTrigger((userId, event) => {
-  void browserTaskEntrypoint.trigger(userId, event);
+  // Establish an ALS context so the whole trigger → task-create → orchestrate
+  // chain logs under scope "browser-entrypoint" (this path runs outside any
+  // HTTP request, so there's no ambient traceId otherwise).
+  void RequestContext.run({ traceId: RequestContext.newTraceId(), userId, scope: "browser-entrypoint" }, () =>
+    browserTaskEntrypoint.trigger(userId, event),
+  );
 });
 
 // Schedule subsystem — recurring agent tasks. Wires CRUD service + fire handler +
 // BullMQ Worker. start() boots reconciliation and fire-runner (no-op without Redis).
-const scheduleTaskService = createTaskService(createTaskRepository(db), logger.child({ scope: "schedule-task" }));
-const creditService = createCreditService(createCreditRepository(db), logger.child({ scope: "schedule-credit" }));
+const scheduleTaskService = createTaskService(createTaskRepository(db));
+const creditService = createCreditService(createCreditRepository(db));
 const scheduleSubsystem = buildScheduleSubsystem({
   db,
   taskService: scheduleTaskService,
@@ -261,10 +273,7 @@ taskReconciler.start();
 // from the user's first available agent (NOT NULL constraint), since
 // continuation schedules don't actually use that field at fire time — the
 // continuation reuses the parent task's resolved agent.
-const agentServiceForContinuation = createAgentService(
-  createAgentRepository(db),
-  logger.child({ scope: "schedule-continuation" }),
-);
+const agentServiceForContinuation = createAgentService(createAgentRepository(db));
 taskOrchestrator.setWaitAndResumeFactory(async (perReq, input) => {
   const agents = await agentServiceForContinuation.list();
   const fallbackAgent = agents[0];

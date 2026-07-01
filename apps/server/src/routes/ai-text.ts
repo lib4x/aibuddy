@@ -4,12 +4,11 @@ import { aiTextEvaluateSchema, aiTextSchema } from "@zapvol/common";
 import { createAIService } from "@zapvol/backend";
 
 import { h } from "@/lib/h";
-import { createLogger } from "@/lib/logger";
 import type { AppEnv } from "@/lib/types";
 import { requireAuth } from "@/middleware/auth";
 
 const app = new Hono<AppEnv>();
-const aiService = createAIService(createLogger("ai"));
+const aiService = createAIService();
 
 // POST /api/ai/text — non-streaming
 app.post(

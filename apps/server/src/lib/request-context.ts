@@ -4,6 +4,14 @@ import { randomUUID } from "node:crypto";
 export interface RequestContextData {
   traceId: string;
   userId?: string;
+  /**
+   * Coarse subsystem tag for the execution. Set by background entry points
+   * (schedule / nudge fires, worker jobs, browser-task trigger) that run
+   * outside an HTTP request, so their logs are attributable without threading
+   * a scoped logger through every service. Propagated into every log line by
+   * `mergeContext` in `lib/logger.ts`.
+   */
+  scope?: string;
   [key: string]: unknown;
 }
 

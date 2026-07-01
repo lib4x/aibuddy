@@ -214,6 +214,7 @@ function mergeContext(event: string, data?: LogData): LogData {
 
   if (ctx?.traceId) merged.traceId = ctx.traceId;
   if (ctx?.userId) merged.userId = ctx.userId;
+  if (ctx?.scope) merged.scope = ctx.scope;
 
   if (data) Object.assign(merged, data);
   return merged;

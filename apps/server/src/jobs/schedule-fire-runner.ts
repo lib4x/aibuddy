@@ -14,6 +14,7 @@ import type Redis from "ioredis";
 import type { ScheduleFireHandler } from "@zapvol/backend";
 
 import { createLogger } from "@/lib/logger";
+import { RequestContext } from "@/lib/request-context";
 
 const log = createLogger("schedule-fire-runner");
 
@@ -31,7 +32,12 @@ export function startScheduleFireRunner(connection: Redis, fireHandler: Schedule
         log.warn("scheduler.unknown_job", { name: job.name });
         return;
       }
-      await fireHandler(job.data.scheduleId);
+      // Establish an ALS context so every downstream service log carries a
+      // traceId + scope, the same way the HTTP request middleware does. Without
+      // this, background-fired logs have no attribution at all.
+      await RequestContext.run({ traceId: RequestContext.newTraceId(), scope: "schedule" }, () =>
+        fireHandler(job.data.scheduleId),
+      );
     },
     { connection, concurrency: 2 },
   );

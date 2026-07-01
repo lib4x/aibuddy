@@ -23,6 +23,7 @@ import {
   createUserService,
   registerHrHooks,
   registerSalesHooks,
+  setLogger,
   skillRegistry,
   type SkillMetadata,
 } from "@zapvol/backend";
@@ -79,6 +80,11 @@ export function registerAllHandlers(db: DesktopDatabase, getWindow: () => Browse
   // Create shared services (from @zapvol/backend)
   const log = createDesktopLogger("desktop");
 
+  // Install the ambient logger for @zapvol/backend before any backend service
+  // is created below. Migrated modules take their logger via getLogger("module")
+  // instead of a threaded `log` param; this hands them the desktop console impl.
+  setLogger(createDesktopLogger("backend"));
+
   // Wire the skill subsystem with FS-backed storage + in-memory cache.
   // System skills come from the app bundle (or SKILLS_DIR override during
   // development); user skills live under `{userData}/user-skills`. Desktop is
@@ -99,8 +105,8 @@ export function registerAllHandlers(db: DesktopDatabase, getWindow: () => Browse
     logger: log,
   });
   void skillRegistry.init({ kind: "system" });
-  const taskService = createTaskService(taskRepo, log);
-  const titleService = createTitleService(taskRepo, log);
+  const taskService = createTaskService(taskRepo);
+  const titleService = createTitleService(taskRepo);
   const agentService = createAgentService(agentRepo);
   const apiKeyService = createApiKeyService(
     apiKeyRepo,
@@ -122,7 +128,7 @@ export function registerAllHandlers(db: DesktopDatabase, getWindow: () => Browse
   const kanbanHooks = createBoardHooksRegistry(log);
   registerSalesHooks(kanbanHooks, { log, taskService });
   registerHrHooks(kanbanHooks, { log, taskService });
-  const kanbanService = createKanbanService(kanbanRepo, log, kanbanHooks);
+  const kanbanService = createKanbanService(kanbanRepo, kanbanHooks);
   const agentConfigService = createAgentConfigService(modelService, agentService, createNoOpMcpToolProvider(), log);
 
   // Browser Extension bridge — local WS server on loopback, pairing-token authenticated.

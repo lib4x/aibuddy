@@ -198,7 +198,7 @@ Registering at composition root (server and desktop both do this):
 ```ts
 const hooksRegistry = createBoardHooksRegistry(log);
 registerSalesHooks(hooksRegistry, log);
-const kanbanService = createKanbanService(repo, log, hooksRegistry);
+const kanbanService = createKanbanService(repo, hooksRegistry);
 ```
 
 Inside `kanban-service.moveCard`, after persisting the move:

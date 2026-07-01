@@ -28,7 +28,7 @@ import { createTaskOrchestrator } from "@/services/task-orchestrator";
 
 const log = createLogger("task");
 const app = new Hono<AppEnv>();
-const taskService = createTaskService(createTaskRepository(db), log);
+const taskService = createTaskService(createTaskRepository(db));
 
 // Compaction-engine A/B rollout — % of NEW tasks bucketed to the `segmented` engine
 // (rest stay `rolling`). Read once at module load. Default 0 ⇒ all rolling (prod-safe;

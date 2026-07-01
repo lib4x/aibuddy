@@ -35,17 +35,17 @@ import {
   createCreditService,
   createKanbanService,
   createMcpService,
-  createUserMemoryService,
   createModelService,
   createPlaintextKeyEncryption,
   createPreferenceService,
   createSandbox,
+  createUserMemoryService,
   describeContextLength,
   extractMemories,
-  seedUploadsIntoSandbox,
   injectUserSkills,
   isContextLengthError,
   runAgentLoop,
+  seedUploadsIntoSandbox,
   toAgentUIMessageStream,
   type AgentMemberInfo,
   type NudgeScheduler,
@@ -58,9 +58,9 @@ import { getWakeLocker } from "@/lib/wake-lock";
 import { wsHub } from "@/lib/ws-hub";
 import { db } from "@/db";
 import { browserBridgePool } from "@/infra/browser-bridge-pool";
-import { uploadStaging } from "@/infra/upload-staging";
 import { createServerMcpToolProvider } from "@/infra/server-mcp-tool-provider";
 import { createServerOAuthTokenRefresher } from "@/infra/server-oauth-refresher";
+import { uploadStaging } from "@/infra/upload-staging";
 import { createAgentRepository } from "@/repositories/agent-repository";
 import { createApiKeyRepository } from "@/repositories/api-key-repository";
 import { createChatRepository } from "@/repositories/chat-repository";
@@ -84,17 +84,17 @@ export interface ChatExecutionServiceDeps {
 export function createChatExecutionService(deps: ChatExecutionServiceDeps = { nudgeScheduler: null }) {
   const chatService = createChatService(createChatRepository(db), log, { nudgeScheduler: deps.nudgeScheduler });
   const preferenceService = createPreferenceService(createPreferenceRepository(db));
-  const creditService = createCreditService(createCreditRepository(db), log);
+  const creditService = createCreditService(createCreditRepository(db));
   const apiKeyService = createApiKeyService(createApiKeyRepository(db), createPlaintextKeyEncryption());
-  const kanbanService = createKanbanService(createKanbanRepository(db), log);
-  const modelService = createModelService(createModelRepository(db), apiKeyService, log);
+  const kanbanService = createKanbanService(createKanbanRepository(db));
+  const modelService = createModelService(createModelRepository(db), apiKeyService);
   const mcpService = createMcpService(
     createMcpRepository(db),
     createServerOAuthTokenRefresher(),
     injectCredentials,
     log,
   );
-  const agentService = createAgentService(createAgentRepository(db), log);
+  const agentService = createAgentService(createAgentRepository(db));
   const agentConfigService = createAgentConfigService(
     modelService,
     agentService,

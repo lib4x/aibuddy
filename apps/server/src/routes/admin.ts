@@ -27,7 +27,6 @@ import { createAgentService, UnzipError, unzipToSkillFiles } from "@zapvol/backe
 
 import { abortManager } from "@/lib/abort-manager";
 import { h } from "@/lib/h";
-import { createLogger } from "@/lib/logger";
 import { getQueues, QUEUE_NAMES } from "@/lib/queues";
 import type { AppEnv } from "@/lib/types";
 import { wsHub } from "@/lib/ws-hub";
@@ -43,7 +42,7 @@ const MAX_SKILL_ZIP_BYTES = 1 * 1024 * 1024;
 
 const app = new Hono<AppEnv>();
 const adminService = createAdminService(db);
-const agentService = createAgentService(createAgentRepository(db), createLogger("agent"));
+const agentService = createAgentService(createAgentRepository(db));
 
 // =========================================================================
 // Users

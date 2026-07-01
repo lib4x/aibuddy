@@ -1,8 +1,7 @@
 import { AppError } from "../app-error";
-import type { Logger } from "../logger";
-import { noopLogger } from "../logger";
-import type { UploadRecord, UploadRepository } from "../repositories/upload-repository";
 import { sandboxUploadPath, type UploadStaging } from "../infra/upload-staging";
+import { getLogger } from "../logger";
+import type { UploadRecord, UploadRepository } from "../repositories/upload-repository";
 
 /**
  * Attachment upload service — task/chat file attachments that the agent operates
@@ -24,7 +23,9 @@ export interface AttachmentResult {
   mediaType: string;
 }
 
-export function createAttachmentService(repo: UploadRepository, staging: UploadStaging, log: Logger = noopLogger) {
+const log = getLogger("attachment-service");
+
+export function createAttachmentService(repo: UploadRepository, staging: UploadStaging) {
   return {
     async upload(userId: string, file: File): Promise<AttachmentResult> {
       const id = crypto.randomUUID();

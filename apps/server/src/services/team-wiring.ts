@@ -150,27 +150,27 @@ function ensureRegistered(db: Database): void {
   log.info("bus.selected", { kind: redisClients ? "redis" : "in-memory" });
 
   const coordinator = createTeamCoordinator(repo, bus, log);
-  const creditService = createCreditService(createCreditRepository(db), log);
+  const creditService = createCreditService(createCreditRepository(db));
 
   // Shared services for wake runtime — built once per process. Each is
   // stateless w.r.t. the per-call user/conversation; per-call params are
   // passed to methods directly.
   const apiKeyService = createApiKeyService(createApiKeyRepository(db), createPlaintextKeyEncryption());
-  const modelService = createModelService(createModelRepository(db), apiKeyService, log);
+  const modelService = createModelService(createModelRepository(db), apiKeyService);
   const mcpService = createMcpService(
     createMcpRepository(db),
     createServerOAuthTokenRefresher(),
     injectCredentials,
     log,
   );
-  const agentService = createAgentService(createAgentRepository(db), log);
+  const agentService = createAgentService(createAgentRepository(db));
   const agentConfigService = createAgentConfigService(
     modelService,
     agentService,
     createServerMcpToolProvider(mcpService),
     log,
   );
-  const kanbanService = createKanbanService(createKanbanRepository(db), log);
+  const kanbanService = createKanbanService(createKanbanRepository(db));
 
   const buildWakeRuntime = buildWakeRuntimeFactory({
     db,

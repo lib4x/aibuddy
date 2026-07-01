@@ -13,9 +13,10 @@ import "dotenv/config";
 import { Worker, type Job } from "bullmq";
 import Redis from "ioredis";
 
-import type { JobName, JobPayloadMap } from "@zapvol/backend";
+import { setLogger, type JobName, type JobPayloadMap } from "@zapvol/backend";
 
-import { createLogger } from "@/lib/logger";
+import { createLogger, logger } from "@/lib/logger";
+import { RequestContext } from "@/lib/request-context";
 
 import { processCompactionSummarize } from "./jobs/compaction-summarize-worker";
 import { processCreditConsume } from "./jobs/credit-consumer";
@@ -23,6 +24,11 @@ import { processMemoryExtract } from "./jobs/memory-worker";
 import { processResourceIndex } from "./jobs/resource-indexer";
 
 const log = createLogger("worker");
+
+// Install the ambient logger for @zapvol/backend. The worker is a separate
+// process from the API server, so it must install its own — job processors
+// build backend modules that log via getLogger("module").
+setLogger(logger);
 
 const redisUrl = process.env.REDIS_URL;
 if (!redisUrl) {
@@ -88,7 +94,11 @@ function createQueueWorker(queueName: string, concurrency: number): Worker {
         log.error("worker.unknown_job", { queue: queueName, jobName: job.name });
         return;
       }
-      await processor(job);
+      // ALS context per job so every downstream service log carries a traceId +
+      // scope (the worker process runs outside any HTTP request).
+      await RequestContext.run({ traceId: RequestContext.newTraceId(), scope: `job:${job.name}` }, () =>
+        processor(job),
+      );
     },
     { connection, concurrency },
   );
