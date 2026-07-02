@@ -1,7 +1,7 @@
 /**
  * Built-in "browser" subagent definition.
  *
- * The raw `browser` tool has its own ReAct loop inside — a multi-step BUA task
+ * The raw `browser` tool has its own ReAct loop inside — a multistep BUA task
  * can take 10-20 actions (extract → click → wait_for → extract → …). Exposing
  * the raw tool to the main agent means each of those 17 actions re-sends the
  * main conversation context, which is cost-ineffective once the main dialogue

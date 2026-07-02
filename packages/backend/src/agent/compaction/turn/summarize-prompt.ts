@@ -227,17 +227,24 @@ export interface BuildSummarizeUserPromptParams {
   overBudget?: boolean;
 }
 
+/**
+ * The demotion-ladder note appended when the summary is over its Σ-budget — the long-horizon valve
+ * that keeps the re-emitted-every-turn summary bounded. DEMOTE (to a recoverable pointer), never
+ * DELETE; P0 (Requests + safety) never demotes. Shared by BOTH the rolling engine and v3's floor
+ * summarizer (they use the SAME `ROLLING_SYSTEM_PROMPT` sections this ladder references) — one source
+ * of truth so the two engines demote identically.
+ */
+export const SUMMARY_OVER_BUDGET_NOTE = `NOTE: the summary is over budget — shrink it in this safety order. The rule is DEMOTE, never DELETE:
+1. COMPRESS the Current-state part + any prose to a terse snapshot; collapse a superseded fact's "(was: …)" tail.
+2. Move the OLDEST findings into the \`### Archived\` block — one pointer each ("see <file>" if written to a file, else "view_turn(<turn>)"). Re-readable pointer, NOT deletion.
+3. Thin the per-turn growers WITHOUT losing them (this is the main long-horizon valve): for OLD requests keep the ask but shrink its long verbatim quote to a terse gist — RECENT asks stay verbatim; for OLD deliverables keep the path but drop its one-line note (the file is re-readable). If delivered paths still dominate, write them to a manifest file and keep recent paths inline + a pointer to it.
+4. FLOOR — never zero out: a delivered file path, the fact that each user ask happened, every decision / constraint / ruled_out, and any security / safety / privacy rule ALWAYS survive in some recoverable form (security rules stay VERBATIM). Everything in steps 1–3 is demotion, never deletion — losing a delivered path strands the asset.`;
+
 export function buildSummarizeUserPrompt(params: BuildSummarizeUserPromptParams): string {
   const { prevSummary, newTurn, nowDate, overBudget } = params;
   const hasPrev = prevSummary.trim().length > 0;
 
-  const capNote = overBudget
-    ? `\n\nNOTE: the summary is over budget — shrink it in this safety order. The rule is DEMOTE, never DELETE:
-1. COMPRESS the Current-state part + any prose to a terse snapshot; collapse a superseded fact's "(was: …)" tail.
-2. Move the OLDEST findings into the \`### Archived\` block — one pointer each ("see <file>" if written to a file, else "view_turn(<turn>)"). Re-readable pointer, NOT deletion.
-3. Thin the per-turn growers WITHOUT losing them (this is the main long-horizon valve): for OLD requests keep the ask but shrink its long verbatim quote to a terse gist — RECENT asks stay verbatim; for OLD deliverables keep the path but drop its one-line note (the file is re-readable). If delivered paths still dominate, write them to a manifest file and keep recent paths inline + a pointer to it.
-4. FLOOR — never zero out: a delivered file path, the fact that each user ask happened, every decision / constraint / ruled_out, and any security / safety / privacy rule ALWAYS survive in some recoverable form (security rules stay VERBATIM). Everything in steps 1–3 is demotion, never deletion — losing a delivered path strands the asset.`
-    : "";
+  const capNote = overBudget ? `\n\n${SUMMARY_OVER_BUDGET_NOTE}` : "";
 
   return `\
 # Current date

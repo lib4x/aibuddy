@@ -43,7 +43,7 @@ import { evictTurnForSummary } from "./evict-input";
  * short / normal tasks (which never approach it) untouched. Tunable — raising trades a larger
  * per-turn read for fewer view_turn/file recall round-trips; lowering does the reverse.
  */
-const SUMMARY_BUDGET_TOKENS = 2500;
+export const SUMMARY_BUDGET_TOKENS = 2500;
 
 /**
  * Summarize-input budget reserves. The turn transcript must

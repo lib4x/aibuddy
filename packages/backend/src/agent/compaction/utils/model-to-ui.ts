@@ -191,7 +191,15 @@ function toAssistantParts(
         break;
 
       case "reasoning":
-        parts.push({ type: "reasoning", text: part.text });
+        // Carry providerOptions → providerMetadata so the Anthropic thinking SIGNATURE survives
+        // the round-trip. Without it, a compacted tool-use turn loses its signature and the
+        // provider rejects it (see compaction/__tests__/roundtrip-fidelity). convertToModelMessages
+        // maps UI `providerMetadata` back to model `providerOptions`.
+        parts.push({
+          type: "reasoning",
+          text: part.text,
+          ...(part.providerOptions ? { providerMetadata: part.providerOptions } : {}),
+        });
         break;
 
       case "file":

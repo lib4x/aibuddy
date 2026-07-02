@@ -125,6 +125,41 @@ export const taskToolCompaction = pgTable(
   ],
 );
 
+// ============================================================================
+// task_compaction_snapshot —— durable content-addressed store for the v3 engine
+//
+// One row per stored reduction, keyed by (task_id, key). `key` is either a part
+// addressKey (`t:*` / `c:*` / `p:*`) or a summary key (`summary:<coverage>`); the
+// JSONB `entry` is the full SnapshotEntry (a PartSnapshot or SummarySnapshot),
+// written verbatim and read back as-is. This is what makes v3's restore work
+// ACROSS turns — the engine is per-turn, but `store.load()` re-reads all rows each
+// turn, so previously-minted summaries / tool-compacts / drop-pointers survive.
+//
+// Content-addressed + append/overwrite by key (upsert): monotonic escalation
+// (a part's shrink → drop) overwrites its prior form; re-derivation is idempotent.
+// Kept intentionally lean — no denormalized `kind`/token columns; those live inside
+// `entry` and are read back from it (store-raw-derive-on-read).
+// ============================================================================
+
+export const taskCompactionSnapshot = pgTable(
+  "task_compaction_snapshot",
+  {
+    id: bigserial("id", { mode: "number" }).primaryKey(),
+    taskId: uuid("task_id")
+      .notNull()
+      .references(() => task.id, { onDelete: "cascade" }),
+    /** Store key: a part addressKey (`t:*`/`c:*`/`p:*`) or `summary:<coverage>`. */
+    key: text("key").notNull(),
+    /** The full SnapshotEntry (part | summary), written verbatim; read back as-is. */
+    entry: jsonb("entry").notNull(),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+  },
+  (t) => [
+    // Store key — upsert lands here (ON CONFLICT DO UPDATE); also the list() scan key.
+    uniqueIndex("task_compaction_snapshot_key_idx").on(t.taskId, t.key),
+  ],
+);
+
 // ---------------------------------------------------------------------------
 // Relations
 // ---------------------------------------------------------------------------
@@ -139,4 +174,8 @@ export const taskCompactionLogRelations = relations(taskCompactionLog, ({ one })
 
 export const taskToolCompactionRelations = relations(taskToolCompaction, ({ one }) => ({
   task: one(task, { fields: [taskToolCompaction.taskId], references: [task.id] }),
+}));
+
+export const taskCompactionSnapshotRelations = relations(taskCompactionSnapshot, ({ one }) => ({
+  task: one(task, { fields: [taskCompactionSnapshot.taskId], references: [task.id] }),
 }));

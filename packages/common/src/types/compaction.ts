@@ -22,7 +22,7 @@
  * 行 → 丢历史;segmented 读 rolling 行 → 把每条累计摘要当逐轮渲染 → 冗余爆炸)。引擎种类
  * 在任务开始时即固定(落 task 行,见 {@link Task.compactionEngine}),整个生命周期读写同用一个。
  */
-export type CompactionEngineKind = "rolling" | "segmented";
+export type CompactionEngineKind = "rolling" | "segmented" | "v3";
 
 /** 默认压缩引擎 —— 新任务与 legacy(null)都落到这里。 */
 export const DEFAULT_COMPACTION_ENGINE: CompactionEngineKind = "rolling";

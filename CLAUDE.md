@@ -6,6 +6,21 @@ Zapvol is a multi-platform AI agent application (Web + Desktop) built as a pnpm 
 **maximum code reuse across platforms** — shared UI, hooks, contracts, and API client in packages. Only storage differs
 between platforms (PostgreSQL on server, SQLite on desktop).
 
+## Core Requirement (applies to EVERYTHING)
+
+Above every rule below, all code must be **simple, clearly structured, ready for future development, and reasonably
+abstracted**. This is the most basic and core requirement of the project — the standard every change is measured against
+first, before any specific convention.
+
+- **Simple** — least code that solves the problem; no speculative machinery, no cleverness that obscures intent.
+- **Clearly structured** — obvious where each thing lives and why; a reader predicts the shape before opening the file.
+- **Ready for future development** — extension points where change is likely, not everywhere; adding the next case is a
+  small, local edit, not a rewrite.
+- **Reasonably abstracted** — abstract where it earns its keep (≥2 real callers, a genuine seam); never DRY-for-its-own-
+  sake, never an indirection layer with one implementation. Right altitude, not maximum abstraction.
+
+When a specific rule and this requirement seem to conflict, surface the tension rather than silently over-engineering.
+
 ## Tech Stack
 
 | Layer          | Technology              | Version                   |

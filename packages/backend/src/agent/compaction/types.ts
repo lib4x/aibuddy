@@ -12,6 +12,7 @@ import type { CompactionJobRepository } from "../../repositories/compaction-job-
 import type { CompactionRepository } from "../../repositories/compaction-repository";
 import type { ToolCompactionRepository } from "../../repositories/tool-compaction-repository";
 import { createSandboxToolDataStore, type ToolDataStore } from "./data-store";
+import type { SnapshotRepository } from "./v3/snapshot-store";
 
 /**
  * 压缩引擎种类 —— 已迁至 `@zapvol/common`(Task 类型需要它,common 不能依赖 backend)。
@@ -105,6 +106,12 @@ export interface CompactionDeps {
   compactionJobRepo?: CompactionJobRepository;
   /** Durable per-toolCallId compacted-tool-part store (backs `createToolCompactor`) — wired in composition root. */
   toolCompactionRepo?: ToolCompactionRepository;
+  /**
+   * Durable v3 snapshot store (backs `createSnapshotStore`) — wired in composition root. This is
+   * what makes v3's restore work ACROSS turns: the engine is per-turn, but `store.load()` re-reads
+   * this repo each turn (like v1 re-reads `compactionRepo`). Absent → in-memory (intra-turn only).
+   */
+  snapshotRepo?: SnapshotRepository;
 
   /** Which compaction engine to build (`createCompactionEngine`). Default `rolling`. */
   compactionEngine?: CompactionEngineKind;
@@ -126,6 +133,7 @@ export function createCompactionDeps(options: {
   compactionRepo?: CompactionRepository;
   compactionJobRepo?: CompactionJobRepository;
   toolCompactionRepo?: ToolCompactionRepository;
+  snapshotRepo?: SnapshotRepository;
   compactionEngine?: CompactionEngineKind;
 }): CompactionDeps {
   const storage: CompactionStorage = {
@@ -156,6 +164,7 @@ export function createCompactionDeps(options: {
     compactionRepo: options.compactionRepo,
     compactionJobRepo: options.compactionJobRepo,
     toolCompactionRepo: options.toolCompactionRepo,
+    snapshotRepo: options.snapshotRepo,
     compactionEngine: options.compactionEngine,
   };
 }

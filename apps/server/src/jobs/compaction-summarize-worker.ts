@@ -24,6 +24,7 @@ import { createApiKeyRepository } from "@/repositories/api-key-repository";
 import { createTaskCompactionLogRepository } from "@/repositories/task-compaction-log-repository";
 import { createTaskCompactionRepository } from "@/repositories/task-compaction-repository";
 import { createTaskToolCompactionRepository } from "@/repositories/task-tool-compaction-repository";
+import { createTaskCompactionSnapshotRepository } from "@/repositories/task-compaction-snapshot-repository";
 
 const log = createLogger("job:compaction-summarize");
 
@@ -56,6 +57,7 @@ export async function processCompactionSummarize(job: Job<CompactionSummarizePay
     compactionRepo: createTaskCompactionRepository(db),
     compactionJobRepo: createTaskCompactionLogRepository(db),
     toolCompactionRepo: createTaskToolCompactionRepository(db),
+    snapshotRepo: createTaskCompactionSnapshotRepository(db),
   });
 
   // Run the summarization for the engine the turn was produced under. The engine→summarize-body

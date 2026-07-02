@@ -22,6 +22,27 @@ import type { ServerToolConfig } from "./types";
 const SHELL_NETWORK_GRACE_MS = 30_000;
 
 /**
+ * Execution-time output cap (Hermes §10 layer-1 — the root-cause, highest-ROI defense: bound the
+ * output BEFORE it enters context, not after via compaction). A single `npm test` / `cat bigfile`
+ * can dump megabytes; uncapped that is the dominant source of context-tail bloat. Unlike the other
+ * tools (`read_file` limit=500, `grep` maxMatches=1000, `glob` maxResults=1000), shell had no cap.
+ *
+ * ~30K chars ≈ 7.5K tokens — a generous ceiling for one command. Keep the HEAD (the command's main
+ * output starts here) and the TAIL (exit summary + errors usually land here), drop the middle with a
+ * marker telling the agent how much was cut and how to recover (re-run narrower). The full output
+ * still streams to the UI verbatim (onStdout/onStderr) — only the model-context copy is bounded.
+ */
+export const SHELL_MAX_OUTPUT_CHARS = 30_000;
+
+export function capShellOutput(result: string): string {
+  if (result.length <= SHELL_MAX_OUTPUT_CHARS) return result;
+  const head = Math.floor(SHELL_MAX_OUTPUT_CHARS * 0.6);
+  const tail = SHELL_MAX_OUTPUT_CHARS - head;
+  const dropped = result.length - head - tail;
+  return `${result.slice(0, head)}\n\n…[${dropped} chars truncated to save context — re-run narrower (grep / head / tail / redirect to a file + read_file) to see the omitted middle]…\n\n${result.slice(-tail)}`;
+}
+
+/**
  * Shell 指令随 sandbox 平台变化 —— 这是 prompt 里唯一会变的部分。模型必须知道自己
  * 跑在 PowerShell(Windows)还是 POSIX sh(Linux/macOS)下，否则会拼出错误语法
  * （例：在 PowerShell 下用 bash 的 `rm -rf`/`$VAR`，或反过来）。
@@ -52,7 +73,8 @@ const SHELL_DESCRIPTION = `Execute a shell command in the sandbox. Returns exit 
 ## Constraints
 - Default timeout: ${SHELL_DEFAULT_TIMEOUT_SEC} seconds per call. Raise via \`timeout\` param up to ${SHELL_MAX_TIMEOUT_SEC}s for builds / installs / test suites. For longer jobs run them in the background (\`nohup ... &\`) and use \`wait_and_resume\` to poll.
 - Stateless: the shell does not persist state between calls — chain dependent commands in a single call using the shell-specific separator noted in the instructions
-- No multiline: inline commands must be a single line (no newlines)`;
+- No multiline: inline commands must be a single line (no newlines)
+- Output cap: stdout/stderr over ${SHELL_MAX_OUTPUT_CHARS.toLocaleString()} chars is truncated to a head+tail window (exit code always preserved). For large output, narrow it at the source — pipe through \`grep\`/\`head\`/\`tail\`, or redirect to a file and \`read_file\` the slice you need`;
 
 export const shellServerConfig: ServerToolConfig<typeof shellInputSchema, ShellOutput> = {
   ...shellBaseConfig,
@@ -72,7 +94,7 @@ export const shellServerConfig: ServerToolConfig<typeof shellInputSchema, ShellO
         // (本地 spawn 跟 sandbox 内 bash 等价);远程 sandbox (e2b/daytona) HTTP/WS 卡死时
         // 这条防线立刻 release executeToolCall,不依赖 SDK 是否正确实现 AbortSignal。
         const hardWallMs = timeoutSec * 1000 + SHELL_NETWORK_GRACE_MS;
-        return withDeadline(
+        const out = await withDeadline(
           ctx.sandbox.execute({
             command,
             timeout: timeoutSec,
@@ -92,6 +114,9 @@ export const shellServerConfig: ServerToolConfig<typeof shellInputSchema, ShellO
           }),
           { ms: hardWallMs, signal: abortSignal, label: "shell.execute" },
         );
+        // Layer-1 cap: bound the model-context copy of the output (the UI already got it all via
+        // the stdout/stderr stream above). exitCode + timing are preserved untouched.
+        return { ...out, result: capShellOutput(out.result) };
       },
     }),
   }),

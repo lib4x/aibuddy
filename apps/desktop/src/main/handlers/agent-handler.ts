@@ -60,6 +60,7 @@ import type { DesktopDatabase } from "../db";
 import { createTaskCompactionLogRepository } from "../repositories/task-compaction-log-repository";
 import { createTaskCompactionRepository } from "../repositories/task-compaction-repository";
 import { createTaskToolCompactionRepository } from "../repositories/task-tool-compaction-repository";
+import { createTaskCompactionSnapshotRepository } from "../repositories/task-compaction-snapshot-repository";
 
 const LOCAL_USER = "local-user";
 
@@ -140,6 +141,7 @@ export function registerAgentHandlers(
   const compactionRepo = createTaskCompactionRepository(db);
   const compactionJobRepo = createTaskCompactionLogRepository(db);
   const toolCompactionRepo = createTaskToolCompactionRepository(db);
+  const snapshotRepo = createTaskCompactionSnapshotRepository(db);
   const jobQueue: JobQueue = createInlineJobQueue(log);
   ensureToolsRegistered();
 
@@ -272,13 +274,15 @@ export function registerAgentHandlers(
               compactionRepo,
               compactionJobRepo,
               toolCompactionRepo,
+              snapshotRepo,
             });
 
             // view_turn tool reads from compactionRepo via toolDeps; agent-loop also
-            // pulls both repos off context.toolDeps to build its in-loop compactionDeps
-            // (buildTurnInput decision context + the tool-compaction store).
+            // pulls the repos off context.toolDeps to build its in-loop compactionDeps
+            // (buildTurnInput decision context + the tool-compaction / v3 snapshot stores).
             context.toolDeps.compactionRepo = compactionRepo;
             context.toolDeps.toolCompactionRepo = toolCompactionRepo;
+            context.toolDeps.snapshotRepo = snapshotRepo;
 
             // Build agent stream and merge into writer
             context.writeTransient(DataPartEvent.AGENT_STATE, {

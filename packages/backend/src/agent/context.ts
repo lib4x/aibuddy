@@ -8,6 +8,7 @@ import type { ISandbox } from "../infra/sandbox";
 import type { CompactionRepository } from "../repositories/compaction-repository";
 import type { TaskBudgetRepository } from "../repositories/task-budget-repository";
 import type { ToolCompactionRepository } from "../repositories/tool-compaction-repository";
+import type { SnapshotRepository } from "./compaction/v3/snapshot-store";
 import type { KanbanService } from "../services/kanban-service";
 import type { MemoryService } from "./memory";
 import type { ToolDiscoveryPool } from "./tool-discovery";
@@ -160,6 +161,10 @@ const toolDepsSchema = z.object({
     .custom<ToolCompactionRepository>()
     .optional()
     .describe("durable per-toolCallId compacted-tool-part store; backs createToolCompactor"),
+  snapshotRepo: z
+    .custom<SnapshotRepository>()
+    .optional()
+    .describe("durable content-addressed v3 snapshot store; backs createSnapshotStore (v3 cross-turn restore)"),
   taskBudgetRepo: z
     .custom<TaskBudgetRepository>()
     .optional()

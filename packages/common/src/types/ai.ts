@@ -40,7 +40,7 @@ export function isReasoningEffort(x: unknown): x is ReasoningEffort {
 }
 
 // User-message metadata no longer carries the model — the model is a task-level
-// binding (task.model_slug), set as an explicit create param, not message
+// binding (task.model_slug), set as an explicit creation param, not message
 // content. See task-orchestrator / createTaskSchema.
 const userMetadataSchema = baseMetadataSchema.extend({
   useMicrophone: z.boolean().default(false),

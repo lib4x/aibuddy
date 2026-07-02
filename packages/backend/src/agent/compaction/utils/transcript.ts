@@ -20,7 +20,9 @@ import { stringifyValue } from "./text";
 const MAX_TOOL_OUTPUT_CHARS = 4000;
 const MAX_TOOL_INPUT_CHARS = 2000;
 
-function cap(s: string, max: number): string {
+/** Head-truncate `s` to `max` chars with a recovery marker. Shared by the summarize transcript
+ *  rendering and v3's per-part summarizer input. */
+export function cap(s: string, max: number): string {
   return s.length <= max ? s : `${s.slice(0, max)}…[truncated ${s.length - max} chars; view_turn to recover]`;
 }
 

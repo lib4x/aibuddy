@@ -61,6 +61,13 @@ export type { CompactionRepository } from "./repositories/compaction-repository"
 export type { TaskBudgetRepository, TaskBudgetWrite } from "./repositories/task-budget-repository";
 export type { CompactionJobRepository } from "./repositories/compaction-job-repository";
 export type { ToolCompactionRepository, StoredToolCompaction } from "./repositories/tool-compaction-repository";
+export type {
+  SnapshotRepository,
+  SnapshotEntry,
+  PartSnapshot,
+  SummarySnapshot,
+  CompactionMethod,
+} from "./agent/compaction/v3/snapshot-store";
 export { createToolCompactor } from "./agent/compaction/tool-compactor";
 export type { ToolCompactor } from "./agent/compaction/tool-compactor";
 export type { PreferenceRepository } from "./repositories/preference-repository";

@@ -136,6 +136,8 @@ function createPrepareStep(
 function createOnStepEnd(
   stepUsages: StepUsageData[],
   telemetry: StepTelemetryScratch,
+  stepCompactor: StepCompactor,
+  log: Logger,
 ): GenerateTextOnStepEndCallback<ToolSet> {
   let stepCounter = 0;
   return (step) => {
@@ -143,6 +145,20 @@ function createOnStepEnd(
       // Drop the provider `raw` blob — nobody reads it, and it needn't linger in
       // the per-step buffer until turn-end flush. Everything else on usage stays.
       const { raw: _raw, ...u } = step.usage;
+
+      // Feed the REAL prompt tokens (cache-inclusive total) back to the step compactor so its next
+      // decision anchors on real usage + only the new increment is estimated (v3; no-op for v1/v2).
+      if (u.inputTokens != null) stepCompactor.observeUsage?.(u.inputTokens);
+      // Turn-end (terminal step = not continuing to another tool round): persist the final offset so
+      // the NEXT turn's preflight seeds from it. Fire-and-forget; a miss just falls back to an older
+      // offset next turn. `tool-calls` means the loop continues → not yet the end. Must `.catch` —
+      // an unhandled rejection on a DB write would surface as a process-level unhandledRejection
+      // (`?.().catch` short-circuits harmlessly for v1/v2, which don't implement persistCalibration).
+      if (step.finishReason && step.finishReason !== "tool-calls") {
+        stepCompactor.persistCalibration?.().catch((err: unknown) => {
+          log.warn("compaction.persist_calibration_failed", { err });
+        });
+      }
       const predicted = telemetry.predictedInputTokens;
       const toolNames = step.toolCalls?.map((c) => c.toolName) ?? [];
       const warnings = step.warnings?.length
@@ -276,6 +292,9 @@ async function buildCompactionSetup(
     // 据此降级为无 Task Context,summarize 不入队。
     compactionRepo: context.toolDeps.compactionRepo,
     toolCompactionRepo: context.toolDeps.toolCompactionRepo,
+    // v3 only: durable content-addressed snapshot store → cross-turn restore / iterative summary.
+    // Absent on isolated paths (subagent / chat / benchmark / unit tests) → v3 runs in-memory.
+    snapshotRepo: context.toolDeps.snapshotRepo,
   });
 
   log.info("compaction.budget_inputs_measured", {
@@ -444,7 +463,7 @@ export async function runAgentLoop(params: AgentLoopParams): Promise<AgentLoopRe
   const agentStream = await agent.stream({
     messages: setup.modelMessages,
     abortSignal: control?.abortSignal,
-    onStepEnd: createOnStepEnd(stepUsages, telemetry),
+    onStepEnd: createOnStepEnd(stepUsages, telemetry, setup.stepCompactor, log),
     // per-tool 预压钩子:工具完成超阈值即 `compact()` 写 durable store(按 toolCallId),
     // 下一 prepareStep 的 runner 按预算 `findCompactedPart` 读回 —— 不再有内存 Map / 续命。
     onToolExecutionEnd: createOnToolExecutionEnd(setup.compactionDeps, setup.toolCompactor, control?.abortSignal),

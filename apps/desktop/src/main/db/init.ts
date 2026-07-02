@@ -284,6 +284,19 @@ export function initDatabase() {
  CREATE UNIQUE INDEX IF NOT EXISTS task_tool_compaction_key_idx
  ON task_tool_compaction (task_id, tool_call_id);
 
+ -- v3 content-addressed snapshot store (part reductions + advancing summaries).
+ CREATE TABLE IF NOT EXISTS task_compaction_snapshot (
+ id INTEGER PRIMARY KEY AUTOINCREMENT,
+ task_id TEXT NOT NULL,
+ key TEXT NOT NULL,
+ entry TEXT NOT NULL,
+ created_at INTEGER NOT NULL
+ );
+
+ -- Store key (task_id, key) — upsert lands here (ON CONFLICT DO UPDATE).
+ CREATE UNIQUE INDEX IF NOT EXISTS task_compaction_snapshot_key_idx
+ ON task_compaction_snapshot (task_id, key);
+
  CREATE TABLE IF NOT EXISTS model (
  id TEXT PRIMARY KEY,
  slug TEXT NOT NULL UNIQUE,

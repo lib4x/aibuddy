@@ -19,6 +19,7 @@ import type { ToolCompactor } from "./tool-compactor";
 import type { CompactionDeps, CompactResult, TurnInput } from "./types";
 import { createEngine as createRollingEngine } from "./v1/engine";
 import { createEngine as createSegmentedEngine } from "./v2/engine";
+import { createEngine as createV3Engine } from "./v3/engine";
 
 /**
  * 每轮的 step 压缩器 —— 只做 prepareStep 的压缩。per-tool 预压钩子(`createOnToolExecutionEnd`)
@@ -27,6 +28,17 @@ import { createEngine as createSegmentedEngine } from "./v2/engine";
 export interface StepCompactor {
   /** prepareStep:压缩本步 messages。 */
   apply(messages: ModelMessage[]): Promise<CompactResult>;
+  /**
+   * 可选:喂本步响应的真实 prompt tokens(`usage.inputTokens`,含缓存的全量),让下一步的压缩决策
+   * 用"真实锚点 + 增量预估"而非全量预估(见 v3 `compactor-state`)。onStepEnd 调用;v1/v2 不实现
+   * (它们按全量估算门控)。
+   */
+  observeUsage?(realInputTokens: number): void;
+  /**
+   * 可选:把本轮最终的校准 offset 持久化,供**下一轮 preflight**载入(跨轮"真实锚点 + user input 预估")。
+   * 在 turn 收尾(terminal step)调用一次;v1/v2 不实现。失败不致命(下轮回落到较旧 offset)。
+   */
+  persistCalibration?(): Promise<void>;
 }
 
 /**
@@ -76,5 +88,12 @@ export interface CompactionEngine {
  * 引擎种类经 composition root → config → deps 注入,**不读全局 env**(见`CompactionEngineKind` 注释:全局 env 会跨任务串引擎且不可测)。
  */
 export function createCompactionEngine(deps: CompactionDeps): CompactionEngine {
-  return deps.compactionEngine === "segmented" ? createSegmentedEngine(deps) : createRollingEngine(deps);
+  switch (deps.compactionEngine) {
+    case "segmented":
+      return createSegmentedEngine(deps);
+    case "v3":
+      return createV3Engine(deps);
+    default:
+      return createRollingEngine(deps);
+  }
 }

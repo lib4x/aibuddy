@@ -100,6 +100,7 @@ import { createTaskCompactionLogRepository } from "@/repositories/task-compactio
 import { createTaskCompactionRepository } from "@/repositories/task-compaction-repository";
 import { createTaskRepository } from "@/repositories/task-repository";
 import { createTaskToolCompactionRepository } from "@/repositories/task-tool-compaction-repository";
+import { createTaskCompactionSnapshotRepository } from "@/repositories/task-compaction-snapshot-repository";
 import { indexSearchResources } from "@/services/resource-extractor";
 
 const log = createLogger("task-execution");
@@ -515,6 +516,7 @@ export function createTaskOrchestrator(db: Database, jobQueue: JobQueue) {
             compactionRepo: createTaskCompactionRepository(db),
             compactionJobRepo: createTaskCompactionLogRepository(db),
             toolCompactionRepo: createTaskToolCompactionRepository(db),
+            snapshotRepo: createTaskCompactionSnapshotRepository(db),
           });
 
           // view_turn tool reads from compactionRepo via toolDeps; agent-loop also
@@ -522,6 +524,9 @@ export function createTaskOrchestrator(db: Database, jobQueue: JobQueue) {
           // (buildTurnInput decision context + the tool-compaction store).
           context.toolDeps.compactionRepo = session.compactionDeps.compactionRepo;
           context.toolDeps.toolCompactionRepo = session.compactionDeps.toolCompactionRepo;
+          // v3 durable snapshot store — agent-loop pulls it off context.toolDeps for its in-loop
+          // compactionDeps (cross-turn restore). No-op for v1/v2.
+          context.toolDeps.snapshotRepo = session.compactionDeps.snapshotRepo;
 
           // Compaction-budget snapshot writer (admin oversight). Server-only — agent-loop
           // calls saveIfChanged at turn start; undefined elsewhere skips the write.
