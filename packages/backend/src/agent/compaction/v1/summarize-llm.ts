@@ -16,24 +16,13 @@ import type { CompactionDeps, Turn } from "../types";
 import type { LlmTier } from "../utils/llm";
 import { estimateTokens } from "../utils/messages";
 import { extractSummaryBlock } from "../utils/transcript";
-import { buildSummarizeUserPrompt, CC_SYSTEM_PROMPT, ROLLING_SYSTEM_PROMPT } from "./summarize-prompt";
+import {
+  buildSummarizeUserPrompt,
+  CC_SYSTEM_PROMPT,
+  ROLLING_SYSTEM_PROMPT,
+  SUMMARY_BUDGET_TOKENS,
+} from "../summarize-constitution";
 import { evictTurnForSummary } from "./evict-input";
-
-/**
- * Σ-cap: once the rolling summary passes this token budget, the summarization is
- * told to actively compress it (not just append) — this is the deterministic, code-computed
- * trigger that ACTIVATES the prompt's demotion ladder (Preservation precedence P0–P3 +
- * Archived). Below it the fold only appends; above it `overBudget` injects the capNote and
- * the model demotes lower tiers first. Since the summarization rewrites the whole summary every
- * turn, compaction happens inside the normal summarize — no separate recompaction call.
- *
- * Sized as the rolling summary's steady-state ceiling: also the per-turn "memory tax" (Task
- * Context is re-read EVERY turn by the main agent), so a lower cap directly lowers recurring
- * token cost on long tasks. 2500 engages demotion on realistically long tasks while leaving
- * short / normal tasks (which never approach it) untouched. Tunable — raising trades a larger
- * per-turn read for fewer view_turn/file recall round-trips; lowering does the reverse.
- */
-export const SUMMARY_BUDGET_TOKENS = 2500;
 
 /**
  * Summarize-input budget reserves. The turn transcript must

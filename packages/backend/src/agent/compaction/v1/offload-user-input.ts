@@ -19,9 +19,9 @@
 
 import type { ZapvolMessage } from "@zapvol/common";
 
-import { OFFLOAD_DIR_TOOL } from "./data-store";
-import type { CompactionDeps } from "./types";
-import { estimateTokens } from "./utils/messages";
+import { OFFLOAD_DIR_TOOL } from "../data-store";
+import type { CompactionDeps } from "../types";
+import { estimateTokens } from "../utils/messages";
 
 /**
  * 扫描 tail,把单条超过 `tailBudget` 的 user text part 写入沙箱、替换为占位符。

@@ -34,7 +34,7 @@ export type { PickCompactionEngineOptions } from "./assign-engine";
 export { buildTurnInput } from "./v1/build-turn-input";
 export { renderRollingSummary } from "./v1/format-context";
 // 读路径 raw/summary 选窗(引擎无关:两引擎的 buildTurnInput + 离线 ratio 标定器共用同一策略)。
-export { pickReadAnchor, countKeptRawTurns } from "./read-window";
+export { pickReadAnchor, countKeptRawTurns } from "./v1/read-window";
 export { createStepRunner } from "./step-runner";
 
 // Tool 压缩 store 工厂 + onToolExecutionEnd 钩子(引擎无关,agent-loop 直接构造)
@@ -53,8 +53,9 @@ export type { CompactionDeps, CompactionStorage, ToolDataStore, TurnInput } from
 // Token 计数
 export { estimateTokens } from "./utils/messages";
 
-// Turn 级共享原语(引擎无关):turn 重建 + sanitize 输入。summarize 本体经各 driver 调用,不暴露。
-export { pickTurnUserAndAssistant, sanitizeForLLM } from "./turn";
+// Turn 重建(v1 rolling job 用)+ sanitize 输入(共享 util)。summarize 本体经 driver 调用,不暴露。
+export { pickTurnUserAndAssistant } from "./v1/reconstruct";
+export { sanitizeForLLM } from "./utils/sanitize";
 
 // Turn 末 rolling summarization job 驱动(rolling-specific:加锁 / 排序 / 认领 / 提交)。
 export { DeferredSummarizeError, runCompactionJob, type RunCompactionJobParams } from "./v1/turn-job";

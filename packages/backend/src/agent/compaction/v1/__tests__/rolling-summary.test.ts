@@ -17,7 +17,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ZapvolMessage } from "@zapvol/common";
 
 import { aiGenerateText } from "../../../ai";
-import { summarizeTurn } from "../../turn";
+import { summarizeTurn } from "../summarize";
 import type { CompactionDeps, Turn } from "../../types";
 import { extractSummaryBlock } from "../../utils/transcript";
 

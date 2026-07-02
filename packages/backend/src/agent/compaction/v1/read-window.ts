@@ -18,7 +18,7 @@
 
 import type { ZapvolMessage } from "@zapvol/common";
 
-import { estimateTokens } from "./utils/messages";
+import { estimateTokens } from "../utils/messages";
 
 /**
  * 选出 read anchor —— 作为 summary/raw 边界的 `assistantId`,最近的完成轮保持原文。

@@ -24,8 +24,7 @@
  */
 
 import { aiGenerateText } from "../../ai";
-import { SUMMARY_BUDGET_TOKENS } from "../turn/summarize-llm";
-import { ROLLING_SYSTEM_PROMPT, SUMMARY_OVER_BUDGET_NOTE } from "../turn/summarize-prompt";
+import { ROLLING_SYSTEM_PROMPT, SUMMARY_BUDGET_TOKENS, SUMMARY_OVER_BUDGET_NOTE } from "../summarize-constitution";
 import type { CompactionDeps } from "../types";
 import { estimateTokens } from "../utils/messages";
 import { stringifyValue } from "../utils/text";

@@ -22,7 +22,7 @@ import { sql } from "drizzle-orm";
 
 import type { ZapvolMessage } from "@zapvol/common";
 
-import { summarizeTurn } from "../../../packages/backend/src/agent/compaction/turn";
+import { summarizeTurn } from "../../../packages/backend/src/agent/compaction/v1/summarize";
 import { createCompactionModelFactory } from "../../../packages/backend/src/agent/model";
 import { DEFAULT_COMPACTION_CONTEXT_WINDOW } from "../../../packages/backend/src/agent/compaction/config";
 import { DEFAULT_COMPACTION_MODEL_ID } from "../../../packages/backend/src/services/agent/agent-config";

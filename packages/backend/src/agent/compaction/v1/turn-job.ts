@@ -31,7 +31,8 @@
  * driver, so it lives in the engine-agnostic `../turn` (reconstruct → summarize).
  */
 
-import { summarizeTurn, pickTurnUserAndAssistant } from "../turn";
+import { summarizeTurn } from "./summarize";
+import { pickTurnUserAndAssistant } from "./reconstruct";
 import type { CompactionDeps } from "../types";
 
 export interface RunCompactionJobParams {

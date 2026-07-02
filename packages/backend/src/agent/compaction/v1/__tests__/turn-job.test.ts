@@ -14,7 +14,7 @@ import type { CompactionJobRow, ZapvolMessage } from "@zapvol/common";
 import type { CompactionJobRepository } from "../../../../repositories/compaction-job-repository";
 import type { CompactionRepository } from "../../../../repositories/compaction-repository";
 import { aiGenerateText } from "../../../ai";
-import { pickTurnUserAndAssistant } from "../../turn";
+import { pickTurnUserAndAssistant } from "../reconstruct";
 import type { CompactionDeps } from "../../types";
 import { DeferredSummarizeError, runCompactionJob } from "../turn-job";
 

@@ -16,7 +16,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { RollingSummary, ZapvolMessage } from "@zapvol/common";
 
 import type { CompactionRepository } from "../../../../repositories/compaction-repository";
-import { countKeptRawTurns, pickReadAnchor } from "../../read-window";
+import { countKeptRawTurns, pickReadAnchor } from "../read-window";
 import type { CompactionDeps } from "../../types";
 import { buildTurnInput } from "../build-turn-input";
 

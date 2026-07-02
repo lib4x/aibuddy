@@ -1,37 +1,32 @@
 /**
- * Incremental rolling summarization prompt — system (constitution) + user (per-call data).
+ * The SHARED summarize constitution — prompts + Σ-budget used by BOTH engines' summarizers:
+ * v1's rolling summarizer (`v1/summarize-llm`) and v3's floor summarizer (`v3/summarizer`).
+ * Kept at the compaction root (not under an engine dir) so neither engine imports the other.
  *
- * Framed INCREMENTALLY: given the CURRENT rolling summary + ONE new completed turn,
- * produce the UPDATED summary. Incremental (not re-summarize-from-raw) keeps the input
- * bounded — a small prior summary + one turn — so it never overflows the compaction
- * model's context window as history grows.
+ * `ROLLING_SYSTEM_PROMPT` (system / constitution) — cache-stable structured template: APPEND-ONLY
+ * fact sections (## Requests / Deliverables / Decisions / Constraints / Ruled out / Findings /
+ * Archived), one line per fact, reconciled-not-deleted; a `deliverable` file path is the PRIMARY
+ * ASSET and never dropped; plus a single OVERWRITE `## Current state`. Asset-centric: protect the
+ * delivered-file handles + user intent + standing constraints, not the process. The LLM re-emits +
+ * reconciles each turn; `SUMMARY_OVER_BUDGET_NOTE` engages the demotion ladder past `SUMMARY_BUDGET_TOKENS`.
  *
- * The summary has TWO parts that merge by opposite rules — the union/consolidation split:
- *   - APPEND-ONLY fact sections, FLAT like CC (## Requests / Deliverables / Decisions / Constraints /
- *     Ruled out / Findings / Archived) — one line per fact `topic (confidence): statement`,
- *     reconciled-not-deleted: a reversal reuses the topic with "(was: …)". `deliverable` (a file
- *     shipped via `complete`) is the PRIMARY ASSET — its path is never dropped.
- *     (Segmented keeps the structured 4-field `category | topic | confidence | statement` `<facts>`
- *     block instead, because it CODE-merges; rolling's sections are LLM-maintained text, so they
- *     read flatter. Same six kinds, different surface.)
- *   - Current state (goal / deliverable / status / next) — overwritten each turn.
- * Bounded-growth pressure applies to the Current-state part only.
- *
- * Asset-centric correctness: the durable thing to protect is NOT the process (intermediate
- * findings / tool steps are disposable — re-read the delivered file for detail), but the
- * delivered-file handles + user intent + standing constraints. The Facts split encodes that.
- *
- * The split is enforced HERE by the LLM fold (it re-emits + reconciles each turn — the bet
- * is that a capable model keeps terse verbatim lines faithful), vs segmented, which enforces
- * it with a deterministic code merge. The structured fact lines are the drift-resistance
- * (terse + verbatim + topic-keyed re-emit far more faithfully than prose).
- *
- * Prompt design (`feedback_prompt_design`): system = constitution (cache-stable);
+ * `CC_SYSTEM_PROMPT` + `buildSummarizeUserPrompt` are v1-only (rolling's user prompt + a CC A/B
+ * variant); they live here alongside the shared prompt as one "summarize prompts" module (v3 simply
+ * doesn't import them). Prompt design (`feedback_prompt_design`): system = constitution (cache-stable);
  * user = per-call variable (current summary + new turn).
  */
 
-import type { Turn } from "../types";
-import { formatTranscript } from "../utils/transcript";
+import type { Turn } from "./types";
+import { formatTranscript } from "./utils/transcript";
+
+/**
+ * Σ-cap: once the rolling summary passes this token budget, summarization is told to actively
+ * compress (not just append) — the deterministic trigger that ACTIVATES the demotion ladder
+ * (`SUMMARY_OVER_BUDGET_NOTE`). Also the per-turn "memory tax" (Task Context re-read every turn), so
+ * a lower cap directly lowers recurring cost on long tasks. 2500 engages demotion on realistically
+ * long tasks while leaving short/normal ones untouched.
+ */
+export const SUMMARY_BUDGET_TOKENS = 2500;
 
 // ============================================================================
 // System prompt — stable across summarizes, cache-friendly.
