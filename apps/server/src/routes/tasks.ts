@@ -30,13 +30,6 @@ const log = createLogger("task");
 const app = new Hono<AppEnv>();
 const taskService = createTaskService(createTaskRepository(db));
 
-// Compaction-engine A/B rollout — % of NEW tasks bucketed to the `segmented` engine
-// (rest stay `rolling`). Read once at module load. Default 0 ⇒ all rolling (prod-safe;
-// turning the experiment on is an ops env change). The picked value is persisted on
-// the task at create and is immutable for its life (one task, one engine).
-const SEGMENTED_ROLLOUT_PCT = Number(process.env.COMPACTION_SEGMENTED_ROLLOUT_PCT ?? "0");
-log.info("compaction.rollout", { segmentedPct: SEGMENTED_ROLLOUT_PCT });
-
 // Job queue backend selection.
 //   auto   — BullMQ when REDIS_URL is set, otherwise inline (default)
 //   inline — force in-process Promise execution; no Redis, no worker process
@@ -62,11 +55,8 @@ app.get(
 app.post(
   "/",
   h({ auth: true, body: createTaskSchema, status: 201 }, async ({ user, body }) => {
-    // A/B bucket the compaction engine at create (explicit body value wins; else rollout %).
-    const compactionEngine = pickCompactionEngine({
-      explicit: body.compactionEngine,
-      rolloutPct: SEGMENTED_ROLLOUT_PCT,
-    });
+    // Compaction engine at create: explicit body value wins, else default rolling (v3 is opt-in).
+    const compactionEngine = pickCompactionEngine({ explicit: body.compactionEngine });
     const result = await taskService.create(user.id, { ...body, compactionEngine });
     // 推 WS:让该用户所有 tab 的 sidebar 立刻看到新任务
     wsHub.sendToUser(user.id, {

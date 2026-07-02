@@ -1,10 +1,6 @@
 /**
- * Summarize one completed turn into the summary payload. Orchestrates:
- *   - narrative `summary` — LLM summarize (rolling: prior summary + this turn;
- *     segmented: this turn alone) via `./summarize-llm`; on LLM failure carries the
- *     prior summary forward (heuristic floor).
- *   - `facts` (segmented only) — durable union-facts the LLM extracts from the turn's
- *     `<facts>` block, merged via `./facts`. Rolling carries these in its narrative.
+ * Summarize one completed turn into the summary payload. LLM summarize (prior summary + this turn)
+ * via `./summarize-llm`; on LLM failure carries the prior summary forward (heuristic floor).
  *
  * Invariants: never throws, never returns null.
  */
@@ -13,11 +9,10 @@ import type { FallbackTier, RollingSummaryPayload } from "@zapvol/common";
 
 import type { CompactionDeps, Turn } from "../types";
 import { sanitizeForLLM } from "../utils/sanitize";
-import { mergeFacts } from "./facts";
 import { tryLlmSummarize } from "./summarize-llm";
 
 export function emptyPayload(): RollingSummaryPayload {
-  return { summary: "", facts: [] };
+  return { summary: "" };
 }
 
 export interface SummarizeParams {
@@ -27,17 +22,10 @@ export interface SummarizeParams {
   prevPayload: RollingSummaryPayload | null;
   newTurn: Turn;
   /**
-   * `rolling` (default) — summarize into the cumulative narrative. `segmented` — summarize
-   * this turn alone with the focused segmented prompt (V2 engine). `cc` — A/B test only: fold
+   * `rolling` (default) — summarize into the cumulative narrative. `cc` — A/B test only: fold
    * with the CC 9-section prompt on the rolling mechanism (replay tool / `--prompt cc`).
    */
-  mode?: "rolling" | "segmented" | "cc";
-  /**
-   * Segmented only — read-only `category:topic` keys already in the facts store (prior
-   * committed turns), fed to the prompt so the model REUSES keys instead of guessing.
-   * Read-to-align, never rewrite → preserves drift-freeness.
-   */
-  existingTopics?: string[];
+  mode?: "rolling" | "cc";
 }
 
 export interface SummarizeResult {
@@ -53,9 +41,8 @@ export interface SummarizeResult {
 /**
  * Summarize `newTurn` into `prevPayload`, producing the next cumulative payload.
  *
- * `visited` always advances deterministically. `summary` is summarized incrementally
- * by the LLM (prior summary + this turn); on LLM failure it carries the prior
- * summary forward (heuristic floor). fallbackTier reflects which tier produced it.
+ * `summary` is summarized incrementally by the LLM (prior summary + this turn); on LLM failure it
+ * carries the prior summary forward (heuristic floor). `fallbackTier` reflects which tier produced it.
  */
 export async function summarizeTurn(params: SummarizeParams): Promise<SummarizeResult> {
   const prev = params.prevPayload ?? emptyPayload();
@@ -67,16 +54,11 @@ export async function summarizeTurn(params: SummarizeParams): Promise<SummarizeR
       deps: params.deps,
       prevSummary: prev.summary,
       newTurn: safeTurn,
-      assistantId: params.assistantId,
       mode: params.mode,
-      existingTopics: params.existingTopics,
     });
     if (llm) {
-      // Segmented stores only THIS turn's facts (prev is null); the cross-turn union
-      // happens at read in `v2/format-context`. Rolling's llm.facts is always [].
-      const facts = mergeFacts(prev.facts ?? [], llm.facts);
       return {
-        payload: { summary: llm.summary, facts },
+        payload: { summary: llm.summary },
         fallbackTier: llm.tier,
         inputTokens: llm.usage.inputTokens ?? null,
         outputTokens: llm.usage.outputTokens ?? null,
@@ -94,11 +76,9 @@ export async function summarizeTurn(params: SummarizeParams): Promise<SummarizeR
     });
   }
 
-  // Heuristic floor — both LLM tiers failed. Carry the prior summary + facts forward
-  // unchanged. (Segmented prev is null → empty this turn; the LLM-sourced facts has no
-  // deterministic floor — a failed turn simply contributes nothing.)
+  // Heuristic floor — both LLM tiers failed. Carry the prior summary forward unchanged.
   return {
-    payload: { summary: prev.summary, facts: prev.facts ?? [] },
+    payload: { summary: prev.summary },
     fallbackTier: "heuristic",
     inputTokens: null,
     outputTokens: null,

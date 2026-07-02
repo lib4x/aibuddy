@@ -71,8 +71,6 @@ export {
   // turn-end rolling summarize
   pickTurnUserAndAssistant,
   runCompactionJob,
-  // turn-end per-turn compaction (V2 experiment)
-  runSegmentedCompactionJob,
   DeferredSummarizeError,
   sanitizeForLLM,
   renderRollingSummary,

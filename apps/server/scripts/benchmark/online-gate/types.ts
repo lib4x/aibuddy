@@ -8,8 +8,8 @@
 
 import type { ZapvolMessage } from "@zapvol/common";
 
-export type Variant = "baseline" | "v6" | "segmented";
-export const VARIANTS: readonly Variant[] = ["baseline", "v6", "segmented"] as const;
+export type Variant = "baseline" | "v6";
+export const VARIANTS: readonly Variant[] = ["baseline", "v6"] as const;
 
 /**
  * One scripted multi-turn case. `userTurns` drives one agent turn each; later

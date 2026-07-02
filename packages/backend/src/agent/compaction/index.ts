@@ -58,6 +58,3 @@ export { pickTurnUserAndAssistant, sanitizeForLLM } from "./turn";
 
 // Turn 末 rolling summarization job 驱动(rolling-specific:加锁 / 排序 / 认领 / 提交)。
 export { DeferredSummarizeError, runCompactionJob, type RunCompactionJobParams } from "./v1/turn-job";
-
-// V2 segmented compaction 驱动(独立压每轮,无 ordering)—— 仅 benchmark / 实验路径用。
-export { runSegmentedCompactionJob, type RunSegmentedCompactionJobParams } from "./v2/turn-job";

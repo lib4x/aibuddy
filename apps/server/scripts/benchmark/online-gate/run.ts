@@ -57,12 +57,11 @@ function parseArgs(argv: readonly string[]): CliArgs {
     if (a === "--case") args.caseId = argv[++i];
     else if (a === "--variant") {
       const v = argv[++i];
-      if (v !== "baseline" && v !== "v6" && v !== "segmented")
-        throw new Error(`--variant must be baseline|v6|segmented, got "${v}"`);
+      if (v !== "baseline" && v !== "v6") throw new Error(`--variant must be baseline|v6, got "${v}"`);
       args.variant = v;
     } else if (a === "--help" || a === "-h") {
       console.log(
-        `online outcome gate\n  --case <id>     one of: ${ONLINE_CASES.map((c) => c.caseId).join(", ")}\n  --variant <v>   baseline | v6 | segmented\nModel: ${TIER.modelId} (key from env)`,
+        `online outcome gate\n  --case <id>     one of: ${ONLINE_CASES.map((c) => c.caseId).join(", ")}\n  --variant <v>   baseline | v6\nModel: ${TIER.modelId} (key from env)`,
       );
       process.exit(0);
     } else if (a != null) throw new Error(`unknown arg "${a}"`);
@@ -132,7 +131,7 @@ async function main(): Promise<void> {
   }
 
   // ── Gate verdict + long-horizon A/B ───────────────────────────────────────
-  // Each candidate (v6, segmented) must clear the gate vs the baseline ceiling
+  // Each candidate (v6) must clear the gate vs the baseline ceiling
   // (outcome ≥ baseline×0.95 AND zero contextLengthErrors). With both candidates
   // present, the higher outcome rate (tiebreak: fewer ctxErr, then fewer view_turn
   // recalls) is the long-horizon winner.
@@ -168,7 +167,7 @@ async function main(): Promise<void> {
       );
     }
   } else {
-    console.log(`\n[gate] need baseline + ≥1 candidate for a verdict — run {baseline, v6, segmented}.`);
+    console.log(`\n[gate] need baseline + ≥1 candidate for a verdict — run {baseline, v6}.`);
   }
 
   mkdirSync(RESULTS_DIR, { recursive: true });

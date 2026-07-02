@@ -53,7 +53,7 @@ function summaryRow(assistantId: string, summary: string): RollingSummary {
     id: 1,
     taskId: "test-task",
     assistantId,
-    payload: { summary, facts: [] },
+    payload: { summary },
     fallbackTier: "primary",
     inputTokens: null,
     outputTokens: null,

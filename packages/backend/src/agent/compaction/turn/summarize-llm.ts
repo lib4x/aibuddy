@@ -1,10 +1,9 @@
 /**
- * Incremental narrative summarize — runs the LLM summary call (primary → fallback
- * model) that summarizes one new turn into the current rolling summary.
+ * Incremental narrative summarize — runs the LLM summary call (primary → fallback model) that
+ * summarizes one new turn into the current rolling summary.
  *
- * Text generation (NOT structured): the model emits an <analysis> scratchpad +
- * a <summary> block; we keep the <summary> text. Mirrors v2's summarize call,
- * but the input is INCREMENTAL (prior summary + one turn), not a full transcript.
+ * Text generation (NOT structured): the model emits an <analysis> scratchpad + a <summary> block;
+ * we keep the <summary> text. The input is INCREMENTAL (prior summary + one turn).
  *
  * On success → the updated summary narrative + which model tier produced it.
  * On total failure → `null`; `summarize.ts` falls back to carrying the prior summary.
@@ -12,21 +11,12 @@
 
 import type { LanguageModelUsage } from "ai";
 
-import type { FactEntry } from "@zapvol/common";
-
 import { aiGenerateText } from "../../ai";
 import type { CompactionDeps, Turn } from "../types";
 import type { LlmTier } from "../utils/llm";
 import { estimateTokens } from "../utils/messages";
 import { extractSummaryBlock } from "../utils/transcript";
-import { parseFactsBlock } from "./facts";
-import {
-  buildSummarizeUserPrompt,
-  buildSegmentedUserPrompt,
-  ROLLING_SYSTEM_PROMPT,
-  SEGMENTED_SYSTEM_PROMPT,
-  CC_SYSTEM_PROMPT,
-} from "./summarize-prompt";
+import { buildSummarizeUserPrompt, CC_SYSTEM_PROMPT, ROLLING_SYSTEM_PROMPT } from "./summarize-prompt";
 import { evictTurnForSummary } from "./evict-input";
 
 /**
@@ -75,22 +65,16 @@ function computeSummarizeInputBudget(deps: CompactionDeps, prevSummary: string):
 
 export interface TryLlmSummarizeParams {
   deps: CompactionDeps;
-  /** Current rolling summary narrative (empty string on the first summarize). Ignored when `mode = "segmented"`. */
+  /** Current rolling summary narrative (empty string on the first summarize). */
   prevSummary: string;
   /** Already-sanitized turn. */
   newTurn: Turn;
-  /** The turn's assistant id — stamped onto parsed facts entries (segmented mode) as the view_turn anchor. */
-  assistantId: string;
   /**
    * `rolling` (default) — summarize the turn into the cumulative summary (`prevSummary`).
-   * `segmented` — summarize THIS turn alone with the focused segmented prompt (V2),
-   * additionally parsing the `<facts>` block into structured entries.
-   * `cc` — A/B test only: fold with the CC 9-section prompt on the rolling mechanism
-   * (prev summary + this turn). No structured facts, no Σ-cap demotion. Not a production engine.
+   * `cc` — A/B test only: fold with the CC 9-section prompt on the rolling mechanism (prev summary
+   * + this turn). No Σ-cap demotion. Not a production engine.
    */
-  mode?: "rolling" | "segmented" | "cc";
-  /** Segmented only — read-only `category:topic` keys for prompt-side key alignment. */
-  existingTopics?: string[];
+  mode?: "rolling" | "cc";
 }
 
 /**
@@ -99,15 +83,14 @@ export interface TryLlmSummarizeParams {
  */
 export async function tryLlmSummarize(
   params: TryLlmSummarizeParams,
-): Promise<{ summary: string; facts: FactEntry[]; tier: LlmTier; usage: LanguageModelUsage; modelId: string } | null> {
+): Promise<{ summary: string; tier: LlmTier; usage: LanguageModelUsage; modelId: string } | null> {
   const { deps } = params;
-  const segmented = params.mode === "segmented";
   const cc = params.mode === "cc";
   const log = deps.logger.child({ module: "compaction.summarize" });
 
-  // Σ-cap applies only to the rolling cumulative summary — segmented has no prior; cc is test-only.
-  const prevTokens = segmented ? 0 : estimateTokens(params.prevSummary);
-  const overBudget = !segmented && !cc && prevTokens > SUMMARY_BUDGET_TOKENS;
+  // Σ-cap applies to the rolling cumulative summary; cc is test-only.
+  const prevTokens = estimateTokens(params.prevSummary);
+  const overBudget = !cc && prevTokens > SUMMARY_BUDGET_TOKENS;
   if (overBudget) {
     log.info("compaction.summarize_summary_over_budget", {
       taskId: deps.taskId,
@@ -119,7 +102,7 @@ export async function tryLlmSummarize(
   // Bound the turn transcript to the compaction model's window BEFORE rendering it,
   // so a giant single turn can't overflow both tiers into the heuristic floor. Runs
   // once (not per-tier); the common case is a no-op early-return inside the reducer.
-  const turnBudget = computeSummarizeInputBudget(deps, segmented ? "" : params.prevSummary);
+  const turnBudget = computeSummarizeInputBudget(deps, params.prevSummary);
   const reduction = await evictTurnForSummary(deps, params.newTurn, turnBudget);
   if (reduction.reduced) {
     log.info("compaction.summarize_turn_reduced", {
@@ -136,10 +119,8 @@ export async function tryLlmSummarize(
   // holds the (cache-stable) rule, only this value is per-call.
   const nowDate = new Date().toISOString().slice(0, 10);
 
-  const system = cc ? CC_SYSTEM_PROMPT : segmented ? SEGMENTED_SYSTEM_PROMPT : ROLLING_SYSTEM_PROMPT;
-  const prompt = segmented
-    ? buildSegmentedUserPrompt(turnToSummarize, nowDate, params.existingTopics ?? [])
-    : buildSummarizeUserPrompt({ prevSummary: params.prevSummary, newTurn: turnToSummarize, nowDate, overBudget });
+  const system = cc ? CC_SYSTEM_PROMPT : ROLLING_SYSTEM_PROMPT;
+  const prompt = buildSummarizeUserPrompt({ prevSummary: params.prevSummary, newTurn: turnToSummarize, nowDate, overBudget });
 
   const models: { modelId: string; tier: LlmTier }[] = [];
   models.push({ modelId: deps.compactionModel.id, tier: "primary" });
@@ -154,18 +135,15 @@ export async function tryLlmSummarize(
       });
       const summary = extractSummaryBlock(text);
       if (summary.trim().length > 0) {
-        // Segmented also extracts the union facts; rolling carries these in its narrative.
-        const facts = segmented ? parseFactsBlock(text, params.assistantId) : [];
         log.info("compaction.summarize_llm_ok", {
           taskId: deps.taskId,
           modelId,
           tier,
           summaryChars: summary.length,
-          factsCount: facts.length,
           inputTokens: usage.inputTokens,
           outputTokens: usage.outputTokens,
         });
-        return { summary, facts, tier, usage, modelId };
+        return { summary, tier, usage, modelId };
       }
       log.warn("compaction.summarize_llm_empty", { taskId: deps.taskId, modelId, tier });
     } catch (error) {

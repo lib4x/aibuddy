@@ -41,11 +41,11 @@ const modelArg = process.argv.find((a) => a.startsWith("--model="))?.slice("--mo
   ?? (process.argv.includes("--model") ? process.argv[process.argv.indexOf("--model") + 1] : undefined);
 const COMPACTION_MODEL_ID = modelArg ?? DEFAULT_COMPACTION_MODEL_ID;
 
-// Which prompt to fold with: rolling (default) | cc (CC 9-section A/B) | segmented.
-// All run on the SAME incremental mechanism, so this isolates the PROMPT as the variable.
+// Which prompt to fold with: rolling (default) | cc (CC 9-section A/B).
+// Both run on the SAME incremental mechanism, so this isolates the PROMPT as the variable.
 const promptArg = process.argv.find((a) => a.startsWith("--prompt="))?.slice("--prompt=".length)
   ?? (process.argv.includes("--prompt") ? process.argv[process.argv.indexOf("--prompt") + 1] : undefined);
-const PROMPT_MODE = (promptArg ?? "rolling") as "rolling" | "cc" | "segmented";
+const PROMPT_MODE = (promptArg ?? "rolling") as "rolling" | "cc";
 
 const noopLogger = {
   debug() {},

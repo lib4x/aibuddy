@@ -33,7 +33,6 @@ import {
   isContextLengthError,
   runAgentLoop,
   runCompactionJob,
-  runSegmentedCompactionJob,
   toAgentUIMessageStream,
   type AgentRunConfig,
   type Logger,
@@ -58,7 +57,7 @@ export const TIER = {
   toolKeys: ["filesystem", "view_turn", "complete"] as const,
 } as const;
 
-function buildConfig(compactionEngine: "rolling" | "segmented"): AgentRunConfig {
+function buildConfig(compactionEngine: "rolling"): AgentRunConfig {
   return {
     modelId: TIER.modelId,
     maxSteps: TIER.maxSteps,
@@ -87,13 +86,11 @@ export interface RunResult {
 
 export async function runOnlineCase(testCase: OnlineCase, variant: Variant, log: Logger): Promise<RunResult> {
   const compactionOn = variant !== "baseline";
-  const segmented = variant === "segmented";
   const taskId = `gate-${testCase.caseId}-${randomUUID().split("-")[0]}`;
   const messages: ZapvolMessage[] = [...(testCase.buildSeedMessages?.() ?? [])];
   const store = createInMemoryCompactionStore(taskId, () => messages);
-  // Engine is injected via config → deps (createCompactionEngine reads
-  // deps.compactionEngine); no global env. The inline fold below branches explicitly.
-  const config = buildConfig(segmented ? "segmented" : "rolling");
+  // Engine is injected via config → deps (createCompactionEngine reads deps.compactionEngine).
+  const config = buildConfig("rolling");
 
   const turns: TurnOutcome[] = [];
   const allToolCalls: ToolCallTrace[] = [];
@@ -194,13 +191,11 @@ export async function runOnlineCase(testCase: OnlineCase, variant: Variant, log:
     allToolCalls.push(...turnToolCalls);
     turns.push({ turnIndex, assistantId: finished.id, text: textOf(parts), toolCalls: turnToolCalls.length });
 
-    // Fold — inline + AWAITED so the next turn's prefix sees the summary.
-    // segmented folds this turn alone (no ordering); v6 folds incrementally.
+    // Fold — inline + AWAITED so the next turn's prefix sees the summary (v6 folds incrementally).
     if (foldDeps) {
-      const fold = segmented
-        ? runSegmentedCompactionJob({ taskId, assistantId: finished.id, deps: foldDeps })
-        : runCompactionJob({ taskId, assistantId: finished.id, deps: foldDeps });
-      await fold.catch((err) => log.error("gate.fold_failed", { taskId, turnIndex, err }));
+      await runCompactionJob({ taskId, assistantId: finished.id, deps: foldDeps }).catch((err) =>
+        log.error("gate.fold_failed", { taskId, turnIndex, err }),
+      );
     }
   }
 

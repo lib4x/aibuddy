@@ -91,27 +91,6 @@ export const RAW_WINDOW_KEEP_TURNS = 1;
  */
 export const RAW_WINDOW_BUDGET_RATIO = 0.25;
 
-/**
- * v2 stable read window 的**低水位**(`RAW_WINDOW_BUDGET_RATIO` 是高水位)。raw 越过高水位时一次性把
- * 最老 raw 轮折进 summary、回落到低水位后 hold —— 死区让 Task Context 边界跨多轮 byte-stable(② 缓存
- * 连命中)。仅 v2(`pickStableReadAnchor`)用;v1 走单阈值。
- */
-export const RAW_WINDOW_BUDGET_RATIO_LOW = 0.125;
-
-// ============================================================================
-// V2 segmented 引擎(实验)—— `compactionEngine: "segmented"` 专用
-// ============================================================================
-//
-// V2 每轮独立压缩(零漂移),读时渲染最近 N 个摘要的预算窗口 + 旧轮确定性 dropped-index(view_turn 可回取);
-// 与 rolling 单一累积叙事(O(1) 但有漂移 + 边界 churn)对照。仅下面两个常量 V2 专有,其余与 rolling 共用。
-// A/B 后若落选连同 `v2/` 一并删。
-
-/** 渲染进 prefix 的 segmented 摘要 token 上限 = `trigger × 此值`;超出的旧轮摘要落 index。取 0.25 对齐 RAW 便于 A/B。 */
-export const SUMMARY_WINDOW_BUDGET_RATIO = 0.25;
-
-/** 是否渲染 dropped-turn index(每丢弃轮一行 + view_turn 锚)。long-horizon 必须开,否则 agent 失忆;留 flag 仅为消融实验。 */
-export const DROPPED_INDEX_ENABLED = true;
-
 // ============================================================================
 // 工具压缩(tool-compactor + drop)
 // ============================================================================

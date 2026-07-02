@@ -110,11 +110,6 @@ describe("summarizeTurn — rolling fold + extraction", () => {
     expect(res.fallbackTier).toBe("primary");
   });
 
-  it("rolling does NOT populate the structured facts[] array (facts live in summary text)", async () => {
-    mockedGenerate.mockResolvedValue({ text: "<summary>x</summary>", usage: { inputTokens: 10, outputTokens: 5 } } as never);
-    const res = await summarizeTurn({ deps: makeDeps(), assistantId: "a1", prevPayload: null, newTurn: turn("q") });
-    expect(res.payload.facts).toEqual([]);
-  });
 
   it("HEURISTIC FLOOR: both tiers fail → carry the prior summary forward unchanged", async () => {
     // reject-once per tier (primary + fallback) — both caught inside tryLlmSummarize.
@@ -168,7 +163,7 @@ describe("summarizeTurn — rolling fold + extraction", () => {
     const floor = await summarizeTurn({
       deps: makeDeps({ compactionFallbackModelId: "fallback-model" }),
       assistantId: "a2",
-      prevPayload: { summary: "prior", facts: [] },
+      prevPayload: { summary: "prior" },
       newTurn: turn("q"),
     });
     expect(floor.fallbackTier).toBe("heuristic");

@@ -1,7 +1,7 @@
 # v3 — unified checkpoint compaction (PartMessage + snapshot/replay)
 
-> Status: **fully wired, opt-in**. Third `CompactionEngine` alongside `v1/` (rolling) and `v2/`
-> (segmented). Selectable via explicit `compactionEngine:"v3"` (`createCompactionEngine` → `case
+> Status: **fully wired, opt-in**. Second `CompactionEngine` alongside `v1/` (rolling, the default);
+> `v2/` (segmented) was removed after v3 landed. Selectable via explicit `compactionEngine:"v3"` (`createCompactionEngine` → `case
 > "v3"`); the rollout assigner never emits it, and v1 (rolling) remains the default, so current
 > behavior is unaffected. The FLOOR summarizer (`advanceSummary` = `createSummarizer`, reusing the
 > rolling constitution + primary→fallback + static fallback + the shared `SUMMARY_OVER_BUDGET_NOTE`

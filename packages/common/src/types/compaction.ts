@@ -11,18 +11,16 @@
 // ============================================================================
 
 /**
- * 压缩引擎种类 —— `rolling`(默认)/ `segmented`(实验)。
- * **由 composition root 注入**(经 config → deps),不读全局 env:全局 env 是
- * 进程级可变状态,在 per-task 工厂里读会跨任务串引擎(并发 / 并行)且不可测。
+ * 压缩引擎种类 —— `rolling`(默认,`task_compaction` 累计摘要)/ `v3`(opt-in unified-checkpoint,
+ * 独立的 `task_compaction_snapshot` 内容寻址 store)。
+ * **由 composition root 注入**(经 config → deps),不读全局 env:全局 env 是进程级可变状态,
+ * 在 per-task 工厂里读会跨任务串引擎(并发 / 并行)且不可测。
  *
- * **不变式 —— 同一 taskId 终身单引擎,read/write 必须同源。** `task_compaction`
- * 行不带引擎标记:行的语义完全由当前引擎的读策略决定(rolling 经 `findSummaryAtOrBefore`
- * 取**一条**累计摘要;segmented 经 `findSummariesUpTo` 取**一窗口**逐轮摘要)。**禁止
- * 中途切换某个 taskId 的引擎** —— 切换后新读路径会静默误读既有行(rolling 读 segmented
- * 行 → 丢历史;segmented 读 rolling 行 → 把每条累计摘要当逐轮渲染 → 冗余爆炸)。引擎种类
- * 在任务开始时即固定(落 task 行,见 {@link Task.compactionEngine}),整个生命周期读写同用一个。
+ * **不变式 —— 同一 taskId 终身单引擎,read/write 必须同源。** 引擎种类在任务开始时即固定
+ * (落 task 行,见 {@link Task.compactionEngine}),整个生命周期读写同用一个;中途切换会让新读
+ * 路径读不到旧引擎持久化的状态(rolling 的 `task_compaction` vs v3 的 `task_compaction_snapshot`)。
  */
-export type CompactionEngineKind = "rolling" | "segmented" | "v3";
+export type CompactionEngineKind = "rolling" | "v3";
 
 /** 默认压缩引擎 —— 新任务与 legacy(null)都落到这里。 */
 export const DEFAULT_COMPACTION_ENGINE: CompactionEngineKind = "rolling";
@@ -62,44 +60,12 @@ export interface CompactionJobRow {
 // Rolling Summary
 //
 // 每次 fold 一行 = 一代累计 rolling summary,锚定在最后折入的 assistant 消息上。
-// 最新一行(id 最大)= 当前摘要。
-//
-// payload:
-//   - `summary`:叙事梗概,由 LLM 产出(rolling 增量累计 / segmented 单轮)。
-//   - `facts`(segmented):LLM 每轮抽取、读时代码 union 的并集知识账本(decision /
-//     constraint / ruled_out / finding),每条带 `view_turn(assistantId)` 回取锚。
+// 最新一行(id 最大)= 当前摘要。payload.summary 是 LLM 增量累计的叙事梗概。
 // ============================================================================
 
-/**
- * 跨轮持久"知识"条目 —— segmented 引擎每轮 LLM 抽取、**读时代码 union** 的并集账本(Layer A)。
- * 装 agent **知道什么**(决策/约束/排除/事实),不装"做了什么"(对外动作是 turn outcome、其安全
- * 归工具护栏,不进账本)。`assistantId` 由代码补(LLM 不出),作 `view_turn(assistantId)` 回取锚。
- *
- * 合并语义按 category 分两类(见 `turn/facts.ts` 的 `mergeFacts`):
- *   - `ruled_out` —— **append-only**(各为独立失败,绝不去重折叠;丢一条 = 重新探索死路)。
- *   - `decision` / `constraint` / `finding` —— 按 `topic` 去重、recency 覆盖(可被后轮 supersede)。
- */
-export interface FactEntry {
-  category: "decision" | "constraint" | "ruled_out" | "finding";
-  /** 短 kebab 主题键 —— 跨轮 supersede / 去重靠它碰撞(如 `"auth-strategy"`)。 */
-  topic: string;
-  /** 可信度 / 出处 —— acting on `assumed` 事实有风险,读侧据此决定是否复核。 */
-  confidence: "verified" | "assumed" | "reported";
-  /** terse 一行;concrete data(路径 / ID / hash / 错误)逐字内嵌。 */
-  statement: string;
-  /** 产出它的那一轮 assistant id —— `view_turn` 回取锚。代码补,LLM 不出。 */
-  assistantId: string;
-}
-
-/**
- * 摘要的内容契约。
- * `summary` 是 LLM 撰写的叙事梗概(rolling 累计 / segmented 单轮)。
- * `facts` 是 segmented 的并集事实账本(可选 —— rolling 行 / 旧行为 undefined,读侧兜 `[]`;
- * rolling 把这些事实承载在 `summary` 叙事里)。
- */
+/** 摘要的内容契约。`summary` 是 LLM 撰写的累计叙事梗概。 */
 export interface RollingSummaryPayload {
   summary: string;
-  facts?: FactEntry[];
 }
 
 /**
