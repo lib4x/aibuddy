@@ -1,19 +1,41 @@
+import { useMemo } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
-import type { CreateTaskInput, MessageFeedback, UpdateTaskInput } from "@zapvol/common";
+import type { CreateTaskInput, MessageFeedback, TaskListQuery, UpdateTaskInput } from "@zapvol/common";
 
-import type { TaskMessagesResult } from "../../contracts/task.contract";
 import { useTaskClient } from "../../context/service-context";
+import type { TaskMessagesResult } from "../../contracts/task.contract";
 
-export function useTaskList(projectId?: string) {
+export function useTaskList(options?: TaskListQuery) {
   const task = useTaskClient();
   // 不再轮询 —— lifecycle 转变由 server 通过 `task:event` WS 推送实时触发
   // invalidate(见 AppNotificationListener)。这里只 onMount 取一次,
   // 之后等失效 / mutation / WS 推送 触发 refetch。
+  // options 进 queryKey ⇒ 不同 limit/offset 各自缓存;失效仍走 ["task","list"] 前缀匹配。
   return useQuery({
-    queryKey: ["task", "list", projectId],
-    queryFn: () => task.list(projectId),
+    queryKey: ["task", "list", options ?? null],
+    queryFn: () => task.list(options),
   });
+}
+
+// Sidebar shows a capped window; the full backlog lives on the paginated /tasks/all
+// page. Server-side pinned-first ordering means pinned tasks always land inside it.
+const SIDEBAR_TASK_LIMIT = 20;
+
+/**
+ * Sidebar task-list projection — the shared source for every sidebar surface
+ * (root nav + connected sidebar). Fetches the capped window, splits pinned vs.
+ * recent, and reports whether more exist than the window shows (drives the
+ * "All tasks" link). Keep this the single owner of the cap + split so the two
+ * sidebar containers can't drift.
+ */
+export function useSidebarTasks() {
+  const { data, isLoading } = useTaskList({ limit: SIDEBAR_TASK_LIMIT });
+  const tasks = useMemo(() => data?.items ?? [], [data]);
+  const pinnedTasks = useMemo(() => tasks.filter((t) => t.isPinned), [tasks]);
+  const otherTasks = useMemo(() => tasks.filter((t) => !t.isPinned), [tasks]);
+  const hasMore = (data?.total ?? 0) > tasks.length;
+  return { tasks, pinnedTasks, otherTasks, hasMore, isLoading };
 }
 
 export function useTask(id: string) {
@@ -66,9 +88,7 @@ export function useSetMessageFeedback(taskId: string) {
       task.setMessageFeedback(taskId, messageId, feedback),
     onSuccess: (_, { messageId, feedback }) => {
       queryClient.setQueriesData<TaskMessagesResult>({ queryKey: ["task", "messages", taskId] }, (prev) =>
-        prev
-          ? { ...prev, messages: prev.messages.map((m) => (m.id === messageId ? { ...m, feedback } : m)) }
-          : prev,
+        prev ? { ...prev, messages: prev.messages.map((m) => (m.id === messageId ? { ...m, feedback } : m)) } : prev,
       );
     },
   });

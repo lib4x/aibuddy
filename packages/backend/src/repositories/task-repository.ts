@@ -7,10 +7,11 @@ import type {
   CreateTaskInput,
   MessageData,
   MessageFeedback,
-  Task,
   TaskApprovalMode,
   TaskDetail,
   TaskFinishReason,
+  TaskListPage,
+  TaskListQuery,
   UpdateTaskInput,
   ZapvolMessagePart,
 } from "@zapvol/common";
@@ -54,7 +55,10 @@ export interface ActiveTaskSnapshot {
 
 export interface TaskRepository {
   // -- CRUD --
-  list(userId: string, projectId?: string): Promise<Task[]>;
+  /** Paginated task list, ordered pinned-first then by `updatedAt` desc. When
+   *  `limit`/`offset` are omitted, returns every matching row. `total` is the
+   *  filtered (pre-pagination) count. */
+  list(userId: string, options?: TaskListQuery): Promise<TaskListPage>;
   get(userId: string, taskId: string): Promise<TaskDetail | null>;
   /** 查询全平台 isActive=true 的任务(给 reconciler 扫僵尸用)。不分用户。 */
   listActive(): Promise<ActiveTaskSnapshot[]>;

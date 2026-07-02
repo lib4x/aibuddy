@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gt, ne } from "drizzle-orm";
+import { and, asc, desc, eq, gt, ne, sql } from "drizzle-orm";
 
 import type {
   CompactionEngineKind,
@@ -83,9 +83,25 @@ function toMessage(row: typeof taskMessage.$inferSelect): MessageData {
 
 export function createTaskRepository(db: DesktopDatabase): TaskRepository {
   return {
-    async list(_userId, projectId) {
-      const rows = db.select().from(task).orderBy(desc(task.updatedAt)).all();
-      return rows.map(toTask);
+    async list(_userId, options) {
+      const { limit, offset } = options ?? {};
+      // Pinned-first so pinned tasks never fall out of a limited sidebar window.
+      const rows =
+        limit != null
+          ? db
+              .select()
+              .from(task)
+              .orderBy(desc(task.isPinned), desc(task.updatedAt))
+              .limit(limit)
+              .offset(offset ?? 0)
+              .all()
+          : db.select().from(task).orderBy(desc(task.isPinned), desc(task.updatedAt)).all();
+      const countRows = db
+        .select({ value: sql<number>`count(*)` })
+        .from(task)
+        .all();
+      const total = Number(countRows[0]?.value ?? rows.length);
+      return { items: rows.map(toTask), total };
     },
 
     async get(_userId, taskId) {

@@ -1,6 +1,4 @@
-import { useMemo } from "react";
-
-import { useTaskList } from "@/hooks/queries/use-task";
+import { useSidebarTasks } from "@/hooks/queries/use-task";
 import { TaskSidebar } from "@/layouts/task-sidebar";
 
 import { TaskList } from "./task-list";
@@ -12,15 +10,18 @@ import { TaskList } from "./task-list";
  * 此组件不做 diff,只负责显示当前列表状态。桌面通知的设置入口在 `/settings/notifications`。
  */
 export function ConnectedTaskSidebar() {
-  const { data: tasks = [], isLoading } = useTaskList();
-
-  const pinnedTasks = useMemo(() => tasks.filter((t) => t.isPinned), [tasks]);
-  const otherTasks = useMemo(() => tasks.filter((t) => !t.isPinned), [tasks]);
+  const { tasks, pinnedTasks, otherTasks, hasMore, isLoading } = useSidebarTasks();
 
   return (
     <TaskSidebar
       taskListRenderer={
-        <TaskList pinnedTasks={pinnedTasks} otherTasks={otherTasks} allTasks={tasks} isLoading={isLoading} />
+        <TaskList
+          pinnedTasks={pinnedTasks}
+          otherTasks={otherTasks}
+          allTasks={tasks}
+          hasMore={hasMore}
+          isLoading={isLoading}
+        />
       }
     />
   );

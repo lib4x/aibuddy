@@ -10,8 +10,9 @@ import type {
   MessageData,
   MessageFeedback,
   ReceivedMessageInput,
-  Task,
   TaskDetail,
+  TaskListPage,
+  TaskListQuery,
   UpdateTaskInput,
   ZapvolFilePart,
   ZapvolMessage,
@@ -83,8 +84,8 @@ export function createTaskService(repo: TaskRepository, log: Logger = noopLogger
   return {
     // ── CRUD ──
 
-    async list(userId: string, projectId?: string): Promise<Task[]> {
-      return repo.list(userId, projectId);
+    async list(userId: string, options?: TaskListQuery): Promise<TaskListPage> {
+      return repo.list(userId, options);
     },
 
     async get(userId: string, taskId: string): Promise<TaskDetail> {

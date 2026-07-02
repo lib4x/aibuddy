@@ -125,6 +125,28 @@ export interface ArtifactContent {
 }
 
 /**
+ * 任务列表查询参数 —— 分页 + 项目过滤。`limit`/`offset` 均省略时返回全部
+ * (向后兼容)。列表按 置顶优先、再按 updatedAt 倒序 排列,所以置顶任务永远不会
+ * 因为分页窗口而掉出侧边栏。
+ */
+export interface TaskListQuery {
+  projectId?: string;
+  /** 每页条数;省略 ⇒ 不限制。 */
+  limit?: number;
+  /** 跳过的条数(分页偏移);省略 ⇒ 0。 */
+  offset?: number;
+}
+
+/**
+ * 分页任务列表返回 —— `items` 是当前页,`total` 是过滤后(未分页)的总数,
+ * 供侧边栏判断"是否还有更多"和列表页翻页用。
+ */
+export interface TaskListPage {
+  items: Task[];
+  total: number;
+}
+
+/**
  * 分组的任务列表
  */
 export interface GroupedTasks {

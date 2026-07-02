@@ -1,11 +1,18 @@
-import { ChevronRight } from "lucide-react";
+import { ChevronRight, List } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import type { Task } from "@zapvol/common";
 
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
-import { SidebarGroup, SidebarGroupContent, SidebarMenu } from "@/components/ui/sidebar";
+import {
+  SidebarGroup,
+  SidebarGroupContent,
+  SidebarMenu,
+  SidebarMenuButton,
+  SidebarMenuItem,
+} from "@/components/ui/sidebar";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useRouter } from "@/context/router-context";
 
 import { TaskItem } from "./task-item";
 
@@ -13,11 +20,14 @@ interface TaskListProps {
   pinnedTasks: Task[];
   otherTasks: Task[];
   allTasks: Task[];
+  /** More tasks exist than are shown ⇒ render the "All tasks" link to the paginated page. */
+  hasMore?: boolean;
   isLoading: boolean;
 }
 
-export function TaskList({ pinnedTasks, otherTasks, allTasks, isLoading }: TaskListProps) {
+export function TaskList({ pinnedTasks, otherTasks, allTasks, hasMore, isLoading }: TaskListProps) {
   const { t } = useTranslation("task");
+  const { pathname, Link } = useRouter();
 
   if (isLoading) {
     return (
@@ -82,6 +92,31 @@ export function TaskList({ pinnedTasks, otherTasks, allTasks, isLoading }: TaskL
               {otherTasks.map((task) => (
                 <TaskItem key={task.id} task={task} />
               ))}
+            </SidebarMenu>
+          </SidebarGroupContent>
+        </SidebarGroup>
+      )}
+
+      {/* All tasks — only when the sidebar window doesn't cover the full backlog. */}
+      {hasMore && (
+        <SidebarGroup className="py-0">
+          <SidebarGroupContent>
+            <SidebarMenu>
+              <SidebarMenuItem>
+                <SidebarMenuButton
+                  asChild
+                  size="sm"
+                  isActive={pathname === "/tasks/all"}
+                  tooltip={t("allTasks")}
+                  className="text-muted-foreground"
+                >
+                  <Link to="/tasks/all">
+                    <List className="size-4 shrink-0" />
+                    <span className="flex-1 truncate">{t("allTasks")}</span>
+                    <ChevronRight className="size-4 shrink-0" />
+                  </Link>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
             </SidebarMenu>
           </SidebarGroupContent>
         </SidebarGroup>

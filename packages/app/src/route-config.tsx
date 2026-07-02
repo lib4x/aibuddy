@@ -56,6 +56,7 @@ import { NotificationsPage } from "@/pages/settings/notifications-page";
 import { PreferencesPage } from "@/pages/settings/preferences-page";
 import { SessionsPage } from "@/pages/settings/sessions-page";
 import { StoragePage } from "@/pages/storage/storage-page";
+import { AllTasksPage } from "@/pages/task/all-tasks-page";
 import { TaskDetailPage } from "@/pages/task/task-detail-page";
 import { TaskNewPage } from "@/pages/task/task-new-page";
 import { ApiKeysPage } from "@/pages/toolkit/api-keys-page";
@@ -164,6 +165,7 @@ export const MODULE_CONFIG: ModuleConfig[] = [
     position: "top",
     routes: [
       { path: "/tasks", element: <TaskNewPage /> },
+      { path: "/tasks/all", element: <AllTasksPage /> },
       { path: "/tasks/:id", element: <TaskDetailRoute /> },
       { path: "/schedules", element: <ScheduleListPage /> },
       { path: "/schedules/calendar", element: <ScheduleCalendarPage /> },
