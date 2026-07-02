@@ -12,16 +12,26 @@ const log = createLogger("task-repository");
 
 export function createTaskRepository(db: Database): TaskRepository {
   return {
-    async list(userId, projectId) {
+    async list(userId, options) {
+      const { projectId, limit, offset } = options ?? {};
       const conditions = [eq(task.userId, userId)];
       if (projectId) conditions.push(eq(task.projectId, projectId));
+      const where = and(...conditions);
 
       const rows = await db.query.task.findMany({
-        where: and(...conditions),
-        orderBy: (t, { desc }) => desc(t.updatedAt),
+        where,
+        // Pinned-first so pinned tasks never fall out of a limited sidebar window.
+        orderBy: (t, { desc }) => [desc(t.isPinned), desc(t.updatedAt)],
+        limit,
+        offset,
       });
 
-      return rows.map(toTask);
+      const [{ total }] = await db
+        .select({ total: sql<number>`count(*)::int` })
+        .from(task)
+        .where(where);
+
+      return { items: rows.map(toTask), total };
     },
 
     async get(userId, taskId) {

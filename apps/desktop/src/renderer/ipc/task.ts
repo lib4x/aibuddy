@@ -2,7 +2,7 @@ import type { TaskClient } from "@zapvol/app";
 
 export function createTaskClient(): TaskClient {
   return {
-    list: (projectId) => window.electron.invoke("task:list", projectId),
+    list: (options) => window.electron.invoke("task:list", options),
     get: (id) => window.electron.invoke("task:get", id),
     create: (data) => window.electron.invoke("task:create", data),
     update: (id, data) => window.electron.invoke("task:update", id, data),
