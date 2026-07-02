@@ -4,18 +4,12 @@ import { createApiKeySchema, updateApiKeySchema, validateApiKeySchema } from "@z
 import { createApiKeyService, createPlaintextKeyEncryption } from "@zapvol/backend";
 
 import { h } from "@/lib/h";
-import { createLogger } from "@/lib/logger";
 import type { AppEnv } from "@/lib/types";
 import { db } from "@/db";
 import { createApiKeyRepository } from "@/repositories/api-key-repository";
 
 const app = new Hono<AppEnv>();
-const apiKeyService = createApiKeyService(
-  createApiKeyRepository(db),
-  createPlaintextKeyEncryption(),
-  undefined,
-  createLogger("api-key"),
-);
+const apiKeyService = createApiKeyService(createApiKeyRepository(db), createPlaintextKeyEncryption());
 
 // GET /api/api-keys
 app.get(

@@ -5,7 +5,6 @@ import { z } from "zod";
 import { AppError, createApiKeyService, createModelService, createPlaintextKeyEncryption } from "@zapvol/backend";
 
 import { h } from "@/lib/h";
-import { createLogger } from "@/lib/logger";
 import { lookupOpenRouterModel } from "@/lib/openrouter";
 import type { AppEnv } from "@/lib/types";
 import { db } from "@/db";
@@ -16,7 +15,7 @@ import { createModelRepository } from "@/repositories/model-repository";
 
 const app = new Hono<AppEnv>();
 const apiKeyService = createApiKeyService(createApiKeyRepository(db), createPlaintextKeyEncryption());
-const modelService = createModelService(createModelRepository(db), apiKeyService, createLogger("model"));
+const modelService = createModelService(createModelRepository(db), apiKeyService);
 
 // GET /api/models
 app.get(

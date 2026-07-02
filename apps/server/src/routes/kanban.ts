@@ -31,11 +31,11 @@ const app = new Hono<AppEnv>();
 // - Sales: closed_won spawns onboarding agent task; closed_lost logs only
 // - HR: placed spawns placement-closeout agent task; declined logs only
 const hooksRegistry = createBoardHooksRegistry(log);
-const taskService = createTaskService(createTaskRepository(db), log);
+const taskService = createTaskService(createTaskRepository(db));
 registerSalesHooks(hooksRegistry, { log, taskService });
 registerHrHooks(hooksRegistry, { log, taskService });
 
-const kanbanService = createKanbanService(createKanbanRepository(db), log, hooksRegistry);
+const kanbanService = createKanbanService(createKanbanRepository(db), hooksRegistry);
 
 // ── Templates ──
 

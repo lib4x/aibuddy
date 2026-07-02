@@ -1,11 +1,12 @@
 import type { Agent, AgentDetail } from "@zapvol/common";
 
 import { AppError } from "../../app-error";
-import type { Logger } from "../../logger";
-import { noopLogger } from "../../logger";
+import { getLogger } from "../../logger";
 import type { AgentRepository } from "../../repositories/agent-repository";
 
-export function createAgentService(repo: AgentRepository, log: Logger = noopLogger) {
+const log = getLogger("agent-service");
+
+export function createAgentService(repo: AgentRepository) {
   async function get(idOrSlug: string): Promise<AgentDetail> {
     const row = await repo.get(idOrSlug);
     if (!row) throw AppError.notFound("Agent not found");

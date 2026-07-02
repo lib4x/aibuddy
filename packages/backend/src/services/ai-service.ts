@@ -2,8 +2,7 @@ import type { AITextAction, AITextCapabilityRef, AITextContextType } from "@zapv
 import { promptEvaluationSchema } from "@zapvol/common";
 
 import { aiGenerateText, aiStreamStructured, aiStreamText } from "../agent/ai";
-import type { Logger } from "../logger";
-import { noopLogger } from "../logger";
+import { getLogger } from "../logger";
 
 /** Capable model for complex tasks */
 const MODEL_CAPABLE = "anthropic/claude-sonnet-4.6";
@@ -390,7 +389,9 @@ function extractModelAndPrompt(params: AITextRequest) {
 // Service
 // ---------------------------------------------------------------------------
 
-export function createAIService(log: Logger = noopLogger) {
+const log = getLogger("ai-service");
+
+export function createAIService() {
   return {
     /** Non-streaming execution */
     async execute(params: AITextRequest): Promise<AITextResult> {

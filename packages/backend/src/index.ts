@@ -1,6 +1,6 @@
 // Core
 export { AppError } from "./app-error";
-export { noopLogger, type Logger } from "./logger";
+export { noopLogger, setLogger, getLogger, type Logger } from "./logger";
 
 // ── Repository interfaces ──
 
@@ -60,10 +60,7 @@ export type {
 export type { CompactionRepository } from "./repositories/compaction-repository";
 export type { TaskBudgetRepository, TaskBudgetWrite } from "./repositories/task-budget-repository";
 export type { CompactionJobRepository } from "./repositories/compaction-job-repository";
-export type {
-  ToolCompactionRepository,
-  StoredToolCompaction,
-} from "./repositories/tool-compaction-repository";
+export type { ToolCompactionRepository, StoredToolCompaction } from "./repositories/tool-compaction-repository";
 export { createToolCompactor } from "./agent/compaction/tool-compactor";
 export type { ToolCompactor } from "./agent/compaction/tool-compactor";
 export type { PreferenceRepository } from "./repositories/preference-repository";

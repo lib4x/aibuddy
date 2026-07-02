@@ -24,7 +24,7 @@ import { createApiKeyRepository } from "@/repositories/api-key-repository";
 import { createTaskRepository } from "@/repositories/task-repository";
 
 const log = createLogger("job:memory");
-const taskService = createTaskService(createTaskRepository(db), log);
+const taskService = createTaskService(createTaskRepository(db));
 
 /** Derived from the single source of truth in `@zapvol/backend`'s `JobPayloadMap`. */
 export type MemoryExtractPayload = JobPayloadMap["memory.extract"];

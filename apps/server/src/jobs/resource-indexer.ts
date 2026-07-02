@@ -18,7 +18,7 @@ import { createTaskRepository } from "@/repositories/task-repository";
 import { indexSearchResources } from "@/services/resource-extractor";
 
 const log = createLogger("job:resource");
-const taskService = createTaskService(createTaskRepository(db), log);
+const taskService = createTaskService(createTaskRepository(db));
 const resourceRepo = createResourceRepository(db);
 
 /** Derived from the single source of truth in `@zapvol/backend`'s `JobPayloadMap`. */

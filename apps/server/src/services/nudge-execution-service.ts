@@ -74,7 +74,7 @@ export function createNudgeExecutionService(deps: NudgeExecutionDeps, opts: Nudg
   const historyLimit = opts.historyMessageLimit ?? DEFAULT_HISTORY_LIMIT;
 
   const chatRepo = createChatRepository(db);
-  const agentService = createAgentService(createAgentRepository(db), log);
+  const agentService = createAgentService(createAgentRepository(db));
   const nudgeRunRepo = createChatNudgeRunRepository(db);
 
   async function fire(conversationId: string): Promise<void> {

@@ -4,7 +4,6 @@ import { err, ok } from "@zapvol/common";
 import { createAttachmentService } from "@zapvol/backend";
 
 import { verifyJwt } from "@/lib/auth-jwt";
-import { createLogger } from "@/lib/logger";
 import type { AppEnv } from "@/lib/types";
 import { db } from "@/db";
 import { uploadStaging } from "@/infra/upload-staging";
@@ -12,7 +11,7 @@ import { requireAuth } from "@/middleware/auth";
 import { createUploadRepository } from "@/repositories/upload-repository";
 
 const app = new Hono<AppEnv>();
-const attachmentService = createAttachmentService(createUploadRepository(db), uploadStaging, createLogger("attachment"));
+const attachmentService = createAttachmentService(createUploadRepository(db), uploadStaging);
 
 // POST /api/attachments — stage a task/chat attachment (auth required).
 // Bytes go to the per-user staging dir; `seedUploadsIntoSandbox` materializes them

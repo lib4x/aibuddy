@@ -1,11 +1,12 @@
 import type { UserProfile, UserSearchResult } from "@zapvol/common";
 
 import { AppError } from "../app-error";
-import type { Logger } from "../logger";
-import { noopLogger } from "../logger";
+import { getLogger } from "../logger";
 import type { UserRepository } from "../repositories/user-repository";
 
-export function createUserService(repo: UserRepository, log: Logger = noopLogger) {
+const log = getLogger("user-service");
+
+export function createUserService(repo: UserRepository) {
   return {
     async getProfile(userId: string): Promise<UserProfile> {
       const profile = await repo.getProfile(userId);

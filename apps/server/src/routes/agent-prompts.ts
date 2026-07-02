@@ -4,13 +4,12 @@ import { createAgentPromptSchema, publishAgentPromptSchema, updateAgentPromptSch
 import { createAgentPromptService } from "@zapvol/backend";
 
 import { h } from "@/lib/h";
-import { createLogger } from "@/lib/logger";
 import type { AppEnv } from "@/lib/types";
 import { db } from "@/db";
 import { createAgentPromptRepository } from "@/repositories/agent-prompt-repository";
 
 const app = new Hono<AppEnv>();
-const promptService = createAgentPromptService(createAgentPromptRepository(db), createLogger("agent-prompt"));
+const promptService = createAgentPromptService(createAgentPromptRepository(db));
 
 // GET /api/agents/:agentId/prompts — list all prompt versions
 app.get(

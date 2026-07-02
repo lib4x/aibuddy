@@ -1,10 +1,11 @@
 import type { ModelTier } from "@zapvol/common";
 
-import type { Logger } from "../logger";
-import { noopLogger } from "../logger";
+import { getLogger } from "../logger";
 import type { CreditBalance, CreditRepository, LedgerEntry, Subscription } from "../repositories/credit-repository";
 
-export function createCreditService(repo: CreditRepository, log: Logger = noopLogger) {
+const log = getLogger("credit-service");
+
+export function createCreditService(repo: CreditRepository) {
   return {
     async getBalance(userId: string): Promise<CreditBalance> {
       return repo.getBalance(userId);

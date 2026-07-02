@@ -3,8 +3,7 @@ import { isTierAccessible } from "@zapvol/common";
 
 import type { ProviderKey } from "../agent/model";
 import { AppError } from "../app-error";
-import type { Logger } from "../logger";
-import { noopLogger } from "../logger";
+import { getLogger } from "../logger";
 import type { ModelRepository } from "../repositories/model-repository";
 import type { ApiKeyService } from "./api-key-service";
 
@@ -17,7 +16,9 @@ export interface ResolvedModel {
   providerKey?: ProviderKey;
 }
 
-export function createModelService(repo: ModelRepository, apiKeyService: ApiKeyService, log: Logger = noopLogger) {
+const log = getLogger("model-service");
+
+export function createModelService(repo: ModelRepository, apiKeyService: ApiKeyService) {
   return {
     async list(): Promise<Model[]> {
       return repo.list();

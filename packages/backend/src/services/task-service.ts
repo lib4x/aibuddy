@@ -23,8 +23,7 @@ import type {
 import type { StepUsageData, SubagentExecution } from "../agent";
 import { AppError } from "../app-error";
 import { createSandbox } from "../infra/sandbox";
-import type { Logger } from "../logger";
-import { noopLogger } from "../logger";
+import { getLogger } from "../logger";
 import type { TaskRepository } from "../repositories/task-repository";
 import { mergeUsage, splitAssistantMetadata } from "../utils/message-utils";
 
@@ -74,7 +73,9 @@ function pickPersistableUserParts(parts: readonly ZapvolMessagePart[]): ZapvolMe
   return picked as ZapvolMessagePart[];
 }
 
-export function createTaskService(repo: TaskRepository, log: Logger = noopLogger) {
+const log = getLogger("task-service");
+
+export function createTaskService(repo: TaskRepository) {
   async function assertOwnership(userId: string, taskId: string): Promise<TaskDetail> {
     const row = await repo.get(userId, taskId);
     if (!row) throw AppError.notFound("Task not found");

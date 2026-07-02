@@ -11,8 +11,7 @@ import {
 
 import { skillRegistry, type SkillMetadata } from "../agent/skill";
 import { AppError } from "../app-error";
-import type { Logger } from "../logger";
-import { noopLogger } from "../logger";
+import { getLogger } from "../logger";
 import type { SkillEnabledRecord, SkillRepository } from "../repositories/skill-repository";
 
 /**
@@ -29,7 +28,9 @@ import type { SkillEnabledRecord, SkillRepository } from "../repositories/skill-
  * API surface is userId-centric (the UI thinks "my skills"), but internally
  * dispatches to the right `SkillScope` for storage reads via `scopeOf`.
  */
-export function createSkillService(repo: SkillRepository, log: Logger = noopLogger) {
+const log = getLogger("skill-service");
+
+export function createSkillService(repo: SkillRepository) {
   function scopeOf(userId: string, source: SkillSource): SkillScope {
     return source === "system" ? { kind: "system" } : { kind: "user", userId };
   }

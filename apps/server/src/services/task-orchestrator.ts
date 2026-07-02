@@ -149,26 +149,20 @@ export function createTaskOrchestrator(db: Database, jobQueue: JobQueue) {
   let waitAndResumeFactory: WaitAndResumeFactory | null = null;
 
   const taskRepo = createTaskRepository(db);
-  const taskService = createTaskService(taskRepo, log);
-  const titleService = createTitleService(taskRepo, log);
+  const taskService = createTaskService(taskRepo);
+  const titleService = createTitleService(taskRepo);
   const preferenceService = createPreferenceService(createPreferenceRepository(db));
-  const creditService = createCreditService(createCreditRepository(db), log);
-  const agentService = createAgentService(createAgentRepository(db), log);
+  const creditService = createCreditService(createCreditRepository(db));
+  const agentService = createAgentService(createAgentRepository(db));
   const apiKeyService = createApiKeyService(createApiKeyRepository(db), createPlaintextKeyEncryption());
-  const kanbanService = createKanbanService(createKanbanRepository(db), log);
-  const modelService = createModelService(createModelRepository(db), apiKeyService, log);
-  const mcpService = createMcpService(
-    createMcpRepository(db),
-    createServerOAuthTokenRefresher(),
-    injectCredentials,
-    log,
-  );
+  const kanbanService = createKanbanService(createKanbanRepository(db));
+  const modelService = createModelService(createModelRepository(db), apiKeyService);
+  const mcpService = createMcpService(createMcpRepository(db), createServerOAuthTokenRefresher(), injectCredentials);
   const resourceRepo = createResourceRepository(db);
   const agentConfigService = createAgentConfigService(
     modelService,
     agentService,
     createServerMcpToolProvider(mcpService),
-    log,
   );
 
   // ── Private helpers ──

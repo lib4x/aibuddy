@@ -2,8 +2,7 @@ import type { ApiKeyInfo } from "@zapvol/common";
 
 import { AppError } from "../app-error";
 import type { KeyEncryption } from "../infra/key-encryption";
-import type { Logger } from "../logger";
-import { noopLogger } from "../logger";
+import { getLogger } from "../logger";
 import type { ApiKeyRepository, ApiKeyRow } from "../repositories/api-key-repository";
 
 export interface ApiKeyValidateInput {
@@ -30,12 +29,9 @@ function toApiKeyInfo(row: ApiKeyRow, maskedKey: string): ApiKeyInfo {
   };
 }
 
-export function createApiKeyService(
-  repo: ApiKeyRepository,
-  encryption: KeyEncryption,
-  validator?: ApiKeyValidator,
-  log: Logger = noopLogger,
-) {
+const log = getLogger("api-key-service");
+
+export function createApiKeyService(repo: ApiKeyRepository, encryption: KeyEncryption, validator?: ApiKeyValidator) {
   return {
     async list(userId: string): Promise<ApiKeyInfo[]> {
       const rows = await repo.list(userId);

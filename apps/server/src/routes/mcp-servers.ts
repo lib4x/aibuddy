@@ -13,7 +13,6 @@ import { AppError, createMcpService } from "@zapvol/backend";
 
 import { h } from "@/lib/h";
 import { injectCredentials } from "@/lib/inject-credentials";
-import { createLogger } from "@/lib/logger";
 import { mcpClientManager } from "@/lib/mcp-client-manager";
 import type { AppEnv } from "@/lib/types";
 import { db } from "@/db";
@@ -21,12 +20,7 @@ import { createServerOAuthTokenRefresher } from "@/infra/server-oauth-refresher"
 import { createMcpRepository } from "@/repositories/mcp-repository";
 
 const app = new Hono<AppEnv>();
-const mcpService = createMcpService(
-  createMcpRepository(db),
-  createServerOAuthTokenRefresher(),
-  injectCredentials,
-  createLogger("mcp"),
-);
+const mcpService = createMcpService(createMcpRepository(db), createServerOAuthTokenRefresher(), injectCredentials);
 
 // GET /api/mcp-servers
 app.get(

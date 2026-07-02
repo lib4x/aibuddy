@@ -11,6 +11,7 @@ import { Worker, type Job } from "bullmq";
 import type Redis from "ioredis";
 
 import { createLogger } from "@/lib/logger";
+import { RequestContext } from "@/lib/request-context";
 import type { NudgeExecutionService } from "@/services/nudge-execution-service";
 
 const log = createLogger("nudge-fire-runner");
@@ -29,7 +30,9 @@ export function startNudgeFireRunner(connection: Redis, service: NudgeExecutionS
         log.warn("nudge.unknown_job", { name: job.name });
         return;
       }
-      await service.fire(job.data.conversationId);
+      await RequestContext.run({ traceId: RequestContext.newTraceId(), scope: "nudge" }, () =>
+        service.fire(job.data.conversationId),
+      );
     },
     { connection, concurrency: 2 },
   );

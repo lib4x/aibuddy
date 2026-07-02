@@ -19,10 +19,11 @@ import {
 } from "@zapvol/common";
 
 import { AppError } from "../app-error";
-import type { Logger } from "../logger";
-import { noopLogger } from "../logger";
+import { getLogger } from "../logger";
 import type { CardPositionUpdate, KanbanRepository, UpdateBoardPatch } from "../repositories/kanban-repository";
 import type { BoardHooksRegistry } from "./kanban-hooks";
+
+const log = getLogger("kanban-service");
 
 /**
  * Orchestrates kanban CRUD on top of a `KanbanRepository`.
@@ -49,12 +50,8 @@ function sameFields(a: FieldDef[], b: FieldDef[]): boolean {
   return JSON.stringify(a) === JSON.stringify(b);
 }
 
-export function createKanbanService(
-  repo: KanbanRepository,
-  log: Logger = noopLogger,
-  hooksRegistry?: BoardHooksRegistry,
-) {
-  // ── Closure helpers (need repo / log) ──
+export function createKanbanService(repo: KanbanRepository, hooksRegistry?: BoardHooksRegistry) {
+  // ── Closure helpers (need repo) ──
 
   async function loadBoardOwnedBy(userId: string, boardId: string): Promise<KanbanBoard> {
     const board = await repo.getBoard(boardId);

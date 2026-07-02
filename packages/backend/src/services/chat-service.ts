@@ -3,8 +3,7 @@ import { CHAT_ADMIN_ROLES } from "@zapvol/common";
 
 import { AppError } from "../app-error";
 import type { NudgeScheduler } from "../infra/nudge-scheduler";
-import type { Logger } from "../logger";
-import { noopLogger } from "../logger";
+import { getLogger } from "../logger";
 import type {
   AddMemberInput,
   ChannelMember,
@@ -37,7 +36,9 @@ export interface ChatServiceOptions {
   nudgeScheduler?: NudgeScheduler | null;
 }
 
-export function createChatService(repo: ChatRepository, log: Logger = noopLogger, opts: ChatServiceOptions = {}) {
+const log = getLogger("chat-service");
+
+export function createChatService(repo: ChatRepository, opts: ChatServiceOptions = {}) {
   const nudgeScheduler = opts.nudgeScheduler ?? null;
 
   /**

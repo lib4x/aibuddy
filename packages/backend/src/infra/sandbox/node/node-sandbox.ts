@@ -28,11 +28,11 @@ import type {
   WriteFileResult,
 } from "@zapvol/common";
 
-import { noopLogger, type Logger } from "../../../logger";
+import { getLogger } from "../../../logger";
 import type { ISandbox, SandboxSummary, SandboxType } from "../interfaces";
 import { getNodeSkillsDir, getNodeWorkspace } from "../sandbox-utils";
 
-const log: Logger = noopLogger; // TODO: inject via constructor
+const log = getLogger("node-sandbox");
 
 const isWin = process.platform === "win32";
 

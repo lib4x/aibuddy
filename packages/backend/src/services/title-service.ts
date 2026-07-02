@@ -2,11 +2,12 @@ import { generateText } from "ai";
 
 import { createModel } from "../agent/model";
 import { TITLE_INSTRUCTIONS } from "../agent/prompts/title-instructions";
-import type { Logger } from "../logger";
-import { noopLogger } from "../logger";
+import { getLogger } from "../logger";
 import type { TaskRepository } from "../repositories/task-repository";
 
-export function createTitleService(repo: TaskRepository, log: Logger = noopLogger) {
+const log = getLogger("title-service");
+
+export function createTitleService(repo: TaskRepository) {
   return {
     /**
      * Generate a title for a task from the user's first message.
