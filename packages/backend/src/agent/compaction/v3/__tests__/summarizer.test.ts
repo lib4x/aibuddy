@@ -22,7 +22,7 @@ const pm = (role: "user" | "assistant", text: string, by: PartMessage["address"]
   address: by === "tool" ? { by: "tool", toolCallId: "tc_1" } : { by: "content", hash: "h" },
   role,
   turnId: "a1",
-  tokens: 100,
+  tokens: Math.ceil(text.length / 4), // ~estimateTokens for text — matches how reconstruct stamps .tokens
   part: textPart(text),
 });
 

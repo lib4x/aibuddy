@@ -70,7 +70,7 @@ function renderCovered(covered: PartMessage[]): string {
 function priorSummaryOverBudget(covered: PartMessage[]): boolean {
   const head = covered[0]?.part as { type?: string; text?: string } | undefined;
   if (head?.type !== "text" || typeof head.text !== "string" || !head.text.startsWith(TASK_CONTEXT_HEADER)) return false;
-  return estimateTokens(covered[0].part) > SUMMARY_BUDGET_TOKENS;
+  return covered[0].tokens > SUMMARY_BUDGET_TOKENS; // .tokens already estimated at reconstruct/restore
 }
 
 /** Build the per-call user prompt: the temporal anchor value + the covered content + optional Σ-cap. */

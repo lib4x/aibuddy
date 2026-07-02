@@ -115,13 +115,17 @@ export interface SnapshotStoreOptions {
 export function createSnapshotStore(opts: SnapshotStoreOptions): SnapshotStore {
   const { taskId, repo } = opts;
   const cache = new Map<string, SnapshotEntry>();
+  let loaded = false; // load ONCE per store (= per turn/engine); write-through keeps the cache current
 
   return {
     async load() {
-      if (!repo) return; // in-memory: nothing to warm from
+      // Idempotent: the store is the sole writer within a turn, so re-reading the repo on every
+      // step's compact() is wasted I/O — warm once, then rely on the write-through cache.
+      if (loaded || !repo) return; // in-memory: nothing to warm from
       const rows = await repo.list(taskId);
       cache.clear();
       for (const { key, entry } of rows) cache.set(key, entry);
+      loaded = true;
     },
 
     get(key) {
