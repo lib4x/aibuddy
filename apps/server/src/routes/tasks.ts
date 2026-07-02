@@ -54,7 +54,7 @@ export const taskOrchestrator = createTaskOrchestrator(db, jobQueue);
 app.get(
   "/",
   h({ auth: true, query: taskListQuerySchema }, async ({ user, validQuery }) => {
-    return taskService.list(user.id, validQuery.projectId);
+    return taskService.list(user.id, validQuery);
   }),
 );
 

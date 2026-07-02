@@ -94,6 +94,8 @@ export const taskMessagesQuerySchema = z.object({
 
 export const taskListQuerySchema = z.object({
   projectId: z.uuid().optional(),
+  limit: z.coerce.number().int().min(1).max(100).optional(),
+  offset: z.coerce.number().int().min(0).optional(),
 });
 
 /** Body for PATCH /api/tasks/:id/messages/:messageId/feedback — set or clear

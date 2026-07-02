@@ -1,4 +1,3 @@
-import { useMemo } from "react";
 import type { LucideIcon } from "lucide-react";
 import { Boxes, CalendarClock, CalendarDays, ChevronRight, LayoutDashboard, SquarePlus, Users } from "lucide-react";
 import { useTranslation } from "react-i18next";
@@ -12,7 +11,7 @@ import {
   SidebarSeparator,
 } from "@/components/ui/sidebar";
 import { useRouter } from "@/context/router-context";
-import { useTaskList } from "@/hooks/queries/use-task";
+import { useSidebarTasks } from "@/hooks/queries/use-task";
 import { TaskList } from "@/pages/task/components/task-list";
 
 import type { DrillModule } from "./nav-sidebar";
@@ -44,10 +43,7 @@ const ROOT_ITEMS: RootItem[] = [
 export function NavRoot({ onDrill }: { onDrill: (module: DrillModule, href: string) => void }) {
   const { t } = useTranslation("menu");
   const { pathname, Link } = useRouter();
-  const { data: tasks = [], isLoading } = useTaskList();
-
-  const pinnedTasks = useMemo(() => tasks.filter((task) => task.isPinned), [tasks]);
-  const otherTasks = useMemo(() => tasks.filter((task) => !task.isPinned), [tasks]);
+  const { tasks, pinnedTasks, otherTasks, hasMore, isLoading } = useSidebarTasks();
 
   return (
     <div className="bg-sidebar text-sidebar-foreground flex h-full flex-col overflow-hidden">
@@ -91,7 +87,13 @@ export function NavRoot({ onDrill }: { onDrill: (module: DrillModule, href: stri
 
       {/* Only the task list scrolls. */}
       <SidebarContent className="gap-0">
-        <TaskList pinnedTasks={pinnedTasks} otherTasks={otherTasks} allTasks={tasks} isLoading={isLoading} />
+        <TaskList
+          pinnedTasks={pinnedTasks}
+          otherTasks={otherTasks}
+          allTasks={tasks}
+          hasMore={hasMore}
+          isLoading={isLoading}
+        />
       </SidebarContent>
     </div>
   );

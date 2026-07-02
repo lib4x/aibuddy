@@ -67,7 +67,10 @@ function SelectContent({
           // Width strictly equals the trigger — design constraint. Use `w-` not
           // `min-w-` so long item content truncates inside the dropdown rather
           // than expanding the popover beyond the trigger's visual footprint.
-          matchTriggerWidth && "w-[var(--radix-select-trigger-width)]",
+          // `min-w-0` cancels the base `min-w-[8rem]`, which would otherwise
+          // floor the dropdown at 8rem and leave a narrow trigger (e.g. the
+          // `w-20` page-size box) misaligned/wider than its trigger.
+          matchTriggerWidth && "w-[var(--radix-select-trigger-width)] min-w-0",
           className,
         )}
         position={position}

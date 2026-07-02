@@ -4,8 +4,9 @@ import type {
   CreateTaskInput,
   MessageData,
   MessageFeedback,
-  Task,
   TaskDetail,
+  TaskListPage,
+  TaskListQuery,
   TaskStreamStatus,
   UpdateTaskInput,
 } from "@zapvol/common";
@@ -16,7 +17,7 @@ export interface TaskMessagesResult {
 }
 
 export interface TaskClient {
-  list(projectId?: string): Promise<Task[]>;
+  list(options?: TaskListQuery): Promise<TaskListPage>;
   get(id: string): Promise<TaskDetail>;
   create(data: CreateTaskInput): Promise<CreateTaskData>;
   update(id: string, data: UpdateTaskInput): Promise<TaskDetail>;

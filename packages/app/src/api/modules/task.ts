@@ -4,8 +4,9 @@ import type {
   CreateTaskInput,
   MessageData,
   MessageFeedback,
-  Task,
   TaskDetail,
+  TaskListPage,
+  TaskListQuery,
   TaskStreamStatus,
   UpdateTaskInput,
 } from "@zapvol/common";
@@ -15,9 +16,13 @@ import type { RequestFn } from "../request";
 
 export function createTaskModule(request: RequestFn) {
   return {
-    list: (projectId?: string) => {
-      const query = projectId ? `?projectId=${projectId}` : "";
-      return request<Task[]>(`/api/tasks${query}`);
+    list: (options?: TaskListQuery) => {
+      const params = new URLSearchParams();
+      if (options?.projectId) params.set("projectId", options.projectId);
+      if (options?.limit != null) params.set("limit", String(options.limit));
+      if (options?.offset != null) params.set("offset", String(options.offset));
+      const query = params.toString() ? `?${params}` : "";
+      return request<TaskListPage>(`/api/tasks${query}`);
     },
 
     get: (id: string) => request<TaskDetail>(`/api/tasks/${id}`),
