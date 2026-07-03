@@ -9,6 +9,8 @@ import {
   type ToolSet,
 } from "ai";
 
+import { TOOL_NAME_EXECUTE, TOOL_NAME_TASK } from "@zapvol/common";
+
 import type { Logger } from "../logger";
 import { estimateToolsTokens } from "../utils/token-utils";
 import {
@@ -31,6 +33,11 @@ import { type AgentLoopParams, type StepUsageData } from "./types";
 /** 默认超时值——业务层未指定时兜底 */
 const DEFAULT_CHUNK_TIMEOUT_MS = 120_000;
 const DEFAULT_STEP_TIMEOUT_MS = 300_000;
+/** 单个工具 execute() 的墙钟耗时上限(v7 `toolMs`)——从工具开始跑算起,不含模型生成。
+ *  给无自管超时的工具(filesystem / 搜索 / mcp)兜底:卡死时比 stepMs 提前失败、让模型
+ *  更快拿到 tool-error。注意是协作式 —— SDK 把它变成 AbortSignal.timeout 传给工具,
+ *  工具需自己响应 abortSignal 才真停(shell / fetch / browser 都 honors)。execute / task 例外见下。 */
+const DEFAULT_TOOL_TIMEOUT_MS = 120_000;
 
 /**
  * 跨 prepareStep / onStepEnd 共享的本步 telemetry scratch。
@@ -297,18 +304,18 @@ async function buildCompactionSetup(
     snapshotRepo: context.toolDeps.snapshotRepo,
   });
 
-  log.info("compaction.budget_inputs_measured", {
+  log.info("compaction.budget_measured", {
     taskId: context.taskId,
     instructionsTokens,
     toolsTokens,
     contextWindow: config.contextWindow,
   });
 
-  // 选定压缩引擎(rolling 默认 / segmented 实验,按 deps.compactionEngine),loop 只认接口。
+  // 选定压缩引擎(rolling 默认 / v3 opt-in,按 deps.compactionEngine),loop 只认接口。
   const compactionEngine = createCompactionEngine(compactionDeps);
 
   // Turn 起手消息准备 —— prefix:[user: Task Context] + [raw 窗口] + [tail]
-  // (rolling 渲染一条累计摘要,segmented 渲染逐轮摘要窗口 + dropped-index)。
+  // (rolling 渲染一条累计摘要,v3 渲染 unified-checkpoint + restore 后的 working-set)。
   const { modelMessages } = await compactionEngine.buildTurnInput(messages);
 
   log.info("stream.messages_prepared", {
@@ -459,6 +466,11 @@ export async function runAgentLoop(params: AgentLoopParams): Promise<AgentLoopRe
 
   const stepUsages: StepUsageData[] = [];
 
+  // stepMs 不是工具粒度:它约束「模型生成 + 该步内所有工具执行」的总耗时(其 abort 也会
+  // 传进在跑的工具)。下面 execute / task 的 per-tool 值复用它 —— 语义是「不给这两个长时
+  // 工具叠加比步预算更紧的工具级上限」,而非"它们的工具执行时间是 stepMs"。
+  const stepTimeoutMs = control?.timeout?.stepMs ?? DEFAULT_STEP_TIMEOUT_MS;
+
   // 5. 启动 agent stream(modelMessages 已是 Rn 末状态 ≡ 继承 + 新 tail)
   const agentStream = await agent.stream({
     messages: setup.modelMessages,
@@ -469,7 +481,16 @@ export async function runAgentLoop(params: AgentLoopParams): Promise<AgentLoopRe
     onToolExecutionEnd: createOnToolExecutionEnd(setup.compactionDeps, setup.toolCompactor, control?.abortSignal),
     timeout: {
       chunkMs: control?.timeout?.chunkMs ?? DEFAULT_CHUNK_TIMEOUT_MS,
-      stepMs: control?.timeout?.stepMs ?? DEFAULT_STEP_TIMEOUT_MS,
+      stepMs: stepTimeoutMs,
+      toolMs: control?.timeout?.toolMs ?? DEFAULT_TOOL_TIMEOUT_MS,
+      // per-tool 覆盖(`{toolName}Ms`):execute(shell 自管 240s+grace)与 task(嵌套 subagent
+      // loop 常达数分钟)是长时工具,不应被 toolMs 全局默认夹断。设成 stepTimeoutMs 即"回落到
+      // 步级约束、不叠更紧的工具级上限"(它们本就已受 stepMs 罩着)。想让 subagent 跑超过
+      // stepMs,得连 stepMs 一起抬 —— 单抬 taskMs 无效,整步会先被 stepMs abort。
+      tools: {
+        [`${TOOL_NAME_EXECUTE}Ms`]: stepTimeoutMs,
+        [`${TOOL_NAME_TASK}Ms`]: stepTimeoutMs,
+      },
     },
   });
 

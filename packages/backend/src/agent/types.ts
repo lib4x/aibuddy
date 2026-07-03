@@ -47,8 +47,13 @@ export interface AgentTurnInput {
 /** 可选的执行控制旋钮 —— 全部 optional;调用方按需传。 */
 export interface AgentRunControl {
   abortSignal?: AbortSignal;
-  /** 流超时;不传则用模块级默认(120s chunk / 300s step)。 */
-  timeout?: { chunkMs?: number; stepMs?: number };
+  /**
+   * 流超时;不传则用模块级默认(120s chunk / 300s step / 120s tool)。
+   * `toolMs` 是单个工具执行的默认兜底(v7 新增),给无自管超时的工具用(filesystem /
+   * 搜索 / mcp)。execute(shell)与 task(subagent)在 agent-loop 内被固定豁免到 stepMs,
+   * 不受此值影响 —— 详见 agent-loop 的 timeout.tools。
+   */
+  timeout?: { chunkMs?: number; stepMs?: number; toolMs?: number };
   /**
    * 可选的每步前副作用 hook —— 在 compaction 的 prepareStep 之前调用,无参数无返回。
    *
@@ -220,7 +225,7 @@ export interface AgentRunConfig {
    * from `userId` in the job payload. Consumed via `createCompactionModelFactory`.
    */
   compactionUserKeys?: Record<string, ProviderKey>;
-  /** Which compaction engine to use. Default `rolling`; benchmark sets `segmented`. */
+  /** Which compaction engine to use. Default `rolling`; opt-in sets `v3`. */
   compactionEngine?: CompactionEngineKind;
   /**
    * 思考模式档位。默认 `"none"`(关)—— 否则新 Claude 会 adaptive thinking、产出 reasoning part,
