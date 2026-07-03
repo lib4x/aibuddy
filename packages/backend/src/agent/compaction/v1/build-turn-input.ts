@@ -1,6 +1,7 @@
 /**
- * Rolling-summary prefix builder — the `v1/` engine (directory name is legacy;
- * contents are the rolling engine). The turn-start read path; produces:
+ * Rolling-summary prefix builder — the `turn` engine's turn-start read path (dir `v1/` is a
+ * legacy codename; "rolling summary" here is the summarization mechanism, not the engine kind).
+ * Produces:
  *
  *   [user: Task Context — rendered rolling summary]
  *   [raw window — every completed turn AFTER the rolling anchor, verbatim]

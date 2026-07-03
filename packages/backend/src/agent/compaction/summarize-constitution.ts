@@ -22,7 +22,7 @@ import { formatTranscript } from "./utils/transcript";
 /**
  * Σ-cap: once the rolling summary passes this token budget, summarization is told to actively
  * compress (not just append) — the deterministic trigger that ACTIVATES the demotion ladder
- * (`SUMMARY_OVER_BUDGET_NOTE`). Also the per-turn "memory tax" (Task Context re-read every turn), so
+ * (`SUMMARY_OVER_BUDGET_NOTE`). Also, the per-turn "memory tax" (Task Context re-read every turn), so
  * a lower cap directly lowers recurring cost on long tasks. 2500 engages demotion on realistically
  * long tasks while leaving short/normal ones untouched.
  */

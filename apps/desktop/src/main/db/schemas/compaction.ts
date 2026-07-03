@@ -7,11 +7,10 @@ import { index, integer, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqli
 // timestamps as INTEGER; `payload` is a JSON-encoded RollingSummaryPayload.
 // One row per summarization; latest = current.
 //
-// INVARIANT — one taskId, one engine for life. Rows carry NO engine marker; the
-// active engine's read strategy decides a row's meaning (rolling reads ONE
-// cumulative row; segmented reads a WINDOW of per-turn rows). NEVER switch a
-// task's engine mid-life — the new read path silently misreads the old rows.
-// See the PG schema comment for the full rationale.
+// INVARIANT — one taskId, one engine for life. This table is the ROLLING engine's
+// store (v3 keeps its checkpoints in `task_compaction_snapshot`); switching a task's
+// engine mid-life would orphan its history. See the PG schema comment for the full
+// rationale.
 // ============================================================================
 
 export const taskCompaction = sqliteTable(

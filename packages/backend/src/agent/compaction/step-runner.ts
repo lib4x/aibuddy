@@ -85,7 +85,6 @@ async function compactStep(
   // CJK-aware char heuristic, re-measuring after each leg so the second leg sees the
   // true post-swap count.
   const ui = toUIMessages(allMessages);
-  //
   const result = await evictToBudget(ui, {
     swapTarget: stop,
     redline: trigger,
@@ -93,7 +92,7 @@ async function compactStep(
     deps,
   });
   if (result.swappedCount > 0) {
-    log.info("compaction.applied_stored", {
+    log.info("compaction.stored_applied", {
       taskId: deps.taskId,
       appliedCount: result.swappedCount,
       estTokensAfter: result.tokensAfter,

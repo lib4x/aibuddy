@@ -18,8 +18,8 @@
  *   - runCompactionJob            turn 末 background summarize job 入口(see v1/turn-job.ts)
  */
 
-// rolling 引擎位于 ./v1/(目录名为历史遗留,内容已是 rolling);此 barrel 聚合再导出。
-// 共享层(types / config 等)留在 compaction/ 顶层。
+// 默认 `turn` 引擎位于 ./v1/(目录名 v1 为历史代号;其摘要机制是 rolling summary);opt-in `part`
+// 引擎在 ./v3/。此 barrel 聚合再导出;共享层(types / config 等)留在 compaction/ 顶层。
 
 // 压缩引擎策略接口 + 选择器 —— agent loop 只认这个,不直接碰 v1/v2 具体函数。
 export { createCompactionEngine } from "./engine";

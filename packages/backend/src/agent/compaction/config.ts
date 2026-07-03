@@ -11,9 +11,9 @@
 //
 // trigger / stop 都是 wEff 的比例(见下),模块加载时读一次,改值需重启。生产用默认值;本地要在
 // 短会话上走通 step 压缩,把两个比例调小即可(比例随真实窗口缩放,不再假造窗口,永不钳 0)。
-//   COMPACTION_TRIGGER_RATIO          到 wEff 的多少比例开始压缩(默认 0.65)
-//   COMPACTION_STOP_RATIO             压到 wEff 的多少比例停(默认 0.5,须 < trigger)
-//   COMPACTION_TEST_PRECOMPACT_TOKENS 单工具 precompact 阈值
+//   COMPACTION_TRIGGER_RATIO     到 wEff 的多少比例开始压缩(默认 0.65)
+//   COMPACTION_STOP_RATIO        压到 wEff 的多少比例停(默认 0.5,须 < trigger)
+//   COMPACTION_PRECOMPACT_TOKENS 单工具 precompact 阈值(默认 2500)
 // 本地示例:TRIGGER_RATIO=0.05 STOP_RATIO=0.02 PRECOMPACT_TOKENS=300 → 普通会话即可触发全链路。
 
 /** 读一个非负整数 env 覆盖;未设 / 非法 → undefined(走默认)。 */
@@ -102,11 +102,11 @@ export const TOOL_TRUNCATE_BUDGET = 250;
  * 工具预压缩触发阈值(tokens)—— onToolCallFinish 钩子:工具完成即 `estimateTokens({input,output})`,超过
  * 就用便宜模型 compact 写 durable store,下一步 runner 读回,不占关键路径。
  * 偏低烧便宜模型、偏高关键路径仍可能跑 compact;2500 ≈ 10k chars JSON,盖大文件 read / 长页 extract,
- * 滤普通 click/type(< 500)。本地可经 `COMPACTION_TEST_PRECOMPACT_TOKENS` 调低。
+ * 滤普通 click/type(< 500)。可经 `COMPACTION_PRECOMPACT_TOKENS` 覆盖(本地调低)。
  */
 export const TOOL_PRECOMPACT_THRESHOLD_DEFAULT = 2500;
 export const TOOL_PRECOMPACT_THRESHOLD =
-  readCompactionEnvOverride("COMPACTION_TEST_PRECOMPACT_TOKENS") ?? TOOL_PRECOMPACT_THRESHOLD_DEFAULT;
+  readCompactionEnvOverride("COMPACTION_PRECOMPACT_TOKENS") ?? TOOL_PRECOMPACT_THRESHOLD_DEFAULT;
 
 // ============================================================================
 // 尾部用户输入体检(offload-user-input — buildTurnInput 预检)

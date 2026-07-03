@@ -106,7 +106,7 @@ export interface Task {
   /** Compaction engine the task is bound to — captured at create, then immutable.
    *  The read path (`buildTurnInput`) and write path (fold) must always agree on
    *  the engine, so it can't change across a task's turns. Null ⇒ default
-   *  (`rolling`). See {@link CompactionEngineKind}. */
+   *  (`turn`). See {@link CompactionEngineKind}. */
   compactionEngine?: CompactionEngineKind | null;
 }
 
@@ -209,7 +209,7 @@ export interface TaskDetail {
   /** Compaction engine the task is bound to — captured at create, then immutable.
    *  Drives which compaction engine the run-time read/write paths use; read and
    *  write must agree, so it can't change across turns (desktop reads it here,
-   *  server via TaskExecutionData). Null ⇒ default (`rolling`). See
+   *  server via TaskExecutionData). Null ⇒ default (`turn`). See
    *  {@link CompactionEngineKind}. */
   compactionEngine?: CompactionEngineKind | null;
   /** Terminal verdict written when the task lands in an inactive state

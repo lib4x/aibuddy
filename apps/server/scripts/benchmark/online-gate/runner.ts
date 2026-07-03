@@ -57,7 +57,7 @@ export const TIER = {
   toolKeys: ["filesystem", "view_turn", "complete"] as const,
 } as const;
 
-function buildConfig(compactionEngine: "rolling"): AgentRunConfig {
+function buildConfig(compactionEngine: "turn"): AgentRunConfig {
   return {
     modelId: TIER.modelId,
     maxSteps: TIER.maxSteps,
@@ -90,7 +90,7 @@ export async function runOnlineCase(testCase: OnlineCase, variant: Variant, log:
   const messages: ZapvolMessage[] = [...(testCase.buildSeedMessages?.() ?? [])];
   const store = createInMemoryCompactionStore(taskId, () => messages);
   // Engine is injected via config → deps (createCompactionEngine reads deps.compactionEngine).
-  const config = buildConfig("rolling");
+  const config = buildConfig("turn");
 
   const turns: TurnOutcome[] = [];
   const allToolCalls: ToolCallTrace[] = [];

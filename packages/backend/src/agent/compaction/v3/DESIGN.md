@@ -1,10 +1,13 @@
 # v3 — unified checkpoint compaction (PartMessage + snapshot/replay)
 
-> Status: **fully wired, opt-in**. Second `CompactionEngine` alongside `v1/` (rolling, the default);
-> `v2/` (segmented) was removed after v3 landed. Selectable via explicit `compactionEngine:"v3"` (`createCompactionEngine` → `case
-> "v3"`); the rollout assigner never emits it, and v1 (rolling) remains the default, so current
+> **Naming**: `v3` is the directory/codename; the `CompactionEngineKind` literal is **`part`** (its
+> summary unit is a part, vs the `turn` engine in `v1/`). "v3"/"part" refer to the same engine below.
+
+> Status: **fully wired, opt-in**. Second `CompactionEngine` alongside `v1/` (`turn`, the default);
+> `v2/` (segmented) was removed after v3 landed. Selectable via explicit `compactionEngine:"part"` (`createCompactionEngine` → `case
+> "part"`); the rollout assigner never emits it, and v1 (`turn`) remains the default, so current
 > behavior is unaffected. The FLOOR summarizer (`advanceSummary` = `createSummarizer`, reusing the
-> rolling constitution + primary→fallback + static fallback + the shared `SUMMARY_OVER_BUDGET_NOTE`
+> turn-engine constitution + primary→fallback + static fallback + the shared `SUMMARY_OVER_BUDGET_NOTE`
 > Σ-cap so the re-emitted-every-turn summary stays bounded on long tasks) is wired. The durable
 > `SnapshotRepository` is wired at both composition roots (PG `task_compaction_snapshot` /
 > desktop SQLite) → cross-turn restore + the iterative-summary chain persist. Isolated paths
@@ -244,7 +247,7 @@ L7  v3/engine.ts                  CompactionEngine: buildTurnInput → compact(c
 - **L3/L4** — levers + `derive` (pure; determinism + cross-turn-restore tests).
 - **L5** — compactor state (sentinel + anti-thrash).
 - **L6/L7** — `compact()` + engine adapter (thin).
-- **wire** — `CompactionEngineKind: "v3"` + `createCompactionEngine` branch; A/B vs rolling.
+- **wire** — `CompactionEngineKind: "part"` + `createCompactionEngine` branch; A/B vs `turn`.
 
 ## Open decisions (settle during build)
 

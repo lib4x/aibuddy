@@ -9,16 +9,13 @@ import { task } from "./task";
 // One row per summarization = one cumulative rolling-summary generation, anchored at the
 // last summarized assistant message. Append-only — the latest row (highest `id`) is
 // the current summary. The JSONB `payload` is `RollingSummaryPayload`:
-// { summary (CC-style narrative), visited[] (deterministic recovery map) }.
+// { summary (CC-style narrative) }.
 //
-// INVARIANT — one taskId, one engine for life. Rows carry NO engine marker: a
-// row's meaning is decided entirely by the ACTIVE engine's read strategy
-// (rolling reads ONE cumulative row via findSummaryAtOrBefore; segmented reads a
-// WINDOW of per-turn rows via findSummariesUpTo). NEVER switch a task's engine
-// mid-life — the new read path would silently misread the old rows (rolling
-// reading segmented rows → loses history; segmented reading rolling rows → renders
-// every cumulative row as if per-turn → redundancy blowup). Engine kind is fixed
-// when the task starts; read and write always use the same one.
+// INVARIANT — one taskId, one engine for life. This table is the ROLLING engine's
+// store (v3 keeps its checkpoints in `task_compaction_snapshot`), so switching a
+// task's engine mid-life would orphan its history: rolling rows written here become
+// invisible to a v3 read, and vice versa. Engine kind is fixed when the task starts
+// (immutable on `task.compaction_engine`); read and write always use the same one.
 //
 // ============================================================================
 

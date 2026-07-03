@@ -47,7 +47,7 @@ export interface JobPayloadMap {
      */
     compactionModel: ModelRef;
     compactionFallbackModelId?: string;
-    /** Which summarize to run on the BullMQ worker. Default `rolling`; `segmented` runs the V2 driver. */
+    /** Which summarize to run on the BullMQ worker. Default `rolling`; `v3` runs the checkpoint driver. */
     engine?: CompactionEngineKind;
   };
   "credit.consume": {

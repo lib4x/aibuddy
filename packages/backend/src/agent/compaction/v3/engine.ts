@@ -14,7 +14,7 @@
  * The `SnapshotStore` + `CompactorState` are created once per engine instance and SHARED across
  * `buildTurnInput` + every step of the turn (intra-turn restore + sentinel continuity).
  *
- * WIRING: v3 IS selectable (explicit `compactionEngine:"v3"`), the floor summarizer
+ * WIRING: v3 IS selectable (explicit `compactionEngine:"part"`), the floor summarizer
  * (`advanceSummary` = `createSummarizer`) IS wired, and the durable `SnapshotRepository` IS wired
  * at the composition roots (server `task-orchestrator`, desktop `agent-handler`) → cross-turn
  * restore + the iterative-summary chain persist. The ISOLATED paths (subagent / chat / benchmark /
@@ -46,8 +46,8 @@ export function createEngine(deps: CompactionDeps): CompactionEngine {
   // `store.load()` re-reads the repo each turn (like v1 re-reads `compactionRepo`). Absent → the
   // store is in-memory (intra-turn only): correct within a turn, but re-derives from raw each new
   // turn (re-mints summaries/shrinks, cost with no cross-turn payoff). NOT silent: warn so this
-  // interim can't reach production/long-horizon unnoticed. v3 is only reachable by EXPLICIT
-  // `compactionEngine:"v3"` (the rollout assigner never emits v3), so exposure is opt-in.
+  // interim can't reach production/long-horizon unnoticed. The part engine is only reachable by
+  // EXPLICIT `compactionEngine:"part"` (the rollout assigner never emits it), so exposure is opt-in.
   if (!deps.snapshotRepo) {
     deps.logger.warn("compaction.v3_no_snapshot_repo", {
       taskId: deps.taskId,

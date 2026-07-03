@@ -11,19 +11,26 @@
 // ============================================================================
 
 /**
- * 压缩引擎种类 —— `rolling`(默认,`task_compaction` 累计摘要)/ `v3`(opt-in unified-checkpoint,
- * 独立的 `task_compaction_snapshot` 内容寻址 store)。
+ * 压缩引擎种类 —— 命名轴是**摘要最小单元的粒度**(两引擎都 restore + 滚动压缩,区别只在这):
+ *   - `turn`(默认,`task_compaction` 累计摘要)—— 最小单元是整个 turn。
+ *   - `part`(opt-in unified-checkpoint,独立的 `task_compaction_snapshot` 内容寻址 store)——
+ *     单元下沉到 part(per-part swap/drop);仅耦合的 text/reasoning 退回 turn-span。
+ *
+ * 旧字面量 `rolling`/`v3` 已改名为 `turn`/`part`(dir `v1/`、`v3/` 与 DESIGN 沿用旧代号)。DB 里的
+ * 历史 `rolling` 行读回后走引擎 switch 的 `default` → 仍是 `turn` 引擎(同源,安全);历史 `v3` 行见
+ * 各 composition root 的数据迁移。
+ *
  * **由 composition root 注入**(经 config → deps),不读全局 env:全局 env 是进程级可变状态,
  * 在 per-task 工厂里读会跨任务串引擎(并发 / 并行)且不可测。
  *
  * **不变式 —— 同一 taskId 终身单引擎,read/write 必须同源。** 引擎种类在任务开始时即固定
  * (落 task 行,见 {@link Task.compactionEngine}),整个生命周期读写同用一个;中途切换会让新读
- * 路径读不到旧引擎持久化的状态(rolling 的 `task_compaction` vs v3 的 `task_compaction_snapshot`)。
+ * 路径读不到旧引擎持久化的状态(turn 的 `task_compaction` vs part 的 `task_compaction_snapshot`)。
  */
-export type CompactionEngineKind = "rolling" | "v3";
+export type CompactionEngineKind = "turn" | "part";
 
 /** 默认压缩引擎 —— 新任务与 legacy(null)都落到这里。 */
-export const DEFAULT_COMPACTION_ENGINE: CompactionEngineKind = "rolling";
+export const DEFAULT_COMPACTION_ENGINE: CompactionEngineKind = "turn";
 
 // ============================================================================
 // 压缩 job(task_compaction_log)

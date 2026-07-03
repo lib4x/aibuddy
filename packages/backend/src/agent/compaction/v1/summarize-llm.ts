@@ -81,7 +81,7 @@ export async function tryLlmSummarize(
   const prevTokens = estimateTokens(params.prevSummary);
   const overBudget = !cc && prevTokens > SUMMARY_BUDGET_TOKENS;
   if (overBudget) {
-    log.info("compaction.summarize_summary_over_budget", {
+    log.info("compaction.summarize_over_budget", {
       taskId: deps.taskId,
       prevTokens,
       budget: SUMMARY_BUDGET_TOKENS,

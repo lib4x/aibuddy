@@ -1,6 +1,6 @@
 /**
- * 压缩引擎接口 —— agent loop 与编排器只认这个接口。默认 rolling(`./v1/engine`);
- * opt-in v3 unified-checkpoint(`./v3/engine`)经 `deps.compactionEngine` 切换。两者都:turn 起手
+ * 压缩引擎接口 —— agent loop 与编排器只认这个接口。默认 turn(`./v1/engine`,摘要单元=turn);
+ * opt-in part unified-checkpoint(`./v3/engine`,摘要单元=part)经 `deps.compactionEngine` 切换。两者都:turn 起手
  * 准备 modelMessages、每 step 管理 working-set、turn 末收尾,**绝不向消息流写入压缩产物**(铁律 1)。
  *
  * 生命周期点:
@@ -16,8 +16,8 @@ import type { ZapvolMessage } from "@zapvol/common";
 import type { JobQueue } from "../../infra/job-queue";
 import type { ToolCompactor } from "./tool-compactor";
 import type { CompactionDeps, CompactResult, TurnInput } from "./types";
-import { createEngine as createRollingEngine } from "./v1/engine";
-import { createEngine as createV3Engine } from "./v3/engine";
+import { createEngine as createTurnEngine } from "./v1/engine";
+import { createEngine as createPartEngine } from "./v3/engine";
 
 /**
  * 每轮的 step 压缩器 —— 只做 prepareStep 的压缩。per-tool 预压钩子(`createOnToolExecutionEnd`)
@@ -77,16 +77,16 @@ export interface CompactionEngine {
 }
 
 /**
- * 构造压缩引擎。默认 rolling;`deps.compactionEngine === "v3"` 切到 v3 unified-checkpoint 引擎
- * (opt-in,rollout 从不自动选它)。
+ * 构造压缩引擎。默认 turn;`deps.compactionEngine === "part"` 切到 part unified-checkpoint 引擎
+ * (opt-in,rollout 从不自动选它)。`default` 分支兜住 null 与历史 `rolling` 行 → 都落 turn。
  *
  * 引擎种类经 composition root → config → deps 注入,**不读全局 env**(见`CompactionEngineKind` 注释:全局 env 会跨任务串引擎且不可测)。
  */
 export function createCompactionEngine(deps: CompactionDeps): CompactionEngine {
   switch (deps.compactionEngine) {
-    case "v3":
-      return createV3Engine(deps);
+    case "part":
+      return createPartEngine(deps);
     default:
-      return createRollingEngine(deps);
+      return createTurnEngine(deps);
   }
 }

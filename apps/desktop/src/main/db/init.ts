@@ -448,6 +448,31 @@ export function initDatabase() {
     // task table / column absent — nothing to migrate
   }
 
+  // Naming rename: engine kinds now name the summary-unit granularity —
+  // `rolling` → `turn`, `v3` → `part`. `rolling` is the default anyway (a stale value
+  // still resolves via the engine switch's `default`), but `v3` MUST migrate so a
+  // part-bound task keeps reading its `task_compaction_snapshot` store rather than
+  // silently falling to the turn read path. Idempotent; no-op on a fresh DB.
+  try {
+    sqlite.exec(`UPDATE task SET compaction_engine = 'turn' WHERE compaction_engine = 'rolling'`);
+    sqlite.exec(`UPDATE task SET compaction_engine = 'part' WHERE compaction_engine = 'v3'`);
+  } catch {
+    // task table / column absent — nothing to migrate
+  }
+
+  // v2 engine retired: `segmented` (and legacy `isolated`) tasks can no longer read their
+  // per-turn task_compaction rows — the surviving `turn` read path would mis-read those
+  // per-turn summaries as one cumulative summary. Route to `part`, whose
+  // task_compaction_snapshot store these tasks never wrote to → a clean reset (compaction
+  // rebuilds from raw; the stale task_compaction rows go unread). Runs after the
+  // isolated→segmented rename above so both collapse here. Idempotent; ~0% rollout → usually
+  // zero rows.
+  try {
+    sqlite.exec(`UPDATE task SET compaction_engine = 'part' WHERE compaction_engine IN ('segmented', 'isolated')`);
+  } catch {
+    // task table / column absent — nothing to migrate
+  }
+
   // Seed default models
   seedModels(sqlite);
 

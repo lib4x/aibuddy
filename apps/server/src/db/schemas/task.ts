@@ -29,9 +29,10 @@ export const task = pgTable(
      *  at create, immutable. Drives the run-time loadout filter (which "ask the
      *  human" tools get injected) + the locked composer selector. Null ⇒ `ask`. */
     approvalMode: varchar("approval_mode", { length: 16 }),
-    /** Compaction engine the task is bound to (`rolling` / `segmented`) — captured
+    /** Compaction engine the task is bound to (`turn` / `part`) — captured
      *  at create, immutable. The read path (buildTurnInput) and write path (summarize)
-     *  must agree on one engine, so it can't change across turns. Null ⇒ `rolling`. */
+     *  must agree on one engine, so it can't change across turns. Null ⇒ `turn`.
+     *  Legacy `rolling`/`v3` values resolve via the engine switch (see migration in db init). */
     compactionEngine: varchar("compaction_engine", { length: 16 }),
     metadata: jsonb("metadata"),
     /** Denormalized: when set, this task was created by a fire of this Schedule.

@@ -1,7 +1,10 @@
 /**
- * Rolling 引擎适配 —— 把 `buildTurnInput` / `createStepRunner` /
+ * `turn` 引擎适配 —— 把 `buildTurnInput` / `createStepRunner` /
  * `runCompactionJob` 包成统一的 `CompactionEngine` 接口(tool 预压钩子已移出,见 `createOnToolExecutionEnd`)。
- * (目录名 `v1/` 为历史遗留;内容是 rolling 引擎。)
+ *
+ * 命名:`CompactionEngineKind` 字面量是 **`turn`**(摘要最小单元=turn);目录名 `v1/` 是历史代号,
+ * 其摘要**机制**是 rolling summary(`RollingSummary` / `ROLLING_SYSTEM_PROMPT` 等仍叫 rolling ——
+ * 那是累计滚动摘要这门技术的名字,与引擎种类不是一回事)。
  */
 
 import type { CompactionEngine, StepCompactor, TurnEndContext } from "../engine";
@@ -44,7 +47,7 @@ export function createEngine(deps: CompactionDeps): CompactionEngine {
           contextWindow: deps.contextWindow,
           compactionModel: deps.compactionModel,
           ...(deps.compactionFallbackModelId ? { compactionFallbackModelId: deps.compactionFallbackModelId } : {}),
-          engine: "rolling",
+          engine: "turn",
         },
         () => summarize(ctx.assistantId),
         { jobId: `compaction:${deps.taskId}:${ctx.assistantId}` },

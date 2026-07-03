@@ -62,8 +62,8 @@ export async function processCompactionSummarize(job: Job<CompactionSummarizePay
 
   // Run the summarization for the engine the turn was produced under. The engine→summarize-body
   // binding lives only in `createCompactionEngine` (deps.compactionEngine = engine,
-  // set above) — no parallel `engine === "segmented"` branch here. rolling enforces an
+  // set above) — no parallel per-engine branch here. The turn engine enforces an
   // ordering chain (DeferredSummarizeError → BullMQ retries with backoff per the
-  // `compaction.summarize` queue config: attempts 5, exponential); segmented is independent.
+  // `compaction.summarize` queue config: attempts 5, exponential); part is independent.
   await createCompactionEngine(deps).summarize(assistantId);
 }

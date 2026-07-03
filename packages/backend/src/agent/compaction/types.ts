@@ -113,7 +113,7 @@ export interface CompactionDeps {
    */
   snapshotRepo?: SnapshotRepository;
 
-  /** Which compaction engine to build (`createCompactionEngine`). Default `rolling`. */
+  /** Which compaction engine to build (`createCompactionEngine`). Default `turn`. */
   compactionEngine?: CompactionEngineKind;
 }
 

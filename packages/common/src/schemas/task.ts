@@ -57,7 +57,7 @@ export const receivedMessageSchema = z.union([userMessageSchema, toolInvocations
 export const taskApprovalModeSchema = z.enum(["ask", "auto", "full"]);
 
 /** Compaction engine — see {@link CompactionEngineKind} in types/compaction.ts. */
-export const compactionEngineSchema = z.enum(["rolling", "v3"]);
+export const compactionEngineSchema = z.enum(["turn", "part"]);
 
 export const createTaskSchema = z.object({
   message: messageSchema,
