@@ -12,11 +12,7 @@ import { describe, expect, it } from "vitest";
 
 import type { ZapvolUIMessage } from "@zapvol/common";
 
-import {
-  projectToModelMessages,
-  reconstructFromModelMessages,
-  reconstructFromUIMessages,
-} from "../reconstruct";
+import { projectToModelMessages, reconstructFromModelMessages, reconstructFromUIMessages } from "../reconstruct";
 
 /** Order-preserving structural skeleton of a ModelMessage[] (ignores message ids — none exist). */
 function skeleton(messages: ModelMessage[]): string[] {
@@ -69,10 +65,15 @@ describe("L1 reconstruct/project — ModelMessage round-trip preserves provider 
   it("tool call + result pairing survives", async () => {
     const m = [
       { role: "user", content: "do it" },
-      { role: "assistant", content: [{ type: "tool-call", toolCallId: "tc_1", toolName: "search", input: { q: "cats" } }] },
+      {
+        role: "assistant",
+        content: [{ type: "tool-call", toolCallId: "tc_1", toolName: "search", input: { q: "cats" } }],
+      },
       {
         role: "tool",
-        content: [{ type: "tool-result", toolCallId: "tc_1", toolName: "search", output: { type: "json", value: { hits: 3 } } }],
+        content: [
+          { type: "tool-result", toolCallId: "tc_1", toolName: "search", output: { type: "json", value: { hits: 3 } } },
+        ],
       },
     ] as unknown as ModelMessage[];
     const sk = skeleton(await modelRoundTrip(m));
@@ -90,7 +91,10 @@ describe("L1 reconstruct/project — ModelMessage round-trip preserves provider 
           { type: "tool-call", toolCallId: "tc_2", toolName: "calc", input: { n: 2 } },
         ],
       },
-      { role: "tool", content: [{ type: "tool-result", toolCallId: "tc_2", toolName: "calc", output: { type: "json", value: 4 } }] },
+      {
+        role: "tool",
+        content: [{ type: "tool-result", toolCallId: "tc_2", toolName: "calc", output: { type: "json", value: 4 } }],
+      },
     ] as unknown as ModelMessage[];
     const sk = skeleton(await modelRoundTrip(m));
     expect(sk.some((s) => s.startsWith("assistant:reasoning:let me think") && s.includes("sig=SIG_XYZ"))).toBe(true);
@@ -100,9 +104,15 @@ describe("L1 reconstruct/project — ModelMessage round-trip preserves provider 
     const m = [
       { role: "user", content: "two steps" },
       { role: "assistant", content: [{ type: "tool-call", toolCallId: "tc_a", toolName: "t", input: { s: 1 } }] },
-      { role: "tool", content: [{ type: "tool-result", toolCallId: "tc_a", toolName: "t", output: { type: "json", value: "A" } }] },
+      {
+        role: "tool",
+        content: [{ type: "tool-result", toolCallId: "tc_a", toolName: "t", output: { type: "json", value: "A" } }],
+      },
       { role: "assistant", content: [{ type: "tool-call", toolCallId: "tc_b", toolName: "t", input: { s: 2 } }] },
-      { role: "tool", content: [{ type: "tool-result", toolCallId: "tc_b", toolName: "t", output: { type: "json", value: "B" } }] },
+      {
+        role: "tool",
+        content: [{ type: "tool-result", toolCallId: "tc_b", toolName: "t", output: { type: "json", value: "B" } }],
+      },
     ] as unknown as ModelMessage[];
     const sk = skeleton(await modelRoundTrip(m));
     const callA = sk.findIndex((s) => s.includes("call:tc_a"));
@@ -122,7 +132,10 @@ describe("L1 reconstruct — address stamping", () => {
     const m = [
       { role: "user", content: bigText },
       { role: "assistant", content: [{ type: "tool-call", toolCallId: "tc_9", toolName: "s", input: {} }] },
-      { role: "tool", content: [{ type: "tool-result", toolCallId: "tc_9", toolName: "s", output: { type: "json", value: 1 } }] },
+      {
+        role: "tool",
+        content: [{ type: "tool-result", toolCallId: "tc_9", toolName: "s", output: { type: "json", value: 1 } }],
+      },
     ] as unknown as ModelMessage[];
     const parts = reconstructFromModelMessages(m);
     const schemes = parts.map((p) => p.address.by);
@@ -153,7 +166,10 @@ describe("L1 reconstruct — coupled stamping (signed-reasoning turns)", () => {
           { type: "tool-call", toolCallId: "tc_1", toolName: "calc", input: { n: 2 } },
         ],
       },
-      { role: "tool", content: [{ type: "tool-result", toolCallId: "tc_1", toolName: "calc", output: { type: "json", value: 4 } }] },
+      {
+        role: "tool",
+        content: [{ type: "tool-result", toolCallId: "tc_1", toolName: "calc", output: { type: "json", value: 4 } }],
+      },
     ] as unknown as ModelMessage[];
     const parts = reconstructFromModelMessages(m);
     expect(parts.find((p) => p.address.by === "tool")?.coupled).toBe(true);
@@ -163,7 +179,10 @@ describe("L1 reconstruct — coupled stamping (signed-reasoning turns)", () => {
     const m = [
       { role: "user", content: "compute" },
       { role: "assistant", content: [{ type: "tool-call", toolCallId: "tc_1", toolName: "calc", input: { n: 2 } }] },
-      { role: "tool", content: [{ type: "tool-result", toolCallId: "tc_1", toolName: "calc", output: { type: "json", value: 4 } }] },
+      {
+        role: "tool",
+        content: [{ type: "tool-result", toolCallId: "tc_1", toolName: "calc", output: { type: "json", value: 4 } }],
+      },
     ] as unknown as ModelMessage[];
     const parts = reconstructFromModelMessages(m);
     expect(parts.find((p) => p.address.by === "tool")?.coupled).toBeUndefined();

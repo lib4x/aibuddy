@@ -144,9 +144,7 @@ function AgentMessageView({
               <MessageStatusBlock variant="error" detail={formatError(errorValue)} />
             )}
           </div>
-          {message.role === "assistant" && (
-            <MessageFooter messageId={message.id} taskId={taskId} metadata={metadata} />
-          )}
+          {message.role === "assistant" && <MessageFooter messageId={message.id} taskId={taskId} metadata={metadata} />}
           {message.role === "user" && <UserCopyToolbar parts={parts} />}
         </Message>
       </MessageBranchContent>
@@ -163,7 +161,11 @@ function LegacyMessageView({ message }: { message: MessageData }) {
   return (
     <Message from={message.role as "user" | "assistant"}>
       <div className="flex flex-col gap-1.5 px-1 py-1 text-sm">
-        <MessageBody parts={message.parts as ZapvolMessagePart[]} chainStart={-1} role={message.role as "user" | "assistant"} />
+        <MessageBody
+          parts={message.parts as ZapvolMessagePart[]}
+          chainStart={-1}
+          role={message.role as "user" | "assistant"}
+        />
         {message.role === "assistant" && errorValue !== undefined && errorValue !== null && (
           <MessageStatusBlock variant="error" detail={formatError(errorValue)} />
         )}

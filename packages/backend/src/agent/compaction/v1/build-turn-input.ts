@@ -26,11 +26,11 @@ import { asUIMessages, type RollingSummary, type ZapvolMessage } from "@zapvol/c
 import { markTaskContextAnchor } from "../../model";
 import { computeBudgetPolicy } from "../budget";
 import { RAW_WINDOW_BUDGET_RATIO, RAW_WINDOW_KEEP_TURNS, TAIL_OFFLOAD_RATIO } from "../config";
-import { offloadHugeUserTexts } from "./offload-user-input";
-import { pickReadAnchor } from "./read-window";
 import type { CompactionDeps, TurnInput } from "../types";
 import { sanitizeFileParts, sliceRawWindow, toModelMessages } from "../utils/messages";
 import { renderRollingSummary } from "./format-context";
+import { offloadHugeUserTexts } from "./offload-user-input";
+import { pickReadAnchor } from "./read-window";
 
 export async function buildTurnInput(messages: ZapvolMessage[], deps: CompactionDeps): Promise<TurnInput> {
   const log = deps.logger.child({ module: "compaction-v1" });

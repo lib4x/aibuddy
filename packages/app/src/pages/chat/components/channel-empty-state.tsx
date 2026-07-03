@@ -2,8 +2,8 @@ import { useState } from "react";
 import { UserPlus } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
-import groupMeetingIllustration from "@/assets/illustrations/group-meeting.svg";
 import { Button } from "@/components/ui/button";
+import groupMeetingIllustration from "@/assets/illustrations/group-meeting.svg";
 
 import { useChatContext } from "../chat-context";
 import { InviteChannelMemberDialog } from "./invite-channel-member-dialog";
@@ -49,7 +49,9 @@ export function ChannelEmptyState() {
         {topic ? (
           <p className="text-muted-foreground text-sm leading-relaxed">{topic}</p>
         ) : (
-          !hasAgents && <p className="text-muted-foreground text-sm leading-relaxed">{t("channel.emptyHintNoAgents")}</p>
+          !hasAgents && (
+            <p className="text-muted-foreground text-sm leading-relaxed">{t("channel.emptyHintNoAgents")}</p>
+          )
         )}
       </div>
 

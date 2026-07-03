@@ -246,12 +246,9 @@ export function TeamDemoPage() {
               <ToolViewProvider displayMode="inline">
                 <TeamCreateInline
                   part={
-                    mockPart(
-                      "team_create",
-                      "output-available",
-                      SPAWN_INPUT,
-                      SPAWN_OUTPUT,
-                    ) as unknown as ComponentProps<typeof TeamCreateInline>["part"]
+                    mockPart("team_create", "output-available", SPAWN_INPUT, SPAWN_OUTPUT) as unknown as ComponentProps<
+                      typeof TeamCreateInline
+                    >["part"]
                   }
                 />
               </ToolViewProvider>
@@ -318,12 +315,9 @@ export function TeamDemoPage() {
               <ToolViewProvider displayMode="panel">
                 <TeamCreateComponent
                   part={
-                    mockPart(
-                      "team_create",
-                      "output-available",
-                      SPAWN_INPUT,
-                      SPAWN_OUTPUT,
-                    ) as unknown as ComponentProps<typeof TeamCreateComponent>["part"]
+                    mockPart("team_create", "output-available", SPAWN_INPUT, SPAWN_OUTPUT) as unknown as ComponentProps<
+                      typeof TeamCreateComponent
+                    >["part"]
                   }
                 />
               </ToolViewProvider>

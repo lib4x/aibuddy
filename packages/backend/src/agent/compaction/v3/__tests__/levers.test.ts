@@ -5,8 +5,8 @@
 
 import { describe, expect, it } from "vitest";
 
-import { addressKey, type PartAddress, type PartMessage, type UIPart } from "../part-message";
 import { dropToPointer, restore, stripHistoricalMedia } from "../levers";
+import { addressKey, type PartAddress, type PartMessage, type UIPart } from "../part-message";
 import { createSnapshotStore, summaryKey, type PartSnapshot, type SummarySnapshot } from "../snapshot-store";
 
 const textPart = (text: string): UIPart => ({ type: "text", text }) as UIPart;
@@ -44,7 +44,8 @@ describe("dropToPointer", () => {
 });
 
 describe("stripHistoricalMedia", () => {
-  const imagePart = (): UIPart => ({ type: "file", mediaType: "image/png", url: "data:image/png;base64,AAAA" }) as UIPart;
+  const imagePart = (): UIPart =>
+    ({ type: "file", mediaType: "image/png", url: "data:image/png;base64,AAAA" }) as UIPart;
   const mediaPm = (opts: Partial<PartMessage>): PartMessage => ({
     address: { by: "position", at: "0:0" },
     role: opts.role ?? "user",
@@ -62,7 +63,10 @@ describe("stripHistoricalMedia", () => {
   });
 
   it("strips a historical NON-image inline file too (audio/video/pdf as a data-url, no path)", () => {
-    const audio = mediaPm({ turnId: "a1", part: { type: "file", mediaType: "audio/mpeg", url: "data:audio/mpeg;base64,AAAA" } as UIPart });
+    const audio = mediaPm({
+      turnId: "a1",
+      part: { type: "file", mediaType: "audio/mpeg", url: "data:audio/mpeg;base64,AAAA" } as UIPart,
+    });
     const out = stripHistoricalMedia([audio]);
     expect((out[0].part as { type: string }).type).toBe("text"); // inline binary → stripped
     expect((out[0].part as { text: string }).text).toContain("earlier media omitted");
@@ -80,7 +84,10 @@ describe("stripHistoricalMedia", () => {
 
   it("leaves plain text and PATH-file references untouched (path is a re-readable handle)", () => {
     const text = pm({ by: "content", hash: "h" }, { turnId: "a1", part: textPart("hello") });
-    const pathFile = mediaPm({ turnId: "a1", part: { type: "file", filename: "doc.pdf", path: "uploads/doc.pdf" } as unknown as UIPart });
+    const pathFile = mediaPm({
+      turnId: "a1",
+      part: { type: "file", filename: "doc.pdf", path: "uploads/doc.pdf" } as unknown as UIPart,
+    });
     const out = stripHistoricalMedia([text, pathFile]);
     expect(out[0]).toEqual(text);
     expect((out[1].part as { type: string }).type).toBe("file"); // path-file kept (small + useful path)
@@ -99,7 +106,10 @@ describe("restore — per-part swap", () => {
       reducedTokens: 20,
     });
 
-    const parts = [pm(toolAddr, { part: textPart("raw tool output") }), pm({ by: "content", hash: "h9" }, { part: textPart("kept raw") })];
+    const parts = [
+      pm(toolAddr, { part: textPart("raw tool output") }),
+      pm({ by: "content", hash: "h9" }, { part: textPart("kept raw") }),
+    ];
     const out = restore(parts, store);
 
     expect((out[0].part as { text: string }).text).toBe("COMPACTED");

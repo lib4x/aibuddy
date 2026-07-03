@@ -84,10 +84,7 @@ export const shellServerConfig: ServerToolConfig<typeof shellInputSchema, ShellO
     [shellBaseConfig.name]: tool({
       description: SHELL_DESCRIPTION,
       inputSchema: zodSchema(shellInputSchema),
-      execute: async (
-        { command, timeout },
-        { abortSignal, toolCallId },
-      ): Promise<ShellOutput> => {
+      execute: async ({ command, timeout }, { abortSignal, toolCallId }): Promise<ShellOutput> => {
         const ctx = context;
         const timeoutSec = timeout ?? SHELL_DEFAULT_TIMEOUT_SEC;
         // JS-side hard wall = sandbox-side budget + 网络余量。Node sandbox 永远不触发

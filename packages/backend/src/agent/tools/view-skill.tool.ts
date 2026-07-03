@@ -34,12 +34,12 @@ import {
 import type { ZapvolContext } from "../context";
 import { interpolatePrompt } from "../prompts/interpolate";
 import {
+  areSkillsDisabled,
   buildSkillAuditEvent,
   createSkillActivations,
   defaultSkillScopes,
   emitSkillAuditEvent,
   filterByAllowedTools,
-  areSkillsDisabled,
   skillRegistry,
   trustLevelFor,
   wrapWithTrustBoundary,

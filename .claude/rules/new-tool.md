@@ -81,7 +81,8 @@ Example: adding the `memory` tool (exposing `save_memory` + `recall_memory` to t
 ## Phase 6: Documentation
 
 13. **Architecture doc** — if the tool introduces a new concept (new sandbox type, new context field, new subsystem),
-    document it in the `zapvol-marketing` repo's docs (`src/content/docs/{en,zh-cn}/architecture/`). Simple additions don't need new docs.
+    document it in the `zapvol-marketing` repo's docs (`src/content/docs/{en,zh-cn}/architecture/`). Simple additions
+    don't need new docs.
 
 ## Files touched — quick checklist
 

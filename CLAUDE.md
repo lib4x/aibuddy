@@ -135,18 +135,18 @@ packages/app/src/
 
 ### Keep Code-Coupled Docs in Sync (anti-rot)
 
-Some docs **describe live code** and rot when that code's behavior changes. The docs live with the marketing site
-(not next to the code), so this rule is the agreed mitigation: when you materially change behavior in a mapped code
-area, update the matching doc **in the same session**, **both `en` and `zh-cn`**.
+Some docs **describe live code** and rot when that code's behavior changes. The docs live with the marketing site (not
+next to the code), so this rule is the agreed mitigation: when you materially change behavior in a mapped code area,
+update the matching doc **in the same session**, **both `en` and `zh-cn`**.
 
 `…/docs/` below = `../zapvol-marketing/src/content/docs/` — the marketing site is now a separate repo, checked out
 alongside this one in a co-located workspace.
 
-| Code area (behavior change)                                                                                            | Doc to update (both langs)                                   |
-| ---------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------ |
-| `packages/backend/src/agent/**` — engine, compaction, tools, subagents, prompts, memory, sandbox, streaming, task loop | `…/docs/{en,zh-cn}/agent/**`                                 |
-| `apps/bua/**`, `@zapvol/common/schemas/browser-bridge.ts`, `browser.tool.ts`                                           | `…/docs/{en,zh-cn}/bua/**`                                   |
-| auth wiring (better-auth, sessions, JWT)                                                                                | `…/docs/{en,zh-cn}/platform/auth.md`                         |
+| Code area (behavior change)                                                                                            | Doc to update (both langs)                                          |
+| ---------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
+| `packages/backend/src/agent/**` — engine, compaction, tools, subagents, prompts, memory, sandbox, streaming, task loop | `…/docs/{en,zh-cn}/agent/**`                                        |
+| `apps/bua/**`, `@zapvol/common/schemas/browser-bridge.ts`, `browser.tool.ts`                                           | `…/docs/{en,zh-cn}/bua/**`                                          |
+| auth wiring (better-auth, sessions, JWT)                                                                               | `…/docs/{en,zh-cn}/platform/auth.md`                                |
 | dev / deploy / env / ops scripts                                                                                       | `…/docs/{en,zh-cn}/operations/{local-dev,production-deployment}.md` |
 
 **Scope — only doc-visible behavior/interface changes**: new/removed tools, changed schemas, renamed config keys,
@@ -161,9 +161,9 @@ context-engineering, claude-code, agent-skills, scenarios) are NOT code-coupled 
 
 Project documentation (architecture guides, technical references) lives in the separate **`zapvol-marketing`** repo
 (co-located at `../zapvol-marketing`), under `src/content/docs/{lang}/{section}/`. The doc-authoring conventions —
-diagram tool choice (Mermaid for sequence diagrams, hand-SVG otherwise), flat-modern SVG standards, dark-mode SVG,
-the no-emoji rule, translation / bilingual / Chinese-punctuation rules, and frontmatter `description` openings — live
-in that repo's `.claude/rules/docs.md` and `.claude/rules/doc-prose.md`. When a code change is doc-visible, update the
+diagram tool choice (Mermaid for sequence diagrams, hand-SVG otherwise), flat-modern SVG standards, dark-mode SVG, the
+no-emoji rule, translation / bilingual / Chinese-punctuation rules, and frontmatter `description` openings — live in
+that repo's `.claude/rules/docs.md` and `.claude/rules/doc-prose.md`. When a code change is doc-visible, update the
 matching doc there (see the "Keep Code-Coupled Docs in Sync" rule above).
 
 ### README Conventions
@@ -190,7 +190,8 @@ Full rule, reference projects, and anti-patterns: [`.claude/rules/readme.md`](.c
 - **NEVER** put infrastructure logic (encryption, file storage, OAuth) in repositories — use infra interfaces
 - **NEVER** call `ok()`/`err()` manually in route handlers — handled by `h()` and `globalErrorHandler`
 - **NEVER** use `as any` or explicit `any` type — find the correct type or use `unknown` with type narrowing
-- **NEVER** use `!!` for boolean coercion — use `Boolean(x)`, or `x ?? false` when defaulting an optional (`!!map.get(k)?.flag` → `map.get(k)?.flag ?? false`); `!!` hides intent
+- **NEVER** use `!!` for boolean coercion — use `Boolean(x)`, or `x ?? false` when defaulting an optional
+  (`!!map.get(k)?.flag` → `map.get(k)?.flag ?? false`); `!!` hides intent
 - **NEVER** pick a function name whose verb hides what the function actually does — `resolveXxx` is reserved for
   canonical dereference; for fetching / construction / selection / mapping use the matching verb from
   [Function Verb Choice](#function-verb-choice--names-must-speak-the-real-action) below
@@ -258,18 +259,18 @@ expensive, lookup when the operation is construction. The cost shows up in revie
 
 Pick the verb by what the function actually does, not by what feels neutral:
 
-| Verb                                      | Use when the function …                                                                                                                                                                                                                                      | Project example                                                    |
-| ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------ |
-| `getX` / `findX` / `loadX`                | Reads a stored value — `getX` throws on miss, `findX` returns nullable, `loadX` emphasises remote / async IO                                                                                                                                                 | `agentService.get(idOrSlug)` (throws on miss)                      |
+| Verb                                      | Use when the function …                                                                                                                                                                                                                                      | Project example                                                                                   |
+| ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------- |
+| `getX` / `findX` / `loadX`                | Reads a stored value — `getX` throws on miss, `findX` returns nullable, `loadX` emphasises remote / async IO                                                                                                                                                 | `agentService.get(idOrSlug)` (throws on miss)                                                     |
 | `buildX` / `composeX` / `assembleX`       | Constructs a new value by combining multiple sources (DB + tier defaults + registry) — the result is not stored                                                                                                                                              | `agentConfigService.buildAgentConfig()` · `promptBuilder.build()` · `toolRegistry.buildToolSet()` |
-| `createX` / `tryCreateX` / `instantiateX` | Runs a factory and returns a fresh instance — symmetric with project's `createXxxService()` pattern; `tryCreate` when nullable                                                                                                                               | `createBuiltInSubagents()`     |
-| `pickX` / `selectX` / `chooseX`           | Selects one (or a subset) from multiple candidates based on rules — fails open when no candidate fits                                                                                                                                                        | `pickScheduleFireTarget()` · `pickWakeTargets()`                   |
-| `extractX` / `unpackX`                    | Pulls a few fields out of a larger input — pure projection, not composition                                                                                                                                                                                  | `extractModelAndPrompt(request)`                                   |
-| `computeX` / `deriveX`                    | Pure computation over inputs producing a structured/scalar answer (no IO, not just a projection)                                                                                                                                                             | `computeNextRun(cronExpr, timezone)` · `computeBudget(deps, opts)` |
-| `xFor(y)` (e.g. `trustLevelFor(source)`)  | Pure `Y → X` mapping with no IO — reads as "X for Y"                                                                                                                                                                                                         | `trustLevelFor(source)`                                            |
-| `toX(row)` / `fromX(row)`                 | Mapper between adjacent representations (DB row ↔ API type) — see Mapper Pattern in `.claude/rules/server.md`                                                                                                                                                | `toTask(row)` · `toNewTask(input)`                                 |
-| `hydrateXFromY(value)`                    | Non-destructively backfill missing fields on `value` from a reference source `Y` (template, registry, defaults). Pure, idempotent — `current ?? defaultFromY`. Returns the input unchanged when nothing is missing. NOT "load lazy data" / NOT "build whole" | `hydrateBoardFromTemplate(board)` in `@zapvol/common/kanban`       |
-| `assertX` / `requireX` / `validateX`      | Throws if a precondition is violated; may return the validated value                                                                                                                                                                                         | `assertExists(userId, provider)` in `api-key-service`              |
+| `createX` / `tryCreateX` / `instantiateX` | Runs a factory and returns a fresh instance — symmetric with project's `createXxxService()` pattern; `tryCreate` when nullable                                                                                                                               | `createBuiltInSubagents()`                                                                        |
+| `pickX` / `selectX` / `chooseX`           | Selects one (or a subset) from multiple candidates based on rules — fails open when no candidate fits                                                                                                                                                        | `pickScheduleFireTarget()` · `pickWakeTargets()`                                                  |
+| `extractX` / `unpackX`                    | Pulls a few fields out of a larger input — pure projection, not composition                                                                                                                                                                                  | `extractModelAndPrompt(request)`                                                                  |
+| `computeX` / `deriveX`                    | Pure computation over inputs producing a structured/scalar answer (no IO, not just a projection)                                                                                                                                                             | `computeNextRun(cronExpr, timezone)` · `computeBudget(deps, opts)`                                |
+| `xFor(y)` (e.g. `trustLevelFor(source)`)  | Pure `Y → X` mapping with no IO — reads as "X for Y"                                                                                                                                                                                                         | `trustLevelFor(source)`                                                                           |
+| `toX(row)` / `fromX(row)`                 | Mapper between adjacent representations (DB row ↔ API type) — see Mapper Pattern in `.claude/rules/server.md`                                                                                                                                                | `toTask(row)` · `toNewTask(input)`                                                                |
+| `hydrateXFromY(value)`                    | Non-destructively backfill missing fields on `value` from a reference source `Y` (template, registry, defaults). Pure, idempotent — `current ?? defaultFromY`. Returns the input unchanged when nothing is missing. NOT "load lazy data" / NOT "build whole" | `hydrateBoardFromTemplate(board)` in `@zapvol/common/kanban`                                      |
+| `assertX` / `requireX` / `validateX`      | Throws if a precondition is violated; may return the validated value                                                                                                                                                                                         | `assertExists(userId, provider)` in `api-key-service`                                             |
 
 **`build` vs `compute` boundary** — `build` when the output is a structured composite assembled from heterogeneous
 sources; `compute` when the output is a derived single value / set computed from inputs of the same kind. `build` an

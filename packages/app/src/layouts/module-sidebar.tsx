@@ -28,7 +28,7 @@ export function ModuleSidebar({ title, onBack, children }: ModuleSidebarProps) {
             <button
               type="button"
               onClick={onBack}
-              className="text-sidebar-foreground hover:bg-sidebar-accent flex h-8 w-full cursor-pointer items-center gap-2 rounded-md px-2 text-left outline-none transition-colors"
+              className="text-sidebar-foreground hover:bg-sidebar-accent flex h-8 w-full cursor-pointer items-center gap-2 rounded-md px-2 text-left transition-colors outline-none"
             >
               <ChevronLeft className="text-muted-foreground size-4 shrink-0" />
               <span className="flex-1 truncate text-sm font-semibold">{title}</span>

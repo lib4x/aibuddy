@@ -20,15 +20,13 @@ import "dotenv/config";
 
 import { sql } from "drizzle-orm";
 
-import type { ZapvolMessage } from "@zapvol/common";
+import type { RollingSummaryPayload, ZapvolMessage } from "@zapvol/common";
 
+import { DEFAULT_COMPACTION_CONTEXT_WINDOW } from "../../../packages/backend/src/agent/compaction/config";
+import type { CompactionDeps, Turn } from "../../../packages/backend/src/agent/compaction/types";
 import { summarizeTurn } from "../../../packages/backend/src/agent/compaction/v1/summarize";
 import { createCompactionModelFactory } from "../../../packages/backend/src/agent/model";
-import { DEFAULT_COMPACTION_CONTEXT_WINDOW } from "../../../packages/backend/src/agent/compaction/config";
 import { DEFAULT_COMPACTION_MODEL_ID } from "../../../packages/backend/src/services/agent/agent-config";
-import type { CompactionDeps, Turn } from "../../../packages/backend/src/agent/compaction/types";
-import type { RollingSummaryPayload } from "@zapvol/common";
-
 import { db } from "../src/db";
 
 const DRY = process.argv.includes("--dry");
@@ -37,14 +35,16 @@ const DRY = process.argv.includes("--dry");
 // time and NOT persisted), so replays default to the platform default — which may DIFFER
 // from what the task used in production (different model → different output). Pass
 // `--model <id>` to match production (look up `task_compaction.model_id` for the task).
-const modelArg = process.argv.find((a) => a.startsWith("--model="))?.slice("--model=".length)
-  ?? (process.argv.includes("--model") ? process.argv[process.argv.indexOf("--model") + 1] : undefined);
+const modelArg =
+  process.argv.find((a) => a.startsWith("--model="))?.slice("--model=".length) ??
+  (process.argv.includes("--model") ? process.argv[process.argv.indexOf("--model") + 1] : undefined);
 const COMPACTION_MODEL_ID = modelArg ?? DEFAULT_COMPACTION_MODEL_ID;
 
 // Which prompt to fold with: rolling (default) | cc (CC 9-section A/B).
 // Both run on the SAME incremental mechanism, so this isolates the PROMPT as the variable.
-const promptArg = process.argv.find((a) => a.startsWith("--prompt="))?.slice("--prompt=".length)
-  ?? (process.argv.includes("--prompt") ? process.argv[process.argv.indexOf("--prompt") + 1] : undefined);
+const promptArg =
+  process.argv.find((a) => a.startsWith("--prompt="))?.slice("--prompt=".length) ??
+  (process.argv.includes("--prompt") ? process.argv[process.argv.indexOf("--prompt") + 1] : undefined);
 const PROMPT_MODE = (promptArg ?? "rolling") as "rolling" | "cc";
 
 const noopLogger = {
@@ -59,7 +59,10 @@ const noopLogger = {
 
 function textOf(msg: ZapvolMessage): string {
   const parts = (msg.parts ?? []) as { type?: string; text?: string }[];
-  return parts.filter((p) => p.type === "text" && typeof p.text === "string").map((p) => p.text).join(" ");
+  return parts
+    .filter((p) => p.type === "text" && typeof p.text === "string")
+    .map((p) => p.text)
+    .join(" ");
 }
 
 function preview(s: string, n = 160): string {
@@ -105,9 +108,13 @@ async function main(): Promise<void> {
     console.log("No task with rolling rows found. Pass a taskId, or run a rolling task first.");
     return;
   }
-  console.log(`\n=== Compaction replay — task ${taskId}${DRY ? "  (DRY: no LLM)" : `  prompt=${PROMPT_MODE} model=${COMPACTION_MODEL_ID}`} ===`);
+  console.log(
+    `\n=== Compaction replay — task ${taskId}${DRY ? "  (DRY: no LLM)" : `  prompt=${PROMPT_MODE} model=${COMPACTION_MODEL_ID}`} ===`,
+  );
   if (!DRY && !modelArg) {
-    console.log(`(model defaulted to ${DEFAULT_COMPACTION_MODEL_ID}; the task may have used another — check task_compaction.model_id and pass --model <id> to match)`);
+    console.log(
+      `(model defaulted to ${DEFAULT_COMPACTION_MODEL_ID}; the task may have used another — check task_compaction.model_id and pass --model <id> to match)`,
+    );
   }
   console.log("");
 
@@ -154,7 +161,13 @@ async function main(): Promise<void> {
 
   let prev: RollingSummaryPayload | null = null;
   for (const { turn, index } of turns) {
-    const res = await summarizeTurn({ deps, assistantId: turn.assistant.id, prevPayload: prev, newTurn: turn, mode: PROMPT_MODE });
+    const res = await summarizeTurn({
+      deps,
+      assistantId: turn.assistant.id,
+      prevPayload: prev,
+      newTurn: turn,
+      mode: PROMPT_MODE,
+    });
     const s = res.payload.summary;
     const storedLen = storedByAnchor.get(turn.assistant.id)?.summary?.length;
     console.log(`\n${"═".repeat(78)}`);

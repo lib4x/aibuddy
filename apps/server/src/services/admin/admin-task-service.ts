@@ -358,12 +358,7 @@ export function createAdminTaskService(db: Database) {
           .from(taskStepInfo)
           .where(eq(taskStepInfo.taskId, id)),
         db.select({ c: count() }).from(agentExecution).where(eq(agentExecution.taskId, id)),
-        db
-          .select()
-          .from(taskBudget)
-          .where(eq(taskBudget.taskId, id))
-          .orderBy(desc(taskBudget.measuredAt))
-          .limit(1),
+        db.select().from(taskBudget).where(eq(taskBudget.taskId, id)).orderBy(desc(taskBudget.measuredAt)).limit(1),
       ]);
 
       const budget: TaskBudgetSnapshot | null = budgetRow

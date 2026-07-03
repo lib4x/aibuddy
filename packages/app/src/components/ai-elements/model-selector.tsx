@@ -50,7 +50,7 @@ export const ModelSelectorList = ({ className, ...props }: ModelSelectorListProp
   // `p-1` mirrors the MCP popover's outer padding around the list — gives the
   // first/last rows breathing room from the header / footer borders, and lets
   // each row's `rounded-md` hover background pull cleanly away from the edge.
-  <CommandList className={cn("scrollbar-thin max-h-80 p-1", className)} {...props} />
+  <CommandList className={cn("max-h-80 scrollbar-thin p-1", className)} {...props} />
 );
 
 export type ModelSelectorEmptyProps = ComponentProps<typeof CommandEmpty>;

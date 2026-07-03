@@ -47,8 +47,8 @@ README 的唯一目标是
 - ✅ 组件块之间的箭头与数据流
 - ❌ 只列文件树当架构说明（文件树 = 清单，架构 = 关系）
 
-首选文本 ASCII（好 diff、好复制）；需要精美时用 SVG 放 `zapvol-marketing` 仓的 `public/docs/images/`（双语对照，遵循
-该仓的 `.claude/rules/docs.md`）。
+首选文本 ASCII（好 diff、好复制）；需要精美时用 SVG 放 `zapvol-marketing` 仓的
+`public/docs/images/`（双语对照，遵循该仓的 `.claude/rules/docs.md`）。
 
 ### 4. show, don't tell
 

@@ -51,13 +51,15 @@ export function createEngine(deps: CompactionDeps): CompactionEngine {
   if (!deps.snapshotRepo) {
     deps.logger.warn("compaction.v3_no_snapshot_repo", {
       taskId: deps.taskId,
-      detail: "v3 running in-memory: cross-turn compaction state will NOT persist. Wire a durable SnapshotRepository before production/long-horizon use.",
+      detail:
+        "v3 running in-memory: cross-turn compaction state will NOT persist. Wire a durable SnapshotRepository before production/long-horizon use.",
     });
   }
   const store = createSnapshotStore({ taskId: deps.taskId, repo: deps.snapshotRepo });
   // Prompt overhead (instructions + tools) — subtracted from real `inputTokens` to recover the
   // message-token count the trigger/estimate work in (same values computeBudgetPolicy uses for wEff).
-  const overheadTokens = (deps.instructionsTokens ?? INSTRUCTIONS_TOKENS_DEFAULT) + (deps.toolsTokens ?? TOOLS_TOKENS_DEFAULT);
+  const overheadTokens =
+    (deps.instructionsTokens ?? INSTRUCTIONS_TOKENS_DEFAULT) + (deps.toolsTokens ?? TOOLS_TOKENS_DEFAULT);
   const state = createCompactorState({ overheadTokens });
   const shrink = createToolShrink(deps);
   const advanceSummary = createSummarizer(deps); // FLOOR; derive only invokes it at preflight

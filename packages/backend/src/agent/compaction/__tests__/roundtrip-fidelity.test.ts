@@ -86,10 +86,15 @@ describe("reconstruct → re-project round-trip fidelity (X gate)", () => {
   it("tool call + result pair survives (toolCallId, input, output)", async () => {
     const m = [
       { role: "user", content: "do it" },
-      { role: "assistant", content: [{ type: "tool-call", toolCallId: "tc_1", toolName: "search", input: { q: "cats" } }] },
+      {
+        role: "assistant",
+        content: [{ type: "tool-call", toolCallId: "tc_1", toolName: "search", input: { q: "cats" } }],
+      },
       {
         role: "tool",
-        content: [{ type: "tool-result", toolCallId: "tc_1", toolName: "search", output: { type: "json", value: { hits: 3 } } }],
+        content: [
+          { type: "tool-result", toolCallId: "tc_1", toolName: "search", output: { type: "json", value: { hits: 3 } } },
+        ],
       },
     ] as unknown as ModelMessage[];
     const rt = await roundTrip(m);
@@ -101,7 +106,13 @@ describe("reconstruct → re-project round-trip fidelity (X gate)", () => {
   it("assistant reasoning text survives", async () => {
     const m = [
       { role: "user", content: "why?" },
-      { role: "assistant", content: [{ type: "reasoning", text: "because of X" }, { type: "text", text: "the answer" }] },
+      {
+        role: "assistant",
+        content: [
+          { type: "reasoning", text: "because of X" },
+          { type: "text", text: "the answer" },
+        ],
+      },
     ] as unknown as ModelMessage[];
     const rt = await roundTrip(m);
     const sk = skeleton(rt);
@@ -122,7 +133,10 @@ describe("reconstruct → re-project round-trip fidelity (X gate)", () => {
           { type: "tool-call", toolCallId: "tc_2", toolName: "calc", input: { n: 2 } },
         ],
       },
-      { role: "tool", content: [{ type: "tool-result", toolCallId: "tc_2", toolName: "calc", output: { type: "json", value: 4 } }] },
+      {
+        role: "tool",
+        content: [{ type: "tool-result", toolCallId: "tc_2", toolName: "calc", output: { type: "json", value: 4 } }],
+      },
     ] as unknown as ModelMessage[];
     const rt = await roundTrip(m);
     const sk = skeleton(rt);
@@ -135,9 +149,15 @@ describe("reconstruct → re-project round-trip fidelity (X gate)", () => {
     const m = [
       { role: "user", content: "two steps" },
       { role: "assistant", content: [{ type: "tool-call", toolCallId: "tc_a", toolName: "t", input: { s: 1 } }] },
-      { role: "tool", content: [{ type: "tool-result", toolCallId: "tc_a", toolName: "t", output: { type: "json", value: "A" } }] },
+      {
+        role: "tool",
+        content: [{ type: "tool-result", toolCallId: "tc_a", toolName: "t", output: { type: "json", value: "A" } }],
+      },
       { role: "assistant", content: [{ type: "tool-call", toolCallId: "tc_b", toolName: "t", input: { s: 2 } }] },
-      { role: "tool", content: [{ type: "tool-result", toolCallId: "tc_b", toolName: "t", output: { type: "json", value: "B" } }] },
+      {
+        role: "tool",
+        content: [{ type: "tool-result", toolCallId: "tc_b", toolName: "t", output: { type: "json", value: "B" } }],
+      },
     ] as unknown as ModelMessage[];
     const rt = await roundTrip(m);
     const sk = skeleton(rt);

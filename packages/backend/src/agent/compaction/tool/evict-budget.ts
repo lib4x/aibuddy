@@ -20,10 +20,10 @@ import type { UIMessage } from "ai";
 
 import type { ToolCompactor } from "../tool-compactor";
 import type { CompactionDeps } from "../types";
+import { estimateTokens } from "../utils/messages";
 import type { ToolPart } from "./build-part";
 import { applyPartReplacements, collectAllToolPartRefs, measurePartSize, refKey } from "./candidates";
 import { dropTools } from "./drop";
-import { estimateTokens } from "../utils/messages";
 
 export interface EvictToBudgetOptions {
   /**
@@ -54,10 +54,7 @@ export interface EvictToBudgetResult {
   droppedCount: number;
 }
 
-export async function evictToBudget(
-  messages: UIMessage[],
-  opts: EvictToBudgetOptions,
-): Promise<EvictToBudgetResult> {
+export async function evictToBudget(messages: UIMessage[], opts: EvictToBudgetOptions): Promise<EvictToBudgetResult> {
   const { swapTarget, redline, toolCompactor, deps } = opts;
   const count = (m: UIMessage[]): number => estimateTokens(m);
 

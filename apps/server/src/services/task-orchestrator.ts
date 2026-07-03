@@ -101,9 +101,9 @@ import { createResourceRepository } from "@/repositories/resource-repository";
 import { createTaskBudgetRepository } from "@/repositories/task-budget-repository";
 import { createTaskCompactionLogRepository } from "@/repositories/task-compaction-log-repository";
 import { createTaskCompactionRepository } from "@/repositories/task-compaction-repository";
+import { createTaskCompactionSnapshotRepository } from "@/repositories/task-compaction-snapshot-repository";
 import { createTaskRepository } from "@/repositories/task-repository";
 import { createTaskToolCompactionRepository } from "@/repositories/task-tool-compaction-repository";
-import { createTaskCompactionSnapshotRepository } from "@/repositories/task-compaction-snapshot-repository";
 import { indexSearchResources } from "@/services/resource-extractor";
 
 const log = createLogger("task-execution");

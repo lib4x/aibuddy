@@ -662,7 +662,12 @@ export function createTeamExecutionService(deps: TeamExecutionDeps) {
         : baseParts;
       if (abortController.signal.aborted) {
         // 再广播一次终态,让实时视图与持久化一致(流内最后一帧仍是 pending)。
-        broadcastMemberPart?.({ convId: rt.memberContext.taskId, teamId, memberId: member.id, parts: [...partsToSave] });
+        broadcastMemberPart?.({
+          convId: rt.memberContext.taskId,
+          teamId,
+          memberId: member.id,
+          parts: [...partsToSave],
+        });
       }
 
       // Single finalize for both success + error paths. chargeMemberMessage

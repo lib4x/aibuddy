@@ -31,12 +31,12 @@
 import type { Logger } from "../../logger";
 import type { ZapvolContext } from "../context";
 import {
+  areSkillsDisabled,
   buildSkillAuditEvent,
   defaultSkillScopes,
   emitSkillAuditEvent,
   filterByAllowedTools,
   findUnmetTools,
-  areSkillsDisabled,
   skillRegistry,
 } from "./index";
 

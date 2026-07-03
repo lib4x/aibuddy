@@ -22,7 +22,14 @@ function convo(size: number, id = "tc_1"): ModelMessage[] {
     { role: "assistant", content: [{ type: "tool-call", toolCallId: id, toolName: "read", input: { path: "x" } }] },
     {
       role: "tool",
-      content: [{ type: "tool-result", toolCallId: id, toolName: "read", output: { type: "json", value: { data: "x".repeat(size) } } }],
+      content: [
+        {
+          type: "tool-result",
+          toolCallId: id,
+          toolName: "read",
+          output: { type: "json", value: { data: "x".repeat(size) } },
+        },
+      ],
     },
   ] as unknown as ModelMessage[];
 }
@@ -155,10 +162,36 @@ function structure(messages: ModelMessage[]): { calls: string[]; results: string
 function twoToolConvo(size1: number, size2: number): ModelMessage[] {
   return [
     { role: "user", content: "start" },
-    { role: "assistant", content: [{ type: "tool-call", toolCallId: "tc_old", toolName: "read", input: { path: "a" } }] },
-    { role: "tool", content: [{ type: "tool-result", toolCallId: "tc_old", toolName: "read", output: { type: "json", value: { d: "x".repeat(size1) } } }] },
-    { role: "assistant", content: [{ type: "tool-call", toolCallId: "tc_new", toolName: "read", input: { path: "b" } }] },
-    { role: "tool", content: [{ type: "tool-result", toolCallId: "tc_new", toolName: "read", output: { type: "json", value: { d: "x".repeat(size2) } } }] },
+    {
+      role: "assistant",
+      content: [{ type: "tool-call", toolCallId: "tc_old", toolName: "read", input: { path: "a" } }],
+    },
+    {
+      role: "tool",
+      content: [
+        {
+          type: "tool-result",
+          toolCallId: "tc_old",
+          toolName: "read",
+          output: { type: "json", value: { d: "x".repeat(size1) } },
+        },
+      ],
+    },
+    {
+      role: "assistant",
+      content: [{ type: "tool-call", toolCallId: "tc_new", toolName: "read", input: { path: "b" } }],
+    },
+    {
+      role: "tool",
+      content: [
+        {
+          type: "tool-result",
+          toolCallId: "tc_new",
+          toolName: "read",
+          output: { type: "json", value: { d: "x".repeat(size2) } },
+        },
+      ],
+    },
   ] as unknown as ModelMessage[];
 }
 

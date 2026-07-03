@@ -8,9 +8,9 @@
 import type { ModelMessage } from "ai";
 import { describe, expect, it } from "vitest";
 
-import { createEngine } from "../engine";
 import type { CompactionDeps } from "../../types";
 import { estimateTokens } from "../../utils/messages";
+import { createEngine } from "../engine";
 
 function createDeps(contextWindow: number): CompactionDeps {
   return {
@@ -43,7 +43,14 @@ function convo(size: number): ModelMessage[] {
     { role: "assistant", content: [{ type: "tool-call", toolCallId: "tc_1", toolName: "read", input: { path: "x" } }] },
     {
       role: "tool",
-      content: [{ type: "tool-result", toolCallId: "tc_1", toolName: "read", output: { type: "json", value: { data: "x".repeat(size) } } }],
+      content: [
+        {
+          type: "tool-result",
+          toolCallId: "tc_1",
+          toolName: "read",
+          output: { type: "json", value: { data: "x".repeat(size) } },
+        },
+      ],
     },
   ] as unknown as ModelMessage[];
 }

@@ -14,8 +14,8 @@ import type { CompactionJobRow, ZapvolMessage } from "@zapvol/common";
 import type { CompactionJobRepository } from "../../../../repositories/compaction-job-repository";
 import type { CompactionRepository } from "../../../../repositories/compaction-repository";
 import { aiGenerateText } from "../../../ai";
-import { pickTurnUserAndAssistant } from "../reconstruct";
 import type { CompactionDeps } from "../../types";
+import { pickTurnUserAndAssistant } from "../reconstruct";
 import { DeferredSummarizeError, runCompactionJob } from "../turn-job";
 
 vi.mock("../../../ai", () => ({ aiGenerateText: vi.fn() }));
@@ -130,7 +130,10 @@ describe("runCompactionJob", () => {
   beforeEach(() => mockedGenerate.mockReset());
 
   it("first turn (prev=null) → summarizes R_1 from empty summary, commits anchored at it, no ordering dep", async () => {
-    mockedGenerate.mockResolvedValue({ text: "<summary>first turn summarized</summary>", usage: { inputTokens: 10, outputTokens: 5 } } as never);
+    mockedGenerate.mockResolvedValue({
+      text: "<summary>first turn summarized</summary>",
+      usage: { inputTokens: 10, outputTokens: 5 },
+    } as never);
     const repo = makeRepo({ findPrevAssistantId: vi.fn().mockResolvedValue(null) });
     const jobRepo = makeJobRepo();
     await runCompactionJob({ taskId: "t1", assistantId: "a1", deps: makeDeps(repo, jobRepo) });
@@ -159,7 +162,10 @@ describe("runCompactionJob", () => {
     // A `failed` predecessor never becomes `ready`; blocking on it would freeze the
     // whole downstream chain forever. The driver must proceed, summarizing R_n onto the
     // latest committed generation (a gap over the failed turn), not defer.
-    mockedGenerate.mockResolvedValue({ text: "<summary>summarized past the gap</summary>", usage: { inputTokens: 10, outputTokens: 5 } } as never);
+    mockedGenerate.mockResolvedValue({
+      text: "<summary>summarized past the gap</summary>",
+      usage: { inputTokens: 10, outputTokens: 5 },
+    } as never);
     const repo = makeRepo();
     const jobRepo = makeJobRepo({
       findJobByAssistantId: vi.fn().mockResolvedValue(jobRow({ assistantId: "a1", status: "failed" })),
@@ -173,7 +179,10 @@ describe("runCompactionJob", () => {
   });
 
   it("happy path → summarizes the just-completed turn (self) and commits anchored at it", async () => {
-    mockedGenerate.mockResolvedValue({ text: "<summary>summarized narrative</summary>", usage: { inputTokens: 10, outputTokens: 5 } } as never);
+    mockedGenerate.mockResolvedValue({
+      text: "<summary>summarized narrative</summary>",
+      usage: { inputTokens: 10, outputTokens: 5 },
+    } as never);
     const repo = makeRepo();
     const jobRepo = makeJobRepo();
     await runCompactionJob({ taskId: "t1", assistantId: "a2", deps: makeDeps(repo, jobRepo) });

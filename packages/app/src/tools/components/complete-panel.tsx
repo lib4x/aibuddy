@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ChevronLeft, ChevronRight, Download, FileText, FileWarning, type LucideIcon, RefreshCw } from "lucide-react";
+import { ChevronLeft, ChevronRight, Download, FileText, FileWarning, RefreshCw, type LucideIcon } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 
@@ -111,7 +111,7 @@ export const CompleteArtifactPanel = ({ part }: ToolComponentProps) => {
                   onClick={() => setSelectedPath(a.path)}
                   title={a.path}
                   className={cn(
-                    "flex max-w-[12rem] cursor-pointer items-center gap-1.5 rounded-md border px-2 py-1 font-prose text-xs transition-colors",
+                    "font-prose flex max-w-[12rem] cursor-pointer items-center gap-1.5 rounded-md border px-2 py-1 text-xs transition-colors",
                     isActive
                       ? "border-border bg-accent text-foreground"
                       : "text-muted-foreground hover:bg-accent/50 border-transparent",
@@ -454,7 +454,12 @@ function ArtifactImagePreview({ taskId, artifact }: { taskId: string; artifact: 
 
   if (isError) {
     return (
-      <ArtifactStatePlaceholder icon={FileWarning} tone="destructive" title={t("workspace.artifact.loadFailed")} subtext={name}>
+      <ArtifactStatePlaceholder
+        icon={FileWarning}
+        tone="destructive"
+        title={t("workspace.artifact.loadFailed")}
+        subtext={name}
+      >
         <PlaceholderAction
           icon={Download}
           label={t("workspace.artifact.download")}

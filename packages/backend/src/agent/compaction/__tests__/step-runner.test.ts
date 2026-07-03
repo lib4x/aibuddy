@@ -35,7 +35,15 @@ function createDeps(contextWindow: number): CompactionDeps {
     compactionModel: { id: "test-model", contextWindow: 200_000 },
     instructionsTokens: 0,
     toolsTokens: 0,
-    logger: { debug() {}, info() {}, warn() {}, error() {}, child() { return this; } },
+    logger: {
+      debug() {},
+      info() {},
+      warn() {},
+      error() {},
+      child() {
+        return this;
+      },
+    },
   };
 }
 

@@ -7,8 +7,8 @@ import type { ToolComponentProps } from "@zapvol/common";
 import type { FsLsInput, FsLsOutput } from "@zapvol/common/tools/filesystem.tool";
 
 import { formatBytes, getToolStatus, toDisplayPath } from "@/lib/utils";
-import { buildVerbWithTarget } from "@/components/ai-elements/tool-compact-row";
 import { FileTree, FileTreeFile, FileTreeFolder } from "@/components/ai-elements/file-tree";
+import { buildVerbWithTarget } from "@/components/ai-elements/tool-compact-row";
 import { ToolEmptyResult, ToolErrorEmpty } from "@/components/ai-elements/tool-view";
 import { CollapsibleToolLine } from "@/tools/components/collapsible-tool-line";
 import { OutputCell, OutputCellHeader, OutputMeta, OutputSkeleton } from "@/tools/components/notebook-code";
@@ -115,9 +115,7 @@ export const FsLsComponent = ({ part }: ToolComponentProps<FsLsOutput>) => {
 
   const primary = buildVerbWithTarget(t("tools.fs.list", { defaultValue: "List files" }), toDisplayPath(displayPath));
   const secondary =
-    data != null
-      ? t("tools.fs.entries", { count: data.entries.length, defaultValue: "{{count}} entries" })
-      : undefined;
+    data != null ? t("tools.fs.entries", { count: data.entries.length, defaultValue: "{{count}} entries" }) : undefined;
 
   const header = data ? <OutputCellHeader title={toDisplayPath(displayPath)} /> : undefined;
   const footer = data ? (

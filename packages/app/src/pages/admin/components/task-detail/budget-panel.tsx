@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { useTranslation } from "react-i18next";
 import { Gauge, Pause, Play } from "lucide-react";
+import { useTranslation } from "react-i18next";
 
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -123,7 +123,7 @@ export function BudgetPanel({ task, steps }: { task: AdminTaskDetail; steps: Adm
                   variant="ghost"
                   size="icon-sm"
                   onClick={toggle}
-                  className="text-muted-foreground -mr-1 -mt-1 shrink-0"
+                  className="text-muted-foreground -mt-1 -mr-1 shrink-0"
                   aria-label={t(playing ? "tasks.detail.budget.pause" : "tasks.detail.budget.play")}
                 >
                   {playing ? <Pause /> : <Play />}
@@ -151,7 +151,7 @@ export function BudgetPanel({ task, steps }: { task: AdminTaskDetail; steps: Adm
                 {t("tasks.detail.budget.latestOutput", { tokens: formatTokens(curOutput) })}
               </span>
               {curSaved > 0 && (
-                <span className="rounded-full bg-violet-500/15 px-2 py-0.5 tabular-nums text-violet-600 dark:text-violet-400">
+                <span className="rounded-full bg-violet-500/15 px-2 py-0.5 text-violet-600 tabular-nums dark:text-violet-400">
                   {t("tasks.detail.budget.compactedNow", { tokens: formatTokens(curSaved) })}
                 </span>
               )}
@@ -259,7 +259,12 @@ function Legend({ className, label }: { className: string; label: string }) {
 
 function Stat({ label, value, hint }: { label: string; value: string; hint?: ReactNode }) {
   const labelEl = (
-    <p className={cn("text-muted-foreground text-xs", hint && "decoration-muted-foreground/40 w-fit underline decoration-dotted underline-offset-2")}>
+    <p
+      className={cn(
+        "text-muted-foreground text-xs",
+        hint && "decoration-muted-foreground/40 w-fit underline decoration-dotted underline-offset-2",
+      )}
+    >
       {label}
     </p>
   );

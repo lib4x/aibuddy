@@ -69,7 +69,8 @@ function renderCovered(covered: PartMessage[]): string {
  */
 function priorSummaryOverBudget(covered: PartMessage[]): boolean {
   const head = covered[0]?.part as { type?: string; text?: string } | undefined;
-  if (head?.type !== "text" || typeof head.text !== "string" || !head.text.startsWith(TASK_CONTEXT_HEADER)) return false;
+  if (head?.type !== "text" || typeof head.text !== "string" || !head.text.startsWith(TASK_CONTEXT_HEADER))
+    return false;
   return covered[0].tokens > SUMMARY_BUDGET_TOKENS; // .tokens already estimated at reconstruct/restore
 }
 
@@ -110,7 +111,9 @@ function buildStaticFallback(covered: PartMessage[]): string {
     return p.type === "text" ? (p.text ?? "") : "";
   };
   const lastUserAsk = [...covered].reverse().find((pm) => pm.role === "user" && textOf(pm).trim().length > 0);
-  const lastAssistantNote = [...covered].reverse().find((pm) => pm.role === "assistant" && textOf(pm).trim().length > 0);
+  const lastAssistantNote = [...covered]
+    .reverse()
+    .find((pm) => pm.role === "assistant" && textOf(pm).trim().length > 0);
   const toolCount = covered.filter((pm) => pm.address.by === "tool").length;
 
   const lines = [
@@ -128,7 +131,9 @@ export function createSummarizer(deps: CompactionDeps): DeriveDeps["advanceSumma
   const log = deps.logger.child({ module: "compaction-v3-summarizer" });
 
   // primary → fallback tiers, mirroring turn/summarize-llm.ts.
-  const tiers: { modelId: string; tier: "primary" | "fallback" }[] = [{ modelId: deps.compactionModel.id, tier: "primary" }];
+  const tiers: { modelId: string; tier: "primary" | "fallback" }[] = [
+    { modelId: deps.compactionModel.id, tier: "primary" },
+  ];
   if (deps.compactionFallbackModelId) tiers.push({ modelId: deps.compactionFallbackModelId, tier: "fallback" });
 
   return async (covered) => {
@@ -142,11 +147,22 @@ export function createSummarizer(deps: CompactionDeps): DeriveDeps["advanceSumma
     for (const { modelId, tier } of tiers) {
       try {
         // Resolve the model lazily — only when the floor actually fires, never at construction.
-        const { text } = await aiGenerateText({ model: deps.createModel(modelId), system: ROLLING_SYSTEM_PROMPT, prompt });
+        const { text } = await aiGenerateText({
+          model: deps.createModel(modelId),
+          system: ROLLING_SYSTEM_PROMPT,
+          prompt,
+        });
         const content = extractSummaryBlock(text).trim();
         if (content.length > 0) {
           const reducedTokens = estimateTokens({ type: "text", text: content });
-          log.info("compaction.v3_summary_minted", { taskId: deps.taskId, modelId, tier, coveredParts: covered.length, summaryChars: content.length, overBudget });
+          log.info("compaction.v3_summary_minted", {
+            taskId: deps.taskId,
+            modelId,
+            tier,
+            coveredParts: covered.length,
+            summaryChars: content.length,
+            overBudget,
+          });
           return { content, reducedTokens };
         }
         log.warn("compaction.v3_summary_empty", { taskId: deps.taskId, modelId, tier }); // empty → try next tier / fallback
@@ -157,7 +173,11 @@ export function createSummarizer(deps: CompactionDeps): DeriveDeps["advanceSumma
 
     // Both tiers failed / empty → deterministic static fallback (never throw at the floor).
     const content = buildStaticFallback(covered);
-    log.warn("compaction.v3_summary_static_fallback", { taskId: deps.taskId, coveredParts: covered.length, summaryChars: content.length });
+    log.warn("compaction.v3_summary_static_fallback", {
+      taskId: deps.taskId,
+      coveredParts: covered.length,
+      summaryChars: content.length,
+    });
     return { content, reducedTokens: estimateTokens({ type: "text", text: content }) };
   };
 }

@@ -6,8 +6,8 @@
 
 import { describe, expect, it } from "vitest";
 
-import { addressKey, type PartAddress, type PartMessage, type UIPart } from "../part-message";
 import { derive, type DeriveDeps } from "../derive";
+import { addressKey, type PartAddress, type PartMessage, type UIPart } from "../part-message";
 import { createSnapshotStore, type PartSnapshot } from "../snapshot-store";
 
 const textPart = (text: string): UIPart => ({ type: "text", text }) as UIPart;
@@ -21,13 +21,15 @@ const pm = (id: string, tokens: number, by: PartAddress["by"] = "tool"): PartMes
 });
 
 /** Fake shrink: halves the token count, method "llm". Returns null for ids in `unshrinkable`. */
-const fakeShrink = (unshrinkable = new Set<string>()): DeriveDeps["shrink"] => async (p) => {
-  const id = p.address.by === "tool" ? p.address.toolCallId : "?";
-  if (unshrinkable.has(id)) return null;
-  const reducedTokens = Math.floor(p.tokens / 2);
-  const part = textPart(`shrunk ${id}`);
-  return { part, snapshot: { kind: "part", method: "llm", part, rawTokens: p.tokens, reducedTokens } };
-};
+const fakeShrink =
+  (unshrinkable = new Set<string>()): DeriveDeps["shrink"] =>
+  async (p) => {
+    const id = p.address.by === "tool" ? p.address.toolCallId : "?";
+    if (unshrinkable.has(id)) return null;
+    const reducedTokens = Math.floor(p.tokens / 2);
+    const part = textPart(`shrunk ${id}`);
+    return { part, snapshot: { kind: "part", method: "llm", part, rawTokens: p.tokens, reducedTokens } };
+  };
 
 const neverShrink: DeriveDeps = { shrink: async () => null };
 
@@ -74,7 +76,12 @@ describe("derive — Phase 3 continue", () => {
   it("preferShrink uses shrink (llm), keeping more content than drop", async () => {
     const store = createSnapshotStore({ taskId: "t1" });
     const parts = [pm("a", 800), pm("b", 800)]; // 1600
-    const res = await derive(parts, store, { shrink: fakeShrink() }, { budget: { trigger: 1000, stop: 700 }, preferShrink: true });
+    const res = await derive(
+      parts,
+      store,
+      { shrink: fakeShrink() },
+      { budget: { trigger: 1000, stop: 700 }, preferShrink: true },
+    );
     const aSnap = store.get(addressKey({ by: "tool", toolCallId: "a" })) as PartSnapshot;
     expect(aSnap?.method).toBe("llm"); // shrunk, not dropped
     expect(res.exhausted).toBe(false);
@@ -83,10 +90,15 @@ describe("derive — Phase 3 continue", () => {
   it("shrink→drop fallback: preferShrink but shrink returns null → drops that part", async () => {
     const store = createSnapshotStore({ taskId: "t1" });
     const parts = [pm("a", 5000)]; // one huge part, unshrinkable
-    const res = await derive(parts, store, { shrink: fakeShrink(new Set(["a"])) }, {
-      budget: { trigger: 1000, stop: 700 },
-      preferShrink: true,
-    });
+    const res = await derive(
+      parts,
+      store,
+      { shrink: fakeShrink(new Set(["a"])) },
+      {
+        budget: { trigger: 1000, stop: 700 },
+        preferShrink: true,
+      },
+    );
     const aSnap = store.get(addressKey({ by: "tool", toolCallId: "a" })) as PartSnapshot;
     expect(aSnap?.method).toBe("drop"); // fell back to drop
     expect(res.tokensAfter).toBeLessThanOrEqual(700);
@@ -101,14 +113,23 @@ describe("derive — Phase 3 continue", () => {
       tokens: 5000,
       part: textPart("reasoning"),
     };
-    const res = await derive([positional], store, neverShrink, { budget: { trigger: 1000, stop: 700 }, preferShrink: false });
+    const res = await derive([positional], store, neverShrink, {
+      budget: { trigger: 1000, stop: 700 },
+      preferShrink: false,
+    });
     expect(res.exhausted).toBe(true); // can't reduce a position part → still over trigger
     expect([...store.parts().keys()]).toEqual([]);
   });
 });
 
 describe("derive — only the new increment is reduced (skip already-stored parts)", () => {
-  const storedA: PartSnapshot = { kind: "part", method: "llm", part: textPart("A-compacted"), rawTokens: 5000, reducedTokens: 30 };
+  const storedA: PartSnapshot = {
+    kind: "part",
+    method: "llm",
+    part: textPart("A-compacted"),
+    rawTokens: 5000,
+    reducedTokens: 30,
+  };
 
   it("preflight (floor available): skips a part already shrunk in a prior pass — no re-shrink, keeps its form", async () => {
     const store = createSnapshotStore({ taskId: "t1" });
@@ -120,10 +141,15 @@ describe("derive — only the new increment is reduced (skip already-stored part
     };
     const parts = [pm("a", 5000), pm("b", 5000)]; // restore shrinks 'a' → 30
     // advanceSummary present → floor available → already-shrunk 'a' is left for the summary.
-    await derive(parts, store, { shrink: spyShrink, advanceSummary: async () => ({ content: "S", reducedTokens: 10 }) }, {
-      budget: { trigger: 1000, stop: 700 },
-      preferShrink: true,
-    });
+    await derive(
+      parts,
+      store,
+      { shrink: spyShrink, advanceSummary: async () => ({ content: "S", reducedTokens: 10 }) },
+      {
+        budget: { trigger: 1000, stop: 700 },
+        preferShrink: true,
+      },
+    );
 
     expect(shrinkCalls).not.toContain("a"); // already stored → not re-shrunk
     expect(shrinkCalls).toContain("b"); // only the new increment
@@ -198,7 +224,10 @@ describe("derive — content candidacy depends on recoverability (turnId)", () =
       tokens: 5000,
       part: textPart("huge in-flight text"),
     };
-    const res = await derive([orphan], store, neverShrink, { budget: { trigger: 1000, stop: 700 }, preferShrink: false });
+    const res = await derive([orphan], store, neverShrink, {
+      budget: { trigger: 1000, stop: 700 },
+      preferShrink: false,
+    });
     expect(res.exhausted).toBe(true); // can't reduce (no recovery path) → still over
     expect([...store.parts().keys()]).toEqual([]); // nothing dropped
   });
@@ -264,10 +293,15 @@ describe("derive — floor (advanceSummary)", () => {
       part: textPart(`reasoning ${i}`),
     });
     const parts = [stable, reasoning(0), reasoning(1), reasoning(2), reasoning(3), reasoning(4)];
-    await derive(parts, store, { shrink: neverShrink.shrink, advanceSummary }, {
-      budget: { trigger: 100, stop: 50 },
-      preferShrink: true,
-    });
+    await derive(
+      parts,
+      store,
+      { shrink: neverShrink.shrink, advanceSummary },
+      {
+        budget: { trigger: 100, stop: 50 },
+        preferShrink: true,
+      },
+    );
     // coverage must be the content part's key, not a position key
     expect(store.latestSummary()?.coverage).toBe(addressKey({ by: "content", hash: "tc_old" }));
   });

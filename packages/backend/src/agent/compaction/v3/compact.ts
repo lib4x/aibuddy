@@ -22,14 +22,12 @@ import type { ZapvolUIMessage } from "@zapvol/common";
 import type { CompactorState } from "./compactor-state";
 import { continueToBudget, type DeriveBudget, type DeriveDeps } from "./derive";
 import { restore, stripHistoricalMedia } from "./levers";
-import { projectToModelMessages, reconstructFromModelMessages, reconstructFromUIMessages } from "./reconstruct";
 import type { PartMessage } from "./part-message";
+import { projectToModelMessages, reconstructFromModelMessages, reconstructFromUIMessages } from "./reconstruct";
 import { CALIBRATION_KEY, type SnapshotStore } from "./snapshot-store";
 
 /** Where the parts come from: raw history (preflight) or the SDK's in-loop messages (step). */
-export type CompactSource =
-  | { kind: "ui"; messages: ZapvolUIMessage[] }
-  | { kind: "model"; messages: ModelMessage[] };
+export type CompactSource = { kind: "ui"; messages: ZapvolUIMessage[] } | { kind: "model"; messages: ModelMessage[] };
 
 export interface CompactParams {
   source: CompactSource;
@@ -97,16 +95,26 @@ export async function compact(params: CompactParams): Promise<CompactOutcome> {
     // Restore-only is still "what we send" → record its estimate so the next step's real usage
     // calibrates against it (the offset must track the actually-sent size, compacted or not).
     state.recordSentEstimate(estimate);
-    return { modelMessages: await projectToModelMessages(restored), compacted: false, exhausted: false, tokensAfter: estimate };
+    return {
+      modelMessages: await projectToModelMessages(restored),
+      compacted: false,
+      exhausted: false,
+      tokensAfter: estimate,
+    };
   }
 
   // Phases 2-3 (+ floor) — CONTINUE toward budget, using the SAME real-usage calibration as the gate
   // (so the reduction targets the real size, not the raw estimate — else detection would be toothless).
-  const result = await continueToBudget(restored, store, { shrink, advanceSummary }, {
-    budget,
-    preferShrink,
-    tokenOffset: state.calibrationOffset(),
-  });
+  const result = await continueToBudget(
+    restored,
+    store,
+    { shrink, advanceSummary },
+    {
+      budget,
+      preferShrink,
+      tokenOffset: state.calibrationOffset(),
+    },
+  );
   state.recordResult(estimate, result.tokensAfter); // anti-thrash effectiveness
   // Record the post-compaction size we're about to send; onStepEnd's real usage recalibrates the
   // offset against it, so next step's decision = real anchor + only the new increment estimated.

@@ -76,7 +76,10 @@ describe("deriveAddress", () => {
   });
 
   it("short text (< MIN tokens) → position (never a compaction target)", () => {
-    expect(deriveAddress(textPart("ok"), ADDRESS_CANDIDATE_MIN_TOKENS - 1, "2:0")).toEqual({ by: "position", at: "2:0" });
+    expect(deriveAddress(textPart("ok"), ADDRESS_CANDIDATE_MIN_TOKENS - 1, "2:0")).toEqual({
+      by: "position",
+      at: "2:0",
+    });
   });
 
   it("reasoning → position even when large (whole-turn scope, signature coupling)", () => {

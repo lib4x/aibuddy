@@ -17,8 +17,8 @@
  * in `restore` (L3); only the deps-coupled minting remains.
  */
 
-import { addressKey, type PartMessage } from "./part-message";
 import { dropToPointer, makeSummaryPart, restore, type LeverResult } from "./levers";
+import { addressKey, type PartMessage } from "./part-message";
 import { summaryKey, type PartSnapshot, type SnapshotStore } from "./snapshot-store";
 
 /** Injected deps-coupled levers. Both need the model, so they can't be pure here. */

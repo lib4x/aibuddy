@@ -94,8 +94,12 @@ async function main(): Promise<void> {
   console.log(`  healthy (already has boundary):  ${healthy.length}`);
   console.log(`  fine (no boundary, under thresh): ${fineSmall.length}`);
   console.log(`  AFFECTED (no boundary, > thresh): ${affected.length}`);
-  console.log(`     ├─ recent (≤${RECENT_DAYS}d, may resume): ${affectedRecent.length}  ← candidates for eager backfill`);
-  console.log(`     └─ stale  (>${RECENT_DAYS}d):             ${affectedStale.length}  ← let self-heal / consider delete`);
+  console.log(
+    `     ├─ recent (≤${RECENT_DAYS}d, may resume): ${affectedRecent.length}  ← candidates for eager backfill`,
+  );
+  console.log(
+    `     └─ stale  (>${RECENT_DAYS}d):             ${affectedStale.length}  ← let self-heal / consider delete`,
+  );
 
   if (affected.length > 0) {
     const wasted = affected.reduce((s, r) => s + r.est_tokens, 0);

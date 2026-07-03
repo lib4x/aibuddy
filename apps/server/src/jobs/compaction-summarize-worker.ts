@@ -23,8 +23,8 @@ import { db } from "@/db";
 import { createApiKeyRepository } from "@/repositories/api-key-repository";
 import { createTaskCompactionLogRepository } from "@/repositories/task-compaction-log-repository";
 import { createTaskCompactionRepository } from "@/repositories/task-compaction-repository";
-import { createTaskToolCompactionRepository } from "@/repositories/task-tool-compaction-repository";
 import { createTaskCompactionSnapshotRepository } from "@/repositories/task-compaction-snapshot-repository";
+import { createTaskToolCompactionRepository } from "@/repositories/task-tool-compaction-repository";
 
 const log = createLogger("job:compaction-summarize");
 

@@ -13,7 +13,13 @@
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { CompactionJobRow, FallbackTier, RollingSummary, RollingSummaryPayload, ZapvolMessage } from "@zapvol/common";
+import type {
+  CompactionJobRow,
+  FallbackTier,
+  RollingSummary,
+  RollingSummaryPayload,
+  ZapvolMessage,
+} from "@zapvol/common";
 
 import type { CompactionJobRepository } from "../../../../repositories/compaction-job-repository";
 import type { CompactionRepository } from "../../../../repositories/compaction-repository";
@@ -41,7 +47,15 @@ function makeDeps(over: Partial<CompactionDeps> = {}): CompactionDeps {
     createModel: () => ({}) as never,
     contextWindow: 100_000,
     compactionModel: { id: "primary-model", contextWindow: 200_000 },
-    logger: { debug() {}, info() {}, warn() {}, error() {}, child() { return this; } },
+    logger: {
+      debug() {},
+      info() {},
+      warn() {},
+      error() {},
+      child() {
+        return this;
+      },
+    },
     ...over,
   } as CompactionDeps;
 }
@@ -112,10 +126,23 @@ function createStore(turns: { asst: string; userText: string }[]) {
       return row;
     },
     findJobByAssistantId: async (_taskId: string, asst: string) => jobs.get(asst) ?? null,
-    markPending: async (row: CompactionJobRow) => { const j = jobs.get(row.assistantId); if (j) j.status = "pending"; },
-    markProcessing: async (row: CompactionJobRow) => { const j = jobs.get(row.assistantId); if (j) j.status = "processing"; return true; },
-    markReady: async (row: CompactionJobRow) => { const j = jobs.get(row.assistantId); if (j) j.status = "ready"; },
-    markFailed: async (row: CompactionJobRow) => { const j = jobs.get(row.assistantId); if (j) j.status = "failed"; },
+    markPending: async (row: CompactionJobRow) => {
+      const j = jobs.get(row.assistantId);
+      if (j) j.status = "pending";
+    },
+    markProcessing: async (row: CompactionJobRow) => {
+      const j = jobs.get(row.assistantId);
+      if (j) j.status = "processing";
+      return true;
+    },
+    markReady: async (row: CompactionJobRow) => {
+      const j = jobs.get(row.assistantId);
+      if (j) j.status = "ready";
+    },
+    markFailed: async (row: CompactionJobRow) => {
+      const j = jobs.get(row.assistantId);
+      if (j) j.status = "failed";
+    },
   } as unknown as CompactionJobRepository;
 
   return { summaries, compactionRepo, compactionJobRepo };
@@ -143,7 +170,9 @@ function installFaithfulEchoLLM() {
 describe("runCompactionJob — rolling accumulation across turns", () => {
   // Block body — must NOT return mockReset()'s value (the mock fn), or vitest treats
   // it as a teardown and invokes the mock (argless) at cleanup.
-  beforeEach(() => { mockedGenerate.mockReset(); });
+  beforeEach(() => {
+    mockedGenerate.mockReset();
+  });
 
   it("each generation is the cumulative prior + the new turn (gen_n ⊇ gen_{n-1})", async () => {
     installFaithfulEchoLLM();

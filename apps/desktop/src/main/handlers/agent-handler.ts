@@ -61,8 +61,8 @@ import {
 import type { DesktopDatabase } from "../db";
 import { createTaskCompactionLogRepository } from "../repositories/task-compaction-log-repository";
 import { createTaskCompactionRepository } from "../repositories/task-compaction-repository";
-import { createTaskToolCompactionRepository } from "../repositories/task-tool-compaction-repository";
 import { createTaskCompactionSnapshotRepository } from "../repositories/task-compaction-snapshot-repository";
+import { createTaskToolCompactionRepository } from "../repositories/task-tool-compaction-repository";
 
 const LOCAL_USER = "local-user";
 

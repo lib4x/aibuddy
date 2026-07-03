@@ -196,10 +196,7 @@ export const taskServerConfig: ServerToolConfig<typeof taskInputSchema, TaskOutp
     const t = tool({
       description: TASK_TOOL_DESCRIPTION,
       inputSchema: zodSchema(dynamicTaskInputSchema),
-      execute: async (
-        { subagent_type, description, prompt },
-        { abortSignal, toolCallId },
-      ): Promise<TaskOutput> => {
+      execute: async ({ subagent_type, description, prompt }, { abortSignal, toolCallId }): Promise<TaskOutput> => {
         const ctx = context;
 
         const def = ctx.getSubagentDef(subagent_type);

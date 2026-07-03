@@ -12,16 +12,16 @@
 import type { LanguageModelUsage } from "ai";
 
 import { aiGenerateText } from "../../ai";
-import type { CompactionDeps, Turn } from "../types";
-import type { LlmTier } from "../utils/llm";
-import { estimateTokens } from "../utils/messages";
-import { extractSummaryBlock } from "../utils/transcript";
 import {
   buildSummarizeUserPrompt,
   CC_SYSTEM_PROMPT,
   ROLLING_SYSTEM_PROMPT,
   SUMMARY_BUDGET_TOKENS,
 } from "../summarize-constitution";
+import type { CompactionDeps, Turn } from "../types";
+import type { LlmTier } from "../utils/llm";
+import { estimateTokens } from "../utils/messages";
+import { extractSummaryBlock } from "../utils/transcript";
 import { evictTurnForSummary } from "./evict-input";
 
 /**
@@ -48,7 +48,11 @@ function computeSummarizeInputBudget(deps: CompactionDeps, prevSummary: string):
   if (!Number.isFinite(window) || window <= 0) return MIN_SUMMARIZE_INPUT_BUDGET_TOKENS;
   const prevTokens = estimateTokens(prevSummary);
   const budget =
-    window - SUMMARIZE_SCAFSUMMARIZE_RESERVE_TOKENS - SUMMARIZE_OUTPUT_RESERVE_TOKENS - SUMMARIZE_SAFETY_BUFFER_TOKENS - prevTokens;
+    window -
+    SUMMARIZE_SCAFSUMMARIZE_RESERVE_TOKENS -
+    SUMMARIZE_OUTPUT_RESERVE_TOKENS -
+    SUMMARIZE_SAFETY_BUFFER_TOKENS -
+    prevTokens;
   return Math.max(MIN_SUMMARIZE_INPUT_BUDGET_TOKENS, budget);
 }
 
@@ -109,7 +113,12 @@ export async function tryLlmSummarize(
   const nowDate = new Date().toISOString().slice(0, 10);
 
   const system = cc ? CC_SYSTEM_PROMPT : ROLLING_SYSTEM_PROMPT;
-  const prompt = buildSummarizeUserPrompt({ prevSummary: params.prevSummary, newTurn: turnToSummarize, nowDate, overBudget });
+  const prompt = buildSummarizeUserPrompt({
+    prevSummary: params.prevSummary,
+    newTurn: turnToSummarize,
+    nowDate,
+    overBudget,
+  });
 
   const models: { modelId: string; tier: LlmTier }[] = [];
   models.push({ modelId: deps.compactionModel.id, tier: "primary" });

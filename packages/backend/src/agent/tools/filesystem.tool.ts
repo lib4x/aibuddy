@@ -76,10 +76,7 @@ export const filesystemServerConfig: ServerToolConfig<
     [TOOL_NAME_WRITE_FILE]: tool({
       description: "Write content to a file. Path must be absolute. Parent directories created automatically.",
       inputSchema: zodSchema(fsWriteFileInputSchema),
-      execute: async (
-        { path, content, encoding = "utf8", createDirs = true },
-        { abortSignal },
-      ) => {
+      execute: async ({ path, content, encoding = "utf8", createDirs = true }, { abortSignal }) => {
         const sandbox = getSandbox(context);
         return sandbox.writeFile({ path, content, encoding, createDirs, signal: abortSignal });
       },
