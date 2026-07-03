@@ -75,11 +75,36 @@ function pickPersistableUserParts(parts: readonly ZapvolMessagePart[]): ZapvolMe
 
 const log = getLogger("task-service");
 
-export function createTaskService(repo: TaskRepository) {
+export interface TaskServiceDeps {
+  /**
+   * Polymorphic sandbox-host access check for artifact endpoints. A `complete`
+   * deliverable's `taskId` is really its **sandbox id**, which — in the chat
+   * execution path — is a `chat_conversation.id`, not a `task.id` (see
+   * chat-execution-service: `createSandbox({ id: convId })`). Task-table
+   * ownership alone therefore 404s chat deliverables. When provided, artifact
+   * access falls back to conversation membership before rejecting. Optional so
+   * non-artifact task-service constructions (jobs, orchestrator) stay untouched.
+   */
+  verifyConversationAccess?: (userId: string, conversationId: string) => Promise<boolean>;
+}
+
+export function createTaskService(repo: TaskRepository, deps: TaskServiceDeps = {}) {
   async function assertOwnership(userId: string, taskId: string): Promise<TaskDetail> {
     const row = await repo.get(userId, taskId);
     if (!row) throw AppError.notFound("Task not found");
     return row;
+  }
+
+  /**
+   * Authorize access to a sandbox host by id for artifact read / download.
+   * The id may be a task id OR a chat conversation id (both are sandbox hosts,
+   * keyed 1:1 to a workspace). Try task ownership first, then conversation
+   * membership. Throws NOT_FOUND when the id belongs to neither.
+   */
+  async function assertArtifactAccess(userId: string, hostId: string): Promise<void> {
+    if (await repo.get(userId, hostId)) return;
+    if (deps.verifyConversationAccess && (await deps.verifyConversationAccess(userId, hostId))) return;
+    throw AppError.notFound("Artifact not found");
   }
 
   return {
@@ -93,6 +118,9 @@ export function createTaskService(repo: TaskRepository) {
       return assertOwnership(userId, taskId);
     },
 
+    /** Authorize artifact read / download by sandbox-host id (task or conversation). Throws NOT_FOUND. */
+    assertArtifactAccess,
+
     /**
      * 读 `complete` 交付物的文本内容用于面板预览(md / txt / code)。二进制类型
      * (xlsx / pdf / 图片)走下载路由,不走这里。鉴权 + 越权拦截 → 重建任务沙箱 →
@@ -100,7 +128,7 @@ export function createTaskService(repo: TaskRepository) {
      * → node fs 读已解析路径 → 按行截断。server 路由与 desktop handler 共用此一份实现。
      */
     async readArtifactContent(userId: string, taskId: string, path: string): Promise<ArtifactContent> {
-      await assertOwnership(userId, taskId);
+      await assertArtifactAccess(userId, taskId);
 
       const sandbox = await createSandbox({ id: taskId }).ensureReady();
       const info = await sandbox.getFileInfo(path);
@@ -233,12 +261,6 @@ export function createTaskService(repo: TaskRepository) {
       }
     },
 
-    /**
-     * 完成一轮 agent 执行的收尾工作。
-     *
-     * 由 orchestrator 的 onFinish 统一调用，覆盖 stop、length、error、abort 四种结束状态。
-     * 职责：累加 token 用量（续传场景）、标记 abort、持久化 assistant 消息、更新 task 元数据。
-     */
     /**
      * 按顺序把消息追加到对话当前末尾之后。
      *

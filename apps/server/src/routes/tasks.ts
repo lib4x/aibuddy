@@ -23,12 +23,18 @@ import { wsHub } from "@/lib/ws-hub";
 import { db } from "@/db";
 import { createBullMQJobQueue } from "@/infra/bullmq-job-queue";
 import { requireAuth } from "@/middleware/auth";
+import { createChatRepository } from "@/repositories/chat-repository";
 import { createTaskRepository } from "@/repositories/task-repository";
 import { createTaskOrchestrator } from "@/services/task-orchestrator";
 
 const log = createLogger("task");
 const app = new Hono<AppEnv>();
-const taskService = createTaskService(createTaskRepository(db));
+// Artifact endpoints accept a sandbox-host id that may be a chat conversation id
+// (chat deliverables) as well as a task id — authorize against either.
+const chatRepo = createChatRepository(db);
+const taskService = createTaskService(createTaskRepository(db), {
+  verifyConversationAccess: async (userId, id) => Boolean(await chatRepo.get(userId, id)),
+});
 
 // Job queue backend selection.
 //   auto   — BullMQ when REDIS_URL is set, otherwise inline (default)
@@ -55,7 +61,7 @@ app.get(
 app.post(
   "/",
   h({ auth: true, body: createTaskSchema, status: 201 }, async ({ user, body }) => {
-    // Compaction engine at create: explicit body value wins, else default rolling (v3 is opt-in).
+    // Compaction engine at create: explicit body value wins, else default turn (part is opt-in).
     const compactionEngine = pickCompactionEngine({ explicit: body.compactionEngine });
     const result = await taskService.create(user.id, { ...body, compactionEngine });
     // 推 WS:让该用户所有 tab 的 sidebar 立刻看到新任务
@@ -121,8 +127,8 @@ app.get("/:id/artifact", requireAuth, async (c) => {
   const filePath = c.req.query("path");
   if (!filePath) return c.json(err("VALIDATION", "path query param required"), 422);
 
-  // 鉴权 + 越权拦截:不属于该用户的任务抛 NOT_FOUND。
-  await taskService.get(user.id, taskId);
+  // 鉴权 + 越权拦截:sandbox-host id 可能是 task 或 chat conversation,任一归属通过即放行。
+  await taskService.assertArtifactAccess(user.id, taskId);
 
   // 按 SANDBOX_TYPE 重建任务沙箱;node 下文件已落盘,可直接读回。
   const sandbox = await createSandbox({ id: taskId }).ensureReady();

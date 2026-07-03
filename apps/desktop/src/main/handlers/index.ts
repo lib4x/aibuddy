@@ -105,7 +105,11 @@ export function registerAllHandlers(db: DesktopDatabase, getWindow: () => Browse
     logger: log,
   });
   void skillRegistry.init({ kind: "system" });
-  const taskService = createTaskService(taskRepo);
+  // Artifact read accepts a sandbox-host id that may be a chat conversation id
+  // (chat deliverables) as well as a task id — authorize against either.
+  const taskService = createTaskService(taskRepo, {
+    verifyConversationAccess: async (userId, id) => Boolean(await chatRepo.get(userId, id)),
+  });
   const titleService = createTitleService(taskRepo);
   const agentService = createAgentService(agentRepo);
   const apiKeyService = createApiKeyService(

@@ -136,10 +136,14 @@
       "truncated": "Preview truncated — download the file to see the full content",
       "download": "Download",
       "downloadFailed": "Download failed",
+      "retry": "Retry",
       "viewMode": {
         "preview": "Preview",
         "source": "Source"
-      }
+      },
+      "prevFile": "Previous file",
+      "nextFile": "Next file",
+      "deliverables": "{{count}} deliverables"
     }
   },
   "input": {

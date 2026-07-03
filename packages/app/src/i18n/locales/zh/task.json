@@ -135,10 +135,14 @@
       "truncated": "预览已截断 —— 下载文件查看完整内容",
       "download": "下载",
       "downloadFailed": "下载失败",
+      "retry": "重试",
       "viewMode": {
         "preview": "预览",
         "source": "源码"
-      }
+      },
+      "prevFile": "上一个文件",
+      "nextFile": "下一个文件",
+      "deliverables": "{{count}} 个交付物"
     }
   },
   "input": {

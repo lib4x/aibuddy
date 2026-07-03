@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useMemo, useState } from "react";
-import { Download, Package } from "lucide-react";
+import { ChevronRight, Download, Package } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 
@@ -9,63 +9,10 @@ import type { ToolInlineComponentProps } from "@zapvol/common";
 import type { CompleteInput, CompleteOutput } from "@zapvol/common/tools/complete.tool";
 
 import { cn } from "@/lib/utils";
-import type { AttachmentData } from "@/components/ai-elements/attachments";
-import { Attachment, AttachmentInfo, AttachmentPreview, Attachments } from "@/components/ai-elements/attachments";
+import { FileChip } from "@/components/ai-elements/file-chip";
 import { Shimmer } from "@/components/ai-elements/shimmer";
 import { getPartErrorText } from "@/components/ai-elements/tool-view";
-import { artifactBasename, downloadArtifact, formatArtifactSize } from "@/tools/components/artifact-utils";
-
-const EXT_MEDIA_TYPE_MAP: Record<string, string> = {
-  // 图片
-  jpg: "image/jpeg",
-  jpeg: "image/jpeg",
-  png: "image/png",
-  gif: "image/gif",
-  webp: "image/webp",
-  svg: "image/svg+xml",
-  // 文档
-  pdf: "application/pdf",
-  doc: "application/msword",
-  docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-  // 表格
-  xls: "application/vnd.ms-excel",
-  xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-  csv: "text/csv",
-  // 演示文稿
-  ppt: "application/vnd.ms-powerpoint",
-  pptx: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
-  // 文本/代码
-  txt: "text/plain",
-  md: "text/markdown",
-  js: "text/javascript",
-  ts: "text/typescript",
-  jsx: "text/javascript",
-  tsx: "text/typescript",
-  html: "text/html",
-  css: "text/css",
-  json: "application/json",
-  xml: "application/xml",
-  // 音频
-  mp3: "audio/mpeg",
-  wav: "audio/wav",
-  // 视频
-  mp4: "video/mp4",
-  webm: "video/webm",
-};
-
-function toAttachment(path: string, index: number): AttachmentData {
-  const parts = path.split(/[/\\]/);
-  const filename = parts[parts.length - 1] || path;
-  const ext = filename.split(".").pop()?.toLowerCase();
-
-  return {
-    id: `artifact-${index}`,
-    type: "file" as const,
-    url: "",
-    mediaType: (ext && EXT_MEDIA_TYPE_MAP[ext]) || "application/octet-stream",
-    filename,
-  };
-}
+import { artifactBasename, downloadArtifact } from "@/tools/components/artifact-utils";
 
 /**
  * 共享的骨架屏占位
@@ -77,27 +24,53 @@ const CompleteSkeleton = () => (
   </div>
 );
 
-/** 骨架路径卡片 */
-const PathSkeleton = ({ count }: { count: number }) => (
-  <Attachments variant="list" className="mt-3 grid grid-cols-2 gap-1.5 bg-transparent">
-    {Array.from({ length: count }, (_, index) => (
-      <Attachment
-        key={index}
-        data={toAttachment("generating-file...", index)}
-        className={cn(
-          "group/artifact relative overflow-hidden rounded-lg border",
-          "border-border/60 bg-muted/30",
-          "flex min-h-[40px] items-center gap-2.5 px-2.5 py-2",
-          "pointer-events-none animate-pulse opacity-60",
-        )}
-      >
-        <AttachmentPreview className="[&>svg]:text-muted-foreground! size-4 shrink-0 bg-transparent!" />
-        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <div className="bg-muted-foreground/20 h-3 w-20 rounded" />
-        </div>
-      </Attachment>
-    ))}
-  </Attachments>
+/**
+ * 交付物 chip —— 走共享的 FileChip(与用户上传的入站文件同一形态),尾部挂 hover 显形的
+ * 下载按钮。单文件与多文件走同一形态,1..N 统一。富预览留给点击后的 workspace 面板。
+ *
+ * 整张 complete 卡片由 message-part 的 panel-expand 包装成可点击(打开 workspace 预览),
+ * 所以 chip 本体不自带 onClick;下载是次级动作,stopPropagation 避免连带打开面板。
+ */
+const ArtifactPill = ({
+  path,
+  size,
+  downloading,
+  onDownload,
+}: {
+  path: string;
+  size?: number;
+  downloading: boolean;
+  onDownload?: (path: string) => void;
+}) => {
+  const { t } = useTranslation("task");
+
+  return (
+    <FileChip name={path} size={size} title={path} className={cn(downloading && "opacity-70")}>
+      {onDownload && (
+        <button
+          type="button"
+          aria-label={t("workspace.artifact.download")}
+          disabled={downloading}
+          onClick={(e) => {
+            e.stopPropagation();
+            if (downloading) return;
+            onDownload(path);
+          }}
+          className="text-muted-foreground hover:text-foreground -mr-0.5 flex shrink-0 cursor-pointer items-center opacity-0 transition-opacity group-hover/chip:opacity-70"
+        >
+          <Download className="size-3.5" />
+        </button>
+      )}
+    </FileChip>
+  );
+};
+
+/** 单个骨架 pill —— input 阶段占位,形态与真实 chip 一致 */
+const PillSkeleton = () => (
+  <div className="border-border/60 bg-muted/30 flex animate-pulse items-center gap-1.5 rounded-md border px-2 py-1 opacity-60">
+    <div className="bg-muted-foreground/20 size-3.5 shrink-0 rounded" />
+    <div className="bg-muted-foreground/20 h-3 w-20 rounded" />
+  </div>
 );
 
 /**
@@ -144,6 +117,8 @@ export const CompleteInlineComponent = ({ part }: ToolInlineComponentProps) => {
   const output = part.state === "output-available" && part.output ? (part.output as CompleteOutput) : undefined;
 
   const [downloadingPath, setDownloadingPath] = useState<string | null>(null);
+  // 多产物默认折叠 —— summary 下只留一行「N 个交付物」,点击展开 pill 列表,保持聊天流紧凑。
+  const [expanded, setExpanded] = useState(false);
 
   const handleDownload = useCallback(
     async (path: string) => {
@@ -169,7 +144,12 @@ export const CompleteInlineComponent = ({ part }: ToolInlineComponentProps) => {
   }
 
   const skipped = output?.skipped ?? [];
-  const pathCount = input.paths?.length ?? 0;
+  const artifacts = output?.artifacts ?? [];
+  // 流式与最终统一按 count 分派:input 阶段用 paths 数量(边流边增),output 阶段用真实
+  // artifacts 数量。单文件→直出 pill,多文件→折叠。data 缺失处以骨架 pill 占位,避免
+  // 完成瞬间从「展开骨架列」snap 成「折叠一行」的跳变。
+  const streaming = !output;
+  const count = output ? artifacts.length : (input.paths?.length ?? 0);
 
   return (
     <div className="flex flex-col">
@@ -194,61 +174,52 @@ export const CompleteInlineComponent = ({ part }: ToolInlineComponentProps) => {
         </div>
       )}
 
-      {/* Paths — input 阶段随 paths 流入逐步展示骨架，output-available 后渲染真实 artifact */}
-      {output
-        ? (output.artifacts ?? []).length > 0 && (
-            <Attachments variant="list" className="mt-3 grid grid-cols-2 gap-1.5 bg-transparent">
-              {(output.artifacts ?? []).map((artifact, index) => {
-                const attachmentData = toAttachment(artifact.path, index);
-                return (
-                  // 整张 complete 卡片由 message-part 的 panel-expand 包装成可点击
-                  // (点击打开 workspace 预览面板),所以 chip 本体不再自带 onClick;
-                  // 下载是悬停出现的次级动作,stopPropagation 避免连带打开面板。
-                  <Attachment
-                    key={index}
-                    data={attachmentData}
-                    className={cn(
-                      "group/artifact relative overflow-hidden rounded-lg border transition-all duration-200",
-                      "border-border/60 bg-muted/30 hover:bg-accent/60",
-                      "flex min-h-[40px] items-center gap-2.5 px-2.5 py-2",
-                      downloadingPath === artifact.path && "opacity-70",
-                    )}
-                  >
-                    <AttachmentPreview className="[&>svg]:text-muted-foreground! size-4 shrink-0 bg-transparent!" />
-                    <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-                      <AttachmentInfo showMediaType={false} className="text-xs leading-tight font-medium" />
-                      <span className="text-muted-foreground text-2xs leading-tight">
-                        {formatArtifactSize(artifact.size)}
-                        {artifact.modifiedAt != null && (
-                          <>
-                            {" · "}
-                            {new Date(artifact.modifiedAt).toLocaleDateString(undefined, {
-                              month: "short",
-                              day: "numeric",
-                            })}
-                          </>
-                        )}
-                      </span>
-                    </div>
-                    <button
-                      type="button"
-                      aria-label={t("workspace.artifact.download")}
-                      disabled={downloadingPath === artifact.path}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        if (downloadingPath === artifact.path) return;
-                        void handleDownload(artifact.path);
-                      }}
-                      className="text-muted-foreground hover:text-foreground flex shrink-0 translate-x-1 cursor-pointer items-center opacity-0 transition-all duration-200 group-hover/artifact:translate-x-0 group-hover/artifact:opacity-70"
-                    >
-                      <Download className="size-3.5" />
-                    </button>
-                  </Attachment>
-                );
-              })}
-            </Attachments>
-          )
-        : pathCount > 0 && <PathSkeleton count={pathCount} />}
+      {/* Paths — 单文件直出 pill;多文件折叠成「N 个交付物」一行,点击展开。流式阶段用
+          骨架 pill 占位,与最终形一致(同 count 分派)。折叠头 stopPropagation,与整卡
+          点击(打开面板)分离。 */}
+      {count === 1 ? (
+        <div className="mt-3 flex flex-wrap gap-1.5">
+          {streaming ? (
+            <PillSkeleton />
+          ) : (
+            <ArtifactPill
+              path={artifacts[0].path}
+              size={artifacts[0].size}
+              downloading={downloadingPath === artifacts[0].path}
+              onDownload={handleDownload}
+            />
+          )}
+        </div>
+      ) : count > 1 ? (
+        <div className="mt-3 flex flex-col">
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              setExpanded((v) => !v);
+            }}
+            className="text-foreground flex w-fit cursor-pointer items-center gap-1 text-sm transition-colors"
+          >
+            <span>{t("workspace.artifact.deliverables", { count })}</span>
+            <ChevronRight className={cn("size-4 transition-transform", expanded && "rotate-90")} />
+          </button>
+          {expanded && (
+            <div className="mt-1.5 flex flex-wrap gap-1.5">
+              {streaming
+                ? Array.from({ length: count }, (_, i) => <PillSkeleton key={i} />)
+                : artifacts.map((artifact) => (
+                    <ArtifactPill
+                      key={artifact.path}
+                      path={artifact.path}
+                      size={artifact.size}
+                      downloading={downloadingPath === artifact.path}
+                      onDownload={handleDownload}
+                    />
+                  ))}
+            </div>
+          )}
+        </div>
+      ) : null}
     </div>
   );
 };

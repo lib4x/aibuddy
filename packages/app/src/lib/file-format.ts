@@ -1,0 +1,136 @@
+/**
+ * 纯文件展示辅助 —— 文件名 / 大小格式化、扩展名、预览能力分类、类型图标。零副作用、
+ * 无 IO,可被任意层引用。聊天流里「绑在消息上的文件」的两种来源(用户上传的入站文件、
+ * agent 交付的出站文件)共用同一套图标与格式化,是它们视觉一致的基础。
+ *
+ * 带鉴权 / 网络的部分(下载、object URL)不在这里 —— 见 tools/components/artifact-utils.ts。
+ */
+
+import type { LucideIcon } from "lucide-react";
+import {
+  File,
+  FileArchive,
+  FileAudio,
+  FileCode,
+  FileImage,
+  FileJson,
+  FileSpreadsheet,
+  FileText,
+  FileVideo,
+} from "lucide-react";
+
+/** 字节数 → 可读大小 */
+export function formatFileSize(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+/** 路径 → 文件名(兼容 / 与 \\ 分隔) */
+export function fileBasename(path: string): string {
+  const segments = path.replace(/\\/g, "/").split("/").filter(Boolean);
+  return segments[segments.length - 1] || path;
+}
+
+/** 文件扩展名(小写,无点);无扩展名返回 "" */
+export function fileExt(filename: string): string {
+  const dot = filename.lastIndexOf(".");
+  return dot >= 0 ? filename.slice(dot + 1).toLowerCase() : "";
+}
+
+/**
+ * 面板预览能力分类。markdown 走富文本预览、html 走沙箱 iframe 的浏览器式渲染、image 走
+ * <img> 预览,其余(其他二进制 / 暂未支持的文本类型)回退到下载卡。随支持类型增加,在此
+ * 扩展分支 —— 调用方按 kind 派发。
+ */
+export type FilePreviewKind = "markdown" | "html" | "image" | "unsupported";
+
+const IMAGE_EXTS = new Set(["png", "jpg", "jpeg", "gif", "webp", "svg", "bmp", "ico", "avif"]);
+
+export function previewKind(filename: string): FilePreviewKind {
+  const ext = fileExt(filename);
+  if (ext === "md" || ext === "markdown") return "markdown";
+  if (ext === "html" || ext === "htm") return "html";
+  if (IMAGE_EXTS.has(ext)) return "image";
+  return "unsupported";
+}
+
+/**
+ * 扩展名 → 文件类型图标(lucide),供 chip / 预览 header 复用。
+ * 这是"展示该文件是什么类型"的纯映射,与 previewKind(能否富文本预览)正交。
+ */
+const EXT_ICON: Record<string, LucideIcon> = {
+  // documents / text
+  md: FileText,
+  markdown: FileText,
+  txt: FileText,
+  rst: FileText,
+  log: FileText,
+  pdf: FileText,
+  doc: FileText,
+  docx: FileText,
+  // data
+  json: FileJson,
+  // markup / config / code
+  yaml: FileCode,
+  yml: FileCode,
+  toml: FileCode,
+  xml: FileCode,
+  html: FileCode,
+  css: FileCode,
+  scss: FileCode,
+  js: FileCode,
+  jsx: FileCode,
+  ts: FileCode,
+  tsx: FileCode,
+  py: FileCode,
+  go: FileCode,
+  rs: FileCode,
+  java: FileCode,
+  c: FileCode,
+  cpp: FileCode,
+  h: FileCode,
+  cs: FileCode,
+  rb: FileCode,
+  php: FileCode,
+  sh: FileCode,
+  bash: FileCode,
+  sql: FileCode,
+  // images
+  png: FileImage,
+  jpg: FileImage,
+  jpeg: FileImage,
+  gif: FileImage,
+  svg: FileImage,
+  webp: FileImage,
+  bmp: FileImage,
+  ico: FileImage,
+  avif: FileImage,
+  // spreadsheets
+  csv: FileSpreadsheet,
+  tsv: FileSpreadsheet,
+  xlsx: FileSpreadsheet,
+  xls: FileSpreadsheet,
+  // archives
+  zip: FileArchive,
+  tar: FileArchive,
+  gz: FileArchive,
+  rar: FileArchive,
+  "7z": FileArchive,
+  // media
+  mp4: FileVideo,
+  mov: FileVideo,
+  webm: FileVideo,
+  avi: FileVideo,
+  mkv: FileVideo,
+  mp3: FileAudio,
+  wav: FileAudio,
+  flac: FileAudio,
+  ogg: FileAudio,
+  m4a: FileAudio,
+};
+
+/** 文件名 → 文件类型图标;未知扩展名回退到通用 File。 */
+export function fileTypeIcon(filename: string): LucideIcon {
+  return EXT_ICON[fileExt(filename)] ?? File;
+}
