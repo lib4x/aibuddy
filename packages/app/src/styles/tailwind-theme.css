@@ -104,6 +104,15 @@
   --color-chart-4: var(--chart-4);
   --color-chart-5: var(--chart-5);
 
+  /* Token-accounting palette — cohesive set (uniform L/C, hue = meaning) for the
+     per-step usage chart. Purpose-built, kept off the generic chart-1..5 ramp so
+     input/cache-read/cache-write/output read as one family. */
+  --color-usage-input: var(--usage-input);
+  --color-usage-cache-read: var(--usage-cache-read);
+  --color-usage-cache-write: var(--usage-cache-write);
+  --color-usage-output: var(--usage-output);
+  --color-usage-limit: var(--usage-limit);
+
   /* 动画 */
   @keyframes float {
     0%,
@@ -170,6 +179,16 @@
   --chart-3: oklch(0.398 0.07 227.392);
   --chart-4: oklch(0.828 0.189 84.429);
   --chart-5: oklch(0.769 0.188 70.08);
+
+  /* Token-accounting palette (see @theme mapping). green=input / blue=output is the
+     conventional I/O pair (cool, analogous); the two cache sub-bands are a WARM pair
+     (gold=read cheap ↔ orange=write costly) so they read as detail INSIDE input, not
+     as a third flow; rose is the sole alarm (compaction threshold). */
+  --usage-input: oklch(0.65 0.16 150); /* green — context sent */
+  --usage-output: oklch(0.6 0.16 250); /* blue — model response */
+  --usage-cache-read: oklch(0.8 0.13 85); /* gold — cheap hits (0.1×) */
+  --usage-cache-write: oklch(0.7 0.17 55); /* orange — costly creation (1.25×) */
+  --usage-limit: oklch(0.645 0.246 16); /* rose — compaction threshold */
 }
 
 /* ── 基础样式层 ── */

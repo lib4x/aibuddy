@@ -1,24 +1,66 @@
-import type { ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { Gauge } from "lucide-react";
+import { Gauge, Pause, Play } from "lucide-react";
 
 import { cn } from "@/lib/utils";
+import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import type { AdminTaskDetail, AdminTaskStep } from "@/contracts/admin.contract";
 
 import { formatTokens } from "../task-format";
 
+/** ms between frames while the replay plays — slow enough to read each step's fill,
+ *  fast enough that a long task doesn't crawl. Users can scrub to move faster. */
+const FRAME_MS = 650;
+
+/**
+ * Step-replay cursor. Defaults to the latest step (`null` cursor) so the panel reads
+ * as "current state" at rest; once the user plays or scrubs it tracks an explicit
+ * index. Playing auto-advances one step per frame and stops at the end.
+ */
+function useStepPlayback(length: number) {
+  const [raw, setRaw] = useState<number | null>(null);
+  const [playing, setPlaying] = useState(false);
+  const cursor = raw == null ? Math.max(0, length - 1) : Math.min(raw, length - 1);
+  const atEnd = cursor >= length - 1;
+
+  useEffect(() => {
+    if (!playing) return;
+    if (atEnd) {
+      setPlaying(false);
+      return;
+    }
+    const id = setTimeout(() => setRaw(cursor + 1), FRAME_MS);
+    return () => clearTimeout(id);
+  }, [playing, cursor, atEnd]);
+
+  return {
+    cursor,
+    playing,
+    toggle: () => {
+      if (playing) {
+        setPlaying(false);
+      } else {
+        if (atEnd) setRaw(0); // restart from the beginning when replaying from the end
+        setPlaying(true);
+      }
+    },
+  };
+}
+
 /**
  * Context-budget panel — the compaction threshold rendered against real usage so an
- * operator can tell at a glance whether a task is on a healthy path.
+ * operator can tell at a glance whether a task is on a healthy path, and *replay* the
+ * whole run: press play to watch input climb toward the compaction line and drop back
+ * each time compaction fires (the sawtooth), step by step.
  *
  * Everything is shown in **model-input space** (the axis `step.inputTokens`, the steps
  * table, and the token-trend chart all use): the full prompt the provider counted, incl.
  * system + tool definitions. The engine computes its `trigger` in history-only space, so
  * we map it onto the input axis by adding the measured overhead back:
  *   compaction line (input space) = trigger + instructionsTokens + toolsTokens
- * which equals `contextWindow − outputReserve − buffer`. The gauge fill is the latest
+ * which equals `contextWindow − outputReserve − buffer`. The gauge fill is the cursor
  * step's input; its color is the health zone (green safe · amber in the hysteresis band ·
  * red past the compaction line).
  */
@@ -26,27 +68,35 @@ export function BudgetPanel({ task, steps }: { task: AdminTaskDetail; steps: Adm
   const { t } = useTranslation("admin");
   const b = task.budget;
 
+  const rows = steps ?? [];
+  const { cursor, playing, toggle } = useStepPlayback(rows.length);
+
   if (!b) {
     return <p className="text-muted-foreground text-xs">{t("tasks.detail.budget.none")}</p>;
   }
 
   const overhead = b.instructionsTokens + b.toolsTokens;
+  // The window is not all input-fillable: a tail is held back for the model's response.
+  // Derived from the snapshot (wEff = window − overhead − outputReserve), not stored.
+  const outputReserve = Math.max(0, b.contextWindow - overhead - b.wEff);
   // Map the engine's history-space thresholds onto the model-input axis.
   const compactionLine = b.trigger + overhead;
   const stopLine = b.stop + overhead;
 
-  const rows = steps ?? [];
-  const latestInput = rows.length > 0 ? rows[rows.length - 1].inputTokens : 0;
-  const peakInput = rows.reduce((m, s) => Math.max(m, s.inputTokens), 0);
+  const current = rows[cursor];
+  const curInput = current?.inputTokens ?? 0;
+  const curOutput = current?.outputTokens ?? 0;
+  const curSaved = current?.compactionSavedTokens ?? 0;
+  // Running peak up to the cursor — during replay it grows with the playhead.
+  const peakInput = rows.slice(0, cursor + 1).reduce((m, s) => Math.max(m, s.inputTokens), 0);
   const compactions = rows.filter((s) => s.compactionSavedTokens > 0);
   const savedTotal = compactions.reduce((s, x) => s + x.compactionSavedTokens, 0);
+  const canReplay = rows.length > 1;
 
   const pct = (n: number) => `${Math.min(100, Math.max(0, (n / b.contextWindow) * 100))}%`;
-  const fillPct = pct(latestInput);
 
-  const zone = latestInput >= compactionLine ? "over" : latestInput >= stopLine ? "near" : "safe";
-  const fillColor =
-    zone === "over" ? "bg-rose-500" : zone === "near" ? "bg-amber-500" : "bg-emerald-500";
+  const zone = curInput >= compactionLine ? "over" : curInput >= stopLine ? "near" : "safe";
+  const fillColor = zone === "over" ? "bg-rose-500" : zone === "near" ? "bg-amber-500" : "bg-emerald-500";
   const zoneText =
     zone === "over"
       ? "text-rose-600 dark:text-rose-400"
@@ -57,40 +107,96 @@ export function BudgetPanel({ task, steps }: { task: AdminTaskDetail; steps: Adm
   return (
     <Card>
       <CardHeader>
-        <CardTitle className="flex items-center gap-2 text-base">
-          <Gauge className="text-muted-foreground size-4" />
-          {t("tasks.detail.budget.title")}
-        </CardTitle>
-        <CardDescription>{t("tasks.detail.budget.subtitle")}</CardDescription>
+        <div className="flex items-start justify-between gap-2">
+          <div className="space-y-1.5">
+            <CardTitle className="flex items-center gap-2 text-base">
+              <Gauge className="text-muted-foreground size-4" />
+              {t("tasks.detail.budget.title")}
+            </CardTitle>
+            <CardDescription>{t("tasks.detail.budget.subtitle")}</CardDescription>
+          </div>
+          {canReplay && (
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-sm"
+                  onClick={toggle}
+                  className="text-muted-foreground -mr-1 -mt-1 shrink-0"
+                  aria-label={t(playing ? "tasks.detail.budget.pause" : "tasks.detail.budget.play")}
+                >
+                  {playing ? <Pause /> : <Play />}
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent>{t(playing ? "tasks.detail.budget.pause" : "tasks.detail.budget.play")}</TooltipContent>
+            </Tooltip>
+          )}
+        </div>
       </CardHeader>
       <CardContent className="space-y-5">
-        {/* Gauge: latest input fill vs context window, with compaction + stop markers. */}
+        {/* Gauge: cursor-step input fill vs context window, with compaction + stop markers. */}
         <div>
           <div className="mb-1.5 flex items-baseline justify-between text-xs">
-            <span className={cn("font-medium tabular-nums", zoneText)}>
-              {t("tasks.detail.budget.latest", { tokens: formatTokens(latestInput) })}
+            <span className="flex items-baseline gap-2">
+              {canReplay && (
+                <span className="bg-muted text-muted-foreground rounded-full px-2 py-0.5 tabular-nums">
+                  {t("tasks.detail.budget.step", { k: cursor + 1, n: rows.length })}
+                </span>
+              )}
+              <span className={cn("font-medium tabular-nums", zoneText)}>
+                {t("tasks.detail.budget.latest", { tokens: formatTokens(curInput) })}
+              </span>
+              <span className="text-usage-output tabular-nums">
+                {t("tasks.detail.budget.latestOutput", { tokens: formatTokens(curOutput) })}
+              </span>
+              {curSaved > 0 && (
+                <span className="rounded-full bg-violet-500/15 px-2 py-0.5 tabular-nums text-violet-600 dark:text-violet-400">
+                  {t("tasks.detail.budget.compactedNow", { tokens: formatTokens(curSaved) })}
+                </span>
+              )}
             </span>
             <span className="bg-muted text-muted-foreground rounded-full px-2 py-0.5 tabular-nums">
               {formatTokens(b.contextWindow)}
             </span>
           </div>
           <div className="bg-muted relative h-3 w-full overflow-hidden rounded-full">
-            <div className={cn("absolute inset-y-0 left-0 rounded-full", fillColor)} style={{ width: fillPct }} />
-            {/* fixed-overhead floor (system instructions + tool defs) — always consumed */}
+            {/* output-reserve tail (right) — window space held back for the response, never
+                input-fillable. Drawn first so input encroachment past it stays visible. */}
             <div
-              className="absolute inset-y-0 left-0 border-r border-background/70 bg-foreground/15"
+              className="border-border bg-foreground/5 absolute inset-y-0 right-0 border-l"
+              style={{ width: pct(outputReserve) }}
+            />
+            {/* fixed-overhead floor (system instructions + tool defs) — always consumed. Opaque
+                segment, NOT an overlay, so the variable input beside it can't paint over it. */}
+            <div
+              className="border-background/70 bg-muted-foreground/40 absolute inset-y-0 left-0 border-r"
               style={{ width: pct(overhead) }}
+            />
+            {/* variable input — the conversation on top of the fixed floor, colored by health zone.
+                Width/left animate so replaying shows the fill climb and the compaction drop. */}
+            <div
+              className={cn("absolute inset-y-0 transition-all duration-500 ease-out", fillColor)}
+              style={{ left: pct(overhead), width: pct(Math.max(0, curInput - overhead)) }}
+            />
+            {/* cursor-step output — this turn's generation, stacked past the input (it becomes next
+                turn's input); blue per the usage palette */}
+            <div
+              className="bg-usage-output absolute inset-y-0 transition-all duration-500 ease-out"
+              style={{ left: pct(curInput), width: pct(curOutput) }}
             />
             {/* stop marker (entering hysteresis band) */}
             <Marker leftPct={pct(stopLine)} className="bg-amber-500/60" />
             {/* compaction trigger marker */}
             <Marker leftPct={pct(compactionLine)} className="bg-rose-500" />
           </div>
-          <div className="text-muted-foreground mt-1.5 flex items-center gap-3 text-2xs">
-            <Legend className="bg-foreground/15" label={t("tasks.detail.budget.markOverhead")} />
+
+          <div className="text-muted-foreground text-2xs mt-2 flex items-center gap-3">
+            <Legend className="bg-muted-foreground/40" label={t("tasks.detail.budget.markOverhead")} />
             <Legend className="bg-rose-500" label={t("tasks.detail.budget.markCompaction")} />
             <Legend className="bg-amber-500/60" label={t("tasks.detail.budget.markStop")} />
-            {peakInput > latestInput && (
+            <Legend className="bg-foreground/10" label={t("tasks.detail.budget.markReserve")} />
+            {peakInput > curInput && (
               <span className="bg-muted ml-auto rounded-full px-2 py-0.5 tabular-nums">
                 {t("tasks.detail.budget.peak", { tokens: formatTokens(peakInput) })}
               </span>
@@ -98,7 +204,7 @@ export function BudgetPanel({ task, steps }: { task: AdminTaskDetail; steps: Adm
           </div>
         </div>
 
-        {/* Stat chips. */}
+        {/* Stat chips — task-level facts, constant across the replay. */}
         <div className="grid grid-cols-2 gap-x-6 gap-y-3 sm:grid-cols-4">
           <Stat label={t("tasks.detail.budget.window")} value={formatTokens(b.contextWindow)} />
           <Stat
@@ -153,7 +259,7 @@ function Legend({ className, label }: { className: string; label: string }) {
 
 function Stat({ label, value, hint }: { label: string; value: string; hint?: ReactNode }) {
   const labelEl = (
-    <p className={cn("text-muted-foreground text-xs", hint && "w-fit decoration-muted-foreground/40 underline decoration-dotted underline-offset-2")}>
+    <p className={cn("text-muted-foreground text-xs", hint && "decoration-muted-foreground/40 w-fit underline decoration-dotted underline-offset-2")}>
       {label}
     </p>
   );

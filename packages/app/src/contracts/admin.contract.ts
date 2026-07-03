@@ -118,12 +118,18 @@ export interface AdminTaskUsage {
   inputTokens: number;
   outputTokens: number;
   totalTokens: number;
-  cachedInputTokens: number;
+  /** Cache hits (cheap reads) + cache creation (costly writes), summed from step telemetry. */
+  cacheReadTokens: number;
+  cacheWriteTokens: number;
   reasoningTokens: number;
 }
 
 export interface AdminTaskStep {
   stepIndex: number;
+  /** The assistant message (turn) these steps belong to — all steps of one turn
+   *  share it. Boundary between message ids = a new turn, where the chart segments
+   *  the timeline and folds the idle gap. Null for legacy rows. */
+  messageId: string | null;
   model: string | null;
   finishReason: string | null;
   inputTokens: number;
@@ -139,6 +145,10 @@ export interface AdminTaskStep {
   toolCallCount: number;
   toolNames: string[];
   durationMs: number | null;
+  /** Wall-clock instant the step began (prepareStep entry). Null for legacy rows
+   *  or steps the SDK ran without a prepareStep call. Drives the token-trend
+   *  chart's real-time x-axis; when null the chart falls back to step ordinals. */
+  startedAt: number | null;
   createdAt: number;
 }
 

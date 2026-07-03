@@ -175,20 +175,33 @@
       "updatedAt": "updated {{time}}",
       "scheduled": "Scheduled",
       "derived": "{{duration}} · {{steps}} model steps · ~{{avg}} tok/step avg · {{cacheHit}}% cache hit",
+      "cache": {
+        "ratio": "read/write {{ratio}}",
+        "saved": "net benefit"
+      },
       "chart": {
         "title": "Tokens per step",
-        "subtitle": "How context grows across steps — the gap above cache hits is freshly-processed input.",
+        "subtitle": "Usage by turn — steps evenly spaced, idle waits between turns folded and labeled with real duration (a long wait cools the prompt cache). The gap above cache hits is freshly-processed input.",
         "step": "Step #{{n}}",
+        "stepDuration": "ran {{d}}",
+        "sincePrev": "{{d}} since previous step",
+        "cacheCold": "cache cold",
         "input": "Input",
         "cacheRead": "Cache hits",
+        "cacheWrite": "Cache writes",
         "output": "Output",
         "compactionLine": "Compaction"
       },
       "budget": {
         "title": "Context budget",
-        "subtitle": "Latest input vs. the model window — the dashed lines are where compaction kicks in.",
+        "subtitle": "Input vs. the model window — the dashed lines are where compaction kicks in. Press play to replay context filling and compaction resetting, step by step.",
         "none": "No budget snapshot for this task (it ran before context-budget telemetry).",
-        "latest": "{{tokens}} latest input",
+        "step": "step {{k}}/{{n}}",
+        "latest": "{{tokens}} input",
+        "latestOutput": "{{tokens}} output",
+        "compactedNow": "−{{tokens}} compacted",
+        "play": "Play replay",
+        "pause": "Pause",
         "peak": "peak {{tokens}}",
         "window": "Context window",
         "compactAt": "Compaction at",
@@ -200,7 +213,8 @@
         "compactionsValue": "{{count}} · saved {{saved}}",
         "markOverhead": "fixed overhead",
         "markCompaction": "compaction",
-        "markStop": "resume"
+        "markStop": "resume",
+        "markReserve": "output reserve"
       },
       "tabs": {
         "overview": "Overview",
@@ -211,13 +225,26 @@
         "total": "Total",
         "input": "Input",
         "output": "Output",
-        "cached": "Cached",
+        "cache": "Cache",
+        "cacheRead": "read",
+        "cacheWrite": "write",
         "reasoning": "Reasoning",
         "messages": "Messages"
       },
       "steps": {
         "empty": "No step telemetry recorded for this task yet.",
-        "summary": "{{steps}} model steps · {{duration}} total",
+        "summary": "{{turns}} turns · {{steps}} steps · {{duration}} total",
+        "summaryFlat": "{{steps}} steps · {{duration}} total",
+        "turnSteps": "{{count}} steps",
+        "expandAll": "Expand all",
+        "collapseAll": "Collapse all",
+        "turnCol": {
+          "turn": "Turn",
+          "outcome": "Outcome",
+          "steps": "Steps",
+          "started": "Start",
+          "peakInput": "Peak in"
+        },
         "cacheHint": "cache read / write tokens",
         "col": {
           "step": "#",
@@ -227,6 +254,14 @@
           "tools": "Tools",
           "estErr": "Est. input",
           "duration": "Duration"
+        },
+        "finish": {
+          "stop": "done · text",
+          "complete": "done · sent",
+          "tool-calls": "tools",
+          "length": "length",
+          "error": "error",
+          "content-filter": "filtered"
         }
       },
       "subagents": {

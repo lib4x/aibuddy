@@ -89,7 +89,9 @@ export interface AdminTaskUsage {
   inputTokens: number;
   outputTokens: number;
   totalTokens: number;
-  cachedInputTokens: number;
+  /** Cache hits (cheap reads) + cache creation (costly writes), summed from step telemetry. */
+  cacheReadTokens: number;
+  cacheWriteTokens: number;
   reasoningTokens: number;
 }
 
@@ -97,6 +99,9 @@ export interface AdminTaskUsage {
  *  powers the detail page's step timeline (plan↔reality paired metrics). */
 export interface AdminTaskStep {
   stepIndex: number;
+  /** Assistant message (turn) the step belongs to — all steps of a turn share it;
+   *  a change marks a turn boundary. Null for legacy rows. */
+  messageId: string | null;
   model: string | null;
   finishReason: string | null;
   inputTokens: number;
@@ -112,6 +117,9 @@ export interface AdminTaskStep {
   toolCallCount: number;
   toolNames: string[];
   durationMs: number | null;
+  /** Wall-clock instant the step began (prepareStep entry). Null for legacy rows
+   *  or steps run without a prepareStep call. Powers the chart's real-time x-axis. */
+  startedAt: number | null;
   createdAt: number;
 }
 
@@ -338,7 +346,17 @@ export function createAdminTaskService(db: Database) {
           .select({ totalUsage: taskMessage.totalUsage })
           .from(taskMessage)
           .where(and(eq(taskMessage.taskId, id), eq(taskMessage.role, "assistant"))),
-        db.select({ c: count() }).from(taskStepInfo).where(eq(taskStepInfo.taskId, id)),
+        // Step count + cache read/write sums. Cache detail lives on step telemetry
+        // (task_message.total_usage doesn't carry the read/write split), so it's the
+        // source for the cache tiles; tasks predating step telemetry show 0.
+        db
+          .select({
+            c: count(),
+            cacheRead: sql<number>`coalesce(sum(${taskStepInfo.cacheReadTokens}), 0)`,
+            cacheWrite: sql<number>`coalesce(sum(${taskStepInfo.cacheCreationTokens}), 0)`,
+          })
+          .from(taskStepInfo)
+          .where(eq(taskStepInfo.taskId, id)),
         db.select({ c: count() }).from(agentExecution).where(eq(agentExecution.taskId, id)),
         db
           .select()
@@ -361,26 +379,27 @@ export function createAdminTaskService(db: Database) {
           }
         : null;
 
-      // Usage tiles aggregate from per-message total_usage (present for ALL tasks,
-      // incl. those predating step telemetry).
+      // Input/output/total aggregate from per-message total_usage (present for ALL
+      // tasks, incl. those predating step telemetry). Cache read/write come from the
+      // step sums above (total_usage doesn't carry the split).
       const msgAgg = msgRows.reduce(
         (acc, m) => {
           const u = m.totalUsage as StoredUsage;
           acc.input += u?.inputTokens ?? 0;
           acc.output += u?.outputTokens ?? 0;
           acc.total += u?.totalTokens ?? 0;
-          acc.cached += u?.cachedInputTokens ?? 0;
           acc.reasoning += u?.reasoningTokens ?? 0;
           return acc;
         },
-        { input: 0, output: 0, total: 0, cached: 0, reasoning: 0 },
+        { input: 0, output: 0, total: 0, reasoning: 0 },
       );
 
       const usage: AdminTaskUsage = {
         inputTokens: msgAgg.input,
         outputTokens: msgAgg.output,
         totalTokens: msgAgg.total,
-        cachedInputTokens: msgAgg.cached,
+        cacheReadTokens: Number(stepCountRow.cacheRead),
+        cacheWriteTokens: Number(stepCountRow.cacheWrite),
         reasoningTokens: msgAgg.reasoning,
       };
 
@@ -421,6 +440,7 @@ export function createAdminTaskService(db: Database) {
         .orderBy(asc(taskStepInfo.createdAt), asc(taskStepInfo.stepIndex));
       return rows.map((s) => ({
         stepIndex: s.stepIndex,
+        messageId: s.messageId ?? null,
         model: s.model ?? null,
         finishReason: s.finishReason ?? null,
         inputTokens: s.inputTokens ?? 0,
@@ -436,6 +456,7 @@ export function createAdminTaskService(db: Database) {
         toolCallCount: s.toolCallCount ?? 0,
         toolNames: (s.toolNames as string[] | null) ?? [],
         durationMs: s.durationMs ?? null,
+        startedAt: s.startedAt?.getTime() ?? null,
         createdAt: s.createdAt.getTime(),
       }));
     },
