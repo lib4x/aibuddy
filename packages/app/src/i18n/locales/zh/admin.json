@@ -30,7 +30,7 @@
       "action": "上传",
       "title": "上传系统技能",
       "description": "上传包含 SKILL.md 的 .zip 包。若已有同名技能,将被覆盖。",
-      "choose": "点击选择 .zip 文件",
+      "choose": "点击或拖拽 .zip 文件到此处",
       "submit": "上传",
       "cancel": "取消",
       "uploading": "上传中…"

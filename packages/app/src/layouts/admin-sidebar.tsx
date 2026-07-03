@@ -2,6 +2,7 @@ import type { LucideIcon } from "lucide-react";
 import {
   BarChart3,
   Bot,
+  Box,
   BrainCircuit,
   Cable,
   CalendarClock,
@@ -10,7 +11,6 @@ import {
   GraduationCap,
   Layers,
   ListChecks,
-  Puzzle,
   Table2,
   Users,
 } from "lucide-react";
@@ -28,7 +28,7 @@ const ADMIN_ITEMS: Array<{ labelKey: string; defaultLabel: string; icon: LucideI
   { labelKey: "sidebar.agents", defaultLabel: "Agents", icon: Bot, href: "/admin/agents" },
   { labelKey: "sidebar.models", defaultLabel: "Models", icon: BrainCircuit, href: "/admin/models" },
   { labelKey: "sidebar.mcp", defaultLabel: "MCP", icon: Cable, href: "/admin/mcp" },
-  { labelKey: "sidebar.skills", defaultLabel: "Skills", icon: Puzzle, href: "/admin/skills" },
+  { labelKey: "sidebar.skills", defaultLabel: "Skills", icon: Box, href: "/admin/skills" },
   { labelKey: "sidebar.tiers", defaultLabel: "Tiers", icon: Layers, href: "/admin/tiers" },
   { labelKey: "sidebar.schedules", defaultLabel: "Schedules", icon: CalendarClock, href: "/admin/schedules" },
   { labelKey: "sidebar.tasks", defaultLabel: "Tasks", icon: ListChecks, href: "/admin/tasks" },
