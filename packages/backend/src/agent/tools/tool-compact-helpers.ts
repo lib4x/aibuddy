@@ -48,6 +48,7 @@ export async function llmCompactOutput<T>(params: LlmCompactParams<T>): Promise<
         system: systemPrompt,
         prompt: userContent,
         schema,
+        abortSignal: ctx.abortSignal,
       });
       if (output) return output;
     } catch (error) {

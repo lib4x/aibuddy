@@ -50,6 +50,12 @@ export interface CompactContext {
   compactionModelId: string;
   compactionFallbackModelId?: string;
   logger: CompactContextLogger;
+  /**
+   * Cancels the compaction LLM call. Set per-call by the compactor (not baked
+   * into the shared ctx) so a task abort can kill a background precompaction
+   * that outlives the tool result it was triggered by.
+   */
+  abortSignal?: AbortSignal;
 }
 
 // ============================================================

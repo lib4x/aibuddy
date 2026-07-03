@@ -19,6 +19,8 @@ interface AIBaseParams {
   modelId?: string;
   /** BYOK provider key. Ignored if `model` is provided. */
   providerKey?: ProviderKey;
+  /** Cancels the underlying model call — e.g. background tool compaction on task abort. */
+  abortSignal?: AbortSignal;
 }
 
 export type AIGenerateTextParams = AIBaseParams;
@@ -63,6 +65,7 @@ export async function aiGenerateText(params: AIGenerateTextParams): Promise<AIGe
     model: resolveModel(params),
     instructions: params.system,
     prompt: params.prompt,
+    abortSignal: params.abortSignal,
   });
 
   return {
@@ -82,6 +85,7 @@ export async function aiGenerateStructured<T>(params: AIStructuredParams<T>): Pr
     instructions: params.system,
     prompt: params.prompt,
     output: Output.object({ schema: params.schema }),
+    abortSignal: params.abortSignal,
   });
 
   return {
@@ -101,6 +105,7 @@ export function aiStreamText(params: AIGenerateTextParams) {
     model: resolveModel(params),
     instructions: params.system,
     prompt: params.prompt,
+    abortSignal: params.abortSignal,
   });
 }
 
@@ -116,5 +121,6 @@ export function aiStreamStructured<T>(params: AIStructuredParams<T>) {
     instructions: params.system,
     prompt: params.prompt,
     output: Output.object({ schema: params.schema }),
+    abortSignal: params.abortSignal,
   });
 }

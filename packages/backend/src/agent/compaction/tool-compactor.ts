@@ -28,7 +28,7 @@ import { isToolUIPart, type ToolExecutionEndEvent } from "ai";
 
 import { toolRegistry } from "../tools";
 import type { CompactHint } from "../tools";
-import { TOOL_PRECOMPACT_THRESHOLD, TOOL_PRECOMPACT_THRESHOLD_DEFAULT, TOOL_TRUNCATE_BUDGET } from "./config";
+import { TOOL_PRECOMPACT_THRESHOLD, TOOL_TRUNCATE_BUDGET } from "./config";
 import type { ToolPart } from "./tool/build-part";
 import { buildCompactedToolPart } from "./tool/build-part";
 import type { CompactionDeps } from "./types";
@@ -40,8 +40,12 @@ export interface ToolCompactor {
    * Compact one tool output and store it by `toolCallId`. Returns the compacted part,
    * or `null` if the tool has no registered compactor / compaction produced nothing.
    * Re-compacting the same call overwrites the stored form.
+   *
+   * `signal` cancels the compaction LLM call — the eager driver runs this in the
+   * background (see `createOnToolExecutionEnd`), so a task abort must be able to kill
+   * a precompaction still in flight after its tool result already streamed.
    */
-  compact(toolCallId: string, rawPart: ToolPart): Promise<ToolPart | null>;
+  compact(toolCallId: string, rawPart: ToolPart, signal?: AbortSignal): Promise<ToolPart | null>;
   /** Retrieve the stored compacted part for a tool call; `null` if never compacted. */
   findCompactedPart(toolCallId: string): Promise<ToolPart | null>;
 }
@@ -63,7 +67,7 @@ export function createToolCompactor(deps: CompactionDeps): ToolCompactor {
   const hint: CompactHint = { budget: TOOL_TRUNCATE_BUDGET, level: "truncate" };
 
   return {
-    async compact(toolCallId, rawPart) {
+    async compact(toolCallId, rawPart, signal) {
       const toolName = toolNameOf(rawPart);
       if (!toolName) return null;
 
@@ -78,13 +82,17 @@ export function createToolCompactor(deps: CompactionDeps): ToolCompactor {
       const output = (rawPart as { output?: unknown }).output;
       const rawTokens = estimateTokens({ input, output });
 
+      // Per-call ctx so an abort of THIS compaction doesn't require a shared-ctx
+      // mutation; the base ctx stays signal-free and reusable across calls.
+      const callCtx = signal ? { ...ctx, abortSignal: signal } : ctx;
+
       let result;
       try {
         result = await compactor(
           (input ?? {}) as Record<string, unknown>,
           (output ?? {}) as Record<string, unknown>,
           hint,
-          ctx,
+          callCtx,
         );
       } catch (error) {
         log.warn("tool_compactor.compact_failed", { taskId: deps.taskId, toolCallId, toolName, error });
@@ -142,24 +150,34 @@ export function createToolCompactor(deps: CompactionDeps): ToolCompactor {
 // onToolExecutionEnd hook —— eager-write driver
 // ============================================================================
 
-/** Loud-once guard for a left-on precompact-threshold test override. */
-let warnedPrecompactOverride = false;
-
 /**
  * Build the `onToolExecutionEnd` callback —— per-tool eager precompaction.
  *
  * Naming mirrors agent-loop's `createOnStepEnd` / `createPrepareStep` (named after the
  * SDK callback slot), NOT after its job.
  *
- * On tool finish, if the output is over the size threshold, call `toolCompactor.compact()`
+ * On tool finish, if the output is over the size threshold, fire `toolCompactor.compact()`
  * (cheap model) → write the durable store (by toolCallId) + warm the cache. The next
  * prepareStep's runner reads it back via `findCompactedPart`. Shares ONE `ToolCompactor`
  * instance with the runner (hook writes, runner reads). Engine-agnostic: it only knows
  * the generic `ToolCompactor`, wired beside the other stream callbacks — not via
  * `CompactionEngine`.
  *
- * Missing compactor / empty result are handled inside the compactor (returns null); this
- * only owns the size gate ("big enough to bother") + abort unlock.
+ * **Fire-and-forget, NOT awaited.** The SDK awaits `onToolExecutionEnd` before it emits
+ * the tool result (execute-tool-call → notify → `await`), so awaiting the compaction LLM
+ * here would keep the tool part in `input-available` (UI shimmer stays on) for the whole
+ * LLM call. We instead launch compaction in the background and let the callback return
+ * immediately, so the tool result streams the moment the tool finishes.
+ *
+ * Safe to defer because the compacted form is only consumed when the context later exceeds
+ * budget (`step-runner` Phase 1), and eviction is oldest-first with recent raw protected —
+ * the just-finished (newest) tool is needed many steps later, far longer than the LLM call.
+ * If a read still races ahead of a slow compaction, `findCompactedPart` misses and the
+ * runner degrades gracefully to raw + oldest-first drop (offloaded, recoverable).
+ *
+ * `abortSignal` cancels the background compaction on task abort so a canceled task leaves
+ * no orphan LLM call running. Missing compactor / empty result are handled inside the
+ * compactor (returns null); this only owns the size gate ("big enough to bother").
  */
 export function createOnToolExecutionEnd(
   deps: CompactionDeps,
@@ -167,14 +185,6 @@ export function createOnToolExecutionEnd(
   abortSignal?: AbortSignal,
 ): (event: ToolExecutionEndEvent) => Promise<void> {
   const log = deps.logger.child({ module: "tool-precompact" });
-
-  if (TOOL_PRECOMPACT_THRESHOLD !== TOOL_PRECOMPACT_THRESHOLD_DEFAULT && !warnedPrecompactOverride) {
-    warnedPrecompactOverride = true;
-    log.warn("tool_precompact.test_threshold_override_active", {
-      threshold: TOOL_PRECOMPACT_THRESHOLD,
-      default: TOOL_PRECOMPACT_THRESHOLD_DEFAULT,
-    });
-  }
 
   return async function onToolCallFinish(event) {
     // v7: result vs error is a discriminated union on `toolOutput.type`.
@@ -199,31 +209,10 @@ export function createOnToolExecutionEnd(
       return;
     }
 
-    try {
-      // Race on abortSignal —— 用户取消任务时立即解锁 SDK,不等 compact LLM。
-      await raceAbort(toolCompactor.compact(toolCallId, stubPart), abortSignal);
-    } catch (error) {
+    // Background: do NOT await (see doc above). `.catch` keeps a failed compaction /
+    // aborted LLM call from surfacing as an unhandled rejection.
+    void toolCompactor.compact(toolCallId, stubPart, abortSignal).catch((error) => {
       log.warn("tool_precompact.failed", { taskId: deps.taskId, toolCallId, toolName, tokens, error });
-    }
+    });
   };
-}
-
-/** Resolve undefined on abort so a canceled task doesn't wait on the compact LLM. */
-function raceAbort<T>(promise: Promise<T>, signal: AbortSignal | undefined): Promise<T | undefined> {
-  if (!signal) return promise;
-  if (signal.aborted) return Promise.resolve(undefined);
-  return new Promise((resolve, reject) => {
-    const onAbort = () => resolve(undefined);
-    signal.addEventListener("abort", onAbort, { once: true });
-    promise.then(
-      (v) => {
-        signal.removeEventListener("abort", onAbort);
-        resolve(v);
-      },
-      (e) => {
-        signal.removeEventListener("abort", onAbort);
-        reject(e);
-      },
-    );
-  });
 }
