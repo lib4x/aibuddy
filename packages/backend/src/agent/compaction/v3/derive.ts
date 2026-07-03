@@ -178,10 +178,15 @@ export async function continueToBudget(
  * Pick the SUMMARY ANCHOR — the boundary up to which the oldest prefix is summarized, keeping a
  * recent raw window of ~`keepTokens`. Walk newest→oldest, accumulating; the first index where the
  * kept tail would exceed `keepTokens` is the token boundary. Then SNAP it back to the nearest
- * tool/content-addressed part: the summary's `coverage` key must be recomputable from raw so a
- * later restore (any entry, next turn) can re-find it — position keys aren't reliably matchable
- * across reconstructions. Returns -1 when everything fits in `keepTokens`,
- * or when no stably-addressed part lies in the summarized region.
+ * UNIQUELY + stably addressed part: the summary's `coverage` key must resolve to exactly this
+ * position on a later restore (`applySummary` does `findIndex(addressKey === coverage)`, taking the
+ * FIRST match). `tool` keys are globally unique (toolCallId). `content` keys are source-independent
+ * but NON-injective — two distinct parts with identical ≥300-token text share one `c:<hash>` key —
+ * so a content anchor is accepted ONLY when its key occurs once in `parts`; otherwise findIndex
+ * could match an earlier twin and collapse the WRONG prefix (duplicating/dropping raw context).
+ * `position` keys aren't matchable across reconstructions. Walk further back rather than mint an
+ * ambiguous boundary. Returns -1 when everything fits in `keepTokens`, or when no uniquely-addressed
+ * stable part lies in the summarized region (safe: no summary this pass → caller escalates).
  */
 function pickSummaryAnchor(parts: readonly PartMessage[], keepTokens: number): number {
   let acc = 0;
@@ -194,8 +199,19 @@ function pickSummaryAnchor(parts: readonly PartMessage[], keepTokens: number): n
     }
   }
   if (tokBoundary < 0) return -1;
+  // First index each addressKey appears at. `applySummary` resolves `coverage` via findIndex (FIRST
+  // match), so a content anchor is safe iff it IS its key's first occurrence — an earlier twin would
+  // steal the match (wrong prefix collapsed); a later twin in the kept tail is harmless (findIndex
+  // never reaches it), so this is precise, not merely "globally unique".
+  const firstIndexOfKey = new Map<string, number>();
+  for (let i = 0; i < parts.length; i++) {
+    const k = addressKey(parts[i].address);
+    if (!firstIndexOfKey.has(k)) firstIndexOfKey.set(k, i);
+  }
   for (let i = tokBoundary; i >= 0; i--) {
-    if (parts[i].address.by === "tool" || parts[i].address.by === "content") return i;
+    const address = parts[i].address;
+    if (address.by === "tool") return i; // globally unique by toolCallId
+    if (address.by === "content" && firstIndexOfKey.get(addressKey(address)) === i) return i; // first occurrence
   }
   return -1;
 }

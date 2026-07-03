@@ -65,7 +65,11 @@ export function dropToPointer(pm: PartMessage): LeverResult {
  */
 function isStrippableMedia(part: UIPart): boolean {
   if (isPathFilePart(part)) return false; // keep path refs (small + re-readable via read_file)
-  const p = part as { type?: string; mediaType?: string; media_type?: string };
+  const p = part as { type?: string; mediaType?: string; media_type?: string; url?: string };
+  // A file/image part whose `url` is a remote (http/https) reference is a tiny, re-fetchable
+  // handle — like a path ref, keep it: stripping saves ~nothing (the payload is just the URL)
+  // and strands the recovery link. Only INLINE binary (data: URL) is the re-send waste we target.
+  if (typeof p.url === "string" && /^https?:\/\//i.test(p.url)) return false;
   if (p.type === "image" || p.type === "file") return true; // inline image OR non-path file (any mediaType)
   const mt = p.mediaType ?? p.media_type;
   return typeof mt === "string" && mt.startsWith("image/"); // stray image-typed part

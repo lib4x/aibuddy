@@ -272,6 +272,40 @@ describe("derive — floor (advanceSummary)", () => {
     expect(store.latestSummary()?.coverage).toBe(addressKey({ by: "content", hash: "tc_old" }));
   });
 
+  it("skips a non-first-occurrence content anchor (dup hash) → snaps to a uniquely-addressed part", async () => {
+    const store = createSnapshotStore({ taskId: "t1" });
+    const advanceSummary = async () => ({ content: "S", reducedTokens: 10 });
+    // Two parts with IDENTICAL ≥300-tok content share one addressKey (c:d). A naive snap-back would
+    // pick the LATER twin (idx 2) as the coverage boundary, but applySummary's findIndex(coverage)
+    // matches the EARLIER twin (idx 0) → collapses the wrong (shorter) prefix, duplicating idx 1-2.
+    // The fix must skip the colliding twin and snap to the unique tool anchor at idx 1 instead.
+    const dup = (): PartMessage => ({
+      address: { by: "content", hash: "d" },
+      role: "assistant",
+      turnId: "a1",
+      tokens: 400,
+      part: textPart("identical body"),
+    });
+    const tail = (i: number): PartMessage => ({
+      address: { by: "position", at: `9:${i}` },
+      role: "assistant",
+      turnId: "a1",
+      tokens: 60,
+      part: textPart(`r${i}`),
+    });
+    const parts = [dup(), pm("t1", 400, "tool"), dup(), tail(0), tail(1)];
+    await derive(
+      parts,
+      store,
+      { shrink: neverShrink.shrink, advanceSummary },
+      { budget: { trigger: 100, stop: 50 }, preferShrink: true },
+    );
+    const coverage = store.latestSummary()?.coverage;
+    expect(coverage).toBe(addressKey({ by: "tool", toolCallId: "t1" })); // unique anchor, not c:d
+    // …and it resolves unambiguously (findIndex, as applySummary does) to exactly that part.
+    expect(parts.findIndex((p) => addressKey(p.address) === coverage)).toBe(1);
+  });
+
   it("records the coverage boundary + generation seq for the iterative chain", async () => {
     const store = createSnapshotStore({ taskId: "t1" });
     const advanceSummary = async () => ({ content: "S", reducedTokens: 10 });
