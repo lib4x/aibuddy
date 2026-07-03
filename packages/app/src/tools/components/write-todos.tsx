@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import type { ComponentType } from "react";
-import { AlertTriangle, CheckCircle, Square, XCircle } from "lucide-react";
+import { AlertTriangle, CircleCheck, Square, XCircle } from "lucide-react";
 
 import type { ToolComponentProps, ZapvolMessagePart } from "@zapvol/common";
 import {
@@ -127,7 +127,7 @@ export const WriteTodosComponent = (
             ) : isDone ? (
               // 无显式颜色 —— 继承 trigger 的字色(见下方 isMuted 逻辑),让完成态的
               // 勾选图标与其标题文字同色:有 subparts 时同为 foreground,否则同为 muted。
-              <CheckCircle className="size-3.5" />
+              <CircleCheck className="size-3.5" />
             ) : hasCorrection ? (
               <AlertTriangle className="text-warning size-3.5" />
             ) : showHeartbeat ? (

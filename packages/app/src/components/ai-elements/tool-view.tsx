@@ -812,6 +812,7 @@ export function ToolErrorEmpty({ part, title, description }: ToolErrorEmptyProps
       icon={<CircleX className="text-destructive/70 size-5" strokeWidth={1.5} />}
       title={title}
       description={detail}
+      framed={displayMode === "inline"}
     />
   );
 }
@@ -850,23 +851,37 @@ export function ToolEmptyResult({ icon, title, description }: ToolEmptyResultPro
     );
   }
 
-  return <ToolInlineEmptyCompact icon={resolvedIcon} title={title} description={description} />;
+  return (
+    <ToolInlineEmptyCompact
+      icon={resolvedIcon}
+      title={title}
+      description={description}
+      framed={displayMode === "inline"}
+    />
+  );
 }
 
 /**
  * 紧凑空态原子：小 icon + 单行 title + 可选 muted description。
  * 不带 padding（由 ToolContent / 父容器决定），高度跟内容走，自然 ~60–80px。
+ *
+ * `framed`：inline 模式下（fs / search 家族的 T1 折叠行）结果体是套在 OutputCell
+ * (`surface-elevated rounded-lg`) 里的卡片，空态 / 错误态若裸奔就跟结果卡失衡。
+ * 传 true 给空态套同一套外壳,让「有结果」和「无结果」共享卡片形。inline-expanded /
+ * hitl 的 body 已在框好的 sidebar / banner 容器内,不再套(否则卡中卡)。
  */
 function ToolInlineEmptyCompact({
   icon,
   title,
   description,
+  framed = false,
 }: {
   icon: ReactNode;
   title: ReactNode;
   description?: ReactNode;
+  framed?: boolean;
 }) {
-  return (
+  const body = (
     <div className="flex flex-col items-center justify-center gap-1 py-3">
       {icon}
       <span className="text-muted-foreground/80 text-xs font-medium">{title}</span>
@@ -877,4 +892,7 @@ function ToolInlineEmptyCompact({
       )}
     </div>
   );
+
+  if (!framed) return body;
+  return <div className="surface-elevated overflow-hidden rounded-lg">{body}</div>;
 }

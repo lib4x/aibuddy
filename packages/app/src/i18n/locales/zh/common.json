@@ -3,6 +3,8 @@
   "attachments": {
     "count": "{{count}} 个文件"
   },
+  "copy": "复制",
+  "copied": "已复制",
   "tools": {
     "memory": {
       "saveAction": "保存记忆",
@@ -56,6 +58,15 @@
       "binaryPreview": "二进制 {{ext}} 文件 —— 无法预览,请下载或用外部程序打开查看。",
       "readError": "读取文件失败",
       "writeError": "写入文件失败",
+      "grepEmptyTitle": "未找到匹配",
+      "grepEmptyDescription": "该模式未匹配到所搜索文件中的任何行。",
+      "grepError": "Grep 失败",
+      "globEmptyTitle": "未找到匹配",
+      "globEmptyDescription": "所搜索路径中没有文件匹配该 glob 模式。",
+      "globError": "Glob 失败",
+      "editEmptyTitle": "无可显示的变更",
+      "editEmptyDescription": "编辑已完成,但未产生可见的差异行。",
+      "editError": "编辑失败",
       "ls": {
         "colName": "名称",
         "colSize": "大小",

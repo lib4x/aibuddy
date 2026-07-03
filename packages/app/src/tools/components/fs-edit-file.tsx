@@ -199,11 +199,13 @@ export const FsEditFileComponent = ({ part }: ToolComponentProps<FsEditFileOutpu
       ) : data ? (
         <ToolEmptyResult
           icon={<FileCheck2 className="text-muted-foreground/50 size-5" strokeWidth={1.5} />}
-          title="No changes to display"
-          description="The edit completed without producing visible diff lines."
+          title={t("tools.fs.editEmptyTitle", { defaultValue: "No changes to display" })}
+          description={t("tools.fs.editEmptyDescription", {
+            defaultValue: "The edit completed without producing visible diff lines.",
+          })}
         />
       ) : part.state === "output-error" ? (
-        <ToolErrorEmpty part={part} title="Edit failed" />
+        <ToolErrorEmpty part={part} title={t("tools.fs.editError", { defaultValue: "Edit failed" })} />
       ) : null}
     </CollapsibleToolLine>
   );

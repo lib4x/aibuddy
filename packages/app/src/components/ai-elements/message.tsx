@@ -1,12 +1,12 @@
 "use client";
 
 import type { ComponentProps, HTMLAttributes, ReactElement } from "react";
-import { createContext, memo, useContext, useEffect, useState } from "react";
+import { createContext, memo, useContext, useEffect, useRef, useState } from "react";
 import { cjk } from "@streamdown/cjk";
 import { code } from "@streamdown/code";
 import { useThrottle } from "ahooks";
 import type { UIMessage } from "ai";
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import { CheckCheck, ChevronLeft, ChevronRight, Copy } from "lucide-react";
 import remarkBreaks from "remark-breaks";
 import { defaultRemarkPlugins, Streamdown } from "streamdown";
 
@@ -32,7 +32,9 @@ export type MessageProps = HTMLAttributes<HTMLDivElement> & {
 export const Message = ({ className, from, ...props }: MessageProps) => (
   <div
     className={cn(
-      "group flex w-full flex-col gap-2",
+      // gap-1: 隐藏的 footer(assistant 反馈 / user 复制)贴近气泡的紧凑落位;
+      // 只影响「气泡 ↔ footer」这一对(team-panel 里 Message 只有单子元素,不受影响)。
+      "group flex w-full flex-col gap-1",
       from === "user" ? "is-user ml-auto max-w-[95%] justify-end" : "is-assistant",
       className,
     )}
@@ -98,6 +100,52 @@ export const MessageAction = ({
   }
 
   return button;
+};
+
+export type MessageCopyButtonProps = Omit<MessageActionProps, "children" | "onClick"> & {
+  /** 待复制文本 */
+  text: string;
+  /** 复制成功后 tooltip / 图标回落到 idle 的毫秒数 */
+  timeout?: number;
+  /** 复制成功后的 tooltip;不传则沿用 idle 的 tooltip */
+  copiedTooltip?: string;
+};
+
+/**
+ * 复制按钮 —— 复用 MessageAction(tooltip icon button),内嵌剪贴板逻辑与 Copy→CheckCheck
+ * 的成功态切换(与 CodeBlockCopyButton 同款反馈,但接受任意 `text`,不绑 code-block 上下文)。
+ * 供任意消息(user / assistant)的工具栏复用。
+ */
+export const MessageCopyButton = ({
+  text,
+  timeout = 2000,
+  tooltip,
+  copiedTooltip,
+  ...props
+}: MessageCopyButtonProps) => {
+  const [copied, setCopied] = useState(false);
+  const timeoutRef = useRef<number>(0);
+
+  useEffect(() => () => window.clearTimeout(timeoutRef.current), []);
+
+  const handleCopy = async () => {
+    if (typeof window === "undefined" || !navigator?.clipboard?.writeText || copied) return;
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied(true);
+      timeoutRef.current = window.setTimeout(() => setCopied(false), timeout);
+    } catch {
+      // 剪贴板不可用(权限 / 非安全上下文)—— 静默降级,不打断阅读
+    }
+  };
+
+  const Icon = copied ? CheckCheck : Copy;
+
+  return (
+    <MessageAction tooltip={copied ? (copiedTooltip ?? tooltip) : tooltip} onClick={handleCopy} {...props}>
+      <Icon className="size-3.5" />
+    </MessageAction>
+  );
 };
 
 interface MessageBranchContextType {

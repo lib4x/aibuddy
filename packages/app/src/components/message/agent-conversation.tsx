@@ -89,7 +89,11 @@ export function AgentConversation({
       <div className="relative flex min-h-0 flex-1 flex-col">
         <ScrollAreaShadow ref={scrollAreaRootRef} className="flex-1" scrollBarSize={0}>
           <div className="px-6 py-4 pb-8">
-            <div ref={contentRef} className="font-prose mx-auto flex w-full max-w-3xl flex-col gap-8">
+            {/* gap-2 between message blocks. The hidden footers (user copy /
+                assistant feedback) reserve their row height below each message,
+                which already carries most of the turn separation — so the inter-
+                block gap itself stays tight. */}
+            <div ref={contentRef} className="font-prose mx-auto flex w-full max-w-3xl flex-col gap-2">
               {hasMessages
                 ? messages.map((msg, index) => {
                     const isLast = index === messages.length - 1;

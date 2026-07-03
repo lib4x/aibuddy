@@ -93,11 +93,13 @@ export default function FsGrep({ part }: ToolComponentProps<FsGrepOutput>) {
       ) : data ? (
         <ToolEmptyResult
           icon={<SearchX className="text-muted-foreground/50 size-5" strokeWidth={1.5} />}
-          title="No matches found"
-          description="The pattern did not match any lines in the searched files."
+          title={t("tools.fs.grepEmptyTitle", { defaultValue: "No matches found" })}
+          description={t("tools.fs.grepEmptyDescription", {
+            defaultValue: "The pattern did not match any lines in the searched files.",
+          })}
         />
       ) : part.state === "output-error" ? (
-        <ToolErrorEmpty part={part} title="Grep failed" />
+        <ToolErrorEmpty part={part} title={t("tools.fs.grepError", { defaultValue: "Grep failed" })} />
       ) : null}
     </CollapsibleToolLine>
   );

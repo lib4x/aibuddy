@@ -1,8 +1,9 @@
 import { memo, useMemo } from "react";
+import { useTranslation } from "react-i18next";
 
 import type { MessageData, ToolComponentProps, ZapvolMessage, ZapvolMessagePart } from "@zapvol/common";
 
-import { Message, MessageBranch, MessageBranchContent } from "@/components/ai-elements/message";
+import { Message, MessageBranch, MessageBranchContent, MessageCopyButton } from "@/components/ai-elements/message";
 import { findStageChainEnd, findStageChainStart, useAgentMessage } from "@/hooks/use-agent-message";
 
 import { AgentThinkingIndicator } from "./agent-thinking-indicator";
@@ -62,6 +63,37 @@ function AgentMessageComponent({
 
 export const AgentMessage = memo(AgentMessageComponent);
 
+// 拼接消息里的纯文本 part —— 供 user 消息的复制动作取文（附件 / 工具 part 不进剪贴板）。
+function collectText(parts: ZapvolMessagePart[]): string {
+  return parts
+    .filter((p): p is Extract<ZapvolMessagePart, { type: "text" }> => p.type === "text")
+    .map((p) => p.text)
+    .join("\n\n")
+    .trim();
+}
+
+/**
+ * User 消息的复制动作 —— size-7 幽灵图标,右对齐(self-end)贴在气泡下方,间距由 Message 的
+ * `gap-1`(4px)决定。**仅在移到图标本身时显形**:用按钮自身的 `hover:opacity-100`(而非
+ * assistant footer 的 group-hover 整条消息),opacity-0 元素仍占位、仍收 hover,所以那块
+ * 预留的 28px 角就是唯一的触发区。复用 MessageCopyButton(内部即 MessageAction),不新造。
+ * 无可复制文本(纯附件消息)时不渲染。
+ */
+function UserCopyToolbar({ parts }: { parts: ZapvolMessagePart[] }) {
+  const { t } = useTranslation("common");
+  const text = collectText(parts);
+  if (!text) return null;
+
+  return (
+    <MessageCopyButton
+      text={text}
+      tooltip={t("copy")}
+      copiedTooltip={t("copied")}
+      className="text-muted-foreground/60 hover:text-foreground size-7 self-end opacity-0 transition-opacity hover:opacity-100 focus-visible:opacity-100"
+    />
+  );
+}
+
 // ============================================================================
 // AgentMessageView — 渲染 useChat 的 UIMessage
 // ============================================================================
@@ -115,6 +147,7 @@ function AgentMessageView({
           {message.role === "assistant" && (
             <MessageFooter messageId={message.id} taskId={taskId} metadata={metadata} />
           )}
+          {message.role === "user" && <UserCopyToolbar parts={parts} />}
         </Message>
       </MessageBranchContent>
     </MessageBranch>
@@ -135,6 +168,7 @@ function LegacyMessageView({ message }: { message: MessageData }) {
           <MessageStatusBlock variant="error" detail={formatError(errorValue)} />
         )}
       </div>
+      {message.role === "user" && <UserCopyToolbar parts={message.parts as ZapvolMessagePart[]} />}
     </Message>
   );
 }
@@ -147,8 +181,16 @@ function formatError(err: unknown): string {
   if (err == null) return "";
   if (typeof err === "string") return err;
   if (typeof err === "object") {
-    const maybeMessage = (err as { message?: unknown }).message;
-    if (typeof maybeMessage === "string" && maybeMessage.length > 0) return maybeMessage;
+    // `metadata.error` holds a structured ErrorDetail object during live stream
+    // (describeError) but a flat "message (cause)" string once persisted
+    // (formatErrorLine). Reconstruct the same "message (cause)" one-liner from
+    // the object so the live view and the after-refresh view render identically.
+    const detail = err as { message?: unknown; cause?: unknown };
+    if (typeof detail.message === "string" && detail.message.length > 0) {
+      return typeof detail.cause === "string" && detail.cause.length > 0
+        ? `${detail.message} (${detail.cause})`
+        : detail.message;
+    }
     try {
       return JSON.stringify(err);
     } catch {

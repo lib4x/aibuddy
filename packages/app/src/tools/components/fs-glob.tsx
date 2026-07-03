@@ -151,11 +151,13 @@ export default function FsGlob({ part }: ToolComponentProps<FsGlobOutput>) {
       ) : data ? (
         <ToolEmptyResult
           icon={<SearchX className="text-muted-foreground/50 size-5" strokeWidth={1.5} />}
-          title="No matches found"
-          description="No files matched the glob pattern in the searched paths."
+          title={t("tools.fs.globEmptyTitle", { defaultValue: "No matches found" })}
+          description={t("tools.fs.globEmptyDescription", {
+            defaultValue: "No files matched the glob pattern in the searched paths.",
+          })}
         />
       ) : part.state === "output-error" ? (
-        <ToolErrorEmpty part={part} title="Glob failed" />
+        <ToolErrorEmpty part={part} title={t("tools.fs.globError", { defaultValue: "Glob failed" })} />
       ) : null}
     </CollapsibleToolLine>
   );

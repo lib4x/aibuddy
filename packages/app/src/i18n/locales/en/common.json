@@ -3,6 +3,8 @@
   "attachments": {
     "count": "{{count}} files"
   },
+  "copy": "Copy",
+  "copied": "Copied",
   "save": "Save",
   "cancel": "Cancel",
   "delete": "Delete",
@@ -70,6 +72,15 @@
       "binaryPreview": "Binary {{ext}} file — preview unavailable. Download or open externally to view.",
       "readError": "Failed to read file",
       "writeError": "Failed to write file",
+      "grepEmptyTitle": "No matches found",
+      "grepEmptyDescription": "The pattern did not match any lines in the searched files.",
+      "grepError": "Grep failed",
+      "globEmptyTitle": "No matches found",
+      "globEmptyDescription": "No files matched the glob pattern in the searched paths.",
+      "globError": "Glob failed",
+      "editEmptyTitle": "No changes to display",
+      "editEmptyDescription": "The edit completed without producing visible diff lines.",
+      "editError": "Edit failed",
       "ls": {
         "colName": "Name",
         "colSize": "Size",

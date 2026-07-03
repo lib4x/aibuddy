@@ -162,7 +162,7 @@ function MessageFooterComponent({ messageId, taskId, metadata }: MessageFooterPr
   };
 
   return (
-    <MessageToolbar className="mt-1 justify-start opacity-0 transition-opacity group-hover:opacity-100">
+    <MessageToolbar className="mt-0 justify-start opacity-0 transition-opacity group-hover:opacity-100">
       {totalUsage && <UsageTrigger usage={totalUsage} modelId={modelId} />}
       {taskId && <FeedbackActions feedback={feedback} onFeedback={handleFeedback} />}
     </MessageToolbar>
