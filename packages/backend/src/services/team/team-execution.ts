@@ -19,7 +19,7 @@
 import { randomUUID } from "crypto";
 import { isStepCount, readUIMessageStream, toUIMessageStream } from "ai";
 
-import { DataPartEvent, TEAM_ROLE_LEAD } from "@zapvol/common";
+import { DataPartEvent, TEAM_ROLE_LEAD, terminalizePendingToolParts } from "@zapvol/common";
 import type { TeamMember, TeamMemberMessageTrigger } from "@zapvol/common";
 import { TEAM_MEMBER_EXCLUDED_TOOLS } from "@zapvol/common/ai/constants";
 
@@ -29,6 +29,7 @@ import { zapvolContextSchema, type ZapvolContext } from "../../agent/context";
 import type { SubagentDefinition } from "../../agent/types";
 import { createInMemoryLocker, type Locker } from "../../infra/locker";
 import { noopLogger, type Logger } from "../../logger";
+import { describeError } from "../../utils/error-utils";
 import type { CreditService } from "../credit-service";
 import type { TeamCoordinator } from "./team-coordinator";
 
@@ -484,8 +485,13 @@ export function createTeamExecutionService(deps: TeamExecutionDeps) {
     });
 
     // Collect UI parts so we have an audit / replay record in
-    // team_member_message.parts (same shape as chat_message.parts).
+    // team_member_message.parts (same shape as chat_message.parts). `collectedParts`
+    // is the SDK's final assembled snapshot, set in toUIMessageStream.onEnd — which
+    // does NOT fire on a hard abort. `latestStreamedParts` mirrors the last snapshot
+    // yielded by the consumption loop (which always runs), so the finally block still
+    // has the live frame (incl. a pending tool part) to terminalize on abort.
     const collectedParts: unknown[] = [];
+    let latestStreamedParts: readonly unknown[] = [];
 
     // Hoisted state mutated by try/catch and read by the unified finally
     // block. Defaults reflect the worst case (errored) so a thrown setup
@@ -553,7 +559,7 @@ export function createTeamExecutionService(deps: TeamExecutionDeps) {
           log.error("team.member.stream.error", {
             teamId,
             memberId: member.id,
-            err: err instanceof Error ? err.message : String(err),
+            err: describeError(err),
           });
           return err instanceof Error ? err.message : "Member stream failed";
         },
@@ -586,6 +592,7 @@ export function createTeamExecutionService(deps: TeamExecutionDeps) {
       const THROTTLE_MS = 100;
       for await (const message of readUIMessageStream({ stream: uiStream })) {
         pendingMessage = message;
+        latestStreamedParts = message.parts;
         const now = Date.now();
         if (now - lastBroadcastAt >= THROTTLE_MS) {
           broadcastMemberPart?.({ convId, teamId, memberId: member.id, parts: [...message.parts] });
@@ -642,13 +649,29 @@ export function createTeamExecutionService(deps: TeamExecutionDeps) {
       // CAS-fail (harmless), but it's pointless work + log noise.
       clearInterval(heartbeatTimer);
 
+      // 优雅 abort 会从 for-await 正常退出(走 try 成功分支,finishReason 非 cancelled),
+      // catch-abort 则 finishReason=cancelled —— 两条路径都以 signal.aborted 为准收尾在途工具:
+      // 停在 input-available 的孤儿 part 收成终态,否则成员卡片永久 shimmer(实时 + 重开)。
+      // Prefer the SDK's final assembled snapshot (collectedParts, set in onEnd); on a
+      // hard abort onEnd may never fire, leaving it empty — fall back to the last frame
+      // the consumption loop streamed so terminalize has real parts to close out (else
+      // the member card keeps its pending-tool shimmer forever).
+      const baseParts = collectedParts.length > 0 ? collectedParts : [...latestStreamedParts];
+      const partsToSave = abortController.signal.aborted
+        ? terminalizePendingToolParts(baseParts, "Cancelled")
+        : baseParts;
+      if (abortController.signal.aborted) {
+        // 再广播一次终态,让实时视图与持久化一致(流内最后一帧仍是 pending)。
+        broadcastMemberPart?.({ convId: rt.memberContext.taskId, teamId, memberId: member.id, parts: [...partsToSave] });
+      }
+
       // Single finalize for both success + error paths. chargeMemberMessage
       // is a no-op when totalTokens <= 0, so it's safe to call unconditionally.
       await coordinator
         .finalizeMemberMessage({
           messageId: memberMessage.id,
           finishReason,
-          parts: collectedParts,
+          parts: partsToSave,
           stepCount,
           inputTokens,
           outputTokens,

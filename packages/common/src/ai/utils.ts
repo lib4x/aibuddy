@@ -115,6 +115,33 @@ function getToolName(part: unknown): string | undefined {
   return p?.type ? extractToolName(p.type) : undefined;
 }
 
+/**
+ * 收尾在途工具调用 —— abort 时流被 `controller.close()`,在途工具的终态 output part
+ * 来不及 flush,part 停在 `input-available` / `input-streaming`。前端 `getToolStatus`
+ * 把这两个 state 判为 `isPending` → 卡片永久 shimmer(实时 + 重开都是)。
+ *
+ * 这里把这类"孤儿"工具 part 收尾成终态 `output-error`,给它一个确定结局,shimmer 消失。
+ * 只碰这两个执行中 state:
+ *   - `approval-requested` / `approval-responded`(HITL 等待用户)是合法待定态 —— 不动
+ *   - `output-*`(已终态)—— 不动
+ *
+ * **只应在 abort / error 收尾时调用,不要在正常完成路径调** —— 正常结束时一个待批的 HITL
+ * 工具本就停在合法待定态,正常完成不该把它判成错误。
+ *
+ * 纯函数,返回新数组;元素类型透传,便于调用方保持 parts 的静态类型。
+ */
+export function terminalizePendingToolParts<P>(parts: readonly P[], errorText: string): P[] {
+  return parts.map((part) => {
+    const p = part as { type?: string; state?: string; output?: unknown };
+    const isToolPart = typeof p.type === "string" && (p.type.startsWith("tool-") || p.type === "dynamic-tool");
+    if (!isToolPart || (p.state !== "input-available" && p.state !== "input-streaming")) {
+      return part;
+    }
+    const { output: _output, ...rest } = p;
+    return { ...rest, state: "output-error", errorText } as P;
+  });
+}
+
 function areToolInvocationsComplete(parts: unknown[]): boolean {
   return parts.every((part) => {
     const p = part as { state?: string };

@@ -17,6 +17,7 @@ import {
   DataPartEvent,
   extractContentForTitle,
   isReasoningEffort,
+  terminalizePendingToolParts,
   TOOL_NAME_TEAM,
   type CompactionEngineKind,
   type ReasoningEffort,
@@ -55,7 +56,9 @@ import {
   createTitleService,
   createUserMemoryService,
   describeContextLength,
+  describeError,
   extractMemories,
+  formatErrorLine,
   injectUserSkills,
   isContextLengthError,
   runAgentLoop,
@@ -263,6 +266,12 @@ export function createTaskOrchestrator(db: Database, jobQueue: JobQueue) {
       aiMessage.metadata.completedAt = Date.now();
     }
 
+    // 优雅 abort 下在途工具停在 input-available 的孤儿 part —— 收尾成终态,否则前端永久 shimmer。
+    // 判定与下方 wasAborted / finalizeTurn 的中断判定同源(signal.aborted || isAborted)。
+    if ((abortController.signal.aborted || isAborted) && Array.isArray(aiMessage.parts)) {
+      aiMessage.parts = terminalizePendingToolParts(aiMessage.parts, "Cancelled");
+    }
+
     // Persist message, accumulate usage, update task metadata
     const { roundUsage, lifecycle } = await taskService.finalizeTurn(
       taskId,
@@ -422,8 +431,8 @@ export function createTaskOrchestrator(db: Database, jobQueue: JobQueue) {
       const approvalMode = taskData.approvalMode ?? undefined;
       // Compaction engine is task-bound too (captured at create, immutable) — the
       // read path and write path must agree on one engine, so it can't change
-      // across a task's turns (rolling reading segmented rows loses history; the
-      // reverse blows up context).
+      // across a task's turns (a midlife rolling↔v3 switch orphans the task's
+      // stored history — the two engines use separate stores).
       const compactionEngine = taskData.compactionEngine ?? undefined;
       // 思考模式是 per-message(不像 model / approval 需 task-bound):从本轮用户消息的
       // metadata.reasoning 读取。tool-result 回传或缺失 → undefined → buildAgentConfig 默认 "none"。
@@ -504,9 +513,9 @@ export function createTaskOrchestrator(db: Database, jobQueue: JobQueue) {
             userId: compactionUserKeys ? userId : undefined,
             sandbox,
             // Task-bound engine (captured at create, immutable). MUST match the read
-            // path (agent-loop's createCompactionDeps) — otherwise an segmented task
-            // reads with the segmented engine but summarizes with rolling, corrupting context
-            // and invalidating the A/B. See compaction/engine.ts.
+            // path (agent-loop's createCompactionDeps) — otherwise a v3 task reads with
+            // the v3 engine but summarizes with rolling, corrupting context. See
+            // compaction/engine.ts.
             compactionEngine,
             createModel: createCompactionModelFactory({ userKeys: compactionUserKeys }),
             contextWindow: agentConfig.contextWindow,
@@ -637,11 +646,12 @@ export function createTaskOrchestrator(db: Database, jobQueue: JobQueue) {
             if (!session.error) session.error = description.userMessage;
             return session.error;
           }
-          const message =
-            error instanceof Error ? error.message : JSON.stringify(error) || "An unexpected error occurred";
           if (!session.error) {
-            log.error("stream.error", { taskId, error: message });
-            session.error = message;
+            // Walk the cause chain so undici's real reason (e.g. a SocketError
+            // behind a bare "terminated") lands in the log instead of just the
+            // top-level message.
+            log.error("stream.error", { taskId, err: describeError(error) });
+            session.error = formatErrorLine(error);
           }
           return session.error;
         },

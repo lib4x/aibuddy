@@ -10,6 +10,8 @@
 import { Worker, type Job } from "bullmq";
 import type Redis from "ioredis";
 
+import { describeError } from "@zapvol/backend";
+
 import { createLogger } from "@/lib/logger";
 import { RequestContext } from "@/lib/request-context";
 import type { NudgeExecutionService } from "@/services/nudge-execution-service";
@@ -41,12 +43,12 @@ export function startNudgeFireRunner(connection: Redis, service: NudgeExecutionS
     log.error("nudge.fire_job_failed", {
       jobId: job?.id,
       conversationId: job?.data.conversationId,
-      error: err.message,
+      err: describeError(err),
     });
   });
 
   worker.on("error", (err) => {
-    log.error("nudge.worker_error", { error: err.message });
+    log.error("nudge.worker_error", { err: describeError(err) });
   });
 
   log.info("nudge.fire_runner_started", {});

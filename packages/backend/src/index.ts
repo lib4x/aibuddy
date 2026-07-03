@@ -175,6 +175,7 @@ export {
 
 export { mergeUsage, mergeAdjacentUserMessages } from "./utils/message-utils";
 export { computeNextRun, previewNextRuns, validateCron } from "./utils/cron-next";
+export { describeError, formatErrorLine, type ErrorDetail } from "./utils/error-utils";
 export { createProjectService, type ProjectService } from "./services/project-service";
 export { createPreferenceService, type PreferenceService } from "./services/preference-service";
 export { createAgentService, type AgentService } from "./services/agent/agent-service";

@@ -11,7 +11,7 @@
 import { Worker, type Job } from "bullmq";
 import type Redis from "ioredis";
 
-import type { ScheduleFireHandler } from "@zapvol/backend";
+import { describeError, type ScheduleFireHandler } from "@zapvol/backend";
 
 import { createLogger } from "@/lib/logger";
 import { RequestContext } from "@/lib/request-context";
@@ -46,12 +46,12 @@ export function startScheduleFireRunner(connection: Redis, fireHandler: Schedule
     log.error("scheduler.fire_job_failed", {
       jobId: job?.id,
       scheduleId: job?.data.scheduleId,
-      error: err.message,
+      err: describeError(err),
     });
   });
 
   worker.on("error", (err) => {
-    log.error("scheduler.worker_error", { error: err.message });
+    log.error("scheduler.worker_error", { err: describeError(err) });
   });
 
   log.info("scheduler.fire_runner_started", {});

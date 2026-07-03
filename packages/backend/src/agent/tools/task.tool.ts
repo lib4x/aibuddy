@@ -197,7 +197,7 @@ export const taskServerConfig: ServerToolConfig<typeof taskInputSchema, TaskOutp
       description: TASK_TOOL_DESCRIPTION,
       inputSchema: zodSchema(dynamicTaskInputSchema),
       execute: async (
-        { subagent_type, description, prompt }: { subagent_type: string; description: string; prompt: string },
+        { subagent_type, description, prompt },
         { abortSignal, toolCallId },
       ): Promise<TaskOutput> => {
         const ctx = context;
@@ -277,6 +277,13 @@ export const taskServerConfig: ServerToolConfig<typeof taskInputSchema, TaskOutp
           const fallbackText = await agentStream.text;
           const totalUsage = await agentStream.usage;
           const steps = await agentStream.steps;
+
+          // v7 的 stream 在 abort 后是「优雅 close」而非 reject —— 仅在零步完成时才 reject 结果 promise。
+          // 所以被 taskMs / stepMs / 父级 abort 中途掐断、且已完成 ≥1 步时,上面的 for-await 与 .text/.steps 都正常 resolve,不会进 catch。
+          // 这里显式补一刀:signal 已 abort 就标记 aborted,避免把被截断的部分结果当成 completed 报给父 agent(300s 超时命中的正是此路径)。
+          if (abortSignal?.aborted) {
+            status = "aborted";
+          }
 
           ctx.subagentExecutions.push({
             def,

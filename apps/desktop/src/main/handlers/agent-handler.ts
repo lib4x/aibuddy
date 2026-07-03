@@ -23,6 +23,7 @@ import {
   extractContentForTitle,
   isReasoningEffort,
   receivedMessageSchema,
+  terminalizePendingToolParts,
 } from "@zapvol/common";
 import {
   addBaselineReminder,
@@ -36,6 +37,7 @@ import {
   createSandbox,
   createUserMemoryService,
   describeContextLength,
+  describeError,
   extractMemories,
   initToolRegistry,
   injectUserSkills,
@@ -261,9 +263,9 @@ export function registerAgentHandlers(
               taskId,
               sandbox,
               // Task-bound engine (captured at create, immutable). MUST match the read
-              // path (agent-loop's createCompactionDeps) — otherwise an segmented task
-              // reads with the segmented engine but summarizes with rolling, corrupting context
-              // and invalidating the A/B. See compaction/engine.ts.
+              // path (agent-loop's createCompactionDeps) — otherwise a v3 task reads with
+              // the v3 engine but summarizes with rolling, corrupting context. See
+              // compaction/engine.ts.
               compactionEngine,
               createModel: createCompactionModelFactory({ userKeys: compactionUserKeys }),
               contextWindow: agentConfig.contextWindow,
@@ -336,6 +338,12 @@ export function registerAgentHandlers(
               }
 
               const assistantMessage = lastMessage as ZapvolMessage;
+
+              // 优雅 abort 下在途工具停在 input-available 的孤儿 part —— 收尾成终态,否则前端永久
+              // shimmer。判定与 finalizeTurn 的中断判定同源(signal.aborted || isAborted)。镜像 server。
+              if ((abortController.signal.aborted || isAborted) && Array.isArray(assistantMessage.parts)) {
+                assistantMessage.parts = terminalizePendingToolParts(assistantMessage.parts, "Cancelled");
+              }
 
               // Finalize round: persist message, accumulate usage, update task metadata
               await taskService.finalizeTurn(
@@ -410,7 +418,7 @@ export function registerAgentHandlers(
               activeRuns.delete(taskId);
               return description.userMessage;
             }
-            log.error("stream.error", { taskId, error });
+            log.error("stream.error", { taskId, err: describeError(error) });
             activeRuns.delete(taskId);
             return error instanceof Error ? error.message : "An unexpected error occurred";
           },
@@ -426,7 +434,7 @@ export function registerAgentHandlers(
         }
       } catch (error) {
         const errorMessage = error instanceof Error ? error.message : "Failed to start agent";
-        log.error("agent.run_failed", { taskId, error });
+        log.error("agent.run_failed", { taskId, err: describeError(error) });
         win.webContents.send("agent:error", { error: errorMessage, taskId });
         activeRuns.delete(taskId);
       }

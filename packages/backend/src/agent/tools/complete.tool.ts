@@ -61,14 +61,14 @@ export const completeServerConfig: ServerToolConfig<typeof completeInputSchema, 
     [completeBaseConfig.name]: tool({
       description: COMPLETE_TOOL_DESCRIPTION,
       inputSchema: zodSchema(completeInputSchema),
-      execute: async ({ summary, paths }): Promise<CompleteOutput> => {
+      execute: async ({ summary, paths }, { abortSignal }): Promise<CompleteOutput> => {
         const ctx: ZapvolContext | undefined = context;
         const taskId = ctx?.taskId ?? "";
         const sandbox = ctx?.sandbox;
 
         // ── Team member branch ─────────────────────────────────────
         // Path translation + coordinator notification. The member's stream
-        // continues afterwards (prepareStep decides whether to end the turn);
+        // continues afterward (prepareStep decides whether to end the turn);
         // this is NOT a stop-tool in the team context.
         const memberId = ctx?.team?.memberId;
         const memberName = ctx?.team?.memberName;
@@ -98,7 +98,7 @@ export const completeServerConfig: ServerToolConfig<typeof completeInputSchema, 
           await Promise.all(
             (paths ?? []).map(async (p) => {
               try {
-                const info = await sandbox.getFileInfo(p);
+                const info = await sandbox.getFileInfo(p, { signal: abortSignal });
                 if (info) {
                   artifacts.push({
                     path: info.path,
@@ -150,7 +150,7 @@ export const completeServerConfig: ServerToolConfig<typeof completeInputSchema, 
         await Promise.all(
           paths.map(async (p) => {
             try {
-              const info = await sandbox.getFileInfo(p);
+              const info = await sandbox.getFileInfo(p, { signal: abortSignal });
               if (info) {
                 artifacts.push({
                   path: p,

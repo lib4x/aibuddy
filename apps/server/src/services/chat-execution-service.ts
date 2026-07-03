@@ -16,6 +16,7 @@ import { createUIMessageStream } from "ai";
 import {
   AgentStateKey,
   DataPartEvent,
+  terminalizePendingToolParts,
   type ChatConversation,
   type ZapvolMessage,
   type ZapvolUIMessage,
@@ -331,14 +332,22 @@ export function createChatExecutionService(deps: ChatExecutionServiceDeps = { nu
         reader.releaseLock();
       }
 
-      await chatService.finalizeAgentMessage(agentMessageId, convId, targetAgent.id, finalParts, "completed");
+      // 优雅 abort(用户 Stop / stepMs / totalMs)下流会 close 走到这里(done),而非抛进 catch。
+      // 在途工具此时是停在 input-available 的孤儿 —— 收尾成终态,否则前端永久 shimmer;
+      // 消息状态一并落成 cancelled,与 part 终态、页面呈现保持一致。
+      const aborted = abortController.signal.aborted;
+      const donePartsRaw = finalParts;
+      const doneParts = aborted ? terminalizePendingToolParts(donePartsRaw, "Cancelled") : donePartsRaw;
+      const doneStatus = aborted ? "cancelled" : "completed";
+
+      await chatService.finalizeAgentMessage(agentMessageId, convId, targetAgent.id, doneParts, doneStatus);
 
       wsHub.broadcast(convId, {
         type: "message:done",
         conversationId: convId,
         messageId: agentMessageId,
-        parts: finalParts,
-        status: "completed",
+        parts: doneParts,
+        status: doneStatus,
       });
 
       const totalTokens = stepUsages.reduce((sum, s) => sum + (s.usage.totalTokens ?? 0), 0);

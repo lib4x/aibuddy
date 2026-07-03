@@ -2,6 +2,7 @@ import { toUIMessageStream, type StreamTextResult, type TextStreamPart, type Too
 
 import { AgentStateKey, asUIMessages, DataPartEvent, type AssistantMetadata } from "@zapvol/common";
 
+import { describeError, formatErrorLine } from "../utils/error-utils";
 import type { ZapvolContext } from "./context";
 import type { UIStreamParams } from "./types";
 
@@ -63,7 +64,7 @@ export function toAgentUIMessageStream(
             streamCreatedAt,
             completedAt: Date.now(),
             finishReason: "error",
-            error: part.error,
+            error: describeError(part.error),
           };
         case "abort":
           context.writeTransient(DataPartEvent.AGENT_STATE, { text: AgentStateKey.ABORTED, type: "general" });
@@ -82,8 +83,6 @@ export function toAgentUIMessageStream(
     onEnd: async () => {
       // Stream-level finish — persistence handled by task-execution-service
     },
-    onError: (error) => {
-      return error instanceof Error ? error.message : "An unexpected error occurred";
-    },
+    onError: (error) => formatErrorLine(error),
   });
 }
