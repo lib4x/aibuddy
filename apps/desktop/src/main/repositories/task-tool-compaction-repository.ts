@@ -13,9 +13,10 @@ function toStoredToolCompaction(row: TaskToolCompactionRow): StoredToolCompactio
     toolName: row.toolName,
     // payload is JSON-encoded text in SQLite; parse back to the compacted ToolPart.
     payload: JSON.parse(row.payload),
-    rawTokenCount: row.rawTokenCount ?? null,
-    compactedTokenCount: row.compactedTokenCount ?? null,
+    rawTokens: row.rawTokens ?? null,
+    compactedTokens: row.compactedTokens ?? null,
     offloadRef: row.offloadRef ?? null,
+    method: (row.method as "trim" | "llm" | null) ?? null,
   };
 }
 
@@ -29,9 +30,10 @@ export function createTaskToolCompactionRepository(db: DesktopDatabase): ToolCom
           toolCallId: entry.toolCallId,
           toolName: entry.toolName,
           payload: JSON.stringify(entry.payload),
-          rawTokenCount: entry.rawTokenCount,
-          compactedTokenCount: entry.compactedTokenCount,
+          rawTokens: entry.rawTokens,
+          compactedTokens: entry.compactedTokens,
           offloadRef: entry.offloadRef,
+          method: entry.method,
           createdAt: Date.now(),
         })
         // Store key (task_id, tool_call_id) — re-compacting the same call overwrites.
@@ -40,9 +42,10 @@ export function createTaskToolCompactionRepository(db: DesktopDatabase): ToolCom
           set: {
             toolName: entry.toolName,
             payload: JSON.stringify(entry.payload),
-            rawTokenCount: entry.rawTokenCount,
-            compactedTokenCount: entry.compactedTokenCount,
+            rawTokens: entry.rawTokens,
+            compactedTokens: entry.compactedTokens,
             offloadRef: entry.offloadRef,
+            method: entry.method,
           },
         });
     },

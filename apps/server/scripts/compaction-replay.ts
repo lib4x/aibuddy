@@ -20,13 +20,13 @@ import "dotenv/config";
 
 import { sql } from "drizzle-orm";
 
-import type { RollingSummaryPayload, ZapvolMessage } from "@zapvol/common";
+import type { RollingSummaryPayload, AppMessage } from "@zapvol/common";
 
 import { DEFAULT_COMPACTION_CONTEXT_WINDOW } from "../../../packages/backend/src/agent/compaction/config";
 import type { CompactionDeps, Turn } from "../../../packages/backend/src/agent/compaction/types";
 import { summarizeTurn } from "../../../packages/backend/src/agent/compaction/v1/summarize";
 import { createCompactionModelFactory } from "../../../packages/backend/src/agent/model";
-import { DEFAULT_COMPACTION_MODEL_ID } from "../../../packages/backend/src/services/agent/agent-config";
+import { DEFAULT_COMPACTION_MODEL_ID } from "../../../packages/backend/src/services/agent/agent-runtime";
 import { db } from "../src/db";
 
 const DRY = process.argv.includes("--dry");
@@ -57,7 +57,7 @@ const noopLogger = {
   },
 };
 
-function textOf(msg: ZapvolMessage): string {
+function textOf(msg: AppMessage): string {
   const parts = (msg.parts ?? []) as { type?: string; text?: string }[];
   return parts
     .filter((p) => p.type === "text" && typeof p.text === "string")
@@ -85,9 +85,9 @@ async function pickTaskId(): Promise<string | null> {
 }
 
 /** Reconstruct {user, assistant} turns in order (assistant paired with nearest preceding user). */
-function buildTurns(msgs: ZapvolMessage[]): { turn: Turn; index: number }[] {
+function buildTurns(msgs: AppMessage[]): { turn: Turn; index: number }[] {
   const turns: { turn: Turn; index: number }[] = [];
-  let lastNonMeta: ZapvolMessage | null = null;
+  let lastNonMeta: AppMessage | null = null;
   let i = 0;
   for (const m of msgs) {
     if (m.role === "assistant") {
@@ -126,10 +126,10 @@ async function main(): Promise<void> {
   `);
   const msgs = [...rows].map((r) => ({
     id: r.id,
-    role: r.role as ZapvolMessage["role"],
-    parts: r.parts as ZapvolMessage["parts"],
-    metadata: r.metadata as ZapvolMessage["metadata"],
-  })) as unknown as ZapvolMessage[];
+    role: r.role as AppMessage["role"],
+    parts: r.parts as AppMessage["parts"],
+    metadata: r.metadata as AppMessage["metadata"],
+  })) as unknown as AppMessage[];
 
   // Stored generations, for a side-by-side length compare.
   const stored = await db.execute<{ assistant_id: string; payload: RollingSummaryPayload }>(sql`

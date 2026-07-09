@@ -1,9 +1,9 @@
 import path from "node:path";
 import { app, type BrowserWindow } from "electron";
 
-import type { ZapvolMessage } from "@zapvol/common";
+import type { AppMessage } from "@zapvol/common";
 import {
-  createAgentConfigService,
+  createAgentRuntimeService,
   createAgentService,
   createApiKeyService,
   createBoardHooksRegistry,
@@ -129,11 +129,11 @@ export function registerAllHandlers(db: DesktopDatabase, getWindow: () => Browse
   // - Sales: closed_won spawns onboarding agent task; closed_lost logs only
   // - HR: placed spawns placement-closeout agent task; declined logs only
   // Mirror server-side: `apps/server/src/routes/kanban.ts`.
-  const kanbanHooks = createBoardHooksRegistry(log);
-  registerSalesHooks(kanbanHooks, { log, taskService });
-  registerHrHooks(kanbanHooks, { log, taskService });
+  const kanbanHooks = createBoardHooksRegistry();
+  registerSalesHooks(kanbanHooks, { taskService });
+  registerHrHooks(kanbanHooks, { taskService });
   const kanbanService = createKanbanService(kanbanRepo, kanbanHooks);
-  const agentConfigService = createAgentConfigService(modelService, agentService, createNoOpMcpToolProvider());
+  const agentRuntimeService = createAgentRuntimeService(modelService, agentService, createNoOpMcpToolProvider());
 
   // Browser Extension bridge — local WS server on loopback, pairing-token authenticated.
   // Pool creation is sync; ws-server listen + pairing token read are async and run in background.
@@ -173,7 +173,7 @@ export function registerAllHandlers(db: DesktopDatabase, getWindow: () => Browse
         ]
           .filter((line): line is string => line !== null)
           .join("\n");
-        const message: ZapvolMessage = {
+        const message: AppMessage = {
           id: crypto.randomUUID(),
           role: "user",
           parts: [{ type: "text", text: messageText }],
@@ -199,7 +199,7 @@ export function registerAllHandlers(db: DesktopDatabase, getWindow: () => Browse
     taskService,
     titleService,
     apiKeyService,
-    agentConfigService,
+    agentRuntimeService,
     browserBridgePool,
     kanbanService,
     log,

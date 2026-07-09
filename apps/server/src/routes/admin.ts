@@ -23,26 +23,24 @@ import {
   err,
   ok,
 } from "@zapvol/common";
-import { createAgentService, UnzipError, unzipToSkillFiles } from "@zapvol/backend";
+import { UnzipError, unzipToSkillFiles } from "@zapvol/backend";
 
 import { abortManager } from "@/lib/abort-manager";
 import { h } from "@/lib/h";
 import { getQueues, QUEUE_NAMES } from "@/lib/queues";
 import type { AppEnv } from "@/lib/types";
 import { wsHub } from "@/lib/ws-hub";
-import { db } from "@/db";
 import { requireAuth } from "@/middleware/auth";
 import { requireRoles } from "@/middleware/require-roles";
-import { createAgentRepository } from "@/repositories/agent-repository";
-import { createAdminService } from "@/services/admin";
+import { serverServices } from "@/service-registry";
 
 // Multipart upload cap for system skill zips. Matches the user-upload cap on
 // /api/skills/upload — admin doesn't get a larger budget by virtue of role.
-const MAX_SKILL_ZIP_BYTES = 1 * 1024 * 1024;
+const MAX_SKILL_ZIP_BYTES = 1024 * 1024;
 
 const app = new Hono<AppEnv>();
-const adminService = createAdminService(db);
-const agentService = createAgentService(createAgentRepository(db));
+const adminService = serverServices.admin;
+const agentService = serverServices.agent;
 
 // =========================================================================
 // Users

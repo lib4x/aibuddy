@@ -24,7 +24,7 @@ interface QueueConfig {
  *  `JobName` so a new job in `JobPayloadMap` must declare its queue + retry here. */
 const JOB_DEFAULTS: Record<JobName, QueueConfig> = {
   "credit.consume": { queue: "critical", attempts: 5, backoff: { type: "exponential", delay: 1000 } },
-  "memory.extract": { queue: "llm", attempts: 3, backoff: { type: "exponential", delay: 5000 } },
+  "memory.extraction": { queue: "llm", attempts: 3, backoff: { type: "exponential", delay: 5000 } },
   // decision-log extraction — ordering check throws DeferredSummarizeError
   // when prev turn isn't ready yet; attempts: 5 + exponential backoff gives ~30 min
   // of headroom for the previous turn's job to finish (typical extraction is < 10 s).

@@ -19,13 +19,13 @@ import {
   isReasoningEffort,
   terminalizePendingToolParts,
   TOOL_NAME_TEAM,
+  type AppMessage,
+  type AppUIMessage,
   type CompactionEngineKind,
   type ReasoningEffort,
   type ReceivedMessageInput,
   type TaskApprovalMode,
   type WsServerMessage,
-  type ZapvolMessage,
-  type ZapvolUIMessage,
 } from "@zapvol/common";
 // NOTE: TOOL_NAME_TEAM is imported above only to filter it out of toolKeys —
 // task-orchestrator never exposes the team toolkit to agents. Team is a
@@ -37,20 +37,18 @@ import {
   AppError,
   applyContextWorkspace,
   attachToolDiscoveryPool,
-  createAgentConfigService,
-  createAgentContext,
+  buildCompactionDeps,
+  createAgentRuntimeService,
   createAgentService,
   createApiKeyService,
   createBrowserBridgeFromPool,
-  createCompactionDeps,
-  createCompactionEngine,
-  createCompactionModelFactory,
   createCreditService,
   createKanbanService,
   createMcpService,
   createModelService,
   createPlaintextKeyEncryption,
   createPreferenceService,
+  createRuntimeContext,
   createSandbox,
   createTaskService,
   createTitleService,
@@ -58,18 +56,22 @@ import {
   describeContextLength,
   describeError,
   extractMemories,
+  finalizeTurnCompaction,
   formatErrorLine,
   injectUserSkills,
   isContextLengthError,
   runAgentLoop,
   seedUploadsIntoSandbox,
   toAgentUIMessageStream,
+  toStreamWriter,
   type CompactionDeps,
+  type CompactionRepos,
   type ISandbox,
   type JobQueue,
+  type MemoryService,
+  type RuntimeContext,
   type StepUsageData,
   type StreamWriter,
-  type ZapvolContext,
 } from "@zapvol/backend";
 
 import { abortManager } from "@/lib/abort-manager";
@@ -114,7 +116,7 @@ const log = createLogger("task-execution");
  * Why: the title Promise may resolve long after the SSE stream ends. If the
  * `.then(cb)` closure is declared inline inside `scheduleTitle` / execute, it
  * captures the enclosing lexical scope — which includes `context`, `uiMessages`,
- * `session`, and everything else. That pins the heavy ZapvolContext + message
+ * `session`, and everything else. That pins the heavy RuntimeContext + message
  * history until title generation resolves (1-10s for LLM).
  *
  * Defining the callback here at module scope means the returned closure can
@@ -134,13 +136,16 @@ interface ExecutionSession {
   streamStartedAt: number;
   stepUsages: StepUsageData[];
   compactionDeps?: CompactionDeps;
-  context?: ZapvolContext;
+  compactionRepos?: CompactionRepos;
+  context?: RuntimeContext;
+  /** Injected for the turn-end memory-extraction job (rehomed off the runtime context). */
+  memoryService?: MemoryService;
   resolvedModelId?: string;
   error?: string;
 }
 
 /**
- * Per-request factory used to build context.toolDeps.waitAndResume.
+ * Per-request factory used to build the `waitAndResume` tool service (passed to runAgentLoop's toolServices).
  * Late-bound via {@link setWaitAndResumeFactory} after the schedule subsystem
  * is wired (orchestrator is constructed first; subsystem reads orchestrator).
  */
@@ -163,7 +168,7 @@ export function createTaskOrchestrator(db: Database, jobQueue: JobQueue) {
   const modelService = createModelService(createModelRepository(db), apiKeyService);
   const mcpService = createMcpService(createMcpRepository(db), createServerOAuthTokenRefresher(), injectCredentials);
   const resourceRepo = createResourceRepository(db);
-  const agentConfigService = createAgentConfigService(
+  const agentRuntimeService = createAgentRuntimeService(
     modelService,
     agentService,
     createServerMcpToolProvider(mcpService),
@@ -180,7 +185,7 @@ export function createTaskOrchestrator(db: Database, jobQueue: JobQueue) {
   }
 
   /** Fire-and-forget title generation for new tasks. */
-  function scheduleTitle(taskId: string, uiMessages: ZapvolMessage[], context: ZapvolContext): void {
+  function scheduleTitle(taskId: string, uiMessages: AppMessage[], context: RuntimeContext): void {
     if (uiMessages.length > 1) return;
     const firstText = extractContentForTitle(uiMessages[0]?.parts ?? []);
     // Delegate to module-level emitter so the Promise callback can't capture
@@ -201,7 +206,7 @@ export function createTaskOrchestrator(db: Database, jobQueue: JobQueue) {
     const userTier = await creditService.getUserTier(userId);
 
     const [agentConfig, subagentDefs] = await Promise.all([
-      agentConfigService.buildAgentConfig(
+      agentRuntimeService.buildRuntimeConfig(
         userId,
         userTier,
         modelSlug,
@@ -210,7 +215,7 @@ export function createTaskOrchestrator(db: Database, jobQueue: JobQueue) {
         compactionEngine,
         reasoning,
       ),
-      agentConfigService.buildSubagentDefs(userId, userTier),
+      agentRuntimeService.buildSubagentDefs(userId, userTier),
       sandbox.ensureReady(),
     ]);
 
@@ -230,9 +235,9 @@ export function createTaskOrchestrator(db: Database, jobQueue: JobQueue) {
     taskId: string,
     userId: string,
     session: ExecutionSession,
-    messages: ZapvolMessage[],
+    messages: AppMessage[],
     isAborted: boolean,
-    oldAssistantMessage?: ZapvolMessage,
+    oldAssistantMessage?: AppMessage,
   ): Promise<void> {
     const lastMessage = messages[messages.length - 1];
     if (!lastMessage || lastMessage.role !== "assistant") {
@@ -240,7 +245,7 @@ export function createTaskOrchestrator(db: Database, jobQueue: JobQueue) {
       return;
     }
 
-    const aiMessage = lastMessage as Extract<ZapvolMessage, { role: "assistant" }>;
+    const aiMessage = lastMessage as Extract<AppMessage, { role: "assistant" }>;
 
     // Snapshot end-state immediately — releases the AgentLoopResult / StreamTextResult /
     // stepCompactor reference chain. After this call, only the plain local `endState`
@@ -251,9 +256,18 @@ export function createTaskOrchestrator(db: Database, jobQueue: JobQueue) {
     // Destructure into locals so background-job closures don't transitively capture the
     // entire ExecutionSession. Matters in inline JobQueue mode (desktop/dev) where the
     // execute closure lives until the job resolves.
-    const { error, resolvedModelId, streamStartedAt, stepUsages, abortController, compactionDeps, context } = session;
-    const memoryService = context?.toolDeps.memoryService;
-    const subagentExecs = context?.subagentExecutions ?? [];
+    const {
+      error,
+      resolvedModelId,
+      streamStartedAt,
+      stepUsages,
+      abortController,
+      compactionDeps,
+      compactionRepos,
+      context,
+      memoryService,
+    } = session;
+    const subagentExecs = context?.subagentRecords ?? [];
 
     // Merge error info into metadata if stream errored
     if (error) {
@@ -305,13 +319,15 @@ export function createTaskOrchestrator(db: Database, jobQueue: JobQueue) {
     // that writes task_compaction. It NEVER writes task_message — no persist.
     // Failure is logged, never fatal.
     if (compactionDeps) {
-      await createCompactionEngine(compactionDeps)
-        .finalizeTurn({
+      await finalizeTurnCompaction({
+        deps: compactionDeps,
+        repos: compactionRepos,
+        ctx: {
           assistantId: aiMessage.id,
-          modelId: resolvedModelId ?? "unknown",
           jobQueue,
-        })
-        .catch((err) => log.error("compaction.finalize_turn_failed", { taskId, err }));
+          finalUsage: stepUsages.at(-1)?.usage, // v3 跨 turn 真实锚(消息已落库)
+        },
+      }).catch((err) => log.error("compaction.finalize_turn_failed", { taskId, err }));
     }
 
     // Save execution records (token usage + subagent executions)
@@ -331,11 +347,12 @@ export function createTaskOrchestrator(db: Database, jobQueue: JobQueue) {
       );
     }
 
-    // Index search resources (background)
+    // Index search resources (background) — only this turn's assistant message;
+    // earlier turns were indexed at their own turn-end.
     jobQueue.enqueue(
       "resource.index",
-      { taskId, userId },
-      () => indexSearchResources(messages, userId, taskId, resourceRepo, log),
+      { taskId, userId, assistantMessageId: aiMessage.id },
+      () => indexSearchResources(aiMessage, userId, taskId, resourceRepo, log),
       { jobId: `resource:${taskId}:${aiMessage.id}` },
     );
 
@@ -344,14 +361,14 @@ export function createTaskOrchestrator(db: Database, jobQueue: JobQueue) {
       const { createModel: compactionCreateModel, compactionModel } = compactionDeps;
       const compactionModelId = compactionModel.id;
       jobQueue.enqueue(
-        "memory.extract",
+        "memory.extraction",
         {
           taskId,
           userId,
           assistantMessageId: aiMessage.id,
           compactionModelId,
-          // BYOK ⟺ compactionDeps.userId is set (the worker re-resolves the key then).
-          compactionUseUserKey: !!compactionDeps.userId,
+          // BYOK 信号从 compactionDeps 的显式布尔取(userId 现恒为归属,不能再当 BYOK flag)。
+          compactionUseUserKey: compactionDeps.useUserKey ?? false,
         },
         () =>
           extractMemories({
@@ -422,7 +439,7 @@ export function createTaskOrchestrator(db: Database, jobQueue: JobQueue) {
       // immutable — the sole source of truth at run time. Never read per-message
       // metadata, so the model can't change across a task's turns (which would
       // break replayed history / prompt cache / context-window assumptions).
-      // buildAgentConfig falls back to the tier default when null.
+      // buildRuntimeConfig falls back to the tier default when null.
       const modelSlug = taskData.modelSlug ?? undefined;
       const modelProvider = taskData.modelProvider ?? undefined;
       // Approval mode is task-bound too (captured at create, immutable) — same
@@ -435,48 +452,34 @@ export function createTaskOrchestrator(db: Database, jobQueue: JobQueue) {
       // stored history — the two engines use separate stores).
       const compactionEngine = taskData.compactionEngine ?? undefined;
       // 思考模式是 per-message(不像 model / approval 需 task-bound):从本轮用户消息的
-      // metadata.reasoning 读取。tool-result 回传或缺失 → undefined → buildAgentConfig 默认 "none"。
+      // metadata.reasoning 读取。tool-result 回传或缺失 → undefined → buildRuntimeConfig 默认 "none"。
       const rawReasoning = "message" in body ? body.message.metadata?.reasoning : undefined;
       const reasoning: ReasoningEffort | undefined = isReasoningEffort(rawReasoning) ? rawReasoning : undefined;
 
       // 4. Stream —— meta role(压缩标记)不进 AI SDK 的 originalMessages
-      return createUIMessageStream<ZapvolUIMessage>({
+      return createUIMessageStream<AppUIMessage>({
         originalMessages: asUIMessages(uiMessages),
         generateId: () => assistantMessageId,
         execute: async ({ writer }) => {
-          const context = createAgentContext({
-            taskId,
-            userId,
-            sandbox,
-            writer,
-            toolDeps: {
-              browserBridge: createBrowserBridgeFromPool(browserBridgePool, userId),
-              kanbanService,
-              waitAndResume: waitAndResumeFactory
-                ? (input: { delaySeconds: number; prompt: string }) =>
-                    waitAndResumeFactory!({ userId, taskId, timezone: context.timezone }, input)
-                : undefined,
-            },
-          });
-          session.context = context;
-          // Transient: no client consumer reads this; it only signals "stream started".
-          // Persisting it as a part used to materialize an empty assistant bubble before
-          // any visible content arrived, which pushed the outer thinking indicator down
-          // a row mid-state-transition. Final message persistence still works because
-          // onFinish saves the full parts array (text / tool / step-start) regardless.
-          context.writeTransient(DataPartEvent.AGENT_INIT, {});
-          addBaselineReminder(context);
+          // Setup progress before the context exists: the two pre-context phases stream
+          // straight through the writer, because context.writeTransient needs a context —
+          // and the context is built ONCE below, after every per-request service resolves,
+          // with no post-creation toolDeps mutation (matches chat-execution / desktop).
+          // Transient AGENT_INIT has no client consumer; it only signals "stream started".
+          writer.write({ type: `data-${DataPartEvent.AGENT_INIT}`, data: {}, transient: true });
 
-          // Page-triggered tasks: notify the extension's side panel that execution has started.
-          // Drops silently if the user isn't connected, so this is safe to emit unconditionally.
-          browserBridgePool.push(userId, { type: "task_started", taskId });
-
-          scheduleTitle(taskId, uiMessages, context);
+          // Kick off MCP connection concurrently with agent setup — it only needs
+          // userId + taskId (not agentConfig), so the network-bound connect overlaps
+          // tier/config/sandbox/memory resolution instead of serializing after it.
+          // connectMcpTools swallows its own errors (returns undefined), so this
+          // never rejects; awaited below at the consumption point.
+          const mcpToolsPromise = agentRuntimeService.connectMcpTools(userId, taskId);
 
           // Resolve agent setup (parallel: tier, keys, config, subagents, sandbox)
-          context.writeTransient(DataPartEvent.AGENT_STATE, {
-            text: AgentStateKey.AGENT_BUILDING,
-            type: "general",
+          writer.write({
+            type: `data-${DataPartEvent.AGENT_STATE}`,
+            data: { text: AgentStateKey.AGENT_BUILDING, type: "general" },
+            transient: true,
           });
           const { agentConfig, subagentDefs } = await buildAgentSetup(
             userId,
@@ -488,9 +491,43 @@ export function createTaskOrchestrator(db: Database, jobQueue: JobQueue) {
             reasoning,
           );
 
-          session.resolvedModelId = agentConfig.modelId;
+          // Memory service (persistent, cross-session; per-user, fs-backed store owned
+          // internally — callers only touch the service, never the storage backend).
+          const memoryService = createUserMemoryService({ userId, log });
+          const memoryIndex = await memoryService.loadIndex();
+
+          // Build the context ONCE, now that the full per-request tool loadout is known.
+          const context = createRuntimeContext({
+            taskId,
+            userId,
+            sandbox,
+            writer: toStreamWriter(writer),
+          });
+          session.context = context;
+          // memoryService is needed by the turn-end extraction job (finalizeExecution) — kept on the
+          // session (rehomed off the runtime context, which no longer carries injected services).
+          session.memoryService = memoryService;
+          // Injected tool-build services — passed to runAgentLoop (construction-time), NOT on the runtime
+          // context. waitAndResume closes over context.timezone, so build after the context exists.
+          const toolServices = {
+            memoryService,
+            browserBridge: createBrowserBridgeFromPool(browserBridgePool, userId),
+            kanbanService,
+            waitAndResume: waitAndResumeFactory
+              ? (input: { delaySeconds: number; prompt: string }) =>
+                  waitAndResumeFactory!({ userId, taskId, timezone: context.timezone }, input)
+              : undefined,
+            subagentDefs,
+          };
+          session.resolvedModelId = agentConfig.model.id;
           applyContextWorkspace(context, sandbox);
-          context.toolDeps.subagentDefs = subagentDefs;
+          addBaselineReminder(context);
+
+          // Page-triggered tasks: notify the extension's side panel that execution has started.
+          // Drops silently if the user isn't connected, so this is safe to emit unconditionally.
+          browserBridgePool.push(userId, { type: "task_started", taskId });
+
+          scheduleTitle(taskId, uiMessages, context);
 
           // Strip team tools — team requires idle-await-wake stream lifecycle
           // (Lead stream ends, member event re-spawns a new Lead turn). Task's
@@ -504,65 +541,46 @@ export function createTaskOrchestrator(db: Database, jobQueue: JobQueue) {
             text: AgentStateKey.CONTEXT_BUILDING,
             type: "general",
           });
-          // Compaction credential: `agentConfig.compactionUserKeys` is set by buildAgentConfig
-          // (BYOK → main provider's key; platform → undefined → gateway). userId only when
-          // BYOK, so the summarization worker knows to re-resolve.
-          const compactionUserKeys = agentConfig.compactionUserKeys;
-          session.compactionDeps = createCompactionDeps({
-            taskId,
-            userId: compactionUserKeys ? userId : undefined,
-            sandbox,
-            // Task-bound engine (captured at create, immutable). MUST match the read
-            // path (agent-loop's createCompactionDeps) — otherwise a v3 task reads with
-            // the v3 engine but summarizes with rolling, corrupting context. See
-            // compaction/engine.ts.
-            compactionEngine,
-            createModel: createCompactionModelFactory({ userKeys: compactionUserKeys }),
-            contextWindow: agentConfig.contextWindow,
-            compactionModel: agentConfig.compactionModel,
-            logger: log,
-            // compaction repos.
-            compactionRepo: createTaskCompactionRepository(db),
+          // Compaction repos — built here (per-env PG impls). 经 runAgentLoop 的 params 注入(不挂 context);
+          // view_turn 的 compactionRepo 走构造期注入。turn-end fold 用 session.compactionRepos(多一个 compactionJobRepo)。
+          const compactionRepo = createTaskCompactionRepository(db);
+          const toolCompactionRepo = createTaskToolCompactionRepository(db);
+          // v3 durable snapshot store — cross-turn restore. No-op for v1/v2.
+          const snapshotRepo = createTaskCompactionSnapshotRepository(db);
+          // Compaction-budget snapshot writer (server-only admin telemetry); agent-loop saveIfChanged at turn start.
+          const taskBudgetRepo = createTaskBudgetRepository(db);
+          const compactionRepos = { compactionRepo, toolCompactionRepo, snapshotRepo, taskBudgetRepo };
+          // Kept on the session so turn-end finalizeTurn can build its engine. compactionJobRepo is
+          // engine-only (summarize job state machine).
+          session.compactionRepos = {
+            compactionRepo,
             compactionJobRepo: createTaskCompactionLogRepository(db),
-            toolCompactionRepo: createTaskToolCompactionRepository(db),
-            snapshotRepo: createTaskCompactionSnapshotRepository(db),
-          });
+            toolCompactionRepo,
+            snapshotRepo,
+          };
 
-          // view_turn tool reads from compactionRepo via toolDeps; agent-loop also
-          // pulls both repos off context.toolDeps to build its in-loop compactionDeps
-          // (buildTurnInput decision context + the tool-compaction store).
-          context.toolDeps.compactionRepo = session.compactionDeps.compactionRepo;
-          context.toolDeps.toolCompactionRepo = session.compactionDeps.toolCompactionRepo;
-          // v3 durable snapshot store — agent-loop pulls it off context.toolDeps for its in-loop
-          // compactionDeps (cross-turn restore). No-op for v1/v2.
-          context.toolDeps.snapshotRepo = session.compactionDeps.snapshotRepo;
+          // Engine-agnostic core only (repos supplied to createCompactionEngine above/at finalize).
+          // Shared with agent-loop's in-loop compactionDeps via buildCompactionDeps — same
+          // (config, context) → identical deps, so the turn-end fold and the in-loop step compactor
+          // can't drift on engine kind / model / BYOK credential. See its doc for the invariant.
+          session.compactionDeps = buildCompactionDeps(agentConfig, context);
 
-          // Compaction-budget snapshot writer (admin oversight). Server-only — agent-loop
-          // calls saveIfChanged at turn start; undefined elsewhere skips the write.
-          context.toolDeps.taskBudgetRepo = createTaskBudgetRepository(db);
-
-          // Memory service (persistent, cross-session; per-user, fs-backed store owned
-          // internally — callers only touch the service, never the storage backend).
-          const memoryService = createUserMemoryService({ userId, log });
-          const memoryIndex = await memoryService.loadIndex();
-          context.toolDeps.memoryService = memoryService;
-
-          // Connect MCP servers
+          // Await the MCP connection kicked off before agent setup (runs concurrently).
           context.writeTransient(DataPartEvent.AGENT_STATE, {
             text: AgentStateKey.MCP_CONNECTING,
             type: "general",
           });
-          const mcpTools = await agentConfigService.connectMcpTools(userId, taskId);
+          const mcpTools = await mcpToolsPromise;
 
-          attachToolDiscoveryPool(context, mcpTools, toolKeys, agentConfig.contextWindow);
+          attachToolDiscoveryPool(context, mcpTools, toolKeys, agentConfig.model.contextWindow);
 
           // User-explicit skill activation (`/skill-name` protocol) —— validate names,
           // produce directive reminder; model loads each via view_skill progressively.
           // Failures surface as a reminder block, do not abort the round.
           const injectedMessages = await injectUserSkills({
-            messages: uiMessages as ZapvolMessage[],
+            messages: uiMessages as AppMessage[],
             context,
-            log,
+            toolKeys,
           });
 
           // Run one agent round. Cross-tool routing / quality rules live in
@@ -574,7 +592,6 @@ export function createTaskOrchestrator(db: Database, jobQueue: JobQueue) {
           const runResult = await runAgentLoop({
             context,
             config: { ...agentConfig, toolKeys },
-            logger: log,
             input: {
               // 完整历史交给压缩引擎(v2 引擎 buildTurnInput 内部切到最后 boundary 之后;
               // v1 buildTurnInput 自己切)。
@@ -584,6 +601,8 @@ export function createTaskOrchestrator(db: Database, jobQueue: JobQueue) {
               extraInstructions: prefsCharter || undefined,
             },
             control: { abortSignal: session.abortController.signal },
+            compactionRepos,
+            toolServices,
           });
           session.stepUsages = runResult.stepUsages;
 
@@ -596,24 +615,17 @@ export function createTaskOrchestrator(db: Database, jobQueue: JobQueue) {
           writer.merge(
             toAgentUIMessageStream(runResult.agentStream, {
               context,
-              modelId: agentConfig.modelId,
+              modelId: agentConfig.model.id,
               assistantMessageId,
               createdAt: session.streamStartedAt,
-              messages: uiMessages as ZapvolMessage[],
+              messages: uiMessages as AppMessage[],
             }),
           );
         },
 
         onEnd: async ({ messages, isAborted }) => {
           try {
-            await finalizeExecution(
-              taskId,
-              userId,
-              session,
-              messages as ZapvolMessage[],
-              isAborted,
-              oldAssistantMessage,
-            );
+            await finalizeExecution(taskId, userId, session, messages as AppMessage[], isAborted, oldAssistantMessage);
             if (session.error) {
               browserBridgePool.push(userId, {
                 type: "task_failed",

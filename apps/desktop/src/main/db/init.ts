@@ -274,9 +274,10 @@ export function initDatabase() {
  tool_call_id TEXT NOT NULL,
  tool_name TEXT NOT NULL,
  payload TEXT NOT NULL,
- raw_token_count INTEGER,
- compacted_token_count INTEGER,
+ raw_tokens INTEGER,
+ compacted_tokens INTEGER,
  offload_ref TEXT,
+ method TEXT,
  created_at INTEGER NOT NULL
  );
 
@@ -426,6 +427,24 @@ export function initDatabase() {
     sqlite.exec(`ALTER TABLE task_tool_compaction RENAME COLUMN event_id TO id`);
   } catch {
     // Already renamed (or table doesn't exist yet)
+  }
+
+  // task_tool_compaction token columns lose the redundant `_count` suffix + gain `method`
+  // (compaction strategy: trim/llm, for audit). Idempotent — each ALTER throws if already applied.
+  try {
+    sqlite.exec(`ALTER TABLE task_tool_compaction RENAME COLUMN raw_token_count TO raw_tokens`);
+  } catch {
+    // Already renamed (or table absent on a fresh DB — CREATE TABLE above has the new name)
+  }
+  try {
+    sqlite.exec(`ALTER TABLE task_tool_compaction RENAME COLUMN compacted_token_count TO compacted_tokens`);
+  } catch {
+    // Already renamed (or table absent)
+  }
+  try {
+    sqlite.exec(`ALTER TABLE task_tool_compaction ADD COLUMN method TEXT`);
+  } catch {
+    // Column already exists (or table absent)
   }
 
   // Compaction usage columns (cost accounting) — added to existing DBs. Idempotent:

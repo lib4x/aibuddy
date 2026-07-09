@@ -2,16 +2,15 @@ import { Hono } from "hono";
 
 import { err, ok, skillDetailQuerySchema, skillFileQuerySchema, updateSkillSchema } from "@zapvol/common";
 import type { SkillSource } from "@zapvol/common";
-import { createSkillService, UnzipError, unzipToSkillFiles } from "@zapvol/backend";
+import { UnzipError, unzipToSkillFiles } from "@zapvol/backend";
 
 import { h } from "@/lib/h";
 import type { AppEnv } from "@/lib/types";
-import { db } from "@/db";
 import { requireAuth } from "@/middleware/auth";
-import { createSkillRepository } from "@/repositories/skill-repository";
+import { serverServices } from "@/service-registry";
 
 const app = new Hono<AppEnv>();
-const skillService = createSkillService(createSkillRepository(db));
+const skillService = serverServices.skill;
 
 // Multipart upload size cap — fail fast before reading body into memory. Zip
 // must be ≤ 1 MiB; the unzip layer enforces the uncompressed-size budget.

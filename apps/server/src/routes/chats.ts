@@ -9,13 +9,11 @@ import {
   sendMessageSchema,
   updateChannelSchema,
 } from "@zapvol/common";
-import { createChatService, createPreferenceService, type NudgeScheduler } from "@zapvol/backend";
+import { createChatService, type NudgeScheduler } from "@zapvol/backend";
 
 import { h } from "@/lib/h";
 import type { AppEnv } from "@/lib/types";
-import { db } from "@/db";
-import { createChatRepository } from "@/repositories/chat-repository";
-import { createPreferenceRepository } from "@/repositories/preference-repository";
+import { serverRepos, serverServices } from "@/service-registry";
 
 export interface ChatsRouteDeps {
   /** Pass the BullMQ-backed scheduler when Redis is configured; null disables nudge arming on REST writes. */
@@ -24,10 +22,10 @@ export interface ChatsRouteDeps {
 
 export function createChatsRoute(deps: ChatsRouteDeps) {
   const app = new Hono<AppEnv>();
-  const chatService = createChatService(createChatRepository(db), {
+  const chatService = createChatService(serverRepos.chat, {
     nudgeScheduler: deps.nudgeScheduler,
   });
-  const preferenceService = createPreferenceService(createPreferenceRepository(db));
+  const preferenceService = serverServices.preference;
 
   // GET /api/chats
   app.get(

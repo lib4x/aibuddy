@@ -49,8 +49,9 @@ export function toStoredToolCompaction(row: TaskToolCompactionRow): StoredToolCo
     toolCallId: row.toolCallId,
     toolName: row.toolName,
     payload: row.payload,
-    rawTokenCount: row.rawTokenCount ?? null,
-    compactedTokenCount: row.compactedTokenCount ?? null,
+    rawTokens: row.rawTokens ?? null,
+    compactedTokens: row.compactedTokens ?? null,
     offloadRef: row.offloadRef ?? null,
+    method: (row.method as "trim" | "llm" | null) ?? null,
   };
 }

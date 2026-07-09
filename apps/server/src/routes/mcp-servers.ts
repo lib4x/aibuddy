@@ -9,18 +9,15 @@ import {
   saveMcpCredentialSchema,
   updateMcpServerSchema,
 } from "@zapvol/common";
-import { AppError, createMcpService } from "@zapvol/backend";
+import { AppError } from "@zapvol/backend";
 
 import { h } from "@/lib/h";
-import { injectCredentials } from "@/lib/inject-credentials";
 import { mcpClientManager } from "@/lib/mcp-client-manager";
 import type { AppEnv } from "@/lib/types";
-import { db } from "@/db";
-import { createServerOAuthTokenRefresher } from "@/infra/server-oauth-refresher";
-import { createMcpRepository } from "@/repositories/mcp-repository";
+import { serverServices } from "@/service-registry";
 
 const app = new Hono<AppEnv>();
-const mcpService = createMcpService(createMcpRepository(db), createServerOAuthTokenRefresher(), injectCredentials);
+const mcpService = serverServices.mcp;
 
 // GET /api/mcp-servers
 app.get(

@@ -2,7 +2,7 @@ import { and, eq } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
 
-import { AppError, createApiKeyService, createModelService, createPlaintextKeyEncryption } from "@zapvol/backend";
+import { AppError } from "@zapvol/backend";
 
 import { h } from "@/lib/h";
 import { lookupOpenRouterModel } from "@/lib/openrouter";
@@ -10,12 +10,10 @@ import type { AppEnv } from "@/lib/types";
 import { db } from "@/db";
 import { userModel } from "@/db/schemas";
 import { toUserModelAsModel } from "@/mappers/model-mapper";
-import { createApiKeyRepository } from "@/repositories/api-key-repository";
-import { createModelRepository } from "@/repositories/model-repository";
+import { serverServices } from "@/service-registry";
 
 const app = new Hono<AppEnv>();
-const apiKeyService = createApiKeyService(createApiKeyRepository(db), createPlaintextKeyEncryption());
-const modelService = createModelService(createModelRepository(db), apiKeyService);
+const modelService = serverServices.model;
 
 // GET /api/models
 app.get(
