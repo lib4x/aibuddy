@@ -1,4 +1,5 @@
 import { readFile } from "node:fs/promises";
+
 import { UI_MESSAGE_STREAM_HEADERS } from "ai";
 import { Hono } from "hono";
 
@@ -13,7 +14,7 @@ import {
   updateTaskSchema,
 } from "@zapvol/common";
 import type { ArtifactContent } from "@zapvol/common";
-import { createInlineJobQueue, createSandbox, createTaskService, pickCompactionEngine } from "@zapvol/backend";
+import { createInlineJobQueue, createSandbox, pickCompactionEngine } from "@zapvol/backend";
 
 import { h } from "@/lib/h";
 import { createLogger } from "@/lib/logger";
@@ -23,18 +24,15 @@ import { wsHub } from "@/lib/ws-hub";
 import { db } from "@/db";
 import { createBullMQJobQueue } from "@/infra/bullmq-job-queue";
 import { requireAuth } from "@/middleware/auth";
-import { createChatRepository } from "@/repositories/chat-repository";
-import { createTaskRepository } from "@/repositories/task-repository";
+import { serverServices } from "@/service-registry";
 import { createTaskOrchestrator } from "@/services/task-orchestrator";
 
 const log = createLogger("task");
 const app = new Hono<AppEnv>();
-// Artifact endpoints accept a sandbox-host id that may be a chat conversation id
-// (chat deliverables) as well as a task id — authorize against either.
-const chatRepo = createChatRepository(db);
-const taskService = createTaskService(createTaskRepository(db), {
-  verifyConversationAccess: async (userId, id) => Boolean(await chatRepo.get(userId, id)),
-});
+// taskService carries verifyConversationAccess (wired in the service registry) so
+// artifact endpoints can authorize a sandbox-host id that may be a chat
+// conversation id as well as a task id.
+const taskService = serverServices.task;
 
 // Job queue backend selection.
 //   auto   — BullMQ when REDIS_URL is set, otherwise inline (default)

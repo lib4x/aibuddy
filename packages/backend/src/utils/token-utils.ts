@@ -30,7 +30,7 @@
 
 import type { ModelMessage, ToolSet, UIMessage } from "ai";
 
-import type { ZapvolMessage, ZapvolMessagePart } from "@zapvol/common";
+import type { AppMessage, AppMessagePart } from "@zapvol/common";
 
 import type { Logger } from "../logger";
 
@@ -107,19 +107,19 @@ type BinaryPart = {
 /**
  * 消息形态联合：三个都得列出，不能合并到 UIMessage。
  *
- * ZapvolMessage 用具体的 metadata 泛型（`UserMetadata` / `AssistantMetadata`），
+ * AppMessage 用具体的 metadata 泛型（`UserMetadata` / `AssistantMetadata`），
  * 因 generic variance 不能 assign 给裸 `UIMessage`。compaction 流水线在三种形态
- * 间互转：入口 ZapvolMessage、中段 UIMessage（tier 处理）、底层 ModelMessage（LLM 调用）。
+ * 间互转：入口 AppMessage、中段 UIMessage（tier 处理）、底层 ModelMessage（LLM 调用）。
  */
-type Message = ZapvolMessage | UIMessage | ModelMessage;
-/** Part 形态联合：与 Message 同理，ZapvolMessagePart 与 UIMessage 默认 part 类型不互通。*/
-type MessagePart = ZapvolMessagePart | UIMessage["parts"][number];
+type Message = AppMessage | UIMessage | ModelMessage;
+/** Part 形态联合：与 Message 同理，AppMessagePart 与 UIMessage 默认 part 类型不互通。*/
+type MessagePart = AppMessagePart | UIMessage["parts"][number];
 
 /**
  * `estimateTokens` 接受的输入。
  *
  * 主用例（消息形态，走 per-block 分发）：
- *   - 单条 message：ZapvolMessage / UIMessage / ModelMessage
+ *   - 单条 message：AppMessage / UIMessage / ModelMessage
  *   - message 数组（含 null/undefined 是 turn-pair 替换的常见 shape）
  *   - 单个 part
  *
@@ -244,7 +244,7 @@ export function estimateTokens(data: TokenEstimateInput): number {
 /**
  * 估算单条 message 的 token 数。覆盖三种形态:
  *   - ModelMessage: content 是 string 或 part array
- *   - UIMessage / ZapvolMessage: parts array
+ *   - UIMessage / AppMessage: parts array
  *
  * Message-level providerOptions / metadata 字段不计入(LLM 实际不发这些)。
  */

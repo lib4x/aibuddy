@@ -1,6 +1,6 @@
 import { and, asc, desc, eq, lt, lte, ne } from "drizzle-orm";
 
-import type { FallbackTier, RollingSummary, RollingSummaryPayload, ZapvolMessage } from "@zapvol/common";
+import type { FallbackTier, RollingSummary, RollingSummaryPayload, AppMessage } from "@zapvol/common";
 import type { CompactionRepository } from "@zapvol/backend";
 
 import type { DesktopDatabase } from "../db";
@@ -105,15 +105,15 @@ export function createTaskCompactionRepository(db: DesktopDatabase): CompactionR
         .then((r) => r[0]);
 
       const rows = prev ? [prev, assistant] : [assistant];
-      // `parts` must be an array in ZapvolMessage shape — never null/undefined.
+      // `parts` must be an array in AppMessage shape — never null/undefined.
       // Empty array is a safer fallback than null for downstream consumers
       // (toModelMessages, message renderers) that don't null-check.
       return rows.map((r) => ({
         id: r.id,
-        role: r.role as ZapvolMessage["role"],
-        parts: (parseJsonOrNull(r.parts) ?? []) as ZapvolMessage["parts"],
-        metadata: parseJsonOrNull(r.metadata) as ZapvolMessage["metadata"],
-      })) as ZapvolMessage[];
+        role: r.role as AppMessage["role"],
+        parts: (parseJsonOrNull(r.parts) ?? []) as AppMessage["parts"],
+        metadata: parseJsonOrNull(r.metadata) as AppMessage["metadata"],
+      })) as AppMessage[];
     },
 
     async commitSummary(taskId, params) {

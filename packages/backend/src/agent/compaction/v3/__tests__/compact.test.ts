@@ -1,19 +1,40 @@
 /**
- * L6 — compact assembly: reconstruct → restore → sentinel/anti-thrash gate → continue → project.
- * Fake shrink + in-memory store + fresh state keep it pure. Verifies both sources, the gate, and
- * that reductions land in the store + shrink the output.
+ * L6 — compact assembly: replay → anchor/anti-thrash gate → continue → project. The gate reads the
+ * state's decision (real anchor + increment), NOT the replayed char size — so tests seed an anchor to
+ * mean "over budget." Fake shrink + in-memory store keep it pure. The core `compact` takes already-
+ * reconstructed parts; the two entrypoints (`compactPreflight` / `compactStep`) own reconstruction,
+ * preferShrink, cross-turn seed, and exhaustion handling.
  */
 
 import type { ModelMessage } from "ai";
 import { describe, expect, it } from "vitest";
 
-import { compact } from "../compact";
-import { createCompactorState } from "../compactor-state";
-import type { DeriveDeps } from "../derive";
-import { addressKey } from "../part-message";
-import { CALIBRATION_KEY, createSnapshotStore, type PartSnapshot } from "../snapshot-store";
+import type { BudgetPolicy } from "../../budget";
+import { compact, compactPreflight, type CompactContext } from "../compact";
+import { createCompactorState, type CompactorState } from "../compactor-state";
+import { addressKey, toPartMessages } from "../part-message";
+import type { ReduceDeps } from "../reducers";
+import { ANCHOR_KEY, createSnapshotStore, type PartSnapshot, type SnapshotStore } from "../snapshot-store";
 
-const neverShrink: DeriveDeps["shrink"] = async () => null;
+const neverShrink: ReduceDeps["shrink"] = async () => null;
+
+// Only trigger / stop drive reduce; the rest are along for the BudgetPolicy shape.
+const budget: BudgetPolicy = {
+  wEff: 1538,
+  overhead: { instructionsTokens: 0, toolsTokens: 0 },
+  buffer: 500,
+  trigger: 1000,
+  stop: 500,
+};
+
+/** ctx for the core `compact` (reconstruct done by the caller). */
+function mkCtx(
+  store: SnapshotStore,
+  state: CompactorState,
+  shrink: ReduceDeps["shrink"] = neverShrink,
+): CompactContext {
+  return { store, state, shrink, budget };
+}
 
 /** A conversation whose single tool output is `size` chars — tune to sit over/under budget. */
 function convo(size: number, id = "tc_1"): ModelMessage[] {
@@ -22,24 +43,25 @@ function convo(size: number, id = "tc_1"): ModelMessage[] {
     { role: "assistant", content: [{ type: "tool-call", toolCallId: id, toolName: "read", input: { path: "x" } }] },
     {
       role: "tool",
-      content: [{ type: "tool-result", toolCallId: id, toolName: "read", output: { type: "json", value: { data: "x".repeat(size) } } }],
+      content: [
+        {
+          type: "tool-result",
+          toolCallId: id,
+          toolName: "read",
+          output: { type: "json", value: { data: "x".repeat(size) } },
+        },
+      ],
     },
   ] as unknown as ModelMessage[];
 }
 
-const budget = { trigger: 1000, stop: 500 };
+/** Reconstruct model messages into the parts the core `compact` consumes. */
+const parts = (messages: ModelMessage[]) => toPartMessages({ kind: "model", messages });
 
 describe("compact — gating", () => {
-  it("under trigger → restore-only, no reduction, no store writes", async () => {
+  it("under trigger → replay-only, no reduction, no store writes", async () => {
     const store = createSnapshotStore({ taskId: "t1" });
-    const out = await compact({
-      source: { kind: "model", messages: convo(40) }, // small
-      store,
-      state: createCompactorState(),
-      shrink: neverShrink,
-      budget,
-      preferShrink: false,
-    });
+    const out = await compact(parts(convo(40)), mkCtx(store, createCompactorState()), false); // small
     expect(out.compacted).toBe(false);
     expect(out.exhausted).toBe(false);
     expect([...store.parts().keys()]).toEqual([]);
@@ -48,14 +70,9 @@ describe("compact — gating", () => {
 
   it("over trigger → continue drops the tool, stores it, shrinks the projected output", async () => {
     const store = createSnapshotStore({ taskId: "t1" });
-    const out = await compact({
-      source: { kind: "model", messages: convo(20_000) }, // ~5k tokens tool output
-      store,
-      state: createCompactorState(),
-      shrink: neverShrink, // preferShrink false anyway
-      budget,
-      preferShrink: false,
-    });
+    const state = createCompactorState();
+    state.seedAnchor(5000, 0); // real anchor 5k, over the 1k trigger (the gate reads the anchor, not raw chars)
+    const out = await compact(parts(convo(20_000)), mkCtx(store, state), false);
     expect(out.compacted).toBe(true);
     const snap = store.get(addressKey({ by: "tool", toolCallId: "tc_1" })) as PartSnapshot;
     expect(snap?.method).toBe("drop");
@@ -64,16 +81,10 @@ describe("compact — gating", () => {
   it("anti-thrash: state with 2 prior ineffective results → skips continue even when over trigger", async () => {
     const store = createSnapshotStore({ taskId: "t1" });
     const state = createCompactorState();
+    state.seedAnchor(5000, 0); // over trigger → the thrash guard (not the threshold) is what gates it off
     state.recordResult(2000, 1990); // ineffective #1
     state.recordResult(2000, 1985); // ineffective #2 → thrash guard armed
-    const out = await compact({
-      source: { kind: "model", messages: convo(20_000) },
-      store,
-      state,
-      shrink: neverShrink,
-      budget,
-      preferShrink: false,
-    });
+    const out = await compact(parts(convo(20_000)), mkCtx(store, state), false);
     expect(out.compacted).toBe(false); // gated off despite being over trigger
     expect([...store.parts().keys()]).toEqual([]);
   });
@@ -83,46 +94,28 @@ describe("compact — successive over-budget calls both fire (regression)", () =
   it("a second over-budget compaction over the same state still fires (not stuck after the first)", async () => {
     const store = createSnapshotStore({ taskId: "t1" });
     const state = createCompactorState(); // shared across both calls, like an engine instance
+    state.seedAnchor(5000, 0); // real anchor over trigger; stays over across both growths
 
-    const r1 = await compact({
-      source: { kind: "model", messages: convo(20_000, "tc_1") },
-      store,
-      state,
-      shrink: neverShrink,
-      budget,
-      preferShrink: false,
-    });
+    const r1 = await compact(parts(convo(20_000, "tc_1")), mkCtx(store, state), false);
     expect(r1.compacted).toBe(true);
 
-    // New growth (different tool) also over budget → must still compact. Without a real-usage
-    // observation the calibration offset stays 0, so the decision is the raw (over-trigger) estimate.
-    const r2 = await compact({
-      source: { kind: "model", messages: convo(20_000, "tc_2") },
-      store,
-      state,
-      shrink: neverShrink,
-      budget,
-      preferShrink: false,
-    });
+    // Second over-budget growth (different tool) must still fire — the first (effective) compaction
+    // reset the thrash guard, and the seeded anchor keeps the decision over trigger.
+    const r2 = await compact(parts(convo(20_000, "tc_2")), mkCtx(store, state), false);
     expect(r2.compacted).toBe(true);
   });
 });
 
-describe("compact — preferShrink uses the injected shrink", () => {
-  it("preflight (preferShrink) shrinks via the lever instead of dropping", async () => {
+describe("compact — always attempts the injected shrink", () => {
+  it("shrinks via the reducer instead of dropping when shrink returns a form", async () => {
     const store = createSnapshotStore({ taskId: "t1" });
-    const shrink: DeriveDeps["shrink"] = async (pm) => {
+    const shrink: ReduceDeps["shrink"] = async (pm) => {
       const part = { type: "text", text: "COMPACTED" } as never;
       return { part, snapshot: { kind: "part", method: "llm", part, rawTokens: pm.tokens, reducedTokens: 20 } };
     };
-    const out = await compact({
-      source: { kind: "model", messages: convo(20_000) },
-      store,
-      state: createCompactorState(),
-      shrink,
-      budget,
-      preferShrink: true,
-    });
+    const state = createCompactorState();
+    state.seedAnchor(5000, 0); // over the 1k trigger
+    const out = await compact(parts(convo(20_000)), mkCtx(store, state, shrink), true);
     expect(out.compacted).toBe(true);
     const snap = store.get(addressKey({ by: "tool", toolCallId: "tc_1" })) as PartSnapshot;
     expect(snap?.method).toBe("llm");
@@ -155,24 +148,45 @@ function structure(messages: ModelMessage[]): { calls: string[]; results: string
 function twoToolConvo(size1: number, size2: number): ModelMessage[] {
   return [
     { role: "user", content: "start" },
-    { role: "assistant", content: [{ type: "tool-call", toolCallId: "tc_old", toolName: "read", input: { path: "a" } }] },
-    { role: "tool", content: [{ type: "tool-result", toolCallId: "tc_old", toolName: "read", output: { type: "json", value: { d: "x".repeat(size1) } } }] },
-    { role: "assistant", content: [{ type: "tool-call", toolCallId: "tc_new", toolName: "read", input: { path: "b" } }] },
-    { role: "tool", content: [{ type: "tool-result", toolCallId: "tc_new", toolName: "read", output: { type: "json", value: { d: "x".repeat(size2) } } }] },
+    {
+      role: "assistant",
+      content: [{ type: "tool-call", toolCallId: "tc_old", toolName: "read", input: { path: "a" } }],
+    },
+    {
+      role: "tool",
+      content: [
+        {
+          type: "tool-result",
+          toolCallId: "tc_old",
+          toolName: "read",
+          output: { type: "json", value: { d: "x".repeat(size1) } },
+        },
+      ],
+    },
+    {
+      role: "assistant",
+      content: [{ type: "tool-call", toolCallId: "tc_new", toolName: "read", input: { path: "b" } }],
+    },
+    {
+      role: "tool",
+      content: [
+        {
+          type: "tool-result",
+          toolCallId: "tc_new",
+          toolName: "read",
+          output: { type: "json", value: { d: "x".repeat(size2) } },
+        },
+      ],
+    },
   ] as unknown as ModelMessage[];
 }
 
 describe("compact — projected output stays structurally valid after a drop (no orphan tool pairing)", () => {
   it("dropping the sole tool removes BOTH its call and result — no orphan", async () => {
     const store = createSnapshotStore({ taskId: "t1" });
-    const out = await compact({
-      source: { kind: "model", messages: convo(20_000) },
-      store,
-      state: createCompactorState(),
-      shrink: neverShrink,
-      budget,
-      preferShrink: false,
-    });
+    const state = createCompactorState();
+    state.seedAnchor(5000, 0); // over the 1k trigger
+    const out = await compact(parts(convo(20_000)), mkCtx(store, state), false);
     expect(out.compacted).toBe(true);
     const { calls, results, roles } = structure(out.modelMessages);
     expect(calls).not.toContain("tc_1"); // call gone
@@ -185,15 +199,10 @@ describe("compact — projected output stays structurally valid after a drop (no
 
   it("dropping the OLDEST of two tools keeps the newest pair intact", async () => {
     const store = createSnapshotStore({ taskId: "t1" });
+    const state = createCompactorState();
+    state.seedAnchor(5000, 0); // over the 1k trigger
     // oldest tool huge, newest small → oldest-first drop hits tc_old, stops before tc_new.
-    const out = await compact({
-      source: { kind: "model", messages: twoToolConvo(20_000, 20) },
-      store,
-      state: createCompactorState(),
-      shrink: neverShrink,
-      budget,
-      preferShrink: false,
-    });
+    const out = await compact(parts(twoToolConvo(20_000, 20)), mkCtx(store, state), false);
     const { calls, results } = structure(out.modelMessages);
     expect(calls).toContain("tc_new"); // newest pair survives
     expect(results).toContain("tc_new");
@@ -203,42 +212,36 @@ describe("compact — projected output stays structurally valid after a drop (no
   });
 });
 
-describe("compact — cross-turn calibration seeding (real anchor + delta)", () => {
-  it("preflight seeds the persisted offset → a raw-under-trigger context compacts on the real anchor", async () => {
+describe("compact — anchor affects the gate (real anchor + increment)", () => {
+  it("a seeded anchor pushes a raw-under-trigger context over trigger → compacts", async () => {
     const store = createSnapshotStore({ taskId: "t1" });
-    await store.put(CALIBRATION_KEY, { kind: "calibration", offset: 5000 }); // prior turn under-estimated by 5k
-    const out = await compact({
-      source: { kind: "model", messages: convo(40) }, // raw estimate well under trigger (1000)
-      store,
-      state: createCompactorState(),
-      shrink: neverShrink,
-      budget,
-      preferShrink: false,
-      seedCalibration: true,
-    });
-    // raw is tiny but seeded offset pushes the CALIBRATED size over trigger → it acts (drops the tool)
+    const state = createCompactorState();
+    state.seedAnchor(5000, 0); // seeded real anchor 5k (well over the 1k trigger), no increment
+    const out = await compact(parts(convo(40)), mkCtx(store, state), false); // raw estimate well under trigger
+    // raw is tiny but the seeded anchor puts the decision (anchor + increment) over trigger → it acts (drops the tool)
     expect(out.compacted).toBe(true);
     expect(store.get(addressKey({ by: "tool", toolCallId: "tc_1" }))).toMatchObject({ method: "drop" });
   });
 
-  it("without seedCalibration the same context stays under trigger (restore-only)", async () => {
+  it("no anchor → the same tiny context stays under trigger (replay-only)", async () => {
     const store = createSnapshotStore({ taskId: "t1" });
-    await store.put(CALIBRATION_KEY, { kind: "calibration", offset: 5000 });
-    const out = await compact({
-      source: { kind: "model", messages: convo(40) },
-      store,
-      state: createCompactorState(),
-      shrink: neverShrink,
-      budget,
-      preferShrink: false,
-      // seedCalibration omitted → offset stays 0 → raw estimate governs → under trigger
-    });
+    const out = await compact(parts(convo(40)), mkCtx(store, createCompactorState()), false);
     expect(out.compacted).toBe(false);
   });
 });
 
-describe("compact — restore-first uses stored forms before measuring", () => {
-  it("a pre-stored tiny form keeps a huge convo under budget without any new reduction", async () => {
+describe("compactPreflight — cross-turn anchor seed", () => {
+  it("seeds the persisted anchor from the store into the shared state", async () => {
+    const store = createSnapshotStore({ taskId: "t1" });
+    await store.put(ANCHOR_KEY, { kind: "anchor", prevRealTokens: 5000 });
+    const state = createCompactorState();
+    await compactPreflight([], { store, state, shrink: neverShrink, budget });
+    expect(state.anchor()).toBe(5000); // seeded from the persisted real anchor
+  });
+});
+
+describe("compact — replay applies stored forms to the projection (independent of the anchor gate)", () => {
+  it("a pre-stored tiny form is swapped into the output; anchor under trigger → replay-only", async () => {
     const store = createSnapshotStore({ taskId: "t1" });
     await store.put(addressKey({ by: "tool", toolCallId: "tc_1" }), {
       kind: "part",
@@ -247,14 +250,10 @@ describe("compact — restore-first uses stored forms before measuring", () => {
       rawTokens: 5000,
       reducedTokens: 20,
     });
-    const out = await compact({
-      source: { kind: "model", messages: convo(20_000) },
-      store,
-      state: createCompactorState(),
-      shrink: neverShrink,
-      budget,
-      preferShrink: false,
-    });
-    expect(out.compacted).toBe(false); // restore alone brought it under trigger
+    const state = createCompactorState();
+    state.seedAnchor(300, 0); // anchor reflects the already-reduced reality → under the 1k trigger
+    const out = await compact(parts(convo(20_000)), mkCtx(store, state), false);
+    expect(out.compacted).toBe(false); // gate is anchor-based and under trigger → no new reduction
+    expect(JSON.stringify(out.modelMessages)).not.toContain("x".repeat(1000)); // raw swapped out by replay
   });
 });

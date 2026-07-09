@@ -4,7 +4,7 @@ import type { CSSProperties, ReactNode } from "react";
 import { ChevronRight, Inbox, ShieldX } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
-import type { ZapvolToolPart } from "@zapvol/common";
+import type { AppToolPart } from "@zapvol/common";
 
 import { cn, getToolStatus } from "@/lib/utils";
 
@@ -78,12 +78,12 @@ const tonePalette: Record<ToolActivityTone, { headerBg: string; headerFg: string
  * me", because the card content alone (e.g., "Delete card X?") doesn't make
  * the blocking-on-input semantics obvious.
  */
-function shouldShowApprovalBadge(state: ZapvolToolPart["state"]) {
+function shouldShowApprovalBadge(state: AppToolPart["state"]) {
   return state === "approval-requested" || state === "approval-responded";
 }
 
 interface ToolActivityCardProps {
-  part: ZapvolToolPart;
+  part: AppToolPart;
   icon: ReactNode;
   /** Color tone for the header band + icon. Defaults to "primary". */
   tone?: ToolActivityTone;
@@ -128,7 +128,7 @@ export function ToolActivityCard({
   footer,
 }: ToolActivityCardProps) {
   const { t } = useTranslation("tools");
-  const { isPending, isError, isDone } = getToolStatus(part.state);
+  const { isPending, isError, isDone } = getToolStatus(part);
   const palette = tonePalette[tone];
   // bodyExtra 通常自带容器（grid / 列表 / mini-diff），独占 body 时不需要外层 py 留白
   const bodyExtraAlone = !primary && !secondary && !pills && !!bodyExtra;

@@ -76,7 +76,7 @@ Do NOT call draft_schedule repeatedly without intervening user input — let the
 
 export const draftScheduleServerConfig: ServerToolConfig<typeof draftScheduleInputSchema, DraftScheduleOutput> = {
   ...draftScheduleBaseConfig,
-  prompt: async () => DRAFT_SCHEDULE_TOOL_INSTRUCTIONS,
+  instructions: async () => DRAFT_SCHEDULE_TOOL_INSTRUCTIONS,
   createTools: async () => ({
     [draftScheduleBaseConfig.name]: tool({
       description: DRAFT_SCHEDULE_DESCRIPTION,

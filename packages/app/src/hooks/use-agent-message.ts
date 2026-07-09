@@ -1,7 +1,7 @@
 import { useRef } from "react";
 import { getToolName, isFileUIPart, isReasoningUIPart, isTextUIPart, isToolUIPart } from "ai";
 
-import type { AssistantMetadata, ZapvolMessage, ZapvolMessagePart, ZapvolToolPart } from "@zapvol/common";
+import type { AssistantMetadata, AppMessage, AppMessagePart, AppToolPart } from "@zapvol/common";
 import { TOOL_NAME_WRITE_TODOS } from "@zapvol/common/ai/constants";
 import {
   getDisplayTodo,
@@ -18,13 +18,13 @@ import type { WriteTodosInputWithSubparts, WriteTodosStatusOverride } from "@/to
 // ─────────────────────────────────────────────
 
 /** 带有可选 state 字段的 tool part（AI SDK 的流式状态） */
-type ToolPartWithState = ZapvolToolPart & { state?: string };
+type ToolPartWithState = AppToolPart & { state?: string };
 
-function isStreamingPart(part: ZapvolToolPart): boolean {
+function isStreamingPart(part: AppToolPart): boolean {
   return (part as ToolPartWithState).state === "input-streaming";
 }
 
-function isWriteTodosPart(part: ZapvolMessagePart): part is ZapvolToolPart {
+function isWriteTodosPart(part: AppMessagePart): part is AppToolPart {
   return isToolUIPart(part) && getToolName(part) === TOOL_NAME_WRITE_TODOS;
 }
 
@@ -39,7 +39,7 @@ function isWriteTodosPart(part: ZapvolMessagePart): part is ZapvolToolPart {
  *
  * 返回 -1 表示该消息没有 write_todos，无需 chain 装饰。
  */
-export function findStageChainStart(parts: readonly ZapvolMessagePart[]): number {
+export function findStageChainStart(parts: readonly AppMessagePart[]): number {
   for (let i = 0; i < parts.length; i++) {
     if (isWriteTodosPart(parts[i])) return i;
   }
@@ -67,7 +67,7 @@ export function findStageChainStart(parts: readonly ZapvolMessagePart[]): number
  * "in_progress" 维持心跳，但底层 todos 其实已经全部 done。我们要的是模型语义上的
  * "全 done"，不是 UI 上的 in_progress 心跳态。
  */
-export function findStageChainEnd(parts: readonly ZapvolMessagePart[]): number {
+export function findStageChainEnd(parts: readonly AppMessagePart[], terminal = false): number {
   let lastIdx = -1;
   for (let i = parts.length - 1; i >= 0; i--) {
     if (isWriteTodosPart(parts[i])) {
@@ -76,20 +76,24 @@ export function findStageChainEnd(parts: readonly ZapvolMessagePart[]): number {
     }
   }
   if (lastIdx === -1) return -1;
-  const todos = (parts[lastIdx] as ZapvolToolPart).input as WriteTodosInput | undefined;
+  const todos = (parts[lastIdx] as AppToolPart).input as WriteTodosInput | undefined;
   const allDone = todos?.todos?.every((t) => t.status === "done") ?? false;
-  return allDone ? lastIdx : -1;
+  // allDone：模型显式收束 → 收口。
+  // terminal：流已终止（即便末阶段仍 in_progress）→ 也收口。此时 computeMergedParts 已把
+  //   末组尾部的交付文本抬到 lastIdx 之后的顶层，收口让这段文本以干净的顶层答案渲染，
+  //   不再套 ChainBridge 虚线缩进。两处的 terminal 判定必须一致（finishReason / 非活跃流）。
+  return allDone || terminal ? lastIdx : -1;
 }
 
 /**
  * 获取权威的任务项列表。
  * 优先使用 output.todos（经过服务端合并校正），回退到 input.todos（模型原始输出）。
  */
-function getTodos(part: ZapvolToolPart): TodoItem[] | undefined {
+function getTodos(part: AppToolPart): TodoItem[] | undefined {
   return (part.output as WriteTodosOutput | undefined)?.todos ?? (part.input as WriteTodosInput | undefined)?.todos;
 }
 
-function computeAllDone(part: ZapvolToolPart): boolean {
+function computeAllDone(part: AppToolPart): boolean {
   return getTodos(part)?.every((t) => t.status === "done") ?? false;
 }
 
@@ -116,13 +120,13 @@ function computeAllDone(part: ZapvolToolPart): boolean {
  * @param finishReason  message.metadata.finishReason；流终止后用于兜底 in_progress 的残留态
  */
 function buildMergedPart(
-  group: ZapvolToolPart,
-  subparts: readonly ZapvolMessagePart[],
-  next: ZapvolToolPart | null,
+  group: AppToolPart,
+  subparts: readonly AppMessagePart[],
+  next: AppToolPart | null,
   allDone: boolean,
   isStreaming: boolean | undefined,
   finishReason: string | undefined,
-): ZapvolToolPart {
+): AppToolPart {
   const input = (group.input ?? {}) as WriteTodosInput;
   const authoritativeTodos = getTodos(group);
   const hasNextGroup = next !== null;
@@ -191,7 +195,7 @@ function buildMergedPart(
  * 对比新旧 tool part，内容未变则复用旧引用，避免不必要的 React 重渲染。
  * 对合并后的 write_todos part，需逐一比较 subparts 数组内容。
  */
-function stabilizeToolPart(item: ZapvolToolPart, prev: ZapvolToolPart): ZapvolToolPart {
+function stabilizeToolPart(item: AppToolPart, prev: AppToolPart): AppToolPart {
   if (item.toolCallId !== prev.toolCallId) return item;
 
   const itemInput = item.input as WriteTodosInputWithSubparts | undefined;
@@ -226,24 +230,24 @@ function stabilizeToolPart(item: ZapvolToolPart, prev: ZapvolToolPart): ZapvolTo
  * 逐项对比新旧 parts 数组，内容未变的项复用旧引用。
  * 若整体无变化则直接返回旧数组引用，保证 React 的浅比较高效命中。
  */
-function stabilizeRefs(result: ZapvolMessagePart[], prevResult: ZapvolMessagePart[]): ZapvolMessagePart[] {
+function stabilizeRefs(result: AppMessagePart[], prevResult: AppMessagePart[]): AppMessagePart[] {
   const sharedLen = Math.min(result.length, prevResult.length);
   const lengthChanged = result.length !== prevResult.length;
-  const stable: ZapvolMessagePart[] = lengthChanged ? [...result] : new Array(result.length);
+  const stable: AppMessagePart[] = lengthChanged ? [...result] : new Array(result.length);
   let changed = lengthChanged;
 
   for (let i = 0; i < sharedLen; i++) {
     const item = result[i];
     const prev = prevResult[i];
 
-    let stabilized: ZapvolMessagePart;
+    let stabilized: AppMessagePart;
 
     if (item === prev) {
       stabilized = prev;
     } else if (item.type !== prev.type) {
       stabilized = item;
     } else if (isToolUIPart(item)) {
-      stabilized = stabilizeToolPart(item as ZapvolToolPart, prev as ZapvolToolPart);
+      stabilized = stabilizeToolPart(item as AppToolPart, prev as AppToolPart);
     } else if (item.type === "text" || item.type === "reasoning") {
       stabilized = (item as { text: string }).text === (prev as { text: string }).text ? prev : item;
     } else {
@@ -294,16 +298,16 @@ function stabilizeRefs(result: ZapvolMessagePart[], prevResult: ZapvolMessagePar
  * 例外：首个 wt 之前的 text/reasoning 与 currentAllDone 之后到达的 part 走 result 顶层。
  */
 function computeMergedParts(
-  parts: ZapvolMessagePart[],
+  parts: AppMessagePart[],
   isStreaming?: boolean,
   finishReason?: string,
-): ZapvolMessagePart[] {
-  const result: ZapvolMessagePart[] = [];
-  let currentGroup: ZapvolToolPart | null = null;
+): AppMessagePart[] {
+  const result: AppMessagePart[] = [];
+  let currentGroup: AppToolPart | null = null;
   let currentAllDone = false;
-  let subparts: ZapvolMessagePart[] = [];
+  let subparts: AppMessagePart[] = [];
 
-  const setCurrentGroup = (part: ZapvolToolPart): void => {
+  const setCurrentGroup = (part: AppToolPart): void => {
     currentGroup = part;
     currentAllDone = computeAllDone(part);
   };
@@ -312,7 +316,7 @@ function computeMergedParts(
    * 将当前 group 构建为合并 part 并推入 result，重置状态。
    * @param next 下一个 write_todos group（null 表示这是最后一个）
    */
-  const flushGroup = (next: ZapvolToolPart | null): void => {
+  const flushGroup = (next: AppToolPart | null): void => {
     if (!currentGroup) return;
 
     // dropped + 无内容 → 静默丢弃，避免 UI 噪声
@@ -328,7 +332,25 @@ function computeMergedParts(
       }
     }
 
+    // 末组收尾：流已终止时，把 subparts 尾部「连续的叙述段」（模型的最终交付文本）抬到顶层，
+    // 让它渲染在 todo 卡片之外，而不是塞进最后一项 todo 的展开区。
+    //   - 仅在 next===null（最后一个 group）且流已终止（finishReason 已写入 / 非活跃流）时触发，
+    //     与 findStageChainEnd 一致的「终止才收束」策略——流式中保持粘连，避免视觉跳。
+    //   - currentAllDone 分支已在到达瞬间抬走「全 done 之后」的叙述，故这里只兜住「末阶段仍
+    //     in_progress 就直接交付文本」的场景，不会与它重复抬升。
+    //   - 只切尾部连续的 text/reasoning：工具间叙述（tool→text→tool）保持原位，只有最后一个
+    //     工具之后的收尾文本才逃出卡片。
+    let trailing: AppMessagePart[] = [];
+    const terminal = next === null && (finishReason !== undefined || isStreaming === false);
+    if (terminal) {
+      let k = subparts.length;
+      while (k > 0 && (isTextUIPart(subparts[k - 1]) || isReasoningUIPart(subparts[k - 1]))) k--;
+      trailing = subparts.slice(k);
+      subparts = subparts.slice(0, k);
+    }
+
     result.push(buildMergedPart(currentGroup, subparts, next, currentAllDone, isStreaming, finishReason));
+    for (const part of trailing) result.push(part);
 
     currentGroup = null;
     currentAllDone = false;
@@ -367,7 +389,7 @@ function computeMergedParts(
     }
 
     // ── write_todos part ──
-    const toolPart = part as ZapvolToolPart;
+    const toolPart = part as AppToolPart;
 
     // 流式中：input 尚未完整 —— 乐观渲染，让卡片随 input 逐字成形，不等 output 回程。
     // - 无 currentGroup（首个 write_todos）→ 立刻立起 group，模型一开口规划卡片就出现；
@@ -383,7 +405,7 @@ function computeMergedParts(
       continue;
     }
 
-    const group = currentGroup as ZapvolToolPart | null;
+    const group = currentGroup as AppToolPart | null;
     if (group) {
       const isSameDisplayTodo = getDisplayTodo(getTodos(group))?.id === getDisplayTodo(getTodos(toolPart))?.id;
 
@@ -421,7 +443,7 @@ function computeMergedParts(
                   input: { todos: skippedTodos },
                   // 只保留 todos，不继承原 output 的 corrections 等无关字段
                   output: { todos: skippedTodos },
-                } as ZapvolToolPart;
+                } as AppToolPart;
                 // 占位条目都是已完成态：next=synthetic 自身保证 hasNext=true，且不会触发 dropped
                 result.push(buildMergedPart(synthetic, [], synthetic, true, isStreaming, finishReason));
               }
@@ -446,8 +468,8 @@ function computeMergedParts(
 // ─────────────────────────────────────────────
 
 interface PartsMemo {
-  sourceParts: ZapvolMessagePart[];
-  processedParts: ZapvolMessagePart[];
+  sourceParts: AppMessagePart[];
+  processedParts: AppMessagePart[];
   everHadWriteTodos: boolean;
   lastIsStreaming?: boolean;
   lastFinishReason?: string;
@@ -468,7 +490,7 @@ interface PartsMemo {
  * - 从未出现过 write_todos → 跳过处理，直接透传
  * - 其他情况 → 执行完整合并 + 引用稳定化
  */
-export function useAgentMessage(message: ZapvolMessage, isStreaming?: boolean): ZapvolMessagePart[] {
+export function useAgentMessage(message: AppMessage, isStreaming?: boolean): AppMessagePart[] {
   const memoRef = useRef<PartsMemo>({
     sourceParts: [],
     processedParts: [],
@@ -476,7 +498,7 @@ export function useAgentMessage(message: ZapvolMessage, isStreaming?: boolean): 
   });
 
   const memo = memoRef.current;
-  const parts = message.parts as ZapvolMessagePart[];
+  const parts = message.parts as AppMessagePart[];
   const finishReason =
     message.role === "assistant" ? (message.metadata as AssistantMetadata | undefined)?.finishReason : undefined;
 

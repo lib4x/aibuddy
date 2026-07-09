@@ -1,5 +1,5 @@
 /**
- * evictToBudget — shared two-leg "compress to a token budget" mechanism.
+ * reduceToBudget — shared two-leg "compress to a token budget" mechanism.
  *
  * Invariants:
  *   1. fits redline → no-op (exhausted false, no swap/drop, same ref).
@@ -13,10 +13,10 @@
 import type { UIMessage } from "ai";
 import { describe, expect, it } from "vitest";
 
-import type { ToolCompactor } from "../../tool-compactor";
+import type { ToolCompactor } from "../tool-compactor";
 import type { CompactionDeps } from "../../types";
 import type { ToolPart } from "../build-part";
-import { evictToBudget } from "../evict-budget";
+import { reduceToBudget } from "../reduce-budget";
 
 function createDeps(): CompactionDeps {
   return {
@@ -28,14 +28,26 @@ function createDeps(): CompactionDeps {
     },
     contextWindow: 100_000,
     compactionModel: { id: "test-model", contextWindow: 200_000 },
-    logger: { debug() {}, info() {}, warn() {}, error() {}, child() { return this; } },
   };
 }
 
 function fakeCompactor(stored: Record<string, ToolPart> = {}): ToolCompactor {
   return {
     compact: async () => null,
-    findCompactedPart: async (id: string) => stored[id] ?? null,
+    findCompactedPart: async (id: string) => {
+      const payload = stored[id];
+      return payload
+        ? {
+            toolCallId: id,
+            toolName: "test_tool",
+            payload,
+            rawTokens: null,
+            compactedTokens: null,
+            offloadRef: null,
+            method: null,
+          }
+        : null;
+    },
   };
 }
 
@@ -80,10 +92,10 @@ function toolOutputs(messages: UIMessage[]): Record<string, unknown>[] {
     .map((p) => p.output as Record<string, unknown>);
 }
 
-describe("evictToBudget", () => {
+describe("reduceToBudget", () => {
   it("fits redline → no-op", async () => {
     const msgs = [assistantWithTools(2, 400)];
-    const res = await evictToBudget(msgs, {
+    const res = await reduceToBudget(msgs, {
       swapTarget: 100_000,
       redline: 100_000,
       toolCompactor: fakeCompactor(),
@@ -99,7 +111,7 @@ describe("evictToBudget", () => {
     const msgs = [assistantWithTools(8, 20_000)];
     const stored: Record<string, ToolPart> = {};
     for (let i = 0; i < 8; i++) stored[`tc_${i}`] = compactedPart(`tc_${i}`);
-    const res = await evictToBudget(msgs, {
+    const res = await reduceToBudget(msgs, {
       swapTarget: 5_000,
       redline: 20_000,
       toolCompactor: fakeCompactor(stored),
@@ -113,7 +125,7 @@ describe("evictToBudget", () => {
 
   it("over redline, no stored compaction → Leg 2 drops oldest", async () => {
     const msgs = [assistantWithTools(8, 20_000)];
-    const res = await evictToBudget(msgs, {
+    const res = await reduceToBudget(msgs, {
       swapTarget: 5_000,
       redline: 5_000,
       toolCompactor: fakeCompactor(),
@@ -128,7 +140,7 @@ describe("evictToBudget", () => {
 
   it("nothing reducible (huge text part) → exhausted, never throws", async () => {
     const msg = { id: "a1", role: "assistant", parts: [{ type: "text", text: variedText("x", 80_000) }] };
-    const res = await evictToBudget([msg as unknown as UIMessage], {
+    const res = await reduceToBudget([msg as unknown as UIMessage], {
       swapTarget: 1_000,
       redline: 1_000,
       toolCompactor: fakeCompactor(),
@@ -142,7 +154,7 @@ describe("evictToBudget", () => {
   it("tool below the drop floor but with a stored form → Leg 1 still swaps it", async () => {
     // ~12K chars < TOOL_COMPACT_MIN*4 (18K) drop floor, but has a stored compaction.
     const msgs = [assistantWithTools(1, 12_000)];
-    const res = await evictToBudget(msgs, {
+    const res = await reduceToBudget(msgs, {
       swapTarget: 1_000,
       redline: 1_000,
       toolCompactor: fakeCompactor({ tc_0: compactedPart("tc_0") }),

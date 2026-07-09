@@ -16,7 +16,7 @@
  * 纯函数(无 IO),只管近因策略,与 summary 写入解耦。
  */
 
-import type { ZapvolMessage } from "@zapvol/common";
+import type { AppMessage } from "@zapvol/common";
 
 import { estimateTokens } from "../utils/messages";
 
@@ -35,7 +35,7 @@ import { estimateTokens } from "../utils/messages";
  * 当全部完成轮都装得下 raw、或完成轮 ≤ `keepRawTurns`(冷启动 / 单轮)时返回 `null`(无 summary,全 raw)。
  */
 export function pickReadAnchor(
-  messages: readonly ZapvolMessage[],
+  messages: readonly AppMessage[],
   opts: { keepRawTurns: number; rawBudget?: number },
 ): string | null {
   // 各完成轮的边界位置(assistant 消息结束一轮)。

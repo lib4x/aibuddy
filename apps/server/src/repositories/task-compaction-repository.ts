@@ -1,6 +1,6 @@
 import { and, asc, desc, eq, lt, lte, ne } from "drizzle-orm";
 
-import type { RollingSummary, ZapvolMessage } from "@zapvol/common";
+import type { RollingSummary, AppMessage } from "@zapvol/common";
 import type { CompactionRepository } from "@zapvol/backend";
 
 import type { Database } from "@/db";
@@ -76,14 +76,14 @@ export function createTaskCompactionRepository(db: Database): CompactionReposito
       });
 
       const rows = prev ? [prev, assistant] : [assistant];
-      // Row → ZapvolMessage: parts/metadata stored as JSONB matches runtime shape;
+      // Row → AppMessage: parts/metadata stored as JSONB matches runtime shape;
       // role narrowed by the queries above (meta excluded for prev, "assistant" for itself).
       return rows.map((r) => ({
         id: r.id,
-        role: r.role as ZapvolMessage["role"],
+        role: r.role as AppMessage["role"],
         parts: r.parts,
         metadata: r.metadata,
-      })) as ZapvolMessage[];
+      })) as AppMessage[];
     },
 
     async commitSummary(taskId, params) {

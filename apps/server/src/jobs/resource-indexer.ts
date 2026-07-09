@@ -7,7 +7,7 @@
 
 import type { Job } from "bullmq";
 
-import type { ZapvolMessage } from "@zapvol/common";
+import type { AppMessage } from "@zapvol/common";
 import type { JobPayloadMap } from "@zapvol/backend";
 import { createTaskService } from "@zapvol/backend";
 
@@ -25,11 +25,17 @@ const resourceRepo = createResourceRepository(db);
 export type ResourceIndexPayload = JobPayloadMap["resource.index"];
 
 export async function processResourceIndex(job: Job<ResourceIndexPayload>): Promise<void> {
-  const { taskId, userId } = job.data;
+  const { taskId, userId, assistantMessageId } = job.data;
 
-  // Load messages from DB
+  // Load messages from DB and index only the turn's assistant message —
+  // earlier turns were indexed at their own turn-end.
   const { uiMessages } = await taskService.loadTaskData(taskId);
+  const message = (uiMessages as AppMessage[]).find((m) => m.id === assistantMessageId);
+  if (!message) {
+    log.warn("resource.message_not_found", { taskId, userId, assistantMessageId, jobId: job.id });
+    return;
+  }
 
-  await indexSearchResources(uiMessages as ZapvolMessage[], userId, taskId, resourceRepo, log);
+  await indexSearchResources(message, userId, taskId, resourceRepo, log);
   log.info("resource.indexed", { taskId, userId, jobId: job.id });
 }

@@ -1,7 +1,7 @@
 import { clsx, type ClassValue } from "clsx";
 import { twMerge } from "tailwind-merge";
 
-import type { ZapvolToolPart } from "@zapvol/common";
+import type { AppToolPart } from "@zapvol/common";
 
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
@@ -32,12 +32,16 @@ export function humanDelay(seconds: number): string {
   return `${(seconds / 3600).toFixed(1)}h`;
 }
 
-/** Tool part status flags derived from `state` — single source for the pending/error/done checks duplicated across mappers and primitives. */
-export function getToolStatus(state: ZapvolToolPart["state"]) {
+/** Tool part status flags — single source for the pending/error/done checks duplicated across mappers and primitives. */
+export function getToolStatus(part: AppToolPart) {
+  // A preliminary tool-output (state "output-available" + preliminary: true) is a chunkMs heartbeat
+  // from a streaming tool's async generator, NOT completion — treat it as still pending so live views,
+  // spinners, and auto-scroll persist until the real final output arrives. See ai-sdk/stream-timeouts.
+  const preliminary = part.state === "output-available" && part.preliminary === true;
   return {
-    isPending: state === "input-streaming" || state === "input-available",
-    isError: state === "output-error" || state === "output-denied",
-    isDone: state === "output-available",
+    isPending: part.state === "input-streaming" || part.state === "input-available" || preliminary,
+    isError: part.state === "output-error" || part.state === "output-denied",
+    isDone: part.state === "output-available" && !preliminary,
   };
 }
 

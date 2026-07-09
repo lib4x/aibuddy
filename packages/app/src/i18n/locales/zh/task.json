@@ -153,6 +153,11 @@
     "thinking": "思考中...",
     "hitlActive": "请先回复上方请求",
     "addAttachment": "上传文件",
+    "uploadError": {
+      "tooLarge": "文件过大，单个文件最大 {{max}} MB。",
+      "tooMany": "文件过多，部分文件未添加。",
+      "badType": "不支持的文件类型。"
+    },
     "skillPicker": {
       "title": "技能",
       "empty": "暂无可用技能",

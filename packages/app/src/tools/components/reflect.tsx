@@ -1,74 +1,45 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import { Brain, ChevronDown } from "lucide-react";
+import { Lightbulb } from "lucide-react";
+import { useTranslation } from "react-i18next";
 import { Streamdown } from "streamdown";
 
 import type { ToolComponentProps } from "@zapvol/common";
 import type { ReflectInput, ReflectOutput } from "@zapvol/common/tools/reflect.tool";
 
-import { cn } from "@/lib/utils";
-import { Shimmer } from "@/components/ai-elements/shimmer";
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import { getToolStatus } from "@/lib/utils";
+import { CollapsibleToolLine } from "@/tools/components/collapsible-tool-line";
 
-const AUTO_CLOSE_DELAY = 1000;
-
+/**
+ * Chat-stream renderer for `reflect` — T1「过程旁白」行,跟 native reasoning /
+ * search / read_file 同一垂直节奏。
+ *
+ * 折叠态 = 一行 borderless 旁白「反思」(pending 时 shimmer「反思中…」);点击 →
+ * 下方展开完整思考(Streamdown markdown)。语义上反思就是一段推理过程,所以视觉上
+ * 归入旁白语域,而非旧版自绘的 surface-elevated 边框卡片(那套流式自动展开 / 1 秒
+ * 自动收起是它独有的历史包袱,native reasoning 都不这么做)。
+ *
+ * 复用 `CollapsibleToolLine`(整个旁白语域工具的统一外壳)—— 折叠行的 icon / 字号 /
+ * 间距 / chevron / pending shimmer 全由它经 ToolCompactRow 统一保证,本组件只提供
+ * icon + 主文本 + body。
+ */
 export const ReflectComponent = ({ part }: ToolComponentProps<ReflectOutput>) => {
+  const { t } = useTranslation("common");
   const input = part.input as ReflectInput | undefined;
-  const [isOpen, setIsOpen] = useState(false);
-  const hasAutoClosedRef = useRef(false);
-  const wasStreamingRef = useRef(false);
+  const { isPending } = getToolStatus(part);
 
-  const isStreaming = part.state === "input-streaming" || part.state === "input-available";
+  const thoughts = input?.thoughts;
+  if (!thoughts) return null;
 
-  // Auto-open when streaming starts, auto-close when streaming ends
-  useEffect(() => {
-    if (isStreaming) {
-      wasStreamingRef.current = true;
-      setIsOpen(true);
-    } else if (wasStreamingRef.current && !hasAutoClosedRef.current) {
-      const timer = setTimeout(() => {
-        setIsOpen(false);
-        hasAutoClosedRef.current = true;
-      }, AUTO_CLOSE_DELAY);
-      return () => clearTimeout(timer);
-    }
-  }, [isStreaming]);
-
-  if (!input?.thoughts) return null;
+  const primary = isPending
+    ? t("tools.reflect.reflecting", { defaultValue: "Reflecting…" })
+    : t("tools.reflect.verb", { defaultValue: "Reflection" });
 
   return (
-    <Collapsible
-      className={cn("not-prose surface-elevated overflow-hidden rounded-lg transition-all")}
-      open={isOpen}
-      onOpenChange={setIsOpen}
-    >
-      <CollapsibleTrigger className="bg-sidebar flex w-full cursor-pointer items-center justify-between px-3 py-2 text-sm">
-        <div className="flex min-w-0 flex-1 items-center gap-2">
-          <div className="flex size-5 shrink-0 items-center justify-center">
-            <Brain className="text-muted-foreground size-4" />
-          </div>
-          <span className="text-foreground/90 min-w-0 truncate text-xs leading-normal font-medium">反思</span>
-        </div>
-        <div className="flex shrink-0 items-center gap-1.5 pl-3">
-          <span className="text-muted-foreground text-2xs leading-none font-medium">
-            {isStreaming ? <Shimmer duration={1}>反思中…</Shimmer> : "已完成"}
-          </span>
-          <ChevronDown
-            className={cn("text-muted-foreground size-3 shrink-0 transition-transform", isOpen && "rotate-180")}
-          />
-        </div>
-      </CollapsibleTrigger>
-      <CollapsibleContent
-        className={cn(
-          "text-muted-foreground text-sm",
-          "data-[state=closed]:fade-out-0 data-[state=closed]:slide-out-to-top-2 data-[state=open]:slide-in-from-top-2 data-[state=closed]:animate-out data-[state=open]:animate-in outline-none",
-        )}
-      >
-        <div className="border-border/40 border-t px-3 py-2">
-          <Streamdown>{input.thoughts}</Streamdown>
-        </div>
-      </CollapsibleContent>
-    </Collapsible>
+    <CollapsibleToolLine part={part} icon={<Lightbulb className="size-3.5" />} primary={primary}>
+      <div className="text-muted-foreground px-2 pt-1 text-sm">
+        <Streamdown>{thoughts}</Streamdown>
+      </div>
+    </CollapsibleToolLine>
   );
 };

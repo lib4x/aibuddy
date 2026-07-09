@@ -94,7 +94,7 @@ export default function FsGlob({ part }: ToolComponentProps<FsGlobOutput>) {
   const { t } = useTranslation("common");
   const input = part.input as FsGlobInput | undefined;
   const data = part.output as FsGlobOutput | undefined;
-  const { isPending, isDone } = getToolStatus(part.state);
+  const { isPending, isDone } = getToolStatus(part);
 
   const fileTree = useMemo(() => {
     if (!data?.matches) return [];

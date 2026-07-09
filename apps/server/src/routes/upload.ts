@@ -4,17 +4,13 @@ import { join } from "node:path";
 import { Hono } from "hono";
 
 import { err, ok } from "@zapvol/common";
-import { createUploadService } from "@zapvol/backend";
 
-import { createR2Client } from "@/lib/r2";
 import type { AppEnv } from "@/lib/types";
-import { db } from "@/db";
-import { createR2FileStorage } from "@/infra/r2-file-storage";
 import { requireAuth } from "@/middleware/auth";
-import { createUploadRepository } from "@/repositories/upload-repository";
+import { serverServices } from "@/service-registry";
 
 const app = new Hono<AppEnv>();
-const uploadService = createUploadService(createUploadRepository(db), createR2FileStorage(createR2Client()));
+const uploadService = serverServices.upload;
 
 const UPLOAD_DIR = join(process.cwd(), "uploads");
 

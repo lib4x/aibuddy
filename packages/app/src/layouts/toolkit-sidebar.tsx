@@ -43,11 +43,21 @@ export function ToolkitSidebar({ onBack }: { onBack?: () => void }) {
     <ModuleSidebar title={t("sidebar.title")} onBack={onBack}>
       <SidebarContent>
         <div className="space-y-0.5 p-2">
-          <ToolkitGroup icon={Box} label={t("sidebar.skills", "Skills")} open={open.skills} onToggle={() => toggle("skills")}>
+          <ToolkitGroup
+            icon={Box}
+            label={t("sidebar.skills", "Skills")}
+            open={open.skills}
+            onToggle={() => toggle("skills")}
+          >
             <SkillsList onNavigate={() => navigate("/toolkit/skills")} />
           </ToolkitGroup>
 
-          <ToolkitGroup icon={UserKey} label={t("sidebar.keys", "Keys")} open={open.keys} onToggle={() => toggle("keys")}>
+          <ToolkitGroup
+            icon={UserKey}
+            label={t("sidebar.keys", "Keys")}
+            open={open.keys}
+            onToggle={() => toggle("keys")}
+          >
             <ProvidersList onNavigate={() => navigate("/toolkit/api-keys")} />
           </ToolkitGroup>
 

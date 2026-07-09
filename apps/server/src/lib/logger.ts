@@ -32,8 +32,7 @@ if (process.platform === "win32") {
 }
 
 // Gate ANSI color on TTY. When stdout is piped (CI, file redirect, log
-// aggregator), raw `\x1b[31m` codes are noise. pino-pretty doesn't auto-
-// detect — it honors `colorize` literally.
+// aggregator), raw `\x1b[31m` codes are noise. pino-pretty doesn't auto-detect — it honors `colorize` literally.
 const colorize = process.stdout.isTTY;
 
 // ============================================================================
@@ -104,7 +103,7 @@ function createPinoLogger(): pino.Logger {
         ? {
             target: "pino-pretty",
             level,
-            options: { colorize, translateTime: "HH:MM:ss", ignore: "pid,hostname" },
+            options: { colorize, translateTime: "SYS:yyyy-mm-dd HH:MM:ss", ignore: "pid,hostname" },
           }
         : {
             target: "pino/file",
@@ -121,16 +120,25 @@ function createPinoLogger(): pino.Logger {
               level,
               options: {
                 colorize: false,
-                translateTime: "HH:MM:ss",
+                translateTime: "SYS:yyyy-mm-dd HH:MM:ss",
                 ignore: "pid,hostname",
                 destination: process.env.LOG_FILE,
                 mkdir: true,
               },
             }
           : {
-              target: "pino/file",
+              // pino/file only appends — it never rotates. pino-roll rolls the
+              // file daily (yyyy-MM-dd suffix) and prunes to the last 14 days via
+              // limit.count, so prod file retention is bounded without logrotate.
+              target: "pino-roll",
               level,
-              options: { destination: process.env.LOG_FILE, mkdir: true },
+              options: {
+                file: process.env.LOG_FILE,
+                frequency: "daily",
+                dateFormat: "yyyy-MM-dd",
+                mkdir: true,
+                limit: { count: 14 },
+              },
             },
       );
     }
@@ -165,7 +173,7 @@ function createPinoLogger(): pino.Logger {
   // Main-thread streams (dev, no Loki). `pino-pretty` doesn't manage file
   // lifecycle, so the LOG_FILE sink wraps its destination with
   // `pino.destination({ mkdir: true })` to get sonic-boom + auto-mkdir.
-  const terminalStream = pretty({ colorize, translateTime: "HH:MM:ss", ignore: "pid,hostname" });
+  const terminalStream = pretty({ colorize, translateTime: "SYS:yyyy-mm-dd HH:MM:ss", ignore: "pid,hostname" });
 
   if (!process.env.LOG_FILE) {
     return pino({ level }, terminalStream);
@@ -173,7 +181,7 @@ function createPinoLogger(): pino.Logger {
 
   const fileStream = pretty({
     colorize: false,
-    translateTime: "HH:MM:ss",
+    translateTime: "SYS:yyyy-mm-dd HH:MM:ss",
     ignore: "pid,hostname",
     destination: pino.destination({ dest: process.env.LOG_FILE, mkdir: true, sync: false }),
   });

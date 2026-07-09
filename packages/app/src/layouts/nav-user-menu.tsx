@@ -16,9 +16,6 @@ import {
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
-import chinaFlag from "@/assets/flags/china.svg";
-import usaFlag from "@/assets/flags/usa.svg";
-import { supportedLanguages, type Language } from "@/i18n/i18n";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import {
   DropdownMenu,
@@ -31,10 +28,13 @@ import {
   DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import chinaFlag from "@/assets/flags/china.svg";
+import usaFlag from "@/assets/flags/usa.svg";
 import { usePlatform } from "@/context/platform-context";
 import { useRouter } from "@/context/router-context";
 import { useSubscription } from "@/hooks/queries/use-credit";
 import { useLogout, useSession } from "@/hooks/use-auth";
+import { supportedLanguages, type Language } from "@/i18n/i18n";
 import { useTheme } from "@/theme/theme-provider";
 
 /**
@@ -87,7 +87,7 @@ export function NavUserMenu() {
     <div className="p-2">
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <button className="hover:bg-sidebar-accent focus-visible:ring-ring flex w-full cursor-pointer items-center gap-2 rounded-md p-1 text-left outline-none transition-colors focus-visible:ring-2">
+          <button className="hover:bg-sidebar-accent focus-visible:ring-ring flex w-full cursor-pointer items-center gap-2 rounded-md p-1 text-left transition-colors outline-none focus-visible:ring-2">
             <Avatar className="size-6 rounded-md">
               <AvatarImage src={user.avatar ?? undefined} alt={name} />
               <AvatarFallback className="bg-primary text-primary-foreground rounded-md text-xs font-medium">

@@ -26,7 +26,7 @@ export const FsWriteFileComponent = ({ part }: ToolComponentProps<FsWriteFileOut
   const { t } = useTranslation("common");
   const input = (part.input ?? {}) as Partial<FsWriteFileInput>;
   const data = part.output as FsWriteFileOutput | undefined;
-  const { isPending, isDone } = getToolStatus(part.state);
+  const { isPending, isDone } = getToolStatus(part);
 
   const filePath = input.path ?? "";
   const leaf = filePath.split(/[/\\]/).pop() || filePath;
@@ -82,7 +82,7 @@ export const FsWriteFileComponent = ({ part }: ToolComponentProps<FsWriteFileOut
           </div>
         </OutputCell>
       ) : (
-        <OutputCell header={header} footer={footer}>
+        <OutputCell header={header} footer={footer} followTail={isPending}>
           <NotebookCode content={content} language={codeLanguage} added />
         </OutputCell>
       )}

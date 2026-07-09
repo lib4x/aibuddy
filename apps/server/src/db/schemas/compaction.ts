@@ -111,9 +111,11 @@ export const taskToolCompaction = pgTable(
     toolName: text("tool_name").notNull(),
     /** The compacted ToolPart, stored verbatim. Read back as-is by createToolCompactor. */
     payload: jsonb("payload").notNull(),
-    rawTokenCount: integer("raw_token_count"),
-    compactedTokenCount: integer("compacted_token_count"),
+    rawTokens: integer("raw_tokens"),
+    compactedTokens: integer("compacted_tokens"),
     offloadRef: text("offload_ref"),
+    /** Compaction strategy the tool used (`trim` / `llm`); audit/traceability, null on old rows. */
+    method: text("method"),
     createdAt: timestamp("created_at").defaultNow().notNull(),
   },
   (t) => [

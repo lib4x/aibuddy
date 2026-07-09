@@ -1,6 +1,6 @@
 import type { LanguageModelUsage } from "ai";
 
-import type { AssistantMetadata, ZapvolMessage } from "@zapvol/common";
+import type { AssistantMetadata, AppMessage } from "@zapvol/common";
 
 /** Accumulate two usage objects (HITL: agent pause/resume triggers onFinish multiple times) */
 export function mergeUsage(prev: LanguageModelUsage, curr: LanguageModelUsage): LanguageModelUsage {
@@ -29,17 +29,17 @@ export function splitAssistantMetadata(metadata: AssistantMetadata): {
 export function mergeAdjacentUserMessages(
   messages: readonly { role: string; parts: readonly unknown[] }[],
   endIdx: number,
-): ZapvolMessage | undefined {
+): AppMessage | undefined {
   if (endIdx < 0 || endIdx >= messages.length) return undefined;
   if (messages[endIdx].role !== "user") return undefined;
 
   let startIdx = endIdx;
   while (startIdx > 0 && messages[startIdx - 1].role === "user") startIdx--;
 
-  if (startIdx === endIdx) return messages[endIdx] as ZapvolMessage;
+  if (startIdx === endIdx) return messages[endIdx] as AppMessage;
 
   const allParts: unknown[] = [];
   for (let i = startIdx; i <= endIdx; i++) allParts.push(...messages[i].parts);
-  const base = messages[startIdx] as ZapvolMessage;
-  return { ...base, parts: allParts } as ZapvolMessage;
+  const base = messages[startIdx] as AppMessage;
+  return { ...base, parts: allParts } as AppMessage;
 }

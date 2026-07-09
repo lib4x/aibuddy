@@ -6,6 +6,14 @@ import type { Database } from "@/db";
 import { resourceCompany, resourcePerson } from "@/db/schemas";
 import { toResourceCompany, toResourcePerson } from "@/mappers/resource-mapper";
 
+// A single INSERT ... ON CONFLICT command cannot touch the same conflict target
+// row twice (Postgres 21000). Since a batch upserts under one userId, the conflict
+// target (userId, url) collapses to url — so collapse same-url rows, keeping the
+// last occurrence (matches upsert "later wins" if applied sequentially).
+function dedupeByUrl<T extends { url: string }>(items: T[]): T[] {
+  return [...new Map(items.map((item) => [item.url, item])).values()];
+}
+
 export function createResourceRepository(db: Database): ResourceRepository {
   return {
     // -- Person --
@@ -47,12 +55,13 @@ export function createResourceRepository(db: Database): ResourceRepository {
     },
 
     async upsertPersonBatch(userId, taskId, data) {
-      if (data.length === 0) return [];
+      const deduped = dedupeByUrl(data);
+      if (deduped.length === 0) return [];
 
       const rows = await db
         .insert(resourcePerson)
         .values(
-          data.map((d) => ({
+          deduped.map((d) => ({
             userId,
             taskId,
             url: d.url,
@@ -132,12 +141,13 @@ export function createResourceRepository(db: Database): ResourceRepository {
     },
 
     async upsertCompanyBatch(userId, taskId, data) {
-      if (data.length === 0) return [];
+      const deduped = dedupeByUrl(data);
+      if (deduped.length === 0) return [];
 
       const rows = await db
         .insert(resourceCompany)
         .values(
-          data.map((d) => ({
+          deduped.map((d) => ({
             userId,
             taskId,
             url: d.url,

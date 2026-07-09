@@ -9,14 +9,13 @@
  * If toolDiscovery is not active on context, both tools and prompt are omitted.
  */
 
-import { tool, zodSchema } from "ai";
+import { tool, zodSchema, type ToolSet } from "ai";
 import { z } from "zod";
 
 import { TOOL_NAME_TOOL_SEARCH } from "@zapvol/common";
 
-import type { ZapvolContext } from "../context";
 import type { DiscoverableToolEntry } from "../tool-discovery";
-import type { ServerToolConfig } from "./types";
+import type { ServerToolConfig, ToolBuildDeps } from "./types";
 
 // ── Input / Output schemas ──────────────────────────────────────
 
@@ -77,7 +76,7 @@ function truncateDescription(desc: string): string {
 
 // ── Prompt template ─────────────────────────────────────────────
 
-function buildPrompt(entries: ReadonlyArray<DiscoverableToolEntry>): string {
+function buildInstructions(entries: ReadonlyArray<DiscoverableToolEntry>): string {
   const list = entries
     .map((e) => `- \`${e.name}\`: ${truncateDescription(e.description) || "(no description)"}`)
     .join("\n");
@@ -102,14 +101,14 @@ ${list}
 export const toolSearchServerConfig: ServerToolConfig = {
   name: TOOL_NAME_TOOL_SEARCH,
 
-  prompt: async (context: ZapvolContext) => {
-    const pool = context.toolDiscovery;
+  instructions: async (deps: ToolBuildDeps) => {
+    const pool = deps.toolDiscovery;
     if (!pool?.active) return "";
-    return buildPrompt(pool.deferred);
+    return buildInstructions(pool.deferred);
   },
 
-  createTools: async (context: ZapvolContext) => {
-    const pool = context.toolDiscovery;
+  createTools: async (deps: ToolBuildDeps): Promise<ToolSet> => {
+    const pool = deps.toolDiscovery;
     if (!pool?.active) return {};
 
     return {
@@ -140,7 +139,7 @@ export const toolSearchServerConfig: ServerToolConfig = {
     };
   },
 
-  compact: (_toolName, _input, output) => {
+  compact: ({ output }) => {
     const o = output as ToolSearchOutput;
     return {
       output: {

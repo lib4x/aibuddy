@@ -2,7 +2,7 @@ import { Fragment, type ReactNode } from "react";
 import type { FileUIPart } from "ai";
 import { isFileUIPart, isReasoningUIPart, isTextUIPart } from "ai";
 
-import type { ToolComponentProps, ZapvolMessagePart } from "@zapvol/common";
+import type { ToolComponentProps, AppMessagePart } from "@zapvol/common";
 
 import { ChainBridge } from "@/components/ai-elements/queue";
 
@@ -10,7 +10,7 @@ import { FilePartGroup, MessagePart } from "./message-part";
 
 export interface MessageBodyProps {
   /** Parts already merged by `useAgentMessage` (or raw user parts) */
-  parts: ZapvolMessagePart[];
+  parts: AppMessagePart[];
   /**
    * Index of the first `write_todos` stage chain start, or -1 if no chain.
    * Caller computes via `findStageChainStart(parts)` (with any per-role
@@ -40,7 +40,7 @@ export interface MessageBodyProps {
    * Used by chat's MessageRow to substitute `<MentionText>` for text parts
    * that contain `@mentions`. Task side leaves this undefined.
    */
-  renderPart?: (part: ZapvolMessagePart, index: number) => ReactNode | null | undefined;
+  renderPart?: (part: AppMessagePart, index: number) => ReactNode | null | undefined;
 }
 
 /**

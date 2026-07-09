@@ -10,7 +10,7 @@ import { createModel, type ProviderKey } from "./model";
 
 interface AIBaseParams {
   /** System prompt */
-  system: string;
+  instructions: string;
   /** User prompt — string or message array */
   prompt: string | ModelMessage[];
   /** Pre-created model instance. Takes precedence over modelId/providerKey. */
@@ -63,7 +63,7 @@ function resolveModel(params: AIBaseParams): LanguageModel {
 export async function aiGenerateText(params: AIGenerateTextParams): Promise<AIGenerateTextResult> {
   const result = await generateText({
     model: resolveModel(params),
-    instructions: params.system,
+    instructions: params.instructions,
     prompt: params.prompt,
     abortSignal: params.abortSignal,
   });
@@ -82,7 +82,7 @@ export async function aiGenerateText(params: AIGenerateTextParams): Promise<AIGe
 export async function aiGenerateStructured<T>(params: AIStructuredParams<T>): Promise<AIStructuredResult<T>> {
   const result = await generateText({
     model: resolveModel(params),
-    instructions: params.system,
+    instructions: params.instructions,
     prompt: params.prompt,
     output: Output.object({ schema: params.schema }),
     abortSignal: params.abortSignal,
@@ -103,7 +103,7 @@ export async function aiGenerateStructured<T>(params: AIStructuredParams<T>): Pr
 export function aiStreamText(params: AIGenerateTextParams) {
   return streamText({
     model: resolveModel(params),
-    instructions: params.system,
+    instructions: params.instructions,
     prompt: params.prompt,
     abortSignal: params.abortSignal,
   });
@@ -118,7 +118,7 @@ export function aiStreamText(params: AIGenerateTextParams) {
 export function aiStreamStructured<T>(params: AIStructuredParams<T>) {
   return streamText({
     model: resolveModel(params),
-    instructions: params.system,
+    instructions: params.instructions,
     prompt: params.prompt,
     output: Output.object({ schema: params.schema }),
     abortSignal: params.abortSignal,

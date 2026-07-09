@@ -122,9 +122,9 @@ packages/app/src/
 
 Project documentation (architecture guides, technical references) lives in the separate **`zapvol-marketing`** repo
 (co-located at `../zapvol-marketing`), under `src/content/docs/{lang}/{section}/`. The doc-authoring conventions —
-diagram tool choice (Mermaid for sequence diagrams, hand-SVG otherwise), flat-modern SVG standards, dark-mode SVG,
-the no-emoji rule, translation / bilingual / Chinese-punctuation rules, and frontmatter `description` openings — live
-in that repo's `.claude/rules/docs.md` and `.claude/rules/doc-prose.md`. When a code change is doc-visible, update the
+diagram tool choice (Mermaid for sequence diagrams, hand-SVG otherwise), flat-modern SVG standards, dark-mode SVG, the
+no-emoji rule, translation / bilingual / Chinese-punctuation rules, and frontmatter `description` openings — live in
+that repo's `.claude/rules/docs.md` and `.claude/rules/doc-prose.md`. When a code change is doc-visible, update the
 matching doc there (see the "Keep Code-Coupled Docs in Sync" rule above).
 
 ### README Conventions
@@ -221,7 +221,7 @@ Pick the verb by what the function actually does, not by what feels neutral:
 | Verb                                      | Use when the function …                                                                                                        | Project example                                                    |
 | ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------ |
 | `getX` / `findX` / `loadX`                | Reads a stored value — `getX` throws on miss, `findX` returns nullable, `loadX` emphasises remote / async IO                   | `agentService.get(idOrSlug)` (throws on miss)                      |
-| `buildX` / `composeX` / `assembleX`       | Constructs a new value by combining multiple sources (DB + tier defaults + registry) — the result is not stored                | `agentConfigService.buildAgentConfig()` · `promptBuilder.build()` |
+| `buildX` / `composeX` / `assembleX`       | Constructs a new value by combining multiple sources (DB + tier defaults + registry) — the result is not stored                | `agentConfigService.buildAgentConfig()` · `promptBuilder.build()`  |
 | `createX` / `tryCreateX` / `instantiateX` | Runs a factory and returns a fresh instance — symmetric with project's `createXxxService()` pattern; `tryCreate` when nullable | `createBuiltInSubagents()` · `toolRegistry.instantiateTools()`     |
 | `pickX` / `selectX` / `chooseX`           | Selects one (or a subset) from multiple candidates based on rules — fails open when no candidate fits                          | `pickScheduleFireTarget()` · `pickWakeTargets()`                   |
 | `extractX` / `unpackX`                    | Pulls a few fields out of a larger input — pure projection, not composition                                                    | `extractModelAndPrompt(request)`                                   |

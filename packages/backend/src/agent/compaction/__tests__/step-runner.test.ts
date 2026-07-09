@@ -1,12 +1,12 @@
 /**
  * compactStep (via createStepRunner.apply) — the in-loop orchestration that wraps the
- * shared `evictToBudget`. Covers the parts NOT exercised by evict-budget.test:
+ * shared `reduceToBudget`. Covers the parts NOT exercised by reduce-budget.test:
  *   - Phase 0 fast path (under trigger → raw, no conversion).
  *   - exhausted → escalate to the main loop as ContextLengthError.
  *   - reducible → swap/drop and return the re-projected messages, no throw.
  *   - apply() error policy: ContextLengthError propagates; any other error degrades to raw.
  *
- * Budget is driven purely by deps: with instructionsTokens/toolsTokens = 0,
+ * Budget is driven by per-turn sizes (ZERO_OVERHEAD here): with instructionsTokens/toolsTokens = 0,
  *   trigger = max(0, contextWindow − OUTPUT_RESERVED(8000) − buffer(5×8000=40000))
  *           = max(0, contextWindow − 48000).
  * So contextWindow 1_000_000 → trigger ~952k (fast path); 10_000 → trigger 0 (irreducible);
@@ -17,9 +17,10 @@ import type { ModelMessage } from "ai";
 import { describe, expect, it } from "vitest";
 
 import { ContextLengthError } from "../../errors";
+import { computeBudgetPolicy } from "../budget";
 import { createStepRunner } from "../step-runner";
-import type { ToolCompactor } from "../tool-compactor";
 import type { ToolPart } from "../tool/build-part";
+import type { ToolCompactor } from "../tool/tool-compactor";
 import type { CompactionDeps } from "../types";
 import { estimateTokens } from "../utils/messages";
 
@@ -33,9 +34,6 @@ function createDeps(contextWindow: number): CompactionDeps {
     },
     contextWindow,
     compactionModel: { id: "test-model", contextWindow: 200_000 },
-    instructionsTokens: 0,
-    toolsTokens: 0,
-    logger: { debug() {}, info() {}, warn() {}, error() {}, child() { return this; } },
   };
 }
 
@@ -44,7 +42,18 @@ function fakeCompactor(stored: Record<string, ToolPart> = {}, throwOnFind = fals
     compact: async () => null,
     findCompactedPart: async (id: string) => {
       if (throwOnFind) throw new Error("boom");
-      return stored[id] ?? null;
+      const payload = stored[id];
+      return payload
+        ? {
+            toolCallId: id,
+            toolName: "test_tool",
+            payload,
+            rawTokens: null,
+            compactedTokens: null,
+            offloadRef: null,
+            method: null,
+          }
+        : null;
     },
   };
 }
@@ -87,20 +96,26 @@ function toolConversation(toolCount: number, dataChars: number): ModelMessage[] 
   ] as unknown as ModelMessage[];
 }
 
+// The per-turn BudgetPolicy is now computed once upstream and injected. Zero overhead keeps
+// wEff = contextWindow − OUTPUT_RESERVED, matching the prior deps values.
+const ZERO_OVERHEAD = { instructionsTokens: 0, toolsTokens: 0 };
+const zeroPolicy = (contextWindow: number) => computeBudgetPolicy(createDeps(contextWindow), ZERO_OVERHEAD);
+
 describe("compactStep (createStepRunner.apply)", () => {
   it("Phase 0 fast path: under trigger → returns the same input unchanged", async () => {
     const input = [
       { role: "user", content: "hi" },
       { role: "assistant", content: "ok" },
     ] as ModelMessage[];
-    const runner = createStepRunner(createDeps(1_000_000), fakeCompactor());
+    const runner = createStepRunner(createDeps(1_000_000), fakeCompactor(), zeroPolicy(1_000_000));
     const res = await runner.apply(input);
     expect(res.messages).toBe(input);
+    expect(res.savedTokens).toBe(0);
   });
 
   it("exhausted (tiny window, nothing droppable) → throws ContextLengthError", async () => {
     const input = [{ role: "user", content: variedText("x", 120_000) }] as ModelMessage[];
-    const runner = createStepRunner(createDeps(10_000), fakeCompactor());
+    const runner = createStepRunner(createDeps(10_000), fakeCompactor(), zeroPolicy(10_000));
     await expect(runner.apply(input)).rejects.toBeInstanceOf(ContextLengthError);
   });
 
@@ -109,16 +124,18 @@ describe("compactStep (createStepRunner.apply)", () => {
     for (let i = 0; i < 8; i++) stored[`tc_${i}`] = compactedPart(`tc_${i}`);
     const input = toolConversation(8, 10_000);
     const before = estimateTokens(input);
-    const runner = createStepRunner(createDeps(58_000), fakeCompactor(stored));
+    const runner = createStepRunner(createDeps(58_000), fakeCompactor(stored), zeroPolicy(58_000));
 
     const res = await runner.apply(input);
     expect(estimateTokens(res.messages)).toBeLessThan(before);
+    expect(res.savedTokens).toBeGreaterThan(0);
   });
 
   it("apply() degrades a non-ContextLengthError to raw input", async () => {
     const input = toolConversation(8, 10_000);
-    const runner = createStepRunner(createDeps(10_000), fakeCompactor({}, /* throwOnFind */ true));
+    const runner = createStepRunner(createDeps(10_000), fakeCompactor({}, /* throwOnFind */ true), zeroPolicy(10_000));
     const res = await runner.apply(input);
     expect(res.messages).toBe(input);
+    expect(res.savedTokens).toBe(0);
   });
 });

@@ -371,7 +371,7 @@ export function createTaskRepository(db: Database): TaskRepository {
             userId,
             messageId,
             agentType: exec.def.type,
-            modelId: exec.def.modelId,
+            modelId: exec.def.model.id,
             toolCallId: exec.toolCallId,
             description: exec.description,
             instructions: exec.def.instructions ?? null,

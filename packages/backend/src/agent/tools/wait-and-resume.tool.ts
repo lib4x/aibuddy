@@ -15,16 +15,15 @@
  *   - One-shot by design (`runsRemaining=1`); call again on next wake to keep
  *     waiting. Avoids accidentally creating recurring loops.
  *
- * Disabled (returns {}) if the per-request `context.toolDeps.waitAndResume` closure was
+ * Disabled (returns {}) if the injected `deps.waitAndResume` closure was
  * not wired (no schedule subsystem on this transport, e.g. extension routes).
  */
 
-import { tool, zodSchema } from "ai";
+import { tool, zodSchema, type ToolSet } from "ai";
 
 import { waitAndResumeInputSchema } from "@zapvol/common";
 
-import type { ZapvolContext } from "../context";
-import type { ServerToolConfig } from "./types";
+import type { ServerToolConfig, ToolBuildDeps } from "./types";
 
 const WAIT_AND_RESUME_INSTRUCTIONS = `
 wait_and_resume — Pause this task for a delay, then automatically resume.
@@ -53,13 +52,13 @@ Failure modes you should know:
 
 export const waitAndResumeServerConfig: ServerToolConfig = {
   name: "wait_and_resume",
-  prompt: async (context: ZapvolContext) => {
-    if (!context.toolDeps.waitAndResume) return "";
+  instructions: async (deps: ToolBuildDeps) => {
+    if (!deps.waitAndResume) return "";
     return WAIT_AND_RESUME_INSTRUCTIONS;
   },
-  createTools: async (context: ZapvolContext) => {
-    if (!context.toolDeps.waitAndResume) return {};
-    const waitAndResume = context.toolDeps.waitAndResume;
+  createTools: async (deps: ToolBuildDeps): Promise<ToolSet> => {
+    if (!deps.waitAndResume) return {};
+    const waitAndResume = deps.waitAndResume;
 
     return {
       wait_and_resume: tool({

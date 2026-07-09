@@ -1,36 +1,35 @@
 /**
- * Transcript serialization + summary-block extraction — shared compaction utils.
+ * Transcript 序列化 + summary 块抽取 —— 共享的 compaction utils。
  *
- * Relocated from the (removed) v2 engine; used by the rolling summarization to (a) render
- * a turn into a plain-text transcript for the summary LLM, and (b) pull the
- * `<summary>` block out of the model's `<analysis>`/`<summary>` response.
+ * 从（已移除的）v2 引擎迁来；供 rolling summarization 用来 (a) 把一个 turn 渲染成
+ * 供 summary LLM 用的纯文本 transcript，以及 (b) 从模型的 `<analysis>`/`<summary>`
+ * 响应中抽出 `<summary>` 块。
  */
 
 import { isToolUIPart } from "ai";
 
-import type { ZapvolMessagePart, ZapvolUIMessage } from "@zapvol/common";
+import type { AppMessagePart, AppUIMessage } from "@zapvol/common";
 
 import { stringifyValue } from "./text";
 
-// Tool I/O caps for the summarization transcript. The summarize needs the gist of a tool
-// call (what ran + the essential result), not its full bytes — and the raw
-// stays recoverable via view_turn. Capping the bulky tool phase here bounds the
-// summarize INPUT (the other half of the Σ-cap, alongside the prev-summary budget),
-// so a turn with huge tool outputs can't blow the compaction model's window.
+// summarization transcript 的工具 I/O 上限。summarize 只需一次工具调用的要点
+//（跑了什么 + 关键结果），而非其完整字节 —— raw 仍可经 view_turn 回取。在此对臃肿的
+// 工具阶段设上限，为 summarize INPUT 定界（Σ-cap 的另一半，与 prev-summary budget 并列），
+// 使一个含巨量工具输出的 turn 不会撑爆 compaction 模型的窗口。
 const MAX_TOOL_OUTPUT_CHARS = 4000;
 const MAX_TOOL_INPUT_CHARS = 2000;
 
-/** Head-truncate `s` to `max` chars with a recovery marker. Shared by the summarize transcript
- *  rendering and v3's per-part summarizer input. */
+/** 将 `s` 前缀截断到 `max` 字符并带 recovery marker。供 summarize transcript 渲染
+ *  与 v3 的 per-part summarizer 输入共享。 */
 export function cap(s: string, max: number): string {
   return s.length <= max ? s : `${s.slice(0, max)}…[truncated ${s.length - max} chars; view_turn to recover]`;
 }
 
 /**
- * Pull out the `<summary>` block, discarding the `<analysis>` scratchpad.
+ * 抽出 `<summary>` 块，丢弃 `<analysis>` scratchpad。
  *
- * Graceful degradation: with no `<summary>` tag, strip any `<analysis>` block and
- * return the rest (so we still get the model's text rather than empty).
+ * 优雅降级：若无 `<summary>` 标签，则剥掉任何 `<analysis>` 块并返回其余部分
+ *（这样仍能拿到模型文本而非空）。
  */
 export function extractSummaryBlock(text: string): string {
   const match = text.match(/<summary>([\s\S]*?)<\/summary>/i);
@@ -40,13 +39,12 @@ export function extractSummaryBlock(text: string): string {
 }
 
 /**
- * Serialize messages into a plain-text transcript for the summary call.
- * Text parts render as-is; tool parts render as `[tool NAME] input → output`
- * (micro-compacted outputs show their placeholder — the summarizer should not
- * re-expand cleared bulk). reasoning / data / file / step parts are dropped as
- * process noise.
+ * 将 messages 序列化为供 summary 调用用的纯文本 transcript。
+ * 文本 part 原样渲染；工具 part 渲染为 `[tool NAME] input → output`
+ *（被 micro-compact 的输出显示其占位符 —— summarizer 不应重新展开已清空的大块内容）。
+ * reasoning / data / file / step part 作为过程噪声丢弃。
  */
-export function formatTranscript(messages: readonly ZapvolUIMessage[]): string {
+export function formatTranscript(messages: readonly AppUIMessage[]): string {
   const lines: string[] = [];
   for (const msg of messages) {
     const role = msg.role.toUpperCase();
@@ -58,7 +56,7 @@ export function formatTranscript(messages: readonly ZapvolUIMessage[]): string {
   return lines.join("\n");
 }
 
-function renderPart(part: ZapvolMessagePart): string | null {
+function renderPart(part: AppMessagePart): string | null {
   const type = (part as { type?: unknown }).type;
 
   if (type === "text") {

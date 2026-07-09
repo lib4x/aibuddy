@@ -132,7 +132,7 @@ const EXA_PEOPLE_SEARCH_DESCRIPTION = `Search for people using Exa's index of 1B
 
 export const exaPeopleSearchServerConfig: ServerToolConfig<typeof searchPeopleInputSchema, SearchPeopleOutput> = {
   ...exaPeopleSearchBaseConfig,
-  prompt: async () => EXA_PEOPLE_SEARCH_INSTRUCTIONS,
+  instructions: async () => EXA_PEOPLE_SEARCH_INSTRUCTIONS,
   createTools: async () => ({
     [exaPeopleSearchBaseConfig.name]: tool({
       description: EXA_PEOPLE_SEARCH_DESCRIPTION,
@@ -152,7 +152,7 @@ export const exaPeopleSearchServerConfig: ServerToolConfig<typeof searchPeopleIn
       },
     }),
   }),
-  compact: (_toolName, input, output) => ({
+  compact: ({ input, output }) => ({
     output: {
       query: input.query,
       resultCount: output.results?.length ?? 0,
@@ -183,7 +183,7 @@ const EXA_COMPANY_SEARCH_DESCRIPTION = `Search for companies using Exa's index o
 export const exaCompanySearchServerConfig: ServerToolConfig<typeof searchCompaniesInputSchema, SearchCompaniesOutput> =
   {
     ...exaCompanySearchBaseConfig,
-    prompt: async () => EXA_COMPANY_SEARCH_INSTRUCTIONS,
+    instructions: async () => EXA_COMPANY_SEARCH_INSTRUCTIONS,
     createTools: async () => ({
       [exaCompanySearchBaseConfig.name]: tool({
         description: EXA_COMPANY_SEARCH_DESCRIPTION,
@@ -201,7 +201,7 @@ export const exaCompanySearchServerConfig: ServerToolConfig<typeof searchCompani
         },
       }),
     }),
-    compact: (_toolName, input, output) => ({
+    compact: ({ input, output }) => ({
       output: {
         query: input.query,
         resultCount: output.results?.length ?? 0,

@@ -30,7 +30,7 @@ const CONFIRM_TOOL_DESCRIPTION = `Request explicit user confirmation before exec
  */
 export const confirmServerConfig: ServerToolConfig<typeof confirmInputSchema, ConfirmOutput> = {
   ...confirmBaseConfig,
-  prompt: async () => CONFIRM_TOOL_INSTRUCTIONS,
+  instructions: async () => CONFIRM_TOOL_INSTRUCTIONS,
   createTools: async () => ({
     [confirmBaseConfig.name]: tool({
       description: CONFIRM_TOOL_DESCRIPTION,

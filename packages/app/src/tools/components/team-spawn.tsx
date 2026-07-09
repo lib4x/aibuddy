@@ -198,7 +198,7 @@ export function TeamCreateInline({ part }: ToolComponentProps<TeamCreateOutput>)
   const output = part.output;
   const teamId = output?.teamId;
   const toolCallId = part.toolCallId;
-  const { isPending } = getToolStatus(part.state);
+  const { isPending } = getToolStatus(part);
 
   const { selectMember } = useTeamActions();
   const { setActiveToolCallId } = useToolActions();

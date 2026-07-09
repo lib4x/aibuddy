@@ -13,12 +13,13 @@
  * chunks, so the renderer receives them through the same `agent:chunk` channel.
  */
 
-import { createUIMessageStream, createUIMessageStreamResponse, type UIMessageStreamWriter } from "ai";
+import { createUIMessageStream, createUIMessageStreamResponse } from "ai";
 import { ipcMain, type BrowserWindow } from "electron";
 
-import type { ReasoningEffort, ReceivedMessageInput, ZapvolMessage } from "@zapvol/common";
+import type { AppMessage, AppUIMessage, ReasoningEffort, ReceivedMessageInput } from "@zapvol/common";
 import {
   AgentStateKey,
+  asUIMessages,
   DataPartEvent,
   extractContentForTitle,
   isReasoningEffort,
@@ -28,41 +29,41 @@ import {
 import {
   addBaselineReminder,
   applyContextWorkspace,
-  createAgentContext,
+  buildCompactionDeps,
   createBrowserBridgeFromPool,
-  createCompactionDeps,
-  createCompactionEngine,
-  createCompactionModelFactory,
   createInlineJobQueue,
+  createRuntimeContext,
   createSandbox,
   createUserMemoryService,
   describeContextLength,
   describeError,
   extractMemories,
+  finalizeTurnCompaction,
   initToolRegistry,
   injectUserSkills,
   isContextLengthError,
   runAgentLoop,
   toAgentUIMessageStream,
-  type AgentConfigService,
+  toStreamWriter,
+  type AgentRuntimeService,
   type ApiKeyService,
   type BrowserBridgePool,
   type CompactionDeps,
   type JobQueue,
   type KanbanService,
   type Logger,
+  type RuntimeContext,
   type StepUsageData,
   type StreamWriter,
   type TaskService,
   type TitleService,
-  type ZapvolContext,
 } from "@zapvol/backend";
 
 import type { DesktopDatabase } from "../db";
 import { createTaskCompactionLogRepository } from "../repositories/task-compaction-log-repository";
 import { createTaskCompactionRepository } from "../repositories/task-compaction-repository";
-import { createTaskToolCompactionRepository } from "../repositories/task-tool-compaction-repository";
 import { createTaskCompactionSnapshotRepository } from "../repositories/task-compaction-snapshot-repository";
+import { createTaskToolCompactionRepository } from "../repositories/task-tool-compaction-repository";
 
 const LOCAL_USER = "local-user";
 
@@ -74,21 +75,6 @@ function ensureToolsRegistered() {
   if (toolsRegistered) return;
   initToolRegistry();
   toolsRegistered = true;
-}
-
-/**
- * Adapt UIMessageStreamWriter to StreamWriter interface.
- *
- * Data-part events are encoded into the SSE stream so the renderer
- * receives them through the existing `agent:chunk` IPC channel —
- * no extra IPC channel needed.
- */
-function toStreamWriter(writer: UIMessageStreamWriter): StreamWriter {
-  return {
-    write(event) {
-      writer.write(event);
-    },
-  };
 }
 
 /**
@@ -131,7 +117,7 @@ export function registerAgentHandlers(
   taskService: TaskService,
   titleService: TitleService,
   apiKeyService: ApiKeyService,
-  agentConfigService: AgentConfigService,
+  agentRuntimeService: AgentRuntimeService,
   browserBridgePool: BrowserBridgePool,
   kanbanService: KanbanService,
   log: Logger,
@@ -139,11 +125,13 @@ export function registerAgentHandlers(
   db: DesktopDatabase,
 ) {
   // compaction repos — constructed once per handler registration.
-  // Consumed by createCompactionDeps below.
+  // Consumed by the compaction engine below.
   const compactionRepo = createTaskCompactionRepository(db);
   const compactionJobRepo = createTaskCompactionLogRepository(db);
   const toolCompactionRepo = createTaskToolCompactionRepository(db);
   const snapshotRepo = createTaskCompactionSnapshotRepository(db);
+  // Compaction repos are injected at the engine layer (not into buildCompactionDeps).
+  const compactionRepos = { compactionRepo, compactionJobRepo, toolCompactionRepo, snapshotRepo };
   const jobQueue: JobQueue = createInlineJobQueue(log);
   ensureToolsRegistered();
 
@@ -180,11 +168,11 @@ export function registerAgentHandlers(
         const sandbox = createSandbox({ id: taskId });
         let stepUsagesRef: StepUsageData[] = [];
         let compactionDeps: CompactionDeps | undefined;
-        let contextRef: ZapvolContext | undefined;
+        let contextRef: RuntimeContext | undefined;
         // 4. Resolve agent config — model is bound to the task (slug + provider),
         // captured at create and immutable. Resolve from the task, NOT per-message
         // metadata, so it can't change across turns (same as server orchestrator).
-        // Null (legacy task) falls back to the tier default in buildAgentConfig.
+        // Null (legacy task) falls back to the tier default in buildRuntimeConfig.
         const modelSlug = taskDetail.modelSlug ?? undefined;
         const modelProvider = taskDetail.modelProvider ?? undefined;
         // Approval mode is task-bound too (captured at create, immutable) — the
@@ -205,7 +193,7 @@ export function registerAgentHandlers(
         // Memory service: per-user persistent (fs-backed) store owned internally.
         const memoryService = createUserMemoryService({ userId: LOCAL_USER, log });
         const [agentConfig] = await Promise.all([
-          agentConfigService.buildAgentConfig(
+          agentRuntimeService.buildRuntimeConfig(
             LOCAL_USER,
             desktopTier,
             modelSlug,
@@ -217,32 +205,30 @@ export function registerAgentHandlers(
           sandbox.ensureReady(),
         ]);
 
-        // Compaction credential is decided in buildAgentConfig (BYOK → main model's key;
-        // platform → gateway). Reuse it here for the session compaction deps.
-        const compactionUserKeys = agentConfig.compactionUserKeys;
-
         const memoryIndex = await memoryService.loadIndex();
 
         // 5. createUIMessageStream — same pattern as server
-        const uiStream = createUIMessageStream<ZapvolMessage>({
-          originalMessages: uiMessages as ZapvolMessage[],
+        const uiStream = createUIMessageStream<AppUIMessage>({
+          originalMessages: asUIMessages(uiMessages),
           generateId: () => assistantMessageId,
 
           execute: async ({ writer }) => {
             // Wrap UIMessageStreamWriter → StreamWriter once; reuse for context + title emitter
             const streamWriter = toStreamWriter(writer);
-            const context = createAgentContext({
+            const context = createRuntimeContext({
               taskId,
               userId: LOCAL_USER,
               sandbox,
               writer: streamWriter,
-              toolDeps: {
-                memoryService,
-                browserBridge: createBrowserBridgeFromPool(browserBridgePool, LOCAL_USER),
-                kanbanService,
-              },
             });
             contextRef = context;
+            // Injected tool-build services — passed to runAgentLoop (construction-time), not on the runtime
+            // context. The turn-end memory job below uses the closure-scoped `memoryService` directly.
+            const toolServices = {
+              memoryService,
+              browserBridge: createBrowserBridgeFromPool(browserBridgePool, LOCAL_USER),
+              kanbanService,
+            };
             // Transient — same reasoning as task-orchestrator.ts: no client consumer,
             // and persisting it materializes an empty assistant bubble that pushes
             // the thinking indicator's position around. See server-side comment for details.
@@ -258,33 +244,16 @@ export function registerAgentHandlers(
 
             applyContextWorkspace(context, sandbox);
 
-            // Build compaction deps
-            compactionDeps = createCompactionDeps({
-              taskId,
-              sandbox,
-              // Task-bound engine (captured at create, immutable). MUST match the read
-              // path (agent-loop's createCompactionDeps) — otherwise a v3 task reads with
-              // the v3 engine but summarizes with rolling, corrupting context. See
-              // compaction/engine.ts.
-              compactionEngine,
-              createModel: createCompactionModelFactory({ userKeys: compactionUserKeys }),
-              contextWindow: agentConfig.contextWindow,
-              userId: compactionUserKeys ? LOCAL_USER : undefined,
-              compactionModel: agentConfig.compactionModel,
-              logger: log,
-              // compaction repos.
-              compactionRepo,
-              compactionJobRepo,
-              toolCompactionRepo,
-              snapshotRepo,
-            });
+            // Compaction repos — 经 runAgentLoop 的 params 注入(不挂 context)。view_turn 的 compactionRepo
+            // 走构造期注入;compactionJobRepo 是 engine-only,在 finalize 的 compactionRepos。desktop 无
+            // taskBudgetRepo(budget 快照 server-only)。
+            const loopCompactionRepos = { compactionRepo, toolCompactionRepo, snapshotRepo };
 
-            // view_turn tool reads from compactionRepo via toolDeps; agent-loop also
-            // pulls the repos off context.toolDeps to build its in-loop compactionDeps
-            // (buildTurnInput decision context + the tool-compaction / v3 snapshot stores).
-            context.toolDeps.compactionRepo = compactionRepo;
-            context.toolDeps.toolCompactionRepo = toolCompactionRepo;
-            context.toolDeps.snapshotRepo = snapshotRepo;
+            // Engine-agnostic core only (repos supplied to createCompactionEngine at finalize).
+            // Shared with agent-loop's in-loop compactionDeps via buildCompactionDeps — same
+            // (config, context) → identical deps, so the turn-end fold and the in-loop step
+            // compactor can't drift on engine kind / model / BYOK credential. See its doc.
+            compactionDeps = buildCompactionDeps(agentConfig, context);
 
             // Build agent stream and merge into writer
             context.writeTransient(DataPartEvent.AGENT_STATE, {
@@ -295,20 +264,21 @@ export function registerAgentHandlers(
             // User-explicit skill activation (`/skill-name` protocol) —— validate names,
             // produce directive reminder; model loads each via view_skill progressively.
             const injectedMessages = await injectUserSkills({
-              messages: uiMessages as ZapvolMessage[],
+              messages: uiMessages as AppMessage[],
               context,
-              log,
+              toolKeys: agentConfig.toolKeys,
             });
 
             const runResult = await runAgentLoop({
               context,
               config: agentConfig,
-              logger: log,
               input: {
                 messages: injectedMessages,
                 memory: memoryIndex || undefined,
               },
               control: { abortSignal: abortController.signal },
+              compactionRepos: loopCompactionRepos,
+              toolServices,
             });
             stepUsagesRef = runResult.stepUsages;
 
@@ -320,10 +290,10 @@ export function registerAgentHandlers(
 
             const uiStream = toAgentUIMessageStream(runResult.agentStream, {
               context,
-              modelId: agentConfig.modelId,
+              modelId: agentConfig.model.id,
               assistantMessageId,
               createdAt: streamStartedAt,
-              messages: uiMessages as ZapvolMessage[],
+              messages: uiMessages as AppMessage[],
             });
             writer.merge(uiStream);
           },
@@ -337,7 +307,7 @@ export function registerAgentHandlers(
                 return;
               }
 
-              const assistantMessage = lastMessage as ZapvolMessage;
+              const assistantMessage = lastMessage as AppMessage;
 
               // 优雅 abort 下在途工具停在 input-available 的孤儿 part —— 收尾成终态,否则前端永久
               // shimmer。判定与 finalizeTurn 的中断判定同源(signal.aborted || isAborted)。镜像 server。
@@ -358,17 +328,19 @@ export function registerAgentHandlers(
               // logged + dropped). The summarize writes task_compaction; it NEVER writes
               // task_message. No compactionRepo → finalizeTurn no-ops. Mirrors the server.
               if (compactionDeps) {
-                await createCompactionEngine(compactionDeps)
-                  .finalizeTurn({
+                await finalizeTurnCompaction({
+                  deps: compactionDeps,
+                  repos: compactionRepos,
+                  ctx: {
                     assistantId: assistantMessage.id,
-                    modelId: agentConfig.modelId,
                     jobQueue,
-                  })
-                  .catch((err) => log.error("compaction.finalize_turn_failed", { taskId, err }));
+                    finalUsage: stepUsagesRef.at(-1)?.usage, // v3 跨 turn 真实锚(消息已落库)
+                  },
+                }).catch((err) => log.error("compaction.finalize_turn_failed", { taskId, err }));
               }
 
               // Save execution records (token usage + subagent)
-              const subagentExecs = contextRef?.subagentExecutions ?? [];
+              const subagentExecs = contextRef?.subagentRecords ?? [];
               await taskService.saveExecutionRecords(
                 taskId,
                 LOCAL_USER,
@@ -377,10 +349,11 @@ export function registerAgentHandlers(
                 subagentExecs,
               );
 
-              // Memory extraction (background)
-              if (contextRef?.toolDeps.memoryService && compactionDeps) {
+              // Memory extraction (background) — uses the closure-scoped memoryService (rehomed off
+              // the runtime context, which no longer carries injected services).
+              if (memoryService && compactionDeps) {
                 jobQueue.enqueue(
-                  "memory.extract",
+                  "memory.extraction",
                   {
                     taskId,
                     userId: LOCAL_USER,
@@ -389,8 +362,8 @@ export function registerAgentHandlers(
                   },
                   () =>
                     extractMemories({
-                      messages: messages as ZapvolMessage[],
-                      memoryService: contextRef!.toolDeps.memoryService!,
+                      messages: messages as AppMessage[],
+                      memoryService,
                       createModel: compactionDeps!.createModel,
                       compactionModelId: compactionDeps!.compactionModel.id,
                       log,

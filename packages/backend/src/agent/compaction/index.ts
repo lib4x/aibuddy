@@ -25,6 +25,10 @@
 export { createCompactionEngine } from "./engine";
 export type { CompactionEngine, StepCompactor } from "./engine";
 
+// turn 末收尾 —— 从引擎脱出的按 kind 分派独立函数(caller 在消息落库后直接调)。
+export { finalizeTurnCompaction } from "./finalize";
+export type { FinalizeTurnCompactionParams, TurnEndContext } from "./finalize";
+
 // 生产 A/B 分桶 —— 任务创建时选 engine(创建路径调用,选定值落 task.compaction_engine)。
 export { pickCompactionEngine } from "./assign-engine";
 export type { PickCompactionEngineOptions } from "./assign-engine";
@@ -38,8 +42,8 @@ export { pickReadAnchor, countKeptRawTurns } from "./v1/read-window";
 export { createStepRunner } from "./step-runner";
 
 // Tool 压缩 store 工厂 + onToolExecutionEnd 钩子(引擎无关,agent-loop 直接构造)
-export { createToolCompactor, createOnToolExecutionEnd } from "./tool-compactor";
-export type { ToolCompactor } from "./tool-compactor";
+export { createToolCompactor, createOnToolExecutionEnd } from "./tool/tool-compactor";
+export type { ToolCompactor } from "./tool/tool-compactor";
 
 // 工厂(共享:deps 契约,两个引擎的 caller 都用)
 export { createCompactionDeps } from "./types";
@@ -48,7 +52,7 @@ export { createCompactionDeps } from "./types";
 export { createSandboxToolDataStore } from "./data-store";
 
 // 类型(共享 deps 契约)
-export type { CompactionDeps, CompactionStorage, ToolDataStore, TurnInput } from "./types";
+export type { CompactionDeps, CompactionStorage, ToolDataStore, CompactionRepos } from "./types";
 
 // Token 计数
 export { estimateTokens } from "./utils/messages";

@@ -3,7 +3,7 @@
  *
  * agentLoop 每轮起手调用 `saveIfChanged`;实现负责"变了才写"(对比最新一条的预算输入),
  * 所以 loop 侧无需自己读后再比。只在服务端(PG)注入 —— 桌面端 / 隔离路径该字段为
- * undefined,快照写入被跳过(见 ZapvolContext.toolDeps.taskBudgetRepo)。
+ * undefined,快照写入被跳过(见 AgentLoopParams.compactionRepos.taskBudgetRepo)。
  *
  * 读路径不走本接口:admin-task-service 直接查 `task_budget` 表取最新一条(server-only)。
  */

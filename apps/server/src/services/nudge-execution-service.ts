@@ -161,7 +161,7 @@ export function createNudgeExecutionService(deps: NudgeExecutionDeps, opts: Nudg
     try {
       const result = await aiGenerateStructured({
         modelId: nudgeAgent.modelId,
-        system: systemPrompt,
+        instructions: systemPrompt,
         prompt: userPrompt,
         schema: nudgeVerdictSchema,
       });

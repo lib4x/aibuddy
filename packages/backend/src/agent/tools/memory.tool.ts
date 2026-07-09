@@ -7,24 +7,23 @@
  * If memoryService is not available on context, both tools and prompt are omitted.
  */
 
-import { tool, zodSchema } from "ai";
+import { tool, zodSchema, type ToolSet } from "ai";
 
 import { recallMemorySchema, saveMemorySchema } from "@zapvol/common";
 
-import type { ZapvolContext } from "../context";
 import { MEMORY_TOOL_INSTRUCTIONS } from "../memory";
-import type { ServerToolConfig } from "./types";
+import type { ServerToolConfig, ToolBuildDeps } from "./types";
 
 export const memoryServerConfig: ServerToolConfig = {
   name: "memory",
 
-  prompt: async (context: ZapvolContext) => {
-    if (!context.toolDeps.memoryService) return "";
+  instructions: async (deps: ToolBuildDeps) => {
+    if (!deps.memoryService) return "";
     return MEMORY_TOOL_INSTRUCTIONS;
   },
 
-  createTools: async (context: ZapvolContext) => {
-    const memoryService = context.toolDeps.memoryService;
+  createTools: async (deps: ToolBuildDeps): Promise<ToolSet> => {
+    const memoryService = deps.memoryService;
     if (!memoryService) return {};
 
     const saveMemory = tool({
@@ -81,7 +80,7 @@ export const memoryServerConfig: ServerToolConfig = {
     return { save_memory: saveMemory, recall_memory: recallMemory };
   },
 
-  compact: (_toolName, _input, output) => {
+  compact: ({ output }) => {
     const o = output as Record<string, unknown>;
     if ("memories" in o) {
       const memories = o.memories as unknown[];

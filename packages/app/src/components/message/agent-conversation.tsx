@@ -5,7 +5,7 @@ import { ArrowDown } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { useStickToBottom } from "use-stick-to-bottom";
 
-import type { MessageData, ToolComponentProps, ZapvolMessage, ZapvolUIMessage } from "@zapvol/common";
+import type { MessageData, ToolComponentProps, AppMessage, AppUIMessage } from "@zapvol/common";
 
 import { ConversationEmptyState } from "@/components/ai-elements/conversation";
 import { ReleaseAutoScrollProvider } from "@/components/message/auto-scroll-control";
@@ -18,13 +18,13 @@ import { AgentThinkingIndicator } from "./agent-thinking-indicator";
 
 export interface AgentConversationProps {
   /** Live messages from useChat */
-  messages?: ZapvolMessage[];
+  messages?: AppMessage[];
   /** Historic messages from React Query (fallback) */
   legacyMessages?: MessageData[];
   /** Chat status from useChat */
   status?: ChatStatus;
   isLoading?: boolean;
-  addToolOutput?: ChatAddToolOutputFunction<ZapvolUIMessage>;
+  addToolOutput?: ChatAddToolOutputFunction<AppUIMessage>;
   addToolApprovalResponse?: ToolComponentProps["addToolApprovalResponse"];
   /** Current activity phase — drives in-conversation thinking indicators */
   activityPhase?: TaskActivityPhase;

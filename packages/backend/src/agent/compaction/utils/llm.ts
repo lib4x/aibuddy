@@ -5,13 +5,14 @@ import type { ZodType } from "zod";
 
 import type { FallbackTier } from "@zapvol/common";
 
+import { getLogger } from "../../../logger";
 import { aiGenerateStructured } from "../../ai";
 import type { CompactionDeps } from "../types";
 
 /**
- * Which model tier this helper can surface. Subset of `FallbackTier` in
- * `@zapvol/common` — no "heuristic" here; the heuristic tier is applied outside
- * this helper (the summarization's heuristic floor in `turn/summarize.ts`).
+ * 本 helper 可暴露的 model tier。是 `@zapvol/common` 中 `FallbackTier` 的子集 ——
+ * 此处没有 "heuristic"；heuristic tier 在本 helper 之外套用（summarization 在
+ * `turn/summarize.ts` 中的 heuristic 底线）。
  */
 export type LlmTier = Exclude<FallbackTier, "heuristic">;
 
@@ -48,7 +49,7 @@ export async function tryStructuredWithFallback<T>(
     validate?: (output: T) => boolean;
   },
 ): Promise<{ output: T; usage: LanguageModelUsage; tier: LlmTier } | null> {
-  const log = deps.logger.child({ module: args.logModule });
+  const log = getLogger(args.logModule);
   const models: { modelId: string; tier: LlmTier }[] = [];
   models.push({ modelId: deps.compactionModel.id, tier: "primary" });
   if (deps.compactionFallbackModelId) models.push({ modelId: deps.compactionFallbackModelId, tier: "fallback" });
@@ -57,7 +58,7 @@ export async function tryStructuredWithFallback<T>(
     try {
       const { output, usage } = await aiGenerateStructured({
         model: deps.createModel(modelId),
-        system: args.system,
+        instructions: args.system,
         prompt: args.prompt,
         schema: args.schema,
       });

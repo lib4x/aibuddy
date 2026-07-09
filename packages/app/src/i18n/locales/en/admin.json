@@ -30,7 +30,7 @@
       "action": "Upload",
       "title": "Upload system skill",
       "description": "Upload a .zip with SKILL.md. A skill with the same name will be replaced.",
-      "choose": "Click to choose a .zip file",
+      "choose": "Click or drag a .zip file here",
       "submit": "Upload",
       "cancel": "Cancel",
       "uploading": "Uploading…"
@@ -213,7 +213,7 @@
         "compactionsValue": "{{count}} · saved {{saved}}",
         "markOverhead": "fixed overhead",
         "markCompaction": "compaction",
-        "markStop": "resume",
+        "markStop": "target",
         "markReserve": "output reserve"
       },
       "tabs": {

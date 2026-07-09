@@ -18,7 +18,7 @@ import { TEAM_ROLE_LEAD, type TeamMember } from "@zapvol/common";
 import { TOOL_NAME_TEAM } from "@zapvol/common/ai/constants";
 import {
   buildMemberContext,
-  createAgentConfigService,
+  createAgentRuntimeService,
   createAgentService,
   createApiKeyService,
   createCreditService,
@@ -31,12 +31,12 @@ import {
   createTeamCoordinator,
   createTeamExecutionService,
   teamServicesRegistry,
-  type AgentConfigService,
+  type AgentRuntimeService,
   type CreditService,
   type KanbanService,
   type MemberWakeRuntime,
+  type RuntimeContext,
   type TeamCoordinator,
-  type ZapvolContext,
 } from "@zapvol/backend";
 
 import { injectCredentials } from "@/lib/inject-credentials";
@@ -67,7 +67,7 @@ const log = createLogger("team-wiring");
 
 /**
  * Build a MemberWakeRuntime — everything team-execution needs to re-spawn a
- * member stream without a parent ZapvolContext. Called when team-wake-bridge
+ * member stream without a parent RuntimeContext. Called when team-wake-bridge
  * routes a wake-worthy event to a member.
  *
  * Returns null when the team is no longer wake-able:
@@ -79,7 +79,7 @@ function buildWakeRuntimeFactory(deps: {
   db: Database;
   coordinator: TeamCoordinator;
   creditService: CreditService;
-  agentConfigService: AgentConfigService;
+  agentRuntimeService: AgentRuntimeService;
   kanbanService: KanbanService;
 }) {
   return async function buildWakeRuntime(teamId: string, member: TeamMember): Promise<MemberWakeRuntime | null> {
@@ -107,7 +107,7 @@ function buildWakeRuntimeFactory(deps: {
     // / agent edits made since spawn — by design: the team adapts to current
     // config. If the agentType no longer resolves, the wake is skipped.
     const tier = await deps.creditService.getUserTier(userId);
-    const subagentDefs = await deps.agentConfigService.buildSubagentDefs(userId, tier);
+    const subagentDefs = await deps.agentRuntimeService.buildSubagentDefs(userId, tier);
     const def = subagentDefs.find((d) => d.type === member.agentType);
     if (!def) {
       log.warn("wake_runtime.subagent_def_unavailable", {
@@ -128,7 +128,6 @@ function buildWakeRuntimeFactory(deps: {
       member,
       taskId,
       userId,
-      kanbanService: deps.kanbanService,
     });
 
     return { memberContext, def };
@@ -149,7 +148,7 @@ function ensureRegistered(db: Database): void {
     : createInMemoryTeamEventBus();
   log.info("bus.selected", { kind: redisClients ? "redis" : "in-memory" });
 
-  const coordinator = createTeamCoordinator(repo, bus, log);
+  const coordinator = createTeamCoordinator(repo, bus);
   const creditService = createCreditService(createCreditRepository(db));
 
   // Shared services for wake runtime — built once per process. Each is
@@ -159,7 +158,7 @@ function ensureRegistered(db: Database): void {
   const modelService = createModelService(createModelRepository(db), apiKeyService);
   const mcpService = createMcpService(createMcpRepository(db), createServerOAuthTokenRefresher(), injectCredentials);
   const agentService = createAgentService(createAgentRepository(db));
-  const agentConfigService = createAgentConfigService(
+  const agentRuntimeService = createAgentRuntimeService(
     modelService,
     agentService,
     createServerMcpToolProvider(mcpService),
@@ -170,14 +169,16 @@ function ensureRegistered(db: Database): void {
     db,
     coordinator,
     creditService,
-    agentConfigService,
+    agentRuntimeService,
     kanbanService,
   });
 
   const execution = createTeamExecutionService({
     coordinator,
     creditService,
-    log,
+    // 构造期注入 —— launchMember 的 parentContext 已收窄成 ToolContext(无 toolDeps),
+    // member 运行时的 kanbanService 从这里取,不再从父 context 读。
+    kanbanService,
     buildWakeRuntime,
     broadcastMemberPart: ({ convId, teamId, memberId, parts }) => {
       wsHub.broadcast(convId, { type: "team:member-part", teamId, memberId, parts });
@@ -187,7 +188,7 @@ function ensureRegistered(db: Database): void {
     // `member:<memberId>`，不会撞。
     wakeLocker: getWakeLocker(),
   });
-  teamServicesRegistry.register({ coordinator, execution, bus, log });
+  teamServicesRegistry.register({ coordinator, execution, bus });
   log.info("team.services.initialized");
 }
 
@@ -214,13 +215,13 @@ export function ensureTeamServicesRegistered(db: Database = dbInstance): void {
  * Member contexts (spawned from team/team-execution.ts) set their own
  * `ctx.team = { memberId, teamId }` directly — they don't call this.
  *
- * @param context - The Lead ZapvolContext to mark
+ * @param context - The Lead RuntimeContext to mark
  * @param toolKeys - The resolved tool config keys for this agent
  * @param db - Database instance for building team repository on first call
  * @param leadAgentId - The agent ID of the Lead in its host conversation
  */
 export function setupTeamForLead(
-  context: ZapvolContext,
+  context: RuntimeContext,
   toolKeys: readonly string[],
   db: Database,
   leadAgentId?: string,

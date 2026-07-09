@@ -2,7 +2,7 @@ import { useMemo } from "react";
 import { isToolUIPart } from "ai";
 
 import { extractToolName } from "@zapvol/common";
-import type { ToolEntry, ZapvolMessage, ZapvolToolPart } from "@zapvol/common";
+import type { ToolEntry, AppMessage, AppToolPart } from "@zapvol/common";
 
 import { clientToolConfigs } from "@/tools/client-tool-configs";
 
@@ -17,13 +17,13 @@ interface TaskMessagesResult {
    * 最后一条 assistant 消息中处于 input-available 状���的 hitl 工具 part，
    * 用于在输入框上方渲染审批面板。
    */
-  hitlToolPart: ZapvolToolPart | null;
+  hitlToolPart: AppToolPart | null;
 }
 
 // ─── 内部辅助类型 ─────────────────────────────────────────────
 
 /** 带 state 字段的宽松类型 */
-type ToolPartWithState = ZapvolToolPart & { state?: string };
+type ToolPartWithState = AppToolPart & { state?: string };
 
 // ─── 纯函数工具 ───────────────────────────────────────────────
 
@@ -31,7 +31,7 @@ type ToolPartWithState = ZapvolToolPart & { state?: string };
  * 从单条 assistant 消息的 parts 中提取 panel/modal 工具条目。
  */
 function extractToolEntries(
-  message: ZapvolMessage,
+  message: AppMessage,
   panelParts: ToolEntry[],
   modalParts: ToolEntry[],
   panelIndexById: Map<string, number>,
@@ -45,8 +45,8 @@ function extractToolEntries(
 
     if (config?.expand === "panel") {
       const idx = panelParts.length;
-      panelParts.push({ part: part as ZapvolToolPart, mid: message.id, index: idx });
-      panelIndexById.set((part as ZapvolToolPart).toolCallId, idx);
+      panelParts.push({ part: part as AppToolPart, mid: message.id, index: idx });
+      panelIndexById.set((part as AppToolPart).toolCallId, idx);
     }
   }
 }
@@ -59,13 +59,13 @@ function extractToolEntries(
  * - ask_user_question: 有 inputControl → headerSlot 显示表单
  * - confirm / draft_schedule: 无 inputControl → 表单在 chat 内 component 里
  */
-function extractHitlPart(message: ZapvolMessage): ZapvolToolPart | null {
+function extractHitlPart(message: AppMessage): AppToolPart | null {
   for (const part of message.parts) {
     if (!isToolUIPart(part)) continue;
     const toolName = extractToolName(part.type);
     const config = clientToolConfigs[toolName];
     if (config?.awaitsUser && (part as ToolPartWithState).state === "input-available") {
-      return part as ZapvolToolPart;
+      return part as AppToolPart;
     }
   }
   return null;
@@ -81,7 +81,7 @@ function extractHitlPart(message: ZapvolMessage): ZapvolToolPart | null {
  * - parts.length 增加 → 新 part 出现，key 变化
  * - 最后 tool part 的 state 变化 → 工具状态转变，key 变化
  */
-function buildStructureKey(messages: ZapvolMessage[], lastAssistantMsg: ZapvolMessage | null): string {
+function buildStructureKey(messages: AppMessage[], lastAssistantMsg: AppMessage | null): string {
   let partsLength = 0;
   let lastToolCallId = "";
   let lastToolState = "";
@@ -118,9 +118,9 @@ function buildStructureKey(messages: ZapvolMessage[], lastAssistantMsg: ZapvolMe
  *
  * 通过 structureKey + useMemo 实现 O(1) 流式跳过。
  */
-export function useTaskMessageParts(messages: ZapvolMessage[]): TaskMessagesResult {
+export function useTaskMessageParts(messages: AppMessage[]): TaskMessagesResult {
   // O(1) 找最后一条 assistant 消息
-  let lastAssistantMsg: ZapvolMessage | null = null;
+  let lastAssistantMsg: AppMessage | null = null;
   const last = messages[messages.length - 1];
   if (last?.role === "assistant") {
     lastAssistantMsg = last;

@@ -93,24 +93,33 @@ export interface WithDeadlineOptions {
 }
 
 /**
- * 组合 `withTimeout` + `withAbort` —— 给一个 promise 同时挂"自己的预算"和"上游 signal"。
+ * 组合 `withTimeout` + `withAbort` —— 给 promise 同时挂"自己的预算"和"上游 signal"。
  *
- * 推荐用法是 tool.execute 调外部 SDK / sandbox 时:
+ * 单 promise(tool.execute 调外部 SDK / sandbox):
  * ```ts
  * await withDeadline(getExa().search(q), { ms: 30_000, signal: abortSignal, label: "exa.people" });
  * ```
  *
- * 任一触发:
- *   - ms 到 → 抛 `Error("Timeout after Nms [label]")`(谁先到谁赢)
- *   - signal abort → 抛 `DOMException("Aborted", "AbortError")`
+ * promise 数组:等价 `Promise.all` + 一个**共享** deadline —— 全需 / fail-fast,返回 tuple:
+ * ```ts
+ * const [a, b] = await withDeadline([loadA(), loadB()], { ms: 30_000, signal });
+ * ```
+ * 注意与 `settleAll` 的区别:`settleAll` 是**每项各自超时 + 降级**(返回 `SafeResult[]`);
+ * 这里是**一个共享时钟 + 任一失败即整体抛**(返回值 tuple)。要 partial success 用 `settleAll`。
  *
- * 两者都不传:返回原 promise,无副作用(便于调用方在 options 由配置驱动时不必判空)。
- * 单一场景请直接走 `withTimeout` / `withAbort`,语义更明确。
- *
- * 实现是薄链式包装 —— 零额外 Promise 层,继承底层两个原子的清理保证。
+ * 任一触发:ms 到 → `Error("Timeout after Nms [label]")`;signal abort → `DOMException("Aborted","AbortError")`。
+ * 两者都不传:返回原 promise(数组则 `Promise.all` 后)无额外副作用。实现是薄链式包装,继承底层原子的清理保证。
  */
-export function withDeadline<T>(promise: Promise<T>, options: WithDeadlineOptions): Promise<T> {
-  let p = promise;
+export function withDeadline<T>(promise: Promise<T>, options: WithDeadlineOptions): Promise<T>;
+export function withDeadline<T extends readonly unknown[]>(
+  promises: readonly [...{ [K in keyof T]: Promise<T[K]> }],
+  options: WithDeadlineOptions,
+): Promise<T>;
+export function withDeadline(
+  input: Promise<unknown> | readonly Promise<unknown>[],
+  options: WithDeadlineOptions,
+): Promise<unknown> {
+  let p = Array.isArray(input) ? Promise.all(input) : (input as Promise<unknown>);
   if (options.ms != null && options.ms > 0) p = withTimeout(p, options.ms, options.label);
   if (options.signal) p = withAbort(p, options.signal);
   return p;

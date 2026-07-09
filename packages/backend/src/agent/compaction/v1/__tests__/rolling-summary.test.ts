@@ -14,23 +14,23 @@
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { ZapvolMessage } from "@zapvol/common";
+import type { AppMessage } from "@zapvol/common";
 
 import { aiGenerateText } from "../../../ai";
-import { summarizeTurn } from "../summarize";
 import type { CompactionDeps, Turn } from "../../types";
 import { extractSummaryBlock } from "../../utils/transcript";
+import { summarizeTurn } from "../summarize";
 
 vi.mock("../../../ai", () => ({ aiGenerateText: vi.fn() }));
 const mockedGenerate = vi.mocked(aiGenerateText);
 
 // ───────────────────────── helpers ─────────────────────────
 
-function userMsg(id: string, text: string): ZapvolMessage {
-  return { id, role: "user", parts: [{ type: "text", text }] } as unknown as ZapvolMessage;
+function userMsg(id: string, text: string): AppMessage {
+  return { id, role: "user", parts: [{ type: "text", text }] } as unknown as AppMessage;
 }
-function asstMsg(id: string, text = "reply"): ZapvolMessage {
-  return { id, role: "assistant", parts: [{ type: "text", text }] } as unknown as ZapvolMessage;
+function asstMsg(id: string, text = "reply"): AppMessage {
+  return { id, role: "assistant", parts: [{ type: "text", text }] } as unknown as AppMessage;
 }
 function turn(userText: string, asstText = "reply"): Turn {
   return {
@@ -47,7 +47,6 @@ function makeDeps(over: Partial<CompactionDeps> = {}): CompactionDeps {
     createModel: () => ({}) as never,
     contextWindow: 100_000,
     compactionModel: { id: "primary-model", contextWindow: 200_000 },
-    logger: { debug() {}, info() {}, warn() {}, error() {}, child() { return this; } },
     ...over,
   } as CompactionDeps;
 }
@@ -56,7 +55,8 @@ function makeDeps(over: Partial<CompactionDeps> = {}): CompactionDeps {
 
 describe("extractSummaryBlock", () => {
   it("pulls the <summary> block, trimmed, discarding <analysis>", () => {
-    const text = "<analysis>scratch — DISCARD me</analysis>\n<summary>\n## Facts\nrequest | x | reported | hi\n</summary>";
+    const text =
+      "<analysis>scratch — DISCARD me</analysis>\n<summary>\n## Facts\nrequest | x | reported | hi\n</summary>";
     const out = extractSummaryBlock(text);
     expect(out).toBe("## Facts\nrequest | x | reported | hi");
     expect(out).not.toContain("DISCARD");
@@ -80,10 +80,15 @@ describe("extractSummaryBlock", () => {
 describe("summarizeTurn — rolling fold + extraction", () => {
   // Block body — must NOT return mockReset()'s value (the mock fn), or vitest treats
   // it as a teardown and invokes the mock (argless) at cleanup.
-  beforeEach(() => { mockedGenerate.mockReset(); });
+  beforeEach(() => {
+    mockedGenerate.mockReset();
+  });
 
   it("CUMULATIVE INPUT: the prior summary reaches the LLM prompt verbatim", async () => {
-    mockedGenerate.mockResolvedValue({ text: "<summary>updated</summary>", usage: { inputTokens: 10, outputTokens: 5 } } as never);
+    mockedGenerate.mockResolvedValue({
+      text: "<summary>updated</summary>",
+      usage: { inputTokens: 10, outputTokens: 5 },
+    } as never);
     const prevPayload = {
       summary: "## Facts\nrequest | user-query | reported | PRIOR-ASK-SENTINEL\n## Current state\n- Goal: g",
       facts: [],
@@ -100,7 +105,10 @@ describe("summarizeTurn — rolling fold + extraction", () => {
   });
 
   it("first fold (prev=null): prompt marks the empty prior; extracted block becomes the payload", async () => {
-    mockedGenerate.mockResolvedValue({ text: "<summary>## Facts\nrequest | user-query | reported | FIRST</summary>", usage: { inputTokens: 10, outputTokens: 5 } } as never);
+    mockedGenerate.mockResolvedValue({
+      text: "<summary>## Facts\nrequest | user-query | reported | FIRST</summary>",
+      usage: { inputTokens: 10, outputTokens: 5 },
+    } as never);
 
     const res = await summarizeTurn({ deps: makeDeps(), assistantId: "a1", prevPayload: null, newTurn: turn("FIRST") });
 
@@ -110,12 +118,9 @@ describe("summarizeTurn — rolling fold + extraction", () => {
     expect(res.fallbackTier).toBe("primary");
   });
 
-
   it("HEURISTIC FLOOR: both tiers fail → carry the prior summary forward unchanged", async () => {
     // reject-once per tier (primary + fallback) — both caught inside tryLlmSummarize.
-    mockedGenerate
-      .mockRejectedValueOnce(new Error("model down"))
-      .mockRejectedValueOnce(new Error("model down"));
+    mockedGenerate.mockRejectedValueOnce(new Error("model down")).mockRejectedValueOnce(new Error("model down"));
     const prevPayload = { summary: "## Facts\nrequest | user-query | reported | KEEP-ME", facts: [] };
 
     const res = await summarizeTurn({
@@ -133,7 +138,10 @@ describe("summarizeTurn — rolling fold + extraction", () => {
   it("falls back to the secondary model when the primary throws", async () => {
     mockedGenerate
       .mockRejectedValueOnce(new Error("primary down"))
-      .mockResolvedValueOnce({ text: "<summary>from fallback</summary>", usage: { inputTokens: 10, outputTokens: 5 } } as never);
+      .mockResolvedValueOnce({
+        text: "<summary>from fallback</summary>",
+        usage: { inputTokens: 10, outputTokens: 5 },
+      } as never);
 
     const res = await summarizeTurn({
       deps: makeDeps({ compactionFallbackModelId: "fallback-model" }),

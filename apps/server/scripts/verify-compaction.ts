@@ -96,7 +96,9 @@ async function main(): Promise<void> {
     // before a fresh user message as a leak signal.
     const after = bySeq.get(b.seq + 2);
     if (after && after.role === "assistant") {
-      i2problems.push(`boundary@${b.seq}: assistant row at seq=${after.seq} trails the summary (possible verbatim-tail leak)`);
+      i2problems.push(
+        `boundary@${b.seq}: assistant row at seq=${after.seq} trails the summary (possible verbatim-tail leak)`,
+      );
     }
   }
   const i2 = i2problems.length === 0;
@@ -106,7 +108,11 @@ async function main(): Promise<void> {
   console.log(`  I2 boundary→summary, no tail:  ${i2 ? "PASS" : "FAIL"}`);
   for (const p of i2problems) console.log(`       - ${p}`);
   console.log(`\n  boundaries: ${boundaries.length}, messages: ${msgs.length}`);
-  console.log(i1 && i2 ? "\n✅ All invariants hold.\n" : "\n❌ Invariant(s) violated (expected for tasks compacted before the fix).\n");
+  console.log(
+    i1 && i2
+      ? "\n✅ All invariants hold.\n"
+      : "\n❌ Invariant(s) violated (expected for tasks compacted before the fix).\n",
+  );
 }
 
 main()

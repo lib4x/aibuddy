@@ -1,17 +1,15 @@
 import { Hono } from "hono";
 
 import { err, ok } from "@zapvol/common";
-import { createAttachmentService } from "@zapvol/backend";
 
 import { verifyJwt } from "@/lib/auth-jwt";
 import type { AppEnv } from "@/lib/types";
-import { db } from "@/db";
 import { uploadStaging } from "@/infra/upload-staging";
 import { requireAuth } from "@/middleware/auth";
-import { createUploadRepository } from "@/repositories/upload-repository";
+import { serverServices } from "@/service-registry";
 
 const app = new Hono<AppEnv>();
-const attachmentService = createAttachmentService(createUploadRepository(db), uploadStaging);
+const attachmentService = serverServices.attachment;
 
 // POST /api/attachments — stage a task/chat attachment (auth required).
 // Bytes go to the per-user staging dir; `seedUploadsIntoSandbox` materializes them

@@ -13,12 +13,13 @@
 
 import { describe, expect, it, vi } from "vitest";
 
-import type { RollingSummary, ZapvolMessage } from "@zapvol/common";
+import type { RollingSummary, AppMessage } from "@zapvol/common";
 
 import type { CompactionRepository } from "../../../../repositories/compaction-repository";
-import { countKeptRawTurns, pickReadAnchor } from "../read-window";
+import { computeBudgetPolicy } from "../../budget";
 import type { CompactionDeps } from "../../types";
 import { buildTurnInput } from "../build-turn-input";
+import { countKeptRawTurns, pickReadAnchor } from "../read-window";
 
 // Task Context is a head user-role message whose rendered content opens with the
 // `## Task Context` heading (see renderRollingSummary). Detect by that, not by role —
@@ -27,24 +28,24 @@ function hasTaskContext(msgs: { content: unknown }[]): boolean {
   return msgs.some((m) => typeof m.content === "string" && m.content.includes("## Task Context"));
 }
 
-function userMsg(id: string, text: string): ZapvolMessage {
-  return { id, role: "user", parts: [{ type: "text", text }] } as unknown as ZapvolMessage;
+function userMsg(id: string, text: string): AppMessage {
+  return { id, role: "user", parts: [{ type: "text", text }] } as unknown as AppMessage;
 }
-function assistantMsg(id: string, text: string): ZapvolMessage {
-  return { id, role: "assistant", parts: [{ type: "text", text }] } as unknown as ZapvolMessage;
+function assistantMsg(id: string, text: string): AppMessage {
+  return { id, role: "assistant", parts: [{ type: "text", text }] } as unknown as AppMessage;
 }
-function metaMsg(id: string): ZapvolMessage {
-  return { id, role: "meta", parts: [], metadata: { subtype: "compact_boundary" } } as unknown as ZapvolMessage;
+function metaMsg(id: string): AppMessage {
+  return { id, role: "meta", parts: [], metadata: { subtype: "compact_boundary" } } as unknown as AppMessage;
 }
 
 // Pad a turn past the read budget so the lagged anchor engages in integration
 // tests. The default test deps (100k window) → trigger=37000 → rawBudget≈9250
 // tokens; ~12k tokens per padded message guarantees each turn exceeds it.
 const FILLER = " lorem".repeat(8000); // ~48k chars ≈ 12k tokens
-function bigUserMsg(id: string, marker: string): ZapvolMessage {
+function bigUserMsg(id: string, marker: string): AppMessage {
   return userMsg(id, marker + FILLER);
 }
-function bigAssistantMsg(id: string, marker: string): ZapvolMessage {
+function bigAssistantMsg(id: string, marker: string): AppMessage {
   return assistantMsg(id, marker + FILLER);
 }
 
@@ -76,7 +77,7 @@ function createRepo(atOrBefore: RollingSummary | null): CompactionRepository {
   };
 }
 
-function createDeps(repo: CompactionRepository | undefined): CompactionDeps {
+function createDeps(): CompactionDeps {
   return {
     taskId: "test-task",
     storage: { read: async () => null, write: async () => {} },
@@ -86,18 +87,11 @@ function createDeps(repo: CompactionRepository | undefined): CompactionDeps {
     },
     contextWindow: 100_000,
     compactionModel: { id: "test-model", contextWindow: 200_000 },
-    logger: {
-      debug() {},
-      info() {},
-      warn() {},
-      error() {},
-      child() {
-        return this;
-      },
-    },
-    compactionRepo: repo,
   };
 }
+
+// Per-turn budget policy is now computed upstream and injected; tests share one over createDeps().
+const policy = computeBudgetPolicy(createDeps());
 
 describe("pickReadAnchor — count mode (no rawBudget)", () => {
   const opts = { keepRawTurns: 1 };
@@ -194,18 +188,23 @@ describe("countKeptRawTurns — shared selection core", () => {
 
 describe("buildTurnInput (rolling)", () => {
   it("no compactionRepo (isolated path) → no Task Context, all raw", async () => {
-    const result = await buildTurnInput([userMsg("u1", "hi")], createDeps(undefined));
-    expect(hasTaskContext(result.modelMessages)).toBe(false);
-    expect(result.modelMessages).toHaveLength(1);
+    const result = await buildTurnInput([userMsg("u1", "hi")], createDeps(), undefined, policy);
+    expect(hasTaskContext(result)).toBe(false);
+    expect(result).toHaveLength(1);
   });
 
   it("only 1 completed turn → no anchor, no repo call, all raw", async () => {
     const repo = createRepo(summaryRow("a1", "should-not-render"));
-    const result = await buildTurnInput([userMsg("u1", "first ask"), assistantMsg("a1", "reply")], createDeps(repo));
+    const result = await buildTurnInput(
+      [userMsg("u1", "first ask"), assistantMsg("a1", "reply")],
+      createDeps(),
+      repo,
+      policy,
+    );
     // Anchor null (keep the single completed turn raw) → repo not consulted.
     expect(repo.findSummaryAtOrBefore).not.toHaveBeenCalled();
-    expect(hasTaskContext(result.modelMessages)).toBe(false);
-    expect(result.modelMessages).toHaveLength(2);
+    expect(hasTaskContext(result)).toBe(false);
+    expect(result).toHaveLength(2);
   });
 
   // Turns are padded so they exceed rawBudget → the lagged anchor lands on a1.
@@ -219,11 +218,13 @@ describe("buildTurnInput (rolling)", () => {
         bigAssistantMsg("a2", "second reply"),
         userMsg("u3", "tail"),
       ],
-      createDeps(repo),
+      createDeps(),
+      repo,
+      policy,
     );
     expect(repo.findSummaryAtOrBefore).toHaveBeenCalledWith("test-task", "a1");
-    expect(hasTaskContext(result.modelMessages)).toBe(false);
-    expect(result.modelMessages).toHaveLength(5);
+    expect(hasTaskContext(result)).toBe(false);
+    expect(result).toHaveLength(5);
   });
 
   it("rolling summary present → Task Context user msg + raw window after the lagged anchor", async () => {
@@ -236,17 +237,19 @@ describe("buildTurnInput (rolling)", () => {
         bigAssistantMsg("a2", "second reply"), // most-recent turn → raw (kept by floor)
         userMsg("u3", "tail"),
       ],
-      createDeps(repo),
+      createDeps(),
+      repo,
+      policy,
     );
 
     // Lagged read: anchor is the 2nd-to-last assistant (a1), NOT the latest (a2).
     expect(repo.findSummaryAtOrBefore).toHaveBeenCalledWith("test-task", "a1");
 
-    expect(result.modelMessages[0].role).toBe("user");
-    expect(result.modelMessages[0].content).toContain("## Task Context");
-    expect(result.modelMessages[0].content).toContain("/src/x.ts");
+    expect(result[0].role).toBe("user");
+    expect(result[0].content).toContain("## Task Context");
+    expect(result[0].content).toContain("/src/x.ts");
 
-    const convo = result.modelMessages.slice(1);
+    const convo = result.slice(1);
     const texts = convo.map((m) => (typeof m.content === "string" ? m.content : JSON.stringify(m.content)));
     expect(texts.some((t) => t.includes("second ask"))).toBe(true);
     expect(texts.some((t) => t.includes("second reply"))).toBe(true); // most-recent turn stays raw
@@ -266,12 +269,14 @@ describe("buildTurnInput (rolling)", () => {
         bigAssistantMsg("a2", "reply two"),
         userMsg("u3", "tail"),
       ],
-      createDeps(repo),
+      createDeps(),
+      repo,
+      policy,
     );
     // Anchor absent in messages → window = all non-meta. The summary still renders.
-    expect(result.modelMessages[0].role).toBe("user");
-    expect(result.modelMessages[0].content).toContain("## Task Context");
-    const convo = result.modelMessages.slice(1); // drop the Task Context prefix
+    expect(result[0].role).toBe("user");
+    expect(result[0].content).toContain("## Task Context");
+    const convo = result.slice(1); // drop the Task Context prefix
     const texts = convo.map((m) => (typeof m.content === "string" ? m.content : JSON.stringify(m.content)));
     expect(texts.some((t) => t.includes("ask one"))).toBe(true);
     expect(texts.some((t) => t.includes("reply one"))).toBe(true);
@@ -282,14 +287,16 @@ describe("buildTurnInput (rolling)", () => {
     const repo = createRepo(null);
     const result = await buildTurnInput(
       [userMsg("u1", "ask"), assistantMsg("a1", "reply"), metaMsg("m1"), userMsg("u2", "next")],
-      createDeps(repo),
+      createDeps(),
+      repo,
+      policy,
     );
-    expect(result.modelMessages).toHaveLength(3);
-    expect(result.modelMessages.every((m) => m.role === "user" || m.role === "assistant")).toBe(true);
+    expect(result).toHaveLength(3);
+    expect(result.every((m) => m.role === "user" || m.role === "assistant")).toBe(true);
   });
 
-  it("TurnInput shape is just { modelMessages }", async () => {
-    const result = await buildTurnInput([userMsg("u1", "x")], createDeps(createRepo(null)));
-    expect(Object.keys(result)).toEqual(["modelMessages"]);
+  it("returns a bare ModelMessage[] (no wrapper)", async () => {
+    const result = await buildTurnInput([userMsg("u1", "x")], createDeps(), createRepo(null), policy);
+    expect(Array.isArray(result)).toBe(true);
   });
 });

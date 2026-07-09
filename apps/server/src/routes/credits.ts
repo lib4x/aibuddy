@@ -1,15 +1,13 @@
 import { Hono } from "hono";
 
 import { creditHistoryQuerySchema } from "@zapvol/common";
-import { createCreditService } from "@zapvol/backend";
 
 import { h } from "@/lib/h";
 import type { AppEnv } from "@/lib/types";
-import { db } from "@/db";
-import { createCreditRepository } from "@/repositories/credit-repository";
+import { serverServices } from "@/service-registry";
 
 const app = new Hono<AppEnv>();
-const creditService = createCreditService(createCreditRepository(db));
+const creditService = serverServices.credit;
 
 // GET /api/credits/balance
 app.get(

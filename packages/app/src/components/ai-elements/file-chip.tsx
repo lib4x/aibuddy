@@ -2,8 +2,8 @@
 
 import type { ReactNode } from "react";
 
-import { cn } from "@/lib/utils";
 import { fileBasename, fileTypeIcon, formatFileSize } from "@/lib/file-format";
+import { cn } from "@/lib/utils";
 
 export interface FileChipProps {
   /** 文件名或路径 —— 展示时取 basename */

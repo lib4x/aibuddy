@@ -197,7 +197,7 @@
       "action": "Upload",
       "title": "Upload skill",
       "description": "Upload a .zip archive containing SKILL.md and any reference files. Max 1 MB.",
-      "choose": "Click to choose a .zip file",
+      "choose": "Click or drag a .zip file here",
       "submit": "Upload",
       "cancel": "Cancel",
       "uploading": "Uploading…",

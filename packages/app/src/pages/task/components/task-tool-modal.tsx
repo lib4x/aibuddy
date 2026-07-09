@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 
-import type { ToolEntry, ZapvolMessage } from "@zapvol/common";
+import type { ToolEntry, AppMessage } from "@zapvol/common";
 import { extractToolName } from "@zapvol/common/ai/utils";
 
 import { ToolViewProvider } from "@/components/ai-elements/tool-view";
@@ -12,7 +12,7 @@ interface TaskToolModalProps {
   toolParts: ToolEntry[];
   toolIndexById: Map<string, number>;
   /** Full messages list, used for input-streaming to get latest part reference */
-  messages: ZapvolMessage[];
+  messages: AppMessage[];
   addToolOutput?: (params: unknown) => Promise<void>;
   addToolApprovalResponse?: (...args: unknown[]) => void;
 }

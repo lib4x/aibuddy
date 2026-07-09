@@ -2,7 +2,7 @@
  * Glue layer between the message stream and the skill subsystem.
  *
  * The skill module (`agent/skill/`) deliberately knows nothing about
- * `UIMessage` / `ZapvolMessagePart` — it just validates a list of skill names
+ * `UIMessage` / `AppMessagePart` — it just validates a list of skill names
  * and tells us which passed. This file is the one place where the two domains
  * meet: it parses the user's first message text, hands names to the validator,
  * strips the `/skill-name` tokens out of the visible prose, and patches a
@@ -26,24 +26,25 @@
  *   failure blocks, so prompt-cache survives across rounds.
  */
 
-import { parseSkillActivation, type ZapvolMessage, type ZapvolMessagePart } from "@zapvol/common";
+import { parseSkillActivation, type AppMessage, type AppMessagePart } from "@zapvol/common";
 
-import type { Logger } from "../logger";
-import { wrapTaskReminder, type ZapvolContext } from "./context";
+import { getLogger } from "../logger";
+import { wrapTaskReminder, type RuntimeContext } from "./context";
 import {
   defaultSkillScopes,
   skillRegistry,
   validateUserSkills,
   type UserActivationFailure,
-  type ValidateUserSkillsResult,
 } from "./skill";
+
+const log = getLogger("inject-user-skills");
 
 /**
  * Find the first user message and the index of its first text part.
  * Returns null when neither exists — the caller should treat that as "no
  * skill injection possible" and pass through messages unchanged.
  */
-function findFirstUserText(messages: ZapvolMessage[]): {
+function findFirstUserText(messages: AppMessage[]): {
   msgIndex: number;
   partIndex: number;
   text: string;
@@ -53,7 +54,7 @@ function findFirstUserText(messages: ZapvolMessage[]): {
   const msg = messages[msgIndex];
   const partIndex = msg.parts.findIndex((p) => p.type === "text");
   if (partIndex < 0) return null;
-  const part = msg.parts[partIndex] as Extract<ZapvolMessagePart, { type: "text" }>;
+  const part = msg.parts[partIndex] as Extract<AppMessagePart, { type: "text" }>;
   return { msgIndex, partIndex, text: part.text };
 }
 
@@ -63,16 +64,16 @@ function findFirstUserText(messages: ZapvolMessage[]): {
  * references to the originals stay valid.
  */
 function replaceTextPart(
-  messages: ZapvolMessage[],
+  messages: AppMessage[],
   msgIndex: number,
   partIndex: number,
   newText: string,
-): ZapvolMessage[] {
+): AppMessage[] {
   const msg = messages[msgIndex];
-  const part = msg.parts[partIndex] as Extract<ZapvolMessagePart, { type: "text" }>;
-  const newParts: ZapvolMessagePart[] = [...msg.parts];
+  const part = msg.parts[partIndex] as Extract<AppMessagePart, { type: "text" }>;
+  const newParts: AppMessagePart[] = [...msg.parts];
   newParts[partIndex] = { ...part, text: newText };
-  const newMsg: ZapvolMessage = { ...msg, parts: newParts };
+  const newMsg: AppMessage = { ...msg, parts: newParts };
   const newMessages = [...messages];
   newMessages[msgIndex] = newMsg;
   return newMessages;
@@ -121,24 +122,19 @@ function buildInjectedText(
 /**
  * Apply user-explicit skill activations to a `messages` array.
  *
- * Turn 1: parses the first user message, validates skill names (skills disabled /
- * not found / gate filter), patches the message text with a directive reminder.
- * `context.userSkillsCache` stores the validation result keyed by skill list.
- *
- * Turn 2+: the cached validation is reused — same byte-identical directive
- * text gets stitched into the same message position without re-running
- * `validateUserSkills`. Prompt cache hits.
+ * Parses the first user message, validates skill names (skills disabled / not found /
+ * gate filter), and patches the message text with a directive reminder.
  *
  * Emits a rollup `skill.user_activation_applied` log when activations or failures
  * fire, so callers don't repeat the same conditional log block.
  */
 export async function injectUserSkills(params: {
-  messages: ZapvolMessage[];
-  context: ZapvolContext;
-  log: Logger;
-}): Promise<ZapvolMessage[]> {
+  messages: AppMessage[];
+  context: RuntimeContext;
+  /** Effective tool keys — gate `/skill` activations by allowed tools (consistent with view_skill). */
+  toolKeys: readonly string[];
+}): Promise<AppMessage[]> {
   const { messages, context } = params;
-  const log = params.log.child({ module: "inject-user-skills" });
 
   const found = findFirstUserText(messages);
   if (!found) return messages;
@@ -166,23 +162,7 @@ export async function injectUserSkills(params: {
   const { skills, cleanText } = parseSkillActivation(found.text, { knownSkills });
   if (skills.length === 0) return messages;
 
-  // Cache key encodes the inputs to validation: skill name list + skills-disabled
-  // state. If either changes mid-task (admin removes a skill, user toggles the
-  // disable switch), the cached directive would be inconsistent with current
-  // state — invalidate and re-validate to keep the prompt truthful.
-  const cacheKey = `${skills.join(",")}|disabled=${Boolean(context.skillsDisabled)}`;
-
-  // Cached value is narrowed to `ValidateUserSkillsResult` —— context schema
-  // can't reference the narrow type without introducing a cycle (skill/ → context/ → skill/),
-  // so the schema uses a loose `code: string` shape and we narrow on read.
-  const cached = context.userSkillsCache as { key: string; value: ValidateUserSkillsResult } | undefined;
-  let validation: ValidateUserSkillsResult;
-  if (cached && cached.key === cacheKey) {
-    validation = cached.value;
-  } else {
-    validation = await validateUserSkills({ skills, context, log });
-    context.userSkillsCache = { key: cacheKey, value: validation };
-  }
+  const validation = await validateUserSkills({ skills, context, toolKeys: params.toolKeys, log });
 
   const { activated, failures } = validation;
   if (activated.length === 0 && failures.length === 0) {

@@ -57,7 +57,7 @@ import {
 } from "lucide-react";
 
 import { TOOL_CONFIG_METAS, TOOL_KEY_TO_NAMES } from "@zapvol/common";
-import type { ToolComponentProps, ToolDisplayMode, ZapvolToolPart } from "@zapvol/common";
+import type { AppToolPart, ToolComponentProps, ToolDisplayMode } from "@zapvol/common";
 
 import { cn, formatBytes, getToolStatus, humanDelay, truncate } from "@/lib/utils";
 import { buildVerbWithTarget } from "@/components/ai-elements/tool-compact-row";
@@ -107,7 +107,8 @@ export type ToolFamily =
   | "kanban"
   | "team"
   | "schedule"
-  | "browser";
+  | "browser"
+  | "compaction";
 
 /**
  * Click-to-expand semantics.
@@ -166,7 +167,7 @@ export interface ClientToolConfig {
   /** Marks HITL — surfaces inputControl in AgentInput.headerSlot. */
   awaitsUser?: boolean;
   /** Row mapper. Required when tier === "T1" / "T2" and no `component` is provided. */
-  toRow?: (part: ZapvolToolPart, ctx: ToolMapperContext) => ToolRowProps;
+  toRow?: (part: AppToolPart, ctx: ToolMapperContext) => ToolRowProps;
   /** Component-driven chat-side render. Used by T3 always; by T1/T2 when hooks are needed. */
   component?(props: ToolComponentProps): ReactElement | null;
   /**
@@ -357,7 +358,7 @@ export const clientToolConfigs: Record<string, ClientToolConfig> = {
     toRow: (part, { t }) => {
       const input = part.input as { query?: string } | undefined;
       const output = part.output as { tools?: Array<unknown> } | undefined;
-      const { isPending } = getToolStatus(part.state);
+      const { isPending } = getToolStatus(part);
       const count = output?.tools?.length;
 
       if (isPending && !input?.query) {
@@ -374,10 +375,13 @@ export const clientToolConfigs: Record<string, ClientToolConfig> = {
   },
 
   // ── Advanced ──
+  // reflect — 走 reasoning/search 展示语域(component-driven, tier T1):折叠成一行
+  // borderless 旁白「反思」,点击下钻展开完整思考(Streamdown)。反思是「过程」不是
+  // 「卡片式交付物」,跟 native reasoning / search 同一垂直节奏,不再走自绘边框卡片。
   reflect: {
     name: "reflect",
     icon: Lightbulb,
-    tier: "T3",
+    tier: "T1",
     family: "flow",
     expand: "none",
     component: ReflectComponent,
@@ -392,7 +396,7 @@ export const clientToolConfigs: Record<string, ClientToolConfig> = {
     toRow: (part, { t }) => {
       const input = part.input as { subagent_type?: string; description?: string } | undefined;
       const output = part.output as { steps?: number; status?: "completed" | "aborted" | "error" } | undefined;
-      const { isPending } = getToolStatus(part.state);
+      const { isPending } = getToolStatus(part);
       const taskWarn = output?.status === "error" || output?.status === "aborted";
       const verb = isPending
         ? t("tools.task.title", { defaultValue: "Subagent task" })
@@ -459,7 +463,7 @@ export const clientToolConfigs: Record<string, ClientToolConfig> = {
     expand: "none",
     toRow: (part, { t }) => {
       const input = part.input as { name?: string; type?: "user" | "feedback" | "project" | "reference" } | undefined;
-      const { isPending } = getToolStatus(part.state);
+      const { isPending } = getToolStatus(part);
 
       // Loading-only with no input: 用字符串走 Shimmer 动画;一旦 input.name 到了就切到
       // verb + target 复合 primary,信息密度优先于 shimmer。
@@ -486,7 +490,7 @@ export const clientToolConfigs: Record<string, ClientToolConfig> = {
     toRow: (part, { t }) => {
       const input = part.input as { query?: string } | undefined;
       const output = part.output as { memories?: Array<{ filename?: string; description?: string }> } | undefined;
-      const { isPending } = getToolStatus(part.state);
+      const { isPending } = getToolStatus(part);
       const memories = output?.memories ?? [];
 
       if (isPending && !input?.query) {

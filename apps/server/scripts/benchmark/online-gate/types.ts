@@ -6,7 +6,7 @@
  * ceiling? Recency + cache + size are already proven offline.
  */
 
-import type { ZapvolMessage } from "@zapvol/common";
+import type { AppMessage } from "@zapvol/common";
 
 export type Variant = "baseline" | "v6";
 export const VARIANTS: readonly Variant[] = ["baseline", "v6"] as const;
@@ -20,7 +20,7 @@ export interface OnlineCase {
   caseId: string;
   description: string;
   /** Optional seed history prepended before the first user turn. */
-  buildSeedMessages?: () => ZapvolMessage[];
+  buildSeedMessages?: () => AppMessage[];
   /** Sequence of user messages — one agent turn (one fold) each. */
   userTurns: string[];
   /** Verify the run's final state. Pure — inspects collected text + tool calls. */

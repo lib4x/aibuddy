@@ -185,10 +185,14 @@ export const ShellComponent = ({
   const { t } = useTranslation("common");
   const input = part.input as ShellInput | undefined;
   const data = part.output as ShellOutput | undefined;
-  const { isError } = getToolStatus(part.state);
+  const { isError } = getToolStatus(part);
 
-  const isExecuting = part.state === "input-available";
-  const isDone = part.state === "output-available" || part.state === "output-error";
+  // A preliminary tool-output is a chunkMs heartbeat (empty snapshot from the shell's async generator),
+  // NOT completion — keep the tool rendered as running so the live terminal view stays until the real
+  // final output arrives. See the ai-sdk/stream-timeouts doc.
+  const isPreliminary = part.state === "output-available" && part.preliminary === true;
+  const isExecuting = part.state === "input-available" || isPreliminary;
+  const isDone = (part.state === "output-available" && !isPreliminary) || part.state === "output-error";
 
   const command = input?.command ?? "";
   // 折叠行里的命令只用于「识别」,上限 64 字符(绝大多数真实命令 < 64,只压病态长命令);
@@ -205,7 +209,7 @@ export const ShellComponent = ({
   const primary =
     part.state === "input-streaming"
       ? t("tools.exec.creatingScript", { defaultValue: "Creating script…" })
-      : part.state === "input-available"
+      : part.state === "input-available" || isPreliminary
         ? t("tools.exec.runningCmd", { command: commandPreview, defaultValue: "Running {{command}}" })
         : buildVerbWithTarget(t("tools.exec.ran", { defaultValue: "Ran" }), commandPreview, {
             separator: "space",

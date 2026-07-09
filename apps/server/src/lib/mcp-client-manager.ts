@@ -25,6 +25,14 @@ interface ConnectedClient {
 
 const CONNECT_TIMEOUT_MS = 30_000;
 
+/**
+ * Circuit-breaker cooldown for connect failures. A server that just failed to
+ * connect (unreachable, bad config, timed out) is skipped for this window so a
+ * single dead server doesn't cost CONNECT_TIMEOUT_MS on every agent run.
+ * Per-SW-instance in-memory; cleared on a later successful connect or restart.
+ */
+const CONNECT_FAILURE_COOLDOWN_MS = 60_000;
+
 async function toSdkTransport(server: ResolvedMcpServer): Promise<SdkTransport> {
   const config = server.transport;
 
@@ -76,14 +84,25 @@ function inferToolCategory(meta?: Record<string, unknown>): McpToolCategory | nu
 
 function createMcpClientManager() {
   const clients = new Map<string, ConnectedClient>();
+  /** serverId -> timestamp of last connect failure (circuit breaker). */
+  const connectFailures = new Map<string, number>();
 
   return {
     /** Connect all MCP servers for a session (task, chat, team, etc.) */
     async connect(sessionId: string, servers: ResolvedMcpServer[]): Promise<Map<string, ConnectedClient>> {
       const connected = new Map<string, ConnectedClient>();
+      const now = Date.now();
 
       await Promise.allSettled(
         servers.map(async (server) => {
+          // Circuit breaker: skip servers that recently failed so one dead
+          // server doesn't cost CONNECT_TIMEOUT_MS on every run during cooldown.
+          const failedAt = connectFailures.get(server.id);
+          if (failedAt !== undefined && now - failedAt < CONNECT_FAILURE_COOLDOWN_MS) {
+            log.warn("mcp.connect_skipped_cooldown", { sessionId, server: server.name });
+            return;
+          }
+
           const key = `${sessionId}:${server.id}`;
           try {
             const transport = await toSdkTransport(server);
@@ -97,8 +116,10 @@ function createMcpClientManager() {
             const entry: ConnectedClient = { client, server };
             clients.set(key, entry);
             connected.set(server.name, entry);
+            connectFailures.delete(server.id);
             log.info("mcp.connected", { sessionId, server: server.name });
           } catch (error) {
+            connectFailures.set(server.id, Date.now());
             log.warn("mcp.connect_failed", { sessionId, server: server.name, error });
           }
         }),
@@ -110,34 +131,41 @@ function createMcpClientManager() {
     /** Get all tools from connected MCP servers for a session (namespaced by server name) */
     async getTools(sessionId: string): Promise<ToolSet> {
       const tools: ToolSet = {};
-      for (const [key, { client, server }] of clients) {
-        if (!key.startsWith(`${sessionId}:`)) continue;
-        try {
-          const mcpTools = await client.tools();
-          for (const [name, tool] of Object.entries(mcpTools)) {
-            const sdkTool = tool as ToolSet[string] & { execute?: (...args: unknown[]) => Promise<unknown> };
+      const prefix = `${sessionId}:`;
+      const entries = [...clients].filter(([key]) => key.startsWith(prefix));
 
-            // Wrap execute to catch MCP runtime errors (network, auth, etc.)
-            // so they become tool results instead of crashing the agent stream
-            if (sdkTool.execute) {
-              const original = sdkTool.execute;
-              sdkTool.execute = async (...args: unknown[]) => {
-                try {
-                  return await original(...args);
-                } catch (error) {
-                  log.warn("mcp.tool_exec_failed", { sessionId, server: server.name, tool: name, error });
-                  const msg = error instanceof Error ? error.message : String(error);
-                  return `[MCP Error] Tool "${name}" from "${server.name}" failed: ${msg}`;
-                }
-              };
+      // Fetch each server's tool schema in parallel — client.tools() is a
+      // network round-trip per server, so serial awaits stack their latencies.
+      await Promise.all(
+        entries.map(async ([, { client, server }]) => {
+          try {
+            const mcpTools = await client.tools();
+            for (const [name, tool] of Object.entries(mcpTools)) {
+              const sdkTool = tool as ToolSet[string] & { execute?: (...args: unknown[]) => Promise<unknown> };
+
+              // Wrap execute to catch MCP runtime errors (network, auth, etc.)
+              // so they become tool results instead of crashing the agent stream
+              if (sdkTool.execute) {
+                const original = sdkTool.execute;
+                sdkTool.execute = async (...args: unknown[]) => {
+                  try {
+                    return await original(...args);
+                  } catch (error) {
+                    log.warn("mcp.tool_exec_failed", { sessionId, server: server.name, tool: name, error });
+                    const msg = error instanceof Error ? error.message : String(error);
+                    return `[MCP Error] Tool "${name}" from "${server.name}" failed: ${msg}`;
+                  }
+                };
+              }
+
+              tools[`${server.name}_${name}`] = sdkTool;
             }
-
-            tools[`${server.name}_${name}`] = sdkTool;
+          } catch (error) {
+            log.warn("mcp.tools_failed", { sessionId, server: server.name, error });
           }
-        } catch (error) {
-          log.warn("mcp.tools_failed", { sessionId, server: server.name, error });
-        }
-      }
+        }),
+      );
+
       return tools;
     },
 

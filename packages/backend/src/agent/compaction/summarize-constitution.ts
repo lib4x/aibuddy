@@ -1,35 +1,34 @@
 /**
- * The SHARED summarize constitution — prompts + Σ-budget used by BOTH engines' summarizers:
- * v1's rolling summarizer (`v1/summarize-llm`) and v3's floor summarizer (`v3/summarizer`).
- * Kept at the compaction root (not under an engine dir) so neither engine imports the other.
+ * 共享的 summarize constitution —— 两个引擎的 summarizer 共用的 prompt + Σ-budget:
+ * v1 的 rolling summarizer(`v1/summarize-llm`)与 v3 的 floor summarizer(`v3/summarizer`)。
+ * 放在 compaction 根目录(而非某个 engine 目录下),使两个引擎互不 import。
  *
- * `ROLLING_SYSTEM_PROMPT` (system / constitution) — cache-stable structured template: APPEND-ONLY
- * fact sections (## Requests / Deliverables / Decisions / Constraints / Ruled out / Findings /
- * Archived), one line per fact, reconciled-not-deleted; a `deliverable` file path is the PRIMARY
- * ASSET and never dropped; plus a single OVERWRITE `## Current state`. Asset-centric: protect the
- * delivered-file handles + user intent + standing constraints, not the process. The LLM re-emits +
- * reconciles each turn; `SUMMARY_OVER_BUDGET_NOTE` engages the demotion ladder past `SUMMARY_BUDGET_TOKENS`.
+ * `ROLLING_SYSTEM_PROMPT`(system / constitution)—— cache-stable 的结构化模板:APPEND-ONLY 的
+ * fact 段落(## Requests / Deliverables / Decisions / Constraints / Ruled out / Findings /
+ * Archived),每条 fact 一行,只 reconcile 不删除;`deliverable` 文件路径是 PRIMARY ASSET,永不 drop;
+ * 外加单个 OVERWRITE 的 `## Current state`。以资产为中心:保护交付文件句柄 + 用户意图 + 长期
+ * constraint,而非过程。LLM 每 turn 重新发出 + reconcile;`SUMMARY_OVER_BUDGET_NOTE` 在超过
+ * `SUMMARY_BUDGET_TOKENS` 后启用降级 ladder。
  *
- * `CC_SYSTEM_PROMPT` + `buildSummarizeUserPrompt` are v1-only (rolling's user prompt + a CC A/B
- * variant); they live here alongside the shared prompt as one "summarize prompts" module (v3 simply
- * doesn't import them). Prompt design (`feedback_prompt_design`): system = constitution (cache-stable);
- * user = per-call variable (current summary + new turn).
+ * `CC_SYSTEM_PROMPT` + `buildSummarizeUserPrompt` 仅 v1 使用(rolling 的 user prompt + 一个 CC A/B
+ * 变体);它们与共享 prompt 同处于一个「summarize prompts」模块(v3 干脆不 import 它们)。
+ * Prompt 设计(`feedback_prompt_design`):system = constitution(cache-stable);
+ * user = per-call 可变内容(当前 summary + 新 turn)。
  */
 
 import type { Turn } from "./types";
 import { formatTranscript } from "./utils/transcript";
 
 /**
- * Σ-cap: once the rolling summary passes this token budget, summarization is told to actively
- * compress (not just append) — the deterministic trigger that ACTIVATES the demotion ladder
- * (`SUMMARY_OVER_BUDGET_NOTE`). Also, the per-turn "memory tax" (Task Context re-read every turn), so
- * a lower cap directly lowers recurring cost on long tasks. 2500 engages demotion on realistically
- * long tasks while leaving short/normal ones untouched.
+ * Σ-cap:一旦 rolling summary 超过此 token budget,就告知 summarize 主动压缩(而非仅 append)——
+ * 这是启用降级 ladder(`SUMMARY_OVER_BUDGET_NOTE`)的确定性 trigger。它同时也是 per-turn 的
+ * 「memory tax」(Task Context 每 turn 重读一次),故更低的 cap 直接降低长任务上的持续成本。
+ * 2500 在实际较长的任务上启用降级,同时不影响短 / 正常任务。
  */
 export const SUMMARY_BUDGET_TOKENS = 2500;
 
 // ============================================================================
-// System prompt — stable across summarizes, cache-friendly.
+// System prompt —— 跨多次 summarize 保持稳定,cache 友好。
 // ============================================================================
 
 export const ROLLING_SYSTEM_PROMPT = `\
@@ -200,34 +199,32 @@ move into an \`## Archived\` section as pointers (\`growth-rate — see /workspa
 REMINDER: plain text ONLY — an <analysis> block then a <summary> block. Do NOT call tools.`;
 
 // ============================================================================
-// User prompt — per-call variable content.
+// User prompt —— per-call 可变内容。
 // ============================================================================
 
 export interface BuildSummarizeUserPromptParams {
-  /** The current rolling summary narrative (empty string on the first summarize). */
+  /** 当前 rolling summary 正文(首次 summarize 时为空字符串)。 */
   prevSummary: string;
-  /** Already-sanitized turn (caller runs sanitizeForLLM first). */
+  /** 已 sanitize 的 turn(caller 先跑 sanitizeForLLM)。 */
   newTurn: Turn;
   /**
-   * Current date (YYYY-MM-DD), the per-call variable for temporal anchoring. The RULE lives
-   * in the cache-stable system prompt; only this value belongs here so the system prompt stays
-   * cache-stable. Lets the model anchor a time-bound finding "(as of <nowDate>)".
+   * 当前日期(YYYY-MM-DD),用于时间锚定的 per-call 变量。规则本身活在 cache-stable 的 system
+   * prompt 里;只有这个值放在此处,以保持 system prompt 的 cache 稳定。让模型能把一个时间相关的
+   * finding 锚定为 "(as of <nowDate>)"。
    */
   nowDate: string;
   /**
-   * Σ-cap signal — the current summary is over budget. When set, the summarization is
-   * told to actively compress it down (not just append), since the summarization rewrites
-   * the whole summary anyway (it IS the recompaction).
+   * Σ-cap 信号 —— 当前 summary 超 budget。设置后,告知 summarize 主动压缩(而非仅 append),
+   * 因为 summarize 本就会重写整个 summary(它就是 recompaction)。
    */
   overBudget?: boolean;
 }
 
 /**
- * The demotion-ladder note appended when the summary is over its Σ-budget — the long-horizon valve
- * that keeps the re-emitted-every-turn summary bounded. DEMOTE (to a recoverable pointer), never
- * DELETE; P0 (Requests + safety) never demotes. Shared by BOTH the rolling engine and v3's floor
- * summarizer (they use the SAME `ROLLING_SYSTEM_PROMPT` sections this ladder references) — one source
- * of truth so the two engines demote identically.
+ * summary 超其 Σ-budget 时追加的降级 ladder note —— 保持「每 turn 重发」的 summary 有界的长程阀门。
+ * DEMOTE(降为可恢复的 pointer),绝不 DELETE;P0(Requests + safety)永不降级。由 rolling engine
+ * 与 v3 的 floor summarizer 共享(二者用此 ladder 引用的同一批 `ROLLING_SYSTEM_PROMPT` 段落)——
+ * 单一 source of truth,使两个引擎降级方式一致。
  */
 export const SUMMARY_OVER_BUDGET_NOTE = `NOTE: the summary is over budget — shrink it in this safety order. The rule is DEMOTE, never DELETE:
 1. COMPRESS the Current-state part + any prose to a terse snapshot; collapse a superseded fact's "(was: …)" tail.
@@ -262,18 +259,16 @@ Summarize the new turn into the current summary. Output the updated summary
 }
 
 // ============================================================================
-// CC (Claude-Code-style) 9-section prompt — A/B TEST ONLY, not a production engine.
+// CC(Claude-Code 风格)9 段 prompt —— 仅 A/B TEST,非生产 engine。
 //
-// The project's own CC-derived compaction prompt (recovered from server.log). Wired as
-// `mode: "cc"` so the replay tool can fold with it on the SAME incremental mechanism
-// (prev summary + this turn) as rolling — isolating the PROMPT as the only variable for an
-// apples-to-apples "rolling prompt vs CC prompt" comparison. It emits the same
-// <analysis> + <summary> envelope (so `extractSummaryBlock` works); the <summary> holds the
-// 9 numbered sections instead of our Facts/Current-state. It reuses `buildSummarizeUserPrompt`
-// for the user side (incremental framing). NOT registered as a CompactionEngine — test surface only.
+// 本项目自有的、CC 衍生的压缩 prompt(从 server.log 中恢复)。以 `mode: "cc"` 接线,使 replay 工具
+// 能用与 rolling 相同的增量机制(prev summary + 本 turn)来 fold —— 把 PROMPT 隔离为唯一变量,做
+// apples-to-apples 的「rolling prompt vs CC prompt」对比。它发出相同的 <analysis> + <summary> 外框
+// (故 `extractSummaryBlock` 可用);其 <summary> 装的是 9 个编号段落,而非我们的 Facts/Current-state。
+// user 端复用 `buildSummarizeUserPrompt`(增量 framing)。未注册为 CompactionEngine —— 仅测试面。
 //
-// Caveat: CC's real strength is a ONE-SHOT pass over the full transcript; running it here
-// per-turn (prev+1) tests its prompt STYLE under our mechanism, not its one-shot recall.
+// 注意:CC 的真正强项是对完整 transcript 做 ONE-SHOT 一遍;在此按 turn(prev+1)跑,测的是其 prompt
+// 风格在我们机制下的表现,而非其 one-shot 召回。
 // ============================================================================
 
 export const CC_SYSTEM_PROMPT = `\

@@ -19,7 +19,9 @@
       "@zapvol/common": ["packages/common/src/index.ts"],
       "@zapvol/common/*": ["packages/common/src/*"],
       "@zapvol/backend": ["packages/backend/src/index.ts"],
-      "@zapvol/backend/*": ["packages/backend/src/*"]
+      "@zapvol/backend/*": ["packages/backend/src/*"],
+      "@zapvol/http": ["packages/http/src/index.ts"],
+      "@zapvol/http/*": ["packages/http/src/*"]
     }
   },
   "exclude": ["node_modules", "dist"]

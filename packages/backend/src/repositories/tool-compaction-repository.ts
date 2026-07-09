@@ -20,12 +20,15 @@
 export interface StoredToolCompaction {
   toolCallId: string;
   toolName: string;
-  /** The compacted tool part (a ZapvolMessagePart tool part). Stored as JSON, read back as-is. */
+  /** The compacted tool part (a AppMessagePart tool part). Stored as JSON, read back as-is. */
   payload: unknown;
-  rawTokenCount: number | null;
-  compactedTokenCount: number | null;
+  rawTokens: number | null;
+  compactedTokens: number | null;
   /** Retrieval URI for the offloaded raw I/O (ToolDataStore.write result); null if not offloaded. */
   offloadRef: string | null;
+  /** Which compaction strategy the tool used — `trim` (deterministic slice) / `llm` (model summary).
+   *  Audit/traceability; null for rows written before the column existed. */
+  method: "trim" | "llm" | null;
 }
 
 export interface ToolCompactionRepository {

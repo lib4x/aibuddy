@@ -336,7 +336,9 @@ function ConfiguredProviderSummary({
               )}
             />
           </div>
-          <p className="text-muted-foreground mt-0.5 truncate text-xs">{t(`providerDescriptions.${provider.id}`, { defaultValue: t("providerDescriptions._fallback") })}</p>
+          <p className="text-muted-foreground mt-0.5 truncate text-xs">
+            {t(`providerDescriptions.${provider.id}`, { defaultValue: t("providerDescriptions._fallback") })}
+          </p>
           <p className="text-muted-foreground mt-0.5 truncate font-mono text-xs">{apiKey.maskedKey}</p>
         </div>
         <div onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
@@ -374,7 +376,9 @@ function UnconfiguredProviderSummary({ provider, onSelect }: { provider: Provide
       <ProviderIcon provider={provider.id} />
       <div className="min-w-0 flex-1">
         <p className="font-prose truncate text-sm font-medium">{provider.name}</p>
-        <p className="text-muted-foreground truncate text-xs">{t(`providerDescriptions.${provider.id}`, { defaultValue: t("providerDescriptions._fallback") })}</p>
+        <p className="text-muted-foreground truncate text-xs">
+          {t(`providerDescriptions.${provider.id}`, { defaultValue: t("providerDescriptions._fallback") })}
+        </p>
       </div>
     </button>
   );
@@ -430,7 +434,9 @@ function ProviderTab({
         <ProviderIcon provider={provider.id} size="lg" />
         <div>
           <h3 className="font-prose text-sm font-semibold">{provider.name}</h3>
-          <p className="text-muted-foreground text-xs">{t(`providerDescriptions.${provider.id}`, { defaultValue: t("providerDescriptions._fallback") })}</p>
+          <p className="text-muted-foreground text-xs">
+            {t(`providerDescriptions.${provider.id}`, { defaultValue: t("providerDescriptions._fallback") })}
+          </p>
         </div>
       </div>
 

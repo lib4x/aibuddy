@@ -51,7 +51,6 @@ export interface BaseSandboxConfig {
   environment?: Record<string, string>;
   labels?: Record<string, string>;
   workspace?: string;
-  skillsDir?: string;
 }
 
 export interface DaytonaSandboxConfig extends BaseSandboxConfig {
@@ -83,7 +82,6 @@ export interface ISandbox {
   readonly type: SandboxType;
   readonly workspace: string;
   readonly summary: SandboxSummary;
-  readonly skillsDir?: string;
 
   // Lifecycle (required: ensureReady; optional: start/stop/archive/destroy for remote sandboxes)
   ensureReady(): Promise<ISandbox>;
@@ -118,14 +116,4 @@ export interface ISandbox {
     onStdout?: (line: string) => void;
     onStderr?: (line: string) => void;
   }): Promise<ExecutionResult>;
-
-  runCode(options: {
-    code: string;
-    language?: string;
-    timeout?: number;
-    signal?: AbortSignal;
-    onStdout?: (line: string) => void;
-    onStderr?: (line: string) => void;
-    onArtifact?: (artifact: unknown) => void;
-  }): Promise<{ exitCode: number; output: string; artifacts: unknown[]; hasError: boolean }>;
 }

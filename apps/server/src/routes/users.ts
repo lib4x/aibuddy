@@ -2,17 +2,14 @@ import { Hono } from "hono";
 import { z } from "zod";
 
 import { changePasswordSchema, preferencesSchema, updateAvatarSchema, updateProfileSchema } from "@zapvol/common";
-import { createPreferenceService, createUserService } from "@zapvol/backend";
 
 import { h } from "@/lib/h";
 import type { AppEnv } from "@/lib/types";
-import { db } from "@/db";
-import { createPreferenceRepository } from "@/repositories/preference-repository";
-import { createUserRepository } from "@/repositories/user-repository";
+import { serverServices } from "@/service-registry";
 
 const app = new Hono<AppEnv>();
-const userService = createUserService(createUserRepository(db));
-const preferenceService = createPreferenceService(createPreferenceRepository(db));
+const userService = serverServices.user;
+const preferenceService = serverServices.preference;
 
 // GET /api/users/me
 app.get(

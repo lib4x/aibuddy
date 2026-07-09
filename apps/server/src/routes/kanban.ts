@@ -8,34 +8,16 @@ import {
   updateBoardSchema,
   updateCardSchema,
 } from "@zapvol/common";
-import {
-  createBoardHooksRegistry,
-  createKanbanService,
-  createTaskService,
-  registerHrHooks,
-  registerSalesHooks,
-} from "@zapvol/backend";
 
 import { h } from "@/lib/h";
-import { createLogger } from "@/lib/logger";
 import type { AppEnv } from "@/lib/types";
-import { db } from "@/db";
-import { createKanbanRepository } from "@/repositories/kanban-repository";
-import { createTaskRepository } from "@/repositories/task-repository";
+import { serverServices } from "@/service-registry";
 
-const log = createLogger("kanban");
 const app = new Hono<AppEnv>();
 
-// Per-template `onCardMoved` hooks — composition root. Add new vertical
-// hooks here (one register{Vertical}Hooks call each).
-// - Sales: closed_won spawns onboarding agent task; closed_lost logs only
-// - HR: placed spawns placement-closeout agent task; declined logs only
-const hooksRegistry = createBoardHooksRegistry(log);
-const taskService = createTaskService(createTaskRepository(db));
-registerSalesHooks(hooksRegistry, { log, taskService });
-registerHrHooks(hooksRegistry, { log, taskService });
-
-const kanbanService = createKanbanService(createKanbanRepository(db), hooksRegistry);
+// Kanban service (carrying its per-template onCardMoved hooks) is assembled in
+// the service registry — Sales / HR hook registration lives there.
+const kanbanService = serverServices.kanban;
 
 // ── Templates ──
 

@@ -26,11 +26,13 @@ import {
 } from "@zapvol/common";
 
 import { AppError } from "../../app-error";
-import type { Logger } from "../../logger";
+import { getLogger } from "../../logger";
 import type { TeamRepository } from "../../repositories/team-repository";
 import type { TeamChangeType, TeamEventBus } from "./team-event-bus";
 
-export function createTeamCoordinator(repo: TeamRepository, bus: TeamEventBus, log: Logger) {
+const log = getLogger("team-coordinator");
+
+export function createTeamCoordinator(repo: TeamRepository, bus: TeamEventBus) {
   // ── Event publishing ──
 
   function emitChange(

@@ -2,7 +2,7 @@ import { useMemo } from "react";
 import type { ComponentType } from "react";
 import { AlertTriangle, CircleCheck, Square, XCircle } from "lucide-react";
 
-import type { ToolComponentProps, ZapvolMessagePart } from "@zapvol/common";
+import type { ToolComponentProps, AppMessagePart } from "@zapvol/common";
 import {
   getDisplayTodo,
   type TodoCorrection,
@@ -11,8 +11,6 @@ import {
 } from "@zapvol/common/tools/write-todos.tool";
 
 import { cn } from "@/lib/utils";
-import { useToolActions, useToolExpandOverride } from "@/stores/tool-store";
-import { Shimmer } from "@/components/ai-elements/shimmer";
 import {
   QueueItemContent,
   QueueSection,
@@ -20,6 +18,8 @@ import {
   QueueSectionLabel,
   QueueSectionTrigger,
 } from "@/components/ai-elements/queue";
+import { Shimmer } from "@/components/ai-elements/shimmer";
+import { useToolActions, useToolExpandOverride } from "@/stores/tool-store";
 
 /**
  * 合并 part 的扩展状态：
@@ -30,7 +30,7 @@ import {
 export type WriteTodosStatusOverride = "done" | "in_progress" | "dropped" | "aborted" | "error";
 
 export type WriteTodosInputWithSubparts = WriteTodosInput & {
-  subparts: ZapvolMessagePart[];
+  subparts: AppMessagePart[];
   statusOverride: WriteTodosStatusOverride;
   hasNext?: boolean;
   isStreaming?: boolean;
@@ -39,7 +39,7 @@ export type WriteTodosInputWithSubparts = WriteTodosInput & {
 };
 
 /** 消息部分渲染器组件接口 */
-export type MessagePartRenderer = ComponentType<{ part: ZapvolMessagePart; isStreaming?: boolean }>;
+export type MessagePartRenderer = ComponentType<{ part: AppMessagePart; isStreaming?: boolean }>;
 
 export const WriteTodosComponent = (
   props: ToolComponentProps<WriteTodosOutput> & { renderMessagePart?: MessagePartRenderer },
@@ -98,11 +98,7 @@ export const WriteTodosComponent = (
   const hasCorrection = !!correction;
 
   return (
-    <QueueSection
-      showLine={input.hasNext}
-      open={open}
-      onOpenChange={(next) => toggleExpand(part.toolCallId, next)}
-    >
+    <QueueSection showLine={input.hasNext} open={open} onOpenChange={(next) => toggleExpand(part.toolCallId, next)}>
       <QueueSectionTrigger
         className={cn(
           // py-0.5(而非 base 的 py-2)——让相邻 todo 的行距对齐 T1 工具旁白行的节奏:

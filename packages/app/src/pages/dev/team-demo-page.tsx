@@ -10,7 +10,7 @@
  */
 import { useCallback, useRef, type ComponentProps } from "react";
 
-import type { ToolComponentProps, ToolInlineComponentProps, ZapvolToolPart } from "@zapvol/common";
+import type { ToolComponentProps, ToolInlineComponentProps, AppToolPart } from "@zapvol/common";
 
 import { ToolViewProvider } from "@/components/ai-elements/tool-view";
 import { useTeamActions, useTeamState } from "@/stores/team-store";
@@ -22,7 +22,7 @@ import { TeamStatusInline } from "@/tools/components/team-status";
 
 function mockPart<T = unknown>(
   toolName: string,
-  state: ZapvolToolPart["state"],
+  state: AppToolPart["state"],
   input: unknown,
   output?: T,
 ): ToolComponentProps<T>["part"] {
@@ -246,12 +246,9 @@ export function TeamDemoPage() {
               <ToolViewProvider displayMode="inline">
                 <TeamCreateInline
                   part={
-                    mockPart(
-                      "team_create",
-                      "output-available",
-                      SPAWN_INPUT,
-                      SPAWN_OUTPUT,
-                    ) as unknown as ComponentProps<typeof TeamCreateInline>["part"]
+                    mockPart("team_create", "output-available", SPAWN_INPUT, SPAWN_OUTPUT) as unknown as ComponentProps<
+                      typeof TeamCreateInline
+                    >["part"]
                   }
                 />
               </ToolViewProvider>
@@ -318,12 +315,9 @@ export function TeamDemoPage() {
               <ToolViewProvider displayMode="panel">
                 <TeamCreateComponent
                   part={
-                    mockPart(
-                      "team_create",
-                      "output-available",
-                      SPAWN_INPUT,
-                      SPAWN_OUTPUT,
-                    ) as unknown as ComponentProps<typeof TeamCreateComponent>["part"]
+                    mockPart("team_create", "output-available", SPAWN_INPUT, SPAWN_OUTPUT) as unknown as ComponentProps<
+                      typeof TeamCreateComponent
+                    >["part"]
                   }
                 />
               </ToolViewProvider>

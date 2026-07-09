@@ -29,14 +29,14 @@
  */
 
 import type { Logger } from "../../logger";
-import type { ZapvolContext } from "../context";
+import type { RuntimeContext } from "../context";
 import {
+  areSkillsDisabled,
   buildSkillAuditEvent,
   defaultSkillScopes,
   emitSkillAuditEvent,
   filterByAllowedTools,
   findUnmetTools,
-  areSkillsDisabled,
   skillRegistry,
 } from "./index";
 
@@ -48,7 +48,9 @@ export interface UserActivationFailure {
 
 export interface ValidateUserSkillsParams {
   skills: string[];
-  context: ZapvolContext;
+  context: RuntimeContext;
+  /** Effective tool keys (from RuntimeConfig) — gate `/skill` activations by allowed tools, like view_skill. */
+  toolKeys: readonly string[];
   log: Logger;
 }
 
@@ -60,7 +62,7 @@ export interface ValidateUserSkillsResult {
 }
 
 export async function validateUserSkills(params: ValidateUserSkillsParams): Promise<ValidateUserSkillsResult> {
-  const { skills, context, log } = params;
+  const { skills, context, toolKeys, log } = params;
   const activated: string[] = [];
   const failures: UserActivationFailure[] = [];
 
@@ -87,8 +89,7 @@ export async function validateUserSkills(params: ValidateUserSkillsParams): Prom
 
   const scopes = defaultSkillScopes(context.userId);
 
-  const toolKeys = context.toolKeys;
-  const toolKeySet = toolKeys && toolKeys.length > 0 ? new Set(toolKeys) : null;
+  const toolKeySet = toolKeys.length > 0 ? new Set(toolKeys) : null;
 
   for (const skillName of skills) {
     const located = await skillRegistry.findInScopes(skillName, scopes, {

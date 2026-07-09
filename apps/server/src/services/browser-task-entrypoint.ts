@@ -20,7 +20,7 @@
  * trigger into the orchestrator.
  */
 
-import type { BrowserBridgeEvent, ZapvolMessage } from "@zapvol/common";
+import type { BrowserBridgeEvent, AppMessage } from "@zapvol/common";
 import type { BrowserBridgePool, Logger, TaskService } from "@zapvol/backend";
 
 import { buildSystemAuthUser, drainSseBody } from "@/lib/system-task";
@@ -84,7 +84,7 @@ export function createBrowserTaskEntrypoint(deps: BrowserTaskEntrypointDeps): Br
   };
 }
 
-type UserZapvolMessage = Extract<ZapvolMessage, { role: "user" }>;
+type UserZapvolMessage = Extract<AppMessage, { role: "user" }>;
 
 function composeInitialMessage(event: UserTaskTriggerEvent): UserZapvolMessage {
   const lines: string[] = [

@@ -1,15 +1,13 @@
 import { Hono } from "hono";
 
 import { createProjectSchema, updateProjectSchema } from "@zapvol/common";
-import { createProjectService } from "@zapvol/backend";
 
 import { h } from "@/lib/h";
 import type { AppEnv } from "@/lib/types";
-import { db } from "@/db";
-import { createProjectRepository } from "@/repositories/project-repository";
+import { serverServices } from "@/service-registry";
 
 const app = new Hono<AppEnv>();
-const projectService = createProjectService(createProjectRepository(db));
+const projectService = serverServices.project;
 
 // GET /api/projects
 app.get(

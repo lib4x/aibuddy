@@ -9,13 +9,13 @@
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { CompactionJobRow, ZapvolMessage } from "@zapvol/common";
+import type { CompactionJobRow, AppMessage } from "@zapvol/common";
 
 import type { CompactionJobRepository } from "../../../../repositories/compaction-job-repository";
 import type { CompactionRepository } from "../../../../repositories/compaction-repository";
 import { aiGenerateText } from "../../../ai";
-import { pickTurnUserAndAssistant } from "../reconstruct";
 import type { CompactionDeps } from "../../types";
+import { pickTurnUserAndAssistant } from "../reconstruct";
 import { DeferredSummarizeError, runCompactionJob } from "../turn-job";
 
 vi.mock("../../../ai", () => ({ aiGenerateText: vi.fn() }));
@@ -27,8 +27,8 @@ const mockedGenerate = vi.mocked(aiGenerateText);
 // ---------------------------------------------------------------------------
 
 describe("pickTurnUserAndAssistant", () => {
-  const user = { id: "u1", role: "user", parts: [] } as unknown as ZapvolMessage;
-  const asst = { id: "a1", role: "assistant", parts: [] } as unknown as ZapvolMessage;
+  const user = { id: "u1", role: "user", parts: [] } as unknown as AppMessage;
+  const asst = { id: "a1", role: "assistant", parts: [] } as unknown as AppMessage;
 
   it("[user, assistant] → {user, assistant}", () => {
     const turn = pickTurnUserAndAssistant([user, asst]);
@@ -49,7 +49,7 @@ describe("pickTurnUserAndAssistant", () => {
   });
 
   it("chained assistant [prev_assistant, target_assistant] → null (no user anchor)", () => {
-    const a0 = { id: "a0", role: "assistant", parts: [] } as unknown as ZapvolMessage;
+    const a0 = { id: "a0", role: "assistant", parts: [] } as unknown as AppMessage;
     expect(pickTurnUserAndAssistant([a0, asst])).toBeNull();
   });
 });
@@ -73,11 +73,11 @@ function jobRow(over: Partial<CompactionJobRow> = {}): CompactionJobRow {
   };
 }
 
-function userMsg(id: string): ZapvolMessage {
-  return { id, role: "user", parts: [{ type: "text", text: "ask" }] } as unknown as ZapvolMessage;
+function userMsg(id: string): AppMessage {
+  return { id, role: "user", parts: [{ type: "text", text: "ask" }] } as unknown as AppMessage;
 }
-function asstMsg(id: string): ZapvolMessage {
-  return { id, role: "assistant", parts: [{ type: "text", text: "reply" }] } as unknown as ZapvolMessage;
+function asstMsg(id: string): AppMessage {
+  return { id, role: "assistant", parts: [{ type: "text", text: "reply" }] } as unknown as AppMessage;
 }
 
 function makeJobRepo(over: Partial<CompactionJobRepository> = {}): CompactionJobRepository {
@@ -104,7 +104,7 @@ function makeRepo(over: Partial<CompactionRepository> = {}): CompactionRepositor
   };
 }
 
-function makeDeps(repo: CompactionRepository, jobRepo: CompactionJobRepository): CompactionDeps {
+function makeDeps(): CompactionDeps {
   return {
     taskId: "t1",
     storage: { read: async () => null, write: async () => {} },
@@ -112,17 +112,6 @@ function makeDeps(repo: CompactionRepository, jobRepo: CompactionJobRepository):
     createModel: () => ({}) as never,
     contextWindow: 100_000,
     compactionModel: { id: "test-model", contextWindow: 200_000 },
-    logger: {
-      debug() {},
-      info() {},
-      warn() {},
-      error() {},
-      child() {
-        return this;
-      },
-    },
-    compactionRepo: repo,
-    compactionJobRepo: jobRepo,
   };
 }
 
@@ -130,10 +119,19 @@ describe("runCompactionJob", () => {
   beforeEach(() => mockedGenerate.mockReset());
 
   it("first turn (prev=null) → summarizes R_1 from empty summary, commits anchored at it, no ordering dep", async () => {
-    mockedGenerate.mockResolvedValue({ text: "<summary>first turn summarized</summary>", usage: { inputTokens: 10, outputTokens: 5 } } as never);
+    mockedGenerate.mockResolvedValue({
+      text: "<summary>first turn summarized</summary>",
+      usage: { inputTokens: 10, outputTokens: 5 },
+    } as never);
     const repo = makeRepo({ findPrevAssistantId: vi.fn().mockResolvedValue(null) });
     const jobRepo = makeJobRepo();
-    await runCompactionJob({ taskId: "t1", assistantId: "a1", deps: makeDeps(repo, jobRepo) });
+    await runCompactionJob({
+      taskId: "t1",
+      assistantId: "a1",
+      deps: makeDeps(),
+      compactionRepo: repo,
+      compactionJobRepo: jobRepo,
+    });
 
     // No predecessor → ordering check skipped entirely → still summarizes + commits.
     expect(jobRepo.findJobByAssistantId).not.toHaveBeenCalled();
@@ -148,7 +146,13 @@ describe("runCompactionJob", () => {
       findJobByAssistantId: vi.fn().mockResolvedValue(jobRow({ assistantId: "a1", status: "processing" })),
     });
     await expect(
-      runCompactionJob({ taskId: "t1", assistantId: "a2", deps: makeDeps(repo, jobRepo) }),
+      runCompactionJob({
+        taskId: "t1",
+        assistantId: "a2",
+        deps: makeDeps(),
+        compactionRepo: repo,
+        compactionJobRepo: jobRepo,
+      }),
     ).rejects.toBeInstanceOf(DeferredSummarizeError);
 
     expect(jobRepo.markPending).toHaveBeenCalled();
@@ -159,12 +163,21 @@ describe("runCompactionJob", () => {
     // A `failed` predecessor never becomes `ready`; blocking on it would freeze the
     // whole downstream chain forever. The driver must proceed, summarizing R_n onto the
     // latest committed generation (a gap over the failed turn), not defer.
-    mockedGenerate.mockResolvedValue({ text: "<summary>summarized past the gap</summary>", usage: { inputTokens: 10, outputTokens: 5 } } as never);
+    mockedGenerate.mockResolvedValue({
+      text: "<summary>summarized past the gap</summary>",
+      usage: { inputTokens: 10, outputTokens: 5 },
+    } as never);
     const repo = makeRepo();
     const jobRepo = makeJobRepo({
       findJobByAssistantId: vi.fn().mockResolvedValue(jobRow({ assistantId: "a1", status: "failed" })),
     });
-    await runCompactionJob({ taskId: "t1", assistantId: "a2", deps: makeDeps(repo, jobRepo) });
+    await runCompactionJob({
+      taskId: "t1",
+      assistantId: "a2",
+      deps: makeDeps(),
+      compactionRepo: repo,
+      compactionJobRepo: jobRepo,
+    });
 
     expect(jobRepo.markPending).not.toHaveBeenCalled();
     expect(repo.commitSummary).toHaveBeenCalledTimes(1);
@@ -173,10 +186,19 @@ describe("runCompactionJob", () => {
   });
 
   it("happy path → summarizes the just-completed turn (self) and commits anchored at it", async () => {
-    mockedGenerate.mockResolvedValue({ text: "<summary>summarized narrative</summary>", usage: { inputTokens: 10, outputTokens: 5 } } as never);
+    mockedGenerate.mockResolvedValue({
+      text: "<summary>summarized narrative</summary>",
+      usage: { inputTokens: 10, outputTokens: 5 },
+    } as never);
     const repo = makeRepo();
     const jobRepo = makeJobRepo();
-    await runCompactionJob({ taskId: "t1", assistantId: "a2", deps: makeDeps(repo, jobRepo) });
+    await runCompactionJob({
+      taskId: "t1",
+      assistantId: "a2",
+      deps: makeDeps(),
+      compactionRepo: repo,
+      compactionJobRepo: jobRepo,
+    });
 
     // Reconstructs the just-completed turn (a2), not its predecessor.
     expect(repo.findTurnMessages).toHaveBeenCalledWith("t1", "a2");
@@ -190,7 +212,13 @@ describe("runCompactionJob", () => {
   it("already-ready job → early return, no summarize", async () => {
     const repo = makeRepo();
     const jobRepo = makeJobRepo({ upsertJob: vi.fn().mockResolvedValue(jobRow({ status: "ready" })) });
-    await runCompactionJob({ taskId: "t1", assistantId: "a2", deps: makeDeps(repo, jobRepo) });
+    await runCompactionJob({
+      taskId: "t1",
+      assistantId: "a2",
+      deps: makeDeps(),
+      compactionRepo: repo,
+      compactionJobRepo: jobRepo,
+    });
 
     expect(repo.findPrevAssistantId).not.toHaveBeenCalled();
     expect(repo.commitSummary).not.toHaveBeenCalled();

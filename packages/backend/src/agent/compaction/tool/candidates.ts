@@ -38,10 +38,10 @@ export function collectToolPartRefs(
 }
 
 /**
- * Like {@link collectToolPartRefs} but WITHOUT the size floor — every assistant tool
- * part, oldest-first. Used by the SWAP leg of `evictToBudget`: a tool compacted
- * in-loop above `TOOL_PRECOMPACT_THRESHOLD` (2500) but below `TOOL_COMPACT_MIN` (4500)
- * still has a stored compacted form worth swapping in. The DROP leg keeps the floor.
+ * 与 {@link collectToolPartRefs} 相同，但不设体积下限 —— 返回全部 assistant 工具
+ * part，oldest-first。供 `reduceToBudget` 的 SWAP 腿使用：一个在循环内于
+ * `TOOL_PRECOMPACT_THRESHOLD`（2500）之上、`TOOL_COMPACT_MIN`（4500）之下被压缩的
+ * 工具仍有已存的压缩态值得换入。DROP 腿则保留下限。
  */
 export function collectAllToolPartRefs(
   messages: UIMessage[],

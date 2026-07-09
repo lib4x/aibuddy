@@ -2,22 +2,18 @@ import crypto from "node:crypto";
 import { eq } from "drizzle-orm";
 import { Hono } from "hono";
 
-import { createMcpService } from "@zapvol/backend";
-
-import { injectCredentials } from "@/lib/inject-credentials";
 import { createLogger } from "@/lib/logger";
 import { getMcpOAuthConfig } from "@/lib/mcp-oauth-config";
 import type { AppEnv, AuthUser } from "@/lib/types";
 import { auth } from "@/auth";
 import { db } from "@/db";
 import { mcpServer } from "@/db/schemas";
-import { createServerOAuthTokenRefresher } from "@/infra/server-oauth-refresher";
-import { createMcpRepository } from "@/repositories/mcp-repository";
+import { serverServices } from "@/service-registry";
 
 const log = createLogger("mcp-oauth");
 
 const app = new Hono<AppEnv>();
-const mcpService = createMcpService(createMcpRepository(db), createServerOAuthTokenRefresher(), injectCredentials);
+const mcpService = serverServices.mcp;
 
 // ============================================================================
 // HMAC state signing — prevents CSRF / state tampering

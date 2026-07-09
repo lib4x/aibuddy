@@ -11,7 +11,12 @@ export function createServerMcpToolProvider(mcpService: McpService): McpToolProv
     async connectAndGetTools(userId, taskId) {
       try {
         const mcpList = await mcpService.listServers(userId);
-        const authorizedServers = [...mcpList.system.filter((s) => s.installed && s.authorized), ...mcpList.user];
+        // system: must be installed + authorized (credentials present & unexpired).
+        // user: must be enabled — a user-disabled server is skipped, not connected.
+        const authorizedServers = [
+          ...mcpList.system.filter((s) => s.installed && s.authorized),
+          ...mcpList.user.filter((s) => s.enabled),
+        ];
 
         if (authorizedServers.length === 0) return undefined;
 

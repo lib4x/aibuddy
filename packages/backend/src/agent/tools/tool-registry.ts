@@ -9,8 +9,7 @@
 
 import type { ToolSet } from "ai";
 
-import type { ZapvolContext } from "../context";
-import type { CompactContext, CompactHint, CompactResult, ServerToolConfig } from "./types";
+import type { ToolCompactParams, ToolCompactResult, ServerToolConfig, ToolBuildDeps } from "./types";
 
 // ============================================================================
 // Types
@@ -19,11 +18,8 @@ import type { CompactContext, CompactHint, CompactResult, ServerToolConfig } fro
 export type ToolOutputReducer = (output: unknown) => unknown;
 
 export type ToolCompactFn = (
-  input: Record<string, unknown>,
-  output: Record<string, unknown>,
-  hint: CompactHint,
-  ctx: CompactContext,
-) => Promise<CompactResult | undefined> | CompactResult | undefined;
+  p: ToolCompactParams,
+) => Promise<ToolCompactResult | undefined> | ToolCompactResult | undefined;
 
 // ============================================================================
 // Factory
@@ -68,12 +64,12 @@ export function createToolRegistry() {
 
   // ── Tool operations ─────────────────────────────────────────
 
-  async function buildToolSet(toolKeys: readonly string[], context: ZapvolContext): Promise<ToolSet> {
+  async function buildToolSet(toolKeys: readonly string[], deps: ToolBuildDeps): Promise<ToolSet> {
     const tools: ToolSet = {};
     for (const key of toolKeys) {
       const config = configs[key];
       if (!config) continue;
-      const result = await config.createTools(context);
+      const result = await config.createTools(deps);
       assertToolInputSchemas(key, result);
       Object.assign(tools, result);
     }
@@ -103,12 +99,12 @@ export function createToolRegistry() {
     }
   }
 
-  async function buildInstructions(toolKeys: readonly string[], context: ZapvolContext): Promise<string> {
+  async function buildInstructions(toolKeys: readonly string[], deps: ToolBuildDeps): Promise<string> {
     const parts: string[] = [];
     for (const key of toolKeys) {
       const config = configs[key];
       if (!config) continue;
-      const text = await config.prompt(context);
+      const text = await config.instructions(deps);
       if (text.trim()) parts.push(text.trim());
     }
     return parts.join("\n\n");
@@ -176,36 +172,26 @@ export function createToolRegistry() {
   function getCompactors(): Record<string, ToolCompactFn> {
     const staticCompactors: Record<string, ToolCompactFn> = {};
 
+    // toolName 不再在此绑定 —— 它随 `ToolCompactParams` bag 由调用方(tool-part-compactor)传入,
+    // 故这里直接收 config.compact(泛型擦除到 ToolCompactFn)。同一 compact 存在 toolName 与 configKey 两个键下皆可。
     for (const [toolName, configKey] of Object.entries(nameToKey)) {
       const config = configs[configKey];
-      if (config?.compact) {
-        const fn = config.compact;
-        staticCompactors[toolName] = (input, output, hint, ctx) => fn(toolName, input, output, hint, ctx);
-      }
+      if (config?.compact) staticCompactors[toolName] = config.compact as ToolCompactFn;
     }
 
     for (const [key, config] of Object.entries(configs)) {
-      if (config.compact && !(key in staticCompactors)) {
-        const fn = config.compact;
-        staticCompactors[key] = (input, output, hint, ctx) => fn(key, input, output, hint, ctx);
-      }
+      if (config.compact && !(key in staticCompactors)) staticCompactors[key] = config.compact as ToolCompactFn;
     }
 
     const mcpConfig = configs["mcp"];
     if (!mcpConfig?.compact) return staticCompactors;
 
-    const mcpCompact = mcpConfig.compact;
+    // MCP / 未注册工具:任何含 `_` 的名字回落到 mcp 的 compact(实际 toolName 由 bag 携带)。
+    const mcpCompact = mcpConfig.compact as ToolCompactFn;
     return new Proxy(staticCompactors, {
       get(target, prop: string) {
         if (prop in target) return target[prop];
-        if (prop.includes("_")) {
-          return (
-            input: Record<string, unknown>,
-            output: Record<string, unknown>,
-            hint: CompactHint,
-            ctx: CompactContext,
-          ) => mcpCompact(prop, input, output, hint, ctx);
-        }
+        if (prop.includes("_")) return mcpCompact;
         return undefined;
       },
     });

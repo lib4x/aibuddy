@@ -8,7 +8,7 @@
  * Rolling stores ONE cumulative summary per summarize (latest = current).
  */
 
-import type { CompactionJobRow, NewRollingSummary, RollingSummary, ZapvolMessage } from "@zapvol/common";
+import type { CompactionJobRow, NewRollingSummary, RollingSummary, AppMessage } from "@zapvol/common";
 
 export interface CompactionRepository {
   /**
@@ -58,7 +58,7 @@ export interface CompactionRepository {
    *
    * Nullable per project verb rules (`findX`).
    */
-  findTurnMessages(taskId: string, assistantId: string): Promise<ZapvolMessage[] | null>;
+  findTurnMessages(taskId: string, assistantId: string): Promise<AppMessage[] | null>;
 
   /**
    * Find the assistant id of the turn immediately preceding `assistantId`.

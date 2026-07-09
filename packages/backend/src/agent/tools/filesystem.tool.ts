@@ -5,7 +5,8 @@
  * Tools delegate to sandbox operations via context.sandbox.
  */
 
-import { tool, zodSchema } from "ai";
+import { zodSchema } from "ai";
+import { defineTool } from "./define-tool";
 import { z } from "zod";
 
 import {
@@ -26,9 +27,9 @@ import {
   fsWriteFileInputSchema,
 } from "@zapvol/common/tools/filesystem.tool";
 
-import type { ZapvolContext } from "../context";
+import type { ToolContext } from "../context";
 import { compactFilesystemOutput } from "./filesystem.compact";
-import type { ServerToolConfig } from "./types";
+import type { ServerToolConfig, ToolBuildDeps } from "./types";
 
 const FILESYSTEM_INSTRUCTIONS = `### Filesystem Tools \`ls\`, \`read_file\`, \`write_file\`, \`edit_file\`, \`glob\`, \`grep\`
 
@@ -42,7 +43,7 @@ format shown in the **Execution Environment** section.
 - glob: find files matching a relative pattern (e.g., \`**/*.py\`)
 - grep: search for text within files`;
 
-function getSandbox(context: ZapvolContext) {
+function getSandbox(context: ToolContext) {
   return context.sandbox;
 }
 
@@ -51,45 +52,42 @@ export const filesystemServerConfig: ServerToolConfig<
   Record<string, unknown>
 > = {
   name: TOOL_NAME_FILESYSTEM,
-  prompt: async () => FILESYSTEM_INSTRUCTIONS,
+  instructions: async () => FILESYSTEM_INSTRUCTIONS,
 
-  createTools: async (context) => ({
-    [TOOL_NAME_LS]: tool({
+  createTools: async (_deps: ToolBuildDeps) => ({
+    [TOOL_NAME_LS]: defineTool({
       description: "Lists files and directories. Use absolute paths. Useful before read_file/edit_file.",
       inputSchema: zodSchema(fsLsInputSchema),
-      execute: async ({ path, recursive = false }, { abortSignal }) => {
+      execute: async ({ path, recursive = false }, { abortSignal, context }) => {
         const sandbox = getSandbox(context);
         return sandbox.ls({ path, recursive, signal: abortSignal });
       },
     }),
 
-    [TOOL_NAME_READ_FILE]: tool({
+    [TOOL_NAME_READ_FILE]: defineTool({
       description:
         "Read a text file and return its contents. Not for binary files (images, PDFs, archives) — binary content cannot be decoded as text and will return garbled output.",
       inputSchema: zodSchema(fsReadFileInputSchema),
-      execute: async ({ path, offset = 0, limit = 500, encoding = "utf8" }, { abortSignal }) => {
+      execute: async ({ path, offset = 0, limit = 500, encoding = "utf8" }, { abortSignal, context }) => {
         const sandbox = getSandbox(context);
         return sandbox.readFile({ path, offset, limit, encoding, signal: abortSignal });
       },
     }),
 
-    [TOOL_NAME_WRITE_FILE]: tool({
+    [TOOL_NAME_WRITE_FILE]: defineTool({
       description: "Write content to a file. Path must be absolute. Parent directories created automatically.",
       inputSchema: zodSchema(fsWriteFileInputSchema),
-      execute: async (
-        { path, content, encoding = "utf8", createDirs = true },
-        { abortSignal },
-      ) => {
+      execute: async ({ path, content, encoding = "utf8", createDirs = true }, { abortSignal, context }) => {
         const sandbox = getSandbox(context);
         return sandbox.writeFile({ path, content, encoding, createDirs, signal: abortSignal });
       },
     }),
 
-    [TOOL_NAME_EDIT_FILE]: tool({
+    [TOOL_NAME_EDIT_FILE]: defineTool({
       description:
         "Exact string replacement in files. old_string must match exactly one location in the file — if it matches multiple locations, the edit is ambiguous and will fail. Read the file first to verify the exact text to replace.",
       inputSchema: zodSchema(fsEditFileInputSchema),
-      execute: async ({ path, old_string, new_string, replace_all = false }, { abortSignal }) => {
+      execute: async ({ path, old_string, new_string, replace_all = false }, { abortSignal, context }) => {
         const sandbox = getSandbox(context);
         return sandbox.editFile({
           path,
@@ -99,13 +97,13 @@ export const filesystemServerConfig: ServerToolConfig<
       },
     }),
 
-    [TOOL_NAME_GREP]: tool({
+    [TOOL_NAME_GREP]: defineTool({
       description:
         "Search for a regex pattern in files. Returns matching file paths by default, or matching lines with content mode. Use the glob parameter to narrow the search scope.",
       inputSchema: zodSchema(fsGrepInputSchema),
       execute: async (
         { pattern, path, glob, output_mode = "files_with_matches", ignoreCase, maxMatches = 1000 },
-        { abortSignal },
+        { abortSignal, context },
       ) => {
         const sandbox = getSandbox(context);
         return sandbox.grep({
@@ -120,10 +118,10 @@ export const filesystemServerConfig: ServerToolConfig<
       },
     }),
 
-    [TOOL_NAME_GLOB]: tool({
+    [TOOL_NAME_GLOB]: defineTool({
       description: "Find files matching a glob pattern. Patterns are relative to workspace root.",
       inputSchema: zodSchema(fsGlobInputSchema),
-      execute: async ({ pattern, maxResults = 1000 }, { abortSignal }) => {
+      execute: async ({ pattern, maxResults = 1000 }, { abortSignal, context }) => {
         const sandbox = getSandbox(context);
         return sandbox.glob({ pattern, maxResults, signal: abortSignal });
       },
@@ -133,35 +131,5 @@ export const filesystemServerConfig: ServerToolConfig<
   // LLM 驱动的压缩——见 filesystem.compact.ts。
   // 结构化字段（path / 行数 / 大小 / 计数）永远保留做回读锚点；
   // LLM 失败会自动降级到纯结构化输出（等价于旧版行为）。
-  compact: (toolName, input, output, hint, ctx) => compactFilesystemOutput(toolName, input, output, hint, ctx),
-
-  /**
-   * 资源去重(tool dedupe)钩子。按 toolName 分发:
-   *
-   * - `read_file`:`file:${path}:${offset}-${limit}`(offset/limit 影响输出,必须入 key)
-   * - `ls`:`ls:${path}:${recursive}`(recursive 改变输出维度)
-   * - `glob`:`glob:${pattern}:${maxResults}`
-   * - `grep`:不参与(查询结果会因文件改动变化,且 maxMatches 上限可能截断)
-   * - `write_file` / `edit_file`:不参与(写操作有副作用,绝对不能 dedup)
-   *
-   * key 完全决定"这次 call 的输出语义";不同 key 视为不同资源,各自独立去重。
-   */
-  resourceKey: (toolName, input) => {
-    if (toolName === TOOL_NAME_READ_FILE) {
-      const { path, offset = 0, limit = 500 } = input as { path: string; offset?: number; limit?: number };
-      if (!path) return null;
-      return `file:${path}:${offset}-${limit}`;
-    }
-    if (toolName === TOOL_NAME_LS) {
-      const { path, recursive = false } = input as { path: string; recursive?: boolean };
-      if (!path) return null;
-      return `ls:${path}:${recursive ? "R" : ""}`;
-    }
-    if (toolName === TOOL_NAME_GLOB) {
-      const { pattern, maxResults = 1000 } = input as { pattern: string; maxResults?: number };
-      if (!pattern) return null;
-      return `glob:${pattern}:${maxResults}`;
-    }
-    return null;
-  },
+  compact: (p) => compactFilesystemOutput(p),
 };

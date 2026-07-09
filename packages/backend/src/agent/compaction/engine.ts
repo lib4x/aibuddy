@@ -1,92 +1,94 @@
 /**
- * 压缩引擎接口 —— agent loop 与编排器只认这个接口。默认 turn(`./v1/engine`,摘要单元=turn);
+ * 压缩引擎接口 —— agent loop 只认这个接口,纯 **in-loop**:默认 turn(`./v1/engine`,摘要单元=turn);
  * opt-in part unified-checkpoint(`./v3/engine`,摘要单元=part)经 `deps.compactionEngine` 切换。两者都:turn 起手
- * 准备 modelMessages、每 step 管理 working-set、turn 末收尾,**绝不向消息流写入压缩产物**(铁律 1)。
+ * 准备 modelMessages、每 step 管理 working-set,**绝不向消息流写入压缩产物**(铁律 1)。
  *
- * 生命周期点:
- *   - **in-loop**:turn 起手 prefix(`buildTurnInput`)+ 每 step 压缩(`createStepCompactor`)。
- *   - **turn-end**:`finalizeTurn` —— enqueue summarize job(写 task_compaction)。
- *   - **summarize**:`summarize` —— 后台 job 本体(见下方接口注释)。
+ * 生命周期点(均 in-loop,不跨 `runAgentLoop` 的 return 边界):
+ *   - turn 起手 prefix(`buildTurnInput`)+ 每 step 压缩(`createStepCompactor`)。
+ *
+ * turn 末收尾**不在此接口上** —— 它与 in-loop 引擎不共享 live state,是按 kind 分派的独立副作用,
+ * 见 `./finalize.ts` 的 `finalizeTurnCompaction`(caller 在消息落库后直接调)。
  */
 
-import type { ModelMessage } from "ai";
+import type { Instructions, LanguageModelUsage, ModelMessage, ToolExecutionEndEvent, ToolSet } from "ai";
 
-import type { ZapvolMessage } from "@zapvol/common";
+import type { AppMessage } from "@zapvol/common";
 
-import type { JobQueue } from "../../infra/job-queue";
-import type { ToolCompactor } from "./tool-compactor";
-import type { CompactionDeps, CompactResult, TurnInput } from "./types";
+import type { BudgetPolicy } from "./budget";
+import type { CompactionDeps, CompactionRepos } from "./types";
 import { createEngine as createTurnEngine } from "./v1/engine";
 import { createEngine as createPartEngine } from "./v3/engine";
 
-/**
- * 每轮的 step 压缩器 —— 只做 prepareStep 的压缩。per-tool 预压钩子(`createOnToolExecutionEnd`)
- * 是引擎无关的通用件,由 agent-loop 直接构造,不经过此接口。
- */
+/** per-tool 预压钩子的类型 —— 引擎经 `onToolExecutionEnd(signal)` 暴露(v1 与 v3 都真写共享的 `task_tool_compaction`)。 */
+export type OnToolExecutionEnd = (event: ToolExecutionEndEvent) => Promise<void>;
+
+/** `StepCompactor.apply` 的产物:压缩后消息 + 本步**新触发**的压缩省量(供 loop 落库 / 计数 / 日志)。 */
+export interface StepCompactionResult {
+  messages: ModelMessage[];
+  /**
+   * 本步一次**新**压缩(reduce)实际削掉的 token 估算。仅当本步真正跑了 reduce 才 > 0;仅套用既存形态
+   * (v3 每步 replay)或未触发时为 0 —— 故可直接当"本步是否触发压缩"的信号,不会把持续的 replay 误计成新事件。
+   */
+  savedTokens: number;
+}
+
 export interface StepCompactor {
-  /** prepareStep:压缩本步 messages。 */
-  apply(messages: ModelMessage[]): Promise<CompactResult>;
+  /** prepareStep:压缩本步 messages,返回压缩后的 modelMessages + 本步新压缩省量。 */
+  apply(messages: ModelMessage[]): Promise<StepCompactionResult>;
   /**
-   * 可选:喂本步响应的真实 prompt tokens(`usage.inputTokens`,含缓存的全量),让下一步的压缩决策
-   * 用"真实锚点 + 增量预估"而非全量预估(见 v3 `compactor-state`)。onStepEnd 调用;v1/v2 不实现
-   * (它们按全量估算门控)。
+   * 可选:喂本步真实 `usage`(立锚,含实测 output)+ `increment`(本步工具结果的 char 估,供下一步门控)。让
+   * 下一步的压缩决策用"真实锚 + 只估增量"而非全量估(见 v3 `compactor-state`)。onStepEnd 调用;
    */
-  observeUsage?(realInputTokens: number): void;
-  /**
-   * 可选:把本轮最终的校准 offset 持久化,供**下一轮 preflight**载入(跨轮"真实锚点 + user input 预估")。
-   * 在 turn 收尾(terminal step)调用一次;v1/v2 不实现。失败不致命(下轮回落到较旧 offset)。
-   */
-  persistCalibration?(): Promise<void>;
+  observeUsage?(usage: LanguageModelUsage, increment: number): void;
+}
+
+/** `buildTurnInput` 的入参:存储历史 + 本轮真正喂给 agent 的 instructions / tools(供内部实测 overhead)。 */
+export interface BuildTurnInput {
+  messages: AppMessage[];
+  instructions: Instructions;
+  tools: ToolSet;
 }
 
 /**
- * turn 末所需的编排器原语 —— 由调用方(server / desktop 编排器)注入。
+ * 压缩引擎 —— 自持完整 in-loop 生命周期(turn 末收尾见 `./finalize.ts`,与本引擎无 live state 共享)。
  *
- * 只有 `jobQueue`(enqueue rolling summarization job)+ 折叠所需的标识。**没有 `persist`** ——
- * 压缩从结构上不可能写入 task_message(铁律 1 由类型保证,而非纪律)。
+ * 生命周期:`buildTurnInput` **必首调** —— 内部实测 overhead、算预算、渲染 prefix,并设定内部 state;
+ * 之后 `budgetPolicy` / `createStepCompactor` / `onToolExecutionEnd` 方可用。
  */
-export interface TurnEndContext {
-  /** 刚结束这轮的 assistant 消息 id(summarize job 的 key + ordering 基准)。 */
-  assistantId: string;
-  /** 父 run 解析后的 model id(喂给 summarize job 的 payload)。 */
-  modelId: string;
-  /** 后台任务派发(server BullMQ / desktop inline)。用它 enqueue rolling summarization job。 */
-  jobQueue: JobQueue;
-}
-
-/** 压缩引擎 —— in-loop 两点 + turn 末一点。 */
 export interface CompactionEngine {
-  /** turn 起手:存储的对话历史 → 本轮喂给模型的 modelMessages。 */
-  buildTurnInput(messages: ZapvolMessage[]): Promise<TurnInput>;
+  /** turn 起手(必首调):实测 overhead → 算预算 → 存储历史渲染成本轮喂给模型的 modelMessages。 */
+  buildTurnInput(input: BuildTurnInput): Promise<ModelMessage[]>;
   /**
-   * 创建本轮的 step 压缩器。`toolCompactor` 是 agent-loop 构造的通用件,runner 用它
-   * `findCompactedPart` 读回预压结果(与 precompact hook 共享同一实例)。
+   * 本轮**消息空间**预算(实测 overhead)—— prepareStep 预测 + admin 快照读它。**必须先调 `buildTurnInput`**,
+   * 否则读它会抛(该值依赖起手实测的 overhead,不是构造期常量)。语义按引擎不同:**v1** gating 就用这一份;
+   * **v3** gating 用它私有的全 prompt 空间预算,这里只暴露消息空间份供**遥测** —— 勿把 `budgetPolicy.trigger`
+   * 当 v3 的压缩阈值(那不是它 gate 的值)。
    */
-  createStepCompactor(toolCompactor: ToolCompactor): StepCompactor;
-  /**
-   * turn 末持久化。在 `finalizeTurn`(taskService)落库之后调用。
-   * 失败永不致命 —— 调用方包 `.catch`。
-   */
-  finalizeTurn(ctx: TurnEndContext): Promise<void>;
-  /**
-   * 跑 turn 末 summarize job 的本体(rolling: `runCompactionJob`)。BullMQ worker 从 payload
-   * 重建 deps 后调用,使 engine→summarize-body 的绑定只活在工厂里(见 `createCompactionEngine`),
-   * 而不是 worker 里再分支。inline 队列的 `finalizeTurn` 闭包也复用它,两端共用同一派发点。
-   */
-  summarize(assistantId: string): Promise<void>;
+  readonly budgetPolicy: BudgetPolicy;
+  /** 创建本轮的 step 压缩器(v1 同样依赖已算好的预算,故 `buildTurnInput` 后才可调)。 */
+  createStepCompactor(): StepCompactor;
+  /** per-tool 预压钩子(引擎自持;v1 + v3 都真写共享的 `task_tool_compaction`,step-runner / shrink read-through 读回)。`buildTurnInput` 后调用。 */
+  onToolExecutionEnd(abortSignal?: AbortSignal): OnToolExecutionEnd;
 }
 
 /**
- * 构造压缩引擎。默认 turn;`deps.compactionEngine === "part"` 切到 part unified-checkpoint 引擎
- * (opt-in,rollout 从不自动选它)。`default` 分支兜住 null 与历史 `rolling` 行 → 都落 turn。
+ * 构造压缩引擎。默认 turn;`deps.compactionEngine === "part"` 切到 part unified-checkpoint 引擎(opt-in,rollout 从不自动选它)。
+ * `default` 分支兜住 null 与历史 `rolling` 行 → 都落 turn。
  *
  * 引擎种类经 composition root → config → deps 注入,**不读全局 env**(见`CompactionEngineKind` 注释:全局 env 会跨任务串引擎且不可测)。
+ *
+ * `repos` 是全部 compaction repositories,在此注入(不在 `createCompactionDeps` 里)。dispatcher
+ * 只把每个具体引擎会读的 repos 交给它 —— v1 拿 rolling repos、v3 拿 snapshot repo —— 故工厂绝不会
+ * 收到它无权触碰的 storage。
+ *
+ * 预算不再由 caller 下发 —— 每个引擎在 `buildTurnInput` 起手时**自己实测 overhead 并算预算**
+ * (`measureBudgetPolicy`),经 `engine.budgetPolicy` 暴露供 prepareStep 预测 + admin 快照读。
  */
-export function createCompactionEngine(deps: CompactionDeps): CompactionEngine {
+export function createCompactionEngine(deps: CompactionDeps, repos: CompactionRepos = {}): CompactionEngine {
   switch (deps.compactionEngine) {
     case "part":
-      return createPartEngine(deps);
+      return createPartEngine(deps, repos.snapshotRepo, repos.toolCompactionRepo);
     default:
-      return createTurnEngine(deps);
+      return createTurnEngine(deps, repos);
   }
 }

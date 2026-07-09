@@ -59,10 +59,10 @@ export const COMPACTION_STOP_RATIO =
 /** 计算 W_eff 时为模型输出预留的 tokens。 */
 export const OUTPUT_RESERVED_TOKENS = 8000;
 
-/** W_instructions 默认值;实测由 deps.instructionsTokens / opts 覆盖,纯单测才回落到此。 */
+/** W_instructions 默认值;实测由 opts(per-turn sizes,引擎携带传入)覆盖,不传时回落到此。 */
 export const INSTRUCTIONS_TOKENS_DEFAULT = 10_000;
 
-/** W_tools 默认值;实测由 deps.toolsTokens / opts 覆盖,纯单测才回落到此。 */
+/** W_tools 默认值;实测由 opts(per-turn sizes,引擎携带传入)覆盖,不传时回落到此。 */
 export const TOOLS_TOKENS_DEFAULT = 5_000;
 
 // ============================================================================
@@ -96,7 +96,6 @@ export const RAW_WINDOW_BUDGET_RATIO = 0.25;
 // ============================================================================
 
 /** 工具压缩 hint.budget,传给 ToolCompactFn(当前 compactor 只读 level,不读 budget)。 */
-export const TOOL_TRUNCATE_BUDGET = 250;
 
 /**
  * 工具预压缩触发阈值(tokens)—— onToolCallFinish 钩子:工具完成即 `estimateTokens({input,output})`,超过
@@ -117,13 +116,3 @@ export const TOOL_PRECOMPACT_THRESHOLD =
  * 针对"用户一次粘贴百万级字符当 prompt":tail 不在任何 turn 内,turn 替换作用不到,不预处理会直接穿顶。
  */
 export const TAIL_OFFLOAD_RATIO = 0.5;
-
-// ============================================================================
-// Tool dedupe —— 资源去重 placeholder
-// ============================================================================
-
-/** 同 resourceKey 旧 entry 被替换成的占位文本(~50 字节,保留原 input 让 LLM 知道"查过什么",不重复查询)。 */
-export const SUPERSEDED_PLACEHOLDER = {
-  superseded: true as const,
-  text: "[Superseded by a later call with the same target. See the most recent call below.]",
-};

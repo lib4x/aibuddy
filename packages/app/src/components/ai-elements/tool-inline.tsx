@@ -3,14 +3,14 @@
 import type { ComponentProps, ElementType } from "react";
 import { Wrench } from "lucide-react";
 
-import { ZapvolToolPart } from "@zapvol/common";
+import { AppToolPart } from "@zapvol/common";
 
 import { cn } from "@/lib/utils";
 
 import { TOOL_STATE_COLORS, TOOL_STATE_INLINE_INDICATORS, TOOL_STATE_LABELS_ZH } from "./tool-state-config";
 
 export interface ToolInlineComponentProps extends Omit<ComponentProps<"div">, "part" | "title" | "content"> {
-  part: ZapvolToolPart;
+  part: AppToolPart;
   icon: React.ReactNode;
   title: string;
   description?: React.ReactNode;
@@ -80,7 +80,7 @@ export const ToolInlineComponent = ({
   );
 };
 
-export const UnknownToolComponent = ({ part, toolName }: { part: ZapvolToolPart; toolName: string }) => {
+export const UnknownToolComponent = ({ part, toolName }: { part: AppToolPart; toolName: string }) => {
   return (
     <div className="flex flex-col gap-2">
       <ToolInlineComponent

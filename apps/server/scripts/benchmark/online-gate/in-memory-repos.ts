@@ -10,7 +10,7 @@
  * after each turn, so there is no cross-process ordering to coordinate.
  */
 
-import type { CompactionJobRow, FallbackTier, RollingSummary, ZapvolMessage } from "@zapvol/common";
+import type { CompactionJobRow, FallbackTier, RollingSummary, AppMessage } from "@zapvol/common";
 import type {
   CompactionJobRepository,
   CompactionRepository,
@@ -19,7 +19,7 @@ import type {
 } from "@zapvol/backend";
 
 /** Index of the assistant message with `id` in the live stream, or -1. */
-function assistantIndex(messages: readonly ZapvolMessage[], id: string): number {
+function assistantIndex(messages: readonly AppMessage[], id: string): number {
   return messages.findIndex((m) => m.id === id && m.role === "assistant");
 }
 
@@ -37,7 +37,7 @@ export interface InMemoryCompactionStore {
  */
 export function createInMemoryCompactionStore(
   taskId: string,
-  getMessages: () => readonly ZapvolMessage[],
+  getMessages: () => readonly AppMessage[],
 ): InMemoryCompactionStore {
   const summaries: RollingSummary[] = [];
   let summarySeq = 0;
@@ -80,7 +80,7 @@ export function createInMemoryCompactionStore(
       if (idx === -1) return null;
       const assistant = messages[idx];
       // Nearest preceding non-meta message (the user/tool prompt for this turn).
-      let prev: ZapvolMessage | null = null;
+      let prev: AppMessage | null = null;
       for (let i = idx - 1; i >= 0; i--) {
         if (messages[i].role !== "meta") {
           prev = messages[i];

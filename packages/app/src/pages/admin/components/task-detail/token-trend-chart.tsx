@@ -1,11 +1,19 @@
 import { useTranslation } from "react-i18next";
 import { Area, AreaChart, CartesianGrid, ReferenceLine, XAxis, YAxis } from "recharts";
 
+import type { TaskBudgetSnapshot } from "@zapvol/common";
+
 import { cn } from "@/lib/utils";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { ChartContainer, ChartLegend, ChartLegendContent, ChartTooltip, ChartTooltipContent, type ChartConfig } from "@/components/ui/chart";
+import {
+  ChartContainer,
+  ChartLegend,
+  ChartLegendContent,
+  ChartTooltip,
+  ChartTooltipContent,
+  type ChartConfig,
+} from "@/components/ui/chart";
 import type { AdminTaskStep } from "@/contracts/admin.contract";
-import type { TaskBudgetSnapshot } from "@zapvol/common";
 
 import { formatDuration, formatTokens } from "../task-format";
 
@@ -85,8 +93,7 @@ export function TokenTrendChart({
     // Turn boundary = new assistant message; fall back to a TTL-sized idle when
     // messageId is unavailable (legacy rows).
     const newTurn =
-      prev != null &&
-      (s.messageId != null && prev.messageId != null ? s.messageId !== prev.messageId : cacheCold);
+      prev != null && (s.messageId != null && prev.messageId != null ? s.messageId !== prev.messageId : cacheCold);
 
     if (newTurn) {
       display.push({
@@ -129,8 +136,7 @@ export function TokenTrendChart({
   // turns and single-step tasks — so they're drawn as dots instead of vanishing.
   display.forEach((d, i) => {
     if (d.isGap) return;
-    const hasStepNeighbor =
-      (i > 0 && !display[i - 1].isGap) || (i < display.length - 1 && !display[i + 1].isGap);
+    const hasStepNeighbor = (i > 0 && !display[i - 1].isGap) || (i < display.length - 1 && !display[i + 1].isGap);
     d.isolated = !hasStepNeighbor;
   });
 
@@ -217,7 +223,13 @@ export function TokenTrendChart({
                 interval={tickInterval}
                 tickFormatter={(v) => tickOf.get(v as string) ?? ""}
               />
-              <YAxis axisLine={false} tickLine={false} tick={{ fontSize: 11 }} tickFormatter={formatTokens} width={45} />
+              <YAxis
+                axisLine={false}
+                tickLine={false}
+                tick={{ fontSize: 11 }}
+                tickFormatter={formatTokens}
+                width={45}
+              />
               <ChartTooltip
                 content={
                   <ChartTooltipContent

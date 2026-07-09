@@ -1,5 +1,5 @@
 // Context
-export { zapvolContextSchema, type ZapvolContext, type StreamWriter, type TeamContext } from "./context";
+export { runtimeContextSchema, type RuntimeContext, type StreamWriter, type TeamContext } from "./context";
 
 // Deferred Tool Pool
 export { createToolDiscovery } from "./tool-discovery";
@@ -8,15 +8,16 @@ export type { ToolDiscoveryPool, DiscoverableToolEntry } from "./tool-discovery"
 // Agent setup helpers — small atomic context-baseline actions shared by the
 // three main-flow callers (task-orchestrator / agent-handler / chat-execution-service).
 export {
-  createAgentContext,
+  createRuntimeContext,
+  toStreamWriter,
   addBaselineReminder,
   applyContextWorkspace,
   attachToolDiscoveryPool,
-  type CreateAgentContextParams,
+  type RuntimeContextParams,
 } from "./agent-setup";
 
 // Agent
-export { runAgentLoop, type AgentLoopResult } from "./agent-loop";
+export { runAgentLoop, buildCompactionDeps, type AgentLoopResult } from "./agent-loop";
 export { injectUserSkills } from "./inject-user-skills";
 export { toAgentUIMessageStream } from "./agent-ui-stream";
 
@@ -34,11 +35,10 @@ export { aiGenerateText, aiStreamText, aiGenerateStructured, aiStreamStructured 
 export type { AIGenerateTextParams, AIGenerateTextResult, AIStructuredParams, AIStructuredResult } from "./ai";
 
 // Instructions (system-level guidance — stable, cache-friendly)
-export { promptBuilder } from "./prompt-builder";
+export { instructionsBuilder } from "./instructions-builder";
 export { MAIN_INSTRUCTIONS } from "./prompts/main-instructions";
 export { TASK_INSTRUCTIONS } from "./prompts/task-instructions";
-export { TEAM_MEMBER_INSTRUCTIONS } from "./prompts/team-member-instructions";
-export { interpolatePrompt } from "./prompts/interpolate";
+export { TEAM_INSTRUCTIONS } from "./prompts/team-instructions";
 export { TITLE_INSTRUCTIONS } from "./prompts/title-instructions";
 
 // Tools
@@ -50,14 +50,15 @@ export {
   ALL_TOOL_KEYS,
   EXPERIMENTAL_TOOL_KEYS,
   stopOnComplete,
+  stopOnWaitAndResume,
+  loadoutStopConditions,
   type ToolRegistry,
   type ToolOutputReducer,
   type ToolCompactFn,
   type ServerToolConfig,
-  type CompactContext,
-  type CompactContextLogger,
-  type CompactHint,
-  type CompactResult,
+  type ToolCompactLlm,
+  type ToolCompactParams,
+  type ToolCompactResult,
 } from "./tools";
 
 // Compaction
@@ -75,17 +76,22 @@ export {
   sanitizeForLLM,
   renderRollingSummary,
 } from "./compaction";
-export type { CompactionDeps, CompactionStorage } from "./compaction";
+export type { CompactionDeps, CompactionStorage, CompactionRepos } from "./compaction";
 
-// Compaction engine — single flag-gated selection point for v1/v2 (in-loop + turn-end).
-// The v1/v2 internals (deps adapters, turn-end summarize, flag reader) are deliberately
+// Compaction engine — single flag-gated selection point for v1/v2 (in-loop only).
+// The v1/v2 internals (deps adapters, summarize job, flag reader) are deliberately
 // not re-exported: callers only ever touch the engine interface.
 export { createCompactionEngine } from "./compaction/engine";
+
+// Turn-end compaction — kind-dispatched standalone side effect (caller calls it after persist).
+// Detached from the engine: shares no in-loop live state, so it's a function, not a method.
+export { finalizeTurnCompaction } from "./compaction/finalize";
+export type { FinalizeTurnCompactionParams, TurnEndContext } from "./compaction/finalize";
 
 // Production A/B bucketing — pick the engine at task-create (server route calls it).
 export { pickCompactionEngine } from "./compaction/assign-engine";
 export type { PickCompactionEngineOptions } from "./compaction/assign-engine";
-export type { CompactionEngine, StepCompactor, TurnEndContext } from "./compaction/engine";
+export type { CompactionEngine, StepCompactor } from "./compaction/engine";
 
 // Agent main-loop boundary errors
 export { isContextLengthError, describeContextLength } from "./errors";
@@ -137,8 +143,8 @@ export type {
   UIStreamParams,
   StepUsageData,
   SubagentDefinition,
-  SubagentExecution,
-  AgentRunConfig,
+  SubagentRecord,
+  RuntimeConfig,
   ReasoningEffort,
   ContextWaitAndResume,
 } from "./types";

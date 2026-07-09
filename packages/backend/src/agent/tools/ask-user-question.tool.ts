@@ -72,7 +72,7 @@ const ASK_USER_QUESTION_DESCRIPTION = `Ask the user questions when request is am
  */
 export const askUserQuestionServerConfig: ServerToolConfig<typeof askUserQuestionInputSchema, AskUserQuestionOutput> = {
   ...askUserQuestionBaseConfig,
-  prompt: async () => ASK_USER_QUESTION_INSTRUCTIONS,
+  instructions: async () => ASK_USER_QUESTION_INSTRUCTIONS,
   createTools: async () => ({
     [askUserQuestionBaseConfig.name]: tool({
       description: ASK_USER_QUESTION_DESCRIPTION,

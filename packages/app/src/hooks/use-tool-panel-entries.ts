@@ -2,7 +2,7 @@ import { useMemo } from "react";
 import { isToolUIPart } from "ai";
 
 import { extractToolName } from "@zapvol/common";
-import type { ToolEntry, ZapvolMessage, ZapvolToolPart } from "@zapvol/common";
+import type { ToolEntry, AppMessage, AppToolPart } from "@zapvol/common";
 
 import { clientToolConfigs } from "@/tools/client-tool-configs";
 
@@ -17,15 +17,15 @@ import { clientToolConfigs } from "@/tools/client-tool-configs";
  * id/state) so streaming-token churn doesn't re-extract.
  */
 
-type ToolPartWithState = ZapvolToolPart & { state?: string };
+type ToolPartWithState = AppToolPart & { state?: string };
 
 interface ToolPanelEntriesResult {
   toolParts: ToolEntry[];
   toolIndexById: Map<string, number>;
 }
 
-function buildStructureKey(messages: ZapvolMessage[]): string {
-  let lastAssistantMsg: ZapvolMessage | null = null;
+function buildStructureKey(messages: AppMessage[]): string {
+  let lastAssistantMsg: AppMessage | null = null;
   const last = messages[messages.length - 1];
   if (last?.role === "assistant") {
     lastAssistantMsg = last;
@@ -59,7 +59,7 @@ function buildStructureKey(messages: ZapvolMessage[]): string {
   return `${messages.length}|${partsLength}|${lastToolCallId}|${lastToolState}`;
 }
 
-export function useToolPanelEntries(messages: ZapvolMessage[]): ToolPanelEntriesResult {
+export function useToolPanelEntries(messages: AppMessage[]): ToolPanelEntriesResult {
   const structureKey = buildStructureKey(messages);
 
   return useMemo(
@@ -75,8 +75,8 @@ export function useToolPanelEntries(messages: ZapvolMessage[]): ToolPanelEntries
           const config = clientToolConfigs[toolName];
           if (config?.expand === "panel") {
             const idx = toolParts.length;
-            toolParts.push({ part: part as ZapvolToolPart, mid: msg.id, index: idx });
-            toolIndexById.set((part as ZapvolToolPart).toolCallId, idx);
+            toolParts.push({ part: part as AppToolPart, mid: msg.id, index: idx });
+            toolIndexById.set((part as AppToolPart).toolCallId, idx);
           }
         }
       }
@@ -94,9 +94,9 @@ export function useToolPanelEntries(messages: ZapvolMessage[]): ToolPanelEntries
  * from the latest assistant message and returns the current part by toolCallId.
  */
 export function resolveLivePart(
-  cachedPart: ZapvolToolPart | undefined,
-  messages: ZapvolMessage[],
-): ZapvolToolPart | undefined {
+  cachedPart: AppToolPart | undefined,
+  messages: AppMessage[],
+): AppToolPart | undefined {
   if (!cachedPart) return undefined;
   if ((cachedPart as ToolPartWithState).state !== "input-streaming") return cachedPart;
 
@@ -107,7 +107,7 @@ export function resolveLivePart(
     for (let j = msg.parts.length - 1; j >= 0; j--) {
       const p = msg.parts[j];
       if (isToolUIPart(p) && p.toolCallId === targetId) {
-        return p as ZapvolToolPart;
+        return p as AppToolPart;
       }
     }
     break;

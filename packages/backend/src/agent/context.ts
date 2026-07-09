@@ -3,16 +3,9 @@ import { z } from "zod";
 import type { DataPartEventType, DataParts } from "@zapvol/common";
 import type { TodoItem } from "@zapvol/common/tools/write-todos.tool";
 
-import type { BrowserBridge } from "../infra/browser-bridge";
 import type { ISandbox } from "../infra/sandbox";
-import type { CompactionRepository } from "../repositories/compaction-repository";
-import type { TaskBudgetRepository } from "../repositories/task-budget-repository";
-import type { ToolCompactionRepository } from "../repositories/tool-compaction-repository";
-import type { SnapshotRepository } from "./compaction/v3/snapshot-store";
-import type { KanbanService } from "../services/kanban-service";
-import type { MemoryService } from "./memory";
 import type { ToolDiscoveryPool } from "./tool-discovery";
-import type { SubagentDefinition, SubagentExecution } from "./types";
+import type { SubagentRecord } from "./types";
 
 // ============================================================================
 // StreamWriter — transport-agnostic event output interface
@@ -51,7 +44,7 @@ export function wrapTaskReminder(body: string): string {
 // ============================================================================
 
 /**
- * Per-call team identity carried on ZapvolContext.
+ * Per-call team identity carried on RuntimeContext.
  *
  * Existence of `ctx.team` ⇔ team feature is enabled for this agent run.
  * Lead context: `{}` (no memberId/teamId yet; leadAgentId may be set)
@@ -111,70 +104,18 @@ export interface TeamContext {
 }
 
 // ============================================================================
-// ZapvolContext schemas — validates input & injects methods
+// RuntimeContext schemas — validates input & injects methods
 // ============================================================================
 
 /**
- * ZapvolContext schemas — the runtime context for agent execution.
+ * RuntimeContext schemas — the runtime context for agent execution.
  *
  * Lives in the backend agent module (not common) because it contains behavior (methods).
- * Business layer creates via zapvolContextSchema.parse({ taskId, userId, sandbox, writer }).
+ * Business layer creates via runtimeContextSchema.parse({ taskId, userId, sandbox, writer }).
  *
- * Used by: agent-loop, tools, prompt-builder.
+ * Used by: agent-loop, tools, instructions-builder.
  */
-/**
- * ToolDeps —— 各 tool 按需消费的注入能力。
- *
- * 与 `sandbox` 区分:sandbox 是基础设施(file ops / compaction storage / exec),
- * 全程被 agentLoop / compaction / prompt assembly 使用;toolDeps 是 per-tool
- * 能力,tier 不开某 tool 时对应字段就是 undefined,tool 在 capability filtering
- * 阶段被剔除。
- *
- * "presence enables the X tool" 是这一组的统一语义。
- */
-const toolDepsSchema = z.object({
-  memoryService: z
-    .custom<MemoryService>()
-    .optional()
-    .describe("Cross-session memory logic layer (owns its storage backend); presence enables the memory tool group"),
-  browserBridge: z
-    .custom<BrowserBridge>()
-    .optional()
-    .describe("Per-user bridge to the Zapvol Browser Extension; presence enables the `browser` tool"),
-  waitAndResume: z
-    .custom<(input: { delaySeconds: number; prompt: string }) => Promise<{ scheduleId: string; willRunAt: Date }>>()
-    .optional()
-    .describe("Per-request wait-and-resume closure; presence enables the `wait_and_resume` tool"),
-  kanbanService: z
-    .custom<KanbanService>()
-    .optional()
-    .describe("Kanban CRUD service; presence enables the `kanban_*` tool group"),
-  subagentDefs: z
-    .custom<SubagentDefinition[]>()
-    .default([])
-    .describe("Available subagent definitions resolved from DB agents + tier config; consumed by `task` tool"),
-  compactionRepo: z
-    .custom<CompactionRepository>()
-    .optional()
-    .describe("compaction repo (per-env PG/SQLite); presence enables the `view_turn` tool"),
-  toolCompactionRepo: z
-    .custom<ToolCompactionRepository>()
-    .optional()
-    .describe("durable per-toolCallId compacted-tool-part store; backs createToolCompactor"),
-  snapshotRepo: z
-    .custom<SnapshotRepository>()
-    .optional()
-    .describe("durable content-addressed v3 snapshot store; backs createSnapshotStore (v3 cross-turn restore)"),
-  taskBudgetRepo: z
-    .custom<TaskBudgetRepository>()
-    .optional()
-    .describe(
-      "per-task compaction-budget snapshot writer (server-only admin telemetry); undefined on desktop / " +
-        "isolated paths → snapshot write skipped",
-    ),
-});
-
-export const zapvolContextSchema = z
+export const runtimeContextSchema = z
   .object({
     // ════════════════════════════════════════════════════════════════════════
     // ① Identity —— Phase 2 setup-time required;全程不变。
@@ -183,11 +124,10 @@ export const zapvolContextSchema = z
     userId: z.string().describe("Authenticated user ID for permission checks and billing"),
 
     // ════════════════════════════════════════════════════════════════════════
-    // ② Capabilities —— sandbox 是基础设施(全程使用);toolDeps 是 per-tool
-    // 按需消费的注入能力(详见 toolDepsSchema)。
+    // ② Capabilities —— sandbox 是基础设施(全程使用)。注入的工具服务不在此 —— 见 `runAgentLoop` 的
+    // `toolServices`(构造期注入,不挂运行时 context)。
     // ════════════════════════════════════════════════════════════════════════
     sandbox: z.custom<ISandbox>().describe("Sandbox instance providing file ops, shell, code execution"),
-    toolDeps: toolDepsSchema.default(() => ({ subagentDefs: [] })).describe("Per-tool injected capabilities"),
 
     // ════════════════════════════════════════════════════════════════════════
     // ③ Environment —— Phase 2 setup defaults,Phase 3 prompt assembly 时读一次。
@@ -216,29 +156,14 @@ export const zapvolContextSchema = z
       .custom<TodoItem[]>()
       .optional()
       .describe("Active todo items from write_todos tool, blocks premature completion"),
-    subagentExecutions: z
-      .custom<SubagentExecution[]>()
+    subagentRecords: z
+      .custom<SubagentRecord[]>()
       .default([])
       .describe("Execution records from completed subagent runs for token tracking and billing"),
     toolDiscovery: z
       .custom<ToolDiscoveryPool>()
       .optional()
       .describe("MCP tool discovery pool — tracks which MCP tools have been discovered via tool_search"),
-    toolKeys: z
-      .custom<readonly string[]>()
-      .optional()
-      .describe("Effective tool keys after capability filtering — set by agent-loop for downstream gating decisions."),
-    userSkillsCache: z
-      .custom<{
-        key: string;
-        value: { activated: string[]; failures: { skillName: string; code: string; reason: string }[] };
-      }>()
-      .optional()
-      .describe(
-        "Cached validation result of user-explicit `/skill-name` activations (key = skill list + skills-disabled state, " +
-          "value = names + failure reasons, no content); populated on the first turn only. SKILL.md content is NOT " +
-          "cached here — it's loaded by the model via view_skill.",
-      ),
 
     // ════════════════════════════════════════════════════════════════════════
     // ⑥ Feature surfaces / flags —— 按 tier 或 feature flag 启用。
@@ -256,7 +181,7 @@ export const zapvolContextSchema = z
       ),
     /**
      * Vision stub: global off-switch for the skill subsystem. When true,
-     * `view_skill.prompt()` returns "" and `createTools()` returns {}; user-explicit
+     * `view_skill.instructions()` returns "" and `createTools()` returns {}; user-explicit
      * `/skill-name` activations all fail with `skills_disabled`. Emergency override —
      * the final tripwire that overrides every other skill policy decision.
      *
@@ -271,40 +196,80 @@ export const zapvolContextSchema = z
         "When true, disable the skill subsystem — hide the L1 list and remove view_skill from the agent's view.",
       ),
   })
-  .transform((data) => {
-    // Mutate data directly — avoids spread copy so field writes (e.g. ctx.todos = ...)
+  .transform((ctx) => {
+    // Mutate ctx directly — avoids spread copy so field writes (e.g. ctx.todos = ...)
     // are visible to closures (addReminder, getRemindersText, etc.)
-    return Object.assign(data, {
+    return Object.assign(ctx, {
       addReminder(reminder: string) {
-        data.reminders.push(reminder);
+        ctx.reminders.push(reminder);
       },
 
       clearReminders() {
-        data.reminders = [];
+        ctx.reminders = [];
       },
 
       getRemindersText(): string {
-        return data.reminders.length > 0 ? data.reminders.map((r) => wrapTaskReminder(r)).join("\n") : "";
+        return ctx.reminders.length > 0 ? ctx.reminders.map((r) => wrapTaskReminder(r)).join("\n") : "";
       },
 
       write<T extends DataPartEventType>(event: T, eventData: DataParts[T], transient: boolean = false) {
-        if (!data.writer) return;
-        data.writer.write({ type: `data-${event}`, data: eventData, transient });
+        if (!ctx.writer) return;
+        ctx.writer.write({ type: `data-${event}`, data: eventData, transient });
       },
 
       /** 瞬时事件,不持久化到 message parts。 */
       writeTransient<T extends DataPartEventType>(event: T, eventData: DataParts[T]) {
-        if (!data.writer) return;
-        data.writer.write({ type: `data-${event}`, data: eventData, transient: true });
-      },
-
-      getSubagentDef(type: string): SubagentDefinition | undefined {
-        return data.toolDeps.subagentDefs.find((d) => d.type === type);
+        if (!ctx.writer) return;
+        ctx.writer.write({ type: `data-${event}`, data: eventData, transient: true });
       },
     });
   });
 
 /**
- * ZapvolContext — inferred from zapvolContextSchema (single source of truth).
+ * RuntimeContext — inferred from runtimeContextSchema (single source of truth).
  */
-export type ZapvolContext = z.infer<typeof zapvolContextSchema>;
+export type RuntimeContext = z.infer<typeof runtimeContextSchema>;
+
+/**
+ * ToolContext —— 工具在 execute 运行期从 `options.context` 看到的**收窄面**(RuntimeContext 的视图)。
+ *
+ * ai@7 里工具 execute 的 `options.context` 取自 `toolsContext[toolName]`(见 agent-loop.ts 装配
+ * ToolLoopAgent 处 —— `runAgentLoop` 把每个工具名都映射到同一个 `RuntimeContext` 实例),**不是**
+ * `runtimeContext`(后者只流到 prepareStep / onStepEnd / onToolExecutionEnd)。
+ *
+ * 工具不需要、也不该看到完整 `RuntimeContext`:reminders / writer / toolDiscovery 是循环内部件;注入的
+ * 服务(memoryService / browserBridge / kanbanService / subagentDefs)由各工具 `createTools(deps)` 的
+ * 闭包在**构造期**拿。本类型只暴露工具确实在**运行期**访问的字段。
+ *
+ * 运行期传的就是同一个 `RuntimeContext` 对象(见下方编译期护栏);故对 `todos` / `subagentRecords` 的
+ * 写回会被循环其余部分读到 —— ToolContext 是**视图**,不是拷贝。用 `type`(非 `interface`):ai@7 的
+ * `Context` 约束是 `Record<string, unknown>`,对象字面量别名可结构赋值,interface 缺隐式索引签名会被拒。
+ */
+export type ToolContext = {
+  /** Task / conversation id —— task / browser / view_turn / complete 读。 */
+  readonly taskId: string;
+  /** 归属用户 id —— task 生成子 context 时透传。 */
+  readonly userId: string;
+  /** Workspace 根路径(sandbox.ensureReady 后解析)。 */
+  readonly workspace: string;
+  /** 用户时区。 */
+  readonly timezone: string;
+  /** 沙箱实例 —— filesystem / shell / task / complete 用。 */
+  readonly sandbox: ISandbox;
+  /** 待办 —— write_todos 覆写,complete / stop-conditions 读。schema 里是 optional(未用 write_todos 时缺省)。 */
+  todos?: TodoItem[];
+  /** 子 agent 运行记录 —— task push,循环末尾读(数组内容可变)。 */
+  readonly subagentRecords: SubagentRecord[];
+  /** Team 身份 —— team / complete 分支用;非 team 场景为 undefined。 */
+  readonly team?: TeamContext;
+  /** 事件推送:`transient` 缺省 false → 持久化到 message parts;true → 瞬时不落库。 */
+  write<T extends DataPartEventType>(event: T, data: DataParts[T], transient?: boolean): void;
+  /** 瞬时事件推送(shell 流式输出、task 子 agent 进度)—— 等价 `write(event, data, true)`。 */
+  writeTransient<T extends DataPartEventType>(event: T, data: DataParts[T]): void;
+};
+
+// 编译期护栏:RuntimeContext 必须结构满足 ToolContext(工具运行期从 options.context 看到的收窄面)。
+// 若有人从 schema 删了 ToolContext 依赖的字段(sandbox / todos / writeTransient …),这里立刻编译红。
+// 纯类型、零运行期成本。runAgentLoop 装配 toolsContext 时传的就是本 context 对象(见 agent-loop.ts)。
+const _assertRuntimeContextSatisfiesToolContext = (c: RuntimeContext): ToolContext => c;
+void _assertRuntimeContextSatisfiesToolContext;

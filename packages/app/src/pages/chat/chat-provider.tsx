@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState, type Dispatch, type ReactNode, type SetSt
 import { isToolUIPart } from "ai";
 
 import { extractToolName } from "@zapvol/common";
-import type { ChatConversationDetail, ChatMessageItem, ChatSender, ZapvolToolPart } from "@zapvol/common";
+import type { ChatConversationDetail, ChatMessageItem, ChatSender, AppToolPart } from "@zapvol/common";
 
 import { useChat, useChatMessages } from "@/hooks/queries/use-chat";
 import { useChatStream } from "@/hooks/use-chat-stream";
@@ -18,15 +18,15 @@ import { ChatContextProvider } from "./chat-context";
  * null when no HITL is pending.
  *
  * Mirrors `extractHitlPart` in pages/task/hooks/use-task-messages.ts but
- * adapts to ChatMessageItem (parts is unknown[] here, ZapvolMessagePart[]
+ * adapts to ChatMessageItem (parts is unknown[] here, AppMessagePart[]
  * over in task; both share the runtime tool-part shape).
  */
-function extractChatHitl(messages: ChatMessageItem[]): { messageId: string; part: ZapvolToolPart } | null {
+function extractChatHitl(messages: ChatMessageItem[]): { messageId: string; part: AppToolPart } | null {
   for (let i = messages.length - 1; i >= 0; i--) {
     const msg = messages[i];
     if (msg.senderType !== "agent") continue;
     for (const rawPart of msg.parts) {
-      const part = rawPart as ZapvolToolPart;
+      const part = rawPart as AppToolPart;
       if (!isToolUIPart(part)) continue;
       const toolName = extractToolName(part.type);
       const config = clientToolConfigs[toolName];
@@ -73,7 +73,7 @@ export interface ChatContextValue {
    * the textarea when the form is embedded inline in the message-stream
    * component instead, e.g. confirm).
    */
-  hitlToolPart: ZapvolToolPart | null;
+  hitlToolPart: AppToolPart | null;
   /** Message id that holds the HITL tool part — needed for addToolOutput. */
   hitlMessageId: string | null;
   /** Whether an agent is currently streaming */

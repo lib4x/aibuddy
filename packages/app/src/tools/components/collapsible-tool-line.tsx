@@ -3,7 +3,7 @@
 import type { ReactNode } from "react";
 import { useState } from "react";
 
-import type { ZapvolToolPart } from "@zapvol/common";
+import type { AppToolPart } from "@zapvol/common";
 
 import { getToolStatus } from "@/lib/utils";
 import { ToolCompactRow } from "@/components/ai-elements/tool-compact-row";
@@ -29,7 +29,7 @@ import { ScrollAreaShadow } from "@/components/ui/scroll-area-shadow";
  * loading / error 态由 ToolCompactRow 依据 `part.state` 统一处理(shimmer / XCircle)。
  */
 interface CollapsibleToolLineProps {
-  part: ZapvolToolPart;
+  part: AppToolPart;
   /** family icon,size-3.5(对齐 ToolCompactRow 的 icon 规格) */
   icon: ReactNode;
   /** 主文本:loading 时传 string(ToolCompactRow 自动走 shimmer);完成时传 verb·target JSX */
@@ -88,7 +88,7 @@ export function CollapsibleToolLine({
   // 吸底分支把卡片带进视野,后续 chunk 继续跟随(高度由 body 自身 max-h 封顶,不会逐
   // chunk 滚动)。折叠(收起)是 negative resize,库会自行重新贴底,无需处理。
   const handleOpenChange = (next: boolean) => {
-    if (next && !getToolStatus(part.state).isPending) releaseAutoScroll();
+    if (next && !getToolStatus(part).isPending) releaseAutoScroll();
     setOpen(next);
     onOpenChange?.(next);
   };
@@ -120,7 +120,12 @@ export function CollapsibleToolLine({
             max-h 的 Root」下解析不出高度、overflow 不触发(见 tool-view.tsx 注释)。
             scrollBody=false:不截断,调用方自管内层滚动,避免双滚动条嵌套。 */}
         {scrollBody ? (
-          <ScrollAreaShadow className={bodyClassName} viewportClassName="max-h-64 overscroll-contain" scrollBarSize={6}>
+          <ScrollAreaShadow
+            className={bodyClassName}
+            viewportClassName="max-h-64 overscroll-contain"
+            scrollBarSize={6}
+            followTail={getToolStatus(part).isPending}
+          >
             <div className="pr-2.5">{children}</div>
           </ScrollAreaShadow>
         ) : (

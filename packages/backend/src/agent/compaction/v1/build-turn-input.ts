@@ -1,75 +1,74 @@
 /**
- * Rolling-summary prefix builder — the `turn` engine's turn-start read path (dir `v1/` is a
- * legacy codename; "rolling summary" here is the summarization mechanism, not the engine kind).
- * Produces:
+ * Rolling summary 前缀构建器 —— `turn` engine 的 turn 起手读路径（目录 `v1/` 是历史代号；
+ * 此处 "rolling summary" 指摘要机制，不是 engine 种类）。产出：
  *
- *   [user: Task Context — rendered rolling summary]
- *   [raw window — every completed turn AFTER the rolling anchor, verbatim]
- *   [tail — current user msg + any in-flight]
+ *   [user: Task Context —— 渲染后的 rolling summary]
+ *   [raw window —— rolling anchor 之后每个已完成 turn，逐字保留]
+ *   [tail —— 当前 user 消息 + 任何在途消息]
  *
- * Everything THROUGH the rolling anchor is represented by the Task Context
- * block; the raw window is the recent turn(s) kept verbatim. Recency protection
- * lives HERE (the read path), not in the summarization: writes are eager (every turn summarizes
- * itself, anchor=self), so `pickReadAnchor` deliberately selects a summary anchored
- * `keepRawTurns` turns back so the most-recent turn(s) stay raw — no duplication.
- * That same lagged selection absorbs async summarization lag (if the targeted generation
- * isn't committed yet, an older one is used and the window simply widens).
- * Older raw is reachable via `view_turn(assistantId)` / `view_tool_call(toolCallId)`.
+ * 截至 rolling anchor 为止的全部内容由 Task Context 块表示；raw window 是逐字保留的近期
+ * turn。近因保护逻辑在此处（读路径），不在摘要写入：写入是 eager 的（每个 turn 摘要自身，
+ * anchor=自身），因此 `pickReadAnchor` 刻意选取一个向前 `keepRawTurns` 个 turn 的 summary
+ * 作为 anchor，使最近的 turn 保持 raw —— 无重复。同一"滞后选取"也吸收异步摘要延迟（若目标
+ * 生成尚未提交，则退用较旧的一个，raw window 随之加宽）。
+ * 更旧的 raw 可经 `view_turn(assistantId)` / `view_tool_call(toolCallId)` 取回。
  *
- * Returns `TurnInput { modelMessages }`.
+ * 返回组装好的 `ModelMessage[]`。
  */
 
 import type { ModelMessage } from "ai";
 
-import { asUIMessages, type RollingSummary, type ZapvolMessage } from "@zapvol/common";
+import { asUIMessages, type RollingSummary, type AppMessage } from "@zapvol/common";
 
+import { getLogger } from "../../../logger";
+import type { CompactionRepository } from "../../../repositories/compaction-repository";
 import { markTaskContextAnchor } from "../../model";
-import { computeBudgetPolicy } from "../budget";
+import type { BudgetPolicy } from "../budget";
 import { RAW_WINDOW_BUDGET_RATIO, RAW_WINDOW_KEEP_TURNS, TAIL_OFFLOAD_RATIO } from "../config";
+import type { CompactionDeps } from "../types";
+import { sliceRawWindow, toModelMessages } from "../utils/messages";
+import { renderRollingSummary } from "./format-context";
 import { offloadHugeUserTexts } from "./offload-user-input";
 import { pickReadAnchor } from "./read-window";
-import type { CompactionDeps, TurnInput } from "../types";
-import { sanitizeFileParts, sliceRawWindow, toModelMessages } from "../utils/messages";
-import { renderRollingSummary } from "./format-context";
 
-export async function buildTurnInput(messages: ZapvolMessage[], deps: CompactionDeps): Promise<TurnInput> {
-  const log = deps.logger.child({ module: "compaction-v1" });
+const log = getLogger("compaction-v1");
 
-  // ─── 1. Pick the lagged read anchor → load that summary → Task Context ─
-  // Rolling is an enhancement layer — only the main agent wires compactionRepo
-  // (via the composition root). Isolated paths (subagent / chat / benchmark /
-  // unit tests) run without it and must still get a valid prefix — just the raw
-  // window + tail, no Task Context. Degrade gracefully; do NOT throw —
-  // subagents legitimately have no rolling summary and must not inherit the
-  // parent task's history.
+// `compactionRepo` 直接注入（rolling summary 存储）；隔离路径上为 undefined → 仅 raw。
+export async function buildTurnInput(
+  messages: AppMessage[],
+  deps: CompactionDeps,
+  compactionRepo: CompactionRepository | undefined,
+  policy: BudgetPolicy,
+): Promise<ModelMessage[]> {
+  // ─── 1. 选取滞后的读 anchor → 载入该 summary → Task Context ─
+  // Rolling 是增强层 —— 只有 main agent 才接线 compactionRepo（经 composition root）。
+  // 隔离路径（subagent / chat / benchmark / 单元测试）在没有它的情况下运行，仍须得到一个
+  // 有效前缀 —— 仅 raw window + tail，无 Task Context。优雅降级；切勿抛出 —— subagent 合理地
+  // 没有 rolling summary，也不应继承父任务的 history。
   //
-  // The anchor is chosen so the most-recent turn(s) stay raw even though their
-  // generation may already be summarized (eager write): at least `keepRawTurns`
-  // (floor), growing to fit `rawBudget` tokens so several small turns stay raw
-  // (fewer Σ changes → rarer boundary cache miss). `null` anchor (all
-  // completed turns fit raw / too few turns) → no summary, all raw.
+  // anchor 的选取要让最近的 turn 保持 raw，即便其生成可能已被摘要（eager 写入）：至少
+  // `keepRawTurns`（floor），并按需增长以容纳 `rawBudget` 个 token，使若干小 turn 保持
+  // raw（Σ 变动更少 → 边界 cache miss 更罕见）。anchor 为 `null`（全部已完成 turn 都容得下
+  // raw / turn 太少）→ 无 summary，全 raw。
   //
-  // No sticky hysteresis here (unlike segmented's read path): rolling's Task Context is a
-  // SINGLE bounded Σ row, so a held anchor would only stabilize the small ② breakpoint —
-  // a marginal cross-turn cache win whose payoff doesn't clear the persistent machinery,
-  // and unproven. Segmented uses hysteresis because its Task Context is a large, growing
-  // assembled block where anchor stability is structural, not just a cache opt. Keep the
-  // single-budget anchor (also the intended apples-to-apples line vs segmented's high water).
-  const budget = computeBudgetPolicy(deps);
+  // 此处无 sticky hysteresis（与 segmented 读路径不同）：rolling 的 Task Context 是单条有界
+  // Σ 行，故持锚只会稳定住小小的 ② breakpoint —— 一个边际的 cross-turn cache 收益，其回报
+  // 抵不过常驻机制的成本，且未经验证。segmented 用 hysteresis 是因为其 Task Context 是一个
+  // 大而增长的组装块，anchor 稳定性是结构性的，不只是 cache 优化。保留单 budget anchor
+  // （也是与 segmented 高水位做对等比较的既定基线）。
   let anchorTurnId: string | null = null;
   let rolling: RollingSummary | null = null;
-  if (deps.compactionRepo) {
-    const rawBudget = Math.floor(budget.trigger * RAW_WINDOW_BUDGET_RATIO);
+  if (compactionRepo) {
+    const rawBudget = Math.floor(policy.trigger * RAW_WINDOW_BUDGET_RATIO);
     anchorTurnId = pickReadAnchor(messages, { keepRawTurns: RAW_WINDOW_KEEP_TURNS, rawBudget });
-    if (anchorTurnId) rolling = await deps.compactionRepo.findSummaryAtOrBefore(deps.taskId, anchorTurnId);
+    if (anchorTurnId) rolling = await compactionRepo.findSummaryAtOrBefore(deps.taskId, anchorTurnId);
   }
   const taskContext = rolling ? renderRollingSummary(rolling.payload) : "";
 
-  // ─── 2. Raw window = messages AFTER the rolling anchor ─────────────────
-  // The anchor (= lastSummarizedAssistantId) is covered by the summary, so the
-  // window starts at the message after it. No rolling → all messages are raw
-  // (cold start / before the first summarize). A dangling anchor (append-only means
-  // this shouldn't happen) falls back to all-raw — defensive, never throws.
+  // ─── 2. Raw window = rolling anchor 之后的消息 ─────────────────
+  // anchor（= lastSummarizedAssistantId）已被 summary 覆盖，故 window 从其后一条消息开始。
+  // 无 rolling → 所有消息均为 raw（冷启动 / 首次 summarize 之前）。悬空 anchor（append-only
+  // 意味着这不应发生）回落为全 raw —— 防御性处理，从不抛出。
   const rawWindow = sliceRawWindow(
     messages,
     rolling?.assistantId ?? null,
@@ -78,26 +77,21 @@ export async function buildTurnInput(messages: ZapvolMessage[], deps: Compaction
     "compaction.rolling_anchor_missing",
   );
 
-  // ─── 3. Tail offload — large user paste → file ─────────────────────────
-  const tailBudget = Math.floor(budget.trigger * TAIL_OFFLOAD_RATIO);
+  // ─── 3. Tail offload —— 超大用户粘贴文本 → 文件 ─────────────────────────
+  const tailBudget = Math.floor(policy.trigger * TAIL_OFFLOAD_RATIO);
   const offloaded = await offloadHugeUserTexts(rawWindow, deps, tailBudget);
 
-  // ─── 4. Assemble [Task Context] + [raw window] ─────────────────────────
-  // asUIMessages narrows ZapvolMessage[] → ZapvolUIMessage[] (drops meta).
-  // Task Context is a **user** message, NOT system: it's compacted conversation
-  // history (what happened), not constitution (the agent's rules — that's the
-  // top-level `instructions`). Stuffing history into system mis-categorises it as
-  // authoritative directive. (Caching is NOT the reason to avoid system — the
-  // system prompt is legitimately cached, the constitution's own breakpoint stays
-  // valid regardless, and Task Context takes the same ② breakpoint either way; the
-  // reason is purely semantic.) `markTaskContextAnchor` tags it so the cache-anchor
-  // logic (`computeInnerAnchors`) locates it by marker rather than by role.
-  // sanitizeFileParts: path-form file parts (sandbox uploads) → text references.
-  // convertToModelMessages only understands url/data FileUIParts; a path-only part
-  // would resolve to `data: undefined` and vanish at the model boundary. Converting
-  // to a text reference keeps the file visible — the agent reads it via read_file
-  // (bytes are seeded into the sandbox at run start by the orchestrator).
-  const conversationMessages = await toModelMessages(asUIMessages(offloaded.map(sanitizeFileParts)));
+  // ─── 4. 组装 [Task Context] + [raw window] ─────────────────────────
+  // asUIMessages 将 AppMessage[] 收窄为 AppUIMessage[]（丢弃 meta）。
+  // Task Context 是 **user** 消息，而非 system：它是压缩后的对话 history（发生了什么），
+  // 不是 constitution（agent 的规则 —— 那属于顶层 `instructions`）。把 history 塞进 system
+  // 会错误地将其归类为权威指令。（避免 system 的理由不是 caching —— system prompt 本就被
+  // 合理缓存，constitution 自身的 breakpoint 无论如何仍有效，且两种做法下 Task Context 都占
+  // 同一个 ② breakpoint；理由纯属语义。）`markTaskContextAnchor` 给它打标记，使 cache-anchor
+  // 逻辑（`computeInnerAnchors`）按标记而非 role 定位它。
+  // Path 形式的 file part（沙箱上传）→ 文本引用的转换发生在 toModelMessages 内部
+  //（唯一的 model 边界接缝），故此处不重复。
+  const conversationMessages = await toModelMessages(asUIMessages(offloaded));
   const modelMessages: ModelMessage[] = taskContext
     ? [markTaskContextAnchor({ role: "user", content: taskContext }), ...conversationMessages]
     : conversationMessages;
@@ -110,5 +104,5 @@ export async function buildTurnInput(messages: ZapvolMessage[], deps: Compaction
     rawWindowMessages: offloaded.length,
   });
 
-  return { modelMessages };
+  return modelMessages;
 }

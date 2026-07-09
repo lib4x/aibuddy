@@ -13,10 +13,10 @@ import type {
   TaskListPage,
   TaskListQuery,
   UpdateTaskInput,
-  ZapvolMessagePart,
+  AppMessagePart,
 } from "@zapvol/common";
 
-import type { StepUsageData, SubagentExecution } from "../agent/types";
+import type { StepUsageData, SubagentRecord } from "../agent";
 
 export interface TaskExecutionData {
   taskId: string;
@@ -31,12 +31,12 @@ export interface TaskExecutionData {
   /** Approval mode the task is bound to, captured at create. The orchestrator
    *  resolves the tool-loadout filter from this — NOT per-message metadata — so
    *  the injected "ask the human" tools can't change across turns. Null ⇒
-   *  default (`ask`) in buildAgentConfig. */
+   *  default (`ask`) in buildRuntimeConfig. */
   approvalMode: TaskApprovalMode | null;
   /** Compaction engine the task is bound to, captured at create. The orchestrator
    *  resolves the engine from this — NOT per-message metadata — so the read/write
    *  paths can't diverge across turns. Null ⇒ default (`rolling`) in
-   *  buildAgentConfig. */
+   *  buildRuntimeConfig. */
   compactionEngine: CompactionEngineKind | null;
 }
 
@@ -96,7 +96,7 @@ export interface TaskRepository {
    */
   saveUserMessage(
     taskId: string,
-    msg: { id: string; role: string; parts: ZapvolMessagePart[]; metadata?: Record<string, unknown> },
+    msg: { id: string; role: string; parts: AppMessagePart[]; metadata?: Record<string, unknown> },
     currentMessageCount: number,
   ): Promise<{ isNew: boolean; messageCount: number }>;
   updateToolInvocations(taskId: string, messageId: string, toolInvocations: UIToolInvocation<UITool>[]): Promise<void>;
@@ -117,6 +117,6 @@ export interface TaskRepository {
     taskId: string,
     userId: string,
     messageId: string,
-    executions: SubagentExecution[],
+    executions: SubagentRecord[],
   ): Promise<void>;
 }

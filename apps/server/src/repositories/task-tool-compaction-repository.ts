@@ -16,9 +16,10 @@ export function createTaskToolCompactionRepository(db: Database): ToolCompaction
           toolCallId: entry.toolCallId,
           toolName: entry.toolName,
           payload: entry.payload,
-          rawTokenCount: entry.rawTokenCount,
-          compactedTokenCount: entry.compactedTokenCount,
+          rawTokens: entry.rawTokens,
+          compactedTokens: entry.compactedTokens,
           offloadRef: entry.offloadRef,
+          method: entry.method,
         })
         // Store key (task_id, tool_call_id) — re-compacting the same call overwrites.
         .onConflictDoUpdate({
@@ -26,9 +27,10 @@ export function createTaskToolCompactionRepository(db: Database): ToolCompaction
           set: {
             toolName: entry.toolName,
             payload: entry.payload,
-            rawTokenCount: entry.rawTokenCount,
-            compactedTokenCount: entry.compactedTokenCount,
+            rawTokens: entry.rawTokens,
+            compactedTokens: entry.compactedTokens,
             offloadRef: entry.offloadRef,
+            method: entry.method,
           },
         });
     },

@@ -1,5 +1,5 @@
-import { useRef, useState } from "react";
-import { AlertCircle, FileText, Loader2, RefreshCw, Trash2 } from "lucide-react";
+import { useState } from "react";
+import { AlertCircle, CloudUpload, Loader2, RefreshCw, Trash2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import type { AdminSystemSkill, SkillDetail } from "@zapvol/common";
@@ -12,6 +12,7 @@ import {
   FileContentView,
   FileTree,
   SkillMdView,
+  SkillUploadDialog as SharedSkillUploadDialog,
   ViewModeToggle,
   type SkillViewMode,
 } from "@/components/skill-viewer";
@@ -93,7 +94,7 @@ export function SkillsAdminPage() {
               {t("skills.refresh.action", "Refresh")}
             </Button>
             <Button variant="outline" size="sm" className="h-8" onClick={() => setUploadOpen(true)}>
-              <FileText className="size-3.5" />
+              <CloudUpload className="size-3.5" />
               {t("skills.upload.action", "Upload")}
             </Button>
           </div>
@@ -191,7 +192,7 @@ function SkillList({
       <div className="flex h-40 flex-col items-center justify-center gap-2 px-3 text-center">
         <p className="text-muted-foreground text-xs">{t("skills.empty", "No system skills yet")}</p>
         <Button variant="outline" size="sm" onClick={onOpenUpload}>
-          <FileText className="size-3.5" />
+          <CloudUpload className="size-3.5" />
           {t("skills.upload.action", "Upload")}
         </Button>
       </div>
@@ -412,6 +413,11 @@ function EmptySelection({ skillsExist }: { skillsExist: boolean }) {
 // Upload dialog
 // ============================================================================
 
+/**
+ * Official-skill upload — wraps the shared {@link SharedSkillUploadDialog} with
+ * the admin upload mutation and admin copy. The admin `description` already
+ * mentions same-name replacement, so no separate `hint` is passed.
+ */
 function SkillUploadDialog({
   open,
   onOpenChange,
@@ -423,83 +429,25 @@ function SkillUploadDialog({
 }) {
   const { t } = useTranslation("admin");
   const upload = useAdminUploadSystemSkill();
-  const inputRef = useRef<HTMLInputElement>(null);
-  const [file, setFile] = useState<File | null>(null);
-
-  const reset = () => {
-    setFile(null);
-    upload.reset();
-    if (inputRef.current) inputRef.current.value = "";
-  };
-
-  const onSubmit = () => {
-    if (!file) return;
-    upload.mutate(file, {
-      onSuccess: (result) => {
-        reset();
-        onOpenChange(false);
-        onUploaded(result.name);
-      },
-    });
-  };
-
-  const errorMessage = upload.error instanceof Error ? upload.error.message : null;
 
   return (
-    <Dialog
+    <SharedSkillUploadDialog
       open={open}
-      onOpenChange={(next) => {
-        if (!next) reset();
-        onOpenChange(next);
+      onOpenChange={onOpenChange}
+      upload={upload}
+      onUploaded={onUploaded}
+      labels={{
+        title: t("skills.upload.title", "Upload system skill"),
+        description: t(
+          "skills.upload.description",
+          "Upload a .zip with SKILL.md. A skill with the same name will be replaced.",
+        ),
+        choose: t("skills.upload.choose", "Click or drag a .zip file here"),
+        cancel: t("skills.upload.cancel", "Cancel"),
+        submit: t("skills.upload.submit", "Upload"),
+        uploading: t("skills.upload.uploading", "Uploading…"),
       }}
-    >
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>{t("skills.upload.title", "Upload system skill")}</DialogTitle>
-          <DialogDescription>
-            {t(
-              "skills.upload.description",
-              "Upload a .zip with SKILL.md. A skill with the same name will be replaced.",
-            )}
-          </DialogDescription>
-        </DialogHeader>
-        <div className="space-y-3">
-          <button
-            type="button"
-            onClick={() => inputRef.current?.click()}
-            className="border-input hover:border-foreground/30 hover:bg-accent/30 flex w-full flex-col items-center justify-center gap-2 rounded-md border border-dashed px-4 py-8 text-sm transition-colors"
-          >
-            <FileText className="text-muted-foreground size-6" />
-            <span className="text-foreground/80">
-              {file ? file.name : t("skills.upload.choose", "Click to choose a .zip file")}
-            </span>
-            {file && <span className="text-muted-foreground text-xs">{(file.size / 1024).toFixed(1)} KB</span>}
-          </button>
-          <input
-            ref={inputRef}
-            type="file"
-            accept=".zip,application/zip,application/x-zip-compressed"
-            className="hidden"
-            onChange={(e) => {
-              setFile(e.target.files?.[0] ?? null);
-              upload.reset();
-            }}
-          />
-          {errorMessage && (
-            <p className="text-destructive bg-destructive/10 rounded-md px-3 py-2 text-xs">{errorMessage}</p>
-          )}
-        </div>
-        <DialogFooter>
-          <Button variant="outline" size="sm" onClick={() => onOpenChange(false)}>
-            {t("skills.upload.cancel", "Cancel")}
-          </Button>
-          <Button size="sm" onClick={onSubmit} disabled={!file || upload.isPending}>
-            {upload.isPending && <Loader2 className="size-3.5 animate-spin" />}
-            {upload.isPending ? t("skills.upload.uploading", "Uploading…") : t("skills.upload.submit", "Upload")}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+    />
   );
 }
 

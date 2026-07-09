@@ -215,7 +215,17 @@ function StepTable({ steps }: { steps: AdminTaskStep[] }) {
 
 // ── Outer turn table ───────────────────────────────────────────────────────────
 
-function TurnRow({ turn, open, onToggle, timeFmt }: { turn: Turn; open: boolean; onToggle: () => void; timeFmt: Intl.DateTimeFormat }) {
+function TurnRow({
+  turn,
+  open,
+  onToggle,
+  timeFmt,
+}: {
+  turn: Turn;
+  open: boolean;
+  onToggle: () => void;
+  timeFmt: Intl.DateTimeFormat;
+}) {
   const r = rollup(turn.steps);
   const Chevron = open ? ChevronDown : ChevronRight;
   return (

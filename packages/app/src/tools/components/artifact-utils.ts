@@ -6,7 +6,6 @@
  * ai-elements/FileChip 与本处共用;这里按 artifact 语域的旧名转出,调用方无需改动。
  */
 
-import { getAuthToken } from "@/api/auth-token";
 import {
   fileBasename as artifactBasename,
   fileExt as artifactExt,
@@ -15,6 +14,7 @@ import {
   previewKind,
   type FilePreviewKind as ArtifactPreviewKind,
 } from "@/lib/file-format";
+import { getAuthToken } from "@/api/auth-token";
 
 export { artifactBasename, artifactExt, fileTypeIcon, formatArtifactSize, previewKind };
 export type { ArtifactPreviewKind };

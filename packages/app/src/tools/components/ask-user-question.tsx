@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { AlertCircle, ArrowRight, HelpCircle, SkipForward } from "lucide-react";
 
 import { extractToolName } from "@zapvol/common";
-import type { ToolComponentProps, ToolInlineComponentProps, ToolName, ZapvolToolPart } from "@zapvol/common";
+import type { ToolComponentProps, ToolInlineComponentProps, ToolName, AppToolPart } from "@zapvol/common";
 import type {
   AskUserQuestionInput,
   AskUserQuestionOutput,
@@ -293,7 +293,7 @@ function resolveCustomInputs(fields: FormField[], formData: FormData, customInpu
 // ============================================================
 
 interface AskUserQuestionFormProps {
-  part: ZapvolToolPart;
+  part: AppToolPart;
   addToolOutput?: ToolComponentProps<AskUserQuestionResult>["addToolOutput"];
   readOnly?: boolean;
   defaultValues?: FormData;

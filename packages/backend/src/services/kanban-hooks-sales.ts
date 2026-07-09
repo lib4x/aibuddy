@@ -1,6 +1,9 @@
 import { SALES_DEAL_PIPELINE_TEMPLATE } from "@zapvol/common";
 
+import { getLogger } from "../logger";
 import { spawnAgentTask, type BoardHooksRegistry, type CardMoveContext, type HookDeps } from "./kanban-hooks";
+
+const log = getLogger("kanban-hooks-sales");
 
 /**
  * Reference hook for the Sales Deal Pipeline.
@@ -16,7 +19,7 @@ import { spawnAgentTask, type BoardHooksRegistry, type CardMoveContext, type Hoo
  * on tasks — defer until duplicates show up as a real complaint.
  */
 export function registerSalesHooks(registry: BoardHooksRegistry, deps: HookDeps): void {
-  const { log, taskService } = deps;
+  const { taskService } = deps;
 
   registry.register(SALES_DEAL_PIPELINE_TEMPLATE.key, {
     async onCardMoved(ctx: CardMoveContext) {
@@ -46,7 +49,6 @@ export function registerSalesHooks(registry: BoardHooksRegistry, deps: HookDeps)
           await spawnAgentTask({
             ctx,
             taskService,
-            log,
             milestoneKind: "onboarding_task_spawned",
             prompt: buildOnboardingPrompt(ctx, { account, dealValueCents }),
           });

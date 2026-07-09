@@ -1,4 +1,4 @@
-import type { Compaction, MessageData, MessageQueryOptions } from "@zapvol/common";
+import type { MessageData, MessageQueryOptions } from "@zapvol/common";
 
 export interface MessageClient {
   /** 创建消息 */
@@ -26,7 +26,4 @@ export interface MessageClient {
 
   /** 删除消息 */
   delete(messageId: string, userId: string): Promise<void>;
-
-  /** 更新消息压缩数据 */
-  updateCompaction(messageId: string, compaction: Compaction): Promise<void>;
 }

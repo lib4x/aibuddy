@@ -20,7 +20,7 @@ export default function FsGrep({ part }: ToolComponentProps<FsGrepOutput>) {
   const { t } = useTranslation("common");
   const input = part.input as FsGrepInput | undefined;
   const data = part.output as FsGrepOutput | undefined;
-  const { isPending, isDone } = getToolStatus(part.state);
+  const { isPending, isDone } = getToolStatus(part);
 
   const grepVerb = t("tools.fs.grep", { defaultValue: "Grep" });
   const primary = buildVerbWithTarget(grepVerb, input?.pattern ? `/${input.pattern}/` : "");

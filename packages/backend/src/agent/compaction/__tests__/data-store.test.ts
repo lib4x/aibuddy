@@ -8,8 +8,9 @@
  *   4. read 失败时 logger.warn 触发 + 返回 null
  */
 
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 
+import { noopLogger, setLogger, type Logger } from "../../../logger";
 import { createSandboxToolDataStore, OFFLOAD_DIR_TOOL } from "../data-store";
 import type { CompactionStorage } from "../types";
 
@@ -29,29 +30,33 @@ function createMemoryStorage(): {
   return { storage, data };
 }
 
-function createCapturingLogger() {
+// The store self-acquires its logger via the ambient `getLogger`; to assert on its
+// warn output we install a capturing logger as the process-wide ambient for the test.
+// `child()` returns itself so `getLogger("tool-data-store")` → `ambient.child(...)`
+// still routes into the same `warnings` sink.
+function installCapturingLogger(): { warnings: Array<{ msg: string; meta?: Record<string, unknown> }> } {
   const warnings: Array<{ msg: string; meta?: Record<string, unknown> }> = [];
-  return {
-    logger: {
-      debug() {},
-      info() {},
-      warn(msg: string, meta?: Record<string, unknown>) {
-        warnings.push({ msg, meta });
-      },
-      error() {},
-      child() {
-        return this;
-      },
+  const logger: Logger = {
+    debug() {},
+    info() {},
+    warn(event: string, data?: Record<string, unknown>) {
+      warnings.push({ msg: event, meta: data });
     },
-    warnings,
+    error() {},
+    child() {
+      return logger;
+    },
   };
+  setLogger(logger);
+  return { warnings };
 }
 
 describe("createSandboxToolDataStore", () => {
+  afterEach(() => setLogger(noopLogger));
+
   it("write returns retrieval ref shaped as `{OFFLOAD_DIR_TOOL}/{taskId}/{toolCallId}.json`", async () => {
     const { storage } = createMemoryStorage();
-    const { logger } = createCapturingLogger();
-    const store = createSandboxToolDataStore({ storage, taskId: "t-abc", logger });
+    const store = createSandboxToolDataStore({ storage, taskId: "t-abc" });
 
     const ref = await store.write("tc_123", '{"hello":"world"}');
 
@@ -60,8 +65,7 @@ describe("createSandboxToolDataStore", () => {
 
   it("write + read round-trip preserves content", async () => {
     const { storage } = createMemoryStorage();
-    const { logger } = createCapturingLogger();
-    const store = createSandboxToolDataStore({ storage, taskId: "t-abc", logger });
+    const store = createSandboxToolDataStore({ storage, taskId: "t-abc" });
 
     const payload = JSON.stringify({ input: { path: "/a.ts" }, output: "x".repeat(100) });
     await store.write("tc_456", payload);
@@ -79,8 +83,8 @@ describe("createSandboxToolDataStore", () => {
         throw new Error("disk full");
       },
     };
-    const { logger, warnings } = createCapturingLogger();
-    const store = createSandboxToolDataStore({ storage, taskId: "t-abc", logger });
+    const { warnings } = installCapturingLogger();
+    const store = createSandboxToolDataStore({ storage, taskId: "t-abc" });
 
     const ref = await store.write("tc_fail", "data");
 
@@ -96,8 +100,8 @@ describe("createSandboxToolDataStore", () => {
       },
       async write() {},
     };
-    const { logger, warnings } = createCapturingLogger();
-    const store = createSandboxToolDataStore({ storage, taskId: "t-abc", logger });
+    const { warnings } = installCapturingLogger();
+    const store = createSandboxToolDataStore({ storage, taskId: "t-abc" });
 
     const got = await store.read("tc_missing");
 
@@ -108,8 +112,7 @@ describe("createSandboxToolDataStore", () => {
 
   it("read of non-existent toolCallId returns null (storage returns null)", async () => {
     const { storage } = createMemoryStorage();
-    const { logger } = createCapturingLogger();
-    const store = createSandboxToolDataStore({ storage, taskId: "t-abc", logger });
+    const store = createSandboxToolDataStore({ storage, taskId: "t-abc" });
 
     const got = await store.read("tc_never_written");
     expect(got).toBeNull();
@@ -117,9 +120,8 @@ describe("createSandboxToolDataStore", () => {
 
   it("isolation: different taskIds get different paths", async () => {
     const { storage, data } = createMemoryStorage();
-    const { logger } = createCapturingLogger();
-    const storeA = createSandboxToolDataStore({ storage, taskId: "task-a", logger });
-    const storeB = createSandboxToolDataStore({ storage, taskId: "task-b", logger });
+    const storeA = createSandboxToolDataStore({ storage, taskId: "task-a" });
+    const storeB = createSandboxToolDataStore({ storage, taskId: "task-b" });
 
     await storeA.write("tc_x", "A-content");
     await storeB.write("tc_x", "B-content");

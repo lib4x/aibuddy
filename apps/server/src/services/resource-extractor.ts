@@ -8,7 +8,7 @@
 
 import { getToolName, isToolUIPart } from "ai";
 
-import type { CreateResourceCompanyInput, CreateResourcePersonInput, ZapvolMessage } from "@zapvol/common";
+import type { CreateResourceCompanyInput, CreateResourcePersonInput, AppMessage } from "@zapvol/common";
 import { TOOL_NAME_EXA_COMPANY_SEARCH, TOOL_NAME_EXA_PEOPLE_SEARCH } from "@zapvol/common/ai/constants";
 import type { SearchCompaniesOutput, SearchPeopleOutput } from "@zapvol/common/tools/exa-search.tool";
 import type { ResourceRepository } from "@zapvol/backend";
@@ -56,33 +56,36 @@ function toCompanyResources(output: SearchCompaniesOutput): CreateResourceCompan
 // ── Main extractor ──
 
 /**
- * Extract search results from agent messages and persist to resource tables.
+ * Extract search results from a single assistant message and persist to resource tables.
  *
- * Scans all assistant message parts for exa tool invocations with completed output,
+ * Scans one assistant message's parts for exa tool invocations with completed output,
  * then batch-upserts to resource_person / resource_company tables.
+ *
+ * Runs once per turn on the just-completed assistant message — earlier turns were
+ * already indexed at their own turn-end, so re-scanning full history would only
+ * redo persisted work (and inflate same-url collisions within one batch upsert).
  */
 export async function indexSearchResources(
-  messages: ZapvolMessage[],
+  message: AppMessage,
   userId: string,
   taskId: string,
   resourceRepo: ResourceRepository,
   log: Logger,
 ): Promise<void> {
+  if (message.role !== "assistant") return;
+
   const persons: CreateResourcePersonInput[] = [];
   const companies: CreateResourceCompanyInput[] = [];
 
-  for (const msg of messages) {
-    if (msg.role !== "assistant") continue;
-    for (const part of msg.parts) {
-      if (!isToolUIPart(part)) continue;
-      if (part.state !== "output-available") continue;
+  for (const part of message.parts) {
+    if (!isToolUIPart(part)) continue;
+    if (part.state !== "output-available") continue;
 
-      const toolName = getToolName(part);
-      if (toolName === TOOL_NAME_EXA_PEOPLE_SEARCH) {
-        persons.push(...toPersonResources(part.output as SearchPeopleOutput));
-      } else if (toolName === TOOL_NAME_EXA_COMPANY_SEARCH) {
-        companies.push(...toCompanyResources(part.output as SearchCompaniesOutput));
-      }
+    const toolName = getToolName(part);
+    if (toolName === TOOL_NAME_EXA_PEOPLE_SEARCH) {
+      persons.push(...toPersonResources(part.output as SearchPeopleOutput));
+    } else if (toolName === TOOL_NAME_EXA_COMPANY_SEARCH) {
+      companies.push(...toCompanyResources(part.output as SearchCompaniesOutput));
     }
   }
 

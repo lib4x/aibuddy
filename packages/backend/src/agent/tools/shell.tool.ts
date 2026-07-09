@@ -3,7 +3,7 @@
  * Ported from myna's shell.tool.ts.
  */
 
-import { tool, zodSchema } from "ai";
+import { zodSchema } from "ai";
 
 import { DataPartEvent, withDeadline } from "@zapvol/common";
 import {
@@ -14,7 +14,9 @@ import {
   type ShellOutput,
 } from "@zapvol/common/tools/shell.tool";
 
-import type { ServerToolConfig } from "./types";
+import { defineTool } from "./define-tool";
+import { emitHeartbeatsUntil } from "./tool-heartbeat";
+import type { ServerToolConfig, ToolBuildDeps } from "./types";
 
 /** sandbox 内 bash 的 timeout 加多少给网络往返 / sandbox 调度,作为 JS-side hard wall。
  *  正常路径不会触发;触发 = 远程 sandbox 网络断 / SDK 不响应 signal,模型立刻拿到 tool-error,
@@ -78,23 +80,29 @@ const SHELL_DESCRIPTION = `Execute a shell command in the sandbox. Returns exit 
 
 export const shellServerConfig: ServerToolConfig<typeof shellInputSchema, ShellOutput> = {
   ...shellBaseConfig,
-  prompt: async (ctx) => buildShellInstructions(ctx.sandbox.summary.platform),
+  instructions: async (deps: ToolBuildDeps) => buildShellInstructions(deps.sandbox!.summary.platform),
 
-  createTools: async (context) => ({
-    [shellBaseConfig.name]: tool({
+  createTools: async (_deps: ToolBuildDeps) => ({
+    [shellBaseConfig.name]: defineTool({
       description: SHELL_DESCRIPTION,
       inputSchema: zodSchema(shellInputSchema),
-      execute: async (
+      // Async generator: heartbeats keep the SDK chunk timeout (chunkMs, default 120s) alive while a
+      // long command runs. stdout/stderr stream to the UI via writeTransient — a different stream
+      // plane that does NOT reset chunkMs — so without a heartbeat any command > chunkMs would abort
+      // the whole stream regardless of the `timeout` param. See the ai-sdk/stream-timeouts doc.
+      execute: async function* (
         { command, timeout },
-        { abortSignal, toolCallId },
-      ): Promise<ShellOutput> => {
+        { abortSignal, toolCallId, context },
+      ): AsyncGenerator<ShellOutput> {
         const ctx = context;
         const timeoutSec = timeout ?? SHELL_DEFAULT_TIMEOUT_SEC;
         // JS-side hard wall = sandbox-side budget + 网络余量。Node sandbox 永远不触发
         // (本地 spawn 跟 sandbox 内 bash 等价);远程 sandbox (e2b/daytona) HTTP/WS 卡死时
         // 这条防线立刻 release executeToolCall,不依赖 SDK 是否正确实现 AbortSignal。
         const hardWallMs = timeoutSec * 1000 + SHELL_NETWORK_GRACE_MS;
-        const out = await withDeadline(
+        const startedAt = Date.now();
+
+        const exec = withDeadline(
           ctx.sandbox.execute({
             command,
             timeout: timeoutSec,
@@ -114,14 +122,25 @@ export const shellServerConfig: ServerToolConfig<typeof shellInputSchema, ShellO
           }),
           { ms: hardWallMs, signal: abortSignal, label: "shell.execute" },
         );
+
+        // Plane-A heartbeat: empty ShellOutput snapshots re-arm chunkMs while the command runs. They
+        // carry no stdout (the UI already has it via the stream above → no redundant second copy) and
+        // never reach the model context — only the final yield below does.
+        yield* emitHeartbeatsUntil(exec, () => ({
+          exitCode: -1,
+          result: "",
+          executionTime: Date.now() - startedAt,
+        }));
+
+        const out = await exec; // rethrows on failure / deadline → surfaces as tool-error
         // Layer-1 cap: bound the model-context copy of the output (the UI already got it all via
         // the stdout/stderr stream above). exitCode + timing are preserved untouched.
-        return { ...out, result: capShellOutput(out.result) };
+        yield { ...out, result: capShellOutput(out.result) };
       },
     }),
   }),
 
-  compact: (_toolName, input, output) => {
+  compact: ({ input, output }) => {
     const result = output.result as string | undefined;
     const lines = result?.split("\n") ?? [];
     return {

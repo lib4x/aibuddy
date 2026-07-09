@@ -6,15 +6,15 @@
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import type { CompactionDeps } from "../../types";
+import type { PartMessage, UIPart } from "../part-message";
+import { TASK_CONTEXT_HEADER } from "../reducers";
+import { createSummarizer } from "../summarizer";
+
 // agent/ai — the summarizer's "../../ai" resolves here; this path resolves to the same module.
 // `vi.hoisted` so the fn exists before the hoisted `vi.mock` factory references it.
 const { aiGenerateText } = vi.hoisted(() => ({ aiGenerateText: vi.fn() }));
 vi.mock("../../../ai", () => ({ aiGenerateText }));
-
-import { createSummarizer } from "../summarizer";
-import { TASK_CONTEXT_HEADER } from "../levers";
-import type { CompactionDeps } from "../../types";
-import type { PartMessage, UIPart } from "../part-message";
 
 const textPart = (text: string): UIPart => ({ type: "text", text }) as UIPart;
 
@@ -36,14 +36,13 @@ function createDeps(overrides: Partial<CompactionDeps> = {}): CompactionDeps {
     createModel: () => ({}) as never,
     contextWindow: 200_000,
     compactionModel: { id: "primary-model", contextWindow: 200_000 },
-    logger: { debug() {}, info() {}, warn() {}, error() {}, child() { return this; } },
     ...overrides,
   } as CompactionDeps;
 }
 
 beforeEach(() => aiGenerateText.mockReset());
 
-describe("v3 summarizer (advanceSummary floor)", () => {
+describe("v3 summarizer (summarize floor)", () => {
   it("does not resolve the model at construction (lazy)", () => {
     const createModel = vi.fn(() => ({}) as never);
     createSummarizer(createDeps({ createModel }));
@@ -51,7 +50,10 @@ describe("v3 summarizer (advanceSummary floor)", () => {
   });
 
   it("primary success → returns the extracted <summary> block", async () => {
-    aiGenerateText.mockResolvedValueOnce({ text: "<analysis>scratch</analysis><summary>## Findings\nmarket ~€2.4B</summary>", usage: {} });
+    aiGenerateText.mockResolvedValueOnce({
+      text: "<analysis>scratch</analysis><summary>## Findings\nmarket ~€2.4B</summary>",
+      usage: {},
+    });
     const out = await createSummarizer(createDeps())!(covered);
     expect(out.content).toBe("## Findings\nmarket ~€2.4B");
     expect(out.reducedTokens).toBeGreaterThan(0);
@@ -59,14 +61,18 @@ describe("v3 summarizer (advanceSummary floor)", () => {
   });
 
   it("primary throws → falls back to the secondary model", async () => {
-    aiGenerateText.mockRejectedValueOnce(new Error("primary down")).mockResolvedValueOnce({ text: "<summary>fallback summary</summary>", usage: {} });
+    aiGenerateText
+      .mockRejectedValueOnce(new Error("primary down"))
+      .mockResolvedValueOnce({ text: "<summary>fallback summary</summary>", usage: {} });
     const out = await createSummarizer(createDeps({ compactionFallbackModelId: "fallback-model" }))!(covered);
     expect(out.content).toBe("fallback summary");
     expect(aiGenerateText).toHaveBeenCalledTimes(2);
   });
 
   it("empty output is a failure → escalates to the fallback tier", async () => {
-    aiGenerateText.mockResolvedValueOnce({ text: "<summary>   </summary>", usage: {} }).mockResolvedValueOnce({ text: "<summary>real</summary>", usage: {} });
+    aiGenerateText
+      .mockResolvedValueOnce({ text: "<summary>   </summary>", usage: {} })
+      .mockResolvedValueOnce({ text: "<summary>real</summary>", usage: {} });
     const out = await createSummarizer(createDeps({ compactionFallbackModelId: "fallback-model" }))!(covered);
     expect(out.content).toBe("real");
     expect(aiGenerateText).toHaveBeenCalledTimes(2);

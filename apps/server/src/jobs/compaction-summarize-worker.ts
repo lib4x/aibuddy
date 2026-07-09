@@ -2,8 +2,10 @@
  * Job processor: `compaction.summarize` (BullMQ entry point).
  *
  * Thin shell: unpack the BullMQ Job payload, rebuild env-specific deps
- * (sandbox, repos, logger), then let `createCompactionEngine` dispatch the
- * matching summarize body via `summarize` — no engine branch here.
+ * (sandbox, repos), then run the rolling summarize body (`runCompactionJob`).
+ * Only the turn engine enqueues `compaction.summarize` (v3 has no background
+ * job — it compacts inline at the next preflight), so this always runs the
+ * turn body directly; no engine branch is needed.
  */
 
 import type { Job } from "bullmq";
@@ -12,58 +14,55 @@ import type { JobPayloadMap } from "@zapvol/backend";
 import {
   createApiKeyService,
   createCompactionDeps,
-  createCompactionEngine,
   createCompactionModelFactory,
   createPlaintextKeyEncryption,
   createSandbox,
+  runCompactionJob,
 } from "@zapvol/backend";
 
-import { createLogger } from "@/lib/logger";
 import { db } from "@/db";
 import { createApiKeyRepository } from "@/repositories/api-key-repository";
 import { createTaskCompactionLogRepository } from "@/repositories/task-compaction-log-repository";
 import { createTaskCompactionRepository } from "@/repositories/task-compaction-repository";
 import { createTaskToolCompactionRepository } from "@/repositories/task-tool-compaction-repository";
-import { createTaskCompactionSnapshotRepository } from "@/repositories/task-compaction-snapshot-repository";
-
-const log = createLogger("job:compaction-summarize");
 
 /** Derived from the single source of truth in `@zapvol/backend`'s `JobPayloadMap`. */
 export type CompactionSummarizePayload = JobPayloadMap["compaction.summarize"];
 
 export async function processCompactionSummarize(job: Job<CompactionSummarizePayload>): Promise<void> {
-  const { taskId, userId, assistantId, contextWindow, compactionModel, compactionFallbackModelId, engine } = job.data;
+  const { taskId, userId, useUserKey, assistantId, contextWindow, compactionModel, compactionFallbackModelId, engine } =
+    job.data;
 
   const sandbox = createSandbox({ id: taskId });
   await sandbox.ensureReady();
 
-  // Compaction credential: `userId` is present only for BYOK runs (the enqueue stamps it
-  // only then) — re-resolve the user's keys here (the secret never crosses the payload) so
-  // the BYOK compaction model routes through the user's key. Platform runs → gateway.
-  const userKeys = userId
-    ? await createApiKeyService(createApiKeyRepository(db), createPlaintextKeyEncryption()).loadProviderKeys(userId)
-    : undefined;
+  // 压缩凭证:`useUserKey` 是 BYOK 信号(与 userId 解耦)。为真时从金库重解析用户 key
+  //(秘密从不进 payload),让 BYOK 压缩模型走用户 key;否则平台运行走 gateway。
+  const providerKeys =
+    useUserKey && userId
+      ? await createApiKeyService(createApiKeyRepository(db), createPlaintextKeyEncryption()).loadProviderKeys(userId)
+      : undefined;
 
   const deps = createCompactionDeps({
     taskId,
     userId,
     sandbox,
-    createModel: createCompactionModelFactory({ userKeys }),
+    createModel: createCompactionModelFactory({ providerKeys }),
     contextWindow,
     compactionModel,
     compactionFallbackModelId,
     compactionEngine: engine,
-    logger: log,
+  });
+  // Rolling repos passed straight to the job (not into createCompactionDeps).
+  // The turn engine enforces an ordering chain (DeferredSummarizeError → BullMQ
+  // retries with backoff per the `compaction.summarize` queue config: attempts 5,
+  // exponential).
+  await runCompactionJob({
+    taskId,
+    assistantId,
+    deps,
     compactionRepo: createTaskCompactionRepository(db),
     compactionJobRepo: createTaskCompactionLogRepository(db),
     toolCompactionRepo: createTaskToolCompactionRepository(db),
-    snapshotRepo: createTaskCompactionSnapshotRepository(db),
   });
-
-  // Run the summarization for the engine the turn was produced under. The engine→summarize-body
-  // binding lives only in `createCompactionEngine` (deps.compactionEngine = engine,
-  // set above) — no parallel per-engine branch here. The turn engine enforces an
-  // ordering chain (DeferredSummarizeError → BullMQ retries with backoff per the
-  // `compaction.summarize` queue config: attempts 5, exponential); part is independent.
-  await createCompactionEngine(deps).summarize(assistantId);
 }

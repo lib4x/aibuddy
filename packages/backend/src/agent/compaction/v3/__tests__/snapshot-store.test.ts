@@ -8,7 +8,7 @@ import { describe, expect, it } from "vitest";
 
 import type { UIPart } from "../part-message";
 import {
-  CALIBRATION_KEY,
+  ANCHOR_KEY,
   createSnapshotStore,
   summaryKey,
   type PartSnapshot,
@@ -101,21 +101,22 @@ describe("snapshot store — advancing summary chain", () => {
   });
 });
 
-describe("snapshot store — calibration entry (cross-turn offset)", () => {
-  it("stores + reloads the offset; excluded from parts() and latestSummary()", async () => {
+describe("snapshot store — anchor entry (cross-turn)", () => {
+  it("stores + reloads the anchor; excluded from parts() and latestSummary()", async () => {
     const repo = fakeRepo();
     const s = createSnapshotStore({ taskId: "t1", repo });
-    await s.put(CALIBRATION_KEY, { kind: "calibration", offset: 1234 });
+    const anchor = { kind: "anchor", prevRealTokens: 120_000 } as const;
+    await s.put(ANCHOR_KEY, anchor);
     await s.put("t:tc_1", partSnap("llm", "x"));
     await s.put(summaryKey("t:tc_1"), summarySnap("t:tc_1", 0, null));
 
-    expect(s.get(CALIBRATION_KEY)).toEqual({ kind: "calibration", offset: 1234 });
-    expect([...s.parts().keys()]).toEqual(["t:tc_1"]); // calibration not a part
-    expect(s.latestSummary()?.seq).toBe(0); // calibration not a summary
+    expect(s.get(ANCHOR_KEY)).toEqual(anchor);
+    expect([...s.parts().keys()]).toEqual(["t:tc_1"]); // anchor not a part
+    expect(s.latestSummary()?.seq).toBe(0); // anchor not a summary
 
     const fresh = createSnapshotStore({ taskId: "t1", repo });
     await fresh.load();
-    expect(fresh.get(CALIBRATION_KEY)).toEqual({ kind: "calibration", offset: 1234 }); // survives resume
+    expect(fresh.get(ANCHOR_KEY)).toEqual(anchor); // survives resume
   });
 });
 

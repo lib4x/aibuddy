@@ -17,25 +17,31 @@
  * 只有 user-input 这条特殊路径(跟 tool I/O 无关)保留沙箱直存。
  */
 
-import type { ZapvolMessage } from "@zapvol/common";
+import { settleAll, type AppMessage } from "@zapvol/common";
 
+import { getLogger } from "../../../logger";
 import { OFFLOAD_DIR_TOOL } from "../data-store";
 import type { CompactionDeps } from "../types";
 import { estimateTokens } from "../utils/messages";
+
+const log = getLogger("compaction-user-input");
+
+/** 单条 user-input 落盘的墙钟上限 —— 非常规延迟界,是"沙箱写卡死"的兜底:超时则该 part 保留原文,
+ *  不拖住整个 prepareStep。给宽松值:百万级粘贴写远端沙箱本就可能耗数秒。 */
+const OFFLOAD_WRITE_TIMEOUT_MS = 15_000;
 
 /**
  * 扫描 tail,把单条超过 `tailBudget` 的 user text part 写入沙箱、替换为占位符。
  */
 export async function offloadHugeUserTexts(
-  tail: ZapvolMessage[],
+  tail: AppMessage[],
   deps: CompactionDeps,
   tailBudget: number,
-): Promise<ZapvolMessage[]> {
+): Promise<AppMessage[]> {
   if (tail.length === 0) return tail;
   if (estimateTokens(tail) <= tailBudget) return tail;
 
-  const log = deps.logger.child({ module: "compaction-user-input" });
-  const result: ZapvolMessage[] = [];
+  const result: AppMessage[] = [];
 
   for (const msg of tail) {
     if (msg.role !== "user" || !Array.isArray(msg.parts)) {
@@ -43,8 +49,10 @@ export async function offloadHugeUserTexts(
       continue;
     }
 
-    let changed = false;
-    const newParts = await Promise.all(
+    // settleAll 而非 Promise.all:每项自带 per-item timeout。`offloadUserInput` 已 try/catch 写错误,
+    // 但 try/catch 救不了沙箱写**卡死**(远端沙箱网络挂起)—— 那会无限拖住整个 prepareStep。
+    // 超时 → SafeResult.ok=false → 回落原 part(与"落盘失败保留原文"同等降级,best-effort 语义天然契合)。
+    const settled = await settleAll(
       msg.parts.map(async (part, partIdx) => {
         if (part.type !== "text") return part;
         const tokens = estimateTokens(part.text);
@@ -61,15 +69,18 @@ export async function offloadHugeUserTexts(
           tailCeiling: tailBudget,
           filePath,
         });
-        changed = true;
         return {
           type: "text" as const,
           text: `[User input offloaded to sandbox file due to size (~${tokens} tokens). Read via: read_file path="${filePath}"]`,
         };
       }),
+      { timeout: OFFLOAD_WRITE_TIMEOUT_MS },
     );
 
-    result.push(changed ? ({ ...msg, parts: newParts } as ZapvolMessage) : msg);
+    // ok=false(超时/异常)→ 回落原 part;引用不同即视为已改写。
+    const newParts = settled.map((r, i) => (r.ok ? r.value : msg.parts[i]));
+    const changed = newParts.some((p, i) => p !== msg.parts[i]);
+    result.push(changed ? ({ ...msg, parts: newParts } as AppMessage) : msg);
   }
 
   return result;
@@ -88,7 +99,7 @@ async function offloadUserInput(deps: CompactionDeps, partKey: string, text: str
     await deps.storage.write(absolutePath, text);
     return absolutePath;
   } catch (error) {
-    deps.logger.warn("offload.user_input_failed", { taskId: deps.taskId, partKey, error });
+    log.warn("offload.user_input_failed", { taskId: deps.taskId, partKey, error });
     return null;
   }
 }

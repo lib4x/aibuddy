@@ -41,7 +41,9 @@ export function ProviderCard({
               <span className="font-prose text-sm font-semibold">{provider.name}</span>
               <StatusPill enabled={apiKey.enabled} />
             </div>
-            <p className="text-muted-foreground mt-1 text-xs">{t(`providerDescriptions.${provider.id}`, { defaultValue: t("providerDescriptions._fallback") })}</p>
+            <p className="text-muted-foreground mt-1 text-xs">
+              {t(`providerDescriptions.${provider.id}`, { defaultValue: t("providerDescriptions._fallback") })}
+            </p>
           </div>
         </div>
 

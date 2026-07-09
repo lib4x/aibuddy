@@ -17,17 +17,16 @@ import {
   AgentStateKey,
   DataPartEvent,
   terminalizePendingToolParts,
+  type AppMessage,
+  type AppUIMessage,
   type ChatConversation,
-  type ZapvolMessage,
-  type ZapvolUIMessage,
 } from "@zapvol/common";
 import {
   addBaselineReminder,
   AppError,
   applyContextWorkspace,
   attachToolDiscoveryPool,
-  createAgentConfigService,
-  createAgentContext,
+  createAgentRuntimeService,
   createAgentService,
   createApiKeyService,
   createBrowserBridgeFromPool,
@@ -39,6 +38,7 @@ import {
   createModelService,
   createPlaintextKeyEncryption,
   createPreferenceService,
+  createRuntimeContext,
   createSandbox,
   createUserMemoryService,
   describeContextLength,
@@ -48,6 +48,7 @@ import {
   runAgentLoop,
   seedUploadsIntoSandbox,
   toAgentUIMessageStream,
+  toStreamWriter,
   type AgentMemberInfo,
   type NudgeScheduler,
   type StepUsageData,
@@ -91,7 +92,7 @@ export function createChatExecutionService(deps: ChatExecutionServiceDeps = { nu
   const modelService = createModelService(createModelRepository(db), apiKeyService);
   const mcpService = createMcpService(createMcpRepository(db), createServerOAuthTokenRefresher(), injectCredentials);
   const agentService = createAgentService(createAgentRepository(db));
-  const agentConfigService = createAgentConfigService(
+  const agentRuntimeService = createAgentRuntimeService(
     modelService,
     agentService,
     createServerMcpToolProvider(mcpService),
@@ -167,19 +168,25 @@ export function createChatExecutionService(deps: ChatExecutionServiceDeps = { nu
           id: m.id,
           role: m.role,
           parts: m.parts,
-        })) as ZapvolMessage[];
+        })) as AppMessage[];
+
+      // Kick off MCP connection concurrently with the rest of setup — it only needs
+      // userId + convId, so the network-bound connect overlaps config/sandbox/memory
+      // resolution. connectMcpTools swallows its own errors (returns undefined), so
+      // this never rejects; awaited below at the consumption point.
+      const mcpToolsPromise = agentRuntimeService.connectMcpTools(userId, convId);
 
       // Resolve agent config + subagents in parallel (see task-orchestrator's
       // buildAgentSetup for reference). Uses the agent's own modelId pref.
       const userTier = await creditService.getUserTier(userId);
       const [agentConfig, subagentDefs] = await Promise.all([
-        agentConfigService.buildAgentConfig(userId, userTier, targetAgent.modelId ?? undefined),
-        agentConfigService.buildSubagentDefs(userId, userTier),
+        agentRuntimeService.buildRuntimeConfig(userId, userTier, targetAgent.modelId ?? undefined),
+        agentRuntimeService.buildSubagentDefs(userId, userTier),
       ]);
 
-      // Compaction credential is decided in buildAgentConfig (BYOK → main model's key;
+      // Compaction credential is decided in buildRuntimeConfig (BYOK → main model's key;
       // platform → gateway), and flows to agent-loop via config. Reuse it for memory.
-      const compactionUserKeys = agentConfig.compactionUserKeys;
+      const compactionProviderKeys = agentConfig.compactionProviderKeys;
 
       // Narrow tools to this agent's configured subset (intersect with tier).
       // `agent.tools` is jsonb; three shapes the seed/admin currently produce:
@@ -211,7 +218,7 @@ export function createChatExecutionService(deps: ChatExecutionServiceDeps = { nu
       const memoryService = createUserMemoryService({ userId, log });
       const memoryIndex = await memoryService.loadIndex();
 
-      const mcpTools = await agentConfigService.connectMcpTools(userId, convId);
+      const mcpTools = await mcpToolsPromise;
 
       // extraInstructions carries channel-level + per-agent customization only.
       // Cross-tool routing / quality rules are co-located with each tool's own
@@ -236,21 +243,23 @@ export function createChatExecutionService(deps: ChatExecutionServiceDeps = { nu
       let stepUsages: StepUsageData[] = [];
       let finalParts: unknown[] = [];
 
-      const uiStream = createUIMessageStream<ZapvolUIMessage>({
+      const uiStream = createUIMessageStream<AppUIMessage>({
         generateId: () => assistantMessageId,
         execute: async ({ writer }) => {
-          const context = createAgentContext({
+          const context = createRuntimeContext({
             taskId: convId,
             userId,
             sandbox,
-            writer,
-            toolDeps: {
-              memoryService,
-              browserBridge: createBrowserBridgeFromPool(browserBridgePool, userId),
-              kanbanService,
-              subagentDefs,
-            },
+            writer: toStreamWriter(writer),
           });
+          // Injected tool-build services — passed to runAgentLoop (construction-time), not on the runtime
+          // context. The turn-end memory job below uses the closure-scoped `memoryService` directly.
+          const toolServices = {
+            memoryService,
+            browserBridge: createBrowserBridgeFromPool(browserBridgePool, userId),
+            kanbanService,
+            subagentDefs,
+          };
           addBaselineReminder(context, extraReminders);
           applyContextWorkspace(context, sandbox);
 
@@ -258,20 +267,19 @@ export function createChatExecutionService(deps: ChatExecutionServiceDeps = { nu
           // team-wiring depends on the PG database which lives here.
           setupTeamForLead(context, toolKeys, db, targetAgent.id);
 
-          attachToolDiscoveryPool(context, mcpTools, toolKeys, agentConfig.contextWindow);
+          attachToolDiscoveryPool(context, mcpTools, toolKeys, agentConfig.model.contextWindow);
 
           context.writeTransient(DataPartEvent.AGENT_STATE, {
             text: AgentStateKey.AGENT_BUILDING,
             type: "progress",
           });
 
-          const injectedMessages = await injectUserSkills({ messages: agentMessages, context, log });
+          const injectedMessages = await injectUserSkills({ messages: agentMessages, context, toolKeys });
 
           const runResult = await runAgentLoop({
             context,
             // toolKeys 在此 override(tier ∩ agent.tools)
             config: { ...agentConfig, toolKeys },
-            logger: log,
             input: {
               messages: injectedMessages,
               mcpTools,
@@ -279,6 +287,7 @@ export function createChatExecutionService(deps: ChatExecutionServiceDeps = { nu
               memory: memoryIndex || undefined,
             },
             control: { abortSignal: abortController.signal },
+            toolServices,
           });
 
           context.writeTransient(DataPartEvent.AGENT_STATE, {
@@ -289,7 +298,7 @@ export function createChatExecutionService(deps: ChatExecutionServiceDeps = { nu
           writer.merge(
             toAgentUIMessageStream(runResult.agentStream, {
               context,
-              modelId: agentConfig.modelId,
+              modelId: agentConfig.model.id,
               assistantMessageId,
               createdAt: streamStartedAt,
               messages: agentMessages,
@@ -361,7 +370,7 @@ export function createChatExecutionService(deps: ChatExecutionServiceDeps = { nu
         void extractMemories({
           messages: agentMessages,
           memoryService,
-          createModel: createCompactionModelFactory({ userKeys: compactionUserKeys }),
+          createModel: createCompactionModelFactory({ providerKeys: compactionProviderKeys }),
           compactionModelId: agentConfig.compactionModel.id,
           log,
         });
