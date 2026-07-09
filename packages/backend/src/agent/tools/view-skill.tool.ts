@@ -21,7 +21,8 @@
  * tool call the compaction tier can't reduce.
  */
 
-import { tool, zodSchema } from "ai";
+import { zodSchema } from "ai";
+import { defineTool } from "./define-tool";
 import { z } from "zod";
 
 import {
@@ -31,10 +32,8 @@ import {
   type ViewSkillOutput,
 } from "@zapvol/common/tools/view-skill.tool";
 
-import type { ZapvolContext } from "../context";
-import { interpolatePrompt } from "../prompts/interpolate";
+import { renderTemplate } from "../prompts/partials";
 import {
-  areSkillsDisabled,
   buildSkillAuditEvent,
   createSkillActivations,
   defaultSkillScopes,
@@ -45,7 +44,7 @@ import {
   wrapWithTrustBoundary,
   type SkillMetadata,
 } from "../skill";
-import type { ServerToolConfig } from "./types";
+import type { ServerToolConfig, ToolBuildDeps } from "./types";
 
 // ============================================================================
 // Prompt templates
@@ -103,17 +102,16 @@ function buildErrorOutput(skillName: string, path: string, error: ViewSkillError
  * sandbox. The only off-switch is `areSkillsDisabled(context)`, checked by
  * the caller. An empty scope (no skills) is the natural quiet path.
  */
-async function getGatedSkills(context: ZapvolContext): Promise<SkillMetadata[]> {
+async function getGatedSkills(userId: string, toolKeys: readonly string[] | undefined): Promise<SkillMetadata[]> {
   // Agent runtime drops globally-disabled system skills — admin "unpublish"
   // applies here too, not just in the UI.
-  const all = await skillRegistry.listMetasAcross(defaultSkillScopes(context.userId), {
+  const all = await skillRegistry.listMetasAcross(defaultSkillScopes(userId), {
     excludeGloballyDisabled: true,
   });
   if (all.length === 0) return [];
 
   // 3.4 A — gate by the agent's effective tool keys. Empty `toolKeys` = no
   // gating signal → permissive (matches behavior before this change).
-  const toolKeys = context.toolKeys;
   if (!toolKeys || toolKeys.length === 0) return all;
   return filterByAllowedTools(all, new Set(toolKeys));
 }
@@ -125,28 +123,28 @@ async function getGatedSkills(context: ZapvolContext): Promise<SkillMetadata[]> 
 export const viewSkillServerConfig: ServerToolConfig<typeof viewSkillBaseConfig.inputSchema, ViewSkillOutput> = {
   ...viewSkillBaseConfig,
 
-  prompt: async (context: ZapvolContext) => {
+  instructions: async (deps: ToolBuildDeps) => {
     // 3.3 — disabling hides the L1 list entirely. Model never learns there's
     // a skills surface to begin with, which prevents "skill" mentions in the
     // user's prompt from triggering hallucinated tool calls.
-    if (areSkillsDisabled(context)) return "";
+    if (deps.skillsDisabled) return "";
 
-    const skills = await getGatedSkills(context);
+    const skills = await getGatedSkills(deps.userId ?? "", deps.toolKeys);
     if (skills.length === 0) return "";
 
     const formatted = skills.map((s) => `- **${s.name}**: ${s.description}`).join("\n");
-    return interpolatePrompt(SKILLS_PARTIAL_INSTRUCTIONS, { SKILL_LIST: formatted });
+    return renderTemplate(SKILLS_PARTIAL_INSTRUCTIONS, { SKILL_LIST: formatted });
   },
 
-  createTools: async (context: ZapvolContext) => {
+  createTools: async (deps: ToolBuildDeps) => {
     // 3.3 — disabling removes the tool entirely (constraint #6: "mutually
     // visible" — L1 absent above, tool absent here).
-    if (areSkillsDisabled(context)) return {};
+    if (deps.skillsDisabled) return {};
 
-    const gated = await getGatedSkills(context);
+    const gated = await getGatedSkills(deps.userId ?? "", deps.toolKeys);
     if (gated.length === 0) return {};
 
-    const scopes = defaultSkillScopes(context.userId);
+    const scopes = defaultSkillScopes(deps.userId ?? "");
 
     const names = gated.map((s) => s.name);
     const formatted = gated.map((s) => `- **${s.name}**: ${s.description}`).join("\n");
@@ -169,14 +167,15 @@ export const viewSkillServerConfig: ServerToolConfig<typeof viewSkillBaseConfig.
     const audit = (event: Parameters<typeof buildSkillAuditEvent>[0]) =>
       emitSkillAuditEvent(log, buildSkillAuditEvent(event));
 
-    const t = tool({
+    const t = defineTool({
       description: SKILLS_TOOL_DESCRIPTION,
       inputSchema: zodSchema(dynamicInputSchema),
-      execute: async ({ skill_name, path: filePath }: ViewSkillInput): Promise<ViewSkillOutput> => {
+      execute: async ({ skill_name, path: filePath }: ViewSkillInput, { context }): Promise<ViewSkillOutput> => {
+        const { taskId, userId } = context;
         const path = filePath || "SKILL.md";
         const baseAudit = {
-          taskId: context.taskId,
-          userId: context.userId,
+          taskId,
+          userId,
           skillName: skill_name,
           path,
           triggeredBy: "model_auto" as const,
@@ -227,7 +226,7 @@ export const viewSkillServerConfig: ServerToolConfig<typeof viewSkillBaseConfig.
         const stale = tracker.selectStaleByLru();
         if (stale.length > 0) {
           log.info("skill.lru_overflow", {
-            taskId: context.taskId,
+            taskId,
             stale,
             current: tracker.lruList(),
           });
@@ -262,7 +261,7 @@ export const viewSkillServerConfig: ServerToolConfig<typeof viewSkillBaseConfig.
     return { skillName: o.skillName, path: o.path, content: "Skill activated." };
   },
 
-  compact: (_toolName, _input, output) => {
+  compact: ({ output }) => {
     const content = output.content as string | undefined;
     return {
       output: {

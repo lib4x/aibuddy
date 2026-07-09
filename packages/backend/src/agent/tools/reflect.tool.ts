@@ -20,7 +20,7 @@ const REFLECT_TOOL_DESCRIPTION = `Pause to reflect on your current progress, ass
 
 export const reflectServerConfig: ServerToolConfig<typeof reflectInputSchema, ReflectOutput> = {
   ...reflectBaseConfig,
-  prompt: async () => "",
+  instructions: async () => "",
   createTools: async () => ({
     [reflectBaseConfig.name]: tool({
       description: REFLECT_TOOL_DESCRIPTION,
@@ -29,7 +29,7 @@ export const reflectServerConfig: ServerToolConfig<typeof reflectInputSchema, Re
         if (!thoughts?.trim()) {
           throw new Error("Reflection content cannot be empty");
         }
-        return { type: "reflection", content: thoughts };
+        return { acknowledged: true };
       },
     }),
   }),

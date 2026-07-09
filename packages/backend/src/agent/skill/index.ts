@@ -45,7 +45,7 @@ export { createSkillActivations } from "./activation";
 // User-explicit activation (`/skill-name` path) — validate-only resolver.
 // Does NOT load SKILL.md content; the model loads each validated skill via the
 // standard `view_skill` tool path. Message-level reminder injection lives in
-// `agent/inject-user-skills.ts` so this module stays free of ZapvolMessage /
+// `agent/inject-user-skills.ts` so this module stays free of AppMessage /
 // part-array knowledge.
 export {
   validateUserSkills,

@@ -8,19 +8,16 @@ import type { OverageStrategy } from "./credit";
 export type ModelSource = "platform" | "byok";
 
 /**
- * Slim, serializable model descriptor — pairs the id used to instantiate the
- * model with its context window. Unlike {@link Model} (the full catalog row) it
- * carries no pricing / capabilities, and unlike `ResolvedModel` (service layer)
- * it carries NO `providerKey`, so it is safe to thread across layers and to
- * serialize into job payloads. Used for both the conversation model and the
- * compaction model so each knows its own window.
+ * 精简、可序列化的模型描述符 —— 把实例化模型用的 id 与其 context window 打包。
+ * 不含 {@link Model} 的定价 / 能力,也不含 `ResolvedModel` 的 `providerKey`,故可安全跨层传递、
+ * 序列化进 job payload。对话模型与压缩模型共用,让各自都知道自己的 window。
  */
 export interface ModelRef {
-  /** Model id passed to `createModel` (gateway id for platform models). */
+  /** 传给 `createModel` 的模型 id(平台模型为 gateway id)。 */
   id: string;
-  /** Catalog slug, when known — for logging / re-resolution. */
+  /** catalog slug(已知时)—— 用于日志 / 重解析。 */
   slug?: string;
-  /** The model's context window, in tokens. */
+  /** 模型的 context window,单位 token。 */
   contextWindow: number;
 }
 

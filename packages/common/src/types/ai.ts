@@ -1,7 +1,7 @@
 /**
  * AI 相关类型定义
  *
- * 注意: ZapvolContext schemas 的 .transform() 方法注入模式已移到 agent-core
+ * 注意: RuntimeContext schemas 的 .transform() 方法注入模式已移到 agent-core
  * 此文件只保留纯类型定义
  */
 
@@ -49,7 +49,7 @@ const userMetadataSchema = baseMetadataSchema.extend({
   mcpServerIds: z.array(z.string()).optional(),
   /**
    * 本轮思考模式档位(per-message)。省略 / `"none"` = 关。orchestrator 从收到的用户消息
-   * metadata 读它 → 传给 buildAgentConfig。思考模式可安全逐轮变化(不像 model / approval 需
+   * metadata 读它 → 传给 buildRuntimeConfig。思考模式可安全逐轮变化(不像 model / approval 需
    * task-bound),故走 per-message metadata 而非 task 列。
    */
   reasoning: reasoningEffortSchema.optional(),
@@ -172,14 +172,14 @@ export const dataPartsSchema = z.object({
 export type DataParts = z.infer<typeof dataPartsSchema>;
 
 // ============================================================================
-// ZapvolMessage 类型定义
+// AppMessage 类型定义
 // ============================================================================
 
 /** UITools 类型占位（工具 UI 部件在各工具的 ServerToolConfig 中定义） */
 type UIToolsPlaceholder = UITools;
 
-/** Zapvol message part — UIMessagePart with DataParts */
-export type ZapvolMessagePart = UIMessagePart<DataParts, UIToolsPlaceholder>;
+/** App message part — UIMessagePart with DataParts */
+export type AppMessagePart = UIMessagePart<DataParts, UIToolsPlaceholder>;
 
 /**
  * Path 型 file part —— 沙箱上传的附件。
@@ -192,7 +192,7 @@ export type ZapvolMessagePart = UIMessagePart<DataParts, UIToolsPlaceholder>;
  * 这是项目对标准 `UIMessagePart` 联合的扩展，无法用标准类型精确表示 —— 故在此显式声明，
  * 让落库 / 转换 / 校验各处共用同一事实来源，而不是各自 `as any`。
  */
-export const zapvolFilePartSchema = z.object({
+export const appFilePartSchema = z.object({
   type: z.literal("file"),
   path: z.string(),
   filename: z.string().optional(),
@@ -200,63 +200,59 @@ export const zapvolFilePartSchema = z.object({
   uploadId: z.string().optional(),
 });
 
-export type ZapvolFilePart = z.infer<typeof zapvolFilePartSchema>;
+export type AppFilePart = z.infer<typeof appFilePartSchema>;
 
 /** 是否为 path 型 file part（沙箱上传），区别于标准 url 型 `FileUIPart`。 */
-export function isPathFilePart(part: { type?: string }): part is ZapvolFilePart {
+export function isPathFilePart(part: { type?: string }): part is AppFilePart {
   return part.type === "file" && typeof (part as { path?: unknown }).path === "string";
 }
 
 /**
- * Zapvol 应用的完整消息类型
+ * 应用的完整消息类型
  *
  * 基于 UIMessage 扩展，按 role 关联对应的 Metadata 类型。
  */
-type BaseZapvolMessage<Role, Meta> = Omit<UIMessage<Meta, DataParts>, "role"> & {
+type AppBaseMessage<Role, Meta> = Omit<UIMessage<Meta, DataParts>, "role"> & {
   role: Role;
 };
 
 /**
- * Zapvol message union — 三种 role:
+ * App message union — 三种 role:
  *   user        — 用户输入
  *   assistant   — 模型响应(含 tool calls)
  *   meta        — zapvol 内部记账(目前唯一用途:压缩标记 compact_boundary)。
  *                 不是 LLM 的 system prompt —— buildTurnInput 在 splitTurnsAndTail
  *                 跳过 meta role,从不进 LLM 入参。
  */
-export type ZapvolMessage =
-  | BaseZapvolMessage<"user", UserMetadata>
-  | BaseZapvolMessage<"assistant", AssistantMetadata>
-  | BaseZapvolMessage<"meta", MetaMetadata>;
+export type AppMessage =
+  | AppBaseMessage<"user", UserMetadata>
+  | AppBaseMessage<"assistant", AssistantMetadata>
+  | AppBaseMessage<"meta", MetaMetadata>;
 
 /** 类型守卫 — 是否为压缩标记(compact_boundary)。其它 meta message(若未来出现)return false。 */
-export function isCompactBoundaryMessage(
-  msg: ZapvolMessage,
-): msg is BaseZapvolMessage<"meta", CompactBoundaryMetadata> {
+export function isCompactBoundaryMessage(msg: AppMessage): msg is AppBaseMessage<"meta", CompactBoundaryMetadata> {
   return msg.role === "meta" && msg.metadata?.subtype === "compact_boundary";
 }
 
 /**
- * ZapvolMessage 的 AI-SDK 兼容子集 —— 仅 user / assistant 变体(role 类型在
+ * AppMessage 的 AI-SDK 兼容子集 —— 仅 user / assistant 变体(role 类型在
  * UIMessage 接受的 `system | user | assistant` 内)。
  *
  * 用途:所有跟 AI SDK 类型(UIMessageStreamWriter / ChatAddToolOutputFunction /
- * toUIMessageStream / toModelMessages)对接的地方,声明 ZapvolUIMessage 而不是
- * 完整 ZapvolMessage —— 后者含 meta role,不被 AI SDK 接受。
+ * toUIMessageStream / toModelMessages)对接的地方,声明 AppUIMessage 而不是
+ * 完整 AppMessage —— 后者含 meta role,不被 AI SDK 接受。
  *
  * meta 是 zapvol 内部 marker,LLM 路径在 splitTurnsAndTail 已经过滤,
  * 到 AI SDK 边界时数组里不会有 meta。`asUIMessages` 用作运行时 narrow + 类型 cast。
  */
-export type ZapvolUIMessage =
-  | BaseZapvolMessage<"user", UserMetadata>
-  | BaseZapvolMessage<"assistant", AssistantMetadata>;
+export type AppUIMessage = AppBaseMessage<"user", UserMetadata> | AppBaseMessage<"assistant", AssistantMetadata>;
 
-/** Narrow ZapvolMessage[] 到 AI SDK 兼容子集,运行时过滤 meta + 类型 cast。 */
-export function asUIMessages(messages: readonly ZapvolMessage[]): ZapvolUIMessage[] {
-  return messages.filter((m): m is ZapvolUIMessage => m.role !== "meta");
+/** Narrow AppMessage[] 到 AI SDK 兼容子集,运行时过滤 meta + 类型 cast。 */
+export function asUIMessages(messages: readonly AppMessage[]): AppUIMessage[] {
+  return messages.filter((m): m is AppUIMessage => m.role !== "meta");
 }
 
-export type ZapvolMessageStreamWriter = UIMessageStreamWriter<ZapvolUIMessage>;
+export type AppMessageStreamWriter = UIMessageStreamWriter<AppUIMessage>;
 
 export type ToolStreamChunk = DataParts[typeof DataPartEvent.TOOL_STREAM]["chunk"];
 export type ShellStreamChunk = Extract<ToolStreamChunk, { kind: "shell" }>;

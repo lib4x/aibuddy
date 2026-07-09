@@ -142,7 +142,7 @@ function resolveLocalPath(inputPath: string, roots: string[]): string {
  * Out-of-bounds paths silently fall back to workspace root.
  */
 export function resolvePath(inputPath: string, sandbox: ISandbox): string {
-  const roots = [sandbox.workspace, ...(sandbox.skillsDir ? [sandbox.skillsDir] : [])];
+  const roots = [sandbox.workspace];
   return sandbox.type === ("node" satisfies SandboxType)
     ? resolveLocalPath(inputPath, roots)
     : resolveLinuxPath(inputPath, roots);

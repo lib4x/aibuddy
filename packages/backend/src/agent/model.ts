@@ -82,32 +82,27 @@ export function createModel(modelId: string, providerKey?: ProviderKey): Languag
 }
 
 // ============================================================================
-// Compaction credential factory — the single point where platform vs BYOK dissolves
+// 压缩凭证工厂 —— platform / BYOK 差异消解的唯一入口
 // ============================================================================
 
 /**
- * Build the `(modelId) => LanguageModel` factory the compaction layer injects as
- * `CompactionDeps.createModel`. This is THE seam where the platform/BYOK difference is
- * dissolved: it returns a model regardless of credential source.
+ * 构造压缩层注入到 `CompactionDeps.createModel` 的 `(modelId) => LanguageModel` 工厂。这是消解
+ * platform / BYOK 差异的接缝:无论凭证来源如何都返回一个模型。
  *
- * - No `userKeys` (platform) → the compaction call goes through the platform gateway
- *   (`createModel(id)`, no key).
- * - `userKeys` present (BYOK) → a compaction model whose provider matches a user key is
- *   routed through that key; no match → gateway. `provider` is parsed from the model id,
- *   same rule `createModel` uses internally. (In practice the BYOK compaction model IS
- *   the user's main model, so the provider always matches.)
+ * - 无 `providerKeys`(platform)→ 压缩调用走平台 gateway(`createModel(id)`,不带 key)。
+ * - 有 `providerKeys`(BYOK)→ provider 命中某个 key 的压缩模型经该 key 路由,未命中则回落 gateway。
+ *   `provider` 从 model id 解析,规则同 `createModel` 内部。(实践中 BYOK 压缩模型即用户主模型,故必命中。)
  *
- * `userKeys` (`provider → ProviderKey`) is secret material: callers preload it per-process
- * and NEVER serialize it into a job payload — the out-of-process worker re-resolves from
- * its own vault access.
+ * `providerKeys`(`provider → ProviderKey`)是密钥材料:调用方按进程预加载、永不序列化进 job payload
+ * —— 跨进程 worker 用自己的金库访问重解析。
  */
 export function createCompactionModelFactory(opts: {
-  userKeys?: Record<string, ProviderKey>;
-  /** Injectable for tests; defaults to the module `createModel`. */
+  providerKeys?: Record<string, ProviderKey>;
+  /** 测试可注入;默认用模块级 `createModel`。 */
   createModel?: (modelId: string, providerKey?: ProviderKey) => LanguageModel;
 }): (modelId: string) => LanguageModel {
   const make = opts.createModel ?? createModel;
-  const keys = opts.userKeys;
+  const keys = opts.providerKeys;
   if (!keys) {
     return (modelId) => make(modelId);
   }
@@ -287,7 +282,7 @@ function isTaskContextAnchor(msg: ModelMessage): boolean {
  *   ③ 当前轮边界 —— 最后一条 user 消息（=本轮触发)之前一条,即"所有已完成轮"的末尾。本轮 step 在它
  *      之后增长,故它在整轮内 byte-stable,缓存到 Task Context + 全部已完成轮。
  *
- * 二者按需出现(没有摘要 / 没有更早轮就不放),自然退化:冷启动只剩 ④(+①)。`evictToBudget` 的
+ * 二者按需出现(没有摘要 / 没有更早轮就不放),自然退化:冷启动只剩 ④(+①)。`reduceToBudget` 的
  * 工具压缩是**就地散点替换**、不形成连续前缀,故没有独立的"step 压缩点"可锚 —— ③(当前轮起点)就是
  * in-loop 增长所对的稳定锚。
  */

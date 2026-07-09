@@ -2,12 +2,11 @@
  * Compaction 模块类型定义
  */
 
-import type { LanguageModel, ModelMessage } from "ai";
+import type { LanguageModel } from "ai";
 
-import type { CompactionEngineKind, ModelRef, ZapvolUIMessage } from "@zapvol/common";
+import type { CompactionEngineKind, ModelRef, AppUIMessage } from "@zapvol/common";
 
 import type { ISandbox } from "../../infra/sandbox";
-import type { Logger } from "../../logger";
 import type { CompactionJobRepository } from "../../repositories/compaction-job-repository";
 import type { CompactionRepository } from "../../repositories/compaction-repository";
 import type { ToolCompactionRepository } from "../../repositories/tool-compaction-repository";
@@ -38,12 +37,13 @@ export interface CompactionStorage {
 export interface CompactionDeps {
   /** 任务 ID（落盘路径前缀） */
   taskId: string;
-  /**
-   * 任务所属用户 id —— 仅用于 ENABLE_BYOK_COMPACTION 开启时,worker / 进程重解析用户
-   * provider key(`compactionModel.id` 的 provider 在用户金库里有 key 就走 BYOK)。
-   * 不设(纯单测 / 不需要 BYOK)→ 压缩走 gateway。从不参与 secret 序列化。
-   */
+  /** 任务所属用户 id —— 恒为归属;盖进 summarize job payload,worker 仅在 BYOK 时用它从金库重解析 key。 */
   userId?: string;
+  /**
+   * BYOK 信号 —— 是否让 summarize worker 从金库重解析用户 provider key(秘密不进 payload)。与 `userId`
+   * 解耦:userId 恒为归属,此布尔单独表达"本轮是否 BYOK"。false / 缺省 → 压缩走 gateway。
+   */
+  useUserKey?: boolean;
   /** 文件存储 */
   storage: CompactionStorage;
   /**
@@ -63,77 +63,52 @@ export interface CompactionDeps {
    * 与窗口的单一来源 —— summarize 用它的窗口算 input 预算,而非主模型 `contextWindow`。
    */
   compactionModel: ModelRef;
-  /** 压缩 LLM 的 fallback 模型 ID(裸 id,无解析窗口 —— 预算只看 primary 窗口) */
+  /**
+   * 压缩 LLM 的 fallback 模型 ID(裸 id,无解析窗口 —— 预算只看 primary 窗口)。summarizer 用它组
+   * primary→fallback 模型链做容灾。
+   *
+   * 现状:**能力已实现且有测试,但无生产 producer 填它**(buildCompactionDeps 不传、payload 不带),
+   * 故生产环境恒 undefined、fallback 链从不触发。要启用:从 tier config 解析并经
+   * RuntimeConfig → buildCompactionDeps → 这里 wire 上。保留而非删除,因为它是刻意设计的容灾接口 + 测试锚点。
+   */
   compactionFallbackModelId?: string;
-  /** Logger instance (injected by host, use noopLogger as default) */
-  logger: Logger;
-  /**
-   * 资源去重(dedupe)key 提取器 —— 按 toolName 找对应 ServerToolConfig 的 resourceKey 钩子。
-   *
-   * 应用层闭包到 `toolRegistry.getConfigByName(name)?.resourceKey?.(input)`。
-   * 返回 string ⇒ 参与去重;返回 null / undefined ⇒ 该 tool 不参与 dedupe。
-   * 未注入时(纯单测)整个 dedupe 直接跳过。
-   */
-  resourceKeyOf?: (toolName: string, input: unknown) => string | null;
-  /**
-   * System prompt 的实测 token 数。
-   *
-   * agentLoop 起手 build instructions 之后 `estimateTokens(instructions)` 测得;
-   * 让 `computeBudget` 用真实值算 W_eff,不再走 INSTRUCTIONS_TOKENS_DEFAULT (10K)。
-   *
-   * 未注入时(纯单测)`computeBudget` 回落到 INSTRUCTIONS_TOKENS_DEFAULT。
-   */
-  instructionsTokens?: number;
-  /**
-   * Tools 定义的实测 token 数。
-   *
-   * agentLoop 起手 instantiate tools 之后 `estimateTokens(tools)` 测得;
-   * 让 `computeBudget` 用真实值算 W_eff,不再走 TOOLS_TOKENS_DEFAULT (5K)。
-   *
-   * 未注入时(纯单测)`computeBudget` 回落到 TOOLS_TOKENS_DEFAULT。
-   */
-  toolsTokens?: number;
+  /** 构造哪种 compaction 引擎（`createCompactionEngine`）。默认 `turn`。 */
+  compactionEngine?: CompactionEngineKind;
+}
 
-  // --------------------------------------------------------------------------
-  // Compaction repos — optional; wired at the composition root. Absent on the
-  // isolated paths (subagent / chat / benchmark / unit tests), which degrade to a
-  // raw-only prefix.
-  // --------------------------------------------------------------------------
-
-  /** Append-only compaction entries (data table) — wired in composition root. */
+/**
+ * Compaction repositories —— 在 ENGINE 层注入,不烘进 `CompactionDeps`。
+ * `createCompactionDeps` 产出引擎无关的核心(storage / model / logger / config);repos 传给
+ * `createCompactionEngine(core, repos)`,由它只把每个引擎会读的 repos 路由过去
+ * (v1 → rolling repos、v3 → snapshotRepo)。
+ *
+ * 全部可选:隔离路径(subagent / chat / benchmark / 单测)一个都不注入,优雅降级
+ * (v1 → 仅 raw prefix、v3 → 内存 snapshot store)。
+ */
+export interface CompactionRepos {
+  /** Append-only compaction entries(data 表)—— rolling(v1)引擎。 */
   compactionRepo?: CompactionRepository;
-  /** Compaction job state (process table) — wired in composition root. */
+  /** Compaction job 状态(process 表)—— rolling(v1)引擎。 */
   compactionJobRepo?: CompactionJobRepository;
-  /** Durable per-toolCallId compacted-tool-part store (backs `createToolCompactor`) — wired in composition root. */
+  /** 按 toolCallId 的 durable compacted-tool-part store(支撑 `createToolCompactor`)—— rolling(v1)。 */
   toolCompactionRepo?: ToolCompactionRepository;
   /**
-   * Durable v3 snapshot store (backs `createSnapshotStore`) — wired in composition root. This is
-   * what makes v3's restore work ACROSS turns: the engine is per-turn, but `store.load()` re-reads
-   * this repo each turn (like v1 re-reads `compactionRepo`). Absent → in-memory (intra-turn only).
+   * Durable v3 snapshot store(支撑 `createSnapshotStore`)—— 让 v3 的 replay 能跨 turn 生效:
+   * `store.load()` 每轮重读它。缺省 → 内存(仅 intra-turn)。
    */
   snapshotRepo?: SnapshotRepository;
-
-  /** Which compaction engine to build (`createCompactionEngine`). Default `turn`. */
-  compactionEngine?: CompactionEngineKind;
 }
 
 /** Create CompactionDeps from sandbox + agent config */
 export function createCompactionDeps(options: {
   taskId: string;
   userId?: string;
+  useUserKey?: boolean;
   sandbox: ISandbox;
   createModel: CompactionDeps["createModel"];
   contextWindow: number;
   compactionModel: ModelRef;
   compactionFallbackModelId?: string;
-  logger: Logger;
-  resourceKeyOf?: (toolName: string, input: unknown) => string | null;
-  instructionsTokens?: number;
-  toolsTokens?: number;
-  compactionRepo?: CompactionRepository;
-  compactionJobRepo?: CompactionJobRepository;
-  toolCompactionRepo?: ToolCompactionRepository;
-  snapshotRepo?: SnapshotRepository;
   compactionEngine?: CompactionEngineKind;
 }): CompactionDeps {
   const storage: CompactionStorage = {
@@ -151,20 +126,13 @@ export function createCompactionDeps(options: {
   return {
     taskId: options.taskId,
     userId: options.userId,
+    useUserKey: options.useUserKey,
     storage,
-    toolDataStore: createSandboxToolDataStore({ storage, taskId: options.taskId, logger: options.logger }),
+    toolDataStore: createSandboxToolDataStore({ storage, taskId: options.taskId }),
     createModel: options.createModel,
     contextWindow: options.contextWindow,
     compactionModel: options.compactionModel,
     compactionFallbackModelId: options.compactionFallbackModelId,
-    logger: options.logger,
-    resourceKeyOf: options.resourceKeyOf,
-    instructionsTokens: options.instructionsTokens,
-    toolsTokens: options.toolsTokens,
-    compactionRepo: options.compactionRepo,
-    compactionJobRepo: options.compactionJobRepo,
-    toolCompactionRepo: options.toolCompactionRepo,
-    snapshotRepo: options.snapshotRepo,
     compactionEngine: options.compactionEngine,
   };
 }
@@ -175,31 +143,6 @@ export function createCompactionDeps(options: {
 
 /** 一轮对话:user + assistant pair(一来一回的原语)。meta 永远不进 turn。 */
 export interface Turn {
-  user: Extract<ZapvolUIMessage, { role: "user" }>;
-  assistant: Extract<ZapvolUIMessage, { role: "assistant" }>;
-}
-
-// ============================================================================
-// TurnInput —— buildTurnInput 输出
-// ============================================================================
-
-/**
- * prefix builder 输出:`[user: Task Context] + [raw 窗口] + [tail]`,仅含 modelMessages。
- */
-export interface TurnInput {
-  modelMessages: ModelMessage[];
-}
-
-// ============================================================================
-// Step Runner 输出
-// ============================================================================
-
-/**
- * step-runner 每步输出:压缩后的消息。
- *
- * cache 断点不再由 step-runner 贡献下标 —— 调用方(agent-loop)统一在追加 reminder 前,
- * 把 block 级 cache 断点打在稳定尾块上(见 `markPrefixCacheBoundary`)。
- */
-export interface CompactResult {
-  messages: ModelMessage[];
+  user: Extract<AppUIMessage, { role: "user" }>;
+  assistant: Extract<AppUIMessage, { role: "assistant" }>;
 }

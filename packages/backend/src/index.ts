@@ -68,8 +68,8 @@ export type {
   SummarySnapshot,
   CompactionMethod,
 } from "./agent/compaction/v3/snapshot-store";
-export { createToolCompactor } from "./agent/compaction/tool-compactor";
-export type { ToolCompactor } from "./agent/compaction/tool-compactor";
+export { createToolCompactor } from "./agent/compaction/tool/tool-compactor";
+export type { ToolCompactor } from "./agent/compaction/tool/tool-compactor";
 export type { PreferenceRepository } from "./repositories/preference-repository";
 
 // ── Infrastructure interfaces ──
@@ -119,7 +119,6 @@ export {
   getE2BSkillsDir,
   getDaytonaWorkspace,
   getDaytonaSkillsDir,
-  createScopedSandbox,
 } from "./infra/sandbox";
 export {
   createLocalUploadStaging,
@@ -217,7 +216,7 @@ export {
 export { teamServicesRegistry, type TeamServices } from "./services/team/team-registry";
 // Note: createMemoryService lives in agent/memory/ (not services/) because it's
 // an agent-internal module operating on a MemoryStore port, not a business service with a repo.
-export { createAgentConfigService, type AgentConfigService } from "./services/agent/agent-config";
+export { createAgentRuntimeService, type AgentRuntimeService } from "./services/agent/agent-runtime";
 
 // Infrastructure — MCP
 export type { McpToolProvider } from "./infra/mcp-tool-provider";

@@ -1,5 +1,5 @@
 /**
- * Tool execution-side types — backend-only contracts that close over `ZapvolContext`.
+ * Tool execution-side types — backend-only contracts that close over `RuntimeContext`.
  *
  * These types live in backend (not common) because they reference runtime-bound
  * capabilities (sandbox, browser bridge, stream writer) that are not portable to
@@ -7,55 +7,93 @@
  * UI prop types; backend keeps the execution + compaction surface.
  */
 
-import type { LanguageModel } from "ai";
+import type { ToolSet } from "ai";
 import type { z } from "zod";
 
-import type { ZapvolContext } from "../context";
-
-// ============================================================
-// Compaction hook context
-// ============================================================
+import type { BrowserBridge } from "../../infra/browser-bridge";
+import type { ISandbox } from "../../infra/sandbox";
+import type { CompactionRepository } from "../../repositories/compaction-repository";
+import type { KanbanService } from "../../services/kanban-service";
+import type { MemoryService } from "../memory";
+import type { ToolDiscoveryPool } from "../tool-discovery";
+import type { SubagentDefinition } from "../types";
 
 /**
- * Minimal Logger shape for CompactContext. `@zapvol/backend`'s Logger structurally
- * satisfies it — kept narrow so the compaction layer doesn't need the full Logger
- * surface area.
+ * 注入的**服务能力** —— composition root 经 `runAgentLoop` 的 `toolServices` 参数注入(**不再**挂运行时
+ * context)。"presence enables the X tool" 统一语义:tier 不开某 tool 时对应字段缺省,工具在 createTools
+ * 里返回 {} 被剔除。是 `ToolBuildDeps` 的服务子集,单独成型以便 caller 只交服务、不碰构造期身份拼装。
  */
-export interface CompactContextLogger {
-  debug(event: string, data?: Record<string, unknown>): void;
-  warn(event: string, data?: Record<string, unknown>): void;
+export interface AgentToolServices {
+  memoryService?: MemoryService;
+  browserBridge?: BrowserBridge;
+  kanbanService?: KanbanService;
+  waitAndResume?: (input: { delaySeconds: number; prompt: string }) => Promise<{ scheduleId: string; willRunAt: Date }>;
+  subagentDefs?: SubagentDefinition[];
 }
 
-export interface CompactHint {
-  /** 压缩目标 token 数。当前所有 compactor 不读此字段（只读 level），但语义上是 tokens。 */
-  budget: number;
-  level: "summary" | "truncate";
+/**
+ * 工具**构造期**(prompt / createTools)注入的依赖 —— 与运行时状态分离:构造期只认 deps,运行时
+ * (execute)从 `options.context`(= ToolLoopAgent 的 runtimeContext)拿 taskId / sandbox / todos…。
+ *
+ * 装两类:①注入的服务(见 `AgentToolServices`,由 `runAgentLoop` 的 `toolServices` 注入)+ compactionRepo;
+ * ②少量构造期就要的身份(userId / toolKeys / sandbox / toolDiscovery / skillsDisabled / teamRole)—— 因为
+ * `prompt` 没有 execute 兜底,view-skill / kanban / shell 在构造期就要它们。由 `buildAgentInputs` 从
+ * params.toolServices + context 身份 + params.compactionRepos 组装后注入。全 optional:对应能力未启用时缺省。
+ */
+export interface ToolBuildDeps extends AgentToolServices {
+  compactionRepo?: CompactionRepository;
+  userId?: string;
+  toolKeys?: readonly string[];
+  /** 构造期就需要沙箱的场景(shell.prompt 按平台生成指令);运行时沙箱仍走 execute 的 options.context。 */
+  sandbox?: ISandbox;
+  /** MCP 工具发现池(tool-search 构造期建 prompt / gate;池对象引用稳定,execute 复用同一引用)。 */
+  toolDiscovery?: ToolDiscoveryPool;
+  /** skill 是否禁用(view-skill 构造期决定 L1 列表 / 工具是否出现)。 */
+  skillsDisabled?: boolean;
+  /**
+   * team 角色 —— 构造期 gate 用的最小信号(无需完整 TeamContext):undefined = 无 team(不注册 team 工具)、
+   * "member" = 成员(不给 Lead prompt)、"lead" = Lead。完整 team 身份运行时由 execute 从 options.context.team 拿。
+   */
+  teamRole?: "lead" | "member";
 }
 
-export interface CompactResult {
+// ============================================================
+// Compaction hook —— 工具压缩钩子的入参 / 出参 / 注入能力
+// ============================================================
+
+export interface ToolCompactResult {
   input?: Record<string, unknown>;
   output?: Record<string, unknown>;
   /** 压缩节省的 token 数（可选）。若提供则直接使用，否则按压缩前后字符差 / 4 估算。 */
   tokenReduction?: number;
+  /**
+   * 本次压缩用的手段:`"trim"` = 确定性截断 / 切片(grep/glob/ls、shell cap 等 —— 廉价、可复现);`"llm"` = 调了
+   * `llm` 原语跑模型摘要(费一次调用、有损)。缺省 `"trim"` —— 只有真的用了 `llm` 的钩子需显式标 `"llm"`。
+   * 仅供**审计 / 溯源**(透传进 v3 快照的 `method`),不影响压缩行为。
+   */
+  method?: "trim" | "llm";
 }
 
 /**
- * compact 钩子的上下文 —— 由压缩层(tool-compact / turn-precompact)从 CompactionDeps 拼装后传入。
- *
- * 允许 compactor 调用 LLM（createModel + compactionModelId + 可选 fallback）或落日志。
- * 工具可选择忽略 ctx，做纯结构化压缩（向后兼容）。
+ * 工具压缩用的 LLM 原语（需要时才用）—— 用压缩模型跑一次结构化输出,内部含主 → 兜底 fallback + abortSignal。
+ * 无模型可用 / 两档都失败 → null,调用方据此降级到纯结构化压缩。由压缩层 `makeCompactLlm` 绑定模型配置后注入,
+ * 工具不接触模型工厂 / model id / signal。
  */
-export interface CompactContext {
-  createModel: (modelId: string) => LanguageModel;
-  compactionModelId: string;
-  compactionFallbackModelId?: string;
-  logger: CompactContextLogger;
-  /**
-   * Cancels the compaction LLM call. Set per-call by the compactor (not baked
-   * into the shared ctx) so a task abort can kill a background precompaction
-   * that outlives the tool result it was triggered by.
-   */
-  abortSignal?: AbortSignal;
+export type ToolCompactLlm = <T>(params: {
+  schema: z.ZodType<T>;
+  instructions: string;
+  prompt: string;
+}) => Promise<T | null>;
+
+/**
+ * 工具 `compact` 钩子的入参。确定性压缩只解构 `output`（或 `input`）;需要 LLM 的工具再取 `llm`。
+ * 用一个 bag 而非位置参:多数钩子只取自己要的字段(无 `_` 占位),且将来要加注入能力是加字段、不破坏现有钩子。
+ */
+export interface ToolCompactParams<TInput = Record<string, unknown>, TOutput = Record<string, unknown>> {
+  toolName: string;
+  input: TInput;
+  output: TOutput;
+  llm: ToolCompactLlm;
 }
 
 // ============================================================
@@ -69,45 +107,18 @@ export interface ServerToolConfig<TInput extends z.ZodTypeAny = z.ZodTypeAny, TO
   inputSchema?: TInput;
 
   // ── Per-turn exposure (called every agent turn) ───────────
-  prompt: (context: ZapvolContext) => Promise<string>;
-  createTools: (context: ZapvolContext) => Promise<Record<string, unknown>>;
+  // 只收构造期依赖 `deps`(见 ToolBuildDeps),不收 context —— 运行时状态由 execute 从 options.context 拿。
+  // 返回值注入 system prompt 的 Layer-2 工具段(见 instructions-builder),与 core instructions 同层,故名 instructions。
+  instructions: (deps: ToolBuildDeps) => Promise<string>;
+  createTools: (deps: ToolBuildDeps) => Promise<ToolSet>;
 
   // ── Optional post-result hooks ──────────────────────────────
   toClientOutput?: (output: TOutput) => unknown;
   /**
-   * 工具压缩钩子。
-   *
-   * 同步返回 CompactResult 或 Promise 返回皆可——需要 LLM 的工具返回 Promise，
-   * 纯结构化的工具保持同步。返回 undefined 表示"此次不压缩"（零降级）。
-   *
-   * ctx 在 async 场景下使用（LLM 调用），同步场景可忽略。
+   * 工具压缩钩子。把一次工具调用的 input+output 压成更小的 `{ input?, output? }`;返回 undefined = 这次不压。
+   * 同步 / 异步皆可——需要 LLM 的工具返回 Promise、用 `p.llm`,纯结构化的工具保持同步、只碰 `p.output`。
    */
   compact?: (
-    toolName: string,
-    input: z.infer<TInput>,
-    output: TOutput,
-    hint: CompactHint,
-    ctx: CompactContext,
-  ) => Promise<CompactResult | undefined> | CompactResult | undefined;
-  /**
-   * 资源去重(tool dedupe)钩子 —— 声明这次 tool call 操作的资源标识。
-   *
-   * 同 turn 内对同一 resourceKey 的多次调用,旧 raw 被新的覆盖,旧 entry 替换为
-   * `SUPERSEDED_PLACEHOLDER` 占位。**信息零损失**(旧版本已被新版本完全替代),
-   * 节省比远高于 LLM 压缩。
-   *
-   * - 返回 string  → 参与去重(同 key 旧 entry 全 placeholder 化)
-   * - 返回 null    → 不参与(默认行为,跳过 tool dedupe)
-   *
-   * 工具组(一个 config 多个 tool,如 filesystem)按 `toolName` 分发即可:
-   * `(toolName, input) => toolName === "read_file" ? \`file:${input.path}\` : null`。
-   *
-   * 适合的工具:read_file / ls / glob —— 同 input 后调结果覆盖前调。
-   * 不适合:write_file / edit_file(有副作用)、grep / web_search(查询语义重要,
-   *        结果不可幂等)、HITL 工具(每次都是新交互)、subagent(每次任务不同)。
-   *
-   * key 设计要点:必须包含**所有影响输出的字段**。read_file 带 offset/limit 时
-   * `file:${path}:${offset}-${limit}` 才正确 —— 不同范围不是同一份内容。
-   */
-  resourceKey?: (toolName: string, input: z.infer<TInput>) => string | null;
+    p: ToolCompactParams<z.infer<TInput>, TOutput>,
+  ) => Promise<ToolCompactResult | undefined> | ToolCompactResult | undefined;
 }

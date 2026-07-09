@@ -1,7 +1,7 @@
 import type { UITool, UIToolInvocation } from "ai";
 import { z } from "zod";
 
-import type { ZapvolMessagePart } from "../types/ai";
+import type { AppMessagePart } from "../types/ai";
 
 /**
  * 基础请求 Schema (复用 ai sdk 的 transport body 结构)
@@ -13,9 +13,9 @@ export const messageBaseSchema = z.object({
 });
 
 /**
- * 消息部分 Schema — 直接引用项目已定义的 ZapvolMessagePart 类型
+ * 消息部分 Schema — 直接引用项目已定义的 AppMessagePart 类型
  */
-export const messagePartSchema = z.custom<ZapvolMessagePart>();
+export const messagePartSchema = z.custom<AppMessagePart>();
 
 /**
  * 完整的消息对象 Schema (UIMessage)

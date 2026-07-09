@@ -11,16 +11,16 @@
  * content by id". The agent learns the pattern from one tool, applies it
  * to the other.
  *
- * Gating: only registered when `context.toolDeps.compactionRepo` is wired
+ * Gating: only registered when the injected `deps.compactionRepo` is wired
  * (active). When compactionRepo is absent, this tool is
  * absent from the agent's view entirely.
  */
 
-import { tool, zodSchema } from "ai";
+import { zodSchema, type ToolSet } from "ai";
+import { defineTool } from "./define-tool";
 import { z } from "zod";
 
-import type { ZapvolContext } from "../context";
-import type { ServerToolConfig } from "./types";
+import type { ServerToolConfig, ToolBuildDeps } from "./types";
 
 // ============================================================================
 // Tool prompt — describes the tool to the agent.
@@ -72,7 +72,7 @@ const viewTurnInputSchema = z.object({
 type ViewTurnInput = z.infer<typeof viewTurnInputSchema>;
 
 interface ViewTurnSuccess {
-  messages: unknown[]; // ZapvolMessage[] — leaving as unknown[] at the boundary so the LLM-facing JSON shape is stable
+  messages: unknown[]; // AppMessage[] — leaving as unknown[] at the boundary so the LLM-facing JSON shape is stable
 }
 interface ViewTurnError {
   error: string;
@@ -87,24 +87,27 @@ export const viewTurnServerConfig: ServerToolConfig<typeof viewTurnInputSchema, 
   name: "view_turn",
   inputSchema: viewTurnInputSchema,
 
-  prompt: async (context: ZapvolContext) => {
+  instructions: async (deps: ToolBuildDeps) => {
     // Only inject the partial when the tool is actually available — keeps the
-    // system prompt symmetric with the tool surface.
-    if (!context.toolDeps.compactionRepo) return "";
+    // system prompt symmetric with the tool surface. compactionRepo 走构造期注入(不挂 context)。
+    if (!deps.compactionRepo) return "";
     return VIEW_TURN_PARTIAL_INSTRUCTIONS;
   },
 
-  createTools: async (context: ZapvolContext) => {
-    const repo = context.toolDeps.compactionRepo;
+  // createTools 只依赖注入的 deps(compactionRepo);运行时状态(taskId)由 execute 从 options.context 拿。
+  createTools: async (deps: ToolBuildDeps): Promise<ToolSet> => {
+    const repo = deps.compactionRepo;
     if (!repo) return {};
 
-    const t = tool({
+    const t = defineTool({
       description: VIEW_TURN_TOOL_DESCRIPTION,
       inputSchema: zodSchema(viewTurnInputSchema),
-      execute: async (input: ViewTurnInput): Promise<ViewTurnOutput> => {
+      // options.context 即 ToolLoopAgent 的 runtimeContext(defineTool 已把它类型化为 RuntimeContext)。
+      execute: async (input: ViewTurnInput, { context }): Promise<ViewTurnOutput> => {
         const { assistantId } = input;
+        const { taskId } = context;
         try {
-          const messages = await repo.findTurnMessages(context.taskId, assistantId);
+          const messages = await repo.findTurnMessages(taskId, assistantId);
           if (!messages) {
             return {
               error: `Turn with assistantId="${assistantId}" not found. It may have been deleted, or the id is stale — check the decision context anchors for valid ids.`,

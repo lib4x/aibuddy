@@ -1,254 +1,252 @@
-# v3 — unified checkpoint compaction (PartMessage + snapshot/replay)
+# v3 —— 统一 checkpoint 压缩(PartMessage + 快照/重放)
 
-> **Naming**: `v3` is the directory/codename; the `CompactionEngineKind` literal is **`part`** (its summary unit is a
-> part, vs the `turn` engine in `v1/`). "v3"/"part" refer to the same engine below.
+> **命名**:`v3` 是目录代号;引擎种类字面量是 **`part`**(摘要的最小单元是「part」,区别于 `v1/` 的 `turn` 引擎)。下文
+> "v3" 与 "part" 指同一个引擎。
 
-> Status: **fully wired, opt-in**. Second `CompactionEngine` alongside `v1/` (`turn`, the default); `v2/` (segmented)
-> was removed after v3 landed. Selectable via explicit `compactionEngine:"part"` (`createCompactionEngine` →
-> `case "part"`); the rollout assigner never emits it, and v1 (`turn`) remains the default, so current behavior is
-> unaffected. The FLOOR summarizer (`advanceSummary` = `createSummarizer`, reusing the turn-engine constitution +
-> primary→fallback + static fallback + the shared `SUMMARY_OVER_BUDGET_NOTE` Σ-cap so the re-emitted-every-turn summary
-> stays bounded on long tasks) is wired. The durable `SnapshotRepository` is wired at both composition roots (PG
-> `task_compaction_snapshot` / desktop SQLite) → cross-turn restore + the iterative-summary chain persist. Isolated
-> paths (subagent / chat / benchmark / tests) inject no repo → in-memory (re-derives from raw each turn).
+> **状态:已全量接线,默认关闭(opt-in)。** 它是与 `v1/`(`turn`,默认引擎)并存的第二个 `CompactionEngine`;`v2/`
+> (segmented)在 v3 落地后已删除。只有显式配置 `compactionEngine: "part"` 才会启用(`createCompactionEngine` 的
+> `case "part"`),rollout 分配器永远不会自动选它,所以线上现状不受影响。兜底摘要器(`createSummarizer`)已接,复用
+> turn 引擎那套摘要宪法,并带「主模型 → 兜底模型 → 静态兜底」三级降级和共享的 Σ-cap,保证每轮都重发的摘要头在长任务里
+> 不会无限膨胀。持久化的 `SnapshotRepository` 在 server(PG `task_compaction_snapshot`)和 desktop(SQLite)两个
+> composition root 都已接好,跨轮的还原与迭代摘要链得以留存。隔离路径(subagent / chat / benchmark / 测试)不注入
+> repo,退化为纯内存,每轮从裸历史重推。
 
-## Head invariant — there is ONE compaction operation, not two
+## 一个核心不变式:压缩只有一个操作,不是两个
 
-v3 has **no "turn engine" and no "step engine".** There is a single operation
-
-```
-compact(source, store, budget, caps):
-    parts = reconstruct(source)               # UIMessage | ModelMessage → PartMessage[]
-    view  = derive(parts, store, budget, caps) # the single operation (below)
-    return project(view)                       # PartMessage[] → ModelMessage[]
-```
-
-run at **every LLM-call boundary** (turn-start preflight AND every step). The only things that vary per boundary are two
-parameters — `source` and `cost` — never the logic, and never the _capability_.
-
-| boundary                                       | `source`                                         | mint `cost`                                             | why                                                        |
-| ---------------------------------------------- | ------------------------------------------------ | ------------------------------------------------------- | ---------------------------------------------------------- |
-| **preflight** (`buildTurnInput`, off hot path) | UIMessage (raw, full)                            | **low** → mint freely (density)                         | before `agent.stream()`; LLM adds no in-turn latency       |
-| **step** (`prepareStep`, hot path)             | ModelMessage (already-compacted prefix + growth) | **high** → prefer cheap; mint for gist / as last resort | LLM pauses the turn mid-flight — a cost, NOT a prohibition |
-
-**Both boundaries CAN mint LLM.** `prepareStep` is async and may await an LLM (Hermes and CC both run full LLM
-compaction mid-loop). The wall is not a prohibition — it makes minting at step _cost_ mid-turn latency. It is not a
-capability gate: `cost` is a preference, not a `canMint` boolean.
-
-Two things that would otherwise block step-minting are already handled:
-
-- **latency** — a cost, and minting beats the alternative (hit the limit → `ContextLengthError` → error-recovery re-runs
-  preflight, which pays the LLM cost anyway plus a restart).
-- **determinism** — the universal rule (mint → `store.put`) makes step-minted content restore deterministically on the
-  next re-derive, exactly like preflight. No step-specific hazard.
-
-This is the same structure Hermes uses (one compaction function at three checkpoints). Hermes' mint cost is uniform
-because it owns the loop; ours is higher at step because the AI SDK owns the loop and a mid-step LLM pauses the turn.
-**Same logic, same capability, boundary-dependent cost.**
-
-## `derive` — RESTORE first, then measure, then continue
-
-Restore must precede the budget check: you cannot measure budget on raw parts — they ignore what is already compacted.
-Restore is an UNCONDITIONAL first pass, not a budget-driven lever.
+v3 里**没有"turn 引擎"也没有"step 引擎"之分**。每个边界跑的是同一条流水线 `compact`;两个入口的差别仅在于「消息从哪
+来」和几个参数,流水线本身完全一致。
 
 ```
-derive(parts, store, budget):
-    # Phase 1 — RESTORE (unconditional, free): reconstitute "where we left off".
-    #   Apply the advancing summary (collapse its covered prefix) + swap in every stored
-    #   per-part compacted form. Only now do we have the TRUE current size.
-    parts = applySummary(parts, store)                       # covered prefix → one summary part
-    parts = parts.map(p => store.get(addressKey(p)) ?? p)    # swap in stored per-part forms
+compactPreflight(uiMessages, ctx):  compact(reconstruct(ui),    ctx, allowLlmFloor=true)   # turn 起手;顺带种入跨轮真实锚
+compactStep(modelMessages, ctx):    compact(reconstruct(model), ctx, allowLlmFloor=false)  # 每一步;耗尽时抛错
 
-    # Phase 2 — MEASURE the true (post-restore) size.
-    if tokens(parts) <= budget.trigger: return parts         # restore alone sufficed
-
-    # Phase 3 — CONTINUE only if still over: apply NEW levers oldest-first, store each.
-    for p in oldest-first(parts) while tokens(parts) > budget.stop:
-        p = shrink(p) or dropToPointer(p)                    # compute + store(addressKey, form)
-        # last resort: advance the summary to swallow more of the oldest prefix
-    return parts
+compact(parts, ctx, allowLlmFloor):                   # 唯一的共享流水线(L6)
+    replayed = replay(parts, store)                   # L3:无条件套用已存形态(还原「上次到哪」)
+    if not state.shouldCompact(budget.trigger):       # L5:门槛 + 防抖(只读实测锚 + 增量)
+        return project(replayed)                      #   仅靠还原就够 → 直接投影
+    reduced = reduceToBudget(replayed, ..., decision) # L4:最老优先削减到预算(以 decision 为真实起点)
+    return project(reduced)                           # L1:PartMessage[] → ModelMessage[]
 ```
 
-Why unconditional restore-all is correct: the conversation grows monotonically, so anything compacted in a prior pass is
-still needed now — restoring every stored form is always safe and keeps compaction MONOTONIC (compacted stays compacted)
-→ deterministic. In Phase 3, `shrink` picks trim vs LLM per the tool's own compactor + the `cost` context (preflight
-mints freely; step prefers cheap); drop-to-pointer is the free, lossless, total fallback; advancing the summary is the
-floor.
+它在**每个 LLM 调用边界**都会运行——turn 起手的 preflight,以及循环里的每一步。逐边界唯一变化的两样东西是:消息源
+(决定用哪个 `reconstruct`)和 `allowLlmFloor`(这一趟**是否允许阻塞在同步 LLM 上**——只管 summarize FLOOR 这一处)。
+压缩的**逻辑**从不随边界改变。
 
-L2 read pattern: derive loads the task's store entries up-front (warm a `Map<addressKey, entry>`) and applies them in
-Phase 1 — restore is a batch up-front projection, never a lazy per-part lookup inside a budget loop.
+| 边界 | 消息源 | 是否允许 floor LLM | 原因 |
+| --- | --- | --- | --- |
+| **preflight**(不在热路径) | UIMessage(裸、全量历史) | **允许** | 发生在 `agent.stream()` 之前,LLM 不占用 turn 内延迟 |
+| **step**(热路径) | ModelMessage(已压缩前缀 + 新增量) | **不允许** | floor 的整段折叠 LLM 会在 turn 中途卡住整个循环;耗尽则抛 `ContextLengthError` 交 error-recovery 重跑 preflight |
 
-## Graded levers — the (rung × scope) grid
+**热路径已无同步 LLM。** 早期版本让 `shrink` 在现场跑工具自己的 LLM 压缩,于是"step 该不该 mint"成了成本权衡。现在
+`shrink` 是**廉价 read-through**:它读 `onToolExecutionEnd` 在工具完成时**急切**写入共享 `task_tool_compaction` 的预处理
+形态(与 v1 同一份预处理),命中即用、miss 回落 `drop`——两个边界都无脑尝试,都不在热路径起 LLM。唯一还需要同步 LLM 的
+是 summarize **FLOOR**(把最老前缀整段折叠),它按预算才决定折哪段、没法提前预处理,故只在非热路径的 preflight 跑;
+`allowLlmFloor` 就是这一个闸。
 
-Compaction is TIERED on two axes. `derive` walks this grid oldest-first, picking the cheapest cell that meets budget
-under the current `cost` context.
+- **延迟**:热路径不再为压缩付 LLM 延迟(`shrink` 读缓存)。逐 part 削减(shrink→drop)用尽仍超 trigger 才抛
+  `ContextLengthError`,error-recovery 重跑 preflight,由它跑 floor LLM——既付一次 LLM、又多一次重启,故 step 尽量靠廉价手段避开。
+- **确定性**由一条通用规则保证:凡落库的形态必可确定性还原——tool 预处理落 `task_tool_compaction`(`onToolExecutionEnd`
+  写)、floor summary 落快照 store。`replay` 下一轮免费套回,step 与 preflight 无差别。
 
-**Axis A — rung** (by in-context density × compute cost):
+这与 Hermes 的结构一致(同一个压缩函数挂在多个 checkpoint 上)。差别只在:Hermes 各处 mint 成本一致;我们把工具压缩的
+LLM 成本**移出热路径**——`onToolExecutionEnd` 在后台急切算好,热路径只读结果,只剩 floor LLM 是 preflight 专属。
 
-| rung | lever                                | in-context loss                   | cost          | recovery                   |
-| ---- | ------------------------------------ | --------------------------------- | ------------- | -------------------------- |
-| R0   | keep raw                             | none                              | 0             | —                          |
-| R1   | restore / swap stored compacted form | small (gist kept)                 | 0 (store hit) | offload                    |
-| R2   | drop-to-pointer                      | in-context removed (pointer only) | 0             | view_turn / view_tool_call |
-| R3   | mint LLM compact / summary           | small (gist kept)                 | LLM           | offload                    |
+## `replay` → 门槛 → `reduceToBudget` —— 先还原,再度量,再继续削减
 
-R1 and R3 are the SAME rung at different cost (R1 = R3's cached result). R2 and R3 CROSS: at equal space saved, R2 is
-cheaper but drops in-context gist, R3 is costlier but keeps it. Which wins depends on `cost` — preflight (mint cheap)
-prefers R3 (keep gist); step (mint costly) prefers R2 (drop, recover on demand). This crossing is why v3 is FINER than
-Hermes, whose cheap tier is just "deterministic one-liner (drops gist) → full LLM summary".
+历史上这是一个 `derive(parts, store, budget)` 函数;现在拆成**三段**,分别落在三层——`replay`(L3)恒执行、门槛
+(L5,`compactor-state`)只读锚 + 增量、`reduceToBudget`(L4)才真正削减。三段串起来仍是同一条"还原 → 度量 → 削减"
+的逻辑,只是各段职责单一、可分别测试。
 
-**Axis B — scope** (by coupling):
-
-- **single part** — tools (self-contained; swap / drop individually).
-- **whole turn-span** — text / reasoning (turn-internal coupling, e.g. the Anthropic reasoning signature; can only
-  drop/summarize a WHOLE turn, never split).
-
-### Our per-tool `compact` (the tool R3 lever) is better than Hermes' — keep it
-
-Hermes' cheap prune replaces a tool result with a deterministic metadata one-liner (`[read_file] 1200 chars`), which
-LOSES the content. Our per-tool `compact` (`ServerToolConfig.compact`, e.g. `tools/filesystem.compact.ts`) is richer and
-stays as v3's tool R3 lever:
-
-- **shape-preserving** — keeps the output schema (`FsReadFileOutput`…), replacing only content fields, so UI / model /
-  tests keep consuming the same type (Hermes' one-liner breaks shape);
-- **gist-keeping** — the LLM extracts purpose + key identifiers WITH line numbers + outline, not just metadata, so the
-  agent often needn't re-read;
-- **recoverable** — raw I/O offloaded; the compacted form carries the offload pointer;
-- **per-tool registered** — each tool owns its compaction semantics (vs Hermes' central ~19-branch switch). Structured
-  tools (grep/glob/ls) use a deterministic top-N slice (cheap, no LLM); unstructured (read/write/edit) use the LLM
-  summary.
-
-So the tool ladder in v3 is: R2 drop-to-pointer (cheap fallback) → R1/R3 per-tool `compact` (shape-preserving,
-gist-keeping, recoverable). Do NOT regress this to a Hermes-style one-liner.
-
-## Foundation — the only physical truths
-
-1. **`task_message`** — immutable, append-only raw history. The keyframe source.
-2. **snapshot store** — append-only, reusable across turns/tasks. Two kinds of entry: (a) content-addressed
-   (`toolCallId` / content-hash) non-reproducible LLM outputs (tool-compacts, summaries) — the bulk; and (b) exactly ONE
-   fixed-key runtime-metadata entry, `meta:calibration` (the cross-turn token-estimate offset). (b) is derived, not an
-   LLM output — it rides here only because this is the sole durable, task-scoped, cross-platform store v3 already owns;
-   it's a cheap optimization hint (a miss just falls back to a cold estimate), never load-bearing for correctness.
-
-Everything else is pure derivation. **Decisions are never persisted — re-derived each time** from
-`(raw, store, budget)`. This is why restore is cheap and why there is no stale-decision bug (decisions always track the
-current budget). The one persisted `meta:calibration` offset is an accuracy hint, not a decision — losing it degrades
-gracefully to raw estimation.
-
-## Invariants (correctness contract)
-
-1. **Source-independent addresses.** `reconstruct` from UIMessage and from ModelMessage yield the SAME address for the
-   same logical content (tool → `toolCallId`; text → canonical-hash). This is what makes "one operation, two sources"
-   sound. Guarded by the round-trip fidelity test.
-2. **Round-trip faithful.** `project` (regroup → `convertToModelMessages`) preserves provider structure —
-   tool-call/result pairing, reasoning signatures (see `__tests__/roundtrip-fidelity`).
-3. **`derive` is pure** over `(parts, store, budget)` — deterministic, decisions not stored.
-4. **Minting persists content.** The `mint` branch MUST `store.put`; otherwise the next `compact()` cannot restore it.
-   `restore` / `dropToPointer` produce nothing new to store.
-
-## Why preflight re-derives from raw (not "continue from the step view")
-
-The step view is CHEAP-compacted (wall) — it holds pointer-drops, not summaries, and has pointer-ized the raw away.
-Preflight's job is the BETTER (LLM) summarizing step couldn't do; to summarize well it needs the raw content, so it
-reconstructs from `task_message`. Not wasteful: the store caches all previously-minted content, so preflight's `derive`
-restores old summaries for free and only mints the new increment (iterative chain). Working from the pristine keyframe
-each turn avoids compounding loss and stale (old-budget) decisions.
-
-## What v3 sheds from v1/v2 (breaking free of the old structure)
-
-| v1/v2                                           | v3                                               | reason                                           |
-| ----------------------------------------------- | ------------------------------------------------ | ------------------------------------------------ |
-| `onEnd` unconditional LLM precompact            | optional async **pre-warm** of the `mint` branch | minting must be threshold-gated, not append-time |
-| `finalizeTurn` per-turn summarize enqueue       | **removed**; preflight mints on demand           | checkpoint model, not interceptor                |
-| rolling lagged anchor keeps recent turns        | budget-gated `derive`                            | trigger by pressure, not by turn count           |
-| `RAW_WINDOW_BUDGET_RATIO = 0.25` static ceiling | budget-driven boundary in `derive`               | ceiling tracks real pressure                     |
-| step gates on `chars/4` estimate                | provider-real tokens + `-1` sentinel             | accurate, non-thrashing                          |
-| message-id (`toUIMessages` re-mints)            | content addresses; no message id                 | source-independent, id-origin-problem gone       |
-
-## Alignment with Hermes §10 defense tiers + gaps
-
-Hermes deploys 6 tiers "lowest cost first". Cross-check against v3 (verified against our code):
-
-| Hermes §10 tier (low→high cost)                                           | v3                                                                                                                                                    | status          |
-| ------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- | --------------- |
-| **层1** tool output cap **AT EXECUTION** (root cause; ~80% of tail bloat) | `read_file` limit=500 · `grep` maxMatches=1000 · `glob` maxResults=1000 · `execute` head+tail 30K (`capShellOutput`) · search tools maxResults        | ✓               |
-| **层2** estimation accuracy (flat image + tool_call envelope)             | `estimateTokens` (flat image ✓, per-message/block ✓)                                                                                                  | ✓               |
-| **层3** cheap prune (dedupe + deterministic one-liner, no LLM)            | R1 restore + R2 drop + deterministic slice (grep/glob/ls)                                                                                             | ✓ (finer)       |
-| **层4** historical media strip (modifies payload)                         | `stripHistoricalMedia` (compact.ts) replaces pre-latest images + non-path inline files (audio/video/pdf) with a text placeholder; path-file refs kept | ✓               |
-| **层5** provider-reject → force compact                                   | `ContextLengthError` → error-recovery re-preflight                                                                                                    | ✓               |
-| **层6** admit failure                                                     | `derive` `exhausted` (implicit)                                                                                                                       | ~ make explicit |
-
-Gaps to close: none open. **层1** (tool-output cap at execution) is now closed across the core tools —
-`read_file`/`grep`/`glob`/search were already capped; `execute` (shell) gained a head+tail 30K cap (`capShellOutput` in
-`shell.tool.ts`), the last uncapped high-volume source. This is a tool-layer defense (upstream of the engine), so it
-lives in the tools, not v3.
-
-Real-token calibration (Hermes §1.2 real-usage-first) — **DONE** (within-turn + cross-turn):
-
-- **Model.** `compactor-state` no longer gates on a full re-estimate — it keeps a
-  `calibration offset = realMessageTokens − lastSentEstimate` (real = `usage.inputTokens` − overhead, message-token
-  space). All budget comparisons (gate AND `continueToBudget` measure/stop/exhaustion, via `DeriveOptions.tokenOffset`)
-  use `estimate + offset`, so detection AND reduction target the real size. Because the bulk (old, unchanged parts)
-  estimates deterministically the same, its error cancels in the offset and only the new increment is pure estimate:
-  `E + offset = realAnchor + Δ`.
-- **Within-turn (step→step):** `StepCompactor.observeUsage(usage.inputTokens)` (called from `agent-loop`'s `onStepEnd`)
-  refreshes the offset each step → next step anchors on real + estimates only the new tool output.
-- **Cross-turn (turn→turn):** the offset is persisted at the terminal step (`StepCompactor.persistCalibration` →
-  `CALIBRATION_KEY` in the durable store) and seeded back at the next turn's preflight
-  (`compact({ seedCalibration: true })`) → preflight anchors on the prior turn's last real usage + estimates only the
-  new user input. Offset lives in message-token space, so it's portable across turns even if model/overhead change.
-- v1/v2 implement neither `observeUsage` nor `persistCalibration` (optional) → unaffected; they still gate on the full
-  estimate.
-
-Deliberately NOT in v3 (out of scope by design, not oversights):
-
-- **Tool-output dedup (层3 dedupe).** Marginal over v3's oldest-first drop under a pressure-triggered model (the older
-  duplicate is dropped first anyway); the per-tool shape-preserving `compact` already shrinks re-read content. Not worth
-  a separate pass.
-- **Hermes heavy handoff framing (§1.6 SUMMARY_PREFIX / END-marker / "latest WINS").** v3 uses the SAME minimal framing
-  as v1 — a `## Task Context` header (`makeSummaryPart` / `TASK_CONTEXT_HEADER`), stored headerless, added at render,
-  stripped back off when folding a prior summary. The "respond to the newest message" cue is structural (current user
-  turn sits at the tail, after the head summary). The project deliberately did NOT adopt Hermes's stronger
-  anti-injection framing; do not add it here without changing v1 too, or v3 becomes the lone diverging engine.
-
-## 8-layer structure
+预算检查必须在还原之后:裸 parts 上量不出真实占用,因为它们无视了此前已经压过的部分。所以 `replay` 是**无条件**的,
+不是受预算驱动的削减手段。
 
 ```
-L0  v3/part-message.ts             PartAddress + PartMessage types + canonicalize + hashText (node:crypto)
-L1  v3/reconstruct.ts             reconstructPartMessages(UI|Model) + regroup + project
-L2  v3/snapshot-store.ts          content-addressed store (reuse task_tool_compaction + summaries)
-L3  v3/levers.ts                  R1 swap(restore) / R2 dropToPointer / R3 mint — each declares needsLLM.
-                                  R3 for tools REUSES the existing shape-preserving per-tool ServerToolConfig.compact
-                                  (do not regress to a Hermes one-liner). R3 for text/reasoning = whole-turn summarize.
-L4  v3/derive.ts                  the single oldest-first budget pass over (parts, store, budget, caps)
-L5  v3/compactor-state.ts         three-state sentinel + anti-thrash (shared by both boundaries)
-L6  v3/compact.ts                 the unified compact(source, store, budget, caps)
-L7  v3/engine.ts                  CompactionEngine: buildTurnInput → compact(caps.mint=true, source=UI)
-                                                    stepCompactor → compact(caps.mint=false, source=Model)
-                                                    finalizeTurn  → no-op (or async pre-warm)
-                                                    summarize     → no-op
-    v3/__tests__/                 roundtrip fidelity · derive determinism · cross-turn restore · anti-thrash
+compact(parts, ctx, allowLlmFloor):
+    # L3 —— replay(无条件、免费):重建「上次进行到哪」
+    #   套用推进式 summary(把它覆盖的前缀折叠成一条),再逐 part 换入已存的压缩形态。
+    replayed = replay(parts, store)
+
+    # L5 —— 门槛(不重估整数组):只看 state.decisionTokens() = 实测锚 + 增量
+    if not state.shouldCompact(budget.trigger): return project(replayed)   # 仅靠还原就够了(或防抖中)
+
+    # L4 —— reduceToBudget:仍超预算才继续。以真实的 decision 为**起点**,最老优先逐个套削减手段并存下来
+    reduced = reduceToBudget(replayed, store, {shrink, summarize}, {budget, allowLlmFloor, decisionTokens: decision}):
+        for p in 最老优先 while tokens > budget.stop:
+            p = shrink(p) or drop(p)      # shrink=读预处理(命中即用),miss→drop;从 decision 起点扣该 part 的削减量
+        if tokens > budget.trigger and allowLlmFloor:
+            summarize(最老前缀)           # FLOOR:仅 preflight;把最老前缀合并成一份推进式 summary
+    return project(reduced)
 ```
 
-## Build order (bottom-up, each independently testable)
+为什么"无条件全量还原"是对的:对话只增不减,上一趟压掉的东西现在依然需要,所以把每一个已存形态都套回来永远安全,而且
+让压缩保持**单调**(压过的仍压着)——单调即确定。`reduceToBudget` 里,`shrink` 是对工具预处理形态的**读取**(由
+`onToolExecutionEnd` 用工具自己的 compactor 急切算好、写入共享 `task_tool_compaction`),两个边界都尝试、命中即用;
+`drop`(换恢复指针)是免费、无损、永远兜得住的退路,shrink miss(预处理未就绪 / 输出太小未预压)时回落到它;
+`summarize`(FLOOR)则是最后的地板,是唯一的同步 LLM,只有 `allowLlmFloor`(preflight)才走。
 
-- **P0** — scaffold: this DESIGN + inert `engine.ts` (passthrough). ← _current_
-- **L0** — `part-message.ts` (pure types + canonicalize). Zero-risk foundation. Ship first.
-- **L1** — `reconstruct.ts` + round-trip fidelity gate (extend the existing test).
-- **L2** — snapshot store (content-hash keying over `task_tool_compaction`).
-- **L3/L4** — levers + `derive` (pure; determinism + cross-turn-restore tests).
-- **L5** — compactor state (sentinel + anti-thrash).
-- **L6/L7** — `compact()` + engine adapter (thin).
-- **wire** — `CompactionEngineKind: "part"` + `createCompactionEngine` branch; A/B vs `turn`.
+度量不重估整数组:`compact` 把 `state.decisionTokens()`(实测锚 + 增量,见下文「真实 token 校准」)当作 `reduceToBudget`
+的**起点**,削一个 part 就从起点扣掉它的削减量,故整条热路径上没有"把整个 parts 数组裸估一遍"的动作。
 
-## Open decisions (settle during build)
+读取上,`compact` 起手会把该任务的全部快照一次性载入内存(暖一个 `Map<addressKey, entry>`),在 `replay` 批量套用——
+还原是一次性的前置投影,绝不在预算循环里做逐 part 的惰性查表。
 
-1. **Summary storage.** Summaries into the same content store (content/anchor keyed) vs. reuse `task_compaction`.
-   Leaning: content store for tool-compacts; summaries keyed by summarize-anchor.
-2. **Boundary stability (cache).** `derive` re-decides each turn → boundary may drift → prompt- cache misses. OPTIONAL:
-   snapshot the boundary anchor (hysteresis) for cache stability. This is an optimization, NOT correctness — keep it
-   separate from the pure `derive`.
-3. **How eagerly should step mint?** Step CAN mint (async `prepareStep` + mint→persist makes it safe and deterministic).
-   It's a cost tuning, not a capability question: default to cheap (drop-to-pointer is a free lossless total fallback)
-   and let preflight / async pre-warm own most minting; but allow step to mint for gist-preservation or as a last resort
-   before failing. The knob is _when the mid-turn latency is worth it_, not _whether it's allowed_.
+## 分级手段 ——(档位 × 作用域)的网格
+
+压缩沿两个轴分级,`reduceToBudget` 最老优先地走这张网格,在当前成本偏好下挑能满足预算的最便宜格子。
+
+**轴 A —— 档位**(按"留在上下文里的密度 × 计算成本"):
+
+| 档位 | 手段 | 上下文里的损失 | 成本 | 恢复方式 |
+| --- | --- | --- | --- | --- |
+| R0 | 保留裸内容 | 无 | 0 | — |
+| R1 | 换入已存的压缩形态(还原) | 小(保留要点) | 0(命中快照) | offload |
+| R2 | drop 成指针 | 上下文里只剩指针 | 0 | `view_turn` / `view_tool_call` |
+| R3 | 工具 LLM 压缩——在 `onToolExecutionEnd` **后台急切**跑好,reduce 时只读结果 | 小(保留要点) | reduce 时 0(LLM 成本落在工具完成的后台) | offload |
+
+R1 和 R3 收敛成同一件事:**读一份已存的工具压缩形态**。工具压缩的 LLM 成本被移出 reduce 热路径——`onToolExecutionEnd`
+在工具完成时急切跑好、写入共享 `task_tool_compaction`,`shrink` 在 reduce 时只命中读回(与 R1 无异)。于是 reduce 时的
+抉择退化为 **R3-read(命中就用要点形态)vs R2-drop(没命中就换指针)**:命中即省空间又留要点;miss(预处理未就绪 / 输出
+未达预压阈值)才 drop,需要时经 `view_turn` / `view_tool_call` 重取。唯一留在 reduce 里的 LLM 是 turn 作用域的 summarize
+**FLOOR**(见轴 B),只有 preflight 才走。正是"读预处理 + 保形要点"这一档让 v3 比 Hermes 更细——后者的廉价档只有
+"确定性一行(丢要点)→ 全量 LLM 摘要"两级。
+
+**轴 B —— 作用域**(按耦合):
+
+- **单个 part** —— 工具调用:自足,可以单独换入或 drop。
+- **整个 turn** —— 文本 / reasoning:轮内耦合(比如 Anthropic 的 reasoning 签名),只能整轮 drop 或摘要,不能拆开。
+
+### 我们的 per-tool `compact`(工具的 R3 手段)比 Hermes 的好,保留它
+
+Hermes 的廉价裁剪把工具结果换成一行确定性元数据(`[read_file] 1200 chars`),内容全丢了。我们的 per-tool `compact`
+(`ServerToolConfig.compact`,例如 `tools/filesystem.compact.ts`)要丰富得多,作为 v3 的工具 R3 手段沿用:
+
+- **保形**——保留输出 schema(如 `FsReadFileOutput`),只替换内容字段,UI、模型、测试都还消费同一个类型(Hermes 那种
+  一行会破坏结构);
+- **保要点**——LLM 抽出用途、关键标识符、行号和大纲,不只是元数据,agent 往往不必重读;
+- **可恢复**——裸 I/O 已 offload,压缩形态里带着 offload 指针;
+- **按工具注册**——每个工具定义自己的压缩语义(不像 Hermes 那个约 19 分支的中心 switch)。结构化工具(grep/glob/ls)
+  用确定性的 top-N 切片,便宜且不动 LLM;非结构化工具(read/write/edit)才用 LLM 摘要。
+
+所以 v3 的工具阶梯是:R2 drop 成指针(廉价退路)→ R1/R3 per-tool `compact`(保形、保要点、可恢复)。**不要**把它退化成
+Hermes 那种一行。
+
+## 地基:仅有的两样物理事实
+
+1. **`task_message`** —— 不可变、只追加的裸历史,是重推的关键帧源。
+2. **快照 store** —— 只追加,可跨轮、跨任务复用。里面两类条目:一类是**内容寻址**(按 `toolCallId` 或内容 hash)的
+   不可复现 LLM 产物(工具压缩、摘要),占绝大多数;另一类只有唯一一条固定 key 的运行时元数据 `meta:anchor`
+   (跨轮的**真实锚** `prevRealTokens` = 上一 turn 末实测的整份 prompt + output)。后者是实测量、不是 LLM 产物,搭在这里
+   只因为这是 v3 唯一现成的、持久且跨平台的任务级 store;它只是个廉价的精度提示,丢了顶多回落到冷估算(锚记 0 → 门槛
+   退化为纯增量估算),对正确性从不承重。
+
+除此之外全是纯派生。**决策从不落库,每次都从 `(裸历史, store, budget)` 重新推导**。这正是还原为何便宜、以及为何不会
+有"陈旧决策"这类 bug 的原因——决策永远跟着当前预算走。那条持久化的 `meta:anchor` 是精度提示而非决策,丢了也只是
+优雅退回裸估算。
+
+## 正确性契约
+
+1. **地址与消息源无关。** 同一段逻辑内容,不管从 UIMessage 还是 ModelMessage `reconstruct`,都得到相同地址(工具按
+   `toolCallId`,文本按规范化后的 hash)。这是"一个操作、两个消息源"成立的根据,由往返保真测试守护。
+2. **往返忠实。** `project`(重新分组 → `convertToModelMessages`)保持 provider 结构不变——工具调用与结果的配对、
+   reasoning 签名等(见 `__tests__/roundtrip-fidelity`)。
+3. **`replay` / `reduceToBudget` 是纯函数**,对 `(parts, store, budget)`(reduce 另加真实起点 `decisionTokens`)确定,
+   决策不落库。
+4. **新 mint 的 LLM 产物必须落库。** summarize FLOOR **一定要** `store.put`(否则下一次 `compact()` 无法还原它);工具压缩的
+   mint 由 `onToolExecutionEnd` 落 `task_tool_compaction`(`shrink` 只读回、不产新物)。`replay` 和 `drop` 也不产生需要新存的
+   东西(`drop` 存的是恢复指针,裸内容仍在 `task_message`)。
+
+## 为什么 preflight 从裸历史重推,而不是"接着 step 视图往下走"
+
+step 视图是被廉价压过的:它持有的是指针 drop 而非摘要,已经把裸内容指针化掉了。preflight 要做的恰恰是 step 做不到的
+那种"更好的" LLM 摘要,而摘要要做得好就需要裸内容,所以它从 `task_message` 重建。这并不浪费:store 缓存了此前 mint 的
+全部内容,所以 preflight 的 `replay` 会免费还原旧摘要,只 mint 新增的那一段(迭代链)。每轮都从干净的关键帧出发,避免
+了误差累积和用旧预算做出的陈旧决策。
+
+## 相对 v1 甩掉了什么
+
+| v1 | v3 | 原因 |
+| --- | --- | --- |
+| 每轮 turn 末入队后台 rolling 摘要 job | 移除;preflight 按需跑 floor 摘要 | 这是 checkpoint 模型,不是拦截器 |
+| rolling 靠滞后锚保留近期若干轮 | 预算门控的 `reduceToBudget` | 由压力触发,而非按轮数 |
+| `RAW_WINDOW_BUDGET_RATIO = 0.25` 的静态上限 | `reduceToBudget` 里预算驱动的边界 | 上限跟随真实压力浮动 |
+| step 按 `chars/4` 粗估门控 | provider 真实锚 + 只估增量 | 更准、不抖动 |
+| 靠 message-id(`toUIMessages` 会重铸) | 内容地址,不依赖 message id | 与消息源无关,id 来源问题消失 |
+
+## 与 Hermes §10 防御层的对照
+
+Hermes 部署了 6 层"成本从低到高"的防御。逐层对照 v3(已核对代码):
+
+| Hermes §10(成本低 → 高) | v3 | 状态 |
+| --- | --- | --- |
+| **层 1** 工具输出**在执行时**截断(根因,占尾部膨胀约 80%) | `read_file` limit=500 · `grep` maxMatches=1000 · `glob` maxResults=1000 · `execute` 首尾各留、共 30K(`capShellOutput`)· 搜索类工具 maxResults | ✓ |
+| **层 2** 估算精度(图片扁平化 + 工具调用信封) | `estimateTokens`(图片扁平 ✓,逐消息/逐块 ✓) | ✓ |
+| **层 3** 廉价裁剪(去重 + 确定性一行,不动 LLM) | `replay` 还原 + R2 `drop` + 确定性切片(grep/glob/ls) | ✓(更细) |
+| **层 4** 剥离历史媒体(改写 payload) | 不需要 —— 本项目媒体全走 path 引用(上传 path 化、BUA 截图为 tool 结果/亦转 path),位置寻址的内联 data-url 媒体不存在,故无历史二进制可剥;path 引用小且可 `read_file` 重读,保留 | N/A |
+| **层 5** provider 拒绝 → 强制压缩 | `ContextLengthError` → error-recovery 重跑 preflight | ✓ |
+| **层 6** 承认失败 | `reduceToBudget` 返回显式 `exhausted`;`compactStep` 据此抛 `ContextLengthError` | ✓ |
+
+层 1(执行时截断)现已在核心工具上补齐:`read_file`/`grep`/`glob`/搜索早已截断,`execute`(shell)后来补上首尾各留、
+共 30K 的截断(`shell.tool.ts` 的 `capShellOutput`),这是最后一个未截的高产出源。它属于工具层防御(在引擎上游),所以
+住在工具里、不在 v3。
+
+**真实 token 校准(对应 Hermes §1.2「优先用真实用量」)已完成**,turn 内与跨轮都覆盖。实现从早期的"offset(真实 −
+估算)"改成了更直接的**「实测锚 + 只估增量」**(见 `compactor-state.ts`):
+
+- **原理。** `compactor-state`(L5)不靠"整体重估"来门控,而是维护
+  `decision = prevRealTokens + increment`:
+  - `prevRealTokens` —— 上一步实测的整份 prompt + output(`usage.inputTokens + usage.outputTokens`,**含真实 overhead 与
+    output,不减**;直接从 usage 取,零估算)。
+  - `increment` —— **唯一**要估的量,即发出前拿不到真实值的那截:turn 内 = 本步工具结果的 char 估,turn 起手 = 新用户
+    输入的 char 估。overhead / output 都已算进 `prevRealTokens`,不进 increment。
+
+  `decision` 一处两用:既是门槛判断的数(`shouldCompact`),又是 `reduceToBudget` 的真实**起点**(边削边扣削减量),
+  故门槛与 reduce 都不重估整数组。大头(旧的、不变的部分)整体锚在真实值上,只剩新增量是纯估算。冷启(首 turn、尚无
+  usage)→ 锚记 0,`decision` 退化为纯增量。
+- **v3 在全 prompt 空间工作。** 因为锚是实测 `totalTokens`、已含真实 overhead,引擎侧的预算故意**不扣** overhead
+  (`computeBudgetPolicy(deps, { instructionsTokens: 0, toolsTokens: 0 })`);再扣一个估算 overhead 会把偏差引回来。
+  agent-loop 下发的 message 空间 policy 只服务 v1。
+- **turn 内(step 到 step):** `agent-loop` 的 `onStepEnd` 每步调 `StepCompactor.observeUsage(usage, increment)`——用
+  usage 立真实锚、把本步工具结果的估算作为下一步的 `increment`,下一步就锚在真实用量上、只估新出的工具输出。
+- **跨轮(turn 到 turn):** `finalizeTurnCompaction`(独立函数,已从引擎脱出;消息落库后由 caller 调)据末步真实 usage 写
+  `meta:anchor`(`prevRealTokens = input + output`);下一轮 `compactPreflight` 调 `state.seedAnchor(prevRealTokens, tailUserTokens)` 种回来,于是 preflight 锚在
+  上一轮最后的真实用量上、只估新的用户输入。锚活在真实 token 空间,即便模型或开销变了也能跨轮沿用。
+- v1 两个可选方法都不实现,不受影响,仍按整体估算门控。
+
+## 刻意不做的(是设计取舍,不是遗漏)
+
+- **工具输出去重(Hermes 层 3 的 dedupe)。** 在"压力触发 + 最老优先 drop"模型下收益边际——更老的那份重复反正先被
+  drop,而 per-tool 保形 `compact` 也已经把重读内容缩小了。不值得单开一趟。
+- **Hermes 那套重型交接框定(§1.6 的 SUMMARY_PREFIX / END 标记 / "latest WINS")。** v3 用和 v1 相同的最小框定——
+  一个 `## Task Context` 头(`makeSummaryPart` / `TASK_CONTEXT_HEADER`):存时不带头,渲染时加上,折叠上一代摘要时再
+  剥掉。"回应最新消息"的信号是结构性的(当前用户轮在尾部、摘要头之后)。项目刻意没采用 Hermes 更强的反注入框定;要加也
+  得连 v1 一起改,否则 v3 会成为唯一分叉的引擎。
+
+## 文件结构
+
+代码按一个显式的 **L1–L6 分层模型** 组织(层号见各文件头注),越低层越纯、越无副作用:
+
+```
+part-message.ts      L1 —— 类型 + 内容寻址(PartAddress / addressKey / hashText,用 node:crypto),
+                     以及 SDK 消息 ↔ PartMessage 的双向转换(toPartMessages / projectToModelMessages)
+snapshot-store.ts    L2 —— 内容寻址的统一 store(part / summary / anchor 三类条目)
+reducers.ts          L3 —— 纯 reducer + replay 投影:R2 `drop`(换恢复指针)、`replay`(套用已存形态,
+                     含折叠推进式 summary)、`makeSummaryPart`;注入契约 `ReduceDeps`(shrink / summarize)也定义在此
+tool-shrinker.ts     shrink reducer(read-through):读 ToolCompactor.findCompactedPart(由 onToolExecutionEnd 急切写入
+                     共享 task_tool_compaction,与 v1 同一份),命中包成快照;miss → null → 回落 drop。不自己跑 LLM
+summarizer.ts        FLOOR 兜底 `summarize`:复用 rolling 摘要宪法,主→兜底→静态三级 + Σ-cap 降级阶梯
+compactor-state.ts   L5 —— 实测锚 + 只估增量(decisionTokens)+ 防抖(两个边界共享同一份状态)
+compact.ts           L4 `reduceToBudget`(最老优先的预算削减:度量 → 削减 → floor)+ L6 `compact`
+                     共享流水线;compactPreflight / compactStep 两个入口罩在 compact(parts, ctx, allowLlmFloor) 上
+engine.ts            CompactionEngine 适配(纯 in-loop):buildTurnInput → 实测 overhead + compactPreflight;
+                     createStepCompactor().apply → compactStep(非 ContextLengthError 降级到 raw);
+                     onToolExecutionEnd → 急切预压写 task_tool_compaction。turn 末真实锚已移出引擎(见 ../finalize.ts)
+__tests__/           往返保真 · reduce 确定性 · 跨轮还原 · 防抖
+```
+
+## 尚未定的开放项
+
+1. **边界稳定性(缓存)。** `reduceToBudget` 每轮重新决策,压缩边界可能漂移,导致 prompt 缓存未命中。可选优化:给边界
+   锚做快照(加迟滞)以稳定缓存。这是优化、**不是**正确性问题,应与纯 `reduceToBudget` 分开实现。
+2. **预压 miss 的可观测性。** `shrink` read-through miss 会回落到 `drop`,但"预处理未就绪(同轮竞态 / 输出未达预压阈值)"
+   与"本就不可 shrink"两种 miss 目前无从区分——都汇进 drop 计数。若要评估预压命中率、调 `TOOL_PRECOMPACT_THRESHOLD`,
+   需给两种 miss 分别打点。属观测增强,**不是**正确性问题。

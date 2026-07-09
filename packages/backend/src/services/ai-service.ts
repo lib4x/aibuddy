@@ -396,7 +396,7 @@ export function createAIService() {
     /** Non-streaming execution */
     async execute(params: AITextRequest): Promise<AITextResult> {
       const { modelId, system, prompt } = extractModelAndPrompt(params);
-      const { text } = await aiGenerateText({ modelId, system, prompt });
+      const { text } = await aiGenerateText({ modelId, instructions: system, prompt });
 
       log.info("ai-text.executed", { action: params.action, model: modelId, contextType: params.context?.type });
       return { action: params.action, content: text.trim() };
@@ -407,7 +407,7 @@ export function createAIService() {
       const { modelId, system, prompt } = extractModelAndPrompt(params);
 
       log.info("ai-text.stream", { action: params.action, model: modelId, contextType: params.context?.type });
-      return aiStreamText({ modelId, system, prompt });
+      return aiStreamText({ modelId, instructions: system, prompt });
     },
 
     /** Streaming structured evaluation */
@@ -423,7 +423,7 @@ export function createAIService() {
       log.info("ai-text.evaluate", { contentLength: params.content.length, contextType: params.context?.type });
       return aiStreamStructured({
         modelId: MODEL_CAPABLE,
-        system: EVALUATE_SYSTEM_INSTRUCTIONS,
+        instructions: EVALUATE_SYSTEM_INSTRUCTIONS,
         prompt: sections.join("\n\n---\n\n"),
         schema: promptEvaluationSchema,
       });

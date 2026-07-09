@@ -60,7 +60,7 @@ export function setLogger(impl: Logger): void {
 
 /**
  * Module-scoped logger — the backend-package counterpart to the server's
- * `createLogger("module")`. Resolves the installed ambient lazily and memoizes
+ * `createLogger("module")`. Resolves the installed ambient lazily and memorizes
  * the `child({ module })` per ambient reference (rebuilds only if `setLogger`
  * swaps the impl), so there's no per-call child allocation.
  *

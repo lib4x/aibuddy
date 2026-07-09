@@ -1,32 +1,36 @@
 /** Message 结构操作：sanitize、UI ↔ Model 转换 + alternation 收口 */
 
 import { convertToModelMessages, type ModelMessage, type UIMessage } from "ai";
+import type { ZodType } from "zod";
 
-import { isPathFilePart, type ZapvolMessage } from "@zapvol/common";
+import { isPathFilePart, type AppMessage } from "@zapvol/common";
 
-import type { Logger } from "../../../logger";
-import type { CompactContext } from "../../tools";
+import { getLogger, type Logger } from "../../../logger";
+import { aiGenerateStructured } from "../../ai";
+import type { ToolCompactLlm } from "../../tools";
 import type { CompactionDeps } from "../types";
+
+const compactLog = getLogger("tool-compact");
 
 export { estimateTokens } from "../../../utils/token-utils";
 
 /**
- * Slice the raw window — all non-meta messages AFTER `anchor` (the turn the
- * summary covers through). Shared by both engines' read paths (rolling +
- * segmented), so the meta-filtering + dangling-anchor handling lives in one place.
+ * 切出 raw window —— `anchor`（summary 覆盖到的那个 turn）之后的所有 non-meta 消息。
+ * 两个引擎的读路径（rolling + segmented）共享，因此 meta 过滤 + dangling-anchor 处理
+ * 集中在一处。
  *
- * - `anchor === null` → all non-meta (no summary yet / cold start).
- * - anchor found → everything strictly after it (the anchor turn is summarized).
- * - anchor not found → all non-meta + warn (dangling; append-only means this
- *   shouldn't happen). `eventKey` lets each caller keep its own log event name.
+ * - `anchor === null` → 全部 non-meta（尚无 summary / 冷启动）。
+ * - 找到 anchor → 严格在其之后的一切（anchor turn 已被 summarize）。
+ * - 未找到 anchor → 全部 non-meta + warn（dangling；append-only 下本不应发生）。
+ *   `eventKey` 让各 caller 保留自己的 log event 名。
  */
 export function sliceRawWindow(
-  messages: readonly ZapvolMessage[],
+  messages: readonly AppMessage[],
   anchor: string | null,
   taskId: string,
   log: Logger,
   eventKey = "compaction.raw_anchor_missing",
-): ZapvolMessage[] {
+): AppMessage[] {
   const nonMeta = messages.filter((m) => m.role !== "meta");
   if (!anchor) return nonMeta;
 
@@ -39,17 +43,30 @@ export function sliceRawWindow(
 }
 
 /**
- * 从 CompactionDeps 中抽出工具 compact 钩子需要的最小上下文。
- *
- * compactTools / onToolCallFinish 均按需构造一份复用：compactor 可能调 LLM
- * （createModel + compactionModelId + 可选 fallback），也可能只读 logger。
+ * 为工具 `compact` 钩子绑定 `ToolCompactLlm` —— "用压缩模型跑一次结构化输出"这一能力。模型工厂、主 / 兜底 model id、以及本次调用的 `signal` 全闭包在此,
+ * 工具侧看不到任何模型 plumbing。每次工具压缩按需构造(闭包住该次的 `signal`);廉价。
  */
-export function makeCompactContext(deps: CompactionDeps): CompactContext {
-  return {
-    createModel: deps.createModel,
-    compactionModelId: deps.compactionModel.id,
-    compactionFallbackModelId: deps.compactionFallbackModelId,
-    logger: deps.logger,
+export function createCompactionLlm(deps: CompactionDeps, signal?: AbortSignal): ToolCompactLlm {
+  // 主 → 兜底两档,过滤掉未配置的。
+  const models = [deps.compactionModel.id, deps.compactionFallbackModelId].filter(
+    (m): m is string => typeof m === "string" && m.length > 0,
+  );
+  return async <T>(params: { schema: ZodType<T>; instructions: string; prompt: string }): Promise<T | null> => {
+    for (const modelId of models) {
+      try {
+        const { output } = await aiGenerateStructured({
+          model: deps.createModel(modelId),
+          instructions: params.instructions,
+          prompt: params.prompt,
+          schema: params.schema,
+          abortSignal: signal,
+        });
+        if (output) return output;
+      } catch (error) {
+        compactLog.warn("compact.llm_model_failed", { taskId: deps.taskId, modelId, error });
+      }
+    }
+    return null; // 两档都失败 / 空 → 调用方降级到纯结构化压缩
   };
 }
 
@@ -57,21 +74,21 @@ export function makeCompactContext(deps: CompactionDeps): CompactContext {
  * 将 user 消息中 path 型 file part 转为 text part。
  *
  * AI SDK 的 convertToModelMessages 期望 FileUIPart 有 url（data URL/blob URL），
- * 沙箱上传的文件只有 path，会导致 data: undefined，模型报错。
- * 转为 text 后，模型可通过 read_file 工具按需访问文件。
+ * 沙箱上传的文件只有 path，会 `new URL(undefined)` 抛 "Invalid URL"（老实现是 data: undefined
+ * 后静默丢失）。转为 text 后，模型可通过 read_file 工具按需访问文件（字节由 orchestrator 在
+ * run 起手 seed 进沙箱）。
+ *
+ * 由 `toModelMessages` 在模型边界统一调用 —— 不再要求各 caller 记得先 sanitize（见该函数注释）。
+ * Generic 保留输入 narrow 类型，`{...message} as T` 收口 part 联合的扩展成员（AppFilePart）。
  */
-/**
- * Generic 保留输入 narrow 类型 —— 调用方 `sanitizeFileParts(turn.user)` 时返回类型仍是
- * `Turn["user"]`(而不是 broad `ZapvolMessage`),让后续 toModelMessages 类型契合。
- */
-export function sanitizeFileParts<T extends ZapvolMessage>(message: T): T {
+export function sanitizeFileParts<T extends UIMessage>(message: T): T {
   if (message.role !== "user" || !Array.isArray(message.parts)) return message;
   // path 型 file part 是项目对标准 UIMessagePart 联合的扩展（见 @zapvol/common 的
-  // ZapvolFilePart）—— isPathFilePart 收口了判定，避免在此处再裸碰 part 字段。
+  // AppFilePart）—— isPathFilePart 收口了判定，避免在此处再裸碰 part 字段。
   const newParts = message.parts.flatMap((part) => {
     if (isPathFilePart(part)) {
-      // `path` is workspace-relative (e.g. `uploads/<id>/<name>`); the agent
-      // reads it with `read_file` (relative resolves under the workspace root).
+      // `path` 是 workspace 相对路径（如 `uploads/<id>/<name>`）；agent 用
+      // `read_file` 读取（相对路径在 workspace root 下解析）。
       const name = part.filename || part.path;
       return [
         {
@@ -92,9 +109,14 @@ export function sanitizeFileParts<T extends ZapvolMessage>(message: T): T {
  * AI SDK `convertToModelMessages` 每遇 `step-start` emit 一条独立 ModelMessage——
  * Cs 文本替换 / turn 整轮替换后会产生连续同 role，Anthropic API 拒绝（issue #2420）。
  * 后处理 `mergeConsecutiveSameRole` 是 apply 流水线的最后一步，统一收口。
+ *
+ * 前处理 `sanitizeFileParts`：path 型 file part（沙箱上传）无 url，convertToModelMessages 会
+ * `new URL(undefined)` 抛 "Invalid URL"。这是模型边界的硬不变式（跟引擎无关），所以在这个唯一
+ * 收口 convertToModelMessages 的 seam 上统一转 text —— 两个引擎（rolling / segmented）、step 重投影
+ * 全覆盖，caller 不必各自记得先 sanitize。
  */
 export async function toModelMessages<T extends UIMessage>(messages: T[]): Promise<ModelMessage[]> {
-  const modelMsgs = await convertToModelMessages(messages, { ignoreIncompleteToolCalls: true });
+  const modelMsgs = await convertToModelMessages(messages.map(sanitizeFileParts), { ignoreIncompleteToolCalls: true });
   return mergeConsecutiveSameRole(modelMsgs);
 }
 

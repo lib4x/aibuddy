@@ -2,13 +2,13 @@
  * Team Execution Service — manages concurrent member agent streams.
  *
  * Completely independent of TaskOrchestrator. Reuses only the low-level
- * primitives: agentLoop, ZapvolContext. Member sandbox is the SAME
+ * primitives: agentLoop, RuntimeContext. Member sandbox is the SAME
  * sandbox as Lead's — see buildMemberContext for the path-coordinate
  * unification rationale.
  *
  * Lifecycle:
  * 1. Lead agent calls team_create → team.tool calls execution.launchMember()
- * 2. Each member gets its own scoped sandbox, ZapvolContext, and agent stream
+ * 2. Each member gets its own scoped sandbox, RuntimeContext, and agent stream
  * 3. Members run concurrently, consuming messages via prepareStep
  * 4. On completion or dissolution, streams are stopped and cleaned up
  *
@@ -25,13 +25,17 @@ import { TEAM_MEMBER_EXCLUDED_TOOLS } from "@zapvol/common/ai/constants";
 
 import { runAgentLoop } from "../../agent/agent-loop";
 import { buildKickoffMessage } from "../../agent/agent-setup";
-import { zapvolContextSchema, type ZapvolContext } from "../../agent/context";
+import { runtimeContextSchema, type RuntimeContext, type ToolContext } from "../../agent/context";
+import { loadoutStopConditions } from "../../agent/tools";
 import type { SubagentDefinition } from "../../agent/types";
 import { createInMemoryLocker, type Locker } from "../../infra/locker";
-import { noopLogger, type Logger } from "../../logger";
+import { getLogger } from "../../logger";
 import { describeError } from "../../utils/error-utils";
 import type { CreditService } from "../credit-service";
+import type { KanbanService } from "../kanban-service";
 import type { TeamCoordinator } from "./team-coordinator";
+
+const log = getLogger("team-execution");
 
 /**
  * Everything a single member stream run needs to execute — abstracted away
@@ -42,8 +46,8 @@ import type { TeamCoordinator } from "./team-coordinator";
  * we don't duplicate them at this layer.
  */
 export interface MemberRuntimeDeps {
-  /** Member's per-call ZapvolContext (sandbox-scoped, team identity set). */
-  memberContext: ZapvolContext;
+  /** Member's per-call RuntimeContext (sandbox-scoped, team identity set). */
+  memberContext: RuntimeContext;
   /** Resolved subagent definition for this member. */
   def: SubagentDefinition;
   /** Stable toolCallId so pushEvent updates land on the same UI card. */
@@ -62,12 +66,12 @@ export interface MemberRuntimeDeps {
  * factory bridges that gap.
  */
 export interface MemberWakeRuntime {
-  memberContext: ZapvolContext;
+  memberContext: RuntimeContext;
   def: SubagentDefinition;
 }
 
 /**
- * Build a member's ZapvolContext.
+ * Build a member's RuntimeContext.
  *
  * Sandbox model — all members of a team SHARE the Lead's sandbox and
  * workspace path 1:1. There is no per-member sub-directory wrapping.
@@ -92,15 +96,14 @@ export interface MemberWakeRuntime {
  * factory creates a fresh root sandbox).
  */
 export function buildMemberContext(params: {
-  rootSandbox: ZapvolContext["sandbox"];
+  rootSandbox: RuntimeContext["sandbox"];
   teamId: string;
   member: TeamMember;
   taskId: string;
   userId: string;
-  kanbanService?: ZapvolContext["toolDeps"]["kanbanService"];
   timezone?: string;
-}): ZapvolContext {
-  return zapvolContextSchema.parse({
+}): RuntimeContext {
+  return runtimeContextSchema.parse({
     taskId: params.taskId,
     userId: params.userId,
     sandbox: params.rootSandbox,
@@ -111,9 +114,6 @@ export function buildMemberContext(params: {
       teamId: params.teamId,
       memberName: params.member.name,
     },
-    toolDeps: {
-      kanbanService: params.kanbanService,
-    },
   });
 }
 
@@ -122,13 +122,19 @@ export type MemberWakeRuntimeFactory = (teamId: string, member: TeamMember) => P
 export interface TeamExecutionDeps {
   coordinator: TeamCoordinator;
   /**
+   * Kanban service for member runtimes (spawn path). Injected at construction so
+   * `launchMember` doesn't need the parent's full RuntimeContext — its `parentContext`
+   * param is the narrowed `ToolContext`. Passed to each member's runAgentLoop as `toolServices`.
+   * Optional: environments without kanban wiring skip it (members just lack the kanban tool).
+   */
+  kanbanService?: KanbanService;
+  /**
    * Credit service for billing member execution tokens. Each completed
    * stream is charged to the user that owns the host conversation, with
    * the team_member_message id as the messageId reference (mirroring how
    * chat charges per assistant message).
    */
   creditService: CreditService;
-  log: Logger;
   /**
    * Optional server-side factory that produces a MemberWakeRuntime for a
    * given (teamId, member). Required for real wake — when absent,
@@ -176,7 +182,7 @@ export interface TeamExecutionCallback {
     member: TeamMember,
     def: SubagentDefinition,
     initialPrompt: string,
-    parentContext: ZapvolContext,
+    parentContext: ToolContext,
   ): Promise<void>;
   /**
    * Wake an idle member by spawning a new stream. Called by team-wake-bridge
@@ -199,7 +205,7 @@ export interface TeamExecutionCallback {
 }
 
 export function createTeamExecutionService(deps: TeamExecutionDeps) {
-  const { coordinator, creditService, log, buildWakeRuntime, broadcastMemberPart } = deps;
+  const { coordinator, creditService, buildWakeRuntime, broadcastMemberPart } = deps;
   // 默认 in-memory —— 单节点 / desktop 场景下行为跟引入 Locker 之前一致
   // （进程内 `activeStreams` Map 已经做了序列化）。server 侧 wiring 会覆盖为 Redis 版。
   const wakeLocker: Locker = deps.wakeLocker ?? createInMemoryLocker({ defaultTtlSec: 90, defaultHeartbeatMs: 30_000 });
@@ -242,7 +248,7 @@ export function createTeamExecutionService(deps: TeamExecutionDeps) {
    * The team_create card's toolCallId is used for routing; if unknown, uses teamId as fallback.
    */
   function pushTeamEvent(
-    parentContext: ZapvolContext,
+    parentContext: ToolContext,
     toolCallId: string,
     data: { teamId: string; type: "member" | "task" | "full"; [key: string]: unknown },
   ) {
@@ -281,7 +287,7 @@ export function createTeamExecutionService(deps: TeamExecutionDeps) {
     memberId: string,
     memberName: string,
     leadId: string | undefined,
-    memberContext: ZapvolContext,
+    memberContext: RuntimeContext,
   ): () => Promise<void> {
     return async () => {
       // Heartbeat lives on a wall-clock timer started in runMemberStream —
@@ -369,14 +375,14 @@ export function createTeamExecutionService(deps: TeamExecutionDeps) {
   }
 
   /**
-   * Build a MemberRuntimeDeps from a parent stream's ZapvolContext (the
+   * Build a MemberRuntimeDeps from a parent stream's RuntimeContext (the
    * spawn path — Lead is calling team_create, parentContext is alive).
    */
   function buildLaunchRuntime(
     teamId: string,
     member: TeamMember,
     def: SubagentDefinition,
-    parentContext: ZapvolContext,
+    parentContext: ToolContext,
   ): MemberRuntimeDeps {
     const memberContext = buildMemberContext({
       rootSandbox: parentContext.sandbox,
@@ -384,7 +390,6 @@ export function createTeamExecutionService(deps: TeamExecutionDeps) {
       member,
       taskId: parentContext.taskId,
       userId: parentContext.userId,
-      kanbanService: parentContext.toolDeps.kanbanService,
       timezone: parentContext.timezone,
     });
     const spawnToolCallId = parentContext.team?.spawnToolCallId ?? `team-${teamId}`;
@@ -531,17 +536,14 @@ export function createTeamExecutionService(deps: TeamExecutionDeps) {
       const { agentStream } = await runAgentLoop({
         context: rt.memberContext,
         config: {
-          modelId: rt.def.modelId,
+          model: rt.def.model,
           maxSteps: memberMaxSteps,
           toolKeys: memberToolKeys,
-          stopConditions: [isStepCount(memberMaxSteps)],
-          contextWindow: rt.def.contextWindow,
+          stopConditions: [...loadoutStopConditions(memberToolKeys), isStepCount(memberMaxSteps)],
           compactionModel: rt.def.compactionModel,
-          compactionFallbackModelId: rt.def.compactionFallbackModelId,
         },
-        logger: noopLogger,
         input: {
-          kind: "team-member",
+          kind: "team",
           messages: [buildKickoffMessage({ id: rt.spawnToolCallId, text: initialPrompt })],
           extraInstructions: rt.def.instructions,
         },
@@ -549,6 +551,9 @@ export function createTeamExecutionService(deps: TeamExecutionDeps) {
           abortSignal: abortController.signal,
           beforeStep: buildMemberBeforeStep(teamId, member.id, member.name, leadId, rt.memberContext),
         },
+        // Member tool-build services (construction-time) — kanban injected at team-execution
+        // construction; passed here instead of riding the member runtime context.
+        toolServices: { kanbanService: deps.kanbanService },
       });
 
       const convId = rt.memberContext.taskId;
@@ -749,7 +754,7 @@ export function createTeamExecutionService(deps: TeamExecutionDeps) {
       member: TeamMember,
       def: SubagentDefinition,
       initialPrompt: string,
-      parentContext: ZapvolContext,
+      parentContext: ToolContext,
     ): Promise<void> {
       const rt = buildLaunchRuntime(teamId, member, def, parentContext);
       // Fire-and-forget — stream runs concurrently

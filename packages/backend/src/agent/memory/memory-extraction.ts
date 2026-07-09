@@ -11,7 +11,7 @@
 import type { LanguageModel } from "ai";
 import { z } from "zod";
 
-import type { ZapvolMessage } from "@zapvol/common";
+import type { AppMessage } from "@zapvol/common";
 import { memoryTypeSchema } from "@zapvol/common";
 
 import { noopLogger, type Logger } from "../../logger";
@@ -24,7 +24,7 @@ import type { MemoryService } from "./memory-service";
 
 export interface MemoryExtractionParams {
   /** Full message history from onFinish */
-  messages: ZapvolMessage[];
+  messages: AppMessage[];
   /** Memory logic layer (owns its storage backend internally) */
   memoryService: MemoryService;
   /** Model factory from compactionDeps */
@@ -92,7 +92,7 @@ ${recentText}`;
 // ============================================================================
 
 /** Check if the assistant used save_memory in this turn */
-function hasExplicitMemoryWrite(messages: ZapvolMessage[]): boolean {
+function hasExplicitMemoryWrite(messages: AppMessage[]): boolean {
   const lastAssistant = [...messages].reverse().find((m) => m.role === "assistant");
   if (!lastAssistant) return false;
 
@@ -102,7 +102,7 @@ function hasExplicitMemoryWrite(messages: ZapvolMessage[]): boolean {
 }
 
 /** Extract text content from recent messages (last N user+assistant pairs) */
-function extractRecentText(messages: ZapvolMessage[], maxPairs: number = 2): string {
+function extractRecentText(messages: AppMessage[], maxPairs: number = 2): string {
   // Take last N*2 messages (pairs of user+assistant)
   const recent = messages.slice(-maxPairs * 2);
 
@@ -147,7 +147,7 @@ export async function extractMemories(params: MemoryExtractionParams): Promise<v
     const model = createModel(compactionModelId);
     const { output } = await aiGenerateStructured({
       model,
-      system: "You are a precise memory extraction agent. Output valid JSON only.",
+      instructions: "You are a precise memory extraction agent. Output valid JSON only.",
       prompt: buildExtractionPrompt(recentText, manifest),
       schema: extractionResultSchema,
     });

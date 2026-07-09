@@ -1,7 +1,7 @@
 /**
  * L0 — PartMessage addressing primitives (pure). These guard the invariant everything else
  * rests on: the SAME logical content yields the SAME address regardless of source / whitespace
- * jitter, and short/coupled parts never get a content address (no collisions on parts we never
+ * jitter, and short/pinned parts never get a content address (no collisions on parts we never
  * compact). See v3/DESIGN.md.
  */
 

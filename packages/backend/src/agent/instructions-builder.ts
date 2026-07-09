@@ -1,26 +1,28 @@
 import type { LanguageModel, SystemModelMessage } from "ai";
 
-import type { ZapvolContext } from "./context";
+import { TOOL_NAME_MEMORY } from "@zapvol/common";
+
+import type { RuntimeContext } from "./context";
 import { MEMORY_PARTIAL } from "./memory";
 import { createCachedInstructions } from "./model";
-import { interpolatePrompt } from "./prompts/interpolate";
 import { MAIN_INSTRUCTIONS } from "./prompts/main-instructions";
-import { TOOL_INSTRUCTIONS_PARTIAL } from "./prompts/partials";
+import { renderTemplate, TOOL_INSTRUCTIONS_PARTIAL } from "./prompts/partials";
 import { TASK_INSTRUCTIONS } from "./prompts/task-instructions";
-import { TEAM_MEMBER_INSTRUCTIONS } from "./prompts/team-member-instructions";
+import { TEAM_INSTRUCTIONS } from "./prompts/team-instructions";
 import { toolRegistry } from "./tools";
+import type { ToolBuildDeps } from "./tools/types";
 import type { AgentKind } from "./types";
 
 /**
  * Core 系统提示按 agent 类型选择。三种 kind 对应不同 ReAct 节奏:
  *   main         — 主 agent,完整 HITL 流程(澄清 + 确认 + 交付)
- *   subagent     — task 工具调起的子 agent,无澄清/确认,仅靠 `complete` 交付
- *   team-member  — 团队成员,通过 team_mail 协作,无 HITL 直接交付
+ *   subagent  — task 工具调起的子 agent,无澄清/确认,仅靠 `complete` 交付
+ *   team      — 团队成员,通过 team_mailbox 协作,无 HITL 直接交付
  */
 const CORE_INSTRUCTIONS_BY_KIND: Record<AgentKind, string> = {
   main: MAIN_INSTRUCTIONS,
   subagent: TASK_INSTRUCTIONS,
-  "team-member": TEAM_MEMBER_INSTRUCTIONS,
+  team: TEAM_INSTRUCTIONS,
 } as const;
 
 /**
@@ -28,7 +30,7 @@ const CORE_INSTRUCTIONS_BY_KIND: Record<AgentKind, string> = {
  * 里最不稳定的部分。build() 中固定排在最后 [4],否则会把前面所有稳定段的
  * cache prefix 拉脏,Anthropic prompt cache 全部失效。
  */
-function buildEnvironmentSection(context: ZapvolContext): string {
+function buildEnvironmentSection(context: RuntimeContext): string {
   const now = context.time ?? new Date();
   const date = now.toISOString().split("T")[0];
   const timezone = context.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -43,8 +45,8 @@ function buildEnvironmentSection(context: ZapvolContext): string {
   return lines.join("\n");
 }
 
-export interface BuildPromptParams {
-  context: ZapvolContext;
+export interface BuildInstructionsParams {
+  context: RuntimeContext;
   toolKeys: readonly string[];
   /** 用户 memory 内容(从 Memory service 读)。可选 —— 例如 subagent 不注入 memory。 */
   memory?: string;
@@ -61,10 +63,13 @@ export interface BuildPromptParams {
   extraInstructions?: string;
   /** 决定 [1] System Core 选用哪个 instructions。见 `CORE_INSTRUCTIONS_BY_KIND`。 */
   kind?: AgentKind;
+  /** 构造期注入依赖(转发给各 tool 的 prompt();见 ToolBuildDeps)。 */
+  deps: ToolBuildDeps;
 }
 
 /**
- * Prompt Builder —— 动态拼装 agent system prompt。
+ * Instructions Builder —— 动态拼装 agent 的系统 instructions(system prompt 那一半;对话消息由
+ * compaction 的 buildTurnInput 另行构建)。
  *
  * 拼装顺序(从 cache-稳定 到 cache-易变,等价于 Anthropic prompt cache 的 prefix 顺序):
  *   [1]   System Core         — kind 决定;静态字符串
@@ -78,9 +83,9 @@ export interface BuildPromptParams {
  *
  * 返回 string 或 SystemModelMessage[](后者带 Anthropic cache_control marker)。
  */
-export const promptBuilder = {
+export const instructionsBuilder = {
   async build(
-    params: BuildPromptParams,
+    params: BuildInstructionsParams,
     model: LanguageModel,
   ): Promise<string | SystemModelMessage | SystemModelMessage[]> {
     const { context, memory } = params;
@@ -100,10 +105,10 @@ export const promptBuilder = {
     }
 
     if (params.toolKeys.length > 0) {
-      const toolInstructions = await toolRegistry.buildInstructions(params.toolKeys, context);
+      const toolInstructions = await toolRegistry.buildInstructions(params.toolKeys, params.deps);
       if (toolInstructions.trim()) {
         sections.push(
-          interpolatePrompt(TOOL_INSTRUCTIONS_PARTIAL, {
+          renderTemplate(TOOL_INSTRUCTIONS_PARTIAL, {
             ...variables,
             TOOL_LIST: toolInstructions,
           }),
@@ -111,9 +116,11 @@ export const promptBuilder = {
       }
     }
 
-    if (memory?.trim()) {
+    // 仅在 memory 工具启用时注入索引 —— 否则 agent 看得到记忆标题却无法 recall_memory 取全文,
+    // 白占 prompt token 且能力不完整。gate 与工具指令段 [2] 一致,都以 toolKeys 为准。
+    if (memory?.trim() && params.toolKeys.includes(TOOL_NAME_MEMORY)) {
       sections.push(
-        interpolatePrompt(MEMORY_PARTIAL, {
+        renderTemplate(MEMORY_PARTIAL, {
           ...variables,
           MEMORY_CONTENT: memory.trim(),
         }),
@@ -122,14 +129,14 @@ export const promptBuilder = {
 
     sections.push(buildEnvironmentSection(context));
 
-    // 两轮 interpolation 的分工:
-    //   - 上面每个 partial 的 interpolatePrompt(...) 处理本段的 section-local
+    // 两轮渲染的分工:
+    //   - 上面每个 partial 的 renderTemplate(...) 处理本段的 section-local
     //     变量(TOOL_LIST / MEMORY_CONTENT)
     //   - 这里再跑一轮,处理没走 partial 的段(core / extraInstructions / env)
     //     里残留的全局 {{WORKSPACE}} / {{CURRENT_DATE}}
-    const composed = sections.join("\n\n---\n\n");
-    const processed = interpolatePrompt(composed, variables);
+    const template = sections.join("\n\n---\n\n");
+    const rendered = renderTemplate(template, variables);
 
-    return createCachedInstructions(processed, model);
+    return createCachedInstructions(rendered, model);
   },
 };

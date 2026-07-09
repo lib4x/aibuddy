@@ -4,12 +4,13 @@
  */
 
 import { tavily } from "@tavily/core";
-import { tool, zodSchema } from "ai";
+import { zodSchema } from "ai";
 
 import { withDeadline } from "@zapvol/common";
 import type { TavilySearchOutput } from "@zapvol/common/tools/tavily-search.tool";
 import { tavilySearchBaseConfig, tavilySearchInputSchema } from "@zapvol/common/tools/tavily-search.tool";
 
+import { defineTool } from "./define-tool";
 import type { ServerToolConfig } from "./types";
 
 const TAVILY_SEARCH_INSTRUCTIONS = `### Web Search: \`tavily_search\`
@@ -30,11 +31,11 @@ const TAVILY_SEARCH_DESCRIPTION = `Search the web for real-time information. Ret
 - Use specific, targeted queries — broad queries like "tell me about React" return low-signal results, while "React 19 useActionState hook API" returns actionable information
 - Multiple targeted searches are better than one broad search when covering different aspects of a topic`;
 
-let tvily: ReturnType<typeof tavily> | null = null;
+let tavily1: ReturnType<typeof tavily> | null = null;
 
 function getTavily() {
-  if (!tvily) tvily = tavily();
-  return tvily;
+  if (!tavily1) tavily1 = tavily();
+  return tavily1;
 }
 
 /** Tavily 搜索的预算 ms。30s 没回基本是上游 / 网络故障。 */
@@ -52,9 +53,9 @@ const TAVILY_SEARCH_CONFIG = {
 
 export const tavilySearchServerConfig: ServerToolConfig<typeof tavilySearchInputSchema, TavilySearchOutput> = {
   ...tavilySearchBaseConfig,
-  prompt: async () => TAVILY_SEARCH_INSTRUCTIONS,
+  instructions: async () => TAVILY_SEARCH_INSTRUCTIONS,
   createTools: async () => ({
-    [tavilySearchBaseConfig.name]: tool({
+    [tavilySearchBaseConfig.name]: defineTool({
       description: TAVILY_SEARCH_DESCRIPTION,
       inputSchema: zodSchema(tavilySearchInputSchema),
       execute: async ({ query, searchDepth, topic, maxResults }, { abortSignal }): Promise<TavilySearchOutput> => {
@@ -87,7 +88,7 @@ export const tavilySearchServerConfig: ServerToolConfig<typeof tavilySearchInput
     }),
   }),
 
-  compact: (_toolName, input, output) => {
+  compact: ({ input, output }) => {
     // 保留 answer 摘要 + 每条结果的标题和链接，丢弃 content 正文
     return {
       output: {

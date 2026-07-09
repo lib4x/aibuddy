@@ -1,16 +1,18 @@
 /**
- * Incremental narrative summarize — runs the LLM summary call (primary → fallback model) that
- * summarizes one new turn into the current rolling summary.
+ * 增量叙事 summarize —— 执行把一个新 turn summarize 进当前 rolling summary 的 LLM 调用
+ * (primary → fallback 模型)。
  *
- * Text generation (NOT structured): the model emits an <analysis> scratchpad + a <summary> block;
- * we keep the <summary> text. The input is INCREMENTAL (prior summary + one turn).
+ * 文本生成(非结构化):模型输出 <analysis> 草稿区 + 一段 <summary> 块;我们只保留 <summary> 文本。
+ * 输入是增量的(prior summary + 一个 turn)。
  *
- * On success → the updated summary narrative + which model tier produced it.
- * On total failure → `null`; `summarize.ts` falls back to carrying the prior summary.
+ * 成功 → 更新后的 summary 叙事 + 由哪个模型 tier 产出。
+ * 全部失败 → `null`;`summarize.ts` 回退为沿用 prior summary。
  */
 
 import type { LanguageModelUsage } from "ai";
 
+import { getLogger } from "../../../logger";
+import type { ToolCompactionRepository } from "../../../repositories/tool-compaction-repository";
 import { aiGenerateText } from "../../ai";
 import {
   buildSummarizeUserPrompt,
@@ -24,27 +26,28 @@ import { estimateTokens } from "../utils/messages";
 import { extractSummaryBlock } from "../utils/transcript";
 import { evictTurnForSummary } from "./evict-input";
 
+const log = getLogger("compaction.summarize");
+
 /**
- * Summarize-input budget reserves. The turn transcript must
- * leave room inside the COMPACTION model's window for the prompt scaffolding, the
- * carried prior summary, and the model's written summary OUTPUT:
+ * summarize 输入的 budget 预留。turn 文本必须在 COMPACTION 模型的窗口里给 prompt 脚手架、
+ * 携带的 prior summary,以及模型写出的 summary 输出留出空间:
  *
  *   turnBudget = W_compaction − scaffold − output − safety − prevSummary
  *
- * `W_compaction` is the compaction model's own window (`deps.compactionModel.contextWindow`).
+ * `W_compaction` 是 compaction 模型自身的窗口(`deps.compactionModel.contextWindow`)。
  */
 const SUMMARIZE_SCAFSUMMARIZE_RESERVE_TOKENS = 2000;
 const SUMMARIZE_OUTPUT_RESERVE_TOKENS = SUMMARY_BUDGET_TOKENS;
 const SUMMARIZE_SAFETY_BUFFER_TOKENS = 2000;
-/** Floor — never reduce a turn below this, even on a tiny / misconfigured window. */
+/** floor —— 即便窗口极小 / 配置有误,也绝不把一个 turn 压到此值以下。 */
 const MIN_SUMMARIZE_INPUT_BUDGET_TOKENS = 8000;
 
-/** Tokens the turn transcript may occupy in the summarization prompt, given the compaction window. */
+/** 给定 compaction 窗口,turn 文本在 summarize prompt 中可占用的 token 数。 */
 function computeSummarizeInputBudget(deps: CompactionDeps, prevSummary: string): number {
   const window = deps.compactionModel.contextWindow;
-  // A missing / NaN window must fail OPEN to the floor, not propagate NaN: a NaN
-  // budget makes every size comparison in `evictTurnForSummary` false, so an oversized
-  // turn would never get reduced and would silently overflow the summarization.
+  // 缺失 / NaN 的窗口必须 fail-open 到 floor,而非把 NaN 传播下去:NaN 的 budget 会让
+  // `evictTurnForSummary` 里所有尺寸比较都为 false,于是超大的 turn 永远不会被 reduce,
+  // 而是悄悄把 summarize 撑溢出。
   if (!Number.isFinite(window) || window <= 0) return MIN_SUMMARIZE_INPUT_BUDGET_TOKENS;
   const prevTokens = estimateTokens(prevSummary);
   const budget =
@@ -58,30 +61,31 @@ function computeSummarizeInputBudget(deps: CompactionDeps, prevSummary: string):
 
 export interface TryLlmSummarizeParams {
   deps: CompactionDeps;
-  /** Current rolling summary narrative (empty string on the first summarize). */
+  /** 直接注入(不在 deps 上);转发给 `evictTurnForSummary` 的 tool-compactor。 */
+  toolCompactionRepo?: ToolCompactionRepository;
+  /** 当前 rolling summary 叙事(首次 summarize 时为空串)。 */
   prevSummary: string;
-  /** Already-sanitized turn. */
+  /** 已 sanitize 的 turn。 */
   newTurn: Turn;
   /**
-   * `rolling` (default) — summarize the turn into the cumulative summary (`prevSummary`).
-   * `cc` — A/B test only: fold with the CC 9-section prompt on the rolling mechanism (prev summary
-   * + this turn). No Σ-cap demotion. Not a production engine.
+   * `rolling`(默认)—— 把该 turn summarize 进累积 summary(`prevSummary`)。
+   * `cc` —— 仅供 A/B 测试:在 rolling 机制上用 CC 9-section prompt 做 fold(prev summary
+   * + 本 turn)。无 Σ-cap 降级。不是生产 engine。
    */
   mode?: "rolling" | "cc";
 }
 
 /**
- * Run primary → fallback model chain. Returns the updated summary narrative or
- * `null` if both tiers fail (network / empty / exception).
+ * 执行 primary → fallback 模型链。返回更新后的 summary 叙事;两个 tier 都失败
+ * (网络 / 空 / 异常)时返回 `null`。
  */
 export async function tryLlmSummarize(
   params: TryLlmSummarizeParams,
 ): Promise<{ summary: string; tier: LlmTier; usage: LanguageModelUsage; modelId: string } | null> {
   const { deps } = params;
   const cc = params.mode === "cc";
-  const log = deps.logger.child({ module: "compaction.summarize" });
 
-  // Σ-cap applies to the rolling cumulative summary; cc is test-only.
+  // Σ-cap 作用于 rolling 累积 summary;cc 仅用于测试。
   const prevTokens = estimateTokens(params.prevSummary);
   const overBudget = !cc && prevTokens > SUMMARY_BUDGET_TOKENS;
   if (overBudget) {
@@ -92,11 +96,11 @@ export async function tryLlmSummarize(
     });
   }
 
-  // Bound the turn transcript to the compaction model's window BEFORE rendering it,
-  // so a giant single turn can't overflow both tiers into the heuristic floor. Runs
-  // once (not per-tier); the common case is a no-op early-return inside the reducer.
+  // 在渲染 turn 文本之前先把它约束到 compaction 模型的窗口内,这样一个超大的单 turn
+  // 就无法把两个 tier 都撑溢出而落到 heuristic floor。只执行一次(非每 tier);常见情形是
+  // reducer 内部的空操作提前返回。
   const turnBudget = computeSummarizeInputBudget(deps, params.prevSummary);
-  const reduction = await evictTurnForSummary(deps, params.newTurn, turnBudget);
+  const reduction = await evictTurnForSummary(deps, params.newTurn, turnBudget, params.toolCompactionRepo);
   if (reduction.reduced) {
     log.info("compaction.summarize_turn_reduced", {
       taskId: deps.taskId,
@@ -107,9 +111,8 @@ export async function tryLlmSummarize(
   }
   const turnToSummarize = reduction.turn;
 
-  // Current date — the per-call temporal-anchor value the prompt uses to mark time-bound
-  // findings "(as of <date>)". UTC date is enough for staleness anchoring; the system prompt
-  // holds the (cache-stable) rule, only this value is per-call.
+  // 当前日期 —— prompt 用来给时效性 findings 打标"(as of <date>)"的每次调用时序锚值。
+  // UTC 日期已足够做陈旧性锚定;system prompt 持有那条(cache-stable)规则,只有这个值是每次调用变化的。
   const nowDate = new Date().toISOString().slice(0, 10);
 
   const system = cc ? CC_SYSTEM_PROMPT : ROLLING_SYSTEM_PROMPT;
@@ -128,7 +131,7 @@ export async function tryLlmSummarize(
     try {
       const { text, usage } = await aiGenerateText({
         model: deps.createModel(modelId),
-        system,
+        instructions: system,
         prompt,
       });
       const summary = extractSummaryBlock(text);

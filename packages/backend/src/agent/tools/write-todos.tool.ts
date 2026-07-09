@@ -1,4 +1,5 @@
-import { tool, zodSchema } from "ai";
+import { zodSchema } from "ai";
+import { defineTool } from "./define-tool";
 
 import {
   writeTodosBaseConfig,
@@ -9,9 +10,9 @@ import {
 } from "@zapvol/common/tools/write-todos.tool";
 
 import { wrapTaskReminder } from "../context";
-import type { ServerToolConfig } from "./types";
+import type { ServerToolConfig, ToolBuildDeps } from "./types";
 
-const WRITE_TODOS_TOOL_INSTRUCTIONS = `### Planning: \`write_todos\`
+const WRITE_TODOS_INSTRUCTIONS = `### Planning: \`write_todos\`
 
 \`write_todos\` is a **sequential** checkpoint list — exactly one stage runs at a time. The server demotes any extra
 \`in_progress\` items to \`pending\`. **Never use multiple \`in_progress\` items to express parallel work.** For
@@ -27,9 +28,15 @@ single todo if you want.
 #### Re-planning
 
 When re-planning is triggered (per workflow rules), update the todo list accordingly: keep completed stages unchanged,
-revise the failed stage and remaining pending stages.`;
+revise the failed stage and remaining pending stages.
 
-const WRITE_TODOS_TOOL_DESCRIPTION = `Manage a sequential todo list that tracks multi-stage task execution.
+#### Closing the plan
+
+Closing the plan is part of delivery. Never write your final answer while a stage is still \`in_progress\` — a lingering
+\`in_progress\` stage means the plan isn't closed. The last \`write_todos\` call, marking the final stage \`done\`, comes
+**before** your closing response, not after.`;
+
+const WRITE_TODOS_DESCRIPTION = `Manage a sequential todo list that tracks multi-stage task execution.
 Each call replaces the full state — send ALL items every time.
 
 ## When to Use
@@ -294,12 +301,13 @@ function buildStageReminder(todos: TodoItem[]): string {
 
 export const writeTodosServerConfig: ServerToolConfig<typeof writeTodosInputSchema, WriteTodosOutput> = {
   ...writeTodosBaseConfig,
-  prompt: async () => WRITE_TODOS_TOOL_INSTRUCTIONS,
-  createTools: async (context) => ({
-    [writeTodosBaseConfig.name]: tool({
-      description: WRITE_TODOS_TOOL_DESCRIPTION,
+  instructions: async () => WRITE_TODOS_INSTRUCTIONS,
+  createTools: async (_deps: ToolBuildDeps) => ({
+    [writeTodosBaseConfig.name]: defineTool({
+      description: WRITE_TODOS_DESCRIPTION,
       inputSchema: zodSchema(writeTodosInputSchema),
-      execute: async ({ todos }): Promise<WriteTodosOutput> => {
+      execute: async ({ todos }, { context }): Promise<WriteTodosOutput> => {
+        const ctx = context;
         if (!todos || !Array.isArray(todos)) {
           throw new Error("Invalid input: todos must be an array.");
         }
@@ -311,12 +319,12 @@ export const writeTodosServerConfig: ServerToolConfig<typeof writeTodosInputSche
         todos = todos.map((t) => ({ ...t }));
 
         const { deduped, corrections: dedupCorrections } = deduplicateTodos(todos);
-        const { merged, corrections } = mergeTodos(context.todos, deduped);
+        const { merged, corrections } = mergeTodos(ctx.todos, deduped);
         corrections.push(...dedupCorrections);
         autoPromote(merged, corrections);
         enforceStatusOrder(merged, corrections);
 
-        context.todos = merged;
+        ctx.todos = merged;
 
         return {
           message: buildStageReminder(merged),

@@ -1,6 +1,9 @@
 import { HR_CANDIDATE_PIPELINE_TEMPLATE } from "@zapvol/common";
 
+import { getLogger } from "../logger";
 import { spawnAgentTask, type BoardHooksRegistry, type CardMoveContext, type HookDeps } from "./kanban-hooks";
+
+const log = getLogger("kanban-hooks-hr");
 
 /**
  * Reference hook for the HR Candidate Pipeline.
@@ -20,7 +23,7 @@ import { spawnAgentTask, type BoardHooksRegistry, type CardMoveContext, type Hoo
  * straight extension of this same shape.
  */
 export function registerHrHooks(registry: BoardHooksRegistry, deps: HookDeps): void {
-  const { log, taskService } = deps;
+  const { taskService } = deps;
 
   registry.register(HR_CANDIDATE_PIPELINE_TEMPLATE.key, {
     async onCardMoved(ctx: CardMoveContext) {
@@ -51,7 +54,6 @@ export function registerHrHooks(registry: BoardHooksRegistry, deps: HookDeps): v
           await spawnAgentTask({
             ctx,
             taskService,
-            log,
             milestoneKind: "closeout_task_spawned",
             prompt: buildCloseoutPrompt(ctx, { currentCompany, currentTitle }),
           });

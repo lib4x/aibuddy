@@ -15,7 +15,8 @@
  *  4. Member delivery uses the generic `complete` tool (branched on ctx.team?.memberId).
  */
 
-import { tool, zodSchema } from "ai";
+import { zodSchema, type ToolSet } from "ai";
+import { defineTool } from "./define-tool";
 
 import {
   TEAM_MESSAGE_BROADCAST,
@@ -52,13 +53,16 @@ import {
 } from "@zapvol/common/tools/team.tool";
 
 import { AppError } from "../../app-error";
+import { getLogger } from "../../logger";
 import { teamServicesRegistry } from "../../services/team/team-registry";
-import type { TeamContext, ZapvolContext } from "../context";
-import type { CompactResult, ServerToolConfig } from "./types";
+import type { TeamContext, ToolContext } from "../context";
+import type { ToolCompactResult, ServerToolConfig, ToolBuildDeps } from "./types";
+
+const log = getLogger("team-tool");
 
 // ──────────────────────────────────────────────────────────────────
 // Lead-facing constitution. Member instructions live in
-// agent/prompts/team-member-instructions.ts (separate system prompt).
+// agent/prompts/team-instructions.ts (separate system prompt).
 // ──────────────────────────────────────────────────────────────────
 
 const TEAM_TOOL_INSTRUCTIONS_LEAD = `### Agent Team — Lead Role
@@ -113,7 +117,7 @@ interface NewMemberDecl {
   dependsOn?: string[];
 }
 
-function getTeamCtx(ctx: ZapvolContext): TeamContext {
+function getTeamCtx(ctx: Pick<ToolContext, "team">): TeamContext {
   if (!ctx.team) throw new Error("Team feature not enabled in this context");
   return ctx.team;
 }
@@ -128,7 +132,7 @@ function isMember(teamCtx: TeamContext): boolean {
  * Member context: teamId is already on ctx.
  */
 async function resolveTeamId(
-  ctx: ZapvolContext,
+  ctx: Pick<ToolContext, "team" | "taskId">,
   coordinator: ReturnType<typeof teamServicesRegistry.get>["coordinator"],
 ): Promise<string> {
   const teamCtx = getTeamCtx(ctx);
@@ -214,36 +218,40 @@ type PlaceholderInputSchema = typeof placeholderInputSchema;
 export const teamServerConfig: ServerToolConfig<PlaceholderInputSchema, unknown> = {
   name: TOOL_NAME_TEAM,
 
-  prompt: async (ctx: ZapvolContext) => {
-    if (!ctx.team) return "";
-    if (ctx.toolDeps.subagentDefs.length === 0) return "";
+  instructions: async (deps: ToolBuildDeps) => {
+    if (!deps.teamRole) return "";
+    const defs = deps.subagentDefs ?? [];
+    if (defs.length === 0) return "";
 
     // Members get the team-member system prompt; no tool-layer block needed.
-    if (ctx.team.memberId) return "";
+    if (deps.teamRole === "member") return "";
 
-    const agentDescriptions = ctx.toolDeps.subagentDefs.map((d) => `- "${d.type}": ${d.description}`).join("\n");
+    const agentDescriptions = defs.map((d) => `- "${d.type}": ${d.description}`).join("\n");
     return `${TEAM_TOOL_INSTRUCTIONS_LEAD}\n\nAvailable agent types for members:\n${agentDescriptions}`;
   },
 
-  createTools: async (ctx: ZapvolContext) => {
-    if (!ctx.team) return {};
+  createTools: async (deps: ToolBuildDeps): Promise<ToolSet> => {
+    if (!deps.teamRole) return {};
 
-    const { coordinator, execution, log } = teamServicesRegistry.get();
+    const { coordinator, execution } = teamServicesRegistry.get();
+    // subagent 定义在**构造期**从 deps 闭包拿(不再经运行期 context) —— 与 task.tool 一致,
+    // 让工具运行期看到的 ToolContext 不必背 toolDeps / getSubagentDef。
+    const subagentDefs = deps.subagentDefs ?? [];
 
     return {
       // ══════════════════════════════════════════════════════════
       // team_create — Lead-only
       // ══════════════════════════════════════════════════════════
 
-      [TOOL_NAME_TEAM_CREATE]: tool({
+      [TOOL_NAME_TEAM_CREATE]: defineTool({
         description:
           "Create the team and declare the entire DAG in one call. Each member gets a pre-assigned task (its title " +
           "+ prompt). Members without `dependsOn` run in parallel; members with `dependsOn` start blocked and " +
           "auto-claim when their upstream completes. The framework topologically sorts and rejects cycles before " +
           "any spawn. Returns member names + initial work status. **Lead only**.",
         inputSchema: zodSchema(teamCreateInputSchema),
-        execute: async (input: TeamCreateInput, { toolCallId }): Promise<TeamCreateOutput> => {
-          const innerCtx = ctx;
+        execute: async (input: TeamCreateInput, { toolCallId, context }): Promise<TeamCreateOutput> => {
+          const innerCtx = context;
           const teamCtx = getTeamCtx(innerCtx);
 
           if (isMember(teamCtx)) {
@@ -254,9 +262,9 @@ export const teamServerConfig: ServerToolConfig<PlaceholderInputSchema, unknown>
 
           // Pre-validate every agentType
           for (const m of input.members) {
-            const def = innerCtx.getSubagentDef(m.agentType);
+            const def = subagentDefs.find((d) => d.type === m.agentType);
             if (!def) {
-              const available = innerCtx.toolDeps.subagentDefs.map((d) => d.type).join(", ");
+              const available = subagentDefs.map((d) => d.type).join(", ");
               throw AppError.validation(`Unknown agentType "${m.agentType}". Available: ${available}`);
             }
           }
@@ -277,11 +285,11 @@ export const teamServerConfig: ServerToolConfig<PlaceholderInputSchema, unknown>
           // Spawn Lead row (bookkeeping — so messages have a valid fromId)
           try {
             teamCtx.spawnToolCallId = toolCallId;
-            const leadDef = innerCtx.toolDeps.subagentDefs[0];
+            const leadDef = subagentDefs[0];
             const leadMember = await coordinator.spawnMember(
               team.id,
               { name: "Lead", agentType: TEAM_ROLE_LEAD, initialPrompt: "" },
-              leadDef?.modelId ?? "unknown",
+              leadDef?.model.id ?? "unknown",
               TEAM_ROLE_LEAD,
             );
             // Lead has no team-execution stream; mark idle so status doesn't show "spawning" forever.
@@ -292,7 +300,7 @@ export const teamServerConfig: ServerToolConfig<PlaceholderInputSchema, unknown>
             const memberRows: TeamCreateOutput["members"] = [];
 
             for (const decl of order) {
-              const def = innerCtx.getSubagentDef(decl.agentType)!;
+              const def = subagentDefs.find((d) => d.type === decl.agentType)!;
               const member = await coordinator.spawnMember(
                 team.id,
                 {
@@ -300,7 +308,7 @@ export const teamServerConfig: ServerToolConfig<PlaceholderInputSchema, unknown>
                   agentType: decl.agentType,
                   initialPrompt: decl.prompt,
                 },
-                def.modelId,
+                def.model.id,
               );
 
               const depTaskIds = (decl.dependsOn ?? []).map((depName) => {
@@ -368,13 +376,13 @@ export const teamServerConfig: ServerToolConfig<PlaceholderInputSchema, unknown>
       // team_dissolve — Lead-only
       // ══════════════════════════════════════════════════════════
 
-      [TOOL_NAME_TEAM_DISSOLVE]: tool({
+      [TOOL_NAME_TEAM_DISSOLVE]: defineTool({
         description:
           "Dissolve the active team. Stops all member streams and marks the team completed. Use when work is done " +
           "(write a final summary first) or when failures can't be recovered. **Lead only**.",
         inputSchema: zodSchema(teamDissolveInputSchema),
-        execute: async (_input: TeamDissolveInput): Promise<TeamDissolveOutput> => {
-          const innerCtx = ctx;
+        execute: async (_input: TeamDissolveInput, { context }): Promise<TeamDissolveOutput> => {
+          const innerCtx = context;
           const teamCtx = getTeamCtx(innerCtx);
 
           if (isMember(teamCtx)) {
@@ -394,15 +402,15 @@ export const teamServerConfig: ServerToolConfig<PlaceholderInputSchema, unknown>
       // team_replan — Lead-only
       // ══════════════════════════════════════════════════════════
 
-      [TOOL_NAME_TEAM_REPLAN]: tool({
+      [TOOL_NAME_TEAM_REPLAN]: defineTool({
         description:
           "Failure recovery: cancel one or more members + add replacements in one atomic call. `cancel` lists " +
           "member names to remove (their open + downstream tasks are marked cancelled). `add` lists new members " +
           "using the same schema as team_create.members[] (names must be unique across team history). " +
           "Topological sort + cycle detection runs over the combined graph. **Lead only**.",
         inputSchema: zodSchema(teamReplanInputSchema),
-        execute: async (input: TeamReplanInput): Promise<TeamReplanOutput> => {
-          const innerCtx = ctx;
+        execute: async (input: TeamReplanInput, { context }): Promise<TeamReplanOutput> => {
+          const innerCtx = context;
           const teamCtx = getTeamCtx(innerCtx);
 
           if (isMember(teamCtx)) {
@@ -439,9 +447,9 @@ export const teamServerConfig: ServerToolConfig<PlaceholderInputSchema, unknown>
 
           // Validate add: agentTypes exist; names not used before
           for (const decl of addDecls) {
-            const def = innerCtx.getSubagentDef(decl.agentType);
+            const def = subagentDefs.find((d) => d.type === decl.agentType);
             if (!def) {
-              const available = innerCtx.toolDeps.subagentDefs.map((d) => d.type).join(", ");
+              const available = subagentDefs.map((d) => d.type).join(", ");
               throw AppError.validation(`Unknown agentType "${decl.agentType}". Available: ${available}`);
             }
             const used = await coordinator.getMemberByName(teamId, decl.name);
@@ -500,7 +508,7 @@ export const teamServerConfig: ServerToolConfig<PlaceholderInputSchema, unknown>
           }
 
           for (const decl of order) {
-            const def = innerCtx.getSubagentDef(decl.agentType)!;
+            const def = subagentDefs.find((d) => d.type === decl.agentType)!;
             const member = await coordinator.spawnMember(
               teamId,
               {
@@ -508,7 +516,7 @@ export const teamServerConfig: ServerToolConfig<PlaceholderInputSchema, unknown>
                 agentType: decl.agentType,
                 initialPrompt: decl.prompt,
               },
-              def.modelId,
+              def.model.id,
             );
 
             const depTaskIds: string[] = [];
@@ -552,14 +560,14 @@ export const teamServerConfig: ServerToolConfig<PlaceholderInputSchema, unknown>
       // team_status — read snapshot (Lead + Member; one-call-per-turn cap)
       // ══════════════════════════════════════════════════════════
 
-      [TOOL_NAME_TEAM_STATUS]: tool({
+      [TOOL_NAME_TEAM_STATUS]: defineTool({
         description:
           "Snapshot of the team's current state. Returns immediately. Member-centric: each member has a `work` " +
           "object (current/most-recent task: title, status, dependsOn, summary, artifactPaths, failureReason). " +
           "Call AFTER a [Team Event] wake, NOT to poll inside a single turn. **Hard limit: one call per run.**",
         inputSchema: zodSchema(teamStatusInputSchema),
-        execute: async (_input: TeamStatusInput): Promise<TeamStatusOutput> => {
-          const innerCtx = ctx;
+        execute: async (_input: TeamStatusInput, { context }): Promise<TeamStatusOutput> => {
+          const innerCtx = context;
           const teamCtx = getTeamCtx(innerCtx);
 
           const callIndex = (teamCtx.statusCallsThisRun ?? 0) + 1;
@@ -635,14 +643,14 @@ export const teamServerConfig: ServerToolConfig<PlaceholderInputSchema, unknown>
       // team_send_message — Lead or Member
       // ══════════════════════════════════════════════════════════
 
-      [TOOL_NAME_TEAM_SEND_MESSAGE]: tool({
+      [TOOL_NAME_TEAM_SEND_MESSAGE]: defineTool({
         description:
           "Send a message to a member by name (e.g. 'SecurityReviewer'), to 'Lead', or 'broadcast' (everyone " +
           "except yourself). Fire-and-forget: persisted to the recipient's inbox, delivered on next prepareStep " +
           "or via wake if they're idle. Sender does NOT block — end your turn after sending if you want a reply.",
         inputSchema: zodSchema(teamSendMessageInputSchema),
-        execute: async (input: TeamSendMessageInput): Promise<TeamSendMessageOutput> => {
-          const innerCtx = ctx;
+        execute: async (input: TeamSendMessageInput, { context }): Promise<TeamSendMessageOutput> => {
+          const innerCtx = context;
           const teamCtx = getTeamCtx(innerCtx);
           const teamId = await resolveTeamId(innerCtx, coordinator);
 
@@ -672,7 +680,7 @@ export const teamServerConfig: ServerToolConfig<PlaceholderInputSchema, unknown>
   // Compaction — strip large text from team_create / team_replan input
   // and from team_status output (keep summary counts + failure flags).
   // ──────────────────────────────────────────────────────────────
-  compact: (toolName, input, output): CompactResult | undefined => {
+  compact: ({ toolName, input, output }): ToolCompactResult | undefined => {
     const inp = input as Record<string, unknown> | undefined;
     const out = output as Record<string, unknown> | undefined;
     if (!out) return undefined;

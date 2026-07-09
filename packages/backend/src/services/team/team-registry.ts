@@ -1,10 +1,10 @@
 /**
  * Team services registry — process-wide singleton lookup for the team feature.
  *
- * Why a registry instead of injecting instances into ZapvolContext:
+ * Why a registry instead of injecting instances into RuntimeContext:
  * - `coordinator` and `execution` are stateless wrappers around the DB repo and
  *   AbortController bookkeeping; one instance per server process is correct.
- * - Threading them through every per-task ZapvolContext mixes process-wide
+ * - Threading them through every per-task RuntimeContext mixes process-wide
  *   singletons with per-call identity (taskId / userId / memberId), which is
  *   the wrong cohesion.
  * - Tools that need the services look them up by name at the call site, the
@@ -18,7 +18,6 @@
  *   doesn't grant — so `teamServicesRegistry.get()` is never invoked there.
  */
 
-import type { Logger } from "../../logger";
 import type { TeamCoordinator } from "./team-coordinator";
 import type { TeamEventBus } from "./team-event-bus";
 import type { TeamExecutionCallback } from "./team-execution";
@@ -32,12 +31,6 @@ export interface TeamServices {
    * without going through the coordinator's per-team API.
    */
   bus: TeamEventBus;
-  /**
-   * Shared logger — tools and other consumers that don't get a logger
-   * injected can log against the same channel the coordinator uses,
-   * keeping team-related events on one logical stream.
-   */
-  log: Logger;
 }
 
 function createTeamServicesRegistry() {

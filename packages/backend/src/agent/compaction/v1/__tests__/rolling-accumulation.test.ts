@@ -18,7 +18,7 @@ import type {
   FallbackTier,
   RollingSummary,
   RollingSummaryPayload,
-  ZapvolMessage,
+  AppMessage,
 } from "@zapvol/common";
 
 import type { CompactionJobRepository } from "../../../../repositories/compaction-job-repository";
@@ -32,11 +32,11 @@ const mockedGenerate = vi.mocked(aiGenerateText);
 
 // ───────────────────────── helpers ─────────────────────────
 
-function userMsg(id: string, text: string): ZapvolMessage {
-  return { id, role: "user", parts: [{ type: "text", text }] } as unknown as ZapvolMessage;
+function userMsg(id: string, text: string): AppMessage {
+  return { id, role: "user", parts: [{ type: "text", text }] } as unknown as AppMessage;
 }
-function asstMsg(id: string, text = "reply"): ZapvolMessage {
-  return { id, role: "assistant", parts: [{ type: "text", text }] } as unknown as ZapvolMessage;
+function asstMsg(id: string, text = "reply"): AppMessage {
+  return { id, role: "assistant", parts: [{ type: "text", text }] } as unknown as AppMessage;
 }
 
 function makeDeps(over: Partial<CompactionDeps> = {}): CompactionDeps {
@@ -47,15 +47,6 @@ function makeDeps(over: Partial<CompactionDeps> = {}): CompactionDeps {
     createModel: () => ({}) as never,
     contextWindow: 100_000,
     compactionModel: { id: "primary-model", contextWindow: 200_000 },
-    logger: {
-      debug() {},
-      info() {},
-      warn() {},
-      error() {},
-      child() {
-        return this;
-      },
-    },
     ...over,
   } as CompactionDeps;
 }
@@ -182,10 +173,16 @@ describe("runCompactionJob — rolling accumulation across turns", () => {
       { asst: "a3", userText: "ASK-THREE" },
     ];
     const store = createStore(turns);
-    const deps = makeDeps({ compactionRepo: store.compactionRepo, compactionJobRepo: store.compactionJobRepo });
+    const deps = makeDeps();
 
     for (const t of turns) {
-      await runCompactionJob({ taskId: "t1", assistantId: t.asst, deps });
+      await runCompactionJob({
+        taskId: "t1",
+        assistantId: t.asst,
+        deps,
+        compactionRepo: store.compactionRepo,
+        compactionJobRepo: store.compactionJobRepo,
+      });
     }
 
     expect(store.summaries).toHaveLength(3);

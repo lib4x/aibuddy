@@ -32,12 +32,11 @@ import type { Logger } from "../logger";
 export interface JobPayloadMap {
   "compaction.summarize": {
     taskId: string;
-    /** Task owner — present only when ENABLE_BYOK_COMPACTION is on; lets the worker
-     * re-resolve the user's provider key. Absent → worker summarizes via gateway. */
+    /** 任务归属;与 BYOK 判断解耦,worker 仅在 useUserKey 为真时用它重解析 key。 */
     userId?: string;
+    /** BYOK 信号 —— 为真时 worker 从金库重解析用户 provider key,否则走 gateway。 */
+    useUserKey?: boolean;
     assistantId: string;
-    /** Parent run's model id — passed through so extraction reuses the same createModel setup. */
-    modelId: string;
     contextWindow: number;
     /**
      * Compaction model + its context window (secret-free `ModelRef`, choice A). Single
@@ -56,7 +55,7 @@ export interface JobPayloadMap {
     messageId: string;
     totalTokens: number;
   };
-  "memory.extract": {
+  "memory.extraction": {
     taskId: string;
     userId: string;
     assistantMessageId: string;
@@ -68,6 +67,8 @@ export interface JobPayloadMap {
   "resource.index": {
     taskId: string;
     userId: string;
+    /** The just-completed assistant message — only its search results are indexed. */
+    assistantMessageId: string;
   };
 }
 

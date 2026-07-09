@@ -1,8 +1,8 @@
 /**
- * Render a `RollingSummaryPayload` into the markdown `## Task Context` block at
- * the head of every prefix (after the system prompt, before the raw window).
- * Pure — no IO, no deps. Emits the cumulative narrative summary (rolling carries its
- * facts — decisions / ruled-out / examined resources — inside that narrative).
+ * 将 `RollingSummaryPayload` 渲染为每个前缀头部的 markdown `## Task Context` 块
+ * （在 system prompt 之后、raw window 之前）。
+ * 纯函数 —— 无 IO、无 deps。输出累计的叙述性 summary（rolling 把它的 fact —— 决策 /
+ * 已排除项 / 已检视资源 —— 承载于该叙述之内）。
  */
 
 import type { RollingSummaryPayload } from "@zapvol/common";

@@ -6,7 +6,7 @@ import type { ChatAddToolApproveResponseFunction, ChatAddToolOutputFunction, Dyn
 import type { z } from "zod";
 
 import type { ToolName } from "../ai/constants";
-import type { ZapvolUIMessage } from "./ai";
+import type { AppUIMessage } from "./ai";
 
 /**
  * 工具展示模式
@@ -25,19 +25,19 @@ export type ToolDisplayMode = "inline" | "inline-expanded" | "hitl" | "panel" | 
  *
  * 共享字段: toolCallId, state, input, output
  */
-export type ZapvolToolPart = ToolUIPart | DynamicToolUIPart;
+export type AppToolPart = ToolUIPart | DynamicToolUIPart;
 
 /**
  * 工具组件 Props
  */
 export interface ToolComponentProps<TOutput = unknown> {
-  part: ZapvolToolPart & { output?: TOutput };
-  addToolOutput?: ChatAddToolOutputFunction<ZapvolUIMessage>;
+  part: AppToolPart & { output?: TOutput };
+  addToolOutput?: ChatAddToolOutputFunction<AppUIMessage>;
   addToolApprovalResponse?: ChatAddToolApproveResponseFunction;
 }
 
 export interface ToolInlineComponentProps {
-  part: ZapvolToolPart;
+  part: AppToolPart;
   isSelected?: boolean;
   addToolOutput?: ToolComponentProps["addToolOutput"];
   addToolApprovalResponse?: ToolComponentProps["addToolApprovalResponse"];
@@ -60,5 +60,5 @@ export interface BaseToolConfig<TInput extends z.ZodTypeAny> {
 export interface ToolEntry {
   mid: string;
   index: number;
-  part: ZapvolToolPart;
+  part: AppToolPart;
 }

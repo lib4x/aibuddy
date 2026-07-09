@@ -1,4 +1,5 @@
 import { readFile } from "node:fs/promises";
+
 import { isToolUIPart } from "ai";
 
 import { isPathFilePart } from "@zapvol/common";
@@ -14,13 +15,13 @@ import type {
   TaskListPage,
   TaskListQuery,
   UpdateTaskInput,
-  ZapvolFilePart,
-  ZapvolMessage,
-  ZapvolMessagePart,
-  ZapvolToolPart,
+  AppFilePart,
+  AppMessage,
+  AppMessagePart,
+  AppToolPart,
 } from "@zapvol/common";
 
-import type { StepUsageData, SubagentExecution } from "../agent";
+import type { StepUsageData, SubagentRecord } from "../agent";
 import { AppError } from "../app-error";
 import { createSandbox } from "../infra/sandbox";
 import { getLogger } from "../logger";
@@ -39,10 +40,10 @@ const ARTIFACT_PREVIEW_MAX_LINES = 5000;
  * 在 finalizeTurn 时不会停留在 `input-available` 状态。任何留在 `input-available`
  * 状态的工具都意味着 agent 已停下、等用户响应。
  */
-function hasUnresolvedHitl(parts: readonly ZapvolMessagePart[]): boolean {
+function hasUnresolvedHitl(parts: readonly AppMessagePart[]): boolean {
   for (const part of parts) {
     if (!isToolUIPart(part)) continue;
-    if ((part as ZapvolToolPart & { state?: string }).state === "input-available") return true;
+    if ((part as AppToolPart & { state?: string }).state === "input-available") return true;
   }
   return false;
 }
@@ -54,8 +55,8 @@ function hasUnresolvedHitl(parts: readonly ZapvolMessagePart[]): boolean {
  * 这样 agent-loop 的 `sanitizeFileParts` 能把它内联成 text 引用、沙箱里 seed 的字节也能被
  * `read_file` 读到。丢掉 file part 正是"任务附件上传成功却进不了模型"的根因。
  */
-function pickPersistableUserParts(parts: readonly ZapvolMessagePart[]): ZapvolMessagePart[] {
-  const picked = parts.flatMap((p): (ZapvolFilePart | { type: "text"; text: string })[] => {
+function pickPersistableUserParts(parts: readonly AppMessagePart[]): AppMessagePart[] {
+  const picked = parts.flatMap((p): (AppFilePart | { type: "text"; text: string })[] => {
     if (p.type === "text") return [{ type: "text", text: p.text ?? "" }];
     if (isPathFilePart(p)) {
       return [
@@ -70,7 +71,7 @@ function pickPersistableUserParts(parts: readonly ZapvolMessagePart[]): ZapvolMe
     }
     return [];
   });
-  return picked as ZapvolMessagePart[];
+  return picked as AppMessagePart[];
 }
 
 const log = getLogger("task-service");
@@ -226,7 +227,7 @@ export function createTaskService(repo: TaskRepository, deps: TaskServiceDeps = 
         role: msg.role,
         parts: msg.parts,
         metadata: msg.metadata,
-      })) as ZapvolMessage[];
+      })) as AppMessage[];
 
       const lastMessage = uiMessages[uiMessages.length - 1];
       if (!lastMessage) throw AppError.notFound("No messages found for task");
@@ -267,7 +268,7 @@ export function createTaskService(repo: TaskRepository, deps: TaskServiceDeps = 
      * 通用 + 仅追加(每行落到下一个 `sequenceNumber`)。供 compaction2 的 turn 末持久化用:
      * 追加 `[boundary(meta), summary(user)]` —— raw 历史原样不动,boundary 只是加载游标。
      */
-    async appendMessages(taskId: string, messages: ZapvolMessage[]): Promise<void> {
+    async appendMessages(taskId: string, messages: AppMessage[]): Promise<void> {
       if (messages.length === 0) return;
       const taskData = await repo.getTaskById(taskId);
       let count = taskData?.messageCount ?? 0;
@@ -277,7 +278,7 @@ export function createTaskService(repo: TaskRepository, deps: TaskServiceDeps = 
           {
             id: m.id,
             role: m.role,
-            parts: (m.parts ?? []) as ZapvolMessagePart[],
+            parts: (m.parts ?? []) as AppMessagePart[],
             metadata: m.metadata as Record<string, unknown> | undefined,
           },
           count,
@@ -291,9 +292,9 @@ export function createTaskService(repo: TaskRepository, deps: TaskServiceDeps = 
 
     async finalizeTurn(
       taskId: string,
-      assistantMessage: ZapvolMessage,
+      assistantMessage: AppMessage,
       isAborted: boolean,
-      oldAssistantMessage?: ZapvolMessage,
+      oldAssistantMessage?: AppMessage,
     ) {
       const metadata = (assistantMessage.metadata ?? {}) as AssistantMetadata;
 
@@ -326,7 +327,7 @@ export function createTaskService(repo: TaskRepository, deps: TaskServiceDeps = 
       // HITL 检测 —— 决定本轮结束后任务是否仍 active(等用户响应)。
       const aborted = isAborted || metadata.aborted === true;
       const errored = metadata.finishReason === "error";
-      const parts = (assistantMessage.parts ?? []) as ZapvolMessagePart[];
+      const parts = (assistantMessage.parts ?? []) as AppMessagePart[];
       const awaitingHitl = !aborted && !errored && hasUnresolvedHitl(parts);
 
       // 跨轮 metadata 不再承载任何 compaction 状态:工具压缩态在 durable store
@@ -376,15 +377,15 @@ export function createTaskService(repo: TaskRepository, deps: TaskServiceDeps = 
       userId: string,
       messageId: string,
       stepUsages: StepUsageData[],
-      subagentExecutions: SubagentExecution[],
+      subagentRecords: SubagentRecord[],
     ) {
       await Promise.all([
         stepUsages.length > 0 ? repo.saveTokenUsage(taskId, messageId, stepUsages) : undefined,
         // Per-step process telemetry → task_step_info. Same payload as token usage,
         // richer columns. Fire-and-forget: the repo impl swallows + logs errors.
         stepUsages.length > 0 ? repo.saveStepInfo(taskId, messageId, stepUsages) : undefined,
-        subagentExecutions.length > 0
-          ? repo.saveSubagentExecutions(taskId, userId, messageId, subagentExecutions)
+        subagentRecords.length > 0
+          ? repo.saveSubagentExecutions(taskId, userId, messageId, subagentRecords)
           : undefined,
       ]);
     },

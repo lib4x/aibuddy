@@ -5,7 +5,7 @@
 
 import type { SkillSource } from "@zapvol/common";
 
-import type { ZapvolContext } from "../context";
+import type { RuntimeContext } from "../context";
 import type { SkillMetadata } from "./skill-parser";
 import type { TrustLevel } from "./types";
 
@@ -59,6 +59,6 @@ export function wrapWithTrustBoundary(content: string, trust: TrustLevel): strin
   return TRUST_BOUNDARY_BEGIN(trust) + content + TRUST_BOUNDARY_END;
 }
 
-export function areSkillsDisabled(context: ZapvolContext): boolean {
+export function areSkillsDisabled(context: RuntimeContext): boolean {
   return context.skillsDisabled === true;
 }

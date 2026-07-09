@@ -15,9 +15,6 @@ export type {
 export { createSandbox } from "./factory";
 export type { CreateSandboxOptions } from "./factory";
 
-// Scoped wrapper (used by task tool for subagent isolation — chroot semantics)
-export { createScopedSandbox } from "./scoped-sandbox";
-
 // Utils
 export {
   resolvePath,

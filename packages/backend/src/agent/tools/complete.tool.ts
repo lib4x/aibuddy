@@ -1,4 +1,5 @@
-import { tool, zodSchema } from "ai";
+import { zodSchema } from "ai";
+import { defineTool } from "./define-tool";
 
 import {
   completeBaseConfig,
@@ -9,8 +10,7 @@ import {
 } from "@zapvol/common/tools/complete.tool";
 
 import { teamServicesRegistry } from "../../services/team/team-registry";
-import type { ZapvolContext } from "../context";
-import type { ServerToolConfig } from "./types";
+import type { ServerToolConfig, ToolBuildDeps } from "./types";
 
 const COMPLETE_TOOL_INSTRUCTIONS = `### Delivery: \`complete\`
 
@@ -56,13 +56,13 @@ After creating files with \`write_file\`:
  */
 export const completeServerConfig: ServerToolConfig<typeof completeInputSchema, CompleteOutput> = {
   ...completeBaseConfig,
-  prompt: async () => COMPLETE_TOOL_INSTRUCTIONS,
-  createTools: async (context) => ({
-    [completeBaseConfig.name]: tool({
+  instructions: async () => COMPLETE_TOOL_INSTRUCTIONS,
+  createTools: async (_deps: ToolBuildDeps) => ({
+    [completeBaseConfig.name]: defineTool({
       description: COMPLETE_TOOL_DESCRIPTION,
       inputSchema: zodSchema(completeInputSchema),
-      execute: async ({ summary, paths }, { abortSignal }): Promise<CompleteOutput> => {
-        const ctx: ZapvolContext | undefined = context;
+      execute: async ({ summary, paths }, { abortSignal, context }): Promise<CompleteOutput> => {
+        const ctx = context;
         const taskId = ctx?.taskId ?? "";
         const sandbox = ctx?.sandbox;
 
@@ -152,8 +152,11 @@ export const completeServerConfig: ServerToolConfig<typeof completeInputSchema, 
             try {
               const info = await sandbox.getFileInfo(p, { signal: abortSignal });
               if (info) {
+                // Store the resolved workspace-absolute path (info.path), not the
+                // raw input `p` — the parent reads artifacts verbatim, so they must
+                // be absolute (matches the team-member branch above).
                 artifacts.push({
-                  path: p,
+                  path: info.path,
                   size: info.size ?? 0,
                   fsType: info.type,
                   modifiedAt: info.modifiedAt?.toISOString(),

@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { ISandbox } from "../../../infra/sandbox";
 import type { Logger } from "../../../logger";
-import type { ZapvolContext } from "../../context";
+import type { RuntimeContext } from "../../context";
 import { skillRegistry } from "../index";
 import { validateUserSkills } from "../user-activation";
 
@@ -53,7 +53,7 @@ function makeLog(): CapturedLog {
   return { log, events };
 }
 
-function makeContext(opts: Partial<{ disabled: boolean; toolKeys: string[] }> = {}): ZapvolContext {
+function makeContext(opts: Partial<{ disabled: boolean }> = {}): RuntimeContext {
   const sandbox = {
     type: "node" as const,
     capabilities: { shell: true },
@@ -62,10 +62,9 @@ function makeContext(opts: Partial<{ disabled: boolean; toolKeys: string[] }> = 
     taskId: "T1",
     userId: "U1",
     skillsDisabled: opts.disabled ?? false,
-    toolKeys: opts.toolKeys,
     sandbox,
     reminders: [],
-  } as unknown as ZapvolContext;
+  } as unknown as RuntimeContext;
 }
 
 const makeMeta = (overrides: Record<string, unknown> = {}) => ({
@@ -97,7 +96,7 @@ beforeEach(() => {
 describe("validateUserSkills", () => {
   it("empty skills list → empty result, no audit, no IO", async () => {
     const { log, events } = makeLog();
-    const r = await validateUserSkills({ skills: [], context: makeContext(), log });
+    const r = await validateUserSkills({ skills: [], context: makeContext(), toolKeys: [], log });
     expect(r.activated).toEqual([]);
     expect(r.failures).toEqual([]);
     expect(events).toEqual([]);
@@ -109,6 +108,7 @@ describe("validateUserSkills", () => {
     const r = await validateUserSkills({
       skills: ["a", "b"],
       context: makeContext({ disabled: true }),
+      toolKeys: [],
       log,
     });
 
@@ -128,6 +128,7 @@ describe("validateUserSkills", () => {
     const r = await validateUserSkills({
       skills: ["missing"],
       context: makeContext(),
+      toolKeys: [],
       log,
     });
     expect(r.failures).toEqual([
@@ -142,7 +143,8 @@ describe("validateUserSkills", () => {
 
     const r = await validateUserSkills({
       skills: ["x"],
-      context: makeContext({ toolKeys: ["other_tool"] }),
+      context: makeContext(),
+      toolKeys: ["other_tool"],
       log,
     });
 
@@ -159,6 +161,7 @@ describe("validateUserSkills", () => {
     const r = await validateUserSkills({
       skills: ["x"],
       context: makeContext(),
+      toolKeys: [],
       log,
     });
 
@@ -187,6 +190,7 @@ describe("validateUserSkills", () => {
     const r = await validateUserSkills({
       skills: ["a", "b", "c"],
       context: makeContext(),
+      toolKeys: [],
       log,
     });
 
@@ -203,6 +207,7 @@ describe("validateUserSkills", () => {
     await validateUserSkills({
       skills: ["x"],
       context: makeContext(),
+      toolKeys: [],
       log,
     });
 

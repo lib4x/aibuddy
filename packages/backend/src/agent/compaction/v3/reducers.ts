@@ -1,40 +1,59 @@
 /**
- * L3 — compaction levers (the PURE ones) + the restore projection.
+ * L3 — 压缩 reducer(**纯**的那些)+ replay 投影。
  *
- * A lever reduces a part and yields a `SnapshotEntry` the caller stores (keyed by the part's
- * `addressKey`) plus the reduced part to apply. This file holds the levers that need NO deps / no
- * LLM, so they are pure + fully testable:
+ * 一个 reducer 削减一个 part,产出:调用方要存的 `SnapshotEntry`(按 part 的 `addressKey` 为键)+ 要套用的削减后 part。
+ * 本文件放**无 deps / 无 LLM** 的 reducer,故纯、可完整测试:
  *
- *   - `dropToPointer` (R2) — free, lossless: replace an addressable part with a recovery-pointer
- *     placeholder (`view_tool_call` / `view_turn`). The raw stays in immutable `task_message`.
- *   - `restore` — Phase-1 of `derive`: apply the advancing summary (collapse its covered prefix)
- *     + swap in every stored per-part form. Pure over `(parts, store)`.
+ *   - `drop`(R2)—— 免费、无损:把可寻址的 part 换成恢复指针占位符(`view_tool_call` / `view_turn`)。
+ *     裸内容仍在不可变的 `task_message` 里。
+ *   - `replay` —— `compact` 的 Phase-1(度量 / 门槛之前):套用推进式 summary(折叠其覆盖前缀)+ 换入每个已存的
+ *     per-part 形态。对 `(parts, store)` 纯。**不是 reducer** —— 重放已决定的削减,不产生新削减。
  *
- * DEFERRED to L4/L6 (they need `CompactionDeps` — model + tool compactors — so they cannot be
- * pure here): `shrink` (trim via the tool's deterministic compactor / llm via `ToolCompactor`) and
- * `advanceSummary` (mint the next summary generation via the summarize LLM). Those adapt existing
- * machinery and land where deps are threaded.
+ * 推给 L4/L6(它们要 `CompactionDeps` —— 模型 + 工具 compactor —— 故这里不能纯):`shrink`(经工具的确定性
+ * compactor 做 trim / 经 `ToolCompactor` 做 llm)与 `summarize`(经 summarize LLM mint 下一代 summary)。
+ * 二者复用现成机制,落在 deps 穿入之处。
  */
 
-import { isPathFilePart } from "@zapvol/common";
-
+import { getLogger } from "../../../logger";
 import { estimateTokens } from "../utils/messages";
 import { addressKey, type PartMessage, type UIPart } from "./part-message";
 import type { SnapshotEntry, SnapshotStore, SummarySnapshot } from "./snapshot-store";
 
-/** What a lever yields: the reduced part to apply + the entry to store (keyed by the part address). */
-export interface LeverResult {
+const log = getLogger("compaction-v3-reducers");
+
+/** 一个 reducer 的产出:要套用的削减后 part + 要存的 entry(按 part address 为键)。 */
+export interface Reduction {
   part: UIPart;
   snapshot: SnapshotEntry;
 }
 
 /**
- * R2 — drop an addressable part to a recovery pointer. Free + lossless: the raw is untouched in
- * `task_message`, reachable via the emitted hint. Caller stores the snapshot at the part's
- * `addressKey` and swaps in `result.part`. Only for `tool` / `content` parts (`position` parts are
- * never individually targeted); a whole-turn drop is a separate span lever (deferred).
+ * 注入的 deps 耦合 reducer 契约。两者都要模型,故非纯、不在本文件**实现**;但契约定义在此 —— providers
+ * (`tool-shrinker` / `summarizer`)与 consumer(`reduceToBudget`)都依赖 reducers,依赖方向不倒挂。
  */
-export function dropToPointer(pm: PartMessage): LeverResult {
+export interface ReduceDeps {
+  /**
+   * `shrink` —— 把**一个 part**变小但**仍保留它**。刻意中性:不承诺"怎么变小" —— 底层是 trim(确定性截断)**或**
+   * LLM gist,两种都算。三个 reducer 的语义区分:
+   *   - `drop` —— **移除**该 part、换恢复指针(免费、可 `view_*` 找回)。
+   *   - `shrink`        —— **保留**该 part、把它压小(费一次调用;经工具的 compactor,见 `tool-shrinker`)。
+   *   - `summarize`—— **合并**一整段前缀成一份 summary(floor,多→一)。
+   * 削不动(非静态 tool part / 无 compactor / 无产出)→ 返回 null,`reduceToBudget` 回落到 drop。
+   */
+  shrink(pm: PartMessage): Promise<Reduction | null>;
+  /**
+   * FLOOR —— 把已覆盖的前缀 summarize 成一个稠密 part。可选;仅 preflight 调用(要模型)。`covered` 头部已含
+   * 上一代 summary part(replay 已折叠它),故 summarize 天然增量 —— 不需单独的 `prev`。
+   */
+  summarize?(covered: PartMessage[]): Promise<{ content: string; reducedTokens: number }>;
+}
+
+/**
+ * R2 —— 把可寻址的 part drop 成恢复指针。免费 + 无损:裸内容在 `task_message` 里原封不动,经发出的提示可达。调用方
+ * 把 snapshot 存到 part 的 `addressKey`、并换入 `result.part`。仅用于 `tool` / `content` part(`position` part
+ * 从不被单独作目标);整轮 drop 是另一个 span reducer(已推迟)。
+ */
+export function drop(pm: PartMessage): Reduction {
   const recover =
     pm.address.by === "tool"
       ? `view_tool_call("${pm.address.toolCallId}")`
@@ -55,58 +74,13 @@ export function dropToPointer(pm: PartMessage): LeverResult {
 }
 
 /**
- * A HISTORICAL part carrying heavy INLINE media binary worth stripping — an image, or any non-path
- * `file` part (audio / video / PDF / … uploaded inline as a data-url). A PATH-form file part is
- * EXCLUDED (`isPathFilePart`): it's tiny and its `path` is a re-readable handle, so keeping it costs
- * nothing and stripping it would strand the reference. We deliberately do NOT reuse token-utils'
- * `looksLikeImagePart` — it treats EVERY `file` part as media, including path-files, which we must
- * keep. Inline media (data-url) has no recovery handle, so stripping it IS lossy — acceptable for a
- * completed turn (the current turn's media is preserved; re-sending old binary every turn is waste).
+ * Phase-1 REPLAY(纯):在裸 parts 上重建「上次进行到哪」。
+ *   1. 若存在推进式 summary,把它的覆盖前缀折叠成一个 summary part。
+ *   2. 按 `addressKey` 换入每个已存的 per-part 削减形态(trim / llm / drop)。
+ * 无条件 —— 套回所有已存形态总是安全的(压缩是单调的)。仅在此之后 `compact` 才过门槛 / `reduceToBudget` 才度量
+ * 预算。合成的 summary part + 未入库的 part 原样通过。
  */
-function isStrippableMedia(part: UIPart): boolean {
-  if (isPathFilePart(part)) return false; // keep path refs (small + re-readable via read_file)
-  const p = part as { type?: string; mediaType?: string; media_type?: string; url?: string };
-  // A file/image part whose `url` is a remote (http/https) reference is a tiny, re-fetchable
-  // handle — like a path ref, keep it: stripping saves ~nothing (the payload is just the URL)
-  // and strands the recovery link. Only INLINE binary (data: URL) is the re-send waste we target.
-  if (typeof p.url === "string" && /^https?:\/\//i.test(p.url)) return false;
-  if (p.type === "image" || p.type === "file") return true; // inline image OR non-path file (any mediaType)
-  const mt = p.mediaType ?? p.media_type;
-  return typeof mt === "string" && mt.startsWith("image/"); // stray image-typed part
-}
-
-/**
- * Historical-media strip (Hermes §10 layer-4, realized as a v3 R2 specialization). Media parts are
- * position-addressed → NEVER compaction candidates → v3 would otherwise re-send every historical
- * screenshot / inline file at full cost on every turn, unbounded. Replace the binary of each
- * strippable media part in a COMPLETED turn (`turnId !== null`) with a small text placeholder; the
- * current turn's media (`turnId === null`, the in-flight user input) is untouched, so the agent
- * still sees what was just sent. Unconditional + free (deterministic, no LLM) — pre-latest media is
- * re-sendable waste. Recompute tokens so the budget measure reflects the drop.
- *
- * Scope guards:
- *   - Path-form file parts are kept (see `isStrippableMedia` — path is a re-readable handle).
- *   - COUPLED parts (signed-reasoning assistant turn) are left as-is — mutating one would orphan the
- *     thinking signature (same guard as `dropToPointer`).
- *   - At STEP (model source) every `turnId` is null → this is a no-op; it is a preflight optimization
- *     (the step view already ran through preflight's strip).
- */
-export function stripHistoricalMedia(parts: PartMessage[]): PartMessage[] {
-  return parts.map((pm) => {
-    if (pm.turnId === null || pm.coupled || !isStrippableMedia(pm.part)) return pm;
-    const placeholder = { type: "text", text: "[earlier media omitted to save context]" } as UIPart;
-    return { ...pm, part: placeholder, tokens: estimateTokens(placeholder) };
-  });
-}
-
-/**
- * Phase-1 RESTORE (pure): reconstitute "where we left off" over the raw parts.
- *   1. If an advancing summary exists, collapse its covered prefix into one summary part.
- *   2. Swap in every stored per-part reduced form (trim / llm / drop) by `addressKey`.
- * Unconditional — restoring all stored forms is always safe (compaction is monotonic). Only after
- * this does `derive` measure budget. Synthetic summary parts + un-stored parts pass through as-is.
- */
-export function restore(parts: PartMessage[], store: SnapshotStore): PartMessage[] {
+export function replay(parts: PartMessage[], store: SnapshotStore): PartMessage[] {
   const summary = store.latestSummary();
   const collapsed = summary ? applySummary(parts, summary) : parts;
   return collapsed.map((pm) => {
@@ -117,42 +91,44 @@ export function restore(parts: PartMessage[], store: SnapshotStore): PartMessage
 }
 
 /**
- * Replace `parts[0...boundary]` with one summary part, where `boundary` is the part whose
- * `addressKey` equals `summary.coverage`. If the boundary isn't found (shouldn't happen — summaries
- * are minted/applied at preflight over the stable raw source), skip defensively.
+ * 把 `parts[0...boundary]` 换成一个 summary part,`boundary` 是 `addressKey` 等于 `summary.coverage` 的那个 part。
+ * 若找不到边界(不该发生 —— summary 在 preflight 于稳定裸源上 mint / 套用),防御性跳过。
  */
 function applySummary(parts: PartMessage[], summary: SummarySnapshot): PartMessage[] {
   const idx = parts.findIndex((pm) => addressKey(pm.address) === summary.coverage);
-  if (idx < 0) return parts;
+  if (idx < 0) {
+    // coverage 边界在本轮裸 parts 里找不到(content-hash 非单射、源变动 / HITL 裁剪等)。防御性跳过 —— 但这会
+    // **静默**丢弃已累积的 summary、并让它本该折叠的裸前缀原样回到上下文(尺寸大幅回升),故记一条 warn 让它可见。
+    log.warn("compaction.v3_summary_coverage_miss", { coverage: summary.coverage, seq: summary.seq });
+    return parts;
+  }
   return [makeSummaryPart(summary.content, summary.reducedTokens), ...parts.slice(idx + 1)];
 }
 
 /**
- * The `## Task Context` framing header prepended to the rendered summary — the SAME minimal framing
- * v1 uses (`renderRollingSummary`): it marks the block as compacted history / background, not the
- * latest instruction, while the actual "respond to the newest message" cue is structural (the
- * current user turn sits at the tail, after this head block). The project deliberately does NOT use
- * Hermes-style heavy handoff framing (END-marker / "latest WINS") — keep parity with v1, not Hermes.
- * Stored summary content stays headerless (like v1's `payload.summary`); the header is a RENDER-time
- * concern, added here and stripped back off when a prior summary is folded (see summarizer).
+ * 渲染后 summary 前置的 `## Task Context` 框定头 —— 与 v1(`renderRollingSummary`)**同一套**最小框定:它把该块
+ * 标记为已压缩的历史 / 背景,而非最新指令;而真正的「回应最新消息」线索是结构性的(当前用户轮位于尾部,在此头块
+ * 之后)。项目**故意不**用 Hermes 式的重型交接框定(END 标记 / “latest WINS”)—— 与 v1 对齐,不跟 Hermes。已存的
+ * summary 内容保持无头(如 v1 的 `payload.summary`);头是**渲染期**的事,在此加上、并在折叠上一代 summary 时剥回
+ * (见 summarizer)。
  */
 export const TASK_CONTEXT_HEADER = "## Task Context";
 
+/** `## Task Context\n\n` 头的固定 token 开销 —— 常量,模块加载时估一次,不在每次 makeSummaryPart 里重估。 */
+const HEADER_TOKENS = estimateTokens({ type: "text", text: `${TASK_CONTEXT_HEADER}\n\n` } as UIPart);
+
 /**
- * The synthetic head part that stands for a covered prefix. Always position-addressed at the head
- * (never a store key) and role `user` (compacted history = context, not constitution — matches
- * `feedback_compaction_prefix_role`). Shared by `restore` (applying a stored summary) and the floor
- * (`advanceSummary` in `derive`). `tokens` is the summarizer's estimate of `content`; the small
- * header overhead is added so the budget measure stays honest.
+ * 代表覆盖前缀的合成头 part。恒位置寻址在头部(从不作 store key),role 为 `user`(压缩历史 = 上下文,非宪法 ——
+ * 合 `feedback_compaction_prefix_role`)。由 `replay`(套用已存 summary)与 floor(`reduceToBudget` 里的
+ * `summarize`)共用。`tokens` 是 summarizer 对 `content` 的估算;加上小小的头开销,使预算度量保持诚实。
  */
 export function makeSummaryPart(content: string, tokens: number): PartMessage {
   const text = `${TASK_CONTEXT_HEADER}\n\n${content}`;
-  const headerTokens = estimateTokens({ type: "text", text: `${TASK_CONTEXT_HEADER}\n\n` } as UIPart);
   return {
     address: { by: "position", at: "0:0" },
     role: "user",
     turnId: null,
-    tokens: tokens + headerTokens,
+    tokens: tokens + HEADER_TOKENS,
     part: { type: "text", text } as UIPart,
   };
 }

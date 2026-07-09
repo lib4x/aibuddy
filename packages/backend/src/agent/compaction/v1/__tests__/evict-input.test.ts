@@ -15,7 +15,7 @@ import type { ToolCompactionRepository } from "../../../../repositories/tool-com
 import type { CompactionDeps, Turn } from "../../types";
 import { evictTurnForSummary } from "../evict-input";
 
-function createDeps(toolCompactionRepo?: ToolCompactionRepository): CompactionDeps {
+function createDeps(): CompactionDeps {
   return {
     taskId: "test-task",
     storage: { read: async () => null, write: async () => {} },
@@ -28,16 +28,6 @@ function createDeps(toolCompactionRepo?: ToolCompactionRepository): CompactionDe
     },
     contextWindow: 100_000,
     compactionModel: { id: "test-model", contextWindow: 200_000 },
-    toolCompactionRepo,
-    logger: {
-      debug() {},
-      info() {},
-      warn() {},
-      error() {},
-      child() {
-        return this;
-      },
-    },
   };
 }
 
@@ -91,9 +81,10 @@ function compactedFind(): ToolCompactionRepository {
         input: { _summary: "compacted-in" },
         output: { _compacted: true, _summary: "compacted-out" },
       },
-      rawTokenCount: null,
-      compactedTokenCount: null,
+      rawTokens: null,
+      compactedTokens: null,
       offloadRef: null,
+      method: null,
     }),
   };
 }
@@ -107,7 +98,7 @@ function toolOutputs(turn: Turn): Record<string, unknown>[] {
 describe("evictTurnForSummary", () => {
   it("fits budget → no-op, returns the same turn", async () => {
     const turn = makeTurn(assistantWithTools(2, 500));
-    const res = await evictTurnForSummary(createDeps(), turn, 50_000);
+    const res = await evictTurnForSummary(createDeps(), turn, 50_000, undefined);
 
     expect(res.reduced).toBe(false);
     expect(res.turn).toBe(turn);
@@ -116,7 +107,7 @@ describe("evictTurnForSummary", () => {
 
   it("over budget, no stored compaction → Leg 2 drops oldest tool outputs to budget", async () => {
     const turn = makeTurn(assistantWithTools(8, 20_000));
-    const res = await evictTurnForSummary(createDeps(/* no repo */), turn, 10_000);
+    const res = await evictTurnForSummary(createDeps(), turn, 10_000, undefined);
 
     expect(res.reduced).toBe(true);
     expect(res.tokensAfter).toBeLessThan(res.tokensBefore);
@@ -131,7 +122,7 @@ describe("evictTurnForSummary", () => {
 
   it("over budget, stored compaction present → Leg 1 swaps, no drop", async () => {
     const turn = makeTurn(assistantWithTools(8, 20_000));
-    const res = await evictTurnForSummary(createDeps(compactedFind()), turn, 10_000);
+    const res = await evictTurnForSummary(createDeps(), turn, 10_000, compactedFind());
 
     expect(res.reduced).toBe(true);
     expect(res.tokensAfter).toBeLessThanOrEqual(10_000);
@@ -144,7 +135,7 @@ describe("evictTurnForSummary", () => {
 
   it("never touches the user message", async () => {
     const turn = makeTurn(assistantWithTools(8, 20_000));
-    const res = await evictTurnForSummary(createDeps(), turn, 10_000);
+    const res = await evictTurnForSummary(createDeps(), turn, 10_000, undefined);
     expect(res.turn.user).toBe(turn.user);
   });
 });

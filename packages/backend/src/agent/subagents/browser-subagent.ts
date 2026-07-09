@@ -12,7 +12,7 @@
  * filtered out of main-agent loadouts via INTERNAL_ONLY_TOOLS in subagents/
  * index.ts). Instead, the main agent delegates BUA work through the standard
  * `task({ subagent_type: "browser", ... })` path — which runs this subagent in
- * an isolated ZapvolContext (no inherited conversation history).
+ * an isolated RuntimeContext (no inherited conversation history).
  *
  * Tier gating reuses the existing `allowedTools` field: if a tier's allowedTools
  * does not contain "browser", `createBrowserSubagent` returns null → the
@@ -116,8 +116,7 @@ export function createBrowserSubagent(deps: BrowserSubagentDeps): SubagentDefini
       "Drive the user's logged-in Chrome via the BUA extension. Use for multi-step tasks on authenticated sites: " +
       "reading / filling forms, extracting data from lists, navigating dashboards, checking Gmail / Notion / banks. " +
       "Returns a plain-English summary (structured data is serialized inline; this subagent has no filesystem tool).",
-    modelId: deps.defaultModelId,
-    contextWindow: deps.defaultContextWindow,
+    model: { id: deps.defaultModelId, contextWindow: deps.defaultContextWindow },
     maxSteps,
     stopConditions: [stopOnComplete(), isStepCount(maxSteps)],
     toolKeys: [TOOL_NAME_BROWSER, TOOL_NAME_COMPLETE],

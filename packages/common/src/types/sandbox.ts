@@ -3,6 +3,23 @@
  */
 
 // ============================================================
+// 编码 —— browser-safe:不用 node 的 `Buffer`/`BufferEncoding`,因为 @zapvol/common 被浏览器端
+// @zapvol/app 消费(无 node 类型)。字面量都是 node `BufferEncoding` 的有效值,后端 sandbox 实现可直接透传给 fs。
+// ============================================================
+
+export type SandboxEncoding =
+  | "utf-8"
+  | "utf8"
+  | "ascii"
+  | "base64"
+  | "base64url"
+  | "hex"
+  | "latin1"
+  | "binary"
+  | "ucs2"
+  | "utf16le";
+
+// ============================================================
 // 基础文件类型
 // ============================================================
 
@@ -76,7 +93,7 @@ export interface ReadFileOptions {
   path: string;
   offset?: number;
   limit?: number;
-  encoding?: BufferEncoding;
+  encoding?: SandboxEncoding;
 }
 
 export interface ReadFileResult {
@@ -96,8 +113,8 @@ export interface ReadFileResult {
 
 export interface WriteFileOptions {
   path: string;
-  content: string | Buffer;
-  encoding?: BufferEncoding;
+  content: string | Uint8Array;
+  encoding?: SandboxEncoding;
   createDirs?: boolean;
 }
 

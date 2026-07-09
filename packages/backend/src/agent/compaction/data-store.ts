@@ -19,8 +19,10 @@
  * **沙箱实现是默认值**;未来 DB / R2 / 内存实现满足同一 interface 即可即插即换。
  */
 
-import type { Logger } from "../../logger";
+import { getLogger } from "../../logger";
 import type { CompactionStorage } from "./types";
+
+const log = getLogger("tool-data-store");
 
 export const OFFLOAD_DIR_TOOL = "compacted_outputs";
 
@@ -52,7 +54,6 @@ export interface ToolDataStore {
 export function createSandboxToolDataStore(deps: {
   storage: CompactionStorage;
   taskId: string;
-  logger: Logger;
 }): ToolDataStore {
   const pathOf = (toolCallId: string) => `${OFFLOAD_DIR_TOOL}/${deps.taskId}/${toolCallId}.json`;
 
@@ -63,7 +64,7 @@ export function createSandboxToolDataStore(deps: {
         await deps.storage.write(path, data);
         return path;
       } catch (error) {
-        deps.logger.warn("tool_data_store.write_failed", { taskId: deps.taskId, toolCallId, error });
+        log.warn("tool_data_store.write_failed", { taskId: deps.taskId, toolCallId, error });
         return null;
       }
     },
@@ -72,7 +73,7 @@ export function createSandboxToolDataStore(deps: {
       try {
         return await deps.storage.read(pathOf(toolCallId));
       } catch (error) {
-        deps.logger.warn("tool_data_store.read_failed", { taskId: deps.taskId, toolCallId, error });
+        log.warn("tool_data_store.read_failed", { taskId: deps.taskId, toolCallId, error });
         return null;
       }
     },

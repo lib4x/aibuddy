@@ -3,7 +3,7 @@ import { toUIMessageStream, type StreamTextResult, type TextStreamPart, type Too
 import { AgentStateKey, asUIMessages, DataPartEvent, type AssistantMetadata } from "@zapvol/common";
 
 import { describeError, formatErrorLine } from "../utils/error-utils";
-import type { ZapvolContext } from "./context";
+import type { RuntimeContext } from "./context";
 import type { UIStreamParams } from "./types";
 
 /**
@@ -14,7 +14,7 @@ import type { UIStreamParams } from "./types";
  * mutation beyond writing transient `AGENT_STATE` progress events.
  */
 export function toAgentUIMessageStream(
-  agentStream: StreamTextResult<ToolSet, ZapvolContext, never>,
+  agentStream: StreamTextResult<ToolSet, RuntimeContext, never>,
   params: UIStreamParams,
 ): ReadableStream {
   const { context, modelId, assistantMessageId, createdAt, messages } = params;

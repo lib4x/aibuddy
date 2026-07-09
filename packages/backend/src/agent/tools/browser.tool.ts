@@ -5,18 +5,18 @@
  * extract / …) aligned with Browser Use's action schema. Every call is enforced
  * extension-side against the user's per-domain allowlist and active session TTL.
  *
- * Gated on `context.toolDeps.browserBridge` — if absent (tier disabled or user has no extension
+ * Gated on the injected `deps.browserBridge` — if absent (tier disabled or user has no extension
  * paired) the tool is omitted and the prompt contributes nothing.
  */
 
-import { tool, zodSchema } from "ai";
+import { zodSchema, type ToolSet } from "ai";
+import { defineTool } from "./define-tool";
 import { z } from "zod";
 
 import type { BrowserAction, BrowserExtractResult } from "@zapvol/common";
 import { browserActionSchema, TOOL_NAME_BROWSER } from "@zapvol/common";
 
-import type { ZapvolContext } from "../context";
-import type { ServerToolConfig } from "./types";
+import type { ServerToolConfig, ToolBuildDeps } from "./types";
 
 // Anthropic/Bedrock/Vertex all require the tool input_schema to be a top-level
 // JSON-Schema object (i.e. `type: "object"`). `browserActionSchema` is a
@@ -112,18 +112,17 @@ your role-specific instructions for the correct delivery format.`;
 export const browserServerConfig: ServerToolConfig = {
   name: TOOL_NAME_BROWSER,
 
-  prompt: async (context: ZapvolContext) => {
-    if (!context.toolDeps.browserBridge) return "";
+  instructions: async (deps: ToolBuildDeps) => {
+    if (!deps.browserBridge) return "";
     return BROWSER_TOOL_INSTRUCTIONS;
   },
 
-  createTools: async (context: ZapvolContext) => {
-    if (!context.toolDeps.browserBridge) return {};
+  createTools: async (deps: ToolBuildDeps): Promise<ToolSet> => {
+    if (!deps.browserBridge) return {};
 
-    const bridge = context.toolDeps.browserBridge;
-    const taskId = context.taskId;
+    const bridge = deps.browserBridge;
 
-    const browser = tool({
+    const browser = defineTool({
       description: [
         "Drive the user's logged-in Chrome tab via the Zapvol Browser Extension.",
         "Single tool with an action discriminated union — pick one action per call from: navigate, click, type,",
@@ -132,7 +131,8 @@ export const browserServerConfig: ServerToolConfig = {
         "domains with domain_blocked (terminal). Prefer extract over screenshot when you only need text.",
       ].join(" "),
       inputSchema: zodSchema(browserToolInputSchema),
-      execute: async (input, { abortSignal }) => {
+      execute: async (input, { abortSignal, context }) => {
+        const { taskId } = context;
         const action = (input as { action: BrowserAction }).action;
         // Forward the AI SDK's per-call abort signal so Stop now / parent-agent cancel
         // cleanly cancels an in-flight BUA action instead of waiting out the pool timeout.
@@ -158,7 +158,7 @@ export const browserServerConfig: ServerToolConfig = {
     return { [TOOL_NAME_BROWSER]: browser };
   },
 
-  compact: (_toolName, input, output) => {
+  compact: ({ input, output }) => {
     const action = (input as { action?: BrowserAction } | undefined)?.action?.type;
     const o = output as Record<string, unknown>;
     if (!o.ok) return { output: { ok: false, action, error: o.error } };

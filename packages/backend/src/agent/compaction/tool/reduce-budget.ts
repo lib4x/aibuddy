@@ -1,13 +1,13 @@
 /**
- * evictToBudget —— 通过"卸掉工具输出体积"来腾 token 预算的共享机制。in-loop step compactor
+ * reduceToBudget —— 通过"卸掉工具输出体积"来腾 token 预算的共享机制。in-loop step compactor
  * 和跨轮 summarization 都用它;两条腿的逻辑只此一份,调用方的差异全是它们各自的策略,不在本文件分支。
  *
- * 命名:`evict` 取 cache-eviction 之意 —— 把内容从上下文淘汰出去。两条腿:
+ * 命名:`reduce` 是"把尺寸压下来"的上位词,同时覆盖下面两条腿(不像 `evict` 只描述第二条 drop 腿)。两条腿:
  *   Leg 1 swap —— 把有持久压缩态(`findCompactedPart`,循环内按 toolCallId 写好)的工具输出原地
  *                 换成压缩态,oldest-first,降到 swapTarget。压缩态直接复用,从不重算;不设体积下限,
  *                 因为压缩阈以上、drop 阈以下的那段也值得换。
  *   Leg 2 drop —— 仍超 redline 时把最老的工具输出整段踢出(raw offload,可经 view_turn / read_file 回取)。
- *   (严格说 drop 才是 eviction,swap 是更温和的前一步;此处 evict 与 turn 摘要的 summarize 是两回事。)
+ *   (只有 drop 才是真正的 eviction,swap 是更温和的前一步;两者都与 turn 摘要的 summarize 是两回事。)
  *
  * 留给调用方的策略:用哪个预算窗口(主模型 / 压缩模型 → swapTarget、redline);最坏情况两腿用完仍超标
  * 时,本函数永不抛错,只置 `exhausted`,由调用方决定升级(step-runner → ContextLengthError)还是吸收
@@ -18,14 +18,14 @@
 
 import type { UIMessage } from "ai";
 
-import type { ToolCompactor } from "../tool-compactor";
+import type { ToolCompactor } from "./tool-compactor";
 import type { CompactionDeps } from "../types";
 import { estimateTokens } from "../utils/messages";
 import type { ToolPart } from "./build-part";
 import { applyPartReplacements, collectAllToolPartRefs, measurePartSize, refKey } from "./candidates";
 import { dropTools } from "./drop";
 
-export interface EvictToBudgetOptions {
+export interface ReduceToBudgetOptions {
   /**
    * Leg 1 swap 的目标线(≤ redline)。是 Leg 1 内部的停止条件,判定用廉价字符近似(非权威 estimateTokens)。
    * 比 redline 更靠下留出缓冲,让 swap 多腾一点、常常免掉 drop;设成等于 redline 即跳过 Leg 1。
@@ -45,7 +45,7 @@ export interface EvictToBudgetOptions {
   deps: CompactionDeps;
 }
 
-export interface EvictToBudgetResult {
+export interface ReduceToBudgetResult {
   messages: UIMessage[];
   tokensAfter: number;
   /** 两腿用完仍超 redline —— 由调用方决定升级还是吸收。 */
@@ -54,7 +54,12 @@ export interface EvictToBudgetResult {
   droppedCount: number;
 }
 
-export async function evictToBudget(messages: UIMessage[], opts: EvictToBudgetOptions): Promise<EvictToBudgetResult> {
+/**
+ * 把 `messages` 削减到 token 预算:先 swap(把有压缩态的工具输出原地换成压缩态、降到 `swapTarget`),
+ * 仍超再 drop (把最老的工具输出整段踢出、降到 `redline`),两腿都 oldest-first。
+ * 未越 `redline` 直接 no-op 原样返回;两腿用完仍超则置 `exhausted`(本函数永不抛错,升级 / 吸收交给调用方)。两条腿的完整语义见文件头。
+ */
+export async function reduceToBudget(messages: UIMessage[], opts: ReduceToBudgetOptions): Promise<ReduceToBudgetResult> {
   const { swapTarget, redline, toolCompactor, deps } = opts;
   const count = (m: UIMessage[]): number => estimateTokens(m);
 
@@ -72,8 +77,9 @@ export async function evictToBudget(messages: UIMessage[], opts: EvictToBudgetOp
   for (const ref of collectAllToolPartRefs(current)) {
     if (approx <= swapTarget) break;
     const part = current[ref.msgIdx].parts[ref.partIdx] as ToolPart;
-    const compacted = await toolCompactor.findCompactedPart(part.toolCallId);
-    if (!compacted) continue; // 无压缩态可用,跳过
+    const stored = await toolCompactor.findCompactedPart(part.toolCallId);
+    if (!stored) continue; // 无压缩态可用,跳过
+    const compacted = stored.payload as ToolPart;
     approx -= Math.max(0, Math.floor((measurePartSize(part) - measurePartSize(compacted)) / 4)); // 省下 ≈ 体积差 / 4
     replacements.set(refKey(ref), compacted);
     swappedCount++;

@@ -3,22 +3,18 @@
  *
  * Reads SubagentDefinition[] from context (resolved by business layer),
  * then calls agentLoop() with kind: "subagent" to build + stream the
- * subagent. Each subagent gets a fresh ZapvolContext + scoped sandbox so
- * compaction state, tools, and filesystem view are isolated from the parent.
+ * subagent. Each subagent gets a fresh RuntimeContext (compaction state and
+ * tools isolated) but SHARES the parent's sandbox + workspace 1:1 — same model
+ * as Agent Team members. No chroot / per-subagent subdirectory: deliverables the
+ * subagent writes are directly readable by the parent at their real path, no
+ * translation hop. Coordination is by filename (concurrent subagents must pick
+ * distinct output names — the accepted trade-off for a flat, simple workspace).
  *
- * Each subagent runs inside a `createScopedSandbox` chrooted to
- * `.tasks/{toolCallId}/`. It cannot read or write outside that scope,
- * but the parent agent retains the real sandbox and can read whatever
- * the subagent produced.
- *
- * Output is sourced from the subagent's `complete` tool call (the stop
- * tool). Artifacts collected by complete are translated from the
- * subagent's chrooted view back to absolute paths in the parent
- * workspace, so the parent agent can read them directly.
+ * Output is sourced from the subagent's `complete` tool call (the stop tool);
+ * its artifact paths are already real workspace paths.
  */
 
-import path from "path";
-import { tool, toUIMessageStream, zodSchema, type LanguageModelUsage, type UIMessageChunk } from "ai";
+import { toUIMessageStream, zodSchema, type LanguageModelUsage, type UIMessageChunk } from "ai";
 import { z } from "zod";
 
 import { DataPartEvent } from "@zapvol/common";
@@ -26,12 +22,12 @@ import { TOOL_NAME_COMPLETE } from "@zapvol/common/ai/constants";
 import type { Artifact, CompleteOutput, SkippedPath } from "@zapvol/common/tools/complete.tool";
 import { taskBaseConfig, type TaskOutput } from "@zapvol/common/tools/task.tool";
 
-import { createScopedSandbox } from "../../infra/sandbox";
-import { noopLogger } from "../../logger";
 import { runAgentLoop } from "../agent-loop";
 import { buildKickoffMessage } from "../agent-setup";
-import { zapvolContextSchema, type ZapvolContext } from "../context";
-import type { ServerToolConfig } from "./types";
+import { runtimeContextSchema } from "../context";
+import { defineTool } from "./define-tool";
+import { emitHeartbeatsUntil } from "./tool-heartbeat";
+import type { ServerToolConfig, ToolBuildDeps } from "./types";
 
 // INSTRUCTIONS — system-prompt segment: invariants + boundaries only.
 // Operational how-to (lifecycle, parallelization, BAD/GOOD examples,
@@ -40,8 +36,8 @@ import type { ServerToolConfig } from "./types";
 const TASK_TOOL_INSTRUCTIONS = `### Delegation: \`task\`
 
 \`task\` spawns short-lived subagents. A subagent sees only what you write in the delegation — no conversation history,
-no questions back to you. It runs in its own chrooted workspace (\`.tasks/{toolCallId}/\`) and returns one artifact set
-via \`complete\`. You cannot reach it mid-flight.
+no questions back to you. It shares your workspace and returns one artifact set via \`complete\`; the files it delivers are
+at real paths you can \`read_file\` directly. You cannot reach it mid-flight.
 
 **Delegation prompts must be self-contained.** Pack file paths, line numbers, and the specific change you want. If you
 catch yourself writing "based on prior results" / "synthesize the previous reports" / "use what the last agent found",
@@ -115,20 +111,6 @@ const taskInputSchema = z.object({
   prompt: z.string(),
 });
 
-/**
- * Translate a subagent-view path (rooted at the chroot) back to the
- * parent workspace's absolute path. e.g. "/output/foo.md" →
- * "/workspace/.tasks/abc/output/foo.md".
- */
-function makePathTranslator(parentWorkspace: string, scopePrefix: string) {
-  const scopeRoot = path.normalize(path.join(parentWorkspace, scopePrefix));
-  return (subPath: string): string => {
-    if (!subPath?.trim()) return scopeRoot;
-    const stripped = path.isAbsolute(subPath) ? subPath.replace(/^[/\\]+/, "") : subPath;
-    return path.normalize(path.join(scopeRoot, stripped));
-  };
-}
-
 interface CompleteCallResult {
   summary?: string;
   output?: CompleteOutput;
@@ -166,17 +148,21 @@ function extractCompleteCall(
 export const taskServerConfig: ServerToolConfig<typeof taskInputSchema, TaskOutput> = {
   ...taskBaseConfig,
 
-  prompt: async (context: ZapvolContext) => {
-    const definitions = context.toolDeps.subagentDefs;
+  instructions: async (deps: ToolBuildDeps) => {
+    const definitions = deps.subagentDefs ?? [];
     if (definitions.length === 0) return "";
 
     const agentDescriptions = definitions.map((d) => `- "${d.type}": ${d.description}`).join("\n");
     return `${TASK_TOOL_INSTRUCTIONS}\n\nAvailable agent types:\n${agentDescriptions}`;
   },
 
-  createTools: async (context: ZapvolContext) => {
-    const definitions = context.toolDeps.subagentDefs;
+  createTools: async (deps: ToolBuildDeps) => {
+    const definitions = deps.subagentDefs ?? [];
     if (definitions.length === 0) return {};
+
+    // 生成子 agent 所需的注入服务在**构造期**从 deps 闭包捕获(不再经运行期 context.toolDeps 拿) ——
+    // 这样工具运行期看到的 ToolContext 只装每轮状态,注入的服务不从 context 漏出。
+    const { browserBridge, kanbanService } = deps;
 
     const agentTypes = definitions.map((d) => d.type);
     const descriptions = definitions.map((d) => `- "${d.type}": ${d.description}`).join("\n");
@@ -193,82 +179,78 @@ export const taskServerConfig: ServerToolConfig<typeof taskInputSchema, TaskOutp
         ),
     });
 
-    const t = tool({
+    const taskTool = defineTool({
       description: TASK_TOOL_DESCRIPTION,
       inputSchema: zodSchema(dynamicTaskInputSchema),
-      execute: async ({ subagent_type, description, prompt }, { abortSignal, toolCallId }): Promise<TaskOutput> => {
-        const ctx = context;
-
-        const def = ctx.getSubagentDef(subagent_type);
+      execute: async function* (
+        { subagent_type, description, prompt },
+        { abortSignal, toolCallId, context },
+      ): AsyncGenerator<TaskOutput> {
+        const def = definitions.find((d) => d.type === subagent_type);
         if (!def) {
-          const available = ctx.toolDeps.subagentDefs.map((d) => d.type).join(", ");
+          const available = definitions.map((d) => d.type).join(", ");
           throw new Error(`Unknown subagent type "${subagent_type}". Available: ${available}`);
         }
 
-        // Chroot the subagent into its own .tasks/{toolCallId}/ directory.
-        // The subagent sees `/` as its workspace root; all reads/writes are
-        // silently rerooted. The parent retains ctx.sandbox (real root).
-        const scopePrefix = path.posix.join(".tasks", toolCallId);
-        const scopedSandbox = createScopedSandbox(ctx.sandbox, scopePrefix);
-        const translateToReal = makePathTranslator(ctx.sandbox.workspace, scopePrefix);
-
-        const subContext = zapvolContextSchema.parse({
-          taskId: ctx.taskId,
-          userId: ctx.userId,
-          sandbox: scopedSandbox,
-          workspace: scopedSandbox.workspace,
-          timezone: ctx.timezone,
-          // Propagate per-user bridges + services so built-in subagents (e.g.
-          // the browser subagent) can use tools that depend on them. For
-          // DB-defined agents whose toolKeys don't include these, the
-          // dependencies are harmless. subagentDefs deliberately not propagated:
-          // subagents do not spawn further subagents.
-          toolDeps: {
-            browserBridge: ctx.toolDeps.browserBridge,
-            kanbanService: ctx.toolDeps.kanbanService,
-          },
+        // The subagent shares the parent's workspace 1:1 (no chroot / subdirectory
+        // isolation) — same model as Agent Team members. Deliverables written by
+        // the subagent are directly readable by the parent at their real path, with
+        // no translation hop. Coordination is by filename: the task prompt should
+        // name the expected output files (concurrent subagents must use distinct
+        // names to avoid clobbering — the accepted trade-off for a flat workspace).
+        const runtimeContext = runtimeContextSchema.parse({
+          taskId: context.taskId,
+          userId: context.userId,
+          sandbox: context.sandbox,
+          workspace: context.workspace,
+          timezone: context.timezone,
         });
 
         const startedAt = Date.now();
         let status: "completed" | "error" | "aborted" = "completed";
 
         try {
-          // Run the subagent loop with compaction enabled — context-window OOM
-          // protection is mandatory for long ReAct loops (browser subagent etc.).
-          //
-          // GC discipline: destructure ONLY agentStream out of the return value.
-          // `stepUsages` is intentionally NOT bound to a local — it goes unreachable
-          // the moment agentLoop resolves. Subagent has no cross-turn state to persist.
           const { agentStream } = await runAgentLoop({
-            context: subContext,
+            context: runtimeContext,
             config: {
-              modelId: def.modelId,
+              model: def.model,
               maxSteps: def.maxSteps,
               toolKeys: def.toolKeys,
               stopConditions: def.stopConditions,
-              contextWindow: def.contextWindow,
               compactionModel: def.compactionModel,
-              compactionFallbackModelId: def.compactionFallbackModelId,
             },
-            logger: noopLogger,
             input: {
               kind: "subagent",
               messages: [buildKickoffMessage({ id: toolCallId, text: prompt })],
               extraInstructions: def.instructions,
             },
             control: { abortSignal },
+            // Subagent tool-build services (construction-time) — browser/kanban captured at parent
+            // construction; passed here instead of riding the child runtime context.
+            toolServices: { browserBridge, kanbanService },
           });
 
-          // Forward each UIMessageChunk to the client so the UI can render live progress
-          const uiStream = toUIMessageStream({ stream: agentStream.stream });
-          // `toUIMessageStream` returns a ReadableStream that IS async-iterable at runtime (Node 22+);
-          // the cast only bridges the DOM-lib `ReadableStream` type, which omits `Symbol.asyncIterator`.
-          for await (const part of uiStream as unknown as AsyncIterable<UIMessageChunk>) {
-            ctx.writeTransient(DataPartEvent.TOOL_STREAM, {
-              toolCallId,
-              chunk: { kind: "agent", type: "step", data: part },
-            });
-          }
+          // Forward each UIMessageChunk to the client so the UI can render live progress. These go
+          // out via writeTransient (plane B), which does NOT reset the parent's chunkMs timer — a
+          // subagent step silently running a long tool emits no parent-stream chunk, so without the
+          // heartbeat below the parent's chunkMs (120s) would abort mid-subagent. Run consumption as a
+          // promise so plane-A heartbeats can fire alongside. See the ai-sdk/stream-timeouts doc.
+          const consume = (async () => {
+            const uiStream = toUIMessageStream({ stream: agentStream.stream });
+            // `toUIMessageStream` returns a ReadableStream that IS async-iterable at runtime (Node 22+);
+            // the cast only bridges the DOM-lib `ReadableStream` type, which omits `Symbol.asyncIterator`.
+            for await (const part of uiStream as unknown as AsyncIterable<UIMessageChunk>) {
+              context.writeTransient(DataPartEvent.TOOL_STREAM, {
+                toolCallId,
+                chunk: { kind: "agent", type: "step", data: part },
+              });
+            }
+          })();
+
+          // Plane-A heartbeat: empty snapshots re-arm chunkMs while the subagent streams. Discarded
+          // from model context (only the final yield below reaches the parent) → payload is throwaway.
+          yield* emitHeartbeatsUntil(consume, () => ({ summary: "", artifacts: [], status: "completed", steps: 0 }));
+          await consume; // rethrows if stream consumption failed → outer catch
 
           // Collect results + usage after stream completes
           const fallbackText = await agentStream.text;
@@ -282,7 +264,7 @@ export const taskServerConfig: ServerToolConfig<typeof taskInputSchema, TaskOutp
             status = "aborted";
           }
 
-          ctx.subagentExecutions.push({
+          context.subagentRecords.push({
             def,
             toolCallId,
             description,
@@ -297,28 +279,23 @@ export const taskServerConfig: ServerToolConfig<typeof taskInputSchema, TaskOutp
           // so under normal completion the last invocation will be there.
           const { summary: completeSummary, output: completeOutput } = extractCompleteCall(steps);
 
-          // Translate artifact / skipped paths from subagent (chrooted) view
-          // back to parent workspace absolute paths.
-          const artifacts: Artifact[] = (completeOutput?.artifacts ?? []).map((a) => ({
-            ...a,
-            path: translateToReal(a.path),
-          }));
-          const skipped: SkippedPath[] | undefined = completeOutput?.skipped?.map((s) => ({
-            ...s,
-            path: translateToReal(s.path),
-          }));
+          // Shared workspace — the subagent already wrote to real paths, so the
+          // complete tool's artifact / skipped paths need no translation.
+          const artifacts: Artifact[] = completeOutput?.artifacts ?? [];
+          const skipped: SkippedPath[] | undefined = completeOutput?.skipped;
 
-          return {
+          yield {
             summary: completeSummary ?? fallbackText,
             artifacts,
             ...(skipped && skipped.length > 0 && { skipped }),
             status,
             steps: steps.length,
           };
+          return;
         } catch (error) {
           status = abortSignal?.aborted ? "aborted" : "error";
 
-          ctx.subagentExecutions.push({
+          context.subagentRecords.push({
             def,
             toolCallId,
             description,
@@ -334,13 +311,13 @@ export const taskServerConfig: ServerToolConfig<typeof taskInputSchema, TaskOutp
       },
     });
 
-    return { [taskBaseConfig.name]: t };
+    return { [taskBaseConfig.name]: taskTool };
   },
 
   // Task output is mostly metadata + path pointers, but the artifacts list
   // can grow. Compaction keeps only path + role-essential fields so the
   // parent agent can still re-read files on demand.
-  compact: (_toolName, _input, output) => ({
+  compact: ({ output }) => ({
     output: {
       summary: output.summary,
       status: output.status,

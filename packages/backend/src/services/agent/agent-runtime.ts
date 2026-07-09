@@ -12,8 +12,8 @@ import {
   type TaskApprovalMode,
 } from "@zapvol/common";
 
-import { stopOnComplete } from "../../agent";
-import type { AgentRunConfig, ReasoningEffort, SubagentDefinition } from "../../agent";
+import { loadoutStopConditions, stopOnComplete } from "../../agent";
+import type { ReasoningEffort, RuntimeConfig, SubagentDefinition } from "../../agent";
 import { DEFAULT_COMPACTION_CONTEXT_WINDOW } from "../../agent/compaction/config";
 import { BUILT_IN_SUBAGENT_TYPES, createBuiltInSubagents, internalOnlyToolsForMainAgent } from "../../agent/subagents";
 import type { McpToolProvider } from "../../infra/mcp-tool-provider";
@@ -51,7 +51,7 @@ function pickCompactionModelId(tierCfg: {
  * the window is DB-truthful. {@link DEFAULT_COMPACTION_CONTEXT_WINDOW} is the last-resort
  * floor only when a tier has no compaction model configured at all.
  *
- * Used for PLATFORM runs only — BYOK runs use the user's main model (see buildAgentConfig).
+ * Used for PLATFORM runs only — BYOK runs use the user's main model (see buildRuntimeConfig).
  */
 function resolveCompactionModel(tierCfg: {
   compactionModelGatewayId?: string | null;
@@ -67,13 +67,13 @@ function resolveCompactionModel(tierCfg: {
 
 const log = getLogger("agent-config-service");
 
-export function createAgentConfigService(
+export function createAgentRuntimeService(
   modelService: ModelService,
   agentService: AgentService,
   mcpToolProvider: McpToolProvider,
 ) {
   return {
-    async buildAgentConfig(
+    async buildRuntimeConfig(
       userId: string,
       tier: ModelTier,
       modelSlug?: string,
@@ -81,7 +81,7 @@ export function createAgentConfigService(
       approvalMode?: TaskApprovalMode | null,
       compactionEngine?: CompactionEngineKind | null,
       reasoning?: ReasoningEffort | null,
-    ): Promise<AgentRunConfig> {
+    ): Promise<RuntimeConfig> {
       const tierCfg = await modelService.getTierConfig(tier);
 
       const slug = modelSlug ?? tierCfg.defaultModelSlug;
@@ -100,7 +100,7 @@ export function createAgentConfigService(
         : resolveCompactionModel(tierCfg);
       // Single-entry map (main provider → main key) — the only key compaction can need,
       // since BYOK compaction IS the main model. Undefined for platform → gateway.
-      const compactionUserKeys =
+      const compactionProviderKeys =
         useByokCompaction && resolved.providerKey
           ? { [resolved.gatewayModelId.split("/")[0]]: resolved.providerKey }
           : undefined;
@@ -143,16 +143,15 @@ export function createAgentConfigService(
       });
 
       return {
-        modelId: resolved.gatewayModelId,
-        contextWindow: resolved.contextWindow,
+        model: { id: resolved.gatewayModelId, slug: resolved.slug, contextWindow: resolved.contextWindow },
         maxSteps: tierCfg.maxSteps,
         toolKeys: mainToolKeys,
-        stopConditions: [stopOnComplete(), isStepCount(tierCfg.maxSteps)],
+        stopConditions: [stopOnComplete(), ...loadoutStopConditions(mainToolKeys), isStepCount(tierCfg.maxSteps)],
         compactionModel,
-        compactionUserKeys,
+        compactionProviderKeys,
         compactionEngine: resolvedCompactionEngine,
         // 思考模式:per-message。调用方从本轮用户消息 metadata.reasoning 读入并传进来;
-        // 缺省(null / 未开启)→ "none"(见 AgentRunConfig.reasoning)。
+        // 缺省(null / 未开启)→ "none"(见 RuntimeConfig.reasoning)。
         reasoning: reasoning ?? "none",
         providerKey: resolved.providerKey,
       };
@@ -203,10 +202,9 @@ export function createAgentConfigService(
           return {
             type: a.slug,
             description: a.description ?? a.name,
-            modelId: resolved.gatewayModelId,
-            contextWindow: resolved.contextWindow,
+            model: { id: resolved.gatewayModelId, slug: resolved.slug, contextWindow: resolved.contextWindow },
             maxSteps: agentMaxSteps,
-            stopConditions: [stopOnComplete(), isStepCount(agentMaxSteps)],
+            stopConditions: [stopOnComplete(), ...loadoutStopConditions(toolKeys), isStepCount(agentMaxSteps)],
             toolKeys,
             compactionModel,
             instructions: a.instructions ?? undefined,
@@ -227,4 +225,4 @@ export function createAgentConfigService(
   };
 }
 
-export type AgentConfigService = ReturnType<typeof createAgentConfigService>;
+export type AgentRuntimeService = ReturnType<typeof createAgentRuntimeService>;

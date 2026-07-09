@@ -15,7 +15,7 @@
  * extract chain). Exposing such tools to the main agent forces the main
  * context to host the inner loop, which scales quadratically with the main
  * conversation length. Wrapping them in a subagent keeps the main context
- * clean and lets the inner loop run in an isolated ZapvolContext.
+ * clean and lets the inner loop run in an isolated RuntimeContext.
  */
 
 import type { ModelRef } from "@zapvol/common";

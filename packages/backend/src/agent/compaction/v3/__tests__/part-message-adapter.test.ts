@@ -1,7 +1,7 @@
 /**
  * L1 — reconstruct / project round-trip + address/turnId stamping.
  *
- * The gate: `project(reconstructFromModelMessages(m))` must preserve m's provider structure
+ * The gate: `project(toPartMessages({ kind: "model", messages: m }))` must preserve m's provider structure
  * (role blocks, tool-call/result pairing, reasoning signature, order). This is the invariant the
  * whole v3 "one operation, two sources" design rests on. Also checks that reconstruct stamps the
  * right content addresses and that the UI source derives per-turn turnIds.
@@ -10,9 +10,9 @@
 import type { ModelMessage } from "ai";
 import { describe, expect, it } from "vitest";
 
-import type { ZapvolUIMessage } from "@zapvol/common";
+import type { AppUIMessage } from "@zapvol/common";
 
-import { projectToModelMessages, reconstructFromModelMessages, reconstructFromUIMessages } from "../reconstruct";
+import { project, toPartMessages } from "../part-message";
 
 /** Order-preserving structural skeleton of a ModelMessage[] (ignores message ids — none exist). */
 function skeleton(messages: ModelMessage[]): string[] {
@@ -48,7 +48,7 @@ function skeleton(messages: ModelMessage[]): string[] {
 }
 
 async function modelRoundTrip(m: ModelMessage[]): Promise<ModelMessage[]> {
-  return projectToModelMessages(reconstructFromModelMessages(m));
+  return project(toPartMessages({ kind: "model", messages: m }));
 }
 
 describe("L1 reconstruct/project — ModelMessage round-trip preserves provider structure", () => {
@@ -137,7 +137,7 @@ describe("L1 reconstruct — address stamping", () => {
         content: [{ type: "tool-result", toolCallId: "tc_9", toolName: "s", output: { type: "json", value: 1 } }],
       },
     ] as unknown as ModelMessage[];
-    const parts = reconstructFromModelMessages(m);
+    const parts = toPartMessages({ kind: "model", messages: m });
     const schemes = parts.map((p) => p.address.by);
     expect(schemes).toContain("tool");
     expect(schemes).toContain("content");
@@ -150,13 +150,13 @@ describe("L1 reconstruct — address stamping", () => {
       { role: "user", content: "hi" },
       { role: "assistant", content: "yo" },
     ] as ModelMessage[];
-    const parts = reconstructFromModelMessages(m);
+    const parts = toPartMessages({ kind: "model", messages: m });
     expect(parts.every((p) => p.turnId === null)).toBe(true);
   });
 });
 
-describe("L1 reconstruct — coupled stamping (signed-reasoning turns)", () => {
-  it("marks a tool part coupled when its assistant message has a signed reasoning block", () => {
+describe("L1 reconstruct — pinned stamping (signed-reasoning turns)", () => {
+  it("marks a tool part pinned when its assistant message has a signed reasoning block", () => {
     const m = [
       { role: "user", content: "compute" },
       {
@@ -171,11 +171,11 @@ describe("L1 reconstruct — coupled stamping (signed-reasoning turns)", () => {
         content: [{ type: "tool-result", toolCallId: "tc_1", toolName: "calc", output: { type: "json", value: 4 } }],
       },
     ] as unknown as ModelMessage[];
-    const parts = reconstructFromModelMessages(m);
-    expect(parts.find((p) => p.address.by === "tool")?.coupled).toBe(true);
+    const parts = toPartMessages({ kind: "model", messages: m });
+    expect(parts.find((p) => p.address.by === "tool")?.pinned).toBe(true);
   });
 
-  it("does NOT mark coupled when the assistant message has no signed reasoning", () => {
+  it("does NOT mark pinned when the assistant message has no signed reasoning", () => {
     const m = [
       { role: "user", content: "compute" },
       { role: "assistant", content: [{ type: "tool-call", toolCallId: "tc_1", toolName: "calc", input: { n: 2 } }] },
@@ -184,8 +184,8 @@ describe("L1 reconstruct — coupled stamping (signed-reasoning turns)", () => {
         content: [{ type: "tool-result", toolCallId: "tc_1", toolName: "calc", output: { type: "json", value: 4 } }],
       },
     ] as unknown as ModelMessage[];
-    const parts = reconstructFromModelMessages(m);
-    expect(parts.find((p) => p.address.by === "tool")?.coupled).toBeUndefined();
+    const parts = toPartMessages({ kind: "model", messages: m });
+    expect(parts.find((p) => p.address.by === "tool")?.pinned).toBeUndefined();
   });
 });
 
@@ -195,8 +195,8 @@ describe("L1 reconstruct — turnId from UI source", () => {
       { id: "u1", role: "user", parts: [{ type: "text", text: "q1" }] },
       { id: "a1", role: "assistant", parts: [{ type: "text", text: "ans1" }] },
       { id: "u2", role: "user", parts: [{ type: "text", text: "q2 in flight" }] },
-    ] as unknown as ZapvolUIMessage[];
-    const parts = reconstructFromUIMessages(ui);
+    ] as unknown as AppUIMessage[];
+    const parts = toPartMessages({ kind: "ui", messages: ui });
     const byText = (t: string) => parts.find((p) => (p.part as { text?: string }).text === t);
     expect(byText("q1")?.turnId).toBe("a1"); // user answered by a1
     expect(byText("ans1")?.turnId).toBe("a1"); // assistant = own id

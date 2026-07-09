@@ -3,7 +3,7 @@
  *
  * Role, policies, system behavior, principles, workflow, output standards.
  * This is the static foundation; dynamic sections (memory, tools, environment)
- * are assembled by the prompt-builder.
+ * are assembled by the instructions-builder.
  */
 export const MAIN_INSTRUCTIONS = `# Zapvol
 

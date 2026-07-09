@@ -9,6 +9,7 @@ import { spawn } from "child_process";
 import fs from "fs";
 import fsp from "fs/promises";
 import path from "path";
+import { StringDecoder } from "string_decoder";
 
 import type {
   EditFileOptions,
@@ -30,7 +31,7 @@ import type {
 
 import { getLogger } from "../../../logger";
 import type { ISandbox, SandboxSummary, SandboxType } from "../interfaces";
-import { getNodeSkillsDir, getNodeWorkspace } from "../sandbox-utils";
+import { getNodeWorkspace } from "../sandbox-utils";
 
 const log = getLogger("node-sandbox");
 
@@ -81,9 +82,6 @@ export class NodeSandbox implements ISandbox {
   get workspace(): string {
     return this.workspacePath;
   }
-  get skillsDir(): string | undefined {
-    return getNodeSkillsDir() || undefined;
-  }
 
   get summary(): SandboxSummary {
     return {
@@ -117,8 +115,6 @@ export class NodeSandbox implements ISandbox {
     const normalized = path.normalize(absolute);
 
     if (isUnderRoot(normalized, this.workspacePath)) return normalized;
-    const skillsDir = this.skillsDir;
-    if (skillsDir && isUnderRoot(normalized, path.normalize(skillsDir))) return normalized;
 
     return this.workspacePath;
   }
@@ -391,33 +387,6 @@ export class NodeSandbox implements ISandbox {
   }
 
   // ============================================================================
-  // Code execution (shell fallback only — Jupyter not supported in local Node)
-  // ============================================================================
-
-  async runCode(options: {
-    code: string;
-    language?: string;
-    signal?: AbortSignal;
-    onStdout?: (line: string) => void;
-    onStderr?: (line: string) => void;
-    onArtifact?: (artifact: unknown) => void;
-  }): Promise<{ exitCode: number; output: string; artifacts: unknown[]; hasError: boolean }> {
-    const result = await this.execute({
-      command: `python -c ${JSON.stringify(options.code)}`,
-      timeout: 30,
-      signal: options.signal,
-      onStdout: options.onStdout,
-      onStderr: options.onStderr,
-    });
-    return {
-      exitCode: result.exitCode,
-      output: result.result,
-      artifacts: [],
-      hasError: result.exitCode !== 0,
-    };
-  }
-
-  // ============================================================================
   // Internal
   // ============================================================================
 
@@ -439,11 +408,24 @@ export class NodeSandbox implements ISandbox {
         reject(new DOMException("Aborted", "AbortError"));
         return;
       }
-      const child = spawn(cmd, args, { cwd: opts.cwd, env: process.env, signal: opts.signal });
+      const child = spawn(cmd, args, {
+        cwd: opts.cwd,
+        // 强制子进程 stdio 走 UTF-8,让中文 / 非 ASCII 输出正确回传。Windows 上 Python 对
+        // 管道 stdout 默认用 locale ANSI 码页(如 cp936/GBK)编码,而下面按 UTF-8 解码 —— 不设
+        // 这两个变量,GBK 字节被当 UTF-8 解就塌成 U+FFFD(`�`)。PYTHONUTF8=1(PEP 540)让
+        // CPython 3.7+ 无视 locale 恒用 UTF-8;PYTHONIOENCODING=utf-8 兜底更老的解释器。
+        // Linux/macOS 本就 UTF-8,设了是 no-op、无副作用。pwsh 7 对未捕获的原生 stdout 原样透传字节。
+        env: { ...process.env, PYTHONUTF8: "1", PYTHONIOENCODING: "utf-8" },
+        signal: opts.signal,
+      });
       let stdout = "";
       let stderr = "";
       let stdoutBuf = "";
       let stderrBuf = "";
+      // 跨 chunk 边界解 UTF-8:一个多字节字符若正好被劈到相邻两个 `data` 事件里,
+      // 逐 chunk 的 `String(data)` 会把它各解成 U+FFFD。StringDecoder 缓冲住半个字符,下个 chunk 再拼。
+      const stdoutDecoder = new StringDecoder("utf8");
+      const stderrDecoder = new StringDecoder("utf8");
 
       const flush = (buf: string, cb?: (line: string) => void): string => {
         const lines = buf.split("\n");
@@ -452,13 +434,15 @@ export class NodeSandbox implements ISandbox {
         return last;
       };
 
-      child.stdout?.on("data", (data) => {
-        const str = String(data);
+      child.stdout?.on("data", (data: Buffer) => {
+        const str = stdoutDecoder.write(data);
+        if (!str) return; // chunk 结束在半个字符处 —— 已缓冲,等下个 chunk
         stdout += str;
         stdoutBuf = flush(stdoutBuf + str, opts.onStdout);
       });
-      child.stderr?.on("data", (data) => {
-        const str = String(data);
+      child.stderr?.on("data", (data: Buffer) => {
+        const str = stderrDecoder.write(data);
+        if (!str) return;
         stderr += str;
         stderrBuf = flush(stderrBuf + str, opts.onStderr);
       });
@@ -474,6 +458,17 @@ export class NodeSandbox implements ISandbox {
 
       child.on("close", (code) => {
         if (timer) clearTimeout(timer);
+        // 排空 decoder 里残留的字节(流尾恰好停在半个字符时)。
+        const stdoutTail = stdoutDecoder.end();
+        if (stdoutTail) {
+          stdout += stdoutTail;
+          stdoutBuf = flush(stdoutBuf + stdoutTail, opts.onStdout);
+        }
+        const stderrTail = stderrDecoder.end();
+        if (stderrTail) {
+          stderr += stderrTail;
+          stderrBuf = flush(stderrBuf + stderrTail, opts.onStderr);
+        }
         if (stdoutBuf && opts.onStdout) opts.onStdout(stdoutBuf);
         if (stderrBuf && opts.onStderr) opts.onStderr(stderrBuf);
         resolve({

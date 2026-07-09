@@ -10,7 +10,7 @@
  *   - Single deliverable returned via `complete` (the stop tool)
  *
  * Static foundation; dynamic sections (memory, tools, environment) are
- * assembled by the prompt-builder, same as the main agent.
+ * assembled by the instructions-builder, same as the main agent.
  */
 export const TASK_INSTRUCTIONS = `# Zapvol Subagent
 

@@ -28,8 +28,8 @@ import {
   TOOL_NAME_WRITE_FILE,
 } from "@zapvol/common/ai/constants";
 
-import { buildCompactSystemPrompt, llmCompactOutput } from "./tool-compact-helpers";
-import type { CompactContext, CompactHint, CompactResult } from "./types";
+import { buildCompactSystemPrompt } from "./tool-compact-helpers";
+import type { ToolCompactLlm, ToolCompactParams, ToolCompactResult } from "./types";
 
 // ============================================================================
 // read_file —— content 字段 → LLM 摘要 markdown（shape 不变）
@@ -78,13 +78,11 @@ const READ_FILE_EXTRACTION = `  - purpose: one-sentence role of this file in the
 async function compactReadFile(
   input: Record<string, unknown>,
   output: Record<string, unknown>,
-  hint: CompactHint,
-  ctx: CompactContext,
-): Promise<CompactResult | undefined> {
+  llm: ToolCompactLlm,
+): Promise<ToolCompactResult | undefined> {
   const systemPrompt = buildCompactSystemPrompt({
     toolPurpose: "compress a read_file tool result — summarize the file content.",
     extractionGoal: READ_FILE_EXTRACTION,
-    level: hint.level,
   });
   const userContent = [
     `## Path: ${input.path}`,
@@ -94,14 +92,14 @@ async function compactReadFile(
     typeof output.content === "string" ? output.content : JSON.stringify(output.content),
   ].join("\n");
 
-  const llm = await llmCompactOutput({ ctx, schema: readFileSummarySchema, systemPrompt, userContent });
+  const summary = await llm({ schema: readFileSummarySchema, instructions: systemPrompt, prompt: userContent });
 
   // Shape 保留：所有字段照抄原 output，只把 content 换成摘要（或失败 marker）
-  const summaryContent = llm
-    ? renderReadFileSummary(llm, output)
+  const summaryContent = summary
+    ? renderReadFileSummary(summary, output)
     : `[File content compacted — LLM unavailable. Original: ${output.totalLines ?? "?"} lines, ${output.size ?? "?"} bytes. See offload path to re-read.]`;
 
-  return { output: { ...output, content: summaryContent } };
+  return { output: { ...output, content: summaryContent }, method: "llm" };
 }
 
 // ============================================================================
@@ -141,28 +139,26 @@ const WRITE_FILE_EXTRACTION = `  - intent: one sentence summarizing what was wri
 async function compactWriteFile(
   input: Record<string, unknown>,
   output: Record<string, unknown>,
-  hint: CompactHint,
-  ctx: CompactContext,
-): Promise<CompactResult | undefined> {
+  llm: ToolCompactLlm,
+): Promise<ToolCompactResult | undefined> {
   const content = typeof input.content === "string" ? input.content : "";
 
   const systemPrompt = buildCompactSystemPrompt({
     toolPurpose: "compress a write_file tool call — summarize what was written.",
     extractionGoal: WRITE_FILE_EXTRACTION,
-    level: hint.level,
   });
   const userContent = [`## Path: ${input.path}`, `## Bytes: ${output.bytesWritten}`, ``, `## Content`, content].join(
     "\n",
   );
 
-  const llm = await llmCompactOutput({ ctx, schema: writeFileSummarySchema, systemPrompt, userContent });
+  const summary = await llm({ schema: writeFileSummarySchema, instructions: systemPrompt, prompt: userContent });
 
-  const summaryContent = llm
-    ? renderWriteFileSummary(llm, content.length)
+  const summaryContent = summary
+    ? renderWriteFileSummary(summary, content.length)
     : `[Write content compacted — LLM unavailable. Original: ${content.length} chars. See offload path.]`;
 
   // Shape 保留：input.content 替换为摘要；output 不动（本来就小）
-  return { input: { ...input, content: summaryContent } };
+  return { input: { ...input, content: summaryContent }, method: "llm" };
 }
 
 // ============================================================================
@@ -201,16 +197,14 @@ const EDIT_FILE_EXTRACTION = `  - editIntent: one sentence summarizing the *sema
 async function compactEditFile(
   input: Record<string, unknown>,
   output: Record<string, unknown>,
-  hint: CompactHint,
-  ctx: CompactContext,
-): Promise<CompactResult | undefined> {
+  llm: ToolCompactLlm,
+): Promise<ToolCompactResult | undefined> {
   const oldStr = typeof input.old_string === "string" ? input.old_string : "";
   const newStr = typeof input.new_string === "string" ? input.new_string : "";
 
   const systemPrompt = buildCompactSystemPrompt({
     toolPurpose: "compress an edit_file tool call — summarize the semantic change.",
     extractionGoal: EDIT_FILE_EXTRACTION,
-    level: hint.level,
   });
   const userContent = [
     `## Path: ${input.path}`,
@@ -225,10 +219,10 @@ async function compactEditFile(
     typeof output.diff === "string" ? output.diff : JSON.stringify(output.diff),
   ].join("\n");
 
-  const llm = await llmCompactOutput({ ctx, schema: editFileSummarySchema, systemPrompt, userContent });
+  const summary = await llm({ schema: editFileSummarySchema, instructions: systemPrompt, prompt: userContent });
 
-  const summaryDiff = llm
-    ? renderEditFileSummary(llm, output)
+  const summaryDiff = summary
+    ? renderEditFileSummary(summary, output)
     : `[Edit compacted — LLM unavailable. operationsApplied=${output.operationsApplied ?? "?"}, linesChanged=${output.linesChanged ?? "?"}.]`;
 
   // Shape 保留：
@@ -242,6 +236,7 @@ async function compactEditFile(
       new_string: `[${newStr.length} chars]`,
     },
     output: { ...output, diff: summaryDiff },
+    method: "llm",
   };
 }
 
@@ -254,7 +249,7 @@ async function compactEditFile(
 //   - 列表项是精确 path / 行号，不是自由文本——LLM 复述只会损失精度
 //   - 结构化截断已经保留了 totalMatches / totalCount 总数，agent 知道"还有多少没显示"
 
-function compactGrep(_input: Record<string, unknown>, output: Record<string, unknown>): CompactResult {
+function compactGrep(_input: Record<string, unknown>, output: Record<string, unknown>): ToolCompactResult {
   const matches = output.matches as unknown[] | undefined;
   const files = output.files as string[] | undefined;
   const counts = output.counts as unknown[] | undefined;
@@ -268,14 +263,14 @@ function compactGrep(_input: Record<string, unknown>, output: Record<string, unk
   };
 }
 
-function compactGlob(_input: Record<string, unknown>, output: Record<string, unknown>): CompactResult {
+function compactGlob(_input: Record<string, unknown>, output: Record<string, unknown>): ToolCompactResult {
   const matches = output.matches as unknown[] | undefined;
   return {
     output: { ...output, ...(matches && { matches: matches.slice(0, 10) }) },
   };
 }
 
-function compactLs(_input: Record<string, unknown>, output: Record<string, unknown>): CompactResult {
+function compactLs(_input: Record<string, unknown>, output: Record<string, unknown>): ToolCompactResult {
   const entries = output.entries as unknown[] | undefined;
   return {
     output: { ...output, ...(entries && { entries: entries.slice(0, 10) }) },
@@ -286,20 +281,19 @@ function compactLs(_input: Record<string, unknown>, output: Record<string, unkno
 // Dispatcher
 // ============================================================================
 
-export async function compactFilesystemOutput(
-  toolName: string,
-  input: Record<string, unknown>,
-  output: Record<string, unknown>,
-  hint: CompactHint,
-  ctx: CompactContext,
-): Promise<CompactResult | undefined> {
+export async function compactFilesystemOutput({
+  toolName,
+  input,
+  output,
+  llm,
+}: ToolCompactParams): Promise<ToolCompactResult | undefined> {
   switch (toolName) {
     case TOOL_NAME_READ_FILE:
-      return compactReadFile(input, output, hint, ctx);
+      return compactReadFile(input, output, llm);
     case TOOL_NAME_WRITE_FILE:
-      return compactWriteFile(input, output, hint, ctx);
+      return compactWriteFile(input, output, llm);
     case TOOL_NAME_EDIT_FILE:
-      return compactEditFile(input, output, hint, ctx);
+      return compactEditFile(input, output, llm);
     case TOOL_NAME_GREP:
       return compactGrep(input, output);
     case TOOL_NAME_GLOB:

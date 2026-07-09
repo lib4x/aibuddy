@@ -2,7 +2,7 @@
  * Memory prompt templates — behavioral instructions and system prompt partials.
  *
  * Two injection points:
- * 1. MEMORY_PARTIAL — injected into system prompt via promptBuilder when MEMORY.md index exists
+ * 1. MEMORY_PARTIAL — injected into system prompt via instructionsBuilder when MEMORY.md index exists
  * 2. MEMORY_TOOL_INSTRUCTIONS — injected into tool instructions via memory.tool.ts prompt()
  */
 

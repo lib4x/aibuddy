@@ -1,3 +1,4 @@
+;
 /**
  * Kanban tool group — server config.
  *
@@ -8,29 +9,21 @@
  *   - kanban_update_card   — patch card fields
  *   - kanban_move_card     — change column / position
  *
- * Capability gate: requires `context.toolDeps.kanbanService`. When absent, prompt
+ * Capability gate: requires the injected `deps.kanbanService`. When absent, prompt
  * returns "" and createTools returns {} — the model sees neither prompt
  * guidance nor callable tools.
  */
 
-import { tool, zodSchema } from "ai";
+import { tool, zodSchema, type ToolSet } from "ai";
 
-import {
-  createKanbanCardInputSchema,
-  getKanbanBoardInputSchema,
-  listKanbanBoardsInputSchema,
-  moveKanbanCardInputSchema,
-  TOOL_NAME_KANBAN,
-  TOOL_NAME_KANBAN_CREATE_CARD,
-  TOOL_NAME_KANBAN_GET_BOARD,
-  TOOL_NAME_KANBAN_LIST_BOARDS,
-  TOOL_NAME_KANBAN_MOVE_CARD,
-  TOOL_NAME_KANBAN_UPDATE_CARD,
-  updateKanbanCardInputSchema,
-} from "@zapvol/common";
 
-import type { ZapvolContext } from "../context";
-import type { ServerToolConfig } from "./types";
+
+import { createKanbanCardInputSchema, getKanbanBoardInputSchema, listKanbanBoardsInputSchema, moveKanbanCardInputSchema, TOOL_NAME_KANBAN, TOOL_NAME_KANBAN_CREATE_CARD, TOOL_NAME_KANBAN_GET_BOARD, TOOL_NAME_KANBAN_LIST_BOARDS, TOOL_NAME_KANBAN_MOVE_CARD, TOOL_NAME_KANBAN_UPDATE_CARD, updateKanbanCardInputSchema } from "@zapvol/common";
+
+
+
+import type { ServerToolConfig, ToolBuildDeps } from "./types";
+
 
 const KANBAN_TOOL_INSTRUCTIONS = `### Kanban — \`kanban_*\` (5 tools)
 
@@ -78,15 +71,15 @@ just execute.
 export const kanbanServerConfig: ServerToolConfig = {
   name: TOOL_NAME_KANBAN,
 
-  prompt: async (context: ZapvolContext) => {
-    if (!context.toolDeps.kanbanService) return "";
+  instructions: async (deps: ToolBuildDeps) => {
+    if (!deps.kanbanService) return "";
     return KANBAN_TOOL_INSTRUCTIONS;
   },
 
-  createTools: async (context: ZapvolContext) => {
-    const svc = context.toolDeps.kanbanService;
+  createTools: async (deps: ToolBuildDeps): Promise<ToolSet> => {
+    const svc = deps.kanbanService;
     if (!svc) return {};
-    const userId = context.userId;
+    const userId = deps.userId ?? "";
 
     const listBoards = tool({
       description:
@@ -103,8 +96,7 @@ export const kanbanServerConfig: ServerToolConfig = {
         "Get a board's full state — schema (fields, columnFieldKey) plus all cards with their values and positions. Read the schema before mutating cards so you know which field keys and option values are valid.",
       inputSchema: zodSchema(getKanbanBoardInputSchema),
       execute: async ({ board_id }) => {
-        const detail = await svc.getBoardDetail(userId, board_id);
-        return detail;
+        return await svc.getBoardDetail(userId, board_id);
       },
     });
 
@@ -165,7 +157,7 @@ export const kanbanServerConfig: ServerToolConfig = {
    * dominate the compaction budget. Mutating tools' outputs (single card)
    * are small enough to keep verbatim.
    */
-  compact: (toolName, _input, output) => {
+  compact: ({ toolName, output }) => {
     const o = output as Record<string, unknown>;
     if (toolName === TOOL_NAME_KANBAN_GET_BOARD && "board" in o && "cards" in o) {
       const cards = (o.cards as Array<{ id: string; title: string; values: Record<string, unknown> }>) ?? [];

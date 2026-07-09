@@ -14,7 +14,7 @@
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { ZapvolMessage } from "@zapvol/common";
+import type { AppMessage } from "@zapvol/common";
 
 import { aiGenerateText } from "../../../ai";
 import type { CompactionDeps, Turn } from "../../types";
@@ -26,11 +26,11 @@ const mockedGenerate = vi.mocked(aiGenerateText);
 
 // ───────────────────────── helpers ─────────────────────────
 
-function userMsg(id: string, text: string): ZapvolMessage {
-  return { id, role: "user", parts: [{ type: "text", text }] } as unknown as ZapvolMessage;
+function userMsg(id: string, text: string): AppMessage {
+  return { id, role: "user", parts: [{ type: "text", text }] } as unknown as AppMessage;
 }
-function asstMsg(id: string, text = "reply"): ZapvolMessage {
-  return { id, role: "assistant", parts: [{ type: "text", text }] } as unknown as ZapvolMessage;
+function asstMsg(id: string, text = "reply"): AppMessage {
+  return { id, role: "assistant", parts: [{ type: "text", text }] } as unknown as AppMessage;
 }
 function turn(userText: string, asstText = "reply"): Turn {
   return {
@@ -47,15 +47,6 @@ function makeDeps(over: Partial<CompactionDeps> = {}): CompactionDeps {
     createModel: () => ({}) as never,
     contextWindow: 100_000,
     compactionModel: { id: "primary-model", contextWindow: 200_000 },
-    logger: {
-      debug() {},
-      info() {},
-      warn() {},
-      error() {},
-      child() {
-        return this;
-      },
-    },
     ...over,
   } as CompactionDeps;
 }

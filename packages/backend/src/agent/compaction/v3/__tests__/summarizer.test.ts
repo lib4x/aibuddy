@@ -7,8 +7,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { CompactionDeps } from "../../types";
-import { TASK_CONTEXT_HEADER } from "../levers";
 import type { PartMessage, UIPart } from "../part-message";
+import { TASK_CONTEXT_HEADER } from "../reducers";
 import { createSummarizer } from "../summarizer";
 
 // agent/ai — the summarizer's "../../ai" resolves here; this path resolves to the same module.
@@ -36,22 +36,13 @@ function createDeps(overrides: Partial<CompactionDeps> = {}): CompactionDeps {
     createModel: () => ({}) as never,
     contextWindow: 200_000,
     compactionModel: { id: "primary-model", contextWindow: 200_000 },
-    logger: {
-      debug() {},
-      info() {},
-      warn() {},
-      error() {},
-      child() {
-        return this;
-      },
-    },
     ...overrides,
   } as CompactionDeps;
 }
 
 beforeEach(() => aiGenerateText.mockReset());
 
-describe("v3 summarizer (advanceSummary floor)", () => {
+describe("v3 summarizer (summarize floor)", () => {
   it("does not resolve the model at construction (lazy)", () => {
     const createModel = vi.fn(() => ({}) as never);
     createSummarizer(createDeps({ createModel }));

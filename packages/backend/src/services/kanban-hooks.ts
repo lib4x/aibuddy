@@ -1,7 +1,9 @@
-import type { KanbanBoard, KanbanCard, ZapvolMessage } from "@zapvol/common";
+import type { KanbanBoard, KanbanCard, AppMessage } from "@zapvol/common";
 
-import type { Logger } from "../logger";
+import { getLogger } from "../logger";
 import type { TaskService } from "./task-service";
+
+const log = getLogger("kanban-hooks");
 
 /**
  * Services available to per-vertical hook factories. Each `register{Vertical}Hooks`
@@ -13,7 +15,6 @@ import type { TaskService } from "./task-service";
  * same capability — that's the signal it's actually cross-cutting.
  */
 export interface HookDeps {
-  log: Logger;
   /** Spawning follow-up agent tasks (e.g. Sales closed_won → onboarding task). */
   taskService?: TaskService;
 }
@@ -60,7 +61,7 @@ export interface BoardHooksRegistry {
   fireCardMoved(ctx: CardMoveContext): void;
 }
 
-export function createBoardHooksRegistry(log: Logger): BoardHooksRegistry {
+export function createBoardHooksRegistry(): BoardHooksRegistry {
   const byTemplate = new Map<string, BoardHooks>();
 
   return {
@@ -98,7 +99,6 @@ export function createBoardHooksRegistry(log: Logger): BoardHooksRegistry {
 export interface SpawnAgentTaskInput {
   ctx: CardMoveContext;
   taskService: NonNullable<HookDeps["taskService"]>;
-  log: Logger;
   /** Discriminator written into the success log entry's `kind` field. */
   milestoneKind: string;
   /** Pre-built prompt — the vertical hook bakes its domain context in. */
@@ -121,14 +121,8 @@ export interface SpawnAgentTaskInput {
  * helper logs the specific failure mode (task service rejected) at error level
  * so operators have a stable signal to grep on.
  */
-export async function spawnAgentTask({
-  ctx,
-  taskService,
-  log,
-  milestoneKind,
-  prompt,
-}: SpawnAgentTaskInput): Promise<void> {
-  const message: ZapvolMessage = {
+export async function spawnAgentTask({ ctx, taskService, milestoneKind, prompt }: SpawnAgentTaskInput): Promise<void> {
+  const message: AppMessage = {
     id: crypto.randomUUID(),
     role: "user",
     parts: [{ type: "text", text: prompt }],

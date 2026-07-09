@@ -185,7 +185,7 @@ export interface TeamMemberMessage {
   /**
    * Same structure as ChatMessage.parts — text / tool-call / reasoning /
    * step-start parts. Typed as `unknown` here to keep team types decoupled
-   * from chat types; renderer casts to the chat-side ZapvolMessagePart union.
+   * from chat types; renderer casts to the chat-side AppMessagePart union.
    */
   parts: unknown[];
   stepCount: number;

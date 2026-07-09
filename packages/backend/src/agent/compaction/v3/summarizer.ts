@@ -1,58 +1,51 @@
 /**
- * The real `advanceSummary` (FLOOR) lever for v3 — mint a dense, STRUCTURED checkpoint summary of a
- * covered prefix. Deps-coupled (needs the model), so it lives here and is injected into the engine,
- * mirroring `tool-shrink`. `covered` already includes the prior summary part at its head (restore
- * collapsed it), so folding is naturally incremental — the prior checkpoint is re-emitted + this
- * increment added.
+ * v3 真正的 `summarize`(FLOOR)reducer —— 为已覆盖前缀 mint 一份稠密、**结构化**的 checkpoint summary。
+ * deps 耦合 (要模型),故放这里、注入引擎,与 `tool-shrinker` 对称。`covered` 头部已含上一代 summary part(replay 已折叠它),
+ * 故折叠天然增量 —— 重新发出上一个 checkpoint + 加上这次增量。
  *
- * Reuse over reinvention: the summary QUALITY (structured fact sections, preservation ladder,
- * temporal anchoring, redaction discipline, known-failure-mode defaults) is the hard part and the
- * project already solved it in the rolling summarize constitution (`ROLLING_SYSTEM_PROMPT`). v3
- * reuses that constitution verbatim rather than carrying a thin bespoke prompt that drifts from it.
+ * 复用而非重造:summary **质量**(结构化 fact 分节、保全阶梯、时间锚定、脱敏纪律、已知失败模式的默认处理)才是难点,
+ * 项目已在 rolling summarize 宪法(`ROLLING_SYSTEM_PROMPT`)里解决了。
+ * v3 原样复用该宪法,而非另带一份会与之漂移的单薄定制 prompt。
  *
- * Robustness mirrors the battle-tested `turn/summarize-llm.ts`:
- *   - primary → fallback model chain (uses `compactionFallbackModelId` when present);
- *   - EMPTY output is treated as a FAILURE (never silently store a blank summary that would erase
- *     the covered prefix — Hermes #11978/#11914);
- *   - on TOTAL failure it does NOT throw. The floor is the last resort before context overflow, so
- *     it must never itself fail the turn: it returns a DETERMINISTIC static fallback built locally
- *     from the covered parts (the recent user ask + the actions taken), so a floor miss degrades to
- *     a thin-but-valid checkpoint instead of blowing up preflight. The raw stays recoverable via
- *     `view_turn`.
+ * 健壮性对齐久经沙场的 `turn/summarize-llm.ts`:
+ *   - 主 → 兜底模型链(有 `compactionFallbackModelId` 时用它);
+ *   - **空**输出视为**失败**(绝不静默存下一份空 summary、把已覆盖前缀抹掉 —— Hermes #11978/#11914);
+ *   - **彻底**失败时**不抛**。floor 是上下文溢出前的最后一招,故它自己绝不能让 turn 失败:它返回一份**确定性**的、
+ *     本地从 covered parts 现搭的静态兜底(最近的用户诉求 + 已采取的动作),使 floor miss 降级为一份薄但有效的 checkpoint,
+ *     而非炸掉 preflight。裸内容仍可经 `view_turn` 恢复。
  *
- * Store-agnostic: returns `{ content, reducedTokens }`; `derive` persists the SummarySnapshot.
+ * store 无关:返回 `{ content, reducedTokens }`;由 `reduceToBudget` 持久化 SummarySnapshot。
  */
 
+import { getLogger } from "../../../logger";
 import { aiGenerateText } from "../../ai";
 import { ROLLING_SYSTEM_PROMPT, SUMMARY_BUDGET_TOKENS, SUMMARY_OVER_BUDGET_NOTE } from "../summarize-constitution";
 import type { CompactionDeps } from "../types";
 import { estimateTokens } from "../utils/messages";
 import { stringifyValue } from "../utils/text";
 import { cap, extractSummaryBlock } from "../utils/transcript";
-import type { DeriveDeps } from "./derive";
-import { TASK_CONTEXT_HEADER } from "./levers";
 import type { PartMessage } from "./part-message";
+import { TASK_CONTEXT_HEADER, type ReduceDeps } from "./reducers";
 
-/** Per-part char cap when rendering the covered prefix into the summarize prompt (bounds input). */
+/** 把 covered 前缀渲进 summarize prompt 时的 per-part 字符上限(约束输入)。 */
 const MAX_PART_CHARS = 6000;
 /**
- * Total char budget for the rendered body. ~30K tokens — safely inside the compaction model's
- * window (200K) alongside the constitution + the model's written output. Over-budget bodies keep
- * the head + tail (protect the oldest context + the most recent) and drop the middle with a note.
+ * 渲染后 body 的总字符预算。~30K tokens —— 连同宪法 + 模型写出的输出,稳稳落在压缩模型的窗口(200K)内。超预算的
+ * body 保留头 + 尾(护住最老上下文 + 最近的),中间丢弃并加注。
  */
 const MAX_BODY_CHARS = 120_000;
 
-/** Pull the textual content out of a part for the summary prompt. */
+/** 从一个 part 抽出文本内容,供 summary prompt 用。 */
 function renderPart(pm: PartMessage): string {
   const p = pm.part as { type?: string; text?: string };
   let body = p.type === "text" || p.type === "reasoning" ? (p.text ?? "") : stringifyValue(pm.part);
-  // A prior summary in `covered` was RENDERED with the `## Task Context` header (makeSummaryPart);
-  // strip it before folding so the header isn't echoed into the new summary + re-added downstream.
+  // `covered` 里若有上一代 summary,它是带 `## Task Context` 头(makeSummaryPart)**渲染**过的;折叠前剥掉它,
+  // 免得头被回显进新 summary、下游又再加一次。
   if (body.startsWith(TASK_CONTEXT_HEADER)) body = body.slice(TASK_CONTEXT_HEADER.length).trimStart();
   return cap(body, MAX_PART_CHARS);
 }
 
-/** Render covered parts as a role-prefixed transcript, bounded to `MAX_BODY_CHARS` (keep head+tail). */
+/** 把 covered parts 渲成带 role 前缀的 transcript,限到 `MAX_BODY_CHARS`(保头 + 尾)。 */
 function renderCovered(covered: PartMessage[]): string {
   const lines = covered.map((pm) => `${pm.role.toUpperCase()}: ${renderPart(pm)}`).filter((l) => l.trim().length > 0);
   const body = lines.join("\n\n");
@@ -63,22 +56,20 @@ function renderCovered(covered: PartMessage[]): string {
 }
 
 /**
- * Whether the prior checkpoint (covered[0], if it is a rendered summary) already exceeds the
- * Σ-budget — the trigger for the demotion ladder. covered[0] carries the `TASK_CONTEXT_HEADER` iff
- * restore placed a prior summary at the head; anything else means no prior summary to demote yet.
+ * 上一个 checkpoint(covered[0],若它是渲染过的 summary)是否已超 Σ-预算 —— 触发降级阶梯的条件。仅当 replay 把
+ * 上一代 summary 放在头部时,covered[0] 才带 `TASK_CONTEXT_HEADER`;其它情况说明还没有可降级的上一代 summary。
  */
 function priorSummaryOverBudget(covered: PartMessage[]): boolean {
   const head = covered[0]?.part as { type?: string; text?: string } | undefined;
   if (head?.type !== "text" || typeof head.text !== "string" || !head.text.startsWith(TASK_CONTEXT_HEADER))
     return false;
-  return covered[0].tokens > SUMMARY_BUDGET_TOKENS; // .tokens already estimated at reconstruct/restore
+  return covered[0].tokens > SUMMARY_BUDGET_TOKENS; // .tokens 已在 reconstruct/replay 时估好
 }
 
-/** Build the per-call user prompt: the temporal anchor value + the covered content + optional Σ-cap. */
+/** 搭 per-call 的 user prompt:时间锚值 + covered 内容 + 可选的 Σ-cap。 */
 function buildUserPrompt(covered: PartMessage[], nowDate: string, overBudget: boolean): string {
-  // Bounded-growth valve: once the carried summary passes budget, tell the model to DEMOTE (the same
-  // ladder the rolling engine uses) instead of only appending — else the head block, re-sent every
-  // turn, grows without bound (recursive-bloat failure mode).
+  // 有界增长阀:一旦携带的 summary 超预算,就让模型**降级**(rolling 引擎用的同一套阶梯)而非只追加 —— 否则每轮
+  // 重发的头块会无限增长(递归膨胀失败模式)。
   const capNote = overBudget ? `\n\n${SUMMARY_OVER_BUDGET_NOTE}` : "";
   return `\
 # Current date
@@ -100,10 +91,9 @@ cumulative (re-include everything still true), concrete data preserved verbatim.
 }
 
 /**
- * Deterministic local checkpoint when BOTH model tiers fail — never throws (the floor is the last
- * guard before overflow). Extracts the continuation anchors Hermes' static fallback keeps: the most
- * recent user ask + the actions taken. Deliberately terse and does NOT dump tool OUTPUTS (the most
- * likely place for secrets); the raw remains recoverable via `view_turn`.
+ * 两个模型档都失败时的确定性本地 checkpoint —— 绝不抛(floor 是溢出前最后一道守卫)。抽出 Hermes 静态兜底会保留的
+ * 续接锚:最近的用户诉求 + 已采取的动作。刻意简短,且**不**转储工具**输出**(最可能藏密之处);裸内容仍可经
+ * `view_turn` 恢复。
  */
 function buildStaticFallback(covered: PartMessage[]): string {
   const textOf = (pm: PartMessage): string => {
@@ -127,29 +117,28 @@ function buildStaticFallback(covered: PartMessage[]): string {
   return lines.join("\n");
 }
 
-export function createSummarizer(deps: CompactionDeps): DeriveDeps["advanceSummary"] {
-  const log = deps.logger.child({ module: "compaction-v3-summarizer" });
+const log = getLogger("compaction-v3-summarizer");
 
-  // primary → fallback tiers, mirroring turn/summarize-llm.ts.
+export function createSummarizer(deps: CompactionDeps): ReduceDeps["summarize"] {
+  // 主 → 兜底档,对齐 turn/summarize-llm.ts。
   const tiers: { modelId: string; tier: "primary" | "fallback" }[] = [
     { modelId: deps.compactionModel.id, tier: "primary" },
   ];
   if (deps.compactionFallbackModelId) tiers.push({ modelId: deps.compactionFallbackModelId, tier: "fallback" });
 
   return async (covered) => {
-    // UTC date is enough for staleness anchoring; the (cache-stable) rule lives in the constitution.
+    // UTC 日期足以做 staleness 锚定;(cache 稳定的)规则在宪法里。
     const nowDate = new Date().toISOString().slice(0, 10);
-    // Σ-cap: once the carried summary passes budget, engage the demotion ladder so the head block
-    // (re-sent every turn) stays bounded on long tasks — else it grows without limit (bloat).
+    // Σ-cap:一旦携带的 summary 超预算,启动降级阶梯,使每轮重发的头块在长任务上保持有界 —— 否则无限增长(膨胀)。
     const overBudget = priorSummaryOverBudget(covered);
     const prompt = buildUserPrompt(covered, nowDate, overBudget);
 
     for (const { modelId, tier } of tiers) {
       try {
-        // Resolve the model lazily — only when the floor actually fires, never at construction.
+        // 惰性解析模型 —— 只在 floor 真正触发时,绝不在构造期。
         const { text } = await aiGenerateText({
           model: deps.createModel(modelId),
-          system: ROLLING_SYSTEM_PROMPT,
+          instructions: ROLLING_SYSTEM_PROMPT,
           prompt,
         });
         const content = extractSummaryBlock(text).trim();
@@ -165,13 +154,13 @@ export function createSummarizer(deps: CompactionDeps): DeriveDeps["advanceSumma
           });
           return { content, reducedTokens };
         }
-        log.warn("compaction.v3_summary_empty", { taskId: deps.taskId, modelId, tier }); // empty → try next tier / fallback
+        log.warn("compaction.v3_summary_empty", { taskId: deps.taskId, modelId, tier }); // 空 → 试下一档 / 兜底
       } catch (error) {
         log.warn("compaction.v3_summary_failed", { taskId: deps.taskId, modelId, tier, error });
       }
     }
 
-    // Both tiers failed / empty → deterministic static fallback (never throw at the floor).
+    // 两档都失败 / 空 → 确定性静态兜底(floor 处绝不抛)。
     const content = buildStaticFallback(covered);
     log.warn("compaction.v3_summary_static_fallback", {
       taskId: deps.taskId,
