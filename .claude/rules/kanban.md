@@ -190,14 +190,17 @@ export interface BoardHooksRegistry {
   fireCardMoved(ctx: CardMoveContext): void; // catches + logs all errors
 }
 
-export function createBoardHooksRegistry(log: Logger): BoardHooksRegistry { ... }
+export function createBoardHooksRegistry(): BoardHooksRegistry { ... }
 ```
+
+> Logger is NOT threaded — `kanban-hooks.ts` and each vertical hook self-acquire via `getLogger("module")` (ambient).
+> `HookDeps` carries only genuine dependencies (e.g. `taskService`). See [[feedback_logger_ambient_not_injected]].
 
 Registering at composition root (server and desktop both do this):
 
 ```ts
-const hooksRegistry = createBoardHooksRegistry(log);
-registerSalesHooks(hooksRegistry, log);
+const hooksRegistry = createBoardHooksRegistry();
+registerSalesHooks(hooksRegistry, { taskService });
 const kanbanService = createKanbanService(repo, hooksRegistry);
 ```
 
@@ -224,30 +227,33 @@ hooksRegistry?.fireCardMoved({
 
 **Hook deps — what to inject vs. what to inline:**
 
-`HookDeps` (in `kanban-hooks.ts`) carries cross-cutting services any hook might need (`log`, `taskService`, future
+`HookDeps` (in `kanban-hooks.ts`) carries cross-cutting services any hook might need (`taskService`, future
 `slackService` / `emailService` / etc). Extending it is a positive-signal decision: add a member when a SECOND hook
-needs the same capability. Keep hook-local services as the hook factory's own args, not in `HookDeps`.
+needs the same capability. Keep hook-local services as the hook factory's own args, not in `HookDeps`. Logger is NOT a
+member — it's ambient (`getLogger`), never injected.
 
 ```ts
 // In kanban-hooks.ts
+const log = getLogger("kanban-hooks"); // ambient, module-scope — not a HookDeps member
+
 export interface HookDeps {
-  log: Logger;
   taskService?: TaskService; // optional — environments without it skip task creation silently
 }
 
-// Vertical hook factory signature
+// Vertical hook factory signature (self-acquires its own module logger)
+const log = getLogger("kanban-hooks-sales");
 export function registerSalesHooks(registry: BoardHooksRegistry, deps: HookDeps): void {
-  const { log, taskService } = deps;
+  const { taskService } = deps;
   // ... destructure only what this hook uses
 }
 
 // Composition root (server route or desktop handler)
-const hooksRegistry = createBoardHooksRegistry(log);
+const hooksRegistry = createBoardHooksRegistry();
 const taskService = createTaskService(createTaskRepository(db), log);
-registerSalesHooks(hooksRegistry, { log, taskService });
+registerSalesHooks(hooksRegistry, { taskService });
 ```
 
-**Shared task-spawn helper** — `spawnAgentTask({ ctx, taskService, log, milestoneKind, prompt })` in `kanban-hooks.ts`
+**Shared task-spawn helper** — `spawnAgentTask({ ctx, taskService, milestoneKind, prompt })` in `kanban-hooks.ts`
 is the abstracted task-creation mechanic shared across ≥2 vertical hooks (Sales `closed_won`, HR `placed`). It
 encapsulates the `ZapvolMessage` envelope, success log, and error swallowing — the vertical hook only decides WHEN to
 fire and bakes its domain context into `prompt`. Add column-gating and vertical-specific data extraction in the caller,

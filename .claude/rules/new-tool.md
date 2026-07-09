@@ -17,7 +17,7 @@ Example: adding the `memory` tool (exposing `save_memory` + `recall_memory` to t
 1. **Schemas** — `@zapvol/common/src/schemas/{name}.ts` (input schemas for every tool name) → export from
    `schemas/index.ts`
 2. **Tool file** — `@zapvol/backend/src/agent/tools/{name}.tool.ts`
-   - Export `{name}ServerConfig: ServerToolConfig` with `name` (= config key), `prompt()`, `createTools()`, optionally
+   - Export `{name}ServerConfig: ServerToolConfig` with `name` (= config key), `instructions()`, `createTools()`, optionally
      `compact()` / `toClientOutput()` / `requiredCapabilities`.
    - If tool depends on sandbox capability, early-return `{}` from `createTools()` when absent (see `memory.tool.ts`).
 
@@ -106,7 +106,7 @@ Example: adding the `memory` tool (exposing `save_memory` + `recall_memory` to t
 - **`save_memory` on client side, `memory` in meta** — both need to exist in their respective registries. They're not
   redundant; they live at different layers.
 - **Capability-gated tools** (require `memorySandbox`, `shellSandbox`, etc.): return `{}` from `createTools()` and `""`
-  from `prompt()` when the capability is absent. Don't throw.
+  from `instructions()` when the capability is absent. Don't throw.
 - **Experimental tools**: if not ready for ALL_TOOL_KEYS, add to `EXPERIMENTAL_TOOL_KEYS` and import individually in
   test paths.
 
