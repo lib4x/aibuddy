@@ -213,7 +213,7 @@
         "compactionsValue": "{{count}} 次 · 省 {{saved}}",
         "markOverhead": "固定开销",
         "markCompaction": "压缩",
-        "markStop": "恢复",
+        "markStop": "目标",
         "markReserve": "输出预留"
       },
       "tabs": {

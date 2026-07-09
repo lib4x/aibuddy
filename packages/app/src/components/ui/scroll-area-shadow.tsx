@@ -26,6 +26,15 @@ interface ScrollAreaShadowProps extends React.ComponentProps<typeof ScrollAreaPr
   navButtonClassName?: string;
   scrollStep?: number;
   /**
+   * Vertical only: keep the viewport pinned to the bottom while its content
+   * grows (streaming tool output — file writes, diffs, shell logs). Set to the
+   * tool's streaming/pending flag. While pinned, each content-size increase
+   * snaps `scrollTop` to the end so the latest lines stay in view; the user
+   * scrolling up releases the pin, and scrolling back to the bottom re-arms it.
+   * Defaults to false — completed content opens at the top (read from the start).
+   */
+  followTail?: boolean;
+  /**
    * Classes applied to the inner Radix Viewport. Use this when the Root
    * is content-sized (e.g. only has `max-height`, no explicit `height`) —
    * Radix's default `size-full` on the Viewport collapses to 0 in that
@@ -60,6 +69,7 @@ const ScrollAreaShadow = React.forwardRef<React.ComponentRef<typeof ScrollAreaPr
       scrollStep = 300,
       viewportClassName,
       shadowFromClass = "from-background",
+      followTail = false,
       ...props
     },
     ref,
@@ -73,6 +83,14 @@ const ScrollAreaShadow = React.forwardRef<React.ComponentRef<typeof ScrollAreaPr
     React.useEffect(() => {
       onScrollStateChangeRef.current = onScrollStateChange;
     }, [onScrollStateChange]);
+
+    // followTail 贴底跟随:pinnedRef=是否仍跟随尾部(用户上翻置 false,回到底部置回 true)。
+    // 用 ref 读 followTail,避免它随流式 start/stop 翻转导致 handleScroll 重建、observer 反复重订。
+    const pinnedRef = React.useRef(true);
+    const followTailRef = React.useRef(followTail);
+    React.useEffect(() => {
+      followTailRef.current = followTail;
+    }, [followTail]);
 
     const isVertical = orientation === "vertical" || orientation === "both";
     const isHorizontal = orientation === "horizontal" || orientation === "both";
@@ -116,6 +134,13 @@ const ScrollAreaShadow = React.forwardRef<React.ComponentRef<typeof ScrollAreaPr
       if (enableStartShadow) setShowStartShadow(!isAtStart);
       if (enableEndShadow) setShowEndShadow(!isAtEnd);
 
+      // 更新贴底跟随意图:回到底部 → 重新跟随;用户上翻 → 松开。程序 snap 只向下(direction
+      // 恒为 "down"/"none"),不会误触松开,因此无需区分程序滚动与用户滚动。
+      if (followTailRef.current && isVertical) {
+        if (isAtEnd) pinnedRef.current = true;
+        else if (direction === "up") pinnedRef.current = false;
+      }
+
       onScrollStateChangeRef.current?.({ isAtStart, isAtEnd, direction });
     }, [enableStartShadow, enableEndShadow, isVertical, isHorizontal]);
 
@@ -140,8 +165,17 @@ const ScrollAreaShadow = React.forwardRef<React.ComponentRef<typeof ScrollAreaPr
       handleScroll();
       viewport.addEventListener("scroll", handleScroll);
 
-      const ro = new ResizeObserver(handleScroll);
+      // 内容增长时:若仍贴底(用户没上翻)则 snap 到底,跟随流式追加的行(instant——
+      // 逐 chunk smooth 会抖)。viewport 被 max-h 封顶后自身盒子尺寸不再变,只有内容
+      // wrapper(首子元素)还会长高,故必须观测它才能在封顶后继续收到增长通知;同时观测
+      // viewport 保留原阴影刷新语义。
+      const ro = new ResizeObserver(() => {
+        if (followTailRef.current && pinnedRef.current) viewport.scrollTop = viewport.scrollHeight;
+        handleScroll();
+      });
       ro.observe(viewport);
+      const content = viewport.firstElementChild;
+      if (content) ro.observe(content);
 
       return () => {
         viewport.removeEventListener("scroll", handleScroll);

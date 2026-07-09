@@ -19,7 +19,7 @@ import { useCallback, useEffect, useMemo, useReducer, useRef } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { readUIMessageStream, type UIMessage, type UIMessageChunk } from "ai";
 
-import type { ChatMessageItem, WsServerMessage, ZapvolMessagePart } from "@zapvol/common";
+import type { ChatMessageItem, WsServerMessage, AppMessagePart } from "@zapvol/common";
 
 import { useTeamActions } from "@/stores/team-store";
 
@@ -35,7 +35,7 @@ interface StreamingMessage {
   senderType: "user" | "agent";
   senderId: string | null;
   /** Parts assembled from chat:stream:frame chunks; rendered by MessagePart */
-  parts: ZapvolMessagePart[];
+  parts: AppMessagePart[];
   status: "streaming";
   createdAt: string;
 }
@@ -52,9 +52,9 @@ interface ChatStreamState {
 type ChatStreamAction =
   | { type: "MESSAGE_NEW"; conversationId: string; message: ChatMessageItem }
   /** Snapshot from readUIMessageStream — overwrites streaming.parts wholesale. */
-  | { type: "STREAM_UPDATE"; messageId: string; parts: ZapvolMessagePart[] }
+  | { type: "STREAM_UPDATE"; messageId: string; parts: AppMessagePart[] }
   /** In-place edit to an existing message (e.g. HITL tool output resolution). */
-  | { type: "MESSAGE_UPDATED"; messageId: string; parts: ZapvolMessagePart[] }
+  | { type: "MESSAGE_UPDATED"; messageId: string; parts: AppMessagePart[] }
   | {
       type: "MESSAGE_DONE";
       conversationId: string;
@@ -259,7 +259,7 @@ export function useChatStream(conversationId: string | undefined) {
             dispatch({
               type: "STREAM_UPDATE",
               messageId,
-              parts: updated.parts as ZapvolMessagePart[],
+              parts: updated.parts as AppMessagePart[],
             });
           }
         } catch {
@@ -390,7 +390,7 @@ export function useChatStream(conversationId: string | undefined) {
             dispatch({
               type: "MESSAGE_UPDATED",
               messageId: msg.messageId,
-              parts: msg.parts as ZapvolMessagePart[],
+              parts: msg.parts as AppMessagePart[],
             });
             break;
 
@@ -521,7 +521,7 @@ export function useChatStream(conversationId: string | undefined) {
   );
 
   // Build the streaming message as a ChatMessageItem for the message list.
-  // Parts already match ZapvolMessagePart (assembled from chunks); MessagePart
+  // Parts already match AppMessagePart (assembled from chunks); MessagePart
   // renders text/tool/reasoning natively without further conversion.
   const streamingAsMessage: ChatMessageItem | null = useMemo(() => {
     if (!state.streaming) return null;

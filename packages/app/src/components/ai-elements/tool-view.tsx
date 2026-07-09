@@ -5,7 +5,7 @@ import { CircleX, Inbox, type LucideIcon } from "lucide-react";
 import { createPortal } from "react-dom";
 
 import { extractToolName } from "@zapvol/common";
-import type { ToolDisplayMode, ZapvolToolPart } from "@zapvol/common";
+import type { ToolDisplayMode, AppToolPart } from "@zapvol/common";
 
 import { cn } from "@/lib/utils";
 
@@ -70,7 +70,7 @@ export function ToolWorkspaceProvider({
 // State Badge
 // ---------------------------------------------------------------------------
 
-const TOOL_STATE_BADGE_TEXT: Record<ZapvolToolPart["state"], string> = {
+const TOOL_STATE_BADGE_TEXT: Record<AppToolPart["state"], string> = {
   "input-streaming": "text-muted-foreground",
   "input-available": "text-muted-foreground",
   "approval-requested": "text-warning",
@@ -80,7 +80,7 @@ const TOOL_STATE_BADGE_TEXT: Record<ZapvolToolPart["state"], string> = {
   "output-denied": "text-warning",
 };
 
-export function getToolStateBadge(status: ZapvolToolPart["state"]) {
+export function getToolStateBadge(status: AppToolPart["state"]) {
   const icon = TOOL_STATE_ICONS[status];
   const label = TOOL_STATE_LABELS[status];
 
@@ -142,7 +142,7 @@ export function ToolRoot({ children, className }: ToolRootProps) {
 // ---------------------------------------------------------------------------
 
 interface ToolHeaderProps {
-  state: ZapvolToolPart["state"];
+  state: AppToolPart["state"];
   title: ReactNode;
   icon?: ReactNode;
   description?: string;
@@ -304,7 +304,7 @@ export function ToolScrollArea({ children, className, hideScrollbar }: ToolScrol
 
 interface ToolBarHeaderProps {
   children: ReactNode;
-  state?: ZapvolToolPart["state"];
+  state?: AppToolPart["state"];
   /** 右侧额外内容，插入在 state badge 之前 */
   trailing?: ReactNode;
   className?: string;
@@ -656,7 +656,7 @@ export function ToolFooter({ children, className }: ToolFooterProps) {
 type FallbackItem = { content: ReactNode; className?: string };
 // output-available 不在此表——它走"empty result"的专属处理（buildFallbackContent 内的特判），
 // 跟其他过程态/错误态的"一行 status 信息"语义不同。
-const FALLBACK_ITEMS: Partial<Record<ZapvolToolPart["state"], FallbackItem>> = {
+const FALLBACK_ITEMS: Partial<Record<AppToolPart["state"], FallbackItem>> = {
   "input-streaming": { content: <Shimmer>Loading...</Shimmer> },
   "input-available": { content: <Shimmer>Processing...</Shimmer> },
   "approval-requested": { content: <span className="text-warning">Awaiting approval...</span> },
@@ -665,7 +665,7 @@ const FALLBACK_ITEMS: Partial<Record<ZapvolToolPart["state"], FallbackItem>> = {
   "output-denied": { content: <span className="text-warning">Operation was denied.</span> },
 };
 
-function buildFallbackContent(state: ZapvolToolPart["state"], displayMode: ToolDisplayMode): ReactNode {
+function buildFallbackContent(state: AppToolPart["state"], displayMode: ToolDisplayMode): ReactNode {
   // output-available 且工具没提供 children → "已执行无产出"的空结果态。
   // panel/modal：用系统 Empty 组件家族（带 icon chip + title + description）。
   // inline/hitl：用一行 muted 文本，跟 T2 ToolActivityCard 的 isEmptyResult 视觉对齐。
@@ -706,7 +706,7 @@ function buildFallbackContent(state: ZapvolToolPart["state"], displayMode: ToolD
 }
 
 export interface ToolViewProps {
-  part: ZapvolToolPart;
+  part: AppToolPart;
   title?: ReactNode;
   icon?: ReactNode;
   description?: string;

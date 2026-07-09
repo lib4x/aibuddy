@@ -144,7 +144,14 @@ export function SkillUploadDialog({ open, onOpenChange, upload, onUploaded, labe
         </div>
 
         <DialogFooter>
-          <Button variant="outline" size="sm" onClick={() => onOpenChange(false)}>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              reset();
+              onOpenChange(false);
+            }}
+          >
             {labels.cancel}
           </Button>
           <Button size="sm" onClick={onSubmit} disabled={!file || upload.isPending}>

@@ -104,7 +104,7 @@ export const FsLsComponent = ({ part }: ToolComponentProps<FsLsOutput>) => {
   const { t } = useTranslation("common");
   const input = part.input as FsLsInput | undefined;
   const data = part.output as FsLsOutput | undefined;
-  const { isPending } = getToolStatus(part.state);
+  const { isPending } = getToolStatus(part);
 
   const isRecursive = input?.recursive;
   const filesCount = data?.entries.filter((e) => e.type === "file").length || 0;

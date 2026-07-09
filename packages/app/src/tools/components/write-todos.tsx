@@ -2,7 +2,7 @@ import { useMemo } from "react";
 import type { ComponentType } from "react";
 import { AlertTriangle, CircleCheck, Square, XCircle } from "lucide-react";
 
-import type { ToolComponentProps, ZapvolMessagePart } from "@zapvol/common";
+import type { ToolComponentProps, AppMessagePart } from "@zapvol/common";
 import {
   getDisplayTodo,
   type TodoCorrection,
@@ -30,7 +30,7 @@ import { useToolActions, useToolExpandOverride } from "@/stores/tool-store";
 export type WriteTodosStatusOverride = "done" | "in_progress" | "dropped" | "aborted" | "error";
 
 export type WriteTodosInputWithSubparts = WriteTodosInput & {
-  subparts: ZapvolMessagePart[];
+  subparts: AppMessagePart[];
   statusOverride: WriteTodosStatusOverride;
   hasNext?: boolean;
   isStreaming?: boolean;
@@ -39,7 +39,7 @@ export type WriteTodosInputWithSubparts = WriteTodosInput & {
 };
 
 /** 消息部分渲染器组件接口 */
-export type MessagePartRenderer = ComponentType<{ part: ZapvolMessagePart; isStreaming?: boolean }>;
+export type MessagePartRenderer = ComponentType<{ part: AppMessagePart; isStreaming?: boolean }>;
 
 export const WriteTodosComponent = (
   props: ToolComponentProps<WriteTodosOutput> & { renderMessagePart?: MessagePartRenderer },

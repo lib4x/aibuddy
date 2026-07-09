@@ -26,7 +26,7 @@ export const FsReadFileComponent = ({ part }: ToolComponentProps<FsReadFileOutpu
   const { t } = useTranslation("common");
   const input = part.input as FsReadFileInput | undefined;
   const data = part.output as FsReadFileOutput | undefined;
-  const { isPending } = getToolStatus(part.state);
+  const { isPending } = getToolStatus(part);
 
   const filePath = data?.path ?? input?.path ?? "";
   const leaf = filePath.split(/[/\\]/).pop() || filePath;

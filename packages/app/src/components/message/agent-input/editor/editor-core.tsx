@@ -61,7 +61,7 @@ export interface EditorCoreProps {
 
 // Plain-text paste over the threshold becomes this synthetic file before it's
 // handed to the attachment pipeline. `.txt` + `text/plain` clears the editor's
-// accept filter and the 10 MB size cap without any extra config.
+// accept filter and the size cap without any extra config.
 function makePastedTextFile(text: string): File {
   return new File([text], "pasted-text.txt", { type: "text/plain" });
 }

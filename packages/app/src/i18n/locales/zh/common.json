@@ -34,7 +34,19 @@
       "sources": "来源",
       "foundCount": "{{count}} 条结果",
       "foundPeople": "{{count}} 人",
-      "foundCompanies": "{{count}} 家公司"
+      "foundCompanies": "{{count}} 家公司",
+      "summary": "摘要",
+      "description": "简介",
+      "workHistory": "工作经历",
+      "highlights": "原文摘录",
+      "present": "至今",
+      "headquarters": "总部",
+      "employees": "员工数",
+      "annualRevenue": "年营收",
+      "totalFunding": "融资总额",
+      "monthlyVisits": "月访问量",
+      "latestRound": "最近一轮融资",
+      "viewSource": "查看原文"
     },
     "fs": {
       "list": "列出文件",
@@ -111,6 +123,10 @@
     "skill": {
       "viewAction": "查看技能",
       "resource": "资源"
+    },
+    "reflect": {
+      "verb": "反思",
+      "reflecting": "反思中…"
     },
     "browser": {
       "navigate": "导航",

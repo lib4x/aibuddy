@@ -3,7 +3,7 @@
 import type { ReactNode } from "react";
 import { ChevronDown, ChevronRight, XCircle } from "lucide-react";
 
-import type { ZapvolToolPart } from "@zapvol/common";
+import type { AppToolPart } from "@zapvol/common";
 
 import { cn, getToolStatus } from "@/lib/utils";
 
@@ -61,7 +61,7 @@ export function buildVerbWithTarget(
  */
 
 interface ToolCompactRowProps {
-  part: ZapvolToolPart;
+  part: AppToolPart;
   /** Action icon (replaced by XCircle on error). */
   icon: ReactNode;
   /** Primary content (e.g., "Loaded hr-talent-mapping", "Searched 'X'"). */
@@ -109,7 +109,7 @@ export function ToolCompactRow({
   embedded,
   borderless,
 }: ToolCompactRowProps) {
-  const { isPending, isError } = getToolStatus(part.state);
+  const { isPending, isError } = getToolStatus(part);
 
   return (
     <div

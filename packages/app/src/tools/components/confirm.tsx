@@ -3,7 +3,7 @@
 import { AlertTriangle, CheckCircle, XCircle } from "lucide-react";
 
 import { extractToolName } from "@zapvol/common";
-import type { ToolComponentProps, ToolInlineComponentProps, ToolName, ZapvolToolPart } from "@zapvol/common";
+import type { ToolComponentProps, ToolInlineComponentProps, ToolName, AppToolPart } from "@zapvol/common";
 import type { ConfirmInput, ConfirmOutput } from "@zapvol/common/tools/confirm.tool";
 
 import { Shimmer } from "@/components/ai-elements/shimmer";
@@ -16,7 +16,7 @@ const CONFIRM_DEFAULT_MESSAGE = "危险操作确认";
 // ---------------------------------------------------------------------------
 
 function createConfirmHandlers(
-  part: ZapvolToolPart,
+  part: AppToolPart,
   addToolOutput?: ToolComponentProps<ConfirmOutput>["addToolOutput"],
 ) {
   const tool = extractToolName(part.type) as ToolName;

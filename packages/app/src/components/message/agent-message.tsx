@@ -1,7 +1,7 @@
 import { memo, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 
-import type { MessageData, ToolComponentProps, ZapvolMessage, ZapvolMessagePart } from "@zapvol/common";
+import type { MessageData, ToolComponentProps, AppMessage, AppMessagePart } from "@zapvol/common";
 
 import { Message, MessageBranch, MessageBranchContent, MessageCopyButton } from "@/components/ai-elements/message";
 import { findStageChainEnd, findStageChainStart, useAgentMessage } from "@/hooks/use-agent-message";
@@ -16,8 +16,8 @@ import { MessageStatusBlock } from "./message-status-block";
 // ============================================================================
 
 export interface AgentMessageProps {
-  /** ZapvolMessage (from useChat) */
-  message?: ZapvolMessage;
+  /** AppMessage (from useChat) */
+  message?: AppMessage;
   /** Server MessageData (from React Query, fallback) */
   legacyMessage?: MessageData;
   /** 该消息是否正在被活跃地流式传输（仅最后一条 assistant 消息在流式期间为 true） */
@@ -64,9 +64,9 @@ function AgentMessageComponent({
 export const AgentMessage = memo(AgentMessageComponent);
 
 // 拼接消息里的纯文本 part —— 供 user 消息的复制动作取文（附件 / 工具 part 不进剪贴板）。
-function collectText(parts: ZapvolMessagePart[]): string {
+function collectText(parts: AppMessagePart[]): string {
   return parts
-    .filter((p): p is Extract<ZapvolMessagePart, { type: "text" }> => p.type === "text")
+    .filter((p): p is Extract<AppMessagePart, { type: "text" }> => p.type === "text")
     .map((p) => p.text)
     .join("\n\n")
     .trim();
@@ -79,7 +79,7 @@ function collectText(parts: ZapvolMessagePart[]): string {
  * 预留的 28px 角就是唯一的触发区。复用 MessageCopyButton(内部即 MessageAction),不新造。
  * 无可复制文本(纯附件消息)时不渲染。
  */
-function UserCopyToolbar({ parts }: { parts: ZapvolMessagePart[] }) {
+function UserCopyToolbar({ parts }: { parts: AppMessagePart[] }) {
   const { t } = useTranslation("common");
   const text = collectText(parts);
   if (!text) return null;
@@ -106,7 +106,7 @@ function AgentMessageView({
   addToolOutput,
   addToolApprovalResponse,
 }: {
-  message: ZapvolMessage;
+  message: AppMessage;
   isActiveStream?: boolean;
   thinkingBetween?: boolean;
   taskId?: string | null;
@@ -121,7 +121,10 @@ function AgentMessageView({
   const chainStart = useMemo(() => findStageChainStart(parts), [parts]);
   // 当最后一个 write_todos 全部 done 时，给 chain 收个尾——此后的 text/tool/text 是
   // post-completion 内容（complete 工具 + 收尾感言），不再走 ChainBridge 视觉嵌套。
-  const chainEnd = useMemo(() => findStageChainEnd(parts), [parts]);
+  // terminal（流已终止）也收尾：末阶段即便仍 in_progress，交付文本已被抬到顶层，收口让它
+  // 以干净顶层答案渲染。判定须与 useAgentMessage 内的 terminal 一致（finishReason / 非活跃流）。
+  const terminal = metadata?.finishReason !== undefined || isActiveStream === false;
+  const chainEnd = useMemo(() => findStageChainEnd(parts, terminal), [parts, terminal]);
 
   return (
     <MessageBranch defaultBranch={0} key={message.id}>
@@ -162,7 +165,7 @@ function LegacyMessageView({ message }: { message: MessageData }) {
     <Message from={message.role as "user" | "assistant"}>
       <div className="flex flex-col gap-1.5 px-1 py-1 text-sm">
         <MessageBody
-          parts={message.parts as ZapvolMessagePart[]}
+          parts={message.parts as AppMessagePart[]}
           chainStart={-1}
           role={message.role as "user" | "assistant"}
         />
@@ -170,7 +173,7 @@ function LegacyMessageView({ message }: { message: MessageData }) {
           <MessageStatusBlock variant="error" detail={formatError(errorValue)} />
         )}
       </div>
-      {message.role === "user" && <UserCopyToolbar parts={message.parts as ZapvolMessagePart[]} />}
+      {message.role === "user" && <UserCopyToolbar parts={message.parts as AppMessagePart[]} />}
     </Message>
   );
 }

@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { CheckCheck, CheckCircle, ChevronRight, Clock, ShieldAlert, XCircle } from "lucide-react";
 
-import type { ZapvolToolPart } from "@zapvol/common";
+import type { AppToolPart } from "@zapvol/common";
 
 import { cn } from "@/lib/utils";
 
@@ -20,7 +20,7 @@ export interface ToolStateColor {
 // Labels
 // ---------------------------------------------------------------------------
 
-export const TOOL_STATE_LABELS: Record<ZapvolToolPart["state"], string> = {
+export const TOOL_STATE_LABELS: Record<AppToolPart["state"], string> = {
   "input-streaming": "Running",
   "input-available": "Pending",
   "approval-requested": "Awaiting Approval",
@@ -30,7 +30,7 @@ export const TOOL_STATE_LABELS: Record<ZapvolToolPart["state"], string> = {
   "output-denied": "Denied",
 };
 
-export const TOOL_STATE_LABELS_ZH: Record<ZapvolToolPart["state"], string> = {
+export const TOOL_STATE_LABELS_ZH: Record<AppToolPart["state"], string> = {
   "input-streaming": "输入中",
   "input-available": "等待执行",
   "approval-requested": "等待审批",
@@ -44,7 +44,7 @@ export const TOOL_STATE_LABELS_ZH: Record<ZapvolToolPart["state"], string> = {
 // Colors (for ToolInline)
 // ---------------------------------------------------------------------------
 
-export const TOOL_STATE_COLORS: Record<ZapvolToolPart["state"], ToolStateColor> = {
+export const TOOL_STATE_COLORS: Record<AppToolPart["state"], ToolStateColor> = {
   "input-streaming": {
     container: "bg-primary/[0.03] animate-pulse",
     border: "!border-primary/40",
@@ -93,7 +93,7 @@ export const TOOL_STATE_COLORS: Record<ZapvolToolPart["state"], ToolStateColor> 
 // Icons (for ToolView badge)
 // ---------------------------------------------------------------------------
 
-export const TOOL_STATE_ICONS: Record<ZapvolToolPart["state"], ReactNode> = {
+export const TOOL_STATE_ICONS: Record<AppToolPart["state"], ReactNode> = {
   "input-streaming": null,
   "input-available": <Clock className="text-muted-foreground size-4" />,
   "approval-requested": <ShieldAlert className="text-warning size-4" />,
@@ -119,7 +119,7 @@ const DefaultIndicator = ({ isSelected }: { isSelected?: boolean }) => (
 
 //
 export const TOOL_STATE_INLINE_INDICATORS: Record<
-  ZapvolToolPart["state"],
+  AppToolPart["state"],
   (props: { isSelected?: boolean }) => ReactNode
 > = {
   "input-streaming": DefaultIndicator,

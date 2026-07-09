@@ -90,8 +90,9 @@ const UPLOAD_ALLOWED_EXTENSIONS = [
   ".docx",
   ".xls",
   ".xlsx",
+  ".zip",
 ];
-const UPLOAD_MAX_FILE_SIZE = 10 * 1024 * 1024;
+const UPLOAD_MAX_FILE_SIZE = 50 * 1024 * 1024;
 
 // Plain-text pastes longer than this many characters are auto-converted to a
 // `.txt` attachment (Claude/ChatGPT-style) rather than dumped inline into the
@@ -436,6 +437,23 @@ export function AgentInput({
     ],
   );
 
+  // Surface pre-upload rejections (size / count / type) — otherwise the file is
+  // dropped silently and the user sees nothing happen. Post-upload failures
+  // already toast inside PromptInput.
+  const handleUploadError = useCallback(
+    (e: { code: "max_files" | "max_file_size" | "accept"; message: string }) => {
+      const messages: Record<typeof e.code, string> = {
+        max_file_size: t("input.uploadError.tooLarge", {
+          max: Math.floor(UPLOAD_MAX_FILE_SIZE / (1024 * 1024)),
+        }),
+        max_files: t("input.uploadError.tooMany"),
+        accept: t("input.uploadError.badType"),
+      };
+      toast.error(messages[e.code] ?? e.message);
+    },
+    [t],
+  );
+
   // HITL takeover — when `replaceInputArea` is set, render it instead of
   // the editor + footer. Header slot still renders for status indicators.
   // 用中性 surface（bg-card + border）而非主题 tint：HITL 已经在结构上接管输入区，
@@ -462,6 +480,7 @@ export function AgentInput({
           inputGroupClassName="bg-background dark:bg-input/30"
           maxFileSize={UPLOAD_MAX_FILE_SIZE}
           multiple
+          onError={handleUploadError}
           onUploadingChange={setHasUploading}
           onSubmit={handleSubmit}
           uploadUrl="/api/attachments"

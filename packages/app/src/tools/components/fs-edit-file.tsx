@@ -131,7 +131,7 @@ export const FsEditFileComponent = ({ part }: ToolComponentProps<FsEditFileOutpu
   const { t } = useTranslation("common");
   const input = (part.input ?? {}) as Partial<FsEditFileInput>;
   const data = part.output as FsEditFileOutput | undefined;
-  const { isPending, isDone } = getToolStatus(part.state);
+  const { isPending, isDone } = getToolStatus(part);
 
   const filePath = input.path ?? "";
   const leaf = filePath.split(/[/\\]/).pop() || filePath;
@@ -185,7 +185,7 @@ export const FsEditFileComponent = ({ part }: ToolComponentProps<FsEditFileOutpu
       scrollBody={false}
     >
       {diffLines.length > 0 ? (
-        <OutputCell header={header} footer={footer}>
+        <OutputCell header={header} footer={footer} followTail={isPending}>
           <div className="py-1.5">
             {diffLines.map((line, idx) => (
               <DiffLineRow key={idx} line={line} />

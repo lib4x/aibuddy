@@ -5,7 +5,7 @@ import { isToolUIPart } from "ai";
 import { CheckCircle, Circle, CornerDownRight, ShieldAlert } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
-import type { ZapvolMessage, ZapvolMessagePart } from "@zapvol/common";
+import type { AppMessage, AppMessagePart } from "@zapvol/common";
 
 import { cn } from "@/lib/utils";
 import { AgentAvatar } from "@/components/agent-avatar";
@@ -121,7 +121,7 @@ export function deriveMemberDisplayStatus(member: TeamMemberState, tasks: TeamTa
 
 function countToolUses(parts: unknown[]): number {
   let n = 0;
-  for (const p of parts) if (isToolUIPart(p as ZapvolMessagePart)) n++;
+  for (const p of parts) if (isToolUIPart(p as AppMessagePart)) n++;
   return n;
 }
 
@@ -396,17 +396,19 @@ function MemberStreamPane({ member, team, t }: { member: TeamMemberState; team: 
   // narratives is missing. Member stream IS just an assistant-style
   // message, so the merging applies identically.
   const isStreaming = status === "working";
-  const syntheticMessage = useMemo<ZapvolMessage>(
+  const syntheticMessage = useMemo<AppMessage>(
     () => ({
       id: member.id,
       role: "assistant",
-      parts: rawParts as ZapvolMessagePart[],
+      parts: rawParts as AppMessagePart[],
     }),
     [member.id, rawParts],
   );
   const mergedParts = useAgentMessage(syntheticMessage, isStreaming);
   const chainStart = useMemo(() => findStageChainStart(mergedParts), [mergedParts]);
-  const chainEnd = useMemo(() => findStageChainEnd(mergedParts), [mergedParts]);
+  // syntheticMessage 无 metadata（finishReason 恒 undefined）→ terminal 即「非活跃流」，
+  // 与 useAgentMessage 内部 terminal 判定一致（末阶段仍 in_progress 时也收口交付文本）。
+  const chainEnd = useMemo(() => findStageChainEnd(mergedParts, !isStreaming), [mergedParts, isStreaming]);
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">

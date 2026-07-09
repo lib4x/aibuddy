@@ -5,7 +5,7 @@ import { ChevronDown, ChevronUp, Paperclip } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import { extractToolName } from "@zapvol/common";
-import type { ToolComponentProps, ZapvolMessagePart } from "@zapvol/common";
+import type { AppMessagePart, ToolComponentProps } from "@zapvol/common";
 
 import { cn, getToolStatus } from "@/lib/utils";
 import { FileChip } from "@/components/ai-elements/file-chip";
@@ -37,7 +37,7 @@ const TextPart = memo(TextPartComponent, (prev, next) => {
 
 /** 稳定的 subpart 渲染器，传给 WriteTodosComponent 用于渲染嵌套的 subparts */
 const SubpartRenderer: MessagePartRenderer = memo(
-  ({ part, isStreaming }: { part: ZapvolMessagePart; isStreaming?: boolean }) => (
+  ({ part, isStreaming }: { part: AppMessagePart; isStreaming?: boolean }) => (
     <MessagePartComponent part={part} isStreaming={isStreaming} />
   ),
 );
@@ -56,7 +56,7 @@ function isInlineExpanded(
 ): boolean {
   if (config.expand !== "inline") return false;
   if (override !== undefined) return override;
-  const { isPending } = getToolStatus(part.state);
+  const { isPending } = getToolStatus(part);
   return isPending;
 }
 
@@ -297,7 +297,7 @@ const FilePart = ({ part, role }: { part: FileUIPart; role?: "user" | "assistant
 // ── 4. Main Message Part Switch ───────────────────────────────
 
 export interface MessagePartProps {
-  part: ZapvolMessagePart;
+  part: AppMessagePart;
   role?: "user" | "assistant";
   isStreaming?: boolean;
   addToolOutput?: ToolComponentProps["addToolOutput"];

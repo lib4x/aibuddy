@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { Blocks, Clock, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
-import type { ToolComponentProps, ToolEntry, ZapvolMessage } from "@zapvol/common";
+import type { ToolComponentProps, ToolEntry, AppMessage } from "@zapvol/common";
 import { extractToolName } from "@zapvol/common/ai/utils";
 
 import { cn } from "@/lib/utils";
@@ -15,7 +15,7 @@ import { clientToolConfigs, deriveDisplayMode } from "@/tools/client-tool-config
 interface ToolWorkspaceProps {
   toolParts: ToolEntry[];
   toolIndexById: Map<string, number>;
-  messages: ZapvolMessage[];
+  messages: AppMessage[];
   addToolOutput?: ToolComponentProps["addToolOutput"];
   addToolApprovalResponse?: ToolComponentProps["addToolApprovalResponse"];
 }

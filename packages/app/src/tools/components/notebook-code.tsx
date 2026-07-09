@@ -86,10 +86,13 @@ export function OutputCell({
   header,
   children,
   footer,
+  followTail = false,
 }: {
   header?: ReactNode;
   children: ReactNode;
   footer?: ReactNode;
+  // 流式写入 / diff 时传工具的 isPending —— 让内容体贴底跟随最新追加的行(见 ScrollAreaShadow)。
+  followTail?: boolean;
 }) {
   return (
     <div className="surface-elevated overflow-hidden rounded-lg">
@@ -98,6 +101,7 @@ export function OutputCell({
         viewportClassName="max-h-64 overscroll-contain"
         scrollBarSize={6}
         shadowFromClass="from-background"
+        followTail={followTail}
       >
         {children}
       </ScrollAreaShadow>

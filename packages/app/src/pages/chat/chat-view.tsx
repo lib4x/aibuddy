@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 
-import type { ZapvolMessage, ZapvolMessagePart } from "@zapvol/common";
+import type { AppMessage, AppMessagePart } from "@zapvol/common";
 
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/components/ui/resizable";
 import { usePersistedLayout } from "@/hooks/use-persisted-layout";
@@ -31,14 +31,14 @@ export function ChatView() {
   // show an empty workspace there (the ID won't match any task tool). Same
   // bug in reverse. Look up the active id in THIS conversation's tool index
   // and only treat as "ours" if it actually exists here.
-  const zapvolMessages = useMemo<ZapvolMessage[]>(
+  const zapvolMessages = useMemo<AppMessage[]>(
     () =>
       messages.map((m) => ({
         id: m.id,
         role: m.senderType === "agent" ? "assistant" : "user",
-        parts: (m.parts ?? []) as ZapvolMessagePart[],
+        parts: (m.parts ?? []) as AppMessagePart[],
         metadata: m.metadata ?? undefined,
-      })) as ZapvolMessage[],
+      })) as AppMessage[],
     [messages],
   );
   const { toolIndexById } = useToolPanelEntries(zapvolMessages);

@@ -154,6 +154,11 @@
     "thinking": "Thinking...",
     "hitlActive": "Please respond to the request above first",
     "addAttachment": "Add files",
+    "uploadError": {
+      "tooLarge": "File too large. Maximum {{max}} MB per file.",
+      "tooMany": "Too many files. Some were not added.",
+      "badType": "This file type is not supported."
+    },
     "skillPicker": {
       "title": "Skills",
       "empty": "No skills available",

@@ -213,7 +213,7 @@
         "compactionsValue": "{{count}} · saved {{saved}}",
         "markOverhead": "fixed overhead",
         "markCompaction": "compaction",
-        "markStop": "resume",
+        "markStop": "target",
         "markReserve": "output reserve"
       },
       "tabs": {

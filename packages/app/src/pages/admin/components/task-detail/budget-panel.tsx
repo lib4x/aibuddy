@@ -61,8 +61,14 @@ function useStepPlayback(length: number) {
  * we map it onto the input axis by adding the measured overhead back:
  *   compaction line (input space) = trigger + instructionsTokens + toolsTokens
  * which equals `contextWindow − outputReserve − buffer`. The gauge fill is the cursor
- * step's input; its color is the health zone (green safe · amber in the hysteresis band ·
- * red past the compaction line).
+ * step's input; its color is a gradient — solid green below the target line, ramping green→amber
+ * across the [target, compaction] operating band, then amber→red from the compaction line out to
+ * the input ceiling (`contextWindow − outputReserve`), where input has eaten the entire usable
+ * window and left nothing for the response (a real overflow).
+ *
+ * The output reserve is carved *out of* the window, not tacked on after it: the input-fillable
+ * region ends at the ceiling and the reserve is the fixed tail between that ceiling and the 1M
+ * mark, so it reads as "held back before the window is full", not "filled last".
  */
 export function BudgetPanel({ task, steps }: { task: AdminTaskDetail; steps: AdminTaskStep[] | undefined }) {
   const { t } = useTranslation("admin");
@@ -79,6 +85,9 @@ export function BudgetPanel({ task, steps }: { task: AdminTaskDetail; steps: Adm
   // The window is not all input-fillable: a tail is held back for the model's response.
   // Derived from the snapshot (wEff = window − overhead − outputReserve), not stored.
   const outputReserve = Math.max(0, b.contextWindow - overhead - b.wEff);
+  // The reserve is carved out of the window, so the highest input can legitimately reach is the
+  // window minus that tail — past here there is no room left to generate a response.
+  const inputCeiling = b.contextWindow - outputReserve;
   // Map the engine's history-space thresholds onto the model-input axis.
   const compactionLine = b.trigger + overhead;
   const stopLine = b.stop + overhead;
@@ -93,14 +102,30 @@ export function BudgetPanel({ task, steps }: { task: AdminTaskDetail; steps: Adm
   const savedTotal = compactions.reduce((s, x) => s + x.compactionSavedTokens, 0);
   const canReplay = rows.length > 1;
 
-  const pct = (n: number) => `${Math.min(100, Math.max(0, (n / b.contextWindow) * 100))}%`;
+  const clampPct = (n: number) => Math.min(100, Math.max(0, n));
+  const pct = (n: number) => `${clampPct((n / b.contextWindow) * 100)}%`;
 
-  const zone = curInput >= compactionLine ? "over" : curInput >= stopLine ? "near" : "safe";
-  const fillColor = zone === "over" ? "bg-rose-500" : zone === "near" ? "bg-amber-500" : "bg-emerald-500";
+  // The input fill is painted in the bar's absolute token-coordinates so a given color always sits
+  // at the same token count. Solid green below the target line (freshly compacted — safest), a
+  // green→amber ramp across the [target, compaction] operating band, then amber→red from the
+  // compaction line out to the input ceiling (contextWindow − outputReserve). The fill spans only
+  // the input-fillable region [overhead, inputCeiling] — it stops short of the reserve tail rather
+  // than running under it — and we clip its right side to the cursor step's input rather than
+  // resizing it, so colors stay put as the fill grows/shrinks (only the clip edge animates).
+  const inputSpan = Math.max(1, inputCeiling - overhead);
+  const targetStopPct = clampPct(((stopLine - overhead) / inputSpan) * 100);
+  const compactionStopPct = clampPct(((compactionLine - overhead) / inputSpan) * 100);
+  const fillClipRightPct = clampPct(((inputCeiling - curInput) / inputSpan) * 100);
+  const fillGradient =
+    `linear-gradient(to right, var(--color-emerald-500) 0%, var(--color-emerald-500) ${targetStopPct}%, ` +
+    `var(--color-amber-500) ${compactionStopPct}%, var(--color-rose-500) 100%)`;
+
+  // Discrete zone still drives the numeric readout's text color (a gradient can't tint text).
+  const zone = curInput >= inputCeiling ? "over" : curInput >= compactionLine ? "warn" : "safe";
   const zoneText =
     zone === "over"
       ? "text-rose-600 dark:text-rose-400"
-      : zone === "near"
+      : zone === "warn"
         ? "text-amber-600 dark:text-amber-400"
         : "text-emerald-600 dark:text-emerald-400";
 
@@ -161,8 +186,9 @@ export function BudgetPanel({ task, steps }: { task: AdminTaskDetail; steps: Adm
             </span>
           </div>
           <div className="bg-muted relative h-3 w-full overflow-hidden rounded-full">
-            {/* output-reserve tail (right) — window space held back for the response, never
-                input-fillable. Drawn first so input encroachment past it stays visible. */}
+            {/* output-reserve tail (right) — window space carved out before the window fills and
+                held back for the response, never input-fillable. Drawn first so the response fill
+                (curOutput) can paint over it, showing the reserve being spent for its purpose. */}
             <div
               className="border-border bg-foreground/5 absolute inset-y-0 right-0 border-l"
               style={{ width: pct(outputReserve) }}
@@ -173,11 +199,19 @@ export function BudgetPanel({ task, steps }: { task: AdminTaskDetail; steps: Adm
               className="border-background/70 bg-muted-foreground/40 absolute inset-y-0 left-0 border-r"
               style={{ width: pct(overhead) }}
             />
-            {/* variable input — the conversation on top of the fixed floor, colored by health zone.
-                Width/left animate so replaying shows the fill climb and the compaction drop. */}
+            {/* variable input — the conversation on top of the fixed floor. Spans the input-fillable
+                region [overhead, inputCeiling] (stopping at the reserve tail) with the fixed
+                green→amber→red gradient, then clips its right edge to the cursor step's input. Clip
+                animates on replay to show the fill climb and the compaction drop, while every token
+                position keeps its gradient color. */}
             <div
-              className={cn("absolute inset-y-0 transition-all duration-500 ease-out", fillColor)}
-              style={{ left: pct(overhead), width: pct(Math.max(0, curInput - overhead)) }}
+              className="absolute inset-y-0 transition-all duration-500 ease-out"
+              style={{
+                left: pct(overhead),
+                right: pct(outputReserve),
+                backgroundImage: fillGradient,
+                clipPath: `inset(0 ${fillClipRightPct}% 0 0)`,
+              }}
             />
             {/* cursor-step output — this turn's generation, stacked past the input (it becomes next
                 turn's input); blue per the usage palette */}
@@ -185,16 +219,19 @@ export function BudgetPanel({ task, steps }: { task: AdminTaskDetail; steps: Adm
               className="bg-usage-output absolute inset-y-0 transition-all duration-500 ease-out"
               style={{ left: pct(curInput), width: pct(curOutput) }}
             />
-            {/* stop marker (entering hysteresis band) */}
-            <Marker leftPct={pct(stopLine)} className="bg-amber-500/60" />
-            {/* compaction trigger marker */}
-            <Marker leftPct={pct(compactionLine)} className="bg-rose-500" />
+            {/* target line — the hysteresis floor compaction pulls context back down to. It sits
+                inside the green band, so a deeper emerald keeps it legible over the green fill. */}
+            <Marker leftPct={pct(stopLine)} className="bg-emerald-700" />
+            {/* compaction line — where compaction fires. A routine, healthy event (not danger — red
+                is reserved for overflow), so it's a threshold tick in a deeper amber that stays
+                legible over the amber-500 gradient beneath (symmetric with the emerald-700 target). */}
+            <Marker leftPct={pct(compactionLine)} className="bg-amber-700" />
           </div>
 
           <div className="text-muted-foreground text-2xs mt-2 flex items-center gap-3">
             <Legend className="bg-muted-foreground/40" label={t("tasks.detail.budget.markOverhead")} />
-            <Legend className="bg-rose-500" label={t("tasks.detail.budget.markCompaction")} />
-            <Legend className="bg-amber-500/60" label={t("tasks.detail.budget.markStop")} />
+            <Legend className="bg-emerald-700" label={t("tasks.detail.budget.markStop")} />
+            <Legend className="bg-amber-700" label={t("tasks.detail.budget.markCompaction")} />
             <Legend className="bg-foreground/10" label={t("tasks.detail.budget.markReserve")} />
             {peakInput > curInput && (
               <span className="bg-muted ml-auto rounded-full px-2 py-0.5 tabular-nums">

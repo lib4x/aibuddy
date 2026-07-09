@@ -1,7 +1,7 @@
 import { memo, useCallback, useMemo } from "react";
 import { isTextUIPart, type ChatAddToolOutputFunction } from "ai";
 
-import type { ChatMessageItem, ZapvolMessage, ZapvolMessagePart, ZapvolUIMessage } from "@zapvol/common";
+import type { ChatMessageItem, AppMessage, AppMessagePart, AppUIMessage } from "@zapvol/common";
 
 import { cn } from "@/lib/utils";
 import { AgentAvatar } from "@/components/agent-avatar";
@@ -49,7 +49,7 @@ function MessageRowComponent({ message, isFirst, isLast }: MessageRowProps) {
   // Adapter: tool components call AI SDK's `({ tool, toolCallId, output })`
   // signature, but our chat hook signature is `(messageId, toolCallId, output)`
   // so we curry messageId from the row's message.
-  const addToolOutput = useCallback<ChatAddToolOutputFunction<ZapvolUIMessage>>(
+  const addToolOutput = useCallback<ChatAddToolOutputFunction<AppUIMessage>>(
     ({ toolCallId, output }) => {
       chatAddToolOutput(message.id, toolCallId, output);
     },
@@ -66,20 +66,20 @@ function MessageRowComponent({ message, isFirst, isLast }: MessageRowProps) {
 
   // Agent message hooks (write_todos merge + stage chain bridge).
   // Always called for hook-order consistency; user messages just pass through.
-  const zapvolMessage = useMemo<ZapvolMessage>(
+  const zapvolMessage = useMemo<AppMessage>(
     () =>
       ({
         id: message.id,
         role: isAgent ? "assistant" : "user",
-        parts: (message.parts ?? []) as ZapvolMessagePart[],
+        parts: (message.parts ?? []) as AppMessagePart[],
         metadata: message.metadata ?? undefined,
-      }) as ZapvolMessage,
+      }) as AppMessage,
     [message.id, message.parts, message.metadata, isAgent],
   );
   // Pass isStreaming so the hook applies the correct write_todos merge mode
   // (matches AgentMessage in task pipeline — see components/message/agent-message.tsx).
   const mergedParts = useAgentMessage(zapvolMessage, isStreaming);
-  const parts = isAgent ? mergedParts : ((message.parts ?? []) as ZapvolMessagePart[]);
+  const parts = isAgent ? mergedParts : ((message.parts ?? []) as AppMessagePart[]);
   // User-side never enters a write_todos chain — gate the computation so user
   // text never gets ChainBridge-wrapped.
   const chainStart = useMemo(() => (isAgent ? findStageChainStart(parts) : -1), [parts, isAgent]);
@@ -87,7 +87,11 @@ function MessageRowComponent({ message, isFirst, isLast }: MessageRowProps) {
   // out the chain so post-completion narrative renders standalone instead
   // of nested under the visual chain (avoids the bug where complete + closing
   // text get indented as if subparts of the final write_todos card).
-  const chainEnd = useMemo(() => (isAgent ? findStageChainEnd(parts) : -1), [parts, isAgent]);
+  // terminal（流已终止）也收口：末阶段即便仍 in_progress，交付文本已被 useAgentMessage 抬到
+  // 顶层，收口让它以干净顶层答案渲染。terminal 判定须与 useAgentMessage 内保持一致。
+  const terminal =
+    (message.metadata as { finishReason?: string } | undefined)?.finishReason !== undefined || !isStreaming;
+  const chainEnd = useMemo(() => (isAgent ? findStageChainEnd(parts, terminal) : -1), [parts, isAgent, terminal]);
 
   const isError = message.status === "error";
   const isCancelled = message.status === "cancelled";
@@ -95,7 +99,7 @@ function MessageRowComponent({ message, isFirst, isLast }: MessageRowProps) {
   // Custom renderer: substitute MentionText for text parts containing @mentions.
   // Falls back to default MessagePart for everything else.
   const renderPart = useCallback(
-    (part: ZapvolMessagePart) =>
+    (part: AppMessagePart) =>
       isTextUIPart(part) && hasMention(part.text) ? <MentionText text={part.text} /> : null,
     [],
   );

@@ -2,7 +2,7 @@
 
 import { useMemo } from "react";
 
-import type { ZapvolMessage, ZapvolMessagePart } from "@zapvol/common";
+import type { AppMessage, AppMessagePart } from "@zapvol/common";
 
 import { ToolWorkspace } from "@/components/message/tool-workspace";
 import { useToolPanelEntries } from "@/hooks/use-tool-panel-entries";
@@ -11,7 +11,7 @@ import { useChatContext } from "../chat-context";
 
 /**
  * Chat-side tool workspace — same shared `<ToolWorkspace>` as task. Only the
- * adapter from `ChatMessageItem` (senderType) to `ZapvolMessage` (role) lives
+ * adapter from `ChatMessageItem` (senderType) to `AppMessage` (role) lives
  * here, because the workspace + its hooks operate on the unified shape.
  *
  * Chat's `addToolOutput` signature is `(messageId, toolCallId, output)` rather
@@ -28,9 +28,9 @@ export function ChatToolPanel() {
       messages.map((m) => ({
         id: m.id,
         role: m.senderType === "agent" ? "assistant" : "user",
-        parts: (m.parts ?? []) as ZapvolMessagePart[],
+        parts: (m.parts ?? []) as AppMessagePart[],
         metadata: m.metadata ?? undefined,
-      })) as ZapvolMessage[],
+      })) as AppMessage[],
     [messages],
   );
 

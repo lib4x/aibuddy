@@ -13,8 +13,8 @@ import type {
   TaskApprovalMode,
   TaskStreamStatus,
   ToolComponentProps,
-  ZapvolMessage,
-  ZapvolUIMessage,
+  AppMessage,
+  AppUIMessage,
 } from "@zapvol/common";
 import { buildReconnectToStreamRequest, buildSendMessagesRequest } from "@zapvol/common/ai/transport";
 import { shouldSendAutomatically } from "@zapvol/common/ai/utils";
@@ -239,8 +239,8 @@ function TaskDetailContent({
     },
   });
 
-  // UIMessage → ZapvolMessage (metadata 已按 role 区分)
-  const messages = rawMessages as ZapvolMessage[];
+  // UIMessage → AppMessage (metadata 已按 role 区分)
+  const messages = rawMessages as AppMessage[];
 
   // 任务级 usage：把每条 assistant message 的 totalUsage 横向累加。
   // 流式中部分消息没有 totalUsage（要等 onFinish），这些自然跳过；当至少
@@ -417,12 +417,12 @@ function TaskDetailContent({
 // ============================================================================
 
 /**
- * Convert server MessageData[] to ZapvolMessage[] for useChat initialMessages.
+ * Convert server MessageData[] to AppMessage[] for useChat initialMessages.
  *
  * Mirrors myna: parts are passed through as-is — DB stores AI SDK format directly,
  * no conversion needed. useChat + MessagePart handle rendering.
  */
-function toZapvolMessages(messages: MessageData[]): ZapvolUIMessage[] {
+function toZapvolMessages(messages: MessageData[]): AppUIMessage[] {
   return messages.map((msg) => ({
     id: msg.id,
     role: msg.role,
@@ -433,7 +433,7 @@ function toZapvolMessages(messages: MessageData[]): ZapvolUIMessage[] {
     // sends content, not messages).
     metadata: msg.feedback != null ? { ...msg.metadata, feedback: msg.feedback } : msg.metadata,
     parts: msg.parts,
-  })) as unknown as ZapvolUIMessage[];
+  })) as unknown as AppUIMessage[];
 }
 
 /**
@@ -441,7 +441,7 @@ function toZapvolMessages(messages: MessageData[]): ZapvolUIMessage[] {
  * AggregatedUsage. Returns undefined when no assistant message has produced
  * usage yet (the very first round before onFinish, or pure user-only state).
  */
-function aggregateAssistantUsage(messages: ZapvolMessage[]): AggregatedUsage | undefined {
+function aggregateAssistantUsage(messages: AppMessage[]): AggregatedUsage | undefined {
   let inputTokens = 0;
   let outputTokens = 0;
   let totalTokens = 0;

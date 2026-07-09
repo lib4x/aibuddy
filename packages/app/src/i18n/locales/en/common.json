@@ -46,7 +46,19 @@
       "foundPeople": "{{count}} person",
       "foundPeople_other": "{{count}} people",
       "foundCompanies": "{{count}} company",
-      "foundCompanies_other": "{{count}} companies"
+      "foundCompanies_other": "{{count}} companies",
+      "summary": "Summary",
+      "description": "Description",
+      "workHistory": "Work history",
+      "highlights": "Highlights",
+      "present": "Present",
+      "headquarters": "Headquarters",
+      "employees": "Employees",
+      "annualRevenue": "Annual revenue",
+      "totalFunding": "Total funding",
+      "monthlyVisits": "Monthly visits",
+      "latestRound": "Latest round",
+      "viewSource": "View original"
     },
     "fs": {
       "list": "List files",
@@ -131,6 +143,10 @@
     "skill": {
       "viewAction": "View skill",
       "resource": "resource"
+    },
+    "reflect": {
+      "verb": "Reflection",
+      "reflecting": "Reflecting…"
     },
     "browser": {
       "navigate": "Navigate",
