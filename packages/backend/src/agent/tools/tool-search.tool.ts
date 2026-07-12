@@ -9,13 +9,15 @@
  * If toolDiscovery is not active on context, both tools and prompt are omitted.
  */
 
-import { tool, zodSchema, type ToolSet } from "ai";
+import { zodSchema, type ToolSet } from "ai";
 import { z } from "zod";
 
 import { TOOL_NAME_TOOL_SEARCH } from "@zapvol/common";
 
 import type { DiscoverableToolEntry } from "../tool-discovery";
+import { compacted } from "./tool-compact-helpers";
 import type { ServerToolConfig, ToolBuildDeps } from "./types";
+import { defineTool } from "./define-tool";
 
 // ── Input / Output schemas ──────────────────────────────────────
 
@@ -112,7 +114,7 @@ export const toolSearchServerConfig: ServerToolConfig = {
     if (!pool?.active) return {};
 
     return {
-      [TOOL_NAME_TOOL_SEARCH]: tool({
+      [TOOL_NAME_TOOL_SEARCH]: defineTool({
         description:
           "Search for and activate deferred MCP tools by keyword. " +
           "Returns matching tool names and descriptions. " +
@@ -141,13 +143,13 @@ export const toolSearchServerConfig: ServerToolConfig = {
 
   compact: ({ output }) => {
     const o = output as ToolSearchOutput;
-    return {
+    return compacted({
       output: {
         matchCount: o.matches?.length ?? 0,
         matchNames: o.matches?.map((m) => m.name) ?? [],
         message: o.message,
       },
-    };
+    });
   },
 
   toClientOutput: (output) => {

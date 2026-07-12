@@ -1,8 +1,8 @@
 /**
- * ToolCompactor —— 工具输出压缩的 durable、store-backed 封装(引擎无关,v1 + v3 共享)。
+ * ToolCompactor —— 工具输出压缩的 durable、store-backed 封装。
  *
  * reduction 本体(跑工具自带 compactor → offload → 构造压缩后的 part)是共享核心
- * `createToolPartCompactor` —— 与 v3 的 `shrink` 所跑的完全一致,因为工具输出压缩由 TOOL 定义,
+ * `createToolPartCompactor` —— 与 `shrink` 所跑的完全一致,因为工具输出压缩由 TOOL 定义,
  * 而非 engine。本封装只加持久化:按稳定的 `toolCallId` 存结果,之后取回。它不决定何时
  * compact、也不决定是否应用压缩态 —— 那完全是 caller 的 budget 判断。
  *
@@ -18,8 +18,7 @@
  *
  * `createOnToolExecutionEnd`(本文件底部)是同一 compactor 的 eager-write DRIVER:即
  * `onToolExecutionEnd` 回调,在工具完成且超体积门槛时调用 `compact()`。机制与其工具完成 trigger
- * 放在一起。两个引擎都经各自 engine 的 `onToolExecutionEnd` 接线它:v1 的 step-runner + v3 的
- * shrink 都经 `findCompactedPart` 读回这里急切写好的压缩态(单一预处理源)。
+ * 放在一起。引擎经它接线:`shrink` 经 `findCompactedPart` 读回这里急切写好的压缩态(单一预处理源)。
  */
 
 import { isToolUIPart, type ToolExecutionEndEvent } from "ai";
@@ -48,8 +47,7 @@ export interface ToolCompactor {
   compact(toolCallId: string, rawPart: ToolPart, signal?: AbortSignal): Promise<ToolPart | null>;
   /**
    * 取回某个工具调用已存的压缩记录(含 part / token 计数 / offloadRef / method);从未压缩过则 `null`。
-   * 返回整条 `StoredToolCompaction` 而非仅 part —— v1 step-runner 取 `payload` 换入,v3 shrink 用全字段
-   * 建快照(含 `method` 供追踪)。
+   * 返回整条 `StoredToolCompaction` 而非仅 part —— `shrink` 用全字段建快照(含 `method` 供追踪)。
    */
   findCompactedPart(toolCallId: string): Promise<StoredToolCompaction | null>;
 }
@@ -72,7 +70,7 @@ export function createToolCompactor(
       if (!res) return null;
       const { compactedPart, offloadRef, toolName, method } = res;
 
-      // 对工具 PARTS(带工具外框)计量,与 v3 一致。裸 {input,output} 估算漏掉外框,
+      // 对工具 PARTS(带工具外框)计量。裸 {input,output} 估算漏掉外框,
       // 会系统性低估该 part。
       const rawTokens = estimateTokens(rawPart);
       const compactedTokens = estimateTokens(compactedPart);

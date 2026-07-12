@@ -85,5 +85,4 @@ export * from "./ws";
 export * from "./resource";
 export * from "./team";
 export * from "./schedule";
-export * from "./compaction";
 export * from "./preferences";

@@ -11,8 +11,6 @@
  * - Inline impl: calls `execute` directly, ignores `payload`
  */
 
-import type { CompactionEngineKind, ModelRef } from "@zapvol/common";
-
 import type { Logger } from "../logger";
 
 /**
@@ -30,25 +28,6 @@ import type { Logger } from "../logger";
  * stays honest about what a BullMQ worker would need to do the same job.
  */
 export interface JobPayloadMap {
-  "compaction.summarize": {
-    taskId: string;
-    /** 任务归属;与 BYOK 判断解耦,worker 仅在 useUserKey 为真时用它重解析 key。 */
-    userId?: string;
-    /** BYOK 信号 —— 为真时 worker 从金库重解析用户 provider key,否则走 gateway。 */
-    useUserKey?: boolean;
-    assistantId: string;
-    contextWindow: number;
-    /**
-     * Compaction model + its context window (secret-free `ModelRef`, choice A). Single
-     * source of truth for the compaction model's identity + window; the worker's summarize sizes
-     * its input budget against it. NEVER carries a providerKey (BYOK key routing is
-     * re-resolved worker-side).
-     */
-    compactionModel: ModelRef;
-    compactionFallbackModelId?: string;
-    /** Which summarize to run on the BullMQ worker. Default `rolling`; `v3` runs the checkpoint driver. */
-    engine?: CompactionEngineKind;
-  };
   "credit.consume": {
     userId: string;
     taskId: string;

@@ -29,11 +29,6 @@ export const task = pgTable(
      *  at create, immutable. Drives the run-time loadout filter (which "ask the
      *  human" tools get injected) + the locked composer selector. Null ⇒ `ask`. */
     approvalMode: varchar("approval_mode", { length: 16 }),
-    /** Compaction engine the task is bound to (`turn` / `part`) — captured
-     *  at create, immutable. The read path (buildTurnInput) and write path (summarize)
-     *  must agree on one engine, so it can't change across turns. Null ⇒ `turn`.
-     *  Legacy `rolling`/`v3` values resolve via the engine switch (see migration in db init). */
-    compactionEngine: varchar("compaction_engine", { length: 16 }),
     metadata: jsonb("metadata"),
     /** Denormalized: when set, this task was created by a fire of this Schedule.
      *  FK without `references()` to break circular dep with schedule.lastTaskId. */
@@ -146,8 +141,17 @@ export const taskStepInfo = pgTable(
     cacheCreationTokens: integer("cache_creation_tokens"),
     // Estimator calibration — predicted is a raw measurement; the err% is derived
     // on read from (predicted − input)/input, not stored.
-    predictedInputTokens: integer("predicted_input_tokens"),
-    // Context-engineering effect
+    predictedTokens: integer("predicted_input_tokens"),
+    // Char estimate of this step's tool-execution results — the only estimated part of the
+    // prediction (it feeds the next step's predicted_input_tokens as the increment).
+    toolResultTokensEst: integer("tool_result_tokens_est"),
+    // Context-engineering effect — raw post-compaction size (reduce landing = the estimated
+    // effective input), set only when a reduce fired. Pre-compaction size reuses
+    // predicted_input_tokens; `saved` (= predicted − compacted) and the compacted-input
+    // estimate error are derived on read, not stored (migration 0022).
+    compactedTokens: integer("compacted_tokens"),
+    // Legacy: derived saved amount stored before the compacted-tokens split (migration 0022).
+    // New rows leave it null; kept so pre-migration rows still render `saved`.
     compactionSavedTokens: integer("compaction_saved_tokens"),
     reminderFired: boolean("reminder_fired").default(false).notNull(),
     // Tool face

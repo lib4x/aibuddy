@@ -9,7 +9,13 @@
 
 import type { ToolSet } from "ai";
 
-import type { ToolCompactParams, ToolCompactResult, ServerToolConfig, ToolBuildDeps } from "./types";
+import type {
+  ToolCompactParams,
+  ToolCompactedResult,
+  ToolNormalizeParams,
+  ServerToolConfig,
+  ToolBuildDeps,
+} from "./types";
 
 // ============================================================================
 // Types
@@ -17,9 +23,9 @@ import type { ToolCompactParams, ToolCompactResult, ServerToolConfig, ToolBuildD
 
 export type ToolOutputReducer = (output: unknown) => unknown;
 
-export type ToolCompactFn = (
-  p: ToolCompactParams,
-) => Promise<ToolCompactResult | undefined> | ToolCompactResult | undefined;
+export type ToolCompactFn = (p: ToolCompactParams) => Promise<ToolCompactedResult> | ToolCompactedResult;
+
+export type ToolNormalizeFn = (p: ToolNormalizeParams) => string | null;
 
 // ============================================================================
 // Factory
@@ -197,6 +203,20 @@ export function createToolRegistry() {
     });
   }
 
+  // ── HITL 归一化钩子 ─────────────────────────────────────────
+  // 按 toolName 收 config.normalize。无 MCP 回落(HITL 工具都是内建静态的,MCP 工具不归一化)。
+  function getNormalizers(): Record<string, ToolNormalizeFn> {
+    const normalizers: Record<string, ToolNormalizeFn> = {};
+    for (const [toolName, configKey] of Object.entries(nameToKey)) {
+      const config = configs[configKey];
+      if (config?.normalize) normalizers[toolName] = config.normalize as ToolNormalizeFn;
+    }
+    for (const [key, config] of Object.entries(configs)) {
+      if (config.normalize && !(key in normalizers)) normalizers[key] = config.normalize as ToolNormalizeFn;
+    }
+    return normalizers;
+  }
+
   return {
     register,
     registerNameMappings,
@@ -207,6 +227,7 @@ export function createToolRegistry() {
     assertConsistent,
     getOutputReducers,
     getCompactors,
+    getNormalizers,
   };
 }
 

@@ -21,7 +21,6 @@ import {
   TOOL_NAME_TEAM,
   type AppMessage,
   type AppUIMessage,
-  type CompactionEngineKind,
   type ReasoningEffort,
   type ReceivedMessageInput,
   type TaskApprovalMode,
@@ -101,8 +100,6 @@ import { createModelRepository } from "@/repositories/model-repository";
 import { createPreferenceRepository } from "@/repositories/preference-repository";
 import { createResourceRepository } from "@/repositories/resource-repository";
 import { createTaskBudgetRepository } from "@/repositories/task-budget-repository";
-import { createTaskCompactionLogRepository } from "@/repositories/task-compaction-log-repository";
-import { createTaskCompactionRepository } from "@/repositories/task-compaction-repository";
 import { createTaskCompactionSnapshotRepository } from "@/repositories/task-compaction-snapshot-repository";
 import { createTaskRepository } from "@/repositories/task-repository";
 import { createTaskToolCompactionRepository } from "@/repositories/task-tool-compaction-repository";
@@ -200,21 +197,12 @@ export function createTaskOrchestrator(db: Database, jobQueue: JobQueue) {
     modelSlug?: string,
     modelProvider?: string,
     approvalMode?: TaskApprovalMode | null,
-    compactionEngine?: CompactionEngineKind | null,
     reasoning?: ReasoningEffort | null,
   ) {
     const userTier = await creditService.getUserTier(userId);
 
     const [agentConfig, subagentDefs] = await Promise.all([
-      agentRuntimeService.buildRuntimeConfig(
-        userId,
-        userTier,
-        modelSlug,
-        modelProvider,
-        approvalMode,
-        compactionEngine,
-        reasoning,
-      ),
+      agentRuntimeService.buildRuntimeConfig(userId, userTier, modelSlug, modelProvider, approvalMode, reasoning),
       agentRuntimeService.buildSubagentDefs(userId, userTier),
       sandbox.ensureReady(),
     ]);
@@ -315,17 +303,15 @@ export function createTaskOrchestrator(db: Database, jobQueue: JobQueue) {
       ...(errored && session.error ? { errorMessage: session.error } : {}),
     });
 
-    // Turn-end compaction (background): the rolling engine enqueues the summarization job
-    // that writes task_compaction. It NEVER writes task_message — no persist.
-    // Failure is logged, never fatal.
+    // Turn-end compaction (background): writes the cross-turn real-usage anchor for the
+    // next turn's preflight. It NEVER writes task_message — no persist. Failure is logged, never fatal.
     if (compactionDeps) {
       await finalizeTurnCompaction({
         deps: compactionDeps,
         repos: compactionRepos,
         ctx: {
           assistantId: aiMessage.id,
-          jobQueue,
-          finalUsage: stepUsages.at(-1)?.usage, // v3 跨 turn 真实锚(消息已落库)
+          finalUsage: stepUsages.at(-1)?.usage, // 跨 turn 真实锚(消息已落库)
         },
       }).catch((err) => log.error("compaction.finalize_turn_failed", { taskId, err }));
     }
@@ -446,11 +432,6 @@ export function createTaskOrchestrator(db: Database, jobQueue: JobQueue) {
       // rationale as the model: the tool loadout is part of the cached prompt
       // prefix, so it must not change across a task's turns.
       const approvalMode = taskData.approvalMode ?? undefined;
-      // Compaction engine is task-bound too (captured at create, immutable) — the
-      // read path and write path must agree on one engine, so it can't change
-      // across a task's turns (a midlife rolling↔v3 switch orphans the task's
-      // stored history — the two engines use separate stores).
-      const compactionEngine = taskData.compactionEngine ?? undefined;
       // 思考模式是 per-message(不像 model / approval 需 task-bound):从本轮用户消息的
       // metadata.reasoning 读取。tool-result 回传或缺失 → undefined → buildRuntimeConfig 默认 "none"。
       const rawReasoning = "message" in body ? body.message.metadata?.reasoning : undefined;
@@ -487,7 +468,6 @@ export function createTaskOrchestrator(db: Database, jobQueue: JobQueue) {
             modelSlug,
             modelProvider,
             approvalMode,
-            compactionEngine,
             reasoning,
           );
 
@@ -541,28 +521,19 @@ export function createTaskOrchestrator(db: Database, jobQueue: JobQueue) {
             text: AgentStateKey.CONTEXT_BUILDING,
             type: "general",
           });
-          // Compaction repos — built here (per-env PG impls). 经 runAgentLoop 的 params 注入(不挂 context);
-          // view_turn 的 compactionRepo 走构造期注入。turn-end fold 用 session.compactionRepos(多一个 compactionJobRepo)。
-          const compactionRepo = createTaskCompactionRepository(db);
+          // Compaction repos — built here (per-env PG impls). 经 runAgentLoop 的 params 注入(不挂 context)。
           const toolCompactionRepo = createTaskToolCompactionRepository(db);
-          // v3 durable snapshot store — cross-turn restore. No-op for v1/v2.
+          // Durable snapshot store — cross-turn checkpoint restore.
           const snapshotRepo = createTaskCompactionSnapshotRepository(db);
           // Compaction-budget snapshot writer (server-only admin telemetry); agent-loop saveIfChanged at turn start.
           const taskBudgetRepo = createTaskBudgetRepository(db);
-          const compactionRepos = { compactionRepo, toolCompactionRepo, snapshotRepo, taskBudgetRepo };
-          // Kept on the session so turn-end finalizeTurn can build its engine. compactionJobRepo is
-          // engine-only (summarize job state machine).
-          session.compactionRepos = {
-            compactionRepo,
-            compactionJobRepo: createTaskCompactionLogRepository(db),
-            toolCompactionRepo,
-            snapshotRepo,
-          };
+          const compactionRepos = { toolCompactionRepo, snapshotRepo, taskBudgetRepo };
+          // Kept on the session so turn-end finalize can write the cross-turn anchor.
+          session.compactionRepos = { toolCompactionRepo, snapshotRepo };
 
-          // Engine-agnostic core only (repos supplied to createCompactionEngine above/at finalize).
-          // Shared with agent-loop's in-loop compactionDeps via buildCompactionDeps — same
-          // (config, context) → identical deps, so the turn-end fold and the in-loop step compactor
-          // can't drift on engine kind / model / BYOK credential. See its doc for the invariant.
+          // Engine-agnostic core. Shared with agent-loop's in-loop compactionDeps via buildCompactionDeps —
+          // same (config, context) → identical deps, so the turn-end anchor write and the in-loop step
+          // compactor can't drift on model / BYOK credential. See its doc for the invariant.
           session.compactionDeps = buildCompactionDeps(agentConfig, context);
 
           // Await the MCP connection kicked off before agent setup (runs concurrently).
@@ -593,13 +564,14 @@ export function createTaskOrchestrator(db: Database, jobQueue: JobQueue) {
             context,
             config: { ...agentConfig, toolKeys },
             input: {
-              // 完整历史交给压缩引擎(v2 引擎 buildTurnInput 内部切到最后 boundary 之后;
-              // v1 buildTurnInput 自己切)。
               messages: injectedMessages,
               mcpTools,
               memory: memoryIndex || undefined,
               extraInstructions: prefsCharter || undefined,
             },
+            // 本轮 assistant 消息 id(上面 createUIMessageStream 的 generateId 已锁定同一个)——
+            // v3 压缩盖进快照的 StepAddress,让 admin「运行时上下文」按 step 精确对齐。
+            assistantId: assistantMessageId,
             control: { abortSignal: session.abortController.signal },
             compactionRepos,
             toolServices,

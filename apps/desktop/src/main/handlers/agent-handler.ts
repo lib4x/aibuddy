@@ -60,8 +60,6 @@ import {
 } from "@zapvol/backend";
 
 import type { DesktopDatabase } from "../db";
-import { createTaskCompactionLogRepository } from "../repositories/task-compaction-log-repository";
-import { createTaskCompactionRepository } from "../repositories/task-compaction-repository";
 import { createTaskCompactionSnapshotRepository } from "../repositories/task-compaction-snapshot-repository";
 import { createTaskToolCompactionRepository } from "../repositories/task-tool-compaction-repository";
 
@@ -126,12 +124,10 @@ export function registerAgentHandlers(
 ) {
   // compaction repos — constructed once per handler registration.
   // Consumed by the compaction engine below.
-  const compactionRepo = createTaskCompactionRepository(db);
-  const compactionJobRepo = createTaskCompactionLogRepository(db);
   const toolCompactionRepo = createTaskToolCompactionRepository(db);
   const snapshotRepo = createTaskCompactionSnapshotRepository(db);
   // Compaction repos are injected at the engine layer (not into buildCompactionDeps).
-  const compactionRepos = { compactionRepo, compactionJobRepo, toolCompactionRepo, snapshotRepo };
+  const compactionRepos = { toolCompactionRepo, snapshotRepo };
   const jobQueue: JobQueue = createInlineJobQueue(log);
   ensureToolsRegistered();
 
@@ -178,9 +174,6 @@ export function registerAgentHandlers(
         // Approval mode is task-bound too (captured at create, immutable) — the
         // loadout filter resolves from the task, not per-message metadata.
         const approvalMode = taskDetail.approvalMode ?? undefined;
-        // Compaction engine is task-bound too (captured at create, immutable) — the
-        // read/write paths must agree on one engine, so it resolves from the task.
-        const compactionEngine = taskDetail.compactionEngine ?? undefined;
         // 思考模式是 per-message(不像 model / approval 需 task-bound):从本轮用户消息的
         // metadata.reasoning 读取。缺失 / tool-result 回传 → undefined → 默认 "none"。
         const rawReasoning = "message" in body ? body.message.metadata?.reasoning : undefined;
@@ -199,7 +192,6 @@ export function registerAgentHandlers(
             modelSlug,
             modelProvider,
             approvalMode,
-            compactionEngine,
             reasoning,
           ),
           sandbox.ensureReady(),
@@ -244,15 +236,14 @@ export function registerAgentHandlers(
 
             applyContextWorkspace(context, sandbox);
 
-            // Compaction repos — 经 runAgentLoop 的 params 注入(不挂 context)。view_turn 的 compactionRepo
-            // 走构造期注入;compactionJobRepo 是 engine-only,在 finalize 的 compactionRepos。desktop 无
+            // Compaction repos — 经 runAgentLoop 的 params 注入(不挂 context)。desktop 无
             // taskBudgetRepo(budget 快照 server-only)。
-            const loopCompactionRepos = { compactionRepo, toolCompactionRepo, snapshotRepo };
+            const loopCompactionRepos = { toolCompactionRepo, snapshotRepo };
 
             // Engine-agnostic core only (repos supplied to createCompactionEngine at finalize).
             // Shared with agent-loop's in-loop compactionDeps via buildCompactionDeps — same
-            // (config, context) → identical deps, so the turn-end fold and the in-loop step
-            // compactor can't drift on engine kind / model / BYOK credential. See its doc.
+            // (config, context) → identical deps, so the turn-end anchor write and the in-loop step
+            // compactor can't drift on model / BYOK credential. See its doc.
             compactionDeps = buildCompactionDeps(agentConfig, context);
 
             // Build agent stream and merge into writer
@@ -324,17 +315,15 @@ export function registerAgentHandlers(
               );
 
               // Turn-end compaction (background). The engine enqueues the summarization job
-              // (inline queue runs the closure directly — ordering-deferral errors are
-              // logged + dropped). The summarize writes task_compaction; it NEVER writes
-              // task_message. No compactionRepo → finalizeTurn no-ops. Mirrors the server.
+              // Writes the cross-turn real-usage anchor for the next turn's preflight. It NEVER
+              // writes task_message. No snapshotRepo → finalizeTurn no-ops. Mirrors the server.
               if (compactionDeps) {
                 await finalizeTurnCompaction({
                   deps: compactionDeps,
                   repos: compactionRepos,
                   ctx: {
                     assistantId: assistantMessage.id,
-                    jobQueue,
-                    finalUsage: stepUsagesRef.at(-1)?.usage, // v3 跨 turn 真实锚(消息已落库)
+                    finalUsage: stepUsagesRef.at(-1)?.usage, // 跨 turn 真实锚(消息已落库)
                   },
                 }).catch((err) => log.error("compaction.finalize_turn_failed", { taskId, err }));
               }

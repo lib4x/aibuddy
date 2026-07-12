@@ -26,9 +26,10 @@ export interface StoredToolCompaction {
   compactedTokens: number | null;
   /** Retrieval URI for the offloaded raw I/O (ToolDataStore.write result); null if not offloaded. */
   offloadRef: string | null;
-  /** Which compaction strategy the tool used — `trim` (deterministic slice) / `llm` (model summary).
-   *  Audit/traceability; null for rows written before the column existed. */
-  method: "trim" | "llm" | null;
+  /** Which compaction strategy the tool used — `trim` (deterministic slice) / `llm` (model summary) /
+   *  `drop` (tool declared the output disposable → index card + offload). Audit/traceability; null for
+   *  rows written before the column existed. */
+  method: "trim" | "llm" | "drop" | null;
 }
 
 export interface ToolCompactionRepository {

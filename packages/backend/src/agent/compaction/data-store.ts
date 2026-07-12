@@ -28,7 +28,7 @@ export const OFFLOAD_DIR_TOOL = "compacted_outputs";
 
 export interface ToolDataStore {
   /**
-   * 写入工具 raw I/O。返回给 agent 用于回取的 retrieval URI(透传到 `_compacted` 提示文本)。
+   * 写入工具 raw I/O。返回给 agent 用于回取的 retrieval URI(透传到压缩输出的 `note` 提示文本)。
    * 失败返回 null,调用方静默降级(压缩仍完成,只是丢失 raw 回取能力)。
    */
   write(toolCallId: string, data: string): Promise<string | null>;
@@ -51,10 +51,7 @@ export interface ToolDataStore {
  * Agent 通过 `read_file({ path })` 回取时,sandbox.readFile 走同一 path,**read 方法本身
  * 当前不被 read_file 调用**;留它是为非沙箱实现的 dispatch 路径。
  */
-export function createSandboxToolDataStore(deps: {
-  storage: CompactionStorage;
-  taskId: string;
-}): ToolDataStore {
+export function createSandboxToolDataStore(deps: { storage: CompactionStorage; taskId: string }): ToolDataStore {
   const pathOf = (toolCallId: string) => `${OFFLOAD_DIR_TOOL}/${deps.taskId}/${toolCallId}.json`;
 
   return {

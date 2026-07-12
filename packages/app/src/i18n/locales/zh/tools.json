@@ -61,9 +61,9 @@
       "label": "View Skill",
       "description": "当任务需要时按需查看 skill 文档"
     },
-    "view_turn": {
-      "label": "View Turn",
-      "description": "压缩摘要不够用时回看某一轮原始消息"
+    "view_tool_call": {
+      "label": "View Tool Call",
+      "description": "回取某次工具调用被压缩/丢弃前的原始输入输出"
     },
     "memory": {
       "label": "Persistent Memory",

@@ -430,20 +430,19 @@ export const clientToolConfigs: Record<string, ClientToolConfig> = {
     expand: "none",
     component: ViewSkillComponent,
   },
-  // view_turn — V4 compaction escape hatch. T1 inline (single-line: "View turn
-  // a5_id"); the actual messages body isn't surfaced (it's only re-context for
-  // the model, identical to data the user can already see in chat history).
-  view_turn: {
-    name: "view_turn",
+  // view_tool_call — recover a compacted/dropped tool call's raw I/O by toolCallId. T1 inline
+  // ("View tool call toolu_…"); the recovered body isn't surfaced (it's re-context for the model).
+  view_tool_call: {
+    name: "view_tool_call",
     icon: History,
     tier: "T1",
     family: "compaction",
     expand: "none",
     toRow: (part, { t }) => {
-      const input = part.input as { assistantId?: string } | undefined;
-      const verb = t("tools.view_turn.verb", { defaultValue: "View turn" });
+      const input = part.input as { toolCallId?: string } | undefined;
+      const verb = t("tools.view_tool_call.verb", { defaultValue: "View tool call" });
       return {
-        primary: buildVerbWithTarget(verb, input?.assistantId),
+        primary: buildVerbWithTarget(verb, input?.toolCallId),
       };
     },
   },

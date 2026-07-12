@@ -37,4 +37,8 @@ export const confirmServerConfig: ServerToolConfig<typeof confirmInputSchema, Co
       inputSchema: zodSchema(confirmInputSchema),
     }),
   }),
+
+  // 已完成的确认 = 用户的批准/拒绝决定 → 压缩重建时归一化为 role=user 文本(见 normalize-hitl)。
+  normalize: ({ input, output }) =>
+    `[Confirmation ${output.confirmed ? "approved" : "declined"} by user] ${input.message}`,
 };

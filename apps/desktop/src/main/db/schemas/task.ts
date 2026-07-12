@@ -20,10 +20,6 @@ export const task = sqliteTable("task", {
    *  create, immutable. Drives the run-time loadout filter + locked selector.
    *  Null ⇒ `ask`. Parity with PG schema. */
   approvalMode: text("approval_mode"),
-  /** Compaction engine the task is bound to (`turn` / `part`) — captured at
-   *  create, immutable. The read path and write path must agree on one engine.
-   *  Null ⇒ `turn`. Parity with PG schema. */
-  compactionEngine: text("compaction_engine"),
   /** Set when this task is parked in a HITL prompt (epoch ms). Cleared at next round /
    *  terminal state. Drives sidebar "needs input" badge — parity with PG schema. */
   awaitingUserInputAt: integer("awaiting_user_input_at"),

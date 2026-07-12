@@ -24,7 +24,7 @@ import {
 import { type BudgetPolicy } from "./compaction/budget";
 import type { RuntimeContext, ToolContext } from "./context";
 import { instructionsBuilder } from "./instructions-builder";
-import { createCompactionModelFactory, createModel, markPrefixCacheBoundary } from "./model";
+import { createCompactionModelFactory, createModel, markPrefixCacheBoundary, usesAnthropicProtocol } from "./model";
 import { toolRegistry } from "./tools";
 import type { ToolBuildDeps } from "./tools/types";
 import {
@@ -58,13 +58,19 @@ const AGENT_SETUP_TIMEOUT_MS = 30_000;
  * 单一所有者(agentLoop 闭包),不落库、不进 RuntimeContext schema —— 只是跨回调的中转站,不是遥测系统本身。
  */
 interface StepCarry {
-  predictedInputTokens?: number;
+  /**
+   * 本步 admin 预测(实测锚 + 增量)。prepareStep 从引擎 `stepCompactor.predictedTokens` 取(单一来源);
+   * 引擎无锚(v1 每轮首步)返回 null → 回落到 message 全量 char 估。onStepEnd 读它拼进 StepUsageData。
+   */
+  predictedTokens?: number;
   /** epoch ms at prepareStep entry — onStepEnd reads it to derive durationMs. */
   stepStartedAt?: number;
   /** Tools active this step after MCP narrowing (undefined ⇒ no narrowing). */
   activeToolCount?: number;
-  /** Tokens shaved by this step's prepare-time message compaction (pre − post). */
-  compactionSavedTokens?: number;
+  /** Post-compaction size (reduce landing) of this step's prepare-time message compaction —
+   *  set only when a reduce fired. Pre-compaction size reuses `predictedTokens`; `saved`
+   *  (= predicted − compacted) is derived on read, not stored. */
+  compactedTokens?: number;
   /** Whether a reminder was injected this step. */
   reminderFired?: boolean;
 }
@@ -122,10 +128,18 @@ function createPrepareStep(
     // Caller-provided side-effect hook (team-member 注入身份 / 邮件 / 任务,主流程不用)。
     if (beforeStep) await beforeStep();
 
-    const { messages: compactedMessages, savedTokens } = await stepCompactor.apply(stepMessages);
-    // 本步是否**新**触发压缩 —— savedTokens>0 才算(排除 v3 每步 replay 的持续套用)。写入 carry 供 onStepEnd
-    // 落库(admin 面板据此计"压缩次数"+ 省量),并在此打一条 loop 级触发日志(两个引擎统一)。
-    carry.compactionSavedTokens = savedTokens > 0 ? savedTokens : undefined;
+    const {
+      messages: compactedMessages,
+      savedTokens,
+      compactedTokens,
+    } = await stepCompactor.apply(
+      stepMessages,
+      steps.length, // 本步步序(0-based)→ v3 盖进快照的 StepAddress,与 task_step_info.stepIndex 同源
+    );
+    // 本步是否**新**触发压缩 —— savedTokens>0 才算(排除 v3 每步 replay 的持续套用)。存压缩后落点 compacted 供
+    // onStepEnd 落库(admin 面板据此派生"压缩次数 / 省量 / 有效输入误差";压缩前尺寸复用 predictedTokens),
+    // 并在此打一条 loop 级触发日志(两个引擎统一)。
+    carry.compactedTokens = compactedTokens ?? undefined;
     if (savedTokens > 0) {
       log.info("compaction.step_fired", { taskId, step: steps.length, savedTokens });
     }
@@ -157,10 +171,13 @@ function createPrepareStep(
     const activeTools = pool?.active ? pool.getActiveToolNames() : undefined;
     carry.activeToolCount = activeTools?.length;
 
-    // 算"本步预测 input tokens" = 固定开销(instructions + tools) + messages 估算。
-    // 写到交接缓冲给 onStepEnd 跟 Anthropic 实测对比。
-    // 注意:reminders 已 push 进 preparedMessages,所以这里 estimateTokens 自动覆盖。
-    carry.predictedInputTokens =
+    // 算"本步预测 input tokens" —— **单一来源**是引擎的 `predictedTokens`(实测锚 + 增量估):第二步起误差只剩
+    // 增量那一截,不再每步把整段历史全量重估、误差随长度累积。v3 跨 turn 从持久 meta:anchor 种入,故每轮首步也锚
+    // 在上一轮真实用量上(修掉"问题澄清后下一轮首步大误差"的漏洞);v1 尚无跨 turn 种入,首步 `predictedTokens`
+    // 返回 null → 回落到固定开销(instructions + tools)+ messages 全量估(reminders 已 push 进 preparedMessages,
+    // estimateTokens 自动覆盖)。写到交接缓冲给 onStepEnd 跟 Anthropic 实测对比(admin steps 面板据此算 err%)。
+    carry.predictedTokens =
+      stepCompactor.predictedTokens ??
       policy.overhead.instructionsTokens + policy.overhead.toolsTokens + estimateTokens(preparedMessages);
 
     // Debug:压缩后喂给模型的完整 message 序列 —— 逐条 role + 内容摘要,便于核对压缩 ROI /
@@ -169,8 +186,8 @@ function createPrepareStep(
       taskId,
       step: steps.length,
       messageCount: preparedMessages.length,
-      predictedInputTokens: carry.predictedInputTokens,
-      compactionSavedTokens: carry.compactionSavedTokens,
+      predictedTokens: carry.predictedTokens,
+      compactedTokens: carry.compactedTokens,
       reminderFired: carry.reminderFired,
       messages: preparedMessages.map(summarizeMessageForLog),
     });
@@ -204,11 +221,13 @@ function createOnStepEnd(
       // 剥掉 provider 的 raw blob —— 没人读,不必留到 turn 末 flush;usage 其余字段保留。
       const { raw: _raw, ...u } = step.usage;
 
-      // 真实 usage 立锚(含实测 output),本步工具结果的 char 估作为**下一步的增量** 喂回 step compactor:
-      // 下一步门控 = 真实锚 + 只估这截增量(v3;v1/v2 no-op)。output 是实测的(在 usage 里),不用估。
-      // 跨 turn 真实锚的**持久化**不在这做 —— 见 finalizeTurnCompaction(消息落库后才写,in-loop 写会因 turn 未持久而失效)。
-      stepCompactor.observeUsage?.(u, estimateTokens(step.toolResults ?? []));
-      const predicted = carry.predictedInputTokens;
+      // 真实 usage 立锚(含实测 output),本步工具结果的 char 估作为**下一步的增量**,喂回 step compactor:
+      // 下一步 `predictedTokens` = 真实锚 + 只估这截增量(v3 私有全空间 state;v1 共享 CompactorState 的 turn 内校准)。
+      // output 是实测的(在 usage 里),不用估。跨 turn 真实锚的**持久化**不在这做 —— 见 finalizeTurnCompaction
+      // (消息落库后才写,in-loop 写会因 turn 未持久而失效)。冷 / 断连(input 缺失)时 observeUsage 内部不更新锚。
+      const increment = estimateTokens(step.toolResults ?? []);
+      stepCompactor.observeUsage(u, increment);
+      const predicted = carry.predictedTokens;
       const toolNames = step.toolCalls?.map((c) => c.toolName) ?? [];
       const warnings = step.warnings?.length
         ? step.warnings.map((w) => ("message" in w && w.message ? w.message : w.type))
@@ -221,13 +240,15 @@ function createOnStepEnd(
         model: step.response?.modelId,
         startedAt: carry.stepStartedAt,
         durationMs: carry.stepStartedAt != null ? Date.now() - carry.stepStartedAt : undefined,
-        predictedInputTokens: predicted,
+        predictedTokens: predicted,
         cacheReadTokens: u.inputTokenDetails?.cacheReadTokens,
         cacheCreationTokens: u.inputTokenDetails?.cacheWriteTokens,
         activeToolCount: carry.activeToolCount,
         toolCallCount: toolNames.length,
         toolNames,
-        compactionSavedTokens: carry.compactionSavedTokens,
+        // 本步工具结果的 char 估 —— 即上面喂给下一步预测的 `increment`,单独落库供观测。
+        toolResultTokensEst: increment,
+        compactedTokens: carry.compactedTokens,
         reminderFired: carry.reminderFired ?? false,
         warnings,
         responseId: step.response?.id,
@@ -237,7 +258,7 @@ function createOnStepEnd(
       log.debug("stream.step_usage", {
         taskId,
         step: stepCounter,
-        predictedInputTokens: predicted,
+        predictedTokens: predicted,
         inputTokens: u.inputTokens,
         outputTokens: u.outputTokens,
         reasoningTokens: u.outputTokenDetails?.reasoningTokens,
@@ -245,10 +266,10 @@ function createOnStepEnd(
       });
 
       // 清空交接缓冲,防止下一步无 prepareStep 调用(SDK 边界)时读到陈旧值。
-      carry.predictedInputTokens = undefined;
+      carry.predictedTokens = undefined;
       carry.stepStartedAt = undefined;
       carry.activeToolCount = undefined;
-      carry.compactionSavedTokens = undefined;
+      carry.compactedTokens = undefined;
       carry.reminderFired = undefined;
     }
     stepCounter++;
@@ -276,11 +297,11 @@ async function buildAgentInputs(params: AgentLoopParams): Promise<AgentInputs> {
   const { kind, mcpTools, extraInstructions, memory } = input;
 
   const model = createModel(config.model.id, config.providerKey);
-  // 工具构造期依赖:从 params.toolServices(注入服务)+ compactionRepo + 构造期身份(userId / toolKeys / sandbox…)
-  // 组装。工具的 createTools/prompt 只认这个 deps,不碰 context;运行时状态由 execute 从 options.context 拿。
+  // 工具构造期依赖:从 params.toolServices(注入服务)+ toolCompactionRepo(gate view_tool_call)+ 构造期身份
+  // (userId / toolKeys / sandbox…)组装。工具的 createTools/prompt 只认这个 deps,不碰 context;运行时状态由 execute 从 options.context 拿。
   const deps: ToolBuildDeps = {
     ...toolServices,
-    compactionRepo: compactionRepos?.compactionRepo,
+    toolCompactionRepo: compactionRepos?.toolCompactionRepo,
     userId: context.userId,
     toolKeys: config.toolKeys,
     sandbox: context.sandbox,
@@ -303,12 +324,10 @@ async function buildAgentInputs(params: AgentLoopParams): Promise<AgentInputs> {
 }
 
 /**
- * 组装 engine-agnostic 的 `CompactionDeps`(存储 / 模型工厂 / 窗口 / 引擎 kind)。
+ * 组装 engine-agnostic 的 `CompactionDeps`(存储 / 模型工厂 / 窗口)。
  *
- * 两个站点共用:agent-loop 的 in-loop step 压缩(**读**路径)+ task-orchestrator 的 turn-end fold(**写**路径)。
- * 两者必须喂给 `createCompactionDeps` 同一套参数——尤其 `compactionEngine`:
- * 读写路径必须解析到同一引擎,否则 v3 任务用 v3 读、却用 rolling 写,会污染上下文。全部字段都从
- * 同一个 `config` + `context` 派生,天然消除两处手抄漂移。
+ * 两个站点共用:agent-loop 的 in-loop step 压缩(**读**路径)+ task-orchestrator 的 turn-end 锚写入(**写**路径)。
+ * 全部字段从同一个 `config` + `context` 派生,天然消除两处手抄漂移。
  *
  * logger 不再穿线:compaction 子模块各自经 `getLogger("module")` 从 ambient 自取,traceId/userId
  * 仍由平台 logger 的 ALS 在 emit 时注入(与穿线时行为一致)。
@@ -323,7 +342,6 @@ export function buildCompactionDeps(config: RuntimeConfig, context: RuntimeConte
     createModel: createCompactionModelFactory({ providerKeys: config.compactionProviderKeys }),
     contextWindow: config.model.contextWindow,
     compactionModel: config.compactionModel,
-    compactionEngine: config.compactionEngine,
   });
 }
 
@@ -341,7 +359,7 @@ interface CompactionSetup {
  * `engine.budgetPolicy` / `createStepCompactor` / `onToolExecutionEnd` 均可用。
  *
  * 引擎函数局部、随 `runAgentLoop` return 出作用域即可 GC —— 它不引用 stream / runResult。turn 末收尾不在引擎上,
- * 见 `finalizeTurnCompaction`(caller 消息落库后按 `deps.compactionEngine` 分派)。
+ * 见 `finalizeTurnCompaction`(caller 消息落库后调,写跨 turn 真实锚)。
  */
 async function buildCompactionSetup(params: AgentLoopParams, inputs: AgentInputs): Promise<CompactionSetup> {
   const { context, config, input } = params;
@@ -349,22 +367,24 @@ async function buildCompactionSetup(params: AgentLoopParams, inputs: AgentInputs
   const compactionDeps = buildCompactionDeps(config, context);
 
   // Compaction repos —— 由 caller 经 params 注入(NOT context)。隔离路径(subagent / chat / benchmark / 单测)
-  // 不传 → 降级(无 Task Context、v3 snapshot 走内存)。compactionJobRepo 是 turn 末 finalize 用,in-loop 不需要。
+  // 不传 → 降级(snapshot 走内存)。
   const injectedRepos = params.compactionRepos;
-  const engine = createCompactionEngine(compactionDeps, {
-    compactionRepo: injectedRepos?.compactionRepo,
-    toolCompactionRepo: injectedRepos?.toolCompactionRepo,
-    snapshotRepo: injectedRepos?.snapshotRepo,
-  });
+  // 构造期传入本轮 prompt —— 引擎在此实测 overhead + 算预算(实测值优先,不走默认兜底 —— 大 tier system+tools 可达
+  // 30-60K),故工厂是 async;之后 budgetPolicy / createStepCompactor 即可用。
+  const engine = await createCompactionEngine(
+    compactionDeps,
+    { instructions: inputs.instructions, tools: inputs.tools },
+    {
+      toolCompactionRepo: injectedRepos?.toolCompactionRepo,
+      snapshotRepo: injectedRepos?.snapshotRepo,
+    },
+    // 本轮 assistant 消息 id(caller 预生成注入)—— 盖进快照的 StepAddress,让 admin 逐步对齐;隔离路径不传 → 不盖章。
+    params.assistantId,
+  );
 
-  // Turn 起手 —— 引擎内部实测 overhead + 算预算(实测值优先,不走默认兜底 —— 大 tier system+tools 可达 30-60K),
-  // 再把存储历史渲染成 prefix:[user: Task Context] + [raw 窗口] + [tail]
+  // Turn 起手 —— 把存储历史渲染成 prefix:[user: Task Context] + [raw 窗口] + [tail]
   // (rolling 渲染一条累计摘要,v3 渲染 unified-checkpoint + replay 后的 working-set)。
-  const modelMessages = await engine.buildTurnInput({
-    messages: input.messages,
-    instructions: inputs.instructions,
-    tools: inputs.tools,
-  });
+  const modelMessages = await engine.buildTurnInput(input.messages);
 
   const { instructionsTokens, toolsTokens } = engine.budgetPolicy.overhead;
   log.info("compaction.budget_measured", {
@@ -415,15 +435,22 @@ function saveBudgetSnapshot(
  * 标准化 `reasoning` 设置负责"开不开 / effort 多大"(provider 按模型映射 adaptive/enabled effort)。
  * 但 Claude opus-4.7+ 的思考 display 默认 "omitted" —— 思考块存在但文本为空。
  * 要拿到可见的思考文本,必须额外通过 provider 专属旋钮请求 display:"summarized"(见 @ai-sdk/anthropic 文档)。
- * 故开启时补一条 call-level providerOptions;
- * 关闭时不设,reasoning:"none" 已干净关停。非 anthropic provider 忽略该键,安全。
+ * 故开启时补一条 call-level providerOptions。
+ *
+ * 关闭("none")时如何表达要看目标 provider:Anthropic adapter 把 `reasoning:"none"` 映射成
+ * `thinking:{type:"disabled"}`(干净关停);但 OpenAI 兼容 adapter 把 `"none"` 原样当 `reasoning_effort`
+ * 透传,而 DeepSeek / Moonshot 等第三方端点的 enum 无 `none`、会 400 拒收。故对非 Anthropic 协议模型,
+ * 关闭时**整条 reasoning 都不下发**(不发 reasoning_effort 即取服务端默认 = 不思考),只有 Anthropic 保留
+ * 显式 `"none"`。
  */
 function buildAgentOptions(config: RuntimeConfig): {
-  reasoning: ReasoningEffort;
+  reasoning?: ReasoningEffort;
   providerOptions?: { anthropic: { thinking: { type: "adaptive"; display: "summarized" } } };
 } {
   const reasoning = config.reasoning ?? "none";
-  if (reasoning === "none") return { reasoning };
+  if (reasoning === "none") {
+    return usesAnthropicProtocol(config.model.id, config.providerKey) ? { reasoning } : {};
+  }
   return {
     reasoning,
     providerOptions: { anthropic: { thinking: { type: "adaptive", display: "summarized" } } },

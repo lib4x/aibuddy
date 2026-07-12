@@ -58,40 +58,21 @@ export {
   type ServerToolConfig,
   type ToolCompactLlm,
   type ToolCompactParams,
-  type ToolCompactResult,
+  type ToolCompactedResult,
 } from "./tools";
 
 // Compaction
-export {
-  createStepRunner,
-  buildTurnInput,
-  pickReadAnchor,
-  countKeptRawTurns,
-  createCompactionDeps,
-  estimateTokens,
-  // turn-end rolling summarize
-  pickTurnUserAndAssistant,
-  runCompactionJob,
-  DeferredSummarizeError,
-  sanitizeForLLM,
-  renderRollingSummary,
-} from "./compaction";
+export { createCompactionDeps, estimateTokens, sanitizeForLLM } from "./compaction";
 export type { CompactionDeps, CompactionStorage, CompactionRepos } from "./compaction";
 
-// Compaction engine — single flag-gated selection point for v1/v2 (in-loop only).
-// The v1/v2 internals (deps adapters, summarize job, flag reader) are deliberately
-// not re-exported: callers only ever touch the engine interface.
+// Compaction engine — agent loop only ever touches the engine interface (in-loop only).
 export { createCompactionEngine } from "./compaction/engine";
+export type { CompactionEngine, StepCompactor } from "./compaction/engine";
 
-// Turn-end compaction — kind-dispatched standalone side effect (caller calls it after persist).
-// Detached from the engine: shares no in-loop live state, so it's a function, not a method.
+// Turn-end compaction — standalone side effect (caller calls it after persist) that writes
+// the cross-turn real-usage anchor. Detached from the engine: shares no in-loop live state.
 export { finalizeTurnCompaction } from "./compaction/finalize";
 export type { FinalizeTurnCompactionParams, TurnEndContext } from "./compaction/finalize";
-
-// Production A/B bucketing — pick the engine at task-create (server route calls it).
-export { pickCompactionEngine } from "./compaction/assign-engine";
-export type { PickCompactionEngineOptions } from "./compaction/assign-engine";
-export type { CompactionEngine, StepCompactor } from "./compaction/engine";
 
 // Agent main-loop boundary errors
 export { isContextLengthError, describeContextLength } from "./errors";

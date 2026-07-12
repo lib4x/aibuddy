@@ -1,4 +1,3 @@
-;
 /**
  * Kanban tool group — server config.
  *
@@ -16,14 +15,22 @@
 
 import { tool, zodSchema, type ToolSet } from "ai";
 
+import {
+  createKanbanCardInputSchema,
+  getKanbanBoardInputSchema,
+  listKanbanBoardsInputSchema,
+  moveKanbanCardInputSchema,
+  TOOL_NAME_KANBAN,
+  TOOL_NAME_KANBAN_CREATE_CARD,
+  TOOL_NAME_KANBAN_GET_BOARD,
+  TOOL_NAME_KANBAN_LIST_BOARDS,
+  TOOL_NAME_KANBAN_MOVE_CARD,
+  TOOL_NAME_KANBAN_UPDATE_CARD,
+  updateKanbanCardInputSchema,
+} from "@zapvol/common";
 
-
-import { createKanbanCardInputSchema, getKanbanBoardInputSchema, listKanbanBoardsInputSchema, moveKanbanCardInputSchema, TOOL_NAME_KANBAN, TOOL_NAME_KANBAN_CREATE_CARD, TOOL_NAME_KANBAN_GET_BOARD, TOOL_NAME_KANBAN_LIST_BOARDS, TOOL_NAME_KANBAN_MOVE_CARD, TOOL_NAME_KANBAN_UPDATE_CARD, updateKanbanCardInputSchema } from "@zapvol/common";
-
-
-
+import { compacted, skipCompaction } from "./tool-compact-helpers";
 import type { ServerToolConfig, ToolBuildDeps } from "./types";
-
 
 const KANBAN_TOOL_INSTRUCTIONS = `### Kanban — \`kanban_*\` (5 tools)
 
@@ -161,23 +168,23 @@ export const kanbanServerConfig: ServerToolConfig = {
     const o = output as Record<string, unknown>;
     if (toolName === TOOL_NAME_KANBAN_GET_BOARD && "board" in o && "cards" in o) {
       const cards = (o.cards as Array<{ id: string; title: string; values: Record<string, unknown> }>) ?? [];
-      return {
+      return compacted({
         output: {
           board: o.board,
           cardCount: cards.length,
           cardSummary: cards.slice(0, 50).map((c) => ({ id: c.id, title: c.title, values: c.values })),
         },
-      };
+      });
     }
     if (toolName === TOOL_NAME_KANBAN_LIST_BOARDS) {
       const boards = (o.boards as Array<{ id: string; name: string; templateKey: string | null }>) ?? [];
-      return {
+      return compacted({
         output: {
           boardCount: boards.length,
           boards: boards.map((b) => ({ id: b.id, name: b.name, templateKey: b.templateKey })),
         },
-      };
+      });
     }
-    return undefined;
+    return skipCompaction;
   },
 };

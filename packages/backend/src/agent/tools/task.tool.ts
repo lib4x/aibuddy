@@ -27,6 +27,7 @@ import { buildKickoffMessage } from "../agent-setup";
 import { runtimeContextSchema } from "../context";
 import { defineTool } from "./define-tool";
 import { emitHeartbeatsUntil } from "./tool-heartbeat";
+import { compacted } from "./tool-compact-helpers";
 import type { ServerToolConfig, ToolBuildDeps } from "./types";
 
 // INSTRUCTIONS — system-prompt segment: invariants + boundaries only.
@@ -317,12 +318,13 @@ export const taskServerConfig: ServerToolConfig<typeof taskInputSchema, TaskOutp
   // Task output is mostly metadata + path pointers, but the artifacts list
   // can grow. Compaction keeps only path + role-essential fields so the
   // parent agent can still re-read files on demand.
-  compact: ({ output }) => ({
-    output: {
-      summary: output.summary,
-      status: output.status,
-      artifacts: output.artifacts.map((a) => ({ path: a.path, size: a.size, fsType: a.fsType })),
-      ...(output.skipped && output.skipped.length > 0 && { skipped: output.skipped }),
-    },
-  }),
+  compact: ({ output }) =>
+    compacted({
+      output: {
+        summary: output.summary,
+        status: output.status,
+        artifacts: output.artifacts.map((a) => ({ path: a.path, size: a.size, fsType: a.fsType })),
+        ...(output.skipped && output.skipped.length > 0 && { skipped: output.skipped }),
+      },
+    }),
 };

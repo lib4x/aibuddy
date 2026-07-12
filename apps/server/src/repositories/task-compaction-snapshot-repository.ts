@@ -26,10 +26,11 @@ export function createTaskCompactionSnapshotRepository(db: Database): SnapshotRe
       await db
         .insert(taskCompactionSnapshot)
         .values({ taskId, key, entry })
-        // Store key (task_id, key) — monotonic escalation overwrites the prior form.
+        // Store key (task_id, key) — monotonic escalation overwrites the prior form. Clear any admin
+        // eval verdict: the content just changed, so a prior judgment of the old form is now stale.
         .onConflictDoUpdate({
           target: [taskCompactionSnapshot.taskId, taskCompactionSnapshot.key],
-          set: { entry },
+          set: { entry, evalVerdict: null },
         });
     },
   };

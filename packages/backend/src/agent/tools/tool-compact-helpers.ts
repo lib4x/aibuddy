@@ -8,6 +8,34 @@
  * `makeCompactLlm` 绑定模型配置 + signal)。本模块只留一件基础设施:统一调性的 system prompt 骨架。
  */
 
+import type { ToolCompactedResult } from "./types";
+
+// ============================================================================
+// ToolCompactedResult 构造器 —— 显式判别式,取代旧的 `undefined`=跳过 sentinel
+// ============================================================================
+
+/** 构造一个「已压缩」结果。`kind` 默认 `"trim"`(确定性截断);LLM 摘要传 `kind: "llm"`。 */
+export function compacted(r: {
+  input?: Record<string, unknown>;
+  output?: Record<string, unknown>;
+  kind?: "trim" | "llm";
+}): ToolCompactedResult {
+  return { ...r, kind: r.kind ?? "trim" };
+}
+
+/**
+ * 「这次不压」—— 工具没有(或不想给)削减形态。压缩层不动它、也不回落 drop;预算真扛不住时由 fold(summary)连它
+ * 一起收。用于本就该原样保留的工具(如 `complete` 交付),或输出小到不值得压的工具。
+ */
+export const skipCompaction: ToolCompactedResult = { kind: "skip" };
+
+/**
+ * 「这次输出可弃」—— 工具**显式**声明本次产物可被丢弃。压缩层换成索引卡(工具名 + 入参 gist + 产物尺寸 +
+ * `view_tool_call(id)` 恢复指针)并 offload 裸 I/O。用于产物大、过后基本不再需要正文的工具。drop 只由工具主动选,
+ * 预算紧张时由 reduce 最老优先套用(与 trim/llm 同路);压缩层从不擅自 drop 未声明的工具。
+ */
+export const dropCompaction: ToolCompactedResult = { kind: "drop" };
+
 // ============================================================================
 // 公共 system prompt 骨架
 // ============================================================================
@@ -34,8 +62,6 @@ export interface BuildCompactSystemPromptParams {
  *   - 允许丢叙事、保标识——agent 需要时走 offload 重读
  */
 export function buildCompactSystemPrompt(params: BuildCompactSystemPromptParams): string {
-
-
   return [
     `You are compressing a tool call result for an AI agent's historical context.`,
     ``,

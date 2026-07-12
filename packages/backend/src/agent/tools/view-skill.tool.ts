@@ -22,7 +22,6 @@
  */
 
 import { zodSchema } from "ai";
-import { defineTool } from "./define-tool";
 import { z } from "zod";
 
 import {
@@ -44,6 +43,8 @@ import {
   wrapWithTrustBoundary,
   type SkillMetadata,
 } from "../skill";
+import { defineTool } from "./define-tool";
+import { compacted, skipCompaction } from "./tool-compact-helpers";
 import type { ServerToolConfig, ToolBuildDeps } from "./types";
 
 // ============================================================================
@@ -161,13 +162,13 @@ export const viewSkillServerConfig: ServerToolConfig<typeof viewSkillBaseConfig.
     });
 
     // Tracker scope = one createTools invocation = one agent turn, matching
-    // the spec's "max 20 same-skill activations per ReAct loop" intent.
+    // the spec's "max 20 same-skill activations per agent loop" intent.
     const tracker = createSkillActivations();
     const log = skillRegistry.getLogger();
     const audit = (event: Parameters<typeof buildSkillAuditEvent>[0]) =>
       emitSkillAuditEvent(log, buildSkillAuditEvent(event));
 
-    const t = defineTool({
+    const viewSkill = defineTool({
       description: SKILLS_TOOL_DESCRIPTION,
       inputSchema: zodSchema(dynamicInputSchema),
       execute: async ({ skill_name, path: filePath }: ViewSkillInput, { context }): Promise<ViewSkillOutput> => {
@@ -247,7 +248,7 @@ export const viewSkillServerConfig: ServerToolConfig<typeof viewSkillBaseConfig.
       },
     });
 
-    return { [viewSkillBaseConfig.name]: t };
+    return { [viewSkillBaseConfig.name]: viewSkill };
   },
 
   toClientOutput: (output) => {
@@ -261,16 +262,19 @@ export const viewSkillServerConfig: ServerToolConfig<typeof viewSkillBaseConfig.
     return { skillName: o.skillName, path: o.path, content: "Skill activated." };
   },
 
+  // Skill content is durably re-readable via view_skill(skill_name, path) from skill storage — so we do
+  // NOT keep it in context (compacts to a marker) and do NOT offload it (the self-provided `note` signals
+  // the layer to skip offload; see tool-part-compactor). content is a marker, not a truncated head: a skill
+  // is follow-precisely instructions, and a half-shown skill would invite acting on partial steps.
   compact: ({ output }) => {
-    const content = output.content as string | undefined;
-    return {
+    if (output.error) return skipCompaction; // error output is tiny — nothing to compact
+    return compacted({
       output: {
         skillName: output.skillName,
         path: output.path,
-        totalChars: content?.length ?? 0,
-        totalLines: content?.split("\n").length ?? 0,
-        ...(output.error ? { error: output.error } : {}),
+        content: "[skill content compacted to save space]",
+        note: `Reload the full skill with view_skill(skill_name="${output.skillName}", path="${output.path}") if you need it again.`,
       },
-    };
+    });
   },
 };

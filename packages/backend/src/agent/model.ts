@@ -43,6 +43,23 @@ function parseModelId(id: string): { prefix: string; slug: string } {
 }
 
 /**
+ * Does this model route through the **Anthropic protocol** — either a native
+ * Anthropic model or DeepSeek's `/anthropic`-suffixed compatibility surface?
+ *
+ * Mirrors the routing `createModel` performs. The distinction matters for the
+ * standardized `reasoning` call setting: the Anthropic adapter maps
+ * `reasoning: "none"` to `thinking: { type: "disabled" }` (a clean "off"),
+ * whereas OpenAI-compatible adapters forward `"none"` verbatim as
+ * `reasoning_effort`, which third-party servers (DeepSeek, Moonshot) reject
+ * (their enum has no `none`). Callers use this to decide whether "off" can be
+ * expressed as `"none"` or must instead be expressed by omitting the setting.
+ */
+export function usesAnthropicProtocol(modelId: string, providerKey?: ProviderKey): boolean {
+  if (providerKey?.baseUrl?.endsWith("/anthropic")) return true;
+  return parseModelId(modelId).prefix === "anthropic";
+}
+
+/**
  * Create an AI SDK language model.
  *
  * When `providerKey` is provided (BYOK):
@@ -335,8 +352,8 @@ function markCache(msg: ModelMessage): ModelMessage {
  *
  * 打法由 `markCache` 按 role 统一裁决(system→message 级,其余→block 级),不在此特判。
  *
- * ②③ 是稳定的中途锚:tail(④)随 step 前移、靠 Anthropic 20-block lookback 链式命中,但一旦压缩重写
- * 前缀或单步跨度 >20 block,lookback 断链 —— 中途锚让读仍能命中一长段前缀(②⊂③⊂④ 嵌套,逐层兜底)。
+ * ②③ 是稳定的中途锚:tail(④)随 step 前移、靠 Anthropic 20-block loopback 链式命中,但一旦压缩重写
+ * 前缀或单步跨度 >20 block,loopback 断链 —— 中途锚让读仍能命中一长段前缀(②⊂③⊂④ 嵌套,逐层兜底)。
  * 全部从消息结构推导,无稳定边界(冷启动/无摘要)就不放,退化回 ①④。
  *
  * **调用约定**:必须在追加每步 reminder **之前**调用 —— 尾块是稳定历史,④ 据此落在 reminder 前。

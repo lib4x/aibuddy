@@ -181,16 +181,18 @@
       },
       "chart": {
         "title": "Tokens per step",
-        "subtitle": "Usage by turn — steps evenly spaced, idle waits between turns folded and labeled with real duration (a long wait cools the prompt cache). The gap above cache hits is freshly-processed input.",
+        "subtitle": "Usage by turn — steps evenly spaced, idle waits between turns folded and labeled with real duration (a long wait cools the prompt cache). The gap above cache hits is freshly-processed input; a vertical drop marks a step where compaction shed input.",
         "step": "Step #{{n}}",
         "stepDuration": "ran {{d}}",
         "sincePrev": "{{d}} since previous step",
         "cacheCold": "cache cold",
+        "drop": "compacted to {{billed}} · −{{saved}} shed",
         "input": "Input",
         "cacheRead": "Cache hits",
         "cacheWrite": "Cache writes",
         "output": "Output",
-        "compactionLine": "Compaction"
+        "compactionLine": "Compaction",
+        "targetLine": "Target"
       },
       "budget": {
         "title": "Context budget",
@@ -219,7 +221,8 @@
       "tabs": {
         "overview": "Overview",
         "steps": "Steps",
-        "subagents": "Subagents"
+        "subagents": "Subagents",
+        "context": "Context compaction"
       },
       "tiles": {
         "total": "Total",
@@ -246,12 +249,14 @@
           "peakInput": "Peak in"
         },
         "cacheHint": "cache read / write tokens",
+        "uncompressedHint": "measured input (compacted) + estimated compaction savings — the approximate size before compaction",
         "col": {
           "step": "#",
           "finish": "Finish",
           "cache": "Cache",
           "saved": "Compacted",
           "tools": "Tools",
+          "toolResultEst": "Est. tool output",
           "estErr": "Est. input",
           "duration": "Duration"
         },
@@ -270,6 +275,48 @@
         "steps": "Steps",
         "status": "Status",
         "duration": "Duration"
+      },
+      "context": {
+        "unsupported": "This task has no compaction snapshots to diff — it ran before compaction was recorded.",
+        "empty": "No assembled context to show yet.",
+        "allKept": "Nothing was compacted — every part is fed to the model as-is.",
+        "hideKept": "Hide unchanged (kept)",
+        "round": "Pass {{n}}",
+        "thisRound": "this pass",
+        "trigger": "trigger",
+        "beforeAfterHint": "Pre-compaction peak → reduce landing. Engine budget estimate (anchor-calibrated) — a different measure from the per-part char estimates in the diff below, so they won't sum-match.",
+        "evaluate": "Evaluate compaction",
+        "evaluating": "Evaluating…",
+        "evalFailed": "Evaluation failed",
+        "evalRetry": "Retry",
+        "evalUnfaithful": "not faithful",
+        "evalLostItems": "Information lost",
+        "verdict": { "ok": "Good", "minor": "Minor loss", "major": "Major loss" },
+        "roundsHint": "Compaction passes — pick one to see what it changed",
+        "taskContext": "Task Context",
+        "gen": "Gen {{seq}}",
+        "folded": "{{count}} parts folded",
+        "foldedSources": "Folded source parts ({{count}})",
+        "prevGens": "Previous generations ({{count}})",
+        "reductions": "Reductions",
+        "toolReductions": "Tool output compaction",
+        "role": {
+          "user": "User",
+          "assistant": "Assistant",
+          "tool": "Tool"
+        },
+        "state": {
+          "kept": "kept",
+          "trimmed": "trimmed",
+          "llm": "llm",
+          "dropped": "dropped",
+          "folded": "folded"
+        },
+        "diff": {
+          "original": "Original",
+          "compacted": "Compacted",
+          "empty": "(empty)"
+        }
       }
     },
     "chart": {

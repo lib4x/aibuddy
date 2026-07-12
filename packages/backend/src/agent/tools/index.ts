@@ -12,10 +12,17 @@ export {
   type ToolRegistry,
   type ToolOutputReducer,
   type ToolCompactFn,
+  type ToolNormalizeFn,
 } from "./tool-registry";
 
 // Execution-side types — backend-only contracts that close over RuntimeContext
-export type { ServerToolConfig, ToolCompactLlm, ToolCompactParams, ToolCompactResult } from "./types";
+export type {
+  ServerToolConfig,
+  ToolCompactLlm,
+  ToolCompactParams,
+  ToolCompactedResult,
+  ToolNormalizeParams,
+} from "./types";
 
 // Initialization & constants
 export { initToolRegistry, CORE_TOOL_KEYS, ALL_TOOL_KEYS, EXPERIMENTAL_TOOL_KEYS } from "./init-tools";

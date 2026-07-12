@@ -16,6 +16,7 @@ import { z } from "zod";
 import type { BrowserAction, BrowserExtractResult } from "@zapvol/common";
 import { browserActionSchema, TOOL_NAME_BROWSER } from "@zapvol/common";
 
+import { compacted, skipCompaction } from "./tool-compact-helpers";
 import type { ServerToolConfig, ToolBuildDeps } from "./types";
 
 // Anthropic/Bedrock/Vertex all require the tool input_schema to be a top-level
@@ -161,11 +162,11 @@ export const browserServerConfig: ServerToolConfig = {
   compact: ({ input, output }) => {
     const action = (input as { action?: BrowserAction } | undefined)?.action?.type;
     const o = output as Record<string, unknown>;
-    if (!o.ok) return { output: { ok: false, action, error: o.error } };
+    if (!o.ok) return compacted({ output: { ok: false, action, error: o.error } });
 
     const result = o.result as Record<string, unknown> | undefined;
     if (action === "screenshot" && result && typeof result.dataUrl === "string") {
-      return { output: { ok: true, action, captured: true, byteEstimate: result.dataUrl.length } };
+      return compacted({ output: { ok: true, action, captured: true, byteEstimate: result.dataUrl.length } });
     }
     if (action === "extract" && isExtractResult(result)) {
       // On compaction, markdown is the highest-signal part. Drop `text` entirely (it's
@@ -185,21 +186,23 @@ export const browserServerConfig: ServerToolConfig = {
       // dropped the obstacle field would look normal to the agent on re-read and it
       // might happily loop again into the same auth wall.
       if (result.obstacle) output.obstacle = result.obstacle;
-      return { output };
+      return compacted({ output });
     }
     if (action === "evaluate" && result && typeof result === "object") {
       const r = result as Record<string, unknown>;
       // Values up to 8KB already fit fine; compaction only trims ones over ~1KB that
       // could dominate the step's visible output on re-read.
       if (typeof r.value === "string" && r.value.length > 1000) {
-        return { output: { ok: true, action, type: r.type, value: r.value.slice(0, 1000) + "…[compacted]" } };
+        return compacted({ output: { ok: true, action, type: r.type, value: r.value.slice(0, 1000) + "…[compacted]" } });
       }
       if (r.truncated && typeof r.preview === "string" && r.preview.length > 1000) {
-        return { output: { ok: true, action, type: r.type, truncated: true, preview: r.preview.slice(0, 1000) + "…" } };
+        return compacted({
+          output: { ok: true, action, type: r.type, truncated: true, preview: r.preview.slice(0, 1000) + "…" },
+        });
       }
-      return undefined;
+      return skipCompaction;
     }
-    return undefined;
+    return skipCompaction;
   },
 
   toClientOutput: (output) => {

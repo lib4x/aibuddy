@@ -15,6 +15,7 @@ import {
 } from "@zapvol/common/tools/shell.tool";
 
 import { defineTool } from "./define-tool";
+import { compacted } from "./tool-compact-helpers";
 import { emitHeartbeatsUntil } from "./tool-heartbeat";
 import type { ServerToolConfig, ToolBuildDeps } from "./types";
 
@@ -143,7 +144,7 @@ export const shellServerConfig: ServerToolConfig<typeof shellInputSchema, ShellO
   compact: ({ input, output }) => {
     const result = output.result as string | undefined;
     const lines = result?.split("\n") ?? [];
-    return {
+    return compacted({
       output: {
         command: input.command,
         exitCode: output.exitCode,
@@ -151,6 +152,6 @@ export const shellServerConfig: ServerToolConfig<typeof shellInputSchema, ShellO
         totalChars: result?.length ?? 0,
         executionTime: output.executionTime,
       },
-    };
+    });
   },
 };

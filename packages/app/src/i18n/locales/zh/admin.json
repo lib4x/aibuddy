@@ -181,16 +181,18 @@
       },
       "chart": {
         "title": "每步 Token 用量",
-        "subtitle": "按 turn 分段——步骤等距展开，turn 之间的空闲折叠后标注真实时长（过长的空闲会使提示缓存失效）；缓存命中之上的差额即本步新处理的输入。",
+        "subtitle": "按 turn 分段——步骤等距展开，turn 之间的空闲折叠后标注真实时长（过长的空闲会使提示缓存失效）；缓存命中之上的差额即本步新处理的输入；竖直落差线标出发生压缩、削减了输入的那一步。",
         "step": "第 {{n}} 步",
         "stepDuration": "本步耗时 {{d}}",
         "sincePrev": "距上一步 {{d}}",
         "cacheCold": "缓存已冷",
+        "drop": "压缩至 {{billed}} · 削减 −{{saved}}",
         "input": "输入",
         "cacheRead": "缓存命中",
         "cacheWrite": "缓存写入",
         "output": "输出",
-        "compactionLine": "压缩线"
+        "compactionLine": "压缩线",
+        "targetLine": "目标线"
       },
       "budget": {
         "title": "上下文预算",
@@ -219,7 +221,8 @@
       "tabs": {
         "overview": "概览",
         "steps": "步骤",
-        "subagents": "子智能体"
+        "subagents": "子智能体",
+        "context": "上下文压缩"
       },
       "tiles": {
         "total": "总计",
@@ -246,12 +249,14 @@
           "peakInput": "峰值输入"
         },
         "cacheHint": "缓存读取 / 写入 token",
+        "uncompressedHint": "实测输入(压缩后)+ 估算的压缩省量 —— 压缩前的近似规模",
         "col": {
           "step": "#",
           "finish": "结束",
           "cache": "缓存",
           "saved": "已压缩",
           "tools": "工具",
+          "toolResultEst": "预估工具输出",
           "estErr": "预估输入",
           "duration": "耗时"
         },
@@ -270,6 +275,48 @@
         "steps": "步数",
         "status": "状态",
         "duration": "耗时"
+      },
+      "context": {
+        "unsupported": "该任务没有可对比的压缩快照 —— 它在压缩被记录之前运行。",
+        "empty": "暂无可展示的拼接上下文。",
+        "allKept": "没有发生压缩 —— 所有 part 原样喂给模型。",
+        "hideKept": "隐藏未变更（kept）",
+        "round": "第 {{n}} 次",
+        "thisRound": "本次",
+        "trigger": "触发线",
+        "beforeAfterHint": "压缩前峰值 → 压缩后落点。引擎预算口径（锚校准）—— 与下方 diff 里逐 part 的字符估算不是同一把尺，数值不会相加吻合。",
+        "evaluate": "评测压缩",
+        "evaluating": "评测中…",
+        "evalFailed": "评测失败",
+        "evalRetry": "重试",
+        "evalUnfaithful": "不忠实",
+        "evalLostItems": "丢失的信息",
+        "verdict": { "ok": "良好", "minor": "轻微丢失", "major": "严重丢失" },
+        "roundsHint": "各次压缩 —— 选一次看它改了什么",
+        "taskContext": "Task Context",
+        "gen": "第 {{seq}} 代",
+        "folded": "折叠 {{count}} 个 part",
+        "foldedSources": "被折叠的源 part（{{count}}）",
+        "prevGens": "历代摘要（{{count}}）",
+        "reductions": "本视图的 reduction",
+        "toolReductions": "工具输出压缩",
+        "role": {
+          "user": "用户",
+          "assistant": "助手",
+          "tool": "工具"
+        },
+        "state": {
+          "kept": "保留",
+          "trimmed": "裁剪",
+          "llm": "LLM 改写",
+          "dropped": "丢弃",
+          "folded": "折叠"
+        },
+        "diff": {
+          "original": "原始",
+          "compacted": "压缩后",
+          "empty": "（空）"
+        }
       }
     },
     "chart": {

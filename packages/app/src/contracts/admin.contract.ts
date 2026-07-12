@@ -1,4 +1,4 @@
-import type { AdminSystemSkill, SkillDetail, TaskBudgetSnapshot } from "@zapvol/common";
+import type { AdminSystemSkill, CompactionEval, SkillDetail, TaskBudgetSnapshot } from "@zapvol/common";
 
 export interface AdminUserItem {
   id: string;
@@ -138,8 +138,17 @@ export interface AdminTaskStep {
   reasoningTokens: number;
   cacheReadTokens: number;
   cacheCreationTokens: number;
-  predictedInputTokens: number | null;
+  predictedTokens: number | null;
+  /** Char estimate of this step's tool-execution results — the only estimated part of the
+   *  prediction (it feeds the next step's predicted). Null when unavailable. */
+  toolResultTokensEst: number | null;
+  /** Tokens shed by this step's compaction, derived on read (predicted − compacted, or the
+   *  legacy stored value for pre-0022 rows). 0 when no compaction fired. */
   compactionSavedTokens: number;
+  /** Raw post-compaction size (null unless a reduce fired): the reduce landing = estimated
+   *  effective input, checked against the billed input for the estimate error and used as the
+   *  drop's landing. The pre-compaction peak reuses `predictedTokens`. Null for pre-0022 rows. */
+  compactedTokens: number | null;
   reminderFired: boolean;
   activeToolCount: number | null;
   toolCallCount: number;
@@ -187,6 +196,95 @@ export interface AdminTaskDetail {
   /** Latest compaction-budget snapshot (context window + trigger line). Null for
    *  legacy tasks recorded before this telemetry existed. */
   budget: TaskBudgetSnapshot | null;
+}
+
+// --- Context tab: raw-vs-compacted assembly (v3 compaction inspection) -------
+
+export type AdminContextPartState = "kept" | "trimmed" | "llm" | "dropped" | "folded";
+
+/** One conversation part: its raw form + what compaction turned it into. */
+export interface AdminContextPart {
+  /** Content-addressed key (`t:*` / `c:*` / `e:*`). */
+  key: string;
+  by: "tool" | "content" | "ephemeral";
+  role: "user" | "assistant";
+  type: string;
+  toolName: string | null;
+  /** Original content (diff left) — always present, from the durable message log. */
+  rawText: string;
+  rawTokens: number;
+  state: AdminContextPartState;
+  /** Post-compaction content (diff right); empty when `folded` (see taskContext). */
+  compactedText: string;
+  compactedTokens: number;
+  offloadRef: string | null;
+  /** Whether this part's reduction landed on the currently selected round — the UI highlights these
+   *  as "changed this round", distinct from earlier rounds. False at latest/no round; false for folded. */
+  changedThisRound: boolean;
+  /** Persisted LLM-as-judge verdict (admin evaluated this compaction and it was saved to the snapshot);
+   *  null when never evaluated. Only trim/llm/drop parts can carry one. */
+  eval: CompactionEval | null;
+}
+
+/** One generation of the rolling Task Context summary. */
+export interface AdminContextSummaryGen {
+  seq: number;
+  coverage: string;
+  content: string;
+  reducedTokens: number;
+}
+
+export interface AdminContextToolReduction {
+  toolCallId: string;
+  toolName: string | null;
+  rawTokens: number;
+  compactedTokens: number;
+  method: "trim" | "llm" | "drop";
+}
+
+export interface AdminContextInspection {
+  reductions: Record<AdminContextPartState, number>;
+  metrics: { rawTokens: number; compactedTokens: number; savedTokens: number; savedPct: number };
+  /** Latest summary generation (the folded Task Context prefix), or null. */
+  taskContext: AdminContextSummaryGen | null;
+  /** Summary iteration chain, newest first (includes the current generation). */
+  summaryChain: AdminContextSummaryGen[];
+  parts: AdminContextPart[];
+  toolReductions: AdminContextToolReduction[];
+}
+
+/** One compaction round = a step where compaction minted snapshots. The navigator's unit — the admin
+ *  steps through compaction *events* (1st, 2nd, …) to see what each round changed. */
+export interface AdminCompactionRound {
+  /** 1-based round ordinal (1st compaction, 2nd, …). */
+  index: number;
+  /** Chronological step ordinal (1-based) this pass fired at — pass as `step` to select it. */
+  step: number;
+  /** Context size before this pass compacted (pre-compaction peak). Null when telemetry is missing.
+   *  `before → after` is the pass's effect; the shed amount is `before − after`. */
+  beforeTokens: number | null;
+  /** Context size after this pass compacted (the reduce landing). Null when telemetry is missing. */
+  afterTokens: number | null;
+  /** Part reductions minted this round, by method. */
+  trimmed: number;
+  llm: number;
+  dropped: number;
+  /** Summary generation (seq) minted this round, or null when no fold happened this round. */
+  foldedGen: number | null;
+}
+
+export interface AdminTaskContext {
+  /** Whether the task has durable compaction snapshots to diff. Legacy tasks without
+   *  any snapshot report false. */
+  supported: boolean;
+  /** The step ordinal the selected pass fired at (its key, not a division axis); null = latest/full
+   *  state. Navigation is by pass, not step. */
+  atStep: number | null;
+  /** Compaction passes, ascending — the navigator's stops. Empty for legacy tasks whose snapshots
+   *  carry no origin. */
+  rounds: AdminCompactionRound[];
+  budget: TaskBudgetSnapshot | null;
+  inspection: AdminContextInspection | null;
 }
 
 export interface AdminSessionItem {
@@ -318,6 +416,8 @@ export interface AdminClient {
   getTaskSteps(id: string): Promise<AdminTaskStep[]>;
   /** Lazy — fetched when the Subagents tab opens. */
   getTaskSubagents(id: string): Promise<AdminSubagentRun[]>;
+  /** Lazy — the Context tab's raw-vs-compacted view; `step` time-travels the cutoff. */
+  getTaskContext(id: string, step?: number): Promise<AdminTaskContext>;
   forceAbortTask(id: string, reason?: string): Promise<void>;
 
   // System skills (admin-managed library — vendored knowledge, R2 / FS backed)

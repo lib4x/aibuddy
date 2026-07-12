@@ -56,7 +56,8 @@ import { AppError } from "../../app-error";
 import { getLogger } from "../../logger";
 import { teamServicesRegistry } from "../../services/team/team-registry";
 import type { TeamContext, ToolContext } from "../context";
-import type { ToolCompactResult, ServerToolConfig, ToolBuildDeps } from "./types";
+import { compacted, skipCompaction } from "./tool-compact-helpers";
+import type { ServerToolConfig, ToolBuildDeps } from "./types";
 
 const log = getLogger("team-tool");
 
@@ -680,15 +681,15 @@ export const teamServerConfig: ServerToolConfig<PlaceholderInputSchema, unknown>
   // Compaction — strip large text from team_create / team_replan input
   // and from team_status output (keep summary counts + failure flags).
   // ──────────────────────────────────────────────────────────────
-  compact: ({ toolName, input, output }): ToolCompactResult | undefined => {
+  compact: ({ toolName, input, output }) => {
     const inp = input as Record<string, unknown> | undefined;
     const out = output as Record<string, unknown> | undefined;
-    if (!out) return undefined;
+    if (!out) return skipCompaction;
 
     switch (toolName) {
       case TOOL_NAME_TEAM_CREATE: {
         const members = inp?.members as Array<Record<string, unknown>> | undefined;
-        return {
+        return compacted({
           input: members
             ? {
                 name: inp?.name,
@@ -699,17 +700,17 @@ export const teamServerConfig: ServerToolConfig<PlaceholderInputSchema, unknown>
             name: out.name,
             memberCount: (out.members as unknown[])?.length ?? 0,
           },
-        };
+        });
       }
       case TOOL_NAME_TEAM_REPLAN: {
         const add = inp?.add as Array<Record<string, unknown>> | undefined;
-        return {
+        return compacted({
           input: {
             cancel: inp?.cancel,
             add: add?.map((m) => ({ name: m.name, agentType: m.agentType, dependsOn: m.dependsOn })),
           },
           output: out,
-        };
+        });
       }
       case TOOL_NAME_TEAM_STATUS: {
         const members = out.members as Array<Record<string, unknown>> | undefined;
@@ -720,7 +721,7 @@ export const teamServerConfig: ServerToolConfig<PlaceholderInputSchema, unknown>
           const s = m.status as string;
           statusCounts[s] = (statusCounts[s] ?? 0) + 1;
         }
-        return {
+        return compacted({
           output: {
             name: out.name,
             status: out.status,
@@ -729,20 +730,20 @@ export const teamServerConfig: ServerToolConfig<PlaceholderInputSchema, unknown>
             ...(failedMembers.length > 0 && { failedMembers }),
             pendingMessages: out.pendingMessages,
           },
-        };
+        });
       }
       case TOOL_NAME_TEAM_SEND_MESSAGE: {
         const content = (inp?.content as string) ?? "";
-        return {
+        return compacted({
           input: {
             to: inp?.to,
             content: content.length > 80 ? content.slice(0, 77) + "..." : content,
           },
           output: out,
-        };
+        });
       }
       default:
-        return undefined;
+        return skipCompaction;
     }
   },
 };

@@ -56,9 +56,6 @@ export const receivedMessageSchema = z.union([userMessageSchema, toolInvocations
 /** Approval mode — see {@link TaskApprovalMode} in types/task.ts. */
 export const taskApprovalModeSchema = z.enum(["ask", "auto", "full"]);
 
-/** Compaction engine — see {@link CompactionEngineKind} in types/compaction.ts. */
-export const compactionEngineSchema = z.enum(["turn", "part"]);
-
 export const createTaskSchema = z.object({
   message: messageSchema,
   projectId: z.uuid().nullable().optional(),
@@ -71,10 +68,6 @@ export const createTaskSchema = z.object({
    *  it's a task property the orchestrator resolves from the task row — never
    *  per-message metadata — so the tool loadout stays stable across turns. */
   approvalMode: taskApprovalModeSchema.optional(),
-  /** Compaction engine the task binds to, captured once at create. Like the model,
-   *  it's a task property the orchestrator resolves from the task row — never
-   *  per-message metadata — so the read/write paths agree on one engine across turns. */
-  compactionEngine: compactionEngineSchema.optional(),
 });
 
 export const updateTaskSchema = z.object({

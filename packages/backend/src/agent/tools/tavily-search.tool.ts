@@ -11,6 +11,7 @@ import type { TavilySearchOutput } from "@zapvol/common/tools/tavily-search.tool
 import { tavilySearchBaseConfig, tavilySearchInputSchema } from "@zapvol/common/tools/tavily-search.tool";
 
 import { defineTool } from "./define-tool";
+import { compacted } from "./tool-compact-helpers";
 import type { ServerToolConfig } from "./types";
 
 const TAVILY_SEARCH_INSTRUCTIONS = `### Web Search: \`tavily_search\`
@@ -90,13 +91,13 @@ export const tavilySearchServerConfig: ServerToolConfig<typeof tavilySearchInput
 
   compact: ({ input, output }) => {
     // 保留 answer 摘要 + 每条结果的标题和链接，丢弃 content 正文
-    return {
+    return compacted({
       output: {
         query: input.query,
         answer: output.answer,
         resultCount: output.results?.length ?? 0,
         results: output.results?.map((r) => ({ title: r.title, url: r.url })),
       },
-    };
+    });
   },
 };

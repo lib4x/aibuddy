@@ -57,14 +57,16 @@ function useStepPlayback(length: number) {
  *
  * Everything is shown in **model-input space** (the axis `step.inputTokens`, the steps
  * table, and the token-trend chart all use): the full prompt the provider counted, incl.
- * system + tool definitions. The engine computes its `trigger` in history-only space, so
- * we map it onto the input axis by adding the measured overhead back:
- *   compaction line (input space) = trigger + instructionsTokens + toolsTokens
- * which equals `contextWindow − outputReserve − buffer`. The gauge fill is the cursor
- * step's input; its color is a gradient — solid green below the target line, ramping green→amber
- * across the [target, compaction] operating band, then amber→red from the compaction line out to
- * the input ceiling (`contextWindow − outputReserve`), where input has eaten the entire usable
- * window and left nothing for the response (a real overflow).
+ * system + tool definitions. The engine now budgets in **window space** (`ignoreOverhead`:
+ * `wEff = contextWindow − outputReserve`, overhead NOT subtracted — it is already folded into
+ * the measured anchor the gate compares against). So `trigger` / `stop` are ALREADY in input
+ * space and are plotted as-is — no overhead is added back (doing so would push the line one
+ * overhead above where compaction actually fires). Overhead is drawn only as the fixed floor the
+ * conversation sits on top of. The gauge fill is the cursor step's input; its color is a gradient
+ * — solid green below the target line, ramping green→amber across the [target, compaction]
+ * operating band, then amber→red from the compaction line out to the input ceiling
+ * (`contextWindow − outputReserve = wEff`), where input has eaten the entire usable window and
+ * left nothing for the response (a real overflow).
  *
  * The output reserve is carved *out of* the window, not tacked on after it: the input-fillable
  * region ends at the ceiling and the reserve is the fixed tail between that ceiling and the 1M
@@ -83,14 +85,16 @@ export function BudgetPanel({ task, steps }: { task: AdminTaskDetail; steps: Adm
 
   const overhead = b.instructionsTokens + b.toolsTokens;
   // The window is not all input-fillable: a tail is held back for the model's response.
-  // Derived from the snapshot (wEff = window − overhead − outputReserve), not stored.
-  const outputReserve = Math.max(0, b.contextWindow - overhead - b.wEff);
+  // Window space: `wEff = contextWindow − outputReserve` (overhead is NOT part of the reserve —
+  // it lives inside the fillable region as the floor), so reserve = window − wEff.
+  const outputReserve = Math.max(0, b.contextWindow - b.wEff);
   // The reserve is carved out of the window, so the highest input can legitimately reach is the
-  // window minus that tail — past here there is no room left to generate a response.
+  // window minus that tail (= wEff) — past here there is no room left to generate a response.
   const inputCeiling = b.contextWindow - outputReserve;
-  // Map the engine's history-space thresholds onto the model-input axis.
-  const compactionLine = b.trigger + overhead;
-  const stopLine = b.stop + overhead;
+  // `trigger` / `stop` are already in input (full-prompt) space under the window-space budget —
+  // plotted directly, no overhead added back.
+  const compactionLine = b.trigger;
+  const stopLine = b.stop;
 
   const current = rows[cursor];
   const curInput = current?.inputTokens ?? 0;

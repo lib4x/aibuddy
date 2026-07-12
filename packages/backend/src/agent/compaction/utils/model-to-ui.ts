@@ -8,14 +8,20 @@
  */
 
 import {
+  convertDataContentToBase64String,
   generateId,
   type AssistantContent,
+  type FilePart,
   type ModelMessage,
   type ToolCallPart,
   type ToolResultPart,
   type UIMessage,
   type UserContent,
 } from "ai";
+
+import { getLogger } from "../../../logger";
+
+const log = getLogger("model-to-ui");
 
 /** 从 UIMessage 推导通用 part 类型（UIMessagePart 需要显式泛型参数） */
 type MessagePart = UIMessage["parts"][number];
@@ -37,14 +43,31 @@ type ToolResultData =
 type ApprovalData = { id: string; approved: boolean; reason?: string };
 
 // ============================================================================
+// 穷尽性助手 —— 判别联合的 switch 由编译器强制全覆盖
+//
+// 运行时只能靠 tag 字段（role / type）区分联合成员，故一律 switch(x.tag)。default 处 `x` 已被前面的 case
+// 收窄为 never；SDK 新增变体会流到 default 使 `x` 不再是 never → 编译失败，把"静默丢结果"变成编译期红线。
+// ============================================================================
+
+/** 穷尽闸门（抛错版）—— 用于自有闭合联合（如 `ToolResultData`）：到达即本文件有 bug。外部易变联合改用下者。 */
+function assertNever(x: never): never {
+  throw new Error(`unhandled variant: ${JSON.stringify(x)}`);
+}
+
+/**
+ * 穷尽闸门（韧性版）—— 用于 SDK 会演进的外部联合（`part.type` / `output.type` / file `data` / `role`）。
+ * 运行期仅 warn，由调用方兜底，不中断压缩（既定姿态是降级而非崩溃）。
+ */
+function warnUnhandledVariant(event: string, x: never): void {
+  const tag = x as { type?: string; role?: string };
+  log.warn(event, { variant: tag.type ?? tag.role });
+}
+
+// ============================================================================
 // 公开 API
 // ============================================================================
 
-/**
- * 将 AI SDK ModelMessage[] 转换为 UIMessage[]。
- *
- * 这是 convertToModelMessages 的反向操作。
- */
+/** ModelMessage[] → UIMessage[]，`convertToModelMessages` 的反向操作。 */
 export function toUIMessages(messages: ModelMessage[]): UIMessage[] {
   const { resultIndex, approvalIndex } = buildToolIndexes(messages);
   const uiMessages: UIMessage[] = [];
@@ -65,7 +88,6 @@ export function toUIMessages(messages: ModelMessage[]): UIMessage[] {
 
       case "assistant": {
         const allParts: MessagePart[] = [];
-        const id = generateId();
 
         while (i < messages.length && (messages[i].role === "assistant" || messages[i].role === "tool")) {
           const current = messages[i];
@@ -78,13 +100,27 @@ export function toUIMessages(messages: ModelMessage[]): UIMessage[] {
           i++;
         }
 
-        uiMessages.push({ id, role: "assistant", parts: allParts });
+        // 整个 assistant run 无可见 part（如只含已被 buildToolIndexes 消化的 providerExecuted result）→ 不产
+        // 空消息：省一次 generateId + 一条 convertToModelMessages 回投影时本就会丢弃的空 assistant 消息。
+        if (allParts.length > 0) {
+          uiMessages.push({ id: generateId(), role: "assistant", parts: allParts });
+        }
         break;
       }
 
-      case "tool":
       case "system":
+        // system 不进模型消息路径（system prompt 单独传给 generateText）；丢弃。
+        i++;
+        break;
+
+      case "tool":
+        // 游离 tool 消息（无前驱 assistant）—— 其 result 已在 buildToolIndexes 索引；此处仅跳过。
+        i++;
+        break;
+
       default:
+        // role 联合被上面 4 支穷尽 → msg 在此为 never；SDK 加新 role 时此处编译失败，强制补 case。
+        warnUnhandledVariant("model_message_role_unhandled", msg);
         i++;
         break;
     }
@@ -121,7 +157,7 @@ function buildToolIndexes(messages: ModelMessage[]): {
     if (msg.role === "assistant" && Array.isArray(msg.content)) {
       for (const part of msg.content) {
         if (part.type === "tool-result") {
-          indexToolResult(resultIndex, part.toolCallId, part.output);
+          resultIndex.set(part.toolCallId, toToolResultData(part.output));
         } else if (part.type === "tool-approval-request") {
           approvalIdToToolCallId.set(part.approvalId, part.toolCallId);
         }
@@ -129,7 +165,7 @@ function buildToolIndexes(messages: ModelMessage[]): {
     } else if (msg.role === "tool") {
       for (const part of msg.content) {
         if (part.type === "tool-result") {
-          indexToolResult(resultIndex, part.toolCallId, part.output);
+          resultIndex.set(part.toolCallId, toToolResultData(part.output));
         } else if (part.type === "tool-approval-response") {
           const toolCallId = approvalIdToToolCallId.get(part.approvalId);
           if (toolCallId) {
@@ -143,36 +179,96 @@ function buildToolIndexes(messages: ModelMessage[]): {
   return { resultIndex, approvalIndex };
 }
 
-/** 将单个 tool-result output 写入索引 */
-function indexToolResult(index: Map<string, ToolResultData>, toolCallId: string, output: ToolResultOutput): void {
+/**
+ * tool-result 的 `output` 联合（6 变体）→ 内部 `ToolResultData`。逐支 return 让 TS 校验每支类型；default 兜底为
+ * 结果（而非丢弃）—— 丢结果会让工具 part 退回 `input-available`，回投影时 tool-call 无配对 result → 孤儿
+ * tool_use → provider 拒。
+ */
+function toToolResultData(output: ToolResultOutput): ToolResultData {
   switch (output.type) {
     case "text":
+      // text 输出多为工具序列化后的 JSON；尝试还原结构化值，失败则保留原始字符串。
       try {
-        index.set(toolCallId, { state: "output-available", output: JSON.parse(output.value) });
+        return { state: "output-available", output: JSON.parse(output.value) };
       } catch {
-        index.set(toolCallId, { state: "output-available", output: output.value });
+        return { state: "output-available", output: output.value };
       }
-      break;
     case "json":
-      index.set(toolCallId, { state: "output-available", output: output.value });
-      break;
+    case "content":
+      // json = 结构化值；content = 多模态块数组（[{type:"text"},{type:"file"}]），原样透传给 UI part。
+      return { state: "output-available", output: output.value };
     case "error-text":
-      index.set(toolCallId, { state: "output-error", errorText: output.value });
-      break;
+      return { state: "output-error", errorText: output.value };
+    case "error-json":
+      return { state: "output-error", errorText: JSON.stringify(output.value) };
     case "execution-denied":
-      index.set(toolCallId, { state: "output-denied", reason: output.reason });
-      break;
+      return { state: "output-denied", reason: output.reason };
+    default:
+      // 未知变体 fail-safe 成 output-error（而非 output-available:null）：未知输出更可能是错误而非空成功，
+      // 把失败当"工具返回空"喂给模型会让它基于假前提继续。仍是可配对的结果（非孤儿），只是保守标错。
+      warnUnhandledVariant("tool_result_output_variant_unhandled", output);
+      return { state: "output-error", errorText: "unhandled tool output variant" };
   }
+}
+
+/**
+ * 字符串形态的 file data → 合法 URL。SDK 契约里裸 `string` 是 base64 字节（非 URL），直接当 url 会让回投影
+ * `new URL("iVBOR…")` 崩。故 `data:`/`http(s):`/`blob:` 原样返回，否则按 base64 包成 `data:` URL。
+ */
+function stringDataToUrl(s: string, mediaType: string): string {
+  return /^(data|https?|blob):/i.test(s) ? s : `data:${mediaType};base64,${s}`;
+}
+
+/**
+ * 模型 file/image 的 `data`（base64/data-url 字符串 · `URL` · 原始字节 · provider 引用 · tagged `FileData`）→ UI
+ * FileUIPart 的 `url`。取不出返回 `null`，调用方丢 part + warn —— 绝不返回 `""`（回投影 `new URL("")` 会崩）。
+ */
+function fileDataToUrl(data: FilePart["data"], mediaType: string): string | null {
+  if (typeof data === "string") return stringDataToUrl(data, mediaType);
+  if (data instanceof URL) return data.href;
+  if (data instanceof Uint8Array || data instanceof ArrayBuffer) {
+    return `data:${mediaType};base64,${convertDataContentToBase64String(data)}`; // Buffer 是 Uint8Array 子类，已覆盖
+  }
+  // 余下是 tagged FileData 或 ProviderReference。后者被 @ai-sdk/provider 定为 `type?: never`，故非字符串 type
+  // 即 provider 引用 —— 无法物化成 url。据此收窄，无需引入未声明的 provider-utils 依赖。
+  if (typeof data.type !== "string") return null;
+  switch (data.type) {
+    case "url":
+      // FileDataUrl.url 恒为 URL；String() 统一取 href，也兜住 SDK 若给字符串的漂移。
+      return String(data.url);
+    case "data":
+      return typeof data.data === "string"
+        ? stringDataToUrl(data.data, mediaType)
+        : `data:${mediaType};base64,${convertDataContentToBase64String(data.data)}`;
+    case "text":
+      return null; // 内联文本，非 url
+    case "reference":
+      return null; // provider 引用，同上
+    default:
+      warnUnhandledVariant("file_data_variant_unhandled", data);
+      return null;
+  }
+}
+
+/**
+ * 把一个 file / image 的 data 物化成 UI FileUIPart 并入队。取不出可用 url（`fileDataToUrl` → null）则丢弃 + warn，
+ * **绝不入队 url 为空/非法的 part**（否则回投影 `new URL` 会崩）。assistant-file / user-file / user-image 三处共用，
+ * 保证 null 守卫 + FileUIPart 形状 + warn key 只此一份。
+ */
+function pushFilePart(parts: MessagePart[], data: FilePart["data"], mediaType: string, filename?: string): void {
+  const url = fileDataToUrl(data, mediaType);
+  if (url === null) {
+    log.warn("file_part_unmaterializable", { mediaType, filename });
+    return;
+  }
+  parts.push({ type: "file", mediaType, url, ...(filename !== undefined ? { filename } : {}) } as MessagePart);
 }
 
 // ============================================================================
 // Parts 转换
 // ============================================================================
 
-/**
- * 将 assistant ModelMessage 的 content parts 转为 UIMessage parts。
- * 处理 text、reasoning、file、tool-call 四种 part 类型。
- */
+/** assistant ModelMessage 的 content parts → UIMessage parts（按 `part.type` 穷尽分派）。 */
 function toAssistantParts(
   content: AssistantContent,
   resultIndex: Map<string, ToolResultData>,
@@ -191,10 +287,8 @@ function toAssistantParts(
         break;
 
       case "reasoning":
-        // Carry providerOptions → providerMetadata so the Anthropic thinking SIGNATURE survives
-        // the round-trip. Without it, a compacted tool-use turn loses its signature and the
-        // provider rejects it (see compaction/__tests__/roundtrip-fidelity). convertToModelMessages
-        // maps UI `providerMetadata` back to model `providerOptions`.
+        // 透传 providerOptions → providerMetadata，保住 Anthropic thinking 签名：丢了它，压缩过的 tool-use 轮
+        // 会因签名缺失被 provider 拒（见 __tests__/roundtrip-fidelity）。回投影时 SDK 会映射回 providerOptions。
         parts.push({
           type: "reasoning",
           text: part.text,
@@ -203,12 +297,7 @@ function toAssistantParts(
         break;
 
       case "file":
-        parts.push({
-          type: "file",
-          mediaType: part.mediaType,
-          url: typeof part.data === "string" ? part.data : "",
-          filename: part.filename,
-        } as MessagePart);
+        pushFilePart(parts, part.data, part.mediaType, part.filename);
         break;
 
       case "tool-call": {
@@ -218,8 +307,22 @@ function toAssistantParts(
         break;
       }
 
-      // tool-result (providerExecuted 场景已在 index 中处理)、tool-approval-request: 跳过
+      case "tool-result":
+        // providerExecuted 的内联 result 已在 buildToolIndexes 索引、并在其 tool-call 处合并；此处跳过。
+        break;
+
+      case "tool-approval-request":
+        // approval 已在 buildToolIndexes 关联、并在 tool-call 处附加到 ToolUIPart；此处跳过。
+        break;
+
+      case "custom":
+      case "reasoning-file":
+        // provider 专属 / 罕见的 assistant part：UIMessage 侧无对应承载，丢弃（不影响工具配对与文本恢复）。
+        break;
+
       default:
+        // AssistantContent 的 8 个 part 变体已被上面穷尽 → part 在此为 never；SDK 加新 part 时编译失败。
+        warnUnhandledVariant("assistant_content_part_unhandled", part);
         break;
     }
   }
@@ -239,13 +342,16 @@ function toUserParts(content: UserContent): MessagePart[] {
       case "text":
         if (part.text) parts.push({ type: "text", text: part.text });
         break;
+      case "image":
+        // 模型 ImagePart（image: DataContent | URL）→ UI FileUIPart(url)。mediaType 可缺省，回退到通配。
+        pushFilePart(parts, part.image, part.mediaType ?? "image/*");
+        break;
       case "file":
-        parts.push({
-          type: "file",
-          mediaType: part.mediaType,
-          url: typeof part.data === "string" ? part.data : "",
-          filename: part.filename,
-        } as MessagePart);
+        pushFilePart(parts, part.data, part.mediaType, part.filename);
+        break;
+      default:
+        // UserContent 的 3 个 part 变体（text/image/file）已穷尽 → part 在此为 never；SDK 加新 part 时编译失败。
+        warnUnhandledVariant("user_content_part_unhandled", part);
         break;
     }
   }
@@ -304,5 +410,8 @@ function toToolCallPart(
         input: toolCall.input,
         approval: approval ?? { id: toolCall.toolCallId, approved: false, reason: result.reason },
       } as MessagePart;
+    default:
+      // ToolResultData 是本文件自有的闭合联合（仅上面 3 态）→ result 在此为 never；到达即本文件引入了 bug。
+      return assertNever(result);
   }
 }

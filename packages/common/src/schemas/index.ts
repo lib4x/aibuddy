@@ -7,6 +7,7 @@ export * from "./api-key";
 export * from "./auth";
 export * from "./browser-bridge";
 export * from "./chat";
+export * from "./compaction-eval";
 export * from "./credit";
 export * from "./kanban";
 export * from "./kanban-tool";

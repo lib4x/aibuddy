@@ -11,6 +11,7 @@ import { useAdminTask, useAdminTaskSteps, useAdminTaskSubagents } from "@/hooks/
 
 import { ForceAbortTaskDialog, type ForceAbortTarget } from "./components/force-abort-task-dialog";
 import { BudgetPanel } from "./components/task-detail/budget-panel";
+import { ContextPanel } from "./components/task-detail/context-panel";
 import { OverviewPanel } from "./components/task-detail/overview-panel";
 import { StepsPanel } from "./components/task-detail/steps-panel";
 import { SubagentsPanel } from "./components/task-detail/subagents-panel";
@@ -98,13 +99,16 @@ export function AdminTaskDetailPage({ id }: { id: string }) {
       />
 
       <div className="min-h-0 flex-1 overflow-y-auto">
-        <div className="w-full space-y-6 px-8 py-6">
+        <div className="font-prose w-full space-y-6 px-8 py-6">
           <TaskHero task={task} />
 
           <Tabs value={tab} onValueChange={setTab} className="gap-6">
             <TabsList className="gap-1">
               <TabsTrigger value="overview" className="px-4">
                 {t("tasks.detail.tabs.overview")}
+              </TabsTrigger>
+              <TabsTrigger value="context" className="px-4">
+                {t("tasks.detail.tabs.context")}
               </TabsTrigger>
               <TabsTrigger value="steps" className={cn("px-4", task.stepCount === 0 && "text-muted-foreground")}>
                 {t("tasks.detail.tabs.steps")}
@@ -133,6 +137,9 @@ export function AdminTaskDetailPage({ id }: { id: string }) {
                 <BudgetPanel task={task} steps={steps.data} />
                 <TokenTrendChart steps={steps.data} loading={steps.isLoading} budget={task.budget} />
               </div>
+            </TabsContent>
+            <TabsContent value="context" forceMount className="data-[state=inactive]:hidden">
+              <ContextPanel id={id} enabled={tab === "context"} poll={task.isActive} />
             </TabsContent>
             <TabsContent value="steps" forceMount className="data-[state=inactive]:hidden">
               <StepsPanel steps={steps.data} loading={steps.isLoading} />

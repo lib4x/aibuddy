@@ -61,9 +61,9 @@
       "label": "View Skill",
       "description": "View skill documentation on demand when a task needs it"
     },
-    "view_turn": {
-      "label": "View Turn",
-      "description": "Recall a past turn's raw messages when the compaction summary lacks detail"
+    "view_tool_call": {
+      "label": "View Tool Call",
+      "description": "Recover the raw input/output of a past tool call whose output was compacted or dropped"
     },
     "memory": {
       "label": "Persistent Memory",

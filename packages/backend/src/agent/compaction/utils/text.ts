@@ -8,12 +8,6 @@ export function truncateString(s: string, headChars: number, tailChars: number):
   return `${s.slice(0, headChars)}\n...[${omitted} chars truncated]...\n${s.slice(-tailChars)}`;
 }
 
-/** 前缀截断：只保留前 keepChars 字符，超出部分用 suffix 标注 */
-export function truncateHead(s: string, keepChars: number, suffix: string): string {
-  if (s.length <= keepChars) return s;
-  return `${s.slice(0, keepChars)}...[truncated${suffix}]`;
-}
-
 /**
  * 将 unknown 值序列化为字符串（已经是 string 则直接返回；不可序列化 —— 循环引用 /
  * BigInt 等 —— 回退占位符而非抛出）。compaction 各处的"序列化未知值"统一走这里,

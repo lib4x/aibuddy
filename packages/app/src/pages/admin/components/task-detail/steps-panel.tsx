@@ -1,5 +1,5 @@
 import { Fragment, useState } from "react";
-import { ChevronDown, ChevronRight, Loader2 } from "lucide-react";
+import { ChevronDown, ChevronRight, Loader2, ToolCase } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import { cn } from "@/lib/utils";
@@ -64,6 +64,19 @@ function groupByTurn(rows: AdminTaskStep[]): Turn[] {
 
 const sum = (rows: AdminTaskStep[], pick: (s: AdminTaskStep) => number) => rows.reduce((a, s) => a + pick(s), 0);
 
+/** Uncompressed input — the size the step's context reached before compaction. When a reduce
+ *  fired (`compactedTokens` set) that's the pre-compaction estimate `predictedTokens` (the
+ *  reduce start); otherwise there's no drop, so it degrades to the measured input (plus the
+ *  legacy shaved delta for pre-0022 rows). Derived on read, not stored. */
+const uncompressedInput = (s: AdminTaskStep) =>
+  s.compactedTokens != null ? (s.predictedTokens ?? s.inputTokens) : s.inputTokens + s.compactionSavedTokens;
+
+/** The predicted *effective* input for the step — what we estimated the billed input would
+ *  be. When compaction fired that's the reduce's post-compaction estimate (`compactedTokens`);
+ *  otherwise it's the pre-call gate estimate (`predictedTokens`). Compared against the measured
+ *  `inputTokens` to get the estimate error. */
+const predictedInput = (s: AdminTaskStep): number | null => s.compactedTokens ?? s.predictedTokens;
+
 /** Turn-level rollup for the outer row. Peak input = the turn's high-water context; the
  *  rest sum across steps (each step is a separately-billed call, so summed totals are the
  *  real turn cost). Outcome = the terminal step's finish kind. */
@@ -74,6 +87,7 @@ function rollup(steps: AdminTaskStep[]) {
     outcome: finishKind(last),
     outcomeFallback: last.finishReason,
     peakInput: steps.reduce((m, s) => Math.max(m, s.inputTokens), 0),
+    peakUncompressed: steps.reduce((m, s) => Math.max(m, uncompressedInput(s)), 0),
     output: sum(steps, (s) => s.outputTokens),
     total: sum(steps, (s) => s.totalTokens),
     cacheRead: sum(steps, (s) => s.cacheReadTokens),
@@ -81,6 +95,7 @@ function rollup(steps: AdminTaskStep[]) {
     saved: sum(steps, (s) => s.compactionSavedTokens),
     toolNames: [...new Set(steps.flatMap((s) => s.toolNames))],
     toolCallCount: sum(steps, (s) => s.toolCallCount),
+    toolResultEst: sum(steps, (s) => s.toolResultTokensEst ?? 0),
     durationMs: hasDuration ? sum(steps, (s) => s.durationMs ?? 0) : null,
     startedAt: steps[0].startedAt,
   };
@@ -94,6 +109,26 @@ function FinishBadge({ kind, fallback }: { kind: string | null; fallback: string
     <span className={cn("text-xs", finishColor(kind))}>
       {kind ? t(`tasks.detail.steps.finish.${kind}`, { defaultValue: fallback ?? "—" }) : "—"}
     </span>
+  );
+}
+
+/** Input tokens with the uncompressed size paired underneath. Measured (compacted) is the
+ *  bold primary — it's what got billed; the `~` uncompressed sits below as muted context, so
+ *  the compaction gap reads at a glance. The secondary shows only when compaction shaved
+ *  something (uncompressed > measured); otherwise it's a plain number. */
+function InputCell({ measured, uncompressed }: { measured: number; uncompressed: number }) {
+  const { t } = useTranslation("admin");
+  if (uncompressed <= measured) return <span className="tabular-nums">{formatTokens(measured)}</span>;
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <span className="inline-flex flex-col items-end leading-tight">
+          <span className="tabular-nums">{formatTokens(measured)}</span>
+          <span className="text-muted-foreground/60 tabular-nums">~{formatTokens(uncompressed)}</span>
+        </span>
+      </TooltipTrigger>
+      <TooltipContent>{t("tasks.detail.steps.uncompressedHint")}</TooltipContent>
+    </Tooltip>
   );
 }
 
@@ -118,25 +153,48 @@ function SavedCell({ saved }: { saved: number }) {
   return <span className="text-violet-600 dark:text-violet-400">−{formatTokens(saved)}</span>;
 }
 
-function ToolList({ names, count }: { names: string[]; count: number }) {
-  if (count === 0 && names.length === 0) return <span className="text-muted-foreground">—</span>;
-  const shown = names.slice(0, 2).join(", ");
-  const extra = names.length - 2;
-  const label = extra > 0 ? `${shown} +${extra}` : shown || String(count);
+/** Tools column: compact `count · ~estTokens` (call count + estimated result size — the sole
+ *  estimated part of the next step's prediction). Tool names live in the tooltip, one per line
+ *  so the cell width stays tight. `resultEst` is the char estimate of the step's tool results. */
+function ToolList({ names, count, resultEst }: { names: string[]; count: number; resultEst?: number | null }) {
+  const { t } = useTranslation("admin");
+  const est = resultEst ? `~${formatTokens(resultEst)}` : null;
+  if (count === 0 && names.length === 0 && !est) return <span className="text-muted-foreground">—</span>;
   return (
     <Tooltip>
       <TooltipTrigger asChild>
-        <span className="truncate">{label}</span>
+        <span className="inline-flex items-center gap-1.5 tabular-nums">
+          <span className="bg-muted/60 text-foreground/80 inline-flex items-center gap-1 rounded px-1.5 py-0.5">
+            <ToolCase className="size-3 shrink-0" />
+            <span className="font-medium">{count}</span>
+          </span>
+          {est && <span className="text-muted-foreground/60">{est}</span>}
+        </span>
       </TooltipTrigger>
-      <TooltipContent className="max-w-xs break-words">{names.join(", ") || count}</TooltipContent>
+      <TooltipContent className="max-w-xs">
+        <div className="flex flex-col gap-0.5">
+          {names.length > 0 ? names.map((n) => <span key={n}>{n}</span>) : <span>{count}</span>}
+          {est && (
+            <span className="text-muted-foreground border-border/60 mt-0.5 border-t pt-0.5">
+              {`${t("tasks.detail.steps.col.toolResultEst")}: ${est}`}
+            </span>
+          )}
+        </div>
+      </TooltipContent>
     </Tooltip>
   );
 }
 
-/** Estimator calibration err% — derived on read from the two raw columns, not stored. */
+/** Prediction err% (predicted effective input vs actual billed) — derived on read, not stored.
+ *  Both sides are the *effective* input the model was actually billed for: on a compaction step that's the
+ *  reduce's post-compaction estimate (`compactionTokensAfter`) vs the billed `inputTokens`; otherwise the
+ *  pre-call gate estimate (`predictedTokens`) vs the same billed input. Measuring the pre-compaction gate
+ *  estimate against the post-compaction billed input would blow the error up and conflate estimator accuracy
+ *  with compaction savings, so `predictedInput` picks the matching (post-compaction) estimate when one exists. */
 function estErrPct(step: AdminTaskStep): number | null {
-  if (step.predictedInputTokens == null || step.inputTokens <= 0) return null;
-  return Math.round(((step.predictedInputTokens - step.inputTokens) / step.inputTokens) * 1000) / 10;
+  const predicted = predictedInput(step);
+  if (predicted == null || step.inputTokens <= 0) return null;
+  return Math.round(((predicted - step.inputTokens) / step.inputTokens) * 1000) / 10;
 }
 
 // ── Inner step table (rendered inside an expanded turn row) ────────────────────
@@ -144,28 +202,20 @@ function estErrPct(step: AdminTaskStep): number | null {
 function StepRow({ step }: { step: AdminTaskStep }) {
   const errPct = estErrPct(step);
   const outlier = errPct != null && Math.abs(errPct) > 25;
+  const predicted = predictedInput(step);
   return (
     <TableRow>
       <TableCell className="text-muted-foreground tabular-nums">{step.stepIndex + 1}</TableCell>
       <TableCell>
         <FinishBadge kind={finishKind(step)} fallback={step.finishReason} />
       </TableCell>
-      <TableCell className="text-right text-xs tabular-nums">{formatTokens(step.inputTokens)}</TableCell>
-      <TableCell className="text-right text-xs tabular-nums">{formatTokens(step.outputTokens)}</TableCell>
-      <TableCell className="text-right text-xs font-medium tabular-nums">{formatTokens(step.totalTokens)}</TableCell>
-      <TableCell className="text-muted-foreground text-right text-xs tabular-nums">
-        <CacheCell read={step.cacheReadTokens} write={step.cacheCreationTokens} />
+      <TableCell className="text-right text-xs">
+        <InputCell measured={step.inputTokens} uncompressed={uncompressedInput(step)} />
       </TableCell>
       <TableCell className="text-right text-xs tabular-nums">
-        <SavedCell saved={step.compactionSavedTokens} />
-      </TableCell>
-      <TableCell className="max-w-[10rem] text-xs">
-        <ToolList names={step.toolNames} count={step.toolCallCount} />
-      </TableCell>
-      <TableCell className="text-right text-xs tabular-nums">
-        {step.predictedInputTokens != null ? (
+        {predicted != null ? (
           <span className="inline-flex items-baseline gap-1.5">
-            <span className="text-muted-foreground">{formatTokens(step.predictedInputTokens)}</span>
+            <span className="text-muted-foreground">{formatTokens(predicted)}</span>
             {errPct != null && (
               <span className={outlier ? "text-rose-500" : "text-muted-foreground/60"}>
                 {errPct > 0 ? "+" : ""}
@@ -176,6 +226,17 @@ function StepRow({ step }: { step: AdminTaskStep }) {
         ) : (
           <span className="text-muted-foreground">—</span>
         )}
+      </TableCell>
+      <TableCell className="text-right text-xs tabular-nums">{formatTokens(step.outputTokens)}</TableCell>
+      <TableCell className="text-right text-xs font-medium tabular-nums">{formatTokens(step.totalTokens)}</TableCell>
+      <TableCell className="text-muted-foreground text-right text-xs tabular-nums">
+        <CacheCell read={step.cacheReadTokens} write={step.cacheCreationTokens} />
+      </TableCell>
+      <TableCell className="text-right text-xs tabular-nums">
+        <SavedCell saved={step.compactionSavedTokens} />
+      </TableCell>
+      <TableCell className="max-w-[10rem] text-xs">
+        <ToolList names={step.toolNames} count={step.toolCallCount} resultEst={step.toolResultTokensEst} />
       </TableCell>
       <TableCell className="text-muted-foreground text-right text-xs tabular-nums">
         {step.durationMs != null ? formatDuration(0, step.durationMs) : "—"}
@@ -194,12 +255,12 @@ function StepTable({ steps }: { steps: AdminTaskStep[] }) {
             <TableHead className="w-12">{t("tasks.detail.steps.col.step")}</TableHead>
             <TableHead>{t("tasks.detail.steps.col.finish")}</TableHead>
             <TableHead className="text-right">{t("tasks.detail.tiles.input")}</TableHead>
+            <TableHead className="text-right">{t("tasks.detail.steps.col.estErr")}</TableHead>
             <TableHead className="text-right">{t("tasks.detail.tiles.output")}</TableHead>
             <TableHead className="text-right">{t("tasks.detail.tiles.total")}</TableHead>
             <TableHead className="text-right">{t("tasks.detail.steps.col.cache")}</TableHead>
             <TableHead className="text-right">{t("tasks.detail.steps.col.saved")}</TableHead>
             <TableHead>{t("tasks.detail.steps.col.tools")}</TableHead>
-            <TableHead className="text-right">{t("tasks.detail.steps.col.estErr")}</TableHead>
             <TableHead className="text-right">{t("tasks.detail.steps.col.duration")}</TableHead>
           </TableRow>
         </TableHeader>
@@ -240,7 +301,9 @@ function TurnRow({
         <FinishBadge kind={r.outcome} fallback={r.outcomeFallback} />
       </TableCell>
       <TableCell className="text-muted-foreground text-right text-xs tabular-nums">{turn.steps.length}</TableCell>
-      <TableCell className="text-right text-xs tabular-nums">{formatTokens(r.peakInput)}</TableCell>
+      <TableCell className="text-right text-xs">
+        <InputCell measured={r.peakInput} uncompressed={r.peakUncompressed} />
+      </TableCell>
       <TableCell className="text-right text-xs tabular-nums">{formatTokens(r.output)}</TableCell>
       <TableCell className="text-right text-xs font-medium tabular-nums">{formatTokens(r.total)}</TableCell>
       <TableCell className="text-muted-foreground text-right text-xs tabular-nums">
@@ -250,7 +313,7 @@ function TurnRow({
         <SavedCell saved={r.saved} />
       </TableCell>
       <TableCell className="max-w-[10rem] text-xs">
-        <ToolList names={r.toolNames} count={r.toolCallCount} />
+        <ToolList names={r.toolNames} count={r.toolCallCount} resultEst={r.toolResultEst} />
       </TableCell>
       <TableCell className="text-muted-foreground text-right text-xs tabular-nums">
         {r.durationMs != null ? formatDuration(0, r.durationMs) : "—"}

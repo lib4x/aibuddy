@@ -2,8 +2,6 @@
  * Task 类型定义
  */
 
-import type { CompactionEngineKind } from "./compaction";
-
 // ============================================================================
 // Token 使用量
 // ============================================================================
@@ -30,13 +28,14 @@ export interface AggregatedUsage {
 export interface TaskBudgetSnapshot {
   /** 模型上下文窗口 (tokens) —— 天花板。 */
   contextWindow: number;
-  /** 实测 system prompt 开销 (tokens)。 */
+  /** 实测 system prompt 开销 (tokens)。整份 prompt 的固定组成,不从 wEff 扣(见 wEff)。 */
   instructionsTokens: number;
-  /** 实测工具定义开销 (tokens)。 */
+  /** 实测工具定义开销 (tokens)。整份 prompt 的固定组成,不从 wEff 扣(见 wEff)。 */
   toolsTokens: number;
-  /** 有效可用空间 = contextWindow − instructionsTokens − toolsTokens − OUTPUT_RESERVED。 */
+  /** 有效可用空间 = contextWindow − OUTPUT_RESERVED(窗口口径:overhead 不扣 —— 它已折在实测锚 predictedTokens
+   *  里,门槛/trigger 与实测输入同在"整份 prompt"空间比较,再扣即双扣)。 */
   wEff: number;
-  /** 触发压缩阈值 (tokens) —— 步输入越过即压缩。 */
+  /** 触发压缩阈值 (tokens) —— 整份 prompt 输入(含 overhead)越过即压缩;= wEff × TRIGGER_RATIO。 */
   trigger: number;
   /** 压缩停止线 (tokens, < trigger;hysteresis 防颠簸)。 */
   stop: number;
@@ -103,11 +102,6 @@ export interface Task {
    *  Drives the locked approval-mode selector in the composer. Null ⇒ default
    *  (`ask`). See {@link TaskApprovalMode}. */
   approvalMode?: TaskApprovalMode | null;
-  /** Compaction engine the task is bound to — captured at create, then immutable.
-   *  The read path (`buildTurnInput`) and write path (fold) must always agree on
-   *  the engine, so it can't change across a task's turns. Null ⇒ default
-   *  (`turn`). See {@link CompactionEngineKind}. */
-  compactionEngine?: CompactionEngineKind | null;
 }
 
 /**
@@ -206,12 +200,6 @@ export interface TaskDetail {
    *  Drives the loadout filter at run time (which "ask the human" tools get
    *  injected) and the locked composer selector. Null ⇒ default (`ask`). */
   approvalMode?: TaskApprovalMode | null;
-  /** Compaction engine the task is bound to — captured at create, then immutable.
-   *  Drives which compaction engine the run-time read/write paths use; read and
-   *  write must agree, so it can't change across turns (desktop reads it here,
-   *  server via TaskExecutionData). Null ⇒ default (`turn`). See
-   *  {@link CompactionEngineKind}. */
-  compactionEngine?: CompactionEngineKind | null;
   /** Terminal verdict written when the task lands in an inactive state
    *  (completed / failed / aborted). Null while the task is still active or for
    *  legacy rows that terminated before this column existed. See {@link TaskFinishReason}. */

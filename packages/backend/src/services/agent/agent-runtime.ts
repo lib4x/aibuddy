@@ -2,11 +2,9 @@ import { isStepCount, type ToolSet } from "ai";
 
 import {
   DEFAULT_APPROVAL_MODE,
-  DEFAULT_COMPACTION_ENGINE,
   SUBAGENT_EXCLUDED_TOOLS,
   TOOL_NAME_ASK_USER_QUESTION,
   TOOL_NAME_CONFIRM,
-  type CompactionEngineKind,
   type ModelRef,
   type ModelTier,
   type TaskApprovalMode,
@@ -79,7 +77,6 @@ export function createAgentRuntimeService(
       modelSlug?: string,
       modelProvider?: string,
       approvalMode?: TaskApprovalMode | null,
-      compactionEngine?: CompactionEngineKind | null,
       reasoning?: ReasoningEffort | null,
     ): Promise<RuntimeConfig> {
       const tierCfg = await modelService.getTierConfig(tier);
@@ -123,12 +120,6 @@ export function createAgentRuntimeService(
         mainToolKeys = mainToolKeys.filter((t) => !gatedSet.has(t));
       }
 
-      // Compaction engine is task-bound (captured at create, immutable) — same
-      // contract as the model: the read path and write path must agree on one
-      // engine, so it can't change across a task's turns. Null/legacy falls back
-      // to the default (`rolling`).
-      const resolvedCompactionEngine = compactionEngine ?? DEFAULT_COMPACTION_ENGINE;
-
       log.info("agent.config_resolved", {
         tier,
         requestedModel: modelSlug,
@@ -139,7 +130,6 @@ export function createAgentRuntimeService(
         toolCount: mainToolKeys.length,
         internalOnlyCount: tierCfg.allowedTools.length - mainToolKeys.length,
         approvalMode: resolvedApprovalMode,
-        compactionEngine: resolvedCompactionEngine,
       });
 
       return {
@@ -149,7 +139,6 @@ export function createAgentRuntimeService(
         stopConditions: [stopOnComplete(), ...loadoutStopConditions(mainToolKeys), isStepCount(tierCfg.maxSteps)],
         compactionModel,
         compactionProviderKeys,
-        compactionEngine: resolvedCompactionEngine,
         // 思考模式:per-message。调用方从本轮用户消息 metadata.reasoning 读入并传进来;
         // 缺省(null / 未开启)→ "none"(见 RuntimeConfig.reasoning)。
         reasoning: reasoning ?? "none",

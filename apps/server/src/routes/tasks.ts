@@ -14,7 +14,7 @@ import {
   updateTaskSchema,
 } from "@zapvol/common";
 import type { ArtifactContent } from "@zapvol/common";
-import { createInlineJobQueue, createSandbox, pickCompactionEngine } from "@zapvol/backend";
+import { createInlineJobQueue, createSandbox } from "@zapvol/backend";
 
 import { h } from "@/lib/h";
 import { createLogger } from "@/lib/logger";
@@ -59,9 +59,7 @@ app.get(
 app.post(
   "/",
   h({ auth: true, body: createTaskSchema, status: 201 }, async ({ user, body }) => {
-    // Compaction engine at create: explicit body value wins, else default turn (part is opt-in).
-    const compactionEngine = pickCompactionEngine({ explicit: body.compactionEngine });
-    const result = await taskService.create(user.id, { ...body, compactionEngine });
+    const result = await taskService.create(user.id, body);
     // 推 WS:让该用户所有 tab 的 sidebar 立刻看到新任务
     wsHub.sendToUser(user.id, {
       type: "task:event",

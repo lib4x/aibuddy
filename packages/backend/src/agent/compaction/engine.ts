@@ -1,25 +1,39 @@
 /**
- * 压缩引擎接口 —— agent loop 只认这个接口,纯 **in-loop**:默认 turn(`./v1/engine`,摘要单元=turn);
- * opt-in part unified-checkpoint(`./v3/engine`,摘要单元=part)经 `deps.compactionEngine` 切换。两者都:turn 起手
- * 准备 modelMessages、每 step 管理 working-set,**绝不向消息流写入压缩产物**(铁律 1)。
+ * 压缩引擎 —— unified-checkpoint(part-addressed)模型,agent loop 只认这里的接口 + 工厂,纯 **in-loop**。
+ * 完整规格见 ./DESIGN.md。
  *
- * 生命周期点(均 in-loop,不跨 `runAgentLoop` 的 return 边界):
- *   - turn 起手 prefix(`buildTurnInput`)+ 每 step 压缩(`createStepCompactor`)。
+ * `buildTurnInput`→`runPreflight` 恢复有界 checkpoint(replay),不 reduce/floor:在裸全量历史上套回持久 summary +
+ * 各 part 削减态,把进入 step 的 M0 收敛成「summary + 近窗」—— 长程下不随历史无界增长。turn 起手若仍超预算,
+ * 由 step0 增量 reduce(step0 收这份有界 M0,走与 in-loop step 同一条 `compactStep`,在首个模型调用前压它)。
+ *   floor(summarize)每步都可用:超预算就地折叠,而非抛错重跑;耗尽(连 floor 都塞不下)才升级 ContextLengthError。
+ *   工具压缩(shrink)恒尝试:读 `onToolExecutionEnd` 急切写入 `task_tool_compaction` 的预处理态,miss 回落 drop。
  *
- * turn 末收尾**不在此接口上** —— 它与 in-loop 引擎不共享 live state,是按 kind 分派的独立副作用,
- * 见 `./finalize.ts` 的 `finalizeTurnCompaction`(caller 在消息落库后直接调)。
+ * `SnapshotStore` + `CompactorState` 每个引擎实例只建一次,跨 `buildTurnInput` + 本 turn 每一步共享(turn 内
+ * replay + 真实锚 / 防抖连续性)。
+ *
+ * turn 末收尾**不在此接口上** —— 它与 in-loop 引擎不共享 live state,是消息落库后的独立副作用(写跨 turn 真实锚),
+ * 见 `./finalize.ts` 的 `finalizeTurnCompaction`(caller 在消息落库后直接调)。**绝不向消息流写入压缩产物**(铁律 1)。
  */
 
-import type { Instructions, LanguageModelUsage, ModelMessage, ToolExecutionEndEvent, ToolSet } from "ai";
+import type { LanguageModelUsage, ModelMessage, ToolExecutionEndEvent } from "ai";
 
 import type { AppMessage } from "@zapvol/common";
 
-import type { BudgetPolicy } from "./budget";
+import { getLogger } from "../../logger";
+import { ContextLengthError } from "../errors";
+import { toolRegistry } from "../tools";
+import { computeBudgetPolicy, type BudgetPolicy, type OverheadInputs } from "./budget";
+import { compactStep, runPreflight, type CompactContext } from "./compact";
+import { createCompactorState } from "./compactor-state";
+import { createSnapshotStore } from "./snapshot-store";
+import { createSummarizer } from "./summarizer";
+import { createToolShrinker } from "./tool-shrinker";
+import { createOnToolExecutionEnd, createToolCompactor } from "./tool/tool-compactor";
 import type { CompactionDeps, CompactionRepos } from "./types";
-import { createEngine as createTurnEngine } from "./v1/engine";
-import { createEngine as createPartEngine } from "./v3/engine";
 
-/** per-tool 预压钩子的类型 —— 引擎经 `onToolExecutionEnd(signal)` 暴露(v1 与 v3 都真写共享的 `task_tool_compaction`)。 */
+const log = getLogger("compaction-engine");
+
+/** per-tool 预压钩子的类型 —— 引擎经 `onToolExecutionEnd(signal)` 暴露(写 durable `task_tool_compaction`)。 */
 export type OnToolExecutionEnd = (event: ToolExecutionEndEvent) => Promise<void>;
 
 /** `StepCompactor.apply` 的产物:压缩后消息 + 本步**新触发**的压缩省量(供 loop 落库 / 计数 / 日志)。 */
@@ -27,68 +41,135 @@ export interface StepCompactionResult {
   messages: ModelMessage[];
   /**
    * 本步一次**新**压缩(reduce)实际削掉的 token 估算。仅当本步真正跑了 reduce 才 > 0;仅套用既存形态
-   * (v3 每步 replay)或未触发时为 0 —— 故可直接当"本步是否触发压缩"的信号,不会把持续的 replay 误计成新事件。
+   * (每步 replay)或未触发时为 0 —— 故可直接当"本步是否触发压缩"的信号,不会把持续的 replay 误计成新事件。
    */
   savedTokens: number;
+  /**
+   * 本步压缩后的**原始估算尺寸**(reduce 落点 = 估的有效输入)。仅当本步真正跑了 reduce 才为数;未触发 → null
+   * (也是"本步是否压缩"的信号)。压缩**前**尺寸复用已存的 `predictedTokens`(恒等),故只存这一个 raw 值;
+   * `saved`(= predicted − compacted)与有效输入误差(= (compacted − billed) / billed)读时派生 —— 不落库派生值
+   * (见 [[feedback_store_raw_derive_on_read]])。
+   */
+  compactedTokens: number | null;
 }
 
 export interface StepCompactor {
-  /** prepareStep:压缩本步 messages,返回压缩后的 modelMessages + 本步新压缩省量。 */
-  apply(messages: ModelMessage[]): Promise<StepCompactionResult>;
   /**
-   * 可选:喂本步真实 `usage`(立锚,含实测 output)+ `increment`(本步工具结果的 char 估,供下一步门控)。让
-   * 下一步的压缩决策用"真实锚 + 只估增量"而非全量估(见 v3 `compactor-state`)。onStepEnd 调用;
+   * prepareStep:压缩本步 messages,返回压缩后的 modelMessages + 本步新压缩省量。`stepIndex` = prepareStep 的
+   * `steps.length`(与 `task_step_info.stepIndex` 同源),盖进快照的 StepAddress 供 admin 逐步对齐。
    */
-  observeUsage?(usage: LanguageModelUsage, increment: number): void;
-}
-
-/** `buildTurnInput` 的入参:存储历史 + 本轮真正喂给 agent 的 instructions / tools(供内部实测 overhead)。 */
-export interface BuildTurnInput {
-  messages: AppMessage[];
-  instructions: Instructions;
-  tools: ToolSet;
+  apply(messages: ModelMessage[], stepIndex: number): Promise<StepCompactionResult>;
+  /**
+   * 喂本步真实 `usage`(立锚,含实测 output)+ `increment`(本步工具结果的 char 估,供下一步门控)。让下一步的
+   * 压缩决策用"真实锚 + 只估增量"而非全量估(见 `compactor-state`)。onStepEnd 调用。
+   */
+  observeUsage(usage: LanguageModelUsage, increment: number): void;
+  /**
+   * 本步的"真实空间"输入 token 估 = 实测锚 + 增量(`= prevRealTokens + 新输入/工具结果的 char 估`),与压缩门槛
+   * 用的是**同一个数**。agent-loop 用它作 admin `predictedTokens`(消息落库前的预测)。只读属性(getter,实时算)——
+   * 与 `observeUsage`(写)配对:读=属性、写=方法。锚由 `buildTurnInput` 从持久 `meta:anchor` 种入,故**每轮首步**
+   * 也锚在上一轮真实用量上,恒返回数;隔离路径(无持久 repo、无种入)首步返回 `null` → caller 回落全量 char 估。
+   */
+  readonly predictedTokens: number | null;
 }
 
 /**
  * 压缩引擎 —— 自持完整 in-loop 生命周期(turn 末收尾见 `./finalize.ts`,与本引擎无 live state 共享)。
  *
- * 生命周期:`buildTurnInput` **必首调** —— 内部实测 overhead、算预算、渲染 prefix,并设定内部 state;
- * 之后 `budgetPolicy` / `createStepCompactor` / `onToolExecutionEnd` 方可用。
+ * 生命周期:overhead 实测 + 预算在**构造期**(`createCompactionEngine` 收本轮 prompt)算好,故 `budgetPolicy` /
+ * `createStepCompactor` / `onToolExecutionEnd` 构造后即可用。`buildTurnInput` 只做 turn 起手的**存储历史 → prefix**
+ * 渲染(顺带从持久 `meta:anchor` 种入跨 turn 校准锚)。
  */
 export interface CompactionEngine {
-  /** turn 起手(必首调):实测 overhead → 算预算 → 存储历史渲染成本轮喂给模型的 modelMessages。 */
-  buildTurnInput(input: BuildTurnInput): Promise<ModelMessage[]>;
+  /** turn 起手:把存储历史渲染成本轮喂给模型的 modelMessages(顺带种入跨 turn 锚)。 */
+  buildTurnInput(messages: AppMessage[]): Promise<ModelMessage[]>;
   /**
-   * 本轮**消息空间**预算(实测 overhead)—— prepareStep 预测 + admin 快照读它。**必须先调 `buildTurnInput`**,
-   * 否则读它会抛(该值依赖起手实测的 overhead,不是构造期常量)。语义按引擎不同:**v1** gating 就用这一份;
-   * **v3** gating 用它私有的全 prompt 空间预算,这里只暴露消息空间份供**遥测** —— 勿把 `budgetPolicy.trigger`
-   * 当 v3 的压缩阈值(那不是它 gate 的值)。
+   * 本轮预算(构造期按窗口口径算 —— `ignoreOverhead`;`overhead` 字段仍存实测数供 admin 快照展示)。prepareStep
+   * 预测 + admin 快照读它(触发线 = 真实 gate)。
    */
   readonly budgetPolicy: BudgetPolicy;
-  /** 创建本轮的 step 压缩器(v1 同样依赖已算好的预算,故 `buildTurnInput` 后才可调)。 */
+  /** 创建本轮的 step 压缩器。 */
   createStepCompactor(): StepCompactor;
-  /** per-tool 预压钩子(引擎自持;v1 + v3 都真写共享的 `task_tool_compaction`,step-runner / shrink read-through 读回)。`buildTurnInput` 后调用。 */
+  /** per-tool 预压钩子(引擎自持;写 durable `task_tool_compaction`,shrink read-through 读回)。 */
   onToolExecutionEnd(abortSignal?: AbortSignal): OnToolExecutionEnd;
 }
 
 /**
- * 构造压缩引擎。默认 turn;`deps.compactionEngine === "part"` 切到 part unified-checkpoint 引擎(opt-in,rollout 从不自动选它)。
- * `default` 分支兜住 null 与历史 `rolling` 行 → 都落 turn。
+ * 构造压缩引擎。`repos` 是全部 compaction repositories,在此注入(不在 `createCompactionDeps` 里);引擎只读
+ * 它需要的两个(snapshot + tool-compaction),隔离路径(subagent / chat / benchmark / 单测)不注入 → 内存降级。
  *
- * 引擎种类经 composition root → config → deps 注入,**不读全局 env**(见`CompactionEngineKind` 注释:全局 env 会跨任务串引擎且不可测)。
+ * 预算不由 caller 下发 —— 工厂收本轮 `prompt`(instructions + tools),在**构造期**实测 overhead 并按窗口口径算预算
+ * (`computeBudgetPolicy(deps, prompt, true)`);overhead 仍进 `budget.overhead` 供展示。故工厂是 async。
  *
- * `repos` 是全部 compaction repositories,在此注入(不在 `createCompactionDeps` 里)。dispatcher
- * 只把每个具体引擎会读的 repos 交给它 —— v1 拿 rolling repos、v3 拿 snapshot repo —— 故工厂绝不会
- * 收到它无权触碰的 storage。
+ * `assistantId`(本轮消息 id)盖进快照的 StepAddress,供 admin「运行时上下文」逐步对齐;隔离路径不传 → 不盖章。
  *
- * 预算不再由 caller 下发 —— 每个引擎在 `buildTurnInput` 起手时**自己实测 overhead 并算预算**
- * (`measureBudgetPolicy`),经 `engine.budgetPolicy` 暴露供 prepareStep 预测 + admin 快照读。
+ * 预算走**窗口口径**(`ignoreOverhead`)—— 锚是实测 totalTokens、已含真实 overhead(见 compactor-state),
+ * 再从 window 扣 overhead 就是双扣。
  */
-export function createCompactionEngine(deps: CompactionDeps, repos: CompactionRepos = {}): CompactionEngine {
-  switch (deps.compactionEngine) {
-    case "part":
-      return createPartEngine(deps, repos.snapshotRepo, repos.toolCompactionRepo);
-    default:
-      return createTurnEngine(deps, repos);
+export async function createCompactionEngine(
+  deps: CompactionDeps,
+  prompt: OverheadInputs,
+  repos: CompactionRepos = {},
+  assistantId?: string,
+): Promise<CompactionEngine> {
+  const { snapshotRepo, toolCompactionRepo } = repos;
+  if (!snapshotRepo) {
+    log.warn("compaction.no_snapshot_repo", {
+      taskId: deps.taskId,
+      detail:
+        "compaction running in-memory: cross-turn state will NOT persist. Wire a durable SnapshotRepository before production/long-horizon use.",
+    });
   }
+  const store = createSnapshotStore({ taskId: deps.taskId, repo: snapshotRepo });
+  const state = createCompactorState();
+  // 工具压缩预处理缓存 —— onToolExecutionEnd(急切写)与 shrink(read-through 读)共享同一实例;durable store
+  // (task_tool_compaction)是 SoT。
+  const toolCompactor = createToolCompactor(deps, toolCompactionRepo);
+  const shrink = createToolShrinker(toolCompactor);
+  // FLOOR;reduceToBudget 只在 preflight/step 调它。
+  const summarize = createSummarizer(deps);
+
+  // 构造期实测 overhead + 算预算(窗口口径,`ignoreOverhead: true`)。budget + ctx 整轮复用(turn 内 replay + 校准连续性)。
+  const budget = await computeBudgetPolicy(deps, prompt, true);
+  // HITL 归一化器取一次(每引擎实例);runPreflight / compactStep 每次重建时用它把已完成的 ask_user_question /
+  // confirm 交互改写成 role=user 文本。
+  const normalizers = toolRegistry.getNormalizers();
+  // assistantId + 每步 stepIndex 合成 StepAddress,盖到本轮 mint 的 reduce 快照上,供 admin 按 step 精确对齐。
+  const ctx: CompactContext = { store, state, shrink, summarize, budget, normalizers, assistantId };
+
+  return {
+    // 恢复有界 checkpoint:reconstruct(ui)、在裸历史上 replay、从持久 meta:anchor 种锚。
+    buildTurnInput: (messages): Promise<ModelMessage[]> => runPreflight(messages, ctx),
+
+    budgetPolicy: budget,
+
+    // STEP —— 热路径;**每一步(含 step0)**都压。step0 收 preflight 恢复的**有界 M0**,与 in-loop step 同一条
+    // `compactStep` 路径:turn 起手的增量压缩即在此发生、并报成 step0 自己的压缩统计。
+    createStepCompactor: (): StepCompactor => {
+      return {
+        apply: async (messages: ModelMessage[], stepIndex: number) => {
+          // 本步步序 → 盖进快照的 StepAddress(与 task_step_info.stepIndex 同源)
+          ctx.stepIndex = stepIndex;
+          try {
+            return await compactStep(messages, ctx);
+          } catch (error) {
+            // ContextLengthError 是"削减用尽"信号,必须上抛给主循环 error-recovery;其余失败(如逐 part reduce
+            // 的 snapshot `store.put` 瞬时写失败)降级到 raw —— 不让一次写失败中断整轮。
+            if (error instanceof ContextLengthError) throw error;
+            log.error("compaction.step_compact_failed", { taskId: deps.taskId, error });
+            return { messages, savedTokens: 0, compactedTokens: null };
+          }
+        },
+        // 上一步真实 usage 立锚(含实测 output);`increment` = 本步工具结果的 char 估,供**下一步**门控只估这一截。
+        observeUsage: (usage, increment): void => state.observeUsage(usage, increment),
+        // 本步真实空间输入估(= 实测锚 + 增量),与压缩门槛同源。首步的锚由 runPreflight 从持久 meta:anchor 种入。
+        get predictedTokens(): number {
+          return state.predictedTokens;
+        },
+      };
+    },
+
+    // per-tool 急切预压:工具完成即在后台把输出压好写 task_tool_compaction,shrink 之后 read-through 读回。
+    onToolExecutionEnd: (abortSignal) => createOnToolExecutionEnd(deps, toolCompactor, abortSignal),
+  };
 }

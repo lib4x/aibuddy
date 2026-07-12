@@ -12,6 +12,7 @@ import { tool, zodSchema, type ToolSet } from "ai";
 import { recallMemorySchema, saveMemorySchema } from "@zapvol/common";
 
 import { MEMORY_TOOL_INSTRUCTIONS } from "../memory";
+import { compacted } from "./tool-compact-helpers";
 import type { ServerToolConfig, ToolBuildDeps } from "./types";
 
 export const memoryServerConfig: ServerToolConfig = {
@@ -84,9 +85,9 @@ export const memoryServerConfig: ServerToolConfig = {
     const o = output as Record<string, unknown>;
     if ("memories" in o) {
       const memories = o.memories as unknown[];
-      return { output: { memoryCount: memories.length, message: o.message } };
+      return compacted({ output: { memoryCount: memories.length, message: o.message } });
     }
-    return { output: { saved: o.saved, message: o.message } };
+    return compacted({ output: { saved: o.saved, message: o.message } });
   },
 
   toClientOutput: (output) => {

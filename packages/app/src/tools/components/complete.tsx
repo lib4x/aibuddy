@@ -12,6 +12,7 @@ import { cn } from "@/lib/utils";
 import { FileChip } from "@/components/ai-elements/file-chip";
 import { Shimmer } from "@/components/ai-elements/shimmer";
 import { getPartErrorText } from "@/components/ai-elements/tool-view";
+import { useToolActions } from "@/stores/tool-store";
 import { artifactBasename, downloadArtifact } from "@/tools/components/artifact-utils";
 
 /**
@@ -28,40 +29,56 @@ const CompleteSkeleton = () => (
  * 交付物 chip —— 走共享的 FileChip(与用户上传的入站文件同一形态),尾部挂 hover 显形的
  * 下载按钮。单文件与多文件走同一形态,1..N 统一。富预览留给点击后的 workspace 面板。
  *
- * 整张 complete 卡片由 message-part 的 panel-expand 包装成可点击(打开 workspace 预览),
- * 所以 chip 本体不自带 onClick;下载是次级动作,stopPropagation 避免连带打开面板。
+ * 只有 chip 本体是打开 workspace 预览的点击区(summary 文字不再可点)—— 故 chip 自带
+ * `onOpen`,包一层 role="button" 的可点区并显 pointer 光标。下载是次级动作,stopPropagation
+ * 避免连带打开面板。
  */
 const ArtifactPill = ({
   path,
   size,
   downloading,
+  onOpen,
   onDownload,
 }: {
   path: string;
   size?: number;
   downloading: boolean;
+  onOpen?: () => void;
   onDownload?: (path: string) => void;
 }) => {
   const { t } = useTranslation("task");
 
   return (
-    <FileChip name={path} size={size} title={path} className={cn(downloading && "opacity-70")}>
-      {onDownload && (
-        <button
-          type="button"
-          aria-label={t("workspace.artifact.download")}
-          disabled={downloading}
-          onClick={(e) => {
-            e.stopPropagation();
-            if (downloading) return;
-            onDownload(path);
-          }}
-          className="text-muted-foreground hover:text-foreground -mr-0.5 flex shrink-0 cursor-pointer items-center opacity-0 transition-opacity group-hover/chip:opacity-70"
-        >
-          <Download className="size-3.5" />
-        </button>
-      )}
-    </FileChip>
+    <div
+      role="button"
+      tabIndex={0}
+      onClick={onOpen}
+      onKeyDown={(e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          onOpen?.();
+        }
+      }}
+      className="w-fit cursor-pointer outline-none"
+    >
+      <FileChip name={path} size={size} title={path} className={cn(downloading && "opacity-70")}>
+        {onDownload && (
+          <button
+            type="button"
+            aria-label={t("workspace.artifact.download")}
+            disabled={downloading}
+            onClick={(e) => {
+              e.stopPropagation();
+              if (downloading) return;
+              onDownload(path);
+            }}
+            className="text-muted-foreground hover:text-foreground -mr-0.5 flex shrink-0 cursor-pointer items-center opacity-0 transition-opacity group-hover/chip:opacity-70"
+          >
+            <Download className="size-3.5" />
+          </button>
+        )}
+      </FileChip>
+    </div>
   );
 };
 
@@ -99,6 +116,11 @@ const CompleteErrorComponent = ({ error }: { error?: string }) => {
  */
 export const CompleteInlineComponent = ({ part }: ToolInlineComponentProps) => {
   const { t } = useTranslation("task");
+  const { setActiveToolCallId } = useToolActions();
+  const toolCallId = (part as unknown as { toolCallId?: string }).toolCallId;
+  const openPanel = useCallback(() => {
+    if (toolCallId) setActiveToolCallId(toolCallId);
+  }, [toolCallId, setActiveToolCallId]);
   const input = useMemo(() => {
     if (part.input) return part.input as CompleteInput;
 
@@ -151,8 +173,11 @@ export const CompleteInlineComponent = ({ part }: ToolInlineComponentProps) => {
   const streaming = !output;
   const count = output ? artifacts.length : (input.paths?.length ?? 0);
 
+  // 只有交付物 chip 是打开面板的点击区。root 拦下冒泡(neutralize message-part 的
+  // panel-expand 整卡点击),并把继承自父层的 cursor-pointer 复位成 auto —— summary
+  // 文字既不可点,也不再显 pointer 光标;pill 自带 pointer + onOpen。
   return (
-    <div className="flex flex-col">
+    <div className="flex cursor-auto flex-col" onClick={(e) => e.stopPropagation()}>
       {/* Summary — 流式渲染，完成后保持稳定 */}
       <div className="py-1 text-sm leading-relaxed">
         <div className="text-foreground shrink-0 wrap-break-word whitespace-pre-wrap">
@@ -175,8 +200,8 @@ export const CompleteInlineComponent = ({ part }: ToolInlineComponentProps) => {
       )}
 
       {/* Paths — 单文件直出 pill;多文件折叠成「N 个交付物」一行,点击展开。流式阶段用
-          骨架 pill 占位,与最终形一致(同 count 分派)。折叠头 stopPropagation,与整卡
-          点击(打开面板)分离。 */}
+          骨架 pill 占位,与最终形一致(同 count 分派)。折叠头只负责展开/收起 pill 列表,
+          真正打开面板的点击区在 pill 自身(onOpen)。 */}
       {count === 1 ? (
         <div className="mt-3 flex flex-wrap gap-1.5">
           {streaming ? (
@@ -186,6 +211,7 @@ export const CompleteInlineComponent = ({ part }: ToolInlineComponentProps) => {
               path={artifacts[0].path}
               size={artifacts[0].size}
               downloading={downloadingPath === artifacts[0].path}
+              onOpen={openPanel}
               onDownload={handleDownload}
             />
           )}
@@ -194,10 +220,7 @@ export const CompleteInlineComponent = ({ part }: ToolInlineComponentProps) => {
         <div className="mt-3 flex flex-col">
           <button
             type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              setExpanded((v) => !v);
-            }}
+            onClick={() => setExpanded((v) => !v)}
             className="text-foreground flex w-fit cursor-pointer items-center gap-1 text-sm transition-colors"
           >
             <span>{t("workspace.artifact.deliverables", { count })}</span>
@@ -213,6 +236,7 @@ export const CompleteInlineComponent = ({ part }: ToolInlineComponentProps) => {
                       path={artifact.path}
                       size={artifact.size}
                       downloading={downloadingPath === artifact.path}
+                      onOpen={openPanel}
                       onDownload={handleDownload}
                     />
                   ))}

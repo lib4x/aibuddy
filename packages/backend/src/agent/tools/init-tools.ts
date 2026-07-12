@@ -24,7 +24,7 @@ import { teamServerConfig } from "./team.tool";
 import { toolRegistry } from "./tool-registry";
 import { toolSearchServerConfig } from "./tool-search.tool";
 import { viewSkillServerConfig } from "./view-skill.tool";
-import { viewTurnServerConfig } from "./view-turn.tool";
+import { viewToolCallServerConfig } from "./view-tool-call.tool";
 import { waitAndResumeServerConfig } from "./wait-and-resume.tool";
 import { writeTodosServerConfig } from "./write-todos.tool";
 
@@ -54,7 +54,7 @@ export function initToolRegistry() {
   toolRegistry.register(reflectServerConfig);
   toolRegistry.register(taskServerConfig);
   toolRegistry.register(viewSkillServerConfig);
-  toolRegistry.register(viewTurnServerConfig);
+  toolRegistry.register(viewToolCallServerConfig);
   toolRegistry.register(memoryServerConfig);
   toolRegistry.register(kanbanServerConfig);
   toolRegistry.register(teamServerConfig);
@@ -89,6 +89,7 @@ export const ALL_TOOL_KEYS = [
   "tool_search",
   "reflect",
   "view_skill",
+  "view_tool_call",
   "memory",
 ] as const;
 

@@ -149,6 +149,12 @@ export const adminRunsByDayQuerySchema = z.object({
   days: z.coerce.number().int().min(1).max(90).default(7),
 });
 
+export const adminTaskContextQuerySchema = z.object({
+  /** Chronological step ordinal (1-based) of the compaction round to select (highlights what that
+   *  round changed). Omit for the latest/full state. Out-of-range values fall back to latest. */
+  step: z.coerce.number().int().positive().optional(),
+});
+
 // ============================================================================
 // Tasks (Admin)
 // ============================================================================

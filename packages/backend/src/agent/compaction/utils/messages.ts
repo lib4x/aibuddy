@@ -3,9 +3,9 @@
 import { convertToModelMessages, type ModelMessage, type UIMessage } from "ai";
 import type { ZodType } from "zod";
 
-import { isPathFilePart, type AppMessage } from "@zapvol/common";
+import { isPathFilePart } from "@zapvol/common";
 
-import { getLogger, type Logger } from "../../../logger";
+import { getLogger } from "../../../logger";
 import { aiGenerateStructured } from "../../ai";
 import type { ToolCompactLlm } from "../../tools";
 import type { CompactionDeps } from "../types";
@@ -13,34 +13,6 @@ import type { CompactionDeps } from "../types";
 const compactLog = getLogger("tool-compact");
 
 export { estimateTokens } from "../../../utils/token-utils";
-
-/**
- * 切出 raw window —— `anchor`（summary 覆盖到的那个 turn）之后的所有 non-meta 消息。
- * 两个引擎的读路径（rolling + segmented）共享，因此 meta 过滤 + dangling-anchor 处理
- * 集中在一处。
- *
- * - `anchor === null` → 全部 non-meta（尚无 summary / 冷启动）。
- * - 找到 anchor → 严格在其之后的一切（anchor turn 已被 summarize）。
- * - 未找到 anchor → 全部 non-meta + warn（dangling；append-only 下本不应发生）。
- *   `eventKey` 让各 caller 保留自己的 log event 名。
- */
-export function sliceRawWindow(
-  messages: readonly AppMessage[],
-  anchor: string | null,
-  taskId: string,
-  log: Logger,
-  eventKey = "compaction.raw_anchor_missing",
-): AppMessage[] {
-  const nonMeta = messages.filter((m) => m.role !== "meta");
-  if (!anchor) return nonMeta;
-
-  const idx = messages.findIndex((m) => m.id === anchor);
-  if (idx === -1) {
-    log.warn(eventKey, { taskId, anchor });
-    return nonMeta;
-  }
-  return messages.slice(idx + 1).filter((m) => m.role !== "meta");
-}
 
 /**
  * 为工具 `compact` 钩子绑定 `ToolCompactLlm` —— "用压缩模型跑一次结构化输出"这一能力。模型工厂、主 / 兜底 model id、以及本次调用的 `signal` 全闭包在此,
@@ -112,7 +84,7 @@ export function sanitizeFileParts<T extends UIMessage>(message: T): T {
  *
  * 前处理 `sanitizeFileParts`：path 型 file part（沙箱上传）无 url，convertToModelMessages 会
  * `new URL(undefined)` 抛 "Invalid URL"。这是模型边界的硬不变式（跟引擎无关），所以在这个唯一
- * 收口 convertToModelMessages 的 seam 上统一转 text —— 两个引擎（rolling / segmented）、step 重投影
+ * 收口 convertToModelMessages 的 seam 上统一转 text —— 压缩、step 重投影
  * 全覆盖，caller 不必各自记得先 sanitize。
  */
 export async function toModelMessages<T extends UIMessage>(messages: T[]): Promise<ModelMessage[]> {

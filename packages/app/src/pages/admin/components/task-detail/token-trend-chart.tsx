@@ -22,11 +22,23 @@ import { formatDuration, formatTokens } from "../task-format";
  *  turn-boundary signal when `messageId` is missing (legacy rows). */
 const CACHE_TTL_MS = 5 * 60_000;
 
+/** Minimum x-axis slots the plot reserves. Below this the real steps left-anchor and each
+ *  takes 1/MIN_SLOTS of the width (right side left empty), so a 1–few step task renders
+ *  compact on the left instead of a lone point stretched across the full width. */
+const MIN_SLOTS = 20;
+
 /** One row on the chart: either a real step or a folded idle-gap separator. Gap rows
  *  carry null series values so the area breaks (not drawn across the wait). */
 interface ChartRow {
   key: string;
+  /** X-axis category. Distinct per step/gap — except a compaction step's landing row,
+   *  which reuses its step's `x` so both map to the same band center; the input line then
+   *  falls *vertically* (same x) from the pre-compaction peak to the billed size. */
+  x: string;
   isGap: boolean;
+  /** The second point of a compaction step: same `x`, `input` = billed. Carried only so
+   *  the input line drops straight down; excluded from ticks and neighbor/isolation logic. */
+  isLanding: boolean;
   step: number | null;
   tick: string;
   t: number | null;
@@ -37,7 +49,15 @@ interface ChartRow {
   /** Step row with no adjacent step (both neighbors are gaps/edges) — e.g. a
    *  single-step turn. A line can't connect through it, so it's drawn as a dot. */
   isolated: boolean;
+  /** The plotted input height. On a step row it's the would-be size *before* compaction
+   *  (billed + saved), so the line rises to the peak the context actually reached; the
+   *  landing row repeats the same `x` at `billed`, producing the vertical fall. Equals
+   *  `billed` when no compaction fired. */
   input: number | null;
+  /** Actually-billed input for this step (post-compaction). Bottom of the drop. */
+  billed: number | null;
+  /** Tokens shaved by compaction at this step (0 when none). */
+  saved: number | null;
   cacheRead: number | null;
   cacheWrite: number | null;
   output: number | null;
@@ -98,7 +118,9 @@ export function TokenTrendChart({
     if (newTurn) {
       display.push({
         key: `gap-${i}`,
+        x: `gap-${i}`,
         isGap: true,
+        isLanding: false,
         step: null,
         tick: "",
         t: null,
@@ -107,15 +129,26 @@ export function TokenTrendChart({
         cacheCold,
         isolated: false,
         input: null,
+        billed: null,
+        saved: null,
         cacheRead: null,
         cacheWrite: null,
         output: null,
       });
     }
     stepNo += 1;
+    const stepX = `step-${i}`;
+    const billed = s.inputTokens;
+    // Peak = pre-compaction size when a reduce fired (`compactedTokens` set): the pre-call
+    // estimate `predictedTokens` (the reduce start). No compaction → billed (no drop); legacy
+    // pre-0022 rows fall back to the billed + saved reconstruction.
+    const peak =
+      s.compactedTokens != null ? (s.predictedTokens ?? s.inputTokens) : s.inputTokens + s.compactionSavedTokens;
     display.push({
-      key: `step-${i}`,
+      key: stepX,
+      x: stepX,
       isGap: false,
+      isLanding: false,
       step: stepNo,
       tick: `#${stepNo}`,
       t: s.startedAt,
@@ -125,32 +158,99 @@ export function TokenTrendChart({
       gapMs: newTurn ? gapMs : null,
       cacheCold: newTurn ? cacheCold : false,
       isolated: false,
-      input: s.inputTokens,
+      // Plot the pre-compaction height so the input line rises to the peak the context
+      // actually reached; the landing row below drops it straight back to `billed`.
+      input: peak,
+      billed,
+      saved: s.compactionSavedTokens,
       cacheRead: s.cacheReadTokens,
       cacheWrite: s.cacheCreationTokens,
       output: s.outputTokens,
     });
+    // Compaction fired → repeat this step's x at the billed height so the input line falls
+    // vertically from peak to billed. Overlay series clone the step's values (same x, same
+    // height) so cacheRead/cacheWrite/output stay continuous across the doubled point.
+    if (peak > billed) {
+      display.push({
+        key: `${stepX}-land`,
+        x: stepX,
+        isGap: false,
+        isLanding: true,
+        step: stepNo,
+        tick: "",
+        t: s.startedAt,
+        durMs: s.durationMs,
+        gapMs: null,
+        cacheCold: false,
+        isolated: false,
+        input: billed,
+        billed,
+        saved: s.compactionSavedTokens,
+        cacheRead: s.cacheReadTokens,
+        cacheWrite: s.cacheCreationTokens,
+        output: s.outputTokens,
+      });
+    }
   });
 
   // Flag step rows with no adjacent step (neighbors are gaps or edges) — single-step
   // turns and single-step tasks — so they're drawn as dots instead of vanishing.
   display.forEach((d, i) => {
-    if (d.isGap) return;
+    if (d.isGap || d.isLanding) return;
     const hasStepNeighbor = (i > 0 && !display[i - 1].isGap) || (i < display.length - 1 && !display[i + 1].isGap);
     d.isolated = !hasStepNeighbor;
   });
 
+  // Reserve at least MIN_SLOTS x-slots: pad the right with empty placeholder rows (all series
+  // null → nothing drawn, blank ticks) so recharts allocates 1/MIN_SLOTS width per real step
+  // and short tasks left-anchor instead of stretching across the full width. Landing rows
+  // share their step's x (allowDuplicatedCategory=false), so slots = non-landing row count.
+  // Padded after the isolation pass so real rows' neighbor flags are unaffected.
+  const slotCount = display.filter((d) => !d.isLanding).length;
+  for (let p = 0; slotCount + p < MIN_SLOTS; p++) {
+    display.push({
+      key: `pad-${p}`,
+      x: `pad-${p}`,
+      isGap: false,
+      isLanding: false,
+      step: null,
+      tick: "",
+      t: null,
+      durMs: null,
+      gapMs: null,
+      cacheCold: false,
+      isolated: false,
+      input: null,
+      billed: null,
+      saved: null,
+      cacheRead: null,
+      cacheWrite: null,
+      output: null,
+    });
+  }
+
   const gapRows = display.filter((d) => d.isGap);
-  const tickOf = new Map(display.map((d) => [d.key, d.tick]));
+  // Ticks keyed by the axis category `x`; landing rows share their step's `x`, so they're
+  // excluded to avoid overwriting the step's label with a blank.
+  const tickOf = new Map(display.filter((d) => !d.isLanding).map((d) => [d.x, d.tick]));
   // Thin ticks to ~12 across the axis so step numbers don't collide on long tasks.
   const tickInterval = Math.max(0, Math.floor(display.length / 12));
 
-  // Compaction trigger mapped onto the input axis (= trigger + system + tools overhead).
-  // Only drawn once usage gets within range of it — a far-off line at ~150k would squash
-  // the input series to the floor and bury the actual trend.
+  // Compaction trigger + hysteresis target, drawn directly on the input axis. Both are already
+  // in full-prompt space (window口径: gating compares `trigger` against `predictedTokens`, which
+  // = measured `inputTokens` + increment and thus already includes system+tools overhead). The
+  // plotted `input`/`billed` series are likewise full-prompt (measured inputTokens), so the lines
+  // are `trigger` / `stop` as-is — adding overhead would raise them one overhead above where
+  // compaction actually fires. `stop` is the "target" (safety) line compaction pulls context back
+  // down to — the same emerald floor the budget panel marks.
   const maxInput = display.reduce((m, d) => Math.max(m, d.input ?? 0), 0);
-  const compactionLine = budget ? budget.trigger + budget.instructionsTokens + budget.toolsTokens : null;
-  const showCompactionLine = compactionLine != null && maxInput >= compactionLine * 0.4;
+  const compactionLine = budget ? budget.trigger : null;
+  const targetLine = budget ? budget.stop : null;
+  // Anchor the y-axis top to the compaction threshold so the threshold (and target) lines are
+  // always in view and every step reads against them — the whole point of the chart is "how close
+  // is this task to compacting". Headroom above whichever is larger, since a compaction step's
+  // pre-drop peak can overshoot the trigger. Falls back to auto-scale when there's no budget.
+  const yMax = compactionLine != null ? Math.round(Math.max(maxInput, compactionLine) * 1.08) : null;
 
   return (
     <Card>
@@ -183,7 +283,21 @@ export function TokenTrendChart({
                 </linearGradient>
               </defs>
               <CartesianGrid vertical={false} strokeDasharray="3 3" />
-              {showCompactionLine && compactionLine != null && (
+              {targetLine != null && (
+                <ReferenceLine
+                  y={targetLine}
+                  stroke="var(--color-emerald-600)"
+                  strokeDasharray="4 4"
+                  strokeWidth={1.5}
+                  label={{
+                    value: t("tasks.detail.chart.targetLine"),
+                    position: "insideBottomRight",
+                    fontSize: 10,
+                    fill: "var(--color-emerald-600)",
+                  }}
+                />
+              )}
+              {compactionLine != null && (
                 <ReferenceLine
                   y={compactionLine}
                   stroke="var(--color-usage-limit)"
@@ -200,7 +314,7 @@ export function TokenTrendChart({
               {gapRows.map((g) => (
                 <ReferenceLine
                   key={g.key}
-                  x={g.key}
+                  x={g.x}
                   stroke="var(--color-usage-cache-write)"
                   strokeOpacity={g.cacheCold ? 1 : 0.35}
                   strokeDasharray="2 4"
@@ -215,8 +329,12 @@ export function TokenTrendChart({
                 />
               ))}
               <XAxis
-                dataKey="key"
+                dataKey="x"
                 type="category"
+                // Merge a compaction step's step+landing rows (same `x`) onto one band
+                // center, so the input line falls vertically between them instead of the
+                // landing claiming its own slot.
+                allowDuplicatedCategory={false}
                 axisLine={false}
                 tickLine={false}
                 tick={{ fontSize: 11 }}
@@ -224,6 +342,10 @@ export function TokenTrendChart({
                 tickFormatter={(v) => tickOf.get(v as string) ?? ""}
               />
               <YAxis
+                // Top pinned to the compaction threshold (+ headroom) so the threshold and target
+                // lines are always visible and each step reads as a fraction of the budget.
+                domain={yMax != null ? [0, yMax] : undefined}
+                allowDataOverflow={false}
                 axisLine={false}
                 tickLine={false}
                 tick={{ fontSize: 11 }}
@@ -253,6 +375,14 @@ export function TokenTrendChart({
                               {p.cacheCold ? ` · ${t("tasks.detail.chart.cacheCold")}` : ""}
                             </span>
                           )}
+                          {p.saved != null && p.saved > 0 && p.billed != null && (
+                            <span className="text-xs" style={{ color: "var(--color-usage-input)" }}>
+                              {t("tasks.detail.chart.drop", {
+                                billed: formatTokens(p.billed),
+                                saved: formatTokens(p.saved),
+                              })}
+                            </span>
+                          )}
                         </div>
                       );
                     }}
@@ -260,7 +390,7 @@ export function TokenTrendChart({
                 }
               />
               <Area
-                type="monotone"
+                type="linear"
                 dataKey="input"
                 stroke="var(--color-input)"
                 strokeWidth={2}
@@ -269,7 +399,7 @@ export function TokenTrendChart({
                 dot={<TrendDot color="var(--color-input)" />}
               />
               <Area
-                type="monotone"
+                type="linear"
                 dataKey="cacheRead"
                 stroke="var(--color-cacheRead)"
                 strokeWidth={2}
@@ -278,7 +408,7 @@ export function TokenTrendChart({
                 dot={<TrendDot color="var(--color-cacheRead)" />}
               />
               <Area
-                type="monotone"
+                type="linear"
                 dataKey="cacheWrite"
                 stroke="var(--color-cacheWrite)"
                 strokeWidth={2}
@@ -287,7 +417,7 @@ export function TokenTrendChart({
                 dot={<TrendDot color="var(--color-cacheWrite)" />}
               />
               <Area
-                type="monotone"
+                type="linear"
                 dataKey="output"
                 stroke="var(--color-output)"
                 strokeWidth={2}

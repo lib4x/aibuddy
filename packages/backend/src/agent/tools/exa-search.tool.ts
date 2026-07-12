@@ -5,7 +5,7 @@
  * exa_company_search  — company search with structured company entities
  */
 
-import { tool, zodSchema } from "ai";
+import { zodSchema } from "ai";
 import Exa from "exa-js";
 
 import { withDeadline } from "@zapvol/common";
@@ -22,6 +22,8 @@ import {
   searchPeopleInputSchema,
 } from "@zapvol/common/tools/exa-search.tool";
 
+import { defineTool } from "./define-tool";
+import { compacted } from "./tool-compact-helpers";
 import type { ServerToolConfig } from "./types";
 
 // ── Shared Exa client ──
@@ -134,7 +136,7 @@ export const exaPeopleSearchServerConfig: ServerToolConfig<typeof searchPeopleIn
   ...exaPeopleSearchBaseConfig,
   instructions: async () => EXA_PEOPLE_SEARCH_INSTRUCTIONS,
   createTools: async () => ({
-    [exaPeopleSearchBaseConfig.name]: tool({
+    [exaPeopleSearchBaseConfig.name]: defineTool({
       description: EXA_PEOPLE_SEARCH_DESCRIPTION,
       inputSchema: zodSchema(searchPeopleInputSchema),
       execute: async ({ query, numResults }, { abortSignal }): Promise<SearchPeopleOutput> => {
@@ -152,13 +154,14 @@ export const exaPeopleSearchServerConfig: ServerToolConfig<typeof searchPeopleIn
       },
     }),
   }),
-  compact: ({ input, output }) => ({
-    output: {
-      query: input.query,
-      resultCount: output.results?.length ?? 0,
-      results: output.results?.map((r) => ({ title: r.title, url: r.url })),
-    },
-  }),
+  compact: ({ input, output }) =>
+    compacted({
+      output: {
+        query: input.query,
+        resultCount: output.results?.length ?? 0,
+        results: output.results?.map((r) => ({ title: r.title, url: r.url })),
+      },
+    }),
 };
 
 // ── exa_company_search ──
@@ -185,7 +188,7 @@ export const exaCompanySearchServerConfig: ServerToolConfig<typeof searchCompani
     ...exaCompanySearchBaseConfig,
     instructions: async () => EXA_COMPANY_SEARCH_INSTRUCTIONS,
     createTools: async () => ({
-      [exaCompanySearchBaseConfig.name]: tool({
+      [exaCompanySearchBaseConfig.name]: defineTool({
         description: EXA_COMPANY_SEARCH_DESCRIPTION,
         inputSchema: zodSchema(searchCompaniesInputSchema),
         execute: async ({ query, numResults }, { abortSignal }): Promise<SearchCompaniesOutput> => {
@@ -201,11 +204,12 @@ export const exaCompanySearchServerConfig: ServerToolConfig<typeof searchCompani
         },
       }),
     }),
-    compact: ({ input, output }) => ({
-      output: {
-        query: input.query,
-        resultCount: output.results?.length ?? 0,
-        results: output.results?.map((r) => ({ title: r.title, url: r.url })),
-      },
-    }),
+    compact: ({ input, output }) =>
+      compacted({
+        output: {
+          query: input.query,
+          resultCount: output.results?.length ?? 0,
+          results: output.results?.map((r) => ({ title: r.title, url: r.url })),
+        },
+      }),
   };

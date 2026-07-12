@@ -11,7 +11,9 @@ import {
   adminModelLookupQuerySchema,
   adminRunsByDayQuerySchema,
   adminSchedulesQuerySchema,
+  adminCompactionEvalRequestSchema,
   adminSetSubscriptionSchema,
+  adminTaskContextQuerySchema,
   adminTasksQuerySchema,
   adminUpdateInvitationCodeSchema,
   adminUpdateMcpServerSchema,
@@ -495,6 +497,24 @@ app.get(
     return adminService.getTaskSubagents(params.id);
   }),
 );
+
+// GET /api/admin/tasks/:id/context?step=N — lazy raw-vs-compacted assembly (Context tab).
+// Read-only replay; optional step selects a compaction round (highlights what that round changed).
+app.get(
+  "/tasks/:id/context",
+  h({ auth: ["admin"], query: adminTaskContextQuerySchema }, async ({ params, validQuery }) => {
+    return adminService.getTaskContext(params.id, validQuery.step);
+  }),
+);
+
+// POST /api/admin/tasks/:id/context/evaluate — LLM-as-judge on one part's compaction (Context tab),
+// STREAMED as a structured object. Raw handler (not h()) so it can pipe the stream via
+// toTextStreamResponse() for the client's useObject; auth mirrors h({ auth: ["admin"] }).
+app.post("/tasks/:id/context/evaluate", requireAuth, requireRoles(["admin"]), async (c) => {
+  const { partKey } = adminCompactionEvalRequestSchema.parse(await c.req.json());
+  const result = await adminService.streamCompactionEval(c.req.param("id"), partKey);
+  return result.toTextStreamResponse();
+});
 
 // POST /api/admin/tasks/:id/force-abort — emergency stop for a runaway task.
 // Service writes the durable verdict; here we additionally deliver the in-flight

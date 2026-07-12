@@ -1,7 +1,5 @@
 /**
- * 共享的 summarize constitution —— 两个引擎的 summarizer 共用的 prompt + Σ-budget:
- * v1 的 rolling summarizer(`v1/summarize-llm`)与 v3 的 floor summarizer(`v3/summarizer`)。
- * 放在 compaction 根目录(而非某个 engine 目录下),使两个引擎互不 import。
+ * 共享的 summarize constitution —— summarizer 的 prompt + Σ-budget。
  *
  * `ROLLING_SYSTEM_PROMPT`(system / constitution)—— cache-stable 的结构化模板:APPEND-ONLY 的
  * fact 段落(## Requests / Deliverables / Decisions / Constraints / Ruled out / Findings /
@@ -10,14 +8,9 @@
  * constraint,而非过程。LLM 每 turn 重新发出 + reconcile;`SUMMARY_OVER_BUDGET_NOTE` 在超过
  * `SUMMARY_BUDGET_TOKENS` 后启用降级 ladder。
  *
- * `CC_SYSTEM_PROMPT` + `buildSummarizeUserPrompt` 仅 v1 使用(rolling 的 user prompt + 一个 CC A/B
- * 变体);它们与共享 prompt 同处于一个「summarize prompts」模块(v3 干脆不 import 它们)。
  * Prompt 设计(`feedback_prompt_design`):system = constitution(cache-stable);
- * user = per-call 可变内容(当前 summary + 新 turn)。
+ * user = per-call 可变内容(由 summarizer 自建,见 `summarizer.buildUserPrompt`)。
  */
-
-import type { Turn } from "./types";
-import { formatTranscript } from "./utils/transcript";
 
 /**
  * Σ-cap:一旦 rolling summary 超过此 token budget,就告知 summarize 主动压缩(而非仅 append)——
@@ -105,8 +98,9 @@ later read re-verifies it (failure mode 9). DETAIL SCALES WITH ROLE:
   clauses. It is the asset with no anchor to recover it, so a bare label = silent loss.
 
 ## Archived (optional) — where a Finding (or, under sustained budget pressure, an aged non-safety
-Decision) demotes to a recovery pointer: \`topic — view_turn(<turn>)\` or \`topic — see <file>\`.
-Demotion to a re-readable pointer, not deletion.
+Decision) demotes. If a re-readable FILE backs it, keep a pointer: \`topic — see <file>\`. Otherwise
+demote to a terse gist (keep the load-bearing fact in one clause) — do NOT invent a per-turn pointer:
+folded turn content isn't separately recoverable, the gist is what survives. Demotion, not deletion.
 
 ## Current state — OVERWRITE each turn; do NOT stack old beside new. Track DELIVERY, not process
 (plan / stages are the \`complete\` gate's job; the Requests above ARE the acceptance criteria).
@@ -193,113 +187,18 @@ top-vendor: Acme ~31% share (Acme 2025 annual report, p.12)
 
 Under budget the SAME summary DEMOTES (nothing deleted): the "(was: a full slide deck)" tail
 collapses; many Deliverable paths move to a manifest + pointer; the oldest Findings / aged Decisions
-move into an \`## Archived\` section as pointers (\`growth-rate — see /workspace/notes.md\`,
-\`sources — view_turn(a7)\`); P0 (Requests, safety Constraints) stays untouched.
+move into an \`## Archived\` section — a \`see <file>\` pointer when a file backs it
+(\`growth-rate — see /workspace/notes.md\`), else a terse gist; P0 (Requests, safety Constraints) stays untouched.
 
 REMINDER: plain text ONLY — an <analysis> block then a <summary> block. Do NOT call tools.`;
 
-// ============================================================================
-// User prompt —— per-call 可变内容。
-// ============================================================================
-
-export interface BuildSummarizeUserPromptParams {
-  /** 当前 rolling summary 正文(首次 summarize 时为空字符串)。 */
-  prevSummary: string;
-  /** 已 sanitize 的 turn(caller 先跑 sanitizeForLLM)。 */
-  newTurn: Turn;
-  /**
-   * 当前日期(YYYY-MM-DD),用于时间锚定的 per-call 变量。规则本身活在 cache-stable 的 system
-   * prompt 里;只有这个值放在此处,以保持 system prompt 的 cache 稳定。让模型能把一个时间相关的
-   * finding 锚定为 "(as of <nowDate>)"。
-   */
-  nowDate: string;
-  /**
-   * Σ-cap 信号 —— 当前 summary 超 budget。设置后,告知 summarize 主动压缩(而非仅 append),
-   * 因为 summarize 本就会重写整个 summary(它就是 recompaction)。
-   */
-  overBudget?: boolean;
-}
-
 /**
  * summary 超其 Σ-budget 时追加的降级 ladder note —— 保持「每 turn 重发」的 summary 有界的长程阀门。
- * DEMOTE(降为可恢复的 pointer),绝不 DELETE;P0(Requests + safety)永不降级。由 rolling engine
- * 与 v3 的 floor summarizer 共享(二者用此 ladder 引用的同一批 `ROLLING_SYSTEM_PROMPT` 段落)——
- * 单一 source of truth,使两个引擎降级方式一致。
+ * DEMOTE(降为可恢复的 pointer),绝不 DELETE;P0(Requests + safety)永不降级。与 `ROLLING_SYSTEM_PROMPT`
+ * 引用同一批段落,单一 source of truth。
  */
 export const SUMMARY_OVER_BUDGET_NOTE = `NOTE: the summary is over budget — shrink it in this safety order. The rule is DEMOTE, never DELETE:
 1. COMPRESS the Current-state part + any prose to a terse snapshot; collapse a superseded fact's "(was: …)" tail.
-2. Move the OLDEST findings into the \`### Archived\` block — one pointer each ("see <file>" if written to a file, else "view_turn(<turn>)"). Re-readable pointer, NOT deletion.
+2. Move the OLDEST findings into the \`### Archived\` block — a "see <file>" pointer when it was written to a file, otherwise a terse gist (folded turn content has no per-turn pointer). Re-readable pointer / gist, NOT deletion.
 3. Thin the per-turn growers WITHOUT losing them (this is the main long-horizon valve): for OLD requests keep the ask but shrink its long verbatim quote to a terse gist — RECENT asks stay verbatim; for OLD deliverables keep the path but drop its one-line note (the file is re-readable). If delivered paths still dominate, write them to a manifest file and keep recent paths inline + a pointer to it.
 4. FLOOR — never zero out: a delivered file path, the fact that each user ask happened, every decision / constraint / ruled_out, and any security / safety / privacy rule ALWAYS survive in some recoverable form (security rules stay VERBATIM). Everything in steps 1–3 is demotion, never deletion — losing a delivered path strands the asset.`;
-
-export function buildSummarizeUserPrompt(params: BuildSummarizeUserPromptParams): string {
-  const { prevSummary, newTurn, nowDate, overBudget } = params;
-  const hasPrev = prevSummary.trim().length > 0;
-
-  const capNote = overBudget ? `\n\n${SUMMARY_OVER_BUDGET_NOTE}` : "";
-
-  return `\
-# Current date
-
-${nowDate} — anchor time-bound findings against this (see "Stale time-bound answer").
-
-# Current rolling summary
-
-${hasPrev ? prevSummary : "(empty — this is the first summarize)"}
-
-# Newly completed turn
-
-${formatTranscript([newTurn.user, newTurn.assistant])}
-
-# Task
-
-Summarize the new turn into the current summary. Output the updated summary
-(<analysis> scratchpad first, then the <summary> block) — cumulative
-(re-include everything still true), concrete data preserved verbatim.${capNote}`;
-}
-
-// ============================================================================
-// CC(Claude-Code 风格)9 段 prompt —— 仅 A/B TEST,非生产 engine。
-//
-// 本项目自有的、CC 衍生的压缩 prompt(从 server.log 中恢复)。以 `mode: "cc"` 接线,使 replay 工具
-// 能用与 rolling 相同的增量机制(prev summary + 本 turn)来 fold —— 把 PROMPT 隔离为唯一变量,做
-// apples-to-apples 的「rolling prompt vs CC prompt」对比。它发出相同的 <analysis> + <summary> 外框
-// (故 `extractSummaryBlock` 可用);其 <summary> 装的是 9 个编号段落,而非我们的 Facts/Current-state。
-// user 端复用 `buildSummarizeUserPrompt`(增量 framing)。未注册为 CompactionEngine —— 仅测试面。
-//
-// 注意:CC 的真正强项是对完整 transcript 做 ONE-SHOT 一遍;在此按 turn(prev+1)跑,测的是其 prompt
-// 风格在我们机制下的表现,而非其 one-shot 召回。
-// ============================================================================
-
-export const CC_SYSTEM_PROMPT = `\
-# Conversation compaction
-
-You are compacting an AI agent's conversation that is running out of context. Produce a structured summary that lets the agent continue seamlessly. This summary becomes the agent's PRIMARY record of everything before it — anything you omit is effectively lost.
-
-CRITICAL: Respond with TEXT ONLY. Do NOT call any tools.
-- Do NOT use read_file, execute, grep, or ANY other tool.
-- You already have all the context you need in the transcript below.
-- Tool calls will be REJECTED and waste your only turn — you will fail the task.
-- Your entire response must be plain text: an <analysis> block followed by a <summary> block.
-
-# Output format
-
-<analysis>
-Working notes — scan the transcript chronologically and jot what belongs in each section. This block is scratchpad and is DISCARDED; think freely here, it does not need to be polished.
-</analysis>
-
-<summary>
-1. Primary Request and Intent: every explicit user request, in detail.
-2. Key Technical Concepts: the stack, frameworks, services, and domains involved.
-3. Files and Resources: every file / record / page read or modified, with concrete identifiers and the key content — include code snippets and exact values; weight the most recent ones.
-4. Errors and Fixes: each error encountered, how it was fixed, and any user feedback on that error.
-5. Problem Solving: problems solved, and any ongoing troubleshooting.
-6. All User Messages: list EVERY non-tool-result user message, verbatim. These capture intent and feedback shifts — do not omit any.
-7. Pending Tasks: tasks the user explicitly asked for that are not yet done.
-8. Current Work: precisely what was being worked on at the moment of compaction.
-9. Next Step: the next action — include a DIRECT QUOTE from the most recent user/assistant exchange showing exactly what was being worked on, to prevent drift. Omit only if there was no active task.
-</summary>
-
-Preserve concrete data VERBATIM: numbers, error messages, status codes, identifiers, URLs, file paths. Section 6 (all user messages) and section 9 (next step with a quote) are mandatory anti-drift measures — do not shortcut them.
-
-REMINDER: Respond with plain text ONLY — an <analysis> block then a <summary> block. Do NOT call any tools.`;

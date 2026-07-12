@@ -1,5 +1,4 @@
 import { zodSchema } from "ai";
-import { defineTool } from "./define-tool";
 
 import {
   completeBaseConfig,
@@ -10,6 +9,8 @@ import {
 } from "@zapvol/common/tools/complete.tool";
 
 import { teamServicesRegistry } from "../../services/team/team-registry";
+import { defineTool } from "./define-tool";
+import { skipCompaction } from "./tool-compact-helpers";
 import type { ServerToolConfig, ToolBuildDeps } from "./types";
 
 const COMPLETE_TOOL_INSTRUCTIONS = `### Delivery: \`complete\`
@@ -57,24 +58,29 @@ After creating files with \`write_file\`:
 export const completeServerConfig: ServerToolConfig<typeof completeInputSchema, CompleteOutput> = {
   ...completeBaseConfig,
   instructions: async () => COMPLETE_TOOL_INSTRUCTIONS,
+  // 交付物永不被单独压缩(shrink/drop)—— 显式 skip,不留"忘了定义 compact"的歧义。fold 仍会在它足够老时
+  // 连它一起收进 summary(交付 path 由 summary 的 never-drop deliverable 规则保住);压缩层不擅自 drop。
+  compact: () => skipCompaction,
   createTools: async (_deps: ToolBuildDeps) => ({
     [completeBaseConfig.name]: defineTool({
       description: COMPLETE_TOOL_DESCRIPTION,
       inputSchema: zodSchema(completeInputSchema),
       execute: async ({ summary, paths }, { abortSignal, context }): Promise<CompleteOutput> => {
-        const ctx = context;
-        const taskId = ctx?.taskId ?? "";
-        const sandbox = ctx?.sandbox;
+        // `context` (toolsContext) is wired by runAgentLoop for every in-loop tool, and ToolContext types
+        // taskId / sandbox as required — access them directly. A missing context is a wiring bug that
+        // should fail loud here, not silently return a bogus { taskId: "" } with delivery unvalidated.
+        // Only `team` / `todos` are genuinely optional fields (absent outside a team / when write_todos unused).
+        const { taskId, sandbox } = context;
 
         // ── Team member branch ─────────────────────────────────────
         // Path translation + coordinator notification. The member's stream
         // continues afterward (prepareStep decides whether to end the turn);
         // this is NOT a stop-tool in the team context.
-        const memberId = ctx?.team?.memberId;
-        const memberName = ctx?.team?.memberName;
-        const teamId = ctx?.team?.teamId;
+        const memberId = context.team?.memberId;
+        const memberName = context.team?.memberName;
+        const teamId = context.team?.teamId;
 
-        if (memberId && memberName && teamId && sandbox) {
+        if (memberId && memberName && teamId) {
           const { coordinator } = teamServicesRegistry.get();
 
           const task = await coordinator.getInProgressTaskForMember(teamId, memberId);
@@ -132,15 +138,15 @@ export const completeServerConfig: ServerToolConfig<typeof completeInputSchema, 
         // ── Generic subagent / main agent branch ───────────────────
 
         // Block delivery if todos exist and not all are done
-        if (ctx?.todos?.some((t) => t.status !== "done")) {
-          const pending = ctx.todos.filter((t) => t.status !== "done").map((t) => t.content);
+        if (context.todos?.some((t) => t.status !== "done")) {
+          const pending = context.todos.filter((t) => t.status !== "done").map((t) => t.content);
           return {
             taskId,
             blocked: `Cannot deliver: ${pending.length} stage(s) not done yet: ${pending.join(", ")}. Mark all stages as done first.`,
           };
         }
 
-        if (!sandbox || !paths?.length) {
+        if (!paths?.length) {
           return { taskId };
         }
 

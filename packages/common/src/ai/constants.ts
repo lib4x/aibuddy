@@ -16,7 +16,7 @@ export const TOOL_NAME_COMPLETE = "complete" as const;
 export const TOOL_NAME_TASK = "task" as const;
 export const TOOL_NAME_CONFIRM = "confirm" as const;
 export const TOOL_NAME_VIEW_SKILL = "view_skill" as const;
-export const TOOL_NAME_VIEW_TURN = "view_turn" as const;
+export const TOOL_NAME_VIEW_TOOL_CALL = "view_tool_call" as const;
 
 // ============================================================
 // 沙箱工具（Sandbox Tools）
@@ -135,7 +135,7 @@ export type ToolName =
   | typeof TOOL_NAME_TASK
   | typeof TOOL_NAME_CONFIRM
   | typeof TOOL_NAME_VIEW_SKILL
-  | typeof TOOL_NAME_VIEW_TURN
+  | typeof TOOL_NAME_VIEW_TOOL_CALL
   | typeof TOOL_NAME_LS
   | typeof TOOL_NAME_READ_FILE
   | typeof TOOL_NAME_WRITE_FILE
@@ -349,9 +349,9 @@ export const TOOL_CONFIG_METAS: readonly ToolConfigMeta[] = [
     icon: "notebook-text",
   },
   {
-    key: TOOL_NAME_VIEW_TURN,
-    label: "View Turn",
-    description: "Recall a past turn's raw messages when the decision-log decision-context summary lacks detail",
+    key: TOOL_NAME_VIEW_TOOL_CALL,
+    label: "View Tool Call",
+    description: "Recover the raw input/output of a past tool call whose output was compacted or dropped",
     group: "advanced",
     icon: "history",
   },
@@ -458,7 +458,7 @@ export const TOOL_KEY_TO_NAMES: Record<string, readonly string[]> = {
   [TOOL_NAME_REFLECT]: [TOOL_NAME_REFLECT],
   [TOOL_NAME_TASK]: [TOOL_NAME_TASK],
   [TOOL_NAME_VIEW_SKILL]: [TOOL_NAME_VIEW_SKILL],
-  [TOOL_NAME_VIEW_TURN]: [TOOL_NAME_VIEW_TURN],
+  [TOOL_NAME_VIEW_TOOL_CALL]: [TOOL_NAME_VIEW_TOOL_CALL],
   [TOOL_NAME_MEMORY]: [TOOL_NAME_SAVE_MEMORY, TOOL_NAME_RECALL_MEMORY],
   [TOOL_NAME_BROWSER]: [TOOL_NAME_BROWSER],
   // Kanban — 5 tool names → 1 config key

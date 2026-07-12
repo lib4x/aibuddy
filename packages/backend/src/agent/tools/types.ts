@@ -12,7 +12,7 @@ import type { z } from "zod";
 
 import type { BrowserBridge } from "../../infra/browser-bridge";
 import type { ISandbox } from "../../infra/sandbox";
-import type { CompactionRepository } from "../../repositories/compaction-repository";
+import type { ToolCompactionRepository } from "../../repositories/tool-compaction-repository";
 import type { KanbanService } from "../../services/kanban-service";
 import type { MemoryService } from "../memory";
 import type { ToolDiscoveryPool } from "../tool-discovery";
@@ -35,13 +35,14 @@ export interface AgentToolServices {
  * 工具**构造期**(prompt / createTools)注入的依赖 —— 与运行时状态分离:构造期只认 deps,运行时
  * (execute)从 `options.context`(= ToolLoopAgent 的 runtimeContext)拿 taskId / sandbox / todos…。
  *
- * 装两类:①注入的服务(见 `AgentToolServices`,由 `runAgentLoop` 的 `toolServices` 注入)+ compactionRepo;
+ * 装两类:①注入的服务(见 `AgentToolServices`,由 `runAgentLoop` 的 `toolServices` 注入);
  * ②少量构造期就要的身份(userId / toolKeys / sandbox / toolDiscovery / skillsDisabled / teamRole)—— 因为
  * `prompt` 没有 execute 兜底,view-skill / kanban / shell 在构造期就要它们。由 `buildAgentInputs` 从
- * params.toolServices + context 身份 + params.compactionRepos 组装后注入。全 optional:对应能力未启用时缺省。
+ * params.toolServices + context 身份组装后注入。全 optional:对应能力未启用时缺省。
  */
 export interface ToolBuildDeps extends AgentToolServices {
-  compactionRepo?: CompactionRepository;
+  /** durable tool-compaction store presence —— gates `view_tool_call`(压缩活跃时才注册恢复工具)。 */
+  toolCompactionRepo?: ToolCompactionRepository;
   userId?: string;
   toolKeys?: readonly string[];
   /** 构造期就需要沙箱的场景(shell.prompt 按平台生成指令);运行时沙箱仍走 execute 的 options.context。 */
@@ -61,17 +62,24 @@ export interface ToolBuildDeps extends AgentToolServices {
 // Compaction hook —— 工具压缩钩子的入参 / 出参 / 注入能力
 // ============================================================
 
-export interface ToolCompactResult {
+/**
+ * 工具 `compact` 钩子的结果。判别式 `kind` 显式区分两类结果(取代旧的 `undefined`=跳过 sentinel):
+ *   - `"trim"` / `"llm"` —— **已压缩**,带 `input?` / `output?` 削减形态。`kind` 即压缩手段(透传进 v3 快照的
+ *     `method` 作审计):`trim` = 确定性截断 / 切片(grep/glob/ls、shell cap 等,廉价可复现);`llm` = 调 `llm`
+ *     原语跑模型摘要(费一次调用、有损)。
+ *   - `"drop"` —— 工具**显式声明本次产物可弃**(payload 省略)。压缩层把它换成**索引卡**(工具名 + 入参 gist +
+ *     产物尺寸 + `view_tool_call(id)` 恢复指针)并把裸 I/O offload。drop 是工具**主动选择**,压缩层**从不**擅自
+ *     drop 没这么声明的工具。
+ *   - `"skip"` —— 工具这次**不压**(payload 省略)。压缩层**不动**它、**不回落 drop**;预算真扛不住时由 fold
+ *     (summary)这个唯一地板连它一起收。没定义 `compact` 的工具等同 skip。
+ *
+ * 结果尺寸不在此:压缩层对削减后的 part 自行 `estimateTokens`(见 v3 tool-shrinker),工具无需上报。
+ * 用 `compacted()` / `dropCompaction` / `skipCompaction`(见 tool-compact-helpers)构造,不要手写字面量。
+ */
+export interface ToolCompactedResult {
+  kind: "trim" | "llm" | "drop" | "skip";
   input?: Record<string, unknown>;
   output?: Record<string, unknown>;
-  /** 压缩节省的 token 数（可选）。若提供则直接使用，否则按压缩前后字符差 / 4 估算。 */
-  tokenReduction?: number;
-  /**
-   * 本次压缩用的手段:`"trim"` = 确定性截断 / 切片(grep/glob/ls、shell cap 等 —— 廉价、可复现);`"llm"` = 调了
-   * `llm` 原语跑模型摘要(费一次调用、有损)。缺省 `"trim"` —— 只有真的用了 `llm` 的钩子需显式标 `"llm"`。
-   * 仅供**审计 / 溯源**(透传进 v3 快照的 `method`),不影响压缩行为。
-   */
-  method?: "trim" | "llm";
 }
 
 /**
@@ -96,6 +104,13 @@ export interface ToolCompactParams<TInput = Record<string, unknown>, TOutput = R
   llm: ToolCompactLlm;
 }
 
+/** `normalize` 钩子入参:一次**已完成**的 HITL 交互(input=问题/提示,output=用户的答复)。 */
+export interface ToolNormalizeParams<TInput = Record<string, unknown>, TOutput = Record<string, unknown>> {
+  toolName: string;
+  input: TInput;
+  output: TOutput;
+}
+
 // ============================================================
 // ServerToolConfig — execution contract for a tool (group)
 // ============================================================
@@ -115,10 +130,16 @@ export interface ServerToolConfig<TInput extends z.ZodTypeAny = z.ZodTypeAny, TO
   // ── Optional post-result hooks ──────────────────────────────
   toClientOutput?: (output: TOutput) => unknown;
   /**
-   * 工具压缩钩子。把一次工具调用的 input+output 压成更小的 `{ input?, output? }`;返回 undefined = 这次不压。
-   * 同步 / 异步皆可——需要 LLM 的工具返回 Promise、用 `p.llm`,纯结构化的工具保持同步、只碰 `p.output`。
+   * 工具压缩钩子。把一次工具调用的 input+output 压成更小的形态,或声明跳过。用 `compacted({ output })` 表示已压缩、
+   * `skipCompaction` 表示这次不压(见 tool-compact-helpers);不要返回裸 `undefined`。
+   * 同步 / 异步皆可——需要 LLM 的工具返回 Promise、用 `params.llm`,纯结构化的工具保持同步、只碰 `params.output`。
    */
-  compact?: (
-    p: ToolCompactParams<z.infer<TInput>, TOutput>,
-  ) => Promise<ToolCompactResult | undefined> | ToolCompactResult | undefined;
+  compact?: (params: ToolCompactParams<z.infer<TInput>, TOutput>) => Promise<ToolCompactedResult> | ToolCompactedResult;
+  /**
+   * HITL 归一化钩子。把一次**已完成**的人机交互(ask_user_question / confirm)渲染成一句 user-facing 文本 ——
+   * 压缩重建时,该工具的 tool-call/result 对被**无条件**替换成一条 **role=user** 文本:它本就是用户提供的决定,
+   * 不是一次工具操作,用 user 文本承载才有权威、无 tool 残渣、无恢复损失(脚手架答完即死,决定已在文本里)。
+   * 返回 null = 不归一化(输出缺失 / 未答)。与 `compact` 互斥:声明 `normalize` 的工具不再需要 `compact`。
+   */
+  normalize?: (params: ToolNormalizeParams<z.infer<TInput>, TOutput>) => string | null;
 }

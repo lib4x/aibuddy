@@ -397,6 +397,20 @@ export function useAdminTaskSubagents(id: string, opts: { enabled: boolean; poll
   });
 }
 
+/** Lazy Context-tab data — raw-vs-compacted assembly. `step` time-travels the compaction
+ *  cutoff (undefined = latest full state). Only fires when the tab is open; polls the latest
+ *  view (no step) while the task is active. Keeps the prior view while the slider moves. */
+export function useAdminTaskContext(id: string, opts: { enabled: boolean; poll?: boolean; step?: number }) {
+  const admin = useAdminClient();
+  return useQuery({
+    queryKey: ["admin", "tasks", "context", id, opts.step ?? null],
+    queryFn: () => admin.getTaskContext(id, opts.step),
+    enabled: opts.enabled,
+    refetchInterval: opts.enabled && opts.poll && opts.step == null ? 5_000 : false,
+    placeholderData: (prev) => prev,
+  });
+}
+
 export function useAdminForceAbortTask() {
   const admin = useAdminClient();
   const queryClient = useQueryClient();

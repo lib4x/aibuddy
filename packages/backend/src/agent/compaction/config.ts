@@ -59,43 +59,16 @@ export const COMPACTION_STOP_RATIO =
 /** 计算 W_eff 时为模型输出预留的 tokens。 */
 export const OUTPUT_RESERVED_TOKENS = 8000;
 
-/** W_instructions 默认值;实测由 opts(per-turn sizes,引擎携带传入)覆盖,不传时回落到此。 */
-export const INSTRUCTIONS_TOKENS_DEFAULT = 10_000;
-
-/** W_tools 默认值;实测由 opts(per-turn sizes,引擎携带传入)覆盖,不传时回落到此。 */
-export const TOOLS_TOKENS_DEFAULT = 5_000;
-
 // ============================================================================
 // 阈值常量
 // ============================================================================
-
-/** Tool compact:候选最小入选 tokens。原始 < 此值的工具不进候选(无压缩 ROI)。 */
-export const TOOL_COMPACT_MIN = 4500;
 
 /** 平台默认压缩模型(anthropic/claude-haiku-4.5)的窗口;catalog 匹配不到 slug 时的 floor,也是内置 subagent 压缩模型的窗口。 */
 export const DEFAULT_COMPACTION_CONTEXT_WINDOW = 200_000;
 
 // ============================================================================
-// 读路径近因窗口(buildTurnInput — turn 级近因保护)
+// 工具压缩(tool-compactor)
 // ============================================================================
-//
-// 近因保护住在**读**侧(选锚滞后 N 轮保最近原文),不在写侧 —— 与工具层对称(急切写 store,
-// 读时才"最老优先、保最近 raw")。
-
-/** raw 窗口的轮数 floor:最近 N 个完成轮无条件逐字保留(超大近轮的工具输出交 in-loop runner 压)。 */
-export const RAW_WINDOW_KEEP_TURNS = 1;
-
-/**
- * raw 窗口的 token 上限 = `trigger × 此值`:floor 之外按预算多留几个小轮 raw(Σ 变更更少 → cache miss 更稀)。
- * 约束 `≪ 1`:给当前轮 step working set + Σ 留空间(0.25 = raw 至多占 trigger 四分之一)。
- */
-export const RAW_WINDOW_BUDGET_RATIO = 0.25;
-
-// ============================================================================
-// 工具压缩(tool-compactor + drop)
-// ============================================================================
-
-/** 工具压缩 hint.budget,传给 ToolCompactFn(当前 compactor 只读 level,不读 budget)。 */
 
 /**
  * 工具预压缩触发阈值(tokens)—— onToolCallFinish 钩子:工具完成即 `estimateTokens({input,output})`,超过
@@ -106,13 +79,3 @@ export const RAW_WINDOW_BUDGET_RATIO = 0.25;
 export const TOOL_PRECOMPACT_THRESHOLD_DEFAULT = 2500;
 export const TOOL_PRECOMPACT_THRESHOLD =
   readCompactionEnvOverride("COMPACTION_PRECOMPACT_TOKENS") ?? TOOL_PRECOMPACT_THRESHOLD_DEFAULT;
-
-// ============================================================================
-// 尾部用户输入体检(offload-user-input — buildTurnInput 预检)
-// ============================================================================
-
-/**
- * 尾部用户输入硬顶占比:tail tokens 超 `trigger × 此值` 时把超大 text part 转沙箱文件 + 占位符(模型按需 read_file)。
- * 针对"用户一次粘贴百万级字符当 prompt":tail 不在任何 turn 内,turn 替换作用不到,不预处理会直接穿顶。
- */
-export const TAIL_OFFLOAD_RATIO = 0.5;

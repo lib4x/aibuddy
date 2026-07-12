@@ -57,9 +57,7 @@ export type {
   UpdateCardPatch,
   CardPositionUpdate,
 } from "./repositories/kanban-repository";
-export type { CompactionRepository } from "./repositories/compaction-repository";
 export type { TaskBudgetRepository, TaskBudgetWrite } from "./repositories/task-budget-repository";
-export type { CompactionJobRepository } from "./repositories/compaction-job-repository";
 export type { ToolCompactionRepository, StoredToolCompaction } from "./repositories/tool-compaction-repository";
 export type {
   SnapshotRepository,
@@ -67,9 +65,23 @@ export type {
   PartSnapshot,
   SummarySnapshot,
   CompactionMethod,
-} from "./agent/compaction/v3/snapshot-store";
+  StepAddress,
+} from "./agent/compaction/snapshot-store";
 export { createToolCompactor } from "./agent/compaction/tool/tool-compactor";
 export type { ToolCompactor } from "./agent/compaction/tool/tool-compactor";
+// Compaction read-only inspection — powers the admin task-detail Context tab.
+export { inspectCompaction } from "./agent/compaction/inspect";
+export type {
+  CompactionInspection,
+  CompactionInspectPart,
+  CompactionPartState,
+  CompactionSummaryGen,
+  CompactionToolReduction,
+  InspectCompactionOptions,
+} from "./agent/compaction/inspect";
+// Compaction quality evaluation (LLM-as-judge, streamed) — the Context tab's per-part evaluate action.
+export { streamCompactionEval } from "./agent/compaction/evaluate";
+export type { CompactionEvalInput } from "./agent/compaction/evaluate";
 export type { PreferenceRepository } from "./repositories/preference-repository";
 
 // ── Infrastructure interfaces ──

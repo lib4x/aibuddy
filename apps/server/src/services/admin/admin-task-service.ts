@@ -15,12 +15,29 @@
 
 import { and, asc, count, desc, eq, gte, ilike, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
 
-import type { TaskApprovalMode, TaskBudgetSnapshot, TaskFinishReason } from "@zapvol/common";
-import { AppError } from "@zapvol/backend";
+import type { AppMessage, CompactionEval, TaskApprovalMode, TaskBudgetSnapshot, TaskFinishReason } from "@zapvol/common";
+import {
+  AppError,
+  inspectCompaction,
+  streamCompactionEval as streamJudge,
+  type CompactionInspection,
+  type SnapshotEntry,
+  type StepAddress,
+} from "@zapvol/backend";
 
 import { createLogger } from "@/lib/logger";
 import type { Database } from "@/db";
-import { agentExecution, task, taskBudget, taskMessage, taskStepInfo, taskTokenUsage, user } from "@/db/schemas";
+import {
+  agentExecution,
+  task,
+  taskBudget,
+  taskCompactionSnapshot,
+  taskMessage,
+  taskStepInfo,
+  taskTokenUsage,
+  user,
+} from "@/db/schemas";
+import { toMessage } from "@/mappers/task-mapper";
 
 const log = createLogger("admin-task");
 
@@ -110,8 +127,18 @@ export interface AdminTaskStep {
   reasoningTokens: number;
   cacheReadTokens: number;
   cacheCreationTokens: number;
-  predictedInputTokens: number | null;
+  predictedTokens: number | null;
+  /** Char estimate of this step's tool-execution results — the only estimated part of the
+   *  prediction (feeds the next step's predicted). Null when unavailable. */
+  toolResultTokensEst: number | null;
+  /** Tokens shed by this step's compaction — derived on read (`predicted − compacted`, or
+   *  the legacy stored value for pre-0022 rows). 0 when no compaction fired. */
   compactionSavedTokens: number;
+  /** Raw post-compaction size (null unless a reduce fired this step): the reduce landing =
+   *  estimated effective input. The pre-compaction peak reuses `predictedTokens`; this drives
+   *  the "compacted to" landing in the chart and the effective-input estimate error. Null for
+   *  pre-0022 rows. */
+  compactedTokens: number | null;
   reminderFired: boolean;
   activeToolCount: number | null;
   toolCallCount: number;
@@ -166,6 +193,53 @@ export interface AdminTaskDetail {
   /** Latest compaction-budget snapshot (context window + trigger line). Null for
    *  legacy tasks that ran before the snapshot was recorded. */
   budget: TaskBudgetSnapshot | null;
+}
+
+/**
+ * Compaction inspection for the detail page's Context tab — the "runtime messages
+ * before vs after compaction" view. Derived READ-ONLY from task_message +
+ * task_compaction_snapshot (replay only; no LLM, no writes). Tasks that ran before
+ * compaction was durable (no snapshots) report `supported: false`.
+ */
+/**
+ * One compaction round = a step where compaction actually minted snapshots. Derived from the snapshot
+ * `origin` (StepAddress), mapped to a chronological step ordinal. This is the navigator's unit: the
+ * admin steps through the *events* (1st compaction, 2nd, …), not every raw step — because the point is
+ * to see what each round changed. Counts come straight from the snapshots; `savedTokens` reuses the
+ * step's own compaction telemetry (predicted − compacted).
+ */
+export interface CompactionRound {
+  /** 1-based round ordinal (1st compaction, 2nd, …). */
+  index: number;
+  /** Chronological step ordinal (1-based) this pass fired at — pass as `step` to select it. */
+  step: number;
+  /** Context size before this pass compacted (pre-compaction peak = step's predictedTokens). Null when
+   *  telemetry is missing. `before → after` is the pass's effect; the shed amount is `before − after`. */
+  beforeTokens: number | null;
+  /** Context size after this pass compacted (the reduce landing = step's compactedTokens). Null when
+   *  telemetry is missing. */
+  afterTokens: number | null;
+  /** Part reductions minted this round, by method. */
+  trimmed: number;
+  llm: number;
+  dropped: number;
+  /** Summary generation (seq) minted this round, or null when no fold happened this round. */
+  foldedGen: number | null;
+}
+
+export interface AdminTaskContext {
+  /** Whether the task has durable compaction snapshots to diff. Legacy tasks without
+   *  any snapshot report false. */
+  supported: boolean;
+  /** The step ordinal the selected pass fired at (its key, not a division axis); null = latest/full
+   *  state. Navigation is by pass, not by step — this is just how a pass is addressed. */
+  atStep: number | null;
+  /** The compaction passes, ascending. The navigator's stops; empty for legacy tasks whose
+   *  snapshots carry no `origin`. */
+  rounds: CompactionRound[];
+  budget: TaskBudgetSnapshot | null;
+  /** The raw-vs-compacted assembly + summary chain. Null when unsupported or no messages. */
+  inspection: CompactionInspection | null;
 }
 
 // Shape of taskMessage.total_usage JSONB — AI SDK LanguageModelUsage subset.
@@ -361,18 +435,7 @@ export function createAdminTaskService(db: Database) {
         db.select().from(taskBudget).where(eq(taskBudget.taskId, id)).orderBy(desc(taskBudget.measuredAt)).limit(1),
       ]);
 
-      const budget: TaskBudgetSnapshot | null = budgetRow
-        ? {
-            contextWindow: budgetRow.contextWindow,
-            instructionsTokens: budgetRow.instructionsTokens,
-            toolsTokens: budgetRow.toolsTokens,
-            wEff: budgetRow.wEff,
-            trigger: budgetRow.trigger,
-            stop: budgetRow.stop,
-            modelId: budgetRow.modelId ?? null,
-            measuredAt: budgetRow.measuredAt.getTime(),
-          }
-        : null;
+      const budget = toBudgetSnapshot(budgetRow);
 
       // Input/output/total aggregate from per-message total_usage (present for ALL
       // tasks, incl. those predating step telemetry). Cache read/write come from the
@@ -444,8 +507,15 @@ export function createAdminTaskService(db: Database) {
         reasoningTokens: s.reasoningTokens ?? 0,
         cacheReadTokens: s.cacheReadTokens ?? 0,
         cacheCreationTokens: s.cacheCreationTokens ?? 0,
-        predictedInputTokens: s.predictedInputTokens ?? null,
-        compactionSavedTokens: s.compactionSavedTokens ?? 0,
+        predictedTokens: s.predictedTokens ?? null,
+        toolResultTokensEst: s.toolResultTokensEst ?? null,
+        // `saved` derived on read: prefer the raw endpoints (predicted − compacted); fall
+        // back to the legacy stored value for pre-0022 rows that lack compacted_tokens.
+        compactionSavedTokens:
+          s.compactedTokens != null && s.predictedTokens != null
+            ? Math.max(0, s.predictedTokens - s.compactedTokens)
+            : (s.compactionSavedTokens ?? 0),
+        compactedTokens: s.compactedTokens ?? null,
         reminderFired: s.reminderFired,
         activeToolCount: s.activeToolCount ?? null,
         toolCallCount: s.toolCallCount ?? 0,
@@ -474,6 +544,156 @@ export function createAdminTaskService(db: Database) {
         completedAt: e.completedAt?.getTime() ?? null,
         createdAt: e.createdAt.getTime(),
       }));
+    },
+
+    /**
+     * Lazy — the Context tab's raw-vs-compacted assembly view. Rebuilds both sides
+     * READ-ONLY from the durable message log + compaction snapshots (replay only; never calls
+     * the LLM, never writes). `step` (1-based, chronological) selects a compaction ROUND: only
+     * reductions minted at or before that round are replayed, and the reductions minted *at* it
+     * are flagged `changedThisRound` for the UI to highlight. Omit for the latest/full state.
+     * The full transcript is always shown in conversation order — the round only changes which
+     * reductions apply / are highlighted, never which messages are visible. Tasks with no
+     * snapshots return `supported: false`.
+     */
+    async getTaskContext(id: string, step?: number): Promise<AdminTaskContext> {
+      const [existing] = await db.select({ id: task.id }).from(task).where(eq(task.id, id)).limit(1);
+      if (!existing) throw AppError.notFound("Task not found");
+
+      // Rounds + budget. Each step row = (turn it belongs to, in-turn stepIndex) — the same
+      // (assistantId, stepIndex) pair the engine stamps onto every reduce snapshot's `origin`.
+      // Alignment is purely positional (no wall-clock): turn order comes from message sequenceNumber,
+      // stepIndex orders within a turn. The full message history is the one expensive read, so defer
+      // it past the snapshot gate — a task with no snapshots short-circuits without its transcript.
+      const [snapRows, stepRows, [budgetRow]] = await Promise.all([
+        db
+          .select({
+            key: taskCompactionSnapshot.key,
+            entry: taskCompactionSnapshot.entry,
+            evalVerdict: taskCompactionSnapshot.evalVerdict,
+          })
+          .from(taskCompactionSnapshot)
+          .where(eq(taskCompactionSnapshot.taskId, id)),
+        db
+          .select({
+            messageId: taskStepInfo.messageId,
+            stepIndex: taskStepInfo.stepIndex,
+            predictedTokens: taskStepInfo.predictedTokens,
+            compactedTokens: taskStepInfo.compactedTokens,
+          })
+          .from(taskStepInfo)
+          .where(eq(taskStepInfo.taskId, id))
+          .orderBy(asc(taskStepInfo.createdAt), asc(taskStepInfo.stepIndex)),
+        db.select().from(taskBudget).where(eq(taskBudget.taskId, id)).orderBy(desc(taskBudget.measuredAt)).limit(1),
+      ]);
+      const budget = toBudgetSnapshot(budgetRow);
+      const totalSteps = stepRows.length;
+
+      // No durable snapshots → nothing to diff; skip loading the transcript.
+      if (snapRows.length === 0) {
+        return { supported: false, atStep: null, rounds: [], budget, inspection: null };
+      }
+
+      // Chronological step ordinal (1-based) for any (assistantId, stepIndex) — the position of that
+      // step row in execution order. Every snapshot's `origin` resolves through this to a round.
+      const ordinalOf = new Map<string, number>();
+      stepRows.forEach((s, i) => {
+        if (s.messageId) ordinalOf.set(`${s.messageId}:${s.stepIndex}`, i + 1);
+      });
+      const originOrdinal = (o: StepAddress | undefined): number | null =>
+        o != null ? (ordinalOf.get(`${o.assistantId}:${o.stepIndex}`) ?? null) : null;
+
+      const rounds = deriveRounds(snapRows, stepRows, originOrdinal);
+
+      const msgRows = await db.query.taskMessage.findMany({
+        where: eq(taskMessage.taskId, id),
+        orderBy: (m, { asc: a }) => a(m.sequenceNumber),
+      });
+
+      // A selected step picks a round: replay snapshots minted at ≤ that step's ordinal; flag those
+      // minted *at* it as `newKeys` so the UI highlights this round's changes. Out of range / omitted →
+      // latest full state (all snapshots, nothing highlighted).
+      // Latest full state = `step` omitted (undefined). The nav only ever passes a real round ordinal
+      // (1..totalSteps), so `<= totalSteps` lets a round that landed on the FINAL step still be selected
+      // and highlighted — `< totalSteps` would swallow it into the un-highlighted latest view.
+      let atStep: number | null = null;
+      let keptSnapRows = snapRows;
+      let newKeys: Set<string> | undefined;
+      if (step != null && step >= 1 && step <= totalSteps) {
+        atStep = step;
+        keptSnapRows = snapRows.filter((s) => {
+          const ord = originOrdinal((s.entry as { origin?: StepAddress }).origin);
+          return ord != null && ord <= step;
+        });
+        newKeys = new Set(
+          snapRows.filter((s) => originOrdinal((s.entry as { origin?: StepAddress }).origin) === step).map((s) => s.key),
+        );
+      }
+
+      // toMessage yields the API DTO; asUIMessages/toModelMessages inside inspectCompaction read the
+      // same (role/parts/metadata) shape — mirrors task-repository.loadAllMessages. Full transcript in;
+      // never truncated (the round only gates which reductions replay / highlight).
+      const messages = msgRows.map(toMessage) as unknown as AppMessage[];
+      const snapshots = keptSnapRows.map((s) => ({ key: s.key, entry: s.entry as SnapshotEntry }));
+
+      // Persisted verdicts, keyed by part addressKey (independent of the selected round — the stored
+      // judgment for a part shows whenever that part is visible). From the separate `eval` column.
+      const evalByKey = new Map<string, CompactionEval>();
+      for (const s of snapRows) if (s.evalVerdict) evalByKey.set(s.key, s.evalVerdict);
+
+      const inspection = await inspectCompaction({ messages, snapshots, newKeys, evalByKey });
+      return { supported: true, atStep, rounds, budget, inspection };
+    },
+
+    /**
+     * LLM-as-judge on ONE part's compaction (Context tab's per-part evaluate action), STREAMED as a
+     * structured object so the UI renders the verdict as it's written. Reads the FULL raw part from the
+     * transcript + the compacted form from the part snapshot. Read-only (no LLM writes). Returns the
+     * stream result for the route to pipe via `toTextStreamResponse()`; throws 404 (before any stream
+     * starts) when the part doesn't exist or wasn't compacted.
+     */
+    async streamCompactionEval(id: string, partKey: string) {
+      const [existing] = await db.select({ id: task.id, isActive: task.isActive }).from(task).where(eq(task.id, id)).limit(1);
+      if (!existing) throw AppError.notFound("Task not found");
+
+      const [snapRows, msgRows] = await Promise.all([
+        db
+          .select({ key: taskCompactionSnapshot.key, entry: taskCompactionSnapshot.entry })
+          .from(taskCompactionSnapshot)
+          .where(eq(taskCompactionSnapshot.taskId, id)),
+        db.query.taskMessage.findMany({
+          where: eq(taskMessage.taskId, id),
+          orderBy: (m, { asc: a }) => a(m.sequenceNumber),
+        }),
+      ]);
+
+      const messages = msgRows.map(toMessage) as unknown as AppMessage[];
+      const snapshots = snapRows.map((s) => ({ key: s.key, entry: s.entry as SnapshotEntry }));
+
+      const result = await streamJudge({ messages, snapshots, partKey });
+      if (!result) throw AppError.notFound("Part not found or not compacted");
+
+      // Persist the verdict to the snapshot's `eval` column when the stream completes (fire-and-forget) —
+      // it then survives reloads / sessions, co-located with the compaction it judges but separate from
+      // the engine's `entry` content. ONLY for inactive tasks: on a live task the engine could re-reduce
+      // this key concurrently (its put clears eval), and this deferred write would race it back in against
+      // now-different content. Active-task evals stay session-only (re-run when needed); no persist race.
+      if (!existing.isActive) {
+        void (async () => {
+          try {
+            const verdict = await result.output;
+            if (!verdict) return;
+            await db
+              .update(taskCompactionSnapshot)
+              .set({ evalVerdict: verdict })
+              .where(and(eq(taskCompactionSnapshot.taskId, id), eq(taskCompactionSnapshot.key, partKey)));
+          } catch (err) {
+            log.warn("admin.compactionEval.persistFailed", { taskId: id, partKey, err });
+          }
+        })();
+      }
+
+      return result;
     },
 
     /**
@@ -513,6 +733,66 @@ interface JoinedRow {
   userId: string | null;
   userEmail: string | null;
   userName: string | null;
+}
+
+/** Latest task_budget row → API snapshot. Shared by getTaskDetail + getTaskContext. */
+function toBudgetSnapshot(b: typeof taskBudget.$inferSelect | undefined): TaskBudgetSnapshot | null {
+  return b
+    ? {
+        contextWindow: b.contextWindow,
+        instructionsTokens: b.instructionsTokens,
+        toolsTokens: b.toolsTokens,
+        wEff: b.wEff,
+        trigger: b.trigger,
+        stop: b.stop,
+        modelId: b.modelId ?? null,
+        measuredAt: b.measuredAt.getTime(),
+      }
+    : null;
+}
+
+/**
+ * Group compaction snapshots into passes by their `origin` step ordinal. A pass = one step that minted
+ * ≥1 snapshot. Part snapshots contribute method counts; a summary snapshot marks the pass as a fold
+ * (its generation seq). `beforeTokens`/`afterTokens` reuse that step's own compaction telemetry
+ * (predicted / compacted). Snapshots without a resolvable `origin` (legacy / isolated path) are skipped
+ * — they can't be attributed to a pass; ascending by step.
+ */
+function deriveRounds(
+  snapRows: Array<{ key: string; entry: unknown }>,
+  stepRows: Array<{ predictedTokens: number | null; compactedTokens: number | null }>,
+  originOrdinal: (o: StepAddress | undefined) => number | null,
+): CompactionRound[] {
+  const byOrd = new Map<number, { trimmed: number; llm: number; dropped: number; foldedGen: number | null }>();
+  for (const s of snapRows) {
+    const entry = s.entry as SnapshotEntry;
+    const ord = originOrdinal((entry as { origin?: StepAddress }).origin);
+    if (ord == null) continue;
+    const r = byOrd.get(ord) ?? { trimmed: 0, llm: 0, dropped: 0, foldedGen: null };
+    if (entry.kind === "part") {
+      if (entry.method === "trim") r.trimmed += 1;
+      else if (entry.method === "llm") r.llm += 1;
+      else r.dropped += 1;
+    } else if (entry.kind === "summary") {
+      r.foldedGen = r.foldedGen == null ? entry.seq : Math.max(r.foldedGen, entry.seq);
+    }
+    byOrd.set(ord, r);
+  }
+  return [...byOrd.entries()]
+    .sort((a, b) => a[0] - b[0])
+    .map(([ord, r], i) => {
+      const srow = stepRows[ord - 1];
+      return {
+        index: i + 1,
+        step: ord,
+        beforeTokens: srow?.predictedTokens ?? null,
+        afterTokens: srow?.compactedTokens ?? null,
+        trimmed: r.trimmed,
+        llm: r.llm,
+        dropped: r.dropped,
+        foldedGen: r.foldedGen,
+      };
+    });
 }
 
 function deriveStatus(row: typeof task.$inferSelect): AdminTaskStatus {

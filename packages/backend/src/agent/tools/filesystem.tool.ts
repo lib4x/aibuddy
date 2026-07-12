@@ -6,7 +6,6 @@
  */
 
 import { zodSchema } from "ai";
-import { defineTool } from "./define-tool";
 import { z } from "zod";
 
 import {
@@ -28,6 +27,7 @@ import {
 } from "@zapvol/common/tools/filesystem.tool";
 
 import type { ToolContext } from "../context";
+import { defineTool } from "./define-tool";
 import { compactFilesystemOutput } from "./filesystem.compact";
 import type { ServerToolConfig, ToolBuildDeps } from "./types";
 
@@ -128,8 +128,7 @@ export const filesystemServerConfig: ServerToolConfig<
     }),
   }),
 
-  // LLM 驱动的压缩——见 filesystem.compact.ts。
-  // 结构化字段（path / 行数 / 大小 / 计数）永远保留做回读锚点；
-  // LLM 失败会自动降级到纯结构化输出（等价于旧版行为）。
+  // 确定性首尾截断,零 LLM——见 filesystem.compact.ts。文件是活的可重读源:结构字段(path/行数/大小/计数)
+  // 保留做锚点,内容首尾截断,恢复走 read_file(path) 重读当前文件(带 note → 不 offload、不给 view_tool_call)。
   compact: (p) => compactFilesystemOutput(p),
 };

@@ -1,89 +1,9 @@
-import { relations, sql } from "drizzle-orm";
-import { bigserial, index, integer, jsonb, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { relations } from "drizzle-orm";
+import { bigserial, integer, jsonb, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+
+import type { CompactionEval } from "@zapvol/common";
 
 import { task } from "./task";
-
-// ============================================================================
-// task_compaction —— rolling summary data table
-//
-// One row per summarization = one cumulative rolling-summary generation, anchored at the
-// last summarized assistant message. Append-only — the latest row (highest `id`) is
-// the current summary. The JSONB `payload` is `RollingSummaryPayload`:
-// { summary (CC-style narrative) }.
-//
-// INVARIANT — one taskId, one engine for life. This table is the ROLLING engine's
-// store (v3 keeps its checkpoints in `task_compaction_snapshot`), so switching a
-// task's engine mid-life would orphan its history: rolling rows written here become
-// invisible to a v3 read, and vice versa. Engine kind is fixed when the task starts
-// (immutable on `task.compaction_engine`); read and write always use the same one.
-//
-// ============================================================================
-
-export const taskCompaction = pgTable(
-  "task_compaction",
-  {
-    // ─── Scope keys (id + foreign anchors first) ─────────────────────────
-    id: bigserial("id", { mode: "number" }).primaryKey(),
-    taskId: uuid("task_id")
-      .notNull()
-      .references(() => task.id, { onDelete: "cascade" }),
-    /** The assistant turn this rolling generation covers through (inclusive). */
-    assistantId: uuid("assistant_id").notNull(),
-
-    // ─── Payload ─────────────────────────────────────────────────────────
-    /** RollingSummaryPayload — validated by Zod (rollingSummaryPayloadSchema) on read. */
-    payload: jsonb("payload").notNull(),
-    /** Which fallback tier produced this summarize (primary | fallback | heuristic). */
-    fallbackTier: text("fallback_tier"),
-    // ─── Compaction-model usage (cost accounting; raw tokens, cost derived on read) ─────
-    // All null on the heuristic floor (no LLM call). `cachedInputTokens` stored separately
-    // (cached input ≈ 0.1× price). `modelId` because per-model price differs.
-    inputTokens: integer("input_tokens"),
-    outputTokens: integer("output_tokens"),
-    cachedInputTokens: integer("cached_input_tokens"),
-    modelId: text("model_id"),
-    createdAt: timestamp("created_at").defaultNow().notNull(),
-  },
-  (t) => [
-    // Hot path: findLatestSummary reads the highest id per task.
-    index("task_compaction_latest_idx").on(t.taskId, t.id),
-  ],
-);
-
-// ============================================================================
-// task_compaction_log —— extraction job state (compaction process table)
-//
-// One row per (taskId, assistantId) representing the extraction worker's
-// progress on a completed turn. Lifecycle: pending → processing → ready|failed.
-// ============================================================================
-
-export const taskCompactionLog = pgTable(
-  "task_compaction_log",
-  {
-    taskId: uuid("task_id")
-      .notNull()
-      .references(() => task.id, { onDelete: "cascade" }),
-    /** Which turn's extraction this row represents. */
-    assistantId: uuid("assistant_id").notNull(),
-
-    status: text("status").notNull(),
-    fallbackTier: text("fallback_tier"),
-
-    enqueuedAt: timestamp("enqueued_at").defaultNow().notNull(),
-    processingAt: timestamp("processing_at"),
-    completedAt: timestamp("completed_at"),
-    attemptCount: integer("attempt_count").default(0).notNull(),
-    error: text("error"),
-  },
-  (t) => [
-    // Composite PK = the idempotency lock — backs upsertJob's ON CONFLICT DO NOTHING.
-    uniqueIndex("task_compaction_log_pk").on(t.taskId, t.assistantId),
-    // Ops queries only — narrow partial index to avoid bloating the table.
-    index("task_compaction_log_audit_idx")
-      .on(t.status, t.processingAt)
-      .where(sql`${t.status} IN ('processing', 'failed')`),
-  ],
-);
 
 // ============================================================================
 // task_tool_compaction —— durable per-toolCallId compacted-tool-part store
@@ -151,6 +71,14 @@ export const taskCompactionSnapshot = pgTable(
     key: text("key").notNull(),
     /** The full SnapshotEntry (part | summary), written verbatim; read back as-is. */
     entry: jsonb("entry").notNull(),
+    /**
+     * Admin-generated LLM-as-judge verdict on THIS part's compaction (the "Context compaction" tab's
+     * evaluate action). Deliberately a SEPARATE column from `entry` — `entry` is the engine's content
+     * cache (read on every runtime `store.load()`); this is post-hoc admin metadata, so it must not ride
+     * the hot read path or pollute the content JSONB. Null until evaluated; cleared on any entry upsert
+     * (re-compaction changes the content → the old verdict is stale). Only part rows ever carry one.
+     */
+    evalVerdict: jsonb("eval").$type<CompactionEval>(),
     createdAt: timestamp("created_at").defaultNow().notNull(),
   },
   (t) => [
@@ -162,14 +90,6 @@ export const taskCompactionSnapshot = pgTable(
 // ---------------------------------------------------------------------------
 // Relations
 // ---------------------------------------------------------------------------
-
-export const taskCompactionRelations = relations(taskCompaction, ({ one }) => ({
-  task: one(task, { fields: [taskCompaction.taskId], references: [task.id] }),
-}));
-
-export const taskCompactionLogRelations = relations(taskCompactionLog, ({ one }) => ({
-  task: one(task, { fields: [taskCompactionLog.taskId], references: [task.id] }),
-}));
 
 export const taskToolCompactionRelations = relations(taskToolCompaction, ({ one }) => ({
   task: one(task, { fields: [taskToolCompaction.taskId], references: [task.id] }),

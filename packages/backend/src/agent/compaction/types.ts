@@ -4,20 +4,12 @@
 
 import type { LanguageModel } from "ai";
 
-import type { CompactionEngineKind, ModelRef, AppUIMessage } from "@zapvol/common";
+import type { ModelRef } from "@zapvol/common";
 
 import type { ISandbox } from "../../infra/sandbox";
-import type { CompactionJobRepository } from "../../repositories/compaction-job-repository";
-import type { CompactionRepository } from "../../repositories/compaction-repository";
 import type { ToolCompactionRepository } from "../../repositories/tool-compaction-repository";
 import { createSandboxToolDataStore, type ToolDataStore } from "./data-store";
-import type { SnapshotRepository } from "./v3/snapshot-store";
-
-/**
- * 压缩引擎种类 —— 已迁至 `@zapvol/common`(Task 类型需要它,common 不能依赖 backend)。
- * 此处保留 back-compat re-export,既有深层 import 仍可用。完整不变式注释见 common 定义。
- */
-export type { CompactionEngineKind };
+import type { SnapshotRepository } from "./snapshot-store";
 
 // Tool data store 抽象再导出(单测 / app 层注入用)
 export type { ToolDataStore } from "./data-store";
@@ -72,28 +64,20 @@ export interface CompactionDeps {
    * RuntimeConfig → buildCompactionDeps → 这里 wire 上。保留而非删除,因为它是刻意设计的容灾接口 + 测试锚点。
    */
   compactionFallbackModelId?: string;
-  /** 构造哪种 compaction 引擎（`createCompactionEngine`）。默认 `turn`。 */
-  compactionEngine?: CompactionEngineKind;
 }
 
 /**
  * Compaction repositories —— 在 ENGINE 层注入,不烘进 `CompactionDeps`。
  * `createCompactionDeps` 产出引擎无关的核心(storage / model / logger / config);repos 传给
- * `createCompactionEngine(core, repos)`,由它只把每个引擎会读的 repos 路由过去
- * (v1 → rolling repos、v3 → snapshotRepo)。
+ * `createCompactionEngine(core, repos)`。
  *
- * 全部可选:隔离路径(subagent / chat / benchmark / 单测)一个都不注入,优雅降级
- * (v1 → 仅 raw prefix、v3 → 内存 snapshot store)。
+ * 全部可选:隔离路径(subagent / chat / benchmark / 单测)一个都不注入,优雅降级到内存 snapshot store。
  */
 export interface CompactionRepos {
-  /** Append-only compaction entries(data 表)—— rolling(v1)引擎。 */
-  compactionRepo?: CompactionRepository;
-  /** Compaction job 状态(process 表)—— rolling(v1)引擎。 */
-  compactionJobRepo?: CompactionJobRepository;
-  /** 按 toolCallId 的 durable compacted-tool-part store(支撑 `createToolCompactor`)—— rolling(v1)。 */
+  /** 按 toolCallId 的 durable compacted-tool-part store(支撑 `createToolCompactor`)。 */
   toolCompactionRepo?: ToolCompactionRepository;
   /**
-   * Durable v3 snapshot store(支撑 `createSnapshotStore`)—— 让 v3 的 replay 能跨 turn 生效:
+   * Durable snapshot store(支撑 `createSnapshotStore`)—— 让 replay 能跨 turn 生效:
    * `store.load()` 每轮重读它。缺省 → 内存(仅 intra-turn)。
    */
   snapshotRepo?: SnapshotRepository;
@@ -109,7 +93,6 @@ export function createCompactionDeps(options: {
   contextWindow: number;
   compactionModel: ModelRef;
   compactionFallbackModelId?: string;
-  compactionEngine?: CompactionEngineKind;
 }): CompactionDeps {
   const storage: CompactionStorage = {
     async read(path: string) {
@@ -133,16 +116,5 @@ export function createCompactionDeps(options: {
     contextWindow: options.contextWindow,
     compactionModel: options.compactionModel,
     compactionFallbackModelId: options.compactionFallbackModelId,
-    compactionEngine: options.compactionEngine,
   };
-}
-
-// ============================================================================
-// 对话轮次
-// ============================================================================
-
-/** 一轮对话:user + assistant pair(一来一回的原语)。meta 永远不进 turn。 */
-export interface Turn {
-  user: Extract<AppUIMessage, { role: "user" }>;
-  assistant: Extract<AppUIMessage, { role: "assistant" }>;
 }

@@ -1,6 +1,6 @@
 import { and, eq, ne, sql } from "drizzle-orm";
 
-import type { CompactionEngineKind, CreateTaskInput, TaskApprovalMode } from "@zapvol/common";
+import type { CreateTaskInput, TaskApprovalMode } from "@zapvol/common";
 import type { TaskRepository } from "@zapvol/backend";
 
 import { createLogger } from "@/lib/logger";
@@ -68,8 +68,6 @@ export function createTaskRepository(db: Database): TaskRepository {
             modelProvider: data.modelProvider ?? null,
             // Approval mode bound at create, same immutability contract as model.
             approvalMode: data.approvalMode ?? null,
-            // Compaction engine bound at create, same immutability contract as model.
-            compactionEngine: data.compactionEngine ?? null,
           })
           .returning();
 
@@ -200,7 +198,6 @@ export function createTaskRepository(db: Database): TaskRepository {
         modelSlug: row.modelSlug ?? null,
         modelProvider: row.modelProvider ?? null,
         approvalMode: (row.approvalMode as TaskApprovalMode | null) ?? null,
-        compactionEngine: (row.compactionEngine as CompactionEngineKind | null) ?? null,
       };
     },
 
@@ -215,7 +212,6 @@ export function createTaskRepository(db: Database): TaskRepository {
         modelSlug: row.modelSlug ?? null,
         modelProvider: row.modelProvider ?? null,
         approvalMode: (row.approvalMode as TaskApprovalMode | null) ?? null,
-        compactionEngine: (row.compactionEngine as CompactionEngineKind | null) ?? null,
       };
     },
 
@@ -346,8 +342,11 @@ export function createTaskRepository(db: Database): TaskRepository {
             reasoningTokens: s.usage.outputTokenDetails?.reasoningTokens ?? null,
             cacheReadTokens: s.cacheReadTokens ?? null,
             cacheCreationTokens: s.cacheCreationTokens ?? null,
-            predictedInputTokens: s.predictedInputTokens ?? null,
-            compactionSavedTokens: s.compactionSavedTokens ?? null,
+            predictedTokens: s.predictedTokens ?? null,
+            toolResultTokensEst: s.toolResultTokensEst ?? null,
+            // Raw post-compaction size; `saved` (= predicted − compacted) derived on read.
+            // Legacy compaction_saved_tokens left null for new rows (see migration 0022).
+            compactedTokens: s.compactedTokens ?? null,
             reminderFired: s.reminderFired ?? false,
             activeToolCount: s.activeToolCount ?? null,
             toolCallCount: s.toolCallCount ?? null,

@@ -1,22 +1,20 @@
 import type { LanguageModelUsage, StopCondition, ToolSet } from "ai";
 
-import type { AppMessage, CompactionEngineKind, ModelRef, ReasoningEffort } from "@zapvol/common";
+import type { AppMessage, ModelRef, ReasoningEffort } from "@zapvol/common";
 
-import type { CompactionRepository } from "../repositories/compaction-repository";
 import type { TaskBudgetRepository } from "../repositories/task-budget-repository";
 import type { ToolCompactionRepository } from "../repositories/tool-compaction-repository";
-import type { SnapshotRepository } from "./compaction/v3/snapshot-store";
+import type { SnapshotRepository } from "./compaction/snapshot-store";
 import type { RuntimeContext } from "./context";
 import type { ProviderKey } from "./model";
 import type { AgentToolServices } from "./tools/types";
 
 /**
  * 压缩子系统的 per-run 仓 —— composition root 建好、经 runAgentLoop **注入**(刻意不挂 `context`)。
- * `compactionRepo` 被构造期注入给 `view_turn` 工具;其余仅引擎 / 观测消费。全 optional:隔离路径
- * (subagent / chat / benchmark / 单测)不传 → 压缩降级(无 Task Context、内存 snapshot、跳过 budget 快照)。
+ * 仅引擎 / 观测消费。全 optional:隔离路径(subagent / chat / benchmark / 单测)不传 → 压缩降级
+ * (内存 snapshot、跳过 budget 快照)。
  */
 export interface AgentCompactionRepos {
-  compactionRepo?: CompactionRepository;
   toolCompactionRepo?: ToolCompactionRepository;
   snapshotRepo?: SnapshotRepository;
   taskBudgetRepo?: TaskBudgetRepository;
@@ -42,11 +40,17 @@ export interface AgentLoopParams {
   config: RuntimeConfig;
   /** 本轮输入 —— 要跑什么。 */
   input: TurnInput;
+  /**
+   * 本轮 assistant 消息 id(caller 预生成,与 UIStreamParams.assistantMessageId 及最终落库的消息 id 同一个)。
+   * v3 压缩把它 + 每步 stepIndex 盖进快照的 StepAddress,让 admin「运行时上下文」按 step 精确对齐。
+   * 省略(隔离路径 / 不关心逐步观测)→ 快照不盖位置戳,读侧回退时间法。
+   */
+  assistantId?: string;
   /** 可选执行控制;省略则全走默认。 */
   control?: RuntimeControl;
   /**
-   * 压缩子系统 repo —— 注入(不挂 context)。in-loop step 压缩 + view_turn 构造期注入都从这里取。
-   * 省略 → 隔离路径,压缩降级。turn-end fold 的 repo 由 caller 自管(它多一个 compactionJobRepo)。
+   * 压缩子系统 repo —— 注入(不挂 context)。in-loop step 压缩从这里取。
+   * 省略 → 隔离路径,压缩降级。turn-end 锚写入的 repo 由 caller 自管。
    */
   compactionRepos?: AgentCompactionRepos;
   /**
@@ -157,7 +161,7 @@ export interface StepUsageData {
   /** 本步墙钟:onStepEnd 时刻 − startedAt。 */
   durationMs?: number;
   /** prepareStep 预测的 input token 量(system + tools + messages);误差 % 读时由它与实测 inputTokens 派生,不存。 */
-  predictedInputTokens?: number;
+  predictedTokens?: number;
   /** Anthropic prompt-cache 拆分(`usage.inputTokenDetails`)。 */
   cacheReadTokens?: number;
   cacheCreationTokens?: number;
@@ -166,8 +170,12 @@ export interface StepUsageData {
   /** 本步模型实际调用的工具数 + 名字。 */
   toolCallCount?: number;
   toolNames?: string[];
-  /** prepare 时消息压缩省下的 token(pre − post 估算)。 */
-  compactionSavedTokens?: number;
+  /** 本步**工具执行结果**的 char 估(`estimateTokens(step.toolResults)`)—— 预测里**唯一被估**的那一截(锚是实测)。
+   *  它作为增量喂给**下一步**的 `predictedTokens`;单独落库供 admin 观测工具输出体量 / 定位预测误差来源。 */
+  toolResultTokensEst?: number;
+  /** prepare 时消息压缩的**压缩后落点估**(= 有效输入估),仅压缩发火时有值。压缩前尺寸复用 `predictedTokens`;
+   *  省量(predicted − compacted)与有效输入误差((compacted − billed)/billed)读时派生,不落库派生值。 */
+  compactedTokens?: number;
   /** 本步是否注入了 reminder / 降级提示。 */
   reminderFired?: boolean;
   /** provider 警告(如被丢弃的设置);无则 undefined。 */
@@ -214,8 +222,6 @@ export interface RuntimeConfig {
    * worker 按 payload 里的 `userId` 重解析。
    */
   compactionProviderKeys?: Record<string, ProviderKey>;
-  /** 用哪个压缩引擎。默认 `rolling`;opt-in 设 `v3`。 */
-  compactionEngine?: CompactionEngineKind;
   /**
    * 思考模式档位。默认 `"none"`(关);开启则新 Claude 产 reasoning part、前端展示。
    * per-message:调用方从本轮消息 metadata.reasoning 解析后传入(可逐轮变化,不像 model / approval 需 task-bound)。
