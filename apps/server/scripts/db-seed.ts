@@ -255,6 +255,7 @@ async function seedTierConfigs() {
       allowedTools: [
         "ask_user_question",
         "write_todos",
+        "planning",
         "complete",
         "confirm",
         "tavily_search",
@@ -278,6 +279,7 @@ async function seedTierConfigs() {
       allowedTools: [
         "ask_user_question",
         "write_todos",
+        "planning",
         "complete",
         "confirm",
         "tavily_search",
@@ -309,6 +311,7 @@ async function seedTierConfigs() {
       allowedTools: [
         "ask_user_question",
         "write_todos",
+        "planning",
         "complete",
         "confirm",
         "tavily_search",

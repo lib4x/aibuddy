@@ -15,10 +15,14 @@ import type { BudgetPolicy } from "../budget";
 import { compact, runPreflight, type CompactContext } from "../compact";
 import { createCompactorState, type CompactorState } from "../compactor-state";
 import { addressKey, toPartMessages } from "../part-message";
-import type { ReduceDeps } from "../reducers";
+import type { ShrinkReducer, SummarizeReducer } from "../reducers";
 import { ANCHOR_KEY, createSnapshotStore, summaryKey, type PartSnapshot, type SnapshotStore } from "../snapshot-store";
 
-const neverShrink: ReduceDeps["shrink"] = async () => null;
+const neverShrink: ShrinkReducer = async () => null;
+// Floor is the guaranteed backstop (engine always injects it), so it's required on the ctx. This stub
+// DECLINES (summary never smaller → reduce's "not smaller → skip" guard leaves it), so tests that assert
+// a no-fold outcome exercise it with the floor PRESENT, mirroring production.
+const uselessFloor: SummarizeReducer = async () => ({ content: "", reducedTokens: Number.MAX_SAFE_INTEGER });
 
 // Only trigger / stop drive reduce; the rest are along for the BudgetPolicy shape.
 const budget: BudgetPolicy = {
@@ -30,12 +34,8 @@ const budget: BudgetPolicy = {
 };
 
 /** ctx for the core `compact` (reconstruct done by the caller). */
-function mkCtx(
-  store: SnapshotStore,
-  state: CompactorState,
-  shrink: ReduceDeps["shrink"] = neverShrink,
-): CompactContext {
-  return { store, state, shrink, budget };
+function mkCtx(store: SnapshotStore, state: CompactorState, shrink: ShrinkReducer = neverShrink): CompactContext {
+  return { store, state, shrink, budget, assistantId: "a1", summarize: uselessFloor };
 }
 
 /** A conversation whose single tool output is `size` chars — tune to sit over/under budget. */
@@ -70,14 +70,14 @@ describe("compact — gating", () => {
     expect(out.modelMessages.length).toBeGreaterThan(0);
   });
 
-  it("over trigger → reduce fires; with no shrink form + no floor, the tool is SKIPPED (not framework-dropped)", async () => {
+  it("over trigger → reduce fires; with no shrink form + declining floor, the tool is SKIPPED (not framework-dropped)", async () => {
     const store = createSnapshotStore({ taskId: "t1" });
     const state = createCompactorState();
     state.seedAnchor(5000, 0); // real anchor 5k, over the 1k trigger (the gate reads the anchor, not raw chars)
     const out = await compact(parts(convo(20_000)), mkCtx(store, state));
     expect(out.compacted).toBe(true); // gate fired
     expect([...store.parts().keys()]).toEqual([]); // no shrink hit + no explicit drop → nothing stored
-    expect(out.overflowed).toBe(true); // couldn't reduce → over trigger (a summarizer would fold it; none here)
+    expect(out.overflowed).toBe(true); // couldn't reduce → over trigger (an effective summarizer would fold it; this stub declines)
   });
 
   it("anti-thrash: state with 2 prior ineffective results → skips continue even when over trigger", async () => {
@@ -111,7 +111,7 @@ describe("compact — successive over-budget calls both fire (regression)", () =
 describe("compact — always attempts the injected shrink", () => {
   it("shrinks via the reducer instead of dropping when shrink returns a form", async () => {
     const store = createSnapshotStore({ taskId: "t1" });
-    const shrink: ReduceDeps["shrink"] = async (pm) => {
+    const shrink: ShrinkReducer = async (pm) => {
       const part = { type: "text", text: "COMPACTED" } as never;
       return { part, snapshot: { kind: "part", method: "llm", part, rawTokens: pm.tokens, reducedTokens: 20 } };
     };
@@ -243,7 +243,7 @@ describe("runPreflight — cross-turn anchor seed", () => {
     // 500 < trigger(1000); this test only asserts the cross-turn seed, not folding.
     await store.put(ANCHOR_KEY, { kind: "anchor", prevRealTokens: 500 });
     const state = createCompactorState();
-    await runPreflight([], { store, state, shrink: neverShrink, budget });
+    await runPreflight([], { store, state, shrink: neverShrink, budget, assistantId: "a1", summarize: uselessFloor });
     expect(state.anchor()).toBe(500); // seeded from the persisted real anchor
   });
 
@@ -255,6 +255,8 @@ describe("runPreflight — cross-turn anchor seed", () => {
       state,
       shrink: neverShrink,
       budget: { ...budget, overhead: { instructionsTokens: 30_000, toolsTokens: 4200 } },
+      assistantId: "a1",
+      summarize: uselessFloor,
     };
     // step0 的真实 input 恒含 overhead;冷启种 overhead(34.2k)而非 0,predicted 才不比实测少一个 overhead。
     // 引擎恒有种入、不回落 agent-loop 的 `overhead + 全量估` 兜底,故必须在 runPreflight 补进。
@@ -307,6 +309,8 @@ describe("runPreflight — long-horizon: replays the persisted checkpoint → bo
       state: createCompactorState(),
       shrink: neverShrink,
       budget,
+      assistantId: "a1",
+      summarize: uselessFloor,
     });
 
     const serialized = JSON.stringify(m0);
@@ -343,6 +347,8 @@ describe("runPreflight — cold increment covers the WHOLE conversation, not jus
       state,
       shrink: neverShrink,
       budget: { ...budget, overhead: { instructionsTokens: 100, toolsTokens: 0 } },
+      assistantId: "a1",
+      summarize: uselessFloor,
     };
     // A large pre-tail user message, an assistant turn, then a tiny trailing user input. With NO
     // measured anchor, `tailUserTokens` would count only the trailing "b" (~1 token) and miss the big

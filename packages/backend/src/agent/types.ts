@@ -41,11 +41,11 @@ export interface AgentLoopParams {
   /** 本轮输入 —— 要跑什么。 */
   input: TurnInput;
   /**
-   * 本轮 assistant 消息 id(caller 预生成,与 UIStreamParams.assistantMessageId 及最终落库的消息 id 同一个)。
-   * v3 压缩把它 + 每步 stepIndex 盖进快照的 StepAddress,让 admin「运行时上下文」按 step 精确对齐。
-   * 省略(隔离路径 / 不关心逐步观测)→ 快照不盖位置戳,读侧回退时间法。
+   * 本轮 assistant 消息 id(必填,caller 预生成,与 UIStreamParams.assistantMessageId 及最终落库的消息 id 同一个)。
+   * 压缩把它 + 每步 stepIndex 盖进快照的 StepAddress,让 admin「运行时上下文」按 step 精确对齐。每个 caller 都有一个
+   * 稳定 id:server/desktop 传落库消息 id,subagent 传 toolCallId,team 成员传 spawnToolCallId。
    */
-  assistantId?: string;
+  assistantId: string;
   /** 可选执行控制;省略则全走默认。 */
   control?: RuntimeControl;
   /**
@@ -85,7 +85,7 @@ export interface RuntimeControl {
   /**
    * 可选的每步前副作用 hook —— 在 compaction 的 prepareStep 之前调用,无参无返回。
    * 用途:每步前改 `context.reminders` 或写 per-step 指标(team-member 注入身份 / 邮件 / 任务清单)。
-   * 不允许改 messages —— 那是 compaction 的 owner;要加 reminder 走 context.addReminder(),prepareStep 自动读。
+   * 不允许改 messages —— 那是 compaction 的 owner;要加 reminder 走 context.setReminder(key, …),prepareStep 自动读。
    */
   beforeStep?: () => Promise<void> | void;
 }

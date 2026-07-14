@@ -29,6 +29,10 @@ export const task = pgTable(
      *  at create, immutable. Drives the run-time loadout filter (which "ask the
      *  human" tools get injected) + the locked composer selector. Null ⇒ `ask`. */
     approvalMode: varchar("approval_mode", { length: 16 }),
+    /** Planning mode the task is bound to (`classic` / `metronome`) — captured
+     *  at create, immutable. Drives which planning tool is injected at run time
+     *  + the locked composer selector. Null ⇒ `classic`. */
+    planningMode: varchar("planning_mode", { length: 16 }),
     metadata: jsonb("metadata"),
     /** Denormalized: when set, this task was created by a fire of this Schedule.
      *  FK without `references()` to break circular dep with schedule.lastTaskId. */

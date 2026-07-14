@@ -27,7 +27,6 @@ vi.mock("../index", () => ({
     skills.filter((s) => !s.allowedTools || s.allowedTools.length === 0 || s.allowedTools.every((t) => keys.has(t))),
   findUnmetTools: (skill: { allowedTools?: string[] }, keys: ReadonlySet<string>) =>
     skill.allowedTools?.filter((t) => !keys.has(t)) ?? [],
-  areSkillsDisabled: (context: { skillsDisabled?: boolean }) => context.skillsDisabled === true,
 }));
 
 // ─────────────────────────────────────────────
@@ -53,7 +52,7 @@ function makeLog(): CapturedLog {
   return { log, events };
 }
 
-function makeContext(opts: Partial<{ disabled: boolean }> = {}): RuntimeContext {
+function makeContext(): RuntimeContext {
   const sandbox = {
     type: "node" as const,
     capabilities: { shell: true },
@@ -61,9 +60,8 @@ function makeContext(opts: Partial<{ disabled: boolean }> = {}): RuntimeContext 
   return {
     taskId: "T1",
     userId: "U1",
-    skillsDisabled: opts.disabled ?? false,
     sandbox,
-    reminders: [],
+    reminders: new Map<string, string>(),
   } as unknown as RuntimeContext;
 }
 
@@ -100,24 +98,6 @@ describe("validateUserSkills", () => {
     expect(r.activated).toEqual([]);
     expect(r.failures).toEqual([]);
     expect(events).toEqual([]);
-    expect(skillRegistry.findInScopes).not.toHaveBeenCalled();
-  });
-
-  it("skills disabled → every skill fails with skills_disabled, no registry lookups", async () => {
-    const { log, events } = makeLog();
-    const r = await validateUserSkills({
-      skills: ["a", "b"],
-      context: makeContext({ disabled: true }),
-      toolKeys: [],
-      log,
-    });
-
-    expect(r.activated).toEqual([]);
-    expect(r.failures).toEqual([
-      { skillName: "a", code: "skills_disabled", reason: expect.stringContaining("disabled") },
-      { skillName: "b", code: "skills_disabled", reason: expect.stringContaining("disabled") },
-    ]);
-    expect(events.filter((e) => e.event === "audit.skills_disabled")).toHaveLength(2);
     expect(skillRegistry.findInScopes).not.toHaveBeenCalled();
   });
 

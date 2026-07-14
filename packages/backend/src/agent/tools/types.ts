@@ -36,7 +36,7 @@ export interface AgentToolServices {
  * (execute)从 `options.context`(= ToolLoopAgent 的 runtimeContext)拿 taskId / sandbox / todos…。
  *
  * 装两类:①注入的服务(见 `AgentToolServices`,由 `runAgentLoop` 的 `toolServices` 注入);
- * ②少量构造期就要的身份(userId / toolKeys / sandbox / toolDiscovery / skillsDisabled / teamRole)—— 因为
+ * ②少量构造期就要的身份(userId / toolKeys / sandbox / toolDiscovery / teamRole)—— 因为
  * `prompt` 没有 execute 兜底,view-skill / kanban / shell 在构造期就要它们。由 `buildAgentInputs` 从
  * params.toolServices + context 身份组装后注入。全 optional:对应能力未启用时缺省。
  */
@@ -49,8 +49,6 @@ export interface ToolBuildDeps extends AgentToolServices {
   sandbox?: ISandbox;
   /** MCP 工具发现池(tool-search 构造期建 prompt / gate;池对象引用稳定,execute 复用同一引用)。 */
   toolDiscovery?: ToolDiscoveryPool;
-  /** skill 是否禁用(view-skill 构造期决定 L1 列表 / 工具是否出现)。 */
-  skillsDisabled?: boolean;
   /**
    * team 角色 —— 构造期 gate 用的最小信号(无需完整 TeamContext):undefined = 无 team(不注册 team 工具)、
    * "member" = 成员(不给 Lead prompt)、"lead" = Lead。完整 team 身份运行时由 execute 从 options.context.team 拿。
@@ -67,9 +65,10 @@ export interface ToolBuildDeps extends AgentToolServices {
  *   - `"trim"` / `"llm"` —— **已压缩**,带 `input?` / `output?` 削减形态。`kind` 即压缩手段(透传进 v3 快照的
  *     `method` 作审计):`trim` = 确定性截断 / 切片(grep/glob/ls、shell cap 等,廉价可复现);`llm` = 调 `llm`
  *     原语跑模型摘要(费一次调用、有损)。
- *   - `"drop"` —— 工具**显式声明本次产物可弃**(payload 省略)。压缩层把它换成**索引卡**(工具名 + 入参 gist +
- *     产物尺寸 + `view_tool_call(id)` 恢复指针)并把裸 I/O offload。drop 是工具**主动选择**,压缩层**从不**擅自
- *     drop 没这么声明的工具。
+ *   - `"drop"` —— 工具**显式声明本次产物用过即弃**(payload 省略)。压缩层把它**真清理**成极简空壳(保 toolName /
+ *     toolCallId 维持 tool pair,input + output 内容全 elide),**不 offload、不给 `view_tool_call`**:裸 I/O 仍在
+ *     task_message 供 admin/replay,模型侧彻底消失、无从召回。drop 是工具**主动选择**,压缩层**从不**擅自 drop 没这么
+ *     声明的工具。与 trim/llm(保要点 + 可恢复)互为两极。
  *   - `"skip"` —— 工具这次**不压**(payload 省略)。压缩层**不动**它、**不回落 drop**;预算真扛不住时由 fold
  *     (summary)这个唯一地板连它一起收。没定义 `compact` 的工具等同 skip。
  *

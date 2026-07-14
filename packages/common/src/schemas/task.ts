@@ -56,6 +56,9 @@ export const receivedMessageSchema = z.union([userMessageSchema, toolInvocations
 /** Approval mode — see {@link TaskApprovalMode} in types/task.ts. */
 export const taskApprovalModeSchema = z.enum(["ask", "auto", "full"]);
 
+/** Planning mode — see {@link PlanningMode} in types/task.ts. */
+export const planningModeSchema = z.enum(["classic", "metronome"]);
+
 export const createTaskSchema = z.object({
   message: messageSchema,
   projectId: z.uuid().nullable().optional(),
@@ -68,6 +71,9 @@ export const createTaskSchema = z.object({
    *  it's a task property the orchestrator resolves from the task row — never
    *  per-message metadata — so the tool loadout stays stable across turns. */
   approvalMode: taskApprovalModeSchema.optional(),
+  /** Planning mode the task binds to, captured once at create. Same posture as
+   *  approvalMode: a task-level property, resolved from the task row, immutable. */
+  planningMode: planningModeSchema.optional(),
 });
 
 export const updateTaskSchema = z.object({

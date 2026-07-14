@@ -1,6 +1,6 @@
 import type { LanguageModelUsage } from "ai";
 
-import type { AssistantMetadata, AppMessage } from "@zapvol/common";
+import type { AppMessage, AssistantMetadata } from "@zapvol/common";
 
 /** Accumulate two usage objects (HITL: agent pause/resume triggers onFinish multiple times) */
 export function mergeUsage(prev: LanguageModelUsage, curr: LanguageModelUsage): LanguageModelUsage {

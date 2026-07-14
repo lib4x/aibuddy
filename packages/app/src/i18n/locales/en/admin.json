@@ -179,6 +179,10 @@
         "ratio": "read/write {{ratio}}",
         "saved": "net benefit"
       },
+      "watermark": {
+        "high": "high watermark",
+        "low": "low watermark"
+      },
       "chart": {
         "title": "Tokens per step",
         "subtitle": "Usage by turn — steps evenly spaced, idle waits between turns folded and labeled with real duration (a long wait cools the prompt cache). The gap above cache hits is freshly-processed input; a vertical drop marks a step where compaction shed input.",
@@ -190,9 +194,7 @@
         "input": "Input",
         "cacheRead": "Cache hits",
         "cacheWrite": "Cache writes",
-        "output": "Output",
-        "compactionLine": "Compaction",
-        "targetLine": "Target"
+        "output": "Output"
       },
       "budget": {
         "title": "Context budget",
@@ -214,8 +216,6 @@
         "compactions": "Compactions",
         "compactionsValue": "{{count}} · saved {{saved}}",
         "markOverhead": "fixed overhead",
-        "markCompaction": "compaction",
-        "markStop": "target",
         "markReserve": "output reserve"
       },
       "tabs": {
@@ -281,8 +281,8 @@
         "empty": "No assembled context to show yet.",
         "allKept": "Nothing was compacted — every part is fed to the model as-is.",
         "hideKept": "Hide unchanged (kept)",
-        "round": "Pass {{n}}",
-        "thisRound": "this pass",
+        "pass": "Pass {{n}}",
+        "activeThroughPass": "compacted",
         "trigger": "trigger",
         "beforeAfterHint": "Pre-compaction peak → reduce landing. Engine budget estimate (anchor-calibrated) — a different measure from the per-part char estimates in the diff below, so they won't sum-match.",
         "evaluate": "Evaluate compaction",
@@ -291,8 +291,10 @@
         "evalRetry": "Retry",
         "evalUnfaithful": "not faithful",
         "evalLostItems": "Information lost",
+        "evalPromptFindings": "Prompt improvements",
+        "evalPromptFix": "Fix:",
         "verdict": { "ok": "Good", "minor": "Minor loss", "major": "Major loss" },
-        "roundsHint": "Compaction passes — pick one to see what it changed",
+        "passesHint": "Compaction passes — pick one to see the cumulative state through it",
         "taskContext": "Task Context",
         "gen": "Gen {{seq}}",
         "folded": "{{count}} parts folded",

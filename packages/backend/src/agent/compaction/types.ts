@@ -8,12 +8,12 @@ import type { ModelRef } from "@zapvol/common";
 
 import type { ISandbox } from "../../infra/sandbox";
 import type { ToolCompactionRepository } from "../../repositories/tool-compaction-repository";
-import { createSandboxToolDataStore, type ToolDataStore } from "./data-store";
 import type { SnapshotRepository } from "./snapshot-store";
+import { createSandboxToolDataStore, type ToolDataStore } from "./tool/data-store";
 
 // Tool data store 抽象再导出(单测 / app 层注入用)
-export type { ToolDataStore } from "./data-store";
-export { createSandboxToolDataStore } from "./data-store";
+export type { ToolDataStore } from "./tool/data-store";
+export { createSandboxToolDataStore } from "./tool/data-store";
 
 // ============================================================================
 // 依赖注入
@@ -55,21 +55,12 @@ export interface CompactionDeps {
    * 与窗口的单一来源 —— summarize 用它的窗口算 input 预算,而非主模型 `contextWindow`。
    */
   compactionModel: ModelRef;
-  /**
-   * 压缩 LLM 的 fallback 模型 ID(裸 id,无解析窗口 —— 预算只看 primary 窗口)。summarizer 用它组
-   * primary→fallback 模型链做容灾。
-   *
-   * 现状:**能力已实现且有测试,但无生产 producer 填它**(buildCompactionDeps 不传、payload 不带),
-   * 故生产环境恒 undefined、fallback 链从不触发。要启用:从 tier config 解析并经
-   * RuntimeConfig → buildCompactionDeps → 这里 wire 上。保留而非删除,因为它是刻意设计的容灾接口 + 测试锚点。
-   */
-  compactionFallbackModelId?: string;
 }
 
 /**
  * Compaction repositories —— 在 ENGINE 层注入,不烘进 `CompactionDeps`。
  * `createCompactionDeps` 产出引擎无关的核心(storage / model / logger / config);repos 传给
- * `createCompactionEngine(core, repos)`。
+ * `createCompactionEngine(core, prompt, assistantId, repos?)`(可选,末位,隔离路径省略走内存降级)。
  *
  * 全部可选:隔离路径(subagent / chat / benchmark / 单测)一个都不注入,优雅降级到内存 snapshot store。
  */
@@ -92,7 +83,6 @@ export function createCompactionDeps(options: {
   createModel: CompactionDeps["createModel"];
   contextWindow: number;
   compactionModel: ModelRef;
-  compactionFallbackModelId?: string;
 }): CompactionDeps {
   const storage: CompactionStorage = {
     async read(path: string) {
@@ -115,6 +105,5 @@ export function createCompactionDeps(options: {
     createModel: options.createModel,
     contextWindow: options.contextWindow,
     compactionModel: options.compactionModel,
-    compactionFallbackModelId: options.compactionFallbackModelId,
   };
 }

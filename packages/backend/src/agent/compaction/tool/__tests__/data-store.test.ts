@@ -10,9 +10,9 @@
 
 import { afterEach, describe, expect, it } from "vitest";
 
-import { noopLogger, setLogger, type Logger } from "../../../logger";
+import { noopLogger, setLogger, type Logger } from "../../../../logger";
+import type { CompactionStorage } from "../../types";
 import { createSandboxToolDataStore, OFFLOAD_DIR_TOOL } from "../data-store";
-import type { CompactionStorage } from "../types";
 
 function createMemoryStorage(): {
   storage: CompactionStorage;

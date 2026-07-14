@@ -5,7 +5,7 @@ import { CircleX, Inbox, type LucideIcon } from "lucide-react";
 import { createPortal } from "react-dom";
 
 import { extractToolName } from "@zapvol/common";
-import type { ToolDisplayMode, AppToolPart } from "@zapvol/common";
+import type { AppToolPart, ToolDisplayMode } from "@zapvol/common";
 
 import { cn } from "@/lib/utils";
 

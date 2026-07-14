@@ -5,16 +5,16 @@
  * (toRow / component / panelComponent / inputControl)。
  *
  * 三轴正交：
- *   tier   — 视觉密度（T1 单行 / T2 row + 可展开 panel / T3 自定义）
+ *   tier   — 视觉密度（T1 单行 / T2 活动卡片 / T3 自定义）
  *   family — 9-enum 身份（fs / exec / search / memory / kanban / team / ...）
- *   expand — 点击行为（none / inline / panel）
- *     - none   不可点击
- *     - inline 点击折叠/展开 inline 面板（T2 默认）—— body 嵌在 chat 流里
- *     - panel  点击在 workspace 右栏打开 panelComponent（仅 T3 团队类工具）
+ *   expand — 点击行为（none / panel）
+ *     - none   行本身不可点击（可展开的过程类工具在 component 内部用
+ *              CollapsibleToolLine 自管折叠/展开，body 嵌在 chat 流里）
+ *     - panel  点击在 workspace 右栏打开 panelComponent（team / complete）
  *
- * T2 共享同一种交互：折叠态 = T1 row（verb · target），展开态 = T1 row + inline
- * panelComponent body。`toRow` 描述折叠态，`panelComponent` 复用渲染展开态 body
- * （ToolRoot 切到 displayMode="inline-expanded" 自动改 chrome）。
+ * 可展开的旁白类工具（fs / search / task / team_create）不走 toRow + panelComponent，
+ * 而是 component-driven：组件内部套 CollapsibleToolLine —— 折叠态是一行 borderless
+ * 旁白（verb · target），点击在下方展开干净 body，跟 reasoning / text 同一垂直节奏。
  *
  * `awaitsUser=true` 是 HITL 标记，触发 AgentInput.headerSlot 桥接。
  */
@@ -43,6 +43,7 @@ import {
   Lightbulb,
   ListTodo,
   MessageSquare,
+  Milestone,
   Move,
   Network,
   NotebookText,
@@ -81,6 +82,7 @@ import {
   KanbanMoveCardInline,
   KanbanUpdateCardInline,
 } from "@/tools/components/kanban";
+import { PlanStageComponent } from "@/tools/components/plan";
 import { ReflectComponent } from "@/tools/components/reflect";
 import { ShellComponent } from "@/tools/components/shell";
 import { TaskComponent } from "@/tools/components/task";
@@ -89,7 +91,6 @@ import { TeamDissolveInline, TeamMessageInline, TeamReplanInline } from "@/tools
 import { TeamCreateComponent, TeamCreateInline } from "@/tools/components/team-spawn";
 import { TeamStatusInline } from "@/tools/components/team-status";
 import { ViewSkillComponent } from "@/tools/components/view-skill";
-import { WriteTodosComponent } from "@/tools/components/write-todos";
 
 // ── 客户端工具配置类型 ────────────────────────────────────────
 
@@ -155,8 +156,9 @@ export interface ClientToolConfig {
   panelOwnsHeaderIcon?: boolean;
   /**
    * Tier — drives chat-side rendering:
-   *   T1 — single row, read-only zero-payload (memory, browser, list)
-   *   T2 — row collapsed + inline panel expanded (fs / exec / search / task)
+   *   T1 — narrative row; static (toRow) or self-collapsing component (fs / exec /
+   *        search / task / team / memory / browser)
+   *   T2 — activity card with an always-on payload preview (kanban)
    *   T3 — custom component (flow control, HITL, multi-state long loops)
    */
   tier: "T1" | "T2" | "T3";
@@ -209,13 +211,37 @@ export const clientToolConfigs: Record<string, ClientToolConfig> = {
     component: AskUserQuestionInlineComponent,
     inputControl: AskUserQuestionFormPanel,
   },
+  // Classic planning (config key `write_todos`): full-list todos. useAgentMessage folds the raw
+  // write_todos parts into the same plan-style stage timeline, so PlanStageComponent renders both
+  // the folded stage rows and the raw pre-fold part (shows a "规划中…" placeholder mid-stream).
   write_todos: {
     name: "write_todos",
     icon: ListTodo,
     tier: "T3",
     family: "flow",
     expand: "none",
-    component: WriteTodosComponent,
+    component: PlanStageComponent,
+  },
+  // Metronome planning (config key `planning` → tool names `plan` + `advance`).
+  // `plan` renders the per-stage timeline (synthetic stage parts folded by useAgentMessage
+  // from plan/advance events + the work between them). `advance` parts are folded into that
+  // timeline and never render standalone — the entry exists only to satisfy the config↔meta
+  // consistency assertion (TOOL_KEY_TO_NAMES["planning"] = [plan, advance]).
+  plan: {
+    name: "plan",
+    icon: Milestone,
+    tier: "T3",
+    family: "flow",
+    expand: "none",
+    component: PlanStageComponent,
+  },
+  advance: {
+    name: "advance",
+    icon: Milestone,
+    tier: "T3",
+    family: "flow",
+    expand: "none",
+    component: () => null,
   },
   // complete — 交付物卡片。inline 卡(CompleteInlineComponent)在聊天流里展示
   // summary + 产物 chip;`expand: "panel"` 让卡片可点击(message-part 的 panel-expand
@@ -386,34 +412,18 @@ export const clientToolConfigs: Record<string, ClientToolConfig> = {
     expand: "none",
     component: ReflectComponent,
   },
+  // task — subagent execution. Component-driven T1 on the shared collapsible-
+  // narrative track (CollapsibleToolLine), same as read_file / team_create:
+  // collapsed = one borderless line, click expands the subagent transcript
+  // inline. TaskComponent self-manages collapse; no toRow / panelComponent and
+  // no T2 bg-sidebar chip — the row IS the header, the body has no card chrome.
   task: {
     name: "task",
     icon: Network,
-    tier: "T2",
+    tier: "T1",
     family: "team",
-    expand: "inline",
-    panelComponent: TaskComponent,
-    toRow: (part, { t }) => {
-      const input = part.input as { subagent_type?: string; description?: string } | undefined;
-      const output = part.output as { steps?: number; status?: "completed" | "aborted" | "error" } | undefined;
-      const { isPending } = getToolStatus(part);
-      const taskWarn = output?.status === "error" || output?.status === "aborted";
-      const verb = isPending
-        ? t("tools.task.title", { defaultValue: "Subagent task" })
-        : input?.subagent_type
-          ? t("tools.task.subagent", { type: input.subagent_type, defaultValue: "{{type}} subagent" })
-          : t("tools.task.title", { defaultValue: "Subagent task" });
-      const target = input?.description ? truncate(input.description, 64) : undefined;
-      const secondary =
-        !isPending && output?.steps != null
-          ? t("tools.task.steps", { count: output.steps, defaultValue: "{{count}} steps" })
-          : undefined;
-      return {
-        primary: buildVerbWithTarget(verb, target),
-        secondary,
-        iconColor: taskWarn ? "text-warning" : undefined,
-      };
-    },
+    expand: "none",
+    component: TaskComponent,
   },
   // view_skill — 两种调用都走 T1，secondary 显示真实 metadata 而非字面 label：
   //   SKILL.md 读取 → `{skillName} · {真实描述文本}`

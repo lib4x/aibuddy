@@ -33,13 +33,19 @@ import { asUIMessages, type AppMessage } from "@zapvol/common";
 
 import { getLogger } from "../../logger";
 import { ContextLengthError } from "../errors";
-import type { ToolNormalizeFn } from "../tools";
 import type { BudgetPolicy } from "./budget";
 import type { CompactorState } from "./compactor-state";
-import { TOOL_PRECOMPACT_THRESHOLD } from "./config";
+import { COMPACTION_PROTECT_RECENT_STEPS, TOOL_PRECOMPACT_THRESHOLD } from "./config";
 import { normalizeHitlParts } from "./normalize-hitl";
 import { addressKey, project, toPartMessages, type PartMessage } from "./part-message";
-import { makeSummaryPart, replay, type ReduceDeps, type Reduction } from "./reducers";
+import {
+  makeSummaryPart,
+  replay,
+  type ReduceDeps,
+  type Reduction,
+  type ShrinkReducer,
+  type SummarizeReducer,
+} from "./reducers";
 import {
   ANCHOR_KEY,
   summaryKey,
@@ -52,32 +58,27 @@ import { toModelMessages } from "./utils/messages";
 
 const log = getLogger("compaction");
 
-/** 一次 checkpoint 的运行时件:快照 store / 校准状态 / 注入的 reducer / 预算。两个入口共用。 */
+/**
+ * 一次 checkpoint 的运行时件,两个入口(preflight / step)共用。全是 per-turn 构造的东西 —— store(快照)·
+ * state(校准状态)· shrink + summarize(两个 reducer,并置成一对)· budget(预算)· assistantId(本轮身份)。
+ * 进程级不变量(如 HITL normalizers)不进此件,由用它的模块自取(见 `normalize-hitl`)。
+ */
 export interface CompactContext {
   store: SnapshotStore;
   state: CompactorState;
-  /** deps 耦合的削减 reducer(注入)。null → 不可 shrink,回落到 drop。 */
-  shrink: ReduceDeps["shrink"];
-  /** deps 耦合的 FLOOR reducer(引擎恒注入)。缺省(隔离路径 / 测试无 summarizer)→ 不 summarize,削尽仍超则耗尽上抛。 */
-  summarize?: ReduceDeps["summarize"];
+  /** deps 耦合的削减 reducer(注入)。见 `ShrinkReducer`。 */
+  shrink: ShrinkReducer;
+  /** deps 耦合的 FLOOR reducer,**唯一地板**,引擎恒注入。见 `SummarizeReducer`。 */
+  summarize: SummarizeReducer;
   /** 本轮预算策略;reduce 只读 trigger / stop,其余字段(wEff/overhead/buffer)不消费。 */
   budget: BudgetPolicy;
-  /** HITL 归一化器(引擎构造期从 `toolRegistry.getNormalizers()` 取一次)。缺省 → 不归一化(隔离路径 / 测试)。 */
-  normalizers?: Record<string, ToolNormalizeFn>;
   /**
-   * 本轮 assistant 消息 id(引擎构造期注入;隔离路径 / 无 assistantId 时省略 → 快照不盖位置戳)。与下方 mutable
-   * `stepIndex` 合成 `StepAddress` 盖到每条 reduce 快照上,供 admin 逐步对齐(见 snapshot-store 的 StepAddress)。
+   * 本轮 assistant 消息 id(引擎构造期注入,turn 内不变;每个 caller 都有一个稳定 id —— server/desktop 的落库消息
+   * id、subagent 的 toolCallId、team 成员的 spawnToolCallId)。与 step 路径的 `stepIndex` 合成 `StepAddress` 盖到每条
+   * reduce 快照上,供 admin 逐步对齐(见 snapshot-store 的 StepAddress)。stepIndex 每步才有,故不在此 —— 由
+   * `compactStep` 作显式参数传入。
    */
-  assistantId?: string;
-  /** 当前步序(engine 的 `apply` 每步写入;= prepareStep 的 `steps.length`,与 task_step_info.stepIndex 同源)。 */
-  stepIndex?: number;
-}
-
-/** 合成本步写入位置(仅当 assistantId + stepIndex 都在);隔离路径 → undefined,不盖章。 */
-function stepAddressOf(ctx: CompactContext): StepAddress | undefined {
-  return ctx.assistantId != null && ctx.stepIndex != null
-    ? { assistantId: ctx.assistantId, stepIndex: ctx.stepIndex }
-    : undefined;
+  assistantId: string;
 }
 
 /** 给 part 快照盖写入位置戳(只盖 part;summary 在 mint 处自带)。无位置 → 原样返回。 */
@@ -123,7 +124,7 @@ export async function runPreflight(messages: AppMessage[], ctx: CompactContext):
   // ui → ModelMessage(`toModelMessages`:SDK 剥掉 UI-only 噪音 + 处理未完成 tool / 沙箱文件 part)→ 摊平成裸 parts。
   const models = await toModelMessages(asUIMessages(messages));
   // 归一化:已完成的 HITL 交互(ask_user_question / confirm)→ role=user 文本(无条件,先于 replay/reduce)。
-  const parts = normalizeHitlParts(toPartMessages(models), ctx.normalizers);
+  const parts = normalizeHitlParts(toPartMessages(models));
   // 种锚,两支口径不同:
   // - warm(有持久锚):锚 = 上一 turn 末实测总量(inputTokens+output,已含 overhead + 尾部之前的全部历史),
   //   增量 = 本 turn 新用户输入(仅尾部 —— 锚已涵盖其前一切,不受 replay 折叠前缀影响)。
@@ -148,9 +149,11 @@ export async function runPreflight(messages: AppMessage[], ctx: CompactContext):
 export async function compactStep(
   messages: ModelMessage[],
   ctx: CompactContext,
+  stepIndex: number,
 ): Promise<{ messages: ModelMessage[]; savedTokens: number; compactedTokens: number | null }> {
-  const parts = normalizeHitlParts(toPartMessages(messages), ctx.normalizers);
-  const out = await compact(parts, ctx);
+  const parts = normalizeHitlParts(toPartMessages(messages));
+  // assistantId(turn 不变)+ 本步 stepIndex 合成写入位置戳;隔离路径无 snapshotRepo → 戳进内存 store 后丢弃,无害。
+  const out = await compact(parts, ctx, { assistantId: ctx.assistantId, stepIndex });
   if (out.overflowed) throw new ContextLengthError(out.tokensAfter, ctx.budget.trigger, ctx.budget.stop);
   return {
     messages: out.modelMessages,
@@ -162,7 +165,11 @@ export async function compactStep(
 /**
  * 压缩流水线:replay → trigger → reduce(含 floor)→ project。输入已是 reconstruct 好的 `parts`,故本函数不认消息来源。
  */
-export async function compact(parts: PartMessage[], ctx: CompactContext): Promise<CompactOutcome> {
+export async function compact(
+  parts: PartMessage[],
+  ctx: CompactContext,
+  origin?: StepAddress,
+): Promise<CompactOutcome> {
   const { store, state, shrink, summarize, budget } = ctx;
 
   // 预热 replay 用的缓存(无 repo 时是 no-op;已 load 过则幂等)
@@ -189,7 +196,7 @@ export async function compact(parts: PartMessage[], ctx: CompactContext): Promis
     replayed,
     store,
     { shrink, summarize },
-    { budget, predictedTokens: predicted, origin: stepAddressOf(ctx) },
+    { budget, predictedTokens: predicted, origin },
   );
   // 防抖有效性:只喂落点尺寸,「前」值由 state 自取自己的 predictedTokens(= 上面的 predicted,同空间)。
   state.recordReduction(result.tokensAfter);
@@ -236,7 +243,7 @@ export interface ReduceOptions {
    * 换微小收益 + 留死指针桩)。测试传 `0` 关闸,可在小尺度上验证纯削减机制。
    */
   reduceMinTokens?: number;
-  /** 本步写入位置戳(盖到本轮 mint 的每条 part / summary 快照上);无 → 不盖(隔离路径 / 无 assistantId)。 */
+  /** 本步写入位置戳(盖到本轮 mint 的每条 part / summary 快照上);无 → 不盖(如直接调 reduce 的单测)。 */
   origin?: StepAddress;
 }
 
@@ -289,15 +296,21 @@ export async function reduceToBudget(
 
   if (tokens <= budget.trigger) return { parts, tokensAfter: tokens, overflowed: false };
 
-  // ── Phase 3 — REDUCE 最老优先直到 ≤ stop ──────────────────────
+  // ── Phase 3 — REDUCE：近窗保护 + 击穿阶梯 ──────────────────────
+  // 阶梯(每级仅在上一级后仍 > trigger 才升级):
+  //   ① 削**近窗之外**的老 tool(最老优先,削到 ≤ stop)—— 近窗是硬保护区,这一级不碰。
+  //   ② FLOOR:summarize **近窗之外**的老前缀(pickSummaryAnchor 收 `recentBoundaryIdx`,锚一律落在近窗外)。
+  //   ③ BREAKTHROUGH-shrink:①②都用尽仍 > trigger,才**击穿近窗**,连近期 tool 也削。
+  //   ④ BREAKTHROUGH-floor:③仍压不下(近窗 tool 无 compactor / 已削尽),才**击穿近窗做 summarize** —— fold
+  //      是唯一地板的最后一搏(传 `parts.length`,无保护)。到此仍超才 overflow。
+  // 近窗按 **step** 定(COMPACTION_PROTECT_RECENT_STEPS,默认 5):step = 一条 assistant 消息(= 一次模型生成)。
+  // 无论某步产出多大,最近 N 步都不会在①②被"顺手"削掉、也不会被摘要折走 —— 刚读的东西(如 view_skill 正文)读完
+  // 的下一步不会被压、不必立刻重读。①②都尊重同一条近窗边界,只有 ③④ 击穿它。②的实际裸尾窗 =
+  // max(token 窗口 ~stop, step 窗口最近 N 步):谁大留谁。
   const reduced = new Set<string>(); // 本轮已削减的 addressKey(防 content 重复)
-  // 有 floor(summarize)时,已 shrink 的 part 留给 summary 折叠;没有(隔离路径 / 无 summarizer)时,必须能把该
-  // part **升级**成 drop,否则一个仍超预算的上下文会在还有可削空间时死于 overflow。
-  const canSummarize = deps.summarize !== undefined;
 
-  // 把一个 Reduction 套到 parts[i]:落库、换入削减后 part、记账,返回 token 增量(削减为负)。主循环与下方
-  // preflight 兜底(升级 drop)共用,避免 drop-apply 两处重复。`parts` 是闭包变量 —— floor 重赋数组后,兜底
-  // 里的调用自动作用于折叠后的新数组。
+  // 把一个 Reduction 套到 parts[i]:落库、换入削减后 part、记账,返回 token 增量(削减为负)。
+  // `parts` 是闭包变量 —— FLOOR 重赋数组后,后续 sweep 自动作用于折叠后的新数组。
   const applyReduction = async (i: number, key: string, r: Reduction): Promise<number> => {
     await store.put(key, stampPart(r.snapshot, opts.origin));
     const rt = r.snapshot.kind === "part" ? (r.snapshot as PartSnapshot).reducedTokens : parts[i].tokens;
@@ -307,62 +320,95 @@ export async function reduceToBudget(
     return delta;
   };
 
-  for (let i = 0; i < parts.length && tokens > budget.stop; i++) {
-    const pm = parts[i];
-    if (!isReducible(pm, minReduceTokens)) continue;
-    const key = addressKey(pm.address);
-    if (reduced.has(key)) continue;
+  // 近窗边界 —— 按 **step** 定,不按 token:step = 一条 assistant 消息(= 一次模型生成)。保护最近 N 步的所有 part。
+  // parts 按 (msgIdx, partIdx) 升序(flatten),故这 N 步的 part 是一段尾缀 → 边界是一个下标。
+  const asstMsgIdxs = [
+    ...new Set(parts.filter((p) => p.role === "assistant" && p.msgIdx !== undefined).map((p) => p.msgIdx as number)),
+  ].sort((a, b) => a - b);
+  // 从"倒数第 N 条 assistant 消息"(含)起受保护;不足 N 步 → 全部受保护;无 assistant 消息 → 无保护。
+  const protectFromMsgIdx =
+    asstMsgIdxs.length === 0
+      ? Number.POSITIVE_INFINITY
+      : asstMsgIdxs[Math.max(0, asstMsgIdxs.length - COMPACTION_PROTECT_RECENT_STEPS)];
+  let recentBoundaryIdx = parts.findIndex((p) => p.msgIdx !== undefined && (p.msgIdx as number) >= protectFromMsgIdx);
+  if (recentBoundaryIdx < 0) recentBoundaryIdx = parts.length; // 无 assistant 消息 / 无 msgIdx → 不保护
 
-    const existing = store.get(key);
-    // 终态:已是 drop 指针 —— 没什么可再削。
-    if (existing?.kind === "part" && existing.method === "drop") continue;
-
-    // shrink 命中工具预处理好的削减态(trim / llm,或工具显式 drop —— 见 kind);miss(无 compactor / 太小 /
-    // 工具返回 skip)→ null → **SKIP**:不动这个 part。**不再框架兜底 drop** —— fold(summary)是唯一地板,
-    // 会连它一起收(见文件尾 FLOOR)。drop 只来自工具 compact() 的显式 `kind:"drop"`,不由压缩层擅自决定。
-    let result: Reduction | null = null;
-    if (existing === undefined) {
-      result = await deps.shrink(pm);
-    } else if (canSummarize) {
-      continue; // 已 shrink 过、有 floor:留给 summary 折叠,不重复
+  // 一趟最老优先削减,i ∈ [0, maxExclusive),削到 ≤ stop。miss(无 compactor / 太小 / 工具 skip)→ SKIP,不动。
+  // 已 shrink 过 → 留给 floor(summary),不重复。drop 只来自工具显式声明,压缩层不擅自 drop。
+  // `stepAligned`:达标(≤ stop)后**不在一次生成中途 break** —— 跑完当前 `msgIdx` 组(一条 assistant 消息 = 一次生成,含并行 tool)再停,不把一次生成压掉一半。
+  // 溢出 ≤ 一个 step。无 msgIdx 的 part(合成头 / 隔离路径)各自成界,退化为part 粒度。
+  // BREAKTHROUGH 传 false:最后手段要**最小**削减、击穿多少算多少,不为凑 step 边界多压近窗一整步。
+  const sweep = async (maxExclusive: number, stepAligned: boolean): Promise<void> => {
+    for (let i = 0; i < parts.length && i < maxExclusive; i++) {
+      const cur = parts[i].msgIdx;
+      const atStepBoundary = cur === undefined || cur !== parts[i - 1]?.msgIdx;
+      if (tokens <= budget.stop && (!stepAligned || atStepBoundary)) break;
+      const pm = parts[i];
+      if (!isReducible(pm, minReduceTokens)) continue;
+      const key = addressKey(pm.address);
+      if (reduced.has(key)) continue;
+      const existing = store.get(key);
+      if (existing?.kind === "part" && existing.method === "drop") continue; // 终态:已 drop
+      if (existing !== undefined) continue; // 已 shrink(非 drop)→ 留给 floor 折,不重压
+      const result = await deps.shrink(pm);
+      if (result === null) continue; // shrink SKIP(无 compactor / 工具 skip)
+      tokens += await applyReduction(i, key, result);
     }
-    if (result === null) continue; // SKIP
+  };
 
-    tokens += await applyReduction(i, key, result); // 从真实起点减去这个 part 的削减量(O(1);tokens 保持真实空间)
+  // ── FLOOR(summarize)—— 把老前缀折进推进式 summary(同步 LLM)。唯一地板,恒可用。
+  // `protectFromIdx` 控制能折到哪:常规级传 `recentBoundaryIdx`(锚落在近窗外,不碰最近 N 步);击穿级传 `parts.length`
+  // (无保护,连近窗也能折 —— 唯一地板的最后一搏)。返回是否真的折了。
+  // **每个 compact() 调用最多 summarize 一次**(推进式:仍超则下个 checkpoint 折更大前缀,摊薄 LLM 成本)——
+  // 故 ② 折了 ④ 就不再折(见调用处的 `!summarized` 闸)。
+  const floorSummarize = async (protectFromIdx: number): Promise<boolean> => {
+    if (!(tokens > budget.trigger)) return false;
+    const anchorIdx = pickSummaryAnchor(parts, budget.stop, protectFromIdx);
+    if (anchorIdx < 0) return false;
+    const covered = parts.slice(0, anchorIdx + 1);
+    const collapsedTokens = tokensOf(covered);
+    const { content, reducedTokens } = await deps.summarize(covered);
+    // 仅当 summary 确实**更小**才落库 + 套用。前缀若已被 drop 成一堆小指针,mint 出的 summary 可能反而更大 ——
+    // 那样套用会让 `tokens` 上涨,还把一个更差的形态持久化进 store(下个 replay 又套一遍)。宁可不 summary。
+    if (reducedTokens >= collapsedTokens) return false;
+    const prev = store.latestSummary() ?? null;
+    const coverage = addressKey(parts[anchorIdx].address);
+    await store.put(summaryKey(coverage), {
+      kind: "summary",
+      content,
+      coverage,
+      prevKey: prev ? summaryKey(prev.coverage) : null,
+      seq: (prev?.seq ?? -1) + 1,
+      reducedTokens,
+      ...(opts.origin ? { origin: opts.origin } : {}),
+    });
+    // 从 `tokens` 减去 floor 这一步的削减量(被折叠前缀 char 和 − summary 尺寸),保持真实空间。
+    parts = [makeSummaryPart(content, reducedTokens), ...parts.slice(anchorIdx + 1)];
+    tokens -= collapsedTokens - reducedTokens;
+    return true;
+  };
+
+  // ① 削近窗之外的老 tool(step 对齐:达标后跑完当前生成再停,不劈开一次生成)。
+  await sweep(recentBoundaryIdx, true);
+
+  // ② FLOOR:summarize 近窗**之外**的老前缀(锚受 `recentBoundaryIdx` 约束,不折最近 N 步)。
+  const summarized = await floorSummarize(recentBoundaryIdx);
+
+  // ③ BREAKTHROUGH —— ①② 都用尽仍 > trigger,才击穿近窗。先**击穿 shrink**:对全部剩余 part 再削一趟
+  //    (part 粒度、非 step 对齐 —— 削到刚好不 overflow 即止,不为凑 step 边界多压近窗一整步)。
+  if (tokens > budget.trigger) {
+    await sweep(parts.length, false);
   }
 
-  // ── FLOOR —— 逐 part 削减还不够:把最老的前缀 summarize 进推进式 summary(同步 LLM,每步都可用)。
-  // 无 summarizer(隔离路径)则跳过 → 削尽仍超即 overflowed。
-  // 每次调用只 summarize 一次 —— 若仍超,下个 checkpoint summarize 更大前缀(这里不循环)。
-  if (tokens > budget.trigger && deps.summarize) {
-    const anchorIdx = pickSummaryAnchor(parts, budget.stop);
-    if (anchorIdx >= 0) {
-      const covered = parts.slice(0, anchorIdx + 1);
-      const collapsedTokens = tokensOf(covered);
-      const { content, reducedTokens } = await deps.summarize(covered);
-      // 仅当 summary 确实**更小**才落库 + 套用。前缀若已被 drop 成一堆小指针,mint 出的 summary 可能反而更大 ——
-      // 那样套用会让 `tokens` 上涨,还把一个更差的形态持久化进 store(下个 replay 又套一遍)。宁可不 summary。
-      if (reducedTokens < collapsedTokens) {
-        const prev = store.latestSummary() ?? null;
-        const coverage = addressKey(parts[anchorIdx].address);
-        await store.put(summaryKey(coverage), {
-          kind: "summary",
-          content,
-          coverage,
-          prevKey: prev ? summaryKey(prev.coverage) : null,
-          seq: (prev?.seq ?? -1) + 1,
-          reducedTokens,
-          ...(opts.origin ? { origin: opts.origin } : {}),
-        });
-        // 与循环一致:从 `tokens` 减去 floor 这一步的削减量(被折叠前缀 char 和 − summary 尺寸),保持真实空间。
-        parts = [makeSummaryPart(content, reducedTokens), ...parts.slice(anchorIdx + 1)];
-        tokens -= collapsedTokens - reducedTokens;
-      }
-    }
+  // ④ BREAKTHROUGH FLOOR —— 击穿 shrink 仍压不下(近窗 tool 无 compactor / 已削尽),才**击穿近窗做 summarize**:
+  //    fold 作为唯一地板的最后一搏,传 `parts.length`(无保护),连最近 N 步也可折。仅当 ② 本次**没折过**才做 ——
+  //    守住"每 compact() 最多 summarize 一次";② 折过就把击穿留给下个 checkpoint。到此仍超才 overflow。
+  if (tokens > budget.trigger && !summarized) {
+    await floorSummarize(parts.length);
   }
 
-  // 无框架兜底 drop —— fold 是唯一地板(见上)。fold 都压不下(无 summarizer / 无稳定锚 / summary 不更小)才 overflowed,
-  // 由调用方抛 ContextLengthError 交 error-recovery。收到 trigger(危险线)以下即接受,即使没到 stop(hysteresis 死区)。
+  // 无框架兜底 drop —— fold 是唯一地板(见上)。到这里仍超(近窗也削过了 / 无 summarizer / 无稳定锚 / summary 不更小)
+  // 才 overflowed,由调用方抛 ContextLengthError 交 error-recovery。trigger(危险线)以下即接受(hysteresis 死区)。
   return { parts, tokensAfter: tokens, overflowed: tokens > budget.trigger };
 }
 
@@ -375,8 +421,14 @@ export async function reduceToBudget(
  *  —— 故 content anchor 仅当其 key 在 `parts` 中只出现一次才接受;否则 findIndex 可能匹配到更早的孪生、折叠**错的**前缀(重复/丢失裸上下文)。
  * `ephemeral` key 跨重建不可匹配。宁可再往回走,也不 mint 一个歧义边界。
  * 当一切都塞进 `keepTokens`、或 summarize 区里没有唯一寻址的稳定 part 时返回 -1(安全:本轮不 summary → 调用方升级)。
+ *
+ * **近窗保护(与 sweep 同一条边界)**:`protectFromIdx` = reduceToBudget 的 `recentBoundaryIdx`(最近 N 步的起点)。
+ * FLOOR 不是击穿手段 —— 它必须尊重 sweep 刚保护的近窗,锚一律 `< protectFromIdx`,绝不把最近 N 步折进摘要。于是
+ * 实际保留的裸尾窗 = max(token 窗口 `keepTokens`, step 窗口最近 N 步):谁大留谁。当近窗自身就 > keepTokens 时,
+ * token 边界会落进近窗内 —— clamp 到 `protectFromIdx-1`,FLOOR 只折近窗**之外**的老前缀,剩下的超额交给
+ * BREAKTHROUGH(它才是唯一击穿近窗的一级)。`protectFromIdx === parts.length`(无保护)时退化为纯 token 行为。
  */
-function pickSummaryAnchor(parts: readonly PartMessage[], keepTokens: number): number {
+function pickSummaryAnchor(parts: readonly PartMessage[], keepTokens: number, protectFromIdx: number): number {
   let acc = 0;
   let tokBoundary = -1;
   for (let i = parts.length - 1; i >= 0; i--) {
@@ -387,6 +439,10 @@ function pickSummaryAnchor(parts: readonly PartMessage[], keepTokens: number): n
     }
   }
   if (tokBoundary < 0) return -1;
+  // 近窗保护:锚不得进入 [protectFromIdx, end)。搜索起点回吸到近窗之外,谁的裸窗更大留谁
+  // (token 窗口更老 → startIdx=tokBoundary;近窗更大 → startIdx=protectFromIdx-1,只折近窗之外)。
+  const startIdx = Math.min(tokBoundary, protectFromIdx - 1);
+  if (startIdx < 0) return -1; // 近窗吃满整个上下文 → 本轮不 summary,交 BREAKTHROUGH
   // 每个 addressKey 首次出现的下标。`applySummary` 用 findIndex(首个匹配)解析 `coverage`,故 content anchor
   // 安全的充要条件是它**就是**其 key 的首次出现 —— 更早的孪生会抢走匹配(折叠错前缀);更晚的孪生落在保留尾部里
   // 无害(findIndex 到不了它)。所以这是精确判定,不只是「全局唯一」。
@@ -395,10 +451,26 @@ function pickSummaryAnchor(parts: readonly PartMessage[], keepTokens: number): n
     const k = addressKey(parts[i].address);
     if (!firstIndexOfKey.has(k)) firstIndexOfKey.set(k, i);
   }
-  for (let i = tokBoundary; i >= 0; i--) {
+  // 稳定寻址判定:tool 全局唯一(toolCallId);content 仅当它**就是**其 key 的首次出现(见上);ephemeral 从不合格。
+  const isStable = (i: number): boolean => {
     const address = parts[i].address;
-    if (address.by === "tool") return i; // 按 toolCallId 全局唯一
-    if (address.by === "content" && firstIndexOfKey.get(addressKey(address)) === i) return i; // 首次出现
+    if (address.by === "tool") return true;
+    return address.by === "content" && firstIndexOfKey.get(addressKey(address)) === i;
+  };
+  for (let i = startIdx; i >= 0; i--) {
+    if (!isStable(i)) continue;
+    // STEP 对齐:候选锚 i 落在某次生成(msgIdx=M)里,而 M 还有更新的 part 在裸侧 → 折 [0..i] 会把这次生成劈成两半
+    // (摘要漏讲其中一部分,如并行三 search 只讲两个)。把锚**前移**到 M 组内最后一个稳定 part,让整次生成一起进摘要。
+    // fold 是合并语义,劈开有害;sweep 是原地缩小、半压无害,故只 fold 侧对齐(见 reduceToBudget 的 sweep 注释)。
+    // 前移量 ≤ 一个 step。合成 summary 头无 msgIdx → 不属于任何生成,原样返回 i。前移**不得跨进近窗**(protectFromIdx):
+    // 该边界是一次生成的起点,i 的组本就整段落在其左,`j < protectFromIdx` 只是显式护栏。
+    const m = parts[i].msgIdx;
+    if (m === undefined) return i;
+    let anchor = i;
+    for (let j = i + 1; j < parts.length && j < protectFromIdx && parts[j].msgIdx === m; j++) {
+      if (isStable(j)) anchor = j;
+    }
+    return anchor;
   }
   return -1;
 }

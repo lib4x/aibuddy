@@ -15,9 +15,9 @@ import { z } from "zod";
 import { TOOL_NAME_TOOL_SEARCH } from "@zapvol/common";
 
 import type { DiscoverableToolEntry } from "../tool-discovery";
+import { defineTool } from "./define-tool";
 import { compacted } from "./tool-compact-helpers";
 import type { ServerToolConfig, ToolBuildDeps } from "./types";
-import { defineTool } from "./define-tool";
 
 // ── Input / Output schemas ──────────────────────────────────────
 

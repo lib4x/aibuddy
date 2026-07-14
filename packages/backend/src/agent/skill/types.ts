@@ -82,7 +82,6 @@ export type SkillAuditEventType =
   | "skill_loaded"
   | "skill_load_failed"
   | "skill_loop_aborted"
-  | "skills_disabled"
   | "skill_gate_filtered"
   /**
    * 用户 `/skill-name` 协议下发 —— 已校验但 SKILL.md 尚未加载,等模型走 view_skill 拿。

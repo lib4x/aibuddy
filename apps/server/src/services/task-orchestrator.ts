@@ -21,6 +21,7 @@ import {
   TOOL_NAME_TEAM,
   type AppMessage,
   type AppUIMessage,
+  type PlanningMode,
   type ReasoningEffort,
   type ReceivedMessageInput,
   type TaskApprovalMode,
@@ -198,11 +199,20 @@ export function createTaskOrchestrator(db: Database, jobQueue: JobQueue) {
     modelProvider?: string,
     approvalMode?: TaskApprovalMode | null,
     reasoning?: ReasoningEffort | null,
+    planningMode?: PlanningMode | null,
   ) {
     const userTier = await creditService.getUserTier(userId);
 
     const [agentConfig, subagentDefs] = await Promise.all([
-      agentRuntimeService.buildRuntimeConfig(userId, userTier, modelSlug, modelProvider, approvalMode, reasoning),
+      agentRuntimeService.buildRuntimeConfig(
+        userId,
+        userTier,
+        modelSlug,
+        modelProvider,
+        approvalMode,
+        reasoning,
+        planningMode,
+      ),
       agentRuntimeService.buildSubagentDefs(userId, userTier),
       sandbox.ensureReady(),
     ]);
@@ -307,12 +317,12 @@ export function createTaskOrchestrator(db: Database, jobQueue: JobQueue) {
     // next turn's preflight. It NEVER writes task_message — no persist. Failure is logged, never fatal.
     if (compactionDeps) {
       await finalizeTurnCompaction({
-        deps: compactionDeps,
-        repos: compactionRepos,
         ctx: {
           assistantId: aiMessage.id,
           finalUsage: stepUsages.at(-1)?.usage, // 跨 turn 真实锚(消息已落库)
         },
+        deps: compactionDeps,
+        repos: compactionRepos,
       }).catch((err) => log.error("compaction.finalize_turn_failed", { taskId, err }));
     }
 
@@ -432,6 +442,9 @@ export function createTaskOrchestrator(db: Database, jobQueue: JobQueue) {
       // rationale as the model: the tool loadout is part of the cached prompt
       // prefix, so it must not change across a task's turns.
       const approvalMode = taskData.approvalMode ?? undefined;
+      // Planning mode is task-bound too (captured at create, immutable) — same cache-prefix
+      // rationale as model / approval: which planning tool is injected can't change mid-task.
+      const planningMode = taskData.planningMode ?? undefined;
       // 思考模式是 per-message(不像 model / approval 需 task-bound):从本轮用户消息的
       // metadata.reasoning 读取。tool-result 回传或缺失 → undefined → buildRuntimeConfig 默认 "none"。
       const rawReasoning = "message" in body ? body.message.metadata?.reasoning : undefined;
@@ -469,6 +482,7 @@ export function createTaskOrchestrator(db: Database, jobQueue: JobQueue) {
             modelProvider,
             approvalMode,
             reasoning,
+            planningMode,
           );
 
           // Memory service (persistent, cross-session; per-user, fs-backed store owned

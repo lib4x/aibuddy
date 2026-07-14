@@ -1,7 +1,19 @@
 import { useMemo, useRef, useState } from "react";
 import { experimental_useObject as useObject } from "@ai-sdk/react";
 import { useQueryClient } from "@tanstack/react-query";
-import { Bot, ChevronRight, Layers, Loader2, RefreshCw, Scale, Square, ToolCase, UserPen, type LucideIcon } from "lucide-react";
+import {
+  Bot,
+  ChevronRight,
+  Layers,
+  Loader2,
+  RefreshCw,
+  Scale,
+  Square,
+  ToolCase,
+  UserPen,
+  Wrench,
+  type LucideIcon,
+} from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import { compactionEvalSchema, type CompactionEval } from "@zapvol/common";
@@ -10,7 +22,7 @@ import { cn } from "@/lib/utils";
 import { ScrollAreaShadow } from "@/components/ui/scroll-area-shadow";
 import { getAuthToken } from "@/api/auth-token";
 import type {
-  AdminCompactionRound,
+  AdminCompactionPass,
   AdminContextInspection,
   AdminContextPart,
   AdminContextPartState,
@@ -30,7 +42,7 @@ const STATE_STYLE: Record<AdminContextPartState, string> = {
   folded: "text-emerald-600 dark:text-emerald-400 bg-emerald-500/10",
 };
 
-// Solid dot/bar color per state — shared by the tool-tab chips, round nav, and the aside bars.
+// Solid dot/bar color per state — shared by the tool-tab chips, pass nav, and the aside bars.
 const STATE_DOT: Record<AdminContextPartState, string> = {
   kept: "bg-sky-500",
   trimmed: "bg-amber-500",
@@ -48,12 +60,13 @@ function StateChip({ state }: { state: AdminContextPartState }) {
   );
 }
 
-/** "changed on the currently selected round" marker — the core per-round signal. */
-function ThisRoundBadge() {
+/** "active/compacted as of the selected pass" marker — cumulative: shown on every reduction applied
+ *  through the selected pass (an earlier pass's reductions keep it while viewing a later pass). */
+function ActivePassBadge() {
   const { t } = useTranslation("admin");
   return (
     <span className="text-primary bg-primary/15 rounded px-1.5 py-0.5 text-[10px] font-semibold tracking-wide uppercase">
-      {t("tasks.detail.context.thisRound")}
+      {t("tasks.detail.context.activeThroughPass")}
     </span>
   );
 }
@@ -77,18 +90,18 @@ const sumByState = (
   field: "rawTokens" | "compactedTokens",
 ): number => parts.reduce((a, p) => a + (p.state === state ? p[field] : 0), 0);
 
-// ── round navigator ─────────────────────────────────────────────────────────────
+// ── pass navigator ─────────────────────────────────────────────────────────────
 
-/** The progression spine: one chip per compaction round (a step where compaction fired). Picking a
- *  round replays reductions ≤ it and highlights the ones that landed AT it — so stepping through the
- *  chips shows what each successive compaction changed. Clicking the active round again → latest full
- *  state (no highlight). */
-function RoundNav({
-  rounds,
+/** The progression spine: one chip per compaction pass (a step where compaction fired). Picking a
+ *  pass replays reductions ≤ it and highlights ALL of them (cumulative) — so an earlier pass's
+ *  reductions stay lit while viewing a later pass (pass 2 = pass 1 + pass 2). Stepping forward
+ *  accretes highlight. Clicking the active pass again → latest full state (no highlight). */
+function PassNav({
+  passes,
   atStep,
   onSelect,
 }: {
-  rounds: AdminCompactionRound[];
+  passes: AdminCompactionPass[];
   atStep: number | null;
   onSelect: (step: number | undefined) => void;
 }) {
@@ -97,9 +110,9 @@ function RoundNav({
     <div
       className="flex min-w-0 flex-1 gap-1.5 overflow-x-auto pb-1"
       role="group"
-      aria-label={t("tasks.detail.context.roundsHint")}
+      aria-label={t("tasks.detail.context.passesHint")}
     >
-      {rounds.map((r) => {
+      {passes.map((r) => {
         const on = atStep === r.step;
         return (
           <button
@@ -110,15 +123,13 @@ function RoundNav({
             className={cn(
               // Active = a single crisp primary border + faint tint + subtle shadow. No ring on top of
               // the border — a border and a ring in the same hue stack into a fuzzy double edge.
-              "shrink-0 rounded-lg border px-2.5 py-1.5 text-left transition-all",
-              on
-                ? "border-primary bg-primary/5 shadow-sm"
-                : "border-border hover:border-muted-foreground/40",
+              "shrink-0 cursor-pointer rounded-lg border px-2.5 py-1.5 text-left transition-all",
+              on ? "border-primary bg-primary/5 shadow-sm" : "border-border hover:border-muted-foreground/40",
             )}
           >
             <div className="flex items-center gap-2">
               <span className={cn("text-[11px] font-semibold tracking-wide uppercase", on && "text-primary")}>
-                {t("tasks.detail.context.round", { n: r.index })}
+                {t("tasks.detail.context.pass", { n: r.index })}
               </span>
               <span className="flex items-center gap-1.5">
                 {r.foldedGen != null && <FateDot state="folded" label={`gen ${r.foldedGen + 1}`} />}
@@ -224,8 +235,8 @@ function DiffBody({ part, fill }: { part: AdminContextPart; fill?: boolean }) {
 
 /** One part. Group collapsed → a one-line peek (label · state · firstLine preview · tokens); group open →
  *  the full content (diff panes / raw pre, height-capped). No per-part toggle — the role group is the
- *  collapse unit; `open` is the group's state. A part changed on the selected round gets a subtle wash +
- *  a "this round" badge so the round's edits stand out in place. */
+ *  collapse unit; `open` is the group's state. A part active as of the selected pass gets a subtle wash +
+ *  a badge so the pass's edits stand out in place. */
 function PartRow({ part, open }: { part: AdminContextPart; open: boolean }) {
   const changed = part.state !== "kept";
   // Peek preview only for content still in context. A dropped part's rawText is the ORIGINAL (now a
@@ -235,13 +246,13 @@ function PartRow({ part, open }: { part: AdminContextPart; open: boolean }) {
     <div
       className={cn(
         "border-border/60 border-b px-3 py-2 pl-8 last:border-b-0",
-        part.changedThisRound && "bg-primary/[0.04]",
+        part.activeThroughPass && "bg-primary/[0.04]",
       )}
     >
       <div className={cn("flex items-center gap-2", open && "mb-1.5")}>
         <span className="text-muted-foreground shrink-0 text-xs">{partLabel(part)}</span>
         <StateChip state={part.state} />
-        {part.changedThisRound && <ThisRoundBadge />}
+        {part.activeThroughPass && <ActivePassBadge />}
         {showPreview && (
           <span className="text-muted-foreground/70 min-w-0 flex-1 truncate text-xs">{firstLine(part.rawText)}</span>
         )}
@@ -339,8 +350,13 @@ function CompactionEvalBlock({
   }
 
   const lost = data?.lostItems?.filter((it): it is string => Boolean(it)) ?? [];
+  // Prompt-attributable defects + their fixes — only summary folds populate this (a fold is produced by a
+  // tunable prompt); per-part evals leave it empty. Guard against streamed-partial holes.
+  const promptFindings = (data?.promptFindings ?? []).filter((f) => Boolean(f?.problem));
   return (
-    <div className={cn("rounded-md border p-2.5", data?.verdict ? VERDICT_STYLE[data.verdict].border : "border-border")}>
+    <div
+      className={cn("rounded-md border p-2.5", data?.verdict ? VERDICT_STYLE[data.verdict].border : "border-border")}
+    >
       <div className="flex items-center gap-2">
         {data?.verdict ? (
           <span
@@ -398,6 +414,27 @@ function CompactionEvalBlock({
           </ul>
         </div>
       )}
+      {promptFindings.length > 0 && (
+        <div className="border-primary/15 mt-2 border-t pt-2">
+          <p className="text-primary/80 text-2xs mb-1 flex items-center gap-1 font-medium tracking-wider uppercase">
+            <Wrench className="size-3" />
+            {t("tasks.detail.context.evalPromptFindings")}
+          </p>
+          <ul className="space-y-1.5">
+            {promptFindings.map((f, i) => (
+              <li key={i} className="border-border/60 bg-background/40 rounded border p-1.5 leading-snug">
+                <p className="text-foreground/80 text-2xs">{f?.problem}</p>
+                {f?.suggestion && (
+                  <p className="text-foreground/70 text-2xs mt-1">
+                    <span className="text-primary font-medium">{t("tasks.detail.context.evalPromptFix")} </span>
+                    {f.suggestion}
+                  </p>
+                )}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
     </div>
   );
 }
@@ -405,7 +442,7 @@ function CompactionEvalBlock({
 /** The assistant's whole response to a turn, as ONE tab strip: one chip per part — text, reasoning, and
  *  every tool call — in chronological order (tab order = time order, so nothing is re-sequenced). Each
  *  chip carries its label (tool name, or `text` / `reasoning`) + state color + raw→compacted delta; the
- *  active tab shows that part's diff. Opens on the first part changed this round. */
+ *  active tab shows that part's diff. Opens on the first part active as of the selected pass. */
 function PartTabs({
   parts,
   defaultOpen,
@@ -419,8 +456,8 @@ function PartTabs({
 }) {
   const { t } = useTranslation("admin");
   const [open, setOpen] = useState(defaultOpen);
-  const firstNew = parts.findIndex((p) => p.part.changedThisRound);
-  // Land on the part this round changed (if any) so the highlight is what you see on open.
+  const firstNew = parts.findIndex((p) => p.part.activeThroughPass);
+  // Land on the part the selected pass changed (if any) so the highlight is what you see on open.
   const [active, setActive] = useState(firstNew >= 0 ? firstNew : 0);
   const cur = parts[Math.min(active, parts.length - 1)].part;
   const sumRaw = parts.reduce((a, p) => a + p.part.rawTokens, 0);
@@ -446,7 +483,7 @@ function PartTabs({
           {t("tasks.detail.context.role.assistant")}
           {parts.length > 1 && ` · ${parts.length}`}
         </span>
-        {firstNew >= 0 && <ThisRoundBadge />}
+        {firstNew >= 0 && <ActivePassBadge />}
         <span className="text-muted-foreground/60 ml-auto font-mono text-xs tabular-nums">
           {formatTokens(sumRaw)} → {formatTokens(sumComp)}
         </span>
@@ -478,20 +515,18 @@ function PartTabs({
                   // signal. "Active" (which tab is shown) is a CONSTANT indicator, independent of state:
                   // a SOLID primary inset ring + lift + shadow + full opacity — the accent hue reads
                   // clearly over any state tint (a neutral ring either vanishes or looks harsh), uniform
-                  // across every tab; inactive tabs dim back. "Changed this round" (when not active) is a
+                  // across every tab; inactive tabs dim back. "Active through this pass" (when not active) is a
                   // FAINT primary inset ring — same hue, clearly weaker, so active stays dominant. Rings
                   // are 1px + inset so they never bleed into the gap and glue tabs.
                   "relative flex shrink-0 flex-col items-start gap-0.5 rounded-md px-2.5 py-1.5 text-left transition-all",
                   STATE_STYLE[pt.state],
-                  on
-                    ? "ring-primary shadow-sm ring-1 ring-inset -translate-y-px"
-                    : "opacity-60 hover:opacity-100",
-                  pt.changedThisRound && !on && "ring-primary/40 opacity-100 ring-1 ring-inset",
+                  on ? "ring-primary -translate-y-px shadow-sm ring-1 ring-inset" : "opacity-60 hover:opacity-100",
+                  pt.activeThroughPass && !on && "ring-primary/40 opacity-100 ring-1 ring-inset",
                 )}
               >
                 <span className="flex items-center gap-1 text-xs font-medium">
                   {pt.toolName ?? pt.type}
-                  {pt.changedThisRound && <span className="bg-primary size-1.5 rounded-full" />}
+                  {pt.activeThroughPass && <span className="bg-primary size-1.5 rounded-full" />}
                 </span>
                 <span className="font-mono text-[11px] tabular-nums opacity-70">
                   {ch
@@ -590,12 +625,12 @@ function groupIntoTurns(parts: AdminContextPart[]): Turn[] {
 }
 
 /** A role group (user / assistant / tool) — the collapse unit. Defaults collapsed (parts show as one-line
- *  peeks); a group with a this-round change defaults open so the round's edits surface without a click. */
+ *  peeks); a group active as of the selected pass defaults open so the pass's edits surface without a click. */
 function MessageGroup({ group, defaultOpen }: { group: Group; defaultOpen: boolean }) {
   const { t } = useTranslation("admin");
   const [open, setOpen] = useState(defaultOpen);
   const total = group.parts.reduce((a, p) => a + p.part.compactedTokens, 0);
-  const hasNew = group.parts.some((p) => p.part.changedThisRound);
+  const hasNew = group.parts.some((p) => p.part.activeThroughPass);
   const RoleIcon = ROLE_ICON[group.role];
   return (
     <div className={cn("border-border bg-card overflow-hidden rounded-lg border border-l-2", ROLE_ACCENT[group.role])}>
@@ -617,7 +652,7 @@ function MessageGroup({ group, defaultOpen }: { group: Group; defaultOpen: boole
           <RoleIcon className="size-3" />
           {t(`tasks.detail.context.role.${group.role}`)}
         </span>
-        {hasNew && <ThisRoundBadge />}
+        {hasNew && <ActivePassBadge />}
         <span className="text-muted-foreground/60 ml-auto font-mono text-xs tabular-nums">{formatTokens(total)}</span>
       </button>
       {/* Parts are always listed — collapsed shows each as a one-line peek, open reveals full content. */}
@@ -632,16 +667,34 @@ function MessageGroup({ group, defaultOpen }: { group: Group; defaultOpen: boole
 
 // ── Task Context card (summarize / fold) ────────────────────────────────────────
 
+/** One folded source part in the Task Context card's source list — struck + dimmed (its content now
+ *  lives inside the summary above, not in context). */
+function FoldedSourceRow({ part }: { part: AdminContextPart }) {
+  return (
+    <div className="flex items-center gap-2 py-0.5 text-xs opacity-70">
+      <span className="text-muted-foreground/70 shrink-0 text-[11px]">{partLabel(part)}</span>
+      <span className="text-muted-foreground/60 min-w-0 flex-1 truncate line-through">{firstLine(part.rawText)}</span>
+      <span className="text-muted-foreground/50 shrink-0 font-mono text-[11px] tabular-nums">
+        {formatTokens(part.rawTokens)}
+      </span>
+    </div>
+  );
+}
+
 function TaskContextCard({
   gen,
   chain,
   foldedParts,
-  isNewThisRound,
+  activeThroughPass,
+  taskId,
+  evalCache,
 }: {
   gen: AdminContextSummaryGen;
   chain: AdminContextSummaryGen[];
   foldedParts: AdminContextPart[];
-  isNewThisRound: boolean;
+  activeThroughPass: boolean;
+  taskId: string;
+  evalCache: Map<string, CompactionEval>;
 }) {
   const { t } = useTranslation("admin");
   const [open, setOpen] = useState(true);
@@ -654,7 +707,7 @@ function TaskContextCard({
     <div
       className={cn(
         "overflow-hidden rounded-lg border border-emerald-500/40 bg-emerald-500/[0.06]",
-        isNewThisRound && "ring-primary/40 ring-2",
+        activeThroughPass && "ring-primary/40 ring-2",
       )}
     >
       <button
@@ -673,7 +726,7 @@ function TaskContextCard({
         <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[11px] text-emerald-600 dark:text-emerald-400">
           {t("tasks.detail.context.gen", { seq: gen.seq + 1 })}
         </span>
-        {isNewThisRound && <ThisRoundBadge />}
+        {activeThroughPass && <ActivePassBadge />}
         <span className="text-muted-foreground text-xs">
           {t("tasks.detail.context.folded", { count: foldedParts.length })}
         </span>
@@ -689,6 +742,12 @@ function TaskContextCard({
             {gen.content}
           </pre>
 
+          {/* Per-fold evaluation — judge the summary (right above) against the folded source parts. Keyed
+              by this generation so a re-fold resets it; a fetched verdict stays cached by the summary key. */}
+          <div className="border-t border-emerald-500/15 px-4 py-3">
+            <CompactionEvalBlock key={gen.key} taskId={taskId} partKey={gen.key} initial={gen.eval} cache={evalCache} />
+          </div>
+
           {foldedParts.length > 0 && (
             <div className="border-t border-emerald-500/15">
               <button
@@ -702,15 +761,7 @@ function TaskContextCard({
               {foldedOpen && (
                 <div className="flex flex-col gap-1 px-4 pb-3">
                   {foldedParts.map((p, i) => (
-                    <div key={i} className="flex items-center gap-2 py-0.5 text-xs opacity-70">
-                      <span className="text-muted-foreground/70 shrink-0 text-[11px]">{partLabel(p)}</span>
-                      <span className="text-muted-foreground/60 min-w-0 flex-1 truncate line-through">
-                        {firstLine(p.rawText)}
-                      </span>
-                      <span className="text-muted-foreground/50 shrink-0 font-mono text-[11px] tabular-nums">
-                        {formatTokens(p.rawTokens)}
-                      </span>
-                    </div>
+                    <FoldedSourceRow key={i} part={p} />
                   ))}
                 </div>
               )}
@@ -819,8 +870,8 @@ function Aside({ inspection }: { inspection: AdminContextInspection }) {
 
 export function ContextPanel({ id, enabled, poll }: { id: string; enabled: boolean; poll?: boolean }) {
   const { t } = useTranslation("admin");
-  // Selected compaction round, by its step ordinal. undefined = latest full state (all reductions, no
-  // highlight). The round nav sets / clears it directly — discrete clicks, no debounce.
+  // Selected compaction pass, by its step ordinal. undefined = latest full state (all reductions, no
+  // highlight). The pass nav sets / clears it directly — discrete clicks, no debounce.
   const [step, setStep] = useState<number | undefined>(undefined);
   // Per-part eval verdicts survive tab switches (useObject is component-local + the block remounts per
   // part). Task-scoped, GC'd when the panel unmounts.
@@ -829,10 +880,10 @@ export function ContextPanel({ id, enabled, poll }: { id: string; enabled: boole
   const { data, isLoading } = useAdminTaskContext(id, { enabled, poll, step });
 
   const inspection = data?.inspection ?? null;
-  const rounds = data?.rounds ?? [];
+  const passes = data?.passes ?? [];
   const atStep = data?.atStep ?? null;
-  // Remount groups on round change so `defaultOpen` (this-round auto-expand) re-evaluates.
-  const roundKey = atStep ?? "latest";
+  // Remount groups on pass change so `defaultOpen` (active-this-pass auto-expand) re-evaluates.
+  const passKey = atStep ?? "latest";
   const turns = useMemo(() => (inspection ? groupIntoTurns(inspection.parts) : []), [inspection]);
   const foldedParts = useMemo(
     () => (inspection ? inspection.parts.filter((p) => p.state === "folded") : []),
@@ -854,9 +905,9 @@ export function ContextPanel({ id, enabled, poll }: { id: string; enabled: boole
     return <p className="text-muted-foreground py-8 text-center text-sm">{t("tasks.detail.context.empty")}</p>;
   }
 
-  // The summary card is "new this round" when the selected round is the one that minted its generation.
-  const selectedRound = rounds.find((r) => r.step === atStep);
-  const summaryNewThisRound = selectedRound?.foldedGen != null && selectedRound.foldedGen === inspection.taskContext?.seq;
+  // Cumulative highlight: the Task Context card is active whenever a pass is selected (its folded
+  // summary is part of that pass's applied state); the latest/overview view leaves it un-highlighted.
+  const summaryActive = atStep != null && inspection.taskContext != null;
 
   return (
     <div className="space-y-4">
@@ -868,7 +919,7 @@ export function ContextPanel({ id, enabled, poll }: { id: string; enabled: boole
             {t("tasks.detail.context.trigger")} {formatTokens(data.budget.trigger)}
           </span>
         )}
-        {rounds.length > 0 && <RoundNav rounds={rounds} atStep={atStep} onSelect={setStep} />}
+        {passes.length > 0 && <PassNav passes={passes} atStep={atStep} onSelect={setStep} />}
       </div>
 
       <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_300px]">
@@ -878,26 +929,28 @@ export function ContextPanel({ id, enabled, poll }: { id: string; enabled: boole
               gen={inspection.taskContext}
               chain={inspection.summaryChain}
               foldedParts={foldedParts}
-              isNewThisRound={summaryNewThisRound}
+              activeThroughPass={summaryActive}
+              taskId={id}
+              evalCache={evalCache}
             />
           )}
           {/* One section per conversational turn: the user prompt, then the assistant's whole response
               as a single tab strip (text / reasoning / tools, in order). Divider between turns. */}
           {turns.map((turn, ti) => (
             <section
-              key={`${roundKey}:t${ti}`}
+              key={`${passKey}:t${ti}`}
               className={cn("flex flex-col gap-2.5", ti > 0 && "border-border/40 border-t pt-2.5")}
             >
               {turn.userParts.length > 0 && (
                 <MessageGroup
                   group={{ role: "user", parts: turn.userParts }}
-                  defaultOpen={turn.userParts.some((p) => p.part.changedThisRound)}
+                  defaultOpen={turn.userParts.some((p) => p.part.activeThroughPass)}
                 />
               )}
               {turn.responseParts.length > 0 && (
                 <PartTabs
                   parts={turn.responseParts}
-                  defaultOpen={turn.responseParts.some((p) => p.part.changedThisRound)}
+                  defaultOpen={turn.responseParts.some((p) => p.part.activeThroughPass)}
                   taskId={id}
                   evalCache={evalCache}
                 />

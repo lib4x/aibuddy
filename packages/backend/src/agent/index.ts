@@ -79,7 +79,7 @@ export { isContextLengthError, describeContextLength } from "./errors";
 
 // Sandbox
 
-// Memory — public surface is MemoryService only; MemoryStore + its backends stay
+// Memory — public surface is MemoryService only; MemoryStore + its backends createCompactionEngine
 // internal to the memory module (callers never touch storage details).
 export { createUserMemoryService, type MemoryService } from "./memory";
 export { MEMORY_PARTIAL, MEMORY_TOOL_INSTRUCTIONS } from "./memory";
@@ -98,7 +98,6 @@ export {
   findUnmetTools,
   trustLevelFor,
   wrapWithTrustBoundary,
-  areSkillsDisabled,
   createSkillActivations,
   emitSkillAuditEvent,
   buildSkillAuditEvent,

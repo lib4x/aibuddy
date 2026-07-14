@@ -7,7 +7,7 @@
  * preflight 都可无脑尝试 —— 命中即用(免 turn 中途的同步 LLM),miss(预处理未就绪 / 太小 / 无 compactor / 工具
  * 返回 skip)则返回 null,`reduceToBudget` 据此 **skip(不动它)** —— 不再兜底 drop,fold 是唯一地板。
  *
- * 削减原语(`createToolPartCompactor`)是 SoT,只算一次(在 `onToolExecutionEnd` 内);shrink 只读回。
+ * 削减原语(`createToolPartCompactor`,在 `tool/tool-compactor.ts`)是 SoT,只算一次(在 `onToolExecutionEnd` 内);shrink 只读回。
  *
  * ⚠ 命名分层(有意为之):**shrink**(本文件 / reducer 层)= "把一个 part 变小但保留它",与 `drop`/`summarize`
  * 并列;**compact**(工具层 hook)= "工具定义自己的输出怎么压"。shrink **复用**那份预处理,是"reducer 读工具层
@@ -17,7 +17,7 @@
 import { isToolUIPart } from "ai";
 
 import type { UIPart } from "./part-message";
-import type { ReduceDeps } from "./reducers";
+import type { ShrinkReducer } from "./reducers";
 import type { ToolPart } from "./tool/build-part";
 import type { ToolCompactor } from "./tool/tool-compactor";
 import { estimateTokens } from "./utils/messages";
@@ -26,7 +26,7 @@ import { estimateTokens } from "./utils/messages";
  * 搭 `ToolCompactor` 的 `shrink` reducer。当 part 不是静态 tool part、或没有预处理好的压缩态可读时返回 null
  * (→ `reduceToBudget` **skip**,不动它)。
  */
-export function createToolShrinker(toolCompactor: ToolCompactor): ReduceDeps["shrink"] {
+export function createToolShrinker(toolCompactor: ToolCompactor): ShrinkReducer {
   return async (pm) => {
     // 只有 tool part 能 shrink;否则 reduceToBudget skip
     if (pm.address.by !== "tool") return null;

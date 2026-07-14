@@ -30,9 +30,12 @@ export function compacted(r: {
 export const skipCompaction: ToolCompactedResult = { kind: "skip" };
 
 /**
- * 「这次输出可弃」—— 工具**显式**声明本次产物可被丢弃。压缩层换成索引卡(工具名 + 入参 gist + 产物尺寸 +
- * `view_tool_call(id)` 恢复指针)并 offload 裸 I/O。用于产物大、过后基本不再需要正文的工具。drop 只由工具主动选,
- * 预算紧张时由 reduce 最老优先套用(与 trim/llm 同路);压缩层从不擅自 drop 未声明的工具。
+ * 「这次产物用过即弃」—— 工具**显式**声明本次调用可被**真清理**。压缩层换成极简空壳(保 toolName / toolCallId 维持
+ * tool pair,input + output 内容全 elide),**不 offload、不给 `view_tool_call`**:裸 I/O 仍在 task_message 供
+ * admin/replay,但模型侧彻底消失、无从召回。用于用过即弃、无需找回的工具(如 reflect 的一次性反思)。drop 只由工具
+ * 主动选,预算紧张时由 reduce 最老优先套用(与 trim/llm 同路);压缩层从不擅自 drop 未声明的工具。
+ *
+ * 与 `compacted()`(trim/llm:缩成要点 + offload 可恢复)是互斥的两极——要保要点/可恢复用 `compacted`,要真丢用 `drop`。
  */
 export const dropCompaction: ToolCompactedResult = { kind: "drop" };
 

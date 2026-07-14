@@ -241,8 +241,10 @@ export function TokenTrendChart({
   // = measured `inputTokens` + increment and thus already includes system+tools overhead). The
   // plotted `input`/`billed` series are likewise full-prompt (measured inputTokens), so the lines
   // are `trigger` / `stop` as-is — adding overhead would raise them one overhead above where
-  // compaction actually fires. `stop` is the "target" (safety) line compaction pulls context back
-  // down to — the same emerald floor the budget panel marks.
+  // compaction actually fires. `trigger` is the high watermark (crossing it fires compaction); `stop`
+  // is the low watermark, the hysteresis floor compaction pulls context back down to — the same
+  // emerald line the budget panel marks. Labels for both come from the shared `tasks.detail.watermark`
+  // keys, so the gauge and this chart never drift.
   const maxInput = display.reduce((m, d) => Math.max(m, d.input ?? 0), 0);
   const compactionLine = budget ? budget.trigger : null;
   const targetLine = budget ? budget.stop : null;
@@ -290,7 +292,7 @@ export function TokenTrendChart({
                   strokeDasharray="4 4"
                   strokeWidth={1.5}
                   label={{
-                    value: t("tasks.detail.chart.targetLine"),
+                    value: t("tasks.detail.watermark.low"),
                     position: "insideBottomRight",
                     fontSize: 10,
                     fill: "var(--color-emerald-600)",
@@ -304,7 +306,7 @@ export function TokenTrendChart({
                   strokeDasharray="4 4"
                   strokeWidth={1.5}
                   label={{
-                    value: t("tasks.detail.chart.compactionLine"),
+                    value: t("tasks.detail.watermark.high"),
                     position: "insideTopRight",
                     fontSize: 10,
                     fill: "var(--color-usage-limit)",

@@ -174,6 +174,9 @@ export function registerAgentHandlers(
         // Approval mode is task-bound too (captured at create, immutable) — the
         // loadout filter resolves from the task, not per-message metadata.
         const approvalMode = taskDetail.approvalMode ?? undefined;
+        // Planning mode is task-bound too (captured at create, immutable) — which planning
+        // tool is injected resolves from the task, not per-message metadata.
+        const planningMode = taskDetail.planningMode ?? undefined;
         // 思考模式是 per-message(不像 model / approval 需 task-bound):从本轮用户消息的
         // metadata.reasoning 读取。缺失 / tool-result 回传 → undefined → 默认 "none"。
         const rawReasoning = "message" in body ? body.message.metadata?.reasoning : undefined;
@@ -193,6 +196,7 @@ export function registerAgentHandlers(
             modelProvider,
             approvalMode,
             reasoning,
+            planningMode,
           ),
           sandbox.ensureReady(),
         ]);
@@ -267,6 +271,9 @@ export function registerAgentHandlers(
                 messages: injectedMessages,
                 memory: memoryIndex || undefined,
               },
+              // 本轮 assistant 消息 id(createUIMessageStream 的 generateId 锁定同一个)——
+              // 压缩盖进快照的 StepAddress,让 admin 按 step 对齐。
+              assistantId: assistantMessageId,
               control: { abortSignal: abortController.signal },
               compactionRepos: loopCompactionRepos,
               toolServices,
@@ -319,12 +326,12 @@ export function registerAgentHandlers(
               // writes task_message. No snapshotRepo → finalizeTurn no-ops. Mirrors the server.
               if (compactionDeps) {
                 await finalizeTurnCompaction({
-                  deps: compactionDeps,
-                  repos: compactionRepos,
                   ctx: {
                     assistantId: assistantMessage.id,
                     finalUsage: stepUsagesRef.at(-1)?.usage, // 跨 turn 真实锚(消息已落库)
                   },
+                  deps: compactionDeps,
+                  repos: compactionRepos,
                 }).catch((err) => log.error("compaction.finalize_turn_failed", { taskId, err }));
               }
 

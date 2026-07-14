@@ -2,10 +2,8 @@
  * L3 — 压缩 reducer(**纯**的那些)+ replay 投影。
  *
  * 一个 reducer 削减一个 part,产出:调用方要存的 `SnapshotEntry`(按 part 的 `addressKey` 为键)+ 要套用的削减后 part。
- * 本文件放**无 deps / 无 LLM** 的 reducer,故纯、可完整测试:
+ * 本文件放**无 deps / 无 LLM** 的纯逻辑,故可完整测试:
  *
- *   - `drop`(R2)—— 免费、无损:把 tool part 换成 `view_tool_call` 恢复指针占位符(只作用于 tool ——
- *     见 compact.ts `isReducible`;content 靠 floor 折叠、不单独 drop)。裸内容仍在不可变的 `task_message` 里。
  *   - `replay` —— `compact` 的 Phase-1(度量 / 门槛之前):套用推进式 summary(折叠其覆盖前缀)+ 换入每个已存的
  *     per-part 形态。对 `(parts, store)` 纯。**不是 reducer** —— 重放已决定的削减,不产生新削减。
  *
@@ -28,41 +26,29 @@ export interface Reduction {
 }
 
 /**
+ * `shrink` reducer —— 把**一个 part**变小但**仍保留它**。刻意中性:不承诺"怎么变小" —— 底层是 trim(确定性截断)
+ * **或**LLM gist,两种都算。deps 耦合(读预处理好的工具压缩态),故非纯、实现在 `tool-shrinker`。
+ */
+export type ShrinkReducer = (pm: PartMessage) => Promise<Reduction | null>;
+
+/**
+ * FLOOR reducer —— 把已覆盖的前缀 summarize 成一个稠密 part。仅 preflight/step 的 floor 调用(要模型)。`covered`
+ * 头部已含上一代 summary part(replay 已折叠它),故 summarize 天然增量 —— 不需单独的 `prev`。实现在 `summarizer`。
+ */
+export type SummarizeReducer = (covered: PartMessage[]) => Promise<{ content: string; reducedTokens: number }>;
+
+/**
  * 注入的 deps 耦合 reducer 契约。两者都要模型,故非纯、不在本文件**实现**;但契约定义在此 —— providers
  * (`tool-shrinker` / `summarizer`)与 consumer(`reduceToBudget`)都依赖 reducers,依赖方向不倒挂。
  */
 export interface ReduceDeps {
+  shrink: ShrinkReducer;
   /**
-   * `shrink` —— 把**一个 part**变小但**仍保留它**。刻意中性:不承诺"怎么变小" —— 底层是 trim(确定性截断)**或**LLM gist,两种都算。
+   * **唯一地板(floor)** —— 引擎恒注入(见 engine.ts;`createSummarizer` 恒返回一函数,有静态兜底)。长上下文下
+   * shrink 迟早压不住,floor 必然下场把老前缀折进 rolling summary,是让上下文**有界**的机制,故**必填**(非可选附件)。
+   * overflow 的唯一成因是"floor 折了仍塞不下不可约的核",不是"floor 缺席"。
    */
-  shrink(pm: PartMessage): Promise<Reduction | null>;
-  /**
-   * FLOOR —— 把已覆盖的前缀 summarize 成一个稠密 part。可选;仅 preflight 调用(要模型)。`covered` 头部已含
-   * 上一代 summary part(replay 已折叠它),故 summarize 天然增量 —— 不需单独的 `prev`。
-   */
-  summarize?(covered: PartMessage[]): Promise<{ content: string; reducedTokens: number }>;
-}
-
-/**
- * R2 —— 把可寻址的 part drop 成恢复指针。免费 + 无损:裸内容在 `task_message` 里原封不动,经发出的提示可达。调用方
- * 把 snapshot 存到 part 的 `addressKey`、并换入 `result.part`。**只用于 `tool` part**(`isReducible` 只放行 tool ——
- * content 靠 floor 折叠、ephemeral 从不作目标)。整轮 drop 是另一个 span reducer(已推迟)。
- */
-export function drop(pm: PartMessage): Reduction {
-  // 只有 tool part 会走到这里(见 isReducible),恢复恒经 toolCallId。
-  const recover =
-    pm.address.by === "tool" ? `view_tool_call("${pm.address.toolCallId}")` : "(not individually recoverable)";
-  const part = { type: "text", text: `[dropped from context to save space — recover with ${recover}]` } as UIPart;
-  return {
-    part,
-    snapshot: {
-      kind: "part",
-      method: "drop",
-      part,
-      rawTokens: pm.tokens,
-      reducedTokens: estimateTokens(part),
-    },
-  };
+  summarize: SummarizeReducer;
 }
 
 /**
@@ -76,8 +62,8 @@ export function replay(parts: PartMessage[], store: SnapshotStore): PartMessage[
   const summary = store.latestSummary();
   const collapsed = summary ? applySummary(parts, summary) : parts;
   return collapsed.map((pm) => {
-    const snap = store.get(addressKey(pm.address));
-    if (snap?.kind === "part") return { ...pm, part: snap.part, tokens: snap.reducedTokens };
+    const snapshot = store.get(addressKey(pm.address));
+    if (snapshot?.kind === "part") return { ...pm, part: snapshot.part, tokens: snapshot.reducedTokens };
     return pm;
   });
 }

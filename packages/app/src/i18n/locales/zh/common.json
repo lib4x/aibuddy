@@ -122,11 +122,15 @@
     },
     "skill": {
       "viewAction": "查看技能",
-      "resource": "资源"
+      "resource": "资源",
+      "count": "{{count}} 次"
     },
     "reflect": {
       "verb": "反思",
       "reflecting": "反思中…"
+    },
+    "plan": {
+      "planning": "规划中…"
     },
     "browser": {
       "navigate": "导航",

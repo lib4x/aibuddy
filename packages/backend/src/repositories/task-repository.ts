@@ -1,18 +1,19 @@
 import type { LanguageModelUsage, UITool, UIToolInvocation } from "ai";
 
 import type {
+  AppMessagePart,
   AssistantMetadata,
   CreateTaskData,
   CreateTaskInput,
   MessageData,
   MessageFeedback,
+  PlanningMode,
   TaskApprovalMode,
   TaskDetail,
   TaskFinishReason,
   TaskListPage,
   TaskListQuery,
   UpdateTaskInput,
-  AppMessagePart,
 } from "@zapvol/common";
 
 import type { StepUsageData, SubagentRecord } from "../agent";
@@ -32,6 +33,10 @@ export interface TaskExecutionData {
    *  the injected "ask the human" tools can't change across turns. Null ⇒
    *  default (`ask`) in buildRuntimeConfig. */
   approvalMode: TaskApprovalMode | null;
+  /** Planning mode the task is bound to, captured at create. The orchestrator
+   *  resolves which planning tool is injected from this — NOT per-message metadata.
+   *  Null ⇒ default (`classic`) in buildRuntimeConfig. */
+  planningMode: PlanningMode | null;
 }
 
 export interface TaskCreateExtras {

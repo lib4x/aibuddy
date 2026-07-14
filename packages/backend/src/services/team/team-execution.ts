@@ -19,9 +19,9 @@
 import { randomUUID } from "crypto";
 import { isStepCount, readUIMessageStream, toUIMessageStream } from "ai";
 
-import { DataPartEvent, TEAM_ROLE_LEAD, terminalizePendingToolParts } from "@zapvol/common";
+import { DataPartEvent, DEFAULT_PLANNING_MODE, TEAM_ROLE_LEAD, terminalizePendingToolParts } from "@zapvol/common";
 import type { TeamMember, TeamMemberMessageTrigger } from "@zapvol/common";
-import { TEAM_MEMBER_EXCLUDED_TOOLS } from "@zapvol/common/ai/constants";
+import { dropUnchosenPlanningTool, TEAM_MEMBER_EXCLUDED_TOOLS } from "@zapvol/common/ai/constants";
 
 import { runAgentLoop } from "../../agent/agent-loop";
 import { buildKickoffMessage } from "../../agent/agent-setup";
@@ -279,8 +279,9 @@ export function createTeamExecutionService(deps: TeamExecutionDeps) {
    * The identity block runs every step so the model can't forget — tests showed
    * static-system-prompt-only members lose teamId by ~5 steps in.
    *
-   * 通过 `memberContext.addReminder()` 写入 reminder,agentLoop 的 compaction prepareStep 自动
-   * 在 cache control 之后追加。不直接改 messages —— 那是 compaction 的 owner。
+   * 通过 `memberContext.setReminder("member", …)` 写入 reminder,agentLoop 的 prepareStep 自动
+   * 在 cache control 之后追加。keyed upsert —— 每步覆写同一槽位,不累积(旧的无键 push 会每步攒一份)。
+   * 不直接改 messages —— 那是 compaction 的 owner。
    */
   function buildMemberBeforeStep(
     teamId: string,
@@ -370,7 +371,7 @@ export function createTeamExecutionService(deps: TeamExecutionDeps) {
         );
       }
 
-      memberContext.addReminder(parts.join("\n"));
+      memberContext.setReminder("member", parts.join("\n"));
     };
   }
 
@@ -473,11 +474,16 @@ export function createTeamExecutionService(deps: TeamExecutionDeps) {
     }, 30_000);
     if (typeof heartbeatTimer.unref === "function") heartbeatTimer.unref();
 
-    // Filter tools: exclude Lead-only + task + user interaction tools, ensure "team" is present
-    const memberToolKeys = [
-      ...rt.def.toolKeys.filter((key) => !TEAM_MEMBER_EXCLUDED_TOOLS.has(key)),
-      ...(!rt.def.toolKeys.includes("team") ? ["team"] : []),
-    ];
+    // Filter tools: exclude Lead-only + task + user interaction tools, ensure "team" is present.
+    // Members carry no per-task planning mode → dedup to the platform default so a member never
+    // sees both write_todos and plan/advance at once (idempotent if rt.def was already deduped).
+    const memberToolKeys = dropUnchosenPlanningTool(
+      [
+        ...rt.def.toolKeys.filter((key) => !TEAM_MEMBER_EXCLUDED_TOOLS.has(key)),
+        ...(!rt.def.toolKeys.includes("team") ? ["team"] : []),
+      ],
+      DEFAULT_PLANNING_MODE,
+    );
 
     // Open the team_member_message row at stream start so we have a row id
     // for any mid-stream telemetry; finalize on stream end.
@@ -547,6 +553,8 @@ export function createTeamExecutionService(deps: TeamExecutionDeps) {
           messages: [buildKickoffMessage({ id: rt.spawnToolCallId, text: initialPrompt })],
           extraInstructions: rt.def.instructions,
         },
+        // team 成员的稳定 turn id = spawnToolCallId(同 kickoff 消息 id)。隔离路径无 snapshotRepo → 位置戳丢弃,无害。
+        assistantId: rt.spawnToolCallId,
         control: {
           abortSignal: abortController.signal,
           beforeStep: buildMemberBeforeStep(teamId, member.id, member.name, leadId, rt.memberContext),

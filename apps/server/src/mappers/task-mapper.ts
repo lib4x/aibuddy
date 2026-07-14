@@ -1,6 +1,7 @@
 import type {
   CreateTaskData,
   MessageData,
+  PlanningMode,
   Task,
   TaskApprovalMode,
   TaskDetail,
@@ -29,6 +30,7 @@ export function toTask(row: TaskRow): Task {
     awaitingUserInputAt: row.awaitingUserInputAt?.getTime() ?? null,
     modelSlug: row.modelSlug ?? null,
     approvalMode: (row.approvalMode as TaskApprovalMode | null) ?? null,
+    planningMode: (row.planningMode as PlanningMode | null) ?? null,
   };
 }
 
@@ -49,6 +51,7 @@ export function toTaskDetail(row: TaskRow): TaskDetail {
     modelSlug: row.modelSlug ?? null,
     modelProvider: row.modelProvider ?? null,
     approvalMode: (row.approvalMode as TaskApprovalMode | null) ?? null,
+    planningMode: (row.planningMode as PlanningMode | null) ?? null,
     lastFinishReason: (row.lastFinishReason as TaskFinishReason | null) ?? null,
   };
 }

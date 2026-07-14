@@ -218,9 +218,10 @@ export interface AdminContextPart {
   compactedText: string;
   compactedTokens: number;
   offloadRef: string | null;
-  /** Whether this part's reduction landed on the currently selected round — the UI highlights these
-   *  as "changed this round", distinct from earlier rounds. False at latest/no round; false for folded. */
-  changedThisRound: boolean;
+  /** Whether this part is active (compacted) as of the currently selected pass — CUMULATIVE: selecting a
+   *  pass marks every reduction applied through it, not just that pass's own delta, so an earlier
+   *  pass's reductions keep their highlight when you step forward. False at latest/no pass (overview). */
+  activeThroughPass: boolean;
   /** Persisted LLM-as-judge verdict (admin evaluated this compaction and it was saved to the snapshot);
    *  null when never evaluated. Only trim/llm/drop parts can carry one. */
   eval: CompactionEval | null;
@@ -228,10 +229,16 @@ export interface AdminContextPart {
 
 /** One generation of the rolling Task Context summary. */
 export interface AdminContextSummaryGen {
+  /** Snapshot store key (`summary:<coverage>`) — this generation's stable identity and the target
+   *  of its per-fold evaluate action (symmetric with a part's `key`). */
+  key: string;
   seq: number;
   coverage: string;
   content: string;
   reducedTokens: number;
+  /** Persisted LLM-as-judge verdict on this fold (folded source parts → summary); null when never
+   *  evaluated (symmetric with a part's `eval`). */
+  eval: CompactionEval | null;
 }
 
 export interface AdminContextToolReduction {
@@ -253,10 +260,10 @@ export interface AdminContextInspection {
   toolReductions: AdminContextToolReduction[];
 }
 
-/** One compaction round = a step where compaction minted snapshots. The navigator's unit — the admin
- *  steps through compaction *events* (1st, 2nd, …) to see what each round changed. */
-export interface AdminCompactionRound {
-  /** 1-based round ordinal (1st compaction, 2nd, …). */
+/** One compaction pass = a step where compaction minted snapshots. The navigator's unit — the admin
+ *  steps through compaction *events* (1st, 2nd, …) to see what each pass changed. */
+export interface AdminCompactionPass {
+  /** 1-based pass ordinal (1st compaction, 2nd, …). */
   index: number;
   /** Chronological step ordinal (1-based) this pass fired at — pass as `step` to select it. */
   step: number;
@@ -265,11 +272,11 @@ export interface AdminCompactionRound {
   beforeTokens: number | null;
   /** Context size after this pass compacted (the reduce landing). Null when telemetry is missing. */
   afterTokens: number | null;
-  /** Part reductions minted this round, by method. */
+  /** Part reductions minted this pass, by method. */
   trimmed: number;
   llm: number;
   dropped: number;
-  /** Summary generation (seq) minted this round, or null when no fold happened this round. */
+  /** Summary generation (seq) minted this pass, or null when no fold happened this pass. */
   foldedGen: number | null;
 }
 
@@ -282,7 +289,7 @@ export interface AdminTaskContext {
   atStep: number | null;
   /** Compaction passes, ascending — the navigator's stops. Empty for legacy tasks whose snapshots
    *  carry no origin. */
-  rounds: AdminCompactionRound[];
+  passes: AdminCompactionPass[];
   budget: TaskBudgetSnapshot | null;
   inspection: AdminContextInspection | null;
 }

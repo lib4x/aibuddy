@@ -1,9 +1,9 @@
 /**
- * Data store —— 压缩子系统的共享、可替换存储抽象层(各引擎通用)。
+ * Tool data store —— 工具 raw I/O 的可替换存储抽象(压缩把工具输出 offload 出去的落点)。
  *
- * 目前只有一种:`ToolDataStore`(工具 raw I/O)。将来若有别的维度(如 turn-level
- * 数据存档),同样的 interface 模式放这里 —— 故文件按通用的 `data-store` 命名,而非
- * 锁死在 tool 上。
+ * 归属 `tool/`:唯一消费者是 `tool-compactor` 的削减本体(`createToolPartCompactor`),内容通体 tool-scoped。文件名不带 `tool-`
+ * 前缀 —— 目录已供给该作用域;导出符号(`ToolDataStore` 等)跨边界故保留全称。将来若真出现别的
+ * offload 维度(如 turn-level 存档),它自成一个文件,共享接口届时再抽,不在此预留通用名。
  *
  * ## ToolDataStore —— 工具 raw I/O 的可替换存储
  *
@@ -19,8 +19,8 @@
  * **沙箱实现是默认值**;未来 DB / R2 / 内存实现满足同一 interface 即可即插即换。
  */
 
-import { getLogger } from "../../logger";
-import type { CompactionStorage } from "./types";
+import { getLogger } from "../../../logger";
+import type { CompactionStorage } from "../types";
 
 const log = getLogger("tool-data-store");
 

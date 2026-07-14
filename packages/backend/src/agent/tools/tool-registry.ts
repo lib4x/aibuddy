@@ -10,11 +10,11 @@
 import type { ToolSet } from "ai";
 
 import type {
-  ToolCompactParams,
-  ToolCompactedResult,
-  ToolNormalizeParams,
   ServerToolConfig,
   ToolBuildDeps,
+  ToolCompactedResult,
+  ToolCompactParams,
+  ToolNormalizeParams,
 } from "./types";
 
 // ============================================================================
@@ -178,7 +178,7 @@ export function createToolRegistry() {
   function getCompactors(): Record<string, ToolCompactFn> {
     const staticCompactors: Record<string, ToolCompactFn> = {};
 
-    // toolName 不再在此绑定 —— 它随 `ToolCompactParams` bag 由调用方(tool-part-compactor)传入,
+    // toolName 不再在此绑定 —— 它随 `ToolCompactParams` bag 由调用方(createToolPartCompactor)传入,
     // 故这里直接收 config.compact(泛型擦除到 ToolCompactFn)。同一 compact 存在 toolName 与 configKey 两个键下皆可。
     for (const [toolName, configKey] of Object.entries(nameToKey)) {
       const config = configs[configKey];

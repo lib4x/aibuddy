@@ -17,6 +17,10 @@
       "label": "Todo Planning",
       "description": "Create and maintain a structured plan of todo items"
     },
+    "planning": {
+      "label": "Metronome Planning",
+      "description": "Plan execution stages, then advance through them one at a time with evidence"
+    },
     "complete": {
       "label": "Task Completion",
       "description": "Signal that the current task is finished"

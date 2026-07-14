@@ -318,6 +318,12 @@ export function initDatabase() {
   }
 
   try {
+    sqlite.exec(`ALTER TABLE task ADD COLUMN planning_mode TEXT`);
+  } catch {
+    // Column already exists
+  }
+
+  try {
     sqlite.exec(`ALTER TABLE task ADD COLUMN last_finish_reason TEXT`);
   } catch {
     // Column already exists

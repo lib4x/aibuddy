@@ -15,16 +15,14 @@ describe("stopOnWaitAndResume", () => {
   const cond = stopOnWaitAndResume();
 
   it("stops when wait_and_resume scheduled a continuation", () => {
-    expect(
-      callWith(cond, [{ toolName: "wait_and_resume", output: { scheduled: true, scheduleId: "s1" } }]),
-    ).toBe(true);
+    expect(callWith(cond, [{ toolName: "wait_and_resume", output: { scheduled: true, scheduleId: "s1" } }])).toBe(true);
   });
 
   it("does NOT stop on a guardrail-rejected attempt (scheduled: false)", () => {
     // The model is told to complete/fail instead — the loop must keep running.
-    expect(
-      callWith(cond, [{ toolName: "wait_and_resume", output: { scheduled: false, reason: "guardrail" } }]),
-    ).toBe(false);
+    expect(callWith(cond, [{ toolName: "wait_and_resume", output: { scheduled: false, reason: "guardrail" } }])).toBe(
+      false,
+    );
   });
 
   it("does NOT stop when the step has no wait_and_resume result", () => {

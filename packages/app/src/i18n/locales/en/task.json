@@ -111,6 +111,17 @@
       "desc": "Unrestricted access to the internet and any file on your computer"
     }
   },
+  "planning": {
+    "locked": "Planning mode is fixed for this task",
+    "classic": {
+      "title": "Todo planning",
+      "desc": "Maintain a full todo list; update statuses as work progresses"
+    },
+    "metronome": {
+      "title": "Metronome planning",
+      "desc": "Plan stages up front, then advance one at a time with evidence"
+    }
+  },
   "sidebar": {
     "tasks": "Tasks",
     "schedules": "Schedules",

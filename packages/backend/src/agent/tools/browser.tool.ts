@@ -10,12 +10,12 @@
  */
 
 import { zodSchema, type ToolSet } from "ai";
-import { defineTool } from "./define-tool";
 import { z } from "zod";
 
 import type { BrowserAction, BrowserExtractResult } from "@zapvol/common";
 import { browserActionSchema, TOOL_NAME_BROWSER } from "@zapvol/common";
 
+import { defineTool } from "./define-tool";
 import { compacted, skipCompaction } from "./tool-compact-helpers";
 import type { ServerToolConfig, ToolBuildDeps } from "./types";
 
@@ -193,7 +193,9 @@ export const browserServerConfig: ServerToolConfig = {
       // Values up to 8KB already fit fine; compaction only trims ones over ~1KB that
       // could dominate the step's visible output on re-read.
       if (typeof r.value === "string" && r.value.length > 1000) {
-        return compacted({ output: { ok: true, action, type: r.type, value: r.value.slice(0, 1000) + "…[compacted]" } });
+        return compacted({
+          output: { ok: true, action, type: r.type, value: r.value.slice(0, 1000) + "…[compacted]" },
+        });
       }
       if (r.truncated && typeof r.preview === "string" && r.preview.length > 1000) {
         return compacted({

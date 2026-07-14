@@ -142,11 +142,15 @@
     },
     "skill": {
       "viewAction": "View skill",
-      "resource": "resource"
+      "resource": "resource",
+      "count": "{{count}} views"
     },
     "reflect": {
       "verb": "Reflection",
       "reflecting": "Reflecting…"
+    },
+    "plan": {
+      "planning": "Planning…"
     },
     "browser": {
       "navigate": "Navigate",

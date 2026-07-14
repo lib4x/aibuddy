@@ -286,6 +286,8 @@ export function createChatExecutionService(deps: ChatExecutionServiceDeps = { nu
               extraInstructions,
               memory: memoryIndex || undefined,
             },
+            // 本轮 assistant 消息 id —— 压缩盖进快照的 StepAddress,让 admin 按 step 对齐。
+            assistantId: assistantMessageId,
             control: { abortSignal: abortController.signal },
             toolServices,
           });

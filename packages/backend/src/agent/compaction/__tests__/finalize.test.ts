@@ -41,9 +41,9 @@ describe("finalizeTurnCompaction — cross-turn anchor", () => {
   it("persists the cross-turn anchor from finalUsage (prevRealTokens = input + output)", async () => {
     const repo = fakeSnapshotRepo();
     await finalizeTurnCompaction({
+      ctx: { assistantId: "a1", finalUsage: usage(100_000, 20_000) },
       deps: createDeps(),
       repos: { snapshotRepo: repo },
-      ctx: { assistantId: "a1", finalUsage: usage(100_000, 20_000) },
     });
     expect(repo.rows.get(ANCHOR_KEY)).toEqual({ kind: "anchor", prevRealTokens: 120_000 });
   });
@@ -51,9 +51,9 @@ describe("finalizeTurnCompaction — cross-turn anchor", () => {
   it("without finalUsage is a no-op (does not throw)", async () => {
     await expect(
       finalizeTurnCompaction({
+        ctx: { assistantId: "a1" },
         deps: createDeps(),
         repos: {},
-        ctx: { assistantId: "a1" },
       }),
     ).resolves.toBeUndefined();
   });
@@ -61,9 +61,9 @@ describe("finalizeTurnCompaction — cross-turn anchor", () => {
   it("without snapshotRepo (isolated paths) is a no-op (does not throw)", async () => {
     await expect(
       finalizeTurnCompaction({
+        ctx: { assistantId: "a1", finalUsage: usage(100_000, 20_000) },
         deps: createDeps(),
         repos: {},
-        ctx: { assistantId: "a1", finalUsage: usage(100_000, 20_000) },
       }),
     ).resolves.toBeUndefined();
   });

@@ -5,7 +5,7 @@ import { ArrowDown } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { useStickToBottom } from "use-stick-to-bottom";
 
-import type { MessageData, ToolComponentProps, AppMessage, AppUIMessage } from "@zapvol/common";
+import type { AppMessage, AppUIMessage, MessageData, ToolComponentProps } from "@zapvol/common";
 
 import { ConversationEmptyState } from "@/components/ai-elements/conversation";
 import { ReleaseAutoScrollProvider } from "@/components/message/auto-scroll-control";

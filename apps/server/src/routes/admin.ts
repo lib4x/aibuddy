@@ -3,6 +3,7 @@ import { z } from "zod";
 
 import {
   adminAdjustCreditsSchema,
+  adminCompactionEvalRequestSchema,
   adminCreateInvitationCodesSchema,
   adminCreateMcpServerSchema,
   adminCreateModelSchema,
@@ -11,7 +12,6 @@ import {
   adminModelLookupQuerySchema,
   adminRunsByDayQuerySchema,
   adminSchedulesQuerySchema,
-  adminCompactionEvalRequestSchema,
   adminSetSubscriptionSchema,
   adminTaskContextQuerySchema,
   adminTasksQuerySchema,

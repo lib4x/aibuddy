@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { Blocks, Clock, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
-import type { ToolComponentProps, ToolEntry, AppMessage } from "@zapvol/common";
+import type { AppMessage, ToolComponentProps, ToolEntry } from "@zapvol/common";
 import { extractToolName } from "@zapvol/common/ai/utils";
 
 import { cn } from "@/lib/utils";

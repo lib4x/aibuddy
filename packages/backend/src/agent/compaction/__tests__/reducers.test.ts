@@ -1,14 +1,13 @@
 /**
- * L3 — pure reducers: drop (recovery-pointer placeholders) + replay (Phase-1 projection:
- * summary collapse + per-part swap). Both pure over their inputs.
+ * L3 — replay (Phase-1 projection: summary collapse + per-part swap). Pure over its inputs.
  */
 
 import { afterEach, describe, expect, it } from "vitest";
 
 import { noopLogger, setLogger, type Logger } from "../../../logger";
 import { addressKey, type PartAddress, type PartMessage, type UIPart } from "../part-message";
-import { drop, replay } from "../reducers";
-import { createSnapshotStore, summaryKey, type PartSnapshot, type SummarySnapshot } from "../snapshot-store";
+import { replay } from "../reducers";
+import { createSnapshotStore, summaryKey, type SummarySnapshot } from "../snapshot-store";
 
 const textPart = (text: string): UIPart => ({ type: "text", text }) as UIPart;
 
@@ -35,20 +34,6 @@ const pm = (address: PartAddress, opts: Partial<PartMessage> = {}): PartMessage 
   role: "assistant",
   tokens: opts.tokens ?? 500,
   part: opts.part ?? textPart("raw content"),
-});
-
-describe("drop", () => {
-  it("tool part → placeholder recovers via view_tool_call, method 'drop'", () => {
-    const r = drop(pm({ by: "tool", toolCallId: "tc_1" }));
-    expect((r.part as { text: string }).text).toContain('view_tool_call("tc_1")');
-    expect(r.snapshot).toMatchObject({ kind: "part", method: "drop", rawTokens: 500 });
-  });
-
-  it("reduced part is much smaller than the raw", () => {
-    const r = drop(pm({ by: "tool", toolCallId: "tc_1" }, { tokens: 5000 }));
-    const snap = r.snapshot as PartSnapshot;
-    expect(snap.reducedTokens).toBeLessThan(snap.rawTokens);
-  });
 });
 
 describe("replay — per-part swap", () => {

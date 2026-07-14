@@ -2,6 +2,7 @@ import { tool, zodSchema } from "ai";
 
 import { reflectBaseConfig, reflectInputSchema, type ReflectOutput } from "@zapvol/common/tools/reflect.tool";
 
+import { dropCompaction } from "./tool-compact-helpers";
 import type { ServerToolConfig } from "./types";
 
 const REFLECT_TOOL_DESCRIPTION = `Pause to reflect on your current progress, assess whether you are on the right track, and decide on the best next step. The reflection is recorded but not shown to the user — it is a private thinking space.
@@ -33,4 +34,15 @@ export const reflectServerConfig: ServerToolConfig<typeof reflectInputSchema, Re
       },
     }),
   }),
+
+  /**
+   * Reflection is transient scaffolding: it steers the next few steps, then carries little
+   * forward value. On compaction, `drop` it outright — the drop landing purges the part to an
+   * empty shell (input + output elided, no offload, no `view_tool_call`). The raw reflection
+   * stays in the immutable `task_message` (admin / replay see it), but the model never reaches
+   * back for a used-up reflection, and its content never feeds the rolling summary. reflect is
+   * currently the only `drop` declarer. Only large-enough reflections reach precompaction; small
+   * ones ride into the FLOOR summary with everything else (see TOOL_PRECOMPACT_THRESHOLD).
+   */
+  compact: () => dropCompaction,
 };

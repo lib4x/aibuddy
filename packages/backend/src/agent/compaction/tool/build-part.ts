@@ -37,19 +37,17 @@ export function buildCompactedToolPart(part: ToolPart, cached: CompactWithPath):
 }
 
 /**
- * DROP 专用:把一个工具 part 换成**索引卡** —— 保留调用身份(toolName / toolCallId)与入参(通常是小的"做了什么"
- * 线索,如 url / path / query),只把大产物替成一条恢复提示(`view_tool_call(id)`,有 offload 再加 `read_file(path)`
- * + 产物尺寸)。与 `buildCompactedToolPart`(trim/llm 的削减态)并列,是 `kind:"drop"` 的落地形态:模型能一眼看出
- * "这里曾有个 X 工具、产物多大、要正文就 recover",而不是一行空白指针(见 [[project_compaction_context_tab]] 索引卡原则)。
+ * DROP 落地形态 —— **真清理**。把工具 part 换成一个极简的**合法空壳**:保留调用身份(toolName / toolCallId)以维持
+ * tool-call/result 配对,但 input 与 output 内容**全部 elide** 成一句标记。与 `buildCompactedToolPart`(trim/llm 的
+ * 削减态,保要点 + offload 可恢复)并列,是 `kind:"drop"` 的落地形态,语义正相反:**不 offload、不给 `view_tool_call`**。
+ *
+ * drop 是工具**显式声明**"本次产物用过即弃、无需找回"(如 reflect 的一次性反思)。裸内容仍在不可变的 `task_message`
+ * 里供 admin / replay,但模型侧彻底消失、也无从召回。保留合法 tool pair(而非物理删除)是刻意的:删掉整个 part 会弄孤
+ * signed-reasoning 签名 / tool_result 配对,空壳则结构不变、往返保真。
  */
-export function buildDroppedToolPart(part: ToolPart, opts: { offloadPath?: string; rawChars: number }): ToolPart {
-  const toolCallId = (part as { toolCallId: string }).toolCallId;
-  const recover = opts.offloadPath
-    ? `view_tool_call("${toolCallId}") or read_file("${opts.offloadPath}")`
-    : `view_tool_call("${toolCallId}")`;
-  const note = `[output dropped to save space — ~${opts.rawChars} chars elided; recover with ${recover}]`;
-  const rawInput = "input" in part ? part.input : undefined;
+export function buildDroppedToolPart(part: ToolPart): ToolPart {
+  const note = "[discarded to save context — used-up tool output, not retained]";
   return part.state === "output-available"
-    ? ({ ...part, input: rawInput, output: { note } } as ToolPart)
-    : ({ ...part, input: rawInput } as ToolPart);
+    ? ({ ...part, input: {}, output: { note } } as ToolPart)
+    : ({ ...part, input: {} } as ToolPart);
 }

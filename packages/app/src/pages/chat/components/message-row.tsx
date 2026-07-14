@@ -1,7 +1,7 @@
 import { memo, useCallback, useMemo } from "react";
 import { isTextUIPart, type ChatAddToolOutputFunction } from "ai";
 
-import type { ChatMessageItem, AppMessage, AppMessagePart, AppUIMessage } from "@zapvol/common";
+import type { AppMessage, AppMessagePart, AppUIMessage, ChatMessageItem } from "@zapvol/common";
 
 import { cn } from "@/lib/utils";
 import { AgentAvatar } from "@/components/agent-avatar";
@@ -99,8 +99,7 @@ function MessageRowComponent({ message, isFirst, isLast }: MessageRowProps) {
   // Custom renderer: substitute MentionText for text parts containing @mentions.
   // Falls back to default MessagePart for everything else.
   const renderPart = useCallback(
-    (part: AppMessagePart) =>
-      isTextUIPart(part) && hasMention(part.text) ? <MentionText text={part.text} /> : null,
+    (part: AppMessagePart) => (isTextUIPart(part) && hasMention(part.text) ? <MentionText text={part.text} /> : null),
     [],
   );
 

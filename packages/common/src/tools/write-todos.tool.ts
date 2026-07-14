@@ -11,7 +11,7 @@ export const todoItemSchema = z.object({
   content: z.string().min(1).describe("The task description or content"),
   status: z
     .enum(["pending", "in_progress", "done"])
-    .describe("Current status: pending → in_progress → done (forward only)"),
+    .describe("Current status (typical flow: pending → in_progress → done)"),
   id: z.string().min(1).describe("Stable identifier that persists across calls (e.g. '1', '2')"),
 });
 
@@ -37,28 +37,13 @@ export function getDisplayTodo(todos: TodoItem[] | undefined): TodoItem | undefi
   return todos[0];
 }
 
-/** Records an auto-correction made during todo merge */
-export type TodoCorrection = {
-  todoId: string;
-  content: string;
-  action:
-    | "restore_done"
-    | "drop_in_progress"
-    | "block_status_rollback"
-    | "block_content_change"
-    | "demote_extra_active"
-    | "drop_duplicate_id"
-    | "promote_next_pending";
-  /** Actionable guidance for the model on how to fix or understand this correction */
-  message?: string;
-};
-
 export type WriteTodosOutput = {
-  message: string;
-  /** Merged todos — authoritative source (may differ from input when model omits items) */
+  /** Merged todos — authoritative source (may differ from input: server silently restores omitted
+   *  done items, dedupes ids, enforces one in_progress, and auto-advances when none is active). */
   todos: TodoItem[];
-  /** Non-empty when server autocorrected the model's input */
-  corrections?: TodoCorrection[];
+  // NOTE: no `message` — the standing "work on stage X" directive is injected per-step from the
+  // live todos by prepareStep (buildTodoDirective), not baked into this persisted output. The
+  // frontend timeline reads only `todos`; there is no per-call correction channel.
 };
 
 export const writeTodosBaseConfig: BaseToolConfig<typeof writeTodosInputSchema> = {

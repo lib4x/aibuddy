@@ -4,11 +4,10 @@
  * 故折叠天然增量 —— 重新发出上一个 checkpoint + 加上这次增量。
  *
  * 复用而非重造:summary **质量**(结构化 fact 分节、保全阶梯、时间锚定、脱敏纪律、已知失败模式的默认处理)才是难点,
- * 项目已在 rolling summarize 宪法(`ROLLING_SYSTEM_PROMPT`)里解决了。
+ * 项目已在 FLOOR 摘要宪法(`FLOOR_SUMMARY_INSTRUCTIONS`)里解决了。
  * 原样复用该宪法,而非另带一份会与之漂移的单薄定制 prompt。
  *
  * 健壮性对齐久经沙场的 `turn/summarize-llm.ts`:
- *   - 主 → 兜底模型链(有 `compactionFallbackModelId` 时用它);
  *   - **空**输出视为**失败**(绝不静默存下一份空 summary、把已覆盖前缀抹掉 —— Hermes #11978/#11914);
  *   - **彻底**失败时**不抛**。floor 是上下文溢出前的最后一招,故它自己绝不能让 turn 失败:它返回一份**确定性**的、
  *     本地从 covered parts 现搭的静态兜底(最近的用户诉求 + 已采取的动作),使 floor miss 降级为一份薄但有效的 checkpoint,
@@ -19,13 +18,16 @@
 
 import { getLogger } from "../../logger";
 import { aiGenerateText } from "../ai";
+import {
+  FLOOR_SUMMARY_INSTRUCTIONS,
+  SUMMARY_BUDGET_TOKENS,
+  SUMMARY_OVER_BUDGET_NOTE,
+} from "../prompts/summary-instructions";
 import type { PartMessage } from "./part-message";
-import { TASK_CONTEXT_HEADER, type ReduceDeps } from "./reducers";
-import { ROLLING_SYSTEM_PROMPT, SUMMARY_BUDGET_TOKENS, SUMMARY_OVER_BUDGET_NOTE } from "./summarize-constitution";
+import { TASK_CONTEXT_HEADER, type SummarizeReducer } from "./reducers";
 import type { CompactionDeps } from "./types";
 import { estimateTokens } from "./utils/messages";
-import { stringifyValue } from "./utils/text";
-import { cap, extractSummaryBlock } from "./utils/transcript";
+import { cap, extractSummaryBlock, stringifyValue } from "./utils/text";
 
 /** 把 covered 前缀渲进 summarize prompt 时的 per-part 字符上限(约束输入)。 */
 const MAX_PART_CHARS = 6000;
@@ -119,12 +121,8 @@ function buildStaticFallback(covered: PartMessage[]): string {
 
 const log = getLogger("compaction-summarizer");
 
-export function createSummarizer(deps: CompactionDeps): ReduceDeps["summarize"] {
-  // 主 → 兜底档,对齐 turn/summarize-llm.ts。
-  const tiers: { modelId: string; tier: "primary" | "fallback" }[] = [
-    { modelId: deps.compactionModel.id, tier: "primary" },
-  ];
-  if (deps.compactionFallbackModelId) tiers.push({ modelId: deps.compactionFallbackModelId, tier: "fallback" });
+export function createSummarizer(deps: CompactionDeps): SummarizeReducer {
+  const modelId = deps.compactionModel.id;
 
   return async (covered) => {
     // UTC 日期足以做 staleness 锚定;(cache 稳定的)规则在宪法里。
@@ -133,34 +131,31 @@ export function createSummarizer(deps: CompactionDeps): ReduceDeps["summarize"] 
     const overBudget = priorSummaryOverBudget(covered);
     const prompt = buildUserPrompt(covered, nowDate, overBudget);
 
-    for (const { modelId, tier } of tiers) {
-      try {
-        // 惰性解析模型 —— 只在 floor 真正触发时,绝不在构造期。
-        const { text } = await aiGenerateText({
-          model: deps.createModel(modelId),
-          instructions: ROLLING_SYSTEM_PROMPT,
-          prompt,
+    try {
+      // 惰性解析模型 —— 只在 floor 真正触发时,绝不在构造期。
+      const { text } = await aiGenerateText({
+        model: deps.createModel(modelId),
+        instructions: FLOOR_SUMMARY_INSTRUCTIONS,
+        prompt,
+      });
+      const content = extractSummaryBlock(text).trim();
+      if (content.length > 0) {
+        const reducedTokens = estimateTokens({ type: "text", text: content });
+        log.info("compaction.summary_minted", {
+          taskId: deps.taskId,
+          modelId,
+          coveredParts: covered.length,
+          summaryChars: content.length,
+          overBudget,
         });
-        const content = extractSummaryBlock(text).trim();
-        if (content.length > 0) {
-          const reducedTokens = estimateTokens({ type: "text", text: content });
-          log.info("compaction.summary_minted", {
-            taskId: deps.taskId,
-            modelId,
-            tier,
-            coveredParts: covered.length,
-            summaryChars: content.length,
-            overBudget,
-          });
-          return { content, reducedTokens };
-        }
-        log.warn("compaction.summary_empty", { taskId: deps.taskId, modelId, tier }); // 空 → 试下一档 / 兜底
-      } catch (error) {
-        log.warn("compaction.summary_failed", { taskId: deps.taskId, modelId, tier, error });
+        return { content, reducedTokens };
       }
+      log.warn("compaction.summary_empty", { taskId: deps.taskId, modelId }); // 空视为失败 → 静态兜底
+    } catch (error) {
+      log.warn("compaction.summary_failed", { taskId: deps.taskId, modelId, error });
     }
 
-    // 两档都失败 / 空 → 确定性静态兜底(floor 处绝不抛)。
+    // 模型失败 / 空 → 确定性静态兜底(floor 处绝不抛)。
     const content = buildStaticFallback(covered);
     log.warn("compaction.summary_static_fallback", {
       taskId: deps.taskId,

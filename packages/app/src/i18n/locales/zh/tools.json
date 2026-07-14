@@ -17,6 +17,10 @@
       "label": "Todo Planning",
       "description": "创建并维护结构化的待办事项计划"
     },
+    "planning": {
+      "label": "Metronome Planning",
+      "description": "先规划执行阶段，再带着证据逐个推进"
+    },
     "complete": {
       "label": "Task Completion",
       "description": "标记当前任务已结束"

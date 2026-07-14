@@ -1,6 +1,7 @@
 import type { StopCondition, ToolSet } from "ai";
 
 import { TOOL_NAME_WAIT_AND_RESUME } from "@zapvol/common";
+import { isPlanComplete } from "@zapvol/common/tools/plan.tool";
 
 import type { RuntimeContext } from "../context";
 
@@ -10,7 +11,8 @@ const TOOL_NAME_COMPLETE = "complete";
  * Stop condition: stop agent loop when `complete` tool is called.
  *
  * - Checks if last step has a `complete` tool call
- * - If todos exist (from write_todos), blocks stop until all are done
+ * - Whichever planning system is in use blocks stop until it's finished:
+ *   classic `write_todos` (all todos done) or metronome `plan/advance` (pointer at end)
  */
 export function stopOnComplete(): StopCondition<ToolSet> {
   return ({ steps }) => {
@@ -18,9 +20,10 @@ export function stopOnComplete(): StopCondition<ToolSet> {
     const hasComplete = lastStep?.toolCalls?.some((call) => call.toolName === TOOL_NAME_COMPLETE) ?? false;
     if (!hasComplete) return false;
 
-    // If write_todos was used, block completion until all todos are done
     const ctx = lastStep.runtimeContext as RuntimeContext;
-    return !ctx.todos?.some((t) => t.status !== "done");
+    const todosIncomplete = ctx.todos?.some((t) => t.status !== "done") ?? false;
+    const planIncomplete = !isPlanComplete(ctx.plan);
+    return !(todosIncomplete || planIncomplete);
   };
 }
 

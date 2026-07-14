@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { AlertCircle, ArrowRight, HelpCircle, SkipForward } from "lucide-react";
 
 import { extractToolName } from "@zapvol/common";
-import type { ToolComponentProps, ToolInlineComponentProps, ToolName, AppToolPart } from "@zapvol/common";
+import type { AppToolPart, ToolComponentProps, ToolInlineComponentProps, ToolName } from "@zapvol/common";
 import type {
   AskUserQuestionInput,
   AskUserQuestionOutput,

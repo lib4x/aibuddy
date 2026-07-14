@@ -16,6 +16,7 @@ import { exaCompanySearchServerConfig, exaPeopleSearchServerConfig } from "./exa
 import { filesystemServerConfig } from "./filesystem.tool";
 import { kanbanServerConfig } from "./kanban.tool";
 import { memoryServerConfig } from "./memory.tool";
+import { planServerConfig } from "./plan.tool";
 import { reflectServerConfig } from "./reflect.tool";
 import { shellServerConfig } from "./shell.tool";
 import { taskServerConfig } from "./task.tool";
@@ -40,6 +41,7 @@ export function initToolRegistry() {
   toolRegistry.register(completeServerConfig);
   toolRegistry.register(confirmServerConfig);
   toolRegistry.register(writeTodosServerConfig);
+  toolRegistry.register(planServerConfig);
 
   // System tools — environment capabilities
   toolRegistry.register(filesystemServerConfig);
@@ -81,6 +83,7 @@ export const CORE_TOOL_KEYS = ["ask_user_question", "complete", "confirm", "writ
 /** All built-in tool keys (core + system + advanced, excluding experimental) */
 export const ALL_TOOL_KEYS = [
   ...CORE_TOOL_KEYS,
+  "planning",
   "filesystem",
   "execute",
   "tavily_search",

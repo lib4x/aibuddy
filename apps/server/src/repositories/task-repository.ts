@@ -1,6 +1,6 @@
 import { and, eq, ne, sql } from "drizzle-orm";
 
-import type { CreateTaskInput, TaskApprovalMode } from "@zapvol/common";
+import type { CreateTaskInput, PlanningMode, TaskApprovalMode } from "@zapvol/common";
 import type { TaskRepository } from "@zapvol/backend";
 
 import { createLogger } from "@/lib/logger";
@@ -68,6 +68,8 @@ export function createTaskRepository(db: Database): TaskRepository {
             modelProvider: data.modelProvider ?? null,
             // Approval mode bound at create, same immutability contract as model.
             approvalMode: data.approvalMode ?? null,
+            // Planning mode bound at create, same immutability contract.
+            planningMode: data.planningMode ?? null,
           })
           .returning();
 
@@ -198,6 +200,7 @@ export function createTaskRepository(db: Database): TaskRepository {
         modelSlug: row.modelSlug ?? null,
         modelProvider: row.modelProvider ?? null,
         approvalMode: (row.approvalMode as TaskApprovalMode | null) ?? null,
+        planningMode: (row.planningMode as PlanningMode | null) ?? null,
       };
     },
 
@@ -212,6 +215,7 @@ export function createTaskRepository(db: Database): TaskRepository {
         modelSlug: row.modelSlug ?? null,
         modelProvider: row.modelProvider ?? null,
         approvalMode: (row.approvalMode as TaskApprovalMode | null) ?? null,
+        planningMode: (row.planningMode as PlanningMode | null) ?? null,
       };
     },
 

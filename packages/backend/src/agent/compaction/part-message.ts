@@ -65,9 +65,17 @@ export interface PartMessage {
   /** SDK part 本身。这里内容从不被重新解释,只重新组织 / 寻址。 */
   part: UIPart;
   /**
+   * 源消息在本次扁平化里的下标 —— **step 定位用**。
+   * 一条 assistant 消息 ≈ agent loop 的一步(一次模型生成 + 其工具结果,在 UIMessage 里合并进同一条 assistant 消息)。
+   * 故"最近 N 步"= 尾部 N 条 assistant 消息,靠此字段划界。
+   * 位置性(非稳定身份),只在**单趟 reduce 内**用来判"谁在近窗";经 `replay` 的 `...pm` 展开保留。
+   * 合成 part(summary 头)不带,视为"非真实消息 / 老内容"。
+   */
+  msgIdx?: number;
+  /**
    * 当这个 part 与一个**带签名**的 reasoning 块共处同一 assistant 消息时为 true。
-   * 名副其实:这种 part **不可被 DROP / 结构性移除**(drop 换指针、normalize 换 user 文本都会移除它、弄孤 provider
-   * 要校验的思考签名);但**仍可被 SHRINK**(保形、原地变小,结构不变)。故命名只否定 "drop",不否定 "touch"。
+   * 名副其实:这种 part **不可被 DROP / 结构性移除**(drop 换指针、normalize 换 user 文本都会移除它、弄孤 provider要校验的思考签名);
+   * 但**仍可被 SHRINK**(保形、原地变小,结构不变)。故命名只否定 "drop",不否定 "touch"。
    * 在 reconstruct 打标,那里消息边界 + 签名可见。
    */
   undroppable?: boolean;
@@ -158,7 +166,7 @@ function flatten(messages: readonly UIMessage[]): PartMessage[] {
       const part = msg.parts[partIdx];
       const tokens = estimateTokens(part);
       const address = deriveAddress(part, tokens, `${msgIdx}:${partIdx}`);
-      out.push({ address, role, tokens, part, ...(undroppable ? { undroppable: true } : {}) });
+      out.push({ address, role, tokens, part, msgIdx, ...(undroppable ? { undroppable: true } : {}) });
     }
   }
   return out;

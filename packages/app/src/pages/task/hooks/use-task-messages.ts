@@ -2,7 +2,7 @@ import { useMemo } from "react";
 import { isToolUIPart } from "ai";
 
 import { extractToolName } from "@zapvol/common";
-import type { ToolEntry, AppMessage, AppToolPart } from "@zapvol/common";
+import type { AppMessage, AppToolPart, ToolEntry } from "@zapvol/common";
 
 import { clientToolConfigs } from "@/tools/client-tool-configs";
 

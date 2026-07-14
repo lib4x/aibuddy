@@ -20,7 +20,7 @@
  * trigger into the orchestrator.
  */
 
-import type { BrowserBridgeEvent, AppMessage } from "@zapvol/common";
+import type { AppMessage, BrowserBridgeEvent } from "@zapvol/common";
 import type { BrowserBridgePool, Logger, TaskService } from "@zapvol/backend";
 
 import { buildSystemAuthUser, drainSseBody } from "@/lib/system-task";

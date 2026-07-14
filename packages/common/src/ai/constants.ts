@@ -5,12 +5,33 @@
  * 确保服务端定义、UI 配置和代码使用的一致性
  */
 
+import type { PlanningMode } from "../types/task";
+
 // ============================================================
 // 核心工具（Core Tools）
 // ============================================================
 
 export const TOOL_NAME_ASK_USER_QUESTION = "ask_user_question" as const;
+/** Classic planning — config key + tool name (full-list todos, server merge/correct). */
 export const TOOL_NAME_WRITE_TODOS = "write_todos" as const;
+/** Metronome planning — config key exposing two tool names: `plan` + `advance`. */
+export const TOOL_NAME_PLANNING = "planning" as const;
+
+/**
+ * Drop the UNCHOSEN planning tool key from a loadout so the model never sees both
+ * `write_todos` and `plan`/`advance` at once — an agent uses exactly ONE planning system.
+ * Does NOT add the chosen key: tier gating decides availability (a tier granting neither
+ * yields neither). Idempotent — apply at every loadout-build site (main agent, subagents,
+ * team members) so the invariant holds no matter which builder produced the keys.
+ */
+export function dropUnchosenPlanningTool(toolKeys: readonly string[], mode: PlanningMode): string[] {
+  const unchosen = mode === "metronome" ? TOOL_NAME_WRITE_TODOS : TOOL_NAME_PLANNING;
+  return toolKeys.filter((t) => t !== unchosen);
+}
+/** Tool name — declare / re-declare the execution plan (stages + per-stage deliverable). */
+export const TOOL_NAME_PLAN = "plan" as const;
+/** Tool name — advance the plan by one stage, closing the current one with evidence. */
+export const TOOL_NAME_ADVANCE = "advance" as const;
 export const TOOL_NAME_REFLECT = "reflect" as const;
 export const TOOL_NAME_COMPLETE = "complete" as const;
 export const TOOL_NAME_TASK = "task" as const;
@@ -130,6 +151,9 @@ export const TOOL_NAME_TEAM_SEND_MESSAGE = "team_send_message" as const;
 export type ToolName =
   | typeof TOOL_NAME_ASK_USER_QUESTION
   | typeof TOOL_NAME_WRITE_TODOS
+  | typeof TOOL_NAME_PLANNING
+  | typeof TOOL_NAME_PLAN
+  | typeof TOOL_NAME_ADVANCE
   | typeof TOOL_NAME_REFLECT
   | typeof TOOL_NAME_COMPLETE
   | typeof TOOL_NAME_TASK
@@ -267,6 +291,13 @@ export const TOOL_CONFIG_METAS: readonly ToolConfigMeta[] = [
     description: "Create and maintain a structured plan of todo items",
     group: "core",
     icon: "list-checks",
+  },
+  {
+    key: TOOL_NAME_PLANNING,
+    label: "Metronome Planning",
+    description: "Plan execution stages, then advance through them one at a time with evidence",
+    group: "core",
+    icon: "milestone",
   },
   {
     key: TOOL_NAME_COMPLETE,
@@ -437,7 +468,10 @@ export const TOOL_GROUP_LABELS: Record<ToolGroup, string> = {
 export const TOOL_KEY_TO_NAMES: Record<string, readonly string[]> = {
   // Core
   [TOOL_NAME_ASK_USER_QUESTION]: [TOOL_NAME_ASK_USER_QUESTION],
+  // Classic planning: 1 tool name
   [TOOL_NAME_WRITE_TODOS]: [TOOL_NAME_WRITE_TODOS],
+  // Metronome planning: 2 tool names → 1 config key (plan = declare, advance = tick forward)
+  [TOOL_NAME_PLANNING]: [TOOL_NAME_PLAN, TOOL_NAME_ADVANCE],
   [TOOL_NAME_COMPLETE]: [TOOL_NAME_COMPLETE],
   [TOOL_NAME_CONFIRM]: [TOOL_NAME_CONFIRM],
   // System — filesystem group: 6 tools → 1 config

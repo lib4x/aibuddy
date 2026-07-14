@@ -1,5 +1,4 @@
 import { readFile } from "node:fs/promises";
-
 import { UI_MESSAGE_STREAM_HEADERS } from "ai";
 import { Hono } from "hono";
 

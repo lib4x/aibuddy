@@ -8,13 +8,14 @@ import { toast } from "sonner";
 
 import type {
   AggregatedUsage,
+  AppMessage,
+  AppUIMessage,
   AssistantMetadata,
   MessageData,
+  PlanningMode,
   TaskApprovalMode,
   TaskStreamStatus,
   ToolComponentProps,
-  AppMessage,
-  AppUIMessage,
 } from "@zapvol/common";
 import { buildReconnectToStreamRequest, buildSendMessagesRequest } from "@zapvol/common/ai/transport";
 import { shouldSendAutomatically } from "@zapvol/common/ai/utils";
@@ -81,6 +82,7 @@ export function TaskDetailPage({ id }: TaskDetailPageProps) {
       isActive={task.isActive}
       modelSlug={task.modelSlug ?? null}
       approvalMode={task.approvalMode ?? null}
+      planningMode={task.planningMode ?? null}
       historicMessages={messagesResult?.messages ?? []}
       streamStatus={messagesResult?.streamStatus ?? "not_found"}
       scheduleTrigger={readScheduleTrigger(messagesResult?.messages ?? [])}
@@ -143,6 +145,8 @@ interface TaskDetailContentProps {
   modelSlug: string | null;
   /** Approval mode the task is locked to (null for legacy tasks). */
   approvalMode: TaskApprovalMode | null;
+  /** Planning mode the task is locked to (null for legacy tasks). */
+  planningMode: PlanningMode | null;
   historicMessages: MessageData[];
   streamStatus: TaskStreamStatus;
   scheduleTrigger: ScheduleTriggerInfo | null;
@@ -154,6 +158,7 @@ function TaskDetailContent({
   isActive,
   modelSlug,
   approvalMode,
+  planningMode,
   historicMessages,
   streamStatus,
   scheduleTrigger,
@@ -366,6 +371,7 @@ function TaskDetailContent({
             taskId={id}
             lockedModelSlug={modelSlug}
             lockedApprovalMode={approvalMode}
+            lockedPlanningMode={planningMode}
             onSend={handleSendMessage}
             status={status}
             onStop={handleStop}

@@ -232,53 +232,56 @@ export function BudgetPanel({ task, steps }: { task: AdminTaskDetail; steps: Adm
             <Marker leftPct={pct(compactionLine)} className="bg-amber-700" />
           </div>
 
-          <div className="text-muted-foreground text-2xs mt-2 flex items-center gap-3">
-            <Legend className="bg-muted-foreground/40" label={t("tasks.detail.budget.markOverhead")} />
-            <Legend className="bg-emerald-700" label={t("tasks.detail.budget.markStop")} />
-            <Legend className="bg-amber-700" label={t("tasks.detail.budget.markCompaction")} />
-            <Legend className="bg-foreground/10" label={t("tasks.detail.budget.markReserve")} />
+          {/* Legend doubles as the readout: each marker carries its own token value inline, so the
+              gauge's key and the task-level facts are one row instead of a legend + a duplicate grid.
+              The two hints that aren't shown anywhere else (compaction threshold, overhead breakdown)
+              ride along on their matching markers. */}
+          <div className="text-muted-foreground text-2xs mt-2 flex flex-wrap items-center gap-x-3 gap-y-1">
+            <Legend
+              className="bg-muted-foreground/40"
+              label={t("tasks.detail.budget.markOverhead")}
+              value={formatTokens(overhead)}
+              hint={
+                <span className="block space-y-0.5 text-center">
+                  <span className="block">{t("tasks.detail.budget.overheadHint")}</span>
+                  <span className="block whitespace-nowrap">
+                    {t("tasks.detail.budget.overheadHintDetail", {
+                      system: formatTokens(b.instructionsTokens),
+                      tools: formatTokens(b.toolsTokens),
+                    })}
+                  </span>
+                </span>
+              }
+            />
+            <Legend className="bg-emerald-700" label={t("tasks.detail.watermark.low")} value={formatTokens(stopLine)} />
+            <Legend
+              className="bg-amber-700"
+              label={t("tasks.detail.watermark.high")}
+              value={formatTokens(compactionLine)}
+              hint={<span className="block text-center text-balance">{t("tasks.detail.budget.compactAtHint")}</span>}
+            />
+            <Legend
+              className="bg-foreground/10"
+              label={t("tasks.detail.budget.markReserve")}
+              value={formatTokens(outputReserve)}
+            />
+            <Legend
+              label={t("tasks.detail.budget.compactions")}
+              value={
+                compactions.length > 0
+                  ? t("tasks.detail.budget.compactionsValue", {
+                      count: compactions.length,
+                      saved: formatTokens(savedTotal),
+                    })
+                  : "—"
+              }
+            />
             {peakInput > curInput && (
               <span className="bg-muted ml-auto rounded-full px-2 py-0.5 tabular-nums">
                 {t("tasks.detail.budget.peak", { tokens: formatTokens(peakInput) })}
               </span>
             )}
           </div>
-        </div>
-
-        {/* Stat chips — task-level facts, constant across the replay. */}
-        <div className="grid grid-cols-2 gap-x-6 gap-y-3 sm:grid-cols-4">
-          <Stat label={t("tasks.detail.budget.window")} value={formatTokens(b.contextWindow)} />
-          <Stat
-            label={t("tasks.detail.budget.compactAt")}
-            value={formatTokens(compactionLine)}
-            hint={<span className="block text-center text-balance">{t("tasks.detail.budget.compactAtHint")}</span>}
-          />
-          <Stat
-            label={t("tasks.detail.budget.overhead")}
-            value={formatTokens(overhead)}
-            hint={
-              <span className="block space-y-0.5 text-center">
-                <span className="block">{t("tasks.detail.budget.overheadHint")}</span>
-                <span className="block whitespace-nowrap">
-                  {t("tasks.detail.budget.overheadHintDetail", {
-                    system: formatTokens(b.instructionsTokens),
-                    tools: formatTokens(b.toolsTokens),
-                  })}
-                </span>
-              </span>
-            }
-          />
-          <Stat
-            label={t("tasks.detail.budget.compactions")}
-            value={
-              compactions.length > 0
-                ? t("tasks.detail.budget.compactionsValue", {
-                    count: compactions.length,
-                    saved: formatTokens(savedTotal),
-                  })
-                : "—"
-            }
-          />
         </div>
       </CardContent>
     </Card>
@@ -289,28 +292,27 @@ function Marker({ leftPct, className }: { leftPct: string; className: string }) 
   return <div className={cn("absolute inset-y-0 w-0.5", className)} style={{ left: leftPct }} />;
 }
 
-function Legend({ className, label }: { className: string; label: string }) {
-  return (
-    <span className="flex items-center gap-1">
-      <span className={cn("inline-block h-2 w-0.5", className)} />
+/** One gauge marker key, doubling as its numeric readout: color tick + label + inline token value,
+ *  with an optional hint tooltip on the label (dotted underline) for the facts that need explaining. */
+function Legend({
+  className,
+  label,
+  value,
+  hint,
+}: {
+  className?: string;
+  label: string;
+  value?: string;
+  hint?: ReactNode;
+}) {
+  const labelEl = (
+    <span className={cn(hint && "decoration-muted-foreground/40 underline decoration-dotted underline-offset-2")}>
       {label}
     </span>
   );
-}
-
-function Stat({ label, value, hint }: { label: string; value: string; hint?: ReactNode }) {
-  const labelEl = (
-    <p
-      className={cn(
-        "text-muted-foreground text-xs",
-        hint && "decoration-muted-foreground/40 w-fit underline decoration-dotted underline-offset-2",
-      )}
-    >
-      {label}
-    </p>
-  );
   return (
-    <div className="min-w-0">
+    <span className="flex items-center gap-1">
+      {className && <span className={cn("inline-block h-2 w-0.5", className)} />}
       {hint ? (
         <Tooltip>
           <TooltipTrigger asChild>{labelEl}</TooltipTrigger>
@@ -319,7 +321,7 @@ function Stat({ label, value, hint }: { label: string; value: string; hint?: Rea
       ) : (
         labelEl
       )}
-      <p className="text-foreground text-sm font-semibold tabular-nums">{value}</p>
-    </div>
+      {value && <span className="text-foreground font-medium tabular-nums">{value}</span>}
+    </span>
   );
 }

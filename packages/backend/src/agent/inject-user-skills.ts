@@ -30,12 +30,7 @@ import { parseSkillActivation, type AppMessage, type AppMessagePart } from "@zap
 
 import { getLogger } from "../logger";
 import { wrapTaskReminder, type RuntimeContext } from "./context";
-import {
-  defaultSkillScopes,
-  skillRegistry,
-  validateUserSkills,
-  type UserActivationFailure,
-} from "./skill";
+import { defaultSkillScopes, skillRegistry, validateUserSkills, type UserActivationFailure } from "./skill";
 
 const log = getLogger("inject-user-skills");
 
@@ -63,12 +58,7 @@ function findFirstUserText(messages: AppMessage[]): {
  * (parts → message → array) is freshly cloned so AI SDK / persistence
  * references to the originals stay valid.
  */
-function replaceTextPart(
-  messages: AppMessage[],
-  msgIndex: number,
-  partIndex: number,
-  newText: string,
-): AppMessage[] {
+function replaceTextPart(messages: AppMessage[], msgIndex: number, partIndex: number, newText: string): AppMessage[] {
   const msg = messages[msgIndex];
   const part = msg.parts[partIndex] as Extract<AppMessagePart, { type: "text" }>;
   const newParts: AppMessagePart[] = [...msg.parts];

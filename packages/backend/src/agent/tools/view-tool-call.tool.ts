@@ -1,11 +1,14 @@
 /**
  * view_tool_call tool — the recovery counterpart to compaction's tool-output eviction.
  *
- * When a tool result is compacted (trim/llm) or dropped (index card), its raw input+output is offloaded
- * to the sandbox at `{OFFLOAD_DIR_TOOL}/{taskId}/{toolCallId}.json`, and the placeholder left in context
- * carries a `view_tool_call("<toolCallId>")` recovery hint. This tool resolves that id → the offload
- * path → the raw bytes. Keyed by the stable `toolCallId` (what the model already sees), not a path — so
- * the recovery pointer is deployment-agnostic and short.
+ * When a tool result is compacted (trim/llm), its raw input+output is offloaded to the sandbox at
+ * `{OFFLOAD_DIR_TOOL}/{taskId}/{toolCallId}.json`, and the placeholder left in context carries a
+ * `view_tool_call("<toolCallId>")` recovery hint. This tool resolves that id → the offload path → the raw
+ * bytes. Keyed by the stable `toolCallId` (what the model already sees), not a path — so the recovery
+ * pointer is deployment-agnostic and short.
+ *
+ * Note: `drop`ped parts are NOT recoverable here — drop is a true purge (no offload, no pointer). Only
+ * compacted (offloaded) tool outputs resolve; a dropped part's placeholder carries no `view_tool_call` hint.
  *
  * `read_file(<path>)` on the same offload path also works (the index card offers it too); this is the
  * ergonomic by-id alias.
@@ -20,11 +23,11 @@ import { z } from "zod";
 
 import type { ReadFileResult } from "@zapvol/common";
 
-import { OFFLOAD_DIR_TOOL } from "../compaction/data-store";
+import { OFFLOAD_DIR_TOOL } from "../compaction/tool/data-store";
 import { defineTool } from "./define-tool";
 import type { ServerToolConfig, ToolBuildDeps } from "./types";
 
-const VIEW_TOOL_CALL_DESCRIPTION = `Retrieve the full raw input/output of a past tool call whose output was compacted or dropped from context.
+const VIEW_TOOL_CALL_DESCRIPTION = `Retrieve the full raw input/output of a past tool call whose output was compacted (elided to save space) from context.
 
 ## When to use
 
@@ -47,7 +50,7 @@ const VIEW_TOOL_CALL_DESCRIPTION = `Retrieve the full raw input/output of a past
 
 const VIEW_TOOL_CALL_PARTIAL_INSTRUCTIONS = `### Tool-output recall: \`view_tool_call\`
 
-When a tool result was compacted or dropped, its placeholder carries a \`view_tool_call("<toolCallId>")\` hint. Call it with that id to pull back the exact raw input/output. Escape hatch — most decisions should be made from the compacted gist; only recall when it's genuinely insufficient.`;
+When a tool result was compacted, its placeholder carries a \`view_tool_call("<toolCallId>")\` hint. Call it with that id to pull back the exact raw input/output. Escape hatch — most decisions should be made from the compacted gist; only recall when it's genuinely insufficient.`;
 
 const viewToolCallInputSchema = z.object({
   toolCallId: z.string().min(1).describe('The tool call id from a recovery hint like view_tool_call("toolu_…").'),

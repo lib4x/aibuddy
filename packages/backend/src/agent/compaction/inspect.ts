@@ -4,10 +4,12 @@
  * 复用引擎的 replay 原语,**不调 LLM、不写库**:
  *   - 裸视图(压缩前) = `toPartMessages(toModelMessages(asUIMessages(messages)))`,不套 store。
  *   - 压缩视图(压缩后) = 在裸 parts 上 `replay(store)` —— 套回已存的 summary + 各 part 削减态。
- * 对已完成 turn 字节级忠实(所有削减都已入库)。**逐轮**检视:admin service 按快照 `origin`(StepAddress)把快照
- * 归到"压缩轮次",选某轮 → 只 replay 该轮及更早的快照,并把恰好本轮 mint 的 key 作为 `newKeys` 传入高亮。per-part
- * 「多次降级」历史在 upsert 下会塌成最终态(见 task_compaction_snapshot 的 onConflictDoUpdate),故中间轮略偏保守
- * —— summary 代际(不同 key)始终精确。
+ * 对已完成 turn 字节级忠实(所有削减都已入库)。**逐 pass**检视:admin service 按快照 `origin`(StepAddress)把快照归到
+ * "压缩 pass",选某 pass → replay 该 pass 及更早的**全部**快照(ord ≤ step),并把这些 key 作为**累计** `newKeys` 传入高亮 ——
+ * 早先几个 pass 的削减在看后一个 pass 时保持 active(第2次 = 第1次 + 第2次)。**每个 pass 都忠实可重建**:reduce 对一个
+ * part 只压一次(`compact` 的 `sweep` 里唯 `existing === undefined` 才 `shrink`;已压过直接跳过,不重压、无 trim→drop 升级),
+ * 故 part 快照 `origin` 写一次即稳定;后续 pass 只压新增长,已压部分靠 `replay` 还原。summary 代际(不同 key)各自带 origin。
+ * 因此选任一 pass 都精确对应"该 pass 跑完时的真实压缩态"——**不存在 upsert 塌缩**(一个 key 至多被 put 一次)。
  *
  * 这是纯读侧:输入是已经从 task_message 取出的 `AppMessage[]` 与已存快照行,输出是可直接渲染的标注结构。
  */
@@ -37,27 +39,32 @@ export interface CompactionInspectPart {
   rawText: string;
   rawTokens: number;
   state: CompactionPartState;
-  /** 压缩后内容(diff 右栏):trimmed/llm 是削减态,dropped 是占位指针,kept 同裸,folded 时为空(见 taskContext)。 */
+  /** 压缩后内容(diff 右栏):trimmed/llm 是削减态,dropped 是空壳标记(真清理),kept 同裸,folded 时为空(见 taskContext)。 */
   compactedText: string;
   compactedTokens: number;
-  /** drop 卸载后的裸 I/O 恢复指针(仅 dropped 且有卸载时)。 */
+  /** trim/llm 卸载的裸 I/O 恢复指针(经 view_tool_call);drop 是真清理、不卸载 → 恒 null。 */
   offloadRef: string | null;
   /**
-   * 这个 part 的削减是否**恰好落在当前选中那一轮压缩**(即其快照 key ∈ 传入的 `newKeys`)。UI 据此高亮"本轮新改的",
-   * 与"上一轮已改的"区分开 —— 这正是"逐轮看压缩变化"的核心信号。选中 latest / 无 `newKeys` 时恒为 false。
-   * folded 的 part 恒 false(其"本轮"信号由 taskContext 的代际承载,不落在单个 part 上)。
+   * 截至**当前所选压缩 pass**(含之前),这个 part 的削减/折叠是否生效(active)——**累计**口径:选中某 pass ⇒ 截至该
+   * pass 的所有削减都算 active,不只该 pass 自己的增量(第2次 = 第1次 + 第2次)。故名 `through`(到……为止、含),
+   * 而非单次 delta。选中 latest / 无 `newKeys` 时恒为 false(纯概览)。trim/llm/drop 看快照 key ∈ 累计 `newKeys`;
+   * folded 无独立快照,凡已折进 Task Context 且已选任一 pass 即 active。
    */
-  changedThisRound: boolean;
+  activeThroughPass: boolean;
   /** 已落库的压缩评测(admin 评过并存回快照);未评过为 null。仅 trim/llm/drop 可能有。 */
   eval: CompactionEval | null;
 }
 
 /** 一代推进式 summary(Task Context)。 */
 export interface CompactionSummaryGen {
+  /** 快照 store key(`summary:<coverage>`)—— 这代 summary 的稳定身份,也是「评测」的目标 key(与 part 的 `key` 对称)。 */
+  key: string;
   seq: number;
   coverage: string;
   content: string;
   reducedTokens: number;
+  /** 已落库的压缩评测(admin 评过这次折叠:被折源 parts → summary,存回快照);未评过为 null。与 part 的 `eval` 对称。 */
+  eval: CompactionEval | null;
 }
 
 /** 按 tool 汇总的输出压缩(侧栏用)。 */
@@ -147,9 +154,9 @@ export interface InspectCompactionOptions {
   /** 要套用的快照(已由 admin service 按 StepAddress 过滤好;检视只负责 replay 它们)。 */
   snapshots: Array<{ key: string; entry: SnapshotEntry }>;
   /**
-   * 恰好落在**当前选中那一轮压缩**的快照 key 集合(由 admin service 按 StepAddress 精确到该轮算好)。命中的 part
-   * 标 `changedThisRound = true`,供 UI 高亮"本轮新改"。省略 / 空集(latest 或无轮)→ 全部 false。裸 parts **不**因此
-   * 截断:视图始终是完整对话顺序的全部消息,轮次只影响"套哪些快照 + 高亮哪些",不影响可见性。
+   * 截至**当前选中压缩 pass**(含之前)的**累计**快照 key 集合(由 admin service 按 StepAddress 算好)。命中的 part
+   * 标 `activeThroughPass = true`,供 UI 高亮。省略 / 空集(latest 或无 pass)→ 全部 false。裸 parts **不**因此
+   * 截断:视图始终是完整对话顺序的全部消息,pass 只影响"套哪些快照 + 高亮哪些",不影响可见性。
    */
   newKeys?: ReadonlySet<string>;
   /**
@@ -184,6 +191,12 @@ export async function inspectCompaction(opts: InspectCompactionOptions): Promise
 
   const summary = store.latestSummary();
   const coverageIdx = summary ? rawParts.findIndex((pm) => addressKey(pm.address) === summary.coverage) : -1;
+  // summary 代际(含 eval)从传入快照直接组链;最新代(seq 最高 = 链首)即当前 Task Context —— 与 store.latestSummary() 同一条。
+  const summaryChain = collectSummaryChain(snapshots, evalByKey);
+
+  // 是否"有 pass 在选"(累计口径):非空 newKeys ⇒ 已选 pass。folded 无独立 part 快照,其 active 与否只能靠
+  // 这个判断 —— 凡被折进 Task Context 的 part,只要选中了任一 pass 就一并算 active(截至该 pass 它们已被折叠、正在生效)。
+  const passSelected = newKeys != null;
 
   // replay 后各 part 的最终形态,按 key 索引(folded 的 part 已不在 replayedParts 里)。
   const replayedByKey = new Map<string, PartMessage>();
@@ -246,8 +259,9 @@ export async function inspectCompaction(opts: InspectCompactionOptions): Promise
       compactedText: preview(compactedText),
       compactedTokens,
       offloadRef,
-      // 命中本轮 mint 的快照 key → "本轮新改"。folded 走 summary key,不落单个 part,故这里天然只标 trim/llm/drop。
-      changedThisRound: (newKeys?.has(key) ?? false) && state !== "folded",
+      // "截至所选 pass 生效(active)"——累计:选中某 pass ⇒ 截至该 pass 的所有削减都 active。trim/llm/drop 其 key ∈
+      // 累计 newKeys;folded 无独立快照,凡已折进 Task Context 且已选任一 pass 即 active。选 latest(无 newKeys)时全 false。
+      activeThroughPass: state === "folded" ? passSelected : (newKeys?.has(key) ?? false),
       // 已落库的评测(独立列,按 key 传入;未评过为 null)。
       eval: evalByKey?.get(key) ?? null,
     });
@@ -265,21 +279,32 @@ export async function inspectCompaction(opts: InspectCompactionOptions): Promise
       savedTokens,
       savedPct: rawTokens > 0 ? Math.round((savedTokens / rawTokens) * 100) : 0,
     },
-    taskContext: summary ? toSummaryGen(summary) : null,
-    summaryChain: collectSummaryChain(snapshots),
+    taskContext: summaryChain[0] ?? null,
+    summaryChain,
     parts,
     toolReductions,
   };
 }
 
-function toSummaryGen(s: SummarySnapshot): CompactionSummaryGen {
-  return { seq: s.seq, coverage: s.coverage, content: s.content, reducedTokens: s.reducedTokens };
+function toSummaryGen(key: string, s: SummarySnapshot, evalVerdict: CompactionEval | null): CompactionSummaryGen {
+  return {
+    key,
+    seq: s.seq,
+    coverage: s.coverage,
+    content: s.content,
+    reducedTokens: s.reducedTokens,
+    eval: evalVerdict,
+  };
 }
 
-/** 从快照集里收集所有 summary 代,按 seq 降序(最新在前)。 */
-function collectSummaryChain(snapshots: Array<{ entry: SnapshotEntry }>): CompactionSummaryGen[] {
+/** 从快照集里收集所有 summary 代,按 seq 降序(最新在前);顺带把每代已落库的评测按其 key 挂上。 */
+function collectSummaryChain(
+  snapshots: Array<{ key: string; entry: SnapshotEntry }>,
+  evalByKey?: ReadonlyMap<string, CompactionEval>,
+): CompactionSummaryGen[] {
   const gens: CompactionSummaryGen[] = [];
-  for (const { entry } of snapshots) if (entry.kind === "summary") gens.push(toSummaryGen(entry));
+  for (const { key, entry } of snapshots)
+    if (entry.kind === "summary") gens.push(toSummaryGen(key, entry, evalByKey?.get(key) ?? null));
   gens.sort((a, b) => b.seq - a.seq);
   return gens;
 }

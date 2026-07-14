@@ -7,6 +7,7 @@ import {
   type CompleteOutput,
   type SkippedPath,
 } from "@zapvol/common/tools/complete.tool";
+import { isPlanComplete } from "@zapvol/common/tools/plan.tool";
 
 import { teamServicesRegistry } from "../../services/team/team-registry";
 import { defineTool } from "./define-tool";
@@ -28,7 +29,7 @@ const COMPLETE_TOOL_DESCRIPTION = `Deliver file-based artifacts to the user with
 ## Rules
 
 - Create files with \`write_file\` before calling this tool — the tool validates file paths, so non-existent files will be rejected
-- If using \`write_todos\`, all stages should be \`done\` before delivery — this ensures the deliverable is complete and verified
+- If you declared a plan, advance through all stages before delivery — this ensures the deliverable is complete and verified
 - Provide a clear summary of what was delivered
 
 ## Example
@@ -69,7 +70,7 @@ export const completeServerConfig: ServerToolConfig<typeof completeInputSchema, 
         // `context` (toolsContext) is wired by runAgentLoop for every in-loop tool, and ToolContext types
         // taskId / sandbox as required — access them directly. A missing context is a wiring bug that
         // should fail loud here, not silently return a bogus { taskId: "" } with delivery unvalidated.
-        // Only `team` / `todos` are genuinely optional fields (absent outside a team / when write_todos unused).
+        // Only `team` / `todos` / `plan` are genuinely optional fields (absent outside a team / when planning unused).
         const { taskId, sandbox } = context;
 
         // ── Team member branch ─────────────────────────────────────
@@ -137,12 +138,16 @@ export const completeServerConfig: ServerToolConfig<typeof completeInputSchema, 
 
         // ── Generic subagent / main agent branch ───────────────────
 
-        // Block delivery if todos exist and not all are done
-        if (context.todos?.some((t) => t.status !== "done")) {
-          const pending = context.todos.filter((t) => t.status !== "done").map((t) => t.content);
+        // Block delivery if either planning system is still unfinished (classic todos or metronome plan)
+        const pendingTodos = context.todos?.filter((t) => t.status !== "done").map((t) => t.content) ?? [];
+        const pendingStages = isPlanComplete(context.plan)
+          ? []
+          : context.plan!.stages.filter((s) => s.status !== "done").map((s) => s.content);
+        const pending = [...pendingTodos, ...pendingStages];
+        if (pending.length > 0) {
           return {
             taskId,
-            blocked: `Cannot deliver: ${pending.length} stage(s) not done yet: ${pending.join(", ")}. Mark all stages as done first.`,
+            blocked: `Cannot deliver: ${pending.length} stage(s) not done yet: ${pending.join(", ")}. Finish them first.`,
           };
         }
 

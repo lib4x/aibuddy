@@ -19,7 +19,7 @@ import { useCallback, useEffect, useMemo, useReducer, useRef } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { readUIMessageStream, type UIMessage, type UIMessageChunk } from "ai";
 
-import type { ChatMessageItem, WsServerMessage, AppMessagePart } from "@zapvol/common";
+import type { AppMessagePart, ChatMessageItem, WsServerMessage } from "@zapvol/common";
 
 import { useTeamActions } from "@/stores/team-store";
 

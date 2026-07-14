@@ -1,7 +1,7 @@
 import { useCallback, useEffect } from "react";
 import { useTranslation } from "react-i18next";
 
-import type { TaskApprovalMode, UserMetadata } from "@zapvol/common";
+import type { PlanningMode, TaskApprovalMode, UserMetadata } from "@zapvol/common";
 
 import { NavPanelHeader } from "@/components/layout/nav-panel-header";
 import { AgentThinkingIndicator } from "@/components/message/agent-thinking-indicator";
@@ -33,6 +33,7 @@ export function TaskNewPage() {
       metadata?: UserMetadata;
       model?: { slug: string; provider: string };
       approvalMode?: TaskApprovalMode;
+      planningMode?: PlanningMode;
       messageId?: string;
     }) => {
       const content = message?.text ?? "";
@@ -68,6 +69,8 @@ export function TaskNewPage() {
         ...(message?.model && { modelSlug: message.model.slug, modelProvider: message.model.provider }),
         // Approval mode is a task-level binding too, captured once at create.
         ...(message?.approvalMode && { approvalMode: message.approvalMode }),
+        // Planning mode: same task-level binding, captured once at create.
+        ...(message?.planningMode && { planningMode: message.planningMode }),
       });
       navigate(`/tasks/${result.task.id}`);
     },

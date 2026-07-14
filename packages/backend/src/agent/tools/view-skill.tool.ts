@@ -13,8 +13,7 @@
  * Storage path: reads flow through `skillRegistry.readFile(scope, ...)` which
  * delegates to the configured `SkillStorage`. On the server this is R2; on
  * desktop this is the local FS. The sandbox is no longer involved in skill
- * discovery or retrieval — the only off-switch is `skillsDisabled` on the
- * context (and the registry being configured at startup).
+ * discovery or retrieval (the registry is configured at startup).
  *
  * Failure mode: every error path returns a `ViewSkillOutput` with `error` set.
  * `execute` never throws — throwing breaks the agent turn and leaves a stale
@@ -100,8 +99,7 @@ function buildErrorOutput(skillName: string, path: string, error: ViewSkillError
  *
  * Skill availability is no longer gated by `sandbox.skillsDir` — content
  * flows through `SkillStorage` (R2 / FS), which is independent of the
- * sandbox. The only off-switch is `areSkillsDisabled(context)`, checked by
- * the caller. An empty scope (no skills) is the natural quiet path.
+ * sandbox. An empty scope (no skills) is the natural quiet path.
  */
 async function getGatedSkills(userId: string, toolKeys: readonly string[] | undefined): Promise<SkillMetadata[]> {
   // Agent runtime drops globally-disabled system skills — admin "unpublish"
@@ -125,11 +123,6 @@ export const viewSkillServerConfig: ServerToolConfig<typeof viewSkillBaseConfig.
   ...viewSkillBaseConfig,
 
   instructions: async (deps: ToolBuildDeps) => {
-    // 3.3 — disabling hides the L1 list entirely. Model never learns there's
-    // a skills surface to begin with, which prevents "skill" mentions in the
-    // user's prompt from triggering hallucinated tool calls.
-    if (deps.skillsDisabled) return "";
-
     const skills = await getGatedSkills(deps.userId ?? "", deps.toolKeys);
     if (skills.length === 0) return "";
 
@@ -138,10 +131,6 @@ export const viewSkillServerConfig: ServerToolConfig<typeof viewSkillBaseConfig.
   },
 
   createTools: async (deps: ToolBuildDeps) => {
-    // 3.3 — disabling removes the tool entirely (constraint #6: "mutually
-    // visible" — L1 absent above, tool absent here).
-    if (deps.skillsDisabled) return {};
-
     const gated = await getGatedSkills(deps.userId ?? "", deps.toolKeys);
     if (gated.length === 0) return {};
 
@@ -264,7 +253,7 @@ export const viewSkillServerConfig: ServerToolConfig<typeof viewSkillBaseConfig.
 
   // Skill content is durably re-readable via view_skill(skill_name, path) from skill storage — so we do
   // NOT keep it in context (compacts to a marker) and do NOT offload it (the self-provided `note` signals
-  // the layer to skip offload; see tool-part-compactor). content is a marker, not a truncated head: a skill
+  // the layer to skip offload; see createToolPartCompactor in tool/tool-compactor). content is a marker, not a truncated head: a skill
   // is follow-precisely instructions, and a half-shown skill would invite acting on partial steps.
   compact: ({ output }) => {
     if (output.error) return skipCompaction; // error output is tiny — nothing to compact

@@ -2,15 +2,16 @@
  * L4 — reduceToBudget mechanics, exercised through replay-then-reduce (what compact does, minus the
  * gate). Uses a FAKE injected `shrink` so it stays pure. Guards: replay-then-measure (replay alone
  * can suffice), shrink applied to tool parts, `null`-shrink → SKIP (drop is NEVER framework-initiated),
- * floor (summary) as the only floor — injected → folds, absent → overflow, and that reductions are stored.
+ * floor (summary) as the only floor — effective → folds, declines (summary not smaller) → overflow, reductions stored.
  */
 
 import { describe, expect, it } from "vitest";
 
 import type { BudgetPolicy } from "../budget";
 import { reduceToBudget, type ReduceOptions } from "../compact";
+import { COMPACTION_PROTECT_RECENT_STEPS } from "../config";
 import { addressKey, type PartAddress, type PartMessage, type UIPart } from "../part-message";
-import { replay, type ReduceDeps } from "../reducers";
+import { replay, type ReduceDeps, type ShrinkReducer, type SummarizeReducer } from "../reducers";
 import { createSnapshotStore, type PartSnapshot, type SnapshotStore } from "../snapshot-store";
 
 // The replay+reduce pipeline in one call (compact splits these around its gate; here we test the pair).
@@ -39,7 +40,7 @@ const pm = (id: string, tokens: number, by: PartAddress["by"] = "tool"): PartMes
 
 /** Fake shrink: halves the token count, method "llm". Returns null for ids in `unshrinkable`. */
 const fakeShrink =
-  (unshrinkable = new Set<string>()): ReduceDeps["shrink"] =>
+  (unshrinkable = new Set<string>()): ShrinkReducer =>
   async (p) => {
     const id = p.address.by === "tool" ? p.address.toolCallId : "?";
     if (unshrinkable.has(id)) return null;
@@ -48,7 +49,11 @@ const fakeShrink =
     return { part, snapshot: { kind: "part", method: "llm", part, rawTokens: p.tokens, reducedTokens } };
   };
 
-const neverShrink: ReduceDeps = { shrink: async () => null };
+// A floor that always DECLINES: the minted "summary" is never smaller than the prefix, so reduce's
+// "summary not smaller → skip" guard leaves it unfolded. Lets a no-fold outcome be exercised with the
+// floor PRESENT (which production always is) — tests then assert "reduce can't fold → overflow, never drop".
+const uselessFloor: SummarizeReducer = async () => ({ content: "", reducedTokens: Number.MAX_SAFE_INTEGER });
+const neverShrink: ReduceDeps = { shrink: async () => null, summarize: uselessFloor };
 
 describe("reduce — Phase 1/2 replay then measure", () => {
   it("under trigger after replay → returns immediately, no reduction", async () => {
@@ -78,11 +83,11 @@ describe("reduce — Phase 1/2 replay then measure", () => {
 });
 
 describe("reduce — Phase 3 continue", () => {
-  it("no shrink hit + no floor → nothing reduced, overflows (drop is never framework-initiated)", async () => {
+  it("no shrink hit + floor declines → nothing reduced, overflows (drop is never framework-initiated)", async () => {
     const store = createSnapshotStore({ taskId: "t1" });
     const parts = [pm("a", 400), pm("b", 400), pm("c", 400)]; // 1200 total
     const res = await replayThenReduce(parts, store, neverShrink, { budget: bp(1000, 700) });
-    // shrink misses on all + no summarize → per-part reduce skips them; nothing to fold → still over trigger.
+    // shrink misses on all + floor declines → per-part reduce skips them; nothing folds → still over trigger.
     expect(res.tokensAfter).toBe(1200);
     expect(res.overflowed).toBe(true);
     expect([...store.parts().keys()]).toEqual([]); // nothing dropped
@@ -91,7 +96,12 @@ describe("reduce — Phase 3 continue", () => {
   it("shrink keeps more content than drop", async () => {
     const store = createSnapshotStore({ taskId: "t1" });
     const parts = [pm("a", 800), pm("b", 800)]; // 1600
-    const res = await replayThenReduce(parts, store, { shrink: fakeShrink() }, { budget: bp(1000, 700) });
+    const res = await replayThenReduce(
+      parts,
+      store,
+      { shrink: fakeShrink(), summarize: uselessFloor },
+      { budget: bp(1000, 700) },
+    );
     const aSnap = store.get(addressKey({ by: "tool", toolCallId: "a" })) as PartSnapshot;
     expect(aSnap?.method).toBe("llm"); // shrunk, not dropped
     expect(res.overflowed).toBe(false);
@@ -100,10 +110,15 @@ describe("reduce — Phase 3 continue", () => {
   it("shrink returns null → part is SKIPPED, not framework-dropped", async () => {
     const store = createSnapshotStore({ taskId: "t1" });
     const parts = [pm("a", 5000)]; // one huge part, unshrinkable
-    const res = await replayThenReduce(parts, store, { shrink: fakeShrink(new Set(["a"])) }, { budget: bp(1000, 700) });
+    const res = await replayThenReduce(
+      parts,
+      store,
+      { shrink: fakeShrink(new Set(["a"])), summarize: uselessFloor },
+      { budget: bp(1000, 700) },
+    );
     expect([...store.parts().keys()]).toEqual([]); // left raw — no fallback drop
     expect(res.tokensAfter).toBe(5000);
-    expect(res.overflowed).toBe(true); // no floor to fold it → over trigger
+    expect(res.overflowed).toBe(true); // floor declines to fold it → over trigger
   });
 
   it("skips ephemeral parts (never individually targeted)", async () => {
@@ -127,13 +142,18 @@ describe("reduce — Phase 3 continue", () => {
     const parts = [pm("a", 300)];
     const res = await replayThenReduce(parts, store, neverShrink, { budget: bp(100, 50), reduceMinTokens: 2500 });
     expect([...store.parts().keys()]).toEqual([]); // not dropped
-    expect(res.overflowed).toBe(true); // can't individually reduce it → still over (floor would fold it; none here)
+    expect(res.overflowed).toBe(true); // can't individually reduce it → still over (an effective floor would fold it; this one declines)
   });
 
   it("size gate: a tool at/above reduceMinTokens IS reducible (shrink attempted + applied)", async () => {
     const store = createSnapshotStore({ taskId: "t1" });
     const parts = [pm("a", 3000)];
-    await replayThenReduce(parts, store, { shrink: fakeShrink() }, { budget: bp(1000, 700), reduceMinTokens: 2500 });
+    await replayThenReduce(
+      parts,
+      store,
+      { shrink: fakeShrink(), summarize: uselessFloor },
+      { budget: bp(1000, 700), reduceMinTokens: 2500 },
+    );
     const aSnap = store.get(addressKey({ by: "tool", toolCallId: "a" })) as PartSnapshot;
     expect(aSnap?.method).toBe("llm"); // ≥ gate → shrink ran; < gate would be left untouched
   });
@@ -152,7 +172,7 @@ describe("reduce — only the new increment is reduced (skip already-stored part
     const store = createSnapshotStore({ taskId: "t1" });
     await store.put(addressKey({ by: "tool", toolCallId: "a" }), storedA);
     const shrinkCalls: string[] = [];
-    const spyShrink: ReduceDeps["shrink"] = async (p) => {
+    const spyShrink: ShrinkReducer = async (p) => {
       shrinkCalls.push(p.address.by === "tool" ? p.address.toolCallId : "?");
       return null;
     };
@@ -174,7 +194,7 @@ describe("reduce — only the new increment is reduced (skip already-stored part
     expect(aSnap.reducedTokens).toBe(30);
   });
 
-  it("no summarizer + already-shrunk-but-still-large part → left as-is (no drop escalation), overflows", async () => {
+  it("floor declines + already-shrunk-but-still-large part → left as-is (no drop escalation), overflows", async () => {
     const store = createSnapshotStore({ taskId: "t1" });
     // 'a' was shrunk before but is STILL large (2000); it's the only reducible part left.
     await store.put(addressKey({ by: "tool", toolCallId: "a" }), {
@@ -187,7 +207,7 @@ describe("reduce — only the new increment is reduced (skip already-stored part
     const parts = [pm("a", 2000)]; // replay applies the 2000-token shrunk form
     const res = await replayThenReduce(parts, store, neverShrink, { budget: bp(1000, 700) });
 
-    // No floor to fold it and no framework drop → it stays at its shrunk form; over trigger.
+    // Floor declines to fold it and no framework drop → it stays at its shrunk form; over trigger.
     expect(res.overflowed).toBe(true);
     const aSnap = store.get(addressKey({ by: "tool", toolCallId: "a" })) as PartSnapshot;
     expect(aSnap.method).toBe("llm"); // unchanged — not escalated to drop
@@ -244,7 +264,7 @@ describe("reduce — content is never an individual candidate (no per-part recov
       part: textPart("huge assistant prose"),
     };
     const res = await replayThenReduce([content], store, neverShrink, { budget: bp(1000, 700) });
-    expect(res.overflowed).toBe(true); // not individually reducible → still over (floor would fold it; none injected here)
+    expect(res.overflowed).toBe(true); // not individually reducible → still over (an effective floor would fold it; this one declines)
     expect([...store.parts().keys()]).toEqual([]); // nothing dropped
   });
 });
@@ -354,6 +374,149 @@ describe("reduce — floor (summarize)", () => {
     const aSnap = store.get(addressKey({ by: "tool", toolCallId: "a" })) as PartSnapshot;
     expect(aSnap.method).toBe("llm"); // unchanged — not upgraded to drop
     expect(store.latestSummary()).toBeUndefined(); // the counterproductive summary was NOT persisted
+  });
+});
+
+describe("reduce — recent-step protection (COMPACTION_PROTECT_RECENT_STEPS)", () => {
+  // Protection is by STEP, not tokens: a step ≈ one assistant message. Parametrized on the actual
+  // env-configurable window so a changed default / env override doesn't break the assertions.
+  const PROTECT = COMPACTION_PROTECT_RECENT_STEPS;
+  const OLD = 3; // old steps beyond the protected window
+
+  // One tool part per step; msgIdx = step index. Parts are in ascending-msgIdx order (as flatten emits).
+  const stepPart = (msgIdx: number, tokens: number): PartMessage => ({
+    address: { by: "tool", toolCallId: `s${msgIdx}` },
+    role: "assistant",
+    tokens,
+    part: textPart(`raw s${msgIdx}`),
+    msgIdx,
+  });
+  const toolKey = (msgIdx: number) => addressKey({ by: "tool", toolCallId: `s${msgIdx}` });
+  // OLD big steps (2000) then PROTECT small steps (100). Old-shrink alone (halving) can dip under a
+  // loose budget, leaving the protected window untouched.
+  const build = () => Array.from({ length: OLD + PROTECT }, (_, k) => stepPart(k, k < OLD ? 2000 : 100));
+
+  it("shrinks OLD steps but PROTECTS the last N steps when old-shrink alone gets under budget", async () => {
+    const store = createSnapshotStore({ taskId: "t1" });
+    const afterOldShrink = OLD * 1000 + PROTECT * 100; // old halved + recent still raw
+    const res = await replayThenReduce(
+      build(),
+      store,
+      { shrink: fakeShrink(), summarize: uselessFloor },
+      {
+        budget: bp(afterOldShrink + 200, 1000), // trigger just above the post-old-shrink size → no breakthrough
+      },
+    );
+    for (let k = 0; k < OLD; k++) expect(store.get(toolKey(k))).toBeDefined(); // old shrunk
+    for (let k = OLD; k < OLD + PROTECT; k++) expect(store.get(toolKey(k))).toBeUndefined(); // recent protected
+    expect(res.overflowed).toBe(false);
+  });
+
+  it("BREAKTHROUGH: shrinks recent steps too once old-shrink (+ summary) can't fit — last resort only", async () => {
+    const store = createSnapshotStore({ taskId: "t1" });
+    // Absurdly low trigger + floor declines → old-shrink can't get under → must break into the protected window.
+    const res = await replayThenReduce(
+      build(),
+      store,
+      { shrink: fakeShrink(), summarize: uselessFloor },
+      { budget: bp(100, 50) },
+    );
+    expect(store.get(toolKey(OLD))).toBeDefined(); // a protected step DID get shrunk (protection yields last)
+    expect(res.overflowed).toBe(true); // even shrinking everything can't fit this tiny budget
+  });
+});
+
+describe("reduce — step-atomic boundaries (a generation is one unit)", () => {
+  // Parts of one model generation (one assistant message, incl. parallel tool calls) share a msgIdx.
+  const toolStep = (id: string, msgIdx: number, tokens: number): PartMessage => ({
+    address: { by: "tool", toolCallId: id },
+    role: "assistant",
+    tokens,
+    part: textPart(`raw ${id}`),
+    msgIdx,
+  });
+  const tKey = (id: string) => addressKey({ by: "tool", toolCallId: id });
+
+  it("FOLD: coverage snaps to a parallel step's LAST tool — never bisects the generation", async () => {
+    const store = createSnapshotStore({ taskId: "t1" });
+    const PROTECT = COMPACTION_PROTECT_RECENT_STEPS;
+    const summarize = async () => ({ content: "S", reducedTokens: 10 });
+    // step 1 fires 3 parallel searches (same msgIdx), OLD — before the protected near-window. PROTECT tiny
+    // recent steps follow so the search generation is foldable (FLOOR now respects the same near-window as
+    // sweep). keepTokens (= stop 550) lands between search_b and search_c: acc from tail = PROTECT*10 + sc(400)
+    // ≤ 550, +sb(400) > 550 → naive tokBoundary is search_b, which would fold only {old0, sa, sb} and leave
+    // search_c raw (summary omits one of the three). Step-align snaps the anchor forward to search_c so the
+    // whole generation folds together — and the forward move stops at the protected boundary.
+    const parts: PartMessage[] = [
+      toolStep("old0", 0, 400),
+      toolStep("search_a", 1, 400),
+      toolStep("search_b", 1, 400),
+      toolStep("search_c", 1, 400),
+      ...Array.from({ length: PROTECT }, (_, k) => toolStep(`r${k}`, k + 2, 10)),
+    ];
+    const res = await replayThenReduce(
+      parts,
+      store,
+      { shrink: neverShrink.shrink, summarize },
+      { budget: bp(600, 550) },
+    );
+    const coverage = store.latestSummary()?.coverage;
+    expect(coverage).toBe(tKey("search_c")); // whole step 1 folded, not the mid-step search_b
+    // …and it resolves (findIndex, as applySummary does) to the step's last tool.
+    expect(parts.findIndex((p) => addressKey(p.address) === coverage)).toBe(3);
+    expect(res.overflowed).toBe(false);
+  });
+
+  it("SWEEP: finishing the current generation once under stop (does not leave a parallel sibling raw)", async () => {
+    const store = createSnapshotStore({ taskId: "t1" });
+    const PROTECT = COMPACTION_PROTECT_RECENT_STEPS;
+    // step 0 = one OLD generation with 2 parallel tools; then PROTECT small recent steps (protected).
+    const parts: PartMessage[] = [
+      toolStep("o1", 0, 2000),
+      toolStep("o2", 0, 2000),
+      ...Array.from({ length: PROTECT }, (_, k) => toolStep(`r${k}`, k + 1, 100)),
+    ];
+    // Shrinking o1 alone (2000→1000) already dips to stop; part-granular would stop there and leave o2 raw.
+    // Step-align finishes step 0 → o2 also shrunk. Recent steps stay untouched.
+    const afterO1 = 3000 + PROTECT * 100; // o1 halved + o2 raw + recent
+    const res = await replayThenReduce(
+      parts,
+      store,
+      { shrink: fakeShrink(), summarize: uselessFloor },
+      {
+        budget: bp(afterO1 + 100, afterO1), // trigger just above post-o1 size; stop exactly at it
+      },
+    );
+    expect(store.get(tKey("o1"))).toBeDefined();
+    expect(store.get(tKey("o2"))).toBeDefined(); // same generation → also shrunk, not left mid-step
+    for (let k = 0; k < PROTECT; k++) expect(store.get(tKey(`r${k}`))).toBeUndefined(); // recent protected
+    expect(res.overflowed).toBe(false);
+  });
+
+  it("FLOOR respects the near-window: never summarizes into the protected recent steps", async () => {
+    const store = createSnapshotStore({ taskId: "t1" });
+    const PROTECT = COMPACTION_PROTECT_RECENT_STEPS;
+    // OLD foldable prefix + PROTECT LARGE recent steps whose combined size (PROTECT*500) exceeds keepTokens
+    // (= stop 1500). The naive token boundary would land INSIDE the recent window and fold protected steps;
+    // FLOOR must clamp the anchor to the near-window boundary and fold ONLY the old prefix, leaving the
+    // shortfall to BREAKTHROUGH (the sole tier that may breach the near-window).
+    const parts: PartMessage[] = [
+      toolStep("old0", 0, 2000),
+      ...Array.from({ length: PROTECT }, (_, k) => toolStep(`r${k}`, k + 1, 500)),
+    ];
+    const summarize = async () => ({ content: "S", reducedTokens: 10 });
+    const res = await replayThenReduce(
+      parts,
+      store,
+      { shrink: neverShrink.shrink, summarize },
+      {
+        budget: bp(3000, 1500), // trigger < total (4500); stop 1500 < recent window (PROTECT*500 = 2500)
+      },
+    );
+    const coverage = store.latestSummary()?.coverage;
+    expect(coverage).toBe(tKey("old0")); // only the old prefix folded — recent steps untouched
+    for (let k = 0; k < PROTECT; k++) expect(store.get(tKey(`r${k}`))).toBeUndefined(); // recent stay raw
+    expect(res.overflowed).toBe(false);
   });
 });
 

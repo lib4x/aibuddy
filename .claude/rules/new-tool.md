@@ -17,8 +17,8 @@ Example: adding the `memory` tool (exposing `save_memory` + `recall_memory` to t
 1. **Schemas** — `@zapvol/common/src/schemas/{name}.ts` (input schemas for every tool name) → export from
    `schemas/index.ts`
 2. **Tool file** — `@zapvol/backend/src/agent/tools/{name}.tool.ts`
-   - Export `{name}ServerConfig: ServerToolConfig` with `name` (= config key), `instructions()`, `createTools()`, optionally
-     `compact()` / `toClientOutput()` / `requiredCapabilities`.
+   - Export `{name}ServerConfig: ServerToolConfig` with `name` (= config key), `instructions()`, `createTools()`,
+     optionally `compact()` / `toClientOutput()` / `requiredCapabilities`.
    - If tool depends on sandbox capability, early-return `{}` from `createTools()` when absent (see `memory.tool.ts`).
 
 ## Phase 2: Backend — Registration

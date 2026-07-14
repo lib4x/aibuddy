@@ -20,6 +20,10 @@ export const task = sqliteTable("task", {
    *  create, immutable. Drives the run-time loadout filter + locked selector.
    *  Null ⇒ `ask`. Parity with PG schema. */
   approvalMode: text("approval_mode"),
+  /** Planning mode (`classic` / `metronome`) — captured at create, immutable.
+   *  Drives which planning tool is injected at run time. Null ⇒ `classic`.
+   *  Parity with PG schema. */
+  planningMode: text("planning_mode"),
   /** Set when this task is parked in a HITL prompt (epoch ms). Cleared at next round /
    *  terminal state. Drives sidebar "needs input" badge — parity with PG schema. */
   awaitingUserInputAt: integer("awaiting_user_input_at"),

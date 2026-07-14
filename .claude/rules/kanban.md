@@ -253,11 +253,11 @@ const taskService = createTaskService(createTaskRepository(db), log);
 registerSalesHooks(hooksRegistry, { taskService });
 ```
 
-**Shared task-spawn helper** — `spawnAgentTask({ ctx, taskService, milestoneKind, prompt })` in `kanban-hooks.ts`
-is the abstracted task-creation mechanic shared across ≥2 vertical hooks (Sales `closed_won`, HR `placed`). It
-encapsulates the `ZapvolMessage` envelope, success log, and error swallowing — the vertical hook only decides WHEN to
-fire and bakes its domain context into `prompt`. Add column-gating and vertical-specific data extraction in the caller,
-not in the helper; that's what keeps the helper general.
+**Shared task-spawn helper** — `spawnAgentTask({ ctx, taskService, milestoneKind, prompt })` in `kanban-hooks.ts` is the
+abstracted task-creation mechanic shared across ≥2 vertical hooks (Sales `closed_won`, HR `placed`). It encapsulates the
+`ZapvolMessage` envelope, success log, and error swallowing — the vertical hook only decides WHEN to fire and bakes its
+domain context into `prompt`. Add column-gating and vertical-specific data extraction in the caller, not in the helper;
+that's what keeps the helper general.
 
 **What NOT to abstract** — column-triggered automation has many possible shapes (create-task, notify, sync external) and
 pre-bundling "createTaskOnEnter(column, template)" shaves no real code (the column-check + prompt-build are the

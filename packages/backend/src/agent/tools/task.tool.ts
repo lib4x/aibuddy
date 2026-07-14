@@ -26,8 +26,8 @@ import { runAgentLoop } from "../agent-loop";
 import { buildKickoffMessage } from "../agent-setup";
 import { runtimeContextSchema } from "../context";
 import { defineTool } from "./define-tool";
-import { emitHeartbeatsUntil } from "./tool-heartbeat";
 import { compacted } from "./tool-compact-helpers";
+import { emitHeartbeatsUntil } from "./tool-heartbeat";
 import type { ServerToolConfig, ToolBuildDeps } from "./types";
 
 // INSTRUCTIONS — system-prompt segment: invariants + boundaries only.
@@ -225,6 +225,8 @@ export const taskServerConfig: ServerToolConfig<typeof taskInputSchema, TaskOutp
               messages: [buildKickoffMessage({ id: toolCallId, text: prompt })],
               extraInstructions: def.instructions,
             },
+            // subagent 的稳定 turn id = toolCallId(同 kickoff 消息 id)。隔离路径无 snapshotRepo → 位置戳丢弃,无害。
+            assistantId: toolCallId,
             control: { abortSignal },
             // Subagent tool-build services (construction-time) — browser/kanban captured at parent
             // construction; passed here instead of riding the child runtime context.

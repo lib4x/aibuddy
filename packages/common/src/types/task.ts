@@ -66,6 +66,20 @@ export type TaskApprovalMode = "ask" | "auto" | "full";
 export const DEFAULT_APPROVAL_MODE: TaskApprovalMode = "ask";
 
 /**
+ * 规划模式 —— 选择任务用哪一套规划工具,按任务绑定(创建时定,之后不可变;和 approvalMode / model
+ * 同理,工具集是 prompt cache 前缀的一部分,中途切换会让缓存失效)。二选一:
+ *
+ * - `classic`   经典 `write_todos`:整表 todos + 服务端合并纠偏 + status 状态机。
+ * - `metronome` `plan` + `advance`:服务端持有 pointer,一次一拍 + evidence,非法状态不可表达。
+ *
+ * null / 缺省(legacy task)按 `classic` 处理 —— 保持本特性之前的行为(write_todos 是 CORE)。
+ */
+export type PlanningMode = "classic" | "metronome";
+
+/** 默认规划模式 —— 新任务与 legacy(null)都落到这里。 */
+export const DEFAULT_PLANNING_MODE: PlanningMode = "classic";
+
+/**
  * 任务终态(terminal verdict)—— 一轮 agent 执行落地时由 finalizeTurn 写入 task.lastFinishReason。
  * 只有任务不再 active 时才有值;active(运行中 / 等用户输入)期间为 null。
  *
@@ -102,6 +116,10 @@ export interface Task {
    *  Drives the locked approval-mode selector in the composer. Null ⇒ default
    *  (`ask`). See {@link TaskApprovalMode}. */
   approvalMode?: TaskApprovalMode | null;
+  /** Planning mode the task is bound to — captured at create, then immutable.
+   *  Drives the locked planning-mode selector in the composer. Null ⇒ default
+   *  (`classic`). See {@link PlanningMode}. */
+  planningMode?: PlanningMode | null;
 }
 
 /**
@@ -200,6 +218,10 @@ export interface TaskDetail {
    *  Drives the loadout filter at run time (which "ask the human" tools get
    *  injected) and the locked composer selector. Null ⇒ default (`ask`). */
   approvalMode?: TaskApprovalMode | null;
+  /** Planning mode the task is bound to — captured at create, then immutable.
+   *  Drives which planning tool is injected at run time (classic write_todos vs
+   *  metronome plan/advance) and the locked composer selector. Null ⇒ `classic`. */
+  planningMode?: PlanningMode | null;
   /** Terminal verdict written when the task lands in an inactive state
    *  (completed / failed / aborted). Null while the task is still active or for
    *  legacy rows that terminated before this column existed. See {@link TaskFinishReason}. */

@@ -56,10 +56,11 @@ describe("normalizeHitlParts — structural transform", () => {
     expect(normalizeHitlParts([pm], normalizers)).toEqual([pm]);
   });
 
-  it("empty / undefined normalizers → no-op", () => {
+  it("empty normalizers map → no-op", () => {
+    // Explicit empty map short-circuits. (Omitting the arg defaults to toolRegistry.getNormalizers() —
+    // exercised by the compaction integration, not this pure unit which always injects a map.)
     const pm = toolPm("ask_user_question", { title: "T" }, { f: "v" });
     expect(normalizeHitlParts([pm], {})).toEqual([pm]);
-    expect(normalizeHitlParts([pm], undefined)).toEqual([pm]);
   });
 
   it("undroppable HITL part (shares a signed-reasoning turn) → left as tool part, NOT normalized", () => {

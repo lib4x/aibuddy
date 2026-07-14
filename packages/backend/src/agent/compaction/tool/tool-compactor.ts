@@ -1,39 +1,123 @@
 /**
- * ToolCompactor —— 工具输出压缩的 durable、store-backed 封装。
+ * 工具输出压缩 —— 一条流水线,三段(自顶向下):
  *
- * reduction 本体(跑工具自带 compactor → offload → 构造压缩后的 part)是共享核心
- * `createToolPartCompactor` —— 与 `shrink` 所跑的完全一致,因为工具输出压缩由 TOOL 定义,
- * 而非 engine。本封装只加持久化:按稳定的 `toolCallId` 存结果,之后取回。它不决定何时
- * compact、也不决定是否应用压缩态 —— 那完全是 caller 的 budget 判断。
+ *   ① 削减本体 `createToolPartCompactor` —— 纯机制、零策略:查工具注册的 `ToolCompactFn`、跑它、把 raw I/O
+ *      offload 出去以备回取、构造压缩后的 part。压缩逻辑归 TOOL(grep/glob 确定性切片、read/write 首尾截断……),
+ *      非 engine。是「按工具自身定义压缩单个工具输出」的唯一 SoT。part 不是可压缩工具 part 时返回 null。
+ *   ② durable 封装 `createToolCompactor` —— 在 ① 之上加持久化:按稳定的 `toolCallId` 存结果 + write-through
+ *      cache + token 计量。不决定何时 compact / 是否套用 —— 那是 caller 的 budget 判断。Store + cache 是内部
+ *      细节;caller 只看到 `compact()` / `findCompactedPart()`。cache 可丢弃(repo 是 SoT,读时重建)。
+ *   ③ eager 驱动 `createOnToolExecutionEnd` —— `onToolExecutionEnd` 回调,工具完成且超体积门槛时 background 触发 ①→②。
  *
- * 为何工具层 CAN 做到 durable + 独立,而 step/turn 压缩不能:
- * 工具粒度有一个 IN-LOOP 可用的稳定 key —— `toolCallId` 存在于 message content 中,
- * 且能在 ModelMessage round-trip 中存活(`model-to-ui.ts:255`),不像 message id 会被
- * `toUIMessages` 重新铸造。所以工具压缩态活在一个按 toolCallId 建键的 durable store
- * (`ToolCompactionRepository`,当前为 `task_tool_compaction`),而非需要 `serialize()` /
- * `inFlightTurn` 才能在崩溃或 HITL 暂停后存活的内存 Map。
+ * 为何工具层 CAN 做到 durable + 独立,而 step/turn 压缩不能:工具粒度有一个 IN-LOOP 可用的稳定 key ——
+ * `toolCallId` 存在于 message content 中,且能在 ModelMessage round-trip 中存活(`model-to-ui.ts`),不像 message
+ * id 会被 `toUIMessages` 重新铸造。所以工具压缩态活在按 toolCallId 建键的 durable store(`ToolCompactionRepository`,
+ * 当前 `task_tool_compaction`),而非需要 `serialize()` / `inFlightTurn` 才能在崩溃或 HITL 暂停后存活的内存 Map。
  *
- * Store + cache 是内部实现细节。Caller 只看到 `compact()` / `findCompactedPart()`。cache 是纯
- * write-through 加速 —— repo 是 source of truth,故 cache 可丢弃,读时重建。
- *
- * `createOnToolExecutionEnd`(本文件底部)是同一 compactor 的 eager-write DRIVER:即
- * `onToolExecutionEnd` 回调,在工具完成且超体积门槛时调用 `compact()`。机制与其工具完成 trigger
- * 放在一起。引擎经它接线:`shrink` 经 `findCompactedPart` 读回这里急切写好的压缩态(单一预处理源)。
+ * 与 `shrink`(reducer)的关系:shrink **不**跑 ① —— 它经 `findCompactedPart` 读回 ②→durable store 里已由 ③ 急切
+ * 写好的**产物**(单一预处理源)。是"reducer 读工具层产物",非共享本函数(① 全程只有 ② 一个调用方)。
  */
 
 import { isToolUIPart, type ToolExecutionEndEvent } from "ai";
 
 import { getLogger } from "../../../logger";
 import type { StoredToolCompaction, ToolCompactionRepository } from "../../../repositories/tool-compaction-repository";
+import { toolRegistry } from "../../tools";
 import { TOOL_PRECOMPACT_THRESHOLD } from "../config";
 import type { CompactionDeps } from "../types";
-import { estimateTokens } from "../utils/messages";
-import type { ToolPart } from "./build-part";
-import { createToolPartCompactor } from "./tool-part-compactor";
+import { createCompactionLlm, estimateTokens } from "../utils/messages";
+import { stringifyValue } from "../utils/text";
+import { buildCompactedToolPart, buildDroppedToolPart, type ToolPart } from "./build-part";
 
 // 模块级作用域 logger —— 经 ambient `getLogger` 自取,不再从 `deps.logger` 穿线。
-const compactorLog = getLogger("tool-compactor");
-const precompactLog = getLogger("tool-precompact");
+const compactionLog = getLogger("tool-compaction"); // ① 削减本体
+const compactorLog = getLogger("tool-compactor"); // ② durable 封装
+const precompactLog = getLogger("tool-precompact"); // ③ eager 驱动
+
+// ============================================================================
+// ① 削减本体 —— 纯机制:查工具 compactor → 跑 → offload → build。唯一调用方是下方的 createToolCompactor(②)。
+// ============================================================================
+
+/** `tool-<name>` → `<name>`;dynamic / 非 static part 返回 null(不可 shrink)。 */
+function toolNameOf(part: ToolPart): string | null {
+  const type = (part as { type?: unknown }).type;
+  if (typeof type === "string" && type.startsWith("tool-")) return type.slice("tool-".length);
+  return null;
+}
+
+export interface CompactedTool {
+  /** 工具名(按工具 persist 的调用方需要)。 */
+  toolName: string;
+  /** 压缩手段(trim / llm / drop)—— 取自工具的 `ToolCompactedResult.kind`。透传给快照的 `method` 作审计。 */
+  method: "trim" | "llm" | "drop";
+  /** 压缩后的工具 part,可直接存储 / project。 */
+  compactedPart: ToolPart;
+  /** raw I/O offload 到的沙箱路径(供 `read_file` 回取);**缺省 = 未 offload**(drop 真清理 / 工具自恢复 / offload 失败)。 */
+  offloadRef?: string;
+}
+
+/**
+ * 基于 `deps` 构建共享的 tool-part compactor。返回的函数对单个 part 运行工具自身的
+ * compactor;`signal` 用于取消(可能走 LLM 的)压缩 —— eager driver(`onToolExecutionEnd`)传入它,
+ * 让 task abort 能杀掉 in-flight 的 precompaction。
+ */
+export function createToolPartCompactor(deps: CompactionDeps) {
+  const compactors = toolRegistry.getCompactors();
+
+  return async function compactToolPart(part: ToolPart, signal?: AbortSignal): Promise<CompactedTool | null> {
+    if (!isToolUIPart(part)) return null;
+    const toolName = toolNameOf(part);
+    if (!toolName) return null;
+    // MCP / 未注册工具经 getCompactors 的 Proxy fallback 解析;仍缺失 → 跳过。
+    const compactor = compactors[toolName];
+    if (!compactor) return null;
+
+    const input = ("input" in part ? part.input : undefined) as Record<string, unknown> | undefined;
+    const output = (part.state === "output-available" ? part.output : undefined) as Record<string, unknown> | undefined;
+
+    // 每次按需绑定 llm,把本次的 signal 闭包进去(eager driver 传入,可杀 in-flight 压缩)。
+    const llm = createCompactionLlm(deps, signal);
+    let result;
+    try {
+      result = await compactor({ toolName, input: input ?? {}, output: output ?? {}, llm });
+    } catch (error) {
+      compactionLog.warn("tool_compaction.compact_failed", {
+        taskId: deps.taskId,
+        toolCallId: part.toolCallId,
+        toolName,
+        error,
+      });
+      return null;
+    }
+    // 工具声明跳过 → 无削减形态 → reduceToBudget skip(不动它,不再回落 drop)。
+    if (result.kind === "skip") return null;
+
+    // 工具**显式声明产物可弃** → **真清理**:换成极简空壳,不 offload、不给恢复指针。裸 I/O 仍在 task_message
+    // 供 admin/replay,模型侧彻底消失、无从召回。用于用过即弃、无需找回的工具(如 reflect 的一次性反思)。
+    if (result.kind === "drop") {
+      const compactedPart = buildDroppedToolPart(part);
+      return { compactedPart, toolName, method: "drop" }; // offloadRef 缺省 = 未 offload
+    }
+
+    // presence-driven:工具压缩输出已带 `note`(自管恢复,如 view_skill 的重读指针)→ 跳过 offload、
+    // 也不让 build-part 再盖一道 read_file note;raw I/O 本就可经该 note 原生重取,offload 是重复存储。
+    // 无 `note`(现有多数工具)→ 照旧 offload + build-part 盖 read_file note。
+    //
+    // ⚠ 契约:`note` 是**保留字段** —— 工具的 `compact()` 输出里出现 `note` 就等于声明"我自管恢复、别 offload"。
+    // 不要为其它用途(状态/注解)往压缩输出里塞名为 `note` 的字段:那会静默跳过 offload,raw I/O 变不可恢复。
+    const selfRecovers = result.output != null && "note" in result.output;
+    const offloadRef = selfRecovers
+      ? undefined
+      : ((await deps.toolDataStore.write(part.toolCallId, stringifyValue({ input, output }))) ?? undefined);
+    const compactedPart = buildCompactedToolPart(part, { ...result, _offloadPath: offloadRef });
+    // kind 已收窄为 "trim" | "llm"(skip 与 drop 上面已各自返回),直接作为审计 method。
+    return { compactedPart, offloadRef, toolName, method: result.kind };
+  };
+}
+
+// ============================================================================
+// ② durable 封装 —— ① 之上加 store + write-through cache + token 计量。
+// ============================================================================
 
 export interface ToolCompactor {
   /**
@@ -57,8 +141,7 @@ export function createToolCompactor(
   toolCompactionRepo: ToolCompactionRepository | undefined,
 ): ToolCompactor {
   const repo = toolCompactionRepo;
-  // reduction 本体是共享、引擎无关的核心(工具自带 compactor + offload + build)。
-  // 本封装只加持久化:durable store + write-through cache。
+  // ① 削减本体(上方):工具自带 compactor + offload + build。本封装(②)只加持久化:durable store + write-through cache。
   const compactPart = createToolPartCompactor(deps);
   // 内部 write-through cache(toolCallId → 压缩记录)。可丢弃:repo 是 source of truth,
   // 故 resume 时 cache 只需经 find() 重新暖起。
@@ -81,7 +164,7 @@ export function createToolCompactor(
         payload: compactedPart,
         rawTokens,
         compactedTokens,
-        offloadRef,
+        offloadRef: offloadRef ?? null, // 内存可选 → DB nullable 列(与 mapper 的 `?? null` 一致)
         method,
       };
       if (repo) {
@@ -117,7 +200,7 @@ export function createToolCompactor(
 }
 
 // ============================================================================
-// onToolExecutionEnd hook —— eager-write driver
+// ③ eager 驱动 —— onToolExecutionEnd hook,工具完成时 background 触发 ①→②。
 // ============================================================================
 
 /**

@@ -11,8 +11,8 @@ import {
   DetailSkeleton,
   FileContentView,
   FileTree,
-  SkillMdView,
   SkillUploadDialog as SharedSkillUploadDialog,
+  SkillMdView,
   ViewModeToggle,
   type SkillViewMode,
 } from "@/components/skill-viewer";

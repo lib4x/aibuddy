@@ -2,7 +2,7 @@ import { useMemo } from "react";
 import { isToolUIPart } from "ai";
 
 import { extractToolName } from "@zapvol/common";
-import type { ToolEntry, AppMessage, AppToolPart } from "@zapvol/common";
+import type { AppMessage, AppToolPart, ToolEntry } from "@zapvol/common";
 
 import { clientToolConfigs } from "@/tools/client-tool-configs";
 
@@ -93,10 +93,7 @@ export function useToolPanelEntries(messages: AppMessage[]): ToolPanelEntriesRes
  * part object reference for every chunk, so cached refs go stale. Walks back
  * from the latest assistant message and returns the current part by toolCallId.
  */
-export function resolveLivePart(
-  cachedPart: AppToolPart | undefined,
-  messages: AppMessage[],
-): AppToolPart | undefined {
+export function resolveLivePart(cachedPart: AppToolPart | undefined, messages: AppMessage[]): AppToolPart | undefined {
   if (!cachedPart) return undefined;
   if ((cachedPart as ToolPartWithState).state !== "input-streaming") return cachedPart;
 

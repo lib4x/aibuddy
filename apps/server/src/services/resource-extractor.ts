@@ -8,7 +8,7 @@
 
 import { getToolName, isToolUIPart } from "ai";
 
-import type { CreateResourceCompanyInput, CreateResourcePersonInput, AppMessage } from "@zapvol/common";
+import type { AppMessage, CreateResourceCompanyInput, CreateResourcePersonInput } from "@zapvol/common";
 import { TOOL_NAME_EXA_COMPANY_SEARCH, TOOL_NAME_EXA_PEOPLE_SEARCH } from "@zapvol/common/ai/constants";
 import type { SearchCompaniesOutput, SearchPeopleOutput } from "@zapvol/common/tools/exa-search.tool";
 import type { ResourceRepository } from "@zapvol/backend";

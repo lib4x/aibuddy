@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import type { DataPartEventType, DataParts } from "@zapvol/common";
+import type { PlanState } from "@zapvol/common/tools/plan.tool";
 import type { TodoItem } from "@zapvol/common/tools/write-todos.tool";
 
 import type { ISandbox } from "../infra/sandbox";
@@ -151,11 +152,28 @@ export const runtimeContextSchema = z
     // ⑤ Runtime scratch —— Phase 3 / Phase 5 由 prepareStep / onStepEnd / tool
     // runtime mutate;setup-time 可为空,跑起来后才有意义。
     // ════════════════════════════════════════════════════════════════════════
-    reminders: z.array(z.string()).default([]).describe("System reminders injected into last user message each step"),
+    reminders: z
+      .custom<Map<string, string>>()
+      .default(() => new Map<string, string>())
+      .describe(
+        "Keyed system reminders injected into the last user message each step. Keyed (not a flat list) so each " +
+          "producer (baseline / plan directive / team member / …) owns its slot and upserts it independently — a " +
+          "dynamic reminder replaces its own prior value instead of accumulating or clobbering others.",
+      ),
     todos: z
       .custom<TodoItem[]>()
       .optional()
-      .describe("Active todo items from write_todos tool, blocks premature completion"),
+      .describe("Active todo items from the classic write_todos tool; blocks premature completion"),
+    plan: z
+      .custom<PlanState>()
+      .optional()
+      .describe("Server-held execution plan from the plan/advance tools; blocks premature completion"),
+    planWorkTick: z
+      .number()
+      .default(0)
+      .describe(
+        "Running count of work steps — non-planning steps that produced a tool call or text (stamped by prepareStep); feeds advance's no-empty-tick guard",
+      ),
     subagentRecords: z
       .custom<SubagentRecord[]>()
       .default([])
@@ -179,37 +197,29 @@ export const runtimeContextSchema = z
       .describe(
         "Agent Team feature — coordinator, execution callback, member identity. Absent unless team tier is enabled.",
       ),
-    /**
-     * Vision stub: global off-switch for the skill subsystem. When true,
-     * `view_skill.instructions()` returns "" and `createTools()` returns {}; user-explicit
-     * `/skill-name` activations all fail with `skills_disabled`. Emergency override —
-     * the final tripwire that overrides every other skill policy decision.
-     *
-     * **Not currently wired** — no production code sets this field; all reads fall
-     * back to `false` (skill subsystem always on). Reserved for a future per-user
-     * disable via admin setting / feature flag.
-     */
-    skillsDisabled: z
-      .boolean()
-      .optional()
-      .describe(
-        "When true, disable the skill subsystem — hide the L1 list and remove view_skill from the agent's view.",
-      ),
   })
   .transform((ctx) => {
-    // Mutate ctx directly — avoids spread copy so field writes (e.g. ctx.todos = ...)
-    // are visible to closures (addReminder, getRemindersText, etc.)
+    // Mutate ctx directly — avoids spread copy so field writes (e.g. ctx.plan = ...)
+    // are visible to closures (setReminder, getRemindersText, etc.)
     return Object.assign(ctx, {
-      addReminder(reminder: string) {
-        ctx.reminders.push(reminder);
+      /** Upsert a reminder under `key`. Re-setting the same key REPLACES its value
+       *  (so a per-step directive stays single + current); different keys coexist. */
+      setReminder(key: string, reminder: string) {
+        ctx.reminders.set(key, reminder);
+      },
+
+      /** Remove one producer's reminder (e.g. clear the plan directive once complete). */
+      clearReminder(key: string) {
+        ctx.reminders.delete(key);
       },
 
       clearReminders() {
-        ctx.reminders = [];
+        ctx.reminders.clear();
       },
 
       getRemindersText(): string {
-        return ctx.reminders.length > 0 ? ctx.reminders.map((r) => wrapTaskReminder(r)).join("\n") : "";
+        // Insertion order → stable ordering (baseline first, later producers after).
+        return ctx.reminders.size > 0 ? [...ctx.reminders.values()].map((r) => wrapTaskReminder(r)).join("\n") : "";
       },
 
       write<T extends DataPartEventType>(event: T, eventData: DataParts[T], transient: boolean = false) {
@@ -256,12 +266,26 @@ export type ToolContext = {
   readonly timezone: string;
   /** 沙箱实例 —— filesystem / shell / task / complete 用。 */
   readonly sandbox: ISandbox;
-  /** 待办 —— write_todos 覆写,complete / stop-conditions 读。schema 里是 optional(未用 write_todos 时缺省)。 */
+  /** 待办 —— 经典 write_todos 覆写,complete / stop-conditions 读。schema 里 optional(未用时缺省)。 */
   todos?: TodoItem[];
+  /** 执行计划 —— plan/advance 维护,complete / stop-conditions 读。schema 里 optional(未规划时缺省)。 */
+  plan?: PlanState;
+  /** 非 plan/advance 工具调用累计数(prepareStep 每步 stamp)—— advance 的 no-empty-tick 水位线。 */
+  readonly planWorkTick: number;
   /** 子 agent 运行记录 —— task push,循环末尾读(数组内容可变)。 */
   readonly subagentRecords: SubagentRecord[];
   /** Team 身份 —— team / complete 分支用;非 team 场景为 undefined。 */
   readonly team?: TeamContext;
+  /**
+   * Upsert a keyed, per-step reminder (injected into the last user message each step, outside
+   * the cache prefix — NOT persisted into the tool result). Use for model-facing guidance/events
+   * a tool wants the model to see WITHOUT polluting the persisted output. Prefix the key with
+   * `once:` for a one-shot (prepareStep injects it once, then clears it). Re-setting a key replaces
+   * its value; different keys coexist. Tools own their own keys (e.g. advance → `once:plan`).
+   */
+  setReminder(key: string, reminder: string): void;
+  /** Remove a keyed reminder this tool set earlier. */
+  clearReminder(key: string): void;
   /** 事件推送:`transient` 缺省 false → 持久化到 message parts;true → 瞬时不落库。 */
   write<T extends DataPartEventType>(event: T, data: DataParts[T], transient?: boolean): void;
   /** 瞬时事件推送(shell 流式输出、task 子 agent 进度)—— 等价 `write(event, data, true)`。 */

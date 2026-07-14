@@ -59,6 +59,16 @@ export const COMPACTION_STOP_RATIO =
 /** 计算 W_eff 时为模型输出预留的 tokens。 */
 export const OUTPUT_RESERVED_TOKENS = 8000;
 
+/**
+ * 近窗**硬保护**的步数(step = 一条 assistant 消息 = 一次模型生成)。REDUCE 阶段先削这 N 步**之外**的老 tool,
+ * 摘要也只折老前缀;只有"削老 + 摘要"都用尽仍 > trigger,才**击穿**这 N 步继续削(见 compact.ts reduceToBudget)。
+ * 按 step 计数(不按 token):无论某步产出多大,最近 N 步都不会被"顺手"压掉——治"读完下一步就被压、被迫重读"。
+ * env `COMPACTION_PROTECT_RECENT_STEPS` 覆盖。
+ */
+export const COMPACTION_PROTECT_RECENT_STEPS_DEFAULT = 5;
+export const COMPACTION_PROTECT_RECENT_STEPS =
+  readCompactionEnvOverride("COMPACTION_PROTECT_RECENT_STEPS") ?? COMPACTION_PROTECT_RECENT_STEPS_DEFAULT;
+
 // ============================================================================
 // 阈值常量
 // ============================================================================

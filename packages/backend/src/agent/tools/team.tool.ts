@@ -16,7 +16,6 @@
  */
 
 import { zodSchema, type ToolSet } from "ai";
-import { defineTool } from "./define-tool";
 
 import {
   TEAM_MESSAGE_BROADCAST,
@@ -56,6 +55,7 @@ import { AppError } from "../../app-error";
 import { getLogger } from "../../logger";
 import { teamServicesRegistry } from "../../services/team/team-registry";
 import type { TeamContext, ToolContext } from "../context";
+import { defineTool } from "./define-tool";
 import { compacted, skipCompaction } from "./tool-compact-helpers";
 import type { ServerToolConfig, ToolBuildDeps } from "./types";
 

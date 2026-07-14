@@ -97,9 +97,9 @@ export function buildKickoffMessage(params: { id: string; text: string }): AppMe
  * `<task_reminder>` block 形式追加到 user message 末尾。
  */
 export function addBaselineReminder(context: RuntimeContext, extras?: readonly string[]): void {
-  context.addReminder(BASELINE_REMINDER);
+  context.setReminder("baseline", BASELINE_REMINDER);
   if (extras) {
-    for (const r of extras) context.addReminder(r);
+    extras.forEach((r, i) => context.setReminder(`setup:${i}`, r));
   }
 }
 

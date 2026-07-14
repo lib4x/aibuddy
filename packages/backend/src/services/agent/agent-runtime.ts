@@ -2,11 +2,14 @@ import { isStepCount, type ToolSet } from "ai";
 
 import {
   DEFAULT_APPROVAL_MODE,
+  DEFAULT_PLANNING_MODE,
+  dropUnchosenPlanningTool,
   SUBAGENT_EXCLUDED_TOOLS,
   TOOL_NAME_ASK_USER_QUESTION,
   TOOL_NAME_CONFIRM,
   type ModelRef,
   type ModelTier,
+  type PlanningMode,
   type TaskApprovalMode,
 } from "@zapvol/common";
 
@@ -78,6 +81,7 @@ export function createAgentRuntimeService(
       modelProvider?: string,
       approvalMode?: TaskApprovalMode | null,
       reasoning?: ReasoningEffort | null,
+      planningMode?: PlanningMode | null,
     ): Promise<RuntimeConfig> {
       const tierCfg = await modelService.getTierConfig(tier);
 
@@ -120,6 +124,14 @@ export function createAgentRuntimeService(
         mainToolKeys = mainToolKeys.filter((t) => !gatedSet.has(t));
       }
 
+      // Planning-mode loadout filter — a task uses exactly ONE planning system: drop the unchosen
+      // config key so the model never sees both write_todos and plan/advance at once. The chosen key
+      // is NOT force-added — tier gating decides availability (a tier that withholds it yields no
+      // planning tool; every seed tier grants both, so the chosen one is already present there). Bound
+      // at create, immutable across turns (like model / approvalMode — part of the cache prefix).
+      const resolvedPlanningMode = planningMode ?? DEFAULT_PLANNING_MODE;
+      mainToolKeys = dropUnchosenPlanningTool(mainToolKeys, resolvedPlanningMode);
+
       log.info("agent.config_resolved", {
         tier,
         requestedModel: modelSlug,
@@ -130,6 +142,7 @@ export function createAgentRuntimeService(
         toolCount: mainToolKeys.length,
         internalOnlyCount: tierCfg.allowedTools.length - mainToolKeys.length,
         approvalMode: resolvedApprovalMode,
+        planningMode: resolvedPlanningMode,
       });
 
       return {
@@ -185,8 +198,13 @@ export function createAgentRuntimeService(
           //   - null    → inherit tier allowedTools
           //   - "*"     → wildcard, same as null (db-seed convention for general)
           //   - string[] → explicit subset
+          // Subagents carry no per-task planning mode → use the platform default; still dedup so a
+          // DB agent inheriting the tier's full toolset never gets both planning systems at once.
           const baseTools = Array.isArray(a.tools) && a.tools.length > 0 ? a.tools : tierCfg.allowedTools;
-          const toolKeys = baseTools.filter((t) => !SUBAGENT_EXCLUDED_TOOLS.has(t));
+          const toolKeys = dropUnchosenPlanningTool(
+            baseTools.filter((t) => !SUBAGENT_EXCLUDED_TOOLS.has(t)),
+            DEFAULT_PLANNING_MODE,
+          );
 
           return {
             type: a.slug,

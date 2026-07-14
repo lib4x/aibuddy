@@ -2,11 +2,24 @@ import { Fragment, type ReactNode } from "react";
 import type { FileUIPart } from "ai";
 import { isFileUIPart, isReasoningUIPart, isTextUIPart } from "ai";
 
-import type { ToolComponentProps, AppMessagePart } from "@zapvol/common";
+import type { AppMessagePart, AppToolPart, ToolComponentProps } from "@zapvol/common";
 
 import { ChainBridge } from "@/components/ai-elements/queue";
+import { isViewSkillPart, ViewSkillGroup, viewSkillNameOf } from "@/tools/components/view-skill";
 
 import { FilePartGroup, MessagePart } from "./message-part";
+
+/** Step-start markers and empty narrative — non-rendering filler that may sit between two
+ *  consecutive same-skill view_skill reads; skipped when grouping them so a step boundary
+ *  doesn't break the run. */
+function isSkippableGap(part: AppMessagePart): boolean {
+  if (part.type === "step-start") return true;
+  if (isTextUIPart(part) || isReasoningUIPart(part)) {
+    const text = (part as { text?: string }).text;
+    return !text || !text.trim();
+  }
+  return false;
+}
 
 export interface MessageBodyProps {
   /** Parts already merged by `useAgentMessage` (or raw user parts) */
@@ -80,6 +93,33 @@ export function MessageBody({
       nodes.push(<FilePartGroup key={i} parts={group} role={role} />);
       i = j - 1;
       continue;
+    }
+
+    // Fold ≥2 consecutive same-skill view_skill reads (SKILL.md + resources) into one collapsible
+    // row — otherwise they stack as N near-identical "View skill · name" lines. Skips step-start /
+    // empty narrative between reads so a step boundary doesn't split the run. <2 → render normally.
+    if (isViewSkillPart(part)) {
+      const name = viewSkillNameOf(part);
+      const run: AppToolPart[] = [part];
+      let j = i + 1;
+      while (j < parts.length) {
+        const p = parts[j];
+        if (isSkippableGap(p)) {
+          j++;
+          continue;
+        }
+        if (isViewSkillPart(p) && viewSkillNameOf(p) === name) {
+          run.push(p);
+          j++;
+          continue;
+        }
+        break;
+      }
+      if (run.length >= 2) {
+        nodes.push(<ViewSkillGroup key={i} parts={run} />);
+        i = j - 1;
+        continue;
+      }
     }
 
     const isNarrative = isTextUIPart(part) || isReasoningUIPart(part);

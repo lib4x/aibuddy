@@ -56,7 +56,7 @@ function convo(size: number): ModelMessage[] {
 describe("engine — step compactor", () => {
   it("over budget → drops the tool, shrinking the projected output (step0 owns turn-start compaction)", async () => {
     // contextWindow 12k → wEff = 12k − 8k(reserve) = 4k, trigger = 4k × 0.65 = 2.6k. 40k-char tool output ~10k tokens.
-    const engine = await createCompactionEngine(createDeps(12_000), { instructions: "", tools: {} }, {});
+    const engine = await createCompactionEngine(createDeps(12_000), { instructions: "", tools: {} }, "a1");
     const step = engine.createStepCompactor();
     // In the loop step0's anchor is seeded by preflight; in isolation we set it directly. ~10k over the ~2.6k trigger.
     step.observeUsage(usage(10_000, 0), 0);
@@ -68,7 +68,7 @@ describe("engine — step compactor", () => {
   });
 
   it("under budget → passes through (no error, messages preserved)", async () => {
-    const engine = await createCompactionEngine(createDeps(1_000_000), { instructions: "", tools: {} }, {}); // huge window → trigger huge
+    const engine = await createCompactionEngine(createDeps(1_000_000), { instructions: "", tools: {} }, "a1"); // huge window → trigger huge
     const step = engine.createStepCompactor();
     const input = convo(40);
     const res = await step.apply(input, 0); // under budget → replay + project only
@@ -85,13 +85,9 @@ describe("engine — step compactor", () => {
         throw new Error("boom: transient snapshot write failure");
       },
     };
-    const engine = await createCompactionEngine(
-      createDeps(12_000),
-      { instructions: "", tools: {} },
-      {
-        snapshotRepo: failingRepo,
-      },
-    );
+    const engine = await createCompactionEngine(createDeps(12_000), { instructions: "", tools: {} }, "a1", {
+      snapshotRepo: failingRepo,
+    });
     const step = engine.createStepCompactor();
     step.observeUsage(usage(10_000, 0), 0); // over trigger → reduce runs → store.put throws
     const input = convo(40_000);
@@ -110,13 +106,9 @@ describe("engine — step compactor", () => {
       list: async () => [{ key: ANCHOR_KEY, entry: { kind: "anchor", prevRealTokens: 50_000 } }],
       put: async () => {},
     };
-    const engine = await createCompactionEngine(
-      createDeps(200_000),
-      { instructions: "", tools: {} },
-      {
-        snapshotRepo: anchoredRepo,
-      },
-    );
+    const engine = await createCompactionEngine(createDeps(200_000), { instructions: "", tools: {} }, "a1", {
+      snapshotRepo: anchoredRepo,
+    });
     await engine.buildTurnInput([]); // preflight seeds the anchor from meta:anchor
     const step = engine.createStepCompactor();
     // Empty history → tailUserTokens increment is 0, so predictedTokens == the restored anchor exactly.

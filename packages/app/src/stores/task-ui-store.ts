@@ -1,7 +1,7 @@
 import { create } from "zustand";
 import { useShallow } from "zustand/react/shallow";
 
-import { DEFAULT_APPROVAL_MODE, type TaskApprovalMode } from "@zapvol/common";
+import { DEFAULT_APPROVAL_MODE, DEFAULT_PLANNING_MODE, type PlanningMode, type TaskApprovalMode } from "@zapvol/common";
 
 // ============================================================================
 // Types
@@ -26,6 +26,10 @@ interface TaskUIState {
    *  to the task at create, then immutable — existing tasks read their locked
    *  mode from the server, not from here. */
   selectedApprovalMode: TaskApprovalMode;
+  /** Default planning mode for a brand-new task (= most recently picked). Bound
+   *  to the task at create, then immutable — existing tasks read their locked
+   *  mode from the server, not from here. */
+  selectedPlanningMode: PlanningMode;
   /** 思考模式开关。与 model / approval 不同,思考模式是 per-message(每轮可变):
    *  composer 把它写进本轮用户消息的 metadata.reasoning,orchestrator 逐轮读取。
    *  这里只是 composer 的当前选择(记住上次,localStorage 持久化)。 */
@@ -49,6 +53,7 @@ interface TaskUIActions {
   setMcpServerEnabled: (serverId: string, enabled: boolean) => void;
   syncMcpServers: (authorizedServerIds: string[]) => void;
   setSelectedApprovalMode: (mode: TaskApprovalMode) => void;
+  setSelectedPlanningMode: (mode: PlanningMode) => void;
   setThinkingEnabled: (enabled: boolean) => void;
 }
 
@@ -62,15 +67,19 @@ const STORAGE_KEY = "zapvol:selectedModelId";
 const PER_TASK_STORAGE_KEY = "zapvol:selectedModelByTaskId";
 const MCP_STORAGE_KEY = "zapvol:enabledMcpServerIds";
 const APPROVAL_MODE_STORAGE_KEY = "zapvol:selectedApprovalMode";
+const PLANNING_MODE_STORAGE_KEY = "zapvol:selectedPlanningMode";
 const THINKING_ENABLED_STORAGE_KEY = "zapvol:thinkingEnabled";
 
-const APPROVAL_MODES: readonly TaskApprovalMode[] = ["ask", "auto", "full"];
-
-function loadSelectedApprovalMode(): TaskApprovalMode {
-  if (typeof window === "undefined") return DEFAULT_APPROVAL_MODE;
-  const raw = localStorage.getItem(APPROVAL_MODE_STORAGE_KEY);
-  return raw && (APPROVAL_MODES as readonly string[]).includes(raw) ? (raw as TaskApprovalMode) : DEFAULT_APPROVAL_MODE;
+/** Read a persisted enum-valued setting, falling back to `fallback` when unset,
+ *  invalid, or off-window (SSR). */
+function loadEnumSetting<T extends string>(key: string, allowed: readonly T[], fallback: T): T {
+  if (typeof window === "undefined") return fallback;
+  const raw = localStorage.getItem(key);
+  return raw && (allowed as readonly string[]).includes(raw) ? (raw as T) : fallback;
 }
+
+const APPROVAL_MODES: readonly TaskApprovalMode[] = ["ask", "auto", "full"];
+const PLANNING_MODES: readonly PlanningMode[] = ["classic", "metronome"];
 
 function loadThinkingEnabled(): boolean {
   if (typeof window === "undefined") return false;
@@ -124,7 +133,8 @@ export const useTaskUIStore = create<TaskUIStore>((set) => ({
   inputText: "",
   agentStatuses: {},
   enabledMcpServerIds: loadMcpServerIds(),
-  selectedApprovalMode: loadSelectedApprovalMode(),
+  selectedApprovalMode: loadEnumSetting(APPROVAL_MODE_STORAGE_KEY, APPROVAL_MODES, DEFAULT_APPROVAL_MODE),
+  selectedPlanningMode: loadEnumSetting(PLANNING_MODE_STORAGE_KEY, PLANNING_MODES, DEFAULT_PLANNING_MODE),
   thinkingEnabled: loadThinkingEnabled(),
 
   // Switching the task identity discards any in-flight `inputText` draft —
@@ -190,6 +200,11 @@ export const useTaskUIStore = create<TaskUIStore>((set) => ({
     set({ selectedApprovalMode: mode });
   },
 
+  setSelectedPlanningMode: (mode) => {
+    localStorage.setItem(PLANNING_MODE_STORAGE_KEY, mode);
+    set({ selectedPlanningMode: mode });
+  },
+
   setThinkingEnabled: (enabled) => {
     localStorage.setItem(THINKING_ENABLED_STORAGE_KEY, enabled ? "1" : "0");
     set({ thinkingEnabled: enabled });
@@ -218,6 +233,8 @@ export const useEnabledMcpServerIds = () => useTaskUIStore((s) => s.enabledMcpSe
 
 export const useSelectedApprovalMode = () => useTaskUIStore((s) => s.selectedApprovalMode);
 
+export const useSelectedPlanningMode = () => useTaskUIStore((s) => s.selectedPlanningMode);
+
 export const useThinkingEnabled = () => useTaskUIStore((s) => s.thinkingEnabled);
 
 export const useTaskUIActions = () =>
@@ -233,6 +250,7 @@ export const useTaskUIActions = () =>
       setMcpServerEnabled: s.setMcpServerEnabled,
       syncMcpServers: s.syncMcpServers,
       setSelectedApprovalMode: s.setSelectedApprovalMode,
+      setSelectedPlanningMode: s.setSelectedPlanningMode,
       setThinkingEnabled: s.setThinkingEnabled,
     })),
   );

@@ -1,4 +1,4 @@
-import { ToolLoopAgent, simulateReadableStream, stepCountIs } from "ai";
+import { simulateReadableStream, stepCountIs, ToolLoopAgent } from "ai";
 import { MockLanguageModelV3 } from "ai/test";
 import { describe, expect, it } from "vitest";
 

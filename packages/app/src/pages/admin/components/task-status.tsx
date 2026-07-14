@@ -10,29 +10,27 @@ import type { AdminTaskStatus } from "@/contracts/admin.contract";
  * badge and the stat-card emphasis so the visual language is identical everywhere.
  * Each status maps to one icon and one color; `spin` marks the live status (`running`).
  */
-export const TASK_STATUS_META: Record<
-  AdminTaskStatus,
-  { icon: LucideIcon; text: string; bg: string; spin?: boolean }
-> = {
-  running: {
-    icon: Loader2,
-    text: "text-blue-600 dark:text-blue-400",
-    bg: "bg-blue-500/10",
-    spin: true,
-  },
-  awaiting_input: {
-    icon: ClockAlert,
-    text: "text-amber-600 dark:text-amber-400",
-    bg: "bg-amber-500/10",
-  },
-  completed: {
-    icon: CheckCircle2,
-    text: "text-emerald-600 dark:text-emerald-400",
-    bg: "bg-emerald-500/10",
-  },
-  failed: { icon: AlertCircle, text: "text-rose-600 dark:text-rose-400", bg: "bg-rose-500/10" },
-  aborted: { icon: Ban, text: "text-muted-foreground", bg: "bg-muted" },
-};
+export const TASK_STATUS_META: Record<AdminTaskStatus, { icon: LucideIcon; text: string; bg: string; spin?: boolean }> =
+  {
+    running: {
+      icon: Loader2,
+      text: "text-blue-600 dark:text-blue-400",
+      bg: "bg-blue-500/10",
+      spin: true,
+    },
+    awaiting_input: {
+      icon: ClockAlert,
+      text: "text-amber-600 dark:text-amber-400",
+      bg: "bg-amber-500/10",
+    },
+    completed: {
+      icon: CheckCircle2,
+      text: "text-emerald-600 dark:text-emerald-400",
+      bg: "bg-emerald-500/10",
+    },
+    failed: { icon: AlertCircle, text: "text-rose-600 dark:text-rose-400", bg: "bg-rose-500/10" },
+    aborted: { icon: Ban, text: "text-muted-foreground", bg: "bg-muted" },
+  };
 
 export const TASK_STATUS_ORDER: AdminTaskStatus[] = ["running", "awaiting_input", "completed", "failed", "aborted"];
 

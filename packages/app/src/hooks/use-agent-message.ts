@@ -1,17 +1,17 @@
 import { useRef } from "react";
 import { getToolName, isFileUIPart, isReasoningUIPart, isTextUIPart, isToolUIPart } from "ai";
 
-import type { AssistantMetadata, AppMessage, AppMessagePart, AppToolPart } from "@zapvol/common";
-import { TOOL_NAME_WRITE_TODOS } from "@zapvol/common/ai/constants";
+import type { AppMessage, AppMessagePart, AppToolPart, AssistantMetadata } from "@zapvol/common";
+import { TOOL_NAME_ADVANCE, TOOL_NAME_PLAN, TOOL_NAME_WRITE_TODOS } from "@zapvol/common/ai/constants";
+import type { PlanInput, PlanState, PlanToolOutput } from "@zapvol/common/tools/plan.tool";
 import {
   getDisplayTodo,
-  type TodoCorrection,
   type TodoItem,
   type WriteTodosInput,
   type WriteTodosOutput,
 } from "@zapvol/common/tools/write-todos.tool";
 
-import type { WriteTodosInputWithSubparts, WriteTodosStatusOverride } from "@/tools/components/write-todos";
+import type { StagePartInput, StageRenderStatus } from "@/tools/components/plan";
 
 // ─────────────────────────────────────────────
 // 类型辅助
@@ -20,12 +20,31 @@ import type { WriteTodosInputWithSubparts, WriteTodosStatusOverride } from "@/to
 /** 带有可选 state 字段的 tool part（AI SDK 的流式状态） */
 type ToolPartWithState = AppToolPart & { state?: string };
 
-function isStreamingPart(part: AppToolPart): boolean {
-  return (part as ToolPartWithState).state === "input-streaming";
-}
-
 function isWriteTodosPart(part: AppMessagePart): part is AppToolPart {
   return isToolUIPart(part) && getToolName(part) === TOOL_NAME_WRITE_TODOS;
+}
+
+// ── Metronome (plan/advance) detection ──
+// Raw `plan` parts and synthetic stage parts share the tool name `plan`; advance is separate.
+function isPlanNamePart(part: AppMessagePart): part is AppToolPart {
+  return isToolUIPart(part) && getToolName(part) === TOOL_NAME_PLAN;
+}
+function isAdvancePart(part: AppMessagePart): part is AppToolPart {
+  return isToolUIPart(part) && getToolName(part) === TOOL_NAME_ADVANCE;
+}
+/** A raw plan/advance call (pre-fold). */
+function isPlanningPart(part: AppMessagePart): part is AppToolPart {
+  return isPlanNamePart(part) || isAdvancePart(part);
+}
+/** Anchors a stage chain in the MERGED parts: classic write_todos part or plan stage part. */
+function isChainPart(part: AppMessagePart): boolean {
+  return isWriteTodosPart(part) || isPlanNamePart(part);
+}
+/** Tool NAMES this hook folds into a self-spacing stage chain. message-part uses it to drop the
+ *  tool-to-tool `mb-2` gap so the ChainBridge connector stays continuous — same membership as
+ *  isChainPart, kept here so the two never drift. */
+export function isChainToolName(toolName: string): boolean {
+  return toolName === TOOL_NAME_WRITE_TODOS || toolName === TOOL_NAME_PLAN;
 }
 
 /**
@@ -41,7 +60,7 @@ function isWriteTodosPart(part: AppMessagePart): part is AppToolPart {
  */
 export function findStageChainStart(parts: readonly AppMessagePart[]): number {
   for (let i = 0; i < parts.length; i++) {
-    if (isWriteTodosPart(parts[i])) return i;
+    if (isChainPart(parts[i])) return i;
   }
   return -1;
 }
@@ -62,26 +81,31 @@ export function findStageChainStart(parts: readonly AppMessagePart[]): number {
  *    narrative 落进 chain → 视觉粘连。
  *  - 流式结束 + 全 done：返回 last 下标 → 之后到达的 text / reasoning 不再粘连。
  *
- * 注意：检查的是 input.todos 的 raw status（每一项都是 "done"），而不是
- * statusOverride —— 因为流式还没结束时 statusOverride 会被合并逻辑兜底为
- * "in_progress" 维持心跳，但底层 todos 其实已经全部 done。我们要的是模型语义上的
- * "全 done"，不是 UI 上的 in_progress 心跳态。
+ * 注意：检查的是 input/output.todos 的 raw status（每一项都是 "done"）——要的是模型语义上的
+ * "全 done"，不是 UI 上流式期维持的 in_progress 心跳态（后者由 terminal 分支单独兜住）。
  */
 export function findStageChainEnd(parts: readonly AppMessagePart[], terminal = false): number {
   let lastIdx = -1;
   for (let i = parts.length - 1; i >= 0; i--) {
-    if (isWriteTodosPart(parts[i])) {
+    if (isChainPart(parts[i])) {
       lastIdx = i;
       break;
     }
   }
   if (lastIdx === -1) return -1;
-  const todos = (parts[lastIdx] as AppToolPart).input as WriteTodosInput | undefined;
-  const allDone = todos?.todos?.every((t) => t.status === "done") ?? false;
+  const last = parts[lastIdx] as AppToolPart;
+  let allDone: boolean;
+  if (getToolName(last) === TOOL_NAME_PLAN) {
+    // Metronome: every synthetic stage part must be done.
+    allDone = parts.every((p) => !isPlanNamePart(p) || (p.input as StagePartInput | undefined)?.status === "done");
+  } else {
+    const todos = last.input as WriteTodosInput | undefined;
+    allDone = todos?.todos?.every((t) => t.status === "done") ?? false;
+  }
   // allDone：模型显式收束 → 收口。
-  // terminal：流已终止（即便末阶段仍 in_progress）→ 也收口。此时 computeMergedParts 已把
-  //   末组尾部的交付文本抬到 lastIdx 之后的顶层，收口让这段文本以干净的顶层答案渲染，
-  //   不再套 ChainBridge 虚线缩进。两处的 terminal 判定必须一致（finishReason / 非活跃流）。
+  // terminal：流已终止（即便末阶段仍 in_progress）→ 也收口。此时 foldTimeline 已把完成后 / 末阶段
+  //   之后到达的交付文本归到顶层（orphan 桶），收口让这段文本以干净的顶层答案渲染，不再套
+  //   ChainBridge 虚线缩进。两处的 terminal 判定必须一致（finishReason / 非活跃流）。
   return allDone || terminal ? lastIdx : -1;
 }
 
@@ -93,137 +117,38 @@ function getTodos(part: AppToolPart): TodoItem[] | undefined {
   return (part.output as WriteTodosOutput | undefined)?.todos ?? (part.input as WriteTodosInput | undefined)?.todos;
 }
 
-function computeAllDone(part: AppToolPart): boolean {
-  return getTodos(part)?.every((t) => t.status === "done") ?? false;
-}
-
-// ─────────────────────────────────────────────
-// WriteTodos 合并逻辑
-// ─────────────────────────────────────────────
-
-/**
- * 将当前 group（一个 write_todos part）与其收集的 subparts 构建为最终展示用的合并 part。
- *
- * statusOverride 决策树（按优先级）：
- *  1. wasDropped              — 当前 displayTodo 在 next group 的 todos 中消失（server drop_in_progress）
- *  2. hasNextGroup            — 后续还有 group → 必然 done
- *  3. finishReason            — 流已终止：abort/error 直接对应；其他终止原因（stop/tool-calls/length）按 done 兜底
- *  4. allDone && !isStreaming — 流非活跃（isStreaming=false/undefined，如历史消息加载）+ 全 done → done
- *  5. fallback                — 仍在活跃流式中 → in_progress（含 allDone 但流未终止：模型写完所有 done 后
- *                               还会跑 tool-complete + 交付文本，这段时间应保持心跳）
- *
- * @param group         当前 write_todos tool part（可能已被同 displayTodo 的后续调用更新）
- * @param subparts      该 group 期间产生的非 write_todos 内容（文本、工具调用等）
- * @param next          下一个 write_todos group（用于判定 dropped 和决定虚线连接）
- * @param allDone       该 group 的任务项是否已全部完成
- * @param isStreaming   消息是否仍在流式传输中（用于控制心跳动画）
- * @param finishReason  message.metadata.finishReason；流终止后用于兜底 in_progress 的残留态
- */
-function buildMergedPart(
-  group: AppToolPart,
-  subparts: readonly AppMessagePart[],
-  next: AppToolPart | null,
-  allDone: boolean,
-  isStreaming: boolean | undefined,
-  finishReason: string | undefined,
-): AppToolPart {
-  const input = (group.input ?? {}) as WriteTodosInput;
-  const authoritativeTodos = getTodos(group);
-  const hasNextGroup = next !== null;
-
-  // 检测 dropped：当前 displayTodo 是否在 next group 的合并 todos 中消失
-  const prevDisplayId = getDisplayTodo(authoritativeTodos)?.id;
-  const nextTodos = next ? getTodos(next) : undefined;
-  const wasDropped = !!prevDisplayId && !!nextTodos && !nextTodos.some((t) => t.id === prevDisplayId);
-
-  // 同步从 next.output.corrections 取出对应的解释（供 UI 显示提示文案）
-  const droppedCorrection: TodoCorrection | undefined = wasDropped
-    ? (next?.output as WriteTodosOutput | undefined)?.corrections?.find(
-        (c) => c.todoId === prevDisplayId && c.action === "drop_in_progress",
-      )
-    : undefined;
-
-  let statusOverride: WriteTodosStatusOverride;
-  if (wasDropped) {
-    statusOverride = "dropped";
-  } else if (hasNextGroup) {
-    // 后面已经有新 group → 当前 group 必然 done
-    statusOverride = "done";
-  } else if (finishReason === "abort") {
-    statusOverride = "aborted";
-  } else if (finishReason === "error") {
-    statusOverride = "error";
-  } else if (finishReason) {
-    // stop / tool-calls / length 等其他终止原因：模型未显式 done 但流已结束，按 done 兜底
-    statusOverride = "done";
-  } else if (allDone && !isStreaming) {
-    // 流已结束（finishReason 未写入但 isStreaming=false/undefined，例：历史消息加载）+ 全 done → done
-    statusOverride = "done";
-  } else {
-    // 仍在活跃流式中（isStreaming=true）→ 保持 in_progress，让心跳延续到 finishReason 写入
-    // 含 allDone 场景：模型把最后一项 done 后还会跑 tool-complete + 交付文本，
-    // 这段时间 hasNext=false、finishReason=undefined、isStreaming=true，应继续显示心跳。
-    //
-    // ⚠️ 乐观渲染不变式（勿破坏）：所有终态（done / dropped / aborted / error）只由
-    // output / 流完成信号触发 —— hasNextGroup、finishReason、或 allDone && !isStreaming，
-    // 全是 output 驱动。流式期间（无 next、无 finishReason、isStreaming=true）必然落这条
-    // else 分支，卡片只显示 in_progress 心跳。这保证了即使 partial input 把所有项标成
-    // done，也绝不会拿未经 server 合并的生 input 抢画一个（可能错误的）终态。改动上面任何
-    // 分支前，先确认这条仍成立，否则 write-todos.tsx 的乐观渲染会闪出错误终态。
-    statusOverride = "in_progress";
-  }
-
-  return {
-    ...group,
-    input: {
-      ...input,
-      ...(authoritativeTodos && { todos: authoritativeTodos }),
-      subparts,
-      hasNext: hasNextGroup,
-      statusOverride,
-      ...(droppedCorrection && { droppedCorrection }),
-      isStreaming,
-    } as WriteTodosInputWithSubparts,
-  };
-}
-
 // ─────────────────────────────────────────────
 // 引用稳定化
 // ─────────────────────────────────────────────
 
 /**
  * 对比新旧 tool part，内容未变则复用旧引用，避免不必要的 React 重渲染。
- * 对合并后的 write_todos part，需逐一比较 subparts 数组内容。
+ * 合成的阶段行（plan 与 write_todos 共用的 StagePartInput）需逐一比较 subparts 数组内容。
  */
 function stabilizeToolPart(item: AppToolPart, prev: AppToolPart): AppToolPart {
   if (item.toolCallId !== prev.toolCallId) return item;
 
-  const itemInput = item.input as WriteTodosInputWithSubparts | undefined;
-  const prevInput = prev.input as WriteTodosInputWithSubparts | undefined;
-
-  // 非合并 part（普通 tool part）：比较 state + input 引用即可
-  const isMergedItem = itemInput?.subparts !== undefined;
-
-  if (!isMergedItem) {
-    const sameState = (item as ToolPartWithState).state === (prev as ToolPartWithState).state;
-    return sameState && item.input === prev.input ? prev : item;
+  // Synthetic stage part (StagePartInput) — plan/advance 与 write_todos 折叠后共用此形状。
+  const itemStage = item.input as StagePartInput | undefined;
+  const prevStage = prev.input as StagePartInput | undefined;
+  if (itemStage?.stageId !== undefined || prevStage?.stageId !== undefined) {
+    if (itemStage?.stageId !== prevStage?.stageId) return item;
+    if (itemStage?.status !== prevStage?.status) return item;
+    if (itemStage?.evidence !== prevStage?.evidence) return item;
+    if (itemStage?.isStreaming !== prevStage?.isStreaming) return item;
+    if (itemStage?.hasNext !== prevStage?.hasNext) return item;
+    const aSubs = itemStage?.subparts ?? [];
+    const bSubs = prevStage?.subparts ?? [];
+    if (aSubs.length !== bSubs.length) return item;
+    for (let j = 0; j < aSubs.length; j++) {
+      if (aSubs[j] !== bSubs[j]) return item;
+    }
+    return prev;
   }
 
-  // 合并 part：比较关键字段
-  if (itemInput?.statusOverride !== prevInput?.statusOverride) return item;
-  if (itemInput?.isStreaming !== prevInput?.isStreaming) return item;
-  if (itemInput?.todos !== prevInput?.todos) return item;
-  if (itemInput?.droppedCorrection !== prevInput?.droppedCorrection) return item;
-  if (itemInput?.hasNext !== prevInput?.hasNext) return item;
-
-  const itemSubs = itemInput?.subparts ?? [];
-  const prevSubs = prevInput?.subparts ?? [];
-  if (itemSubs.length !== prevSubs.length) return item;
-  for (let j = 0; j < itemSubs.length; j++) {
-    if (itemSubs[j] !== prevSubs[j]) return item;
-  }
-
-  return prev;
+  // 普通 tool part（含尚未折叠的 raw plan/write_todos part）：比较 state + input 引用即可。
+  const sameState = (item as ToolPartWithState).state === (prev as ToolPartWithState).state;
+  return sameState && item.input === prev.input ? prev : item;
 }
 
 /**
@@ -262,215 +187,242 @@ function stabilizeRefs(result: AppMessagePart[], prevResult: AppMessagePart[]): 
 }
 
 // ─────────────────────────────────────────────
-// 核心合并逻辑
+// 计划(plan/advance)折叠 —— 事件驱动阶段时间线(与上面的 write_todos 折叠二选一)
 // ─────────────────────────────────────────────
 
+/** 权威 PlanState —— plan/advance 的 output 始终是最新完整状态。 */
+function planStateOf(part: AppToolPart): PlanState | undefined {
+  return (part.output as PlanToolOutput | undefined)?.plan;
+}
+
+function resolveAuthoritativePlan(planningParts: readonly AppToolPart[]): PlanState | undefined {
+  for (let i = planningParts.length - 1; i >= 0; i--) {
+    const plan = planStateOf(planningParts[i]);
+    if (plan) return plan;
+  }
+  // 还没 output —— 从首个 plan 调用的 input 造 pending 骨架,让时间线尽早出现。但**跳过仍在流式
+  // 传输的 input**:半解析的 JSON 会渲染出半截阶段标题("整合所有数据，分" → …)。等 input 收完
+  // (input-available)再用;在那之前原始 plan 部件渲染「规划中…」占位。
+  const firstPlan = planningParts.find(isPlanNamePart);
+  if (!firstPlan || (firstPlan as { state?: string }).state === "input-streaming") return undefined;
+  const stages = (firstPlan.input as PlanInput | undefined)?.stages;
+  if (!stages?.length) return undefined;
+  return {
+    stages: stages.map((s, i) => ({ ...s, status: i === 0 ? "in_progress" : "pending" })),
+    pointer: 0,
+  };
+}
+
 /**
- * 将消息的扁平 parts 数组转换为按任务项分组的结构。
+ * Map an authoritative stage/todo status → render status. Shared by both fold paths — the plan
+ * stage status union and the todo status union are the same three values, so one mapping serves both.
  *
- * 核心思路：
- * - 模型每次调用 write_todos 时传入完整的任务项列表，通过 getDisplayTodo 确定「当前活跃任务项」
- * - 活跃任务项相同的连续 write_todos 调用归入同一 group
- * - 活跃任务项变化时，前一个 group 被 flush 为合并 part，开始新 group
- * - flush 时把【新 group】作为 next 传入 buildMergedPart：用于判定 dropped 和提取对应 correction
- * - 模型可能跳过某些任务项（pending→done 无 in_progress），需要为被跳过的项插入空的占位条目
- * - 对 dropped 且完全无内容的 group 静默丢弃（plan 完即被替换、没产出实际工作的场景）
- *
- * **stage 内 part 的归位规则**——
- * group 期间到达的所有 part（tool / file / text / reasoning）一律按到达顺序进 subparts。
- * 不再做 "leading vs trailing 叙述" 的位置二分，因为它依赖"到达瞬间 subparts 是否为空"做选择，
- * 而这个瞬时状态既不等价于"模型希望它在卡前还是卡后"，也不等价于"它和工具的真实相对位置"：
- *   - 旧逻辑 `wt(X) → text → tool` 模式：text 落在 X 卡之前（subparts 空时 push 到 result，
- *     但 X 卡此时尚未 flush，相当于用 result 长度伪造了"先到"），违反 stream 顺序。
- *   - 旧逻辑 `wt(X) → tool_a → text → tool_b` 模式：text 被收集到 pendingNarrative，
- *     flush 时跌到整个 stage 之后，丢失了"a、b 之间"的位置语义。
- *
- * 新规则下：
- *   - `wt(X) → text → tool`         text 进 X.subparts[0]，作为 X 卡内开场叙述
- *   - `wt(X) → tool → text → tool`  text 进 X.subparts[1]，保留在两个工具之间
- *   - `wt(X) → tool → text → wt(Y)` text 进 X.subparts 末尾，stage 切换时随 X 一起折叠
- *
- * 唯一损失：stage 之间的过渡叙述折进上一 stage 卡内，stage 折叠时这段文字也会被隐藏。
- * 换得的收益：subparts 顺序 = stream 顺序；text 一旦放进 subparts 就永远不挪
- * （subparts 只增不挪，无 lookahead 依赖），不会产生位置迁移的视觉跳。stage 间流转的视觉
- * 连续性由 QueueSection.showLine 与外层 ChainBridge 的虚线传达，不依赖外露 text。
- *
- * 例外：首个 wt 之前的 text/reasoning 与 currentAllDone 之后到达的 part 走 result 顶层。
+ * When the stream terminated with a stage still open, converge it by finishReason: an explicit
+ * `error` → error, an explicit `abort` (user cancelled) → aborted; ANY other terminal reason
+ * (normal `stop` / `tool-calls` / `length`, or a historical load with no recorded reason) → done.
+ * A plain stop means the model ended cleanly — it just didn't tick the final advance/todo, so the
+ * trailing stage is done, NOT aborted. (Mirrors the finishReason mapping the old buildMergedPart used;
+ * collapsing every non-error terminal to "aborted" flagged clean completions as aborted.)
  */
-function computeMergedParts(
+function stageRenderStatus(
+  status: "pending" | "in_progress" | "done",
+  terminal: boolean,
+  finishReason?: string,
+): StageRenderStatus {
+  if (status === "done") return "done";
+  if (status === "pending") return "pending";
+  if (!terminal) return "in_progress";
+  if (finishReason === "error") return "error";
+  if (finishReason === "abort") return "aborted";
+  return "done";
+}
+
+function makePlanStagePart(base: AppToolPart, planCallId: string, input: StagePartInput): AppToolPart {
+  return {
+    ...base,
+    type: "tool-plan",
+    toolCallId: `${planCallId}_stage_${input.stageId}`,
+    state: "output-available",
+    input,
+    output: undefined,
+  } as AppToolPart;
+}
+
+interface TimelineFold {
+  /** Number of authoritative items → one stage row each; bucket `total` is the orphan/trailing sink. */
+  total: number;
+  /** The part whose identity/base every synthetic stage part is cloned from (first chain part). */
+  chainBase: AppToolPart;
+  /** Stable id the synthetic stage toolCallIds are derived from. */
+  chainCallId: string;
+  /** Is this a planning event (plan/advance, or write_todos) that moves the cursor + consumes the part. */
+  isChainPart: (p: AppMessagePart) => boolean;
+  /** New work-attribution bucket after this chain part, or `undefined` to keep the current one
+   *  (caller clamps to `[0, total]`). */
+  cursorAt: (p: AppToolPart) => number | undefined;
+  /** Build the per-stage input for row `i`, given the work parts that landed under it. */
+  buildInput: (i: number, subparts: AppMessagePart[]) => StagePartInput;
+}
+
+/**
+ * 把扁平 parts 折成每阶段时间线(事件驱动,无 look-ahead) —— plan 与 write_todos 共用:
+ * - 走到每个 chain part(plan/advance 或 write_todos)时,`cursorAt` 给出后续工作归属的桶。
+ * - chain part 之前的工作进 leading;之后按当前桶归属;bucket `total` 为孤儿/收尾(被拒的 advance /
+ *   被重规划掉的 todo / 完成后的工作)。
+ * - 原始 chain part 被消费,每个权威条目发一个合成 tool-plan 部件、把工作作为 subparts 带上。
+ */
+function foldTimeline(parts: AppMessagePart[], fold: TimelineFold): AppMessagePart[] {
+  const { total } = fold;
+  const leading: AppMessagePart[] = [];
+  const subparts: AppMessagePart[][] = Array.from({ length: total + 1 }, () => []);
+  let seen = false;
+  let cur = 0;
+
+  for (const part of parts) {
+    if (fold.isChainPart(part)) {
+      seen = true;
+      const next = fold.cursorAt(part as AppToolPart);
+      if (next !== undefined) cur = Math.min(next, total);
+      continue;
+    }
+    if (isTextUIPart(part) || isReasoningUIPart(part)) {
+      const text = (part as { text?: string }).text;
+      if (!text || !text.trim()) continue;
+    }
+    if (!seen) {
+      leading.push(part);
+      continue;
+    }
+    if (isToolUIPart(part) || isFileUIPart(part) || isTextUIPart(part) || isReasoningUIPart(part)) {
+      subparts[cur].push(part);
+    }
+  }
+
+  const result: AppMessagePart[] = [...leading];
+  for (let i = 0; i < total; i++) {
+    result.push(makePlanStagePart(fold.chainBase, fold.chainCallId, fold.buildInput(i, subparts[i])));
+  }
+  for (const part of subparts[total]) result.push(part);
+  return result;
+}
+
+/**
+ * plan/advance 折叠 —— 权威 PlanState(最后一个 plan/advance 的 output.plan)给出每阶段 status +
+ * evidence;工作按 pointer 归属(被拒的 advance 状态不变、pointer 不动 → cursorAt 返回 undefined 保持)。
+ */
+function computePlanMergedParts(
   parts: AppMessagePart[],
   isStreaming?: boolean,
   finishReason?: string,
 ): AppMessagePart[] {
-  const result: AppMessagePart[] = [];
-  let currentGroup: AppToolPart | null = null;
-  let currentAllDone = false;
-  let subparts: AppMessagePart[] = [];
+  const planningParts = parts.filter(isPlanningPart);
+  const plan = resolveAuthoritativePlan(planningParts);
+  if (!plan) return parts;
 
-  const setCurrentGroup = (part: AppToolPart): void => {
-    currentGroup = part;
-    currentAllDone = computeAllDone(part);
-  };
+  const total = plan.stages.length;
+  const terminal = finishReason !== undefined || isStreaming === false;
+  const planCallId = (planningParts.find(isPlanNamePart) ?? planningParts[0]).toolCallId;
 
-  /**
-   * 将当前 group 构建为合并 part 并推入 result，重置状态。
-   * @param next 下一个 write_todos group（null 表示这是最后一个）
-   */
-  const flushGroup = (next: AppToolPart | null): void => {
-    if (!currentGroup) return;
-
-    // dropped + 无内容 → 静默丢弃，避免 UI 噪声
-    if (next) {
-      const prevDisplayId = getDisplayTodo(getTodos(currentGroup))?.id;
-      const nextTodos = getTodos(next);
-      const wasDropped = !!prevDisplayId && !!nextTodos && !nextTodos.some((t) => t.id === prevDisplayId);
-      if (wasDropped && subparts.length === 0) {
-        currentGroup = null;
-        currentAllDone = false;
-        subparts = [];
-        return;
-      }
-    }
-
-    // 末组收尾：流已终止时，把 subparts 尾部「连续的叙述段」（模型的最终交付文本）抬到顶层，
-    // 让它渲染在 todo 卡片之外，而不是塞进最后一项 todo 的展开区。
-    //   - 仅在 next===null（最后一个 group）且流已终止（finishReason 已写入 / 非活跃流）时触发，
-    //     与 findStageChainEnd 一致的「终止才收束」策略——流式中保持粘连，避免视觉跳。
-    //   - currentAllDone 分支已在到达瞬间抬走「全 done 之后」的叙述，故这里只兜住「末阶段仍
-    //     in_progress 就直接交付文本」的场景，不会与它重复抬升。
-    //   - 只切尾部连续的 text/reasoning：工具间叙述（tool→text→tool）保持原位，只有最后一个
-    //     工具之后的收尾文本才逃出卡片。
-    let trailing: AppMessagePart[] = [];
-    const terminal = next === null && (finishReason !== undefined || isStreaming === false);
-    if (terminal) {
-      let k = subparts.length;
-      while (k > 0 && (isTextUIPart(subparts[k - 1]) || isReasoningUIPart(subparts[k - 1]))) k--;
-      trailing = subparts.slice(k);
-      subparts = subparts.slice(0, k);
-    }
-
-    result.push(buildMergedPart(currentGroup, subparts, next, currentAllDone, isStreaming, finishReason));
-    for (const part of trailing) result.push(part);
-
-    currentGroup = null;
-    currentAllDone = false;
-    subparts = [];
-  };
-
-  for (const part of parts) {
-    // ── 非 write_todos part ──
-    if (!isWriteTodosPart(part)) {
-      // 全程过滤纯空叙述（AI SDK 在 step 边界常发空 text/reasoning，没渲染价值，
-      // 还会让 ChainBridge 出现空白虚线段）
-      if (isTextUIPart(part) || isReasoningUIPart(part)) {
-        const text = (part as { text?: string }).text;
-        if (!text || !text.trim()) continue;
-      }
-      if (!currentGroup) {
-        // 首个 wt 之前 → 消息开头叙述，作为顶层 part 渲染
-        result.push(part);
-        continue;
-      }
-
-      // 当前 group 所有任务项已完成 → flush 后将该 part 作为独立项输出
-      // （todo 全 done 之后到达的内容算 stage 之外的收尾工作）
-      if (currentAllDone) {
-        flushGroup(null);
-        result.push(part);
-        continue;
-      }
-
-      // 工具 / 文件 / 文本 / 推理 一律按到达顺序进 subparts，保留 stream 内的相对位置。
-      // 其他类型（data-* 等）丢弃，与原行为一致（MessagePart 也不渲染它们）。
-      if (isToolUIPart(part) || isFileUIPart(part) || isTextUIPart(part) || isReasoningUIPart(part)) {
-        subparts.push(part);
-      }
-      continue;
-    }
-
-    // ── write_todos part ──
-    const toolPart = part as AppToolPart;
-
-    // 流式中：input 尚未完整 —— 乐观渲染，让卡片随 input 逐字成形，不等 output 回程。
-    // - 无 currentGroup（首个 write_todos）→ 立刻立起 group，模型一开口规划卡片就出现；
-    // - 同一 toolCallId 的后续 delta → 更新 group。
-    // 故意不在流式阶段对「另一个 toolCallId」做 displayTodo 比较 / flush：此刻 input 是
-    // partial JSON，displayTodo 不可靠，stage 切换一律留到 input-available 才判定（见下方非流式分支）。
-    // 正确性依赖 buildMergedPart 的不变式：流式期间 statusOverride 恒为 in_progress，绝不拿生 input 抢画终态。
-    if (isStreamingPart(toolPart)) {
-      const group = currentGroup as ToolPartWithState | null;
-      if (!group || toolPart.toolCallId === group.toolCallId) {
-        setCurrentGroup(toolPart);
-      }
-      continue;
-    }
-
-    const group = currentGroup as AppToolPart | null;
-    if (group) {
-      const isSameDisplayTodo = getDisplayTodo(getTodos(group))?.id === getDisplayTodo(getTodos(toolPart))?.id;
-
-      if (isSameDisplayTodo) {
-        // 同一活跃任务项 → 更新 group（保留已收集的 subparts）
-        setCurrentGroup(toolPart);
-      } else {
-        // 活跃任务项变化 → flush 前一个 group，把新 group 作为 next 透传
-        flushGroup(toolPart);
-
-        // ── 检测被跳过的任务项 ──
-        // 模型可能在两次 write_todos 之间把某些任务项从 pending 直接标为 done，
-        // 没有经历 in_progress 阶段。为这些项插入无 subparts 的占位条目，
-        // 确保 UI 上每个完成的任务项都有对应的展示项。
-        const prevTodos = getTodos(group);
-        const nextTodos = getTodos(toolPart);
-
-        if (prevTodos && nextTodos) {
-          const prevDisplayId = getDisplayTodo(prevTodos)?.id;
-          const nextDisplayId = getDisplayTodo(nextTodos)?.id;
-          if (prevDisplayId !== nextDisplayId) {
-            const prevStatusById = new Map(prevTodos.map((t) => [t.id, t.status]));
-            for (const todo of nextTodos) {
-              if (todo.status !== "done") continue;
-              // 排除前后两个活跃任务项自身（它们已有对应的 group）
-              if (todo.id === prevDisplayId || todo.id === nextDisplayId) continue;
-              const prevStatus = prevStatusById.get(todo.id);
-
-              // 之前不是 done，现在是 done → 被跳过了
-              if (prevStatus !== undefined && prevStatus !== "done") {
-                const skippedTodos = [{ ...todo }];
-                const synthetic = {
-                  ...toolPart,
-                  toolCallId: `${toolPart.toolCallId}_skip_${todo.id}`,
-                  input: { todos: skippedTodos },
-                  // 只保留 todos，不继承原 output 的 corrections 等无关字段
-                  output: { todos: skippedTodos },
-                } as AppToolPart;
-                // 占位条目都是已完成态：next=synthetic 自身保证 hasNext=true，且不会触发 dropped
-                result.push(buildMergedPart(synthetic, [], synthetic, true, isStreaming, finishReason));
-              }
-            }
-          }
-        }
-
-        setCurrentGroup(toolPart);
-      }
-    } else {
-      setCurrentGroup(toolPart);
-    }
-  }
-
-  // 收尾：flush 最后一个 group（无后续 → next=null，由 finishReason 决定终态）
-  flushGroup(null);
-  return result;
+  return foldTimeline(parts, {
+    total,
+    chainBase: planningParts[0],
+    chainCallId: planCallId,
+    isChainPart: isPlanningPart,
+    cursorAt: (p) => planStateOf(p)?.pointer,
+    buildInput: (i, subparts) => {
+      const stage = plan.stages[i];
+      return {
+        stageId: stage.id,
+        stageIndex: i,
+        total,
+        content: stage.content,
+        deliverable: stage.deliverable,
+        status: stageRenderStatus(stage.status, terminal, finishReason),
+        evidence: stage.evidence,
+        subparts,
+        hasNext: i < total - 1,
+        isStreaming,
+      };
+    },
+  });
 }
 
 // ─────────────────────────────────────────────
-// Hook
+// write_todos 折叠 —— 全量时间线(复用 plan 的阶段行渲染)
 // ─────────────────────────────────────────────
+
+/** Latest server-merged full todo list (authoritative statuses). Skips still-streaming partial input. */
+function resolveAuthoritativeTodos(todoParts: readonly AppToolPart[]): TodoItem[] | undefined {
+  for (let i = todoParts.length - 1; i >= 0; i--) {
+    const out = (todoParts[i].output as WriteTodosOutput | undefined)?.todos;
+    if (out) return out;
+  }
+  const last = todoParts[todoParts.length - 1];
+  if (last && (last as { state?: string }).state !== "input-streaming") {
+    const inTodos = (last.input as WriteTodosInput | undefined)?.todos;
+    if (inTodos?.length) return inTodos;
+  }
+  return undefined;
+}
+
+/**
+ * NEW write_todos fold — same event-driven timeline as plan, adapted to the classic todo model:
+ * - authoritative full list = latest write_todos snapshot (all todos, all statuses) → one row each,
+ *   so not-yet-started todos ARE shown (the whole plan is visible), and a todo marked done with no
+ *   work (front-loaded into an earlier todo) renders as an empty done row — no special "skipped
+ *   synthesis" needed, it falls out of "render every authoritative todo".
+ * - work attributed by span: current todo = getDisplayTodo of the most recent write_todos call.
+ * - a re-planned-away (dropped) todo isn't in the authoritative list → no row; its work isn't lost,
+ *   it flows to the top level (orphan/trailing bucket) rather than vanishing.
+ * Emits plan-style `tool-plan` stage parts so it reuses PlanStageComponent + the chain helpers.
+ */
+function computeTodosMergedParts(
+  parts: AppMessagePart[],
+  isStreaming?: boolean,
+  finishReason?: string,
+): AppMessagePart[] {
+  const todoParts = parts.filter(isWriteTodosPart);
+  const todos = resolveAuthoritativeTodos(todoParts);
+  if (!todos?.length) return parts;
+
+  const total = todos.length;
+  const terminal = finishReason !== undefined || isStreaming === false;
+  const idIndex = new Map(todos.map((t, i) => [t.id, i]));
+
+  return foldTimeline(parts, {
+    total,
+    chainBase: todoParts[0],
+    chainCallId: todoParts[0].toolCallId,
+    isChainPart: isWriteTodosPart,
+    // all done → subsequent work is post-completion (top level); dropped active id → orphan bucket.
+    cursorAt: (p) => {
+      const partTodos = getTodos(p);
+      const allDone = partTodos?.every((t) => t.status === "done") ?? false;
+      const displayId = getDisplayTodo(partTodos)?.id;
+      const idx = displayId !== undefined ? idIndex.get(displayId) : undefined;
+      return allDone ? total : (idx ?? total);
+    },
+    buildInput: (i, subparts) => {
+      const todo = todos[i];
+      return {
+        stageId: todo.id,
+        stageIndex: i,
+        total,
+        content: todo.content,
+        deliverable: "", // classic todos have no per-stage deliverable field
+        status: stageRenderStatus(todo.status, terminal, finishReason),
+        subparts,
+        hasNext: i < total - 1,
+        isStreaming,
+      };
+    },
+  });
+}
 
 interface PartsMemo {
   sourceParts: AppMessagePart[];
   processedParts: AppMessagePart[];
-  everHadWriteTodos: boolean;
+  everHadChain: boolean;
   lastIsStreaming?: boolean;
   lastFinishReason?: string;
 }
@@ -494,7 +446,7 @@ export function useAgentMessage(message: AppMessage, isStreaming?: boolean): App
   const memoRef = useRef<PartsMemo>({
     sourceParts: [],
     processedParts: [],
-    everHadWriteTodos: false,
+    everHadChain: false,
   });
 
   const memo = memoRef.current;
@@ -506,26 +458,31 @@ export function useAgentMessage(message: AppMessage, isStreaming?: boolean): App
     return memo.processedParts;
   }
 
-  const everHadWriteTodos = memo.everHadWriteTodos || parts.some(isWriteTodosPart);
+  // A task uses exactly one planning system — dispatch by which parts are present.
+  const hasPlan = parts.some(isPlanningPart);
+  const hasWriteTodos = parts.some(isWriteTodosPart);
+  const everHadChain = memo.everHadChain || hasPlan || hasWriteTodos;
 
-  if (!everHadWriteTodos) {
+  if (!everHadChain) {
     memoRef.current = {
       sourceParts: parts,
       processedParts: parts,
-      everHadWriteTodos: false,
+      everHadChain: false,
       lastIsStreaming: isStreaming,
       lastFinishReason: finishReason,
     };
     return parts;
   }
 
-  const merged = computeMergedParts(parts, isStreaming, finishReason);
+  const merged = hasPlan
+    ? computePlanMergedParts(parts, isStreaming, finishReason)
+    : computeTodosMergedParts(parts, isStreaming, finishReason);
   const processed = stabilizeRefs(merged, memo.processedParts);
 
   memoRef.current = {
     sourceParts: parts,
     processedParts: processed,
-    everHadWriteTodos: true,
+    everHadChain: true,
     lastIsStreaming: isStreaming,
     lastFinishReason: finishReason,
   };

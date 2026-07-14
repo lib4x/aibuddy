@@ -1,7 +1,8 @@
 /**
- * 共享的 summarize constitution —— summarizer 的 prompt + Σ-budget。
+ * 压缩子系统的 summarize prompt 材料 —— rolling-summary(FLOOR)summarizer 的 system constitution + Σ-budget。
+ * 与 `main/task/team/title-instructions` 同属 `prompts/`;专供 compaction 的 `summarizer.ts` / `evaluate.ts` 消费。
  *
- * `ROLLING_SYSTEM_PROMPT`(system / constitution)—— cache-stable 的结构化模板:APPEND-ONLY 的
+ * `FLOOR_SUMMARY_INSTRUCTIONS`(system / constitution)—— cache-stable 的结构化模板:APPEND-ONLY 的
  * fact 段落(## Requests / Deliverables / Decisions / Constraints / Ruled out / Findings /
  * Archived),每条 fact 一行,只 reconcile 不删除;`deliverable` 文件路径是 PRIMARY ASSET,永不 drop;
  * 外加单个 OVERWRITE 的 `## Current state`。以资产为中心:保护交付文件句柄 + 用户意图 + 长期
@@ -24,7 +25,7 @@ export const SUMMARY_BUDGET_TOKENS = 2500;
 // System prompt —— 跨多次 summarize 保持稳定,cache 友好。
 // ============================================================================
 
-export const ROLLING_SYSTEM_PROMPT = `\
+export const FLOOR_SUMMARY_INSTRUCTIONS = `\
 # Rolling conversation summary
 
 You maintain a rolling summary of an AI agent's task — the agent's PRIMARY record
@@ -194,7 +195,7 @@ REMINDER: plain text ONLY — an <analysis> block then a <summary> block. Do NOT
 
 /**
  * summary 超其 Σ-budget 时追加的降级 ladder note —— 保持「每 turn 重发」的 summary 有界的长程阀门。
- * DEMOTE(降为可恢复的 pointer),绝不 DELETE;P0(Requests + safety)永不降级。与 `ROLLING_SYSTEM_PROMPT`
+ * DEMOTE(降为可恢复的 pointer),绝不 DELETE;P0(Requests + safety)永不降级。与 `FLOOR_SUMMARY_INSTRUCTIONS`
  * 引用同一批段落,单一 source of truth。
  */
 export const SUMMARY_OVER_BUDGET_NOTE = `NOTE: the summary is over budget — shrink it in this safety order. The rule is DEMOTE, never DELETE:

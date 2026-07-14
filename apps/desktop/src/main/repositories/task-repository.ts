@@ -3,6 +3,7 @@ import { and, asc, desc, eq, gt, ne, sql } from "drizzle-orm";
 import type {
   CreateTaskInput,
   MessageData,
+  PlanningMode,
   Task,
   TaskApprovalMode,
   TaskDetail,
@@ -40,6 +41,7 @@ function toTask(row: typeof task.$inferSelect): Task {
     awaitingUserInputAt: row.awaitingUserInputAt ?? null,
     modelSlug: row.modelSlug ?? null,
     approvalMode: (row.approvalMode as TaskApprovalMode | null) ?? null,
+    planningMode: (row.planningMode as PlanningMode | null) ?? null,
   };
 }
 
@@ -60,6 +62,7 @@ function toTaskDetail(row: typeof task.$inferSelect): TaskDetail {
     modelSlug: row.modelSlug ?? null,
     modelProvider: row.modelProvider ?? null,
     approvalMode: (row.approvalMode as TaskApprovalMode | null) ?? null,
+    planningMode: (row.planningMode as PlanningMode | null) ?? null,
     lastFinishReason: (row.lastFinishReason as TaskFinishReason | null) ?? null,
   };
 }
@@ -135,6 +138,8 @@ export function createTaskRepository(db: DesktopDatabase): TaskRepository {
           modelProvider: data.modelProvider ?? null,
           // Approval mode bound at create, same immutability contract as model.
           approvalMode: data.approvalMode ?? null,
+          // Planning mode bound at create, same immutability contract.
+          planningMode: data.planningMode ?? null,
         })
         .run();
 
@@ -287,6 +292,7 @@ export function createTaskRepository(db: DesktopDatabase): TaskRepository {
         modelSlug: row.modelSlug ?? null,
         modelProvider: row.modelProvider ?? null,
         approvalMode: (row.approvalMode as TaskApprovalMode | null) ?? null,
+        planningMode: (row.planningMode as PlanningMode | null) ?? null,
       };
     },
 
@@ -301,6 +307,7 @@ export function createTaskRepository(db: DesktopDatabase): TaskRepository {
         modelSlug: row.modelSlug ?? null,
         modelProvider: row.modelProvider ?? null,
         approvalMode: (row.approvalMode as TaskApprovalMode | null) ?? null,
+        planningMode: (row.planningMode as PlanningMode | null) ?? null,
       };
     },
 

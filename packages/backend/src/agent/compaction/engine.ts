@@ -1,15 +1,13 @@
 /**
  * 压缩引擎 —— unified-checkpoint(part-addressed)模型,agent loop 只认这里的接口 + 工厂,纯 **in-loop**。
- * 完整规格见 ./DESIGN.md。
  *
- * `buildTurnInput`→`runPreflight` 恢复有界 checkpoint(replay),不 reduce/floor:在裸全量历史上套回持久 summary +
- * 各 part 削减态,把进入 step 的 M0 收敛成「summary + 近窗」—— 长程下不随历史无界增长。turn 起手若仍超预算,
+ * `buildTurnInput`→`runPreflight` 恢复有界 checkpoint(replay),不 reduce/floor:在裸全量历史上套回持久 summary + 各 part 削减态,
+ * 把进入 step 的 M0 收敛成「summary + 近窗」—— 长程下不随历史无界增长。turn 起手若仍超预算,
  * 由 step0 增量 reduce(step0 收这份有界 M0,走与 in-loop step 同一条 `compactStep`,在首个模型调用前压它)。
  *   floor(summarize)每步都可用:超预算就地折叠,而非抛错重跑;耗尽(连 floor 都塞不下)才升级 ContextLengthError。
  *   工具压缩(shrink)恒尝试:读 `onToolExecutionEnd` 急切写入 `task_tool_compaction` 的预处理态,miss 回落 drop。
  *
- * `SnapshotStore` + `CompactorState` 每个引擎实例只建一次,跨 `buildTurnInput` + 本 turn 每一步共享(turn 内
- * replay + 真实锚 / 防抖连续性)。
+ * `SnapshotStore` + `CompactorState` 每个引擎实例只建一次,跨 `buildTurnInput` + 本 turn 每一步共享(turn 内 replay + 真实锚 / 防抖连续性)。
  *
  * turn 末收尾**不在此接口上** —— 它与 in-loop 引擎不共享 live state,是消息落库后的独立副作用(写跨 turn 真实锚),
  * 见 `./finalize.ts` 的 `finalizeTurnCompaction`(caller 在消息落库后直接调)。**绝不向消息流写入压缩产物**(铁律 1)。
@@ -21,7 +19,6 @@ import type { AppMessage } from "@zapvol/common";
 
 import { getLogger } from "../../logger";
 import { ContextLengthError } from "../errors";
-import { toolRegistry } from "../tools";
 import { computeBudgetPolicy, type BudgetPolicy, type OverheadInputs } from "./budget";
 import { compactStep, runPreflight, type CompactContext } from "./compact";
 import { createCompactorState } from "./compactor-state";
@@ -101,7 +98,9 @@ export interface CompactionEngine {
  * 预算不由 caller 下发 —— 工厂收本轮 `prompt`(instructions + tools),在**构造期**实测 overhead 并按窗口口径算预算
  * (`computeBudgetPolicy(deps, prompt, true)`);overhead 仍进 `budget.overhead` 供展示。故工厂是 async。
  *
- * `assistantId`(本轮消息 id)盖进快照的 StepAddress,供 admin「运行时上下文」逐步对齐;隔离路径不传 → 不盖章。
+ * `assistantId`(本轮消息 id,必填)盖进快照的 StepAddress,供 admin「运行时上下文」逐步对齐。每个 caller 都有一个
+ * 稳定 id:server/desktop 传落库消息 id,subagent 传 toolCallId,team 成员传 spawnToolCallId。隔离路径无 snapshotRepo
+ * → 位置戳进内存 store 后丢弃,无害。
  *
  * 预算走**窗口口径**(`ignoreOverhead`)—— 锚是实测 totalTokens、已含真实 overhead(见 compactor-state),
  * 再从 window 扣 overhead 就是双扣。
@@ -109,8 +108,8 @@ export interface CompactionEngine {
 export async function createCompactionEngine(
   deps: CompactionDeps,
   prompt: OverheadInputs,
+  assistantId: string,
   repos: CompactionRepos = {},
-  assistantId?: string,
 ): Promise<CompactionEngine> {
   const { snapshotRepo, toolCompactionRepo } = repos;
   if (!snapshotRepo) {
@@ -131,11 +130,9 @@ export async function createCompactionEngine(
 
   // 构造期实测 overhead + 算预算(窗口口径,`ignoreOverhead: true`)。budget + ctx 整轮复用(turn 内 replay + 校准连续性)。
   const budget = await computeBudgetPolicy(deps, prompt, true);
-  // HITL 归一化器取一次(每引擎实例);runPreflight / compactStep 每次重建时用它把已完成的 ask_user_question /
-  // confirm 交互改写成 role=user 文本。
-  const normalizers = toolRegistry.getNormalizers();
-  // assistantId + 每步 stepIndex 合成 StepAddress,盖到本轮 mint 的 reduce 快照上,供 admin 按 step 精确对齐。
-  const ctx: CompactContext = { store, state, shrink, summarize, budget, normalizers, assistantId };
+  // assistantId(turn 不变)进 ctx;每步 stepIndex 由 apply 作参数传给 compactStep,合成 StepAddress 盖到 reduce
+  // 快照上,供 admin 按 step 精确对齐。HITL 归一化器不进 ctx —— normalize-hitl 自取(进程级不变量)。
+  const ctx: CompactContext = { store, state, shrink, summarize, budget, assistantId };
 
   return {
     // 恢复有界 checkpoint:reconstruct(ui)、在裸历史上 replay、从持久 meta:anchor 种锚。
@@ -148,10 +145,9 @@ export async function createCompactionEngine(
     createStepCompactor: (): StepCompactor => {
       return {
         apply: async (messages: ModelMessage[], stepIndex: number) => {
-          // 本步步序 → 盖进快照的 StepAddress(与 task_step_info.stepIndex 同源)
-          ctx.stepIndex = stepIndex;
+          // 本步步序作显式参数传入(与 task_step_info.stepIndex 同源)→ 合成 StepAddress 盖进快照。
           try {
-            return await compactStep(messages, ctx);
+            return await compactStep(messages, ctx, stepIndex);
           } catch (error) {
             // ContextLengthError 是"削减用尽"信号,必须上抛给主循环 error-recovery;其余失败(如逐 part reduce
             // 的 snapshot `store.put` 瞬时写失败)降级到 raw —— 不让一次写失败中断整轮。

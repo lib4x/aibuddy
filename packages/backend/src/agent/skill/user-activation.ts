@@ -31,7 +31,6 @@
 import type { Logger } from "../../logger";
 import type { RuntimeContext } from "../context";
 import {
-  areSkillsDisabled,
   buildSkillAuditEvent,
   defaultSkillScopes,
   emitSkillAuditEvent,
@@ -42,7 +41,7 @@ import {
 
 export interface UserActivationFailure {
   skillName: string;
-  code: "skills_disabled" | "skill_not_found" | "skill_gate_filtered";
+  code: "skill_not_found" | "skill_gate_filtered";
   reason: string;
 }
 
@@ -75,17 +74,6 @@ export async function validateUserSkills(params: ValidateUserSkillsParams): Prom
   };
   const audit = (event: Parameters<typeof buildSkillAuditEvent>[0]) =>
     emitSkillAuditEvent(log, buildSkillAuditEvent(event));
-
-  // The disable switch is task-wide — fail every requested skill at once so the
-  // orchestrator's failure surface lists them all instead of just the first.
-  if (areSkillsDisabled(context)) {
-    for (const skillName of skills) {
-      const reason = "Skills are disabled for this agent.";
-      audit({ type: "skills_disabled", ...baseAudit, skillName, reason });
-      failures.push({ skillName, code: "skills_disabled", reason });
-    }
-    return { activated, failures };
-  }
 
   const scopes = defaultSkillScopes(context.userId);
 

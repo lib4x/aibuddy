@@ -5,7 +5,7 @@ import { CheckCheck, ChevronDown, KeyRound, Lock } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 
-import type { Model, ModelTier, TaskApprovalMode, UserMetadata } from "@zapvol/common";
+import type { Model, ModelTier, PlanningMode, TaskApprovalMode, UserMetadata } from "@zapvol/common";
 
 import { cn } from "@/lib/utils";
 import {
@@ -46,6 +46,7 @@ import { AgentInputAddMenu } from "./add-menu";
 import { ApprovalModeSelector } from "./approval-mode-selector";
 import { EditorCore } from "./editor/editor-core";
 import type { MentionItem } from "./editor/mention-suggestion-popup";
+import { PlanningModeSelector } from "./planning-mode-selector";
 
 export type { MentionItem };
 
@@ -168,6 +169,9 @@ export interface AgentInputProps {
     /** Selected approval mode — like `model`, only the new-task create path uses
      *  it to seed the task's bound mode. Ignored on existing tasks and chat. */
     approvalMode?: TaskApprovalMode;
+    /** Selected planning mode — like `approvalMode`, only the new-task create path
+     *  uses it to seed the task's bound mode. Ignored on existing tasks and chat. */
+    planningMode?: PlanningMode;
     messageId?: string;
   }) => void | Promise<void>;
   status: ChatStatus;
@@ -202,6 +206,18 @@ export interface AgentInputProps {
    * `lockedModelSlug`.
    */
   lockedApprovalMode?: TaskApprovalMode | null;
+  /**
+   * Render the planning-mode selector (left group, next to the approval selector).
+   * Default `false` — only task surfaces expose it. When the task is bound, pass
+   * `lockedPlanningMode` to render it as a static chip.
+   */
+  showPlanningMode?: boolean;
+  /**
+   * When set, the task is bound to this planning mode and the selector renders
+   * locked (static chip). Null/undefined → selectable (new task). Mirrors
+   * `lockedApprovalMode`.
+   */
+  lockedPlanningMode?: PlanningMode | null;
   /**
    * Render the "MCP" submenu inside the `+` menu — quick enable/
    * disable of installed MCP servers. Default `false`. Task and chat pass
@@ -249,6 +265,8 @@ export function AgentInput({
   lockedModelSlug,
   showApprovalMode = false,
   lockedApprovalMode,
+  showPlanningMode = false,
+  lockedPlanningMode,
   showMcp = false,
   showSkills = false,
   mentionables,
@@ -409,12 +427,19 @@ export function AgentInput({
         approvalMode = lockedApprovalMode ?? useTaskUIStore.getState().selectedApprovalMode;
       }
 
+      // Planning mode — task-bound like approval mode; same create-path-only consumption.
+      let planningMode: PlanningMode | undefined;
+      if (showPlanningMode) {
+        planningMode = lockedPlanningMode ?? useTaskUIStore.getState().selectedPlanningMode;
+      }
+
       onSend({
         text: message.text || "",
         files: message.files,
         metadata,
         model,
         approvalMode,
+        planningMode,
       });
 
       // PromptInput's onSubmit handler calls form.reset() right after this
@@ -433,6 +458,8 @@ export function AgentInput({
       lockedModel,
       showApprovalMode,
       lockedApprovalMode,
+      showPlanningMode,
+      lockedPlanningMode,
       t,
     ],
   );
@@ -515,6 +542,7 @@ export function AgentInput({
               )}
 
               {showApprovalMode && <ApprovalModeSelector lockedMode={lockedApprovalMode} />}
+              {showPlanningMode && <PlanningModeSelector lockedMode={lockedPlanningMode} />}
             </PromptInputTools>
 
             {/* Right group — model selector sits next to Submit (industry

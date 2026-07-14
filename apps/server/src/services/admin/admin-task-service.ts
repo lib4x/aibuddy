@@ -15,7 +15,13 @@
 
 import { and, asc, count, desc, eq, gte, ilike, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
 
-import type { AppMessage, CompactionEval, TaskApprovalMode, TaskBudgetSnapshot, TaskFinishReason } from "@zapvol/common";
+import type {
+  AppMessage,
+  CompactionEval,
+  TaskApprovalMode,
+  TaskBudgetSnapshot,
+  TaskFinishReason,
+} from "@zapvol/common";
 import {
   AppError,
   inspectCompaction,
@@ -202,14 +208,14 @@ export interface AdminTaskDetail {
  * compaction was durable (no snapshots) report `supported: false`.
  */
 /**
- * One compaction round = a step where compaction actually minted snapshots. Derived from the snapshot
+ * One compaction pass = a step where compaction actually minted snapshots. Derived from the snapshot
  * `origin` (StepAddress), mapped to a chronological step ordinal. This is the navigator's unit: the
  * admin steps through the *events* (1st compaction, 2nd, …), not every raw step — because the point is
- * to see what each round changed. Counts come straight from the snapshots; `savedTokens` reuses the
+ * to see what each pass changed. Counts come straight from the snapshots; `savedTokens` reuses the
  * step's own compaction telemetry (predicted − compacted).
  */
-export interface CompactionRound {
-  /** 1-based round ordinal (1st compaction, 2nd, …). */
+export interface CompactionPass {
+  /** 1-based pass ordinal (1st compaction, 2nd, …). */
   index: number;
   /** Chronological step ordinal (1-based) this pass fired at — pass as `step` to select it. */
   step: number;
@@ -219,11 +225,11 @@ export interface CompactionRound {
   /** Context size after this pass compacted (the reduce landing = step's compactedTokens). Null when
    *  telemetry is missing. */
   afterTokens: number | null;
-  /** Part reductions minted this round, by method. */
+  /** Part reductions minted this pass, by method. */
   trimmed: number;
   llm: number;
   dropped: number;
-  /** Summary generation (seq) minted this round, or null when no fold happened this round. */
+  /** Summary generation (seq) minted this pass, or null when no fold happened this pass. */
   foldedGen: number | null;
 }
 
@@ -236,7 +242,7 @@ export interface AdminTaskContext {
   atStep: number | null;
   /** The compaction passes, ascending. The navigator's stops; empty for legacy tasks whose
    *  snapshots carry no `origin`. */
-  rounds: CompactionRound[];
+  passes: CompactionPass[];
   budget: TaskBudgetSnapshot | null;
   /** The raw-vs-compacted assembly + summary chain. Null when unsupported or no messages. */
   inspection: CompactionInspection | null;
@@ -549,10 +555,10 @@ export function createAdminTaskService(db: Database) {
     /**
      * Lazy — the Context tab's raw-vs-compacted assembly view. Rebuilds both sides
      * READ-ONLY from the durable message log + compaction snapshots (replay only; never calls
-     * the LLM, never writes). `step` (1-based, chronological) selects a compaction ROUND: only
-     * reductions minted at or before that round are replayed, and the reductions minted *at* it
-     * are flagged `changedThisRound` for the UI to highlight. Omit for the latest/full state.
-     * The full transcript is always shown in conversation order — the round only changes which
+     * the LLM, never writes). `step` (1-based, chronological) selects a compaction PASS: only
+     * reductions minted at or before that pass are replayed, and the reductions minted at or before it
+     * are flagged `activeThroughPass` for the UI to highlight. Omit for the latest/full state.
+     * The full transcript is always shown in conversation order — the pass only changes which
      * reductions apply / are highlighted, never which messages are visible. Tasks with no
      * snapshots return `supported: false`.
      */
@@ -560,7 +566,7 @@ export function createAdminTaskService(db: Database) {
       const [existing] = await db.select({ id: task.id }).from(task).where(eq(task.id, id)).limit(1);
       if (!existing) throw AppError.notFound("Task not found");
 
-      // Rounds + budget. Each step row = (turn it belongs to, in-turn stepIndex) — the same
+      // Passes + budget. Each step row = (turn it belongs to, in-turn stepIndex) — the same
       // (assistantId, stepIndex) pair the engine stamps onto every reduce snapshot's `origin`.
       // Alignment is purely positional (no wall-clock): turn order comes from message sequenceNumber,
       // stepIndex orders within a turn. The full message history is the one expensive read, so defer
@@ -591,11 +597,11 @@ export function createAdminTaskService(db: Database) {
 
       // No durable snapshots → nothing to diff; skip loading the transcript.
       if (snapRows.length === 0) {
-        return { supported: false, atStep: null, rounds: [], budget, inspection: null };
+        return { supported: false, atStep: null, passes: [], budget, inspection: null };
       }
 
       // Chronological step ordinal (1-based) for any (assistantId, stepIndex) — the position of that
-      // step row in execution order. Every snapshot's `origin` resolves through this to a round.
+      // step row in execution order. Every snapshot's `origin` resolves through this to a pass.
       const ordinalOf = new Map<string, number>();
       stepRows.forEach((s, i) => {
         if (s.messageId) ordinalOf.set(`${s.messageId}:${s.stepIndex}`, i + 1);
@@ -603,19 +609,19 @@ export function createAdminTaskService(db: Database) {
       const originOrdinal = (o: StepAddress | undefined): number | null =>
         o != null ? (ordinalOf.get(`${o.assistantId}:${o.stepIndex}`) ?? null) : null;
 
-      const rounds = deriveRounds(snapRows, stepRows, originOrdinal);
+      const passes = derivePasses(snapRows, stepRows, originOrdinal);
 
       const msgRows = await db.query.taskMessage.findMany({
         where: eq(taskMessage.taskId, id),
         orderBy: (m, { asc: a }) => a(m.sequenceNumber),
       });
 
-      // A selected step picks a round: replay snapshots minted at ≤ that step's ordinal; flag those
-      // minted *at* it as `newKeys` so the UI highlights this round's changes. Out of range / omitted →
-      // latest full state (all snapshots, nothing highlighted).
-      // Latest full state = `step` omitted (undefined). The nav only ever passes a real round ordinal
-      // (1..totalSteps), so `<= totalSteps` lets a round that landed on the FINAL step still be selected
-      // and highlighted — `< totalSteps` would swallow it into the un-highlighted latest view.
+      // A selected step picks a pass CUMULATIVELY: replay every snapshot minted at ≤ that step's
+      // ordinal AND mark all of them "active", so an earlier pass's reductions keep their highlight
+      // when you step forward — pass 2 = pass 1 + pass 2, never pass 2 alone. Out of range /
+      // omitted → latest full state (all snapshots applied, nothing highlighted = the overview).
+      // The nav only ever passes a real pass ordinal (1..totalSteps), so `<= totalSteps` lets a pass
+      // that landed on the FINAL step still be selected and highlighted.
       let atStep: number | null = null;
       let keptSnapRows = snapRows;
       let newKeys: Set<string> | undefined;
@@ -625,24 +631,24 @@ export function createAdminTaskService(db: Database) {
           const ord = originOrdinal((s.entry as { origin?: StepAddress }).origin);
           return ord != null && ord <= step;
         });
-        newKeys = new Set(
-          snapRows.filter((s) => originOrdinal((s.entry as { origin?: StepAddress }).origin) === step).map((s) => s.key),
-        );
+        // Cumulative "active" set = every reduction applied through the selected pass, not just this
+        // pass's own delta — a part trimmed on pass 1 stays highlighted while viewing pass 2.
+        newKeys = new Set(keptSnapRows.map((s) => s.key));
       }
 
       // toMessage yields the API DTO; asUIMessages/toModelMessages inside inspectCompaction read the
       // same (role/parts/metadata) shape — mirrors task-repository.loadAllMessages. Full transcript in;
-      // never truncated (the round only gates which reductions replay / highlight).
+      // never truncated (the pass only gates which reductions replay / highlight).
       const messages = msgRows.map(toMessage) as unknown as AppMessage[];
       const snapshots = keptSnapRows.map((s) => ({ key: s.key, entry: s.entry as SnapshotEntry }));
 
-      // Persisted verdicts, keyed by part addressKey (independent of the selected round — the stored
+      // Persisted verdicts, keyed by part addressKey (independent of the selected pass — the stored
       // judgment for a part shows whenever that part is visible). From the separate `eval` column.
       const evalByKey = new Map<string, CompactionEval>();
       for (const s of snapRows) if (s.evalVerdict) evalByKey.set(s.key, s.evalVerdict);
 
       const inspection = await inspectCompaction({ messages, snapshots, newKeys, evalByKey });
-      return { supported: true, atStep, rounds, budget, inspection };
+      return { supported: true, atStep, passes, budget, inspection };
     },
 
     /**
@@ -653,7 +659,11 @@ export function createAdminTaskService(db: Database) {
      * starts) when the part doesn't exist or wasn't compacted.
      */
     async streamCompactionEval(id: string, partKey: string) {
-      const [existing] = await db.select({ id: task.id, isActive: task.isActive }).from(task).where(eq(task.id, id)).limit(1);
+      const [existing] = await db
+        .select({ id: task.id, isActive: task.isActive })
+        .from(task)
+        .where(eq(task.id, id))
+        .limit(1);
       if (!existing) throw AppError.notFound("Task not found");
 
       const [snapRows, msgRows] = await Promise.all([
@@ -758,11 +768,11 @@ function toBudgetSnapshot(b: typeof taskBudget.$inferSelect | undefined): TaskBu
  * (predicted / compacted). Snapshots without a resolvable `origin` (legacy / isolated path) are skipped
  * — they can't be attributed to a pass; ascending by step.
  */
-function deriveRounds(
+function derivePasses(
   snapRows: Array<{ key: string; entry: unknown }>,
   stepRows: Array<{ predictedTokens: number | null; compactedTokens: number | null }>,
   originOrdinal: (o: StepAddress | undefined) => number | null,
-): CompactionRound[] {
+): CompactionPass[] {
   const byOrd = new Map<number, { trimmed: number; llm: number; dropped: number; foldedGen: number | null }>();
   for (const s of snapRows) {
     const entry = s.entry as SnapshotEntry;

@@ -4,7 +4,7 @@
  * 核心洞察:**文件是活的可重读源**。read/write/edit 的载荷就是磁盘上的文件,恢复 = `read_file(path)` 拿**当前**
  * 版本;历史快照通常已过时(文件被后续 edit 改过),回取它反而误导。所以:
  *   - 不花 LLM 去"理解"一份可重读的文件(realtime beats ledger);首尾截断给一瞥即可。
- *   - **不 offload、不给 view_tool_call** —— 恢复走文件自己的 path。压缩结果带 `note` → tool-part-compactor 的
+ *   - **不 offload、不给 view_tool_call** —— 恢复走文件自己的 path。压缩结果带 `note` → createToolPartCompactor 的
  *     presence-driven 逻辑自动跳过 offload(与 view_skill 自恢复同机制)。view_tool_call/offload 只服务
  *     browser / 搜索 / shell / 子代理这类"快照即唯一记录"的工具。
  *
@@ -42,7 +42,7 @@ function headTail(text: string): string {
   ].join("\n");
 }
 
-/** 文件恢复提示:重读**当前**文件,而非回取历史快照(带 `note` 键 → tool-part-compactor 跳过 offload)。 */
+/** 文件恢复提示:重读**当前**文件,而非回取历史快照(带 `note` 键 → createToolPartCompactor 跳过 offload)。 */
 function recoverNote(path: unknown): string {
   const p = typeof path === "string" ? path : "the file";
   return `Content truncated to head/tail. Re-read the full CURRENT file with read_file("${p}") — not a historical snapshot (the file may have changed since).`;

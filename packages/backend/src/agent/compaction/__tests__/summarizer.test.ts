@@ -59,27 +59,16 @@ describe("summarizer (summarize floor)", () => {
     expect(aiGenerateText).toHaveBeenCalledTimes(1);
   });
 
-  it("primary throws → falls back to the secondary model", async () => {
-    aiGenerateText
-      .mockRejectedValueOnce(new Error("primary down"))
-      .mockResolvedValueOnce({ text: "<summary>fallback summary</summary>", usage: {} });
-    const out = await createSummarizer(createDeps({ compactionFallbackModelId: "fallback-model" }))!(covered);
-    expect(out.content).toBe("fallback summary");
-    expect(aiGenerateText).toHaveBeenCalledTimes(2);
+  it("empty output is a failure → static fallback (never persists an empty summary)", async () => {
+    aiGenerateText.mockResolvedValueOnce({ text: "<summary>   </summary>", usage: {} });
+    const out = await createSummarizer(createDeps())!(covered);
+    expect(out.content).toContain("fallback — LLM summarizer unavailable");
+    expect(aiGenerateText).toHaveBeenCalledTimes(1);
   });
 
-  it("empty output is a failure → escalates to the fallback tier", async () => {
-    aiGenerateText
-      .mockResolvedValueOnce({ text: "<summary>   </summary>", usage: {} })
-      .mockResolvedValueOnce({ text: "<summary>real</summary>", usage: {} });
-    const out = await createSummarizer(createDeps({ compactionFallbackModelId: "fallback-model" }))!(covered);
-    expect(out.content).toBe("real");
-    expect(aiGenerateText).toHaveBeenCalledTimes(2);
-  });
-
-  it("all tiers fail → static fallback, NEVER throws, keeps the continuation anchor", async () => {
-    aiGenerateText.mockRejectedValueOnce(new Error("down")).mockRejectedValueOnce(new Error("down"));
-    const out = await createSummarizer(createDeps({ compactionFallbackModelId: "fallback-model" }))!(covered);
+  it("model fails → static fallback, NEVER throws, keeps the continuation anchor", async () => {
+    aiGenerateText.mockRejectedValueOnce(new Error("down"));
+    const out = await createSummarizer(createDeps())!(covered);
     expect(out.content).toContain("fallback — LLM summarizer unavailable");
     expect(out.content).toContain("research the EU market"); // most recent user ask preserved
     expect(out.reducedTokens).toBeGreaterThan(0);

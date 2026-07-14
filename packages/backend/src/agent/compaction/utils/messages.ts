@@ -15,30 +15,25 @@ const compactLog = getLogger("tool-compact");
 export { estimateTokens } from "../../../utils/token-utils";
 
 /**
- * 为工具 `compact` 钩子绑定 `ToolCompactLlm` —— "用压缩模型跑一次结构化输出"这一能力。模型工厂、主 / 兜底 model id、以及本次调用的 `signal` 全闭包在此,
+ * 为工具 `compact` 钩子绑定 `ToolCompactLlm` —— "用压缩模型跑一次结构化输出"这一能力。模型工厂、压缩 model id、以及本次调用的 `signal` 全闭包在此,
  * 工具侧看不到任何模型 plumbing。每次工具压缩按需构造(闭包住该次的 `signal`);廉价。
  */
 export function createCompactionLlm(deps: CompactionDeps, signal?: AbortSignal): ToolCompactLlm {
-  // 主 → 兜底两档,过滤掉未配置的。
-  const models = [deps.compactionModel.id, deps.compactionFallbackModelId].filter(
-    (m): m is string => typeof m === "string" && m.length > 0,
-  );
+  const modelId = deps.compactionModel.id;
   return async <T>(params: { schema: ZodType<T>; instructions: string; prompt: string }): Promise<T | null> => {
-    for (const modelId of models) {
-      try {
-        const { output } = await aiGenerateStructured({
-          model: deps.createModel(modelId),
-          instructions: params.instructions,
-          prompt: params.prompt,
-          schema: params.schema,
-          abortSignal: signal,
-        });
-        if (output) return output;
-      } catch (error) {
-        compactLog.warn("compact.llm_model_failed", { taskId: deps.taskId, modelId, error });
-      }
+    try {
+      const { output } = await aiGenerateStructured({
+        model: deps.createModel(modelId),
+        instructions: params.instructions,
+        prompt: params.prompt,
+        schema: params.schema,
+        abortSignal: signal,
+      });
+      if (output) return output;
+    } catch (error) {
+      compactLog.warn("compact.llm_model_failed", { taskId: deps.taskId, modelId, error });
     }
-    return null; // 两档都失败 / 空 → 调用方降级到纯结构化压缩
+    return null; // 失败 / 空 → 调用方降级到纯结构化压缩
   };
 }
 

@@ -9,7 +9,15 @@ import {
   type ToolSet,
 } from "ai";
 
-import { TOOL_NAME_EXECUTE, TOOL_NAME_TASK, withDeadline, type ModelRef } from "@zapvol/common";
+import {
+  TOOL_NAME_ADVANCE,
+  TOOL_NAME_EXECUTE,
+  TOOL_NAME_PLAN,
+  TOOL_NAME_TASK,
+  withDeadline,
+  type ModelRef,
+} from "@zapvol/common";
+import { isPlanComplete } from "@zapvol/common/tools/plan.tool";
 
 import { getLogger } from "../logger";
 import type { TaskBudgetRepository } from "../repositories/task-budget-repository";
@@ -26,7 +34,9 @@ import type { RuntimeContext, ToolContext } from "./context";
 import { instructionsBuilder } from "./instructions-builder";
 import { createCompactionModelFactory, createModel, markPrefixCacheBoundary, usesAnthropicProtocol } from "./model";
 import { toolRegistry } from "./tools";
+import { buildStageDirective } from "./tools/plan.tool";
 import type { ToolBuildDeps } from "./tools/types";
+import { buildTodoDirective } from "./tools/write-todos.tool";
 import {
   type AgentLoopParams,
   type ReasoningEffort,
@@ -128,6 +138,40 @@ function createPrepareStep(
     // Caller-provided side-effect hook (team-member 注入身份 / 邮件 / 任务,主流程不用)。
     if (beforeStep) await beforeStep();
 
+    // No-empty-tick counter for `advance`: how many *work steps* have happened so far.
+    // A step counts as work if it did NOT itself call plan/advance AND produced something —
+    // a tool call OR non-empty text/reasoning. Text counts because a stage's deliverable can
+    // legitimately be a direct textual answer (the product is general-purpose); we only guard
+    // against a genuinely EMPTY tick (advance right after plan/another advance with nothing
+    // produced in between). A planning step is excluded so its own chatter can't pass as work.
+    // `advance` compares this against its watermark to refuse an empty tick. Only while a plan is active.
+    if (ctx.plan) {
+      let workTick = 0;
+      for (const s of steps) {
+        const calls = s.toolCalls ?? [];
+        const isPlanningStep = calls.some((c) => c.toolName === TOOL_NAME_PLAN || c.toolName === TOOL_NAME_ADVANCE);
+        if (isPlanningStep) continue;
+        const hasText =
+          typeof (s as { text?: string }).text === "string" && (s as { text?: string }).text!.trim().length > 0;
+        if (calls.length > 0 || hasText) workTick++;
+      }
+      ctx.planWorkTick = workTick;
+
+      // Standing per-step directive ("work on stage X, then advance"), derived from the LIVE
+      // pointer. Keyed reminder → always single + current, ephemeral (outside the cache prefix),
+      // never accumulates. The tool output no longer carries it. Cleared once the plan completes.
+      if (isPlanComplete(ctx.plan)) ctx.clearReminder("plan");
+      else ctx.setReminder("plan", buildStageDirective(ctx.plan));
+    }
+
+    // Classic write_todos standing directive — same per-step reminder channel as plan's, derived
+    // from the live todo list (not baked into the tool output). Cleared once all todos are done.
+    if (ctx.todos) {
+      const active = ctx.todos.some((t) => t.status !== "done");
+      if (active) ctx.setReminder("todos", buildTodoDirective(ctx.todos));
+      else ctx.clearReminder("todos");
+    }
+
     const {
       messages: compactedMessages,
       savedTokens,
@@ -159,12 +203,17 @@ function createPrepareStep(
     //
     // 不加 `[system directive ...]` 前缀:这种字面量会触发 Claude 训练里"疑似 prompt injection"的反射弧。
     // `<task_reminder>` 是应用协议(在三大 system prompt 里声明),模型从指令里学到它的权威性。
-    carry.reminderFired = ctx.reminders.length > 0;
-    if (ctx.reminders.length > 0) {
+    carry.reminderFired = ctx.reminders.size > 0;
+    if (ctx.reminders.size > 0) {
       preparedMessages.push({
         role: "user",
         content: ctx.getRemindersText(),
       });
+      // One-shot reminders (`once:` keyed, e.g. an advance-refused note a tool set last step):
+      // injected exactly once above, then dropped so they don't repeat on later steps.
+      for (const key of [...ctx.reminders.keys()]) {
+        if (key.startsWith("once:")) ctx.clearReminder(key);
+      }
     }
 
     const pool = ctx.toolDiscovery;
@@ -306,7 +355,6 @@ async function buildAgentInputs(params: AgentLoopParams): Promise<AgentInputs> {
     toolKeys: config.toolKeys,
     sandbox: context.sandbox,
     toolDiscovery: context.toolDiscovery,
-    skillsDisabled: context.skillsDisabled,
     teamRole: context.team ? (context.team.memberId ? "member" : "lead") : undefined,
   };
   // 两路都会 await skill 元数据(SkillStorage R2/FS), —— 整体套 withDeadline:R2 卡死时 turn setup 有兜底时钟,
@@ -374,12 +422,11 @@ async function buildCompactionSetup(params: AgentLoopParams, inputs: AgentInputs
   const engine = await createCompactionEngine(
     compactionDeps,
     { instructions: inputs.instructions, tools: inputs.tools },
+    params.assistantId,
     {
       toolCompactionRepo: injectedRepos?.toolCompactionRepo,
       snapshotRepo: injectedRepos?.snapshotRepo,
     },
-    // 本轮 assistant 消息 id(caller 预生成注入)—— 盖进快照的 StepAddress,让 admin 逐步对齐;隔离路径不传 → 不盖章。
-    params.assistantId,
   );
 
   // Turn 起手 —— 把存储历史渲染成 prefix:[user: Task Context] + [raw 窗口] + [tail]
@@ -566,8 +613,8 @@ export async function runAgentLoop(params: AgentLoopParams): Promise<AgentLoopRe
     // runtimeContext 只流到 prepareStep / onStepEnd / onToolExecutionEnd(读 reminders / toolDiscovery)。
     runtimeContext: context,
     // ai@7: 工具 execute 的 options.context 取自 toolsContext[toolName],与 runtimeContext 是**两条独立通道**。
-    // 全部工具共享同一个 context 对象(RuntimeContext 结构满足 ToolContext);不拷贝 —— write_todos 覆写
-    // todos、task push subagentRecords 都要被循环其余部分(stopOnComplete 等)读到。
+    // 全部工具共享同一个 context 对象(RuntimeContext 结构满足 ToolContext);不拷贝 —— plan/advance 覆写
+    // ctx.plan、task push subagentRecords 都要被循环其余部分(stopOnComplete 等)读到。
     //
     // cast 说明:SDK 把 toolsContext 的类型绑到工具的第 3 个泛型(context),而 buildToolSet 返回的
     // ToolSet 已把它擦成 any → InferToolSetContext 为空 → 类型上 `toolsContext?: never`。动态构建的

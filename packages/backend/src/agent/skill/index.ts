@@ -31,13 +31,7 @@ export {
 export { unzipToSkillFiles, UnzipError, type UnzipErrorCode, type UnzipOptions } from "./unzip";
 
 // Pre-load decisions
-export {
-  filterByAllowedTools,
-  findUnmetTools,
-  trustLevelFor,
-  wrapWithTrustBoundary,
-  areSkillsDisabled,
-} from "./policy";
+export { filterByAllowedTools, findUnmetTools, trustLevelFor, wrapWithTrustBoundary } from "./policy";
 
 // Per-run state
 export { createSkillActivations } from "./activation";
