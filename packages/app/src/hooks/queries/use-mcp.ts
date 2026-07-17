@@ -44,6 +44,17 @@ export function useUpdateMcpServer() {
   });
 }
 
+export function useSetMcpServerEnabled() {
+  const mcp = useMcpClient();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, enabled }: { id: string; enabled: boolean }) => mcp.setServerEnabled(id, enabled),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["mcp", "servers"] });
+    },
+  });
+}
+
 export function useRemoveMcpServer() {
   const mcp = useMcpClient();
   const queryClient = useQueryClient();

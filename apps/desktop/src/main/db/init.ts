@@ -261,6 +261,37 @@ export function initDatabase() {
  CREATE UNIQUE INDEX IF NOT EXISTS task_compaction_snapshot_key_idx
  ON task_compaction_snapshot (task_id, key);
 
+ -- Deliverables — aggregation over the complete tool. host_id polymorphic (task|chat), no FK.
+ CREATE TABLE IF NOT EXISTS delivery (
+ id TEXT PRIMARY KEY,
+ host_id TEXT NOT NULL,
+ user_id TEXT NOT NULL,
+ summary TEXT NOT NULL,
+ paths TEXT NOT NULL,
+ delivered_at INTEGER NOT NULL
+ );
+
+ CREATE INDEX IF NOT EXISTS delivery_user_id_idx ON delivery (user_id);
+
+ CREATE TABLE IF NOT EXISTS delivery_artifact (
+ id TEXT PRIMARY KEY,
+ host_id TEXT NOT NULL,
+ user_id TEXT NOT NULL,
+ path TEXT NOT NULL,
+ storage_key TEXT NOT NULL DEFAULT '',
+ storage_type TEXT NOT NULL DEFAULT '',
+ media_type TEXT,
+ size INTEGER NOT NULL DEFAULT 0,
+ last_delivery_id TEXT NOT NULL,
+ last_delivered_at INTEGER NOT NULL
+ );
+
+ -- Upsert target — one artifact per (host_id, path).
+ CREATE UNIQUE INDEX IF NOT EXISTS delivery_artifact_host_path_idx
+ ON delivery_artifact (host_id, path);
+ CREATE INDEX IF NOT EXISTS delivery_artifact_user_delivered_idx
+ ON delivery_artifact (user_id, last_delivered_at);
+
  CREATE TABLE IF NOT EXISTS model (
  id TEXT PRIMARY KEY,
  slug TEXT NOT NULL UNIQUE,
@@ -275,6 +306,7 @@ export function initDatabase() {
  threshold REAL NOT NULL DEFAULT 0.8,
  min_tier TEXT NOT NULL DEFAULT 'pro',
  capabilities TEXT NOT NULL DEFAULT '{}',
+ reasoning_effort TEXT NOT NULL DEFAULT 'none',
  enabled INTEGER NOT NULL DEFAULT 1,
  sort_order INTEGER NOT NULL DEFAULT 0
  );
@@ -319,6 +351,13 @@ export function initDatabase() {
 
   try {
     sqlite.exec(`ALTER TABLE task ADD COLUMN planning_mode TEXT`);
+  } catch {
+    // Column already exists
+  }
+
+  // 思考档位:模型属性(admin/BYOK 在模型行上配置),取代前端逐轮开关。
+  try {
+    sqlite.exec(`ALTER TABLE model ADD COLUMN reasoning_effort TEXT NOT NULL DEFAULT 'none'`);
   } catch {
     // Column already exists
   }

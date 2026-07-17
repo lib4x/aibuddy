@@ -20,6 +20,9 @@
   "threshold": "阈值",
   "inputPrice": "输入价格 ($/百万 tokens)",
   "outputPrice": "输出价格 ($/百万 tokens)",
+  "reasoningEffort": "思考等级",
+  "reasoningEffortNone": "关闭",
+  "reasoningEffortDefault": "跟随模型默认",
   "cancel": "取消",
   "create": "创建",
   "save": "保存"

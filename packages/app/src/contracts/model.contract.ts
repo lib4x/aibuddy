@@ -1,4 +1,4 @@
-import type { Model } from "@zapvol/common";
+import type { Model, ReasoningEffort } from "@zapvol/common";
 
 export interface CreateUserModelInput {
   provider: string;
@@ -8,6 +8,7 @@ export interface CreateUserModelInput {
   maxOutput: number;
   inputPrice: number;
   outputPrice: number;
+  reasoningEffort?: ReasoningEffort;
 }
 
 export interface UpdateUserModelInput {
@@ -17,6 +18,7 @@ export interface UpdateUserModelInput {
   maxOutput?: number;
   inputPrice?: number;
   outputPrice?: number;
+  reasoningEffort?: ReasoningEffort;
 }
 
 export interface ModelLookupResult {

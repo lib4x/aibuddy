@@ -7,7 +7,6 @@ import {
   Cable,
   CalendarClock,
   ChartPie,
-  Folder,
   GraduationCap,
   Layers,
   ListChecks,
@@ -33,7 +32,6 @@ const ADMIN_ITEMS: Array<{ labelKey: string; defaultLabel: string; icon: LucideI
   { labelKey: "sidebar.schedules", defaultLabel: "Schedules", icon: CalendarClock, href: "/admin/schedules" },
   { labelKey: "sidebar.tasks", defaultLabel: "Tasks", icon: ListChecks, href: "/admin/tasks" },
   { labelKey: "sidebar.reports", defaultLabel: "Reports", icon: ChartPie, href: "/admin/reports" },
-  { labelKey: "sidebar.projects", defaultLabel: "Projects", icon: Folder, href: "/admin/projects" },
   { labelKey: "sidebar.tableUsers", defaultLabel: "Table Users", icon: Table2, href: "/admin/table-users" },
   {
     labelKey: "sidebar.tableCourses",

@@ -8,6 +8,8 @@
  * 读路径不走本接口:admin-task-service 直接查 `task_budget` 表取最新一条(server-only)。
  */
 
+import type { LoadoutTool } from "@zapvol/common";
+
 /** 写入入参 —— `measuredAt` 由存储层 `defaultNow` 落地,不在此传。 */
 export interface TaskBudgetWrite {
   taskId: string;
@@ -19,6 +21,10 @@ export interface TaskBudgetWrite {
   stop: number;
   /** 快照时绑定的模型 id(`provider:slug` / gateway id)。null ⇒ 未知。 */
   modelId: string | null;
+  /** 本轮组装后 flatten 的 system prompt 原文(instructionsTokens 背后的内容)。 */
+  instructions: string;
+  /** 本轮模型可见的工具最终定义(名字 + 描述 + JSON Schema;toolsTokens 背后的内容;含 MCP)。 */
+  tools: LoadoutTool[];
 }
 
 export interface TaskBudgetRepository {

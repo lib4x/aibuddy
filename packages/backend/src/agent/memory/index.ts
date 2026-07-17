@@ -6,6 +6,7 @@
  *   memory-service.ts     — 记忆逻辑(scan/read/save/delete/index),依赖 MemoryStore port
  *   memory-prompts.ts     — behavioral instructions + system prompt partial
  *   memory-extraction.ts  — background auto-extraction from conversation (fire-and-forget)
+ *   memory-recall.ts      — query-time LLM selection over the manifest (recall_memory tool)
  */
 
 // Store internals — kept module-scoped (fs/R2/DB backends). Not part of the public
@@ -14,3 +15,4 @@ export { createFsMemoryStore, openUserMemoryStore, type MemoryStore, type Memory
 export { createMemoryService, createUserMemoryService, type MemoryService } from "./memory-service";
 export { MEMORY_PARTIAL, MEMORY_TOOL_INSTRUCTIONS } from "./memory-prompts";
 export { extractMemories, type MemoryExtractionParams } from "./memory-extraction";
+export { findRelevantMemories, type FindRelevantMemoriesParams } from "./memory-recall";

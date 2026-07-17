@@ -7,9 +7,22 @@ import type { ToolStreamChunk } from "@zapvol/common";
 // Types
 // ============================================================================
 
+/**
+ * Deliverables panel — the task-level "成果" view (single identity, always whole-task scope).
+ * Shares the workspace slot with the per-tool detail (mutually exclusive). `previewPath` set =
+ * previewing that file; null = the overview list. Entry points differ only in landing spot:
+ * header button → overview; a complete card's file → that file's preview (traversal spans all).
+ */
+export interface DeliverablesPanelState {
+  taskId: string;
+  previewPath: string | null;
+}
+
 interface ToolState {
   /** Currently selected tool call id (shown in panel/modal) */
   activeToolCallId: string | null;
+  /** Task-level deliverables view (null = not shown). Mutually exclusive with activeToolCallId. */
+  deliverablesPanel: DeliverablesPanelState | null;
   /** Accumulated stream chunks per toolCallId */
   streamChunks: Map<string, ToolStreamChunk[]>;
   /**
@@ -23,6 +36,11 @@ interface ToolState {
 
 interface ToolActions {
   setActiveToolCallId: (id: string | null) => void;
+  /** Open the deliverables view (clears any active tool — they share the slot). */
+  openDeliverables: (state: DeliverablesPanelState) => void;
+  /** Change which file is previewed (null = back to the overview list). */
+  setDeliverablesPreview: (path: string | null) => void;
+  closeDeliverables: () => void;
   appendStreamChunk: (toolCallId: string, chunk: ToolStreamChunk) => void;
   clearStreamChunks: (toolCallId: string) => void;
   /** Toggle (or explicitly set) the user's inline-expand override for one tool. */
@@ -38,10 +56,20 @@ type ToolStore = ToolState & ToolActions;
 
 export const useToolStore = create<ToolStore>((set) => ({
   activeToolCallId: null,
+  deliverablesPanel: null,
   streamChunks: new Map(),
   expandOverrides: new Map(),
 
-  setActiveToolCallId: (id) => set({ activeToolCallId: id }),
+  // Selecting a tool takes over the workspace slot from the deliverables view.
+  setActiveToolCallId: (id) =>
+    set(id !== null ? { activeToolCallId: id, deliverablesPanel: null } : { activeToolCallId: id }),
+
+  openDeliverables: (state) => set({ deliverablesPanel: state, activeToolCallId: null }),
+
+  setDeliverablesPreview: (path) =>
+    set((s) => (s.deliverablesPanel ? { deliverablesPanel: { ...s.deliverablesPanel, previewPath: path } } : {})),
+
+  closeDeliverables: () => set({ deliverablesPanel: null }),
 
   appendStreamChunk: (toolCallId, chunk) =>
     set((s) => {
@@ -72,7 +100,8 @@ export const useToolStore = create<ToolStore>((set) => ({
       return { expandOverrides: next };
     }),
 
-  clearAll: () => set({ activeToolCallId: null, streamChunks: new Map(), expandOverrides: new Map() }),
+  clearAll: () =>
+    set({ activeToolCallId: null, deliverablesPanel: null, streamChunks: new Map(), expandOverrides: new Map() }),
 }));
 
 // ============================================================================
@@ -80,6 +109,8 @@ export const useToolStore = create<ToolStore>((set) => ({
 // ============================================================================
 
 export const useActiveToolCallId = () => useToolStore((s) => s.activeToolCallId);
+
+export const useDeliverablesPanel = () => useToolStore((s) => s.deliverablesPanel);
 
 export const useToolStreamChunks = (toolCallId: string | null) =>
   useToolStore((s) => (toolCallId ? (s.streamChunks.get(toolCallId) ?? []) : []));
@@ -95,6 +126,9 @@ export const useToolActions = () =>
   useToolStore(
     useShallow((s) => ({
       setActiveToolCallId: s.setActiveToolCallId,
+      openDeliverables: s.openDeliverables,
+      setDeliverablesPreview: s.setDeliverablesPreview,
+      closeDeliverables: s.closeDeliverables,
       appendStreamChunk: s.appendStreamChunk,
       clearStreamChunks: s.clearStreamChunks,
       toggleExpand: s.toggleExpand,

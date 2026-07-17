@@ -9,14 +9,14 @@ import { receivedMessageSchema, type WsClientMessage } from "@zapvol/common";
 
 import { createLogger } from "@/lib/logger";
 import { wsHub } from "@/lib/ws-hub";
-import type { ChatExecutionService } from "@/services/chat-execution-service";
+import type { ChatOrchestrator } from "@/services/chat-orchestrator";
 import type { TaskOrchestrator } from "@/services/task-orchestrator";
 
 const log = createLogger("ws-service");
 
 export interface WsServiceDeps {
   taskOrchestrator: TaskOrchestrator;
-  chatExecution: ChatExecutionService;
+  chatExecution: ChatOrchestrator;
 }
 
 export function createWsService(deps: WsServiceDeps) {
@@ -49,6 +49,20 @@ export function createWsService(deps: WsServiceDeps) {
     } catch (err) {
       const message = err instanceof Error ? err.message : "Failed to abort";
       wsHub.send(connectionId, { type: "error", code: "ABORT_ERROR", message, conversationId });
+    }
+  }
+
+  async function handleChatResume(
+    connectionId: string,
+    userId: string,
+    conversationId: string,
+    messageId: string,
+  ): Promise<void> {
+    try {
+      await chatExecution.resumeChatStream(connectionId, userId, conversationId, messageId);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "Failed to resume stream";
+      wsHub.send(connectionId, { type: "error", code: "RESUME_ERROR", message, conversationId });
     }
   }
 
@@ -149,6 +163,10 @@ export function createWsService(deps: WsServiceDeps) {
 
         case "chat:tool:output":
           void handleToolOutput(connectionId, userId, msg.conversationId, msg.messageId, msg.toolCallId, msg.output);
+          break;
+
+        case "chat:resume":
+          void handleChatResume(connectionId, userId, msg.conversationId, msg.messageId);
           break;
 
         case "abort":

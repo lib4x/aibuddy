@@ -79,28 +79,17 @@ export interface PlanStageState extends PlanStage {
 export interface PlanState {
   stages: PlanStageState[];
   pointer: number;
-  /**
-   * Internal watermark for the "no empty tick" guard — the work-tool-call count
-   * (see RuntimeContext.planWorkTick) observed at the last accepted `advance`.
-   * Not consumed by the client; safe to ignore in rendering.
-   */
-  workAtLastAdvance?: number;
-  /**
-   * Internal: the pointer position at which the no-empty-tick guard last refused,
-   * so the guard nudges once per stage then yields. Not consumed by the client.
-   */
-  lastRefusedPointer?: number;
 }
 
 /**
  * Output of BOTH `plan` and `advance` — pure authoritative state, always latest.
  * `plan` is the only field: the persisted state the client renders from (and a
  * compaction-resilient state anchor for the model). No model-facing text lives here —
- * ALL of it goes through the per-step reminder channel instead (outside the cache prefix,
- * never accumulating in history):
- *   - the standing "work on stage X" directive → derived from the live plan in prepareStep;
- *   - per-call events (advance refused / no active stage) → a one-shot `once:` reminder the
- *     tool sets via `ctx.setReminder`.
+ * ALL of it goes through the reminder channel instead (outside the cache prefix, never
+ * accumulating in history):
+ *   - the standing "work on stage X" directive → the keyed `"plan"` reminder that plan /
+ *     advance set from their own `execute` via `ctx.setReminder`;
+ *   - per-call events (no active stage) → a one-shot `once:` reminder set the same way.
  * This keeps state (persisted, for the UI) and guidance (ephemeral, for the model) in
  * separate channels with the right lifetimes.
  */

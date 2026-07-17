@@ -397,6 +397,17 @@ export function useAdminTaskSubagents(id: string, opts: { enabled: boolean; poll
   });
 }
 
+/** Lazy loadout — assembled system prompt + tool set; only fires when the Loadout tab is open. */
+export function useAdminTaskLoadout(id: string, opts: { enabled: boolean; poll?: boolean }) {
+  const admin = useAdminClient();
+  return useQuery({
+    queryKey: ["admin", "tasks", "loadout", id],
+    queryFn: () => admin.getTaskLoadout(id),
+    enabled: opts.enabled,
+    refetchInterval: opts.enabled && opts.poll ? 5_000 : false,
+  });
+}
+
 /** Lazy Context-tab data — raw-vs-compacted assembly. `step` time-travels the compaction
  *  cutoff (undefined = latest full state). Only fires when the tab is open; polls the latest
  *  view (no step) while the task is active. Keeps the prior view while the slider moves. */
@@ -460,7 +471,7 @@ export function useAdminUploadSystemSkill() {
     onSuccess: () => {
       // System library changed — refresh both the admin list and the
       // end-user-facing skill list (so a freshly uploaded skill shows up in
-      // /toolkit/skills immediately for any open session).
+      // /settings/skills immediately for any open session).
       void queryClient.invalidateQueries({ queryKey: ["admin", "skills"] });
       void queryClient.invalidateQueries({ queryKey: ["skill", "list"] });
     },

@@ -48,9 +48,9 @@ const userMetadataSchema = baseMetadataSchema.extend({
   attachmentCount: z.number().default(0).optional(),
   mcpServerIds: z.array(z.string()).optional(),
   /**
-   * 本轮思考模式档位(per-message)。省略 / `"none"` = 关。orchestrator 从收到的用户消息
-   * metadata 读它 → 传给 buildRuntimeConfig。思考模式可安全逐轮变化(不像 model / approval 需
-   * task-bound),故走 per-message metadata 而非 task 列。
+   * @deprecated 思考档位已改为模型属性(admin/BYOK 在模型行上配置的 `reasoningEffort`),
+   * 由 resolveModel → buildRuntimeConfig 派生,不再从消息 metadata 读取。此字段保留为 optional
+   * 仅为兼容历史消息的重解析,无任何 reader。
    */
   reasoning: reasoningEffortSchema.optional(),
 });
@@ -121,6 +121,7 @@ export const AgentStateKey = {
   CONTEXT_BUILDING: "context_building",
   MCP_CONNECTING: "mcp_connecting",
   AGENT_RUNNING: "agent_running",
+  COMPACTING: "compacting",
   GENERATING: "generating",
   EXECUTING: "executing",
   COMPLETED: "completed",

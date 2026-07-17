@@ -25,7 +25,7 @@ import { useAdminSystemMcpServers } from "@/hooks/queries/use-admin";
 import { useAgent, useUpdateAgent } from "@/hooks/queries/use-agent";
 import { useModelList } from "@/hooks/queries/use-model";
 import { useSkillList } from "@/hooks/queries/use-skill";
-import { useToolGroupLabels, useToolMetas } from "@/hooks/use-tool-meta";
+import { capabilityKeys, foldedToolKeys, useToolGroupLabels, useToolMetas } from "@/hooks/use-tool-meta";
 
 import { AgentPromptPanel, type AgentPromptPanelHandle } from "./components/agent-prompt-panel";
 
@@ -332,9 +332,12 @@ export function AgentEditPage({ id }: { id: string }) {
   const updateAgent = useUpdateAgent();
   const toolMetas = useToolMetas();
   const toolGroupLabels = useToolGroupLabels();
+  // Alternate keys (e.g. `planning`) fold into their capability row — the owning row
+  // toggles the whole set, so an agent never gets one planning system without the other.
+  const foldedKeys = foldedToolKeys(toolMetas);
   const toolGroupEntries = TOOL_GROUPS.map((group) => ({
     label: toolGroupLabels[group],
-    tools: toolMetas.filter((tm) => tm.group === group),
+    tools: toolMetas.filter((tm) => tm.group === group && !foldedKeys.has(tm.key)),
   }));
 
   const [dirty, setDirty] = useState(false);
@@ -577,7 +580,9 @@ export function AgentEditPage({ id }: { id: string }) {
                     </p>
                     <div className="grid grid-cols-2 gap-1.5">
                       {group.tools.map((tool) => {
-                        const on = allToolsEnabled || tools.includes(tool.key);
+                        // A capability row owns its own key + any folded alternates; toggle as a unit.
+                        const capKeys = capabilityKeys(tool);
+                        const on = allToolsEnabled || capKeys.every((k) => tools.includes(k));
                         const locked = !allToolsEnabled && tool.key === "view_skill" && enabledSkills.length > 0;
                         return (
                           <ToolChip
@@ -590,9 +595,10 @@ export function AgentEditPage({ id }: { id: string }) {
                               const allKeys = TOOL_CONFIG_METAS.map((t) => t.key);
                               if (allToolsEnabled) {
                                 setAllToolsEnabled(false);
-                                setTools(allKeys.filter((k) => k !== tool.key));
+                                setTools(allKeys.filter((k) => !capKeys.includes(k)));
                               } else {
-                                const next = on ? tools.filter((k) => k !== tool.key) : [...tools, tool.key];
+                                const rest = tools.filter((k) => !capKeys.includes(k));
+                                const next = on ? rest : [...rest, ...capKeys];
                                 if (allKeys.every((k) => next.includes(k))) {
                                   setAllToolsEnabled(true);
                                   setTools([]);

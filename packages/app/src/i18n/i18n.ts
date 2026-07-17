@@ -7,12 +7,12 @@ import enAuth from "./locales/en/auth.json";
 import enCalendar from "./locales/en/calendar.json";
 import enChat from "./locales/en/chat.json";
 import enCommon from "./locales/en/common.json";
+import enDeliverables from "./locales/en/deliverables.json";
 import enKanban from "./locales/en/kanban.json";
 import enMenu from "./locales/en/menu.json";
 import enModel from "./locales/en/model.json";
 import enSchedule from "./locales/en/schedule.json";
 import enSettings from "./locales/en/settings.json";
-import enStorage from "./locales/en/storage.json";
 import enTask from "./locales/en/task.json";
 import enTeam from "./locales/en/team.json";
 import enTheme from "./locales/en/theme.json";
@@ -24,12 +24,12 @@ import zhAuth from "./locales/zh/auth.json";
 import zhCalendar from "./locales/zh/calendar.json";
 import zhChat from "./locales/zh/chat.json";
 import zhCommon from "./locales/zh/common.json";
+import zhDeliverables from "./locales/zh/deliverables.json";
 import zhKanban from "./locales/zh/kanban.json";
 import zhMenu from "./locales/zh/menu.json";
 import zhModel from "./locales/zh/model.json";
 import zhSchedule from "./locales/zh/schedule.json";
 import zhSettings from "./locales/zh/settings.json";
-import zhStorage from "./locales/zh/storage.json";
 import zhTask from "./locales/zh/task.json";
 import zhTeam from "./locales/zh/team.json";
 import zhTheme from "./locales/zh/theme.json";
@@ -49,7 +49,7 @@ export const namespaces = [
   "tools",
   "admin",
   "kanban",
-  "storage",
+  "deliverables",
   "analytics",
   "model",
   "schedule",
@@ -72,7 +72,7 @@ const resources = {
     tools: enTools,
     admin: enAdmin,
     kanban: enKanban,
-    storage: enStorage,
+    deliverables: enDeliverables,
     analytics: enAnalytics,
     model: enModel,
     schedule: enSchedule,
@@ -91,7 +91,7 @@ const resources = {
     tools: zhTools,
     admin: zhAdmin,
     kanban: zhKanban,
-    storage: zhStorage,
+    deliverables: zhDeliverables,
     analytics: zhAnalytics,
     model: zhModel,
     schedule: zhSchedule,

@@ -1,7 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { ChevronDown, ChevronRight, XCircle } from "lucide-react";
+import { Ban, ChevronDown, ChevronRight, XCircle } from "lucide-react";
 
 import type { AppToolPart } from "@zapvol/common";
 
@@ -62,7 +62,7 @@ export function buildVerbWithTarget(
 
 interface ToolCompactRowProps {
   part: AppToolPart;
-  /** Action icon (replaced by XCircle on error). */
+  /** Action icon (replaced by XCircle on error, Ban on user-cancel). */
   icon: ReactNode;
   /** Primary content (e.g., "Loaded hr-talent-mapping", "Searched 'X'"). */
   primary: ReactNode;
@@ -109,7 +109,7 @@ export function ToolCompactRow({
   embedded,
   borderless,
 }: ToolCompactRowProps) {
-  const { isPending, isError } = getToolStatus(part);
+  const { isPending, isError, isCancelled } = getToolStatus(part);
 
   return (
     <div
@@ -122,22 +122,24 @@ export function ToolCompactRow({
             ? // 旁白：无 bg / border / rounded，py-0.5 给行高最小呼吸（连续工具调用要紧凑：
               // 行自带 py 比容器 gap 更占间距，py-0.5 让相邻行文字间距 ~10px 而非 ~14px）；
               // 横向不缩进，由父层 px-1 统一内缩，左边缘与 text / reasoning 对齐——T1 与
-              // reasoning 同属「过程旁白」语域。错误态靠 XCircle + text-destructive 表达，无需 bg。
+              // reasoning 同属「过程旁白」语域。错误态靠红色 XCircle 图标表达(文字不染红)，无需 bg。
               "inline-flex max-w-full items-center gap-2 py-0.5"
-            : cn(
-                // 独立 chip（expand≠inline 的 T2，如 kanban_*）：rounded-md + bg 给 chip 形态。
-                "inline-flex max-w-full items-center gap-2 rounded-md px-2.5 py-2",
-                isError ? "bg-destructive/10" : "bg-sidebar",
-              ),
+            : // 独立 chip（expand≠inline 的 T2，如 kanban_*）：rounded-md + bg 给 chip 形态。
+              // 错误不再给整块红底(过于抢眼)——错误信号只落在 icon 上，chip 底色保持中性。
+              "bg-sidebar inline-flex max-w-full items-center gap-2 rounded-md px-2.5 py-2",
       )}
     >
       <span
         className={cn(
           "shrink-0 transition-colors",
-          isError ? "text-destructive" : cn(iconColor ?? "text-muted-foreground", "group-hover/tool:text-foreground"),
+          isError
+            ? "text-destructive"
+            : isCancelled
+              ? "text-muted-foreground/50"
+              : cn(iconColor ?? "text-muted-foreground", "group-hover/tool:text-foreground"),
         )}
       >
-        {isError ? <XCircle className="size-3.5" /> : icon}
+        {isError ? <XCircle className="size-3.5" /> : isCancelled ? <Ban className="size-3.5" /> : icon}
       </span>
       {/* primary 独立 truncate;secondary 独立 shrink-0 常驻 —— 右侧度量(时长 / Exit /
           行数 / size)不因左侧长内容(命令 / 文件名)消失:primary 在自身右端出 ellipsis,
@@ -155,8 +157,10 @@ export function ToolCompactRow({
             className={cn(
               "min-w-0 truncate transition-colors",
               borderless ? "text-sm" : "text-xs font-medium",
-              isError
-                ? "text-destructive"
+              // 错误不再把整行文字染红(过于抢眼)——错误信号交给 icon(红 XCircle),
+              // 文字保持常规叙述色。取消态用更淡的 muted 收敛。
+              isCancelled
+                ? "text-muted-foreground/50"
                 : borderless
                   ? "text-muted-foreground group-hover/tool:text-foreground"
                   : "text-foreground/85 group-hover/tool:text-foreground",

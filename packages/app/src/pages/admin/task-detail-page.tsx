@@ -7,11 +7,12 @@ import { NavPanelHeader } from "@/components/layout/nav-panel-header";
 import { PageBreadcrumb } from "@/components/layout/page-breadcrumb";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { useAdminTask, useAdminTaskSteps, useAdminTaskSubagents } from "@/hooks/queries/use-admin";
+import { useAdminTask, useAdminTaskLoadout, useAdminTaskSteps, useAdminTaskSubagents } from "@/hooks/queries/use-admin";
 
 import { ForceAbortTaskDialog, type ForceAbortTarget } from "./components/force-abort-task-dialog";
 import { BudgetPanel } from "./components/task-detail/budget-panel";
 import { ContextPanel } from "./components/task-detail/context-panel";
+import { InstructionsPanel, ToolsPanel } from "./components/task-detail/loadout-panel";
 import { OverviewPanel } from "./components/task-detail/overview-panel";
 import { StepsPanel } from "./components/task-detail/steps-panel";
 import { SubagentsPanel } from "./components/task-detail/subagents-panel";
@@ -30,6 +31,10 @@ export function AdminTaskDetailPage({ id }: { id: string }) {
   // fetch them whenever either tab is open (the query is shared/cached).
   const steps = useAdminTaskSteps(id, { enabled: tab === "steps" || tab === "overview", poll: task?.isActive });
   const subagents = useAdminTaskSubagents(id, { enabled: tab === "subagents", poll: task?.isActive });
+  const loadout = useAdminTaskLoadout(id, {
+    enabled: tab === "instructions" || tab === "tools",
+    poll: task?.isActive,
+  });
   const [copied, setCopied] = useState(false);
   const [abortTarget, setAbortTarget] = useState<ForceAbortTarget | null>(null);
 
@@ -98,11 +103,11 @@ export function AdminTaskDetailPage({ id }: { id: string }) {
         }
       />
 
-      <div className="min-h-0 flex-1 overflow-y-auto">
-        <div className="font-prose w-full space-y-6 px-8 py-6">
+      <div className="min-h-0 flex-1 overflow-hidden">
+        <div className="font-prose flex h-full w-full flex-col gap-6 px-8 py-6">
           <TaskHero task={task} />
 
-          <Tabs value={tab} onValueChange={setTab} className="gap-6">
+          <Tabs value={tab} onValueChange={setTab} className="flex min-h-0 flex-1 flex-col gap-6">
             <TabsList className="gap-1">
               <TabsTrigger value="overview" className="px-4">
                 {t("tasks.detail.tabs.overview")}
@@ -129,23 +134,51 @@ export function AdminTaskDetailPage({ id }: { id: string }) {
                   </span>
                 )}
               </TabsTrigger>
+              <TabsTrigger value="instructions" className="px-4">
+                {t("tasks.detail.tabs.instructions")}
+              </TabsTrigger>
+              <TabsTrigger value="tools" className="px-4">
+                {t("tasks.detail.tabs.tools")}
+              </TabsTrigger>
             </TabsList>
 
-            <TabsContent value="overview" forceMount className="data-[state=inactive]:hidden">
+            <TabsContent
+              value="overview"
+              forceMount
+              className="min-h-0 flex-1 overflow-y-auto data-[state=inactive]:hidden"
+            >
               <div className="space-y-6">
                 <OverviewPanel task={task} />
                 <BudgetPanel task={task} steps={steps.data} />
                 <TokenTrendChart steps={steps.data} loading={steps.isLoading} budget={task.budget} />
               </div>
             </TabsContent>
-            <TabsContent value="context" forceMount className="data-[state=inactive]:hidden">
+            <TabsContent
+              value="context"
+              forceMount
+              className="min-h-0 flex-1 overflow-y-auto data-[state=inactive]:hidden"
+            >
               <ContextPanel id={id} enabled={tab === "context"} poll={task.isActive} />
             </TabsContent>
-            <TabsContent value="steps" forceMount className="data-[state=inactive]:hidden">
+            <TabsContent
+              value="steps"
+              forceMount
+              className="min-h-0 flex-1 overflow-y-auto data-[state=inactive]:hidden"
+            >
               <StepsPanel steps={steps.data} loading={steps.isLoading} />
             </TabsContent>
-            <TabsContent value="subagents" forceMount className="data-[state=inactive]:hidden">
+            <TabsContent
+              value="subagents"
+              forceMount
+              className="min-h-0 flex-1 overflow-y-auto data-[state=inactive]:hidden"
+            >
               <SubagentsPanel subagents={subagents.data} loading={subagents.isLoading} />
+            </TabsContent>
+            <TabsContent value="instructions" forceMount className="min-h-0 flex-1 data-[state=inactive]:hidden">
+              <InstructionsPanel loadout={loadout.data} loading={loadout.isLoading} />
+            </TabsContent>
+            <TabsContent value="tools" forceMount className="min-h-0 flex-1 data-[state=inactive]:hidden">
+              <ToolsPanel loadout={loadout.data} loading={loadout.isLoading} />
             </TabsContent>
           </Tabs>
         </div>

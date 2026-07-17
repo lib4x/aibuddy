@@ -19,9 +19,15 @@
 import { randomUUID } from "crypto";
 import { isStepCount, readUIMessageStream, toUIMessageStream } from "ai";
 
-import { DataPartEvent, DEFAULT_PLANNING_MODE, TEAM_ROLE_LEAD, terminalizePendingToolParts } from "@zapvol/common";
+import {
+  DataPartEvent,
+  DEFAULT_PLANNING_MODE,
+  INTERRUPTED_TOOL_ERROR_TEXT,
+  TEAM_ROLE_LEAD,
+  terminatePendingToolParts,
+} from "@zapvol/common";
 import type { TeamMember, TeamMemberMessageTrigger } from "@zapvol/common";
-import { dropUnchosenPlanningTool, TEAM_MEMBER_EXCLUDED_TOOLS } from "@zapvol/common/ai/constants";
+import { selectPlanningTool, TEAM_MEMBER_EXCLUDED_TOOLS } from "@zapvol/common/ai/constants";
 
 import { runAgentLoop } from "../../agent/agent-loop";
 import { buildKickoffMessage } from "../../agent/agent-setup";
@@ -475,9 +481,9 @@ export function createTeamExecutionService(deps: TeamExecutionDeps) {
     if (typeof heartbeatTimer.unref === "function") heartbeatTimer.unref();
 
     // Filter tools: exclude Lead-only + task + user interaction tools, ensure "team" is present.
-    // Members carry no per-task planning mode → dedup to the platform default so a member never
-    // sees both write_todos and plan/advance at once (idempotent if rt.def was already deduped).
-    const memberToolKeys = dropUnchosenPlanningTool(
+    // Members carry no per-task planning mode → resolve to the platform default so a member never
+    // sees both write_todos and plan/advance at once (idempotent if rt.def was already resolved).
+    const memberToolKeys = selectPlanningTool(
       [
         ...rt.def.toolKeys.filter((key) => !TEAM_MEMBER_EXCLUDED_TOOLS.has(key)),
         ...(!rt.def.toolKeys.includes("team") ? ["team"] : []),
@@ -671,7 +677,7 @@ export function createTeamExecutionService(deps: TeamExecutionDeps) {
       // the member card keeps its pending-tool shimmer forever).
       const baseParts = collectedParts.length > 0 ? collectedParts : [...latestStreamedParts];
       const partsToSave = abortController.signal.aborted
-        ? terminalizePendingToolParts(baseParts, "Cancelled")
+        ? terminatePendingToolParts(baseParts, INTERRUPTED_TOOL_ERROR_TEXT)
         : baseParts;
       if (abortController.signal.aborted) {
         // 再广播一次终态,让实时视图与持久化一致(流内最后一帧仍是 pending)。

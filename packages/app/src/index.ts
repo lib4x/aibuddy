@@ -12,6 +12,7 @@ export type { MessageClient } from "./contracts/message.contract";
 export type { McpClient } from "./contracts/mcp.contract";
 export type { ModelClient, ModelLookupResult } from "./contracts/model.contract";
 export type { KanbanClient } from "./contracts/kanban.contract";
+export type { DeliverablesClient } from "./contracts/deliverables.contract";
 export type { ProjectClient } from "./contracts/project.contract";
 export type {
   CreateScheduleData,
@@ -57,7 +58,6 @@ export { NavPrimary } from "./layouts/nav-primary";
 export { NavSecondary } from "./layouts/nav-secondary";
 export { TaskSidebar } from "./layouts/task-sidebar";
 export { SettingSidebar } from "./layouts/setting-sidebar";
-export { ToolkitSidebar } from "./layouts/toolkit-sidebar";
 
 // Route Config (nav + routes unified)
 export { MODULE_CONFIG, getModuleByPathname, type NavModule, type ModuleConfig } from "./route-config";
@@ -153,7 +153,7 @@ export { ForgotPasswordPage } from "./pages/auth/forgot-password-page";
 export { ResetPasswordPage } from "./pages/auth/reset-password-page";
 
 // Pages — Settings
-export { GeneralPage, AppearancePage, NotificationsPage, SessionsPage, BillingPage } from "./pages/settings";
+export { GeneralPage, AppearancePage, NotificationsPage, BillingPage } from "./pages/settings";
 
 // Pages — Task
 export { TaskNewPage } from "./pages/task/task-new-page";

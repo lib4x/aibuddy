@@ -7,7 +7,10 @@
     "notifications": "通知",
     "sessions": "会话",
     "billing": "账单",
-    "browserExtension": "浏览器扩展"
+    "browserExtension": "浏览器扩展",
+    "skills": "技能",
+    "apiKeys": "API 密钥",
+    "mcp": "MCP"
   },
   "preferences": {
     "description": "你设定的常驻偏好，会在每个任务和对话中被 agent 遵循。",
@@ -43,14 +46,14 @@
   },
   "browserExtension": {
     "title": "浏览器扩展",
-    "description": "配对 Zapvol 浏览器扩展，agent 即可在你已登录的浏览器中执行操作。每次授权按域名限定、有时效。",
+    "description": "配对 Miraptor 浏览器扩展，agent 即可在你已登录的浏览器中执行操作。每次授权按域名限定、有时效。",
     "loading": "加载中…",
     "serverUrl": "服务器地址",
     "serverUrlHint": "粘贴到扩展的 Options → Connection → Server URL。",
     "pairingToken": "配对令牌",
     "pairingTokenHint": "粘贴到扩展的 Options → Connection → Pairing token。不要分享——持有者可让 agent 进入你登录中的浏览器。",
     "howTo": "配对步骤",
-    "step1": "在 Chrome 中安装 Zapvol 浏览器扩展。",
+    "step1": "在 Chrome 中安装 Miraptor 浏览器扩展。",
     "step2": "打开扩展的 Options 页。",
     "step3": "把上方的 Server URL 与 Pairing token 粘贴到对应字段，点 Save。",
     "step4": "扩展 popup 应在一秒内变为 Connected 状态。"
@@ -94,7 +97,8 @@
       "purple": "梦幻紫",
       "rose": "浪漫粉",
       "amber": "活力琥珀",
-      "green": "自然绿"
+      "green": "自然绿",
+      "mono": "极简纯色"
     },
     "lightBackground": "浅色背景色温",
     "lightBackgroundDesc": "微调背景的冷暖色调",

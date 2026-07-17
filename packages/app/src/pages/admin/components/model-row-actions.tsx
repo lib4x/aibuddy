@@ -133,6 +133,7 @@ function EditModelDialog({
         outputPrice: model.outputPrice,
         threshold: model.threshold,
         minTier: model.minTier,
+        reasoningEffort: model.reasoningEffort,
       }}
       onLookup={handleLookup}
       onSubmit={handleSubmit}

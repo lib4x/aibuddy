@@ -23,6 +23,10 @@ interface QueueConfig {
 /** Per-job-name defaults — maps job name to queue + retry strategy. Keyed by
  *  `JobName` so a new job in `JobPayloadMap` must declare its queue + retry here. */
 const JOB_DEFAULTS: Record<JobName, QueueConfig> = {
+  // attempts: 1 — an agent run must never auto-retry (re-running a half-completed
+  // turn double-spends credits + duplicates side effects). A crashed run is left
+  // to task-reconciliation, not BullMQ retry.
+  "task.run": { queue: "agent", attempts: 1, backoff: { type: "fixed", delay: 0 } },
   "credit.consume": { queue: "critical", attempts: 5, backoff: { type: "exponential", delay: 1000 } },
   "memory.extraction": { queue: "llm", attempts: 3, backoff: { type: "exponential", delay: 5000 } },
   "resource.index": { queue: "indexing", attempts: 3, backoff: { type: "fixed", delay: 2000 } },

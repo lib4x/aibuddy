@@ -168,12 +168,6 @@ export const runtimeContextSchema = z
       .custom<PlanState>()
       .optional()
       .describe("Server-held execution plan from the plan/advance tools; blocks premature completion"),
-    planWorkTick: z
-      .number()
-      .default(0)
-      .describe(
-        "Running count of work steps — non-planning steps that produced a tool call or text (stamped by prepareStep); feeds advance's no-empty-tick guard",
-      ),
     subagentRecords: z
       .custom<SubagentRecord[]>()
       .default([])
@@ -270,8 +264,6 @@ export type ToolContext = {
   todos?: TodoItem[];
   /** 执行计划 —— plan/advance 维护,complete / stop-conditions 读。schema 里 optional(未规划时缺省)。 */
   plan?: PlanState;
-  /** 非 plan/advance 工具调用累计数(prepareStep 每步 stamp)—— advance 的 no-empty-tick 水位线。 */
-  readonly planWorkTick: number;
   /** 子 agent 运行记录 —— task push,循环末尾读(数组内容可变)。 */
   readonly subagentRecords: SubagentRecord[];
   /** Team 身份 —— team / complete 分支用;非 team 场景为 undefined。 */

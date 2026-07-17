@@ -47,8 +47,12 @@ export type MessageContentProps = HTMLAttributes<HTMLDivElement>;
 export const MessageContent = ({ children, className, ...props }: MessageContentProps) => (
   <div
     className={cn(
-      "is-user:dark flex max-w-full min-w-0 flex-col gap-2 overflow-hidden text-sm",
-      "group-[.is-user]:bg-secondary group-[.is-user]:text-foreground group-[.is-user]:ml-auto group-[.is-user]:w-fit group-[.is-user]:rounded-lg group-[.is-user]:px-4 group-[.is-user]:py-3",
+      // overflow-hidden is user-only: it exists to clip the bubble's children to its rounded-lg
+      // corners. Assistant content has no bubble, so clipping there only slices tool cards'
+      // surface-elevated shadows at the column edges (reads as "cut", not floating). Wide children
+      // (code blocks / tables) manage their own overflow-x; min-w-0 + max-w-full bound the width.
+      "is-user:dark flex max-w-full min-w-0 flex-col gap-2 text-sm",
+      "group-[.is-user]:bg-secondary group-[.is-user]:text-foreground group-[.is-user]:ml-auto group-[.is-user]:w-fit group-[.is-user]:overflow-hidden group-[.is-user]:rounded-lg group-[.is-user]:px-4 group-[.is-user]:py-3",
       "group-[.is-assistant]:text-foreground",
       className,
     )}
@@ -339,12 +343,14 @@ export const MessageResponse = memo(
 
             return (
               <CodeBlockContainer language={languageClass}>
-                <CodeBlockHeader>
+                <CodeBlockHeader className="text-sm">
                   <CodeBlockTitle>
                     <CodeBlockFilename>{languageClass}</CodeBlockFilename>
                   </CodeBlockTitle>
                   <CodeBlockActions>
-                    <CodeBlockCopyButton />
+                    {/* size-auto + p-0: copy 图标不撑高头部,行高由 text-sm + py-2 决定,
+                        与工具展开头部(bg-sidebar … px-3 py-2)对齐 —— 见 notebook-code.tsx 的 CopyButton */}
+                    <CodeBlockCopyButton className="text-muted-foreground/60 hover:text-foreground size-auto p-0 hover:bg-transparent" />
                   </CodeBlockActions>
                 </CodeBlockHeader>
                 <CodeBlockContent code={codeContent} language={language} showLineNumbers={false} />

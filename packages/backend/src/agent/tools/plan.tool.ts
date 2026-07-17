@@ -17,50 +17,29 @@ import type { ServerToolConfig, ToolBuildDeps } from "./types";
 
 const PLANNING_INSTRUCTIONS = `### Planning: \`plan\` + \`advance\`
 
-Planning is a **metronome**, not a scratchpad. You declare the stages once, then tick through them
-one at a time. After \`plan\`, the first stage is **already active** — start working on it immediately;
-\`advance\` only *closes* a finished stage and opens the next, it never *starts* one (so N stages take N
-advances). The server holds the pointer — you cannot skip, batch, reorder, or rewrite completed stages.
+Planning is a **metronome**, not a scratchpad. Plan first, then execute: whenever a task spans more than
+one distinct stage — or the user hands you several tasks — declare the stages up front with \`plan\`, then
+tick through them one at a time with \`advance\`. Default to planning for any non-trivial task; skip it only
+for a single self-contained action or a conversational reply.
 
-#### \`plan\` — declare the stages
+- **The server holds the pointer.** You cannot skip, batch, reorder, or rewrite completed stages — one
+  \`advance\` closes exactly one stage and opens the next, so N stages take N advances. This is deliberate.
+- **The first stage is already active** after \`plan\` — start working on it immediately; \`advance\` only
+  *closes* a finished stage, it never *starts* one.
+- **One verifiable deliverable per stage** — a file, a tool result, or a written answer. If a stage can't
+  name one concrete output, split it ("research and write the report" is two stages).
+- **Stages are execution only.** Never add "deliver to the user" as a stage; delivery happens after the
+  final \`advance\`, not before.
+- **Advance only after real work.** Tick forward only once the current stage's deliverable is actually
+  produced and verified — never advance an empty stage.`;
 
-- Call once at the start of a multi-stage task. Each stage needs a **single, verifiable \`deliverable\`** —
-  a file, a tool result, or a written answer. If a stage can't name one concrete output, split it.
-  "Research and write the report" is two stages.
-- Stages are **execution only** — never add "deliver to user" as a stage; delivery happens after the last stage.
-- **Re-planning**: call \`plan\` again. Completed stages are kept and frozen; everything not yet done is replaced.
-  Use fresh ids for new stages.
+const PLAN_DESCRIPTION = `Declare the execution plan: an ordered list of stages, each with a single verifiable \`deliverable\` (a file, a tool result, or a written answer). If a stage can't name one concrete output, split it; never add "deliver to the user" as a stage. Use whenever a task spans more than one distinct stage; skip a single self-contained action or a conversational reply.
 
-#### \`advance\` — tick forward
+Call once at the start of a multi-stage task — the first stage becomes active immediately. To re-plan, call again: completed stages are kept and frozen, everything not yet done is replaced, and genuinely new stages take fresh ids.`;
 
-- Call \`advance\` **only after** the current stage's real work is finished and its deliverable produced.
-- \`evidence\` is required: state concretely what this stage produced or verified. You cannot advance
-  without it, and you cannot advance twice in a row without doing work in between.
-- One \`advance\` closes exactly one stage and opens the next. There is no way to close several at once —
-  that is deliberate. Do the work, then tick.
+const ADVANCE_DESCRIPTION = `Advance the plan by one stage: mark the current stage \`done\` and open the next. Call only after the current stage's work is finished and its deliverable produced (a file, a tool result, or a written answer).
 
-#### Closing
-
-When the last stage is done the plan is complete. Deliver your final output (or call \`complete\` for
-file deliverables) **after** the final \`advance\`, not before.`;
-
-const PLAN_DESCRIPTION = `Declare the execution plan: an ordered list of stages, each with a single verifiable deliverable.
-
-Call once when a task needs multiple verifiable steps. Skip it for simple one-step tasks (fact lookups,
-single operations, conversational replies).
-
-Re-call to re-plan: completed stages are kept and frozen, everything else is replaced. Use new ids for new stages.
-
-Each stage must name ONE deliverable (a file, a tool result, or a written answer) — if you can't, split the stage.
-Do not include "deliver to the user" as a stage.`;
-
-const ADVANCE_DESCRIPTION = `Advance the plan by one stage: mark the current stage done (with evidence) and open the next.
-
-Call ONLY after the current stage's work is finished and its deliverable produced — the deliverable can be a
-file, a tool result, or a written answer. \`evidence\` is required — state concretely what was produced or
-verified. One call advances exactly one stage; you cannot batch, skip, or advance without having done work
-since the last advance. If an advance is refused because nothing was produced since the last stage, do the
-stage's work first, then call advance again.`;
+\`evidence\` is required — state concretely what this stage produced or verified. One call advances exactly one stage; you cannot batch or skip. Once the final stage is closed the plan is complete — deliver your final output (or call \`complete\` for file deliverables) after that last advance.`;
 
 // ── Pointer state machine ───────────────────────────────────────
 
@@ -80,7 +59,7 @@ function withStatus(stages: PlanStage[], pointer: number): PlanStageState[] {
  */
 function mergePlan(prev: PlanState | undefined, incoming: PlanStage[]): PlanState {
   if (!prev) {
-    return { stages: withStatus(incoming, 0), pointer: 0, workAtLastAdvance: 0 };
+    return { stages: withStatus(incoming, 0), pointer: 0 };
   }
   const done = prev.stages.slice(0, prev.pointer); // immutable, carry evidence
   const doneIds = new Set(done.map((s) => s.id));
@@ -90,12 +69,7 @@ function mergePlan(prev: PlanState | undefined, incoming: PlanStage[]): PlanStat
     ...s,
     status: i === 0 ? "in_progress" : "pending",
   }));
-  return {
-    stages: [...done, ...tailStates],
-    pointer,
-    workAtLastAdvance: prev.workAtLastAdvance ?? 0,
-    lastRefusedPointer: prev.lastRefusedPointer,
-  };
+  return { stages: [...done, ...tailStates], pointer };
 }
 
 /**
@@ -110,12 +84,13 @@ function snapshotPlan(plan: PlanState): PlanState {
 }
 
 /**
- * The standing "which stage to work on now" directive, as plain text (UNWRAPPED —
- * the caller wraps it). prepareStep sets it as a per-step reminder derived from the live
- * plan each step, so it stays single + current and never accumulates in history; it is NOT
- * returned in the tool output. Exported for that caller.
+ * The standing "which stage to work on now" directive, as plain text (UNWRAPPED — the reminder
+ * layer wraps it). plan / advance set it as the keyed `"plan"` reminder from their own `execute`
+ * (via `ctx.setReminder`); the reminder persists across every step of the turn until the next
+ * plan/advance call updates it, so it stays single + current and never accumulates in history.
+ * It is NOT returned in the tool output.
  */
-export function buildStageDirective(plan: PlanState): string {
+function buildStageDirective(plan: PlanState): string {
   const total = plan.stages.length;
   const done = plan.pointer;
   if (done >= total) {
@@ -148,8 +123,9 @@ export const planServerConfig: ServerToolConfig = {
         }
         const merged = mergePlan(ctx.plan, stages);
         ctx.plan = merged;
-        // No `message`: the standing "work on stage X" directive is injected per-step from the
-        // live plan by prepareStep (buildStageDirective), not baked into this persisted output.
+        // No `message`: the standing "work on stage X" directive rides the keyed `"plan"` reminder
+        // set here — it persists across steps until advance updates it, not baked into this output.
+        ctx.setReminder("plan", buildStageDirective(merged));
         return { plan: snapshotPlan(merged) };
       },
     }),
@@ -171,39 +147,26 @@ export const planServerConfig: ServerToolConfig = {
           return { plan: snapshotPlan(empty) };
         }
 
-        // ── No-empty-tick guard ──
-        // Work must have happened since the last advance (planWorkTick is the running
-        // count of non-plan/non-advance tool calls, stamped by prepareStep). We nudge
-        // once per stage, then yield: if the model insists on the same pointer, trust
-        // its completion claim (executor-trust, consistent with stopOnComplete).
-        const workTick = ctx.planWorkTick ?? 0;
-        const watermark = plan.workAtLastAdvance ?? 0;
-        const alreadyNudged = plan.lastRefusedPointer === plan.pointer;
-        if (workTick <= watermark && !alreadyNudged) {
-          plan.lastRefusedPointer = plan.pointer;
-          // Per-call event → one-shot reminder (not persisted in output).
-          ctx.setReminder(
-            "once:plan",
-            [
-              "Advance refused: nothing was produced since the last stage.",
-              `Do this stage's work — produce its deliverable (${plan.stages[plan.pointer].deliverable}),`,
-              "whether that's a file, a tool result, or a written answer — before advancing.",
-            ].join(" "),
-          );
-          return { plan: snapshotPlan(plan) };
-        }
-
-        // ── Accept the tick ──
+        // ── Tick forward ──
+        // The metronome's integrity (one advance = one stage, no skip/batch/reorder) is enforced
+        // by this pointer machine; "did real work happen" is carried by the required `evidence`
+        // field, not a separate work-step counter.
         const current = plan.stages[plan.pointer];
         current.status = "done";
         current.evidence = evidence;
         plan.pointer += 1;
-        plan.workAtLastAdvance = workTick;
-        plan.lastRefusedPointer = undefined;
         const next = plan.stages[plan.pointer];
-        if (next) next.status = "in_progress";
+        if (next) {
+          next.status = "in_progress";
+          // Refresh the standing directive to the newly-opened stage.
+          ctx.setReminder("plan", buildStageDirective(plan));
+        } else {
+          // Last stage closed → plan complete. Drop the directive; delivery guidance comes from
+          // the tool output + base prompt (matches the old prepareStep clear-on-complete).
+          ctx.clearReminder("plan");
+        }
 
-        // Accepted: no `message` — the next-stage directive comes from the per-step reminder.
+        // Accepted: no `message` — the next-stage directive rides the keyed reminder set above.
         return { plan: snapshotPlan(plan) };
       },
     }),

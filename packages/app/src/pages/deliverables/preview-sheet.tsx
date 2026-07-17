@@ -1,0 +1,147 @@
+import { ChevronLeft, ChevronRight, Download, X } from "lucide-react";
+import { useTranslation } from "react-i18next";
+import { Link } from "react-router-dom";
+import { toast } from "sonner";
+
+import type { DeliveryArtifactListItem } from "@zapvol/common";
+
+import { cn } from "@/lib/utils";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import { useDeliverablesClient } from "@/context/service-context";
+import { ArtifactPreview, downloadDeliverable } from "@/tools/components/artifact-preview";
+import { artifactBasename, fileTypeIcon, formatArtifactSize, previewKind } from "@/tools/components/artifact-utils";
+
+/**
+ * 全框预览 sheet —— /deliverables 的唯一预览入口(替代原常驻侧栏)。单击文件行/缩略图打开;
+ * 内容渲染复用任务面板同款 ArtifactPreview(图片 / md / html / 下载回退)。前后翻遍历当前可见
+ * 文件(按 id,全局唯一;path 会跨任务重名),不支持的类型在 sheet 内降级为"暂不支持 + 下载"。
+ */
+interface PreviewSheetProps {
+  /** Currently visible files, in display order — drives prev/next traversal. */
+  files: DeliveryArtifactListItem[];
+  activeId: string | null;
+  onNavigate: (id: string) => void;
+  onClose: () => void;
+}
+
+export function DeliverablePreviewSheet({ files, activeId, onNavigate, onClose }: PreviewSheetProps) {
+  const { t } = useTranslation("deliverables");
+  const client = useDeliverablesClient();
+
+  const index = files.findIndex((f) => f.id === activeId);
+  const selected = index >= 0 ? files[index] : null;
+
+  const goRelative = (delta: number) => {
+    if (files.length < 2 || index < 0) return;
+    onNavigate(files[(index + delta + files.length) % files.length].id);
+  };
+
+  const kind = selected ? previewKind(artifactBasename(selected.path)) : null;
+  const Icon = selected ? fileTypeIcon(artifactBasename(selected.path)) : null;
+
+  return (
+    <Dialog open={Boolean(activeId)} onOpenChange={(open) => !open && onClose()}>
+      {/*
+        Content-adaptive, not full-screen: a large *bounded* centered panel (keeps the base
+        centered positioning). Roomy enough for reports / tables / images, but hugs content on big
+        screens so short deliverables don't float in a full-screen void. `max-w-6xl sm:max-w-6xl`
+        overrides the base modal cap; content fills this panel's width (no inner centered column).
+      */}
+      <DialogContent
+        showCloseButton={false}
+        aria-describedby={undefined}
+        className="flex h-[85vh] w-[90vw] max-w-6xl flex-col gap-0 overflow-hidden rounded-xl p-0 sm:max-w-6xl"
+      >
+        {selected && kind && Icon ? (
+          <>
+            <div className="border-border/60 flex h-12 shrink-0 items-center gap-3 border-b pr-2 pl-4">
+              <Icon className="text-muted-foreground size-4 shrink-0" />
+              <DialogTitle className="truncate text-sm font-medium">{artifactBasename(selected.path)}</DialogTitle>
+              {selected.hostTitle && (
+                <>
+                  <span className="text-muted-foreground/40">·</span>
+                  <Link
+                    to={`/tasks/${selected.hostId}`}
+                    className="text-muted-foreground hover:text-foreground max-w-[240px] shrink-0 truncate text-xs transition-colors"
+                  >
+                    {selected.hostTitle}
+                  </Link>
+                </>
+              )}
+              <span className="flex-1" />
+              {files.length > 1 && (
+                <span className="flex items-center gap-0.5">
+                  <SheetIconBtn label={t("sheet.prev")} onClick={() => goRelative(-1)}>
+                    <ChevronLeft className="size-4" />
+                  </SheetIconBtn>
+                  <span className="text-muted-foreground/70 px-1 text-xs tabular-nums">
+                    {index + 1} / {files.length}
+                  </span>
+                  <SheetIconBtn label={t("sheet.next")} onClick={() => goRelative(1)}>
+                    <ChevronRight className="size-4" />
+                  </SheetIconBtn>
+                </span>
+              )}
+              <SheetIconBtn
+                label={t("sheet.download")}
+                variant="primary"
+                onClick={() =>
+                  void downloadDeliverable(client, selected.id, artifactBasename(selected.path)).catch(() =>
+                    toast.error(t("sheet.downloadFailed")),
+                  )
+                }
+              >
+                <Download className="size-4" />
+              </SheetIconBtn>
+              <SheetIconBtn label={t("sheet.close")} onClick={onClose}>
+                <X className="size-4" />
+              </SheetIconBtn>
+            </div>
+
+            <div className="min-h-0 flex-1 overflow-hidden">
+              {/* No summary here — it lives on the list card; the top bar already carries file + task. */}
+              <ArtifactPreview key={selected.id} artifact={selected} kind={kind} sourceSummary={null} />
+            </div>
+
+            <div className="border-border/60 text-muted-foreground flex h-9 shrink-0 items-center gap-3 border-t px-4 text-xs tabular-nums">
+              <span>{formatArtifactSize(selected.size)}</span>
+              {selected.mediaType && <span className="font-mono">{selected.mediaType}</span>}
+            </div>
+          </>
+        ) : (
+          // Open with a stale/missing id — keep an accessible title so Radix doesn't warn.
+          <DialogTitle className="sr-only">{t("sheet.title")}</DialogTitle>
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function SheetIconBtn({
+  label,
+  onClick,
+  variant = "ghost",
+  children,
+}: {
+  label: string;
+  onClick: () => void;
+  variant?: "ghost" | "primary";
+  children: React.ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      title={label}
+      onClick={onClick}
+      className={cn(
+        "flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-md transition-colors",
+        variant === "primary"
+          ? "bg-primary text-primary-foreground hover:bg-primary/90"
+          : "text-muted-foreground hover:text-foreground hover:bg-muted",
+      )}
+    >
+      {children}
+    </button>
+  );
+}

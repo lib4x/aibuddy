@@ -28,6 +28,10 @@ export function registerMcpHandlers(mcpService: McpService) {
     },
   );
 
+  ipcMain.handle("mcp:setServerEnabled", async (_event, id: string, enabled: boolean) => {
+    return mcpService.setServerEnabled(LOCAL_USER, id, enabled);
+  });
+
   ipcMain.handle("mcp:removeServer", async (_event, id: string) => {
     return mcpService.removeServer(LOCAL_USER, id);
   });

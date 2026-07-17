@@ -17,16 +17,34 @@ export const TOOL_NAME_WRITE_TODOS = "write_todos" as const;
 /** Metronome planning — config key exposing two tool names: `plan` + `advance`. */
 export const TOOL_NAME_PLANNING = "planning" as const;
 
+/** The two planning config keys — a task runs exactly one of them (see {@link selectPlanningTool}). */
+export const PLANNING_TOOL_KEYS = [TOOL_NAME_WRITE_TODOS, TOOL_NAME_PLANNING] as const;
+
 /**
- * Drop the UNCHOSEN planning tool key from a loadout so the model never sees both
- * `write_todos` and `plan`/`advance` at once — an agent uses exactly ONE planning system.
- * Does NOT add the chosen key: tier gating decides availability (a tier granting neither
- * yields neither). Idempotent — apply at every loadout-build site (main agent, subagents,
- * team members) so the invariant holds no matter which builder produced the keys.
+ * Collapse the planning capability in a loadout down to the ONE tool the task chose, so the model
+ * never sees both `write_todos` and `plan`/`advance` at once — an agent uses exactly ONE planning
+ * system. `classic → write_todos`, `metronome → plan`/`advance`.
+ *
+ * Select semantics (not drop): if the loadout carries the capability (either key present), the
+ * chosen key takes that slot and any other planning key is removed — so the chosen tool is
+ * guaranteed present whenever planning is granted at all. A loadout with no planning key is left
+ * untouched (tier gating preserved). Idempotent — safe to apply at every loadout-build site (main
+ * agent, subagents, team members) no matter which builder produced the keys.
  */
-export function dropUnchosenPlanningTool(toolKeys: readonly string[], mode: PlanningMode): string[] {
-  const unchosen = mode === "metronome" ? TOOL_NAME_WRITE_TODOS : TOOL_NAME_PLANNING;
-  return toolKeys.filter((t) => t !== unchosen);
+export function selectPlanningTool(toolKeys: readonly string[], mode: PlanningMode): string[] {
+  const chosen = mode === "metronome" ? TOOL_NAME_PLANNING : TOOL_NAME_WRITE_TODOS;
+  let placed = false;
+  const out: string[] = [];
+  for (const key of toolKeys) {
+    if (key !== TOOL_NAME_WRITE_TODOS && key !== TOOL_NAME_PLANNING) {
+      out.push(key);
+    } else if (!placed) {
+      // The first planning slot becomes the chosen tool; later planning keys are dropped.
+      out.push(chosen);
+      placed = true;
+    }
+  }
+  return out;
 }
 /** Tool name — declare / re-declare the execution plan (stages + per-stage deliverable). */
 export const TOOL_NAME_PLAN = "plan" as const;
@@ -207,7 +225,12 @@ export const STOP_TOOL_NAMES: readonly ToolName[] = [TOOL_NAME_COMPLETE] as cons
 export const CORE_TOOL_NAMES = [
   TOOL_NAME_CONFIRM,
   TOOL_NAME_ASK_USER_QUESTION,
+  // Both planning config keys are core: an agent always has a planning system, and
+  // AgentInput.planningMode picks WHICH at run time (selectPlanningTool collapses to the
+  // chosen one). Granting only one would leave the opposite mode with no planning tool — so
+  // the pair is force-added together and the tier UI folds them into a single row.
   TOOL_NAME_WRITE_TODOS,
+  TOOL_NAME_PLANNING,
   TOOL_NAME_COMPLETE,
 ] as const;
 
@@ -269,6 +292,15 @@ export interface ToolConfigMeta {
   icon: string;
   /** 风险等级 — 仅标注 high，UI 上提示 admin 谨慎启用 */
   riskLevel?: ToolRiskLevel;
+  /**
+   * 同一能力的其它实现 config key —— 由 AgentInput 参数在运行时二选一注入（如
+   * `planningMode` 在 classic `write_todos` 与 metronome `plan`/`advance` 间选择）。
+   *
+   * 能力选择器（tier / agent 配置 UI）把这些 key **折叠成一行**：勾选/取消时整组
+   * 一起进出 `allowedTools`，杜绝"只勾选一个"导致某种 mode 下无工具可注入。模型永远
+   * 只看到被选中的那一个。不影响 chat 内单个工具调用的展示 label（各 key 仍有自己的 meta）。
+   */
+  alternates?: readonly string[];
 }
 
 /**
@@ -286,13 +318,18 @@ export const TOOL_CONFIG_METAS: readonly ToolConfigMeta[] = [
     icon: "circle-question-mark",
   },
   {
+    // Capability row for planning: folds the `planning` (metronome) alternate below.
+    // Which one is injected is decided per task by AgentInput.planningMode, not here.
     key: TOOL_NAME_WRITE_TODOS,
-    label: "Todo Planning",
-    description: "Create and maintain a structured plan of todo items",
+    label: "Planning",
+    description: "Todo checklist or metronome stage-gate, chosen per task",
     group: "core",
     icon: "list-checks",
+    alternates: [TOOL_NAME_PLANNING],
   },
   {
+    // Folded into the "Planning" row above in capability selectors (alternates).
+    // Kept as a standalone meta so its icon/label still resolve for tool-detail views.
     key: TOOL_NAME_PLANNING,
     label: "Metronome Planning",
     description: "Plan execution stages, then advance through them one at a time with evidence",
@@ -382,7 +419,7 @@ export const TOOL_CONFIG_METAS: readonly ToolConfigMeta[] = [
   {
     key: TOOL_NAME_VIEW_TOOL_CALL,
     label: "View Tool Call",
-    description: "Recover the raw input/output of a past tool call whose output was compacted or dropped",
+    description: "Recover the raw input/output of a compacted or dropped tool call",
     group: "advanced",
     icon: "history",
   },
@@ -391,21 +428,19 @@ export const TOOL_CONFIG_METAS: readonly ToolConfigMeta[] = [
     label: "Persistent Memory",
     description: "Save and recall memory across sessions",
     group: "advanced",
-    icon: "brain",
+    icon: "book-marked",
   },
   {
     key: TOOL_NAME_KANBAN,
     label: "Kanban Boards",
-    description:
-      "Read and write typed-field kanban boards (e.g. HR Candidate Pipeline). Agent can list boards, read card schemas, create cards, update fields, and move cards across columns.",
+    description: "Read and write typed-field kanban boards — list, create, update, and move cards",
     group: "advanced",
     icon: "kanban",
   },
   {
     key: TOOL_NAME_BROWSER,
     label: "Browser Use (BUA)",
-    description:
-      "Enable BUA capability — agent can drive the user's logged-in Chrome via the built-in `browser` subagent (accessed via the `task` tool). Per-domain allowlist, time-scoped session, explicit consent required.",
+    description: "Drive the user's logged-in Chrome via a built-in subagent — allowlisted and consent-gated",
     group: "system",
     icon: "app-window",
     riskLevel: "high",
@@ -421,16 +456,14 @@ export const TOOL_CONFIG_METAS: readonly ToolConfigMeta[] = [
   {
     key: TOOL_NAME_WAIT_AND_RESUME,
     label: "Wait and Resume",
-    description:
-      "Let the agent pause the current task for a delay (build/CI/external trigger) then automatically resume with a continuation prompt",
+    description: "Pause the task for a delay (build/CI/trigger), then auto-resume with a continuation prompt",
     group: "advanced",
     icon: "clock",
   },
   {
     key: TOOL_NAME_DRAFT_SCHEDULE,
     label: "Draft Schedule",
-    description:
-      "Let the agent propose a recurring scheduled task; the user confirms in-chat before it is actually created",
+    description: "Propose a recurring scheduled task; the user confirms in-chat before it's created",
     group: "advanced",
     icon: "calendar-plus",
   },

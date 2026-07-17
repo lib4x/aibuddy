@@ -1,6 +1,6 @@
 import { and, eq } from "drizzle-orm";
 
-import type { ModelTier } from "@zapvol/common";
+import type { ModelTier, ReasoningEffort } from "@zapvol/common";
 import type { ModelRepository } from "@zapvol/backend";
 
 import type { Database } from "@/db";
@@ -64,7 +64,12 @@ export function createModelRepository(db: Database): ModelRepository {
         where: and(...conditions),
       });
       if (!row) return null;
-      return { slug: row.slug, provider: row.provider, contextWindow: row.contextWindow };
+      return {
+        slug: row.slug,
+        provider: row.provider,
+        contextWindow: row.contextWindow,
+        reasoningEffort: row.reasoningEffort as ReasoningEffort,
+      };
     },
   };
 }

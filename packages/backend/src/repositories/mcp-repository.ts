@@ -56,6 +56,11 @@ export interface McpRepository {
       transport?: McpTransportConfig;
     },
   ): Promise<McpServer>;
+  /**
+   * Toggle a server's per-user enabled state (non-destructive — credentials retained).
+   * User scope → mcpServer.enabled; system scope → the user's credential.enabled.
+   */
+  setServerEnabled(userId: string, id: string, enabled: boolean): Promise<McpServer>;
   removeServer(userId: string, id: string): Promise<void>;
 
   // ── Install / Credentials ──

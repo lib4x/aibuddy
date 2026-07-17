@@ -11,10 +11,10 @@ export function createServerMcpToolProvider(mcpService: McpService): McpToolProv
     async connectAndGetTools(userId, taskId) {
       try {
         const mcpList = await mcpService.listServers(userId);
-        // system: must be installed + authorized (credentials present & unexpired).
-        // user: must be enabled — a user-disabled server is skipped, not connected.
+        // system: must be installed + enabled + authorized (credentials present & unexpired).
+        // user: must be enabled. A disabled server is skipped, not connected — credentials are retained.
         const authorizedServers = [
-          ...mcpList.system.filter((s) => s.installed && s.authorized),
+          ...mcpList.system.filter((s) => s.installed && s.enabled && s.authorized),
           ...mcpList.user.filter((s) => s.enabled),
         ];
 
@@ -51,6 +51,10 @@ export function createServerMcpToolProvider(mcpService: McpService): McpToolProv
         log.warn("mcp.connect_failed", { taskId, error });
         return undefined;
       }
+    },
+
+    async getServerNames(taskId) {
+      return mcpClientManager.getServerNames(taskId);
     },
 
     async disconnect(taskId) {

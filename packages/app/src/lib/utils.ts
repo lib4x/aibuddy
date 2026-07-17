@@ -1,7 +1,7 @@
 import { clsx, type ClassValue } from "clsx";
 import { twMerge } from "tailwind-merge";
 
-import type { AppToolPart } from "@zapvol/common";
+import { INTERRUPTED_TOOL_ERROR_TEXT, type AppToolPart } from "@zapvol/common";
 
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
@@ -38,9 +38,17 @@ export function getToolStatus(part: AppToolPart) {
   // from a streaming tool's async generator, NOT completion — treat it as still pending so live views,
   // spinners, and auto-scroll persist until the real final output arrives. See ai-sdk/stream-timeouts.
   const preliminary = part.state === "output-available" && part.preliminary === true;
+  // A user/parent Stop terminalizes in-flight tools as `output-error` carrying the
+  // sentinel "Cancelled" text (see terminatePendingToolParts). That's a
+  // cancellation, not a failure — flag it separately so views render it neutrally
+  // instead of as a loud error. Kept out of `isError` so every error-styled
+  // surface (icon / text / bg) skips it.
+  const isCancelled =
+    part.state === "output-error" && (part as { errorText?: string }).errorText === INTERRUPTED_TOOL_ERROR_TEXT;
   return {
     isPending: part.state === "input-streaming" || part.state === "input-available" || preliminary,
-    isError: part.state === "output-error" || part.state === "output-denied",
+    isError: (part.state === "output-error" || part.state === "output-denied") && !isCancelled,
+    isCancelled,
     isDone: part.state === "output-available" && !preliminary,
   };
 }

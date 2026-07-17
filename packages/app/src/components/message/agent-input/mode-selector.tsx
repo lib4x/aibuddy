@@ -1,5 +1,5 @@
 import { useState, type ComponentType } from "react";
-import { CheckCheck, ChevronDown, Lock } from "lucide-react";
+import { CheckCheck, ChevronDown } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import { cn } from "@/lib/utils";
@@ -45,6 +45,9 @@ export function ModeSelector<T extends string>({
 
   if (lockedMode) {
     const { icon: Icon } = metaFor(lockedMode);
+    // Bound for this task → static chip. Absence of the chevron (and any hover
+    // affordance) already signals non-interactivity; the tooltip explains why.
+    // No trailing lock glyph — it read as a redundant second icon.
     return (
       <span
         className="text-muted-foreground inline-flex items-center gap-1.5 px-1.5 text-xs"
@@ -52,7 +55,6 @@ export function ModeSelector<T extends string>({
       >
         <Icon className="size-3.5 shrink-0" />
         <span className="max-w-32 truncate">{t(`${i18nPrefix}.${lockedMode}.title`)}</span>
-        <Lock className="size-3 shrink-0" />
       </span>
     );
   }

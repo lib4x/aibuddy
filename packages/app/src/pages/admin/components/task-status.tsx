@@ -1,5 +1,5 @@
 import type { LucideIcon } from "lucide-react";
-import { AlertCircle, Ban, CheckCircle2, ClockAlert, Loader2 } from "lucide-react";
+import { AlertCircle, Ban, CheckCircle2, ClockAlert, Loader2, Unplug } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import { cn } from "@/lib/utils";
@@ -30,9 +30,18 @@ export const TASK_STATUS_META: Record<AdminTaskStatus, { icon: LucideIcon; text:
     },
     failed: { icon: AlertCircle, text: "text-rose-600 dark:text-rose-400", bg: "bg-rose-500/10" },
     aborted: { icon: Ban, text: "text-muted-foreground", bg: "bg-muted" },
+    // 服务器停机打断 —— 与用户主动 aborted 视觉区分(violet + 拔插头图标)。
+    interrupted: { icon: Unplug, text: "text-violet-600 dark:text-violet-400", bg: "bg-violet-500/10" },
   };
 
-export const TASK_STATUS_ORDER: AdminTaskStatus[] = ["running", "awaiting_input", "completed", "failed", "aborted"];
+export const TASK_STATUS_ORDER: AdminTaskStatus[] = [
+  "running",
+  "awaiting_input",
+  "completed",
+  "failed",
+  "aborted",
+  "interrupted",
+];
 
 /** Pill badge — icon + localized label on a tinted background. */
 export function TaskStatusBadge({ status, className }: { status: AdminTaskStatus; className?: string }) {

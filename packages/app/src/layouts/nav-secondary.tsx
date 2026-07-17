@@ -11,8 +11,6 @@ import { AdminSidebar } from "./admin-sidebar";
 import { AnalyticsSidebar } from "./analytics-sidebar";
 import { ChatSidebar } from "./chat-sidebar";
 import { SettingSidebar } from "./setting-sidebar";
-import { StorageSidebar } from "./storage-sidebar";
-import { ToolkitSidebar } from "./toolkit-sidebar";
 
 export function NavSecondary() {
   const { pathname } = useRouter();
@@ -34,8 +32,6 @@ export function NavSecondary() {
           {moduleId === "ai" && <ConnectedTaskSidebar />}
           {moduleId === "chats" && <ChatSidebar />}
           {moduleId === "kanban" && <KanbanSidebar />}
-          {moduleId === "toolkit" && <ToolkitSidebar />}
-          {moduleId === "storage" && <StorageSidebar />}
           {moduleId === "analytics" && <AnalyticsSidebar />}
           {moduleId === "admin" && <AdminSidebar />}
           {moduleId === "settings" && <SettingSidebar />}

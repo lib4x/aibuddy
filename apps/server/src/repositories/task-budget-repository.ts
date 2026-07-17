@@ -27,6 +27,10 @@ export function createTaskBudgetRepository(db: Database): TaskBudgetRepository {
 
       // Change key = the budget inputs (window / system / tools / model). wEff / trigger /
       // stop are pure functions of those + constants, so they never differ on their own.
+      // `instructions` / `tools` content is NOT in the key by design: it's deterministic from
+      // those inputs, so a material content change already shifts instructionsTokens/toolsTokens
+      // and mints a new row that captures it — the env-tail date tick (same token count) is
+      // exactly the churn we want to dedup away.
       if (
         latest &&
         latest.contextWindow === s.contextWindow &&
@@ -46,6 +50,8 @@ export function createTaskBudgetRepository(db: Database): TaskBudgetRepository {
         trigger: s.trigger,
         stop: s.stop,
         modelId: s.modelId,
+        instructions: s.instructions,
+        tools: s.tools,
       });
     },
   };

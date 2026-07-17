@@ -3,7 +3,7 @@ import { isStepCount, type ToolSet } from "ai";
 import {
   DEFAULT_APPROVAL_MODE,
   DEFAULT_PLANNING_MODE,
-  dropUnchosenPlanningTool,
+  selectPlanningTool,
   SUBAGENT_EXCLUDED_TOOLS,
   TOOL_NAME_ASK_USER_QUESTION,
   TOOL_NAME_CONFIRM,
@@ -14,7 +14,7 @@ import {
 } from "@zapvol/common";
 
 import { loadoutStopConditions, stopOnComplete } from "../../agent";
-import type { ReasoningEffort, RuntimeConfig, SubagentDefinition } from "../../agent";
+import type { RuntimeConfig, SubagentDefinition } from "../../agent";
 import { DEFAULT_COMPACTION_CONTEXT_WINDOW } from "../../agent/compaction/config";
 import { BUILT_IN_SUBAGENT_TYPES, createBuiltInSubagents, internalOnlyToolsForMainAgent } from "../../agent/subagents";
 import type { McpToolProvider } from "../../infra/mcp-tool-provider";
@@ -80,7 +80,6 @@ export function createAgentRuntimeService(
       modelSlug?: string,
       modelProvider?: string,
       approvalMode?: TaskApprovalMode | null,
-      reasoning?: ReasoningEffort | null,
       planningMode?: PlanningMode | null,
     ): Promise<RuntimeConfig> {
       const tierCfg = await modelService.getTierConfig(tier);
@@ -124,13 +123,12 @@ export function createAgentRuntimeService(
         mainToolKeys = mainToolKeys.filter((t) => !gatedSet.has(t));
       }
 
-      // Planning-mode loadout filter — a task uses exactly ONE planning system: drop the unchosen
-      // config key so the model never sees both write_todos and plan/advance at once. The chosen key
-      // is NOT force-added — tier gating decides availability (a tier that withholds it yields no
-      // planning tool; every seed tier grants both, so the chosen one is already present there). Bound
-      // at create, immutable across turns (like model / approvalMode — part of the cache prefix).
+      // Planning-mode loadout resolve — a task uses exactly ONE planning system: collapse the
+      // planning capability to the chosen tool so the model never sees both write_todos and
+      // plan/advance at once. Both keys are CORE_TOOL_NAMES (always granted together), so the chosen
+      // one is present. Bound at create, immutable across turns (like model / approvalMode — cache prefix).
       const resolvedPlanningMode = planningMode ?? DEFAULT_PLANNING_MODE;
-      mainToolKeys = dropUnchosenPlanningTool(mainToolKeys, resolvedPlanningMode);
+      mainToolKeys = selectPlanningTool(mainToolKeys, resolvedPlanningMode);
 
       log.info("agent.config_resolved", {
         tier,
@@ -152,9 +150,9 @@ export function createAgentRuntimeService(
         stopConditions: [stopOnComplete(), ...loadoutStopConditions(mainToolKeys), isStepCount(tierCfg.maxSteps)],
         compactionModel,
         compactionProviderKeys,
-        // 思考模式:per-message。调用方从本轮用户消息 metadata.reasoning 读入并传进来;
-        // 缺省(null / 未开启)→ "none"(见 RuntimeConfig.reasoning)。
-        reasoning: reasoning ?? "none",
+        // 思考档位是模型属性:admin(平台模型)/ 用户(BYOK)在模型行上配置,resolveModel 带出。
+        // 不再走 per-message metadata —— 开不开、多大由模型本身决定,而非前端逐轮开关。
+        reasoning: resolved.reasoningEffort ?? "none",
         providerKey: resolved.providerKey,
       };
     },
@@ -198,10 +196,10 @@ export function createAgentRuntimeService(
           //   - null    → inherit tier allowedTools
           //   - "*"     → wildcard, same as null (db-seed convention for general)
           //   - string[] → explicit subset
-          // Subagents carry no per-task planning mode → use the platform default; still dedup so a
+          // Subagents carry no per-task planning mode → use the platform default; still resolve so a
           // DB agent inheriting the tier's full toolset never gets both planning systems at once.
           const baseTools = Array.isArray(a.tools) && a.tools.length > 0 ? a.tools : tierCfg.allowedTools;
-          const toolKeys = dropUnchosenPlanningTool(
+          const toolKeys = selectPlanningTool(
             baseTools.filter((t) => !SUBAGENT_EXCLUDED_TOOLS.has(t)),
             DEFAULT_PLANNING_MODE,
           );
@@ -224,6 +222,11 @@ export function createAgentRuntimeService(
 
     async connectMcpTools(userId: string, taskId: string): Promise<ToolSet | undefined> {
       return mcpToolProvider.connectAndGetTools(userId, taskId);
+    },
+
+    /** Connected MCP server names for a task — for tool-discovery's per-server grouping. */
+    async getMcpServerNames(taskId: string): Promise<string[]> {
+      return mcpToolProvider.getServerNames(taskId);
     },
 
     async disconnectMcpTools(taskId: string): Promise<void> {

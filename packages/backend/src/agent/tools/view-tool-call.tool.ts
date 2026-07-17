@@ -23,15 +23,20 @@ import { z } from "zod";
 
 import type { ReadFileResult } from "@zapvol/common";
 
-import { OFFLOAD_DIR_TOOL } from "../compaction/tool/data-store";
+import { OFFLOAD_DIR_TOOL } from "../compaction/tool/tool-data-store";
 import { defineTool } from "./define-tool";
 import type { ServerToolConfig, ToolBuildDeps } from "./types";
+
+const VIEW_TOOL_CALL_PARTIAL_INSTRUCTIONS = `### Tool-output recall: \`view_tool_call\`
+
+When a tool result was compacted, its placeholder carries a \`view_tool_call("<toolCallId>")\` hint. 
+Call it with that id to pull back the exact raw input/output. Escape hatch — most decisions should be made from the compacted gist; only recall when it's genuinely insufficient.`;
 
 const VIEW_TOOL_CALL_DESCRIPTION = `Retrieve the full raw input/output of a past tool call whose output was compacted (elided to save space) from context.
 
 ## When to use
 
-- A tool result in the transcript shows a recovery hint like \`view_tool_call("toolu_…")\` (its output was elided to save space) and you need the exact values — not the compacted gist.
+- A tool result in the transcript shows a recovery hint like \`view_tool_call("tool_…")\` (its output was elided to save space) and you need the exact values — not the compacted gist.
 - You need to verify a specific value against the original tool output.
 
 ## When NOT to use
@@ -47,10 +52,6 @@ const VIEW_TOOL_CALL_DESCRIPTION = `Retrieve the full raw input/output of a past
 
 - \`content\` — the raw { input, output } of that tool call.
 - Or \`error\` — when it wasn't offloaded / the id is stale / it can't be read.`;
-
-const VIEW_TOOL_CALL_PARTIAL_INSTRUCTIONS = `### Tool-output recall: \`view_tool_call\`
-
-When a tool result was compacted, its placeholder carries a \`view_tool_call("<toolCallId>")\` hint. Call it with that id to pull back the exact raw input/output. Escape hatch — most decisions should be made from the compacted gist; only recall when it's genuinely insufficient.`;
 
 const viewToolCallInputSchema = z.object({
   toolCallId: z.string().min(1).describe('The tool call id from a recovery hint like view_tool_call("toolu_…").'),

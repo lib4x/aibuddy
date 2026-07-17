@@ -36,12 +36,6 @@ export const SUPPORTED_PROVIDERS: ProviderMeta[] = [
     compatMode: "native",
   },
   {
-    id: "xai",
-    name: "xAI",
-    defaultBaseUrl: "https://api.x.ai/v1",
-    compatMode: "native",
-  },
-  {
     id: "deepseek",
     name: "DeepSeek",
     defaultBaseUrl: "https://api.deepseek.com",
@@ -54,15 +48,9 @@ export const SUPPORTED_PROVIDERS: ProviderMeta[] = [
     compatMode: "openai-compatible",
   },
   {
-    id: "moonshotai",
-    name: "Moonshot AI",
-    defaultBaseUrl: "https://api.moonshot.cn/v1",
-    compatMode: "openai-compatible",
-  },
-  {
-    id: "doubao",
-    name: "豆包",
-    defaultBaseUrl: "https://ark.cn-beijing.volces.com/api/v3",
+    id: "qwen",
+    name: "Qwen",
+    defaultBaseUrl: "https://dashscope.aliyuncs.com/compatible-mode/v1",
     compatMode: "openai-compatible",
   },
 ];

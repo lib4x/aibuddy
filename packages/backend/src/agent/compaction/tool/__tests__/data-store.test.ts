@@ -12,7 +12,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { noopLogger, setLogger, type Logger } from "../../../../logger";
 import type { CompactionStorage } from "../../types";
-import { createSandboxToolDataStore, OFFLOAD_DIR_TOOL } from "../data-store";
+import { createSandboxToolDataStore, OFFLOAD_DIR_TOOL } from "../tool-data-store";
 
 function createMemoryStorage(): {
   storage: CompactionStorage;

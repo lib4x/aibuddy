@@ -11,7 +11,7 @@ import { Separator } from "./separator";
 // ─── 配置常量 ────────────────────────────────────────────────────────────────
 
 export type ThemeMode = "light" | "dark" | "system";
-export type PrimaryColor = "blue" | "indigo" | "purple" | "rose" | "amber" | "green";
+export type PrimaryColor = "blue" | "indigo" | "purple" | "rose" | "amber" | "green" | "mono";
 export type LightColor = "slate" | "gray" | "neutral";
 export type DarkColor = "zinc" | "slate" | "neutral" | "stone" | "gray";
 export type CardSkin = "bordered" | "shadow";
@@ -56,7 +56,17 @@ export function ThemeSettingsContent(props: ThemeSettingsProps) {
     onReset,
   } = props;
 
-  const PRIMARY_COLORS: { name: PrimaryColor; label: string; color: string }[] = [
+  // `ring` overrides the focus/active ring color when the swatch fill itself is
+  // not a single solid color (mono uses a black↔white split, so its ring falls
+  // back to a neutral gray).
+  const PRIMARY_COLORS: { name: PrimaryColor; label: string; color: string; ring?: string }[] = [
+    {
+      name: "mono",
+      label: t("appearance.colors.mono", "Mono"),
+      color:
+        "linear-gradient(135deg, var(--token-zinc-900) 0%, var(--token-zinc-900) 50%, var(--token-zinc-100) 50%, var(--token-zinc-100) 100%)",
+      ring: "var(--token-zinc-400)",
+    },
     { name: "blue", label: t("appearance.colors.blue", "Blue"), color: "var(--token-blue-500)" },
     { name: "indigo", label: t("appearance.colors.indigo", "Indigo"), color: "var(--token-indigo-500)" },
     { name: "purple", label: t("appearance.colors.purple", "Purple"), color: "var(--token-purple-500)" },
@@ -65,51 +75,48 @@ export function ThemeSettingsContent(props: ThemeSettingsProps) {
     { name: "green", label: t("appearance.colors.green", "Green"), color: "var(--token-green-500)" },
   ];
 
-  const LIGHT_COLORS: { name: LightColor; label: string; bg: string; sidebar: string; nav: string }[] = [
+  // Only two surfaces exist in the real layout: the sidebar (which shares its
+  // color with the surrounding frame) and the floating content card. `frame`
+  // maps to `--sidebar`, `content` maps to `--background`.
+  const LIGHT_COLORS: { name: LightColor; label: string; frame: string; content: string }[] = [
     {
       name: "slate",
       label: t("appearance.lightColors.slate", "Cool"),
-      bg: "var(--token-slate-50)",
-      sidebar: "var(--token-slate-100)",
-      nav: "var(--token-slate-300)",
+      frame: "var(--token-slate-100)",
+      content: "var(--token-slate-50)",
     },
     {
       name: "gray",
       label: t("appearance.lightColors.gray", "Neutral"),
-      bg: "var(--token-gray-50)",
-      sidebar: "var(--token-gray-100)",
-      nav: "var(--token-gray-300)",
+      frame: "var(--token-gray-100)",
+      content: "var(--token-gray-50)",
     },
     {
       name: "neutral",
       label: t("appearance.lightColors.neutral", "Warm"),
-      bg: "var(--token-neutral-50)",
-      sidebar: "var(--token-neutral-100)",
-      nav: "var(--token-neutral-300)",
+      frame: "var(--token-neutral-100)",
+      content: "var(--token-neutral-50)",
     },
   ];
 
-  const DARK_COLORS: { name: DarkColor; label: string; bg: string; sidebar: string; nav: string }[] = [
+  const DARK_COLORS: { name: DarkColor; label: string; frame: string; content: string }[] = [
     {
       name: "zinc",
       label: t("appearance.darkColors.zinc", "Cool"),
-      bg: "var(--token-zinc-900)",
-      sidebar: "var(--token-zinc-800)",
-      nav: "var(--token-zinc-975)",
+      frame: "var(--token-zinc-800)",
+      content: "var(--token-zinc-900)",
     },
     {
       name: "neutral",
       label: t("appearance.darkColors.neutral", "Neutral"),
-      bg: "var(--token-neutral-900)",
-      sidebar: "var(--token-neutral-800)",
-      nav: "var(--token-neutral-975)",
+      frame: "var(--token-neutral-800)",
+      content: "var(--token-neutral-900)",
     },
     {
       name: "stone",
       label: t("appearance.darkColors.stone", "Warm"),
-      bg: "var(--token-stone-900)",
-      sidebar: "var(--token-stone-800)",
-      nav: "var(--token-stone-975)",
+      frame: "var(--token-stone-800)",
+      content: "var(--token-stone-900)",
     },
   ];
 
@@ -138,11 +145,12 @@ export function ThemeSettingsContent(props: ThemeSettingsProps) {
         title={t("appearance.accentColor", "Accent Color")}
         desc={t("appearance.accentColorDesc", "Customize the primary interaction color")}
       >
-        <div className="grid grid-cols-6 gap-4">
+        <div className="grid grid-cols-7 gap-4">
           {PRIMARY_COLORS.map((c) => (
             <ColorSwatch
               key={c.name}
               color={c.color}
+              ring={c.ring}
               active={primaryColor === c.name}
               onClick={() => setPrimaryColor(c.name)}
               label={c.label}
@@ -165,9 +173,8 @@ export function ThemeSettingsContent(props: ThemeSettingsProps) {
                 active={darkColor === item.name}
                 onClick={() => setDarkColor(item.name)}
                 label={item.label}
-                color={item.bg}
-                sidebarColor={item.sidebar}
-                navColor={item.nav}
+                frame={item.frame}
+                content={item.content}
                 isDark
               />
             ))}
@@ -185,9 +192,8 @@ export function ThemeSettingsContent(props: ThemeSettingsProps) {
                 active={lightColor === item.name}
                 onClick={() => setLightColor(item.name)}
                 label={item.label}
-                color={item.bg}
-                sidebarColor={item.sidebar}
-                navColor={item.nav}
+                frame={item.frame}
+                content={item.content}
                 isDark={false}
               />
             ))}
@@ -258,6 +264,13 @@ function Section({ title, desc, children }: { title: string; desc?: string; chil
   );
 }
 
+// Palettes for the theme-mode cards. Values mirror the real layout tokens:
+// `frame` = --sidebar (the sidebar shares the frame color), `content` =
+// --background (the floating card). Light card is lighter than its frame; dark
+// card is darker than its frame — exactly as the tokens resolve.
+const LIGHT_PALETTE = { frame: "#e2e8f0", content: "#ffffff", border: "rgba(0,0,0,0.06)" };
+const DARK_PALETTE = { frame: "#27272a", content: "#18181b", border: "rgba(255,255,255,0.07)" };
+
 function ThemeModeCard({
   mode,
   active,
@@ -285,17 +298,17 @@ function ThemeModeCard({
       >
         {mode === "system" ? (
           <div className="relative h-full w-full">
-            <div className="absolute inset-0 bg-[#111113]">
-              <MiniUIPreview mode="dark" />
+            <div className="absolute inset-0">
+              <LayoutMiniPreview {...DARK_PALETTE} isDark />
             </div>
-            <div className="absolute inset-0 bg-[#e2e8f0]" style={{ clipPath: "polygon(0 0, 100% 0, 0 100%)" }}>
-              <MiniUIPreview mode="light" />
+            <div className="absolute inset-0" style={{ clipPath: "polygon(0 0, 100% 0, 0 100%)" }}>
+              <LayoutMiniPreview {...LIGHT_PALETTE} isDark={false} />
             </div>
           </div>
+        ) : mode === "light" ? (
+          <LayoutMiniPreview {...LIGHT_PALETTE} isDark={false} />
         ) : (
-          <div className={cn("h-full w-full", mode === "light" ? "bg-[#e2e8f0]" : "bg-[#111113]")}>
-            <MiniUIPreview mode={mode} />
-          </div>
+          <LayoutMiniPreview {...DARK_PALETTE} isDark />
         )}
       </div>
       <span className={cn("text-xs font-medium transition-colors", active && "font-semibold")}>{label}</span>
@@ -303,34 +316,57 @@ function ThemeModeCard({
   );
 }
 
-function MiniUIPreview({ mode }: { mode: "light" | "dark" }) {
-  const l = mode === "light";
+/**
+ * Miniature of the real application chrome, shared by the theme-mode cards and
+ * the light/dark background cards.
+ *
+ * Mirrors `main-layout.tsx`: a single full-height drill-in sidebar flush to the
+ * left — sharing the frame color so the two visually merge — and one floating
+ * content card to its right (rounded + bordered, small top/right/bottom gap,
+ * left edge flush so its rounded corner reveals the frame). No thin icon rail,
+ * no separate sidebar island — those belong to the previous layout.
+ */
+function LayoutMiniPreview({
+  frame,
+  content,
+  border,
+  isDark,
+}: {
+  frame: string;
+  content: string;
+  border: string;
+  isDark: boolean;
+}) {
+  const bar = isDark ? "rgba(255,255,255,0.16)" : "rgba(0,0,0,0.13)";
+  const barSoft = isDark ? "rgba(255,255,255,0.08)" : "rgba(0,0,0,0.06)";
+  const dot = isDark ? "rgba(255,255,255,0.38)" : "rgba(0,0,0,0.32)";
   return (
-    <div className="pointer-events-none flex h-full select-none">
-      {/* Nav primary — ~3% width to match real 40px/1920px ratio */}
-      <div
-        className={cn(
-          "flex h-full w-[3%] shrink-0 flex-col items-center gap-0.5 pt-1.5",
-          l ? "bg-slate-300" : "bg-zinc-950",
-        )}
-      >
-        <div className={cn("size-1 rounded-full", l ? "bg-slate-400" : "bg-zinc-600")} />
-        <div className={cn("size-1 rounded-full", l ? "bg-slate-500" : "bg-zinc-500")} />
-        <div className={cn("size-1 rounded-full", l ? "bg-slate-400" : "bg-zinc-600")} />
-      </div>
-      {/* Island container — islands float on the nav surface */}
-      <div className={cn("flex flex-1 gap-px p-0.5", l ? "bg-slate-300" : "bg-zinc-950")}>
-        {/* Secondary sidebar island */}
-        <div className={cn("w-[18%] shrink-0 rounded-[1px] p-1.5", l ? "bg-slate-100" : "bg-zinc-800")}>
-          <div className={cn("h-1 w-full rounded-full", l ? "bg-slate-300" : "bg-zinc-700")} />
-          <div className={cn("mt-1 h-1 w-3/4 rounded-full", l ? "bg-slate-200" : "bg-zinc-700")} />
+    <div className="pointer-events-none flex h-full w-full select-none" style={{ backgroundColor: frame }}>
+      {/* Single drill-in sidebar: brand at top, nav items, user avatar pinned
+          to the bottom — same color as the frame, no border seam. */}
+      <div className="flex h-full w-[20%] shrink-0 flex-col px-1 pt-2 pb-1.5">
+        <div className="flex items-center gap-1">
+          <div className="size-1 rounded-full" style={{ backgroundColor: dot }} />
+          <div className="h-0.5 flex-1 rounded-full" style={{ backgroundColor: bar }} />
         </div>
-        {/* Content island */}
-        <div className={cn("flex flex-1 flex-col gap-1 rounded-[1px] p-1.5", l ? "bg-white" : "bg-zinc-900")}>
-          <div className={cn("h-1 w-3/4 rounded-full", l ? "bg-slate-200" : "bg-zinc-800")} />
-          <div className={cn("h-1 w-1/2 rounded-full", l ? "bg-slate-200" : "bg-zinc-800")} />
+        <div className="mt-2 flex flex-col gap-1">
+          <div className="h-0.5 w-full rounded-full" style={{ backgroundColor: bar }} />
+          <div className="h-0.5 w-3/4 rounded-full" style={{ backgroundColor: barSoft }} />
+          <div className="h-0.5 w-4/5 rounded-full" style={{ backgroundColor: barSoft }} />
+        </div>
+        <div className="flex-1" />
+        <div className="size-1.5 rounded-full" style={{ backgroundColor: dot }} />
+      </div>
+      {/* Floating content card: gap on top/right/bottom, flush left. */}
+      <div className="flex flex-1 py-1 pr-1">
+        <div
+          className="flex flex-1 flex-col gap-1 rounded-sm p-2"
+          style={{ backgroundColor: content, border: `1px solid ${border}` }}
+        >
+          <div className="h-1 w-1/2 rounded-full" style={{ backgroundColor: bar }} />
+          <div className="h-0.5 w-3/4 rounded-full" style={{ backgroundColor: barSoft }} />
           <div className="flex-1" />
-          <div className={cn("h-2 w-full rounded", l ? "bg-slate-100" : "bg-zinc-800")} />
+          <div className="h-2.5 w-full rounded" style={{ backgroundColor: barSoft }} />
         </div>
       </div>
     </div>
@@ -339,11 +375,13 @@ function MiniUIPreview({ mode }: { mode: "light" | "dark" }) {
 
 function ColorSwatch({
   color,
+  ring,
   active,
   onClick,
   label,
 }: {
   color: string;
+  ring?: string;
   active: boolean;
   onClick: () => void;
   label: string;
@@ -357,7 +395,7 @@ function ColorSwatch({
             ? "ring-offset-background ring-2 ring-offset-2"
             : "group-hover:ring-offset-background group-hover:ring-2 group-hover:ring-offset-2",
         )}
-        style={{ backgroundColor: color, "--tw-ring-color": color } as React.CSSProperties}
+        style={{ background: color, "--tw-ring-color": ring ?? color } as React.CSSProperties}
       >
         {active && <CheckCheck className="h-5 w-5 text-white drop-shadow-md" />}
       </div>
@@ -377,18 +415,16 @@ function PreviewCard({
   active,
   onClick,
   label,
-  color,
-  sidebarColor,
-  navColor,
+  frame,
+  content,
   isDark,
 }: {
   active: boolean;
   onClick: () => void;
   label: string;
-  color: string;
-  sidebarColor?: string;
-  navColor?: string;
-  isDark?: boolean;
+  frame: string;
+  content: string;
+  isDark: boolean;
 }) {
   return (
     <div
@@ -398,39 +434,13 @@ function PreviewCard({
       )}
       onClick={onClick}
     >
-      <div className="relative h-20 w-full overflow-hidden rounded-md shadow-sm" style={{ backgroundColor: navColor }}>
-        <div className="absolute inset-0 flex">
-          {/* Nav primary strip — ~3% width to match real proportions */}
-          <div className="flex h-full w-[3%] shrink-0 flex-col items-center gap-0.5 pt-1.5">
-            <div
-              className="size-1 rounded-full"
-              style={{ backgroundColor: isDark ? "rgba(255,255,255,0.25)" : "rgba(0,0,0,0.25)" }}
-            />
-            <div
-              className="size-1 rounded-full"
-              style={{ backgroundColor: isDark ? "rgba(255,255,255,0.4)" : "rgba(0,0,0,0.4)" }}
-            />
-            <div
-              className="size-1 rounded-full"
-              style={{ backgroundColor: isDark ? "rgba(255,255,255,0.25)" : "rgba(0,0,0,0.25)" }}
-            />
-          </div>
-          {/* Island container */}
-          <div className="flex flex-1 gap-px p-0.5">
-            {/* Secondary sidebar island */}
-            <div className="w-[20%] shrink-0 rounded-[1px] p-1.5" style={{ backgroundColor: sidebarColor }}>
-              <div className={cn("h-1 w-full rounded-full", isDark ? "bg-white/8" : "bg-black/8")} />
-              <div className={cn("mt-1 h-1 w-3/4 rounded-full", isDark ? "bg-white/6" : "bg-black/5")} />
-            </div>
-            {/* Content island */}
-            <div className="flex flex-1 flex-col gap-1 rounded-[1px] p-1.5" style={{ backgroundColor: color }}>
-              <div className={cn("h-1 w-3/4 rounded-full", isDark ? "bg-white/10" : "bg-black/8")} />
-              <div className={cn("h-1 w-1/2 rounded-full", isDark ? "bg-white/8" : "bg-black/6")} />
-              <div className="flex-1" />
-              <div className={cn("h-2 w-full rounded", isDark ? "bg-white/5" : "bg-black/4")} />
-            </div>
-          </div>
-        </div>
+      <div className="h-20 w-full overflow-hidden rounded-md shadow-sm">
+        <LayoutMiniPreview
+          frame={frame}
+          content={content}
+          border={isDark ? "rgba(255,255,255,0.07)" : "rgba(0,0,0,0.06)"}
+          isDark={isDark}
+        />
       </div>
       <div className="flex items-center justify-center gap-2 py-1">
         <div

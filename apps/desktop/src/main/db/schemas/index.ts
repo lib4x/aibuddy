@@ -10,3 +10,4 @@ export * from "./skill";
 export * from "./task";
 export * from "./user";
 export * from "./compaction";
+export * from "./delivery";

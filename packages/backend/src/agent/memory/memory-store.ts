@@ -5,7 +5,7 @@
  * 类型校验 / manifest),它只需要 4 个存储原语 —— list / read / write / delete。逻辑层
  * 只依赖这个窄 port,不关心记忆到底落在本地文件、对象存储还是数据库。
  *
- * 与 compaction 的 `tool/data-store.ts`(`ToolDataStore` 依赖窄 `CompactionStorage`)同款思路:
+ * 与 compaction 的 `tool/tool-data-store.ts`(`ToolDataStore` 依赖窄 `CompactionStorage`)同款思路:
  * 逻辑依赖窄 port,后端可换。
  *
  * **默认实现是 `createFsMemoryStore`** —— 直接用 Node fs 读写某 user 的记忆目录。记忆是

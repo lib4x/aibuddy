@@ -14,8 +14,8 @@
       "description": "Ask the user a clarifying question during a task"
     },
     "write_todos": {
-      "label": "Todo Planning",
-      "description": "Create and maintain a structured plan of todo items"
+      "label": "Planning",
+      "description": "Todo checklist or metronome stage-gate, chosen per task"
     },
     "planning": {
       "label": "Metronome Planning",
@@ -67,7 +67,7 @@
     },
     "view_tool_call": {
       "label": "View Tool Call",
-      "description": "Recover the raw input/output of a past tool call whose output was compacted or dropped"
+      "description": "Recover the raw input/output of a compacted or dropped tool call"
     },
     "memory": {
       "label": "Persistent Memory",
@@ -75,11 +75,11 @@
     },
     "kanban": {
       "label": "Kanban Boards",
-      "description": "Read and write typed-field kanban boards (e.g. HR Candidate Pipeline). Agent can list boards, read card schemas, create cards, update fields, and move cards across columns."
+      "description": "Read and write typed-field kanban boards — list, create, update, and move cards"
     },
     "browser": {
       "label": "Browser Use (BUA)",
-      "description": "Enable BUA capability — agent can drive the user's logged-in Chrome via the built-in `browser` subagent (accessed via the `task` tool). Per-domain allowlist, time-scoped session, explicit consent required."
+      "description": "Drive the user's logged-in Chrome via a built-in subagent — allowlisted and consent-gated"
     },
     "team": {
       "label": "Agent Team",
@@ -87,11 +87,11 @@
     },
     "wait_and_resume": {
       "label": "Wait and Resume",
-      "description": "Let the agent pause the current task for a delay (build/CI/external trigger) then automatically resume with a continuation prompt"
+      "description": "Pause the task for a delay (build/CI/trigger), then auto-resume with a continuation prompt"
     },
     "draft_schedule": {
       "label": "Draft Schedule",
-      "description": "Let the agent propose a recurring scheduled task; the user confirms in-chat before it is actually created"
+      "description": "Propose a recurring scheduled task; the user confirms in-chat before it's created"
     }
   }
 }

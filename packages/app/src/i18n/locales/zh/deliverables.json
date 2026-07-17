@@ -1,0 +1,72 @@
+{
+  "sidebar": {
+    "title": "交付物",
+    "allFiles": "所有文件",
+    "tasks": "任务",
+    "usageOf": "/",
+    "upgrade": "升级"
+  },
+  "page": {
+    "breadcrumbStorage": "交付物",
+    "countSummary": "{{files}} 个文件 · {{deliveries}} 次交付",
+    "viewTask": "按任务",
+    "viewType": "按类型",
+    "viewList": "列表",
+    "allTasks": "全部任务",
+    "sortRecent": "最近",
+    "sortName": "名称",
+    "sortSize": "大小",
+    "gridView": "网格视图",
+    "listView": "列表视图",
+    "all": "全部",
+    "inputs": "输入",
+    "outputs": "输出",
+    "filterPlaceholder": "筛选文件...",
+    "noFilesFound": "未找到文件。"
+  },
+  "kpi": {
+    "deliveries": "交付次数",
+    "files": "文件",
+    "size": "总大小",
+    "lastDelivery": "最近交付",
+    "none": "—"
+  },
+  "group": {
+    "meta": "{{count}} 个文件 · {{size}}",
+    "untitledHost": "未命名"
+  },
+  "sheet": {
+    "title": "预览",
+    "prev": "上一个文件",
+    "next": "下一个文件",
+    "download": "下载",
+    "downloadFailed": "下载失败",
+    "close": "关闭"
+  },
+  "relativeTime": {
+    "justNow": "刚刚",
+    "minutesAgo": "{{count}} 分钟前",
+    "hoursAgo": "{{count}} 小时前",
+    "daysAgo": "{{count}} 天前"
+  },
+  "fileList": {
+    "name": "名称",
+    "size": "大小",
+    "modified": "修改时间",
+    "source": "来源"
+  },
+  "preview": {
+    "type": "类型",
+    "size": "大小",
+    "modified": "修改时间",
+    "mime": "MIME",
+    "task": "任务",
+    "category": "分类",
+    "input": "输入",
+    "output": "输出",
+    "download": "下载",
+    "fileInfo": "文件信息",
+    "details": "详情",
+    "source": "来源"
+  }
+}

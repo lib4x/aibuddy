@@ -1,5 +1,13 @@
 import type { LucideIcon } from "lucide-react";
-import { Boxes, CalendarClock, CalendarDays, ChevronRight, LayoutDashboard, SquarePlus, Users } from "lucide-react";
+import {
+  CalendarClock,
+  CalendarDays,
+  ChevronRight,
+  LayoutDashboard,
+  PackageCheck,
+  SquarePlus,
+  Users,
+} from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import {
@@ -27,17 +35,17 @@ import type { DrillModule } from "./nav-sidebar";
  *     lives at root rather than behind a drill.
  */
 
-type RootItem =
+export type RootItem =
   | { kind: "direct"; id: string; icon: LucideIcon; href: string }
   | { kind: "drill"; id: string; icon: LucideIcon; module: DrillModule; href: string; prefix: string };
 
-const ROOT_ITEMS: RootItem[] = [
+export const ROOT_ITEMS: RootItem[] = [
   { kind: "direct", id: "newTask", icon: SquarePlus, href: "/tasks" },
   { kind: "direct", id: "schedules", icon: CalendarClock, href: "/schedules" },
   { kind: "drill", id: "chats", icon: Users, module: "chats", href: "/chats", prefix: "/chats" },
   { kind: "direct", id: "calendar", icon: CalendarDays, href: "/calendar" },
   { kind: "drill", id: "kanban", icon: LayoutDashboard, module: "kanban", href: "/kanban", prefix: "/kanban" },
-  { kind: "drill", id: "toolkit", icon: Boxes, module: "toolkit", href: "/toolkit/skills", prefix: "/toolkit" },
+  { kind: "direct", id: "deliverables", icon: PackageCheck, href: "/deliverables" },
 ];
 
 export function NavRoot({ onDrill }: { onDrill: (module: DrillModule, href: string) => void }) {

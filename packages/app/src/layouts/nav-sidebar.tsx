@@ -1,18 +1,23 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type CSSProperties } from "react";
+import { PanelLeftClose } from "lucide-react";
+import { useTranslation } from "react-i18next";
 
-import { Sidebar, SidebarProvider } from "@/components/ui/sidebar";
+import { MiraptorWordmark } from "@/components/miraptor-wordmark";
+import { Button } from "@/components/ui/button";
+import { Sidebar, useSidebar } from "@/components/ui/sidebar";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { ZapvolLogo } from "@/components/zapvol-logo";
 import { useRouter } from "@/context/router-context";
 import { KanbanSidebar } from "@/pages/kanban/components/kanban-sidebar";
 
 import { AdminSidebar } from "./admin-sidebar";
 import { ChatSidebar } from "./chat-sidebar";
+import { NavRail } from "./nav-rail";
 import { NavRoot } from "./nav-root";
 import { NavUserMenu } from "./nav-user-menu";
 import { SettingSidebar } from "./setting-sidebar";
-import { ToolkitSidebar } from "./toolkit-sidebar";
 
-export type DrillModule = "chats" | "kanban" | "toolkit";
+export type DrillModule = "chats" | "kanban";
 
 type NavPanel =
   | { kind: "root" }
@@ -22,16 +27,15 @@ type NavPanel =
 /**
  * Maps the current route to the panel that should be showing.
  *
- * Cross-prefix hosting: `/storage` lives inside the toolkit drill panel and
- * `/analytics` inside the admin section, so their routes map to the host panel
- * rather than a panel of their own.
+ * Cross-prefix hosting: `/analytics` maps into the admin section, so its route
+ * shows the admin panel rather than a panel of its own. `/deliverables` is a
+ * plain top-level page (reached from the root nav) and keeps the root panel.
  */
 function derivePanel(pathname: string): NavPanel {
   if (pathname.startsWith("/admin") || pathname.startsWith("/analytics")) return { kind: "section", section: "admin" };
   if (pathname.startsWith("/settings")) return { kind: "section", section: "settings" };
   if (pathname.startsWith("/chats")) return { kind: "drill", module: "chats" };
   if (pathname.startsWith("/kanban")) return { kind: "drill", module: "kanban" };
-  if (pathname.startsWith("/toolkit") || pathname.startsWith("/storage")) return { kind: "drill", module: "toolkit" };
   return { kind: "root" };
 }
 
@@ -44,12 +48,18 @@ function derivePanel(pathname: string): NavPanel {
  * menu and the content area therefore always stay in sync.
  */
 export function NavSidebar() {
+  const { t } = useTranslation("menu");
   const { pathname, navigate } = useRouter();
+  const { state, isMobile, setOpen } = useSidebar();
   const [panel, setPanel] = useState<NavPanel>(() => derivePanel(pathname));
 
   useEffect(() => {
     setPanel(derivePanel(pathname));
   }, [pathname]);
+
+  // Desktop collapsed → icon rail. Mobile always shows the full panel (it lives
+  // inside the Sheet overlay, which has room), so the rail is desktop-only.
+  const collapsed = !isMobile && state === "collapsed";
 
   const drillTo = (module: DrillModule, href: string) => {
     setPanel({ kind: "drill", module });
@@ -64,32 +74,52 @@ export function NavSidebar() {
 
   return (
     <div className="flex shrink-0 overflow-hidden">
-      {/* Controlled `open` pins the sidebar expanded — the single-column drill
-          model has no icon-rail collapsed state, so we neutralize the shared
-          provider's ⌘B collapse shortcut. */}
-      <SidebarProvider open onOpenChange={() => {}} asContext>
-        <Sidebar collapsible="icon" embedded>
-          {/* py-1 matches the content card's py-1 so the logo top + avatar bottom
-              align vertically with the floating content card. */}
+      {/* 3.5rem icon-rail width: size-8 buttons + px-2 fit comfortably. */}
+      <Sidebar collapsible="icon" embedded style={{ "--sidebar-width-icon": "3.5rem" } as CSSProperties}>
+        {collapsed ? (
+          <NavRail onExpand={() => setOpen(true)} />
+        ) : (
+          // py-1 matches the content card's py-1 so the logo top + avatar bottom
+          // align vertically with the floating content card.
           <div className="flex h-full flex-col py-1">
             {/* Persistent brand header — fixed across panel switches so the logo
                 never flickers when drilling in/out (mirrors the fixed footer). */}
-            <div className="flex h-14 shrink-0 items-center gap-2 px-4">
+            <div className="flex h-[var(--layout-header-height)] shrink-0 items-center gap-2 px-4">
               <ZapvolLogo className="h-6 w-auto" />
-              <span className="font-sans text-xl font-bold tracking-tight">zapvol</span>
+              <MiraptorWordmark />
+              {!isMobile && (
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      // -mr-1.5 offsets the size-7 button's icon-centering (6px) so this
+                      // icon lands on the same vertical line as the drill items' chevrons
+                      // below (both sit 16px from the sidebar's right edge).
+                      className="text-muted-foreground -mr-1.5 ml-auto size-7"
+                      aria-label={t("collapse")}
+                      onClick={() => setOpen(false)}
+                    >
+                      <PanelLeftClose className="size-4" />
+                    </Button>
+                  </TooltipTrigger>
+                  <TooltipContent side="right" sideOffset={8}>
+                    {t("collapse")}
+                  </TooltipContent>
+                </Tooltip>
+              )}
             </div>
             <div className="min-h-0 flex-1 overflow-hidden">
               {panel.kind === "root" && <NavRoot onDrill={drillTo} />}
               {panel.kind === "drill" && panel.module === "chats" && <ChatSidebar onBack={goHome} />}
               {panel.kind === "drill" && panel.module === "kanban" && <KanbanSidebar onBack={goHome} />}
-              {panel.kind === "drill" && panel.module === "toolkit" && <ToolkitSidebar onBack={goHome} />}
               {panel.kind === "section" && panel.section === "admin" && <AdminSidebar onBack={goHome} />}
               {panel.kind === "section" && panel.section === "settings" && <SettingSidebar onBack={goHome} />}
             </div>
             <NavUserMenu />
           </div>
-        </Sidebar>
-      </SidebarProvider>
+        )}
+      </Sidebar>
     </div>
   );
 }

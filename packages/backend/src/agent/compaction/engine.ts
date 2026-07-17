@@ -54,8 +54,12 @@ export interface StepCompactor {
   /**
    * prepareStep:压缩本步 messages,返回压缩后的 modelMessages + 本步新压缩省量。`stepIndex` = prepareStep 的
    * `steps.length`(与 `task_step_info.stepIndex` 同源),盖进快照的 StepAddress 供 admin 逐步对齐。
+   *
+   * `onReduceStart` 在本步**真的进入 reduce**(过了防抖门槛、即将做削减/summarize 慢活)时同步触发一次;仅套用既存
+   * 形态(replay)或未触发压缩时**不**调用。调用方(agent-loop)据此发 UI"正在压缩"进度 —— 压缩层保持 UI 无关,
+   * 只暴露一个"我要开始压了"的窄钩子,不认识 RuntimeContext / writer。
    */
-  apply(messages: ModelMessage[], stepIndex: number): Promise<StepCompactionResult>;
+  apply(messages: ModelMessage[], stepIndex: number, onReduceStart?: () => void): Promise<StepCompactionResult>;
   /**
    * 喂本步真实 `usage`(立锚,含实测 output)+ `increment`(本步工具结果的 char 估,供下一步门控)。让下一步的
    * 压缩决策用"真实锚 + 只估增量"而非全量估(见 `compactor-state`)。onStepEnd 调用。
@@ -144,10 +148,10 @@ export async function createCompactionEngine(
     // `compactStep` 路径:turn 起手的增量压缩即在此发生、并报成 step0 自己的压缩统计。
     createStepCompactor: (): StepCompactor => {
       return {
-        apply: async (messages: ModelMessage[], stepIndex: number) => {
+        apply: async (messages: ModelMessage[], stepIndex: number, onCompactStart?: () => void) => {
           // 本步步序作显式参数传入(与 task_step_info.stepIndex 同源)→ 合成 StepAddress 盖进快照。
           try {
-            return await compactStep(messages, ctx, stepIndex);
+            return await compactStep(messages, ctx, stepIndex, onCompactStart);
           } catch (error) {
             // ContextLengthError 是"削减用尽"信号,必须上抛给主循环 error-recovery;其余失败(如逐 part reduce
             // 的 snapshot `store.put` 瞬时写失败)降级到 raw —— 不让一次写失败中断整轮。

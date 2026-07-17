@@ -23,6 +23,11 @@ import type { MessagePartRenderer } from "@/tools/components/plan";
 // ── 1. Text Part ──────────────────────────────────────────────
 
 const TextPartComponent = ({ part, isStreaming }: { part: TextUIPart; isStreaming?: boolean }) => {
+  // An empty / whitespace-only text part (common before or between tool calls, and in stored
+  // history) has nothing to render — but the MessageContent wrapper is still a flex child of the
+  // parts container, so it consumes a `gap` slot on BOTH sides: a phantom vertical gap that reads
+  // as a break between the surrounding tool cards. Render nothing instead.
+  if (!part.text?.trim()) return null;
   return (
     <MessageContent>
       <MessageResponse isStreaming={isStreaming}>{part.text}</MessageResponse>
@@ -269,8 +274,13 @@ const MessagePartComponent = ({
   // isStreaming —— 否则 MiniMax 这种多段 reasoning 的模型，每一段结束后视图仍显示
   // “思考中”，要等整轮结束才一起收起。part.state 缺失时（历史消息 / 不报 state 的
   // provider）回退到整轮 isStreaming。
+  //
+  // 再叠一层 `&& isStreaming` 收尾守卫：轮次已不在流式(isStreaming=false)时,即便实时流
+  // 没把某段 reasoning 的 part.state 从 "streaming" 翻成 "done"(complete 收尾轮次的断流
+  // 场景 —— UI 渲染的是 useChat 实时消息,该翻转帧未送达),也不再 shimmer。reasoning 不可能
+  // 在轮次结束后仍"在想";健康的多段场景不受影响(轮内 done 段 part.state 已是 "done")。
   if (isReasoningUIPart(part)) {
-    const reasoningStreaming = part.state ? part.state === "streaming" : isStreaming;
+    const reasoningStreaming = (part.state ? part.state === "streaming" : isStreaming) && isStreaming;
     // 空思考块(display:"omitted" / 模型没产出可见思考)不显示任何外壳 —— 由 Reasoning
     // 组件自持判空(见 reasoning.tsx),这里无需再判空,照常传入 part.text 即可。
     return (

@@ -1,6 +1,6 @@
 import { useId, useState } from "react";
 import { Icon } from "@iconify/react";
-import { Loader2, Puzzle, Settings } from "lucide-react";
+import { Loader2, Puzzle, Settings, Trash2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import type { McpServer } from "@zapvol/common";
@@ -104,6 +104,7 @@ export function McpServerRow({
   onInstall,
   onUninstall,
   onEdit,
+  onOpen,
   onToggle,
   installing,
   uninstalling,
@@ -112,12 +113,14 @@ export function McpServerRow({
   onInstall: (credentials: Record<string, string>) => void;
   onUninstall: () => void;
   onEdit?: () => void;
-  onToggle?: (enabled: boolean) => void;
+  onOpen?: () => void;
+  onToggle: (enabled: boolean) => void;
   installing: boolean;
   uninstalling: boolean;
 }) {
   const { t } = useTranslation("toolkit");
   const [credentialOpen, setCredentialOpen] = useState(false);
+  const [confirmUninstall, setConfirmUninstall] = useState(false);
 
   const isStdio = server.transportType === "stdio";
   const needsCredentialInput = !["none", "oauth"].includes(server.authType);
@@ -131,32 +134,42 @@ export function McpServerRow({
     }
   };
 
+  const meta = (
+    <div className="flex items-center gap-3.5">
+      <div className="bg-muted flex size-10 items-center justify-center rounded-xl">
+        {server.icon ? (
+          <Icon icon={server.icon} className="size-5" />
+        ) : (
+          <Puzzle className="text-muted-foreground size-5" />
+        )}
+      </div>
+      <div className="text-left">
+        <p className="text-sm">
+          <span className="font-semibold">{server.displayName}</span>
+          {server.author && (
+            <span className="text-muted-foreground ml-1.5">
+              {t("mcpServer.operator")} {server.author}
+            </span>
+          )}
+        </p>
+        <p className="text-muted-foreground mt-0.5 text-xs">
+          {server.description}
+          {isStdio && <span className="ml-1.5 opacity-60">{t("mcpServer.localOnly")}</span>}
+        </p>
+      </div>
+    </div>
+  );
+
   return (
     <>
       <div className="flex items-center justify-between py-4">
-        <div className="flex items-center gap-3.5">
-          <div className="bg-muted flex size-10 items-center justify-center rounded-xl">
-            {server.icon ? (
-              <Icon icon={server.icon} className="size-5" />
-            ) : (
-              <Puzzle className="text-muted-foreground size-5" />
-            )}
-          </div>
-          <div>
-            <p className="text-sm">
-              <span className="font-semibold">{server.displayName}</span>
-              {server.author && (
-                <span className="text-muted-foreground ml-1.5">
-                  {t("mcpServer.operator")} {server.author}
-                </span>
-              )}
-            </p>
-            <p className="text-muted-foreground mt-0.5 text-xs">
-              {server.description}
-              {isStdio && <span className="ml-1.5 opacity-60">{t("mcpServer.localOnly")}</span>}
-            </p>
-          </div>
-        </div>
+        {onOpen ? (
+          <button type="button" onClick={onOpen} className="min-w-0 rounded-md transition-opacity hover:opacity-80">
+            {meta}
+          </button>
+        ) : (
+          meta
+        )}
 
         {server.installed ? (
           <div className="flex items-center gap-2">
@@ -202,14 +215,17 @@ export function McpServerRow({
                 <Settings className="size-4" />
               </Button>
             )}
-            <Switch
-              checked={server.enabled}
+            <Switch checked={server.enabled} disabled={uninstalling} onCheckedChange={(checked) => onToggle(checked)} />
+            <Button
+              variant="ghost"
+              size="icon"
+              className="text-muted-foreground hover:text-destructive size-8"
+              onClick={() => setConfirmUninstall(true)}
               disabled={uninstalling}
-              onCheckedChange={(checked) => {
-                if (onToggle) onToggle(checked);
-                else if (!checked) onUninstall();
-              }}
-            />
+              aria-label={t("mcpServer.uninstall")}
+            >
+              {uninstalling ? <Loader2 className="size-4 animate-spin" /> : <Trash2 className="size-4" />}
+            </Button>
           </div>
         ) : (
           <Button variant="outline" size="sm" onClick={handleInstallClick} disabled={installing}>
@@ -230,6 +246,31 @@ export function McpServerRow({
           saving={installing}
         />
       )}
+
+      <Dialog open={confirmUninstall} onOpenChange={setConfirmUninstall}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{t("mcpServer.uninstallTitle")}</DialogTitle>
+            <DialogDescription>{t("mcpServer.uninstallDescription", { name: server.displayName })}</DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setConfirmUninstall(false)}>
+              {t("mcp.cancel")}
+            </Button>
+            <Button
+              variant="destructive"
+              onClick={() => {
+                onUninstall();
+                setConfirmUninstall(false);
+              }}
+              disabled={uninstalling}
+            >
+              {uninstalling && <Loader2 className="size-3.5 animate-spin" />}
+              {t("mcpServer.uninstall")}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </>
   );
 }

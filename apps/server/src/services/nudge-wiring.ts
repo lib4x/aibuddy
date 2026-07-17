@@ -13,13 +13,13 @@ import type { Worker } from "bullmq";
 import { createLogger } from "@/lib/logger";
 import { getRedisClient } from "@/lib/redis";
 import { startNudgeFireRunner } from "@/jobs/nudge-fire-runner";
-import type { ChatExecutionService } from "@/services/chat-execution-service";
+import type { ChatOrchestrator } from "@/services/chat-orchestrator";
 import { createNudgeExecutionService } from "@/services/nudge-execution-service";
 
 const log = createLogger("nudge-wiring");
 
 export interface NudgeSubsystemDeps {
-  chatExecutionService: ChatExecutionService;
+  chatExecutionService: ChatOrchestrator;
 }
 
 export function buildNudgeSubsystem(deps: NudgeSubsystemDeps) {

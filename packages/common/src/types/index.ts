@@ -86,3 +86,4 @@ export * from "./resource";
 export * from "./team";
 export * from "./schedule";
 export * from "./preferences";
+export * from "./delivery";

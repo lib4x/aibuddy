@@ -41,7 +41,7 @@ export function PreferencesPage() {
       />
       <ScrollAreaShadow className="flex-1">
         <div className="p-6">
-          <div className="mx-auto max-w-2xl">
+          <div className="mx-auto max-w-3xl">
             <p className="text-muted-foreground mt-1 flex items-center gap-1.5 text-sm">
               <Sparkles className="text-primary size-4 shrink-0" />
               {t("preferences.description")}

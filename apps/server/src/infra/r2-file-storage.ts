@@ -1,4 +1,5 @@
 import { createWriteStream, mkdirSync } from "node:fs";
+import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
@@ -43,6 +44,20 @@ export function createR2FileStorage(r2: R2Client): FileStorage {
         storageType: "local",
         bucket: null,
       };
+    },
+
+    async read(path) {
+      // `path` is whatever `store()` returned: an R2 key when enabled, an absolute
+      // local fs path otherwise. Branch on the same `r2.enabled` closure flag.
+      if (r2.enabled) {
+        return r2.get(path);
+      }
+      try {
+        return await readFile(path);
+      } catch (err) {
+        if ((err as NodeJS.ErrnoException).code === "ENOENT") return null;
+        throw err;
+      }
     },
   };
 }

@@ -12,42 +12,44 @@ import type { ServerToolConfig, ToolBuildDeps } from "./types";
 
 const WRITE_TODOS_INSTRUCTIONS = `### Planning: \`write_todos\`
 
-\`write_todos\` tracks a multi-stage task as a checklist. Reach for it when a task needs 3+ distinct steps
-or the user hands you several tasks; skip it for single-step or conversational work.
+\`write_todos\` maintains a sequential checklist for a multi-stage task. Plan first, then execute: whenever
+a task spans more than one distinct stage — or the user hands you several tasks — lay out the stages
+before you start. Default to planning for any non-trivial task; skip it only for a single self-contained
+action or a conversational reply. It is a discipline, not a scratchpad:
 
-- **Send the full list every call.** Each call replaces the state — always resend EVERY todo with its
-  current status, not just the ones that changed. A todo you leave out is dropped from the plan.
-- **Exactly one \`in_progress\`.** Mark a stage \`in_progress\` before you start it, and \`done\` the moment its
-  work is finished and verified. Never batch completions; never run two stages at once. For parallel work,
-  issue concurrent \`task\` calls and track the synthesis as a single todo.
-- **Advance in one call.** When the current stage's real work is finished, the same call marks it \`done\` AND
-  the next stage \`in_progress\`. Don't call \`write_todos\` until that work is actually done and verified.
-- **Only mark \`done\` when it truly is** — not while tests fail, output is partial, or an error is unresolved.
-  If you're blocked, keep the stage \`in_progress\` (or add a new todo naming the blocker).
-- **One verifiable output per stage.** If a stage can't name a single concrete output, split it — "research
-  and write the report" is two stages. The first stage should also state the delivery spec: the format,
-  scope, and quality bar the final output must meet.
-- **Re-plan freely.** To change the plan, just send the new full list: keep the completed stages you want,
-  drop or rewrite the rest, and give genuinely new stages new ids.
-- **Close before you deliver.** The \`write_todos\` call that marks the final stage \`done\` comes *before* your
-  closing response — never leave a stage \`in_progress\` while writing your final answer.
+- **One verifiable output per stage.** If a stage can't name a single concrete output, split it —
+  "research and write the report" is two stages. The opening stage also fixes the delivery spec: the
+  format, scope, and quality bar the final output must meet.
+- **One stage at a time.** Take a single stage to completion before opening the next; never run two at
+  once. For parallel work, issue concurrent \`task\` calls and track their synthesis as one stage.
+- **Done means verified.** A stage is done only once its output is produced and checked — never while
+  tests fail, output is partial, or an error is unresolved. If blocked, keep it open (or add a todo
+  naming the blocker).
+- **Close before you deliver.** The final stage is marked done *before* your closing response — never
+  leave a stage open while delivering.`;
 
-Example — call 1 starts stage 1; call 2 finishes it and opens stage 2. Note the full list is resent each time:
+const WRITE_TODOS_DESCRIPTION = `Manage a sequential todo checklist for a multi-stage task. Use whenever a task spans more than one distinct stage — default to planning for non-trivial work; skip only a single self-contained action or a conversational reply.
 
+Each todo is \`{ id, content, status }\`, where status is \`pending\`, \`in_progress\`, or \`done\`.
+
+- **Every call replaces the full state.** Always resend the ENTIRE list — every todo, including completed and unchanged ones, each with its current status. Any todo you omit from the array is dropped from the plan.
+- **Keep exactly one \`in_progress\`.** That is the single stage you are currently working; never leave zero or two while work is ongoing.
+- **Advance in one call.** When a stage's work is finished and verified, mark it \`done\` AND set the next stage \`in_progress\` in the same call. Don't call until that work is actually done.
+- **Re-plan by resending.** To change the plan, send the new full list: keep the completed stages you want, drop or rewrite the rest, and give genuinely new stages new ids.
+
+Example — call 1 opens stage 1; call 2 completes it and opens stage 2 (full list resent each time):
 \`\`\`json
 // call 1
 { "todos": [
   { "id": "1", "content": "Research competitor pricing", "status": "in_progress" },
   { "id": "2", "content": "Draft the pricing proposal", "status": "pending" }
 ]}
-// call 2 — stage 1's research is done and verified
+// call 2 — stage 1 done and verified
 { "todos": [
   { "id": "1", "content": "Research competitor pricing", "status": "done" },
   { "id": "2", "content": "Draft the pricing proposal", "status": "in_progress" }
 ]}
 \`\`\``;
-
-const WRITE_TODOS_DESCRIPTION = `Manage a sequential todo checklist for a multi-stage task. Each call REPLACES the full state — always resend every todo (including unchanged and completed ones) with its current status; a todo you omit is dropped. Keep exactly one todo \`in_progress\`; when a stage finishes, mark it \`done\` and the next \`in_progress\` in the same call — and only mark \`done\` once its work is verified. Use for tasks with 3+ distinct steps; skip trivial or conversational ones. To re-plan, resend the full list with the stages you want.`;
 
 // The server trusts the model's full-list input and only applies the minimal SILENT repairs the
 // frontend timeline needs to stay correct — no corrections are surfaced. The model self-corrects
@@ -118,12 +120,13 @@ function autoPromote(todos: TodoItem[]): void {
 
 /**
  * The standing "which todo to work on now" directive, as plain text (UNWRAPPED). Like plan's
- * `buildStageDirective`, this is injected per-step from the live `ctx.todos` by prepareStep (a
- * keyed reminder, outside the cache prefix) — NOT returned in the tool output. Exported for that
- * caller. It is the sole model-facing signal: the tool output carries only the merged `todos`,
- * and the silent server repairs surface nothing else.
+ * `buildStageDirective`, write_todos sets it as the keyed `"todos"` reminder from its own
+ * `execute` (via `ctx.setReminder`); it persists across every step of the turn until the next
+ * write_todos call updates it — NOT returned in the tool output. It is the sole model-facing
+ * signal: the tool output carries only the merged `todos`, and the silent server repairs surface
+ * nothing else.
  */
-export function buildTodoDirective(todos: TodoItem[]): string {
+function buildTodoDirective(todos: TodoItem[]): string {
   const done = todos.filter((t) => t.status === "done").length;
   const total = todos.length;
   const current = todos.find((t) => t.status === "in_progress");
@@ -168,8 +171,11 @@ export const writeTodosServerConfig: ServerToolConfig<typeof writeTodosInputSche
 
         ctx.todos = merged;
 
-        // No `message`: the standing directive is injected per-step from `ctx.todos` by prepareStep
-        // (buildTodoDirective). Repairs above are silent — the merged `todos` are the sole output.
+        // No `message`: the standing directive rides the keyed `"todos"` reminder set here — it
+        // persists across steps until the next write_todos call updates it. Cleared once every todo
+        // is done. Repairs above are silent — the merged `todos` are the sole output.
+        if (merged.some((t) => t.status !== "done")) ctx.setReminder("todos", buildTodoDirective(merged));
+        else ctx.clearReminder("todos");
         return { todos: merged };
       },
     }),

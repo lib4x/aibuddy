@@ -1,5 +1,5 @@
 import { useId, useMemo, useState } from "react";
-import { ArrowLeft, Loader2, Network } from "lucide-react";
+import { ArrowLeft, BugPlay, Loader2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import type { McpServer, McpTransportConfig } from "@zapvol/common";
@@ -231,7 +231,7 @@ function TestConnectionButton({
   return (
     <div className="flex items-center gap-2">
       <Button variant="outline" size="sm" onClick={onTest} disabled={testing || disabled}>
-        {testing ? <Loader2 className="size-4 animate-spin" /> : <Network className="size-4" />}
+        {testing ? <Loader2 className="size-4 animate-spin" /> : <BugPlay className="size-4" />}
         {t("mcpForm.test")}
       </Button>
       {testResult?.success && (
@@ -333,14 +333,18 @@ export function McpAddServerForm({
 
   return (
     <div>
-      <Button variant="ghost" size="sm" onClick={onBack} className="text-muted-foreground mb-6">
-        <ArrowLeft className="size-4" />
-        {t("mcpForm.back")}
-      </Button>
-
       <div className="flex items-center justify-between">
-        <div>
-          <h2 className="text-xl font-bold">
+        <div className="flex items-center gap-2">
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            onClick={onBack}
+            className="text-muted-foreground -ml-1"
+            aria-label={t("mcpForm.back")}
+          >
+            <ArrowLeft className="size-4" />
+          </Button>
+          <h2 className="text-lg font-semibold">
             {readOnly ? t("mcpForm.serverDetails") : isEditing ? t("mcpForm.editServer") : t("mcpForm.connectCustom")}
           </h2>
         </div>
@@ -356,7 +360,7 @@ export function McpAddServerForm({
 
       {inputMode === "form" ? (
         <>
-          <div className="border-border mt-8 rounded-xl border px-6 pt-5 pb-6">
+          <div className="border-border mt-6 rounded-xl border px-6 pt-5 pb-6">
             <div className="mb-4 grid grid-cols-2 gap-4">
               <div>
                 <Label htmlFor={`${id}-name`} className="text-sm font-medium">
@@ -407,7 +411,7 @@ export function McpAddServerForm({
         </>
       ) : (
         <>
-          <div className="border-border mt-8 rounded-xl border px-6 pt-5 pb-6">
+          <div className="border-border mt-6 rounded-xl border px-6 pt-5 pb-6">
             {!isEditing && (
               <div className="mb-4">
                 <Label htmlFor={`${id}-json-name`} className="text-sm font-medium">

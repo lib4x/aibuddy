@@ -16,6 +16,7 @@
     "breadcrumbToolkit": "Toolkit",
     "description": "Add your own API keys to use models directly. No credits will be consumed.",
     "availableProviders": "Available Providers",
+    "addKey": "Add Key",
     "noProvidersAvailable": "No providers available.",
     "addModelTitle": "Add Model",
     "addModelDescription": "Enter the model ID as specified by the provider.",
@@ -61,11 +62,9 @@
     "ai-gateway": "Unified gateway — reach Anthropic, OpenAI, and more with one key.",
     "anthropic": "Claude models — strong reasoning, long context, agentic tool use.",
     "openai": "GPT and o-series models — broad capabilities and tooling.",
-    "xai": "Grok models from xAI, with real-time knowledge.",
     "deepseek": "DeepSeek V and R series — high performance at low cost.",
     "minimax": "MiniMax — long-context and multimodal models.",
-    "moonshotai": "Moonshot Kimi — ultra-long context models.",
-    "doubao": "ByteDance Doubao models, served via Volcengine Ark."
+    "qwen": "Alibaba Qwen — long-context and multilingual models."
   },
   "providerCard": {
     "models": "Models",
@@ -96,7 +95,17 @@
     "projectScope": "Project scope",
     "stdio": "Stdio",
     "http": "HTTP",
-    "sse": "SSE"
+    "sse": "SSE",
+    "toast": {
+      "enabled": "{{name}} enabled",
+      "disabled": "{{name}} disabled",
+      "installed": "{{name}} installed",
+      "uninstalled": "{{name}} uninstalled",
+      "added": "{{name}} added",
+      "updated": "{{name}} updated",
+      "removed": "{{name}} removed",
+      "failed": "Operation failed"
+    }
   },
   "mcpForm": {
     "back": "Back",
@@ -140,6 +149,9 @@
     "authorize": "Authorize",
     "reauthorize": "Re-authorize",
     "install": "Install",
+    "uninstall": "Uninstall",
+    "uninstallTitle": "Uninstall MCP Server",
+    "uninstallDescription": "Remove saved credentials for {{name}}? You'll need to re-enter them to use it again. Turning it off keeps your credentials.",
     "operator": "Operator:",
     "localOnly": "(Local only)",
     "serverNotFound": "Server not found",

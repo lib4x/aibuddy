@@ -90,6 +90,7 @@ export function registerModelHandlers(modelService: ModelService, db?: DesktopDa
         maxOutput: number;
         inputPrice: number;
         outputPrice: number;
+        reasoningEffort?: string;
       },
     ) => {
       if (!db) throw new Error("Database not available");
@@ -110,6 +111,7 @@ export function registerModelHandlers(modelService: ModelService, db?: DesktopDa
           threshold: 0.8,
           minTier: "pro",
           capabilities: JSON.stringify({ tools: true }),
+          ...(input.reasoningEffort !== undefined && { reasoningEffort: input.reasoningEffort }),
           enabled: 1,
           sortOrder: Date.now(),
         })
@@ -131,6 +133,7 @@ export function registerModelHandlers(modelService: ModelService, db?: DesktopDa
         maxOutput?: number;
         inputPrice?: number;
         outputPrice?: number;
+        reasoningEffort?: string;
       },
     ) => {
       if (!db) throw new Error("Database not available");
@@ -143,6 +146,7 @@ export function registerModelHandlers(modelService: ModelService, db?: DesktopDa
           ...(input.maxOutput !== undefined && { maxOutput: input.maxOutput }),
           ...(input.inputPrice !== undefined && { inputPrice: input.inputPrice }),
           ...(input.outputPrice !== undefined && { outputPrice: input.outputPrice }),
+          ...(input.reasoningEffort !== undefined && { reasoningEffort: input.reasoningEffort }),
         })
         .where(eq(model.id, id))
         .run();

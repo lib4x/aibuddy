@@ -22,7 +22,13 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useAdminUpdateSystemMcpServer, useAdminUpdateTierConfig } from "@/hooks/queries/use-admin";
-import { useToolGroupLabels, useToolMetaMap, useToolMetas } from "@/hooks/use-tool-meta";
+import {
+  capabilityKeys,
+  foldedToolKeys,
+  useToolGroupLabels,
+  useToolMetaMap,
+  useToolMetas,
+} from "@/hooks/use-tool-meta";
 
 // ============================================================================
 // Types (from admin API responses)
@@ -89,15 +95,21 @@ function ToolSelector({ selected, onChange }: { selected: string[]; onChange: (t
   const { t } = useTranslation("admin");
   const toolMetas = useToolMetas();
   const groupLabels = useToolGroupLabels();
+  const folded = foldedToolKeys(toolMetas);
 
-  const toggle = (key: string) => {
-    onChange(selected.includes(key) ? selected.filter((t) => t !== key) : [...selected, key]);
+  // A capability row owns its own key plus any folded `alternates` (e.g. Planning owns
+  // write_todos + planning). Toggle moves the whole set so a tier never grants only one.
+  const toggle = (meta: (typeof toolMetas)[number]) => {
+    const keys = capabilityKeys(meta);
+    const rest = selected.filter((t) => !keys.includes(t));
+    const allOn = keys.every((k) => selected.includes(k));
+    onChange(allOn ? rest : [...rest, ...keys]);
   };
 
   return (
     <div className="space-y-3">
       {TOOL_GROUPS.map((group) => {
-        const tools = toolMetas.filter((tm) => tm.group === group);
+        const tools = toolMetas.filter((tm) => tm.group === group && !folded.has(tm.key));
         return (
           <div key={group}>
             <p className="text-muted-foreground text-2xs mb-1.5 font-medium tracking-wide uppercase">
@@ -107,7 +119,7 @@ function ToolSelector({ selected, onChange }: { selected: string[]; onChange: (t
               {tools.map((tool) => {
                 // Core 工具是 agent 流程必需,禁止关闭 — 即使 allowedTools 没包含,也强制显示为启用
                 const isCore = tool.group === "core";
-                const isChecked = isCore || selected.includes(tool.key);
+                const isChecked = isCore || capabilityKeys(tool).every((k) => selected.includes(k));
                 const isHighRisk = tool.riskLevel === "high";
 
                 return (
@@ -119,7 +131,7 @@ function ToolSelector({ selected, onChange }: { selected: string[]; onChange: (t
                         <Checkbox
                           checked={isChecked}
                           disabled={isCore}
-                          onCheckedChange={isCore ? undefined : () => toggle(tool.key)}
+                          onCheckedChange={isCore ? undefined : () => toggle(tool)}
                         />
                         <tool.Icon className="text-muted-foreground size-4 shrink-0" />
                         <span className="truncate">{tool.label}</span>
@@ -136,11 +148,15 @@ function ToolSelector({ selected, onChange }: { selected: string[]; onChange: (t
                         )}
                       </label>
                     </TooltipTrigger>
-                    <TooltipContent side="top" className="max-w-xs">
-                      <p className="text-xs">{tool.description}</p>
-                      {isCore && <p className="text-muted-foreground text-2xs mt-1">{t("tiers.coreHint")}</p>}
+                    <TooltipContent side="top" className="max-w-xs text-pretty">
+                      <p className="text-xs leading-snug">{tool.description}</p>
+                      {isCore && (
+                        <p className="text-muted-foreground text-2xs mt-1 leading-snug">{t("tiers.coreHint")}</p>
+                      )}
                       {isHighRisk && (
-                        <p className="text-2xs mt-1 text-amber-600 dark:text-amber-400">{t("tiers.highRiskHint")}</p>
+                        <p className="text-2xs mt-1 leading-snug text-amber-600 dark:text-amber-400">
+                          {t("tiers.highRiskHint")}
+                        </p>
                       )}
                     </TooltipContent>
                   </Tooltip>
@@ -391,6 +407,8 @@ function TierConfigRow({
   const { t } = useTranslation("admin");
   const [editOpen, setEditOpen] = useState(false);
   const toolMetaMap = useToolMetaMap();
+  // Alternate keys (e.g. `planning`) are shown via their capability row, not as their own badge.
+  const folded = foldedToolKeys(Object.values(toolMetaMap));
 
   const modelName = (id: string) => models.find((m) => m.id === id)?.name ?? id;
   const accessibleMcps = mcpServers.filter((s) => s.enabled && isTierAccessible(config.tier, s.minTier));
@@ -446,16 +464,21 @@ function TierConfigRow({
 
         {/* Tools */}
         <div className="mt-3 ml-[3.375rem] flex flex-wrap gap-1">
-          {config.allowedTools.map((tool) => {
-            const meta = toolMetaMap[tool];
-            const ToolIcon = meta?.Icon;
-            return (
-              <Badge key={tool} variant="outline" className="text-2xs font-mono">
-                {ToolIcon && <ToolIcon className="mr-1 size-3" />}
-                {tool}
-              </Badge>
-            );
-          })}
+          {config.allowedTools
+            .filter((tool) => !folded.has(tool))
+            .map((tool) => {
+              const meta = toolMetaMap[tool];
+              const ToolIcon = meta?.Icon;
+              // A folded capability (e.g. Planning owns write_todos + planning) reads better
+              // as its label than the raw owner key; plain single-key tools stay mono raw keys.
+              const isCapability = (meta?.alternates?.length ?? 0) > 0;
+              return (
+                <Badge key={tool} variant="outline" className={isCapability ? "text-2xs" : "text-2xs font-mono"}>
+                  {ToolIcon && <ToolIcon className="mr-1 size-3" />}
+                  {isCapability && meta ? meta.label : tool}
+                </Badge>
+              );
+            })}
         </div>
 
         {/* MCP servers */}

@@ -183,7 +183,11 @@ function createPinoLogger(): pino.Logger {
     colorize: false,
     translateTime: "SYS:yyyy-mm-dd HH:MM:ss",
     ignore: "pid,hostname",
-    destination: pino.destination({ dest: process.env.LOG_FILE, mkdir: true, sync: false }),
+    // sync: true —— 同步落盘。dev-only,日志量下开销可忽略;换来的是 shutdown 里
+    // `process.exit()` 前不会丢缓冲(异步 sonic-boom 在 exit 时不 flush,会吞掉
+    // abort.all 之后的 abort.all_drained / server.stopped / shutdown_timeout 等
+    // 终点日志,让优雅停机变得完全不可观测)。
+    destination: pino.destination({ dest: process.env.LOG_FILE, mkdir: true, sync: true }),
   });
 
   return pino(
@@ -263,6 +267,25 @@ export const logger = wrapLogger(pinoLogger);
  */
 export function createLogger(module: string): Logger {
   return logger.child({ module });
+}
+
+/**
+ * Best-effort flush of the async log pipeline before an abrupt `process.exit()`.
+ *
+ * Dev pipes records through a `pino-pretty` Transform stream ahead of the
+ * sonic-boom sink, so lines can sit buffered when `process.exit()` fires —
+ * silently dropping the shutdown tail (`abort.all_drained` / `server.stopped` /
+ * `server.shutdown_timeout`), which makes graceful shutdown impossible to
+ * observe. Trigger a flush and yield briefly so the pipeline drains to disk.
+ * Call this immediately before every `process.exit()` in the lifecycle handlers.
+ */
+export async function flushLogger(): Promise<void> {
+  try {
+    pinoLogger.flush();
+  } catch {
+    /* best-effort — never block exit on a flush error */
+  }
+  await new Promise((resolve) => setTimeout(resolve, 250));
 }
 
 export type { Logger };

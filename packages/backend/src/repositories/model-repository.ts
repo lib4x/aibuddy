@@ -1,4 +1,4 @@
-import type { Model, ModelTier } from "@zapvol/common";
+import type { Model, ModelTier, ReasoningEffort } from "@zapvol/common";
 
 export interface TierConfigData {
   tier: ModelTier;
@@ -22,6 +22,7 @@ export interface UserModelData {
   slug: string;
   provider: string;
   contextWindow: number;
+  reasoningEffort: ReasoningEffort;
 }
 
 export interface ModelRepository {

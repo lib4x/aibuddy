@@ -80,10 +80,13 @@ export function AllTasksPage() {
 
   // Snap back into range if the backlog shrank under us (e.g. a task deleted
   // from the sidebar while a later page is open) — otherwise offset lands past
-  // the end and the page reads empty despite tasks existing.
+  // the end and the page reads empty despite tasks existing. Guard on `data`:
+  // during a page switch the query briefly has no cache (total reads 0,
+  // pageCount collapses to 1), and clamping on that transient state would
+  // bounce every navigation straight back to page 1.
   useEffect(() => {
-    if (page > pageCount) setPage(pageCount);
-  }, [page, pageCount]);
+    if (data && page > pageCount) setPage(pageCount);
+  }, [data, page, pageCount]);
 
   return (
     <div className="flex flex-1 flex-col overflow-hidden">

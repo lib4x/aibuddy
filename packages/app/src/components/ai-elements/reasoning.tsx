@@ -182,7 +182,10 @@ export type ReasoningContentProps = ComponentProps<typeof CollapsibleContent> & 
 export const ReasoningContent = memo(({ className, children, ...props }: ReasoningContentProps) => (
   <CollapsibleContent
     className={cn(
-      "mt-4 text-sm",
+      // 无上边距:trigger 已有 py-1 的 4px 下呼吸即足够。reasoning 是 borderless 旁白
+      // 语域,detail 紧贴折叠行读起来才连贯;原 mt-4(16px)是 ai-element 默认值,从未按
+      // 本项目的旁白度量校准,读起来文字离折叠行过远。
+      "text-sm",
       "data-[state=closed]:fade-out-0 data-[state=closed]:slide-out-to-top-2 data-[state=open]:slide-in-from-top-2 text-muted-foreground data-[state=closed]:animate-out data-[state=open]:animate-in outline-none",
       className,
     )}

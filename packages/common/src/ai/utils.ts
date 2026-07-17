@@ -116,6 +116,14 @@ function getToolName(part: unknown): string | undefined {
 }
 
 /**
+ * Terminal `errorText` stamped on a tool part that never completed (user Stop / stream
+ * interrupt). Shared by the backend's finalize-time terminalization and the client's
+ * live-view reconcile, so the streamed view and the after-refresh DB view render the
+ * same string — no drift between the two sites.
+ */
+export const INTERRUPTED_TOOL_ERROR_TEXT = "Cancelled";
+
+/**
  * 收尾在途工具调用 —— abort 时流被 `controller.close()`,在途工具的终态 output part
  * 来不及 flush,part 停在 `input-available` / `input-streaming`。前端 `getToolStatus`
  * 把这两个 state 判为 `isPending` → 卡片永久 shimmer(实时 + 重开都是)。
@@ -130,7 +138,7 @@ function getToolName(part: unknown): string | undefined {
  *
  * 纯函数,返回新数组;元素类型透传,便于调用方保持 parts 的静态类型。
  */
-export function terminalizePendingToolParts<P>(parts: readonly P[], errorText: string): P[] {
+export function terminatePendingToolParts<P>(parts: readonly P[], errorText: string): P[] {
   return parts.map((part) => {
     const p = part as { type?: string; state?: string; output?: unknown };
     const isToolPart = typeof p.type === "string" && (p.type.startsWith("tool-") || p.type === "dynamic-tool");

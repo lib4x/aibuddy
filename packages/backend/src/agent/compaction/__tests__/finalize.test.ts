@@ -6,8 +6,9 @@
 import type { LanguageModelUsage } from "ai";
 import { describe, expect, it } from "vitest";
 
+import type { SnapshotRepository } from "../../../repositories/compaction-repository";
 import { finalizeTurnCompaction } from "../finalize";
-import { ANCHOR_KEY, type SnapshotEntry, type SnapshotRepository } from "../snapshot-store";
+import { ANCHOR_KEY, type SnapshotEntry } from "../snapshot-store";
 import type { CompactionDeps } from "../types";
 
 const usage = (inputTokens: number, outputTokens: number): LanguageModelUsage =>

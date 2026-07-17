@@ -1,23 +1,14 @@
-import { Icon } from "@iconify/react";
 import { Row } from "@tanstack/react-table";
 import { useTranslation } from "react-i18next";
 
 import { formatProviderName } from "@zapvol/common";
 
+import { ProviderIcon } from "@/components/provider-icon";
 import { Badge } from "@/components/ui/badge";
 import { Switch } from "@/components/ui/switch";
 import { useAdminUpdateModel } from "@/hooks/queries/use-admin";
 
 import type { AdminModel } from "./model-types";
-
-const PROVIDER_ICONS: Record<string, string> = {
-  openai: "simple-icons:openai",
-  anthropic: "simple-icons:anthropic",
-  google: "simple-icons:google",
-  meta: "simple-icons:meta",
-  mistral: "ri:sparkling-2-fill",
-  deepseek: "ri:sparkling-2-fill",
-};
 
 const TIER_COLORS: Record<string, string> = {
   lite: "bg-green-100 text-green-800 dark:bg-green-900/40 dark:text-green-300",
@@ -27,13 +18,10 @@ const TIER_COLORS: Record<string, string> = {
 
 export function NameCell({ row }: { row: Row<AdminModel> }) {
   const model = row.original;
-  const providerIcon = PROVIDER_ICONS[model.provider] ?? "mdi:cube-outline";
 
   return (
     <div className="flex items-center gap-3">
-      <div className="bg-muted flex size-9 shrink-0 items-center justify-center rounded-lg">
-        <Icon icon={providerIcon} className="size-4.5" />
-      </div>
+      <ProviderIcon provider={model.provider} size="default" />
       <div className="min-w-0">
         <p className="truncate text-sm font-medium">{model.name}</p>
         <p className="text-muted-foreground truncate text-xs">{model.slug}</p>

@@ -45,7 +45,7 @@ export function CalendarSidebar({
   };
 
   return (
-    <aside className="bg-sidebar text-sidebar-foreground flex h-full w-72 shrink-0 flex-col overflow-hidden">
+    <aside className="bg-muted/30 border-border/60 flex h-full w-72 shrink-0 flex-col overflow-hidden border-r">
       <div className="flex h-14 shrink-0 items-center px-4">
         <span className="text-sm font-semibold">{t("title")}</span>
       </div>
@@ -53,10 +53,10 @@ export function CalendarSidebar({
       <div className="flex-1 space-y-2 overflow-y-auto pb-3">
         <MiniMonthPicker selected={selected} onSelect={handleSelect} />
 
-        <div className="border-sidebar-border/60 mx-3 my-2 border-t" />
+        <div className="border-border/60 mx-3 my-2 border-t" />
 
         <div className="px-2">
-          <div className="text-sidebar-foreground mb-1.5 px-2.5 text-sm font-semibold">{t("sidebar.myCalendars")}</div>
+          <div className="mb-1.5 px-2.5 text-sm font-semibold">{t("sidebar.myCalendars")}</div>
 
           <SourceToggle
             checked={userEventsVisible}
@@ -99,7 +99,7 @@ function SourceToggle({
     <button
       type="button"
       onClick={() => onChange(!checked)}
-      className="hover:bg-sidebar-accent flex w-full items-center gap-3 rounded-md px-2.5 py-2 text-sm transition-colors"
+      className="hover:bg-muted flex w-full items-center gap-3 rounded-md px-2.5 py-2 text-sm transition-colors"
     >
       <span
         className={cn(

@@ -9,9 +9,9 @@
 
 import { tool, zodSchema, type ToolSet } from "ai";
 
-import { recallMemorySchema, saveMemorySchema } from "@zapvol/common";
+import { recallMemorySchema, saveMemorySchema, type MemoryFile } from "@zapvol/common";
 
-import { MEMORY_TOOL_INSTRUCTIONS } from "../memory";
+import { findRelevantMemories, MEMORY_TOOL_INSTRUCTIONS } from "../memory";
 import { compacted } from "./tool-compact-helpers";
 import type { ServerToolConfig, ToolBuildDeps } from "./types";
 
@@ -26,6 +26,7 @@ export const memoryServerConfig: ServerToolConfig = {
   createTools: async (deps: ToolBuildDeps): Promise<ToolSet> => {
     const memoryService = deps.memoryService;
     if (!memoryService) return {};
+    const createSideModel = deps.createSideModel;
 
     const saveMemory = tool({
       description: [
@@ -53,24 +54,23 @@ export const memoryServerConfig: ServerToolConfig = {
       ].join(" "),
       inputSchema: zodSchema(recallMemorySchema),
       execute: async (input) => {
-        const headers = await memoryService.scanMemories();
-        const query = input.query.toLowerCase();
+        // Preferred: an LLM selects the relevant memories by MEANING over the manifest (semantic,
+        // not lexical). Fallback (isolated paths without a side model): keyword substring match.
+        let files: MemoryFile[];
+        if (createSideModel) {
+          files = await findRelevantMemories({ query: input.query, memoryService, createModel: createSideModel });
+        } else {
+          const headers = await memoryService.scanMemories();
+          const q = input.query.toLowerCase();
+          const matched = headers
+            .filter((h) => h.description.toLowerCase().includes(q) || h.name.toLowerCase().includes(q))
+            .slice(0, 5);
+          files = (await Promise.all(matched.map((h) => memoryService.readMemory(h.filename)))).filter(
+            (m): m is MemoryFile => m !== null,
+          );
+        }
 
-        // Phase 2: keyword matching on name + description
-        // Phase 4 will upgrade to LLM sideQuery selection
-        const matched = headers
-          .filter((h) => h.description.toLowerCase().includes(query) || h.name.toLowerCase().includes(query))
-          .slice(0, 5);
-
-        const memories = (
-          await Promise.all(
-            matched.map(async (h) => {
-              const file = await memoryService.readMemory(h.filename);
-              return file ? { filename: h.filename, description: h.description, content: file.content } : null;
-            }),
-          )
-        ).filter((m): m is NonNullable<typeof m> => m !== null);
-
+        const memories = files.map((f) => ({ filename: f.filename, description: f.description, content: f.content }));
         return {
           memories,
           message: memories.length > 0 ? `Found ${memories.length} relevant memories.` : "No relevant memories found.",
@@ -81,6 +81,9 @@ export const memoryServerConfig: ServerToolConfig = {
     return { save_memory: saveMemory, recall_memory: recallMemory };
   },
 
+  // Model-context reduction only — a later turn doesn't need the recalled bodies re-fed, just the
+  // count. This is independent of the client projection: the client receives the raw output (full
+  // `memories`) so the chat card can show WHICH memories were surfaced (no `toClientOutput` reducer).
   compact: ({ output }) => {
     const o = output as Record<string, unknown>;
     if ("memories" in o) {
@@ -88,14 +91,5 @@ export const memoryServerConfig: ServerToolConfig = {
       return compacted({ output: { memoryCount: memories.length, message: o.message } });
     }
     return compacted({ output: { saved: o.saved, message: o.message } });
-  },
-
-  toClientOutput: (output) => {
-    const o = output as Record<string, unknown>;
-    if ("memories" in o) {
-      const memories = o.memories as unknown[];
-      return { memoryCount: memories.length, message: o.message };
-    }
-    return output;
   },
 };

@@ -1,19 +1,21 @@
-# Zapvol
+# 🦅 Miraptor
 
-> **Zapvol** (`/ˈzæp.vɒl/`) — **an agent that perceives, judges, and acts on its own — at lightning speed.**
+> **Perceive. Decide. Done.**
+
+Miraptor is a ready-to-use AI agent that takes on your tasks and sees them through — perceiving what needs to happen,
+deciding how to do it, and acting with precision. No setup, no wiring, no babysitting. Just tell Miraptor what you need.
+Like a raptor locking onto its target, it figures out the steps and gets it done.
 
 Open-source, production-ready AI agent full-stack platform. One codebase ships to Web, Desktop, and a Chrome extension
 that drives the user's already-logged-in browser.
 
-## The name: Zap × Vol — velocity × autonomy
+## The name: Mira × Raptor — wonder × the hunter
 
-The name encodes two axes. Both are load-bearing — drop either and the thesis collapses.
+The name joins two words at their shared "ra":
 
-- **Zap** — lightning velocity, constant across every layer. Everything below happens at speeds humans can't match.
-- **Vol** — three-stage autonomy progression, from present capability to north-star direction:
-  - **Volume** — handle large-scale, long-context, multi-step tasks (the capability foundation)
-  - **Volatile** — adapt across surfaces, sandboxes, and runtime-discovered tools (the runtime character)
-  - **Voluntary** — perceive, judge, and act on the user's behalf (the north-star)
+- **mira** — wonder; a remarkably capable agent that does what once felt out of reach.
+- **raptor** — the sharp-eyed hunter; locks onto the target, then perceives, decides, and acts with a predator's
+  precision — ready the moment you are.
 
 |                  |                                            |
 | ---------------- | ------------------------------------------ |

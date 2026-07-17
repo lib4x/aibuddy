@@ -6,7 +6,7 @@ import type { DesktopDatabase } from "../db";
 import { taskCompactionSnapshot } from "../db/schemas";
 
 /**
- * SQLite implementation of the v3 `SnapshotRepository` — mirror of the PG store. `entry` is a
+ * SQLite implementation of `SnapshotRepository` — mirror of the PG store. `entry` is a
  * JSON-encoded SnapshotEntry (part | summary); `list` parses it back on each turn's `load()`, `put`
  * upserts by (task_id, key) so a part's monotonic escalation (shrink → drop) overwrites its form.
  */

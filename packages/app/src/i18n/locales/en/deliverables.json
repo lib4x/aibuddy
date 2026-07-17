@@ -1,0 +1,72 @@
+{
+  "sidebar": {
+    "title": "Deliverables",
+    "allFiles": "All Files",
+    "tasks": "Tasks",
+    "usageOf": "of",
+    "upgrade": "Upgrade"
+  },
+  "page": {
+    "breadcrumbStorage": "Deliverables",
+    "countSummary": "{{files}} files · {{deliveries}} deliveries",
+    "viewTask": "By task",
+    "viewType": "By type",
+    "viewList": "List",
+    "allTasks": "All tasks",
+    "sortRecent": "Recent",
+    "sortName": "Name",
+    "sortSize": "Size",
+    "gridView": "Grid view",
+    "listView": "List view",
+    "all": "All",
+    "inputs": "Inputs",
+    "outputs": "Outputs",
+    "filterPlaceholder": "Filter files...",
+    "noFilesFound": "No files found."
+  },
+  "kpi": {
+    "deliveries": "Deliveries",
+    "files": "Files",
+    "size": "Total size",
+    "lastDelivery": "Last delivery",
+    "none": "—"
+  },
+  "group": {
+    "meta": "{{count}} files · {{size}}",
+    "untitledHost": "Untitled"
+  },
+  "sheet": {
+    "title": "Preview",
+    "prev": "Previous file",
+    "next": "Next file",
+    "download": "Download",
+    "downloadFailed": "Download failed",
+    "close": "Close"
+  },
+  "relativeTime": {
+    "justNow": "just now",
+    "minutesAgo": "{{count}}m ago",
+    "hoursAgo": "{{count}}h ago",
+    "daysAgo": "{{count}}d ago"
+  },
+  "fileList": {
+    "name": "Name",
+    "size": "Size",
+    "modified": "Modified",
+    "source": "Source"
+  },
+  "preview": {
+    "type": "Type",
+    "size": "Size",
+    "modified": "Modified",
+    "mime": "MIME",
+    "task": "Task",
+    "category": "Category",
+    "input": "Input",
+    "output": "Output",
+    "download": "Download",
+    "fileInfo": "File Info",
+    "details": "Details",
+    "source": "Source"
+  }
+}

@@ -55,7 +55,7 @@ export function MessageHeader() {
       onClick={() => setShowProfile(true)}
       className="flex min-w-0 cursor-pointer items-center gap-3 text-start outline-none"
     >
-      <AgentAvatar size="sm" shape="circle" name={displayName} avatar={primaryAgent?.avatar} />
+      <AgentAvatar size="sm" shape="square" name={displayName} avatar={primaryAgent?.avatar} />
       <div className="min-w-0">
         <p className="text-foreground truncate text-sm font-semibold">{displayName}</p>
         <div className="flex items-center gap-1.5">
@@ -82,7 +82,7 @@ export function MessageHeader() {
       >
         <AvatarGroup className="-space-x-1.5">
           {previewMembers.map((m) => (
-            <AgentAvatar key={`${m.type}-${m.id}`} size="sm" shape="circle" name={m.name} avatar={m.avatar} />
+            <AgentAvatar key={`${m.type}-${m.id}`} size="sm" shape="square" name={m.name} avatar={m.avatar} />
           ))}
         </AvatarGroup>
         <span className="text-foreground/80 text-xs font-medium tabular-nums">{memberCount}</span>

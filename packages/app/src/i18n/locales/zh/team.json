@@ -40,13 +40,19 @@
   "leadPlanning": "Lead 正在规划工作",
   "agentTypeLabel": "agentType: {{type}}",
   "taskLabel": "任务：",
-  "dependsOnLabel": "依赖 {{names}}",
+  "waitingLabel": "等待",
+  "progressDone": "{{done}}/{{total}} 完成",
+  "waveStart": "立即开始",
+  "waveAfter": "{{names}} 就绪后",
+  "statusCompleted": "已完成",
+  "statusAborted": "已中止",
   "memberStatus": {
     "spawning": "启动中",
     "idle": "空闲",
     "working": "进行中",
     "done": "完成",
-    "failed": "失败"
+    "failed": "失败",
+    "blocked": "阻塞"
   },
   "relativeTime": {
     "justNow": "刚刚",

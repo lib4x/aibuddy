@@ -58,9 +58,12 @@ export type {
   CardPositionUpdate,
 } from "./repositories/kanban-repository";
 export type { TaskBudgetRepository, TaskBudgetWrite } from "./repositories/task-budget-repository";
-export type { ToolCompactionRepository, StoredToolCompaction } from "./repositories/tool-compaction-repository";
 export type {
+  ToolCompactionRepository,
+  StoredToolCompaction,
   SnapshotRepository,
+} from "./repositories/compaction-repository";
+export type {
   SnapshotEntry,
   PartSnapshot,
   SummarySnapshot,
@@ -83,6 +86,7 @@ export type {
 export { streamCompactionEval } from "./agent/compaction/evaluate";
 export type { CompactionEvalInput } from "./agent/compaction/evaluate";
 export type { PreferenceRepository } from "./repositories/preference-repository";
+export type { DeliveryRepository } from "./repositories/delivery-repository";
 
 // ── Infrastructure interfaces ──
 
@@ -155,6 +159,12 @@ export type {
 // ── Services ──
 
 export { createTaskService, type TaskService } from "./services/task-service";
+export {
+  createDeliveryService,
+  type DeliveryService,
+  type RecordDeliveryInput,
+  type RecordDeliveryArtifactInput,
+} from "./services/delivery-service";
 export { createKanbanService, type KanbanService } from "./services/kanban-service";
 export {
   createBoardHooksRegistry,

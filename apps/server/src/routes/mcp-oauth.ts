@@ -100,7 +100,7 @@ app.get("/authorize", async (c) => {
     userId: user.id,
     mcpServerId,
     provider,
-    returnUrl: "/toolkit/mcp",
+    returnUrl: "/settings/mcp",
     ts: Date.now(),
   });
 
@@ -136,19 +136,19 @@ app.get("/callback", async (c) => {
   // Handle OAuth provider errors (e.g. user denied access)
   if (error) {
     log.warn("mcp-oauth.provider_error", { error, description: c.req.query("error_description") });
-    return c.redirect("/toolkit/mcp?oauth_error=denied", 302);
+    return c.redirect("/settings/mcp?oauth_error=denied", 302);
   }
 
   if (!code || !stateParam) {
     log.warn("mcp-oauth.callback_missing_params");
-    return c.redirect("/toolkit/mcp?oauth_error=invalid_request", 302);
+    return c.redirect("/settings/mcp?oauth_error=invalid_request", 302);
   }
 
   // Verify and decode state
   const state = verifyState(stateParam);
   if (!state) {
     log.warn("mcp-oauth.invalid_state_signature");
-    return c.redirect("/toolkit/mcp?oauth_error=invalid_state", 302);
+    return c.redirect("/settings/mcp?oauth_error=invalid_state", 302);
   }
 
   const { userId, mcpServerId, provider, returnUrl } = state as {
@@ -162,14 +162,14 @@ app.get("/callback", async (c) => {
   const ts = state.ts as number;
   if (Date.now() - ts > 10 * 60 * 1000) {
     log.warn("mcp-oauth.expired_state", { userId, provider });
-    return c.redirect(`${returnUrl || "/toolkit/mcp"}?oauth_error=expired`, 302);
+    return c.redirect(`${returnUrl || "/settings/mcp"}?oauth_error=expired`, 302);
   }
 
   // Get OAuth config
   const oauthConfig = getMcpOAuthConfig(provider);
   if (!oauthConfig) {
     log.error("mcp-oauth.provider_missing_on_callback", { provider });
-    return c.redirect(`${returnUrl || "/toolkit/mcp"}?oauth_error=config_error`, 302);
+    return c.redirect(`${returnUrl || "/settings/mcp"}?oauth_error=config_error`, 302);
   }
 
   const baseUrl = process.env.OAUTH_REDIRECT_BASE_URL || process.env.PUBLIC_URL || "http://localhost:8000";
@@ -199,7 +199,7 @@ app.get("/callback", async (c) => {
         status: tokenResponse.status,
         body: errorBody,
       });
-      return c.redirect(`${returnUrl || "/toolkit/mcp"}?oauth_error=token_exchange_failed`, 302);
+      return c.redirect(`${returnUrl || "/settings/mcp"}?oauth_error=token_exchange_failed`, 302);
     }
 
     const tokens = (await tokenResponse.json()) as Record<string, unknown>;
@@ -216,13 +216,13 @@ app.get("/callback", async (c) => {
 
     log.info("mcp-oauth.tokens_saved", { userId, provider, mcpServerId });
 
-    return c.redirect(`${returnUrl || "/toolkit/mcp"}?oauth_success=true`, 302);
+    return c.redirect(`${returnUrl || "/settings/mcp"}?oauth_success=true`, 302);
   } catch (err) {
     log.error("mcp-oauth.token_exchange_error", {
       provider,
       error: err instanceof Error ? err.message : String(err),
     });
-    return c.redirect(`${returnUrl || "/toolkit/mcp"}?oauth_error=exchange_error`, 302);
+    return c.redirect(`${returnUrl || "/settings/mcp"}?oauth_error=exchange_error`, 302);
   }
 });
 

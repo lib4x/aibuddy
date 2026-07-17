@@ -7,6 +7,7 @@ import {
   deleteMcpCredentialSchema,
   installMcpServerSchema,
   saveMcpCredentialSchema,
+  setMcpServerEnabledSchema,
   updateMcpServerSchema,
 } from "@zapvol/common";
 import { AppError } from "@zapvol/backend";
@@ -80,8 +81,8 @@ app.put(
 // DELETE /api/mcp-servers/credentials
 app.delete(
   "/credentials",
-  h({ auth: true, body: deleteMcpCredentialSchema }, async ({ user, body }) => {
-    await mcpService.deleteCredential(user.id, body.mcpServerId);
+  h({ auth: true, query: deleteMcpCredentialSchema }, async ({ user, query }) => {
+    await mcpService.deleteCredential(user.id, query.mcpServerId);
     return null;
   }),
 );
@@ -101,6 +102,14 @@ app.patch(
   "/:id",
   h({ auth: true, body: updateMcpServerSchema }, async ({ user, params, body }) => {
     return mcpService.updateServer(user.id, params.id, body);
+  }),
+);
+
+// PATCH /api/mcp-servers/:id/enabled — toggle per-user enabled state (non-destructive)
+app.patch(
+  "/:id/enabled",
+  h({ auth: true, body: setMcpServerEnabledSchema }, async ({ user, params, body }) => {
+    return mcpService.setServerEnabled(user.id, params.id, body.enabled);
   }),
 );
 

@@ -1,9 +1,11 @@
 import { useTranslation } from "react-i18next";
 
+import { MiraptorWordmark } from "@/components/miraptor-wordmark";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Separator } from "@/components/ui/separator";
+import { ZapvolLogo } from "@/components/zapvol-logo";
 import githubLogo from "@/assets/logos/github.svg";
 import googleLogo from "@/assets/logos/google.svg";
 import { useRouter } from "@/context/router-context";
@@ -50,9 +52,17 @@ export function LoginPage() {
   return (
     <div className="flex min-h-svh items-center justify-center p-6">
       <div className="w-full max-w-sm space-y-6">
+        {/* Brand lockup — logo + wordmark + tagline. */}
+        <div className="space-y-1.5 text-center">
+          <div className="flex items-center justify-center gap-2">
+            <ZapvolLogo className="h-7 w-auto" />
+            <MiraptorWordmark className="text-2xl" />
+          </div>
+          <p className="text-muted-foreground text-sm">{t("brand.tagline")}</p>
+        </div>
         <div className="space-y-2 text-center">
-          <h1 className="text-2xl font-semibold tracking-tight">{t("loginHeadline", "Log in to Zapvol")}</h1>
-          <p className="text-muted-foreground text-sm">{t("loginDescription", "Enter your credentials to continue")}</p>
+          <h1 className="text-2xl font-semibold tracking-tight">{t("loginHeadline", "Welcome back")}</h1>
+          <p className="text-muted-foreground text-sm">{t("loginDescription", "Enter your credentials to sign in")}</p>
         </div>
 
         {/* OAuth */}

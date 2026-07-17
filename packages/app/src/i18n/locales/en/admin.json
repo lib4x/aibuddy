@@ -9,7 +9,6 @@
     "tiers": "Tiers",
     "schedules": "Schedules",
     "tasks": "Tasks",
-    "projects": "Projects",
     "tableUsers": "Table Users",
     "tableCourses": "Table Courses",
     "reports": "Reports"
@@ -142,7 +141,8 @@
       "awaiting_input": "Awaiting input",
       "completed": "Completed",
       "failed": "Failed",
-      "aborted": "Aborted"
+      "aborted": "Aborted",
+      "interrupted": "Interrupted"
     },
     "col": {
       "title": "Title",
@@ -222,7 +222,21 @@
         "overview": "Overview",
         "steps": "Steps",
         "subagents": "Subagents",
-        "context": "Context compaction"
+        "context": "Context compaction",
+        "instructions": "System prompt",
+        "tools": "Tools"
+      },
+      "loadout": {
+        "toolsCount": "{{n}} available to the model · ≈{{tokens}} tokens",
+        "toolsEmpty": "No tools in this run.",
+        "tokens": "≈{{n}} tokens",
+        "instructionsEmpty": "No system prompt recorded.",
+        "copy": "Copy",
+        "copied": "Copied",
+        "description": "Description",
+        "noDescription": "No description.",
+        "schema": "Input schema",
+        "noSchema": "No input schema."
       },
       "tiles": {
         "total": "Total",
@@ -659,9 +673,5 @@
     "dailyTrend": "Daily Trend (7d)",
     "topUsers": "Top Users by Token Usage",
     "agentUsage": "Agent Usage"
-  },
-  "projects": {
-    "title": "Projects",
-    "comingSoon": "Projects management (coming soon)"
   }
 }

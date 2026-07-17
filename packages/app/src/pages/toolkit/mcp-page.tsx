@@ -1,6 +1,7 @@
 import { useState, useTransition } from "react";
 import { AlertCircle, Loader2, Plus, RefreshCw, Server, Settings, Trash2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import { toast } from "sonner";
 
 import type { McpServer } from "@zapvol/common";
 
@@ -23,6 +24,7 @@ import {
   useInstallMcpServer,
   useMcpServerList,
   useRemoveMcpServer,
+  useSetMcpServerEnabled,
   useUpdateMcpServer,
 } from "@/hooks/queries/use-mcp";
 
@@ -39,35 +41,49 @@ function CustomServerRow({
   server,
   onEdit,
   onDelete,
+  onOpen,
+  onToggleEnabled,
   deleting,
 }: {
   server: McpServer;
   onEdit: () => void;
   onDelete: () => void;
+  onOpen?: () => void;
+  onToggleEnabled: (enabled: boolean) => void;
   deleting: boolean;
 }) {
   const { t } = useTranslation("toolkit");
   const [confirmDelete, setConfirmDelete] = useState(false);
 
+  const meta = (
+    <div className="flex items-center gap-3.5">
+      <div className="bg-muted flex size-10 items-center justify-center rounded-xl">
+        <Server className="text-muted-foreground size-5" />
+      </div>
+      <div className="text-left">
+        <p className="text-sm font-semibold">{server.displayName}</p>
+        <p className="text-muted-foreground mt-0.5 text-xs">
+          {server.transportType === "stdio"
+            ? t("mcp.stdio")
+            : server.transportType === "http"
+              ? t("mcp.http")
+              : t("mcp.sse")}
+          {server.projectId && ` · ${t("mcp.projectScope")}`}
+        </p>
+      </div>
+    </div>
+  );
+
   return (
     <>
       <div className="flex items-center justify-between py-4">
-        <div className="flex items-center gap-3.5">
-          <div className="bg-muted flex size-10 items-center justify-center rounded-xl">
-            <Server className="text-muted-foreground size-5" />
-          </div>
-          <div>
-            <p className="text-sm font-semibold">{server.displayName}</p>
-            <p className="text-muted-foreground mt-0.5 text-xs">
-              {server.transportType === "stdio"
-                ? t("mcp.stdio")
-                : server.transportType === "http"
-                  ? t("mcp.http")
-                  : t("mcp.sse")}
-              {server.projectId && ` · ${t("mcp.projectScope")}`}
-            </p>
-          </div>
-        </div>
+        {onOpen ? (
+          <button type="button" onClick={onOpen} className="min-w-0 rounded-md transition-opacity hover:opacity-80">
+            {meta}
+          </button>
+        ) : (
+          meta
+        )}
         <div className="flex items-center gap-2">
           <Button
             variant="ghost"
@@ -78,7 +94,7 @@ function CustomServerRow({
           >
             <Settings className="size-4" />
           </Button>
-          <Switch checked disabled />
+          <Switch checked={server.enabled} onCheckedChange={onToggleEnabled} />
           <Button
             variant="ghost"
             size="icon"
@@ -124,30 +140,49 @@ function CustomServerRow({
 // ============================================================================
 
 export function McpPage() {
-  const { t } = useTranslation("toolkit");
-  const { activeServerId } = useToolkitStore();
+  const { t: ts } = useTranslation("settings");
+  const { activeServerId, setActiveServerId } = useToolkitStore();
+  const { data } = useMcpServerList();
+
+  const activeServer = activeServerId
+    ? [...(data?.user ?? []), ...(data?.system ?? [])].find((s) => s.id === activeServerId)
+    : null;
 
   return (
     <div className="flex flex-1 flex-col overflow-hidden">
       <NavPanelHeader
         left={
           <PageBreadcrumb
-            items={[{ label: t("mcp.breadcrumbToolkit"), href: "/toolkit/skills" }, { label: t("mcp.title") }]}
+            items={[
+              { label: ts("sidebar.title", "Settings"), href: "/settings" },
+              // When drilled into a server, "MCP" becomes the way back to the list.
+              activeServer
+                ? { label: ts("sidebar.mcp"), onClick: () => setActiveServerId(null) }
+                : { label: ts("sidebar.mcp") },
+              ...(activeServer ? [{ label: activeServer.displayName || activeServer.name }] : []),
+            ]}
           />
         }
       />
       <div className="min-h-0 flex-1">
-        {activeServerId ? <McpServerDetail serverId={activeServerId} /> : <McpPanel />}
+        {activeServerId ? <McpServerDetail serverId={activeServerId} /> : <McpPanel onOpenServer={setActiveServerId} />}
       </div>
     </div>
   );
 }
 
-export function McpPanel({ mode = "user" }: { mode?: "admin" | "user" }) {
+export function McpPanel({
+  mode = "user",
+  onOpenServer,
+}: {
+  mode?: "admin" | "user";
+  onOpenServer?: (id: string) => void;
+}) {
   const { t } = useTranslation("toolkit");
   const { data, isLoading, error, refetch } = useMcpServerList();
   const createServer = useAddMcpServer();
   const updateServer = useUpdateMcpServer();
+  const setServerEnabled = useSetMcpServerEnabled();
   const deleteServer = useRemoveMcpServer();
   const installServer = useInstallMcpServer();
   const deleteCredential = useDeleteMcpCredential();
@@ -161,14 +196,38 @@ export function McpPanel({ mode = "user" }: { mode?: "admin" | "user" }) {
   const showAddForm = () => startTransition(() => setFormState("add"));
   const showEditForm = (server: McpServer) => startTransition(() => setFormState(server));
 
-  const handleInstall = (serverId: string, credentials: Record<string, string>) => {
-    setInstallingId(serverId);
-    installServer.mutate({ mcpServerId: serverId, credentials }, { onSettled: () => setInstallingId(null) });
+  const notifyError = (error: Error) => toast.error(error.message || t("mcp.toast.failed"));
+
+  const handleInstall = (server: McpServer, credentials: Record<string, string>) => {
+    setInstallingId(server.id);
+    installServer.mutate(
+      { mcpServerId: server.id, credentials },
+      {
+        onSuccess: () => toast.success(t("mcp.toast.installed", { name: server.displayName })),
+        onError: notifyError,
+        onSettled: () => setInstallingId(null),
+      },
+    );
   };
 
-  const handleUninstall = (serverId: string) => {
-    setUninstallingId(serverId);
-    deleteCredential.mutate(serverId, { onSettled: () => setUninstallingId(null) });
+  const handleUninstall = (server: McpServer) => {
+    setUninstallingId(server.id);
+    deleteCredential.mutate(server.id, {
+      onSuccess: () => toast.success(t("mcp.toast.uninstalled", { name: server.displayName })),
+      onError: notifyError,
+      onSettled: () => setUninstallingId(null),
+    });
+  };
+
+  const handleToggleEnabled = (server: McpServer, enabled: boolean) => {
+    setServerEnabled.mutate(
+      { id: server.id, enabled },
+      {
+        onSuccess: () =>
+          toast.success(t(enabled ? "mcp.toast.enabled" : "mcp.toast.disabled", { name: server.displayName })),
+        onError: notifyError,
+      },
+    );
   };
 
   // Form view
@@ -176,14 +235,30 @@ export function McpPanel({ mode = "user" }: { mode?: "admin" | "user" }) {
     const editingServer = formState === "add" ? undefined : formState;
     return (
       <ScrollArea className="h-full w-full">
-        <div className="px-8 py-10">
-          <div className="mx-auto w-full max-w-4xl">
+        <div className="p-6">
+          <div className="mx-auto max-w-3xl">
             <McpAddServerForm
               editingServer={editingServer}
               readOnly={editingServer?.scope === "system"}
               onBack={() => setFormState(null)}
-              onSave={(d) => createServer.mutate(d, { onSuccess: () => setFormState(null) })}
-              onUpdate={(d) => updateServer.mutate(d, { onSuccess: () => setFormState(null) })}
+              onSave={(d) =>
+                createServer.mutate(d, {
+                  onSuccess: () => {
+                    toast.success(t("mcp.toast.added", { name: d.displayName }));
+                    setFormState(null);
+                  },
+                  onError: notifyError,
+                })
+              }
+              onUpdate={(d) =>
+                updateServer.mutate(d, {
+                  onSuccess: () => {
+                    toast.success(t("mcp.toast.updated", { name: editingServer?.displayName ?? d.displayName }));
+                    setFormState(null);
+                  },
+                  onError: notifyError,
+                })
+              }
               saving={createServer.isPending || updateServer.isPending}
             />
           </div>
@@ -199,9 +274,9 @@ export function McpPanel({ mode = "user" }: { mode?: "admin" | "user" }) {
 
   return (
     <ScrollArea className="h-full w-full">
-      <div className="px-8 py-10">
-        <div className="mx-auto w-full max-w-3xl">
-          <div className="mt-2 flex items-center justify-between">
+      <div className="p-6">
+        <div className="mx-auto max-w-3xl">
+          <div className="flex items-center justify-between">
             <p className="text-muted-foreground text-sm">
               {t("mcp.description")}{" "}
               <a
@@ -219,7 +294,7 @@ export function McpPanel({ mode = "user" }: { mode?: "admin" | "user" }) {
             </Button>
           </div>
 
-          <div className="mt-10">
+          <div className="mt-6">
             {isLoading ? (
               <div className="flex h-40 items-center justify-center">
                 <Loader2 className="text-muted-foreground size-6 animate-spin" />
@@ -249,7 +324,14 @@ export function McpPanel({ mode = "user" }: { mode?: "admin" | "user" }) {
                             key={s.id}
                             server={s}
                             onEdit={() => showEditForm(s)}
-                            onDelete={() => deleteServer.mutate(s.id)}
+                            onDelete={() =>
+                              deleteServer.mutate(s.id, {
+                                onSuccess: () => toast.success(t("mcp.toast.removed", { name: s.displayName })),
+                                onError: notifyError,
+                              })
+                            }
+                            onOpen={onOpenServer ? () => onOpenServer(s.id) : undefined}
+                            onToggleEnabled={(enabled) => handleToggleEnabled(s, enabled)}
                             deleting={deleteServer.isPending}
                           />
                         ))}
@@ -280,9 +362,11 @@ export function McpPanel({ mode = "user" }: { mode?: "admin" | "user" }) {
                           <McpServerRow
                             key={s.id}
                             server={s}
-                            onInstall={(credentials) => handleInstall(s.id, credentials)}
-                            onUninstall={() => handleUninstall(s.id)}
+                            onInstall={(credentials) => handleInstall(s, credentials)}
+                            onUninstall={() => handleUninstall(s)}
+                            onToggle={(enabled) => handleToggleEnabled(s, enabled)}
                             onEdit={s.installed ? () => showEditForm(s) : undefined}
+                            onOpen={onOpenServer && s.installed ? () => onOpenServer(s.id) : undefined}
                             installing={installingId === s.id}
                             uninstalling={uninstallingId === s.id}
                           />

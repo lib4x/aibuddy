@@ -1,6 +1,6 @@
 import { Icon } from "@iconify/react";
 import type { Editor } from "@tiptap/react";
-import { Box, Brain, Cable, CheckCheck, ListChecks, Settings, Target } from "lucide-react";
+import { Box, Cable, CheckCheck, Settings, Target } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import { cn } from "@/lib/utils";
@@ -22,7 +22,7 @@ import { Switch } from "@/components/ui/switch";
 import { useRouter } from "@/context/router-context";
 import { useMcpServerList } from "@/hooks/queries/use-mcp";
 import { useAvailableSkills } from "@/hooks/queries/use-skill";
-import { useEnabledMcpServerIds, useTaskUIActions, useThinkingEnabled } from "@/stores/task-ui-store";
+import { useEnabledMcpServerIds, useTaskUIActions } from "@/stores/task-ui-store";
 
 import { getActiveSkillNames, toggleSkill } from "./editor/skill-commands";
 
@@ -80,7 +80,7 @@ function McpSubmenu() {
         )}
 
         <DropdownMenuSeparator />
-        <DropdownMenuItem onClick={() => navigate("/toolkit/mcp")}>
+        <DropdownMenuItem onClick={() => navigate("/settings/mcp")}>
           <Settings className="size-4" />
           {t("addMenu.manageMcp")}
         </DropdownMenuItem>
@@ -168,8 +168,6 @@ export function AgentInputAddMenu({
   attachmentLabel: string;
 }) {
   const { t } = useTranslation("task");
-  const thinkingEnabled = useThinkingEnabled();
-  const { setThinkingEnabled } = useTaskUIActions();
 
   return (
     <PromptInputActionMenu>
@@ -182,31 +180,10 @@ export function AgentInputAddMenu({
           </>
         )}
 
-        {/* 思考模式 — 已接后端。per-message:composer 写进本轮消息 metadata.reasoning,
-            orchestrator 逐轮读取。onSelect preventDefault 让菜单保持打开以便连续切换。 */}
-        <DropdownMenuItem
-          className="justify-between gap-2"
-          onSelect={(e) => {
-            e.preventDefault();
-            setThinkingEnabled(!thinkingEnabled);
-          }}
-        >
-          <span className="flex items-center gap-2">
-            <Brain className="size-4" />
-            {t("addMenu.thinkingMode")}
-          </span>
-          <Switch checked={thinkingEnabled} className="pointer-events-none scale-90" />
-        </DropdownMenuItem>
+        {/* 思考档位已改为模型属性(admin/BYOK 在模型行上配置),不再有 composer 逐轮开关。 */}
 
-        {/* Capability toggles — placeholders; backend not wired yet. Disabled so
+        {/* Capability toggle — placeholder; backend not wired yet. Disabled so
             the surface matches the reference without faking behavior. */}
-        <DropdownMenuItem disabled className="justify-between gap-2" title={t("addMenu.comingSoon")}>
-          <span className="flex items-center gap-2">
-            <ListChecks className="size-4" />
-            {t("addMenu.planMode")}
-          </span>
-          <Switch disabled className="scale-90" />
-        </DropdownMenuItem>
         <DropdownMenuItem disabled className="justify-between gap-2" title={t("addMenu.comingSoon")}>
           <span className="flex items-center gap-2">
             <Target className="size-4" />

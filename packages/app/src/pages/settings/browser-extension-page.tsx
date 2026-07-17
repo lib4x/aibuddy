@@ -29,46 +29,48 @@ export function BrowserExtensionPage() {
         }
       />
       <ScrollAreaShadow className="flex-1">
-        <div className="mx-auto max-w-3xl p-6">
-          <header className="mb-6">
-            <h1 className="text-xl font-semibold">{t("browserExtension.title", "Browser Extension")}</h1>
-            <p className="text-muted-foreground mt-1 text-sm">
-              {t(
-                "browserExtension.description",
-                "Pair the Zapvol Browser Extension so the agent can act inside your already-logged-in browser, under a per-domain, time-scoped session.",
-              )}
-            </p>
-          </header>
+        <div className="p-6">
+          <div className="mx-auto max-w-3xl">
+            <header className="mb-6">
+              <h1 className="text-xl font-semibold">{t("browserExtension.title", "Browser Extension")}</h1>
+              <p className="text-muted-foreground mt-1 text-sm">
+                {t(
+                  "browserExtension.description",
+                  "Pair the Zapvol Browser Extension so the agent can act inside your already-logged-in browser, under a per-domain, time-scoped session.",
+                )}
+              </p>
+            </header>
 
-          {error ? (
-            <div className="border-destructive/30 bg-destructive/10 text-destructive rounded border p-3 text-sm">
-              {error instanceof Error ? error.message : String(error)}
-            </div>
-          ) : isLoading || !data ? (
-            <div className="text-muted-foreground text-sm">{t("browserExtension.loading", "Loading…")}</div>
-          ) : (
-            <div className="flex flex-col gap-6">
-              <PairingField
-                label={t("browserExtension.serverUrl", "Server URL")}
-                hint={t(
-                  "browserExtension.serverUrlHint",
-                  "Paste into the extension's Options → Connection → Server URL.",
-                )}
-                value={data.serverUrl}
-              />
-              <Separator />
-              <SecretField
-                label={t("browserExtension.pairingToken", "Pairing token")}
-                hint={t(
-                  "browserExtension.pairingTokenHint",
-                  "Paste into the extension's Options → Connection → Pairing token. Do not share — it grants agent access to your logged-in browser.",
-                )}
-                value={data.token}
-              />
-              <Separator />
-              <InstructionsBlock t={t} />
-            </div>
-          )}
+            {error ? (
+              <div className="border-destructive/30 bg-destructive/10 text-destructive rounded border p-3 text-sm">
+                {error instanceof Error ? error.message : String(error)}
+              </div>
+            ) : isLoading || !data ? (
+              <div className="text-muted-foreground text-sm">{t("browserExtension.loading", "Loading…")}</div>
+            ) : (
+              <div className="flex flex-col gap-6">
+                <PairingField
+                  label={t("browserExtension.serverUrl", "Server URL")}
+                  hint={t(
+                    "browserExtension.serverUrlHint",
+                    "Paste into the extension's Options → Connection → Server URL.",
+                  )}
+                  value={data.serverUrl}
+                />
+                <Separator />
+                <SecretField
+                  label={t("browserExtension.pairingToken", "Pairing token")}
+                  hint={t(
+                    "browserExtension.pairingTokenHint",
+                    "Paste into the extension's Options → Connection → Pairing token. Do not share — it grants agent access to your logged-in browser.",
+                  )}
+                  value={data.token}
+                />
+                <Separator />
+                <InstructionsBlock t={t} />
+              </div>
+            )}
+          </div>
         </div>
       </ScrollAreaShadow>
     </div>

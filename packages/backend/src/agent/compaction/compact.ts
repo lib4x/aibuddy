@@ -150,10 +150,11 @@ export async function compactStep(
   messages: ModelMessage[],
   ctx: CompactContext,
   stepIndex: number,
+  onCompactStart?: () => void,
 ): Promise<{ messages: ModelMessage[]; savedTokens: number; compactedTokens: number | null }> {
   const parts = normalizeHitlParts(toPartMessages(messages));
   // assistantId(turn 不变)+ 本步 stepIndex 合成写入位置戳;隔离路径无 snapshotRepo → 戳进内存 store 后丢弃,无害。
-  const out = await compact(parts, ctx, { assistantId: ctx.assistantId, stepIndex });
+  const out = await compact(parts, ctx, { assistantId: ctx.assistantId, stepIndex }, onCompactStart);
   if (out.overflowed) throw new ContextLengthError(out.tokensAfter, ctx.budget.trigger, ctx.budget.stop);
   return {
     messages: out.modelMessages,
@@ -169,6 +170,7 @@ export async function compact(
   parts: PartMessage[],
   ctx: CompactContext,
   origin?: StepAddress,
+  onCompactStart?: () => void,
 ): Promise<CompactOutcome> {
   const { store, state, shrink, summarize, budget } = ctx;
 
@@ -188,6 +190,10 @@ export async function compact(
       savedTokens: 0,
     };
   }
+
+  // 过了门槛,本步**真的要 reduce**(下面 reduceToBudget 会做 shrink 读 durable / floor summarize LLM 调用这些慢活)。
+  // 在慢活之前同步通知调用方(UI"正在压缩"进度)——只有此处、只有真压缩才触发,replay-only / 未触发不会走到这。
+  onCompactStart?.();
 
   // 把真实目标 `predicted` 传进去当 reduce 的**起点**;
   // 它边削边从起点减去每个 part 的削减量,故 compact 这侧不求整数组和。

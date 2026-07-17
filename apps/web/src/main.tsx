@@ -38,6 +38,7 @@ const clients = {
   skill: api.skill,
   credit: api.credit,
   kanban: api.kanban,
+  deliverables: api.deliverables,
   upload: api.upload,
   admin: api.admin,
 };

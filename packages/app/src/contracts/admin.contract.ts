@@ -1,4 +1,4 @@
-import type { AdminSystemSkill, CompactionEval, SkillDetail, TaskBudgetSnapshot } from "@zapvol/common";
+import type { AdminSystemSkill, CompactionEval, SkillDetail, TaskBudgetSnapshot, TaskLoadout } from "@zapvol/common";
 
 export interface AdminUserItem {
   id: string;
@@ -69,7 +69,7 @@ export interface AdminSchedulesQuery {
   stuck?: boolean;
 }
 
-export type AdminTaskStatus = "running" | "awaiting_input" | "completed" | "failed" | "aborted";
+export type AdminTaskStatus = "running" | "awaiting_input" | "completed" | "failed" | "aborted" | "interrupted";
 
 export interface AdminTaskListItem {
   id: string;
@@ -183,7 +183,7 @@ export interface AdminTaskDetail {
   modelProvider: string | null;
   approvalMode: "ask" | "auto" | "full" | null;
   scheduleId: string | null;
-  lastFinishReason: "completed" | "failed" | "aborted" | null;
+  lastFinishReason: "completed" | "failed" | "aborted" | "interrupted" | null;
   createdAt: number;
   updatedAt: number;
   lastMessageAt: number | null;
@@ -423,6 +423,8 @@ export interface AdminClient {
   getTaskSteps(id: string): Promise<AdminTaskStep[]>;
   /** Lazy — fetched when the Subagents tab opens. */
   getTaskSubagents(id: string): Promise<AdminSubagentRun[]>;
+  /** Lazy — the assembled system prompt + tool set; fetched when the Loadout tab opens. */
+  getTaskLoadout(id: string): Promise<TaskLoadout>;
   /** Lazy — the Context tab's raw-vs-compacted view; `step` time-travels the cutoff. */
   getTaskContext(id: string, step?: number): Promise<AdminTaskContext>;
   forceAbortTask(id: string, reason?: string): Promise<void>;

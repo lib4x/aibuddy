@@ -14,6 +14,8 @@
       "savedAs": "已保存为 {{filename}}",
       "searching": "正在检索…",
       "foundCount": "找到 {{count}} 条记忆",
+      "noneFound": "未找到记忆",
+      "emptyDescription": "没有匹配的记忆。",
       "error": "失败",
       "typeLabel": "类型",
       "type": {

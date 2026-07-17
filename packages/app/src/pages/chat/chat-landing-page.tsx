@@ -183,7 +183,7 @@ export function ChatLandingPage() {
                         </div>
                       ) : (
                         <div className="relative shrink-0">
-                          <AgentAvatar size="lg" shape="circle" name={agent.name} avatar={agent.avatar} />
+                          <AgentAvatar size="lg" shape="square" name={agent.name} avatar={agent.avatar} />
                           <span className="border-card absolute right-0 bottom-0 flex size-3 items-center justify-center rounded-full border-2">
                             <span className="size-1.5 rounded-full bg-emerald-500" />
                           </span>

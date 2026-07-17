@@ -14,8 +14,8 @@
       "description": "在任务执行过程中向用户询问澄清问题"
     },
     "write_todos": {
-      "label": "Todo Planning",
-      "description": "创建并维护结构化的待办事项计划"
+      "label": "Planning",
+      "description": "待办清单或节拍器阶段推进，按任务二选一"
     },
     "planning": {
       "label": "Metronome Planning",
@@ -67,7 +67,7 @@
     },
     "view_tool_call": {
       "label": "View Tool Call",
-      "description": "回取某次工具调用被压缩/丢弃前的原始输入输出"
+      "description": "回取被压缩/丢弃的工具调用的原始输入输出"
     },
     "memory": {
       "label": "Persistent Memory",
@@ -75,11 +75,11 @@
     },
     "kanban": {
       "label": "Kanban Boards",
-      "description": "读写带字段类型的看板(如 HR 候选人 Pipeline)。Agent 可以列出看板、读取卡片 schema、创建卡片、更新字段以及在列之间移动卡片。"
+      "description": "读写带字段类型的看板 —— 列出、创建、更新、移动卡片"
     },
     "browser": {
       "label": "Browser Use (BUA)",
-      "description": "启用 BUA 能力 —— agent 可以通过内置的 `browser` subagent(经由 `task` 工具调用)操控用户已登录的 Chrome。需按域名白名单、限时会话、显式同意。"
+      "description": "通过内置 subagent 操控用户已登录的 Chrome —— 按域名白名单、需显式同意"
     },
     "team": {
       "label": "Agent Team",
@@ -87,11 +87,11 @@
     },
     "wait_and_resume": {
       "label": "Wait and Resume",
-      "description": "允许 agent 将当前任务暂停一段时间(等待构建/CI/外部触发),随后用续跑 prompt 自动恢复"
+      "description": "将任务暂停一段时间(等构建/CI/触发),随后自动续跑"
     },
     "draft_schedule": {
       "label": "Draft Schedule",
-      "description": "允许 agent 提议一个周期性定时任务,由用户在对话内确认后才真正创建"
+      "description": "提议周期性定时任务,由用户在对话内确认后创建"
     }
   }
 }

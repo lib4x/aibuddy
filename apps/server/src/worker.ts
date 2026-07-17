@@ -9,18 +9,24 @@
  */
 
 import "dotenv/config";
+// Must sit AFTER dotenv (LOG_FILE loaded) and BEFORE @/lib/logger (which reads
+// LOG_FILE at init) — sends worker logs to ./logs/worker.log, not server.log.
+import "./bootstrap/worker-log";
 
 import { Worker, type Job } from "bullmq";
 import Redis from "ioredis";
 
 import { setLogger, type JobName, type JobPayloadMap } from "@zapvol/backend";
 
-import { createLogger, logger } from "@/lib/logger";
+import { abortManager, SHUTDOWN_ABORT_REASON } from "@/lib/abort-manager";
+import { createLogger, flushLogger, logger } from "@/lib/logger";
 import { RequestContext } from "@/lib/request-context";
+import { initAgentRuntime } from "@/bootstrap/agent-runtime";
 
-import { processCreditConsume } from "./jobs/credit-consumer";
-import { processMemoryExtraction } from "./jobs/memory-worker";
-import { processResourceIndex } from "./jobs/resource-indexer";
+import { consumeCredit } from "./jobs/credit-consumer";
+import { extractMemory } from "./jobs/memory-worker";
+import { indexResource } from "./jobs/resource-indexer";
+import { runTask } from "./jobs/task-run";
 
 const log = createLogger("worker");
 
@@ -28,6 +34,12 @@ const log = createLogger("worker");
 // process from the API server, so it must install its own — job processors
 // build backend modules that log via getLogger("module").
 setLogger(logger);
+
+// Tool registry + skill subsystem are process-global singletons; the worker is a
+// separate process from the API, so it must init them itself — otherwise the
+// agents it runs have no tools/skills. (No reconcile: the DB skill mirror is the
+// API's concern.)
+initAgentRuntime();
 
 const redisUrl = process.env.REDIS_URL;
 if (!redisUrl) {
@@ -45,9 +57,10 @@ const connection = new Redis(redisUrl, { maxRetriesPerRequest: null });
 type JobProcessors = { [K in JobName]: (job: Job<JobPayloadMap[K]>) => Promise<void> };
 
 const JOB_PROCESSORS: JobProcessors = {
-  "credit.consume": processCreditConsume,
-  "memory.extraction": processMemoryExtraction,
-  "resource.index": processResourceIndex,
+  "task.run": runTask,
+  "credit.consume": consumeCredit,
+  "memory.extraction": extractMemory,
+  "resource.index": indexResource,
 };
 
 // ── Webhook notification for failed jobs ──
@@ -150,19 +163,81 @@ function createQueueWorker(queueName: string, concurrency: number): Worker {
 
 // ── Start workers ──
 
-const workers = [createQueueWorker("critical", 10), createQueueWorker("llm", 2), createQueueWorker("indexing", 5)];
+const workers = [
+  createQueueWorker("critical", 10),
+  createQueueWorker("llm", 2),
+  createQueueWorker("indexing", 5),
+  // Agent runs are long-lived but IO-bound (awaiting LLM / tools), so a single
+  // worker handles many concurrently. Scale horizontally by running more workers.
+  createQueueWorker("agent", 50),
+];
 
-log.info("worker.started", { queues: ["critical", "llm", "indexing"] });
+log.info("worker.started", { queues: ["critical", "llm", "indexing", "agent"] });
 
 // ── Graceful shutdown ──
 
+let shuttingDown = false;
 async function shutdown(signal: string) {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  const startedAt = Date.now();
   log.info("worker.shutting_down", { signal });
-  await Promise.all(workers.map((w) => w.close()));
-  await connection.quit();
-  log.info("worker.stopped", {});
-  process.exit(0);
+
+  // 硬超时兜底 —— 忽略 abort 信号的工具不能把退出流程永远卡死。须 < 编排器 grace period。
+  const hardExitTimer = setTimeout(() => {
+    log.warn(
+      "worker.shutdown_timeout",
+      { durationMs: Date.now() - startedAt },
+      "Graceful shutdown exceeded 10s, forcing exit",
+    );
+    void flushLogger().then(() => process.exit(1));
+  }, 10_000);
+  if (typeof hardExitTimer.unref === "function") hardExitTimer.unref();
+
+  try {
+    // 先让 worker 停止拉取新 job(close 返回前会等活跃 job),再 abort 正在跑的 agent ——
+    // abort 把活跃 job 从"跑到自然结束"(可能几分钟)变成"就地收尾并落库",于是 close()
+    // 很快 resolve,而不是干等完整的 agent turn。这里的 agent 就跑在本 worker 进程内,
+    // 用进程内的 abortManager 直接触发即可(无需跨进程 abort-bus)。
+    // drainMs 单独计时:活跃 job 收尾落库这段是停机里唯一会变长的部分。整段共享一个
+    // drain 预算(< 10s 硬超时),避免 `await closing` 无界:job 收敛后 close() 会很快
+    // resolve;若某 job 不响应 abort,用剩余预算兜住后放行,由 process.exit 丢弃它。
+    const DRAIN_BUDGET_MS = 8_000;
+    const drainStartedAt = Date.now();
+    const closing = Promise.all(workers.map((w) => w.close()));
+    await abortManager.abortAll(SHUTDOWN_ABORT_REASON, DRAIN_BUDGET_MS);
+    const remainingMs = Math.max(0, DRAIN_BUDGET_MS - (Date.now() - drainStartedAt));
+    await Promise.race([closing, new Promise<void>((resolve) => setTimeout(resolve, remainingMs))]);
+    log.info("worker.agents_drained", { drainMs: Date.now() - drainStartedAt });
+    await connection.quit();
+    log.info("worker.stopped", { durationMs: Date.now() - startedAt });
+    await flushLogger();
+    process.exit(0);
+  } catch (error) {
+    log.error("worker.shutdown_failed", { error, durationMs: Date.now() - startedAt });
+    await flushLogger();
+    process.exit(1);
+  }
 }
 
 process.on("SIGTERM", () => void shutdown("SIGTERM"));
 process.on("SIGINT", () => void shutdown("SIGINT"));
+
+// Crash visibility — route uncaught errors through the logger (so they reach
+// worker.log) + flush before exit; otherwise a crash while tearing down a job
+// on shutdown dies on stderr only and the log stops mid-sequence.
+process.on("uncaughtException", (error) => {
+  log.error(
+    "process.uncaught_exception",
+    { error: error instanceof Error ? { message: error.message, stack: error.stack } : String(error) },
+    "Uncaught exception",
+  );
+  void flushLogger().then(() => process.exit(1));
+});
+process.on("unhandledRejection", (reason) => {
+  log.error(
+    "process.unhandled_rejection",
+    { reason: reason instanceof Error ? { message: reason.message, stack: reason.stack } : String(reason) },
+    "Unhandled promise rejection",
+  );
+});

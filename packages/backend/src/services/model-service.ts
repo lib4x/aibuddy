@@ -1,4 +1,4 @@
-import type { Model, ModelTier } from "@zapvol/common";
+import type { Model, ModelTier, ReasoningEffort } from "@zapvol/common";
 import { isTierAccessible } from "@zapvol/common";
 
 import type { ProviderKey } from "../agent/model";
@@ -12,6 +12,8 @@ export interface ResolvedModel {
   gatewayModelId: string;
   isUserKey: boolean;
   contextWindow: number;
+  /** 思考档位 —— 模型行上配置的属性,agent 层据此派生 RuntimeConfig.reasoning。 */
+  reasoningEffort: ReasoningEffort;
   /** BYOK provider key — present when isUserKey is true */
   providerKey?: ProviderKey;
 }
@@ -74,7 +76,13 @@ export function createModelService(repo: ModelRepository, apiKeyService: ApiKeyS
         // parseModelId to fall back to the "anthropic/" default and 404.
         const gatewayModelId = model.gatewayModelId ?? modelSlug;
         log.info("model.resolved", { slug: modelSlug, userId, isUserKey: false, source: "platform", gatewayModelId });
-        return { slug: modelSlug, gatewayModelId, isUserKey: false, contextWindow: model.contextWindow };
+        return {
+          slug: modelSlug,
+          gatewayModelId,
+          isUserKey: false,
+          contextWindow: model.contextWindow,
+          reasoningEffort: model.reasoningEffort,
+        };
       }
 
       // BYOK — modelProvider is the provider name (e.g. "openai", "anthropic")
@@ -92,6 +100,7 @@ export function createModelService(repo: ModelRepository, apiKeyService: ApiKeyS
           gatewayModelId: `${userModel.provider}/${modelSlug}`,
           isUserKey: true,
           contextWindow: userModel.contextWindow,
+          reasoningEffort: userModel.reasoningEffort,
           providerKey,
         };
       }
@@ -105,6 +114,7 @@ export function createModelService(repo: ModelRepository, apiKeyService: ApiKeyS
           gatewayModelId: `${modelProvider}/${modelSlug}`,
           isUserKey: true,
           contextWindow: sysModel.contextWindow,
+          reasoningEffort: sysModel.reasoningEffort,
           providerKey,
         };
       }

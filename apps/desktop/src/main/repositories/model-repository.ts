@@ -1,6 +1,6 @@
 import { and, asc, eq } from "drizzle-orm";
 
-import type { Model, ModelTier } from "@zapvol/common";
+import type { Model, ModelTier, ReasoningEffort } from "@zapvol/common";
 import type { ModelRepository } from "@zapvol/backend";
 
 import type { DesktopDatabase } from "../db";
@@ -23,6 +23,7 @@ function toModel(row: typeof model.$inferSelect): Model {
     threshold: row.threshold,
     minTier: row.minTier as Model["minTier"],
     capabilities: JSON.parse(row.capabilities) as Record<string, boolean>,
+    reasoningEffort: row.reasoningEffort as ReasoningEffort,
     enabled: row.enabled === 1,
     source: "byok",
   };
@@ -89,7 +90,12 @@ export function createModelRepository(db: DesktopDatabase): ModelRepository {
         .where(and(...conditions))
         .get();
       if (!row) return null;
-      return { slug: row.slug, provider: row.provider, contextWindow: row.contextWindow };
+      return {
+        slug: row.slug,
+        provider: row.provider,
+        contextWindow: row.contextWindow,
+        reasoningEffort: row.reasoningEffort as ReasoningEffort,
+      };
     },
   };
 }

@@ -10,8 +10,10 @@
   "chats": "对话",
   "kanban": "看板",
   "calendar": "日历",
-  "toolkit": "工具",
-  "storage": "存储",
+  "deliverables": "交付物",
   "analytics": "分析",
-  "admin": "管理"
+  "admin": "管理",
+  "collapse": "收起侧边栏",
+  "expand": "展开侧边栏",
+  "openMenu": "打开菜单"
 }

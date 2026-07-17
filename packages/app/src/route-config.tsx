@@ -3,30 +3,30 @@ import type { LucideIcon } from "lucide-react";
 import {
   BarChart3,
   Bell,
-  Boxes,
+  Box,
+  Cable,
   CalendarDays,
-  Cloud,
   CreditCard,
   Globe,
   LayoutDashboard,
   ListTodo,
+  PackageCheck,
   Palette,
   Settings,
   ShieldCheck,
   SlidersHorizontal,
   Sparkles,
+  UserKey,
   Users,
 } from "lucide-react";
 import { useParams } from "react-router-dom";
 
 import type { Platform } from "@zapvol/common";
 
-import { NavPanelHeader } from "@/components/layout/nav-panel-header";
 import { AgentEditPage } from "@/pages/admin/agent-edit-page";
 import { AgentsPage } from "@/pages/admin/agents-page";
 import { McpAdminPage } from "@/pages/admin/mcp-admin-page";
 import { ModelsPage } from "@/pages/admin/models-page";
-import { ProjectsPage } from "@/pages/admin/projects-page";
 import { ReportsPage } from "@/pages/admin/reports-page";
 import { AdminSchedulesPage } from "@/pages/admin/schedules-page";
 import { SkillsAdminPage } from "@/pages/admin/skills-admin-page";
@@ -42,6 +42,7 @@ import { RealtimePage } from "@/pages/analytics/realtime/realtime-page";
 import { CalendarPage } from "@/pages/calendar/calendar-page";
 import { ChatDetailPage } from "@/pages/chat/chat-detail-page";
 import { ChatLandingPage } from "@/pages/chat/chat-landing-page";
+import { DeliverablesPage } from "@/pages/deliverables/deliverables-page";
 import { TeamDemoPage } from "@/pages/dev/team-demo-page";
 import { KanbanPage } from "@/pages/kanban/kanban-page";
 import { ScheduleCalendarPage } from "@/pages/schedule/schedule-calendar-page";
@@ -54,8 +55,6 @@ import { BrowserExtensionPage } from "@/pages/settings/browser-extension-page";
 import { GeneralPage } from "@/pages/settings/general-page";
 import { NotificationsPage } from "@/pages/settings/notifications-page";
 import { PreferencesPage } from "@/pages/settings/preferences-page";
-import { SessionsPage } from "@/pages/settings/sessions-page";
-import { StoragePage } from "@/pages/storage/storage-page";
 import { AllTasksPage } from "@/pages/task/all-tasks-page";
 import { TaskDetailPage } from "@/pages/task/task-detail-page";
 import { TaskNewPage } from "@/pages/task/task-new-page";
@@ -67,16 +66,7 @@ import { SkillsPage } from "@/pages/toolkit/skills-page";
 // Types
 // ============================================================================
 
-export type NavModule =
-  | "ai"
-  | "toolkit"
-  | "chats"
-  | "kanban"
-  | "calendar"
-  | "analytics"
-  | "storage"
-  | "admin"
-  | "settings";
+export type NavModule = "ai" | "chats" | "kanban" | "calendar" | "analytics" | "deliverables" | "admin" | "settings";
 
 export interface RouteEntry {
   path: string;
@@ -111,15 +101,6 @@ export interface ModuleConfig {
 // ============================================================================
 // Route wrappers
 // ============================================================================
-
-function Placeholder({ name }: { name: string }) {
-  return (
-    <div className="flex flex-1 flex-col overflow-hidden">
-      <NavPanelHeader left={<h1 className="text-sm font-semibold">{name}</h1>} />
-      <div className="text-muted-foreground flex flex-1 items-center justify-center text-sm">{name} (coming soon)</div>
-    </div>
-  );
-}
 
 function TaskDetailRoute() {
   const { id } = useParams<{ id: string }>();
@@ -161,7 +142,7 @@ export const MODULE_CONFIG: ModuleConfig[] = [
     label: "Tasks",
     icon: ListTodo,
     href: "/tasks",
-    pathPrefixes: ["/tasks", "/projects", "/artifacts", "/schedules"],
+    pathPrefixes: ["/tasks", "/schedules"],
     position: "top",
     routes: [
       { path: "/tasks", element: <TaskNewPage /> },
@@ -172,8 +153,6 @@ export const MODULE_CONFIG: ModuleConfig[] = [
       { path: "/schedules/new", element: <ScheduleEditPage /> },
       { path: "/schedules/:id", element: <ScheduleDetailPage /> },
       { path: "/schedules/:id/edit", element: <ScheduleEditPage /> },
-      { path: "/projects", element: <Placeholder name="Projects" /> },
-      { path: "/artifacts", element: <Placeholder name="Artifacts" /> },
     ],
   },
   {
@@ -207,28 +186,13 @@ export const MODULE_CONFIG: ModuleConfig[] = [
     routes: [{ path: "/calendar", element: <CalendarPage /> }],
   },
   {
-    id: "toolkit",
-    label: "Toolkit",
-    icon: Boxes,
-    href: "/toolkit/skills",
-    pathPrefixes: ["/toolkit"],
+    id: "deliverables",
+    label: "Deliverables",
+    icon: PackageCheck,
+    href: "/deliverables",
+    pathPrefixes: ["/deliverables"],
     position: "top",
-    routes: [
-      { path: "/toolkit/skills", element: <SkillsPage /> },
-      { path: "/toolkit/api-keys", element: <ApiKeysPage /> },
-      { path: "/toolkit/mcp", element: <McpPage /> },
-    ],
-  },
-  {
-    id: "storage",
-    label: "Storage",
-    icon: Cloud,
-    href: "/storage",
-    pathPrefixes: ["/storage"],
-    position: "top",
-    // Surfaced as a tab inside the Toolkit drill panel, not a top-level nav item.
-    hideFromNav: true,
-    routes: [{ path: "/storage", element: <StoragePage /> }],
+    routes: [{ path: "/deliverables", element: <DeliverablesPage /> }],
   },
   {
     id: "analytics",
@@ -266,7 +230,6 @@ export const MODULE_CONFIG: ModuleConfig[] = [
       { path: "/admin/schedules", element: <AdminSchedulesPage /> },
       { path: "/admin/tasks", element: <AdminTasksPage /> },
       { path: "/admin/tasks/:id", element: <AdminTaskDetailRoute /> },
-      { path: "/admin/projects", element: <ProjectsPage /> },
       { path: "/admin/reports", element: <ReportsPage /> },
       { path: "/admin/table-users", element: <TableUsersPage /> },
       { path: "/admin/table-courses", element: <TableCoursesPage /> },
@@ -298,24 +261,34 @@ export const MODULE_CONFIG: ModuleConfig[] = [
         sidebar: { id: "appearance", icon: Palette, i18nKey: "sidebar.appearance" },
       },
       {
-        path: "/settings/sessions",
-        element: <SessionsPage />,
-        sidebar: { id: "sessions", icon: ShieldCheck, i18nKey: "sidebar.sessions" },
-      },
-      {
         path: "/settings/notifications",
         element: <NotificationsPage />,
         sidebar: { id: "notifications", icon: Bell, i18nKey: "sidebar.notifications" },
       },
       {
-        path: "/settings/billing",
-        element: <BillingPage />,
-        sidebar: { id: "billing", icon: CreditCard, i18nKey: "sidebar.billing" },
+        path: "/settings/skills",
+        element: <SkillsPage />,
+        sidebar: { id: "skills", icon: Box, i18nKey: "sidebar.skills" },
+      },
+      {
+        path: "/settings/api-keys",
+        element: <ApiKeysPage />,
+        sidebar: { id: "apiKeys", icon: UserKey, i18nKey: "sidebar.apiKeys" },
+      },
+      {
+        path: "/settings/mcp",
+        element: <McpPage />,
+        sidebar: { id: "mcp", icon: Cable, i18nKey: "sidebar.mcp" },
       },
       {
         path: "/settings/browser-extension",
         element: <BrowserExtensionPage />,
         sidebar: { id: "browserExtension", icon: Globe, i18nKey: "sidebar.browserExtension" },
+      },
+      {
+        path: "/settings/billing",
+        element: <BillingPage />,
+        sidebar: { id: "billing", icon: CreditCard, i18nKey: "sidebar.billing" },
       },
     ],
   },

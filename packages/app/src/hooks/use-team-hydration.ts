@@ -161,6 +161,12 @@ export function useTeamHydration({
           teamId,
           {
             status: snap.team.status as "active" | "completed" | "aborted",
+            // Authoritative creation time from the DB. The team_create tool output
+            // gets compacted to `{ name, memberCount }` (createdAt dropped), so the
+            // seed path can only fall back to Date.now() on a refreshed/compacted
+            // conversation — restore the real birth time here so "created X ago"
+            // stays stable across refreshes instead of resetting to "just now".
+            createdAt: snap.team.createdAt,
             members: snap.members.map((m) => ({
               id: m.id,
               name: m.name,

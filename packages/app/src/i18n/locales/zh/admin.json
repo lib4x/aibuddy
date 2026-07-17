@@ -9,7 +9,6 @@
     "tiers": "套餐",
     "schedules": "定时任务",
     "tasks": "任务",
-    "projects": "项目",
     "tableUsers": "用户表格",
     "tableCourses": "课程表格",
     "reports": "报告"
@@ -142,7 +141,8 @@
       "awaiting_input": "等待输入",
       "completed": "已完成",
       "failed": "失败",
-      "aborted": "已中止"
+      "aborted": "已中止",
+      "interrupted": "已中断"
     },
     "col": {
       "title": "标题",
@@ -222,7 +222,21 @@
         "overview": "概览",
         "steps": "步骤",
         "subagents": "子智能体",
-        "context": "上下文压缩"
+        "context": "上下文压缩",
+        "instructions": "系统提示词",
+        "tools": "工具"
+      },
+      "loadout": {
+        "toolsCount": "{{n}} 个对模型可见 · 约 {{tokens}} tokens",
+        "toolsEmpty": "本次运行没有工具。",
+        "tokens": "约 {{n}} tokens",
+        "instructionsEmpty": "未记录系统提示词。",
+        "copy": "复制",
+        "copied": "已复制",
+        "description": "描述",
+        "noDescription": "无描述。",
+        "schema": "输入 schema",
+        "noSchema": "无输入 schema。"
       },
       "tiles": {
         "total": "总计",
@@ -659,9 +673,5 @@
     "dailyTrend": "每日趋势（7天）",
     "topUsers": "用户 Token 消耗排行",
     "agentUsage": "智能体调用"
-  },
-  "projects": {
-    "title": "项目",
-    "comingSoon": "项目管理（即将推出）"
   }
 }

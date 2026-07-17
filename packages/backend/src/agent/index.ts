@@ -10,9 +10,9 @@ export type { ToolDiscoveryPool, DiscoverableToolEntry } from "./tool-discovery"
 export {
   createRuntimeContext,
   toStreamWriter,
-  addBaselineReminder,
-  applyContextWorkspace,
-  attachToolDiscoveryPool,
+  addSetupReminders,
+  getSandboxWorkspace,
+  tryAttachToolDiscovery,
   type RuntimeContextParams,
 } from "./agent-setup";
 

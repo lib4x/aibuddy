@@ -369,6 +369,12 @@ export function AgentInput({
 
   const handleSubmit = useCallback(
     (message: PromptInputMessage) => {
+      // Compose-ahead is allowed (editor stays editable during a run), but
+      // sending is gated to idle: a mid-turn submit would race the task lock
+      // (409) and land as an orphan message. Button + Enter paths already gate
+      // on this; this is the last-resort guard against any other trigger.
+      if (status === "submitted" || status === "streaming") return;
+
       const hasText = Boolean(message.text);
       const hasAttachments = Boolean(message.files?.length);
       if (!(hasText || hasAttachments)) return;
@@ -391,14 +397,12 @@ export function AgentInput({
       let model: { slug: string; provider: string } | undefined;
       if (showModelSelector) {
         const mcpServerIds = [...useTaskUIStore.getState().enabledMcpServerIds];
-        // 思考模式是 per-message:开 → 本轮 reasoning="medium",关 → 省略(后端默认 "none")。
-        const thinkingEnabled = useTaskUIStore.getState().thinkingEnabled;
+        // 思考档位不再由 composer 逐轮下发:它是模型行上的属性,后端 resolveModel 派生。
         metadata = {
           createdAt: Date.now(),
           useMicrophone: false,
           attachmentCount: message.files?.length || 0,
           ...(mcpServerIds.length > 0 && { mcpServerIds }),
-          ...(thinkingEnabled && { reasoning: "medium" as const }),
         };
         if (isLocked && lockedModelSlug) {
           // Model is fixed for this task (no tier gate — validated at create).
@@ -448,6 +452,7 @@ export function AgentInput({
       setText("");
     },
     [
+      status,
       onSend,
       userTier,
       models,
@@ -561,7 +566,6 @@ export function AgentInput({
                   <span className="max-w-40 truncate">
                     {lockedModel ? modelDisplayName(lockedModel.name) : lockedModelSlug}
                   </span>
-                  <Lock className="size-3 shrink-0" />
                 </span>
               )}
 
@@ -643,8 +647,11 @@ export function AgentInput({
               )}
 
               <PromptInputSubmit
+                // Generating (submitted OR streaming) → button is Stop, keep it
+                // enabled so the connecting phase is cancelable. Idle → it's
+                // Send, disable on empty draft. Also blocked by HITL / uploads.
                 disabled={
-                  hitlActive || status === "submitted" || hasUploading || (status !== "streaming" && !text.trim())
+                  hitlActive || hasUploading || (status !== "streaming" && status !== "submitted" && !text.trim())
                 }
                 status={status}
                 onStop={onStop}
@@ -693,7 +700,11 @@ function EditorBridge({
     const form = inputRef.current?.form;
     if (!form) return;
     const submitButton = form.querySelector('button[type="submit"]') as HTMLButtonElement | null;
-    if (submitButton?.disabled) return;
+    // Enter mirrors the submit button's availability. During generation the
+    // button morphs into Stop (`type="button"`), so there's NO submit button —
+    // treat that (submitButton == null) as "don't submit", same as disabled.
+    // Otherwise Enter would bypass the gate and fire a concurrent send.
+    if (!submitButton || submitButton.disabled) return;
     form.requestSubmit();
   }, []);
 

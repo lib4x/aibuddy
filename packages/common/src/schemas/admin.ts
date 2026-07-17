@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import { reasoningEffortSchema } from "../types/ai";
+
 // ============================================================================
 // Users
 // ============================================================================
@@ -37,6 +39,7 @@ export const adminCreateModelSchema = z.object({
   threshold: z.number().optional(),
   minTier: z.string().optional(),
   capabilities: z.record(z.string(), z.boolean()).optional(),
+  reasoningEffort: reasoningEffortSchema.optional(),
   enabled: z.boolean().optional(),
   sortOrder: z.number().int().optional(),
 });
@@ -59,6 +62,7 @@ export const adminUpdateModelSchema = z.object({
   threshold: z.number().optional(),
   minTier: z.string().optional(),
   capabilities: z.record(z.string(), z.boolean()).optional(),
+  reasoningEffort: reasoningEffortSchema.optional(),
   enabled: z.boolean().optional(),
   sortOrder: z.number().int().optional(),
 });
@@ -164,8 +168,8 @@ export const adminTasksQuerySchema = z.object({
   pageSize: z.coerce.number().int().min(1).max(100).default(20),
   search: z.string().optional(),
   /** Derived admin status: running / awaiting_input come from isActive + awaitingUserInputAt;
-   *  completed / failed / aborted come from the lastFinishReason column. */
-  status: z.enum(["running", "awaiting_input", "completed", "failed", "aborted"]).optional(),
+   *  completed / failed / aborted / interrupted come from the lastFinishReason column. */
+  status: z.enum(["running", "awaiting_input", "completed", "failed", "aborted", "interrupted"]).optional(),
   /** Only tasks born from a schedule fire (scheduleId is not null). */
   scheduled: z.coerce.boolean().optional(),
 });

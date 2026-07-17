@@ -63,6 +63,12 @@ export function createMcpService(
       return result;
     },
 
+    async setServerEnabled(userId: string, id: string, enabled: boolean): Promise<McpServer> {
+      const result = await repo.setServerEnabled(userId, id, enabled);
+      log.info("mcp.serverEnabledChanged", { serverId: id, userId, enabled });
+      return result;
+    },
+
     async removeServer(userId: string, id: string): Promise<void> {
       await repo.removeServer(userId, id);
       log.info("mcp.serverRemoved", { serverId: id, userId });

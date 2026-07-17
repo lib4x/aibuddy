@@ -160,12 +160,8 @@ function getKeyPlaceholder(provider?: ProviderMeta, fallback = "Enter your API k
       return "sk-ant-...";
     case "openai":
       return "sk-...";
-    case "xai":
-      return "xai-...";
-    case "moonshotai":
+    case "qwen":
       return "sk-...";
-    case "doubao":
-      return "********-****-****-****-************";
     default:
       return fallback;
   }

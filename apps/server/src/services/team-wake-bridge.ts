@@ -24,7 +24,7 @@ import { createLogger } from "@/lib/logger";
 import { wsHub } from "@/lib/ws-hub";
 import type { Database } from "@/db";
 import { chatConversation, team } from "@/db/schemas";
-import type { ChatExecutionService } from "@/services/chat-execution-service";
+import type { ChatOrchestrator } from "@/services/chat-orchestrator";
 import { ensureTeamServicesRegistered } from "@/services/team-wiring";
 
 const log = createLogger("team-wake-bridge");
@@ -52,7 +52,7 @@ interface WakeTargets {
 
 export interface TeamWakeBridgeDeps {
   db: Database;
-  chatExecution: ChatExecutionService;
+  chatExecution: ChatOrchestrator;
 }
 
 export function installTeamWakeBridge(deps: TeamWakeBridgeDeps): () => void {

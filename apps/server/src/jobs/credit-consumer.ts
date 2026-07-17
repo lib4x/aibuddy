@@ -22,7 +22,7 @@ const creditService = createCreditService(createCreditRepository(db));
 /** Derived from the single source of truth in `@zapvol/backend`'s `JobPayloadMap`. */
 export type CreditConsumePayload = JobPayloadMap["credit.consume"];
 
-export async function processCreditConsume(job: Job<CreditConsumePayload>): Promise<void> {
+export async function consumeCredit(job: Job<CreditConsumePayload>): Promise<void> {
   const { userId, taskId, messageId, totalTokens } = job.data;
   await creditService.consume(userId, taskId, messageId, totalTokens);
   log.info("credit.consumed", { taskId, messageId, userId, totalTokens, jobId: job.id });

@@ -74,10 +74,9 @@ function collectText(parts: AppMessagePart[]): string {
 
 /**
  * User 消息的复制动作 —— size-7 幽灵图标,右对齐(self-end)贴在气泡下方,间距由 Message 的
- * `gap-1`(4px)决定。**仅在移到图标本身时显形**:用按钮自身的 `hover:opacity-100`(而非
- * assistant footer 的 group-hover 整条消息),opacity-0 元素仍占位、仍收 hover,所以那块
- * 预留的 28px 角就是唯一的触发区。复用 MessageCopyButton(内部即 MessageAction),不新造。
- * 无可复制文本(纯附件消息)时不渲染。
+ * `gap-1`(4px)决定。**鼠标移到整条 user 消息区域即显形**:用 `group-hover:opacity-100`
+ * (与 assistant footer 的反馈动作同款,Message 容器带 `group`),而非按钮自身的 hover。
+ * 复用 MessageCopyButton(内部即 MessageAction),不新造。无可复制文本(纯附件消息)时不渲染。
  */
 function UserCopyToolbar({ parts }: { parts: AppMessagePart[] }) {
   const { t } = useTranslation("common");
@@ -89,7 +88,7 @@ function UserCopyToolbar({ parts }: { parts: AppMessagePart[] }) {
       text={text}
       tooltip={t("copy")}
       copiedTooltip={t("copied")}
-      className="text-muted-foreground/60 hover:text-foreground size-7 self-end opacity-0 transition-opacity hover:opacity-100 focus-visible:opacity-100"
+      className="text-muted-foreground/60 hover:text-foreground size-7 self-end opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100"
     />
   );
 }
@@ -115,15 +114,16 @@ function AgentMessageView({
 }) {
   const parts = useAgentMessage(message, isActiveStream);
   const metadata = message.metadata as Record<string, unknown> | undefined;
-  const errorValue = metadata?.error;
   // 第一个 write_todos 之后的 text/reasoning 套 ChainBridge 补虚线，保持 stage chain 视觉连贯。
   // 不再判定 idx < last：会让流式中"紧贴当前 stage 之后的叙述"短暂没缩进，下一 stage 到达时突然跳。
   const chainStart = useMemo(() => findStageChainStart(parts), [parts]);
   // 当最后一个 write_todos 全部 done 时，给 chain 收个尾——此后的 text/tool/text 是
   // post-completion 内容（complete 工具 + 收尾感言），不再走 ChainBridge 视觉嵌套。
   // terminal（流已终止）也收尾：末阶段即便仍 in_progress，交付文本已被抬到顶层，收口让它
-  // 以干净顶层答案渲染。判定须与 useAgentMessage 内的 terminal 一致（finishReason / 非活跃流）。
-  const terminal = metadata?.finishReason !== undefined || isActiveStream === false;
+  // 以干净顶层答案渲染。判定须与 useAgentMessage 内的 terminal 一致——只认权威的 finishReason，
+  // 不认 isActiveStream===false：后台仍在跑、客户端此刻没在收流（resume 间隙 / 断流 / 旁观）时
+  // finishReason 未定，末阶段应保持 in_progress，不能被误判成终态而收口。
+  const terminal = metadata?.finishReason !== undefined;
   const chainEnd = useMemo(() => findStageChainEnd(parts, terminal), [parts, terminal]);
 
   return (
@@ -143,9 +143,7 @@ function AgentMessageView({
             {message.role === "assistant" && thinkingBetween && (
               <AgentThinkingIndicator taskId={taskId ?? null} compact className="mt-1" />
             )}
-            {message.role === "assistant" && errorValue !== undefined && errorValue !== null && (
-              <MessageStatusBlock variant="error" detail={formatError(errorValue)} />
-            )}
+            {message.role === "assistant" && <AssistantTerminalStatus metadata={metadata} />}
           </div>
           {message.role === "assistant" && <MessageFooter messageId={message.id} taskId={taskId} metadata={metadata} />}
           {message.role === "user" && <UserCopyToolbar parts={parts} />}
@@ -160,7 +158,7 @@ function AgentMessageView({
 // ============================================================================
 
 function LegacyMessageView({ message }: { message: MessageData }) {
-  const errorValue = (message.metadata as Record<string, unknown> | undefined)?.error;
+  const metadata = message.metadata as Record<string, unknown> | undefined;
   return (
     <Message from={message.role as "user" | "assistant"}>
       <div className="flex flex-col gap-1.5 px-1 py-1 text-sm">
@@ -169,13 +167,28 @@ function LegacyMessageView({ message }: { message: MessageData }) {
           chainStart={-1}
           role={message.role as "user" | "assistant"}
         />
-        {message.role === "assistant" && errorValue !== undefined && errorValue !== null && (
-          <MessageStatusBlock variant="error" detail={formatError(errorValue)} />
-        )}
+        {message.role === "assistant" && <AssistantTerminalStatus metadata={metadata} />}
       </div>
       {message.role === "user" && <UserCopyToolbar parts={message.parts as AppMessagePart[]} />}
     </Message>
   );
+}
+
+/**
+ * Terminal-state block for an assistant turn. Abort WINS over a stray error: a
+ * user Stop after the stream started can leave BOTH `aborted:true` and an `error`
+ * ("user_cancelled") on the metadata, but that's a cancellation, not a failure —
+ * render it as `cancelled`. Only a non-aborted error renders as `error`.
+ */
+function AssistantTerminalStatus({ metadata }: { metadata: Record<string, unknown> | undefined }) {
+  if (metadata?.aborted === true || metadata?.finishReason === "abort") {
+    return <MessageStatusBlock variant="cancelled" />;
+  }
+  const errorValue = metadata?.error;
+  if (errorValue !== undefined && errorValue !== null) {
+    return <MessageStatusBlock variant="error" detail={formatError(errorValue)} />;
+  }
+  return null;
 }
 
 // ============================================================================

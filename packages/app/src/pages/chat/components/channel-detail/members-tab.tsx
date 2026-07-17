@@ -22,9 +22,9 @@ interface MembersTabProps {
 /**
  * Channel roster. Adding is a deliberate pick via the `MemberPicker` selection
  * component (admin only) at the top; the roster below just displays current
- * members, grouped into labeled Agents / People sections (avatar shape — square
- * = agent, circle = person — reinforces the distinction). No filter control,
- * no inline candidate surfacing.
+ * members, grouped into labeled Agents / People sections (the section headers carry
+ * the agent/person distinction; avatars are uniformly rounded-square). No filter
+ * control, no inline candidate surfacing.
  */
 export function MembersTab({ channelId, members, isAdmin, currentUserId, onRemove, isRemoving }: MembersTabProps) {
   const { t } = useTranslation("chat");
@@ -104,7 +104,7 @@ function MemberRow({
 }) {
   // Single compact line: avatar · name · role · description. Name takes its
   // content width (priority), the muted description fills the rest and truncates
-  // first, so names stay readable. Avatar shape distinguishes agent vs person.
+  // first, so names stay readable.
   const description =
     member.type === "agent"
       ? member.description?.trim() || (member.slug ? `@${member.slug}` : "")
@@ -114,12 +114,7 @@ function MemberRow({
 
   return (
     <li className="hover:bg-muted/60 group flex items-center gap-2 rounded-md px-2 py-1.5 transition-colors">
-      <AgentAvatar
-        size="sm"
-        shape={member.type === "user" ? "circle" : "square"}
-        name={member.name ?? "?"}
-        avatar={member.avatar}
-      />
+      <AgentAvatar size="sm" shape="square" name={member.name ?? "?"} avatar={member.avatar} />
       <span className="min-w-0 truncate text-sm font-medium">{member.name ?? member.username ?? "—"}</span>
       {roleLabel && (
         <Badge

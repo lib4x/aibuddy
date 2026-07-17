@@ -58,3 +58,17 @@ export function useToolMetaMap(): Record<string, LocalizedToolMeta> {
   const metas = useToolMetas();
   return useMemo(() => Object.fromEntries(metas.map((m) => [m.key, m])), [metas]);
 }
+
+/**
+ * Config keys folded OUT of capability selectors — each is an `alternates` member of some
+ * other meta's row (e.g. `planning` folds into the `write_todos` row). Selectors skip
+ * rendering these; toggling the owning row moves the whole set together.
+ */
+export function foldedToolKeys(metas: readonly ToolConfigMeta[]): Set<string> {
+  return new Set(metas.flatMap((m) => m.alternates ?? []));
+}
+
+/** All config keys a capability row owns — its own key plus any `alternates`. */
+export function capabilityKeys(meta: Pick<ToolConfigMeta, "key" | "alternates">): string[] {
+  return [meta.key, ...(meta.alternates ?? [])];
+}

@@ -32,13 +32,16 @@ export type { ToolCompactor } from "./tool/tool-compactor";
 export { createCompactionDeps } from "./types";
 
 // Tool data store 抽象(默认 sandbox 实现;app 层可注入 DB / R2 / 内存实现)
-export { createSandboxToolDataStore } from "./tool/data-store";
+export { createSandboxToolDataStore } from "./tool/tool-data-store";
 
 // 类型(共享 deps 契约)
 export type { CompactionDeps, CompactionStorage, ToolDataStore, CompactionRepos } from "./types";
 
 // Token 计数
 export { estimateTokens } from "./utils/messages";
+
+// 压缩 floor soft-timeout(= agent-loop 给 stepMs 追加的压缩津贴)
+export { COMPACTION_SUMMARIZE_TIMEOUT_MS } from "./config";
 
 // sanitize 输入(共享 util)。
 export { sanitizeForLLM } from "./utils/sanitize";

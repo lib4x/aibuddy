@@ -102,6 +102,17 @@ export function createMcpRepository(db: DesktopDatabase): McpRepository {
       return toMcpServer(db.select().from(mcpServer).where(eq(mcpServer.id, id)).get()!);
     },
 
+    async setServerEnabled(_userId, id, enabled) {
+      db.update(mcpServer)
+        .set({ enabled: enabled ? 1 : 0, updatedAt: Date.now() })
+        .where(eq(mcpServer.id, id))
+        .run();
+
+      const row = db.select().from(mcpServer).where(eq(mcpServer.id, id)).get();
+      if (!row) throw new Error(`MCP server not found: ${id}`);
+      return toMcpServer(row);
+    },
+
     async removeServer(_userId, id) {
       db.delete(mcpToolSetting).where(eq(mcpToolSetting.serverId, id)).run();
       db.delete(mcpServerTool).where(eq(mcpServerTool.serverId, id)).run();

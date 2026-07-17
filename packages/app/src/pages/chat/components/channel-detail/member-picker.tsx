@@ -107,7 +107,6 @@ export function MemberPicker({ channelId, existingMembers }: MemberPickerProps) 
                       name={a.name}
                       sub={`@${a.slug}`}
                       avatar={a.avatar}
-                      shape="square"
                       pending={pendingId === a.id}
                       pendingLabel={t("channel.inviting")}
                     />
@@ -129,7 +128,6 @@ export function MemberPicker({ channelId, existingMembers }: MemberPickerProps) 
                       name={u.name || u.email}
                       sub={u.username ? `@${u.username}` : u.email}
                       avatar={u.avatar}
-                      shape="circle"
                       pending={pendingId === u.id}
                       pendingLabel={t("channel.inviting")}
                     />
@@ -148,20 +146,18 @@ function CandidateContent({
   name,
   sub,
   avatar,
-  shape,
   pending,
   pendingLabel,
 }: {
   name: string | null;
   sub: string;
   avatar: string | null;
-  shape: "square" | "circle";
   pending: boolean;
   pendingLabel: string;
 }) {
   return (
     <>
-      <AgentAvatar size="sm" shape={shape} name={name ?? "?"} avatar={avatar} />
+      <AgentAvatar size="sm" name={name ?? "?"} avatar={avatar} />
       <div className="flex min-w-0 flex-1 flex-col">
         <span className="truncate text-sm">{name ?? "—"}</span>
         <span className="text-muted-foreground truncate text-xs">{sub}</span>

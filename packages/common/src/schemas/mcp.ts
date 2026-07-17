@@ -31,6 +31,10 @@ export const deleteMcpCredentialSchema = z.object({
   mcpServerId: z.uuid(),
 });
 
+export const setMcpServerEnabledSchema = z.object({
+  enabled: z.boolean(),
+});
+
 export const updateToolSettingSchema = z.object({
   toolName: z.string().min(1),
   permission: z.enum(["always_allow", "ask", "never"]),

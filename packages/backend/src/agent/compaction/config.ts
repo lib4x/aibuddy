@@ -76,6 +76,24 @@ export const COMPACTION_PROTECT_RECENT_STEPS =
 /** 平台默认压缩模型(anthropic/claude-haiku-4.5)的窗口;catalog 匹配不到 slug 时的 floor,也是内置 subagent 压缩模型的窗口。 */
 export const DEFAULT_COMPACTION_CONTEXT_WINDOW = 200_000;
 
+/**
+ * 压缩 FLOOR(summarize)那次 LLM 调用的 **soft-timeout**(ms)。
+ *
+ * 压缩是**前置刚需**:硬打断它上下文照样超长、turn 照样跑不了(见 [[project_compaction_segmented]])。故这不是
+ * "放弃压缩",而是超时后降级到 `summarizer` 的**确定性静态兜底**(仍产出一份 checkpoint、仍把上下文压下来)——
+ * 保证压缩**永远有界完成、永不 hang**。它同时封住了压缩耗时的上限。
+ *
+ * 双重用途:也是 `agent-loop.buildStreamTimeouts` 给 `stepMs` 追加的"压缩津贴"。`stepMs` 在 `prepareStep`
+ * **之前** arm、且整步不可重置(见 marketing `ai-sdk/stream-timeouts`),压缩跑在 `prepareStep` 里、其耗时会算进
+ * `stepMs` 却无法退还,故 `stepMs = 工作预算 + 本值`,使 execute/task 豁免拿到的工作预算不被压缩偷走。
+ *
+ * 60s 足够真实 summary(通常 <15s)完成,又能在真·卡死时及时降级、不空烧整步预算。env
+ * `COMPACTION_SUMMARIZE_TIMEOUT_MS` 覆盖。
+ */
+export const COMPACTION_SUMMARIZE_TIMEOUT_MS_DEFAULT = 60_000;
+export const COMPACTION_SUMMARIZE_TIMEOUT_MS =
+  readCompactionEnvOverride("COMPACTION_SUMMARIZE_TIMEOUT_MS") ?? COMPACTION_SUMMARIZE_TIMEOUT_MS_DEFAULT;
+
 // ============================================================================
 // 工具压缩(tool-compactor)
 // ============================================================================

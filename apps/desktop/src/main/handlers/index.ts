@@ -10,6 +10,7 @@ import {
   createBrowserBridgePool,
   createChatService,
   createCreditService,
+  createDeliveryService,
   createFsSkillStorage,
   createInMemorySkillMetaCache,
   createKanbanService,
@@ -31,12 +32,14 @@ import {
 import type { DesktopDatabase } from "../db";
 import { createBrowserBridgeServer } from "../infra/browser-bridge-server";
 import { createDesktopPairingValidator, ensureDesktopPairingToken } from "../infra/browser-pairing";
+import { createLocalFileStorage } from "../infra/local-file-storage";
 import { createSafeStorageKeyEncryption } from "../infra/safe-storage-key-encryption";
 import { createDesktopLogger } from "../lib/logger";
 import { createAgentRepository } from "../repositories/agent-repository";
 import { createApiKeyRepository } from "../repositories/api-key-repository";
 import { createChatRepository } from "../repositories/chat-repository";
 import { createCreditRepository } from "../repositories/credit-repository";
+import { createDeliveryRepository } from "../repositories/delivery-repository";
 import { createKanbanRepository } from "../repositories/kanban-repository";
 import { createMcpRepository } from "../repositories/mcp-repository";
 import { createModelRepository } from "../repositories/model-repository";
@@ -51,6 +54,7 @@ import { registerApiKeyHandlers } from "./api-key-handler";
 import { registerBrowserExtensionHandlers } from "./browser-extension-handler";
 import { registerChatHandlers } from "./chat-handler";
 import { registerCreditHandlers } from "./credit-handler";
+import { registerDeliverablesHandlers } from "./deliverables-handler";
 import { registerKanbanHandlers } from "./kanban-handler";
 import { registerMcpHandlers } from "./mcp-handler";
 import { registerModelHandlers } from "./model-handler";
@@ -133,6 +137,7 @@ export function registerAllHandlers(db: DesktopDatabase, getWindow: () => Browse
   registerSalesHooks(kanbanHooks, { taskService });
   registerHrHooks(kanbanHooks, { taskService });
   const kanbanService = createKanbanService(kanbanRepo, kanbanHooks);
+  const deliveryService = createDeliveryService(createDeliveryRepository(db), createLocalFileStorage());
   const agentRuntimeService = createAgentRuntimeService(modelService, agentService, createNoOpMcpToolProvider());
 
   // Browser Extension bridge — local WS server on loopback, pairing-token authenticated.
@@ -202,6 +207,7 @@ export function registerAllHandlers(db: DesktopDatabase, getWindow: () => Browse
     agentRuntimeService,
     browserBridgePool,
     kanbanService,
+    deliveryService,
     log,
     getWindow,
     db,
@@ -215,6 +221,7 @@ export function registerAllHandlers(db: DesktopDatabase, getWindow: () => Browse
   registerModelHandlers(modelService, db);
   registerSkillHandlers(skillService);
   registerKanbanHandlers(kanbanService);
+  registerDeliverablesHandlers(deliveryService);
   registerBrowserExtensionHandlers(createDesktopLogger("browser-extension-handler"));
 
   // Schedule subsystem — in-process polling. Each fire creates a task and pushes

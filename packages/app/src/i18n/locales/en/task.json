@@ -20,6 +20,9 @@
   "active": "Active",
   "running": "Running",
   "awaitingInput": "Waiting for your input",
+  "usage": {
+    "pending": "No usage yet"
+  },
   "toast": {
     "taskCompleted": "Task completed",
     "taskCompletedAction": "View",
@@ -86,7 +89,6 @@
   "addMenu": {
     "comingSoon": "Coming soon",
     "thinkingMode": "Thinking mode",
-    "planMode": "Plan mode",
     "pursueGoal": "Pursue goal",
     "mcp": "MCP",
     "mcpAvailable": "{{count}} available",
@@ -139,6 +141,7 @@
     "live": "Live",
     "jumpToLatest": "Jump to latest",
     "noActiveTool": "No active tool selected",
+    "close": "Close",
     "artifact": {
       "empty": "No deliverables to preview",
       "loading": "Loading preview…",
@@ -154,7 +157,17 @@
       },
       "prevFile": "Previous file",
       "nextFile": "Next file",
-      "deliverables": "{{count}} deliverables"
+      "deliverables": "{{count}} deliverables",
+      "updated": "Updated",
+      "viewAll": "View all {{count}}"
+    },
+    "deliverables": {
+      "title": "Deliverables",
+      "thisDelivery": "This delivery",
+      "openInStorage": "Open in storage",
+      "stats": "{{files}} files · {{deliveries}} deliveries · {{size}}",
+      "showMore": "Show more",
+      "showLess": "Show less"
     }
   },
   "input": {
@@ -196,6 +209,7 @@
     "context_building": "Building context...",
     "mcp_connecting": "Connecting MCP services...",
     "agent_running": "Agent running...",
+    "compacting": "Compacting context...",
     "generating": "Generating...",
     "executing": "Executing...",
     "completed": "Completed",

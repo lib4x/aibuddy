@@ -16,7 +16,7 @@ interface FileGridProps {
 const TYPE_ORDER: FileType[] = ["image", "video", "code", "document", "archive", "other"];
 
 export function FileGrid({ files, selectedFileId, onSelectFile }: FileGridProps) {
-  const { t } = useTranslation("storage");
+  const { t } = useTranslation("deliverables");
   const groups = useMemo(() => {
     const map = new Map<FileType, StorageFile[]>();
     for (const f of files) {

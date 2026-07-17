@@ -15,6 +15,7 @@ import { createAuthClient } from "./ipc/auth";
 import { createBrowserExtensionClient } from "./ipc/browser-extension";
 import { createChatClient } from "./ipc/chat";
 import { createCreditClient } from "./ipc/credit";
+import { createDeliverablesClient } from "./ipc/deliverables";
 import { createKanbanClient } from "./ipc/kanban";
 import { createMcpClient } from "./ipc/mcp";
 import { createModelClient } from "./ipc/model";
@@ -46,6 +47,7 @@ const clients = {
   skill: createSkillClient(),
   credit: createCreditClient(),
   kanban: createKanbanClient(),
+  deliverables: createDeliverablesClient(),
 };
 
 function Root() {

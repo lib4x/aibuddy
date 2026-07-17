@@ -6,7 +6,7 @@ import type { Database } from "@/db";
 import { taskCompactionSnapshot } from "@/db/schemas";
 
 /**
- * PG implementation of the v3 `SnapshotRepository` — the durable backing for
+ * PG implementation of `SnapshotRepository` — the durable backing for
  * `createSnapshotStore`. Content-addressed key-value per task: `list` warms the store on each
  * turn's `load()`; `put` upserts by (task_id, key) so a part's monotonic escalation (shrink → drop)
  * overwrites its prior form. `entry` is JSONB, stored + read back verbatim (no mapper needed).

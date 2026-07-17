@@ -1,5 +1,4 @@
 import { readFile } from "node:fs/promises";
-import { UI_MESSAGE_STREAM_HEADERS } from "ai";
 import { Hono } from "hono";
 
 import {
@@ -170,10 +169,10 @@ app.post(
 app.get("/:id/stream", requireAuth, async (c) => {
   try {
     const taskId = c.req.param("id");
-    const stream = await taskOrchestrator.resumeStream(taskId);
+    const response = await taskOrchestrator.resumeStream(taskId);
     // Stream not found or already done → 204, AI SDK resume protocol
-    if (stream == null) return c.body(null, 204);
-    return new Response(stream, { headers: UI_MESSAGE_STREAM_HEADERS });
+    if (!response) return c.body(null, 204);
+    return response;
   } catch (error) {
     console.error("[stream-resume] ERROR:", error);
     return c.json(err("INTERNAL", error instanceof Error ? error.message : "Stream resume failed"), 500);

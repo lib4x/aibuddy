@@ -5,7 +5,6 @@ import { useTranslation } from "react-i18next";
 import type { AppMessage, ToolComponentProps, ToolEntry } from "@zapvol/common";
 import { extractToolName } from "@zapvol/common/ai/utils";
 
-import { cn } from "@/lib/utils";
 import { ToolViewProvider, ToolWorkspaceProvider } from "@/components/ai-elements/tool-view";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { resolveLivePart } from "@/hooks/use-tool-panel-entries";
@@ -94,22 +93,17 @@ export function ToolWorkspace({
     // delineation. Width is owned by the parent ResizablePanel; this component
     // fills container vertically + horizontally.
     <div className="animate-in slide-in-from-right-10 flex h-full w-full flex-col overflow-hidden duration-300">
-      {/* Header: 4 段统一 size-8 hitbox + naked icon, portal content 裸 typography。
-          ① ToolIcon (family identity) — ② per-tool slot (path/query/command/title) —
-          ③ State icon — ④ Close。三个 icon 规格完全镜像 (size-8 容器 + size-5 icon + hover-text),
-          没有 chip / pill / block 包裹,跟 portal content 形成扁平视觉系统。
+      {/* Header: 一条扁平横带 —— 裸图标 + 裸信息 …… 关闭按钮,无内层描边盒。
+          ① ToolIcon (family identity) — ② per-tool slot (path/query/command/title) — ③ Close。
+          header 的 border-b 已完成"我是一个整体"的划分,内容直接平铺其上,跟投进槽位的
+          ToolHeaderPath / File / Command / Search(全裸文本)形成统一扁平语言,不再重复嵌套容器。
           h-workspace-header 见 tailwind-theme.css 中的令牌定义,自动跟随 spacing scale。 */}
-      <div className="border-border/40 h-workspace-header flex shrink-0 items-center justify-between gap-2 border-b pr-2 pl-5">
-        <div
-          className={cn(
-            "bg-background border-border/30 flex h-8 min-w-0 flex-1 items-center gap-2 rounded-lg border pr-3",
-            ownsHeaderIcon ? "pl-3" : "pl-1.5",
-          )}
-        >
+      <div className="border-border/40 h-workspace-header flex shrink-0 items-center justify-between gap-3 border-b pr-2 pl-5">
+        <div className="flex min-w-0 flex-1 items-center gap-2">
           {!ownsHeaderIcon && (
             <Tooltip>
               <TooltipTrigger asChild>
-                <span className="text-muted-foreground hover:text-foreground bg-muted/60 hover:bg-muted flex size-6 shrink-0 cursor-help items-center justify-center rounded-full transition-colors">
+                <span className="text-muted-foreground hover:text-foreground flex size-5 shrink-0 cursor-help items-center justify-center transition-colors">
                   <ToolIcon className="size-4" />
                 </span>
               </TooltipTrigger>

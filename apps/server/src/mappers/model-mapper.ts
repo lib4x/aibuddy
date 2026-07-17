@@ -1,3 +1,5 @@
+import type { ReasoningEffort } from "@zapvol/common";
+
 import type { model, userModel } from "@/db/schemas";
 
 type ModelRow = typeof model.$inferSelect;
@@ -21,6 +23,7 @@ export function toModel(row: ModelRow) {
     threshold: row.threshold,
     minTier: row.minTier as "pro" | "lite" | "ultra",
     capabilities: row.capabilities as Record<string, boolean>,
+    reasoningEffort: row.reasoningEffort as ReasoningEffort,
     enabled: row.enabled,
     source: "platform" as const,
   };
@@ -42,6 +45,7 @@ export function toUserModelAsModel(row: UserModelRow) {
     threshold: 0.8,
     minTier: "lite" as const,
     capabilities: { tools: true },
+    reasoningEffort: row.reasoningEffort as ReasoningEffort,
     enabled: true,
     source: "byok" as const,
   };

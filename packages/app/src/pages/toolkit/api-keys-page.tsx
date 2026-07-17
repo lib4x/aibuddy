@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Key, Loader2, Trash2 } from "lucide-react";
+import { Key, Loader2, Plus, Trash2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import { providerMetaMap, SUPPORTED_PROVIDERS, type ApiKeyInfo, type Model, type ProviderMeta } from "@zapvol/common";
@@ -35,6 +35,7 @@ import { useToolkitStore } from "./store/toolkit-store";
 
 export function ApiKeysPage() {
   const { t } = useTranslation("toolkit");
+  const { t: ts } = useTranslation("settings");
   const { activeProvider, setActiveProvider } = useToolkitStore();
 
   const { data: apiKeys = [], isLoading: keysLoading } = useApiKeyList();
@@ -68,7 +69,7 @@ export function ApiKeysPage() {
         left={
           <PageBreadcrumb
             items={[
-              { label: t("apiKeys.breadcrumbToolkit"), href: "/toolkit/skills" },
+              { label: ts("sidebar.title", "Settings"), href: "/settings" },
               // When drilled into a provider, "API Keys" becomes the way back to the overview.
               selectedProvider
                 ? { label: t("apiKeys.title"), onClick: () => setActiveProvider(null) }
@@ -79,8 +80,8 @@ export function ApiKeysPage() {
         }
       />
       <ScrollArea className="flex-1">
-        <div className="px-8 py-6">
-          <div className="mx-auto w-full max-w-4xl">
+        <div className="p-6">
+          <div className="mx-auto max-w-3xl">
             {!selectedProvider && (
               <div>
                 <h2 className="text-xl font-bold">{t("apiKeys.title")}</h2>
@@ -137,6 +138,7 @@ export function ApiKeysPage() {
               maxOutput: editingModel.maxOutput,
               inputPrice: editingModel.inputPrice,
               outputPrice: editingModel.outputPrice,
+              reasoningEffort: editingModel.reasoningEffort,
             }}
             submitLabel={t("apiKeys.save")}
             onLookup={(modelId) =>
@@ -152,6 +154,7 @@ export function ApiKeysPage() {
                   maxOutput: values.maxOutput,
                   inputPrice: values.inputPrice,
                   outputPrice: values.outputPrice,
+                  reasoningEffort: values.reasoningEffort,
                 },
               });
             }}
@@ -180,6 +183,7 @@ export function ApiKeysPage() {
                 maxOutput: values.maxOutput,
                 inputPrice: values.inputPrice,
                 outputPrice: values.outputPrice,
+                reasoningEffort: values.reasoningEffort,
               });
             }}
             isSubmitting={createModel.isPending}
@@ -252,135 +256,127 @@ function OverviewTab({
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-10">
       {configuredProviders.length > 0 && (
-        <div>
-          <p className="text-muted-foreground mb-3 text-xs font-medium uppercase">{t("sidebar.configured")}</p>
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            {configuredProviders.map((provider) => (
-              <ConfiguredProviderSummary
-                key={provider.id}
-                provider={provider}
-                apiKey={keyMap.get(provider.id)!}
-                modelCount={modelsByProvider[provider.id]?.length ?? 0}
-                onSelect={() => onSelectProvider(provider.id)}
-                onToggleEnabled={(enabled) => onToggleEnabled(provider.id, enabled)}
-                onDelete={() => onDelete(provider.id)}
-              />
-            ))}
+        <section>
+          <h3 className="text-base font-semibold">{t("sidebar.configured")}</h3>
+          <div className="border-border mt-3 rounded-xl border">
+            <div className="divide-border divide-y px-5">
+              {configuredProviders.map((provider) => (
+                <ProviderRow
+                  key={provider.id}
+                  provider={provider}
+                  apiKey={keyMap.get(provider.id)!}
+                  modelCount={modelsByProvider[provider.id]?.length ?? 0}
+                  onOpen={() => onSelectProvider(provider.id)}
+                  onToggleEnabled={(enabled) => onToggleEnabled(provider.id, enabled)}
+                  onDelete={() => onDelete(provider.id)}
+                />
+              ))}
+            </div>
           </div>
-        </div>
+        </section>
       )}
 
       {unconfiguredProviders.length > 0 && (
-        <div>
-          {configuredProviders.length > 0 && (
-            <p className="text-muted-foreground mb-3 text-xs font-medium uppercase">
-              {t("apiKeys.availableProviders")}
-            </p>
-          )}
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            {unconfiguredProviders.map((provider) => (
-              <UnconfiguredProviderSummary
-                key={provider.id}
-                provider={provider}
-                onSelect={() => onSelectProvider(provider.id)}
-              />
-            ))}
+        <section>
+          <h3 className="text-base font-semibold">{t("apiKeys.availableProviders")}</h3>
+          <div className="border-border mt-3 rounded-xl border">
+            <div className="divide-border divide-y px-5">
+              {unconfiguredProviders.map((provider) => (
+                <ProviderRow key={provider.id} provider={provider} onOpen={() => onSelectProvider(provider.id)} />
+              ))}
+            </div>
           </div>
-        </div>
+        </section>
       )}
     </div>
   );
 }
 
-function ConfiguredProviderSummary({
+/**
+ * One provider row — mirrors the MCP page's server rows for a consistent
+ * "manage a connection" surface. Configured providers show an enable switch +
+ * delete and drill into the key/model detail; available providers show an
+ * "add key" affordance. The identity block (logo + name) is the drill target.
+ */
+function ProviderRow({
   provider,
   apiKey,
-  modelCount,
-  onSelect,
+  modelCount = 0,
+  onOpen,
   onToggleEnabled,
   onDelete,
 }: {
   provider: ProviderMeta;
-  apiKey: ApiKeyInfo;
-  modelCount: number;
-  onSelect: () => void;
-  onToggleEnabled: (enabled: boolean) => void;
-  onDelete: () => void;
+  apiKey?: ApiKeyInfo;
+  modelCount?: number;
+  onOpen: () => void;
+  onToggleEnabled?: (enabled: boolean) => void;
+  onDelete?: () => void;
 }) {
   const { t } = useTranslation("toolkit");
+  const description = t(`providerDescriptions.${provider.id}`, { defaultValue: t("providerDescriptions._fallback") });
 
   return (
-    <div className="surface-elevated bg-card group hover:bg-muted/20 rounded-lg transition-colors">
-      <div
-        role="button"
-        tabIndex={0}
-        onClick={onSelect}
-        onKeyDown={(e) => {
-          if (e.key === "Enter" || e.key === " ") {
-            e.preventDefault();
-            onSelect();
-          }
-        }}
-        className="focus-visible:ring-ring/50 flex items-start gap-3 rounded-t-lg p-4 outline-none focus-visible:ring-2"
+    <div className="flex items-center justify-between gap-3 py-4">
+      <button
+        type="button"
+        onClick={onOpen}
+        className="flex min-w-0 items-center gap-3.5 text-left transition-opacity hover:opacity-80"
       >
         <ProviderIcon provider={provider.id} />
-        <div className="min-w-0 flex-1">
+        <div className="min-w-0">
           <div className="flex items-center gap-2">
-            <span className="font-prose truncate text-sm font-medium">{provider.name}</span>
-            <span
-              className={cn(
-                "size-1.5 shrink-0 rounded-full",
-                apiKey.enabled ? "bg-green-500" : "bg-muted-foreground/40",
-              )}
-            />
+            <span className="truncate text-sm font-semibold">{provider.name}</span>
+            {apiKey && (
+              <span
+                className={cn(
+                  "size-1.5 shrink-0 rounded-full",
+                  apiKey.enabled ? "bg-green-500" : "bg-muted-foreground/40",
+                )}
+              />
+            )}
           </div>
-          <p className="text-muted-foreground mt-0.5 truncate text-xs">
-            {t(`providerDescriptions.${provider.id}`, { defaultValue: t("providerDescriptions._fallback") })}
+          <p className="text-muted-foreground mt-0.5 flex min-w-0 items-center gap-1.5 text-xs">
+            {apiKey ? (
+              <>
+                <span className="truncate font-mono">{apiKey.maskedKey}</span>
+                {modelCount > 0 && (
+                  <span className="shrink-0 opacity-70">
+                    · {modelCount} {t("providerCard.models")}
+                  </span>
+                )}
+              </>
+            ) : (
+              <span className="truncate">{description}</span>
+            )}
           </p>
-          <p className="text-muted-foreground mt-0.5 truncate font-mono text-xs">{apiKey.maskedKey}</p>
         </div>
-        <div onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
-          <Switch checked={apiKey.enabled} onCheckedChange={onToggleEnabled} />
-        </div>
-      </div>
+      </button>
 
-      <div className="flex items-center justify-between border-t px-4 py-2">
-        <span className="text-muted-foreground text-xs">
-          {modelCount} {t("providerCard.models")}
-        </span>
-        <Button
-          variant="ghost"
-          size="sm"
-          className="text-muted-foreground hover:text-destructive size-7"
-          onClick={(e) => {
-            e.stopPropagation();
-            onDelete();
-          }}
-        >
-          <Trash2 className="size-3.5" />
-        </Button>
+      <div className="flex shrink-0 items-center gap-2">
+        {apiKey ? (
+          <>
+            <Switch checked={apiKey.enabled} onCheckedChange={onToggleEnabled} />
+            <Button
+              variant="ghost"
+              size="icon"
+              className="text-muted-foreground hover:text-destructive size-8"
+              onClick={onDelete}
+              aria-label={t("apiKeys.delete")}
+            >
+              <Trash2 className="size-4" />
+            </Button>
+          </>
+        ) : (
+          <Button variant="outline" size="sm" onClick={onOpen}>
+            <Plus className="size-4" />
+            {t("apiKeys.addKey")}
+          </Button>
+        )}
       </div>
     </div>
-  );
-}
-
-function UnconfiguredProviderSummary({ provider, onSelect }: { provider: ProviderMeta; onSelect: () => void }) {
-  const { t } = useTranslation("toolkit");
-  return (
-    <button
-      onClick={onSelect}
-      className="surface-elevated hover:bg-muted/30 flex items-center gap-3 rounded-lg px-4 py-3 text-left transition-colors"
-    >
-      <ProviderIcon provider={provider.id} />
-      <div className="min-w-0 flex-1">
-        <p className="font-prose truncate text-sm font-medium">{provider.name}</p>
-        <p className="text-muted-foreground truncate text-xs">
-          {t(`providerDescriptions.${provider.id}`, { defaultValue: t("providerDescriptions._fallback") })}
-        </p>
-      </div>
-    </button>
   );
 }
 

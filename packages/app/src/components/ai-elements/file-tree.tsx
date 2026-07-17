@@ -131,9 +131,19 @@ export type FileTreeFileProps = HTMLAttributes<HTMLDivElement> & {
   path: string;
   name: string;
   icon?: ReactNode;
+  // 预留折叠三角的占位,让树形里的叶子文件与同级文件夹图标对齐;平铺列表(无三角)传 false 去掉左缩进
+  chevronSpacer?: boolean;
 };
 
-export const FileTreeFile = ({ path, name, icon, className, children, ...props }: FileTreeFileProps) => {
+export const FileTreeFile = ({
+  path,
+  name,
+  icon,
+  chevronSpacer = true,
+  className,
+  children,
+  ...props
+}: FileTreeFileProps) => {
   const { selectedPath, onSelect } = useContext(FileTreeContext);
   const isSelected = selectedPath === path;
 
@@ -157,7 +167,7 @@ export const FileTreeFile = ({ path, name, icon, className, children, ...props }
       >
         {children ?? (
           <>
-            <span className="size-4" /> {/* Spacer for alignment */}
+            {chevronSpacer && <span className="size-4" />} {/* 树形里给折叠三角占位 */}
             <FileTreeIcon>{icon ?? <File className="text-muted-foreground size-4" />}</FileTreeIcon>
             <FileTreeName>{name}</FileTreeName>
           </>

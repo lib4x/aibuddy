@@ -203,7 +203,7 @@ export function CreateChannelDialog({ open, onOpenChange }: CreateChannelDialogP
                           <AgentAvatar
                             key={a.id}
                             size="sm"
-                            shape="circle"
+                            shape="square"
                             name={a.name}
                             avatar={a.avatar}
                             className="ring-background ring-2"
@@ -235,7 +235,7 @@ export function CreateChannelDialog({ open, onOpenChange }: CreateChannelDialogP
                             onSelect={() => toggleAgent(agent.id)}
                             className="gap-2"
                           >
-                            <AgentAvatar size="sm" shape="circle" name={agent.name} avatar={agent.avatar} />
+                            <AgentAvatar size="sm" shape="square" name={agent.name} avatar={agent.avatar} />
                             {/* avatar + name + description on a single truncated line */}
                             <span className="min-w-0 flex-1 truncate text-xs">
                               <span className="text-foreground font-medium">{agent.name}</span>

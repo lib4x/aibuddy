@@ -1,44 +1,27 @@
 import "dotenv/config";
 
-import path from "node:path";
 import { serve } from "@hono/node-server";
 import { createNodeWebSocket } from "@hono/node-ws";
 import { Hono } from "hono";
 import { cors } from "hono/cors";
 
-import {
-  createAgentService,
-  createCreditService,
-  createFsSkillStorage,
-  createInMemorySkillMetaCache,
-  createTaskService,
-  initToolRegistry,
-  setLogger,
-  skillRegistry,
-  type SkillMetaCache,
-  type SkillMetadata,
-  type SkillStorage,
-} from "@zapvol/backend";
+import { createCreditService, createTaskService, setLogger } from "@zapvol/backend";
 
+import { abortManager, SHUTDOWN_ABORT_REASON } from "@/lib/abort-manager";
 import { globalErrorHandler } from "@/lib/error-handler";
 import { h } from "@/lib/h";
-import { logger } from "@/lib/logger";
+import { flushLogger, logger } from "@/lib/logger";
 import { getQueues } from "@/lib/queues";
-import { createR2Client } from "@/lib/r2";
-import { getRedisClient } from "@/lib/redis";
 import { RequestContext } from "@/lib/request-context";
 import type { AppEnv } from "@/lib/types";
+import { initAgentRuntime } from "@/bootstrap/agent-runtime";
 import { db } from "@/db";
 import { browserBridgePool } from "@/infra/browser-bridge-pool";
 import { createDevBrowserPairingValidator } from "@/infra/browser-pairing";
 import { createBullMQNudgeScheduler } from "@/infra/bullmq-nudge-scheduler";
-import { createR2SkillStorage } from "@/infra/r2-skill-storage";
-import { createRedisSkillMetaCache } from "@/infra/redis-skill-meta-cache";
 import { pinoLogger } from "@/middleware/pino-logger";
 import { requestContext } from "@/middleware/request-context";
-import { createAgentRepository } from "@/repositories/agent-repository";
 import { createCreditRepository } from "@/repositories/credit-repository";
-import { createSkillRepository } from "@/repositories/skill-repository";
 import { createTaskRepository } from "@/repositories/task-repository";
 import adminRoute from "@/routes/admin";
 import adminQueuesRoute from "@/routes/admin-queues";
@@ -51,6 +34,7 @@ import { createBrowserBridgeHandler } from "@/routes/browser-bridge";
 import browserExtensionRoute from "@/routes/browser-extension";
 import { createChatsRoute } from "@/routes/chats";
 import creditRoute from "@/routes/credits";
+import deliverablesRoute from "@/routes/deliverables";
 import kanbanRoute from "@/routes/kanban";
 import mcpOAuthRoute from "@/routes/mcp-oauth";
 import mcpServerRoute from "@/routes/mcp-servers";
@@ -64,7 +48,7 @@ import uploadRoute from "@/routes/upload";
 import userRoute from "@/routes/users";
 import { createWsHandler } from "@/routes/ws";
 import { createBrowserTaskEntrypoint } from "@/services/browser-task-entrypoint";
-import { createChatExecutionService } from "@/services/chat-execution-service";
+import { createChatOrchestrator } from "@/services/chat-orchestrator";
 import { buildNudgeSubsystem } from "@/services/nudge-wiring";
 import { buildScheduleSubsystem } from "@/services/schedule-wiring";
 import { createTaskReconciler } from "@/services/task-reconciliation";
@@ -78,72 +62,10 @@ import { createWsService } from "@/services/ws-service";
 // threaded `log` param; this hands them the pino + AsyncLocalStorage impl.
 setLogger(logger);
 
-// Register core tools at startup (before any request handling)
-initToolRegistry();
-
-// Wire the skill subsystem. Prefer R2 + Redis when both are configured;
-// fall back to local FS + in-memory cache for dev (so `pnpm dev:server`
-// works without R2 / Redis env vars).
-function buildSkillStorage(): SkillStorage {
-  const r2 = createR2Client();
-  if (r2.enabled) {
-    logger.info("skill.storage", { backend: "r2" });
-    return createR2SkillStorage(r2);
-  }
-  const systemDir = process.env.SKILLS_DIR ?? path.resolve(process.cwd(), "../../skills");
-  const userBaseDir = path.join(process.cwd(), "data", "user-skills");
-  logger.info("skill.storage", { backend: "fs", systemDir, userBaseDir });
-  return createFsSkillStorage({ systemDir, userBaseDir });
-}
-
-function buildSkillMetaCache(): SkillMetaCache<SkillMetadata> {
-  const redis = getRedisClient();
-  if (redis) {
-    logger.info("skill.cache", { backend: "redis" });
-    return createRedisSkillMetaCache(redis);
-  }
-  logger.info("skill.cache", { backend: "memory" });
-  return createInMemorySkillMetaCache<SkillMetadata>();
-}
-
-// systemFlagsProvider — exposes the admin-disabled-set so registry can filter
-// at read time. A short-lived per-call DB query; if the table grows large
-// enough to matter we can layer Redis caching on top of it later.
-const skillRepoForFlags = createSkillRepository(db);
-skillRegistry.configure({
-  storage: buildSkillStorage(),
-  cache: buildSkillMetaCache(),
-  systemFlagsProvider: () => skillRepoForFlags.listGloballyDisabledSystemSkills(),
-  logger,
-});
-
-// Pre-warm system skills so the first agent round doesn't pay R2 latency,
-// then reconcile R2 → `system_skill_setting` so the admin list (which reads
-// the DB mirror) catches up to anything CI / rclone published out-of-band
-// since the last boot. Failures are swallowed — admin can always click
-// "Refresh" in the UI to retry.
-void (async () => {
-  await skillRegistry.init({ kind: "system" });
-  try {
-    const metas = await skillRegistry.listMetas({ kind: "system" }, { fresh: true });
-    await skillRepoForFlags.reconcileSystemSkills(
-      metas.map((m) => ({
-        name: m.name,
-        description: m.description,
-        descriptionZh: m.descriptionZh ?? null,
-        minTier: m.minTier ?? null,
-        uploadedBy: null,
-      })),
-    );
-    logger.info("skill.boot_reconciled", { count: metas.length });
-  } catch (err) {
-    logger.warn(
-      "skill.boot_reconcile_failed",
-      { error: err instanceof Error ? err.message : String(err) },
-      "system skill mirror reconcile failed at boot",
-    );
-  }
-})();
+// Tool registry + skill subsystem (process-global). The worker inits these too
+// (separate process) via the same helper. This (API) process owns the R2 → DB
+// skill-mirror reconcile that feeds the admin list.
+initAgentRuntime({ reconcileSystemSkills: true });
 
 const app = new Hono<AppEnv>();
 const { injectWebSocket, upgradeWebSocket } = createNodeWebSocket({ app });
@@ -174,10 +96,10 @@ const nudgeScheduler = queues ? createBullMQNudgeScheduler(queues.nudge) : null;
 // Chat execution — single instance shared by the WS service (user-message
 // path) and team-wake-bridge (team-event path). Both routes need the same
 // activeStreams map to enforce one-stream-per-conversation correctly.
-const chatExecution = createChatExecutionService({ nudgeScheduler });
+const chatOrchestrator = createChatOrchestrator({ nudgeScheduler });
 
 // WebSocket route — must be registered before other routes
-const wsService = createWsService({ taskOrchestrator, chatExecution });
+const wsService = createWsService({ taskOrchestrator, chatExecution: chatOrchestrator });
 const wsHandler = createWsHandler(upgradeWebSocket as any, wsService);
 app.get("/ws", wsHandler as any);
 
@@ -186,7 +108,7 @@ app.get("/ws", wsHandler as any);
 // Must be installed after chatExecution is created, before any team can
 // emit events (which requires team-services init). The bridge eagerly
 // initializes team services as a side effect.
-installTeamWakeBridge({ db, chatExecution });
+installTeamWakeBridge({ db, chatExecution: chatOrchestrator });
 
 // Server-restart recovery — `activeStreams` is in-process state; any team
 // member running when the previous process died is a DB zombie until we
@@ -257,7 +179,7 @@ void scheduleSubsystem.start();
 
 // Nudge subsystem — chat-channel idle analyser. armNudge debounce + worker.
 // Disabled silently when Redis is absent (chat works without nudge).
-const nudgeSubsystem = buildNudgeSubsystem({ chatExecutionService: chatExecution });
+const nudgeSubsystem = buildNudgeSubsystem({ chatExecutionService: chatOrchestrator });
 void nudgeSubsystem.start();
 
 // Task reconciler —— 多实例环境下清理僵尸任务(进程死亡 / 滚动升级残留的 isActive=true 行)。
@@ -268,29 +190,8 @@ const taskReconciler = createTaskReconciler({
 });
 taskReconciler.start();
 
-// Wire `wait_and_resume` agent tool: per-request factory closes over the
-// schedule subsystem's service. agentId for the new schedule row is sourced
-// from the user's first available agent (NOT NULL constraint), since
-// continuation schedules don't actually use that field at fire time — the
-// continuation reuses the parent task's resolved agent.
-const agentServiceForContinuation = createAgentService(createAgentRepository(db));
-taskOrchestrator.setWaitAndResumeFactory(async (perReq, input) => {
-  const agents = await agentServiceForContinuation.list();
-  const fallbackAgent = agents[0];
-  if (!fallbackAgent) {
-    throw new Error("wait_and_resume requires at least one agent in the system");
-  }
-  const row = await scheduleSubsystem.service.createContinuation({
-    userId: perReq.userId,
-    parentTaskId: perReq.taskId,
-    agentId: fallbackAgent.id,
-    delaySeconds: input.delaySeconds,
-    prompt: input.prompt,
-    timezone: perReq.timezone,
-    name: `Task continuation`,
-  });
-  return { scheduleId: row.id, willRunAt: new Date(row.nextRunAt) };
-});
+// `wait_and_resume` is wired directly inside task-runner (from an injected
+// schedule service built off db + the scheduling queue), so no late-binding here.
 
 // Liveness probe — used by Railway healthcheck and load balancer.
 // Public, no auth, no DB call (DB is checked by separate /health/ready if needed).
@@ -318,6 +219,7 @@ app.route("/api/ai", aiTextRoute);
 app.route("/api/admin", adminRoute);
 app.route("/api/browser-extension", browserExtensionRoute);
 app.route("/api/kanban", kanbanRoute);
+app.route("/api/deliverables", deliverablesRoute);
 app.route(
   "/api/schedules",
   createSchedulesRoute({ scheduleService: scheduleSubsystem.service, fireHandler: scheduleSubsystem.fireHandler }),
@@ -333,38 +235,97 @@ injectWebSocket(server);
 
 // ── Graceful shutdown ──
 // SIGTERM 来自容器编排(Railway / Docker / k8s)做 rolling upgrade 时;SIGINT 是 Ctrl+C。
-// 顺序:停 reconciler 周期 → 停 schedule 子系统(BullMQ Worker close 会等正在消费的 job)
-// → 关 HTTP/WS server。10s 硬上限保护进程被永远卡住。
+// 顺序:停周期 timer → 收敛在途 agent 并落库(有界)→ 关 BullMQ 子系统 → exit(0)。
+// 不显式关 HTTP 监听器(靠 process.exit);10s 硬上限兜底,防某个 await 卡死退出流程。
 let shuttingDown = false;
 async function shutdown(signal: string): Promise<void> {
   if (shuttingDown) return;
   shuttingDown = true;
+  const startedAt = Date.now();
   logger.info("server.shutting_down", { signal });
 
   // 硬超时,避免某个 await 卡死整个退出流程
   const hardExitTimer = setTimeout(() => {
-    logger.warn("server.shutdown_timeout", {}, "Graceful shutdown exceeded 10s, forcing exit");
-    process.exit(1);
+    logger.warn(
+      "server.shutdown_timeout",
+      { durationMs: Date.now() - startedAt },
+      "Graceful shutdown exceeded 10s, forcing exit",
+    );
+    void flushLogger().then(() => process.exit(1));
   }, 10_000);
   if (typeof hardExitTimer.unref === "function") hardExitTimer.unref();
 
   try {
+    // 1. 停周期性 timer(纯 clearInterval,瞬时)。
     taskReconciler.stop();
     teamMemberReaper.stop();
+
+    // 2. 收敛在途 agent 并落库(与用户 Stop 同一路径):各自在下一个 await 点停下,finalize
+    // 落库半成品 turn(task 标记 interrupted,不污染 aborted 指标)。这是停机里唯一可能变长
+    // 的一段(有界,见 abortAll)。Redis worker 模式下 task 由 worker 自己的 SIGTERM abort;
+    // 这里覆盖 inline task 及所有 chat / team-lead / wake turn。drainMs 单独计时对齐宽限期。
+    const drainStartedAt = Date.now();
+    await Promise.allSettled([
+      abortManager.abortAll(SHUTDOWN_ABORT_REASON),
+      chatOrchestrator.shutdown(SHUTDOWN_ABORT_REASON),
+    ]);
+    logger.info("server.agents_drained", { drainMs: Date.now() - drainStartedAt });
+
+    // 3. 关队列子系统(优雅关闭 BullMQ,避免残留 stalled job),然后退出。
+    // 不显式 server.close() HTTP 监听器:停机前实例已从 LB 摘流,不会有新连接;而 server.close
+    // 会被浏览器的 WS(/ws)/ 任务 SSE 长连接一直拖住(实测卡满硬超时)。process.exit(0) 会
+    // 一并关掉监听器和所有连接,在途的非 agent 请求被切断可接受(已摘流)。
     await scheduleSubsystem.stop();
     await nudgeSubsystem.stop();
-    await new Promise<void>((resolve, reject) => {
-      server.close((err) => (err ? reject(err) : resolve()));
-    });
-    logger.info("server.stopped", {});
+    logger.info("server.stopped", { durationMs: Date.now() - startedAt });
+    await flushLogger();
     process.exit(0);
   } catch (error) {
-    logger.error("server.shutdown_failed", { error });
+    logger.error("server.shutdown_failed", { error, durationMs: Date.now() - startedAt });
+    await flushLogger();
     process.exit(1);
   }
 }
 process.on("SIGTERM", () => void shutdown("SIGTERM"));
 process.on("SIGINT", () => void shutdown("SIGINT"));
+
+// Dev-only: send `stop` on stdin to trigger graceful shutdown WITHOUT an OS signal.
+// On Windows the console/PowerShell terminates the process on Ctrl+C before the
+// async shutdown chain (abort → finalize → DB write) can run, which makes graceful
+// shutdown impossible to verify locally. This path invokes the exact same
+// shutdown() from an internal stdin event — nothing external races/kills it.
+// Works both interactively (type `stop` + Enter) and piped (the test harness
+// `scripts/graceful-stop-test.mjs` writes it). Not wired in production.
+if (process.env.NODE_ENV !== "production") {
+  process.stdin.setEncoding("utf8");
+  process.stdin.on("data", (chunk) => {
+    if (String(chunk).trim().toLowerCase() === "stop") {
+      logger.info("shutdown.stdin_triggered", {});
+      void shutdown("stdin");
+    }
+  });
+}
+
+// Crash visibility — without these, an uncaught error (e.g. an AbortError that
+// escapes while tearing down an in-flight agent on shutdown) prints to stderr
+// and dies WITHOUT touching server.log, so the log just stops mid-sequence. Route
+// it through pino (lands in the file) + flush before exiting. uncaughtException
+// must still exit — the process state is undefined after one.
+process.on("uncaughtException", (error) => {
+  logger.error(
+    "process.uncaught_exception",
+    { error: error instanceof Error ? { message: error.message, stack: error.stack } : String(error) },
+    "Uncaught exception",
+  );
+  void flushLogger().then(() => process.exit(1));
+});
+process.on("unhandledRejection", (reason) => {
+  logger.error(
+    "process.unhandled_rejection",
+    { reason: reason instanceof Error ? { message: reason.message, stack: reason.stack } : String(reason) },
+    "Unhandled promise rejection",
+  );
+});
 
 export { upgradeWebSocket };
 export default app;

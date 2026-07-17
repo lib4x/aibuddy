@@ -144,45 +144,44 @@ export const FsLsComponent = ({ part }: ToolComponentProps<FsLsOutput>) => {
         </OutputCell>
       ) : data && data.entries.length > 0 ? (
         <OutputCell header={header} footer={footer}>
-          <div className="p-2">
-            {!isRecursive && (
-              <div className="text-muted-foreground text-2xs mb-1 flex justify-between px-3 py-1 font-medium tracking-wider uppercase">
-                <span>{t("tools.fs.ls.colName")}</span>
-                <span>{t("tools.fs.ls.colSize")}</span>
-              </div>
-            )}
-            <FileTree className="border-0 bg-transparent font-sans">
-              {tree
-                ? renderTree(tree)
-                : data.entries
-                    .slice()
-                    .sort((a, b) => {
-                      if (a.type === "directory" && b.type !== "directory") return -1;
-                      if (a.type !== "directory" && b.type === "directory") return 1;
-                      return a.name.localeCompare(b.name);
-                    })
-                    .map((entry) => (
-                      <div key={entry.path} className="group flex items-center justify-between">
-                        <div className="min-w-0 flex-1">
-                          <FileTreeFile
-                            name={entry.name}
-                            path={entry.path}
-                            icon={
-                              entry.type === "directory" ? (
-                                <FolderOpen className="text-muted-foreground h-4 w-4" />
-                              ) : entry.type === "symlink" ? (
-                                <Link className="text-muted-foreground h-4 w-4" />
-                              ) : undefined
-                            }
-                          />
-                        </div>
-                        <span className="text-muted-foreground mr-2 ml-4 flex-shrink-0 font-mono text-xs opacity-40 transition-opacity group-hover:opacity-100">
-                          {entry.type === "directory" ? "-" : formatBytes(entry.size || 0)}
-                        </span>
+          {!isRecursive && (
+            <div className="text-muted-foreground text-2xs flex justify-between pt-2 pr-4 pl-9 font-medium tracking-wider uppercase">
+              <span>{t("tools.fs.ls.colName")}</span>
+              <span>{t("tools.fs.ls.colSize")}</span>
+            </div>
+          )}
+          <FileTree className="border-0 bg-transparent font-sans">
+            {tree
+              ? renderTree(tree)
+              : data.entries
+                  .slice()
+                  .sort((a, b) => {
+                    if (a.type === "directory" && b.type !== "directory") return -1;
+                    if (a.type !== "directory" && b.type === "directory") return 1;
+                    return a.name.localeCompare(b.name);
+                  })
+                  .map((entry) => (
+                    <div key={entry.path} className="group flex items-center justify-between">
+                      <div className="min-w-0 flex-1">
+                        <FileTreeFile
+                          name={entry.name}
+                          path={entry.path}
+                          chevronSpacer={false}
+                          icon={
+                            entry.type === "directory" ? (
+                              <FolderOpen className="text-muted-foreground h-4 w-4" />
+                            ) : entry.type === "symlink" ? (
+                              <Link className="text-muted-foreground h-4 w-4" />
+                            ) : undefined
+                          }
+                        />
                       </div>
-                    ))}
-            </FileTree>
-          </div>
+                      <span className="text-muted-foreground mr-2 ml-4 flex-shrink-0 font-mono text-xs opacity-40 transition-opacity group-hover:opacity-100">
+                        {entry.type === "directory" ? "-" : formatBytes(entry.size || 0)}
+                      </span>
+                    </div>
+                  ))}
+          </FileTree>
         </OutputCell>
       ) : data ? (
         <ToolEmptyResult

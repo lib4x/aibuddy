@@ -169,6 +169,17 @@ function createMcpClientManager() {
       return tools;
     },
 
+    /** Connected MCP server names for a session (in-memory — no network round-trip). Used to
+     *  attribute each namespaced tool (`${server.name}_${tool}`) back to its server for discovery. */
+    getServerNames(sessionId: string): string[] {
+      const prefix = `${sessionId}:`;
+      const names = new Set<string>();
+      for (const [key, { server }] of clients) {
+        if (key.startsWith(prefix)) names.add(server.name);
+      }
+      return [...names];
+    },
+
     /** Disconnect all MCP connections for a session */
     async disconnect(sessionId: string): Promise<void> {
       const prefix = `${sessionId}:`;

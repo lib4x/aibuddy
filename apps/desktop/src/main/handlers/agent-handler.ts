@@ -16,19 +16,18 @@
 import { createUIMessageStream, createUIMessageStreamResponse } from "ai";
 import { ipcMain, type BrowserWindow } from "electron";
 
-import type { AppMessage, AppUIMessage, ReasoningEffort, ReceivedMessageInput } from "@zapvol/common";
+import type { AppMessage, AppUIMessage, ReceivedMessageInput } from "@zapvol/common";
 import {
   AgentStateKey,
   asUIMessages,
   DataPartEvent,
   extractContentForTitle,
-  isReasoningEffort,
+  INTERRUPTED_TOOL_ERROR_TEXT,
   receivedMessageSchema,
-  terminalizePendingToolParts,
+  terminatePendingToolParts,
 } from "@zapvol/common";
 import {
-  addBaselineReminder,
-  applyContextWorkspace,
+  addSetupReminders,
   buildCompactionDeps,
   createBrowserBridgeFromPool,
   createInlineJobQueue,
@@ -39,6 +38,7 @@ import {
   describeError,
   extractMemories,
   finalizeTurnCompaction,
+  getSandboxWorkspace,
   initToolRegistry,
   injectUserSkills,
   isContextLengthError,
@@ -49,6 +49,7 @@ import {
   type ApiKeyService,
   type BrowserBridgePool,
   type CompactionDeps,
+  type DeliveryService,
   type JobQueue,
   type KanbanService,
   type Logger,
@@ -118,6 +119,7 @@ export function registerAgentHandlers(
   agentRuntimeService: AgentRuntimeService,
   browserBridgePool: BrowserBridgePool,
   kanbanService: KanbanService,
+  deliveryService: DeliveryService,
   log: Logger,
   getWindow: () => BrowserWindow | null,
   db: DesktopDatabase,
@@ -177,10 +179,7 @@ export function registerAgentHandlers(
         // Planning mode is task-bound too (captured at create, immutable) — which planning
         // tool is injected resolves from the task, not per-message metadata.
         const planningMode = taskDetail.planningMode ?? undefined;
-        // 思考模式是 per-message(不像 model / approval 需 task-bound):从本轮用户消息的
-        // metadata.reasoning 读取。缺失 / tool-result 回传 → undefined → 默认 "none"。
-        const rawReasoning = "message" in body ? body.message.metadata?.reasoning : undefined;
-        const reasoning: ReasoningEffort | undefined = isReasoningEffort(rawReasoning) ? rawReasoning : undefined;
+        // 思考档位不再从消息 metadata 读:它是模型行上的属性,由 buildRuntimeConfig 经 resolveModel 派生。
 
         // Desktop tier: "pro" if user has any API key, "lite" otherwise
         const allKeys = await apiKeyService.loadProviderKeys(LOCAL_USER);
@@ -195,7 +194,6 @@ export function registerAgentHandlers(
             modelSlug,
             modelProvider,
             approvalMode,
-            reasoning,
             planningMode,
           ),
           sandbox.ensureReady(),
@@ -224,12 +222,13 @@ export function registerAgentHandlers(
               memoryService,
               browserBridge: createBrowserBridgeFromPool(browserBridgePool, LOCAL_USER),
               kanbanService,
+              deliveryService,
             };
             // Transient — same reasoning as task-orchestrator.ts: no client consumer,
             // and persisting it materializes an empty assistant bubble that pushes
             // the thinking indicator's position around. See server-side comment for details.
             context.writeTransient(DataPartEvent.AGENT_INIT, {});
-            addBaselineReminder(context);
+            addSetupReminders(context);
 
             // Title generation (fire-and-forget, first message only) — module-level
             // emitter ensures the Promise callback can't pin context / uiMessages.
@@ -238,7 +237,7 @@ export function registerAgentHandlers(
               emitTitleWhenReady(titleService.generateTitle(taskId, firstText), taskId, streamWriter);
             }
 
-            applyContextWorkspace(context, sandbox);
+            context.workspace = getSandboxWorkspace(sandbox);
 
             // Compaction repos — 经 runAgentLoop 的 params 注入(不挂 context)。desktop 无
             // taskBudgetRepo(budget 快照 server-only)。
@@ -307,10 +306,10 @@ export function registerAgentHandlers(
 
               const assistantMessage = lastMessage as AppMessage;
 
-              // 优雅 abort 下在途工具停在 input-available 的孤儿 part —— 收尾成终态,否则前端永久
-              // shimmer。判定与 finalizeTurn 的中断判定同源(signal.aborted || isAborted)。镜像 server。
+              // 优雅 abort 下在途工具停在 input-available 的孤儿 part —— 收尾成终态,否则前端永久 shimmer。
+              // 判定与 finalizeTurn 的中断判定同源(signal.aborted || isAborted)。
               if ((abortController.signal.aborted || isAborted) && Array.isArray(assistantMessage.parts)) {
-                assistantMessage.parts = terminalizePendingToolParts(assistantMessage.parts, "Cancelled");
+                assistantMessage.parts = terminatePendingToolParts(assistantMessage.parts, INTERRUPTED_TOOL_ERROR_TEXT);
               }
 
               // Finalize round: persist message, accumulate usage, update task metadata

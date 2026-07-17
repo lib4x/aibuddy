@@ -60,7 +60,17 @@ export const filesystemServerConfig: ServerToolConfig<
       inputSchema: zodSchema(fsLsInputSchema),
       execute: async ({ path, recursive = false }, { abortSignal, context }) => {
         const sandbox = getSandbox(context);
-        return sandbox.ls({ path, recursive, signal: abortSignal });
+        const result = await sandbox.ls({ path, recursive, signal: abortSignal });
+        // Serialize Date → ISO string at the model boundary: AI SDK's jsonValueSchema
+        // rejects Date instances, so a raw `modifiedAt` would fail prompt validation on
+        // the follow-up model call and abort the run (mirrors complete.tool.ts).
+        return {
+          ...result,
+          entries: result.entries.map((entry) => ({
+            ...entry,
+            modifiedAt: entry.modifiedAt?.toISOString(),
+          })),
+        };
       },
     }),
 
@@ -75,7 +85,8 @@ export const filesystemServerConfig: ServerToolConfig<
     }),
 
     [TOOL_NAME_WRITE_FILE]: defineTool({
-      description: "Write content to a file. Path must be absolute. Parent directories created automatically.",
+      description:
+        "Write a file: give the absolute `path` first, then the `content`. Overwrites an existing file; parent directories are created automatically.",
       inputSchema: zodSchema(fsWriteFileInputSchema),
       execute: async ({ path, content, encoding = "utf8", createDirs = true }, { abortSignal, context }) => {
         const sandbox = getSandbox(context);

@@ -79,6 +79,18 @@ export interface WsTaskStreamAbort {
   taskId: string;
 }
 
+/**
+ * Chat streaming — replay a still-buffered agent message's chunks to this
+ * connection after a reconnect. Server reads the Redis stream buffer (the same
+ * one the live room broadcast tee'd into) and re-sends `chat:stream:frame` +
+ * `chat:stream:end` point-to-point. No-op if the message already finished.
+ */
+export interface WsChatResume {
+  type: "chat:resume";
+  conversationId: string;
+  messageId: string;
+}
+
 /** 客户端响应服务端 ping 的 pong 帧。仅用于心跳,无附加数据。 */
 export interface WsPong {
   type: "pong";
@@ -91,6 +103,7 @@ export type WsClientMessage =
   | WsTyping
   | WsAbort
   | WsChatToolOutput
+  | WsChatResume
   | WsTaskStreamStart
   | WsTaskStreamAbort
   | WsPong;

@@ -33,7 +33,7 @@ export function getRedisClients(): RedisClients | null {
     // commands like BLPOP and reject any retry budget — see BullMQ source: redis-connection
     // checkBlockingOptions). In ioredis, `null` means "infinite retries", NOT "no retries"
     // — i.e. more tolerant of transient network blips than a finite number, so it's also
-    // safe for the non-BullMQ consumers here (task-lock, resumable-stream pub/sub).
+    // safe for the non-BullMQ consumers here (task-lock, stream-buffer XADD/XREAD).
     // Both paths share this client; using a finite value here crashes BullMQ at Worker
     // construction.
     const options = { maxRetriesPerRequest: null };

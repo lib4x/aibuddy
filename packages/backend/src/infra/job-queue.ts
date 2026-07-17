@@ -11,6 +11,8 @@
  * - Inline impl: calls `execute` directly, ignores `payload`
  */
 
+import type { ReceivedMessageInput } from "@zapvol/common";
+
 import type { Logger } from "../logger";
 
 /**
@@ -28,6 +30,16 @@ import type { Logger } from "../logger";
  * stays honest about what a BullMQ worker would need to do the same job.
  */
 export interface JobPayloadMap {
+  /**
+   * One task agent turn — the producer half of the stream. The worker (or inline
+   * host) rebuilds all deps from these fields and runs `runTaskToStore`, which
+   * drains the agent stream into the Redis stream buffer keyed by `taskId`.
+   */
+  "task.run": {
+    taskId: string;
+    userId: string;
+    body: ReceivedMessageInput;
+  };
   "credit.consume": {
     userId: string;
     taskId: string;
@@ -58,7 +70,7 @@ export interface JobEnqueueOptions {
   /** Dedup key — BullMQ skips if a job with this ID already exists */
   jobId?: string;
   /** Target queue — defaults to per-jobName config in BullMQ impl */
-  queue?: "critical" | "llm" | "indexing";
+  queue?: "critical" | "llm" | "indexing" | "agent";
 }
 
 export interface JobQueue {

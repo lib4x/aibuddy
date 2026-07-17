@@ -8,8 +8,9 @@
 import type { LanguageModelUsage, ModelMessage } from "ai";
 import { describe, expect, it } from "vitest";
 
+import type { SnapshotRepository } from "../../../repositories/compaction-repository";
 import { createCompactionEngine } from "../engine";
-import { ANCHOR_KEY, type SnapshotRepository } from "../snapshot-store";
+import { ANCHOR_KEY } from "../snapshot-store";
 import type { CompactionDeps } from "../types";
 import { estimateTokens } from "../utils/messages";
 

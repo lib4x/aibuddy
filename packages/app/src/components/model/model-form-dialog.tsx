@@ -2,6 +2,8 @@ import { useState } from "react";
 import { Icon } from "@iconify/react";
 import { useTranslation } from "react-i18next";
 
+import type { ReasoningEffort } from "@zapvol/common";
+
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -33,6 +35,7 @@ export interface ModelFormValues {
   outputPrice: number;
   threshold: number;
   minTier: "lite" | "pro" | "ultra";
+  reasoningEffort: ReasoningEffort;
 }
 
 export const EMPTY_MODEL_FORM: ModelFormValues = {
@@ -47,6 +50,7 @@ export const EMPTY_MODEL_FORM: ModelFormValues = {
   outputPrice: 0,
   threshold: 0.8,
   minTier: "pro",
+  reasoningEffort: "none",
 };
 
 export type ModelFormMode = "admin" | "byok";
@@ -253,6 +257,24 @@ function ModelFormFields({ form, set, mode }: ModelFormFieldsProps) {
               value={form.outputPrice}
               onChange={(e) => set("outputPrice", Number(e.target.value))}
             />
+          </div>
+          {/* 思考档位 —— 模型属性。"none" = 不思考;"provider-default" = 跟随模型默认;其余指定 effort。 */}
+          <div className="space-y-1.5">
+            <Label className="text-xs">{t("reasoningEffort")}</Label>
+            <Select value={form.reasoningEffort} onValueChange={(v) => set("reasoningEffort", v)}>
+              <SelectTrigger aria-label={t("reasoningEffort")} className="w-full">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent matchTriggerWidth>
+                <SelectItem value="none">{t("reasoningEffortNone")}</SelectItem>
+                <SelectItem value="provider-default">{t("reasoningEffortDefault")}</SelectItem>
+                <SelectItem value="minimal">minimal</SelectItem>
+                <SelectItem value="low">low</SelectItem>
+                <SelectItem value="medium">medium</SelectItem>
+                <SelectItem value="high">high</SelectItem>
+                <SelectItem value="xhigh">xhigh</SelectItem>
+              </SelectContent>
+            </Select>
           </div>
         </div>
       </div>

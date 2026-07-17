@@ -2,7 +2,7 @@
  * 模型类型定义
  */
 
-import type { ModelTier } from "./ai";
+import type { ModelTier, ReasoningEffort } from "./ai";
 import type { OverageStrategy } from "./credit";
 
 export type ModelSource = "platform" | "byok";
@@ -41,6 +41,12 @@ export interface Model {
   threshold: number;
   minTier: ModelTier;
   capabilities: Record<string, boolean>;
+  /**
+   * 思考档位 —— 模型的属性,由 admin(平台模型)/ 用户(BYOK)在模型行上配置,而非前端逐轮开关。
+   * `"none"` = 不思考;其余为开启并指定 effort;`"provider-default"` = 跟随模型默认。
+   * agent 层从这里派生 RuntimeConfig.reasoning。
+   */
+  reasoningEffort: ReasoningEffort;
   enabled: boolean;
   source: ModelSource;
 }

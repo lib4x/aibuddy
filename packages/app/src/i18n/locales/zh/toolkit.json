@@ -16,6 +16,7 @@
     "breadcrumbToolkit": "工具箱",
     "description": "添加你自己的 API 密钥来直接使用模型，不消耗积分。",
     "availableProviders": "可用供应商",
+    "addKey": "添加密钥",
     "noProvidersAvailable": "暂无可用供应商。",
     "addModelTitle": "添加模型",
     "addModelDescription": "输入供应商指定的模型 ID。",
@@ -61,11 +62,9 @@
     "ai-gateway": "统一网关 —— 一个密钥直连 Anthropic、OpenAI 等。",
     "anthropic": "Claude 系列 —— 强推理、长上下文、擅长工具调用。",
     "openai": "GPT 与 o 系列 —— 能力全面、生态成熟。",
-    "xai": "xAI 的 Grok 模型，具备实时信息能力。",
     "deepseek": "DeepSeek V / R 系列 —— 高性价比、性能强劲。",
     "minimax": "MiniMax —— 长上下文与多模态模型。",
-    "moonshotai": "Moonshot Kimi —— 超长上下文模型。",
-    "doubao": "字节跳动豆包模型，经火山方舟接入。"
+    "qwen": "阿里通义千问 —— 长上下文与多语言模型。"
   },
   "providerCard": {
     "models": "模型",
@@ -96,7 +95,17 @@
     "projectScope": "项目范围",
     "stdio": "Stdio",
     "http": "HTTP",
-    "sse": "SSE"
+    "sse": "SSE",
+    "toast": {
+      "enabled": "已启用 {{name}}",
+      "disabled": "已停用 {{name}}",
+      "installed": "已安装 {{name}}",
+      "uninstalled": "已卸载 {{name}}",
+      "added": "已添加 {{name}}",
+      "updated": "已更新 {{name}}",
+      "removed": "已移除 {{name}}",
+      "failed": "操作失败"
+    }
   },
   "mcpForm": {
     "back": "返回",
@@ -140,6 +149,9 @@
     "authorize": "授权",
     "reauthorize": "重新授权",
     "install": "安装",
+    "uninstall": "卸载",
+    "uninstallTitle": "卸载 MCP 服务器",
+    "uninstallDescription": "删除 {{name}} 已保存的凭证？再次使用时需要重新输入。仅关闭则会保留凭证。",
     "operator": "运营者：",
     "localOnly": "（仅本地）",
     "serverNotFound": "未找到服务器",

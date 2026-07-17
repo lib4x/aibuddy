@@ -14,6 +14,8 @@ export const model = sqliteTable("model", {
   threshold: real("threshold").default(0.8).notNull(),
   minTier: text("min_tier").default("pro").notNull(),
   capabilities: text("capabilities").default("{}").notNull(),
+  // 思考档位 (ReasoningEffort)。模型属性,非前端逐轮开关。"none" = 不思考。
+  reasoningEffort: text("reasoning_effort").default("none").notNull(),
   enabled: integer("enabled").default(1).notNull(),
   sortOrder: integer("sort_order").default(0).notNull(),
 });

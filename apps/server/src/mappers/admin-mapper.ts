@@ -62,6 +62,7 @@ export function toAdminModel(row: ModelRow) {
     threshold: row.threshold,
     minTier: row.minTier,
     capabilities: row.capabilities,
+    reasoningEffort: row.reasoningEffort,
     enabled: row.enabled,
     sortOrder: row.sortOrder,
   };

@@ -29,7 +29,7 @@ const taskService = createTaskService(createTaskRepository(db));
 /** Derived from the single source of truth in `@zapvol/backend`'s `JobPayloadMap`. */
 export type MemoryExtractionPayload = JobPayloadMap["memory.extraction"];
 
-export async function processMemoryExtraction(job: Job<MemoryExtractionPayload>): Promise<void> {
+export async function extractMemory(job: Job<MemoryExtractionPayload>): Promise<void> {
   const { taskId, userId, compactionModelId, compactionUseUserKey } = job.data;
 
   // Reconstruct dependencies — background job has no task sandbox; the memory service

@@ -23,6 +23,8 @@
       "searching": "Searching…",
       "foundCount": "{{count}} memory found",
       "foundCount_other": "{{count}} memories found",
+      "noneFound": "No memories found",
+      "emptyDescription": "Nothing matched this query.",
       "error": "Failed",
       "typeLabel": "type",
       "type": {

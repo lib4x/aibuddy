@@ -14,10 +14,13 @@ export function toMcpServer(
     installed = false,
     authorized = false,
     includeTransport = false,
+    enabled,
   }: {
     installed?: boolean;
     authorized?: boolean;
     includeTransport?: boolean;
+    /** Override the enabled flag — system servers pass the per-user credential.enabled; user servers fall back to row.enabled. */
+    enabled?: boolean;
   } = {},
 ): McpServer {
   const transport = row.transport as { type: string };
@@ -37,7 +40,7 @@ export function toMcpServer(
     authSchema: row.authSchema as McpServer["authSchema"],
     installed,
     authorized,
-    enabled: row.enabled,
+    enabled: enabled ?? row.enabled,
     sortOrder: row.sortOrder,
     createdAt: row.createdAt.getTime(),
   };

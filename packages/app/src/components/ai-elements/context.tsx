@@ -1,15 +1,15 @@
 "use client";
 
 import { createContext, useContext, type ComponentProps } from "react";
-import { Gauge } from "lucide-react";
+import { CircleDollarSign } from "lucide-react";
 import { getUsage } from "tokenlens";
 
-import type { AggregatedUsage } from "@zapvol/common";
+import { computeCost, type AggregatedUsage, type CostUsage, type ModelPricing } from "@zapvol/common";
 
 import { cn } from "@/lib/utils";
 
 import { Button } from "../ui/button";
-import { HoverCard, HoverCardContent, HoverCardTrigger } from "../ui/hover-card";
+import { Popover, PopoverContent, PopoverTrigger } from "../ui/popover";
 import { Progress } from "../ui/progress";
 
 const PERCENT_MAX = 100;
@@ -21,6 +21,58 @@ interface ContextSchema {
   maxTokens: number;
   usage?: AggregatedUsage;
   modelId?: ModelId;
+  /** Our model pricing — authoritative when present; falls back to the tokenlens catalog (by modelId) otherwise. */
+  pricing?: ModelPricing;
+}
+
+// Display currency lives in ONE place (no scattered "USD" literals). Amounts from computeCost are
+// in the pricing's own denomination; default USD, but this is the single knob to change — future:
+// a per-workspace / per-model currency setting. Locale `undefined` follows the user's locale.
+const CURRENCY = "USD";
+const formatMoney = (v: number) =>
+  new Intl.NumberFormat(undefined, { style: "currency", currency: CURRENCY }).format(v);
+
+/**
+ * One cost path for every row/total. Prefers our own model pricing (single source of truth,
+ * matches what admin configures); falls back to the tokenlens bundled catalog by modelId when
+ * pricing isn't supplied. `part` carries only the categories that row cares about.
+ */
+function resolveCost(
+  part: CostUsage,
+  pricing: ModelPricing | undefined,
+  modelId: string | undefined,
+): number | undefined {
+  // computeCost treats `inputTokens` as FRESH (no-cache) input; cache is priced separately.
+  if (pricing) return computeCost(part, pricing).total;
+  if (!modelId) return undefined;
+  // tokenlens sums `input` + `cacheReads` additively (no subtraction), so `input` must be the
+  // FRESH (non-cached) input — passing the cache-inclusive total here would bill cache-read twice.
+  return getUsage({
+    modelId,
+    usage: { input: part.inputTokens ?? 0, output: part.outputTokens ?? 0, cacheReads: part.cacheReadTokens ?? 0 },
+  }).costUSD?.totalUSD;
+}
+
+/** Total USD for a full usage record — decomposes total input into fresh + cache, then prices each. */
+function usageCost(
+  usage: AggregatedUsage | undefined,
+  pricing: ModelPricing | undefined,
+  modelId: string | undefined,
+): number | undefined {
+  if (!usage) return undefined;
+  const cacheRead = usage.cachedInputTokens ?? 0;
+  const cacheWrite = usage.cacheWriteTokens ?? 0;
+  const freshInput = Math.max(0, (usage.inputTokens ?? 0) - cacheRead - cacheWrite);
+  return resolveCost(
+    {
+      inputTokens: freshInput,
+      outputTokens: usage.outputTokens,
+      cacheReadTokens: cacheRead,
+      cacheWriteTokens: cacheWrite,
+    },
+    pricing,
+    modelId,
+  );
 }
 
 const ContextContext = createContext<ContextSchema | null>(null);
@@ -35,42 +87,53 @@ const useContextValue = () => {
   return context;
 };
 
-export type ContextProps = ComponentProps<typeof HoverCard> & ContextSchema;
+export type ContextProps = ComponentProps<typeof Popover> & ContextSchema;
 
-export const Context = ({ usedTokens, maxTokens, usage, modelId, ...props }: ContextProps) => (
+export const Context = ({ usedTokens, maxTokens, usage, modelId, pricing, ...props }: ContextProps) => (
   <ContextContext.Provider
     value={{
       usedTokens,
       maxTokens,
       usage,
       modelId,
+      pricing,
     }}
   >
-    {/* Hover-driven peek: 150ms open delay avoids accidental triggers when
-        cursor is just brushing past; 150ms close keeps the popup from
-        snapping shut while user is reading. */}
-    <HoverCard openDelay={150} closeDelay={150} {...props} />
+    {/* Click-driven: the breakdown is reference detail, not a hover peek —
+        opening it should be a deliberate act, not a side effect of the cursor
+        brushing past the header readout. */}
+    <Popover {...props} />
   </ContextContext.Provider>
 );
 
-const ContextIcon = () => <Gauge className="size-4" />;
+const ContextIcon = () => <CircleDollarSign className="size-4" />;
 
 export type ContextTriggerProps = ComponentProps<typeof Button>;
 
-export const ContextTrigger = ({ children, ...props }: ContextTriggerProps) => (
-  <HoverCardTrigger asChild>
-    {children ?? (
-      <Button type="button" variant="ghost" size="sm" className="h-8 w-8 cursor-pointer" {...props}>
-        <ContextIcon />
-      </Button>
-    )}
-  </HoverCardTrigger>
-);
+const COMPACT_TOKENS = new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 });
 
-export type ContextContentProps = ComponentProps<typeof HoverCardContent>;
+export const ContextTrigger = ({ children, ...props }: ContextTriggerProps) => {
+  const { usedTokens, usage, pricing, modelId } = useContextValue();
+  // The $ indicator shows the money figure: total cost when priceable, else the token count as a
+  // fallback (older/unpriced models), else "—" when there's nothing yet. Token breakdown lives in hover.
+  const cost = usageCost(usage, pricing, modelId);
+  const label = cost !== undefined ? formatMoney(cost) : usedTokens > 0 ? COMPACT_TOKENS.format(usedTokens) : "—";
+  return (
+    <PopoverTrigger asChild>
+      {children ?? (
+        <Button type="button" variant="ghost" size="sm" className="h-8 cursor-pointer gap-1.5 px-2" {...props}>
+          <ContextIcon />
+          <span className="text-muted-foreground text-xs tabular-nums">{label}</span>
+        </Button>
+      )}
+    </PopoverTrigger>
+  );
+};
+
+export type ContextContentProps = ComponentProps<typeof PopoverContent>;
 
 export const ContextContent = ({ className, ...props }: ContextContentProps) => (
-  <HoverCardContent className={cn("min-w-60 divide-y overflow-hidden p-0", className)} {...props} />
+  <PopoverContent className={cn("w-64 min-w-60 divide-y overflow-hidden p-0", className)} {...props} />
 );
 
 export type ContextContentHeaderProps = ComponentProps<"div">;
@@ -119,20 +182,8 @@ export const ContextContentBody = ({ children, className, ...props }: ContextCon
 export type ContextContentFooterProps = ComponentProps<"div">;
 
 export const ContextContentFooter = ({ children, className, ...props }: ContextContentFooterProps) => {
-  const { modelId, usage } = useContextValue();
-  const costUSD = modelId
-    ? getUsage({
-        modelId,
-        usage: {
-          input: usage?.inputTokens ?? 0,
-          output: usage?.outputTokens ?? 0,
-        },
-      }).costUSD?.totalUSD
-    : undefined;
-  const totalCost = new Intl.NumberFormat("en-US", {
-    style: "currency",
-    currency: "USD",
-  }).format(costUSD ?? 0);
+  const { modelId, usage, pricing } = useContextValue();
+  const totalCost = formatMoney(usageCost(usage, pricing, modelId) ?? 0);
 
   return (
     <div
@@ -152,32 +203,26 @@ export const ContextContentFooter = ({ children, className, ...props }: ContextC
 export type ContextInputUsageProps = ComponentProps<"div">;
 
 export const ContextInputUsage = ({ className, children, ...props }: ContextInputUsageProps) => {
-  const { usage, modelId } = useContextValue();
-  const inputTokens = usage?.inputTokens ?? 0;
+  const { usage, modelId, pricing } = useContextValue();
+  // Fresh (non-cached) input — the portion billed at the input rate; cache is its own row.
+  const cacheRead = usage?.cachedInputTokens ?? 0;
+  const cacheWrite = usage?.cacheWriteTokens ?? 0;
+  const freshInput = Math.max(0, (usage?.inputTokens ?? 0) - cacheRead - cacheWrite);
 
   if (children) {
     return children;
   }
 
-  if (!inputTokens) {
+  if (!freshInput) {
     return null;
   }
 
-  const inputCost = modelId
-    ? getUsage({
-        modelId,
-        usage: { input: inputTokens, output: 0 },
-      }).costUSD?.totalUSD
-    : undefined;
-  const inputCostText = new Intl.NumberFormat("en-US", {
-    style: "currency",
-    currency: "USD",
-  }).format(inputCost ?? 0);
+  const inputCostText = formatMoney(resolveCost({ inputTokens: freshInput }, pricing, modelId) ?? 0);
 
   return (
     <div className={cn("flex items-center justify-between text-xs", className)} {...props}>
       <span className="text-muted-foreground">Input</span>
-      <TokensWithCost costText={inputCostText} tokens={inputTokens} />
+      <TokensWithCost costText={inputCostText} tokens={freshInput} />
     </div>
   );
 };
@@ -185,7 +230,7 @@ export const ContextInputUsage = ({ className, children, ...props }: ContextInpu
 export type ContextOutputUsageProps = ComponentProps<"div">;
 
 export const ContextOutputUsage = ({ className, children, ...props }: ContextOutputUsageProps) => {
-  const { usage, modelId } = useContextValue();
+  const { usage, modelId, pricing } = useContextValue();
   const outputTokens = usage?.outputTokens ?? 0;
 
   if (children) {
@@ -196,16 +241,7 @@ export const ContextOutputUsage = ({ className, children, ...props }: ContextOut
     return null;
   }
 
-  const outputCost = modelId
-    ? getUsage({
-        modelId,
-        usage: { input: 0, output: outputTokens },
-      }).costUSD?.totalUSD
-    : undefined;
-  const outputCostText = new Intl.NumberFormat("en-US", {
-    style: "currency",
-    currency: "USD",
-  }).format(outputCost ?? 0);
+  const outputCostText = formatMoney(resolveCost({ outputTokens }, pricing, modelId) ?? 0);
 
   return (
     <div className={cn("flex items-center justify-between text-xs", className)} {...props}>
@@ -218,7 +254,7 @@ export const ContextOutputUsage = ({ className, children, ...props }: ContextOut
 export type ContextReasoningUsageProps = ComponentProps<"div">;
 
 export const ContextReasoningUsage = ({ className, children, ...props }: ContextReasoningUsageProps) => {
-  const { usage, modelId } = useContextValue();
+  const { usage, modelId, pricing } = useContextValue();
   const reasoningTokens = usage?.reasoningTokens ?? 0;
 
   if (children) {
@@ -229,16 +265,8 @@ export const ContextReasoningUsage = ({ className, children, ...props }: Context
     return null;
   }
 
-  const reasoningCost = modelId
-    ? getUsage({
-        modelId,
-        usage: { reasoningTokens },
-      }).costUSD?.totalUSD
-    : undefined;
-  const reasoningCostText = new Intl.NumberFormat("en-US", {
-    style: "currency",
-    currency: "USD",
-  }).format(reasoningCost ?? 0);
+  // Reasoning tokens are output-priced (they are a subset of output).
+  const reasoningCostText = formatMoney(resolveCost({ outputTokens: reasoningTokens }, pricing, modelId) ?? 0);
 
   return (
     <div className={cn("flex items-center justify-between text-xs", className)} {...props}>
@@ -251,8 +279,10 @@ export const ContextReasoningUsage = ({ className, children, ...props }: Context
 export type ContextCacheUsageProps = ComponentProps<"div">;
 
 export const ContextCacheUsage = ({ className, children, ...props }: ContextCacheUsageProps) => {
-  const { usage, modelId } = useContextValue();
-  const cacheTokens = usage?.cachedInputTokens ?? 0;
+  const { usage, modelId, pricing } = useContextValue();
+  const cacheRead = usage?.cachedInputTokens ?? 0;
+  const cacheWrite = usage?.cacheWriteTokens ?? 0;
+  const cacheTokens = cacheRead + cacheWrite;
 
   if (children) {
     return children;
@@ -262,16 +292,9 @@ export const ContextCacheUsage = ({ className, children, ...props }: ContextCach
     return null;
   }
 
-  const cacheCost = modelId
-    ? getUsage({
-        modelId,
-        usage: { cacheReads: cacheTokens, input: 0, output: 0 },
-      }).costUSD?.totalUSD
-    : undefined;
-  const cacheCostText = new Intl.NumberFormat("en-US", {
-    style: "currency",
-    currency: "USD",
-  }).format(cacheCost ?? 0);
+  const cacheCostText = formatMoney(
+    resolveCost({ cacheReadTokens: cacheRead, cacheWriteTokens: cacheWrite }, pricing, modelId) ?? 0,
+  );
 
   return (
     <div className={cn("flex items-center justify-between text-xs", className)} {...props}>

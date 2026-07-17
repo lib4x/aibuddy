@@ -4,6 +4,7 @@
   "private": true,
   "scripts": {
     "dev": "tsx src/index.ts",
+    "dev:single": "node --import tsx src/index.ts",
     "build": "tsup",
     "start": "node dist/index.mjs",
     "db:generate": "drizzle-kit generate",
@@ -13,8 +14,8 @@
     "db:seed": "tsx scripts/db-seed.ts",
     "db:reset": "tsx scripts/db-reset.ts",
     "db:setup": "pnpm db:push && pnpm db:seed",
-    "worker": "tsx src/worker.ts",
-    "worker:dev": "tsx watch src/worker.ts",
+    "dev:worker": "tsx src/worker.ts",
+    "test:shutdown": "node scripts/graceful-stop-test.mjs",
     "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.scripts.json"
   },
   "dependencies": {

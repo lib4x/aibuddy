@@ -10,8 +10,10 @@
   "chats": "Chats",
   "kanban": "Kanban",
   "calendar": "Calendar",
-  "toolkit": "Toolkit",
-  "storage": "Storage",
+  "deliverables": "Deliverables",
   "analytics": "Analytics",
-  "admin": "Admin"
+  "admin": "Admin",
+  "collapse": "Collapse sidebar",
+  "expand": "Expand sidebar",
+  "openMenu": "Open menu"
 }

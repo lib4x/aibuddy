@@ -75,11 +75,17 @@ const ALLOWED_INVOKE = [
   "kanban:updateCard",
   "kanban:removeCard",
   "kanban:moveCard",
+  // Deliverables
+  "deliverables:list",
+  "deliverables:deliveries",
+  "deliverables:content",
+  "deliverables:raw",
   // MCP
   "mcp:listServers",
   "mcp:getServer",
   "mcp:addServer",
   "mcp:updateServer",
+  "mcp:setServerEnabled",
   "mcp:removeServer",
   "mcp:installServer",
   "mcp:discoverTools",

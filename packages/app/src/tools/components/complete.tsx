@@ -114,13 +114,12 @@ const CompleteErrorComponent = ({ error }: { error?: string }) => {
  * - summary：input-streaming 阶段流式渲染，完成后保持稳定
  * - paths：input 阶段始终骨架态，output-available 后用完整 artifact 元数据渲染
  */
+/** 内联卡直出的文件上限 —— 超出走「查看全部」跳成果面板,不在流里堆一长串。 */
+const INLINE_MAX_FILES = 3;
+
 export const CompleteInlineComponent = ({ part }: ToolInlineComponentProps) => {
   const { t } = useTranslation("task");
-  const { setActiveToolCallId } = useToolActions();
-  const toolCallId = (part as unknown as { toolCallId?: string }).toolCallId;
-  const openPanel = useCallback(() => {
-    if (toolCallId) setActiveToolCallId(toolCallId);
-  }, [toolCallId, setActiveToolCallId]);
+  const { openDeliverables } = useToolActions();
   const input = useMemo(() => {
     if (part.input) return part.input as CompleteInput;
 
@@ -138,9 +137,20 @@ export const CompleteInlineComponent = ({ part }: ToolInlineComponentProps) => {
 
   const output = part.state === "output-available" && part.output ? (part.output as CompleteOutput) : undefined;
 
+  // 点某个文件 → 打开任务级成果面板并直接预览该文件(整任务范围,前后翻遍历全部;
+  // 返回落到聚合总览,该文件就在它那轮的分组里,不隔离成"本次交付")。
+  const openPreview = useCallback(
+    (path: string) => {
+      if (output?.taskId) openDeliverables({ taskId: output.taskId, previewPath: path });
+    },
+    [output?.taskId, openDeliverables],
+  );
+  // "查看全部" —— 打开成果面板的聚合总览。溢出文件交给面板,内联卡不再自持可展开列表。
+  const openAll = useCallback(() => {
+    if (output?.taskId) openDeliverables({ taskId: output.taskId, previewPath: null });
+  }, [output?.taskId, openDeliverables]);
+
   const [downloadingPath, setDownloadingPath] = useState<string | null>(null);
-  // 多产物默认折叠 —— summary 下只留一行「N 个交付物」,点击展开 pill 列表,保持聊天流紧凑。
-  const [expanded, setExpanded] = useState(false);
 
   const handleDownload = useCallback(
     async (path: string) => {
@@ -211,36 +221,37 @@ export const CompleteInlineComponent = ({ part }: ToolInlineComponentProps) => {
               path={artifacts[0].path}
               size={artifacts[0].size}
               downloading={downloadingPath === artifacts[0].path}
-              onOpen={openPanel}
+              onOpen={() => openPreview(artifacts[0].path)}
               onDownload={handleDownload}
             />
           )}
         </div>
       ) : count > 1 ? (
-        <div className="mt-3 flex flex-col">
-          <button
-            type="button"
-            onClick={() => setExpanded((v) => !v)}
-            className="text-foreground flex w-fit cursor-pointer items-center gap-1 text-sm transition-colors"
-          >
-            <span>{t("workspace.artifact.deliverables", { count })}</span>
-            <ChevronRight className={cn("size-4 transition-transform", expanded && "rotate-90")} />
-          </button>
-          {expanded && (
-            <div className="mt-1.5 flex flex-wrap gap-1.5">
-              {streaming
-                ? Array.from({ length: count }, (_, i) => <PillSkeleton key={i} />)
-                : artifacts.map((artifact) => (
-                    <ArtifactPill
-                      key={artifact.path}
-                      path={artifact.path}
-                      size={artifact.size}
-                      downloading={downloadingPath === artifact.path}
-                      onOpen={openPanel}
-                      onDownload={handleDownload}
-                    />
-                  ))}
-            </div>
+        // 前 INLINE_MAX_FILES 个文件直出为 pill(点击直接预览),溢出走「查看全部 → 成果面板」。
+        <div className="mt-3 flex flex-wrap items-center gap-1.5">
+          {streaming
+            ? Array.from({ length: Math.min(count, INLINE_MAX_FILES) }, (_, i) => <PillSkeleton key={i} />)
+            : artifacts
+                .slice(0, INLINE_MAX_FILES)
+                .map((artifact) => (
+                  <ArtifactPill
+                    key={artifact.path}
+                    path={artifact.path}
+                    size={artifact.size}
+                    downloading={downloadingPath === artifact.path}
+                    onOpen={() => openPreview(artifact.path)}
+                    onDownload={handleDownload}
+                  />
+                ))}
+          {!streaming && artifacts.length > INLINE_MAX_FILES && (
+            <button
+              type="button"
+              onClick={openAll}
+              className="text-muted-foreground hover:text-foreground flex cursor-pointer items-center gap-0.5 text-sm transition-colors"
+            >
+              {t("workspace.artifact.viewAll", { count: artifacts.length })}
+              <ChevronRight className="size-4" />
+            </button>
           )}
         </div>
       ) : null}

@@ -24,7 +24,7 @@ const resourceRepo = createResourceRepository(db);
 /** Derived from the single source of truth in `@zapvol/backend`'s `JobPayloadMap`. */
 export type ResourceIndexPayload = JobPayloadMap["resource.index"];
 
-export async function processResourceIndex(job: Job<ResourceIndexPayload>): Promise<void> {
+export async function indexResource(job: Job<ResourceIndexPayload>): Promise<void> {
   const { taskId, userId, assistantMessageId } = job.data;
 
   // Load messages from DB and index only the turn's assistant message —

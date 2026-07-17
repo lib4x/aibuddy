@@ -145,9 +145,12 @@ export function createMemoryService(deps: { store: MemoryStore; log?: Logger }) 
     /** Rebuild MEMORY.md from all scanned headers. */
     rebuildIndex,
 
-    /** Format memory manifest for prompt injection or LLM selection. */
+    /** Format memory manifest for prompt injection or LLM selection. `(date)` is a freshness
+     *  signal for the selector — headers arrive newest-first, the date makes recency explicit. */
     formatManifest(headers: MemoryHeader[]): string {
-      return headers.map((h) => `- [${h.type}] ${h.filename}: ${h.description}`).join("\n");
+      return headers
+        .map((h) => `- [${h.type}] ${h.filename} (${new Date(h.mtimeMs).toISOString().slice(0, 10)}): ${h.description}`)
+        .join("\n");
     },
   };
 }

@@ -64,13 +64,13 @@ export function createRuntimeContext(params: RuntimeContextParams): RuntimeConte
 }
 
 /**
- * 解析 workspace:`SANDBOX_WORKDIR` env override → `sandbox.workspace` fallback。
+ * 取 sandbox 的 workspace 目录:`SANDBOX_WORKDIR` env override → `sandbox.workspace` fallback。
  *
  * 必须在 `sandbox.ensureReady()` 之后调用 —— sandbox.workspace 在 ready 之前可能未定义。
- * env override 用于本地开发指向自定义目录,生产环境通常空。
+ * env override 用于本地开发指向自定义目录,生产环境通常空。调用方自行赋给 `context.workspace`。
  */
-export function applyContextWorkspace(context: RuntimeContext, sandbox: ISandbox): void {
-  context.workspace = process.env.SANDBOX_WORKDIR?.trim() || sandbox.workspace;
+export function getSandboxWorkspace(sandbox: ISandbox): string {
+  return process.env.SANDBOX_WORKDIR?.trim() || sandbox.workspace;
 }
 
 /**
@@ -96,7 +96,7 @@ export function buildKickoffMessage(params: { id: string; text: string }): AppMe
  * Reminders 是轮内的(不持久化),会在每个 step 的 prepareStep 阶段以
  * `<task_reminder>` block 形式追加到 user message 末尾。
  */
-export function addBaselineReminder(context: RuntimeContext, extras?: readonly string[]): void {
+export function addSetupReminders(context: RuntimeContext, extras?: readonly string[]): void {
   context.setReminder("baseline", BASELINE_REMINDER);
   if (extras) {
     extras.forEach((r, i) => context.setReminder(`setup:${i}`, r));
@@ -104,19 +104,18 @@ export function addBaselineReminder(context: RuntimeContext, extras?: readonly s
 }
 
 /**
- * 在 MCP tools 可能撑爆 context window 时,构建 tool-discovery pool 并挂到 context。
+ * 当连接的 MCP 工具数超过阈值时,构建 tool-discovery pool 并挂到 context(延迟加载 + tool_search)。
  *
- * mcpTools 缺省 / 为空时本函数 no-op。判定阈值在 createToolDiscovery 内部,
- * 不够阈值时返回 null,本函数也跳过。
+ * mcpTools 缺省 / 为空时本函数 no-op。判定(工具数阈值)在 createToolDiscovery 内部,不够阈值返回 null,本函数也跳过。
  */
-export function attachToolDiscoveryPool(
+export function tryAttachToolDiscovery(
   context: RuntimeContext,
   mcpTools: ToolSet | undefined,
   toolKeys: readonly string[],
-  contextWindow: number,
+  mcpServerNames: string[],
 ): void {
   if (!mcpTools || Object.keys(mcpTools).length === 0) return;
   const coreToolNames = toolKeys.flatMap((key) => TOOL_KEY_TO_NAMES[key] ?? [key]);
-  const pool = createToolDiscovery(mcpTools, coreToolNames, contextWindow);
+  const pool = createToolDiscovery(mcpTools, coreToolNames, mcpServerNames);
   if (pool) context.toolDiscovery = pool;
 }

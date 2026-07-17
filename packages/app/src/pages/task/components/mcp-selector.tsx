@@ -368,7 +368,7 @@ export function McpSelector() {
               <button
                 onClick={() => {
                   setOpen(false);
-                  navigate("/toolkit/mcp");
+                  navigate("/settings/mcp");
                 }}
                 className="text-muted-foreground hover:text-foreground text-2xs flex items-center gap-1.5 transition-colors"
               >

@@ -269,16 +269,17 @@ html.dark[data-theme-dark="gray"] {
 }
 
 /* ========================================
- * 主色方案 - Blue（默认）
+ * 主色方案 - Mono（默认，纯色 / 无色相中性强调色）
+ * 显式的各彩色色相规则见下方 data-theme-primary。
  * ======================================== */
 :root {
-  --primary: var(--color-blue-600);
-  --primary-foreground: var(--color-blue-50);
+  --primary: var(--color-zinc-900);
+  --primary-foreground: var(--color-zinc-50);
 }
 
 .dark {
-  --primary: var(--color-blue-500);
-  --primary-foreground: var(--color-blue-50);
+  --primary: var(--color-zinc-50);
+  --primary-foreground: var(--color-zinc-900);
 }
 
 /* 主色 - Indigo */
@@ -339,4 +340,14 @@ html[data-theme-primary="rose"] {
 html.dark[data-theme-primary="rose"] {
   --primary: var(--color-rose-500);
   --primary-foreground: var(--color-rose-50);
+}
+
+/* 主色 - Mono（纯色 / 无色相中性强调色，前景反色） */
+html[data-theme-primary="mono"] {
+  --primary: var(--color-zinc-900);
+  --primary-foreground: var(--color-zinc-50);
+}
+html.dark[data-theme-primary="mono"] {
+  --primary: var(--color-zinc-50);
+  --primary-foreground: var(--color-zinc-900);
 }

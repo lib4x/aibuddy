@@ -40,13 +40,19 @@
   "leadPlanning": "Lead is planning the work",
   "agentTypeLabel": "agentType: {{type}}",
   "taskLabel": "task:",
-  "dependsOnLabel": "depends on {{names}}",
+  "waitingLabel": "waiting on",
+  "progressDone": "{{done}}/{{total}} done",
+  "waveStart": "starts now",
+  "waveAfter": "after {{names}}",
+  "statusCompleted": "completed",
+  "statusAborted": "aborted",
   "memberStatus": {
     "spawning": "spawning",
     "idle": "idle",
     "working": "working",
     "done": "done",
-    "failed": "failed"
+    "failed": "failed",
+    "blocked": "blocked"
   },
   "relativeTime": {
     "justNow": "just now",

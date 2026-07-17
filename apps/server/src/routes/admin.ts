@@ -498,6 +498,14 @@ app.get(
   }),
 );
 
+// GET /api/admin/tasks/:id/loadout — lazy system prompt + tool set (Loadout tab)
+app.get(
+  "/tasks/:id/loadout",
+  h({ auth: ["admin"] }, async ({ params }) => {
+    return adminService.getTaskLoadout(params.id);
+  }),
+);
+
 // GET /api/admin/tasks/:id/context?step=N — lazy raw-vs-compacted assembly (Context tab).
 // Read-only replay; optional step selects a compaction round (highlights what that round changed).
 app.get(

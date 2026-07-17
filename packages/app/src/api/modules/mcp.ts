@@ -27,6 +27,12 @@ export function createMcpModule(request: RequestFn) {
         body: JSON.stringify(updates),
       }),
 
+    setServerEnabled: (id: string, enabled: boolean) =>
+      request<McpServer>(`/api/mcp-servers/${id}/enabled`, {
+        method: "PATCH",
+        body: JSON.stringify({ enabled }),
+      }),
+
     removeServer: (id: string) => request<void>(`/api/mcp-servers/${id}`, { method: "DELETE" }),
 
     installServer: (input: { mcpServerId: string; credentials?: Record<string, string> }) =>

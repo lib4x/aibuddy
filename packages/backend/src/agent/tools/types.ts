@@ -7,12 +7,13 @@
  * UI prop types; backend keeps the execution + compaction surface.
  */
 
-import type { ToolSet } from "ai";
+import type { LanguageModel, ToolSet } from "ai";
 import type { z } from "zod";
 
 import type { BrowserBridge } from "../../infra/browser-bridge";
 import type { ISandbox } from "../../infra/sandbox";
-import type { ToolCompactionRepository } from "../../repositories/tool-compaction-repository";
+import type { ToolCompactionRepository } from "../../repositories/compaction-repository";
+import type { DeliveryService } from "../../services/delivery-service";
 import type { KanbanService } from "../../services/kanban-service";
 import type { MemoryService } from "../memory";
 import type { ToolDiscoveryPool } from "../tool-discovery";
@@ -27,6 +28,8 @@ export interface AgentToolServices {
   memoryService?: MemoryService;
   browserBridge?: BrowserBridge;
   kanbanService?: KanbanService;
+  /** Aggregates `complete` deliverables (materialize bytes + index). Absent → delivery not recorded. */
+  deliveryService?: DeliveryService;
   waitAndResume?: (input: { delaySeconds: number; prompt: string }) => Promise<{ scheduleId: string; willRunAt: Date }>;
   subagentDefs?: SubagentDefinition[];
 }
@@ -54,6 +57,13 @@ export interface ToolBuildDeps extends AgentToolServices {
    * "member" = 成员(不给 Lead prompt)、"lead" = Lead。完整 team 身份运行时由 execute 从 options.context.team 拿。
    */
   teamRole?: "lead" | "member";
+  /**
+   * Provider-key-aware 模型工厂 —— 工具在 execute 里做 side-query 用(目前:recall_memory 按
+   * `MEMORY_RECALL_MODEL_ID` 实例化一个便宜快模型做相关性选择)。由 `buildAgentInputs` 从
+   * `config.compactionProviderKeys` 绑定;隔离路径(单测等)可缺省 → 工具回落到非 LLM 兜底。
+   * 惰性:调用才实例化模型。
+   */
+  createSideModel?: (modelId: string) => LanguageModel;
 }
 
 // ============================================================

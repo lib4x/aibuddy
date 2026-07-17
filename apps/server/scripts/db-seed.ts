@@ -216,6 +216,8 @@ async function seedModels() {
       threshold: 0.85,
       minTier: "pro",
       capabilities: cap({ tools: true, reasoning: true }),
+      // 推理型模型:默认跟随模型自身的思考行为。其余模型走列默认 'none';admin 可在 admin/models 逐个调档。
+      reasoningEffort: "provider-default",
       enabled: true,
       sortOrder: 41,
     },

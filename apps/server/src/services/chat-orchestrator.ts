@@ -16,16 +16,15 @@ import { createUIMessageStream } from "ai";
 import {
   AgentStateKey,
   DataPartEvent,
-  terminalizePendingToolParts,
+  INTERRUPTED_TOOL_ERROR_TEXT,
+  terminatePendingToolParts,
   type AppMessage,
   type AppUIMessage,
   type ChatConversation,
 } from "@zapvol/common";
 import {
-  addBaselineReminder,
+  addSetupReminders,
   AppError,
-  applyContextWorkspace,
-  attachToolDiscoveryPool,
   createAgentRuntimeService,
   createAgentService,
   createApiKeyService,
@@ -33,6 +32,7 @@ import {
   createChatService,
   createCompactionModelFactory,
   createCreditService,
+  createDeliveryService,
   createKanbanService,
   createMcpService,
   createModelService,
@@ -43,30 +43,38 @@ import {
   createUserMemoryService,
   describeContextLength,
   extractMemories,
+  getSandboxWorkspace,
   injectUserSkills,
   isContextLengthError,
   runAgentLoop,
   seedUploadsIntoSandbox,
   toAgentUIMessageStream,
   toStreamWriter,
+  tryAttachToolDiscovery,
   type AgentMemberInfo,
   type NudgeScheduler,
   type StepUsageData,
 } from "@zapvol/backend";
 
+import { SHUTDOWN_ABORT_REASON } from "@/lib/abort-manager";
 import { injectCredentials } from "@/lib/inject-credentials";
 import { createLogger } from "@/lib/logger";
+import { createR2Client } from "@/lib/r2";
 import { getWakeLocker } from "@/lib/wake-lock";
 import { wsHub } from "@/lib/ws-hub";
 import { db } from "@/db";
 import { browserBridgePool } from "@/infra/browser-bridge-pool";
+import { createR2FileStorage } from "@/infra/r2-file-storage";
+import { getStreamBuffer } from "@/infra/redis-stream-buffer";
 import { createServerMcpToolProvider } from "@/infra/server-mcp-tool-provider";
 import { createServerOAuthTokenRefresher } from "@/infra/server-oauth-refresher";
+import { chunksToJson, jsonToChunks } from "@/infra/ui-chunk-codec";
 import { uploadStaging } from "@/infra/upload-staging";
 import { createAgentRepository } from "@/repositories/agent-repository";
 import { createApiKeyRepository } from "@/repositories/api-key-repository";
 import { createChatRepository } from "@/repositories/chat-repository";
 import { createCreditRepository } from "@/repositories/credit-repository";
+import { createDeliveryRepository } from "@/repositories/delivery-repository";
 import { createKanbanRepository } from "@/repositories/kanban-repository";
 import { createMcpRepository } from "@/repositories/mcp-repository";
 import { createModelRepository } from "@/repositories/model-repository";
@@ -75,20 +83,34 @@ import { setupTeamForLead } from "@/services/team-wiring";
 
 const log = createLogger("chat-execution");
 
-/** Active agent streams per conversation (prevents concurrent execution) */
+/**
+ * Active agent streams per conversation — the concurrency gate (one running
+ * agent per conversation). `abort()` removes its entry immediately so a user can
+ * start a new turn the moment they Stop, without waiting for the aborted turn to
+ * finish winding down.
+ */
 const activeStreams = new Map<string, AbortController>();
 
-export interface ChatExecutionServiceDeps {
+/**
+ * In-flight run completions — each run's `settled` promise, resolved in its
+ * `finally`. Kept SEPARATE from `activeStreams` (the concurrency gate) so that
+ * graceful shutdown can await a run winding down + persisting even after a user
+ * Stop already freed the gate. `shutdown()` awaits every entry here.
+ */
+const inFlight = new Set<Promise<void>>();
+
+export interface ChatOrchestratorDeps {
   /** When set, every non-nudge write rearms the channel's idle countdown. */
   nudgeScheduler: NudgeScheduler | null;
 }
 
-export function createChatExecutionService(deps: ChatExecutionServiceDeps = { nudgeScheduler: null }) {
+export function createChatOrchestrator(deps: ChatOrchestratorDeps = { nudgeScheduler: null }) {
   const chatService = createChatService(createChatRepository(db), { nudgeScheduler: deps.nudgeScheduler });
   const preferenceService = createPreferenceService(createPreferenceRepository(db));
   const creditService = createCreditService(createCreditRepository(db));
   const apiKeyService = createApiKeyService(createApiKeyRepository(db), createPlaintextKeyEncryption());
   const kanbanService = createKanbanService(createKanbanRepository(db));
+  const deliveryService = createDeliveryService(createDeliveryRepository(db), createR2FileStorage(createR2Client()));
   const modelService = createModelService(createModelRepository(db), apiKeyService);
   const mcpService = createMcpService(createMcpRepository(db), createServerOAuthTokenRefresher(), injectCredentials);
   const agentService = createAgentService(createAgentRepository(db));
@@ -130,7 +152,9 @@ export function createChatExecutionService(deps: ChatExecutionServiceDeps = { nu
       throw AppError.conflict("Agent is already responding in this conversation");
     }
     const abortController = new AbortController();
+    const { promise: settled, resolve: markSettled } = Promise.withResolvers<void>();
     activeStreams.set(convId, abortController);
+    inFlight.add(settled);
 
     let agentMessageId: string | undefined;
     let agentSenderId: string | undefined;
@@ -219,6 +243,7 @@ export function createChatExecutionService(deps: ChatExecutionServiceDeps = { nu
       const memoryIndex = await memoryService.loadIndex();
 
       const mcpTools = await mcpToolsPromise;
+      const mcpServerNames = await agentRuntimeService.getMcpServerNames(convId);
 
       // extraInstructions carries channel-level + per-agent customization only.
       // Cross-tool routing / quality rules are co-located with each tool's own
@@ -258,16 +283,17 @@ export function createChatExecutionService(deps: ChatExecutionServiceDeps = { nu
             memoryService,
             browserBridge: createBrowserBridgeFromPool(browserBridgePool, userId),
             kanbanService,
+            deliveryService,
             subagentDefs,
           };
-          addBaselineReminder(context, extraReminders);
-          applyContextWorkspace(context, sandbox);
+          addSetupReminders(context, extraReminders);
+          context.workspace = getSandboxWorkspace(sandbox);
 
           // App-layer wiring that backend doesn't know about:
           // team-wiring depends on the PG database which lives here.
           setupTeamForLead(context, toolKeys, db, targetAgent.id);
 
-          attachToolDiscoveryPool(context, mcpTools, toolKeys, agentConfig.model.contextWindow);
+          tryAttachToolDiscovery(context, mcpTools, toolKeys, mcpServerNames);
 
           context.writeTransient(DataPartEvent.AGENT_STATE, {
             text: AgentStateKey.AGENT_BUILDING,
@@ -322,7 +348,20 @@ export function createChatExecutionService(deps: ChatExecutionServiceDeps = { nu
         state: AgentStateKey.GENERATING,
       });
 
-      const reader = uiStream.getReader();
+      // Tee the agent chunk stream: one branch drives the live room broadcast
+      // (unchanged — error propagation / abort handling all keyed off this reader),
+      // the other is buffered to Redis so a reconnecting client can replay this
+      // message via `resumeChatStream` (same store + codec the SSE path uses). The
+      // buffer drain is client-independent, so the agent still completes on disconnect.
+      let liveStream = uiStream;
+      const streamBuffer = getStreamBuffer();
+      if (streamBuffer) {
+        const [live, forStore] = uiStream.tee();
+        liveStream = live;
+        void streamBuffer.save(agentMessageId, () => chunksToJson(forStore));
+      }
+
+      const reader = liveStream.getReader();
       try {
         while (true) {
           const { done, value } = await reader.read();
@@ -348,7 +387,13 @@ export function createChatExecutionService(deps: ChatExecutionServiceDeps = { nu
       // 消息状态一并落成 cancelled,与 part 终态、页面呈现保持一致。
       const aborted = abortController.signal.aborted;
       const donePartsRaw = finalParts;
-      const doneParts = aborted ? terminalizePendingToolParts(donePartsRaw, "Cancelled") : donePartsRaw;
+      const doneParts = aborted ? terminatePendingToolParts(donePartsRaw, INTERRUPTED_TOOL_ERROR_TEXT) : donePartsRaw;
+      // 服务器优雅停机打断 vs 用户 Stop —— 记录来源便于事后排查(部署 churn)。消息状态
+      // 仍落 "cancelled":chat 消息没有独立的终态指标面,再引入一个 status 会横扫 schema /
+      // ws / 前端 / i18n 收益甚微。区分只体现在日志。
+      if (aborted && abortController.signal.reason === SHUTDOWN_ABORT_REASON) {
+        log.info("chat.interrupted", { convId, agentMessageId });
+      }
       const doneStatus = aborted ? "cancelled" : "completed";
 
       await chatService.finalizeAgentMessage(agentMessageId, convId, targetAgent.id, doneParts, doneStatus);
@@ -437,6 +482,8 @@ export function createChatExecutionService(deps: ChatExecutionServiceDeps = { nu
         throw error;
       }
     } finally {
+      markSettled();
+      inFlight.delete(settled);
       activeStreams.delete(convId);
     }
   }
@@ -604,6 +651,42 @@ export function createChatExecutionService(deps: ChatExecutionServiceDeps = { nu
     },
 
     /**
+     * Replay a still-buffered agent message's chunks to one reconnecting
+     * connection (point-to-point). Reads the same Redis stream the live room
+     * broadcast tee'd into via `save`. No-op when the buffer is absent or the
+     * message already finished — the client refetches finalized history instead.
+     *
+     * NOTE: this replays from the start. Combining it with the room's live
+     * broadcast (which `useWsRoom` rejoins on reconnect) would double-deliver the
+     * post-reconnect tail; the client-side reconnect wiring that avoids the
+     * overlap needs the per-chunk cursor (Phase 3). Backend capability lands here.
+     */
+    async resumeChatStream(connectionId: string, userId: string, convId: string, messageId: string): Promise<void> {
+      await chatService.get(userId, convId); // access check — throws if not a member
+      const streamBuffer = getStreamBuffer();
+      if (!streamBuffer) return;
+      const chunks = await streamBuffer.resume(messageId);
+      if (!chunks) return; // done / not_found → nothing to replay
+
+      const reader = jsonToChunks(chunks).getReader();
+      try {
+        for (;;) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          wsHub.send(connectionId, {
+            type: "chat:stream:frame",
+            conversationId: convId,
+            messageId,
+            frame: value,
+          });
+        }
+        wsHub.send(connectionId, { type: "chat:stream:end", conversationId: convId, messageId });
+      } finally {
+        reader.releaseLock();
+      }
+    },
+
+    /**
      * Abort an active agent stream in a conversation.
      */
     async abort(userId: string, convId: string): Promise<void> {
@@ -615,14 +698,47 @@ export function createChatExecutionService(deps: ChatExecutionServiceDeps = { nu
         return;
       }
 
+      // Free the concurrency gate immediately so the user can start a new turn
+      // right away. The aborted run keeps winding down + persisting; its `settled`
+      // stays in `inFlight` (awaited by shutdown) until its `finally` clears it.
       controller.abort("user_cancelled");
       activeStreams.delete(convId);
       log.info("chat.aborted", { convId, userId });
     },
+
+    /**
+     * Graceful shutdown — abort every in-flight chat/team-lead/wake turn and
+     * await each one winding down + persisting its partial message. Awaits
+     * `inFlight` (not `activeStreams`) so a run a user Stop'd moments earlier —
+     * already off the gate but still finalizing — is drained too. Called from the
+     * server's SIGTERM handler; bounded by the process hard-exit timer.
+     */
+    async shutdown(reason: string, timeoutMs = 8_000): Promise<void> {
+      const pending = [...inFlight];
+      if (pending.length === 0) return;
+      log.info("chat.shutdown_abort", { count: pending.length, reason });
+
+      let drained = 0;
+      const tracked = pending.map((p) => p.then(() => void drained++));
+      for (const controller of activeStreams.values()) {
+        controller.abort(reason);
+      }
+
+      // Bounded like abortManager.abortAll — a run whose onEnd never fires must not
+      // hang shutdown; the reconciler/reaper handles any left-behind zombie.
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const bound = new Promise<void>((resolve) => {
+        timer = setTimeout(resolve, timeoutMs);
+      });
+      await Promise.race([Promise.allSettled(tracked), bound]);
+      if (timer) clearTimeout(timer);
+
+      log.info("chat.shutdown_drained", { total: pending.length, drained, timedOut: drained < pending.length });
+    },
   };
 }
 
-export type ChatExecutionService = ReturnType<typeof createChatExecutionService>;
+export type ChatOrchestrator = ReturnType<typeof createChatOrchestrator>;
 
 /**
  * Build a charter block from channel meta for prompt injection.

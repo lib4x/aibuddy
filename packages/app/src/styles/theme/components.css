@@ -152,20 +152,24 @@ html.dark[data-card-skin="shadow"] .group\/tool:hover .surface-elevated-soft {
  * ======================================== */
 :root {
   --layout-sidebar-width: 0;
-  --layout-header-height: 64px;
+  /* 页面 header 高度的单一来源（= h-14）。用 calc(var(--spacing) * 14) 而非字面 3.5rem，
+     保持在 Tailwind spacing 刻度上（与本文件 --spacing-workspace-header 同款写法），基础
+     spacing 变动时自动跟随。nav-panel-header 与各 nav 顶栏、AppToaster 的 top offset 都
+     引用它；改这里即可整体联动，不要再散写 h-14。 */
+  --layout-header-height: calc(var(--spacing) * 14);
   --layout-content-max-width: 1280px;
   --layout-gutter: 1rem;
 }
 
 body[data-layout="main-layout"] {
   --layout-sidebar-width: 0;
-  --layout-header-height: 64px;
+  --layout-header-height: calc(var(--spacing) * 14);
   --layout-content-max-width: 1280px;
 }
 
 body[data-layout="sidebar-layout"] {
   --layout-sidebar-width: 280px;
-  --layout-header-height: 64px;
+  --layout-header-height: calc(var(--spacing) * 14);
   --layout-content-max-width: 100%;
 }
 
@@ -198,6 +202,65 @@ body[data-layout="sidebar-layout"] {
   [data-slot="sidebar"][data-variant="sidebar"] {
     --sidebar-width: 18rem !important;
   }
+}
+
+/* ========================================
+ * Toast(sonner)—— 中性表面,语义色只落在图标上
+ * ----------------------------------------
+ * 不用 sonner 的 `richColors`(整块饱和填充与项目 mono 语言相斥)。表面统一走项目令牌
+ * (popover / border / radius / font),类别区分收缩到 18px 图标,取值来自 --token-*。
+ * ======================================== */
+[data-sonner-toaster] {
+  --normal-bg: var(--popover);
+  --normal-text: var(--popover-foreground);
+  --normal-border: var(--border);
+  --border-radius: var(--radius);
+  font-family: var(--font-sans);
+}
+
+/* 浮层始终要有真实 elevation —— 不吃 card-skin(inline 卡片才二选一,浮层是另一种语境) */
+[data-sonner-toast] {
+  box-shadow:
+    0 4px 12px -2px rgb(0 0 0 / 0.1),
+    0 0 0 1px rgb(0 0 0 / 0.03);
+}
+.dark [data-sonner-toast] {
+  box-shadow:
+    0 6px 16px -4px rgb(0 0 0 / 0.55),
+    0 0 0 1px rgb(255 255 255 / 0.06);
+}
+
+/* 类别信号只在图标 —— 直接取项目语义令牌 */
+[data-sonner-toast][data-type="success"] [data-icon] {
+  color: var(--token-success);
+}
+[data-sonner-toast][data-type="info"] [data-icon] {
+  color: var(--token-info);
+}
+[data-sonner-toast][data-type="warning"] [data-icon] {
+  color: var(--token-warning);
+}
+[data-sonner-toast][data-type="error"] [data-icon] {
+  color: var(--token-error);
+}
+
+/* 暗色下用 -light 档提亮图标(与 themes.css 里 --success/--warning 的暗色策略一致) */
+.dark [data-sonner-toast][data-type="success"] [data-icon] {
+  color: var(--token-success-light);
+}
+.dark [data-sonner-toast][data-type="info"] [data-icon] {
+  color: var(--token-info-light);
+}
+.dark [data-sonner-toast][data-type="warning"] [data-icon] {
+  color: var(--token-warning-light);
+}
+.dark [data-sonner-toast][data-type="error"] [data-icon] {
+  color: var(--token-error-light);
+}
+
+/* 主副信息层级:描述降到 muted */
+[data-sonner-toast] [data-description] {
+  color: var(--muted-foreground);
 }
 
 /* ========================================

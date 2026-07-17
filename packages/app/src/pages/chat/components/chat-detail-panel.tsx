@@ -105,7 +105,7 @@ export function ChatDetailPanel() {
         {/* Agent identity */}
         <div className="flex flex-col items-center px-5 text-center">
           <div className="relative">
-            <AgentAvatar shape="circle" name={displayName} avatar={primaryAgent?.avatar} className="size-16" />
+            <AgentAvatar shape="square" name={displayName} avatar={primaryAgent?.avatar} className="size-16" />
             <span
               className="border-muted absolute right-0.5 bottom-0.5 size-3.5 rounded-full border-2 bg-emerald-500"
               aria-hidden

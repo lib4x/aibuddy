@@ -6,6 +6,7 @@ export function createMcpClient(): McpClient {
     getServer: (id) => window.electron.invoke("mcp:getServer", id),
     addServer: (input) => window.electron.invoke("mcp:addServer", input),
     updateServer: (id, updates) => window.electron.invoke("mcp:updateServer", id, updates),
+    setServerEnabled: (id, enabled) => window.electron.invoke("mcp:setServerEnabled", id, enabled),
     removeServer: (id) => window.electron.invoke("mcp:removeServer", id),
     installServer: (input) => window.electron.invoke("mcp:installServer", input),
     discoverTools: (serverId) => window.electron.invoke("mcp:discoverTools", serverId),

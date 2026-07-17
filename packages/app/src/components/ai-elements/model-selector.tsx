@@ -1,5 +1,7 @@
 import type { ComponentProps } from "react";
 
+import { getProviderLogoSlug } from "@zapvol/common";
+
 import { cn } from "@/lib/utils";
 
 import {
@@ -154,7 +156,7 @@ export const ModelSelectorLogo = ({
     alt={`${provider} logo`}
     className={cn("size-3 dark:invert", className)}
     height={height}
-    src={`https://models.dev/logos/${provider}.svg`}
+    src={`https://models.dev/logos/${getProviderLogoSlug(provider)}.svg`}
     width={width}
   />
 );

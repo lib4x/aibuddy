@@ -18,9 +18,11 @@ import { and, asc, count, desc, eq, gte, ilike, inArray, isNotNull, isNull, or, 
 import type {
   AppMessage,
   CompactionEval,
+  LoadoutTool,
   TaskApprovalMode,
   TaskBudgetSnapshot,
   TaskFinishReason,
+  TaskLoadout,
 } from "@zapvol/common";
 import {
   AppError,
@@ -54,7 +56,7 @@ const DAY_MS = 24 * 60 * 60 * 1000;
  * `isActive` + `awaitingUserInputAt`; the three terminal states come from the
  * durable `lastFinishReason` column (null ⇒ legacy row ⇒ treated as `completed`).
  */
-export type AdminTaskStatus = "running" | "awaiting_input" | "completed" | "failed" | "aborted";
+export type AdminTaskStatus = "running" | "awaiting_input" | "completed" | "failed" | "aborted" | "interrupted";
 
 interface AdminTasksQuery {
   page: number;
@@ -271,6 +273,8 @@ function statusCondition(status: AdminTaskStatus) {
       return and(eq(task.isActive, false), eq(task.lastFinishReason, "failed"));
     case "aborted":
       return and(eq(task.isActive, false), eq(task.lastFinishReason, "aborted"));
+    case "interrupted":
+      return and(eq(task.isActive, false), eq(task.lastFinishReason, "interrupted"));
   }
 }
 
@@ -375,10 +379,13 @@ export function createAdminTaskService(db: Database) {
       const since = new Date(Date.now() - days * DAY_MS);
 
       const dayCol = sql<string>`to_char(${task.createdAt} AT TIME ZONE 'UTC', 'YYYY-MM-DD')`;
+      // 日趋势图只有 4 个桶(active/failed/aborted/completed)。interrupted(部署打断)
+      // 在这个粗粒度趋势里折进 aborted —— 二者都是"未自然完成";精确拆分在任务列表/筛选/
+      // 徽章处提供。避免为一根堆叠柱新增颜色 token。
       const bucketCol = sql<string>`case
         when ${task.isActive} then 'active'
         when ${task.lastFinishReason} = 'failed' then 'failed'
-        when ${task.lastFinishReason} = 'aborted' then 'aborted'
+        when ${task.lastFinishReason} in ('aborted', 'interrupted') then 'aborted'
         else 'completed' end`;
 
       const rows = await db
@@ -550,6 +557,33 @@ export function createAdminTaskService(db: Database) {
         completedAt: e.completedAt?.getTime() ?? null,
         createdAt: e.createdAt.getTime(),
       }));
+    },
+
+    /**
+     * Lazy — the loadout (assembled system prompt + model-facing tool names) the model was given,
+     * for the detail page's Loadout tab. Served from the latest `task_budget` row: content lives
+     * on that row beside its token cost, but is large (a full prompt is tens of KB), so it's kept
+     * out of the base detail payload and pulled only when the tab opens. Legacy tasks (no snapshot,
+     * or a row predating the loadout columns) return all-null.
+     */
+    async getTaskLoadout(id: string): Promise<TaskLoadout> {
+      const [row] = await db
+        .select({
+          instructions: taskBudget.instructions,
+          tools: taskBudget.tools,
+          instructionsTokens: taskBudget.instructionsTokens,
+          toolsTokens: taskBudget.toolsTokens,
+        })
+        .from(taskBudget)
+        .where(eq(taskBudget.taskId, id))
+        .orderBy(desc(taskBudget.measuredAt))
+        .limit(1);
+      return {
+        instructions: row?.instructions ?? null,
+        tools: toLoadoutTools(row?.tools),
+        instructionsTokens: row?.instructionsTokens ?? null,
+        toolsTokens: row?.toolsTokens ?? null,
+      };
     },
 
     /**
@@ -745,6 +779,18 @@ interface JoinedRow {
   userName: string | null;
 }
 
+/**
+ * Normalize the stored `task_budget.tools` jsonb into the rich `LoadoutTool[]` shape. Tolerates
+ * legacy rows that stored a plain `string[]` of tool names (written before the description/schema
+ * capture landed): those wrap into name-only entries. Non-array / null → null.
+ */
+function toLoadoutTools(raw: unknown): LoadoutTool[] | null {
+  if (!Array.isArray(raw)) return null;
+  return raw.map((t) =>
+    typeof t === "string" ? { name: t, description: null, inputSchema: null } : (t as LoadoutTool),
+  );
+}
+
 /** Latest task_budget row → API snapshot. Shared by getTaskDetail + getTaskContext. */
 function toBudgetSnapshot(b: typeof taskBudget.$inferSelect | undefined): TaskBudgetSnapshot | null {
   return b
@@ -809,6 +855,7 @@ function deriveStatus(row: typeof task.$inferSelect): AdminTaskStatus {
   if (row.isActive) return row.awaitingUserInputAt ? "awaiting_input" : "running";
   if (row.lastFinishReason === "failed") return "failed";
   if (row.lastFinishReason === "aborted") return "aborted";
+  if (row.lastFinishReason === "interrupted") return "interrupted";
   return "completed";
 }
 

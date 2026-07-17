@@ -1,81 +1,12 @@
 import { memo, useState } from "react";
-import type { LanguageModelUsage } from "ai";
 import { ThumbsDown, ThumbsUp } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
-import type { AggregatedUsage, AssistantMetadata, MessageFeedback } from "@zapvol/common";
+import type { AssistantMetadata, MessageFeedback } from "@zapvol/common";
 
 import { cn } from "@/lib/utils";
-import {
-  Context,
-  ContextCacheUsage,
-  ContextContent,
-  ContextContentBody,
-  ContextContentFooter,
-  ContextInputUsage,
-  ContextOutputUsage,
-  ContextReasoningUsage,
-  ContextTrigger,
-} from "@/components/ai-elements/context";
 import { MessageAction, MessageActions, MessageToolbar } from "@/components/ai-elements/message";
-import { Button } from "@/components/ui/button";
 import { useSetMessageFeedback } from "@/hooks/queries/use-task";
-
-// ============================================================================
-// Usage 转换
-// ============================================================================
-
-function toAggregatedUsage(usage: LanguageModelUsage): AggregatedUsage {
-  return {
-    inputTokens: usage.inputTokens ?? 0,
-    outputTokens: usage.outputTokens ?? 0,
-    totalTokens: usage.totalTokens ?? 0,
-    cachedInputTokens: usage.inputTokenDetails?.cacheReadTokens ?? 0,
-    reasoningTokens: usage.outputTokenDetails?.reasoningTokens ?? 0,
-  };
-}
-
-const compactNumber = new Intl.NumberFormat("en-US", { notation: "compact" });
-
-// ============================================================================
-// Usage 触发器（点击弹出详情）
-// ============================================================================
-
-interface UsageTriggerProps {
-  usage: LanguageModelUsage;
-  modelId?: string;
-}
-
-function UsageTrigger({ usage, modelId }: UsageTriggerProps) {
-  const totalTokens = usage.totalTokens ?? 0;
-  if (!totalTokens) return null;
-
-  const aggregated = toAggregatedUsage(usage);
-
-  return (
-    <Context usedTokens={totalTokens} maxTokens={totalTokens} usage={aggregated} modelId={modelId}>
-      <ContextTrigger>
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          className="text-muted-foreground/60 hover:text-muted-foreground h-7 cursor-pointer px-2 text-xs font-normal"
-        >
-          {compactNumber.format(totalTokens)} tokens
-        </Button>
-      </ContextTrigger>
-      <ContextContent align="start">
-        <ContextContentBody className="space-y-1.5">
-          <ContextInputUsage />
-          <ContextOutputUsage />
-          <ContextReasoningUsage />
-          <ContextCacheUsage />
-        </ContextContentBody>
-        <ContextContentFooter />
-      </ContextContent>
-    </Context>
-  );
-}
 
 // ============================================================================
 // 反馈按钮
@@ -140,8 +71,6 @@ function MessageFooterComponent({ messageId, taskId, metadata }: MessageFooterPr
   const setMessageFeedback = useSetMessageFeedback(taskId ?? "");
 
   const assistantMeta = metadata as AssistantMetadata | undefined;
-  const totalUsage = assistantMeta?.totalUsage as LanguageModelUsage | undefined;
-  const modelId = assistantMeta?.modelId;
 
   // 流式过程中或无 metadata 时不显示
   if (!assistantMeta?.completedAt) return null;
@@ -163,7 +92,6 @@ function MessageFooterComponent({ messageId, taskId, metadata }: MessageFooterPr
 
   return (
     <MessageToolbar className="mt-0 justify-start opacity-0 transition-opacity group-hover:opacity-100">
-      {totalUsage && <UsageTrigger usage={totalUsage} modelId={modelId} />}
       {taskId && <FeedbackActions feedback={feedback} onFeedback={handleFeedback} />}
     </MessageToolbar>
   );

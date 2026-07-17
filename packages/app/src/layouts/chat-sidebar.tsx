@@ -64,7 +64,7 @@ function ChatListItem({ chat, isActive }: { chat: ChatConversation; isActive: bo
           ) : (
             <AgentAvatar
               size="sm"
-              shape="circle"
+              shape="square"
               name={displayName}
               avatar={chat.avatar ?? chat.otherMember?.avatar ?? null}
               flat

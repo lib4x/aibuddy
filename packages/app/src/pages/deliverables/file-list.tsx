@@ -12,7 +12,7 @@ interface FileListProps {
 }
 
 export function FileList({ files, selectedFileId, onSelectFile }: FileListProps) {
-  const { t } = useTranslation("storage");
+  const { t } = useTranslation("deliverables");
 
   if (files.length === 0) {
     return (

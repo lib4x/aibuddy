@@ -23,6 +23,7 @@ import {
   SUMMARY_BUDGET_TOKENS,
   SUMMARY_OVER_BUDGET_NOTE,
 } from "../prompts/summary-instructions";
+import { COMPACTION_SUMMARIZE_TIMEOUT_MS } from "./config";
 import type { PartMessage } from "./part-message";
 import { TASK_CONTEXT_HEADER, type SummarizeReducer } from "./reducers";
 import type { CompactionDeps } from "./types";
@@ -133,10 +134,14 @@ export function createSummarizer(deps: CompactionDeps): SummarizeReducer {
 
     try {
       // 惰性解析模型 —— 只在 floor 真正触发时,绝不在构造期。
+      // soft-timeout:floor 跑在 prepareStep 里(prepareStep 无 abortSignal 入参,SDK 的 stepMs 也无法中断已 parked
+      // 的 await),压缩模型 hang 住会拖死整个 turn。给它自己的 AbortSignal.timeout —— 超时不是"放弃压缩",而是走下面
+      // catch 的确定性静态兜底(仍产出 checkpoint、仍压下上下文),保证压缩永远有界完成。见 config 常量说明。
       const { text } = await aiGenerateText({
         model: deps.createModel(modelId),
         instructions: FLOOR_SUMMARY_INSTRUCTIONS,
         prompt,
+        abortSignal: AbortSignal.timeout(COMPACTION_SUMMARIZE_TIMEOUT_MS),
       });
       const content = extractSummaryBlock(text).trim();
       if (content.length > 0) {
@@ -152,7 +157,9 @@ export function createSummarizer(deps: CompactionDeps): SummarizeReducer {
       }
       log.warn("compaction.summary_empty", { taskId: deps.taskId, modelId }); // 空视为失败 → 静态兜底
     } catch (error) {
-      log.warn("compaction.summary_failed", { taskId: deps.taskId, modelId, error });
+      // AbortSignal.timeout 触发 → TimeoutError;单独标注以便区分"模型 hang" vs 其它失败(两者都降级到静态兜底)。
+      const timedOut = error instanceof Error && error.name === "TimeoutError";
+      log.warn("compaction.summary_failed", { taskId: deps.taskId, modelId, timedOut, error });
     }
 
     // 模型失败 / 空 → 确定性静态兜底(floor 处绝不抛)。

@@ -12,6 +12,12 @@ export interface ProviderKey {
   baseUrl?: string;
 }
 
+/**
+ * 压缩层注入用的模型工厂:按 model id 造 `LanguageModel`(platform / BYOK 差异已在工厂内消解)。
+ * `createCompactionModelFactory` 产出它,`CompactionDeps.createModel` 消费它。
+ */
+export type CompactionModelFactory = (modelId: string) => LanguageModel;
+
 /** Parse "provider/model" or bare model slug into { prefix, slug }. */
 function parseModelId(id: string): { prefix: string; slug: string } {
   if (id.includes("/")) {
@@ -30,14 +36,11 @@ function parseModelId(id: string): { prefix: string; slug: string } {
   if (id.startsWith("grok-")) {
     return { prefix: "xai", slug: id };
   }
-  if (id.startsWith("moonshot-") || id.startsWith("kimi-")) {
-    return { prefix: "moonshotai", slug: id };
-  }
   if (id.startsWith("deepseek-")) {
     return { prefix: "deepseek", slug: id };
   }
-  if (id.startsWith("doubao-") || id.startsWith("ep-")) {
-    return { prefix: "doubao", slug: id };
+  if (id.startsWith("qwen")) {
+    return { prefix: "qwen", slug: id };
   }
   return { prefix: "anthropic", slug: id };
 }
@@ -117,7 +120,7 @@ export function createCompactionModelFactory(opts: {
   providerKeys?: Record<string, ProviderKey>;
   /** 测试可注入;默认用模块级 `createModel`。 */
   createModel?: (modelId: string, providerKey?: ProviderKey) => LanguageModel;
-}): (modelId: string) => LanguageModel {
+}): CompactionModelFactory {
   const make = opts.createModel ?? createModel;
   const keys = opts.providerKeys;
   if (!keys) {

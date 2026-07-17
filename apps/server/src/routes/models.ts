@@ -2,6 +2,7 @@ import { and, eq } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
 
+import { reasoningEffortSchema } from "@zapvol/common";
 import { AppError } from "@zapvol/backend";
 
 import { h } from "@/lib/h";
@@ -40,6 +41,7 @@ const createUserModelSchema = z.object({
   maxOutput: z.number().int().positive(),
   inputPrice: z.number().min(0),
   outputPrice: z.number().min(0),
+  reasoningEffort: reasoningEffortSchema.optional(),
 });
 
 // POST /api/models/user — add user model
@@ -57,6 +59,7 @@ app.post(
         maxOutput: body.maxOutput,
         inputPrice: body.inputPrice,
         outputPrice: body.outputPrice,
+        ...(body.reasoningEffort !== undefined && { reasoningEffort: body.reasoningEffort }),
       })
       .onConflictDoUpdate({
         target: [userModel.userId, userModel.provider, userModel.slug],
@@ -66,6 +69,7 @@ app.post(
           maxOutput: body.maxOutput,
           inputPrice: body.inputPrice,
           outputPrice: body.outputPrice,
+          ...(body.reasoningEffort !== undefined && { reasoningEffort: body.reasoningEffort }),
           updatedAt: new Date(),
         },
       })
@@ -81,6 +85,7 @@ const updateUserModelSchema = z.object({
   maxOutput: z.number().int().positive().optional(),
   inputPrice: z.number().min(0).optional(),
   outputPrice: z.number().min(0).optional(),
+  reasoningEffort: reasoningEffortSchema.optional(),
 });
 
 // PATCH /api/models/user/:id — update user model
@@ -96,6 +101,7 @@ app.patch(
         ...(body.maxOutput !== undefined && { maxOutput: body.maxOutput }),
         ...(body.inputPrice !== undefined && { inputPrice: body.inputPrice }),
         ...(body.outputPrice !== undefined && { outputPrice: body.outputPrice }),
+        ...(body.reasoningEffort !== undefined && { reasoningEffort: body.reasoningEffort }),
         updatedAt: new Date(),
       })
       .where(and(eq(userModel.id, params.id), eq(userModel.userId, user.id)))

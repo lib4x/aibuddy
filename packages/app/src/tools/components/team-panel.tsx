@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useState, type ReactNode } from "react";
 import { isToolUIPart } from "ai";
-import { CheckCircle, Circle, CornerDownRight, ShieldAlert } from "lucide-react";
+import { CheckCircle, Circle, Lock, ShieldAlert } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import type { AppMessage, AppMessagePart } from "@zapvol/common";
@@ -94,6 +94,10 @@ export function MemberStatusIcon({ status }: { status: string }) {
       // Monochrome — shape (check) carries "done"; hue is reserved for failure
       // so the narrative stream stays single-color like its sibling tool rows.
       return <CheckCircle className="text-muted-foreground size-3" />;
+    case "blocked":
+      // Waiting on the DAG (idle + unsatisfied deps). Amber = attention, distinct
+      // from failure red; the one non-monochrome liveness signal beside working.
+      return <Lock className="text-warning size-3" />;
     case "failed":
       return <ShieldAlert className="text-destructive size-3" />;
     case "spawning":
@@ -112,6 +116,41 @@ export function deriveMemberDisplayStatus(member: TeamMemberState, tasks: TeamTa
   if (hasInProgress) return "working";
   if (member.status === "working") return "idle";
   return member.status;
+}
+
+// ── Blocked derivation (display-only) ────────────────────────────────
+// The store has no "blocked" status — it's derived: an idle member whose declared
+// upstream (dependsOn) isn't all done is waiting on the DAG, not merely idle.
+// Surfaced as its own display state (amber lock) + a "waiting on X" hint so the
+// roster explains WHY a member hasn't started.
+
+export type MemberDisplayStatus = TeamMemberState["status"] | "blocked";
+
+// The member's unsatisfied upstream: each dependency (by name) not yet done, with
+// its own live display status. A blocker whose status is "failed" is the high-
+// signal case — the dependent may never unlock. Empty when no upstream / all done.
+export function memberBlockers(
+  member: TeamMemberState,
+  team: TeamState,
+): { name: string; status: TeamMemberState["status"] }[] {
+  const deps = member.dependsOn;
+  if (!deps || deps.length === 0) return [];
+  const out: { name: string; status: TeamMemberState["status"] }[] = [];
+  for (const name of deps) {
+    const dep = team.members.find((m) => m.name === name);
+    if (!dep) continue;
+    const status = deriveMemberDisplayStatus(dep, team.tasks);
+    if (status !== "done") out.push({ name, status });
+  }
+  return out;
+}
+
+// Display status incl. "blocked": idle + unsatisfied deps → blocked. All other
+// states (working / done / failed / spawning) pass through unchanged.
+export function deriveMemberDisplay(member: TeamMemberState, team: TeamState): MemberDisplayStatus {
+  const base = deriveMemberDisplayStatus(member, team.tasks);
+  if (base === "idle" && memberBlockers(member, team).length > 0) return "blocked";
+  return base;
 }
 
 // ── Tool-use count (roster row right-side metric) ───────────────────
@@ -152,8 +191,16 @@ function joinDependsOn(names: string[], max = 2): string {
 // gets the live heartbeat, failed gets destructive. done/idle recede (muted).
 // spawning shimmers — it's the pre-stream placeholder with no metrics yet.
 
-function MemberStatusBadge({ status }: { status: TeamMemberState["status"] }) {
+function MemberStatusBadge({ status }: { status: MemberDisplayStatus }) {
   const { t } = useTranslation("team");
+  if (status === "blocked") {
+    return (
+      <span className="text-warning text-2xs inline-flex items-center gap-1 font-medium">
+        <Lock className="size-3" />
+        {t("memberStatus.blocked")}
+      </span>
+    );
+  }
   if (status === "working") {
     return (
       <span className="text-foreground/80 text-2xs inline-flex items-center gap-1 font-medium">
@@ -193,17 +240,16 @@ function MemberStatusBadge({ status }: { status: TeamMemberState["status"] }) {
 // MemberCard — the two-line member row (shared presentational unit)
 // ════════════════════════════════════════════════════════════════════
 // A team member is an entity (a running agent), not an action — so the card
-// departs from the monochrome tool-row register and carries 4 information
-// layers like the marketing showcase's `.team-row`:
+// departs from the monochrome tool-row register and carries labeled fields:
 //   [role icon·tinted]  name   agentType: …            status badge
 //                       task: …                        steps·tools·tokens
-//                       ↳ depends on X
 //
 // LEFT  = identity: a per-role lucide icon tinted by roster index, plus name +
-//         "agentType: …" label on line 1, "task: …" on line 2, and the
-//         "depends on X" relation on its own line 3 (a structural fact, not a
-//         live status). RIGHT = liveness: status badge over runtime metrics.
-//         Fields are plain labeled text — no chip, no border.
+//         "agentType: …" on line 1 and "task: …" on line 2. RIGHT = liveness:
+//         status badge over runtime metrics (or, when blocked, the upstream it
+//         waits on). The dependency SHAPE is carried by the roster's wave
+//         grouping, not a per-card line. Fields are plain labeled text — no
+//         chip, no border.
 //
 // `onSelect` makes the card a nav trigger (drills into MemberStreamPane) — the
 // project's documented exception to the no-arrow-on-buttons rule. Spawning
@@ -215,8 +261,8 @@ export function MemberCard({
   agentType,
   avatar,
   taskTitle,
-  dependsOn,
   status,
+  blockers,
   steps = 0,
   uses = 0,
   tokens = 0,
@@ -230,8 +276,10 @@ export function MemberCard({
    *  it replaces the role icon; null/undefined falls back to the tinted glyph. */
   avatar?: string | null;
   taskTitle?: string;
-  dependsOn?: string[];
-  status: TeamMemberState["status"];
+  status: MemberDisplayStatus;
+  /** Unsatisfied upstream (name + live status), shown only when status === "blocked".
+   *  A failed blocker renders red — it flags the dependent may never unlock. */
+  blockers?: { name: string; status: TeamMemberState["status"] }[];
   steps?: number;
   uses?: number;
   tokens?: number;
@@ -241,26 +289,20 @@ export function MemberCard({
   const { t } = useTranslation("team");
   const tint = memberTint(index);
   const Icon = iconForAgentType(agentType);
-  const waits = dependsOn && dependsOn.length > 0 ? dependsOn : undefined;
   const hasMetrics = steps > 0 || uses > 0 || tokens > 0 || moreCount > 0;
 
   const inner = (
     <>
       {/* LEFT — identity glyph: the agent's real avatar when its agentType
           resolves to an agent with one, else the per-role lucide icon tinted by
-          roster index. Working members get a heartbeat micro-dot pinned to the
-          glyph so liveness reads from the identity slot too. */}
+          roster index. Pure identity — status lives only in the right column
+          (no glyph status-dot; it duplicated the right-column badge). */}
       <span className="relative mt-px shrink-0">
         {avatar ? (
-          <AgentAvatar avatar={avatar} name={name} size="sm" shape="circle" />
+          <AgentAvatar avatar={avatar} name={name} size="sm" shape="square" />
         ) : (
-          <span className={cn("flex size-6 items-center justify-center rounded-full", tint.bg)}>
+          <span className={cn("flex size-6 items-center justify-center rounded-md", tint.bg)}>
             <Icon className={cn("size-3.5", tint.icon)} />
-          </span>
-        )}
-        {status === "working" && (
-          <span className="border-background bg-background absolute -right-0.5 -bottom-0.5 flex size-2.5 items-center justify-center rounded-full border">
-            <span className="bg-foreground/70 size-1 animate-[var(--animate-heartbeat)] rounded-full" />
           </span>
         )}
       </span>
@@ -285,25 +327,32 @@ export function MemberCard({
             {taskTitle}
           </div>
         )}
-        {waits && (
-          <div className="text-muted-foreground/80 text-2xs mt-0.5 flex min-w-0 items-center gap-1">
-            <CornerDownRight className="size-3 shrink-0" />
-            <span className="truncate">{t("dependsOnLabel", { names: joinDependsOn(waits) })}</span>
-          </div>
-        )}
       </div>
 
-      {/* RIGHT — liveness: status badge over runtime metrics. Zero metrics are
-          omitted entirely (no "0 tools" / "0 tokens" placeholder). */}
+      {/* RIGHT — liveness: status badge over runtime metrics. A blocked member has
+          no metrics yet, so its slot instead names the upstream it waits on (a
+          failed upstream in red). Zero metrics are omitted (no "0 tools"). */}
       <div className="flex shrink-0 flex-col items-end gap-1 pt-px">
         <MemberStatusBadge status={status} />
-        {hasMetrics && (
-          <span className="text-muted-foreground/80 text-2xs flex items-center gap-1.5 tabular-nums">
-            {steps > 0 && <span>{t("stepCount", { count: steps })}</span>}
-            {uses > 0 && <span>{t("toolUses", { count: uses })}</span>}
-            {tokens > 0 && <span>{t("tokens", { value: TOKEN_FORMAT.format(tokens) })}</span>}
-            {moreCount > 0 && <span>{t("moreCount", { count: moreCount })}</span>}
+        {status === "blocked" && blockers && blockers.length > 0 ? (
+          <span className="text-muted-foreground/80 text-2xs">
+            <span className="text-muted-foreground/50">{t("waitingLabel")} </span>
+            {blockers.map((b, i) => (
+              <Fragment key={b.name}>
+                {i > 0 && <span className="text-muted-foreground/40"> · </span>}
+                <span className={b.status === "failed" ? "text-destructive" : undefined}>{b.name}</span>
+              </Fragment>
+            ))}
           </span>
+        ) : (
+          hasMetrics && (
+            <span className="text-muted-foreground/80 text-2xs flex items-center gap-1.5 tabular-nums">
+              {steps > 0 && <span>{t("stepCount", { count: steps })}</span>}
+              {uses > 0 && <span>{t("toolUses", { count: uses })}</span>}
+              {tokens > 0 && <span>{t("tokens", { value: TOKEN_FORMAT.format(tokens) })}</span>}
+              {moreCount > 0 && <span>{t("moreCount", { count: moreCount })}</span>}
+            </span>
+          )
         )}
       </div>
     </>
@@ -344,7 +393,8 @@ export function MemberRosterRow({
   avatar?: string | null;
   onSelect: () => void;
 }) {
-  const status = deriveMemberDisplayStatus(member, team.tasks);
+  const status = deriveMemberDisplay(member, team);
+  const blockers = status === "blocked" ? memberBlockers(member, team) : undefined;
   const tasks = team.tasks.filter((tt) => tt.assignedTo === member.id);
 
   const task = tasks.find((tt) => tt.status === "in_progress") ?? tasks[0];
@@ -360,14 +410,110 @@ export function MemberRosterRow({
       agentType={member.agentType}
       avatar={avatar}
       taskTitle={taskTitle}
-      dependsOn={member.dependsOn}
       status={status}
+      blockers={blockers}
       steps={member.stepCount ?? 0}
       uses={countToolUses(team.memberParts[member.id] ?? [])}
       tokens={member.totalTokens ?? 0}
       moreCount={moreCount}
       onSelect={onSelect}
     />
+  );
+}
+
+// ════════════════════════════════════════════════════════════════════
+// Waves — topological batching of the roster by dependency depth
+// ════════════════════════════════════════════════════════════════════
+// team_create declares a DAG (member.dependsOn). Flat "depends on X" labels
+// scattered per card don't show the execution SHAPE — who runs in parallel,
+// what unlocks next. Waves group members by layer (0 = no deps, N = 1 + max
+// upstream layer) so the roster reads as parallel batches in sequence. Pure
+// over the member list; cycle-safe; tolerant of dangling dep names.
+
+// Minimal shape computeWaves / WaveList operate on — satisfied by both the live
+// TeamMemberState and the planning-phase pseudo-member built from team_create input.
+export interface WaveMember {
+  id: string;
+  name: string;
+  dependsOn?: string[];
+}
+
+export function computeWaves<T extends WaveMember>(members: T[]): { gate: string[]; members: T[] }[] {
+  const byName = new Map(members.map((m) => [m.name, m]));
+  const layer = new Map<string, number>();
+  const visiting = new Set<string>();
+  const layerOf = (m: T): number => {
+    const cached = layer.get(m.id);
+    if (cached != null) return cached;
+    const deps = (m.dependsOn ?? []).map((n) => byName.get(n)).filter((d): d is T => Boolean(d));
+    // No deps, or a dependency cycle (re-entry) → floor at layer 0.
+    if (deps.length === 0 || visiting.has(m.id)) {
+      layer.set(m.id, 0);
+      return 0;
+    }
+    visiting.add(m.id);
+    const l = 1 + Math.max(...deps.map(layerOf));
+    visiting.delete(m.id);
+    layer.set(m.id, l);
+    return l;
+  };
+  const buckets = new Map<number, T[]>();
+  for (const m of members) {
+    const l = layerOf(m);
+    const b = buckets.get(l);
+    if (b) b.push(m);
+    else buckets.set(l, [m]);
+  }
+  return [...buckets.keys()]
+    .sort((a, b) => a - b)
+    .map((l) => {
+      const ms = buckets.get(l)!;
+      const gate = [...new Set(ms.flatMap((m) => m.dependsOn ?? []).filter((n) => byName.has(n)))];
+      return { gate, members: ms };
+    });
+}
+
+// One wave's divider: batch number + the gate that unlocks it ("after Nova, Sage")
+// or "starts now" for the first wave. A thin rule fills the row.
+function WaveHeader({ index, gate }: { index: number; gate: string[] }) {
+  const { t } = useTranslation("team");
+  const label = gate.length === 0 ? t("waveStart") : t("waveAfter", { names: joinDependsOn(gate) });
+  return (
+    <div className="flex items-center gap-2 px-1 pt-2 pb-1">
+      <span className="bg-muted text-muted-foreground text-2xs flex size-4 items-center justify-center rounded font-semibold tabular-nums">
+        {index + 1}
+      </span>
+      <span className="text-muted-foreground/70 text-2xs truncate whitespace-nowrap">{label}</span>
+      <span className="bg-border/60 h-px flex-1" />
+    </div>
+  );
+}
+
+// Renders members grouped into dependency waves. Single-wave teams (no declared
+// deps) skip the headers entirely — a flat roster, no ceremony. `renderMember`
+// receives the member's ORIGINAL-order index so per-role tint colors stay stable
+// regardless of wave regrouping.
+export function WaveList<T extends WaveMember>({
+  members,
+  renderMember,
+}: {
+  members: T[];
+  renderMember: (member: T, index: number) => ReactNode;
+}) {
+  const waves = useMemo(() => computeWaves(members), [members]);
+  const indexOf = useMemo(() => new Map(members.map((m, i) => [m.id, i])), [members]);
+  if (waves.length <= 1) {
+    return <div className="space-y-1">{members.map((m) => renderMember(m, indexOf.get(m.id) ?? 0))}</div>;
+  }
+  return (
+    <div className="space-y-1">
+      {waves.map((wave, wi) => (
+        <div key={wi} className="space-y-1">
+          <WaveHeader index={wi} gate={wave.gate} />
+          {wave.members.map((m) => renderMember(m, indexOf.get(m.id) ?? 0))}
+        </div>
+      ))}
+    </div>
   );
 }
 

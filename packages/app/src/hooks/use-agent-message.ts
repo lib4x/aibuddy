@@ -2,6 +2,7 @@ import { useRef } from "react";
 import { getToolName, isFileUIPart, isReasoningUIPart, isTextUIPart, isToolUIPart } from "ai";
 
 import type { AppMessage, AppMessagePart, AppToolPart, AssistantMetadata } from "@zapvol/common";
+import { INTERRUPTED_TOOL_ERROR_TEXT, terminatePendingToolParts } from "@zapvol/common";
 import { TOOL_NAME_ADVANCE, TOOL_NAME_PLAN, TOOL_NAME_WRITE_TODOS } from "@zapvol/common/ai/constants";
 import type { PlanInput, PlanState, PlanToolOutput } from "@zapvol/common/tools/plan.tool";
 import {
@@ -217,12 +218,18 @@ function resolveAuthoritativePlan(planningParts: readonly AppToolPart[]): PlanSt
  * Map an authoritative stage/todo status → render status. Shared by both fold paths — the plan
  * stage status union and the todo status union are the same three values, so one mapping serves both.
  *
- * When the stream terminated with a stage still open, converge it by finishReason: an explicit
- * `error` → error, an explicit `abort` (user cancelled) → aborted; ANY other terminal reason
- * (normal `stop` / `tool-calls` / `length`, or a historical load with no recorded reason) → done.
- * A plain stop means the model ended cleanly — it just didn't tick the final advance/todo, so the
- * trailing stage is done, NOT aborted. (Mirrors the finishReason mapping the old buildMergedPart used;
- * collapsing every non-error terminal to "aborted" flagged clean completions as aborted.)
+ * `terminal` means the turn genuinely ended — driven ONLY by an authoritative, server-persisted
+ * `finishReason` (written on stream finish/error/abort), NOT by "the client isn't streaming right
+ * now". A task still running server-side but viewed while the client isn't the active useChat stream
+ * (resume reconnect gap, a dropped SSE chunk, a passive observer) has no finishReason yet; treating
+ * that as terminal would collapse the OPEN stage to `done` while it's actually executing. Mirrors the
+ * `interrupted` guard below, which for the same reason refuses `isStreaming === false`.
+ *
+ * When terminal with a stage still open, converge by finishReason: `error` → error, `abort` (user
+ * cancelled) → aborted; any other terminal reason (normal `stop` / `tool-calls` / `length`) → done —
+ * a plain stop means the model ended cleanly, it just didn't tick the final advance/todo, so the
+ * trailing stage is done, NOT aborted. A non-terminal open stage stays `in_progress` (the heartbeat
+ * animates only while the client is actively receiving the stream).
  */
 function stageRenderStatus(
   status: "pending" | "in_progress" | "done",
@@ -320,7 +327,7 @@ function computePlanMergedParts(
   if (!plan) return parts;
 
   const total = plan.stages.length;
-  const terminal = finishReason !== undefined || isStreaming === false;
+  const terminal = finishReason !== undefined;
   const planCallId = (planningParts.find(isPlanNamePart) ?? planningParts[0]).toolCallId;
 
   return foldTimeline(parts, {
@@ -386,7 +393,7 @@ function computeTodosMergedParts(
   if (!todos?.length) return parts;
 
   const total = todos.length;
-  const terminal = finishReason !== undefined || isStreaming === false;
+  const terminal = finishReason !== undefined;
   const idIndex = new Map(todos.map((t, i) => [t.id, i]));
 
   return foldTimeline(parts, {
@@ -458,26 +465,44 @@ export function useAgentMessage(message: AppMessage, isStreaming?: boolean): App
     return memo.processedParts;
   }
 
+  // 中断兜底 —— 流以 abort / error 收场时,仍卡在 input-available / input-streaming 的工具
+  // part 是孤儿:流从未为它送出终结 chunk,而 DB 里被后端 terminatePendingToolParts 收尾过的
+  // 版本又不会被 useChat 的 live 消息副本采纳,于是该工具永久渲染成 spinner。这里在 live 视图里
+  // 同样收成 output-error,与后端同源、同一 label。
+  //
+  // 只认 finishReason === "abort" | "error"(由 agent-ui-stream 的 messageMetadata 写入,live
+  // 与 DB 皆有),不认 isStreaming===false —— 否则 HITL 暂停(finishReason "tool-calls",流已结束
+  // 但工具合法停在 input-available 等用户作答)会被误判成中断、把待答工具卡终结成错误。正常结束
+  // (finishReason "stop")也不触发,此时无 pending part,终结本就是 no-op。
+  const interrupted = finishReason === "abort" || finishReason === "error";
+
   // A task uses exactly one planning system — dispatch by which parts are present.
   const hasPlan = parts.some(isPlanningPart);
   const hasWriteTodos = parts.some(isWriteTodosPart);
   const everHadChain = memo.everHadChain || hasPlan || hasWriteTodos;
 
   if (!everHadChain) {
+    // 无 plan/todos chain:中断时终结(否则透传)。stabilizeRefs 保元素引用,状态切换不触发全量重渲染。
+    const reconciled = interrupted ? terminatePendingToolParts(parts, INTERRUPTED_TOOL_ERROR_TEXT) : parts;
+    const processed = interrupted ? stabilizeRefs(reconciled, memo.processedParts) : reconciled;
     memoRef.current = {
       sourceParts: parts,
-      processedParts: parts,
+      processedParts: processed,
       everHadChain: false,
       lastIsStreaming: isStreaming,
       lastFinishReason: finishReason,
     };
-    return parts;
+    return processed;
   }
 
+  // fold 仍吃 RAW parts(其自身的终态处理经 stageRenderStatus 不变);终结跑在 fold 之后的产物上,
+  // 因此只会碰到剩下的普通工具 part —— 合成 stage part 是 output-available 会被跳过,原始
+  // plan/advance part 已被 fold 消费、不在结果里。
   const merged = hasPlan
     ? computePlanMergedParts(parts, isStreaming, finishReason)
     : computeTodosMergedParts(parts, isStreaming, finishReason);
-  const processed = stabilizeRefs(merged, memo.processedParts);
+  const reconciled = interrupted ? terminatePendingToolParts(merged, INTERRUPTED_TOOL_ERROR_TEXT) : merged;
+  const processed = stabilizeRefs(reconciled, memo.processedParts);
 
   memoRef.current = {
     sourceParts: parts,

@@ -21,7 +21,7 @@
 import { isToolUIPart, type ToolExecutionEndEvent } from "ai";
 
 import { getLogger } from "../../../logger";
-import type { StoredToolCompaction, ToolCompactionRepository } from "../../../repositories/tool-compaction-repository";
+import type { StoredToolCompaction, ToolCompactionRepository } from "../../../repositories/compaction-repository";
 import { toolRegistry } from "../../tools";
 import { TOOL_PRECOMPACT_THRESHOLD } from "../config";
 import type { CompactionDeps } from "../types";

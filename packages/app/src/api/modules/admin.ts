@@ -1,4 +1,4 @@
-import type { AdminSystemSkill, SkillDetail } from "@zapvol/common";
+import type { AdminSystemSkill, SkillDetail, TaskLoadout } from "@zapvol/common";
 
 import type {
   AdminActivitySummary,
@@ -152,6 +152,7 @@ export function createAdminModule(request: RequestFn) {
     getTaskDetail: (id: string) => request<AdminTaskDetail>(`/api/admin/tasks/${id}`),
     getTaskSteps: (id: string) => request<AdminTaskStep[]>(`/api/admin/tasks/${id}/steps`),
     getTaskSubagents: (id: string) => request<AdminSubagentRun[]>(`/api/admin/tasks/${id}/subagents`),
+    getTaskLoadout: (id: string) => request<TaskLoadout>(`/api/admin/tasks/${id}/loadout`),
     getTaskContext: (id: string, step?: number) =>
       request<AdminTaskContext>(`/api/admin/tasks/${id}/context${step != null ? `?step=${step}` : ""}`),
     forceAbortTask: (id: string, reason?: string) =>

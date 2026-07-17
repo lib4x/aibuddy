@@ -28,7 +28,8 @@ import { useAbortTask, useTask, useTaskMessages } from "@/hooks/queries/use-task
 import { useDocumentTitle } from "@/hooks/use-document-title";
 import { usePersistedLayout } from "@/hooks/use-persisted-layout";
 import { useTaskUIActions } from "@/stores/task-ui-store";
-import { useActiveToolCallId } from "@/stores/tool-store";
+import { useActiveToolCallId, useDeliverablesPanel } from "@/stores/tool-store";
+import { DeliverablesPanel } from "@/tools/components/deliverables-panel";
 
 import { TaskConversation } from "./components/task-conversation";
 import { TaskHeader, type ScheduleTriggerInfo } from "./components/task-header";
@@ -232,6 +233,9 @@ function TaskDetailContent({
       void queryClient.invalidateQueries({ queryKey: ["task", "detail", id] });
       void queryClient.invalidateQueries({ queryKey: ["task", "messages", id] });
       void queryClient.invalidateQueries({ queryKey: ["task", "list"] });
+      // Deliverables were recorded server-side during this turn's `complete` calls —
+      // refetch so the header count / panel / newest-file preview reflect them.
+      void queryClient.invalidateQueries({ queryKey: ["deliverables"] });
     },
     onError: (error) => {
       toast.error(error.message || "An unexpected error occurred");
@@ -241,6 +245,7 @@ function TaskDetailContent({
       void queryClient.invalidateQueries({ queryKey: ["task", "detail", id] });
       void queryClient.invalidateQueries({ queryKey: ["task", "messages", id] });
       void queryClient.invalidateQueries({ queryKey: ["task", "list"] });
+      void queryClient.invalidateQueries({ queryKey: ["deliverables"] });
     },
   });
 
@@ -250,7 +255,15 @@ function TaskDetailContent({
   // 任务级 usage：把每条 assistant message 的 totalUsage 横向累加。
   // 流式中部分消息没有 totalUsage（要等 onFinish），这些自然跳过；当至少
   // 有一条完成时返回聚合结果，否则 undefined（让 header 显示空态）。
-  const taskUsage = useMemo<AggregatedUsage | undefined>(() => aggregateAssistantUsage(messages), [messages]);
+  // Token usage: take whichever source has the higher total — the live useChat aggregate
+  // (fresh, but the completion's `finish` metadata frame is sometimes dropped mid-stream) vs
+  // the persisted messages (`historicMessages` refetches on onFinish invalidation → reliable
+  // on completion). Max is correct for a monotonic cumulative counter and self-heals a dropped
+  // live frame without waiting for a manual refresh.
+  const taskUsage = useMemo<AggregatedUsage | undefined>(
+    () => mergeMaxUsage(aggregateAssistantUsage(messages), aggregateMessageDataUsage(historicMessages)),
+    [messages, historicMessages],
+  );
 
   // Wrap sendMessage: mark pending before send, build parts array carrying
   // both text and file uploads. Server-side `sanitizeFileParts` reads
@@ -343,7 +356,11 @@ function TaskDetailContent({
   // tool opened in chat would otherwise paint an empty workspace here. Check
   // panelIndexById to confirm the active id actually belongs to THIS task.
   const activeToolCallId = useActiveToolCallId();
-  const hasWorkspace = activeToolCallId !== null && panelIndexById.has(activeToolCallId);
+  // Deliverables panel (task-level "成果" view) shares the workspace slot with per-tool
+  // detail; belongs to THIS task only (store state is global, like activeToolCallId).
+  const deliverablesPanel = useDeliverablesPanel();
+  const showDeliverables = deliverablesPanel?.taskId === id;
+  const hasWorkspace = showDeliverables || (activeToolCallId !== null && panelIndexById.has(activeToolCallId));
   const { defaultLayout, onLayoutChanged } = usePersistedLayout("task-workspace-layout");
 
   // Conversation column extracted once so both branches share the same JSX
@@ -409,7 +426,11 @@ function TaskDetailContent({
           <>
             <ResizableHandle withHandle />
             <ResizablePanel id="workspace" defaultSize="45%" minSize="25%" maxSize="70%">
-              <TaskToolWorkspace toolParts={panelToolParts} toolIndexById={panelIndexById} messages={messages} />
+              {showDeliverables ? (
+                <DeliverablesPanel />
+              ) : (
+                <TaskToolWorkspace toolParts={panelToolParts} toolIndexById={panelIndexById} messages={messages} />
+              )}
             </ResizablePanel>
           </>
         )}
@@ -452,6 +473,7 @@ function aggregateAssistantUsage(messages: AppMessage[]): AggregatedUsage | unde
   let outputTokens = 0;
   let totalTokens = 0;
   let cachedInputTokens = 0;
+  let cacheWriteTokens = 0;
   let reasoningTokens = 0;
   let hasAny = false;
 
@@ -464,8 +486,60 @@ function aggregateAssistantUsage(messages: AppMessage[]): AggregatedUsage | unde
     outputTokens += usage.outputTokens ?? 0;
     totalTokens += usage.totalTokens ?? 0;
     cachedInputTokens += usage.inputTokenDetails?.cacheReadTokens ?? 0;
+    cacheWriteTokens += usage.inputTokenDetails?.cacheWriteTokens ?? 0;
     reasoningTokens += usage.outputTokenDetails?.reasoningTokens ?? 0;
   }
 
-  return hasAny ? { inputTokens, outputTokens, totalTokens, cachedInputTokens, reasoningTokens } : undefined;
+  return hasAny
+    ? { inputTokens, outputTokens, totalTokens, cachedInputTokens, cacheWriteTokens, reasoningTokens }
+    : undefined;
+}
+
+/**
+ * Sum persisted messages' `totalUsage` (shape mirrors AssistantMetadata.totalUsage; the column
+ * is typed `unknown`). Source of truth on completion — `historicMessages` refetches on onFinish.
+ */
+function aggregateMessageDataUsage(messages: MessageData[]): AggregatedUsage | undefined {
+  let inputTokens = 0;
+  let outputTokens = 0;
+  let totalTokens = 0;
+  let cachedInputTokens = 0;
+  let cacheWriteTokens = 0;
+  let reasoningTokens = 0;
+  let hasAny = false;
+
+  for (const msg of messages) {
+    const usage = msg.totalUsage as AssistantMetadata["totalUsage"] | undefined;
+    if (!usage) continue;
+    hasAny = true;
+    inputTokens += usage.inputTokens ?? 0;
+    outputTokens += usage.outputTokens ?? 0;
+    totalTokens += usage.totalTokens ?? 0;
+    cachedInputTokens += usage.inputTokenDetails?.cacheReadTokens ?? 0;
+    cacheWriteTokens += usage.inputTokenDetails?.cacheWriteTokens ?? 0;
+    reasoningTokens += usage.outputTokenDetails?.reasoningTokens ?? 0;
+  }
+
+  return hasAny
+    ? { inputTokens, outputTokens, totalTokens, cachedInputTokens, cacheWriteTokens, reasoningTokens }
+    : undefined;
+}
+
+/**
+ * Merge two usage snapshots by taking the max of EACH field independently. Usage is a monotonic
+ * cumulative counter, so per-field max heals a sub-category (e.g. cacheWrite) that a partially-
+ * delivered finish-metadata frame dropped in one source but not the other — picking one record
+ * atomically by totalTokens would carry that source's zeroed sub-category into the priced number.
+ */
+function mergeMaxUsage(a?: AggregatedUsage, b?: AggregatedUsage): AggregatedUsage | undefined {
+  if (!a) return b;
+  if (!b) return a;
+  return {
+    inputTokens: Math.max(a.inputTokens, b.inputTokens),
+    outputTokens: Math.max(a.outputTokens, b.outputTokens),
+    totalTokens: Math.max(a.totalTokens, b.totalTokens),
+    cachedInputTokens: Math.max(a.cachedInputTokens, b.cachedInputTokens),
+    cacheWriteTokens: Math.max(a.cacheWriteTokens, b.cacheWriteTokens),
+    reasoningTokens: Math.max(a.reasoningTokens, b.reasoningTokens),
+  };
 }

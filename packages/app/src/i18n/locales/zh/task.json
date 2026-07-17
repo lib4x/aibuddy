@@ -19,6 +19,9 @@
   "active": "进行中",
   "running": "运行中",
   "awaitingInput": "等待你的回复",
+  "usage": {
+    "pending": "尚无消耗"
+  },
   "toast": {
     "taskCompleted": "任务已完成",
     "taskCompletedAction": "查看",
@@ -85,7 +88,6 @@
   "addMenu": {
     "comingSoon": "即将支持",
     "thinkingMode": "思考模式",
-    "planMode": "计划模式",
     "pursueGoal": "追求目标",
     "mcp": "MCP",
     "mcpAvailable": "{{count}} 个可用 MCP 服务器",
@@ -138,6 +140,7 @@
     "live": "实时",
     "jumpToLatest": "跳转到最新",
     "noActiveTool": "暂无活跃工具",
+    "close": "关闭",
     "artifact": {
       "empty": "暂无可预览的交付物",
       "loading": "正在加载预览…",
@@ -153,7 +156,17 @@
       },
       "prevFile": "上一个文件",
       "nextFile": "下一个文件",
-      "deliverables": "{{count}} 个交付物"
+      "deliverables": "{{count}} 个交付物",
+      "updated": "已更新",
+      "viewAll": "查看全部 {{count}} 个"
+    },
+    "deliverables": {
+      "title": "成果",
+      "thisDelivery": "本次交付",
+      "openInStorage": "在成果库打开",
+      "stats": "{{files}} 个文件 · {{deliveries}} 次交付 · {{size}}",
+      "showMore": "展开",
+      "showLess": "收起"
     }
   },
   "input": {
@@ -193,6 +206,7 @@
     "context_building": "构建上下文...",
     "mcp_connecting": "连接 MCP 服务...",
     "agent_running": "智能体运行中...",
+    "compacting": "正在压缩上下文...",
     "generating": "生成中...",
     "executing": "执行中...",
     "completed": "完成",

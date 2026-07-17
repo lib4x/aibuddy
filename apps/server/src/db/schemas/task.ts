@@ -1,6 +1,8 @@
 import { relations } from "drizzle-orm";
 import { boolean, index, integer, jsonb, pgTable, text, timestamp, uuid, varchar } from "drizzle-orm/pg-core";
 
+import type { LoadoutTool } from "@zapvol/common";
+
 import { project } from "./project";
 import { user } from "./user";
 
@@ -188,13 +190,16 @@ export const taskBudget = pgTable(
       .notNull()
       .references(() => task.id, { onDelete: "cascade" }),
     contextWindow: integer("context_window").notNull(),
-    // 字段随 `system`→`instructions` 改名;物理列保留 `system_tokens` —— 不为 cosmetic rename 动迁移。
-    instructionsTokens: integer("system_tokens").notNull(),
+    instructionsTokens: integer("instructions_tokens").notNull(),
     toolsTokens: integer("tools_tokens").notNull(),
     wEff: integer("w_eff").notNull(),
     trigger: integer("trigger").notNull(),
     stop: integer("stop").notNull(),
     modelId: varchar("model_id", { length: 255 }),
+    // 该 token 开销背后的内容原文 —— 与 instructionsTokens / toolsTokens 同点写入(saveBudgetSnapshot)。
+    // nullable:legacy 行(本列落地前)无内容;append-on-change 下一任务通常一行,大文本存量可忽略。
+    instructions: text("instructions"),
+    tools: jsonb("tools").$type<LoadoutTool[]>(),
     measuredAt: timestamp("measured_at").defaultNow().notNull(),
   },
   (t) => [index("task_budget_task_id_idx").on(t.taskId, t.measuredAt)],

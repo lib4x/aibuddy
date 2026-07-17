@@ -9,10 +9,46 @@ import {
 } from "@zapvol/common/tools/complete.tool";
 import { isPlanComplete } from "@zapvol/common/tools/plan.tool";
 
+import type { ISandbox } from "../../infra/sandbox";
+import { getLogger } from "../../logger";
+import type { DeliveryService } from "../../services/delivery-service";
 import { teamServicesRegistry } from "../../services/team/team-registry";
 import { defineTool } from "./define-tool";
 import { skipCompaction } from "./tool-compact-helpers";
 import type { ServerToolConfig, ToolBuildDeps } from "./types";
+
+const log = getLogger("complete-tool");
+
+/**
+ * Persist a successful delivery into the deliverables aggregation (materialize bytes + index).
+ * Best-effort and awaited while the sandbox is still alive — a failure here must never break
+ * the agent's delivery, so it is caught and logged, not thrown.
+ */
+async function recordDelivery(
+  deliveryService: DeliveryService | undefined,
+  input: {
+    taskId: string;
+    userId: string;
+    summary: string;
+    artifacts: Artifact[];
+    sandbox: ISandbox;
+    signal?: AbortSignal;
+  },
+): Promise<void> {
+  if (!deliveryService || input.artifacts.length === 0) return;
+  try {
+    await deliveryService.recordDelivery({
+      hostId: input.taskId,
+      userId: input.userId,
+      summary: input.summary,
+      artifacts: input.artifacts.map((a) => ({ path: a.path, size: a.size, fsType: a.fsType })),
+      sandbox: input.sandbox,
+      signal: input.signal,
+    });
+  } catch (err) {
+    log.error("delivery.record.failed", { taskId: input.taskId, err }, "failed to record delivery");
+  }
+}
 
 const COMPLETE_TOOL_INSTRUCTIONS = `### Delivery: \`complete\`
 
@@ -62,7 +98,7 @@ export const completeServerConfig: ServerToolConfig<typeof completeInputSchema, 
   // 交付物永不被单独压缩(shrink/drop)—— 显式 skip,不留"忘了定义 compact"的歧义。fold 仍会在它足够老时
   // 连它一起收进 summary(交付 path 由 summary 的 never-drop deliverable 规则保住);压缩层不擅自 drop。
   compact: () => skipCompaction,
-  createTools: async (_deps: ToolBuildDeps) => ({
+  createTools: async ({ deliveryService }: ToolBuildDeps) => ({
     [completeBaseConfig.name]: defineTool({
       description: COMPLETE_TOOL_DESCRIPTION,
       inputSchema: zodSchema(completeInputSchema),
@@ -129,6 +165,15 @@ export const completeServerConfig: ServerToolConfig<typeof completeInputSchema, 
             artifactPaths: artifacts.map((a) => a.path),
           });
 
+          await recordDelivery(deliveryService, {
+            taskId,
+            userId: context.userId,
+            summary,
+            artifacts,
+            sandbox,
+            signal: abortSignal,
+          });
+
           return {
             taskId,
             ...(artifacts.length > 0 && { artifacts }),
@@ -180,6 +225,15 @@ export const completeServerConfig: ServerToolConfig<typeof completeInputSchema, 
             }
           }),
         );
+
+        await recordDelivery(deliveryService, {
+          taskId,
+          userId: context.userId,
+          summary,
+          artifacts,
+          sandbox,
+          signal: abortSignal,
+        });
 
         return {
           taskId,

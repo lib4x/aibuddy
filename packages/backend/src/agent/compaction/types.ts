@@ -2,18 +2,16 @@
  * Compaction 模块类型定义
  */
 
-import type { LanguageModel } from "ai";
-
 import type { ModelRef } from "@zapvol/common";
 
 import type { ISandbox } from "../../infra/sandbox";
-import type { ToolCompactionRepository } from "../../repositories/tool-compaction-repository";
-import type { SnapshotRepository } from "./snapshot-store";
-import { createSandboxToolDataStore, type ToolDataStore } from "./tool/data-store";
+import type { SnapshotRepository, ToolCompactionRepository } from "../../repositories/compaction-repository";
+import type { CompactionModelFactory } from "../model";
+import { createSandboxToolDataStore, type ToolDataStore } from "./tool/tool-data-store";
 
 // Tool data store 抽象再导出(单测 / app 层注入用)
-export type { ToolDataStore } from "./tool/data-store";
-export { createSandboxToolDataStore } from "./tool/data-store";
+export type { ToolDataStore } from "./tool/tool-data-store";
+export { createSandboxToolDataStore } from "./tool/tool-data-store";
 
 // ============================================================================
 // 依赖注入
@@ -29,11 +27,9 @@ export interface CompactionStorage {
 export interface CompactionDeps {
   /** 任务 ID（落盘路径前缀） */
   taskId: string;
-  /** 任务所属用户 id —— 恒为归属;盖进 summarize job payload,worker 仅在 BYOK 时用它从金库重解析 key。 */
-  userId?: string;
   /**
-   * BYOK 信号 —— 是否让 summarize worker 从金库重解析用户 provider key(秘密不进 payload)。与 `userId`
-   * 解耦:userId 恒为归属,此布尔单独表达"本轮是否 BYOK"。false / 缺省 → 压缩走 gateway。
+   * BYOK 信号 —— 是否让 summarize worker 从金库重解析用户 provider key(秘密不进 payload)。
+   * false / 缺省 → 压缩走 gateway。归属用的 userId 由 orchestrator 自持,不经压缩 deps 透传。
    */
   useUserKey?: boolean;
   /** 文件存储 */
@@ -47,7 +43,7 @@ export interface CompactionDeps {
    */
   toolDataStore: ToolDataStore;
   /** 创建语言模型实例 */
-  createModel: (modelId: string) => LanguageModel;
+  createModel: CompactionModelFactory;
   /** 主模型的上下文窗口大小（token 数） */
   contextWindow: number;
   /**
@@ -77,10 +73,9 @@ export interface CompactionRepos {
 /** Create CompactionDeps from sandbox + agent config */
 export function createCompactionDeps(options: {
   taskId: string;
-  userId?: string;
   useUserKey?: boolean;
   sandbox: ISandbox;
-  createModel: CompactionDeps["createModel"];
+  createModel: CompactionModelFactory;
   contextWindow: number;
   compactionModel: ModelRef;
 }): CompactionDeps {
@@ -98,7 +93,6 @@ export function createCompactionDeps(options: {
   };
   return {
     taskId: options.taskId,
-    userId: options.userId,
     useUserKey: options.useUserKey,
     storage,
     toolDataStore: createSandboxToolDataStore({ storage, taskId: options.taskId }),

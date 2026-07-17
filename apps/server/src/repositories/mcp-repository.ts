@@ -51,10 +51,9 @@ export function createMcpRepository(db: Database): McpRepository {
         listUserCredentials(userId),
       ]);
 
+      // Installed = a credential row exists (regardless of enabled). Enabled = the credential's per-user enabled flag.
       const credentialMap = new Map(
-        credentials
-          .filter((c) => c.enabled)
-          .map((c) => [c.mcpServerId, { content: c.credentials, updatedAt: c.updatedAt }]),
+        credentials.map((c) => [c.mcpServerId, { content: c.credentials, updatedAt: c.updatedAt, enabled: c.enabled }]),
       );
 
       const system = [];
@@ -62,12 +61,13 @@ export function createMcpRepository(db: Database): McpRepository {
 
       for (const row of rows) {
         if (row.scope === "system") {
-          const installed = credentialMap.has(row.id);
           const cred = credentialMap.get(row.id);
+          const installed = cred !== undefined;
+          const enabled = cred?.enabled ?? false;
           const authorized =
             installed &&
             (row.authType === "none" || isCredentialAuthorized(row.authType, cred?.content ?? "", cred?.updatedAt));
-          system.push(toMcpServer(row, { installed, authorized, includeTransport: installed }));
+          system.push(toMcpServer(row, { installed, authorized, enabled, includeTransport: installed }));
         } else {
           user.push(toMcpServer(row, { installed: true, authorized: true, includeTransport: true }));
         }
@@ -92,13 +92,14 @@ export function createMcpRepository(db: Database): McpRepository {
         .where(and(eq(mcpServerCredential.userId, userId), eq(mcpServerCredential.mcpServerId, id)))
         .limit(1);
 
-      const installed = credential?.enabled;
+      const installed = Boolean(credential);
+      const enabled = credential?.enabled ?? false;
       const authorized =
         installed &&
         (row.authType === "none" ||
           isCredentialAuthorized(row.authType, credential?.credentials ?? "", credential?.updatedAt));
 
-      return toMcpServer(row, { installed, authorized, includeTransport: installed });
+      return toMcpServer(row, { installed, authorized, enabled, includeTransport: installed });
     },
 
     async addServer(userId, input) {
@@ -142,6 +143,35 @@ export function createMcpRepository(db: Database): McpRepository {
 
       const [updated] = await db.update(mcpServer).set(values).where(eq(mcpServer.id, id)).returning();
       return toMcpServer(updated, { installed: true, authorized: true, includeTransport: true });
+    },
+
+    async setServerEnabled(userId, id, enabled) {
+      const server = await db.query.mcpServer.findFirst({
+        where: and(eq(mcpServer.id, id), or(eq(mcpServer.scope, "system"), eq(mcpServer.userId, userId))),
+      });
+      if (!server) throw AppError.notFound("MCP server not found");
+
+      if (server.scope === "user") {
+        const [updated] = await db
+          .update(mcpServer)
+          .set({ enabled, updatedAt: new Date() })
+          .where(and(eq(mcpServer.id, id), eq(mcpServer.userId, userId)))
+          .returning();
+        return toMcpServer(updated, { installed: true, authorized: true, includeTransport: true });
+      }
+
+      // System scope: flip the user's credential.enabled — non-destructive, credential row retained.
+      const [credential] = await db
+        .update(mcpServerCredential)
+        .set({ enabled, updatedAt: new Date() })
+        .where(and(eq(mcpServerCredential.userId, userId), eq(mcpServerCredential.mcpServerId, id)))
+        .returning();
+      if (!credential) throw AppError.validation("MCP server not installed");
+
+      const authorized =
+        server.authType === "none" ||
+        isCredentialAuthorized(server.authType, credential.credentials ?? "", credential.updatedAt);
+      return toMcpServer(server, { installed: true, authorized, enabled, includeTransport: true });
     },
 
     async removeServer(userId, id) {

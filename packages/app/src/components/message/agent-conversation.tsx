@@ -98,16 +98,17 @@ export function AgentConversation({
                 ? messages.map((msg, index) => {
                     const isLast = index === messages.length - 1;
                     const isActiveStream = isChatStreaming && isLast && msg.role === "assistant";
-                    // Hide the active-streaming assistant bubble until it has at least
-                    // one visible part. AI SDK calls `write()` on its "start" event,
-                    // which materializes an empty `parts: []` assistant message before
-                    // any text/tool/reasoning arrives. Rendering that empty bubble
-                    // would push the outer thinking indicator down by the bubble's
-                    // padding (~10-20px) at the moment "start" fires. With this gate,
-                    // the outer indicator keeps its slot through the entire setup +
-                    // pre-content phase; the bubble materializes only when it has real
-                    // content to show.
-                    if (isActiveStream && !msg.parts?.some(isVisiblePart)) return null;
+                    // Skip assistant bubbles with no visible content. Two cases:
+                    //  - Active stream: AI SDK calls `write()` on its "start" event,
+                    //    materializing an empty `parts: []` assistant message before any
+                    //    text/tool/reasoning arrives. Rendering it would push the outer
+                    //    thinking indicator down by the bubble's padding the moment
+                    //    "start" fires; this gate keeps the indicator's slot through setup.
+                    //  - Settled: an early abort (Stop before any output) leaves a
+                    //    permanent empty shell in useChat state — the server no longer
+                    //    persists it, but the live session still holds it. Don't paint an
+                    //    empty bubble once streaming ends.
+                    if (msg.role === "assistant" && !msg.parts?.some(isVisiblePart)) return null;
                     const thinkingBetween = activityPhase === "thinking-between" && isLast && msg.role === "assistant";
                     return (
                       <AgentMessage

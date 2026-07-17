@@ -6,6 +6,7 @@
 
 import { describe, expect, it } from "vitest";
 
+import type { SnapshotRepository } from "../../../repositories/compaction-repository";
 import type { UIPart } from "../part-message";
 import {
   ANCHOR_KEY,
@@ -13,7 +14,6 @@ import {
   summaryKey,
   type PartSnapshot,
   type SnapshotEntry,
-  type SnapshotRepository,
   type SummarySnapshot,
 } from "../snapshot-store";
 

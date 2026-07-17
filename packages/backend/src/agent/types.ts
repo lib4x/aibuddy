@@ -2,9 +2,8 @@ import type { LanguageModelUsage, StopCondition, ToolSet } from "ai";
 
 import type { AppMessage, ModelRef, ReasoningEffort } from "@zapvol/common";
 
+import type { SnapshotRepository, ToolCompactionRepository } from "../repositories/compaction-repository";
 import type { TaskBudgetRepository } from "../repositories/task-budget-repository";
-import type { ToolCompactionRepository } from "../repositories/tool-compaction-repository";
-import type { SnapshotRepository } from "./compaction/snapshot-store";
 import type { RuntimeContext } from "./context";
 import type { ProviderKey } from "./model";
 import type { AgentToolServices } from "./tools/types";
@@ -223,8 +222,9 @@ export interface RuntimeConfig {
    */
   compactionProviderKeys?: Record<string, ProviderKey>;
   /**
-   * 思考模式档位。默认 `"none"`(关);开启则新 Claude 产 reasoning part、前端展示。
-   * per-message:调用方从本轮消息 metadata.reasoning 解析后传入(可逐轮变化,不像 model / approval 需 task-bound)。
+   * 思考档位。默认 `"none"`(关);开启则新 Claude 产 reasoning part、前端展示。
+   * 由模型行上的 `reasoningEffort` 派生(admin 配平台模型、用户配 BYOK 模型),经 resolveModel →
+   * buildRuntimeConfig 带出 —— 不再走 per-message metadata。模型 task-bound,故本值随任务稳定。
    */
   reasoning?: ReasoningEffort;
 }

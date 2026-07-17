@@ -1,9 +1,9 @@
 import { create } from "zustand";
 
 interface ToolkitStoreState {
-  /** API Keys tab: selected provider id */
+  /** API Keys page: selected provider id (master → detail selection) */
   activeProvider: string | null;
-  /** MCP tab: selected server id */
+  /** MCP page: selected server id (master → detail selection) */
   activeServerId: string | null;
 }
 

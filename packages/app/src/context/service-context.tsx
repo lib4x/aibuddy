@@ -9,6 +9,7 @@ import type { AuthClient } from "@/contracts/auth.contract";
 import type { BrowserExtensionClient } from "@/contracts/browser-extension.contract";
 import type { ChatClient } from "@/contracts/chat.contract";
 import type { CreditClient } from "@/contracts/credit.contract";
+import type { DeliverablesClient } from "@/contracts/deliverables.contract";
 import type { KanbanClient } from "@/contracts/kanban.contract";
 import type { McpClient } from "@/contracts/mcp.contract";
 import type { ModelClient } from "@/contracts/model.contract";
@@ -38,6 +39,7 @@ interface Clients {
   skill: SkillClient;
   credit: CreditClient;
   kanban: KanbanClient;
+  deliverables: DeliverablesClient;
   upload?: UploadClient; // web-only (admin pages); not wired on desktop
   admin?: AdminClient; // web-only, optional for desktop
 }
@@ -91,6 +93,7 @@ export const useMcpClient = () => useClients().mcp;
 export const useSkillClient = () => useClients().skill;
 export const useCreditClient = () => useClients().credit;
 export const useKanbanClient = () => useClients().kanban;
+export const useDeliverablesClient = () => useClients().deliverables;
 export function useUploadClient() {
   const clients = useClients();
   if (!clients.upload) throw new Error("UploadClient is only available on web platform");

@@ -15,6 +15,7 @@ import type {
   MessageFeedback,
   ReceivedMessageInput,
   TaskDetail,
+  TaskFinishReason,
   TaskListPage,
   TaskListQuery,
   UpdateTaskInput,
@@ -202,6 +203,18 @@ export function createTaskService(repo: TaskRepository, deps: TaskServiceDeps = 
       log.info("task.aborted", { taskId, userId });
     },
 
+    /**
+     * Record a terminal verdict for a turn that produced NO assistant message to
+     * persist (e.g. aborted during setup / before first output). `finalizeTurn`
+     * early-returns in that case, so without this the task would linger
+     * `isActive=true` until the reconciler. System path (the run itself), so no
+     * ownership check; writes only the task-row terminal state, no message.
+     */
+    async markTurnTerminal(taskId: string, finishReason: TaskFinishReason): Promise<void> {
+      await repo.update(taskId, { isActive: false, awaitingUserInputAt: null, lastFinishReason: finishReason });
+      log.info("task.turn_terminal", { taskId, finishReason });
+    },
+
     async stream(userId: string, taskId: string, content: string): Promise<{ status: string; sequenceNumber: number }> {
       const task = await assertOwnership(userId, taskId);
       const { sequenceNumber } = await repo.insertUserMessage(taskId, content, task.messageCount);
@@ -294,6 +307,7 @@ export function createTaskService(repo: TaskRepository, deps: TaskServiceDeps = 
       assistantMessage: AppMessage,
       isAborted: boolean,
       oldAssistantMessage?: AppMessage,
+      abortReason: "user" | "shutdown" = "user",
     ) {
       const metadata = (assistantMessage.metadata ?? {}) as AssistantMetadata;
 
@@ -345,7 +359,15 @@ export function createTaskService(repo: TaskRepository, deps: TaskServiceDeps = 
       const awaitingAtMs = awaitingHitl ? Date.now() : null;
       // 终态裁决落库 —— 仅在任务真正落地(!stillActive)时写;active 期间留 null。
       // admin dashboard 据此区分 completed / failed / aborted,而非把所有 isActive=false 折成一桶。
-      const lastFinishReason = stillActive ? null : aborted ? "aborted" : errored ? "failed" : "completed";
+      const lastFinishReason = stillActive
+        ? null
+        : aborted
+          ? abortReason === "shutdown"
+            ? "interrupted"
+            : "aborted"
+          : errored
+            ? "failed"
+            : "completed";
       await repo.update(taskId, {
         isActive: stillActive,
         awaitingUserInputAt: awaitingAtMs,

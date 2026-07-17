@@ -95,7 +95,7 @@ export function MiniMonthPicker({ selected, onSelect, className }: MiniMonthPick
         <button
           type="button"
           onClick={() => setDisplayedMonth((m) => subMonths(m, 1))}
-          className="hover:bg-sidebar-accent text-muted-foreground hover:text-foreground flex size-6 items-center justify-center rounded-md transition-colors"
+          className="hover:bg-muted text-muted-foreground hover:text-foreground flex size-6 items-center justify-center rounded-md transition-colors"
           aria-label={t("toolbar.previous")}
         >
           <ChevronUp className="size-3.5" />
@@ -103,7 +103,7 @@ export function MiniMonthPicker({ selected, onSelect, className }: MiniMonthPick
         <button
           type="button"
           onClick={() => setDisplayedMonth((m) => addMonths(m, 1))}
-          className="hover:bg-sidebar-accent text-muted-foreground hover:text-foreground flex size-6 items-center justify-center rounded-md transition-colors"
+          className="hover:bg-muted text-muted-foreground hover:text-foreground flex size-6 items-center justify-center rounded-md transition-colors"
           aria-label={t("toolbar.next")}
         >
           <ChevronDown className="size-3.5" />
@@ -132,7 +132,7 @@ export function MiniMonthPicker({ selected, onSelect, className }: MiniMonthPick
               onClick={() => onSelect(day)}
               className={cn(
                 "flex h-7 items-center justify-center rounded-md text-xs transition-colors",
-                "hover:bg-sidebar-accent",
+                "hover:bg-muted",
                 // Out-of-month days fade out.
                 !isCurrentMonth && "text-muted-foreground/40",
                 // Today gets a filled primary background here — the mini

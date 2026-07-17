@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
+import { cn } from "@/lib/utils";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import {
   DropdownMenu,
@@ -49,7 +50,7 @@ const FLAGS: Record<string, string> = {
   zh: chinaFlag,
 };
 
-export function NavUserMenu() {
+export function NavUserMenu({ collapsed = false }: { collapsed?: boolean } = {}) {
   const { t, i18n } = useTranslation("common");
   const { t: tSettings } = useTranslation("settings");
   const { data: user } = useSession();
@@ -84,28 +85,39 @@ export function NavUserMenu() {
   };
 
   return (
-    <div className="p-2">
+    <div className={cn("p-2", collapsed && "flex justify-center")}>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <button className="hover:bg-sidebar-accent focus-visible:ring-ring flex w-full cursor-pointer items-center gap-2 rounded-md p-1 text-left transition-colors outline-none focus-visible:ring-2">
+          <button
+            className={cn(
+              "hover:bg-sidebar-accent focus-visible:ring-ring flex cursor-pointer items-center rounded-md text-left transition-colors outline-none focus-visible:ring-2",
+              collapsed ? "size-8 justify-center" : "w-full gap-2 p-1",
+            )}
+          >
+            {/* Avatar stays size-6 in both states so toggling collapse never
+                resizes it (avoids flicker). */}
             <Avatar className="size-6 rounded-md">
               <AvatarImage src={user.avatar ?? undefined} alt={name} />
               <AvatarFallback className="bg-primary text-primary-foreground rounded-md text-xs font-medium">
                 {initials}
               </AvatarFallback>
             </Avatar>
-            <div className="flex min-w-0 flex-1 items-baseline gap-1.5 text-left text-sm leading-tight">
-              <span className="shrink-0 font-medium">{name}</span>
-              <span className="text-muted-foreground truncate text-xs">{email}</span>
-            </div>
-            <ChevronsUpDown className="text-muted-foreground size-4 shrink-0" />
+            {!collapsed && (
+              <>
+                <div className="flex min-w-0 flex-1 items-baseline gap-1.5 text-left text-sm leading-tight">
+                  <span className="shrink-0 font-medium">{name}</span>
+                  <span className="text-muted-foreground truncate text-xs">{email}</span>
+                </div>
+                <ChevronsUpDown className="text-muted-foreground size-4 shrink-0" />
+              </>
+            )}
           </button>
         </DropdownMenuTrigger>
         <DropdownMenuContent
-          side="top"
-          align="start"
+          side={collapsed ? "right" : "top"}
+          align={collapsed ? "end" : "start"}
           sideOffset={8}
-          className="w-(--radix-dropdown-menu-trigger-width) min-w-56"
+          className={cn("min-w-56", !collapsed && "w-(--radix-dropdown-menu-trigger-width)")}
         >
           {nextTierLabel && (
             <>

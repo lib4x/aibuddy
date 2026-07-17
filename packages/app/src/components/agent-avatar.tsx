@@ -10,10 +10,10 @@ export interface AgentAvatarProps {
   avatar?: string | null;
   size?: "sm" | "default" | "lg";
   /**
-   * "square" (default): rounded-md — neutral container shape for tokens/logos in lists.
-   * "circle": rounded-full — person/agent identity. Image fills the circle and gets
-   * masked at the corners by overflow-hidden; agreed tradeoff is that ~14% of the
-   * source's corner pixels are clipped in exchange for a defined circular silhouette.
+   * "square" (default): rounded-md — the app-wide identity shape for EVERY avatar
+   * (chat, team roster, sidebar, pickers). Shows more of the source image than a circle's
+   * ~14% corner crop, and keeps identity uniform (Slack-style). "circle" is retained as an
+   * option but is no longer used for identity avatars.
    */
   shape?: "square" | "circle";
   className?: string;

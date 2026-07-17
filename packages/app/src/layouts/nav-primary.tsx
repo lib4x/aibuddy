@@ -160,7 +160,7 @@ export function NavPrimary() {
   return (
     <TooltipProvider delayDuration={300}>
       <nav className="bg-sidebar-nav flex h-full w-15 flex-col items-center px-2">
-        <div className="flex h-14 w-full shrink-0 items-center justify-center pt-1">
+        <div className="flex h-[var(--layout-header-height)] w-full shrink-0 items-center justify-center pt-1">
           <ZapvolLogo className="h-8 w-auto" />
         </div>
 

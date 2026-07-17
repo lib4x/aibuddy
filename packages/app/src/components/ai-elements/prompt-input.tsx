@@ -1042,16 +1042,30 @@ export const PromptInputSubmit = ({
   status,
   onStop,
   onClick,
+  disabled,
   children,
   ...props
 }: PromptInputSubmitProps) => {
   const isGenerating = status === "submitted" || status === "streaming";
 
+  // "停止中"闩锁:点 Stop 只是异步发起 abort,status 会一直停在 streaming 直到服务端
+  // 关闭 stream —— 没有它按钮点击后毫无反馈。从点击起锁定一个 spinner,待本轮生成真正
+  // 结束(isGenerating 转 false)时自动复位。
+  const [stopping, setStopping] = useState(false);
+  useEffect(() => {
+    if (!isGenerating) setStopping(false);
+  }, [isGenerating]);
+
   let SubmitIcon = <ArrowUp className="size-4" />;
 
-  if (status === "submitted") {
+  if (stopping || status === "submitted") {
+    // 转圈表达"提交中/连接中"(已发起但尚无输出)与"停止中"(等 stream 关闭)。
+    // 二者都是短暂等待态。submitted 期仍可点击取消(见下方 disabled),stopping 期禁用 ——
+    // 靠禁用置灰区分二者。connecting 可停是安全的:abort 有持久标记 / setup-abort 兜底,
+    // 用户消息已落库,不留半成品。
     SubmitIcon = <Loader2 className="size-4 animate-spin" />;
   } else if (status === "streaming") {
+    // 生成中 → Stop。
     SubmitIcon = <Square className="size-4" />;
   } else if (status === "error") {
     SubmitIcon = <XCircle className="size-4" />;
@@ -1060,6 +1074,7 @@ export const PromptInputSubmit = ({
   const handleClick = (e: React.MouseEvent<HTMLButtonElement>) => {
     if (isGenerating && onStop) {
       e.preventDefault();
+      setStopping(true);
       onStop();
       return;
     }
@@ -1068,7 +1083,7 @@ export const PromptInputSubmit = ({
 
   return (
     <InputGroupButton
-      aria-label={isGenerating ? "Stop" : "Submit"}
+      aria-label={stopping ? "Stopping" : isGenerating ? "Stop" : "Submit"}
       className={cn(
         "rounded-full",
         !isGenerating &&
@@ -1076,6 +1091,7 @@ export const PromptInputSubmit = ({
         isGenerating && "cursor-pointer",
         className,
       )}
+      disabled={disabled || stopping}
       onClick={handleClick}
       size={size}
       type={isGenerating && onStop ? "button" : "submit"}

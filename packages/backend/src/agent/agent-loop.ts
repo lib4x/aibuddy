@@ -10,18 +10,19 @@ import {
 } from "ai";
 
 import {
-  TOOL_NAME_ADVANCE,
+  AgentStateKey,
+  DataPartEvent,
   TOOL_NAME_EXECUTE,
-  TOOL_NAME_PLAN,
   TOOL_NAME_TASK,
   withDeadline,
+  type LoadoutTool,
   type ModelRef,
 } from "@zapvol/common";
-import { isPlanComplete } from "@zapvol/common/tools/plan.tool";
 
 import { getLogger } from "../logger";
 import type { TaskBudgetRepository } from "../repositories/task-budget-repository";
 import {
+  COMPACTION_SUMMARIZE_TIMEOUT_MS,
   createCompactionDeps,
   createCompactionEngine,
   estimateTokens,
@@ -34,9 +35,7 @@ import type { RuntimeContext, ToolContext } from "./context";
 import { instructionsBuilder } from "./instructions-builder";
 import { createCompactionModelFactory, createModel, markPrefixCacheBoundary, usesAnthropicProtocol } from "./model";
 import { toolRegistry } from "./tools";
-import { buildStageDirective } from "./tools/plan.tool";
 import type { ToolBuildDeps } from "./tools/types";
-import { buildTodoDirective } from "./tools/write-todos.tool";
 import {
   type AgentLoopParams,
   type ReasoningEffort,
@@ -49,7 +48,10 @@ const log = getLogger("agent-loop");
 
 /** 默认超时值——业务层未指定时兜底 */
 const DEFAULT_CHUNK_TIMEOUT_MS = 120_000;
-const DEFAULT_STEP_TIMEOUT_MS = 300_000;
+/** 步内**工作**墙钟预算(模型生成 + 工具执行)。真正下发给 SDK 的 stepMs = 本值 + 压缩津贴
+ *  (COMPACTION_SUMMARIZE_TIMEOUT_MS),见 `buildStreamTimeouts`:压缩跑在 prepareStep 里、在 stepMs
+ *  arm 之后且不可重置地吃这个时钟,不留津贴就会挤占 execute/task 豁免本应拿到的整段工作预算。 */
+const DEFAULT_STEP_WORK_TIMEOUT_MS = 300_000;
 /** 单个工具 execute() 的墙钟耗时上限(v7 `toolMs`)——从工具开始跑算起,不含模型生成。
  *  给无自管超时的工具(filesystem / 搜索 / mcp)兜底:卡死时比 stepMs 提前失败、让模型
  *  更快拿到 tool-error。注意是协作式 —— SDK 把它变成 AbortSignal.timeout 传给工具,
@@ -138,47 +140,18 @@ function createPrepareStep(
     // Caller-provided side-effect hook (team-member 注入身份 / 邮件 / 任务,主流程不用)。
     if (beforeStep) await beforeStep();
 
-    // No-empty-tick counter for `advance`: how many *work steps* have happened so far.
-    // A step counts as work if it did NOT itself call plan/advance AND produced something —
-    // a tool call OR non-empty text/reasoning. Text counts because a stage's deliverable can
-    // legitimately be a direct textual answer (the product is general-purpose); we only guard
-    // against a genuinely EMPTY tick (advance right after plan/another advance with nothing
-    // produced in between). A planning step is excluded so its own chatter can't pass as work.
-    // `advance` compares this against its watermark to refuse an empty tick. Only while a plan is active.
-    if (ctx.plan) {
-      let workTick = 0;
-      for (const s of steps) {
-        const calls = s.toolCalls ?? [];
-        const isPlanningStep = calls.some((c) => c.toolName === TOOL_NAME_PLAN || c.toolName === TOOL_NAME_ADVANCE);
-        if (isPlanningStep) continue;
-        const hasText =
-          typeof (s as { text?: string }).text === "string" && (s as { text?: string }).text!.trim().length > 0;
-        if (calls.length > 0 || hasText) workTick++;
-      }
-      ctx.planWorkTick = workTick;
-
-      // Standing per-step directive ("work on stage X, then advance"), derived from the LIVE
-      // pointer. Keyed reminder → always single + current, ephemeral (outside the cache prefix),
-      // never accumulates. The tool output no longer carries it. Cleared once the plan completes.
-      if (isPlanComplete(ctx.plan)) ctx.clearReminder("plan");
-      else ctx.setReminder("plan", buildStageDirective(ctx.plan));
-    }
-
-    // Classic write_todos standing directive — same per-step reminder channel as plan's, derived
-    // from the live todo list (not baked into the tool output). Cleared once all todos are done.
-    if (ctx.todos) {
-      const active = ctx.todos.some((t) => t.status !== "done");
-      if (active) ctx.setReminder("todos", buildTodoDirective(ctx.todos));
-      else ctx.clearReminder("todos");
-    }
-
     const {
       messages: compactedMessages,
       savedTokens,
       compactedTokens,
     } = await stepCompactor.apply(
       stepMessages,
-      steps.length, // 本步步序(0-based)→ v3 盖进快照的 StepAddress,与 task_step_info.stepIndex 同源
+      steps.length, // 本步步序(0-based)→ 盖进快照的 StepAddress,与 task_step_info.stepIndex 同源
+      // UI keepalive:**仅当本步真的进入 reduce(过了防抖门槛)时**由引擎回调触发 —— 压缩就发生在这个 await 里,
+      // 可能慢(floor 的 summarize LLM 调用),期间没有 chunk 流向客户端(chunkMs 此刻尚未 arm,连接由传输层
+      // withSseKeepalive 兜住)。发一个瞬态 COMPACTING 进度,让 operator 看到"正在压缩上下文"而非以为卡死;
+      // 下一步模型产出的 start-step → EXECUTING 会自然覆盖它。不落库、不进 model context。
+      () => ctx.writeTransient(DataPartEvent.AGENT_STATE, { text: AgentStateKey.COMPACTING, type: "progress" }),
     );
     // 本步是否**新**触发压缩 —— savedTokens>0 才算(排除 v3 每步 replay 的持续套用)。存压缩后落点 compacted 供
     // onStepEnd 落库(admin 面板据此派生"压缩次数 / 省量 / 有效输入误差";压缩前尺寸复用 predictedTokens),
@@ -348,6 +321,9 @@ async function buildAgentInputs(params: AgentLoopParams): Promise<AgentInputs> {
   const model = createModel(config.model.id, config.providerKey);
   // 工具构造期依赖:从 params.toolServices(注入服务)+ toolCompactionRepo(gate view_tool_call)+ 构造期身份
   // (userId / toolKeys / sandbox…)组装。工具的 createTools/prompt 只认这个 deps,不碰 context;运行时状态由 execute 从 options.context 拿。
+  // Provider-key-aware model factory for tool-side side-queries (recall_memory picks its own cheap
+  // model id from it). Built once; instantiates a model lazily only when a tool actually calls it.
+  const createSideModel = createCompactionModelFactory({ providerKeys: config.compactionProviderKeys });
   const deps: ToolBuildDeps = {
     ...toolServices,
     toolCompactionRepo: compactionRepos?.toolCompactionRepo,
@@ -356,6 +332,7 @@ async function buildAgentInputs(params: AgentLoopParams): Promise<AgentInputs> {
     sandbox: context.sandbox,
     toolDiscovery: context.toolDiscovery,
     teamRole: context.team ? (context.team.memberId ? "member" : "lead") : undefined,
+    createSideModel,
   };
   // 两路都会 await skill 元数据(SkillStorage R2/FS), —— 整体套 withDeadline:R2 卡死时 turn setup 有兜底时钟,
   // 并响应用户 Stop / parent abort。全需 → fail-fast(任一失败即整体失败)。
@@ -383,8 +360,7 @@ async function buildAgentInputs(params: AgentLoopParams): Promise<AgentInputs> {
 export function buildCompactionDeps(config: RuntimeConfig, context: RuntimeContext): CompactionDeps {
   return createCompactionDeps({
     taskId: context.taskId,
-    // userId 恒为任务归属;是否 BYOK 由独立布尔表达(与 memory job 一致),不再用 userId 有无重载 BYOK 判断。
-    userId: context.userId,
+    // 是否 BYOK 由独立布尔表达(与 memory job 一致);归属用的 userId 由 orchestrator 自持,不经压缩 deps 透传。
     useUserKey: Boolean(config.compactionProviderKeys),
     sandbox: context.sandbox,
     createModel: createCompactionModelFactory({ providerKeys: config.compactionProviderKeys }),
@@ -455,15 +431,50 @@ async function buildCompactionSetup(params: AgentLoopParams, inputs: AgentInputs
  * Server-only:repo 在 desktop / 隔离路径(subagent / chat / benchmark)为 undefined → 跳过。
  * 纯观测副作用,fire-and-forget —— 绝不阻塞 turn,故从 runAgentLoop 读路径里抽出来单列。
  */
+/**
+ * 把组装后的 instructions 拍平回纯文本 —— `createCachedInstructions` 可能已将其包成 system message
+ * 或 message 数组(带 cache_control marker),但 admin 快照要存的是原文。system content 恒为 string;
+ * 数组按段拼接(与 instructionsBuilder 内部的段分隔符一致)。
+ */
+function flattenInstructions(instructions: Instructions): string {
+  if (typeof instructions === "string") return instructions;
+  if (Array.isArray(instructions)) return instructions.map((m) => m.content).join("\n\n---\n\n");
+  return instructions.content;
+}
+
+/**
+ * 抽出本轮工具的最终定义(名字 + 描述 + 输入 JSON Schema)供 admin loadout 展示 —— 就是发给模型那份。
+ * schema 走 AI SDK `tool.inputSchema.jsonSchema`(wire-format,可能是 Promise,一律 await),与
+ * `estimateToolsTokens`(token-utils)取数同源;任一工具解析失败 → schema 记 null,不阻断整体。
+ */
+async function buildLoadoutTools(tools: ToolSet): Promise<LoadoutTool[]> {
+  const out: LoadoutTool[] = [];
+  for (const [name, tool] of Object.entries(tools)) {
+    const rawDescription = (tool as { description?: unknown }).description;
+    const description = typeof rawDescription === "string" ? rawDescription : null;
+    let inputSchema: unknown = null;
+    try {
+      const wrapper = (tool as { inputSchema?: { jsonSchema?: unknown | PromiseLike<unknown> } }).inputSchema;
+      inputSchema = (await wrapper?.jsonSchema) ?? null;
+    } catch {
+      inputSchema = null;
+    }
+    out.push({ name, description, inputSchema });
+  }
+  return out;
+}
+
 function saveBudgetSnapshot(
   repo: TaskBudgetRepository | undefined,
-  snapshot: { taskId: string; model: ModelRef; policy: BudgetPolicy },
+  snapshot: { taskId: string; model: ModelRef; policy: BudgetPolicy; instructions: Instructions; tools: ToolSet },
 ): void {
   if (!repo) return;
-  const { taskId, model, policy } = snapshot;
+  const { taskId, model, policy, instructions, tools } = snapshot;
 
-  void repo
-    .saveIfChanged({
+  // 内容抽取(flatten instructions + 解析每个 tool 的 jsonSchema)挪到 repo gate 之后,
+  // 隔离路径(无 repo)不做无谓工作;整体 fire-and-forget,绝不阻塞 turn。
+  void (async () => {
+    await repo.saveIfChanged({
       taskId,
       contextWindow: model.contextWindow,
       instructionsTokens: policy.overhead.instructionsTokens,
@@ -472,8 +483,10 @@ function saveBudgetSnapshot(
       trigger: policy.trigger,
       stop: policy.stop,
       modelId: model.id,
-    })
-    .catch((err: unknown) => log.warn("task_budget.snapshot_failed", { taskId, err }));
+      instructions: flattenInstructions(instructions),
+      tools: await buildLoadoutTools(tools),
+    });
+  })().catch((err: unknown) => log.warn("task_budget.snapshot_failed", { taskId, err }));
 }
 
 /**
@@ -512,9 +525,16 @@ function buildAgentOptions(config: RuntimeConfig): {
  * 全局默认夹断 —— 把它们的 `{toolName}Ms` 设成 stepMs,即"回落到步级约束、不叠更紧的工具级上限"
  * (它们本就已受 stepMs 罩着)。想让 subagent 跑超过 stepMs,得连 stepMs 一起抬 —— 单抬 taskMs 无效,
  * 整步会先被 stepMs abort。
+ *
+ * **压缩津贴**:压缩跑在 prepareStep 里,而 SDK 的 stepMs 在 streamStep 顶部、prepareStep **之前** arm,
+ * 且整步不可重置(chunkMs 重置**不**连带重置 stepMs —— 两者独立);压缩耗时因此算进 stepMs 却无法退还。
+ * 若直接把工作预算当 stepMs 下发,一次接近上限的压缩会把 execute/task 的工作预算吃掉。故 stepMs = 工作预算
+ * + 压缩津贴(= COMPACTION_SUMMARIZE_TIMEOUT_MS,压缩自身的 soft-timeout 上限,已封顶)。tools 的
+ * `{toolName}Ms` 仍取整份 stepMs(工具级不叠更紧上限,真正的墙钟由步级 stepMs 罩着)。
  */
 function buildStreamTimeouts(control: RuntimeControl | undefined) {
-  const stepMs = control?.timeout?.stepMs ?? DEFAULT_STEP_TIMEOUT_MS;
+  const stepWorkMs = control?.timeout?.stepMs ?? DEFAULT_STEP_WORK_TIMEOUT_MS;
+  const stepMs = stepWorkMs + COMPACTION_SUMMARIZE_TIMEOUT_MS;
   return {
     chunkMs: control?.timeout?.chunkMs ?? DEFAULT_CHUNK_TIMEOUT_MS,
     stepMs,
@@ -578,6 +598,9 @@ export async function runAgentLoop(params: AgentLoopParams): Promise<AgentLoopRe
     taskId: params.context.taskId,
     model: params.config.model,
     policy: budgetPolicy,
+    // 本轮真正喂给模型的 loadout —— instructions 原文 + 模型可见工具名(含 MCP)。
+    instructions: inputs.instructions,
+    tools: inputs.tools,
   });
 
   // 4. 装 ToolLoopAgent —— 没有"策略决策":model / tools / stop conditions / kind 都由 caller 通过 config + params 决定。

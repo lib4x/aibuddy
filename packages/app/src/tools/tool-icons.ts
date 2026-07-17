@@ -22,7 +22,7 @@
 
 import {
   AppWindow,
-  Brain,
+  BookMarked,
   Building2,
   CalendarPlus,
   CircleCheck,
@@ -49,7 +49,7 @@ import { TOOL_CONFIG_METAS } from "@zapvol/common";
 
 export const TOOL_ICONS = {
   "app-window": AppWindow,
-  brain: Brain,
+  "book-marked": BookMarked,
   "building-2": Building2,
   "calendar-plus": CalendarPlus,
   "circle-check": CircleCheck,

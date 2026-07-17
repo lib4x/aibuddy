@@ -32,7 +32,7 @@ import { createAgentRepository } from "@/repositories/agent-repository";
 import { createChatNudgeRunRepository, type NudgeVerdict } from "@/repositories/chat-nudge-run-repository";
 import { createChatRepository } from "@/repositories/chat-repository";
 
-import type { ChatExecutionService } from "./chat-execution-service";
+import type { ChatOrchestrator } from "./chat-orchestrator";
 
 const log = createLogger("nudge-execution");
 
@@ -55,7 +55,7 @@ const nudgeVerdictSchema = z.object({
 type NudgeVerdictPayload = z.infer<typeof nudgeVerdictSchema>;
 
 export interface NudgeExecutionDeps {
-  chatExecutionService: ChatExecutionService;
+  chatExecutionService: ChatOrchestrator;
 }
 
 export interface NudgeExecutionOptions {

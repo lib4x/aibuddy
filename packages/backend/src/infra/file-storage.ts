@@ -18,4 +18,11 @@ export interface FileStorage {
     filename: string,
     options?: { prefix?: string; mediaType?: string },
   ): Promise<FileStorageResult>;
+
+  /**
+   * Read stored bytes back, given the `path` returned by `store()`.
+   * Used to serve private assets (deliverables) auth-gated through a route rather
+   * than exposing the raw storage URL. Returns `null` when the object is absent.
+   */
+  read(path: string): Promise<Buffer | null>;
 }

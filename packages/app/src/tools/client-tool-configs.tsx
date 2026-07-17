@@ -23,7 +23,7 @@ import type { ComponentType, ReactElement, ReactNode } from "react";
 import type { TFunction } from "i18next";
 import {
   Activity,
-  Brain,
+  BookMarked,
   Building2,
   Calendar,
   CheckCircle,
@@ -64,7 +64,6 @@ import { cn, formatBytes, getToolStatus, humanDelay, truncate } from "@/lib/util
 import { buildVerbWithTarget } from "@/components/ai-elements/tool-compact-row";
 import { AskUserQuestionFormPanel, AskUserQuestionInlineComponent } from "@/tools/components/ask-user-question";
 import { CompleteInlineComponent } from "@/tools/components/complete";
-import { CompleteArtifactPanel } from "@/tools/components/complete-panel";
 import { ConfirmInlineComponent, ConfirmInputControl } from "@/tools/components/confirm";
 import { DraftScheduleInlineComponent } from "@/tools/components/draft-schedule";
 import { SearchCompaniesComponent } from "@/tools/components/exa-company-search";
@@ -82,6 +81,7 @@ import {
   KanbanMoveCardInline,
   KanbanUpdateCardInline,
 } from "@/tools/components/kanban";
+import { MemoryRecallComponent, MemorySaveComponent } from "@/tools/components/memory";
 import { PlanStageComponent } from "@/tools/components/plan";
 import { ReflectComponent } from "@/tools/components/reflect";
 import { ShellComponent } from "@/tools/components/shell";
@@ -243,20 +243,17 @@ export const clientToolConfigs: Record<string, ClientToolConfig> = {
     expand: "none",
     component: () => null,
   },
-  // complete — 交付物卡片。inline 卡(CompleteInlineComponent)在聊天流里展示
-  // summary + 产物 chip;`expand: "panel"` 让卡片可点击(message-part 的 panel-expand
-  // 包装整卡 → setActiveToolCallId),在 workspace 右栏用 CompleteArtifactPanel
-  // 预览交付物(当前 md 走 Streamdown 富文本,其余回退下载)。
+  // complete — 交付物卡片。inline 卡(CompleteInlineComponent)在聊天流里展示 summary +
+  // 产物 chip;点击某个 chip 直接打开**任务级成果面板**(store 驱动的 DeliverablesPanel,
+  // 见 task-detail-page),预览该文件。故这里不再是 panel 工具(expand: "none")—— 成果面板
+  // 与"点工具看详情"共用 workspace 分栏但由 tool-store.deliverablesPanel 单独驱动。
   complete: {
     name: "complete",
     icon: Flag,
     tier: "T3",
     family: "flow",
-    expand: "panel",
-    // 文件预览面板自带 file-type 图标(ToolHeaderFile),Workspace 不再画通用 chip。
-    panelOwnsHeaderIcon: true,
+    expand: "none",
     component: CompleteInlineComponent,
-    panelComponent: CompleteArtifactPanel,
   },
   confirm: {
     name: "confirm",
@@ -413,10 +410,10 @@ export const clientToolConfigs: Record<string, ClientToolConfig> = {
     component: ReflectComponent,
   },
   // task — subagent execution. Component-driven T1 on the shared collapsible-
-  // narrative track (CollapsibleToolLine), same as read_file / team_create:
-  // collapsed = one borderless line, click expands the subagent transcript
-  // inline. TaskComponent self-manages collapse; no toRow / panelComponent and
-  // no T2 bg-sidebar chip — the row IS the header, the body has no card chrome.
+  // narrative track (CollapsibleToolLine), same as read_file: collapsed = one
+  // borderless line, click expands the subagent transcript inline. TaskComponent
+  // self-manages collapse; no toRow / panelComponent and no T2 bg-sidebar chip —
+  // the row IS the header, the body has no card chrome.
   task: {
     name: "task",
     icon: Network,
@@ -456,71 +453,28 @@ export const clientToolConfigs: Record<string, ClientToolConfig> = {
       };
     },
   },
-  // Memory tools are T1 (compact single-line), NOT T2 cards. Frequency is high
-  // (multiple saves/recalls per session) and per-call information density is low
-  // ("agent remembered X" carries no payload the user reads). T2 would amplify
-  // the recurring "noise" while delivering no extra value — every save_memory
-  // taking up 80–100px in chat stream pushes real reasoning below the fold.
-  // Mainstream agents (ChatGPT, Claude.ai, Copilot) converged on T1 for the
-  // same reason. Sensitive memory CONTENT stays off the chat stream entirely —
-  // surfaced in the Memory page (settings-level audit), not inline.
+  // Memory tools are T1 (compact single-line), NOT T2 cards. Frequency is high (multiple
+  // saves/recalls per session) so a T2 card per call would push real reasoning below the fold —
+  // mainstream agents (ChatGPT, Claude.ai, Copilot) converged on T1 for the same reason.
+  // But T1 ≠ black box: both use CollapsibleToolLine (like the search family), so the compact line
+  // is click-to-expand. save reveals the persisted content; recall lists WHICH memories it surfaced
+  // this turn — the one place that's auditable (the Memory page shows all memories, not the per-call
+  // selection). Content is the user's OWN data, not confidential IP, so showing it on demand is fine.
   save_memory: {
     name: "save_memory",
-    icon: Brain,
+    icon: BookMarked,
     tier: "T1",
     family: "memory",
     expand: "none",
-    toRow: (part, { t }) => {
-      const input = part.input as { name?: string; type?: "user" | "feedback" | "project" | "reference" } | undefined;
-      const { isPending } = getToolStatus(part);
-
-      // Loading-only with no input: 用字符串走 Shimmer 动画;一旦 input.name 到了就切到
-      // verb + target 复合 primary,信息密度优先于 shimmer。
-      if (isPending && !input?.name) {
-        return { primary: t("tools.memory.saving", { defaultValue: "Saving…" }) };
-      }
-
-      const verb = t("tools.memory.saveAction", { defaultValue: "Save memory" });
-      const secondary =
-        !isPending && input?.type ? t(`tools.memory.type.${input.type}`, { defaultValue: input.type }) : undefined;
-
-      return {
-        primary: buildVerbWithTarget(verb, input?.name),
-        secondary,
-      };
-    },
+    component: MemorySaveComponent,
   },
   recall_memory: {
     name: "recall_memory",
-    icon: Brain,
+    icon: BookMarked,
     tier: "T1",
     family: "memory",
     expand: "none",
-    toRow: (part, { t }) => {
-      const input = part.input as { query?: string } | undefined;
-      const output = part.output as { memories?: Array<{ filename?: string; description?: string }> } | undefined;
-      const { isPending } = getToolStatus(part);
-      const memories = output?.memories ?? [];
-
-      if (isPending && !input?.query) {
-        return { primary: t("tools.memory.searching", { defaultValue: "Searching…" }) };
-      }
-
-      const verb = t("tools.memory.recallAction", { defaultValue: "Recall memory" });
-      const target = input?.query;
-      const secondary =
-        !isPending && memories.length > 0
-          ? t("tools.memory.foundCount", {
-              count: memories.length,
-              defaultValue: "{{count}} memories",
-            })
-          : undefined;
-
-      return {
-        primary: buildVerbWithTarget(verb, target),
-        secondary,
-      };
-    },
+    component: MemoryRecallComponent,
   },
 
   // ── System — Browser Use ──
@@ -567,17 +521,17 @@ export const clientToolConfigs: Record<string, ClientToolConfig> = {
   // ── Advanced — Agent Team (5 unified tools, shared by Lead and Member) ──
   // Member-centric design: no UUIDs surface to the LLM; Lead references members
   // by name; one DAG declaration at team_create; failure recovery via team_replan.
-  // team_create — collapsible inline, EXACTLY like search (tavily/exa). Main
-  // view = single narrative line "Team X · N members · 2/6 tasks · 8s ago";
-  // click expands the member roster INLINE in the stream (TeamCreateInline
-  // reuses SearchReasoning). `expand: "panel"` is kept SOLELY so the tool is
-  // panel-eligible (useToolPanelEntries) — clicking a member row drills into
-  // that member's full stream in the workspace panel (too heavy for inline).
-  // The component stopPropagations so the LINE click toggles inline, not panel.
+  // team_create — T3 capability card (NOT a T1 narrative row): the heaviest agent
+  // action deserves prominence. Renders an expanded roster by default (dependency
+  // waves + per-member liveness), collapsible via its header (card chrome stays in
+  // both states). `expand: "panel"` is kept so the tool is panel-eligible
+  // (useToolPanelEntries) — clicking a member row drills into that member's full
+  // stream in the workspace panel (too heavy for inline). The component
+  // stopPropagations so the HEADER click toggles the card, not the panel.
   team_create: {
     name: "team_create",
     icon: Users,
-    tier: "T1",
+    tier: "T3",
     family: "team",
     expand: "panel",
     component: TeamCreateInline,
