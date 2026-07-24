@@ -158,10 +158,7 @@ function MessageRowComponent({ message, isFirst, isLast }: MessageRowProps) {
   // Team members: the timeline shows the DELIVERY, not the working. Body = the
   // `complete` deliverable only; tool calls, reasoning, and narration text all fold
   // into "process" (collapsed affordance + panel). Non-members render everything.
-  const bodyParts = useMemo(
-    () => (teamMember ? parts.filter(isMemberDelivery) : parts),
-    [teamMember, parts],
-  );
+  const bodyParts = useMemo(() => (teamMember ? parts.filter(isMemberDelivery) : parts), [teamMember, parts]);
   // Step count comes from the member's full execution trace in the team store, NOT
   // the chat message (which carries only the delivery). Same for latestProcessPart.
   const processStepCount = useMemo(

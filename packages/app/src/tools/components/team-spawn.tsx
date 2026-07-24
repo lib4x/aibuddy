@@ -362,7 +362,10 @@ export function TeamCreateInline({ part }: ToolComponentProps<TeamCreateOutput>)
     return map;
   }, [agents]);
 
-  const liveMembers = useMemo(() => (liveState?.members ?? []).filter((m) => m.agentType !== "coordinator"), [liveState]);
+  const liveMembers = useMemo(
+    () => (liveState?.members ?? []).filter((m) => m.agentType !== "coordinator"),
+    [liveState],
+  );
 
   // While the tool INPUT is still streaming, `input.members` is partially-parsed
   // JSON: members arrive one field at a time and dependsOn references point at
@@ -458,9 +461,7 @@ export function TeamCreateInline({ part }: ToolComponentProps<TeamCreateOutput>)
             planLine survives only as the headline fallback when intent is absent. */}
         <div className="flex items-start gap-2">
           <Goal className="text-primary mt-0.5 size-4 shrink-0" />
-          <div className="text-foreground min-w-0 flex-1 text-sm leading-snug font-medium">
-            {intent ?? planLine}
-          </div>
+          <div className="text-foreground min-w-0 flex-1 text-sm leading-snug font-medium">{intent ?? planLine}</div>
         </div>
 
         {/* Dependency DAG — waves down a spine; each gate names what unlocks it and

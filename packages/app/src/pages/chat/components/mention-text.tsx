@@ -1,9 +1,9 @@
 import { Fragment, useMemo } from "react";
 
 import { cn } from "@/lib/utils";
-import { memberTint } from "@/tools/member-identity";
 import { useAllTeams, useTeamActions } from "@/stores/team-store";
 import { useToolActions } from "@/stores/tool-store";
+import { memberTint } from "@/tools/member-identity";
 
 import { useChatContext } from "../chat-context";
 

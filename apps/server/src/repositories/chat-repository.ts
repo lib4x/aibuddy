@@ -11,9 +11,9 @@ import {
   chatMember,
   chatMessage,
   taskCompactionSnapshot,
+  taskToolCompaction,
   team,
   teamMember,
-  taskToolCompaction,
 } from "@/db/schemas";
 import {
   toChatMessage,

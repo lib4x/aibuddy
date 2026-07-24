@@ -52,11 +52,7 @@ export function createWsService(deps: WsServiceDeps) {
     }
   }
 
-  async function handleClearConversation(
-    connectionId: string,
-    userId: string,
-    conversationId: string,
-  ): Promise<void> {
+  async function handleClearConversation(connectionId: string, userId: string, conversationId: string): Promise<void> {
     try {
       await chatExecution.clearConversation(userId, conversationId);
     } catch (err) {

@@ -65,7 +65,12 @@ async function main() {
   const teams = await db.select().from(team).where(eq(team.taskId, convId)).orderBy(asc(team.createdAt));
   if (teams.length === 0) console.log("NO TEAM for this conversation");
   for (const t of teams) {
-    console.log({ id: t.id.slice(0, 8), name: t.name, status: t.status, coordinatorAgentId: t.coordinatorAgentId?.slice(0, 8) });
+    console.log({
+      id: t.id.slice(0, 8),
+      name: t.name,
+      status: t.status,
+      coordinatorAgentId: t.coordinatorAgentId?.slice(0, 8),
+    });
     const tmembers = await db.select().from(teamMember).where(eq(teamMember.teamId, t.id));
     console.log(
       "  members:",

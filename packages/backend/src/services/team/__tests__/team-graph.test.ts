@@ -33,11 +33,7 @@ describe("computeWakePlan — task_completed", () => {
     // B completes (last upstream) → Synthesizer's task flips to claimable.
     const snapshot: TeamGraphSnapshot = {
       members: MEMBERS,
-      tasks: [
-        task("ta", "a", "completed"),
-        task("tb", "b", "completed"),
-        task("ts", "s", "claimable", ["ta", "tb"]),
-      ],
+      tasks: [task("ta", "a", "completed"), task("tb", "b", "completed"), task("ts", "s", "claimable", ["ta", "tb"])],
     };
     const plan = computeWakePlan(snapshot, ev({ type: "task_completed", memberId: "b", taskId: "tb" }));
     expect(plan).toEqual({ coordinator: false, members: ["s"] });
@@ -47,11 +43,7 @@ describe("computeWakePlan — task_completed", () => {
     // A completes but B is still in_progress and Synthesizer is still blocked.
     const snapshot: TeamGraphSnapshot = {
       members: MEMBERS,
-      tasks: [
-        task("ta", "a", "completed"),
-        task("tb", "b", "in_progress"),
-        task("ts", "s", "blocked", ["ta", "tb"]),
-      ],
+      tasks: [task("ta", "a", "completed"), task("tb", "b", "in_progress"), task("ts", "s", "blocked", ["ta", "tb"])],
     };
     const plan = computeWakePlan(snapshot, ev({ type: "task_completed", memberId: "a", taskId: "ta" }));
     expect(plan).toEqual({ coordinator: false, members: [] });
@@ -77,11 +69,7 @@ describe("computeWakePlan — task_completed", () => {
     // Final task done → nothing claimable, nothing in progress → deliver time.
     const snapshot: TeamGraphSnapshot = {
       members: MEMBERS,
-      tasks: [
-        task("ta", "a", "completed"),
-        task("tb", "b", "completed"),
-        task("ts", "s", "completed", ["ta", "tb"]),
-      ],
+      tasks: [task("ta", "a", "completed"), task("tb", "b", "completed"), task("ts", "s", "completed", ["ta", "tb"])],
     };
     const plan = computeWakePlan(snapshot, ev({ type: "task_completed", memberId: "s", taskId: "ts" }));
     expect(plan).toEqual({ coordinator: true, members: [] });
@@ -90,11 +78,7 @@ describe("computeWakePlan — task_completed", () => {
   it("wakes the Coordinator on a stall (only blocked tasks remain, no one working)", () => {
     const snapshot: TeamGraphSnapshot = {
       members: MEMBERS,
-      tasks: [
-        task("ta", "a", "completed"),
-        task("tb", "b", "failed"),
-        task("ts", "s", "blocked", ["ta", "tb"]),
-      ],
+      tasks: [task("ta", "a", "completed"), task("tb", "b", "failed"), task("ts", "s", "blocked", ["ta", "tb"])],
     };
     const plan = computeWakePlan(snapshot, ev({ type: "task_completed", memberId: "a", taskId: "ta" }));
     expect(plan).toEqual({ coordinator: true, members: [] });
@@ -106,11 +90,7 @@ describe("computeWakePlan — task_completed", () => {
     // ta2 if A's stream had already idle-exited. B still working → Coordinator asleep.
     const snapshot: TeamGraphSnapshot = {
       members: MEMBERS,
-      tasks: [
-        task("ta1", "a", "completed"),
-        task("ta2", "a", "claimable", ["ta1"]),
-        task("tb", "b", "in_progress"),
-      ],
+      tasks: [task("ta1", "a", "completed"), task("ta2", "a", "claimable", ["ta1"]), task("tb", "b", "in_progress")],
     };
     const plan = computeWakePlan(snapshot, ev({ type: "task_completed", memberId: "a", taskId: "ta1" }));
     expect(plan).toEqual({ coordinator: false, members: ["a"] });

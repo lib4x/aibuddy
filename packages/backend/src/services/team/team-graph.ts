@@ -121,9 +121,7 @@ export function computeWakePlan(snapshot: TeamGraphSnapshot, event: TeamChangeEv
       // wakeMember is idempotent (no-op if the closer is still running), so
       // re-waking the closer is safe.
       const ready = readyAssignees(tasks);
-      const wokenMembers = members
-        .filter((m) => m.role !== TEAM_ROLE_COORDINATOR && ready.has(m.id))
-        .map((m) => m.id);
+      const wokenMembers = members.filter((m) => m.role !== TEAM_ROLE_COORDINATOR && ready.has(m.id)).map((m) => m.id);
       return { coordinator: wokenMembers.length === 0 && !anyInProgress(tasks), members: wokenMembers };
     }
     case "team_dissolved":

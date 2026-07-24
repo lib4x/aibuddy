@@ -375,7 +375,9 @@ export function createTeamExecutionService(deps: TeamExecutionDeps) {
       const parts: string[] = [
         "## Your Identity",
         `- Your name: \`${memberName}\``,
-        ...(coordinatorId ? [`- Coordinator: \`Coordinator\` (use this name when sending team_send_message to the Coordinator)`] : []),
+        ...(coordinatorId
+          ? [`- Coordinator: \`Coordinator\` (use this name when sending team_send_message to the Coordinator)`]
+          : []),
         "",
         "You reference yourself by name only. The framework handles team / task IDs internally — " +
           "never invent UUIDs or pass them to any tool.",

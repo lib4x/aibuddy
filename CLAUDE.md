@@ -142,11 +142,11 @@ update the matching doc **in the same session**, **both `en` and `zh-cn`**.
 `…/docs/` below = `../zapvol-marketing/src/content/docs/` — the marketing site is now a separate repo, checked out
 alongside this one in a co-located workspace.
 
-| Code area (behavior change)                                                                                            | Doc to update (both langs)                                          |
-| ---------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
-| `packages/backend/src/agent/**` — engine, compaction, tools, subagents, prompts, memory, sandbox, streaming, task loop | `…/docs/{en,zh-cn}/agent/**`                                        |
-| `apps/bua/**`, `@zapvol/common/schemas/browser-bridge.ts`, `browser.tool.ts`                                           | `…/docs/{en,zh-cn}/bua/**`                                          |
-| auth wiring (better-auth, sessions, JWT)                                                                               | `…/docs/{en,zh-cn}/platform/auth.md`                                |
+| Code area (behavior change)                                                                                            | Doc to update (both langs)                                                                 |
+| ---------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| `packages/backend/src/agent/**` — engine, compaction, tools, subagents, prompts, memory, sandbox, streaming, task loop | `…/docs/{en,zh-cn}/agent/**`                                                               |
+| `apps/bua/**`, `@zapvol/common/schemas/browser-bridge.ts`, `browser.tool.ts`                                           | `…/docs/{en,zh-cn}/bua/**`                                                                 |
+| auth wiring (better-auth, sessions, JWT)                                                                               | `…/docs/{en,zh-cn}/platform/auth.md`                                                       |
 | dev / deploy / env / ops scripts                                                                                       | `…/docs/{en,zh-cn}/operations/{production-deployment,self-host-aws-ec2,runtime-health}.md` |
 
 **Scope — only doc-visible behavior/interface changes**: new/removed tools, changed schemas, renamed config keys,

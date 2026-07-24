@@ -28,8 +28,8 @@ import {
 } from "@zapvol/common";
 import {
   addSetupReminders,
-  buildCompactionDeps,
   buildAgentInstructions,
+  buildCompactionDeps,
   createBrowserBridgeFromPool,
   createInlineJobQueue,
   createRuntimeContext,

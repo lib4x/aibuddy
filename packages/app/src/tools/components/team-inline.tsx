@@ -45,9 +45,7 @@ export function TeamMessageInline({ part }: ToolInlineComponentProps) {
         <>
           <span className={cn(accent, "font-medium")}>{mention}</span>
           {content && <span className="text-muted-foreground ml-1.5">{truncate(content, 80)}</span>}
-          {isPeer && (
-            <span className="ml-1.5 text-teal-600/70 dark:text-teal-400/70">· {t("peerDirect")}</span>
-          )}
+          {isPeer && <span className="ml-1.5 text-teal-600/70 dark:text-teal-400/70">· {t("peerDirect")}</span>}
         </>
       }
     />

@@ -97,7 +97,14 @@ services:
     # --report-on-fatalerror / --report-on-signal (SIGUSR2): dump a diagnostic
     # report (heap, handles, libuv, native stack) into /app/reports. Zero
     # steady-state cost — writes only on a fatal error or an on-demand signal.
-    command: ["node", "--report-on-fatalerror", "--report-on-signal", "--report-directory=/app/reports", "apps/server/dist/index.mjs"]
+    command:
+      [
+        "node",
+        "--report-on-fatalerror",
+        "--report-on-signal",
+        "--report-directory=/app/reports",
+        "apps/server/dist/index.mjs",
+      ]
     restart: unless-stopped
     ports:
       - "${SERVER_PORT:-8001}:8001"
@@ -129,7 +136,14 @@ services:
 
   worker:
     image: ghcr.io/zapvol/zapvol-server:${VERSION:-latest}
-    command: ["node", "--report-on-fatalerror", "--report-on-signal", "--report-directory=/app/reports", "apps/server/dist/worker.mjs"]
+    command:
+      [
+        "node",
+        "--report-on-fatalerror",
+        "--report-on-signal",
+        "--report-directory=/app/reports",
+        "apps/server/dist/worker.mjs",
+      ]
     restart: unless-stopped
     depends_on:
       redis:
@@ -146,7 +160,8 @@ services:
           "CMD",
           "node",
           "-e",
-          "const fs=require('fs');const f=process.env.WORKER_LIVENESS_FILE||'/tmp/worker-heartbeat';try{process.exit(Date.now()-fs.statSync(f).mtimeMs<90000?0:1)}catch(e){process.exit(1)}",
+          "const fs=require('fs');const
+          f=process.env.WORKER_LIVENESS_FILE||'/tmp/worker-heartbeat';try{process.exit(Date.now()-fs.statSync(f).mtimeMs<90000?0:1)}catch(e){process.exit(1)}",
         ]
       interval: 30s
       timeout: 5s

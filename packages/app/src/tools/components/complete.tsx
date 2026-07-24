@@ -107,10 +107,7 @@ const ClampedSummary = ({ text }: { text: string }) => {
 
   return (
     <div className="flex flex-col">
-      <div
-        ref={ref}
-        className={cn("text-foreground wrap-break-word whitespace-pre-wrap", !expanded && "line-clamp-2")}
-      >
+      <div ref={ref} className={cn("text-foreground wrap-break-word whitespace-pre-wrap", !expanded && "line-clamp-2")}>
         {text}
       </div>
       {overflowing && (

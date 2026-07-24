@@ -29,7 +29,7 @@ import {
   addSetupReminders,
   AppError,
   buildAgentInstructions,
-  TEAM_LEAD_OVERLAY,
+  buildCompactionDeps,
   createAgentRuntimeService,
   createAgentService,
   createApiKeyService,
@@ -44,7 +44,6 @@ import {
   createPlaintextKeyEncryption,
   createPreferenceService,
   createRuntimeContext,
-  buildCompactionDeps,
   createSandbox,
   createUserMemoryService,
   describeContextLength,
@@ -55,6 +54,7 @@ import {
   runAgentLoop,
   saveTurnAnchor,
   seedUploadsIntoSandbox,
+  TEAM_LEAD_OVERLAY,
   teamServicesRegistry,
   toAgentUIMessageStream,
   toStreamWriter,
@@ -81,14 +81,14 @@ import { uploadStaging } from "@/infra/upload-staging";
 import { createAgentRepository } from "@/repositories/agent-repository";
 import { createApiKeyRepository } from "@/repositories/api-key-repository";
 import { createChatRepository } from "@/repositories/chat-repository";
-import { createCompactionSnapshotRepository } from "@/repositories/task-compaction-snapshot-repository";
 import { createCreditRepository } from "@/repositories/credit-repository";
-import { createCompactionToolRepository } from "@/repositories/task-tool-compaction-repository";
 import { createDeliveryRepository } from "@/repositories/delivery-repository";
 import { createKanbanRepository } from "@/repositories/kanban-repository";
 import { createMcpRepository } from "@/repositories/mcp-repository";
 import { createModelRepository } from "@/repositories/model-repository";
 import { createPreferenceRepository } from "@/repositories/preference-repository";
+import { createCompactionSnapshotRepository } from "@/repositories/task-compaction-snapshot-repository";
+import { createCompactionToolRepository } from "@/repositories/task-tool-compaction-repository";
 import { setupTeamForLead } from "@/services/team-wiring";
 
 const log = createLogger("chat-execution");

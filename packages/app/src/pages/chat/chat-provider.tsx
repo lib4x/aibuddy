@@ -115,8 +115,16 @@ export function ChatProvider({ chatId, children }: ChatProviderProps) {
   const { data: historyMessages = [] } = useChatMessages(chatId);
 
   // 2. Real-time messages via WS
-  const { liveMessages, streamingMessage, isStreaming, sendMessage, abort, clearConversation, wsStatus, addToolOutput } =
-    useChatStream(chatId);
+  const {
+    liveMessages,
+    streamingMessage,
+    isStreaming,
+    sendMessage,
+    abort,
+    clearConversation,
+    wsStatus,
+    addToolOutput,
+  } = useChatStream(chatId);
 
   // 3. Merge: history + live + streaming (deduplicate by ID)
   const messages = useMemo(() => {
